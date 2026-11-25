@@ -38,6 +38,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   defaultMaxTabs: 5,
   keybindings: { ...DEFAULT_KEYBINDINGS },
   logLevel: 'error' as const,
+  showMemoryUsage: false,
   maxUploadSizeMB: 50,
   agentInMemoryMaxMessages: 500,
   agentHistorySaveThrottleMs: 5000,

@@ -387,6 +387,7 @@ export interface AppSettings {
   defaultMaxTabs: number;
   keybindings: KeybindingConfig;
   logLevel: LogLevel;
+  showMemoryUsage: boolean;
   maxUploadSizeMB: number;
   defaultLocalPath?: string;
   unicode11?: boolean;

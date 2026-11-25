@@ -55,10 +55,12 @@ export function BottomBar() {
           </>
         )}
       </div>
-      <FooterMemory
-        summary={processMemorySummary}
-        selectedConnectionScopeKey={proj ? connectionScopeKey(proj.connection) : undefined}
-      />
+      {settings.showMemoryUsage && (
+        <FooterMemory
+          summary={processMemorySummary}
+          selectedConnectionScopeKey={proj ? connectionScopeKey(proj.connection) : undefined}
+        />
+      )}
       <div className="bottom-bar-right">
         {/* Group 1 — version + updater */}
         <span className="bottom-bar-group">

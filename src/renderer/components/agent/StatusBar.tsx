@@ -29,7 +29,7 @@ export function StatusBar({ tabId, provider }: Props) {
   const tab = useAgentTab(tabId);
   const control = tab?.configControl;
   const controlsDisabled = tab?.initStatus !== 'ready' || !!(control && (isConfigControlPending(control.state) || control.state === CC.STATE.UNCERTAIN));
-  const { processMemorySummary } = useStore();
+  const { settings, processMemorySummary } = useStore();
   const isExecutionActive = tab?.isExecutionActive ?? false;
   const statusModel = tab?.actualModel ?? null;
   const permissionMode = tab?.actualPermissionMode ?? 'default';
@@ -145,8 +145,12 @@ export function StatusBar({ tabId, provider }: Props) {
           <span className="agent-status-seg" data-severity={seg.severity ?? 'normal'}>{seg.text}</span>
         </React.Fragment>
       ))}
-      <span className="agent-status-sep">|</span>
-      <AgentMemory rollup={processMemorySummary?.tabs[tabId]} />
+      {settings.showMemoryUsage && (
+        <>
+          <span className="agent-status-sep">|</span>
+          <AgentMemory rollup={processMemorySummary?.tabs[tabId]} />
+        </>
+      )}
       <span style={{ marginLeft: 'auto' }} />
       <button
         className="agent-reset-btn"

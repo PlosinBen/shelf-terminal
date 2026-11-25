@@ -75,6 +75,16 @@ export function GeneralSettingsTab({ draft, updateDraft, pathError, setPathError
       <div className="settings-divider" />
       <div className="settings-section-title">Diagnostics</div>
       <div className="settings-group">
+        <label className="settings-checkbox">
+          <input
+            type="checkbox"
+            checked={draft.showMemoryUsage}
+            onChange={(e) => updateDraft({ showMemoryUsage: e.target.checked })}
+          />
+          {' '}Show memory usage
+        </label>
+      </div>
+      <div className="settings-group">
         <label className="settings-label">Log Level</label>
         <select
           className="settings-select"

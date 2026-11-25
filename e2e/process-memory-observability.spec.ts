@@ -20,23 +20,36 @@ async function setupProject(page: Page): Promise<void> {
   await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 5_000 });
 }
 
-test('memory rollups stay visible and become numeric after source warm-up', async ({ shelfApp: { page } }) => {
+test('memory display defaults off and can be enabled and disabled for both status bars', async ({ shelfApp: { page } }) => {
   const footer = page.locator('.bottom-bar-memory');
-  await expect(footer).toBeVisible();
-  await expect(footer).toContainText('App —');
-  await expect(footer).toContainText('Runtime —');
-  await expect(footer).toContainText('Agents(0) —');
-
+  const agentMemory = page.locator('.agent-status-memory');
+  await expect(footer).toHaveCount(0);
   await setupProject(page);
   await page.locator('.tab-add').click({ button: 'right' });
   await page.locator('.context-menu-item', { hasText: 'Agent (Claude)' }).click();
 
-  const agentMemory = page.locator('.agent-status-memory:visible');
-  await expect(agentMemory).toBeVisible();
-  await expect(agentMemory).toContainText('Memory —');
+  await expect(page.locator('.agent-status-bar:visible')).toBeVisible();
+  await expect(agentMemory).toHaveCount(0);
+
+  const settings = page.locator('.settings-panel');
+  const checkbox = settings.getByRole('checkbox', { name: 'Show memory usage' });
+  const save = settings.getByRole('button', { name: 'Save', exact: true });
+  await page.keyboard.press(`${modifier}+,`);
+  await expect(checkbox).not.toBeChecked();
+  await checkbox.check();
+  await save.click();
+  await expect(footer).toBeVisible();
 
   await expect(page.locator('.bottom-bar-memory-app')).toContainText(memoryValue, { timeout: 45_000 });
   await expect(page.locator('.bottom-bar-memory-runtime')).toContainText(memoryValue, { timeout: 45_000 });
   await expect(page.locator('.bottom-bar-memory-agents')).toContainText(memoryValue, { timeout: 45_000 });
   await expect(agentMemory).toContainText(memoryValue, { timeout: 45_000 });
+  await page.reload();
+  await expect(footer).toBeVisible();
+  await page.keyboard.press(`${modifier}+,`);
+  await expect(checkbox).toBeChecked();
+  await checkbox.uncheck();
+  await save.click();
+  await expect(footer).toHaveCount(0);
+  await expect(agentMemory).toHaveCount(0);
 });
