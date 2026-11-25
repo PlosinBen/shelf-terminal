@@ -19,7 +19,7 @@ title: Shelf — 驗證能力與執行入口
 ## 驗證時機與範圍
 
 - **開發中**：每次修正先跑能驗證該行為的最小範圍，例如單一測試案例或 spec。Bug fix 先確認重現測試因預期原因失敗，修正後重跑確認通過。
-- **收尾前**：在最終版本執行 `npm run typecheck`、完整 `npm run test:unit`，以及涵蓋變更行為和受影響既有流程的 E2E。改到共用元件、資料格式或跨模組介面時，沿實際使用路徑擴大 E2E 範圍。
+- **收尾前**：在最終版本執行 `npm run check`（lint 與型別檢查）、完整 `npm run test:unit`，以及涵蓋變更行為和受影響既有流程的 E2E。改到共用元件、資料格式或跨模組介面時，沿實際使用路徑擴大 E2E 範圍。
 - **驗證失敗**：先停下依賴該結果的步驟，用最小測試定位並逐一修正。修完重跑受修正影響的收尾檢查，已通過且證據仍適用的檢查可沿用。
 - **人工驗證**：必須由使用者重建或操作真實環境時，先完成可自行執行的檢查。將同一批需要重建的改動（例如 agent-server bundle 的相關改動）集中交付，列出操作步驟、預期結果及仍待人工驗證的行為。
 
@@ -107,7 +107,7 @@ Renderer 共用 `setPlan` 透過 `debugLog` 記錄 `agent-plan` tag（main 以 I
 ## 覆蓋缺口與維護
 
 - 平台專屬行為需要相應主機，外部登入／服務需要實際可用前提。先完成能獨立執行的檢查，再列出未驗證項目，不降低需求或把缺環境判成通過。
-- [release workflow](../.github/workflows/build.yml) 的 test job 執行 typecheck 與 unit，E2E 另依本機規範驗證；release CI 綠燈不代表所有產品行為與平台都驗過。
+- [release workflow](../.github/workflows/build.yml) 的 test job 分別執行 lint、typecheck 與 unit，E2E 另依本機規範驗證；release CI 綠燈不代表所有產品行為與平台都驗過。
 - 變更 scripts、harness、auth／平台前提、log／artifact 或清理機制時，同批更新本檔及必要入口。具體設定與 spec 保持 source of truth，本檔不維護歷次通過紀錄。
 
 

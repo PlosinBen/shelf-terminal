@@ -178,6 +178,9 @@ npm install
 # Development
 npm run dev
 
+# After editing code, run lint and TypeScript checks
+npm run check
+
 # Production build
 npm run build
 

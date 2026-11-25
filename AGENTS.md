@@ -29,7 +29,7 @@ Begin every user-facing final reply in natural language with `Ben,`. If the requ
 
 - **失敗處理**：必要前提不成立時，停止受影響的操作，保留能獨立且安全運作的功能。維持認證、授權、驗證與資料正確性的要求，明確呈現失敗。診斷規則見 [failure-handling#1](.agent/context/failure-handling.md)。
 - Bug fix 依 **systematic-debugging**，須先用迴歸測試重現問題，再修正。
-- **開發中，每次修正跑能驗證該行為的最小測試。Feature 或 bug fix 收尾前，在最終版本跑型別檢查、完整 unit suite，以及涵蓋變更與受影響既有流程的 E2E。**
+- **開發中，每次修正跑能驗證該行為的最小測試。Feature 或 bug fix 收尾前，在最終版本跑 `npm run check`（lint 與型別檢查）、完整 unit suite，以及涵蓋變更與受影響既有流程的 E2E。**
 - **Renderer 行為變更須同批新增或更新對應的 E2E，並執行受影響的 spec。** 所需環境不可用時，完成其餘可獨立執行的檢查，並回報未驗證的行為與具體阻礙。沒有可供 E2E 驗證的 core／非 UI 邏輯以 unit test 為主。
 - 不要直接啟動 dev server 或 Electron。驗證使用專案的 npm scripts，執行方式與環境前提見 [.agent/verification.md](.agent/verification.md)。
 - `.agent/features/` 是暫時開發 context（gitignored、不跨機器同步）— **程式碼 / 測試 / 永久 doc 絕對禁止引用它**

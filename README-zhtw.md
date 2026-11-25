@@ -179,6 +179,9 @@ npm install
 # 開發模式
 npm run dev
 
+# 修改程式碼後，執行 lint 與 TypeScript 型別檢查
+npm run check
+
 # Production build
 npm run build
 
