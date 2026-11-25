@@ -1,0 +1,35 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": { "correctness": "off" },
+  "rules": {
+    "no-async-promise-executor": "error",
+    "no-dupe-else-if": "error",
+    "no-duplicate-case": "error",
+    "no-fallthrough": "error",
+    "no-unsafe-finally": "error"
+  },
+  "overrides": [
+    {
+      "files": ["src/renderer/**/*.{ts,tsx}"],
+      "plugins": ["react"],
+      "rules": {
+        "react/rules-of-hooks": "error",
+        "react/exhaustive-deps": "warn"
+      }
+    },
+    {
+      "files": ["**/*.test.ts"],
+      "plugins": ["vitest"],
+      "rules": {
+        "vitest/no-focused-tests": "error",
+        "vitest/valid-expect": ["warn", { "maxArgs": 2 }]
+      }
+    },
+    {
+      "files": ["e2e/**/*.ts"],
+      "rules": {
+        "no-restricted-properties": ["error", { "property": "only", "message": "Remove focused Playwright tests before committing." }]
+      }
+    }
+  ]
+}

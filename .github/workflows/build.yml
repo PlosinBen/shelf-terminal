@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Gate the release on typecheck + unit tests. e2e is verified locally before
+  # Gate the release on lint, typecheck and unit tests. e2e is verified locally before
   # tagging (per CLAUDE.md workflow) — running it here would add ~4min for
   # limited value since the local run is the canonical check.
   test:
@@ -37,6 +37,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Lint
+        run: npm run lint
 
       - name: Typecheck
         run: npm run typecheck

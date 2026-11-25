@@ -1147,6 +1147,7 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
       const liveChild = child;
       const cwd = sessionCwd;
       const appId = sessionAppId;
+      let terminationError: Error | undefined;
       if (stoppedSession && !liveConn && !liveSession) return;
       if (!liveConn || !liveSession) throw new Error('copilot cancel failed: no active ACP session');
       try {
@@ -1171,8 +1172,10 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
         }
         try {
           if (liveChild && !liveChild.kill() && liveChild.exitCode === null && liveChild.signalCode === null) {
-            throw new Error(`copilot stop failed: could not terminate CLI (session=${liveSession.sessionId})`);
+            terminationError = new Error(`copilot stop failed: could not terminate CLI (session=${liveSession.sessionId})`);
           }
+        } catch (err) {
+          terminationError = err instanceof Error ? err : new Error(String(err));
         } finally {
           if (conn === liveConn) {
             conn = null;
@@ -1183,7 +1186,9 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
             sessionCwd = null;
           }
         }
+        if (terminationError) serverLog('warn', 'copilot', terminationError.message);
       }
+      if (terminationError) throw terminationError;
       if (cwd !== null) stoppedSession = { cwd, appId, resumeId: liveSession.sessionId };
     },
 

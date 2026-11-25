@@ -128,14 +128,14 @@ function renderPmMarkdown(text: string): string {
 }
 
 function MessageBubble({ message }: { message: PmMessage }) {
+  const isUser = message.role === 'user';
+  const html = useMemo(
+    () => (message.role === 'assistant' && message.content ? renderPmMarkdown(message.content) : ''),
+    [message.content, message.role],
+  );
   if (message.role === 'error') {
     return <div className="pm-error">{message.content}</div>;
   }
-  const isUser = message.role === 'user';
-  const html = useMemo(
-    () => (!isUser && message.content ? renderPmMarkdown(message.content) : ''),
-    [message.content, isUser],
-  );
   return (
     <div className={`pm-msg ${isUser ? 'pm-msg-user' : 'pm-msg-assistant'}`}>
       {message.toolCalls && message.toolCalls.length > 0 && (

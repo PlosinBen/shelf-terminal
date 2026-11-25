@@ -85,7 +85,7 @@ async function computeHash(input: string, algo: string): Promise<string> {
 }
 
 // Tools that need multi-line input/output use textarea; others use single-line input
-function useTextarea(id: ToolId): boolean {
+function needsTextarea(id: ToolId): boolean {
   return id === 'base64' || id === 'json' || id === 'url' || id === 'hash';
 }
 
@@ -136,7 +136,7 @@ function ToolSection({ id, label, expanded, onToggle }: { id: ToolId; label: str
       {expanded && (
         <div className="devtools-section-body">
           {id !== 'uuid' && (
-            useTextarea(id)
+            needsTextarea(id)
               ? <textarea
                   className="devtools-textarea"
                   placeholder="Input..."
@@ -156,7 +156,7 @@ function ToolSection({ id, label, expanded, onToggle }: { id: ToolId; label: str
           </div>
           {output && (
             <div className="devtools-output-wrap">
-              {useTextarea(id)
+              {needsTextarea(id)
                 ? <textarea
                     className="devtools-textarea devtools-output"
                     value={output}

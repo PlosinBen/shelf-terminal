@@ -457,7 +457,7 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     } finally { backend.dispose(); }
   });
 
-  it('fails stop when Copilot settles the cancelled prompt with a different reason', async () => {
+  it.each([true, false])('reports the unexpected stop reason when CLI kill returns %s', async (killed) => {
     let promptStarted!: () => void;
     const started = new Promise<void>((resolve) => { promptStarted = resolve; });
     const mock = createMockAcpAgent({
@@ -465,8 +465,8 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
       stopReason: 'end_turn',
       onPrompt: () => promptStarted(),
     });
-    const kill = vi.fn(() => true);
-    const backend = createCopilotBackend({ openAgent: () => ({ target: mock, child: { kill } as unknown as ChildProcess }), getShelfMcp: async () => null });
+    const kill = vi.fn(() => killed);
+    const backend = createCopilotBackend({ openAgent: () => ({ target: mock, child: { kill, exitCode: null, signalCode: null } as unknown as ChildProcess }), getShelfMcp: async () => null });
 
     const queryDone = backend.query({ prompt: 'keep working', cwd: '/tmp/project' }, () => {});
     await started;

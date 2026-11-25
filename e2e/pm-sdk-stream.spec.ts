@@ -77,6 +77,8 @@ test('PM SDK HTTP errors appear in the panel and persisted history without an em
   await configure(page);
   await page.evaluate(() => window.shelfApi.pm.send('reject'));
   await expect(page.locator('.pm-error')).toContainText('400: PM fixture rejected request');
+  await expect(page.locator('.pm-msg-user')).toContainText('reject');
+  await expect(page.locator('.pm-msg-assistant')).toHaveCount(0);
   const history = await page.evaluate(() => window.shelfApi.pm.history());
   expect(history.map(m => m.role)).toEqual(['user', 'error']);
   expect(fs.readFileSync(path.join(userDataDir, 'pm-history.json'), 'utf8')).toContain('PM fixture rejected request');
