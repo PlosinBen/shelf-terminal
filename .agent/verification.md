@@ -43,7 +43,7 @@ Shelf 內建 HTTP MCP 的工具探索可從 main debug log 的 `[shelf-mcp] Disc
 | SSH 密碼認證與 agent 部署 | `npm run test:agent-deploy-ssh` | [SSH 部署 spec](../e2e/connector/agent-deploy-ssh.spec.ts) 需 Docker 與 Unix SSH／SCP，Windows skip；測試自建容器並使用動態 port，以 fake provider 驗 dispatcher／direct 兩條部署路徑、app command 遠端投影與排隊後停用重驗，不證明真實模型登入或對話 |
 | WSL upload／部署 | `npm run test:wsl`、`npm run test:agent-deploy-wsl` | Windows 主機與可用 distro；[WSL spec](../e2e/connector/wsl.spec.ts) 在非 Windows skip，不把 macOS／Linux 執行當作 WSL 通過 |
 
-從受影響模組的既有測試或 `e2e/` 對應 spec 選起。`npm test` 串接 lint、typecheck、unit、一般 E2E、Docker、SSH，未包含所有 WSL／agent-deploy 專案。依變更範圍選擇環境與 spec。
+從受影響模組的既有測試或 `e2e/` 對應 spec 選起。`npm run check` 先執行 lint，通過後執行 typecheck。`npm test` 先執行 check，再依序執行 unit、一般 E2E、Docker、SSH，未包含所有 WSL／agent-deploy 專案。依變更範圍選擇環境與 spec。
 
 ## 環境隔離與副作用
 
