@@ -336,7 +336,7 @@ export function ProjectEditPanel() {
           </div>
 
           {project.parentProjectId && <div className="project-edit-field">
-            <label className="settings-label">
+            <label className="settings-label settings-checkbox">
               <input type="checkbox" checked={longTermWorktree} onChange={e => setLongTermWorktree(e.target.checked)} />
               Long-term worktree
             </label>

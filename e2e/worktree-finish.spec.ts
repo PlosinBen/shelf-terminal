@@ -136,6 +136,13 @@ test.describe('finish worktree gate', () => {
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
       const setting = page.getByLabel('Long-term worktree');
       await expect(setting).toBeChecked({ checked: !enable });
+      const labelGap = await setting.evaluate(input => {
+        const text = document.createRange();
+        text.selectNodeContents(input.parentElement!);
+        text.setStartAfter(input);
+        return text.getBoundingClientRect().left - input.getBoundingClientRect().right;
+      });
+      expect(labelGap).toBeGreaterThanOrEqual(6);
       await setting.setChecked(enable);
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(setting).toHaveCount(0);
