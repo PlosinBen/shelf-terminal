@@ -4,6 +4,9 @@ import type { Connection } from '@shared/types';
 
 // Capture the handlers registered via ipcMain.handle so we can invoke them.
 const handlers = new Map<string, (...a: any[]) => any>();
+vi.mock('../projects/repository-provider', () => ({
+  getProjectsRepository: () => ({ getAll: () => [] }),
+}));
 vi.mock('electron', () => ({
   ipcMain: { handle: (ch: string, fn: (...a: any[]) => any) => handlers.set(ch, fn) },
 }));

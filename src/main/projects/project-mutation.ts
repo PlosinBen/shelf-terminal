@@ -37,6 +37,9 @@ export function applyProjectMutation(current: Project, mutation: ProjectMutation
           throw new Error('Invalid or duplicate project edit field');
         }
         seen.add(edit.field);
+        if (edit.field === PROJECT_EDIT_FIELD.LONG_TERM_WORKTREE && (!current.parentProjectId || typeof edit.value !== 'boolean')) {
+          throw new Error('Long-term worktree requires a child project and a boolean setting');
+        }
       }
       const conflicts = mutation.edits.filter(edit =>
         !sameProjectValue(current[edit.field], edit.before)

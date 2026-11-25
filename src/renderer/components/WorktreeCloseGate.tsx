@@ -50,7 +50,7 @@ export function WorktreeCloseGate() {
   const [branches, setBranches] = useState<GitBranchInfo[]>([]);
   const [target, setTarget] = useState('');
   // Finish defaults to full cleanup; Abandon independently controls branch deletion.
-  const [onlyMerge, setOnlyMerge] = useState(false);
+  const [requestedOnlyMerge, setOnlyMerge] = useState(false);
   const [deleteBranch, setDeleteBranch] = useState(true);
   const [abandonNotePaths, setAbandonNotePaths] = useState<string[]>([]);
   const [discardNotes, setDiscardNotes] = useState(false);
@@ -65,6 +65,7 @@ export function WorktreeCloseGate() {
     const off = on(Events.WORKTREE_CLOSE, (projectId: string, kind: WorktreeCloseKind) => {
       const proj = projects.find((p) => p.id === projectId);
       if (!proj || isWorktreeUnavailable(proj) || !proj.parentProjectId) return; // guard: children only
+      if (kind === 'abandon' && proj.longTermWorktree) return;
       setState({ subProjectId: proj.id, kind });
       setBusy(false);
       setError(null);
@@ -106,6 +107,8 @@ export function WorktreeCloseGate() {
   if (!state || !sub) return null;
 
   const isAbandon = state.kind === 'abandon';
+  const onlyMerge = requestedOnlyMerge || sub.longTermWorktree === true;
+  if (isAbandon && sub.longTermWorktree) return null;
   const branch = sub.worktreeBranch;
   // The worktree's agent tab, if any — the Send-to-agent target on failure.
   const agentTabId = sub.tabs.find((t) => t.type === 'agent')?.id;
@@ -391,7 +394,7 @@ export function WorktreeCloseGate() {
                 else setOnlyMerge(e.target.checked);
                 setError(null);
               }}
-              disabled={busy}
+              disabled={busy || sub.longTermWorktree}
             />
             <span>{isAbandon
               ? <>Delete branch {branch ? <strong>{branch}</strong> : ''}</>

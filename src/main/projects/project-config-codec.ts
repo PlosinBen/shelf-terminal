@@ -323,6 +323,9 @@ function normalizeProject(value: unknown, index: number, shape: ProjectShape): P
     canonicalTabs = defaultTabs.map(tab => tab.kind === 'agent' ? { ...tab, sessionId: providerSessions.get(tab.provider)! } : tab);
   }
   const seenSessions = new Set<string>();
+  if (value.longTermWorktree !== undefined && (typeof value.longTermWorktree !== 'boolean' || !value.parentProjectId)) {
+    throw new SchemaIssue(`${context}.longTermWorktree`, 'expected a worktree child and a boolean');
+  }
   for (const [tabIndex, tab] of canonicalTabs.entries()) {
     if (tab.kind !== 'agent') continue;
     if (!tab.sessionId || agentViews[tab.sessionId]?.provider !== tab.provider || seenSessions.has(tab.sessionId)) {
@@ -343,6 +346,7 @@ function normalizeProject(value: unknown, index: number, shape: ProjectShape): P
     quickCommands: objectArray(value, 'quickCommands', context, shape, normalizeQuickCommand),
     featureNoteDir: nullableString(value, 'featureNoteDir', context, shape),
     parentProjectId: nullableString(value, 'parentProjectId', context, shape),
+    ...(value.longTermWorktree === true ? { longTermWorktree: true } : {}),
     worktreeBranch: nullableString(value, 'worktreeBranch', context, shape),
     ...(value.worktreeState !== undefined ? { worktreeState: worktreeState(value.worktreeState) } : {}),
     baseBranch: nullableString(value, 'baseBranch', context, shape),

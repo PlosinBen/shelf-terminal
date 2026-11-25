@@ -22,7 +22,7 @@ export function RemoveConfirmDialog() {
   useEffect(() => {
     const off = on(CONFIRM_REMOVE_EVENT, (projectId: string) => {
       const proj = projects.find((p) => p.id === projectId);
-      if (!proj) return;
+      if (!proj || proj.longTermWorktree) return;
       setPending({
         projectId,
         isWorktree: !!proj.parentProjectId && !isWorktreeUnavailable(proj),
@@ -54,6 +54,7 @@ export function RemoveConfirmDialog() {
 
   const handleConfirm = async () => {
     const proj = projects.find((p) => p.id === pending.projectId);
+    if (!proj || proj.longTermWorktree) return;
     if (pending.isWorktree && cleanWorktree && proj && !isWorktreeUnavailable(proj)) {
       const parent = projects.find((p) => p.id === proj.parentProjectId);
       if (parent) {

@@ -246,6 +246,11 @@ test.describe('worktree reconciliation', () => {
 
   test('shows repo scan failure on main and Remove does not clean Git registrations', async () => {
     await connectMain(); await expect(rows()).toHaveCount(1);
+    await rows().click({ button: 'right' });
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.getByLabel('Long-term worktree').check();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByLabel('Long-term worktree')).toHaveCount(0);
     fs.rmSync(child, { recursive: true, force: true });
     await reconnectMain(); await expect(rows()).toHaveClass(/worktree-missing/);
     await rows().click();
@@ -259,6 +264,8 @@ test.describe('worktree reconciliation', () => {
     await page.locator('.worktree-scan-popover').getByRole('button', { name: 'Rescan project worktrees' }).click();
     await expect(page.getByRole('button', { name: 'Worktree scan failed' })).toHaveCount(0);
     const registration = git(base, 'worktree', 'list', '--porcelain');
+    await expect(page.locator('.worktree-unavailable').getByRole('button', { name: 'Remove', exact: true })).toBeDisabled();
+    await page.getByRole('button', { name: 'Turn off Long-term worktree' }).click();
     await page.locator('.worktree-unavailable').getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(page.getByText('Also delete worktree files')).toHaveCount(0);
     await page.locator('.worktree-dialog').getByRole('button', { name: 'Remove', exact: true }).click();

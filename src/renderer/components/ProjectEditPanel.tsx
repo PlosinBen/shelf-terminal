@@ -31,6 +31,7 @@ export function ProjectEditPanel() {
   const [uploadsSize, setUploadsSize] = useState<{ totalBytes: number; fileCount: number } | null>(null);
   const [tabError, setTabError] = useState<string | null>(null);
   const [featureNoteDir, setFeatureNoteDir] = useState('');
+  const [longTermWorktree, setLongTermWorktree] = useState(false);
   const [featureNoteDirError, setFeatureNoteDirError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -52,6 +53,7 @@ export function ProjectEditPanel() {
     setEnvRows(Object.entries(source.envPlain).map(([key, value]) => ({ key, value })));
     setTabError(null);
     setFeatureNoteDir(source.featureNoteDir ?? '');
+    setLongTermWorktree(source.longTermWorktree === true);
     setFeatureNoteDirError(null);
   };
 
@@ -159,6 +161,7 @@ export function ProjectEditPanel() {
       defaultTabs: tabs,
       quickCommands: cmds,
       featureNoteDir: savedFeatureNoteDir,
+      ...(project.parentProjectId && (longTermWorktree || original.longTermWorktree !== undefined) ? { longTermWorktree } : {}),
       envPlain,
     };
     const edits = projectFieldEdits(projectEditValues(original), value);
@@ -332,6 +335,13 @@ export function ProjectEditPanel() {
             />
           </div>
 
+          {project.parentProjectId && <div className="project-edit-field">
+            <label className="settings-label">
+              <input type="checkbox" checked={longTermWorktree} onChange={e => setLongTermWorktree(e.target.checked)} />
+              Long-term worktree
+            </label>
+            <div className="project-edit-hint">Finish only merges. Removing the parent also removes this Shelf project.</div>
+          </div>}
           <div className="project-edit-field">
             <label className="settings-label">Feature Note Directory</label>
             <div className="project-edit-hint">

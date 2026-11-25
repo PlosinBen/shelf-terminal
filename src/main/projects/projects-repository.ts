@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { log } from '@shared/logger';
 import { sameProjectTarget } from '@shared/project-target';
 import { isWorktreeUnavailable } from '@shared/worktree';
-import { PROJECT_MUTATION, type ProjectMutation, type ProjectMutationResult } from '@shared/project-mutations';
+import { PROJECT_EDIT_FIELD, PROJECT_MUTATION, type ProjectMutation, type ProjectMutationResult } from '@shared/project-mutations';
 import { applyProjectMutation } from './project-mutation';
 import { materializeAgentDefaults } from './agent-view-config';
 import type {
@@ -333,7 +333,12 @@ export function createMainProjectsRepository(
     async mutate(projectId, mutation) {
       const current = projects.find(project => project.id === projectId);
       if (!current) throw new ProjectRepositoryError('save', `Project not found: ${projectId}`);
-      if (isWorktreeUnavailable(current) && mutation.kind !== PROJECT_MUTATION.FORGET_AGENT_VIEW) throw new ProjectRepositoryError('save', 'Worktree is unavailable; rescan before editing');
+      if (isWorktreeUnavailable(current) && mutation.kind !== PROJECT_MUTATION.FORGET_AGENT_VIEW) {
+        const edit = mutation.kind === PROJECT_MUTATION.EDIT && mutation.edits.length === 1 ? mutation.edits[0] : null;
+        if (edit?.field !== PROJECT_EDIT_FIELD.LONG_TERM_WORKTREE || edit.value !== false) {
+          throw new ProjectRepositoryError('save', 'Worktree is unavailable; rescan before editing');
+        }
+      }
       const result = applyProjectMutation(current, mutation);
       if (!result.ok) return result;
       if (!isDeepStrictEqual(current, result.project)) {
@@ -364,6 +369,9 @@ export function createMainProjectsRepository(
     async delete(projectId, expectedProjectIds) {
       // projects#15: persist the full removal set before cleaning any member.
       const removed = projectRemovalTargets(projects, projectId);
+      if (projects.find(project => project.id === projectId)?.longTermWorktree) {
+        throw new ProjectRepositoryError('delete', 'Turn off Long-term worktree before removing this project.');
+      }
       if (!removed.length) return { cleanupPending: false };
       const ids = removed.map(project => project.id);
       if (expectedProjectIds && !isDeepStrictEqual([...expectedProjectIds].sort(), [...ids].sort())) {

@@ -1,4 +1,6 @@
 import { ipcMain } from 'electron';
+import { sameProjectTarget } from '@shared/project-target';
+import { getProjectsRepository } from '../projects/repository-provider';
 import { normalizeWorktreeStartup, type WorktreeStartupOptions } from '@shared/worktree-child-config';
 import { IPC } from '@shared/ipc-channels';
 import { createConnector } from '../connector';
@@ -107,6 +109,10 @@ export function registerGitHandlers(): void {
           return { ok: false, error: process.env.SHELF_TEST_GIT_WORKTREE_REMOVE_ERROR };
         }
         const connector = createConnector(payload.connection);
+        const target = { connection: payload.connection, cwd: payload.worktreePath };
+        if (getProjectsRepository().getAll().some(project => project.longTermWorktree && sameProjectTarget(project, target))) {
+          return { ok: false, error: 'Turn off Long-term worktree before removing this checkout.' };
+        }
         await connector.exec(payload.cwd, `git worktree remove ${JSON.stringify(payload.worktreePath)}`);
         return { ok: true };
       } catch (err: any) {

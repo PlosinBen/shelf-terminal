@@ -4,7 +4,7 @@ import { clearValidatedWorktreeDirectories, setWorktreeScan, getProjectSliceSnap
 import { CONFIRM_REMOVE_EVENT } from './components/RemoveConfirmDialog';
 import { debugLog } from './debugLog';
 import { createPrefRecovery } from './agent-model-recovery';
-import { PROJECT_MUTATION, type ProjectMutation, type ProjectMutationResult } from '@shared/project-mutations';
+import { PROJECT_EDIT_FIELD, PROJECT_MUTATION, type ProjectMutation, type ProjectMutationResult } from '@shared/project-mutations';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { TabBar } from './components/TabBar';
@@ -629,7 +629,7 @@ export function App() {
 
     const offRemoveProject = on(Events.REMOVE_PROJECT, (projectId: string, options?: { focusProjectId?: string; expectedProjectIds?: readonly string[] }) => queueProjectUpdate(projectId, async () => {
       const targets = projectRemovalTargets(getProjectViews(), projectId);
-      if (!targets.length) return;
+      if (!targets.length || getProjectById(projectId)?.longTermWorktree) return;
       // Hold each child's mutation queue as well: staged history must include
       // all View records, and no child may allocate a new View during removal.
       const childIds = targets.filter(project => project.id !== projectId).map(project => project.id).sort();
@@ -1054,7 +1054,11 @@ export function App() {
               <span className="invalid-folder-path">{activeProject.cwd}</span>
               <button disabled={worktreeScans[activeProject.parentProjectId!]?.running}
                 onClick={() => emit(Events.WORKTREE_RESCAN, activeProject.id)}>Rescan project worktrees</button>
-              <button onClick={() => emit(CONFIRM_REMOVE_EVENT, activeProject.id)}>Remove</button>
+              <button disabled={activeProject.longTermWorktree} onClick={() => emit(CONFIRM_REMOVE_EVENT, activeProject.id)}>Remove</button>
+              {activeProject.longTermWorktree && <button onClick={() => emit(Events.UPDATE_PROJECT, activeProject.id, {
+                kind: PROJECT_MUTATION.EDIT,
+                edits: [{ field: PROJECT_EDIT_FIELD.LONG_TERM_WORKTREE, before: true, value: false }],
+              } satisfies ProjectMutation)}>Turn off Long-term worktree</button>}
             </div>
           )}
           {activeProject && !isWorktreeUnavailable(activeProject) && activeProject.folderInvalid && (

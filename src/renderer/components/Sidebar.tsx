@@ -476,6 +476,7 @@ export function Sidebar() {
                 </button>
                 <button
                   className="context-menu-item context-menu-item-danger"
+                  disabled={proj.longTermWorktree}
                   onClick={() => { emit(Events.WORKTREE_CLOSE, contextMenu.projectId, 'abandon'); setContextMenu(null); }}
                 >
                   Abandon

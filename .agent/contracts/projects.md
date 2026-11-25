@@ -216,3 +216,7 @@ Quick Command named targets are offered only from Terminal templates. Execution 
 Canonical field: `Project.featureNoteDir`.
 
 `null` disables worktree feature-note listing, migration, Finish note preflight, and Abandon note-discard confirmation. A configured value is a normalized repo-relative POSIX directory. Main projects may edit or clear it; child projects expose their copied snapshot as read-only and do not follow later parent edits.
+
+## Long-term worktrees
+
+The optional child-only boolean `longTermWorktree` defaults to off when absent. A protected child can be merged through Finish. Direct removal requires clearing the flag, including when the checkout is missing. Parent removal still includes every registered descendant in its Shelf cleanup.

@@ -129,6 +129,38 @@ test.describe('finish worktree gate', () => {
     expect(git(base, ['branch', '--list', 'feature']).trim()).toBe('');
   });
 
+  test('long-term child forces merge-only and is removed with its parent', async () => {
+    const child = page.locator('.sidebar-item.worktree-child');
+    for (const enable of [true, false, true]) {
+      await child.click({ button: 'right' });
+      await page.getByRole('button', { name: 'Edit', exact: true }).click();
+      const setting = page.getByLabel('Long-term worktree');
+      await expect(setting).toBeChecked({ checked: !enable });
+      await setting.setChecked(enable);
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(setting).toHaveCount(0);
+    }
+    await page.reload();
+    await child.click({ button: 'right' });
+    await expect(page.getByRole('button', { name: 'Abandon' })).toBeDisabled();
+    await page.getByRole('button', { name: 'Finish', exact: true }).click();
+    const popup = page.locator('.worktree-dialog');
+    await expect(popup.getByLabel('Only merge')).toBeChecked();
+    await expect(popup.getByLabel('Only merge')).toBeDisabled();
+    await popup.getByRole('button', { name: 'Finish' }).click();
+    await expect(page.locator('.project-notice-banner')).toContainText('Merged feature → main');
+    expect(git(base, ['rev-parse', 'main'])).toBe(git(feature, ['rev-parse', 'HEAD']));
+    await expect(page.evaluate(id => window.shelfApi.project.delete(id), SUB_ID)).rejects.toThrow(/Long-term worktree/);
+    const remove = await page.evaluate(([cwd, worktree]) => window.shelfApi.git.worktreeRemove({ type: 'local' }, cwd, worktree), [base, feature]);
+    expect(remove.ok).toBe(false);
+    await page.locator('.sidebar-item:not(.worktree-child)', { hasText: 'Finish Base' }).click({ button: 'right' });
+    await page.locator('.context-menu').getByRole('button', { name: 'Remove', exact: true }).click();
+    await page.locator('.worktree-dialog').getByRole('button', { name: 'Remove', exact: true }).click();
+    await expect(child).toHaveCount(0);
+    expect(await page.evaluate(() => window.shelfApi.project.getAll())).toHaveLength(0);
+    expect(fs.existsSync(feature)).toBe(true);
+  });
+
   test('checking Only merge only merges and preserves the worktree environment', async () => {
     const rel = '.agent/features/carried.md';
     const body = '# Keep this note in the worktree\n';
