@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { validCommandPreviewLines } from '@shared/defaults';
 import { useStore, updateSettings, toggleSettings } from '../store';
 import { recordCombo } from '../hooks/useKeybindings';
 import type { AppSettings, KeybindingAction, ProviderModel } from '@shared/types';
@@ -109,9 +110,10 @@ export function SettingsPanel() {
 
   const validMessageGap = draft.agentMessageGap === undefined
     || (Number.isFinite(draft.agentMessageGap) && draft.agentMessageGap >= 0);
+  const canSave = validMessageGap && (draft.commandPreviewLines === undefined || validCommandPreviewLines(draft.commandPreviewLines));
 
   const handleSave = async () => {
-    if (!validMessageGap) return;
+    if (!canSave) return;
     if (draft.defaultLocalPath) {
       const result = await window.shelfApi.connector.listDir({ type: 'local' }, draft.defaultLocalPath);
       if (result.error) {
@@ -209,7 +211,7 @@ export function SettingsPanel() {
         </div>
         <div className="project-edit-footer">
           <button className="conn-btn conn-btn-cancel" onClick={handleCancel}>Cancel</button>
-          <button className="conn-btn conn-btn-next" onClick={handleSave} disabled={!validMessageGap}>Save</button>
+          <button className="conn-btn conn-btn-next" onClick={handleSave} disabled={!canSave}>Save</button>
         </div>
       </div>
     </div>

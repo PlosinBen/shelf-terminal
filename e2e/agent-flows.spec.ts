@@ -195,7 +195,9 @@ test.describe('agent flows via fake provider', () => {
       const outputBlock = card.locator('.fold-body-code');
       await expect(outputBlock).toHaveCSS('overflow-y', 'clip');
       await expect(card.getByRole('button', { name: 'Show full output', exact: true })).toBeVisible();
-      expect(await outputBlock.evaluate(el => el.clientHeight <= 8 * parseFloat(getComputedStyle(el).lineHeight) + 13)).toBe(true);
+      const visibleRows = await outputBlock.locator('span').evaluate(el =>
+        el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
+      expect(visibleRows).toBeCloseTo(16, 1);
       await card.getByRole('button', { name: 'Show full output', exact: true }).click();
       await expect(outputBlock).toHaveText(wrapped.trim());
       await card.getByRole('button', { name: 'Show preview' }).click();
@@ -247,6 +249,18 @@ test.describe('agent flows via fake provider', () => {
       await sendCard(true);
       await expect(card.locator('.fold-body-code')).toBeVisible();
       const toggle = card.getByRole('button', { name: 'Show full output (46 lines)' });
+      await expect(outputBlock).toHaveText(output.split('\n').slice(0, 16).join('\n'));
+      await page.keyboard.press(`${modifier}+,`);
+      await page.getByRole('button', { name: 'Agent', exact: true }).click();
+      const lineSetting = page.getByLabel('Command output preview lines');
+      const save = page.getByRole('button', { name: 'Save', exact: true });
+      await expect(lineSetting).toHaveValue('16');
+      await lineSetting.fill('0');
+      await expect(save).toBeDisabled();
+      await lineSetting.fill('5');
+      await save.click();
+      await expect(outputBlock).toHaveText(output.split('\n').slice(0, 5).join('\n'));
+      await expect.poll(() => page.evaluate(async () => (await window.shelfApi.settings.load()).commandPreviewLines)).toBe(5);
       await expect(toggle).toHaveText('');
       await expect(toggle).toHaveAttribute('title', 'Show full output (46 lines)');
       const buttonBox = (await toggle.boundingBox())!;

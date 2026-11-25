@@ -1,5 +1,5 @@
 import React from 'react';
-import { DEFAULT_AGENT_MESSAGE_GAP } from '@shared/defaults';
+import { DEFAULT_AGENT_MESSAGE_GAP, DEFAULT_COMMAND_PREVIEW_LINES } from '@shared/defaults';
 import type { AppSettings, AgentDisplayMode } from '@shared/types';
 import { AGENT_DISPLAY_KEYS, DEFAULT_AGENT_DISPLAY } from '@shared/types';
 
@@ -12,6 +12,12 @@ export function AgentSettingsTab({ draft, updateDraft }: Props) {
   return (
     <>
       <div className="settings-section-title">Display</div>
+      <div className="settings-group">
+        <label className="settings-label" htmlFor="command-preview-lines">Command output preview lines</label>
+        <input id="command-preview-lines" className="settings-input" type="number" min={1} step={1}
+          value={Number.isNaN(draft.commandPreviewLines) ? '' : draft.commandPreviewLines ?? DEFAULT_COMMAND_PREVIEW_LINES}
+          onChange={e => updateDraft({ commandPreviewLines: e.target.valueAsNumber })} />
+      </div>
       <div className="settings-group">
         <label className="settings-label" htmlFor="agent-message-gap">Message spacing (px)</label>
         <input

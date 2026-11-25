@@ -33,7 +33,8 @@ export function MessageList({ tabId, visible }: Props) {
   const isExecutionActive = tab?.isExecutionActive ?? false;
   const pendingSends = tab?.pendingSends ?? [];
   const initStatus = tab?.initStatus ?? 'starting';
-  const agentDisplay = settings.agentDisplay ?? {};
+  const agentDisplay = useMemo(() => ({ ...settings.agentDisplay, commandPreviewLines: settings.commandPreviewLines }),
+    [settings.agentDisplay, settings.commandPreviewLines]);
   const messageGap = settings.agentMessageGap ?? DEFAULT_AGENT_MESSAGE_GAP;
 
   const timeline = useMemo(() => buildMessageTimeline(messages), [messages]);

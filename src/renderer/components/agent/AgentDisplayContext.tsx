@@ -1,7 +1,7 @@
 import { createContext } from 'react';
 import type { AgentDisplayKey, AgentDisplayMode } from '@shared/types';
 
-export type AgentDisplay = Partial<Record<AgentDisplayKey, AgentDisplayMode>>;
+export type AgentDisplay = Partial<Record<AgentDisplayKey, AgentDisplayMode>> & { commandPreviewLines?: number };
 
 /**
  * Per-fold-type display prefs (collapsed/expanded), provided by the message

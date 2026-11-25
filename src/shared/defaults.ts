@@ -21,9 +21,15 @@ export const DEFAULT_KEYBINDINGS: KeybindingConfig = {
 };
 
 export const DEFAULT_AGENT_MESSAGE_GAP = 2;
+export const DEFAULT_COMMAND_PREVIEW_LINES = 16;
+
+export function validCommandPreviewLines(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+}
 
 export const DEFAULT_SETTINGS: AppSettings = {
   agentMessageGap: DEFAULT_AGENT_MESSAGE_GAP,
+  commandPreviewLines: DEFAULT_COMMAND_PREVIEW_LINES,
   fontSize: 14,
   fontFamily: 'Menlo, Monaco, "Courier New", monospace',
   interfaceFontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",

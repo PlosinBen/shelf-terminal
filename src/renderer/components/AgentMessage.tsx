@@ -10,6 +10,7 @@ import { renderMarkdown } from '../utils/markdown';
 import { alignLineDiff, type DiffRow } from '../utils/line-diff';
 import type { AgentDisplayMode, AgentDisplayKey, AgentFile, FoldBase } from '@shared/types';
 import { DEFAULT_AGENT_DISPLAY } from '@shared/types';
+import { DEFAULT_COMMAND_PREVIEW_LINES, validCommandPreviewLines } from '@shared/defaults';
 
 /**
  * Renderer-side message variant. Mirrors `AgentMessage` from `@shared/types`
@@ -47,8 +48,6 @@ export type AgentMsg = {
   | (FoldBase & { type: 'fold_diff';     body?: { diff: AgentDiff } })
   | { type: 'user'; content: string; images?: string[]; files?: AgentFile[]; inputMessage?: AgentInputMessage }
 );
-
-const OUTPUT_PREVIEW_LINES = 8;
 
 function truncateLines(text: string, max: number): { lines: string[]; remaining: number } {
   const all = text.split('\n');
@@ -175,7 +174,9 @@ function CodeFold({ message, settingMode, nested }: {
   const [copyStatus, setCopyStatus] = useState('');
   const previewRef = useRef<HTMLSpanElement>(null);
   const output = message.body?.content ?? '';
-  const preview = useMemo(() => truncateLines(output, OUTPUT_PREVIEW_LINES), [output]);
+  const { commandPreviewLines } = useContext(AgentDisplayContext);
+  const limit = validCommandPreviewLines(commandPreviewLines) ? commandPreviewLines : DEFAULT_COMMAND_PREVIEW_LINES;
+  const preview = useMemo(() => truncateLines(output, limit), [output, limit]);
   useLayoutEffect(() => {
     const el = previewRef.current;
     if (!el || preview.remaining) return;
@@ -218,7 +219,7 @@ function CodeFold({ message, settingMode, nested }: {
         {output && <div className="fold-body-container">
           <CopyButton target="output" onCopy={() => copy(output, 'output')} />
           <pre className="fold-body fold-body-code" data-preview={!fullOutput} tabIndex={fullOutput ? 0 : undefined} aria-label="Output">
-            {fullOutput ? output : <span ref={previewRef} style={{ maxHeight: `${OUTPUT_PREVIEW_LINES}lh` }}>{preview.lines.join('\n')}</span>}
+            {fullOutput ? output : <span ref={previewRef} style={{ maxHeight: `${limit}lh` }}>{preview.lines.join('\n')}</span>}
           </pre>
           {(preview.remaining > 0 || wrapsPastPreview || fullOutput) && <div className="fold-reading-controls">
             <button type="button" aria-expanded={fullOutput} aria-label={toggleLabel} title={toggleLabel} onClick={() => setFullOutput(!fullOutput)}>

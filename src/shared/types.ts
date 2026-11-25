@@ -397,6 +397,7 @@ export interface AppSettings {
    *  auto-set false when the listener stops on a fatal/conflict error. */
   pmActive?: boolean;
   agentDisplay?: Partial<Record<AgentDisplayKey, AgentDisplayMode>>;
+  commandPreviewLines?: number;
   /** Space between agent messages in CSS pixels, including nested messages. */
   agentMessageGap?: number;
   /** Max UI messages kept in memory per agent tab. Controls render perf
