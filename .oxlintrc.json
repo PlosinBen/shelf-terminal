@@ -2,11 +2,16 @@
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "categories": { "correctness": "off" },
   "rules": {
+    "for-direction": "error",
     "no-async-promise-executor": "error",
+    "no-constant-binary-expression": "error",
     "no-dupe-else-if": "error",
     "no-duplicate-case": "error",
     "no-fallthrough": "error",
-    "no-unsafe-finally": "error"
+    "no-loss-of-precision": "error",
+    "no-unreachable": "error",
+    "no-unsafe-finally": "error",
+    "no-unsafe-optional-chaining": "error"
   },
   "overrides": [
     {
