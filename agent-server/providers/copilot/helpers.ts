@@ -87,15 +87,14 @@ export function copilotConfigHome(appId: string | undefined): string | undefined
 }
 
 /**
- * Spawn env for `copilot --acp` / `copilot login`: the base env plus
- * `COPILOT_HOME` when an app context exists. Shelf only hands the CLI a PATH; the
- * CLI owns the opaque credentials + config under it (the "don't parse auth"
- * principle). Returns `base` unchanged when there's no appId.
+ * Keep Shelf-managed CLI processes on the bundled release and isolate their
+ * configuration when an app context exists.
  */
 export function copilotEnv(
   appId: string | undefined,
   base: NodeJS.ProcessEnv = process.env,
 ): NodeJS.ProcessEnv {
   const home = copilotConfigHome(appId);
-  return home ? { ...base, COPILOT_HOME: home } : base;
+  const env = { ...base, COPILOT_AUTO_UPDATE: 'false' };
+  return home ? { ...env, COPILOT_HOME: home } : env;
 }

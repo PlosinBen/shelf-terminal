@@ -117,7 +117,7 @@ SDK 0.3.159 **並存**兩種 compact 完成訊號:`status` 形狀(`subtype:'stat
 
 **現況**：Copilot conversation 直接 spawn standalone CLI binary + `--acp`（ACP over stdio）。`@github/copilot` 是 exact direct dependency，平台套件提供真正的 binary；`@microsoft/copilot-sdk` 僅用於獨立的 `account.getQuota`，不參與 conversation transport（見 `agent-providers#26`）。SDK 的 `copilotCliVersion` 必須與 CLI pin 相符，測試同時檢查已安裝版本與精確 dependency 宣告；CLI 的 SDK RPC protocol 與 ACP protocol 是不同邊界。
 
-`resolveCopilotBinary()`（`copilot/helpers.ts`）三環境都指向平台套件 `@github/copilot-<platform>-<arch>` 的 standalone binary：dev 來自 node_modules；packaged 來自 extraResources `copilot-cli/@github/copilot-<plat>-<arch>/`；remote deploy 傳送對應平台 binary。`COPILOT_CLI_VERSION` 必須與宣告的 exact dependency、實裝 CLI 版本一致，drift-guard 同時檢查宣告與實裝版本。
+`resolveCopilotBinary()`（`copilot/helpers.ts`）三環境都指向平台套件 `@github/copilot-<platform>-<arch>` 的 standalone binary：dev 來自 node_modules；packaged 來自 extraResources `copilot-cli/@github/copilot-<plat>-<arch>/`；remote deploy 傳送對應平台 binary。`COPILOT_CLI_VERSION` 必須與宣告的 exact dependency、實裝 CLI 版本一致，drift-guard 同時檢查宣告與實裝版本。Shelf 啟動 Copilot CLI 時透過共用的 copilotEnv 強制設定 `COPILOT_AUTO_UPDATE=false`，讓 CLI 版本隨 Shelf 發版更新。
 
 **Reason**：CLI 是 Shelf 直接啟動與部署的 runtime，不能只靠 SDK 的版本範圍間接決定。升級時先評估當時最新穩定版，再鎖定通過相容性驗證的確切版本；檢查所有支援平台的套件、ACP lifecycle/native controls、launch flags，以及保留的 SDK quota 路徑。預發版與 floating latest 不進 dependency pin。
 

@@ -32,13 +32,15 @@ describe('copilotEnv', () => {
   it('sets COPILOT_HOME to the per-app config-home, preserving the base env', () => {
     const env = copilotEnv('app-42', { PATH: '/usr/bin' });
     expect(env.COPILOT_HOME).toBe(path.join(os.homedir(), '.shelf', 'apps', 'app-42', 'copilot'));
+    expect(env.COPILOT_AUTO_UPDATE).toBe('false');
     expect(env.PATH).toBe('/usr/bin');
   });
 
-  it('returns the base env unchanged (no COPILOT_HOME) without app context', () => {
-    const base = { PATH: '/usr/bin' };
+  it('overrides inherited auto-update settings without mutating the base env', () => {
+    const base = { COPILOT_AUTO_UPDATE: 'true' };
     const env = copilotEnv(undefined, base);
-    expect(env).toBe(base);
+    expect(env.COPILOT_AUTO_UPDATE).toBe('false');
+    expect(base.COPILOT_AUTO_UPDATE).toBe('true');
     expect(env.COPILOT_HOME).toBeUndefined();
   });
 });
