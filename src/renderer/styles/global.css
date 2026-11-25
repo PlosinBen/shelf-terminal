@@ -763,6 +763,12 @@ button {
   border-left: 1px solid var(--border);
 }
 
+.empty-project-action {
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+
 .terminal-fill {
   position: absolute;
   inset: 0;
@@ -1717,11 +1723,13 @@ button {
   background: var(--surface);
 }
 
+.primary-action,
 .conn-btn-next {
   background: var(--accent);
   color: var(--on-accent);
 }
 
+.primary-action:hover,
 .conn-btn-next:hover {
   filter: brightness(0.98);
 }

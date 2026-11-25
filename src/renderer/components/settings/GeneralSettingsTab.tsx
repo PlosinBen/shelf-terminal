@@ -7,6 +7,7 @@ import { formatBytes } from '../../utils/format-bytes';
 interface Props {
   draft: AppSettings;
   updateDraft: (partial: Partial<AppSettings>) => void;
+  pathInputRef: React.RefObject<HTMLInputElement | null>;
   pathError: string | null;
   setPathError: (v: string | null) => void;
   logsPath: string;
@@ -14,13 +15,14 @@ interface Props {
   refreshLogsSize: () => void;
 }
 
-export function GeneralSettingsTab({ draft, updateDraft, pathError, setPathError, logsPath, logsSize, refreshLogsSize }: Props) {
+export function GeneralSettingsTab({ draft, updateDraft, pathInputRef, pathError, setPathError, logsPath, logsSize, refreshLogsSize }: Props) {
   return (
     <>
       <div className="settings-section-title">Appearance</div>
       <div className="settings-group">
-        <label className="settings-label">Theme</label>
+        <label className="settings-label" htmlFor="settings-theme">Theme</label>
         <select
+          id="settings-theme"
           className="settings-select"
           value={draft.themeName}
           onChange={(e) => updateDraft({ themeName: e.target.value })}
@@ -35,20 +37,25 @@ export function GeneralSettingsTab({ draft, updateDraft, pathError, setPathError
       <div className="settings-divider" />
       <div className="settings-section-title">Project Defaults</div>
       <div className="settings-group">
-        <label className="settings-label">Default Local Path</label>
+        <label className="settings-label" htmlFor="default-local-path">Default Local Path</label>
         <input
+          id="default-local-path"
+          ref={pathInputRef}
+          aria-invalid={Boolean(pathError)}
+          aria-describedby={pathError ? "default-local-path-error" : undefined}
           className="settings-input settings-input-wide"
           type="text"
           value={draft.defaultLocalPath || ''}
           onChange={(e) => { updateDraft({ defaultLocalPath: e.target.value || undefined }); setPathError(null); }}
           placeholder="~ (home directory)"
         />
-        {pathError && <div className="settings-path-error">{pathError}</div>}
+        {pathError && <div id="default-local-path-error" className="settings-path-error">{pathError}</div>}
       </div>
 
       <div className="settings-group">
-        <label className="settings-label">Default Max Tabs</label>
+        <label className="settings-label" htmlFor="default-max-tabs">Default Max Tabs</label>
         <input
+          id="default-max-tabs"
           className="settings-input"
           type="number"
           min={1}
@@ -61,8 +68,9 @@ export function GeneralSettingsTab({ draft, updateDraft, pathError, setPathError
       <div className="settings-divider" />
       <div className="settings-section-title">File Uploads</div>
       <div className="settings-group">
-        <label className="settings-label">Max Upload Size (MB)</label>
+        <label className="settings-label" htmlFor="max-upload-size">Max Upload Size (MB)</label>
         <input
+          id="max-upload-size"
           className="settings-input"
           type="number"
           min={1}
@@ -85,8 +93,9 @@ export function GeneralSettingsTab({ draft, updateDraft, pathError, setPathError
         </label>
       </div>
       <div className="settings-group">
-        <label className="settings-label">Log Level</label>
+        <label className="settings-label" htmlFor="log-level">Log Level</label>
         <select
+          id="log-level"
           className="settings-select"
           value={draft.logLevel}
           onChange={(e) => updateDraft({ logLevel: e.target.value as LogLevel })}

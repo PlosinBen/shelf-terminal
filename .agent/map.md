@@ -267,7 +267,7 @@ title: shelf-terminal — Intent → File Index
 | Skills command setting draft | `skillCommandDraftStore.ts` | Editor draft、confirmed baseline 與損壞 metadata 的顯式清除 |
 | 快速指令選擇器 | `components/CommandPicker.tsx` + `quick-command-target.ts` | ⌘P overlay，過濾 + Terminal-only target resolution/refusal + 執行 per-project 快速指令 |
 | 開發工具面板 | `components/DevToolsPanel.tsx` | ⌘D 右側 panel，Base64/JSON/URL/UUID/Timestamp/Hash 工具 |
-| 資料夾選擇器 | `components/FolderPicker.tsx` | 兩步驟選資料夾，依 effective target 分流為 reopen-existing 或 add intent |
+| 資料夾選擇器 | `components/FolderPicker.tsx` | 空工作區的 Open a project folder、側欄 New project 與開啟專案快捷鍵共用此入口。兩步驟選資料夾，依 effective target 分流為 reopen-existing 或 add intent |
 | 資料夾瀏覽器 | `components/FolderBrowser.tsx` | 純展示元件，顯示目錄清單和 keyboard hints |
 | 頁內搜尋 | `components/SearchBar.tsx` | terminal tab 走 xterm SearchAddon；agent/web tab 走 main findInPage（`shelfApi.find`）+ 命中計數 |
 | Settings 面板 | `components/SettingsPanel.tsx` | 左側 tab 分頁（General / Terminal / Agent / Model Catalog / PM Agent / Web / Shortcuts）；Backup 是獨立右側 operation panel，不在 Settings |

@@ -23,8 +23,9 @@ export function PmAgentSettingsTab({ draft, updateDraft, detectedModels, listSta
     <>
       <div className="settings-section-title">Provider</div>
       <div className="settings-group">
-        <label className="settings-label">Provider</label>
+        <label className="settings-label" htmlFor="pm-provider">Provider</label>
         <select
+          id="pm-provider"
           className="settings-input"
           value={draft.pmProvider?.provider || ''}
           onChange={(e) => {
@@ -50,8 +51,9 @@ export function PmAgentSettingsTab({ draft, updateDraft, detectedModels, listSta
       </div>
       {pmProvider && (
         <div className="settings-group">
-          <label className="settings-label">Base URL</label>
+          <label className="settings-label" htmlFor="pm-base-url">Base URL</label>
           <input
+            id="pm-base-url"
             className="settings-input settings-input-wide"
             type="text"
             value={draft.pmProvider?.baseURL || ''}
@@ -66,8 +68,9 @@ export function PmAgentSettingsTab({ draft, updateDraft, detectedModels, listSta
         </div>
       )}
       <div className="settings-group">
-        <label className="settings-label">API Key</label>
+        <label className="settings-label" htmlFor="pm-api-key">API Key</label>
         <input
+          id="pm-api-key"
           className="settings-input settings-input-wide"
           type="password"
           value={draft.pmProvider?.apiKey || ''}
@@ -78,9 +81,10 @@ export function PmAgentSettingsTab({ draft, updateDraft, detectedModels, listSta
         />
       </div>
       <div className="settings-group">
-        <label className="settings-label">Model</label>
+        <label className="settings-label" htmlFor="pm-model">Model</label>
         <div className="settings-model-row">
           <select
+            id="pm-model"
             className="settings-input settings-input-wide"
             value={draft.pmProvider?.model || ''}
             onChange={(e) => updateDraft({
@@ -154,8 +158,9 @@ export function PmAgentSettingsTab({ draft, updateDraft, detectedModels, listSta
       <div className="settings-divider" />
       <div className="settings-section-title">Telegram Bridge</div>
       <div className="settings-group">
-        <label className="settings-label">Bot Token</label>
+        <label className="settings-label" htmlFor="pm-bot-token">Bot Token</label>
         <input
+          id="pm-bot-token"
           className="settings-input settings-input-wide"
           type="password"
           value={draft.telegram?.botToken || ''}
@@ -166,8 +171,9 @@ export function PmAgentSettingsTab({ draft, updateDraft, detectedModels, listSta
         />
       </div>
       <div className="settings-group">
-        <label className="settings-label">Chat ID</label>
+        <label className="settings-label" htmlFor="pm-chat-id">Chat ID</label>
         <input
+          id="pm-chat-id"
           className="settings-input"
           type="text"
           value={draft.telegram?.chatId || ''}

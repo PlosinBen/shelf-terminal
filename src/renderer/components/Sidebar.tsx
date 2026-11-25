@@ -309,8 +309,8 @@ export function Sidebar() {
       <div className="sidebar-header">
         <span>Shelf</span>
         <span className="sidebar-header-actions">
-          <button className="sidebar-btn" tabIndex={-1} onMouseDown={preventButtonFocus} onClick={toggleSettings} title={tooltipWithShortcut('Settings', kb.openSettings, isMac)}>&#9881;</button>
-          <button className="sidebar-btn" tabIndex={-1} onMouseDown={preventButtonFocus} onClick={handleNewProject} title={tooltipWithShortcut('New project', kb.newProject, isMac)}>+</button>
+          <button className="sidebar-btn" tabIndex={-1} onMouseDown={preventButtonFocus} onClick={toggleSettings} aria-label="Settings" title={tooltipWithShortcut('Settings', kb.openSettings, isMac)}>&#9881;</button>
+          <button className="sidebar-btn" tabIndex={-1} onMouseDown={preventButtonFocus} onClick={handleNewProject} aria-label="New project" title={tooltipWithShortcut('New project', kb.newProject, isMac)}>+</button>
           <button
             className={`sidebar-btn${hideDisconnected ? ' active' : ''}`}
             tabIndex={-1}

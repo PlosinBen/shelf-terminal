@@ -9,8 +9,9 @@ export function TerminalSettingsTab({ draft, updateDraft }: Props) {
   return (
     <>
       <div className="settings-group">
-        <label className="settings-label">Font Size</label>
+        <label className="settings-label" htmlFor="terminal-font-size">Font Size</label>
         <input
+          id="terminal-font-size"
           className="settings-input"
           type="number"
           min={8}
@@ -21,8 +22,9 @@ export function TerminalSettingsTab({ draft, updateDraft }: Props) {
       </div>
 
       <div className="settings-group">
-        <label className="settings-label">Scrollback Lines</label>
+        <label className="settings-label" htmlFor="scrollback-lines">Scrollback Lines</label>
         <input
+          id="scrollback-lines"
           className="settings-input"
           type="number"
           min={100}
@@ -34,9 +36,10 @@ export function TerminalSettingsTab({ draft, updateDraft }: Props) {
       </div>
 
       <div className="settings-group">
-        <label className="settings-label">Unicode 11</label>
+        <label className="settings-label" htmlFor="unicode-11">Unicode 11</label>
         <label className="settings-checkbox">
           <input
+            id="unicode-11"
             type="checkbox"
             checked={draft.unicode11 ?? false}
             onChange={(e) => updateDraft({ unicode11: e.target.checked })}

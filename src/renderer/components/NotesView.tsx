@@ -104,10 +104,10 @@ export function NotesView() {
             <span className="right-panel-title notes-title">Notes</span>
           )}
           <span className="notes-header-actions">
-            {!inActive && (
-              <button className="notes-new-btn" onClick={handleNew} title="New note">+</button>
+            {projectId && !inActive && (
+              <button className="notes-new-btn" onClick={handleNew} aria-label="New note" title="New note">+</button>
             )}
-            <button className="notes-close" onClick={() => toggleRightSidebar('notes')}>×</button>
+            <button className="notes-close" onClick={() => toggleRightSidebar('notes')} aria-label="Close notes" title="Close notes">×</button>
           </span>
         </>
       )}

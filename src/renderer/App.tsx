@@ -276,6 +276,7 @@ export function App() {
   // store. Driven off `projects` (fresh) so the CONNECT_PROJECT handler — which
   // indexes the same fresh snapshot — resolves the new project; emitting inside a
   // bus handler right after ADD_PROJECT would hit the pre-add closure instead.
+  const [projectsLoaded, setProjectsLoaded] = useState(false);
   const [pendingConnectId, setPendingConnectId] = useState<string | null>(null);
   const [linkPreview, setLinkPreview] = useState<LinkPreviewResult | null>(null);
   useEffect(() => {
@@ -969,6 +970,7 @@ export function App() {
   useEffect(() => {
     projectCoordinator.initialize()
       .then(async () => {
+        setProjectsLoaded(true);
         // Capture before any new View creation: allocation can precede mounting.
         const candidates = getProjectViews().map(project => ({ id: project.id, sessions: Object.keys(project.agentViews) }));
         await Promise.all(candidates.map(project => cleanupAgentViews(project.id, project.sessions)));
@@ -1080,6 +1082,13 @@ export function App() {
             </div>
           )}
           <div className={activeProject?.splitTabId ? 'split-view' : 'terminal-fill'}>
+            {projectsLoaded && projects.length === 0 && (
+              <div className="empty-project-action">
+                <button className="conn-btn primary-action" onClick={() => emit(Events.OPEN_FOLDER_PICKER)}>
+                  Open a project folder
+                </button>
+              </div>
+            )}
             {stableProjectViews.map((proj) => {
                 const isActiveProject = proj.id === activeProjectId;
                 const isSplit = isActiveProject && proj.splitTabId !== null;

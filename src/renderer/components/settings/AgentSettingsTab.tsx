@@ -34,8 +34,9 @@ export function AgentSettingsTab({ draft, updateDraft }: Props) {
       {AGENT_DISPLAY_KEYS.map(({ key, label, hint }) => (
         <React.Fragment key={key}>
           <div className="settings-group">
-            <label className="settings-label">{label}</label>
+            <label className="settings-label" htmlFor={`agent-display-${key}`}>{label}</label>
             <select
+              id={`agent-display-${key}`}
               className="settings-select"
               value={draft.agentDisplay?.[key] ?? DEFAULT_AGENT_DISPLAY[key]}
               onChange={(e) => updateDraft({
@@ -53,8 +54,9 @@ export function AgentSettingsTab({ draft, updateDraft }: Props) {
       <div className="settings-divider" />
       <div className="settings-section-title">History</div>
       <div className="settings-group">
-        <label className="settings-label">In-Memory Messages</label>
+        <label className="settings-label" htmlFor="in-memory-messages">In-Memory Messages</label>
         <input
+          id="in-memory-messages"
           className="settings-input"
           type="number"
           min={50}
@@ -67,8 +69,9 @@ export function AgentSettingsTab({ draft, updateDraft }: Props) {
       <div className="settings-sub-hint">How many messages stay rendered. Higher values use more memory and slow input typing. Disk history is unbounded — older messages stay in IDB and (in future) can be loaded back on demand.</div>
 
       <div className="settings-group">
-        <label className="settings-label">Save Throttle (ms)</label>
+        <label className="settings-label" htmlFor="save-throttle">Save Throttle (ms)</label>
         <input
+          id="save-throttle"
           className="settings-input"
           type="number"
           min={0}
@@ -83,8 +86,9 @@ export function AgentSettingsTab({ draft, updateDraft }: Props) {
       <div className="settings-divider" />
       <div className="settings-section-title">Idle Sessions</div>
       <div className="settings-group">
-        <label className="settings-label">Idle Teardown (min)</label>
+        <label className="settings-label" htmlFor="idle-teardown">Idle Teardown (min)</label>
         <input
+          id="idle-teardown"
           className="settings-input"
           type="number"
           min={0}

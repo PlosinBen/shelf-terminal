@@ -53,6 +53,7 @@ test('search bar opens with mod+F and closes with Escape', async ({ shelfApp: { 
   await setupProject(page);
 
   await page.keyboard.press(`${modifier}+f`);
+  await expect(page.getByRole('button', { name: 'Open a project folder' })).toHaveCount(0);
   const searchBar = page.locator('.search-bar');
   await expect(searchBar).toBeVisible({ timeout: 3_000 });
 
@@ -63,13 +64,15 @@ test('search bar opens with mod+F and closes with Escape', async ({ shelfApp: { 
 // ── Settings ──
 
 test('settings panel opens with mod+comma', async ({ shelfApp: { page } }) => {
+  await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New project', exact: true })).toBeVisible();
   await page.keyboard.press(`${modifier}+,`);
   const panel = page.locator('.settings-panel');
   await expect(panel).toBeVisible({ timeout: 3_000 });
 
   await expect(panel.locator('.settings-tab.active')).toHaveText('General');
-  const themeSelect = page.locator('.settings-select').first();
-  await expect(themeSelect).toBeVisible();
+  await panel.getByText('Theme', { exact: true }).click();
+  await expect(panel.getByRole('combobox', { name: 'Theme' })).toBeFocused();
 
   const path = panel.getByPlaceholder('~ (home directory)');
   await path.fill('/nonexistent-shelf-settings-test/directory');
@@ -78,6 +81,8 @@ test('settings panel opens with mod+comma', async ({ shelfApp: { page } }) => {
   await panel.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(panel.locator('.settings-tab.active')).toHaveText('General');
   await expect(panel.locator('.settings-path-error')).toContainText(await path.inputValue());
+  await expect(path).toBeFocused();
+  await expect(path).toHaveAccessibleDescription(await panel.locator('.settings-path-error').innerText());
   await panel.getByRole('button', { name: 'Agent', exact: true }).click();
   await expect(panel.locator('.settings-section-title')).toHaveText(['Display', 'History', 'Idle Sessions']);
 
@@ -86,7 +91,7 @@ test('settings panel opens with mod+comma', async ({ shelfApp: { page } }) => {
   const keybindingBtn = page.locator('.keybinding-btn').first();
   await expect(keybindingBtn).toBeVisible();
 
-  await page.locator('.settings-close').click();
+  await panel.getByRole('button', { name: 'Close settings' }).click();
   await expect(panel).not.toBeVisible();
 });
 
@@ -196,13 +201,13 @@ test('project edit panel opens from context menu', async ({ shelfApp: { page } }
   const editPanel = page.locator('.project-edit-panel');
   await expect(editPanel).toBeVisible({ timeout: 3_000 });
 
-  const textarea = page.locator('.project-edit-textarea');
-  await expect(textarea).toBeVisible();
+  await editPanel.getByText('Init Script', { exact: true }).click();
+  await expect(editPanel.getByRole('textbox', { name: 'Init Script' })).toBeFocused();
 
   // Has default tabs section (auto-wait for React effect to populate)
   await expect(page.locator('.default-tab-row').first()).toBeVisible({ timeout: 3_000 });
 
-  await page.locator('.settings-close').click();
+  await editPanel.getByRole('button', { name: 'Close project editor' }).click();
   await expect(editPanel).not.toBeVisible();
 });
 
@@ -374,7 +379,7 @@ test('Save to Default preserves Terminal, Web, and Agent runtime kinds', async (
     { name: 'Base Terminal', cmd: 'printf saved-terminal' },
     { name: 'Portal', kind: 'web', url: 'https://example.com' },
     { name: 'Base Terminal', cmd: 'printf saved-terminal' },
-    { name: 'Portal', kind: 'web', url: 'https://example.com' },
+    { name: 'Portal', kind: 'web', url: expect.stringMatching(/^https:\/\/example\.com\/?$/) },
     { name: 'Claude', kind: 'agent', provider: CLAUDE_PROVIDER, sessionId: expect.any(String) },
   ]);
 
@@ -752,8 +757,13 @@ test('mod+P toggles command picker', async ({ shelfApp: { page } }) => {
 
 // ── New Project via Keyboard ──
 
-test('mod+O opens folder picker', async ({ shelfApp: { page } }) => {
+test('empty workspace action and mod+O open the folder picker', async ({ shelfApp: { page } }) => {
   const overlay = page.locator('.folder-picker-overlay');
+  await expect(overlay).not.toBeVisible();
+
+  await page.getByRole('button', { name: 'Open a project folder' }).click();
+  await expect(overlay).toBeVisible();
+  await page.locator('.conn-btn-cancel').click();
   await expect(overlay).not.toBeVisible();
 
   await page.keyboard.press(`${modifier}+o`);
@@ -879,4 +889,11 @@ test('bottom bar MCP icon toggles the MCP view', async ({ shelfApp: { page } }) 
   await view.locator('.notes-close').click();
   await expect(view).not.toBeVisible();
   await expect(mcpBtn).not.toHaveClass(/active/);
+});
+
+test('Notes offers creation only after a project is selected', async ({ shelfApp: { page } }) => {
+  await page.getByRole('button', { name: 'Notes', exact: true }).click();
+  const notes = page.locator('.notes-view');
+  await expect(notes).toContainText('No project selected');
+  await expect(notes.getByTitle('New note')).toHaveCount(0);
 });

@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { validCommandPreviewLines } from '@shared/defaults';
 import { useStore, updateSettings, toggleSettings } from '../store';
 import { recordCombo } from '../hooks/useKeybindings';
@@ -20,6 +21,7 @@ export function SettingsPanel() {
   const [draft, setDraft] = useState<AppSettings>(settings);
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const [recordingAction, setRecordingAction] = useState<KeybindingAction | null>(null);
+  const pathInputRef = useRef<HTMLInputElement>(null);
   const [pathError, setPathError] = useState<string | null>(null);
   const [logsPath, setLogsPath] = useState<string>('');
   const [logsSize, setLogsSize] = useState<{ totalBytes: number; fileCount: number } | null>(null);
@@ -117,8 +119,11 @@ export function SettingsPanel() {
     if (draft.defaultLocalPath) {
       const result = await window.shelfApi.connector.listDir({ type: 'local' }, draft.defaultLocalPath);
       if (result.error) {
-        setPathError(`Path does not exist: ${draft.defaultLocalPath}`);
-        setActiveTab('general');
+        flushSync(() => {
+          setPathError(`Path does not exist: ${draft.defaultLocalPath}`);
+          setActiveTab('general');
+        });
+        pathInputRef.current?.focus();
         return;
       }
     }
@@ -152,7 +157,7 @@ export function SettingsPanel() {
       <div className="settings-panel">
         <div className="settings-header">
           <span>Settings</span>
-          <button className="settings-close" onClick={handleCancel}>×</button>
+          <button className="settings-close" aria-label="Close settings" title="Close settings" onClick={handleCancel}>×</button>
         </div>
         <div className="settings-layout">
           <div className="settings-tabs">
@@ -169,6 +174,7 @@ export function SettingsPanel() {
               <GeneralSettingsTab
                 draft={draft}
                 updateDraft={updateDraft}
+                pathInputRef={pathInputRef}
                 pathError={pathError}
                 setPathError={setPathError}
                 logsPath={logsPath}

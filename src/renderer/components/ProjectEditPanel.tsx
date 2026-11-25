@@ -307,13 +307,14 @@ export function ProjectEditPanel() {
       <div className="project-edit-panel">
         <div className="settings-header">
           <span>Edit Project</span>
-          <button className="settings-close" onClick={handleClose} disabled={saving}>×</button>
+          <button className="settings-close" aria-label="Close project editor" title="Close project editor" onClick={handleClose} disabled={saving}>×</button>
         </div>
         <div className="project-edit-body">
           <fieldset disabled={saving} inert={saving}>
           <div className="settings-group">
-            <label className="settings-label">Name</label>
+            <label className="settings-label" htmlFor="project-edit-name">Name</label>
             <input
+              id="project-edit-name"
               className="settings-input settings-input-wide"
               type="text"
               value={name}
@@ -322,11 +323,12 @@ export function ProjectEditPanel() {
           </div>
 
           <div className="project-edit-field">
-            <label className="settings-label">Init Script</label>
+            <label className="settings-label" htmlFor="project-init-script">Init Script</label>
             <div className="project-edit-hint">
               Runs on every tab (environment setup)
             </div>
             <textarea
+              id="project-init-script"
               className="project-edit-textarea"
               value={initScript}
               onChange={(e) => setInitScript(e.target.value)}
@@ -343,13 +345,14 @@ export function ProjectEditPanel() {
             <div className="project-edit-hint">Finish only merges. Removing the parent also removes this Shelf project.</div>
           </div>}
           <div className="project-edit-field">
-            <label className="settings-label">Feature Note Directory</label>
+            <label className="settings-label" htmlFor="project-feature-note-dir">Feature Note Directory</label>
             <div className="project-edit-hint">
               {project.parentProjectId
                 ? 'Captured from the main project when this worktree was created.'
                 : 'Optional repo-relative directory used to hand feature notes into worktrees.'}
             </div>
             <input
+              id="project-feature-note-dir"
               className={`settings-input settings-input-wide${featureNoteDirError ? ' settings-input-invalid' : ''}`}
               type="text"
               value={featureNoteDir}
