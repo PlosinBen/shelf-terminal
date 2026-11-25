@@ -407,4 +407,33 @@ test.describe('finish worktree gate', () => {
     await expect(childProject).toHaveClass(/active/);
     expect(fs.existsSync(feature)).toBe(true);
   });
+
+  test('agent-proposed Finish merges a long-term child only after confirmation and keeps it open', async () => {
+    const child = page.locator('.sidebar-item.worktree-child');
+    await child.click({ button: 'right' });
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.getByLabel('Long-term worktree').check();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByLabel('Long-term worktree')).toHaveCount(0);
+    await child.click();
+    await page.locator('.connect-prompt').click();
+    await page.locator('.tab-add').click({ button: 'right' });
+    await page.locator('.context-menu-item', { hasText: 'Agent (Claude)' }).click();
+    const input = page.locator('.agent-textarea:visible');
+    const targetBefore = git(base, ['rev-parse', 'main']);
+    const source = git(feature, ['rev-parse', 'HEAD']);
+    await input.fill('worktree_finish');
+    await input.press('Enter');
+    const gate = page.locator('.worktree-dialog');
+    await expect(gate.getByLabel('Only merge')).toBeChecked();
+    await expect(gate.getByLabel('Only merge')).toBeDisabled();
+    await expect(page.locator('.agent-msg-reply:visible')).toContainText('Only merge locked on');
+    expect(git(base, ['rev-parse', 'main'])).toBe(targetBefore);
+    await gate.getByRole('button', { name: 'Finish' }).click();
+    await expect(page.locator('.project-notice-banner')).toContainText('Merged feature → main');
+    expect(git(base, ['rev-parse', 'main'])).toBe(source);
+    expect(git(feature, ['branch', '--show-current']).trim()).toBe('feature');
+    await expect(child).toHaveClass(/active/);
+    await expect(input).toBeVisible();
+  });
 });

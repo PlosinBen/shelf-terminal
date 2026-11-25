@@ -80,7 +80,7 @@ export const PROPOSE_WORKTREE_CREATE_DESC =
 export const PROPOSE_WORKTREE_FINISH_DESC =
   'Open the Finish Worktree gate for the current worktree child. This tool merges or removes nothing. The user reviews the target '
   + 'and confirms Finish. Full Finish requires resolved feature notes and a clean child worktree, fast-forwards the selected target, '
-  + 'and removes the child checkout, project and source branch. Only merge retains the entire environment. Calls outside a '
+  + 'and removes the child checkout, project and source branch. Only merge retains the entire environment. Long-term worktrees require Only merge. Calls outside a '
   + 'worktree child are rejected.';
 
 // mcp#12: SDK/HTTP registration belongs in adapters, never in this contract.

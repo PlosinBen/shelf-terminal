@@ -391,12 +391,19 @@ const REGISTRY: Record<string, AppToolDef> = {
       if (!projectId) throw new Error('worktree.propose_finish requires a project context');
       const project = getProjectsRepository().get(projectId);
       if (!project) throw new Error(`project not found: ${projectId}`);
-      if (isWorktreeUnavailable(project)) throw new Error('Worktree is unavailable; rescan or remove it in Shelf');
+      if (isWorktreeUnavailable(project)) {
+        throw new Error(project.longTermWorktree
+          ? 'Worktree is unavailable. Rescan project worktrees in Shelf. To remove the Shelf project, select Turn off Long-term worktree first.'
+          : 'Worktree is unavailable; rescan or remove it in Shelf');
+      }
       if (!project.parentProjectId) throw new Error(`${project.name} is not a worktree — nothing to finish`);
       const win = getMainWindow();
       if (!win || win.isDestroyed()) throw new Error('cannot open Finish Worktree gate: no application window');
       win.webContents.send(IPC.WORKTREE_PROPOSE_FINISH, { projectId });
-      return { opened: true, message: 'Opened the Finish Worktree gate. The user must review and press Finish.' };
+      const message = project.longTermWorktree
+        ? 'Opened the Finish Worktree gate with Only merge locked on. The user must review the target and press Finish. A successful merge keeps this long-term worktree, branch and Shelf project.'
+        : 'Opened the Finish Worktree gate. The user must review and press Finish.';
+      return { opened: true, message };
     },
   },
   'app_skill.update': {

@@ -372,6 +372,20 @@ describe('app-tool dispatcher (worktree proposals)', () => {
     expect(r).toEqual({ ok: false, error: 'Base is not a worktree — nothing to finish' });
     expect(send).not.toHaveBeenCalled();
   });
+
+  it('explains merge-only confirmation for a long-term child', async () => {
+    getProjects.mockReturnValue([{ id: 'child', parentProjectId: 'base', longTermWorktree: true }]);
+    const result = await handleAppTool('worktree.propose_finish', {}, { projectId: 'child' });
+    expect(result).toMatchObject({ ok: true, data: { opened: true, message: expect.stringContaining('Only merge') } });
+    expect(send).toHaveBeenCalledWith('worktree:propose-finish', { projectId: 'child' });
+  });
+
+  it('explains how to remove a missing long-term child without opening Finish', async () => {
+    getProjects.mockReturnValue([{ id: 'child', parentProjectId: 'base', longTermWorktree: true, worktreeState: { availability: 'missing' } }]);
+    const result = await handleAppTool('worktree.propose_finish', {}, { projectId: 'child' });
+    expect(result).toMatchObject({ ok: false, error: expect.stringContaining('Turn off Long-term worktree') });
+    expect(send).not.toHaveBeenCalled();
+  });
 });
 
 describe('app-tool dispatcher (read ops)', () => {
