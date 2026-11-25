@@ -1,3 +1,8 @@
+---
+type: reference
+title: Upstream Watch
+---
+
 # Upstream Watch
 
 > 這裡放**「必要追」的上游 issue** —— 我們目前把某個能力留在**退化 / workaround 狀態、要等上游修好才能回復或簡化**的外部問題。
@@ -15,8 +20,16 @@
 - **單一真相**:「為什麼」的完整脈絡寫在對應的 `context/<topic>.md`;這個檔只放**連結 + 影響 + 現行決策 + 「修了要做什麼」**,不複製 rationale。
 - 上游已修復並關閉，但仍待正式版、套件升級或 Shelf 驗證的項目繼續保留；完成整合與驗證後才移除。
 
+## 回查紀錄
+
+文件更新：**2026-11-25**（Asia/Taipei）。逐項記錄兩種日期：**上游回查**是 issue／release／registry 的查閱日期；**本地驗證**是指定版本與環境的執行日期。只更新文件不推進這兩種日期；未重跑的項目明示未重跑。Issue 關閉、修復發布、Shelf 採用與整合驗收是不同階段。
+
+2026-11-25 的 Copilot 實測使用 macOS 14.1.1 arm64、CLI 1.0.114、既有 packaged app 的登入環境與獨立測試 session；不是透過 Shelf UI 執行。既有 Shelf mock unit 105 項與 fake-provider completion E2E 2 項通過，只證明現有保護；不證明移除保護後仍正確。結果摘要保留於各條，原始本機紀錄位於 `/tmp/shelf-upstream-probe-20261125/`，屬暫存佐證，其他機器或清理後須按各條情境重測。
+
 ## Entry 格式
 `- [<repo> #<n>](<url>) — <一行影響>. STANCE: <現行決策>. WHEN FIXED: <上游修了要做的事>. [→ context/<topic>#N]`
+
+每條另附上游回查日期、本地驗證日期／版本、狀態與尚缺證據；下一步與移除條件放在 WHEN FIXED／WHEN VERIFIED。
 
 若能力 blocker 尚無精確對應的公開 issue / PR，不可拿相鄰議題冒充。暫用 official
 release/source link，附 `TRACKER: no exact public tracker`；每次回檢先搜尋是否出現
@@ -29,11 +42,23 @@ release/source link，附 `TRACKER: no exact public tracker`；每次回檢先�
 ## Watching
 
 - [xtermjs/xterm.js #5734](https://github.com/xtermjs/xterm.js/issues/5734) / [修復 PR #5759](https://github.com/xtermjs/xterm.js/pull/5759) — Windows 中文 IME 候選框在 terminal 顯示 placeholder/hint 時可能定位到提示文字尾端。上游已合併修復，issue milestone 為 7.0.0；Shelf 使用 `@xterm/xterm` 6.0.0，沒有自家 workaround。STANCE: 等包含修復的 stable 版本，不將 milestone 或 beta 視為已交付。WHEN RELEASED: 核對正式版包含修復、評估相容性並升級，在 Windows 中文 IME 與 placeholder/hint 情境驗證定位，再移除此條。
+  - **回查／驗證**：上游回查：2026-11-24；修復已合併、milestone 7.0.0，npm stable 仍為 6.0.0。本地驗證：本輪未測 Windows IME。狀態：等待含修復的正式版。
 - [Copilot CLI releases](https://github.com/github/copilot-cli/releases) — ACP 的 `/mcp show <server>` 只顯示 server 總覽，使用者無法從該指令查看工具名稱。TRACKER: no exact public tracker。STANCE: 接受顯示限制。WHEN FIXED: 升級 bundled CLI，以提供已知工具的 MCP server 驗證 ACP 回覆能列出該工具名稱，再移除此條。[→ context/agent-providers#60](context/agent-providers.md#agent-providers60)
+  - **回查／驗證**：上游回查：2026-11-24，未找到精確 ACP tracker。本地驗證：2026-11-25／1.0.114，已知測試工具可實際呼叫，但 `/mcp show` 仍只回 server 總覽。狀態：顯示限制仍重現。
 - [minimatch GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) + [electron-builder releases](https://github.com/electron-userland/electron-builder/releases) — 打包開發依賴鏈仍使用 audit 受影響的 minimatch majors。TRACKER: no exact public tracker（工具鏈相容修補）。STANCE: 保留剩餘告警，等上游相容修補；不 force 降級 builder、不全域跨 major override。WHEN AVAILABLE: 核對整條鏈，更新相容版本並跑 audit、typecheck／相關 unit、實際 pack 與受影響平台／universal 打包；確認修補後移除此條。 [→ context/build-packaging#9]
-- [electron-userland/electron-builder #10028](https://github.com/electron-userland/electron-builder/pull/10028) — GitHub publisher cache 的並行初始化會讓同一個 platform build 建立重複 draft；上游修正已合併但尚未進 stable release。STANCE: workflow 在 matrix 前自動建立/重用唯一 draft，並暫留序列化 build。WHEN RELEASED: 升到包含此修正的 stable electron-builder，驗證 macOS artifacts 全部附著同一 draft，再移除 pre-create gate並重新評估 `max-parallel: 1`。 [→ context/build-packaging#8]
-- [github/copilot-cli #3889](https://github.com/github/copilot-cli/issues/3889) — Shelf 先前確認 `copilot --acp` 不載入經 `session/new` 傳入的 **stdio** MCP server（HTTP transport 正常）；原 #1040 以 duplicate 關閉。上游 #3889 已標為 completed，但 bundled CLI 是否包含修復及 Shelf 實際恢復情況仍待驗證。STANCE: **接受既有 regression，不阻擋 v2.21.0 發版**（使用者明確確認）；issue 關閉不等於已驗證恢復。WHEN VERIFIED: 確認修復版本並實測 stdio custom MCP，再移除各處 accepted-regression 註記與此追蹤；不因 issue 狀態直接移除保護或改變實作。
+  - **回查／驗證**：上游回查：2026-11-24，advisory 指出修補版為 11.0.1；尚未確認整條打包依賴鏈可相容採用。本地驗證：2026-11-24 audit，完整依賴 5 moderate、production 0；2026-11-25 未重跑 audit／pack。狀態：待工具鏈整合，不是 minimatch 完全沒有修補版。
+- [electron-userland/electron-builder #10028](https://github.com/electron-userland/electron-builder/pull/10028) — GitHub publisher cache 的並行初始化會讓同一個 platform build 建立重複 draft；上游修正與 [v26 backport #10606](https://github.com/electron-userland/electron-builder/pull/10606) 已合併；尚未確認含 backport 的 stable release。STANCE: workflow 在 matrix 前自動建立/重用唯一 draft，其後各平台平行 build（目前沒有 `max-parallel: 1`）。WHEN RELEASED: 升到包含此修正的 stable electron-builder，驗證 macOS artifacts 全部附著同一 draft，再評估移除 pre-create gate；單一 process publisher 修復不等於跨 matrix job 建立 release 的競爭已消失。 [→ context/build-packaging#8]
+  - **回查／驗證**：上游回查：2026-11-24；#10606 於 2026-11-13 合併，查到的 [26.18.1 release](https://github.com/electron-userland/electron-builder/releases/tag/electron-builder@26.18.1) 早於 backport；npm latest=26.18.0、v26=26.18.1，dist-tag 與 release 不可混用。本地檢查：2026-11-24，宣告 26.15.3，workflow 已是 pre-create draft 後平行 build；本輪未做實際發布驗證。狀態：等待確認含修復版本。
+- [github/copilot-cli #3889](https://github.com/github/copilot-cli/issues/3889) — Shelf 先前確認 `copilot --acp` 不載入經 `session/new` 傳入的 **stdio** MCP server（HTTP transport 正常）；原 #1040 以 duplicate 關閉。上游 #3889 已標為 completed，但 1.0.114 的 stdio 注入仍實測失敗，不能視為 Shelf 已恢復。STANCE: **接受既有 regression，不阻擋 v2.21.0 發版**（使用者明確確認）；issue 關閉不等於已驗證恢復。WHEN VERIFIED: 確認修復版本並實測 stdio custom MCP，再移除各處 accepted-regression 註記與此追蹤；不因 issue 狀態直接移除保護或改變實作。
+  - **回查／驗證**：上游回查：2026-11-24；#3889 於 2026-11-19 標為 completed，未確認修復版。本地驗證：2026-11-25／1.0.114，`session/new.mcpServers` 的 stdio server 未啟動、搜尋不到工具；相同 server 經 `--additional-mcp-config` 的對照組成功 initialize／tools/list／tools/call。HTTP 本輪未重測。狀態：stdio regression 仍重現；對照參數不是已採用的產品替代方案。
 - [github/copilot-cli #4233](https://github.com/github/copilot-cli/issues/4233) — 提報者 PlosinBen 指定持續追蹤原票；context used/size 已實測可用，ACP AI-credit metadata 與要求的通知時序尚未完整驗證。STANCE: Shelf 現有需求已足夠，account credit 維持 SDK 路徑；保留此項是提報者後續追蹤。WHEN UPDATED: 回檢上游 release／回覆並驗證剩餘欄位與時序，向提報者整理已滿足與尚未滿足的需求，再由提報者決定是否結案。 [→ context/agent-providers#25]
-- [GitHub Copilot CLI ACP server](https://docs.github.com/en/copilot/reference/copilot-cli-reference/acp-server) — bundled Copilot ACP 以 `wait:false` 提前回覆 prompt、新 prompt 前會 abort 上一輪，並把 cancellation `session.info` 壓成 assistant text。TRACKER: no exact public tracker。STANCE: Autopilot 一般任務以 terminal `task_complete` gate idle/next prompt；agent advertise 的 slash command 不產生該 tool，以 prompt settlement 收尾。Copilot provider 另窄過濾精確的 `Info: Operation cancelled by user` adapter 產物。WHEN FIXED: 升級 pinned Copilot CLI，實測 prompt response 等到真正 session idle、連續 prompt 不再產生假 user-cancel chunk或 ACP 提供 authoritative session activity，再移除 completion gate、slash 例外、filter、常數與 regression tests。 [→ context/agent-providers#37, #48]
+  - **回查／驗證**：上游回查：2026-11-24，issue 仍 open。本地驗證：2026-11-25 未針對 AI-credit metadata 或 new/load/resume 通知時序重新驗證，不把其他 prompt 測試當成此票通過。狀態：保留原提報者追蹤。
+- [Copilot #4743](https://github.com/github/copilot-cli/issues/4743) / [#4555](https://github.com/github/copilot-cli/issues/4555) — ACP 提前回覆 prompt 與後續 prompt 中止上一輪的問題，曾迫使 Shelf 補上完成等待與取消文字過濾。兩票已標為 completed；1.0.114 已有部分恢復證據，Shelf 整合驗收未完成。STANCE: 暫留 Autopilot 的 terminal `task_complete` gate、advertised slash command settlement 例外，以及精確 `Info: Operation cancelled by user` filter。WHEN VERIFIED: 以可啟動的 pinned CLI 驗證真實 Autopilot、背景 subagent、連續／重疊 prompt、Stop race、恢復與 idle ownership，再逐一判斷哪些 gate／例外／filter 可移除，更新回歸測試並通過 Shelf 整合驗證；不得只憑 issue 關閉或現有 fake tests 通過刪除保護。[→ context/agent-providers#37, #48](context/agent-providers.md)
+  - **回查／驗證**：上游回查：2026-11-24；#4743 於 2026-09-20、#4555 於 2026-11-04 標為 completed。本地驗證：2026-11-25／1.0.114，async 非 detached shell 執行 `sleep 12; printf ACP_SHELL_DONE`，先回 WAITING、背景完成後讀取結果並回 FINAL_DONE，最後才 end_turn；有／無 runtime-event 訂閱兩組皆通過。訂閱組的 session.idle 也在最終回答之後，assistant.idle 則較早，兩者不可等同。正常接續第二輪未出現假取消文字；工作未完時插入第二輪，第一輪收到 cancelled，但 shell 繼續完成。狀態：部分上游恢復已驗證，尚未達成移除 workaround 的驗收條件；subagent 與 Stop race 未覆蓋。
 - [openai/codex #16028](https://github.com/openai/codex/issues/16028) — Codex `/mcp` 可能把已載入且可呼叫的 app-level / custom MCP 顯示成沒有 tools，slash card 因而不能作為 MCP 可用性的可靠判斷。STANCE: **接受顯示退化**；維持現有 app-server config 注入與 `tool_search` 能力，不因 `/mcp` 空清單停用 MCP。WHEN FIXED: 升級到含修正的 pinned `@openai/codex`，實測 app-level、custom、`shelf` MCP 的 server/tool 清單皆正確，再視 app-server response shape 更新 card formatter並移除此條。 [→ context/skills#3]
+  - **回查／驗證**：上游回查：2026-11-24，issue 仍 open；[0.172.0](https://github.com/openai/codex/releases/tag/rust-v0.172.0) 未明確宣告修復此問題。本地檢查：宣告 0.171.0；本輪未升版或重測 MCP 清單。狀態：顯示退化繼續保留，非已確認新版本仍失敗。
 - [openai/codex releases](https://github.com/openai/codex/releases) + [app-server protocol](https://github.com/openai/codex/blob/main/codex-rs/app-server/README.md) — Shelf 的 Codex Background Tasks integration 目前無法可靠啟用：app-server 缺 initial-yield 後的 authoritative background-promotion notification 與 final process-owner termination reason。STATUS: **TRACKING**。TRACKER: no exact public tracker；回檢時搜尋 app-server issue / PR。STANCE: production integration 暫停；不以 turn timing/list heuristic 猜 task、不維護 Codex binary fork，也不先交付不可 Stop 的殘缺 UI。WHEN AVAILABLE: pin實際 release並跑 promotion→foreground handoff→idle progress/final、Stop/exit race、output read、normal teardown/reaper 的 bounded live probe，全數通過後才恢復 implementation。
+  - **回查／驗證**：上游回查：2026-11-24；找到相關 [#32188](https://github.com/openai/codex/issues/32188) 完成喚醒提案，但它不完整對應 Shelf 的 promotion／process-owner termination 契約，故不取代精確 tracker 缺口。本地驗證：本輪未跑新的 app-server live probe。狀態：尚無足夠交付證據恢復整合。
+
+- [Copilot CLI releases](https://github.com/github/copilot-cli/releases) — 新啟動的 1.0.115 在本機 macOS 14.1.1 arm64 載入 native runtime 失敗，無法建立 ACP connection。TRACKER: no exact public tracker（此相容性問題尚未對應上游票）。STANCE: 與認證及 completion 問題分開追；沒有自行降版、替換 binary 或清除 cache。WHEN VERIFIED: 查明官方支援的 macOS 範圍與修復版本，在目標 OS 上以全新 CLI process 驗證 ACP initialize、已登入 session/new 與簡單 prompt，再確認 Shelf 啟動／重連可用後結案。
+  - **回查／驗證**：本地驗證 2026-11-25；normal HOME 與 isolated codex-home 都在載入 `runtime.node` 時缺少 libSystem 的 `_proc_signal_with_audittoken`，錯誤發生於認證前。既有 packaged Copilot 程序映射的 runtime 是 1.0.114，但磁碟上的 packaged CLI 回報 1.0.115，因此「既有程序可用」不證明重啟 1.0.115 可用。上游回查：此項尚未查明官方修復／OS 支援範圍；不推論所有 macOS 均失敗。狀態：本機新啟動受阻，待相容性調查。
