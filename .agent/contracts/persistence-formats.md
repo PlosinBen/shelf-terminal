@@ -97,6 +97,10 @@ The on-disk artifacts Shelf persists and their layout. Two roots: `<userData>` (
 
   - `images/<uuid>.<ext>`: raw image bytes. Referenced **only** by filename in a note's `images` frontmatter array (not inline `![]()`). Orphans are garbage-collected against the union of all notes' `images` lists after every note write/delete.
 
+## `<userData>/agent-message-board/` — Agent Board
+
+An App-owned board stores one immutable JSON file per eight-digit hexadecimal ID. Both scopes share the ID namespace. A record contains `id`, `scope`, `category`, `title`, `body`, ISO `createdAt`, and a Shelf-bound `source` with Project and transport session IDs and optional logical View ID. Main enforces private Project reads and shared App reads; the on-disk location does not grant visibility. New records publish from a completed same-directory temporary file without replacing an existing ID. This store is separate from user Notes and from the configuration backup payload.
+
 ## `<userData>/skills/` — Agent Skills plugin tree
 
 - **Path**: `<userData>/skills/`

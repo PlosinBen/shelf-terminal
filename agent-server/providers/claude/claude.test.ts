@@ -6,6 +6,19 @@ import type { ProviderModel, NormalizedTask } from '@shared/types';
 import * as serverLogger from '../../server-logger';
 import { FILE_TOOL_LOG_TAG } from '../file-tool-diagnostics';
 
+it.each([false, true])('keeps Shelf board posts quiet unless they fail (%s)', isError => {
+  const out: OutgoingMessage[] = [];
+  const send = (message: OutgoingMessage) => out.push(message);
+  const state = createBlockMsgIdState();
+  const id = `board-post-${isError}`;
+  processMessage({ type: 'assistant', message: { content: [{ type: 'tool_use', id,
+    name: 'mcp__shelf__post_board_message', input: { body: 'private' } }] } } as any, send, '/repo', state);
+  expect(out).toEqual([]);
+  processMessage({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id,
+    content: 'private', is_error: isError }] } } as any, send, '/repo', state);
+  expect(out).toEqual(isError ? [expect.objectContaining({ label: 'Agent Board', errorMessage: 'Board message could not be saved' })] : []);
+});
+
 it('logs paired Write input and structured result metadata without file content', () => {
   const logger = vi.spyOn(serverLogger, 'serverLog').mockImplementation(() => {});
   try {

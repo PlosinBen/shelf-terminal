@@ -77,6 +77,8 @@ export type AcpSessionStateChange =
 
 export interface SessionDriverOptions {
   onStateChange?: (sessionId: string, change: AcpSessionStateChange) => void;
+  /** Provider-specific presentation for an update after partial tool metadata has been carried. */
+  translatePresentation?: (update: SessionUpdate) => OutgoingMessage[] | undefined;
 }
 
 export interface SessionDriver {
@@ -141,7 +143,9 @@ export function createSessionDriver(options: SessionDriverOptions = {}): Session
     const namespaced = (msgId: string, streamType?: string): string =>
       msgId === DEFAULT_AGENT_MSG_ID ? `${state.promptBase}:${streamType ?? 'msg'}:${state.seg}` : msgId;
 
-    for (const raw of state.accumulatePlan(carriedUpdate) ?? translateSessionUpdate(carriedUpdate, state.cwd)) {
+    const translated = options.translatePresentation?.(carriedUpdate)
+      ?? state.accumulatePlan(carriedUpdate) ?? translateSessionUpdate(carriedUpdate, state.cwd);
+    for (const raw of translated) {
       let wire = raw;
       if (wire.type === 'message') {
         if (wire.msgType === 'fold_code' && wire.execution?.state === ES.UNKNOWN) {

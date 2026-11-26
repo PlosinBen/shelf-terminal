@@ -18,6 +18,9 @@ import { createClaudeBackend } from './providers/claude';
 // Independent expectations: changing a shared definition must not silently change
 // both adapters and make parity alone pass.
 const cases = [
+  { name: 'post_board_message', op: 'board.post', args: { category: 'feedback', title: 'Improve flow', body: 'Suggestion', scope: 'app' } },
+  { name: 'list_board_messages', op: 'board.list', args: { scope: 'project', category: 'feedback', limit: 5 } },
+  { name: 'get_board_message', op: 'board.get', args: { id: '0123abcd' } },
   { name: 'shelf_select_agent', op: 'agent_delegation.select', args: {} },
   { name: 'shelf_start_delegation', op: 'agent_delegation.start', args: { projectId: 'p', agentViewId: 'view', content: 'verify A' } },
   { name: 'shelf_send_delegation', op: 'agent_delegation.send', args: { delegationId: 'delegation', content: 'verify B' } },

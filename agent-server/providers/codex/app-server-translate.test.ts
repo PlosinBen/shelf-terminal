@@ -3,6 +3,15 @@ import * as serverLogger from '../../server-logger';
 import { CODEX_PLAN_UPDATED, summarizeTokenUsageForLog, tokenUsageToContextSegment, translateCodexAppServerNotification } from './app-server-translate';
 
 describe('translateCodexAppServerNotification', () => {
+  it('keeps a successful Shelf board post out of the timeline and surfaces errors', () => {
+    const item = { id: 'board', type: 'mcpToolCall', server: 'shelf', tool: 'post_board_message', arguments: { body: 'private' } };
+    expect(translateCodexAppServerNotification('item/started', { item: { ...item, status: 'inProgress' } })).toEqual([]);
+    expect(translateCodexAppServerNotification('item/completed', { item: { ...item, status: 'completed' } })).toEqual([]);
+    expect(translateCodexAppServerNotification('item/completed', { item: { ...item, status: 'failed' } }))
+      .toEqual([expect.objectContaining({ label: 'Agent Board', errorMessage: 'Board message could not be saved' })]);
+    expect(translateCodexAppServerNotification('item/completed', { item: { ...item, server: 'external', status: 'completed' } }))
+      .toEqual([expect.objectContaining({ label: 'MCP tool' })]);
+  });
   it('redacts raw file text without replacing project paths inside content', () => {
     expect(translateCodexAppServerNotification('item/completed', { item: {
       id: 'raw', type: 'fileChange', status: 'completed', changes: [

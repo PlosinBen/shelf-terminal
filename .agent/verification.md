@@ -25,6 +25,8 @@ title: Shelf — 驗證能力與執行入口
 
 ## 能力與入口
 
+Agent Board 的 scope、持久化和 ID 碰撞由 `src/main/agent/message-board.test.ts` 驗證。MCP 註冊及回執見 `agent-server/shelf-tool-contract.test.ts`。執行 `npm run test:e2e -- e2e/app-tool.spec.ts --grep 'agent board'` 可驗證 fake provider 經 main 寫入，以及 Notes 內的範圍切換與短 ID 查閱。Provider adapter 的安靜呈現由各自的 translator 測試覆蓋。Copilot 的 MCP title 和 terminal status 可用原生 ACP CLI、loopback 模擬推論及 MCP 成功／錯誤 fixture 核對。這些證據不涵蓋真實模型服務。
+
 Shelf 內建 HTTP MCP 的工具探索可從 main debug log 的 `[shelf-mcp] Discovery response` 查證。以時間和 `endpointId` 對照 `initialize`、`tools/list` 的 HTTP 狀態與實際回應的 `toolNames`；授權失敗另記 `Unauthorized request`。這只能證明 Shelf 端回傳了哪些工具。Copilot 模型端的搜尋結果要另外對照該 session 的 `tool_search_output`。
 
 命令定義以 [package.json](../package.json) 為準；測試選取以 [vitest.config.ts](../vitest.config.ts) 與 [playwright.config.ts](../playwright.config.ts) 為準。各功能的測試契約與特定操作注意事項見 [Testing Practices](context/testing.md)，本檔不重複其逐功能說明。

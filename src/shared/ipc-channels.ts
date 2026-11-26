@@ -67,6 +67,8 @@ export const IPC = {
 
   // Notes (per-project markdown scratch pad — multiple notes per project)
   NOTES_LIST: 'notes:list',
+  AGENT_BOARD_LIST: 'agent-board:list',
+  AGENT_BOARD_GET: 'agent-board:get',
   NOTES_GET: 'notes:get',
   NOTES_CREATE: 'notes:create',
   NOTES_QUICK_CREATE: 'notes:quick-create',

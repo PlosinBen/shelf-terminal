@@ -2,6 +2,8 @@ import type { OutgoingMessage, StatusSegment } from '../types';
 import { serverLog } from '../../server-logger';
 import { fileChangesToMessages } from './file-changes';
 import { EXECUTION_STATE as ES, type AgentExecution } from '@shared/agent-execution';
+import { BOARD_TOOL } from '@shared/agent-message-board';
+import { SHELF_MCP_SERVER_NAME } from '@shared/mcp';
 
 export const CODEX_PLAN_UPDATED = 'turn/plan/updated';
 const PLAN_STATUS_MARKERS = { pending: '[ ]', inProgress: '[~]', completed: '[x]' } as const;
@@ -174,6 +176,14 @@ function translateCompletedItem(params: unknown, opts: CodexAppServerTranslateOp
     return fileChangeToMessages(id, item, opts);
   }
   if (itemType === 'mcpToolCall' || itemType === 'mcp_tool_call') {
+    if (item.server === SHELF_MCP_SERVER_NAME && item.tool === BOARD_TOOL.POST) {
+      const error = asRecord(item.error);
+      if (item.status !== 'failed' && asRecord(item.result)?.isError !== true) return [];
+      return [{
+        type: 'message', msgId: id, msgType: 'fold_code', label: 'Agent Board',
+        errorMessage: redactText(stringValue(error?.message) ?? 'Board message could not be saved', opts.redactValues),
+      }];
+    }
     return [mcpToolCallToMessage(id, item, opts)];
   }
   if (itemType === 'dynamicToolCall' || itemType === 'dynamic_tool_call') {

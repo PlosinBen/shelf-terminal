@@ -1,4 +1,6 @@
 import { WORKTREE_MERGE as M, type WorktreeMergeResult } from '@shared/worktree-merge';
+import { BOARD_OP } from '@shared/agent-message-board';
+import { getMessageBoard } from './message-board';
 import { mergeWorktreeProject } from '../worktree/merge-service';
 import { validateWorktreeAgent } from '@shared/worktree-child-config';
 import { isWorktreeUnavailable } from '@shared/worktree';
@@ -147,7 +149,25 @@ function agentSkillMutationGuard(name: string) {
   };
 }
 
+function requireBoardProject(ctx: AppToolContext): string {
+  if (!ctx.projectId || !getProjectsRepository().get(ctx.projectId) || ctx.isActive?.() === false) {
+    throw new Error('Message board requires a live Project context');
+  }
+  return ctx.projectId;
+}
+
 const REGISTRY: Record<string, AppToolDef> = {
+  [BOARD_OP.POST]: { safe: false, run: async (args, ctx) => {
+    const projectId = requireBoardProject(ctx);
+    if (!ctx.agentSessionId) throw new Error('Posting to the message board requires an Agent session');
+    return getMessageBoard().post(args, {
+      projectId, sessionId: ctx.agentSessionId, ...(ctx.agentViewId ? { viewId: ctx.agentViewId } : {}),
+    });
+  } },
+  [BOARD_OP.LIST]: { safe: true, run: async (args, ctx) => ({
+    messages: await getMessageBoard().list(args, requireBoardProject(ctx)),
+  }) },
+  [BOARD_OP.GET]: { safe: true, run: async (args, ctx) => getMessageBoard().get(args, requireBoardProject(ctx)) },
   [D.OP.SELECT]: { safe: false, run: async (args, ctx) => {
     exactDelegationArgs(args, []); return selectDelegationTarget(ctx);
   } },

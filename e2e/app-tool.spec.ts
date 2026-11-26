@@ -29,6 +29,31 @@ async function setupProject(page: Page) {
 }
 
 test.describe('app-tool bridge via fake provider', () => {
+  test('agent board opens saved project and app messages outside the conversation', async ({ shelfApp: { page } }) => {
+    await setupProject(page);
+    await openAgentTab(page);
+
+    await sendAgentPrompt(page, 'apptool:board.post:{"category":"feedback","title":"Project observation","body":"Reorder the local check."}');
+    await expect(page.locator('.agent-messages')).toContainText(/apptool board\.post \{"ok":true/);
+    await sendAgentPrompt(page, 'apptool:board.post:{"category":"feedback","title":"Shared observation","body":"Revisit the shared flow.","scope":"app"}');
+    await expect(page.locator('.agent-messages').getByText(/apptool board\.post \{"ok":true/)).toHaveCount(2);
+
+    await page.locator('.right-tab-btn', { hasText: 'Notes' }).click();
+    await page.getByRole('button', { name: 'Agent Board' }).click();
+    const board = page.getByRole('region', { name: 'Agent message board' });
+    const projectEntry = board.getByRole('button', { name: /Project observation/ });
+    await expect(projectEntry).toBeVisible();
+    await expect(board.getByRole('button', { name: /Shared observation/ })).toHaveCount(0);
+    const projectId = (await projectEntry.innerText()).match(/\b[a-f0-9]{8}\b/)?.[0];
+    expect(projectId).toBeTruthy();
+    await board.getByRole('combobox', { name: 'Message scope' }).selectOption('app');
+    await board.getByRole('button', { name: /Shared observation/ }).click();
+    await expect(board.getByText('Revisit the shared flow.')).toBeVisible();
+    await board.getByRole('textbox', { name: 'Message ID' }).fill(projectId!);
+    await board.getByRole('button', { name: 'Open ID' }).click();
+    await expect(board.getByText('Reorder the local check.')).toBeVisible();
+  });
+
   test('app_skill.list round-trips agent-server → main → skills-store → reply', async ({ shelfApp: { page } }) => {
     await setupProject(page);
     await openAgentTab(page);

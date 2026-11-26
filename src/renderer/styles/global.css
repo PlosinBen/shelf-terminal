@@ -4680,6 +4680,41 @@ button {
 
 /* ── Notes panel: list / editor extras ─────────────────────────── */
 
+.agent-board {
+  padding: 12px;
+  overflow: auto;
+}
+
+.agent-board-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.agent-board-controls input {
+  min-width: 0;
+  flex: 1;
+}
+
+.agent-board-list {
+  list-style: none;
+  padding: 0;
+}
+
+.agent-board-list button {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 8px;
+  text-align: start;
+}
+
+.agent-board-detail pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .notes-back {
   font-size: 13px;
   color: var(--text-muted);

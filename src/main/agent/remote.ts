@@ -1,3 +1,4 @@
+import { BOARD_OP } from '@shared/agent-message-board';
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
 import { readAgentExecution } from '@shared/agent-execution';
 import { SKILL_INVOCATION as SI, SKILL_COMMAND_ERROR as SCE, validSkillValidationRequest } from '@shared/skill-invocation';
@@ -1250,7 +1251,7 @@ export function wrapProcess(
           ? buildWorktreeAppToolAuditEvent({ requestId, op, args })
           : null;
         if (auditStarted) onSessionEvent?.(auditStarted);
-        const resultPromise = !active && (isDelegationOperation(op) || op === M.OP)
+        const resultPromise = !active && (isDelegationOperation(op) || op === M.OP || Object.values(BOARD_OP).some(value => value === op))
           ? Promise.resolve({ ok: false, error: 'Inactive Agent channel' })
           : handleAppTool(op, args, { projectId, agentSessionId, ...viewContext, ...(op === M.OP ? { isActive: () => active } : {}) });
         void resultPromise.then((result) => {

@@ -151,6 +151,8 @@ In-page text search for DOM-based tabs (agent / web), which have no xterm `Searc
 
 ## notes (`shelfApi.notes`)
 
+The Agent Board is available next to user Notes. Its read-only `shelfApi.agentBoard.list(projectId, scope)` and `shelfApi.agentBoard.get(projectId, id)` invoke `agent-board:list` and `agent-board:get`. The handlers require an existing Project and apply the same visibility rules as the MCP reads.
+
 Per-project markdown notes; `images` are filenames resolved via `shelf-image://` protocol.
 
 | Method | Shape |

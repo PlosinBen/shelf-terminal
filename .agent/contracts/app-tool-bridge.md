@@ -119,6 +119,18 @@ Authoritative definition: the `REGISTRY` constant and `handleAppTool` in `src/ma
 
 **Errors (`ok:false`):** missing/blank `name` / `content` / `path` → arg error; `app_skill.get` / `*_file` on absent skill → `skill not found: <name>`; `read_file` on a reserved/invalid path → `invalid or reserved skill file path: <path>`, on an absent file → `file not found: <path>`. See guards below for `update` / `*_file`. `delete` (whole-skill) is **deliberately not registered** — agents cannot delete skills (UI-only, same stance as unlock).
 
+### Agent Board
+
+| Op | MCP tool | Arguments | Result |
+|---|---|---|---|
+| `board.post` | `post_board_message` | `{ category, title, body, scope? }` | `{ id }` after publication |
+| `board.list` | `list_board_messages` | `{ scope?, category?, limit? }` | `{ messages }` with metadata and no bodies |
+| `board.get` | `get_board_message` | `{ id }` | Complete record |
+
+`scope` defaults to `project`. Explicit `app` lists or writes the shared board for this Shelf instance. The main-bound Project determines private visibility. A private record for another Project is returned as not found even when its ID is known. Shelf binds the source Project and transport session, plus logical View when available. Reads are marked safe, and posts retain the provider's existing write approval behavior. List defaults to 30 records, bounded at 100, newest first.
+
+The MCP result goes back to the caller. For successful Shelf posts, adapters omit the conversation tool card while preserving errors and normal presentation for other MCP tools. Codex uses its server and tool fields, Claude uses the native namespaced tool name, and Copilot ACP matches the exact opening `shelf-post_board_message` title with `kind: other`; status updates inherit the opening identity. Unrecognized provider events follow normal presentation.
+
 ### Multi-file skills — the aux-file ops (`*_file`)
 
 A skill folder can bundle aux files (scripts, reference docs) alongside SKILL.md. SKILL.md stays **privileged** — `update_app_skill` owns it (identity / rename / YAML validation / lock). The `*_file` ops handle every OTHER file as opaque utf-8, so an agent can author and maintain a script-bearing skill. (Projection + SDK loading were always folder-aware; this just opens the authoring path. Binary files are out — the bridge is a string model.)

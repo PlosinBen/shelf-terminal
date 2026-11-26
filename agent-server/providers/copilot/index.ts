@@ -37,6 +37,7 @@ import { createSessionDriver, type AcpSession } from '../acp/client';
 import { isCopilotTaskCompleteTitle } from '../acp/translate';
 import { FILE_TOOL_LOG_TAG, summarizeAcpFileTool } from '../file-tool-diagnostics';
 import { COPILOT_COMPLETION_LOG_TAG, summarizeCompletionIdentity } from './completion-diagnostics';
+import { translateBoardPresentation } from './board-presentation';
 import { createPermissionBridge } from '../acp/permission';
 import { mapSessionCapabilities, currentSelections, configOptionIdForCategory } from '../acp/capabilities';
 import { toAcpMcpServers } from '../acp/mcp';
@@ -388,6 +389,7 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
   }
 
   const driver = createSessionDriver({
+    translatePresentation: translateBoardPresentation,
     onStateChange(sessionId, change) {
       if (!session || session.sessionId !== sessionId) return;
       let authoritativeModeId: string | undefined;

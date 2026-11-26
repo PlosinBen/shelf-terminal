@@ -96,6 +96,10 @@ interface ShelfApi {
     clear: () => Promise<void>;
     size: () => Promise<{ totalBytes: number; fileCount: number }>;
   };
+  agentBoard: {
+    list: (projectId: string, scope: import('@shared/agent-message-board').BoardRecord['scope']) => Promise<import('@shared/agent-message-board').BoardSummary[]>;
+    get: (projectId: string, id: string) => Promise<import('@shared/agent-message-board').BoardRecord>;
+  };
   notes: {
     list: (projectId: string) => Promise<Array<{ id: string; title: string; isDone: boolean; created: string; updated: string }>>;
     get: (projectId: string, noteId: string) => Promise<{ id: string; title: string; isDone: boolean; created: string; updated: string; body: string; images: string[] } | null>;

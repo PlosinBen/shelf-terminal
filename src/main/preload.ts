@@ -3,6 +3,7 @@ import type { WorktreeStartupOptions, WorktreeCreateProposal } from '@shared/wor
 import { IPC } from '@shared/ipc-channels';
 import { DELEGATION } from '@shared/agent-delegation';
 import { LINK_OPEN, type LinkOpenInput } from '@shared/link-open-intent';
+import type { BoardRecord } from '@shared/agent-message-board';
 
 contextBridge.exposeInMainWorld('shelfApi', {
   linkOpen: (input: LinkOpenInput) => ipcRenderer.invoke(LINK_OPEN.submit, input),
@@ -160,6 +161,10 @@ contextBridge.exposeInMainWorld('shelfApi', {
       ipcRenderer.invoke(IPC.NOTES_SAVE_IMAGE, { projectId, buffer, ext }),
     readImage: (projectId: string, filename: string): Promise<ArrayBuffer | null> =>
       ipcRenderer.invoke(IPC.NOTES_READ_IMAGE, { projectId, filename }),
+  },
+  agentBoard: {
+    list: (projectId: string, scope: BoardRecord['scope']) => ipcRenderer.invoke(IPC.AGENT_BOARD_LIST, projectId, scope),
+    get: (projectId: string, id: string) => ipcRenderer.invoke(IPC.AGENT_BOARD_GET, projectId, id),
   },
   skills: {
     list: () => ipcRenderer.invoke(IPC.SKILLS_LIST),

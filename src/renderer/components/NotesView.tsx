@@ -4,6 +4,7 @@ import { NotesList } from './NotesList';
 import { NoteEditor, type NoteEditorHandle } from './NoteEditor';
 import type { NoteMeta, Filter } from './notes-types';
 import { RightPanel, RIGHT_PANEL_WIDTH } from './RightPanel';
+import { AgentBoard } from './AgentBoard';
 
 export function NotesView() {
   const { projects, activeProjectIndex } = useStore();
@@ -13,6 +14,7 @@ export function NotesView() {
   const [notes, setNotes] = useState<NoteMeta[]>([]);
   const [filter, setFilter] = useState<Filter>('active');
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [boardOpen, setBoardOpen] = useState(false);
   // Imperative handle on the active editor so the Back button (and the Done
   // auto-close path) can run editor-side close logic — apply title fallback,
   // delete-if-empty, flush any pending save — before the editor unmounts.
@@ -98,13 +100,18 @@ export function NotesView() {
       defaultWidth={RIGHT_PANEL_WIDTH.defaults.notes}
       header={(
         <>
-          {inActive ? (
+          {boardOpen ? (
+            <button className="notes-back" onClick={() => setBoardOpen(false)}>‹ Notes</button>
+          ) : inActive ? (
             <button className="notes-back" onClick={handleBack}>‹ Back</button>
           ) : (
             <span className="right-panel-title notes-title">Notes</span>
           )}
           <span className="notes-header-actions">
-            {projectId && !inActive && (
+            {projectId && !inActive && !boardOpen && (
+              <button className="notes-back" onClick={() => setBoardOpen(true)}>Agent Board</button>
+            )}
+            {projectId && !inActive && !boardOpen && (
               <button className="notes-new-btn" onClick={handleNew} aria-label="New note" title="New note">+</button>
             )}
             <button className="notes-close" onClick={() => toggleRightSidebar('notes')} aria-label="Close notes" title="Close notes">×</button>
@@ -114,6 +121,8 @@ export function NotesView() {
     >
       {!projectId ? (
         <div className="notes-empty">No project selected.</div>
+      ) : boardOpen ? (
+        <AgentBoard key={projectId} projectId={projectId} />
       ) : inActive ? (
         <NoteEditor
           key={activeId}

@@ -10,6 +10,9 @@ import { CLAUDE_FILE_LABEL, readClaudeFileResult } from './file-result';
 import type { Query, Options, SDKMessage, SDKUserMessage, CanUseTool } from '@anthropic-ai/claude-agent-sdk';
 import { createShelfSdkServer } from './shelf-tools';
 import { isWebFetchTool, WEB_FETCH_TOOL, isBrowserOpenTool, BROWSER_OPEN_TOOL } from '@shared/web-session';
+import { BOARD_TOOL } from '@shared/agent-message-board';
+import { SHELF_MCP_SERVER_NAME } from '@shared/mcp';
+
 import { serverLog } from '../../server-logger';
 import { createRouterState, notePush, routeMessage } from './turn-router';
 import { randomUUID } from 'node:crypto';
@@ -1784,12 +1787,18 @@ function getOrMintBlockMsgId(state: BlockMsgIdState, idx: number): string {
 
 /** Translate a Claude SDK `tool_use` block into a canonical fold_* card.
  *  Edit → fold_diff, Write → fold_code (raw add), other tools → fold_code. */
+const BOARD_POST_TOOL_NAME = `mcp__${SHELF_MCP_SERVER_NAME}__${BOARD_TOOL.POST}`;
+
 function emitClaudeToolUse(
   send: SendFn,
   block: { id: string; name: string; input: Record<string, unknown> },
   cwd: string,
   parentToolUseId?: string,
 ): void {
+  if (block.name === BOARD_POST_TOOL_NAME) {
+    inflightToolUses.set(block.id, { kind: 'tool_use', toolName: block.name, input: '', parentId: parentToolUseId });
+    return;
+  }
   if (['Read', 'Write', 'Edit', 'Bash'].includes(block.name)) {
     serverLog('debug', FILE_TOOL_LOG_TAG.CLAUDE, 'tool input', {
       toolUseId: block.id, toolName: block.name, parentToolUseId, data: summarizeFileToolData(block.input),
@@ -1876,6 +1885,14 @@ function emitClaudeToolResult(
     return;
   }
   inflightToolUses.delete(toolUseId);
+  if (entry.kind === 'tool_use' && entry.toolName === BOARD_POST_TOOL_NAME) {
+    if (isError) send({
+      type: 'message', msgId: toolUseId, msgType: 'fold_code', label: 'Agent Board',
+      errorMessage: 'Board message could not be saved',
+      ...(entry.parentId ? { parentToolUseId: entry.parentId } : {}),
+    });
+    return;
+  }
   // Preserve subagent nesting across the pending→completed upsert (same msgId):
   // the result re-emit must carry the same parentToolUseId or the renderer drops
   // the child back to the top level.
