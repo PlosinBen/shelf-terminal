@@ -107,24 +107,28 @@ export function GeneralSettingsTab({ draft, updateDraft, pathInputRef, pathError
           <option value="debug">Debug</option>
         </select>
       </div>
-      <div className="settings-group">
-        <button
-          className="conn-btn conn-btn-cancel"
-          onClick={async () => {
-            await window.shelfApi.logs.clear();
-            refreshLogsSize();
-          }}
-        >
-          Clear Logs
-        </button>
-        <span className="settings-logs-size">
-          {logsSize === null
-            ? '…'
-            : `${formatBytes(logsSize.totalBytes)} · ${logsSize.fileCount} ${logsSize.fileCount === 1 ? 'file' : 'files'}`}
-        </span>
+      <div className="settings-group settings-logs">
+        <span className="settings-label">Log files</span>
+        <div className="settings-log-details">
+          <span className="settings-logs-size">
+            {logsSize === null
+              ? '…'
+              : `${formatBytes(logsSize.totalBytes)} · ${logsSize.fileCount} ${logsSize.fileCount === 1 ? 'file' : 'files'}`}
+          </span>
+          <div className="settings-log-path">{logsPath}</div>
+          <button
+            className="conn-btn conn-btn-cancel"
+            aria-describedby="clear-logs-hint"
+            onClick={async () => {
+              await window.shelfApi.logs.clear();
+              refreshLogsSize();
+            }}
+          >
+            Clear Logs
+          </button>
+          <div id="clear-logs-hint">Clearing logs takes effect immediately.</div>
+        </div>
       </div>
-      <div className="settings-sub-hint">{logsPath}</div>
-      <div className="settings-sub-hint">Clearing logs takes effect immediately.</div>
     </>
   );
 }

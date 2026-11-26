@@ -1439,6 +1439,28 @@ button {
   color: var(--text-muted);
 }
 
+.settings-logs {
+  align-items: baseline;
+}
+
+.settings-log-details {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.settings-log-path {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.settings-log-details button {
+  justify-self: start;
+  border: 1px solid var(--border);
+}
+
 .settings-logs-size {
   font-size: 12px;
   color: var(--text-muted);

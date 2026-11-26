@@ -45,6 +45,13 @@ test('Logs size: seeded log file shows formatted size + count', async ({ shelfAp
 
   await openSettings(page);
   const sizeText = page.locator('.settings-logs-size');
+  const logsPath = page.locator('.settings-log-path');
+  await expect(logsPath).toContainText(path.basename(userDataDir));
+  const controlX = await page.getByLabel('Log Level').evaluate(el => el.getBoundingClientRect().left);
+  for (const detail of [sizeText, logsPath]) {
+    expect(await detail.evaluate(el => el.getBoundingClientRect().left)).toBeCloseTo(controlX, 0);
+  }
+  expect(await logsPath.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   // Singular ("file" not "files") pins the pluralization branch in SettingsPanel.
   await expect(sizeText).toContainText('2.0 KB · 1 file', { timeout: 5_000 });
 });
