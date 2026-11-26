@@ -64,6 +64,16 @@ export interface ProjectDeleteResult {
   };
 }
 
+export function canReorderProject(
+  source: Pick<Project, 'id' | 'parentProjectId'>,
+  target: Pick<Project, 'id' | 'parentProjectId'>,
+): boolean {
+  if (source.id === target.id) return false;
+  return source.parentProjectId !== null
+    ? source.parentProjectId === target.parentProjectId
+    : target.parentProjectId !== source.id;
+}
+
 /** The requested project and its registered descendants; never inferred from disk. */
 export function projectRemovalTargets<T extends Pick<Project, 'id' | 'parentProjectId'>>(
   projects: readonly T[], projectId: ProjectId,

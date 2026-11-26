@@ -280,6 +280,20 @@ describe('main projects repository', () => {
     expect(config.save).toHaveBeenCalledOnce();
   });
 
+  it('moves only siblings when reordering a child', async () => {
+    const initial = [project('a'), project('x', 'a'), project('y', 'a'), project('b'), project('z', 'b')];
+    const config = persistence(initial);
+    const repository = readyRepository(config.value, () => 'unused');
+
+    for (const target of ['a', 'b', 'z', 'x']) await repository.reorder('x', target);
+    expect(config.save).not.toHaveBeenCalled();
+    await repository.reorder('y', 'x');
+    expect(repository.getAll().map(p => p.id)).toEqual(['a', 'y', 'x', 'b', 'z']);
+    await repository.reorder('y', 'x');
+    expect(repository.getAll()).toEqual(initial);
+    expect(config.save).toHaveBeenCalledTimes(2);
+  });
+
   it('moves whole worktree groups and skips same-group reorder', async () => {
     const initial = [project('a'), project('a-child', 'a'), project('b')];
     const config = persistence(initial);

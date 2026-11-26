@@ -1,3 +1,4 @@
+import { canReorderProject } from '@shared/projects';
 import { isWorktreeUnavailable } from '@shared/worktree';
 import { WorktreeScanWarning } from './WorktreeScanWarning';
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
@@ -127,7 +128,7 @@ export function Sidebar() {
     () => new Map(projectSearchMatches.map((match) => [match.id, match.matchIndex])),
     [projectSearchMatches],
   );
-  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
   // Live width while dragging the resize handle; null when not resizing (then the
   // persisted settings width applies). Committed to settings on mouse-up.
   const [resizeWidth, setResizeWidth] = useState<number | null>(null);
@@ -277,12 +278,18 @@ export function Sidebar() {
   };
 
   const handleDragStart = (e: React.DragEvent, index: number) => {
-    setDragIndex(index);
+    setDragId(projects[index].id);
     e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', String(index));
+    e.dataTransfer.setData('text/plain', projects[index].id);
   };
 
+  const dragSource = projects.find(project => project.id === dragId);
   const handleDragOver = (e: React.DragEvent, index: number) => {
+    if (!dragSource || !canReorderProject(dragSource, projects[index])) {
+      e.dataTransfer.dropEffect = 'none';
+      setDragOverIndex(null);
+      return;
+    }
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
     setDragOverIndex(index);
@@ -290,17 +297,16 @@ export function Sidebar() {
 
   const handleDrop = (e: React.DragEvent, toIndex: number) => {
     e.preventDefault();
-    if (dragIndex !== null && dragIndex !== toIndex) {
-      const sourceId = projects[dragIndex]?.id;
-      const targetId = projects[toIndex]?.id;
-      if (sourceId && targetId) emit(Events.REORDER_PROJECTS, sourceId, targetId);
+    const target = projects[toIndex];
+    if (dragSource && canReorderProject(dragSource, target)) {
+      emit(Events.REORDER_PROJECTS, dragSource.id, target.id);
     }
-    setDragIndex(null);
+    setDragId(null);
     setDragOverIndex(null);
   };
 
   const handleDragEnd = () => {
-    setDragIndex(null);
+    setDragId(null);
     setDragOverIndex(null);
   };
 
@@ -353,8 +359,8 @@ export function Sidebar() {
         {projects.map((proj, i) => {
           if (!visibleProjectIndexSet.has(i)) return null;
           const hasAlive = proj.tabs.length > 0;
-          const isDragging = dragIndex === i;
-          const isDragOver = dragOverIndex === i && dragIndex !== i;
+          const isDragging = dragId === proj.id;
+          const isDragOver = dragOverIndex === i && dragId !== proj.id;
           // Health overlays the base alive/dead dot: healthy keeps the green
           // `alive`; slow/unstable/dead recolour via `health-*` (distinct from
           // the grey base `dead` = disconnected). Tooltip carries RTT.
@@ -365,8 +371,7 @@ export function Sidebar() {
             : undefined;
           const isFlashing = flashingIds.has(proj.id);
           // A worktree child renders as an indented group member showing just its
-          // branch (the parent project name is redundant — the group conveys it),
-          // and it cannot start a drag: the whole group moves via its parent.
+          // branch (the parent project name is redundant — the group conveys it).
           const isWorktreeChild = !!proj.parentProjectId;
           const label = projectDisplayLabel(proj);
           const searchMatchIndex = projectSearchMatchById.get(proj.id) ?? -1;
@@ -388,7 +393,7 @@ export function Sidebar() {
               className={`sidebar-item ${i === activeProjectIndex ? 'active' : ''} ${isDragging ? 'dragging' : ''} ${isDragOver ? 'drag-over' : ''}${isFlashing ? ' health-flash' : ''}${isWorktreeChild ? ' worktree-child' : ''}${isWorktreeUnavailable(proj) ? ' worktree-missing' : ''}${hasSiblingBelow ? ' has-sibling-below' : ''}${isSearchMatch ? ' project-search-match' : ''}${isSearchCandidate ? ' project-search-candidate' : ''}`}
               onClick={() => { setActiveProject(i); if (projectSearchOpen) closeProjectSearch(false); }}
               onContextMenu={(e) => { if (isWorktreeUnavailable(proj)) { e.preventDefault(); return; } setActiveProject(i); if (projectSearchOpen) closeProjectSearch(false); handleContextMenu(e, i); }}
-              draggable={!isWorktreeChild}
+              draggable
               onDragStart={(e) => handleDragStart(e, i)}
               onDragOver={(e) => handleDragOver(e, i)}
               onDrop={(e) => handleDrop(e, i)}

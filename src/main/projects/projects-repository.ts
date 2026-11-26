@@ -1,4 +1,4 @@
-import { orphanCleanupScope, type StagedOrphan, projectRemovalTargets } from '@shared/projects';
+import { canReorderProject, orphanCleanupScope, type StagedOrphan, projectRemovalTargets } from '@shared/projects';
 import { buildWorktreeChildConfig, WORKTREE_AGENT_SOURCE_INVALID } from '@shared/worktree-child-config';
 import { isDeepStrictEqual } from 'node:util';
 import { log } from '@shared/logger';
@@ -172,6 +172,15 @@ function moveProjectGroup(
   sourceIndex: number,
   targetIndex: number,
 ): readonly Project[] {
+  const source = projects[sourceIndex];
+  if (!canReorderProject(source, projects[targetIndex])) return projects;
+  if (source.parentProjectId !== null) {
+    const order = projects.slice();
+    order.splice(sourceIndex, 1);
+    order.splice(targetIndex, 0, source);
+    return deepFreeze(order);
+  }
+
   const projectGroups = groups(projects);
   const sourceGroup = projectGroups.findIndex((group) => group.includes(sourceIndex));
   const targetGroup = projectGroups.findIndex((group) => group.includes(targetIndex));
