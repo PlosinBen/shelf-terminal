@@ -1,6 +1,7 @@
 import { ipcMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
-import { getMessageBoard } from '../agent/message-board';
+import { getRecordRepository } from '../records/repository';
+import { RECORD_ORIGIN } from '@shared/agent-message-board';
 import { getProjectsRepository } from '../projects/repository-provider';
 
 export function registerAgentBoardHandlers(): void {
@@ -9,7 +10,7 @@ export function registerAgentBoardHandlers(): void {
     return id;
   };
   ipcMain.handle(IPC.AGENT_BOARD_LIST, (_event, projectId: unknown, scope: unknown) =>
-    getMessageBoard().list({ scope }, requireProject(projectId)));
+    getRecordRepository().list({ scope }, requireProject(projectId), RECORD_ORIGIN.AGENT));
   ipcMain.handle(IPC.AGENT_BOARD_GET, (_event, projectId: unknown, id: unknown) =>
-    getMessageBoard().get({ id }, requireProject(projectId)));
+    getRecordRepository().get({ id }, requireProject(projectId), RECORD_ORIGIN.AGENT));
 }

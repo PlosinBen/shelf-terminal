@@ -6,6 +6,7 @@ import { removeTargetProjectHistory, deriveTargetHistoryPaths } from '../termina
 import { getAppInstanceId } from '../app-instance-id';
 import { teardownProjectPtys } from '../pty-manager';
 import { destroyProjectAgentSessions } from '../agent';
+import { getRecordRepository } from '../records/repository';
 
 export interface ProjectCleanup {
   capture?(project: Project): void;
@@ -27,7 +28,10 @@ interface ProjectCleanupDependencies {
 }
 
 const DEFAULT_DEPENDENCIES: ProjectCleanupDependencies = {
-  removeStorage: removeProjectStorage,
+  removeStorage: async projectId => {
+    await getRecordRepository().removeProject(projectId);
+    await removeProjectStorage(projectId);
+  },
   teardownProject: async (projectId) => {
     await destroyProjectAgentSessions(projectId);
     return teardownProjectPtys(projectId);

@@ -26,7 +26,7 @@ title: shelf-terminal — Intent → File Index
 | Skill command schema／解析 | `../shared/skill-commands.ts` | metadata validators、保留路徑與 provider-neutral prefix／lookup |
 | Skills 變更後處理（統一 pipeline） | `skills-sync.ts` | `onSkillsChanged()`：任何 skill mutation 後的單一出口（re-project + subscribers + 通知 renderer） |
 | App-tool bridge（main 端 dispatcher） | `agent/app-tool.ts` | `handleAppTool(op,args)` 把 agent-server 的 `app_tool` 請求轉成 client-owned 資源動作的純 dispatcher |
-| Agent Board（MCP／UI） | `agent/message-board.ts` + `ipc/agent-board.ts` | 在 main 保存留言，依 App 與 Project 範圍查詢，並提供唯讀 renderer IPC |
+| 共用紀錄（Notes／Agent Board／MCP） | `records/repository.ts` + `records/record-codec.ts` | 共用紀錄、版本轉換與 ID 查詢，處理 Project 和 App 可見範圍 |
 | Worktree Agent 委派 | `agent/delegation.ts` + `agent/delegation-runtime.ts` | 記憶體關係／角色授權與桌面選擇往返 |
 | Agent 共通訊息提交 | `agent/message-sender.ts` | queue 接收確認、具型別錯誤、晚到對帳與 projection 策略 |
 | 委派共享契約 | `../shared/agent-delegation.ts` | 工具／operation／IPC／action 常數與 View、snapshot、receipt 型別 |
@@ -63,7 +63,7 @@ title: shelf-terminal — Intent → File Index
 | userData 路徑隔離 | `user-data-path.ts` | `applyUserDataIsolation()`，依 packaged / switch 加 `-dev` 後綴 |
 | Per-project storage 共用層 | `project-storage.ts` | `projectDir`/`ensureProjectDir`/`removeProjectStorage` — per-project 檔案統一在 `<userData>/projects/<id>/` |
 | 啟動 migration | `migrations/migrate-pm-notes.ts` | 啟動時 idempotent 把舊 `pm-notes/<id>.md` 搬到 `projects/<id>/pm-note.md` |
-| Notes 檔案存取 | `notes-store.ts` | Per-project 多筆 note CRUD + frontmatter + 圖片存檔/GC |
+| Notes 存取 | `notes-store.ts` | 使用者筆記操作與圖片存檔／GC |
 | Notes 圖片自訂 protocol | `notes-protocol.ts` | 註冊 `shelf-image://` scheme 給 renderer 載 note 圖片 |
 | Web session（cookie jar + agent web.fetch） | `web-session.ts` | `getWebSession()`（`persist:web` 單例）+ `webFetch()`（騎 cookie 回原始回應）+ `listSessions`/`deleteSession` |
 | Web session 純 helper | `web-session-helpers.ts` | `parseHttpOrigin()`：`new URL()` 防偽解析 origin + tldts 取 registrable domain（grant key / 提示顯示） |

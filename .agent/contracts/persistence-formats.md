@@ -71,35 +71,23 @@ The on-disk artifacts Shelf persists and their layout. Two roots: `<userData>` (
 ## `<userData>/projects/<projectId>/` — per-project dir
 
 - **Path**: `<userData>/projects/<projectId>/`
-- **Source of truth**: `src/main/project-storage.ts` (`projectDir(id)` / `ensureProjectDir(id)` / `removeProjectStorage(id)`). All per-project artifacts live here so project deletion is a single `fs.rm` (see `context/storage` storage#1). `<projectId>` matches the `id` in `projects.json`.
+- **Source of truth**: `src/main/project-storage.ts` (`projectDir(id)` / `ensureProjectDir(id)` / `removeProjectStorage(id)`). Project deletion removes this tree and the Project-scoped entries in the record repository (see `context/storage` storage#1). `<projectId>` matches the `id` in `projects.json`.
 - **Format**: a file tree —
 
   ```
   projects/<projectId>/
   ├── pm-note.md            ← PM agent per-project note (plain markdown)
-  ├── notes/<noteId>.md     ← user-facing notes, one file per note (frontmatter, below)
+  ├── notes/<noteId>.md     ← existing Markdown user notes (compatibility format)
   └── images/<uuid>.<ext>   ← note image attachments (png/jpg/jpeg/gif/webp/bmp)
   ```
 
   - `pm-note.md`: opaque plain-markdown string. Source: `src/main/pm/note-store.ts` (`readNote` / `writeNote`).
-  - `notes/<noteId>.md`: `<noteId>` is a UUID. Each file is markdown with a minimal YAML-ish frontmatter block parsed by a hand-rolled parser (not a YAML lib). Source: `src/main/notes-store.ts` (types `NoteMeta` / `Note`). Frontmatter fields:
+  - `notes/<noteId>.md`: legacy user notes retain their Markdown files and IDs. The record repository decodes them as Project-scoped user records and preserves the existing file format on edit.
+  - `images/<uuid>.<ext>`: note attachment bytes. Cleanup uses the attachment lists of all records visible in Notes, including legacy notes.
 
-    ```
-    ---
-    title: <string, quoted only if it contains parser-confusing chars>
-    is_done: <true|false>
-    created: <ISO-8601>
-    updated: <ISO-8601>
-    images: ["<uuid>.png", "<uuid>.jpg"]   ← JSON-encoded array of image filenames
-    ---
-    <markdown body>
-    ```
+## `<userData>/agent-message-board/` — Shared record repository
 
-  - `images/<uuid>.<ext>`: raw image bytes. Referenced **only** by filename in a note's `images` frontmatter array (not inline `![]()`). Orphans are garbage-collected against the union of all notes' `images` lists after every note write/delete.
-
-## `<userData>/agent-message-board/` — Agent Board
-
-An App-owned board stores one immutable JSON file per eight-digit hexadecimal ID. Both scopes share the ID namespace. A record contains `id`, `scope`, `category`, `title`, `body`, ISO `createdAt`, and a Shelf-bound `source` with Project and transport session IDs and optional logical View ID. Main enforces private Project reads and shared App reads; the on-disk location does not grant visibility. New records publish from a completed same-directory temporary file without replacing an existing ID. This store is separate from user Notes and from the configuration backup payload.
+New Notes and Agent Board entries share an App-wide short-ID namespace and a versioned record format. The only disk schema and version dispatcher live in `src/main/records/record-codec.ts` and its legacy Note codec. The repository resolves both current short IDs and existing UUIDs to the canonical model. Reading an existing file never rewrites it. Unversioned Board records remain readable. Unsupported versions fail without rewriting the file. Project cleanup removes its private records. App records remain with the Shelf instance and are outside the configuration backup payload.
 
 ## `<userData>/skills/` — Agent Skills plugin tree
 

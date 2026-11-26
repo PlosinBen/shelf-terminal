@@ -186,6 +186,10 @@ attempts have separate identities, so an obsolete result cannot authorize exit. 
 explicit history clearing and teardown settlement also govern exit writes; the snapshot cannot revive
 collected data. This flow does not restart unfinished executions or persist other editor drafts.
 
+## Shared records
+
+User Notes and Agent Board posts enter the same App-owned record repository. Main binds their origin and scope at creation. The repository resolves persisted records to one model, including existing Notes that retain their original IDs and files. The Notes and Agent Board views select their respective origins. Agent MCP reads can query both origins in the caller's Project and App visibility boundaries. Agent writes create agent-origin records.
+
 ## Explicit app skill execution
 
 Main binds a command submission to a specific source skill and content identity while preserving its canonical message. The execution plane owns FIFO timing, then requests authorization from the source owner after dequeue over a separate control lane. The response is bound to the live process and execution; the provider resolves the host-native target only after approval. Failed validation terminates that execution and leaves subsequent queue items runnable. Stop cancels both pending validation and queued validation generations. Command aliases can change without redirecting a bound turn.

@@ -124,10 +124,10 @@ Authoritative definition: the `REGISTRY` constant and `handleAppTool` in `src/ma
 | Op | MCP tool | Arguments | Result |
 |---|---|---|---|
 | `board.post` | `post_board_message` | `{ category, title, body, scope? }` | `{ id }` after publication |
-| `board.list` | `list_board_messages` | `{ scope?, category?, limit? }` | `{ messages }` with metadata and no bodies |
-| `board.get` | `get_board_message` | `{ id }` | Complete record |
+| `board.list` | `list_board_messages` | `{ scope?, category?, limit? }` | `{ messages }` with accessible user and agent record metadata and no bodies |
+| `board.get` | `get_board_message` | `{ id }` | Complete canonical record for a short ID or existing Note UUID |
 
-`scope` defaults to `project`. Explicit `app` lists or writes the shared board for this Shelf instance. The main-bound Project determines private visibility. A private record for another Project is returned as not found even when its ID is known. Shelf binds the source Project and transport session, plus logical View when available. Reads are marked safe, and posts retain the provider's existing write approval behavior. List defaults to 30 records, bounded at 100, newest first.
+`scope` defaults to `project`. Explicit `app` lists or writes the shared board for this Shelf instance. The main-bound Project determines private visibility. A private record for another Project is returned as not found even when its ID is known. Both origins are readable through MCP. Posts always have agent origin and bind the source Project and transport session, plus logical View when available. Reads are marked safe, and posts retain the provider's existing write approval behavior. List defaults to 30 records, bounded at 100, most recently updated first. Disk schema versions stay inside the record repository.
 
 The MCP result goes back to the caller. For successful Shelf posts, adapters omit the conversation tool card while preserving errors and normal presentation for other MCP tools. Codex uses its server and tool fields, Claude uses the native namespaced tool name, and Copilot ACP matches the exact opening `shelf-post_board_message` title with `kind: other`; status updates inherit the opening identity. Unrecognized provider events follow normal presentation.
 

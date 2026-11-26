@@ -13,9 +13,9 @@ vi.mock('electron', () => ({
 
 const {
   listNotes, getNote, createNote, updateNote, deleteNote, deleteAllDone,
-  saveImage, garbageCollectImages, parseFrontmatter,
-  notesDir, notePath, imagesDir,
+  saveImage, garbageCollectImages, imagesDir,
 } = await import('./notes-store');
+const { parseFrontmatter } = await import('./records/legacy-note-codec');
 
 beforeEach(() => {
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-notes-store-'));
@@ -66,7 +66,8 @@ describe('createNote / getNote / listNotes', () => {
     expect(meta.title).toBe('');
     expect(meta.isDone).toBe(false);
     expect(meta.created).toBe(meta.updated);
-    expect(fs.existsSync(notePath('p1', meta.id))).toBe(true);
+    expect(meta.id).toMatch(/^[a-f0-9]{8}$/);
+    await expect(getNote('p1', meta.id)).resolves.toMatchObject(meta);
   });
 
   it('getNote round-trips frontmatter + body', async () => {
@@ -95,7 +96,7 @@ describe('createNote / getNote / listNotes', () => {
   });
 
   it('listNotes ignores non-md files', async () => {
-    const dir = notesDir('p1');
+    const dir = path.join(tmpDir, 'projects', 'p1', 'notes');
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'README.txt'), 'ignore');
 
@@ -140,7 +141,7 @@ describe('deleteNote', () => {
   it('removes the file', async () => {
     const m = await createNote('p1');
     await deleteNote('p1', m.id);
-    expect(fs.existsSync(notePath('p1', m.id))).toBe(false);
+    await expect(getNote('p1', m.id)).resolves.toBeNull();
   });
 
   it('is a no-op on unknown id', async () => {
@@ -161,8 +162,8 @@ describe('deleteAllDone', () => {
 
     const remaining = await listNotes('p1');
     expect(remaining.map((n) => n.id)).toEqual([a.id]);
-    expect(fs.existsSync(notePath('p1', b.id))).toBe(false);
-    expect(fs.existsSync(notePath('p1', c.id))).toBe(false);
+    await expect(getNote('p1', b.id)).resolves.toBeNull();
+    await expect(getNote('p1', c.id)).resolves.toBeNull();
   });
 
   it('returns 0 when there are no done notes', async () => {
@@ -184,7 +185,7 @@ describe('deleteAllDone', () => {
 
     const removed = await deleteAllDone('p1');
     expect(removed).toBe(1);
-    expect(fs.existsSync(notePath('p2', b.id))).toBe(true);
+    await expect(getNote('p2', b.id)).resolves.toMatchObject({ id: b.id, isDone: true });
   });
 });
 

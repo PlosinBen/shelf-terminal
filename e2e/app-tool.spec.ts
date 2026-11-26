@@ -1,5 +1,7 @@
 import { test, expect, openAgentTab, sendAgentPrompt } from './helpers';
 import type { Page } from '@playwright/test';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 
 /**
  * App-tool bridge — end-to-end over the fake provider (SHELF_TEST_MODE=1).
@@ -29,9 +31,25 @@ async function setupProject(page: Page) {
 }
 
 test.describe('app-tool bridge via fake provider', () => {
-  test('agent board opens saved project and app messages outside the conversation', async ({ shelfApp: { page } }) => {
+  test('agent board separates the UI while MCP reads both record origins and legacy IDs', async ({ shelfApp: { page, userDataDir } }) => {
     await setupProject(page);
     await openAgentTab(page);
+
+    const owner = await page.evaluate(async () => (await window.shelfApi.project.getAll())[0].id);
+    const note = await page.evaluate(projectId =>
+      window.shelfApi.notes.quickCreate(projectId, '# User note\n\nReadable through MCP.'), owner);
+    expect(note?.id).toMatch(/^[a-f0-9]{8}$/);
+    await sendAgentPrompt(page, `apptool:board.get:{"id":"${note!.id}"}`);
+    await expect(page.locator('.agent-messages').getByText(/apptool board\.get/).last()).toContainText('Readable through MCP.');
+    const legacyId = '13d70136-2f0e-4fea-af96-82c099ab45c4';
+    const legacyNotes = path.join(userDataDir, 'projects', owner, 'notes');
+    const legacyFile = path.join(legacyNotes, `${legacyId}.md`);
+    const legacy = '---\ntitle: Legacy user note\n---\nRead by its existing UUID.';
+    await fs.mkdir(legacyNotes, { recursive: true });
+    await fs.writeFile(legacyFile, legacy);
+    await sendAgentPrompt(page, `apptool:board.get:{"id":"${legacyId}"}`);
+    await expect(page.locator('.agent-messages').getByText(/apptool board\.get/).last()).toContainText('Read by its existing UUID.');
+    expect(await fs.readFile(legacyFile, 'utf8')).toBe(legacy);
 
     await sendAgentPrompt(page, 'apptool:board.post:{"category":"feedback","title":"Project observation","body":"Reorder the local check."}');
     await expect(page.locator('.agent-messages')).toContainText(/apptool board\.post \{"ok":true/);
@@ -39,10 +57,12 @@ test.describe('app-tool bridge via fake provider', () => {
     await expect(page.locator('.agent-messages').getByText(/apptool board\.post \{"ok":true/)).toHaveCount(2);
 
     await page.locator('.right-tab-btn', { hasText: 'Notes' }).click();
+    await expect(page.locator('.notes-list-title')).toHaveText(['User note', 'Legacy user note']);
     await page.getByRole('button', { name: 'Agent Board' }).click();
     const board = page.getByRole('region', { name: 'Agent message board' });
     const projectEntry = board.getByRole('button', { name: /Project observation/ });
     await expect(projectEntry).toBeVisible();
+    await expect(board.getByRole('button', { name: /user note/i })).toHaveCount(0);
     await expect(board.getByRole('button', { name: /Shared observation/ })).toHaveCount(0);
     const projectId = (await projectEntry.innerText()).match(/\b[a-f0-9]{8}\b/)?.[0];
     expect(projectId).toBeTruthy();

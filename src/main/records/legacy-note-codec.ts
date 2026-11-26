@@ -1,0 +1,88 @@
+import { BOARD_SCOPE, RECORD_ORIGIN, type UserRecord } from '@shared/agent-message-board';
+
+export function decodeLegacyNote(raw: string, id: string, projectId: string): UserRecord {
+  const { meta, body } = parseFrontmatter(raw);
+  return {
+    id, origin: RECORD_ORIGIN.USER, scope: BOARD_SCOPE.PROJECT, source: { projectId },
+    category: 'note', title: meta.title ?? '', body, isDone: meta.isDone ?? false,
+    createdAt: meta.created ?? '', updatedAt: meta.updated ?? '', images: meta.images ?? [],
+  };
+}
+
+interface ParsedFrontmatter {
+  meta: { title?: string; isDone?: boolean; created?: string; updated?: string; images?: string[] };
+  body: string;
+}
+
+// Tiny frontmatter parser. Only supports the scalar fields we use plus
+// `images` as a JSON-encoded array; intentional constraint to avoid
+// pulling in a YAML library for this much.
+export function parseFrontmatter(raw: string): ParsedFrontmatter {
+  const meta: ParsedFrontmatter['meta'] = {};
+  if (!raw.startsWith('---\n')) {
+    return { meta, body: raw };
+  }
+  const end = raw.indexOf('\n---\n', 4);
+  if (end < 0) {
+    return { meta, body: raw };
+  }
+  const header = raw.slice(4, end);
+  const body = raw.slice(end + '\n---\n'.length);
+
+  for (const line of header.split('\n')) {
+    const m = line.match(/^([a-z_]+):\s*(.*)$/i);
+    if (!m) continue;
+    const key = m[1];
+    const valueRaw = m[2].trim();
+    if (key === 'title') meta.title = unquote(valueRaw);
+    else if (key === 'is_done') meta.isDone = valueRaw === 'true';
+    else if (key === 'created') meta.created = unquote(valueRaw);
+    else if (key === 'updated') meta.updated = unquote(valueRaw);
+    else if (key === 'images') {
+      // JSON-encoded array (e.g. ["uuid1.png","uuid2.jpg"]). Filter to safe
+      // filenames as defence-in-depth — disk paths are derived from these.
+      try {
+        const parsed = JSON.parse(valueRaw);
+        if (Array.isArray(parsed)) {
+          meta.images = parsed.filter((x): x is string => typeof x === 'string' && isSafeFilename(x));
+        }
+      } catch {
+        meta.images = [];
+      }
+    }
+  }
+  return { meta, body };
+}
+
+function unquote(s: string): string {
+  if (s.length >= 2 && s.startsWith('"') && s.endsWith('"')) {
+    return s.slice(1, -1).replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+  }
+  return s;
+}
+
+function quoteForYaml(s: string): string {
+  // Quote when the string contains characters that would confuse our naive parser.
+  if (/^[A-Za-z0-9._\-:\/+ ]*$/.test(s)) return s;
+  return `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+}
+
+export function encodeLegacyNote(record: UserRecord): string {
+  const { title, isDone, createdAt, updatedAt, images, body } = record;
+  return [
+    '---',
+    `title: ${quoteForYaml(title)}`,
+    `is_done: ${isDone}`,
+    `created: ${createdAt}`,
+    `updated: ${updatedAt}`,
+    `images: ${JSON.stringify(images)}`,
+    '---',
+    body,
+  ].join('\n');
+}
+
+export function isSafeFilename(s: string): boolean {
+  if (!s) return false;
+  if (s.includes('..') || s.includes('/') || s.includes('\\')) return false;
+  return /^[\w.-]+$/.test(s);
+}

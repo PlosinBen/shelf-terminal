@@ -6,8 +6,7 @@ import os from 'os';
 // Notes is a per-project panel, so we need a project on disk before launch.
 // Each test gets a fresh userData with a single seeded project — this is
 // closer to config-bootstrap.spec.ts than the worker-scoped fixture in
-// helpers.ts because we need to inspect projects/<id>/notes/ on the
-// filesystem after the test.
+// helpers.ts. Persisted Notes are verified through the public IPC reader.
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 const PROJECT_ID = 'test-project-notes';
@@ -37,6 +36,13 @@ async function openNotesPanel(page: Page) {
   await expect(btn).toBeVisible({ timeout: 5_000 });
   await btn.click();
   await expect(panel).toBeVisible({ timeout: 3_000 });
+}
+
+async function persistedNotes(page: Page) {
+  return page.evaluate(async projectId => {
+    const summaries = await window.shelfApi.notes.list(projectId);
+    return Promise.all(summaries.map(note => window.shelfApi.notes.get(projectId, note.id)));
+  }, PROJECT_ID);
 }
 
 test.describe('Notes panel', () => {
@@ -135,10 +141,7 @@ test.describe('Notes panel', () => {
     // Active tab is empty.
     await expect(page.locator('.notes-empty')).toContainText('No notes yet', { timeout: 3_000 });
 
-    const notesDir = path.join(userDataDir, 'projects', PROJECT_ID, 'notes');
-    const noteFiles = fs.readdirSync(notesDir).filter(name => name.endsWith('.md'));
-    expect(noteFiles).toHaveLength(1);
-    expect(fs.readFileSync(path.join(notesDir, noteFiles[0]), 'utf-8')).toContain('is_done: true');
+    await expect.poll(() => persistedNotes(page)).toEqual([expect.objectContaining({ isDone: true })]);
 
     // Done tab has the note.
     await page.locator('.notes-filter-tab', { hasText: 'Done' }).click();
@@ -157,11 +160,7 @@ test.describe('Notes panel', () => {
     await page.locator('.notes-textarea').fill('# To delete\n\nbody');
     await page.waitForTimeout(900);
 
-    // Confirm a file exists in the notes dir.
-    const notesDir = path.join(userDataDir, 'projects', PROJECT_ID, 'notes');
-    expect(fs.existsSync(notesDir)).toBe(true);
-    const beforeFiles = fs.readdirSync(notesDir).filter((f) => f.endsWith('.md'));
-    expect(beforeFiles.length).toBe(1);
+    await expect.poll(() => persistedNotes(page)).toHaveLength(1);
 
     // Delete via editor's Delete button.
     await page.locator('.notes-delete-btn').click();
@@ -169,9 +168,7 @@ test.describe('Notes panel', () => {
     // Back in list, no notes.
     await expect(page.locator('.notes-empty')).toContainText('No notes yet', { timeout: 3_000 });
 
-    // File is gone.
-    const afterFiles = fs.readdirSync(notesDir).filter((f) => f.endsWith('.md'));
-    expect(afterFiles.length).toBe(0);
+    await expect.poll(() => persistedNotes(page)).toEqual([]);
   });
 
   // ── Quick Note overlay ──
@@ -239,12 +236,7 @@ test.describe('Notes panel', () => {
     await page.keyboard.press('Escape');
     await expect(page.locator('.quick-note-overlay')).not.toBeVisible({ timeout: 3_000 });
 
-    // Verify no note file landed on disk.
-    const notesDir = path.join(userDataDir, 'projects', PROJECT_ID, 'notes');
-    const files = fs.existsSync(notesDir)
-      ? fs.readdirSync(notesDir).filter((f) => f.endsWith('.md'))
-      : [];
-    expect(files.length).toBe(0);
+    expect(await persistedNotes(page)).toEqual([]);
   });
 
   test('Enter submits quick note and it appears in Notes list', async () => {
@@ -255,10 +247,9 @@ test.describe('Notes panel', () => {
     await page.keyboard.press('Enter');
     await expect(page.locator('.quick-note-overlay')).not.toBeVisible({ timeout: 3_000 });
 
-    // Note file exists on disk.
-    const notesDir = path.join(userDataDir, 'projects', PROJECT_ID, 'notes');
-    const files = fs.readdirSync(notesDir).filter((f) => f.endsWith('.md'));
-    expect(files.length).toBe(1);
+    await expect.poll(() => persistedNotes(page)).toEqual([
+      expect.objectContaining({ id: expect.stringMatching(/^[a-f0-9]{8}$/), body: '# Quick capture\n\nfollow-up body' }),
+    ]);
 
     // Title auto-derived from `# heading` and shows in the list.
     await openNotesPanel(page);
@@ -278,7 +269,7 @@ test.describe('Notes panel', () => {
     await expect(textarea).toHaveValue('line one\nline two');
   });
 
-  test('paste image into quick note: thumbnail appears + saves to disk + frontmatter has filename', async () => {
+  test('paste image into quick note: thumbnail appears and the saved record references the image', async () => {
     await page.keyboard.press(`${modifier}+n`);
     const textarea = page.locator('.quick-note-textarea');
     await expect(textarea).toBeFocused({ timeout: 3_000 });
@@ -320,13 +311,9 @@ test.describe('Notes panel', () => {
     await page.keyboard.press('Enter');
     await expect(page.locator('.quick-note-overlay')).not.toBeVisible({ timeout: 3_000 });
 
-    // Note file exists and frontmatter `images:` references the saved file.
-    const notesDir = path.join(userDataDir, 'projects', PROJECT_ID, 'notes');
-    const noteFiles = fs.readdirSync(notesDir).filter((f) => f.endsWith('.md'));
-    expect(noteFiles.length).toBe(1);
-    const noteContent = fs.readFileSync(path.join(notesDir, noteFiles[0]), 'utf-8');
-    expect(noteContent).toContain(`images: ["${imageFilename}"]`);
-    expect(noteContent).toContain('caption for the screenshot');
+    await expect.poll(() => persistedNotes(page)).toEqual([
+      expect.objectContaining({ images: [imageFilename], body: 'caption for the screenshot' }),
+    ]);
   });
 
   test('pure-image submission (no text) creates the note', async () => {
@@ -360,9 +347,9 @@ test.describe('Notes panel', () => {
     await page.keyboard.press('Enter');
     await expect(page.locator('.quick-note-overlay')).not.toBeVisible({ timeout: 3_000 });
 
-    const notesDir = path.join(userDataDir, 'projects', PROJECT_ID, 'notes');
-    const noteFiles = fs.readdirSync(notesDir).filter((f) => f.endsWith('.md'));
-    expect(noteFiles.length).toBe(1);
+    await expect.poll(() => persistedNotes(page)).toEqual([
+      expect.objectContaining({ body: '', images: [expect.stringMatching(/\.png$/)] }),
+    ]);
   });
 
   test('remove pasted image before submit', async () => {
