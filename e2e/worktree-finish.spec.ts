@@ -131,10 +131,12 @@ test.describe('finish worktree gate', () => {
 
   test('long-term child forces merge-only and is removed with its parent', async () => {
     const child = page.locator('.sidebar-item.worktree-child');
+    const pin = child.getByRole('img', { name: 'Long-term worktree' });
+    await expect(pin).toHaveCount(0);
     for (const enable of [true, false, true]) {
       await child.click({ button: 'right' });
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
-      const setting = page.getByLabel('Long-term worktree');
+      const setting = page.getByRole('checkbox', { name: 'Long-term worktree' });
       await expect(setting).toBeChecked({ checked: !enable });
       const labelGap = await setting.evaluate(input => {
         const text = document.createRange();
@@ -146,6 +148,8 @@ test.describe('finish worktree gate', () => {
       await setting.setChecked(enable);
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(setting).toHaveCount(0);
+      if (enable) await expect(pin).toBeVisible();
+      else await expect(pin).toHaveCount(0);
     }
     await page.reload();
     await child.click({ button: 'right' });
@@ -419,9 +423,9 @@ test.describe('finish worktree gate', () => {
     const child = page.locator('.sidebar-item.worktree-child');
     await child.click({ button: 'right' });
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
-    await page.getByLabel('Long-term worktree').check();
+    await page.getByRole('checkbox', { name: 'Long-term worktree' }).check();
     await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(page.getByLabel('Long-term worktree')).toHaveCount(0);
+    await expect(page.getByRole('checkbox', { name: 'Long-term worktree' })).toHaveCount(0);
     await child.click();
     await page.locator('.connect-prompt').click();
     await page.locator('.tab-add').click({ button: 'right' });

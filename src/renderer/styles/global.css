@@ -286,6 +286,12 @@ button {
   color: var(--text-muted);
 }
 
+.worktree-long-term-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-muted);
+}
+
 .sidebar-item.worktree-child.active .project-name {
   color: var(--text);
 }

@@ -34,6 +34,15 @@ export function PanelLeftIcon({ size }: IconProps) {
   );
 }
 
+export function PinIcon({ size }: IconProps) {
+  return (
+    <Svg size={size}>
+      <path d="m15 3 6 6-3 1-4 5v3l-8-8h3l5-4z" />
+      <path d="m10 14-7 7" />
+    </Svg>
+  );
+}
+
 // Funnel — connected-only project filter.
 export function FilterIcon({ size }: IconProps) {
   return (

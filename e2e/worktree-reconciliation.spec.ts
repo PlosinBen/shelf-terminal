@@ -248,9 +248,9 @@ test.describe('worktree reconciliation', () => {
     await connectMain(); await expect(rows()).toHaveCount(1);
     await rows().click({ button: 'right' });
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
-    await page.getByLabel('Long-term worktree').check();
+    await page.getByRole('checkbox', { name: 'Long-term worktree' }).check();
     await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(page.getByLabel('Long-term worktree')).toHaveCount(0);
+    await expect(page.getByRole('checkbox', { name: 'Long-term worktree' })).toHaveCount(0);
     fs.rmSync(child, { recursive: true, force: true });
     await reconnectMain(); await expect(rows()).toHaveClass(/worktree-missing/);
     await rows().click();

@@ -20,7 +20,7 @@ import { tooltipWithShortcut } from '../utils/format-keybinding';
 import { isMac } from '../hooks/useKeybindings';
 import { TOGGLE_CONNECTED_FILTER_ACTION } from '@shared/types';
 import { computeVisibleProjectIndices } from '../project-grouping';
-import { FilterIcon, SearchIcon } from './icons';
+import { FilterIcon, PinIcon, SearchIcon } from './icons';
 
 export type ProjectSearchKeyAction = 'up' | 'down' | 'activate' | 'close' | 'none';
 
@@ -414,6 +414,11 @@ export function Sidebar() {
                 </span>
                 {!proj.parentProjectId && <WorktreeScanWarning projectId={proj.id} />}
               </span>
+              {isWorktreeChild && proj.longTermWorktree && (
+                <span className="worktree-long-term-icon" role="img" aria-label="Long-term worktree" title="Long-term worktree">
+                  <PinIcon />
+                </span>
+              )}
             </div>
           );
         })}
