@@ -188,9 +188,22 @@ const REGISTRY: Record<string, AppToolDef> = {
     exactDelegationArgs(args, ['delegationId', 'content']); const r = requireDelegationRuntime();
     r.service.progress(r.caller(ctx), delegationText(args.delegationId), delegationText(args.content)); return { updated: true };
   } },
+  [D.OP.LIST]: { safe: true, run: async (args, ctx) => {
+    exactDelegationArgs(args, ['readyOnly']); const r = requireDelegationRuntime();
+    if (args.readyOnly !== undefined && typeof args.readyOnly !== 'boolean') throw new Error('Invalid readyOnly');
+    return r.service.listReports(r.caller(ctx), args.readyOnly === true);
+  } },
+  [D.OP.GET]: { safe: true, run: async (args, ctx) => {
+    exactDelegationArgs(args, ['reportId']); const r = requireDelegationRuntime();
+    return r.service.getReport(r.caller(ctx), delegationText(args.reportId));
+  } },
+  [D.OP.CONSUME]: { safe: false, run: async (args, ctx) => {
+    exactDelegationArgs(args, ['reportId']); const r = requireDelegationRuntime();
+    return r.service.consumeReport(r.caller(ctx), delegationText(args.reportId));
+  } },
   [D.OP.RESULT]: { safe: false, run: async (args, ctx) => {
-    exactDelegationArgs(args, ['delegationId', 'content']); const r = requireDelegationRuntime();
-    r.service.submit(r.caller(ctx), delegationText(args.delegationId), delegationText(args.content)); return { submitted: true };
+    exactDelegationArgs(args, ['delegationId', 'content', 'workId']); const r = requireDelegationRuntime();
+    r.service.submit(r.caller(ctx), delegationText(args.delegationId), delegationText(args.content), args.workId === undefined ? undefined : delegationText(args.workId)); return { submitted: true };
   } },
   // Internal bootstrap only: intentionally absent from model-facing tool specs.
   [SHELF_MCP.AUTHORIZE]: {
@@ -392,13 +405,16 @@ const REGISTRY: Record<string, AppToolDef> = {
         ...(branch ? { branch } : {}),
         notePaths,
         ...(agent ? { agent } : {}),
-        message: 'Opened the New Worktree dialog. The user must review and press Create.',
+        message: 'The user must confirm Create. When Autopilot is selected, Shelf delivers the selected notes once to the ready child. Stay in the parent to coordinate other tasks; do not send a duplicate first task.',
       };
     },
   },
   [M.OP]: {
     safe: false,
     run: async (args, ctx) => {
+      if (ctx.projectId && ctx.agentViewId && requireDelegationRuntime().service.isAutopilotWorker({
+        projectId: ctx.projectId, agentViewId: ctx.agentViewId,
+      })) throw new Error('This Autopilot handoff covers development only. Merge using the Shelf UI.');
       const result = await mergeWorktreeProject(ctx.projectId, typeof args.targetBranch === 'string' ? args.targetBranch : '', ctx.isActive);
       if (result.outcome !== M.OUTCOME.MERGED) throw new WorktreeMergeFailure(result);
       return result;

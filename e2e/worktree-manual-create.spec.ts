@@ -4,7 +4,7 @@ import { execFileSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
-import { openAgentTab } from './helpers';
+import { openAgentTab, sendAgentPrompt } from './helpers';
 import { FAKE_TEST_ENV } from '../agent-server/providers/fake/test-env';
 
 /**
@@ -119,6 +119,9 @@ test.describe('user-initiated worktree create', () => {
     seedNote(repo, '.agent/features/demo.md', '---\ntype: feature\ntitle: Demo Feature\nstatus: in-progress\n---\n\n# Demo\n');
     seedNote(repo, '.agent/features/old.md', '---\ntype: feature\ntitle: Old Feature\nstatus: cancelled\n---\n');
     const title = testInfo.titlePath.join(' ');
+    if (title.includes('Autopilot keeps')) {
+      seedNote(repo, '.agent/features/next.md', '---\ntype: feature\ntitle: Next Feature\nstatus: in-progress\n---\n');
+    }
     const featureNoteDir = title.includes('without configured directory')
       ? undefined
       : title.includes('empty configured directory')
@@ -136,6 +139,7 @@ test.describe('user-initiated worktree create', () => {
       env: {
         ...process.env,
         SHELF_TEST_MODE: '1',
+        ...(title.includes('Autopilot keeps') ? { [FAKE_TEST_ENV.AUTOPILOT_RELEASE]: path.join(userDataDir, 'release-a') } : {}),
         NODE_ENV: 'test',
         ...(title.includes('preference inheritance') ? { [FAKE_TEST_ENV.NATIVE_PERMISSIONS]: '1', [FAKE_TEST_ENV.NATIVE_APPROVAL]: '1', LOG_LEVEL: 'info' } : {}),
         ...(forceCreateFailure
@@ -385,6 +389,9 @@ test.describe('user-initiated worktree create', () => {
     await dialog.locator('.worktree-startup-terminal').uncheck();
     await dialog.locator('.conn-btn-next').click();
     await expect(dialog).not.toBeVisible({ timeout: 30_000 });
+    // Autopilot retains the current parent View. Inspect the actual child to
+    // verify it inherited the requesting View's settings.
+    await page.locator('.sidebar-item.worktree-child', { hasText: 'feature/caller-prefs' }).click();
     await expect(page.locator('[data-config-key="nativePermission"]:visible')).toHaveText('Allow all: On');
     await expect(page.locator('[data-config-key="nativeApproval"]:visible')).toHaveText('Approval: never');
   });
@@ -435,6 +442,7 @@ test.describe('user-initiated worktree create', () => {
       await expect(dialog).toBeVisible();
       await expect(dialog.locator('.worktree-startup-tabs-override')).toHaveValue(CODEX_PROVIDER);
       await dialog.locator('.worktree-startup-tabs-override').selectOption(agent);
+      if (agent) await dialog.getByRole('checkbox', { name: /Autopilot/ }).uncheck();
       await dialog.locator('.conn-btn-next').click();
       await expect(dialog).not.toBeVisible({ timeout: 30_000 });
       await expect(page.locator('.tab-bar .tab-label')).toHaveText(agent ? ['Claude', 'Terminal'] : ['Terminal']);
@@ -443,6 +451,33 @@ test.describe('user-initiated worktree create', () => {
       expect(Object.values(child.agentViews)).toEqual(agent ? [{ provider: CLAUDE_PROVIDER, prefs: {} }] : []);
     });
   }
+
+  test('Autopilot keeps the parent focused while A reports and B is handed off; resume reviews and dispatches another round', async () => {
+    await openAgentTab(page);
+    async function create(branch: string, note: string) {
+      await sendAgentPrompt(page, `worktree_create:${branch} ${note} ${CLAUDE_PROVIDER}`);
+      const dialog = page.locator('.worktree-dialog');
+      await expect(dialog.getByRole('checkbox', { name: /Autopilot/ })).toBeChecked();
+      await dialog.locator('.conn-btn-next').click();
+      await expect(dialog).not.toBeVisible({ timeout: 30_000 });
+      await expect(page.locator('.sidebar-item.active')).toHaveText(/WT Base/);
+    }
+    await create('feature/pilot-a', 'demo.md');
+    await create('feature/pilot-b', 'next.md');
+    fs.writeFileSync(path.join(userDataDir, 'release-a'), '');
+    const cards = page.locator('.agent-view:visible .delegation-card');
+    await expect(cards).toHaveCount(2);
+    const a = cards.filter({ hasText: 'pilot-a' });
+    const b = cards.filter({ hasText: 'pilot-b' });
+    await expect(a).toContainText('Ready for review: demo.md');
+    await expect(b).toContainText('Ready for review: next.md');
+    await b.getByRole('button', { name: 'Send this report' }).click();
+    await expect(b.getByRole('button', { name: 'Send this report' })).toHaveCount(0);
+    await expect(a).toContainText('Ready for review: demo.md');
+    await page.getByRole('button', { name: 'Resume report delivery' }).click();
+    await expect(a).toContainText('Revision verified');
+    await expect(page.getByRole('button', { name: 'Resume report delivery' })).toHaveCount(0);
+  });
 
   test('legacy secret files do not block durable child creation or auto-connect', async () => {
     const legacyFiles = new Map([

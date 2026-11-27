@@ -886,13 +886,14 @@ export function App() {
     const offAddProject = on(Events.ADD_PROJECT, async (
       input: ProjectCreateInput,
       onSettled?: (result: { ok: true; project: Project } | { ok: false; error: unknown }) => void,
+      keepParentFocus = false,
     ) => {
       const added = await runProjectOperation('add', () => projectCoordinator.add(input));
       if (added.status === 'cancelled') {
         onSettled?.({ ok: false, error: added.error });
         return;
       }
-      setActiveProjectById(added.value.id);
+      if (!keepParentFocus) setActiveProjectById(added.value.id);
       onSettled?.({ ok: true, project: added.value });
     });
 

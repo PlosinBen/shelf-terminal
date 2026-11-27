@@ -3,6 +3,7 @@ import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '@shared/agent-input
 import { useStore, getProjectById, projectDisplayLabel } from '../store';
 import { on, emit, emitAgent, Events } from '../events';
 import { enqueuePendingSend } from '../agentTabStore';
+import { setDelegationError } from '../delegationStore';
 import { debugLog } from '../debugLog';
 import { buildWorktreeChildConfig } from '../worktree-child-config';
 import { normalizeWorktreeStartup, resolveWorktreeAgentSource, WORKTREE_AGENT_SOURCE_REQUIRED, WORKTREE_STARTUP_REQUIRED, type WorktreeCreatePrefill } from '@shared/worktree-child-config';
@@ -67,12 +68,15 @@ export function WorktreeDialog() {
   const [featureNoteDir, setFeatureNoteDir] = useState<string | null>(null);
   const [noteListError, setNoteListError] = useState<string | null>(null);
   const [selectedNotes, setSelectedNotes] = useState<Set<string>>(() => new Set());
+  const [parentViewId, setParentViewId] = useState<string>();
+  const [autopilot, setAutopilot] = useState(false);
   const [baseBranch, setBaseBranch] = useState<string | null>(null);
   const [startupAgentProvider, setStartupAgentProvider] = useState<AgentProvider | ''>('');
   const [startupTerminal, setStartupTerminal] = useState(true);
   const [preferredSourceSessionId, setPreferredSourceSessionId] = useState<string>();
   const [sourceAgentSessionId, setSourceAgentSessionId] = useState<string>();
   const project = projectId === null ? undefined : projects.find((p) => p.id === projectId);
+  const useHandoff = !!parentViewId && !!startupAgentProvider && selectedNotes.size > 0 && autopilot;
   const sources = Object.entries(project?.agentViews ?? {}).filter(([, view]) => view.provider === startupAgentProvider);
   const sourceError = startupAgentProvider && (sourceAgentSessionId
     ? !sources.some(([id]) => id === sourceAgentSessionId) : sources.length > 0)
@@ -86,6 +90,7 @@ export function WorktreeDialog() {
       const requestGeneration = ++requestGenerationRef.current;
       const prefilledNotePaths = normalizeWorktreePrefillNotePaths(prefill?.notePaths);
       setProjectId(targetProjectId);
+      setAutopilot(!!prefill?.sourceAgentSessionId);
       setOpen(true);
       setInput(prefill?.branch ?? '');
       setError(null);
@@ -105,6 +110,7 @@ export function WorktreeDialog() {
       const proj = projects.find((p) => p.id === targetProjectId);
       const activeTab = proj?.tabs[proj.activeTabIndex];
       const preferred = prefill?.sourceAgentSessionId ?? (activeTab?.type === 'agent' ? activeTab.sessionId : undefined);
+      setParentViewId(preferred);
       setPreferredSourceSessionId(preferred);
       setSourceAgentSessionId(proj && prefill?.agent ? resolveWorktreeAgentSource(proj, prefill.agent, preferred) : undefined);
       if (proj) {
@@ -252,10 +258,23 @@ export function WorktreeDialog() {
         emit(Events.ADD_PROJECT, childInput, (settled: { ok: true; project: Project } | { ok: false; error: unknown }) => {
           if (settled.ok) resolve(settled.project);
           else reject(settled.error);
-        });
+        }, useHandoff);
       });
       if (!getProjectById(proj.id) || !getProjectById(childProject.id)) {
         throw new Error('The worktree project or its parent was removed before auto-connect');
+      }
+      if (useHandoff && parentViewId) {
+        try {
+          await window.shelfApi.delegation.handoff({
+            parent: { projectId: proj.id, agentViewId: parentViewId },
+            childProjectId: childProject.id,
+            notePaths: selectedNotePaths,
+          });
+        } catch (cause) {
+          // The worktree and migrated notes already exist. Keep it usable as
+          // an independent project and surface the failed handoff to the parent.
+          setDelegationError(`Created ${branch}, but Autopilot could not start: ${errorText(cause)}`);
+        }
       }
       emit(Events.AUTO_CONNECT_PROJECT, childProject.id);
     } catch (err) {
@@ -289,7 +308,7 @@ export function WorktreeDialog() {
       }
     }
 
-  }, [input, projectId, projects, creating, selectedNotes, startupAgentProvider, startupTerminal, sourceAgentSessionId, sourceError]);
+  }, [input, projectId, projects, useHandoff, parentViewId, creating, selectedNotes, startupAgentProvider, startupTerminal, sourceAgentSessionId, sourceError]);
 
   const toggleSelectedNote = useCallback((path: string) => {
     setSelectedNotes((current) => {
@@ -428,6 +447,11 @@ export function WorktreeDialog() {
             />
             <span>Terminal view</span>
           </label>
+          {parentViewId && <label className="worktree-startup-terminal-row">
+            <input type="checkbox" checked={useHandoff} disabled={creating || !startupAgentProvider || !selectedNotes.size}
+              onChange={event => setAutopilot(event.target.checked)} />
+            <span>Autopilot · delegate selected notes from {project?.tabs.find(tab => tab.sessionId === parentViewId)?.label ?? 'parent Agent'}</span>
+          </label>}
           {startupSelectionError && <pre className="worktree-error-text worktree-startup-error" role="alert">{startupSelectionError}</pre>}
           {error && (
             <div className="worktree-error">

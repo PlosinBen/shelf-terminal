@@ -225,6 +225,7 @@ interface ShelfApi {
     onStream: (callback: (chunk: import('../shared/types').PmStreamChunk) => void) => () => void;
   };
   delegation: {
+    handoff(request: import('../shared/agent-delegation').WorktreeHandoff): Promise<void>;
     current(): Promise<import('../shared/agent-delegation').DelegationSnapshot[]>;
     action(payload: import('../shared/agent-delegation').DelegationUiAction): Promise<{ ok: boolean; error?: string; data?: unknown }>;
     resolve(requestId: string, target: import('../shared/agent-delegation').AgentViewRef | null): Promise<{ ok: boolean; error?: string }>;

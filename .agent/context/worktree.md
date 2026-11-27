@@ -203,3 +203,8 @@ Main resolves project/parent and live source identity, takes the lifecycle guard
 **Reason:** Agents need the actual merge outcome to continue work without a dialog/send-to-agent round trip. The bridge awaits completion and returns a receipt with target and source commit when known. Non-ff, dirty, busy and other failures carry concrete diagnostics with MCP `isError: true`; returning an outcome object as ordinary success would conceal failure. The normal worktree audit card records arguments and result.
 
 **Do not change casually because:** Source scope comes from transport context, never model-supplied paths/project ids. A lost connection or missing response does not establish that Git did not merge; inspect current state before retrying, do not claim rollback or automatically resend. Releasing lifecycle or rendering audit information must not convert a completed merge into a claim that no merge occurred. No auto-rebase, force, stash, cleanup, or external-remote push is part of this operation.
+
+
+## worktree#24 — Create can delegate selected notes while the parent retains focus
+
+The confirmed Create dialog can authorize development in the selected fresh child Agent View on behalf of a specific live parent Agent. The child receives its migrated note paths when ready. Preference inheritance can use a different source View from the initiating parent. An independent Create retains the original handoff behavior. Autopilot keeps review, subsequent assignments and report collection with the parent; code changes remain in the child checkout. Merge and cleanup remain user operations for this development-only handoff. The runtime contract is recorded in [agent delegation](../contracts/agent-delegation.md).

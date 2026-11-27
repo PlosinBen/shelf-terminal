@@ -104,7 +104,9 @@ test.describe('worktree Agent delegation', () => {
       await expect(dismiss).toHaveCount(0);
       await expect(page.locator('.agent-textarea:visible')).toBeEditable();
       await page.locator('.tab-bar .tab').nth(1).click();
-      await dismiss.focus(); await page.keyboard.press('Enter');
+      // Tab activation focuses the input on the next animation frame.
+      await expect(page.locator('.agent-textarea:visible')).toBeFocused();
+      await dismiss.press('Enter');
       await expect(dismiss).toHaveCount(0);
       // Reading authoritative state and switching tabs must not recreate it (updates covered by unit).
       await page.evaluate(() => window.shelfApi.delegation.current());

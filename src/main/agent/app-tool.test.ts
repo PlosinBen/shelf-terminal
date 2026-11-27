@@ -67,6 +67,11 @@ vi.mock('../projects/repository-provider', () => ({
 
 const mergeWorktreeProject = vi.fn();
 vi.mock('../worktree/merge-service', () => ({ mergeWorktreeProject: (...args: unknown[]) => mergeWorktreeProject(...args) }));
+const isAutopilotWorker = vi.fn();
+vi.mock('./delegation-runtime', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./delegation-runtime')>(),
+  requireDelegationRuntime: () => ({ service: { isAutopilotWorker } }),
+}));
 const createConnector = vi.fn();
 vi.mock('../connector', () => ({ createConnector: (...args: unknown[]) => createConnector(...args) }));
 const listFeatureNotes = vi.fn();
@@ -104,6 +109,7 @@ beforeEach(() => {
   grant.mockReset();
   createConnector.mockReset();
   mergeWorktreeProject.mockReset();
+  isAutopilotWorker.mockReset();
   listFeatureNotes.mockReset();
 });
 
@@ -641,6 +647,15 @@ it('rechecks agent edit permission at the serialized write boundary', async () =
 });
 
 describe('direct worktree merge tool', () => {
+  it('rejects an Autopilot worker before invoking Git even if it supplies a different View identity', async () => {
+    isAutopilotWorker.mockReturnValue(true);
+    const result = await handleAppTool(M.OP, { targetBranch: 'main', agentViewId: 'other' }, {
+      projectId: 'child', agentViewId: 'worker',
+    });
+    expect(result).toMatchObject({ ok: false, error: expect.stringContaining('Merge using the Shelf UI') });
+    expect(isAutopilotWorker).toHaveBeenCalledWith({ projectId: 'child', agentViewId: 'worker' });
+    expect(mergeWorktreeProject).not.toHaveBeenCalled();
+  });
   it('awaits the result and uses caller context rather than supplied paths or project ids', async () => {
     let resolve!: (value: unknown) => void;
     mergeWorktreeProject.mockImplementation(() => new Promise(r => { resolve = r; }));

@@ -130,7 +130,7 @@ Plan/todo data is not timeline content. It is replace-semantics state on its own
 
 ## Worktree delegation
 
-The initiating Agent requests target selection; the host presents open worktree Views to
+In picker delegation, the initiating Agent requests target selection; the host presents open worktree Views to
 the user and returns the selected identity within the same request. Selection authorizes
 a specific pair. Starting the collaboration locks its recipient View; the host owns this
 memory-only relationship independently of provider execution.
@@ -146,6 +146,8 @@ stopping execution. UI projections do not own authorization. Explicit stop or Vi
 closure ends the relationship, not the other Agent's execution. Uncollected results
 require discard confirmation. Temporary backend interruption is not logical View
 closure. No collaboration history or restart recovery is maintained.
+
+Autopilot binds the confirmed parent and fresh child Views during worktree Create. The parent keeps coordinating while each child works in its own checkout. Main owns initial dispatch on readiness, assignment identities and an in-memory report queue. Human input pauses automatic report delivery per parent View. Parent tools read and consume reports independently of submitting a new task. See [the delegation contract](../contracts/agent-delegation.md).
 
 ## Boundaries
 

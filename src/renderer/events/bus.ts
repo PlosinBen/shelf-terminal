@@ -34,7 +34,7 @@ export const Events = {
   DISCONNECT_PROJECT: 'disconnect-project', // (projectId)
   OPEN_FOLDER_PICKER: 'open-folder-picker',
   OPEN_EXISTING_PROJECT: 'open-existing-project', // (projectId)
-  ADD_PROJECT: 'add-project',       // (ProjectCreateInput, onSettled?)
+  ADD_PROJECT: 'add-project',       // (ProjectCreateInput, onSettled?, keepParentFocus?)
   UPDATE_PROJECT: 'update-project', // (projectId, ProjectMutation, onSettled?)
   REORDER_PROJECTS: 'reorder-projects', // (sourceId, targetId)
   TOGGLE_SPLIT: 'toggle-split',     // (projectId)

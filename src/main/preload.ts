@@ -338,6 +338,7 @@ contextBridge.exposeInMainWorld('shelfApi', {
     },
   },
   delegation: {
+    handoff: (request: import('../shared/agent-delegation').WorktreeHandoff) => ipcRenderer.invoke(DELEGATION.IPC.CREATE, request),
     current: () => ipcRenderer.invoke(DELEGATION.IPC.CURRENT),
     action: (payload: import('../shared/agent-delegation').DelegationUiAction) => ipcRenderer.invoke(DELEGATION.IPC.ACTION, payload),
     resolve: (requestId: string, target: import('../shared/agent-delegation').AgentViewRef | null) => ipcRenderer.invoke(DELEGATION.IPC.RESOLVE, { requestId, target }),

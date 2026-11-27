@@ -91,3 +91,59 @@ describe('Shelf delegation', () => {
     expect(service.snapshots()[0].intervening).toBe(false);
   });
 });
+
+describe('Autopilot worktree handoff', () => {
+  it('waits for the intended ready View, dispatches once and never repeats an uncertain send', async () => {
+    const { main, spike, other, service, deliver } = setup();
+    service.reserve(main, spike, 'Read note A');
+    await service.ready(other);
+    await service.ready({ ...spike, available: false });
+    expect(deliver).not.toHaveBeenCalled();
+    service.initFailure(spike, 'Sign in first');
+    expect(service.snapshots()[0].autopilot).toMatchObject({ waiting: true, noticeError: 'Sign in first' });
+    deliver.mockResolvedValueOnce({ state: 'unknown' });
+    await Promise.all([service.ready(spike), service.ready(spike)]);
+    await service.ready(spike);
+    expect(deliver).toHaveBeenCalledTimes(1);
+    expect(deliver.mock.calls[0][1].content).toContain('Read note A');
+    expect(service.status(main)[0]).toMatchObject({ delivery: { state: 'unknown' } });
+  });
+
+  it('keeps A and B reports in arrival order across a parent pause, including late reports from ended work', async () => {
+    const { main, spike, other, service, deliver } = setup();
+    service.reserve(main, spike, 'A');
+    await service.ready(spike);
+    const a = service.snapshots()[0].id;
+    const work = await service.send(main, a, 'Revision A');
+    service.pauseReports(main.tabId);
+    service.reserve(main, other, 'B');
+    await service.ready(other);
+    const b = service.snapshots()[1].id;
+    deliver.mockClear();
+    service.submit(other, b, 'B finished');
+    service.submit(spike, a, 'A verified', work.workId);
+    expect(deliver).not.toHaveBeenCalled();
+    expect(service.listReports(main, true).count).toBe(0);
+    const listed = service.listReports(main);
+    expect(listed.reports.map(r => r.summary)).toEqual(['B finished', 'A verified']);
+    expect(listed.reports.map(r => r.child.agentViewId)).toEqual([other.agentViewId, spike.agentViewId]);
+    const reportId = listed.reports[1].reportId;
+    expect(() => service.consumeReport(other, reportId)).toThrow('unavailable');
+    expect(() => service.submit(other, b, 'wrong assignment', work.workId)).toThrow('Unknown work ID');
+    await service.sendReport(a, reportId);
+    expect(deliver.mock.calls[0][1].content).toContain(reportId);
+    expect(service.getReport(main, reportId)).toEqual(service.getReport(main, reportId));
+    expect(service.getReport(main, reportId)).toMatchObject({ workId: work.workId, content: 'A verified' });
+    expect(service.consumeReport(main, reportId)).toEqual({ remaining: 1 });
+    expect(service.isAutopilotWorker(spike)).toBe(true);
+    service.stop(a);
+    expect(service.isAutopilotWorker(spike)).toBe(false);
+    service.submit(spike, a, 'Late report', work.workId);
+    expect(deliver).toHaveBeenCalledTimes(1);
+    await service.resumeReports(b);
+    expect(deliver).toHaveBeenCalledTimes(2);
+    expect(service.listReports(main, true).reports.map(r => r.summary)).toEqual(['B finished']);
+    expect(service.listReports(main).count).toBe(2);
+    await expect(service.send(main, a, 'again')).rejects.toThrow('no longer exists');
+  });
+});
