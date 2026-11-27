@@ -35,7 +35,7 @@ import { syncMcpForConnection } from '../mcp-remote';
 import { transportPutDir, composeRemotePath } from '../connector/transport';
 import { shelfPlacement, ShelfFileTypeSkill } from '@shared/shelf-paths';
 import { handleAppTool } from './app-tool';
-import { isDelegationOperation } from './delegation-runtime';
+import { isDelegationOperation, isTaskOperation } from './delegation-runtime';
 import { SHELF_MCP, parseShelfMcpStatus } from '@shared/shelf-mcp';
 import { buildWorktreeAppToolAuditEvent } from './app-tool-audit';
 import { connectionScopeKey } from '@shared/process-memory';
@@ -1253,7 +1253,7 @@ export function wrapProcess(
         if (auditStarted) onSessionEvent?.(auditStarted);
         const resultPromise = !active && (isDelegationOperation(op) || op === M.OP || Object.values(BOARD_OP).some(value => value === op))
           ? Promise.resolve({ ok: false, error: 'Inactive Agent channel' })
-          : handleAppTool(op, args, { projectId, agentSessionId, ...viewContext, ...(op === M.OP ? { isActive: () => active } : {}) });
+          : handleAppTool(op, args, { projectId, agentSessionId, ...viewContext, ...(op === M.OP || isTaskOperation(op) ? { isActive: () => active } : {}) });
         void resultPromise.then((result) => {
           if (typeof requestId === 'string') {
             const auditCompleted = buildWorktreeAppToolAuditEvent({ requestId, op, args, result });

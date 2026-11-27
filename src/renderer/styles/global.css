@@ -2263,7 +2263,7 @@ button {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  overflow: hidden;
+  overflow-y: auto;
 }
 
 .worktree-target {
@@ -5974,3 +5974,11 @@ button {
 .link-preview-content { overflow: auto; max-height: 60vh; user-select: text; }
 .link-preview-number { display: inline-block; width: 5em; color: #999; user-select: none; }
 .link-preview-selected { background: rgba(100, 150, 255, 0.25); }
+
+.worktree-dialog-body details, .autopilot-task {
+  color: var(--text);
+  font-size: 13px;
+}
+.worktree-dialog-body summary, .autopilot-task summary { cursor: pointer; }
+.worktree-dialog-body details label, .autopilot-task fieldset label { display: block; margin: 4px 0; }
+.worktree-dialog-body textarea, .settings-body textarea { max-width: 100%; }

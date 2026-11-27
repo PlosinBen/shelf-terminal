@@ -37,6 +37,7 @@ export type DeliveryReceipt = {
 };
 export interface WorktreeHandoff {
   parent: AgentViewRef; childProjectId: string; notePaths: string[];
+  goal?: string; grants?: import('./autopilot').TaskGrants; startupText?: string | null;
 }
 export interface ReportSummary {
   reportId: string; delegationId: string; child: AgentViewRef; workId?: string; summary: string;
@@ -57,3 +58,9 @@ export interface DelegationUiAction {
 export function sameAgentView(a: AgentViewRef, b: AgentViewRef): boolean {
   return a.projectId === b.projectId && a.agentViewId === b.agentViewId;
 }
+
+export const AUTOPILOT_IPC = {
+  CURRENT: 'autopilot:current', UPDATE: 'autopilot:update', CONTROL: 'autopilot:control',
+  OPEN: 'autopilot:open-worker', REMOVE: 'autopilot:remove-project', SETTLE: 'autopilot:settle',
+  STARTUP: 'autopilot:startup',
+} as const;

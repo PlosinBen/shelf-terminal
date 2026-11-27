@@ -40,6 +40,7 @@ export interface MergeBackParams {
   /** The feature branch being merged back and later deleted. */
   featureBranch: string;
   sourceCommit?: string;
+  isActive?: () => boolean;
 }
 
 export type MergeBackOutcome =
@@ -99,6 +100,7 @@ export async function mergeBackFastForward(params: MergeBackParams): Promise<Mer
   // a free (not checked-out) ref; push rejects non-ff for us.
   const pushCmd = `git push . HEAD:${baseBranch}`;
   try {
+    if (params.isActive && !params.isActive()) throw new Error('Merge authorization expired');
     await connector.exec(featureCwd, `git push . ${q(`${sourceCommit}:refs/heads/${baseBranch}`)}`);
     return { outcome: 'merged' };
   } catch (err: any) {
@@ -145,6 +147,7 @@ export async function mergeBackFastForward(params: MergeBackParams): Promise<Mer
 
   const mergeCmd = `git merge --ff-only ${sourceCommit}`;
   try {
+    if (params.isActive && !params.isActive()) throw new Error('Merge authorization expired');
     await connector.exec(baseCwd, `git merge --ff-only ${q(sourceCommit)}`);
     return { outcome: 'merged' };
   } catch (err: any) {

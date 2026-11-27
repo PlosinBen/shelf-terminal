@@ -414,6 +414,8 @@ export interface AppSettings {
    *  respawns + resumes the same session. `0` disables (opt-in). Only applies
    *  to fate-shared transports (local/docker/wsl) — ssh has its own idle
    *  shutdown. See claude-idle-teardown. */
+  worktreeStartupEnabled?: boolean;
+  worktreeStartupText?: string;
   agentIdleTeardownMinutes: number;
   providerModels?: Partial<Record<PmProviderType | AgentCustomModelProvider, ProviderModel[]>>;
   /** Persisted width (px) of the left project sidebar. Restored at launch;

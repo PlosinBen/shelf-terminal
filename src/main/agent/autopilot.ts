@@ -1,0 +1,291 @@
+import path from 'node:path';
+import { app, ipcMain, type BrowserWindow } from 'electron';
+import { AUTOPILOT as A, developmentGrants, WORKTREE_STARTUP_MESSAGE, type TaskControl, type TaskWorker, type TaskView } from '@shared/autopilot';
+import { DELEGATION, sameAgentView, type DelegationView, type AgentViewRef, type WorktreeHandoff } from '@shared/agent-delegation';
+import { isWorktreeUnavailable, worktreeLabel } from '@shared/worktree';
+import { WORKTREE_MERGE, WorktreeMergeFailure } from '@shared/worktree-merge';
+import { buildWorktreeChildConfig, validateWorktreeAgent, type WorktreeStartupOptions } from '@shared/worktree-child-config';
+import type { Project } from '@shared/projects';
+import { getProjectsRepository } from '../projects/repository-provider';
+import { createConnector } from '../connector';
+import { addGitWorktree } from '../worktree/add';
+import { inspectWorktreeSource, setWorktreeLifecycle } from '../worktree/reconcile';
+import { mergeWorktreeProject } from '../worktree/merge-service';
+import { closeIntegratedWorker } from '../worktree/autopilot-close';
+import { listFeatureNotes } from '../worktree/feature-notes';
+import { migrateFeatureNotes } from '../worktree/note-migration';
+import { AutopilotTasks } from './autopilot-tasks';
+import type { DelegationService } from './delegation';
+import { log } from '@shared/logger';
+
+interface Dependencies {
+  views(): DelegationView[];
+  service: DelegationService;
+  window(): BrowserWindow | null;
+  input(view: DelegationView, content: string): Promise<void>;
+}
+
+export function createAutopilot(deps: Dependencies) {
+  let store: AutopilotTasks | undefined;
+  const tasks = () => store ??= new AutopilotTasks(path.join(app.getPath('userData'), 'autopilot-tasks.json'));
+  const live = (ref: AgentViewRef) => deps.views().find(view => sameAgentView(view, ref));
+  const repo = getProjectsRepository;
+  const closing = new Set<string>();
+  const pending = new Map<string, { settle(error?: string): void }>();
+  const startups = new Map<string, { text: string; error?: string; claimed?: boolean }>();
+  const startupKey = (v: AgentViewRef) => JSON.stringify([v.projectId, v.agentViewId]);
+  function viewFor(project: Project, id: string): DelegationView {
+    const template = project.defaultTabs.find(t => t.kind === 'agent' && t.sessionId === id);
+    return live({ projectId: project.id, agentViewId: id }) ?? {
+      projectId: project.id, agentViewId: id, tabId: '', displayName: template?.name ?? (project.agentViews[id]?.provider || 'No saved Agent View'),
+      projectName: worktreeLabel(project), cwd: project.cwd, provider: project.agentViews[id]?.provider ?? '', worktree: true, available: false,
+    };
+  }
+  function catalog() {
+    return repo().getAll().filter(p => p.parentProjectId).flatMap(project => {
+      const ids = Object.keys(project.agentViews);
+      // Catalog membership follows the saved project; checkout availability is checked on attachment.
+      return (ids.length ? ids : ['']).map(id => ({ ...viewFor(project, id), worktree: true }));
+    });
+  }
+  function publicWorker(w: TaskWorker) {
+    return { projectId: w.projectId, agentViewId: w.agentViewId, label: w.label, delegationId: w.delegationId };
+  }
+  function snapshots(): TaskView[] {
+    return tasks().list().map(t => ({ ...t, workers: t.workers.map(publicWorker), parentTabId: live(t.parent)?.tabId }));
+  }
+  function publish() {
+    const win = deps.window();
+    if (!win || win.isDestroyed()) return;
+    try { win.webContents.send(A.IPC.UPDATE, snapshots()); }
+    catch (error) { log.error('autopilot', 'Failed to publish task state: ' + String(error)); }
+  }
+  function desktop(channel: string, ref: AgentViewRef) {
+    const win = deps.window();
+    if (!win || win.isDestroyed()) throw new Error('Shelf desktop is unavailable');
+    const requestId = crypto.randomUUID();
+    return new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => settle('Desktop operation unconfirmed. Inspect current state before retrying.'), 60_000);
+      function settle(error?: string) {
+        clearTimeout(timer); pending.delete(requestId);
+        if (error) reject(new Error(error)); else resolve();
+      }
+      pending.set(requestId, { settle });
+      try { win!.webContents.send(channel, { ...ref, requestId }); } catch (error) { settle(String(error)); }
+    });
+  }
+  async function connect(ref: AgentViewRef) {
+    const project = repo().get(ref.projectId);
+    if (!project?.agentViews[ref.agentViewId] || isWorktreeUnavailable(project)) throw new Error('Saved worktree Agent is unavailable');
+    if (live(ref)?.available) return;
+    await desktop(A.IPC.OPEN, ref);
+    const until = Date.now() + 45_000;
+    while (!live(ref)?.available) {
+      if (Date.now() >= until) throw new Error('Agent did not become ready. Check connection or sign-in in Shelf.');
+      await new Promise(resolve => setTimeout(resolve, 150));
+    }
+  }
+  function namedWorker(t: ReturnType<AutopilotTasks['get']>, id: string) {
+    const w = t.workers.find(w => w.delegationId === id);
+    if (!w) throw new Error('Worker is outside this task');
+    const project = repo().get(w.projectId);
+    if (!project || project.parentProjectId !== t.parent.projectId || isWorktreeUnavailable(project)) throw new Error('Worktree unavailable');
+    const relation = deps.service.snapshots().find(e => e.id === id);
+    if (!relation || relation.intervening || relation.autopilot?.ended) throw new Error('Worker is outside active parent control');
+    return { w, project };
+  }
+  function bind(parent: DelegationView, child: DelegationView, content: string | undefined, persist: (w: TaskWorker) => unknown) {
+    if (tasks().worker(child) || deps.service.hasIncoming(child) || child.running) throw new Error('Worker already assigned or running');
+    const id = crypto.randomUUID();
+    const worker = { projectId: child.projectId, agentViewId: child.agentViewId, delegationId: id, label: child.projectName };
+    deps.service.reserve(parent, child, content, id);
+    try { persist(worker); } catch (error) { deps.service.stop(id); throw error; }
+    publish();
+    return id;
+  }
+  async function handoff(request: WorktreeHandoff) {
+    const project = repo().get(request.childProjectId);
+    const id = project?.defaultTabs.find(t => t.kind === 'agent')?.sessionId;
+    const parent = live(request.parent);
+    if (!parent || !project || !id || !project.agentViews[id] || project.parentProjectId !== parent.projectId || isWorktreeUnavailable(project)) {
+      throw new Error('Invalid worktree handoff target');
+    }
+    if (!Array.isArray(request.notePaths) || !request.notePaths.length || request.notePaths.some(p => typeof p !== 'string' || !p.trim())) throw new Error('Select working notes');
+    const instruction = request.startupText === undefined ? WORKTREE_STARTUP_MESSAGE : request.startupText;
+    const content = instruction === null ? undefined : compose(instruction, request.notePaths);
+    const worker = viewFor(project, id);
+    bind(parent, worker, content, w => tasks().create(request.parent, request.goal || project.worktreeBranch || project.name,
+      request.grants ?? developmentGrants(project.baseBranch ?? ''), w));
+    if (worker.available) await deps.service.ready(worker);
+  }
+  function compose(instruction: string, paths: string[]) {
+    if (typeof instruction !== 'string' || !instruction.trim() || !paths.length || paths.some(p => typeof p !== 'string' || !p.trim())) throw new Error('Startup requires a message and selected notes');
+    return instruction + '\n' + paths.join('\n');
+  }
+  async function ready(view: DelegationView) {
+    const item = startups.get(startupKey(view));
+    if (!item || item.claimed || !view.available) return;
+    item.claimed = true;
+    try { await deps.input(view, item.text); startups.delete(startupKey(view)); }
+    catch (error) { item.error = String(error); log.error('autopilot', 'Worktree startup delivery: ' + item.error); }
+  }
+  function list(caller: AgentViewRef) {
+    return tasks().list().filter(t => sameAgentView(t.parent, caller)).map(t => ({
+      ...t, workers: t.workers.map(w => {
+        const v = live(w);
+        return { ...publicWorker(w), available: !!v?.available, execution: v?.available ? (v.running ? 'running' : 'idle') : 'unknown' };
+      }),
+    }));
+  }
+  function candidates(caller: AgentViewRef, taskId: string) {
+    tasks().require(taskId, caller);
+    return deps.service.candidates(caller).filter(c => repo().get(c.view.projectId)?.parentProjectId === caller.projectId)
+      .map(({ view, unavailableReason }) => ({ projectId: view.projectId, agentViewId: view.agentViewId, name: view.projectName,
+        displayName: view.displayName, available: view.available, unavailableReason }));
+  }
+  async function attach(caller: DelegationView, taskId: string, ref: AgentViewRef, content: string, active: () => boolean) {
+    const check = () => {
+      if (!active()) throw new Error('Parent channel closed');
+      tasks().require(taskId, caller, 'attach');
+      const candidate = candidates(caller, taskId).find(c => sameAgentView(c, ref));
+      if (!candidate || candidate.unavailableReason) throw new Error(candidate?.unavailableReason ?? 'Worker is outside this project');
+    };
+    check();
+    const selected = deps.service.consumeSelection(caller, ref);
+    if (tasks().needsSelection(ref) && !selected) throw new Error(`This delegation ended. Use ${DELEGATION.TOOL.SELECT} to confirm a new takeover of this worker, then attach it.`);
+    await inspectWorktreeSource(ref.projectId);
+    await connect(ref);
+    check();
+    const worker = live(ref)!;
+    const id = bind(caller, worker, content, w => tasks().add(taskId, w, selected));
+    await deps.service.ready(worker);
+    return deps.service.status(caller, id)[0];
+  }
+  async function create(caller: DelegationView, taskId: string, branch: string, content: string, notes: string[], active: () => boolean) {
+    const check = () => {
+      if (!active()) throw new Error('Parent channel closed');
+      tasks().require(taskId, caller, 'create');
+    };
+    check();
+    const parent = repo().get(caller.projectId);
+    if (!parent || parent.parentProjectId || !parent.agentViews[caller.agentViewId]) throw new Error('Expected a saved parent Agent');
+    const startup: WorktreeStartupOptions = { startupAgentProvider: validateWorktreeAgent(caller.provider, import.meta.env.DEV), startupTerminal: false };
+    const git = createConnector(parent.connection);
+    setWorktreeLifecycle(parent.id, true);
+    let worker: DelegationView;
+    let id: string;
+    let createdPath: string | undefined;
+    try {
+      if (notes.length) {
+        if (!parent.featureNoteDir) throw new Error('No working note directory configured');
+        const listed = await listFeatureNotes(git, parent.cwd, parent.featureNoteDir);
+        if (!listed.ok) throw new Error(listed.error);
+        if (notes.some(p => !listed.notes.some(n => n.path === p))) throw new Error('Select notes in the parent working note directory');
+      }
+      const added = await addGitWorktree({ connection: parent.connection, cwd: parent.cwd, branch, newBranch: true, startup }, check);
+      if (!added.ok || !added.path) throw new Error(added.error ?? 'Worktree creation failed');
+      createdPath = added.path;
+      const project = await repo().add(buildWorktreeChildConfig(parent, { ...startup, cwd: added.path, worktreeBranch: branch,
+        baseBranch: added.baseBranch, sourceAgentSessionId: caller.agentViewId }));
+      if (notes.length) await migrateFeatureNotes(git, parent.cwd, project.cwd, notes);
+      check();
+      worker = viewFor(project, Object.keys(project.agentViews)[0]);
+      id = bind(caller, worker, notes.length ? compose(content, notes) : content, w => tasks().add(taskId, w));
+    } catch (error) {
+      if (createdPath) throw new Error(`Created ${branch} at ${createdPath}, but did not assign it. Inspect this checkout before retrying. ${String(error)}`);
+      throw error;
+    } finally { setWorktreeLifecycle(parent.id, false); }
+    try {
+      await connect(worker);
+      await deps.service.ready(live(worker)!);
+    } catch (error) {
+      throw new Error(`Created ${branch} at ${createdPath} and assigned delegation ${id}. Check its current delivery status before sending more work. ${String(error)}`);
+    }
+    return deps.service.status(caller, id)[0];
+  }
+  async function integrate(caller: DelegationView, taskId: string, id: string, permission: 'merge' | 'close', active: () => boolean) {
+    const task = tasks().require(taskId, caller, permission);
+    const { project, w } = namedWorker(task, id);
+    const target = task.grants.target;
+    const check = () => {
+      const current = tasks().require(taskId, caller, permission);
+      namedWorker(current, id);
+      if (!active() || current.grants.target !== target) throw new Error('Task target or caller changed');
+      if (permission === 'close') {
+        const inUse = deps.views().some(v => v.projectId === project.id && v.running);
+        const anotherAssignment = tasks().list().some(t => t.workers.some(worker => worker.projectId === project.id && worker.delegationId !== id))
+          || deps.service.snapshots().some(e => e.spike.projectId === project.id && e.id !== id && !e.autopilot?.ended);
+        if (inUse || anotherAssignment) throw new Error('Worktree has other active work');
+      }
+      return true;
+    };
+    check();
+    if (permission === 'merge') {
+      const result = await mergeWorktreeProject(project.id, target, check);
+      if (result.outcome !== WORKTREE_MERGE.OUTCOME.MERGED) throw new WorktreeMergeFailure(result);
+      return result;
+    }
+    if (closing.has(project.id)) throw new Error('Worktree close already in progress');
+    closing.add(project.id);
+    try { return await closeIntegratedWorker(project, target, check, async () => {
+      await desktop(A.IPC.REMOVE, w);
+      tasks().detach(id);
+      if (deps.service.snapshots().some(e => e.id === id)) deps.service.stop(id);
+      publish();
+    }); } finally { closing.delete(project.id); }
+  }
+  async function control(action: TaskControl) {
+    const task = tasks().get(action.taskId);
+    if (action.kind === 'permissions') tasks().edit(task.id, action.grants);
+    else if (action.kind === 'end') {
+      tasks().end(task.id);
+      for (const w of task.workers) if (deps.service.snapshots().some(e => e.id === w.delegationId)) deps.service.stop(w.delegationId);
+    } else if (action.kind === 'resume') {
+      await connect(task.parent);
+      const parent = live(task.parent);
+      if (!parent?.available) throw new Error('Parent Agent is unavailable');
+      if (tasks().list().find(t => t.id === task.id)?.active) throw new Error('Task is already active');
+      for (const w of tasks().get(task.id).workers) {
+        const project = repo().get(w.projectId);
+        if (project?.agentViews[w.agentViewId] && project.parentProjectId === parent.projectId) {
+          deps.service.restore(parent, viewFor(project, w.agentViewId), w.delegationId, w.workIds);
+        }
+      }
+      tasks().resume(task.id);
+      publish();
+      await deps.input(parent, '[Shelf Autopilot] Task resumed: ' + task.goal + '. Use ' + A.TOOL.LIST + ' to check current worker states and decide the next step.');
+    } else throw new Error('Unknown task control');
+    publish();
+  }
+  function closed(views: AgentViewRef[]) {
+    for (const t of tasks().list()) {
+      if (views.some(v => sameAgentView(v, t.parent))) {
+        tasks().pause(t.id);
+      } else {
+        for (const w of t.workers) {
+          if (views.some(v => sameAgentView(v, w))) tasks().detach(w.delegationId, !closing.has(w.projectId));
+        }
+      }
+    }
+    for (const v of views) startups.delete(startupKey(v));
+    publish();
+  }
+  function register() {
+    ipcMain.handle(A.IPC.CURRENT, snapshots);
+    ipcMain.handle(A.IPC.CONTROL, (_event, action: TaskControl) => control(action));
+    ipcMain.handle(A.IPC.SETTLE, (_event, id: string, error?: string) => pending.get(id)?.settle(error));
+    ipcMain.handle(A.IPC.STARTUP, async (_event, projectId: string, instruction: string, paths: string[]) => {
+      const project = repo().get(projectId);
+      const id = project?.defaultTabs.find(t => t.kind === 'agent')?.sessionId;
+      if (!project?.parentProjectId || !id || !project.agentViews[id]) throw new Error('Invalid startup Agent');
+      const view = viewFor(project, id);
+      startups.set(startupKey(view), { text: compose(instruction, paths) });
+      await ready(view);
+    });
+  }
+  return { register, ready, publish, closed, list, catalog, candidates, connect, attach, create, integrate, handoff,
+    closing: (ref: AgentViewRef) => closing.has(ref.projectId),
+    recordWork: (ref: AgentViewRef, id: string, work: string) => tasks().recordWork(ref, id, work),
+    occupied: (ref: AgentViewRef) => !!tasks().worker(ref), detach: (id: string) => tasks().detach(id, true) };
+}
+export type AutopilotRuntime = ReturnType<typeof createAutopilot>;

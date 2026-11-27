@@ -29,6 +29,7 @@ title: shelf-terminal — Intent → File Index
 | 共用紀錄（Notes／Agent Board／MCP） | `records/repository.ts` + `records/record-codec.ts` | 共用紀錄、版本轉換與 ID 查詢，處理 Project 和 App 可見範圍 |
 | Worktree Agent 委派 | `agent/delegation.ts` + `agent/delegation-runtime.ts` | 記憶體關係／角色授權與桌面選擇往返 |
 | Agent 共通訊息提交 | `agent/message-sender.ts` | queue 接收確認、具型別錯誤、晚到對帳與 projection 策略 |
+| Autopilot 任務與授權 | `agent/autopilot.ts`、`agent/autopilot-tasks.ts`、`worktree/autopilot-close.ts` | 綁定、授權與跨重啟保存、背景啟動及已整合 worktree 回收 |
 | 委派共享契約 | `../shared/agent-delegation.ts` | 工具／operation／IPC／action 常數與 View、snapshot、receipt 型別 |
 | Shelf MCP signing authority | `agent/shelf-mcp-authority.ts` | App runtime 內的 per-Project Ed25519 key ownership 與 per-session／endpoint grant 簽發 |
 | Skills 投影（local + hash） | `skills-projection.ts` | `projectSkillsLocal` mirror skills 到 `~/.shelf/apps/<appId>/skills` + hash helper |

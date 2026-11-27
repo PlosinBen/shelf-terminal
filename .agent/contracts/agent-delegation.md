@@ -11,7 +11,7 @@ related:
 # Worktree Agent Delegation
 
 Authoritative constants and UI payloads: `src/shared/agent-delegation.ts` (`DELEGATION`).
-Main owns memory-only relationships. A delegation id identifies a continuing collaboration,
+Main owns picker relationships in memory and saves Autopilot task authority locally. A delegation id identifies a continuing collaboration,
 not one turn or one result. View identity is `{ projectId,agentViewId }`; agentViewId is the
 persisted View sessionId, not runtime tabId or transport nonce.
 
@@ -30,8 +30,7 @@ and `agentTabId` against live sessions. Ids are not authorization; endpoint sign
 | `shelf_report_progress` | `agent_delegation.progress` | `{delegationId,content}` | Recipient-only; replaces latest UI progress; `{updated:true}`. Does not create a main turn. |
 | `shelf_submit_result` | `agent_delegation.result` | `{delegationId,content,workId?}` | Recipient only. Picker delegation stores one pending result. Create-authorized Autopilot appends a report and validates an optional work ID against the originating delegation. |
 
-Candidates are open worktree Project Views. No general Project discovery, offline opening,
-same-parent requirement or attachment transfer. Unavailable/occupied Views are disabled.
+The desktop picker lists registered worktree Projects and saved Agent Views, including disconnected ones. A running or assigned View and a Project without a saved Agent are disabled with a reason. Selection binds the caller to that exact View. Start connects a disconnected target and rechecks availability and ownership. The manual picker can authorize a worker from another base Project. Task-granted attachment is limited to the parent’s own worktrees.
 Tool envelopes retain `{ok,data?,error?}` and the shared bridge error formatting.
 
 ## Picker delegation submission and manual collection
@@ -72,7 +71,7 @@ In picker delegation, Stop deletes the relationship/unlocks without killing eith
 require discard confirmation. Explicit View closure ends affected relationships; reopening
 does not restore them. Temporary disconnect, hibernation and provider replacement do not
 themselves close a logical View. Project/worktree cleanup uses the same preflight before
-teardown. Delegations and results are memory-only and have no restart recovery.
+teardown. Picker delegations and results are memory-only.
 Existing View and conversation persistence is unchanged.
 
 Renderer teardown notices are separate from operation errors and scoped to the affected
@@ -85,7 +84,7 @@ retain their existing suppression of teardown notices.
 
 ## Create-authorized Autopilot
 
-A user can authorize a development handoff in New Worktree with a parent Agent View, child Agent provider and selected notes. An agent proposal preselects Autopilot; manual Create leaves it unchecked. After note migration and project persistence, the desktop registers the exact parent View and the new child's configured Agent View in main before connecting the child. The parent keeps focus. First dispatch claims the pending task before calling the common sender on child readiness, preventing duplicate work on repeated ready events. The proposal acknowledgement alone still only confirms the dialog opened. While this worker is under Autopilot, direct MCP merge is refused; users integrate and close through the worktree UI.
+A user can authorize a development handoff in New Worktree with a parent Agent View, child Agent provider and selected notes. An agent proposal preselects Autopilot; manual Create leaves it unchecked. After note migration and project persistence, the desktop registers the exact parent View and the new child's configured Agent View in main before connecting the child. The parent keeps focus. First dispatch claims the pending task before calling the common sender on child readiness, preventing duplicate work on repeated ready events. The proposal acknowledgement alone still only confirms the dialog opened. The worker reports results to its parent. Direct worker merge is refused during Autopilot. The parent uses the task-scoped operations below, or the user integrates through the worktree UI.
 
 Each assignment carries a delegation ID and work ID. Subsequent sends return a work ID with the existing delivery receipt. A worker can submit questions and results through the same result tool. For code changes its instructions request the tested commit and verification outcome. These are worker-reported details. Status exposes the worktree identity and the available child's current execution state. An unavailable child's execution state is unknown.
 
@@ -96,3 +95,20 @@ Each assignment carries a delegation ID and work ID. Subsequent sends return a w
 | `shelf_consume_report({reportId})` | Removes only that report and returns the remaining parent queue length. A reply uses the existing send tool. |
 
 The queue is held in main memory. Parent user input pauses automatic reminders across this parent's active Autopilot children. Child execution continues. Resume sends one reminder to read eligible reports. Sending one selected report directs the parent to its specific ID and preserves pause. An uncertain notification leaves the report in the queue. An admitted reminder may already be in the parent conversation; the ready-only lookup observes the current pause state. Ending Autopilot releases child control and suppresses reminders. Existing and late reports from that relationship remain readable by its parent for the current Shelf process.
+
+## Task grants, worktree operations and recovery
+
+Shelf stores the task goal, stable parent and worker identities, relationship and assignment IDs, release history and current grants in the versioned local `autopilot-tasks.json` document. The desktop writes grants atomically before publishing them. Each task can own multiple workers. Only the owning parent View can invoke its task operations. Development starts with all optional grants off. The desktop can independently grant or revoke additional worktree creation, attachment to existing workers, ff merge and close. Merge and close use the explicit local branch selected by the user.
+
+| Parent MCP tool | Scope and effect |
+|---|---|
+| `shelf_list_autopilots` | Lists this parent’s tasks, goals, grants, workers, and their current running, idle or unknown state. |
+| `shelf_list_worktree_agents` | Lists known saved workers and reasons a candidate cannot be assigned in the task’s parent project. |
+| `shelf_create_task_worktree` | Creates a new branch and checkout under the task’s parent. Uses the calling View’s provider and preferences. Optional note paths must match the configured note listing. Connects the new worker in the background and sends the assignment. If setup fails after Git creation, the error identifies the branch, checkout path and whether a delegation was assigned. |
+| `shelf_attach_worktree` | Connects and rechecks the specified saved View, creates a fresh relationship and delivers the assignment. After explicit release, the user must select the worker again with `shelf_select_agent`. |
+| `shelf_merge_task_worktree` | Resolves the worker and target from the active task, rechecks current consent at Git mutation, and returns the ff result or diagnostics. Child intervention blocks this operation. |
+| `shelf_close_task_worktree` | Requires separate close permission. Checks current ownership, ongoing work, long-term status, remaining working notes, cleanliness, checkout identity and ancestry on the named target. Removes the checkout, compare-deletes its source ref and awaits desktop project cleanup. A returned cleanup error can follow Git removal. |
+
+The parent chooses the integration order and sends corrective work back to a worker after non-ff. A successful merge keeps the checkout. Closing the checkout releases that worker and keeps the task available. Child repository instructions and the assigned task govern commits in the worker checkout. A merge grant authorizes only its selected Shelf integration action.
+
+After process restart all saved tasks await manual resume. The report queue starts empty. Task participants retain their saved Agent Views across unused-history collection. Resume opens the original parent if necessary, restores its known relationships and asks only the parent to inspect the task. New worker prompts require a subsequent explicit assignment. Ending a task releases its workers while preserving this process’s queue for late reports.

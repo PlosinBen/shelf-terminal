@@ -452,6 +452,127 @@ test.describe('user-initiated worktree create', () => {
     });
   }
 
+  test('task grants govern background creation, attaching a disconnected worker, merge and separate close', async () => {
+    test.setTimeout(100_000);
+    fs.appendFileSync(path.join(repo, '.git/info/exclude'), '\n.agent/\n');
+    await openAgentTab(page);
+    await sendAgentPrompt(page, `worktree_create:feature/pilot demo.md ${CLAUDE_PROVIDER}`);
+    const dialog = page.locator('.worktree-dialog');
+    await dialog.getByText('Autopilot task and permissions').click();
+    await dialog.getByLabel('Task goal').fill('Ship two fixes');
+    await dialog.getByLabel('Create additional worktrees').check();
+    await dialog.getByLabel('Assign existing worktree Agents').check();
+    await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+    const panel = page.locator('.autopilot-task:visible').filter({ hasText: 'Ship two fixes' });
+    await panel.locator('summary').click();
+    const [task] = await page.evaluate(() => window.shelfApi.autopilot.current());
+    const call = async (op: string, args: Record<string, unknown>, expected: string) => {
+      await sendAgentPrompt(page, 'apptool:autopilot.' + op + ':' + JSON.stringify({ taskId: task.id, ...args }));
+      await expect(page.locator('.agent-messages:visible')).toContainText(expected, { timeout: 20_000 });
+    };
+    await call('create', { branch: 'feature/second', content: 'Implement second fix' }, 'apptool autopilot.create {"ok":true');
+    const child = (await page.evaluate(() => window.shelfApi.autopilot.current()))[0].workers.find(w => w.label.includes('second'))!;
+    expect(child).toBeTruthy();
+    await expect(page.locator('.sidebar-item.active')).toContainText('WT Base');
+    const card = page.locator('.delegation-card:visible').filter({ hasText: 'feature/second' });
+    await card.getByRole('button', { name: 'Stop delegation' }).click();
+    const second = page.locator('.sidebar-item.worktree-child', { hasText: 'feature/second' });
+    await second.click({ button: 'right' });
+    await page.locator('.context-menu-item', { hasText: 'Disconnect' }).click();
+    await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click();
+    await call('candidates', {}, '"available":false');
+    await call('attach', { projectId: child.projectId, agentViewId: child.agentViewId, content: 'Continue second fix' }, 'confirm a new takeover');
+    await sendAgentPrompt(page, 'delegation_select');
+    const picker = page.getByRole('dialog', { name: 'Select delegated Agent' });
+    await picker.locator('.delegation-target', { hasText: 'feature/second' }).click();
+    await expect(picker).not.toBeVisible();
+    await call('attach', { projectId: child.projectId, agentViewId: child.agentViewId, content: 'Continue second fix' }, 'apptool autopilot.attach {"ok":true');
+    const worker = (await page.evaluate(() => window.shelfApi.autopilot.current()))[0].workers.find(w => w.projectId === child.projectId)!;
+    expect(worker.delegationId).not.toBe(child.delegationId);
+    await call('merge', { delegationId: worker.delegationId }, 'Autopilot permission required: merge');
+    await panel.getByRole('button', { name: 'Edit permissions' }).click();
+    await panel.getByLabel('Fast-forward merge').check();
+    await panel.getByRole('button', { name: 'Save permissions' }).click();
+    const cwd = repo + '-feature-second';
+    execFileSync('git', ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.com', 'commit', '--allow-empty', '-m', 'second fix'], { cwd });
+    const gitUser = ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.com'];
+    execFileSync('git', [...gitUser, 'commit', '--allow-empty', '-m', 'parent advanced'], { cwd: repo });
+    await call('merge', { delegationId: worker.delegationId }, '"outcome":"non-ff"');
+    execFileSync('git', [...gitUser, 'merge', '--no-edit', 'main'], { cwd });
+    await call('merge', { delegationId: worker.delegationId }, '"outcome":"merged"');
+    expect(execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' }))
+      .toBe(execFileSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8' }));
+    await call('close', { delegationId: worker.delegationId }, 'Autopilot permission required: close');
+    await panel.getByRole('button', { name: 'Edit permissions' }).click();
+    await panel.getByLabel('Remove integrated worktrees').check();
+    await panel.getByRole('button', { name: 'Save permissions' }).click();
+    await call('close', { delegationId: worker.delegationId }, '"closed":true');
+    await expect(second).toHaveCount(0);
+    expect(fs.existsSync(cwd)).toBe(false);
+    expect((await page.evaluate(() => window.shelfApi.autopilot.current()))[0].workers).toHaveLength(1);
+  });
+
+  test('restart retains a task and opens its original parent only after manual resume', async () => {
+    await openAgentTab(page);
+    await sendAgentPrompt(page, `worktree_create:feature/resume demo.md ${CLAUDE_PROVIDER}`);
+    const dialog = page.locator('.worktree-dialog');
+    await expect(dialog.getByRole('checkbox', { name: /Autopilot/ })).toBeChecked();
+    await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(dialog).not.toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('.autopilot-task:visible')).toContainText('feature/resume');
+    const [original] = await page.evaluate(() => window.shelfApi.autopilot.current());
+    await app.close();
+    app = await electron.launch({ args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
+      env: { ...process.env, SHELF_TEST_MODE: '1', NODE_ENV: 'test' } });
+    page = await app.firstWindow();
+    await page.locator('.sidebar-item').first().click();
+    const panel = page.locator('.autopilot-task:visible');
+    await expect(panel).toContainText('Awaiting resume');
+    await panel.locator('summary').click();
+    // The saved parent has no mounted View to surface task errors before resume.
+    const blockedSave = path.join(userDataDir, 'autopilot-tasks.json.tmp');
+    fs.mkdirSync(blockedSave);
+    await panel.getByRole('button', { name: 'Edit permissions' }).click();
+    await panel.getByLabel('Assign existing worktree Agents').check();
+    await panel.getByRole('button', { name: 'Save permissions' }).click();
+    await expect(panel.getByRole('alert')).toContainText(/EISDIR|illegal operation|directory/i);
+    fs.rmdirSync(blockedSave);
+    await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await panel.getByRole('button', { name: 'Resume task' }).click();
+    await expect(page.locator('.agent-messages:visible')).toContainText('Task resumed: feature/resume', { timeout: 20_000 });
+    const [restored] = await page.evaluate(() => window.shelfApi.autopilot.current());
+    expect(restored).toMatchObject({ id: original.id, active: true, parent: original.parent, workers: original.workers });
+    expect((await page.evaluate(() => window.shelfApi.delegation.current()))[0].delivery).toBeNull();
+    await sendAgentPrompt(page, 'apptool:agent_delegation.send:' + JSON.stringify({
+      delegationId: restored.workers[0].delegationId, content: 'Check the current worktree state',
+    }));
+    await expect(page.locator('.agent-messages:visible')).toContainText('"state":"received"', { timeout: 20_000 });
+  });
+
+  test('independent worktree startup uses the settings default and allows a one-time override', async () => {
+    await page.keyboard.press((process.platform === 'darwin' ? 'Meta' : 'Control') + '+,');
+    const settings = page.locator('.settings-panel');
+    await settings.getByRole('button', { name: 'Worktree', exact: true }).click();
+    await settings.getByLabel('Default message').fill('Read these notes in order');
+    await settings.getByRole('button', { name: 'Save', exact: true }).click();
+    const dialog = await openNewWorktreeDialog(page);
+    await dialog.locator('.worktree-input').fill('feature/independent');
+    await dialog.locator('.worktree-startup-tabs-override').selectOption(CLAUDE_PROVIDER);
+    await dialog.locator('.worktree-note-row', { hasText: 'demo.md' }).locator('input').check();
+    await dialog.locator('summary', { hasText: 'Agent startup message' }).click();
+    const instruction = dialog.getByRole('textbox', { name: 'Startup message', exact: true });
+    await expect(instruction).toHaveValue('Read these notes in order');
+    await instruction.fill(' ');
+    await expect(dialog.getByRole('button', { name: 'Create', exact: true })).toBeDisabled();
+    await dialog.getByRole('button', { name: 'Reset to default' }).click();
+    await instruction.fill('Read this note first');
+    await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(page.locator('.agent-messages:visible')).toContainText('Read this note first', { timeout: 12_000 });
+    await expect(page.locator('.agent-messages:visible')).toContainText('.agent/features/demo.md');
+    expect(await page.evaluate(() => window.shelfApi.autopilot.current())).toHaveLength(0);
+    expect(JSON.parse(fs.readFileSync(path.join(userDataDir, 'settings.json'), 'utf8')).worktreeStartupText).toBe('Read these notes in order');
+  });
+
   test('Autopilot keeps the parent focused while A reports and B is handed off; resume reviews and dispatches another round', async () => {
     await openAgentTab(page);
     async function create(branch: string, note: string) {

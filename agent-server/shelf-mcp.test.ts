@@ -2,6 +2,7 @@ import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { createShelfMcpAuthority } from '../src/main/agent/shelf-mcp-authority';
 import { SHELF_MCP, SHELF_MCP_FAILURE } from '@shared/shelf-mcp';
+import { AUTOPILOT } from '@shared/autopilot';
 import { DELEGATION } from '@shared/agent-delegation';
 import { runBridgeTool } from './app-tool-tools';
 import * as logger from './server-logger';
@@ -133,6 +134,7 @@ describe('shelf MCP bridge server', () => {
       'propose_worktree_create',
       'propose_worktree_finish',
       'read_app_skill_file',
+      ...Object.values(AUTOPILOT.TOOL),
       DELEGATION.TOOL.CONSUME,
       DELEGATION.TOOL.STATUS,
       DELEGATION.TOOL.GET,
@@ -144,7 +146,7 @@ describe('shelf MCP bridge server', () => {
       DELEGATION.TOOL.RESULT,
       'update_app_skill',
       'write_app_skill_file',
-    ]);
+    ].sort());
     expect(tools.find((t) => t.name === 'propose_worktree_create')?.inputSchema).toMatchObject({
       type: 'object',
       properties: {

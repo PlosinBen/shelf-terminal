@@ -1,16 +1,51 @@
+import { useState } from 'react';
+import { type TaskView, type TaskControl, grantsSchema } from '@shared/autopilot';
+import { AutopilotGrants } from './AutopilotGrants';
 import { DELEGATION as D } from '@shared/agent-delegation';
 import { emitAgent } from '../../events';
-import { useDelegations, dismissDelegationEnded } from '../../delegationStore';
+import { useDelegations, dismissDelegationEnded, setTaskError } from '../../delegationStore';
+
+function TaskPanel({ task }: { task: TaskView }) {
+  const error = useDelegations().taskErrors[task.id];
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(task.grants);
+  const [busy, setBusy] = useState(false);
+  async function control(action: TaskControl) {
+    setBusy(true);
+    setTaskError(task.id);
+    try { await window.shelfApi.autopilot.control(action); setEditing(false); }
+    catch (cause) { setTaskError(task.id, String(cause)); }
+    finally { setBusy(false); }
+  }
+  return <details className="autopilot-task"><summary>Autopilot · {task.goal}{task.active ? '' : ' · Awaiting resume'}</summary>
+    {error && <div className="delegation-error" role="alert">{error}</div>}
+    <div>{task.workers.length} assigned · Merge {task.grants.merge ? 'to ' + task.grants.target : 'off'} · Close {task.grants.close ? 'on' : 'off'}</div>
+    {!task.active && <button disabled={busy} onClick={() => void control({ kind: 'resume', taskId: task.id })}>Resume task</button>}
+    {editing ? <>
+      <AutopilotGrants value={draft} change={setDraft} />
+      <button disabled={busy || !grantsSchema.safeParse(draft).success} onClick={() => void control({ kind: 'permissions', taskId: task.id, grants: draft })}>Save permissions</button>
+      <button onClick={() => { setTaskError(task.id); setEditing(false); }}>Cancel</button>
+    </> : <button onClick={() => { setDraft(task.grants); setEditing(true); }}>Edit permissions</button>}
+    <button disabled={busy} onClick={() => void control({ kind: 'end', taskId: task.id })}>End task</button>
+  </details>;
+}
+
+export function UnmountedAutopilotTasks({ projectId }: { projectId: string }) {
+  const { tasks } = useDelegations();
+  return <>{tasks.filter(t => t.parent.projectId === projectId && !t.parentTabId).map(t => <TaskPanel key={t.id} task={t} />)}</>;
+}
 
 export function DelegationPanel({ tabId }: { tabId: string }) {
-  const { entries, busy, error, endedNotices } = useDelegations();
+  const { entries, tasks, busy, error, endedNotices } = useDelegations();
+  const owned = tasks.filter(t => t.parentTabId === tabId);
   const relevant = entries.filter(e => e.autopilot?.ended
     ? e.main.tabId === tabId && e.autopilot.reports.length > 0
     : e.main.tabId === tabId || e.spike.tabId === tabId);
   const pausedEntry = relevant.find(e => e.main.tabId === tabId && e.autopilot?.paused && !e.autopilot.ended);
   const notice = endedNotices[tabId];
-  if (!relevant.length && !error && !notice) return null;
+  if (!owned.length && !relevant.length && !error && !notice) return null;
   return <div className="delegation-panel" data-testid="delegation-panel">
+    {owned.map(task => <TaskPanel key={task.id} task={task} />)}
     {notice && <div className="delegation-error" role="status">
       <span>The other View closed or the delegation ended. This does not stop this Agent.</span>
       <button className="delegation-button" aria-label="Dismiss delegation ended notice" onClick={() => dismissDelegationEnded(tabId, notice)}>Dismiss</button>
@@ -63,8 +98,8 @@ export function DelegationTargetPicker() {
       </div>
       <p className="delegation-picker-note">Selecting an Agent allows repeated delegation until stopped.</p>
       <div className="delegation-targets">
-        {request.candidates.length === 0 && <p className="delegation-picker-empty">No worktree Agent Views are open.</p>}
-        {request.candidates.map(({ view, unavailableReason }) => <button className="delegation-target" key={view.tabId} disabled={!!unavailableReason} onClick={() => choose(view)}>
+        {request.candidates.length === 0 && <p className="delegation-picker-empty">No worktree projects are registered.</p>}
+        {request.candidates.map(({ view, unavailableReason }) => <button className="delegation-target" key={JSON.stringify([view.projectId, view.agentViewId])} disabled={!!unavailableReason} onClick={() => choose(view)}>
           <span className="delegation-target-heading"><strong>{view.projectName} / {view.displayName}</strong><span className="delegation-provider">{view.provider}</span></span>
           <span className="delegation-target-path">{view.cwd}</span>
           {unavailableReason && <span className="delegation-target-reason">{unavailableReason}</span>}

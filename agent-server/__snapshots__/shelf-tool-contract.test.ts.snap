@@ -86,7 +86,143 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "get_board_message",
   },
   {
-    "description": "Ask the user to select an already-open worktree Agent View in Shelf. Waits for the user selection; returns the stable target identity or cancellation. Does not start work.",
+    "description": "List your Autopilot tasks, current grants, stable worker identities and current execution states. Read this after a manual resume.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {},
+      "type": "object",
+    },
+    "name": "shelf_list_autopilots",
+  },
+  {
+    "description": "List all registered worktree Agents in the task project, including disconnected or unavailable candidates and reasons.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "taskId": {
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "taskId",
+      ],
+      "type": "object",
+    },
+    "name": "shelf_list_worktree_agents",
+  },
+  {
+    "description": "Assign an existing saved worktree Agent to this active task and send its next assignment. Requires permission to attach.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "agentViewId": {
+          "minLength": 1,
+          "type": "string",
+        },
+        "content": {
+          "minLength": 1,
+          "type": "string",
+        },
+        "projectId": {
+          "minLength": 1,
+          "type": "string",
+        },
+        "taskId": {
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "taskId",
+        "projectId",
+        "agentViewId",
+        "content",
+      ],
+      "type": "object",
+    },
+    "name": "shelf_attach_worktree",
+  },
+  {
+    "description": "Create a new worktree in this active task, optionally migrate selected repo-relative working notes, and dispatch content to a fresh worker. Requires permission to create.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "branch": {
+          "minLength": 1,
+          "type": "string",
+        },
+        "content": {
+          "minLength": 1,
+          "type": "string",
+        },
+        "notes": {
+          "items": {
+            "minLength": 1,
+            "type": "string",
+          },
+          "type": "array",
+        },
+        "taskId": {
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "taskId",
+        "branch",
+        "content",
+      ],
+      "type": "object",
+    },
+    "name": "shelf_create_task_worktree",
+  },
+  {
+    "description": "Fast-forward the worker into the local target authorized for this task. Check the returned Git outcome before proceeding.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "delegationId": {
+          "minLength": 1,
+          "type": "string",
+        },
+        "taskId": {
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "taskId",
+        "delegationId",
+      ],
+      "type": "object",
+    },
+    "name": "shelf_merge_task_worktree",
+  },
+  {
+    "description": "Remove the worker checkout and its source branch after integration into the authorized target. Requires independent close permission and an idle, clean worktree.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "delegationId": {
+          "minLength": 1,
+          "type": "string",
+        },
+        "taskId": {
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "taskId",
+        "delegationId",
+      ],
+      "type": "object",
+    },
+    "name": "shelf_close_task_worktree",
+  },
+  {
+    "description": "Ask the user to select a saved worktree Agent View in Shelf. A disconnected View connects when work starts. Waits for the user selection; returns the stable target identity or cancellation. Does not start work.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {},
@@ -586,7 +722,160 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "get_board_message",
   },
   {
-    "description": "Ask the user to select an already-open worktree Agent View in Shelf. Waits for the user selection; returns the stable target identity or cancellation. Does not start work.",
+    "description": "List your Autopilot tasks, current grants, stable worker identities and current execution states. Read this after a manual resume.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "properties": {},
+      "type": "object",
+    },
+    "name": "shelf_list_autopilots",
+  },
+  {
+    "description": "List all registered worktree Agents in the task project, including disconnected or unavailable candidates and reasons.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "taskId": {
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "taskId",
+      ],
+      "type": "object",
+    },
+    "name": "shelf_list_worktree_agents",
+  },
+  {
+    "description": "Assign an existing saved worktree Agent to this active task and send its next assignment. Requires permission to attach.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "agentViewId": {
+          "minLength": 1,
+          "type": "string",
+        },
+        "content": {
+          "minLength": 1,
+          "type": "string",
+        },
+        "projectId": {
+          "minLength": 1,
+          "type": "string",
+        },
+        "taskId": {
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "taskId",
+        "projectId",
+        "agentViewId",
+        "content",
+      ],
+      "type": "object",
+    },
+    "name": "shelf_attach_worktree",
+  },
+  {
+    "description": "Create a new worktree in this active task, optionally migrate selected repo-relative working notes, and dispatch content to a fresh worker. Requires permission to create.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "branch": {
+          "minLength": 1,
+          "type": "string",
+        },
+        "content": {
+          "minLength": 1,
+          "type": "string",
+        },
+        "notes": {
+          "items": {
+            "minLength": 1,
+            "type": "string",
+          },
+          "type": "array",
+        },
+        "taskId": {
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "taskId",
+        "branch",
+        "content",
+      ],
+      "type": "object",
+    },
+    "name": "shelf_create_task_worktree",
+  },
+  {
+    "description": "Fast-forward the worker into the local target authorized for this task. Check the returned Git outcome before proceeding.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "delegationId": {
+          "minLength": 1,
+          "type": "string",
+        },
+        "taskId": {
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "taskId",
+        "delegationId",
+      ],
+      "type": "object",
+    },
+    "name": "shelf_merge_task_worktree",
+  },
+  {
+    "description": "Remove the worker checkout and its source branch after integration into the authorized target. Requires independent close permission and an idle, clean worktree.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "delegationId": {
+          "minLength": 1,
+          "type": "string",
+        },
+        "taskId": {
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "taskId",
+        "delegationId",
+      ],
+      "type": "object",
+    },
+    "name": "shelf_close_task_worktree",
+  },
+  {
+    "description": "Ask the user to select a saved worktree Agent View in Shelf. A disconnected View connects when work starts. Waits for the user selection; returns the stable target identity or cancellation. Does not start work.",
     "execution": {
       "taskSupport": "forbidden",
     },

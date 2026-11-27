@@ -229,7 +229,7 @@ optimistic projection 分流。接收不明時保留結果、不自動重送。�
 歷史或重啟恢復，原有 View／對話持久化不變。具體工具與 lifecycle 見
 `contracts/agent-delegation`。
 
-Create 確認的 Autopilot 則將代管關係與每次派工分別識別。parent 可暫停整個 View 的回報提醒；暫停不影響 child 目前的執行。停止 Autopilot 後仍可收取舊關係的晚到回報。佇列與關係僅保存在本次 Shelf 程序內。
+Create 確認的 Autopilot 則將代管關係與每次派工分別識別。parent 可暫停整個 View 的回報提醒；暫停不影響 child 目前的執行。停止 Autopilot 後仍可收取舊關係的晚到回報。回報佇列僅存於本次 Shelf 程序。Shelf 另行保存任務、授權與雙端 View 對應，重啟後由使用者手動接續。
 
 ## agent-core#13 — 提交確認與執行完成分離，Caller 負責錯誤處理  ·  [Decision]
 

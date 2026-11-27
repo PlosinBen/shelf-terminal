@@ -7,7 +7,7 @@ import {
 interface ResultSlot { content: string; state: NonNullable<DelegationSnapshot['resultState']> }
 interface Report extends ReportSummary { content: string; sequence: number }
 interface Autopilot {
-  firstTask?: string; ended: boolean; workIds: Set<string>; reports: Report[]; noticeError?: string;
+  firstTask?: string; dispatching?: Promise<void>; ended: boolean; workIds: Set<string>; reports: Report[]; noticeError?: string;
 }
 interface Entry extends Omit<DelegationSnapshot, 'resultState' | 'autopilot'> {
   result: ResultSlot | null; pilot?: Autopilot; latestMessageId?: string;
@@ -17,6 +17,11 @@ export interface DelegationDeps {
   deliver(target: DelegationView, message: AgentInputMessage, received: () => void): Promise<DeliveryReceipt>;
   changed(): void;
   mintId(): string;
+  catalog?(): DelegationView[];
+  occupied?(ref: AgentViewRef): boolean;
+  recordWork?(ref: AgentViewRef, delegationId: string, workId: string): void;
+  closing?(ref: AgentViewRef): boolean;
+  connect?(ref: AgentViewRef): Promise<void>;
 }
 
 /** Memory only. All mutations and authority checks happen in main, not in UI projections. */
@@ -38,7 +43,9 @@ export function createDelegationService(deps: DelegationDeps) {
     return entry;
   };
   const requireRole = (entry: Entry, caller: AgentViewRef, role?: 'main' | 'spike') => {
-    live(caller);
+    const current = live(caller);
+    if (sameAgentView(entry.main, caller)) entry.main = current;
+    if (sameAgentView(entry.spike, caller)) entry.spike = current;
     if (role ? !sameAgentView(entry[role], caller) : !sameAgentView(entry.main, caller) && !sameAgentView(entry.spike, caller)) {
       throw new Error(D.ERROR.FORBIDDEN);
     }
@@ -50,7 +57,8 @@ export function createDelegationService(deps: DelegationDeps) {
     if (sameAgentView(caller, target)) throw new Error('Cannot delegate to this same View');
     if (!target.worktree) throw new Error('Only worktree Project agents can receive delegations');
     if (!target.available) throw new Error('Agent View is not available');
-    if (incoming(target)) throw new Error(D.ERROR.OCCUPIED);
+    if (target.running) throw new Error('Agent View is running');
+    if (incoming(target) || deps.occupied?.(target)) throw new Error(D.ERROR.OCCUPIED);
     return target;
   };
   const snapshot = (e: Entry): DelegationSnapshot => ({
@@ -107,15 +115,19 @@ export function createDelegationService(deps: DelegationDeps) {
   }
   const send = async (entry: Entry, content: string): Promise<DeliveryReceipt & { workId?: string }> => {
     if (entry.pilot?.ended) throw new Error(D.ERROR.MISSING);
+    if (deps.closing?.(entry.spike)) throw new Error('Worktree is closing');
     if (entry.pilot?.firstTask) throw new Error('Waiting for initial Autopilot dispatch');
     const target = live(entry.spike);
     if (!target.available) throw new Error('Agent View is not available');
     if (entry.intervening) throw new Error(D.ERROR.INTERVENING);
     const task = text(content);
     const workId = entry.pilot ? deps.mintId() : undefined;
-    if (workId && entry.pilot) entry.pilot.workIds.add(workId);
+    if (workId && entry.pilot) {
+      deps.recordWork?.(target, entry.id, workId);
+      entry.pilot.workIds.add(workId);
+    }
     const instructions = workId
-      ? `Work ID: ${workId}. Use ${D.TOOL.RESULT} with delegationId, workId and content for questions or results. Include the tested commit and verification outcome when reporting code changes. Leave merge and cleanup to the user.`
+      ? `Work ID: ${workId}. Use ${D.TOOL.RESULT} with delegationId, workId and content for questions or results. Include the tested commit and verification outcome when reporting code changes. The parent coordinates any permitted merge and cleanup through Shelf.`
       : `Report progress with ${D.TOOL.PROGRESS} and explicitly submit final text with ${D.TOOL.RESULT}, using this delegationId. Result submission does not end this delegation.`;
     const input = message(live(entry.main), `[Shelf delegation ${entry.id}]\n${instructions}\n\n${task}`);
     entry.latestMessageId = input.msgId;
@@ -128,17 +140,28 @@ export function createDelegationService(deps: DelegationDeps) {
   };
   return {
     isAutopilotWorker(view: AgentViewRef) {
-      return !!incoming(view)?.pilot;
+      return !!incoming(view)?.pilot || !!deps.occupied?.(view);
     },
-    reserve(main: AgentViewRef, spike: DelegationView, content: string) {
+    hasIncoming(view: AgentViewRef) { return !!incoming(view); },
+    reserve(main: AgentViewRef, spike: DelegationView, content: string | undefined, id = deps.mintId()) {
       const caller = live(main);
       if (incoming(spike)) throw new Error(D.ERROR.OCCUPIED);
       const existing = deps.views().find(v => sameAgentView(v, spike));
       if (existing?.running) throw new Error('Child Agent is running');
-      const firstTask = text(content);
-      const id = deps.mintId();
+      const firstTask = content === undefined ? undefined : text(content);
       entries.set(id, { id, main: caller, spike, intervening: false, progress: '', delivery: null, result: null,
         pilot: { firstTask, ended: false, workIds: new Set(), reports: [] } });
+      deps.changed();
+    },
+    restore(main: DelegationView, spike: DelegationView, id: string, workIds: string[] = []) {
+      const previous = entries.get(id);
+      if (previous?.pilot) {
+        previous.main = main; previous.spike = spike; previous.pilot.ended = false;
+        return;
+      }
+      if (incoming(spike)) throw new Error(D.ERROR.OCCUPIED);
+      entries.set(id, { id, main, spike, intervening: false, progress: '', delivery: null, result: null,
+        pilot: { ended: false, workIds: new Set(workIds), reports: [] } });
       deps.changed();
     },
     initFailure(view: AgentViewRef, error: string) {
@@ -151,14 +174,22 @@ export function createDelegationService(deps: DelegationDeps) {
     async ready(view: DelegationView) {
       const entry = incoming(view);
       const firstTask = entry?.pilot?.firstTask;
+      if (entry?.pilot?.dispatching) return entry.pilot.dispatching;
       if (!view.available || !entry?.pilot || !firstTask) return;
+      if (view.running) {
+        entry.pilot.noticeError = 'Child is running. Resume dispatch after it becomes idle.';
+        deps.changed();
+        return;
+      }
       // Claim before dispatch so duplicate ready events cannot repeat the task.
       entry.spike = view;
       delete entry.pilot.firstTask;
       delete entry.pilot.noticeError;
-      try { await send(entry, firstTask); }
-      catch (error) { entry.delivery = { state: D.DELIVERY.FAILED, error: String(error) }; }
-      deps.changed();
+      const pilot = entry.pilot;
+      pilot.dispatching = send(entry, firstTask).then(() => {}, error => {
+        entry.delivery = { state: D.DELIVERY.FAILED, error: String(error) };
+      }).finally(() => { delete pilot.dispatching; deps.changed(); });
+      await pilot.dispatching;
     },
     listReports(caller: AgentViewRef, readyOnly = false) {
       const reports = ownedReports(caller, readyOnly).map(summary);
@@ -196,26 +227,41 @@ export function createDelegationService(deps: DelegationDeps) {
     snapshots: () => [...entries.values()].map(snapshot),
     candidates(caller: AgentViewRef) {
       live(caller);
-      return deps.views().filter(v => v.worktree && !sameAgentView(v, caller)).map(view => ({
-        view, unavailableReason: incoming(view) ? D.ERROR.OCCUPIED : !view.available ? 'Agent View is not available' : null,
+      return (deps.catalog?.() ?? deps.views()).filter(v => v.worktree && !sameAgentView(v, caller)).map(view => ({
+        view, unavailableReason: !view.agentViewId ? 'No saved Agent View' : deps.closing?.(view) ? 'Worktree is closing' : incoming(view) || deps.occupied?.(view)
+          ? D.ERROR.OCCUPIED : view.running ? 'Agent View is running' : null,
       }));
     },
     select(caller: AgentViewRef, target: AgentViewRef) {
-      const view = checkTarget(caller, target);
+      const option = this.candidates(caller).find(c => sameAgentView(c.view, target));
+      if (!option || option.unavailableReason) throw new Error(option?.unavailableReason ?? 'Invalid worktree or same View');
+      const view = option.view;
       selections.set(key(caller), { projectId: view.projectId, agentViewId: view.agentViewId });
       return view;
+    },
+    consumeSelection(caller: AgentViewRef, target: AgentViewRef) {
+      const selected = selections.get(key(caller));
+      if (!selected || !sameAgentView(selected, target)) return false;
+      selections.delete(key(caller));
+      return true;
     },
     async start(caller: AgentViewRef, target: AgentViewRef, content: string) {
       text(content);
       const selected = selections.get(key(caller));
       if (!selected || !sameAgentView(selected, target)) throw new Error('Select this target in the Shelf picker first');
+      selections.delete(key(caller));
+      if (deps.connect && !deps.views().some(v => sameAgentView(v, target) && v.available)) await deps.connect(target);
       const spike = checkTarget(caller, target);
       const entry: Entry = { id: deps.mintId(), main: live(caller), spike, intervening: false, progress: '', result: null, delivery: null };
-      selections.delete(key(caller)); entries.set(entry.id, entry); deps.changed();
+      entries.set(entry.id, entry); deps.changed();
       return { delegationId: entry.id, delivery: await send(entry, content) };
     },
     async send(caller: AgentViewRef, id: string, content: string) {
       const entry = get(id); requireRole(entry, caller, 'main');
+      if (entry.pilot && !entry.pilot.ended && !entry.intervening && deps.connect && !deps.views().some(v => sameAgentView(v, entry.spike) && v.available)) {
+        await deps.connect(entry.spike);
+        requireRole(entry, caller, 'main');
+      }
       return send(entry, content);
     },
     status(caller: AgentViewRef, id?: string) {
@@ -254,16 +300,19 @@ export function createDelegationService(deps: DelegationDeps) {
     },
     intervene(id: string, enabled: boolean) {
       const entry = get(id);
+      if (deps.closing?.(entry.spike)) throw new Error('Worktree is closing');
       if (entry.pilot?.ended || entry.pilot?.firstTask) throw new Error('Child is not under active control');
       const spike = live(entry.spike);
       entry.intervening = enabled; deps.changed(); return { ...spike };
     },
     assertUserInput(tabId: string) {
-      const entry = [...entries.values()].find(e => !e.pilot?.ended && e.spike.tabId === tabId);
+      const target = deps.views().find(v => v.tabId === tabId);
+      if (target && deps.closing?.(target)) throw new Error('Worktree is closing');
+      const entry = [...entries.values()].find(e => !e.pilot?.ended && (e.spike.tabId === tabId || deps.views().some(v => v.tabId === tabId && sameAgentView(v, e.spike))));
       if (entry && !entry.intervening) throw new Error('This View has a delegation; use Intervene before sending user input');
     },
     pauseReports(tabId: string) {
-      const entry = [...entries.values()].find(e => e.pilot && !e.pilot.ended && e.main.tabId === tabId);
+      const entry = [...entries.values()].find(e => e.pilot && !e.pilot.ended && (e.main.tabId === tabId || deps.views().some(v => v.tabId === tabId && sameAgentView(v, e.main))));
       if (entry && !paused.has(key(entry.main))) { paused.add(key(entry.main)); deps.changed(); }
     },
     async extract(id: string) {

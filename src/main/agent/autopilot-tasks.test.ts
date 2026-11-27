@@ -1,0 +1,61 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { developmentGrants } from '@shared/autopilot';
+import { AutopilotTasks } from './autopilot-tasks';
+
+const parent = { projectId: 'base', agentViewId: 'owner' };
+const other = { ...parent, agentViewId: 'other' };
+const worker = { projectId: 'child', agentViewId: 'view', delegationId: 'original', label: 'A' };
+describe('Autopilot task authority', () => {
+  let dir: string;
+  let file: string;
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-task-'));
+    file = path.join(dir, 'tasks.json');
+  });
+  afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }); });
+
+  it('keeps separate grants bound to the parent and requires manual resume on every restart', () => {
+    const store = new AutopilotTasks(file);
+    const grants = { ...developmentGrants('main'), merge: true };
+    const id = store.create(parent, 'Resolve A', grants, worker);
+    store.recordWork(worker, worker.delegationId, 'round-2');
+    expect(() => store.require(id, other, 'merge')).toThrow();
+    expect(() => store.require(id, parent, 'close')).toThrow('permission');
+    expect(() => store.create(other, 'Take A', grants, worker)).toThrow();
+    const restart = new AutopilotTasks(file);
+    expect(restart.worker(worker)?.workers[0].workIds).toEqual(['round-2']);
+    expect(() => restart.require(id, parent, 'merge')).toThrow('resume');
+    restart.resume(id);
+    restart.edit(id, { ...grants, merge: false, close: true });
+    expect(() => restart.require(id, parent, 'merge')).toThrow('permission');
+    expect(restart.require(id, parent, 'close').goal).toBe('Resolve A');
+    restart.detach(worker.delegationId);
+    expect(restart.require(id, parent).workers).toEqual([]);
+    restart.end(id);
+    expect(new AutopilotTasks(file).list()).toEqual([]);
+  });
+  it('requires fresh selection to reattach a released worker, even to another active task', () => {
+    const store = new AutopilotTasks(file);
+    const id = store.create(parent, 'A', developmentGrants(), worker);
+    const another = store.create(other, 'B', developmentGrants(), { ...worker, projectId: 'second', delegationId: 'second' });
+    store.end(id);
+    expect(store.needsSelection(worker)).toBe(true);
+    expect(() => store.add(another, worker)).toThrow('fresh takeover');
+    store.add(another, { ...worker, delegationId: 'new' }, true);
+    expect(store.needsSelection(worker)).toBe(false);
+    expect(() => store.recordWork(worker, 'original', 'stale')).toThrow('changed');
+  });
+  it('rejects malformed authority and never publishes a permission change that failed to save', () => {
+    const store = new AutopilotTasks(file);
+    const id = store.create(parent, 'A', developmentGrants(), worker);
+    expect(() => store.edit(id, { ...developmentGrants(), merge: true })).toThrow();
+    fs.mkdirSync(file + '.tmp');
+    expect(() => store.edit(id, { ...developmentGrants('main'), merge: true })).toThrow();
+    expect(() => store.require(id, parent, 'merge')).toThrow('permission');
+    fs.writeFileSync(file, '{}');
+    expect(() => new AutopilotTasks(file)).toThrow();
+  });
+});
