@@ -1,11 +1,13 @@
 /** Shelf delegation is independent of provider turns and native background tasks. */
 export const DELEGATION = {
   OP: {
+    CANCEL: 'agent_delegation.cancel_work',
     SELECT: 'agent_delegation.select', START: 'agent_delegation.start', SEND: 'agent_delegation.send',
     LIST: 'agent_delegation.reports', GET: 'agent_delegation.get_report', CONSUME: 'agent_delegation.consume_report',
     STATUS: 'agent_delegation.status', PROGRESS: 'agent_delegation.progress', RESULT: 'agent_delegation.result',
   },
   TOOL: {
+    CANCEL: 'shelf_cancel_delegation_work',
     SELECT: 'shelf_select_agent', START: 'shelf_start_delegation', SEND: 'shelf_send_delegation',
     LIST: 'shelf_list_reports', GET: 'shelf_get_report', CONSUME: 'shelf_consume_report',
     STATUS: 'shelf_delegation_status', PROGRESS: 'shelf_report_progress', RESULT: 'shelf_submit_result',
@@ -20,6 +22,7 @@ export const DELEGATION = {
   DELIVERY: { RECEIVED: 'received', FAILED: 'failed', UNKNOWN: 'unknown' },
   RESULT: { READY: 'ready', EXTRACTING: 'extracting', UNKNOWN: 'unknown' },
   ERROR: {
+    BUSY: 'busy',
     MISSING: 'Delegation no longer exists', FORBIDDEN: 'This View is not authorized for this delegation',
     INTERVENING: 'User intervention in progress; send work again after intervention ends',
     OCCUPIED: 'Agent View already has a delegation', RESULT_EXISTS: 'An uncollected result already exists',

@@ -10,10 +10,11 @@ function setup() {
   const main = view('main', false), spike = view('spike'), other = view('other');
   let views = [main, spike, other];
   let seq = 0;
-  const deliver = vi.fn<DelegationDeps['deliver']>(async (_target, _input, received) => { received(); return { state: D.DELIVERY.RECEIVED }; });
-  const service = createDelegationService({ views: () => views, deliver, changed: vi.fn(), mintId: () => `${++seq}` });
+  const deliver = vi.fn<DelegationDeps['deliver']>(async (_target, _input, received, settled) => { received(); settled?.(); return { state: D.DELIVERY.RECEIVED }; });
+  const interrupt = vi.fn<NonNullable<DelegationDeps['interrupt']>>().mockResolvedValue({ status: 'interrupt_requested' });
+  const service = createDelegationService({ views: () => views, deliver, interrupt, changed: vi.fn(), mintId: () => `${++seq}` });
   const start = async () => { service.select(main, spike); return (await service.start(main, spike, 'verify A')).delegationId; };
-  return { service, main, spike, other, deliver, start, setViews: (next: DelegationView[]) => { views = next; } };
+  return { service, main, spike, other, deliver, interrupt, start, setViews: (next: DelegationView[]) => { views = next; } };
 }
 describe('Shelf delegation', () => {
   it('requires picker authorization, worktree target and exclusive recipient ownership', async () => {
@@ -93,6 +94,41 @@ describe('Shelf delegation', () => {
 });
 
 describe('Autopilot worktree handoff', () => {
+  it('holds one assignment per worker across admission, uncertain receipt and reports, and cancels only its active work ID', async () => {
+    const { service, main, spike, other, deliver, interrupt } = setup();
+    service.reserve(main, spike, undefined, 'a');
+    service.reserve(main, other, undefined, 'b');
+    let finish!: () => void;
+    deliver.mockImplementationOnce(async (_view, _input, _received, settled) => {
+      finish = settled!;
+      return { state: D.DELIVERY.UNKNOWN };
+    });
+    const first = service.send(main, 'a', 'Check A');
+    await expect(service.send(main, 'a', 'Duplicate A')).rejects.toThrow('busy');
+    const { workId } = await first;
+    expect(service.status(main, 'a')[0].activeWorkId).toBe(workId);
+    await service.send(main, 'b', 'Independent B');
+    service.pauseReports(main.tabId);
+    service.submit(spike, 'a', 'Question', workId);
+    await expect(service.send(main, 'a', 'Still busy')).rejects.toThrow('busy');
+    await expect(service.cancelWork(other, 'a', workId!)).rejects.toThrow(D.ERROR.FORBIDDEN);
+    service.intervene('a', true);
+    await expect(service.cancelWork(main, 'a', workId!)).rejects.toThrow(D.ERROR.INTERVENING);
+    service.intervene('a', false);
+    await expect(service.cancelWork(main, 'a', 'unrelated')).rejects.toThrow('Unknown work ID');
+    expect(interrupt).not.toHaveBeenCalled();
+    await expect(service.cancelWork(main, 'a', workId!)).resolves.toEqual({ status: 'interrupt_requested' });
+    expect(interrupt).toHaveBeenCalledExactlyOnceWith(main, spike, 'a', deliver.mock.calls[0][1].msgId);
+    finish();
+    deliver.mockResolvedValueOnce({ state: D.DELIVERY.RECEIVED });
+    const next = await service.send(main, 'a', 'Continue without consuming the report');
+    expect(next.workId).not.toBe(workId);
+    await expect(service.cancelWork(main, 'a', workId!)).resolves.toEqual({ status: 'not_running' });
+    expect(interrupt).toHaveBeenCalledTimes(1);
+    expect(deliver.mock.calls.map(call => call[0])).toEqual([spike, other, spike]);
+    service.stop('a');
+    await expect(service.cancelWork(main, 'a', next.workId!)).rejects.toThrow('outside active');
+  });
   it('waits for the intended ready View, dispatches once and never repeats an uncertain send', async () => {
     const { main, spike, other, service, deliver } = setup();
     service.reserve(main, spike, 'Read note A');

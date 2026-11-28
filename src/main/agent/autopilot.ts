@@ -284,6 +284,12 @@ export function createAutopilot(deps: Dependencies) {
     });
   }
   return { register, ready, publish, closed, list, catalog, candidates, connect, attach, create, integrate, handoff,
+    authorizeWorker(caller: AgentViewRef, worker: AgentViewRef, id: string) {
+      const task = tasks().worker(worker);
+      if (!task) throw new Error('Worker no longer assigned');
+      const { w } = namedWorker(tasks().require(task.id, caller), id);
+      if (!sameAgentView(w, worker)) throw new Error('Worker assignment has changed');
+    },
     closing: (ref: AgentViewRef) => closing.has(ref.projectId),
     recordWork: (ref: AgentViewRef, id: string, work: string) => tasks().recordWork(ref, id, work),
     occupied: (ref: AgentViewRef) => !!tasks().worker(ref), detach: (id: string) => tasks().detach(id, true) };

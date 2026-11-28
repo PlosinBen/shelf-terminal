@@ -371,6 +371,24 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     } finally { backend.dispose(); }
   });
 
+  it('confirms cancellation of the assigned prompt and retains the Copilot session', async () => {
+    let promptStarted!: () => void;
+    const started = new Promise<void>(resolve => { promptStarted = resolve; });
+    const onCancel = vi.fn();
+    const kill = vi.fn();
+    const target = createMockAcpAgent({ waitForCancelOnPrompt: true, stopReason: 'cancelled', onPrompt: promptStarted, onCancel });
+    const backend = createCopilotBackend({ openAgent: () => ({ target, child: { kill } as unknown as ChildProcess }), getShelfMcp: async () => null });
+    let interrupt!: () => Promise<void>;
+    const turn = backend.query({ prompt: 'work', cwd: '/tmp/project', bindWorkInterrupt: cb => { interrupt = cb; } }, () => {});
+    await started;
+    await interrupt();
+    await turn;
+    await expect(interrupt()).rejects.toThrow('no longer active');
+    expect(onCancel).toHaveBeenCalledWith({ sessionId: 'mock-session' });
+    expect(kill).not.toHaveBeenCalled();
+    backend.dispose();
+  });
+
   it.each(['resume', 'load'] as const)('closes the CLI after cancelled and restores the persisted session via %s', async (restoreMethod) => {
     let promptStarted!: () => void;
     const started = new Promise<void>((resolve) => { promptStarted = resolve; });

@@ -90,11 +90,16 @@ Each assignment carries a delegation ID and work ID. Subsequent sends return a w
 
 | Parent tool | Result |
 |---|---|
+| `shelf_send_delegation({delegationId,content})` | Accepts one outstanding assignment per child. A concurrent send, a pending startup assignment or a busy child returns `{ok:false,error:"busy"}`. Shelf discards that request. An idle child can receive new work even if it submitted no report or its reports await review. |
+| `shelf_delegation_status({delegationId?})` | Includes `activeWorkId` while a dispatch is outstanding, including the automatically delivered first assignment. Reading status uses no child turn. |
+| `shelf_cancel_delegation_work({delegationId,workId})` | The owning parent can interrupt the specified assignment under active Autopilot control. User intervention blocks it. A matching request returns `interrupt_requested`. A known assignment that is no longer running returns `not_running`. An unknown work ID, unavailable execution or unconfirmed provider interrupt returns an error. |
 | `shelf_list_reports({readyOnly?})` | Count and summaries across this parent View, in arrival order. Each summary identifies its originating child project and Agent View. Automatic reminders use `readyOnly: true` to exclude ended delegations and respect parent pause. |
 | `shelf_get_report({reportId})` | Repeatable read including the content and the originating delegation/work ID when supplied. |
 | `shelf_consume_report({reportId})` | Removes only that report and returns the remaining parent queue length. A reply uses the existing send tool. |
 
 The queue is held in main memory. Parent user input pauses automatic reminders across this parent's active Autopilot children. Child execution continues. Resume sends one reminder to read eligible reports. Sending one selected report directs the parent to its specific ID and preserves pause. An uncertain notification leaves the report in the queue. An admitted reminder may already be in the parent conversation; the ready-only lookup observes the current pause state. Ending Autopilot releases child control and suppresses reminders. Existing and late reports from that relationship remain readable by its parent for the current Shelf process.
+
+An interrupt receipt acknowledges the request. The parent can check status before assigning the next round. The child retains its worktree, edits and delegation. Each child can work concurrently with the others, and reports continue to arrive independently of assignment admission.
 
 ## Task grants, worktree operations and recovery
 

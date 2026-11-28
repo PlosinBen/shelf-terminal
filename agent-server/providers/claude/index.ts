@@ -307,6 +307,7 @@ export function createClaudeBackend(): ServerBackend {
   // it is turned into an active foreground TurnFrame (openForegroundFrame).
   interface ForegroundTurn {
     modelRevision: number;
+    opened?: () => void;
     /** Turn-bound send (orchestrator already wrapped it with executionId+context). */
     send: SendFn;
     /** Idle-deduped wrapper over `send` (multiple idle emit sites per turn). */
@@ -999,6 +1000,7 @@ export function createClaudeBackend(): ServerBackend {
         pendingCompactMsgId: turn.pendingCompactMsgId, resolve: turn.resolve,
         modelRevision: turn.modelRevision,
       };
+      turn.opened?.();
     } else {
       // Stray init with no pending push — synthesize so content isn't dropped.
       const s = lastTurnSend ?? (() => {});
@@ -1417,6 +1419,14 @@ export function createClaudeBackend(): ServerBackend {
       // entry (FIFO) and resolves `done` at the foreground result.
       const turn: ForegroundTurn = { send, executionSend, blockMsgIds, cwd: input.cwd, pendingCompactMsgId, modelRevision, resolve: () => {} };
       const done = new Promise<void>((r) => { turn.resolve = r; });
+      if (input.bindWorkInterrupt) {
+        const opened = new Promise<void>(resolve => { turn.opened = resolve; });
+        input.bindWorkInterrupt(async () => {
+          await Promise.race([opened, done]);
+          if (!stoppable || session !== s || activeFrame?.resolve !== turn.resolve) throw new Error('The assigned Claude prompt is no longer interruptible');
+          await s.query.interrupt();
+        });
+      }
       pendingPush.push(turn);
       notePush(router);
 

@@ -29,6 +29,7 @@ const cases = [
   { name: 'shelf_close_task_worktree', op: 'autopilot.close', args: { taskId: 'task', delegationId: 'child' } },
   { name: 'shelf_select_agent', op: 'agent_delegation.select', args: {} },
   { name: 'shelf_start_delegation', op: 'agent_delegation.start', args: { projectId: 'p', agentViewId: 'view', content: 'verify A' } },
+  { name: 'shelf_cancel_delegation_work', op: 'agent_delegation.cancel_work', args: { delegationId: 'delegation', workId: 'work' } },
   { name: 'shelf_send_delegation', op: 'agent_delegation.send', args: { delegationId: 'delegation', content: 'verify B' } },
   { name: 'shelf_delegation_status', op: 'agent_delegation.status', args: { delegationId: 'delegation' } },
   { name: 'shelf_report_progress', op: 'agent_delegation.progress', args: { delegationId: 'delegation', content: 'checking A' } },

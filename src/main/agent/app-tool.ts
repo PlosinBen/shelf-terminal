@@ -214,6 +214,11 @@ const REGISTRY: Record<string, AppToolDef> = {
     exactDelegationArgs(args, ['delegationId', 'content']); const r = requireDelegationRuntime();
     return r.service.send(r.caller(ctx), delegationText(args.delegationId), delegationText(args.content));
   } },
+  [D.OP.CANCEL]: { safe: false, run: async (args, ctx) => {
+    exactDelegationArgs(args, ['delegationId', 'workId']);
+    const r = requireDelegationRuntime();
+    return r.service.cancelWork(r.caller(ctx), delegationText(args.delegationId), delegationText(args.workId));
+  } },
   [D.OP.STATUS]: { safe: true, run: async (args, ctx) => {
     exactDelegationArgs(args, ['delegationId']); const r = requireDelegationRuntime();
     return r.service.status(r.caller(ctx), args.delegationId === undefined ? undefined : delegationText(args.delegationId));

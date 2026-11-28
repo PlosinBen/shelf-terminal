@@ -139,7 +139,7 @@ test.describe('user-initiated worktree create', () => {
       env: {
         ...process.env,
         SHELF_TEST_MODE: '1',
-        ...(title.includes('Autopilot keeps') ? { [FAKE_TEST_ENV.AUTOPILOT_RELEASE]: path.join(userDataDir, 'release-a') } : {}),
+        ...(testInfo.title.startsWith('Autopilot ') ? { [FAKE_TEST_ENV.AUTOPILOT_RELEASE]: path.join(userDataDir, 'release-a') } : {}),
         NODE_ENV: 'test',
         ...(title.includes('preference inheritance') ? { [FAKE_TEST_ENV.NATIVE_PERMISSIONS]: '1', [FAKE_TEST_ENV.NATIVE_APPROVAL]: '1', LOG_LEVEL: 'info' } : {}),
         ...(forceCreateFailure
@@ -571,6 +571,49 @@ test.describe('user-initiated worktree create', () => {
     await expect(page.locator('.agent-messages:visible')).toContainText('.agent/features/demo.md');
     expect(await page.evaluate(() => window.shelfApi.autopilot.current())).toHaveLength(0);
     expect(JSON.parse(fs.readFileSync(path.join(userDataDir, 'settings.json'), 'utf8')).worktreeStartupText).toBe('Read these notes in order');
+  });
+
+  test('Autopilot rejects stacked work and interrupts only the specified assignment', async () => {
+    await openAgentTab(page);
+    await sendAgentPrompt(page, `worktree_create:feature/interrupt demo.md ${CLAUDE_PROVIDER}`);
+    const dialog = page.locator('.worktree-dialog');
+    await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(dialog).not.toBeVisible({ timeout: 30_000 });
+    const card = page.locator('.delegation-card:visible');
+    await expect.poll(() => page.evaluate(async () => (await window.shelfApi.delegation.current())[0]?.delivery?.state)).toBe('received');
+    const [task] = await page.evaluate(() => window.shelfApi.autopilot.current());
+    const { delegationId } = task.workers[0];
+    async function call(op: string, args: Record<string, string> = {}) {
+      const prefix = 'apptool agent_delegation.' + op + ' ';
+      const replies = page.locator('.agent-msg-reply:visible').filter({ hasText: prefix });
+      const previous = await replies.count();
+      await sendAgentPrompt(page, 'apptool:agent_delegation.' + op + ':' + JSON.stringify({ delegationId, ...args }));
+      await expect(replies).toHaveCount(previous + 1);
+      const reply = await replies.last().innerText();
+      return JSON.parse(reply.slice(reply.indexOf(prefix) + prefix.length));
+    }
+    const status = await call('status');
+    const first = status.data[0].activeWorkId;
+    expect(first).toEqual(expect.any(String));
+    const draft = path.join(repo + '-feature-interrupt', 'partial.txt');
+    fs.writeFileSync(draft, 'partial edit');
+    expect(await call('send', { content: 'This should never reach the child' })).toMatchObject({ ok: false, error: 'busy' });
+    await card.getByRole('button', { name: 'Intervene' }).click();
+    await expect(page.locator('.sidebar-item.active')).toContainText('feature/interrupt');
+    await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click();
+    expect(await call('cancel_work', { workId: first })).toMatchObject({ ok: false, error: expect.stringContaining('intervention') });
+    await card.getByRole('button', { name: 'End intervention' }).click();
+    expect(await call('cancel_work', { workId: first })).toMatchObject({ ok: true, data: { status: 'interrupt_requested' } });
+    await expect.poll(async () => (await call('status')).data[0].execution).toBe('idle');
+    expect(fs.readFileSync(draft, 'utf8')).toBe('partial edit');
+    const second = await call('send', { content: 'Continue in this checkout using demo.md' });
+    expect(second).toMatchObject({ ok: true, data: { state: 'received', workId: expect.any(String) } });
+    expect(second.data.workId).not.toBe(first);
+    expect(await call('cancel_work', { workId: first })).toMatchObject({ ok: true, data: { status: 'not_running' } });
+    fs.writeFileSync(path.join(userDataDir, 'release-a'), '');
+    await expect(card).toContainText('Ready for review: demo.md');
+    const [relation] = await page.evaluate(() => window.shelfApi.delegation.current());
+    expect(relation.autopilot?.reports.map(report => report.workId)).toEqual([second.data.workId]);
   });
 
   test('Autopilot keeps the parent focused while A reports and B is handed off; resume reviews and dispatches another round', async () => {

@@ -71,6 +71,7 @@ interface SessionInstance {
    * still draining, breaking the server-execution busy-skip (see startSession).
    */
   activeExecutions: number;
+  queueBusy: boolean;
   serverExecutions: number;
   pendingPermissions: Map<string, (result: PermissionResult) => void>;
   /**
@@ -114,7 +115,7 @@ function delegationViews(): DelegationView[] {
     return [{ projectId: project.id, agentViewId: session.sessionId, tabId: session.tabId,
       displayName: session.displayName, projectName: project.parentProjectId ? worktreeLabel(project) : project.name, cwd: project.cwd, provider: session.provider,
       worktree: !!project.parentProjectId && !isWorktreeUnavailable(project),
-      running: session.activeExecutions > 0 || session.serverExecutions > 0, available: session.ready && !session.connectionDead && !isWorktreeUnavailable(project) }];
+      running: session.queueBusy || session.activeExecutions > 0 || session.serverExecutions > 0, available: session.ready && !session.connectionDead && !isWorktreeUnavailable(project) }];
   });
 }
 function dispatchWorktreeHandoff(tabId: string) {
@@ -130,11 +131,17 @@ const delegations = createDelegationService({
   closing: ref => autopilot.closing(ref), recordWork: (ref, id, work) => autopilot.recordWork(ref, id, work),
   catalog: () => autopilot.catalog(), connect: ref => autopilot.connect(ref), occupied: ref => autopilot.occupied(ref),
   views: delegationViews, mintId: () => crypto.randomUUID(), changed: publishDelegations,
-  deliver: async (target, message, accepted) => {
+  interrupt: (caller, worker, delegationId, msgId) => {
+    autopilot.authorizeWorker(caller, worker, delegationId);
+    const session = sessions.get(worker.tabId);
+    if (session?.sessionId !== worker.agentViewId || !session.backend.interruptWork) throw new Error('Child execution is unavailable');
+    return session.backend.interruptWork(msgId);
+  },
+  deliver: async (target, message, accepted, settled) => {
     const session = sessions.get(target.tabId);
     if (!session || session.sessionId !== target.agentViewId) return { state: D.DELIVERY.FAILED, error: 'Target View closed' };
     const result = await messageSender.submit(target.tabId, message, {
-      projection: P.MIRRORED, onReceived: accepted,
+      projection: P.MIRRORED, onReceived: accepted, onSettled: settled,
       onDispatch: () => mirrorInput(target.tabId, message),
     });
     return result.ok ? { state: D.DELIVERY.RECEIVED }
@@ -576,7 +583,15 @@ async function startSession(
     // Server-owned send-queue snapshot — forwarded straight to the renderer,
     // which mirrors it (optimistic chips reconciled against this authoritative
     // list). Session-level (executionId-less). See message-queue-ownership.
-    (items) => send(IPC.AGENT_QUEUE, tabId, messageSender.snapshot(tabId, items)),
+    (items, execDown) => {
+      const owner = sessions.get(tabId);
+      if (!owner || owner.backend !== backend) return;
+      const drained = owner.queueBusy && items.length === 0;
+      owner.queueBusy = items.length > 0;
+      if (execDown) return;
+      send(IPC.AGENT_QUEUE, tabId, messageSender.snapshot(tabId, items));
+      if (drained) dispatchWorktreeHandoff(tabId);
+    },
     // App-skill reload result → a system/error line in THIS tab's agent view
     // (reuses AGENT_MESSAGE rendering). Session-level (executionId-less); the agent-
     // server emits it after a live re-scan, no-op sessions emit nothing. See
@@ -637,6 +652,7 @@ async function startSession(
     backend,
     state: 'idle',
     activeExecutions: 0,
+    queueBusy: false,
     serverExecutions: 0,
     pendingPermissions: new Map(),
   };

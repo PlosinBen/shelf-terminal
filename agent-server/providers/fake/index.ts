@@ -864,8 +864,10 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
       send({ type: 'capabilities', ...nativePermissionCapabilities({ [key]: value }) });
     },
     async query(input: QueryInput, send: SendFn): Promise<void> {
-      abortController = new AbortController();
-      const signal = abortController.signal;
+      const controller = new AbortController();
+      abortController = controller;
+      input.bindWorkInterrupt?.(async () => controller.abort());
+      const signal = controller.signal;
       lastSend = send;
 
       if (input.invocation) {

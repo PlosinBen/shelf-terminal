@@ -136,6 +136,7 @@ describe('shelf MCP bridge server', () => {
       'read_app_skill_file',
       ...Object.values(AUTOPILOT.TOOL),
       DELEGATION.TOOL.CONSUME,
+      DELEGATION.TOOL.CANCEL,
       DELEGATION.TOOL.STATUS,
       DELEGATION.TOOL.GET,
       DELEGATION.TOOL.LIST,

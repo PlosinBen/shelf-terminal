@@ -672,6 +672,20 @@ describe('Codex official app-server backend lifecycle', () => {
     expect(second.filter((m) => m.type === 'status' && m.state === 'idle')).toHaveLength(1);
   });
 
+  it('interrupts the assigned native turn and keeps the app-server available', async () => {
+    const app = new FakeAppServer({ 'turn/start': () => ({ turn: { id: 'turn-1' } }) });
+    const backend = createCodexBackend({ createAppServer: () => app });
+    let interrupt!: () => Promise<void>;
+    const running = backend.query({ prompt: 'work', cwd: '/repo', bindWorkInterrupt: cb => { interrupt = cb; } }, () => {});
+    await vi.waitFor(() => expect(interrupt).toBeTypeOf('function'));
+    await interrupt();
+    await running;
+    await expect(interrupt()).rejects.toThrow('no longer active');
+    expect(app.calls.filter(call => call.method === 'turn/interrupt').map(call => call.params)).toEqual([{ threadId: 'thread-1', turnId: 'turn-1' }]);
+    expect(app.closed).toBe(false);
+    backend.dispose();
+  });
+
   it('interrupts the active app-server turn on stop and still idles once', async () => {
     let release!: () => void;
     const app = new FakeAppServer({

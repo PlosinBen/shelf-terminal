@@ -54,13 +54,17 @@ describe('common message sender', () => {
     vi.useFakeTimers();
     try {
       const s = setup(); const input = message(); const accepted = vi.fn();
-      const result = s.sender.submit('tab', input, { onReceived: accepted }); s.written();
+      const settled = vi.fn();
+      const result = s.sender.submit('tab', input, { onReceived: accepted, onSettled: settled }); s.written();
       await vi.advanceTimersByTimeAsync(11);
       await expect(result).resolves.toMatchObject({ ok: false, error: { code: E.TIMEOUT } });
       s.sender.snapshot('tab', [{ clientMsgId: input.msgId, state: 'running' }]);
       expect(accepted).toHaveBeenCalledOnce();
       await expect(result).resolves.toMatchObject({ ok: false, error: { code: E.TIMEOUT } });
+      expect(settled).not.toHaveBeenCalled();
       s.finish();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(settled).toHaveBeenCalledOnce();
     } finally { vi.useRealTimers(); }
   });
   it.each([false, true])('distinguishes execution ending before receipt with written=%s', async written => {

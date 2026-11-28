@@ -957,6 +957,13 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
           },
           input.images,
           input.attachments,
+          () => input.bindWorkInterrupt?.(async () => {
+            if (!conn || session !== s || activeAutopilotCompletion !== autopilotCompletion) throw new Error('Copilot assignment is no longer active');
+            const pendingPrompt = activePromptCompletion;
+            await conn.agent.notify(methods.agent.session.cancel, { sessionId: s.sessionId });
+            if (pendingPrompt && await pendingPrompt !== 'cancelled') throw new Error('Copilot did not confirm prompt cancellation');
+            autopilotCompletion.resolve('terminated');
+          }),
         );
         activePromptCompletion = promptCompletion;
         try {

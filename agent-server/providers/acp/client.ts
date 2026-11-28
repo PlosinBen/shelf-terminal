@@ -94,6 +94,7 @@ export interface SessionDriver {
     send: (msg: OutgoingMessage) => void,
     images?: string[],
     attachments?: AgentAttachment[],
+    beforePrompt?: () => void,
   ): Promise<StopReason>;
   /** Set the session's mode (`session/set_mode`). Mode-id semantics are the agent's. */
   setMode(agent: ClientContext, session: AcpSession, modeId: string): Promise<void>;
@@ -271,7 +272,7 @@ export function createSessionDriver(options: SessionDriverOptions = {}): Session
       return { sessionId, resumeSessionResponse: response };
     },
 
-    async drivePromptTurn(agent, session, prompt, send, images, attachments) {
+    async drivePromptTurn(agent, session, prompt, send, images, attachments, beforePrompt) {
       // Text block + any attached images (legacy data URLs or uploaded paths →
       // ACP image ContentBlocks).
       const uploadedImages = (await readUploadedImageAttachments(attachments)).map(({ mimeType, data }) => ({
@@ -305,6 +306,7 @@ export function createSessionDriver(options: SessionDriverOptions = {}): Session
       state.streamedSinceTool = false;
       state.thoughtStarted.clear();
       try {
+        beforePrompt?.();
         const res = await agent.request(methods.agent.session.prompt, {
           sessionId: session.sessionId,
           prompt: content,

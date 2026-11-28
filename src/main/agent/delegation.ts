@@ -1,4 +1,5 @@
 import { AGENT_INPUT_SOURCE, createAgentInputMessage, type AgentInputMessage } from '@shared/agent-input';
+import { WORK_INTERRUPT, type WorkInterruptResult } from '@shared/agent-queue-cancel';
 import {
   DELEGATION as D, sameAgentView, type AgentViewRef, type DelegationView,
   type ReportSummary, type DelegationSnapshot, type DeliveryReceipt,
@@ -7,6 +8,7 @@ import {
 interface ResultSlot { content: string; state: NonNullable<DelegationSnapshot['resultState']> }
 interface Report extends ReportSummary { content: string; sequence: number }
 interface Autopilot {
+  activeWork?: { workId: string; msgId: string };
   firstTask?: string; dispatching?: Promise<void>; ended: boolean; workIds: Set<string>; reports: Report[]; noticeError?: string;
 }
 interface Entry extends Omit<DelegationSnapshot, 'resultState' | 'autopilot'> {
@@ -14,7 +16,8 @@ interface Entry extends Omit<DelegationSnapshot, 'resultState' | 'autopilot'> {
 }
 export interface DelegationDeps {
   views(): DelegationView[];
-  deliver(target: DelegationView, message: AgentInputMessage, received: () => void): Promise<DeliveryReceipt>;
+  deliver(target: DelegationView, message: AgentInputMessage, received: () => void, settled?: () => void): Promise<DeliveryReceipt>;
+  interrupt?(caller: AgentViewRef, worker: DelegationView, delegationId: string, msgId: string): Promise<WorkInterruptResult>;
   changed(): void;
   mintId(): string;
   catalog?(): DelegationView[];
@@ -116,10 +119,11 @@ export function createDelegationService(deps: DelegationDeps) {
   const send = async (entry: Entry, content: string): Promise<DeliveryReceipt & { workId?: string }> => {
     if (entry.pilot?.ended) throw new Error(D.ERROR.MISSING);
     if (deps.closing?.(entry.spike)) throw new Error('Worktree is closing');
-    if (entry.pilot?.firstTask) throw new Error('Waiting for initial Autopilot dispatch');
     const target = live(entry.spike);
     if (!target.available) throw new Error('Agent View is not available');
     if (entry.intervening) throw new Error(D.ERROR.INTERVENING);
+    const pilot = entry.pilot;
+    if (pilot && (pilot.firstTask || pilot.activeWork || target.running)) throw new Error(D.ERROR.BUSY);
     const task = text(content);
     const workId = entry.pilot ? deps.mintId() : undefined;
     if (workId && entry.pilot) {
@@ -131,10 +135,22 @@ export function createDelegationService(deps: DelegationDeps) {
       : `Report progress with ${D.TOOL.PROGRESS} and explicitly submit final text with ${D.TOOL.RESULT}, using this delegationId. Result submission does not end this delegation.`;
     const input = message(live(entry.main), `[Shelf delegation ${entry.id}]\n${instructions}\n\n${task}`);
     entry.latestMessageId = input.msgId;
-    const receipt = await deps.deliver(target, input, () => {
-      if (entries.get(entry.id) !== entry || entry.latestMessageId !== input.msgId) return;
-      entry.delivery = { state: D.DELIVERY.RECEIVED }; deps.changed();
-    });
+    // Reserve synchronously across receipt, timeout and report submission until execution settles.
+    if (pilot && workId) pilot.activeWork = { workId, msgId: input.msgId };
+    const settled = () => {
+      if (pilot?.activeWork?.msgId === input.msgId) delete pilot.activeWork;
+    };
+    let receipt: DeliveryReceipt;
+    try {
+      receipt = await deps.deliver(target, input, () => {
+        if (entries.get(entry.id) !== entry || entry.latestMessageId !== input.msgId) return;
+        entry.delivery = { state: D.DELIVERY.RECEIVED }; deps.changed();
+      }, settled);
+    } catch (error) {
+      settled();
+      throw error;
+    }
+    if (receipt.state === D.DELIVERY.FAILED) settled();
     if (entries.get(entry.id) === entry && entry.latestMessageId === input.msgId) { entry.delivery = receipt; deps.changed(); }
     return workId ? { ...receipt, workId } : receipt;
   };
@@ -258,11 +274,24 @@ export function createDelegationService(deps: DelegationDeps) {
     },
     async send(caller: AgentViewRef, id: string, content: string) {
       const entry = get(id); requireRole(entry, caller, 'main');
+      if (entry.pilot && !entry.pilot.ended && !entry.intervening && (entry.pilot.firstTask || entry.pilot.activeWork)) throw new Error(D.ERROR.BUSY);
       if (entry.pilot && !entry.pilot.ended && !entry.intervening && deps.connect && !deps.views().some(v => sameAgentView(v, entry.spike) && v.available)) {
         await deps.connect(entry.spike);
         requireRole(entry, caller, 'main');
       }
       return send(entry, content);
+    },
+    async cancelWork(caller: AgentViewRef, id: string, workId: string): Promise<WorkInterruptResult> {
+      const entry = get(id);
+      requireRole(entry, caller, 'main');
+      const pilot = entry.pilot;
+      if (!pilot || pilot.ended || deps.closing?.(entry.spike)) throw new Error('Worker is outside active Autopilot control');
+      if (entry.intervening) throw new Error(D.ERROR.INTERVENING);
+      if (!pilot.workIds.has(workId)) throw new Error('Unknown work ID for this delegation');
+      if (pilot.activeWork?.workId !== workId) return { status: WORK_INTERRUPT.STATUS.NOT_RUNNING };
+      const worker = live(entry.spike);
+      if (!worker.available || !deps.interrupt) throw new Error('Child execution is unavailable');
+      return deps.interrupt(caller, worker, id, pilot.activeWork.msgId);
     },
     status(caller: AgentViewRef, id?: string) {
       const relevant = id ? [get(id)] : [...entries.values()].filter(e => sameAgentView(e.main, caller) || sameAgentView(e.spike, caller));
@@ -273,7 +302,7 @@ export function createDelegationService(deps: DelegationDeps) {
         const execution = view?.running ? 'running' : 'idle';
         return { delegationId: e.id, intervening: e.intervening, hasResult: !!e.result || !!e.pilot?.reports.length,
           ...(e.pilot ? { autopilot: true, ended: e.pilot.ended, child: e.spike.agentViewId, projectId: e.spike.projectId,
-            name: e.spike.projectName, execution: view?.available ? execution : 'unknown' } : {}),
+            name: e.spike.projectName, activeWorkId: e.pilot.activeWork?.workId, execution: view?.available ? execution : 'unknown' } : {}),
           resultState: e.result?.state ?? null, available: view?.available ?? false,
           delivery: e.delivery ? { ...e.delivery } : null };
       });
