@@ -2252,14 +2252,19 @@ button {
 /* ── Worktree Dialog ── */
 
 .worktree-dialog {
-  width: 600px;
-  max-height: 500px;
+  width: min(600px, calc(100vw - 32px));
+  max-height: min(500px, calc(100dvh - 32px));
   background: var(--bg-secondary);
   border: 1px solid var(--border);
   border-radius: 8px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+.worktree-dialog > .settings-header,
+.worktree-dialog > .project-edit-footer {
+  flex-shrink: 0;
 }
 
 .worktree-dialog-body {
@@ -2300,6 +2305,58 @@ button {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.worktree-dialog-body > .worktree-startup-terminal-row {
+  align-items: flex-start;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.worktree-dialog-body > .worktree-startup-terminal-row input {
+  flex: none;
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+
+.worktree-dialog-body > details {
+  padding: 8px 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.worktree-dialog-body > details > summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.worktree-dialog-body > details[open] > summary {
+  margin-bottom: 8px;
+}
+
+.worktree-dialog-body > .worktree-startup-terminal-row input:focus-visible,
+.worktree-dialog-body > details > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.worktree-dialog-body details label {
+  display: block;
+  margin: 4px 0;
+}
+
+.worktree-dialog-body details fieldset {
+  min-inline-size: 0;
+}
+
+.worktree-dialog-body details pre {
+  white-space: pre-wrap;
 }
 
 .worktree-note-picker-label {
@@ -6111,10 +6168,4 @@ button {
 .link-preview-number { display: inline-block; width: 5em; color: #999; user-select: none; }
 .link-preview-selected { background: rgba(100, 150, 255, 0.25); }
 
-.worktree-dialog-body details {
-  color: var(--text);
-  font-size: 13px;
-}
-.worktree-dialog-body summary { cursor: pointer; }
-.worktree-dialog-body details label { display: block; margin: 4px 0; }
 .worktree-dialog-body textarea, .settings-body textarea { max-width: 100%; }

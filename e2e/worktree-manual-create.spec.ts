@@ -193,6 +193,53 @@ test.describe('user-initiated worktree create', () => {
     }
   });
 
+  test('New Worktree bottom options use compact dialog styles and support keyboard disclosure', async ({}, testInfo) => {
+    await openAgentTab(page);
+    await sendAgentPrompt(page, `worktree_create:feature/dialog-options demo.md ${CLAUDE_PROVIDER}`);
+    const dialog = page.locator('.worktree-dialog');
+    const terminal = dialog.getByRole('checkbox', { name: 'Terminal view' });
+    const autopilot = dialog.getByRole('checkbox', { name: /Autopilot · delegate selected notes from/ });
+    await expect(autopilot).toBeChecked();
+    for (const checkbox of [terminal, autopilot]) {
+      await expect(checkbox.locator('..')).toHaveCSS('font-size', '13px');
+    }
+
+    await dialog.locator('summary', { hasText: 'Agent startup message' }).scrollIntoViewIfNeeded();
+    await dialog.screenshot({ path: testInfo.outputPath('options-collapsed.png') });
+    await page.setViewportSize({ width: 350, height: 650 });
+    await terminal.focus();
+    await page.keyboard.press('Space');
+    await expect(terminal).not.toBeChecked();
+    await page.keyboard.press('Space');
+    await expect(terminal).toBeChecked();
+    await page.keyboard.press('Tab');
+    await expect(autopilot).toBeFocused();
+    await expect(autopilot).toHaveCSS('outline-style', 'solid');
+
+    const body = dialog.locator('.worktree-dialog-body');
+    for (const title of ['Autopilot task and permissions', 'Agent startup message']) {
+      const summary = dialog.locator('summary').filter({ hasText: title });
+      await expect(summary).toHaveCSS('font-size', '13px');
+      await expect(summary).toHaveCSS('font-weight', '600');
+      await page.keyboard.press('Tab');
+      await expect(summary).toBeFocused();
+      await expect(summary).toHaveCSS('outline-style', 'solid');
+      const details = summary.locator('..');
+      await expect(details).not.toHaveAttribute('open');
+      await page.keyboard.press('Enter');
+      await expect(details).toHaveAttribute('open', '');
+      await expect(summary).toBeFocused();
+      await expect.poll(() => body.evaluate(
+        body => body.scrollWidth - body.clientWidth,
+      )).toBe(0);
+      await details.scrollIntoViewIfNeeded();
+      await dialog.screenshot({ path: testInfo.outputPath(`${title.replaceAll(' ', '-')}.png`) });
+      await page.keyboard.press('Space');
+      await expect(details).not.toHaveAttribute('open');
+    }
+    expect(await dialog.evaluate(el => el.getBoundingClientRect().width)).toBeLessThanOrEqual(350);
+  });
+
   test('picker lists all notes with status; selecting one migrates it and auto-connects', async () => {
     const dialog = await openNewWorktreeDialog(page);
 
