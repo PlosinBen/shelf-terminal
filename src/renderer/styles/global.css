@@ -5961,7 +5961,10 @@ button {
 .autopilot-facts { margin-left: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .autopilot-facts b { color: var(--text); font-weight: 500; }
 .autopilot-facts span + span { margin-left: 12px; }
-.autopilot-gear { position: relative; margin-left: auto; }
+.autopilot-delivery { width: 104px; flex: none; white-space: nowrap; }
+.autopilot-tools { display: flex; align-items: center; gap: 6px; margin-left: auto; white-space: nowrap; }
+.autopilot-toolbar { flex-wrap: wrap; }
+.autopilot-gear { position: relative; }
 .autopilot-gear [role=tooltip] { display: none; position: absolute; z-index: 1; top: 100%; right: 0; width: max-content; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-secondary); color: var(--text); }
 .autopilot-gear:hover [role=tooltip], .autopilot-gear:focus-within [role=tooltip] { display: block; }
 .autopilot-row-action { display: grid; place-items: center; width: var(--end-action-width); height: 28px; font: 18px/1 system-ui, sans-serif; color: var(--text-muted); border-radius: 4px; }

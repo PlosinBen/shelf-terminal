@@ -501,7 +501,18 @@ test.describe('user-initiated worktree create', () => {
     const branch = toggle.locator('strong');
     const aligned = async () => expect(Math.abs((await progress.boundingBox())!.x - (await branch.boundingBox())!.x)).toBeLessThan(1);
     await aligned();
+    const pause = panel.getByRole('button', { name: 'Pause reports' });
+    const width = (await pause.boundingBox())!.width;
+    await pause.click();
+    const resume = panel.getByRole('button', { name: 'Resume reports' });
+    expect((await resume.boundingBox())!.width).toBe(width);
+    await expect(panel.getByText('Reports paused')).toBeVisible();
     await panel.screenshot({ path: testInfo.outputPath('wide-panel.png') });
+    await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    const settings = page.locator('.settings-panel');
+    await settings.locator('.settings-select').first().selectOption('catppuccin-latte');
+    await settings.getByRole('button', { name: 'Save', exact: true }).click();
     const chromeWidth = 1240 - (await panel.boundingBox())!.width;
     await page.setViewportSize({ width: Math.ceil(chromeWidth + 350), height: 900 });
     await expect(panel.locator('.autopilot-facts')).toBeHidden();
@@ -919,14 +930,14 @@ test.describe('user-initiated worktree create', () => {
     await expect(panel).toContainText('0 workers');
     await expect(card).toHaveCount(0);
     await expect(panel.getByRole('button', { name: 'Autopilot permissions' })).toBeVisible();
-    await expect(panel.getByRole('button', { name: 'Resume delivery' })).toBeVisible();
+    await panel.getByRole('button', { name: 'Pause reports' }).click();
     fs.writeFileSync(path.join(userDataDir, 'release-a'), '');
     await expect(card).toContainText('1 report');
     await expect(card).toContainText('Delegation ended');
     const [relation] = await page.evaluate(() => window.shelfApi.delegation.current());
     expect(relation.autopilot?.reports.map(report => report.workId)).toEqual([second.data.workId]);
-    await panel.getByRole('button', { name: 'Resume delivery' }).click();
-    await expect(panel.getByRole('button', { name: 'Resume delivery' })).toHaveCount(0);
+    await panel.getByRole('button', { name: 'Resume reports' }).click();
+    await expect(panel.getByRole('button', { name: 'Resume reports' })).toHaveCount(0);
     await expect(card).toContainText('1 report');
     expect((await page.evaluate(() => window.shelfApi.autopilot.current())).tasks[0]).toMatchObject({ active: true, workers: [] });
   });
@@ -942,6 +953,7 @@ test.describe('user-initiated worktree create', () => {
       await expect(page.locator('.sidebar-item.active')).toHaveText(/WT Base/);
     }
     await create('feature/pilot-a', 'demo.md');
+    await page.getByRole('button', { name: 'Pause reports' }).click();
     await create('feature/pilot-b', 'next.md');
     fs.writeFileSync(path.join(userDataDir, 'release-a'), '');
     const cards = page.locator('.agent-view:visible .autopilot-worker');
@@ -973,9 +985,9 @@ test.describe('user-initiated worktree create', () => {
     await b.getByRole('button', { name: 'Send this report' }).click();
     await expect(b.getByRole('button', { name: 'Send this report' })).toHaveCount(0);
     await expect(a).toContainText('Ready for review: demo.md');
-    await page.getByRole('button', { name: 'Resume delivery' }).click();
+    await page.getByRole('button', { name: 'Resume reports' }).click();
     await expect(a).toContainText('Revision verified');
-    await expect(page.getByRole('button', { name: 'Resume delivery' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Resume reports' })).toHaveCount(0);
   });
 
   test('legacy secret files do not block durable child creation or auto-connect', async () => {

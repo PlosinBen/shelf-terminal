@@ -17,6 +17,49 @@ function setup(activeParent?: DelegationDeps['activeParent']) {
   return { service, main, spike, other, deliver, interrupt, start, setViews: (next: DelegationView[]) => { views = next; } };
 }
 describe('Shelf delegation', () => {
+  it('requires continuous idle and coalesces waiting reports', () => {
+    vi.useFakeTimers();
+    try {
+      const { main, spike, service, deliver } = setup();
+      service.reserve(main, spike, undefined, 'a');
+      service.pauseReports(main.tabId);
+      service.submit(spike, 'a', 'one');
+      service.submit(spike, 'a', 'two');
+      vi.advanceTimersByTime(9999);
+      main.running = true;
+      service.syncIdle(main);
+      vi.advanceTimersByTime(10_000);
+      main.running = false;
+      service.syncIdle(main);
+      vi.advanceTimersByTime(9999);
+      service.pauseReports(main.tabId);
+      vi.advanceTimersByTime(9999);
+      expect(service.listReports(main, true).count).toBe(0);
+      expect(deliver).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(deliver).toHaveBeenCalledTimes(1);
+      expect(service.listReports(main, true).count).toBe(2);
+    } finally { vi.useRealTimers(); }
+  });
+  it('keeps manual pause across input and clears waiting timers on close', async () => {
+    vi.useFakeTimers();
+    try {
+      const { main, spike, service, deliver } = setup();
+      service.reserve(main, spike, undefined, 'a');
+      service.pauseReports(main.tabId);
+      service.pauseParentReports(main);
+      service.pauseReports(main.tabId);
+      vi.advanceTimersByTime(10_000);
+      expect(service.reportState(main)).toBe('paused');
+      await service.resumeParentReports(main);
+      service.pauseReports(main.tabId);
+      expect(vi.getTimerCount()).toBe(1);
+      service.prepareClose([main.tabId]);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(service.reportState(main)).toBe('normal');
+      expect(deliver).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
   it('excludes interactive providers and blocks restored relationships before delivery', async () => {
     const { service, main, spike, deliver, start } = setup();
     const id = await start(); deliver.mockClear();

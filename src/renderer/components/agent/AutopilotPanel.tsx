@@ -59,6 +59,7 @@ export function AutopilotPanel({ owner }: { owner: AutopilotParent }) {
   const [draft, setDraft] = useState<AutopilotPermissions | null>(null);
   const [saving, setSaving] = useState(false);
   const key = JSON.stringify([owner.parent.projectId, owner.parent.agentViewId]);
+  const paused = owner.reportState === A.REPORT_STATE.PAUSED;
   const gear = useRef<HTMLButtonElement>(null);
   const editor = useId();
   const close = () => { setDraft(null); gear.current?.focus(); };
@@ -70,14 +71,18 @@ export function AutopilotPanel({ owner }: { owner: AutopilotParent }) {
     finally { setSaving(false); }
   }
   return <section className="autopilot-panel" aria-label="Autopilot">
-    <header className="autopilot-toolbar"><strong>Autopilot</strong><span>{count} {count === 1 ? 'worker' : 'workers'}</span>
+    <header className="autopilot-toolbar"><strong>Autopilot</strong><button className="delegation-button autopilot-delivery" disabled={saving}
+        onClick={() => void control({ kind: paused ? A.CONTROL.RESUME_DELIVERY : A.CONTROL.PAUSE_DELIVERY, parent: owner.parent })}>{paused ? 'Resume reports' : 'Pause reports'}</button>
+      {paused && <span>Reports paused</span>}
+      {owner.reportState === A.REPORT_STATE.WAITING && <span title="Reports resume after 10 continuous seconds of idle time">Waiting for idle</span>}
       <small className="autopilot-facts">
         <span>Fast-forward merge <b>{owner.grants.merge ? owner.grants.target : 'Off'}</b></span>
         <span>Worktree cleanup <b>{owner.grants.close ? 'On · ' + owner.grants.target : 'Off'}</b></span>
       </small>
+      <span className="autopilot-tools"><span>{count} {count === 1 ? 'worker' : 'workers'}</span>
       <span className="autopilot-gear"><button ref={gear} className="autopilot-row-action" aria-label="Autopilot permissions" aria-controls={editor} aria-expanded={!!draft} disabled={saving}
         onClick={() => { setTaskError(key); if (draft) close(); else setDraft(owner.grants); }}><GearIcon size={16} /></button>
-        {!draft && <span role="tooltip">Autopilot permissions</span>}</span>
+        {!draft && <span role="tooltip">Autopilot permissions</span>}</span></span>
     </header>
     {taskErrors[key] && <div className="delegation-error" role="alert">{taskErrors[key]}</div>}
     <div id={editor} hidden={!draft}>{draft && <form className="autopilot-editor" onSubmit={e => { e.preventDefault(); if (grantsSchema.safeParse(draft).success) void control({ kind: A.CONTROL.PERMISSIONS, parent: owner.parent, grants: draft }); }}>
@@ -89,8 +94,6 @@ export function AutopilotPanel({ owner }: { owner: AutopilotParent }) {
     </form>}</div>
     {owned.filter(t => !t.active).map(t => <div key={t.id} className="autopilot-notice">Awaiting resume · {t.goal}
       <button disabled={saving} onClick={() => void control({ kind: A.CONTROL.RESUME, taskId: t.id })}>Resume task</button></div>)}
-    {owner.deliveryPaused && <div className="autopilot-notice">Report delivery paused
-      <button disabled={saving} onClick={() => void control({ kind: A.CONTROL.RESUME_DELIVERY, parent: owner.parent })}>Resume delivery</button></div>}
     {visible.map(entry => <WorkerRow key={entry.id} entry={entry} busy={busy.includes(entry.id)} />)}
   </section>;
 }

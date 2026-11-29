@@ -64,7 +64,7 @@ export function createAutopilot(deps: Dependencies) {
   }
   function snapshots(): AutopilotSnapshot {
     return {
-      parents: tasks().owners().map(p => ({ ...p, parentTabId: live(p.parent)?.tabId, deliveryPaused: deps.service.reportsPaused(p.parent) })),
+      parents: tasks().owners().map(p => ({ ...p, parentTabId: live(p.parent)?.tabId, reportState: deps.service.reportState(p.parent) })),
       tasks: tasks().list().map(t => ({ ...t, workers: t.workers.map(publicWorker), parentTabId: live(t.parent)?.tabId })),
     };
   }
@@ -271,6 +271,10 @@ export function createAutopilot(deps: Dependencies) {
     } finally { closing.delete(project.id); }
   }
   async function control(action: TaskControl) {
+    if (action.kind === A.CONTROL.PAUSE_DELIVERY) {
+      deps.service.pauseParentReports(action.parent);
+      return;
+    }
     if (action.kind === A.CONTROL.RESUME_DELIVERY) {
       await deps.service.resumeParentReports(action.parent);
       return;

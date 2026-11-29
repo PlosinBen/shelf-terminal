@@ -7,6 +7,8 @@ import {
   type ReportSummary, type DelegationSnapshot, type DeliveryReceipt,
 } from '@shared/agent-delegation';
 
+import { AUTOPILOT as A, type AutopilotParent } from '@shared/autopilot';
+
 interface ResultSlot { content: string; state: NonNullable<DelegationSnapshot['resultState']> }
 interface Report extends ReportSummary { content: string; sequence: number }
 interface Autopilot {
@@ -35,7 +37,24 @@ export function createDelegationService(deps: DelegationDeps) {
   const entries = new Map<string, Entry>();
   let reportSequence = 0;
   const reminders = new Set<string>();
-  const paused = new Set<string>();
+  const paused = new Map<string, AutopilotParent['reportState']>();
+  const idleTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  function cancelTimer(id: string) {
+    clearTimeout(idleTimers.get(id));
+    idleTimers.delete(id);
+  }
+  function syncIdle(parent: AgentViewRef) {
+    const id = key(parent);
+    if (paused.get(id) !== A.REPORT_STATE.WAITING) return;
+    const view = deps.views().find(v => sameAgentView(v, parent));
+    if (!view?.available || view.running) { cancelTimer(id); return; }
+    if (idleTimers.has(id)) return;
+    idleTimers.set(id, setTimeout(() => {
+      cancelTimer(id);
+      const current = deps.views().find(v => sameAgentView(v, parent));
+      if (current?.available && !current.running) void resumeParentReports(parent);
+    }, 10_000));
+  }
   const selections = new Map<string, AgentViewRef>();
   const key = (view: AgentViewRef) => JSON.stringify([view.projectId, view.agentViewId]);
   const live = (ref: AgentViewRef) => {
@@ -124,6 +143,7 @@ export function createDelegationService(deps: DelegationDeps) {
     deps.changed();
   }
   async function resumeParentReports(parent: AgentViewRef) {
+    cancelTimer(key(parent));
     paused.delete(key(parent));
     reminders.delete(key(parent));
     const active = [...entries.values()].filter(e => e.pilot && !e.pilot.ended && sameAgentView(e.main, parent));
@@ -259,6 +279,13 @@ export function createDelegationService(deps: DelegationDeps) {
       if (!report) throw new Error('Report no longer available');
       await notify(entry, [report], true);
     },
+    syncIdle,
+    reportState: (parent: AgentViewRef) => paused.get(key(parent)) ?? A.REPORT_STATE.NORMAL,
+    pauseParentReports(parent: AgentViewRef) {
+      cancelTimer(key(parent));
+      paused.set(key(parent), A.REPORT_STATE.PAUSED);
+      deps.changed();
+    },
     reportsPaused: (parent: AgentViewRef) => paused.has(key(parent)),
     resumeParentReports,
     resumeReports: (id: string) => resumeParentReports(get(id).main),
@@ -359,9 +386,11 @@ export function createDelegationService(deps: DelegationDeps) {
     },
     pauseReports(tabId: string) {
       const parent = deps.views().find(v => v.tabId === tabId);
-      if (!parent || paused.has(key(parent))) return;
+      if (!parent || paused.get(key(parent)) === A.REPORT_STATE.PAUSED) return;
       if ([...entries.values()].some(e => e.pilot && !e.pilot.ended && sameAgentView(e.main, parent)) || deps.activeParent?.(parent)) {
-        paused.add(key(parent));
+        cancelTimer(key(parent));
+        paused.set(key(parent), A.REPORT_STATE.WAITING);
+        syncIdle(parent);
         deps.changed();
       }
     },
@@ -407,7 +436,7 @@ export function createDelegationService(deps: DelegationDeps) {
           delete entry.pilot.firstTask;
         } else entries.delete(entry.id);
       }
-      for (const view of removed) { paused.delete(key(view)); reminders.delete(key(view)); }
+      for (const view of removed) { cancelTimer(key(view)); paused.delete(key(view)); reminders.delete(key(view)); }
       for (const [caller, target] of selections) {
         if (removed.some(v => key(v) === caller || sameAgentView(v, target))) selections.delete(caller);
       }

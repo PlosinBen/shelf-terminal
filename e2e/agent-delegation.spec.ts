@@ -79,7 +79,10 @@ test.describe('unified Autopilot takeover', () => {
     await panel().locator('.autopilot-worker-toggle').click();
     await expect(panel()).toContainText('EXPERIMENT RESULT A');
     await sendAgentPrompt(page, 'delegation_send:B');
-    await expect(panel()).toContainText('Report delivery paused');
+    await expect(panel()).toContainText('Waiting for idle');
+    await expect(panel().getByText('Waiting for idle')).toHaveCount(0, { timeout: 20_000 });
+    await panel().getByRole('button', { name: 'Pause reports' }).click();
+    await expect(panel()).toContainText('Reports paused');
     await expect(panel().locator('.autopilot-report-count')).toHaveText('2 reports');
     expect((await page.evaluate(() => window.shelfApi.delegation.current()))[0].id).toBe(entry.id);
     await panel().getByRole('button', { name: 'Intervene', exact: true }).click();
@@ -88,8 +91,8 @@ test.describe('unified Autopilot takeover', () => {
     await expect(page.locator('.agent-messages:visible')).toContainText('User intervention in progress');
     await panel().getByRole('button', { name: 'End intervention' }).click();
     await spike(); await expect(page.locator('.agent-textarea:visible')).toHaveAttribute('readonly', '');
-    await main(); await panel().getByRole('button', { name: 'Resume delivery' }).click();
-    await expect(panel().getByRole('button', { name: 'Resume delivery' })).toHaveCount(0);
+    await main(); await panel().getByRole('button', { name: 'Resume reports' }).click();
+    await expect(panel().getByRole('button', { name: 'Resume reports' })).toHaveCount(0);
   });
   test('direct attach asks for one-worker consent; cancellation creates nothing; reconnect dispatches once', async () => {
     // Only saved Views survive disconnect; transient tabs are deliberately collected.

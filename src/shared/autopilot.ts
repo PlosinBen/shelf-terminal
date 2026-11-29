@@ -11,7 +11,8 @@ export const AUTOPILOT = {
     CREATE: 'shelf_create_task_worktree', MERGE: 'shelf_merge_task_worktree', CLOSE: 'shelf_close_task_worktree',
   },
   IPC: AUTOPILOT_IPC,
-  CONTROL: { PERMISSIONS: 'permissions', RESUME_DELIVERY: 'resume-delivery', RESUME: 'resume', END: 'end' },
+  REPORT_STATE: { NORMAL: 'normal', WAITING: 'waiting', PAUSED: 'paused' },
+  CONTROL: { PERMISSIONS: 'permissions', PAUSE_DELIVERY: 'pause-delivery', RESUME_DELIVERY: 'resume-delivery', RESUME: 'resume', END: 'end' },
 } as const;
 
 export const WORKTREE_STARTUP_MESSAGE = 'Read the following working notes, review their progress and pending tasks, and continue within the scope authorized in the notes.';
@@ -28,10 +29,11 @@ export const taskSchema = z.object({
 export type TaskWorker = z.infer<typeof workerSchema>;
 export type AutopilotTask = z.infer<typeof taskSchema>;
 export type TaskView = AutopilotTask & { active: boolean; parentTabId?: string };
-export interface AutopilotParent { parent: AgentViewRef; grants: AutopilotPermissions; parentTabId?: string; deliveryPaused: boolean }
+export interface AutopilotParent { parent: AgentViewRef; grants: AutopilotPermissions; parentTabId?: string; reportState: typeof AUTOPILOT.REPORT_STATE[keyof typeof AUTOPILOT.REPORT_STATE] }
 export interface AutopilotSnapshot { parents: AutopilotParent[]; tasks: TaskView[] }
 export type TaskControl =
   | { kind: typeof AUTOPILOT.CONTROL.PERMISSIONS; parent: AgentViewRef; grants: AutopilotPermissions }
+  | { kind: typeof AUTOPILOT.CONTROL.PAUSE_DELIVERY; parent: AgentViewRef }
   | { kind: typeof AUTOPILOT.CONTROL.RESUME_DELIVERY; parent: AgentViewRef }
   | { kind: typeof AUTOPILOT.CONTROL.RESUME | typeof AUTOPILOT.CONTROL.END; taskId: string };
 export type DesktopWorkerRequest = {

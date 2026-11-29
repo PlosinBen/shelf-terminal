@@ -92,8 +92,9 @@ const sessions = new Map<string, SessionInstance>();
 const CHILD_AUTH_REQUIRED = 'Child Agent requires authentication';
 function setInitializationFailure(session: SessionInstance, reason?: string) {
   session.initError = reason;
+  if (reason) session.ready = false;
+  syncParentIdle(session);
   if (!reason) return;
-  session.ready = false;
   if (session.projectId) delegations.initFailure({ projectId: session.projectId, agentViewId: session.sessionId }, reason);
 }
 const skillInvocations = createSkillInvocationRegistry<SessionInstance>(skillsCollectionDir);
@@ -142,8 +143,14 @@ function publishDelegations() {
   if (win && !win.isDestroyed()) win.webContents.send(D.IPC.UPDATE, delegations.snapshots());
   autopilot.publish();
 }
+function syncParentIdle(session: SessionInstance | undefined) {
+  if (session?.projectId) delegations.syncIdle({ projectId: session.projectId, agentViewId: session.sessionId });
+}
 function publishWorkerExecution(session: SessionInstance | undefined) {
-  if (!session?.projectId || !delegations.hasIncoming({ projectId: session.projectId, agentViewId: session.sessionId })) return;
+  if (!session?.projectId) return;
+  const ref = { projectId: session.projectId, agentViewId: session.sessionId };
+  syncParentIdle(session);
+  if (!delegations.hasIncoming(ref)) return;
   const win = getWindow?.();
   if (win && !win.isDestroyed()) win.webContents.send(D.IPC.UPDATE, delegations.snapshots());
 }
@@ -637,6 +644,7 @@ async function startSession(
     // tabs) for the project status icon. See §5.9.
     (healthState) => {
       const current = sessions.get(tabId); if (current) current.connectionDead = healthState.state === 'dead';
+      syncParentIdle(current);
       send(IPC.AGENT_CONNECTION_HEALTH, tabId, healthState); publishDelegations();
       if (current?.ready && !current.connectionDead) dispatchWorktreeHandoff(tabId);
     },
@@ -769,7 +777,7 @@ async function startSession(
   } else {
     // Backend that exposes no capabilities is still "ready" — nothing to wait for.
     send(IPC.AGENT_INIT_STATUS, tabId, { state: 'ready' });
-    session.ready = true; publishDelegations(); dispatchWorktreeHandoff(tabId);
+    session.ready = true; syncParentIdle(session); publishDelegations(); dispatchWorktreeHandoff(tabId);
   }
 
   return true;
@@ -967,7 +975,7 @@ function dispatchEvent(tabId: string, event: AgentEvent) {
       // execution). Same IPC channel as the initial capabilities so the renderer's
       // onCapabilities → setCapabilities path updates the status bar.
       send(IPC.AGENT_CAPABILITIES, tabId, event.caps);
-      { const current = sessions.get(tabId); if (current) current.ready = !event.caps.authRequired; publishDelegations(); }
+      { const current = sessions.get(tabId); if (current) current.ready = !event.caps.authRequired; syncParentIdle(current); publishDelegations(); }
       break;
     case 'picker_request':
       send(IPC.AGENT_PICKER_REQUEST, tabId, {
@@ -1047,6 +1055,7 @@ function destroySession(tabId: string, retry = false): boolean {
   messageSender.close(tabId);
   skillInvocations.close(session);
   sessions.delete(tabId);
+  syncParentIdle(session);
   forgetExecMemoryScope(tabId);
   return true;
 }
