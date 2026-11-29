@@ -25,6 +25,8 @@ title: Shelf — 驗證能力與執行入口
 
 ## 能力與入口
 
+`e2e/agent-flows.spec.ts` 的 Clear History 案例驗證空對話、回覆中與 idle 但尚有 pending send 的停用提示，也驗證取消、確認、草稿保留，以及開窗後收到新回合時的確認失效。`e2e/multi-agent-views.spec.ts` 驗證切換 View 關閉確認視窗，重新開啟並確認後，只有目標 View 的本機歷史在重連後清空。
+
 `npm run test:e2e -- e2e/agent-init-gate.spec.ts` 在 Electron 中終止測試 app 的本機 dispatcher，透過實際 health 事件觀察原 pane 的重連提示、焦點、游標及帶附件草稿。測試延遲 fake provider 的 capability probe，確認斷線及重連期間沒有 send IPC，恢復後手動送出一次。此 spec 也驗證首次初始化的 status 與輸入鎖定，以及初始化失敗的重試行為。
 
 
