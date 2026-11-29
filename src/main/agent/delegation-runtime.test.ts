@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { configureDelegationRuntime, selectDelegationTarget, resolveDelegationTarget, cancelDelegationPickers } from './delegation-runtime';
 import { createDelegationService } from './delegation';
 import { DELEGATION as D, type DelegationView, type DelegationPicker } from '@shared/agent-delegation';
+import type { AutopilotRuntime } from './autopilot';
 
 describe('delegation target picker round-trip', () => {
   function setup(show = true) {
@@ -9,7 +10,8 @@ describe('delegation target picker round-trip', () => {
     const spike = { ...main, projectId: 'spike', agentViewId: 'view-spike', tabId: 'tab-spike', worktree: true };
     const service = createDelegationService({ views: () => [main, spike], changed: vi.fn(), mintId: () => 'delegation', deliver: async () => ({ state: D.DELIVERY.RECEIVED }) });
     const picker = vi.fn((_request: DelegationPicker | { requestId: string }) => show);
-    configureDelegationRuntime({ service, caller: () => main, picker });
+    configureDelegationRuntime({ service, caller: () => main, picker,
+      autopilot: { candidates: () => [spike] } as unknown as AutopilotRuntime });
     return { main, spike, service, picker };
   }
   it('waits for explicit selection, then grants only that caller-target pair', async () => {
@@ -39,5 +41,17 @@ describe('delegation target picker round-trip', () => {
       await vi.advanceTimersByTimeAsync(5 * 60_000);
       await expect(result).resolves.toEqual({ cancelled: true });
     } finally { vi.useRealTimers(); }
+  });
+  it('rejects a forged target outside the displayed parent scope and clears earlier consent on cancellation', async () => {
+    const { picker, main, spike, service } = setup();
+    service.select(main, spike);
+    const cancelled = selectDelegationTarget({});
+    resolveDelegationTarget((picker.mock.calls[0][0] as DelegationPicker).requestId, null);
+    await expect(cancelled).resolves.toEqual({ cancelled: true });
+    expect(service.consumeSelection(main, spike)).toBe(false);
+    const forged = selectDelegationTarget({});
+    resolveDelegationTarget((picker.mock.calls[2][0] as DelegationPicker).requestId, { ...spike, projectId: 'elsewhere' });
+    await expect(forged).resolves.toMatchObject({ cancelled: true, error: expect.stringContaining('outside this selection') });
+    expect(service.consumeSelection(main, spike)).toBe(false);
   });
 });

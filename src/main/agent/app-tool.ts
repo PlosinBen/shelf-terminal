@@ -187,6 +187,10 @@ const REGISTRY: Record<string, AppToolDef> = {
   [A.OP.ATTACH]: { safe: false, run: async (args, ctx) => {
     const input = taskToolArgs.ATTACH.strict().parse(args);
     const { api, caller, active } = taskCaller(ctx);
+    if (api.needsConsent(caller, input.taskId, input)) {
+      const selection = await selectDelegationTarget(ctx, input, input.taskId);
+      if (selection.cancelled) return selection;
+    }
     return api.attach(caller, input.taskId, input, input.content, active);
   } },
   [A.OP.CREATE]: { safe: false, run: async (args, ctx) => {
@@ -207,8 +211,8 @@ const REGISTRY: Record<string, AppToolDef> = {
   } },
   [D.OP.START]: { safe: false, run: async (args, ctx) => {
     exactDelegationArgs(args, ['projectId', 'agentViewId', 'content']);
-    const r = requireDelegationRuntime();
-    return r.service.start(r.caller(ctx), { projectId: delegationText(args.projectId), agentViewId: delegationText(args.agentViewId) }, delegationText(args.content));
+    const { api, caller, active } = taskCaller(ctx);
+    return api.attach(caller, undefined, { projectId: delegationText(args.projectId), agentViewId: delegationText(args.agentViewId) }, delegationText(args.content), active);
   } },
   [D.OP.SEND]: { safe: false, run: async (args, ctx) => {
     exactDelegationArgs(args, ['delegationId', 'content']); const r = requireDelegationRuntime();

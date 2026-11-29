@@ -65,11 +65,12 @@ export class AutopilotTasks {
     if (permission && !this.permissions(caller)[permission]) throw new Error('Autopilot permission required: ' + permission);
     return task;
   }
-  create(parent: AgentViewRef, goal: string, grants: AutopilotPermissions, worker: TaskWorker) {
+  create(parent: AgentViewRef, goal: string, grants: AutopilotPermissions, worker: TaskWorker, selected = false) {
     if (this.worker(worker)) throw new Error('Worker already belongs to an Autopilot task');
+    if (this.needsSelection(worker) && !selected) throw new Error('Select this worker in Shelf for a fresh takeover');
     const id = crypto.randomUUID();
     const parents = this.parents.some(p => sameAgentView(p.parent, parent)) ? this.parents : [...this.parents, { parent, grants }];
-    this.save([...this.tasks, { id, parent, goal, workers: [worker] }], this.released, parents);
+    this.save([...this.tasks, { id, parent, goal, workers: [worker] }], this.released.filter(w => !sameAgentView(w, worker)), parents);
     this.active.add(id);
     return id;
   }

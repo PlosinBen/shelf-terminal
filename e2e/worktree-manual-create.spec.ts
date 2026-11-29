@@ -531,12 +531,11 @@ test.describe('user-initiated worktree create', () => {
     await page.locator('.context-menu-item', { hasText: 'Disconnect' }).click();
     await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click();
     await call('candidates', {}, '"available":false');
-    await call('attach', { projectId: child.projectId, agentViewId: child.agentViewId, content: 'Continue second fix' }, 'confirm a new takeover');
-    await sendAgentPrompt(page, 'delegation_select');
+    await sendAgentPrompt(page, 'apptool:autopilot.attach:' + JSON.stringify({ taskId: task.id, projectId: child.projectId, agentViewId: child.agentViewId, content: 'Continue second fix' }));
     const picker = page.getByRole('dialog', { name: 'Select delegated Agent' });
     await picker.locator('.delegation-target', { hasText: 'feature/second' }).click();
     await expect(picker).not.toBeVisible();
-    await call('attach', { projectId: child.projectId, agentViewId: child.agentViewId, content: 'Continue second fix' }, 'apptool autopilot.attach {"ok":true');
+    await expect(page.locator('.agent-messages:visible')).toContainText('apptool autopilot.attach {"ok":true');
     const worker = (await page.evaluate(async () => (await window.shelfApi.autopilot.current()).tasks))[0].workers.find(w => w.projectId === child.projectId)!;
     expect(worker.delegationId).not.toBe(child.delegationId);
     await call('merge', { delegationId: worker.delegationId }, 'Autopilot permission required: merge');

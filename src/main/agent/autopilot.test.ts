@@ -16,7 +16,7 @@ vi.mock('../worktree/add', () => ({ addGitWorktree: mocks.addGit }));
 vi.mock('../worktree/merge-service', () => ({ mergeWorktreeProject: mocks.merge }));
 vi.mock('../worktree/note-migration', () => ({ migrateFeatureNotes: mocks.migrate }));
 vi.mock('../worktree/feature-notes', () => ({ listFeatureNotes: async () => ({ ok: true, notes: [{ path: 'notes/B.md' }] }) }));
-vi.mock('../worktree/reconcile', () => ({ setWorktreeLifecycle: mocks.lifecycle }));
+vi.mock('../worktree/reconcile', () => ({ setWorktreeLifecycle: mocks.lifecycle, inspectWorktreeSource: vi.fn() }));
 vi.mock('../connector', () => ({ createConnector: () => ({}) }));
 import { createAutopilot } from './autopilot';
 
@@ -43,8 +43,66 @@ function setup(views = () => [parent, worker]) {
   const input = vi.fn().mockResolvedValue(undefined);
   const service = createDelegationService({ views, deliver, changed: () => {}, mintId: () => crypto.randomUUID() });
   const runtime = createAutopilot({ views, input, service, window: () => null });
-  return { runtime, input, deliver };
+  return { runtime, input, deliver, service };
 }
+
+it('starts a selected worker as Autopilot without a task or global attach grant', async () => {
+  const { runtime, service, deliver } = setup();
+  await expect(runtime.attach(parent, undefined, worker, 'Do A', () => true)).rejects.toThrow('Select this worker');
+  service.select(parent, worker);
+  const result = await runtime.attach(parent, undefined, worker, 'Do A', () => true);
+  expect(runtime.list(parent)).toMatchObject({ grants: developmentGrants(), tasks: [{ active: true, workers: [{ delegationId: result.delegationId }] }] });
+  expect(service.snapshots()[0].autopilot).toBeDefined();
+  expect(deliver).toHaveBeenCalledTimes(1);
+  await service.ready(worker);
+  expect(deliver).toHaveBeenCalledTimes(1);
+  service.submit(worker, result.delegationId, 'Done', result.activeWorkId);
+  expect(service.listReports(parent).reports).toHaveLength(1);
+});
+
+it('rejects cross-project takeover and requires fresh selection after release', async () => {
+  const { runtime, service } = setup();
+  service.select(parent, worker);
+  const first = await runtime.attach(parent, undefined, worker, 'Do A', () => true);
+  runtime.detach(first.delegationId);
+  service.stop(first.delegationId);
+  await expect(runtime.attach(parent, undefined, worker, 'Do B', () => true)).rejects.toThrow('Select this worker');
+  service.select(parent, worker);
+  mocks.get.mockImplementation(id => id === project.id ? project : { ...child, parentProjectId: 'another' });
+  await expect(runtime.attach(parent, undefined, worker, 'Do B', () => true)).rejects.toThrow('outside this project');
+  expect(runtime.list(parent).tasks[0].workers).toEqual([]);
+});
+
+it('one-worker consent joins an active task without enabling global attach; restart blocks that task', async () => {
+  const second = { ...worker, projectId: 'second', agentViewId: 'second-worker', tabId: 'second-tab' };
+  const savedSecond = { ...child, id: second.projectId, defaultTabs: [{ kind: 'agent', sessionId: second.agentViewId }], agentViews: { [second.agentViewId]: { provider: CLAUDE_PROVIDER } } };
+  mocks.get.mockImplementation(id => id === project.id ? project : id === child.id ? child : savedSecond);
+  const { runtime, service, deliver } = setup(() => [parent, worker, second]);
+  await runtime.handoff({ parent, childProjectId: child.id, notePaths: ['notes/A.md'], startupText: null });
+  const task = runtime.list(parent).tasks[0];
+  await expect(runtime.attach(parent, task.id, second, 'Next', () => true)).rejects.toThrow('Select');
+  service.select(parent, second);
+  await runtime.attach(parent, task.id, second, 'Next', () => true);
+  expect(runtime.list(parent).tasks[0].workers).toHaveLength(2);
+  expect(runtime.list(parent).grants.attach).toBe(false);
+  expect(deliver).toHaveBeenCalledTimes(1);
+  const restarted = setup(() => [parent, worker, second]);
+  await expect(restarted.runtime.attach(parent, task.id, second, 'Replay', () => true)).rejects.toThrow('manual resume');
+  expect(restarted.deliver).not.toHaveBeenCalled();
+});
+
+it('rechecks running state and channel after approval without dispatching', async () => {
+  let running = false;
+  const { runtime, service, deliver } = setup(() => [parent, { ...worker, running }]);
+  service.select(parent, worker);
+  running = true;
+  await expect(runtime.attach(parent, undefined, worker, 'Next', () => true)).rejects.toThrow('running');
+  running = false;
+  service.select(parent, worker);
+  await expect(runtime.attach(parent, undefined, worker, 'Next', () => false)).rejects.toThrow('channel closed');
+  expect(deliver).not.toHaveBeenCalled();
+  expect(runtime.list(parent).tasks).toEqual([]);
+});
 
 it('retains a registered worktree in the catalog while its open session reports the checkout unavailable', () => {
   mocks.getAll.mockReturnValue([project, child]);

@@ -46,6 +46,17 @@ describe('Shelf delegation', () => {
     await start();
     expect(() => service.select(other, spike)).toThrow(D.ERROR.OCCUPIED);
   });
+  it('keeps disconnected workers selectable while disabling running, assigned and no-Agent targets', () => {
+    const { service, main, spike, other, setViews } = setup();
+    const empty = { ...other, projectId: 'empty', agentViewId: '' };
+    setViews([main, { ...spike, available: false }, { ...other, running: true }, empty]);
+    expect(service.candidates(main).map(c => c.unavailableReason)).toEqual([null, 'Agent View is running', 'No saved Agent View']);
+    service.reserve(main, spike, undefined, 'assigned');
+    expect(service.candidates(main)[0].unavailableReason).toBe(D.ERROR.OCCUPIED);
+    expect(() => service.select(main, spike)).toThrow(D.ERROR.OCCUPIED);
+    expect(() => service.select(main, other)).toThrow('running');
+    expect(() => service.select(main, empty)).toThrow('No saved Agent View');
+  });
   it('keeps one result and relation across extraction and subsequent phases; state never leaks result', async () => {
     const { service, main, spike, deliver, start } = setup(); const id = await start();
     service.progress(spike, id, 'progress secret'); service.submit(spike, id, 'result secret');

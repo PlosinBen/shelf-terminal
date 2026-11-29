@@ -253,6 +253,7 @@ export function createDelegationService(deps: DelegationDeps) {
           ? D.ERROR.OCCUPIED : view.running ? 'Agent View is running' : null,
       }));
     },
+    clearSelection(caller: AgentViewRef) { selections.delete(key(caller)); },
     select(caller: AgentViewRef, target: AgentViewRef) {
       const option = this.candidates(caller).find(c => sameAgentView(c.view, target));
       if (!option || option.unavailableReason) throw new Error(option?.unavailableReason ?? 'Invalid worktree or same View');

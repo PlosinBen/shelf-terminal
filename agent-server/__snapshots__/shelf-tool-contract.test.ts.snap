@@ -95,7 +95,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_list_autopilots",
   },
   {
-    "description": "List all registered worktree Agents in the task project, including disconnected or unavailable candidates and reasons.",
+    "description": "List saved worktree Agents belonging to this parent project, including unavailable reasons. taskId is optional before the first task.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
@@ -104,15 +104,12 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
           "type": "string",
         },
       },
-      "required": [
-        "taskId",
-      ],
       "type": "object",
     },
     "name": "shelf_list_worktree_agents",
   },
   {
-    "description": "Assign an existing saved worktree Agent to this active task and send its next assignment. Requires permission to attach.",
+    "description": "Attach a saved worktree Agent as an Autopilot worker and dispatch once. Omit taskId to create a task. Without attach permission, or after release, Shelf asks the user to authorize this worker only. Cancellation dispatches nothing. Never retry uncertain delivery automatically.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
@@ -134,7 +131,6 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
         },
       },
       "required": [
-        "taskId",
         "projectId",
         "agentViewId",
         "content",
@@ -222,7 +218,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_close_task_worktree",
   },
   {
-    "description": "Ask the user to select a saved worktree Agent View in Shelf. A disconnected View connects when work starts. Waits for the user selection; returns the stable target identity or cancellation. Does not start work.",
+    "description": "Compatibility entry: ask the user to authorize an Autopilot worker from this parent project. Returns its saved View identity or cancellation; does not dispatch. Prefer shelf_attach_worktree for selection and assignment together.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {},
@@ -231,7 +227,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_select_agent",
   },
   {
-    "description": "Start a delegation to the target the user selected with shelf_select_agent. Send the first text task. Returns delegationId and queue receipt, NOT the experiment result. Keep doing other work; results from this picker flow are manually collected by the user.",
+    "description": "Compatibility entry: consume shelf_select_agent approval and start an Autopilot task for that worker. Reports use the automatic parent queue, never manual Collect. Returns delegationId and delivery status. Prefer shelf_attach_worktree.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
@@ -753,7 +749,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_list_autopilots",
   },
   {
-    "description": "List all registered worktree Agents in the task project, including disconnected or unavailable candidates and reasons.",
+    "description": "List saved worktree Agents belonging to this parent project, including unavailable reasons. taskId is optional before the first task.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -765,15 +761,12 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
           "type": "string",
         },
       },
-      "required": [
-        "taskId",
-      ],
       "type": "object",
     },
     "name": "shelf_list_worktree_agents",
   },
   {
-    "description": "Assign an existing saved worktree Agent to this active task and send its next assignment. Requires permission to attach.",
+    "description": "Attach a saved worktree Agent as an Autopilot worker and dispatch once. Omit taskId to create a task. Without attach permission, or after release, Shelf asks the user to authorize this worker only. Cancellation dispatches nothing. Never retry uncertain delivery automatically.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -798,7 +791,6 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
         },
       },
       "required": [
-        "taskId",
         "projectId",
         "agentViewId",
         "content",
@@ -895,7 +887,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_close_task_worktree",
   },
   {
-    "description": "Ask the user to select a saved worktree Agent View in Shelf. A disconnected View connects when work starts. Waits for the user selection; returns the stable target identity or cancellation. Does not start work.",
+    "description": "Compatibility entry: ask the user to authorize an Autopilot worker from this parent project. Returns its saved View identity or cancellation; does not dispatch. Prefer shelf_attach_worktree for selection and assignment together.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -906,7 +898,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_select_agent",
   },
   {
-    "description": "Start a delegation to the target the user selected with shelf_select_agent. Send the first text task. Returns delegationId and queue receipt, NOT the experiment result. Keep doing other work; results from this picker flow are manually collected by the user.",
+    "description": "Compatibility entry: consume shelf_select_agent approval and start an Autopilot task for that worker. Reports use the automatic parent queue, never manual Collect. Returns delegationId and delivery status. Prefer shelf_attach_worktree.",
     "execution": {
       "taskSupport": "forbidden",
     },

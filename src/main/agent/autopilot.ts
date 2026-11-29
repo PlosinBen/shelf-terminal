@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { app, ipcMain, type BrowserWindow } from 'electron';
 import { AUTOPILOT as A, developmentGrants, WORKTREE_STARTUP_MESSAGE, type TaskControl, type TaskWorker, type AutopilotSnapshot } from '@shared/autopilot';
-import { DELEGATION, sameAgentView, type DelegationView, type AgentViewRef, type WorktreeHandoff } from '@shared/agent-delegation';
+import { sameAgentView, type DelegationView, type AgentViewRef, type WorktreeHandoff } from '@shared/agent-delegation';
 import { isWorktreeUnavailable, worktreeLabel } from '@shared/worktree';
 import { WORKTREE_MERGE, WorktreeMergeFailure } from '@shared/worktree-merge';
 import { buildWorktreeChildConfig, validateWorktreeAgent, type WorktreeStartupOptions } from '@shared/worktree-child-config';
@@ -141,27 +141,33 @@ export function createAutopilot(deps: Dependencies) {
     }));
     return { grants: tasks().permissions(caller), projectAutoCreate: repo().get(caller.projectId)?.autopilotCreateWorktrees === true, tasks: owned };
   }
-  function candidates(caller: AgentViewRef, taskId: string) {
-    tasks().require(taskId, caller);
+  function candidates(caller: AgentViewRef, taskId?: string) {
+    const parent = repo().get(caller.projectId);
+    if (!parent || parent.parentProjectId || !parent.agentViews[caller.agentViewId]) throw new Error('Expected a saved parent Agent');
+    if (taskId) tasks().require(taskId, caller);
     return deps.service.candidates(caller).filter(c => repo().get(c.view.projectId)?.parentProjectId === caller.projectId)
       .map(({ view, unavailableReason }) => ({ projectId: view.projectId, agentViewId: view.agentViewId, name: view.projectName,
         displayName: view.displayName, available: view.available, unavailableReason }));
   }
-  async function attach(caller: DelegationView, taskId: string, ref: AgentViewRef, content: string, active: () => boolean) {
+  function needsConsent(caller: AgentViewRef, taskId: string | undefined, ref: AgentViewRef) {
+    return !taskId || !tasks().permissions(caller).attach || tasks().needsSelection(ref);
+  }
+  async function attach(caller: DelegationView, taskId: string | undefined, ref: AgentViewRef, content: string, active: () => boolean) {
+    const selected = deps.service.consumeSelection(caller, ref);
     const check = () => {
       if (!active()) throw new Error('Parent channel closed');
-      tasks().require(taskId, caller, 'attach');
+      if (taskId) tasks().require(taskId, caller);
+      if (needsConsent(caller, taskId, ref) && !selected) throw new Error('Select this worker in Shelf to authorize this Autopilot takeover');
       const candidate = candidates(caller, taskId).find(c => sameAgentView(c, ref));
       if (!candidate || candidate.unavailableReason) throw new Error(candidate?.unavailableReason ?? 'Worker is outside this project');
     };
     check();
-    const selected = deps.service.consumeSelection(caller, ref);
-    if (tasks().needsSelection(ref) && !selected) throw new Error(`This delegation ended. Use ${DELEGATION.TOOL.SELECT} to confirm a new takeover of this worker, then attach it.`);
     await inspectWorktreeSource(ref.projectId);
     await connect(ref);
     check();
     const worker = live(ref)!;
-    const id = bind(caller, worker, content, w => tasks().add(taskId, w, selected));
+    const id = bind(caller, worker, content, w => taskId ? tasks().add(taskId, w, selected)
+      : tasks().create(caller, content.slice(0, 120), developmentGrants(), w, selected));
     await deps.service.ready(worker);
     return deps.service.status(caller, id)[0];
   }
@@ -296,7 +302,7 @@ export function createAutopilot(deps: Dependencies) {
       await ready(view);
     });
   }
-  return { register, ready, publish, closed, list, catalog, candidates, connect, attach, create, integrate, handoff,
+  return { register, ready, publish, closed, list, catalog, candidates, connect, needsConsent, attach, create, integrate, handoff,
     activeParent: (parent: AgentViewRef): boolean => store?.list().some(t => t.active && sameAgentView(t.parent, parent)) ?? false,
     authorizeWorker(caller: AgentViewRef, worker: AgentViewRef, id: string) {
       const task = tasks().worker(worker);

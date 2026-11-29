@@ -1,5 +1,5 @@
 import { AUTOPILOT } from '@shared/autopilot';
-import { DELEGATION as D, type AgentViewRef, type DelegationPicker, type DelegationView } from '@shared/agent-delegation';
+import { DELEGATION as D, sameAgentView, type AgentViewRef, type DelegationPicker, type DelegationView } from '@shared/agent-delegation';
 import type { DelegationService } from './delegation';
 import type { AppToolContext } from './app-tool';
 
@@ -10,20 +10,24 @@ let runtime: {
   caller(ctx: AppToolContext): DelegationView;
   picker(request: DelegationPicker | { requestId: string }): boolean;
 } | null = null;
-const pending = new Map<string, { caller: DelegationView; resolve: (value: unknown) => void; timer: ReturnType<typeof setTimeout> }>();
+const pending = new Map<string, { caller: DelegationView; candidates: AgentViewRef[]; resolve: (value: Selection) => void; timer: ReturnType<typeof setTimeout> }>();
+type Selection = { cancelled: boolean; target?: AgentViewRef & { displayName: string; projectName: string }; error?: string };
 export function configureDelegationRuntime(value: NonNullable<typeof runtime>): void { runtime = value; }
 export function requireDelegationRuntime() {
   if (!runtime) throw new Error('Delegation service is not initialized');
   return runtime;
 }
-export async function selectDelegationTarget(ctx: AppToolContext) {
+export async function selectDelegationTarget(ctx: AppToolContext, target?: AgentViewRef, taskId?: string) {
   const r = requireDelegationRuntime(); const caller = r.caller(ctx);
   if ([...pending.values()].some(p => p.caller.tabId === caller.tabId)) throw new Error('A target selection is already pending');
-  const candidates = r.service.candidates(caller);
+  if (!r.autopilot) throw new Error('Autopilot is unavailable');
+  const allowed = r.autopilot.candidates(caller, taskId);
+  r.service.clearSelection(caller);
+  const candidates = r.service.candidates(caller).filter(c => allowed.some(a => sameAgentView(a, c.view)) && (!target || sameAgentView(target, c.view)));
   const requestId = crypto.randomUUID();
-  return new Promise(resolve => {
+  return new Promise<Selection>(resolve => {
     const timer = setTimeout(() => resolveDelegationTarget(requestId, null), 5 * 60_000); timer.unref?.();
-    pending.set(requestId, { caller, resolve, timer });
+    pending.set(requestId, { caller, candidates: candidates.map(c => c.view), resolve, timer });
     if (!r.picker({ requestId, caller, candidates })) resolveDelegationTarget(requestId, null);
   });
 }
@@ -34,6 +38,7 @@ export function resolveDelegationTarget(requestId: string, target: AgentViewRef 
   const r = requireDelegationRuntime(); r.picker({ requestId });
   if (!target) { p.resolve({ cancelled: true }); return; }
   try {
+    if (!p.candidates.some(c => sameAgentView(c, target)) || !r.autopilot?.candidates(p.caller).some(c => sameAgentView(c, target))) throw new Error('Worker is outside this selection');
     const selected = r.service.select(p.caller, target);
     p.resolve({ cancelled: false, target: { projectId: selected.projectId, agentViewId: selected.agentViewId,
       displayName: selected.displayName, projectName: selected.projectName } });

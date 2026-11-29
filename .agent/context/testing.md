@@ -43,8 +43,8 @@ UI Rescan 恢復，不 mock scan 結果。不要在 Connect 前移走目錄，�
 
 `npm run test:e2e -- e2e/agent-delegation.spec.ts` 使用真 temporary Git worktree 與
 fake provider 的正式 callMain，走 picker → main service → exec queue → 雙端 UI。
-涵蓋 A→B 接續、結果不自動觸發 main、介入／停止、未提取結果的關閉提醒與重啟
-清空。Fixture 用 fake capabilities delay 保護啟動 readiness 等待：`idle` 只表示
+斷線接管 fixture 須先將目標 View「Save to Default」，或使用已由 task 保留的 View；只開臨時 tab 不代表 saved worker，斷線後無引用的 View 會由 cleanup 回收。同一 checkout 的 E2E scripts 不可並行執行：每次都重建共用 `dist`，可能在另一個 Electron 載入頁面時移除其資產。
+涵蓋無 task 接管、本次授權取消、斷線重接、A→B 接續、報告自動提醒與暫停、介入／release、關閉提醒與重啟手動恢復。舊人工結果槽的收取及 uncertain delivery 收尾由 delegation unit 保留相容覆蓋。Fixture 用 fake capabilities delay 保護啟動 readiness 等待：`idle` 只表示
 沒有執行中的 turn，picker 建立候選快照前必須等兩端 input ready。失敗時保存
 main log，避免 fixture 清理 userData 後丟失初始化證據。這不是 live 模型的工具選擇／
 approval 或 SSH／Docker／WSL 部署證明。

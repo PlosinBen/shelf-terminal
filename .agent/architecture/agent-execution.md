@@ -130,24 +130,19 @@ Plan/todo data is not timeline content. It is replace-semantics state on its own
 
 ## Worktree delegation
 
-In picker delegation, the initiating Agent requests target selection; the host presents saved worktree Views to
-the user and returns the selected identity within the same request. Selection authorizes
-a specific pair. Starting the collaboration locks its recipient View; the host owns this
-memory-only relationship independently of provider execution.
+New worktrees and existing worktree takeovers use the same Autopilot relationship. The host limits existing candidates to the parent's own worktrees. A takeover without standing attach permission, or after release, asks for explicit one-worker consent. A parent without a task can establish one through the same consent flow. Consent does not change standing permissions. Selection, connection and binding revalidate the stable parent and worker identities.
 
 Work messages follow the common message factory and existing send queue. Queue receipt
 releases the initiating tool while execution continues independently. The recipient
-explicitly updates UI progress or submits a single text result. Arrival does not enter
-the initiating conversation. User collection sends the result through the common input
-path, retaining the relationship for the next dependent experiment.
+explicitly updates UI progress or submits reports to the parent's queue. Automatic reminders let the parent read and consume reports while preserving independent execution.
 
 Intervention permits human conversation and rejects new initiating-agent work without
 stopping execution. UI projections do not own authorization. Explicit stop or View
-closure ends the relationship, not the other Agent's execution. Uncollected results
-require discard confirmation. Temporary backend interruption is not logical View
-closure. Picker delegations last for one Shelf process.
+closure ends control of the relationship, not the other Agent's execution. Legacy uncollected results
+require discard confirmation; Autopilot reports remain readable after release. Temporary backend interruption is not logical View
+closure. Existing legacy manual relationships keep their result slot and collection path for their remaining process lifetime. New entry points cannot create manual relationships.
 
-Autopilot binds the confirmed parent and fresh child Views during worktree Create. The parent keeps coordinating while each child works in its own checkout. Main owns initial dispatch on readiness, assignment identities and an in-memory report queue. Shelf persists grants by parent View and automatic worktree creation by project. Task records retain goals, worker bindings and assignment IDs. Releasing the last worker preserves the parent’s activity and permissions. Restart returns tasks to manual resume, without replaying report contents or pending assignments. Human input pauses automatic report delivery per parent View. Parent tools read and consume reports independently of submitting a new task. See [the delegation contract](../contracts/agent-delegation.md).
+Autopilot binds the confirmed parent and child Views during worktree Create or existing-worker takeover. The parent keeps coordinating while each child works in its own checkout. Main owns initial dispatch on readiness, assignment identities and an in-memory report queue. Shelf persists grants by parent View and automatic worktree creation by project. Task records retain goals, worker bindings and assignment IDs. Releasing the last worker preserves the parent’s activity and permissions. Restart returns tasks to manual resume, without replaying report contents or pending assignments. Human input pauses automatic report delivery per parent View. Parent tools read and consume reports independently of submitting a new task. See [the delegation contract](../contracts/agent-delegation.md).
 
 Main reserves one outstanding Autopilot assignment per child before calling the sender. The reservation survives queue receipt, receipt timeout and report submission until execution settles. A scoped interrupt resolves the work ID to its original message ID. The exec send queue matches that ID against its running item before invoking the provider's interrupt for that prompt. Existing queued input and pending controls keep their places. After the prompt finishes, the queue waits for any in-flight interrupt acknowledgement up to its deadline before dispatching the next prompt.
 

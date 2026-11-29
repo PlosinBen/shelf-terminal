@@ -155,7 +155,7 @@ Debug tag `copilot-completion` 依序觀察原始 ACP tool identity、gate obser
 3. 製造無法 fast-forward 的情況，觀察 parent 是否交回該 child 修正並重驗，再依目前的 merge 與回收授權整合。解除最後一個 child 後，確認仍可在原 parent 討論並交辦新工作。
 4. 帶著有效委派重啟 Shelf，手動接續後確認原 parent 先查詢 child 現況，再決定下一步。
 
-`src/main/agent/delegation.test.ts` 涵蓋重複 ready、送達不明、暫停、回報與派工的對應，以及結束後的晚到回報。`src/main/agent/app-tool.test.ts` 驗證 Shelf 在呼叫 Git 前拒絕代管中 child 的直接 merge。`e2e/agent-delegation.spec.ts` 涵蓋原有人工收件流程。
+`src/main/agent/delegation.test.ts` 涵蓋重複 ready、送達不明、暫停、回報與派工的對應、結束後的晚到回報及舊結果槽相容收尾。`src/main/agent/app-tool.test.ts` 驗證 Shelf 在呼叫 Git 前拒絕代管中 child 的直接 merge。`autopilot.test.ts` 與 `delegation-runtime.test.ts` 驗證無 task 接管、一次性指定 worker 授權、跨專案拒絕與重新驗證。`e2e/agent-delegation.spec.ts` 涵蓋既有 worker 接管、取消、斷線接管、報告提醒與 parent pause、介入、release 後重接、重啟及關閉收尾。
 
 `src/main/agent/autopilot-tasks.test.ts` 涵蓋授權寫入、重新接管與重啟後的狀態。`src/main/agent/autopilot.test.ts` 涵蓋目前無法使用的 checkout 在候選清單中的呈現、新 checkout 的 note 搬移失敗，以及獨立啟動時多份 note 的內容與送達不明後的防重送。
 
