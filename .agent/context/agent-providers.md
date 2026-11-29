@@ -727,6 +727,8 @@ Copilot CLI 1.0.114 透過 ACP 收到完整的 `/mcp show <server>` 時，只回
 
 **Ownership and stop**：backend 綁定單一 appId，拒絕另一 appId 共用 profile。Opening 必須完成 initialize；close 使舊 opening 失效。所有 async auth／session／config 接續與事件處理核對所屬 connection，登入另核對 generation；舊操作的 timeout／cleanup 不能關閉新連線。僅尚未建立 session 的成功 post-login refresh 保留連線；既有 session 的 reconnect 退休舊連線並保留恢復 ID。Prompt 停止須回傳 cancelled，end_turn／refusal／timeout 不能當確認成功。停止後關閉舊連線、隔離遲到輸出，下一回合用同一 ID resume／load；無法恢復就失敗，不改 new。這不證明真實 CLI 的背景工具已全部停止；仍須真人驗證。
 
+成功取消也保留 status bar 設定所需的原對話 ID 和工作目錄。設定控制以同一 app profile 沿用 personal 登入選擇，透過 ACP resume／load 恢復對話後套用編輯與其他已保存偏好。此流程不發 prompt。認證失敗會回到 personal 登入頁。恢復失敗會拒絕設定並保留原 ID。取消尚未確認時由 queue 拒絕設定，取消失敗會顯示停止錯誤。
+
 登入頁明示 local macOS Apple Silicon；Create model picker 不包含此 provider。
 
 回合內收到的權威 config/mode 更新同時更新待恢復偏好，避免 renderer 已保存 native command 的新選擇、下一回合卻重套舊值。子程序 exit 的同步 abort 也會在新 connect/query 前退休舊 state，不依賴稍後才執行的 closed callback。

@@ -31,6 +31,8 @@ delegation.test.ts 將 server send queue 的 snapshot 接到 main 的 running �
 
 Antigravity E2E 在首個 prompt 前於狀態列確認 model／effort／mode，並以 fixture 的 prompt 序號與有效設定驗證首次送出。Adapter unit 覆蓋並行 probe 共用初始化、已保存 ID 的恢復、建立失敗重試與 dispose 後的延遲回覆。
 
+Antigravity renderer E2E 連按兩次 Escape 後延遲 fixture 的取消回覆，核對取消中仍顯示 running 並拒絕設定。確認取消後直接在狀態列切換 Mode，核對 fixture 收到原對話 ID 的 setter，確認前維持原值，再以後續 prompt 驗證同一對話及 model／effort／新 Mode。另驗證 provider 回傳 end_turn 時顯示停止錯誤且可續聊。Adapter unit 覆蓋設定前的 personal 登入失敗、恢復失敗與 reset 隔離。
+
 Antigravity 的動態設定 fixture 另限制預設 model 只有 low，model setter 回傳完整 snapshot 後才提供 high。Unit 覆蓋 new/resume/load/reconnect 與 configure 的成功／仍不支援分支；renderer 用既有設定選單驗證選項隨 model 變更，並在 load 恢復預設後重套保存的 model/high。這些測試不代表真實 CLI 模型選項已確認。
 
 Antigravity review 回歸另涵蓋 delayed initialize/auth/session ownership、appId 變更拒絕、new/resume/load/reconnect 首 prompt 前確認偏好、setter未確認／mode timeout、不支援saved-pref recovery、cancelled/end_turn/timeout 的停止結果、遲到輸出隔離及同 ID 恢復。Renderer fixture 用既有狀態列選 model/effort/mode、確認 canonical prefs，並在停止後讓測試 server 恢復預設值，以後續 prompt 的有效設定驗證重套用；不等於官方 CLI 的模型／mode 實測。

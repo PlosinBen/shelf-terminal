@@ -5,7 +5,7 @@ import { methods, type AgentApp, type Stream, type InitializeResponse, type Stop
 import type { AgentPrefs } from '@shared/types';
 import { AgentInitializationError, savedPrefRecovery } from '@shared/agent-init-recovery';
 import type { ConfigEditKey } from '@shared/config-ack';
-import { ConfigControlRejectedError } from '@shared/agent-config-control';
+import { CONFIG_CONTROL, ConfigControlRejectedError } from '@shared/agent-config-control';
 import { ANTIGRAVITY } from '@shared/antigravity';
 import { ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
 import { AGENT_INPUT_SOURCE } from '@shared/agent-input';
@@ -54,7 +54,8 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
   let epoch = 0;
   let sessionEpoch = 0;
   let lastSessionId: string | undefined;
-  let activeTurn: { stopping: boolean; completion?: Promise<StopReason> } | undefined;
+  let activeTurn: { cwd: string; stopping: boolean; completion?: Promise<StopReason> } | undefined;
+  let stoppedSession: { cwd: string; id: string } | undefined;
   let modeConfirmation: { target: string; resolve: () => void; reject: (error: Error) => void } | undefined;
   const permission = createPermissionBridge(() => turnSend);
   const createDriver = (current?: AcpConnection) => createSessionDriver({ onStateChange: (id, change) => {
@@ -154,7 +155,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
           if (conn !== current || current.signal.aborted) return;
           activeDriver.onSessionUpdate(notification);
           if (notification.update.sessionUpdate === 'available_commands_update'
-            && session?.sessionId === notification.sessionId && !preparingSession) {
+            && session?.sessionId === notification.sessionId && !preparingSession && !modeConfirmation) {
             sessionSend?.({ type: 'capabilities', ...capabilities(), confirmedPrefs: {} });
           }
         } });
@@ -196,7 +197,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
     reusingSignIn = pending;
     return pending;
   }
-  function prepareSession(current: AcpConnection, cwd: string, restoreId?: string | null): Promise<AcpSession> {
+  function prepareSession(current: AcpConnection, cwd: string, restoreId?: string | null, configPrefs?: AgentPrefs): Promise<AcpSession> {
     assertCurrent(current);
     if (preparingSession) return preparingSession;
     const pending = (async () => {
@@ -224,11 +225,16 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
         sessionState = session.newSessionResponse ?? session.resumeSessionResponse ?? session.loadSessionResponse ?? {};
         sessionSend?.({ type: 'context_patch', patch: { lastSdkSessionId: session.sessionId } });
       }
-      const active = session;
-      await reconcilePreferences(current, active, intent);
+      return session;
+    })().catch(error => {
+      if (configPrefs) throw new ConfigControlRejectedError(`Could not restore the Antigravity conversation: ${(error as Error).message}`);
+      throw error;
+    }).then(async active => {
+      await reconcilePreferences(current, active, configPrefs ?? intent, configPrefs !== undefined);
       assertSession(current, active);
+      stoppedSession = undefined;
       return active;
-    })().finally(() => { if (preparingSession === pending) preparingSession = undefined; });
+    }).finally(() => { if (preparingSession === pending) preparingSession = undefined; });
     preparingSession = pending;
     return pending;
   }
@@ -273,6 +279,11 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
         try {
           mutationAttempted = true;
           await bounded(Promise.all([activeDriver.setMode(current.agent, active, value), confirmation]), 'native mode confirmation', current);
+        } catch (error) {
+          // A partial confirmation may already have updated the session
+          // snapshot. Retire it before any unsolicited capability report.
+          if (configuring) close(current);
+          throw error;
         } finally { if (modeConfirmation === gate) modeConfirmation = undefined; }
         assertSession(current, active);
         if (sessionState.modes?.currentModeId !== value) throw new Error('Antigravity did not confirm native mode');
@@ -346,17 +357,48 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
     // post-login refresh must not destroy it and force a second sign-in.
     reconnect() { if (!authenticated || session || activeTurn || modeConfirmation) close(); },
     async configure(edit, send) {
-      if (!conn || !session || preparingSession) throw new ConfigControlRejectedError('Antigravity session is not ready for configuration');
-      const current = conn, active = session;
+      if (preparingSession) throw new ConfigControlRejectedError('Antigravity session is still being prepared');
       const next = { ...intent, [edit.key]: edit.value };
-      await reconcilePreferences(current, active, next, true);
+      const target = stoppedSession;
+      let current: AcpConnection;
+      let active: AcpSession;
+      if (target) {
+        const opening = connect(target.cwd, appIdentity);
+        const owned = conn;
+        const restoring = (async () => {
+          let replacement: AcpConnection;
+          try { replacement = await opening; }
+          catch (error) { throw new ConfigControlRejectedError(`Could not reconnect to Antigravity: ${(error as Error).message}`); }
+          try {
+            assertCurrent(replacement);
+            await reusePersonalChoice(replacement);
+            assertCurrent(replacement);
+            if (!authenticated) throw new Error('Personal Google sign-in is required');
+          } catch {
+            if (stoppedSession === target && (!conn || conn === replacement) && !authenticated) {
+              sessionSend?.({ type: 'auth_required', provider: ANTIGRAVITY_PROVIDER });
+            }
+            throw new ConfigControlRejectedError('Could not reuse Antigravity personal Google sign-in. Sign in again to continue.');
+          }
+          if (stoppedSession !== target) throw new ConfigControlRejectedError('Antigravity conversation changed before configuration');
+          if (preparingSession) throw new ConfigControlRejectedError('Antigravity session is still being prepared');
+          return { current: replacement, active: await prepareSession(replacement, target.cwd, target.id, next) };
+        })();
+        // The control deadline covers reconnect, restore, and the setters.
+        // Close the owned connection on timeout to fence unfinished work.
+        ({ current, active } = await (owned ? bounded(restoring, 'configuration', owned, CONFIG_CONTROL.APPLY_TIMEOUT_MS) : restoring));
+      } else {
+        if (!conn || !session || conn.signal.aborted) throw new ConfigControlRejectedError('Antigravity session is not ready for configuration');
+        current = conn; active = session;
+        await reconcilePreferences(current, active, next, true);
+      }
       assertSession(current, active);
       intent = next;
       send({ type: 'capabilities', ...capabilities() });
     },
     async query(input, send) {
       if (conn?.signal.aborted) close(conn);
-      const turn = { stopping: false } as NonNullable<typeof activeTurn>;
+      const turn = { cwd: input.cwd, stopping: false } as NonNullable<typeof activeTurn>;
       const generation = epoch;
       activeTurn = turn;
       const deliver: SendFn = message => { if (activeTurn === turn && epoch === generation && !turn.stopping) send(message); };
@@ -397,6 +439,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
     async stop() {
       const turn = activeTurn, current = conn, active = session;
       if (!turn || !current) return;
+      stoppedSession = undefined;
       turn.stopping = true;
       permission.cancelAll();
       let failure: unknown;
@@ -410,15 +453,17 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
       finally {
         // ACP updates carry a session ID, not a turn ID. Fence late output by
         // retiring this connection; preserve the ID for resume, never new.
+        const owned = conn === current;
         const terminationError = close(current);
         if (terminationError) failure = failure
           ? new AggregateError([failure, terminationError], 'Antigravity cancellation and CLI termination failed')
           : terminationError;
+        if (owned && !failure && active) stoppedSession = { cwd: turn.cwd, id: active.sessionId };
       }
       if (failure) throw failure;
     },
-    resetSession() { close(); lastSessionId = undefined; },
-    dispose() { loginGeneration++; loginPending = false; close(); },
+    resetSession() { stoppedSession = undefined; close(); lastSessionId = undefined; },
+    dispose() { stoppedSession = undefined; loginGeneration++; loginPending = false; close(); },
   };
   return backend;
 }

@@ -6,6 +6,7 @@ import { createAntigravityBackend } from './index';
 import { createMockAcpAgent, type MockAgentScript } from '../acp/mock-agent';
 import { createAgentInputMessage, AGENT_INPUT_SOURCE } from '@shared/agent-input';
 import { ANTIGRAVITY } from '@shared/antigravity';
+import { ConfigControlRejectedError } from '@shared/agent-config-control';
 import type { OutgoingMessage } from '../types';
 import type { AgentPrefs } from '@shared/types';
 import type { SessionConfigOption } from '@agentclientprotocol/sdk/unstable';
@@ -189,10 +190,64 @@ describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () 
     await expect(f.caps(undefined, 'other-app')).rejects.toThrow('app identity');
   });
   it('rejects end_turn as cancellation confirmation', async () => {
-    const f = fixture({ waitForCancelOnPrompt: true, stopReason: 'end_turn' });
+    const load = vi.fn();
+    const f = fixture({ waitForCancelOnPrompt: true, stopReason: 'end_turn', onLoadSession: load });
     await f.caps(); await login(f); const query = f.backend.query(input(), f.send);
     await vi.waitFor(() => expect(f.prompt).toHaveBeenCalled());
     await expect(f.backend.stop()).rejects.toThrow('expected cancelled'); await query;
+    await expect(f.backend.configure!({ key: 'nativeMode', value: 'plan' }, f.send)).rejects.toThrow('not ready for configuration');
+    expect(load).not.toHaveBeenCalled();
+  });
+  it.each(['auth', 'restore'])('rejects post-stop configuration before any setter when %s fails', async failure => {
+    const load = vi.fn();
+    const setMode = vi.fn();
+    const f = fixture({ waitForCancelOnPrompt: true, stopReason: 'cancelled', onLoadSession: load, onSetMode: setMode });
+    await f.caps();
+    await login(f);
+    const query = f.backend.query(input(), f.send);
+    await vi.waitFor(() => expect(f.prompt).toHaveBeenCalled());
+    await f.backend.stop();
+    await query;
+    const fail = () => { throw new Error('fixture unavailable'); };
+    if (failure === 'auth') f.auth.mockImplementationOnce(fail);
+    else load.mockImplementationOnce(fail);
+    f.messages.length = 0;
+    await expect(f.backend.configure!({ key: 'nativeMode', value: 'plan' }, f.send))
+      .rejects.toMatchObject({
+        constructor: ConfigControlRejectedError,
+        message: expect.stringContaining(failure === 'auth' ? 'personal Google sign-in' : 'Could not restore'),
+      });
+    expect(f.auth).toHaveBeenLastCalledWith({ methodId: ANTIGRAVITY.authMethod });
+    expect(load).toHaveBeenCalledTimes(failure === 'auth' ? 0 : 1);
+    expect(setMode).not.toHaveBeenCalled();
+    expect(f.start).toHaveBeenCalledTimes(1);
+    expect(f.prompt).toHaveBeenCalledTimes(1);
+    expect(f.messages.some(m => m.type === 'auth_required')).toBe(failure === 'auth');
+    expect(f.messages.some(m => m.type === 'capabilities')).toBe(false);
+  });
+  it('ignores an in-flight post-stop restore after the session is reset', async () => {
+    const load = vi.fn();
+    const setMode = vi.fn();
+    let release!: () => void;
+    const getShelfMcp = vi.fn<() => Promise<ShelfMcpEndpoint | null>>().mockResolvedValueOnce(null)
+      .mockImplementationOnce(() => new Promise(resolve => { release = () => resolve(null); }));
+    const f = fixture({ agentCapabilities: { loadSession: true, mcpCapabilities: { http: true } },
+      waitForCancelOnPrompt: true, stopReason: 'cancelled', onLoadSession: load, onSetMode: setMode }, 1000, undefined, getShelfMcp);
+    await f.caps();
+    await login(f);
+    const query = f.backend.query(input(), f.send);
+    await vi.waitFor(() => expect(f.prompt).toHaveBeenCalled());
+    await f.backend.stop();
+    await query;
+    f.messages.length = 0;
+    const configure = f.backend.configure!({ key: 'nativeMode', value: 'plan' }, f.send);
+    await vi.waitFor(() => expect(getShelfMcp).toHaveBeenCalledTimes(2));
+    f.backend.resetSession!('shelf-tab');
+    release();
+    await expect(configure).rejects.toThrow('connection changed');
+    expect(load).not.toHaveBeenCalled();
+    expect(setMode).not.toHaveBeenCalled();
+    expect(f.messages).toEqual([]);
   });
   it('rejects a setter response that does not confirm the requested model and never prompts', async () => {
     const f = fixture({ configOptions: [{ id: 'm', name: 'Model', category: 'model', type: 'select', currentValue: 'a', options: [{ value: 'a', name: 'A' }, { value: 'b', name: 'B' }] }] });

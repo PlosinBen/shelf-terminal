@@ -294,7 +294,7 @@ This is the user-visible feedback for skill hot-reload (`context/skills` skills#
 Double Esc requests a stop through renderer → main → agent-server. The first Esc arms the gesture.
 
 - renderer → main: `IPC.AGENT_STOP` `{ tabId }` → `stopSession(tabId)` → `backend.stop()`.
-- Main sends `stop` with a request ID. The server clears waiting sends, interrupts the provider and acknowledges via `stop_result`. Upon success, main publishes a `Stopped by user` system message to the originating session's history. A failed or timed-out stop does not generate a success notice.
+- Main sends `stop` with a request ID. The server clears waiting sends, interrupts the provider and acknowledges via `stop_result`. Upon success, main publishes a `Stopped by user` system message to the originating session's history. If stop fails or times out, the IPC handler reports the error to the originating session while it remains current and returns false.
 
 ## queue (send-queue snapshot)
 

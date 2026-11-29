@@ -479,7 +479,16 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
   });
 
   ipcMain.handle(IPC.AGENT_STOP, async (_e, payload) => {
-    return stopSession(payload.tabId);
+    const { tabId } = payload;
+    const session = sessions.get(tabId);
+    try {
+      return await stopSession(tabId);
+    } catch (error) {
+      if (session && sessions.get(tabId) === session) {
+        send(IPC.AGENT_MESSAGE, tabId, { type: 'error', content: `Stop was not confirmed: ${(error as Error).message}` });
+      }
+      return false;
+    }
   });
 
   ipcMain.handle(IPC.AGENT_DESTROY, async (_e, payload) => {

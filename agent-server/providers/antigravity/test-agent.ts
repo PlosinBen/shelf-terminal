@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { agent, type McpServer, type SessionConfigOption } from '@agentclientprotocol/sdk/unstable';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -11,14 +12,26 @@ import type { ShelfMcpEndpoint } from '@shared/shelf-mcp';
 import { createAntigravityBackend } from './index';
 import { ANTIGRAVITY } from '@shared/antigravity';
 import { antigravitySkillsManifest } from './runtime';
+import { ANTIGRAVITY_TEST_GATE as GATE } from './test-fixture';
 
 const FIXTURE_SKILL = 'my-skill';
+
+async function waitForFixtureFile(cwd: string, name: string) {
+  const deadline = Date.now() + 10_000;
+  while (!fs.existsSync(path.join(cwd, name))) {
+    if (Date.now() >= deadline) throw new Error(`Fixture timed out waiting for ${name}`);
+    await delay(20);
+  }
+}
 
 export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcpEndpoint | null>) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-agy-renderer-'));
   let cancel: (() => void) | undefined;
   let promptCount = 0;
+  const sessionId = 'antigravity-renderer-session';
+  let sessionCreated = false;
   let skillFile: string | undefined;
+  let sessionCwd: string;
   // Model documented discovery order for these two test sources only.
   function discoverSkill(cwd: string) {
     const manifest = JSON.parse(fs.readFileSync(antigravitySkillsManifest(root), 'utf8')) as { entries: { path: string }[] };
@@ -43,7 +56,7 @@ export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcp
   ];
   const restoreDefaults = () => {
     model = 'fixture-default'; effort = 'low'; mode = 'ask';
-    return { configOptions: options(), modes: { currentModeId: mode, availableModes: [{ id: 'ask', name: 'Ask' }, { id: 'plan', name: 'Plan' }] } };
+    return { configOptions: options(), modes: { currentModeId: mode, availableModes: [{ id: 'ask', name: 'Ask' }, { id: 'plan', name: 'Plan' }, { id: 'execute', name: 'Execute' }] } };
   };
   const mock = agent({ name: 'shelf-antigravity-fixture' })
     .onRequest('initialize', ({ params }) => ({ protocolVersion: params.protocolVersion,
@@ -53,8 +66,10 @@ export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcp
       return {};
     })
     .onRequest('session/new', async ({ client, params }) => {
+      sessionCwd = params.cwd;
       captureMcp(params.mcpServers);
-      const sessionId = 'antigravity-renderer-session';
+      if (sessionCreated) throw new Error('Fixture expected the original conversation to be restored');
+      sessionCreated = true;
       await client.notify('session/update', { sessionId, update: {
         sessionUpdate: 'available_commands_update',
         availableCommands: commands(params.cwd),
@@ -62,6 +77,7 @@ export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcp
       return { sessionId, ...restoreDefaults() };
     })
     .onRequest('session/load', async ({ params, client }) => {
+      if (params.sessionId !== sessionId) throw new Error('Fixture expected the original session ID');
       captureMcp(params.mcpServers);
       await client.notify('session/update', { sessionId: params.sessionId, update: {
         sessionUpdate: 'available_commands_update', availableCommands: commands(params.cwd),
@@ -78,16 +94,27 @@ export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcp
       return { configOptions: options() };
     })
     .onRequest('session/set_mode', async ({ params, client }) => {
+      if (params.sessionId !== sessionId) throw new Error('Fixture expected mode to be set on the original session');
+      if (params.modeId === 'execute') {
+        fs.writeFileSync(path.join(sessionCwd, GATE.EXECUTE_REQUESTED), '');
+        await waitForFixtureFile(sessionCwd, GATE.CONFIRM_EXECUTE);
+      }
       mode = params.modeId;
       await client.notify('session/update', { sessionId: params.sessionId, update: { sessionUpdate: 'current_mode_update', currentModeId: mode } });
       return {};
     })
     .onNotification('session/cancel', () => { cancel?.(); cancel = undefined; })
     .onRequest('session/prompt', async ({ params, client }) => {
+      if (params.sessionId !== sessionId) throw new Error('Fixture expected the next prompt on the original session');
       promptCount++;
       const text = params.prompt.flatMap(block => block.type === 'text' ? [block.text] : []).join('');
       if (text.includes('wait-for-stop')) {
         await new Promise<void>(resolve => { cancel = resolve; });
+        if (text === 'wait-for-stop') {
+          fs.writeFileSync(path.join(sessionCwd, GATE.CANCEL_REQUESTED), '');
+          await waitForFixtureFile(sessionCwd, GATE.CONFIRM_CANCEL);
+        }
+        if (text === 'wait-for-stop-failure') return { stopReason: 'end_turn' as const };
         return { stopReason: 'cancelled' as const };
       }
       if (text === `/${FIXTURE_SKILL}` && skillFile) {
