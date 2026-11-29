@@ -230,3 +230,15 @@ can leave the same partial state if persistence fails midway.
 worktrees, branches or working directories. Parent removal preserves them. Removing a single
 child preserves its parent and siblings. Already-orphaned records require explicit recovery;
 this invariant must not become a startup deletion sweep or automatic reparenting rule.
+
+## projects#16 — Project Edit checkbox labels use their field width  ·  [Gotcha]
+
+**Symptom:** The Autopilot permission label wraps while horizontal space remains in Project Edit.
+
+**Root cause:** Combining `settings-label` and `settings-checkbox` inherits the shared form label's
+fixed 140px width inside a column field. The checkbox text therefore cannot use the field's remaining width.
+
+**Fix / note:** Direct checkbox labels in `project-edit-field` use automatic width, allowing column
+stretch and natural wrapping. This also covers Long-term worktree. Keep the override local so shared
+Settings form columns retain their width; do not use `nowrap`. `e2e/project-edit-layout.spec.ts`
+checks both labels at normal and narrow viewport widths, text/hint containment and shared Settings.
