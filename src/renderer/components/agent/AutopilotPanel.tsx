@@ -6,7 +6,7 @@ import { emitAgent } from '../../events';
 import { GearIcon } from '../icons';
 import { AutopilotGrants } from './AutopilotGrants';
 
-function WorkerRow({ entry, busy }: { entry: DelegationSnapshot; busy: boolean }) {
+function WorkerRow({ entry, busy, reportsOnly = false }: { entry: DelegationSnapshot; busy: boolean; reportsOnly?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const details = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -25,36 +25,37 @@ function WorkerRow({ entry, busy }: { entry: DelegationSnapshot; busy: boolean }
         <span className="autopilot-worker-name"><strong title={name}>{name}</strong>
           {reports.length > 0 && <span className="autopilot-report-count">{reports.length} {reports.length === 1 ? 'report' : 'reports'}</span>}
         </span>
-        <span className="autopilot-worker-status">{status === execution && <span aria-hidden="true" className={'agent-status-dot ' + (spike.running ? 'running' : 'idle')}>●</span>} {status}</span>
+        {!reportsOnly && <span className="autopilot-worker-status">{status === execution && <span aria-hidden="true" className={'agent-status-dot ' + (spike.running ? 'running' : 'idle')}>●</span>} {status}</span>}
       </button>
-      {!ended && <button className="autopilot-row-action" aria-label={'Stop delegation for ' + name} title={'Stop delegation for ' + name}
+      {!reportsOnly && !ended && <button className="autopilot-row-action" aria-label={'Stop delegation for ' + name} title={'Stop delegation for ' + name}
         aria-haspopup="dialog" disabled={busy} onClick={() => dialog.current?.showModal()}>×</button>}
     </div>
     <div className="autopilot-worker-detail" id={details} hidden={!expanded}>
       <div className="delegation-progress"><strong>{spike.displayName}</strong>{entry.progress && ' · ' + entry.progress}</div>
-      {delivery?.state === D.DELIVERY.UNKNOWN && <div>Work delivery unconfirmed</div>}
-      {delivery?.state === D.DELIVERY.FAILED && <div role="alert">Work delivery failed{delivery.error && ': ' + delivery.error}</div>}
+      {!reportsOnly && delivery?.state === D.DELIVERY.UNKNOWN && <div>Work delivery unconfirmed</div>}
+      {!reportsOnly && delivery?.state === D.DELIVERY.FAILED && <div role="alert">Work delivery failed{delivery.error && ': ' + delivery.error}</div>}
       {noticeError && <div role="alert">{noticeError}</div>}
       {reports.map(r => <div className="autopilot-report" key={r.reportId}>
         <span>{r.summary}</span><button className="delegation-button" disabled={busy} onClick={() => act(D.ACTION.SEND_REPORT, r.reportId)}>Send this report</button>
       </div>)}
-      {!ended && <button className="delegation-button" disabled={waiting || busy} onClick={() => act(entry.intervening ? D.ACTION.RESUME : D.ACTION.INTERVENE)}>{entry.intervening ? 'End intervention' : 'Intervene'}</button>}
+      {!reportsOnly && !ended && <button className="delegation-button" disabled={waiting || busy} onClick={() => act(entry.intervening ? D.ACTION.RESUME : D.ACTION.INTERVENE)}>{entry.intervening ? 'End intervention' : 'Intervene'}</button>}
     </div>
-    <dialog className="autopilot-stop-dialog" ref={dialog} aria-label={'Stop delegation for ' + name + '?'}>
+    {!reportsOnly && !ended && <dialog className="autopilot-stop-dialog" ref={dialog} aria-label={'Stop delegation for ' + name + '?'}>
       <strong>Stop delegation for {name}?</strong>
       <p>Current work will continue. Pending reports will stay available.</p>
       <form method="dialog"><button className="delegation-button" autoFocus>Cancel</button>
         <button className="delegation-button delegation-stop" onClick={() => act(D.ACTION.STOP)}>Stop delegation</button>
       </form>
-    </dialog>
+    </dialog>}
   </section>;
 }
 
-export function AutopilotPanel({ owner }: { owner: AutopilotParent }) {
+export function AutopilotPanel({ owner, compact }: { owner: AutopilotParent; compact: boolean }) {
   const { tasks, entries, busy, taskErrors } = useDelegations();
   const owned = tasks.filter(t => sameAgentView(t.parent, owner.parent));
   const outgoing = entries.filter(e => e.autopilot && sameAgentView(e.main, owner.parent));
-  const visible = outgoing.filter(e => !e.autopilot!.ended || e.autopilot!.reports.length);
+  const visible = outgoing.filter(e => e.autopilot!.reports.length || (!compact && !e.autopilot!.ended));
+  const awaiting = owned.filter(t => !t.active && t.workers.length);
   const count = owned.reduce((total, task) => total + task.workers.length, 0);
   const [draft, setDraft] = useState<AutopilotPermissions | null>(null);
   const [saving, setSaving] = useState(false);
@@ -70,8 +71,9 @@ export function AutopilotPanel({ owner }: { owner: AutopilotParent }) {
     catch (error) { setTaskError(key, String(error)); }
     finally { setSaving(false); }
   }
+  if (compact && !awaiting.length && !visible.length) return null;
   return <section className="autopilot-panel" aria-label="Autopilot">
-    <header className="autopilot-toolbar"><strong>Autopilot</strong><button className="delegation-button autopilot-delivery" disabled={saving}
+    {!compact && <header className="autopilot-toolbar"><strong>Autopilot</strong><button className="delegation-button autopilot-delivery" disabled={saving}
         onClick={() => void control({ kind: paused ? A.CONTROL.RESUME_DELIVERY : A.CONTROL.PAUSE_DELIVERY, parent: owner.parent })}>{paused ? 'Resume reports' : 'Pause reports'}</button>
       {paused && <span>Reports paused</span>}
       {owner.reportState === A.REPORT_STATE.WAITING && <span title="Reports resume after 10 continuous seconds of idle time">Waiting for idle</span>}
@@ -83,17 +85,17 @@ export function AutopilotPanel({ owner }: { owner: AutopilotParent }) {
       <span className="autopilot-gear"><button ref={gear} className="autopilot-row-action" aria-label="Autopilot permissions" aria-controls={editor} aria-expanded={!!draft} disabled={saving}
         onClick={() => { setTaskError(key); if (draft) close(); else setDraft(owner.grants); }}><GearIcon size={16} /></button>
         {!draft && <span role="tooltip">Autopilot permissions</span>}</span></span>
-    </header>
+    </header>}
     {taskErrors[key] && <div className="delegation-error" role="alert">{taskErrors[key]}</div>}
-    <div id={editor} hidden={!draft}>{draft && <form className="autopilot-editor" onSubmit={e => { e.preventDefault(); if (grantsSchema.safeParse(draft).success) void control({ kind: A.CONTROL.PERMISSIONS, parent: owner.parent, grants: draft }); }}>
+    {!compact && <div id={editor} hidden={!draft}>{draft && <form className="autopilot-editor" onSubmit={e => { e.preventDefault(); if (grantsSchema.safeParse(draft).success) void control({ kind: A.CONTROL.PERMISSIONS, parent: owner.parent, grants: draft }); }}>
       <AutopilotGrants value={draft} change={setDraft} />
       <div className="autopilot-editor-actions">
         <button type="submit" className="delegation-button" disabled={saving || !grantsSchema.safeParse(draft).success}>Save permissions</button>
         <button type="button" className="delegation-button" disabled={saving} onClick={() => { setTaskError(key); close(); }}>Cancel</button>
       </div>
-    </form>}</div>
-    {owned.filter(t => !t.active).map(t => <div key={t.id} className="autopilot-notice">Awaiting resume · {t.goal}
+    </form>}</div>}
+    {awaiting.map(t => <div key={t.id} className="autopilot-notice">Awaiting resume · {t.goal}
       <button disabled={saving} onClick={() => void control({ kind: A.CONTROL.RESUME, taskId: t.id })}>Resume task</button></div>)}
-    {visible.map(entry => <WorkerRow key={entry.id} entry={entry} busy={busy.includes(entry.id)} />)}
+    {visible.map(entry => <WorkerRow key={entry.id} entry={entry} busy={busy.includes(entry.id)} reportsOnly={compact} />)}
   </section>;
 }

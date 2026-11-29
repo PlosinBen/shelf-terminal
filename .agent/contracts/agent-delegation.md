@@ -130,6 +130,8 @@ After process restart saved tasks with workers await manual resume. Startup atom
 
 The report queue starts empty after restart. Task participants retain their saved Agent Views across unused-history collection. Resume opens the original parent if necessary, restores its known relationships and asks only the parent to inspect the task. New worker prompts require a subsequent explicit assignment. The child row’s × asks for confirmation and releases only the named delegation. Running work may finish and report afterward. Ordinary release keeps the task available in the current process, including with zero workers. Parent permissions remain available even when no tasks remain.
 
+The parent snapshot exposes its live tab ID and availability. The desktop shows the full Autopilot panel only in the mounted, available Agent tab matching both the parent project and Agent View. An unavailable parent gets a compact entry for inactive tasks with workers and for queued reports. With no mounted parent tab, the entry appears at the project level. Opening report details has no connection side effects. Selecting **Send this report** can reopen the original parent and send the selected report reminder without resuming its task.
+
 ## New worker preferences
 
 Manual Autopilot Create and `shelf_create_task_worktree` resolve model and effort for a fresh child from the current selection, then the provider-specific app setting `workerDefaults`. A model override starts with that model's default effort. Provider defaults fill remaining fields. Source View permissions still carry over. Independent Create keeps its source selection, and attachment preserves the existing worker.

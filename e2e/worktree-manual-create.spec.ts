@@ -704,8 +704,8 @@ test.describe('user-initiated worktree create', () => {
       env: { ...process.env, SHELF_TEST_MODE: '1', NODE_ENV: 'test' } });
     page = await app.firstWindow();
     await page.locator('.sidebar-item').first().click();
-    await expect(page.locator('.autopilot-panel:visible')).toContainText('0 workers');
-    await expect(page.locator('.autopilot-panel:visible')).not.toContainText('Awaiting resume');
+    await expect(page.locator('.connect-prompt')).toBeVisible();
+    await expect(page.locator('.autopilot-panel:visible')).toHaveCount(0);
     expect((await page.evaluate(() => window.shelfApi.autopilot.current())).tasks).toEqual([]);
   });
 
@@ -733,7 +733,12 @@ test.describe('user-initiated worktree create', () => {
     await expect(panel.getByRole('button', { name: 'Resume task' })).toHaveCount(1);
     await expect(panel).not.toContainText('Old empty task');
     expect(JSON.parse(fs.readFileSync(taskFile, 'utf8')).tasks.map((t: { id: string }) => t.id)).toEqual([original.id]);
-    // The saved parent has no mounted View to surface task errors before resume.
+    await expect(page.locator('.connect-prompt')).toBeVisible();
+    await expect(panel.getByRole('button', { name: /Pause reports|Autopilot permissions/ })).toHaveCount(0);
+    await panel.getByRole('button', { name: 'Resume task' }).click();
+    await expect(page.locator('.agent-messages:visible')).toContainText('Task resumed: feature/resume', { timeout: 20_000 });
+    await expect(panel.getByRole('button', { name: 'Pause reports' })).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Resume task' })).toHaveCount(0);
     const blockedSave = path.join(userDataDir, 'autopilot-tasks.json.tmp');
     fs.mkdirSync(blockedSave);
     await panel.getByRole('button', { name: 'Autopilot permissions' }).click();
@@ -742,8 +747,6 @@ test.describe('user-initiated worktree create', () => {
     await expect(panel.getByRole('alert')).toContainText(/EISDIR|illegal operation|directory/i);
     fs.rmdirSync(blockedSave);
     await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await panel.getByRole('button', { name: 'Resume task' }).click();
-    await expect(page.locator('.agent-messages:visible')).toContainText('Task resumed: feature/resume', { timeout: 20_000 });
     const [restored] = await page.evaluate(async () => (await window.shelfApi.autopilot.current()).tasks);
     expect(restored).toMatchObject({ id: original.id, active: true, parent: original.parent, workers: original.workers });
     expect((await page.evaluate(() => window.shelfApi.delegation.current()))[0].delivery).toBeNull();

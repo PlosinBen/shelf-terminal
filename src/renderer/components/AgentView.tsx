@@ -128,7 +128,7 @@ export function AgentView({ tabId, sessionId, cwd, connection, provider, project
     return (
       <div className="agent-view" ref={rootRef} {...linkSourceAttributes(projectId, tabId)}>
         <ShelfMcpBanner tabId={tabId} />
-        <DelegationPanel tabId={tabId} />
+        <DelegationPanel tabId={tabId} projectId={projectId} sessionId={sessionId} />
         <AuthPane tabId={tabId} />
       </div>
     );
@@ -144,7 +144,7 @@ export function AgentView({ tabId, sessionId, cwd, connection, provider, project
       <DecisionPanel tabId={tabId} />
       <PlanPanel tabId={tabId} />
       <BackgroundTasksPanel tabId={tabId} />
-      <DelegationPanel tabId={tabId} />
+      <DelegationPanel tabId={tabId} projectId={projectId} sessionId={sessionId} />
       <InputZone
         tabId={tabId}
         projectId={projectId}

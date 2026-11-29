@@ -118,6 +118,47 @@ test.describe('unified Autopilot takeover', () => {
     await spike();
     await expect(page.locator('.agent-msg-user:visible', { hasText: 'delegation_auto:direct' })).toHaveCount(1);
   });
+  test('saved parent grants alone leave the disconnected project empty', async () => {
+    const entry = await selectAndStart();
+    await app.close();
+    const taskFile = path.join(userData, 'autopilot-tasks.json');
+    const saved = JSON.parse(fs.readFileSync(taskFile, 'utf8'));
+    saved.tasks = [];
+    fs.writeFileSync(taskFile, JSON.stringify(saved));
+    await launch();
+    await expect(page.locator('.connect-prompt')).toContainText('Delegation Base');
+    expect((await page.evaluate(() => window.shelfApi.autopilot.current())).parents[0].parent)
+      .toMatchObject({ projectId: entry.main.projectId, agentViewId: entry.main.agentViewId });
+    await expect(page.locator('.autopilot-panel')).toHaveCount(0);
+  });
+  test('a disconnected parent can send a retained report without resuming a task', async () => {
+    await selectAndStart();
+    await expect(panel().locator('.autopilot-report-count')).toHaveText('1 report');
+    const worker = panel().locator('.autopilot-worker');
+    await worker.getByRole('button', { name: /Stop delegation for/ }).click();
+    await worker.getByRole('dialog').getByRole('button', { name: 'Stop delegation', exact: true }).click();
+    await expect(panel()).toContainText('0 workers');
+    const base = page.locator('.sidebar-item').filter({ hasText: 'Delegation Base' }).first();
+    await base.click({ button: 'right' });
+    await page.locator('.context-menu-item', { hasText: 'Disconnect' }).click();
+    await expect(page.locator('.connect-prompt')).toBeVisible();
+
+    const inbox = page.getByRole('region', { name: 'Autopilot', exact: true });
+    await expect(inbox.locator('.autopilot-report-count')).toHaveText('1 report');
+    await expect(inbox.getByRole('button', { name: /Pause reports|Autopilot permissions|Resume task/ })).toHaveCount(0);
+    await spike();
+    await expect(inbox).toHaveCount(0);
+    await base.click();
+    await inbox.locator('.autopilot-worker-toggle').click();
+    await expect(inbox).toContainText('EXPERIMENT RESULT A');
+    await expect(page.locator('.connect-prompt')).toBeVisible();
+    await inbox.getByRole('button', { name: 'Send this report' }).click();
+    await expect(panel().getByRole('button', { name: 'Pause reports' })).toBeVisible();
+    await expect(page.locator('.agent-messages:visible')).toContainText('Read only report');
+    expect((await page.evaluate(() => window.shelfApi.autopilot.current())).tasks.every(task => !task.active)).toBe(true);
+    await page.locator('.tab-bar .tab').first().click();
+    await expect(inbox).not.toBeVisible();
+  });
   test('release retains late reports; fresh selection reattaches; restart awaits manual resume', async () => {
     const entry = await selectAndStart('slow:A');
     const row = panel().locator('.autopilot-worker');
