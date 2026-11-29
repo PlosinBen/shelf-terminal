@@ -105,6 +105,8 @@ test('Antigravity manual View streams, restores Shelf MCP and discovers native s
   fs.writeFileSync(path.join(cwd, GATE.CONFIRM_CANCEL), '');
   await expect(stopped).toHaveCount(1);
   await expect(status).toHaveText('idle');
+  const reconnect = page.getByRole('button', { name: 'Reconnect', exact: true });
+  await expect(reconnect).toHaveCount(0);
   await mode.click();
   await execute.click();
   await expect.poll(() => fs.existsSync(modeRequested)).toBe(true);
@@ -113,6 +115,7 @@ test('Antigravity manual View streams, restores Shelf MCP and discovers native s
   fs.writeFileSync(path.join(cwd, GATE.CONFIRM_EXECUTE), '');
   await expect(mode).toContainText('Execute');
   await expect(status).toHaveText('idle');
+  await expect(reconnect).toHaveCount(0);
   await sendAgentPrompt(page, 'hello again');
   await expect(auth).not.toBeVisible();
   await expect(reply).toHaveText('Antigravity protocol fixture reply 5 (fixture-chosen/high/execute)');

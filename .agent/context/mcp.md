@@ -43,20 +43,20 @@ related:
 
 **Do not change casually because**：別加 secret store / 別改 array 格式 / 別包 `mcpServers` wrapper(會像 drop-in 原生檔,造成 mcp#1 的混淆)。validator 在 `@shared/mcp`(`validateMcpEntry`),main store 與 agent-server loader 共用(後者不能 pull electron)。
 
-**Related**：`features/config-sync`(egress)、`contracts/persistence-formats`、`src/shared/mcp.ts`、`src/main/mcp-store.ts`。
+**Related**：`context/config-backup`（匯出邊界）、`contracts/persistence-formats`、`src/shared/mcp.ts`、`src/main/mcp-store.ts`。
 
-## mcp#4 — Consumption: agent-server reads+parses → feeds SDK param (not SDK-auto-read)  ·  [Decision]
+## mcp#4 — Agent-server 解析投影，再注入 provider 設定  ·  [Decision]
 
-**Background**：skills 的投影樹是 SDK **自己讀**;MCP 的 `mcpServers` 是 **create-time SDK 參數**(in-memory object,兩家都是)—— SDK 不讀檔。
+**Background**：Provider 依自己的 discovery 規則讀取 skills。Shelf 的 app-level MCP 投影由 agent-server 讀取，支援自訂 MCP 的 adapter 再將設定傳給 provider。
 
 **Decision**：agent-server 在 session-create **讀 + 解析** projected `~/.shelf/apps/<appId>/mcp-servers.json` → 組 `mcpServers`(`agent-server/providers/mcp-config.ts` `loadProjectedMcpServers`)。
 - **`${VAR}` 只在這裡 materialize**:agent-server 在 worker 上對 **worker process env** 展開 → transient、in-memory、Shelf 不落地(呼應 mcp#3 的不代管)。
-- **Fail-loud(記取 `skills#6`)**:壞 JSON / `${VAR}` 缺 env / server 起不來 → **surface,不 silent-skip**。解析錯在讀檔步驟報(`serverLog('warn',…)`);起不來靠 SDK 回報 failed 狀態。
-- **Claude bridge merge**:`shelf` bridge 是 sdk-type MCP server,跟 user servers 同在 `options.mcpServers` → merge,`shelf` 放**最後**讓使用者命名的 "shelf" 不能蓋掉。（**Copilot 部分已改 ACP**:bridge/user MCP 都走 `session/new.mcpServers` 兩層,見 `mcp#9`；本條的 copilot-SDK `config.tools`/`config.mcpServers` 細節屬已刪 native backend。）
+- **錯誤可診斷**：讀檔與解析問題經 `serverLog('warn',…)` 回報。Server 啟動結果依各 provider 的回報判定。
+- **Provider 設定**：Claude 在 `options.mcpServers` 合併自訂 servers 與 SDK 型別的 `shelf` bridge，由內建 bridge 保有 `shelf` 名稱。Copilot 經 ACP `session/new.mcpServers` 注入，見 `mcp#9`。Codex 經 app-server 設定注入，Antigravity 在認證後只接收內建 Shelf HTTP bridge，見 `agent-providers#61`。
 
 **Do not change casually because**：路徑用 SHARED `shelfPlacement` 規則(`architecture/transport`),read 端與 placement 端不可漂移。別在 local case 抄捷徑直接讀 `<userData>`(破壞 zero local/remote branch)。
 
-**Related**：`skills#3`(bridge 顯示)、`skills#6`、`architecture/transport`、`agent-server/providers/{mcp-config,claude/index,copilot/index}.ts`。
+**Related**：`skills#3`（bridge 顯示）、`skills#6`、`architecture/transport`、`agent-server/providers/mcp-config.ts`。
 
 ## mcp#5 — No hot-reload → a per-tab "reconnect to apply" notice on change  ·  [Decision]
 

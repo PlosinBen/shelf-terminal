@@ -39,8 +39,8 @@ related:
 
 ## storage#2 — Notes 走 file storage + auto-GC，不用 base64 inline  ·  [Decision]
 
-**Decision**：使用者貼進 Notes 的圖片存成獨立檔案（`projects/<id>/images/<uuid>.<ext>`），紀錄只保存附件檔名。Renderer 透過 `shelf-image://<projectId>/<filename>` 讀圖。
+**Decision**：使用者貼進 Notes 的圖片存成獨立檔案（`projects/<id>/images/<uuid>.<ext>`），紀錄只保存附件檔名。Renderer 透過 `notes.readImage(projectId, filename)` 取得 bytes，並在 `NoteImage` 建立及回收 Blob URL。
 
-**Reason**：附件獨立存放能保持筆記本文精簡，也讓專案的圖片透過同一個受限 protocol 提供。
+**Reason**：附件獨立存放能保持筆記本文精簡。Main 透過共用圖片讀取入口處理儲存路徑。
 
 **Mechanism**：Notes 更新或刪除後，`garbageCollectImages` 從 repository 查閱該 Project 的使用者紀錄，包括既有 Markdown 筆記，刪除未被引用的圖片。掃描失敗時停止 GC，避免把讀不到的引用當成不存在。Renderer 貼圖先經 `notes:save-image` 儲存，隨後把檔名寫入筆記。

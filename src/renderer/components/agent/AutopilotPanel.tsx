@@ -3,7 +3,7 @@ import { DELEGATION as D, sameAgentView, type DelegationSnapshot } from '@shared
 import { AUTOPILOT as A, grantsSchema, type AutopilotParent, type AutopilotPermissions, type TaskControl } from '@shared/autopilot';
 import { useDelegations, setTaskError } from '../../delegationStore';
 import { emitAgent } from '../../events';
-import { GearIcon } from '../icons';
+import { GearIcon, PauseIcon, PlayIcon } from '../icons';
 import { AutopilotGrants } from './AutopilotGrants';
 
 function WorkerRow({ entry, busy, reportsOnly = false }: { entry: DelegationSnapshot; busy: boolean; reportsOnly?: boolean }) {
@@ -61,6 +61,7 @@ export function AutopilotPanel({ owner, compact }: { owner: AutopilotParent; com
   const [saving, setSaving] = useState(false);
   const key = JSON.stringify([owner.parent.projectId, owner.parent.agentViewId]);
   const paused = owner.reportState === A.REPORT_STATE.PAUSED;
+  const reportAction = paused ? 'Resume reports' : 'Pause reports';
   const gear = useRef<HTMLButtonElement>(null);
   const editor = useId();
   const close = () => { setDraft(null); gear.current?.focus(); };
@@ -73,18 +74,25 @@ export function AutopilotPanel({ owner, compact }: { owner: AutopilotParent; com
   }
   if (compact && !awaiting.length && !visible.length) return null;
   return <section className="autopilot-panel" aria-label="Autopilot">
-    {!compact && <header className="autopilot-toolbar"><strong>Autopilot</strong><button className="delegation-button autopilot-delivery" disabled={saving}
-        onClick={() => void control({ kind: paused ? A.CONTROL.RESUME_DELIVERY : A.CONTROL.PAUSE_DELIVERY, parent: owner.parent })}>{paused ? 'Resume reports' : 'Pause reports'}</button>
-      {paused && <span>Reports paused</span>}
-      {owner.reportState === A.REPORT_STATE.WAITING && <span title="Reports resume after 10 continuous seconds of idle time">Waiting for idle</span>}
+    {!compact && <header className="autopilot-toolbar">
+      <span className="autopilot-heading"><strong>Autopilot</strong>
+        {paused && <span>Reports paused</span>}
+        {owner.reportState === A.REPORT_STATE.WAITING && <span title="Reports resume after 10 continuous seconds of idle time">Waiting for idle</span>}
+      </span>
       <small className="autopilot-facts">
         <span>Fast-forward merge <b>{owner.grants.merge ? owner.grants.target : 'Off'}</b></span>
         <span>Worktree cleanup <b>{owner.grants.close ? 'On · ' + owner.grants.target : 'Off'}</b></span>
       </small>
-      <span className="autopilot-tools"><span>{count} {count === 1 ? 'worker' : 'workers'}</span>
-      <span className="autopilot-gear"><button ref={gear} className="autopilot-row-action" aria-label="Autopilot permissions" aria-controls={editor} aria-expanded={!!draft} disabled={saving}
-        onClick={() => { setTaskError(key); if (draft) close(); else setDraft(owner.grants); }}><GearIcon size={16} /></button>
-        {!draft && <span role="tooltip">Autopilot permissions</span>}</span></span>
+      <span className="autopilot-tools">
+        <span className="autopilot-tool"><button ref={gear} className="autopilot-row-action" aria-label="Autopilot permissions" aria-controls={editor} aria-expanded={!!draft} disabled={saving}
+          onClick={() => { setTaskError(key); if (draft) close(); else setDraft(owner.grants); }}><GearIcon size={16} /></button>
+          {!draft && <span role="tooltip">Autopilot permissions</span>}</span>
+        <span className="autopilot-tool"><button className="autopilot-row-action" aria-label={reportAction} aria-disabled={saving}
+          onClick={() => { if (!saving) void control({ kind: paused ? A.CONTROL.RESUME_DELIVERY : A.CONTROL.PAUSE_DELIVERY, parent: owner.parent }); }}>
+          {paused ? <PlayIcon size={16} /> : <PauseIcon size={16} />}
+        </button><span role="tooltip">{reportAction}</span></span>
+        <span>{count} {count === 1 ? 'worker' : 'workers'}</span>
+      </span>
     </header>}
     {taskErrors[key] && <div className="delegation-error" role="alert">{taskErrors[key]}</div>}
     {!compact && <div id={editor} hidden={!draft}>{draft && <form className="autopilot-editor" onSubmit={e => { e.preventDefault(); if (grantsSchema.safeParse(draft).success) void control({ kind: A.CONTROL.PERMISSIONS, parent: owner.parent, grants: draft }); }}>

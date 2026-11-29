@@ -65,7 +65,7 @@ title: shelf-terminal — Intent → File Index
 | Per-project storage 共用層 | `project-storage.ts` | `projectDir`/`ensureProjectDir`/`removeProjectStorage` — per-project 檔案統一在 `<userData>/projects/<id>/` |
 | 啟動 migration | `migrations/migrate-pm-notes.ts` | 啟動時 idempotent 把舊 `pm-notes/<id>.md` 搬到 `projects/<id>/pm-note.md` |
 | Notes 存取 | `notes-store.ts` | 使用者筆記操作與圖片存檔／GC |
-| Notes 圖片自訂 protocol | `notes-protocol.ts` | 註冊 `shelf-image://` scheme 給 renderer 載 note 圖片 |
+| Notes 圖片讀取 | `ipc/notes.ts` + `notes-store.ts` | 透過 `notes:read-image` 讀取指定 project 的圖片 bytes |
 | Web session（cookie jar + agent web.fetch） | `web-session.ts` | `getWebSession()`（`persist:web` 單例）+ `webFetch()`（騎 cookie 回原始回應）+ `listSessions`/`deleteSession` |
 | Web session 純 helper | `web-session-helpers.ts` | `parseHttpOrigin()`：`new URL()` 防偽解析 origin + tldts 取 registrable domain（grant key / 提示顯示） |
 | Web.fetch grant 持久化 | `web-grants.ts` | per-`(projectId, origin)` grant CRUD（`projects/<id>/web-grants.json`）+ `listAllGrants` |
@@ -103,7 +103,7 @@ title: shelf-terminal — Intent → File Index
 | Docker | `docker.ts` | Docker exec connector |
 | 單元測試 | `connector.test.ts` | available() / buildSpawnConfig() 等測試 |
 
-## Worktree lifecycle (src/main/worktree/)
+## Worktree lifecycle (src/main/)
 
 | Intent | File | Role |
 |--------|------|------|
@@ -143,7 +143,7 @@ title: shelf-terminal — Intent → File Index
 | Intent | File | Role |
 |--------|------|------|
 | Role-split entry point | `index.ts` | 薄 entrypoint：讀 `--role`，dynamic-import `./exec`（預設）或 `./dispatcher`。lazy import → dispatcher role 永不載入 provider/SDK（保持 thin） |
-| Execution proc（per session） | `exec.ts` | 原 agent-server 主體：stdin/stdout JSON line protocol + dispatch to Claude/Copilot + context persistence。在 dispatcher 下以 `--sid` spawn，outbound 全蓋自己的 `sid`；含 model-cache client（cache_get/put 側通道） |
+| Execution proc（per session） | `exec.ts` | stdin/stdout JSON line protocol、provider dispatch 與 context persistence。在 dispatcher 下以 `--sid` 啟動並標記 outbound 訊息。包含 model-cache client（cache_get/put 側通道） |
 | Independent session config control | `session-config-control.ts` + `../src/shared/agent-config-control.ts` | 控制請求／結果契約、確認 timeout 與不確定結果的安全屏障 |
 | 共通輸入 prompt 準備 | `input-prompt.ts` | 指令判讀正規化與每訊息回覆指示轉換，保留原始 Message |
 | 主機 dispatcher（per host broker） | `dispatcher.ts` | 薄 per-host broker：`sid` 路由/relay（串流 opaque pass-through，只 peek pong/cache_）、open/close_session、兩層 health 的 inner-ping、supervisor（exec 死→reconnect + backoff）、per-host model cache 側通道。**不 import provider/SDK** |
@@ -355,7 +355,7 @@ title: shelf-terminal — Intent → File Index
 | `dev` | 開發模式（NODE_ENV=development，userData 加 `-dev` 後綴隔離） |
 | `build` | Vite build + agent-server esbuild bundle，產出 `dist/` |
 | `typecheck` | `tsc --noEmit` 型別檢查 |
-| `test` | 跑全部測試（typecheck → unit → e2e → docker → ssh） |
+| `test` | 依序執行 check（lint、typecheck）、unit、e2e、docker、ssh。其他專用入口需個別執行 |
 | `test:unit` | vitest 單元測試 |
 | `test:memory-host` | 真實 host process-memory adapter integration（macOS/Linux ps；Windows PowerShell/CIM） |
 | `test:e2e` | Playwright E2E 測試（自動 build，NODE_ENV=test 隔離 userData；解除繼承的 `ELECTRON_RUN_AS_NODE`，見 `deployment#6`） |

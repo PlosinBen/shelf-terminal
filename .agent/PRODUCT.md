@@ -14,7 +14,7 @@
 | 層級 | 功能 | 定位 |
 |------|------|------|
 | **核心** | Project-based tab/session 管理、跨環境 terminal (local/SSH/Docker/WSL) | Shelf 的存在理由 |
-| **附加** | Agent view (Claude / Copilot)、PM Agent、Notes、DevTools、Worktree、Telegram bridge | 順手加上去的工作流增強 |
+| **附加** | Agent view (Claude / Copilot / Codex / Antigravity)、PM Agent、Notes、DevTools、Worktree、Telegram bridge | 順手加上去的工作流增強 |
 
 判斷某個新 feature 該不該做時，先問「這是在加強 terminal 集中管理嗎？
 還是在偏離核心？」
@@ -46,14 +46,14 @@
 ## 4. 使用者環境零依賴（長期目標）
 
 裝 Shelf installer 就能用，不要求使用者額外裝 Node / Python / CLI
-工具。例外只有 provider auth（要使用者自己登入 Claude / GitHub）。
+工具。Provider 登入仍由使用者依各 provider 的流程完成。
 
 新依賴進 codebase 之前先問「使用者需不需要為這個東西多裝什麼？」
 如果是，預設要 bundle / 自帶 / lazy download，不要丟給使用者。
 
 ## 5. 原生的歸原生，Shelf 的歸 Shelf
 
-Claude / Copilot **原生支援**的能力（project-level skills、MCP discovery、
+各 provider **原生支援**的能力（project-level skills、MCP discovery、
 instruction files、slash…），Shelf 預設**盡量打開、照原生行為走**，讓「用
 原生 CLI」和「用 Shelf agent view」體驗一致、甚至更好，不給降級體驗。連帶
 行為（如 project 的 MCP 自動載入）是 native parity 的一部分、不是 bug。
@@ -62,8 +62,8 @@ instruction files、slash…），Shelf 預設**盡量打開、照原生行為�
 
 | 層級 | 由誰定義 | 出問題查 |
 |------|----------|----------|
-| **Project 層**（`.claude/`、`.agents/`、`.mcp.json`…） | **官方**（Claude / Copilot） | 官方 docs / 行為 |
-| **App 層**（跨 project、跨兩家的 skill / MCP…） | **Shelf** | Shelf |
+| **Project 層**（`.claude/`、`.agents/`、`.mcp.json`…） | **各 provider 官方** | 官方 docs / 行為 |
+| **App 層**（跨 project、跨 provider 的 skill / MCP…） | **Shelf** | Shelf |
 
 **Shelf 不介入 project 層的機制**：硬去改寫/橋接官方的 project-level 行為
 （例：把 `.claude/skills` 餵給 copilot 做「跨兩家共用」），等於把官方的責任

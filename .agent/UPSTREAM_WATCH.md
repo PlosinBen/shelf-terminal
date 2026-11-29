@@ -48,6 +48,7 @@ release/source link，附 `TRACKER: no exact public tracker`；每次回檢先�
 - [Google AI Developers Forum：agy acp 帳號額度與重設時間](https://discuss.ai.google.dev/t/acp-clients-cant-show-remaining-quota-without-breaking-the-terms/206161) — Shelf 的 Antigravity 狀態列缺少模型群組的五小時／每週剩餘比例與重設時間。現行 ACP `usage_update` 用於對話 context。TRACKER: no exact public tracker（已有直接對應的論壇提問，待官方 issue／PR）。WHEN AVAILABLE: 以已登入的 pinned `agy acp` 確認同帳號、同模型群組的額度窗口，和終端 `/usage` 對照剩餘比例與重設時間；接入 Shelf 狀態列並驗收後移除。
   - **上游回查 2026-11-29**：11-27 的論壇提問直接描述 CLI 的 ACP 模式缺少額度讀取途徑。[#1045](https://github.com/google-antigravity/antigravity-cli/issues/1045) 仍 open，原票針對 IDE 發布的 `agy_acp_server`，僅供對照。[Google CLI 額度文件](https://antigravity.google/docs/cli/commands/usage)
   - **本地證據 2026-11-29**：已核對 Shelf 的 ACP translator；本輪未在已登入的 1.5.20 session 實測 quota。狀態：等待可供 ACP client 使用的官方介面。
+  - **現行決策**：個人方案維持官方 `agy acp`。Shelf 不以 `agy -p` 執行 `/usage` 代查。終端 `/usage` 由使用者操作，作為日後官方 ACP 額度介面驗收的對照。見 [agent-providers#61](context/agent-providers.md#agent-providers61)。
 
 - [xtermjs/xterm.js #5734](https://github.com/xtermjs/xterm.js/issues/5734) / [修復 PR #5759](https://github.com/xtermjs/xterm.js/pull/5759) — Windows 中文 IME 候選框在 terminal 顯示 placeholder/hint 時可能定位到提示文字尾端。上游已合併修復，issue milestone 為 7.0.0；Shelf 使用 `@xterm/xterm` 6.0.0，沒有自家 workaround。STANCE: 等包含修復的 stable 版本，不將 milestone 或 beta 視為已交付。WHEN RELEASED: 核對正式版包含修復、評估相容性並升級，在 Windows 中文 IME 與 placeholder/hint 情境驗證定位，再移除此條。
   - **回查／驗證**：上游回查：2026-11-24；修復已合併、milestone 7.0.0，npm stable 仍為 6.0.0。本地驗證：本輪未測 Windows IME。狀態：等待含修復的正式版。
