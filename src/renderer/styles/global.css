@@ -3971,10 +3971,19 @@ button {
   to { transform: rotate(360deg); }
 }
 
-/* Not-ready overlay — covers the agent pane while starting (init / reconnect),
-   init failed, or connection dead. Scoped to the pane (absolute inside
-   .agent-view), dim + blur so the conversation behind stays readable while the
-   pane is clearly unusable. */
+/* Initialization overlay and inline dispatcher recovery. */
+.agent-connection-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-secondary);
+  color: var(--agent-warning);
+  overflow-wrap: anywhere;
+}
+
 .agent-conn-overlay {
   position: absolute;
   inset: 0;

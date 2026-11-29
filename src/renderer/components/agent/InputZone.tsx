@@ -20,6 +20,7 @@ import { CONFIG_CONTROL as CC } from '@shared/agent-config-control';
 import { SlashMenu } from './SlashMenu';
 import { AttachmentChips } from './AttachmentChips';
 import { useDelegations } from '../../delegationStore';
+import { isAgentSendBlockedByConnection } from '../../agent-connection-recovery';
 
 function imageExtFromMime(mimeType: string): string {
   switch (mimeType.toLowerCase()) {
@@ -113,7 +114,8 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
   const delegation = useDelegations().entries.find(entry => !entry.autopilot?.ended && entry.spike.tabId === tabId);
   const delegationLocked = !!delegation && !delegation.intervening;
   const tab = useAgentTab(tabId);
-  const { settings, chatStage } = useStore();
+  const hidden = !!tab?.authRequired;
+  const { settings, chatStage, connectionHealth } = useStore();
 
   const isExecutionActive = tab?.isExecutionActive ?? false;
   const pendingCount = tab?.pendingSends.length ?? 0;
@@ -124,13 +126,8 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
   // Copilot ACP and Codex app-server can keep provider-side work alive after the
   // display correctly returns to idle. Keep double-Esc available so their
   // backends can force-close the provider process when no active turn remains.
-  const stopEligible = busy || tab?.provider === COPILOT_PROVIDER || tab?.provider === CODEX_PROVIDER;
-  // Init readiness gate. The agent is usable only once the backend reports
-  // init 'ready' (capabilities gathered). While 'starting' — or 'failed' (e.g.
-  // the caps RPC timed out, meaning the SDK/CLI link is unhealthy) — the input
-  // is locked: no send is emitted and nothing is queued (a queued send implies
-  // eventual delivery we can't promise before init succeeds). 'failed' surfaces
-  // the Retry affordance in the message list above. See agent-config-flow.
+  const stopEligible = !hidden && !tab?.recoveringConnection && connectionHealth[tabId]?.state !== 'dead'
+    && (busy || tab?.provider === COPILOT_PROVIDER || tab?.provider === CODEX_PROVIDER);
   const initStatus = tab?.initStatus ?? 'starting';
   const initReady = initStatus === 'ready';
   const capabilities = tab?.capabilities ?? null;
@@ -166,10 +163,10 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
   // rAF defers past the layout pass so the textarea is in the visible
   // DOM (parent flipped from display:none).
   useEffect(() => {
-    if (!visible) return;
+    if (!visible || hidden) return;
     const id = requestAnimationFrame(() => inputRef.current?.focus());
     return () => cancelAnimationFrame(id);
-  }, [visible]);
+  }, [visible, hidden]);
 
   // Attachment paste / drop. Hosted on the AgentView root so paste
   // anywhere in the chat area is captured (not just inside the
@@ -203,14 +200,14 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
         ]);
       }
     },
-  });
+  }, !hidden);
 
   // Consume Notes' "Send to Chat" payload. Single-slot stage —
   // clearing on consumption prevents other agent tabs in the same
   // project from re-applying. Append to current input (preserve
   // typing) + append images to pendingImages.
   useEffect(() => {
-    if (!visible || !chatStage) return;
+    if (!visible || hidden || !chatStage) return;
     if (chatStage.projectId !== projectId) return;
     const incoming = chatStage;
     setInput((prev) => {
@@ -227,7 +224,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
     }
     setChatStage(null);
     requestAnimationFrame(() => inputRef.current?.focus());
-  }, [visible, chatStage, projectId, connection, cwd]);
+  }, [visible, hidden, chatStage, projectId, connection, cwd]);
 
   // ESC pending reset when stopping is no longer eligible. Copilot stays eligible
   // while visually idle because ACP work may outlive prompt settlement.
@@ -251,9 +248,8 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
   const handleSend = useCallback(() => {
     const text = input;
     if (!text.trim() && pendingFiles.length === 0 && pendingImages.length === 0) return;
-    // Locked until init 'ready' — don't emit, don't queue. Belt-and-suspenders:
-    // the textarea is also disabled when !initReady, so Enter can't reach here.
-    if (!initReady || delegationLocked) return;
+    // Check the live connection before clearing the draft or queuing a send.
+    if (!initReady || delegationLocked || hidden || isAgentSendBlockedByConnection(tabId)) return;
     if (stagingImages) return;
 
     // Inline picker shortcut: `/model` / `/effort` / `/permission` without
@@ -308,7 +304,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
       inputMessage: message,
       ...(commandSelection ? { commandSelection } : {}),
     });
-  }, [tabId, input, pendingFiles, pendingImages, stagingImages, initReady, delegationLocked, capabilities, tab?.selectedSkillCommand]);
+  }, [tabId, input, pendingFiles, pendingImages, stagingImages, initReady, delegationLocked, hidden, capabilities, tab?.selectedSkillCommand]);
 
   const handleStop = useCallback(() => {
     // ESC-twice (stop) means "abort this execution AND drop everything I queued up
@@ -359,6 +355,11 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
 
     if (e.key !== 'Escape') clearEscPending();
 
+    if (isAgentSendBlockedByConnection(tabId) && (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey))) {
+      if (e.key === 'Enter') e.preventDefault();
+      return;
+    }
+
     if (showSlashMenu && filteredCommands.length > 0) {
       if (e.key === 'ArrowDown') { e.preventDefault(); setSlashSelection((s) => Math.min(s + 1, filteredCommands.length - 1)); return; }
       if (e.key === 'ArrowUp') { e.preventDefault(); setSlashSelection((s) => Math.max(s - 1, 0)); return; }
@@ -398,7 +399,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
   };
 
   return (
-    <div className="agent-input-area">
+    <div className="agent-input-area" style={hidden ? { display: 'none' } : undefined}>
       {tab?.skillCommandMenu?.error && <div className="agent-command-error" role="status">App commands unavailable: {tab.skillCommandMenu.error}</div>}
       {showSlashMenu && filteredCommands.length > 0 && (
         <SlashMenu
@@ -424,10 +425,10 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
           value={input}
           onChange={handleInputChange}
           onKeyDown={handleKeyDown}
-          disabled={!initReady}
+          disabled={!initReady && !tab?.recoveringConnection}
           readOnly={delegationLocked}
           placeholder={
-            delegationLocked ? 'Delegation active — use Intervene to send a message' : initReady
+            delegationLocked ? 'Delegation active — use Intervene to send a message' : initReady || tab?.recoveringConnection
               ? 'Ask something...'
               : initStatus === 'failed'
                 ? 'Agent unavailable — retry to reconnect'

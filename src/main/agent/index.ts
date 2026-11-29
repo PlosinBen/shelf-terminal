@@ -595,7 +595,9 @@ async function startSession(
   validateViewBinding(project, sessionId, provider, tabId, sessions.values());
   if (!project || !sessionId || !sameProjectTarget(project, { cwd, connection })) throw new Error(`Agent Project target mismatch projectId=${projectId}`);
   const previous = sessions.get(tabId);
-  if (previous && opts?.retry === true && (!previous.ready || previous.connectionDead)) {
+  if (previous && opts?.retry === true) {
+    // Explicit retry replaces the session even if heartbeat recovered or a
+    // provider configuration became uncertain while transport stayed healthy.
     destroySession(tabId, true);
   } else if (previous) {
     log.debug('agent', `[agent:${formatTabLogId(tabId)}] init ignored: session already live`);

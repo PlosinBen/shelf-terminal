@@ -1,5 +1,6 @@
 import { FAKE_RETIRED_MODEL } from '../agent-server/providers/fake/test-env';
 import { PROJECT_MUTATION } from '../src/shared/project-mutations';
+import { IPC } from '../src/shared/ipc-channels';
 import { test, expect, openAgentTab, sendAgentPrompt } from './helpers';
 import type { Page } from '@playwright/test';
 
@@ -10,7 +11,7 @@ import type { Page } from '@playwright/test';
  * timeout / SDK-link failure — init lands 'failed', and the textarea must be
  * locked (disabled, no send, no queued chip) with the recovery overlay shown
  * instead (a pane-scoped, dim+blur overlay with a centered Retry — see
- * ConnectionOverlay; unifies init-failed + connection-dead recovery).
+ * ConnectionOverlay).
  *
  * A caps failure is deliberately NOT recoverable by "just send anyway": a
  * timeout means the shared agent-server ↔ CLI link is unhealthy, so pretending
@@ -43,6 +44,86 @@ async function saveAgentDefault(page: Page) {
 
 test.describe('agent init-readiness gate', () => {
   test.use({ homeProjectDirectories: false });
+  test.describe('dispatcher reconnect', () => {
+    test.use({ capsDelayMs: 2500 });
+
+    test('preserves an editable draft and sends it only on manual submission after reconnect', async ({ shelfApp: { app, page } }) => {
+      await setupProject(page);
+      await app.evaluate(({ ipcMain }, channel) => {
+        const original = (ipcMain as any)._invokeHandlers.get(channel);
+        Object.assign(globalThis, { draftSendCalls: [] });
+        ipcMain.removeHandler(channel);
+        ipcMain.handle(channel, (event, payload) => {
+          (globalThis as any).draftSendCalls.push(payload);
+          return original(event, payload);
+        });
+      }, IPC.AGENT_SEND);
+      await openAgentTab(page);
+      const pane = page.locator('.agent-view:visible');
+      const input = pane.locator('.agent-textarea');
+      const alert = pane.locator('.agent-connection-banner').and(pane.getByRole('alert'));
+      const attachment = pane.locator('.agent-attachment-chip');
+      const calls = () => app.evaluate(() => (globalThis as any).draftSendCalls);
+      await expect(input).toBeEnabled({ timeout: 10_000 });
+      await input.fill('text:draft');
+      await input.evaluate(target => {
+        const transfer = new DataTransfer();
+        transfer.items.add(new File(['draft attachment'], 'draft.txt', { type: 'text/plain' }));
+        target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
+      });
+      await expect(attachment).toContainText('draft.txt');
+      await input.press('End');
+      await app.evaluate(() => {
+        const dispatchers = (process as any)._getActiveHandles().filter(
+          (handle: any) => handle.spawnargs?.includes('--role=dispatcher'),
+        );
+        if (dispatchers.length !== 1 || !dispatchers[0].kill('SIGKILL')) {
+          throw new Error(`Could not end the fixture dispatcher (found ${dispatchers.length})`);
+        }
+      });
+
+      await expect(alert).toContainText('Connection lost');
+      await expect(input).toBeFocused();
+      await expect(input).toHaveJSProperty('selectionStart', 'text:draft'.length);
+      await input.press('Enter');
+      await expect(input).toHaveValue('text:draft');
+      await input.click();
+      await input.press('End');
+      await input.pressSequentially(' kept');
+      await expect(input).toBeFocused();
+      await expect(input).toHaveValue('text:draft kept');
+      expect(await calls()).toEqual([]);
+
+      await alert.getByRole('button', { name: 'Reconnect', exact: true }).click();
+      await expect(alert).toContainText('Reconnecting');
+      await expect(input).toHaveJSProperty('selectionStart', 'text:draft kept'.length);
+      await input.click();
+      await expect(input).toBeFocused();
+      await input.press('End');
+      await input.pressSequentially(' edited');
+      await input.press('Enter');
+      await expect(alert).toContainText('Reconnecting');
+      await expect(input).toHaveValue('text:draft kept edited');
+      await expect(attachment).toContainText('draft.txt');
+      await expect(pane.locator('.agent-msg-queued')).toHaveCount(0);
+      expect(await calls()).toEqual([]);
+
+      await expect(alert).toHaveCount(0, { timeout: 15_000 });
+      await expect(input).toHaveValue('text:draft kept edited');
+      await expect(attachment).toContainText('draft.txt');
+      expect(await calls()).toEqual([]);
+      await input.press('Enter');
+      await expect(pane.locator('.agent-msg-reply', { hasText: 'draft kept edited' })).toHaveCount(1);
+      expect(await calls()).toEqual([expect.objectContaining({
+        inputMessage: expect.objectContaining({
+          content: 'text:draft kept edited',
+          attachments: [expect.objectContaining({ name: 'draft.txt' })],
+        }),
+      })]);
+      await expect(input).toHaveValue('');
+      await expect(attachment).toHaveCount(0);
+    });
+  });
   test.describe('unavailable saved model recovery', () => {
     test.use({ nativePermissions: true });
 
@@ -180,6 +261,7 @@ test.describe('agent init-readiness gate', () => {
       // delay lands in 'checking-auth'), so match any not-ready phase text.
       const overlay = page.locator('.agent-conn-overlay');
       await expect(overlay).toBeVisible({ timeout: 5_000 });
+      await expect(overlay).toHaveRole('status');
       await expect(overlay).toContainText(/Starting agent|Deploying runtime|Connecting|Checking sign-in/);
       await expect(overlay.locator('.agent-loading-spinner')).toBeVisible();
       const statusText = overlay.locator('.agent-loading-text');

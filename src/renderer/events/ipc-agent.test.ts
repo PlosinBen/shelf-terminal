@@ -1,4 +1,5 @@
-import { setSkillCommandMenu } from '../agentTabStore';
+import { peekAgentTab, setSkillCommandMenu, type AgentTabState } from '../agentTabStore';
+import { clearConnectionHealth, setConnectionHealth } from '../store-projects';
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import { bindAgentIPCGroup } from './ipc-agent';
 import { onAgent, emitAgent } from './types';
@@ -7,7 +8,7 @@ import { SHELF_MCP, SHELF_MCP_STATE, SHELF_MCP_FAILURE } from '../../shared/shel
 import { beginPendingCancel, finishPendingCancel, cancelPendingSend } from '../agentTabStore';
 import { QUEUE_CANCEL as C } from '../../shared/agent-queue-cancel';
 import { SUBMISSION_ERROR as E, submissionFailed } from '../../shared/agent-submission';
-vi.mock('../agentTabStore', () => ({ setSkillCommandMenu: vi.fn(), cancelPendingSend: vi.fn(), beginPendingCancel: vi.fn(() => true), finishPendingCancel: vi.fn(), beginConfigControl: vi.fn(), updateConfigControl: vi.fn() }));
+vi.mock('../agentTabStore', () => ({ peekAgentTab: vi.fn(), setSkillCommandMenu: vi.fn(), cancelPendingSend: vi.fn(), beginPendingCancel: vi.fn(() => true), finishPendingCancel: vi.fn(), beginConfigControl: vi.fn(), updateConfigControl: vi.fn() }));
 
 // Mock the agent IPC surface. Each on* method stores its callback so
 // tests can fire it synchronously; each outbound method records calls
@@ -203,6 +204,26 @@ describe('bindAgentIPCGroup', () => {
       emitAgent('agent:send', { tabId: 't1', inputMessage });
       const call = mock.calls.find((c) => c.method === 'send');
       expect(call!.args).toEqual(['t1', { inputMessage }]);
+    });
+
+    it('blocks shared sends through dispatcher recovery and leaves other tabs alone', () => {
+      const inputMessage = { msgId: 'draft', source: { kind: 'agent-view' as const }, content: 'hello', attachments: [], replyRequirement: 'none' as const };
+      try {
+        setConnectionHealth('t1', { state: 'dead' });
+        emitAgent('agent:send', { tabId: 't1', inputMessage });
+        setConnectionHealth('t1', { state: 'healthy', rttMs: 0 });
+        vi.mocked(peekAgentTab).mockImplementation(tabId => tabId === 't1'
+          ? { recoveringConnection: true } as AgentTabState : undefined);
+        emitAgent('agent:send', { tabId: 't1', inputMessage });
+        emitAgent('agent:send', { tabId: 't2', inputMessage });
+        expect(mock.calls.filter(call => call.method === 'send').map(call => call.args[0])).toEqual(['t2']);
+        vi.mocked(peekAgentTab).mockReset();
+        emitAgent('agent:send', { tabId: 't1', inputMessage });
+        expect(mock.calls.filter(call => call.method === 'send').map(call => call.args[0])).toEqual(['t2', 't1']);
+      } finally {
+        vi.mocked(peekAgentTab).mockReset();
+        clearConnectionHealth('t1');
+      }
     });
     it('removes a rejected optimistic input and shows a visible error instead of leaving a ghost queue chip', async () => {
       vi.spyOn(mock.api, 'send').mockResolvedValueOnce(submissionFailed(E.FORBIDDEN, 'Use Intervene before sending') as any);

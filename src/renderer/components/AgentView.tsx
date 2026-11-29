@@ -47,9 +47,9 @@ interface Props {
  *    before restarting the same session.
  *
  * Everything else lives in the sub-components subscribing to
- * `useAgentTab(tabId)` directly. AuthPane gates the entire chat UI
- * when authRequired is set — early return mirrors the pre-refactor
- * branch so paste / scroll targets don't activate before sign-in.
+ * `useAgentTab(tabId)` directly. AuthPane gates chat during sign-in.
+ * The hidden composer stays mounted so a reconnect that requires sign-in
+ * preserves local text and attachments.
  */
 export function AgentView({ tabId, sessionId, cwd, connection, provider, projectId, visible }: Props) {
   const { projects } = useStore();
@@ -124,27 +124,19 @@ export function AgentView({ tabId, sessionId, cwd, connection, provider, project
     emitAgent('agent:retryInit', { tabId });
   }, [tabId]);
 
-  if (authRequired) {
-    return (
-      <div className="agent-view" ref={rootRef} {...linkSourceAttributes(projectId, tabId)}>
-        <ShelfMcpBanner tabId={tabId} />
-        <DelegationPanel tabId={tabId} projectId={projectId} sessionId={sessionId} />
-        <AuthPane tabId={tabId} />
-      </div>
-    );
-  }
-
   return (
     <div className="agent-view" ref={rootRef} {...linkSourceAttributes(projectId, tabId)}>
       <ShelfMcpBanner tabId={tabId} />
-      <MessageList
-        tabId={tabId}
-        visible={visible}
-      />
-      <DecisionPanel tabId={tabId} />
-      <PlanPanel tabId={tabId} />
-      <BackgroundTasksPanel tabId={tabId} />
+      {!authRequired && (
+        <>
+          <MessageList tabId={tabId} visible={visible} />
+          <DecisionPanel tabId={tabId} />
+          <PlanPanel tabId={tabId} />
+          <BackgroundTasksPanel tabId={tabId} />
+        </>
+      )}
       <DelegationPanel tabId={tabId} projectId={projectId} sessionId={sessionId} />
+      {authRequired ? <AuthPane tabId={tabId} /> : <ConnectionOverlay tabId={tabId} onRetry={handleRetryInit} />}
       <InputZone
         tabId={tabId}
         projectId={projectId}
@@ -153,11 +145,7 @@ export function AgentView({ tabId, sessionId, cwd, connection, provider, project
         visible={visible}
         rootRef={rootRef}
       />
-      <StatusBar
-        tabId={tabId}
-        provider={provider}
-      />
-      <ConnectionOverlay tabId={tabId} onRetry={handleRetryInit} />
+      {!authRequired && <StatusBar tabId={tabId} provider={provider} />}
     </div>
   );
 }

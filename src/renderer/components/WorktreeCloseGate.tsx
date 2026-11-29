@@ -1,4 +1,5 @@
 import { isWorktreeUnavailable } from '@shared/worktree';
+import { isAgentSendBlockedByConnection } from '../agent-connection-recovery';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '@shared/agent-input';
 import { useEffect, useState } from 'react';
 import { projectDisplayLabel, useStore } from '../store';
@@ -121,6 +122,10 @@ export function WorktreeCloseGate() {
 
   const sendToAgent = () => {
     if (!agentTabId || !error) return;
+    if (isAgentSendBlockedByConnection(agentTabId)) {
+      void window.shelfApi.dialog.warn('Cannot send message', 'Reconnect the Agent View and try again.');
+      return;
+    }
     const verb = isAbandon ? 'abandon' : 'finish';
     const text = `The worktree ${verb} failed with this error:\n\n${error}\n\nPlease resolve it here in this worktree, then I'll try again.`;
     const built = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content: text });

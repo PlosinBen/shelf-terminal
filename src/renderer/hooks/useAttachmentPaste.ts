@@ -103,11 +103,13 @@ async function uploadFiles(files: File[], opts: UseAttachmentPasteOpts): Promise
 export function useAttachmentPaste(
   ref: RefObject<HTMLElement | null>,
   opts: UseAttachmentPasteOpts,
+  enabled = true,
 ): void {
   const optsRef = useRef(opts);
   optsRef.current = opts;
 
   useEffect(() => {
+    if (!enabled) return;
     const el = ref.current;
     if (!el) return;
 
@@ -198,5 +200,5 @@ export function useAttachmentPaste(
       el.removeEventListener('dragover', handleDragOver);
       el.removeEventListener('drop', handleDrop);
     };
-  }, [ref]);
+  }, [ref, enabled]);
 }

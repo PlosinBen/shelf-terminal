@@ -1,4 +1,5 @@
 import { AutopilotGrants } from './agent/AutopilotGrants';
+import { isAgentSendBlockedByConnection } from '../agent-connection-recovery';
 import { developmentGrants, grantsSchema, WORKTREE_STARTUP_MESSAGE } from '@shared/autopilot';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '@shared/agent-input';
@@ -391,6 +392,10 @@ export function WorktreeDialog() {
 
   const sendFailureToAgent = () => {
     if (!agentTabId || !failurePrompt) return;
+    if (isAgentSendBlockedByConnection(agentTabId)) {
+      void window.shelfApi.dialog.warn('Cannot send message', 'Reconnect the Agent View and try again.');
+      return;
+    }
     const built = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content: failurePrompt });
     if (!built.ok) { console.error('Worktree input creation failed', built.error); return; }
     enqueuePendingSend(agentTabId, built.message.msgId, failurePrompt, undefined, undefined, built.message);

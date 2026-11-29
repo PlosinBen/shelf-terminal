@@ -441,6 +441,10 @@ export function setTabColor(projectIndex: number, tabIndex: number, color: strin
   }));
 }
 
+export function isAgentConnectionDead(tabId: string): boolean {
+  return connectionHealth[tabId]?.state === 'dead';
+}
+
 export function setConnectionHealth(tabId: string, health: ConnectionHealth) {
   if (connectionHealth[tabId]?.state === health.state && connectionHealth[tabId]?.rttMs === health.rttMs) return;
   connectionHealth = { ...connectionHealth, [tabId]: health };

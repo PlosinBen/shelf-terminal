@@ -36,6 +36,7 @@ import { BackupView } from './components/BackupView';
 import { QuickNoteOverlay } from './components/QuickNoteOverlay';
 import { useKeybindings } from './hooks/useKeybindings';
 import { useStore, setSettings, setUpdateStatus, addTab, addTerminalTabForSource, setActiveTab, removeTab, setSplitTab, clearUnread, setInvalidProjects, setPmActive, setConnectionHealth, setActiveProjectById, getActiveProjectId, getProjectById, getProjectViews, getProjectIndexById, reconcileProjects, listStableProjectViews, showProjectNotice, validateAgentProviderForOpen, projectDisplayLabel, enqueueExternalUrlIntent, removeExternalUrlIntent, beginExternalUrlIntentResolution, setExternalUrlIntentError } from './store';
+import { isAgentConnectionDead } from './store';
 import type { ConnectionHealth } from '@shared/types';
 import { PM_REPLY_SOURCE, SKILLS_PREVIEW_SOURCE, type ExternalUrlIntentDecision, type ExternalUrlIntentInput } from '@shared/external-url-intent';
 import { LINK_OPEN, type LinkOpenInput, type LinkPreviewResult } from '@shared/link-open-intent';
@@ -799,7 +800,10 @@ export function App() {
       tab: peekAgentTab,
       save: (id, mutation) => queueProjectUpdate(id, () => projectCoordinator.save(id, mutation)),
       refresh: () => projectCoordinator.refresh(),
-      status: (tabId, state, error, recovery) => setInitStatus(tabId, state, error ?? null, null, recovery),
+      status: (tabId, state, error, recovery) => {
+        const reconnect = state === 'starting' && peekAgentTab(tabId)?.initStatus === 'ready' && isAgentConnectionDead(tabId);
+        setInitStatus(tabId, state, error ?? null, null, recovery, reconnect);
+      },
       restart: (tabId, tab, project) => {
         setCapabilities(tabId, null);
         emitAgent('agent:init', {

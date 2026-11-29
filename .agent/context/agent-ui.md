@@ -197,32 +197,19 @@ InputZone ──enqueuePendingSend──────▶ agentTabStore (per-tab)
 
 **Fix**：確保 `useStore()` 解構包含所有後續使用的欄位。
 
-## agent-ui#7 — Not-ready overlay：pane-scoped `absolute`（非 `fixed`）、統一 starting / init-failed / health-dead  ·  [Decision]
+## agent-ui#7 — Agent View 初始化及 dispatcher 重連提示 · [Decision]
 
-**Decision**：pane「還沒 ready」的呈現是一個**蓋在 agent pane 上的 dim+blur overlay + 置中 card**（`ConnectionOverlay`），取代原本「list 頂端一小塊 + `dead` 只在 sidebar 亮個點」的易錯過設計。
+首次初始化維持 pane-scoped dim+blur overlay。初始化進行中以 `role="status"` 顯示 spinner 與 `initPhaseLabel` 的階段文字。初始化失敗以 `role="alert"` 顯示原因與 Retry。兩種情況都停用輸入。
 
-**四態統一**：一個 overlay 收編所有 pane 不可用的情況 ——
-- init `starting`（first-open **或** reconnect 中）：spinner + phase 文字（`initPhaseLabel(initPhase)` → Deploying / Connecting / Checking sign-in / Starting；dead+starting 時顯示「Reconnecting…」）。first-open init **也蓋**（不再只是 list 內的輕量 spinner —— 那太隱晦，pane 該明確讀作「還沒好」且 input 明顯被擋）
-- init `failed`（「Failed to start」+ Retry）
-- health `dead`（「Connection lost」+ Reconnect）
+已 ready 的 Agent View 收到 dispatcher health `dead` 時，在輸入區上方顯示 pane-scoped 「Connection lost」alert 與 Reconnect 控制。文字、游標與附件留在原 composer。Reconnect 沿用既有 retry-init 及 project refresh，將恢復狀態記在同一個 tab。新 dispatcher 會在 capability probe 完成前發布 health seed，因此送出要等 health 恢復且 init 回報 ready。重連失敗時保留草稿與重試控制。
 
-guard：只有 `ready` + healthy 才不蓋。phase 文字的單一 source 是 `components/agent/init-phase.ts` 的 `initPhaseLabel`（overlay 用它；MessageList 已無獨立 init-pane）。Retry/Reconnect 走既有 `handleRetryInit`；init ready + health 復原後 overlay **自清**（依賴 reconnect 的 health-seed，見 `connection-health#8` —— 沒 seed 紅燈不清、overlay 不會消失）。
+Enter 在 slash 選單處理前檢查連線。送出路徑在清除草稿、建立 pending 或發送 IPC 前再次檢查。重連完成後由使用者手動送出。重連若需要登入，AuthPane 可暫時接手畫面，composer 保持掛載，登入完成後回到原草稿。
 
 **Init phase ownership**：會回報 deploy / connect / checking-auth phase 的 capability probe 屬於 init / re-init lifecycle；發起它的 workflow 必須對稱送出 terminal `ready` 或 `failed`，不能只把 `initStatus` 推回 `starting`。登入完成後的 re-init 是這類 workflow：成功時先發布 fresh capabilities / auth state 再送 `ready`，probe error 則帶 reason 送 `failed`。
 
 AuthPane 的手動 `checkAuth` 是不同 surface：busy / error 由 AuthPane 自己負責，所以 auth-only probe 從 process setup 到 capability RPC 都必須 phase-silent，不可改動既有 `initStatus`；成功結果仍要經共用 post-auth result path 發布 fresh capabilities，避免 pane 清掉後 models / modes / commands 還停在未登入時的空資料。Renderer-facing check 只需要 boolean，structured capabilities 保留在 main/backend 邊界內。
 
-**為何 `absolute` 不是 `fixed`**：overlay 定位在 agent pane 內（`position:absolute` inside `.agent-view`），**不是** viewport-`fixed`。`fixed` 會蓋住 sidebar 或 split 的**兄弟 pane** —— 一個 pane 斷線不該遮住整個 app 或旁邊還活著的 pane。pane-scoped 讓失敗視覺被關在自己的 pane 裡。
-
-**為何 dim+blur 不是 opaque**：blur 讓對話**仍可讀** —— 斷線**不該藏掉歷史**；使用者要能一邊看之前的內容一邊決定 Retry。
-
-**Do not change casually because**：
-- 別把 overlay 改成 `fixed` —— 會蓋住 sidebar / sibling split pane（一個 pane 的失敗不該波及全 app）。
-- 別把四態拆回各自的小 affordance —— 統一一個 overlay 才不會像舊版那樣被錯過（first-open starting 曾經只有 list 內 spinner，太隱晦）。
-- 別把 overlay 改成 opaque / 藏掉對話 —— 斷線 / reconnect 時歷史仍要可讀。
-- 別從 AuthPane 的 auth-only Retry 呼叫會回報 init phase 的 probe；若 workflow 會回報 phase，就必須同時擁有 terminal `ready` / `failed`。
-
-**Related**：`connection-health#8`（reconnect health-seed —— overlay 自清的前提）、`connection-health#7`（兩層 health / reconnect 的失敗來源）、`architecture/agent-dispatch`、`src/renderer/components/agent/ConnectionOverlay.tsx`。
+**Related**：[connection-health#8](connection-health.md)、[Agent Dispatch](../architecture/agent-dispatch.md)、[ConnectionOverlay](../../src/renderer/components/agent/ConnectionOverlay.tsx)。
 
 ## agent-ui#8 — Agent tab store 生命週期跟 logical tab，不跟 component mount  ·  [Decision]
 

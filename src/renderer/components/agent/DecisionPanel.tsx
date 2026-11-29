@@ -1,4 +1,5 @@
 import React from 'react';
+import { isAgentSendBlockedByConnection } from '../../agent-connection-recovery';
 import { CONFIG_CONTROL as CC } from '@shared/agent-config-control';
 import { createAgentInputMessage, AGENT_INPUT_SOURCE } from '@shared/agent-input';
 import { SelectionPanel } from '../SelectionPanel';
@@ -130,6 +131,7 @@ export function DecisionPanel({ tabId }: Props) {
         initialSelected={Math.max(0, options.findIndex((o) => o.value === current))}
         cancellable
         onSelect={(value) => {
+          if (isAgentSendBlockedByConnection(tabId)) return;
           // Provider confirmation, never selection intent, changes displayed prefs.
           if (localPicker.origin === CC.ORIGIN.STATUS_BAR) {
             emitAgent(CC.EVENT, { tabId, key, value });

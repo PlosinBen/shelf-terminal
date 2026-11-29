@@ -7,6 +7,7 @@ import { SHELF_MCP } from '../../shared/shelf-mcp';
 import { beginPendingCancel, finishPendingCancel, cancelPendingSend } from '../agentTabStore';
 import { QUEUE_CANCEL as C } from '../../shared/agent-queue-cancel';
 import { isSubmissionUncertain, SUBMISSION_ERROR as E, type SubmissionError } from '../../shared/agent-submission';
+import { isAgentSendBlockedByConnection } from '../agent-connection-recovery';
 
 // Single global binder that wires window.shelfApi.agent.* IPC ↔ typed
 // agent event bus. Caller (App.tsx mount) gets a cleanup function that
@@ -41,6 +42,7 @@ export function bindAgentIPCGroup(): () => void {
   const offSkills = window.shelfApi.skills.onChanged(() => { for (const tabId of commandTabs) refreshCommands(tabId); });
   const offConfigProgress = api.onConfigControl((tabId, update) => updateConfigControl(tabId, update));
   const offConfigure = onAgent(CC.EVENT, ({ tabId, key, value }) => {
+    if (isAgentSendBlockedByConnection(tabId)) return;
     const request = beginConfigControl(tabId, { key, value });
     if (!request) return;
     void api.configure(tabId, request).then(result => updateConfigControl(tabId, result)).catch(error => {
@@ -100,6 +102,7 @@ export function bindAgentIPCGroup(): () => void {
     api.init(tabId, cwd, connection, provider, sessionId, opts);
   });
   const offSendEvt = onAgent('agent:send', ({ tabId, ...input }) => {
+    if (isAgentSendBlockedByConnection(tabId)) return;
     const failed = (error: SubmissionError) => {
       console.error('Agent input submission failed', { tabId, msgId: input.inputMessage?.msgId, error });
       if (input.inputMessage && !isSubmissionUncertain(error) && error.code !== E.DUPLICATE) cancelPendingSend(tabId, input.inputMessage.msgId);

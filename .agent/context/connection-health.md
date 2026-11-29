@@ -136,7 +136,9 @@ related:
 
 **Root cause**：health model 是「**沒 entry = healthy**」，且 heartbeat **只在「從 healthy 變壞」時 emit `onHealth`**。一條剛 reconnect 的連線因此**從沒推過 'healthy'** → 之前在崩潰時被標 'dead' 的 tab 就永遠停在紅色，即使 re-init 已成功。
 
-**Fix**：`DispatcherConnection.openSession` 在（re)connect 時，用 tracker 當下（樂觀 healthy）的讀數 **seed 該 session 的 `onHealth`**，主動推一次 'healthy' 把陳舊紅燈清掉。（per-session 直連 fallback 有同樣的潛在形狀，但 store 預設值遮住了它，範圍最小化不動它。）此 seed 是 recovery overlay 能自清的前提（見 `agent-ui#7`）。
+**Fix**：`DispatcherConnection.openSession` 在（re)connect 時，用 tracker 當下（樂觀 healthy）的讀數 **seed 該 session 的 `onHealth`**，主動推一次 'healthy' 把陳舊紅燈清掉。（per-session 直連 fallback 有同樣的潛在形狀，但 store 預設值遮住了它，範圍最小化不動它。）此 seed 會先清除舊的 dead 狀態。Agent View 額外等待 init 回報 ready 才解除重連提示及送出限制（見 `agent-ui#7`）。
+
+使用者已要求 Retry 時，即使 heartbeat 在 project refresh 期間回到 healthy，main 仍會替換該 View 的 runtime session 並回報初始化結果。此路徑也支援 transport 仍 healthy 但 provider 設定未確認的重連。
 
 **Dispatcher death = host-level disconnect（非新失敗模式）**：dispatcher 崩潰**不是**嚇人的新 blast radius —— 它退回**既有的 disconnected 狀態**，只是粒度更粗（該 host 所有 session 一起 disconnect，對共用一條連線的 session 是正確的）。**不自動復原**（設計如此：遠端沒有東西 supervise dispatcher，它本就隨 owning app 的 channel 而生滅，見 `architecture/agent-dispatch`）→ 使用者按 **Retry**（或開一個 tab）就 spawn 全新的。Retry-not-auto 是刻意的，對齊今日 per-session 崩潰的 UX。
 
@@ -144,4 +146,4 @@ related:
 - 別移除 reconnect 的 health-seed —— 少了它，成功重連後紅燈永不清（heartbeat 不會為「沒變壞」補發 healthy）。
 - 別給 dispatcher 加 daemon self-respawn —— 遠端無人 supervise 它，death=host disconnect 是**既有**可復原狀態，Retry 即重生；自動重生只會多一層無人看管的生命週期。
 
-**Related**：`connection-health#7`（兩層 health + reconnect）、`agent-ui#7`（recovery overlay 靠此 seed 自清）、`src/main/agent/dispatcher-connection.ts`。
+**Related**：`connection-health#7`（兩層 health + reconnect）、`agent-ui#7`（已 ready pane 的重連提示與送出限制）、`src/main/agent/dispatcher-connection.ts`。

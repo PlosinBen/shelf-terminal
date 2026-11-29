@@ -139,6 +139,7 @@ export interface AgentTabState {
 
   // init
   initStatus: 'starting' | 'ready' | 'failed';
+  recoveringConnection: boolean;
   // Sub-phase shown only while initStatus==='starting' (display-only; the
   // tri-state initStatus stays the control signal). Null = generic spinner text.
   initPhase: AgentInitPhase | null;
@@ -491,6 +492,7 @@ export function initTab(tabId: string, opts: InitTabOpts) {
     loginPrompt: null,
     loginBusy: false,
     initStatus: 'starting',
+    recoveringConnection: false,
     initPhase: null,
     initError: null,
   };
@@ -1153,8 +1155,10 @@ export function setInitStatus(
   error: string | null = null,
   phase: AgentInitPhase | null = null,
   recovery?: AgentInitRecovery,
+  reconnect = false,
 ) {
   update(tabId, (prev) => ({ ...prev, initStatus: status, initError: error, initPhase: phase, initRecovery: status === 'failed' ? recovery : undefined,
+    recoveringConnection: status !== 'ready' && (prev.recoveringConnection || reconnect),
     ...(status !== 'ready' ? { configControl: undefined, localPicker: null } : {}),
   }));
 }
