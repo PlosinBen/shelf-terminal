@@ -77,20 +77,16 @@ for (const mode of ['dispatcher', 'direct'] as const) {
       await expect(page.locator('.terminal-container')).toHaveCount(0);
       await expect(page.locator('.agent-empty, .agent-conn-reason')).toBeVisible({ timeout: 120_000 });
       await expect(page.locator('.agent-conn-reason')).toHaveCount(0);
-      // Exercise registration, projection and out-of-band validation across
+      // Exercise automatic skill commands, projection and out-of-band validation across
       // both remote process routes. The provider remains fake; this does not
       // claim native SDK dispatch on Linux.
       await page.locator('.right-tab-btn', { hasText: 'Skills' }).click();
       await page.locator('.skills-view .notes-new-btn').click();
       const instructions = '---\nname: remote-flow\ndescription: Remote command fixture\n---\nRemote fixture body';
       await page.locator('.skills-view .notes-textarea').fill(instructions);
-      await page.getByLabel('Add to slash command menu').check();
-      await page.getByRole('textbox', { name: 'Command', exact: true }).fill('remote-work');
-      await page.getByRole('textbox', { name: 'Command description', exact: true }).fill('Remote workflow');
       await page.locator('.skills-view .notes-back').click();
-      await expect(page.locator('.skills-list-command')).toHaveText('/remote-work');
       await page.locator('.skills-view .notes-close').click();
-      await sendAgentPrompt(page, '/remote-work task');
+      await sendAgentPrompt(page, '/remote-flow task');
       await expect(page.locator('.agent-messages:visible')).toContainText('App skill remote-flow: task', { timeout: 20000 });
       const appId = fs.readFileSync(path.join(dir, 'app-instance-id'), 'utf8').trim();
       const remoteSkill = `/home/${USER}/.shelf/apps/${appId}/skills/skills/remote-flow`;
@@ -99,7 +95,7 @@ for (const mode of ['dispatcher', 'direct'] as const) {
       await run('docker', ['exec', container, 'test', '!', '-e', `${remoteSkill}/.shelf-command.json`]);
       await sendAgentPrompt(page, 'delay:5000|text:remote-blocker');
       await expect(page.locator('.agent-loading')).toBeVisible();
-      await sendAgentPrompt(page, '/remote-work queued');
+      await sendAgentPrompt(page, '/remote-flow queued');
       await expect(page.locator('.agent-msg-queued')).toHaveCount(1);
       await page.locator('.right-tab-btn', { hasText: 'Skills' }).click();
       await page.locator('.skills-enable-toggle').click();

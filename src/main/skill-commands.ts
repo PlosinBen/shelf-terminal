@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { TextDecoder } from 'util';
 import { log } from '@shared/logger';
 import {
@@ -8,7 +8,7 @@ import {
   validateSkillCommandDraft, validateSkillCommandRegistration, validateSkillCommandCatalog,
   type SkillCommandResult, type SkillCommandRegistration, type SkillCommandEntry,
 } from '@shared/skill-commands';
-import { isValidSkillName } from './skills-store';
+import { isValidSkillName, parseSkillMeta } from './skills-store';
 import { withSkillsMutation, invalidateSkillInvocations } from './skills-mutation';
 
 /** Missing metadata is normal; unreadable/invalid metadata is never treated as unregistered. */
@@ -54,8 +54,10 @@ function assertSkillDirectory(directory: string, name: string): void {
 export function readSkillCommandCatalog(
   collectionDirectory: string,
   replacements: ReadonlyMap<string, string> = new Map(),
+  includeSkillNames = false,
 ): SkillCommandResult<SkillCommandEntry[]> {
   const entries: SkillCommandEntry[] = [];
+  const automatic: SkillCommandEntry[] = [];
   try {
     let children: fs.Dirent[];
     try { children = fs.readdirSync(collectionDirectory, { withFileTypes: true }); }
@@ -75,8 +77,18 @@ export function readSkillCommandCatalog(
       assertSkillDirectory(directory, name);
       const checked = readSkillCommandFile(directory);
       if (!checked.ok) throw new Error(`skill=${name} path=${directory}: ${checked.error}`);
-      if (checked.value) entries.push({ skillName: name, command: checked.value, disabled: pathPresent(path.join(directory, '.disabled')) });
+      const disabled = pathPresent(path.join(directory, '.disabled'));
+      if (checked.value) entries.push({ skillName: name, command: checked.value, disabled });
+      if (includeSkillNames) {
+        const description = parseSkillMeta(fs.readFileSync(path.join(directory, 'SKILL.md'), 'utf8')).description;
+        automatic.push({ skillName: name, disabled, command: {
+          version: SKILL_COMMAND_VERSION, registrationId: automaticSkillCommandId(name, directory), alias: name,
+          description: description?.trim() || `Run ${name}`,
+        } });
+      }
     }
+    const legacyAliases = new Set(entries.map(entry => entry.command.alias));
+    entries.push(...automatic.filter(entry => !legacyAliases.has(entry.command.alias)));
     const error = validateSkillCommandCatalog(entries);
     if (error) throw new Error(error);
     return { ok: true, value: entries };
@@ -84,6 +96,17 @@ export function readSkillCommandCatalog(
     log.error('skills', `command catalog failed collection=${collectionDirectory}: ${(error as Error).message}`);
     return { ok: false, error: (error as Error).message };
   }
+}
+
+export function readSkillInvocationCatalog(collectionDirectory: string): SkillCommandResult<SkillCommandEntry[]> {
+  return readSkillCommandCatalog(collectionDirectory, undefined, true);
+}
+
+/** Stable while the source directory has the same name and filesystem identity. */
+export function automaticSkillCommandId(name: string, directory: string): string {
+  const stat = fs.lstatSync(directory);
+  const hash = createHash('sha256').update(JSON.stringify([name, stat.dev, stat.ino, stat.birthtimeMs])).digest('hex');
+  return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
 }
 
 /** Source-only service. No IPC, renderer, projection notifications or provider dispatch. */

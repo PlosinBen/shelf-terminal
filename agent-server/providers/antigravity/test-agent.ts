@@ -26,7 +26,14 @@ export function createAntigravityTestBackend() {
       if (params.methodId !== ANTIGRAVITY.authMethod) throw new Error('Unexpected auth method');
       return {};
     })
-    .onRequest('session/new', () => ({ sessionId: 'antigravity-renderer-session', ...restoreDefaults() }))
+    .onRequest('session/new', async ({ client }) => {
+      const sessionId = 'antigravity-renderer-session';
+      await client.notify('session/update', { sessionId, update: {
+        sessionUpdate: 'available_commands_update',
+        availableCommands: [{ name: 'fixture-help', description: 'Show fixture help' }],
+      } });
+      return { sessionId, ...restoreDefaults() };
+    })
     .onRequest('session/load', () => restoreDefaults())
     .onRequest('session/set_config_option', ({ params }) => {
       if (params.configId === 'model') model = String(params.value);

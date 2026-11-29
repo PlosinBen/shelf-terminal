@@ -33,10 +33,7 @@ export interface ModelInfo {
   effortLevels?: CycleOption[];
 }
 
-export interface SlashCommand {
-  name: string;
-  description: string;
-}
+export type SlashCommand = import('@shared/skill-invocation').ProviderSlashCommand;
 
 export interface AgentStreamDelta {
   /**

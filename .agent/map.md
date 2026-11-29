@@ -19,7 +19,7 @@ title: shelf-terminal — Intent → File Index
 | Electron process memory attribution | `app-memory.ts` | 將 app process metrics 映射成 App role rows |
 | Named retained channel logs | `channel-log.ts` | 依 channel/day append log 並執行 retention policy cleanup |
 | App 層 Agent Skills（CRUD + lock + disable） | `skills-store.ts` | `<userData>/skills/` 下 app 層 skill 的檔案 CRUD + frontmatter 驗證 + `.locked`（agent 編輯鎖）+ `.disabled`（mount 開關）marker |
-| Skill command source metadata | `skill-commands.ts` + `skills-mutation.ts` | sidecar 原子保存、catalog 唯一性與 source mutation serialization；editor IPC 保存，provider 尚未接線 |
+| Skill command source metadata | `skill-commands.ts` + `skills-mutation.ts` | 既有 sidecar、從 skill 名稱衍生的 runtime catalog、來源修改序列化 |
 | App command menu / submission identity | `agent/skill-command-menu.ts` + `agent/skill-invocations.ts` | Provider-neutral menu、main binding ownership 與 source revalidation |
 | Skill payload correctness digest | `../shared/skill-payload.ts` + `../shared/skill-invocation.ts` | Strict per-skill digest、typed selection／invocation／validation control |
 | Skills editor coordinated Save | `skills-editor.ts` + `../shared/skill-editor.ts` | Serialized user Save、preflight／readback、partial persistence 與 actual-name result |
@@ -270,7 +270,6 @@ title: shelf-terminal — Intent → File Index
 | Sidebar | `components/Sidebar.tsx` | Project 列表、connected-only filter、displayed-label search/navigation、拖曳排序、右鍵選單、worktree branch、連線健康 status-dot |
 | Tab bar | `components/TabBar.tsx` | Tab 列表、Agent provider 提示、拖曳排序、雙擊重命名、unread badge、PM Active badge |
 | Agent provider icons | `components/AgentProviderIcon.tsx` + `assets/agent-providers/README.md` | Provider 本地 SVG 映射、fallback、素材來源及授權紀錄 |
-| Skills command setting draft | `skillCommandDraftStore.ts` | Editor draft、confirmed baseline 與損壞 metadata 的顯式清除 |
 | 快速指令選擇器 | `components/CommandPicker.tsx` + `quick-command-target.ts` | ⌘P overlay，過濾 + Terminal-only target resolution/refusal + 執行 per-project 快速指令 |
 | 開發工具面板 | `components/DevToolsPanel.tsx` | ⌘D 右側 panel，Base64/JSON/URL/UUID/Timestamp/Hash 工具 |
 | 資料夾選擇器 | `components/FolderPicker.tsx` | 空工作區的 Open a project folder、側欄 New project 與開啟專案快捷鍵共用此入口。兩步驟選資料夾，依 effective target 分流為 reopen-existing 或 add intent |

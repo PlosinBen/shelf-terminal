@@ -379,7 +379,7 @@ test('Import replaces selected whole items, refreshes impact, and preserves fail
 test.describe('custom command restore', () => {
   test.use({ homeProjectDirectories: false });
 
-  test('Import restores skill command identity and editable registration', async ({ shelfApp: { page, userDataDir } }) => {
+  test('Import restores legacy skill command identity and editable instructions', async ({ shelfApp: { page, userDataDir } }) => {
     const remote = path.join(userDataDir, 'command-restore.git');
     await simpleGit().raw(['init', '--bare', remote]);
     const command = { version: 1, registrationId: 'ad1b0c23-6789-4123-8123-123456789abc', alias: 'restored-work', description: 'Restored workflow' };
@@ -401,11 +401,8 @@ test.describe('custom command restore', () => {
     expect(JSON.parse(fs.readFileSync(path.join(source, '.shelf-command.json'), 'utf8'))).toEqual(command);
     await panel.getByRole('button', { name: 'Close Backup' }).click();
     await page.locator('.right-tab-btn', { hasText: 'Skills' }).click();
-    await expect(page.locator('.skills-list-command')).toHaveText('/restored-work');
     await page.locator('.skills-list-item').click();
-    await expect(page.getByLabel('Add to slash command menu')).toBeChecked();
-    await expect(page.getByRole('textbox', { name: 'Command', exact: true })).toHaveValue('restored-work');
-    await expect(page.getByRole('textbox', { name: 'Command description', exact: true })).toHaveValue('Restored workflow');
+    await expect(page.getByLabel('Add to slash command menu')).toHaveCount(0);
     await expect(page.locator('.skills-view .notes-textarea')).toHaveValue(/Restored body/);
   });
 });

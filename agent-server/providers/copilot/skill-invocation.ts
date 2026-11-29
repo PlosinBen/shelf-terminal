@@ -48,7 +48,21 @@ export function snapshotCopilotSkills(catalog: CopilotNativeSkill[], pluginRoot:
 
 /** Retain only app skills unchanged across the native session creation boundary. */
 export function loadedCopilotSkills(before: CopilotSkillSnapshot, after: CopilotSkillSnapshot): CopilotSkillSnapshot {
-  return after.filter(skill => skill.payloadDigest && before.some(old => JSON.stringify(old) === JSON.stringify(skill)));
+  return after.filter(skill => {
+    if (!skill.payloadDigest) return false;
+    const leaf = path.basename(path.dirname(skill.file));
+    const names = new Set([leaf, `${SKILL_PLUGIN.NAME}:${leaf}`]);
+    const matches = (catalog: CopilotSkillSnapshot) => catalog.filter(row => names.has(row.name));
+    const prior = matches(before);
+    return matches(after).length === 1 && prior.length === 1 && JSON.stringify(prior[0]) === JSON.stringify(skill);
+  });
+}
+
+export function verifiedCopilotSkillName(command: string, loaded: CopilotSkillSnapshot): string | undefined {
+  const candidates = loaded.filter(skill => skill.name === command && skill.enabled && skill.payloadDigest);
+  if (candidates.length !== 1) return undefined;
+  const name = path.basename(path.dirname(candidates[0].file));
+  if (command === name || command === `${SKILL_PLUGIN.NAME}:${name}`) return name;
 }
 
 export function resolveCopilotSkillCommand(invocation: SkillInvocation, root: string | null, loaded: CopilotSkillSnapshot | null, current: CopilotSkillSnapshot): string {
@@ -57,7 +71,7 @@ export function resolveCopilotSkillCommand(invocation: SkillInvocation, root: st
   const names = new Set([invocation.skillName, `${SKILL_PLUGIN.NAME}:${invocation.skillName}`]);
   const candidates = current.filter(skill => names.has(skill.name));
   const matches = candidates.filter(skill => skill.file === expected);
-  if (matches.length !== 1) throw new SkillCommandFailure(candidates.length ? E.CONFLICT : E.SOURCE, 'Native skill resolution does not select the registered app skill');
+  if (matches.length !== 1 || candidates.length !== 1) throw new SkillCommandFailure(candidates.length ? E.CONFLICT : E.SOURCE, 'Native skill resolution does not select the registered app skill');
   const selected = matches[0];
   if (!selected.enabled) throw new SkillCommandFailure(E.DISABLED, 'The native skill is disabled');
   if (!loaded.some(skill => skill.name === selected.name && skill.file === expected && skill.enabled && skill.payloadDigest === invocation.payloadDigest)) {

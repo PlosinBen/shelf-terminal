@@ -91,7 +91,7 @@ export function validateSkillCommandCatalog(entries: readonly SkillCommandEntry[
 export function parseShelfCommandPrefix(content: string): { alias: string; args: string } | null {
   if (/[\r\n\u2028\u2029]/.test(content)) return null;
   const match = content.trim().match(/^\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:[ \t]+(.*))?$/);
-  if (!match || match[1].length > 64) return null;
+  if (!match) return null;
   return { alias: match[1], args: (match[2] ?? '').trim() };
 }
 

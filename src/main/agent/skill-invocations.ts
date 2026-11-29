@@ -2,14 +2,19 @@ import fs from 'fs';
 import path from 'path';
 import { createHash, randomUUID } from 'crypto';
 import type { AgentInputMessage } from '@shared/agent-input';
-import { SKILL_COMMAND_RESOLUTION as R, resolveSkillCommand, parseShelfCommandPrefix, type SkillCommandEntry } from '@shared/skill-commands';
-import { SKILL_INVOCATION as I, SKILL_COMMAND_ERROR as E, SkillCommandFailure, validSkillInvocation, validSkillCommandSelection, type SkillInvocation, type SkillCommandSelection, type SkillValidationRequest, type SkillValidationResult } from '@shared/skill-invocation';
+import { SKILL_COMMAND_RESOLUTION as R, SKILL_COMMAND_RESERVED_ALIASES, resolveSkillCommand, parseShelfCommandPrefix, type SkillCommandEntry } from '@shared/skill-commands';
+import { SKILL_INVOCATION as I, SKILL_COMMAND_ERROR as E, SkillCommandFailure, validSkillInvocation, validSkillCommandSelection, type ProviderSlashCommand, type SkillInvocation, type SkillCommandSelection, type SkillValidationRequest, type SkillValidationResult } from '@shared/skill-invocation';
 import { skillPayloadDigest } from '@shared/skill-payload';
-import { readSkillCommandCatalog, readSkillCommandFile } from '../skill-commands';
+import { automaticSkillCommandId, readSkillInvocationCatalog, readSkillCommandFile } from '../skill-commands';
 import { withSkillsMutation, skillInvocationRevision } from '../skills-mutation';
 
 export function skillCommandCatalogRevision(entries: readonly SkillCommandEntry[]): string {
   return createHash('sha256').update(JSON.stringify(entries)).digest('hex');
+}
+
+export function duplicateNativeNames(entry: SkillCommandEntry, commands: readonly ProviderSlashCommand[]): string[] {
+  if (entry.disabled || entry.command.alias !== entry.skillName || SKILL_COMMAND_RESERVED_ALIASES.has(entry.skillName)) return [];
+  return commands.filter(command => command.shelfSkillName === entry.skillName).map(command => command.name);
 }
 
 /** Main-owned bindings: no renderer-supplied target/path and no durable queue promise. */
@@ -18,7 +23,7 @@ export function createSkillInvocationRegistry<Owner extends object>(collectionDi
   const bindings = new Map<string, Receipt>();
   const identity = (directory: string) => { const stat = fs.lstatSync(directory); return `${stat.dev}:${stat.ino}:${stat.birthtimeMs}`; };
   return {
-    prepare(owner: Owner, message: AgentInputMessage, nativeNames: ReadonlySet<string>, selection?: SkillCommandSelection): Promise<SkillInvocation | undefined> {
+    prepare(owner: Owner, message: AgentInputMessage, nativeNames: ReadonlySet<string>, selection?: SkillCommandSelection, copilotCommands: readonly ProviderSlashCommand[] = []): Promise<SkillInvocation | undefined> {
       return withSkillsMutation(() => {
         if (selection !== undefined && !validSkillCommandSelection(selection)) throw new SkillCommandFailure(E.STALE, 'Invalid command selection');
         const parsed = parseShelfCommandPrefix(message.content);
@@ -26,13 +31,20 @@ export function createSkillInvocationRegistry<Owner extends object>(collectionDi
           if (selection) throw new SkillCommandFailure(E.STALE, 'Selected command no longer matches the message');
           return undefined;
         }
-        if (nativeNames.has(parsed.alias)) {
+        const reserved = SKILL_COMMAND_RESERVED_ALIASES.has(parsed.alias);
+        const native = nativeNames.has(parsed.alias);
+        if (reserved || (native && !copilotCommands.some(command => command.name === parsed.alias && command.shelfSkillName === parsed.alias))) {
           if (selection) throw new SkillCommandFailure(E.CONFLICT, 'Native command now owns this alias');
           return undefined;
         }
-        const catalog = readSkillCommandCatalog(collectionDirectory());
+        const catalog = readSkillInvocationCatalog(collectionDirectory());
         if (!catalog.ok) throw new SkillCommandFailure(E.INVALID, catalog.error);
-        const resolved = resolveSkillCommand(message.content, catalog.value, nativeNames);
+        const entry = catalog.value.find(row => row.command.alias === parsed.alias);
+        if (native && (!entry || !duplicateNativeNames(entry, copilotCommands).includes(parsed.alias))) {
+          if (selection) throw new SkillCommandFailure(E.CONFLICT, 'Native command now owns this alias');
+          return undefined;
+        }
+        const resolved = resolveSkillCommand(message.content, catalog.value, new Set());
         if (selection && (selection.catalogRevision !== skillCommandCatalogRevision(catalog.value)
           || resolved.kind !== R.MATCH || resolved.registrationId !== selection.registrationId)) throw new SkillCommandFailure(E.STALE, 'Command selection changed; select it again');
         if (resolved.kind !== R.MATCH) {
@@ -59,7 +71,9 @@ export function createSkillInvocationRegistry<Owner extends object>(collectionDi
             || Object.keys(receipt.invocation).some(key => receipt.invocation[key as keyof SkillInvocation] !== request.invocation[key as keyof SkillInvocation])) throw new SkillCommandFailure(E.CHANGED, 'Invocation ownership or payload does not match');
           const directory = path.join(collectionDirectory(), receipt.invocation.skillName);
           const registration = readSkillCommandFile(directory);
-          if (!registration.ok || registration.value?.registrationId !== receipt.invocation.registrationId) throw new SkillCommandFailure(E.CHANGED, 'Skill registration was removed or replaced');
+          const automatic = receipt.invocation.alias === receipt.invocation.skillName
+            && receipt.invocation.registrationId === automaticSkillCommandId(receipt.invocation.skillName, directory);
+          if (!registration.ok || (!automatic && registration.value?.registrationId !== receipt.invocation.registrationId)) throw new SkillCommandFailure(E.CHANGED, 'Skill registration was removed or replaced');
           try { fs.lstatSync(path.join(directory, '.disabled')); throw new SkillCommandFailure(E.DISABLED, 'Skill is disabled'); }
           catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
           if (receipt.revision !== skillInvocationRevision(receipt.invocation.skillName) || receipt.directoryIdentity !== identity(directory)

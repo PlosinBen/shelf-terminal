@@ -1,17 +1,21 @@
-import { SKILL_COMMAND_AVAILABILITY as A, type AppSkillCommandCapability, type SkillCommandMenu } from '@shared/skill-invocation';
-import type { SkillCommandEntry } from '@shared/skill-commands';
-import { skillCommandCatalogRevision } from './skill-invocations';
+import { SKILL_COMMAND_AVAILABILITY as A, type AppSkillCommandCapability, type ProviderSlashCommand, type SkillCommandMenu } from '@shared/skill-invocation';
+import { SKILL_COMMAND_RESERVED_ALIASES, type SkillCommandEntry } from '@shared/skill-commands';
+import { duplicateNativeNames, skillCommandCatalogRevision } from './skill-invocations';
 
 /** Session truth becomes provider-neutral presentation; no native paths cross IPC. */
-export function buildSkillCommandMenu(entries: SkillCommandEntry[], nativeNames: ReadonlySet<string>, ready: boolean, capability?: AppSkillCommandCapability): SkillCommandMenu {
+export function buildSkillCommandMenu(entries: SkillCommandEntry[], nativeNames: ReadonlySet<string>, ready: boolean, capability?: AppSkillCommandCapability, copilotCommands: readonly ProviderSlashCommand[] = []): SkillCommandMenu {
+  if (!capability?.available) return { entries: [] };
   const catalogRevision = skillCommandCatalogRevision(entries);
   return { entries: entries.map(entry => {
-    const [availability, reason] = nativeNames.has(entry.command.alias) ? [A.CONFLICT, 'A native command owns this name']
+    const duplicates = duplicateNativeNames(entry, copilotCommands);
+    const alias = entry.command.alias;
+    const conflict = SKILL_COMMAND_RESERVED_ALIASES.has(alias) || (nativeNames.has(alias) && !duplicates.includes(alias));
+    const [availability, reason] = conflict ? [A.CONFLICT, 'A native command owns this name']
       : entry.disabled ? [A.DISABLED, 'Skill is disabled']
       : !ready ? [A.PENDING, 'Agent session is initializing']
-      : !capability?.available ? [A.UNAVAILABLE, capability?.reason ?? 'Native app skill invocation is not verified for this session']
       : [A.READY, undefined];
     return { name: entry.command.alias, description: entry.command.description, skillName: entry.skillName,
+      ...(availability === A.READY && duplicates.length ? { duplicateNativeNames: duplicates } : {}),
       selection: { registrationId: entry.command.registrationId, catalogRevision }, availability, ...(reason ? { reason } : {}) };
   }) };
 }

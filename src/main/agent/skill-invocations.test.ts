@@ -8,7 +8,7 @@ import { SKILL_COMMAND_FILE } from '@shared/skill-commands';
 let root: string;
 vi.mock('electron', () => ({ app: { getPath: () => root } }));
 const { createSkillInvocationRegistry, skillCommandCatalogRevision } = await import('./skill-invocations');
-const { createSkillCommandStore } = await import('../skill-commands');
+const { createSkillCommandStore, readSkillInvocationCatalog } = await import('../skill-commands');
 const { skillsCollectionDir: collection, skillDirPath, updateSkill, setSkillDisabled, writeSkillFile, deleteSkill } = await import('../skills-store');
 let registry: ReturnType<typeof createSkillInvocationRegistry<object>>;
 const owner = {};
@@ -61,7 +61,7 @@ it('rejects wrong owner, message, execution, and mutated binding payload', async
   expect(await registry.validate(owner, bound.request)).toEqual({ ok: true });
 });
 it('rejects stale selection instead of treating it as an unknown prompt', async () => {
-  const catalog = await store().catalog(); if (!catalog.ok) throw Error(catalog.error);
+  const catalog = readSkillInvocationCatalog(collection()); if (!catalog.ok) throw Error(catalog.error);
   const hint = { registrationId: catalog.value[0].command.registrationId, catalogRevision: skillCommandCatalogRevision(catalog.value) };
   await store().save('flow', null);
   await expect(registry.prepare(owner, message(), new Set(), hint)).rejects.toMatchObject({ code: E.STALE });
@@ -72,4 +72,34 @@ it('rejects unreadable/symlink payloads and clears ownership on close', async ()
   expect(await registry.validate(owner, bound.request)).toMatchObject({ ok: false });
   fs.symlinkSync(path.join(skillDirPath('flow'), 'SKILL.md'), path.join(skillDirPath('flow'), 'link.md'));
   await expect(registry.prepare(owner, message(), new Set())).rejects.toThrow('symlink');
+});
+
+it('binds an unregistered skill and rejects a selection after whole-directory replacement', async () => {
+  seed('automatic');
+  const msg = message('/automatic arguments');
+  const first = (await registry.prepare(owner, msg, new Set()))!;
+  expect(first).toMatchObject({ skillName: 'automatic', alias: 'automatic', args: 'arguments' });
+  registry.attach(owner, first, msg.msgId, 'automatic-execution');
+  const request = { requestId: 'request', invocation: first, msgId: msg.msgId, executionId: 'automatic-execution' };
+  expect(await registry.validate(owner, request)).toEqual({ ok: true });
+  const catalog = readSkillInvocationCatalog(collection());
+  if (!catalog.ok) throw Error(catalog.error);
+  const hint = { registrationId: first.registrationId, catalogRevision: skillCommandCatalogRevision(catalog.value) };
+  fs.renameSync(skillDirPath('automatic'), path.join(root, 'replaced'));
+  seed('automatic');
+  await expect(registry.prepare(owner, msg, new Set(), hint)).rejects.toMatchObject({ code: E.STALE });
+  expect(await registry.validate(owner, request)).toMatchObject({ ok: false, code: E.CHANGED });
+});
+
+it('preserves a legacy alias that collides with another skill name', async () => {
+  seed('dev-flow');
+  expect(await registry.prepare(owner, message(), new Set())).toMatchObject({ skillName: 'flow' });
+});
+
+it('resolves a native name through Shelf only with matching Copilot catalog evidence', async () => {
+  const names = new Set(['flow']);
+  const msg = message('/flow task');
+  expect(await registry.prepare(owner, msg, names)).toBeUndefined();
+  expect(await registry.prepare(owner, msg, names, undefined, [{ name: 'flow', description: 'Native flow', shelfSkillName: 'flow' }]))
+    .toMatchObject({ skillName: 'flow', alias: 'flow', args: 'task' });
 });

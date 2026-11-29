@@ -37,7 +37,7 @@ export function validSkillInvocation(v: unknown): v is SkillInvocation {
   return record(v) && Object.keys(v).every(k => ['kind', 'bindingId', 'skillName', 'registrationId', 'alias', 'args', 'payloadDigest'].includes(k))
     && v.kind === SKILL_INVOCATION.KIND && uuid(v.bindingId) && uuid(v.registrationId) && digest(v.payloadDigest)
     && typeof v.skillName === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v.skillName)
-    && typeof v.alias === 'string' && v.alias.length <= 64 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v.alias)
+    && typeof v.alias === 'string' && (v.alias.length <= 64 || v.alias === v.skillName) && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v.alias)
     && typeof v.args === 'string' && !/[\r\n\u2028\u2029]/.test(v.args);
 }
 export function validSkillValidationRequest(v: unknown): v is SkillValidationRequest {
@@ -54,6 +54,12 @@ export class SkillCommandFailure extends Error {
 export const SKILL_COMMAND_AVAILABILITY = { READY: 'ready', PENDING: 'pending', DISABLED: 'disabled', CONFLICT: 'conflict', UNAVAILABLE: 'unavailable' } as const;
 export type SkillCommandAvailability = typeof SKILL_COMMAND_AVAILABILITY[keyof typeof SKILL_COMMAND_AVAILABILITY];
 export interface AppSkillCommandCapability { available: boolean; reason?: string }
+export interface ProviderSlashCommand {
+  name: string;
+  description: string;
+  /** Native catalog evidence associates this row with a loaded Shelf skill. */
+  shelfSkillName?: string;
+}
 export interface SkillCommandMenuEntry {
   name: string;
   description: string;
@@ -61,5 +67,6 @@ export interface SkillCommandMenuEntry {
   selection: SkillCommandSelection;
   availability: SkillCommandAvailability;
   reason?: string;
+  duplicateNativeNames?: string[];
 }
 export interface SkillCommandMenu { entries: SkillCommandMenuEntry[]; error?: string }

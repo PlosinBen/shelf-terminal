@@ -386,7 +386,7 @@ export interface ProviderCapabilities {
   permissionModes: CycleOption[];
   permissionControl: PermissionControlCapabilities;
   effortLevels: CycleOption[];
-  slashCommands: { name: string; description: string }[];
+  slashCommands: import('@shared/skill-invocation').ProviderSlashCommand[];
   currentModel?: string;
   currentEffort?: string;
   currentPermissionMode?: string;

@@ -177,13 +177,13 @@ related:
 
 **Reason**：folder rename／delete 自然攜帶設定，whole-item Backup／Import 可維持完整資料；中央 registry 會多一份跨 rename／delete 對帳。metadata 與 temp 排除 aux／Files／兩條投影路徑及 consumption hash，避免 agent 改使用者入口、把控制設定送給 provider，或因 alias 修改觸發 reload。portable sidecar 需獨立 schema 驗證，不能當成「不備份且保留 destination」的 local marker；Import 在 swap 前驗最終 alias／ID 唯一性，metadata-only Import 只刷新 renderer。
 
-**Boundary**：命令設定已有 schema、source service、pure parser／lookup、資料邊界與 Skills editor／IPC；Agent menu／queue binding 已接線；Codex 與 Claude 有原生 adapter；Copilot 以 native source catalog 與新 session snapshot 驗證純文字 invocation，帶附件的命令明確拒絕（skills#18）。lookup match 不等於已執行，也不取消 native feasibility 的驗證需求。讀取／解析失敗明確回傳 error並記錄 context，不當作未登記。
+**Boundary**：命令設定已有 schema、source service、pure parser／lookup、資料邊界與相容 IPC；Agent menu／queue binding 已接線；Codex 與 Claude 有原生 adapter；Copilot 以 native source catalog 與新 session snapshot 驗證純文字 invocation，帶附件的命令明確拒絕（skills#18）。lookup match 不等於已執行，也不取消 native feasibility 的驗證需求。讀取／解析失敗明確回傳 error並記錄 context，不當作未登記。
 
 **Related**：`contracts/skill-commands`、`architecture/skills-projection`、`src/shared/skill-commands.ts`、`src/main/{skill-commands,skills-mutation,skills-store}.ts`。
 
 ## skills#13 — User editor Save coordinates content and registration · [Decision]
 
-The user editor validates the full draft before writing, serializes content/rename followed by command metadata, and reads back each step. A rename can succeed before content or metadata fails; return the observed folder name and individual saved flags so the editor retries only unfinished work. An uncertain readback/IPC acknowledgement requires reopening for reconciliation. A multi-file journal was not chosen: the current contract exposes partial persistence and does not promise crash atomicity. Agent upsert remains separate; the user coordinator requires existing files to avoid resurrecting stale deleted editors. Metadata-only Save refreshes the renderer without provider reload.
+The user editor sends content changes and leaves legacy metadata in place. Compatibility IPC callers may submit a command draft, which is validated before writes. The coordinator serializes content and rename before any requested metadata write, then reads back each step. A rename can succeed before content or metadata fails; return the observed folder name and individual saved flags so the editor retries only unfinished work. An uncertain readback/IPC acknowledgement requires reopening for reconciliation. A multi-file journal was not chosen: the current contract exposes partial persistence and does not promise crash atomicity. Agent upsert remains separate; the user coordinator requires existing files to avoid resurrecting stale deleted editors. Metadata-only Save refreshes the renderer without provider reload.
 
 ## skills#14 — Explicit commands bind before queueing and authorize after dequeue · [Decision]
 
@@ -191,7 +191,7 @@ The user editor validates the full draft before writing, serializes content/rena
 
 **Reason**: Re-resolving aliases after queue delay could execute a different skill. Hash equality alone also misses a managed edit followed by byte restoration or a whole-item replacement, so managed revisions and directory identity participate. Alias/description changes preserve prior bindings; content/mount/identity changes invalidate them. An independent control lane avoids a turn waiting for its own queued validation reply.
 
-**Boundary**: Native control names win collisions, and stale selected entries fail explicitly. Codex verifies enabled canonical native source and target projection before skill-item dispatch. Claude verifies a refreshed live plugin namespace/path and command index before native slash dispatch, retains images, and rejects qualified-name shadows. Copilot dispatches text-only commands after native source and loaded-payload verification; command attachments fail inside the provider (skills#18). No provider silently forwards an unverified alias or copies instructions into the prompt.
+**Boundary**: Native control names win collisions. Copilot merges an advertised duplicate only when the loaded catalog verifies the same Shelf skill. Stale selected entries fail explicitly. Codex verifies enabled canonical native source and target projection before skill-item dispatch. Claude verifies a refreshed live plugin namespace/path and command index before native slash dispatch, retains images, and rejects qualified-name shadows. Copilot dispatches text-only commands after native source and loaded-payload verification; command attachments fail inside the provider (skills#18). No provider silently forwards an unverified alias or copies instructions into the prompt.
 
 **Related**: `contracts/skill-commands`, `contracts/agent-routing`, `src/main/agent/skill-invocations.ts`, `agent-server/skill-invocation-client.ts`.
 
@@ -220,3 +220,8 @@ Copilot supports text-only app skill commands, including empty arguments. Native
 ACP has no skill reload or loaded-payload RPC. Shelf captures app payload snapshots around new session creation and verifies the invocation against that unchanged snapshot plus current discovery. Changed content and resumed sessions without a verified snapshot reject the affected command and request a new conversation; ordinary chat stays usable. A disk listing alone cannot prove what an older session loaded. Shelf does not reset conversations to hide this restriction.
 
 ACP multipart slash prompts can pass images while failing to expand the skill, so attachment-bearing app and advertised native commands fail with `unsupported_attachments` before prompt dispatch. Do not disable all Copilot commands, drop attachments, or copy skill instructions as a workaround. Ordinary image chat retains its existing path, and stop invalidates pending source checks. This policy is provider-local; renderer remains provider-neutral.
+
+
+## skills#19 — Canonical skill names and legacy aliases share native dispatch · [Decision]
+
+The runtime derives an entry from the source directory name. A persisted alias keeps its original target when it occupies another skill's derived name. This preserves existing scripts and avoids changing targets during upgrade. The editor omits metadata writes, so existing aliases survive edits, renames, and Backup/Import. In-memory derivation requires no migration and automatically reflects source changes. The provider capability controls menu exposure. Copilot combines a positively identified native duplicate with the ready canonical Shelf entry and still checks current source and payload before dispatch. See [skill command contracts](../contracts/skill-commands.md).

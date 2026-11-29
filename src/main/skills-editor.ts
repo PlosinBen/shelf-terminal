@@ -81,7 +81,7 @@ export function createSkillEditorService(reservedAliases: ReadonlySet<string>) {
           }
           let draft = request.commandDraft;
           const previous = readSkillCommandFile(directory);
-          if (draft !== null) {
+          if (draft !== undefined && draft !== null) {
             const checked = validateSkillCommandDraft(draft);
             if (!checked.ok) throw new Error(checked.error);
             draft = checked.value;
@@ -96,7 +96,6 @@ export function createSkillEditorService(reservedAliases: ReadonlySet<string>) {
             if (error) throw new Error(error);
           }
           const contentDirty = previousContent !== request.content;
-          const commandDirty = !previous.ok || !sameCommand(previous.value, draft);
           if (contentDirty) {
             // A rename may succeed before the content write fails. Reconcile its actual location.
             result.contentChanged = true; // Conservatively refresh consumers if readback becomes uncertain.
@@ -122,7 +121,7 @@ export function createSkillEditorService(reservedAliases: ReadonlySet<string>) {
             result.saved.content = actual === request.content;
             if (contentError || !result.saved.content) throw new Error(contentError ?? 'Content readback did not match');
           } else result.saved.content = true;
-          if (commandDirty) {
+          if (draft !== undefined && (!previous.ok || !sameCommand(previous.value, draft))) {
             result.commandChanged = true;
             const saved = commands.saveWithinMutation(result.name, draft);
             const actual = readSkillCommandFile(skillDirPath(result.name));
@@ -130,7 +129,7 @@ export function createSkillEditorService(reservedAliases: ReadonlySet<string>) {
             result.commandChanged = !previous.ok || !sameCommand(previous.value, actual.value);
             result.saved.command = sameCommand(actual.value, draft);
             if (!saved.ok || !result.saved.command) throw new Error(!saved.ok ? saved.error : 'Command readback did not match');
-          } else result.saved.command = true;
+          } else result.saved.command = draft !== undefined;
           result.ok = true;
         } catch (error) {
           result.error = (error as Error).message;

@@ -1,5 +1,5 @@
 import type { PermissionPromptConstraints } from '@shared/permission-controls';
-import type { SkillCommandMenu, SkillCommandMenuEntry } from '@shared/skill-invocation';
+import type { ProviderSlashCommand, SkillCommandMenu, SkillCommandMenuEntry } from '@shared/skill-invocation';
 import { EXECUTION_STATE as ES, isExecutionPending, reconcileExecution } from '@shared/agent-execution';
 import { parseShelfCommandPrefix } from '@shared/skill-commands';
 import type { AgentInitRecovery } from '@shared/agent-init-recovery';
@@ -46,7 +46,7 @@ export interface Capabilities {
   permissionModes: CycleOption[];
   permissionControl?: PermissionControlCapabilities;
   effortLevels: CycleOption[];
-  slashCommands: { name: string; description: string }[];
+  slashCommands: ProviderSlashCommand[];
   authMethod?: AuthMethod;
   currentModel?: string;
   currentEffort?: string;

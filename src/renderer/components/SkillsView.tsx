@@ -5,14 +5,12 @@ import { LockIcon, UnlockIcon, PowerIcon } from './icons';
 import { RightPanel, RIGHT_PANEL_WIDTH } from './RightPanel';
 import { SKILL_EDITOR_MAIN_FILE } from '@shared/skill-editor';
 import { LINK_OPEN } from '@shared/link-open-intent';
-import { useSkillCommandDraft, resetSkillCommandDraft, loadSkillCommandDraft, editSkillCommandDraft, peekSkillCommandDraft, isSkillCommandDirty, markSkillCommandSaved, markSkillEditorUncertain } from '../skillCommandDraftStore';
 
 interface SkillMeta {
   name: string;
   description?: string;
   locked?: boolean;
   disabled?: boolean;
-  commandAlias?: string;
   commandError?: string;
 }
 
@@ -86,7 +84,6 @@ export function SkillsView() {
           name={activeName!}
           locked={skills.find((s) => s.name === activeName)?.locked ?? false}
           disabled={skills.find((s) => s.name === activeName)?.disabled ?? false}
-          description={skills.find((s) => s.name === activeName)?.description ?? ''}
           onRenamed={(newName) => setActiveName(newName)}
           onAfterSave={refreshList}
           onDeleted={() => { setActiveName(null); void refreshList(); }}
@@ -112,7 +109,6 @@ function SkillsList({ skills, onPick }: { skills: SkillMeta[]; onPick: (name: st
         >
           <div className="skills-list-main">
             <div className="skills-list-name">{s.name}</div>
-            {s.commandAlias && <div className="skills-list-command">/{s.commandAlias}</div>}
             {s.commandError && <div className="skills-error">{s.commandError}</div>}
             {s.description && <div className="skills-list-desc">{s.description}</div>}
           </div>
@@ -150,11 +146,10 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
   name: string;
   locked: boolean;
   disabled: boolean;
-  description: string;
   onRenamed: (newName: string) => void;
   onAfterSave: () => void | Promise<void>;
   onDeleted: () => void;
-}>(function SkillEditor({ name, locked, disabled, description, onRenamed, onAfterSave, onDeleted }, ref) {
+}>(function SkillEditor({ name, locked, disabled, onRenamed, onAfterSave, onDeleted }, ref) {
   // Which file the editor body is currently showing. SKILL.md is the privileged
   // default (its own save path: frontmatter validation + rename); aux files
   // (scripts/reference docs) use the generic file IPC. See skills#8.
@@ -164,6 +159,7 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
   const [mode, setMode] = useState<'edit' | 'preview'>('edit');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [uncertain, setUncertain] = useState(false);
   const [adding, setAdding] = useState(false);
   const [newPath, setNewPath] = useState('');
   const savedRef = useRef<string>('');
@@ -171,7 +167,6 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
   const activeFileRef = useRef<string>(SKILL_MD);
   const actualNameRef = useRef(name);
   const saveInFlight = useRef(false);
-  const command = useSkillCommandDraft();
   activeFileRef.current = activeFile;
 
   const refreshFiles = useCallback(async () => {
@@ -181,17 +176,6 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
   useEffect(() => { void refreshFiles(); }, [refreshFiles]);
   // An agent (or external edit) can add/remove aux files while the panel is open.
   useEffect(() => window.shelfApi.skills.onChanged(() => { void refreshFiles(); }), [refreshFiles]);
-
-  useEffect(() => {
-    let cancelled = false;
-    resetSkillCommandDraft();
-    window.shelfApi.skills.readEditor(name).then(result => {
-      if (cancelled) return;
-      if (!result.ok) { setError(result.error); return; }
-      loadSkillCommandDraft(result.value.command, name, description);
-    }).catch(error => { if (!cancelled) setError(String(error)); });
-    return () => { cancelled = true; };
-  }, [name]);
 
   // Load the active file's content whenever the file (or skill) changes.
   useEffect(() => {
@@ -211,25 +195,23 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
     return () => { cancelled = true; };
   }, [name, activeFile]);
 
-  const dirty = content !== null && (content !== savedRef.current || isSkillCommandDirty());
+  const dirty = content !== null && content !== savedRef.current;
   const canPreview = isMarkdownFile(activeFile);
 
-  // One coordinator saves the active file plus command draft and reports partial persistence.
+  // The coordinator reports the actual filename and confirmed content after a save.
   const save = useCallback(async (): Promise<boolean> => {
     const c = contentRef.current;
-    if (content === null || saveInFlight.current || !command.loaded || command.uncertain) return false;
-    if (c === savedRef.current && !isSkillCommandDirty()) return true;
-    const commandDraft = peekSkillCommandDraft();
+    if (content === null || saveInFlight.current || uncertain) return false;
+    if (c === savedRef.current) return true;
     saveInFlight.current = true;
     let acknowledged = false;
     setSaving(true);
     try {
-      const res = await window.shelfApi.skills.saveEditor({ name: actualNameRef.current, activeFile: activeFileRef.current, content: c, commandDraft });
+      const res = await window.shelfApi.skills.saveEditor({ name: actualNameRef.current, activeFile: activeFileRef.current, content: c });
       acknowledged = true;
       actualNameRef.current = res.name;
       if (res.saved.content) savedRef.current = c;
-      if (res.saved.command) markSkillCommandSaved(commandDraft);
-      if (res.uncertain) markSkillEditorUncertain();
+      if (res.uncertain) setUncertain(true);
       if (!res.ok) { setError(res.error ?? 'Save failed'); return false; }
       setError(null);
       if (res.name !== name) onRenamed(res.name);
@@ -237,14 +219,14 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
       return true;
     } catch (error) {
       // Lost IPC acknowledgement leaves persistence unknown. Do not auto-resend.
-      if (!acknowledged) markSkillEditorUncertain();
+      if (!acknowledged) setUncertain(true);
       setError(String(error));
       return false;
     } finally {
       saveInFlight.current = false;
       setSaving(false);
     }
-  }, [name, onRenamed, onAfterSave, command.loaded, command.uncertain, content]);
+  }, [name, onRenamed, onAfterSave, uncertain, content]);
 
   useImperativeHandle(ref, () => ({ flush: save }), [save]);
 
@@ -326,7 +308,7 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
         <button
           className="notes-send-btn"
           onClick={() => void save()}
-          disabled={!dirty || saving || !command.loaded || command.uncertain}
+          disabled={!dirty || saving || uncertain}
           title={activeFile === SKILL_MD ? 'Save (renames the folder if the frontmatter name changed)' : `Save ${activeFile}`}
         >
           {saving ? 'Saving…' : 'Save'}
@@ -350,23 +332,7 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
         <button className="notes-delete-btn" onClick={handleDelete} title="Delete this skill">Delete</button>
       </div>
 
-      <div className="skills-command-settings">
-        <label className="skills-command-toggle">
-          <input type="checkbox" checked={command.enabled} disabled={!command.loaded || saving || command.uncertain}
-            onChange={event => editSkillCommandDraft({ enabled: event.target.checked })} />
-          Add to slash command menu
-        </label>
-        {command.enabled && <div className="skills-command-fields">
-          <label>Command<input aria-label="Command" value={command.alias} placeholder="dev-flow" spellCheck={false}
-            disabled={saving || command.uncertain || !!command.metadataError}
-            onChange={event => editSkillCommandDraft({ alias: event.target.value })} /></label>
-          <label>Description<input aria-label="Command description" value={command.description} maxLength={256}
-            disabled={saving || command.uncertain || !!command.metadataError}
-            onChange={event => editSkillCommandDraft({ description: event.target.value })} /></label>
-        </div>}
-        {command.metadataError && <div className="skills-error">{command.metadataError}. Uncheck and save to remove invalid command settings.</div>}
-        {command.uncertain && <div className="skills-error">Save state is uncertain. Reopen Skills to read the persisted state before retrying.</div>}
-      </div>
+      {uncertain && <div className="skills-error">Save state is uncertain. Reopen Skills to read the persisted state before retrying.</div>}
 
       {showFilesBox && (
         <div className="skills-files">
@@ -422,7 +388,7 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
             onChange={(e) => { setContent(e.target.value); contentRef.current = e.target.value; }}
             placeholder={activeFile === SKILL_MD ? 'SKILL.md — paste a skill, or fill in the template.' : activeFile}
             spellCheck={false}
-            disabled={saving || command.uncertain}
+            disabled={saving || uncertain}
           />
         ) : (
           <div className="notes-preview" {...{ [LINK_OPEN.skillAttribute]: actualNameRef.current, [LINK_OPEN.skillFileAttribute]: activeFile }} dangerouslySetInnerHTML={{ __html: previewHtml }} />

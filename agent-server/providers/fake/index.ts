@@ -1111,6 +1111,7 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
           { name: 'mcp', description: 'List loaded MCP servers' },
           { name: 'skills', description: 'List loaded skills' },
           { name: 'alpha', description: 'Filler command alpha' },
+          ...(_representedProvider === COPILOT_PROVIDER ? [{ name: 'my-skill', description: 'Fixture native skill', shelfSkillName: 'my-skill' }] : []),
           { name: 'bravo', description: 'Filler command bravo' },
           { name: 'charlie', description: 'Filler command charlie' },
           { name: 'delta', description: 'Filler command delta' },

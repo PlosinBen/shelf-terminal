@@ -1,4 +1,4 @@
-import { assertCopilotSkillInput, readCopilotSkillCatalog, snapshotCopilotSkills, loadedCopilotSkills, resolveCopilotSkillCommand, type CopilotNativeSkill, type CopilotSkillSnapshot } from './skill-invocation';
+import { assertCopilotSkillInput, readCopilotSkillCatalog, snapshotCopilotSkills, loadedCopilotSkills, verifiedCopilotSkillName, resolveCopilotSkillCommand, type CopilotNativeSkill, type CopilotSkillSnapshot } from './skill-invocation';
 import { resolveSkillsPluginRoot } from '../shared';
 import { normalizeCopilotCommandOutput } from './command-output';
 import { SKILL_COMMAND_ERROR as SCE, SkillCommandFailure } from '@shared/skill-invocation';
@@ -376,6 +376,12 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
     const base = mapSessionCapabilities(input);
     return {
       ...base,
+      slashCommands: base.slashCommands.map(command => {
+        const unique = base.slashCommands.filter(row => row.name === command.name).length === 1;
+        const shelfSkillName = !unique || command.name === COPILOT_COMMANDS.CLEAR || !sessionSkills || sessionSkills.sessionId !== session?.sessionId
+          ? undefined : verifiedCopilotSkillName(command.name, sessionSkills.snapshot);
+        return shelfSkillName ? { ...command, shelfSkillName } : command;
+      }),
       appSkillCommands: { available: true },
       permissionModes: [],
       permissionControl: nativePermissionControl(),

@@ -5,7 +5,7 @@ export interface SkillEditorSaveRequest {
   name: string;
   activeFile: string;
   content: string;
-  commandDraft: SkillCommandDraft | null;
+  commandDraft?: SkillCommandDraft | null;
 }
 export interface SkillEditorSaveResult {
   ok: boolean;

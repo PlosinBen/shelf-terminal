@@ -266,7 +266,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
     // `Project.agentViews[sessionId].prefs` (`Project` is defined by `@shared/projects`) when
     // capabilities reports the new value (see AgentView's persist effect).
     const slash = parseSlashPrefix(text.trim());
-    const pickerKey = slash ? OPTIONED_SLASHES[slash.cmd] : undefined;
+    const pickerKey = slash && Object.hasOwn(OPTIONED_SLASHES, slash.cmd) ? OPTIONED_SLASHES[slash.cmd] : undefined;
     if (slash && pickerKey && !slash.args) {
       setInput('');
       setShowSlashMenu(false);

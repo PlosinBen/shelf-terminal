@@ -1,12 +1,12 @@
 import { createAutopilot, type AutopilotRuntime } from './autopilot';
 import type { PermissionPromptConstraints } from '@shared/permission-controls';
 import { buildSkillCommandMenu } from './skill-command-menu';
-import { readSkillCommandCatalog } from '../skill-commands';
+import { readSkillInvocationCatalog } from '../skill-commands';
 import { withSkillsMutation } from '../skills-mutation';
 import { SKILL_COMMAND_ERROR, SkillCommandFailure } from '@shared/skill-invocation';
 import { createSkillInvocationRegistry } from './skill-invocations';
 import { skillsCollectionDir } from '../skills-store';
-import { parseShelfCommandPrefix, SKILL_COMMAND_RESERVED_ALIASES } from '@shared/skill-commands';
+import { parseShelfCommandPrefix } from '@shared/skill-commands';
 import type { AgentBackendRequest } from './types';
 import { recoveryFromError } from '@shared/agent-init-recovery';
 import { validConfigControl, CONFIG_CONTROL as CC } from '@shared/agent-config-control';
@@ -102,14 +102,15 @@ const messageSender = createMessageSender({
   target: (tabId) => sessions.get(tabId),
   execute: async (session, message, written, selection, interactive) => {
     assertProviderInput(session.provider, interactive);
-    const native = new Set([...SKILL_COMMAND_RESERVED_ALIASES, ...(session.capabilities?.slashCommands.map(command => command.name) ?? [])]);
+    const native = session.capabilities?.slashCommands ?? [];
     let invocation: import('@shared/skill-invocation').SkillInvocation | undefined;
     let submitted = false;
     const preserveRejectedInput = () => {
       if (!submitted && message.source.kind === AGENT_INPUT_SOURCE.AGENT_VIEW && (selection || parseShelfCommandPrefix(message.content))) mirrorInput(session.tabId, message);
     };
     try {
-      invocation = await skillInvocations.prepare(session, message, native, selection);
+      invocation = await skillInvocations.prepare(session, message, new Set(native.map(command => command.name)), selection,
+        session.provider === 'copilot' && session.ready && session.capabilities?.appSkillCommands?.available ? native : []);
       if (invocation && (!session.ready || !session.capabilities?.appSkillCommands?.available)) throw new SkillCommandFailure(SKILL_COMMAND_ERROR.UNAVAILABLE, 'Native app skill invocation is not verified for this session');
       if (sessions.get(session.tabId) !== session) throw new Error('Target Agent View changed before dispatch');
       assertProviderInput(session.provider, interactive);
@@ -450,10 +451,12 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
     return withSkillsMutation(() => {
       const session = sessions.get(tabId);
       if (!session) return { entries: [], error: 'Target Agent View is not available' };
-      const catalog = readSkillCommandCatalog(skillsCollectionDir());
+      if (!session.capabilities?.appSkillCommands?.available) return { entries: [] };
+      const catalog = readSkillInvocationCatalog(skillsCollectionDir());
       if (!catalog.ok) return { entries: [], error: catalog.error };
-      const native = new Set([...SKILL_COMMAND_RESERVED_ALIASES, ...(session.capabilities?.slashCommands.map(command => command.name) ?? [])]);
-      return buildSkillCommandMenu(catalog.value, native, session.ready && !session.connectionDead, session.capabilities?.appSkillCommands);
+      const native = session.capabilities?.slashCommands ?? [];
+      return buildSkillCommandMenu(catalog.value, new Set(native.map(command => command.name)), session.ready && !session.connectionDead,
+        session.capabilities.appSkillCommands, session.provider === 'copilot' ? native : []);
     });
   });
 

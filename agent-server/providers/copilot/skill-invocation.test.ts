@@ -34,7 +34,8 @@ async function invoke(extra: Record<string, unknown> = {}) {
   return out;
 }
 it('keeps commands available and dispatches verified text and empty arguments natively', async () => {
-  expect(await warm()).toMatchObject({ appSkillCommands: { available: true } });
+  expect(await warm()).toMatchObject({ appSkillCommands: { available: true },
+    slashCommands: expect.arrayContaining([{ name: 'flow', description: 'flow', shelfSkillName: 'flow' }]) });
   expect(await invoke()).not.toContainEqual(expect.objectContaining({ type: 'error' }));
   expect(prompts[0].prompt).toEqual([{ type: 'text', text: '/flow task' }]);
   invocation.args = '';
@@ -71,7 +72,8 @@ it('rejects content changed after session creation even when the new receipt mat
   expect(prompts).toEqual([]);
 });
 it('does not treat disk enumeration as proof of an older resumed session snapshot', async () => {
-  await warm({ lastSdkSessionId: 'restored' });
+  const caps = await warm({ lastSdkSessionId: 'restored' });
+  expect(caps.slashCommands.every(command => !command.shelfSkillName)).toBe(true);
   expect(await invoke()).toContainEqual(expect.objectContaining({ type: 'error', error: expect.stringContaining('native_unavailable') }));
   expect(prompts).toEqual([]);
 });

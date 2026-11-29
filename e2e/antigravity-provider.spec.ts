@@ -23,6 +23,15 @@ test('Antigravity requires personal sign-in, streams manual input and cancels wo
   await auth.getByRole('button', { name: 'Log in', exact: true }).click();
   await expect(auth).not.toBeVisible();
   await expect(page.locator('.agent-textarea:visible')).toBeEnabled();
+  await page.locator('.right-tab-btn', { hasText: 'Skills' }).click();
+  await page.locator('.skills-view .notes-new-btn').click();
+  await expect(page.locator('.skills-view .notes-textarea')).toHaveValue(/name: my-skill/);
+  await page.locator('.skills-view .notes-close').click();
+  const input = page.locator('.agent-textarea:visible');
+  await input.fill('/');
+  await expect(page.locator('.agent-slash-item', { hasText: '/fixture-help' })).toBeVisible();
+  await expect(page.locator('.agent-slash-item', { hasText: '/my-skill' })).toHaveCount(0);
+  await input.fill('');
   await expect(page.locator('.agent-msg-reply:visible')).toHaveCount(0);
   const preview = await page.evaluate(async provider => {
     const [project] = await window.shelfApi.project.getAll();

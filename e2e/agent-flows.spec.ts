@@ -1748,31 +1748,23 @@ test.describe('agent flows via fake provider', () => {
   });
 });
 
-test.describe('custom skill commands', () => {
+test.describe('skill-name slash commands', () => {
   test.use({ homeProjectDirectories: false });
 
-  test('app skill command: registered menu entry executes the bound skill with original message', async ({ shelfApp: { page, userDataDir } }) => {
-    await page.locator('.right-tab-btn', { hasText: 'Skills' }).click();
-    await page.locator('.skills-view .notes-new-btn').click();
-    await expect(page.locator('.skills-view .notes-textarea')).toHaveValue(/name: my-skill/);
-    await page.getByLabel('Add to slash command menu').check();
-    await page.getByRole('textbox', { name: 'Command', exact: true }).fill('dev-flow');
-    await page.getByRole('textbox', { name: 'Command description', exact: true }).fill('Run fixture flow');
-    await page.locator('.skills-view .notes-back').click();
-    await expect(page.locator('.skills-list-command')).toHaveText('/dev-flow');
-    await page.locator('.skills-view .notes-close').click();
+  test('app skill command: a new skill executes by name with the original message', async ({ shelfApp: { page, userDataDir } }) => {
+    await createSkill(page);
     await setupProject(page); await openAgentTab(page);
     const input = page.locator('.agent-textarea:visible');
     await expect(input).toBeEnabled();
-    await input.fill('/dev-');
-    const command = page.locator('.agent-slash-item', { hasText: '/dev-flow' });
+    await input.fill('/my-');
+    const command = page.locator('.agent-slash-item', { hasText: '/my-skill' });
     await expect(command).toBeVisible();
     await expect(command).toHaveAttribute('aria-disabled', 'false');
     await command.click();
-    await input.fill('/dev-flow task');
+    await input.fill('/my-skill task');
     await input.press('Enter');
     await expect(page.locator('.agent-view')).toContainText('App skill my-skill: task');
-    await expect(page.locator('.agent-view')).toContainText('/dev-flow task');
+    await expect(page.locator('.agent-view')).toContainText('/my-skill task');
     await input.evaluate(target => {
       const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
       const transfer = new DataTransfer();
@@ -1780,80 +1772,96 @@ test.describe('custom skill commands', () => {
       target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
     });
     await expect(page.locator('.agent-attachment-chip')).toHaveCount(1);
-    await input.fill('/dev-flow'); await input.press('Enter');
+    await input.fill('/my-skill'); await input.press('Enter');
     await expect(page.locator('.agent-messages:visible')).toContainText('Attachments: 1');
-    await expect.poll(async () => (await storedAgentMessages(page)).find(row => row.type === 'user' && row.content === '/dev-flow')?.inputMessage?.attachments, { timeout: 15_000 }).toEqual([
+    await expect.poll(async () => (await storedAgentMessages(page)).find(row => row.type === 'user' && row.content === '/my-skill')?.inputMessage?.attachments, { timeout: 15_000 }).toEqual([
       expect.objectContaining({ kind: 'image', name: 'command-shot.png' }),
     ]);
-    expect(JSON.parse(fs.readFileSync(path.join(userDataDir, 'skills', 'skills', 'my-skill', '.shelf-command.json'), 'utf8')).alias).toBe('dev-flow');
+    expect(fs.existsSync(path.join(userDataDir, 'skills', 'skills', 'my-skill', '.shelf-command.json'))).toBe(false);
   });
 
   test('app skill command: a stale menu choice is rejected and the original input is retained', async ({ shelfApp: { page } }) => {
-    await page.locator('.right-tab-btn', { hasText: 'Skills' }).click();
-    await page.locator('.skills-view .notes-new-btn').click();
-    await expect(page.locator('.skills-view .notes-textarea')).toHaveValue(/name: my-skill/);
-    await page.getByLabel('Add to slash command menu').check();
-    await page.getByRole('textbox', { name: 'Command', exact: true }).fill('dev-flow');
-    await page.getByRole('textbox', { name: 'Command description', exact: true }).fill('Run fixture flow');
-    await page.locator('.skills-view .notes-back').click();
-    await expect(page.locator('.skills-list-command')).toHaveText('/dev-flow');
-    await page.locator('.skills-view .notes-close').click();
+    await createSkill(page);
     await setupProject(page); await openAgentTab(page);
     const input = page.locator('.agent-textarea:visible');
-    await expect(input).toBeEnabled(); await input.fill('/dev-');
-    await page.locator('.agent-slash-item', { hasText: '/dev-flow' }).click();
-    await input.fill('/dev-flow retained task');
+    await expect(input).toBeEnabled(); await input.fill('/my-');
+    await page.locator('.agent-slash-item', { hasText: '/my-skill' }).click();
+    await input.fill('/my-skill retained task');
     await page.locator('.right-tab-btn', { hasText: 'Skills' }).click();
     await page.locator('.skills-list-item').click();
-    await page.getByLabel('Add to slash command menu').uncheck();
+    const editor = page.locator('.skills-view .notes-textarea');
+    await editor.fill('---\nname: renamed-skill\ndescription: Renamed skill\n---\nNew content');
     await page.locator('.skills-view .notes-back').click();
-    await expect(page.locator('.skills-list-command')).toHaveCount(0);
+    await expect(page.locator('.skills-list-name')).toHaveText('renamed-skill');
     await page.locator('.skills-view .notes-close').click();
     await input.press('Enter');
     await expect(page.locator('.agent-view')).toContainText('stale_selection');
-    await expect(page.locator('.agent-view')).toContainText('/dev-flow retained task');
+    await expect(page.locator('.agent-view')).toContainText('/my-skill retained task');
     await expect(page.locator('.agent-view')).not.toContainText('App skill my-skill: retained task');
   });
 
-  async function registerCommand(page: Page, alias: string) {
+  async function createSkill(page: Page, legacyAlias?: string) {
     await page.locator('.right-tab-btn', { hasText: 'Skills' }).click();
     await page.locator('.skills-view .notes-new-btn').click();
     await expect(page.locator('.skills-view .notes-textarea')).toHaveValue(/name: my-skill/);
-    await page.getByLabel('Add to slash command menu').check();
-    await page.getByRole('textbox', { name: 'Command', exact: true }).fill(alias);
-    await page.getByRole('textbox', { name: 'Command description', exact: true }).fill('Run fixture flow');
+    if (legacyAlias) {
+      const result = await page.evaluate(async alias => {
+        const editor = await window.shelfApi.skills.readEditor('my-skill');
+        if (!editor.ok) throw Error(editor.error);
+        return window.shelfApi.skills.saveEditor({ name: 'my-skill', activeFile: 'SKILL.md', content: editor.value.content,
+          commandDraft: { alias, description: 'Run fixture flow' } });
+      }, legacyAlias);
+      expect(result.ok).toBe(true);
+    }
     await page.locator('.skills-view .notes-back').click();
-    await expect(page.locator('.skills-list-command')).toHaveText(`/${alias}`);
     await page.locator('.skills-view .notes-close').click();
   }
 
   test('app skill command: disabled entries cannot be selected and become ready after enabling', async ({ shelfApp: { page } }) => {
-    await registerCommand(page, 'dev-flow');
+    await createSkill(page);
     await setupProject(page); await openAgentTab(page);
     await page.locator('.right-tab-btn', { hasText: 'Skills' }).click();
     await page.locator('.skills-enable-toggle').click();
     await expect(page.locator('.skills-list-item.disabled')).toBeVisible();
     await page.locator('.skills-view .notes-close').click();
     const input = page.locator('.agent-textarea:visible');
-    await input.fill('/dev-');
-    const command = page.locator('.agent-slash-item', { hasText: '/dev-flow' });
+    await input.fill('/my-');
+    const command = page.locator('.agent-slash-item', { hasText: '/my-skill' });
     await expect(command).toHaveAttribute('aria-disabled', 'true');
     await expect(command).toContainText('Skill is disabled');
     await command.click();
-    await expect(input).toHaveValue('/dev-');
+    await expect(input).toHaveValue('/my-');
     await input.fill('');
     await page.locator('.right-tab-btn', { hasText: 'Skills' }).click();
     await page.locator('.skills-enable-toggle').click();
     await expect(page.locator('.skills-list-item.disabled')).toHaveCount(0);
     await page.locator('.skills-view .notes-close').click();
-    await input.fill('/dev-');
+    await input.fill('/my-');
     await expect(command).toHaveAttribute('aria-disabled', 'false');
-    await command.click(); await input.fill('/dev-flow enabled'); await input.press('Enter');
+    await command.click(); await input.fill('/my-skill enabled'); await input.press('Enter');
     await expect(page.locator('.agent-messages:visible')).toContainText('App skill my-skill: enabled');
   });
 
+  test('app skill command: a legacy alias and the canonical name both execute', async ({ shelfApp: { page } }) => {
+    await createSkill(page, 'dev-flow');
+    await setupProject(page);
+    await page.locator('.tab-add').click({ button: 'right' });
+    await page.locator('.context-menu-item', { hasText: 'Agent (Codex)' }).click();
+    await expect(page.locator('.agent-textarea:visible')).toBeEnabled();
+    await sendAgentPrompt(page, '/dev-flow legacy');
+    await expect(page.locator('.agent-messages:visible')).toContainText('App skill my-skill: legacy');
+    await sendAgentPrompt(page, '/my-skill canonical');
+    await expect(page.locator('.agent-messages:visible')).toContainText('App skill my-skill: canonical');
+    const renamed = await page.evaluate(() => window.shelfApi.skills.update('my-skill', '---\nname: constructor\ndescription: Fixture\n---\nSkill content'));
+    expect(renamed.ok).toBe(true);
+    await sendAgentPrompt(page, '/constructor');
+    await expect(page.locator('.agent-messages:visible')).toContainText('App skill constructor:');
+  });
+
   test('app skill command: native collisions retain both menu rows and dispatch the native command', async ({ shelfApp: { page } }) => {
-    await registerCommand(page, 'alpha');
+    await createSkill(page);
+    const renamed = await page.evaluate(() => window.shelfApi.skills.update('my-skill', '---\nname: alpha\ndescription: Fixture\n---\nSkill content'));
+    expect(renamed.ok).toBe(true);
     await setupProject(page); await openAgentTab(page);
     const input = page.locator('.agent-textarea:visible');
     await input.fill('/alp');
@@ -1863,15 +1871,15 @@ test.describe('custom skill commands', () => {
     await expect(commands.nth(1)).toContainText('A native command owns this name');
     await commands.first().click(); await input.fill('/alpha native'); await input.press('Enter');
     await expect(page.locator('.agent-messages:visible')).toContainText('fake-echo: /alpha native');
-    await expect(page.locator('.agent-messages:visible')).not.toContainText('App skill my-skill:');
+    await expect(page.locator('.agent-messages:visible')).not.toContainText('App skill alpha:');
   });
 
   test('app skill command: queued skill disabled before execution fails and the following input still runs', async ({ shelfApp: { page } }) => {
-    await registerCommand(page, 'dev-flow');
+    await createSkill(page);
     await setupProject(page); await openAgentTab(page);
     await sendAgentPrompt(page, 'delay:5000|text:blocker-finished');
     await expect(page.locator('.agent-loading')).toBeVisible();
-    await sendAgentPrompt(page, '/dev-flow queued');
+    await sendAgentPrompt(page, '/my-skill queued');
     await expect(page.locator('.agent-msg-queued')).toHaveCount(1);
     await page.locator('.right-tab-btn', { hasText: 'Skills' }).click();
     await page.locator('.skills-enable-toggle').click();
@@ -1887,16 +1895,17 @@ test.describe('custom skill commands', () => {
 
 
   test('app skill command: Copilot accepts text commands and rejects command attachments without blocking image chat', async ({ shelfApp: { page } }) => {
-    await registerCommand(page, 'dev-flow');
+    await createSkill(page);
     await setupProject(page);
     await page.locator('.tab-add').click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'Agent (Copilot)' }).click();
     const input = page.locator('.agent-textarea:visible');
     await expect(input).toBeEnabled();
-    await input.fill('/dev-');
-    const command = page.locator('.agent-slash-item', { hasText: '/dev-flow' });
+    await input.fill('/my-');
+    const command = page.locator('.agent-slash-item', { hasText: '/my-skill' });
+    await expect(command).toHaveCount(1);
     await expect(command).toHaveAttribute('aria-disabled', 'false');
-    await command.click(); await input.fill('/dev-flow text'); await input.press('Enter');
+    await command.click(); await input.fill('/my-skill text'); await input.press('Enter');
     await expect(page.locator('.agent-messages:visible')).toContainText('App skill my-skill: text');
     const pasteImage = async () => {
       await input.evaluate(target => {
@@ -1907,12 +1916,12 @@ test.describe('custom skill commands', () => {
       });
       await expect(page.locator('.agent-attachment-chip')).toHaveCount(1);
     };
-    await pasteImage(); await input.fill('/dev-flow image'); await input.press('Enter');
+    await pasteImage(); await input.fill('/my-skill image'); await input.press('Enter');
     const messages = page.locator('.agent-messages:visible');
     await expect(messages).toContainText('unsupported_attachments');
     await expect(messages).not.toContainText('App skill my-skill: image');
     // History writes are batched for 5s; allow the same window as other persistence cases.
-    await expect.poll(async () => (await storedAgentMessages(page)).find(row => row.type === 'user' && row.content === '/dev-flow image')?.inputMessage?.attachments, { timeout: 15_000 }).toEqual([expect.objectContaining({ kind: 'image', name: 'command-shot.png' })]);
+    await expect.poll(async () => (await storedAgentMessages(page)).find(row => row.type === 'user' && row.content === '/my-skill image')?.inputMessage?.attachments, { timeout: 15_000 }).toEqual([expect.objectContaining({ kind: 'image', name: 'command-shot.png' })]);
     await pasteImage(); await input.fill('text:ordinary-image-still-works'); await input.press('Enter');
     await expect(messages).toContainText('ordinary-image-still-works');
     await expect.poll(async () => (await storedAgentMessages(page)).find(row => row.type === 'user' && row.content === 'text:ordinary-image-still-works')?.inputMessage?.attachments, { timeout: 15_000 }).toEqual([expect.objectContaining({ kind: 'image', name: 'command-shot.png' })]);

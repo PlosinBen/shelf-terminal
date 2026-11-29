@@ -13,13 +13,17 @@ export interface SlashCommand {
 }
 const EMPTY_COMMANDS: SkillCommandMenuEntry[] = [];
 
-/** Native commands dedupe by name; app conflicts remain visible as separate rows. */
+/** Keep native rows unless the current menu identifies the same ready Shelf skill. */
 export function mergeSlashCommands(capabilities: Capabilities | null, shelfCommands: readonly SkillCommandMenuEntry[]): SlashCommand[] {
   const local = Object.keys(OPTIONED_SLASHES).map(name => ({ name, description:
     name === 'model' ? 'Switch agent model' : name === 'effort' ? 'Set reasoning effort' : 'Set permission mode' }));
   const seen = new Set<string>();
+  const duplicates = new Map(shelfCommands.flatMap(entry =>
+    (entry.duplicateNativeNames ?? []).map(name => [name, entry.skillName] as const)));
+  const native = (capabilities?.slashCommands ?? []).filter(command =>
+    !command.shelfSkillName || duplicates.get(command.name) !== command.shelfSkillName);
   const commands: SlashCommand[] = [];
-  for (const command of [...(capabilities?.slashCommands ?? []), ...local]) {
+  for (const command of [...native, ...local]) {
     if (!seen.has(command.name)) { seen.add(command.name); commands.push(command); }
   }
   for (const entry of shelfCommands) commands.push({ name: entry.name, description: entry.description, shelf: entry });
