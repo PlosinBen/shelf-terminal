@@ -1156,6 +1156,59 @@ button {
   margin-bottom: 4px;
 }
 
+.settings-worktree-section {
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.settings-worker-defaults {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 13px;
+  text-align: left;
+}
+
+.settings-worker-defaults th,
+.settings-worker-defaults td {
+  padding: 4px 0;
+}
+
+.settings-worker-defaults tr > :not(:last-child) {
+  padding-right: 8px;
+}
+
+.settings-worker-defaults th:first-child {
+  width: 28%;
+}
+
+.settings-worker-defaults thead {
+  color: var(--text-muted);
+}
+
+.settings-worktree-section .settings-checkbox input {
+  flex-shrink: 0;
+}
+
+.settings-worktree-message {
+  display: grid;
+  gap: 6px;
+}
+
+.settings-worktree-message .settings-label {
+  width: auto;
+}
+
+.settings-worktree-message textarea {
+  font-family: inherit;
+  resize: vertical;
+}
+
+.settings-worktree-section > .conn-btn {
+  justify-self: start;
+}
+
 .keybinding-btn {
   background: var(--bg-secondary);
   border: 1px solid var(--border);
