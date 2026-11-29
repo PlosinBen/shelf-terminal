@@ -4,6 +4,8 @@ import type { Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { IPC } from '../src/shared/ipc-channels';
+import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '../src/shared/agent-input';
+import { LINK_OPEN } from '../src/shared/link-open-intent';
 
 /**
  * Agent rendering flows beyond picker — exercises every other major wire
@@ -1161,9 +1163,12 @@ test.describe('agent flows via fake provider', () => {
     });
   });
 
-  test('Clear History removes the rendered timeline and leaves the agent usable', async ({ shelfApp: { page } }) => {
+  test('Clear History requires confirmation and preserves the draft', async ({ shelfApp: { page } }) => {
     await setupProject(page);
     await openAgentTab(page);
+    const clear = page.locator('.agent-view:visible').getByRole('button', { name: 'Clear History', exact: true });
+    await expect(clear).toBeDisabled();
+    await expect(clear).toHaveAccessibleDescription('There is no history to clear.');
     await sendAgentPrompt(page, 'text:before clear|tool:Read');
 
     const messages = page.locator('.agent-messages:visible');
@@ -1171,13 +1176,130 @@ test.describe('agent flows via fake provider', () => {
     await expect(messages.locator('.fold-label', { hasText: 'Read' })).toBeVisible();
     await expect(page.locator('.agent-status-label:visible')).toHaveText('idle', { timeout: 5_000 });
 
-    await page.locator('.agent-reset-btn:visible', { hasText: 'Clear History' }).click();
+    const input = page.locator('.agent-textarea:visible');
+    await input.fill('keep this draft');
+    const dialog = page.getByRole('dialog', { name: 'Clear history?' });
+    await clear.click();
+    await expect(dialog).toContainText('Provider conversation context and your draft will be kept.');
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(messages).toContainText('before clear');
+    await expect(input).toHaveValue('keep this draft');
+
+    await clear.click();
+    await dialog.getByRole('button', { name: 'Clear history', exact: true }).click();
     await expect(messages.locator('.agent-msg')).toHaveCount(0);
     await expect(messages.locator('.agent-empty')).toHaveText('Send a message to start');
+    await expect(input).toHaveValue('keep this draft');
+    await expect(clear).toBeDisabled();
 
     await sendAgentPrompt(page, 'text:after clear');
     await expect(messages).toContainText('after clear', { timeout: 5_000 });
     await expect(messages).not.toContainText('before clear');
+  });
+
+  test('the native Clear History dialog takes Escape before the Agent stop gesture', async ({ shelfApp: { page } }) => {
+    await setupProject(page);
+    await page.locator('.tab-add').click({ button: 'right' });
+    await page.locator('.context-menu-item', { hasText: 'Agent (Codex)' }).click();
+    const pane = page.locator('.agent-view:visible');
+    const input = pane.locator('.agent-textarea');
+    await expect(input).toBeEnabled();
+    await sendAgentPrompt(page, 'late_chunk:10000:cancelled late reply');
+    await expect(pane.locator('.agent-status-label')).toHaveText('idle');
+
+    const clear = pane.getByRole('button', { name: 'Clear History', exact: true });
+    await expect(clear).toBeEnabled();
+    await input.fill('draft kept across Escape');
+    const messages = pane.getByRole('region', { name: 'Agent messages' });
+    const hint = pane.locator('.agent-esc-hint');
+    const stopped = pane.locator('.agent-msg-system', { hasText: 'Stopped by user' });
+    await messages.focus();
+    await page.keyboard.press('Escape');
+    await expect(hint).toBeVisible();
+
+    // Activate the real control without a pointerdown, which would otherwise
+    // clear the first Escape before the modal has a chance to handle it.
+    await clear.evaluate(button => button.click());
+    const dialog = pane.getByRole('dialog', { name: 'Clear history?' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(hint).toHaveCount(0);
+    await expect(stopped).toHaveCount(0);
+    await expect(messages).toContainText('late_chunk:10000:cancelled late reply');
+
+    await messages.focus();
+    await page.keyboard.press('Escape');
+    await expect(hint).toBeVisible();
+    await expect(stopped).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(stopped).toHaveCount(1);
+    await expect(input).toHaveValue('draft kept across Escape');
+  });
+
+  test('Clear History is disabled for pending sends and running replies', async ({ shelfApp: { app, page } }) => {
+    await setupProject(page);
+    await openAgentTab(page);
+    await sendAgentPrompt(page, 'text:keep while busy');
+    await expect(page.locator('.agent-msg-reply:visible')).toContainText('keep while busy');
+    const status = page.locator('.agent-status-label:visible');
+    await expect(status).toHaveText('idle');
+
+    await app.evaluate(({ ipcMain }, channel) => {
+      const original = (ipcMain as any)._invokeHandlers.get(channel);
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, async (event, payload) => {
+        await new Promise<void>(resolve => { (globalThis as any).__releaseClearHistorySend = resolve; });
+        return original(event, payload);
+      });
+    }, IPC.AGENT_SEND);
+
+    await sendAgentPrompt(page, 'delay:2000|text:reply finished');
+    const clear = page.getByRole('button', { name: 'Clear History', exact: true });
+    await expect(page.locator('.agent-msg-queued:visible')).toHaveCount(1);
+    await expect(status).toHaveText('idle');
+    await expect(clear).toBeDisabled();
+    await expect(clear).toHaveAccessibleDescription('Wait for queued messages to finish or cancel them.');
+    await expect.poll(() => app.evaluate(() => typeof (globalThis as any).__releaseClearHistorySend)).toBe('function');
+    await app.evaluate(() => (globalThis as any).__releaseClearHistorySend());
+    await expect(status).toHaveText('running');
+    await expect(clear).toBeDisabled();
+    await expect(clear).toHaveAccessibleDescription('Wait for the agent to finish replying.');
+    await expect(page.locator('.agent-msg-reply:visible').last()).toContainText('reply finished');
+    await expect(clear).toBeEnabled();
+  });
+
+  test('Clear History confirmation expires when new work starts in its View', async ({ shelfApp: { page } }) => {
+    await setupProject(page);
+    await openAgentTab(page);
+    await sendAgentPrompt(page, 'text:original reply');
+    const messages = page.locator('.agent-messages:visible');
+    await expect(messages).toContainText('original reply');
+    await expect(page.locator('.agent-status-label:visible')).toHaveText('idle');
+
+    await page.getByRole('button', { name: 'Clear History', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Clear history?' });
+    const confirm = dialog.getByRole('button', { name: 'Clear history', exact: true });
+    await expect(confirm).toBeEnabled();
+    const tabId = await page.locator('.agent-view:visible').getAttribute(LINK_OPEN.viewAttribute);
+    const input = createAgentInputMessage({
+      source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW },
+      content: 'delay:2000|text:new reply',
+    });
+    if (!tabId || !input.ok) throw new Error('Missing View or valid Agent input');
+    expect(await page.evaluate(({ tabId, inputMessage }) =>
+      window.shelfApi.agent.send(tabId, { inputMessage }), { tabId, inputMessage: input.message })).toEqual({ ok: true });
+    await expect(dialog.getByRole('status')).toHaveText('Wait for the agent to finish replying.');
+    await expect(confirm).toBeDisabled();
+    await expect(dialog.getByRole('status')).toContainText('The history changed.');
+    await expect(confirm).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(messages).toContainText('original reply');
+    await expect(messages).toContainText('new reply');
   });
 
   test('auth_required swaps the view for the auth pane', async ({ shelfApp: { page } }) => {

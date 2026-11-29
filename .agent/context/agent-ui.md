@@ -243,6 +243,8 @@ AuthPane 的手動 `checkAuth` 是不同 surface：busy / error 由 AuthPane 自
 
 **Fix / note**：Per-tab history load 使用 per-init identity token；init 捕捉 token，clear 與 remove 先 invalidate，load resolve 時只有 token 仍一致才可 merge。Clear 也必須取消 chunk timer 並丟棄 pending buffer。這只使 renderer-owned pre-clear work 失效，不改變 session-scoped content 可在 execution idle 後抵達的契約（`agent-ui#9`）。
 
+Agent View 的 Clear History 在回覆中、尚有 pending sends 或沒有訊息及背景任務卡片時停用。確認視窗會說明清除該 View 的訊息、本機儲存的訊息歷史及背景任務卡片，並保留草稿與 provider 對話脈絡。切換 View 會關閉確認視窗。原生確認視窗優先使用 Escape 關閉，取消 pane 中待確認的停止手勢。確認前以最新 store state 比對原 tab/session、回覆與排隊狀態，以及開窗時的訊息和任務卡片快照。若期間有新回合或歷史更新，原確認失效。
+
 ## agent-ui#11 — IndexedDB dirty snapshot 必須依 session + msgId upsert  ·  [Gotcha]
 
 **Symptom**：重新開啟 agent history 後，同一則 Copilot reply 出現多張逐步變長的副本；live timeline 原本只有一張。

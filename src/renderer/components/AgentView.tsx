@@ -145,7 +145,7 @@ export function AgentView({ tabId, sessionId, cwd, connection, provider, project
         visible={visible}
         rootRef={rootRef}
       />
-      {!authRequired && <StatusBar tabId={tabId} provider={provider} />}
+      {!authRequired && <StatusBar tabId={tabId} provider={provider} visible={visible} />}
     </div>
   );
 }

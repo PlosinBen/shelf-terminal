@@ -3300,6 +3300,24 @@ button {
   cursor: default;
 }
 
+.agent-clear-history-trigger > button:disabled {
+  pointer-events: none;
+}
+
+.agent-clear-history-dialog {
+  margin: auto;
+  padding: 0;
+  color: var(--text);
+}
+
+.agent-clear-history-dialog:not([open]) {
+  display: none;
+}
+
+.agent-clear-history-dialog::backdrop {
+  background: rgb(0 0 0 / .45);
+}
+
 /* ── Agent Messages ── */
 
 .agent-messages {

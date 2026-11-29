@@ -3,14 +3,16 @@ import { CONFIG_CONTROL as CC, isConfigControlPending } from '@shared/agent-conf
 import { emitAgent } from '../../events';
 import type { AgentProvider } from '@shared/types';
 import { providerLabel } from '@shared/agent-providers';
-import { clearMessages as clearMessagesStore, setLocalPicker, useAgentTab } from '../../agentTabStore';
+import { setLocalPicker, useAgentTab } from '../../agentTabStore';
 import { useStore } from '../../store';
 import { AgentMemory } from '../MemoryDisplay';
 import { permissionControlViews, type PermissionControlView } from './permission-control-view';
+import { ClearHistoryButton } from './ClearHistoryButton';
 
 interface Props {
   tabId: string;
   provider: AgentProvider;
+  visible: boolean;
 }
 
 /**
@@ -25,7 +27,7 @@ interface Props {
  * misclick harmless (Esc closes it) and the selection explicit. Options come
  * from `capabilities`; status-bar selections use independent session control.
  */
-export function StatusBar({ tabId, provider }: Props) {
+export function StatusBar({ tabId, provider, visible }: Props) {
   const tab = useAgentTab(tabId);
   const control = tab?.configControl;
   const controlsDisabled = tab?.initStatus !== 'ready' || !!(control && (isConfigControlPending(control.state) || control.state === CC.STATE.UNCERTAIN));
@@ -55,13 +57,6 @@ export function StatusBar({ tabId, provider }: Props) {
     if (controlsDisabled || !capabilities || capabilities.effortLevels.length === 0) return;
     setLocalPicker(tabId, { key: 'effort', origin: CC.ORIGIN.STATUS_BAR });
   }, [tabId, capabilities, controlsDisabled]);
-
-  const handleClearHistory = useCallback(async () => {
-    // Wipes what the user sees (in-memory + IDB). Does NOT touch agent
-    // backend, sessionId, or accumulated cost / executions / context %. The
-    // agent keeps its memory — `/clear` slash is the provider-side reset.
-    await clearMessagesStore(tabId);
-  }, [tabId]);
 
   const permissionControls = capabilities ? permissionControlViews({
     permissionModes: capabilities.permissionModes,
@@ -152,12 +147,7 @@ export function StatusBar({ tabId, provider }: Props) {
         </>
       )}
       <span style={{ marginLeft: 'auto' }} />
-      <button
-        className="agent-reset-btn"
-        onClick={handleClearHistory}
-        disabled={isExecutionActive}
-        title="Clear visible messages (agent keeps its memory; use /clear to reset agent context)"
-      >Clear History</button>
+      <ClearHistoryButton tabId={tabId} tab={tab} visible={visible} />
     </div>
     {control && control.state !== CC.STATE.CONFIRMED && <div className="agent-config-feedback" role="status" data-state={control.state}>
       {control.state === CC.STATE.DEFERRED ? `Waiting for a safe boundary: ${control.key} → ${control.value}`
