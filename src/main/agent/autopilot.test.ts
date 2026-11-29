@@ -9,12 +9,13 @@ import { type DelegationView } from '@shared/agent-delegation';
 import { createDelegationService } from './delegation';
 
 const mocks = vi.hoisted(() => ({
-  getPath: vi.fn(), handle: vi.fn(), get: vi.fn(), getAll: vi.fn(), add: vi.fn(), addGit: vi.fn(), migrate: vi.fn(), lifecycle: vi.fn(), merge: vi.fn(),
+  getPath: vi.fn(), handle: vi.fn(), get: vi.fn(), getAll: vi.fn(), add: vi.fn(), addGit: vi.fn(), migrate: vi.fn(), lifecycle: vi.fn(), merge: vi.fn(), close: vi.fn(),
 }));
 vi.mock('electron', () => ({ app: { getPath: mocks.getPath }, ipcMain: { handle: mocks.handle } }));
 vi.mock('../projects/repository-provider', () => ({ getProjectsRepository: () => ({ get: mocks.get, getAll: mocks.getAll, add: mocks.add }) }));
 vi.mock('../worktree/add', () => ({ addGitWorktree: mocks.addGit }));
 vi.mock('../worktree/merge-service', () => ({ mergeWorktreeProject: mocks.merge }));
+vi.mock('../worktree/autopilot-close', () => ({ closeIntegratedWorker: mocks.close }));
 vi.mock('../worktree/note-migration', () => ({ migrateFeatureNotes: mocks.migrate }));
 vi.mock('../worktree/feature-notes', () => ({ listFeatureNotes: async () => ({ ok: true, notes: [{ path: 'notes/B.md' }] }) }));
 vi.mock('../worktree/reconcile', () => ({ setWorktreeLifecycle: mocks.lifecycle, inspectWorktreeSource: vi.fn() }));
@@ -45,6 +46,31 @@ function setup(views = () => [parent, worker]) {
   const service = createDelegationService({ views, deliver, changed: () => {}, mintId: () => crypto.randomUUID() });
   const runtime = createAutopilot({ views, input, service, window: () => null });
   return { runtime, input, deliver, service };
+}
+
+for (const failure of [false, true]) {
+  it(`retires the final worker only after full close succeeds (failure=${failure})`, async () => {
+    const { runtime, service } = setup();
+    const grants = { ...developmentGrants('main'), close: true };
+    await runtime.handoff({ parent, childProjectId: child.id, notePaths: ['notes/A.md'], startupText: null, grants });
+    const [task] = runtime.list(parent).tasks;
+    const id = task.workers[0].delegationId;
+    service.submit(worker, id, 'Pending report');
+    mocks.close.mockImplementation(async () => {
+      runtime.closed([worker]);
+      runtime.closed([worker]);
+      expect(runtime.list(parent).tasks[0].workers).toHaveLength(1);
+      if (failure) throw new Error('branch cleanup failed');
+      return { closed: true };
+    });
+    const result = runtime.integrate(parent, task.id, id, 'close', () => true);
+    if (failure) await expect(result).rejects.toThrow('branch cleanup failed');
+    else await expect(result).resolves.toEqual({ closed: true });
+    expect(runtime.list(parent).tasks).toHaveLength(failure ? 1 : 0);
+    expect(setup().runtime.list(parent).tasks).toHaveLength(failure ? 1 : 0);
+    expect(runtime.list(parent).grants).toEqual(grants);
+    expect(service.listReports(parent).reports).toHaveLength(1);
+  });
 }
 
 for (const route of ['no task / legacy start adapter', 'task with one-off consent', 'task with attach grant'] as const) {

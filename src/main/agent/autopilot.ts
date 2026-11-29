@@ -250,12 +250,13 @@ export function createAutopilot(deps: Dependencies) {
     }
     if (closing.has(project.id)) throw new Error('Worktree close already in progress');
     closing.add(project.id);
-    try { return await closeIntegratedWorker(project, target, check, async () => {
-      await desktop(A.IPC.REMOVE, w);
-      tasks().detach(id);
+    try {
+      const result = await closeIntegratedWorker(project, target, check, () => desktop(A.IPC.REMOVE, w));
+      tasks().completeClose(id);
       if (deps.service.snapshots().some(e => e.id === id)) deps.service.stop(id);
       publish();
-    }); } finally { closing.delete(project.id); }
+      return result;
+    } finally { closing.delete(project.id); }
   }
   async function control(action: TaskControl) {
     if (action.kind === A.CONTROL.RESUME_DELIVERY) {
@@ -296,7 +297,8 @@ export function createAutopilot(deps: Dependencies) {
         tasks().pause(t.id);
       } else {
         for (const w of t.workers) {
-          if (views.some(v => sameAgentView(v, w))) tasks().detach(w.delegationId, !closing.has(w.projectId));
+          // Close owns retirement after Git and desktop cleanup both succeed.
+          if (!closing.has(w.projectId) && views.some(v => sameAgentView(v, w))) tasks().detach(w.delegationId, true);
         }
       }
     }

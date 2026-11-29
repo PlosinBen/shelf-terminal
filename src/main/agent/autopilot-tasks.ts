@@ -32,13 +32,16 @@ export class AutopilotTasks {
       for (const { parent } of legacy.tasks) {
         if (!parents.some(p => sameAgentView(p.parent, parent))) parents.push({ parent, grants: developmentGrants() });
       }
-      this.save(legacy.tasks.map(t => taskSchema.parse(t)), legacy.released, parents);
+      this.save(legacy.tasks.filter(t => t.workers.length).map(t => taskSchema.parse(t)), legacy.released, parents);
       return;
     }
     const saved = document.parse(raw);
     this.parents = saved.parents;
     this.tasks = saved.tasks;
     this.released = saved.released;
+    // Empty historical tasks have no workers to restore, regardless of why they emptied.
+    // Parent grants and fresh-takeover requirements survive their retirement.
+    if (saved.tasks.some(t => !t.workers.length)) this.save(saved.tasks.filter(t => t.workers.length));
   }
   private save(tasks: AutopilotTask[], released = this.released, parents = this.parents) {
     const value = document.parse({ version: 2, tasks, released, parents });
@@ -90,11 +93,20 @@ export class AutopilotTasks {
     this.replace({ ...task, workers: task.workers.map(w => w === bound ? { ...w, workIds: [...(w.workIds ?? []), workId] } : w) });
   }
   detach(delegationId: string, requireSelection = false) {
+    this.removeWorker(delegationId, requireSelection, false);
+  }
+  completeClose(delegationId: string) {
+    this.removeWorker(delegationId, false, true);
+  }
+  private removeWorker(delegationId: string, requireSelection: boolean, retireEmpty: boolean) {
     const task = this.tasks.find(t => t.workers.some(w => w.delegationId === delegationId));
     if (!task) return;
     const worker = task.workers.find(w => w.delegationId === delegationId)!;
-    this.save(this.tasks.map(t => t.id === task.id ? { ...t, workers: t.workers.filter(w => w.delegationId !== delegationId) } : t),
+    const workers = task.workers.filter(w => w.delegationId !== delegationId);
+    const retire = retireEmpty && !workers.length;
+    this.save(this.tasks.flatMap(t => t.id !== task.id ? [t] : retire ? [] : [{ ...t, workers }]),
       requireSelection ? [...this.released, worker] : this.released);
+    if (retire) this.active.delete(task.id);
   }
   private replace(task: AutopilotTask) { this.save(this.tasks.map(t => t.id === task.id ? task : t)); }
   edit(parent: AgentViewRef, grants: AutopilotPermissions) {

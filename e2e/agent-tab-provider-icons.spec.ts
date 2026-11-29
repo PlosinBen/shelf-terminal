@@ -6,9 +6,6 @@ import path from 'node:path';
 test.use({ homeProjectDirectories: false, capsDelayMs: 1500 });
 
 test('Agent tab identity survives startup, rename, reorder and reconnect in both themes', async ({ shelfApp: { page, userDataDir } }, info) => {
-  // This matrix starts/restarts five real provider-host processes as well as
-  // Terminal/Web. Include their shutdown in the bounded fixture budget.
-  test.setTimeout(60_000);
   const providers = agentProviderEntries();
   await page.evaluate(async ({ cwd, providers }) => {
     await window.shelfApi.project.add({
@@ -76,6 +73,9 @@ test('Agent tab identity survives startup, rename, reorder and reconnect in both
   await page.locator('.context-menu-item', { hasText: 'Mute', exact: true }).click();
   await expect(firstAgent.locator('.tab-muted')).toBeVisible();
 
+  // Theme/layout verification does not need native font enumeration, which can
+  // keep macOS CoreText work running through Electron teardown.
+  await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
   for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     const panel = page.locator('.settings-panel');

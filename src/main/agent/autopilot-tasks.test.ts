@@ -58,7 +58,7 @@ describe('Autopilot task authority', () => {
       { id: 'b', goal: 'another', parent, grants: { ...grants, close: true }, workers: [] },
     ] }));
     const store = new AutopilotTasks(file);
-    expect(store.list().map(t => [t.id, t.active])).toEqual([['a', false], ['b', false]]);
+    expect(store.list().map(t => [t.id, t.active])).toEqual([['a', false]]);
     expect(store.get('a').workers[0].workIds).toEqual(['work']);
     expect(store.needsSelection(other)).toBe(true);
     expect(store.owners()).toEqual([{ parent, grants: developmentGrants() }]);
@@ -75,6 +75,19 @@ describe('Autopilot task authority', () => {
     expect(store.needsSelection(worker)).toBe(false);
     expect(() => store.recordWork(worker, 'original', 'stale')).toThrow('changed');
   });
+  it('retires empty saved tasks without losing grants, release consent or resumable workers', () => {
+    const store = new AutopilotTasks(file);
+    const grants = { ...developmentGrants('main'), close: true };
+    const empty = store.create(parent, 'Released', grants, worker);
+    store.detach(worker.delegationId, true);
+    const retained = store.create(parent, 'Pending', grants, { ...worker, projectId: 'second', delegationId: 'second' });
+    expect(store.require(empty, parent).workers).toEqual([]);
+    const restarted = new AutopilotTasks(file);
+    expect(restarted.list().map(t => [t.id, t.active])).toEqual([[retained, false]]);
+    expect(restarted.permissions(parent)).toEqual(grants);
+    expect(restarted.needsSelection(worker)).toBe(true);
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).tasks.map((t: { id: string }) => t.id)).toEqual([retained]);
+  });
   it('rejects malformed authority and never publishes a permission change that failed to save', () => {
     const store = new AutopilotTasks(file);
     const id = store.create(parent, 'A', developmentGrants(), worker);
@@ -84,5 +97,30 @@ describe('Autopilot task authority', () => {
     expect(() => store.require(id, parent, 'merge')).toThrow('permission');
     fs.writeFileSync(file, '{}');
     expect(() => new AutopilotTasks(file)).toThrow();
+  });
+  it('keeps other workers and retires only the successfully closed final worker, idempotently', () => {
+    const store = new AutopilotTasks(file);
+    const id = store.create(parent, 'Two workers', developmentGrants(), worker);
+    store.add(id, { ...worker, projectId: 'second', delegationId: 'second' });
+    store.completeClose(worker.delegationId);
+    store.completeClose(worker.delegationId);
+    expect(store.require(id, parent).workers.map(w => w.delegationId)).toEqual(['second']);
+    fs.mkdirSync(file + '.tmp');
+    expect(() => store.completeClose('second')).toThrow();
+    expect(store.require(id, parent).workers).toHaveLength(1);
+    fs.rmdirSync(file + '.tmp');
+    store.completeClose('second');
+    store.completeClose('second');
+    expect(store.list()).toEqual([]);
+    expect(new AutopilotTasks(file).list()).toEqual([]);
+  });
+  it('fails visibly when startup cannot persist empty-task retirement', () => {
+    const store = new AutopilotTasks(file);
+    store.create(parent, 'Released', developmentGrants(), worker);
+    store.detach(worker.delegationId, true);
+    const before = fs.readFileSync(file, 'utf8');
+    fs.mkdirSync(file + '.tmp');
+    expect(() => new AutopilotTasks(file)).toThrow();
+    expect(fs.readFileSync(file, 'utf8')).toBe(before);
   });
 });
