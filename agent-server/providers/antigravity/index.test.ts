@@ -28,7 +28,8 @@ function fixture(script: MockAgentScript = {}, timeoutMs = 1000, child?: ChildPr
   const messages: OutgoingMessage[] = [];
   const send = (m: OutgoingMessage) => messages.push(m);
   backend.bindSessionSend!(send);
-  const caps = (intent?: AgentPrefs, appId = 'test-app') => backend.gatherCapabilities!('/', undefined, undefined, intent, undefined, appId);
+  const caps = (intent?: AgentPrefs, appId = 'test-app', restoreId?: string) => backend.gatherCapabilities!('/', undefined, undefined, intent, undefined, appId,
+    restoreId ? { sessionId: 'shelf-tab', provider: 'antigravity', updatedAt: 0, lastSdkSessionId: restoreId } : undefined);
   return { backend, messages, send, caps, auth, start, prompt, root };
 }
 async function login(f: ReturnType<typeof fixture>) {
@@ -42,6 +43,25 @@ function input(source: typeof AGENT_INPUT_SOURCE[keyof typeof AGENT_INPUT_SOURCE
   return { cwd: '/', appId: 'test-app', prompt: 'hello', inputMessage: built.message };
 }
 describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () => {
+  it('exposes authoritative controls after login before any prompt and shares concurrent initialization', async () => {
+    const f = fixture({ configOptions: [{ id: 'm', name: 'Model', category: 'model', type: 'select', currentValue: 'a', options: [{ value: 'a', name: 'A' }, { value: 'b', name: 'B' }] }] });
+    await f.caps(); await login(f); f.backend.reconnect!();
+    const caps = await Promise.all([f.caps(), f.caps()]);
+    expect(caps.map(c => c.currentModel)).toEqual(['a', 'a']);
+    expect(f.auth).toHaveBeenCalledTimes(1);
+    expect(f.start).toHaveBeenCalledTimes(1);
+    expect(f.prompt).not.toHaveBeenCalled();
+  });
+  it('surfaces a failed session creation and retries on the same personal connection', async () => {
+    const f = fixture({ onNewSession: vi.fn().mockImplementationOnce(() => { throw new Error('fixture session unavailable'); }) });
+    await f.caps(); await login(f);
+    await expect(f.caps()).rejects.toThrow('Antigravity could not create an ACP session: Internal error');
+    expect(f.messages.some(m => m.type === 'context_patch')).toBe(false);
+    await expect(f.caps()).resolves.toMatchObject({ authRequired: false });
+    expect(f.auth).toHaveBeenCalledTimes(1);
+    expect(f.start).toHaveBeenCalledTimes(2);
+    expect(f.prompt).not.toHaveBeenCalled();
+  });
   it.each(['new', 'resume', 'load', 'reconnect'])('confirms saved model/effort/mode before first prompt (%s)', async scenario => {
     const order: string[] = [];
     const configOptions: SessionConfigOption[] = [
@@ -160,12 +180,18 @@ describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () 
   it('disposed session creation cannot restore session state or emit a prompt', async () => {
     let release!: () => void;
     const f = fixture({ onNewSession: () => new Promise<void>(resolve => { release = resolve; }) });
-    await f.caps(); await login(f); const query = f.backend.query(input(), f.send);
+    await f.caps(); await login(f); const probe = f.caps().catch(error => error);
     await vi.waitFor(() => expect(f.start).toHaveBeenCalled());
-    f.backend.dispose(); release(); await query;
+    f.backend.dispose(); release();
+    expect(await probe).toBeInstanceOf(Error);
     expect(f.prompt).not.toHaveBeenCalled();
     expect(f.messages.some(m => m.type === 'context_patch')).toBe(false);
-    expect(await f.caps()).toMatchObject({ models: [] });
+    f.start.mockImplementation(() => {});
+    expect(await f.caps()).toMatchObject({ authRequired: true });
+    expect(f.start).toHaveBeenCalledTimes(1);
+    await login(f);
+    expect(await f.caps()).toMatchObject({ authRequired: false });
+    expect(f.start).toHaveBeenCalledTimes(2);
   });
   it('a delayed old authenticate cannot authorize a replacement connection', async () => {
     let release!: () => void;
@@ -252,7 +278,9 @@ describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () 
     expect(await f.caps()).toMatchObject({ authRequired: true });
     expect(f.auth).toHaveBeenCalledTimes(1);
     await login(f);
+    expect(await f.caps(undefined, 'test-app', 'saved')).toMatchObject({ authRequired: false });
     expect(f.auth).toHaveBeenCalledTimes(2);
+    expect(f.prompt).not.toHaveBeenCalled();
     await f.backend.query({ ...input(), resume: 'saved' }, f.send);
     expect(resume).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'saved' }));
     expect(f.start).not.toHaveBeenCalled();

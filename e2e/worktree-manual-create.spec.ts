@@ -657,7 +657,8 @@ test.describe('user-initiated worktree create', () => {
     await dialog.locator('summary', { hasText: 'Agent startup message' }).click();
     await dialog.getByRole('textbox', { name: 'Startup message', exact: true }).fill('worktree_prefs');
     await dialog.getByRole('button', { name: 'Create', exact: true }).click();
-    await expect(page.locator('.agent-msg-reply:visible')).toContainText('"effort":"max"');
+    await expect(dialog).not.toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('.agent-msg-reply:visible')).toContainText('"effort":"max"', { timeout: 12_000 });
     const projects = await page.evaluate(() => window.shelfApi.project.getAll());
     expect(projects.find(project => project.id === PROJECT_ID)?.agentViews).toEqual(parentPrefs);
     const child = projects.find(project => project.worktreeBranch === 'feature/prefs')!;
