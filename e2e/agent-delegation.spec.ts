@@ -80,6 +80,8 @@ test.describe('unified Autopilot takeover', () => {
     await expect(panel()).toContainText('EXPERIMENT RESULT A');
     await sendAgentPrompt(page, 'delegation_send:B');
     await expect(panel()).toContainText('Waiting for idle');
+    await expect(panel().getByRole('button', { name: 'Pause reports' })).toBeVisible();
+    await expect(panel().getByText('Reports paused')).toHaveCount(0);
     await expect(panel().getByText('Waiting for idle')).toHaveCount(0, { timeout: 20_000 });
     await panel().getByRole('button', { name: 'Pause reports' }).click();
     await expect(panel()).toContainText('Reports paused');
