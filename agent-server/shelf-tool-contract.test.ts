@@ -127,10 +127,17 @@ describe('Shelf tool contracts across Claude SDK and HTTP MCP', () => {
         { name: 'browser_fetch', args: { url: 'https://example.com' }, op: 'web.fetch', expected: { url: 'https://example.com', method: undefined, headers: undefined, body: undefined } },
         { name: 'browser_open', args: { url: 'https://example.com' }, op: 'web.open', expected: { url: 'https://example.com', reason: undefined } },
         { name: 'propose_worktree_create', args: {}, op: 'worktree.propose_create', expected: { branch: undefined, note: undefined, notes: undefined, agent: undefined } },
+        { name: 'shelf_create_task_worktree', args: { branch: 'feature/first', content: 'Do A' }, op: 'autopilot.create', expected: { branch: 'feature/first', content: 'Do A' } },
       ])('$name keeps omitted optional arguments compatible', async ({ name, args, op, expected }) => {
         callMainMock.mockResolvedValue({ ok: true, data: 'ok' });
         await expect(invoke(name, args)).resolves.toEqual({ content: [{ type: 'text', text: 'ok' }] });
         expect(callMainMock).toHaveBeenCalledExactlyOnceWith(op, expected);
+      });
+
+      it('exposes project authorization when there is no task', async () => {
+        const listing = { grants: { attach: false, target: '', merge: false, close: false }, projectAutoCreate: true, tasks: [] };
+        callMainMock.mockResolvedValue({ ok: true, data: listing });
+        await expect(invoke('shelf_list_autopilots', {})).resolves.toEqual({ content: [{ type: 'text', text: JSON.stringify(listing) }] });
       });
     });
   }

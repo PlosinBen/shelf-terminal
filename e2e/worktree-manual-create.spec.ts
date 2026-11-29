@@ -524,6 +524,104 @@ test.describe('user-initiated worktree create', () => {
     await panel.screenshot({ path: testInfo.outputPath('narrow-panel.png') });
   });
 
+  for (const authorized of [true, false]) {
+    test(`project authorization routes first and later worker creation (enabled=${authorized})`, async () => {
+      await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click({ button: 'right' });
+      await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
+      const settings = page.locator('.project-edit-panel');
+      await expect(settings).toContainText('Autopilot can create its first worker and later workers');
+      const grant = settings.getByLabel('Allow Autopilot to create worktrees');
+      await expect(grant).not.toBeChecked();
+      if (authorized) await grant.check();
+      await settings.locator('.project-edit-footer .conn-btn-next').click();
+      await expect(settings).not.toBeVisible();
+      await openAgentTab(page);
+      await page.evaluate(() => {
+        let openings = 0;
+        const observer = new MutationObserver(records => {
+          for (const record of records) {
+            for (const node of record.addedNodes) {
+              if (node instanceof Element && (node.matches('.worktree-dialog') || node.querySelector('.worktree-dialog'))) openings++;
+            }
+          }
+          document.body.dataset.worktreeDialogOpenings = String(openings);
+        });
+        document.body.dataset.worktreeDialogOpenings = '0';
+        observer.observe(document.body, { childList: true, subtree: true });
+      });
+      const openings = (count: number) => expect(page.locator('body')).toHaveAttribute('data-worktree-dialog-openings', String(count));
+      const tasks = () => page.evaluate(async () => (await window.shelfApi.autopilot.current()).tasks);
+      const assignments = () => page.evaluate(async () => (await window.shelfApi.delegation.current()).filter(entry => entry.delivery).length);
+      const state = async (workers: number) => {
+        await expect(page.locator('.sidebar-item.worktree-child')).toHaveCount(workers);
+        expect(execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd: repo, encoding: 'utf8' }).match(/^worktree /gm)).toHaveLength(workers + 1);
+        await expect.poll(assignments).toBe(workers);
+      };
+      const call = async (op: string, args: Record<string, unknown>) => {
+        const replies = page.locator('.agent-msg-reply:visible').filter({ hasText: `apptool ${op} ` });
+        const before = await replies.count();
+        await sendAgentPrompt(page, `apptool:${op}:${JSON.stringify(args)}`);
+        await expect(replies).toHaveCount(before + 1, { timeout: 20_000 });
+        const reply = await replies.last().innerText();
+        return JSON.parse(reply.slice(reply.indexOf('{')));
+      };
+      expect(await call('autopilot.list', {})).toMatchObject({ ok: true, data: { projectAutoCreate: authorized, tasks: [] } });
+      const dialog = page.locator('.worktree-dialog');
+      const cancel = () => dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+      const propose = async (branch: string, note = 'demo.md') => {
+        await sendAgentPrompt(page, `worktree_create:${branch} ${note} ${CLAUDE_PROVIDER}`);
+        await expect(dialog).toBeVisible();
+      };
+      const create = (branch: string, content: string, taskId?: string) =>
+        call('autopilot.create', { taskId, branch, content, ...(taskId ? {} : { notes: ['.agent/features/demo.md'] }) });
+
+      let taskId: string;
+      if (authorized) {
+        const first = await create('feature/auto-first', 'Implement the first worker task');
+        expect(first).toMatchObject({ ok: true, data: { taskId: expect.any(String), delivery: { state: 'received' } } });
+        taskId = first.data.taskId;
+        await state(1);
+        expect(await tasks()).toMatchObject([{ id: taskId, goal: 'Implement the first worker task', workers: [{ delegationId: first.data.worker.delegationId }] }]);
+        const second = await create('feature/auto-second', 'Implement the second worker task', taskId);
+        expect(second).toMatchObject({ ok: true, data: { taskId, delivery: { state: 'received' } } });
+        await state(2);
+        await openings(0);
+        for (const [branch, message] of [['auto-first', 'Implement the first worker task'], ['auto-second', 'Implement the second worker task']]) {
+          await page.locator('.sidebar-item.worktree-child', { hasText: branch }).click();
+          await expect(page.locator('.agent-msg-reply:visible').filter({ hasText: message })).toHaveCount(1);
+        }
+        await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click();
+        await openNewWorktreeDialog(page);
+        await cancel();
+        await openings(1);
+        await state(2);
+      } else {
+        expect(await create('feature/denied-first', 'Do first')).toMatchObject({ ok: false, error: expect.stringContaining('permission required: create') });
+        await openings(0);
+        await propose('feature/cancel-first');
+        await cancel();
+        await openings(1);
+        await state(0);
+        expect(await tasks()).toEqual([]);
+        await propose('feature/confirmed-first');
+        await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+        await expect(dialog).not.toBeVisible({ timeout: 30_000 });
+        await state(1);
+        const [task] = await tasks();
+        taskId = task.id;
+        expect(await call('autopilot.list', {})).toMatchObject({ ok: true, data: { projectAutoCreate: false, tasks: [{ id: taskId }] } });
+        expect(await create('feature/denied-next', 'Do next', taskId)).toMatchObject({ ok: false, error: expect.stringContaining('permission required: create') });
+        await propose('feature/cancel-next', 'old.md');
+        await cancel();
+        await openings(3);
+        await state(1);
+        expect(await tasks()).toMatchObject([{ id: taskId, workers: task.workers }]);
+        await page.locator('.sidebar-item.worktree-child', { hasText: 'confirmed-first' }).click();
+        await expect(page.locator('.agent-msg-reply:visible').filter({ hasText: '.agent/features/demo.md' })).toHaveCount(1);
+      }
+    });
+  }
+
   test('project creation and parent permissions govern attaching, merging and closing workers', async () => {
     test.setTimeout(100_000);
     fs.appendFileSync(path.join(repo, '.git/info/exclude'), '\n.agent/\n');

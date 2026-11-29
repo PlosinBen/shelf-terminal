@@ -192,20 +192,22 @@ export function createAutopilot(deps: Dependencies) {
     }
     return deps.service.status(caller, id)[0];
   }
-  async function create(caller: DelegationView, taskId: string, branch: string, content: string, notes: string[], active: () => boolean, draft: WorktreePrefsDraft = {}) {
+  async function create(caller: DelegationView, taskId: string | undefined, branch: string, content: string, notes: string[], active: () => boolean, draft: WorktreePrefsDraft = {}) {
     const check = () => {
       if (!active()) throw new Error('Parent channel closed');
-      tasks().require(taskId, caller);
-      if (repo().get(caller.projectId)?.autopilotCreateWorktrees !== true) throw new Error('Autopilot permission required: create. Enable automatic worktree creation in Project settings or propose a manual Create.');
+      const parent = repo().get(caller.projectId);
+      if (!parent || parent.parentProjectId || !parent.agentViews[caller.agentViewId]) throw new Error('Expected a saved parent Agent');
+      if (taskId !== undefined) tasks().require(taskId, caller);
+      if (parent.autopilotCreateWorktrees !== true) throw new Error('Autopilot permission required: create. Use propose_worktree_create to ask the user to confirm Create.');
+      return parent;
     };
-    check();
-    const parent = repo().get(caller.projectId);
-    if (!parent || parent.parentProjectId || !parent.agentViews[caller.agentViewId]) throw new Error('Expected a saved parent Agent');
+    const parent = check();
     const startup: WorktreeStartupOptions = { startupAgentProvider: validateWorktreeAgent(caller.provider, import.meta.env.DEV), startupTerminal: false };
     const git = createConnector(parent.connection);
     setWorktreeLifecycle(parent.id, true);
     let worker: DelegationView;
     let id: string;
+    let assignedTaskId: string;
     let createdPath: string | undefined;
     try {
       if (notes.length) {
@@ -214,8 +216,7 @@ export function createAutopilot(deps: Dependencies) {
         if (!listed.ok) throw new Error(listed.error);
         if (notes.some(p => !listed.notes.some(n => n.path === p))) throw new Error('Select notes in the parent working note directory');
       }
-      const snapshot = workerView(startup.startupAgentProvider!, parent.agentViews[caller.agentViewId].prefs, draft);
-      check();
+      const snapshot = workerView(startup.startupAgentProvider!, check().agentViews[caller.agentViewId].prefs, draft);
       const added = await addGitWorktree({ connection: parent.connection, cwd: parent.cwd, branch, newBranch: true, startup }, check);
       if (!added.ok || !added.path) throw new Error(added.error ?? 'Worktree creation failed');
       createdPath = added.path;
@@ -224,7 +225,11 @@ export function createAutopilot(deps: Dependencies) {
       if (notes.length) await migrateFeatureNotes(git, parent.cwd, project.cwd, notes);
       check();
       worker = viewFor(project, Object.keys(project.agentViews)[0]);
-      id = bind(caller, worker, notes.length ? compose(content, notes) : content, w => tasks().add(taskId, w));
+      id = bind(caller, worker, notes.length ? compose(content, notes) : content, w => {
+        if (taskId === undefined) return tasks().create(caller, content.slice(0, 120), developmentGrants(), w);
+        tasks().add(taskId, w);
+      });
+      assignedTaskId = tasks().worker(worker)!.id;
     } catch (error) {
       if (createdPath) throw new Error(`Created ${branch} at ${createdPath}, but did not assign it. Inspect this checkout before retrying. ${String(error)}`);
       throw error;
@@ -232,11 +237,12 @@ export function createAutopilot(deps: Dependencies) {
     try {
       await connect(worker);
       await deps.service.ready(live(worker)!);
+      const assigned = tasks().require(assignedTaskId, caller).workers.find(w => w.delegationId === id);
+      if (!assigned) throw new Error('The delegation is no longer assigned');
+      return { ...deps.service.status(caller, id)[0], taskId: assignedTaskId, worker: { ...publicWorker(assigned), ...workerSettings(assigned) } };
     } catch (error) {
-      throw new Error(`Created ${branch} at ${createdPath} and assigned delegation ${id}. Check its current delivery status before sending more work. ${String(error)}`);
+      throw new Error(`Created ${branch} at ${createdPath} and assigned delegation ${id} in task ${assignedTaskId}. Check its current delivery status before sending more work. ${String(error)}`);
     }
-    const assigned = tasks().require(taskId, caller).workers.find(w => w.delegationId === id)!;
-    return { ...deps.service.status(caller, id)[0], worker: { ...publicWorker(assigned), ...workerSettings(assigned) } };
   }
   async function integrate(caller: DelegationView, taskId: string, id: string, permission: 'merge' | 'close', active: () => boolean) {
     const task = tasks().require(taskId, caller, permission);

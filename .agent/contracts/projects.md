@@ -221,7 +221,7 @@ Canonical field: `Project.featureNoteDir`.
 
 ## Automatic worktree creation
 
-The main project's `autopilotCreateWorktrees` setting is editable in Project Edit before or during Autopilot. Absence means off. All parent Agent Views in that project use the current value when creating an additional checkout for an active task. Worktree children do not inherit this setting.
+The main project's `autopilotCreateWorktrees` setting is editable in Project Edit before or during Autopilot. Absence means off. All eligible parent Agent Views in that project use the current value when creating a first or later worker checkout through Autopilot. Worktree children do not inherit this setting.
 
 ## Long-term worktrees
 

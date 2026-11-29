@@ -45,7 +45,7 @@ export const taskToolArgs = {
   LIST: z.object({}),
   CANDIDATES: z.object({ taskId: text.optional() }),
   ATTACH: z.object({ taskId: text.optional(), projectId: text, agentViewId: text, content: text }),
-  CREATE: z.object({ taskId: text, branch: text, content: text, model: text.max(512).optional(), effort: text.max(512).optional(), notes: z.array(text).optional() }),
+  CREATE: z.object({ taskId: text.optional().describe('Active task owned by this parent. Omit to create a task with its first worker.'), branch: text, content: text, model: text.max(512).optional(), effort: text.max(512).optional(), notes: z.array(text).optional() }),
   MERGE: z.object({ taskId: text, delegationId: text }),
   CLOSE: z.object({ taskId: text, delegationId: text }),
 };

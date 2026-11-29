@@ -345,7 +345,7 @@ export function ProjectEditPanel() {
               <input type="checkbox" checked={autopilotCreateWorktrees} onChange={e => setAutopilotCreateWorktrees(e.target.checked)} />
               Allow Autopilot to create worktrees
             </label>
-            <div className="project-edit-hint">Active Autopilot parents in this project can create additional worktrees without opening the Create dialog.</div>
+            <div className="project-edit-hint">Autopilot can create its first worker and later workers in this project without opening the Create dialog.</div>
           </div>}
           {project.parentProjectId && <div className="project-edit-field">
             <label className="settings-label settings-checkbox">

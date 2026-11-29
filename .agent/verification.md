@@ -179,6 +179,8 @@ Debug tag `copilot-completion` 依序觀察原始 ACP tool identity、gate obser
 
 `e2e/worktree-manual-create.spec.ts` 以暫存 Git repository 與 fake provider 驗證任務內直接建立第二個 worker、結束後由使用者重新確認接管、重連既有 View、拒絕 non-ff、修正後整合，以及取得獨立授權後回收。重啟案例驗證任務面板能呈現授權保存錯誤，手動接續原 parent 後由 parent 主動向 child 派送新訊息。獨立建立案例涵蓋 Settings 的啟動預設與單次 Create 覆寫。
 
+同一 spec 的 `project authorization routes` 案例從 parent 的 app-tool bridge 讀取 `projectAutoCreate`，涵蓋空 task 清單、首個 worker 與既有 task 的授權分支，以及手動 Create 和取消。案例觀察 New Worktree 開窗次數、真實 Git checkout 數量與 fake provider 的首次派送。 `agent-server/shelf-tool-contract.test.ts` 另驗證 Claude SDK 與 HTTP MCP 的工具描述、可省略的 `taskId` 和空 task 清單的頂層授權欄位。真人模型如何依工具描述選擇入口需用新版 Shelf 的 parent session 驗收。
+
 同一 spec 的 Create prefs 案例涵蓋 model/effort 相依、部分欄位查詢失敗、provider 在 child cwd 確認後才收到 startup、套用拒絕後由使用者清除選項，以及 Autopilot 未登入回報與登入後首任務放行。可與 `e2e/agent-init-gate.spec.ts`、`e2e/agent-delegation.spec.ts` 一起執行。三個入口都略過共用 home project fixture。Provider adapter 單元測試驗證 Codex app-server 分頁與初始化、Claude 設定讀回及 Copilot ACP 相依選項。真人帳號的 catalog、服務授權和遠端平台需用各自 connector 與使用者登入驗證。
 
 Create prefs 使用 fake provider 與隔離 checkout 驗證 unavailable 欄位清除來源覆寫、明確選值經登入後確認，以及重試初始化保留委派並合併重複錯誤。Antigravity 的 lookup IPC 測試確認在啟動 executor 前回 unavailable。ACP fixture E2E 涵蓋手動 View 的 lookup、停止後沿用 personal 選擇及恢復原設定。Create spec 另驗證啟動選單排除 Antigravity。Copilot ACP fixture 驗證有 close capability 時等待 `session/close` 回應。SSH／Docker／WSL direct connector fixture 確認程序與 wire 的目標 cwd、取消、逾時及晚到回覆，dispatcher fixture 驗證不同 session ID 與來源 View 隔離。真人服務、遠端環境和原生 history 清理需另驗。

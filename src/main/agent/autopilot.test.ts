@@ -199,6 +199,49 @@ it('identifies a created checkout after migration fails and keeps its worker una
   expect(mocks.lifecycle.mock.calls).toEqual([['base', true], ['base', false]]);
 });
 
+it('rejects a missing or foreign explicit task without creating a checkout or falling back to a new task', async () => {
+  const other = { ...parent, agentViewId: 'other' };
+  mocks.get.mockImplementation(id => id === project.id
+    ? { ...project, autopilotCreateWorktrees: true, agentViews: { ...project.agentViews, other: { provider: CLAUDE_PROVIDER } } }
+    : child);
+  const { runtime, deliver } = setup(() => [parent, other, worker]);
+  await runtime.handoff({ parent, childProjectId: child.id, notePaths: ['notes/A.md'], startupText: null });
+  const [task] = runtime.list(parent).tasks;
+  await expect(runtime.create(parent, 'missing', 'next', 'Continue', [], () => true)).rejects.toThrow('no longer exists');
+  await expect(runtime.create(other, task.id, 'next', 'Continue', [], () => true)).rejects.toThrow('requires its active parent');
+  expect(runtime.list(other).tasks).toEqual([]);
+  expect(mocks.addGit).not.toHaveBeenCalled();
+  expect(deliver).not.toHaveBeenCalled();
+});
+
+it('does not persist an empty task when the first checkout cannot migrate its notes', async () => {
+  const { runtime, deliver } = setup();
+  mocks.get.mockImplementation(id => id === project.id ? { ...project, autopilotCreateWorktrees: true } : child);
+  mocks.addGit.mockResolvedValue({ ok: true, path: '/base-new', baseBranch: 'main' });
+  mocks.add.mockResolvedValue({ ...child, id: 'new', cwd: '/base-new' });
+  mocks.migrate.mockRejectedValue(new Error('note copy failed'));
+  await expect(runtime.create(parent, undefined, 'new', 'Read B', ['notes/B.md'], () => true))
+    .rejects.toThrow(/Created new at \/base-new, but did not assign it.*note copy failed/);
+  expect(runtime.list(parent).tasks).toEqual([]);
+  expect(setup().runtime.list(parent).tasks).toEqual([]);
+  expect(deliver).not.toHaveBeenCalled();
+});
+
+it('retains the new task and exposes uncertain first delivery without sending again on readiness', async () => {
+  const { runtime, service, deliver } = setup();
+  mocks.get.mockImplementation(id => id === project.id ? { ...project, autopilotCreateWorktrees: true } : child);
+  mocks.addGit.mockResolvedValue({ ok: true, path: child.cwd, baseBranch: 'main' });
+  mocks.add.mockResolvedValue(child);
+  deliver.mockResolvedValue({ state: 'unknown' });
+  const result = await runtime.create(parent, undefined, 'first', 'Read B', ['notes/B.md'], () => true);
+  expect(result).toMatchObject({ taskId: expect.any(String), delivery: { state: 'unknown' } });
+  expect(runtime.list(parent)).toMatchObject({ grants: developmentGrants(), tasks: [{ id: result.taskId, workers: [{ delegationId: result.delegationId }] }] });
+  await service.ready(worker);
+  expect(deliver).toHaveBeenCalledTimes(1);
+  expect(deliver.mock.calls[0][1].content).toContain('Read B\nnotes/B.md');
+  expect(mocks.addGit).toHaveBeenCalledTimes(1);
+});
+
 it('sends a standalone startup once after readiness and never retries uncertain delivery on reconnect', async () => {
   const { runtime, input } = setup();
   runtime.register();
