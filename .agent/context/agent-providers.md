@@ -708,3 +708,17 @@ Fresh capabilities probe 若建立 `session/new`，立刻透過 session-scoped `
 ## agent-providers#60 — Copilot ACP 的 MCP server 總覽無法驗證個別工具可見性 · [Gotcha]
 
 Copilot CLI 1.0.114 透過 ACP 收到完整的 `/mcp show <server>` 時，只回傳 server 總覽。直接透過 ACP 接上提供已知工具的測試 server，分別送出 `/mcp`、指定該 server 與指定不存在的 server，三次得到相同清單。`connected` 表示 CLI 回報 server 已連線；判斷個別工具是否可用，需要對照 MCP 的 `tools/list`、模型的工具搜尋結果與實際呼叫。這項顯示限制無法解釋對話恢復後工具搜尋為空的原因。
+
+<a id="agent-providers61"></a>
+
+## agent-providers#61 — Antigravity 僅接受人工分頁輸入與 personal OAuth · [Decision]
+
+**Decision**：獨立 `antigravity` provider 共用 ACP connection、session、translation、permission；不套用 Copilot completion diagnostics 或 account quota。Main 的 renderer IPC 入口授予 `interactive` 提交標記，提交與 dispatch 前檢查 provider；內部程式即使標成 `agent-view` 仍被拒絕。Delegation 候選、Autopilot 綁定／恢復及 worktree startup 也排除這個 provider。Adapter 再拒絕非 agent-view 與 app skill invocation；沒有接入 Shelf MCP 或 app skills。
+
+**Runtime**：初版僅 local macOS Apple Silicon。沿用 runtime-cache 下載與 atomic write；官方 CLI 1.5.20 archive 的 SHA-512、單一 regular entry 與 binary SHA-256 都須符合 pinned 契約。Binary 放在 `~/.shelf/apps/<appId>/antigravity/runtime/<version>/agy`，啟動前再驗證；沒有 PATH fallback、installer、shell profile 或既有 App 替換。專用 gemini、app-data、log 路徑由 ACP flags 傳入，環境 allowlist 排除 API／ADC／Cloud 設定。Shelf 只寫自己的 personal 設定與無憑證的登入選擇 marker；官方 CLI 自行管理 credential store，Shelf 不讀取或複製 keyring。
+
+**Auth lifecycle**：initialize 不建 session。第一次由登入頁按 Log in 才送 `authenticate({methodId:'oauth-personal'})`；未宣告此方法、失敗、取消或 timeout 都不選其他方法。成功只授權當前 connection；post-login refresh 保留它。新程序依保存的使用者選擇重新指定相同方法，由官方 CLI 決定沿用登入或開啟瀏覽器，不要求每次強制登出登入。首次人工訊息才 new／resume／load；恢復失敗不默默換新對話。
+
+**Evidence boundary**：官方 pinned CLI 的 version/help、isolated initialize 已實測；flags 被接受不等於完整 auth/session profile 隔離。ACP auth 方法成功與實際個人帳號、Pro 資格、overage／扣額是不同證據。協定 fixture 與 renderer E2E 不能證明真人登入或計費來源；真人 authenticate、session、prompt、帳號選擇與計費仍須使用者操作驗證。沒有憑空呈現帳號或剩餘額度，也不宣稱避免誤計費已完成。
+
+**Sources**：[官方 ACP](https://antigravity.google/docs/ide/extensions/acp/)、[安裝及驗證](https://antigravity.google/docs/install/)、[darwin arm64 manifest](https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json)。Pinned URL／hash 見 `src/shared/antigravity.ts`；更新時重新核對官方 manifest 及 runtime 契約。

@@ -16,6 +16,7 @@ import { SHELF_MCP } from '@shared/shelf-mcp';
 import { log } from '@shared/logger';
 import { formatTabLogId } from '@shared/tab-id';
 import { providerLabel } from '@shared/agent-providers';
+import { assertProviderInput } from './provider-input-policy';
 import type { AgentPrefs, Connection, AgentProvider } from '@shared/types';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage, validateAgentInputRequest, type AgentInputMessage, type AgentInputRequest } from '@shared/agent-input';
 import type { AgentSessionState, AgentEvent, AgentBackend, PermissionResult, ProviderCapabilities } from './types';
@@ -87,7 +88,8 @@ const sessions = new Map<string, SessionInstance>();
 const skillInvocations = createSkillInvocationRegistry<SessionInstance>(skillsCollectionDir);
 const messageSender = createMessageSender({
   target: (tabId) => sessions.get(tabId),
-  execute: async (session, message, written, selection) => {
+  execute: async (session, message, written, selection, interactive) => {
+    assertProviderInput(session.provider, interactive);
     const native = new Set([...SKILL_COMMAND_RESERVED_ALIASES, ...(session.capabilities?.slashCommands.map(command => command.name) ?? [])]);
     let invocation: import('@shared/skill-invocation').SkillInvocation | undefined;
     let submitted = false;
@@ -98,6 +100,7 @@ const messageSender = createMessageSender({
       invocation = await skillInvocations.prepare(session, message, native, selection);
       if (invocation && (!session.ready || !session.capabilities?.appSkillCommands?.available)) throw new SkillCommandFailure(SKILL_COMMAND_ERROR.UNAVAILABLE, 'Native app skill invocation is not verified for this session');
       if (sessions.get(session.tabId) !== session) throw new Error('Target Agent View changed before dispatch');
+      assertProviderInput(session.provider, interactive);
       const result = await executeMessage(session.tabId, session, { inputMessage: message, invocation }, message.msgId, () => { submitted = true; written(); });
       if (!submitted && invocation) preserveRejectedInput();
       return result;
@@ -412,7 +415,7 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
       try { delegations.assertUserInput(payload.tabId); delegations.pauseReports(payload.tabId); }
       catch (error) { log.warn('agent', String(error)); return submissionFailed(E.FORBIDDEN, String(error)); }
     }
-    if (checked.message.inputMessage) return messageSender.submit(payload.tabId, checked.message.inputMessage, { commandSelection: checked.message.commandSelection });
+    if (checked.message.inputMessage) return messageSender.submit(payload.tabId, checked.message.inputMessage, { commandSelection: checked.message.commandSelection, interactive: true });
     // Config control is not a message submission: preserve its existing FIFO
     // and completion return until the separate session-control feature lands.
     const session = sessions.get(payload.tabId);

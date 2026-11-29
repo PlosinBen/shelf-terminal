@@ -22,6 +22,7 @@ import {
 } from '@agentclientprotocol/sdk/unstable';
 
 export interface MockAgentScript {
+  onAuthenticate?: (params: { methodId: string }) => void | Promise<void>;
   /** Capabilities returned by initialize (default mirrors pinned Copilot's legacy resume signal). */
   agentCapabilities?: AgentCapabilities;
   /** Auth methods advertised at initialize (default: one chatgpt-like method). */
@@ -97,6 +98,7 @@ export function createMockAcpAgent(script: MockAgentScript = {}): AgentApp {
   let promptIndex = 0;
 
   return agent({ name: 'mock-acp-agent' })
+    .onRequest('authenticate', async ({ params }) => { await script.onAuthenticate?.(params); return {}; })
     .onRequest('initialize', ({ params }) => {
       script.onInitialize?.(params);
       return {
