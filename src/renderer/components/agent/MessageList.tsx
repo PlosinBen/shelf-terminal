@@ -120,16 +120,10 @@ export function MessageList({ tabId, visible }: Props) {
     });
   }, [visible, messageGap, scrollToBottom]);
 
-  const hasVisibleStreaming = messages.some((m) => {
-    if (m.type === 'reply' && m.streaming) return true;
-    if (m.type === 'fold_text' && m.streaming) return true;
-    return false;
-  });
-  // Spinner shows during the gap between execution-start and first visible chunk.
   // "Busy" includes a non-empty queue so the spinner stays up across the brief
   // inter-execution idle while the server drains queued sends (no flicker).
   const busy = isExecutionActive || pendingSends.length > 0;
-  const showSpinner = busy && !hasVisibleStreaming && messages.length > 0;
+  const showSpinner = busy && messages.length > 0;
 
   return (
     <AgentDisplayContext.Provider value={agentDisplay}>

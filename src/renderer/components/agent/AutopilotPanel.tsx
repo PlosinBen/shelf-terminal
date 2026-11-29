@@ -21,8 +21,10 @@ function WorkerRow({ entry, busy }: { entry: DelegationSnapshot; busy: boolean }
   return <section className="autopilot-worker" data-delegation-id={entry.id}>
     <div className="autopilot-worker-line">
       <button className="autopilot-worker-toggle" aria-expanded={expanded} aria-controls={details} onClick={() => setExpanded(!expanded)}>
-        <span aria-hidden="true">{expanded ? '⌄' : '›'}</span><strong title={name}>{name}</strong>
-        {reports.length > 0 && <span className="autopilot-report-count">{reports.length} {reports.length === 1 ? 'report' : 'reports'}</span>}
+        <span aria-hidden="true" className="autopilot-chevron">›</span>
+        <span className="autopilot-worker-name"><strong title={name}>{name}</strong>
+          {reports.length > 0 && <span className="autopilot-report-count">{reports.length} {reports.length === 1 ? 'report' : 'reports'}</span>}
+        </span>
         <span className="autopilot-worker-status">{status === execution && <span aria-hidden="true" className={'agent-status-dot ' + (spike.running ? 'running' : 'idle')}>●</span>} {status}</span>
       </button>
       {!ended && <button className="autopilot-row-action" aria-label={'Stop delegation for ' + name} title={'Stop delegation for ' + name}
@@ -80,8 +82,10 @@ export function AutopilotPanel({ owner }: { owner: AutopilotParent }) {
     {taskErrors[key] && <div className="delegation-error" role="alert">{taskErrors[key]}</div>}
     <div id={editor} hidden={!draft}>{draft && <form className="autopilot-editor" onSubmit={e => { e.preventDefault(); if (grantsSchema.safeParse(draft).success) void control({ kind: A.CONTROL.PERMISSIONS, parent: owner.parent, grants: draft }); }}>
       <AutopilotGrants value={draft} change={setDraft} />
-      <button className="delegation-button" disabled={saving || !grantsSchema.safeParse(draft).success}>Save permissions</button>
-      <button type="button" className="delegation-button" disabled={saving} onClick={() => { setTaskError(key); close(); }}>Cancel</button>
+      <div className="autopilot-editor-actions">
+        <button type="submit" className="delegation-button" disabled={saving || !grantsSchema.safeParse(draft).success}>Save permissions</button>
+        <button type="button" className="delegation-button" disabled={saving} onClick={() => { setTaskError(key); close(); }}>Cancel</button>
+      </div>
     </form>}</div>
     {owned.filter(t => !t.active).map(t => <div key={t.id} className="autopilot-notice">Awaiting resume · {t.goal}
       <button disabled={saving} onClick={() => void control({ kind: A.CONTROL.RESUME, taskId: t.id })}>Resume task</button></div>)}
