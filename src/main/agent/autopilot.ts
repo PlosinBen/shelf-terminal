@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { app, ipcMain, type BrowserWindow } from 'electron';
-import { AUTOPILOT as A, developmentGrants, WORKTREE_STARTUP_MESSAGE, type TaskControl, type TaskWorker, type TaskView } from '@shared/autopilot';
+import { AUTOPILOT as A, developmentGrants, WORKTREE_STARTUP_MESSAGE, type TaskControl, type TaskWorker, type AutopilotSnapshot } from '@shared/autopilot';
 import { DELEGATION, sameAgentView, type DelegationView, type AgentViewRef, type WorktreeHandoff } from '@shared/agent-delegation';
 import { isWorktreeUnavailable, worktreeLabel } from '@shared/worktree';
 import { WORKTREE_MERGE, WorktreeMergeFailure } from '@shared/worktree-merge';
@@ -51,8 +51,11 @@ export function createAutopilot(deps: Dependencies) {
   function publicWorker(w: TaskWorker) {
     return { projectId: w.projectId, agentViewId: w.agentViewId, label: w.label, delegationId: w.delegationId };
   }
-  function snapshots(): TaskView[] {
-    return tasks().list().map(t => ({ ...t, workers: t.workers.map(publicWorker), parentTabId: live(t.parent)?.tabId }));
+  function snapshots(): AutopilotSnapshot {
+    return {
+      parents: tasks().owners().map(p => ({ ...p, parentTabId: live(p.parent)?.tabId, deliveryPaused: deps.service.reportsPaused(p.parent) })),
+      tasks: tasks().list().map(t => ({ ...t, workers: t.workers.map(publicWorker), parentTabId: live(t.parent)?.tabId })),
+    };
   }
   function publish() {
     const win = deps.window();
@@ -130,12 +133,13 @@ export function createAutopilot(deps: Dependencies) {
     catch (error) { item.error = String(error); log.error('autopilot', 'Worktree startup delivery: ' + item.error); }
   }
   function list(caller: AgentViewRef) {
-    return tasks().list().filter(t => sameAgentView(t.parent, caller)).map(t => ({
+    const owned = tasks().list().filter(t => sameAgentView(t.parent, caller)).map(t => ({
       ...t, workers: t.workers.map(w => {
         const v = live(w);
         return { ...publicWorker(w), available: !!v?.available, execution: v?.available ? (v.running ? 'running' : 'idle') : 'unknown' };
       }),
     }));
+    return { grants: tasks().permissions(caller), projectAutoCreate: repo().get(caller.projectId)?.autopilotCreateWorktrees === true, tasks: owned };
   }
   function candidates(caller: AgentViewRef, taskId: string) {
     tasks().require(taskId, caller);
@@ -164,7 +168,8 @@ export function createAutopilot(deps: Dependencies) {
   async function create(caller: DelegationView, taskId: string, branch: string, content: string, notes: string[], active: () => boolean) {
     const check = () => {
       if (!active()) throw new Error('Parent channel closed');
-      tasks().require(taskId, caller, 'create');
+      tasks().require(taskId, caller);
+      if (repo().get(caller.projectId)?.autopilotCreateWorktrees !== true) throw new Error('Autopilot permission required: create. Enable automatic worktree creation in Project settings or propose a manual Create.');
     };
     check();
     const parent = repo().get(caller.projectId);
@@ -206,11 +211,11 @@ export function createAutopilot(deps: Dependencies) {
   async function integrate(caller: DelegationView, taskId: string, id: string, permission: 'merge' | 'close', active: () => boolean) {
     const task = tasks().require(taskId, caller, permission);
     const { project, w } = namedWorker(task, id);
-    const target = task.grants.target;
+    const target = tasks().permissions(caller).target;
     const check = () => {
       const current = tasks().require(taskId, caller, permission);
       namedWorker(current, id);
-      if (!active() || current.grants.target !== target) throw new Error('Task target or caller changed');
+      if (!active() || tasks().permissions(caller).target !== target) throw new Error('Autopilot target or caller changed');
       if (permission === 'close') {
         const inUse = deps.views().some(v => v.projectId === project.id && v.running);
         const anotherAssignment = tasks().list().some(t => t.workers.some(worker => worker.projectId === project.id && worker.delegationId !== id))
@@ -235,12 +240,20 @@ export function createAutopilot(deps: Dependencies) {
     }); } finally { closing.delete(project.id); }
   }
   async function control(action: TaskControl) {
+    if (action.kind === A.CONTROL.RESUME_DELIVERY) {
+      await deps.service.resumeParentReports(action.parent);
+      return;
+    }
+    if (action.kind === A.CONTROL.PERMISSIONS) {
+      tasks().edit(action.parent, action.grants);
+      publish();
+      return;
+    }
     const task = tasks().get(action.taskId);
-    if (action.kind === 'permissions') tasks().edit(task.id, action.grants);
-    else if (action.kind === 'end') {
+    if (action.kind === A.CONTROL.END) {
       tasks().end(task.id);
       for (const w of task.workers) if (deps.service.snapshots().some(e => e.id === w.delegationId)) deps.service.stop(w.delegationId);
-    } else if (action.kind === 'resume') {
+    } else if (action.kind === A.CONTROL.RESUME) {
       await connect(task.parent);
       const parent = live(task.parent);
       if (!parent?.available) throw new Error('Parent Agent is unavailable');
@@ -284,6 +297,7 @@ export function createAutopilot(deps: Dependencies) {
     });
   }
   return { register, ready, publish, closed, list, catalog, candidates, connect, attach, create, integrate, handoff,
+    activeParent: (parent: AgentViewRef): boolean => store?.list().some(t => t.active && sameAgentView(t.parent, parent)) ?? false,
     authorizeWorker(caller: AgentViewRef, worker: AgentViewRef, id: string) {
       const task = tasks().worker(worker);
       if (!task) throw new Error('Worker no longer assigned');

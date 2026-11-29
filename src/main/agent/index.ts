@@ -127,7 +127,13 @@ function publishDelegations() {
   if (win && !win.isDestroyed()) win.webContents.send(D.IPC.UPDATE, delegations.snapshots());
   autopilot.publish();
 }
+function publishWorkerExecution(session: SessionInstance | undefined) {
+  if (!session?.projectId || !delegations.hasIncoming({ projectId: session.projectId, agentViewId: session.sessionId })) return;
+  const win = getWindow?.();
+  if (win && !win.isDestroyed()) win.webContents.send(D.IPC.UPDATE, delegations.snapshots());
+}
 const delegations = createDelegationService({
+  activeParent: ref => autopilot.activeParent(ref),
   closing: ref => autopilot.closing(ref), recordWork: (ref, id, work) => autopilot.recordWork(ref, id, work),
   catalog: () => autopilot.catalog(), connect: ref => autopilot.connect(ref), occupied: ref => autopilot.occupied(ref),
   views: delegationViews, mintId: () => crypto.randomUUID(), changed: publishDelegations,
@@ -559,6 +565,7 @@ async function startSession(
     (executionId, events) => {
       const owner = sessions.get(tabId);
       if (owner) owner.serverExecutions++;
+      publishWorkerExecution(owner);
       void (async () => {
         try {
           for await (const ev of events) {
@@ -568,6 +575,7 @@ async function startSession(
           log.error('agent', `${tag} server-execution ${executionId} drain error: ${err?.message ?? err}`);
         } finally {
           if (owner) owner.serverExecutions--;
+          publishWorkerExecution(owner);
           if (sessions.get(tabId) === owner) dispatchWorktreeHandoff(tabId);
         }
       })();
@@ -587,7 +595,9 @@ async function startSession(
       const owner = sessions.get(tabId);
       if (!owner || owner.backend !== backend) return;
       const drained = owner.queueBusy && items.length === 0;
+      const wasBusy = owner.queueBusy;
       owner.queueBusy = items.length > 0;
+      if (wasBusy !== owner.queueBusy) publishWorkerExecution(owner);
       if (execDown) return;
       send(IPC.AGENT_QUEUE, tabId, messageSender.snapshot(tabId, items));
       if (drained) dispatchWorktreeHandoff(tabId);
@@ -717,6 +727,7 @@ async function executeMessage(tabId: string, session: SessionInstance, input: Ag
   }
 
   session.activeExecutions += 1;
+  publishWorkerExecution(session);
   session.state = 'streaming';
   send(IPC.AGENT_STATUS, tabId, { state: 'streaming' });
   notifyObservers(tabId, { type: 'status', payload: { state: 'streaming' } });
@@ -779,6 +790,7 @@ async function executeMessage(tabId: string, session: SessionInstance, input: Ag
     // a foreground idle reaches the renderer, so a cancelled queued execution (which
     // leaves other executions running) never emits it.
     session.activeExecutions = Math.max(0, session.activeExecutions - 1);
+    publishWorkerExecution(session);
     const sessionIdle = session.activeExecutions === 0;
     // Execution-end trace (debug). Shows whether a execution's generator actually ended
     // (vs. wedged mid-execution after a stall, leaving activeExecutions > 0 forever) and

@@ -22,6 +22,7 @@ export interface DelegationDeps {
   mintId(): string;
   catalog?(): DelegationView[];
   occupied?(ref: AgentViewRef): boolean;
+  activeParent?(ref: AgentViewRef): boolean;
   recordWork?(ref: AgentViewRef, delegationId: string, workId: string): void;
   closing?(ref: AgentViewRef): boolean;
   connect?(ref: AgentViewRef): Promise<void>;
@@ -64,9 +65,12 @@ export function createDelegationService(deps: DelegationDeps) {
     if (incoming(target) || deps.occupied?.(target)) throw new Error(D.ERROR.OCCUPIED);
     return target;
   };
+  function currentView(saved: DelegationView): DelegationView {
+    const view = deps.views().find(v => sameAgentView(v, saved));
+    return view ? { ...view } : { ...saved, available: false, running: false };
+  }
   const snapshot = (e: Entry): DelegationSnapshot => ({
-    id: e.id, main: { ...(deps.views().find(v => sameAgentView(v, e.main)) ?? e.main) },
-    spike: { ...(deps.views().find(v => sameAgentView(v, e.spike)) ?? e.spike) }, intervening: e.intervening,
+    id: e.id, main: currentView(e.main), spike: currentView(e.spike), intervening: e.intervening,
     ...(e.pilot ? { autopilot: { waiting: !!e.pilot.firstTask, ended: e.pilot.ended, paused: paused.has(key(e.main)),
       reports: e.pilot.reports.map(summary), noticeError: e.pilot.noticeError } } : {}),
     progress: e.progress, resultState: e.result?.state ?? null, delivery: e.delivery ? { ...e.delivery } : null,
@@ -115,6 +119,13 @@ export function createDelegationService(deps: DelegationDeps) {
     // Keep an uncertain notification claimed. A user can explicitly send the report again.
     if (entry.pilot) entry.pilot.noticeError = error;
     deps.changed();
+  }
+  async function resumeParentReports(parent: AgentViewRef) {
+    paused.delete(key(parent));
+    reminders.delete(key(parent));
+    const active = [...entries.values()].filter(e => e.pilot && !e.pilot.ended && sameAgentView(e.main, parent));
+    deps.changed();
+    if (active.length) await notify(active[0], active.flatMap(e => e.pilot!.reports));
   }
   const send = async (entry: Entry, content: string): Promise<DeliveryReceipt & { workId?: string }> => {
     if (entry.pilot?.ended) throw new Error(D.ERROR.MISSING);
@@ -231,15 +242,9 @@ export function createDelegationService(deps: DelegationDeps) {
       if (!report) throw new Error('Report no longer available');
       await notify(entry, [report], true);
     },
-    async resumeReports(id: string) {
-      const entry = get(id);
-      paused.delete(key(entry.main));
-      reminders.delete(key(entry.main));
-      const reports = [...entries.values()].filter(e => sameAgentView(e.main, entry.main) && !e.pilot?.ended)
-        .flatMap(e => e.pilot?.reports ?? []);
-      deps.changed();
-      await notify(entry, reports);
-    },
+    reportsPaused: (parent: AgentViewRef) => paused.has(key(parent)),
+    resumeParentReports,
+    resumeReports: (id: string) => resumeParentReports(get(id).main),
     snapshots: () => [...entries.values()].map(snapshot),
     candidates(caller: AgentViewRef) {
       live(caller);
@@ -341,8 +346,12 @@ export function createDelegationService(deps: DelegationDeps) {
       if (entry && !entry.intervening) throw new Error('This View has a delegation; use Intervene before sending user input');
     },
     pauseReports(tabId: string) {
-      const entry = [...entries.values()].find(e => e.pilot && !e.pilot.ended && (e.main.tabId === tabId || deps.views().some(v => v.tabId === tabId && sameAgentView(v, e.main))));
-      if (entry && !paused.has(key(entry.main))) { paused.add(key(entry.main)); deps.changed(); }
+      const parent = deps.views().find(v => v.tabId === tabId);
+      if (!parent || paused.has(key(parent))) return;
+      if ([...entries.values()].some(e => e.pilot && !e.pilot.ended && sameAgentView(e.main, parent)) || deps.activeParent?.(parent)) {
+        paused.add(key(parent));
+        deps.changed();
+      }
     },
     async extract(id: string) {
       const entry = get(id);

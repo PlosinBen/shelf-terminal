@@ -225,11 +225,11 @@ interface ShelfApi {
     onStream: (callback: (chunk: import('../shared/types').PmStreamChunk) => void) => () => void;
   };
   autopilot: {
-    current(): Promise<import('../shared/autopilot').TaskView[]>;
+    current(): Promise<import('../shared/autopilot').AutopilotSnapshot>;
     control(action: import('../shared/autopilot').TaskControl): Promise<void>;
     startup(id: string, text: string, notes: string[]): Promise<void>;
     settle(id: string, error?: string): Promise<void>;
-    onUpdate(cb: (tasks: import('../shared/autopilot').TaskView[]) => void): () => void;
+    onUpdate(cb: (snapshot: import('../shared/autopilot').AutopilotSnapshot) => void): () => void;
     onWorker(kind: 'open' | 'remove', cb: (request: import('../shared/autopilot').DesktopWorkerRequest) => void): () => void;
   };
   delegation: {

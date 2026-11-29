@@ -1,52 +1,75 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import { taskSchema, type AutopilotTask, type TaskGrants, type TaskWorker } from '@shared/autopilot';
+import { developmentGrants, grantsSchema, taskSchema, type AutopilotTask, type AutopilotPermissions, type TaskWorker } from '@shared/autopilot';
 import { sameAgentView, type AgentViewRef } from '@shared/agent-delegation';
 
-const document = z.object({ version: z.literal(1), tasks: z.array(taskSchema), released: z.array(taskSchema.shape.parent).default([]) });
+const parentSchema = z.object({ parent: taskSchema.shape.parent, grants: grantsSchema });
+const document = z.object({ version: z.literal(2), parents: z.array(parentSchema), tasks: z.array(taskSchema), released: z.array(taskSchema.shape.parent) });
+const legacyDocument = z.object({
+  version: z.literal(1), tasks: z.array(taskSchema.extend({ grants: grantsSchema.safeExtend({ create: z.boolean() }) })),
+  released: z.array(taskSchema.shape.parent).default([]),
+});
 /** Persist before publishing new authority. Active consent to resume is process-local. */
 export class AutopilotTasks {
-  private tasks: AutopilotTask[];
+  private tasks: AutopilotTask[] = [];
+  private parents: z.infer<typeof parentSchema>[] = [];
   private released: AgentViewRef[] = [];
   private active = new Set<string>();
   constructor(private file: string) {
+    let contents: string;
     try {
-      const saved = document.parse(JSON.parse(fs.readFileSync(file, 'utf8')));
-      this.tasks = saved.tasks;
-      this.released = saved.released;
+      contents = fs.readFileSync(file, 'utf8');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+      throw error;
     }
-    catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      this.tasks = [];
+    const raw = JSON.parse(contents);
+    if (raw?.version === 1) {
+      const legacy = legacyDocument.parse(raw);
+      // A task grant never constituted consent for future tasks or other workers.
+      const parents: z.infer<typeof parentSchema>[] = [];
+      for (const { parent } of legacy.tasks) {
+        if (!parents.some(p => sameAgentView(p.parent, parent))) parents.push({ parent, grants: developmentGrants() });
+      }
+      this.save(legacy.tasks.map(t => taskSchema.parse(t)), legacy.released, parents);
+      return;
     }
+    const saved = document.parse(raw);
+    this.parents = saved.parents;
+    this.tasks = saved.tasks;
+    this.released = saved.released;
   }
-  private save(tasks: AutopilotTask[], released = this.released) {
-    const value = document.parse({ version: 1, tasks, released });
+  private save(tasks: AutopilotTask[], released = this.released, parents = this.parents) {
+    const value = document.parse({ version: 2, tasks, released, parents });
     const temp = this.file + '.tmp';
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     fs.writeFileSync(temp, JSON.stringify(value), { mode: 0o600 });
     fs.renameSync(temp, this.file);
     this.tasks = value.tasks;
+    this.parents = value.parents;
     this.released = value.released;
   }
   list() { return this.tasks.map(task => ({ ...task, active: this.active.has(task.id) })); }
+  owners() { return this.parents; }
+  permissions(parent: AgentViewRef) { return this.parents.find(p => sameAgentView(p.parent, parent))?.grants ?? developmentGrants(); }
   get(id: string) {
     const task = this.tasks.find(t => t.id === id);
     if (!task) throw new Error('Autopilot task no longer exists');
     return task;
   }
   worker(ref: AgentViewRef) { return this.tasks.find(t => t.workers.some(w => sameAgentView(w, ref))); }
-  require(id: string, caller: AgentViewRef, permission?: 'create' | 'attach' | 'merge' | 'close') {
+  require(id: string, caller: AgentViewRef, permission?: 'attach' | 'merge' | 'close') {
     const task = this.get(id);
     if (!sameAgentView(task.parent, caller) || !this.active.has(id)) throw new Error('Autopilot requires its active parent and manual resume after restart');
-    if (permission && !task.grants[permission]) throw new Error('Autopilot permission required: ' + permission);
+    if (permission && !this.permissions(caller)[permission]) throw new Error('Autopilot permission required: ' + permission);
     return task;
   }
-  create(parent: AgentViewRef, goal: string, grants: TaskGrants, worker: TaskWorker) {
+  create(parent: AgentViewRef, goal: string, grants: AutopilotPermissions, worker: TaskWorker) {
     if (this.worker(worker)) throw new Error('Worker already belongs to an Autopilot task');
     const id = crypto.randomUUID();
-    this.save([...this.tasks, { id, parent, goal, grants, workers: [worker] }]);
+    const parents = this.parents.some(p => sameAgentView(p.parent, parent)) ? this.parents : [...this.parents, { parent, grants }];
+    this.save([...this.tasks, { id, parent, goal, workers: [worker] }], this.released, parents);
     this.active.add(id);
     return id;
   }
@@ -73,7 +96,10 @@ export class AutopilotTasks {
       requireSelection ? [...this.released, worker] : this.released);
   }
   private replace(task: AutopilotTask) { this.save(this.tasks.map(t => t.id === task.id ? task : t)); }
-  edit(id: string, grants: TaskGrants) { this.replace({ ...this.get(id), grants }); }
+  edit(parent: AgentViewRef, grants: AutopilotPermissions) {
+    if (!this.parents.some(p => sameAgentView(p.parent, parent))) throw new Error('Unknown Autopilot parent');
+    this.save(this.tasks, this.released, this.parents.map(p => sameAgentView(p.parent, parent) ? { parent, grants } : p));
+  }
   pause(id: string) { this.active.delete(id); }
   resume(id: string) { this.get(id); this.active.add(id); }
   end(id: string) {

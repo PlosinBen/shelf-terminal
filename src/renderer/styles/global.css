@@ -5897,6 +5897,36 @@ button {
 }
 
 .delegation-panel { flex-shrink: 0; padding: 8px 12px; border-top: 1px solid var(--border); font-size: 12px; }
+.delegation-panel:has(.autopilot-panel) { padding: 0; max-height: 45%; overflow-y: auto; }
+.autopilot-panel { container-type: inline-size; background: var(--bg-secondary); font-size: 12px; color: var(--text); }
+.autopilot-toolbar, .autopilot-worker-line { display: flex; align-items: center; gap: 8px; padding: 3px 8px 3px 12px; min-height: 34px; box-sizing: border-box; }
+.autopilot-toolbar > span, .autopilot-facts, .autopilot-report-count, .autopilot-worker-status { color: var(--text-muted); }
+.autopilot-facts { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.autopilot-facts b { color: var(--text); font-weight: 500; }
+.autopilot-facts span + span { margin-left: 12px; }
+.autopilot-gear { position: relative; margin-left: auto; }
+.autopilot-gear [role=tooltip] { display: none; position: absolute; z-index: 1; top: 100%; right: 0; width: max-content; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--text); }
+.autopilot-gear:hover [role=tooltip], .autopilot-gear:focus-within [role=tooltip] { display: block; }
+.autopilot-row-action { display: grid; place-items: center; flex: 0 0 28px; width: 28px; height: 28px; font-size: 17px; color: var(--text-muted); background: transparent; border: 0; border-radius: 4px; }
+.autopilot-row-action:hover, .autopilot-worker-toggle:hover { color: var(--text); background: var(--surface); }
+.autopilot-worker-line { border-top: 1px solid var(--border); }
+.autopilot-worker-toggle { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; min-height: 28px; padding: 0; text-align: left; color: inherit; background: transparent; border: 0; }
+.autopilot-worker-toggle strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono, monospace); }
+.autopilot-worker-status { margin-left: auto; }
+.autopilot-worker-status, .autopilot-report-count { flex-shrink: 0; font-size: 11px; }
+.agent-status-dot.running { color: var(--agent-warning, #e5c07b); }
+.agent-status-dot.idle { color: var(--agent-success, #98c379); }
+.autopilot-worker-detail, .autopilot-editor { padding: 6px 12px 10px; }
+.autopilot-report, .autopilot-notice { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 4px 0; }
+.autopilot-report > span { overflow-wrap: anywhere; }
+.autopilot-notice { padding: 5px 12px; border-left: 2px solid var(--accent); background: var(--surface); }
+.autopilot-notice button { padding: 0; color: var(--accent); text-decoration: underline; background: transparent; border: 0; }
+.autopilot-stop-dialog { max-width: min(360px, 88vw); background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; }
+.autopilot-stop-dialog::backdrop { background: rgb(0 0 0 / .45); }
+.autopilot-stop-dialog form { text-align: right; }
+.autopilot-editor label { display: block; margin: 4px 0; }
+.autopilot-editor > button { margin: 6px 6px 0 0; }
+@container (max-width: 450px) { .autopilot-facts { display: none; } }
 .delegation-card { border-left: 3px solid var(--delegation-color); padding: 2px 0 2px 10px; }
 .delegation-outgoing { --delegation-color: var(--accent); }
 .delegation-incoming { --delegation-color: #cba6f7; }
@@ -5975,10 +6005,10 @@ button {
 .link-preview-number { display: inline-block; width: 5em; color: #999; user-select: none; }
 .link-preview-selected { background: rgba(100, 150, 255, 0.25); }
 
-.worktree-dialog-body details, .autopilot-task {
+.worktree-dialog-body details {
   color: var(--text);
   font-size: 13px;
 }
-.worktree-dialog-body summary, .autopilot-task summary { cursor: pointer; }
-.worktree-dialog-body details label, .autopilot-task fieldset label { display: block; margin: 4px 0; }
+.worktree-dialog-body summary { cursor: pointer; }
+.worktree-dialog-body details label { display: block; margin: 4px 0; }
 .worktree-dialog-body textarea, .settings-body textarea { max-width: 100%; }

@@ -17,7 +17,7 @@ describe('Autopilot task authority', () => {
   });
   afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }); });
 
-  it('keeps separate grants bound to the parent and requires manual resume on every restart', () => {
+  it('keeps grants bound to the parent and requires manual resume on every restart', () => {
     const store = new AutopilotTasks(file);
     const grants = { ...developmentGrants('main'), merge: true };
     const id = store.create(parent, 'Resolve A', grants, worker);
@@ -29,13 +29,40 @@ describe('Autopilot task authority', () => {
     expect(restart.worker(worker)?.workers[0].workIds).toEqual(['round-2']);
     expect(() => restart.require(id, parent, 'merge')).toThrow('resume');
     restart.resume(id);
-    restart.edit(id, { ...grants, merge: false, close: true });
+    restart.edit(parent, { ...grants, merge: false, close: true });
     expect(() => restart.require(id, parent, 'merge')).toThrow('permission');
     expect(restart.require(id, parent, 'close').goal).toBe('Resolve A');
     restart.detach(worker.delegationId);
     expect(restart.require(id, parent).workers).toEqual([]);
     restart.end(id);
     expect(new AutopilotTasks(file).list()).toEqual([]);
+    expect(new AutopilotTasks(file).permissions(parent)).toEqual({ ...grants, merge: false, close: true });
+  });
+  it('shares the latest grants across tasks, including after release of the last worker', () => {
+    const store = new AutopilotTasks(file);
+    const a = store.create(parent, 'A', developmentGrants('main'), worker);
+    store.edit(parent, { ...developmentGrants('main'), merge: true });
+    const b = store.create(parent, 'B', developmentGrants('other'), { ...worker, projectId: 'b', delegationId: 'b' });
+    expect(store.require(b, parent, 'merge').goal).toBe('B');
+    expect(store.permissions(other)).toEqual(developmentGrants());
+    store.detach(worker.delegationId, true);
+    store.detach('b', true);
+    expect(store.require(a, parent, 'merge').workers).toEqual([]);
+    store.edit(parent, developmentGrants());
+    for (const id of [a, b]) expect(() => store.require(id, parent, 'merge')).toThrow('permission');
+  });
+  it('upgrades legacy assignments and release history without extending task grants to the parent', () => {
+    const grants = { ...developmentGrants('main'), merge: true, create: true };
+    fs.writeFileSync(file, JSON.stringify({ version: 1, released: [other], tasks: [
+      { id: 'a', goal: 'original', parent, grants, workers: [{ ...worker, workIds: ['work'] }] },
+      { id: 'b', goal: 'another', parent, grants: { ...grants, close: true }, workers: [] },
+    ] }));
+    const store = new AutopilotTasks(file);
+    expect(store.list().map(t => [t.id, t.active])).toEqual([['a', false], ['b', false]]);
+    expect(store.get('a').workers[0].workIds).toEqual(['work']);
+    expect(store.needsSelection(other)).toBe(true);
+    expect(store.owners()).toEqual([{ parent, grants: developmentGrants() }]);
+    expect(new AutopilotTasks(file).owners()).toEqual(store.owners());
   });
   it('requires fresh selection to reattach a released worker, even to another active task', () => {
     const store = new AutopilotTasks(file);
@@ -51,9 +78,9 @@ describe('Autopilot task authority', () => {
   it('rejects malformed authority and never publishes a permission change that failed to save', () => {
     const store = new AutopilotTasks(file);
     const id = store.create(parent, 'A', developmentGrants(), worker);
-    expect(() => store.edit(id, { ...developmentGrants(), merge: true })).toThrow();
+    expect(() => store.edit(parent, { ...developmentGrants(), merge: true })).toThrow();
     fs.mkdirSync(file + '.tmp');
-    expect(() => store.edit(id, { ...developmentGrants('main'), merge: true })).toThrow();
+    expect(() => store.edit(parent, { ...developmentGrants('main'), merge: true })).toThrow();
     expect(() => store.require(id, parent, 'merge')).toThrow('permission');
     fs.writeFileSync(file, '{}');
     expect(() => new AutopilotTasks(file)).toThrow();

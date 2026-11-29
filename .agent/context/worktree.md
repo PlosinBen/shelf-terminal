@@ -207,7 +207,7 @@ Main resolves project/parent and live source identity, takes the lifecycle guard
 
 ## worktree#24 — Create can delegate selected notes while the parent retains focus
 
-The confirmed Create dialog can authorize development in the selected fresh child Agent View on behalf of a specific live parent Agent. The child receives its migrated note paths when ready. Preference inheritance can use a different source View from the initiating parent. Independent Create can send a startup message without creating a delegation. Autopilot keeps review, subsequent assignments and report collection with the parent; code changes remain in the child checkout. The user chooses task-level permissions for additional workers, merge and cleanup. The runtime contract is recorded in [agent delegation](../contracts/agent-delegation.md).
+The confirmed Create dialog can authorize development in the selected fresh child Agent View on behalf of a specific live parent Agent. The child receives its migrated note paths when ready. Preference inheritance can use a different source View from the initiating parent. Independent Create can send a startup message without creating a delegation. Autopilot keeps review, subsequent assignments and report collection with the parent; code changes remain in the child checkout. Project Edit controls automatic creation for active Autopilot parents. Each parent shares its attachment, merge and cleanup grants across its current and future workers. The runtime contract is recorded in [agent delegation](../contracts/agent-delegation.md).
 
 ## worktree#25 — Startup settings apply at confirmed Create
 

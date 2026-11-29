@@ -5,7 +5,7 @@ import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '@shared/agent-input
 import { useStore, getProjectById, projectDisplayLabel } from '../store';
 import { on, emit, emitAgent, Events } from '../events';
 import { enqueuePendingSend } from '../agentTabStore';
-import { setDelegationError } from '../delegationStore';
+import { setDelegationError, useDelegations } from '../delegationStore';
 import { debugLog } from '../debugLog';
 import { buildWorktreeChildConfig } from '../worktree-child-config';
 import { normalizeWorktreeStartup, resolveWorktreeAgentSource, WORKTREE_AGENT_SOURCE_REQUIRED, WORKTREE_STARTUP_REQUIRED, type WorktreeCreatePrefill } from '@shared/worktree-child-config';
@@ -84,9 +84,10 @@ export function WorktreeDialog() {
   const [sourceAgentSessionId, setSourceAgentSessionId] = useState<string>();
   const project = projectId === null ? undefined : projects.find((p) => p.id === projectId);
   const useHandoff = !!parentViewId && !!startupAgentProvider && selectedNotes.size > 0 && autopilot;
+  const owner = useDelegations().parents.find(p => p.parent.projectId === projectId && p.parent.agentViewId === parentViewId);
   const startupApplies = !!startupAgentProvider && selectedNotes.size > 0;
   const invalidMessage = startupApplies && sendStartup && !startupText.trim();
-  const invalidGrants = useHandoff && !grantsSchema.safeParse(grants).success;
+  const invalidGrants = useHandoff && !owner && !grantsSchema.safeParse(grants).success;
   const sources = Object.entries(project?.agentViews ?? {}).filter(([, view]) => view.provider === startupAgentProvider);
   const sourceError = startupAgentProvider && (sourceAgentSessionId
     ? !sources.some(([id]) => id === sourceAgentSessionId) : sources.length > 0)
@@ -285,7 +286,7 @@ export function WorktreeDialog() {
             parent: { projectId: proj.id, agentViewId: parentViewId },
             childProjectId: childProject.id,
             notePaths: selectedNotePaths, startupText: sendStartup ? startupText : null,
-            grants, goal: taskGoal.trim() || branch,
+            grants: owner ? undefined : grants, goal: taskGoal.trim() || branch,
           });
         } catch (cause) {
           // The worktree and migrated notes already exist. Keep it usable as
@@ -329,7 +330,7 @@ export function WorktreeDialog() {
       }
     }
 
-  }, [input, projectId, projects, startupApplies, sendStartup, startupText, taskGoal, grants, invalidGrants, invalidMessage, useHandoff, parentViewId, creating, selectedNotes, startupAgentProvider, startupTerminal, sourceAgentSessionId, sourceError]);
+  }, [input, projectId, projects, startupApplies, sendStartup, startupText, taskGoal, grants, owner, invalidGrants, invalidMessage, useHandoff, parentViewId, creating, selectedNotes, startupAgentProvider, startupTerminal, sourceAgentSessionId, sourceError]);
 
   const toggleSelectedNote = useCallback((path: string) => {
     setSelectedNotes((current) => {
@@ -475,7 +476,7 @@ export function WorktreeDialog() {
           </label>}
           {useHandoff && <details><summary>Autopilot task and permissions</summary>
             <label>Task goal<input value={taskGoal} placeholder={input} onChange={e => setTaskGoal(e.target.value)} /></label>
-            <AutopilotGrants value={grants} change={setGrants} />
+            {owner ? <p>This task uses the parent’s current Autopilot permissions.</p> : <AutopilotGrants value={grants} change={setGrants} />}
             {invalidGrants && <span role="alert">Enter the authorized target branch.</span>}
           </details>}
           <details><summary>Agent startup message</summary>

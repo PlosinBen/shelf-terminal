@@ -31,6 +31,7 @@ export interface Project {
   readonly quickCommands: readonly ReadonlyDeep<QuickCommand>[];
   readonly featureNoteDir: string | null;
   readonly longTermWorktree?: boolean;
+  readonly autopilotCreateWorktrees?: boolean;
   readonly parentProjectId: ProjectId | null;
   readonly worktreeBranch: string | null;
   readonly worktreeState?: WorktreeState | null;

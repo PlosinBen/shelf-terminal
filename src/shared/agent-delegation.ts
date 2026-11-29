@@ -40,7 +40,7 @@ export type DeliveryReceipt = {
 };
 export interface WorktreeHandoff {
   parent: AgentViewRef; childProjectId: string; notePaths: string[];
-  goal?: string; grants?: import('./autopilot').TaskGrants; startupText?: string | null;
+  goal?: string; grants?: import('./autopilot').AutopilotPermissions; startupText?: string | null;
 }
 export interface ReportSummary {
   reportId: string; delegationId: string; child: AgentViewRef; workId?: string; summary: string;

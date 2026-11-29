@@ -1,4 +1,4 @@
-import type { DesktopWorkerRequest, TaskControl, TaskView } from '@shared/autopilot';
+import type { AutopilotSnapshot, DesktopWorkerRequest, TaskControl } from '@shared/autopilot';
 import { contextBridge, ipcRenderer } from 'electron';
 import type { WorktreeStartupOptions, WorktreeCreateProposal } from '@shared/worktree-child-config';
 import { IPC } from '@shared/ipc-channels';
@@ -343,8 +343,8 @@ contextBridge.exposeInMainWorld('shelfApi', {
     control: (action: TaskControl) => ipcRenderer.invoke(AUTOPILOT_IPC.CONTROL, action),
     startup: (id: string, text: string, notes: string[]) => ipcRenderer.invoke(AUTOPILOT_IPC.STARTUP, id, text, notes),
     settle: (id: string, error?: string) => ipcRenderer.invoke(AUTOPILOT_IPC.SETTLE, id, error),
-    onUpdate: (cb: (tasks: TaskView[]) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, tasks: TaskView[]) => cb(tasks);
+    onUpdate: (cb: (snapshot: AutopilotSnapshot) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, snapshot: AutopilotSnapshot) => cb(snapshot);
       ipcRenderer.on(AUTOPILOT_IPC.UPDATE, listener); return () => ipcRenderer.removeListener(AUTOPILOT_IPC.UPDATE, listener);
     },
     onWorker: (kind: 'open' | 'remove', cb: (request: DesktopWorkerRequest) => void) => {

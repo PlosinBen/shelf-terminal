@@ -1,58 +1,27 @@
-import { useState } from 'react';
-import { type TaskView, type TaskControl, grantsSchema } from '@shared/autopilot';
-import { AutopilotGrants } from './AutopilotGrants';
 import { DELEGATION as D } from '@shared/agent-delegation';
 import { emitAgent } from '../../events';
-import { useDelegations, dismissDelegationEnded, setTaskError } from '../../delegationStore';
-
-function TaskPanel({ task }: { task: TaskView }) {
-  const error = useDelegations().taskErrors[task.id];
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(task.grants);
-  const [busy, setBusy] = useState(false);
-  async function control(action: TaskControl) {
-    setBusy(true);
-    setTaskError(task.id);
-    try { await window.shelfApi.autopilot.control(action); setEditing(false); }
-    catch (cause) { setTaskError(task.id, String(cause)); }
-    finally { setBusy(false); }
-  }
-  return <details className="autopilot-task"><summary>Autopilot · {task.goal}{task.active ? '' : ' · Awaiting resume'}</summary>
-    {error && <div className="delegation-error" role="alert">{error}</div>}
-    <div>{task.workers.length} assigned · Merge {task.grants.merge ? 'to ' + task.grants.target : 'off'} · Close {task.grants.close ? 'on' : 'off'}</div>
-    {!task.active && <button disabled={busy} onClick={() => void control({ kind: 'resume', taskId: task.id })}>Resume task</button>}
-    {editing ? <>
-      <AutopilotGrants value={draft} change={setDraft} />
-      <button disabled={busy || !grantsSchema.safeParse(draft).success} onClick={() => void control({ kind: 'permissions', taskId: task.id, grants: draft })}>Save permissions</button>
-      <button onClick={() => { setTaskError(task.id); setEditing(false); }}>Cancel</button>
-    </> : <button onClick={() => { setDraft(task.grants); setEditing(true); }}>Edit permissions</button>}
-    <button disabled={busy} onClick={() => void control({ kind: 'end', taskId: task.id })}>End task</button>
-  </details>;
-}
+import { useDelegations, dismissDelegationEnded } from '../../delegationStore';
+import { AutopilotPanel } from './AutopilotPanel';
 
 export function UnmountedAutopilotTasks({ projectId }: { projectId: string }) {
-  const { tasks } = useDelegations();
-  return <>{tasks.filter(t => t.parent.projectId === projectId && !t.parentTabId).map(t => <TaskPanel key={t.id} task={t} />)}</>;
+  const { parents } = useDelegations();
+  return <>{parents.filter(p => p.parent.projectId === projectId && !p.parentTabId).map(owner =>
+    <AutopilotPanel key={owner.parent.agentViewId} owner={owner} />)}</>;
 }
 
 export function DelegationPanel({ tabId }: { tabId: string }) {
-  const { entries, tasks, busy, error, endedNotices } = useDelegations();
-  const owned = tasks.filter(t => t.parentTabId === tabId);
-  const relevant = entries.filter(e => e.autopilot?.ended
-    ? e.main.tabId === tabId && e.autopilot.reports.length > 0
-    : e.main.tabId === tabId || e.spike.tabId === tabId);
-  const pausedEntry = relevant.find(e => e.main.tabId === tabId && e.autopilot?.paused && !e.autopilot.ended);
+  const { entries, parents, busy, error, endedNotices } = useDelegations();
+  const owner = parents.find(p => p.parentTabId === tabId);
+  const relevant = entries.filter(e => !e.autopilot?.ended && (e.spike.tabId === tabId || (!e.autopilot && e.main.tabId === tabId)));
   const notice = endedNotices[tabId];
-  if (!owned.length && !relevant.length && !error && !notice) return null;
+  if (!owner && !relevant.length && !error && !notice) return null;
   return <div className="delegation-panel" data-testid="delegation-panel">
-    {owned.map(task => <TaskPanel key={task.id} task={task} />)}
+    {owner && <AutopilotPanel key={owner.parent.agentViewId} owner={owner} />}
     {notice && <div className="delegation-error" role="status">
       <span>The other View closed or the delegation ended. This does not stop this Agent.</span>
       <button className="delegation-button" aria-label="Dismiss delegation ended notice" onClick={() => dismissDelegationEnded(tabId, notice)}>Dismiss</button>
     </div>}
     {error && <div className="delegation-error" role="status">{error}</div>}
-    {pausedEntry && <button className="delegation-button" onClick={() => emitAgent(D.EVENT.ACTION,
-      { id: pausedEntry.id, action: D.ACTION.RESUME_REPORTS })}>Resume report delivery</button>}
     {relevant.map(entry => {
       const pilot = entry.autopilot;
       const recipient = entry.spike.tabId === tabId;
@@ -68,14 +37,6 @@ export function DelegationPanel({ tabId }: { tabId: string }) {
           {entry.delivery?.state === D.DELIVERY.FAILED && <span> · Work delivery failed{entry.delivery.error && `: ${entry.delivery.error}`}</span>}
         </div>
         {entry.progress && <div className="delegation-progress">{entry.progress}</div>}
-        {pilot && !recipient && <div className="delegation-reports">
-          {pilot.reports.length > 0 && <span>Pending reports ({pilot.reports.length})</span>}
-          {pilot.noticeError && <div role="alert">{pilot.noticeError}</div>}
-          {pilot.reports.map(report => <div key={report.reportId}>{report.summary}{' '}
-            <button className="delegation-button" onClick={() => emitAgent(D.EVENT.ACTION,
-              { id: entry.id, action: D.ACTION.SEND_REPORT, reportId: report.reportId })}>Send this report</button>
-          </div>)}
-        </div>}
         {!pilot?.ended && <div className="delegation-actions">
           <button className="delegation-button" disabled={pilot?.waiting || busy.includes(entry.id)} onClick={() => act(entry.intervening ? D.ACTION.RESUME : D.ACTION.INTERVENE)}>{entry.intervening ? 'End intervention' : 'Intervene'}</button>
           {!recipient && !pilot && <button className="delegation-button delegation-collect" disabled={busy.includes(entry.id) || entry.resultState !== D.RESULT.READY} onClick={() => act(D.ACTION.EXTRACT)}>Collect result</button>}

@@ -1,6 +1,6 @@
 import { UnmountedAutopilotTasks } from './components/agent/DelegationPanel';
 import type { DesktopWorkerRequest } from '@shared/autopilot';
-import { setTaskViews, setDelegationError } from './delegationStore';
+import { setAutopilotSnapshot, setDelegationError } from './delegationStore';
 import { orphanCleanupScope, orphanProjects, projectRemovalTargets } from '@shared/projects';
 import { isWorktreeUnavailable, WorktreeScanOutcome } from '@shared/worktree';
 import { clearValidatedWorktreeDirectories, setWorktreeScan, getProjectSliceSnapshot, setEditingProjectById } from './store';
@@ -109,8 +109,8 @@ function runProjectOperation<T>(operation: string, action: () => Promise<T>) {
 async function cleanupAgentViews(projectId: string, candidates: readonly string[], settled: Promise<void> = Promise.resolve()) {
   try {
     await settled;
-    const tasks = await window.shelfApi.autopilot.current();
-    const retained = tasks.flatMap(t => [t.parent, ...t.workers]).filter(v => v.projectId === projectId);
+    const { tasks, parents } = await window.shelfApi.autopilot.current();
+    const retained = [...parents.map(p => p.parent), ...tasks.flatMap(t => t.workers)].filter(v => v.projectId === projectId);
     const disposable = candidates.filter(id => !retained.some(v => v.agentViewId === id));
     await queueProjectUpdate(projectId, () => collectUnusedAgentViews(projectId, disposable, {
       getProject: getProjectById,
@@ -399,8 +399,8 @@ export function App() {
   useEffect(() => bindDelegationEvents(), []);
   useEffect(() => {
     let current = true;
-    const off = window.shelfApi.autopilot.onUpdate(tasks => { current = false; setTaskViews(tasks); });
-    void window.shelfApi.autopilot.current().then(tasks => { if (current) setTaskViews(tasks); }).catch(e => setDelegationError(String(e)));
+    const off = window.shelfApi.autopilot.onUpdate(snapshot => { current = false; setAutopilotSnapshot(snapshot); });
+    void window.shelfApi.autopilot.current().then(snapshot => { if (current) setAutopilotSnapshot(snapshot); }).catch(e => setDelegationError(String(e)));
     return () => { current = false; off(); };
   }, []);
 

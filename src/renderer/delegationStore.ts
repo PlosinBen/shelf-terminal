@@ -1,10 +1,10 @@
-import type { TaskView } from '@shared/autopilot';
+import type { AutopilotSnapshot } from '@shared/autopilot';
 import { useSyncExternalStore } from 'react';
 import type { DelegationSnapshot, DelegationPicker } from '@shared/agent-delegation';
 
 export interface DelegationEndedNotice { delegationId: string }
-interface State { tasks: TaskView[]; taskErrors: Record<string, string>; endedNotices: Record<string, DelegationEndedNotice>; entries: DelegationSnapshot[]; pickers: DelegationPicker[]; busy: string[]; error: string | null }
-let state: State = { tasks: [], taskErrors: {}, endedNotices: {}, entries: [], pickers: [], busy: [], error: null };
+interface State extends AutopilotSnapshot { taskErrors: Record<string, string>; endedNotices: Record<string, DelegationEndedNotice>; entries: DelegationSnapshot[]; pickers: DelegationPicker[]; busy: string[]; error: string | null }
+let state: State = { tasks: [], parents: [], taskErrors: {}, endedNotices: {}, entries: [], pickers: [], busy: [], error: null };
 const listeners = new Set<() => void>();
 const get = () => state;
 function update(patch: Partial<State>) { state = { ...state, ...patch }; for (const listener of listeners) listener(); }
@@ -34,7 +34,7 @@ export function dismissDelegationEnded(tabId: string, notice: DelegationEndedNot
   update({ endedNotices });
 }
 
-export function setTaskViews(tasks: TaskView[]) { update({ tasks }); }
+export function setAutopilotSnapshot(snapshot: AutopilotSnapshot) { update(snapshot); }
 export function setTaskError(id: string, error?: string) {
   const taskErrors = { ...state.taskErrors };
   if (error) taskErrors[id] = error;

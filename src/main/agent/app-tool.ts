@@ -453,7 +453,7 @@ const REGISTRY: Record<string, AppToolDef> = {
     run: async (args, ctx) => {
       if (ctx.projectId && ctx.agentViewId && requireDelegationRuntime().service.isAutopilotWorker({
         projectId: ctx.projectId, agentViewId: ctx.agentViewId,
-      })) throw new Error('This worker is managed by Autopilot. Ask the parent to merge under its task grant. Merge using the Shelf UI is also available.');
+      })) throw new Error('This worker is managed by Autopilot. Ask the parent to merge under its Autopilot permissions. Merge using the Shelf UI is also available.');
       const result = await mergeWorktreeProject(ctx.projectId, typeof args.targetBranch === 'string' ? args.targetBranch : '', ctx.isActive);
       if (result.outcome !== M.OUTCOME.MERGED) throw new WorktreeMergeFailure(result);
       return result;

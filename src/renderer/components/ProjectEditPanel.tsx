@@ -32,6 +32,7 @@ export function ProjectEditPanel() {
   const [tabError, setTabError] = useState<string | null>(null);
   const [featureNoteDir, setFeatureNoteDir] = useState('');
   const [longTermWorktree, setLongTermWorktree] = useState(false);
+  const [autopilotCreateWorktrees, setAutopilotCreateWorktrees] = useState(false);
   const [featureNoteDirError, setFeatureNoteDirError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -54,6 +55,7 @@ export function ProjectEditPanel() {
     setTabError(null);
     setFeatureNoteDir(source.featureNoteDir ?? '');
     setLongTermWorktree(source.longTermWorktree === true);
+    setAutopilotCreateWorktrees(source.autopilotCreateWorktrees === true);
     setFeatureNoteDirError(null);
   };
 
@@ -161,6 +163,7 @@ export function ProjectEditPanel() {
       defaultTabs: tabs,
       quickCommands: cmds,
       featureNoteDir: savedFeatureNoteDir,
+      ...(!project.parentProjectId && (autopilotCreateWorktrees || original.autopilotCreateWorktrees !== undefined) ? { autopilotCreateWorktrees } : {}),
       ...(project.parentProjectId && (longTermWorktree || original.longTermWorktree !== undefined) ? { longTermWorktree } : {}),
       envPlain,
     };
@@ -337,6 +340,13 @@ export function ProjectEditPanel() {
             />
           </div>
 
+          {!project.parentProjectId && <div className="project-edit-field">
+            <label className="settings-label settings-checkbox">
+              <input type="checkbox" checked={autopilotCreateWorktrees} onChange={e => setAutopilotCreateWorktrees(e.target.checked)} />
+              Allow Autopilot to create worktrees
+            </label>
+            <div className="project-edit-hint">Active Autopilot parents in this project can create additional worktrees without opening the Create dialog.</div>
+          </div>}
           {project.parentProjectId && <div className="project-edit-field">
             <label className="settings-label settings-checkbox">
               <input type="checkbox" checked={longTermWorktree} onChange={e => setLongTermWorktree(e.target.checked)} />

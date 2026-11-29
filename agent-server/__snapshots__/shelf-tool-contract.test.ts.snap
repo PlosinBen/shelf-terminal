@@ -86,7 +86,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "get_board_message",
   },
   {
-    "description": "List your Autopilot tasks, current grants, stable worker identities and current execution states. Read this after a manual resume.",
+    "description": "Read grants shared by this parent, the projectAutoCreate setting, and tasks with their workers and execution states. Available even before the first task. Check task activity after manual resume.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {},
@@ -144,7 +144,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_attach_worktree",
   },
   {
-    "description": "Create a new worktree in this active task, optionally migrate selected repo-relative working notes, and dispatch content to a fresh worker. Requires permission to create.",
+    "description": "Create a worktree for an active task and dispatch content to a fresh worker. The project must allow automatic creation. Otherwise propose a manual Create. Optional notes must be selected repo-relative working notes.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
@@ -178,7 +178,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_create_task_worktree",
   },
   {
-    "description": "Fast-forward the worker into the local target authorized for this task. Check the returned Git outcome before proceeding.",
+    "description": "Fast-forward the assigned worker into the local target currently authorized for this parent. Check the returned Git outcome before proceeding.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
@@ -742,7 +742,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "get_board_message",
   },
   {
-    "description": "List your Autopilot tasks, current grants, stable worker identities and current execution states. Read this after a manual resume.",
+    "description": "Read grants shared by this parent, the projectAutoCreate setting, and tasks with their workers and execution states. Available even before the first task. Check task activity after manual resume.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -808,7 +808,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_attach_worktree",
   },
   {
-    "description": "Create a new worktree in this active task, optionally migrate selected repo-relative working notes, and dispatch content to a fresh worker. Requires permission to create.",
+    "description": "Create a worktree for an active task and dispatch content to a fresh worker. The project must allow automatic creation. Otherwise propose a manual Create. Optional notes must be selected repo-relative working notes.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -845,7 +845,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_create_task_worktree",
   },
   {
-    "description": "Fast-forward the worker into the local target authorized for this task. Check the returned Git outcome before proceeding.",
+    "description": "Fast-forward the assigned worker into the local target currently authorized for this parent. Check the returned Git outcome before proceeding.",
     "execution": {
       "taskSupport": "forbidden",
     },
