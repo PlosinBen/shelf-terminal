@@ -152,6 +152,16 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
           "minLength": 1,
           "type": "string",
         },
+        "effort": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string",
+        },
+        "model": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string",
+        },
         "notes": {
           "items": {
             "minLength": 1,
@@ -812,6 +822,16 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
           "type": "string",
         },
         "content": {
+          "minLength": 1,
+          "type": "string",
+        },
+        "effort": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string",
+        },
+        "model": {
+          "maxLength": 512,
           "minLength": 1,
           "type": "string",
         },

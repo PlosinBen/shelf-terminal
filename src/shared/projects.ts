@@ -12,6 +12,7 @@ export type ProjectId = string;
 export interface AgentViewConfig {
   readonly provider: string;
   readonly prefs: Readonly<AgentPrefs>;
+  readonly workerFallback?: string;
   readonly pendingWorktreePrefs?: WorktreePrefs;
 }
 

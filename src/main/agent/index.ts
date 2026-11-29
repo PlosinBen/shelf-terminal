@@ -129,7 +129,7 @@ function delegationViews(): DelegationView[] {
     return [{ projectId: project.id, agentViewId: session.sessionId, tabId: session.tabId,
       displayName: session.displayName, projectName: project.parentProjectId ? worktreeLabel(project) : project.name, cwd: project.cwd, provider: session.provider,
       worktree: !!project.parentProjectId && !isWorktreeUnavailable(project),
-      initError: session.initError,
+      initError: session.initError, currentModel: session.capabilities?.currentModel, currentEffort: session.capabilities?.currentEffort,
       running: session.queueBusy || session.activeExecutions > 0 || session.serverExecutions > 0, available: session.ready && !session.connectionDead && !isWorktreeUnavailable(project) }];
   });
 }

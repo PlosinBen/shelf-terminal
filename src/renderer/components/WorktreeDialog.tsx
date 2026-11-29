@@ -92,7 +92,7 @@ export function WorktreeDialog() {
   const invalidMessage = startupApplies && sendStartup && !startupText.trim();
   const invalidGrants = useHandoff && !owner && !grantsSchema.safeParse(grants).success;
   const sources = Object.entries(project?.agentViews ?? {}).filter(([, view]) => view.provider === startupAgentProvider);
-  const sourcePrefs = sourceAgentSessionId ? project?.agentViews[sourceAgentSessionId]?.prefs : undefined;
+  const sourcePrefs = useHandoff && startupAgentProvider ? settings.workerDefaults?.[startupAgentProvider] : sourceAgentSessionId ? project?.agentViews[sourceAgentSessionId]?.prefs : undefined;
   const draftModel = prefsDraft.model === undefined ? sourcePrefs?.model : prefsDraft.model;
   const prefsScope = JSON.stringify([projectId, startupAgentProvider]);
   const prefsKey = JSON.stringify([prefsScope, draftModel ?? null]);
@@ -231,9 +231,9 @@ export function WorktreeDialog() {
       const draft = { ...prefsDraft };
       for (const key of WORKTREE_PREF_KEYS) {
         const options = currentOptions?.[key];
-        if (options && options.state !== 'available' && draft[key] === undefined) draft[key] = null;
+        if (!useHandoff && options && options.state !== 'available' && draft[key] === undefined) draft[key] = null;
       }
-      agentSnapshotId = await window.shelfApi.worktree.snapshotPrefs(proj.id, startupAgentProvider, sourceAgentSessionId, draft);
+      agentSnapshotId = await window.shelfApi.worktree.snapshotPrefs(proj.id, startupAgentProvider, sourceAgentSessionId, draft, useHandoff);
     }
     // 1. Create the worktree (captures the parent's baseBranch atomically).
     const result = await window.shelfApi.git.worktreeAdd(connection, cwd, branch, true, startup);
@@ -501,14 +501,14 @@ export function WorktreeDialog() {
               ?? (key === 'model' && prefsLookup?.scope === prefsScope ? prefsLookup.options.model : undefined);
             const available = field?.state === 'available';
             const draft = prefsDraft[key];
-            const inherited = sourcePrefs?.[key];
-            const value = !available && field && draft === undefined ? 'default'
+            const inherited = useHandoff && key === 'effort' && prefsDraft.model !== undefined ? undefined : sourcePrefs?.[key];
+            const value = !useHandoff && !available && field && draft === undefined ? 'default'
               : draft === undefined && inherited ? 'inherit' : draft ? `value:${draft}` : 'default';
             return (
               <label className="worktree-note-picker" key={key}>
                 <span className="worktree-note-picker-label">{label}</span>
                 <select className="worktree-select" aria-label={label} value={value}
-                  disabled={creating || !available}
+                  disabled={creating || (!available && !(useHandoff && inherited))}
                   onChange={event => {
                     const choice = event.target.value;
                     const selected = choice === 'inherit' ? undefined : choice === 'default' ? null : choice.slice('value:'.length);
@@ -521,7 +521,7 @@ export function WorktreeDialog() {
                     });
                   }}>
                   <option value="default">Use provider default</option>
-                  {inherited && <option value="inherit">Inherit {inherited}</option>}
+                  {inherited && <option value="inherit">{useHandoff ? 'Worker preference' : 'Inherit'} {inherited}</option>}
                   {available && field.options.map(option => (
                     <option key={option.value} value={`value:${option.value}`}>{option.displayName}</option>
                   ))}

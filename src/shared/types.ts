@@ -379,6 +379,7 @@ export type KeybindingConfig = Record<KeybindingAction, string>;
 export type LogLevel = 'off' | 'error' | 'warn' | 'info' | 'debug';
 
 export interface AppSettings {
+  workerDefaults?: Partial<Record<AgentProvider, Pick<AgentPrefs, "model" | "effort">>>;
   fontSize: number;
   fontFamily: string;
   interfaceFontFamily: string;

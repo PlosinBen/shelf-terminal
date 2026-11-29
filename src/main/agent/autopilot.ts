@@ -1,3 +1,5 @@
+import { workerView } from './worker-prefs';
+import type { WorktreePrefsDraft } from '@shared/worktree-agent-prefs';
 import path from 'node:path';
 import { isInteractiveOnlyProvider } from '@shared/agent-providers';
 import { ANTIGRAVITY } from '@shared/antigravity';
@@ -52,6 +54,13 @@ export function createAutopilot(deps: Dependencies) {
   }
   function publicWorker(w: TaskWorker) {
     return { projectId: w.projectId, agentViewId: w.agentViewId, label: w.label, delegationId: w.delegationId };
+  }
+  function workerSettings(w: TaskWorker) {
+    const view = repo().get(w.projectId)?.agentViews[w.agentViewId];
+    const session = live(w);
+    const initialized = session?.available && !view?.pendingWorktreePrefs;
+    return { ...(initialized ? { model: session.currentModel ?? view?.prefs?.model ?? 'provider default', effort: session.currentEffort ?? view?.prefs?.effort ?? 'provider default' } : {}),
+      fallback: view?.workerFallback };
   }
   function snapshots(): AutopilotSnapshot {
     return {
@@ -143,7 +152,7 @@ export function createAutopilot(deps: Dependencies) {
     const owned = tasks().list().filter(t => sameAgentView(t.parent, caller)).map(t => ({
       ...t, workers: t.workers.map(w => {
         const v = live(w);
-        return { ...publicWorker(w), available: !!v?.available, execution: v?.available ? (v.running ? 'running' : 'idle') : 'unknown' };
+        return { ...publicWorker(w), ...workerSettings(w), available: !!v?.available, execution: v?.available ? (v.running ? 'running' : 'idle') : 'unknown' };
       }),
     }));
     return { grants: tasks().permissions(caller), projectAutoCreate: repo().get(caller.projectId)?.autopilotCreateWorktrees === true, tasks: owned };
@@ -183,7 +192,7 @@ export function createAutopilot(deps: Dependencies) {
     }
     return deps.service.status(caller, id)[0];
   }
-  async function create(caller: DelegationView, taskId: string, branch: string, content: string, notes: string[], active: () => boolean) {
+  async function create(caller: DelegationView, taskId: string, branch: string, content: string, notes: string[], active: () => boolean, draft: WorktreePrefsDraft = {}) {
     const check = () => {
       if (!active()) throw new Error('Parent channel closed');
       tasks().require(taskId, caller);
@@ -205,11 +214,13 @@ export function createAutopilot(deps: Dependencies) {
         if (!listed.ok) throw new Error(listed.error);
         if (notes.some(p => !listed.notes.some(n => n.path === p))) throw new Error('Select notes in the parent working note directory');
       }
+      const snapshot = await workerView(parent, startup.startupAgentProvider!, parent.agentViews[caller.agentViewId].prefs, draft);
+      check();
       const added = await addGitWorktree({ connection: parent.connection, cwd: parent.cwd, branch, newBranch: true, startup }, check);
       if (!added.ok || !added.path) throw new Error(added.error ?? 'Worktree creation failed');
       createdPath = added.path;
       const project = await repo().add(buildWorktreeChildConfig(parent, { ...startup, cwd: added.path, worktreeBranch: branch,
-        baseBranch: added.baseBranch, sourceAgentSessionId: caller.agentViewId }));
+        baseBranch: added.baseBranch, agentSnapshotId: crypto.randomUUID() }), snapshot);
       if (notes.length) await migrateFeatureNotes(git, parent.cwd, project.cwd, notes);
       check();
       worker = viewFor(project, Object.keys(project.agentViews)[0]);
@@ -224,7 +235,8 @@ export function createAutopilot(deps: Dependencies) {
     } catch (error) {
       throw new Error(`Created ${branch} at ${createdPath} and assigned delegation ${id}. Check its current delivery status before sending more work. ${String(error)}`);
     }
-    return deps.service.status(caller, id)[0];
+    const assigned = tasks().require(taskId, caller).workers.find(w => w.delegationId === id)!;
+    return { ...deps.service.status(caller, id)[0], worker: { ...publicWorker(assigned), ...workerSettings(assigned) } };
   }
   async function integrate(caller: DelegationView, taskId: string, id: string, permission: 'merge' | 'close', active: () => boolean) {
     const task = tasks().require(taskId, caller, permission);

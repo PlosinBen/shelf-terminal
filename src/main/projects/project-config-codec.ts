@@ -313,7 +313,7 @@ function normalizeProject(value: unknown, index: number, shape: ProjectShape): P
       if (pending && (pending.model === null || pending.effort === null)) {
         throw new SchemaIssue(context, 'invalid pending worktree preferences');
       }
-      agentViews[sessionId] = { provider, prefs, ...(pending ? {
+      agentViews[sessionId] = { provider, prefs, ...(typeof entry.workerFallback === "string" ? { workerFallback: entry.workerFallback } : {}), ...(pending ? {
         pendingWorktreePrefs: { ...(pending.model ? { model: pending.model } : {}), ...(pending.effort ? { effort: pending.effort } : {}) },
       } : {}) };
     }

@@ -1,3 +1,5 @@
+import { visibleAgentProviderEntries, isInteractiveOnlyProvider } from '@shared/agent-providers';
+import { WORKTREE_PREF_KEYS } from '@shared/worktree-agent-prefs';
 import { WORKTREE_STARTUP_MESSAGE } from '@shared/autopilot';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { flushSync } from 'react-dom';
@@ -186,6 +188,19 @@ export function SettingsPanel() {
             )}
 
             {activeTab === 'worktree' && <section>
+              <h3>New Autopilot worker defaults</h3>
+              {visibleAgentProviderEntries(import.meta.env.DEV).filter(([id]) => !isInteractiveOnlyProvider(id)).map(([id, meta]) =>
+                <fieldset key={id}><legend>{meta.label}</legend>{WORKTREE_PREF_KEYS.map(key =>
+                  <label key={key}>{key}<input aria-label={meta.label + ' worker ' + key} placeholder="Provider default"
+                    value={draft.workerDefaults?.[id]?.[key] ?? ''} maxLength={512}
+                    onChange={e => {
+                      const prefs = { ...draft.workerDefaults?.[id] };
+                      const value = e.target.value.trim();
+                      if (value) prefs[key] = value;
+                      else delete prefs[key];
+                      updateDraft({ workerDefaults: { ...draft.workerDefaults, [id]: prefs } });
+                    }} /></label>
+                )}</fieldset>)}
               <h3>Agent startup message</h3>
               <label><input type="checkbox" checked={draft.worktreeStartupEnabled ?? true}
                 onChange={e => updateDraft({ worktreeStartupEnabled: e.target.checked })} /> Send automatically when the Agent is ready</label>

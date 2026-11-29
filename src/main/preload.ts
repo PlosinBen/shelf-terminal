@@ -121,8 +121,8 @@ contextBridge.exposeInMainWorld('shelfApi', {
   worktree: {
     queryPrefs: (request: WorktreePrefsQuery) => ipcRenderer.invoke(IPC.WORKTREE_PREFS_QUERY, request),
     cancelPrefs: (id: string) => ipcRenderer.invoke(IPC.WORKTREE_PREFS_CANCEL, id),
-    snapshotPrefs: (projectId: string, provider: string, sourceId: string | undefined, draft: WorktreePrefsDraft) =>
-      ipcRenderer.invoke(IPC.WORKTREE_PREFS_SNAPSHOT, projectId, provider, sourceId, draft),
+    snapshotPrefs: (projectId: string, provider: string, sourceId: string | undefined, draft: WorktreePrefsDraft, worker = false) =>
+      ipcRenderer.invoke(IPC.WORKTREE_PREFS_SNAPSHOT, projectId, provider, sourceId, draft, worker),
     source: (projectId: string) => ipcRenderer.invoke(IPC.WORKTREE_SOURCE, projectId),
     reconcile: (projectId: string, stagedOrphans?: readonly import('../shared/projects').StagedOrphan[]) => ipcRenderer.invoke(IPC.WORKTREE_RECONCILE, projectId, stagedOrphans),
     lifecycle: (projectId: string, active: boolean) => ipcRenderer.invoke(IPC.WORKTREE_LIFECYCLE, projectId, active),

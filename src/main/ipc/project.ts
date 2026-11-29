@@ -1,3 +1,4 @@
+import { workerView } from "../agent/worker-prefs";
 import { inspectWorktreeSource, reconcileWorktrees, setWorktreeLifecycle } from '../worktree/reconcile';
 import { ipcMain } from 'electron';
 import fs from 'fs';
@@ -17,7 +18,7 @@ export function registerProjectHandlers(): void {
     if (!active && snapshots.get(sender)?.projectId === projectId) snapshots.delete(sender);
     return setWorktreeLifecycle(projectId, active);
   });
-  ipcMain.handle(IPC.WORKTREE_PREFS_SNAPSHOT, ({ sender }, projectId: string, providerValue: unknown, sourceId: string | undefined, draftValue: unknown) => {
+  ipcMain.handle(IPC.WORKTREE_PREFS_SNAPSHOT, async ({ sender }, projectId: string, providerValue: unknown, sourceId: string | undefined, draftValue: unknown, worker = false) => {
     const parent = getProjectsRepository().get(projectId);
     const provider = validateWorktreeAgent(providerValue, import.meta.env.DEV);
     if (!parent || parent.parentProjectId || !provider) throw new Error(WORKTREE_AGENT_SOURCE_INVALID);
@@ -36,7 +37,7 @@ export function registerProjectHandlers(): void {
       if (value !== null) pendingWorktreePrefs[key] = value;
     }
     const id = randomUUID();
-    snapshots.set(sender, { id, projectId, view: {
+    snapshots.set(sender, { id, projectId, view: worker ? await workerView(parent, provider, prefs, draft) : {
       provider, prefs, ...(Object.keys(pendingWorktreePrefs).length ? { pendingWorktreePrefs } : {}),
     } });
     return id;

@@ -749,7 +749,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
         if (codexAuthRequired(await client.request('account/read', { refreshToken: false }))) {
           return unavailableWorktreePrefs('Sign in to Codex to see options.', 'auth-required');
         }
-        const catalog = await listAppServerModels(client);
+        const catalog = await listAppServerModels(client, !!draft.model);
         let selectedModel = draft.model;
         if (!selectedModel) {
           try {
@@ -803,7 +803,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
         };
       }
       if (nativeReady) return buildCapabilities();
-      try { models = await listAppServerModels(client); }
+      try { models = await listAppServerModels(client, !!worktreePrefs?.model); }
       catch (err) {
         serverLog('warn', 'codex-app-server', `model/list failed; using bundled fallback: ${String(err)}`);
         models = listBundledModels();
@@ -1057,12 +1057,12 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
     return nativeReady ? {} : { cwd: input.cwd };
   }
 
-  async function listAppServerModels(client: CodexAppServerLike): Promise<ProviderCapabilities['models']> {
+  async function listAppServerModels(client: CodexAppServerLike, includeHidden = false): Promise<ProviderCapabilities['models']> {
     const out: ProviderCapabilities['models'] = [];
     const seenCursors = new Set<string>();
     let cursor: string | null | undefined = null;
     do {
-      const response = asRecord(await client.request('model/list', { ...(cursor ? { cursor } : {}), includeHidden: false }));
+      const response = asRecord(await client.request('model/list', { ...(cursor ? { cursor } : {}), includeHidden }));
       for (const model of asArray(response?.data)) {
         const record = asRecord(model);
         const value = stringValue(record?.model ?? record?.id);

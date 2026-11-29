@@ -1261,7 +1261,12 @@ export function createClaudeBackend(): ServerBackend {
           if (outcome === 'auth-failed') return unavailableWorktreePrefs('Sign in to Claude to see options.', 'auth-required');
           if (outcome !== 'authed') return unavailableWorktreePrefs('Claude authentication could not be checked.');
           const models = await query.supportedModels();
-          const modelOptions = worktreePrefOptions(mergeClaudeModels(models), 'Claude did not advertise any models.');
+          const catalog = mergeClaudeModels(models);
+          const resolved = draft.model && models.find(model => model.resolvedModel === draft.model);
+          if (resolved && draft.model && !catalog.some(model => model.value === draft.model)) {
+            catalog.push({ value: draft.model, displayName: resolved.displayName, vision: true });
+          }
+          const modelOptions = worktreePrefOptions(catalog, 'Claude did not advertise any models.');
           let selection: string;
           try { selection = draft.model ?? (await readAppliedPrefs(query)).model; }
           catch {

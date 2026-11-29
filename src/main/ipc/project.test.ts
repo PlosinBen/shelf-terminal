@@ -99,7 +99,7 @@ describe('project IPC repository mapping', () => {
     const sender = { sender: {} };
     const source = { provider: 'codex', prefs: { model: 'parent-model', effort: 'low', nativeApproval: 'never' } };
     vi.mocked(repository.get).mockReturnValue({ ...project('parent'), agentViews: { source } });
-    const snapshot = handlers.get(IPC.WORKTREE_PREFS_SNAPSHOT)!(sender, 'parent', 'codex', 'source', { model: 'chosen', effort: null });
+    const snapshot = await handlers.get(IPC.WORKTREE_PREFS_SNAPSHOT)!(sender, 'parent', 'codex', 'source', { model: 'chosen', effort: null });
     source.prefs.nativeApproval = 'on-request';
     const child = { ...project('child'), parentProjectId: 'parent' };
     const input = { ...child, worktreeAgentSnapshotId: snapshot };
