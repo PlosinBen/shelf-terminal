@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
-import { createDelegationService, type DelegationDeps } from './delegation';
+import { createDelegationService, delegationRunning, updateQueueActivity, type DelegationDeps } from './delegation';
 import { DELEGATION as D, type DelegationView } from '@shared/agent-delegation';
+
+import { createSendQueue } from '../../../agent-server/send-queue';
 
 const view = (id: string, worktree = true): DelegationView => ({
   projectId: `project-${id}`, agentViewId: id, tabId: `tab-${id}`, displayName: id,
@@ -17,6 +19,38 @@ function setup(activeParent?: DelegationDeps['activeParent']) {
   return { service, main, spike, other, deliver, interrupt, start, setViews: (next: DelegationView[]) => { views = next; } };
 }
 describe('Shelf delegation', () => {
+  it('restarts the idle interval only after a queued, unstarted user message leaves the server queue', () => {
+    vi.useFakeTimers();
+    try {
+      const { main, spike, service, deliver } = setup();
+      const activity = { queueBusy: false, activeExecutions: 0, serverExecutions: 0 };
+      const handle = vi.fn(async () => {});
+      const queue = createSendQueue({
+        handle, terminateExecution: vi.fn(), onHandleError: vi.fn(),
+        emitSnapshot: items => updateQueueActivity(activity, items, () => {
+          main.running = delegationRunning(activity);
+          service.syncIdle(main);
+        }),
+      });
+      service.reserve(main, spike, undefined, 'a');
+      service.pauseReports(main.tabId);
+      service.submit(spike, 'a', 'Ready');
+      vi.advanceTimersByTime(9999);
+      queue.block();
+      queue.enqueue({ clientMsgId: 'parent-message' });
+      expect(queue.snapshot()).toEqual([{ clientMsgId: 'parent-message', state: 'queued' }]);
+      vi.advanceTimersByTime(20_000);
+      expect(handle).not.toHaveBeenCalled();
+      expect(service.reportState(main)).toBe('waiting');
+      expect(service.listReports(main, true).count).toBe(0);
+      queue.cancel('parent-message');
+      vi.advanceTimersByTime(9999);
+      expect(deliver).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(deliver).toHaveBeenCalledTimes(1);
+      expect(service.reportState(main)).toBe('normal');
+    } finally { vi.useRealTimers(); }
+  });
   it('requires continuous idle and coalesces waiting reports', () => {
     vi.useFakeTimers();
     try {

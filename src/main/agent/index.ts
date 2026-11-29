@@ -45,7 +45,7 @@ import { validateViewBinding } from './view-binding';
 import { sameProjectTarget } from '@shared/project-target';
 import { isWorktreeUnavailable, worktreeLabel } from '@shared/worktree';
 import { DELEGATION as D, type DelegationView, type DelegationUiAction, type WorktreeHandoff } from '@shared/agent-delegation';
-import { createDelegationService } from './delegation';
+import { createDelegationService, delegationRunning, updateQueueActivity } from './delegation';
 import { createMessageSender } from './message-sender';
 import { SUBMISSION_ERROR as E, QUEUE_PROJECTION as P, submissionFailed, isSubmissionUncertain, type SubmissionResult } from '@shared/agent-submission';
 import { configureDelegationRuntime, resolveDelegationTarget, cancelDelegationPickers } from './delegation-runtime';
@@ -131,7 +131,7 @@ function delegationViews(): DelegationView[] {
       displayName: session.displayName, projectName: project.parentProjectId ? worktreeLabel(project) : project.name, cwd: project.cwd, provider: session.provider,
       worktree: !!project.parentProjectId && !isWorktreeUnavailable(project),
       initError: session.initError, currentModel: session.capabilities?.currentModel, currentEffort: session.capabilities?.currentEffort,
-      running: session.queueBusy || session.activeExecutions > 0 || session.serverExecutions > 0, available: session.ready && !session.connectionDead && !isWorktreeUnavailable(project) }];
+      running: delegationRunning(session), available: session.ready && !session.connectionDead && !isWorktreeUnavailable(project) }];
   });
 }
 function dispatchWorktreeHandoff(tabId: string) {
@@ -654,13 +654,10 @@ async function startSession(
     (items, execDown) => {
       const owner = sessions.get(tabId);
       if (!owner || owner.backend !== backend) return;
-      const drained = owner.queueBusy && items.length === 0;
-      const wasBusy = owner.queueBusy;
-      owner.queueBusy = items.length > 0;
-      if (wasBusy !== owner.queueBusy) publishWorkerExecution(owner);
+      const changed = updateQueueActivity(owner, items, () => publishWorkerExecution(owner));
       if (execDown) return;
       send(IPC.AGENT_QUEUE, tabId, messageSender.snapshot(tabId, items));
-      if (drained) dispatchWorktreeHandoff(tabId);
+      if (changed && !owner.queueBusy) dispatchWorktreeHandoff(tabId);
     },
     // App-skill reload result → a system/error line in THIS tab's agent view
     // (reuses AGENT_MESSAGE rendering). Session-level (executionId-less); the agent-

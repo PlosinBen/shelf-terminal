@@ -175,7 +175,7 @@ export function createSendQueue<T extends QueuedSend>(deps: SendQueueDeps<T>): S
       // Show the new chip immediately when busy (pump won't emit until the
       // current execution ends). When idle, skip — pump emits [running] right away,
       // avoiding a one-tick 'queued' flash for the common idle send.
-      if (processing) emit();
+      if (processing || blocked || control || stopping) emit();
       pump();
     },
     cancel(clientMsgId: string): QueueCancelResult {

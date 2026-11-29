@@ -9,6 +9,20 @@ import {
 
 import { AUTOPILOT as A, type AutopilotParent } from '@shared/autopilot';
 
+interface ExecutionActivity { queueBusy: boolean; activeExecutions: number; serverExecutions: number }
+
+export function delegationRunning(activity: ExecutionActivity) {
+  return activity.queueBusy || activity.activeExecutions > 0 || activity.serverExecutions > 0;
+}
+
+export function updateQueueActivity(activity: ExecutionActivity, items: readonly unknown[], changed: () => void) {
+  const busy = items.length > 0;
+  if (activity.queueBusy === busy) return false;
+  activity.queueBusy = busy;
+  changed();
+  return true;
+}
+
 interface ResultSlot { content: string; state: NonNullable<DelegationSnapshot['resultState']> }
 interface Report extends ReportSummary { content: string; sequence: number }
 interface Autopilot {
