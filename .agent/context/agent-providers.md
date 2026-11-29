@@ -727,6 +727,8 @@ Copilot CLI 1.0.114 透過 ACP 收到完整的 `/mcp show <server>` 時，只回
 
 回合內收到的權威 config/mode 更新同時更新待恢復偏好，避免 renderer 已保存 native command 的新選擇、下一回合卻重套舊值。子程序 exit 的同步 abort 也會在新 connect/query 前退休舊 state，不依賴稍後才執行的 closed callback。
 
+Model 可決定 effort 選項：new／restore 與 configure 共用 model → effort → nativeMode 順序。先驗 model，setter 確認後以其完整 snapshot 驗 effort，再驗 mode；最後檢查整組選項與有效值。不能以舊 model 的 effort 清單預先拒絕目標組合。尚未發 setter 的無效設定可回 rejected；一旦嘗試 mutation，後續不支援或未確認仍是 uncertain，不降級、不放行 prompt。此順序以動態 ACP fixture 驗證，官方帳號的實際選項與依賴仍待真人驗收。
+
 **Evidence boundary**：官方 pinned CLI 的 version/help、isolated initialize 已實測；flags 被接受不等於完整 auth/session profile 隔離。ACP auth 方法成功與實際個人帳號、Pro 資格、overage／扣額是不同證據。協定 fixture 與 renderer E2E 不能證明真人登入或計費來源；真人 authenticate、session、prompt、帳號選擇與計費仍須使用者操作驗證。沒有憑空呈現帳號或剩餘額度，也不宣稱避免誤計費已完成。
 
 **Sources**：[官方 ACP](https://antigravity.google/docs/ide/extensions/acp/)、[安裝及驗證](https://antigravity.google/docs/install/)、[darwin arm64 manifest](https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json)。Pinned URL／hash 見 `src/shared/antigravity.ts`；更新時重新核對官方 manifest 及 runtime 契約。

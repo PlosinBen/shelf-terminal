@@ -25,6 +25,8 @@ title: Shelf — 驗證能力與執行入口
 
 ## 能力與入口
 
+Antigravity 的動態設定 fixture 另限制預設 model 只有 low，model setter 回傳完整 snapshot 後才提供 high。Unit 覆蓋 new/resume/load/reconnect 與 configure 的成功／仍不支援分支；renderer 用既有設定選單驗證選項隨 model 變更，並在 load 恢復預設後重套保存的 model/high。這些測試不代表真實 CLI 模型選項已確認。
+
 Antigravity review 回歸另涵蓋 delayed initialize/auth/session ownership、appId 變更拒絕、new/resume/load/reconnect 首 prompt 前確認偏好、setter未確認／mode timeout、不支援saved-pref recovery、cancelled/end_turn/timeout 的停止結果、遲到輸出隔離及同 ID 恢復。Renderer fixture 用既有狀態列選 model/effort/mode、確認 canonical prefs，並在停止後讓測試 server 恢復預設值，以後續 prompt 的有效設定驗證重套用；不等於官方 CLI 的模型／mode 實測。
 
 Antigravity：`agent-server/providers/antigravity/index.test.ts` 驗證 initialize-only、personal-only authenticate、取消／重試、恢復與工具授權；`src/main/agent/{antigravity-runtime,provider-input-policy}.test.ts` 驗證完整性及可信入口。`npm run test:e2e -- e2e/antigravity-provider.spec.ts` 經實際 adapter／ACP SDK fixture 驗證登入 gate、人工串流、停止及工具允許／拒絕，不啟動官方 CLI 或模型。初版 runtime 只支援 local macOS arm64；真人帳號、keyring 沿用、session、新／舊對話及計費需另外由使用者操作驗證，不能由 fixture 結果推定。

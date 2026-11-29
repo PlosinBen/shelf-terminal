@@ -12,7 +12,7 @@ export function createAntigravityTestBackend() {
   let model = 'fixture-default', effort = 'low', mode = 'ask';
   const options = (): SessionConfigOption[] => [
     { id: 'model', category: 'model', type: 'select', name: 'Model', currentValue: model, options: [{ value: 'fixture-default', name: 'Fixture default' }, { value: 'fixture-chosen', name: 'Fixture chosen' }] },
-    { id: 'effort', category: 'thought_level', type: 'select', name: 'Effort', currentValue: effort, options: [{ value: 'low', name: 'Low' }, { value: 'high', name: 'High' }] },
+    { id: 'effort', category: 'thought_level', type: 'select', name: 'Effort', currentValue: effort, options: model === 'fixture-chosen' ? [{ value: 'low', name: 'Low' }, { value: 'high', name: 'High' }] : [{ value: 'low', name: 'Low' }] },
   ];
   const restoreDefaults = () => {
     model = 'fixture-default'; effort = 'low'; mode = 'ask';
@@ -29,7 +29,10 @@ export function createAntigravityTestBackend() {
     .onRequest('session/load', () => restoreDefaults())
     .onRequest('session/set_config_option', ({ params }) => {
       if (params.configId === 'model') model = String(params.value);
-      else if (params.configId === 'effort') effort = String(params.value);
+      else if (params.configId === 'effort') {
+        if (params.value === 'high' && model !== 'fixture-chosen') throw new Error('High requires the chosen model');
+        effort = String(params.value);
+      }
       else throw new Error('Unknown fixture option');
       return { configOptions: options() };
     })

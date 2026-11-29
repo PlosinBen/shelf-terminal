@@ -45,16 +45,51 @@ describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () 
     const order: string[] = [];
     const configOptions: SessionConfigOption[] = [
       { id: 'model', category: 'model', name: 'Model', type: 'select', currentValue: 'default', options: [{ value: 'default', name: 'Default' }, { value: 'chosen', name: 'Chosen' }] },
-      { id: 'effort', category: 'thought_level', name: 'Effort', type: 'select', currentValue: 'low', options: [{ value: 'low', name: 'Low' }, { value: 'high', name: 'High' }] },
+      { id: 'effort', category: 'thought_level', name: 'Effort', type: 'select', currentValue: 'low', options: [{ value: 'low', name: 'Low' }] },
     ];
     const f = fixture({ sessionId: 'saved', agentCapabilities: scenario === 'load' ? { loadSession: true } : { sessionCapabilities: { resume: {} } }, configOptions, modes: { currentModeId: 'ask', availableModes: [{ id: 'ask', name: 'Ask' }, { id: 'plan', name: 'Plan' }] },
-      onSetConfigOption: params => { const p = params as { configId: string; value: string }; order.push(p.configId); const option = configOptions.find(o => o.id === p.configId)!; if (option.type === 'select') option.currentValue = p.value; },
+      onSetConfigOption: params => {
+        const p = params as { configId: string; value: string }; order.push(p.configId);
+        const option = configOptions.find(o => o.id === p.configId)!;
+        if (option.type === 'select') option.currentValue = p.value;
+        const effort = configOptions[1];
+        if (p.configId === 'model' && effort.type === 'select') effort.options = [{ value: 'low', name: 'Low' }, { value: 'high', name: 'High' }];
+      },
       onSetMode: () => { order.push('mode'); }, updatesOnSetMode: [{ sessionUpdate: 'current_mode_update', currentModeId: 'plan' }],
       onPrompt: () => { order.push('prompt'); } });
     await f.caps({ model: 'chosen', effort: 'high', nativeMode: 'plan' }); await login(f);
     if (scenario === 'reconnect') { f.backend.dispose(); await f.caps({ model: 'chosen', effort: 'high', nativeMode: 'plan' }); }
     await f.backend.query({ ...input(), ...(scenario !== 'new' ? { resume: 'saved' } : {}) }, f.send);
     expect(order).toEqual(['model', 'effort', 'mode', 'prompt']);
+  });
+  it.each([true, false])('configure validates effort against the confirmed target model (supported=%s)', async supported => {
+    const options: SessionConfigOption[] = [
+      { id: 'm', category: 'model', name: 'Model', type: 'select', currentValue: 'a', options: [{ value: 'a', name: 'A' }, { value: 'b', name: 'B' }] },
+      { id: 'e', category: 'thought_level', name: 'Effort', type: 'select', currentValue: 'low', options: [{ value: 'low', name: 'Low' }] },
+    ];
+    const order: string[] = [];
+    const f = fixture({ configOptions: options, onSetConfigOption: params => {
+      const p = params as { configId: string; value: string }; order.push(p.configId);
+      const option = options.find(o => o.id === p.configId)!;
+      if (option.type === 'select') option.currentValue = p.value;
+      if (p.configId === 'm' && supported && options[1].type === 'select') options[1].options = [{ value: 'low', name: 'Low' }, { value: 'high', name: 'High' }];
+    } });
+    await f.caps({ model: 'a', effort: 'high' }); await login(f);
+    await f.backend.query(input(), f.send); // A cannot honor high; no prompt.
+    expect(f.prompt).not.toHaveBeenCalled();
+    f.messages.length = 0;
+    const configure = f.backend.configure!({ key: 'model', value: 'b' }, f.send);
+    if (supported) {
+      await configure;
+      expect(order).toEqual(['m', 'e']);
+      await f.backend.query(input(), f.send);
+      expect(f.prompt).toHaveBeenCalledTimes(1);
+    } else {
+      await expect(configure).rejects.toMatchObject({ name: 'AgentInitializationError' });
+      expect(order).toEqual(['m']);
+      expect(f.messages).not.toContainEqual(expect.objectContaining({ type: 'capabilities' }));
+      expect(f.prompt).not.toHaveBeenCalled();
+    }
   });
   it.each([{ model: 'missing' }, { nativePermission: 'unsafe' }])('blocks unsupported saved preferences %j', async prefs => {
     const f = fixture(); await f.caps(prefs); await login(f);

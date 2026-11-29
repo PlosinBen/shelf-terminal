@@ -214,19 +214,32 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
       if (!values.includes(value)) throw new AgentInitializationError(`Antigravity does not support saved preference ${key}=${value}. Select an advertised value or reconnect to remove this saved preference before sending a prompt.`, savedPrefRecovery(key as ConfigEditKey, value));
     }
   }
-  async function reconcilePreferences(current: AcpConnection, active: AcpSession, prefs: AgentPrefs) {
+  async function reconcilePreferences(current: AcpConnection, active: AcpSession, prefs: AgentPrefs, configuring = false) {
     assertSession(current, active);
-    validatePreferences(prefs);
+    let mutationAttempted = false;
+    const validate = (selection: AgentPrefs) => {
+      try { validatePreferences(selection); }
+      catch (error) {
+        // Only pre-mutation failures are safe config-control rejections. Once
+        // a model setter ran, a dependent failure must retain the queue barrier.
+        if (configuring && !mutationAttempted) throw new ConfigControlRejectedError((error as Error).message);
+        throw error;
+      }
+    };
+    // Model owns the available effort choices. Validate independent keys now;
+    // dependent selections must use the preceding setter's full snapshot.
+    validate(Object.fromEntries(Object.entries(prefs).filter(([key]) => key !== 'effort' && key !== 'nativeMode')));
     const activeDriver = driver;
     for (const key of ['model', 'effort', 'nativeMode'] as const) {
       const value = prefs[key];
       if (value === undefined) continue;
-      validatePreferences(prefs);
+      validate({ [key]: value });
       if (key === 'nativeMode') {
         if (sessionState.modes?.currentModeId === value) continue;
         const confirmation = new Promise<void>((resolve, reject) => { modeConfirmation = { target: value, resolve, reject }; });
         const gate = modeConfirmation;
         try {
+          mutationAttempted = true;
           await bounded(Promise.all([activeDriver.setMode(current.agent, active, value), confirmation]), 'native mode confirmation', current);
         } finally { if (modeConfirmation === gate) modeConfirmation = undefined; }
         assertSession(current, active);
@@ -236,12 +249,14 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
         const selected = () => { const option = sessionState.configOptions?.find(o => o.category === category && o.type === 'select'); return option?.type === 'select' ? option.currentValue : undefined; };
         if (selected() === value) continue;
         const id = configOptionIdForCategory(sessionState.configOptions, category)!;
+        mutationAttempted = true;
         await bounded(activeDriver.setConfigOption(current.agent, active, id, value), `${key} confirmation`, current);
         assertSession(current, active);
         if (selected() !== value) throw new Error(`Antigravity did not confirm saved preference ${key}=${value}`);
       }
     }
     // A later option may change an earlier selection. Confirm the complete set.
+    validate(prefs);
     const caps = capabilities();
     if ((prefs.model !== undefined && caps.currentModel !== prefs.model)
       || (prefs.effort !== undefined && caps.currentEffort !== prefs.effort)
@@ -297,8 +312,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
       if (!conn || !session) throw new Error('Send a message before changing Antigravity session options');
       const current = conn, active = session;
       const next = { ...intent, [edit.key]: edit.value };
-      try { validatePreferences(next); } catch (error) { throw new ConfigControlRejectedError((error as Error).message); }
-      await reconcilePreferences(current, active, next);
+      await reconcilePreferences(current, active, next, true);
       assertSession(current, active);
       intent = next;
       send({ type: 'capabilities', ...capabilities() });

@@ -26,6 +26,11 @@ test('Antigravity requires personal sign-in, streams manual input and cancels wo
   await expect(page.locator('.agent-msg-reply:visible')).toContainText('Antigravity protocol fixture reply');
   await expect(page.locator('.agent-status-label:visible')).toHaveText('idle');
   await expect(page.locator('.agent-status-bar:visible')).not.toContainText('premium:');
+  // The default model exposes only Low. High becomes valid in the model
+  // setter's returned snapshot and must also survive a load from defaults.
+  await page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'effort:' }).click();
+  await expect(page.locator('.agent-perm-option:visible', { hasText: 'High' })).toHaveCount(0);
+  await page.locator('.agent-perm-option:visible', { hasText: 'Low' }).click();
   await page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'fixture-default' }).click();
   await page.locator('.agent-perm-option:visible', { hasText: 'Fixture chosen' }).click();
   await page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'effort:' }).click();
