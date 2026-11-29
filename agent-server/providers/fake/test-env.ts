@@ -7,9 +7,16 @@ export const FAKE_TEST_ENV = {
   LOGIN_SUCCESS: 'SHELF_TEST_LOGIN_SUCCESS',
   POST_LOGIN_CAPS_FAIL: 'SHELF_TEST_POST_LOGIN_CAPS_FAIL',
   NATIVE_PERMISSIONS: 'SHELF_TEST_NATIVE_PERMISSIONS',
+  WORKTREE_AUTH: 'SHELF_TEST_WORKTREE_AUTH',
 } as const;
 
 export const FAKE_RETIRED_MODEL = 'fake-retired-model';
+export const FAKE_WORKTREE_MODEL = {
+  BASE: 'fake-model',
+  PRO: 'fake-model-pro',
+  REJECTED: 'fake-worktree-rejected',
+  UNKNOWN_EFFORT: 'fake-worktree-unknown-effort',
+} as const;
 export const FAKE_ACP_PLAN_PREFIX = 'acp_plan:';
 
 export const FAKE_FILE_CHANGES = {

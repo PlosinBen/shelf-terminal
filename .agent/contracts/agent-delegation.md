@@ -88,6 +88,8 @@ A user can authorize a development handoff in New Worktree with a parent Agent V
 
 Each assignment carries a delegation ID and work ID. Subsequent sends return a work ID with the existing delivery receipt. A worker can submit questions and results through the same result tool. For code changes its instructions request the tested commit and verification outcome. These are worker-reported details. Status exposes the worktree identity and the available child's current execution state. An unavailable child's execution state is unknown.
 
+Shelf queues a report without a work ID when child initialization fails. The report identifies the worktree and failure, and the Autopilot worker panel shows the current reason. Repeated failures with the same reason are coalesced until a successful initialization. The parent receives notifications via its existing report delivery and pause controls. Child sign-in is user initiated. An unsent first assignment remains pending and is claimed once when the child becomes ready.
+
 | Parent tool | Result |
 |---|---|
 | `shelf_send_delegation({delegationId,content})` | Accepts one outstanding assignment per child. A concurrent send, a pending startup assignment or a busy child returns `{ok:false,error:"busy"}`. Shelf discards that request. An idle child can receive new work even if it submitted no report or its reports await review. |

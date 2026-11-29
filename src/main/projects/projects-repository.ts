@@ -34,7 +34,7 @@ export type ProjectIdFactory = () => ProjectId;
 export interface MainProjectsRepository {
   getAll(): readonly Project[];
   get(projectId: ProjectId): Project | null;
-  add(input: ProjectCreateInput): Promise<Project>;
+  add(input: ProjectCreateInput, snapshot?: AgentViewConfig): Promise<Project>;
   save(project: Project): Promise<void>;
   mutate(projectId: ProjectId, mutation: ProjectMutation): Promise<ProjectMutationResult>;
   delete(projectId: ProjectId, expectedProjectIds?: readonly ProjectId[]): Promise<ProjectDeleteResult>;
@@ -110,7 +110,7 @@ function readyCollection(input: readonly Project[], operation: 'load' | 'add' | 
   return deepFreeze(groupedOrder(projects));
 }
 
-function createProject(id: ProjectId, input: ProjectCreateInput, parent?: Project): Project {
+function createProject(id: ProjectId, input: ProjectCreateInput, parent?: Project, snapshot?: AgentViewConfig): Project {
   if (!id) throw new ProjectRepositoryError('add', 'generated project id must not be empty');
   if (typeof input.name !== 'string' || typeof input.cwd !== 'string') {
     throw new ProjectRepositoryError('add', 'project name and cwd must be strings');
@@ -127,7 +127,13 @@ function createProject(id: ProjectId, input: ProjectCreateInput, parent?: Projec
   }
 
   const agents = materializeAgentDefaults(defaultTabs, {});
-  if (input.worktreeAgentSourceSessionId !== undefined) {
+  if (input.worktreeAgentSnapshotId !== undefined) {
+    const targets = Object.entries(agents.agentViews);
+    if (!snapshot || !parent || parent.parentProjectId || targets.length !== 1 || targets[0][1].provider !== snapshot.provider) {
+      throw new ProjectRepositoryError('add', WORKTREE_AGENT_SOURCE_INVALID);
+    }
+    agents.agentViews[targets[0][0]] = snapshot;
+  } else if (input.worktreeAgentSourceSessionId !== undefined) {
     const sourceId = input.worktreeAgentSourceSessionId;
     const source = typeof sourceId === 'string' && parent && parent.id === input.parentProjectId
       ? parent.agentViews[sourceId] : undefined;
@@ -321,9 +327,9 @@ export function createMainProjectsRepository(
       return projects;
     },
 
-    async add(input) {
+    async add(input, snapshot) {
       const parent = projects.find(project => project.id === input.parentProjectId);
-      const project = createProject(createProjectId(), input, parent);
+      const project = createProject(createProjectId(), input, parent, snapshot);
       if (projects.some(({ id }) => id === project.id) || pendingCleanup.has(project.id)) {
         throw new ProjectRepositoryError('add', `generated duplicate project id ${project.id}`);
       }
@@ -432,3 +438,4 @@ export function createMainProjectsRepository(
   repository.reconcileWorktrees = serialize(repository.reconcileWorktrees);
   return { ok: true, repository };
 }
+import type { AgentViewConfig } from '@shared/projects';

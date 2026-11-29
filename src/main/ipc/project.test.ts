@@ -95,6 +95,23 @@ describe('project IPC repository mapping', () => {
     expect(repository.getAll).toHaveBeenCalledOnce();
   });
 
+  it('retries an uncommitted child save using the original frozen preference snapshot', async () => {
+    const sender = { sender: {} };
+    const source = { provider: 'codex', prefs: { model: 'parent-model', effort: 'low', nativeApproval: 'never' } };
+    vi.mocked(repository.get).mockReturnValue({ ...project('parent'), agentViews: { source } });
+    const snapshot = handlers.get(IPC.WORKTREE_PREFS_SNAPSHOT)!(sender, 'parent', 'codex', 'source', { model: 'chosen', effort: null });
+    source.prefs.nativeApproval = 'on-request';
+    const child = { ...project('child'), parentProjectId: 'parent' };
+    const input = { ...child, worktreeAgentSnapshotId: snapshot };
+    vi.mocked(repository.add).mockRejectedValueOnce(new Error('Save temporarily failed')).mockResolvedValueOnce(child);
+    const add = () => Promise.resolve().then(() => handlers.get(IPC.PROJECT_ADD)!(sender, input));
+    await expect(add()).rejects.toThrow('Save temporarily failed');
+    await expect(add()).resolves.toBe(child);
+    const frozenView = { provider: 'codex', prefs: { nativeApproval: 'never' }, pendingWorktreePrefs: { model: 'chosen' } };
+    expect(vi.mocked(repository.add).mock.calls).toEqual([[input, frozenView], [input, frozenView]]);
+    await expect(add()).rejects.toThrow('Invalid worktree Agent preference source');
+  });
+
   it('does not expose the retired project secret operations', () => {
     for (const channel of ['project:secrets-list', 'project:secret-set', 'project:secret-delete', 'project:secrets-copy', 'secret:key-tier']) {
       expect(handlers.has(channel), channel).toBe(false);

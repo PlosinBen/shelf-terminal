@@ -81,6 +81,9 @@ interface ShelfApi {
     listFeatureNotes: (connection: import('../shared/types').Connection, cwd: string, featureNoteDir: string) => Promise<import('../shared/types').FeatureNoteListResult>;
   };
   worktree: {
+    queryPrefs: (request: import('../shared/worktree-agent-prefs').WorktreePrefsQuery) => Promise<import('../shared/worktree-agent-prefs').WorktreePrefsOptions>;
+    cancelPrefs: (id: string) => Promise<void>;
+    snapshotPrefs: (projectId: string, provider: string, sourceId: string | undefined, draft: import('../shared/worktree-agent-prefs').WorktreePrefsDraft) => Promise<string>;
     source: (projectId: string) => Promise<import('../shared/worktree').WorktreeSource>;
     reconcile: (projectId: string, stagedOrphans?: readonly import('../shared/projects').StagedOrphan[]) => Promise<import('../shared/worktree').WorktreeScanResult>;
     lifecycle: (projectId: string, active: boolean) => Promise<void>;

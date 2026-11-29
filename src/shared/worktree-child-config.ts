@@ -69,6 +69,7 @@ export function buildWorktreeChildConfig(
     worktreeBranch: string | null;
     baseBranch?: string;
     sourceAgentSessionId?: string;
+    agentSnapshotId?: string;
   } & WorktreeStartupOptions,
 ): ProjectCreateInput {
   const startup = normalizeWorktreeStartup(opts, true);
@@ -78,6 +79,7 @@ export function buildWorktreeChildConfig(
   }
   return {
     ...(opts.sourceAgentSessionId ? { worktreeAgentSourceSessionId: opts.sourceAgentSessionId } : {}),
+    ...(opts.agentSnapshotId ? { worktreeAgentSnapshotId: opts.agentSnapshotId } : {}),
     // ── inherited setup ──
     name: parent.name,
     connection: parent.connection,

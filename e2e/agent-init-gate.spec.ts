@@ -42,6 +42,7 @@ async function saveAgentDefault(page: Page) {
 }
 
 test.describe('agent init-readiness gate', () => {
+  test.use({ homeProjectDirectories: false });
   test.describe('unavailable saved model recovery', () => {
     test.use({ nativePermissions: true });
 

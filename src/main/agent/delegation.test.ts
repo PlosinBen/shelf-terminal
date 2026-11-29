@@ -157,12 +157,17 @@ describe('Autopilot worktree handoff', () => {
     await service.ready({ ...spike, available: false });
     expect(deliver).not.toHaveBeenCalled();
     service.initFailure(spike, 'Sign in first');
+    service.initFailure(spike, 'Sign in first');
     expect(service.snapshots()[0].autopilot).toMatchObject({ waiting: true, noticeError: 'Sign in first' });
+    const { reports } = service.listReports(main);
+    expect(reports).toHaveLength(1);
+    expect(service.getReport(main, reports[0].reportId).content).toContain('Sign in first');
+    expect(deliver.mock.calls.map(call => call[0])).toEqual([main]);
     deliver.mockResolvedValueOnce({ state: 'unknown' });
     await Promise.all([service.ready(spike), service.ready(spike)]);
     await service.ready(spike);
-    expect(deliver).toHaveBeenCalledTimes(1);
-    expect(deliver.mock.calls[0][1].content).toContain('Read note A');
+    expect(deliver.mock.calls.map(call => call[0])).toEqual([main, spike]);
+    expect(deliver.mock.calls[1][1].content).toContain('Read note A');
     expect(service.status(main)[0]).toMatchObject({ delivery: { state: 'unknown' } });
   });
 

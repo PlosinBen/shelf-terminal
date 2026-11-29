@@ -9,7 +9,7 @@ interface ResultSlot { content: string; state: NonNullable<DelegationSnapshot['r
 interface Report extends ReportSummary { content: string; sequence: number }
 interface Autopilot {
   activeWork?: { workId: string; msgId: string };
-  firstTask?: string; dispatching?: Promise<void>; ended: boolean; workIds: Set<string>; reports: Report[]; noticeError?: string;
+  firstTask?: string; dispatching?: Promise<void>; ended: boolean; workIds: Set<string>; reports: Report[]; noticeError?: string; initError?: string;
 }
 interface Entry extends Omit<DelegationSnapshot, 'resultState' | 'autopilot'> {
   result: ResultSlot | null; pilot?: Autopilot; latestMessageId?: string;
@@ -72,7 +72,7 @@ export function createDelegationService(deps: DelegationDeps) {
   const snapshot = (e: Entry): DelegationSnapshot => ({
     id: e.id, main: currentView(e.main), spike: currentView(e.spike), intervening: e.intervening,
     ...(e.pilot ? { autopilot: { waiting: !!e.pilot.firstTask, ended: e.pilot.ended, paused: paused.has(key(e.main)),
-      reports: e.pilot.reports.map(summary), noticeError: e.pilot.noticeError } } : {}),
+      reports: e.pilot.reports.map(summary), noticeError: e.pilot.initError ?? e.pilot.noticeError } } : {}),
     progress: e.progress, resultState: e.result?.state ?? null, delivery: e.delivery ? { ...e.delivery } : null,
   });
   const text = (value: string) => {
@@ -126,6 +126,15 @@ export function createDelegationService(deps: DelegationDeps) {
     const active = [...entries.values()].filter(e => e.pilot && !e.pilot.ended && sameAgentView(e.main, parent));
     deps.changed();
     if (active.length) await notify(active[0], active.flatMap(e => e.pilot!.reports));
+  }
+  function queueReport(entry: Entry, body: string, workId?: string) {
+    const pilot = entry.pilot!;
+    const child = { projectId: entry.spike.projectId, agentViewId: entry.spike.agentViewId };
+    const report = { reportId: deps.mintId(), delegationId: entry.id, child, workId, content: body,
+      summary: body.slice(0, 120), sequence: ++reportSequence };
+    pilot.reports.push(report);
+    deps.changed();
+    if (!pilot.ended && !paused.has(key(entry.main))) void notify(entry, [report]);
   }
   const send = async (entry: Entry, content: string): Promise<DeliveryReceipt & { workId?: string }> => {
     if (entry.pilot?.ended) throw new Error(D.ERROR.MISSING);
@@ -193,16 +202,21 @@ export function createDelegationService(deps: DelegationDeps) {
     },
     initFailure(view: AgentViewRef, error: string) {
       const entry = incoming(view);
-      if (entry?.pilot?.firstTask) {
-        entry.pilot.noticeError = error;
-        deps.changed();
-      }
+      if (!entry?.pilot || entry.pilot.initError === error) return;
+      entry.pilot.initError = error;
+      queueReport(entry, `Worktree Agent initialization failed in ${entry.spike.projectName}: ${error}. `
+        + 'The worktree is still available in Shelf. Ask the user to open the child Agent View to resolve sign-in or retry initialization.');
     },
     async ready(view: DelegationView) {
       const entry = incoming(view);
       const firstTask = entry?.pilot?.firstTask;
       if (entry?.pilot?.dispatching) return entry.pilot.dispatching;
-      if (!view.available || !entry?.pilot || !firstTask) return;
+      if (!view.available || !entry?.pilot) return;
+      if (entry.pilot.initError) {
+        delete entry.pilot.initError;
+        deps.changed();
+      }
+      if (!firstTask) return;
       if (view.running) {
         entry.pilot.noticeError = 'Child is running. Resume dispatch after it becomes idle.';
         deps.changed();
@@ -320,13 +334,7 @@ export function createDelegationService(deps: DelegationDeps) {
       const entry = get(id); requireRole(entry, caller, 'spike');
       if (entry.pilot) {
         if (workId && !entry.pilot.workIds.has(workId)) throw new Error('Unknown work ID for this delegation');
-        const body = text(content);
-        const child = { projectId: entry.spike.projectId, agentViewId: entry.spike.agentViewId };
-        const report = { reportId: deps.mintId(), delegationId: id, child, workId, content: body, summary: body.slice(0, 120),
-          sequence: ++reportSequence };
-        entry.pilot.reports.push(report);
-        deps.changed();
-        if (!entry.pilot.ended && !paused.has(key(entry.main))) void notify(entry, [report]);
+        queueReport(entry, text(content), workId);
         return;
       }
       if (entry.result) throw new Error(D.ERROR.RESULT_EXISTS);

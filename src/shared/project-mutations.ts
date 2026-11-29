@@ -2,6 +2,7 @@ import type { ConfigEditKey } from './config-ack';
 import type { Project } from './projects';
 import type { AgentPrefs, TabTemplate } from './types';
 import type { PermissionControlCapabilities } from './permission-controls';
+import type { WorktreePrefs } from './worktree-agent-prefs';
 
 export const PROJECT_MUTATION = {
   EDIT: 'edit',
@@ -10,6 +11,7 @@ export const PROJECT_MUTATION = {
   FORGET_AGENT_VIEW: 'forget-agent-view',
   APPEND_DEFAULT_TAB: 'append-default-tab',
   CLEAR_AGENT_PREF: 'clear-agent-pref',
+  CONFIRM_WORKTREE_PREFS: 'confirm-worktree-prefs',
 } as const;
 
 export const PROJECT_EDIT_FIELD = {
@@ -40,6 +42,7 @@ export type ProjectMutation =
   | { kind: typeof PROJECT_MUTATION.CREATE_AGENT_VIEW; provider: string }
   | { kind: typeof PROJECT_MUTATION.FORGET_AGENT_VIEW; sessionId: string }
   | { kind: typeof PROJECT_MUTATION.APPEND_DEFAULT_TAB; tab: TabTemplate }
+  | { kind: typeof PROJECT_MUTATION.CONFIRM_WORKTREE_PREFS; sessionId: string; prefs: WorktreePrefs }
   | { kind: typeof PROJECT_MUTATION.CLEAR_AGENT_PREF; sessionId: string; key: ConfigEditKey; savedValue: string };
 
 export type ProjectMutationResult =

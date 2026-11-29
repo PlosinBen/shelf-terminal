@@ -3,7 +3,8 @@ import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
 import { readAgentExecution } from '@shared/agent-execution';
 import { SKILL_INVOCATION as SI, SKILL_COMMAND_ERROR as SCE, validSkillValidationRequest } from '@shared/skill-invocation';
 import { AGENT_DIFF_ERROR, readAgentDiff } from '@shared/agent-diff';
-import { AgentInitializationError, readInitRecovery } from '@shared/agent-init-recovery';
+import { AgentInitializationError, readInitRecovery, savedPrefRecovery } from '@shared/agent-init-recovery';
+import { WORKTREE_PREFS_RPC, WORKTREE_PREF_KEYS, type WorktreePrefs, type WorktreePrefsOptions } from '@shared/worktree-agent-prefs';
 import { CONFIG_CONTROL as CC, validConfigControl, isConfigControlPending, type ConfigControlUpdate } from '@shared/agent-config-control';
 import { QUEUE_CANCEL as C, WORK_INTERRUPT as W } from '@shared/agent-queue-cancel';
 import { log } from '@shared/logger';
@@ -156,12 +157,15 @@ export function createRemoteBackend(
     hostStopped?: () => void;
   },
   initializationSource?: {
-    read(): { intent?: AgentPrefs; customModels?: ProviderModel[] };
+    read(): { intent?: AgentPrefs; customModels?: ProviderModel[]; worktreePrefs?: WorktreePrefs };
+    confirmWorktreePrefs?(prefs: WorktreePrefs): Promise<void>;
     onFailure(error: unknown): void;
     onReady?(): void;
   },
   viewContext?: { agentViewId: string; agentTabId: string },
-): AgentBackend {
+): AgentBackend & {
+  queryPreferenceOptions(cwd: string, draft: WorktreePrefs, signal: AbortSignal): Promise<WorktreePrefsOptions>;
+} {
   let remoteProc: RemoteProcess | null = null;
   let initializedProc: RemoteProcess | null = null;
   let initializationEpoch = 0;
@@ -192,7 +196,7 @@ export function createRemoteBackend(
   // bundle-missing error) instead of the generic "Failed to start agent-server".
   let lastInitError: string | null = null;
 
-  function ensureProcReady(cwd: string, reportPhase = true): Promise<RemoteProcess | null> {
+  function ensureProcReady(cwd: string, reportPhase = true, signal?: AbortSignal): Promise<RemoteProcess | null> {
     if (remoteProc) return Promise.resolve(remoteProc);
     if (!initInFlight) {
       initInFlight = (async () => {
@@ -201,6 +205,7 @@ export function createRemoteBackend(
           deployResult = await deployAgentServer(connection, provider);
           deployed = true;
         }
+        signal?.throwIfAborted();
         if (reportPhase) onPhase?.('connecting');
         // Canonical project env, injected into the
         // agent-server (+ the CLIs it spawns). Resolved per-session: the
@@ -219,7 +224,15 @@ export function createRemoteBackend(
           proc = await spawnAgentServer(connection, cwd, deployResult!, initScript, projectEnv, onTaskEvent, onServerExecution, onHealth, onQueue, onSkillsReloaded, onSessionEvent, projectId, memorySinks?.session, viewContext, onExecDown);
         }
         if (!proc) return null;
+        if (signal?.aborted) {
+          proc.kill();
+          throw signal.reason;
+        }
+        const cancel = () => proc.kill();
+        signal?.addEventListener('abort', cancel, { once: true });
         const ready = await proc.awaitReady();
+        signal?.removeEventListener('abort', cancel);
+        signal?.throwIfAborted();
         if (!ready) {
           proc.kill();
           return null;
@@ -287,10 +300,28 @@ export function createRemoteBackend(
         });
       });
       if (reportPhase) onPhase?.('checking-auth');
-      proc.sendLine({ type: 'get_capabilities', provider, cwd, sessionId, customModels, intent, requestId, appId: getAppInstanceId() });
-    }).then(caps => {
+      proc.sendLine({ type: 'get_capabilities', provider, cwd, sessionId, customModels, intent, requestId,
+        appId: getAppInstanceId(), worktreePrefs: latest?.worktreePrefs });
+    }).then(async caps => {
       if (remoteProc !== proc || initializationEpoch !== epoch) throw new Error('Agent initialization superseded by session replacement');
-      if (!caps.authRequired) initializedProc = proc;
+      if (!caps.authRequired) {
+        if (latest?.worktreePrefs) {
+          for (const key of WORKTREE_PREF_KEYS) {
+            const wanted = latest.worktreePrefs[key];
+            const current = key === 'model' ? caps.currentModel : caps.currentEffort;
+            if (wanted !== undefined && current !== wanted) {
+              throw new AgentInitializationError(`The child provider did not confirm ${key} "${wanted}".`, savedPrefRecovery(key, wanted));
+            }
+          }
+          await initializationSource?.confirmWorktreePrefs?.(latest.worktreePrefs);
+          // Do not let the capability report persist display defaults alongside
+          // the confirmed Create selection.
+          caps.confirmedPrefs = latest.worktreePrefs;
+        }
+        if (remoteProc !== proc || initializationEpoch !== epoch) throw new Error('Agent initialization superseded by session replacement');
+        if (latest?.worktreePrefs) proc.sendLine({ type: WORKTREE_PREFS_RPC.ACCEPT, requestId });
+        initializedProc = proc;
+      }
       return caps;
     });
     initializing = { proc, epoch, promise };
@@ -323,7 +354,37 @@ export function createRemoteBackend(
     });
   }
 
-  const backend: AgentBackend = {
+  const backend: ReturnType<typeof createRemoteBackend> = {
+    async queryPreferenceOptions(cwd, draft, signal) {
+      try {
+        signal.throwIfAborted();
+        return await new Promise<WorktreePrefsOptions>((resolve, reject) => {
+          let off: (() => void) | undefined;
+          const cleanup = () => {
+            off?.();
+            signal.removeEventListener('abort', cancel);
+          };
+          const cancel = () => { cleanup(); reject(signal.reason); };
+          signal.addEventListener('abort', cancel, { once: true });
+          void ensureProcReady(cwd, false, signal).then(proc => {
+            signal.throwIfAborted();
+            if (!proc) throw new Error(lastInitError ?? 'Failed to start preference discovery');
+            const requestId = randomUUID();
+            off = proc.onResponse(requestId, WORKTREE_PREFS_RPC.RESULT, payload => {
+              cleanup();
+              resolve(payload.options);
+            });
+            proc.sendLine({ type: WORKTREE_PREFS_RPC.QUERY, provider, cwd, requestId,
+              appId: getAppInstanceId(), worktreePrefs: draft });
+          }).catch(error => {
+            cleanup();
+            reject(error);
+          });
+        });
+      } finally {
+        backend.dispose();
+      }
+    },
     async checkAuth(cwd: string, customModels?: ProviderModel[]) {
       // Claude's ensureInit re-runs here because a failed probe isn't cached, so
       // credentials added out-of-app can become visible without restarting Shelf.
@@ -338,6 +399,7 @@ export function createRemoteBackend(
         return await probeCapabilities(cwd, customModels, undefined, false);
       } catch (err: any) {
         log.warn('agent-remote', `checkAuth capabilities probe failed (${provider}): ${err?.message ?? String(err)}`);
+        if (err instanceof AgentInitializationError) initializationSource?.onFailure(err);
         return null;
       }
     },

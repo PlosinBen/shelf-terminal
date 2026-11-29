@@ -25,6 +25,7 @@ import { loadProjectedMcpServers, withoutBuiltinShelfMcp, type ParsedMcpConfig }
 import { getSharedShelfMcp } from '../../shelf-mcp';
 import type { ShelfMcpEndpoint } from '@shared/shelf-mcp';
 import { serverLog } from '../../server-logger';
+import { unavailableWorktreePrefs, worktreePrefOptions } from '@shared/worktree-agent-prefs';
 
 interface CodexAppServerLike {
   request<T = unknown>(method: string, params?: unknown): Promise<T>;
@@ -723,6 +724,43 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
       }
     },
 
+    async queryPreferenceOptions({ cwd, appId, signal }, draft) {
+      const env = codexEnv(appId);
+      const home = codexHome(appId);
+      if (home) env.HOME = home;
+      const client = createAppServer(env);
+      const close = () => client.close();
+      signal.addEventListener('abort', close, { once: true });
+      try {
+        await client.request('initialize', {
+          capabilities: { experimentalApi: true },
+          clientInfo: { name: 'shelf', version: '0.0.0', title: 'Shelf' },
+        });
+        if (codexAuthRequired(await client.request('account/read', { refreshToken: false }))) {
+          return unavailableWorktreePrefs('Sign in to Codex to see options.', 'auth-required');
+        }
+        const catalog = await listAppServerModels(client);
+        let selectedModel = draft.model;
+        if (!selectedModel) {
+          try {
+            const config = asRecord(asRecord(await client.request('config/read', { cwd, includeLayers: false }))?.config);
+            if (config) selectedModel = stringValue(config.model) ?? currentModel;
+          } catch (error) {
+            serverLog('warn', 'codex-app-server', `Could not read the preview default model: ${String(error)}`);
+          }
+        }
+        const selected = catalog.find(model => model.value === selectedModel);
+        return {
+          model: worktreePrefOptions(catalog, 'Codex did not advertise any models.'),
+          effort: worktreePrefOptions(selected?.effortLevels, draft.model
+            ? 'Codex did not advertise effort options for this model.' : 'Effort options for the default model are unavailable.'),
+        };
+      } finally {
+        signal.removeEventListener('abort', close);
+        close();
+      }
+    },
+
     async gatherCapabilities(
       _cwd,
       _sessionId,
@@ -731,6 +769,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
       _cache,
       appId,
       restoreContext,
+      worktreePrefs,
     ): Promise<ProviderCapabilities> {
       displayCwd = _cwd;
       if (appId) lastAppId = appId;
@@ -767,7 +806,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
       for (const key of [CONFIG_EDIT_KEYS.MODEL, CONFIG_EDIT_KEYS.NATIVE_PERMISSION, CONFIG_EDIT_KEYS.NATIVE_APPROVAL, CONFIG_EDIT_KEYS.NATIVE_MODE]) {
         if (explicitPrefs[key] !== undefined) nativeControls.validate(key, explicitPrefs[key]);
       }
-      await ensureThread(client, { cwd: _cwd, prompt: '', appId, restoreContext }, sessionSend, baseEnv);
+      await ensureThread(client, { cwd: _cwd, prompt: '', appId, restoreContext }, sessionSend, baseEnv, worktreePrefs?.effort);
       currentModel = nativeControls.value(CONFIG_EDIT_KEYS.MODEL);
       currentEffort = nativeControls.value(CONFIG_EDIT_KEYS.EFFORT);
       nativeReady = true;
@@ -871,6 +910,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
     input: Parameters<ServerBackend['query']>[0],
     send: SendFn,
     baseEnv: NodeJS.ProcessEnv,
+    initialEffort?: string,
   ): Promise<string> {
         displayCwd = input.cwd;
         if (activeThreadId) {
@@ -892,9 +932,10 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
           throw new Error(mapped.errors.join('; '));
         }
         const resumeId = input.restoreContext?.lastSdkSessionId;
+        const config = { ...mapped.codexOptions.config, ...(initialEffort ? { model_reasoning_effort: initialEffort } : {}) };
         const params = {
           ...threadOverrides(input),
-          config: Object.keys(mapped.codexOptions.config).length ? mapped.codexOptions.config : undefined,
+          config: Object.keys(config).length ? config : undefined,
         };
         let response: unknown;
         let resumed = false;
@@ -1008,6 +1049,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
 
   async function listAppServerModels(client: CodexAppServerLike): Promise<ProviderCapabilities['models']> {
     const out: ProviderCapabilities['models'] = [];
+    const seenCursors = new Set<string>();
     let cursor: string | null | undefined = null;
     do {
       const response = asRecord(await client.request('model/list', { ...(cursor ? { cursor } : {}), includeHidden: false }));
@@ -1023,6 +1065,10 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
         if (record?.isDefault === true && !currentModel) currentModel = value;
       }
       cursor = stringValue(response?.nextCursor);
+      if (cursor) {
+        if (seenCursors.has(cursor)) throw new Error('Codex model catalog repeated a cursor');
+        seenCursors.add(cursor);
+      }
     } while (cursor);
     return out;
   }

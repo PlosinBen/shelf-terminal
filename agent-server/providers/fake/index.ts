@@ -13,7 +13,8 @@ import { SHELF_PERMISSION_CONTROL } from '@shared/permission-controls';
 import { PERMISSION_CONTROL_STRATEGIES } from '@shared/permission-controls';
 import { mdTable } from '../md-table';
 import { callMain } from '../../app-tool-client';
-import { FAKE_SESSION_WRITES_LOST, FAKE_TEST_ENV, FAKE_RETIRED_MODEL, FAKE_FILE_CHANGES, FAKE_ACP_PLAN_PREFIX } from './test-env';
+import { FAKE_SESSION_WRITES_LOST, FAKE_TEST_ENV, FAKE_RETIRED_MODEL, FAKE_FILE_CHANGES, FAKE_ACP_PLAN_PREFIX, FAKE_WORKTREE_MODEL } from './test-env';
+import { unavailableWorktreePrefs, worktreePrefOptions } from '@shared/worktree-agent-prefs';
 import { createPlanAccumulator } from '../acp/translate';
 import type { SessionUpdate } from '@agentclientprotocol/sdk/unstable';
 import { translateCodexAppServerNotification } from '../codex/app-server-translate';
@@ -207,11 +208,13 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
   // The auth_required scenario makes the next successful auth probe visibly
   // different, allowing E2E to prove main published the fresh capabilities.
   let reportAuthenticatedCapabilities = false;
+  let worktreeAuthRequired = process.env[FAKE_TEST_ENV.WORKTREE_AUTH] === _representedProvider;
   // sdk-managed auth scenario remains logged out across Check again so E2E can
   // prove the pane is not dismissed on a failed manual-login verification.
   let sdkManagedAuthRequired = false;
   let currentModel = 'fake-model';
   let currentEffort = 'medium';
+  let worktreePrefsCwd: string | undefined;
   let nativeMode = 'agent';
   let nativePermission = 'off';
   let nativeApproval: string | undefined;
@@ -275,6 +278,11 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
     signal: AbortSignal,
   ): Promise<void> {
     if (signal.aborted) return;
+    if (step.startsWith('worktree_prefs\n')) {
+      send({ type: 'message', msgId: mintId('m'), msgType: 'reply',
+        content: JSON.stringify({ cwd: worktreePrefsCwd, model: currentModel, effort: currentEffort }) });
+      return;
+    }
 
     // Exercise the production app-tool request/result and queue path, not a UI test backdoor.
     // Deterministic model replies for the worktree Autopilot E2E. Use the same
@@ -1016,11 +1024,28 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
       return { reloaded: true, ok: true };
     },
 
+    async queryPreferenceOptions(_context, draft) {
+      if (worktreeAuthRequired) {
+        return unavailableWorktreePrefs('Sign in to see preference options.', 'auth-required');
+      }
+      const models = Object.values(FAKE_WORKTREE_MODEL).map(value => ({ value, displayName: value }));
+      const efforts = draft.model === FAKE_WORKTREE_MODEL.UNKNOWN_EFFORT ? []
+        : draft.model === FAKE_WORKTREE_MODEL.PRO ? ['high', 'max'] : ['low', 'medium'];
+      return {
+        model: worktreePrefOptions(models, 'No fake models available.'),
+        effort: worktreePrefOptions(efforts.map(value => ({ value, displayName: value })), 'No effort information for this model.'),
+      };
+    },
+
     async gatherCapabilities(
       _cwd: string,
       _sessionId?: string,
       _customModels?: unknown,
       intent?: AgentPrefs,
+      _cache?,
+      _appId?,
+      _restoreContext?,
+      worktreePrefs?,
     ): Promise<ProviderCapabilities> {
       // Test hook: a spec launches with SHELF_TEST_CAPS_FAIL=1 to drive the
       // init-failed path — the caps RPC throws → agent-server replies with an
@@ -1050,7 +1075,11 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
       // 'ready'. Same scoping as CAPS_FAIL (that spec's own app instance).
       const capsDelay = Number(process.env[FAKE_TEST_ENV.CAPS_DELAY]);
       if (Number.isFinite(capsDelay) && capsDelay > 0) await sleep(capsDelay);
-      if (process.env[FAKE_TEST_ENV.NATIVE_PERMISSIONS] === '1') {
+      if (!worktreeAuthRequired && intent?.model === FAKE_WORKTREE_MODEL.REJECTED && worktreePrefs?.model) {
+        throw new AgentInitializationError('Child rejected the selected worktree model', savedPrefRecovery(CONFIG_EDIT_KEYS.MODEL, intent.model));
+      }
+      if (!worktreeAuthRequired && (worktreePrefs || process.env[FAKE_TEST_ENV.NATIVE_PERMISSIONS] === '1')) {
+        if (worktreePrefs) worktreePrefsCwd = _cwd;
         if (intent?.model) currentModel = intent.model;
         if (intent?.effort) currentEffort = intent.effort;
         if (intent?.nativeMode) nativeMode = intent.nativeMode;
@@ -1095,7 +1124,7 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
           // Declare an oauth method so the AuthPane shows the interactive Login
           // button (device-flow) when auth_required fires.
           : { kind: 'oauth', instructions: [{ command: 'fake login', label: 'fake device flow' }] },
-        authRequired: sdkManagedAuthRequired || undefined,
+        authRequired: worktreeAuthRequired || sdkManagedAuthRequired || undefined,
       };
     },
 
@@ -1117,6 +1146,7 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
           fakeLoginTimer = null;
           if (!fakeLoginSend) return;
           failNextPostLoginCapabilities = process.env[FAKE_TEST_ENV.POST_LOGIN_CAPS_FAIL] === '1';
+          worktreeAuthRequired = false;
           fakeLoginSend({ type: 'auth_login_done', provider: FAKE_AUTH_DISPLAY_NAME, ok: true });
           fakeLoginSend = null;
         }, 25);

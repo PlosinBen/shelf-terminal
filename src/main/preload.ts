@@ -5,6 +5,7 @@ import { IPC } from '@shared/ipc-channels';
 import { AUTOPILOT_IPC, DELEGATION } from '@shared/agent-delegation';
 import { LINK_OPEN, type LinkOpenInput } from '@shared/link-open-intent';
 import type { BoardRecord } from '@shared/agent-message-board';
+import type { WorktreePrefsQuery, WorktreePrefsDraft } from '@shared/worktree-agent-prefs';
 
 contextBridge.exposeInMainWorld('shelfApi', {
   linkOpen: (input: LinkOpenInput) => ipcRenderer.invoke(LINK_OPEN.submit, input),
@@ -118,6 +119,10 @@ contextBridge.exposeInMainWorld('shelfApi', {
       ipcRenderer.invoke(IPC.GIT_LIST_FEATURE_NOTES, { connection, cwd, featureNoteDir }),
   },
   worktree: {
+    queryPrefs: (request: WorktreePrefsQuery) => ipcRenderer.invoke(IPC.WORKTREE_PREFS_QUERY, request),
+    cancelPrefs: (id: string) => ipcRenderer.invoke(IPC.WORKTREE_PREFS_CANCEL, id),
+    snapshotPrefs: (projectId: string, provider: string, sourceId: string | undefined, draft: WorktreePrefsDraft) =>
+      ipcRenderer.invoke(IPC.WORKTREE_PREFS_SNAPSHOT, projectId, provider, sourceId, draft),
     source: (projectId: string) => ipcRenderer.invoke(IPC.WORKTREE_SOURCE, projectId),
     reconcile: (projectId: string, stagedOrphans?: readonly import('../shared/projects').StagedOrphan[]) => ipcRenderer.invoke(IPC.WORKTREE_RECONCILE, projectId, stagedOrphans),
     lifecycle: (projectId: string, active: boolean) => ipcRenderer.invoke(IPC.WORKTREE_LIFECYCLE, projectId, active),

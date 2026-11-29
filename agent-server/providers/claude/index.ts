@@ -3,6 +3,8 @@ import { EXECUTION_STATE as ES } from '@shared/agent-execution';
 import { resolveInvocationSkillPath } from '../skill-invocation';
 import { SKILL_INVOCATION, SkillCommandFailure, SKILL_COMMAND_ERROR as SCE } from '@shared/skill-invocation';
 import { query as sdkQuery } from '@anthropic-ai/claude-agent-sdk';
+import { unavailableWorktreePrefs, worktreePrefOptions } from '@shared/worktree-agent-prefs';
+import { AgentInitializationError, savedPrefRecovery } from '@shared/agent-init-recovery';
 import { ConfigControlRejectedError } from '@shared/agent-config-control';
 import { FILE_TOOL_LOG_TAG, summarizeFileToolData } from '../file-tool-diagnostics';
 import { displayFilePath } from '../display-path';
@@ -208,6 +210,15 @@ function resolveClaudeBinary(): string | undefined {
 // Resolve once at module load. Path layout doesn't change at runtime, so
 // re-running existsSync per query is wasted work and clutters call sites.
 const CLAUDE_BINARY_PATH = resolveClaudeBinary();
+
+// The pinned SDK implements this control method, though its public Query
+// declaration omits it. Fail closed if the runtime or response changes.
+async function readAppliedPrefs(query: Query): Promise<{ model: string; effort?: string }> {
+  const getSettings = (query as Query & { getSettings?: () => Promise<{ applied?: { model?: unknown; effort?: unknown } }> }).getSettings;
+  const applied = (await getSettings?.call(query))?.applied;
+  if (typeof applied?.model !== 'string') throw new Error('Claude did not report its applied settings');
+  return { model: applied.model, ...(typeof applied.effort === 'string' ? { effort: applied.effort } : {}) };
+}
 
 /**
  * Defaults applied to every real query we issue. NOT used for the warmup
@@ -1223,12 +1234,113 @@ export function createClaudeBackend(): ServerBackend {
       await applyPreference(edit.key, edit.value);
       send({ type: 'capabilities', ...buildCapabilities() });
     },
+    async queryPreferenceOptions({ cwd, signal }, draft) {
+      const auth = await probeClaudeCliAuth(CLAUDE_BINARY_PATH);
+      if (auth.outcome === CLAUDE_CLI_AUTH_OUTCOME.UNAUTHENTICATED) {
+        return unavailableWorktreePrefs('Sign in to Claude to see options.', 'auth-required');
+      }
+      signal.throwIfAborted();
+      const abort = new AbortController();
+      const cancel = () => abort.abort();
+      signal.addEventListener('abort', cancel, { once: true });
+      const timeout = setTimeout(() => abort.abort(), AUTH_PROBE_TIMEOUT_MS);
+      let closeInput!: () => void;
+      const closed = new Promise<void>(resolve => { closeInput = resolve; });
+      async function* idleInput(): AsyncGenerator<SDKUserMessage> { await closed; }
+      try {
+        const query = sdkQuery({
+          prompt: idleInput(),
+          options: {
+            cwd, pathToClaudeCodeExecutable: CLAUDE_BINARY_PATH,
+            abortController: abort, persistSession: false, settingSources: [],
+            strictMcpConfig: true, settings: { disableAllHooks: true },
+          },
+        });
+        try {
+          const outcome = auth.outcome === CLAUDE_CLI_AUTH_OUTCOME.AUTHENTICATED ? 'authed' : await probeAccount(query);
+          if (outcome === 'auth-failed') return unavailableWorktreePrefs('Sign in to Claude to see options.', 'auth-required');
+          if (outcome !== 'authed') return unavailableWorktreePrefs('Claude authentication could not be checked.');
+          const models = await query.supportedModels();
+          const modelOptions = worktreePrefOptions(mergeClaudeModels(models), 'Claude did not advertise any models.');
+          let selection: string;
+          try { selection = draft.model ?? (await readAppliedPrefs(query)).model; }
+          catch {
+            return { model: modelOptions, effort: { state: 'unavailable', reason: 'Claude did not report the default model.' } };
+          }
+          const selected = models.find(model => model.value === selection || model.resolvedModel === selection);
+          return {
+            model: modelOptions,
+            effort: selected?.supportsEffort === false
+              ? { state: 'unsupported', reason: 'This Claude model does not support effort selection.' }
+              : worktreePrefOptions(selected?.supportedEffortLevels?.map(value => ({ value, displayName: value })),
+                'Claude did not advertise effort options for this model.'),
+          };
+        } finally { query.close(); }
+      } finally {
+        closeInput();
+        signal.removeEventListener('abort', cancel);
+        clearTimeout(timeout);
+      }
+    },
+
     async gatherCapabilities(
       cwd: string,
       _sessionId?: string,
       customModels?: ProviderModel[],
       intent?: AgentPrefs,
+      _cache?: unknown,
+      appId?: string,
+      restoreContext?: import('../../context-store').PersistedContext,
+      worktreePrefs?: import('@shared/worktree-agent-prefs').WorktreePrefs,
     ): Promise<ProviderCapabilities> {
+      if (worktreePrefs?.model || worktreePrefs?.effort) {
+        const auth = await probeClaudeCliAuth(CLAUDE_BINARY_PATH);
+        if (auth.outcome === CLAUDE_CLI_AUTH_OUTCOME.UNAUTHENTICATED) {
+          return { ...buildCapabilities(customModels), authRequired: true };
+        }
+        if (intent?.permissionMode) await applyPreference(CONFIG_EDIT_KEYS.PERMISSION_MODE, intent.permissionMode);
+        // Start the actual child query with no user messages. Use its control
+        // channel so confirmation precedes any work and applies to this query.
+        const active = ensureSession(cwd, restoreContext?.lastSdkSessionId ?? undefined, appId);
+        const timeout = setTimeout(() => active.abort.abort(), AUTH_PROBE_TIMEOUT_MS);
+        try {
+          const outcome = auth.outcome === CLAUDE_CLI_AUTH_OUTCOME.AUTHENTICATED ? 'authed' : await probeAccount(active.query);
+          if (outcome === 'auth-failed') {
+            active.closeInput();
+            active.query.close();
+            return { ...buildCapabilities(customModels), authRequired: true };
+          }
+          if (outcome !== 'authed') throw new Error('Claude authentication could not be confirmed');
+          const init = await active.query.initializationResult();
+          if (intent?.model) await active.query.setModel(intent.model);
+          const applied = await readAppliedPrefs(active.query);
+          const requested = init.models.find(model => model.value === intent?.model);
+          if (intent?.model && applied.model !== intent.model && applied.model !== requested?.resolvedModel) {
+            throw new AgentInitializationError(`Claude did not apply model "${intent.model}"`,
+              savedPrefRecovery(CONFIG_EDIT_KEYS.MODEL, intent.model));
+          }
+          if (intent?.effort) {
+            const model = init.models.find(model => model.value === applied.model || model.resolvedModel === applied.model);
+            const effort = model?.supportsEffort === false ? undefined : model?.supportedEffortLevels?.find(value => value === intent.effort);
+            if (!effort) throw new AgentInitializationError(`Claude did not confirm effort "${intent.effort}" for this model`,
+              savedPrefRecovery(CONFIG_EDIT_KEYS.EFFORT, intent.effort));
+            await active.query.applyFlagSettings({ effortLevel: effort });
+            if ((await readAppliedPrefs(active.query)).effort !== effort) {
+              throw new AgentInitializationError(`Claude did not apply effort "${effort}"`, savedPrefRecovery(CONFIG_EDIT_KEYS.EFFORT, effort));
+            }
+            currentEffort = effort;
+          }
+          if (intent?.model) { currentModel = intent.model; modelRevision++; }
+          cache.models = init.models;
+          cache.commands = init.commands;
+          return { ...buildCapabilities(customModels), authRequired: false, confirmedPrefs: worktreePrefs };
+        } catch (error) {
+          active.closeInput();
+          active.query.close();
+          await active.done;
+          throw error;
+        } finally { clearTimeout(timeout); }
+      }
       // Seed options for a lazy first session, or apply to an existing session.
       // General input carries no provider preferences.
       const outcome = await ensureInit(cwd);

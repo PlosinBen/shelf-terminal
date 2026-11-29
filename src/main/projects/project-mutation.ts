@@ -60,6 +60,7 @@ export function applyProjectMutation(current: Project, mutation: ProjectMutation
     case PROJECT_MUTATION.AGENT_REPORT: {
       if (!mutation.report || typeof mutation.report !== 'object') throw new Error('Invalid agent preference report');
       const view = current.agentViews[mutation.sessionId];
+      if (view.pendingWorktreePrefs) return { ok: true, project: current };
       const partial = persistedPrefsFromCapabilities(mutation.report, view.prefs);
       for (const [key, value] of Object.entries(partial)) {
         if (!Object.values(CONFIG_EDIT_KEYS).includes(key as ConfigEditKey) || typeof value !== 'string') {
@@ -91,10 +92,31 @@ export function applyProjectMutation(current: Project, mutation: ProjectMutation
       if (!Object.values(CONFIG_EDIT_KEYS).includes(mutation.key)) throw new Error('Invalid saved preference key');
       nonempty(mutation.savedValue, 'savedValue');
       const view = current.agentViews[mutation.sessionId];
+      const pending = view.pendingWorktreePrefs;
+      if (pending && (mutation.key === CONFIG_EDIT_KEYS.MODEL || mutation.key === CONFIG_EDIT_KEYS.EFFORT) && pending[mutation.key] === mutation.savedValue) {
+        const next = { ...pending };
+        delete next[mutation.key];
+        const { pendingWorktreePrefs: _removed, ...rest } = view;
+        return { ok: true, project: { ...current, agentViews: {
+          ...current.agentViews,
+          [mutation.sessionId]: { ...rest, ...(Object.keys(next).length ? { pendingWorktreePrefs: next } : {}) },
+        } } };
+      }
       if (view.prefs[mutation.key] !== mutation.savedValue) return { ok: true, project: current };
       const prefs = { ...view.prefs };
       delete prefs[mutation.key];
       return { ok: true, project: { ...current, agentViews: { ...current.agentViews, [mutation.sessionId]: { ...view, prefs } } } };
+    }
+    case PROJECT_MUTATION.CONFIRM_WORKTREE_PREFS: {
+      const view = current.agentViews[mutation.sessionId];
+      const { pendingWorktreePrefs, ...rest } = view;
+      if (!pendingWorktreePrefs || !sameProjectValue(pendingWorktreePrefs, mutation.prefs)) {
+        throw new Error('Pending worktree preferences changed during initialization. Retry before sending input.');
+      }
+      return { ok: true, project: { ...current, agentViews: {
+        ...current.agentViews,
+        [mutation.sessionId]: { ...rest, prefs: { ...view.prefs, ...pendingWorktreePrefs } },
+      } } };
     }
     default:
       throw new Error('Unrecognized project mutation kind');

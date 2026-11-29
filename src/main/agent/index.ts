@@ -48,6 +48,9 @@ import { createDelegationService } from './delegation';
 import { createMessageSender } from './message-sender';
 import { SUBMISSION_ERROR as E, QUEUE_PROJECTION as P, submissionFailed, isSubmissionUncertain, type SubmissionResult } from '@shared/agent-submission';
 import { configureDelegationRuntime, resolveDelegationTarget, cancelDelegationPickers } from './delegation-runtime';
+import { validateWorktreeAgent } from '@shared/worktree-child-config';
+import { WORKTREE_PREFS_RPC, readWorktreePrefsDraft, unavailableWorktreePrefs, type WorktreePrefsQuery } from '@shared/worktree-agent-prefs';
+import { PROJECT_MUTATION } from '@shared/project-mutations';
 
 interface SessionInstance {
   capabilities?: ProviderCapabilities;
@@ -244,6 +247,36 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
     },
   });
   autopilot.register();
+  const preferenceQueries = new WeakMap<Electron.WebContents, { requestId: string; abort: AbortController }>();
+  ipcMain.handle(IPC.WORKTREE_PREFS_QUERY, async ({ sender }, request: WorktreePrefsQuery) => {
+    const project = getProjectsRepository().get(request.projectId);
+    const provider = validateWorktreeAgent(request.provider, import.meta.env.DEV);
+    if (!project || project.parentProjectId || !provider || typeof request.requestId !== 'string') throw new Error('Invalid worktree preference query');
+    const draft = readWorktreePrefsDraft(request.draft);
+    const abort = new AbortController();
+    preferenceQueries.get(sender)?.abort.abort();
+    preferenceQueries.set(sender, { requestId: request.requestId, abort });
+    const close = () => abort.abort();
+    sender.once('destroyed', close);
+    const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(WORKTREE_PREFS_RPC.TIMEOUT_MS)]);
+    try {
+      const preparation = createRemoteBackend(project.connection, undefined, provider, undefined,
+        undefined, undefined, undefined, undefined, undefined, undefined, undefined, project.id);
+      return await preparation.queryPreferenceOptions(project.cwd, {
+        model: draft.model ?? undefined, effort: draft.effort ?? undefined,
+      }, signal);
+    } catch (error) {
+      if (!abort.signal.aborted) log.warn('worktree-prefs', `${provider} preference query failed: ${String(error)}`);
+      return unavailableWorktreePrefs(signal.aborted ? 'Preference lookup did not finish.' : 'Could not reach the provider to look up preferences.');
+    } finally {
+      sender.removeListener('destroyed', close);
+      if (preferenceQueries.get(sender)?.abort === abort) preferenceQueries.delete(sender);
+    }
+  });
+  ipcMain.handle(IPC.WORKTREE_PREFS_CANCEL, ({ sender }, requestId: string) => {
+    const current = preferenceQueries.get(sender);
+    if (current?.requestId === requestId) current.abort.abort();
+  });
   ipcMain.handle(D.IPC.CREATE, (_event, request: WorktreeHandoff) => autopilot.handoff(request));
   ipcMain.handle(D.IPC.CURRENT, () => delegations.snapshots());
   ipcMain.handle(D.IPC.RESOLVE, (_event, payload) => {
@@ -628,7 +661,15 @@ async function startSession(
         const project = getProjectsRepository().get(projectId);
         if (!project) throw new Error(`Agent initialization Project no longer exists: ${projectId}`);
         const view = validateViewBinding(project, sessionId, provider, tabId, sessions.values());
-        return { intent: view.prefs, customModels: providerCustomModels(provider) };
+        return { intent: { ...view.prefs, ...view.pendingWorktreePrefs }, worktreePrefs: view.pendingWorktreePrefs,
+          customModels: providerCustomModels(provider) };
+      },
+      async confirmWorktreePrefs(prefs) {
+        if (!projectId || sessions.get(tabId)?.backend !== backend) throw new Error('Child Agent View changed during initialization');
+        const result = await getProjectsRepository().mutate(projectId, {
+          kind: PROJECT_MUTATION.CONFIRM_WORKTREE_PREFS, sessionId, prefs,
+        });
+        if (!result.ok) throw new Error('Could not save confirmed worktree preferences');
       },
       onFailure: error => {
         const current = sessions.get(tabId);
@@ -642,6 +683,7 @@ async function startSession(
         const current = sessions.get(tabId);
         if (!current || current.backend !== backend) return;
         current.ready = !current.capabilities?.authRequired;
+        if (!current.ready && projectId) delegations.initFailure({ projectId, agentViewId: sessionId }, 'Child Agent requires authentication');
         send(IPC.AGENT_INIT_STATUS, tabId, { state: 'ready' });
         publishDelegations();
         dispatchWorktreeHandoff(tabId);
@@ -701,6 +743,7 @@ async function startSession(
       log.error('agent', `${tag} capabilities error: ${err.message}`);
       log.flushTrace('agent', `${tag} init failed`);
       if (projectId) delegations.initFailure({ projectId, agentViewId: sessionId }, String(err));
+      publishDelegations();
       send(IPC.AGENT_INIT_STATUS, tabId, { state: 'failed', reason: err.message, recovery: recoveryFromError(err) });
     });
   } else {
@@ -844,8 +887,12 @@ async function reinitAfterLogin(tabId: string): Promise<void> {
     }
     send(IPC.AGENT_INIT_STATUS, tabId, { state: 'ready' });
   } catch (err: any) {
+    if (sessions.get(tabId) !== session) return;
     const reason = err?.message ?? String(err);
     log.error('agent', `${tag} post-login re-init failed: ${reason}`);
+    session.ready = false;
+    if (session.projectId) delegations.initFailure({ projectId: session.projectId, agentViewId: session.sessionId }, reason);
+    publishDelegations();
     send(IPC.AGENT_INIT_STATUS, tabId, { state: 'failed', reason, recovery: recoveryFromError(err) });
   }
 }
@@ -859,11 +906,16 @@ function providerCustomModels(provider: AgentProvider) {
 
 function applyPostAuthResult(
   tabId: string,
-  session: Pick<SessionInstance, 'provider'>,
+  session: SessionInstance,
   caps: ProviderCapabilities,
 ): boolean {
   const current = sessions.get(tabId);
-  if (current) { current.ready = !caps.authRequired; current.capabilities = caps; }
+  if (current !== session) return false;
+  current.ready = !caps.authRequired;
+  current.capabilities = caps;
+  if (caps.authRequired && session.projectId) {
+    delegations.initFailure({ projectId: session.projectId, agentViewId: session.sessionId }, 'Child Agent requires authentication');
+  }
   publishDelegations(); dispatchWorktreeHandoff(tabId);
   send(IPC.AGENT_CAPABILITIES, tabId, caps);
   if (caps.authRequired) send(IPC.AGENT_AUTH_REQUIRED, tabId, providerLabel(session.provider));

@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { OutgoingMessage } from '../types';
+import type { ModelInfo } from '@anthropic-ai/claude-agent-sdk';
 import { AGENT_INPUT_SOURCE, AGENT_REPLY_REQUIREMENT, createAgentInputMessage } from '@shared/agent-input';
 const modelInputs: any[] = [];
 const sdkMessages: any[] = [];
-let sdkModels: Array<{ value: string; displayName: string }> = [];
+let sdkModels: ModelInfo[] = [];
+let effortCap: string | undefined;
 
 const sdk = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
@@ -21,6 +23,7 @@ beforeEach(() => {
   modelInputs.length = 0;
   sdkMessages.length = 0;
   sdkModels = [];
+  effortCap = undefined;
   sessions.length = 0;
   sdk.query.mockImplementation(({ prompt, options }) => {
     async function* messages() {
@@ -32,9 +35,15 @@ beforeEach(() => {
         yield { type: 'result', subtype: 'success', session_id: 'live-session' };
       }
     }
+    let appliedModel = 'default-model';
+    let appliedEffort = 'low';
     const query = Object.assign(messages(), {
       supportedModels: async () => sdkModels, supportedCommands: async () => [], mcpServerStatus: async () => [],
-      setModel: vi.fn(async () => {}), setPermissionMode: vi.fn(async () => {}), close: vi.fn(),
+      initializationResult: async () => ({ models: sdkModels, commands: [] }),
+      getSettings: async () => ({ applied: { model: appliedModel, effort: appliedEffort } }),
+      applyFlagSettings: async ({ effortLevel }: { effortLevel: string }) => { appliedEffort = effortCap ?? effortLevel; },
+      setModel: vi.fn(async (model: string) => { appliedModel = sdkModels.find(row => row.value === model)?.resolvedModel ?? model; }),
+      setPermissionMode: vi.fn(async () => {}), close: vi.fn(),
     });
     if (typeof prompt !== 'string') sessions.push({ options, ...query });
     return query;
@@ -70,7 +79,7 @@ it('does not interrupt running background tasks for effort, but permits it after
 });
 
 it('does not let a running response model overwrite a newer direct selection', async () => {
-  sdkModels = [{ value: 'recommended', displayName: 'Recommended' }];
+  sdkModels = [{ value: 'recommended', displayName: 'Recommended', description: '' }];
   await backend.gatherCapabilities!('/tmp', undefined, undefined, { model: 'old-custom' });
   let release!: (message: any) => void;
   sdkMessages.push(new Promise(resolve => { release = resolve; }));
@@ -81,6 +90,22 @@ it('does not let a running response model overwrite a newer direct selection', a
   release({ type: 'assistant', message: { model: 'old-resolved', content: [] } });
   await run;
   expect(out.filter(m => m.type === 'capabilities').at(-1)).toMatchObject({ currentModel: 'new-custom' });
+});
+
+it('reads the applied model alias and effort in the real child cwd before entering a model turn', async () => {
+  sdkModels = [{ value: 'sonnet', displayName: 'Sonnet', description: '', resolvedModel: 'claude-sonnet', supportedEffortLevels: ['low', 'high'] }];
+  const prefs = { model: 'sonnet', effort: 'high' };
+  const options = await backend.queryPreferenceOptions!({ cwd: '/parent', signal: new AbortController().signal }, prefs);
+  expect(options.effort).toMatchObject({ state: 'available', options: [{ value: 'low' }, { value: 'high' }] });
+  expect(sessions[0].options).toMatchObject({ cwd: '/parent', persistSession: false, settingSources: [] });
+  expect(sessions[0].close).toHaveBeenCalledOnce();
+  const init = () => backend.gatherCapabilities!('/child', undefined, undefined, prefs, undefined, undefined, undefined, prefs);
+  effortCap = 'low';
+  await expect(init()).rejects.toMatchObject({ recovery: { key: 'effort', savedValue: 'high' } });
+  effortCap = undefined;
+  await expect(init()).resolves.toMatchObject({ currentModel: 'sonnet', currentEffort: 'high', confirmedPrefs: prefs });
+  expect(sessions.slice(1).map(session => session.options.cwd)).toEqual(['/child', '/child']);
+  expect(modelInputs).toHaveLength(0);
 });
 
 it('applies common reply guidance only to the model input, not config slashes', async () => {

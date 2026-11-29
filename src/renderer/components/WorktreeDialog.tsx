@@ -13,6 +13,7 @@ import { normalizeWorktreePrefillNotePaths } from '../worktree-prefill';
 import type { AgentProvider, FeatureNoteInfo } from '@shared/types';
 import type { Project } from '@shared/projects';
 import { visibleAgentProviderEntries } from '@shared/agent-providers';
+import { WORKTREE_PREF_KEYS, unavailableWorktreePrefs, type WorktreePrefsDraft, type WorktreePrefsOptions } from '@shared/worktree-agent-prefs';
 
 function featureNoteFilename(path: string): string {
   return path.split('/').pop() ?? path;
@@ -82,6 +83,8 @@ export function WorktreeDialog() {
   const [startupTerminal, setStartupTerminal] = useState(true);
   const [preferredSourceSessionId, setPreferredSourceSessionId] = useState<string>();
   const [sourceAgentSessionId, setSourceAgentSessionId] = useState<string>();
+  const [prefsDraft, setPrefsDraft] = useState<WorktreePrefsDraft>({});
+  const [prefsLookup, setPrefsLookup] = useState<{ scope: string; key: string; options: WorktreePrefsOptions }>();
   const project = projectId === null ? undefined : projects.find((p) => p.id === projectId);
   const useHandoff = !!parentViewId && !!startupAgentProvider && selectedNotes.size > 0 && autopilot;
   const owner = useDelegations().parents.find(p => p.parent.projectId === projectId && p.parent.agentViewId === parentViewId);
@@ -89,6 +92,10 @@ export function WorktreeDialog() {
   const invalidMessage = startupApplies && sendStartup && !startupText.trim();
   const invalidGrants = useHandoff && !owner && !grantsSchema.safeParse(grants).success;
   const sources = Object.entries(project?.agentViews ?? {}).filter(([, view]) => view.provider === startupAgentProvider);
+  const sourcePrefs = sourceAgentSessionId ? project?.agentViews[sourceAgentSessionId]?.prefs : undefined;
+  const draftModel = prefsDraft.model === undefined ? sourcePrefs?.model : prefsDraft.model;
+  const prefsScope = JSON.stringify([projectId, startupAgentProvider]);
+  const prefsKey = JSON.stringify([prefsScope, draftModel ?? null]);
   const sourceError = startupAgentProvider && (sourceAgentSessionId
     ? !sources.some(([id]) => id === sourceAgentSessionId) : sources.length > 0)
     ? WORKTREE_AGENT_SOURCE_REQUIRED : null;
@@ -118,6 +125,8 @@ export function WorktreeDialog() {
       setBaseBranch(null);
       setStartupAgentProvider(prefill?.agent ?? '');
       setStartupTerminal(true);
+      setPrefsDraft({});
+      setPrefsLookup(undefined);
 
       // Fetch the base repo's in-progress notes for the picker. Pre-select when
       // there's exactly one (the common case: one feature under discussion);
@@ -174,6 +183,23 @@ export function WorktreeDialog() {
     }
   }, [open]);
 
+  useEffect(() => {
+    if (!open || !projectId || !startupAgentProvider) return;
+    const requestId = crypto.randomUUID();
+    let active = true;
+    const setOptions = (options: WorktreePrefsOptions) => {
+      if (active) setPrefsLookup({ scope: prefsScope, key: prefsKey, options });
+    };
+    window.shelfApi.worktree.queryPrefs({ requestId, projectId, provider: startupAgentProvider, draft: { model: draftModel ?? null } })
+      .then(setOptions, () => setOptions(unavailableWorktreePrefs('Could not look up provider preferences.')));
+    return () => {
+      active = false;
+      void window.shelfApi.worktree.cancelPrefs(requestId).catch(() => {});
+    };
+  }, [open, projectId, startupAgentProvider, draftModel, prefsScope, prefsKey]);
+
+  const currentOptions = prefsLookup?.key === prefsKey ? prefsLookup.options : undefined;
+
   const handleCreate = useCallback(async () => {
     const branch = input.trim();
     if (!branch || projectId === null || creating || sourceError || invalidMessage || invalidGrants) return;
@@ -200,6 +226,15 @@ export function WorktreeDialog() {
     try {
       await window.shelfApi.worktree.lifecycle(proj.id, true);
       lifecycleStarted = true;
+    let agentSnapshotId: string | undefined;
+    if (startupAgentProvider) {
+      const draft = { ...prefsDraft };
+      for (const key of WORKTREE_PREF_KEYS) {
+        const options = currentOptions?.[key];
+        if (options && options.state !== 'available' && draft[key] === undefined) draft[key] = null;
+      }
+      agentSnapshotId = await window.shelfApi.worktree.snapshotPrefs(proj.id, startupAgentProvider, sourceAgentSessionId, draft);
+    }
     // 1. Create the worktree (captures the parent's baseBranch atomically).
     const result = await window.shelfApi.git.worktreeAdd(connection, cwd, branch, true, startup);
     if (!result.ok || !result.path) {
@@ -269,7 +304,7 @@ export function WorktreeDialog() {
         worktreeBranch: branch,
         baseBranch: result.baseBranch,
         ...startup,
-        sourceAgentSessionId,
+        agentSnapshotId,
       });
       const childProject = await new Promise<Project>((resolve, reject) => {
         emit(Events.ADD_PROJECT, childInput, (settled: { ok: true; project: Project } | { ok: false; error: unknown }) => {
@@ -330,7 +365,7 @@ export function WorktreeDialog() {
       }
     }
 
-  }, [input, projectId, projects, startupApplies, sendStartup, startupText, taskGoal, grants, owner, invalidGrants, invalidMessage, useHandoff, parentViewId, creating, selectedNotes, startupAgentProvider, startupTerminal, sourceAgentSessionId, sourceError]);
+  }, [input, projectId, projects, startupApplies, sendStartup, startupText, taskGoal, grants, owner, invalidGrants, invalidMessage, useHandoff, parentViewId, creating, selectedNotes, startupAgentProvider, startupTerminal, sourceAgentSessionId, sourceError, prefsDraft, currentOptions]);
 
   const toggleSelectedNote = useCallback((path: string) => {
     setSelectedNotes((current) => {
@@ -431,6 +466,8 @@ export function WorktreeDialog() {
               onChange={(e) => {
                 const provider = e.target.value as AgentProvider | '';
                 setStartupAgentProvider(provider);
+                setPrefsDraft({});
+                setPrefsLookup(undefined);
                 setSourceAgentSessionId(project && provider ? resolveWorktreeAgentSource(project, provider, preferredSourceSessionId) : undefined);
                 setError((current) => current === WORKTREE_STARTUP_REQUIRED ? null : current);
               }}
@@ -447,7 +484,7 @@ export function WorktreeDialog() {
               <span className="worktree-note-picker-label">Copy Agent settings from</span>
               <select className="worktree-select" aria-label="Copy Agent settings from"
                 value={sourceAgentSessionId ?? ''} disabled={creating}
-                onChange={(e) => setSourceAgentSessionId(e.target.value || undefined)}>
+                onChange={(e) => { setPrefsDraft({}); setSourceAgentSessionId(e.target.value || undefined); }}>
                 <option value="" disabled>Select an Agent view</option>
                 {sources.map(([id, view], index) => {
                   const label = project?.tabs.find(tab => tab.sessionId === id)?.label
@@ -457,7 +494,45 @@ export function WorktreeDialog() {
                 })}
               </select>
             </label>
-          ) : <span className="worktree-note-empty">No matching parent Agent view. Uses provider defaults.</span>)}
+          ) : null)}
+          {startupAgentProvider && WORKTREE_PREF_KEYS.map(key => {
+            const label = key === 'model' ? 'Model' : 'Effort';
+            const field = currentOptions?.[key]
+              ?? (key === 'model' && prefsLookup?.scope === prefsScope ? prefsLookup.options.model : undefined);
+            const available = field?.state === 'available';
+            const draft = prefsDraft[key];
+            const inherited = sourcePrefs?.[key];
+            const value = !available && field && draft === undefined ? 'default'
+              : draft === undefined && inherited ? 'inherit' : draft ? `value:${draft}` : 'default';
+            return (
+              <label className="worktree-note-picker" key={key}>
+                <span className="worktree-note-picker-label">{label}</span>
+                <select className="worktree-select" aria-label={label} value={value}
+                  disabled={creating || !available}
+                  onChange={event => {
+                    const choice = event.target.value;
+                    const selected = choice === 'inherit' ? undefined : choice === 'default' ? null : choice.slice('value:'.length);
+                    setPrefsDraft(current => {
+                      const next = { ...current };
+                      if (selected === undefined) delete next[key];
+                      else next[key] = selected;
+                      if (key === 'model' && (selected === undefined ? inherited : selected) !== draftModel) next.effort = null;
+                      return next;
+                    });
+                  }}>
+                  <option value="default">Use provider default</option>
+                  {inherited && <option value="inherit">Inherit {inherited}</option>}
+                  {available && field.options.map(option => (
+                    <option key={option.value} value={`value:${option.value}`}>{option.displayName}</option>
+                  ))}
+                </select>
+                <span className="worktree-note-empty" aria-live="polite">
+                  {!field ? 'Checking provider options…' : !available ? field.reason
+                    : key === 'effort' && draft === null ? 'Choose an effort for this model or use the provider default.' : ''}
+                </span>
+              </label>
+            );
+          })}
           {sourceError && <pre className="worktree-error-text" role="alert">{sourceError}</pre>}
           <label className="worktree-startup-terminal-row">
             <input

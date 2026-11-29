@@ -61,6 +61,7 @@ class FakeAppServer {
     if (method === 'thread/start' || method === 'thread/resume') {
       const p = params as Record<string, any>;
       this.settings.model = p.model ?? this.settings.model;
+      this.settings.effort = p.config?.model_reasoning_effort ?? this.settings.effort;
       this.settings.approvalPolicy = p.approvalPolicy ?? this.settings.approvalPolicy;
       if (p.permissions) this.settings.activePermissionProfile = { id: p.permissions };
       return { ...this.settings, reasoningEffort: this.settings.effort, sandbox: this.settings.sandboxPolicy, thread: { id: p.threadId ?? 'thread-1' } } as T;
@@ -190,6 +191,37 @@ function restoreContext(lastSdkSessionId: string) {
 }
 
 describe('Codex official app-server backend lifecycle', () => {
+  it('reads all pages on a disposable client and derives effort without a thread or bundled fallback', async () => {
+    const client = new FakeAppServer({
+      'model/list': params => (params as { cursor?: string }).cursor === 'more'
+        ? { data: [{ model: 'second', supportedReasoningEfforts: [{ reasoningEffort: 'ultra' }] }] }
+        : { data: [{ model: 'first' }], nextCursor: 'more' },
+    });
+    const listBundledModels = vi.fn(() => []);
+    const backend = createCodexBackend({ createAppServer: () => client, listBundledModels });
+    await expect(backend.queryPreferenceOptions!({ cwd: '/parent', signal: new AbortController().signal }, { model: 'second' }))
+      .resolves.toMatchObject({
+        model: { state: 'available', options: [{ value: 'first' }, { value: 'second' }] },
+        effort: { state: 'available', options: [{ value: 'ultra' }] },
+      });
+    expect(client.calls.map(call => call.method)).toEqual(['initialize', 'account/read', 'model/list', 'model/list']);
+    expect(client.closed).toBe(true);
+    expect(listBundledModels).not.toHaveBeenCalled();
+  });
+
+  it('initializes the child model and effort together before any turn', async () => {
+    const client = new FakeAppServer();
+    const backend = createCodexBackend({ createAppServer: () => client });
+    const prefs = { model: 'gpt-5.6-sol', effort: 'ultra' };
+    try {
+      const caps = await backend.gatherCapabilities!('/child', undefined, undefined, prefs, undefined, undefined, undefined, prefs);
+      expect(caps).toMatchObject({ currentModel: prefs.model, currentEffort: prefs.effort });
+      expect(client.calls).toContainEqual({ method: 'thread/start', params: expect.objectContaining({
+        cwd: '/child', model: prefs.model, config: expect.objectContaining({ model_reasoning_effort: prefs.effort }),
+      }) });
+      expect(client.calls.some(call => call.method === 'turn/start')).toBe(false);
+    } finally { backend.dispose(); }
+  });
   it('uses common reply requirements at turn/start without modifying the message', async () => {
     const app = new FakeAppServer();
     const backend = createCodexBackend({ createAppServer: () => app });

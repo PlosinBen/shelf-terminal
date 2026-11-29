@@ -239,6 +239,46 @@ function withConfigSelection(
 }
 
 describe('acp-copilot backend (via mock ACP agent)', () => {
+  it('previews and applies effort advertised only after switching the model', async () => {
+    const buildAgent = () => {
+      let options = structuredClone<SessionConfigOption[]>(COPILOT_CONFIG);
+      const onPrompt = vi.fn();
+      const onNewSession = vi.fn();
+      const onSetConfigOption = vi.fn((params: unknown) => {
+        const { configId, value } = params as { configId: string; value: string };
+        options = options.map(option => {
+          if (option.type !== 'select') return option;
+          if (option.id === configId) return { ...option, currentValue: value };
+          if (configId === 'model' && option.id === 'reasoning_effort') {
+            return { ...option, currentValue: 'high', options: [{ value: 'high', name: 'High' }, { value: 'max', name: 'Max' }] };
+          }
+          return option;
+        });
+      });
+      const target = createMockAcpAgent({ configOptions: options, get configOptionsOnSetConfigOption() { return options; },
+        onSetConfigOption, onNewSession, onPrompt });
+      return { target, onPrompt, onNewSession, onSetConfigOption };
+    };
+    const preview = buildAgent();
+    const child = buildAgent();
+    const openAgent = vi.fn().mockReturnValueOnce(preview).mockReturnValueOnce(child);
+    const backend = createCopilotBackend({ openAgent, getShelfMcp: async () => null });
+    const prefs = { model: 'gpt-5.4', effort: 'max' };
+    try {
+      await expect(backend.queryPreferenceOptions!({ cwd: '/parent', signal: new AbortController().signal }, prefs))
+        .resolves.toMatchObject({ effort: { state: 'available', options: [{ value: 'high' }, { value: 'max' }] } });
+      expect(preview.onNewSession).toHaveBeenCalledWith(expect.objectContaining({ cwd: '/parent', mcpServers: [] }));
+      const caps = await backend.gatherCapabilities!('/child', undefined, undefined, prefs, undefined, undefined, undefined, prefs);
+      expect(caps).toMatchObject({ currentModel: prefs.model, currentEffort: prefs.effort });
+      expect(child.onNewSession).toHaveBeenCalledWith(expect.objectContaining({ cwd: '/child' }));
+      expect(child.onSetConfigOption.mock.calls.map(([params]) => params)).toEqual([
+        expect.objectContaining({ configId: 'model', value: prefs.model }),
+        expect.objectContaining({ configId: 'reasoning_effort', value: prefs.effort }),
+      ]);
+      expect(preview.onPrompt).not.toHaveBeenCalled();
+      expect(child.onPrompt).not.toHaveBeenCalled();
+    } finally { backend.dispose(); }
+  });
   it('confirms direct ACP settings from response snapshots without timeline or idle events', async () => {
     let liveConfig = COPILOT_CONFIG;
     const mock = createMockAcpAgent({ modes: COPILOT_MODES, configOptions: COPILOT_CONFIG,

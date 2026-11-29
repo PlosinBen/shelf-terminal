@@ -4,6 +4,32 @@ import { PROJECT_MUTATION as M } from '@shared/project-mutations';
 import { formatProjectsDocument, loadProjectsDocument } from './project-config-codec';
 import { applyProjectMutation } from './project-mutation';
 
+it('persists pending Create intent separately and rejects late confirmation after recovery edits it', async () => {
+  let id = 0;
+  const result = createMainProjectsRepository({ load: () => ({ ok: true, value: [] }), save: async () => ({ ok: true }) },
+    () => `p${++id}`, { cleanup: async () => {} });
+  if (!result.ok) throw new Error('fixture');
+  const repo = result.repository;
+  const base = { name: 'project', cwd: '/parent', maxTabs: 5, connection: { type: 'local' } } as const;
+  const parent = await repo.add(base);
+  const pendingWorktreePrefs = { model: 'selected-model', effort: 'high' };
+  const child = await repo.add({ ...base, cwd: '/child', parentProjectId: parent.id, worktreeAgentSnapshotId: 'token',
+    defaultTabs: [{ kind: 'agent', provider: 'codex', name: 'Codex' }] },
+  { provider: 'codex', prefs: { nativeApproval: 'never' }, pendingWorktreePrefs });
+  const sessionId = Object.keys(child.agentViews)[0];
+  const snapshot = formatProjectsDocument(repo.getAll());
+  expect(snapshot.ok).toBe(true);
+  if (snapshot.ok) expect(loadProjectsDocument(snapshot.data)).toEqual({ ok: true, value: repo.getAll() });
+
+  const confirm = (prefs: typeof pendingWorktreePrefs | { effort: string }) =>
+    repo.mutate(child.id, { kind: M.CONFIRM_WORKTREE_PREFS, sessionId, prefs });
+  await repo.mutate(child.id, { kind: M.AGENT_REPORT, sessionId, report: { currentModel: 'early-model' } });
+  await repo.mutate(child.id, { kind: M.CLEAR_AGENT_PREF, sessionId, key: 'model', savedValue: pendingWorktreePrefs.model });
+  await expect(confirm(pendingWorktreePrefs)).rejects.toThrow('changed during initialization');
+  await confirm({ effort: 'high' });
+  expect(repo.get(child.id)?.agentViews[sessionId]).toEqual({ provider: 'codex', prefs: { effort: 'high', nativeApproval: 'never' } });
+});
+
 it('creates a fresh worktree Agent with a same-provider preference snapshot', async () => {
   let id = 0;
   const result = createMainProjectsRepository({ load: () => ({ ok: true, value: [] }), save: async () => ({ ok: true }) }, () => `p${++id}`, { cleanup: async () => {} });

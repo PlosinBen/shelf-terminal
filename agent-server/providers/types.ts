@@ -5,6 +5,7 @@ import type { AgentInitRecovery } from '@shared/agent-init-recovery';
 import { CONFIG_CONTROL, type ConfigControlUpdate } from '@shared/agent-config-control';
 import { QUEUE_CANCEL, WORK_INTERRUPT, type QueueCancelResult, type WorkInterruptResult } from '@shared/agent-queue-cancel';
 import { SHELF_MCP, type ShelfMcpStatus } from '@shared/shelf-mcp';
+import { WORKTREE_PREFS_RPC, type WorktreePrefs, type WorktreePrefsContext, type WorktreePrefsOptions } from '@shared/worktree-agent-prefs';
 export type StatusSegmentSeverity = 'normal' | 'info' | 'warning' | 'critical';
 
 export interface StatusSegment {
@@ -102,6 +103,7 @@ export type OutgoingMessage = WireEnvelope & (
       currentPermissionMode?: string;
     })
   | { type: 'credential_stored'; requestId: string; ok: boolean; error?: string }
+  | { type: typeof WORKTREE_PREFS_RPC.RESULT; requestId: string; options: WorktreePrefsOptions }
   | { type: 'credential_cleared'; requestId: string; ok: boolean; error?: string }
   /** RPC response: provider confirmed that the requested active execution stopped. */
   | { type: 'stop_result'; requestId: string; ok: boolean; error?: string }
@@ -438,6 +440,8 @@ export interface ReapableTask {
 }
 
 export interface ServerBackend {
+  /** Runs only on a dedicated preparation executor. Never sends a work prompt. */
+  queryPreferenceOptions?(context: WorktreePrefsContext, draft: WorktreePrefs): Promise<WorktreePrefsOptions>;
   configRequiresIdle?(key: ConfigEditKey): boolean;
   configure?(edit: { key: ConfigEditKey; value: string }, send: SendFn): Promise<void>;
   query(input: QueryInput, send: SendFn): Promise<void>;
@@ -489,6 +493,8 @@ export interface ServerBackend {
     /** Persisted provider context loaded by the orchestrator for capability-time
      * resume. Providers remain decoupled from context-store I/O. */
     restoreContext?: PersistedContext,
+    /** Explicit Create selections require authoritative confirmation in the child cwd. */
+    worktreePrefs?: WorktreePrefs,
   ): Promise<ProviderCapabilities>;
   resolvePermission?(toolUseId: string, allow: boolean, message?: string, scope?: 'once' | 'session'): void;
   /**

@@ -21,13 +21,15 @@ Proposal or user menu
       disabled → omit note discovery
       enabled → list direct note candidates or show a non-blocking listing error
   → choose same-provider preference source (caller/active View, sole match, or explicit selection)
+  → preview model and effort on the parent connector in a disposable provider executor
   → user confirms independent Agent / Terminal startup selection
-  → main validates final selection before any Git creation
+  → main validates the selection and takes a one-use preference snapshot before Git creation
   → create child checkout
   → optionally migrate selected feature notes into child as one all-or-nothing batch
   → create child project with the binding captured as a transaction snapshot
-      main allocates a fresh Agent identity and snapshots selected parent View prefs
-  → auto-connect child
+      main allocates a fresh Agent identity and saves explicit selections as pending preferences
+  → auto-connect child and confirm the pending settings in the actual child cwd
+  → persist confirmed preferences, then release any startup message or Autopilot assignment
 ```
 
 Direct merge:
@@ -85,6 +87,8 @@ The close gate sequences the transaction and stops at the first failure. A prefl
 
 Create gates also stop on the first failed transaction step. If note migration fails, the renderer asks Git to remove the just-created child checkout; if that rollback fails too, both full errors remain visible and can be sent to the base project's agent tab. Create/finish/abandon failures log structured context through the app log for post-mortem recovery.
 
+Each preview uses a bounded request to the registered provider on the actual connector with the parent project's environment. The provider owns its option sources, dependencies and preparation lifecycle. The dialog cancels obsolete lookups and ignores their replies. Preview may describe a different default or policy than the eventual child checkout. Unavailable fields show why and can use provider defaults while other fields remain usable. The child View shows initialization or sign-in failures, and an Autopilot parent receives a report through its established queue. The checkout survives and unsent work waits for a successful retry in the same runtime.
+
 Shelf owns feature-note discovery, create-time migration, and close-time checks, but not the notes' authoring lifecycle or directory convention. The optional project binding connects this mechanism to a workflow-owned directory. Main-project edits affect future worktrees only; close uses the child's creation-time snapshot so a later edit cannot redirect an in-flight transaction.
 
 The completion banner is project-level UI state. It is not an agent timeline message and does not create or mutate an agent conversation.
@@ -97,7 +101,7 @@ Both entry points use the same scan. When a Git snapshot is available and a regi
 
 The scanner reads a complete Git worktree snapshot, checks target checkout identity and access, excludes the main checkout, and matches existing children by repository/worktree identity. Confirmed non-repositories with no children skip the operation. Indeterminate access or inconsistent snapshots fail without changing availability or membership.
 
-The repository serializes batch publication with ordinary project writes. A topology baseline and lifecycle generation reject obsolete results; unrelated session/preference writes remain valid and are preserved. Discovered children inherit current parent environment, initialization, Quick Commands and note binding, but not tabs, conversations or Agent preferences. They start with one Terminal. User-created children start with the selected fresh Agent, Terminal, or both. Their Agent can copy same-provider prefs through the explicit creation source; an empty selection is rejected before checkout creation. Existing children receive only scan-owned metadata. Config persistence precedes canonical publication.
+The repository serializes batch publication with ordinary project writes. A topology baseline and lifecycle generation reject obsolete results; unrelated session/preference writes remain valid and are preserved. Discovered children inherit current parent environment, initialization, Quick Commands and note binding, but not tabs, conversations or Agent preferences. They start with one Terminal. User-created children start with the selected fresh Agent, Terminal, or both. Their Agent can inherit from a same-provider source and override model and effort for this Create. An empty view selection is rejected before checkout creation. Existing children receive only scan-owned metadata. Config persistence precedes canonical publication.
 
 Renderer refreshes the current canonical collection, disconnects missing children through the usual tab teardown path, and preserves focus. Missing availability is persisted separately from runtime folder warnings. Recovery clears the validated child's old folder warning and returns it to the disconnected view. Error/busy presentation is runtime state keyed by the main project; errors offer Rescan beside that main without replacing project content. A refresh failure after commit triggers canonical refresh, not batch replay.
 

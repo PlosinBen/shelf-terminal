@@ -1,4 +1,5 @@
 import type { WorktreeState } from './worktree';
+import type { WorktreePrefs } from './worktree-agent-prefs';
 import type {
   AgentPrefs,
   Connection,
@@ -11,6 +12,7 @@ export type ProjectId = string;
 export interface AgentViewConfig {
   readonly provider: string;
   readonly prefs: Readonly<AgentPrefs>;
+  readonly pendingWorktreePrefs?: WorktreePrefs;
 }
 
 export type ReadonlyDeep<T> =
@@ -42,6 +44,8 @@ export interface Project {
 export interface ProjectCreateInput {
   /** Create-only source in parentProjectId; main copies prefs into a fresh Agent View. */
   readonly worktreeAgentSourceSessionId?: string;
+  /** Opaque main-issued snapshot for a dialog Create. */
+  readonly worktreeAgentSnapshotId?: string;
   readonly name: string;
   readonly cwd: string;
   readonly connection: ReadonlyDeep<Connection>;

@@ -60,6 +60,9 @@ export const IPC = {
   WORKTREE_SOURCE: 'worktree:source',
   WORKTREE_RECONCILE: 'worktree:reconcile',
   WORKTREE_LIFECYCLE: 'worktree:lifecycle',
+  WORKTREE_PREFS_QUERY: 'worktree:prefs-query',
+  WORKTREE_PREFS_CANCEL: 'worktree:prefs-cancel',
+  WORKTREE_PREFS_SNAPSHOT: 'worktree:prefs-snapshot',
   WORKTREE_FINISH_MERGE_BACK: 'worktree:finish-merge-back',
   // agent proposal → renderer only. The user still commits in the dialog/gate.
   WORKTREE_PROPOSE_CREATE: 'worktree:propose-create',

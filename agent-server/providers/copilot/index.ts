@@ -25,6 +25,7 @@ import {
   type AvailableCommand,
 } from '@agentclientprotocol/sdk/unstable';
 import { COPILOT_PROVIDER } from '@shared/agent-providers';
+import { unavailableWorktreePrefs, worktreePrefOptions } from '@shared/worktree-agent-prefs';
 import type { AgentPrefs } from '@shared/types';
 import { PERMISSION_CONTROL_STRATEGIES, type PermissionControlCapabilities } from '@shared/permission-controls';
 import { CONFIG_EDIT_KEYS, formatConfigAck, type ConfigEditKey } from '@shared/config-ack';
@@ -520,13 +521,10 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
     if (!intent) return;
 
     const modelOption = sessionConfigOptions?.find((option) => option.category === MODEL_CATEGORY);
-    const effortOption = sessionConfigOptions?.find((option) => option.category === EFFORT_CATEGORY);
     const permissionOption = sessionConfigOptions?.find((option) => option.id === COPILOT_PERMISSION_OPTION_ID);
 
-    // Validate the complete desired set before changing the live session so a
-    // stale later field cannot cause an avoidable partial apply.
+    // Effort is validated after switching models against the new ACP snapshot.
     if (intent.model !== undefined) validateSavedSelection(MODEL_CATEGORY, modelOption, intent.model, CONFIG_EDIT_KEYS.MODEL);
-    if (intent.effort !== undefined) validateSavedSelection(EFFORT_CATEGORY, effortOption, intent.effort, CONFIG_EDIT_KEYS.EFFORT);
     if (intent.nativeMode !== undefined) {
       if (!sessionModes) throw new Error('Copilot did not advertise mode controls');
       if (!sessionModes.availableModes.some((mode) => mode.id === intent.nativeMode)) {
@@ -542,8 +540,10 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
       await applyModel(intent.model, force);
       if (currentModel !== intent.model) throw new Error(`Copilot confirmed model "${String(currentModel)}" instead of "${intent.model}"`);
     }
-    if (intent.effort !== undefined && (force || currentEffort !== intent.effort)) {
-      await applyEffort(intent.effort, force);
+    if (intent.effort !== undefined) {
+      const effortOption = sessionConfigOptions?.find(option => option.category === EFFORT_CATEGORY);
+      validateSavedSelection(EFFORT_CATEGORY, effortOption, intent.effort, CONFIG_EDIT_KEYS.EFFORT);
+      if (force || currentEffort !== intent.effort) await applyEffort(intent.effort, force);
       if (currentEffort !== intent.effort) throw new Error(`Copilot confirmed effort "${String(currentEffort)}" instead of "${intent.effort}"`);
     }
     if (intent.nativeMode !== undefined && (force || sessionModes?.currentModeId !== intent.nativeMode)) {
@@ -1017,6 +1017,44 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
     // account quota; keep the account-level SDK query independent.
     refreshAccountStatus(cache, send, appId) {
       return refreshCopilotCredit(cache, send, appId);
+    },
+
+    async queryPreferenceOptions({ cwd, appId, signal }, draft) {
+      const opened = openAgent(cwd, appId);
+      const preparation = openAcpConnection(opened.target, { name: 'shelf-copilot-preferences' });
+      const close = () => { preparation.close(); opened.child?.kill(); };
+      signal.addEventListener('abort', close, { once: true });
+      try {
+        await preparation.initialized;
+        const preview = await preparation.agent.request(methods.agent.session.new, { cwd, mcpServers: [] });
+        const initial = { configOptions: preview.configOptions };
+        const catalog = mapSessionCapabilities(initial);
+        const model = worktreePrefOptions(catalog.models, 'Copilot did not advertise a model selector.');
+        let levels = catalog.effortLevels;
+        if (draft.model && draft.model !== currentSelections(initial).currentModel) {
+          const configId = configOptionIdForCategory(preview.configOptions, MODEL_CATEGORY);
+          try {
+            if (!configId) throw new Error('Copilot did not advertise a model selector');
+            const updated = await preparation.agent.request(methods.agent.session.setConfigOption, {
+              sessionId: preview.sessionId, configId, value: draft.model,
+            });
+            if (currentSelections(updated).currentModel !== draft.model) throw new Error('Copilot did not confirm the preview model');
+            levels = mapSessionCapabilities(updated).effortLevels;
+          } catch (error) {
+            serverLog('warn', 'copilot', `Preview model rejected: ${String(error)}`);
+            return { model, effort: { state: 'unavailable', reason: 'Copilot could not confirm effort options for this model.' } };
+          }
+        }
+        return { model, effort: worktreePrefOptions(levels, 'Copilot did not advertise an effort selector for this model.') };
+      } catch (error) {
+        if (error instanceof RequestError && error.code === RequestError.authRequired().code) {
+          return unavailableWorktreePrefs('Sign in to Copilot to see options.', 'auth-required');
+        }
+        throw error;
+      } finally {
+        signal.removeEventListener('abort', close);
+        close();
+      }
     },
 
     async gatherCapabilities(

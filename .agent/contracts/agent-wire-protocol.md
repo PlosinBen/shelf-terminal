@@ -341,6 +341,9 @@ Emitted outside any execution. Some are one-shot RPC responses keyed `<type>:<re
 | `app_tool` | `requestId; op; args` | server→main bridge-tool request; main replies `app_tool_result` |
 | `log` | `level: error\|warn\|info\|debug; tag; msg` | diagnostic → main's `@shared/logger` at `level` (main applies the filter). See below. |
 | `context_patch` | `patch: Partial<PersistedContext>` | intercepted by the execution process's context wrapper, NOT forwarded to main; may arrive through an execution send or the bound session sink during capability discovery |
+| `worktree_prefs_result` | `requestId; options: WorktreePrefsOptions` | returns the model and effort results of `query_worktree_prefs` from a disposable executor |
+
+`query_worktree_prefs` carries the provider, app id, parent cwd and draft choices. Each field returns its own options or reason for unavailability. Closing that executor aborts provider preparation. For the real child, `get_capabilities` carries effective intent plus the pending explicit model and effort. Main matches the returned current selections and persists them before sending `accept_worktree_prefs` with the initialization request id. The executor defers its provider context patches until that acceptance.
 
 ### Process memory acquisition — `get_memory_usage` / `memory_usage`
 

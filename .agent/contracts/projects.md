@@ -34,7 +34,7 @@ interface Project {
 }
 ```
 
-`AgentViewConfig` is `{ provider: string; prefs: Readonly<AgentPrefs> }`, keyed by stable Shelf session id. `ProjectCreateInput` excludes `id` and `agentViews`; main allocates records for Agent startup drafts. Project and new session ids are main-owned.
+`AgentViewConfig` contains `provider`, `prefs`, and optional `pendingWorktreePrefs: { model?: string; effort?: string }`, keyed by stable Shelf session id. `ProjectCreateInput` excludes `id` and `agentViews`. Main allocates records for Agent startup drafts. Project and new session ids are main-owned.
 
 `worktreeState` is scan-owned metadata defined in `src/shared/worktree.ts`: `{ availability: 'valid' | 'missing', identity: { checkoutPath, gitDir, commonDir } | null }`. Omitted legacy data or null means unscanned, not missing. Preserve the last identity on absence. Existing scanned branch/state metadata survives stale ordinary project saves; reconciliation is its writer. Renderer runtime `folderInvalid`, tabs and scan warning/busy state are not persisted here.
 
@@ -42,7 +42,9 @@ Unknown provider ids remain valid stored data. Runtime resolves them through the
 
 `defaultTabs` is the sole connect-time startup source. Its non-empty ordered list contains Terminal, Web, and Agent templates. Canonical Agent rows include `provider` and `sessionId`; the provider must match `agentViews[sessionId]`. Multiple rows may use the same provider, but not the same session. Create/editor drafts may omit sessionId; main materializes a fresh record atomically. Changing a row's provider creates a fresh session, never reuses incompatible context. Connect creates valid templates in order without an implicit fallback. New-project creation materializes one plain Terminal only when the field is omitted.
 
-Worktree creation independently selects an optional Agent provider and Terminal (enabled by default). Child `defaultTabs` contains exactly that selection, Agent first when both are selected. Main allocates fresh Agent identity. Optional create-only `worktreeAgentSourceSessionId` names a View in `parentProjectId`; main requires exactly one new Agent of the same provider and copies the latest persisted source prefs atomically into that new record. Missing/stale/mismatched sources reject creation. The source field is not persisted; parent startup/runtime tabs, session identity and conversation context are not copied. With no source, prefs remain empty. An empty selection is rejected before Git creation; worktree discovery without explicit startup options retains one Terminal. These startup options are creation inputs, not new persisted Project fields.
+Worktree creation independently selects an optional Agent provider and Terminal (enabled by default). Child `defaultTabs` contains exactly that selection, Agent first when both are selected. Main allocates fresh Agent identity. Dialog Create supplies a single-use `worktreeAgentSnapshotId` bound to the parent and originating web contents. Main captures the canonical source prefs before Git creation and retains the snapshot for a save retry until the project commits or Create ends. An omitted model or effort inherits the source field, `null` clears it to the provider default, and a string becomes a pending selection. Pending selections survive reload and are promoted atomically into `prefs` only when the child provider confirms them. Recovery clears only the exact rejected value. Reports received while pending cannot overwrite the selection. Confirmation is internal to main.
+
+Automatic worktree creation uses create-only `worktreeAgentSourceSessionId` and reads the same-provider source at repository add. Both paths copy preferences with a fresh View, leaving the source identity, runtime tabs and conversation context in the parent. An empty initial view selection is rejected before Git creation. Worktree discovery still starts with one Terminal.
 
 ## Main repository
 
@@ -52,7 +54,7 @@ Authoritative source: `src/main/projects/projects-repository.ts`.
 interface MainProjectsRepository {
   getAll(): readonly Project[];
   get(projectId: ProjectId): Project | null;
-  add(input: ProjectCreateInput): Promise<Project>;
+  add(input: ProjectCreateInput, snapshot?: AgentViewConfig): Promise<Project>;
   save(project: Project): Promise<void>;
   mutate(projectId: ProjectId, mutation: ProjectMutation): Promise<ProjectMutationResult>;
   delete(projectId: ProjectId, expectedProjectIds?: readonly ProjectId[]): Promise<ProjectDeleteResult>;
