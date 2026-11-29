@@ -17,6 +17,16 @@ function setup(activeParent?: DelegationDeps['activeParent']) {
   return { service, main, spike, other, deliver, interrupt, start, setViews: (next: DelegationView[]) => { views = next; } };
 }
 describe('Shelf delegation', () => {
+  it('excludes interactive providers and blocks restored relationships before delivery', async () => {
+    const { service, main, spike, deliver, start } = setup();
+    const id = await start(); deliver.mockClear();
+    spike.provider = 'antigravity';
+    expect(service.candidates(main).some(c => c.view.agentViewId === spike.agentViewId)).toBe(false);
+    await expect(service.send(main, id, 'automated followup')).rejects.toThrow('typed in its Shelf tab');
+    expect(deliver).not.toHaveBeenCalled();
+    main.provider = 'antigravity';
+    expect(() => service.candidates(main)).toThrow('typed in its Shelf tab');
+  });
   it('keeps delivery under the parent’s control between workers', async () => {
     const { main, spike, other, service, deliver } = setup(v => v.agentViewId === 'main');
     service.reserve(main, spike, undefined, 'a');
@@ -45,6 +55,17 @@ describe('Shelf delegation', () => {
     expect(() => service.select(spike, spike)).toThrow('same View');
     await start();
     expect(() => service.select(other, spike)).toThrow(D.ERROR.OCCUPIED);
+  });
+  it('keeps disconnected workers selectable while disabling running, assigned and no-Agent targets', () => {
+    const { service, main, spike, other, setViews } = setup();
+    const empty = { ...other, projectId: 'empty', agentViewId: '' };
+    setViews([main, { ...spike, available: false }, { ...other, running: true }, empty]);
+    expect(service.candidates(main).map(c => c.unavailableReason)).toEqual([null, 'Agent View is running', 'No saved Agent View']);
+    service.reserve(main, spike, undefined, 'assigned');
+    expect(service.candidates(main)[0].unavailableReason).toBe(D.ERROR.OCCUPIED);
+    expect(() => service.select(main, spike)).toThrow(D.ERROR.OCCUPIED);
+    expect(() => service.select(main, other)).toThrow('running');
+    expect(() => service.select(main, empty)).toThrow('No saved Agent View');
   });
   it('keeps one result and relation across extraction and subsequent phases; state never leaks result', async () => {
     const { service, main, spike, deliver, start } = setup(); const id = await start();

@@ -1,7 +1,9 @@
 import path from 'node:path';
+import { isInteractiveOnlyProvider } from '@shared/agent-providers';
+import { ANTIGRAVITY } from '@shared/antigravity';
 import { app, ipcMain, type BrowserWindow } from 'electron';
 import { AUTOPILOT as A, developmentGrants, WORKTREE_STARTUP_MESSAGE, type TaskControl, type TaskWorker, type AutopilotSnapshot } from '@shared/autopilot';
-import { DELEGATION, sameAgentView, type DelegationView, type AgentViewRef, type WorktreeHandoff } from '@shared/agent-delegation';
+import { sameAgentView, type DelegationView, type AgentViewRef, type WorktreeHandoff } from '@shared/agent-delegation';
 import { isWorktreeUnavailable, worktreeLabel } from '@shared/worktree';
 import { WORKTREE_MERGE, WorktreeMergeFailure } from '@shared/worktree-merge';
 import { buildWorktreeChildConfig, validateWorktreeAgent, type WorktreeStartupOptions } from '@shared/worktree-child-config';
@@ -80,10 +82,14 @@ export function createAutopilot(deps: Dependencies) {
   async function connect(ref: AgentViewRef) {
     const project = repo().get(ref.projectId);
     if (!project?.agentViews[ref.agentViewId] || isWorktreeUnavailable(project)) throw new Error('Saved worktree Agent is unavailable');
-    if (live(ref)?.available) return;
+    const existing = live(ref);
+    if (existing?.available) return;
+    if (existing?.initError) throw new Error(existing.initError);
     await desktop(A.IPC.OPEN, ref);
     const until = Date.now() + 45_000;
     while (!live(ref)?.available) {
+      const error = live(ref)?.initError;
+      if (error) throw new Error(error);
       if (Date.now() >= until) throw new Error('Agent did not become ready. Check connection or sign-in in Shelf.');
       await new Promise(resolve => setTimeout(resolve, 150));
     }
@@ -98,6 +104,7 @@ export function createAutopilot(deps: Dependencies) {
     return { w, project };
   }
   function bind(parent: DelegationView, child: DelegationView, content: string | undefined, persist: (w: TaskWorker) => unknown) {
+    if (isInteractiveOnlyProvider(parent.provider) || isInteractiveOnlyProvider(child.provider)) throw new Error(ANTIGRAVITY.inputError);
     if (tasks().worker(child) || deps.service.hasIncoming(child) || child.running) throw new Error('Worker already assigned or running');
     const id = crypto.randomUUID();
     const worker = { projectId: child.projectId, agentViewId: child.agentViewId, delegationId: id, label: child.projectName };
@@ -141,28 +148,39 @@ export function createAutopilot(deps: Dependencies) {
     }));
     return { grants: tasks().permissions(caller), projectAutoCreate: repo().get(caller.projectId)?.autopilotCreateWorktrees === true, tasks: owned };
   }
-  function candidates(caller: AgentViewRef, taskId: string) {
-    tasks().require(taskId, caller);
+  function candidates(caller: AgentViewRef, taskId?: string) {
+    const parent = repo().get(caller.projectId);
+    if (!parent || parent.parentProjectId || !parent.agentViews[caller.agentViewId]) throw new Error('Expected a saved parent Agent');
+    if (taskId) tasks().require(taskId, caller);
     return deps.service.candidates(caller).filter(c => repo().get(c.view.projectId)?.parentProjectId === caller.projectId)
       .map(({ view, unavailableReason }) => ({ projectId: view.projectId, agentViewId: view.agentViewId, name: view.projectName,
         displayName: view.displayName, available: view.available, unavailableReason }));
   }
-  async function attach(caller: DelegationView, taskId: string, ref: AgentViewRef, content: string, active: () => boolean) {
+  function needsConsent(caller: AgentViewRef, taskId: string | undefined, ref: AgentViewRef) {
+    return !taskId || !tasks().permissions(caller).attach || tasks().needsSelection(ref);
+  }
+  async function attach(caller: DelegationView, taskId: string | undefined, ref: AgentViewRef, content: string, active: () => boolean) {
+    const selected = deps.service.consumeSelection(caller, ref);
     const check = () => {
       if (!active()) throw new Error('Parent channel closed');
-      tasks().require(taskId, caller, 'attach');
+      if (taskId) tasks().require(taskId, caller);
+      if (needsConsent(caller, taskId, ref) && !selected) throw new Error('Select this worker in Shelf to authorize this Autopilot takeover');
       const candidate = candidates(caller, taskId).find(c => sameAgentView(c, ref));
       if (!candidate || candidate.unavailableReason) throw new Error(candidate?.unavailableReason ?? 'Worker is outside this project');
     };
     check();
-    const selected = deps.service.consumeSelection(caller, ref);
-    if (tasks().needsSelection(ref) && !selected) throw new Error(`This delegation ended. Use ${DELEGATION.TOOL.SELECT} to confirm a new takeover of this worker, then attach it.`);
     await inspectWorktreeSource(ref.projectId);
-    await connect(ref);
     check();
-    const worker = live(ref)!;
-    const id = bind(caller, worker, content, w => tasks().add(taskId, w, selected));
-    await deps.service.ready(worker);
+    const project = repo().get(ref.projectId)!;
+    const worker = viewFor(project, ref.agentViewId);
+    const id = bind(caller, worker, content, w => taskId ? tasks().add(taskId, w, selected)
+      : tasks().create(caller, content.slice(0, 120), developmentGrants(), w, selected));
+    try {
+      await connect(ref);
+      await deps.service.ready(live(ref)!);
+    } catch (error) {
+      deps.service.initFailure(ref, error instanceof Error ? error.message : String(error));
+    }
     return deps.service.status(caller, id)[0];
   }
   async function create(caller: DelegationView, taskId: string, branch: string, content: string, notes: string[], active: () => boolean) {
@@ -257,10 +275,12 @@ export function createAutopilot(deps: Dependencies) {
       await connect(task.parent);
       const parent = live(task.parent);
       if (!parent?.available) throw new Error('Parent Agent is unavailable');
+      if (isInteractiveOnlyProvider(parent.provider)) throw new Error(ANTIGRAVITY.inputError);
       if (tasks().list().find(t => t.id === task.id)?.active) throw new Error('Task is already active');
       for (const w of tasks().get(task.id).workers) {
         const project = repo().get(w.projectId);
-        if (project?.agentViews[w.agentViewId] && project.parentProjectId === parent.projectId) {
+        const view = project?.agentViews[w.agentViewId];
+        if (view && project?.parentProjectId === parent.projectId && !isInteractiveOnlyProvider(view.provider)) {
           deps.service.restore(parent, viewFor(project, w.agentViewId), w.delegationId, w.workIds);
         }
       }
@@ -292,11 +312,12 @@ export function createAutopilot(deps: Dependencies) {
       const id = project?.defaultTabs.find(t => t.kind === 'agent')?.sessionId;
       if (!project?.parentProjectId || !id || !project.agentViews[id]) throw new Error('Invalid startup Agent');
       const view = viewFor(project, id);
+      if (isInteractiveOnlyProvider(view.provider)) throw new Error(ANTIGRAVITY.inputError);
       startups.set(startupKey(view), { text: compose(instruction, paths) });
       await ready(view);
     });
   }
-  return { register, ready, publish, closed, list, catalog, candidates, connect, attach, create, integrate, handoff,
+  return { register, ready, publish, closed, list, catalog, candidates, connect, needsConsent, attach, create, integrate, handoff,
     activeParent: (parent: AgentViewRef): boolean => store?.list().some(t => t.active && sameAgentView(t.parent, parent)) ?? false,
     authorizeWorker(caller: AgentViewRef, worker: AgentViewRef, id: string) {
       const task = tasks().worker(worker);

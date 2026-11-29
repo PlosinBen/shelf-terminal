@@ -178,12 +178,22 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
         const currentTurn = !!activeThreadId && !!activeTurnId
           && payload?.threadId === activeThreadId && payload.turnId === activeTurnId;
         if (method === 'error') {
-          if (!currentTurn || payload?.willRetry !== true || !activeSend) return;
+          const willRetry = typeof payload?.willRetry === 'boolean' ? payload.willRetry : null;
+          const trace = {
+            threadId: stringValue(payload?.threadId) ?? null,
+            turnId: stringValue(payload?.turnId) ?? null,
+            activeThreadId, activeTurnId, willRetry, hasOutput: !!activeSend,
+          };
+          if (!currentTurn || !willRetry || !activeSend) {
+            serverLog('debug', 'codex-app-server', 'retry notification skipped', trace);
+            return;
+          }
           const error = asRecord(payload.error);
           const attempt = /\b(?:reconnecting|retrying)\s*(?:\.\.\.|…)?\s*\(?([0-9]{1,3})\s*\/\s*([0-9]{1,3})\b/i.exec(stringValue(error?.message) ?? '');
           const reason = isRateLimitError(error) ? 'Rate limited · retrying' : 'Retrying request';
           retryPending = true;
           activeSend({ type: 'status', runningDetail: reason + (attempt ? ` (${attempt[1]}/${attempt[2]})` : '') });
+          serverLog('debug', 'codex-app-server', 'retry notification forwarded', trace);
           return;
         }
         if (retryPending && currentTurn && (method.startsWith('item/') || method === CODEX_PLAN_UPDATED)) {

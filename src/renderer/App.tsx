@@ -801,12 +801,11 @@ export function App() {
       refresh: () => projectCoordinator.refresh(),
       status: (tabId, state, error, recovery) => setInitStatus(tabId, state, error ?? null, null, recovery),
       restart: (tabId, tab, project) => {
-        emitAgent('agent:destroy', { tabId });
         setCapabilities(tabId, null);
         emitAgent('agent:init', {
           tabId, cwd: project.cwd, connection: project.connection,
           provider: tab.provider, sessionId: tab.sessionId,
-          opts: { intent: project.agentViews[tab.sessionId]?.prefs, projectId: project.id },
+          opts: { projectId: project.id, retry: true },
         });
       },
     });

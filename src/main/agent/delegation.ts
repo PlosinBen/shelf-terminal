@@ -1,4 +1,6 @@
 import { AGENT_INPUT_SOURCE, createAgentInputMessage, type AgentInputMessage } from '@shared/agent-input';
+import { isInteractiveOnlyProvider } from '@shared/agent-providers';
+import { ANTIGRAVITY } from '@shared/antigravity';
 import { WORK_INTERRUPT, type WorkInterruptResult } from '@shared/agent-queue-cancel';
 import {
   DELEGATION as D, sameAgentView, type AgentViewRef, type DelegationView,
@@ -39,6 +41,7 @@ export function createDelegationService(deps: DelegationDeps) {
   const live = (ref: AgentViewRef) => {
     const view = deps.views().find(v => sameAgentView(v, ref));
     if (!view) throw new Error('Agent View is no longer open');
+    if (isInteractiveOnlyProvider(view.provider)) throw new Error(ANTIGRAVITY.inputError);
     return view;
   };
   const get = (id: string) => {
@@ -262,11 +265,12 @@ export function createDelegationService(deps: DelegationDeps) {
     snapshots: () => [...entries.values()].map(snapshot),
     candidates(caller: AgentViewRef) {
       live(caller);
-      return (deps.catalog?.() ?? deps.views()).filter(v => v.worktree && !sameAgentView(v, caller)).map(view => ({
+      return (deps.catalog?.() ?? deps.views()).filter(v => v.worktree && !isInteractiveOnlyProvider(v.provider) && !sameAgentView(v, caller)).map(view => ({
         view, unavailableReason: !view.agentViewId ? 'No saved Agent View' : deps.closing?.(view) ? 'Worktree is closing' : incoming(view) || deps.occupied?.(view)
           ? D.ERROR.OCCUPIED : view.running ? 'Agent View is running' : null,
       }));
     },
+    clearSelection(caller: AgentViewRef) { selections.delete(key(caller)); },
     select(caller: AgentViewRef, target: AgentViewRef) {
       const option = this.candidates(caller).find(c => sameAgentView(c.view, target));
       if (!option || option.unavailableReason) throw new Error(option?.unavailableReason ?? 'Invalid worktree or same View');

@@ -342,8 +342,11 @@ Emitted outside any execution. Some are one-shot RPC responses keyed `<type>:<re
 | `log` | `level: error\|warn\|info\|debug; tag; msg` | diagnostic → main's `@shared/logger` at `level` (main applies the filter). See below. |
 | `context_patch` | `patch: Partial<PersistedContext>` | intercepted by the execution process's context wrapper, NOT forwarded to main; may arrive through an execution send or the bound session sink during capability discovery |
 | `worktree_prefs_result` | `requestId; options: WorktreePrefsOptions` | returns the model and effort results of `query_worktree_prefs` from a disposable executor |
+| `auth_required` without `executionId` | `provider` | routes session-level auth loss to the owning View, including Antigravity after Stop retires its ACP connection |
 
 `query_worktree_prefs` carries the provider, app id, parent cwd and draft choices. Each field returns its own options or reason for unavailability. Closing that executor aborts provider preparation. For the real child, `get_capabilities` carries effective intent plus the pending explicit model and effort. Main matches the returned current selections and persists them before sending `accept_worktree_prefs` with the initialization request id. The executor defers its provider context patches until that acceptance.
+
+Preview runs on the saved project's connector and environment. The dispatcher opens a fresh session ID at the preview cwd. The direct connector starts the executor at that cwd as well as carrying it in the wire message.
 
 ### Process memory acquisition — `get_memory_usage` / `memory_usage`
 

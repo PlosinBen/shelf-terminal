@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   CLAUDE_PROVIDER,
+  ANTIGRAVITY_PROVIDER,
   CODEX_PROVIDER,
   COPILOT_PROVIDER,
   FAKE_PROVIDER,
@@ -20,6 +21,7 @@ function backend(name: string): ServerBackend & { name: string } {
 
 function factories(): Record<AgentProvider, BackendFactory> {
   return {
+    [ANTIGRAVITY_PROVIDER]: () => backend(ANTIGRAVITY_PROVIDER),
     [CLAUDE_PROVIDER]: () => backend(CLAUDE_PROVIDER),
     [COPILOT_PROVIDER]: () => backend(COPILOT_PROVIDER),
     [CODEX_PROVIDER]: () => backend(CODEX_PROVIDER),

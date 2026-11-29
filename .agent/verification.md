@@ -25,6 +25,12 @@ title: Shelf — 驗證能力與執行入口
 
 ## 能力與入口
 
+Antigravity 的動態設定 fixture 另限制預設 model 只有 low，model setter 回傳完整 snapshot 後才提供 high。Unit 覆蓋 new/resume/load/reconnect 與 configure 的成功／仍不支援分支；renderer 用既有設定選單驗證選項隨 model 變更，並在 load 恢復預設後重套保存的 model/high。這些測試不代表真實 CLI 模型選項已確認。
+
+Antigravity review 回歸另涵蓋 delayed initialize/auth/session ownership、appId 變更拒絕、new/resume/load/reconnect 首 prompt 前確認偏好、setter未確認／mode timeout、不支援saved-pref recovery、cancelled/end_turn/timeout 的停止結果、遲到輸出隔離及同 ID 恢復。Renderer fixture 用既有狀態列選 model/effort/mode、確認 canonical prefs，並在停止後讓測試 server 恢復預設值，以後續 prompt 的有效設定驗證重套用；不等於官方 CLI 的模型／mode 實測。
+
+Antigravity：`agent-server/providers/antigravity/index.test.ts` 驗證 initialize-only、personal-only authenticate、取消／重試、恢復與工具授權；`src/main/agent/{antigravity-runtime,provider-input-policy}.test.ts` 驗證完整性及可信入口。`npm run test:e2e -- e2e/antigravity-provider.spec.ts` 經實際 adapter／ACP SDK fixture 驗證登入 gate、人工串流、停止及工具允許／拒絕，不啟動官方 CLI 或模型。初版 runtime 只支援 local macOS arm64；真人帳號、keyring 沿用、session、新／舊對話及計費需另外由使用者操作驗證，不能由 fixture 結果推定。
+
 共用紀錄的 scope、持久化、短 ID 碰撞與舊版本相容性由 `src/main/records/repository.test.ts` 驗證。MCP 註冊及回執見 `agent-server/shelf-tool-contract.test.ts`。執行 `npm run test:e2e -- e2e/app-tool.spec.ts --grep 'agent board'` 可驗證 fake provider 經 main 讀寫、新舊 ID 查詢及 Notes／Agent Board 的來源分流。Provider adapter 的安靜呈現由各自的 translator 測試覆蓋。Copilot 的 MCP title 和 terminal status 可用原生 ACP CLI、loopback 模擬推論及 MCP 成功／錯誤 fixture 核對。這些證據不涵蓋真實模型服務。
 
 Shelf 內建 HTTP MCP 的工具探索可從 main debug log 的 `[shelf-mcp] Discovery response` 查證。以時間和 `endpointId` 對照 `initialize`、`tools/list` 的 HTTP 狀態與實際回應的 `toolNames`；授權失敗另記 `Unauthorized request`。這只能證明 Shelf 端回傳了哪些工具。Copilot 模型端的搜尋結果要另外對照該 session 的 `tool_search_output`。
@@ -155,7 +161,7 @@ Debug tag `copilot-completion` 依序觀察原始 ACP tool identity、gate obser
 3. 製造無法 fast-forward 的情況，觀察 parent 是否交回該 child 修正並重驗，再依目前的 merge 與回收授權整合。解除最後一個 child 後，確認仍可在原 parent 討論並交辦新工作。
 4. 帶著有效委派重啟 Shelf，手動接續後確認原 parent 先查詢 child 現況，再決定下一步。
 
-`src/main/agent/delegation.test.ts` 涵蓋重複 ready、送達不明、暫停、回報與派工的對應，以及結束後的晚到回報。`src/main/agent/app-tool.test.ts` 驗證 Shelf 在呼叫 Git 前拒絕代管中 child 的直接 merge。`e2e/agent-delegation.spec.ts` 涵蓋原有人工收件流程。
+`src/main/agent/delegation.test.ts` 涵蓋重複 ready、送達不明、暫停、回報與派工的對應、結束後的晚到回報及舊結果槽相容收尾。`src/main/agent/app-tool.test.ts` 驗證 Shelf 在呼叫 Git 前拒絕代管中 child 的直接 merge。`autopilot.test.ts` 與 `delegation-runtime.test.ts` 驗證無 task 接管、一次性指定 worker 授權、跨專案拒絕與重新驗證。`e2e/agent-delegation.spec.ts` 涵蓋既有 worker 接管、取消、斷線接管、報告提醒與 parent pause、介入、release 後重接、重啟及關閉收尾。
 
 `src/main/agent/autopilot-tasks.test.ts` 涵蓋授權寫入、重新接管與重啟後的狀態。`src/main/agent/autopilot.test.ts` 涵蓋目前無法使用的 checkout 在候選清單中的呈現、新 checkout 的 note 搬移失敗，以及獨立啟動時多份 note 的內容與送達不明後的防重送。
 
@@ -164,3 +170,5 @@ Debug tag `copilot-completion` 依序觀察原始 ACP tool identity、gate obser
 `e2e/worktree-manual-create.spec.ts` 以暫存 Git repository 與 fake provider 驗證任務內直接建立第二個 worker、結束後由使用者重新確認接管、重連既有 View、拒絕 non-ff、修正後整合，以及取得獨立授權後回收。重啟案例驗證任務面板能呈現授權保存錯誤，手動接續原 parent 後由 parent 主動向 child 派送新訊息。獨立建立案例涵蓋 Settings 的啟動預設與單次 Create 覆寫。
 
 同一 spec 的 Create prefs 案例涵蓋 model/effort 相依、部分欄位查詢失敗、provider 在 child cwd 確認後才收到 startup、套用拒絕後由使用者清除選項，以及 Autopilot 未登入回報與登入後首任務放行。可與 `e2e/agent-init-gate.spec.ts`、`e2e/agent-delegation.spec.ts` 一起執行。三個入口都略過共用 home project fixture。Provider adapter 單元測試驗證 Codex app-server 分頁與初始化、Claude 設定讀回及 Copilot ACP 相依選項。真人帳號的 catalog、服務授權和遠端平台需用各自 connector 與使用者登入驗證。
+
+Create prefs 使用 fake provider 與隔離 checkout 驗證 unavailable 欄位清除來源覆寫、明確選值經登入後確認，以及重試初始化保留委派並合併重複錯誤。Antigravity spec 經 ACP fixture 驗證停止退休連線後需再按 Log in，Create spec 另驗證 unavailable 與啟動選單排除。Copilot ACP fixture 驗證有 close capability 時等待 `session/close` 回應。SSH／Docker／WSL direct connector fixture 確認程序與 wire 的目標 cwd、取消、逾時及晚到回覆，dispatcher fixture 驗證不同 session ID 與來源 View 隔離。這些案例各用測試 transport 或 provider，真人服務、遠端環境和原生 history 清理需另驗。

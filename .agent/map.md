@@ -27,7 +27,7 @@ title: shelf-terminal — Intent → File Index
 | Skills 變更後處理（統一 pipeline） | `skills-sync.ts` | `onSkillsChanged()`：任何 skill mutation 後的單一出口（re-project + subscribers + 通知 renderer） |
 | App-tool bridge（main 端 dispatcher） | `agent/app-tool.ts` | `handleAppTool(op,args)` 把 agent-server 的 `app_tool` 請求轉成 client-owned 資源動作的純 dispatcher |
 | 共用紀錄（Notes／Agent Board／MCP） | `records/repository.ts` + `records/record-codec.ts` | 共用紀錄、版本轉換與 ID 查詢，處理 Project 和 App 可見範圍 |
-| Worktree Agent 委派 | `agent/delegation.ts` + `agent/delegation-runtime.ts` | 記憶體關係／角色授權與桌面選擇往返 |
+| Worktree Agent 委派 | `agent/delegation.ts` + `agent/delegation-runtime.ts` | 共用關係／角色授權、Autopilot 指定 worker 桌面授權與舊結果槽相容 |
 | Agent 共通訊息提交 | `agent/message-sender.ts` | queue 接收確認、具型別錯誤、晚到對帳與 projection 策略 |
 | Autopilot 任務與授權 | `agent/autopilot.ts`、`agent/autopilot-tasks.ts`、`worktree/autopilot-close.ts` | 綁定、授權與跨重啟保存、背景啟動及已整合 worktree 回收 |
 | 委派共享契約 | `../shared/agent-delegation.ts` | 工具／operation／IPC／action 常數與 View、snapshot、receipt 型別 |
@@ -154,6 +154,8 @@ title: shelf-terminal — Intent → File Index
 | Claude 檔案結果 | `providers/claude/file-result.ts` | 驗證結構化 Write／Edit 結果、操作標題與 patch 轉換，異常交 caller 診斷 |
 | Claude 設定套用測試 | `providers/claude/config-apply.test.ts` | live SDK control、effort rebuild／resume、拒絕不回報成功與 init bypass 驗證 |
 | Copilot provider (ACP) | `providers/copilot/index.ts` | `createCopilotBackend`：spawn `copilot --acp`、管理 restore/native config/login，並以 session replacement 實作 `/clear` |
+| Antigravity 互動 provider | `providers/antigravity/{index,runtime}.ts` | pinned `agy acp`、personal authenticate gate、CLI-owned credentials、session／permission／cancel；僅 local macOS arm64 |
+| Antigravity 協定測試 | `providers/antigravity/{index.test,test-agent}.ts` | 真實 ACP SDK fixture；renderer fixture 不連 CLI／帳號／模型 |
 | Copilot completion diagnostics | `providers/copilot/completion-diagnostics.ts` | 最小化 ACP 工具識別摘要，配合 Autopilot gate 診斷，避免記錄命令與結果全文 |
 | Copilot shell 結果顯示 | `providers/copilot/command-output.ts` | 依結構化 shellId 與 completed 狀態辨識精確成功尾註，保留其他原始輸出 |
 | Copilot app command 驗證 | `providers/copilot/skill-invocation.ts` | native source discovery、session payload snapshot、純文字 native slash dispatch 與 command 附件拒絕（skills#18） |

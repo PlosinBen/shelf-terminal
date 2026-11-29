@@ -307,6 +307,12 @@ describe('Codex official app-server backend lifecycle', () => {
         { type: 'status', runningDetail: 'Rate limited · retrying (1/5)' },
         { type: 'status', runningDetail: null },
       ]);
+      const retryLogs = serverLogs.map(log => log.msg).filter(msg => msg.startsWith('retry notification'));
+      expect(retryLogs).toEqual([
+        expect.stringContaining('skipped {"threadId":"thread-1","turnId":"older"'),
+        expect.stringContaining('"willRetry":false'),
+        expect.stringContaining('forwarded {"threadId":"thread-1","turnId":"turn-1"'),
+      ]);
     } finally { backend.dispose(); }
   });
 

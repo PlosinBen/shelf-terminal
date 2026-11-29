@@ -16,7 +16,10 @@ import { createCodexBackend } from './providers/codex';
 // `copilot` is driven by the ACP backend (the native SDK backend was deleted at
 // cutover — recoverable from git history at the pre-cutover commit).
 import { createCopilotBackend } from './providers/copilot';
+import { createAntigravityBackend } from './providers/antigravity';
+import { ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
 import { createCopilotUsageTestBackend } from './providers/copilot/test-agent';
+import { createAntigravityTestBackend } from './providers/antigravity/test-agent';
 import { FAKE_TEST_ENV } from './providers/fake/test-env';
 import { createFakeBackend } from './providers/fake';
 import { deleteContext, cleanupOldContexts } from './context-store';
@@ -280,6 +283,7 @@ const shelfMcpLifecycle = createShelfMcpLifecycle({
 });
 
 const BACKEND_FACTORIES = {
+  [ANTIGRAVITY_PROVIDER]: createAntigravityBackend,
   [CLAUDE_PROVIDER]: createClaudeBackend,
   [COPILOT_PROVIDER]: () => createCopilotBackend({ getShelfMcp: shelfMcpLifecycle.getEndpoint }),
   [CODEX_PROVIDER]: () => createCodexBackend({ getShelfMcp: shelfMcpLifecycle.getEndpoint }),
@@ -291,9 +295,10 @@ const backendRegistry = createBackendRegistry(
   TEST_MODE,
   (provider) => provider === COPILOT_PROVIDER && process.env[FAKE_TEST_ENV.COPILOT_USAGE] === '1'
     ? createCopilotUsageTestBackend()
-    : createFakeBackend(provider),
+    : provider === ANTIGRAVITY_PROVIDER ? createAntigravityTestBackend() : createFakeBackend(provider),
 );
 const worktreePreparation = new AbortController();
+let worktreePreferenceLookup: Promise<void> | undefined;
 let pendingWorktreeContext: { requestId: string; accept(): void } | undefined;
 
 function getBackend(provider: Provider): ServerBackend {
@@ -557,7 +562,7 @@ rl.on('line', (line) => {
       break;
     case WORKTREE_PREFS_RPC.QUERY: {
       const provider = msg.provider ?? CLAUDE_PROVIDER;
-      void (async () => {
+      worktreePreferenceLookup = (async () => {
         let options;
         try {
           const backend = backendRegistry.get(provider);
@@ -752,6 +757,11 @@ async function shutdown(): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
   worktreePreparation.abort();
+  if (worktreePreferenceLookup) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([worktreePreferenceLookup, new Promise<void>(resolve => { timer = setTimeout(resolve, 1200); })])
+      .finally(() => clearTimeout(timer));
+  }
   closeSharedShelfMcp();
   await performShutdown({
     backends: backendRegistry.values(),

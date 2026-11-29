@@ -33,7 +33,7 @@ export const DELEGATION = {
 export interface AgentViewRef { projectId: string; agentViewId: string }
 export interface DelegationView extends AgentViewRef {
   tabId: string; displayName: string; projectName: string; cwd: string; provider: string;
-  worktree: boolean; available: boolean; running?: boolean;
+  worktree: boolean; available: boolean; running?: boolean; initError?: string;
 }
 export type DeliveryReceipt = {
   state: typeof DELEGATION.DELIVERY[keyof typeof DELEGATION.DELIVERY]; error?: string;

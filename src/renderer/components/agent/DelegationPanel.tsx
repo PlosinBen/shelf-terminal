@@ -52,12 +52,12 @@ export function DelegationTargetPicker() {
   if (!request) return null;
   const choose = (target: typeof request.caller | null) => emitAgent(D.EVENT.SELECT, { requestId: request.requestId, target });
   return <div className="web-perm-overlay"><div className="delegation-picker" role="dialog" aria-modal="true" aria-label="Select delegated Agent">
-    <div className="settings-header">Select worktree Agent</div>
+    <div className="settings-header">Authorize Autopilot worker</div>
     <div className="delegation-picker-body">
       <div className="delegation-requester">
         <span>Requested by:</span> {request.caller.projectName} / {request.caller.displayName}
       </div>
-      <p className="delegation-picker-note">Selecting an Agent allows repeated delegation until stopped.</p>
+      <p className="delegation-picker-note">Authorize this worker for Autopilot assignments and automatic reports until released. Other worker, merge and cleanup permissions stay unchanged.</p>
       <div className="delegation-targets">
         {request.candidates.length === 0 && <p className="delegation-picker-empty">No worktree projects are registered.</p>}
         {request.candidates.map(({ view, unavailableReason }) => <button className="delegation-target" key={JSON.stringify([view.projectId, view.agentViewId])} disabled={!!unavailableReason} onClick={() => choose(view)}>

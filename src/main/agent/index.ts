@@ -15,7 +15,8 @@ import { IPC } from '@shared/ipc-channels';
 import { SHELF_MCP } from '@shared/shelf-mcp';
 import { log } from '@shared/logger';
 import { formatTabLogId } from '@shared/tab-id';
-import { providerLabel } from '@shared/agent-providers';
+import { isInteractiveOnlyProvider, providerLabel } from '@shared/agent-providers';
+import { assertProviderInput } from './provider-input-policy';
 import type { AgentPrefs, Connection, AgentProvider } from '@shared/types';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage, validateAgentInputRequest, type AgentInputMessage, type AgentInputRequest } from '@shared/agent-input';
 import type { AgentSessionState, AgentEvent, AgentBackend, PermissionResult, ProviderCapabilities } from './types';
@@ -54,6 +55,7 @@ import { PROJECT_MUTATION } from '@shared/project-mutations';
 
 interface SessionInstance {
   capabilities?: ProviderCapabilities;
+  initError?: string;
   displayName: string;
   ready: boolean;
   connectionDead?: boolean;
@@ -87,10 +89,18 @@ interface SessionInstance {
 }
 
 const sessions = new Map<string, SessionInstance>();
+const CHILD_AUTH_REQUIRED = 'Child Agent requires authentication';
+function setInitializationFailure(session: SessionInstance, reason?: string) {
+  session.initError = reason;
+  if (!reason) return;
+  session.ready = false;
+  if (session.projectId) delegations.initFailure({ projectId: session.projectId, agentViewId: session.sessionId }, reason);
+}
 const skillInvocations = createSkillInvocationRegistry<SessionInstance>(skillsCollectionDir);
 const messageSender = createMessageSender({
   target: (tabId) => sessions.get(tabId),
-  execute: async (session, message, written, selection) => {
+  execute: async (session, message, written, selection, interactive) => {
+    assertProviderInput(session.provider, interactive);
     const native = new Set([...SKILL_COMMAND_RESERVED_ALIASES, ...(session.capabilities?.slashCommands.map(command => command.name) ?? [])]);
     let invocation: import('@shared/skill-invocation').SkillInvocation | undefined;
     let submitted = false;
@@ -101,6 +111,7 @@ const messageSender = createMessageSender({
       invocation = await skillInvocations.prepare(session, message, native, selection);
       if (invocation && (!session.ready || !session.capabilities?.appSkillCommands?.available)) throw new SkillCommandFailure(SKILL_COMMAND_ERROR.UNAVAILABLE, 'Native app skill invocation is not verified for this session');
       if (sessions.get(session.tabId) !== session) throw new Error('Target Agent View changed before dispatch');
+      assertProviderInput(session.provider, interactive);
       const result = await executeMessage(session.tabId, session, { inputMessage: message, invocation }, message.msgId, () => { submitted = true; written(); });
       if (!submitted && invocation) preserveRejectedInput();
       return result;
@@ -118,6 +129,7 @@ function delegationViews(): DelegationView[] {
     return [{ projectId: project.id, agentViewId: session.sessionId, tabId: session.tabId,
       displayName: session.displayName, projectName: project.parentProjectId ? worktreeLabel(project) : project.name, cwd: project.cwd, provider: session.provider,
       worktree: !!project.parentProjectId && !isWorktreeUnavailable(project),
+      initError: session.initError,
       running: session.queueBusy || session.activeExecutions > 0 || session.serverExecutions > 0, available: session.ready && !session.connectionDead && !isWorktreeUnavailable(project) }];
   });
 }
@@ -250,6 +262,9 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
   const preferenceQueries = new WeakMap<Electron.WebContents, { requestId: string; abort: AbortController }>();
   ipcMain.handle(IPC.WORKTREE_PREFS_QUERY, async ({ sender }, request: WorktreePrefsQuery) => {
     const project = getProjectsRepository().get(request.projectId);
+    if (project && !project.parentProjectId && isInteractiveOnlyProvider(request.provider)) {
+      return unavailableWorktreePrefs('This provider offers preferences only in its interactive Agent View.');
+    }
     const provider = validateWorktreeAgent(request.provider, import.meta.env.DEV);
     if (!project || project.parentProjectId || !provider || typeof request.requestId !== 'string') throw new Error('Invalid worktree preference query');
     const draft = readWorktreePrefsDraft(request.draft);
@@ -445,7 +460,7 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
       try { delegations.assertUserInput(payload.tabId); delegations.pauseReports(payload.tabId); }
       catch (error) { log.warn('agent', String(error)); return submissionFailed(E.FORBIDDEN, String(error)); }
     }
-    if (checked.message.inputMessage) return messageSender.submit(payload.tabId, checked.message.inputMessage, { commandSelection: checked.message.commandSelection });
+    if (checked.message.inputMessage) return messageSender.submit(payload.tabId, checked.message.inputMessage, { commandSelection: checked.message.commandSelection, interactive: true });
     // Config control is not a message submission: preserve its existing FIFO
     // and completion return until the separate session-control feature lands.
     const session = sessions.get(payload.tabId);
@@ -559,7 +574,10 @@ async function startSession(
   const project = projectId ? getProjectsRepository().get(projectId) : null;
   validateViewBinding(project, sessionId, provider, tabId, sessions.values());
   if (!project || !sessionId || !sameProjectTarget(project, { cwd, connection })) throw new Error(`Agent Project target mismatch projectId=${projectId}`);
-  if (sessions.has(tabId)) {
+  const previous = sessions.get(tabId);
+  if (previous && opts?.retry === true && (!previous.ready || previous.connectionDead)) {
+    destroySession(tabId, true);
+  } else if (previous) {
     log.debug('agent', `[agent:${formatTabLogId(tabId)}] init ignored: session already live`);
     return true;
   }
@@ -674,16 +692,16 @@ async function startSession(
       onFailure: error => {
         const current = sessions.get(tabId);
         if (!current || current.backend !== backend) return;
-        current.ready = false;
-        if (projectId) delegations.initFailure({ projectId, agentViewId: sessionId }, String(error));
-        send(IPC.AGENT_INIT_STATUS, tabId, { state: 'failed', reason: error instanceof Error ? error.message : String(error), recovery: recoveryFromError(error) });
+        const reason = error instanceof Error ? error.message : String(error);
+        setInitializationFailure(current, reason);
+        send(IPC.AGENT_INIT_STATUS, tabId, { state: 'failed', reason, recovery: recoveryFromError(error) });
         publishDelegations();
       },
       onReady: () => {
         const current = sessions.get(tabId);
         if (!current || current.backend !== backend) return;
         current.ready = !current.capabilities?.authRequired;
-        if (!current.ready && projectId) delegations.initFailure({ projectId, agentViewId: sessionId }, 'Child Agent requires authentication');
+        setInitializationFailure(current, current.ready ? undefined : CHILD_AUTH_REQUIRED);
         send(IPC.AGENT_INIT_STATUS, tabId, { state: 'ready' });
         publishDelegations();
         dispatchWorktreeHandoff(tabId);
@@ -694,7 +712,7 @@ async function startSession(
 
   const session: SessionInstance = {
     ready: false,
-    displayName: typeof opts?.displayName === 'string' && opts.displayName.trim() ? opts.displayName : providerLabel(provider),
+    displayName: typeof opts?.displayName === 'string' && opts.displayName.trim() ? opts.displayName : previous?.displayName ?? providerLabel(provider),
     tabId,
     sessionId,
     projectId,
@@ -732,9 +750,10 @@ async function startSession(
       // chat underneath is harmless while AuthPane covers the pane).
       session.capabilities = caps;
       send(IPC.AGENT_CAPABILITIES, tabId, caps);
-      session.ready = !caps.authRequired; publishDelegations(); dispatchWorktreeHandoff(tabId);
+      session.ready = !caps.authRequired;
+      setInitializationFailure(session, caps.authRequired ? CHILD_AUTH_REQUIRED : undefined);
+      publishDelegations(); dispatchWorktreeHandoff(tabId);
       if (caps.authRequired) {
-        if (projectId) delegations.initFailure({ projectId, agentViewId: sessionId }, 'Child Agent requires authentication');
         send(IPC.AGENT_AUTH_REQUIRED, tabId, providerLabel(provider));
       }
       send(IPC.AGENT_INIT_STATUS, tabId, { state: 'ready' });
@@ -742,7 +761,7 @@ async function startSession(
       if (sessions.get(tabId) !== session) { log.debug('agent', `ignored stale init error tabId=${tabId} sessionId=${sessionId}`); return; }
       log.error('agent', `${tag} capabilities error: ${err.message}`);
       log.flushTrace('agent', `${tag} init failed`);
-      if (projectId) delegations.initFailure({ projectId, agentViewId: sessionId }, String(err));
+      setInitializationFailure(session, err?.message ?? String(err));
       publishDelegations();
       send(IPC.AGENT_INIT_STATUS, tabId, { state: 'failed', reason: err.message, recovery: recoveryFromError(err) });
     });
@@ -890,8 +909,7 @@ async function reinitAfterLogin(tabId: string): Promise<void> {
     if (sessions.get(tabId) !== session) return;
     const reason = err?.message ?? String(err);
     log.error('agent', `${tag} post-login re-init failed: ${reason}`);
-    session.ready = false;
-    if (session.projectId) delegations.initFailure({ projectId: session.projectId, agentViewId: session.sessionId }, reason);
+    setInitializationFailure(session, reason);
     publishDelegations();
     send(IPC.AGENT_INIT_STATUS, tabId, { state: 'failed', reason, recovery: recoveryFromError(err) });
   }
@@ -913,9 +931,7 @@ function applyPostAuthResult(
   if (current !== session) return false;
   current.ready = !caps.authRequired;
   current.capabilities = caps;
-  if (caps.authRequired && session.projectId) {
-    delegations.initFailure({ projectId: session.projectId, agentViewId: session.sessionId }, 'Child Agent requires authentication');
-  }
+  setInitializationFailure(current, caps.authRequired ? CHILD_AUTH_REQUIRED : undefined);
   publishDelegations(); dispatchWorktreeHandoff(tabId);
   send(IPC.AGENT_CAPABILITIES, tabId, caps);
   if (caps.authRequired) send(IPC.AGENT_AUTH_REQUIRED, tabId, providerLabel(session.provider));
@@ -958,7 +974,7 @@ function dispatchEvent(tabId: string, event: AgentEvent) {
       });
       break;
     case 'auth_required':
-      { const current = sessions.get(tabId); if (current) current.ready = false; publishDelegations(); }
+      { const current = sessions.get(tabId); if (current) setInitializationFailure(current, CHILD_AUTH_REQUIRED); publishDelegations(); }
       send(IPC.AGENT_AUTH_REQUIRED, tabId, event.provider);
       break;
     case 'auth_login_prompt':
@@ -1016,10 +1032,10 @@ async function stopSession(tabId: string): Promise<boolean> {
   return true;
 }
 
-async function destroySession(tabId: string): Promise<boolean> {
+function destroySession(tabId: string, retry = false): boolean {
   const session = sessions.get(tabId);
   if (!session) return false;
-  if (!delegations.prepareClose([tabId])) throw new Error(D.ERROR.DISCARD);
+  if (!retry && !delegations.prepareClose([tabId])) throw new Error(D.ERROR.DISCARD);
   cancelDelegationPickers([tabId]);
   idleTracker.forget(tabId);
   session.backend.dispose();

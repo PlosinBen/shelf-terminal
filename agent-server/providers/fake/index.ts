@@ -209,6 +209,7 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
   // different, allowing E2E to prove main published the fresh capabilities.
   let reportAuthenticatedCapabilities = false;
   let worktreeAuthRequired = process.env[FAKE_TEST_ENV.WORKTREE_AUTH] === _representedProvider;
+  let worktreeAuthenticated = false;
   // sdk-managed auth scenario remains logged out across Check again so E2E can
   // prove the pane is not dismissed on a failed manual-login verification.
   let sdkManagedAuthRequired = false;
@@ -1075,6 +1076,8 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
       // 'ready'. Same scoping as CAPS_FAIL (that spec's own app instance).
       const capsDelay = Number(process.env[FAKE_TEST_ENV.CAPS_DELAY]);
       if (Number.isFinite(capsDelay) && capsDelay > 0) await sleep(capsDelay);
+      const childAuthCwd = process.env[FAKE_TEST_ENV.WORKTREE_CHILD_AUTH];
+      if (!worktreeAuthenticated && childAuthCwd && _cwd.endsWith(childAuthCwd)) worktreeAuthRequired = true;
       if (!worktreeAuthRequired && intent?.model === FAKE_WORKTREE_MODEL.REJECTED && worktreePrefs?.model) {
         throw new AgentInitializationError('Child rejected the selected worktree model', savedPrefRecovery(CONFIG_EDIT_KEYS.MODEL, intent.model));
       }
@@ -1147,6 +1150,7 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
           if (!fakeLoginSend) return;
           failNextPostLoginCapabilities = process.env[FAKE_TEST_ENV.POST_LOGIN_CAPS_FAIL] === '1';
           worktreeAuthRequired = false;
+          worktreeAuthenticated = true;
           fakeLoginSend({ type: 'auth_login_done', provider: FAKE_AUTH_DISPLAY_NAME, ok: true });
           fakeLoginSend = null;
         }, 25);

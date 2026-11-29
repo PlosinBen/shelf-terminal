@@ -131,6 +131,13 @@ describe('missing agent-server bundle → clear, surfaced error (regression)', (
     const backend = createRemoteBackend({ type: 'local' } as any);
     await expect(backend.getCapabilities!('/tmp')).rejects.toThrow(/bundle not found/);
   });
+
+  it('rejects remote Antigravity before starting a process or resolving another runtime', async () => {
+    const { createRemoteBackend } = await import('./remote');
+    const backend = createRemoteBackend({ type: 'ssh' } as any, undefined, 'antigravity');
+    await expect(backend.getCapabilities!('/tmp')).rejects.toThrow('local macOS Apple Silicon only');
+    expect(spawn).not.toHaveBeenCalled();
+  });
 });
 
 describe('local process.execPath spawns carry ELECTRON_RUN_AS_NODE (regression: no 2nd window)', () => {

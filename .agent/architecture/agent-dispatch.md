@@ -18,6 +18,8 @@ How one host's many agent sessions are hosted, routed, and kept alive. The conce
 
 ## Topology
 
+Antigravity uses the same dispatcher/exec topology with a local macOS arm64 runtime gate. Its exec owns a pinned official ACP subprocess and a personal-auth connection state; main grants manual-entry permission before submission. It does not participate in background delegation or Autopilot. Runtime delivery and auth evidence limits are recorded in [agent-providers](../context/agent-providers.md).
+
 ```
 [App process]  ── holds the user's source of truth; one channel per host ──
       │  addresses every message by session id (sid)

@@ -986,7 +986,8 @@ test.describe('agent flows via fake provider', () => {
     test('running indicator replaces and clears provider detail', async ({ shelfApp: { page } }) => {
       await setupProject(page);
       await openAgentTab(page);
-      await sendAgentPrompt(page, 'running-detail:Preparing workspace|delay:1500|running-detail:Reading files|delay:1500|running-detail:|delay:1500|text:back');
+      await sendAgentPrompt(page, 'chunk:Partial reply|running-detail:Preparing workspace|delay:1500|running-detail:Reading files|delay:1500|running-detail:|delay:1500|text:back');
+      await expect(page.locator('.agent-msg-reply:visible')).toContainText('Partial reply');
       const running = page.locator('.agent-loading-text:visible');
       await expect(running).toContainText('Preparing workspace');
       await expect(running).toHaveText('Agent is running... Reading files · (Esc to stop)');

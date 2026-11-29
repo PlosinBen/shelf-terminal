@@ -244,6 +244,7 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
       let options = structuredClone<SessionConfigOption[]>(COPILOT_CONFIG);
       const onPrompt = vi.fn();
       const onNewSession = vi.fn();
+      const onCloseSession = vi.fn();
       const onSetConfigOption = vi.fn((params: unknown) => {
         const { configId, value } = params as { configId: string; value: string };
         options = options.map(option => {
@@ -255,9 +256,10 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
           return option;
         });
       });
-      const target = createMockAcpAgent({ configOptions: options, get configOptionsOnSetConfigOption() { return options; },
-        onSetConfigOption, onNewSession, onPrompt });
-      return { target, onPrompt, onNewSession, onSetConfigOption };
+      const target = createMockAcpAgent({ agentCapabilities: { sessionCapabilities: { close: {} } },
+        configOptions: options, get configOptionsOnSetConfigOption() { return options; },
+        onSetConfigOption, onNewSession, onCloseSession, onPrompt });
+      return { target, onPrompt, onNewSession, onCloseSession, onSetConfigOption };
     };
     const preview = buildAgent();
     const child = buildAgent();
@@ -268,6 +270,7 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
       await expect(backend.queryPreferenceOptions!({ cwd: '/parent', signal: new AbortController().signal }, prefs))
         .resolves.toMatchObject({ effort: { state: 'available', options: [{ value: 'high' }, { value: 'max' }] } });
       expect(preview.onNewSession).toHaveBeenCalledWith(expect.objectContaining({ cwd: '/parent', mcpServers: [] }));
+      expect(preview.onCloseSession).toHaveBeenCalledExactlyOnceWith({ sessionId: 'mock-session' });
       const caps = await backend.gatherCapabilities!('/child', undefined, undefined, prefs, undefined, undefined, undefined, prefs);
       expect(caps).toMatchObject({ currentModel: prefs.model, currentEffort: prefs.effort });
       expect(child.onNewSession).toHaveBeenCalledWith(expect.objectContaining({ cwd: '/child' }));
@@ -277,6 +280,7 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
       ]);
       expect(preview.onPrompt).not.toHaveBeenCalled();
       expect(child.onPrompt).not.toHaveBeenCalled();
+      expect(child.onCloseSession).not.toHaveBeenCalled();
     } finally { backend.dispose(); }
   });
   it('confirms direct ACP settings from response snapshots without timeline or idle events', async () => {

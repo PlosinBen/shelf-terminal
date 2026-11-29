@@ -1,5 +1,5 @@
 import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
-import { CLAUDE_PROVIDER, CODEX_PROVIDER, COPILOT_PROVIDER } from '../src/shared/agent-providers';
+import { ANTIGRAVITY_PROVIDER, CLAUDE_PROVIDER, CODEX_PROVIDER, COPILOT_PROVIDER } from '../src/shared/agent-providers';
 import { execFileSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
@@ -134,6 +134,14 @@ test.describe('user-initiated worktree create', () => {
     }
     seedProject(userDataDir, repo, featureNoteDir, title.includes('agent proposal'),
       title.includes('startup selections') || title.includes('clear inherited'));
+    if (title.includes('unavailable preferences clear')) {
+      const projectsPath = path.join(userDataDir, 'projects.json');
+      const projects = JSON.parse(fs.readFileSync(projectsPath, 'utf8'));
+      projects[0].defaultAgentProvider = COPILOT_PROVIDER;
+      projects[0].agentSessionIds = { [COPILOT_PROVIDER]: 'source-copilot' };
+      projects[0].agentPrefs = { [COPILOT_PROVIDER]: { model: 'inherited-model', effort: 'high' } };
+      fs.writeFileSync(projectsPath, JSON.stringify(projects));
+    }
     const forceCreateFailure = testInfo.titlePath.join(' ').includes('migration rollback failure');
     app = await electron.launch({
       args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
@@ -144,6 +152,10 @@ test.describe('user-initiated worktree create', () => {
         NODE_ENV: 'test',
         ...(title.includes('preference inheritance') ? { [FAKE_TEST_ENV.NATIVE_PERMISSIONS]: '1', [FAKE_TEST_ENV.NATIVE_APPROVAL]: '1', LOG_LEVEL: 'info' } : {}),
         ...(title.includes('worktree auth') ? { [FAKE_TEST_ENV.WORKTREE_AUTH]: COPILOT_PROVIDER, [FAKE_TEST_ENV.LOGIN_SUCCESS]: '1' } : {}),
+        ...(title.includes('unavailable preferences clear') ? { [FAKE_TEST_ENV.WORKTREE_AUTH]: COPILOT_PROVIDER } : {}),
+        ...(title.includes('confirmed only after child sign-in') ? {
+          [FAKE_TEST_ENV.WORKTREE_CHILD_AUTH]: '-feature-confirmed-login', [FAKE_TEST_ENV.LOGIN_SUCCESS]: '1',
+        } : {}),
         ...(forceCreateFailure
           ? {
               SHELF_TEST_GIT_MIGRATE_NOTE_ERROR: 'FULL MIGRATION ERROR\ncopy failed: demo.md',
@@ -284,6 +296,7 @@ test.describe('user-initiated worktree create', () => {
 
   test('startup tabs override replaces the inherited list with the selected Agent and Terminal', async () => {
     const dialog = await openNewWorktreeDialog(page);
+    await expect(dialog.locator('.worktree-startup-tabs-override option[value="antigravity"]')).toHaveCount(0);
     await dialog.locator('.worktree-startup-tabs-override').selectOption(CODEX_PROVIDER);
     await dialog.locator('.worktree-input').fill('feature/codex-startup');
     await dialog.locator('.conn-btn-next').click();
@@ -533,12 +546,11 @@ test.describe('user-initiated worktree create', () => {
     await page.locator('.context-menu-item', { hasText: 'Disconnect' }).click();
     await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click();
     await call('candidates', {}, '"available":false');
-    await call('attach', { projectId: child.projectId, agentViewId: child.agentViewId, content: 'Continue second fix' }, 'confirm a new takeover');
-    await sendAgentPrompt(page, 'delegation_select');
+    await sendAgentPrompt(page, 'apptool:autopilot.attach:' + JSON.stringify({ taskId: task.id, projectId: child.projectId, agentViewId: child.agentViewId, content: 'Continue second fix' }));
     const picker = page.getByRole('dialog', { name: 'Select delegated Agent' });
     await picker.locator('.delegation-target', { hasText: 'feature/second' }).click();
     await expect(picker).not.toBeVisible();
-    await call('attach', { projectId: child.projectId, agentViewId: child.agentViewId, content: 'Continue second fix' }, 'apptool autopilot.attach {"ok":true');
+    await expect(page.locator('.agent-messages:visible')).toContainText('apptool autopilot.attach {"ok":true');
     const worker = (await page.evaluate(async () => (await window.shelfApi.autopilot.current()).tasks))[0].workers.find(w => w.projectId === child.projectId)!;
     expect(worker.delegationId).not.toBe(child.delegationId);
     await call('merge', { delegationId: worker.delegationId }, 'Autopilot permission required: merge');
@@ -686,19 +698,53 @@ test.describe('user-initiated worktree create', () => {
     expect(Object.values(projects.find(project => project.worktreeBranch === 'feature/provider-default')!.agentViews)[0].prefs).toEqual({});
   });
 
-  test('worktree auth keeps a delegated first task pending and reports to the parent before login', async () => {
-    await openAgentTab(page);
-    await sendAgentPrompt(page, `worktree_create:feature/auth-worker demo.md ${COPILOT_PROVIDER}`);
-    const dialog = page.locator('.worktree-dialog');
+  test('unavailable preferences clear inherited model and effort without changing the source', async () => {
+    const dialog = await openNewWorktreeDialog(page);
+    await dialog.locator('.worktree-input').fill('feature/clear-unavailable');
+    await dialog.locator('.worktree-startup-tabs-override').selectOption(COPILOT_PROVIDER);
+    await expect(dialog.getByLabel('Copy Agent settings from')).toHaveValue('source-copilot');
     await expect(dialog).toContainText('Sign in to see preference options.');
-    await expect(dialog.getByLabel('Model', { exact: true })).toBeDisabled();
+    for (const field of ['Model', 'Effort']) {
+      const select = dialog.getByLabel(field, { exact: true });
+      await expect(select).toBeDisabled();
+      await expect(select.locator('option:checked')).toHaveText('Use provider default');
+    }
+    await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(dialog).not.toBeVisible();
+    const projects = await page.evaluate(() => window.shelfApi.project.getAll());
+    expect(projects.find(p => p.id === PROJECT_ID)!.agentViews['source-copilot'].prefs).toEqual({ model: 'inherited-model', effort: 'high' });
+    expect(Object.values(projects.find(p => p.worktreeBranch === 'feature/clear-unavailable')!.agentViews)[0].prefs).toEqual({});
+  });
+
+  test('Antigravity preference lookup is unavailable and the worktree startup selector excludes it', async () => {
+    const result = await page.evaluate(({ provider, projectId }) => window.shelfApi.worktree.queryPrefs({
+      requestId: 'interactive-only-fixture', projectId, provider, draft: {},
+    }), { provider: ANTIGRAVITY_PROVIDER, projectId: PROJECT_ID });
+    expect(result).toEqual({
+      model: { state: 'unavailable', reason: expect.stringContaining('interactive Agent View') },
+      effort: { state: 'unavailable', reason: expect.stringContaining('interactive Agent View') },
+    });
+    const dialog = await openNewWorktreeDialog(page);
+    await expect(dialog.locator(`option[value="${ANTIGRAVITY_PROVIDER}"]`)).toHaveCount(0);
+  });
+
+  test('delegated prefs are confirmed only after child sign-in, then the first task is sent once', async () => {
+    await openAgentTab(page);
+    await sendAgentPrompt(page, `worktree_create:feature/confirmed-login demo.md ${COPILOT_PROVIDER}`);
+    const dialog = page.locator('.worktree-dialog');
+    await dialog.getByLabel('Model', { exact: true }).selectOption({ label: FAKE_WORKTREE_MODEL.PRO });
+    await dialog.getByLabel('Effort', { exact: true }).selectOption({ label: 'max' });
     await expect(dialog.getByRole('checkbox', { name: /Autopilot/ })).toBeChecked();
     await dialog.getByRole('button', { name: 'Create', exact: true }).click();
-    const worker = page.locator('.autopilot-worker', { hasText: 'auth-worker' });
+    const worker = page.locator('.autopilot-worker', { hasText: 'confirmed-login' });
     await worker.locator('.autopilot-worker-toggle').click();
     await expect(worker).toContainText('Child Agent requires authentication');
     await expect(page.locator('.agent-msg-reply:visible').filter({ hasText: 'list reports ready for automatic delivery' })).toHaveCount(1);
-    await page.locator('.sidebar-item.worktree-child', { hasText: 'feature/auth-worker' }).click();
+    const readChildPrefs = () => page.evaluate(async () => Object.values((await window.shelfApi.project.getAll())
+      .find(p => p.worktreeBranch === 'feature/confirmed-login')!.agentViews)[0]);
+    const chosen = { model: FAKE_WORKTREE_MODEL.PRO, effort: 'max' };
+    expect(await readChildPrefs()).toMatchObject({ prefs: {}, pendingWorktreePrefs: chosen });
+    await page.locator('.sidebar-item.worktree-child', { hasText: 'feature/confirmed-login' }).click();
     const pane = page.locator('.agent-auth-pane:visible');
     const startup = page.locator('.agent-msg-reply:visible').filter({ hasText: '.agent/features/demo.md' });
     await expect(pane).toBeVisible();
@@ -706,6 +752,26 @@ test.describe('user-initiated worktree create', () => {
     await pane.getByRole('button', { name: 'Log in', exact: true }).click();
     await expect(pane).toHaveCount(0);
     await expect(startup).toHaveCount(1);
+    expect(await readChildPrefs()).toEqual({ provider: COPILOT_PROVIDER, prefs: chosen });
+  });
+
+  test('delegated initialization retry keeps the worker, deduplicates its report and resumes its first task', async () => {
+    await openAgentTab(page);
+    await sendAgentPrompt(page, `worktree_create:feature/recover-worker demo.md ${CLAUDE_PROVIDER}`);
+    const dialog = page.locator('.worktree-dialog');
+    await dialog.getByLabel('Model', { exact: true }).selectOption({ label: FAKE_WORKTREE_MODEL.REJECTED });
+    await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+    const relation = () => page.evaluate(async () => (await window.shelfApi.delegation.current())[0]);
+    await expect.poll(async () => (await relation())?.autopilot?.reports.length).toBe(1);
+    const id = (await relation()).id;
+    await page.locator('.sidebar-item.worktree-child', { hasText: 'recover-worker' }).click();
+    const overlay = page.locator('.agent-conn-overlay');
+    await overlay.getByRole('button', { name: 'Retry', exact: true }).click();
+    await expect(overlay).toContainText('Child rejected the selected worktree model');
+    expect(await relation()).toMatchObject({ id, autopilot: { waiting: true, ended: false, reports: [expect.any(Object)] } });
+    await overlay.getByRole('button', { name: 'Retry with default model', exact: true }).click();
+    await expect(page.locator('.agent-msg-reply:visible').filter({ hasText: '.agent/features/demo.md' })).toHaveCount(1);
+    expect(await relation()).toMatchObject({ id, autopilot: { waiting: false, ended: false } });
   });
 
   test('independent worktree auth shows the child sign-in prompt and sends startup once after login', async () => {

@@ -19,6 +19,7 @@ function parse(msg: any): AgentEvent | null {
   if (msg?.type === 'error') {
     return { type: 'error', error: msg.error ?? '' };
   }
+  if (msg?.type === 'auth_required') return { type: 'auth_required', provider: msg.provider };
   if (msg?.type === 'capabilities') {
     return { type: 'capabilities', caps: msg.caps ?? msg } as AgentEvent;
   }
@@ -28,6 +29,13 @@ function parse(msg: any): AgentEvent | null {
 const noopPerm: PermissionHandler = () => {};
 
 describe('createExecutionDispatcher', () => {
+  it('delivers session auth loss after a control operation without an executionId', () => {
+    const onSessionEvent = vi.fn();
+    const dispatcher = createExecutionDispatcher(parse, undefined, undefined, undefined, undefined, onSessionEvent);
+    const event = { type: 'auth_required', provider: 'antigravity' } as const;
+    dispatcher.feed(event);
+    expect(onSessionEvent).toHaveBeenCalledExactlyOnceWith(event);
+  });
   it('unsubscribes an expired RPC without removing a newer registration', () => {
     const d = createExecutionDispatcher(parse);
     const expired = vi.fn(); const current = vi.fn();

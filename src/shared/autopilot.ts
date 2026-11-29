@@ -41,8 +41,8 @@ export type DesktopWorkerRequest = {
 const text = z.string().trim().min(1);
 export const taskToolArgs = {
   LIST: z.object({}),
-  CANDIDATES: z.object({ taskId: text }),
-  ATTACH: z.object({ taskId: text, projectId: text, agentViewId: text, content: text }),
+  CANDIDATES: z.object({ taskId: text.optional() }),
+  ATTACH: z.object({ taskId: text.optional(), projectId: text, agentViewId: text, content: text }),
   CREATE: z.object({ taskId: text, branch: text, content: text, notes: z.array(text).optional() }),
   MERGE: z.object({ taskId: text, delegationId: text }),
   CLOSE: z.object({ taskId: text, delegationId: text }),

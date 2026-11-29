@@ -11,11 +11,11 @@ related:
 # Worktree Agent Delegation
 
 Authoritative constants and UI payloads: `src/shared/agent-delegation.ts` (`DELEGATION`).
-Main owns picker relationships in memory and saves Autopilot task authority locally. A delegation id identifies a continuing collaboration,
+Main owns relationships in memory and saves Autopilot task authority locally. All new worktree takeovers create Autopilot workers. A delegation id identifies a continuing collaboration,
 not one turn or one result. View identity is `{ projectId,agentViewId }`; agentViewId is the
 persisted View sessionId, not runtime tabId or transport nonce.
 
-## Picker delegation and shared MCP operations
+## Autopilot selection adapters and shared MCP operations
 
 Shared definitions: `agent-server/app-tool-tools.ts`, registered by SDK and HTTP adapters.
 Main rejects unexpected arguments and checks transport-bound `AppToolContext.agentViewId`
@@ -23,17 +23,21 @@ and `agentTabId` against live sessions. Ids are not authorization; endpoint sign
 
 | Tool | Main operation | Arguments | Result / authority |
 |---|---|---|---|
-| `shelf_select_agent` | `agent_delegation.select` | `{}` | Waits for desktop picker; `{cancelled:true}` or `{cancelled:false,target:{projectId,agentViewId,displayName,projectName}}`. Authorizes this caller/target pair. Five-minute timeout cancels. |
-| `shelf_start_delegation` | `agent_delegation.start` | `{projectId,agentViewId,content}` | Consumes selection grant, revalidates worktree/live/available/non-self/unoccupied, locks recipient; `{delegationId,delivery}`. |
+| `shelf_select_agent` | `agent_delegation.select` | `{}` | Compatibility adapter: waits for one-worker Autopilot consent; `{cancelled:true}` or `{cancelled:false,target:{projectId,agentViewId,displayName,projectName}}`. Five-minute timeout cancels. |
+| `shelf_start_delegation` | `agent_delegation.start` | `{projectId,agentViewId,content}` | Compatibility adapter: consumes selection, creates an Autopilot task and dispatches once. Returns worker status including `delegationId` and `delivery`. Never creates a manual Collect relationship. |
 | `shelf_send_delegation` | `agent_delegation.send` | `{delegationId,content}` | Initiator-only; returns `DeliveryReceipt`. Intervention rejects rather than queues new work. |
 | `shelf_delegation_status` | `agent_delegation.status` | `{delegationId?}` | Participant-only state list. Omitted id lists only caller relationships. No result text or progress transcript. |
 | `shelf_report_progress` | `agent_delegation.progress` | `{delegationId,content}` | Recipient-only; replaces latest UI progress; `{updated:true}`. Does not create a main turn. |
-| `shelf_submit_result` | `agent_delegation.result` | `{delegationId,content,workId?}` | Recipient only. Picker delegation stores one pending result. Create-authorized Autopilot appends a report and validates an optional work ID against the originating delegation. |
+| `shelf_submit_result` | `agent_delegation.result` | `{delegationId,content,workId?}` | Recipient only. Legacy relationships store one pending result. Autopilot appends a report and validates an optional work ID against the originating delegation. |
 
-The desktop picker lists registered worktree Projects and saved Agent Views, including disconnected ones. A running or assigned View and a Project without a saved Agent are disabled with a reason. Selection binds the caller to that exact View. Start connects a disconnected target and rechecks availability and ownership. The manual picker can authorize a worker from another base Project. Autopilot attachment is limited to the parent’s own worktrees.
+The desktop picker lists the calling parent's own worktree Projects and saved Agent Views, including disconnected ones. A running or assigned View and a Project without a saved Agent are disabled with a reason. Selection binds the caller to that exact View. Starting a new selection clears earlier unconsumed consent. Resolve rejects targets outside the displayed scope and rechecks ownership. Start connects a disconnected target and rechecks availability and ownership. Cross-base-project attachment is rejected by every entry, including the compatibility adapters.
 Tool envelopes retain `{ok,data?,error?}` and the shared bridge error formatting.
 
-## Picker delegation submission and manual collection
+Provider eligibility is independent of consent: interactive-only providers such as Antigravity cannot be a delegation parent or worker. The shared caller/candidate guards and Autopilot binding guard also apply to no-task attachment, one-worker consent and the select/start compatibility adapters. A provider change after selection cannot turn that consent into permission for automated input. Trusted interactive input checks at dispatch remain a separate final boundary.
+
+## Existing legacy relationship compatibility
+
+Existing manual relationships remain usable for their current process lifetime; no MCP entry creates another one. Their result slot, Collect UI, intervention, stop, close preflight and late-receipt reconciliation remain intact. They are not silently converted, terminated or persisted across restart. The low-level legacy constructor is retained for compatibility tests; production tool routing uses Autopilot. New workers always use the report queue below.
 
 `DeliveryReceipt` is `{state:'received'|'failed'|'unknown',error?}`:
 
@@ -82,13 +86,15 @@ updates and tab switches do not recreate dismissed notices. Locally busy explici
 retain their existing suppression of teardown notices.
 
 
-## Create-authorized Autopilot
+## Unified Autopilot workers
 
 A user can authorize a development handoff in New Worktree with a parent Agent View, child Agent provider and selected notes. An agent proposal preselects Autopilot; manual Create leaves it unchecked. After note migration and project persistence, the desktop registers the exact parent View and the new child's configured Agent View in main before connecting the child. The parent keeps focus. First dispatch claims the pending task before calling the common sender on child readiness, preventing duplicate work on repeated ready events. The proposal acknowledgement alone still only confirms the dialog opened. The worker reports results to its parent. Direct worker merge is refused during Autopilot. The parent uses the task-scoped operations below, or the user integrates through the worktree UI.
 
 Each assignment carries a delegation ID and work ID. Subsequent sends return a work ID with the existing delivery receipt. A worker can submit questions and results through the same result tool. For code changes its instructions request the tested commit and verification outcome. These are worker-reported details. Status exposes the worktree identity and the available child's current execution state. An unavailable child's execution state is unknown.
 
 Shelf queues a report without a work ID when child initialization fails. The report identifies the worktree and failure, and the Autopilot worker panel shows the current reason. Repeated failures with the same reason are coalesced until a successful initialization. The parent receives notifications via its existing report delivery and pause controls. Child sign-in is user initiated. An unsent first assignment remains pending and is claimed once when the child becomes ready.
+
+Attachment, including taskless attachment and the legacy start adapter, reserves the authorized relationship before opening or waiting for the worker. An already-known initialization failure returns an unavailable worker with its first assignment pending. Retrying initialization replaces the backend of the same View and preserves that relationship and report queue.
 
 | Parent tool | Result |
 |---|---|
@@ -105,14 +111,14 @@ An interrupt receipt acknowledges the request. The parent can check status befor
 
 ## Parent permissions, worktree operations and recovery
 
-Shelf stores one permission set per stable parent Agent View in `autopilot-tasks.json` (v2). The first confirmed Create initializes it. Later tasks reuse the latest settings. The gear in the parent panel edits attachment, ff merge, cleanup and their target branch for all current and future tasks. Shelf saves changes atomically before publishing them. Project Edit controls automatic worktree creation for active Autopilot parents in that project. All optional permissions default to off. During the v1 upgrade, Shelf keeps goals, worker bindings, assignment IDs and release history. A user must grant permissions at their new parent or project scope.
+Shelf stores one permission set per stable parent Agent View in `autopilot-tasks.json` (v2). The first confirmed Create or existing-worker takeover initializes it. A takeover initializes optional permissions to off. Later tasks reuse the latest settings. The gear in the parent panel edits attachment, ff merge, cleanup and their target branch for all current and future tasks. Shelf saves changes atomically before publishing them. Project Edit controls automatic worktree creation for active Autopilot parents in that project. All optional permissions default to off. During the v1 upgrade, Shelf keeps goals, worker bindings, assignment IDs and release history. A user must grant permissions at their new parent or project scope.
 
 | Parent MCP tool | Scope and effect |
 |---|---|
 | `shelf_list_autopilots` | Returns `{grants, projectAutoCreate, tasks}` for the calling View, including when `tasks` is empty. Each task includes its goal, activity and workers with running, idle or unknown execution state. |
-| `shelf_list_worktree_agents` | Lists known saved workers and reasons a candidate cannot be assigned in the task’s parent project. |
+| `shelf_list_worktree_agents` | Lists saved workers in the calling parent's own project and unavailable reasons. `taskId` is optional; when supplied it must identify this parent's active task. |
 | `shelf_create_task_worktree` | Creates a new branch and checkout under the task’s parent. Uses the calling View’s provider and preferences. Optional note paths must match the configured note listing. Connects the new worker in the background and sends the assignment. If setup fails after Git creation, the error identifies the branch, checkout path and whether a delegation was assigned. |
-| `shelf_attach_worktree` | Connects and rechecks the specified saved View, creates a fresh relationship and delivers the assignment. After explicit release, the user must select the worker again with `shelf_select_agent`. |
+| `shelf_attach_worktree` | `{taskId?,projectId,agentViewId,content}`. Without `taskId`, asks for one-worker consent and creates a task whose goal is the first 120 characters of content. For an active task, missing attach permission or explicit prior release opens the same consent picker scoped to the requested worker. Cancellation creates and dispatches nothing. Connects and rechecks the saved View and caller before binding and dispatching once. Consent does not enable global attach, merge, close or automatic creation. |
 | `shelf_merge_task_worktree` | Resolves the worker from the active task and the target from the current parent permissions, rechecks current consent at Git mutation, and returns the ff result or diagnostics. Child intervention blocks this operation. |
 | `shelf_close_task_worktree` | Requires separate close permission. Checks current ownership, ongoing work, long-term status, remaining working notes, cleanliness, checkout identity and ancestry on the named target. Removes the checkout, compare-deletes its source ref and awaits desktop project cleanup. A returned cleanup error can follow Git removal. |
 

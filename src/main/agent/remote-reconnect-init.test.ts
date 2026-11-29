@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '@shared/agent-input';
 import { expect, it, vi } from 'vitest';
 import { spawn } from 'node:child_process';
+import { WORKTREE_PREFS_RPC as PREFS, unavailableWorktreePrefs } from '@shared/worktree-agent-prefs';
 
 process.env.SHELF_USE_DISPATCHER = '1';
 vi.mock('electron', () => ({ app: { getAppPath: () => '/mock/app', getPath: () => '/mock/user-data', isPackaged: false } }));
@@ -22,6 +23,7 @@ it('initializes the replacement exec even when dispatcher keeps the same Session
     queueMicrotask(() => {
       if (message.type === 'open_session') emit({ type: 'ready', sid: message.sid });
       if (message.type === 'get_capabilities') emit({ type: 'capabilities', sid: message.sid, requestId: message.requestId });
+      if (message.type === PREFS.QUERY) emit({ type: PREFS.RESULT, sid: message.sid, requestId: message.requestId, options: unavailableWorktreePrefs('fixture') });
       if (message.type === 'send') emit({ type: 'status', state: 'idle', sid: message.sid, executionId: message.executionId });
     });
     return true;
@@ -40,6 +42,14 @@ it('initializes the replacement exec even when dispatcher keeps the same Session
   };
   try {
     await drain();
+    const lookup = createRemoteBackend({ type: 'local' }, undefined, 'claude');
+    await expect(lookup.queryPreferenceOptions('/preview', { model: 'draft' }, new AbortController().signal))
+      .resolves.toEqual(unavailableWorktreePrefs('fixture'));
+    const preview = writes.find(m => m.type === PREFS.QUERY);
+    expect(preview).toMatchObject({ cwd: '/preview', worktreePrefs: { model: 'draft' } });
+    expect(preview.sid).not.toBe('session');
+    expect(writes).toContainEqual(expect.objectContaining({ type: 'close_session', sid: preview.sid }));
+    expect(writes).not.toContainEqual(expect.objectContaining({ type: 'close_session', sid: 'session' }));
     emit({ type: 'session_down', sid: 'session', reason: 'crashed', willReconnect: true });
     model = 'after';
     emit({ type: 'ready', sid: 'session' });

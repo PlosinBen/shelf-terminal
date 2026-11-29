@@ -1022,11 +1022,31 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
     async queryPreferenceOptions({ cwd, appId, signal }, draft) {
       const opened = openAgent(cwd, appId);
       const preparation = openAcpConnection(opened.target, { name: 'shelf-copilot-preferences' });
-      const close = () => { preparation.close(); opened.child?.kill(); };
-      signal.addEventListener('abort', close, { once: true });
+      let closeSessionId: string | undefined;
+      let closing: Promise<void> | undefined;
+      const close = () => closing ??= (async () => {
+        // Give an advertised session/close an acknowledgement window, even
+        // when the dialog cancelled after receiving the preparation session ID.
+        const timeout = setTimeout(() => preparation.close(), 1000);
+        try {
+          if (closeSessionId) await preparation.agent.request(methods.agent.session.close, { sessionId: closeSessionId });
+        } catch {
+          serverLog('warn', 'copilot', 'Preparation session close was not confirmed');
+        } finally {
+          clearTimeout(timeout);
+          preparation.close();
+          opened.child?.kill();
+        }
+      })();
+      const cancel = () => { void close(); };
+      signal.addEventListener('abort', cancel, { once: true });
       try {
-        await preparation.initialized;
+        signal.throwIfAborted();
+        const initialized = await preparation.initialized;
+        signal.throwIfAborted();
         const preview = await preparation.agent.request(methods.agent.session.new, { cwd, mcpServers: [] });
+        if (initialized.agentCapabilities?.sessionCapabilities?.close) closeSessionId = preview.sessionId;
+        signal.throwIfAborted();
         const initial = { configOptions: preview.configOptions };
         const catalog = mapSessionCapabilities(initial);
         const model = worktreePrefOptions(catalog.models, 'Copilot did not advertise a model selector.');
@@ -1052,8 +1072,8 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
         }
         throw error;
       } finally {
-        signal.removeEventListener('abort', close);
-        close();
+        signal.removeEventListener('abort', cancel);
+        await close();
       }
     },
 
