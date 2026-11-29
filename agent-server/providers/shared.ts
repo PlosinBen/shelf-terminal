@@ -60,12 +60,16 @@ export function stripCwd(p: string, cwd: string): string {
  */
 export function resolveSkillsPluginRoot(appId: string | undefined): string | null {
   if (!appId) return null;
-  const root = path.join(os.homedir(), '.shelf', 'apps', appId, 'skills');
+  const root = appSkillsPluginPath(appId);
   try {
     return fs.existsSync(root) ? root : null;
   } catch {
     return null;
   }
+}
+
+export function appSkillsPluginPath(appId: string): string {
+  return path.join(os.homedir(), '.shelf', 'apps', appId, 'skills');
 }
 
 /**

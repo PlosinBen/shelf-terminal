@@ -154,7 +154,7 @@ title: shelf-terminal — Intent → File Index
 | Claude 檔案結果 | `providers/claude/file-result.ts` | 驗證結構化 Write／Edit 結果、操作標題與 patch 轉換，異常交 caller 診斷 |
 | Claude 設定套用測試 | `providers/claude/config-apply.test.ts` | live SDK control、effort rebuild／resume、拒絕不回報成功與 init bypass 驗證 |
 | Copilot provider (ACP) | `providers/copilot/index.ts` | `createCopilotBackend`：spawn `copilot --acp`、管理 restore/native config/login，並以 session replacement 實作 `/clear` |
-| Antigravity 互動 provider | `providers/antigravity/{index,runtime}.ts` | pinned `agy acp`、personal authenticate gate、CLI-owned credentials、session／permission／cancel；僅 local macOS arm64 |
+| Antigravity 互動 provider | `providers/antigravity/{index,runtime}.ts` | pinned `agy acp`、personal auth、session／permission／cancel、Shelf MCP、skills discovery manifest；僅 local macOS arm64 |
 | Antigravity 協定測試 | `providers/antigravity/{index.test,test-agent}.ts` | 真實 ACP SDK fixture；renderer fixture 不連 CLI／帳號／模型 |
 | Copilot completion diagnostics | `providers/copilot/completion-diagnostics.ts` | 最小化 ACP 工具識別摘要，配合 Autopilot gate 診斷，避免記錄命令與結果全文 |
 | Copilot shell 結果顯示 | `providers/copilot/command-output.ts` | 依結構化 shellId 與 completed 狀態辨識精確成功尾註，保留其他原始輸出 |
@@ -180,7 +180,7 @@ title: shelf-terminal — Intent → File Index
 | Provider 共用 helper | `providers/shared.ts` | `stripCwd` / `resolveSkillsPluginRoot` / `projectAppSkills`（idempotent + atomic symlink-to-temp+rename 的 skill projection）/ `readUploadedImageAttachments`（uploaded image path → base64）— 跨 provider 共用純函式 |
 | MCP config 消費（解析 + ${VAR}） | `providers/mcp-config.ts` | `loadProjectedMcpServers`：讀 projected `mcp-servers.json` → 驗證 → 對 worker env 展開 `${VAR}` → fail-loud（兩 provider 共用） |
 | App-tool bridge（agent-server 端） | `app-tool-client.ts` + `app-tool-tools.ts` | Shelf 工具共用契約（名稱／描述／schema／operation）、參數選取與 main RPC |
-| Shelf HTTP MCP adapter | `shelf-mcp.ts` | Copilot／Codex 共用的 stateless HTTP host、工具註冊與 MCP result envelope |
+| Shelf HTTP MCP adapter | `shelf-mcp.ts` | Antigravity／Copilot／Codex 共用的 stateless HTTP host、工具註冊與 MCP result envelope |
 | Shelf MCP authentication | `shelf-mcp-auth.ts` | main bootstrap、endpoint-bound signature 驗證與 Bearer headers |
 | Shelf MCP startup lifecycle | `shelf-mcp-lifecycle.ts` | lazy 單次啟動、失敗分類、降級與公開狀態回報 |
 | Shelf MCP degradation tests | `shelf-mcp-lifecycle.test.ts` + `shelf-mcp-lifecycle.integration.test.ts` + `shelf-mcp-startup.test.ts` | 單次啟動、授權／listener 失敗、新 lifecycle 恢復與非法請求隔離驗證 |

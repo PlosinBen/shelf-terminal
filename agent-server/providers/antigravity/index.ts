@@ -10,23 +10,27 @@ import { ANTIGRAVITY } from '@shared/antigravity';
 import { ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
 import { AGENT_INPUT_SOURCE } from '@shared/agent-input';
 import { PERMISSION_CONTROL_STRATEGIES } from '@shared/permission-controls';
+import { SHELF_MCP_SERVER_NAME } from '@shared/mcp';
+import type { ShelfMcpEndpoint } from '@shared/shelf-mcp';
 import type { ProviderCapabilities, ServerBackend, SendFn } from '../types';
 import { openAcpConnection, spawnAgentStdio, type AcpConnection } from '../acp/connection';
 import { createSessionDriver, type AcpSession } from '../acp/client';
 import { createPermissionBridge } from '../acp/permission';
+import { toAcpMcpServers } from '../acp/mcp';
 import { mapSessionCapabilitiesWithCurrent, configOptionIdForCategory, type AcpSessionCapabilitiesInput } from '../acp/capabilities';
-import { antigravityRoot, antigravityArgs, antigravityEnv, resolveAntigravityBinary } from './runtime';
+import { antigravityRoot, antigravityArgs, antigravityEnv, resolveAntigravityBinary, writeAntigravitySkillsManifest } from './runtime';
 
 interface Dependencies {
   /** Protocol fixture only; production always uses the verified official binary. */
   openAgent?: () => { target: AgentApp | Stream; child?: ChildProcess };
   root?: (appId: string) => string;
   timeoutMs?: number;
+  getShelfMcp?: () => Promise<ShelfMcpEndpoint | null>;
 }
 
 const authMethod = {
   kind: 'oauth',
-  instructions: [{ label: 'Local macOS Apple Silicon only. Shelf MCP and app skills are not connected. Use your personal Google account. The official CLI may reuse its saved sign-in or open your browser. Shelf selects personal OAuth only; confirm the account and plan before sending a prompt.' }],
+  instructions: [{ label: 'Local macOS Apple Silicon only. Use your personal Google account. The official CLI may reuse its saved sign-in or open your browser. Shelf selects personal OAuth only; confirm the account and plan before sending a prompt.' }],
 };
 
 /** Interactive personal OAuth adapter. Credentials remain owned by the CLI. */
@@ -136,14 +140,24 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
       if (configured.auth?.type !== ANTIGRAVITY.authMethod || configured.modelProvider || configured.gcp) {
         throw new Error('Antigravity profile must use personal Google OAuth only. Restore the Shelf profile settings before reconnecting.');
       }
+      writeAntigravitySkillsManifest(root, appId);
       const opened = deps.openAgent?.() ?? (() => {
         const spawned = spawnAgentStdio(resolveAntigravityBinary(root!), antigravityArgs(root!), { cwd, env: antigravityEnv(process.env) });
         return { target: spawned.stream, child: spawned.child };
       })();
       child = opened.child;
       const current = openAcpConnection(opened.target, { name: 'shelf',
-        onRequestPermission: request => conn === current && !current.signal.aborted ? permission.onRequestPermission(request) : { outcome: { outcome: 'cancelled' } },
-        onSessionUpdate: notification => { if (conn === current && !current.signal.aborted) activeDriver.onSessionUpdate(notification); } });
+        onRequestPermission: request => conn === current && !current.signal.aborted && session?.sessionId === request.params.sessionId
+          ? permission.onRequestPermission(request)
+          : { outcome: { outcome: 'cancelled' } },
+        onSessionUpdate: notification => {
+          if (conn !== current || current.signal.aborted) return;
+          activeDriver.onSessionUpdate(notification);
+          if (notification.update.sessionUpdate === 'available_commands_update'
+            && session?.sessionId === notification.sessionId && !preparingSession) {
+            sessionSend?.({ type: 'capabilities', ...capabilities(), confirmedPrefs: {} });
+          }
+        } });
       const activeDriver = createDriver(current); driver = activeDriver; owned = current;
       conn = current;
       child?.once('error', error => current.close(error));
@@ -190,12 +204,19 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
         const activeDriver = driver;
         const revision = sessionEpoch;
         const resumeId = lastSessionId ??= restoreId ?? undefined;
+        const endpoint = initialized?.agentCapabilities?.mcpCapabilities?.http && deps.getShelfMcp
+          ? await bounded(deps.getShelfMcp(), 'Shelf MCP setup', current)
+          : undefined;
+        assertCurrent(current);
+        const options = { cwd, mcpServers: endpoint ? toAcpMcpServers({
+          [SHELF_MCP_SERVER_NAME]: { type: 'http', url: endpoint.url, headers: { ...endpoint.headers } },
+        }) : [] };
         let next: AcpSession;
         if (resumeId) {
-          if (initialized?.agentCapabilities?.sessionCapabilities?.resume) next = await bounded(activeDriver.resume(current.agent, resumeId, { cwd }), 'session restore', current);
-          else if (initialized?.agentCapabilities?.loadSession) next = await bounded(activeDriver.load(current.agent, resumeId, { cwd }), 'session restore', current);
+          if (initialized?.agentCapabilities?.sessionCapabilities?.resume) next = await bounded(activeDriver.resume(current.agent, resumeId, options), 'session restore', current);
+          else if (initialized?.agentCapabilities?.loadSession) next = await bounded(activeDriver.load(current.agent, resumeId, options), 'session restore', current);
           else throw new Error('Antigravity cannot restore this conversation');
-        } else next = await bounded(activeDriver.startNew(current.agent, { cwd }), 'session creation', current)
+        } else next = await bounded(activeDriver.startNew(current.agent, options), 'session creation', current)
           .catch(error => { throw new Error(`Antigravity could not create an ACP session: ${error instanceof Error ? error.message : String(error)}`, { cause: error }); });
         assertCurrent(current);
         if (revision !== sessionEpoch) { activeDriver.forget(next.sessionId); throw new Error('Antigravity session changed during creation'); }

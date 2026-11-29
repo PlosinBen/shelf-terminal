@@ -37,6 +37,8 @@ Antigravity review 回歸另涵蓋 delayed initialize/auth/session ownership、a
 
 Antigravity：`agent-server/providers/antigravity/index.test.ts` 驗證 initialize-only、personal-only authenticate、取消／重試、恢復與工具授權；`src/main/agent/{antigravity-runtime,provider-input-policy}.test.ts` 驗證完整性及可信入口。`npm run test:e2e -- e2e/antigravity-provider.spec.ts` 經實際 adapter／ACP SDK fixture 驗證登入 gate、人工串流、停止及工具允許／拒絕，不啟動官方 CLI 或模型。初版 runtime 只支援 local macOS arm64；真人帳號、keyring 沿用、session、新／舊對話及計費需另外由使用者操作驗證，不能由 fixture 結果推定。
 
+Antigravity MCP unit 檢查認證後的 new／resume／load HTTP entry、未宣告 HTTP 或端點不可用時的降級。Renderer fixture 在新建和恢復 View 中經真實 authenticated HTTP MCP server 呼叫 `list_board_messages`，檢查目前 Project 的 marker、其他 Project 的隔離及使用者拒絕。Skill fixture 讀取實際產生的 manifest，模擬 CLI 的 workspace 優先順序。它分別驗證命令描述與執行時讀到的檔案路徑及內容 marker。Pinned CLI 的隔離 initialize 可確認 HTTP capability，隔離 `session/new` 需個人認證才可進一步驗證真正的工具往返、skill 公布與同名解析。
+
 共用紀錄的 scope、持久化、短 ID 碰撞與舊版本相容性由 `src/main/records/repository.test.ts` 驗證。MCP 註冊及回執見 `agent-server/shelf-tool-contract.test.ts`。執行 `npm run test:e2e -- e2e/app-tool.spec.ts --grep 'agent board'` 可驗證 fake provider 經 main 讀寫、新舊 ID 查詢及 Notes／Agent Board 的來源分流。Provider adapter 的安靜呈現由各自的 translator 測試覆蓋。Copilot 的 MCP title 和 terminal status 可用原生 ACP CLI、loopback 模擬推論及 MCP 成功／錯誤 fixture 核對。這些證據不涵蓋真實模型服務。
 
 Shelf 內建 HTTP MCP 的工具探索可從 main debug log 的 `[shelf-mcp] Discovery response` 查證。以時間和 `endpointId` 對照 `initialize`、`tools/list` 的 HTTP 狀態與實際回應的 `toolNames`；授權失敗另記 `Unauthorized request`。這只能證明 Shelf 端回傳了哪些工具。Copilot 模型端的搜尋結果要另外對照該 session 的 `tool_search_output`。

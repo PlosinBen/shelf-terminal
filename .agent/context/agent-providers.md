@@ -713,7 +713,11 @@ Copilot CLI 1.0.114 透過 ACP 收到完整的 `/mcp show <server>` 時，只回
 
 ## agent-providers#61 — Antigravity 僅接受人工分頁輸入與 personal OAuth · [Decision]
 
-**Decision**：獨立 `antigravity` provider 共用 ACP connection、session、translation、permission；不套用 Copilot completion diagnostics 或 account quota。Main 的 renderer IPC 入口授予 `interactive` 提交標記，提交與 dispatch 前檢查 provider；內部程式即使標成 `agent-view` 仍被拒絕。Delegation 候選、Autopilot 綁定／恢復及 worktree startup 也排除這個 provider。Adapter 再拒絕非 agent-view 與 app skill invocation；沒有接入 Shelf MCP 或 app skills。
+**Decision**：獨立 `antigravity` provider 共用 ACP connection、session、translation、permission；不套用 Copilot completion diagnostics 或 account quota。Main 的 renderer IPC 入口授予 `interactive` 提交標記，提交與 dispatch 前檢查 provider；內部程式即使標成 `agent-view` 仍被拒絕。Delegation 候選、Autopilot 綁定／恢復及 worktree startup 也排除這個 provider。Adapter 再拒絕非 agent-view 與 source-bound app skill invocation。
+
+**MCP**：官方 ACP 要求 `--process-per-session` 才可接收編輯器設定的 HTTP MCP。認證後若宣告 HTTP 支援，adapter 將目前 exec 的 authenticated Shelf bridge 帶入 new／resume／load。Main 依既有 Project 和 Agent View context 處理工具權限與資料範圍，adapter 只接受當前 ACP session 的 permission request。端點不可用時沿用共用 MCP 降級狀態。此 provider 只接內建 Shelf bridge。
+
+**Skills**：Shelf 在自己的 Gemini profile 寫 discovery manifest，指向現有 per-app enabled-skill projection。Provider 透過 ACP 公布命令供人工輸入，Shelf 不從命令名稱推定 skill 來源。Antigravity 的原生 precedence 可能讓同名 workspace 或 CLI global／shared skill 勝出，故此路徑不提供 Shelf 綁定的 alias 或來源保證。官方 manifest 路徑與 precedence 見 [Customization discovery](https://antigravity.google/docs/customization-discovery/)。
 
 **Runtime**：初版僅 local macOS Apple Silicon。沿用 runtime-cache 下載與 atomic write；官方 CLI 1.5.20 archive 的 SHA-512、單一 regular entry 與 binary SHA-256 都須符合 pinned 契約。Binary 放在 `~/.shelf/apps/<appId>/antigravity/runtime/<version>/agy`，啟動前再驗證；沒有 PATH fallback、installer、shell profile 或既有 App 替換。專用 gemini、app-data、log 路徑由 ACP flags 傳入，環境 allowlist 排除 API／ADC／Cloud 設定。Shelf 只寫自己的 personal 設定與無憑證的登入選擇 marker；官方 CLI 自行管理 credential store，Shelf 不讀取或複製 keyring。
 
@@ -723,7 +727,7 @@ Copilot CLI 1.0.114 透過 ACP 收到完整的 `/mcp show <server>` 時，只回
 
 **Ownership and stop**：backend 綁定單一 appId，拒絕另一 appId 共用 profile。Opening 必須完成 initialize；close 使舊 opening 失效。所有 async auth／session／config 接續與事件處理核對所屬 connection，登入另核對 generation；舊操作的 timeout／cleanup 不能關閉新連線。僅尚未建立 session 的成功 post-login refresh 保留連線；既有 session 的 reconnect 退休舊連線並保留恢復 ID。Prompt 停止須回傳 cancelled，end_turn／refusal／timeout 不能當確認成功。停止後關閉舊連線、隔離遲到輸出，下一回合用同一 ID resume／load；無法恢復就失敗，不改 new。這不證明真實 CLI 的背景工具已全部停止；仍須真人驗證。
 
-登入頁明示 local macOS Apple Silicon 與未連接 Shelf MCP／app skills；不增加 Create model picker。
+登入頁明示 local macOS Apple Silicon；Create model picker 不包含此 provider。
 
 回合內收到的權威 config/mode 更新同時更新待恢復偏好，避免 renderer 已保存 native command 的新選擇、下一回合卻重套舊值。子程序 exit 的同步 abort 也會在新 connect/query 前退休舊 state，不依賴稍後才執行的 closed callback。
 

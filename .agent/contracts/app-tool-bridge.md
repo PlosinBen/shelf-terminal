@@ -100,7 +100,7 @@ Each invalid HTTP request is rejected without changing startup availability.
 
 ## Registry (op → args → return → safe?)
 
-Authoritative definition: the `REGISTRY` constant and `handleAppTool` in `src/main/agent/app-tool.ts`. Each entry flags `safe` (read = no confirmation). `handleAppTool` returns `{ ok:false, error: 'unknown app_tool op: <op>' }` for any unregistered `op`. `isSafeAppToolOp(op)` / `isKnownAppToolOp(op)` expose the flags. The model-facing tool names + descriptions live in `agent-server/app-tool-tools.ts` (`APP_SKILL_*_DESC`). Claude registers tools through its SDK; Copilot and Codex consume the L1 in-process HTTP MCP bridge, injected respectively through ACP session config and app-server thread config. Provider-native approval behavior may differ, but the authoritative safe/write and app-level gates remain in main.
+Authoritative definition: the `REGISTRY` constant and `handleAppTool` in `src/main/agent/app-tool.ts`. Each entry flags `safe` (read = no confirmation). `handleAppTool` returns `{ ok:false, error: 'unknown app_tool op: <op>' }` for any unregistered `op`. `isSafeAppToolOp(op)` / `isKnownAppToolOp(op)` expose the flags. The model-facing tool names and descriptions live in `agent-server/app-tool-tools.ts`. Claude registers tools through its SDK. Antigravity and Copilot receive the in-process HTTP MCP bridge via ACP session config. Codex receives it via app-server thread config. Main applies each tool's app-level checks independently of provider-native approval.
 
 | op | args | return (`data`) | safe? | tool name |
 |----|------|-----------------|-------|-----------|
@@ -159,7 +159,7 @@ Both web ops need context the skill ops don't: `handleAppTool(op, args, ctx)` ca
 
 Sibling of `web.fetch`: when `browser_fetch` hits a login wall, the agent calls `browser_open(url)` to open a **visible** Web tab navigated to `url` so the user can log in in-place (then retries `browser_fetch`). Cookies flow automatically via the shared `persist:web` partition — this op only opens the tab.
 
-Like `web.fetch`, `browser_open` is skip-confirm on Claude and reaches Copilot ACP / Codex app-server through the Shelf MCP bridge. The real gate runs in main with a stricter per-call **Open/Deny** popup and no persisted grant. The optional reason is capped and non-authoritative; timeout fails closed. The gate carries the source project id so renderer can focus and identify its owner. On approval main opens that project's Web tab, and on denial returns a fail-loud error so the agent does not retry.
+Like `web.fetch`, `browser_open` is skip-confirm on Claude and reaches HTTP clients through the Shelf MCP bridge. The real gate runs in main with a stricter per-call **Open/Deny** popup and no persisted grant. The optional reason is capped and non-authoritative; timeout fails closed. The gate carries the source project id so renderer can focus and identify its owner. On approval main opens that project's Web tab, and on denial returns a fail-loud error so the agent does not retry.
 
 ### `worktree.propose_*` — agent drafts, user commits (`context/worktree` worktree#1)
 

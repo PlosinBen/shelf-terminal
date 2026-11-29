@@ -79,3 +79,5 @@ Outside this flow:
 The user editor saves content and command settings through a coordinated mutation. Full preflight precedes writes; content changes trigger the normal projection pipeline, while command-only changes refresh the renderer. Per-step readback carries partial persistence and actual skill identity back to the draft; uncertain state blocks automatic retry.
 
 Explicit app command submissions bind source identity and a strict digest of one skill before entering the server-owned queue. Dequeue validation returns to the main source owner over execution control, outside message serialization. The provider then checks its host's consumption projection before native invocation. Managed source generations and directory identity prevent queued work from following replacement resources; alias edits leave an existing binding's original target intact.
+
+Antigravity points its app-owned discovery profile at the existing enabled-skill projection. The CLI discovers skills and reports any available native commands to the View. Publication supplies command names and descriptions. The CLI resolves native source precedence when the user invokes a command.

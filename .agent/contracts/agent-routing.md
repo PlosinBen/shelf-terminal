@@ -29,6 +29,8 @@ Antigravity keeps saved model/effort/nativeMode as desired state until a session
 
 Antigravity additionally requires main-owned `SubmitOptions.interactive`, set only by the validated renderer `AGENT_SEND` entry. The source string alone does not authorize internal dispatch. This flag is an in-process entry property, not a renderer payload or ACP parameter. Main checks it before preparation and dispatch; the adapter rejects non-manual sources and app skill invocations. See [provider boundary](../context/agent-providers.md#agent-providers61).
 
+After auth, Antigravity passes an ACP `mcpServers` HTTP entry with name `shelf`, the View's loopback URL and an Authorization header to `session/new`, `session/resume`, and `session/load` if the agent advertises HTTP MCP and the bridge is available. The header is issued by the existing Shelf bridge bootstrap. Provider-native slash commands arrive through `available_commands_update` and use the manual prompt path, including skills discovered through the Antigravity profile manifest.
+
 Source types and factory/validators: `src/shared/agent-input.ts` (`AgentInputMessage`,
 `AgentInputRequest`, `createAgentInputMessage`, `validateAgentInputMessage`).
 Callers supply source/content/attachments/reply requirements; the factory validates structure,

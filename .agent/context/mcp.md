@@ -203,7 +203,7 @@ Codex 在 spawn 前注入 token env，thread config 只帶 env 名稱。Claude S
 ## mcp#14 — Shelf HTTP startup failure disables tools, not the Agent  ·  [Decision]
 
 **Decision**：exec 持有 lazy Shelf HTTP lifecycle，只嘗試啟動一次並快取 endpoint
-或失敗。授權失敗、listener 啟動失敗或其他啟動錯誤時，Copilot／Codex 省略內建
+或失敗。授權失敗、listener 啟動失敗或其他啟動錯誤時，Antigravity／Copilot／Codex 省略內建
 Shelf MCP，仍可啟動 Agent。session 狀態經 main／IPC／event bus 到 per-tab store；
 一般與登入 pane 均顯示不可關閉警告。狀態不存入對話歷史；清除對話、starting／ready
 與 component remount 不清警告，只有明確 available 回報才移除，重建 exec 才重試。

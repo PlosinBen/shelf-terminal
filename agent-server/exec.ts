@@ -283,7 +283,7 @@ const shelfMcpLifecycle = createShelfMcpLifecycle({
 });
 
 const BACKEND_FACTORIES = {
-  [ANTIGRAVITY_PROVIDER]: createAntigravityBackend,
+  [ANTIGRAVITY_PROVIDER]: () => createAntigravityBackend({ getShelfMcp: shelfMcpLifecycle.getEndpoint }),
   [CLAUDE_PROVIDER]: createClaudeBackend,
   [COPILOT_PROVIDER]: () => createCopilotBackend({ getShelfMcp: shelfMcpLifecycle.getEndpoint }),
   [CODEX_PROVIDER]: () => createCodexBackend({ getShelfMcp: shelfMcpLifecycle.getEndpoint }),
@@ -295,7 +295,7 @@ const backendRegistry = createBackendRegistry(
   TEST_MODE,
   (provider) => provider === COPILOT_PROVIDER && process.env[FAKE_TEST_ENV.COPILOT_USAGE] === '1'
     ? createCopilotUsageTestBackend()
-    : provider === ANTIGRAVITY_PROVIDER ? createAntigravityTestBackend() : createFakeBackend(provider),
+    : provider === ANTIGRAVITY_PROVIDER ? createAntigravityTestBackend(shelfMcpLifecycle.getEndpoint) : createFakeBackend(provider),
 );
 const worktreePreparation = new AbortController();
 let worktreePreferenceLookup: Promise<void> | undefined;

@@ -2,14 +2,40 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { agent, type SessionConfigOption } from '@agentclientprotocol/sdk/unstable';
+import { agent, type McpServer, type SessionConfigOption } from '@agentclientprotocol/sdk/unstable';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { SHELF_MCP_SERVER_NAME } from '@shared/mcp';
+import { BOARD_TOOL } from '@shared/agent-message-board';
+import type { ShelfMcpEndpoint } from '@shared/shelf-mcp';
 import { createAntigravityBackend } from './index';
 import { ANTIGRAVITY } from '@shared/antigravity';
+import { antigravitySkillsManifest } from './runtime';
 
-export function createAntigravityTestBackend() {
+const FIXTURE_SKILL = 'my-skill';
+
+export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcpEndpoint | null>) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-agy-renderer-'));
   let cancel: (() => void) | undefined;
   let promptCount = 0;
+  let skillFile: string | undefined;
+  // Model documented discovery order for these two test sources only.
+  function discoverSkill(cwd: string) {
+    const manifest = JSON.parse(fs.readFileSync(antigravitySkillsManifest(root), 'utf8')) as { entries: { path: string }[] };
+    return [path.join(cwd, '.agents', 'skills'), ...manifest.entries.map(entry => entry.path)]
+      .map(source => path.join(source, FIXTURE_SKILL, 'SKILL.md')).find(file => fs.existsSync(file));
+  }
+  function commands(cwd: string) {
+    skillFile = discoverSkill(cwd);
+    return [{ name: 'fixture-help', description: 'Show fixture help' }, ...(skillFile
+      ? [{ name: FIXTURE_SKILL, description: fs.readFileSync(skillFile, 'utf8').match(/^description: (.+)$/m)?.[1] }]
+      : [])];
+  }
+  let shelfMcp: Extract<McpServer, { type: 'http' }> | undefined;
+  const captureMcp = (servers: McpServer[]) => {
+    shelfMcp = servers.find((server): server is Extract<McpServer, { type: 'http' }> =>
+      'type' in server && server.type === 'http' && server.name === SHELF_MCP_SERVER_NAME);
+  };
   let model = 'fixture-default', effort = 'low', mode = 'ask';
   const options = (): SessionConfigOption[] => [
     { id: 'model', category: 'model', type: 'select', name: 'Model', currentValue: model, options: [{ value: 'fixture-default', name: 'Fixture default' }, { value: 'fixture-chosen', name: 'Fixture chosen' }] },
@@ -21,20 +47,27 @@ export function createAntigravityTestBackend() {
   };
   const mock = agent({ name: 'shelf-antigravity-fixture' })
     .onRequest('initialize', ({ params }) => ({ protocolVersion: params.protocolVersion,
-      authMethods: [{ id: ANTIGRAVITY.authMethod, name: 'Personal Google' }], agentCapabilities: { loadSession: true } }))
+      authMethods: [{ id: ANTIGRAVITY.authMethod, name: 'Personal Google' }], agentCapabilities: { loadSession: true, mcpCapabilities: { http: true } } }))
     .onRequest('authenticate', ({ params }) => {
       if (params.methodId !== ANTIGRAVITY.authMethod) throw new Error('Unexpected auth method');
       return {};
     })
-    .onRequest('session/new', async ({ client }) => {
+    .onRequest('session/new', async ({ client, params }) => {
+      captureMcp(params.mcpServers);
       const sessionId = 'antigravity-renderer-session';
       await client.notify('session/update', { sessionId, update: {
         sessionUpdate: 'available_commands_update',
-        availableCommands: [{ name: 'fixture-help', description: 'Show fixture help' }],
+        availableCommands: commands(params.cwd),
       } });
       return { sessionId, ...restoreDefaults() };
     })
-    .onRequest('session/load', () => restoreDefaults())
+    .onRequest('session/load', async ({ params, client }) => {
+      captureMcp(params.mcpServers);
+      await client.notify('session/update', { sessionId: params.sessionId, update: {
+        sessionUpdate: 'available_commands_update', availableCommands: commands(params.cwd),
+      } });
+      return restoreDefaults();
+    })
     .onRequest('session/set_config_option', ({ params }) => {
       if (params.configId === 'model') model = String(params.value);
       else if (params.configId === 'effort') {
@@ -57,17 +90,37 @@ export function createAntigravityTestBackend() {
         await new Promise<void>(resolve => { cancel = resolve; });
         return { stopReason: 'cancelled' as const };
       }
-      if (text.includes('permission')) {
+      if (text === `/${FIXTURE_SKILL}` && skillFile) {
+        const content = fs.readFileSync(skillFile, 'utf8');
+        const marker = content.match(/^Fixture body: (.+)$/m)?.[1];
+        await client.notify('session/update', { sessionId: params.sessionId, update: {
+          sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `${marker} from ${fs.realpathSync(skillFile)}` },
+        } });
+      } else if (text === 'permission') {
         const result = await client.request('session/request_permission', { sessionId: params.sessionId,
           toolCall: { toolCallId: 'read-fixture', title: 'Read fixture' }, options: [
             { optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Deny', kind: 'reject_once' },
           ] });
+        const outcome = result.outcome.outcome === 'selected' ? result.outcome.optionId : 'cancelled';
+        let response = `Permission outcome: ${outcome}`;
+        if (outcome === 'yes') {
+          if (!shelfMcp) throw new Error('Missing Shelf MCP endpoint in ACP request');
+          const mcp = new Client({ name: 'antigravity-fixture', version: '1' });
+          try {
+            await mcp.connect(new StreamableHTTPClientTransport(new URL(shelfMcp.url), {
+              requestInit: { headers: Object.fromEntries(shelfMcp.headers.map(({ name, value }) => [name, value])) },
+            }));
+            const result = await mcp.callTool({ name: BOARD_TOOL.LIST, arguments: {} });
+            if (result.isError) throw new Error('Shelf MCP read failed');
+            response += ` ${JSON.stringify(result.content)}`;
+          } finally { await mcp.close(); }
+        }
         await client.notify('session/update', { sessionId: params.sessionId, update: { sessionUpdate: 'agent_message_chunk',
-          content: { type: 'text', text: `Permission outcome: ${result.outcome.outcome === 'selected' ? result.outcome.optionId : 'cancelled'}` } } });
+          content: { type: 'text', text: response } } });
       } else await client.notify('session/update', { sessionId: params.sessionId,
         update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `Antigravity protocol fixture reply ${promptCount} (${model}/${effort}/${mode})` } } });
       return { stopReason: 'end_turn' as const };
     });
-  const backend = createAntigravityBackend({ root: () => root, openAgent: () => ({ target: mock }) });
+  const backend = createAntigravityBackend({ root: () => root, openAgent: () => ({ target: mock }), getShelfMcp });
   return { ...backend, dispose() { backend.dispose(); fs.rmSync(root, { recursive: true, force: true }); } };
 }

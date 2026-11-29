@@ -5,12 +5,23 @@ import { ANTIGRAVITY_PROVIDER } from '../src/shared/agent-providers';
 
 test.use({ homeProjectDirectories: false });
 // Exercises renderer → main → actual adapter → ACP SDK fixture, not real OAuth/billing.
-test('Antigravity requires personal sign-in, streams manual input and cancels work', async ({ shelfApp: { page, userDataDir } }) => {
+test('Antigravity manual View streams, restores Shelf MCP and discovers native skills', async ({ shelfApp: { page, userDataDir } }) => {
   test.skip(process.platform !== 'darwin' || process.arch !== 'arm64', 'Initial runtime supports local macOS arm64 only');
-  await page.locator('.sidebar-btn', { hasText: '+' }).click();
-  await page.locator('.conn-btn-next').click();
-  await expect(page.locator('.fp-browser-path')).toContainText('/');
-  await page.keyboard.press('Meta+Enter');
+  const cwd = path.join(userDataDir, 'workspace');
+  const otherCwd = path.join(userDataDir, 'other-workspace');
+  fs.mkdirSync(cwd);
+  fs.mkdirSync(otherCwd);
+  await page.evaluate(async ({ cwd, otherCwd }) => {
+    const owner = await window.shelfApi.project.add({ name: 'Antigravity fixture', cwd, connection: { type: 'local' }, maxTabs: 5 });
+    const other = await window.shelfApi.project.add({ name: 'Other fixture project', cwd: otherCwd, connection: { type: 'local' }, maxTabs: 5 });
+    await window.shelfApi.notes.quickCreate(owner.id, '# Current project MCP marker');
+    await window.shelfApi.notes.quickCreate(other.id, '# Other project MCP marker');
+    const skill = await window.shelfApi.skills.create();
+    await window.shelfApi.skills.update(skill.name,
+      '---\nname: my-skill\ndescription: Shelf fixture skill\n---\nFixture body: SHELF_SKILL_BODY\n');
+  }, { cwd, otherCwd });
+  await page.reload();
+  await page.locator('.sidebar-item', { hasText: 'Antigravity fixture' }).click();
   await page.locator('.connect-prompt').click();
   await expect(page.locator('.tab-bar .tab')).toHaveCount(1);
   await page.locator('.tab-add').click({ button: 'right' });
@@ -18,19 +29,15 @@ test('Antigravity requires personal sign-in, streams manual input and cancels wo
   const auth = page.locator('.agent-auth-pane:visible');
   await expect(auth).toContainText('personal Google account');
   await expect(auth).toContainText('Local macOS Apple Silicon only');
-  await expect(auth).toContainText('Shelf MCP and app skills are not connected');
   await expect(page.locator('.agent-textarea:visible')).toHaveCount(0);
   await auth.getByRole('button', { name: 'Log in', exact: true }).click();
   await expect(auth).not.toBeVisible();
   await expect(page.locator('.agent-textarea:visible')).toBeEnabled();
-  await page.locator('.right-tab-btn', { hasText: 'Skills' }).click();
-  await page.locator('.skills-view .notes-new-btn').click();
-  await expect(page.locator('.skills-view .notes-textarea')).toHaveValue(/name: my-skill/);
-  await page.locator('.skills-view .notes-close').click();
   const input = page.locator('.agent-textarea:visible');
+  const skillRow = page.locator('.agent-slash-item', { hasText: '/my-skill' });
   await input.fill('/');
   await expect(page.locator('.agent-slash-item', { hasText: '/fixture-help' })).toBeVisible();
-  await expect(page.locator('.agent-slash-item', { hasText: '/my-skill' })).toHaveCount(0);
+  await expect(skillRow).toContainText('Shelf fixture skill');
   await input.fill('');
   await expect(page.locator('.agent-msg-reply:visible')).toHaveCount(0);
   const preview = await page.evaluate(async provider => {
@@ -59,6 +66,24 @@ test('Antigravity requires personal sign-in, streams manual input and cancels wo
   }).toMatchObject({ model: 'fixture-chosen', effort: 'high', nativeMode: 'plan' });
   await sendAgentPrompt(page, 'hello');
   await expect(page.locator('.agent-msg-reply:visible')).toHaveText('Antigravity protocol fixture reply 1 (fixture-chosen/high/plan)');
+  const reply = page.locator('.agent-msg-reply:visible').last();
+  await sendAgentPrompt(page, '/my-skill');
+  await expect(reply).toContainText(/SHELF_SKILL_BODY from .*\.shelf\/apps\/[^/]+\/skills\/skills\/my-skill\/SKILL\.md/);
+  async function checkPermission(choice: string, outcome: string) {
+    await sendAgentPrompt(page, 'permission');
+    const panel = page.locator('.agent-permission:visible');
+    await expect(panel).toContainText('Read fixture');
+    await panel.locator('.agent-perm-option', { hasText: choice }).click();
+    await expect(reply).toContainText(`Permission outcome: ${outcome}`);
+    if (outcome === 'yes') await expect(reply).toContainText('Current project MCP marker');
+    else await expect(reply).not.toContainText('Current project MCP marker');
+    await expect(reply).not.toContainText('Other project MCP marker');
+    await expect(page.locator('.agent-status-label:visible')).toHaveText('idle');
+  }
+  await checkPermission('Allow once', 'yes');
+  const shadow = path.join(cwd, '.agents', 'skills', 'my-skill', 'SKILL.md');
+  fs.mkdirSync(path.dirname(shadow), { recursive: true });
+  fs.writeFileSync(shadow, '---\nname: my-skill\ndescription: Workspace fixture skill\n---\nFixture body: WORKSPACE_SKILL_BODY\n');
   await sendAgentPrompt(page, 'wait-for-stop');
   await expect(page.locator('.agent-loading')).toBeVisible();
   await page.locator('.agent-textarea:visible').focus();
@@ -66,15 +91,12 @@ test('Antigravity requires personal sign-in, streams manual input and cancels wo
   await page.keyboard.press('Escape');
   await expect(page.locator('.agent-status-label:visible')).toHaveText('idle');
   await sendAgentPrompt(page, 'hello again');
-  await expect(page.locator('.agent-msg-reply:visible')).toHaveCount(2);
   await expect(auth).not.toBeVisible();
-  await expect(page.locator('.agent-msg-reply:visible').last()).toContainText('fixture-chosen/high/plan');
-  for (const [choice, outcome] of [['Allow once', 'yes'], ['Deny', 'no']]) {
-    await sendAgentPrompt(page, 'permission');
-    const panel = page.locator('.agent-permission:visible');
-    await expect(panel).toContainText('Read fixture');
-    await panel.locator('.agent-perm-option', { hasText: choice }).click();
-    await expect(page.locator('.agent-messages:visible')).toContainText(`Permission outcome: ${outcome}`);
-    await expect(page.locator('.agent-status-label:visible')).toHaveText('idle');
-  }
+  await expect(reply).toContainText('fixture-chosen/high/plan');
+  await input.fill('/');
+  await expect(skillRow).toContainText('Workspace fixture skill');
+  await sendAgentPrompt(page, '/my-skill');
+  await expect(reply).toContainText(`WORKSPACE_SKILL_BODY from ${fs.realpathSync(shadow)}`);
+  await checkPermission('Allow once', 'yes');
+  await checkPermission('Deny', 'no');
 });

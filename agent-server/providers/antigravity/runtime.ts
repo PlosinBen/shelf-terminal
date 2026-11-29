@@ -1,8 +1,9 @@
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { ANTIGRAVITY, antigravitySupported } from '@shared/antigravity';
+import { appSkillsPluginPath } from '../shared';
 
 export function antigravityRoot(appId: string, home = os.homedir()): string {
   if (!/^[a-zA-Z0-9-]+$/.test(appId)) throw new Error('Antigravity requires a valid Shelf app identity');
@@ -22,7 +23,26 @@ export function antigravityEnv(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 
 export function antigravityArgs(root: string): string[] {
   return ['acp', '--gemini-dir', path.join(root, 'gemini'), '--app-data-dir', 'shelf',
-    '--log-file', path.join(root, 'acp.log'), '--disable-telemetry'];
+    '--log-file', path.join(root, 'acp.log'), '--disable-telemetry', '--process-per-session'];
+}
+
+export function antigravitySkillsManifest(root: string): string {
+  return path.join(root, 'gemini', 'config', 'skills.json');
+}
+
+/** Expose the existing enabled-skill projection to native CLI discovery. */
+export function writeAntigravitySkillsManifest(root: string, appId: string): void {
+  const source = path.join(appSkillsPluginPath(appId), 'skills');
+  const manifest = antigravitySkillsManifest(root);
+  const contents = JSON.stringify({ entries: [{ path: source }] });
+  fs.mkdirSync(path.dirname(manifest), { recursive: true });
+  const temporary = `${manifest}.${randomUUID()}.tmp`;
+  try {
+    fs.writeFileSync(temporary, contents, { mode: 0o600, flag: 'wx' });
+    fs.renameSync(temporary, manifest);
+  } finally {
+    fs.rmSync(temporary, { force: true });
+  }
 }
 
 export function resolveAntigravityBinary(root: string): string {

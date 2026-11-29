@@ -12,16 +12,17 @@ import type { SessionConfigOption } from '@agentclientprotocol/sdk/unstable';
 import { EventEmitter } from 'node:events';
 import type { ChildProcess } from 'node:child_process';
 import { antigravityEnv, antigravityArgs, antigravityRoot } from './runtime';
+import type { ShelfMcpEndpoint } from '@shared/shelf-mcp';
 
 const cleanup: Array<() => void> = [];
 afterEach(() => { cleanup.splice(0).reverse().forEach(fn => fn()); });
-function fixture(script: MockAgentScript = {}, timeoutMs = 1000, child?: ChildProcess) {
+function fixture(script: MockAgentScript = {}, timeoutMs = 1000, child?: ChildProcess, getShelfMcp?: () => Promise<ShelfMcpEndpoint | null>) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-agy-unit-'));
   cleanup.push(() => fs.rmSync(root, { recursive: true, force: true }));
   const auth = vi.fn(script.onAuthenticate);
   const start = vi.fn(script.onNewSession);
   const prompt = vi.fn(script.onPrompt);
-  const backend = createAntigravityBackend({ root: () => root, timeoutMs,
+  const backend = createAntigravityBackend({ root: () => root, timeoutMs, getShelfMcp,
     openAgent: () => ({ child, target: createMockAcpAgent({ authMethods: [{ id: ANTIGRAVITY.authMethod, name: 'Personal' }],
       ...script, onAuthenticate: auth, onNewSession: start, onPrompt: prompt }) }) });
   cleanup.push(() => backend.dispose());
@@ -42,6 +43,45 @@ function input(source: typeof AGENT_INPUT_SOURCE[keyof typeof AGENT_INPUT_SOURCE
   return { cwd: '/', appId: 'test-app', prompt: 'hello', inputMessage: built.message };
 }
 describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () => {
+  it.each(['new', 'resume', 'load'])('passes the View endpoint on session/%s only after login', async operation => {
+    const receive = vi.fn();
+    const getShelfMcp = vi.fn(async () => ({ url: 'http://127.0.0.1:1234/mcp', headers: { Authorization: 'Bearer fixture' } }));
+    const f = fixture({
+      agentCapabilities: { mcpCapabilities: { http: true }, loadSession: true,
+        ...(operation === 'resume' ? { sessionCapabilities: { resume: {} } } : {}) },
+      ...(operation === 'new' ? { onNewSession: receive } : operation === 'resume'
+        ? { onResumeSession: receive } : { onLoadSession: receive }),
+    }, 1000, undefined, getShelfMcp);
+    const restore = operation === 'new' ? undefined : 'saved';
+    await f.caps(undefined, 'test-app', restore);
+    expect(getShelfMcp).not.toHaveBeenCalled();
+    await login(f);
+    await f.caps(undefined, 'test-app', restore);
+    expect(receive).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      mcpServers: [{ type: 'http', name: 'shelf', url: 'http://127.0.0.1:1234/mcp',
+        headers: [{ name: 'Authorization', value: 'Bearer fixture' }] }],
+      ...(restore ? { sessionId: restore } : {}),
+    }));
+    expect(getShelfMcp).toHaveBeenCalledTimes(1);
+  });
+  it.each([true, false])('keeps personal sessions available without a Shelf endpoint (HTTP support: %s)', async http => {
+    const getShelfMcp = vi.fn(async () => null);
+    const f = fixture({ agentCapabilities: { mcpCapabilities: { http } } }, 1000, undefined, getShelfMcp);
+    await f.caps(); await login(f);
+    await expect(f.caps()).resolves.toMatchObject({ authRequired: false });
+    expect(f.start).toHaveBeenCalledWith(expect.objectContaining({ mcpServers: [] }));
+    expect(getShelfMcp).toHaveBeenCalledTimes(http ? 1 : 0);
+  });
+  it('relays a native command published after initial capability collection', async () => {
+    const f = fixture({ updatesAfterPrompt: [{ sessionUpdate: 'available_commands_update',
+      availableCommands: [{ name: 'native-skill', description: 'Native skill' }] }] });
+    await f.caps(); await login(f);
+    expect((await f.caps()).slashCommands).toEqual([]);
+    await f.backend.query(input(), f.send);
+    await vi.waitFor(() => expect(f.messages).toContainEqual(expect.objectContaining({
+      type: 'capabilities', slashCommands: [{ name: 'native-skill', description: 'Native skill' }], confirmedPrefs: {},
+    })));
+  });
   it('exposes authoritative controls after login before any prompt and shares concurrent initialization', async () => {
     const f = fixture({ configOptions: [{ id: 'm', name: 'Model', category: 'model', type: 'select', currentValue: 'a', options: [{ value: 'a', name: 'A' }, { value: 'b', name: 'B' }] }] });
     await f.caps(); await login(f); f.backend.reconnect!();
@@ -323,6 +363,7 @@ describe('Antigravity runtime boundary', () => {
   it('drops ambient auth overrides without reading credential stores', () => {
     expect(antigravityEnv({ HOME: '/user', PATH: '/bin', GEMINI_API_KEY: 'secret', AGY_ADC_AUTH: 'true', GOOGLE_APPLICATION_CREDENTIALS: '/key', NODE_OPTIONS: '--require evil' })).toEqual({ HOME: '/user', PATH: '/bin' });
     expect(antigravityArgs('/owned')).toContain('/owned/gemini');
+    expect(antigravityArgs('/owned')).toContain('--process-per-session');
     expect(antigravityRoot('app', '/user')).toBe('/user/.shelf/apps/app/antigravity');
     expect(() => antigravityRoot('../escape')).toThrow();
   });
