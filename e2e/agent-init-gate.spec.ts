@@ -61,6 +61,7 @@ test.describe('agent init-readiness gate', () => {
       await openAgentTab(page);
       const pane = page.locator('.agent-view:visible');
       const input = pane.locator('.agent-textarea');
+      const send = pane.getByRole('button', { name: 'Send', exact: true });
       const alert = pane.locator('.agent-connection-banner').and(pane.getByRole('alert'));
       const attachment = pane.locator('.agent-attachment-chip');
       const calls = () => app.evaluate(() => (globalThis as any).draftSendCalls);
@@ -85,6 +86,7 @@ test.describe('agent init-readiness gate', () => {
       await expect(alert).toContainText('Connection lost');
       await expect(input).toBeFocused();
       await expect(input).toHaveJSProperty('selectionStart', 'text:draft'.length);
+      await expect(send).toBeDisabled();
       await input.press('Enter');
       await expect(input).toHaveValue('text:draft');
       await input.click();
@@ -97,6 +99,7 @@ test.describe('agent init-readiness gate', () => {
       await alert.getByRole('button', { name: 'Reconnect', exact: true }).click();
       await expect(alert).toContainText('Reconnecting');
       await expect(input).toHaveJSProperty('selectionStart', 'text:draft kept'.length);
+      await expect(send).toBeDisabled();
       await input.click();
       await expect(input).toBeFocused();
       await input.press('End');
@@ -112,7 +115,10 @@ test.describe('agent init-readiness gate', () => {
       await expect(input).toHaveValue('text:draft kept edited');
       await expect(attachment).toContainText('draft.txt');
       expect(await calls()).toEqual([]);
-      await input.press('Enter');
+      await input.clear();
+      await expect(send).toBeEnabled();
+      await input.fill('text:draft kept edited');
+      await send.click();
       await expect(pane.locator('.agent-msg-reply', { hasText: 'draft kept edited' })).toHaveCount(1);
       expect(await calls()).toEqual([expect.objectContaining({
         inputMessage: expect.objectContaining({
@@ -250,11 +256,12 @@ test.describe('agent init-readiness gate', () => {
   // dim+blur overlay (spinner + phase text), NOT just a subtle in-list hint, and
   // clears once init reports 'ready'.
   test.describe('first-open starting → not-ready overlay', () => {
-    test.use({ capsDelayMs: 1500 });
+    test.use({ capsDelayMs: 2500 });
 
     test('starting covers the pane with the overlay, then clears on ready', async ({ shelfApp: { page } }) => {
       await setupProject(page);
-      await openAgentTab(page);
+      await page.locator('.tab-add').click({ button: 'right' });
+      await page.locator('.context-menu-item', { hasText: 'Agent (Codex)' }).click();
 
       // While caps are delayed (init 'starting') the overlay covers the pane
       // with a phase label — which phase depends on where init is (the caps
@@ -270,6 +277,15 @@ test.describe('agent init-readiness gate', () => {
       await expect(statusText).toHaveCSS('color', 'rgb(166, 173, 200)');
       // Input is visibly blocked while covered.
       await expect(page.locator('.agent-textarea:visible')).toBeDisabled();
+      // Codex can stop late work when ready and idle. The focusable message
+      // list must not make that affordance available during initialization.
+      const messages = page.locator('.agent-messages:visible');
+      await messages.focus();
+      await expect(messages).toBeFocused();
+      await page.keyboard.press('Escape');
+      await messages.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+      await expect(overlay).toBeVisible();
+      await expect(page.locator('.agent-esc-hint')).toHaveCount(0);
 
       // Once caps resolve → init 'ready' → overlay clears and input unlocks.
       await expect(overlay).toHaveCount(0, { timeout: 10_000 });

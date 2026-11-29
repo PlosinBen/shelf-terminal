@@ -990,8 +990,8 @@ test.describe('agent flows via fake provider', () => {
       await expect(page.locator('.agent-msg-reply:visible')).toContainText('Partial reply');
       const running = page.locator('.agent-loading-text:visible');
       await expect(running).toContainText('Preparing workspace');
-      await expect(running).toHaveText('Agent is running... Reading files · (Esc to stop)');
-      await expect(running).toHaveText('Agent is running... (Esc to stop)');
+      await expect(running).toHaveText('Agent is running... Reading files · (Esc twice to stop)');
+      await expect(running).toHaveText('Agent is running... (Esc twice to stop)');
       await expect(running).toHaveCount(0);
     });
 
@@ -1269,11 +1269,20 @@ test.describe('agent flows via fake provider', () => {
       await expect(pane).toBeVisible({ timeout: 5_000 });
       await pane.locator('.agent-reset-btn', { hasText: 'Log in' }).click();
 
+      // The fixture completes device login independently of the external URL
+      // decision. Dismiss that overlay before sending another composer input.
+      const urlPrompt = page.locator('.external-url-intent-overlay');
+      await expect(urlPrompt).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(urlPrompt).toBeHidden();
+
       await expect(page.locator('.agent-auth-pane:visible')).toHaveCount(0, { timeout: 5_000 });
       await expect(page.locator('.agent-conn-overlay')).toHaveCount(0, { timeout: 5_000 });
       const ta = page.locator('.agent-textarea:visible');
       await expect(ta).toBeEnabled();
       await ta.fill('/model');
+      // An editable composer may still be waiting on the connection.
+      await expect(page.locator('.agent-view:visible').getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
       await ta.press('Enter');
       await expect(page.locator('.agent-permission:visible')).toContainText('fake-model-after-auth');
     });
@@ -1396,6 +1405,137 @@ test.describe('agent flows via fake provider', () => {
     await expect(err).toContainText('something broke');
   });
 
+  test('composer sends by mouse, queues with Enter and stops by mouse without clearing the draft', async ({ shelfApp: { page } }) => {
+    await setupProject(page);
+    await openAgentTab(page);
+    const pane = page.locator('.agent-view:visible');
+    const input = pane.locator('textarea.agent-textarea');
+    const send = pane.getByRole('button', { name: 'Send', exact: true });
+    const stop = pane.getByRole('button', { name: 'Stop', exact: true });
+    await expect(input).toBeEnabled();
+    await expect(send).toBeDisabled();
+    await input.fill('   ');
+    await expect(send).toBeDisabled();
+
+    await input.fill('delay:15000|text:must be interrupted');
+    await send.click();
+    await expect(pane.locator('.agent-loading-text')).toContainText('Esc twice to stop');
+    await expect(stop).toBeEnabled();
+
+    await input.fill('text:queued from Enter');
+    await input.press('Enter');
+    await expect(pane.locator('.agent-msg-queued')).toContainText('queued from Enter');
+
+    await input.fill('text:keep this draft');
+    await input.press('End');
+    await input.press('Shift+Enter');
+    await input.pressSequentially('second line');
+    await expect(input).toHaveValue('text:keep this draft\nsecond line');
+    await stop.click();
+    await expect(pane.locator('.agent-msg-system', { hasText: 'Stopped by user' })).toHaveCount(1);
+    await expect(pane.locator('.agent-msg-queued')).toHaveCount(0);
+    await expect(input).toHaveValue('text:keep this draft\nsecond line');
+
+    await expect(send).toBeEnabled();
+    await input.press('Tab');
+    await expect(send).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(pane.locator('.agent-msg-reply').last()).toContainText('keep this draft');
+    await expect(input).toHaveValue('');
+  });
+
+  test('double-Esc is isolated to the focused Agent pane and rejects repeated keydown', async ({ shelfApp: { page } }) => {
+    await setupProject(page);
+    await openAgentTab(page);
+    await sendAgentPrompt(page, 'delay:20000|text:original execution');
+    const agent = page.locator('.agent-view').first();
+    const input = agent.locator('.agent-textarea');
+    await input.fill('draft in original pane');
+
+    await page.keyboard.press(`${modifier}+Shift+\\`);
+    // Creating the split activates its new terminal. Select the Agent as the
+    // primary pane so both it and the split terminal are on screen.
+    await expect(agent).toBeHidden();
+    await page.locator('.tab-bar .tab', { hasText: 'Claude' }).click();
+    await expect(agent).toBeVisible();
+    // Let the composer finish its deferred autofocus before moving focus.
+    await expect(input).toBeFocused();
+    const terminalPane = page.locator('.split-pane').filter({ has: page.locator('.xterm') });
+    await expect(terminalPane).toBeVisible();
+    const terminal = terminalPane.locator('.xterm-helper-textarea');
+    await terminal.focus();
+    await expect(terminal).toBeFocused();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(agent.locator('.agent-esc-hint')).toHaveCount(0);
+    await expect(agent.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+
+    await page.locator('.tab-bar .tab').first().click();
+    await expect(agent).toBeHidden();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.locator('.tab-bar .tab', { hasText: 'Claude' }).click();
+    await expect(agent.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+
+    await expect(input).toBeFocused();
+    await agent.locator('.agent-messages').focus();
+    await page.keyboard.down('Escape');
+    await page.keyboard.down('Escape');
+    await page.keyboard.up('Escape');
+    await expect(agent.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+    await expect(agent.locator('.agent-esc-hint')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(agent.locator('.agent-msg-system', { hasText: 'Stopped by user' })).toHaveCount(1);
+    await expect(input).toHaveValue('draft in original pane');
+  });
+
+  test('closing menus, a dialog, or a link preview does not arm or complete Stop', async ({ shelfApp: { page } }) => {
+    await setupProject(page);
+    await openAgentTab(page);
+    await sendAgentPrompt(page, 'text:[preview link](mailto:agent@example.invalid)');
+    const pane = page.locator('.agent-view:visible');
+    const link = pane.locator('.agent-msg-reply').getByText('preview link');
+    await expect(link).toBeVisible();
+    await sendAgentPrompt(page, 'delay:20000|text:must be interrupted');
+    const input = pane.locator('.agent-textarea');
+    const hint = pane.locator('.agent-esc-hint');
+    await input.pressSequentially('/');
+    const slashMenu = pane.locator('.agent-slash-menu');
+    await expect(slashMenu).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(slashMenu).toBeHidden();
+    await expect(hint).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(hint).toBeVisible();
+
+    await page.locator('.tab-add').click({ button: 'right' });
+    await expect(page.locator('.context-menu')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.context-menu')).toBeHidden();
+    await expect(hint).toHaveCount(0);
+
+    await page.locator('.sidebar-btn', { hasText: '+' }).click();
+    const dialog = page.locator('.folder-picker-overlay');
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(hint).toHaveCount(0);
+
+    await link.click();
+    const preview = page.getByRole('dialog', { name: 'Link preview' });
+    await expect(preview).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(preview).toBeHidden();
+    await expect(hint).toHaveCount(0);
+    await pane.locator('.agent-messages').focus();
+    await page.keyboard.press('Escape');
+    await expect(hint).toBeVisible();
+    await expect(pane.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(pane.locator('.agent-msg-system', { hasText: 'Stopped by user' })).toHaveCount(1);
+    await expect(input).toHaveValue('/');
+  });
+
   test('stop via double-Esc cancels mid-execution picker', async ({ shelfApp: { page } }) => {
     await setupProject(page);
     await openAgentTab(page);
@@ -1409,6 +1549,7 @@ test.describe('agent flows via fake provider', () => {
     // First Esc dismisses the picker (cancelled payload echoed back).
     await page.keyboard.press('Escape');
     await expect(panel).not.toBeVisible({ timeout: 3_000 });
+    await expect(page.locator('.agent-esc-hint:visible')).toHaveCount(0);
 
     // Then the execution is still running due to `delay:5000` — second Esc twice
     // hits the stop affordance ("Press Esc again to stop").

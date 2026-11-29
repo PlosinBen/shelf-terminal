@@ -302,3 +302,11 @@ Copilot ACP 的 read/edit/delete/move 在附帶 locations.path 或 diff.path 時
 **Reason:** Custom names and disconnected or starting backends do not reliably identify the provider. Distinct marks or ordinary text identifiers allow recognition without hovering; a shared fallback for all providers would defeat that purpose. The decorative icon adds no duplicate accessible text. Local assets avoid network dependencies and preserve inspected geometry. The text alternative completes the UI without making a legal determination or requiring brand permission from the user.
 
 **Do not change casually because:** Runtime status and provider identity are independent. Asset sources, pinned revisions, copyright licenses and trademark limitations are recorded in `src/renderer/assets/agent-providers/README.md`; the license notices also travel inside each SVG. Future brand assets need the same review, with one presentation mapping rather than provider-specific conditions across tab consumers. The shared provider registry must not depend on renderer asset URLs.
+
+## agent-ui#17 — Composer 共用 Send／Stop 與 pane 鍵盤操作 · [Decision]
+
+Composer 右側使用同一個按鈕。閒置時顯示 Send，沿用 Enter 的文字／附件、初始化、重連、委派及圖片準備防護。執行或佇列尚未清空時顯示 Stop。Enter 仍可送入伺服器佇列，Shift+Enter 插入換行。
+
+輸入框、訊息列表及 pane 內其他可聚焦元件共用 1.5 秒雙 Esc。Escape 先交給上層選單、預覽或對話框處理，關閉手勢會使待確認的 Esc 失效。按住 Esc 產生的重複事件不計入。焦點離開 pane 或 pane 隱藏會取消待確認的 Esc。Stop 按鈕與雙 Esc 共用中止路徑，清除已排隊的訊息並保留尚未送出的文字和附件。Copilot／Codex 初始化完成後，即使閒置仍可用雙 Esc 停止 provider 的晚到工作，參見 [agent-providers.md](agent-providers.md) 的 agent-providers#43。
+
+Split 容器填滿工作區，為 pane 內以絕對定位呈現的 Agent View 和 Terminal 內容提供非零高度。焦點隔離的 E2E 先確認兩個 pane 實際可見，再將焦點在 Agent 訊息列表和 terminal 輸入之間切換。

@@ -20,6 +20,7 @@ import { CONFIG_CONTROL as CC } from '@shared/agent-config-control';
 import { SlashMenu } from './SlashMenu';
 import { AttachmentChips } from './AttachmentChips';
 import { useDelegations } from '../../delegationStore';
+import { hasRendererOverlay } from '../../utils/renderer-overlay';
 import { isAgentSendBlockedByConnection } from '../../agent-connection-recovery';
 
 function imageExtFromMime(mimeType: string): string {
@@ -123,13 +124,14 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
   // and the streaming→idle reset so ESC keeps working across the brief inter-execution
   // idle gap while the server drains the queue.
   const busy = isExecutionActive || pendingCount > 0;
+  const initStatus = tab?.initStatus ?? 'starting';
+  const initReady = initStatus === 'ready';
   // Copilot ACP and Codex app-server can keep provider-side work alive after the
   // display correctly returns to idle. Keep double-Esc available so their
   // backends can force-close the provider process when no active turn remains.
-  const stopEligible = !hidden && !tab?.recoveringConnection && connectionHealth[tabId]?.state !== 'dead'
+  const connectionBlocked = !!tab?.recoveringConnection || connectionHealth[tabId]?.state === 'dead';
+  const stopEligible = visible && initReady && !hidden && !connectionBlocked
     && (busy || tab?.provider === COPILOT_PROVIDER || tab?.provider === CODEX_PROVIDER);
-  const initStatus = tab?.initStatus ?? 'starting';
-  const initReady = initStatus === 'ready';
   const capabilities = tab?.capabilities ?? null;
   // store.actual* reads stay — they're used for the vision-capability
   // check (matches model in capabilities.models list) and as the
@@ -145,13 +147,13 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
   const [pendingImages, setPendingImages] = useState<PendingImageAttachment[]>([]);
   const [stagingImages, setStagingImages] = useState(false);
   const [escPending, setEscPending] = useState(false);
-  const escPendingRef = useRef(false);
+  const armedEscape = useRef<KeyboardEvent | null>(null);
   const escTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   const clearEscPending = useCallback(() => {
-    escPendingRef.current = false;
+    armedEscape.current = null;
     setEscPending(false);
     if (escTimerRef.current) {
       clearTimeout(escTimerRef.current);
@@ -226,6 +228,10 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
     requestAnimationFrame(() => inputRef.current?.focus());
   }, [visible, hidden, chatStage, projectId, connection, cwd]);
 
+  useEffect(() => () => {
+    if (escTimerRef.current) clearTimeout(escTimerRef.current);
+  }, []);
+
   // ESC pending reset when stopping is no longer eligible. Copilot stays eligible
   // while visually idle because ACP work may outlive prompt settlement.
   useEffect(() => {
@@ -245,12 +251,11 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
 
   const { filteredCommands, allCommandNames } = useSlashCommands(capabilities, slashFilter, tab?.skillCommandMenu?.entries);
 
+  const canSend = !!(input.trim() || pendingFiles.length || pendingImages.length)
+    && initReady && !delegationLocked && !hidden && !connectionBlocked && !stagingImages;
   const handleSend = useCallback(() => {
+    if (!canSend || isAgentSendBlockedByConnection(tabId)) return;
     const text = input;
-    if (!text.trim() && pendingFiles.length === 0 && pendingImages.length === 0) return;
-    // Check the live connection before clearing the draft or queuing a send.
-    if (!initReady || delegationLocked || hidden || isAgentSendBlockedByConnection(tabId)) return;
-    if (stagingImages) return;
 
     // Inline picker shortcut: `/model` / `/effort` / `/permission` without
     // args opens a renderer-side picker (options come from capabilities,
@@ -304,16 +309,77 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
       inputMessage: message,
       ...(commandSelection ? { commandSelection } : {}),
     });
-  }, [tabId, input, pendingFiles, pendingImages, stagingImages, initReady, delegationLocked, hidden, capabilities, tab?.selectedSkillCommand]);
+  }, [tabId, input, pendingFiles, pendingImages, canSend, capabilities, tab?.selectedSkillCommand]);
 
   const handleStop = useCallback(() => {
-    // ESC-twice (stop) means "abort this execution AND drop everything I queued up
+    if (!stopEligible || isAgentSendBlockedByConnection(tabId)) return;
+    clearEscPending();
+    // Stop means "abort this execution AND drop everything I queued up
     // while it was running". The server clears its queue on stop; we clear the
     // local optimistic chips too (incl. not-yet-confirmed ones). The running
     // execution — already a timeline bubble — stays, marked interrupted by the agent.
     clearPendingSends(tabId);
     emitAgent('agent:stop', { tabId });
-  }, [tabId]);
+  }, [tabId, stopEligible, clearEscPending]);
+
+  useEffect(() => {
+    if (!visible || hidden) return;
+    const root = rootRef.current;
+    if (!root) return;
+    let candidate: KeyboardEvent | null = null;
+
+    // Record each physical press before overlays run. Only an unhandled press
+    // that reaches the bubble listener can arm or complete the gesture.
+    const observeKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && e.repeat && !e.isComposing) return;
+      if (candidate !== armedEscape.current) clearEscPending();
+      candidate = null;
+      if (e.key !== 'Escape' || e.isComposing || !e.composedPath().includes(root) || hasRendererOverlay()) {
+        clearEscPending();
+        return;
+      }
+      candidate = e;
+    };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e !== candidate) return;
+      if (e.defaultPrevented) {
+        clearEscPending();
+        return;
+      }
+      if (showSlashMenu && filteredCommands.length > 0) {
+        e.preventDefault();
+        setShowSlashMenu(false);
+        clearEscPending();
+        return;
+      }
+      if (!stopEligible) return;
+      e.preventDefault();
+      if (armedEscape.current) {
+        handleStop();
+      } else {
+        armedEscape.current = e;
+        setEscPending(true);
+        escTimerRef.current = setTimeout(clearEscPending, 1500);
+      }
+    };
+    const handleFocus = (e: FocusEvent) => {
+      if (!e.composedPath().includes(root)) clearEscPending();
+    };
+    window.addEventListener('keydown', observeKey, true);
+    window.addEventListener('keydown', handleEscape);
+    window.addEventListener('focusin', handleFocus, true);
+    window.addEventListener('pointerdown', clearEscPending, true);
+    window.addEventListener('compositionstart', clearEscPending, true);
+    window.addEventListener('blur', clearEscPending);
+    return () => {
+      window.removeEventListener('keydown', observeKey, true);
+      window.removeEventListener('keydown', handleEscape);
+      window.removeEventListener('focusin', handleFocus, true);
+      window.removeEventListener('pointerdown', clearEscPending, true);
+      window.removeEventListener('compositionstart', clearEscPending, true);
+      window.removeEventListener('blur', clearEscPending);
+    };
+  }, [visible, hidden, rootRef, showSlashMenu, filteredCommands.length, stopEligible, clearEscPending, handleStop]);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const val = e.target.value;
@@ -348,12 +414,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.nativeEvent.isComposing) {
-      clearEscPending();
-      return;
-    }
-
-    if (e.key !== 'Escape') clearEscPending();
+    if (e.defaultPrevented || e.nativeEvent.isComposing) return;
 
     if (isAgentSendBlockedByConnection(tabId) && (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey))) {
       if (e.key === 'Enter') e.preventDefault();
@@ -370,32 +431,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
       }
     }
 
-    // Swallow Tab so focus doesn't jump to surrounding buttons (e.g.
-    // Clear History) and trigger destructive actions on Enter.
-    if (e.key === 'Tab') { e.preventDefault(); return; }
-
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); }
-    if (e.key === 'Escape') {
-      if (showSlashMenu) { setShowSlashMenu(false); return; }
-      if (stopEligible) {
-        e.preventDefault();
-        // A held key emits repeated keydown events; it is still one physical
-        // Escape press and must not satisfy the double-Esc confirmation.
-        if (e.repeat) return;
-        if (escPendingRef.current) {
-          clearEscPending();
-          handleStop();
-        } else {
-          escPendingRef.current = true;
-          setEscPending(true);
-          escTimerRef.current = setTimeout(() => {
-            escPendingRef.current = false;
-            setEscPending(false);
-            escTimerRef.current = null;
-          }, 1500);
-        }
-      }
-    }
   };
 
   return (
@@ -436,8 +472,18 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
           }
           rows={1}
         />
-        {escPending && <span className="agent-esc-hint">Press Esc again to stop</span>}
+        <button
+          type="button"
+          className="agent-input-action"
+          aria-label={busy ? 'Stop' : 'Send'}
+          title={busy ? 'Stop' : 'Send'}
+          disabled={busy ? !stopEligible : !canSend}
+          onClick={busy ? handleStop : handleSend}
+        >
+          <span className={busy ? 'agent-input-stop-icon' : 'agent-input-send-icon'} aria-hidden="true" />
+        </button>
       </div>
+      {escPending && <span className="agent-esc-hint" role="status">Press Esc again to stop</span>}
     </div>
   );
 }

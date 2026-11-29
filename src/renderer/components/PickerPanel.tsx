@@ -1,3 +1,4 @@
+import { hasRendererOverlay } from '../utils/renderer-overlay';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 /**
@@ -40,6 +41,7 @@ export interface PickerPrompt {
 }
 
 export interface PickerPanelProps {
+  keyboardScope?: React.RefObject<HTMLDivElement | null>;
   prompts: PickerPrompt[];
   /** Submitted answers are index-aligned with `prompts`. Single-select returns
    *  a `string` (option label or free-text content); multi-select returns a
@@ -150,7 +152,7 @@ export function decidePickerKey(ctx: PickerKeyContext): PickerKeyAction {
   return { type: 'none' };
 }
 
-export function PickerPanel({ prompts, onSubmit, onCancel }: PickerPanelProps) {
+export function PickerPanel({ prompts, onSubmit, onCancel, keyboardScope }: PickerPanelProps) {
   // One state slot per prompt — initialized once. We do NOT reset state when
   // the user navigates back/forward; their prior answers stay editable.
   const [states, setStates] = useState<PromptState[]>(() => prompts.map(initialStateFor));
@@ -231,6 +233,8 @@ export function PickerPanel({ prompts, onSubmit, onCancel }: PickerPanelProps) {
   // caret trade-off only applies once they've left composition).
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || (keyboardScope && (!keyboardScope.current || !e.composedPath().includes(keyboardScope.current)))) return;
+      if (e.key === 'Escape' && (e.repeat || (keyboardScope && hasRendererOverlay()))) return;
       const inputFocused = document.activeElement === inputRef.current;
       const action = decidePickerKey({
         key: e.key,
@@ -270,7 +274,7 @@ export function PickerPanel({ prompts, onSubmit, onCancel }: PickerPanelProps) {
     // Capture phase so we beat xterm / global combo handlers that consume keys.
     window.addEventListener('keydown', handler, true);
     return () => window.removeEventListener('keydown', handler, true);
-  }, [onCancel, goNext, currentComplete, focusedIdx, renderedOptions, toggleOption]);
+  }, [onCancel, goNext, currentComplete, focusedIdx, renderedOptions, toggleOption, keyboardScope]);
 
   if (!currentPrompt) return null;
 

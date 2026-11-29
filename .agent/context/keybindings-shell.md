@@ -120,3 +120,7 @@ identity tied only to the blocked state preserves Enter-to-connect after an over
 keyboard focus restoration; repeatedly refocusing Quick Note leaves competing focus owners.
 Notes E2E covers sidebar updates, disconnected Project switches with an open draft, and
 Enter-to-connect after closing the overlay.
+
+## keybindings-shell#9 — Agent 停止手勢由有焦點的 pane 接收 · [Decision]
+
+Agent pane 在 capture 階段記錄非重複 Escape，在 bubble 階段才接受未被上層介面處理的按鍵。選單、預覽或對話框使用的 Escape 會斷開這一組手勢。上層介面已處理的 Enter 只作用於該介面。Agent 的選項面板也以所在的 pane 為鍵盤範圍，使隱藏或並排的 pane 不會收到這些操作。行為見 [agent-ui.md](agent-ui.md) 的 agent-ui#17。

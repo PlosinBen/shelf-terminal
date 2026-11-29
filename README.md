@@ -207,6 +207,16 @@ npm run dist:linux  # Linux (.AppImage, .deb)
 | Search | `mod+F` |
 | Settings | `mod+,` |
 
+In an Agent composer, **Send** submits text or attachments while idle and **Stop** interrupts the active execution with one click. The composer also has these shortcuts.
+
+| Action | Key |
+|--------|-----|
+| Submit or queue the draft | `Enter` |
+| Insert a newline | `Shift+Enter` |
+| Stop in the focused Agent pane and keep the draft | `Esc` twice within 1.5 seconds |
+
+When Escape dismisses a menu, preview, or dialog, start a fresh pair of presses to stop the Agent afterward.
+
 ## Project Structure
 
 ```

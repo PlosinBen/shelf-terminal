@@ -94,8 +94,18 @@ export function TabBar() {
         setAddMenu(null);
       }
     };
+    const dismissOnEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.repeat) return;
+      e.preventDefault();
+      setContextMenu(null);
+      setAddMenu(null);
+    };
     document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
+    window.addEventListener('keydown', dismissOnEscape);
+    return () => {
+      document.removeEventListener('mousedown', handler);
+      window.removeEventListener('keydown', dismissOnEscape);
+    };
   }, [contextMenu, addMenu]);
 
   if (!project) {

@@ -222,8 +222,17 @@ export function Sidebar() {
         setContextMenu(null);
       }
     };
+    const dismissOnEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.repeat) return;
+      e.preventDefault();
+      setContextMenu(null);
+    };
     document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
+    window.addEventListener('keydown', dismissOnEscape);
+    return () => {
+      document.removeEventListener('mousedown', handler);
+      window.removeEventListener('keydown', dismissOnEscape);
+    };
   }, [contextMenu]);
 
   const handleContextMenu = (e: React.MouseEvent, index: number) => {

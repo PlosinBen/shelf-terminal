@@ -127,7 +127,7 @@ export function MessageList({ tabId, visible }: Props) {
 
   return (
     <AgentDisplayContext.Provider value={agentDisplay}>
-      <div className="agent-messages" ref={listRef}
+      <div className="agent-messages" ref={listRef} tabIndex={0} role="region" aria-label="Agent messages"
         style={{ '--agent-message-gap': `${messageGap}px` } as React.CSSProperties}>
         {/* 'starting' has no in-list pane — ConnectionOverlay covers the whole
             pane with a spinner + phase text (see ConnectionOverlay). */}
@@ -142,7 +142,7 @@ export function MessageList({ tabId, visible }: Props) {
         {showSpinner && (
           <div className="agent-loading">
             <span className="agent-loading-spinner" />
-            <span className="agent-loading-text">Agent is running... {tab?.runningDetail && `${tab.runningDetail} · `}(Esc to stop)</span>
+            <span className="agent-loading-text">Agent is running... {tab?.runningDetail && `${tab.runningDetail} · `}(Esc twice to stop)</span>
           </div>
         )}
 

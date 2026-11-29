@@ -130,7 +130,7 @@ export function AgentView({ tabId, sessionId, cwd, connection, provider, project
       {!authRequired && (
         <>
           <MessageList tabId={tabId} visible={visible} />
-          <DecisionPanel tabId={tabId} />
+          <DecisionPanel tabId={tabId} rootRef={rootRef} />
           <PlanPanel tabId={tabId} />
           <BackgroundTasksPanel tabId={tabId} />
         </>
