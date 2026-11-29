@@ -41,6 +41,10 @@ release/source link，附 `TRACKER: no exact public tracker`；每次回檢先�
 
 ## Watching
 
+- [Antigravity 官方 ACP 文件](https://antigravity.google/docs/ide/extensions/acp/) — Shelf 的 Antigravity Agent View 缺少終端提供的 `/skills`、`/mcp` 管理指令。TRACKER: no exact public tracker（兩條指令）。2026-11-29 上游回查：[ACP 指令覆蓋需求 #888](https://github.com/google-antigravity/antigravity-cli/issues/888) 仍 open，提報者在 Emacs 觀察到相同的清單落差，舉例為 `/btw`；[自訂 agent 的 /compact 回歸 #1472](https://github.com/google-antigravity/antigravity-cli/issues/1472) 提供舊版 ACP 指令缺項後收到聊天回覆的對照紀錄。
+  - **本地觀察 2026-11-29**：使用者在已登入的 Shelf Agent View 確認兩者均未列於選單，手動送出 `/skills` 得到模型文字回覆。`/mcp` 僅確認選單缺項；尚缺該次 session 的原始命令公告。Skill 載入與 MCP 工具呼叫按各自的整合測試驗收。
+  - **回檢與移除條件**：每次 release 查上游是否新增對應指令或精確 tracker。用 Shelf 固定的 `agy` 在已登入 session 比對 `available_commands_update` 與選單；若已公告但選單缺項，轉查 Shelf 顯示路徑。逐條驗證呼叫後可取得實際 skill／server 清單，再移除對應指令的追蹤。
+
 - [Google AI Developers Forum：agy acp 帳號額度與重設時間](https://discuss.ai.google.dev/t/acp-clients-cant-show-remaining-quota-without-breaking-the-terms/206161) — Shelf 的 Antigravity 狀態列缺少模型群組的五小時／每週剩餘比例與重設時間。現行 ACP `usage_update` 用於對話 context。TRACKER: no exact public tracker（已有直接對應的論壇提問，待官方 issue／PR）。WHEN AVAILABLE: 以已登入的 pinned `agy acp` 確認同帳號、同模型群組的額度窗口，和終端 `/usage` 對照剩餘比例與重設時間；接入 Shelf 狀態列並驗收後移除。
   - **上游回查 2026-11-29**：11-27 的論壇提問直接描述 CLI 的 ACP 模式缺少額度讀取途徑。[#1045](https://github.com/google-antigravity/antigravity-cli/issues/1045) 仍 open，原票針對 IDE 發布的 `agy_acp_server`，僅供對照。[Google CLI 額度文件](https://antigravity.google/docs/cli/commands/usage)
   - **本地證據 2026-11-29**：已核對 Shelf 的 ACP translator；本輪未在已登入的 1.5.20 session 實測 quota。狀態：等待可供 ACP client 使用的官方介面。
