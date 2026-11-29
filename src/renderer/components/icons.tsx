@@ -23,6 +23,14 @@ export function GearIcon({ size }: IconProps) {
   </Svg>;
 }
 
+export function PauseIcon({ size }: IconProps) {
+  return <Svg size={size}><path d="M9 5v14M15 5v14" /></Svg>;
+}
+
+export function PlayIcon({ size }: IconProps) {
+  return <Svg size={size}><path d="m8 5 11 7-11 7z" /></Svg>;
+}
+
 function Svg({ size = 14, children }: { size?: number; children: React.ReactNode }) {
   return (
     <svg
