@@ -1,7 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ChildProcess } from 'node:child_process';
-import { methods, type AgentApp, type Stream, type InitializeResponse } from '@agentclientprotocol/sdk/unstable';
+import { methods, type AgentApp, type Stream, type InitializeResponse, type StopReason } from '@agentclientprotocol/sdk/unstable';
+import type { AgentPrefs } from '@shared/types';
+import { AgentInitializationError, savedPrefRecovery } from '@shared/agent-init-recovery';
+import type { ConfigEditKey } from '@shared/config-ack';
+import { ConfigControlRejectedError } from '@shared/agent-config-control';
 import { ANTIGRAVITY } from '@shared/antigravity';
 import { ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
 import { AGENT_INPUT_SOURCE } from '@shared/agent-input';
@@ -22,7 +26,7 @@ interface Dependencies {
 
 const authMethod = {
   kind: 'oauth',
-  instructions: [{ label: 'Use your personal Google account. The official CLI may reuse its saved sign-in or open your browser. Shelf selects personal OAuth only; confirm the account and plan before sending a prompt.' }],
+  instructions: [{ label: 'Local macOS Apple Silicon only. Shelf MCP and app skills are not connected. Use your personal Google account. The official CLI may reuse its saved sign-in or open your browser. Shelf selects personal OAuth only; confirm the account and plan before sending a prompt.' }],
 };
 
 /** Interactive personal OAuth adapter. Credentials remain owned by the CLI. */
@@ -40,14 +44,36 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
   let sessionState: AcpSessionCapabilitiesInput = {};
   let sessionSend: SendFn | undefined;
   let turnSend: SendFn | null = null;
-  let running: Promise<unknown> | undefined;
+  let intent: AgentPrefs = {};
+  let epoch = 0;
+  let sessionEpoch = 0;
+  let lastSessionId: string | undefined;
+  let activeTurn: { stopping: boolean; completion?: Promise<StopReason> } | undefined;
+  let modeConfirmation: { target: string; resolve: () => void; reject: (error: Error) => void } | undefined;
   const permission = createPermissionBridge(() => turnSend);
-  const driver = createSessionDriver({ onStateChange: (id, change) => {
-    if (session?.sessionId !== id) return;
+  const createDriver = (current?: AcpConnection) => createSessionDriver({ onStateChange: (id, change) => {
+    if (conn !== current || current?.signal.aborted || session?.sessionId !== id) return;
     if (change.kind === 'config_options') sessionState.configOptions = change.configOptions;
-    else if (sessionState.modes) sessionState.modes = { ...sessionState.modes, currentModeId: change.currentModeId };
-    sessionSend?.({ type: 'capabilities', ...capabilities() });
+    else if (sessionState.modes) {
+      sessionState.modes = { ...sessionState.modes, currentModeId: change.currentModeId };
+      if (modeConfirmation) {
+        if (change.currentModeId === modeConfirmation.target) modeConfirmation.resolve();
+        else modeConfirmation.reject(new Error('Antigravity did not confirm the requested native mode'));
+      }
+    }
+    if (activeTurn?.completion && !activeTurn.stopping) {
+      const caps = capabilities();
+      // Native commands may change settings during a manual turn. Preserve the
+      // same authoritative values that the renderer persists, not older intent.
+      intent = { ...intent,
+        ...(caps.currentModel !== undefined ? { model: caps.currentModel } : {}),
+        ...(caps.currentEffort !== undefined ? { effort: caps.currentEffort } : {}),
+        ...(sessionState.modes ? { nativeMode: sessionState.modes.currentModeId } : {}),
+      };
+      sessionSend?.({ type: 'capabilities', ...caps });
+    }
   } });
+  let driver = createDriver();
   function capabilities(): ProviderCapabilities {
     const caps = mapSessionCapabilitiesWithCurrent({ ...sessionState,
       availableCommands: session ? driver.getAvailableCommands(session.sessionId) : [] });
@@ -56,27 +82,42 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
         ...(sessionState.modes ? { mode: { label: 'Mode', currentValue: sessionState.modes.currentModeId,
           options: sessionState.modes.availableModes.map(m => ({ value: m.id, displayName: m.name })) } } : {}) } };
   }
-  function close() {
+  function assertCurrent(current: AcpConnection) {
+    if (conn !== current || current.signal.aborted) throw new Error('Antigravity connection changed during operation');
+  }
+  function close(expected?: AcpConnection) {
+    if (expected && conn !== expected) return;
+    epoch++; sessionEpoch++; opening = undefined;
+    modeConfirmation?.reject(new Error('Antigravity connection closed during mode confirmation')); modeConfirmation = undefined;
     authenticated = false;
     permission.cancelAll();
     if (session) driver.forget(session.sessionId);
     session = undefined; sessionState = {}; initialized = undefined;
     const old = conn; conn = undefined;
-    old?.close(); child?.kill(); child = undefined;
+    const oldChild = child; child = undefined;
+    old?.close();
+    try {
+      if (oldChild && !oldChild.kill() && oldChild.exitCode === null && oldChild.signalCode === null) return new Error('Antigravity CLI termination was not confirmed');
+    } catch { return new Error('Antigravity CLI termination failed'); }
   }
-  async function bounded<T>(promise: Promise<T>, label: string, ms = deps.timeoutMs ?? 30_000): Promise<T> {
+  async function bounded<T>(promise: Promise<T>, label: string, current: AcpConnection, ms = deps.timeoutMs ?? 30_000): Promise<T> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       return await Promise.race([promise, new Promise<never>((_, reject) => {
-        timer = setTimeout(() => { close(); reject(new Error(`Antigravity ${label} timed out`)); }, ms);
+        timer = setTimeout(() => { close(current); reject(new Error(`Antigravity ${label} timed out`)); }, ms);
       })]);
     } finally { clearTimeout(timer); }
   }
   async function connect(cwd: string, appId?: string): Promise<AcpConnection> {
-    if (conn && !conn.signal.aborted) return conn;
+    if (!appId) throw new Error('Antigravity requires a Shelf app identity');
+    if (appIdentity && appIdentity !== appId) throw new Error('Antigravity app identity cannot change on an existing backend');
+    // signal abort is synchronous; the closed-promise cleanup runs later.
+    // Retire stale session/auth state before replacing the connection pointer.
+    if (conn?.signal.aborted) close(conn);
     if (opening) return opening;
-    opening = (async () => {
-      if (!appId) throw new Error('Antigravity requires a Shelf app identity');
+    if (conn && !conn.signal.aborted) return conn;
+    let owned: AcpConnection | undefined;
+    const pending = (async () => {
       appIdentity = appId;
       root = (deps.root ?? antigravityRoot)(appId);
       fs.mkdirSync(root, { recursive: true });
@@ -96,20 +137,29 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
         return { target: spawned.stream, child: spawned.child };
       })();
       child = opened.child;
-      const current = openAcpConnection(opened.target, { name: 'shelf', onRequestPermission: permission.onRequestPermission, onSessionUpdate: driver.onSessionUpdate });
+      const current = openAcpConnection(opened.target, { name: 'shelf',
+        onRequestPermission: request => conn === current && !current.signal.aborted ? permission.onRequestPermission(request) : { outcome: { outcome: 'cancelled' } },
+        onSessionUpdate: notification => { if (conn === current && !current.signal.aborted) activeDriver.onSessionUpdate(notification); } });
+      const activeDriver = createDriver(current); driver = activeDriver; owned = current;
       conn = current;
       child?.once('error', error => current.close(error));
       child?.once('exit', () => current.close());
-      initialized = await bounded(current.initialized, 'initialize');
-      if (!initialized.authMethods?.some(method => method.id === ANTIGRAVITY.authMethod)) throw new Error('Antigravity does not offer personal Google OAuth');
+      const response = await bounded(current.initialized, 'initialize', current);
+      assertCurrent(current);
+      if (!response.authMethods?.some(method => method.id === ANTIGRAVITY.authMethod)) throw new Error('Antigravity does not offer personal Google OAuth');
+      initialized = response;
       void current.closed.then(() => { if (conn === current) close(); });
       return current;
-    })().catch(error => { close(); throw error; }).finally(() => { opening = undefined; });
-    return opening;
+    })().catch(error => { if (owned) close(owned); throw error; }).finally(() => { if (opening === pending) opening = undefined; });
+    opening = pending;
+    return pending;
   }
-  async function authenticate(current: AcpConnection, timeoutMs = deps.timeoutMs ?? 180_000) {
-    await bounded(current.agent.request(methods.agent.authenticate, { methodId: ANTIGRAVITY.authMethod }), 'personal sign-in', timeoutMs);
-    if (conn !== current || current.signal.aborted) throw new Error('Antigravity connection changed during sign-in');
+  async function authenticate(current: AcpConnection, timeoutMs = deps.timeoutMs ?? 180_000, login = loginGeneration) {
+    assertCurrent(current);
+    if (login !== loginGeneration) throw new Error('Antigravity sign-in was cancelled');
+    await bounded(current.agent.request(methods.agent.authenticate, { methodId: ANTIGRAVITY.authMethod }), 'personal sign-in', current, timeoutMs);
+    assertCurrent(current);
+    if (login !== loginGeneration) throw new Error('Antigravity sign-in was cancelled');
     authenticated = true;
   }
   async function reusePersonalChoice(current: AcpConnection) {
@@ -125,41 +175,112 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
   }
   async function ensureSession(cwd: string, appId?: string, resumeId?: string | null) {
     const current = await connect(cwd, appId);
+    assertCurrent(current);
     await reusePersonalChoice(current);
+    assertCurrent(current);
     if (!authenticated) throw new Error('Sign in with your personal Google account before sending a prompt');
     if (!session) {
+      const activeDriver = driver;
+      const revision = sessionEpoch;
+      let next: AcpSession;
+      resumeId ??= lastSessionId;
       if (resumeId) {
-        if (initialized?.agentCapabilities?.sessionCapabilities?.resume) session = await bounded(driver.resume(current.agent, resumeId, { cwd }), 'session restore');
-        else if (initialized?.agentCapabilities?.loadSession) session = await bounded(driver.load(current.agent, resumeId, { cwd }), 'session restore');
+        if (initialized?.agentCapabilities?.sessionCapabilities?.resume) next = await bounded(activeDriver.resume(current.agent, resumeId, { cwd }), 'session restore', current);
+        else if (initialized?.agentCapabilities?.loadSession) next = await bounded(activeDriver.load(current.agent, resumeId, { cwd }), 'session restore', current);
         else throw new Error('Antigravity cannot restore this conversation');
-      } else session = await bounded(driver.startNew(current.agent, { cwd }), 'session creation');
+      } else next = await bounded(activeDriver.startNew(current.agent, { cwd }), 'session creation', current);
+      assertCurrent(current);
+      if (revision !== sessionEpoch) { activeDriver.forget(next.sessionId); throw new Error('Antigravity session changed during creation'); }
+      session = next; lastSessionId = session.sessionId;
       sessionState = session.newSessionResponse ?? session.resumeSessionResponse ?? session.loadSessionResponse ?? {};
       sessionSend?.({ type: 'context_patch', patch: { lastSdkSessionId: session.sessionId } });
-      sessionSend?.({ type: 'capabilities', ...capabilities() });
     }
+    await reconcilePreferences(current, session, intent);
+    assertCurrent(current);
+    sessionSend?.({ type: 'capabilities', ...capabilities() });
     return { current, session };
+  }
+  function assertSession(current: AcpConnection, active: AcpSession) {
+    assertCurrent(current);
+    if (session !== active) throw new Error('Antigravity session changed during configuration');
+  }
+  function validatePreferences(prefs: AgentPrefs) {
+    const caps = capabilities();
+    for (const [key, value] of Object.entries(prefs)) {
+      if (value === undefined) continue;
+      const values = key === 'model' ? caps.models.map(option => option.value)
+        : key === 'effort' ? caps.effortLevels.map(option => option.value)
+        : key === 'nativeMode' ? sessionState.modes?.availableModes.map(mode => mode.id) ?? [] : [];
+      if (!values.includes(value)) throw new AgentInitializationError(`Antigravity does not support saved preference ${key}=${value}. Select an advertised value or reconnect to remove this saved preference before sending a prompt.`, savedPrefRecovery(key as ConfigEditKey, value));
+    }
+  }
+  async function reconcilePreferences(current: AcpConnection, active: AcpSession, prefs: AgentPrefs) {
+    assertSession(current, active);
+    validatePreferences(prefs);
+    const activeDriver = driver;
+    for (const key of ['model', 'effort', 'nativeMode'] as const) {
+      const value = prefs[key];
+      if (value === undefined) continue;
+      validatePreferences(prefs);
+      if (key === 'nativeMode') {
+        if (sessionState.modes?.currentModeId === value) continue;
+        const confirmation = new Promise<void>((resolve, reject) => { modeConfirmation = { target: value, resolve, reject }; });
+        const gate = modeConfirmation;
+        try {
+          await bounded(Promise.all([activeDriver.setMode(current.agent, active, value), confirmation]), 'native mode confirmation', current);
+        } finally { if (modeConfirmation === gate) modeConfirmation = undefined; }
+        assertSession(current, active);
+        if (sessionState.modes?.currentModeId !== value) throw new Error('Antigravity did not confirm native mode');
+      } else {
+        const category = key === 'model' ? 'model' : 'thought_level';
+        const selected = () => { const option = sessionState.configOptions?.find(o => o.category === category && o.type === 'select'); return option?.type === 'select' ? option.currentValue : undefined; };
+        if (selected() === value) continue;
+        const id = configOptionIdForCategory(sessionState.configOptions, category)!;
+        await bounded(activeDriver.setConfigOption(current.agent, active, id, value), `${key} confirmation`, current);
+        assertSession(current, active);
+        if (selected() !== value) throw new Error(`Antigravity did not confirm saved preference ${key}=${value}`);
+      }
+    }
+    // A later option may change an earlier selection. Confirm the complete set.
+    const caps = capabilities();
+    if ((prefs.model !== undefined && caps.currentModel !== prefs.model)
+      || (prefs.effort !== undefined && caps.currentEffort !== prefs.effort)
+      || (prefs.nativeMode !== undefined && sessionState.modes?.currentModeId !== prefs.nativeMode)) {
+      throw new Error('Antigravity did not confirm all saved preferences');
+    }
   }
   const backend: ServerBackend = {
     bindSessionSend(send) { sessionSend = send; },
     resolvePermission: permission.resolvePermission,
-    async gatherCapabilities(cwd, _id, _models, _intent, _cache, appId) {
+    configRequiresIdle: () => true,
+    async gatherCapabilities(cwd, _id, _models, savedIntent, _cache, appId) {
       const current = await connect(cwd, appId);
+      assertCurrent(current);
+      if (savedIntent !== undefined) intent = { ...savedIntent };
       // Persist only the user's choice, not credentials. authenticate selects the
       // same method on a new process; the official CLI may reuse its keyring.
-      try { await reusePersonalChoice(current); } catch { return capabilities(); }
+      try { await reusePersonalChoice(current); } catch (error) { if (conn && conn !== current) throw error; return capabilities(); }
+      assertCurrent(current);
+      if (session) await reconcilePreferences(current, session, intent);
       return capabilities();
     },
     startLogin(cwd, send) {
       if (loginPending) return;
       loginPending = true;
       const generation = ++loginGeneration;
-      void connect(cwd, appIdentity).then(current => authenticate(current)).then(() => {
+      let owned: AcpConnection | undefined;
+      void connect(cwd, appIdentity).then(current => {
+        if (generation !== loginGeneration) throw new Error('Antigravity sign-in was cancelled');
+        owned = current;
+        return authenticate(current, deps.timeoutMs ?? 180_000, generation);
+      }).then(() => {
         if (generation !== loginGeneration) return;
+        assertCurrent(owned!);
         fs.writeFileSync(path.join(root!, 'personal-sign-in.json'), JSON.stringify({ method: ANTIGRAVITY.authMethod }), { mode: 0o600 });
         send({ type: 'auth_login_done', provider: ANTIGRAVITY_PROVIDER, ok: true });
       }).catch(() => {
         if (generation === loginGeneration) {
-          close();
+          if (owned) close(owned);
           send({ type: 'auth_login_done', provider: ANTIGRAVITY_PROVIDER, ok: false, error: 'Personal Google sign-in failed. Retry to continue; no other authentication method was selected.' });
         }
       }).finally(() => { if (generation === loginGeneration) loginPending = false; });
@@ -171,41 +292,74 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
     },
     // The successful authenticate applies to this live connection. Main's
     // post-login refresh must not destroy it and force a second sign-in.
-    reconnect() { if (!authenticated) close(); },
+    reconnect() { if (!authenticated || session || activeTurn || modeConfirmation) close(); },
     async configure(edit, send) {
       if (!conn || !session) throw new Error('Send a message before changing Antigravity session options');
-      if (edit.key === 'nativeMode') await driver.setMode(conn.agent, session, edit.value);
-      else {
-        const category = edit.key === 'model' ? 'model' : edit.key === 'effort' ? 'thought_level' : undefined;
-        const id = category && configOptionIdForCategory(sessionState.configOptions, category);
-        if (!id) throw new Error('Antigravity does not expose this setting');
-        await driver.setConfigOption(conn.agent, session, id, edit.value);
-      }
+      const current = conn, active = session;
+      const next = { ...intent, [edit.key]: edit.value };
+      try { validatePreferences(next); } catch (error) { throw new ConfigControlRejectedError((error as Error).message); }
+      await reconcilePreferences(current, active, next);
+      assertSession(current, active);
+      intent = next;
       send({ type: 'capabilities', ...capabilities() });
     },
     async query(input, send) {
+      if (conn?.signal.aborted) close(conn);
+      const turn = { stopping: false } as NonNullable<typeof activeTurn>;
+      const generation = epoch;
+      activeTurn = turn;
+      const deliver: SendFn = message => { if (activeTurn === turn && epoch === generation && !turn.stopping) send(message); };
       try {
         if (input.configEdit) { await backend.configure!(input.configEdit, send); return; }
         if (input.inputMessage?.source.kind !== AGENT_INPUT_SOURCE.AGENT_VIEW || input.invocation) throw new Error(ANTIGRAVITY.inputError);
         const { current, session: active } = await ensureSession(input.cwd, input.appId, input.restoreContext?.lastSdkSessionId ?? input.resume);
-        turnSend = send;
+        if (epoch !== generation || activeTurn !== turn || turn.stopping) throw new Error('Antigravity turn was cancelled before dispatch');
+        const activeDriver = driver;
+        turnSend = deliver;
         send({ type: 'context_patch', patch: { lastSdkSessionId: active.sessionId } });
         send({ type: 'status', state: 'streaming', sessionId: active.sessionId });
-        running = driver.drivePromptTurn(current.agent, active, input.prompt, send, input.images, input.attachments);
-        await running;
+        turn.completion = activeDriver.drivePromptTurn(current.agent, active, input.prompt, deliver, input.images, input.attachments, () => {
+          assertSession(current, active);
+          if (activeTurn !== turn || turn.stopping) throw new Error('Antigravity turn was cancelled before prompt');
+        });
+        await turn.completion;
       } catch (error) {
-        if (!authenticated) send({ type: 'auth_required', provider: ANTIGRAVITY_PROVIDER });
-        send({ type: 'error', error: error instanceof Error ? error.message : String(error) });
+        if (activeTurn === turn && !turn.stopping && (epoch === generation || !conn)) {
+          if (!authenticated) send({ type: 'auth_required', provider: ANTIGRAVITY_PROVIDER });
+          // Advertise available alternatives without rewriting the rejected
+          // saved choice through the renderer's capability persistence path.
+          else if (session && error instanceof AgentInitializationError) send({ type: 'capabilities', ...capabilities(), confirmedPrefs: {} });
+          send({ type: 'error', error: error instanceof Error ? error.message : String(error) });
+        }
       }
-      finally { running = undefined; turnSend = null; permission.cancelAll(); send({ type: 'status', state: 'idle' }); }
+      finally {
+        if (activeTurn === turn) { activeTurn = undefined; turnSend = null; permission.cancelAll(); send({ type: 'status', state: 'idle' }); }
+      }
     },
     async stop() {
+      const turn = activeTurn, current = conn, active = session;
+      if (!turn || !current) return;
+      turn.stopping = true;
       permission.cancelAll();
-      if (!conn || !session || !running) return;
-      await conn.agent.notify(methods.agent.session.cancel, { sessionId: session.sessionId });
-      await bounded(running, 'cancellation', deps.timeoutMs ?? 10_000);
+      let failure: unknown;
+      try {
+        if (active && turn.completion) {
+          await current.agent.notify(methods.agent.session.cancel, { sessionId: active.sessionId });
+          const reason = await bounded(turn.completion, 'cancellation', current, deps.timeoutMs ?? 10_000);
+          if (reason !== 'cancelled') throw new Error(`Antigravity cancel failed: expected cancelled, received ${reason}`);
+        }
+      } catch (error) { failure = error; }
+      finally {
+        // ACP updates carry a session ID, not a turn ID. Fence late output by
+        // retiring this connection; preserve the ID for resume, never new.
+        const terminationError = close(current);
+        if (terminationError) failure = failure
+          ? new AggregateError([failure, terminationError], 'Antigravity cancellation and CLI termination failed')
+          : terminationError;
+      }
+      if (failure) throw failure;
     },
-    resetSession() { if (session) driver.forget(session.sessionId); session = undefined; sessionState = {}; },
+    resetSession() { close(); lastSessionId = undefined; },
     dispose() { loginGeneration++; loginPending = false; close(); },
   };
   return backend;

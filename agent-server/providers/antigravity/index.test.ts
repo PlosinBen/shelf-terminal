@@ -7,24 +7,28 @@ import { createMockAcpAgent, type MockAgentScript } from '../acp/mock-agent';
 import { createAgentInputMessage, AGENT_INPUT_SOURCE } from '@shared/agent-input';
 import { ANTIGRAVITY } from '@shared/antigravity';
 import type { OutgoingMessage } from '../types';
+import type { AgentPrefs } from '@shared/types';
+import type { SessionConfigOption } from '@agentclientprotocol/sdk/unstable';
+import { EventEmitter } from 'node:events';
+import type { ChildProcess } from 'node:child_process';
 import { antigravityEnv, antigravityArgs, antigravityRoot } from './runtime';
 
 const cleanup: Array<() => void> = [];
 afterEach(() => { cleanup.splice(0).reverse().forEach(fn => fn()); });
-function fixture(script: MockAgentScript = {}) {
+function fixture(script: MockAgentScript = {}, timeoutMs = 1000, child?: ChildProcess) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-agy-unit-'));
   cleanup.push(() => fs.rmSync(root, { recursive: true, force: true }));
   const auth = vi.fn(script.onAuthenticate);
   const start = vi.fn(script.onNewSession);
   const prompt = vi.fn(script.onPrompt);
-  const backend = createAntigravityBackend({ root: () => root, timeoutMs: 1000,
-    openAgent: () => ({ target: createMockAcpAgent({ authMethods: [{ id: ANTIGRAVITY.authMethod, name: 'Personal' }],
+  const backend = createAntigravityBackend({ root: () => root, timeoutMs,
+    openAgent: () => ({ child, target: createMockAcpAgent({ authMethods: [{ id: ANTIGRAVITY.authMethod, name: 'Personal' }],
       ...script, onAuthenticate: auth, onNewSession: start, onPrompt: prompt }) }) });
   cleanup.push(() => backend.dispose());
   const messages: OutgoingMessage[] = [];
   const send = (m: OutgoingMessage) => messages.push(m);
   backend.bindSessionSend!(send);
-  const caps = () => backend.gatherCapabilities!('/', undefined, undefined, undefined, undefined, 'test-app');
+  const caps = (intent?: AgentPrefs, appId = 'test-app') => backend.gatherCapabilities!('/', undefined, undefined, intent, undefined, appId);
   return { backend, messages, send, caps, auth, start, prompt, root };
 }
 async function login(f: ReturnType<typeof fixture>) {
@@ -37,6 +41,130 @@ function input(source: typeof AGENT_INPUT_SOURCE[keyof typeof AGENT_INPUT_SOURCE
   return { cwd: '/', appId: 'test-app', prompt: 'hello', inputMessage: built.message };
 }
 describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () => {
+  it.each(['new', 'resume', 'load', 'reconnect'])('confirms saved model/effort/mode before first prompt (%s)', async scenario => {
+    const order: string[] = [];
+    const configOptions: SessionConfigOption[] = [
+      { id: 'model', category: 'model', name: 'Model', type: 'select', currentValue: 'default', options: [{ value: 'default', name: 'Default' }, { value: 'chosen', name: 'Chosen' }] },
+      { id: 'effort', category: 'thought_level', name: 'Effort', type: 'select', currentValue: 'low', options: [{ value: 'low', name: 'Low' }, { value: 'high', name: 'High' }] },
+    ];
+    const f = fixture({ sessionId: 'saved', agentCapabilities: scenario === 'load' ? { loadSession: true } : { sessionCapabilities: { resume: {} } }, configOptions, modes: { currentModeId: 'ask', availableModes: [{ id: 'ask', name: 'Ask' }, { id: 'plan', name: 'Plan' }] },
+      onSetConfigOption: params => { const p = params as { configId: string; value: string }; order.push(p.configId); const option = configOptions.find(o => o.id === p.configId)!; if (option.type === 'select') option.currentValue = p.value; },
+      onSetMode: () => { order.push('mode'); }, updatesOnSetMode: [{ sessionUpdate: 'current_mode_update', currentModeId: 'plan' }],
+      onPrompt: () => { order.push('prompt'); } });
+    await f.caps({ model: 'chosen', effort: 'high', nativeMode: 'plan' }); await login(f);
+    if (scenario === 'reconnect') { f.backend.dispose(); await f.caps({ model: 'chosen', effort: 'high', nativeMode: 'plan' }); }
+    await f.backend.query({ ...input(), ...(scenario !== 'new' ? { resume: 'saved' } : {}) }, f.send);
+    expect(order).toEqual(['model', 'effort', 'mode', 'prompt']);
+  });
+  it.each([{ model: 'missing' }, { nativePermission: 'unsafe' }])('blocks unsupported saved preferences %j', async prefs => {
+    const f = fixture(); await f.caps(prefs); await login(f);
+    await f.backend.query(input(), f.send);
+    expect(f.prompt).not.toHaveBeenCalled();
+    expect(f.messages).toContainEqual(expect.objectContaining({ type: 'error', error: expect.stringContaining('preference') }));
+    expect(f.messages).toContainEqual(expect.objectContaining({ type: 'capabilities', confirmedPrefs: {} }));
+    await expect(f.caps()).rejects.toMatchObject({ recovery: { kind: 'clear_saved_pref' } });
+  });
+  it('does not authenticate before pending initialize settles and cancellation invalidates the continuation', async () => {
+    let release!: () => void;
+    const initialize = vi.fn(() => new Promise<void>(r => { release = r; }));
+    const f = fixture({ onInitialize: initialize });
+    const caps = f.caps().catch(() => undefined);
+    await vi.waitFor(() => expect(initialize).toHaveBeenCalledOnce());
+    f.backend.startLogin!('/', f.send);
+    await new Promise(r => setTimeout(r, 20));
+    const calledBeforeInitialize = f.auth.mock.calls.length;
+    f.backend.cancelLogin!(); release(); await caps;
+    expect(calledBeforeInitialize).toBe(0);
+    expect(f.auth).not.toHaveBeenCalled();
+  });
+  it('old initialize cleanup cannot close a replacement connection', async () => {
+    let release!: () => void;
+    const initialize = vi.fn().mockImplementationOnce(() => new Promise<void>(r => { release = r; })).mockResolvedValue(undefined);
+    const f = fixture({ onInitialize: initialize });
+    const old = f.caps().catch(() => undefined);
+    await vi.waitFor(() => expect(initialize).toHaveBeenCalledOnce());
+    f.backend.dispose();
+    const replacement = f.caps(); release(); await old;
+    await expect(replacement).resolves.toMatchObject({ authRequired: true });
+    await login(f);
+    expect(await f.caps()).toMatchObject({ authRequired: false });
+  });
+  it('rejects app identity changes instead of reusing another profile', async () => {
+    const f = fixture(); await f.caps();
+    await expect(f.caps(undefined, 'other-app')).rejects.toThrow('app identity');
+  });
+  it('rejects end_turn as cancellation confirmation', async () => {
+    const f = fixture({ waitForCancelOnPrompt: true, stopReason: 'end_turn' });
+    await f.caps(); await login(f); const query = f.backend.query(input(), f.send);
+    await vi.waitFor(() => expect(f.prompt).toHaveBeenCalled());
+    await expect(f.backend.stop()).rejects.toThrow('expected cancelled'); await query;
+  });
+  it('rejects a setter response that does not confirm the requested model and never prompts', async () => {
+    const f = fixture({ configOptions: [{ id: 'm', name: 'Model', category: 'model', type: 'select', currentValue: 'a', options: [{ value: 'a', name: 'A' }, { value: 'b', name: 'B' }] }] });
+    await f.caps({ model: 'b' }); await login(f); await f.backend.query(input(), f.send);
+    expect(f.prompt).not.toHaveBeenCalled();
+    expect(f.messages).toContainEqual({ type: 'error', error: 'Antigravity did not confirm saved preference model=b' });
+  });
+  it('keeps an authoritative in-turn model change instead of replaying stale saved intent', async () => {
+    const option = (currentValue: string): SessionConfigOption => ({ id: 'm', name: 'Model', category: 'model', type: 'select', currentValue, options: [{ value: 'a', name: 'A' }, { value: 'b', name: 'B' }] });
+    const setter = vi.fn();
+    const f = fixture({ configOptions: [option('a')], onSetConfigOption: setter,
+      updatesOnPrompt: [{ sessionUpdate: 'config_option_update', configOptions: [option('b')] }] });
+    await f.caps({ model: 'a' }); await login(f);
+    await f.backend.query(input(), f.send); await f.backend.query(input(), f.send);
+    expect(setter).not.toHaveBeenCalled();
+    expect(f.prompt).toHaveBeenCalledTimes(2);
+  });
+  it('requires a matching mode notification even when set_mode returns success', async () => {
+    const f = fixture({ modes: { currentModeId: 'ask', availableModes: [{ id: 'ask', name: 'Ask' }, { id: 'plan', name: 'Plan' }] } }, 100);
+    await f.caps({ nativeMode: 'plan' }); await login(f); await f.backend.query(input(), f.send);
+    expect(f.prompt).not.toHaveBeenCalled();
+    expect(f.messages).toContainEqual({ type: 'error', error: 'Antigravity native mode confirmation timed out' });
+  });
+  it('disposed session creation cannot restore session state or emit a prompt', async () => {
+    let release!: () => void;
+    const f = fixture({ onNewSession: () => new Promise<void>(resolve => { release = resolve; }) });
+    await f.caps(); await login(f); const query = f.backend.query(input(), f.send);
+    await vi.waitFor(() => expect(f.start).toHaveBeenCalled());
+    f.backend.dispose(); release(); await query;
+    expect(f.prompt).not.toHaveBeenCalled();
+    expect(f.messages.some(m => m.type === 'context_patch')).toBe(false);
+    expect(await f.caps()).toMatchObject({ models: [] });
+  });
+  it('a delayed old authenticate cannot authorize a replacement connection', async () => {
+    let release!: () => void;
+    const f = fixture({ onAuthenticate: () => new Promise<void>(resolve => { release = resolve; }) });
+    await f.caps(); f.backend.startLogin!('/', f.send);
+    await vi.waitFor(() => expect(f.auth).toHaveBeenCalled());
+    f.backend.dispose(); await f.caps(); release();
+    await new Promise(r => setTimeout(r, 20));
+    expect(await f.caps()).toMatchObject({ authRequired: true });
+    expect(fs.existsSync(path.join(f.root, 'personal-sign-in.json'))).toBe(false);
+    expect(f.messages).not.toContainEqual(expect.objectContaining({ type: 'auth_login_done', ok: true }));
+  });
+  it('times out unconfirmed cancellation, fences late output and restores the same ID', async () => {
+    let release!: () => void; const load = vi.fn();
+    const f = fixture({ onPrompt: () => new Promise<void>(r => { release = r; }), onLoadSession: load,
+      updatesOnPrompt: [{ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'late old turn' } }] }, 100);
+    await f.caps(); await login(f); const query = f.backend.query(input(), f.send);
+    await vi.waitFor(() => expect(f.prompt).toHaveBeenCalled());
+    await expect(f.backend.stop()).rejects.toThrow('cancellation timed out'); await query;
+    release(); f.prompt.mockImplementation(() => {});
+    await f.backend.query(input(), f.send);
+    expect(f.start).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'mock-session' }));
+    // Only the replacement turn's output is accepted.
+    expect(f.messages.filter(m => m.type === 'stream')).toHaveLength(1);
+  });
+  it('does not create a replacement conversation when restore is unavailable after stop', async () => {
+    const f = fixture({ agentCapabilities: {}, waitForCancelOnPrompt: true, stopReason: 'cancelled' });
+    await f.caps(); await login(f); const query = f.backend.query(input(), f.send);
+    await vi.waitFor(() => expect(f.prompt).toHaveBeenCalled());
+    await f.backend.stop(); await query;
+    await f.backend.query(input(), f.send);
+    expect(f.start).toHaveBeenCalledTimes(1); expect(f.prompt).toHaveBeenCalledTimes(1);
+    expect(f.messages).toContainEqual({ type: 'error', error: 'Antigravity cannot restore this conversation' });
+  });
   it('initializes without authentication or session; denies prompts until explicit personal sign-in', async () => {
     const f = fixture();
     expect(await f.caps()).toMatchObject({ authRequired: true });
@@ -88,6 +216,26 @@ describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () 
     expect(resume).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'saved' }));
     expect(f.start).not.toHaveBeenCalled();
   });
+  it('reconnect retires an established session but restores its ID on the next prompt', async () => {
+    const load = vi.fn(); const f = fixture({ onLoadSession: load });
+    await f.caps(); await login(f); await f.backend.query(input(), f.send);
+    f.backend.reconnect!(); await f.caps(); await f.backend.query(input(), f.send);
+    expect(f.auth).toHaveBeenCalledTimes(2);
+    expect(f.start).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'mock-session' }));
+  });
+  it.each(['capabilities', 'query'])('an immediate %s after child exit cannot inherit stale authentication or session state', async operation => {
+    const child = Object.assign(new EventEmitter(), { kill: vi.fn(() => true), exitCode: null, signalCode: null }) as unknown as ChildProcess;
+    const load = vi.fn(); const f = fixture({ onLoadSession: load }, 1000, child);
+    await f.caps(); await login(f); await f.backend.query(input(), f.send);
+    child.emit('exit', 0);
+    if (operation === 'capabilities') await f.caps();
+    else await f.backend.query(input(), f.send);
+    expect(f.auth).toHaveBeenCalledTimes(2);
+    if (operation === 'capabilities') await f.backend.query(input(), f.send);
+    expect(f.start).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'mock-session' }));
+  });
   it.each([true, false])('bridges tool approval allow=%s', async allow => {
     const outcome = vi.fn();
     const f = fixture({ requestPermissionOnPrompt: { toolCallId: 'tool', title: 'Read', options: [
@@ -98,7 +246,7 @@ describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () 
     expect(outcome).toHaveBeenCalledWith({ outcome: 'selected', optionId: allow ? 'yes' : 'no' });
   });
   it('settles a running prompt on cancel', async () => {
-    const cancel = vi.fn(); const f = fixture({ waitForCancelOnPrompt: true, onCancel: cancel });
+    const cancel = vi.fn(); const f = fixture({ waitForCancelOnPrompt: true, stopReason: 'cancelled', onCancel: cancel });
     await f.caps(); await login(f);
     const query = f.backend.query(input(), f.send);
     await vi.waitFor(() => expect(f.prompt).toHaveBeenCalled());

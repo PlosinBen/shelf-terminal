@@ -99,8 +99,8 @@ export function createMockAcpAgent(script: MockAgentScript = {}): AgentApp {
 
   return agent({ name: 'mock-acp-agent' })
     .onRequest('authenticate', async ({ params }) => { await script.onAuthenticate?.(params); return {}; })
-    .onRequest('initialize', ({ params }) => {
-      script.onInitialize?.(params);
+    .onRequest('initialize', async ({ params }) => {
+      await script.onInitialize?.(params);
       return {
         protocolVersion: params.protocolVersion,
         agentCapabilities: script.agentCapabilities ?? {
@@ -112,7 +112,7 @@ export function createMockAcpAgent(script: MockAgentScript = {}): AgentApp {
       };
     })
     .onRequest('session/new', async ({ params, client }) => {
-      script.onNewSession?.(params);
+      await script.onNewSession?.(params);
       if (script.commandsOnNewSession) {
         await client.notify('session/update', {
           sessionId,
@@ -126,7 +126,7 @@ export function createMockAcpAgent(script: MockAgentScript = {}): AgentApp {
       };
     })
     .onRequest('session/resume', async ({ params, client }) => {
-      script.onResumeSession?.(params);
+      await script.onResumeSession?.(params);
       if (script.resumeSessionError) throw new RequestError(-32001, script.resumeSessionError);
       if (script.commandsOnResumeSession) {
         await client.notify('session/update', {
@@ -171,7 +171,7 @@ export function createMockAcpAgent(script: MockAgentScript = {}): AgentApp {
       releaseCancelledPrompt = null;
     })
     .onRequest('session/prompt', async ({ params, client }) => {
-      script.onPrompt?.(params);
+      await script.onPrompt?.(params);
       if (script.waitForCancelOnPrompt) {
         await new Promise<void>((resolve) => { releaseCancelledPrompt = resolve; });
       }

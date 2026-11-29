@@ -1,8 +1,10 @@
 import { test, expect, sendAgentPrompt } from './helpers';
+import fs from 'node:fs';
+import path from 'node:path';
 
 test.use({ homeProjectDirectories: false });
 // Exercises renderer → main → actual adapter → ACP SDK fixture, not real OAuth/billing.
-test('Antigravity requires personal sign-in, streams manual input and cancels work', async ({ shelfApp: { page } }) => {
+test('Antigravity requires personal sign-in, streams manual input and cancels work', async ({ shelfApp: { page, userDataDir } }) => {
   test.skip(process.platform !== 'darwin' || process.arch !== 'arm64', 'Initial runtime supports local macOS arm64 only');
   await page.locator('.sidebar-btn', { hasText: '+' }).click();
   await page.locator('.conn-btn-next').click();
@@ -14,6 +16,8 @@ test('Antigravity requires personal sign-in, streams manual input and cancels wo
   await page.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
   const auth = page.locator('.agent-auth-pane:visible');
   await expect(auth).toContainText('personal Google account');
+  await expect(auth).toContainText('Local macOS Apple Silicon only');
+  await expect(auth).toContainText('Shelf MCP and app skills are not connected');
   await expect(page.locator('.agent-textarea:visible')).toHaveCount(0);
   await auth.getByRole('button', { name: 'Log in', exact: true }).click();
   await expect(auth).not.toBeVisible();
@@ -22,6 +26,16 @@ test('Antigravity requires personal sign-in, streams manual input and cancels wo
   await expect(page.locator('.agent-msg-reply:visible')).toContainText('Antigravity protocol fixture reply');
   await expect(page.locator('.agent-status-label:visible')).toHaveText('idle');
   await expect(page.locator('.agent-status-bar:visible')).not.toContainText('premium:');
+  await page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'fixture-default' }).click();
+  await page.locator('.agent-perm-option:visible', { hasText: 'Fixture chosen' }).click();
+  await page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'effort:' }).click();
+  await page.locator('.agent-perm-option:visible', { hasText: 'High' }).click();
+  await page.locator('[data-config-key="nativeMode"]:visible').click();
+  await page.locator('.agent-perm-option:visible', { hasText: 'Plan' }).click();
+  await expect.poll(() => {
+    const document = JSON.parse(fs.readFileSync(path.join(userDataDir, 'projects.json'), 'utf8'));
+    return (Object.values(document.projects[0].agentViews) as Array<{ provider: string; prefs: unknown }>).find(view => view.provider === 'antigravity')?.prefs;
+  }).toMatchObject({ model: 'fixture-chosen', effort: 'high', nativeMode: 'plan' });
   await sendAgentPrompt(page, 'wait-for-stop');
   await expect(page.locator('.agent-loading')).toBeVisible();
   await page.locator('.agent-textarea:visible').focus();
@@ -30,6 +44,7 @@ test('Antigravity requires personal sign-in, streams manual input and cancels wo
   await expect(page.locator('.agent-status-label:visible')).toHaveText('idle');
   await sendAgentPrompt(page, 'hello again');
   await expect(page.locator('.agent-msg-reply:visible')).toHaveCount(2);
+  await expect(page.locator('.agent-msg-reply:visible').last()).toContainText('fixture-chosen/high/plan');
   for (const [choice, outcome] of [['Allow once', 'yes'], ['Deny', 'no']]) {
     await sendAgentPrompt(page, 'permission');
     const panel = page.locator('.agent-permission:visible');

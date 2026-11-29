@@ -23,6 +23,8 @@ Authoritative type names: `IncomingMessage` (`agent-server/exec.ts`), `OutgoingM
 
 ## Canonical input
 
+Antigravity keeps saved model/effort/nativeMode as desired state until a session exists. Before prompt dispatch it validates advertised choices and confirms setters against config snapshots or a matching native-mode notification. Unsupported saved choices block dispatch and carry the existing saved-pref recovery metadata on the next capability probe; a failure's option list uses empty confirmedPrefs so it cannot overwrite saved intent. Stop requires the pending ACP prompt to return cancelled; other reasons and timeouts reject the stop RPC. The retired connection cannot deliver later output, and its saved session ID is restored without creating a replacement conversation.
+
 Antigravity additionally requires main-owned `SubmitOptions.interactive`, set only by the validated renderer `AGENT_SEND` entry. The source string alone does not authorize internal dispatch. This flag is an in-process entry property, not a renderer payload or ACP parameter. Main checks it before preparation and dispatch; the adapter rejects non-manual sources and app skill invocations. See [provider boundary](../context/agent-providers.md#agent-providers61).
 
 Source types and factory/validators: `src/shared/agent-input.ts` (`AgentInputMessage`,

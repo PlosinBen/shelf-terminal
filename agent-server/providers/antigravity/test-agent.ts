@@ -2,13 +2,22 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { agent } from '@agentclientprotocol/sdk/unstable';
+import { agent, type SessionConfigOption } from '@agentclientprotocol/sdk/unstable';
 import { createAntigravityBackend } from './index';
 import { ANTIGRAVITY } from '@shared/antigravity';
 
 export function createAntigravityTestBackend() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-agy-renderer-'));
   let cancel: (() => void) | undefined;
+  let model = 'fixture-default', effort = 'low', mode = 'ask';
+  const options = (): SessionConfigOption[] => [
+    { id: 'model', category: 'model', type: 'select', name: 'Model', currentValue: model, options: [{ value: 'fixture-default', name: 'Fixture default' }, { value: 'fixture-chosen', name: 'Fixture chosen' }] },
+    { id: 'effort', category: 'thought_level', type: 'select', name: 'Effort', currentValue: effort, options: [{ value: 'low', name: 'Low' }, { value: 'high', name: 'High' }] },
+  ];
+  const restoreDefaults = () => {
+    model = 'fixture-default'; effort = 'low'; mode = 'ask';
+    return { configOptions: options(), modes: { currentModeId: mode, availableModes: [{ id: 'ask', name: 'Ask' }, { id: 'plan', name: 'Plan' }] } };
+  };
   const mock = agent({ name: 'shelf-antigravity-fixture' })
     .onRequest('initialize', ({ params }) => ({ protocolVersion: params.protocolVersion,
       authMethods: [{ id: ANTIGRAVITY.authMethod, name: 'Personal Google' }], agentCapabilities: { loadSession: true } }))
@@ -16,8 +25,19 @@ export function createAntigravityTestBackend() {
       if (params.methodId !== ANTIGRAVITY.authMethod) throw new Error('Unexpected auth method');
       return {};
     })
-    .onRequest('session/new', () => ({ sessionId: 'antigravity-renderer-session' }))
-    .onRequest('session/load', () => ({}))
+    .onRequest('session/new', () => ({ sessionId: 'antigravity-renderer-session', ...restoreDefaults() }))
+    .onRequest('session/load', () => restoreDefaults())
+    .onRequest('session/set_config_option', ({ params }) => {
+      if (params.configId === 'model') model = String(params.value);
+      else if (params.configId === 'effort') effort = String(params.value);
+      else throw new Error('Unknown fixture option');
+      return { configOptions: options() };
+    })
+    .onRequest('session/set_mode', async ({ params, client }) => {
+      mode = params.modeId;
+      await client.notify('session/update', { sessionId: params.sessionId, update: { sessionUpdate: 'current_mode_update', currentModeId: mode } });
+      return {};
+    })
     .onNotification('session/cancel', () => { cancel?.(); cancel = undefined; })
     .onRequest('session/prompt', async ({ params, client }) => {
       const text = params.prompt.flatMap(block => block.type === 'text' ? [block.text] : []).join('');
@@ -33,7 +53,7 @@ export function createAntigravityTestBackend() {
         await client.notify('session/update', { sessionId: params.sessionId, update: { sessionUpdate: 'agent_message_chunk',
           content: { type: 'text', text: `Permission outcome: ${result.outcome.outcome === 'selected' ? result.outcome.optionId : 'cancelled'}` } } });
       } else await client.notify('session/update', { sessionId: params.sessionId,
-        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Antigravity protocol fixture reply' } } });
+        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `Antigravity protocol fixture reply (${model}/${effort}/${mode})` } } });
       return { stopReason: 'end_turn' as const };
     });
   const backend = createAntigravityBackend({ root: () => root, openAgent: () => ({ target: mock }) });
