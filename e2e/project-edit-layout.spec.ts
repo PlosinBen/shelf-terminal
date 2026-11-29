@@ -49,6 +49,8 @@ for (const child of [false, true]) {
 }
 
 test('shared settings retains form columns and checkbox interaction', async ({ shelfApp: { page } }) => {
+  // Font enumeration is outside this layout test and can hold macOS shutdown open.
+  await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   const panel = page.locator('.settings-panel');
   const theme = panel.locator('label', { hasText: 'Theme' });

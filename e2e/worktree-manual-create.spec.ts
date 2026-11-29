@@ -637,6 +637,8 @@ test.describe('user-initiated worktree create', () => {
   });
 
   test('independent worktree startup uses the settings default and allows a one-time override', async () => {
+    // Test startup settings independently of the host's asynchronous font enumeration.
+    await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
     await page.keyboard.press((process.platform === 'darwin' ? 'Meta' : 'Control') + '+,');
     const settings = page.locator('.settings-panel');
     await settings.getByRole('button', { name: 'Worktree', exact: true }).click();
