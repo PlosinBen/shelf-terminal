@@ -1,9 +1,14 @@
 import { test, expect } from './helpers';
-import { agentProviderEntries } from '../src/shared/agent-providers';
+import { agentProviderEntries, CLAUDE_PROVIDER, FAKE_PROVIDER } from '../src/shared/agent-providers';
+import fs from 'node:fs';
+import path from 'node:path';
 
 test.use({ homeProjectDirectories: false, capsDelayMs: 1500 });
 
 test('Agent tab identity survives startup, rename, reorder and reconnect in both themes', async ({ shelfApp: { page, userDataDir } }, info) => {
+  // This matrix starts/restarts five real provider-host processes as well as
+  // Terminal/Web. Include their shutdown in the bounded fixture budget.
+  test.setTimeout(60_000);
   const providers = agentProviderEntries();
   await page.evaluate(async ({ cwd, providers }) => {
     await window.shelfApi.project.add({
@@ -20,13 +25,44 @@ test('Agent tab identity survives startup, rename, reorder and reconnect in both
   await page.locator('.connect-prompt').click();
   const tabs = page.locator('.tab-bar .tab');
   await expect(tabs).toHaveCount(providers.length + 2);
-  for (const [i, [, meta]] of providers.entries()) {
+  const renderedAssets: string[] = [];
+  for (const [i, [provider, meta]] of providers.entries()) {
     const tab = tabs.nth(i + 1);
     await expect(tab.locator('.tab-agent-icon')).toHaveAttribute('title', `Agent provider: ${meta.label}`);
     await expect(tab.locator('.tab-agent-icon')).toHaveAttribute('aria-hidden', 'true');
     await expect(tab).toHaveAttribute('aria-description', `Agent provider: ${meta.label}`);
-    await expect(tab.locator('svg')).toHaveCSS('width', '14px');
+    if (provider === FAKE_PROVIDER) {
+      await expect(tab.locator('svg')).toHaveCSS('width', '14px');
+      await expect(tab.locator('.agent-provider-mark')).toHaveCount(0);
+    } else if (provider === CLAUDE_PROVIDER) {
+      await expect(tab.locator('.agent-provider-letter')).toHaveText('C');
+      await expect(tab.locator('.agent-provider-letter')).toHaveCSS('width', '14px');
+      await expect(tab.locator('svg, .agent-provider-mark')).toHaveCount(0);
+    } else {
+      await expect(tab.locator('svg')).toHaveCount(0);
+      const mark = tab.locator('.agent-provider-mark');
+      await expect(mark).toHaveCSS('width', '14px');
+      const asset = await mark.evaluate(async el => {
+        const mask = getComputedStyle(el).maskImage;
+        const url = mask.slice(5, -2);
+        // A different tooltip or data attribute is not proof of different art.
+        // Exercise the actual local mask resource and require it to decode.
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        const svg = new DOMParser().parseFromString(await (await fetch(url)).text(), 'image/svg+xml');
+        return { mask, width: image.naturalWidth, protocol: new URL(url).protocol,
+          paths: Array.from(svg.querySelectorAll('path'), node => node.getAttribute('d')) };
+      });
+      expect(asset.width).toBeGreaterThan(0);
+      expect(['file:', 'data:']).toContain(asset.protocol);
+      const source = fs.readFileSync(path.join(__dirname, '../src/renderer/assets/agent-providers', `${provider}.svg`), 'utf8');
+      expect(asset.paths).toEqual(Array.from(source.matchAll(/\bd="([^"]+)"/g), match => match[1]));
+      renderedAssets.push(asset.mask);
+    }
   }
+  expect(renderedAssets).toHaveLength(3);
+  expect(new Set(renderedAssets).size).toBe(3);
   await expect(tabs.first().locator('svg')).toHaveCount(0);
   await expect(tabs.last().locator('svg')).toHaveCount(0);
 
@@ -49,18 +85,19 @@ test('Agent tab identity survives startup, rename, reorder and reconnect in both
       await page.setViewportSize({ width, height: 900 });
       await firstAgent.hover();
       const bounds = await firstAgent.evaluate(el => {
-        const icon = el.querySelector('svg')!.getBoundingClientRect();
+        const mark = el.querySelector('.tab-agent-icon > *')!;
+        const icon = mark.getBoundingClientRect();
         const label = el.querySelector('.tab-label')!;
         const close = el.querySelector('.tab-close')!.getBoundingClientRect();
         const tab = el.getBoundingClientRect();
         return { iconWidth: icon.width, fits: icon.left >= tab.left && close.right <= tab.right,
           truncated: label.scrollWidth > label.clientWidth,
-          stroke: getComputedStyle(el.querySelector('svg')!).stroke, color: getComputedStyle(el).color };
+          ink: getComputedStyle(mark).color, color: getComputedStyle(el).color };
       });
       expect(bounds.iconWidth).toBe(14);
       expect(bounds.fits).toBe(true);
       expect(bounds.truncated).toBe(true);
-      expect(bounds.stroke).toBe(bounds.color);
+      expect(bounds.ink).toBe(bounds.color);
       await page.locator('.tab-bar').screenshot({ path: info.outputPath(`${theme}-${width}.png`) });
     }
   }

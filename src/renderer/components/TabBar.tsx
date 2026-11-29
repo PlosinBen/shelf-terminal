@@ -13,7 +13,8 @@ import {
 } from '../store';
 import { emit, emitNewAgentTab, Events } from '../events';
 import { isAgentProvider, providerLabel, visibleAgentProviderEntries } from '@shared/agent-providers';
-import { AgentIcon, PaperPlaneIcon } from './icons';
+import { PaperPlaneIcon } from './icons';
+import { AgentProviderIcon } from './AgentProviderIcon';
 import { runtimeTabToTemplate } from '../tab-default-template';
 
 // PM Active (telegram listener) live badge — shown in the tab bar's top-right
@@ -187,7 +188,7 @@ export function TabBar() {
           >
             {tab.type === 'agent' && (
               <span className="tab-agent-icon" title={providerDescription} aria-hidden="true">
-                <AgentIcon />
+                <AgentProviderIcon provider={provider} />
               </span>
             )}
             {isEditing ? (

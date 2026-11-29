@@ -2974,6 +2974,27 @@ button {
   max-width: 220px;
 }
 
+.agent-provider-mark {
+  display: block;
+  width: 14px;
+  height: 14px;
+  background-color: currentColor;
+  mask-size: contain;
+  mask-position: center;
+  mask-repeat: no-repeat;
+}
+
+.agent-provider-letter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+
 .tab-agent .tab-label {
   min-width: 0;
   overflow: hidden;
