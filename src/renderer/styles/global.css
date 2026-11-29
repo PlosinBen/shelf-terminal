@@ -1210,6 +1210,10 @@ button {
   gap: 6px;
 }
 
+.project-edit-field > .settings-checkbox {
+  width: auto;
+}
+
 .project-edit-body > fieldset {
   display: flex;
   flex-direction: column;
