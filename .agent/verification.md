@@ -167,6 +167,8 @@ Debug tag `copilot-completion` 依序觀察原始 ACP tool identity、gate obser
 
 `src/main/agent/autopilot-tasks.test.ts` 涵蓋授權寫入、重新接管與重啟後的狀態。`src/main/agent/autopilot.test.ts` 涵蓋目前無法使用的 checkout 在候選清單中的呈現、新 checkout 的 note 搬移失敗，以及獨立啟動時多份 note 的內容與送達不明後的防重送。
 
+空 task 退休由 task store unit 覆蓋 v1/v2 重啟、權限與 release 紀錄保留、多 worker、重複通知及保存失敗；runtime unit 覆蓋 close 回呼重入與部分失敗。`e2e/worktree-manual-create.spec.ts` 使用隔離 Git repo 與 fake provider，驗證完整 close 最後 worker 後持久化與重啟不再提示接續，以及歷史空 task 清除後有效 task 仍可手動 resume。這些測試不會修改真人應用的持久化資料。
+
 同一個 child 的派工上限以 `src/main/agent/delegation.test.ts` 驗證，涵蓋同時派工、回執不明及另一個 child 仍可接案。`agent-server/send-queue.test.ts` 驗證中止只作用於指定訊息、保留其他輸入，以及 provider 未確認中止時的逾時處理。三個 provider 的單元測試覆蓋各自的原生中止路徑。worktree Create 的 E2E 從 parent 查出首次派工的 work ID，驗證使用者介入時拒絕中止、恢復後可中止與續派，並確認晚到的舊 ID 不影響新工作。
 
 `e2e/worktree-manual-create.spec.ts` 以暫存 Git repository 與 fake provider 驗證任務內直接建立第二個 worker、結束後由使用者重新確認接管、重連既有 View、拒絕 non-ff、修正後整合，以及取得獨立授權後回收。重啟案例驗證任務面板能呈現授權保存錯誤，手動接續原 parent 後由 parent 主動向 child 派送新訊息。獨立建立案例涵蓋 Settings 的啟動預設與單次 Create 覆寫。

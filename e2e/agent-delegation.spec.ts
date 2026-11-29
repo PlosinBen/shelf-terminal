@@ -132,9 +132,11 @@ test.describe('unified Autopilot takeover', () => {
     await sendAgentPrompt(page, 'delegation_start:B');
     await expect(panel().locator('.autopilot-report-count')).toHaveCount(2);
     await app.close(); await launch();
-    await expect(page.getByRole('button', { name: 'Resume task' })).toHaveCount(2);
+    await expect(page.getByRole('button', { name: 'Resume task' })).toHaveCount(1);
     expect(await page.evaluate(() => window.shelfApi.delegation.current())).toEqual([]);
-    expect((await page.evaluate(() => window.shelfApi.autopilot.current())).tasks.every(t => !t.active)).toBe(true);
+    const tasks = (await page.evaluate(() => window.shelfApi.autopilot.current())).tasks;
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0]).toMatchObject({ active: false, workers: [expect.objectContaining({ projectId: entry.spike.projectId })] });
   });
   for (const close of ['peer View', 'Finish']) {
     test(`${close} releases the worker and preserves pending reports`, async () => {

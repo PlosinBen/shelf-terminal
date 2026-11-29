@@ -575,6 +575,21 @@ test.describe('user-initiated worktree create', () => {
     await expect(second).toHaveCount(0);
     expect(fs.existsSync(cwd)).toBe(false);
     expect((await page.evaluate(async () => (await window.shelfApi.autopilot.current()).tasks))[0].workers).toHaveLength(1);
+    const last = task.workers[0];
+    fs.unlinkSync(path.join(repo + '-feature-pilot', '.agent/features/demo.md'));
+    await call('close', { delegationId: last.delegationId }, '"closed":true');
+    await expect.poll(async () => (await page.evaluate(() => window.shelfApi.autopilot.current())).tasks).toEqual([]);
+    const saved = JSON.parse(fs.readFileSync(path.join(userDataDir, 'autopilot-tasks.json'), 'utf8'));
+    expect(saved.tasks).toEqual([]);
+    expect(saved.parents[0].grants.close).toBe(true);
+    await app.close();
+    app = await electron.launch({ args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
+      env: { ...process.env, SHELF_TEST_MODE: '1', NODE_ENV: 'test' } });
+    page = await app.firstWindow();
+    await page.locator('.sidebar-item').first().click();
+    await expect(page.locator('.autopilot-panel:visible')).toContainText('0 workers');
+    await expect(page.locator('.autopilot-panel:visible')).not.toContainText('Awaiting resume');
+    expect((await page.evaluate(() => window.shelfApi.autopilot.current())).tasks).toEqual([]);
   });
 
   test('restart retains a task and opens its original parent only after manual resume', async () => {
@@ -587,12 +602,20 @@ test.describe('user-initiated worktree create', () => {
     await expect(page.locator('.autopilot-panel:visible')).toContainText('feature/resume');
     const [original] = await page.evaluate(async () => (await window.shelfApi.autopilot.current()).tasks);
     await app.close();
+    // Seed only this test's isolated persisted data with a historical empty task.
+    const taskFile = path.join(userDataDir, 'autopilot-tasks.json');
+    const saved = JSON.parse(fs.readFileSync(taskFile, 'utf8'));
+    saved.tasks.push({ ...saved.tasks[0], id: 'historical-empty', goal: 'Old empty task', workers: [] });
+    fs.writeFileSync(taskFile, JSON.stringify(saved));
     app = await electron.launch({ args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
       env: { ...process.env, SHELF_TEST_MODE: '1', NODE_ENV: 'test' } });
     page = await app.firstWindow();
     await page.locator('.sidebar-item').first().click();
     const panel = page.locator('.autopilot-panel:visible');
     await expect(panel).toContainText('Awaiting resume');
+    await expect(panel.getByRole('button', { name: 'Resume task' })).toHaveCount(1);
+    await expect(panel).not.toContainText('Old empty task');
+    expect(JSON.parse(fs.readFileSync(taskFile, 'utf8')).tasks.map((t: { id: string }) => t.id)).toEqual([original.id]);
     // The saved parent has no mounted View to surface task errors before resume.
     const blockedSave = path.join(userDataDir, 'autopilot-tasks.json.tmp');
     fs.mkdirSync(blockedSave);
