@@ -214,7 +214,7 @@ export function createAutopilot(deps: Dependencies) {
         if (!listed.ok) throw new Error(listed.error);
         if (notes.some(p => !listed.notes.some(n => n.path === p))) throw new Error('Select notes in the parent working note directory');
       }
-      const snapshot = await workerView(parent, startup.startupAgentProvider!, parent.agentViews[caller.agentViewId].prefs, draft);
+      const snapshot = workerView(startup.startupAgentProvider!, parent.agentViews[caller.agentViewId].prefs, draft);
       check();
       const added = await addGitWorktree({ connection: parent.connection, cwd: parent.cwd, branch, newBranch: true, startup }, check);
       if (!added.ok || !added.path) throw new Error(added.error ?? 'Worktree creation failed');

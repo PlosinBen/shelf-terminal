@@ -1029,8 +1029,10 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
       if (worktreeAuthRequired) {
         return unavailableWorktreePrefs('Sign in to see preference options.', 'auth-required');
       }
-      const models = Object.values(FAKE_WORKTREE_MODEL).map(value => ({ value, displayName: value }));
-      const efforts = draft.model === FAKE_WORKTREE_MODEL.UNKNOWN_EFFORT ? []
+      const retiredCwd = process.env[FAKE_TEST_ENV.RETIRED_MODEL_CWD];
+      const models = Object.values(FAKE_WORKTREE_MODEL).filter(value => !(retiredCwd && _context.cwd.endsWith(retiredCwd) && value === FAKE_WORKTREE_MODEL.PRO)).map(value => ({ value, displayName: value }));
+      const efforts = retiredCwd && _context.cwd.endsWith(retiredCwd) && !draft.model ? ['low', 'high']
+        : draft.model === FAKE_WORKTREE_MODEL.UNKNOWN_EFFORT ? []
         : draft.model === FAKE_WORKTREE_MODEL.PRO ? ['high', 'max'] : ['low', 'medium'];
       return {
         model: worktreePrefOptions(models, 'No fake models available.'),
@@ -1078,6 +1080,10 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
       if (Number.isFinite(capsDelay) && capsDelay > 0) await sleep(capsDelay);
       const childAuthCwd = process.env[FAKE_TEST_ENV.WORKTREE_CHILD_AUTH];
       if (!worktreeAuthenticated && childAuthCwd && _cwd.endsWith(childAuthCwd)) worktreeAuthRequired = true;
+      const retiredCwd = process.env[FAKE_TEST_ENV.RETIRED_MODEL_CWD];
+      if (!worktreeAuthRequired && retiredCwd && _cwd.endsWith(retiredCwd) && !intent?.model && worktreePrefs?.effort === 'max') {
+        throw new AgentInitializationError('Default child model rejected max effort', savedPrefRecovery(CONFIG_EDIT_KEYS.EFFORT, 'max'));
+      }
       if (!worktreeAuthRequired && intent?.model === FAKE_WORKTREE_MODEL.REJECTED && worktreePrefs?.model) {
         throw new AgentInitializationError('Child rejected the selected worktree model', savedPrefRecovery(CONFIG_EDIT_KEYS.MODEL, intent.model));
       }

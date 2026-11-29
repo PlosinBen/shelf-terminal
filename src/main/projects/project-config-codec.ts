@@ -4,7 +4,7 @@ import type { Project } from '@shared/projects';
 import { CODEX_PROVIDER, isAgentProvider, providerLabel } from '@shared/agent-providers';
 import { createHash } from 'node:crypto';
 import type { AgentViewConfig } from '@shared/projects';
-import { readWorktreePrefsDraft } from '@shared/worktree-agent-prefs';
+import { WORKTREE_PREF_KEYS, readWorktreePrefsDraft } from '@shared/worktree-agent-prefs';
 
 export const PROJECTS_SCHEMA_VERSION = 4 as const;
 
@@ -313,7 +313,11 @@ function normalizeProject(value: unknown, index: number, shape: ProjectShape): P
       if (pending && (pending.model === null || pending.effort === null)) {
         throw new SchemaIssue(context, 'invalid pending worktree preferences');
       }
-      agentViews[sessionId] = { provider, prefs, ...(typeof entry.workerFallback === "string" ? { workerFallback: entry.workerFallback } : {}), ...(pending ? {
+      const sources = entry.appPreferenceKeys;
+      if (sources !== undefined && (!Array.isArray(sources) || sources.some(key => !WORKTREE_PREF_KEYS.includes(key) || !pending?.[key as keyof typeof pending]))) {
+        throw new SchemaIssue(context, 'invalid app preference keys');
+      }
+      agentViews[sessionId] = { provider, prefs, ...(sources?.length ? { appPreferenceKeys: sources } : {}), ...(typeof entry.workerFallback === "string" ? { workerFallback: entry.workerFallback } : {}), ...(pending ? {
         pendingWorktreePrefs: { ...(pending.model ? { model: pending.model } : {}), ...(pending.effort ? { effort: pending.effort } : {}) },
       } : {}) };
     }

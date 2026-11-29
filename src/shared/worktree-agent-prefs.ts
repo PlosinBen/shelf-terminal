@@ -58,3 +58,26 @@ export function readWorktreePrefsDraft(value: unknown): WorktreePrefsDraft {
   }
   return draft;
 }
+
+/** Evaluate only app choices against discovery in the worker's initialization context. */
+export function resolveChildPreferences(pending: WorktreePrefs, appKeys: readonly WorktreePrefKey[], options: WorktreePrefsOptions) {
+  const applied = { ...pending };
+  for (const key of WORKTREE_PREF_KEYS) {
+    if (!appKeys.includes(key) || !pending[key]) continue;
+    const field = options[key];
+    if (field.state === 'auth-required') return { applied: pending, authRequired: true };
+    if (field.state === 'unavailable') throw new Error(field.reason);
+    if (field.state === 'available' && field.options.some(option => option.value === pending[key])) continue;
+    if (key === 'model') {
+      if (field.state !== 'available') throw new Error(field.reason);
+      delete applied.model;
+      if (appKeys.includes('effort')) delete applied.effort;
+      return { applied, fallback: applied.effort
+        ? 'Preferred model unavailable. Using provider default model with the requested effort.'
+        : 'Preferred model unavailable. Using provider defaults.' };
+    }
+    delete applied.effort;
+    return { applied, fallback: 'Preferred effort unsupported. Using model default.' };
+  }
+  return { applied };
+}

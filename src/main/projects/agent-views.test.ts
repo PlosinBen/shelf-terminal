@@ -15,7 +15,7 @@ it('persists pending Create intent separately and rejects late confirmation afte
   const pendingWorktreePrefs = { model: 'selected-model', effort: 'high' };
   const child = await repo.add({ ...base, cwd: '/child', parentProjectId: parent.id, worktreeAgentSnapshotId: 'token',
     defaultTabs: [{ kind: 'agent', provider: 'codex', name: 'Codex' }] },
-  { provider: 'codex', prefs: { nativeApproval: 'never' }, pendingWorktreePrefs });
+  { provider: 'codex', prefs: { nativeApproval: 'never' }, pendingWorktreePrefs, appPreferenceKeys: ['model'] });
   const sessionId = Object.keys(child.agentViews)[0];
   const snapshot = formatProjectsDocument(repo.getAll());
   expect(snapshot.ok).toBe(true);
@@ -23,6 +23,8 @@ it('persists pending Create intent separately and rejects late confirmation afte
 
   const confirm = (prefs: typeof pendingWorktreePrefs | { effort: string }) =>
     repo.mutate(child.id, { kind: M.CONFIRM_WORKTREE_PREFS, sessionId, prefs });
+  await expect(repo.mutate(child.id, { kind: M.CONFIRM_WORKTREE_PREFS, sessionId, prefs: pendingWorktreePrefs,
+    applied: {}, fallback: 'Model unavailable' })).rejects.toThrow('explicitly selected');
   await repo.mutate(child.id, { kind: M.AGENT_REPORT, sessionId, report: { currentModel: 'early-model' } });
   await repo.mutate(child.id, { kind: M.CLEAR_AGENT_PREF, sessionId, key: 'model', savedValue: pendingWorktreePrefs.model });
   await expect(confirm(pendingWorktreePrefs)).rejects.toThrow('changed during initialization');

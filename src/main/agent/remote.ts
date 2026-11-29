@@ -6,7 +6,7 @@ import { readAgentExecution } from '@shared/agent-execution';
 import { SKILL_INVOCATION as SI, SKILL_COMMAND_ERROR as SCE, validSkillValidationRequest } from '@shared/skill-invocation';
 import { AGENT_DIFF_ERROR, readAgentDiff } from '@shared/agent-diff';
 import { AgentInitializationError, readInitRecovery, savedPrefRecovery } from '@shared/agent-init-recovery';
-import { WORKTREE_PREFS_RPC, WORKTREE_PREF_KEYS, type WorktreePrefs, type WorktreePrefsOptions } from '@shared/worktree-agent-prefs';
+import { WORKTREE_PREFS_RPC, WORKTREE_PREF_KEYS, type WorktreePrefs, type WorktreePrefsOptions, type WorktreePrefKey, resolveChildPreferences } from '@shared/worktree-agent-prefs';
 import { CONFIG_CONTROL as CC, validConfigControl, isConfigControlPending, type ConfigControlUpdate } from '@shared/agent-config-control';
 import { QUEUE_CANCEL as C, WORK_INTERRUPT as W } from '@shared/agent-queue-cancel';
 import { log } from '@shared/logger';
@@ -160,8 +160,8 @@ export function createRemoteBackend(
     hostStopped?: () => void;
   },
   initializationSource?: {
-    read(): { intent?: AgentPrefs; customModels?: ProviderModel[]; worktreePrefs?: WorktreePrefs };
-    confirmWorktreePrefs?(prefs: WorktreePrefs): Promise<void>;
+    read(): { intent?: AgentPrefs; customModels?: ProviderModel[]; worktreePrefs?: WorktreePrefs; appPreferenceKeys?: readonly WorktreePrefKey[] };
+    confirmWorktreePrefs?(prefs: WorktreePrefs, applied?: WorktreePrefs, fallback?: string): Promise<void>;
     onFailure(error: unknown): void;
     onReady?(): void;
   },
@@ -270,7 +270,25 @@ export function createRemoteBackend(
     const latest = initializationSource?.read();
     if (latest) { intent = latest.intent; customModels = latest.customModels; }
     const requestId = `cap-${randomUUID()}`;
-    const promise = new Promise<ProviderCapabilities>((resolve, reject) => {
+    let applied = latest?.worktreePrefs;
+    let fallback: string | undefined;
+    let needsLogin = false;
+    async function initialize() {
+      if (applied && latest?.appPreferenceKeys?.length) {
+        const options = await lookupPreferenceOptions(cwd, applied, AbortSignal.timeout(WORKTREE_PREFS_RPC.TIMEOUT_MS));
+        if (remoteProc !== proc || initializationEpoch !== epoch) throw new Error('Agent initialization superseded by session replacement');
+        const resolved = resolveChildPreferences(applied, latest.appPreferenceKeys, options);
+        applied = resolved.applied;
+        fallback = resolved.fallback;
+        needsLogin = resolved.authRequired === true;
+        intent = { ...intent };
+        delete intent.model;
+        delete intent.effort;
+        Object.assign(intent, applied);
+      }
+      return requestCapabilities();
+    }
+    const requestCapabilities = () => new Promise<ProviderCapabilities>((resolve, reject) => {
       const timeout = setTimeout(() => {
         // Fail-loud + fail-closed. A caps RPC that never answers means the
         // agent-server ↔ Copilot CLI/SDK link is unhealthy — and we can't tell
@@ -304,22 +322,24 @@ export function createRemoteBackend(
       });
       if (reportPhase) onPhase?.('checking-auth');
       proc.sendLine({ type: 'get_capabilities', provider, cwd, sessionId, customModels, intent, requestId,
-        appId: getAppInstanceId(), worktreePrefs: latest?.worktreePrefs });
-    }).then(async caps => {
+        appId: getAppInstanceId(), worktreePrefs: applied });
+    });
+    const promise = initialize().then(async caps => {
+      if (needsLogin) caps.authRequired = true;
       if (remoteProc !== proc || initializationEpoch !== epoch) throw new Error('Agent initialization superseded by session replacement');
       if (!caps.authRequired) {
         if (latest?.worktreePrefs) {
           for (const key of WORKTREE_PREF_KEYS) {
-            const wanted = latest.worktreePrefs[key];
+            const wanted = applied?.[key];
             const current = key === 'model' ? caps.currentModel : caps.currentEffort;
             if (wanted !== undefined && current !== wanted) {
               throw new AgentInitializationError(`The child provider did not confirm ${key} "${wanted}".`, savedPrefRecovery(key, wanted));
             }
           }
-          await initializationSource?.confirmWorktreePrefs?.(latest.worktreePrefs);
+          await initializationSource?.confirmWorktreePrefs?.(latest.worktreePrefs, applied, fallback);
           // Do not let the capability report persist display defaults alongside
           // the confirmed Create selection.
-          caps.confirmedPrefs = latest.worktreePrefs;
+          caps.confirmedPrefs = applied;
         }
         if (remoteProc !== proc || initializationEpoch !== epoch) throw new Error('Agent initialization superseded by session replacement');
         if (latest?.worktreePrefs) proc.sendLine({ type: WORKTREE_PREFS_RPC.ACCEPT, requestId });
@@ -357,33 +377,37 @@ export function createRemoteBackend(
     });
   }
 
+  async function lookupPreferenceOptions(cwd: string, draft: WorktreePrefs, signal: AbortSignal) {
+    signal.throwIfAborted();
+    return await new Promise<WorktreePrefsOptions>((resolve, reject) => {
+      let off: (() => void) | undefined;
+      const cleanup = () => {
+        off?.();
+        signal.removeEventListener('abort', cancel);
+      };
+      const cancel = () => { cleanup(); reject(signal.reason); };
+      signal.addEventListener('abort', cancel, { once: true });
+      void ensureProcReady(cwd, false, signal).then(proc => {
+        signal.throwIfAborted();
+        if (!proc) throw new Error(lastInitError ?? 'Failed to start preference discovery');
+        const requestId = randomUUID();
+        off = proc.onResponse(requestId, WORKTREE_PREFS_RPC.RESULT, payload => {
+          cleanup();
+          resolve(payload.options);
+        });
+        proc.sendLine({ type: WORKTREE_PREFS_RPC.QUERY, provider, cwd, requestId,
+          appId: getAppInstanceId(), worktreePrefs: draft });
+      }).catch(error => {
+        cleanup();
+        reject(error);
+      });
+    });
+  }
+
   const backend: ReturnType<typeof createRemoteBackend> = {
     async queryPreferenceOptions(cwd, draft, signal) {
       try {
-        signal.throwIfAborted();
-        return await new Promise<WorktreePrefsOptions>((resolve, reject) => {
-          let off: (() => void) | undefined;
-          const cleanup = () => {
-            off?.();
-            signal.removeEventListener('abort', cancel);
-          };
-          const cancel = () => { cleanup(); reject(signal.reason); };
-          signal.addEventListener('abort', cancel, { once: true });
-          void ensureProcReady(cwd, false, signal).then(proc => {
-            signal.throwIfAborted();
-            if (!proc) throw new Error(lastInitError ?? 'Failed to start preference discovery');
-            const requestId = randomUUID();
-            off = proc.onResponse(requestId, WORKTREE_PREFS_RPC.RESULT, payload => {
-              cleanup();
-              resolve(payload.options);
-            });
-            proc.sendLine({ type: WORKTREE_PREFS_RPC.QUERY, provider, cwd, requestId,
-              appId: getAppInstanceId(), worktreePrefs: draft });
-          }).catch(error => {
-            cleanup();
-            reject(error);
-          });
-        });
+        return await lookupPreferenceOptions(cwd, draft, signal);
       } finally {
         backend.dispose();
       }

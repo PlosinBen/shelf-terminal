@@ -142,9 +142,9 @@ test.describe('user-initiated worktree create', () => {
       projects[0].agentPrefs = { [COPILOT_PROVIDER]: { model: 'inherited-model', effort: 'high' } };
       fs.writeFileSync(projectsPath, JSON.stringify(projects));
     }
-    if (title.includes('uses the configured worker model') || title.includes('retired worker preference')) {
+    if (title.includes('uses the configured worker model') || title.includes('retired worker preference') || title.includes('confirmed only after child sign-in')) {
       fs.writeFileSync(path.join(userDataDir, 'settings.json'), JSON.stringify({
-        workerDefaults: { [CLAUDE_PROVIDER]: { model: title.includes('retired worker preference') ? 'retired-id' : FAKE_WORKTREE_MODEL.PRO, effort: 'max' } },
+        workerDefaults: { [title.includes('confirmed only after child sign-in') ? COPILOT_PROVIDER : CLAUDE_PROVIDER]: { model: FAKE_WORKTREE_MODEL.PRO, effort: 'max' } },
       }));
     }
     const forceCreateFailure = testInfo.titlePath.join(' ').includes('migration rollback failure');
@@ -158,8 +158,9 @@ test.describe('user-initiated worktree create', () => {
         ...(title.includes('preference inheritance') ? { [FAKE_TEST_ENV.NATIVE_PERMISSIONS]: '1', [FAKE_TEST_ENV.NATIVE_APPROVAL]: '1', LOG_LEVEL: 'info' } : {}),
         ...(title.includes('worktree auth') ? { [FAKE_TEST_ENV.WORKTREE_AUTH]: COPILOT_PROVIDER, [FAKE_TEST_ENV.LOGIN_SUCCESS]: '1' } : {}),
         ...(title.includes('unavailable preferences clear') ? { [FAKE_TEST_ENV.WORKTREE_AUTH]: COPILOT_PROVIDER } : {}),
+        ...(title.includes('retired worker preference') ? { [FAKE_TEST_ENV.RETIRED_MODEL_CWD]: '-feature-retired' } : {}),
         ...(title.includes('confirmed only after child sign-in') ? {
-          [FAKE_TEST_ENV.WORKTREE_CHILD_AUTH]: '-feature-confirmed-login', [FAKE_TEST_ENV.LOGIN_SUCCESS]: '1',
+          [FAKE_TEST_ENV.WORKTREE_AUTH]: COPILOT_PROVIDER, [FAKE_TEST_ENV.LOGIN_SUCCESS]: '1',
         } : {}),
         ...(forceCreateFailure
           ? {
@@ -766,8 +767,6 @@ test.describe('user-initiated worktree create', () => {
     await openAgentTab(page);
     await sendAgentPrompt(page, `worktree_create:feature/confirmed-login demo.md ${COPILOT_PROVIDER}`);
     const dialog = page.locator('.worktree-dialog');
-    await dialog.getByLabel('Model', { exact: true }).selectOption({ label: FAKE_WORKTREE_MODEL.PRO });
-    await dialog.getByLabel('Effort', { exact: true }).selectOption({ label: 'max' });
     await expect(dialog.getByRole('checkbox', { name: /Autopilot/ })).toBeChecked();
     await dialog.getByRole('button', { name: 'Create', exact: true }).click();
     const worker = page.locator('.autopilot-worker', { hasText: 'confirmed-login' });
@@ -777,7 +776,7 @@ test.describe('user-initiated worktree create', () => {
     const readChildPrefs = () => page.evaluate(async () => Object.values((await window.shelfApi.project.getAll())
       .find(p => p.worktreeBranch === 'feature/confirmed-login')!.agentViews)[0]);
     const chosen = { model: FAKE_WORKTREE_MODEL.PRO, effort: 'max' };
-    expect(await readChildPrefs()).toMatchObject({ prefs: {}, pendingWorktreePrefs: chosen });
+    expect(await readChildPrefs()).toMatchObject({ prefs: {}, pendingWorktreePrefs: chosen, appPreferenceKeys: ['model', 'effort'] });
     await page.locator('.sidebar-item.worktree-child', { hasText: 'feature/confirmed-login' }).click();
     const pane = page.locator('.agent-auth-pane:visible');
     const startup = page.locator('.agent-msg-reply:visible').filter({ hasText: '.agent/features/demo.md' });
@@ -806,10 +805,32 @@ test.describe('user-initiated worktree create', () => {
   test('a retired worker preference initializes with provider defaults and reports fallback to the parent', async () => {
     await openAgentTab(page);
     await sendAgentPrompt(page, `worktree_create:feature/retired demo.md ${CLAUDE_PROVIDER}`);
-    await page.locator('.worktree-dialog').getByRole('button', { name: 'Create', exact: true }).click();
+    const dialog = page.locator('.worktree-dialog');
+    await dialog.getByLabel('Effort', { exact: true }).selectOption({ label: 'high' });
+    await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(dialog).not.toBeVisible({ timeout: 30_000 });
     await expect(page.locator('.autopilot-worker-toggle')).toContainText('feature/retired');
+    await expect.poll(() => page.evaluate(async () => {
+      const child = (await window.shelfApi.project.getAll()).find(p => p.worktreeBranch === 'feature/retired');
+      return child && Object.values(child.agentViews)[0];
+    })).toMatchObject({ prefs: { effort: 'high' }, workerFallback: expect.stringContaining('requested effort') });
     await sendAgentPrompt(page, 'apptool:autopilot.list:{}');
-    await expect(page.locator('.agent-messages:visible')).toContainText('Preferred model unavailable. Using provider defaults.');
+    await expect(page.locator('.agent-messages:visible')).toContainText('Preferred model unavailable. Using provider default model with the requested effort.');
+  });
+
+  test('a retired worker preference keeps an explicit effort rejected by the default child model pending for recovery', async () => {
+    await openAgentTab(page);
+    await sendAgentPrompt(page, `worktree_create:feature/retired demo.md ${CLAUDE_PROVIDER}`);
+    const dialog = page.locator('.worktree-dialog');
+    await dialog.getByLabel('Effort', { exact: true }).selectOption({ label: 'max' });
+    await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+    const worker = page.locator('.autopilot-worker', { hasText: 'feature/retired' });
+    await worker.locator('.autopilot-worker-toggle').click();
+    await expect(worker).toContainText('Default child model rejected max effort');
+    const childView = await page.evaluate(async () => Object.values((await window.shelfApi.project.getAll())
+      .find(p => p.worktreeBranch === 'feature/retired')!.agentViews)[0]);
+    expect(childView).toMatchObject({ pendingWorktreePrefs: { model: FAKE_WORKTREE_MODEL.PRO, effort: 'max' }, appPreferenceKeys: ['model'] });
+    expect(childView.workerFallback).toBeUndefined();
   });
 
   test('delegated initialization retry keeps the worker, deduplicates its report and resumes its first task', async () => {

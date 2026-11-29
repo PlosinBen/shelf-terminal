@@ -1,5 +1,5 @@
 import type { WorktreeState } from './worktree';
-import type { WorktreePrefs } from './worktree-agent-prefs';
+import type { WorktreePrefs, WorktreePrefKey } from './worktree-agent-prefs';
 import type {
   AgentPrefs,
   Connection,
@@ -12,6 +12,7 @@ export type ProjectId = string;
 export interface AgentViewConfig {
   readonly provider: string;
   readonly prefs: Readonly<AgentPrefs>;
+  readonly appPreferenceKeys?: readonly WorktreePrefKey[];
   readonly workerFallback?: string;
   readonly pendingWorktreePrefs?: WorktreePrefs;
 }

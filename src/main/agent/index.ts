@@ -680,13 +680,13 @@ async function startSession(
         const project = getProjectsRepository().get(projectId);
         if (!project) throw new Error(`Agent initialization Project no longer exists: ${projectId}`);
         const view = validateViewBinding(project, sessionId, provider, tabId, sessions.values());
-        return { intent: { ...view.prefs, ...view.pendingWorktreePrefs }, worktreePrefs: view.pendingWorktreePrefs,
+        return { intent: { ...view.prefs, ...view.pendingWorktreePrefs }, worktreePrefs: view.pendingWorktreePrefs, appPreferenceKeys: view.appPreferenceKeys,
           customModels: providerCustomModels(provider) };
       },
-      async confirmWorktreePrefs(prefs) {
+      async confirmWorktreePrefs(prefs, applied, fallback) {
         if (!projectId || sessions.get(tabId)?.backend !== backend) throw new Error('Child Agent View changed during initialization');
         const result = await getProjectsRepository().mutate(projectId, {
-          kind: PROJECT_MUTATION.CONFIRM_WORKTREE_PREFS, sessionId, prefs,
+          kind: PROJECT_MUTATION.CONFIRM_WORKTREE_PREFS, sessionId, prefs, applied, fallback,
         });
         if (!result.ok) throw new Error('Could not save confirmed worktree preferences');
       },

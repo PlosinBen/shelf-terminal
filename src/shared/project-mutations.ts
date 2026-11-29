@@ -42,7 +42,7 @@ export type ProjectMutation =
   | { kind: typeof PROJECT_MUTATION.CREATE_AGENT_VIEW; provider: string }
   | { kind: typeof PROJECT_MUTATION.FORGET_AGENT_VIEW; sessionId: string }
   | { kind: typeof PROJECT_MUTATION.APPEND_DEFAULT_TAB; tab: TabTemplate }
-  | { kind: typeof PROJECT_MUTATION.CONFIRM_WORKTREE_PREFS; sessionId: string; prefs: WorktreePrefs }
+  | { kind: typeof PROJECT_MUTATION.CONFIRM_WORKTREE_PREFS; sessionId: string; prefs: WorktreePrefs; applied?: WorktreePrefs; fallback?: string }
   | { kind: typeof PROJECT_MUTATION.CLEAR_AGENT_PREF; sessionId: string; key: ConfigEditKey; savedValue: string };
 
 export type ProjectMutationResult =

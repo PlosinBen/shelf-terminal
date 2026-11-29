@@ -37,7 +37,7 @@ export function registerProjectHandlers(): void {
       if (value !== null) pendingWorktreePrefs[key] = value;
     }
     const id = randomUUID();
-    snapshots.set(sender, { id, projectId, view: worker ? await workerView(parent, provider, prefs, draft) : {
+    snapshots.set(sender, { id, projectId, view: worker ? workerView(provider, prefs, draft) : {
       provider, prefs, ...(Object.keys(pendingWorktreePrefs).length ? { pendingWorktreePrefs } : {}),
     } });
     return id;

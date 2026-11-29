@@ -1,3 +1,4 @@
+import { WORKTREE_PREF_KEYS } from '@shared/worktree-agent-prefs';
 import { CONFIG_EDIT_KEYS, type ConfigEditKey } from '@shared/config-ack';
 import { PROJECT_EDIT_FIELD, PROJECT_EDIT_FIELDS, PROJECT_MUTATION, sameProjectValue, type ProjectMutation, type ProjectMutationResult } from '@shared/project-mutations';
 import type { Project } from '@shared/projects';
@@ -96,10 +97,11 @@ export function applyProjectMutation(current: Project, mutation: ProjectMutation
       if (pending && (mutation.key === CONFIG_EDIT_KEYS.MODEL || mutation.key === CONFIG_EDIT_KEYS.EFFORT) && pending[mutation.key] === mutation.savedValue) {
         const next = { ...pending };
         delete next[mutation.key];
-        const { pendingWorktreePrefs: _removed, ...rest } = view;
+        const { pendingWorktreePrefs: _removed, appPreferenceKeys, ...rest } = view;
+        const remainingSources = appPreferenceKeys?.filter(key => key !== mutation.key);
         return { ok: true, project: { ...current, agentViews: {
           ...current.agentViews,
-          [mutation.sessionId]: { ...rest, ...(Object.keys(next).length ? { pendingWorktreePrefs: next } : {}) },
+          [mutation.sessionId]: { ...rest, ...(remainingSources?.length ? { appPreferenceKeys: remainingSources } : {}), ...(Object.keys(next).length ? { pendingWorktreePrefs: next } : {}) },
         } } };
       }
       if (view.prefs[mutation.key] !== mutation.savedValue) return { ok: true, project: current };
@@ -109,13 +111,19 @@ export function applyProjectMutation(current: Project, mutation: ProjectMutation
     }
     case PROJECT_MUTATION.CONFIRM_WORKTREE_PREFS: {
       const view = current.agentViews[mutation.sessionId];
-      const { pendingWorktreePrefs, ...rest } = view;
+      const { pendingWorktreePrefs, appPreferenceKeys, ...rest } = view;
       if (!pendingWorktreePrefs || !sameProjectValue(pendingWorktreePrefs, mutation.prefs)) {
         throw new Error('Pending worktree preferences changed during initialization. Retry before sending input.');
       }
+      const applied = mutation.applied ?? pendingWorktreePrefs;
+      for (const key of WORKTREE_PREF_KEYS) {
+        if (applied[key] !== pendingWorktreePrefs[key] && !(applied[key] === undefined && appPreferenceKeys?.includes(key) && mutation.fallback)) {
+          throw new Error('Child confirmation must preserve explicitly selected worktree preferences.');
+        }
+      }
       return { ok: true, project: { ...current, agentViews: {
         ...current.agentViews,
-        [mutation.sessionId]: { ...rest, prefs: { ...view.prefs, ...pendingWorktreePrefs } },
+        [mutation.sessionId]: { ...rest, ...(mutation.fallback ? { workerFallback: mutation.fallback } : {}), prefs: { ...view.prefs, ...applied } },
       } } };
     }
     default:
