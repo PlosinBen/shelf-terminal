@@ -6,9 +6,9 @@ export function AutopilotGrants({ value, change }: { value: AutopilotPermissions
     ['merge', 'Fast-forward merge'], ['close', 'Remove integrated worktrees'],
   ] as const;
   return <fieldset><legend>Autopilot permissions</legend>
-    {options.map(([key, label]) => <label className="worktree-startup-terminal-row" key={key}>
+    <div className="autopilot-grant-options">{options.map(([key, label]) => <label className="worktree-startup-terminal-row" key={key}>
       <input type="checkbox" checked={value[key]} onChange={event => change({ ...value, [key]: event.target.checked })} />{label}
-    </label>)}
+    </label>)}</div>
     {(value.merge || value.close) && <label>Target branch
       <input value={value.target} onChange={event => change({ ...value, target: event.target.value })} />
     </label>}

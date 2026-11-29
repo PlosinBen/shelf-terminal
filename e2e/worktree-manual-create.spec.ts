@@ -452,6 +452,46 @@ test.describe('user-initiated worktree create', () => {
     });
   }
 
+  test('parent panel lays out permissions and expanded worker details at wide and narrow widths', async ({}, testInfo) => {
+    await page.setViewportSize({ width: 1240, height: 900 });
+    await openAgentTab(page);
+    await sendAgentPrompt(page, `worktree_create:feature/panel demo.md ${CLAUDE_PROVIDER}`);
+    await page.locator('.worktree-dialog').getByRole('button', { name: 'Create', exact: true }).click();
+    const panel = page.locator('.agent-view:visible .autopilot-panel');
+    const gear = panel.getByRole('button', { name: 'Autopilot permissions' });
+    const toggle = panel.locator('.autopilot-worker-toggle');
+    await toggle.click();
+    await gear.click();
+    const editor = panel.locator('.autopilot-editor');
+    await expect(editor.locator('fieldset')).toHaveCSS('border-top-width', '0px');
+    const boxes = () => editor.getByRole('checkbox').evaluateAll(nodes => nodes.map(n => {
+      const { x, y } = n.getBoundingClientRect();
+      return { x, y };
+    }));
+    const [attach, merge, cleanup] = await boxes();
+    expect(merge.y).toBe(attach.y);
+    expect(merge.x - attach.x).toBeGreaterThan(100);
+    expect(merge.x - attach.x).toBeLessThan(280);
+    expect(cleanup.x).toBe(attach.x);
+    expect(cleanup.y).toBeGreaterThan(attach.y);
+    await editor.getByLabel('Fast-forward merge').check();
+    await expect(editor.getByLabel('Target branch')).toBeVisible();
+    const progress = panel.locator('.delegation-progress strong');
+    const branch = toggle.locator('strong');
+    const aligned = async () => expect(Math.abs((await progress.boundingBox())!.x - (await branch.boundingBox())!.x)).toBeLessThan(1);
+    await aligned();
+    await panel.screenshot({ path: testInfo.outputPath('wide-panel.png') });
+    const chromeWidth = 1240 - (await panel.boundingBox())!.width;
+    await page.setViewportSize({ width: Math.ceil(chromeWidth + 350), height: 900 });
+    await expect(panel.locator('.autopilot-facts')).toBeHidden();
+    const narrow = await boxes();
+    expect(narrow.every(box => box.x === narrow[0].x)).toBe(true);
+    expect(narrow[1].y).toBeGreaterThan(narrow[0].y);
+    await aligned();
+    expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await panel.screenshot({ path: testInfo.outputPath('narrow-panel.png') });
+  });
+
   test('project creation and parent permissions govern attaching, merging and closing workers', async () => {
     test.setTimeout(100_000);
     fs.appendFileSync(path.join(repo, '.git/info/exclude'), '\n.agent/\n');
@@ -471,6 +511,7 @@ test.describe('user-initiated worktree create', () => {
     await expect(dialog.getByLabel('Create additional worktrees')).toHaveCount(0);
     await dialog.getByLabel('Assign existing worktree Agents').check();
     await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(dialog).not.toBeVisible({ timeout: 30_000 });
     const panel = page.locator('.autopilot-panel:visible');
     await expect(panel.locator('.autopilot-worker-toggle')).toContainText('feature/pilot');
     const [task] = await page.evaluate(async () => (await window.shelfApi.autopilot.current()).tasks);
