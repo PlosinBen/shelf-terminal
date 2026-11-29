@@ -22,7 +22,7 @@ title: Upstream Watch
 
 ## 回查紀錄
 
-文件更新：**2026-11-25**（Asia/Taipei）。逐項記錄兩種日期：**上游回查**是 issue／release／registry 的查閱日期；**本地驗證**是指定版本與環境的執行日期。只更新文件不推進這兩種日期；未重跑的項目明示未重跑。Issue 關閉、修復發布、Shelf 採用與整合驗收是不同階段。
+文件更新：**2026-11-29**（Asia/Taipei）。逐項記錄兩種日期：**上游回查**是 issue／release／registry 的查閱日期；**本地驗證**是指定版本與環境的執行日期。只更新文件不推進這兩種日期；未重跑的項目明示未重跑。Issue 關閉、修復發布、Shelf 採用與整合驗收是不同階段。
 
 2026-11-25 的 Copilot 實測使用 macOS 14.1.1 arm64、CLI 1.0.114、既有 packaged app 的登入環境與獨立測試 session；不是透過 Shelf UI 執行。既有 Shelf mock unit 105 項與 fake-provider completion E2E 2 項通過，只證明現有保護；不證明移除保護後仍正確。結果摘要保留於各條，原始本機紀錄位於 `/tmp/shelf-upstream-probe-20261125/`，屬暫存佐證，其他機器或清理後須按各條情境重測。
 
@@ -40,6 +40,10 @@ release/source link，附 `TRACKER: no exact public tracker`；每次回檢先�
 使用者明確指定保留 #4233，作為原提報者追蹤原票剩餘需求；此項不代表 Shelf 的現有需求仍受阻擋，也不自動要求更換現有實作。
 
 ## Watching
+
+- [Google AI Developers Forum：agy acp 帳號額度與重設時間](https://discuss.ai.google.dev/t/acp-clients-cant-show-remaining-quota-without-breaking-the-terms/206161) — Shelf 的 Antigravity 狀態列缺少模型群組的五小時／每週剩餘比例與重設時間。現行 ACP `usage_update` 用於對話 context。TRACKER: no exact public tracker（已有直接對應的論壇提問，待官方 issue／PR）。WHEN AVAILABLE: 以已登入的 pinned `agy acp` 確認同帳號、同模型群組的額度窗口，和終端 `/usage` 對照剩餘比例與重設時間；接入 Shelf 狀態列並驗收後移除。
+  - **上游回查 2026-11-29**：11-27 的論壇提問直接描述 CLI 的 ACP 模式缺少額度讀取途徑。[#1045](https://github.com/google-antigravity/antigravity-cli/issues/1045) 仍 open，原票針對 IDE 發布的 `agy_acp_server`，僅供對照。[Google CLI 額度文件](https://antigravity.google/docs/cli/commands/usage)
+  - **本地證據 2026-11-29**：已核對 Shelf 的 ACP translator；本輪未在已登入的 1.5.20 session 實測 quota。狀態：等待可供 ACP client 使用的官方介面。
 
 - [xtermjs/xterm.js #5734](https://github.com/xtermjs/xterm.js/issues/5734) / [修復 PR #5759](https://github.com/xtermjs/xterm.js/pull/5759) — Windows 中文 IME 候選框在 terminal 顯示 placeholder/hint 時可能定位到提示文字尾端。上游已合併修復，issue milestone 為 7.0.0；Shelf 使用 `@xterm/xterm` 6.0.0，沒有自家 workaround。STANCE: 等包含修復的 stable 版本，不將 milestone 或 beta 視為已交付。WHEN RELEASED: 核對正式版包含修復、評估相容性並升級，在 Windows 中文 IME 與 placeholder/hint 情境驗證定位，再移除此條。
   - **回查／驗證**：上游回查：2026-11-24；修復已合併、milestone 7.0.0，npm stable 仍為 6.0.0。本地驗證：本輪未測 Windows IME。狀態：等待含修復的正式版。
