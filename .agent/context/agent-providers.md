@@ -736,3 +736,5 @@ Model 可決定 effort 選項：new／restore 與 configure 共用 model → eff
 **Evidence boundary**：官方 pinned CLI 的 version/help、isolated initialize 已實測；flags 被接受不等於完整 auth/session profile 隔離。ACP auth 方法成功與實際個人帳號、Pro 資格、overage／扣額是不同證據。協定 fixture 與 renderer E2E 不能證明真人登入或計費來源；真人 authenticate、session、prompt、帳號選擇與計費仍須使用者操作驗證。沒有憑空呈現帳號或剩餘額度，也不宣稱避免誤計費已完成。
 
 **Sources**：[官方 ACP](https://antigravity.google/docs/ide/extensions/acp/)、[安裝及驗證](https://antigravity.google/docs/install/)、[darwin arm64 manifest](https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json)。Pinned URL／hash 見 `src/shared/antigravity.ts`；更新時重新核對官方 manifest 及 runtime 契約。
+
+**Personal plan quota**：Shelf 維持官方 `agy acp` 作為個人方案的整合介面。ACP `usage_update` 的 used／size 用於對話 context。Shelf 等待官方 ACP 提供帳號額度與重設時間，且不以 `agy -p` 執行 `/usage` 代查。使用者可在官方互動終端查看 `/usage`。回檢與驗收條件見 [Upstream Watch](../UPSTREAM_WATCH.md)。

@@ -11,7 +11,9 @@ Read this first, then jump to the category you need.
 | Preserved branches | [SPIKE_ARCHIVE.md](SPIKE_ARCHIVE.md) | Spike／reevaluation backup refs, evidence locations and deletion restrictions |
 | Verification | [verification.md](verification.md) | Available checks, prerequisites, evidence and coverage limits |
 | Improvements | [improvements.md](improvements.md) | Active improvement proposals, evidence and revisit conditions |
+| Product | [PRODUCT.md](PRODUCT.md) | Project positioning and design constraints |
+| Release | [RELEASE_FLOW.md](RELEASE_FLOW.md) | Release authorization, preflight, build and publication |
+| Upstream watch | [UPSTREAM_WATCH.md](UPSTREAM_WATCH.md) | Upstream issues and integration criteria to revisit before release |
 
 > Citation: code comments reference a decision/gotcha as `<topic>#N` (e.g. `skills#4`) → open `context/<topic>.md`, entry N.
-> Project positioning lives in `PRODUCT.md`; release process in `RELEASE_FLOW.md`; upstream issues to re-check each
-> release in `UPSTREAM_WATCH.md` (all outside the OKF bundle).
+> Product positioning and release flow are standalone project guides outside the OKF bundle.

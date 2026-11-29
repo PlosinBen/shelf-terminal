@@ -12,7 +12,7 @@ Abstract data flow at the system level (component names, no filenames).
 | Process memory observability | [process-memory-observability](process-memory-observability.md) | source-owned acquisition → main latest-value registry → retained detail + 30s summary → footer/status bar |
 | PM 控制迴圈 | [pm-control](pm-control.md) | 訊息 → PM turn → 寫入 terminal → 觀察回饋 |
 | Skills 投影 | [skills-projection](skills-projection.md) | UI 編輯 → 投影 → provider 載入 → live hot-reload |
-| MCP config sync | [mcp-sync](mcp-sync.md) | UI 編輯 → sibling pipeline → 投影/transport → agent-server 解析餵 SDK → reconnect 通知 |
+| MCP config sync | [mcp-sync](mcp-sync.md) | UI 編輯 → 獨立投影管線 → provider 設定與 reconnect 通知 |
 | 型別宣告檔案傳輸 | [transport](transport.md) | client 宣告 type、worker 組路徑;byte-mover 與 deploy-plane extras 分層 |
 | 背景任務 | [background-tasks](background-tasks.md) | task lane 與前景 execution 解耦；卡片獨立 settle；auto-resume content |
 | Config 備份/複製 | [config-backup](config-backup.md) | selected whole-item copy out/in；scoped Backup、pinned transactional Import、shared side-car serialization |

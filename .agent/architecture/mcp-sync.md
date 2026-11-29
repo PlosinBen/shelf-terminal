@@ -22,16 +22,15 @@ agent bridge┴→ MCP config store ─→ onMcpChanged()   ← sibling, NOT onS
   + touch .heartbeat            ② 每個 live session emit
   (local 消費路徑)               "reconnect to apply" 通知(無 reload)
 
-next session create:
-  agent-server 讀 + 解析 projected mcp-servers.json
-    → 對 worker env 展開 ${VAR}  → (Claude) merge 進 shelf bridge
-    → SDK mcpServers  → spawn stdio / connect http   ── 跑在 worker
+支援 app-level 自訂 MCP 的 provider 建立 session：
+  讀取投影 → 依 worker 環境解析變數 → 組合自訂設定與內建 Shelf bridge
+    → 經 provider 的設定介面啟動 stdio 或連線 HTTP
 ```
 
 ## 關鍵差異(對照 skills projection)
 
 - **內容是單一 JSON,不是樹**:`projectMcpLocal` 寫一份 `mcp-servers.json`;遠端走 type-declared transport(`architecture/transport`),不是複製 RemoteOps。
-- **消費方式不同**:skills 樹由 SDK 自動掃;MCP config 是 create-time SDK **參數** → agent-server 必須**讀+解析**再餵(`context/mcp` mcp#4)。
+- **消費方式**：Claude 透過 SDK 選項載入自訂設定，Copilot 經 ACP session 設定注入，Codex 經 app-server 設定注入。Antigravity 接收認證後可用的內建 Shelf HTTP bridge，自訂設定投影不進該 provider。實際 transport 支援與上游限制見 `context/mcp` 與 `context/agent-providers`。
 - **無 hot-reload**:skills 的 reload 步驟換成 reconnect 通知(`context/mcp` mcp#5)。
 - **兩個 sync 觸發點**:connect-time(`deployAgentServer` 內,鏈路已建、reuse ssh ControlMaster)讓 fresh remote session 載到;edit-time(`subscribeMcpChanged` subscriber)re-mirror 到 live remotes。client-side in-memory hash-gate 跳過無謂重推。
 
