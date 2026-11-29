@@ -207,8 +207,7 @@ export function createExecutionDispatcher(
     // outside any execution (triggered by an IPC command, not a `send`). Route to the
     // session sink before the executionId check so they aren't dropped as "unknown
     // execution". See features copilot-device-login.
-    if (m?.type === 'auth_login_prompt' || m?.type === 'auth_login_done'
-      || (m?.type === 'auth_required' && !m?.executionId)) {
+    if (m?.type === 'auth_login_prompt' || m?.type === 'auth_login_done') {
       const ev = parseRemoteMessage(m);
       if (ev) onSessionEvent?.(ev);
       else log.info('agent-remote', `login event unparseable, dropped: type=${m.type}`);

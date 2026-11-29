@@ -35,6 +35,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
   let child: ChildProcess | undefined;
   let initialized: InitializeResponse | undefined;
   let opening: Promise<AcpConnection> | undefined;
+  let reusingSignIn: Promise<void> | undefined;
   let preparingSession: Promise<AcpSession> | undefined;
   let root: string | undefined;
   let appIdentity: string | undefined;
@@ -89,6 +90,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
   function close(expected?: AcpConnection) {
     if (expected && conn !== expected) return;
     epoch++; sessionEpoch++; opening = undefined;
+    reusingSignIn = undefined;
     preparingSession = undefined;
     modeConfirmation?.reject(new Error('Antigravity connection closed during mode confirmation')); modeConfirmation = undefined;
     authenticated = false;
@@ -163,6 +165,22 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
     assertCurrent(current);
     if (login !== loginGeneration) throw new Error('Antigravity sign-in was cancelled');
     authenticated = true;
+  }
+  async function reusePersonalChoice(current: AcpConnection) {
+    if (authenticated || loginPending || !root) return;
+    if (reusingSignIn) return reusingSignIn;
+    const marker = path.join(root, 'personal-sign-in.json');
+    if (!fs.existsSync(marker)) return;
+    let selected;
+    try { selected = JSON.parse(fs.readFileSync(marker, 'utf8')); }
+    catch { throw new Error('Antigravity saved sign-in choice is invalid'); }
+    // Capability RPC has a 30s deadline. An expired saved login returns to the
+    // explicit login pane rather than leaving a browser flow running behind it.
+    if (selected.method !== ANTIGRAVITY.authMethod) return;
+    const pending = authenticate(current, deps.timeoutMs ?? 25_000)
+      .finally(() => { if (reusingSignIn === pending) reusingSignIn = undefined; });
+    reusingSignIn = pending;
+    return pending;
   }
   function prepareSession(current: AcpConnection, cwd: string, restoreId?: string | null): Promise<AcpSession> {
     assertCurrent(current);
@@ -265,6 +283,10 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
       const current = await connect(cwd, appId);
       assertCurrent(current);
       if (savedIntent !== undefined) intent = { ...savedIntent };
+      // Persist only the user's choice, not credentials. authenticate selects the
+      // same method on a new process; the official CLI may reuse its keyring.
+      try { await reusePersonalChoice(current); } catch (error) { if (conn && conn !== current) throw error; return capabilities(); }
+      assertCurrent(current);
       if (authenticated) {
         const active = await prepareSession(current, cwd, restoreContext?.lastSdkSessionId);
         assertSession(current, active);
@@ -274,16 +296,18 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
     startLogin(cwd, send) {
       if (loginPending) return;
       loginPending = true;
-      const generation = ++loginGeneration;
+      const generation = reusingSignIn ? loginGeneration : ++loginGeneration;
       let owned: AcpConnection | undefined;
       void connect(cwd, appIdentity).then(async current => {
         if (generation !== loginGeneration) throw new Error('Antigravity sign-in was cancelled');
         owned = current;
+        await reusingSignIn?.catch(() => {});
         assertCurrent(current);
         if (!authenticated) await authenticate(current, deps.timeoutMs ?? 180_000, generation);
       }).then(() => {
         if (generation !== loginGeneration) return;
         assertCurrent(owned!);
+        fs.writeFileSync(path.join(root!, 'personal-sign-in.json'), JSON.stringify({ method: ANTIGRAVITY.authMethod }), { mode: 0o600 });
         send({ type: 'auth_login_done', provider: ANTIGRAVITY_PROVIDER, ok: true });
       }).catch(() => {
         if (generation === loginGeneration) {
@@ -320,6 +344,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
         if (input.inputMessage?.source.kind !== AGENT_INPUT_SOURCE.AGENT_VIEW || input.invocation) throw new Error(ANTIGRAVITY.inputError);
         const current = await connect(input.cwd, input.appId);
         assertCurrent(current);
+        await reusePersonalChoice(current);
         assertCurrent(current);
         if (!authenticated) throw new Error('Sign in with your personal Google account before sending a prompt');
         const active = await prepareSession(current, input.cwd, input.restoreContext?.lastSdkSessionId ?? input.resume);
@@ -365,7 +390,6 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
         // ACP updates carry a session ID, not a turn ID. Fence late output by
         // retiring this connection; preserve the ID for resume, never new.
         const terminationError = close(current);
-        sessionSend?.({ type: 'auth_required', provider: ANTIGRAVITY_PROVIDER });
         if (terminationError) failure = failure
           ? new AggregateError([failure, terminationError], 'Antigravity cancellation and CLI termination failed')
           : terminationError;

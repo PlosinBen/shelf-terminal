@@ -33,9 +33,8 @@ function fixture(script: MockAgentScript = {}, timeoutMs = 1000, child?: ChildPr
   return { backend, messages, send, caps, auth, start, prompt, root };
 }
 async function login(f: ReturnType<typeof fixture>) {
-  const after = f.messages.length;
   f.backend.startLogin!('/', f.send);
-  await vi.waitFor(() => expect(f.messages.slice(after)).toContainEqual(expect.objectContaining({ type: 'auth_login_done', ok: true })));
+  await vi.waitFor(() => expect(f.messages).toContainEqual(expect.objectContaining({ type: 'auth_login_done', ok: true })));
 }
 function input(source: typeof AGENT_INPUT_SOURCE[keyof typeof AGENT_INPUT_SOURCE] = AGENT_INPUT_SOURCE.AGENT_VIEW) {
   const built = createAgentInputMessage({ content: 'hello', source: source === 'agent' ? { kind: source, agentViewId: 'worker', displayName: 'worker' } : { kind: source } });
@@ -79,7 +78,7 @@ describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () 
       onSetMode: () => { order.push('mode'); }, updatesOnSetMode: [{ sessionUpdate: 'current_mode_update', currentModeId: 'plan' }],
       onPrompt: () => { order.push('prompt'); } });
     await f.caps({ model: 'chosen', effort: 'high', nativeMode: 'plan' }); await login(f);
-    if (scenario === 'reconnect') { f.backend.dispose(); await f.caps({ model: 'chosen', effort: 'high', nativeMode: 'plan' }); await login(f); }
+    if (scenario === 'reconnect') { f.backend.dispose(); await f.caps({ model: 'chosen', effort: 'high', nativeMode: 'plan' }); }
     await f.backend.query({ ...input(), ...(scenario !== 'new' ? { resume: 'saved' } : {}) }, f.send);
     expect(order).toEqual(['model', 'effort', 'mode', 'prompt']);
   });
@@ -187,9 +186,6 @@ describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () 
     expect(f.prompt).not.toHaveBeenCalled();
     expect(f.messages.some(m => m.type === 'context_patch')).toBe(false);
     f.start.mockImplementation(() => {});
-    expect(await f.caps()).toMatchObject({ authRequired: true });
-    expect(f.start).toHaveBeenCalledTimes(1);
-    await login(f);
     expect(await f.caps()).toMatchObject({ authRequired: false });
     expect(f.start).toHaveBeenCalledTimes(2);
   });
@@ -212,7 +208,6 @@ describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () 
     await vi.waitFor(() => expect(f.prompt).toHaveBeenCalled());
     await expect(f.backend.stop()).rejects.toThrow('cancellation timed out'); await query;
     release(); f.prompt.mockImplementation(() => {});
-    await f.caps(); await login(f);
     await f.backend.query(input(), f.send);
     expect(f.start).toHaveBeenCalledTimes(1);
     expect(load).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'mock-session' }));
@@ -224,7 +219,6 @@ describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () 
     await f.caps(); await login(f); const query = f.backend.query(input(), f.send);
     await vi.waitFor(() => expect(f.prompt).toHaveBeenCalled());
     await f.backend.stop(); await query;
-    await f.caps(); await login(f);
     await f.backend.query(input(), f.send);
     expect(f.start).toHaveBeenCalledTimes(1); expect(f.prompt).toHaveBeenCalledTimes(1);
     expect(f.messages).toContainEqual({ type: 'error', error: 'Antigravity cannot restore this conversation' });
@@ -270,14 +264,10 @@ describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () 
     f.auth.mockImplementation(() => {}); await login(f);
     expect(f.auth).toHaveBeenCalledTimes(2);
   });
-  it('requires explicit personal sign-in after reopening and restores without creating a replacement session', async () => {
+  it('reselects personal auth using the saved choice, and restores without creating a replacement session', async () => {
     const resume = vi.fn();
     const f = fixture({ agentCapabilities: { sessionCapabilities: { resume: {} } }, onResumeSession: resume });
     await f.caps(); await login(f); f.backend.dispose();
-    fs.writeFileSync(path.join(f.root, 'personal-sign-in.json'), JSON.stringify({ method: ANTIGRAVITY.authMethod }));
-    expect(await f.caps()).toMatchObject({ authRequired: true });
-    expect(f.auth).toHaveBeenCalledTimes(1);
-    await login(f);
     expect(await f.caps(undefined, 'test-app', 'saved')).toMatchObject({ authRequired: false });
     expect(f.auth).toHaveBeenCalledTimes(2);
     expect(f.prompt).not.toHaveBeenCalled();
@@ -288,7 +278,7 @@ describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () 
   it('reconnect retires an established session but restores its ID on the next prompt', async () => {
     const load = vi.fn(); const f = fixture({ onLoadSession: load });
     await f.caps(); await login(f); await f.backend.query(input(), f.send);
-    f.backend.reconnect!(); await f.caps(); await login(f); await f.backend.query(input(), f.send);
+    f.backend.reconnect!(); await f.caps(); await f.backend.query(input(), f.send);
     expect(f.auth).toHaveBeenCalledTimes(2);
     expect(f.start).toHaveBeenCalledTimes(1);
     expect(load).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'mock-session' }));
@@ -300,11 +290,8 @@ describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () 
     child.emit('exit', 0);
     if (operation === 'capabilities') await f.caps();
     else await f.backend.query(input(), f.send);
-    expect(f.auth).toHaveBeenCalledTimes(1);
-    expect(f.prompt).toHaveBeenCalledTimes(1);
-    await login(f);
-    await f.backend.query(input(), f.send);
     expect(f.auth).toHaveBeenCalledTimes(2);
+    if (operation === 'capabilities') await f.backend.query(input(), f.send);
     expect(f.start).toHaveBeenCalledTimes(1);
     expect(load).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'mock-session' }));
   });
@@ -324,8 +311,7 @@ describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () 
     await vi.waitFor(() => expect(f.prompt).toHaveBeenCalled());
     await f.backend.stop(); await query;
     expect(cancel).toHaveBeenCalledTimes(1);
-    expect(f.messages.filter(message => message.type === 'status').at(-1)).toEqual({ type: 'status', state: 'idle' });
-    expect(f.messages.at(-1)).toEqual({ type: 'auth_required', provider: 'antigravity' });
+    expect(f.messages.at(-1)).toEqual({ type: 'status', state: 'idle' });
   });
   it('rejects modified profile configuration before opening ACP', async () => {
     const f = fixture(); await f.caps(); f.backend.dispose();

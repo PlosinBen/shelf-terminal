@@ -1,6 +1,7 @@
 import { test, expect, sendAgentPrompt } from './helpers';
 import fs from 'node:fs';
 import path from 'node:path';
+import { ANTIGRAVITY_PROVIDER } from '../src/shared/agent-providers';
 
 test.use({ homeProjectDirectories: false });
 // Exercises renderer → main → actual adapter → ACP SDK fixture, not real OAuth/billing.
@@ -22,6 +23,13 @@ test('Antigravity requires personal sign-in, streams manual input and cancels wo
   await auth.getByRole('button', { name: 'Log in', exact: true }).click();
   await expect(auth).not.toBeVisible();
   await expect(page.locator('.agent-textarea:visible')).toBeEnabled();
+  await expect(page.locator('.agent-msg-reply:visible')).toHaveCount(0);
+  const preview = await page.evaluate(async provider => {
+    const [project] = await window.shelfApi.project.getAll();
+    return window.shelfApi.worktree.queryPrefs({ requestId: 'interactive-view-preview', projectId: project.id, provider, draft: {} });
+  }, ANTIGRAVITY_PROVIDER);
+  expect(preview).toMatchObject({ model: { state: 'unavailable' }, effort: { state: 'unavailable' } });
+  await expect(auth).not.toBeVisible();
   await expect(page.locator('.agent-msg-reply:visible')).toHaveCount(0);
   await expect(page.locator('.agent-status-label:visible')).toHaveText('idle');
   await expect(page.locator('.agent-status-bar:visible')).not.toContainText('premium:');
@@ -47,12 +55,10 @@ test('Antigravity requires personal sign-in, streams manual input and cancels wo
   await page.locator('.agent-textarea:visible').focus();
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
-  await expect(auth).toBeVisible();
-  await auth.getByRole('button', { name: 'Log in', exact: true }).click();
-  await expect(auth).not.toBeVisible();
   await expect(page.locator('.agent-status-label:visible')).toHaveText('idle');
   await sendAgentPrompt(page, 'hello again');
   await expect(page.locator('.agent-msg-reply:visible')).toHaveCount(2);
+  await expect(auth).not.toBeVisible();
   await expect(page.locator('.agent-msg-reply:visible').last()).toContainText('fixture-chosen/high/plan');
   for (const [choice, outcome] of [['Allow once', 'yes'], ['Deny', 'no']]) {
     await sendAgentPrompt(page, 'permission');

@@ -262,6 +262,7 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
   const preferenceQueries = new WeakMap<Electron.WebContents, { requestId: string; abort: AbortController }>();
   ipcMain.handle(IPC.WORKTREE_PREFS_QUERY, async ({ sender }, request: WorktreePrefsQuery) => {
     const project = getProjectsRepository().get(request.projectId);
+    // Discovery must not start a provider's interactive connection or reuse its sign-in.
     if (project && !project.parentProjectId && isInteractiveOnlyProvider(request.provider)) {
       return unavailableWorktreePrefs('This provider offers preferences only in its interactive Agent View.');
     }
