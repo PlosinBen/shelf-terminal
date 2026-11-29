@@ -39,6 +39,12 @@ Antigravity：`agent-server/providers/antigravity/index.test.ts` 驗證 initiali
 
 Antigravity MCP unit 檢查認證後的 new／resume／load HTTP entry、未宣告 HTTP 或端點不可用時的降級。Renderer fixture 在新建和恢復 View 中經真實 authenticated HTTP MCP server 呼叫 `list_board_messages`，檢查目前 Project 的 marker、其他 Project 的隔離及使用者拒絕。Skill fixture 讀取實際產生的 manifest，模擬 CLI 的 workspace 優先順序。它分別驗證命令描述與執行時讀到的檔案路徑及內容 marker。Pinned CLI 的隔離 initialize 可確認 HTTP capability，隔離 `session/new` 需個人認證才可進一步驗證真正的工具往返、skill 公布與同名解析。
 
+2026-11-29 的 dev 人工驗收中，Antigravity 回覆列出 Shelf MCP 工具與 `bridge-smoke-test-v2`，名稱與 Shelf Skills 面板一致。畫面涵蓋當次對話的可見性；未包含工具結果卡或原生 skill 的來源紀錄。Packaged build 待用原有 personal profile 接續以下驗收：
+
+1. 在測試 Project 留下可辨識的 Board 記錄，人工要求 `list_board_messages`，核對工具結果卡、Project 與記錄內容；恢復同一對話後再次核對。
+2. 建立名稱唯一的 Shelf skill，描述與內文各放不同標記。記錄選單公布的命令，手動送出 `/<name>`，核對內文標記與實際載入路徑。在測試 Project 加入同名、不同內容的 workspace skill 後重做。僅有聊天回覆時，將來源標為待確認。
+3. 在個人帳號核對登入後 controls、停止後恢復原對話，以及帳號方案與用量；單輪費用歸屬需有獨立證據。
+
 共用紀錄的 scope、持久化、短 ID 碰撞與舊版本相容性由 `src/main/records/repository.test.ts` 驗證。MCP 註冊及回執見 `agent-server/shelf-tool-contract.test.ts`。執行 `npm run test:e2e -- e2e/app-tool.spec.ts --grep 'agent board'` 可驗證 fake provider 經 main 讀寫、新舊 ID 查詢及 Notes／Agent Board 的來源分流。Provider adapter 的安靜呈現由各自的 translator 測試覆蓋。Copilot 的 MCP title 和 terminal status 可用原生 ACP CLI、loopback 模擬推論及 MCP 成功／錯誤 fixture 核對。這些證據不涵蓋真實模型服務。
 
 Shelf 內建 HTTP MCP 的工具探索可從 main debug log 的 `[shelf-mcp] Discovery response` 查證。以時間和 `endpointId` 對照 `initialize`、`tools/list` 的 HTTP 狀態與實際回應的 `toolNames`；授權失敗另記 `Unauthorized request`。這只能證明 Shelf 端回傳了哪些工具。Copilot 模型端的搜尋結果要另外對照該 session 的 `tool_search_output`。
