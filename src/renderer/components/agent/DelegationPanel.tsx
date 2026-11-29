@@ -1,22 +1,24 @@
-import { DELEGATION as D } from '@shared/agent-delegation';
+import { DELEGATION as D, sameAgentView } from '@shared/agent-delegation';
 import { emitAgent } from '../../events';
 import { useDelegations, dismissDelegationEnded } from '../../delegationStore';
+import type { ProjectView } from '../../store-projects';
 import { AutopilotPanel } from './AutopilotPanel';
 
-export function UnmountedAutopilotTasks({ projectId }: { projectId: string }) {
+export function UnmountedAutopilotTasks({ project }: { project: { id: string; tabs: readonly ProjectView['tabs'][number][] } }) {
   const { parents } = useDelegations();
-  return <>{parents.filter(p => p.parent.projectId === projectId && !p.parentTabId).map(owner =>
-    <AutopilotPanel key={owner.parent.agentViewId} owner={owner} />)}</>;
+  return <>{parents.filter(p => p.parent.projectId === project.id && !project.tabs.some(tab =>
+    tab.type === 'agent' && tab.id === p.parentTabId && tab.sessionId === p.parent.agentViewId,
+  )).map(owner => <AutopilotPanel key={owner.parent.agentViewId} owner={owner} compact />)}</>;
 }
 
-export function DelegationPanel({ tabId }: { tabId: string }) {
+export function DelegationPanel({ tabId, projectId, sessionId }: { tabId: string; projectId: string; sessionId: string }) {
   const { entries, parents, busy, error, endedNotices } = useDelegations();
-  const owner = parents.find(p => p.parentTabId === tabId);
+  const owner = parents.find(p => p.parentTabId === tabId && sameAgentView(p.parent, { projectId, agentViewId: sessionId }));
   const relevant = entries.filter(e => !e.autopilot?.ended && (e.spike.tabId === tabId || (!e.autopilot && e.main.tabId === tabId)));
   const notice = endedNotices[tabId];
   if (!owner && !relevant.length && !error && !notice) return null;
   return <div className="delegation-panel" data-testid="delegation-panel">
-    {owner && <AutopilotPanel key={owner.parent.agentViewId} owner={owner} />}
+    {owner && <AutopilotPanel key={owner.parent.agentViewId} owner={owner} compact={!owner.parentAvailable} />}
     {notice && <div className="delegation-error" role="status">
       <span>The other View closed or the delegation ended. This does not stop this Agent.</span>
       <button className="delegation-button" aria-label="Dismiss delegation ended notice" onClick={() => dismissDelegationEnded(tabId, notice)}>Dismiss</button>

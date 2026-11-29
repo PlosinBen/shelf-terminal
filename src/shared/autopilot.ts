@@ -29,7 +29,7 @@ export const taskSchema = z.object({
 export type TaskWorker = z.infer<typeof workerSchema>;
 export type AutopilotTask = z.infer<typeof taskSchema>;
 export type TaskView = AutopilotTask & { active: boolean; parentTabId?: string };
-export interface AutopilotParent { parent: AgentViewRef; grants: AutopilotPermissions; parentTabId?: string; reportState: typeof AUTOPILOT.REPORT_STATE[keyof typeof AUTOPILOT.REPORT_STATE] }
+export interface AutopilotParent { parent: AgentViewRef; grants: AutopilotPermissions; parentTabId?: string; parentAvailable: boolean; reportState: typeof AUTOPILOT.REPORT_STATE[keyof typeof AUTOPILOT.REPORT_STATE] }
 export interface AutopilotSnapshot { parents: AutopilotParent[]; tasks: TaskView[] }
 export type TaskControl =
   | { kind: typeof AUTOPILOT.CONTROL.PERMISSIONS; parent: AgentViewRef; grants: AutopilotPermissions }

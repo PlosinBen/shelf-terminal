@@ -64,7 +64,10 @@ export function createAutopilot(deps: Dependencies) {
   }
   function snapshots(): AutopilotSnapshot {
     return {
-      parents: tasks().owners().map(p => ({ ...p, parentTabId: live(p.parent)?.tabId, reportState: deps.service.reportState(p.parent) })),
+      parents: tasks().owners().map(p => {
+        const view = live(p.parent);
+        return { ...p, parentTabId: view?.tabId, parentAvailable: !!view?.available, reportState: deps.service.reportState(p.parent) };
+      }),
       tasks: tasks().list().map(t => ({ ...t, workers: t.workers.map(publicWorker), parentTabId: live(t.parent)?.tabId })),
     };
   }

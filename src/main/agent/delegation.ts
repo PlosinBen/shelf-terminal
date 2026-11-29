@@ -139,7 +139,7 @@ export function createDelegationService(deps: DelegationDeps) {
     if (!report) throw new Error('Report is unavailable for this parent');
     return report;
   }
-  async function notify(entry: Entry, reports: Report[], single = false) {
+  async function notify(entry: Entry, reports: Report[], single = false, connectParent?: (parent: AgentViewRef) => Promise<void>) {
     if (!reports.length) return;
     const parentKey = key(entry.main);
     if (!single && reminders.has(parentKey)) return;
@@ -148,6 +148,8 @@ export function createDelegationService(deps: DelegationDeps) {
       : `Use ${D.TOOL.LIST} with readyOnly=true to list reports ready for automatic delivery and ${D.TOOL.GET} to read them.`;
     let error: string | undefined;
     try {
+      if (connectParent && !currentView(entry.main).available) await connectParent(entry.main);
+      if (single && !entry.pilot?.reports.includes(reports[0])) throw new Error('Report no longer available');
       const receipt = await deps.deliver(live(entry.main), message(entry.spike,
         `[Shelf Autopilot] ${instruction} Use ${D.TOOL.CONSUME} when handled. Review the task and send follow-up work with ${D.TOOL.SEND} if needed.`), () => {});
       if (receipt.state !== D.DELIVERY.RECEIVED) error = receipt.error ?? receipt.state;
@@ -287,11 +289,11 @@ export function createDelegationService(deps: DelegationDeps) {
       deps.changed();
       return { remaining };
     },
-    async sendReport(id: string, reportId: string) {
+    async sendReport(id: string, reportId: string, connectParent?: (parent: AgentViewRef) => Promise<void>) {
       const entry = get(id);
       const report = entry.pilot?.reports.find(r => r.reportId === reportId);
       if (!report) throw new Error('Report no longer available');
-      await notify(entry, [report], true);
+      await notify(entry, [report], true, connectParent);
     },
     syncIdle,
     reportState: (parent: AgentViewRef) => paused.get(key(parent)) ?? A.REPORT_STATE.NORMAL,

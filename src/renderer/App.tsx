@@ -1086,7 +1086,7 @@ export function App() {
       <main className="main-area">
         <div className="terminal-section">
         <TabBar />
-        {activeProject && <UnmountedAutopilotTasks projectId={activeProject.id} />}
+        {activeProject && <UnmountedAutopilotTasks project={activeProject} />}
         <div className="terminal-view">
           <ProjectNoticeBanner />
           <SearchBar />

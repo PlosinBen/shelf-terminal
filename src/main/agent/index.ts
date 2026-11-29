@@ -325,7 +325,7 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
       if (typeof payload?.id !== 'string') throw new Error('Invalid delegation action');
       switch (payload.action) {
         case D.ACTION.RESUME_REPORTS: await delegations.resumeReports(payload.id); return { ok: true };
-        case D.ACTION.SEND_REPORT: await delegations.sendReport(payload.id, payload.reportId ?? ''); return { ok: true };
+        case D.ACTION.SEND_REPORT: await delegations.sendReport(payload.id, payload.reportId ?? '', autopilot.connect); return { ok: true };
         case D.ACTION.INTERVENE: return { ok: true, data: delegations.intervene(payload.id, true) };
         case D.ACTION.RESUME: return { ok: true, data: delegations.intervene(payload.id, false) };
         case D.ACTION.EXTRACT: return { ok: true, data: await delegations.extract(payload.id) };
