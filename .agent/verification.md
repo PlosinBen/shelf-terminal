@@ -25,6 +25,8 @@ title: Shelf — 驗證能力與執行入口
 
 ## 能力與入口
 
+`npm run test:e2e -- e2e/agent-tab-provider-icons.spec.ts` 使用 fake backend，驗證 registry providers 的 Agent tab 提示、同名與改名後的 canonical 身分、重連、拖曳、關閉、靜音及 Terminal/Web 不新增 icon。深淺主題與正常／窄版 tab bar 截圖保存在 test output；不驗證品牌素材或真實 provider 連線。
+
 Antigravity E2E 在首個 prompt 前於狀態列確認 model／effort／mode，並以 fixture 的 prompt 序號與有效設定驗證首次送出。Adapter unit 覆蓋並行 probe 共用初始化、已保存 ID 的恢復、建立失敗重試與 dispose 後的延遲回覆。
 
 Antigravity 的動態設定 fixture 另限制預設 model 只有 low，model setter 回傳完整 snapshot 後才提供 high。Unit 覆蓋 new/resume/load/reconnect 與 configure 的成功／仍不支援分支；renderer 用既有設定選單驗證選項隨 model 變更，並在 load 恢復預設後重套保存的 model/high。這些測試不代表真實 CLI 模型選項已確認。

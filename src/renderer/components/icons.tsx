@@ -6,6 +6,16 @@ import React from 'react';
 
 type IconProps = { size?: number };
 
+// Generic Agent fallback; deliberately not a provider brand mark.
+export function AgentIcon({ size }: IconProps) {
+  return <Svg size={size}>
+    <rect x="4" y="7" width="16" height="14" rx="4" />
+    <path d="M12 3v4M2 12v4M22 12v4M9 17h6" />
+    <circle cx="9" cy="12" r="1" />
+    <circle cx="15" cy="12" r="1" />
+  </Svg>;
+}
+
 export function GearIcon({ size }: IconProps) {
   return <Svg size={size}>
     <path d="M10.3 2h3.4l.5 2.25 1.4.6 1.95-1.23 2.4 2.4-1.23 1.95.6 1.4L22 10.3v3.4l-2.25.5-.6 1.4 1.23 1.95-2.4 2.4-1.95-1.23-1.4.6L13.7 22h-3.4l-.5-2.25-1.4-.6-1.95 1.23-2.4-2.4 1.23-1.95-.6-1.4L2 13.7v-3.4l2.25-.5.6-1.4-1.23-1.95 2.4-2.4 1.95 1.23 1.4-.6z" />

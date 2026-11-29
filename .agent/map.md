@@ -268,7 +268,7 @@ title: shelf-terminal — Intent → File Index
 | Memory rollup formatting | `components/MemoryDisplay.tsx` | footer/per-tab summary selection primitives 與 MiB/GiB display formatting |
 | Worktree scan feedback | `components/WorktreeScanWarning.tsx`, `App.tsx`, `store-projects.ts` | Main warning/Rescan, missing-child state page, central scan application and runtime status |
 | Sidebar | `components/Sidebar.tsx` | Project 列表、connected-only filter、displayed-label search/navigation、拖曳排序、右鍵選單、worktree branch、連線健康 status-dot |
-| Tab bar | `components/TabBar.tsx` | Tab 列表、拖曳排序、雙擊重命名、unread badge、PM Active badge |
+| Tab bar | `components/TabBar.tsx` + `components/icons.tsx` | Tab 列表、Agent provider 提示與通用 icon、拖曳排序、雙擊重命名、unread badge、PM Active badge |
 | Skills command setting draft | `skillCommandDraftStore.ts` | Editor draft、confirmed baseline 與損壞 metadata 的顯式清除 |
 | 快速指令選擇器 | `components/CommandPicker.tsx` + `quick-command-target.ts` | ⌘P overlay，過濾 + Terminal-only target resolution/refusal + 執行 per-project 快速指令 |
 | 開發工具面板 | `components/DevToolsPanel.tsx` | ⌘D 右側 panel，Base64/JSON/URL/UUID/Timestamp/Hash 工具 |

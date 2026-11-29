@@ -12,8 +12,8 @@ import {
   toggleRightSidebar,
 } from '../store';
 import { emit, emitNewAgentTab, Events } from '../events';
-import { visibleAgentProviderEntries } from '@shared/agent-providers';
-import { PaperPlaneIcon } from './icons';
+import { isAgentProvider, providerLabel, visibleAgentProviderEntries } from '@shared/agent-providers';
+import { AgentIcon, PaperPlaneIcon } from './icons';
 import { runtimeTabToTemplate } from '../tab-default-template';
 
 // PM Active (telegram listener) live badge — shown in the tab bar's top-right
@@ -164,11 +164,17 @@ export function TabBar() {
         const isDragging = dragIndex === i;
         const isDragOver = dragOverIndex === i && dragIndex !== i;
         const isActive = i === project.activeTabIndex;
+        const provider = tab.type === 'agent' && tab.sessionId
+          ? project.agentViews[tab.sessionId]?.provider : undefined;
+        const providerDescription = tab.type === 'agent'
+          ? `Agent provider: ${isAgentProvider(provider) ? providerLabel(provider) : provider || 'Unknown'}`
+          : undefined;
 
         return (
           <div
             key={tab.id}
-            className={`tab ${isActive ? 'active' : ''} ${isDragging ? 'dragging' : ''} ${isDragOver ? 'drag-over' : ''}`}
+            className={`tab ${tab.type === 'agent' ? 'tab-agent' : ''} ${isActive ? 'active' : ''} ${isDragging ? 'dragging' : ''} ${isDragOver ? 'drag-over' : ''}`}
+            aria-description={providerDescription}
             style={tabStyle(tab.color, isActive)}
             onClick={() => { clearUnread(activeProjectIndex, i); setActiveTab(activeProjectIndex, i); }}
             onDoubleClick={() => handleDoubleClick(i)}
@@ -179,6 +185,11 @@ export function TabBar() {
             onDrop={(e) => handleDrop(e, i)}
             onDragEnd={handleDragEnd}
           >
+            {tab.type === 'agent' && (
+              <span className="tab-agent-icon" title={providerDescription} aria-hidden="true">
+                <AgentIcon />
+              </span>
+            )}
             {isEditing ? (
               <input
                 ref={inputRef}

@@ -2963,9 +2963,27 @@ button {
 }
 
 .tab-agent-icon {
-  margin-right: 4px;
-  color: var(--accent);
-  font-size: 10px;
+  display: inline-flex;
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+}
+
+.tab-agent {
+  min-width: 64px;
+  max-width: 220px;
+}
+
+.tab-agent .tab-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tab-agent .tab-close,
+.tab-agent .tab-muted,
+.tab-agent .tab-badge {
+  flex-shrink: 0;
 }
 
 /* ── Agent Auth ── */
