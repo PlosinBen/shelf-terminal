@@ -187,27 +187,57 @@ export function SettingsPanel() {
               />
             )}
 
-            {activeTab === 'worktree' && <section>
-              <h3>New Autopilot worker defaults</h3>
-              {visibleAgentProviderEntries(import.meta.env.DEV).filter(([id]) => !isInteractiveOnlyProvider(id)).map(([id, meta]) =>
-                <fieldset key={id}><legend>{meta.label}</legend>{WORKTREE_PREF_KEYS.map(key =>
-                  <label key={key}>{key}<input aria-label={meta.label + ' worker ' + key} placeholder="Provider default"
-                    value={draft.workerDefaults?.[id]?.[key] ?? ''} maxLength={512}
-                    onChange={e => {
-                      const prefs = { ...draft.workerDefaults?.[id] };
-                      const value = e.target.value.trim();
-                      if (value) prefs[key] = value;
-                      else delete prefs[key];
-                      updateDraft({ workerDefaults: { ...draft.workerDefaults, [id]: prefs } });
-                    }} /></label>
-                )}</fieldset>)}
-              <h3>Agent startup message</h3>
-              <label><input type="checkbox" checked={draft.worktreeStartupEnabled ?? true}
-                onChange={e => updateDraft({ worktreeStartupEnabled: e.target.checked })} /> Send automatically when the Agent is ready</label>
-              <label>Default message<textarea value={draft.worktreeStartupText ?? WORKTREE_STARTUP_MESSAGE}
-                onChange={e => updateDraft({ worktreeStartupText: e.target.value })} /></label>
-              <button onClick={() => updateDraft({ worktreeStartupText: undefined })}>Reset to built-in</button>
-            </section>}
+            {activeTab === 'worktree' && <>
+              <section className="settings-worktree-section">
+                <h3 className="settings-section-title" id="worker-defaults-title">New Autopilot worker defaults</h3>
+                <table className="settings-worker-defaults" aria-labelledby="worker-defaults-title">
+                  <thead>
+                    <tr>
+                      <th scope="col">Provider</th>
+                      <th scope="col">Model ID</th>
+                      <th scope="col">Effort</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibleAgentProviderEntries(import.meta.env.DEV).filter(([id]) => !isInteractiveOnlyProvider(id)).map(([id, meta]) => (
+                      <tr key={id}>
+                        <th scope="row">{meta.label}</th>
+                        {WORKTREE_PREF_KEYS.map(key => (
+                          <td key={key}>
+                            <input className="settings-input settings-input-wide" aria-label={meta.label + ' worker ' + key}
+                              placeholder="Provider default" value={draft.workerDefaults?.[id]?.[key] ?? ''} maxLength={512}
+                              onChange={e => {
+                                const prefs = { ...draft.workerDefaults?.[id] };
+                                const value = e.target.value.trim();
+                                if (value) prefs[key] = value;
+                                else delete prefs[key];
+                                updateDraft({ workerDefaults: { ...draft.workerDefaults, [id]: prefs } });
+                              }} />
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </section>
+              <section className="settings-worktree-section">
+                <h3 className="settings-section-title">Agent startup message</h3>
+                <label className="settings-checkbox">
+                  <input type="checkbox" checked={draft.worktreeStartupEnabled ?? true}
+                    onChange={e => updateDraft({ worktreeStartupEnabled: e.target.checked })} />
+                  Send automatically when the Agent is ready
+                </label>
+                <label className="settings-worktree-message">
+                  <span className="settings-label">Default message</span>
+                  <textarea className="settings-input settings-input-wide" rows={5}
+                    value={draft.worktreeStartupText ?? WORKTREE_STARTUP_MESSAGE}
+                    onChange={e => updateDraft({ worktreeStartupText: e.target.value })} />
+                </label>
+                <button className="conn-btn conn-btn-cancel" onClick={() => updateDraft({ worktreeStartupText: undefined })}>
+                  Reset to built-in
+                </button>
+              </section>
+            </>}
 
             {activeTab === 'terminal' && <TerminalSettingsTab draft={draft} updateDraft={updateDraft} />}
 
