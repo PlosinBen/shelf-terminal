@@ -22,8 +22,7 @@ test('Antigravity requires personal sign-in, streams manual input and cancels wo
   await auth.getByRole('button', { name: 'Log in', exact: true }).click();
   await expect(auth).not.toBeVisible();
   await expect(page.locator('.agent-textarea:visible')).toBeEnabled();
-  await sendAgentPrompt(page, 'hello');
-  await expect(page.locator('.agent-msg-reply:visible')).toContainText('Antigravity protocol fixture reply');
+  await expect(page.locator('.agent-msg-reply:visible')).toHaveCount(0);
   await expect(page.locator('.agent-status-label:visible')).toHaveText('idle');
   await expect(page.locator('.agent-status-bar:visible')).not.toContainText('premium:');
   // The default model exposes only Low. High becomes valid in the model
@@ -41,6 +40,8 @@ test('Antigravity requires personal sign-in, streams manual input and cancels wo
     const document = JSON.parse(fs.readFileSync(path.join(userDataDir, 'projects.json'), 'utf8'));
     return (Object.values(document.projects[0].agentViews) as Array<{ provider: string; prefs: unknown }>).find(view => view.provider === 'antigravity')?.prefs;
   }).toMatchObject({ model: 'fixture-chosen', effort: 'high', nativeMode: 'plan' });
+  await sendAgentPrompt(page, 'hello');
+  await expect(page.locator('.agent-msg-reply:visible')).toHaveText('Antigravity protocol fixture reply 1 (fixture-chosen/high/plan)');
   await sendAgentPrompt(page, 'wait-for-stop');
   await expect(page.locator('.agent-loading')).toBeVisible();
   await page.locator('.agent-textarea:visible').focus();

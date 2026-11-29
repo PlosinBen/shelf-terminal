@@ -9,6 +9,7 @@ import { ANTIGRAVITY } from '@shared/antigravity';
 export function createAntigravityTestBackend() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-agy-renderer-'));
   let cancel: (() => void) | undefined;
+  let promptCount = 0;
   let model = 'fixture-default', effort = 'low', mode = 'ask';
   const options = (): SessionConfigOption[] => [
     { id: 'model', category: 'model', type: 'select', name: 'Model', currentValue: model, options: [{ value: 'fixture-default', name: 'Fixture default' }, { value: 'fixture-chosen', name: 'Fixture chosen' }] },
@@ -43,6 +44,7 @@ export function createAntigravityTestBackend() {
     })
     .onNotification('session/cancel', () => { cancel?.(); cancel = undefined; })
     .onRequest('session/prompt', async ({ params, client }) => {
+      promptCount++;
       const text = params.prompt.flatMap(block => block.type === 'text' ? [block.text] : []).join('');
       if (text.includes('wait-for-stop')) {
         await new Promise<void>(resolve => { cancel = resolve; });
@@ -56,7 +58,7 @@ export function createAntigravityTestBackend() {
         await client.notify('session/update', { sessionId: params.sessionId, update: { sessionUpdate: 'agent_message_chunk',
           content: { type: 'text', text: `Permission outcome: ${result.outcome.outcome === 'selected' ? result.outcome.optionId : 'cancelled'}` } } });
       } else await client.notify('session/update', { sessionId: params.sessionId,
-        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `Antigravity protocol fixture reply (${model}/${effort}/${mode})` } } });
+        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `Antigravity protocol fixture reply ${promptCount} (${model}/${effort}/${mode})` } } });
       return { stopReason: 'end_turn' as const };
     });
   const backend = createAntigravityBackend({ root: () => root, openAgent: () => ({ target: mock }) });

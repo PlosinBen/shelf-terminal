@@ -717,7 +717,7 @@ Copilot CLI 1.0.114 透過 ACP 收到完整的 `/mcp show <server>` 時，只回
 
 **Runtime**：初版僅 local macOS Apple Silicon。沿用 runtime-cache 下載與 atomic write；官方 CLI 1.5.20 archive 的 SHA-512、單一 regular entry 與 binary SHA-256 都須符合 pinned 契約。Binary 放在 `~/.shelf/apps/<appId>/antigravity/runtime/<version>/agy`，啟動前再驗證；沒有 PATH fallback、installer、shell profile 或既有 App 替換。專用 gemini、app-data、log 路徑由 ACP flags 傳入，環境 allowlist 排除 API／ADC／Cloud 設定。Shelf 只寫自己的 personal 設定與無憑證的登入選擇 marker；官方 CLI 自行管理 credential store，Shelf 不讀取或複製 keyring。
 
-**Auth lifecycle**：initialize 不建 session。第一次由登入頁按 Log in 才送 `authenticate({methodId:'oauth-personal'})`；未宣告此方法、失敗、取消或 timeout 都不選其他方法。成功只授權當前 connection；post-login refresh 保留它。新程序依保存的使用者選擇重新指定相同方法，由官方 CLI 決定沿用登入或開啟瀏覽器，不要求每次強制登出登入。首次人工訊息才 new／resume／load；恢復失敗不默默換新對話。
+**Auth lifecycle**：未登入的 initialize 不建 session。第一次由登入頁按 Log in 才送 `authenticate({methodId:'oauth-personal'})`；未宣告此方法、失敗、取消或 timeout 都不選其他方法。成功只授權當前 connection，post-login refresh 保留它。認證後，capability probe 共用 session 初始化，優先恢復已保存的 ID，沒有 ID 才建立 session。完成後以權威設定啟用狀態列和輸入；失敗由初始化錯誤與 Retry 處理。Capability probe 不送工作 prompt。新程序依保存的選擇重新指定 personal 方法，由官方 CLI 決定沿用登入或開啟瀏覽器。恢復失敗保留既有 ID。
 
 **Preferences**：capability 初始化保存 intent；取得 new／resume／load 的 session snapshot 後，首個 prompt 前驗證全部 saved model／effort／nativeMode，逐項套用並確認完整結果。Config option 依 setter 回傳的權威 snapshot 確認；native mode 必須有匹配的 current_mode_update，空 RPC success 不代表完成。不存在的選項／未支援 preference 明確阻擋 prompt，並提供 saved-pref recovery；失敗時可顯示可用選項，但 confirmedPrefs={} 防止 renderer 把預設值覆寫成使用者意圖。既有狀態列 config control 只在 idle 執行；未確認 mutation 由既有 queue barrier 阻擋。
 

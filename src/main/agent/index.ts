@@ -15,7 +15,7 @@ import { IPC } from '@shared/ipc-channels';
 import { SHELF_MCP } from '@shared/shelf-mcp';
 import { log } from '@shared/logger';
 import { formatTabLogId } from '@shared/tab-id';
-import { providerLabel } from '@shared/agent-providers';
+import { ANTIGRAVITY_PROVIDER, providerLabel } from '@shared/agent-providers';
 import { assertProviderInput } from './provider-input-policy';
 import type { AgentPrefs, Connection, AgentProvider } from '@shared/types';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage, validateAgentInputRequest, type AgentInputMessage, type AgentInputRequest } from '@shared/agent-input';
@@ -839,6 +839,7 @@ async function reinitAfterLogin(tabId: string): Promise<void> {
   session.backend.reconnect?.();
   try {
     const caps = await session.backend.getCapabilities(session.cwd, customModels);
+    if (sessions.get(tabId) !== session) return;
     const authenticated = applyPostAuthResult(tabId, session, caps);
     if (!authenticated) {
       // Fail-loud: a "successful" login whose re-init still reports unauth is an
@@ -847,6 +848,7 @@ async function reinitAfterLogin(tabId: string): Promise<void> {
     }
     send(IPC.AGENT_INIT_STATUS, tabId, { state: 'ready' });
   } catch (err: any) {
+    if (sessions.get(tabId) !== session) return;
     const reason = err?.message ?? String(err);
     log.error('agent', `${tag} post-login re-init failed: ${reason}`);
     send(IPC.AGENT_INIT_STATUS, tabId, { state: 'failed', reason, recovery: recoveryFromError(err) });
@@ -935,6 +937,9 @@ function dispatchEvent(tabId: string, event: AgentEvent) {
       });
       break;
     case 'auth_login_done':
+      if (event.ok && sessions.get(tabId)?.provider === ANTIGRAVITY_PROVIDER) {
+        send(IPC.AGENT_INIT_STATUS, tabId, { state: 'starting' });
+      }
       send(IPC.AGENT_LOGIN_DONE, tabId, {
         provider: event.provider,
         ok: event.ok,
