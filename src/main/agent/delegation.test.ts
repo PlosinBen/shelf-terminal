@@ -6,16 +6,38 @@ const view = (id: string, worktree = true): DelegationView => ({
   projectId: `project-${id}`, agentViewId: id, tabId: `tab-${id}`, displayName: id,
   projectName: id, cwd: '/test', provider: 'claude', worktree, available: true,
 });
-function setup() {
+function setup(activeParent?: DelegationDeps['activeParent']) {
   const main = view('main', false), spike = view('spike'), other = view('other');
   let views = [main, spike, other];
   let seq = 0;
-  const deliver = vi.fn<DelegationDeps['deliver']>(async (_target, _input, received) => { received(); return { state: D.DELIVERY.RECEIVED }; });
-  const service = createDelegationService({ views: () => views, deliver, changed: vi.fn(), mintId: () => `${++seq}` });
+  const deliver = vi.fn<DelegationDeps['deliver']>(async (_target, _input, received, settled) => { received(); settled?.(); return { state: D.DELIVERY.RECEIVED }; });
+  const interrupt = vi.fn<NonNullable<DelegationDeps['interrupt']>>().mockResolvedValue({ status: 'interrupt_requested' });
+  const service = createDelegationService({ views: () => views, activeParent, deliver, interrupt, changed: vi.fn(), mintId: () => `${++seq}` });
   const start = async () => { service.select(main, spike); return (await service.start(main, spike, 'verify A')).delegationId; };
-  return { service, main, spike, other, deliver, start, setViews: (next: DelegationView[]) => { views = next; } };
+  return { service, main, spike, other, deliver, interrupt, start, setViews: (next: DelegationView[]) => { views = next; } };
 }
 describe('Shelf delegation', () => {
+  it('keeps delivery under the parent’s control between workers', async () => {
+    const { main, spike, other, service, deliver } = setup(v => v.agentViewId === 'main');
+    service.reserve(main, spike, undefined, 'a');
+    service.stop('a');
+    service.pauseReports(main.tabId);
+    service.pauseReports(other.tabId);
+    expect(service.reportsPaused(main)).toBe(true);
+    expect(service.reportsPaused(other)).toBe(false);
+    service.reserve(main, other, undefined, 'b');
+    service.submit(other, 'b', 'Ready');
+    expect(deliver).not.toHaveBeenCalled();
+    await service.resumeParentReports(main);
+    expect(deliver).toHaveBeenCalledTimes(1);
+  });
+  it('marks the child unavailable when its last known session disappears from the live views', () => {
+    const { main, spike, service, setViews } = setup();
+    service.reserve(main, spike, undefined, 'a');
+    setViews([main]);
+    expect(service.status(main, 'a')[0]).toMatchObject({ available: false, execution: 'unknown' });
+    expect(service.snapshots()[0].spike).toMatchObject({ projectId: spike.projectId, available: false });
+  });
   it('requires picker authorization, worktree target and exclusive recipient ownership', async () => {
     const { service, main, spike, other, start } = setup();
     await expect(service.start(main, spike, 'A')).rejects.toThrow('Select');
@@ -89,5 +111,96 @@ describe('Shelf delegation', () => {
     setViews([main]);
     expect(() => service.intervene(id, true)).toThrow('no longer open');
     expect(service.snapshots()[0].intervening).toBe(false);
+  });
+});
+
+describe('Autopilot worktree handoff', () => {
+  it('holds one assignment per worker across admission, uncertain receipt and reports, and cancels only its active work ID', async () => {
+    const { service, main, spike, other, deliver, interrupt } = setup();
+    service.reserve(main, spike, undefined, 'a');
+    service.reserve(main, other, undefined, 'b');
+    let finish!: () => void;
+    deliver.mockImplementationOnce(async (_view, _input, _received, settled) => {
+      finish = settled!;
+      return { state: D.DELIVERY.UNKNOWN };
+    });
+    const first = service.send(main, 'a', 'Check A');
+    await expect(service.send(main, 'a', 'Duplicate A')).rejects.toThrow('busy');
+    const { workId } = await first;
+    expect(service.status(main, 'a')[0].activeWorkId).toBe(workId);
+    await service.send(main, 'b', 'Independent B');
+    service.pauseReports(main.tabId);
+    service.submit(spike, 'a', 'Question', workId);
+    await expect(service.send(main, 'a', 'Still busy')).rejects.toThrow('busy');
+    await expect(service.cancelWork(other, 'a', workId!)).rejects.toThrow(D.ERROR.FORBIDDEN);
+    service.intervene('a', true);
+    await expect(service.cancelWork(main, 'a', workId!)).rejects.toThrow(D.ERROR.INTERVENING);
+    service.intervene('a', false);
+    await expect(service.cancelWork(main, 'a', 'unrelated')).rejects.toThrow('Unknown work ID');
+    expect(interrupt).not.toHaveBeenCalled();
+    await expect(service.cancelWork(main, 'a', workId!)).resolves.toEqual({ status: 'interrupt_requested' });
+    expect(interrupt).toHaveBeenCalledExactlyOnceWith(main, spike, 'a', deliver.mock.calls[0][1].msgId);
+    finish();
+    deliver.mockResolvedValueOnce({ state: D.DELIVERY.RECEIVED });
+    const next = await service.send(main, 'a', 'Continue without consuming the report');
+    expect(next.workId).not.toBe(workId);
+    await expect(service.cancelWork(main, 'a', workId!)).resolves.toEqual({ status: 'not_running' });
+    expect(interrupt).toHaveBeenCalledTimes(1);
+    expect(deliver.mock.calls.map(call => call[0])).toEqual([spike, other, spike]);
+    service.stop('a');
+    await expect(service.cancelWork(main, 'a', next.workId!)).rejects.toThrow('outside active');
+  });
+  it('waits for the intended ready View, dispatches once and never repeats an uncertain send', async () => {
+    const { main, spike, other, service, deliver } = setup();
+    service.reserve(main, spike, 'Read note A');
+    await service.ready(other);
+    await service.ready({ ...spike, available: false });
+    expect(deliver).not.toHaveBeenCalled();
+    service.initFailure(spike, 'Sign in first');
+    expect(service.snapshots()[0].autopilot).toMatchObject({ waiting: true, noticeError: 'Sign in first' });
+    deliver.mockResolvedValueOnce({ state: 'unknown' });
+    await Promise.all([service.ready(spike), service.ready(spike)]);
+    await service.ready(spike);
+    expect(deliver).toHaveBeenCalledTimes(1);
+    expect(deliver.mock.calls[0][1].content).toContain('Read note A');
+    expect(service.status(main)[0]).toMatchObject({ delivery: { state: 'unknown' } });
+  });
+
+  it('keeps A and B reports in arrival order across a parent pause, including late reports from ended work', async () => {
+    const { main, spike, other, service, deliver } = setup();
+    service.reserve(main, spike, 'A');
+    await service.ready(spike);
+    const a = service.snapshots()[0].id;
+    const work = await service.send(main, a, 'Revision A');
+    service.pauseReports(main.tabId);
+    service.reserve(main, other, 'B');
+    await service.ready(other);
+    const b = service.snapshots()[1].id;
+    deliver.mockClear();
+    service.submit(other, b, 'B finished');
+    service.submit(spike, a, 'A verified', work.workId);
+    expect(deliver).not.toHaveBeenCalled();
+    expect(service.listReports(main, true).count).toBe(0);
+    const listed = service.listReports(main);
+    expect(listed.reports.map(r => r.summary)).toEqual(['B finished', 'A verified']);
+    expect(listed.reports.map(r => r.child.agentViewId)).toEqual([other.agentViewId, spike.agentViewId]);
+    const reportId = listed.reports[1].reportId;
+    expect(() => service.consumeReport(other, reportId)).toThrow('unavailable');
+    expect(() => service.submit(other, b, 'wrong assignment', work.workId)).toThrow('Unknown work ID');
+    await service.sendReport(a, reportId);
+    expect(deliver.mock.calls[0][1].content).toContain(reportId);
+    expect(service.getReport(main, reportId)).toEqual(service.getReport(main, reportId));
+    expect(service.getReport(main, reportId)).toMatchObject({ workId: work.workId, content: 'A verified' });
+    expect(service.consumeReport(main, reportId)).toEqual({ remaining: 1 });
+    expect(service.isAutopilotWorker(spike)).toBe(true);
+    service.stop(a);
+    expect(service.isAutopilotWorker(spike)).toBe(false);
+    service.submit(spike, a, 'Late report', work.workId);
+    expect(deliver).toHaveBeenCalledTimes(1);
+    await service.resumeReports(b);
+    expect(deliver).toHaveBeenCalledTimes(2);
+    expect(service.listReports(main, true).reports.map(r => r.summary)).toEqual(['B finished']);
+    expect(service.listReports(main).count).toBe(2);
+    await expect(service.send(main, a, 'again')).rejects.toThrow('no longer exists');
   });
 });

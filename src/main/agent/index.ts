@@ -1,3 +1,4 @@
+import { createAutopilot, type AutopilotRuntime } from './autopilot';
 import type { PermissionPromptConstraints } from '@shared/permission-controls';
 import { buildSkillCommandMenu } from './skill-command-menu';
 import { readSkillCommandCatalog } from '../skill-commands';
@@ -16,7 +17,7 @@ import { log } from '@shared/logger';
 import { formatTabLogId } from '@shared/tab-id';
 import { providerLabel } from '@shared/agent-providers';
 import type { AgentPrefs, Connection, AgentProvider } from '@shared/types';
-import { AGENT_INPUT_SOURCE, validateAgentInputRequest, type AgentInputMessage, type AgentInputRequest } from '@shared/agent-input';
+import { AGENT_INPUT_SOURCE, createAgentInputMessage, validateAgentInputRequest, type AgentInputMessage, type AgentInputRequest } from '@shared/agent-input';
 import type { AgentSessionState, AgentEvent, AgentBackend, PermissionResult, ProviderCapabilities } from './types';
 import { createRemoteBackend, syncSkillsForConnection } from './remote';
 import { loadSettings } from '../settings-store';
@@ -42,7 +43,7 @@ import { getProjectsRepository } from '../projects/repository-provider';
 import { validateViewBinding } from './view-binding';
 import { sameProjectTarget } from '@shared/project-target';
 import { isWorktreeUnavailable, worktreeLabel } from '@shared/worktree';
-import { DELEGATION as D, type DelegationView, type DelegationUiAction } from '@shared/agent-delegation';
+import { DELEGATION as D, type DelegationView, type DelegationUiAction, type WorktreeHandoff } from '@shared/agent-delegation';
 import { createDelegationService } from './delegation';
 import { createMessageSender } from './message-sender';
 import { SUBMISSION_ERROR as E, QUEUE_PROJECTION as P, submissionFailed, isSubmissionUncertain, type SubmissionResult } from '@shared/agent-submission';
@@ -70,6 +71,8 @@ interface SessionInstance {
    * still draining, breaking the server-execution busy-skip (see startSession).
    */
   activeExecutions: number;
+  queueBusy: boolean;
+  serverExecutions: number;
   pendingPermissions: Map<string, (result: PermissionResult) => void>;
   /**
    * True while the tab's exec + provider CLI have been torn down for idleness
@@ -112,24 +115,58 @@ function delegationViews(): DelegationView[] {
     return [{ projectId: project.id, agentViewId: session.sessionId, tabId: session.tabId,
       displayName: session.displayName, projectName: project.parentProjectId ? worktreeLabel(project) : project.name, cwd: project.cwd, provider: session.provider,
       worktree: !!project.parentProjectId && !isWorktreeUnavailable(project),
-      available: session.ready && !session.connectionDead && !isWorktreeUnavailable(project) }];
+      running: session.queueBusy || session.activeExecutions > 0 || session.serverExecutions > 0, available: session.ready && !session.connectionDead && !isWorktreeUnavailable(project) }];
   });
+}
+function dispatchWorktreeHandoff(tabId: string) {
+  const view = delegationViews().find(v => v.tabId === tabId);
+  if (view?.available) { void delegations.ready(view); void autopilot.ready(view); }
 }
 function publishDelegations() {
   const win = getWindow?.();
   if (win && !win.isDestroyed()) win.webContents.send(D.IPC.UPDATE, delegations.snapshots());
+  autopilot.publish();
+}
+function publishWorkerExecution(session: SessionInstance | undefined) {
+  if (!session?.projectId || !delegations.hasIncoming({ projectId: session.projectId, agentViewId: session.sessionId })) return;
+  const win = getWindow?.();
+  if (win && !win.isDestroyed()) win.webContents.send(D.IPC.UPDATE, delegations.snapshots());
 }
 const delegations = createDelegationService({
+  activeParent: ref => autopilot.activeParent(ref),
+  closing: ref => autopilot.closing(ref), recordWork: (ref, id, work) => autopilot.recordWork(ref, id, work),
+  catalog: () => autopilot.catalog(), connect: ref => autopilot.connect(ref), occupied: ref => autopilot.occupied(ref),
   views: delegationViews, mintId: () => crypto.randomUUID(), changed: publishDelegations,
-  deliver: async (target, message, accepted) => {
+  interrupt: (caller, worker, delegationId, msgId) => {
+    autopilot.authorizeWorker(caller, worker, delegationId);
+    const session = sessions.get(worker.tabId);
+    if (session?.sessionId !== worker.agentViewId || !session.backend.interruptWork) throw new Error('Child execution is unavailable');
+    return session.backend.interruptWork(msgId);
+  },
+  deliver: async (target, message, accepted, settled) => {
     const session = sessions.get(target.tabId);
     if (!session || session.sessionId !== target.agentViewId) return { state: D.DELIVERY.FAILED, error: 'Target View closed' };
     const result = await messageSender.submit(target.tabId, message, {
-      projection: P.MIRRORED, onReceived: accepted,
+      projection: P.MIRRORED, onReceived: accepted, onSettled: settled,
       onDispatch: () => mirrorInput(target.tabId, message),
     });
     return result.ok ? { state: D.DELIVERY.RECEIVED }
       : { state: isSubmissionUncertain(result.error) ? D.DELIVERY.UNKNOWN : D.DELIVERY.FAILED, error: result.error.message };
+  },
+});
+
+const autopilot: AutopilotRuntime = createAutopilot({
+  views: delegationViews, service: delegations, window: () => getWindow?.() ?? null,
+  input: async (view, content) => {
+    const built = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content });
+    if (!built.ok) throw new Error(built.error);
+    const result = await messageSender.submit(view.tabId, built.message, {
+      projection: P.MIRRORED, onDispatch: () => mirrorInput(view.tabId, built.message),
+    });
+    if (!result.ok) {
+      send(IPC.AGENT_MESSAGE, view.tabId, { type: 'error', content: result.error.message });
+      throw new Error(result.error.message);
+    }
   },
 });
 
@@ -141,7 +178,7 @@ const delegations = createDelegationService({
  */
 function hibernateTab(tabId: string): void {
   const session = sessions.get(tabId);
-  if (!session || session.hibernated || session.activeExecutions > 0) return;
+  if (!session || session.hibernated || session.activeExecutions > 0 || session.serverExecutions > 0) return;
   log.info('agent', `[agent:${formatTabLogId(tabId)}] idle-teardown → dispose exec+CLI (resumes on next send)`);
   skillInvocations.close(session);
   session.backend.dispose();
@@ -193,7 +230,7 @@ let getWindow: (() => BrowserWindow | null) | null = null;
 export function initAgentManager(windowGetter: () => BrowserWindow | null): void {
   getWindow = windowGetter;
   configureDelegationRuntime({
-    service: delegations,
+    service: delegations, autopilot,
     caller: ctx => {
       const session = ctx.agentTabId ? sessions.get(ctx.agentTabId) : null;
       if (!session || session.projectId !== ctx.projectId || session.sessionId !== ctx.agentViewId) throw new Error('Missing or stale trusted Agent View binding');
@@ -206,6 +243,8 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
       win.webContents.send('candidates' in request ? D.IPC.PICKER : D.IPC.PICKER_CLOSE, request); return true;
     },
   });
+  autopilot.register();
+  ipcMain.handle(D.IPC.CREATE, (_event, request: WorktreeHandoff) => autopilot.handoff(request));
   ipcMain.handle(D.IPC.CURRENT, () => delegations.snapshots());
   ipcMain.handle(D.IPC.RESOLVE, (_event, payload) => {
     try { resolveDelegationTarget(payload.requestId, payload.target ?? null); return { ok: true }; }
@@ -219,17 +258,22 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
   ipcMain.handle(D.IPC.PREPARE_CLOSE, (_event, payload) => {
     if (!Array.isArray(payload?.tabIds) || !payload.tabIds.every((id: unknown) => typeof id === 'string')) throw new Error('Invalid View closure request');
     const ready = delegations.prepareClose(payload.tabIds, payload.discard === true);
-    if (ready) cancelDelegationPickers(payload.tabIds);
+    if (ready) {
+      autopilot.closed(delegationViews().filter(v => payload.tabIds.includes(v.tabId)));
+      cancelDelegationPickers(payload.tabIds);
+    }
     return ready;
   });
   ipcMain.handle(D.IPC.ACTION, async (_event, payload: DelegationUiAction) => {
     try {
       if (typeof payload?.id !== 'string') throw new Error('Invalid delegation action');
       switch (payload.action) {
+        case D.ACTION.RESUME_REPORTS: await delegations.resumeReports(payload.id); return { ok: true };
+        case D.ACTION.SEND_REPORT: await delegations.sendReport(payload.id, payload.reportId ?? ''); return { ok: true };
         case D.ACTION.INTERVENE: return { ok: true, data: delegations.intervene(payload.id, true) };
         case D.ACTION.RESUME: return { ok: true, data: delegations.intervene(payload.id, false) };
         case D.ACTION.EXTRACT: return { ok: true, data: await delegations.extract(payload.id) };
-        case D.ACTION.STOP: delegations.stop(payload.id, payload.discard === true); return { ok: true };
+        case D.ACTION.STOP: autopilot.detach(payload.id); delegations.stop(payload.id, payload.discard === true); return { ok: true };
         default: throw new Error('Unknown delegation action');
       }
     } catch (error) { log.warn('agent', `delegation action id=${payload?.id}: ${String(error)}`); return { ok: false, error: String(error) }; }
@@ -365,7 +409,7 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
       return submissionFailed(E.INVALID, checked.error);
     }
     if (checked.message.inputMessage) {
-      try { delegations.assertUserInput(payload.tabId); }
+      try { delegations.assertUserInput(payload.tabId); delegations.pauseReports(payload.tabId); }
       catch (error) { log.warn('agent', String(error)); return submissionFailed(E.FORBIDDEN, String(error)); }
     }
     if (checked.message.inputMessage) return messageSender.submit(payload.tabId, checked.message.inputMessage, { commandSelection: checked.message.commandSelection });
@@ -519,6 +563,9 @@ async function startSession(
     // (skip server status while a foreground execution streams) is therefore redundant
     // and removed. See features/claude-content-execution-unify.
     (executionId, events) => {
+      const owner = sessions.get(tabId);
+      if (owner) owner.serverExecutions++;
+      publishWorkerExecution(owner);
       void (async () => {
         try {
           for await (const ev of events) {
@@ -526,6 +573,10 @@ async function startSession(
           }
         } catch (err: any) {
           log.error('agent', `${tag} server-execution ${executionId} drain error: ${err?.message ?? err}`);
+        } finally {
+          if (owner) owner.serverExecutions--;
+          publishWorkerExecution(owner);
+          if (sessions.get(tabId) === owner) dispatchWorktreeHandoff(tabId);
         }
       })();
     },
@@ -535,11 +586,22 @@ async function startSession(
     (healthState) => {
       const current = sessions.get(tabId); if (current) current.connectionDead = healthState.state === 'dead';
       send(IPC.AGENT_CONNECTION_HEALTH, tabId, healthState); publishDelegations();
+      if (current?.ready && !current.connectionDead) dispatchWorktreeHandoff(tabId);
     },
     // Server-owned send-queue snapshot — forwarded straight to the renderer,
     // which mirrors it (optimistic chips reconciled against this authoritative
     // list). Session-level (executionId-less). See message-queue-ownership.
-    (items) => send(IPC.AGENT_QUEUE, tabId, messageSender.snapshot(tabId, items)),
+    (items, execDown) => {
+      const owner = sessions.get(tabId);
+      if (!owner || owner.backend !== backend) return;
+      const drained = owner.queueBusy && items.length === 0;
+      const wasBusy = owner.queueBusy;
+      owner.queueBusy = items.length > 0;
+      if (wasBusy !== owner.queueBusy) publishWorkerExecution(owner);
+      if (execDown) return;
+      send(IPC.AGENT_QUEUE, tabId, messageSender.snapshot(tabId, items));
+      if (drained) dispatchWorktreeHandoff(tabId);
+    },
     // App-skill reload result → a system/error line in THIS tab's agent view
     // (reuses AGENT_MESSAGE rendering). Session-level (executionId-less); the agent-
     // server emits it after a live re-scan, no-op sessions emit nothing. See
@@ -569,11 +631,21 @@ async function startSession(
         return { intent: view.prefs, customModels: providerCustomModels(provider) };
       },
       onFailure: error => {
-        const current = sessions.get(tabId); if (current) current.ready = false;
+        const current = sessions.get(tabId);
+        if (!current || current.backend !== backend) return;
+        current.ready = false;
+        if (projectId) delegations.initFailure({ projectId, agentViewId: sessionId }, String(error));
         send(IPC.AGENT_INIT_STATUS, tabId, { state: 'failed', reason: error instanceof Error ? error.message : String(error), recovery: recoveryFromError(error) });
         publishDelegations();
       },
-      onReady: () => { const current = sessions.get(tabId); if (current) current.ready = true; send(IPC.AGENT_INIT_STATUS, tabId, { state: 'ready' }); publishDelegations(); },
+      onReady: () => {
+        const current = sessions.get(tabId);
+        if (!current || current.backend !== backend) return;
+        current.ready = !current.capabilities?.authRequired;
+        send(IPC.AGENT_INIT_STATUS, tabId, { state: 'ready' });
+        publishDelegations();
+        dispatchWorktreeHandoff(tabId);
+      },
     },
     { agentViewId: sessionId, agentTabId: tabId },
   );
@@ -590,6 +662,8 @@ async function startSession(
     backend,
     state: 'idle',
     activeExecutions: 0,
+    queueBusy: false,
+    serverExecutions: 0,
     pendingPermissions: new Map(),
   };
 
@@ -616,19 +690,23 @@ async function startSession(
       // chat underneath is harmless while AuthPane covers the pane).
       session.capabilities = caps;
       send(IPC.AGENT_CAPABILITIES, tabId, caps);
-      session.ready = !caps.authRequired; publishDelegations();
-      if (caps.authRequired) send(IPC.AGENT_AUTH_REQUIRED, tabId, providerLabel(provider));
+      session.ready = !caps.authRequired; publishDelegations(); dispatchWorktreeHandoff(tabId);
+      if (caps.authRequired) {
+        if (projectId) delegations.initFailure({ projectId, agentViewId: sessionId }, 'Child Agent requires authentication');
+        send(IPC.AGENT_AUTH_REQUIRED, tabId, providerLabel(provider));
+      }
       send(IPC.AGENT_INIT_STATUS, tabId, { state: 'ready' });
     }).catch((err) => {
       if (sessions.get(tabId) !== session) { log.debug('agent', `ignored stale init error tabId=${tabId} sessionId=${sessionId}`); return; }
       log.error('agent', `${tag} capabilities error: ${err.message}`);
       log.flushTrace('agent', `${tag} init failed`);
+      if (projectId) delegations.initFailure({ projectId, agentViewId: sessionId }, String(err));
       send(IPC.AGENT_INIT_STATUS, tabId, { state: 'failed', reason: err.message, recovery: recoveryFromError(err) });
     });
   } else {
     // Backend that exposes no capabilities is still "ready" — nothing to wait for.
     send(IPC.AGENT_INIT_STATUS, tabId, { state: 'ready' });
-    session.ready = true; publishDelegations();
+    session.ready = true; publishDelegations(); dispatchWorktreeHandoff(tabId);
   }
 
   return true;
@@ -649,6 +727,7 @@ async function executeMessage(tabId: string, session: SessionInstance, input: Ag
   }
 
   session.activeExecutions += 1;
+  publishWorkerExecution(session);
   session.state = 'streaming';
   send(IPC.AGENT_STATUS, tabId, { state: 'streaming' });
   notifyObservers(tabId, { type: 'status', payload: { state: 'streaming' } });
@@ -711,6 +790,7 @@ async function executeMessage(tabId: string, session: SessionInstance, input: Ag
     // a foreground idle reaches the renderer, so a cancelled queued execution (which
     // leaves other executions running) never emits it.
     session.activeExecutions = Math.max(0, session.activeExecutions - 1);
+    publishWorkerExecution(session);
     const sessionIdle = session.activeExecutions === 0;
     // Execution-end trace (debug). Shows whether a execution's generator actually ended
     // (vs. wedged mid-execution after a stall, leaving activeExecutions > 0 forever) and
@@ -718,6 +798,7 @@ async function executeMessage(tabId: string, session: SessionInstance, input: Ag
     log.debug('agent', `${tag} execution end activeExecutions=${session.activeExecutions} sessionIdle=${sessionIdle}`);
     if (sessionIdle) {
       session.state = 'idle';
+      dispatchWorktreeHandoff(tabId);
       // Renderer-only: observers already saw the raw per-execution idle in the loop
       // above (unchanged telegram-bridge behavior); this is the session-level
       // idle the renderer's tab-wide streaming flag consumes.
@@ -783,7 +864,7 @@ function applyPostAuthResult(
 ): boolean {
   const current = sessions.get(tabId);
   if (current) { current.ready = !caps.authRequired; current.capabilities = caps; }
-  publishDelegations();
+  publishDelegations(); dispatchWorktreeHandoff(tabId);
   send(IPC.AGENT_CAPABILITIES, tabId, caps);
   if (caps.authRequired) send(IPC.AGENT_AUTH_REQUIRED, tabId, providerLabel(session.provider));
   return !caps.authRequired;
@@ -942,7 +1023,7 @@ export async function sendFromInternal(
   tabId: string,
   message: AgentInputMessage,
 ): Promise<SubmissionResult> {
-  try { delegations.assertUserInput(tabId); }
+  try { delegations.assertUserInput(tabId); delegations.pauseReports(tabId); }
   catch (error) { log.warn('agent', `internal input rejected tabId=${tabId}: ${String(error)}`); return submissionFailed(E.FORBIDDEN, String(error)); }
   return messageSender.submit(tabId, message, { projection: P.MIRRORED, onDispatch: () => mirrorInput(tabId, message) });
 }

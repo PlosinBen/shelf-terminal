@@ -203,3 +203,14 @@ Main resolves project/parent and live source identity, takes the lifecycle guard
 **Reason:** Agents need the actual merge outcome to continue work without a dialog/send-to-agent round trip. The bridge awaits completion and returns a receipt with target and source commit when known. Non-ff, dirty, busy and other failures carry concrete diagnostics with MCP `isError: true`; returning an outcome object as ordinary success would conceal failure. The normal worktree audit card records arguments and result.
 
 **Do not change casually because:** Source scope comes from transport context, never model-supplied paths/project ids. A lost connection or missing response does not establish that Git did not merge; inspect current state before retrying, do not claim rollback or automatically resend. Releasing lifecycle or rendering audit information must not convert a completed merge into a claim that no merge occurred. No auto-rebase, force, stash, cleanup, or external-remote push is part of this operation.
+
+
+## worktree#24 — Create can delegate selected notes while the parent retains focus
+
+The confirmed Create dialog can authorize development in the selected fresh child Agent View on behalf of a specific live parent Agent. The child receives its migrated note paths when ready. Preference inheritance can use a different source View from the initiating parent. Independent Create can send a startup message without creating a delegation. Autopilot keeps review, subsequent assignments and report collection with the parent; code changes remain in the child checkout. Project Edit controls automatic creation for active Autopilot parents. Each parent shares its attachment, merge and cleanup grants across its current and future workers. The runtime contract is recorded in [agent delegation](../contracts/agent-delegation.md).
+
+## worktree#25 — Startup settings apply at confirmed Create
+
+Settings → Worktree stores the automatic-send default and optional custom startup instruction. New Worktree captures the current selection, instruction and actual note paths. Local overrides affect one Create. The desktop registers startup after successful migration and project persistence. A selected Agent and at least one selected note are required. Independent startup uses the common message sender. Autopilot combines the instruction, note paths and assignment metadata in one delivery. Turning automatic sending off can still bind the confirmed task for later dispatch.
+
+Initialization can be retried while an unsent startup is pending in memory. Claiming it before submission prevents repeated readiness notifications from sending duplicates. Delivery failure is surfaced in the conversation or delegation panel, and uncertain submissions are never automatically repeated. Closing the logical View or restarting Shelf discards pending standalone startup. A restored Autopilot waits for the parent to decide whether another assignment is needed.

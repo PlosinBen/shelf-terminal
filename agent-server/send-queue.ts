@@ -1,5 +1,8 @@
 import type { AgentQueueItem } from '@shared/types';
-import { QUEUE_CANCEL as C, type QueueCancelResult } from '@shared/agent-queue-cancel';
+import { QUEUE_CANCEL as C, WORK_INTERRUPT as W, type QueueCancelResult, type WorkInterruptResult } from '@shared/agent-queue-cancel';
+
+/** The provider binds an interrupt for this exact prompt immediately before native dispatch. */
+export type BindWorkInterrupt = (interrupt: () => Promise<void>) => void;
 
 /**
  * Server-owned send queue (Architecture: queue lives in agent-server, the
@@ -26,7 +29,7 @@ export interface QueuedSend {
 
 export interface SendQueueDeps<T extends QueuedSend> {
   /** Run one send to completion (the provider execution). */
-  handle: (msg: T) => Promise<void>;
+  handle: (msg: T, bindInterrupt: BindWorkInterrupt) => Promise<void>;
   /** Push the full ordered snapshot of in-flight client sends to the client. */
   emitSnapshot: (items: AgentQueueItem[]) => void;
   /** Emit a terminal idle for a dropped queued send's executionId so the main-side
@@ -46,6 +49,7 @@ export interface SendQueue<T extends QueuedSend> {
   enqueue(msg: T): void;
   /** Drop a specific not-yet-running send by clientMsgId. No-op if running/unknown. */
   cancel(clientMsgId: string): QueueCancelResult;
+  interruptRunning(clientMsgId: string): Promise<WorkInterruptResult>;
   /** Drop waiting messages only; use stop() to coordinate provider interruption and controls. */
   clear(): void;
   /** Cancel unstarted controls and waiting messages; hold dispatch during provider stop. */
@@ -61,14 +65,21 @@ export interface SendQueue<T extends QueuedSend> {
 export function createSendQueue<T extends QueuedSend>(deps: SendQueueDeps<T>): SendQueue<T> {
   const queue: T[] = [];
   let processing = false;
-  let runningClientMsgId: string | undefined;
+  interface Running {
+    clientMsgId?: string;
+    finished?: boolean;
+    cancelledBeforeDispatch?: boolean;
+    interrupt?: () => Promise<void>;
+    interrupting?: Promise<void>;
+  }
+  let running: Running | undefined;
   let control: { run: () => Promise<void>; resolve: () => void; reject: (error: unknown) => void; started: boolean; scheduled: boolean; defer: boolean } | undefined;
   let blocked = false;
   let stopping: Promise<void> | undefined;
 
   function snapshot(): AgentQueueItem[] {
     const items: AgentQueueItem[] = [];
-    if (runningClientMsgId !== undefined) items.push({ clientMsgId: runningClientMsgId, state: 'running' });
+    if (running?.clientMsgId !== undefined) items.push({ clientMsgId: running.clientMsgId, state: 'running' });
     for (const m of queue) {
       if (m.clientMsgId !== undefined) items.push({ clientMsgId: m.clientMsgId, state: 'queued' });
     }
@@ -96,23 +107,24 @@ export function createSendQueue<T extends QueuedSend>(deps: SendQueueDeps<T>): S
     }
     if (processing) return;
     const next = queue.shift();
-    if (!next) {
-      // Drain-to-empty: clear the running marker + emit the empty snapshot once.
-      if (runningClientMsgId !== undefined) { runningClientMsgId = undefined; emit(); }
-      return;
-    }
+    if (!next) return;
     processing = true;
-    runningClientMsgId = next.clientMsgId;
+    const current: Running = { clientMsgId: next.clientMsgId };
+    running = current;
     emit();
     Promise.resolve()
-      .then(() => deps.handle(next))
+      .then(() => deps.handle(next, interrupt => {
+        if (current.cancelledBeforeDispatch) throw new Error('Assignment interrupted before provider dispatch');
+        current.interrupt = interrupt;
+      }))
       .catch((err) => deps.onHandleError(next, err))
-      .finally(() => {
-        // A control may now own the boundary. Clear the completed message's
-        // running marker before waiting, without projecting the control itself.
-        processing = false;
-        runningClientMsgId = undefined;
+      .finally(async () => {
+        current.finished = true;
+        // Keep the next prompt behind the native acknowledgement or its deadline.
+        if (current.interrupting) await current.interrupting.catch(() => {});
+        running = undefined;
         emit();
+        processing = false;
         pump();
       });
   }
@@ -125,6 +137,17 @@ export function createSendQueue<T extends QueuedSend>(deps: SendQueueDeps<T>): S
   }
 
   return {
+    async interruptRunning(clientMsgId) {
+      const current = running;
+      if (!current || current.finished || current.clientMsgId !== clientMsgId) return { status: W.STATUS.NOT_RUNNING };
+      if (stopping) await stopping;
+      else if (current.interrupt) {
+        const request = current.interrupting ??= interruptWithDeadline(current.interrupt);
+        try { await request; }
+        catch (error) { if (current.interrupting === request) delete current.interrupting; throw error; }
+      } else current.cancelledBeforeDispatch = true;
+      return { status: W.STATUS.REQUESTED };
+    },
     stop(interrupt) {
       if (stopping) return stopping;
       // Establish the barrier before interrupt can settle the active execution.
@@ -160,8 +183,8 @@ export function createSendQueue<T extends QueuedSend>(deps: SendQueueDeps<T>): S
       if (i < 0) {
         // Queue authority decides the outcome; a local cancellation intent cannot
         // remove content that may already be running.
-        deps.onAnomaly?.(clientMsgId === runningClientMsgId ? 'cancel-running' : 'cancel-unknown', clientMsgId);
-        return { status: clientMsgId === runningClientMsgId ? C.STATUS.RUNNING : C.STATUS.NOT_FOUND };
+        deps.onAnomaly?.(clientMsgId === running?.clientMsgId ? 'cancel-running' : 'cancel-unknown', clientMsgId);
+        return { status: clientMsgId === running?.clientMsgId ? C.STATUS.RUNNING : C.STATUS.NOT_FOUND };
       }
       const [removed] = queue.splice(i, 1);
       terminate(removed);
@@ -171,4 +194,13 @@ export function createSendQueue<T extends QueuedSend>(deps: SendQueueDeps<T>): S
     clear,
     snapshot,
   };
+}
+
+async function interruptWithDeadline(interrupt: () => Promise<void>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([interrupt(), new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('Provider did not confirm the work interrupt before timeout')), W.TIMEOUT_MS);
+    })]);
+  } finally { clearTimeout(timer); }
 }

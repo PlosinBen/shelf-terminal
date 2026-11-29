@@ -7,6 +7,7 @@ interface SubmitOptions {
   commandSelection?: SkillCommandSelection;
   projection?: QueueProjection;
   onReceived?: () => void;
+  onSettled?: () => void;
   onDispatch?: () => void;
 }
 
@@ -19,7 +20,7 @@ export function createMessageSender<T>(deps: {
 }) {
   interface Pending {
     written: boolean; received: boolean; projection: QueueProjection;
-    resolve: (result: SubmissionResult) => void; onReceived?: () => void;
+    resolve: (result: SubmissionResult) => void; onReceived?: () => void; onSettled?: () => void;
     timer: ReturnType<typeof setTimeout>;
   }
   const tabs = new Map<string, Map<string, Pending>>();
@@ -31,6 +32,7 @@ export function createMessageSender<T>(deps: {
     entries.delete(id);
     if (!entries.size) tabs.delete(tabId);
     if (!p.received) p.resolve(submissionFailed(p.written ? E.UNCONFIRMED : E.NOT_SENT, reason));
+    p.onSettled?.();
   }
   return {
     submit(tabId: string, input: AgentInputMessage, options: SubmitOptions = {}): Promise<SubmissionResult> {
@@ -49,7 +51,7 @@ export function createMessageSender<T>(deps: {
         resolve(error);
       }, deps.timeoutMs ?? 10_000);
       timer.unref?.();
-      const p: Pending = { written: false, received: false, projection: options.projection ?? P.OPTIMISTIC, resolve, timer, onReceived: options.onReceived };
+      const p: Pending = { written: false, received: false, projection: options.projection ?? P.OPTIMISTIC, resolve, timer, onReceived: options.onReceived, onSettled: options.onSettled };
       entries.set(message.msgId, p); tabs.set(tabId, entries);
       // Register before starting: even an immediate running snapshot must match.
       try {

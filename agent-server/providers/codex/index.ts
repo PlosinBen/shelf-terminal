@@ -705,13 +705,19 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
             resolveInvocationSkillPath(input.invocation, resolveSkillsPluginRoot(input.appId));
             turnInput.push({ type: 'skill', name: selectedSkillName, path: selectedSkillPath });
           }
-          const started = await client.request('turn/start', {
+          let start: Promise<unknown>;
+          input.bindWorkInterrupt?.(async () => {
+            const turnId = stringValue(asRecord(asRecord(await start)?.turn)?.id);
+            if (!turnId || activeRun !== runId) throw new Error('The assigned Codex turn is no longer active');
+            await client.request('turn/interrupt', { threadId, turnId });
+          });
+          start = client.request('turn/start', {
             threadId,
             clientUserMessageId: `shelf-${randomUUID()}`,
             input: turnInput,
             ...turnOverrides(input),
           });
-          activeTurnId = stringValue(asRecord(asRecord(started)?.turn)?.id) ?? activeTurnId;
+          activeTurnId = stringValue(asRecord(asRecord(await start)?.turn)?.id) ?? activeTurnId;
         });
       } catch (err) {
         if (input.invocation) serverLog('error', 'skill-invocation', `bindingId=${input.invocation.bindingId} skill=${input.invocation.skillName} msgId=${input.inputMessage?.msgId}: ${String(err)}`);

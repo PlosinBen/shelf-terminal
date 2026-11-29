@@ -73,7 +73,7 @@ export function StatusBar({ tabId, provider }: Props) {
   return (
     <>
     <div className="agent-status-bar">
-      <span className="agent-status-dot" style={{ color: isExecutionActive ? 'var(--agent-warning, #e5c07b)' : 'var(--agent-success, #98c379)' }}>{'●'}</span>
+      <span className={'agent-status-dot ' + (isExecutionActive ? 'running' : 'idle')}>{'●'}</span>
       <span className="agent-status-label">{isExecutionActive ? 'running' : 'idle'}</span>
       <span className="agent-status-sep">|</span>
       <span className="agent-status-seg">{providerLabel(provider)}</span>

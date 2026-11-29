@@ -323,6 +323,9 @@ function normalizeProject(value: unknown, index: number, shape: ProjectShape): P
     canonicalTabs = defaultTabs.map(tab => tab.kind === 'agent' ? { ...tab, sessionId: providerSessions.get(tab.provider)! } : tab);
   }
   const seenSessions = new Set<string>();
+  if (value.autopilotCreateWorktrees !== undefined && (typeof value.autopilotCreateWorktrees !== 'boolean' || value.parentProjectId)) {
+    throw new SchemaIssue(`${context}.autopilotCreateWorktrees`, 'expected a main project and a boolean');
+  }
   if (value.longTermWorktree !== undefined && (typeof value.longTermWorktree !== 'boolean' || !value.parentProjectId)) {
     throw new SchemaIssue(`${context}.longTermWorktree`, 'expected a worktree child and a boolean');
   }
@@ -347,6 +350,7 @@ function normalizeProject(value: unknown, index: number, shape: ProjectShape): P
     featureNoteDir: nullableString(value, 'featureNoteDir', context, shape),
     parentProjectId: nullableString(value, 'parentProjectId', context, shape),
     ...(value.longTermWorktree === true ? { longTermWorktree: true } : {}),
+    ...(value.autopilotCreateWorktrees === true ? { autopilotCreateWorktrees: true } : {}),
     worktreeBranch: nullableString(value, 'worktreeBranch', context, shape),
     ...(value.worktreeState !== undefined ? { worktreeState: worktreeState(value.worktreeState) } : {}),
     baseBranch: nullableString(value, 'baseBranch', context, shape),

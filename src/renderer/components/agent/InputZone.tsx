@@ -110,7 +110,7 @@ interface Props {
  * renders it and emits the config-edit execution on select).
  */
 export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef }: Props) {
-  const delegation = useDelegations().entries.find(entry => entry.spike.tabId === tabId);
+  const delegation = useDelegations().entries.find(entry => !entry.autopilot?.ended && entry.spike.tabId === tabId);
   const delegationLocked = !!delegation && !delegation.intervening;
   const tab = useAgentTab(tabId);
   const { settings, chatStage } = useStore();

@@ -2,6 +2,7 @@ import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
 import { runBridgeTool } from '../../app-tool-tools';
 import { assertCopilotSkillInput } from '../copilot/skill-invocation';
 import { AgentInitializationError, AgentInitRecoveryKind, savedPrefRecovery } from '@shared/agent-init-recovery';
+import { existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { inputPromptForDispatch } from '../../input-prompt';
 import { CONFIG_EDIT_KEYS, formatConfigAck } from '@shared/config-ack';
@@ -276,6 +277,35 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
     if (signal.aborted) return;
 
     // Exercise the production app-tool request/result and queue path, not a UI test backdoor.
+    // Deterministic model replies for the worktree Autopilot E2E. Use the same
+    // MCP bridge, work IDs, and message queue as the real workflow.
+    const pilot = step.match(/^\[Shelf delegation ([^\]]+)\]\nWork ID: ([^ .]+)/);
+    const release = process.env[FAKE_TEST_ENV.AUTOPILOT_RELEASE];
+    if (pilot && release) {
+      const [, id, workId] = pilot;
+      const note = step.endsWith('demo.md') ? 'demo.md' : 'next.md';
+      const revision = step.endsWith('Verify revision');
+      if (!revision && note === 'demo.md') {
+        while (!existsSync(release)) await sleep(50, signal);
+      }
+      if (signal.aborted) return;
+      await callMain(D.OP.RESULT, { delegationId: id, workId, content: revision ? 'Revision verified' : `Ready for review: ${note}` });
+      return;
+    }
+    if (release && step.startsWith('[Shelf Autopilot]')) {
+      const selected = step.match(/Read only report (\S+) with/);
+      const reports = selected
+        ? [{ reportId: selected[1] }]
+        : ((await callMain(D.OP.LIST, { readyOnly: true })).data as { reports: { reportId: string }[] }).reports;
+      for (const report of reports) {
+        const read = await callMain(D.OP.GET, { reportId: report.reportId });
+        const { content, delegationId } = read.data as { content: string; delegationId: string };
+        if (!content.startsWith('Ready for review:')) continue;
+        await callMain(D.OP.CONSUME, { reportId: report.reportId });
+        if (content.endsWith('demo.md')) await callMain(D.OP.SEND, { delegationId, content: 'Verify revision' });
+      }
+      return;
+    }
     if (step === 'delegation_select') {
       const result = await callMain(D.OP.SELECT);
       const data = result.data as { target?: AgentViewRef } | undefined;
@@ -834,8 +864,10 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
       send({ type: 'capabilities', ...nativePermissionCapabilities({ [key]: value }) });
     },
     async query(input: QueryInput, send: SendFn): Promise<void> {
-      abortController = new AbortController();
-      const signal = abortController.signal;
+      const controller = new AbortController();
+      abortController = controller;
+      input.bindWorkInterrupt?.(async () => controller.abort());
+      const signal = controller.signal;
       lastSend = send;
 
       if (input.invocation) {

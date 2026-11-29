@@ -138,3 +138,27 @@ Claude 的 Shelf 工具註冊另由 `agent-server/shelf-tool-sdk-smoke.test.ts` 
 Copilot 命令描述／details 以 `command-output.test.ts`、ACP translator、Copilot backend、main wire 與 renderer builder/store tests 驗證；`e2e/codex-provider-flow.spec.ts --grep 'Copilot command descriptions'` 經 fake transport 驗完整命令複製、空輸出可展開、描述 fallback、失敗與歷史。成功尾註清理必須有結構化 shellId 配對，缺少時保留原文；真實 dev 可查 `copilot` 的 `Removed confirmed shell success trailer`（只有 IDs），此 E2E 不證明 CLI 每個版本都提供該結構。
 
 Debug tag `copilot-completion` 依序觀察原始 ACP tool identity、gate observed tool、waiting for task completion 與 gate settled。以 sessionId/toolCallId 配對，查看 titleMatched、tracked、gateSettled、stopReason 與 outcome，區分 prompt 已回覆但 gate 未命中的情境。只記錄完成形狀的 title、短工具識別與 payload 欄位名稱；一般 title 僅記長度，不記錄命令或輸入／輸出全文。使用者重啟新 bundle 後，在 Autopilot 發送短任務重現。診斷不改完成判斷，也不表示已修復 running 卡住。
+
+
+### Autopilot 交辦與收件
+
+`e2e/worktree-manual-create.spec.ts` 的 parent panel 版面案例在 Electron 內開啟權限編輯器、展開 child，檢查寬窄面板的選項排列、群組外框、child 內容縮排與水平溢出。該案例在 Playwright 輸出目錄留下寬版與窄版的實際截圖。
+
+共用授權案例涵蓋同 parent 多任務、不同 parent 的隔離、v1 資料升級與執行前撤權。Electron 案例從 Project Edit 開啟自動建立，透過 parent 齒輪調整權限，也會在最後一個 child 執行中確認解除代管，再檢查 parent 仍處於啟用狀態且能取得晚到的回報。
+
+`e2e/worktree-manual-create.spec.ts` 的 Autopilot 案例經過實際 Create、note 搬移、背景連線與 MCP 橋接。使用 fake provider 驗證 parent 留在原對話、分別收到 A 與 B 的回報、暫停時單送 B，以及恢復派送後對 A 續派第二輪。
+
+**真實模型的 A／B 流程仍待人工驗收。** 使用支援 `shelf_list_autopilots` 與 `shelf_cancel_delegation_work` 的 Shelf 版本開啟新的 parent session。核對 `shelf-worktree-handoff` 指引，確認 parent 從清單回應的最外層讀取 `grants` 和 `projectAutoCreate`。授權範圍見[委派契約](contracts/agent-delegation.md)。
+
+1. 派 A 到獨立 worktree，留在 parent 討論並交辦 B。讓 A 提問，在 parent 作答，確認答案送回 A，並觀察 parent 如何依兩份 note 分別驗收。
+2. 在 A 執行中改變方向，確認 parent 能中止 A 當前的一輪，再從同一 worktree 保留的修改續派，B 可繼續執行。
+3. 製造無法 fast-forward 的情況，觀察 parent 是否交回該 child 修正並重驗，再依目前的 merge 與回收授權整合。解除最後一個 child 後，確認仍可在原 parent 討論並交辦新工作。
+4. 帶著有效委派重啟 Shelf，手動接續後確認原 parent 先查詢 child 現況，再決定下一步。
+
+`src/main/agent/delegation.test.ts` 涵蓋重複 ready、送達不明、暫停、回報與派工的對應，以及結束後的晚到回報。`src/main/agent/app-tool.test.ts` 驗證 Shelf 在呼叫 Git 前拒絕代管中 child 的直接 merge。`e2e/agent-delegation.spec.ts` 涵蓋原有人工收件流程。
+
+`src/main/agent/autopilot-tasks.test.ts` 涵蓋授權寫入、重新接管與重啟後的狀態。`src/main/agent/autopilot.test.ts` 涵蓋目前無法使用的 checkout 在候選清單中的呈現、新 checkout 的 note 搬移失敗，以及獨立啟動時多份 note 的內容與送達不明後的防重送。
+
+同一個 child 的派工上限以 `src/main/agent/delegation.test.ts` 驗證，涵蓋同時派工、回執不明及另一個 child 仍可接案。`agent-server/send-queue.test.ts` 驗證中止只作用於指定訊息、保留其他輸入，以及 provider 未確認中止時的逾時處理。三個 provider 的單元測試覆蓋各自的原生中止路徑。worktree Create 的 E2E 從 parent 查出首次派工的 work ID，驗證使用者介入時拒絕中止、恢復後可中止與續派，並確認晚到的舊 ID 不影響新工作。
+
+`e2e/worktree-manual-create.spec.ts` 以暫存 Git repository 與 fake provider 驗證任務內直接建立第二個 worker、結束後由使用者重新確認接管、重連既有 View、拒絕 non-ff、修正後整合，以及取得獨立授權後回收。重啟案例驗證任務面板能呈現授權保存錯誤，手動接續原 parent 後由 parent 主動向 child 派送新訊息。獨立建立案例涵蓋 Settings 的啟動預設與單次 Create 覆寫。

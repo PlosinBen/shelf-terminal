@@ -5,7 +5,7 @@ import { SKILL_INVOCATION as SI, SKILL_COMMAND_ERROR as SCE, validSkillValidatio
 import { AGENT_DIFF_ERROR, readAgentDiff } from '@shared/agent-diff';
 import { AgentInitializationError, readInitRecovery } from '@shared/agent-init-recovery';
 import { CONFIG_CONTROL as CC, validConfigControl, isConfigControlPending, type ConfigControlUpdate } from '@shared/agent-config-control';
-import { QUEUE_CANCEL as C, type QueueCancelResult } from '@shared/agent-queue-cancel';
+import { QUEUE_CANCEL as C, WORK_INTERRUPT as W } from '@shared/agent-queue-cancel';
 import { log } from '@shared/logger';
 import { SHELF_PERMISSION_CONTROL } from '@shared/permission-controls';
 import type { AgentPrefs, Connection, AgentProvider, AgentInitPhase, AgentQueueItem, ProviderModel, TaskEvent, ConnectionHealth, ConnectionHealthState } from '@shared/types';
@@ -35,7 +35,7 @@ import { syncMcpForConnection } from '../mcp-remote';
 import { transportPutDir, composeRemotePath } from '../connector/transport';
 import { shelfPlacement, ShelfFileTypeSkill } from '@shared/shelf-paths';
 import { handleAppTool } from './app-tool';
-import { isDelegationOperation } from './delegation-runtime';
+import { isDelegationOperation, isTaskOperation } from './delegation-runtime';
 import { SHELF_MCP, parseShelfMcpStatus } from '@shared/shelf-mcp';
 import { buildWorktreeAppToolAuditEvent } from './app-tool-audit';
 import { connectionScopeKey } from '@shared/process-memory';
@@ -137,7 +137,7 @@ export function createRemoteBackend(
   // Optional session-level sink for the server-owned send-queue snapshot. Main
   // wires it to IPC.AGENT_QUEUE. Session-scoped (executionId-less), like onTaskEvent.
   // See message-queue-ownership.
-  onQueue?: (items: AgentQueueItem[]) => void,
+  onQueue?: (items: AgentQueueItem[], execDown?: boolean) => void,
   // Optional session-level sink for an app-skill reload result. Main wires it to
   // a system/error AGENT_MESSAGE in this tab's view. executionId-less, like onQueue.
   // See skill-reload feedback.
@@ -174,6 +174,10 @@ export function createRemoteBackend(
     initializedProc = null;
     initializing = null;
   }
+  function onExecDown(): void {
+    invalidateInitialization();
+    onQueue?.([], true);
+  }
   let deployed = false;
   let deployResult: DeployResult | null = null;
   // Single in-flight init shared by concurrent callers. getCapabilities (on tab
@@ -209,10 +213,10 @@ export function createRemoteBackend(
           const dc = ensureDispatcher(connection, cwd, deployResult!, initScript, memorySinks);
           const sid = sessionId ?? randomUUID();
           proc = dc
-            ? dc.openSession(sid, cwd, { onTaskEvent, onServerExecution, onHealth, onQueue, onSkillsReloaded, onSessionEvent, onExecDown: invalidateInitialization, onMemoryUsage: memorySinks?.session, projectId, ...viewContext }, projectEnv)
+            ? dc.openSession(sid, cwd, { onTaskEvent, onServerExecution, onHealth, onQueue, onSkillsReloaded, onSessionEvent, onExecDown, onMemoryUsage: memorySinks?.session, projectId, ...viewContext }, projectEnv)
             : null;
         } else {
-          proc = await spawnAgentServer(connection, cwd, deployResult!, initScript, projectEnv, onTaskEvent, onServerExecution, onHealth, onQueue, onSkillsReloaded, onSessionEvent, projectId, memorySinks?.session, viewContext, invalidateInitialization);
+          proc = await spawnAgentServer(connection, cwd, deployResult!, initScript, projectEnv, onTaskEvent, onServerExecution, onHealth, onQueue, onSkillsReloaded, onSessionEvent, projectId, memorySinks?.session, viewContext, onExecDown);
         }
         if (!proc) return null;
         const ready = await proc.awaitReady();
@@ -293,6 +297,30 @@ export function createRemoteBackend(
     const clear = () => { if (initializing?.promise === promise) initializing = null; };
     void promise.then(clear, clear);
     return promise;
+  }
+
+  function requestMessageControl<S extends string>(clientMsgId: string, wire: { REQUEST: string; RESPONSE: string; STATUS: Record<string, S>; TIMEOUT_MS: number }, label: string): Promise<{ status: S }> {
+    const proc = remoteProc;
+    if (!proc) return Promise.reject(new Error(`${label}: agent-server is not running`));
+    const requestId = randomUUID();
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        off();
+        const error = `${label} confirmation timed out reqId=${requestId} msgId=${clientMsgId}; outcome is unknown`;
+        log.warn('agent-remote', error); reject(new Error(error));
+      }, wire.TIMEOUT_MS);
+      const off = proc.onResponse(requestId, wire.RESPONSE, payload => {
+        clearTimeout(timer);
+        if (payload.clientMsgId === clientMsgId && typeof payload.error === 'string') { reject(new Error(payload.error)); return; }
+        if (payload.clientMsgId !== clientMsgId || !Object.values(wire.STATUS).includes(payload.status)) {
+          const error = `Invalid ${label} result reqId=${requestId} msgId=${clientMsgId}`;
+          log.error('agent-remote', error); reject(new Error(error)); return;
+        }
+        resolve({ status: payload.status });
+      });
+      try { proc.sendLine({ type: wire.REQUEST, requestId, clientMsgId }); }
+      catch (error) { clearTimeout(timer); off(); reject(error); }
+    });
   }
 
   const backend: AgentBackend = {
@@ -493,28 +521,8 @@ export function createRemoteBackend(
       });
     },
 
-    async cancelQueued(clientMsgId: string): Promise<QueueCancelResult> {
-      const proc = remoteProc;
-      if (!proc) throw new Error('Queue cancellation failed: agent-server is not running');
-      const requestId = `cancel-${randomUUID()}`;
-      return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => {
-          off();
-          const error = `Queue cancellation confirmation timed out reqId=${requestId} msgId=${clientMsgId}; cancellation is unknown`;
-          log.warn('agent-remote', error); reject(new Error(error));
-        }, C.TIMEOUT_MS);
-        const off = proc.onResponse(requestId, C.RESPONSE, payload => {
-          clearTimeout(timer);
-          if (payload.clientMsgId !== clientMsgId || !Object.values(C.STATUS).includes(payload.status)) {
-            const error = `Invalid queue cancellation result reqId=${requestId} msgId=${clientMsgId}`;
-            log.error('agent-remote', error); reject(new Error(error)); return;
-          }
-          resolve({ status: payload.status });
-        });
-        try { proc.sendLine({ type: C.REQUEST, requestId, clientMsgId }); }
-        catch (error) { clearTimeout(timer); off(); reject(error); }
-      });
-    },
+    cancelQueued: clientMsgId => requestMessageControl(clientMsgId, C, 'queue cancellation'),
+    interruptWork: clientMsgId => requestMessageControl(clientMsgId, W, 'work interrupt'),
 
     reloadSkills() {
       // Fire-and-forget: agent-server asks every live provider session to
@@ -1253,7 +1261,7 @@ export function wrapProcess(
         if (auditStarted) onSessionEvent?.(auditStarted);
         const resultPromise = !active && (isDelegationOperation(op) || op === M.OP || Object.values(BOARD_OP).some(value => value === op))
           ? Promise.resolve({ ok: false, error: 'Inactive Agent channel' })
-          : handleAppTool(op, args, { projectId, agentSessionId, ...viewContext, ...(op === M.OP ? { isActive: () => active } : {}) });
+          : handleAppTool(op, args, { projectId, agentSessionId, ...viewContext, ...(op === M.OP || isTaskOperation(op) ? { isActive: () => active } : {}) });
         void resultPromise.then((result) => {
           if (typeof requestId === 'string') {
             const auditCompleted = buildWorktreeAppToolAuditEvent({ requestId, op, args, result });

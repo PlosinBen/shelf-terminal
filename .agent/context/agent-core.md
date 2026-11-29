@@ -214,7 +214,7 @@ observers（telegram bridge）仍收原始 per-execution idle（維持逐 execut
 ## agent-core#12 — 委派關係獨立於執行與成果提取  ·  [Decision]
 
 **Decision:** Shelf 的 worktree Agent 委派是 main-owned、記憶體內的雙端 View 關係。
-使用者透過 MCP 發起的選擇器授權指定雙端；main 可在關係內反覆送工作，spike
+手動委派時，使用者透過 MCP 發起的選擇器授權指定雙端；main 可在關係內反覆送工作，spike
 明確提交最新進度與單份文字結果。結果只由使用者提取，提取不解鎖。介入時拒絕
 main 新工作；停止／明確關閉 View 才斷開關係，不因此停止另一端 Agent。
 
@@ -228,6 +228,8 @@ main 新工作；停止／明確關閉 View 才斷開關係，不因此停止另
 optimistic projection 分流。接收不明時保留結果、不自動重送。雛形不保存委派
 歷史或重啟恢復，原有 View／對話持久化不變。具體工具與 lifecycle 見
 `contracts/agent-delegation`。
+
+Create 確認的 Autopilot 則將代管關係與每次派工分別識別。parent 可暫停整個 View 的回報提醒；暫停不影響 child 目前的執行。停止 Autopilot 後仍可收取舊關係的晚到回報。回報佇列僅存於本次 Shelf 程序。Shelf 另行保存任務、授權與雙端 View 對應，重啟後由使用者手動接續。
 
 ## agent-core#13 — 提交確認與執行完成分離，Caller 負責錯誤處理  ·  [Decision]
 

@@ -37,6 +37,9 @@ export function applyProjectMutation(current: Project, mutation: ProjectMutation
           throw new Error('Invalid or duplicate project edit field');
         }
         seen.add(edit.field);
+        if (edit.field === PROJECT_EDIT_FIELD.AUTOPILOT_CREATE_WORKTREES && (current.parentProjectId || typeof edit.value !== 'boolean')) {
+          throw new Error('Automatic worktree creation requires a main project and a boolean setting');
+        }
         if (edit.field === PROJECT_EDIT_FIELD.LONG_TERM_WORKTREE && (!current.parentProjectId || typeof edit.value !== 'boolean')) {
           throw new Error('Long-term worktree requires a child project and a boolean setting');
         }

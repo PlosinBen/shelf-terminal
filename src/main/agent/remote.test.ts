@@ -390,6 +390,27 @@ describe('remote backend', () => {
     await expect(pending).resolves.toEqual({ status }); backend.dispose();
   });
 
+  it('correlates work interrupts by message ID and surfaces native refusal', async () => {
+    const { child, writes } = capabilitiesChild({});
+    vi.mocked(spawn).mockImplementationOnce(() => {
+      setTimeout(() => child.stdout.emit('data', Buffer.from('{"type":"ready"}\n')), 0);
+      return child;
+    });
+    const { createRemoteBackend } = await import('./remote');
+    const backend = createRemoteBackend({ type: 'local' } as any);
+    try {
+      await backend.checkAuth('/tmp');
+      const work = backend.interruptWork!('assigned-message');
+      const request = writes.at(-1);
+      expect(request).toMatchObject({ type: 'interrupt_work', clientMsgId: 'assigned-message' });
+      child.stdout.emit('data', Buffer.from(JSON.stringify({ ...request, type: 'interrupt_work_result', error: 'native interrupt refused' }) + '\n'));
+      await expect(work).rejects.toThrow('native interrupt refused');
+      const late = backend.interruptWork!('old-message');
+      child.stdout.emit('data', Buffer.from(JSON.stringify({ ...writes.at(-1), type: 'interrupt_work_result', clientMsgId: 'another-message', status: 'not_running' }) + '\n'));
+      await expect(late).rejects.toThrow('Invalid work interrupt result');
+    } finally { backend.dispose(); }
+  });
+
   it('rejects malformed cancellation confirmation instead of claiming removal', async () => {
     const { child, writes } = capabilitiesChild({});
     vi.mocked(spawn).mockImplementationOnce(() => {

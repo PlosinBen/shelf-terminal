@@ -11,11 +11,11 @@ related:
 # Worktree Agent Delegation
 
 Authoritative constants and UI payloads: `src/shared/agent-delegation.ts` (`DELEGATION`).
-Main owns memory-only relationships. A delegation id identifies a continuing collaboration,
+Main owns picker relationships in memory and saves Autopilot task authority locally. A delegation id identifies a continuing collaboration,
 not one turn or one result. View identity is `{ projectId,agentViewId }`; agentViewId is the
 persisted View sessionId, not runtime tabId or transport nonce.
 
-## MCP operations
+## Picker delegation and shared MCP operations
 
 Shared definitions: `agent-server/app-tool-tools.ts`, registered by SDK and HTTP adapters.
 Main rejects unexpected arguments and checks transport-bound `AppToolContext.agentViewId`
@@ -28,13 +28,12 @@ and `agentTabId` against live sessions. Ids are not authorization; endpoint sign
 | `shelf_send_delegation` | `agent_delegation.send` | `{delegationId,content}` | Initiator-only; returns `DeliveryReceipt`. Intervention rejects rather than queues new work. |
 | `shelf_delegation_status` | `agent_delegation.status` | `{delegationId?}` | Participant-only state list. Omitted id lists only caller relationships. No result text or progress transcript. |
 | `shelf_report_progress` | `agent_delegation.progress` | `{delegationId,content}` | Recipient-only; replaces latest UI progress; `{updated:true}`. Does not create a main turn. |
-| `shelf_submit_result` | `agent_delegation.result` | `{delegationId,content}` | Recipient-only; stores one non-empty text result; `{submitted:true}` without waiting for collection. Occupied slot rejects replacement. |
+| `shelf_submit_result` | `agent_delegation.result` | `{delegationId,content,workId?}` | Recipient only. Picker delegation stores one pending result. Create-authorized Autopilot appends a report and validates an optional work ID against the originating delegation. |
 
-Candidates are open worktree Project Views. No general Project discovery, offline opening,
-same-parent requirement or attachment transfer. Unavailable/occupied Views are disabled.
+The desktop picker lists registered worktree Projects and saved Agent Views, including disconnected ones. A running or assigned View and a Project without a saved Agent are disabled with a reason. Selection binds the caller to that exact View. Start connects a disconnected target and rechecks availability and ownership. The manual picker can authorize a worker from another base Project. Autopilot attachment is limited to the parent’s own worktrees.
 Tool envelopes retain `{ok,data?,error?}` and the shared bridge error formatting.
 
-## Submission and manual collection
+## Picker delegation submission and manual collection
 
 `DeliveryReceipt` is `{state:'received'|'failed'|'unknown',error?}`:
 
@@ -53,14 +52,14 @@ behavior remains unchanged; submission Result details are in `contracts/agent-ro
 
 UI collection occupies the result slot during transfer and clears only after main's queue
 receives it. Duplicate collection rejects. Collection does not unlock/end the collaboration;
-subsequent phases reuse the same id. No MCP tool reads result text; only manual collection
-sends it into the main conversation. Results are text only.
+subsequent phases reuse the same id. In picker delegation the user collects the plain-text
+result from the UI to send it into the main conversation.
 
 ## UI and lifecycle
 
-`shelfApi.delegation` exposes `current`, `action`, `resolve`, `prepareClose`, `rename`,
+`shelfApi.delegation` exposes `handoff`, `current`, `action`, `resolve`, `prepareClose`, `rename`,
 `onUpdate`, `onPicker`, `onPickerClose`. Payload types and channel names are in the shared
-module. Preload is RPC only; actions are `intervene`, `resume`, `extract`, `stop`.
+module. Preload forwards `intervene`, `resume`, `extract`, `stop`, `resume-reports` and `send-report` actions to main.
 
 Intervention opens the original input for the same task and is visible at both ends. It
 does not stop execution. Ending intervention sends no message. Main also enforces recipient
@@ -68,11 +67,11 @@ input restrictions; independent stop/config/approval controls retain their seman
 Progress/result submissions remain allowed. Main renders a list; recipient card sits
 immediately above its input.
 
-Stop deletes the relationship/unlocks without killing either Agent. Uncollected results
+In picker delegation, Stop deletes the relationship/unlocks without killing either Agent. Uncollected results
 require discard confirmation. Explicit View closure ends affected relationships; reopening
 does not restore them. Temporary disconnect, hibernation and provider replacement do not
 themselves close a logical View. Project/worktree cleanup uses the same preflight before
-teardown. No history, disk persistence or restart recovery: restart loses pending results.
+teardown. Picker delegations and results are memory-only.
 Existing View and conversation persistence is unchanged.
 
 Renderer teardown notices are separate from operation errors and scoped to the affected
@@ -81,3 +80,40 @@ compares the displayed notice identity, so an older callback cannot remove a new
 it leaves other Views, errors, active relationships and result slots unchanged. Snapshot
 updates and tab switches do not recreate dismissed notices. Locally busy explicit actions
 retain their existing suppression of teardown notices.
+
+
+## Create-authorized Autopilot
+
+A user can authorize a development handoff in New Worktree with a parent Agent View, child Agent provider and selected notes. An agent proposal preselects Autopilot; manual Create leaves it unchecked. After note migration and project persistence, the desktop registers the exact parent View and the new child's configured Agent View in main before connecting the child. The parent keeps focus. First dispatch claims the pending task before calling the common sender on child readiness, preventing duplicate work on repeated ready events. The proposal acknowledgement alone still only confirms the dialog opened. The worker reports results to its parent. Direct worker merge is refused during Autopilot. The parent uses the task-scoped operations below, or the user integrates through the worktree UI.
+
+Each assignment carries a delegation ID and work ID. Subsequent sends return a work ID with the existing delivery receipt. A worker can submit questions and results through the same result tool. For code changes its instructions request the tested commit and verification outcome. These are worker-reported details. Status exposes the worktree identity and the available child's current execution state. An unavailable child's execution state is unknown.
+
+| Parent tool | Result |
+|---|---|
+| `shelf_send_delegation({delegationId,content})` | Accepts one outstanding assignment per child. A concurrent send, a pending startup assignment or a busy child returns `{ok:false,error:"busy"}`. Shelf discards that request. An idle child can receive new work even if it submitted no report or its reports await review. |
+| `shelf_delegation_status({delegationId?})` | Includes `activeWorkId` while a dispatch is outstanding, including the automatically delivered first assignment. Reading status uses no child turn. |
+| `shelf_cancel_delegation_work({delegationId,workId})` | The owning parent can interrupt the specified assignment under active Autopilot control. User intervention blocks it. A matching request returns `interrupt_requested`. A known assignment that is no longer running returns `not_running`. An unknown work ID, unavailable execution or unconfirmed provider interrupt returns an error. |
+| `shelf_list_reports({readyOnly?})` | Count and summaries across this parent View, in arrival order. Each summary identifies its originating child project and Agent View. Automatic reminders use `readyOnly: true` to exclude ended delegations and respect parent pause. |
+| `shelf_get_report({reportId})` | Repeatable read including the content and the originating delegation/work ID when supplied. |
+| `shelf_consume_report({reportId})` | Removes only that report and returns the remaining parent queue length. A reply uses the existing send tool. |
+
+The queue is held in main memory. Parent user input pauses automatic reminders across this parent's active Autopilot children. Child execution continues. Resume sends one reminder to read eligible reports. Sending one selected report directs the parent to its specific ID and preserves pause. An uncertain notification leaves the report in the queue. An admitted reminder may already be in the parent conversation; the ready-only lookup observes the current pause state. Releasing one worker revokes control of that relationship and suppresses its reminders, including when it was the last worker. The parent retains its Autopilot state and grants. Existing and late reports from that relationship remain readable by its parent for the current Shelf process.
+
+An interrupt receipt acknowledges the request. The parent can check status before assigning the next round. The child retains its worktree, edits and delegation. Each child can work concurrently with the others, and reports continue to arrive independently of assignment admission.
+
+## Parent permissions, worktree operations and recovery
+
+Shelf stores one permission set per stable parent Agent View in `autopilot-tasks.json` (v2). The first confirmed Create initializes it. Later tasks reuse the latest settings. The gear in the parent panel edits attachment, ff merge, cleanup and their target branch for all current and future tasks. Shelf saves changes atomically before publishing them. Project Edit controls automatic worktree creation for active Autopilot parents in that project. All optional permissions default to off. During the v1 upgrade, Shelf keeps goals, worker bindings, assignment IDs and release history. A user must grant permissions at their new parent or project scope.
+
+| Parent MCP tool | Scope and effect |
+|---|---|
+| `shelf_list_autopilots` | Returns `{grants, projectAutoCreate, tasks}` for the calling View, including when `tasks` is empty. Each task includes its goal, activity and workers with running, idle or unknown execution state. |
+| `shelf_list_worktree_agents` | Lists known saved workers and reasons a candidate cannot be assigned in the task’s parent project. |
+| `shelf_create_task_worktree` | Creates a new branch and checkout under the task’s parent. Uses the calling View’s provider and preferences. Optional note paths must match the configured note listing. Connects the new worker in the background and sends the assignment. If setup fails after Git creation, the error identifies the branch, checkout path and whether a delegation was assigned. |
+| `shelf_attach_worktree` | Connects and rechecks the specified saved View, creates a fresh relationship and delivers the assignment. After explicit release, the user must select the worker again with `shelf_select_agent`. |
+| `shelf_merge_task_worktree` | Resolves the worker from the active task and the target from the current parent permissions, rechecks current consent at Git mutation, and returns the ff result or diagnostics. Child intervention blocks this operation. |
+| `shelf_close_task_worktree` | Requires separate close permission. Checks current ownership, ongoing work, long-term status, remaining working notes, cleanliness, checkout identity and ancestry on the named target. Removes the checkout, compare-deletes its source ref and awaits desktop project cleanup. A returned cleanup error can follow Git removal. |
+
+The parent chooses the integration order and sends corrective work back to a worker after non-ff. A successful merge keeps the checkout. Closing the checkout releases that worker and keeps the task available. Child repository instructions and the assigned task govern commits in the worker checkout. A merge grant authorizes only its selected Shelf integration action.
+
+After process restart all saved tasks await manual resume. The report queue starts empty. Task participants retain their saved Agent Views across unused-history collection. Resume opens the original parent if necessary, restores its known relationships and asks only the parent to inspect the task. New worker prompts require a subsequent explicit assignment. The child row’s × asks for confirmation and releases only the named delegation. Running work may finish and report afterward. The parent stays active with zero workers.

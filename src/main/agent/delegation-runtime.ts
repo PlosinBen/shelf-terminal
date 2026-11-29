@@ -1,3 +1,4 @@
+import { AUTOPILOT } from '@shared/autopilot';
 import { DELEGATION as D, type AgentViewRef, type DelegationPicker, type DelegationView } from '@shared/agent-delegation';
 import type { DelegationService } from './delegation';
 import type { AppToolContext } from './app-tool';
@@ -5,6 +6,7 @@ import type { AppToolContext } from './app-tool';
 /** Configured by the Agent manager. No circular import back into its session map. */
 let runtime: {
   service: DelegationService;
+  autopilot?: import('./autopilot').AutopilotRuntime;
   caller(ctx: AppToolContext): DelegationView;
   picker(request: DelegationPicker | { requestId: string }): boolean;
 } | null = null;
@@ -41,6 +43,7 @@ export function resolveDelegationTarget(requestId: string, target: AgentViewRef 
 export function cancelDelegationPickers(tabIds: string[]) {
   for (const [id, request] of pending) if (tabIds.includes(request.caller.tabId)) resolveDelegationTarget(id, null);
 }
+export function isTaskOperation(op: string): boolean { return Object.values(AUTOPILOT.OP).some(value => value === op); }
 export function isDelegationOperation(op: string): boolean {
-  return (Object.values(D.OP) as string[]).includes(op);
+  return Object.values(D.OP).some(value => value === op) || isTaskOperation(op);
 }

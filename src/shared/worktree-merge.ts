@@ -11,3 +11,7 @@ export type WorktreeMergeOutcome = typeof WORKTREE_MERGE.OUTCOME[keyof typeof WO
 export type WorktreeMergeResult =
   | { outcome: typeof WORKTREE_MERGE.OUTCOME.MERGED; targetBranch: string; sourceCommit: string }
   | { outcome: Exclude<WorktreeMergeOutcome, typeof WORKTREE_MERGE.OUTCOME.MERGED>; targetBranch: string; sourceCommit?: string; error: string };
+
+export class WorktreeMergeFailure extends Error {
+  constructor(readonly result: Extract<WorktreeMergeResult, { error: string }>) { super(result.error); }
+}

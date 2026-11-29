@@ -1,8 +1,11 @@
+import { AutopilotGrants } from './agent/AutopilotGrants';
+import { developmentGrants, grantsSchema, WORKTREE_STARTUP_MESSAGE } from '@shared/autopilot';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '@shared/agent-input';
 import { useStore, getProjectById, projectDisplayLabel } from '../store';
 import { on, emit, emitAgent, Events } from '../events';
 import { enqueuePendingSend } from '../agentTabStore';
+import { setDelegationError, useDelegations } from '../delegationStore';
 import { debugLog } from '../debugLog';
 import { buildWorktreeChildConfig } from '../worktree-child-config';
 import { normalizeWorktreeStartup, resolveWorktreeAgentSource, WORKTREE_AGENT_SOURCE_REQUIRED, WORKTREE_STARTUP_REQUIRED, type WorktreeCreatePrefill } from '@shared/worktree-child-config';
@@ -54,7 +57,12 @@ function buildCreateFailurePrompt(input: {
 }
 
 export function WorktreeDialog() {
-  const { projects } = useStore();
+  const { projects, settings } = useStore();
+  const defaultMessage = settings.worktreeStartupText ?? WORKTREE_STARTUP_MESSAGE;
+  const [startupText, setStartupText] = useState(defaultMessage);
+  const [sendStartup, setSendStartup] = useState(true);
+  const [taskGoal, setTaskGoal] = useState('');
+  const [grants, setGrants] = useState(() => developmentGrants());
   const [open, setOpen] = useState(false);
   const [projectId, setProjectId] = useState<string | null>(null);
   const [input, setInput] = useState('');
@@ -67,12 +75,19 @@ export function WorktreeDialog() {
   const [featureNoteDir, setFeatureNoteDir] = useState<string | null>(null);
   const [noteListError, setNoteListError] = useState<string | null>(null);
   const [selectedNotes, setSelectedNotes] = useState<Set<string>>(() => new Set());
+  const [parentViewId, setParentViewId] = useState<string>();
+  const [autopilot, setAutopilot] = useState(false);
   const [baseBranch, setBaseBranch] = useState<string | null>(null);
   const [startupAgentProvider, setStartupAgentProvider] = useState<AgentProvider | ''>('');
   const [startupTerminal, setStartupTerminal] = useState(true);
   const [preferredSourceSessionId, setPreferredSourceSessionId] = useState<string>();
   const [sourceAgentSessionId, setSourceAgentSessionId] = useState<string>();
   const project = projectId === null ? undefined : projects.find((p) => p.id === projectId);
+  const useHandoff = !!parentViewId && !!startupAgentProvider && selectedNotes.size > 0 && autopilot;
+  const owner = useDelegations().parents.find(p => p.parent.projectId === projectId && p.parent.agentViewId === parentViewId);
+  const startupApplies = !!startupAgentProvider && selectedNotes.size > 0;
+  const invalidMessage = startupApplies && sendStartup && !startupText.trim();
+  const invalidGrants = useHandoff && !owner && !grantsSchema.safeParse(grants).success;
   const sources = Object.entries(project?.agentViews ?? {}).filter(([, view]) => view.provider === startupAgentProvider);
   const sourceError = startupAgentProvider && (sourceAgentSessionId
     ? !sources.some(([id]) => id === sourceAgentSessionId) : sources.length > 0)
@@ -86,6 +101,11 @@ export function WorktreeDialog() {
       const requestGeneration = ++requestGenerationRef.current;
       const prefilledNotePaths = normalizeWorktreePrefillNotePaths(prefill?.notePaths);
       setProjectId(targetProjectId);
+      setAutopilot(!!prefill?.sourceAgentSessionId);
+      setStartupText(defaultMessage);
+      setSendStartup(settings.worktreeStartupEnabled ?? true);
+      setTaskGoal('');
+      setGrants(developmentGrants());
       setOpen(true);
       setInput(prefill?.branch ?? '');
       setError(null);
@@ -105,6 +125,7 @@ export function WorktreeDialog() {
       const proj = projects.find((p) => p.id === targetProjectId);
       const activeTab = proj?.tabs[proj.activeTabIndex];
       const preferred = prefill?.sourceAgentSessionId ?? (activeTab?.type === 'agent' ? activeTab.sessionId : undefined);
+      setParentViewId(preferred);
       setPreferredSourceSessionId(preferred);
       setSourceAgentSessionId(proj && prefill?.agent ? resolveWorktreeAgentSource(proj, prefill.agent, preferred) : undefined);
       if (proj) {
@@ -113,7 +134,9 @@ export function WorktreeDialog() {
         window.shelfApi.git.branchList(proj.connection, proj.cwd)
           .then((branches) => {
             if (requestGenerationRef.current !== requestGeneration) return;
-            setBaseBranch(branches.find((branch) => branch.current)?.name ?? null);
+            const target = branches.find(branch => branch.current)?.name ?? '';
+            setBaseBranch(target || null);
+            setGrants(current => current.target ? current : { ...current, target });
           })
           .catch(() => {
             if (requestGenerationRef.current === requestGeneration) setBaseBranch(null);
@@ -143,7 +166,7 @@ export function WorktreeDialog() {
       }
     });
     return () => { off(); };
-  }, [projects]);
+  }, [projects, defaultMessage, settings.worktreeStartupEnabled]);
 
   useEffect(() => {
     if (open) {
@@ -153,7 +176,7 @@ export function WorktreeDialog() {
 
   const handleCreate = useCallback(async () => {
     const branch = input.trim();
-    if (!branch || projectId === null || creating || sourceError) return;
+    if (!branch || projectId === null || creating || sourceError || invalidMessage || invalidGrants) return;
 
     const proj = projects.find((p) => p.id === projectId);
     if (!proj) return;
@@ -252,10 +275,28 @@ export function WorktreeDialog() {
         emit(Events.ADD_PROJECT, childInput, (settled: { ok: true; project: Project } | { ok: false; error: unknown }) => {
           if (settled.ok) resolve(settled.project);
           else reject(settled.error);
-        });
+        }, useHandoff);
       });
       if (!getProjectById(proj.id) || !getProjectById(childProject.id)) {
         throw new Error('The worktree project or its parent was removed before auto-connect');
+      }
+      if (useHandoff && parentViewId) {
+        try {
+          await window.shelfApi.delegation.handoff({
+            parent: { projectId: proj.id, agentViewId: parentViewId },
+            childProjectId: childProject.id,
+            notePaths: selectedNotePaths, startupText: sendStartup ? startupText : null,
+            grants: owner ? undefined : grants, goal: taskGoal.trim() || branch,
+          });
+        } catch (cause) {
+          // The worktree and migrated notes already exist. Keep it usable as
+          // an independent project and surface the failed handoff to the parent.
+          setDelegationError(`Created ${branch}, but Autopilot could not start: ${errorText(cause)}`);
+        }
+      }
+      if (!useHandoff && startupApplies && sendStartup) {
+        try { await window.shelfApi.autopilot.startup(childProject.id, startupText, selectedNotePaths); }
+        catch (cause) { setDelegationError('Could not register startup message: ' + errorText(cause)); }
       }
       emit(Events.AUTO_CONNECT_PROJECT, childProject.id);
     } catch (err) {
@@ -289,7 +330,7 @@ export function WorktreeDialog() {
       }
     }
 
-  }, [input, projectId, projects, creating, selectedNotes, startupAgentProvider, startupTerminal, sourceAgentSessionId, sourceError]);
+  }, [input, projectId, projects, startupApplies, sendStartup, startupText, taskGoal, grants, owner, invalidGrants, invalidMessage, useHandoff, parentViewId, creating, selectedNotes, startupAgentProvider, startupTerminal, sourceAgentSessionId, sourceError]);
 
   const toggleSelectedNote = useCallback((path: string) => {
     setSelectedNotes((current) => {
@@ -428,6 +469,26 @@ export function WorktreeDialog() {
             />
             <span>Terminal view</span>
           </label>
+          {parentViewId && <label className="worktree-startup-terminal-row">
+            <input type="checkbox" checked={useHandoff} disabled={creating || !startupAgentProvider || !selectedNotes.size}
+              onChange={event => setAutopilot(event.target.checked)} />
+            <span>Autopilot · delegate selected notes from {project?.tabs.find(tab => tab.sessionId === parentViewId)?.label ?? 'parent Agent'}</span>
+          </label>}
+          {useHandoff && <details><summary>Autopilot task and permissions</summary>
+            <label>Task goal<input value={taskGoal} placeholder={input} onChange={e => setTaskGoal(e.target.value)} /></label>
+            {owner ? <p>This task uses the parent’s current Autopilot permissions.</p> : <AutopilotGrants value={grants} change={setGrants} />}
+            {invalidGrants && <span role="alert">Enter the authorized target branch.</span>}
+          </details>}
+          <details><summary>Agent startup message</summary>
+            <fieldset disabled={!startupApplies || creating}>
+              <label><input type="checkbox" checked={startupApplies && sendStartup} onChange={e => setSendStartup(e.target.checked)} />
+                Send automatically when the Agent is ready</label>
+              <label>Startup message<textarea value={startupText} onChange={e => setStartupText(e.target.value)} /></label>
+              <button onClick={() => setStartupText(defaultMessage)}>Reset to default</button>
+            </fieldset>
+            {startupApplies ? <pre>{Array.from(selectedNotes).join('\n')}</pre> : <span>Select an Agent and working notes to send a startup message.</span>}
+            {invalidMessage && <span role="alert">Enter a startup message or turn off automatic sending.</span>}
+          </details>
           {startupSelectionError && <pre className="worktree-error-text worktree-startup-error" role="alert">{startupSelectionError}</pre>}
           {error && (
             <div className="worktree-error">
@@ -451,7 +512,7 @@ export function WorktreeDialog() {
           <button className="conn-btn conn-btn-cancel" onClick={() => setOpen(false)}>Cancel</button>
           <button
             className="conn-btn conn-btn-next"
-            disabled={!input.trim() || creating || !!startupSelectionError || !!sourceError}
+            disabled={!input.trim() || creating || !!startupSelectionError || !!sourceError || invalidGrants || invalidMessage}
             onClick={handleCreate}
           >
             {creating ? 'Creating...' : 'Create'}

@@ -1,19 +1,29 @@
 import { DELEGATION as D } from '@shared/agent-delegation';
 import { emitAgent } from '../../events';
 import { useDelegations, dismissDelegationEnded } from '../../delegationStore';
+import { AutopilotPanel } from './AutopilotPanel';
+
+export function UnmountedAutopilotTasks({ projectId }: { projectId: string }) {
+  const { parents } = useDelegations();
+  return <>{parents.filter(p => p.parent.projectId === projectId && !p.parentTabId).map(owner =>
+    <AutopilotPanel key={owner.parent.agentViewId} owner={owner} />)}</>;
+}
 
 export function DelegationPanel({ tabId }: { tabId: string }) {
-  const { entries, busy, error, endedNotices } = useDelegations();
-  const relevant = entries.filter(e => e.main.tabId === tabId || e.spike.tabId === tabId);
+  const { entries, parents, busy, error, endedNotices } = useDelegations();
+  const owner = parents.find(p => p.parentTabId === tabId);
+  const relevant = entries.filter(e => !e.autopilot?.ended && (e.spike.tabId === tabId || (!e.autopilot && e.main.tabId === tabId)));
   const notice = endedNotices[tabId];
-  if (!relevant.length && !error && !notice) return null;
+  if (!owner && !relevant.length && !error && !notice) return null;
   return <div className="delegation-panel" data-testid="delegation-panel">
+    {owner && <AutopilotPanel key={owner.parent.agentViewId} owner={owner} />}
     {notice && <div className="delegation-error" role="status">
       <span>The other View closed or the delegation ended. This does not stop this Agent.</span>
       <button className="delegation-button" aria-label="Dismiss delegation ended notice" onClick={() => dismissDelegationEnded(tabId, notice)}>Dismiss</button>
     </div>}
     {error && <div className="delegation-error" role="status">{error}</div>}
     {relevant.map(entry => {
+      const pilot = entry.autopilot;
       const recipient = entry.spike.tabId === tabId;
       const peer = recipient ? entry.main : entry.spike;
       const act = (action: typeof D.ACTION[keyof typeof D.ACTION]) => emitAgent(D.EVENT.ACTION, { id: entry.id, action });
@@ -21,17 +31,17 @@ export function DelegationPanel({ tabId }: { tabId: string }) {
         <div className="delegation-heading"><span aria-hidden="true">{recipient ? '↙' : '↗'}</span> {recipient ? 'Incoming delegation' : 'Outgoing delegation'}</div>
         <div className="delegation-peer"><span>{recipient ? 'From' : 'To'}:</span> <strong>{peer.projectName} / {peer.displayName}</strong></div>
         <div className="delegation-status">
-          {entry.intervening ? 'User intervention' : 'Delegation active'}
+          {pilot?.ended ? 'Autopilot ended' : pilot?.waiting ? 'Waiting for child Agent' : entry.intervening ? 'User intervention' : 'Delegation active'}
           {entry.resultState && <span> · {entry.resultState === D.RESULT.READY ? 'Result ready' : entry.resultState === D.RESULT.EXTRACTING ? 'Collecting result…' : 'Delivery unconfirmed'}</span>}
           {entry.delivery?.state === D.DELIVERY.UNKNOWN && <span> · Work delivery unconfirmed</span>}
-          {entry.delivery?.state === D.DELIVERY.FAILED && <span> · Work delivery failed</span>}
+          {entry.delivery?.state === D.DELIVERY.FAILED && <span> · Work delivery failed{entry.delivery.error && `: ${entry.delivery.error}`}</span>}
         </div>
         {entry.progress && <div className="delegation-progress">{entry.progress}</div>}
-        <div className="delegation-actions">
-          <button className="delegation-button" disabled={busy.includes(entry.id)} onClick={() => act(entry.intervening ? D.ACTION.RESUME : D.ACTION.INTERVENE)}>{entry.intervening ? 'End intervention' : 'Intervene'}</button>
-          {!recipient && <button className="delegation-button delegation-collect" disabled={busy.includes(entry.id) || entry.resultState !== D.RESULT.READY} onClick={() => act(D.ACTION.EXTRACT)}>Collect result</button>}
+        {!pilot?.ended && <div className="delegation-actions">
+          <button className="delegation-button" disabled={pilot?.waiting || busy.includes(entry.id)} onClick={() => act(entry.intervening ? D.ACTION.RESUME : D.ACTION.INTERVENE)}>{entry.intervening ? 'End intervention' : 'Intervene'}</button>
+          {!recipient && !pilot && <button className="delegation-button delegation-collect" disabled={busy.includes(entry.id) || entry.resultState !== D.RESULT.READY} onClick={() => act(D.ACTION.EXTRACT)}>Collect result</button>}
           <button className="delegation-button delegation-stop" disabled={busy.includes(entry.id)} onClick={() => act(D.ACTION.STOP)}>Stop delegation</button>
-        </div>
+        </div>}
       </section>;
     })}
   </div>;
@@ -49,8 +59,8 @@ export function DelegationTargetPicker() {
       </div>
       <p className="delegation-picker-note">Selecting an Agent allows repeated delegation until stopped.</p>
       <div className="delegation-targets">
-        {request.candidates.length === 0 && <p className="delegation-picker-empty">No worktree Agent Views are open.</p>}
-        {request.candidates.map(({ view, unavailableReason }) => <button className="delegation-target" key={view.tabId} disabled={!!unavailableReason} onClick={() => choose(view)}>
+        {request.candidates.length === 0 && <p className="delegation-picker-empty">No worktree projects are registered.</p>}
+        {request.candidates.map(({ view, unavailableReason }) => <button className="delegation-target" key={JSON.stringify([view.projectId, view.agentViewId])} disabled={!!unavailableReason} onClick={() => choose(view)}>
           <span className="delegation-target-heading"><strong>{view.projectName} / {view.displayName}</strong><span className="delegation-provider">{view.provider}</span></span>
           <span className="delegation-target-path">{view.cwd}</span>
           {unavailableReason && <span className="delegation-target-reason">{unavailableReason}</span>}

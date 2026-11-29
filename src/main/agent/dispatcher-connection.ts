@@ -19,7 +19,7 @@ import { createExecutionDispatcher, type PermissionHandler } from './execution-d
 import { buildWorktreeAppToolAuditEvent } from './app-tool-audit';
 import type { AppToolContext, AppToolResult } from './app-tool';
 import { SHELF_MCP } from '@shared/shelf-mcp';
-import { isDelegationOperation } from './delegation-runtime';
+import { isDelegationOperation, isTaskOperation } from './delegation-runtime';
 import {
   MEMORY_WIRE_TYPE,
   parseMemoryUsageReport,
@@ -234,7 +234,7 @@ export function createDispatcherConnection(deps: DispatcherConnectionDeps): Disp
         ? Promise.resolve({ ok: false, error: 'Inactive Agent channel' })
         : deps.handleAppTool(op, args, { projectId: ch.sinks.projectId, agentSessionId: sid,
           agentViewId: ch.sinks.agentViewId, agentTabId: ch.sinks.agentTabId,
-          ...(op === M.OP ? { isActive: () => active && channels.has(sid) } : {}) });
+          ...(op === M.OP || isTaskOperation(op) ? { isActive: () => active && channels.has(sid) } : {}) });
       void resultPromise.then((result) => {
         if (typeof requestId === 'string') {
           const auditCompleted = buildWorktreeAppToolAuditEvent({ requestId, op, args, result });

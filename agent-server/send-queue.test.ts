@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import type { AgentQueueItem } from '@shared/types';
+import { WORK_INTERRUPT } from '@shared/agent-queue-cancel';
 import { createSendQueue, type QueuedSend } from './send-queue';
 
 interface Msg extends QueuedSend { id: string }
@@ -28,6 +29,79 @@ const running = (id: string): AgentQueueItem => ({ clientMsgId: id, state: 'runn
 const queued = (id: string): AgentQueueItem => ({ clientMsgId: id, state: 'queued' });
 
 describe('createSendQueue', () => {
+  it('interrupts only the matching prompt and keeps queued work behind its native acknowledgement', async () => {
+    let end!: () => void;
+    let confirm!: () => void;
+    const interrupt = vi.fn(() => new Promise<void>(resolve => { confirm = resolve; }));
+    const started: string[] = [];
+    const queue = createSendQueue<Msg>({
+      handle: async (msg, bind) => {
+        started.push(msg.id);
+        bind(interrupt);
+        await new Promise<void>(resolve => { end = resolve; });
+      },
+      emitSnapshot: () => {}, terminateExecution: vi.fn(), onHandleError: vi.fn(),
+    });
+    queue.enqueue({ id: 'A', clientMsgId: 'a' });
+    queue.enqueue({ id: 'B', clientMsgId: 'b' });
+    await flush();
+    await expect(queue.interruptRunning('b')).resolves.toEqual({ status: 'not_running' });
+    const first = queue.interruptRunning('a');
+    const duplicate = queue.interruptRunning('a');
+    end();
+    await flush();
+    expect(started).toEqual(['A']);
+    confirm();
+    await expect(first).resolves.toEqual({ status: 'interrupt_requested' });
+    await duplicate;
+    await flush();
+    expect(started).toEqual(['A', 'B']);
+    await expect(queue.interruptRunning('a')).resolves.toEqual({ status: 'not_running' });
+    expect(interrupt).toHaveBeenCalledTimes(1);
+    end();
+  });
+
+  it('releases the next prompt after a completed assignment with a missing native acknowledgement', async () => {
+    vi.useFakeTimers();
+    try {
+      let end!: () => void;
+      const started: string[] = [];
+      const queue = createSendQueue<Msg>({
+        handle: async (item, bind) => {
+          started.push(item.id);
+          bind(() => new Promise<void>(() => {}));
+          await new Promise<void>(resolve => { end = resolve; });
+        },
+        emitSnapshot: () => {}, terminateExecution: vi.fn(), onHandleError: vi.fn(),
+      });
+      queue.enqueue({ id: 'A', clientMsgId: 'a' });
+      queue.enqueue({ id: 'B', clientMsgId: 'b' });
+      await vi.advanceTimersByTimeAsync(0);
+      const result = queue.interruptRunning('a').catch((error: Error) => error);
+      end();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(started).toEqual(['A']);
+      await vi.advanceTimersByTimeAsync(WORK_INTERRUPT.TIMEOUT_MS);
+      expect(await result).toEqual(expect.objectContaining({ message: expect.stringContaining('did not confirm') }));
+      expect(started).toEqual(['A', 'B']);
+      end();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('honors an interrupt received before native prompt dispatch', async () => {
+    const dispatch = vi.fn();
+    const onHandleError = vi.fn();
+    const queue = createSendQueue<Msg>({
+      handle: async (_msg, bind) => { bind(async () => {}); dispatch(); },
+      emitSnapshot: () => {}, terminateExecution: vi.fn(), onHandleError,
+    });
+    queue.enqueue({ id: 'A', clientMsgId: 'a' });
+    await expect(queue.interruptRunning('a')).resolves.toEqual({ status: 'interrupt_requested' });
+    await flush();
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(onHandleError).toHaveBeenCalledOnce();
+    expect(queue.snapshot()).toEqual([]);
+  });
   it('idle enqueue runs immediately with no queued flash', async () => {
     const { q, snapshots, handles } = setup();
     q.enqueue({ id: 'a', clientMsgId: 'a', executionId: 't1' });

@@ -1,3 +1,4 @@
+import { WORKTREE_STARTUP_MESSAGE } from '@shared/autopilot';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { validCommandPreviewLines } from '@shared/defaults';
@@ -14,7 +15,7 @@ import { PmAgentSettingsTab } from './settings/PmAgentSettingsTab';
 import { ShortcutsSettingsTab } from './settings/ShortcutsSettingsTab';
 import { WebSettingsTab } from './settings/WebSettingsTab';
 
-type SettingsTab = 'general' | 'terminal' | 'agent' | 'models' | 'pm' | 'web' | 'shortcuts';
+type SettingsTab = 'worktree' | 'general' | 'terminal' | 'agent' | 'models' | 'pm' | 'web' | 'shortcuts';
 
 export function SettingsPanel() {
   const { settingsVisible, settings } = useStore();
@@ -112,7 +113,7 @@ export function SettingsPanel() {
 
   const validMessageGap = draft.agentMessageGap === undefined
     || (Number.isFinite(draft.agentMessageGap) && draft.agentMessageGap >= 0);
-  const canSave = validMessageGap && (draft.commandPreviewLines === undefined || validCommandPreviewLines(draft.commandPreviewLines));
+  const canSave = (draft.worktreeStartupText === undefined || !!draft.worktreeStartupText.trim()) && validMessageGap && (draft.commandPreviewLines === undefined || validCommandPreviewLines(draft.commandPreviewLines));
 
   const handleSave = async () => {
     if (!canSave) return;
@@ -162,6 +163,7 @@ export function SettingsPanel() {
         <div className="settings-layout">
           <div className="settings-tabs">
             <button className={`settings-tab ${activeTab === 'general' ? 'active' : ''}`} onClick={() => setActiveTab('general')}>General</button>
+            <button className={`settings-tab ${activeTab === 'worktree' ? 'active' : ''}`} onClick={() => setActiveTab('worktree')}>Worktree</button>
             <button className={`settings-tab ${activeTab === 'terminal' ? 'active' : ''}`} onClick={() => setActiveTab('terminal')}>Terminal</button>
             <button className={`settings-tab ${activeTab === 'agent' ? 'active' : ''}`} onClick={() => setActiveTab('agent')}>Agent</button>
             <button className={`settings-tab ${activeTab === 'models' ? 'active' : ''}`} onClick={() => setActiveTab('models')}>Model Catalog</button>
@@ -182,6 +184,15 @@ export function SettingsPanel() {
                 refreshLogsSize={refreshLogsSize}
               />
             )}
+
+            {activeTab === 'worktree' && <section>
+              <h3>Agent startup message</h3>
+              <label><input type="checkbox" checked={draft.worktreeStartupEnabled ?? true}
+                onChange={e => updateDraft({ worktreeStartupEnabled: e.target.checked })} /> Send automatically when the Agent is ready</label>
+              <label>Default message<textarea value={draft.worktreeStartupText ?? WORKTREE_STARTUP_MESSAGE}
+                onChange={e => updateDraft({ worktreeStartupText: e.target.value })} /></label>
+              <button onClick={() => updateDraft({ worktreeStartupText: undefined })}>Reset to built-in</button>
+            </section>}
 
             {activeTab === 'terminal' && <TerminalSettingsTab draft={draft} updateDraft={updateDraft} />}
 

@@ -217,6 +217,10 @@ Canonical field: `Project.featureNoteDir`.
 
 `null` disables worktree feature-note listing, migration, Finish note preflight, and Abandon note-discard confirmation. A configured value is a normalized repo-relative POSIX directory. Main projects may edit or clear it; child projects expose their copied snapshot as read-only and do not follow later parent edits.
 
+## Automatic worktree creation
+
+The main project's `autopilotCreateWorktrees` setting is editable in Project Edit before or during Autopilot. Absence means off. All parent Agent Views in that project use the current value when creating an additional checkout for an active task. Worktree children do not inherit this setting.
+
 ## Long-term worktrees
 
 The optional child-only boolean `longTermWorktree` defaults to off when absent. A protected child can be merged through Finish. Direct removal requires clearing the flag, including when the checkout is missing. Parent removal still includes every registered descendant in its Shelf cleanup.

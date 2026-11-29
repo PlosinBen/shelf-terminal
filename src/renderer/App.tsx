@@ -1,3 +1,6 @@
+import { UnmountedAutopilotTasks } from './components/agent/DelegationPanel';
+import type { DesktopWorkerRequest } from '@shared/autopilot';
+import { setAutopilotSnapshot, setDelegationError } from './delegationStore';
 import { orphanCleanupScope, orphanProjects, projectRemovalTargets } from '@shared/projects';
 import { isWorktreeUnavailable, WorktreeScanOutcome } from '@shared/worktree';
 import { clearValidatedWorktreeDirectories, setWorktreeScan, getProjectSliceSnapshot, setEditingProjectById } from './store';
@@ -106,7 +109,10 @@ function runProjectOperation<T>(operation: string, action: () => Promise<T>) {
 async function cleanupAgentViews(projectId: string, candidates: readonly string[], settled: Promise<void> = Promise.resolve()) {
   try {
     await settled;
-    await queueProjectUpdate(projectId, () => collectUnusedAgentViews(projectId, candidates, {
+    const { tasks, parents } = await window.shelfApi.autopilot.current();
+    const retained = [...parents.map(p => p.parent), ...tasks.flatMap(t => t.workers)].filter(v => v.projectId === projectId);
+    const disposable = candidates.filter(id => !retained.some(v => v.agentViewId === id));
+    await queueProjectUpdate(projectId, () => collectUnusedAgentViews(projectId, disposable, {
       getProject: getProjectById,
       settle: waitForAgentViewTeardown,
       clear: async sessionId => {
@@ -391,6 +397,12 @@ export function App() {
 
   useEffect(() => bindProcessMemorySummary(), []);
   useEffect(() => bindDelegationEvents(), []);
+  useEffect(() => {
+    let current = true;
+    const off = window.shelfApi.autopilot.onUpdate(snapshot => { current = false; setAutopilotSnapshot(snapshot); });
+    void window.shelfApi.autopilot.current().then(snapshot => { if (current) setAutopilotSnapshot(snapshot); }).catch(e => setDelegationError(String(e)));
+    return () => { current = false; off(); };
+  }, []);
 
   useEffect(() => {
     const cancelUnattributed = (requestId: string, detail: string) => {
@@ -628,7 +640,7 @@ export function App() {
       if (tab?.type === 'agent' && tab.sessionId) void cleanupAgentViews(projectId, [tab.sessionId], settled);
     });
 
-    const offRemoveProject = on(Events.REMOVE_PROJECT, (projectId: string, options?: { focusProjectId?: string; expectedProjectIds?: readonly string[] }) => queueProjectUpdate(projectId, async () => {
+    const removeProject = (projectId: string, options?: { focusProjectId?: string; expectedProjectIds?: readonly string[] }) => queueProjectUpdate(projectId, async () => {
       const targets = projectRemovalTargets(getProjectViews(), projectId);
       if (!targets.length || getProjectById(projectId)?.longTermWorktree) return;
       // Hold each child's mutation queue as well: staged history must include
@@ -665,7 +677,8 @@ export function App() {
         await recoverProjectCleanup(projectId, deleted.value);
       };
       await withChildren(0);
-    }));
+    });
+    const offRemoveProject = on(Events.REMOVE_PROJECT, removeProject);
 
     const offWorktreeFinishCompleted = on(Events.WORKTREE_FINISH_COMPLETED, (payload: {
       subProjectId: string;
@@ -800,7 +813,7 @@ export function App() {
     const offRecoverPref = onAgent('agent:recoverPref', ({ tabId }) => { void recoverPref(tabId); });
     const offRetryInit = onAgent('agent:retryInit', ({ tabId }) => { void recoverPref(tabId, false); });
 
-    const offConnectProject = on(Events.CONNECT_PROJECT, async (projectId: string) => {
+    const connectProject = async (projectId: string) => {
       let proj = getProjectById(projectId);
       if (!proj || isWorktreeUnavailable(proj) || proj.tabs.length > 0) return;
 
@@ -854,7 +867,33 @@ export function App() {
       });
       setActiveTab(projectIndex, 0);
       if ((getProjectById(projectId)?.tabs.length ?? 0) > 0) void scanProjectWorktrees(projectId);
+    };
+    const offConnectProject = on(Events.CONNECT_PROJECT, connectProject);
+    const workerRequest = (kind: 'open' | 'remove') => window.shelfApi.autopilot.onWorker(kind, async (request: DesktopWorkerRequest) => {
+      let error: string | undefined;
+      try {
+        await projectCoordinator.refresh();
+        let project = getProjectById(request.projectId);
+        if (!project || !project.agentViews[request.agentViewId] || (kind === 'remove' && !project.parentProjectId)) throw new Error('Saved worker View no longer exists');
+        if (kind === 'remove') {
+          await removeProject(project.id, { expectedProjectIds: [project.id] });
+          if (getProjectById(project.id)) throw new Error('Worktree removed but Shelf project cleanup is incomplete');
+        } else {
+          if (!project.tabs.length) await connectProject(project.id);
+          project = getProjectById(request.projectId);
+          if (!project?.tabs.length || isWorktreeUnavailable(project)) throw new Error('Worktree could not connect');
+          if (!project.tabs.some(t => t.sessionId === request.agentViewId)) {
+            const provider = validateAgentProviderForOpen(project.id, project.agentViews[request.agentViewId]?.provider);
+            if (!provider || !addTab(getProjectIndexById(project.id), provider, undefined, undefined, 'agent', provider, undefined, request.agentViewId)) {
+              throw new Error('Cannot open the saved worktree Agent');
+            }
+          }
+        }
+      } catch (cause) { error = String(cause); }
+      await window.shelfApi.autopilot.settle(request.requestId, error);
     });
+    const offOpenWorker = workerRequest('open');
+    const offRemoveWorker = workerRequest('remove');
 
     const offOpenExistingProject = on(Events.OPEN_EXISTING_PROJECT, (projectId: string) => {
       const project = getProjectById(projectId);
@@ -886,13 +925,14 @@ export function App() {
     const offAddProject = on(Events.ADD_PROJECT, async (
       input: ProjectCreateInput,
       onSettled?: (result: { ok: true; project: Project } | { ok: false; error: unknown }) => void,
+      keepParentFocus = false,
     ) => {
       const added = await runProjectOperation('add', () => projectCoordinator.add(input));
       if (added.status === 'cancelled') {
         onSettled?.({ ok: false, error: added.error });
         return;
       }
-      setActiveProjectById(added.value.id);
+      if (!keepParentFocus) setActiveProjectById(added.value.id);
       onSettled?.({ ok: true, project: added.value });
     });
 
@@ -964,7 +1004,7 @@ export function App() {
       }
     });
 
-    return () => { offRetryInit(); offRecoverPref(); offRescan(); offCloseTab(); offRemoveProject(); offWorktreeFinishCompleted(); offNewTab(); offNewAgentTab(); offNewWebTab(); offOpenAuthTerminal(); offOpenWebTab(); offProposeWorktreeCreate(); offProposeWorktreeFinish(); offConnectProject(); offOpenExistingProject(); offAutoConnect(); offDisconnectProject(); offAddProject(); offUpdateProject(); offReorderProjects(); offToggleSplit(); offSwitchBranch(); };
+    return () => { offOpenWorker(); offRemoveWorker(); offRetryInit(); offRecoverPref(); offRescan(); offCloseTab(); offRemoveProject(); offWorktreeFinishCompleted(); offNewTab(); offNewAgentTab(); offNewWebTab(); offOpenAuthTerminal(); offOpenWebTab(); offProposeWorktreeCreate(); offProposeWorktreeFinish(); offConnectProject(); offOpenExistingProject(); offAutoConnect(); offDisconnectProject(); offAddProject(); offUpdateProject(); offReorderProjects(); offToggleSplit(); offSwitchBranch(); };
   }, []);
 
   useEffect(() => {
@@ -1047,6 +1087,7 @@ export function App() {
       <main className="main-area">
         <div className="terminal-section">
         <TabBar />
+        {activeProject && <UnmountedAutopilotTasks projectId={activeProject.id} />}
         <div className="terminal-view">
           <ProjectNoticeBanner />
           <SearchBar />

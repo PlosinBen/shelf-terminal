@@ -1,4 +1,5 @@
-import { WORKTREE_MERGE as M, type WorktreeMergeResult } from '@shared/worktree-merge';
+import { AUTOPILOT as A, taskToolArgs } from '@shared/autopilot';
+import { WORKTREE_MERGE as M, WorktreeMergeFailure } from '@shared/worktree-merge';
 import { BOARD_OP } from '@shared/agent-message-board';
 import { getRecordRepository } from '../records/repository';
 import { mergeWorktreeProject } from '../worktree/merge-service';
@@ -63,8 +64,15 @@ export interface AppToolResult {
 export const NESTED_WORKTREE_CREATE_ERROR =
   'Cannot create a worktree project from a worktree project. Continue in the current child project and use propose_worktree_finish when the work is ready.';
 
-class WorktreeMergeFailure extends Error {
-  constructor(readonly result: Extract<WorktreeMergeResult, { error: string }>) { super(result.error); }
+function taskCaller(ctx: AppToolContext) {
+  const runtime = requireDelegationRuntime();
+  if (!runtime.autopilot) throw new Error('Autopilot is unavailable');
+  const caller = runtime.caller(ctx);
+  const active = () => {
+    runtime.caller(ctx);
+    return ctx.isActive?.() ?? true;
+  };
+  return { caller, api: runtime.autopilot, active };
 }
 
 interface AppToolDef {
@@ -168,6 +176,32 @@ const REGISTRY: Record<string, AppToolDef> = {
     messages: await getRecordRepository().list(args, requireBoardProject(ctx)),
   }) },
   [BOARD_OP.GET]: { safe: true, run: async (args, ctx) => getRecordRepository().get(args, requireBoardProject(ctx)) },
+  [A.OP.LIST]: { safe: true, run: async (args, ctx) => {
+    taskToolArgs.LIST.strict().parse(args);
+    const { api, caller } = taskCaller(ctx); return api.list(caller);
+  } },
+  [A.OP.CANDIDATES]: { safe: true, run: async (args, ctx) => {
+    const { taskId } = taskToolArgs.CANDIDATES.strict().parse(args);
+    const { api, caller } = taskCaller(ctx); return api.candidates(caller, taskId);
+  } },
+  [A.OP.ATTACH]: { safe: false, run: async (args, ctx) => {
+    const input = taskToolArgs.ATTACH.strict().parse(args);
+    const { api, caller, active } = taskCaller(ctx);
+    return api.attach(caller, input.taskId, input, input.content, active);
+  } },
+  [A.OP.CREATE]: { safe: false, run: async (args, ctx) => {
+    const input = taskToolArgs.CREATE.strict().parse(args);
+    const { api, caller, active } = taskCaller(ctx);
+    return api.create(caller, input.taskId, input.branch, input.content, input.notes ?? [], active);
+  } },
+  [A.OP.MERGE]: { safe: false, run: async (args, ctx) => {
+    const { taskId, delegationId } = taskToolArgs.MERGE.strict().parse(args);
+    const { api, caller, active } = taskCaller(ctx); return api.integrate(caller, taskId, delegationId, 'merge', active);
+  } },
+  [A.OP.CLOSE]: { safe: false, run: async (args, ctx) => {
+    const { taskId, delegationId } = taskToolArgs.CLOSE.strict().parse(args);
+    const { api, caller, active } = taskCaller(ctx); return api.integrate(caller, taskId, delegationId, 'close', active);
+  } },
   [D.OP.SELECT]: { safe: false, run: async (args, ctx) => {
     exactDelegationArgs(args, []); return selectDelegationTarget(ctx);
   } },
@@ -180,6 +214,11 @@ const REGISTRY: Record<string, AppToolDef> = {
     exactDelegationArgs(args, ['delegationId', 'content']); const r = requireDelegationRuntime();
     return r.service.send(r.caller(ctx), delegationText(args.delegationId), delegationText(args.content));
   } },
+  [D.OP.CANCEL]: { safe: false, run: async (args, ctx) => {
+    exactDelegationArgs(args, ['delegationId', 'workId']);
+    const r = requireDelegationRuntime();
+    return r.service.cancelWork(r.caller(ctx), delegationText(args.delegationId), delegationText(args.workId));
+  } },
   [D.OP.STATUS]: { safe: true, run: async (args, ctx) => {
     exactDelegationArgs(args, ['delegationId']); const r = requireDelegationRuntime();
     return r.service.status(r.caller(ctx), args.delegationId === undefined ? undefined : delegationText(args.delegationId));
@@ -188,9 +227,22 @@ const REGISTRY: Record<string, AppToolDef> = {
     exactDelegationArgs(args, ['delegationId', 'content']); const r = requireDelegationRuntime();
     r.service.progress(r.caller(ctx), delegationText(args.delegationId), delegationText(args.content)); return { updated: true };
   } },
+  [D.OP.LIST]: { safe: true, run: async (args, ctx) => {
+    exactDelegationArgs(args, ['readyOnly']); const r = requireDelegationRuntime();
+    if (args.readyOnly !== undefined && typeof args.readyOnly !== 'boolean') throw new Error('Invalid readyOnly');
+    return r.service.listReports(r.caller(ctx), args.readyOnly === true);
+  } },
+  [D.OP.GET]: { safe: true, run: async (args, ctx) => {
+    exactDelegationArgs(args, ['reportId']); const r = requireDelegationRuntime();
+    return r.service.getReport(r.caller(ctx), delegationText(args.reportId));
+  } },
+  [D.OP.CONSUME]: { safe: false, run: async (args, ctx) => {
+    exactDelegationArgs(args, ['reportId']); const r = requireDelegationRuntime();
+    return r.service.consumeReport(r.caller(ctx), delegationText(args.reportId));
+  } },
   [D.OP.RESULT]: { safe: false, run: async (args, ctx) => {
-    exactDelegationArgs(args, ['delegationId', 'content']); const r = requireDelegationRuntime();
-    r.service.submit(r.caller(ctx), delegationText(args.delegationId), delegationText(args.content)); return { submitted: true };
+    exactDelegationArgs(args, ['delegationId', 'content', 'workId']); const r = requireDelegationRuntime();
+    r.service.submit(r.caller(ctx), delegationText(args.delegationId), delegationText(args.content), args.workId === undefined ? undefined : delegationText(args.workId)); return { submitted: true };
   } },
   // Internal bootstrap only: intentionally absent from model-facing tool specs.
   [SHELF_MCP.AUTHORIZE]: {
@@ -392,13 +444,16 @@ const REGISTRY: Record<string, AppToolDef> = {
         ...(branch ? { branch } : {}),
         notePaths,
         ...(agent ? { agent } : {}),
-        message: 'Opened the New Worktree dialog. The user must review and press Create.',
+        message: 'The user must confirm Create. When Autopilot is selected, Shelf delivers the selected notes once to the ready child. Stay in the parent to coordinate other tasks; do not send a duplicate first task.',
       };
     },
   },
   [M.OP]: {
     safe: false,
     run: async (args, ctx) => {
+      if (ctx.projectId && ctx.agentViewId && requireDelegationRuntime().service.isAutopilotWorker({
+        projectId: ctx.projectId, agentViewId: ctx.agentViewId,
+      })) throw new Error('This worker is managed by Autopilot. Ask the parent to merge under its Autopilot permissions. Merge using the Shelf UI is also available.');
       const result = await mergeWorktreeProject(ctx.projectId, typeof args.targetBranch === 'string' ? args.targetBranch : '', ctx.isActive);
       if (result.outcome !== M.OUTCOME.MERGED) throw new WorktreeMergeFailure(result);
       return result;

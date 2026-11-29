@@ -224,7 +224,16 @@ interface ShelfApi {
     onActiveError: (callback: (reason: string) => void) => () => void;
     onStream: (callback: (chunk: import('../shared/types').PmStreamChunk) => void) => () => void;
   };
+  autopilot: {
+    current(): Promise<import('../shared/autopilot').AutopilotSnapshot>;
+    control(action: import('../shared/autopilot').TaskControl): Promise<void>;
+    startup(id: string, text: string, notes: string[]): Promise<void>;
+    settle(id: string, error?: string): Promise<void>;
+    onUpdate(cb: (snapshot: import('../shared/autopilot').AutopilotSnapshot) => void): () => void;
+    onWorker(kind: 'open' | 'remove', cb: (request: import('../shared/autopilot').DesktopWorkerRequest) => void): () => void;
+  };
   delegation: {
+    handoff(request: import('../shared/agent-delegation').WorktreeHandoff): Promise<void>;
     current(): Promise<import('../shared/agent-delegation').DelegationSnapshot[]>;
     action(payload: import('../shared/agent-delegation').DelegationUiAction): Promise<{ ok: boolean; error?: string; data?: unknown }>;
     resolve(requestId: string, target: import('../shared/agent-delegation').AgentViewRef | null): Promise<{ ok: boolean; error?: string }>;

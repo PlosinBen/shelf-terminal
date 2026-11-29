@@ -6,3 +6,10 @@ export const QUEUE_CANCEL = {
 } as const;
 export type QueueCancelStatus = typeof QUEUE_CANCEL.STATUS[keyof typeof QUEUE_CANCEL.STATUS];
 export interface QueueCancelResult { status: QueueCancelStatus }
+
+export const WORK_INTERRUPT = {
+  REQUEST: 'interrupt_work', RESPONSE: 'interrupt_work_result',
+  STATUS: { REQUESTED: 'interrupt_requested', NOT_RUNNING: 'not_running' },
+  TIMEOUT_MS: 10_000,
+} as const;
+export interface WorkInterruptResult { status: typeof WORK_INTERRUPT.STATUS[keyof typeof WORK_INTERRUPT.STATUS] }

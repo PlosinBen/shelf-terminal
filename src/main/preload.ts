@@ -1,7 +1,8 @@
+import type { AutopilotSnapshot, DesktopWorkerRequest, TaskControl } from '@shared/autopilot';
 import { contextBridge, ipcRenderer } from 'electron';
 import type { WorktreeStartupOptions, WorktreeCreateProposal } from '@shared/worktree-child-config';
 import { IPC } from '@shared/ipc-channels';
-import { DELEGATION } from '@shared/agent-delegation';
+import { AUTOPILOT_IPC, DELEGATION } from '@shared/agent-delegation';
 import { LINK_OPEN, type LinkOpenInput } from '@shared/link-open-intent';
 import type { BoardRecord } from '@shared/agent-message-board';
 
@@ -337,7 +338,23 @@ contextBridge.exposeInMainWorld('shelfApi', {
       return () => ipcRenderer.removeListener(IPC.PM_STREAM, listener);
     },
   },
+  autopilot: {
+    current: () => ipcRenderer.invoke(AUTOPILOT_IPC.CURRENT),
+    control: (action: TaskControl) => ipcRenderer.invoke(AUTOPILOT_IPC.CONTROL, action),
+    startup: (id: string, text: string, notes: string[]) => ipcRenderer.invoke(AUTOPILOT_IPC.STARTUP, id, text, notes),
+    settle: (id: string, error?: string) => ipcRenderer.invoke(AUTOPILOT_IPC.SETTLE, id, error),
+    onUpdate: (cb: (snapshot: AutopilotSnapshot) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, snapshot: AutopilotSnapshot) => cb(snapshot);
+      ipcRenderer.on(AUTOPILOT_IPC.UPDATE, listener); return () => ipcRenderer.removeListener(AUTOPILOT_IPC.UPDATE, listener);
+    },
+    onWorker: (kind: 'open' | 'remove', cb: (request: DesktopWorkerRequest) => void) => {
+      const channel = kind === 'open' ? AUTOPILOT_IPC.OPEN : AUTOPILOT_IPC.REMOVE;
+      const listener = (_event: Electron.IpcRendererEvent, request: DesktopWorkerRequest) => cb(request);
+      ipcRenderer.on(channel, listener); return () => ipcRenderer.removeListener(channel, listener);
+    },
+  },
   delegation: {
+    handoff: (request: import('../shared/agent-delegation').WorktreeHandoff) => ipcRenderer.invoke(DELEGATION.IPC.CREATE, request),
     current: () => ipcRenderer.invoke(DELEGATION.IPC.CURRENT),
     action: (payload: import('../shared/agent-delegation').DelegationUiAction) => ipcRenderer.invoke(DELEGATION.IPC.ACTION, payload),
     resolve: (requestId: string, target: import('../shared/agent-delegation').AgentViewRef | null) => ipcRenderer.invoke(DELEGATION.IPC.RESOLVE, { requestId, target }),

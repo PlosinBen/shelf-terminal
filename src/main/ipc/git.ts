@@ -1,7 +1,7 @@
 import { ipcMain } from 'electron';
 import { sameProjectTarget } from '@shared/project-target';
 import { getProjectsRepository } from '../projects/repository-provider';
-import { normalizeWorktreeStartup, type WorktreeStartupOptions } from '@shared/worktree-child-config';
+import { addGitWorktree } from '../worktree/add';
 import { IPC } from '@shared/ipc-channels';
 import { createConnector } from '../connector';
 import { migrateFeatureNotes, restoreFeatureNotes } from '../worktree/note-migration';
@@ -10,7 +10,7 @@ import { checkBranchMerged } from '../worktree/branch-merged';
 import { mergeBackWithLock } from '../worktree/merge-service';
 import { shellSingleQuote } from '../connector/file-utils';
 import type {
-  Connection, GitBranchInfo, MigrateNoteResult, WorktreeAddResult, WorktreeRemoveResult,
+  Connection, GitBranchInfo, MigrateNoteResult, WorktreeRemoveResult,
   DeleteBranchResult, FinishMergeBackResult, FeatureNoteListResult, BranchMergedInfo,
 } from '@shared/types';
 
@@ -68,38 +68,7 @@ export function registerGitHandlers(): void {
     }
   });
 
-  ipcMain.handle(
-    IPC.GIT_WORKTREE_ADD,
-    async (_event, payload: { connection: Connection; cwd: string; branch: string; newBranch: boolean; startup?: WorktreeStartupOptions }): Promise<WorktreeAddResult> => {
-      try {
-        normalizeWorktreeStartup(payload.startup, import.meta.env.DEV);
-        const connector = createConnector(payload.connection);
-        const parentDir = payload.cwd.replace(/\/+$/, '').replace(/[^/]+$/, '').replace(/\/+$/, '');
-        const dirName = `${payload.cwd.replace(/\/+$/, '').split('/').pop()}-${payload.branch.replace(/\//g, '-')}`;
-        const worktreePath = `${parentDir}/${dirName}`;
-
-        // Capture the parent's checked-out branch BEFORE creating the worktree —
-        // this is the objective divergence point ("从哪里切出去就合并回哪里") that
-        // `finish` later uses as its fixed ff merge-back target. Detached HEAD →
-        // empty string (finish will fail-loud on merge-back rather than guess).
-        const headResult = await connector
-          .exec(payload.cwd, 'git rev-parse --abbrev-ref HEAD 2>/dev/null')
-          .catch(() => ({ stdout: '', stderr: '' }));
-        const rawHead = headResult.stdout.trim();
-        const baseBranch = rawHead && rawHead !== 'HEAD' ? rawHead : undefined;
-
-        const branchFlag = payload.newBranch ? '-b' : '';
-        const cmd = branchFlag
-          ? `git worktree add ${branchFlag} ${JSON.stringify(payload.branch)} ${JSON.stringify(worktreePath)}`
-          : `git worktree add ${JSON.stringify(worktreePath)} ${JSON.stringify(payload.branch)}`;
-
-        await connector.exec(payload.cwd, cmd);
-        return { ok: true, path: worktreePath, baseBranch };
-      } catch (err: any) {
-        return { ok: false, error: err?.message ?? String(err) };
-      }
-    },
-  );
+  ipcMain.handle(IPC.GIT_WORKTREE_ADD, (_event, payload: Parameters<typeof addGitWorktree>[0]) => addGitWorktree(payload));
 
   ipcMain.handle(
     IPC.GIT_WORKTREE_REMOVE,

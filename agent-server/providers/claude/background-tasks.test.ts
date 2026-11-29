@@ -377,6 +377,21 @@ describe('claude detached-loop background tasks', () => {
     expect(sent.filter((m) => m.type === 'status' && (m as any).state === 'idle')).toHaveLength(1);
   });
 
+  it('targets the assigned foreground frame and refuses to interrupt it again after completion', async () => {
+    const { it, release } = controllableQuery([INIT, FG_REPLY], [FG_RESULT]);
+    it.interrupt = vi.fn(async () => release());
+    sdkQueryMock.mockImplementation(() => it);
+    const backend = createClaudeBackend();
+    disposer = () => backend.dispose();
+    let interrupt!: () => Promise<void>;
+    const turn = backend.query({ prompt: 'work', cwd: '/tmp', bindWorkInterrupt: cb => { interrupt = cb; } }, () => {});
+    await flush();
+    await interrupt();
+    await turn;
+    await expect(interrupt()).rejects.toThrow('no longer interruptible');
+    expect(it.interrupt).toHaveBeenCalledOnce();
+  });
+
   it('stop() force-ends the active turn even when interrupt() is a no-op (ESC escape guarantee)', async () => {
     // The turn streams INIT + a reply, then the SDK generator suspends with NO
     // result (mimics a wedged turn). query() would hang forever. ESC → stop()

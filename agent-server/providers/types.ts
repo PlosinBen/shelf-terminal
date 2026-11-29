@@ -3,7 +3,7 @@ import { SKILL_INVOCATION, type SkillInvocation, type SkillValidationRequest } f
 import type { AgentDiff } from '@shared/agent-diff';
 import type { AgentInitRecovery } from '@shared/agent-init-recovery';
 import { CONFIG_CONTROL, type ConfigControlUpdate } from '@shared/agent-config-control';
-import { QUEUE_CANCEL, type QueueCancelResult } from '@shared/agent-queue-cancel';
+import { QUEUE_CANCEL, WORK_INTERRUPT, type QueueCancelResult, type WorkInterruptResult } from '@shared/agent-queue-cancel';
 import { SHELF_MCP, type ShelfMcpStatus } from '@shared/shelf-mcp';
 export type StatusSegmentSeverity = 'normal' | 'info' | 'warning' | 'critical';
 
@@ -106,6 +106,7 @@ export type OutgoingMessage = WireEnvelope & (
   /** RPC response: provider confirmed that the requested active execution stopped. */
   | { type: 'stop_result'; requestId: string; ok: boolean; error?: string }
   | ({ type: typeof QUEUE_CANCEL.RESPONSE; requestId: string; clientMsgId: string } & QueueCancelResult)
+  | ({ type: typeof WORK_INTERRUPT.RESPONSE; requestId: string; clientMsgId: string } & (WorkInterruptResult | { error: string }))
   /** RPC response: full output of a background task (read from its remote
    *  output_file). One-shot, matched by requestId. See background-tasks#2. */
   | { type: 'task_output'; requestId: string; content?: string; error?: string }
@@ -291,6 +292,7 @@ export type OutgoingMessage = WireEnvelope & (
 export type SendFn = (msg: OutgoingMessage) => void;
 
 export interface QueryInput {
+  bindWorkInterrupt?: import('../send-queue').BindWorkInterrupt;
   invocation?: SkillInvocation;
   /** Shelf-owned message stays intact; prompt is the provider's dispatch input. */
   inputMessage?: import('@shared/agent-input').AgentInputMessage;
