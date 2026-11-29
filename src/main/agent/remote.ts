@@ -1,4 +1,6 @@
 import { BOARD_OP } from '@shared/agent-message-board';
+import { ANTIGRAVITY, antigravitySupported } from '@shared/antigravity';
+import { antigravityRoot } from '../../../agent-server/providers/antigravity/runtime';
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
 import { readAgentExecution } from '@shared/agent-execution';
 import { SKILL_INVOCATION as SI, SKILL_COMMAND_ERROR as SCE, validSkillValidationRequest } from '@shared/skill-invocation';
@@ -25,6 +27,7 @@ import { createDispatcherConnection, type DispatcherConnection, type DispatcherP
 import { getAppInstanceId } from '../app-instance-id';
 import {
   AGENT_PROVIDERS,
+  ANTIGRAVITY_PROVIDER,
   AGENT_RUNTIME_KIND,
   CLAUDE_PROVIDER,
   COPILOT_PROVIDER,
@@ -52,7 +55,7 @@ import {
   TARGET_PROBE_CMD,
 } from './runtime-target';
 import { CLAUDE_SDK_VERSION, COPILOT_CLI_VERSION, CODEX_CLI_VERSION } from './agent-runtime-versions';
-import { ensureNodeCached, ensureClaudeCached, ensureCopilotCached, ensureCodexNativeCached } from './runtime-cache';
+import { ensureNodeCached, ensureClaudeCached, ensureCopilotCached, ensureCodexNativeCached, ensureAntigravityCached } from './runtime-cache';
 import {
   deployRoot,
   agentServerDir,
@@ -878,6 +881,10 @@ export function spawnLocalNode(nodeBin: string, args: string[], cwd: string, pro
 }
 
 async function deployAgentServer(connection: Connection, provider: AgentProvider): Promise<DeployResult> {
+  if (provider === ANTIGRAVITY_PROVIDER) {
+    if (connection.type !== 'local' || !antigravitySupported(process.platform, process.arch)) throw new Error(ANTIGRAVITY.platformError);
+    if (process.env.SHELF_TEST_MODE !== '1') await ensureAntigravityCached(antigravityRoot(getAppInstanceId()));
+  }
   // local: run on Electron's embedded Node (see localNodeExec) — no system-node
   // dependency, version pinned to Electron. Local skills go through
   // projectSkillsLocal (agent/index.ts), not here.

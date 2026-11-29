@@ -3,7 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AUTOPILOT, developmentGrants, type TaskControl } from '@shared/autopilot';
-import { CLAUDE_PROVIDER } from '@shared/agent-providers';
+import { ANTIGRAVITY_PROVIDER, CLAUDE_PROVIDER } from '@shared/agent-providers';
+import { ANTIGRAVITY } from '@shared/antigravity';
 import { type DelegationView } from '@shared/agent-delegation';
 import { createDelegationService } from './delegation';
 
@@ -44,6 +45,35 @@ function setup(views = () => [parent, worker]) {
   const service = createDelegationService({ views, deliver, changed: () => {}, mintId: () => crypto.randomUUID() });
   const runtime = createAutopilot({ views, input, service, window: () => null });
   return { runtime, input, deliver, service };
+}
+
+for (const route of ['no task / legacy start adapter', 'task with one-off consent', 'task with attach grant'] as const) {
+  for (const role of ['parent', 'worker'] as const) {
+    it(`rejects an interactive-only ${role} through ${route}`, async () => {
+      const caller = { ...parent }, target = { ...worker };
+      const seed = { ...worker, projectId: 'seed', agentViewId: 'seed-view', tabId: 'seed-tab' };
+      const seedProject = { ...child, id: seed.projectId, defaultTabs: [{ kind: 'agent', sessionId: seed.agentViewId }],
+        agentViews: { [seed.agentViewId]: { provider: CLAUDE_PROVIDER } } };
+      mocks.get.mockImplementation(id => id === project.id ? project : id === seed.projectId ? seedProject : child);
+      const { runtime, service, deliver } = setup(() => [caller, target, seed]);
+      let taskId: string | undefined;
+      if (route !== 'no task / legacy start adapter') {
+        await runtime.handoff({ parent: caller, childProjectId: seed.projectId, notePaths: ['notes/A.md'], startupText: null,
+          grants: { ...developmentGrants(), attach: route === 'task with attach grant' } });
+        taskId = runtime.list(caller).tasks[0].id;
+      }
+      // Even valid consent obtained while both providers were eligible cannot
+      // override a provider change before attachment. START uses this no-task path.
+      if (route !== 'task with attach grant') service.select(caller, target);
+      (role === 'parent' ? caller : target).provider = ANTIGRAVITY_PROVIDER;
+      const before = runtime.list(caller).tasks;
+      await expect(runtime.attach(caller, taskId, target, 'Must not dispatch', () => true))
+        .rejects.toThrow(role === 'parent' ? ANTIGRAVITY.inputError : 'Worker is outside this project');
+      expect(runtime.list(caller).tasks).toEqual(before);
+      expect(service.snapshots().some(entry => entry.spike.agentViewId === target.agentViewId)).toBe(false);
+      expect(deliver).not.toHaveBeenCalled();
+    });
+  }
 }
 
 it('starts a selected worker as Autopilot without a task or global attach grant', async () => {

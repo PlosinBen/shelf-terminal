@@ -282,6 +282,7 @@ test.describe('user-initiated worktree create', () => {
 
   test('startup tabs override replaces the inherited list with the selected Agent and Terminal', async () => {
     const dialog = await openNewWorktreeDialog(page);
+    await expect(dialog.locator('.worktree-startup-tabs-override option[value="antigravity"]')).toHaveCount(0);
     await dialog.locator('.worktree-startup-tabs-override').selectOption(CODEX_PROVIDER);
     await dialog.locator('.worktree-input').fill('feature/codex-startup');
     await dialog.locator('.conn-btn-next').click();

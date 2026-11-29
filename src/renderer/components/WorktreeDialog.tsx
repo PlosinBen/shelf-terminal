@@ -12,7 +12,7 @@ import { normalizeWorktreeStartup, resolveWorktreeAgentSource, WORKTREE_AGENT_SO
 import { normalizeWorktreePrefillNotePaths } from '../worktree-prefill';
 import type { AgentProvider, FeatureNoteInfo } from '@shared/types';
 import type { Project } from '@shared/projects';
-import { visibleAgentProviderEntries } from '@shared/agent-providers';
+import { visibleAgentProviderEntries, isInteractiveOnlyProvider } from '@shared/agent-providers';
 
 function featureNoteFilename(path: string): string {
   return path.split('/').pop() ?? path;
@@ -437,7 +437,7 @@ export function WorktreeDialog() {
               disabled={creating}
             >
               <option value="">None</option>
-              {visibleAgentProviderEntries(import.meta.env.DEV).map(([id, meta]) => (
+              {visibleAgentProviderEntries(import.meta.env.DEV).filter(([id]) => !isInteractiveOnlyProvider(id)).map(([id, meta]) => (
                 <option key={id} value={id}>{meta.label}</option>
               ))}
             </select>

@@ -6,6 +6,7 @@ export const CLAUDE_PROVIDER = 'claude';
 export const COPILOT_PROVIDER = 'copilot';
 export const CODEX_PROVIDER = 'codex';
 export const FAKE_PROVIDER = 'fake';
+export const ANTIGRAVITY_PROVIDER = 'antigravity';
 
 export const CLAUDE_PROVIDER_LABEL = 'Claude';
 export const COPILOT_PROVIDER_LABEL = 'Copilot';
@@ -59,10 +60,20 @@ export const AGENT_PROVIDERS = {
     visibility: AGENT_PROVIDER_VISIBILITY.INTERNAL,
     bin: null,
   },
+  [ANTIGRAVITY_PROVIDER]: {
+    label: 'Antigravity',
+    visibility: AGENT_PROVIDER_VISIBILITY.PRODUCT,
+    bin: null,
+  },
 } as const satisfies Record<string, AgentProviderMeta>;
 
 export type AgentProvider = keyof typeof AGENT_PROVIDERS;
 export type AgentProviderEntry = [AgentProvider, AgentProviderMeta];
+
+/** Consumer OAuth is restricted to the user's interactive tab. */
+export function isInteractiveOnlyProvider(provider: string): boolean {
+  return provider === ANTIGRAVITY_PROVIDER;
+}
 
 export const AGENT_CUSTOM_MODEL_PROVIDERS = [CLAUDE_PROVIDER] as const;
 export type AgentCustomModelProvider = (typeof AGENT_CUSTOM_MODEL_PROVIDERS)[number];

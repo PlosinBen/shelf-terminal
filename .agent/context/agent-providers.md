@@ -708,3 +708,27 @@ Fresh capabilities probe 若建立 `session/new`，立刻透過 session-scoped `
 ## agent-providers#60 — Copilot ACP 的 MCP server 總覽無法驗證個別工具可見性 · [Gotcha]
 
 Copilot CLI 1.0.114 透過 ACP 收到完整的 `/mcp show <server>` 時，只回傳 server 總覽。直接透過 ACP 接上提供已知工具的測試 server，分別送出 `/mcp`、指定該 server 與指定不存在的 server，三次得到相同清單。`connected` 表示 CLI 回報 server 已連線；判斷個別工具是否可用，需要對照 MCP 的 `tools/list`、模型的工具搜尋結果與實際呼叫。這項顯示限制無法解釋對話恢復後工具搜尋為空的原因。
+
+<a id="agent-providers61"></a>
+
+## agent-providers#61 — Antigravity 僅接受人工分頁輸入與 personal OAuth · [Decision]
+
+**Decision**：獨立 `antigravity` provider 共用 ACP connection、session、translation、permission；不套用 Copilot completion diagnostics 或 account quota。Main 的 renderer IPC 入口授予 `interactive` 提交標記，提交與 dispatch 前檢查 provider；內部程式即使標成 `agent-view` 仍被拒絕。Delegation 候選、Autopilot 綁定／恢復及 worktree startup 也排除這個 provider。Adapter 再拒絕非 agent-view 與 app skill invocation；沒有接入 Shelf MCP 或 app skills。
+
+**Runtime**：初版僅 local macOS Apple Silicon。沿用 runtime-cache 下載與 atomic write；官方 CLI 1.5.20 archive 的 SHA-512、單一 regular entry 與 binary SHA-256 都須符合 pinned 契約。Binary 放在 `~/.shelf/apps/<appId>/antigravity/runtime/<version>/agy`，啟動前再驗證；沒有 PATH fallback、installer、shell profile 或既有 App 替換。專用 gemini、app-data、log 路徑由 ACP flags 傳入，環境 allowlist 排除 API／ADC／Cloud 設定。Shelf 只寫自己的 personal 設定與無憑證的登入選擇 marker；官方 CLI 自行管理 credential store，Shelf 不讀取或複製 keyring。
+
+**Auth lifecycle**：initialize 不建 session。第一次由登入頁按 Log in 才送 `authenticate({methodId:'oauth-personal'})`；未宣告此方法、失敗、取消或 timeout 都不選其他方法。成功只授權當前 connection；post-login refresh 保留它。新程序依保存的使用者選擇重新指定相同方法，由官方 CLI 決定沿用登入或開啟瀏覽器，不要求每次強制登出登入。首次人工訊息才 new／resume／load；恢復失敗不默默換新對話。
+
+**Preferences**：capability 初始化保存 intent；取得 new／resume／load 的 session snapshot 後，首個 prompt 前驗證全部 saved model／effort／nativeMode，逐項套用並確認完整結果。Config option 依 setter 回傳的權威 snapshot 確認；native mode 必須有匹配的 current_mode_update，空 RPC success 不代表完成。不存在的選項／未支援 preference 明確阻擋 prompt，並提供 saved-pref recovery；失敗時可顯示可用選項，但 confirmedPrefs={} 防止 renderer 把預設值覆寫成使用者意圖。既有狀態列 config control 只在 idle 執行；未確認 mutation 由既有 queue barrier 阻擋。
+
+**Ownership and stop**：backend 綁定單一 appId，拒絕另一 appId 共用 profile。Opening 必須完成 initialize；close 使舊 opening 失效。所有 async auth／session／config 接續與事件處理核對所屬 connection，登入另核對 generation；舊操作的 timeout／cleanup 不能關閉新連線。僅尚未建立 session 的成功 post-login refresh 保留連線；既有 session 的 reconnect 退休舊連線並保留恢復 ID。Prompt 停止須回傳 cancelled，end_turn／refusal／timeout 不能當確認成功。停止後關閉舊連線、隔離遲到輸出，下一回合用同一 ID resume／load；無法恢復就失敗，不改 new。這不證明真實 CLI 的背景工具已全部停止；仍須真人驗證。
+
+登入頁明示 local macOS Apple Silicon 與未連接 Shelf MCP／app skills；不增加 Create model picker。
+
+回合內收到的權威 config/mode 更新同時更新待恢復偏好，避免 renderer 已保存 native command 的新選擇、下一回合卻重套舊值。子程序 exit 的同步 abort 也會在新 connect/query 前退休舊 state，不依賴稍後才執行的 closed callback。
+
+Model 可決定 effort 選項：new／restore 與 configure 共用 model → effort → nativeMode 順序。先驗 model，setter 確認後以其完整 snapshot 驗 effort，再驗 mode；最後檢查整組選項與有效值。不能以舊 model 的 effort 清單預先拒絕目標組合。尚未發 setter 的無效設定可回 rejected；一旦嘗試 mutation，後續不支援或未確認仍是 uncertain，不降級、不放行 prompt。此順序以動態 ACP fixture 驗證，官方帳號的實際選項與依賴仍待真人驗收。
+
+**Evidence boundary**：官方 pinned CLI 的 version/help、isolated initialize 已實測；flags 被接受不等於完整 auth/session profile 隔離。ACP auth 方法成功與實際個人帳號、Pro 資格、overage／扣額是不同證據。協定 fixture 與 renderer E2E 不能證明真人登入或計費來源；真人 authenticate、session、prompt、帳號選擇與計費仍須使用者操作驗證。沒有憑空呈現帳號或剩餘額度，也不宣稱避免誤計費已完成。
+
+**Sources**：[官方 ACP](https://antigravity.google/docs/ide/extensions/acp/)、[安裝及驗證](https://antigravity.google/docs/install/)、[darwin arm64 manifest](https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json)。Pinned URL／hash 見 `src/shared/antigravity.ts`；更新時重新核對官方 manifest 及 runtime 契約。

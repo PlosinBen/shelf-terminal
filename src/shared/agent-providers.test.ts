@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   AGENT_CUSTOM_MODEL_PROVIDERS,
+  ANTIGRAVITY_PROVIDER,
   AGENT_PROVIDERS,
   AGENT_PROVIDER_VISIBILITY,
   AGENT_RUNTIME_KIND,
@@ -28,6 +29,7 @@ describe('AGENT_PROVIDERS registry', () => {
       COPILOT_PROVIDER,
       CODEX_PROVIDER,
       FAKE_PROVIDER,
+      ANTIGRAVITY_PROVIDER,
     ]);
   });
 
@@ -42,12 +44,14 @@ describe('AGENT_PROVIDERS registry', () => {
       CLAUDE_PROVIDER,
       COPILOT_PROVIDER,
       CODEX_PROVIDER,
+      ANTIGRAVITY_PROVIDER,
     ]);
     expect(visibleAgentProviderEntries(true).map(([id]) => id)).toEqual([
       CLAUDE_PROVIDER,
       COPILOT_PROVIDER,
       CODEX_PROVIDER,
       FAKE_PROVIDER,
+      ANTIGRAVITY_PROVIDER,
     ]);
   });
 

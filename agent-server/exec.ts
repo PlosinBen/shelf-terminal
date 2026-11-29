@@ -16,7 +16,10 @@ import { createCodexBackend } from './providers/codex';
 // `copilot` is driven by the ACP backend (the native SDK backend was deleted at
 // cutover — recoverable from git history at the pre-cutover commit).
 import { createCopilotBackend } from './providers/copilot';
+import { createAntigravityBackend } from './providers/antigravity';
+import { ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
 import { createCopilotUsageTestBackend } from './providers/copilot/test-agent';
+import { createAntigravityTestBackend } from './providers/antigravity/test-agent';
 import { FAKE_TEST_ENV } from './providers/fake/test-env';
 import { createFakeBackend } from './providers/fake';
 import { deleteContext, cleanupOldContexts } from './context-store';
@@ -278,6 +281,7 @@ const shelfMcpLifecycle = createShelfMcpLifecycle({
 });
 
 const BACKEND_FACTORIES = {
+  [ANTIGRAVITY_PROVIDER]: createAntigravityBackend,
   [CLAUDE_PROVIDER]: createClaudeBackend,
   [COPILOT_PROVIDER]: () => createCopilotBackend({ getShelfMcp: shelfMcpLifecycle.getEndpoint }),
   [CODEX_PROVIDER]: () => createCodexBackend({ getShelfMcp: shelfMcpLifecycle.getEndpoint }),
@@ -289,7 +293,7 @@ const backendRegistry = createBackendRegistry(
   TEST_MODE,
   (provider) => provider === COPILOT_PROVIDER && process.env[FAKE_TEST_ENV.COPILOT_USAGE] === '1'
     ? createCopilotUsageTestBackend()
-    : createFakeBackend(provider),
+    : provider === ANTIGRAVITY_PROVIDER ? createAntigravityTestBackend() : createFakeBackend(provider),
 );
 
 function getBackend(provider: Provider): ServerBackend {

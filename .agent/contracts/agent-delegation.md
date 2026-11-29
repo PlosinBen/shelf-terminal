@@ -33,6 +33,8 @@ and `agentTabId` against live sessions. Ids are not authorization; endpoint sign
 The desktop picker lists the calling parent's own worktree Projects and saved Agent Views, including disconnected ones. A running or assigned View and a Project without a saved Agent are disabled with a reason. Selection binds the caller to that exact View. Starting a new selection clears earlier unconsumed consent. Resolve rejects targets outside the displayed scope and rechecks ownership. Start connects a disconnected target and rechecks availability and ownership. Cross-base-project attachment is rejected by every entry, including the compatibility adapters.
 Tool envelopes retain `{ok,data?,error?}` and the shared bridge error formatting.
 
+Provider eligibility is independent of consent: interactive-only providers such as Antigravity cannot be a delegation parent or worker. The shared caller/candidate guards and Autopilot binding guard also apply to no-task attachment, one-worker consent and the select/start compatibility adapters. A provider change after selection cannot turn that consent into permission for automated input. Trusted interactive input checks at dispatch remain a separate final boundary.
+
 ## Existing legacy relationship compatibility
 
 Existing manual relationships remain usable for their current process lifetime; no MCP entry creates another one. Their result slot, Collect UI, intervention, stop, close preflight and late-receipt reconciliation remain intact. They are not silently converted, terminated or persisted across restart. The low-level legacy constructor is retained for compatibility tests; production tool routing uses Autopilot. New workers always use the report queue below.
