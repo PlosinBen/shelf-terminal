@@ -71,6 +71,10 @@ input restrictions; independent stop/config/approval controls retain their seman
 Progress/result submissions remain allowed. Main renders a list; recipient card sits
 immediately above its input.
 
+In Autopilot, the expanded worker shows Intervene or End intervention at the right end
+of the provider/progress subtitle. The action is omitted for report-only or ended
+workers and disabled while the worker is waiting or an action is pending.
+
 In picker delegation, Stop deletes the relationship/unlocks without killing either Agent. Uncollected results
 require discard confirmation. Explicit View closure ends affected relationships; reopening
 does not restore them. Temporary disconnect, hibernation and provider replacement do not

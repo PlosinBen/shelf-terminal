@@ -31,14 +31,17 @@ function WorkerRow({ entry, busy, reportsOnly = false }: { entry: DelegationSnap
         aria-haspopup="dialog" disabled={busy} onClick={() => dialog.current?.showModal()}>×</button>}
     </div>
     <div className="autopilot-worker-detail" id={details} hidden={!expanded}>
-      <div className="delegation-progress"><strong>{spike.displayName}</strong>{entry.progress && ' · ' + entry.progress}</div>
+      <div className="autopilot-worker-subtitle">
+        <div className="delegation-progress"><strong>{spike.displayName}</strong>{entry.progress && ' · ' + entry.progress}</div>
+        {expanded && !reportsOnly && !ended && <button type="button" className="autopilot-intervention" disabled={waiting || busy}
+          onClick={() => act(entry.intervening ? D.ACTION.RESUME : D.ACTION.INTERVENE)}>{entry.intervening ? 'End intervention' : 'Intervene'}</button>}
+      </div>
       {!reportsOnly && delivery?.state === D.DELIVERY.UNKNOWN && <div>Work delivery unconfirmed</div>}
       {!reportsOnly && delivery?.state === D.DELIVERY.FAILED && <div role="alert">Work delivery failed{delivery.error && ': ' + delivery.error}</div>}
       {noticeError && <div role="alert">{noticeError}</div>}
       {reports.map(r => <div className="autopilot-report" key={r.reportId}>
         <span>{r.summary}</span><button className="delegation-button" disabled={busy} onClick={() => act(D.ACTION.SEND_REPORT, r.reportId)}>Send this report</button>
       </div>)}
-      {!reportsOnly && !ended && <button className="delegation-button" disabled={waiting || busy} onClick={() => act(entry.intervening ? D.ACTION.RESUME : D.ACTION.INTERVENE)}>{entry.intervening ? 'End intervention' : 'Intervene'}</button>}
     </div>
     {!reportsOnly && !ended && <dialog className="autopilot-stop-dialog" ref={dialog} aria-label={'Stop delegation for ' + name + '?'}>
       <strong>Stop delegation for {name}?</strong>

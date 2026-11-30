@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { openAgentTab, sendAgentPrompt } from './helpers';
 import { FAKE_TEST_ENV } from '../agent-server/providers/fake/test-env';
+import { DELEGATION } from '../src/shared/agent-delegation';
 
 // Real main, IPC and queue; only the model is fake. Legacy result-slot and
 // late-receipt compatibility remain covered by delegation.test.ts.
@@ -67,7 +68,8 @@ test.describe('unified Autopilot takeover', () => {
     await expect(panel().locator('.autopilot-worker')).toHaveCount(1);
     return (await page.evaluate(() => window.shelfApi.delegation.current()))[0];
   }
-  test('compatibility entry creates Autopilot with automatic reminders, pause and intervention', async () => {
+  test('compatibility entry creates Autopilot with automatic reminders, pause and intervention', async ({}, testInfo) => {
+    await page.setViewportSize({ width: 1200, height: 900 });
     const entry = await selectAndStart();
     expect(entry.autopilot).toBeDefined();
     await expect(panel().locator('.autopilot-report-count')).toHaveText('1 report');
@@ -76,7 +78,11 @@ test.describe('unified Autopilot takeover', () => {
     const state = await page.evaluate(() => window.shelfApi.autopilot.current());
     expect(state.parents[0].grants).toEqual({ attach: false, target: '', merge: false, close: false });
     expect(state.tasks[0].workers[0].delegationId).toBe(entry.id);
-    await panel().locator('.autopilot-worker-toggle').click();
+    const toggle = panel().locator('.autopilot-worker-toggle');
+    const intervene = panel().getByRole('button', { name: 'Intervene', exact: true });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(intervene).toHaveCount(0);
+    await toggle.click();
     await expect(panel()).toContainText('EXPERIMENT RESULT A');
     await sendAgentPrompt(page, 'delegation_send:B');
     await expect(panel()).toContainText('Waiting for idle');
@@ -87,13 +93,48 @@ test.describe('unified Autopilot takeover', () => {
     await expect(panel()).toContainText('Reports paused');
     await expect(panel().locator('.autopilot-report-count')).toHaveText('2 reports');
     expect((await page.evaluate(() => window.shelfApi.delegation.current()))[0].id).toBe(entry.id);
-    await panel().getByRole('button', { name: 'Intervene', exact: true }).click();
+    await intervene.click();
     await expect(page.locator('.agent-textarea:visible')).toBeEditable();
+    const progressText = 'Reviewing ' + 'long-unbroken-path'.repeat(20);
+    await sendAgentPrompt(page, `apptool:${DELEGATION.OP.PROGRESS}:` + JSON.stringify({ delegationId: entry.id, content: progressText }));
     await main(); await sendAgentPrompt(page, 'delegation_send:C');
     await expect(page.locator('.agent-messages:visible')).toContainText('User intervention in progress');
-    await panel().getByRole('button', { name: 'End intervention' }).click();
+    const endIntervention = panel().getByRole('button', { name: 'End intervention', exact: true });
+    const subtitle = panel().locator('.autopilot-worker-subtitle');
+    const progress = subtitle.locator('.delegation-progress');
+    await expect(progress).toContainText(progressText);
+    const chromeWidth = 1200 - (await panel().boundingBox())!.width;
+    await page.setViewportSize({ width: Math.ceil(chromeWidth + 350), height: 900 });
+    const progressBox = (await progress.boundingBox())!;
+    const actionBox = (await endIntervention.boundingBox())!;
+    const subtitleBox = (await subtitle.boundingBox())!;
+    expect(progressBox.height).toBeGreaterThan(actionBox.height);
+    expect(progressBox.y).toBe(actionBox.y);
+    expect(progressBox.x + progressBox.width).toBeLessThan(actionBox.x);
+    expect(actionBox.x + actionBox.width).toBeCloseTo(subtitleBox.x + subtitleBox.width);
+    expect(await subtitle.evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(Math.ceil(subtitleBox.width));
+    expect(await progress.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await toggle.click();
+    await expect(endIntervention).toHaveCount(0);
+    await toggle.click();
+    const firstReport = panel().getByRole('button', { name: 'Send this report', exact: true }).first();
+    await firstReport.focus();
+    await page.keyboard.press('Shift+Tab');
+    await expect(endIntervention).toBeFocused();
+    await expect(endIntervention).toHaveCSS('outline-width', '2px');
+    await subtitle.screenshot({ path: testInfo.outputPath('worker-intervention-narrow.png') });
+    await page.keyboard.press('Space');
     await spike(); await expect(page.locator('.agent-textarea:visible')).toHaveAttribute('readonly', '');
-    await main(); await panel().getByRole('button', { name: 'Resume reports' }).click();
+    await main();
+    await firstReport.focus();
+    await page.keyboard.press('Shift+Tab');
+    await expect(intervene).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.sidebar-item.active')).toContainText('spike');
+    await expect(page.locator('.agent-textarea:visible')).toBeEditable();
+    await main();
+    await endIntervention.click();
+    await panel().getByRole('button', { name: 'Resume reports' }).click();
     await expect(panel().getByRole('button', { name: 'Resume reports' })).toHaveCount(0);
   });
   test('direct attach asks for one-worker consent; cancellation creates nothing; reconnect dispatches once', async () => {

@@ -6174,7 +6174,29 @@ button {
 .agent-status-dot.running { color: var(--agent-warning, #e5c07b); }
 .agent-status-dot.idle { color: var(--agent-success, #98c379); }
 .autopilot-worker-detail { padding: 3px 14px 10px calc(var(--row-inset) + var(--chevron-width) + var(--row-gap)); background: color-mix(in srgb, var(--bg) 78%, var(--surface)); }
-.autopilot-worker-detail .delegation-progress { margin-bottom: 3px; color: var(--text-muted); line-height: 1.6; }
+.autopilot-worker-subtitle {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 3px;
+}
+.autopilot-worker-subtitle .delegation-progress { min-width: 0; margin: 0; color: var(--text-muted); line-height: 1.6; overflow-wrap: anywhere; }
+.autopilot-intervention {
+  flex: none;
+  max-width: 50%;
+  min-height: 24px;
+  padding: 2px 5px;
+  border-radius: 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.autopilot-intervention:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 7%, transparent); }
+.autopilot-intervention:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.autopilot-intervention:disabled { opacity: .4; cursor: not-allowed; }
 .autopilot-report { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 5px 0; padding: 5px 9px; border-left: 2px solid var(--border); background: var(--bg); }
 .autopilot-report > span { min-width: 0; overflow-wrap: anywhere; line-height: 1.55; }
 .autopilot-panel .delegation-button { min-height: 25px; padding: 3px 9px; border-radius: 4px; font-size: 11px; font-weight: 550; line-height: 1.4; }

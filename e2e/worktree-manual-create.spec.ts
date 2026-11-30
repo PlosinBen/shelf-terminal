@@ -1067,7 +1067,7 @@ test.describe('user-initiated worktree create', () => {
   test('Autopilot rejects stacked work and interrupts only the specified assignment', async () => {
     await openAgentTab(page);
     await sendAgentPrompt(page, `worktree_create:feature/interrupt demo.md ${CLAUDE_PROVIDER}`);
-    const dialog = page.locator('.worktree-dialog');
+    const dialog = page.locator('.worktree-dialog').filter({ has: page.getByText('New Worktree', { exact: true }) });
     await dialog.getByRole('button', { name: 'Create', exact: true }).click();
     await expect(dialog).not.toBeVisible({ timeout: 30_000 });
     const card = page.locator('.autopilot-worker:visible');
