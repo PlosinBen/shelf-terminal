@@ -62,7 +62,10 @@ test.describe('unified Autopilot takeover', () => {
     await sendAgentPrompt(page, 'delegation_select');
     await expect(picker().locator('.settings-header')).toHaveText('Authorize Autopilot worker');
     await expect(picker().locator('.delegation-target')).toHaveCount(1);
-    await picker().locator('.delegation-target').click();
+    await expect(picker().getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(picker().locator('.delegation-target')).toBeFocused();
+    await page.keyboard.press('Enter');
     await expect(picker()).not.toBeVisible();
     await expect(page.locator('.agent-messages:visible')).toContainText('delegation selection');
     await sendAgentPrompt(page, 'delegation_start:' + phase);
@@ -153,7 +156,10 @@ test.describe('unified Autopilot takeover', () => {
     await main();
     const command = 'apptool:autopilot.attach:' + JSON.stringify(target);
     await sendAgentPrompt(page, command);
-    await picker().getByRole('button', { name: 'Cancel', exact: true }).click();
+    const cancel = picker().getByRole('button', { name: 'Cancel', exact: true });
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(picker()).toBeHidden();
     await expect(page.locator('.agent-messages:visible')).toContainText('"cancelled":true');
     expect((await page.evaluate(() => window.shelfApi.autopilot.current())).tasks).toEqual([]);
     await page.locator('.sidebar-item.worktree-child').click({ button: 'right' });

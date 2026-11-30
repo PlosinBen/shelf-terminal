@@ -15,6 +15,7 @@ import { ModelsSettingsTab } from './settings/ModelsSettingsTab';
 import { PmAgentSettingsTab } from './settings/PmAgentSettingsTab';
 import { ShortcutsSettingsTab } from './settings/ShortcutsSettingsTab';
 import { WebSettingsTab } from './settings/WebSettingsTab';
+import { containDialogTab, useDialogFocus } from '../utils/renderer-overlay';
 
 import {
   firstSettingsIssue, SETTINGS_FIELD_ERROR_ID, SETTINGS_TABS, SettingsIssueContext,
@@ -28,6 +29,7 @@ export function SettingsPanel() {
 
 function SettingsSession() {
   const [baseline, setBaseline] = useState<AppSettings | 'error' | null>(null);
+  const dialog = useDialogFocus('.settings-close');
   useEffect(() => {
     let open = true;
     window.shelfApi.settings.load().then(settings => {
@@ -49,10 +51,11 @@ function SettingsSession() {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [baseline]);
 
-  if (baseline && baseline !== 'error') return <SettingsEditor baseline={baseline} />;
   return (
     <div className="settings-overlay">
-      <div className="settings-panel">
+      <div className="settings-panel" role="dialog" aria-modal="true" aria-label="Settings"
+        ref={dialog} tabIndex={-1} onKeyDown={containDialogTab}>
+        {baseline && baseline !== 'error' ? <SettingsEditor baseline={baseline} /> : <>
         <div className="settings-header">
           <span>Settings</span>
           <button className="settings-close" aria-label="Close settings" title="Close settings" onClick={toggleSettings}>×</button>
@@ -60,6 +63,7 @@ function SettingsSession() {
         <div className="settings-body" role={baseline === 'error' ? 'alert' : 'status'}>
           {baseline === 'error' ? 'Could not load settings. Reopen Settings to retry.' : 'Loading settings…'}
         </div>
+        </>}
       </div>
     </div>
   );
@@ -68,6 +72,10 @@ function SettingsSession() {
 function SettingsEditor({ baseline }: { baseline: AppSettings }) {
   const [draft, setDraft] = useState(baseline);
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (document.activeElement === document.body) closeRef.current?.focus();
+  }, []);
   const [savePhase, setSavePhase] = useState<'validating' | 'saving' | null>(null);
   const [showFieldIssue, setShowFieldIssue] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -207,7 +215,7 @@ function SettingsEditor({ baseline }: { baseline: AppSettings }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !recordingAction) {
+      if (e.key === 'Escape' && !e.isComposing && !recordingAction) {
         e.preventDefault();
         e.stopPropagation();
         handleCancel();
@@ -218,21 +226,40 @@ function SettingsEditor({ baseline }: { baseline: AppSettings }) {
   }, [recordingAction, handleCancel]);
 
   return (
-    <div className="settings-overlay">
-      <div className="settings-panel">
+    <>
         <div className="settings-header">
           <span>Settings</span>
-          <button className="settings-close" aria-label="Close settings" title="Close settings" onClick={handleCancel} disabled={savePhase === 'saving'}>×</button>
+          <button ref={closeRef} className="settings-close" aria-label="Close settings" title="Close settings" onClick={handleCancel} disabled={savePhase === 'saving'}>×</button>
         </div>
         <div className="settings-layout" inert={savePhase !== null}>
-          <div className="settings-tabs">
+          <div className="settings-tabs" role="tablist" aria-label="Settings sections" aria-orientation="vertical"
+            onKeyDown={event => {
+              if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+              const tabs = Object.keys(SETTINGS_TABS) as SettingsTab[];
+              const index = tabs.indexOf(activeTab);
+              let next: number;
+              switch (event.key) {
+                case 'ArrowLeft':
+                case 'ArrowUp': next = (index + tabs.length - 1) % tabs.length; break;
+                case 'ArrowRight':
+                case 'ArrowDown': next = (index + 1) % tabs.length; break;
+                case 'Home': next = 0; break;
+                case 'End': next = tabs.length - 1; break;
+                default: return;
+              }
+              event.preventDefault();
+              setActiveTab(tabs[next]);
+              event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+            }}>
             {(Object.keys(SETTINGS_TABS) as SettingsTab[]).map(tab => (
-              <button key={tab} className={`settings-tab ${activeTab === tab ? 'active' : ''}`}
+              <button key={tab} type="button" role="tab" id={`settings-tab-${tab}`}
+                aria-selected={activeTab === tab} aria-controls="settings-tabpanel" tabIndex={activeTab === tab ? 0 : -1}
+                className={`settings-tab ${activeTab === tab ? 'active' : ''}`}
                 onClick={() => setActiveTab(tab)}>{SETTINGS_TABS[tab]}</button>
             ))}
           </div>
           <SettingsIssueContext.Provider value={fieldIssue}>
-            <div className="settings-body">
+            <div className="settings-body" role="tabpanel" id="settings-tabpanel" aria-labelledby={`settings-tab-${activeTab}`}>
               {activeTab === 'general' && (
                 <GeneralSettingsTab
                   draft={draft}
@@ -350,7 +377,6 @@ function SettingsEditor({ baseline }: { baseline: AppSettings }) {
           <button className="conn-btn conn-btn-cancel" onClick={handleCancel} disabled={savePhase === 'saving'}>Cancel</button>
           <button className="conn-btn conn-btn-next" onClick={handleSave} disabled={savePhase !== null}>Save</button>
         </div>
-      </div>
-    </div>
+    </>
   );
 }

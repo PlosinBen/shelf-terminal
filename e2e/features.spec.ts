@@ -88,14 +88,14 @@ test('settings panel opens with mod+comma', async ({ shelfApp: { page } }) => {
 
   const path = panel.getByPlaceholder('~ (home directory)');
   await path.fill('/nonexistent-shelf-settings-test/directory');
-  await panel.getByRole('button', { name: 'Model Catalog' }).click();
+  await panel.getByRole('tab', { name: 'Model Catalog' }).click();
   await expect(panel.locator('.settings-section-title')).toHaveText('Model Catalog');
   await panel.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(panel.locator('.settings-tab.active')).toHaveText('General');
   await expect(panel.locator('.settings-path-error')).toContainText(await path.inputValue());
   await expect(path).toBeFocused();
   await expect(path).toHaveAccessibleDescription(await panel.locator('.settings-path-error').innerText());
-  await panel.getByRole('button', { name: 'Agent', exact: true }).click();
+  await panel.getByRole('tab', { name: 'Agent', exact: true }).click();
   await expect(panel.locator('.settings-section-title')).toHaveText(['Display', 'History', 'Idle Sessions']);
 
   // Keybindings are on Shortcuts tab
@@ -138,7 +138,7 @@ test('General saves the default local path in the existing settings file', async
   const panel = page.locator('.settings-panel');
   const localPath = panel.getByPlaceholder('~ (home directory)');
   await localPath.fill(userDataDir);
-  await panel.getByRole('button', { name: 'Terminal', exact: true }).click();
+  await panel.getByRole('tab', { name: 'Terminal', exact: true }).click();
   await panel.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(panel).not.toBeVisible();
   const settingsFile = path.join(userDataDir, 'settings.json');
@@ -187,7 +187,7 @@ test('settings cancel discards changes', async ({ shelfApp: { page } }) => {
   const panel = page.locator('.settings-panel');
   await expect(panel).toBeVisible({ timeout: 3_000 });
 
-  await panel.getByRole('button', { name: 'Terminal', exact: true }).click();
+  await panel.getByRole('tab', { name: 'Terminal', exact: true }).click();
   // Change font size
   const fontInput = panel.locator('.settings-input[type="number"]').first();
   const originalValue = await fontInput.inputValue();
@@ -200,7 +200,7 @@ test('settings cancel discards changes', async ({ shelfApp: { page } }) => {
   // Reopen and check value is unchanged
   await page.keyboard.press(`${modifier}+,`);
   await expect(panel).toBeVisible({ timeout: 3_000 });
-  await panel.getByRole('button', { name: 'Terminal', exact: true }).click();
+  await panel.getByRole('tab', { name: 'Terminal', exact: true }).click();
   const currentValue = await panel.locator('.settings-input[type="number"]').first().inputValue();
   expect(currentValue).toBe(originalValue);
 

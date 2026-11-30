@@ -161,7 +161,7 @@ async function setDiffDisplay(page: Page, mode: 'collapsed' | 'expanded') {
   await page.keyboard.press(`${modifier}+,`);
   const settings = page.locator('.settings-panel');
   await expect(settings).toBeVisible();
-  await settings.getByRole('button', { name: 'Agent', exact: true }).click();
+  await settings.getByRole('tab', { name: 'Agent', exact: true }).click();
   await settings.locator('.settings-group').filter({ has: page.locator('.settings-label', { hasText: /^Markdown$/ }) }).locator('select').selectOption('expanded');
   await settings.locator('.settings-group').filter({ has: page.locator('.settings-label', { hasText: /^File Diff$/ }) }).locator('select').selectOption(mode);
   await settings.getByRole('button', { name: 'Save', exact: true }).click();

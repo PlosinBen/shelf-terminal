@@ -37,8 +37,10 @@ export function ShortcutsSettingsTab({ draft, recordingAction, setRecordingActio
     <>
       {(Object.keys(ACTION_LABELS) as KeybindingAction[]).map((action) => (
         <div className="settings-group" key={action}>
-          <label className="settings-label">{ACTION_LABELS[action]}</label>
+          <label className="settings-label" htmlFor={`settings-shortcut-${action}`}>{ACTION_LABELS[action]}</label>
           <button
+            id={`settings-shortcut-${action}`}
+            aria-description={recordingAction === action ? 'Press key combo' : comboToLabel(draft.keybindings[action])}
             className={`keybinding-btn ${recordingAction === action ? 'recording' : ''}`}
             onClick={() => setRecordingAction(recordingAction === action ? null : action)}
           >

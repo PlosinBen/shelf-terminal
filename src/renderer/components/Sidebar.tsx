@@ -22,6 +22,7 @@ import { TOGGLE_CONNECTED_FILTER_ACTION } from '@shared/types';
 import { computeVisibleProjectIndices } from '../project-grouping';
 import { FilterIcon, PinIcon, SearchIcon } from './icons';
 import { clampMenuPosition } from '../menu-position';
+import { isContextMenuKey, moveMenuFocus, useKeyboardMenuFocus } from '../utils/renderer-overlay';
 
 export type ProjectSearchKeyAction = 'up' | 'down' | 'activate' | 'close' | 'none';
 
@@ -117,8 +118,9 @@ export function Sidebar() {
   useLayoutEffect(() => () => resizeCleanupRef.current?.(), []);
   const sidebarWidth = resizeWidth ?? settings.sidebarWidth ?? SIDEBAR_DEFAULT_WIDTH;
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
-  const [contextMenu, setContextMenu] = useState<{ projectId: string; x: number; y: number } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{ projectId: string; x: number; y: number; trigger?: HTMLElement } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  useKeyboardMenuFocus(menuRef, contextMenu?.trigger);
   // Clamped on-screen position, measured after the menu mounts. Null until
   // measured → first paint falls back to the raw cursor position.
   const [menuPos, setMenuPos] = useState<{ left: number; top: number } | null>(null);
@@ -446,6 +448,23 @@ export function Sidebar() {
               }}
               className={`sidebar-item ${i === activeProjectIndex ? 'active' : ''} ${isDragging ? 'dragging' : ''} ${isDragOver ? 'drag-over' : ''}${isFlashing ? ' health-flash' : ''}${isWorktreeChild ? ' worktree-child' : ''}${isWorktreeUnavailable(proj) ? ' worktree-missing' : ''}${hasSiblingBelow ? ' has-sibling-below' : ''}${isSearchMatch ? ' project-search-match' : ''}${isSearchCandidate ? ' project-search-candidate' : ''}`}
               onClick={() => { setActiveProject(i); if (projectSearchOpen) closeProjectSearch(false); }}
+              tabIndex={0}
+              role="group"
+              aria-label={label}
+              onKeyDown={event => {
+                if (event.target !== event.currentTarget || event.nativeEvent.isComposing) return;
+                if (isContextMenuKey(event) && !isWorktreeUnavailable(proj)) {
+                  event.preventDefault();
+                  const trigger = event.currentTarget;
+                  const { left, bottom } = trigger.getBoundingClientRect();
+                  setActiveProject(i);
+                  if (projectSearchOpen) closeProjectSearch(false);
+                  setContextMenu({ projectId: proj.id, x: left, y: bottom, trigger });
+                } else if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  event.currentTarget.click();
+                }
+              }}
               onContextMenu={(e) => { if (isWorktreeUnavailable(proj)) { e.preventDefault(); return; } setActiveProject(i); if (projectSearchOpen) closeProjectSearch(false); handleContextMenu(e, i); }}
               draggable
               onDragStart={(e) => handleDragStart(e, i)}
@@ -493,6 +512,12 @@ export function Sidebar() {
           <div
             ref={menuRef}
             className="context-menu"
+            role="group"
+            aria-label="Project actions"
+            onKeyDown={moveMenuFocus}
+            onBlur={event => {
+              if (contextMenu.trigger && !event.currentTarget.contains(event.relatedTarget)) setContextMenu(null);
+            }}
             style={{ top: menuPos?.top ?? contextMenu.y, left: menuPos?.left ?? contextMenu.x }}
           >
             {isConnected ? (

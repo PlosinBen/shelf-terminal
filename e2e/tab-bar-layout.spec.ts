@@ -66,3 +66,24 @@ test('tab and add menus stay inside the Electron viewport', async ({ shelfApp: {
   await page.locator('.tab-add').evaluate(button => button.click());
   await expect(menu).toHaveCount(0);
 });
+
+test('keyboard opens project, tab and new tab menus and Escape returns focus', async ({ shelfApp: { page } }) => {
+  const project = page.locator('.sidebar-item').first();
+  const tab = page.locator('.tab-bar .tab').first();
+  const add = page.getByRole('button', { name: 'New tab', exact: true });
+  for (const [trigger, key, owner] of [
+    [project, 'Shift+F10', '.sidebar'],
+    [tab, 'Shift+F10', '.tab-bar'],
+    [add, 'Enter', '.tab-bar'],
+  ] as const) {
+    await trigger.focus();
+    await page.keyboard.press(key);
+    const actions = page.locator(owner).locator('.context-menu');
+    await expect(actions.locator('button:not(:disabled)').first()).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(actions.locator('button:not(:disabled)').last()).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(actions).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+  }
+});
