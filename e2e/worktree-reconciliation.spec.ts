@@ -1,4 +1,4 @@
-import { openAgentTab, sendAgentPrompt } from './helpers';
+import { openAgentTab, selectTheme, sendAgentPrompt } from './helpers';
 import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -37,6 +37,31 @@ test.describe('worktree reconciliation', () => {
   });
   test.afterEach(async () => { await app?.close().catch(() => {}); fs.rmSync(root, { recursive: true, force: true }); });
 
+  test('invalid folder overlay keeps its message and path readable across themes', async () => {
+    const [project] = await page.evaluate(() => window.shelfApi.project.getAll());
+    const missing = path.join(root, 'missing-folder');
+    await app.close();
+    fs.writeFileSync(path.join(userData, 'projects.json'), JSON.stringify([{ ...project, cwd: missing }]));
+    await launch();
+    await page.locator('.sidebar-item').getByText('Scan Base', { exact: true }).click();
+    const overlay = page.locator('.invalid-folder-overlay');
+    const folderPath = overlay.locator('.invalid-folder-path');
+    await expect(overlay.getByText('Invalid folder', { exact: true })).toBeVisible();
+    await expect(folderPath).toHaveText(missing);
+
+    for (const [theme, background, text, muted] of [
+      ['catppuccin-mocha', 'rgb(24, 24, 37)', 'rgb(205, 214, 244)', 'rgb(166, 173, 200)'],
+      ['catppuccin-latte', 'rgb(230, 233, 239)', 'rgb(76, 79, 105)', 'rgb(83, 87, 108)'],
+      ['saffron', 'rgb(235, 199, 131)', 'rgb(57, 41, 22)', 'rgb(92, 68, 38)'],
+    ]) {
+      await selectTheme(page, theme);
+      await expect(overlay).toHaveCSS('background-color', background);
+      await expect(overlay).toHaveCSS('color', text);
+      await expect(folderPath).toHaveCSS('color', muted);
+      await expect(folderPath).toHaveCSS('opacity', '1');
+    }
+  });
+
   test('parent removal confirms children, removes the whole group and preserves Git worktrees', async () => {
     await connectMain();
     await expect(rows()).toHaveCount(1);
@@ -71,7 +96,7 @@ test.describe('worktree reconciliation', () => {
       await page.locator('.context-menu-item', { hasText: /^Remove$/ }).click();
     };
     await remove();
-    const dialog = page.locator('.worktree-dialog');
+    const dialog = page.locator('.worktree-dialog:visible');
     await expect(dialog).toContainText('external');
     await expect(dialog).toContainText(registeredChild.cwd);
     await expect(dialog).toContainText('conversation history');
@@ -213,6 +238,7 @@ test.describe('worktree reconciliation', () => {
   });
 
   test('discovers external worktrees without focus, tabs or inherited sessions; persists missing and restores', async () => {
+    await selectTheme(page, 'saffron');
     await connectMain();
     await expect(rows()).toHaveCount(1);
     await expect(page.locator('.sidebar-item.active')).toContainText('Scan Base');
@@ -227,7 +253,13 @@ test.describe('worktree reconciliation', () => {
     await reconnectMain();
     await expect(rows()).toHaveClass(/worktree-missing/);
     await rows().click();
-    await expect(page.locator('.worktree-unavailable')).toBeVisible();
+    const unavailable = page.locator('.worktree-unavailable');
+    await expect(unavailable).toBeVisible();
+    await expect(unavailable).toHaveCSS('background-color', 'rgb(235, 199, 131)');
+    const missingPath = unavailable.locator('.invalid-folder-path');
+    await expect(missingPath).toHaveText(added.cwd);
+    await expect(missingPath).toHaveCSS('color', 'rgb(92, 68, 38)');
+    await expect(missingPath).toHaveCSS('opacity', '1');
     await expect(page.locator('.tab-add')).toBeDisabled();
     await expect(page.locator('.tab-add')).toHaveAttribute('title', 'Worktree checkout is missing');
     await rows().click({ button: 'right' });
@@ -269,7 +301,7 @@ test.describe('worktree reconciliation', () => {
     await page.getByRole('button', { name: 'Turn off Long-term worktree' }).click();
     await page.locator('.worktree-unavailable').getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(page.getByText('Also delete worktree files')).toHaveCount(0);
-    await page.locator('.worktree-dialog').getByRole('button', { name: 'Remove', exact: true }).click();
+    await page.locator('.worktree-dialog:visible').getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(rows()).toHaveCount(0);
     expect(git(base, 'worktree', 'list', '--porcelain')).toBe(registration);
     await reconnectMain(); await expect(rows()).toHaveCount(0);

@@ -1,4 +1,4 @@
-import { test, expect, openAgentTab, sendAgentPrompt } from './helpers';
+import { test, expect, openAgentTab, selectTheme, sendAgentPrompt } from './helpers';
 import type { Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -87,6 +87,25 @@ test('mcp: add, edit (rename), and remove a server via the MCP view', async ({ s
     .locator('.web-list-action', { hasText: 'Remove' }).click();
   await expect(page.locator('.web-settings-hint', { hasText: 'No MCP servers configured' })).toBeVisible();
 });
+
+for (const [theme, color] of [
+  ['catppuccin-mocha', 'rgb(224, 108, 117)'],
+  ['dracula', 'rgb(255, 161, 161)'],
+  ['nord', 'rgb(240, 160, 168)'],
+  ['catppuccin-latte', 'rgb(153, 33, 57)'],
+  ['saffron', 'rgb(129, 41, 28)'],
+]) {
+  test(`mcp: validation uses the error color for ${theme}`, async ({ shelfApp: { page } }) => {
+    await selectTheme(page, theme);
+    await page.locator('.right-tab-btn', { hasText: 'MCP' }).click();
+    await page.locator('.mcp-add-btn').click();
+    await page.locator('.mcp-form-row', { hasText: 'Name' }).locator('input').fill('broken');
+    await page.locator('.mcp-form-save').click();
+    const error = page.locator('.mcp-form-error');
+    await expect(error).toHaveText('Command is required for a stdio server');
+    await expect(error).toHaveCSS('color', color);
+  });
+}
 
 test('mcp: blocks the exact shelf name on add and rename while allowing shelf-tools', async ({ shelfApp: { page, userDataDir } }) => {
   await page.locator('.right-tab-btn', { hasText: 'MCP' }).click();

@@ -25,6 +25,8 @@ title: Shelf — 驗證能力與執行入口
 
 ## 能力與入口
 
+主題對比回歸以 Electron 實際操作後的 computed style 為準。`e2e/mcp.spec.ts` 驗證 Catppuccin Mocha、Dracula、Nord、Catppuccin Latte 和 Saffron 的表單錯誤色。`e2e/worktree-reconciliation.spec.ts` 在 Catppuccin Mocha、Catppuccin Latte 和 Saffron 核對無效資料夾的背景、訊息與路徑顏色，也驗證遺失 checkout 的遮罩與復原流程。淺色主題下的連線錯誤、環境變數驗證、Shelf MCP 警告、Web 錯誤、備份狀態及下載完成提示分別由 `e2e/folder-picker-connection.spec.ts`、`e2e/project-env.spec.ts`、`e2e/shelf-mcp-availability.spec.ts`、`e2e/web-tab.spec.ts`、`e2e/config-backup.spec.ts` 及 `e2e/features.spec.ts` 核對。下載完成案例透過 IPC 注入既有狀態。
+
 `npm run test:e2e -- e2e/project-creation.spec.ts` 在 Electron 以暫存目錄驗證 Folder Browser。滑鼠流程涵蓋雙擊進入子資料夾、Up 前往父資料夾、Back 回到連線步驟、選取目前目錄及取消。鍵盤流程涵蓋搜尋跳選、方向鍵、Enter、平台對應的確認提示、Esc 與 Tab 焦點循環。測試以儲存的專案路徑區分滑鼠選取目前目錄與快捷鍵選取反白項目。
 
 `npm run test:e2e -- e2e/folder-picker-connection.spec.ts` 在 Electron 從側欄開啟 Folder Picker，以 main IPC fixture 驗證滑鼠／Enter 欄位提示、SSH 認證重試、Docker 重新整理和 WSL 選擇後進入 Folder Browser。WSL fixture 在非 Windows 主機也提供 WSL 選項，控制清單的延遲、空值、拒絕、成功與過時回覆，並驗證 Back 保留選擇。Windows 的 `wsl.exe` 探測、實際發行版清單及檔案瀏覽仍需在有 WSL 的 Windows 主機上驗證。
@@ -34,6 +36,8 @@ title: Shelf — 驗證能力與執行入口
 `npm run test:e2e -- e2e/existing-ssh-project.spec.ts` 在 Electron 從側欄選單連線。測試以可控制的 SSH IPC 回覆檢查錯誤歸屬、取消重試、新 host key 確認順序及確認後連線失敗的原因。
 
 `npm run test:e2e -- e2e/notes.spec.ts e2e/skills.spec.ts e2e/right-panel-resize.spec.ts` 在 Electron 驗證 Notes 與 Skills 離開時保存最後一字、刪除空白筆記，以及與其他面板並排與獨立關閉。測試延遲 IPC 回覆、注入 Notes 寫入錯誤與 Skills 遺失回覆，並使用 Skills frontmatter 驗證失敗，核對草稿保留、重試、rename、最終磁碟內容與請求次數。
+
+`e2e/notes.spec.ts` 延遲貼圖寫入 IPC，核對 Notes 編輯器和 Quick Note 的進度、縮圖及保存後的圖片引用。Quick Note 另驗證寫入期間按 Enter 會保留草稿。
 
 同一組 Electron specs 核對六個面板初始寬度皆為 400px、實際滑鼠拖曳後關閉再開回到 400px，以及 Notes → Skills → MCP 切換時目的面板的寬度。`skills.spec.ts` 操作 400px 下的工具列並檢查水平溢出。`mcp.spec.ts` 驗證 400px 下表單無水平溢出，且可新增、編輯、驗證及取消。
 
@@ -51,6 +55,8 @@ title: Shelf — 驗證能力與執行入口
 delegation.test.ts 將 server send queue 的 snapshot 接到 main 的 running 投影，驗證兩個 execution 計數皆為零但仍有 queued 訊息時，經過 20 秒報告仍暫緩；移除訊息後須再等完整 10 秒。Autopilot 報告的連續 idle 計時、手動暫停優先序與關閉清理見 delegation.test.ts。agent-delegation.spec.ts 涵蓋主程序自動恢復與面板操作，也透過 fake provider 的 capabilities 更新驗證收合中的 parent 標題顯示已確認的 child model。worktree-manual-create.spec.ts 涵蓋無詳情時直接介入、長分支名稱在窄版截斷、指定報告送達及最後一份詳情消失時移除展開按鈕。
 
 Agent composer 的 Electron 行為由 `e2e/agent-flows.spec.ts` 覆蓋，包括 Send／Stop 滑鼠及鍵盤操作、Enter 排隊、Shift+Enter 換行、保留草稿、訊息列表焦點、split／隱藏 pane 隔離、重複 Escape，以及選單、對話框與預覽的 Escape 優先序。`e2e/agent-init-gate.spec.ts` 另驗證初始化期間訊息列表的 Esc 不會進入停止手勢、斷線及重連期間 Send 停用、恢復後只有附件即可啟用 Send，以及從按鈕送出保留的草稿和附件。
+
+`e2e/agent-flows.spec.ts` 延遲 Notes 的 Send to Chat 圖片上傳，核對 composer 進度、Send 停用、縮圖及送出後保存的附件。附件案例驗證圖片解碼、長路徑移除鍵的可及名稱及滑鼠和鍵盤操作。這些案例使用獨立專案路徑，避免其他 Electron 例項的上傳檔清理影響附件驗證。StatusBar 案例在 280px pane 驗證 Tab、picker 開關與 Clear History，並經 capability IPC 提供空模型清單，核對可見及可及的停用原因。
 
 `e2e/agent-flows.spec.ts` 的 streaming 案例使用 Electron 原生捲軸拖曳／軌道點擊、PageUp／End 和 wheel，透過 bridge 注入訊息 chunk。案例核對閱讀位置、文字選取、切頁和 composer 焦點，並確認 Jump to latest 恢復跟隨、後續 chunk 即時到底，以及外層 viewport 維持原位。
 

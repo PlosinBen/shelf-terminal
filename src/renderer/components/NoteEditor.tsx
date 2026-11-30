@@ -41,6 +41,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   const [sending, setSending] = useState(false);
   const [closing, setClosing] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [stagingImages, setStagingImages] = useState(false);
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -190,7 +191,11 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
       }
     })();
     pendingPastes.current.add(paste);
-    void paste.catch(error => setSaveError(String(error))).finally(() => pendingPastes.current.delete(paste));
+    setStagingImages(true);
+    void paste.catch(error => setSaveError(String(error))).finally(() => {
+      pendingPastes.current.delete(paste);
+      setStagingImages(pendingPastes.current.size > 0);
+    });
   }, [projectId]);
 
   const removeImage = useCallback((filename: string) => {
@@ -276,7 +281,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
         <button
           className="notes-send-btn"
           onClick={handleSendToChat}
-          disabled={!hasAgentTab || sending || (body.trim() === '' && images.length === 0)}
+          disabled={!hasAgentTab || sending || stagingImages || (body.trim() === '' && images.length === 0)}
           title={hasAgentTab ? 'Send note to agent chat' : 'Open an agent tab in this project first'}
         >
           {sending ? 'Sending…' : 'Send to Chat'}
@@ -284,6 +289,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
         <button className="notes-delete-btn" onClick={onDelete} title="Delete note">Delete</button>
       </div>
       {saveError && <div className="notes-save-error" role="alert">{saveError}</div>}
+      {stagingImages && <div className="notes-image-staging" role="status">Adding images…</div>}
       <div className="notes-body" inert={closing}>
         {mode === 'edit' ? (
           <textarea

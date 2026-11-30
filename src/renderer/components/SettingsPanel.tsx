@@ -251,24 +251,31 @@ function SettingsEditor({ baseline }: { baseline: AppSettings }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {visibleAgentProviderEntries(import.meta.env.DEV).filter(([id]) => !isInteractiveOnlyProvider(id)).map(([id, meta]) => (
-                      <tr key={id}>
-                        <th scope="row">{meta.label}</th>
-                        {WORKTREE_PREF_KEYS.map(key => (
-                          <td key={key}>
-                            <input className="settings-input settings-input-wide" aria-label={meta.label + ' worker ' + key}
-                              placeholder="Provider default" value={draft.workerDefaults?.[id]?.[key] ?? ''} maxLength={512}
-                              onChange={e => {
-                                const prefs = { ...draft.workerDefaults?.[id] };
-                                const value = e.target.value.trim();
-                                if (value) prefs[key] = value;
-                                else delete prefs[key];
-                                updateDraft({ workerDefaults: { ...draft.workerDefaults, [id]: prefs } });
-                              }} />
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
+                    {visibleAgentProviderEntries(import.meta.env.DEV).map(([id, meta]) => {
+                      const limitId = isInteractiveOnlyProvider(id) ? `worker-defaults-${id}-limit` : undefined;
+                      return (
+                        <tr key={id}>
+                          <th scope="row" aria-label={meta.label}>
+                            {meta.label}
+                            {limitId && <div className="settings-hint" id={limitId}>Interactive only. Autopilot cannot apply these defaults.</div>}
+                          </th>
+                          {WORKTREE_PREF_KEYS.map(key => (
+                            <td key={key}>
+                              <input className="settings-input settings-input-wide" aria-label={meta.label + ' worker ' + key}
+                                aria-describedby={limitId}
+                                placeholder="Provider default" value={draft.workerDefaults?.[id]?.[key] ?? ''} maxLength={512}
+                                onChange={e => {
+                                  const prefs = { ...draft.workerDefaults?.[id] };
+                                  const value = e.target.value.trim();
+                                  if (value) prefs[key] = value;
+                                  else delete prefs[key];
+                                  updateDraft({ workerDefaults: { ...draft.workerDefaults, [id]: prefs } });
+                                }} />
+                            </td>
+                          ))}
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </section>

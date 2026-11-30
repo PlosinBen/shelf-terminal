@@ -41,6 +41,18 @@ async function setupProject(page: Page) {
   await page.waitForTimeout(500);
 }
 
+async function setupAttachmentProject(page: Page, userDataDir: string) {
+  const cwd = path.join(userDataDir, 'attachment-workspace');
+  fs.mkdirSync(cwd);
+  await page.evaluate(cwd => window.shelfApi.project.add({
+    name: 'Attachment fixture', cwd, connection: { type: 'local' }, maxTabs: 5,
+  }), cwd);
+  await page.reload();
+  await page.locator('.sidebar-item', { hasText: 'Attachment fixture' }).click();
+  await page.locator('.connect-prompt').click();
+  await expect(page.locator('.tab-bar .tab')).toHaveCount(1);
+}
+
 async function storedAgentMessages(page: Page): Promise<any[]> {
   return page.evaluate(async () => {
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -531,8 +543,143 @@ test.describe('agent flows via fake provider', () => {
     await expect(page.locator('.agent-messages:visible')).toContainText('2 MCP servers');
   });
 
-  test('sends attachment-only input with uploaded metadata and local history preview', async ({ shelfApp: { page } }) => {
+  test.describe('narrow status bar', () => {
+    test.use({ nativePermissions: true });
+
+    test('audit controls fit and open their pickers by keyboard', async ({ shelfApp: { page } }) => {
+      await setupProject(page);
+      await openAgentTab(page);
+      await page.addStyleTag({ content: '.agent-view { width: 280px; }' });
+      await sendAgentPrompt(page, 'usage|text:narrow pane');
+      const bar = page.locator('.agent-status-bar:visible');
+      await expect(bar).toContainText('quota: 7%');
+      expect(await bar.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(280);
+      const pickerHeading = page.locator('.agent-permission-header:visible');
+      const controls = [
+        ['fake-model', 'Select model'],
+        ['Mode: Agent', 'Select Mode'],
+        ['Allow all: Off', 'Select Allow all'],
+        ['effort: medium', 'Select effort'],
+      ];
+      for (const [name, heading] of controls) {
+        const button = bar.getByRole('button', { name, exact: true });
+        await expect(button).toBeEnabled();
+        await button.focus();
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Shift+Tab');
+        await expect(button).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(pickerHeading).toHaveText(heading);
+        await page.keyboard.press('Escape');
+        await expect(pickerHeading).toHaveCount(0);
+      }
+      await bar.getByRole('button', { name: 'Clear History', exact: true }).click();
+      const clearDialog = page.getByRole('dialog', { name: 'Clear history?' });
+      await expect(clearDialog).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(clearDialog).toBeHidden();
+    });
+  });
+
+  test('audit unavailable model options are described without opening a picker', async ({ shelfApp: { app, page } }) => {
     await setupProject(page);
+    await app.evaluate(({ ipcMain }, channel) => {
+      const original = (ipcMain as any)._invokeHandlers.get(channel);
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, (event, payload) => {
+        (globalThis as any).__auditModelTabId = payload.tabId;
+        return original(event, payload);
+      });
+    }, IPC.AGENT_INIT);
+    await openAgentTab(page);
+    await expect(page.locator('.agent-status-bar:visible').getByText('ask', { exact: true })).toBeVisible();
+    await app.evaluate(({ BrowserWindow }, channel) => {
+      const tabId = (globalThis as any).__auditModelTabId;
+      BrowserWindow.getAllWindows()[0].webContents.send(channel, tabId, {
+        currentModel: 'provider-default', models: [], effortLevels: [], permissionModes: [],
+      });
+    }, IPC.AGENT_CAPABILITIES);
+    const model = page.getByRole('button', { name: 'provider-default', exact: true });
+    await expect(model).toBeDisabled();
+    await expect(model).toContainText('No selectable models');
+    await expect(model).toHaveAccessibleDescription('No selectable models');
+    await model.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.agent-permission-header:visible')).toHaveCount(0);
+  });
+
+  test('audit attachments can be previewed and removed with a long filename', async ({ shelfApp: { page, userDataDir } }) => {
+    await setupAttachmentProject(page, userDataDir);
+    await openAgentTab(page);
+    const filename = `${'long'.repeat(45)}.txt`;
+    await page.locator('.agent-textarea:visible').evaluate((target, filename) => {
+      const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([bytes], 'shot.png', { type: 'image/png' }));
+      transfer.items.add(new File(['content'], filename, { type: 'text/plain' }));
+      target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
+    }, filename);
+    const preview = page.locator('.agent-attachment-chip img');
+    await expect(preview).toBeVisible();
+    await expect.poll(() => preview.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    const removeFile = page.getByRole('button', { name: /^Remove .*long\.txt$/ });
+    await expect(removeFile).toHaveAccessibleName(new RegExp(filename.replace('.', '\\.')));
+    await removeFile.click();
+    const removeImage = page.getByRole('button', { name: 'Remove image 1', exact: true });
+    await removeImage.focus();
+    await page.keyboard.press('Space');
+    await expect(page.locator('.agent-attachment-chip')).toHaveCount(0);
+  });
+
+  test('audit staging shows Notes image uploads in the Agent composer until Send is ready', async ({ shelfApp: { app, page, userDataDir } }) => {
+    await setupAttachmentProject(page, userDataDir);
+    await openAgentTab(page);
+    await page.locator('.right-tab-btn', { hasText: 'Notes' }).click();
+    await page.locator('.notes-new-btn').click();
+    const note = page.locator('.notes-textarea');
+    await expect(note).toBeFocused();
+    await note.fill('text:pasted note');
+    await note.evaluate(target => {
+      const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([bytes], 'shot.png', { type: 'image/png' }));
+      target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
+    });
+    await expect(page.locator('.notes-images .notes-image-wrap')).toHaveCount(1);
+    await app.evaluate(({ ipcMain }, channel) => {
+      const original = (ipcMain as any)._invokeHandlers.get(channel);
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, async (event, payload) => {
+        await new Promise<void>(resolve => { (globalThis as any).__releaseStagedImage = resolve; });
+        return original(event, payload);
+      });
+    }, IPC.FILE_UPLOAD);
+    await page.getByRole('button', { name: 'Send to Chat', exact: true }).click();
+    await expect.poll(() => app.evaluate(() => typeof (globalThis as any).__releaseStagedImage)).toBe('function');
+    const pane = page.locator('.agent-view:visible');
+    const staging = pane.getByRole('status').filter({ hasText: 'Adding images from Notes…' });
+    const input = pane.locator('.agent-textarea');
+    const send = pane.getByRole('button', { name: 'Send', exact: true });
+    try {
+      await expect(staging).toBeVisible();
+      await expect(input).toHaveValue('text:pasted note');
+      await expect(send).toBeDisabled();
+      await input.press('Enter');
+      await expect(input).toHaveValue('text:pasted note');
+    } finally {
+      await app.evaluate(() => (globalThis as any).__releaseStagedImage());
+    }
+    await expect(staging).toHaveCount(0);
+    await expect(pane.locator('.agent-attachment-preview')).toBeVisible();
+    await send.click();
+    await expect(pane.locator('.agent-msg-reply')).toContainText('pasted note');
+    await expect.poll(async () => (await storedAgentMessages(page)).find(row => row.content === 'text:pasted note')?.inputMessage?.attachments, { timeout: 15_000 }).toEqual([
+      expect.objectContaining({ kind: 'image', name: 'note-image-1.png' }),
+    ]);
+  });
+
+  test('sends attachment-only input with uploaded metadata and local history preview', async ({ shelfApp: { page, userDataDir } }) => {
+    await setupAttachmentProject(page, userDataDir);
     await openAgentTab(page);
     await page.locator('.agent-textarea:visible').evaluate(target => {
       const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));

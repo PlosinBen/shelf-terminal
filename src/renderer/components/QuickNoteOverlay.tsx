@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useLayoutEffect, useCallback } from 'react';
 import { useStore, closeQuickNote } from '../store';
 import { parseDataTransfer } from '../utils/parse-data-transfer';
 import { NoteImage } from './NoteImage';
@@ -26,49 +26,62 @@ export function QuickNoteOverlay() {
   const [body, setBody] = useState('');
   const [images, setImages] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [stagingImages, setStagingImages] = useState(false);
+  const [imageError, setImageError] = useState(false);
+  const draftRef = useRef<{ pendingPastes: number } | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const project = projects[activeProjectIndex];
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (quickNoteVisible) {
+      draftRef.current = { pendingPastes: 0 };
       setBody('');
       setImages([]);
       setSubmitting(false);
-      // useEffect runs after DOM commit — textarea is mounted.
+      setStagingImages(false);
+      setImageError(false);
       textareaRef.current?.focus();
     }
+    return () => { draftRef.current = null; };
   }, [quickNoteVisible]);
 
   const handlePaste = useCallback(async (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
-    if (!project) return;
+    const draft = draftRef.current;
+    if (!project || !draft || submitting) return;
     const items = parseDataTransfer(e.clipboardData);
     const pastedImages = items.filter((i) => i.isImage);
     if (pastedImages.length === 0) return; // pure text → textarea handles
     e.preventDefault();
-    for (const item of pastedImages) {
-      if (!item.isImage) continue; // narrows text variant away
-      try {
-        const buffer = await item.file.arrayBuffer();
-        const filename = await window.shelfApi.notes.saveImage(
-          project.id,
-          buffer,
-          item.ext,
-        );
-        setImages((prev) => [...prev, filename]);
-      } catch (err) {
-        // eslint-disable-next-line no-console
-        console.error('quick-note: image paste failed', err);
+    if (draft.pendingPastes === 0) setImageError(false);
+    draft.pendingPastes += 1;
+    setStagingImages(true);
+    try {
+      for (const item of pastedImages) {
+        if (!item.isImage || draftRef.current !== draft) continue;
+        try {
+          const buffer = await item.file.arrayBuffer();
+          if (draftRef.current !== draft) return;
+          const filename = await window.shelfApi.notes.saveImage(project.id, buffer, item.ext);
+          if (draftRef.current === draft) setImages((prev) => [...prev, filename]);
+        } catch (err) {
+          if (draftRef.current === draft) setImageError(true);
+          // eslint-disable-next-line no-console
+          console.error('quick-note: image paste failed', err);
+        }
       }
+    } finally {
+      draft.pendingPastes -= 1;
+      if (draftRef.current === draft) setStagingImages(draft.pendingPastes > 0);
     }
-  }, [project]);
+  }, [project, submitting]);
 
   const removeImage = useCallback((filename: string) => {
     setImages((prev) => prev.filter((f) => f !== filename));
   }, []);
 
   const submit = useCallback(async () => {
-    if (submitting) return;
+    if (submitting || stagingImages || draftRef.current?.pendingPastes) return;
     if (!project) {
       closeQuickNote();
       return;
@@ -92,7 +105,7 @@ export function QuickNoteOverlay() {
       return;
     }
     closeQuickNote();
-  }, [body, images, project, submitting]);
+  }, [body, images, project, stagingImages, submitting]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Escape') {
@@ -131,6 +144,8 @@ export function QuickNoteOverlay() {
           rows={6}
           disabled={submitting}
         />
+        {stagingImages && <div className="notes-image-staging" role="status">Adding images…</div>}
+        {imageError && <div className="notes-save-error" role="alert">Could not add the pasted image. Paste it again to retry.</div>}
         {images.length > 0 && (
           <div className="quick-note-images">
             {images.map((filename) => (
