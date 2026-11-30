@@ -166,6 +166,7 @@ test.describe('user-initiated worktree create', () => {
         ...(title.includes('worker capabilities timeout') ? {
           [FAKE_TEST_ENV.WORKER_CAPS_ATTEMPTS]: path.join(userDataDir, 'worker-caps-attempts'),
           [FAKE_TEST_ENV.WORKER_CAPS_TIMEOUT]: title.includes('twice') ? '2' : '1',
+          ...(title.includes('manual Retry takes precedence') ? { LOG_LEVEL: 'debug' } : {}),
         } : {}),
         ...(title.includes('confirmed only after child sign-in') ? {
           [FAKE_TEST_ENV.WORKTREE_AUTH]: COPILOT_PROVIDER, [FAKE_TEST_ENV.LOGIN_SUCCESS]: '1',
@@ -1186,9 +1187,11 @@ test.describe('user-initiated worktree create', () => {
     expect(childView.workerFallback).toBeUndefined();
   });
 
-  for (const twice of [false, true]) {
-    test(`delegated worker capabilities timeout ${twice ? 'twice reports once' : 'retries and delivers once'}`, async () => {
+  for (const scenario of ['retries and delivers once', 'twice reports once', 'manual Retry takes precedence']) {
+    test(`delegated worker capabilities timeout ${scenario}`, async () => {
       test.setTimeout(95_000);
+      const twice = scenario === 'twice reports once';
+      const manual = scenario === 'manual Retry takes precedence';
       if (twice) {
         await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click({ button: 'right' });
         await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
@@ -1214,6 +1217,21 @@ test.describe('user-initiated worktree create', () => {
       };
       await expect.poll(attempts).toBe(1);
       const original = await relation();
+      if (manual) {
+        const worker = page.locator('.autopilot-worker:visible', { hasText: 'feature/init-timeout' });
+        await expect(worker.getByRole('button', { name: 'Intervene', exact: true })).toBeDisabled();
+        expect(await page.evaluate(({ id, action }) => window.shelfApi.delegation.action({ id, action }),
+          { id: original.id, action: DELEGATION.ACTION.INTERVENE })).toMatchObject({
+          ok: false, error: expect.stringContaining('Child is not under active control'),
+        });
+        // During the starting overlay there is no Retry button. Send the same
+        // init request as the manual Retry UI to exercise the main-side race.
+        expect(await page.evaluate(async ({ spike }) => {
+          const project = (await window.shelfApi.project.getAll()).find(p => p.id === spike.projectId)!;
+          return window.shelfApi.agent.init(spike.tabId, project.cwd, project.connection, spike.provider,
+            spike.agentViewId, { projectId: project.id, retry: true });
+        }, original)).toBe(true);
+      }
       await expect.poll(attempts, { timeout: 40_000 }).toBe(2);
       expect((await relation()).autopilot?.reports).toHaveLength(0);
       if (twice) {
@@ -1235,6 +1253,11 @@ test.describe('user-initiated worktree create', () => {
         await overlay.getByRole('button', { name: 'Retry', exact: true }).click();
       }
       await expect(firstTask).toHaveCount(1);
+      if (manual) {
+        const retiredError = `ignored stale init error tabId=${original.spike.tabId} sessionId=${original.spike.agentViewId}`;
+        await expect.poll(() => readLogText(userDataDir).includes(retiredError), { timeout: 38_000 }).toBe(true);
+        await expect(firstTask).toHaveCount(1);
+      }
       expect(await relation()).toMatchObject({
         id: original.id, spike: { agentViewId: original.spike.agentViewId, tabId: original.spike.tabId },
         autopilot: { waiting: false, ended: false, reports: twice ? [expect.any(Object)] : [] },
