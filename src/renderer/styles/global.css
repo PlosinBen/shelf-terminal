@@ -226,8 +226,7 @@ button {
 
 .project-name-group {
   display: flex;
-  flex-direction: column;
-  justify-content: center;
+  align-items: center;
   min-width: 0;
 }
 
@@ -1182,7 +1181,8 @@ button {
 }
 
 .settings-input,
-.settings-select {
+.settings-select,
+.worktree-dialog-body .autopilot-grant-target {
   background: var(--bg-secondary);
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -1197,13 +1197,15 @@ button {
   min-width: 160px;
 }
 
-.settings-input-wide {
+.settings-input-wide,
+.worktree-dialog-body .autopilot-grant-target {
   width: 100%;
   flex: 1;
 }
 
 .settings-input:focus,
-.settings-select:focus {
+.settings-select:focus,
+.worktree-dialog-body .autopilot-grant-target:focus {
   outline: none;
   border-color: var(--accent);
 }
@@ -2629,7 +2631,8 @@ button {
   overflow-wrap: anywhere;
 }
 
-.worktree-dialog-body > .worktree-startup-terminal-row input {
+.worktree-dialog-body > .worktree-startup-terminal-row input,
+.worktree-dialog-body details input[type=checkbox] {
   flex: none;
   margin-top: 3px;
   accent-color: var(--accent);
@@ -2655,6 +2658,7 @@ button {
 }
 
 .worktree-dialog-body > .worktree-startup-terminal-row input:focus-visible,
+.worktree-dialog-body details input[type=checkbox]:focus-visible,
 .worktree-dialog-body > details > summary:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -5265,6 +5269,10 @@ button {
   flex: 1;
 }
 
+.agent-board-controls select {
+  min-width: 0;
+}
+
 .agent-board-list {
   list-style: none;
   padding: 0;
@@ -6468,8 +6476,7 @@ button {
 
 .worktree-missing .project-name { opacity: 0.55; text-decoration: line-through; }
 .worktree-unavailable { gap: 12px; }
-.worktree-unavailable button { cursor: pointer; padding: 8px 12px; }
-.worktree-scan-warning { margin-left: 6px; }
+.worktree-scan-warning { flex: none; margin-left: 6px; }
 .worktree-scan-warning > button { color: var(--agent-warning); background: none; border: none; cursor: pointer; }
 .worktree-scan-popover { position: fixed; z-index: 100; width: min(360px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); box-sizing: border-box; padding: 12px; display: flex; flex-direction: column; gap: 8px; white-space: normal; overflow-wrap: anywhere; background: var(--bg-secondary, #292936); border: 1px solid var(--border-color, #555); border-radius: 6px; }
 .worktree-scan-popover > span { min-height: 0; overflow-y: auto; }
@@ -6610,10 +6617,10 @@ button {
 .delegation-status { color: var(--text-muted); margin: 4px 0; }
 .delegation-progress { white-space: pre-wrap; max-height: 100px; overflow: auto; margin-bottom: 6px; }
 .delegation-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
-.delegation-button { min-height: 30px; padding: 5px 10px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg-secondary); font-weight: 500; }
-.delegation-button:hover:not(:disabled) { background: var(--surface); border-color: var(--text-muted); }
-.delegation-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.delegation-button:disabled { opacity: .4; cursor: not-allowed; }
+:is(.delegation-button, .secondary-action) { min-height: 30px; padding: 5px 10px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg-secondary); font-weight: 500; }
+:is(.delegation-button, .secondary-action):hover:not(:disabled) { background: var(--surface); border-color: var(--text-muted); }
+:is(.delegation-button, .secondary-action):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:is(.delegation-button, .secondary-action):disabled { opacity: .4; cursor: not-allowed; }
 .delegation-collect:not(:disabled) { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .delegation-collect:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 85%, var(--text)); border-color: var(--accent); }
 .delegation-stop { margin-left: 8px; color: #f38ba8; border-color: color-mix(in srgb, #f38ba8 35%, var(--border)); }

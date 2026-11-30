@@ -85,8 +85,8 @@ export function WorktreeScanWarning({ projectId }: { projectId: string }) {
     {open && <span ref={popover} id={popoverId} className="worktree-scan-popover" role="region" aria-label="Worktree scan error" style={position}
       onMouseEnter={cancelClose} onMouseLeave={scheduleClose}>
       <span>{scan.error}</span>
-      <button disabled={scan.running} onClick={() => emit(Events.WORKTREE_RESCAN, projectId)}>{scan.running ? 'Scanning…' : 'Rescan project worktrees'}</button>
-      <button onClick={close}>Close</button>
+      <button className="secondary-action" disabled={scan.running} onClick={() => emit(Events.WORKTREE_RESCAN, projectId)}>{scan.running ? 'Scanning…' : 'Rescan project worktrees'}</button>
+      <button className="secondary-action" onClick={close}>Close</button>
     </span>}
   </span>;
 }

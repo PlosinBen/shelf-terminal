@@ -594,15 +594,15 @@ export function WorktreeDialog() {
             <span>Autopilot · delegate selected notes from {project?.tabs.find(tab => tab.sessionId === parentViewId)?.label ?? 'parent Agent'}</span>
           </label>}
           {useHandoff && <details ref={permissionsRef}><summary>Autopilot task and permissions</summary>
-            <label>Task goal<input value={taskGoal} placeholder={input} disabled={creating} onChange={e => setTaskGoal(e.target.value)} /></label>
+            <label>Task goal<input className="settings-input settings-input-wide" value={taskGoal} placeholder={input} disabled={creating} onChange={e => setTaskGoal(e.target.value)} /></label>
             {owner ? <p>This task uses the parent’s current Autopilot permissions.</p> : <AutopilotGrants value={grants} change={setGrants} disabled={creating} />}
           </details>}
           <details ref={startupMessageRef}><summary>Agent startup message</summary>
             <fieldset disabled={!startupApplies || creating}>
               <label><input type="checkbox" checked={startupApplies && sendStartup} onChange={e => setSendStartup(e.target.checked)} />
                 Send automatically when the Agent is ready</label>
-              <label>Startup message<textarea value={startupText} onChange={e => setStartupText(e.target.value)} /></label>
-              <button onClick={() => setStartupText(defaultMessage)}>Reset to default</button>
+              <label>Startup message<textarea className="settings-input settings-input-wide" value={startupText} onChange={e => setStartupText(e.target.value)} /></label>
+              <button className="secondary-action" onClick={() => setStartupText(defaultMessage)}>Reset to default</button>
             </fieldset>
             {startupApplies ? <pre>{Array.from(selectedNotes).join('\n')}</pre> : <span>Select an Agent and working notes to send a startup message.</span>}
           </details>

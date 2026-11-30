@@ -2,7 +2,9 @@ import { test, expect, _electron as electron, type ElectronApplication, type Pag
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
+import { BOARD_SCOPE } from '../src/shared/agent-message-board';
 import { IPC } from '../src/shared/ipc-channels';
+import { selectTheme } from './helpers';
 
 // Notes is a per-project panel, so we need a project on disk before launch.
 // Each test gets a fresh userData with a single seeded project — this is
@@ -69,6 +71,37 @@ test.describe('Notes panel', () => {
   test('Notes toggle shows in footer', async () => {
     const btn = page.locator('.right-tab-btn', { hasText: 'Notes' });
     await expect(btn).toBeVisible({ timeout: 5_000 });
+  });
+
+  test('Agent Board uses themed controls and supports opening an ID by keyboard', async () => {
+    await app.evaluate(({ ipcMain }, { list, get, projectScope }) => {
+      const record = { id: 'a1b2c3', title: 'Fixture record', category: 'test', createdAt: '2026-01-01T00:00:00Z', scope: projectScope };
+      ipcMain.removeHandler(list);
+      ipcMain.handle(list, (_event, _projectId, scope) => scope === projectScope ? [record] : []);
+      ipcMain.removeHandler(get);
+      ipcMain.handle(get, (_event, _projectId, id) => {
+        if (id !== record.id) throw new Error('Unknown fixture record');
+        return { ...record, body: 'Fixture message body' };
+      });
+    }, { list: IPC.AGENT_BOARD_LIST, get: IPC.AGENT_BOARD_GET, projectScope: BOARD_SCOPE.PROJECT });
+    await selectTheme(page, 'saffron');
+    await openNotesPanel(page);
+    await page.getByRole('button', { name: 'Agent Board', exact: true }).click();
+    const board = page.getByRole('region', { name: 'Agent message board' });
+    const id = board.getByRole('textbox', { name: 'Message ID' });
+    const open = board.getByRole('button', { name: 'Open ID' });
+    const entry = board.getByRole('button', { name: /Fixture record/ });
+    await expect(open).toBeDisabled();
+    for (const control of [id, board.getByRole('combobox'), open, board.getByRole('button', { name: 'Refresh' }), entry]) {
+      await expect.soft(control).toHaveCSS('background-color', 'rgb(235, 199, 131)', { timeout: 1000 });
+    }
+    await id.fill('a1b2c3');
+    await id.press('Enter');
+    await expect(board.getByText('Fixture message body')).toBeVisible();
+    const back = board.getByRole('button', { name: 'Back to messages' });
+    await expect.soft(back).toHaveCSS('background-color', 'rgb(235, 199, 131)', { timeout: 1000 });
+    await back.press('Enter');
+    await expect(entry).toBeVisible();
   });
 
   test('toolbar retains the latest draft on write failure and retries once', async () => {

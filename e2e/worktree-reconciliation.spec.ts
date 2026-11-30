@@ -170,6 +170,12 @@ test.describe('worktree reconciliation', () => {
     const warning = page.locator('.worktree-scan-popover');
     await expect(warning).toContainText('Duplicate main projects');
     const anchor = await trigger.boundingBox();
+    const name = await page.locator('.sidebar-item').first().locator('.project-name').boundingBox();
+    expect.soft(Math.abs(anchor!.y + anchor!.height / 2 - name!.y - name!.height / 2)).toBeLessThanOrEqual(1);
+    await expect(trigger).toHaveCSS('color', 'rgb(229, 192, 123)');
+    for (const button of await warning.getByRole('button').all()) {
+      await expect.soft(button).toHaveCSS('border-radius', '5px', { timeout: 1000 });
+    }
     const panel = await warning.boundingBox();
     expect(panel!.x).toBeCloseTo(anchor!.x + anchor!.width + 8, 0);
     await warning.hover();
@@ -256,6 +262,9 @@ test.describe('worktree reconciliation', () => {
     const unavailable = page.locator('.worktree-unavailable');
     await expect(unavailable).toBeVisible();
     await expect(unavailable).toHaveCSS('background-color', 'rgb(235, 199, 131)');
+    for (const button of await unavailable.getByRole('button').all()) {
+      await expect.soft(button).toHaveCSS('background-color', 'rgb(235, 199, 131)', { timeout: 1000 });
+    }
     const missingPath = unavailable.locator('.invalid-folder-path');
     await expect(missingPath).toHaveText(added.cwd);
     await expect(missingPath).toHaveCSS('color', 'rgb(92, 68, 38)');
@@ -298,6 +307,7 @@ test.describe('worktree reconciliation', () => {
     await expect(page.getByRole('button', { name: 'Worktree scan failed' })).toHaveCount(0);
     const registration = git(base, 'worktree', 'list', '--porcelain');
     await expect(page.locator('.worktree-unavailable').getByRole('button', { name: 'Remove', exact: true })).toBeDisabled();
+    await expect.soft(page.getByRole('button', { name: 'Turn off Long-term worktree' })).toHaveCSS('border-radius', '5px', { timeout: 1000 });
     await page.getByRole('button', { name: 'Turn off Long-term worktree' }).click();
     await page.locator('.worktree-unavailable').getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(page.getByText('Also delete worktree files')).toHaveCount(0);

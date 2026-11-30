@@ -375,12 +375,24 @@ test.describe('user-initiated worktree create', () => {
       await page.keyboard.press('Enter');
       await expect(details).toHaveAttribute('open', '');
       await expect(summary).toBeFocused();
+      if (title === 'Autopilot task and permissions') {
+        const merge = details.getByRole('checkbox', { name: 'Fast-forward merge' });
+        await merge.press('Space');
+        await expect(merge).toBeChecked();
+        for (const name of ['Task goal', 'Target branch']) {
+          await expect.soft(details.getByRole('textbox', { name })).toHaveCSS('border-radius', '4px', { timeout: 1000 });
+        }
+        await expect.soft(merge).not.toHaveCSS('accent-color', 'auto', { timeout: 1000 });
+      } else {
+        await expect.soft(details.getByRole('textbox', { name: 'Startup message' })).toHaveCSS('border-radius', '4px', { timeout: 1000 });
+        await expect.soft(details.getByRole('button', { name: 'Reset to default' })).toHaveCSS('border-radius', '5px', { timeout: 1000 });
+      }
       await expect.poll(() => body.evaluate(
         body => body.scrollWidth - body.clientWidth,
       )).toBe(0);
       await details.scrollIntoViewIfNeeded();
       await dialog.screenshot({ path: testInfo.outputPath(`${title.replaceAll(' ', '-')}.png`) });
-      await page.keyboard.press('Space');
+      await summary.press('Space');
       await expect(details).not.toHaveAttribute('open');
     }
     expect(await dialog.evaluate(el => el.getBoundingClientRect().width)).toBeLessThanOrEqual(350);

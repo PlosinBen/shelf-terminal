@@ -1105,10 +1105,10 @@ export function App() {
             <div className="invalid-folder-overlay worktree-unavailable">
               <span>Worktree is unavailable</span>
               <span className="invalid-folder-path">{activeProject.cwd}</span>
-              <button disabled={worktreeScans[activeProject.parentProjectId!]?.running}
+              <button className="secondary-action" disabled={worktreeScans[activeProject.parentProjectId!]?.running}
                 onClick={() => emit(Events.WORKTREE_RESCAN, activeProject.id)}>Rescan project worktrees</button>
-              <button disabled={activeProject.longTermWorktree} onClick={() => emit(CONFIRM_REMOVE_EVENT, activeProject.id)}>Remove</button>
-              {activeProject.longTermWorktree && <button onClick={() => emit(Events.UPDATE_PROJECT, activeProject.id, {
+              <button className="secondary-action" disabled={activeProject.longTermWorktree} onClick={() => emit(CONFIRM_REMOVE_EVENT, activeProject.id)}>Remove</button>
+              {activeProject.longTermWorktree && <button className="secondary-action" onClick={() => emit(Events.UPDATE_PROJECT, activeProject.id, {
                 kind: PROJECT_MUTATION.EDIT,
                 edits: [{ field: PROJECT_EDIT_FIELD.LONG_TERM_WORKTREE, before: true, value: false }],
               } satisfies ProjectMutation)}>Turn off Long-term worktree</button>}
