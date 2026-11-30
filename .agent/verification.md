@@ -25,6 +25,8 @@ title: Shelf — 驗證能力與執行入口
 
 ## 能力與入口
 
+`npm run test:e2e -- e2e/devtools-panel.spec.ts` 使用隔離 Electron 驗證 Dev Tools 的空結果、無效輸入提示、操作失敗及重試。測試以不完整的 UTF-16 字元觸發 URL 編碼例外，並注入 digest、UUID 與剪貼簿 API 失敗。案例核對失敗時仍可查看上一筆成功結果，以及剪貼簿寫入成功後才顯示勾號。剪貼簿 fixture 不寫入系統剪貼簿。
+
 `npm run test:e2e -- e2e/narrow-dialogs.spec.ts` 使用隔離的本機 Project 與暫存設定，透過 Electron 原生視窗調整 content width。案例請求 1000、600、400 與 320 CSS px，並以主機實際接受的寬度檢查 Settings 各分頁、Project Edit 與 Command Picker。測試核對水平溢出、操作按鈕、鍵盤焦點及垂直捲動，並保留截圖。視窗管理器的最小尺寸可能依平台而異。
 
 `e2e/shell-layout.spec.ts` 用隔離 Electron 視窗請求 1000、400 與 320 CSS px，檢查 Web 地址欄和 BottomBar 操作在側欄開啟時仍可使用。Footer 測試開啟記憶體顯示，並注入下載進度。`e2e/sidebar-resize.spec.ts` 另驗證 Terminal 到 BottomBar 保留 4px 邊距，並在調整視窗高度後核對 xterm 畫面邊界、列數與本機 PTY 的 `stty size`。PTY 尺寸讀回適用於 POSIX shell。

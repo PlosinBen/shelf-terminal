@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useStore, closeRightSidebar } from '../store';
 import { RightPanel } from './RightPanel';
 
@@ -22,40 +22,34 @@ const TOOLS: ToolDef[] = [
 
 // ── Tool logic ──
 
-function base64Encode(input: string): string {
+type ToolResult = string | { error: string };
+
+function base64Encode(input: string): ToolResult {
   try { return btoa(unescape(encodeURIComponent(input))); }
-  catch { return '[Error] Failed to encode'; }
+  catch { return { error: 'Failed to encode' }; }
 }
 
-function base64Decode(input: string): string {
+function base64Decode(input: string): ToolResult {
   try { return decodeURIComponent(escape(atob(input.trim()))); }
-  catch { return '[Error] Invalid Base64'; }
+  catch { return { error: 'Invalid Base64' }; }
 }
 
-function jsonFormat(input: string): string {
+function jsonFormat(input: string): ToolResult {
   try { return JSON.stringify(JSON.parse(input), null, 2); }
-  catch { return '[Error] Invalid JSON'; }
+  catch { return { error: 'Invalid JSON' }; }
 }
 
-function jsonMinify(input: string): string {
+function jsonMinify(input: string): ToolResult {
   try { return JSON.stringify(JSON.parse(input)); }
-  catch { return '[Error] Invalid JSON'; }
+  catch { return { error: 'Invalid JSON' }; }
 }
 
-function urlEncode(input: string): string {
-  return encodeURIComponent(input);
-}
-
-function urlDecode(input: string): string {
+function urlDecode(input: string): ToolResult {
   try { return decodeURIComponent(input); }
-  catch { return '[Error] Invalid URL encoding'; }
+  catch { return { error: 'Invalid URL encoding' }; }
 }
 
-function generateUUID(): string {
-  return crypto.randomUUID();
-}
-
-function timestampConvert(input: string): string {
+function timestampConvert(input: string): ToolResult {
   const trimmed = input.trim();
   if (!trimmed) {
     const now = Date.now();
@@ -66,12 +60,12 @@ function timestampConvert(input: string): string {
   if (!isNaN(n)) {
     const ms = n < 1e12 ? n * 1000 : n;
     const d = new Date(ms);
-    if (isNaN(d.getTime())) return '[Error] Invalid timestamp';
+    if (isNaN(d.getTime())) return { error: 'Invalid timestamp' };
     return `${d.toISOString()} (${d.toLocaleString()})`;
   }
   // Try as date string
   const d = new Date(trimmed);
-  if (isNaN(d.getTime())) return '[Error] Invalid date or timestamp';
+  if (isNaN(d.getTime())) return { error: 'Invalid date or timestamp' };
   const sec = Math.floor(d.getTime() / 1000);
   return `${sec} (ms: ${d.getTime()})`;
 }
@@ -84,6 +78,24 @@ async function computeHash(input: string, algo: string): Promise<string> {
     .join('');
 }
 
+async function runTool(id: ToolId, input: string, action: string): Promise<ToolResult> {
+  switch (id) {
+    case 'base64': return action === 'encode' ? base64Encode(input) : base64Decode(input);
+    case 'json': return action === 'format' ? jsonFormat(input) : jsonMinify(input);
+    case 'url':
+      if (action === 'decode') return urlDecode(input);
+      try { return encodeURIComponent(input); }
+      catch { return { error: 'Could not encode URL' }; }
+    case 'uuid':
+      try { return crypto.randomUUID(); }
+      catch { return { error: 'Could not generate UUID' }; }
+    case 'timestamp': return timestampConvert(input);
+    case 'hash':
+      try { return await computeHash(input, action); }
+      catch { return { error: 'Could not compute hash' }; }
+  }
+}
+
 // Tools that need multi-line input/output use textarea; others use single-line input
 function needsTextarea(id: ToolId): boolean {
   return id === 'base64' || id === 'json' || id === 'url' || id === 'hash';
@@ -93,39 +105,42 @@ function needsTextarea(id: ToolId): boolean {
 
 function ToolSection({ id, label, expanded, onToggle }: { id: ToolId; label: string; expanded: boolean; onToggle: () => void }) {
   const [input, setInput] = useState('');
-  const [output, setOutput] = useState('');
-  const [copied, setCopied] = useState(false);
+  const [output, setOutput] = useState<string | null>(null);
+  const [error, setError] = useState<string>();
+  const [copyFeedback, setCopyFeedback] = useState<{ status: 'success' | 'error' }>();
+  const runAttempt = useRef(0);
+  const copyAttempt = useRef(0);
 
-  const copyOutput = useCallback(() => {
-    navigator.clipboard.writeText(output);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  }, [output]);
+  useEffect(() => {
+    if (copyFeedback?.status !== 'success') return;
+    const timer = setTimeout(() => setCopyFeedback(undefined), 1500);
+    return () => clearTimeout(timer);
+  }, [copyFeedback]);
 
-  const run = useCallback(async (action: string) => {
-    let result = '';
-    switch (id) {
-      case 'base64':
-        result = action === 'encode' ? base64Encode(input) : base64Decode(input);
-        break;
-      case 'json':
-        result = action === 'format' ? jsonFormat(input) : jsonMinify(input);
-        break;
-      case 'url':
-        result = action === 'encode' ? urlEncode(input) : urlDecode(input);
-        break;
-      case 'uuid':
-        result = generateUUID();
-        break;
-      case 'timestamp':
-        result = timestampConvert(input);
-        break;
-      case 'hash':
-        result = await computeHash(input, action);
-        break;
+  const copyOutput = async (value: string) => {
+    const attempt = ++copyAttempt.current;
+    setCopyFeedback(undefined);
+    try {
+      await navigator.clipboard.writeText(value);
+      if (attempt === copyAttempt.current) setCopyFeedback({ status: 'success' });
+    } catch {
+      if (attempt === copyAttempt.current) setCopyFeedback({ status: 'error' });
     }
+  };
+
+  const run = async (action: string) => {
+    const attempt = ++runAttempt.current;
+    setError(undefined);
+    const result = await runTool(id, input, action);
+    if (attempt !== runAttempt.current) return;
+    if (typeof result !== 'string') {
+      setError(result.error);
+      return;
+    }
+    copyAttempt.current++;
+    setCopyFeedback(undefined);
     setOutput(result);
-  }, [id, input]);
+  };
 
   return (
     <div className="devtools-section">
@@ -154,6 +169,8 @@ function ToolSection({ id, label, expanded, onToggle }: { id: ToolId; label: str
           <div className="devtools-actions">
             <ToolActions id={id} onAction={run} />
           </div>
+          {error && <p className="devtools-feedback devtools-error" role="alert">{error}</p>}
+          {output === '' && <p className="devtools-feedback" role="status">Result is empty</p>}
           {output && (
             <div className="devtools-output-wrap">
               {needsTextarea(id)
@@ -169,10 +186,13 @@ function ToolSection({ id, label, expanded, onToggle }: { id: ToolId; label: str
                     readOnly
                   />
               }
-              <button className="devtools-copy-btn" onClick={copyOutput} title="Copy">
-                {copied ? '✓' : '📋'}
+              <button className="devtools-copy-btn" onClick={() => copyOutput(output)} title="Copy">
+                {copyFeedback?.status === 'success' ? '✓' : '📋'}
               </button>
             </div>
+          )}
+          {copyFeedback?.status === 'error' && (
+            <p className="devtools-feedback devtools-error" role="alert">Could not copy result</p>
           )}
         </div>
       )}

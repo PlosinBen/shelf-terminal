@@ -2398,6 +2398,16 @@ button {
   position: relative;
 }
 
+.devtools-feedback {
+  margin: 4px 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.devtools-error {
+  color: var(--agent-error);
+}
+
 .devtools-copy-btn {
   position: absolute;
   top: 4px;
