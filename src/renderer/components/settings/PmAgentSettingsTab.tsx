@@ -1,4 +1,5 @@
 import React from 'react';
+import { PM_FIELDS, useSettingsFieldErrors, validPmBaseURL } from './validation';
 import type { AppSettings, PmProviderType, ProviderModel } from '@shared/types';
 import { PM_PROVIDERS, getModelsForProvider } from '@shared/types';
 import { formatContextWindow, mergeModelLists, type ListStatus, type ListError } from './helpers';
@@ -18,17 +19,23 @@ export function PmAgentSettingsTab({ draft, updateDraft, detectedModels, listSta
   const pmMeta = pmProvider ? PM_PROVIDERS.find((p) => p.id === pmProvider) : undefined;
   const pmBaseURL = draft.pmProvider?.baseURL || pmMeta?.baseURL || '';
   const pmDynamic = !!pmMeta?.dynamicModelList;
+  const fieldError = useSettingsFieldErrors();
 
   return (
     <>
       <div className="settings-section-title">Provider</div>
       <div className="settings-group">
-        <label className="settings-label" htmlFor="pm-provider">Provider</label>
+        <label className="settings-label" htmlFor={PM_FIELDS.provider}>Provider</label>
         <select
-          id="pm-provider"
+          id={PM_FIELDS.provider}
+          {...fieldError(PM_FIELDS.provider)}
           className="settings-input"
           value={draft.pmProvider?.provider || ''}
           onChange={(e) => {
+            if (!e.target.value) {
+              updateDraft({ pmProvider: undefined });
+              return;
+            }
             const id = e.target.value as PmProviderType;
             const meta = PM_PROVIDERS.find((p) => p.id === id);
             updateDraft({
@@ -51,9 +58,10 @@ export function PmAgentSettingsTab({ draft, updateDraft, detectedModels, listSta
       </div>
       {pmProvider && (
         <div className="settings-group">
-          <label className="settings-label" htmlFor="pm-base-url">Base URL</label>
+          <label className="settings-label" htmlFor={PM_FIELDS.baseURL}>Base URL</label>
           <input
-            id="pm-base-url"
+            id={PM_FIELDS.baseURL}
+            {...fieldError(PM_FIELDS.baseURL)}
             className="settings-input settings-input-wide"
             type="text"
             value={draft.pmProvider?.baseURL || ''}
@@ -68,9 +76,10 @@ export function PmAgentSettingsTab({ draft, updateDraft, detectedModels, listSta
         </div>
       )}
       <div className="settings-group">
-        <label className="settings-label" htmlFor="pm-api-key">API Key</label>
+        <label className="settings-label" htmlFor={PM_FIELDS.apiKey}>API Key</label>
         <input
-          id="pm-api-key"
+          id={PM_FIELDS.apiKey}
+          {...fieldError(PM_FIELDS.apiKey)}
           className="settings-input settings-input-wide"
           type="password"
           value={draft.pmProvider?.apiKey || ''}
@@ -81,10 +90,11 @@ export function PmAgentSettingsTab({ draft, updateDraft, detectedModels, listSta
         />
       </div>
       <div className="settings-group">
-        <label className="settings-label" htmlFor="pm-model">Model</label>
+        <label className="settings-label" htmlFor={PM_FIELDS.model}>Model</label>
         <div className="settings-model-row">
           <select
-            id="pm-model"
+            id={PM_FIELDS.model}
+            {...fieldError(PM_FIELDS.model)}
             className="settings-input settings-input-wide"
             value={draft.pmProvider?.model || ''}
             onChange={(e) => updateDraft({
@@ -96,12 +106,11 @@ export function PmAgentSettingsTab({ draft, updateDraft, detectedModels, listSta
               if (!pmProvider) return null;
               const customList = getModelsForProvider(pmProvider, draft.providerModels);
               const list = pmDynamic ? mergeModelLists(detectedModels, customList) : customList;
-              // Ensure currently-selected model is always an option, even if not in list yet
-              // (e.g. user has defaultModel='qwen3:8b' but hasn't pulled it; detected list
-              // is empty or fetching). Otherwise the <select> visually deselects.
-              const current = draft.pmProvider?.model;
-              const hasCurrent = current && list.some((m) => m.id === current);
-              const finalList = hasCurrent || !current ? list : [{ id: current }, ...list];
+              // Keep an undiscovered selection visible and allow restoring the
+              // provider default after clearing a selection.
+              const fallback = draft.pmProvider?.model || pmMeta?.defaultModel;
+              const finalList = !fallback || list.some(m => m.id === fallback)
+                ? list : [{ id: fallback }, ...list];
               return finalList.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.contextWindow ? `${m.id} (${formatContextWindow(m.contextWindow)})` : m.id}
@@ -115,7 +124,7 @@ export function PmAgentSettingsTab({ draft, updateDraft, detectedModels, listSta
               className="settings-icon-btn"
               title="Refresh model list"
               onClick={() => pmBaseURL && refreshModelList(pmBaseURL)}
-              disabled={listStatus === 'loading' || !pmBaseURL}
+              disabled={listStatus === 'loading' || !validPmBaseURL(pmBaseURL)}
             >↻</button>
           )}
         </div>
@@ -158,9 +167,10 @@ export function PmAgentSettingsTab({ draft, updateDraft, detectedModels, listSta
       <div className="settings-divider" />
       <div className="settings-section-title">Telegram Bridge</div>
       <div className="settings-group">
-        <label className="settings-label" htmlFor="pm-bot-token">Bot Token</label>
+        <label className="settings-label" htmlFor={PM_FIELDS.botToken}>Bot Token</label>
         <input
-          id="pm-bot-token"
+          id={PM_FIELDS.botToken}
+          {...fieldError(PM_FIELDS.botToken)}
           className="settings-input settings-input-wide"
           type="password"
           value={draft.telegram?.botToken || ''}
@@ -171,9 +181,10 @@ export function PmAgentSettingsTab({ draft, updateDraft, detectedModels, listSta
         />
       </div>
       <div className="settings-group">
-        <label className="settings-label" htmlFor="pm-chat-id">Chat ID</label>
+        <label className="settings-label" htmlFor={PM_FIELDS.chatId}>Chat ID</label>
         <input
-          id="pm-chat-id"
+          id={PM_FIELDS.chatId}
+          {...fieldError(PM_FIELDS.chatId)}
           className="settings-input"
           type="text"
           value={draft.telegram?.chatId || ''}

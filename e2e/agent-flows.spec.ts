@@ -343,7 +343,9 @@ test.describe('agent flows via fake provider', () => {
       const save = page.getByRole('button', { name: 'Save', exact: true });
       await expect(lineSetting).toHaveValue('16');
       await lineSetting.fill('0');
-      await expect(save).toBeDisabled();
+      await save.click();
+      await expect(lineSetting).toBeFocused();
+      await expect(lineSetting).toHaveAttribute('aria-invalid', 'true');
       await lineSetting.fill('5');
       await save.click();
       await expect(outputBlock).toHaveText(output.split('\n').slice(0, 5).join('\n'));
@@ -1497,9 +1499,11 @@ test.describe('agent flows via fake provider', () => {
       await openSettings();
       await expect(input).toHaveValue('2');
       await input.fill('-1');
-      await expect(save).toBeDisabled();
+      await save.click();
+      await expect(input).toHaveAttribute('aria-invalid', 'true');
       await input.fill('');
-      await expect(save).toBeDisabled();
+      await save.click();
+      await expect(input).toBeFocused();
       await input.fill('32.5');
       await expect(save).toBeEnabled();
       await save.click();

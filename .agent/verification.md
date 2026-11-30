@@ -41,6 +41,8 @@ title: Shelf — 驗證能力與執行入口
 
 同一組 Electron specs 核對六個面板初始寬度皆為 400px、實際滑鼠拖曳後關閉再開回到 400px，以及 Notes → Skills → MCP 切換時目的面板的寬度。`skills.spec.ts` 操作 400px 下的工具列並檢查水平溢出。`mcp.spec.ts` 驗證 400px 下表單無水平溢出，且可新增、編輯、驗證及取消。
 
+`e2e/mcp.spec.ts` 以 Electron 驗證新增與編輯 MCP server 時的 Env／Headers 驗證。缺少 `=` 或 key 的非空列會顯示欄位及行號、保留草稿並阻止寫入。修正後核對暫存 JSON，確認忽略空白列並保存空值及含 `=` 的值。
+
 `npm run test:e2e -- e2e/agent-picker.spec.ts` 使用 Electron 和 fake provider 驗證單選題切換既有選項與自填答案的兩種操作順序。案例同時確認畫面勾選狀態與 provider 收到的答案，也覆蓋多選附加自填與純輸入送出。
 
 `e2e/sidebar-resize.spec.ts` 從 Electron 的專案連線入口開啟兩個預設 Terminal。測試在拖曳側欄前後讀取 xterm 的 cols/rows，涵蓋前景掛載、背景分頁保留尺寸及切到前景後重新 fit。在 POSIX 主機以 `stty size` 核對本機 PTY 的尺寸。
@@ -251,3 +253,5 @@ Worker model defaults are covered by `src/main/agent/worker-prefs.test.ts` for p
 `npm run test:e2e -- e2e/worktree-settings-layout.spec.ts` covers the Worktree settings table, startup message layout, keyboard interaction, save and reset in Electron. Playwright captures dark and light theme screenshots at normal and narrow viewport widths. The spec bypasses host font enumeration and skips shared home project directories.
 
 同一 spec 在 Settings 開啟時完成側欄 resize，確認 Worktree 分頁、草稿和焦點保留，再從 Cancel 重開確認背景已保存值。另一案例暫停路徑驗證 IPC，寫入衝突與非衝突設定後才放行，核對快捷鍵、worker 偏好與清除欄位的磁碟結果和重開畫面。
+
+同一 Settings spec 驗證清空數值、分頁切換後定位欄位、PM Agent 必填與本機免 key、Model Catalog 內建 ID 衝突及既有覆寫保留。`e2e/features.spec.ts` 的字型案例另驗證清空自訂字型後聚焦並可修正。
