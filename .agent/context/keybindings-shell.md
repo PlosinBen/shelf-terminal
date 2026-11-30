@@ -130,3 +130,13 @@ Agent pane 在 capture 階段記錄非重複 Escape，在 bubble 階段才接受
 Chromium 在視窗切回時保留聚焦元素與游標位置，涵蓋 Notes、Agent composer、對話框和 split 中的 Terminal。視窗 focus listener 只從當下的 project store snapshot 讀取 active Project 和 tab，清除該 tab 的未讀 badge。Settings、Command Picker、DevTools 和 Project Edit 關閉時使用原有的 Terminal 聚焦流程。
 
 面板關閉的 Terminal 聚焦流程會主動聚焦第一個符合 selector 的 Terminal。視窗回焦時呼叫這個流程可能搶走其他輸入元件或相鄰 split pane 的焦點。長期註冊的 focus listener 須在事件發生時讀取 store，才能反映掛載後切換的 Project 與 tab。
+
+## keybindings-shell#11 — Terminal 搜尋的選取隨作用中分頁更新 · [Gotcha]
+
+**Symptom**：切換 Terminal 分頁後，搜尋欄保留原關鍵字，目的分頁卻沒有高亮。用搜尋快捷鍵關閉時，舊的搜尋選取也可能留在 Terminal。
+
+**Root cause**：xterm SearchAddon 隸屬個別分頁，搜尋欄的關鍵字則跨分頁共用。搜尋只在輸入變更時執行，且 `clearDecorations()` 保留 xterm 的文字選取。分頁顯示時重新 fit 若改變行數，xterm 會清除已建立的選取。
+
+**Fix**：搜尋欄開啟或切換目標時，先 fit 作用中的 Terminal，再套用已確認的關鍵字。查詢或目標更換及搜尋欄卸載時，以空查詢清除舊的搜尋選取。零命中顯示 `0/0`。切換分頁仍沿用分頁原有的焦點流程。搜尋欄關閉且仍持有焦點時，優先回到原先可見的焦點元素，其次聚焦目前 Terminal。IME 組字完成後才採用關鍵字，組字期間將 Enter 和 Escape 交給輸入法。
+
+**Related**：`keybindings-shell#6`、`keybindings-shell#10`、[Terminal 搜尋 E2E](../../e2e/terminal-search.spec.ts)。
