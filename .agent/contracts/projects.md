@@ -203,6 +203,8 @@ are not held by that renderer queue. Main remains the authority for latest-base 
 
 Folder Picker emits `OPEN_EXISTING_PROJECT` for the first effective-target match in current reconciled order and otherwise emits `ADD_PROJECT`. The open-existing handler validates the id, activates the project, and emits `CONNECT_PROJECT` only when `tabs.length === 0`. `ADD_PROJECT` and its optional `onSettled` result contract remain creation-only and unchanged.
 
+In the Folder Browser, double-click opens a child folder, Up goes to the parent folder, and Back returns to connection setup with the chosen connection type. Select Current Folder uses the displayed directory path. Cmd+Enter on macOS and Ctrl+Enter on Windows and Linux still confirm the highlighted child, or the current directory when no child is highlighted. Cancel and Esc dismiss the picker. Returning to connection setup or dismissing the picker invalidates any pending browser response.
+
 When SSH password authentication fails in the Folder Picker, the picker returns to
 the SSH form with the entered values and shows the error beside the fields. Starting
 another attempt or opening a new picker clears the authentication error. Folder

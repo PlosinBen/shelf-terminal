@@ -9,6 +9,23 @@ import { sameProjectTarget } from '@shared/project-target';
 
 type Step = 'connection' | 'browse';
 
+function folderSeparator(connection: Connection) {
+  return connection.type === 'local' && navigator.platform.startsWith('Win') ? '\\' : '/';
+}
+
+function childPath(path: string, name: string, separator: string) {
+  return path.endsWith(separator) ? path + name : path + separator + name;
+}
+
+function parentPath(path: string, separator: string) {
+  if (!path) return path;
+  if (separator === '/') return path.replace(/\/[^/]+\/?$/, '') || '/';
+
+  const root = path.match(/^(?:[A-Za-z]:\\|\\\\[^\\]+\\[^\\]+(?:\\|$))/)?.[0] ?? '';
+  const lastSeparator = path.replace(/\\+$/, '').lastIndexOf('\\');
+  return path.slice(0, Math.max(root.length, lastSeparator));
+}
+
 export function FolderPicker() {
   const { settings } = useStore();
   const [open, setOpen] = useState(false);
@@ -38,6 +55,7 @@ export function FolderPicker() {
   const [loading, setLoading] = useState(true);
 
   const listRef = useRef<HTMLDivElement>(null);
+  const pickerRef = useRef<HTMLDivElement>(null);
   const entriesRef = useRef<string[]>([]);
   entriesRef.current = entries;
   const selectedIndexRef = useRef(selectedIndex);
@@ -64,6 +82,7 @@ export function FolderPicker() {
 
   // ── Folder loading ──
   const requestFolder = useCallback(async (dirPath: string) => {
+    const session = pickerSession.current;
     setLoading(true);
     setError(null);
     setFilter('');
@@ -71,22 +90,29 @@ export function FolderPicker() {
 
     try {
       const result = await window.shelfApi.connector.listDir(connectionRef.current, dirPath);
+      if (session !== pickerSession.current) return;
       setCurrentPath(result.path);
       setEntries(result.entries);
       setError(result.error ?? null);
     } catch {
-      setError('Failed to list folders');
+      if (session === pickerSession.current) setError('Failed to list folders');
     } finally {
-      setLoading(false);
+      if (session === pickerSession.current) setLoading(false);
     }
   }, []);
 
   const goUp = useCallback(() => {
-    const parent = currentPathRef.current.replace(/\/[^/]+\/?$/, '') || '/';
-    if (parent !== currentPathRef.current) {
+    const parent = parentPath(currentPathRef.current, folderSeparator(connectionRef.current));
+    if (!loading && parent !== currentPathRef.current) {
       requestFolder(parent);
     }
-  }, [requestFolder]);
+  }, [loading, requestFolder]);
+
+  const openEntry = useCallback((entry: string) => {
+    if (!loading) {
+      requestFolder(childPath(currentPathRef.current, entry, folderSeparator(connectionRef.current)));
+    }
+  }, [loading, requestFolder]);
 
   // ── Open handler ──
   useEffect(() => {
@@ -117,14 +143,18 @@ export function FolderPicker() {
 
   // ── Proceed from connection step to browse ──
   const proceedToBrowse = async (conn: Connection) => {
+    const session = pickerSession.current;
     setSshError(null);
     setConnection(conn);
     connectionRef.current = conn;
+    setLoading(true);
+    setCurrentPath('');
+    setEntries([]);
+    setError(null);
     setStep('browse');
 
     // Establish connection if needed (e.g. SSH with password)
     if (conn.type === 'ssh' && conn.password) {
-      const session = pickerSession.current;
       try {
         await window.shelfApi.connector.connect(conn, conn.password);
       } catch {
@@ -137,26 +167,31 @@ export function FolderPicker() {
       if (session !== pickerSession.current) return;
     }
 
-    let startPath: string | undefined;
-    if (conn.type === 'local' && settings.defaultLocalPath) {
-      const result = await window.shelfApi.connector.listDir(conn, settings.defaultLocalPath);
-      if (!result.error) startPath = settings.defaultLocalPath;
+    try {
+      let startPath: string | undefined;
+      if (conn.type === 'local' && settings.defaultLocalPath) {
+        const result = await window.shelfApi.connector.listDir(conn, settings.defaultLocalPath);
+        if (!result.error) startPath = settings.defaultLocalPath;
+      }
+      if (session !== pickerSession.current) return;
+      startPath ||= await window.shelfApi.connector.homePath(conn);
+      if (session === pickerSession.current) requestFolder(startPath);
+    } catch {
+      if (session === pickerSession.current) {
+        setError('Failed to open starting folder');
+        setLoading(false);
+      }
     }
-    if (!startPath) {
-      startPath = await window.shelfApi.connector.homePath(conn);
-    }
-    requestFolder(startPath);
   };
 
   // ── Select and close ──
-  const handleSelect = async () => {
-    const entry = entriesRef.current[selectedIndexRef.current];
-    const selectedPath = entry
-      ? `${currentPathRef.current}/${entry}`
-      : currentPathRef.current;
-
-    const folderName = selectedPath.split('/').filter(Boolean).pop() || 'project';
+  const handleSelect = useCallback((entry?: string) => {
+    const path = currentPathRef.current;
+    if (loading || error || !path) return;
     const conn = connectionRef.current;
+    const separator = folderSeparator(conn);
+    const selectedPath = entry ? childPath(path, entry, separator) : path;
+    const folderName = selectedPath.split(separator).filter(Boolean).pop() || 'project';
 
     let displayName = folderName;
     if (conn.type === 'ssh') {
@@ -179,11 +214,16 @@ export function FolderPicker() {
       emit(Events.ADD_PROJECT, config);
     }
     setOpen(false);
-  };
+  }, [loading, error, settings.defaultMaxTabs]);
 
   const handleCancel = () => {
     pickerSession.current += 1;
     setOpen(false);
+  };
+
+  const handleBack = () => {
+    pickerSession.current += 1;
+    setStep('connection');
   };
 
   // ── Keyboard navigation (browse step only) ──
@@ -191,6 +231,9 @@ export function FolderPicker() {
     if (!open || step !== 'browse') return;
 
     const handler = (e: KeyboardEvent) => {
+      if ((e.key === 'Enter' || e.key === ' ') && !e.metaKey && !e.ctrlKey
+        && e.target instanceof HTMLButtonElement && pickerRef.current?.contains(e.target)) return;
+
       switch (e.key) {
         case 'ArrowUp':
           e.preventDefault();
@@ -207,7 +250,7 @@ export function FolderPicker() {
             return;
           }
           const entry = entriesRef.current[selectedIndexRef.current];
-          if (entry) requestFolder(currentPathRef.current + '/' + entry);
+          if (entry) openEntry(entry);
           break;
         }
         case 'ArrowLeft':
@@ -218,25 +261,27 @@ export function FolderPicker() {
           e.preventDefault();
           if (e.metaKey || e.ctrlKey) {
             // Cmd+Enter (macOS) / Ctrl+Enter (Win/Linux): confirm selection
-            handleSelect();
+            handleSelect(entriesRef.current[selectedIndexRef.current]);
           } else if (selectedIndexRef.current === -1) {
             goUp();
           } else {
             // Enter: navigate into selected folder
             const entry = entriesRef.current[selectedIndexRef.current];
-            if (entry) requestFolder(currentPathRef.current + '/' + entry);
+            if (entry) openEntry(entry);
           }
           break;
         case 'Escape':
           e.preventDefault();
           handleCancel();
           break;
-        case 'Tab':
-          // Browse step has no focusable inputs (it's a fully keyboard-driven
-          // list). Default Tab would leak the focus ring to background app
-          // controls behind the modal — trap it.
+        case 'Tab': {
           e.preventDefault();
+          const buttons = Array.from(pickerRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
+          const focused = buttons.findIndex((button) => button === document.activeElement);
+          const next = e.shiftKey ? (focused <= 0 ? buttons.length - 1 : focused - 1) : (focused + 1) % buttons.length;
+          buttons[next]?.focus();
           break;
+        }
         case 'Backspace':
           e.preventDefault();
           setFilter((f) => f.slice(0, -1));
@@ -252,7 +297,7 @@ export function FolderPicker() {
 
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [open, step, goUp, requestFolder]);
+  }, [open, step, goUp, openEntry, handleSelect]);
 
   // Escape on connection step
   useEffect(() => {
@@ -273,13 +318,14 @@ export function FolderPicker() {
     <div className="folder-picker-overlay" onMouseDown={(e) => {
       if (e.target === e.currentTarget) handleCancel();
     }}>
-      <div className="folder-picker">
+      <div className="folder-picker" ref={pickerRef}>
         <div className="fp-header">
           {step === 'connection' ? 'New Project — Connection' : 'Open Project'}
         </div>
 
         {step === 'connection' ? (
           <ConnectionStep
+            initialConnectionType={connection.type}
             sshHost={sshHost}
             sshPort={sshPort}
             sshUser={sshUser}
@@ -302,12 +348,16 @@ export function FolderPicker() {
             entries={entries}
             selectedIndex={selectedIndex}
             filter={filter}
+            canGoUp={parentPath(currentPath, folderSeparator(connection)) !== currentPath}
             loading={loading}
             error={error}
             listRef={listRef}
             onSelectIndex={setSelectedIndex}
-            onNavigate={requestFolder}
+            onOpenEntry={openEntry}
             onGoUp={goUp}
+            onBack={handleBack}
+            onCancel={handleCancel}
+            onSelectCurrent={() => handleSelect()}
           />
         )}
       </div>
