@@ -15,6 +15,7 @@ import type { AgentProvider, FeatureNoteInfo } from '@shared/types';
 import type { Project } from '@shared/projects';
 import { visibleAgentProviderEntries, isInteractiveOnlyProvider } from '@shared/agent-providers';
 import { WORKTREE_PREF_KEYS, unavailableWorktreePrefs, type WorktreePrefsDraft, type WorktreePrefsOptions } from '@shared/worktree-agent-prefs';
+import { dismissOnBackdrop, dismissOnEscape } from '../utils/renderer-overlay';
 
 function featureNoteFilename(path: string): string {
   return path.split('/').pop() ?? path;
@@ -425,10 +426,11 @@ export function WorktreeDialog() {
   };
 
   return (
-    <div className="settings-overlay" onClick={dismiss} onKeyDown={e => {
-      if (e.key === 'Escape') dismiss();
-    }}>
-      <div className="worktree-dialog" onClick={(e) => e.stopPropagation()} aria-busy={creating}>
+    <div className="settings-overlay"
+      onMouseDown={e => dismissOnBackdrop(e, dismiss)}
+      onKeyDown={e => dismissOnEscape(e, dismiss)}
+    >
+      <div className="worktree-dialog" aria-busy={creating}>
         <div className="settings-header">
           <span>New Worktree</span>
           <button className="settings-close" onClick={dismiss} disabled={creating}>×</button>

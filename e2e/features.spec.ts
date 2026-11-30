@@ -769,6 +769,19 @@ test('mod+P toggles command picker', async ({ shelfApp: { page } }) => {
 
   await page.keyboard.press('Escape');
   await expect(picker).not.toBeVisible();
+
+  await page.keyboard.press(`${modifier}+p`);
+  const filter = picker.locator('input');
+  await filter.fill('draft filter');
+  const bounds = (await filter.boundingBox())!;
+  await page.mouse.move(bounds.x + 20, bounds.y + bounds.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(2, 2, { steps: 5 });
+  await page.mouse.up();
+  await expect(filter).toHaveValue('draft filter');
+  await page.mouse.click(2, 2);
+  await expect(picker).toBeHidden();
+  await expect(page.locator('.xterm-helper-textarea').first()).toBeFocused();
 });
 
 // ── New Project via Keyboard ──
@@ -860,8 +873,21 @@ test('close project via context menu removes it', async ({ shelfApp: { page } })
 
   await items.last().click({ button: 'right' });
   await page.locator('.context-menu-item', { hasText: 'Remove' }).click();
+  const confirm = page.locator('.conn-btn-danger', { hasText: 'Remove' });
+  const bounds = (await confirm.boundingBox())!;
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(2, 2, { steps: 5 });
+  await page.mouse.up();
+  await expect(confirm).toBeVisible();
+  await page.mouse.click(2, 2);
+  await expect(confirm).toBeHidden();
+  await expect(items).toHaveCount(before);
+
+  await items.last().click({ button: 'right' });
+  await page.locator('.context-menu-item', { hasText: 'Remove' }).click();
   // "Remove" opens the confirmation dialog; click through to actually delete.
-  await page.locator('.conn-btn-danger', { hasText: 'Remove' }).click();
+  await confirm.click();
 
   await expect(items).toHaveCount(before - 1, { timeout: 5_000 });
 });

@@ -214,10 +214,18 @@ test.describe('user-initiated worktree create', () => {
     for (const dismiss of dismissalPaths) {
       await openNewWorktreeDialog(page);
       await expect(input).toBeFocused();
+      if (dismiss === 'Escape') await dialog.getByRole('button', { name: 'Cancel' }).focus();
       await dismissDialog(dismiss);
       await expect(dialog, dismiss).toBeHidden();
     }
     await openNewWorktreeDialog(page);
+    await input.fill('feature/pending');
+    const bounds = (await input.boundingBox())!;
+    await page.mouse.move(bounds.x + 20, bounds.y + bounds.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(2, 2, { steps: 5 });
+    await page.mouse.up();
+    await expect(input).toHaveValue('feature/pending');
 
     const probe = await app.evaluateHandle(({ ipcMain }, channel) => {
       const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...args: unknown[]) => unknown> })._invokeHandlers;
@@ -238,7 +246,6 @@ test.describe('user-initiated worktree create', () => {
       return state;
     }, IPC.GIT_WORKTREE_ADD);
 
-    await input.fill('feature/pending');
     try {
       await dialog.getByRole('button', { name: 'Create', exact: true }).click();
       await expect.poll(() => probe.evaluate(state => state.waiting), { timeout: 15_000 }).toBe(true);

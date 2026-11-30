@@ -20,6 +20,8 @@
   --accent: #89b4fa;
   --on-accent: #1e1e2e;
   --surface: #313244;
+  --z-context-menu: 200;
+  --z-modal: 210;
 }
 
 /* Scrollbar — track */
@@ -300,7 +302,7 @@ button {
 
 .context-menu {
   position: fixed;
-  z-index: 200;
+  z-index: var(--z-context-menu);
   background: var(--bg-secondary);
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -878,7 +880,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 100;
+  z-index: var(--z-modal);
 }
 
 .folder-picker {
@@ -1058,7 +1060,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 100;
+  z-index: var(--z-modal);
 }
 
 .settings-panel {
@@ -2018,7 +2020,7 @@ button {
   align-items: flex-start;
   justify-content: center;
   padding-top: 20vh;
-  z-index: 100;
+  z-index: var(--z-modal);
 }
 
 .command-picker {
@@ -3424,11 +3426,18 @@ button {
 
 .agent-messages {
   flex: 1;
+  min-height: min(100px, 30%);
   overflow-y: auto;
   padding: 8px 8px 8px 16px;
   display: flex;
   flex-direction: column;
   gap: var(--agent-message-gap);
+}
+
+.agent-bottom-panels {
+  min-height: 0;
+  max-height: 50%;
+  overflow: auto;
 }
 
 .agent-messages:focus-visible {
@@ -3551,6 +3560,15 @@ button {
   opacity: 0.5;
   display: flex;
   align-items: center;
+}
+
+.agent-msg-queued .agent-msg-image {
+  max-width: min(100%, 240px);
+  max-height: 64px;
+}
+
+.agent-msg-queued .agent-msg-file-chip {
+  max-width: min(100%, 240px);
 }
 
 .agent-queued-label {
@@ -3856,6 +3874,19 @@ button {
   margin-top: 4px;
 }
 
+.fold-reading-body[data-preview="true"] {
+  max-height: 300px;
+  overflow: auto;
+}
+
+.fold-reading-body:focus-visible {
+  outline-offset: -2px;
+}
+
+.fold-reading-content {
+  display: flow-root;
+}
+
 /* ── Note (renderer-owned ▸ marker, dim italic one-liner) ── */
 
 .agent-msg-note {
@@ -3948,13 +3979,22 @@ button {
   background: var(--surface);
 }
 
+.reply-inline-copy {
+  position: relative;
+}
+
 .reply-inline-copy .fold-copy-button {
-  position: static;
-  display: inline-flex;
-  vertical-align: middle;
-  width: 18px;
-  height: 18px;
-  transform: none;
+  top: 2px;
+  right: 0;
+  transform: translateY(-100%);
+  width: 22px;
+  height: 22px;
+  background: var(--surface);
+  z-index: 1;
+}
+
+.reply-inline-copy:not(:hover):not(:focus-within) .fold-copy-button {
+  pointer-events: none;
 }
 
 .reply-inline-copy .fold-copy-button,
@@ -3972,6 +4012,7 @@ button {
 @media (hover: none) {
   .reply-inline-copy .fold-copy-button,
   .reply-block-copy .fold-copy-button { opacity: 1; }
+  .reply-inline-copy:not(:hover):not(:focus-within) .fold-copy-button { pointer-events: auto; }
 }
 
 .agent-markdown a {
@@ -5527,7 +5568,7 @@ button {
   align-items: flex-start;
   justify-content: center;
   padding-top: 20vh;
-  z-index: 100;
+  z-index: var(--z-modal);
 }
 
 .quick-note-panel {
@@ -6253,8 +6294,8 @@ button {
   cursor: wait;
 }
 
-.delegation-panel { flex-shrink: 0; padding: 8px 12px; border-top: 1px solid var(--border); font-size: 12px; }
-.delegation-panel:has(.autopilot-panel) { padding: 0; max-height: 45%; overflow-y: auto; }
+.delegation-panel { padding: 8px 12px; border-top: 1px solid var(--border); font-size: 12px; }
+.delegation-panel:has(.autopilot-panel) { padding: 0; }
 .autopilot-panel {
   container-type: inline-size;
   --end-action-width: 32px;

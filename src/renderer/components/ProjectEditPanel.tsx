@@ -10,6 +10,7 @@ import { featureNoteDirForProjectSave } from '../feature-note-config-edit';
 import { debugLog } from '../debugLog';
 import type { Project } from '@shared/projects';
 import { PROJECT_MUTATION, projectEditValues, projectFieldEdits, type ProjectMutationResult } from '@shared/project-mutations';
+import { dismissOnBackdrop, dismissOnEscape } from '../utils/renderer-overlay';
 
 interface EnvRow { key: string; value: string; }
 
@@ -46,6 +47,7 @@ export function ProjectEditPanel() {
     setSaving(false);
     setSaveError(null);
     setCanReset(false);
+    setColorPickerIndex(null);
     setName(source.name);
     setInitScript(source.initScript || '');
     setDefaultTabs(source.defaultTabs.length > 0
@@ -207,10 +209,6 @@ export function ProjectEditPanel() {
   const addEnvRow = () => setEnvRows((rows) => [...rows, { key: '', value: '' }]);
   const removeEnvRow = (index: number) => setEnvRows((rows) => rows.filter((_, i) => i !== index));
 
-  const handleOverlayClick = (e: React.MouseEvent) => {
-    if (e.target === e.currentTarget) handleClose();
-  };
-
   const updateTab = (index: number, field: 'name' | 'color' | 'cmd' | 'url' | 'provider', value: string) => {
     setDefaultTabs((tabs) =>
       tabs.map((t, i) => (i === index ? { ...t, [field]: value } as TabTemplate : t)),
@@ -317,7 +315,10 @@ export function ProjectEditPanel() {
       : 'Delete every file in <cwd>/.tmp/shelf/';
 
   return (
-    <div className="settings-overlay" onClick={handleOverlayClick}>
+    <div className="settings-overlay"
+      onMouseDown={e => dismissOnBackdrop(e, handleClose)}
+      onKeyDown={colorPickerIndex === null ? undefined : e => dismissOnEscape(e, () => setColorPickerIndex(null))}
+    >
       <div className="project-edit-panel">
         <div className="settings-header">
           <span>Edit Project</span>
