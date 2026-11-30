@@ -3,6 +3,7 @@ import { IPC } from '@shared/ipc-channels';
 import {
   PTY_INIT_PRESENTATION_PHASE,
   type Connection,
+  type PtyDimensions,
   type PtyInitPresentationPhase,
 } from '@shared/types';
 import type { Shell } from './connector/types';
@@ -48,6 +49,7 @@ export function setPtyObserver(o: PtyObserver): void {
 const shells = new Map<string, Shell>();
 const initSessions = new Map<string, TerminalInitSession>();
 const pendingSpawns = new Map<string, AbortController>();
+const ptySizes = new Map<string, { size?: PtyDimensions }>();
 const targetFactsResolver = new TargetFactsResolver();
 const projectTabs = new Map<string, Set<string>>();
 const tabProjects = new Map<string, string>();
@@ -71,6 +73,15 @@ function clearActivity(tabId: string) {
   activity.delete(tabId);
 }
 
+/** Start tracking before the spawn handler awaits launcher preparation. */
+export function trackPtySize(tabId: string, size?: PtyDimensions): () => void {
+  const tracked = { size };
+  ptySizes.set(tabId, tracked);
+  return () => {
+    if (ptySizes.get(tabId) === tracked) ptySizes.delete(tabId);
+  };
+}
+
 export async function spawnPty(
   projectId: string,
   tabId: string,
@@ -83,6 +94,7 @@ export async function spawnPty(
   requiredEnv?: Record<string, string>,
 ): Promise<void> {
   const started = Date.now();
+  const trackedSize = ptySizes.get(tabId);
   const trace = (message: string) => log.info(
     TERMINAL_STARTUP_LOG_TAG, `project=${projectId} tab=${tabId} elapsedMs=${Date.now() - started} ${message}`,
   );
@@ -181,6 +193,15 @@ export async function spawnPty(
       sessionTrace(`pty-spawn:start mode=${launch.mode}`);
       const shell = runtime.spawnTerminalPlan(launch.plan);
       sessionTrace('pty-spawn:complete');
+      const size = trackedSize?.size;
+      if (size) {
+        try {
+          shell.resize(size.cols, size.rows);
+        } catch (error) {
+          shell.kill();
+          throw error;
+        }
+      }
       activeShell = shell;
       shells.set(tabId, shell);
       const session = new TerminalInitSession({
@@ -257,6 +278,7 @@ export async function spawnPty(
             forwardVisibleData(`\r\n[Terminal startup failed: ${reason}]\r\n`);
             shells.delete(tabId);
             initSessions.delete(tabId);
+            if (ptySizes.get(tabId) === trackedSize) ptySizes.delete(tabId);
             removeProjectTab(tabId);
             resolveExitWaiters(tabId);
             if (!win.isDestroyed()) win.webContents.send(IPC.PTY_EXIT, { tabId, exitCode });
@@ -272,6 +294,7 @@ export async function spawnPty(
         clearActivity(tabId);
         shells.delete(tabId);
         initSessions.delete(tabId);
+        if (ptySizes.get(tabId) === trackedSize) ptySizes.delete(tabId);
         removeProjectTab(tabId);
         resolveExitWaiters(tabId);
         if (!win.isDestroyed()) win.webContents.send(IPC.PTY_EXIT, { tabId, exitCode });
@@ -284,6 +307,7 @@ export async function spawnPty(
   } catch (error) {
     if (controller.signal.aborted) { trace('cancelled'); return; }
     const reason = error instanceof Error ? error.message : String(error);
+    if (ptySizes.get(tabId) === trackedSize) ptySizes.delete(tabId);
     log.error('pty', `startup failed: tabId=${tabId} ${reason}`);
     sendPresentationPhase(PTY_INIT_PRESENTATION_PHASE.failed);
     forwardVisibleData(`\r\n[Terminal startup failed: ${reason}]\r\n`);
@@ -317,10 +341,13 @@ export function writePty(tabId: string, data: string) {
 }
 
 export function resizePty(tabId: string, cols: number, rows: number) {
+  const tracked = ptySizes.get(tabId);
+  if (tracked) tracked.size = { cols, rows };
   shells.get(tabId)?.resize(cols, rows);
 }
 
 export function killPty(tabId: string) {
+  ptySizes.delete(tabId);
   const pending = pendingSpawns.get(tabId);
   pending?.abort();
   pendingSpawns.delete(tabId);
@@ -369,6 +396,7 @@ export async function teardownProjectPtys(
 }
 
 export function killAllPtys() {
+  ptySizes.clear();
   for (const controller of pendingSpawns.values()) controller.abort();
   pendingSpawns.clear();
   for (const session of initSessions.values()) session.dispose();
