@@ -379,6 +379,7 @@ title: shelf-terminal — Intent → File Index
 | Intent | File | Role |
 |--------|------|------|
 | E2E helpers | `e2e/helpers.ts` | Playwright fixture、per-worker tempdir userData 隔離、agent helper（預設 `SHELF_TEST_MODE=1`） |
+| Electron E2E 啟動 | `e2e/launch-electron.ts` | 共用 fixture、獨立啟動及 connector fixture 的 launcher，於 macOS 預載 `e2e/macos-accessory.cjs` |
 | 手動 Agent probe 輸入 adapter | `scripts/agent-input.mjs` | 以 esbuild 載入正式 factory，為 bundle smoke／spike 建立共通 Message |
 | E2E 測試 | `e2e/agent-picker.spec.ts` | Picker_request 全鏈（single/multi/cancel/free-text），fake provider |
 | E2E 測試 | `e2e/agent-flows.spec.ts` | permission / stream / fold 卡片 / auth_required / 互動 device-flow 登入（button→code→cancel）/ error / Esc stop，fake provider |

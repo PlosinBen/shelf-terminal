@@ -1,4 +1,5 @@
-import { test as base, type ElectronApplication, type Page, _electron as electron, expect } from '@playwright/test';
+import { test as base, type ElectronApplication, type Page, expect } from '@playwright/test';
+import { launchElectron, type ElectronActivation } from './launch-electron';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
@@ -74,6 +75,7 @@ export const test = base.extend<{
   nativePermissions: boolean;
   nativeApproval: boolean;
   copilotUsage: boolean;
+  electronActivation: ElectronActivation;
   shelfApp: { app: ElectronApplication; page: Page; userDataDir: string };
 }>({
   capsFail: [false, { option: true }],
@@ -84,17 +86,15 @@ export const test = base.extend<{
   nativeApproval: [false, { option: true }],
   nativePermissions: [false, { option: true }],
   copilotUsage: [false, { option: true }],
-  shelfApp: async ({ homeProjectDirectories, capsFail, capsDelayMs, loginSuccess, postLoginCapsFail, nativePermissions, nativeApproval, copilotUsage }, use) => {
+  electronActivation: ['accessory', { option: true }],
+  shelfApp: async ({ homeProjectDirectories, capsFail, capsDelayMs, loginSuccess, postLoginCapsFail, nativePermissions, nativeApproval, copilotUsage, electronActivation }, use) => {
     const userDataDir = createTempUserDataDir();
     seedProjectsData(userDataDir);
     if (homeProjectDirectories) ensureTestDirectories();
 
-    const app = await electron.launch({
+    const app = await launchElectron({
       args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
-      // NODE_ENV=test keeps the main window hidden (index.ts: `show: NODE_ENV
-      // !== 'test'`) so e2e launches don't steal macOS foreground focus. Set it
-      // HERE (not only via the `NODE_ENV=test npx playwright` npm script) so a
-      // bare `npx playwright test` invocation still gets hidden windows.
+      // Keep the main window hidden even when Playwright is invoked directly.
       env: {
         ...process.env,
         SHELF_TEST_MODE: '1',
@@ -107,7 +107,7 @@ export const test = base.extend<{
         ...(nativeApproval ? { [FAKE_TEST_ENV.NATIVE_APPROVAL]: '1' } : {}),
         ...(nativePermissions ? { [FAKE_TEST_ENV.NATIVE_PERMISSIONS]: '1' } : {}),
       },
-    });
+    }, electronActivation);
 
     let page: Page;
     try {

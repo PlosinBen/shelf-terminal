@@ -1,4 +1,5 @@
-import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
+import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
+import { launchElectron } from './launch-electron';
 import { openAgentTab } from './helpers';
 import { execFileSync } from 'child_process';
 import path from 'path';
@@ -96,7 +97,7 @@ test.describe('finish failure → Send to agent', () => {
     userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-sta-ud-'));
     ({ root, base, feature } = makeRepoNonFf());
     seed(userDataDir, base, feature);
-    app = await electron.launch({
+    app = await launchElectron({
       args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
       env: { ...process.env, SHELF_TEST_MODE: '1', NODE_ENV: 'test', LOG_LEVEL: 'info' } as Record<string, string>,
     });

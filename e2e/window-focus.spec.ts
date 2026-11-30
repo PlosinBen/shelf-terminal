@@ -4,7 +4,11 @@ import { expect, openAgentTab, sendAgentPrompt, test } from './helpers';
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 
-test.use({ homeProjectDirectories: false });
+test.use({ homeProjectDirectories: false, electronActivation: 'native' });
+test.skip(
+  process.platform === 'darwin' && process.env.SHELF_E2E_NATIVE_FOCUS !== '1',
+  'Set SHELF_E2E_NATIVE_FOCUS=1 to allow the app to take macOS foreground focus',
+);
 
 async function connectProject(page: Page, cwd: string) {
   await page.evaluate(async (directory) => {

@@ -1,4 +1,5 @@
-import { test as base, type ElectronApplication, type Page, _electron as electron, expect } from '@playwright/test';
+import { test as base, type ElectronApplication, type Page, expect } from '@playwright/test';
+import { launchElectron } from '../launch-electron';
 import { execFileSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
@@ -30,7 +31,7 @@ function wsl(cmd: string): string {
 const test = base.extend<{}, { shelfApp: { app: ElectronApplication; page: Page } }>({
   shelfApp: [async ({}, use) => {
     const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-wsl-upload-'));
-    const app = await electron.launch({
+    const app = await launchElectron({
       args: [path.join(__dirname, '../..'), `--user-data-dir=${userDataDir}`],
       env: { ...process.env, SHELF_TEST_MODE: '1', NODE_ENV: 'test' },
     });

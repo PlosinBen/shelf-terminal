@@ -1,4 +1,5 @@
-import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
+import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
+import { launchElectron } from './launch-electron';
 import { execFileSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
@@ -72,7 +73,7 @@ test.describe('finish target selector', () => {
     userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-ftgt-ud-'));
     ({ root, base, feature } = makeRepo());
     seed(userDataDir, base, feature);
-    app = await electron.launch({
+    app = await launchElectron({
       args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
       env: { ...process.env, SHELF_TEST_MODE: '1', NODE_ENV: 'test' } as Record<string, string>,
     });

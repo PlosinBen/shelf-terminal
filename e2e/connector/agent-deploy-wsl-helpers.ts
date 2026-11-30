@@ -1,4 +1,5 @@
-import { test as base, type ElectronApplication, type Page, _electron as electron } from '@playwright/test';
+import { test as base, type ElectronApplication, type Page } from '@playwright/test';
+import { launchElectron } from '../launch-electron';
 import { execFileSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
@@ -38,7 +39,7 @@ export function makeWslShelfAppFixture(distro: string = WSL_TEST_DISTRO) {
       };
       fs.writeFileSync(path.join(userDataDir, 'projects.json'), JSON.stringify([project]), 'utf-8');
 
-      const app = await electron.launch({
+      const app = await launchElectron({
         args: [path.join(__dirname, '../..'), `--user-data-dir=${userDataDir}`],
         env: {
           ...process.env,

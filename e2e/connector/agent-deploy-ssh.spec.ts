@@ -1,4 +1,5 @@
-import { test, expect, _electron as electron } from '@playwright/test';
+import { test, expect } from '@playwright/test';
+import { launchElectron } from '../launch-electron';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import fs from 'fs';
@@ -24,7 +25,7 @@ for (const mode of ['dispatcher', 'direct'] as const) {
   test(`${mode}: password-only project connects and deploys an agent without a terminal`, async ({}, testInfo) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-sshdeploy-'));
     container = `shelf-sshdeploy-${crypto.randomUUID()}`;
-    let app: Awaited<ReturnType<typeof electron.launch>> | undefined;
+    let app: Awaited<ReturnType<typeof launchElectron>> | undefined;
     try {
       await run('docker', ['run', '-d', '--name', container, '-p', '127.0.0.1::22', IMAGE]);
       const { stdout } = await run('docker', ['port', container, '22/tcp']);
@@ -60,7 +61,7 @@ for (const mode of ['dispatcher', 'direct'] as const) {
         PATH: `${bin}${path.delimiter}${process.env.PATH}` };
       delete env.ELECTRON_RUN_AS_NODE;
       delete env.SSH_AUTH_SOCK;
-      app = await electron.launch({ args: [path.join(__dirname, '../..'), `--user-data-dir=${dir}`], env, timeout: 20_000 });
+      app = await launchElectron({ args: [path.join(__dirname, '../..'), `--user-data-dir=${dir}`], env, timeout: 20_000 });
       const page = await app.firstWindow();
       await page.waitForSelector('.app');
       await page.evaluate(async kind => {

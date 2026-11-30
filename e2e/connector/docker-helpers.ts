@@ -1,4 +1,5 @@
-import { test as base, type ElectronApplication, type Page, _electron as electron } from '@playwright/test';
+import { test as base, type ElectronApplication, type Page } from '@playwright/test';
+import { launchElectron } from '../launch-electron';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
@@ -29,7 +30,7 @@ export const test = base.extend<{}, { shelfApp: { app: ElectronApplication; page
       'utf-8',
     );
 
-    const app = await electron.launch({
+    const app = await launchElectron({
       args: [path.join(__dirname, '../..'), `--user-data-dir=${userDataDir}`],
       env: { ...process.env },
     });

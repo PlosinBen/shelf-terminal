@@ -1,4 +1,5 @@
-import { test, expect, _electron as electron, type ElectronApplication } from '@playwright/test';
+import { test, expect, type ElectronApplication } from '@playwright/test';
+import { launchElectron } from './launch-electron';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
@@ -15,7 +16,7 @@ async function launchApp(
   userDataDir: string,
   env: Record<string, string | undefined> = {},
 ): Promise<ElectronApplication> {
-  return electron.launch({
+  return launchElectron({
     args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
     env: { ...process.env, ...env } as Record<string, string>,
   });

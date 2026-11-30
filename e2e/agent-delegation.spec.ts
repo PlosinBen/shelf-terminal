@@ -1,4 +1,5 @@
-import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
+import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
+import { launchElectron } from './launch-electron';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -13,7 +14,7 @@ test.describe('unified Autopilot takeover', () => {
   test.describe.configure({ timeout: 90_000 });
   let root: string, userData: string, app: ElectronApplication, page: Page;
   async function launch() {
-    app = await electron.launch({ args: [path.join(__dirname, '..'), `--user-data-dir=${userData}`],
+    app = await launchElectron({ args: [path.join(__dirname, '..'), `--user-data-dir=${userData}`],
       env: { ...process.env, NODE_ENV: 'test', SHELF_TEST_MODE: '1', [FAKE_TEST_ENV.CAPS_DELAY]: '1500' } });
     page = await app.firstWindow(); await page.waitForSelector('.app');
   }

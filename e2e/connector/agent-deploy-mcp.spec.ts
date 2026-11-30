@@ -1,4 +1,5 @@
-import { test as base, type ElectronApplication, type Page, _electron as electron, expect } from '@playwright/test';
+import { test as base, type ElectronApplication, type Page, expect } from '@playwright/test';
+import { launchElectron } from '../launch-electron';
 import { execSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
@@ -38,7 +39,7 @@ const test = base.extend<{}, { shelfApp: { app: ElectronApplication; page: Page 
     // Clean any prior projected config on the container so the assertion is fresh.
     try { execSync(`docker exec ${CONTAINER} sh -c 'rm -rf /root/.shelf/apps'`, { stdio: 'pipe' }); } catch { /* ignore */ }
 
-    const app = await electron.launch({
+    const app = await launchElectron({
       args: [path.join(__dirname, '../..'), `--user-data-dir=${userDataDir}`],
       env: { ...process.env, SHELF_TEST_MODE: '1', SHELF_RUNTIME_CACHE_DIR: runtimeCacheDir },
     });

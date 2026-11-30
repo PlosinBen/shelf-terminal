@@ -1,4 +1,5 @@
-import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
+import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
+import { launchElectron } from './launch-electron';
 import { ANTIGRAVITY_PROVIDER, CLAUDE_PROVIDER, CODEX_PROVIDER, COPILOT_PROVIDER } from '../src/shared/agent-providers';
 import { execFileSync } from 'child_process';
 import path from 'path';
@@ -152,7 +153,7 @@ test.describe('user-initiated worktree create', () => {
       }));
     }
     const forceCreateFailure = testInfo.titlePath.join(' ').includes('migration rollback failure');
-    app = await electron.launch({
+    app = await launchElectron({
       args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
       env: {
         ...process.env,
@@ -993,7 +994,7 @@ test.describe('user-initiated worktree create', () => {
     expect(saved.tasks).toEqual([]);
     expect(saved.parents[0].grants.close).toBe(true);
     await app.close();
-    app = await electron.launch({ args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
+    app = await launchElectron({ args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
       env: { ...process.env, SHELF_TEST_MODE: '1', NODE_ENV: 'test' } });
     page = await app.firstWindow();
     await page.locator('.sidebar-item').first().click();
@@ -1017,7 +1018,7 @@ test.describe('user-initiated worktree create', () => {
     const saved = JSON.parse(fs.readFileSync(taskFile, 'utf8'));
     saved.tasks.push({ ...saved.tasks[0], id: 'historical-empty', goal: 'Old empty task', workers: [] });
     fs.writeFileSync(taskFile, JSON.stringify(saved));
-    app = await electron.launch({ args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
+    app = await launchElectron({ args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
       env: { ...process.env, SHELF_TEST_MODE: '1', NODE_ENV: 'test' } });
     page = await app.firstWindow();
     await page.locator('.sidebar-item').first().click();

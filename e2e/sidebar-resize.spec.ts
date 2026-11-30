@@ -1,4 +1,5 @@
-import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
+import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
+import { launchElectron } from './launch-electron';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
@@ -28,7 +29,7 @@ function readSidebarWidth(userDataDir: string): number | undefined {
 }
 
 async function launch(userDataDir: string) {
-  const app = await electron.launch({
+  const app = await launchElectron({
     args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
     env: { ...process.env, SHELF_TEST_MODE: '1', NODE_ENV: 'test' } as Record<string, string>,
   });
