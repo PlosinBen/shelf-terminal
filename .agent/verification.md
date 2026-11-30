@@ -43,6 +43,8 @@ title: Shelf — 驗證能力與執行入口
 
 主題對比回歸以 Electron 實際操作後的 computed style 為準。`e2e/mcp.spec.ts` 驗證 Catppuccin Mocha、Dracula、Nord、Catppuccin Latte 和 Saffron 的表單錯誤色。`e2e/worktree-reconciliation.spec.ts` 在 Catppuccin Mocha、Catppuccin Latte 和 Saffron 核對無效資料夾的背景、訊息與路徑顏色，也驗證遺失 checkout 的遮罩與復原流程。淺色主題下的連線錯誤、環境變數驗證、Shelf MCP 警告、Web 錯誤、備份狀態及下載完成提示分別由 `e2e/folder-picker-connection.spec.ts`、`e2e/project-env.spec.ts`、`e2e/shelf-mcp-availability.spec.ts`、`e2e/web-tab.spec.ts`、`e2e/config-backup.spec.ts` 及 `e2e/features.spec.ts` 核對。下載完成案例透過 IPC 注入既有狀態。
 
+PM 與 Skills 的對比案例使用 Catppuccin Latte、Saffron 和 Catppuccin Mocha。[PM Away 案例](../e2e/pm-agent.spec.ts)核對 Away 控制項、頁尾和遮罩標籤。[PM SDK 案例](../e2e/pm-sdk-stream.spec.ts)透過本機 HTTP fixture 驗證工具完成標記及錯誤。[Skills 案例](../e2e/skills.spec.ts)核對停用控制項、驗證錯誤、檔案列與編輯器按鈕。Playwright 附件記錄前景色、疊合後的背景色與對比比值，門檻為 4.5:1。
+
 `npm run test:e2e -- e2e/project-creation.spec.ts` 在 Electron 以暫存目錄驗證 Folder Browser。滑鼠流程涵蓋雙擊進入子資料夾、Up 前往父資料夾、Back 回到連線步驟、選取目前目錄及取消。鍵盤流程涵蓋搜尋跳選、方向鍵、Enter、平台對應的確認提示、Esc 與 Tab 焦點循環。測試以儲存的專案路徑區分滑鼠選取目前目錄與快捷鍵選取反白項目。
 
 `npm run test:e2e -- e2e/folder-picker-connection.spec.ts` 在 Electron 從側欄開啟 Folder Picker，以 main IPC fixture 驗證滑鼠／Enter 欄位提示、SSH 認證重試、Docker 重新整理和 WSL 選擇後進入 Folder Browser。WSL fixture 在非 Windows 主機也提供 WSL 選項，控制清單的延遲、空值、拒絕、成功與過時回覆，並驗證 Back 保留選擇。Windows 的 `wsl.exe` 探測、實際發行版清單及檔案瀏覽仍需在有 WSL 的 Windows 主機上驗證。
