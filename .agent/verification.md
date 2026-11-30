@@ -35,6 +35,8 @@ title: Shelf — 驗證能力與執行入口
 
 `npm run test:e2e -- e2e/notes.spec.ts e2e/skills.spec.ts e2e/right-panel-resize.spec.ts` 在 Electron 驗證 Notes 與 Skills 離開時保存最後一字、刪除空白筆記，以及與其他面板並排與獨立關閉。測試延遲 IPC 回覆、注入 Notes 寫入錯誤與 Skills 遺失回覆，並使用 Skills frontmatter 驗證失敗，核對草稿保留、重試、rename、最終磁碟內容與請求次數。
 
+`e2e/notes.spec.ts` 延遲貼圖寫入 IPC，核對 Notes 編輯器和 Quick Note 的進度、縮圖及保存後的圖片引用。Quick Note 另驗證寫入期間按 Enter 會保留草稿。
+
 同一組 Electron specs 核對六個面板初始寬度皆為 400px、實際滑鼠拖曳後關閉再開回到 400px，以及 Notes → Skills → MCP 切換時目的面板的寬度。`skills.spec.ts` 操作 400px 下的工具列並檢查水平溢出。`mcp.spec.ts` 驗證 400px 下表單無水平溢出，且可新增、編輯、驗證及取消。
 
 `npm run test:e2e -- e2e/agent-picker.spec.ts` 使用 Electron 和 fake provider 驗證單選題切換既有選項與自填答案的兩種操作順序。案例同時確認畫面勾選狀態與 provider 收到的答案，也覆蓋多選附加自填與純輸入送出。
@@ -51,6 +53,8 @@ title: Shelf — 驗證能力與執行入口
 delegation.test.ts 將 server send queue 的 snapshot 接到 main 的 running 投影，驗證兩個 execution 計數皆為零但仍有 queued 訊息時，經過 20 秒報告仍暫緩；移除訊息後須再等完整 10 秒。Autopilot 報告的連續 idle 計時、手動暫停優先序與關閉清理見 delegation.test.ts。agent-delegation.spec.ts 涵蓋主程序自動恢復與面板操作，也透過 fake provider 的 capabilities 更新驗證收合中的 parent 標題顯示已確認的 child model。worktree-manual-create.spec.ts 涵蓋無詳情時直接介入、長分支名稱在窄版截斷、指定報告送達及最後一份詳情消失時移除展開按鈕。
 
 Agent composer 的 Electron 行為由 `e2e/agent-flows.spec.ts` 覆蓋，包括 Send／Stop 滑鼠及鍵盤操作、Enter 排隊、Shift+Enter 換行、保留草稿、訊息列表焦點、split／隱藏 pane 隔離、重複 Escape，以及選單、對話框與預覽的 Escape 優先序。`e2e/agent-init-gate.spec.ts` 另驗證初始化期間訊息列表的 Esc 不會進入停止手勢、斷線及重連期間 Send 停用、恢復後只有附件即可啟用 Send，以及從按鈕送出保留的草稿和附件。
+
+`e2e/agent-flows.spec.ts` 延遲 Notes 的 Send to Chat 圖片上傳，核對 composer 進度、Send 停用、縮圖及送出後保存的附件。附件案例驗證圖片解碼、長路徑移除鍵的可及名稱及滑鼠和鍵盤操作。這些案例使用獨立專案路徑，避免其他 Electron 例項的上傳檔清理影響附件驗證。StatusBar 案例在 280px pane 驗證 Tab、picker 開關與 Clear History，並經 capability IPC 提供空模型清單，核對可見及可及的停用原因。
 
 `e2e/agent-flows.spec.ts` 使用 fake provider 驗證核准與 picker 到達時保留終端焦點，隱藏分頁與相鄰 split 的 Enter 送到前景 PTY IPC，同 pane composer 的 Enter 則排隊。測試核對這些按鍵期間的決策 IPC 次數與待處理問詢，並驗證 Tab／滑鼠聚焦後可操作原問詢。詢問待決時，Escape 關閉 LinkPreview 後保留選擇、產生零次 resolve IPC，回到訊息列表的第一次 Escape 開始新的 Stop 手勢。該 spec 與 `e2e/agent-picker.spec.ts` 在 Electron renderer 派發帶 `isComposing` 的事件，驗證 IME 按鍵防護。
 

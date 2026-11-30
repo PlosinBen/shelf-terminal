@@ -452,6 +452,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
   return (
     <div className="agent-input-area" style={hidden ? { display: 'none' } : undefined}>
       {tab?.skillCommandMenu?.error && <div className="agent-command-error" role="status">App commands unavailable: {tab.skillCommandMenu.error}</div>}
+      <div className="agent-attachment-staging" role="status">{stagingImages ? 'Adding images from Notes…' : ''}</div>
       {showSlashMenu && filteredCommands.length > 0 && (
         <SlashMenu
           commands={filteredCommands}
