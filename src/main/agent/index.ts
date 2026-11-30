@@ -20,7 +20,7 @@ import { assertProviderInput } from './provider-input-policy';
 import type { AgentPrefs, Connection, AgentProvider } from '@shared/types';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage, validateAgentInputRequest, type AgentInputMessage, type AgentInputRequest } from '@shared/agent-input';
 import type { AgentSessionState, AgentEvent, AgentBackend, PermissionResult, ProviderCapabilities } from './types';
-import { createRemoteBackend, syncSkillsForConnection } from './remote';
+import { CapabilitiesTimeoutError, createRemoteBackend, syncSkillsForConnection } from './remote';
 import { loadSettings } from '../settings-store';
 import { createIdleTracker } from './idle-tracker';
 import { projectSkillsLocal } from '../skills-projection';
@@ -56,6 +56,7 @@ import { PROJECT_MUTATION } from '@shared/project-mutations';
 interface SessionInstance {
   capabilities?: ProviderCapabilities;
   initError?: string;
+  initializationIntervened?: boolean;
   displayName: string;
   ready: boolean;
   connectionDead?: boolean;
@@ -525,6 +526,7 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
   ipcMain.handle(IPC.AGENT_CHECK_AUTH, async (_e, payload) => {
     const session = sessions.get(payload.tabId);
     if (!session) return false;
+    session.initializationIntervened = true;
     skillInvocations.close(session);
     const caps = await session.backend.checkAuth(session.cwd, providerCustomModels(session.provider));
     if (!caps) return false;
@@ -534,6 +536,7 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
   ipcMain.handle(IPC.AGENT_START_LOGIN, async (_e, payload) => {
     const session = sessions.get(payload.tabId);
     if (!session?.backend.startLogin) return false;
+    session.initializationIntervened = true;
     session.backend.startLogin(session.cwd);
     return true;
   });
@@ -781,6 +784,21 @@ async function startSession(
       if (sessions.get(tabId) !== session) { log.debug('agent', `ignored stale init error tabId=${tabId} sessionId=${sessionId}`); return; }
       log.error('agent', `${tag} capabilities error: ${err.message}`);
       log.flushTrace('agent', `${tag} init failed`);
+      const ref = { projectId: project.id, agentViewId: sessionId };
+      if (err instanceof CapabilitiesTimeoutError && (session.ready || session.initError)) return;
+      if (err instanceof CapabilitiesTimeoutError && opts?.retry !== true && !session.initializationIntervened
+        && delegations.claimInitializationRetry(ref)) {
+        log.info('agent', `${tag} retrying worker initialization before first assignment sessionId=${sessionId}`);
+        return startSession(tabId, cwd, connection, provider, { ...opts, retry: true }).catch((error: unknown) => {
+          const reason = error instanceof Error ? error.message : String(error);
+          log.error('agent', `${tag} worker initialization retry rejected: ${reason}`);
+          const current = sessions.get(tabId);
+          if (current?.sessionId === sessionId) setInitializationFailure(current, reason);
+          else delegations.initFailure(ref, reason);
+          send(IPC.AGENT_INIT_STATUS, tabId, { state: 'failed', reason });
+          publishDelegations();
+        });
+      }
       setInitializationFailure(session, err?.message ?? String(err));
       publishDelegations();
       send(IPC.AGENT_INIT_STATUS, tabId, { state: 'failed', reason: err.message, recovery: recoveryFromError(err) });

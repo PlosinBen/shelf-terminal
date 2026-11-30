@@ -179,6 +179,39 @@ describe('local process.execPath spawns carry ELECTRON_RUN_AS_NODE (regression: 
 });
 
 describe('remote backend', () => {
+  it('identifies the capabilities deadline and discards its late successful response', async () => {
+    const { createRemoteBackend } = await import('./remote');
+    const { child, writes } = capabilitiesChild({}, undefined, false);
+    vi.useFakeTimers();
+    vi.mocked(spawn).mockImplementationOnce(() => {
+      setTimeout(() => child.stdout.emit('data', Buffer.from('{"type":"ready"}\n')), 0);
+      return child;
+    });
+    const backend = createRemoteBackend({ type: 'local' });
+    const probe = backend.getCapabilities!('/tmp');
+    const result = probe.catch((error: unknown) => error);
+    const reply = (requestId: string, model: string) => child.stdout.emit('data', Buffer.from(JSON.stringify({
+      type: 'capabilities', requestId, currentModel: model,
+    }) + '\n'));
+    try {
+      await vi.advanceTimersByTimeAsync(10);
+      const first = writes.find(message => message.type === 'get_capabilities');
+      expect(first).toBeDefined();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await result).toMatchObject({ name: 'CapabilitiesTimeoutError' });
+
+      const next = backend.getCapabilities!('/tmp');
+      await vi.advanceTimersByTimeAsync(0);
+      const second = writes.filter(message => message.type === 'get_capabilities')[1];
+      reply(first.requestId, 'stale');
+      reply(second.requestId, 'current');
+      await expect(next).resolves.toMatchObject({ currentModel: 'current' });
+    } finally {
+      backend.dispose();
+      vi.useRealTimers();
+    }
+  });
+
   it('does not deliver an input whose process startup was invalidated by disposal', async () => {
     const { child, writes } = capabilitiesChild({});
     vi.mocked(spawn).mockReturnValueOnce(child);

@@ -2450,6 +2450,22 @@ button {
   overflow-y: auto;
 }
 
+.worktree-validation {
+  flex-shrink: 0;
+  display: grid;
+  gap: 6px;
+  padding: 8px 16px;
+  color: var(--agent-error);
+  font-size: 12px;
+}
+
+.worktree-validation > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
 .worktree-target {
   color: var(--text-muted);
   font-size: 12px;

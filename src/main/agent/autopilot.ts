@@ -98,10 +98,16 @@ export function createAutopilot(deps: Dependencies) {
     if (existing?.available) return;
     if (existing?.initError) throw new Error(existing.initError);
     await desktop(A.IPC.OPEN, ref);
-    const until = Date.now() + 45_000;
+    const readyWaitMs = 45_000;
+    let until = Date.now() + readyWaitMs;
+    let retrySeen = false;
     while (!live(ref)?.available) {
       const error = live(ref)?.initError;
       if (error) throw new Error(error);
+      if (!retrySeen && deps.service.initializationRetried(ref)) {
+        retrySeen = true;
+        until = Date.now() + readyWaitMs;
+      }
       if (Date.now() >= until) throw new Error('Agent did not become ready. Check connection or sign-in in Shelf.');
       await new Promise(resolve => setTimeout(resolve, 150));
     }
