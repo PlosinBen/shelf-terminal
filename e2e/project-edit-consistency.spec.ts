@@ -154,3 +154,96 @@ test('same-field conflict keeps the draft and rejects the whole edit', async ({ 
   await panel.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(panel).not.toBeVisible();
 });
+
+test('invalid environment rows block Save and retain the draft until corrected', async ({ shelfApp: { page } }) => {
+  const project = await setup(page);
+  const panel = await edit(page);
+  await panel.locator('.settings-input').first().fill('env draft');
+  const add = panel.getByRole('button', { name: '+ Add Variable', exact: true });
+  const keys = panel.getByPlaceholder('NAME', { exact: true });
+  const values = panel.getByPlaceholder('value', { exact: true });
+  for (let i = 0; i < 6; i++) await add.click();
+  await keys.nth(0).fill('invalid-name');
+  await keys.nth(1).fill('SHELF_RESERVED');
+  await keys.nth(2).fill(' DUPLICATE ');
+  await values.nth(2).fill(' first ');
+  await keys.nth(3).fill('DUPLICATE');
+  await values.nth(3).fill('second');
+  await values.nth(4).fill('value without a name');
+
+  const save = panel.getByRole('button', { name: 'Save', exact: true });
+  await save.click();
+  await expect(panel).toBeVisible();
+  await expect(keys.nth(0)).toBeFocused();
+  await expect(keys.nth(0)).toHaveAccessibleDescription('Invalid variable name');
+  await expect(keys.nth(1)).toHaveAccessibleDescription('Reserved by Shelf');
+  await expect(keys.nth(2)).toHaveAccessibleDescription('Duplicate variable');
+  await expect(keys.nth(3)).toHaveAccessibleDescription('Duplicate variable');
+  await expect(keys.nth(4)).toHaveAccessibleDescription('Variable name is required');
+  await expect(keys.nth(5)).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(keys.nth(2)).toHaveValue(' DUPLICATE ');
+  await expect(values.nth(2)).toHaveValue(' first ');
+  expect((await page.evaluate(() => window.shelfApi.project.getAll()))[0]).toEqual(project);
+
+  await keys.nth(0).fill('EMPTY_VALUE');
+  await panel.getByTitle('Remove variable').nth(1).click();
+  await keys.nth(2).fill('ANOTHER');
+  await keys.nth(3).fill('NAMED');
+  await save.click();
+  await expect(panel).not.toBeVisible();
+  expect((await page.evaluate(() => window.shelfApi.project.getAll()))[0]).toMatchObject({
+    name: 'env draft',
+    envPlain: { EMPTY_VALUE: '', DUPLICATE: ' first ', ANOTHER: 'second', NAMED: 'value without a name' },
+  });
+});
+
+test('incomplete quick commands block Save and preserve existing commands and draft text', async ({ shelfApp: { page } }) => {
+  const project = await setup(page);
+  const existing = { label: ' Existing ', command: ' echo old ', target: 'Old Terminal' };
+  const existingEnv = { PATH: ' /existing/bin ', EMPTY: '' };
+  expect(await page.evaluate(({ id, kind, before, existing }) => window.shelfApi.project.update(id, {
+    kind, edits: [
+      { field: 'quickCommands', before: before.quickCommands, value: [existing.command] },
+      { field: 'envPlain', before: before.envPlain, value: existing.env },
+    ],
+  }), { id: project.id, kind: PROJECT_MUTATION.EDIT, before: project, existing: { command: existing, env: existingEnv } })).toEqual({ ok: true });
+  await page.reload();
+  const panel = await edit(page);
+  const add = panel.getByRole('button', { name: '+ Add Command', exact: true });
+  const labels = panel.getByPlaceholder('Label', { exact: true });
+  const commands = panel.getByPlaceholder('command', { exact: true });
+  await expect(labels.first()).toHaveValue(existing.label);
+  for (let count = 2; count <= 5; count++) {
+    await add.press('Enter');
+    await expect(labels).toHaveCount(count);
+  }
+  await labels.nth(1).fill(' new command ');
+  await commands.nth(2).fill(' echo new ');
+  await panel.locator('.quick-command-target').nth(3).selectOption('Terminal');
+
+  const save = panel.getByRole('button', { name: 'Save', exact: true });
+  await save.click();
+  await expect(panel).toBeVisible();
+  await expect(commands.nth(1)).toBeFocused();
+  await expect(commands.nth(1)).toHaveAccessibleDescription('Command is required');
+  await expect(labels.nth(2)).toHaveAccessibleDescription('Label is required');
+  await expect(labels.nth(3)).toHaveAccessibleDescription('Label is required');
+  await expect(commands.nth(3)).toHaveAccessibleDescription('Command is required');
+  await expect(labels.nth(4)).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(labels.nth(1)).toHaveValue(' new command ');
+  await expect(commands.nth(2)).toHaveValue(' echo new ');
+  expect((await page.evaluate(() => window.shelfApi.project.getAll()))[0].quickCommands).toEqual([existing]);
+
+  await commands.nth(1).fill('echo label');
+  await labels.nth(2).fill('New');
+  await panel.getByTitle('Remove command').nth(3).click();
+  await save.click();
+  await expect(panel).not.toBeVisible();
+  const saved = (await page.evaluate(() => window.shelfApi.project.getAll()))[0];
+  expect(saved.envPlain).toEqual(existingEnv);
+  expect(saved.quickCommands).toEqual([
+    existing,
+    { label: ' new command ', command: 'echo label', target: 'current' },
+    { label: 'New', command: ' echo new ', target: 'current' },
+  ]);
+});

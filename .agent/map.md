@@ -296,7 +296,7 @@ title: shelf-terminal — Intent → File Index
 | Clipboard / drop 解析 | `utils/parse-data-transfer.ts` | 純 parser，`DataTransfer → PastedItem[]`（paste/drop 共用） |
 | 右側 panel 共用外框 / resize | `components/RightPanel.tsx` | 六個右側 panel 共用的 aside shell、width policy、header wrapper 與 drag lifecycle |
 | 右側 sidebar toggle | `store.toggleRightSidebar(feature)` | PM/Notes/Skills/MCP/Backup/DevTools 六個 panel 共用的 toggle action |
-| 全域 overlay 的 Escape 優先序 | `utils/renderer-overlay.ts` | 判斷可見的全域選單、預覽和對話框 |
+| Overlay 關閉手勢與 Escape 優先序 | `utils/renderer-overlay.ts` | 判斷可見的全域選單、預覽和對話框，處理 backdrop 與對話框鍵盤事件 |
 | Tooltip 快捷鍵 helper | `utils/format-keybinding.ts` | 純函式 `formatCombo` / `tooltipWithShortcut` |
 | PM stream reducer | `components/pm-view-reducer.ts` | 純 reducer 管 PM streaming/streamText/streamToolCalls/error 四個 UI state |
 | Project 編輯面板 | `components/ProjectEditPanel.tsx` + `tab-default-template.ts` | 改名、init script、feature-note directory、typed startup tabs、Terminal-only quick commands、runtime tab → default template、Clear uploaded files |
@@ -305,7 +305,7 @@ title: shelf-terminal — Intent → File Index
 | Canonical Agent message type | `src/shared/types.ts` (`AgentMessage`) | 9-variant 渲染原語 discriminated union（inline + fold_* 卡片類） |
 | Command execution outcome | `src/shared/agent-execution.ts` | 共用 fold_code 狀態、wire 驗證與 terminal 更新保護；provider 正規化、main/builder/store/history 共用 |
 | Inline SVG icon | `components/icons.tsx` | 手繪原創 line icon（24x24，`currentColor`），footer toggle 用 |
-| 主題定義 | `themes.ts` | 內建主題的 Terminal、UI 與狀態色。強調色底上的文字使用 `--on-accent`。 |
+| 主題定義 | `themes.ts` | 內建主題的 Terminal、UI 與狀態色。強調色底上的文字用 `--on-accent`，錯誤、警告與成功文字用 `--agent-error`、`--agent-warning`、`--agent-success`。 |
 | Window API 型別 | `env.d.ts` | `window.shelfApi` TypeScript 宣告 |
 | React entry | `main.tsx` | `createRoot` + `<App />` |
 

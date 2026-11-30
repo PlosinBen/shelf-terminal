@@ -84,12 +84,13 @@ export function Sidebar() {
     () => computeVisibleProjectIndices(projects, hideDisconnected),
     [projects, hideDisconnected],
   );
-  const visibleProjectIndexSet = useMemo(() => new Set(visibleProjectIndices), [visibleProjectIndices]);
   const filterLabel = hideDisconnected ? 'Show all projects' : 'Show connected only';
+  const connectedListEmpty = hideDisconnected && visibleProjectIndices.length === 0;
   const [projectSearchOpen, setProjectSearchOpen] = useState(false);
   const [projectSearchQuery, setProjectSearchQuery] = useState('');
   const [projectSearchCandidateId, setProjectSearchCandidateId] = useState<string | null>(null);
   const projectSearchInputRef = useRef<HTMLInputElement>(null);
+  const filterButtonRef = useRef<HTMLButtonElement>(null);
   const projectSearchPriorFocusRef = useRef<HTMLElement | null>(null);
   const projectRowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const projectSearchMatches = useMemo(() => {
@@ -103,6 +104,7 @@ export function Sidebar() {
       return matchIndex === -1 ? [] : [{ id: project.id, index, matchIndex }];
     });
   }, [projectSearchOpen, projectSearchQuery, projects, visibleProjectIndices]);
+  const searchHasNoMatches = projectSearchQuery.length > 0 && projectSearchMatches.length === 0;
   const projectSearchMatchById = useMemo(
     () => new Map(projectSearchMatches.map((match) => [match.id, match.matchIndex])),
     [projectSearchMatches],
@@ -139,6 +141,20 @@ export function Sidebar() {
       ? document.activeElement
       : null;
     setProjectSearchOpen(true);
+  };
+
+  const clearProjectSearch = () => {
+    setProjectSearchQuery('');
+    projectSearchInputRef.current?.focus();
+  };
+
+  const showAllProjects = (e: React.MouseEvent<HTMLButtonElement>) => {
+    toggleHideDisconnected();
+    if (projectSearchOpen) {
+      projectSearchInputRef.current?.focus();
+    } else if (document.activeElement === e.currentTarget) {
+      filterButtonRef.current?.focus();
+    }
   };
 
   useEffect(() => {
@@ -306,6 +322,7 @@ export function Sidebar() {
           <button className="sidebar-btn" tabIndex={-1} onMouseDown={preventButtonFocus} onClick={toggleSettings} aria-label="Settings" title={tooltipWithShortcut('Settings', kb.openSettings, isMac)}>&#9881;</button>
           <button className="sidebar-btn" tabIndex={-1} onMouseDown={preventButtonFocus} onClick={handleNewProject} aria-label="New project" title={tooltipWithShortcut('New project', kb.newProject, isMac)}>+</button>
           <button
+            ref={filterButtonRef}
             className={`sidebar-btn${hideDisconnected ? ' active' : ''}`}
             tabIndex={-1}
             onMouseDown={preventButtonFocus}
@@ -341,11 +358,34 @@ export function Sidebar() {
             placeholder="Search projects…"
             aria-label="Search projects"
           />
+          {searchHasNoMatches && !connectedListEmpty && (
+            <div className="sidebar-feedback">
+              <div role="status">No matching projects</div>
+              <button type="button" onMouseDown={preventButtonFocus} onClick={clearProjectSearch}>
+                Clear search
+              </button>
+              {visibleProjectIndices.length < projects.length && (
+                <button type="button" onMouseDown={preventButtonFocus} onClick={showAllProjects}>
+                  Show all projects
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
       <div className="sidebar-list">
-        {projects.map((proj, i) => {
-          if (!visibleProjectIndexSet.has(i)) return null;
+        {connectedListEmpty && (
+          <div className="sidebar-feedback sidebar-list-feedback">
+            <div role="status">{projects.length > 0 ? 'No connected projects' : 'No projects yet'}</div>
+            {projects.length > 0 && (
+              <button type="button" onMouseDown={preventButtonFocus} onClick={showAllProjects}>
+                Show all projects
+              </button>
+            )}
+          </div>
+        )}
+        {visibleProjectIndices.map((i, visibleIndex) => {
+          const proj = projects[i];
           const hasAlive = proj.tabs.length > 0;
           const isDragging = dragId === proj.id;
           const isDragOver = dragOverIndex === i && dragId !== proj.id;
@@ -367,7 +407,7 @@ export function Sidebar() {
           const isSearchCandidate = projectSearchCandidateId === proj.id;
           // Another worktree of the same parent follows → the guide line keeps
           // running past this child instead of ending at its elbow.
-          const nextProj = projects[i + 1];
+          const nextProj = projects[visibleProjectIndices[visibleIndex + 1]];
           const hasSiblingBelow =
             isWorktreeChild && !!nextProj && nextProj.parentProjectId === proj.parentProjectId;
 
@@ -389,7 +429,7 @@ export function Sidebar() {
             >
               <span className={`status-dot ${hasAlive ? 'alive' : 'dead'}${healthClass}`} title={healthTitle} />
               <span className="project-name-group">
-                <span className="project-name">
+                <span className="project-name" title={label}>
                   {isSearchMatch && label ? (
                     <>
                       {label.slice(0, searchMatchIndex)}

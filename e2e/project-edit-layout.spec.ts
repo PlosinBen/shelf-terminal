@@ -58,7 +58,38 @@ test('shared settings retains form columns and checkbox interaction', async ({ s
   const checkbox = panel.getByRole('checkbox', { name: 'Show memory usage' });
   await checkbox.check();
   await expect(checkbox).toBeChecked();
+  await page.mouse.click(2, 2);
+  await expect(checkbox).toBeChecked();
   await checkbox.uncheck();
   await expect(checkbox).not.toBeChecked();
   await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
+});
+
+test('project editor retains the draft when a drag ends on its backdrop', async ({ shelfApp: { page, userDataDir } }) => {
+  await page.evaluate(cwd => window.shelfApi.project.add({
+    name: 'Original Project', cwd, connection: { type: 'local' }, maxTabs: 5,
+  }), userDataDir);
+  await page.reload();
+  await page.locator('.sidebar-item').last().click({ button: 'right' });
+  await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
+  const panel = page.locator('.project-edit-panel');
+  const name = panel.locator('input').first();
+  await name.fill('Unsaved Project');
+  const bounds = (await name.boundingBox())!;
+  await page.mouse.move(bounds.x + 20, bounds.y + bounds.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(2, 2, { steps: 5 });
+  await page.mouse.up();
+  await expect(name).toHaveValue('Unsaved Project');
+
+  await panel.getByTitle('Tab color').first().click();
+  const colors = panel.locator('.default-tab-color-dropdown');
+  await expect(colors).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(colors).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(name).toHaveValue('Unsaved Project');
+  await page.mouse.click(2, 2);
+  await expect(panel).toBeHidden();
+  await expect(page.locator('.sidebar-item').last()).toContainText('Original Project');
 });

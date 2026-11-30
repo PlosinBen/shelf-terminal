@@ -9,6 +9,8 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 
+const longProjectName = 'Bravo with a project name that extends beyond the Sidebar width';
+
 function seedProjects(userDataDir: string) {
   const cwd = (name: string) => {
     const dir = path.join(userDataDir, name);
@@ -32,7 +34,7 @@ function seedProjects(userDataDir: string) {
       baseBranch: 'main',
     },
     project('search-alpine', 'Alpine'),
-    project('search-bravo', 'Bravo'),
+    project('search-bravo', longProjectName),
   ]), 'utf-8');
 }
 
@@ -86,6 +88,33 @@ test.describe('sidebar project search', () => {
     await expect(page.locator('.connect-prompt')).toBeFocused();
   });
 
+  test('offers to clear a search with no matches without moving the active project', async () => {
+    const rows = page.locator('.sidebar-item');
+    await rows.filter({ hasText: longProjectName }).click();
+    await page.getByRole('button', { name: 'Search projects' }).click();
+    const input = page.getByRole('textbox', { name: 'Search projects' });
+    await input.fill('no-such-project');
+
+    await expect(page.getByRole('status').filter({ hasText: 'No matching projects' })).toBeVisible();
+    await input.press('Enter');
+    await expect(rows).toHaveCount(4);
+    await expect(page.locator('.sidebar-item.active')).toContainText(longProjectName);
+    await input.press('Tab');
+    const clear = page.getByRole('button', { name: 'Clear search' });
+    await expect(clear).toBeFocused();
+    await clear.press('Enter');
+    await expect(input).toHaveValue('');
+    await expect(input).toBeFocused();
+    await expect(clear).toHaveCount(0);
+  });
+
+  test('exposes the full displayed name when it is truncated', async () => {
+    const label = page.locator('.sidebar-item .project-name', { hasText: longProjectName });
+    await expect(label).toBeVisible();
+    expect(await label.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+    await expect(label).toHaveAttribute('title', longProjectName);
+  });
+
   test('searches worktrees by displayed branch and restores focus when cancelled', async () => {
     await page.locator('.sidebar-item', { hasText: 'Bravo' }).click();
     await page.locator('.connect-prompt').click();
@@ -103,9 +132,11 @@ test.describe('sidebar project search', () => {
     await expect(page.locator('.sidebar-item')).toHaveCount(1);
     await expect(page.locator('.sidebar-item.project-search-match')).toHaveCount(0);
     await expect(input).toBeFocused();
-    await page.getByRole('button', { name: 'Show all projects' }).click();
+    await page.locator('.sidebar-project-search-row').getByRole('button', { name: 'Show all projects' }).click();
     await expect(page.locator('.sidebar-item')).toHaveCount(4);
     await expect(page.locator('.sidebar-item.project-search-match')).toHaveCount(1);
+    await expect(input).toHaveValue('project-search');
+    await expect(input).toBeFocused();
 
     await input.fill('Hidden Child Name');
     await expect(page.locator('.sidebar-item.project-search-match')).toHaveCount(0);

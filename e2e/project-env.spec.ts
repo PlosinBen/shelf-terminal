@@ -1,4 +1,4 @@
-import { test, expect, readActiveTerminalText, openAgentTab, sendAgentPrompt } from './helpers';
+import { test, expect, readActiveTerminalText, openAgentTab, selectTheme, sendAgentPrompt } from './helpers';
 import type { Page } from '@playwright/test';
 import fs from 'fs';
 import path from 'path';
@@ -90,6 +90,7 @@ test('plain env var reaches the agent-server (exec process env)', async ({ shelf
 });
 
 test('Project Edit has only plain env and leaves legacy secret files untouched', async ({ shelfApp: { page, userDataDir } }) => {
+  await selectTheme(page, 'catppuccin-latte');
   // Malformed legacy content must not be parsed, migrated, or deleted.
   const legacyFiles = new Map([
     ['project-secrets.json', 'retired side-car: do not parse or modify'],
@@ -107,6 +108,13 @@ test('Project Edit has only plain env and leaves legacy secret files untouched',
   await expect(panel.locator('input[type="password"]')).toHaveCount(0);
   expect(await page.evaluate(() => ['listSecretKeys', 'setSecret', 'deleteSecret', 'copySecrets', 'secretKeyTier']
     .filter(key => key in window.shelfApi.project))).toEqual([]);
+  await panel.getByRole('button', { name: '+ Add Variable', exact: true }).click();
+  const key = panel.getByPlaceholder('NAME', { exact: true });
+  await key.fill('invalid-key');
+  const error = panel.locator('.env-var-error');
+  await expect(error).toBeVisible();
+  await expect(error).toHaveCSS('color', 'rgb(153, 33, 57)');
+  await expect(key).toHaveCSS('border-top-color', 'rgb(153, 33, 57)');
   await panel.locator('.settings-close').click();
   await addProjectEnvVar(page);
   await openAgentTab(page);
