@@ -880,8 +880,9 @@ button {
 
 .terminal-container {
   position: absolute;
-  inset: 0 0 25px 0;
-  padding: 4px;
+  /* FitAddon measures this element's CSS height, including any padding. */
+  inset: 4px 0;
+  padding-inline: 4px;
 }
 
 .terminal-loading {
@@ -2450,13 +2451,16 @@ button {
 }
 
 .bottom-bar-memory {
-  display: flex;
-  align-items: center;
-  gap: 6px;
   color: var(--text-muted);
-  flex-shrink: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+.bottom-bar-memory > span + span {
+  margin-inline-start: 6px;
 }
 
 .bottom-bar-memory-separator {
@@ -2523,6 +2527,24 @@ button {
   height: 16px;
   background: var(--border);
   flex-shrink: 0;
+}
+
+@media (max-width: 420px) {
+  .bottom-bar {
+    padding-inline: 4px;
+  }
+
+  .bottom-bar-right {
+    gap: 3px;
+  }
+
+  .bottom-bar-right .right-tab-btn {
+    padding-inline: 4px;
+  }
+
+  .bottom-bar-update-progress {
+    width: 36px;
+  }
 }
 
 /* ── Worktree Dialog ── */
@@ -5787,6 +5809,10 @@ button {
 }
 
 /* ── Web tab ── */
+.web-tab {
+  container-type: inline-size;
+}
+
 .web-tab-toolbar {
   display: flex;
   align-items: center;
@@ -5808,6 +5834,7 @@ button {
 .web-tab-nav:hover { background: var(--surface); color: var(--text); }
 .web-tab-address {
   flex: 1;
+  min-width: 0;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -5823,6 +5850,31 @@ button {
   white-space: nowrap;
   user-select: none;
 }
+
+@container (max-width: 300px) {
+  .web-tab-toolbar {
+    flex-wrap: wrap;
+    gap: 4px;
+    padding-inline: 4px;
+  }
+
+  .web-tab-nav {
+    padding-inline: 4px;
+  }
+
+  .web-tab-address {
+    flex: 0 0 100%;
+    order: 1;
+  }
+
+  .web-tab-identity {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 .web-tab-error {
   padding: 6px 12px;
   background: color-mix(in srgb, var(--agent-error) 8%, var(--bg-secondary));

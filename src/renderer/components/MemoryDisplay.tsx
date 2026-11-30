@@ -24,16 +24,17 @@ export function FooterMemory({
   const connection = selectedConnectionScopeKey
     ? summary?.connections[selectedConnectionScopeKey]
     : undefined;
+  const app = `App ${formatMemoryKiB(summary?.app)}`;
+  const runtime = `Runtime ${formatMemoryKiB(connection?.runtime)}`;
+  const agents = `Agents(${connection?.agentCount ?? 0}) ${formatMemoryKiB(connection?.agents)}`;
 
   return (
-    <div className="bottom-bar-memory" aria-label="Process memory usage">
-      <span className="bottom-bar-memory-app">App {formatMemoryKiB(summary?.app)}</span>
+    <div className="bottom-bar-memory" aria-label="Process memory usage" title={`${app} | ${runtime} | ${agents}`}>
+      <span className="bottom-bar-memory-app">{app}</span>
       <span className="bottom-bar-memory-separator">|</span>
-      <span className="bottom-bar-memory-runtime">Runtime {formatMemoryKiB(connection?.runtime)}</span>
+      <span className="bottom-bar-memory-runtime">{runtime}</span>
       <span className="bottom-bar-memory-separator">|</span>
-      <span className="bottom-bar-memory-agents">
-        Agents({connection?.agentCount ?? 0}) {formatMemoryKiB(connection?.agents)}
-      </span>
+      <span className="bottom-bar-memory-agents">{agents}</span>
     </div>
   );
 }

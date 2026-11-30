@@ -113,3 +113,7 @@ related:
 ## terminal-pty#13 — ResizeObserver 依目前的可見狀態決定是否 fit  ·  [Gotcha]
 
 `TerminalView` 的掛載 effect 同時管理 PTY 訂閱和 ResizeObserver。Observer 讀取 `visibleRef.current`，因為掛載時的 `visible` 會留在閉包內。Visibility effect 在 Terminal 切到前景時觸發 fit，observer 在 Terminal 可見時跟隨容器尺寸變更。xterm 的 resize 事件將新的 cols/rows 傳給 PTY。
+
+## terminal-pty#14 — BottomBar 由 app 版面保留高度  ·  [Gotcha]
+
+BottomBar 是主內容區下方的 flex 項目。Terminal 在單一或分割 pane 內保留 4px 邊距。上下邊距使用 inset，因為 FitAddon 讀取容器的 CSS 高度，垂直 padding 會被算進可顯示列數。額外扣除 footer 高度會重複佔位，減少 xterm 可用列數。

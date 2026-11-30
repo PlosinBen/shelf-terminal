@@ -1,0 +1,61 @@
+import { test, expect } from './helpers';
+import { IPC } from '../src/shared/ipc-channels';
+
+test.use({ homeProjectDirectories: false });
+
+test('Web toolbar and footer actions fit after narrowing the native window', async ({ shelfApp: { app, page, userDataDir } }) => {
+  await page.evaluate(async cwd => {
+    const settings = await window.shelfApi.settings.load();
+    await window.shelfApi.settings.save({ ...settings, showMemoryUsage: true });
+    await window.shelfApi.project.add({
+      name: 'Shell layout', cwd, connection: { type: 'local' }, maxTabs: 5,
+    });
+  }, userDataDir);
+  await page.reload();
+  await page.locator('.sidebar-item', { hasText: 'Shell layout' }).click();
+  await page.locator('.connect-prompt').click();
+  await page.locator('.tab-add').click();
+  await page.locator('.context-menu-item', { hasText: 'Web' }).click();
+
+  const win = await app.browserWindow(page);
+  await win.evaluate((window, channel) => {
+    window.webContents.send(channel, { state: 'downloading', version: '99.0.0', percent: 50 });
+  }, IPC.UPDATE_STATUS);
+
+  const toolbar = page.locator('.web-tab-toolbar');
+  const address = toolbar.getByRole('textbox');
+  const footer = page.locator('.bottom-bar');
+  const controls = footer.locator('.right-tab-btn');
+  await expect(footer.locator('.bottom-bar-memory')).toBeVisible();
+  await expect(footer.locator('.bottom-bar-update-progress')).toBeVisible();
+
+  for (const requestedWidth of [1000, 400, 320]) {
+    const width = await win.evaluate((window, requested) => {
+      window.setContentSize(requested, 700);
+      return window.getContentSize()[0];
+    }, requestedWidth);
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+
+    await expect.soft(toolbar).toBeInViewport({ ratio: 1 });
+    expect.soft(await toolbar.evaluate(el => el.scrollWidth - el.clientWidth), `Web toolbar at ${width}px`).toBeLessThanOrEqual(1);
+    await expect.soft(address).toBeInViewport({ ratio: 1, timeout: 1000 });
+    expect.soft((await address.boundingBox())!.width).toBeGreaterThanOrEqual(64);
+    for (const nav of await toolbar.getByRole('button').all()) {
+      await expect.soft(nav).toBeInViewport({ ratio: 1, timeout: 1000 });
+    }
+    await expect.soft(footer.locator('.bottom-bar-update-progress')).toBeInViewport({ ratio: 1, timeout: 1000 });
+    for (const control of await controls.all()) {
+      await expect.soft(control).toBeInViewport({ ratio: 1, timeout: 1000 });
+    }
+    if (requestedWidth === 1000) {
+      await expect(toolbar.locator('.web-tab-identity')).toBeInViewport({ ratio: 1 });
+      await expect(footer.locator('.bottom-bar-memory')).toBeInViewport({ ratio: 1 });
+    }
+  }
+
+  await address.fill('https://example.test/');
+  await expect(address).toBeFocused();
+  await expect(address).toHaveValue('https://example.test/');
+  await controls.filter({ hasText: 'Dev Tools' }).click();
+  await expect(controls.filter({ hasText: 'Dev Tools' })).toHaveClass(/active/);
+});

@@ -27,6 +27,8 @@ title: Shelf — 驗證能力與執行入口
 
 `npm run test:e2e -- e2e/narrow-dialogs.spec.ts` 使用隔離的本機 Project 與暫存設定，透過 Electron 原生視窗調整 content width。案例請求 1000、600、400 與 320 CSS px，並以主機實際接受的寬度檢查 Settings 各分頁、Project Edit 與 Command Picker。測試核對水平溢出、操作按鈕、鍵盤焦點及垂直捲動，並保留截圖。視窗管理器的最小尺寸可能依平台而異。
 
+`e2e/shell-layout.spec.ts` 用隔離 Electron 視窗請求 1000、400 與 320 CSS px，檢查 Web 地址欄和 BottomBar 操作在側欄開啟時仍可使用。Footer 測試開啟記憶體顯示，並注入下載進度。`e2e/sidebar-resize.spec.ts` 另驗證 Terminal 到 BottomBar 保留 4px 邊距，並在調整視窗高度後核對 xterm 畫面邊界、列數與本機 PTY 的 `stty size`。PTY 尺寸讀回適用於 POSIX shell。
+
 主題對比回歸以 Electron 實際操作後的 computed style 為準。`e2e/mcp.spec.ts` 驗證 Catppuccin Mocha、Dracula、Nord、Catppuccin Latte 和 Saffron 的表單錯誤色。`e2e/worktree-reconciliation.spec.ts` 在 Catppuccin Mocha、Catppuccin Latte 和 Saffron 核對無效資料夾的背景、訊息與路徑顏色，也驗證遺失 checkout 的遮罩與復原流程。淺色主題下的連線錯誤、環境變數驗證、Shelf MCP 警告、Web 錯誤、備份狀態及下載完成提示分別由 `e2e/folder-picker-connection.spec.ts`、`e2e/project-env.spec.ts`、`e2e/shelf-mcp-availability.spec.ts`、`e2e/web-tab.spec.ts`、`e2e/config-backup.spec.ts` 及 `e2e/features.spec.ts` 核對。下載完成案例透過 IPC 注入既有狀態。
 
 `npm run test:e2e -- e2e/project-creation.spec.ts` 在 Electron 以暫存目錄驗證 Folder Browser。滑鼠流程涵蓋雙擊進入子資料夾、Up 前往父資料夾、Back 回到連線步驟、選取目前目錄及取消。鍵盤流程涵蓋搜尋跳選、方向鍵、Enter、平台對應的確認提示、Esc 與 Tab 焦點循環。測試以儲存的專案路徑區分滑鼠選取目前目錄與快捷鍵選取反白項目。

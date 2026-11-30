@@ -175,4 +175,34 @@ test.describe('sidebar resize', () => {
     await expect.poll(() => terminalDimensions(page)).toEqual([{ ...firstNarrow, visible: false }, secondWide]);
     await expectPtySize(page, userDataDir, secondWide, 'second-after.size');
   });
+
+  test('terminal fills the space above the footer and fits the PTY after a window resize', async () => {
+    await page.locator('.connect-prompt').click();
+    const terminal = page.locator('.terminal-container:visible');
+    await expect(terminal.locator('.xterm')).toBeVisible();
+    await expect(page.locator('.terminal-loading')).toBeHidden();
+    const footer = page.locator('.bottom-bar');
+    const win = await app.browserWindow(page);
+    let previousRows = 0;
+    for (const [width, height] of [[400, 500], [1000, 700]]) {
+      const actualHeight = await win.evaluate((window, size) => {
+        window.setContentSize(size.width, size.height);
+        return window.getContentSize()[1];
+      }, { width, height });
+      await expect.poll(() => page.evaluate(() => innerHeight)).toBe(actualHeight);
+      const bounds = (await terminal.boundingBox())!;
+      const footerTop = (await footer.boundingBox())!.y;
+      expect.soft(footerTop - (bounds.y + bounds.height)).toBeCloseTo(4, 0);
+      const [active] = await terminalDimensions(page);
+      const fit = await proposedTerminalDimensions(page, active.id);
+      await expect.poll(async () => (await terminalDimensions(page))[0]).toMatchObject(fit);
+      await expect.poll(async () => {
+        const screen = (await terminal.locator('.xterm-screen').boundingBox())!;
+        return screen.y + screen.height;
+      }).toBeLessThanOrEqual(footerTop);
+      expect(fit.rows).toBeGreaterThan(previousRows);
+      previousRows = fit.rows;
+      await expectPtySize(page, userDataDir, { id: active.id, ...fit }, `window-${height}.size`);
+    }
+  });
 });
