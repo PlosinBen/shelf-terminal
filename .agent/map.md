@@ -91,6 +91,7 @@ title: shelf-terminal — Intent → File Index
 | 介面定義 | `types.ts` | Connector、terminal Shell、pipe process request 與 command result 契約 |
 | 部署 / pipe process 共用工具 | `process.ts` | 嚴格 home 驗證、原生傳檔執行、process env / quoting 與 WSL 路徑轉換 |
 | SSH 共用連線選項 | `ssh/options.ts` | terminal、exec、傳檔與 pipe process 的 ControlMaster / host-key 選項 |
+| SSH 密碼認證失敗 | `ssh/connect-failure.ts` | Unix / Windows 共用的 OpenSSH 診斷分類與 host-key fingerprint 擷取 |
 | 型別宣告傳輸 | `transport.ts` | `transportPut`（單檔，source = localPath/buffer）+ `transportPutDir`（多檔樹，解析 home 一次）→ `shelfPlacement` → worker `homePath()` → `connector.putFile`（見 `architecture/transport`） |
 | PTY wrapper | `wrap-pty.ts` | 將 node-pty 包成 `Shell` 介面 |
 | Shell 環境解析 | `shell-env.ts` | macOS/Linux GUI app 的 login shell env 修正 |
@@ -282,6 +283,7 @@ title: shelf-terminal — Intent → File Index
 | Feature-note config edit rule | `feature-note-config-edit.ts` | main config canonicalization 與 child snapshot read-only save rule |
 | Worktree 關閉 gate | `components/WorktreeCloseGate.tsx` | Finish/Abandon gate：note preflight、Only merge、Abandon note discard confirmation、teardown 與 completion event |
 | Project-level notice banner | `components/ProjectNoticeBanner.tsx` + `project-notice.ts` | Parent project completion notice UI + latest-wins/dismiss/timeout state helpers |
+| Saved SSH project connection | `App.tsx`, `ssh-project-connect.ts`, `components/SshProjectConnectError.tsx` | Sidebar connect, host-key confirmation, and project-scoped password retry |
 | 刪除確認 | `components/RemoveConfirmDialog.tsx` | Remove project 確認 modal，可勾選清理 worktree files |
 | PM 狀態面板（read-only） | `components/PmView.tsx` | 右側可拖拉 panel，read-only 訊息列表 + markdown，header 含 PM Active/Away/Clear toggle |
 | Notes 面板 | `components/NotesView.tsx` | ⌘N 右側 panel，per-project markdown scratch pad（preview/edit、貼圖、auto-save） |

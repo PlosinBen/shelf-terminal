@@ -27,6 +27,8 @@ title: Shelf — 驗證能力與執行入口
 
 `npm run test:e2e -- e2e/project-creation.spec.ts` 在 Electron 以暫存目錄驗證 Folder Browser。滑鼠流程涵蓋雙擊進入子資料夾、Up 前往父資料夾、Back 回到連線步驟、選取目前目錄及取消。鍵盤流程涵蓋搜尋跳選、方向鍵、Enter、平台對應的確認提示、Esc 與 Tab 焦點循環。測試以儲存的專案路徑區分滑鼠選取目前目錄與快捷鍵選取反白項目。
 
+`npm run test:e2e -- e2e/existing-ssh-project.spec.ts` 在 Electron 從側欄選單連線。測試以可控制的 SSH IPC 回覆檢查錯誤歸屬、取消重試、新 host key 確認順序及確認後連線失敗的原因。
+
 `npm run test:e2e -- e2e/notes.spec.ts e2e/skills.spec.ts e2e/right-panel-resize.spec.ts` 在 Electron 驗證 Notes 與 Skills 離開時保存最後一字、刪除空白筆記，以及與其他面板並排與獨立關閉。測試延遲 IPC 回覆、注入 Notes 寫入錯誤與 Skills 遺失回覆，並使用 Skills frontmatter 驗證失敗，核對草稿保留、重試、rename、最終磁碟內容與請求次數。
 
 同一組 Electron specs 核對六個面板初始寬度皆為 400px、實際滑鼠拖曳後關閉再開回到 400px，以及 Notes → Skills → MCP 切換時目的面板的寬度。`skills.spec.ts` 操作 400px 下的工具列並檢查水平溢出。`mcp.spec.ts` 驗證 400px 下表單無水平溢出，且可新增、編輯、驗證及取消。
@@ -85,7 +87,7 @@ Shelf 內建 HTTP MCP 的工具探索可從 main debug log 的 `[shelf-mcp] Disc
 | Renderer／IPC／main／agent wire | `npm run test:e2e`；單一 spec 如 `npm run test:e2e -- e2e/skills.spec.ts` | [共用 fixture](../e2e/helpers.ts) 啟動實際 Electron，但 backend 換 fake provider；不能據此宣稱真實 SDK／登入／模型服務已驗證 |
 | Docker connector | `npm run test:docker` | 真實 Docker fixture；需 Docker daemon、可取得 image，檢查 [docker spec](../e2e/connector/docker.spec.ts) 的具體行為與前提 |
 | Remote file preview | `npm run test:remote-preview` | [獨立 remote-preview spec](../e2e/connector/remote-preview.spec.ts) 使用真實 Docker/SSH worker、私有容器名稱及動態 SSH port，驗證遠端內容/行號、raw href、quoted paths、權限/size/binary/missing/disconnected 與 no-host-fallback；需 Docker daemon、alpine:3.19 及 linuxserver/openssh-server:latest image。Unix SSH fixture 明確認證後才讀；Windows skip 該密碼 fixture，不能據此宣稱 WSL／Windows SSH 已實測 |
-| SSH connector | `npm run test:ssh` | script 啟動本機 SSH 測試容器。[SSH spec](../e2e/connector/ssh.spec.ts) 驗證既有專案連線，[Folder Picker spec](../e2e/connector/folder-picker-ssh.spec.ts) 從新專案表單驗證錯誤密碼提示、修正重試、選取遠端資料夾與清除舊提示。測試使用本機容器的密碼認證。 |
+| SSH connector | `npm run test:ssh` | script 啟動本機 SSH 測試容器。[SSH spec](../e2e/connector/ssh.spec.ts) 驗證既有專案連線與 ControlMaster。[既有專案 SSH spec](../e2e/connector/existing-project-ssh.spec.ts) 用 `ssh-keygen` 建立舊 host key，從側欄驗證拒絕與確認的結果、錯誤密碼重試及遠端命令。[Folder Picker spec](../e2e/connector/folder-picker-ssh.spec.ts) 驗證新專案選取遠端資料夾時的密碼重試。 |
 | 遠端 agent 部署、binary／runtime | `npm run test:agent-deploy -- <spec>` | 需 Docker、網路與所選 spec 的前提；[部署 fixture](../e2e/connector/agent-deploy-helpers.ts) 預設 fake，可選真實 backend probe；需讀 spec 區分下載、啟動、未登入偵測與真正已登入操作 |
 | SSH 密碼認證與 agent 部署 | `npm run test:agent-deploy-ssh` | [SSH 部署 spec](../e2e/connector/agent-deploy-ssh.spec.ts) 需 Docker 與 Unix SSH／SCP，Windows skip；測試自建容器並使用動態 port，以 fake provider 驗 dispatcher／direct 兩條部署路徑、app command 遠端投影與排隊後停用重驗，不證明真實模型登入或對話 |
 | WSL upload／部署 | `npm run test:wsl`、`npm run test:agent-deploy-wsl` | Windows 主機與可用 distro；[WSL spec](../e2e/connector/wsl.spec.ts) 在非 Windows skip，不把 macOS／Linux 執行當作 WSL 通過 |

@@ -107,3 +107,9 @@ footer 重設計後，BottomBar 的 branch **顯示/dropdown UI 已移除**（�
 **Reason**：agent stdout 是 wire protocol；PTY 的 terminal 合併輸出與控制行為不適合替代 pipe。普通 process handle 已滿足現有兩個 protocol consumers，額外事件 wrapper 沒有目前需求。
 
 **Do not change casually because**：local executable 選擇及 `ELECTRON_RUN_AS_NODE=1` 是 agent runtime policy；SSH idle watchdog 也是 agent policy。Shared dispatcher 不接收 project env，per-session env 仍經 `open_session` 傳入；direct process 才在啟動時注入。Connector 不解析 provider 或 agent protocol。
+
+## connector#12 — 既有 SSH 專案的密碼連線與重試
+
+側欄 Connect 使用已儲存的密碼時，先完成 SSH 認證再開啟啟動分頁。每次認證只讓 OpenSSH 提示一次密碼，讓密碼拒絕能立即回傳給 renderer。失敗原因顯示在發起連線的專案。認證失敗時可輸入替代密碼重試，輸入只用於該次嘗試。
+
+Host key 變更仍需使用者確認。拒絕會結束嘗試並保留原 key。接受後先刪除原 key，再嘗試連線一次。刪除或重試失敗時顯示原因。畫面與 renderer 診斷使用固定錯誤訊息，避免帶入原始 SSH 輸出或密碼。

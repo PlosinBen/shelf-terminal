@@ -29,7 +29,7 @@ export const Events = {
   CLOSE_TAB: 'close-tab',           // (projectId, tabIndex)
   REMOVE_PROJECT: 'remove-project',  // (projectId, options?: { focusProjectId?: string; expectedProjectIds?: readonly string[] })
   NEW_TAB: 'new-tab',               // (projectId)
-  CONNECT_PROJECT: 'connect-project',       // (projectId)
+  CONNECT_PROJECT: 'connect-project',       // (projectId, retryPassword?)
   AUTO_CONNECT_PROJECT: 'auto-connect-project', // (projectId) — connect a just-added project once it's in the store
   DISCONNECT_PROJECT: 'disconnect-project', // (projectId)
   OPEN_FOLDER_PICKER: 'open-folder-picker',

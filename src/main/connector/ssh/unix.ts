@@ -1,6 +1,8 @@
 import * as pty from 'node-pty';
 import { execFile, spawn } from 'child_process';
 import { sshConnectionOptions } from './options';
+import { SSH_CONNECT_FAILURE } from '@shared/ssh-connect-failure';
+import { sshConnectExitError } from './connect-failure';
 import os from 'os';
 import type { FolderListResult } from '@shared/types';
 import { log } from '@shared/logger';
@@ -83,6 +85,7 @@ export class SSHUnixConnector implements Connector {
     return new Promise((resolve, reject) => {
       const p = pty.spawn('ssh', [
         ...sshConnectionOptions(this.host, this.port, this.user, true),
+        '-o', 'NumberOfPasswordPrompts=1',
         `${this.user}@${this.host}`,
         'echo __SHELF_AUTH_OK__',
       ], {
@@ -98,7 +101,7 @@ export class SSHUnixConnector implements Connector {
         if (settled) return;
         settled = true;
         p.kill();
-        reject(new Error('SSH connection timeout'));
+        reject(new Error(SSH_CONNECT_FAILURE.TIMEOUT));
       }, 15000);
 
       p.onData((data) => {
@@ -115,7 +118,7 @@ export class SSHUnixConnector implements Connector {
         }
       });
 
-      p.onExit(({ exitCode }) => {
+      p.onExit(() => {
         clearTimeout(timeout);
         if (settled) return;
         if (output.includes('__SHELF_AUTH_OK__')) {
@@ -123,14 +126,7 @@ export class SSHUnixConnector implements Connector {
           resolve();
         } else {
           settled = true;
-          if (/HOST IDENTIFICATION HAS CHANGED|host key.*has changed/i.test(output)) {
-            const fingerprint = output.match(/key sent by the remote host is\s+(\S+)/)?.[1]
-              ?? output.match(/ED25519 key fingerprint is\s+(\S+)/)?.[1]
-              ?? 'unknown';
-            reject(new Error(`HOST_KEY_CHANGED fingerprint:${fingerprint}`));
-          } else {
-            reject(new Error('SSH authentication failed'));
-          }
+          reject(sshConnectExitError(output));
         }
       });
     });

@@ -12,10 +12,12 @@ import { SSH_TEST } from './ssh-config';
  */
 export const test = base.extend<{}, {
   seedSshProject: boolean;
-  shelfApp: { app: ElectronApplication; page: Page };
+  savedSshPassword: string;
+  shelfApp: { app: ElectronApplication; page: Page; userDataDir: string };
 }>({
   seedSshProject: [true, { option: true, scope: 'worker' }],
-  shelfApp: [async ({ seedSshProject }, use) => {
+  savedSshPassword: [SSH_TEST.password, { option: true, scope: 'worker' }],
+  shelfApp: [async ({ seedSshProject, savedSshPassword }, use) => {
     // OpenSSH appends a suffix when creating its control socket.
     const tempRoot = process.platform === 'win32' ? os.tmpdir() : '/tmp';
     const userDataDir = fs.mkdtempSync(path.join(tempRoot, 'shelf-ssh-'));
@@ -29,7 +31,7 @@ export const test = base.extend<{}, {
         host: SSH_TEST.host,
         port: SSH_TEST.port,
         user: SSH_TEST.user,
-        password: SSH_TEST.password,
+        password: savedSshPassword,
       },
       maxTabs: 4,
     };
@@ -54,7 +56,7 @@ export const test = base.extend<{}, {
       throw err;
     }
 
-    await use({ app, page });
+    await use({ app, page, userDataDir });
     await app.close().catch(() => {});
     fs.rmSync(userDataDir, { recursive: true, force: true });
   }, { scope: 'worker' }],

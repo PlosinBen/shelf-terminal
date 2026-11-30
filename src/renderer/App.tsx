@@ -25,6 +25,9 @@ import { CommandPicker } from './components/CommandPicker';
 import { WorktreeDialog } from './components/WorktreeDialog';
 import { WorktreeCloseGate } from './components/WorktreeCloseGate';
 import { ProjectNoticeBanner } from './components/ProjectNoticeBanner';
+import { SshProjectConnectError, type SshProjectFailure } from './components/SshProjectConnectError';
+import { establishProjectSsh } from './ssh-project-connect';
+import { SSH_CONNECT_FAILURE } from '@shared/ssh-connect-failure';
 import { RemoveConfirmDialog } from './components/RemoveConfirmDialog';
 import { BottomBar, SWITCH_BRANCH_EVENT } from './components/BottomBar';
 import { DevToolsPanel } from './components/DevToolsPanel';
@@ -286,6 +289,16 @@ export function App() {
   const [projectsLoaded, setProjectsLoaded] = useState(false);
   const [pendingConnectId, setPendingConnectId] = useState<string | null>(null);
   const [linkPreview, setLinkPreview] = useState<LinkPreviewResult | null>(null);
+  const [sshProjectFailures, setSshProjectFailures] = useState(() => new Map<string, SshProjectFailure>());
+  const updateSshProjectFailure = useCallback((projectId: string, failure?: SshProjectFailure) => {
+    setSshProjectFailures(current => {
+      if (!failure && !current.has(projectId)) return current;
+      const next = new Map(current);
+      if (failure) next.set(projectId, failure);
+      else next.delete(projectId);
+      return next;
+    });
+  }, []);
   useEffect(() => {
     if (!pendingConnectId) return;
     const idx = projects.findIndex((p) => p.id === pendingConnectId);
@@ -816,38 +829,33 @@ export function App() {
     const offRecoverPref = onAgent('agent:recoverPref', ({ tabId }) => { void recoverPref(tabId); });
     const offRetryInit = onAgent('agent:retryInit', ({ tabId }) => { void recoverPref(tabId, false); });
 
-    const connectProject = async (projectId: string) => {
+    const pendingSshConnections = new Set<string>();
+    const connectProject = async (projectId: string, retryPassword?: string) => {
       let proj = getProjectById(projectId);
       if (!proj || isWorktreeUnavailable(proj) || proj.tabs.length > 0) return;
 
       // Establish SSH ControlMaster before spawning tabs
       const conn = proj.connection;
-      if (conn.type === 'ssh' && conn.password) {
+      const password = conn.type === 'ssh' ? retryPassword || conn.password : undefined;
+      if (conn.type === 'ssh' && password) {
+        if (pendingSshConnections.has(projectId)) return;
+        pendingSshConnections.add(projectId);
+        updateSshProjectFailure(projectId);
         try {
-          await window.shelfApi.connector.connect(conn, conn.password);
-        } catch (err: any) {
-          const msg = err?.message ?? '';
-          if (msg.includes('HOST_KEY_CHANGED')) {
-            const fingerprint = msg.match(/fingerprint:(\S+)/)?.[1] ?? 'unknown';
-            const confirmed = window.confirm(
-              `Host key for ${conn.host}:${conn.port} has changed.\n\n` +
-              `New fingerprint: ${fingerprint}\n\n` +
-              `This could indicate a server reinstall or a man-in-the-middle attack.\n` +
-              `Trust the new key and reconnect?`
-            );
-            if (confirmed) {
-              await window.shelfApi.ssh.removeHostKey(conn.host, conn.port);
-              try {
-                await window.shelfApi.connector.connect(conn, conn.password);
-              } catch {
-                return;
-              }
-            } else {
-              return;
+          const result = await establishProjectSsh(conn, password);
+          if (result.status === 'failed') {
+            debugLog('ssh-project', `projectId=${projectId} ${result.message}`);
+            if (getProjectById(projectId)) {
+              updateSshProjectFailure(projectId, {
+                message: result.message,
+                retryPassword: result.message === SSH_CONNECT_FAILURE.AUTHENTICATION || retryPassword !== undefined,
+              });
             }
-          } else {
             return;
           }
+          if (result.status === 'cancelled') return;
+        } finally {
+          pendingSshConnections.delete(projectId);
         }
       }
 
@@ -1008,7 +1016,7 @@ export function App() {
     });
 
     return () => { offOpenWorker(); offRemoveWorker(); offRetryInit(); offRecoverPref(); offRescan(); offCloseTab(); offRemoveProject(); offWorktreeFinishCompleted(); offNewTab(); offNewAgentTab(); offNewWebTab(); offOpenAuthTerminal(); offOpenWebTab(); offProposeWorktreeCreate(); offProposeWorktreeFinish(); offConnectProject(); offOpenExistingProject(); offAutoConnect(); offDisconnectProject(); offAddProject(); offUpdateProject(); offReorderProjects(); offToggleSplit(); offSwitchBranch(); };
-  }, []);
+  }, [updateSshProjectFailure]);
 
   useEffect(() => {
     projectCoordinator.initialize()
@@ -1072,6 +1080,7 @@ export function App() {
   }, [theme]);
 
   const activeProject = projects[activeProjectIndex] ?? null;
+  const sshProjectFailure = activeProject && sshProjectFailures.get(activeProject.id);
   const stableProjectViews = listStableProjectViews();
   const connectPromptFocusBlocked = quickNoteVisible || settingsVisible || commandPickerVisible
     || editingProjectIndex !== null || appExitPreparing;
@@ -1112,16 +1121,25 @@ export function App() {
             </div>
           )}
           {activeProject && !isWorktreeUnavailable(activeProject) && !activeProject.folderInvalid && activeProject.tabs.length === 0 && (
-            <div
-              key={activeProject.id}
-              className="connect-prompt"
-              onClick={() => { if (activeProjectId) emit(Events.CONNECT_PROJECT, activeProjectId); }}
-              onKeyDown={(e) => { if (e.key === 'Enter' && activeProjectId) emit(Events.CONNECT_PROJECT, activeProjectId); }}
-              tabIndex={0}
-              ref={focusConnectPrompt}
-            >
-              Click or press Enter to connect to <strong>{activeProject.name}</strong>
-            </div>
+            sshProjectFailure ? (
+              <SshProjectConnectError
+                key={activeProject.id}
+                failure={sshProjectFailure}
+                onRetry={password => emit(Events.CONNECT_PROJECT, activeProject.id, password)}
+                onCancel={() => updateSshProjectFailure(activeProject.id)}
+              />
+            ) : (
+              <div
+                key={activeProject.id}
+                className="connect-prompt"
+                onClick={() => { if (activeProjectId) emit(Events.CONNECT_PROJECT, activeProjectId); }}
+                onKeyDown={(e) => { if (e.key === 'Enter' && activeProjectId) emit(Events.CONNECT_PROJECT, activeProjectId); }}
+                tabIndex={0}
+                ref={focusConnectPrompt}
+              >
+                Click or press Enter to connect to <strong>{activeProject.name}</strong>
+              </div>
+            )
           )}
           <div className={activeProject?.splitTabId ? 'split-view' : 'terminal-fill'}>
             {projectsLoaded && projects.length === 0 && (
