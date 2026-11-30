@@ -47,6 +47,14 @@ export function getSearchAddon(tabId: string): SearchAddon | null {
   return terminalCache.get(tabId)?.searchAddon ?? null;
 }
 
+export function focusTerminal(tabId: string): void {
+  terminalCache.get(tabId)?.term.focus();
+}
+
+export function fitTerminal(tabId: string): void {
+  terminalCache.get(tabId)?.fitAddon.fit();
+}
+
 function loadWebgl(term: Terminal) {
   try {
     const webgl = new WebglAddon();

@@ -70,6 +70,8 @@ Agent composer 的 Electron 行為由 `e2e/agent-flows.spec.ts` 覆蓋，包括 
 
 `npm run test:e2e -- e2e/tab-bar-layout.spec.ts` 在窄版 Electron viewport 開啟多個本機 Terminal。分頁可水平捲動，長名稱截斷並以 hover 提供全名，+ 與 PM Active 保持可點擊。案例核對選單邊界、分頁切換、用滑鼠開啟 + 及以 Escape 關閉時的 Terminal 輸入焦點，以及達到分頁上限的停用提示。PM Active 透過測試 IPC 顯示，點擊走正式 PM 面板入口。`e2e/worktree-reconciliation.spec.ts` 檢查 checkout 遺失時的停用提示。`e2e/agent-tab-provider-icons.spec.ts` 核對標準深淺主題下著色分頁的文字與底色對比至少為 4.5:1。
 
+`npm run test:e2e -- e2e/terminal-search.spec.ts` 在 Electron 使用兩個本機 Terminal 的 xterm buffer，驗證分頁切換後的搜尋關鍵字及選取、搜尋導航、零命中、三種關閉方式與 split pane 焦點。IME 案例透過合成 composition 和 keydown 事件核對組字期間的行為及組字結束後的搜尋。作業系統的原生候選窗需要以實際輸入法驗證。Agent 的 Chromium 搜尋 IPC 與命中計數由 `e2e/agent-flows.spec.ts` 的 in-page search 案例覆蓋。
+
 Antigravity E2E 在首個 prompt 前於狀態列確認 model／effort／mode，並以 fixture 的 prompt 序號與有效設定驗證首次送出。Adapter unit 覆蓋並行 probe 共用初始化、已保存 ID 的恢復、建立失敗重試與 dispose 後的延遲回覆。
 
 Antigravity renderer E2E 連按兩次 Escape 後延遲 fixture 的取消回覆，核對取消中仍顯示 running 並拒絕設定。確認取消後直接在狀態列切換 Mode，核對 fixture 收到原對話 ID 的 setter，確認前維持原值，再以後續 prompt 驗證同一對話及 model／effort／新 Mode。另驗證 provider 回傳 end_turn 時顯示停止錯誤且可續聊。Adapter unit 覆蓋設定前的 personal 登入失敗、恢復失敗與 reset 隔離。
@@ -157,6 +159,8 @@ Claude 結構化檔案結果可用 `npm run test:unit -- agent-server/providers/
 ### Codex 與共用 renderer plan 診斷
 
 Command execution 狀態另由 `codex-command` warning 記錄未知／矛盾的原始 status 與 exitCode（含 itemId）；renderer 的 `agent-execution` debugLog 記錄保留舊結果或 idle 缺最終結果的 msgId/context。main／builder／history 對 malformed execution metadata 留警告並顯示 unknown。`e2e/agent-flows.spec.ts --grep 'command result reading'` 透過 IPC 注入驗證狀態、完整輸出、複製與 history reload；它不證明真實 provider 會發出 interrupted，provider 來源能力需另看 adapter unit 與 pinned 契約。
+
+`e2e/agent-flows.spec.ts` 在 Electron 檢查行內程式碼複製鈕、一般回覆與 Markdown 卡片的剪貼簿內容、大 Markdown／diff 卡片的預覽與完整閱讀切換，以及窄 pane 的 diff 欄位水平捲動。另透過 fake provider 保持一回合執行中，核對排隊的純圖片和純檔案各有內容。短 pane 案例使用長 Plan 及多個背景工作檢查訊息區高度和 composer 可見性。
 
 Debug level 的 `codex-plan` tag 記錄 `turn/plan/updated` 的 `received`、`output`、`rejected` 或 `dropped: no output sink`，帶 threadId、turnId、entryCount；成功輸出另帶 contentLength。Malformed snapshot 另有 `codex-app-server` warning。內容長度 0 表示清空；這些紀錄不包含待辦文字。`output` 表示已呼叫 provider 輸出接收端，不代表 UI 已顯示。
 

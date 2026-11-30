@@ -1,13 +1,14 @@
 import { isWorktreeUnavailable } from '@shared/worktree';
 import { isAgentSendBlockedByConnection } from '../agent-connection-recovery';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '@shared/agent-input';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { projectDisplayLabel, useStore } from '../store';
 import { on, emit, emitAgent, Events } from '../events';
 import { enqueuePendingSend } from '../agentTabStore';
 import { debugLog } from '../debugLog';
 import type { BranchMergedInfo, GitBranchInfo, WorktreeCloseKind } from '@shared/types';
 import { prepareDelegationClose } from '../delegation-events';
+import { dismissOnBackdrop, dismissOnEscape } from '../utils/renderer-overlay';
 
 // User-committed finish/abandon popup for a worktree sub-project (#lifecycle).
 // Opened from the sidebar menu or an agent's side-effect-free proposal
@@ -58,9 +59,23 @@ export function WorktreeCloseGate() {
   // abandon only: is the branch already merged into base (→ safe delete) or would
   // a force-delete discard commits (→ loud warning). null until the check returns.
   const [mergeInfo, setMergeInfo] = useState<BranchMergedInfo | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   const sub = state ? projects.find((p) => p.id === state.subProjectId) : undefined;
   const parent = sub ? projects.find((p) => p.id === sub.parentProjectId) : undefined;
+  const visible = !!sub && !(state?.kind === 'abandon' && sub.longTermWorktree);
+
+  useLayoutEffect(() => {
+    if (!visible) return;
+    const dialog = dialogRef.current;
+    const previous = document.activeElement;
+    dialog?.focus();
+    return () => {
+      const active = document.activeElement;
+      if (previous instanceof HTMLElement && previous.isConnected
+        && (active === document.body || dialog?.contains(active))) previous.focus();
+    };
+  }, [visible]);
 
   useEffect(() => {
     const off = on(Events.WORKTREE_CLOSE, (projectId: string, kind: WorktreeCloseKind) => {
@@ -105,11 +120,10 @@ export function WorktreeCloseGate() {
     return () => { off(); };
   }, [projects]);
 
-  if (!state || !sub) return null;
+  if (!state || !sub || !visible) return null;
 
   const isAbandon = state.kind === 'abandon';
   const onlyMerge = requestedOnlyMerge || sub.longTermWorktree === true;
-  if (isAbandon && sub.longTermWorktree) return null;
   const branch = sub.worktreeBranch;
   // The worktree's agent tab, if any — the Send-to-agent target on failure.
   const agentTabId = sub.tabs.find((t) => t.type === 'agent')?.id;
@@ -347,8 +361,13 @@ export function WorktreeCloseGate() {
   const title = isAbandon ? 'Abandon Worktree' : 'Finish Worktree';
 
   return (
-    <div className="settings-overlay" onClick={busy ? undefined : close}>
-      <div className="worktree-dialog worktree-close-dialog" onClick={(e) => e.stopPropagation()}>
+    <div className="settings-overlay"
+      onMouseDown={busy ? undefined : e => dismissOnBackdrop(e, close)}
+      onKeyDown={e => dismissOnEscape(e, () => { if (!busy) close(); })}
+    >
+      <div className="worktree-dialog worktree-close-dialog" ref={dialogRef} tabIndex={-1}
+        role="dialog" aria-label={title} aria-busy={busy}
+      >
         <div className="settings-header">
           <span>{title}</span>
           <button className="settings-close" onClick={close} disabled={busy}>×</button>
