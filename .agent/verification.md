@@ -86,6 +86,8 @@ Agent composer 的 Electron 行為由 `e2e/agent-flows.spec.ts` 覆蓋，包括 
 
 `e2e/external-url-intent.spec.ts` 延遲既有 resolve IPC handler，逐一驗證 Open、Copy、Cancel 待完成時的重複 Enter／Space 與點擊只送出一次 resolve。測試按住鍵跨越 FIFO 換筆、核對焦點與預設選擇，並驗證 Open 失敗後須重新按 Enter 才會重試。
 
+`npm run test:e2e -- e2e/selection-panel.spec.ts` 在隔離 Electron 的同一 Agent View 注入 effort 描述，核對選項文字、Effort／Model 切換後的預設反白與焦點，以及 Escape 取消。WebPermission 與 BrowserOpen 案例各注入兩筆請求，核對換筆後回到該請求的預設選項、按住 Enter 不會再次送出，以及放開後重新按 Enter 才送出第二筆。兩種 Web resolve IPC 由測試 handler 接收。
+
 `npm run test:e2e -- e2e/agent-tab-provider-icons.spec.ts` 使用 fake backend，驗證 Copilot/Codex/Antigravity 的不同本地 SVG mask 可解碼且 path 符合各 provider 素材、Claude 普通文字 C、internal provider fallback、tab 提示、同名與改名後的 canonical 身分、重連、拖曳、關閉、靜音及 Terminal/Web 不新增 icon。深淺主題與正常／窄版 tab bar 截圖保存在 test output；不驗證真實 provider 連線或推定商標使用許可。`AgentProviderIcon.test.ts` 補充 Claude 文字與缺失／未知 provider 的裝飾性 fallback。
 
 `npm run test:e2e -- e2e/tab-bar-layout.spec.ts` 在窄版 Electron viewport 開啟多個本機 Terminal。分頁可水平捲動，長名稱截斷並以 hover 提供全名，+ 與 PM Active 保持可點擊。案例核對選單邊界、分頁切換、用滑鼠開啟 + 及以 Escape 關閉時的 Terminal 輸入焦點，以及達到分頁上限的停用提示。PM Active 透過測試 IPC 顯示，點擊走正式 PM 面板入口。`e2e/worktree-reconciliation.spec.ts` 檢查 checkout 遺失時的停用提示。`e2e/agent-tab-provider-icons.spec.ts` 核對標準深淺主題下著色分頁的文字與底色對比至少為 4.5:1。

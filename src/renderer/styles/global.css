@@ -4459,6 +4459,17 @@ button {
   flex-shrink: 0;
 }
 
+.agent-perm-option-label {
+  min-width: 0;
+}
+
+.agent-perm-option-description {
+  display: block;
+  color: var(--text-muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
 .agent-perm-option-allow {
   color: var(--agent-success, #98c379);
 }

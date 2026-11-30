@@ -42,6 +42,8 @@ export function WebPermissionPrompt() {
   return (
     <div className="web-perm-overlay">
       <SelectionPanel
+        key={current.requestId}
+        ignoreRepeatedEnter
         title={<>Let the agent use <strong>your logged-in browser session</strong>?</>}
         description={
           <div className="web-perm-desc">

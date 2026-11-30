@@ -55,7 +55,7 @@ export function DecisionPanel({ tabId }: Props) {
     return (
       <SelectionPanel
         scopeToPanel
-        key={pendingPermission.toolUseId}
+        key={`permission:${pendingPermission.toolUseId}`}
         title={<>Allow <strong>{pendingPermission.toolName}</strong>?</>}
         description={<pre>{JSON.stringify(pendingPermission.input, null, 2)}</pre>}
         options={options}
@@ -131,6 +131,7 @@ export function DecisionPanel({ tabId }: Props) {
       <SelectionPanel
         scopeToPanel
         autoFocus
+        key={`config:${localPicker.origin}:${key}`}
         title={title}
         options={options}
         initialSelected={Math.max(0, options.findIndex((o) => o.value === current))}

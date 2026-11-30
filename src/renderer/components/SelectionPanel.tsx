@@ -17,6 +17,7 @@ import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'reac
 export interface SelectionOption {
   value: string;
   label: string;
+  description?: string;
   /**
    * Color hint. `allow` (green-ish) is also the neutral default for
    * non-binary pickers. `deny` (red-ish) marks destructive choices like the
@@ -150,7 +151,10 @@ export function SelectionPanel({
               onClick={() => onSelect(opt.value)}
             >
               <span className="agent-perm-indicator">{selected === i ? '▶' : ' '}</span>
-              <span>{opt.label}</span>
+              <span className="agent-perm-option-label">
+                {opt.label}
+                {opt.description && <span className="agent-perm-option-description">{opt.description}</span>}
+              </span>
             </div>
           );
         })}

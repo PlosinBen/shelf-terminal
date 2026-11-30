@@ -161,6 +161,8 @@ related:
 
 **Reason**：背景 project B 的 agent 可能在使用者觀看 A 時觸發 gate。只顯示 popup 會讓 A 畫面承接 B 的請求；只寫 attribution 則核准後的 Web tab 仍可能開在不可見的 B。先 focus 再 render 能讓 gate、後續 action 與來源 project 保持同一個 UI context。
 
+兩種 popup 都以 request ID 區分同一佇列中的選擇面板。換筆後，WebPermission 反白 Allow once，BrowserOpen 反白 Open。鍵盤確認需要一次新的 Enter 按鍵，避免持續按住 Enter 時送出下一筆。
+
 **Do not change casually because**：Deny/Cancel 後刻意停在來源 project，不維護「返回先前 project」stack；自動還原會在並行 request 與手動切換間製造 navigation race。不要在來源未知時靜默沿用 active project。
 
 **Related**：`web-tab#2`、`web-tab#8`、`contracts/ipc-channels` 的 web request metadata。
