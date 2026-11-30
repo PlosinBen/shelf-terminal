@@ -219,7 +219,9 @@ test.describe('unified Autopilot takeover', () => {
     await spike();
     const stop = page.locator('.agent-view:visible').getByRole('button', { name: 'Stop delegation', exact: true });
     const confirmation = await stubNativeConfirmation(app, false);
-    await stop.click();
+    await stop.focus();
+    await expect(stop).toBeFocused();
+    await page.keyboard.press('Enter');
     await expect.poll(confirmation).toMatchObject({
       title: 'Stop delegation?',
       message: expect.stringContaining('Pending reports will stay available'),
@@ -227,7 +229,8 @@ test.describe('unified Autopilot takeover', () => {
     await expect(stop).toBeEnabled();
     expect((await page.evaluate(() => window.shelfApi.delegation.current()))[0].autopilot?.ended).toBe(false);
     await stubNativeConfirmation(app, true);
-    await stop.click();
+    await stop.focus();
+    await page.keyboard.press('Space');
     await expect(stop).toHaveCount(0);
     await main();
     await expect(panel()).toContainText('0 workers');
