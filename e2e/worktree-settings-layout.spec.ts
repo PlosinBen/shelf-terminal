@@ -23,7 +23,6 @@ test('Worktree settings show all product providers and save Antigravity preferen
     await expect(table.getByRole('rowheader', { name: label, exact: true })).toBeVisible();
   }
   const row = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'Antigravity', exact: true }) });
-  await expect(row).toContainText('Interactive only. Autopilot cannot apply these defaults.');
   const model = row.getByRole('textbox', { name: 'Antigravity worker model' });
   const effort = row.getByRole('textbox', { name: 'Antigravity worker effort' });
   const codexModel = table.getByRole('textbox', { name: 'Codex worker model' });

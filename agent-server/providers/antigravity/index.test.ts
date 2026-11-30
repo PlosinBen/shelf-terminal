@@ -332,9 +332,17 @@ describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () 
     await f.backend.query(input(), f.send);
     expect(f.start).toHaveBeenCalledTimes(1); expect(f.prompt).toHaveBeenCalledTimes(1);
   });
-  it.each(['telegram', 'agent'] as const)('blocks %s even after sign-in', async source => {
+  it('delivers a delegated prompt after personal sign-in', async () => {
+    const f = fixture(); await f.caps();
+    await f.backend.query(input('agent'), f.send);
+    expect(f.prompt).not.toHaveBeenCalled();
+    await login(f);
+    await f.backend.query(input('agent'), f.send);
+    expect(f.prompt).toHaveBeenCalledTimes(1);
+  });
+  it('blocks Telegram even after sign-in', async () => {
     const f = fixture(); await f.caps(); await login(f);
-    await f.backend.query(input(source), f.send);
+    await f.backend.query(input('telegram'), f.send);
     expect(f.start).not.toHaveBeenCalled(); expect(f.prompt).not.toHaveBeenCalled();
     expect(f.messages).toContainEqual({ type: 'error', error: ANTIGRAVITY.inputError });
   });

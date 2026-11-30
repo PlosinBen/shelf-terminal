@@ -711,9 +711,9 @@ Copilot CLI 1.0.114 透過 ACP 收到完整的 `/mcp show <server>` 時，只回
 
 <a id="agent-providers61"></a>
 
-## agent-providers#61 — Antigravity 僅接受人工分頁輸入與 personal OAuth · [Decision]
+## agent-providers#61 — Antigravity 的 Shelf Autopilot 與 personal OAuth · [Decision]
 
-**Decision**：獨立 `antigravity` provider 共用 ACP connection、session、translation、permission；不套用 Copilot completion diagnostics 或 account quota。Main 的 renderer IPC 入口授予 `interactive` 提交標記，提交與 dispatch 前檢查 provider；內部程式即使標成 `agent-view` 仍被拒絕。Delegation 候選、Autopilot 綁定／恢復及 worktree startup 也排除這個 provider。Adapter 再拒絕非 agent-view 與 source-bound app skill invocation。
+**Decision**：獨立 `antigravity` provider 共用 ACP connection、session、translation、permission；不套用 Copilot completion diagnostics 或 account quota。Agent View、worktree startup 與經 Shelf 授權的 delegation prompt 共用同一 ACP session。Autopilot parent／worker 沿用共用 grant、View 身分、準備狀態、指派與回報。Telegram 輸入與 source-bound app skill invocation 維持拒絕。
 
 **MCP**：官方 ACP 要求 `--process-per-session` 才可接收編輯器設定的 HTTP MCP。認證後若宣告 HTTP 支援，adapter 將目前 exec 的 authenticated Shelf bridge 帶入 new／resume／load。Main 依既有 Project 和 Agent View context 處理工具權限與資料範圍，adapter 只接受當前 ACP session 的 permission request。端點不可用時沿用共用 MCP 降級狀態。此 provider 只接內建 Shelf bridge。
 
@@ -729,7 +729,7 @@ Copilot CLI 1.0.114 透過 ACP 收到完整的 `/mcp show <server>` 時，只回
 
 成功取消也保留 status bar 設定所需的原對話 ID 和工作目錄。設定控制以同一 app profile 沿用 personal 登入選擇，透過 ACP resume／load 恢復對話後套用編輯與其他已保存偏好。此流程不發 prompt。認證失敗會回到 personal 登入頁。恢復失敗會拒絕設定並保留原 ID。取消尚未確認時由 queue 拒絕設定，取消失敗會顯示停止錯誤。
 
-登入頁明示 local macOS Apple Silicon；Create model picker 不包含此 provider。
+登入頁明示 local macOS Apple Silicon。Create 可選 Antigravity。Model 與 effort 選項由認證後的 ACP session 公布。Worker 直接以執行任務的 session 驗證 Settings 預設值或明確選值，確認後才保存並放行。選項不支援時走既有初始化錯誤與偏好復原流程。Google 將第三方模型限定在指定 client，Shelf 以當前 session 公布的選項為準。[官方 Models and thinking level](https://antigravity.google/docs/ide/extensions/acp/#models-and-thinking-level)
 
 回合內收到的權威 config/mode 更新同時更新待恢復偏好，避免 renderer 已保存 native command 的新選擇、下一回合卻重套舊值。子程序 exit 的同步 abort 也會在新 connect/query 前退休舊 state，不依賴稍後才執行的 closed callback。
 

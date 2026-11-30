@@ -548,7 +548,7 @@ test.describe('user-initiated worktree create', () => {
 
   test('startup tabs override replaces the inherited list with the selected Agent and Terminal', async () => {
     const dialog = await openNewWorktreeDialog(page);
-    await expect(dialog.locator('.worktree-startup-tabs-override option[value="antigravity"]')).toHaveCount(0);
+    await expect(dialog.locator('.worktree-startup-tabs-override option[value="antigravity"]')).toHaveCount(1);
     await dialog.locator('.worktree-startup-tabs-override').selectOption(CODEX_PROVIDER);
     await dialog.locator('.worktree-input').fill('feature/codex-startup');
     await dialog.locator('.conn-btn-next').click();
@@ -1157,16 +1157,17 @@ test.describe('user-initiated worktree create', () => {
     expect(Object.values(projects.find(p => p.worktreeBranch === 'feature/clear-unavailable')!.agentViews)[0].prefs).toEqual({});
   });
 
-  test('Antigravity preference lookup is unavailable and the worktree startup selector excludes it', async () => {
+  test('Antigravity is selectable and explains why pre-session preference discovery is unavailable', async () => {
     const result = await page.evaluate(({ provider, projectId }) => window.shelfApi.worktree.queryPrefs({
-      requestId: 'interactive-only-fixture', projectId, provider, draft: {},
+      requestId: 'antigravity-preview-fixture', projectId, provider, draft: {},
     }), { provider: ANTIGRAVITY_PROVIDER, projectId: PROJECT_ID });
     expect(result).toEqual({
-      model: { state: 'unavailable', reason: expect.stringContaining('interactive Agent View') },
-      effort: { state: 'unavailable', reason: expect.stringContaining('interactive Agent View') },
+      model: { state: 'unavailable', reason: expect.stringContaining('authenticated Agent View session') },
+      effort: { state: 'unavailable', reason: expect.stringContaining('authenticated Agent View session') },
     });
     const dialog = await openNewWorktreeDialog(page);
-    await expect(dialog.locator(`option[value="${ANTIGRAVITY_PROVIDER}"]`)).toHaveCount(0);
+    await dialog.locator('.worktree-startup-tabs-override').selectOption(ANTIGRAVITY_PROVIDER);
+    await expect(dialog).toContainText('Antigravity advertises preferences in an authenticated Agent View session.');
   });
 
   test('delegated prefs are confirmed only after child sign-in, then the first task is sent once', async () => {

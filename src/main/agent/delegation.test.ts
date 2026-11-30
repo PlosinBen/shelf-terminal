@@ -94,15 +94,14 @@ describe('Shelf delegation', () => {
       expect(deliver).not.toHaveBeenCalled();
     } finally { vi.useRealTimers(); }
   });
-  it('excludes interactive providers and blocks restored relationships before delivery', async () => {
-    const { service, main, spike, deliver, start } = setup();
-    const id = await start(); deliver.mockClear();
-    spike.provider = 'antigravity';
-    expect(service.candidates(main).some(c => c.view.agentViewId === spike.agentViewId)).toBe(false);
-    await expect(service.send(main, id, 'automated followup')).rejects.toThrow('typed in its Shelf tab');
-    expect(deliver).not.toHaveBeenCalled();
+  it('sends a follow-up to a restored Antigravity worker', async () => {
+    const { service, main, spike, deliver } = setup();
     main.provider = 'antigravity';
-    expect(() => service.candidates(main)).toThrow('typed in its Shelf tab');
+    spike.provider = 'antigravity';
+    service.restore(main, spike, 'restored');
+    expect(service.candidates(main).some(c => c.view.agentViewId === spike.agentViewId)).toBe(true);
+    await service.send(main, 'restored', 'Restored follow-up');
+    expect(deliver).toHaveBeenCalledTimes(1);
   });
   it('keeps delivery under the parent’s control between workers', async () => {
     const { main, spike, other, service, deliver } = setup(v => v.agentViewId === 'main');

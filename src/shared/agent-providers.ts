@@ -70,11 +70,6 @@ export const AGENT_PROVIDERS = {
 export type AgentProvider = keyof typeof AGENT_PROVIDERS;
 export type AgentProviderEntry = [AgentProvider, AgentProviderMeta];
 
-/** Consumer OAuth is restricted to the user's interactive tab. */
-export function isInteractiveOnlyProvider(provider: string): boolean {
-  return provider === ANTIGRAVITY_PROVIDER;
-}
-
 export const AGENT_CUSTOM_MODEL_PROVIDERS = [CLAUDE_PROVIDER] as const;
 export type AgentCustomModelProvider = (typeof AGENT_CUSTOM_MODEL_PROVIDERS)[number];
 

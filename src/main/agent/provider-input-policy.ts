@@ -1,7 +1,7 @@
-import { isInteractiveOnlyProvider } from '@shared/agent-providers';
-import { ANTIGRAVITY } from '@shared/antigravity';
+import { ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
+import type { AgentInputSource } from '@shared/agent-input';
+import { ANTIGRAVITY, acceptsAntigravityPromptSource } from '@shared/antigravity';
 
-/** `interactive` is issued by the renderer IPC entry, never by input.source. */
-export function assertProviderInput(provider: string, interactive: boolean | undefined): void {
-  if (isInteractiveOnlyProvider(provider) && !interactive) throw new Error(ANTIGRAVITY.inputError);
+export function assertProviderInput(provider: string, source: AgentInputSource): void {
+  if (provider === ANTIGRAVITY_PROVIDER && !acceptsAntigravityPromptSource(source)) throw new Error(ANTIGRAVITY.inputError);
 }

@@ -1,23 +1,12 @@
-import { describe, expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import { assertProviderInput } from './provider-input-policy';
-import { createMessageSender } from './message-sender';
-import { createAgentInputMessage } from '@shared/agent-input';
+import { AGENT_INPUT_SOURCE as SOURCE } from '@shared/agent-input';
+import { ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
 
-describe('trusted manual entry for interactive providers', () => {
-  it('does not grant trust to internal dispatch labeled agent-view', async () => {
-    const dispatch = vi.fn();
-    const sender = createMessageSender({ target: () => ({ provider: 'antigravity' }), report: vi.fn(),
-      execute: async (target, _message, _written, _selection, interactive) => {
-        assertProviderInput(target.provider, interactive); dispatch();
-      } });
-    const input = createAgentInputMessage({ source: { kind: 'agent-view' }, content: 'internal autopilot input' });
-    if (!input.ok) throw new Error(input.error);
-    expect(await sender.submit('tab', input.message)).toMatchObject({ ok: false, error: { message: expect.stringContaining('typed in its Shelf tab') } });
-    expect(dispatch).not.toHaveBeenCalled();
-    await sender.submit('tab', input.message, { interactive: true });
-    expect(dispatch).toHaveBeenCalledOnce();
-  });
-  it('preserves automated input for existing providers', () => {
-    for (const provider of ['claude', 'copilot', 'codex', 'fake']) expect(() => assertProviderInput(provider, false)).not.toThrow();
-  });
+it('allows Shelf View and delegation prompts for Antigravity while excluding Telegram', () => {
+  expect(() => assertProviderInput(ANTIGRAVITY_PROVIDER, { kind: SOURCE.AGENT_VIEW })).not.toThrow();
+  expect(() => assertProviderInput(ANTIGRAVITY_PROVIDER,
+    { kind: SOURCE.AGENT, agentViewId: 'view', displayName: 'Worker' })).not.toThrow();
+  expect(() => assertProviderInput(ANTIGRAVITY_PROVIDER, { kind: SOURCE.TELEGRAM })).toThrow('Telegram');
+  expect(() => assertProviderInput('claude', { kind: SOURCE.TELEGRAM })).not.toThrow();
 });

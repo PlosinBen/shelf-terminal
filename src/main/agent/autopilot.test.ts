@@ -4,7 +4,6 @@ import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AUTOPILOT, developmentGrants, type TaskControl } from '@shared/autopilot';
 import { ANTIGRAVITY_PROVIDER, CLAUDE_PROVIDER } from '@shared/agent-providers';
-import { ANTIGRAVITY } from '@shared/antigravity';
 import { type DelegationView } from '@shared/agent-delegation';
 import { createDelegationService } from './delegation';
 
@@ -75,8 +74,9 @@ for (const failure of [false, true]) {
 
 for (const route of ['no task / legacy start adapter', 'task with one-off consent', 'task with attach grant'] as const) {
   for (const role of ['parent', 'worker'] as const) {
-    it(`rejects an interactive-only ${role} through ${route}`, async () => {
+    it(`delivers once and queues a report with an Antigravity ${role} through ${route}`, async () => {
       const caller = { ...parent }, target = { ...worker };
+      (role === 'parent' ? caller : target).provider = ANTIGRAVITY_PROVIDER;
       const seed = { ...worker, projectId: 'seed', agentViewId: 'seed-view', tabId: 'seed-tab' };
       const seedProject = { ...child, id: seed.projectId, defaultTabs: [{ kind: 'agent', sessionId: seed.agentViewId }],
         agentViews: { [seed.agentViewId]: { provider: CLAUDE_PROVIDER } } };
@@ -88,16 +88,15 @@ for (const route of ['no task / legacy start adapter', 'task with one-off consen
           grants: { ...developmentGrants(), attach: route === 'task with attach grant' } });
         taskId = runtime.list(caller).tasks[0].id;
       }
-      // Even valid consent obtained while both providers were eligible cannot
-      // override a provider change before attachment. START uses this no-task path.
-      if (route !== 'task with attach grant') service.select(caller, target);
-      (role === 'parent' ? caller : target).provider = ANTIGRAVITY_PROVIDER;
-      const before = runtime.list(caller).tasks;
-      await expect(runtime.attach(caller, taskId, target, 'Must not dispatch', () => true))
-        .rejects.toThrow(role === 'parent' ? ANTIGRAVITY.inputError : 'Worker is outside this project');
-      expect(runtime.list(caller).tasks).toEqual(before);
-      expect(service.snapshots().some(entry => entry.spike.agentViewId === target.agentViewId)).toBe(false);
-      expect(deliver).not.toHaveBeenCalled();
+      if (route !== 'task with attach grant') {
+        await expect(runtime.attach(caller, taskId, target, 'Premature', () => true)).rejects.toThrow('Select this worker');
+        service.select(caller, target);
+      }
+      const result = await runtime.attach(caller, taskId, target, 'First assignment', () => true);
+      await Promise.all([service.ready(target), service.ready(target)]);
+      expect(deliver.mock.calls.filter(([view]) => view.agentViewId === target.agentViewId)).toHaveLength(1);
+      service.submit(target, result.delegationId, 'Finished', result.activeWorkId);
+      expect(service.listReports(caller).reports).toHaveLength(1);
     });
   }
 }
@@ -114,6 +113,28 @@ it('starts a selected worker as Autopilot without a task or global attach grant'
   expect(deliver).toHaveBeenCalledTimes(1);
   service.submit(worker, result.delegationId, 'Done', result.activeWorkId);
   expect(service.listReports(parent).reports).toHaveLength(1);
+});
+
+it('resumes a saved Antigravity parent and worker without replaying the assignment', async () => {
+  const caller = { ...parent, provider: ANTIGRAVITY_PROVIDER };
+  const target = { ...worker, provider: ANTIGRAVITY_PROVIDER };
+  const savedParent = { ...project, agentViews: { parent: { provider: ANTIGRAVITY_PROVIDER } } };
+  const savedChild = { ...child, agentViews: { worker: { provider: ANTIGRAVITY_PROVIDER } } };
+  mocks.get.mockImplementation(id => id === project.id ? savedParent : id === child.id ? savedChild : undefined);
+  const beforeRestart = setup(() => [caller, target]);
+  await beforeRestart.runtime.handoff({ parent: caller, childProjectId: child.id, notePaths: ['notes/A.md'] });
+  expect(beforeRestart.deliver).toHaveBeenCalledTimes(1);
+  const [task] = beforeRestart.runtime.list(caller).tasks;
+
+  const { runtime, service, input, deliver } = setup(() => [caller, target]);
+  expect(runtime.list(caller).tasks[0].active).toBe(false);
+  runtime.register();
+  const control = mocks.handle.mock.calls.find(([channel]) => channel === AUTOPILOT.IPC.CONTROL)![1];
+  await control(null, { kind: AUTOPILOT.CONTROL.RESUME, taskId: task.id } satisfies TaskControl);
+  expect(runtime.list(caller).tasks[0].active).toBe(true);
+  expect(service.snapshots()[0]).toMatchObject({ main: caller, spike: target });
+  expect(input).toHaveBeenCalledExactlyOnceWith(caller, expect.stringContaining('Task resumed'));
+  expect(deliver).not.toHaveBeenCalled();
 });
 
 it('reserves a taskless worker with failed initialization and delivers its retained assignment once it becomes ready', async () => {
@@ -242,14 +263,19 @@ it('retains the new task and exposes uncertain first delivery without sending ag
   expect(mocks.addGit).toHaveBeenCalledTimes(1);
 });
 
-it('sends a standalone startup once after readiness and never retries uncertain delivery on reconnect', async () => {
-  const { runtime, input } = setup();
+it.each([CLAUDE_PROVIDER, ANTIGRAVITY_PROVIDER])('sends %s standalone startup once and never retries uncertain delivery on reconnect', async provider => {
+  const target = { ...worker, provider, available: false };
+  mocks.get.mockImplementation(id => id === project.id ? project : id === child.id
+    ? { ...child, agentViews: { worker: { provider } } } : undefined);
+  const { runtime, input } = setup(() => [parent, target]);
   runtime.register();
   const registerStartup = mocks.handle.mock.calls.find(([name]) => name === AUTOPILOT.IPC.STARTUP)![1];
   input.mockRejectedValue(new Error('Queue confirmation timed out; delivery is unknown.'));
   await registerStartup(null, child.id, 'Read notes', ['notes/A.md', 'notes/B.md']);
-  await runtime.ready(worker);
-  expect(input).toHaveBeenCalledExactlyOnceWith(worker, 'Read notes\nnotes/A.md\nnotes/B.md');
+  expect(input).not.toHaveBeenCalled();
+  target.available = true;
+  await Promise.all([runtime.ready(target), runtime.ready(target)]);
+  expect(input).toHaveBeenCalledExactlyOnceWith(target, 'Read notes\nnotes/A.md\nnotes/B.md');
   expect(runtime.list(parent)).toEqual({ grants: developmentGrants(), projectAutoCreate: false, tasks: [] });
 });
 

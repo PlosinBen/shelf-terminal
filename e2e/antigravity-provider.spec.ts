@@ -1,6 +1,10 @@
 import { test, expect, sendAgentPrompt } from './helpers';
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
+import { AUTOPILOT } from '../src/shared/autopilot';
+import { DELEGATION } from '../src/shared/agent-delegation';
+import { PROJECT_EDIT_FIELD, PROJECT_MUTATION } from '../src/shared/project-mutations';
 import { ANTIGRAVITY_PROVIDER } from '../src/shared/agent-providers';
 import { ANTIGRAVITY_TEST_GATE as GATE } from '../agent-server/providers/antigravity/test-fixture';
 
@@ -136,4 +140,65 @@ test('Antigravity manual View streams, restores Shelf MCP and discovers native s
   await expect(mode).toContainText('Execute');
   await sendAgentPrompt(page, 'continue after failed stop');
   await expect(reply).toHaveText('Antigravity protocol fixture reply 10 (fixture-chosen/high/execute)');
+});
+
+
+test('Antigravity parent creates an authorized worker that waits for sign-in and reports once', async ({ shelfApp: { page, userDataDir } }) => {
+  test.skip(process.platform !== 'darwin' || process.arch !== 'arm64', 'Initial runtime supports local macOS arm64 only');
+  const cwd = path.join(userDataDir, 'repository');
+  fs.mkdirSync(cwd);
+  execFileSync('git', ['init', '-b', 'main'], { cwd });
+  execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', 'commit', '--allow-empty', '-m', 'Initial'], { cwd });
+  const projectId = await page.evaluate(async ({ cwd, provider }) => {
+    const project = await window.shelfApi.project.add({ name: 'Antigravity Autopilot fixture', cwd, connection: { type: 'local' }, maxTabs: 5 });
+    const settings = await window.shelfApi.settings.load();
+    await window.shelfApi.settings.save({ ...settings, workerDefaults: { [provider]: { model: 'fixture-chosen', effort: 'high' } } });
+    return project.id;
+  }, { cwd, provider: ANTIGRAVITY_PROVIDER });
+  await page.reload();
+  const parent = page.locator('.sidebar-item', { hasText: 'Antigravity Autopilot fixture' });
+  await parent.click();
+  await page.locator('.connect-prompt').click();
+  await page.locator('.tab-add').click({ button: 'right' });
+  await page.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
+  const auth = page.locator('.agent-auth-pane:visible');
+  const login = async () => {
+    await expect(auth).toContainText('personal Google account');
+    await auth.getByRole('button', { name: 'Log in', exact: true }).click();
+    await expect(auth).not.toBeVisible();
+    await expect(page.locator('.agent-textarea:visible')).toBeEnabled();
+  };
+  await login();
+  const branch = 'feature/ag-worker';
+  const create = () => sendAgentPrompt(page, `fixture-tool ${AUTOPILOT.TOOL.CREATE} ${JSON.stringify({ branch, content: 'Report fixture work' })}`);
+  const replies = page.locator('.agent-msg-reply:visible');
+  await create();
+  await expect(replies.last()).toContainText('permission required: create');
+  await expect(page.locator('.sidebar-item.worktree-child')).toHaveCount(0);
+  const mutation = await page.evaluate(({ projectId, kind, field }) => window.shelfApi.project.update(projectId, {
+    kind, edits: [{ field, before: undefined, value: true }],
+  }), { projectId, kind: PROJECT_MUTATION.EDIT, field: PROJECT_EDIT_FIELD.AUTOPILOT_CREATE_WORKTREES });
+  expect(mutation.ok).toBe(true);
+  await create();
+  await expect(replies.filter({ hasText: 'Child Agent requires authentication' })).toHaveCount(1);
+  const child = page.locator('.sidebar-item.worktree-child', { hasText: branch });
+  await expect(child).toHaveCount(1);
+  const assignment = async () => (await page.evaluate(() => window.shelfApi.delegation.current()))[0];
+  expect(await assignment()).toMatchObject({
+    main: { provider: ANTIGRAVITY_PROVIDER }, spike: { provider: ANTIGRAVITY_PROVIDER }, autopilot: { waiting: true },
+  });
+  await child.click();
+  await expect(auth).toBeVisible();
+  await expect(replies).toHaveCount(0);
+  await login();
+  const workerReply = 'Antigravity protocol fixture reply 1 (fixture-chosen/high/ask)';
+  await expect(replies).toHaveText([workerReply]);
+  await expect.poll(async () => (await assignment()).autopilot?.reports.map(report => report.summary)).toContain(workerReply);
+  await parent.click();
+  await expect(page.locator('.agent-msg-user:visible').filter({ hasText: DELEGATION.TOOL.LIST }).first()).toBeVisible();
+  const reportId = (await assignment()).autopilot!.reports.find(report => report.summary === workerReply)!.reportId;
+  await sendAgentPrompt(page, `fixture-tool ${DELEGATION.TOOL.GET} ${JSON.stringify({ reportId })}`);
+  await expect(replies.last()).toContainText(workerReply);
+  await child.click();
+  await expect(replies).toHaveText([workerReply]);
 });

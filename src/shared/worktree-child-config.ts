@@ -1,6 +1,6 @@
 import type { AgentProvider } from './types';
 import type { Project, ProjectCreateInput } from './projects';
-import { isAgentProvider, isInteractiveOnlyProvider, providerLabel, visibleAgentProviderEntries } from './agent-providers';
+import { isAgentProvider, providerLabel, visibleAgentProviderEntries } from './agent-providers';
 
 export interface WorktreeStartupOptions {
   startupAgentProvider?: AgentProvider;
@@ -31,7 +31,6 @@ export function resolveWorktreeAgentSource(parent: Project, provider: AgentProvi
 export function validateWorktreeAgent(value: unknown, includeInternal: boolean): AgentProvider | undefined {
   if (value === undefined) return undefined;
   if (!isAgentProvider(value)) throw new Error(`Invalid worktree agent provider: ${String(value)}`);
-  if (isInteractiveOnlyProvider(value)) throw new Error('Interactive-only providers cannot receive worktree startup prompts');
   if (!visibleAgentProviderEntries(includeInternal).some(([id]) => id === value)) {
     throw new Error(`Worktree agent provider is not available in this environment: ${value}`);
   }

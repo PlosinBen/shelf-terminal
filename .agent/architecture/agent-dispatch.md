@@ -18,7 +18,7 @@ How one host's many agent sessions are hosted, routed, and kept alive. The conce
 
 ## Topology
 
-Antigravity uses the same dispatcher/exec topology with a local macOS arm64 runtime gate. Its exec owns a pinned official ACP subprocess and a personal-auth connection state. Main grants manual-entry permission before submission. The authenticated session receives a View-scoped Shelf tool endpoint, whose requests return through the owning exec to main. Delegation and Autopilot continue to exclude this provider. Runtime delivery and auth evidence limits are recorded in [agent-providers](../context/agent-providers.md).
+Antigravity uses the same dispatcher/exec topology with a local macOS arm64 runtime gate. Its exec owns a pinned official ACP subprocess and a personal-auth connection state. Main validates View identity, delegation authority and input source at the corresponding entry points. The authenticated session receives a View-scoped Shelf tool endpoint, whose requests return through the owning exec to main. Autopilot assignments wait for authenticated session initialization and preference confirmation. Runtime delivery and auth evidence limits are recorded in [agent-providers](../context/agent-providers.md).
 
 ```
 [App process]  ── holds the user's source of truth; one channel per host ──

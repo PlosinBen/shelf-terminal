@@ -3,7 +3,7 @@ import { configureDelegationRuntime, selectDelegationTarget, resolveDelegationTa
 import { createDelegationService } from './delegation';
 import { DELEGATION as D, type DelegationView, type DelegationPicker } from '@shared/agent-delegation';
 import type { AutopilotRuntime } from './autopilot';
-import { ANTIGRAVITY_PROVIDER, CLAUDE_PROVIDER } from '@shared/agent-providers';
+import { ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
 
 describe('delegation target picker round-trip', () => {
   function setup(show = true) {
@@ -43,29 +43,17 @@ describe('delegation target picker round-trip', () => {
       await expect(result).resolves.toEqual({ cancelled: true });
     } finally { vi.useRealTimers(); }
   });
-  it('blocks an interactive-only caller before opening the select adapter or one-off picker', async () => {
-    const { main, spike, picker } = setup();
-    main.provider = ANTIGRAVITY_PROVIDER;
-    await expect(selectDelegationTarget({})).rejects.toThrow('typed in its Shelf tab');
-    await expect(selectDelegationTarget({}, spike)).rejects.toThrow('typed in its Shelf tab');
-    expect(picker).not.toHaveBeenCalled();
-  });
-  it('does not let picker consent admit an interactive-only worker, including a provider change while open', async () => {
+  it('includes an Antigravity parent and worker in the consent picker', async () => {
     const { picker, main, spike, service } = setup();
+    main.provider = ANTIGRAVITY_PROVIDER;
     spike.provider = ANTIGRAVITY_PROVIDER;
-    const excluded = selectDelegationTarget({});
-    const first = picker.mock.calls[0][0] as DelegationPicker;
-    expect(first.candidates).toEqual([]);
-    resolveDelegationTarget(first.requestId, spike);
-    await expect(excluded).resolves.toMatchObject({ cancelled: true });
-    spike.provider = CLAUDE_PROVIDER;
-    const changed = selectDelegationTarget({}, spike);
-    const next = picker.mock.calls[2][0] as DelegationPicker;
-    expect(next.candidates).toHaveLength(1);
-    spike.provider = ANTIGRAVITY_PROVIDER;
-    resolveDelegationTarget(next.requestId, spike);
-    await expect(changed).resolves.toMatchObject({ cancelled: true });
+    const result = selectDelegationTarget({}, spike);
+    const request = picker.mock.calls[0][0] as DelegationPicker;
+    expect(request.candidates.map(c => c.view.agentViewId)).toEqual([spike.agentViewId]);
     expect(service.consumeSelection(main, spike)).toBe(false);
+    resolveDelegationTarget(request.requestId, spike);
+    await expect(result).resolves.toMatchObject({ cancelled: false });
+    expect(service.consumeSelection(main, spike)).toBe(true);
   });
   it('rejects a forged target outside the displayed parent scope and clears earlier consent on cancellation', async () => {
     const { picker, main, spike, service } = setup();

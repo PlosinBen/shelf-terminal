@@ -7,6 +7,7 @@ import { agent, type McpServer, type SessionConfigOption } from '@agentclientpro
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { SHELF_MCP_SERVER_NAME } from '@shared/mcp';
+import { DELEGATION } from '@shared/agent-delegation';
 import { BOARD_TOOL } from '@shared/agent-message-board';
 import type { ShelfMcpEndpoint } from '@shared/shelf-mcp';
 import { createAntigravityBackend } from './index';
@@ -49,6 +50,16 @@ export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcp
     shelfMcp = servers.find((server): server is Extract<McpServer, { type: 'http' }> =>
       'type' in server && server.type === 'http' && server.name === SHELF_MCP_SERVER_NAME);
   };
+  async function callShelfTool(name: string, args: Record<string, unknown> = {}) {
+    if (!shelfMcp) throw new Error('Missing Shelf MCP endpoint in ACP request');
+    const mcp = new Client({ name: 'antigravity-fixture', version: '1' });
+    try {
+      await mcp.connect(new StreamableHTTPClientTransport(new URL(shelfMcp.url), {
+        requestInit: { headers: Object.fromEntries(shelfMcp.headers.map(({ name, value }) => [name, value])) },
+      }));
+      return await mcp.callTool({ name, arguments: args });
+    } finally { await mcp.close(); }
+  }
   let model = 'fixture-default', effort = 'low', mode = 'ask';
   const options = (): SessionConfigOption[] => [
     { id: 'model', category: 'model', type: 'select', name: 'Model', currentValue: model, options: [{ value: 'fixture-default', name: 'Fixture default' }, { value: 'fixture-chosen', name: 'Fixture chosen' }] },
@@ -131,21 +142,29 @@ export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcp
         const outcome = result.outcome.outcome === 'selected' ? result.outcome.optionId : 'cancelled';
         let response = `Permission outcome: ${outcome}`;
         if (outcome === 'yes') {
-          if (!shelfMcp) throw new Error('Missing Shelf MCP endpoint in ACP request');
-          const mcp = new Client({ name: 'antigravity-fixture', version: '1' });
-          try {
-            await mcp.connect(new StreamableHTTPClientTransport(new URL(shelfMcp.url), {
-              requestInit: { headers: Object.fromEntries(shelfMcp.headers.map(({ name, value }) => [name, value])) },
-            }));
-            const result = await mcp.callTool({ name: BOARD_TOOL.LIST, arguments: {} });
-            if (result.isError) throw new Error('Shelf MCP read failed');
-            response += ` ${JSON.stringify(result.content)}`;
-          } finally { await mcp.close(); }
+          const result = await callShelfTool(BOARD_TOOL.LIST);
+          if (result.isError) throw new Error('Shelf MCP read failed');
+          response += ` ${JSON.stringify(result.content)}`;
         }
         await client.notify('session/update', { sessionId: params.sessionId, update: { sessionUpdate: 'agent_message_chunk',
           content: { type: 'text', text: response } } });
-      } else await client.notify('session/update', { sessionId: params.sessionId,
-        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `Antigravity protocol fixture reply ${promptCount} (${model}/${effort}/${mode})` } } });
+      } else {
+        const delegated = text.match(/^\[Shelf delegation ([^\]]+)\]\nWork ID: ([^.]+)\./);
+        const tool = text.match(/^fixture-tool (\S+) (.+)$/);
+        let response = `Antigravity protocol fixture reply ${promptCount} (${model}/${effort}/${mode})`;
+        if (delegated && text.endsWith('Report fixture work')) {
+          const [, delegationId, workId] = delegated;
+          const result = await callShelfTool(DELEGATION.TOOL.RESULT, { delegationId, workId, content: response });
+          if (result.isError) throw new Error(JSON.stringify(result.content));
+        }
+        if (tool) {
+          const [, name, args] = tool;
+          const result = await callShelfTool(name, JSON.parse(args));
+          response += ` ${JSON.stringify(result.content)}`;
+        }
+        await client.notify('session/update', { sessionId: params.sessionId,
+          update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: response } } });
+      }
       return { stopReason: 'end_turn' as const };
     });
   const backend = createAntigravityBackend({ root: () => root, openAgent: () => ({ target: mock }), getShelfMcp });

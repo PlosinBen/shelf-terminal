@@ -15,7 +15,7 @@ import { IPC } from '@shared/ipc-channels';
 import { SHELF_MCP } from '@shared/shelf-mcp';
 import { log } from '@shared/logger';
 import { formatTabLogId } from '@shared/tab-id';
-import { ANTIGRAVITY_PROVIDER, isInteractiveOnlyProvider, providerLabel } from '@shared/agent-providers';
+import { ANTIGRAVITY_PROVIDER, providerLabel } from '@shared/agent-providers';
 import { assertProviderInput } from './provider-input-policy';
 import type { AgentPrefs, Connection, AgentProvider } from '@shared/types';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage, validateAgentInputRequest, type AgentInputMessage, type AgentInputRequest } from '@shared/agent-input';
@@ -101,8 +101,8 @@ function setInitializationFailure(session: SessionInstance, reason?: string) {
 const skillInvocations = createSkillInvocationRegistry<SessionInstance>(skillsCollectionDir);
 const messageSender = createMessageSender({
   target: (tabId) => sessions.get(tabId),
-  execute: async (session, message, written, selection, interactive) => {
-    assertProviderInput(session.provider, interactive);
+  execute: async (session, message, written, selection) => {
+    assertProviderInput(session.provider, message.source);
     const native = session.capabilities?.slashCommands ?? [];
     let invocation: import('@shared/skill-invocation').SkillInvocation | undefined;
     let submitted = false;
@@ -114,7 +114,7 @@ const messageSender = createMessageSender({
         session.provider === 'copilot' && session.ready && session.capabilities?.appSkillCommands?.available ? native : []);
       if (invocation && (!session.ready || !session.capabilities?.appSkillCommands?.available)) throw new SkillCommandFailure(SKILL_COMMAND_ERROR.UNAVAILABLE, 'Native app skill invocation is not verified for this session');
       if (sessions.get(session.tabId) !== session) throw new Error('Target Agent View changed before dispatch');
-      assertProviderInput(session.provider, interactive);
+      assertProviderInput(session.provider, message.source);
       const result = await executeMessage(session.tabId, session, { inputMessage: message, invocation }, message.msgId, () => { submitted = true; written(); });
       if (!submitted && invocation) preserveRejectedInput();
       return result;
@@ -271,13 +271,12 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
   const preferenceQueries = new WeakMap<Electron.WebContents, { requestId: string; abort: AbortController }>();
   ipcMain.handle(IPC.WORKTREE_PREFS_QUERY, async ({ sender }, request: WorktreePrefsQuery) => {
     const project = getProjectsRepository().get(request.projectId);
-    // Discovery must not start a provider's interactive connection or reuse its sign-in.
-    if (project && !project.parentProjectId && isInteractiveOnlyProvider(request.provider)) {
-      return unavailableWorktreePrefs('This provider offers preferences only in its interactive Agent View.');
-    }
     const provider = validateWorktreeAgent(request.provider, import.meta.env.DEV);
     if (!project || project.parentProjectId || !provider || typeof request.requestId !== 'string') throw new Error('Invalid worktree preference query');
     const draft = readWorktreePrefsDraft(request.draft);
+    if (provider === ANTIGRAVITY_PROVIDER) {
+      return unavailableWorktreePrefs('Antigravity advertises preferences in an authenticated Agent View session.');
+    }
     const abort = new AbortController();
     preferenceQueries.get(sender)?.abort.abort();
     preferenceQueries.set(sender, { requestId: request.requestId, abort });
@@ -472,7 +471,7 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
       try { delegations.assertUserInput(payload.tabId); delegations.pauseReports(payload.tabId); }
       catch (error) { log.warn('agent', String(error)); return submissionFailed(E.FORBIDDEN, String(error)); }
     }
-    if (checked.message.inputMessage) return messageSender.submit(payload.tabId, checked.message.inputMessage, { commandSelection: checked.message.commandSelection, interactive: true });
+    if (checked.message.inputMessage) return messageSender.submit(payload.tabId, checked.message.inputMessage, { commandSelection: checked.message.commandSelection });
     // Config control is not a message submission: preserve its existing FIFO
     // and completion return until the separate session-control feature lands.
     const session = sessions.get(payload.tabId);

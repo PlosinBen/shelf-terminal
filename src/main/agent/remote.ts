@@ -283,7 +283,9 @@ export function createRemoteBackend(
     let fallback: string | undefined;
     let needsLogin = false;
     async function initialize() {
-      if (applied && latest?.appPreferenceKeys?.length) {
+      // Antigravity validates the desired options in the authenticated ACP session
+      // that will execute the work, including effort options exposed after model selection.
+      if (provider !== ANTIGRAVITY_PROVIDER && applied && latest?.appPreferenceKeys?.length) {
         const options = await lookupPreferenceOptions(cwd, applied, AbortSignal.timeout(WORKTREE_PREFS_RPC.TIMEOUT_MS));
         if (remoteProc !== proc || initializationEpoch !== epoch) throw new Error('Agent initialization superseded by session replacement');
         const resolved = resolveChildPreferences(applied, latest.appPreferenceKeys, options);

@@ -6,9 +6,8 @@ import type { AgentPrefs } from '@shared/types';
 import { AgentInitializationError, savedPrefRecovery } from '@shared/agent-init-recovery';
 import type { ConfigEditKey } from '@shared/config-ack';
 import { CONFIG_CONTROL, ConfigControlRejectedError } from '@shared/agent-config-control';
-import { ANTIGRAVITY } from '@shared/antigravity';
+import { ANTIGRAVITY, acceptsAntigravityPromptSource } from '@shared/antigravity';
 import { ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
-import { AGENT_INPUT_SOURCE } from '@shared/agent-input';
 import { PERMISSION_CONTROL_STRATEGIES } from '@shared/permission-controls';
 import { SHELF_MCP_SERVER_NAME } from '@shared/mcp';
 import type { ShelfMcpEndpoint } from '@shared/shelf-mcp';
@@ -404,7 +403,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
       const deliver: SendFn = message => { if (activeTurn === turn && epoch === generation && !turn.stopping) send(message); };
       try {
         if (input.configEdit) { await backend.configure!(input.configEdit, send); return; }
-        if (input.inputMessage?.source.kind !== AGENT_INPUT_SOURCE.AGENT_VIEW || input.invocation) throw new Error(ANTIGRAVITY.inputError);
+        if (!acceptsAntigravityPromptSource(input.inputMessage?.source) || input.invocation) throw new Error(ANTIGRAVITY.inputError);
         const current = await connect(input.cwd, input.appId);
         assertCurrent(current);
         await reusePersonalChoice(current);

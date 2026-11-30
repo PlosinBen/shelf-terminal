@@ -1,8 +1,6 @@
 import { workerView } from './worker-prefs';
 import type { WorktreePrefsDraft } from '@shared/worktree-agent-prefs';
 import path from 'node:path';
-import { isInteractiveOnlyProvider } from '@shared/agent-providers';
-import { ANTIGRAVITY } from '@shared/antigravity';
 import { app, ipcMain, type BrowserWindow } from 'electron';
 import { AUTOPILOT as A, developmentGrants, WORKTREE_STARTUP_MESSAGE, type TaskControl, type TaskWorker, type AutopilotSnapshot } from '@shared/autopilot';
 import { sameAgentView, type DelegationView, type AgentViewRef, type WorktreeHandoff } from '@shared/agent-delegation';
@@ -122,7 +120,6 @@ export function createAutopilot(deps: Dependencies) {
     return { w, project };
   }
   function bind(parent: DelegationView, child: DelegationView, content: string | undefined, persist: (w: TaskWorker) => unknown) {
-    if (isInteractiveOnlyProvider(parent.provider) || isInteractiveOnlyProvider(child.provider)) throw new Error(ANTIGRAVITY.inputError);
     if (tasks().worker(child) || deps.service.hasIncoming(child) || child.running) throw new Error('Worker already assigned or running');
     const id = crypto.randomUUID();
     const worker = { projectId: child.projectId, agentViewId: child.agentViewId, delegationId: id, label: child.projectName };
@@ -307,12 +304,11 @@ export function createAutopilot(deps: Dependencies) {
       await connect(task.parent);
       const parent = live(task.parent);
       if (!parent?.available) throw new Error('Parent Agent is unavailable');
-      if (isInteractiveOnlyProvider(parent.provider)) throw new Error(ANTIGRAVITY.inputError);
       if (tasks().list().find(t => t.id === task.id)?.active) throw new Error('Task is already active');
       for (const w of tasks().get(task.id).workers) {
         const project = repo().get(w.projectId);
         const view = project?.agentViews[w.agentViewId];
-        if (view && project?.parentProjectId === parent.projectId && !isInteractiveOnlyProvider(view.provider)) {
+        if (view && project?.parentProjectId === parent.projectId) {
           deps.service.restore(parent, viewFor(project, w.agentViewId), w.delegationId, w.workIds);
         }
       }
@@ -345,7 +341,6 @@ export function createAutopilot(deps: Dependencies) {
       const id = project?.defaultTabs.find(t => t.kind === 'agent')?.sessionId;
       if (!project?.parentProjectId || !id || !project.agentViews[id]) throw new Error('Invalid startup Agent');
       const view = viewFor(project, id);
-      if (isInteractiveOnlyProvider(view.provider)) throw new Error(ANTIGRAVITY.inputError);
       startups.set(startupKey(view), { text: compose(instruction, paths) });
       await ready(view);
     });
