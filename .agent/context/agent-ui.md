@@ -65,6 +65,7 @@ Severity 是抽象層級：`'normal' | 'info' | 'warning' | 'critical'`，map �
 **Decision**：`picker_request` 是 agent 主動發起的多題結構化 form 唯一 channel：
 - Wire shape：`prompts[]`（N 題）+ per-prompt `multiSelect` / `options[]`；`inputType: 'text' | 'number' | 'integer'` 時 renderer render 自填欄（覆蓋 AskUserQuestion 隱含 Other）
 - `PickerResolvePayload`：`{ answers: Array<string | string[]> }` index-aligned 或 `{ cancelled: true }`
+- 單選題切換答案來源時會清除前一個答案。選擇既有選項會清空自填欄，編輯自填欄會取消既有選取。多選題會將非空的自填值附加至已勾選的答案。
 - Claude：`canUseTool` 攔 `toolName === 'AskUserQuestion'`，轉 picker_request，SDK output JSON 塞 `{ behavior: 'deny', message }` 餵回 model（GOTCHAS 有 hack 說明 + 回歸測試）
 - Copilot ACP 尚未重建 elicitation → picker；Codex app-server 的 MCP elicitation 目前 fail-loud cancel。只有 Claude 的 AskUserQuestion picker 路徑完整啟用。
 

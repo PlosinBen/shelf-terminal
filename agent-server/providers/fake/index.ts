@@ -65,7 +65,7 @@ const FAKE_AUTH_DISPLAY_NAME = 'Fake Harness';
  *   picker_single       1-prompt single-select picker (3 options)
  *   picker_combo        1-prompt picker with options AND free-text (real
  *                       AskUserQuestion shape: options + inputType together)
- *   picker_multi        3-prompt picker (single, multi+desc, free-text)
+ *   picker_multi        3-prompt picker (single, multi with custom text, free-text)
  *   picker_input        free-text only (options=[], inputType=text)
  *   picker_number       free-text only (options=[], inputType=integer)
  *   auth_required       emit auth_required
@@ -147,6 +147,7 @@ export function pickerMultiPrompts(): FakePrompt[] {
       question: 'Pick toppings',
       header: 'Toppings',
       multiSelect: true,
+      inputType: 'text',
       options: [
         { label: 'cheese', description: 'extra fromage' },
         { label: 'mushroom' },

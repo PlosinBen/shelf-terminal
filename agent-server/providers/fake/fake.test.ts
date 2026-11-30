@@ -182,6 +182,7 @@ describe('createFakeBackend — scenarios', () => {
     expect(req.prompts[0].multiSelect).toBe(false);
     expect(req.prompts[1].multiSelect).toBe(true);
     expect(req.prompts[1].options[0].description).toBeDefined();
+    expect(req.prompts[1].inputType).toBe('text');
     expect(req.prompts[2].inputType).toBe('text');
     b.resolvePicker!(req.id, { answers: ['red', ['cheese', 'olives'], 'urgent'] });
     await done;

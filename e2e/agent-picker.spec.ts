@@ -75,6 +75,8 @@ test.describe('agent picker via fake provider', () => {
     await expect(panel.locator('.picker-progress')).toContainText('Question 2 of 3');
     await panel.locator('.picker-option', { hasText: 'cheese' }).click();
     await panel.locator('.picker-option', { hasText: 'olives' }).click();
+    await panel.locator('.picker-other-input').fill('basil');
+    await expect(panel.getByRole('checkbox', { checked: true })).toHaveCount(2);
     await panel.locator('.picker-btn-primary', { hasText: 'Next' }).click();
 
     // Prompt 3 — free-text input.
@@ -83,7 +85,7 @@ test.describe('agent picker via fake provider', () => {
     await panel.locator('.picker-btn-primary', { hasText: 'Submit' }).click();
 
     await expect(page.locator('.agent-messages:visible')).toContainText(
-      'picker_answers:["red",["cheese","olives"],"urgent"]',
+      'picker_answers:["red",["cheese","olives","basil"],"urgent"]',
       { timeout: 5_000 },
     );
   });
@@ -118,6 +120,38 @@ test.describe('agent picker via fake provider', () => {
       'picker_answers:["my own answer"]',
       { timeout: 5_000 },
     );
+  });
+
+  test('single-select replacement: a listed option replaces custom text', async ({ shelfApp: { page } }) => {
+    await setupProject(page);
+    await openAgentTab(page);
+    await sendAgentPrompt(page, 'picker_combo');
+
+    const panel = page.locator('.picker-panel:visible');
+    const input = panel.locator('.picker-other-input');
+    const option = panel.getByRole('radio').filter({ hasText: 'B' });
+    await input.fill('custom answer');
+    await option.click();
+    await expect(option).toBeChecked();
+    await expect(input).toBeEmpty();
+    await panel.getByRole('button', { name: 'Submit' }).click();
+    await expect(page.locator('.agent-messages:visible')).toContainText('picker_answers:["B"]');
+  });
+
+  test('single-select replacement: custom text clears the listed selection', async ({ shelfApp: { page } }) => {
+    await setupProject(page);
+    await openAgentTab(page);
+    await sendAgentPrompt(page, 'picker_combo');
+
+    const panel = page.locator('.picker-panel:visible');
+    const input = panel.locator('.picker-other-input');
+    const option = panel.getByRole('radio').filter({ hasText: 'B' });
+    await option.click();
+    await expect(option).toBeChecked();
+    await input.fill('custom answer');
+    await expect(option).not.toBeChecked();
+    await input.press('Enter');
+    await expect(page.locator('.agent-messages:visible')).toContainText('picker_answers:["custom answer"]');
   });
 
   test('options+free-text picker: pressing Enter inside the input submits the typed answer', async ({ shelfApp: { page } }) => {

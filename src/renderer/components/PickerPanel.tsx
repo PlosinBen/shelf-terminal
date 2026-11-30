@@ -53,9 +53,8 @@ export interface PickerPanelProps {
 export interface PromptState {
   /** Selected option labels (single-select: 0-or-1 entry; multi: any). */
   selected: string[];
-  /** Free-text / numeric input contents. Meaningful only when the prompt
-   *  has `inputType` set. Independent of `selected` — fills count toward
-   *  completeness on their own. */
+  /** Free-text / numeric input contents when the prompt has `inputType`.
+   *  Single-select clears the previous answer when switching input methods. */
   input: string;
 }
 
@@ -84,11 +83,7 @@ export function isComplete(prompt: PickerPrompt, state: PromptState): boolean {
 /** Translate prompt + state into the answer slot for onSubmit.
  *
  * Rules:
- *   single-select: prefer a non-empty input value (covers Copilot
- *     `session.ui.input()` where options=[] / inputType set, and the
- *     "Other" semantics from AskUserQuestion where the user types
- *     something instead of picking a listed option). Otherwise fall back
- *     to the picked option label.
+ *   single-select: the active answer is a picked label or custom input.
  *   multi-select: array of picked option labels + the input value
  *     appended when non-empty.
  */
@@ -193,13 +188,13 @@ export function PickerPanel({ prompts, onSubmit, onCancel, scopeToPanel = false 
           : [...s.selected, label],
       }));
     } else {
-      setCurrent((s) => ({ ...s, selected: [label] }));
+      setCurrent(() => ({ selected: [label], input: '' }));
     }
   }, [currentPrompt, setCurrent]);
 
   const setInput = useCallback((value: string) => {
-    setCurrent((s) => ({ ...s, input: value }));
-  }, [setCurrent]);
+    setCurrent((s) => ({ selected: currentPrompt?.multiSelect ? s.selected : [], input: value }));
+  }, [currentPrompt, setCurrent]);
 
   const goNext = useCallback(() => {
     if (!currentComplete) return;

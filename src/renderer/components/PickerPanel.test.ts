@@ -92,13 +92,6 @@ describe('packAnswer', () => {
     expect(packAnswer(p, { selected: [], input: '' })).toBe('');
   });
 
-  it('single-select prefers input over picked option when input is non-empty', () => {
-    // User picked A but then typed "custom" — typed answer wins (AskUserQuestion
-    // Other semantics + Copilot session.ui.input() where options=[]).
-    const p = makePrompt({ inputType: 'text' });
-    expect(packAnswer(p, { selected: ['A'], input: 'custom' })).toBe('custom');
-  });
-
   it('single-select trims whitespace from input value', () => {
     const p = makePrompt({ inputType: 'text' });
     expect(packAnswer(p, { selected: [], input: '  custom  ' })).toBe('custom');
