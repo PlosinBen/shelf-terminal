@@ -1,6 +1,6 @@
 import { isWorktreeUnavailable } from '@shared/worktree';
 import { PROJECT_MUTATION } from '@shared/project-mutations';
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import {
   useStore,
   setActiveTab,
@@ -16,6 +16,30 @@ import { isAgentProvider, providerLabel, visibleAgentProviderEntries } from '@sh
 import { PaperPlaneIcon } from './icons';
 import { AgentProviderIcon } from './AgentProviderIcon';
 import { runtimeTabToTemplate } from '../tab-default-template';
+import { clampMenuPosition } from '../menu-position';
+
+function useMenuPosition(anchor: { x: number; y: number } | null) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const menu = ref.current;
+    if (!anchor || !menu) return;
+    const position = () => {
+      const { width, height } = menu.getBoundingClientRect();
+      const { left, top } = clampMenuPosition(anchor.x, anchor.y, width, height, window.innerWidth, window.innerHeight);
+      menu.style.left = `${left}px`;
+      menu.style.top = `${top}px`;
+    };
+    position();
+    const observer = new ResizeObserver(position);
+    observer.observe(menu);
+    window.addEventListener('resize', position);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', position);
+    };
+  }, [anchor]);
+  return ref;
+}
 
 // PM Active (telegram listener) live badge — shown in the tab bar's top-right
 // only while active. Click opens the PM panel. Global, so it renders even with
@@ -50,6 +74,10 @@ export function TabBar() {
   const { projects, activeProjectIndex, pmActive } = useStore();
   const project = projects[activeProjectIndex];
   const projectId = project?.id ?? null;
+  const activeTabId = project?.tabs[project.activeTabIndex]?.id;
+  const addDisabledReason = project && (isWorktreeUnavailable(project)
+    ? 'Worktree checkout is missing'
+    : project.tabs.length >= project.maxTabs ? `Tab limit reached (${project.maxTabs})` : undefined);
 
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [editValue, setEditValue] = useState('');
@@ -63,17 +91,32 @@ export function TabBar() {
   // user approves a web.fetch). Scoped by project id — never app-wide grants.
   const [webShortcuts, setWebShortcuts] = useState<string[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
+  const activeTabRef = useRef<HTMLDivElement>(null);
+  const menuRef = useMenuPosition(contextMenu);
+  const addMenuRef = useMenuPosition(addDisabledReason ? null : addMenu);
 
-  const openAddMenu = (x: number, y: number) => {
-    if (project && isWorktreeUnavailable(project)) return;
-    setAddMenu({ x, y });
-    const projectId = project?.id;
-    if (!projectId) { setWebShortcuts([]); return; }
-    window.shelfApi.web.listGrants()
-      .then((byProject) => setWebShortcuts(byProject[projectId] ?? []))
-      .catch(() => setWebShortcuts([]));
+  const openAddMenu = (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    if (!projectId || addDisabledReason) return;
+    const { left, bottom } = event.currentTarget.getBoundingClientRect();
+    setContextMenu(null);
+    setAddMenu({ x: left, y: bottom });
+    setWebShortcuts([]);
   };
+
+  useEffect(() => {
+    if (!addMenu || !projectId || addDisabledReason) return;
+    let current = true;
+    window.shelfApi.web.listGrants()
+      .then((byProject) => {
+        if (current) setWebShortcuts(byProject[projectId] ?? []);
+      })
+      .catch(() => {
+        if (current) setWebShortcuts([]);
+      });
+    return () => { current = false; };
+  }, [addMenu, projectId, addDisabledReason]);
 
   useEffect(() => {
     if (editingIndex !== null && inputRef.current) {
@@ -82,7 +125,30 @@ export function TabBar() {
     }
   }, [editingIndex]);
 
-  const addMenuRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const strip = stripRef.current;
+    const active = activeTabRef.current;
+    if (!strip || !active) return;
+    const reveal = () => {
+      const { left, right } = strip.getBoundingClientRect();
+      const bounds = active.getBoundingClientRect();
+      if (bounds.left < left) strip.scrollLeft += bounds.left - left;
+      else if (bounds.right > right) strip.scrollLeft += Math.min(bounds.right - right, bounds.left - left);
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(strip);
+    return () => observer.disconnect();
+  }, [activeTabId, projectId, project?.activeTabIndex]);
+
+  useEffect(() => {
+    setAddMenu(null);
+    setContextMenu(null);
+  }, [projectId]);
+
+  useEffect(() => {
+    if (addDisabledReason) setAddMenu(null);
+  }, [addDisabledReason]);
 
   useEffect(() => {
     if (!contextMenu && !addMenu) return;
@@ -106,7 +172,7 @@ export function TabBar() {
       document.removeEventListener('mousedown', handler);
       window.removeEventListener('keydown', dismissOnEscape);
     };
-  }, [contextMenu, addMenu]);
+  }, [contextMenu, addMenu, menuRef, addMenuRef]);
 
   if (!project) {
     return (
@@ -163,81 +229,86 @@ export function TabBar() {
     setDragOverIndex(null);
   };
 
-  const tabStyle = (color: string | undefined, isActive: boolean): React.CSSProperties => {
-    if (!color) return {};
-    return { backgroundColor: isActive ? color + 'a0' : color + '70' };
-  };
-
   return (
     <div className="tab-bar">
-      {project.tabs.map((tab, i) => {
-        const isEditing = editingIndex === i;
-        const isDragging = dragIndex === i;
-        const isDragOver = dragOverIndex === i && dragIndex !== i;
-        const isActive = i === project.activeTabIndex;
-        const provider = tab.type === 'agent' && tab.sessionId
-          ? project.agentViews[tab.sessionId]?.provider : undefined;
-        const providerDescription = tab.type === 'agent'
-          ? `Agent provider: ${isAgentProvider(provider) ? providerLabel(provider) : provider || 'Unknown'}`
-          : undefined;
+      <div className="tab-strip" ref={stripRef} tabIndex={-1}>
+        {project.tabs.map((tab, i) => {
+          const isEditing = editingIndex === i;
+          const isDragging = dragIndex === i;
+          const isDragOver = dragOverIndex === i && dragIndex !== i;
+          const isActive = i === project.activeTabIndex;
+          const color = tab.color && /^#[0-9a-f]{6}$/i.test(tab.color) ? tab.color : undefined;
+          const provider = tab.type === 'agent' && tab.sessionId
+            ? project.agentViews[tab.sessionId]?.provider : undefined;
+          const providerDescription = tab.type === 'agent'
+            ? `Agent provider: ${isAgentProvider(provider) ? providerLabel(provider) : provider || 'Unknown'}`
+            : undefined;
 
-        return (
-          <div
-            key={tab.id}
-            className={`tab ${tab.type === 'agent' ? 'tab-agent' : ''} ${isActive ? 'active' : ''} ${isDragging ? 'dragging' : ''} ${isDragOver ? 'drag-over' : ''}`}
-            aria-description={providerDescription}
-            style={tabStyle(tab.color, isActive)}
-            onClick={() => { clearUnread(activeProjectIndex, i); setActiveTab(activeProjectIndex, i); }}
-            onDoubleClick={() => handleDoubleClick(i)}
-            onContextMenu={(e) => { e.preventDefault(); setContextMenu({ index: i, x: e.clientX, y: e.clientY }); }}
-            draggable={!isEditing}
-            onDragStart={(e) => handleDragStart(e, i)}
-            onDragOver={(e) => handleDragOver(e, i)}
-            onDrop={(e) => handleDrop(e, i)}
-            onDragEnd={handleDragEnd}
-          >
-            {tab.type === 'agent' && (
-              <span className="tab-agent-icon" title={providerDescription} aria-hidden="true">
-                <AgentProviderIcon provider={provider} />
-              </span>
-            )}
-            {isEditing ? (
-              <input
-                ref={inputRef}
-                className="tab-rename-input"
-                value={editValue}
-                onChange={(e) => setEditValue(e.target.value)}
-                onBlur={commitRename}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') commitRename();
-                  if (e.key === 'Escape') setEditingIndex(null);
-                }}
-                onClick={(e) => e.stopPropagation()}
-              />
-            ) : (
-              <>
-                <span className="tab-label">{tab.label}</span>
-                {tab.muted && <span className="tab-muted" title="Notifications muted">&#x1F515;</span>}
-                {tab.hasUnread && <span className="tab-badge" />}
-              </>
-            )}
-            <button
-              className="tab-close"
-              tabIndex={-1}
-              onClick={(e) => handleCloseTab(i, e)}
+          return (
+            <div
+              key={tab.id}
+              ref={isActive ? activeTabRef : undefined}
+              className={`tab ${color ? 'tab-colored' : ''} ${tab.type === 'agent' ? 'tab-agent' : ''} ${isActive ? 'active' : ''} ${isDragging ? 'dragging' : ''} ${isDragOver ? 'drag-over' : ''}`}
+              aria-description={providerDescription}
+              style={color ? { '--tab-color': color } as React.CSSProperties : undefined}
+              onClick={() => { clearUnread(activeProjectIndex, i); setActiveTab(activeProjectIndex, i); }}
+              onDoubleClick={() => handleDoubleClick(i)}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setAddMenu(null);
+                setContextMenu({ index: i, x: e.clientX, y: e.clientY });
+              }}
+              draggable={!isEditing}
+              onDragStart={(e) => handleDragStart(e, i)}
+              onDragOver={(e) => handleDragOver(e, i)}
+              onDrop={(e) => handleDrop(e, i)}
+              onDragEnd={handleDragEnd}
             >
-              ×
-            </button>
-          </div>
-        );
-      })}
+              {tab.type === 'agent' && (
+                <span className="tab-agent-icon" title={providerDescription} aria-hidden="true">
+                  <AgentProviderIcon provider={provider} />
+                </span>
+              )}
+              {isEditing ? (
+                <input
+                  ref={inputRef}
+                  className="tab-rename-input"
+                  value={editValue}
+                  onChange={(e) => setEditValue(e.target.value)}
+                  onBlur={commitRename}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') commitRename();
+                    if (e.key === 'Escape') setEditingIndex(null);
+                  }}
+                  onClick={(e) => e.stopPropagation()}
+                />
+              ) : (
+                <>
+                  <span className="tab-label" title={tab.label}>{tab.label}</span>
+                  {tab.muted && <span className="tab-muted" title="Notifications muted">&#x1F515;</span>}
+                  {tab.hasUnread && <span className="tab-badge" />}
+                </>
+              )}
+              <button
+                className="tab-close"
+                tabIndex={-1}
+                onClick={(e) => handleCloseTab(i, e)}
+              >
+                ×
+              </button>
+            </div>
+          );
+        })}
+      </div>
       <button
         className="tab-add"
         tabIndex={-1}
-        onClick={(e) => { e.preventDefault(); openAddMenu(e.clientX, e.clientY); }}
-        onContextMenu={(e) => { e.preventDefault(); openAddMenu(e.clientX, e.clientY); }}
-        title="New tab"
-        disabled={isWorktreeUnavailable(project) || project.tabs.length >= project.maxTabs}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={openAddMenu}
+        onContextMenu={openAddMenu}
+        aria-label="New tab"
+        aria-disabled={Boolean(addDisabledReason)}
+        title={addDisabledReason ?? 'New tab'}
       >
         +
       </button>
@@ -263,8 +334,7 @@ export function TabBar() {
         return (
           <div
             ref={menuRef}
-            className="context-menu"
-            style={{ top: contextMenu.y, left: contextMenu.x }}
+            className="context-menu tab-menu"
           >
             <div className="context-menu-section">
               <span className="context-menu-label">Color</span>
@@ -327,11 +397,10 @@ export function TabBar() {
         );
       })()}
 
-      {addMenu && project && !isWorktreeUnavailable(project) && (
+      {addMenu && !addDisabledReason && (
         <div
           ref={addMenuRef}
-          className="context-menu"
-          style={{ top: addMenu.y, left: addMenu.x }}
+          className="context-menu tab-menu"
         >
           <button
             className="context-menu-item"

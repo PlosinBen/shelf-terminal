@@ -229,6 +229,7 @@ test.describe('worktree reconciliation', () => {
     await rows().click();
     await expect(page.locator('.worktree-unavailable')).toBeVisible();
     await expect(page.locator('.tab-add')).toBeDisabled();
+    await expect(page.locator('.tab-add')).toHaveAttribute('title', 'Worktree checkout is missing');
     await rows().click({ button: 'right' });
     await expect(page.locator('.context-menu')).toHaveCount(0);
     await expect(page.locator('.tab')).toHaveCount(0);
