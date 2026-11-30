@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { useStore, toggleRightSidebar } from '../store';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
+import { useStore, closeRightSidebar, registerRightPanelExit } from '../store';
 import { NotesList } from './NotesList';
 import { NoteEditor, type NoteEditorHandle } from './NoteEditor';
 import type { NoteMeta, Filter } from './notes-types';
@@ -45,15 +45,14 @@ export function NotesView() {
     setActiveId(meta.id);
   }, [projectId, refreshList]);
 
+  const canLeave = useCallback(async () => editorRef.current?.close() ?? true, []);
+  useLayoutEffect(() => registerRightPanelExit('notes', canLeave), [canLeave]);
+
   const handleBack = useCallback(async () => {
-    // Run editor close before tearing it down so the IPC write completes
-    // before refreshList — list otherwise shows stale title or a deleted note.
-    if (editorRef.current) {
-      try { await editorRef.current.close(); } catch { /* swallow — UX shouldn't block on save */ }
-    }
+    if (!(await canLeave())) return;
     setActiveId(null);
     await refreshList();
-  }, [refreshList]);
+  }, [canLeave, refreshList]);
 
   const handleDelete = useCallback(async (id: string) => {
     if (!projectId) return;
@@ -98,6 +97,7 @@ export function NotesView() {
       className="notes-view"
       aria-label="Notes"
       defaultWidth={RIGHT_PANEL_WIDTH.defaults.notes}
+      onRequestClose={() => closeRightSidebar('notes')}
       header={(
         <>
           {boardOpen ? (
@@ -114,7 +114,6 @@ export function NotesView() {
             {projectId && !inActive && !boardOpen && (
               <button className="notes-new-btn" onClick={handleNew} aria-label="New note" title="New note">+</button>
             )}
-            <button className="notes-close" onClick={() => toggleRightSidebar('notes')} aria-label="Close notes" title="Close notes">×</button>
           </span>
         </>
       )}

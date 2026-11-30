@@ -18,7 +18,7 @@ async function openPmPanel(page: any) {
 async function closePmPanel(page: any) {
   const panel = page.locator('.pm-panel');
   if (!await panel.isVisible().catch(() => false)) return;
-  await page.locator('.pm-header-btn', { hasText: '×' }).click();
+  await panel.getByRole('button', { name: 'Close PM' }).click();
   await expect(panel).not.toBeVisible({ timeout: 3_000 });
 }
 

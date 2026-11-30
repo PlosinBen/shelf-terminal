@@ -2,6 +2,7 @@ import { test, expect, _electron as electron, type ElectronApplication, type Pag
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
+import { IPC } from '../src/shared/ipc-channels';
 
 // Notes is a per-project panel, so we need a project on disk before launch.
 // Each test gets a fresh userData with a single seeded project — this is
@@ -68,6 +69,58 @@ test.describe('Notes panel', () => {
   test('Notes toggle shows in footer', async () => {
     const btn = page.locator('.right-tab-btn', { hasText: 'Notes' });
     await expect(btn).toBeVisible({ timeout: 5_000 });
+  });
+
+  test('toolbar retains the latest draft on write failure and retries once', async () => {
+    type WriteProbe = { bodies: string[]; release?: () => void };
+    type ProbeGlobal = typeof globalThis & { noteExitProbe: WriteProbe };
+    await app.evaluate(({ ipcMain }, channel) => {
+      const original = (ipcMain as any)._invokeHandlers.get(channel);
+      const probe: WriteProbe = { bodies: [] };
+      (globalThis as ProbeGlobal).noteExitProbe = probe;
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, async (event, payload) => {
+        probe.bodies.push(payload.patch.body);
+        if (probe.bodies.length === 1) {
+          await new Promise<void>(resolve => { probe.release = resolve; });
+        } else if (probe.bodies.length === 2) {
+          throw new Error('Injected note write failure');
+        }
+        return original(event, payload);
+      });
+    }, IPC.NOTES_UPDATE);
+    const writes = () => app.evaluate(() => (globalThis as ProbeGlobal).noteExitProbe.bodies);
+    await openNotesPanel(page);
+    await page.getByRole('button', { name: 'New note' }).click();
+    const draft = page.locator('.notes-textarea');
+    await draft.fill('first');
+    await expect.poll(writes).toEqual(['first']);
+    await draft.fill('final edit!');
+    const skills = page.getByRole('button', { name: 'Skills', exact: true });
+    await skills.click();
+    await page.getByRole('button', { name: 'Close Notes' }).click();
+    await expect(page.locator('.notes-view')).toBeVisible();
+    await expect(page.locator('.skills-view')).toHaveCount(0);
+    expect(await writes()).toEqual(['first']);
+    await app.evaluate(() => (globalThis as ProbeGlobal).noteExitProbe.release?.());
+    await expect(page.getByRole('alert')).toContainText('Injected note write failure');
+    await expect(draft).toHaveValue('final edit!');
+    await expect(page.locator('.skills-view')).toHaveCount(0);
+
+    await skills.click();
+    await expect(page.locator('.skills-view')).toBeVisible();
+    await expect(page.locator('.notes-view')).toHaveCount(0);
+    expect((await persistedNotes(page))[0]?.body).toBe('final edit!');
+    expect(await writes()).toEqual(['first', 'final edit!', 'final edit!']);
+  });
+
+  test('footer collapse deletes a blank new note', async () => {
+    await openNotesPanel(page);
+    await page.getByRole('button', { name: 'New note' }).click();
+    await expect(page.locator('.notes-textarea')).toBeVisible();
+    await page.getByRole('button', { name: 'Notes', exact: true }).click();
+    await expect(page.locator('.notes-view')).toHaveCount(0);
+    expect(await persistedNotes(page)).toEqual([]);
   });
 
   test('clicking Notes opens panel with empty state', async () => {
@@ -402,5 +455,31 @@ test.describe('Notes panel', () => {
     const titles = page.locator('.notes-list-title');
     await expect(titles.first()).toHaveText('Beta', { timeout: 3_000 });
     await expect(titles.nth(1)).toHaveText('Alpha');
+  });
+});
+
+test.describe('Notes panel exit', () => {
+  test('header close and toolbar switch persist the last character', async () => {
+    const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-notes-exit-'));
+    seedProject(userDataDir);
+    const app = await launchApp(userDataDir);
+    try {
+      const page = await app.firstWindow();
+      await page.locator('.sidebar-item').first().click();
+      for (const destination of ['Close Notes', 'Skills']) {
+        await openNotesPanel(page);
+        await page.getByRole('button', { name: 'New note' }).click();
+        const editor = page.locator('.notes-textarea');
+        await editor.fill(destination);
+        await editor.press('End');
+        await editor.press('!');
+        await page.getByRole('button', { name: destination, exact: true }).click();
+        await expect(page.locator('.notes-view')).toHaveCount(0);
+        expect((await persistedNotes(page)).map(note => note?.body)).toContain(destination + '!');
+      }
+    } finally {
+      await app.close();
+      fs.rmSync(userDataDir, { recursive: true, force: true });
+    }
   });
 });

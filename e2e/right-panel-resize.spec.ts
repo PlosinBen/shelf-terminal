@@ -59,8 +59,8 @@ test('Backup panel resizes, clamps, cleans up drag state, and resets on reopen',
 });
 
 test('adjacent panels resize from the dragged panel width', async ({ shelfApp: { page } }) => {
-  await page.locator('.right-tab-btn', { hasText: 'Notes' }).click();
   await page.locator('.right-tab-btn[title="Backup"]').click();
+  await page.locator('.right-tab-btn', { hasText: 'Notes' }).click();
 
   const notes = page.locator('.notes-view');
   const backup = page.locator('.backup-view');
@@ -80,4 +80,8 @@ test('adjacent panels resize from the dragged panel width', async ({ shelfApp: {
   const startX = handleBox!.x + handleBox!.width / 2;
   await dispatchDrag(page, handle, startX, startX - 50);
   await expect.poll(() => renderedWidth(notes)).toBe(430);
+
+  await backup.getByRole('button', { name: 'Close Backup' }).click();
+  await expect(backup).toHaveCount(0);
+  await expect(notes).toBeVisible();
 });

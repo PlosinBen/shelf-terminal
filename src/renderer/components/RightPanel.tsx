@@ -26,6 +26,7 @@ type RightPanelProps = Omit<ComponentPropsWithoutRef<'aside'>, 'style' | 'childr
   header: ReactNode;
   children: ReactNode;
   'aria-label': string;
+  onRequestClose: () => void;
 };
 
 function clampWidth(width: number): number {
@@ -37,6 +38,7 @@ export function RightPanel({
   header,
   children,
   className,
+  onRequestClose,
   ...rest
 }: RightPanelProps) {
   const [width, setWidth] = useState(defaultWidth);
@@ -84,11 +86,15 @@ export function RightPanel({
   }, [endDrag, width]);
 
   const rootClassName = ['right-panel', className].filter(Boolean).join(' ');
+  const closeLabel = `Close ${rest['aria-label']}`;
 
   return (
     <aside {...rest} className={rootClassName} style={{ width }}>
       <div className="right-panel-resize-handle" onMouseDown={onDragStart} />
-      <div className="right-panel-header">{header}</div>
+      <div className="right-panel-header">
+        <div className="right-panel-header-content">{header}</div>
+        <button type="button" className="right-panel-close notes-close" aria-label={closeLabel} title={closeLabel} onClick={onRequestClose}>×</button>
+      </div>
       {children}
     </aside>
   );

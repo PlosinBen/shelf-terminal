@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo, forwardRef, useImperativeHandle } from 'react';
-import { useStore, toggleRightSidebar, setChatStage, setActiveTab } from '../store';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, forwardRef, useImperativeHandle } from 'react';
+import { useStore, closeRightSidebar, setChatStage, setActiveTab } from '../store';
 import { renderMarkdown } from '../utils/markdown';
 import { parseDataTransfer } from '../utils/parse-data-transfer';
 import { NoteImage } from './NoteImage';
@@ -7,9 +7,9 @@ import type { Mode, Note } from './notes-types';
 import { linkSourceAttributes } from '@shared/link-open-intent';
 
 export interface NoteEditorHandle {
-  /** Apply title fallback / delete-if-empty / flush pending save.
-   *  Resolves once the IPC write (or delete) completes. */
-  close: () => Promise<void>;
+  /** Flush the latest draft or delete an empty note before leaving.
+   *  Returns false when persistence fails or an exit is already pending. */
+  close: () => Promise<boolean>;
 }
 
 interface NoteEditorProps {
@@ -39,16 +39,27 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   const [images, setImages] = useState<string[]>([]);
   const [isDone, setIsDone] = useState(false);
   const [sending, setSending] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   type SavedSnapshot = { title: string; body: string; images: string[]; isDone: boolean };
+  const closingRef = useRef(false);
+  const noteLoad = useRef<Promise<Note | null> | null>(null);
+  const pendingSave = useRef<Promise<void> | null>(null);
+  const pendingPastes = useRef(new Set<Promise<void>>());
+  const draftRef = useRef<SavedSnapshot>({ title: '', body: '', images: [], isDone: false });
+  useLayoutEffect(() => {
+    draftRef.current = { title, body, images, isDone };
+  }, [title, body, images, isDone]);
   const lastSavedRef = useRef<SavedSnapshot>({ title: '', body: '', images: [], isDone: false });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     let cancelled = false;
-    window.shelfApi.notes.get(projectId, noteId).then((n) => {
-      if (cancelled || !n) return;
+    noteLoad.current = window.shelfApi.notes.get(projectId, noteId).then((n) => {
+      if (cancelled || !n) return null;
+      draftRef.current = { title: n.title, body: n.body, images: n.images, isDone: n.isDone };
       setNote(n);
       setTitle(n.title);
       setBody(n.body);
@@ -57,6 +68,10 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
       setTitleOverridden(n.title.length > 0);
       lastSavedRef.current = { title: n.title, body: n.body, images: n.images, isDone: n.isDone };
       requestAnimationFrame(() => textareaRef.current?.focus());
+      return n;
+    }).catch(error => {
+      if (!cancelled) setSaveError(String(error));
+      return null;
     });
     return () => { cancelled = true; };
   }, [projectId, noteId]);
@@ -69,113 +84,113 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
     setTitle(derived);
   }, [body, titleOverridden]);
 
-  // Equality check shared by debounced + flush save paths. Image array
-  // identity is fine — we only ever replace the array (push/filter), never
-  // mutate in place, so reference comparison catches all real changes.
-  const isUnchanged = (a: SavedSnapshot, b: SavedSnapshot) =>
-    a.title === b.title && a.body === b.body && a.images === b.images && a.isDone === b.isDone;
-
-  // Debounced auto-save
-  useEffect(() => {
-    if (!note) return;
-    const snapshot: SavedSnapshot = { title, body, images, isDone };
-    if (isUnchanged(lastSavedRef.current, snapshot)) return;
+  const cancelScheduledSave = useCallback(() => {
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = setTimeout(async () => {
-      await window.shelfApi.notes.update(projectId, noteId, { title, body, images, isDone });
-      lastSavedRef.current = snapshot;
-      onAfterSave();
-    }, 600);
-    return () => {
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    };
-  }, [title, body, images, isDone, note, projectId, noteId, onAfterSave]);
+    saveTimerRef.current = null;
+  }, []);
 
-  const flushSave = useCallback(async () => {
-    const snapshot: SavedSnapshot = { title, body, images, isDone };
-    if (isUnchanged(lastSavedRef.current, snapshot)) return;
-    if (saveTimerRef.current) {
-      clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
+  // Autosave and explicit saves share the same write slot. Read the draft only
+  // after the previous write settles, so an older acknowledgement cannot win.
+  const writeDraft = useCallback(async (leaving: boolean) => {
+    const snapshot = { ...draftRef.current };
+    if (leaving) {
+      snapshot.title = snapshot.title.trim();
+      if (!snapshot.title && !snapshot.body.trim() && snapshot.images.length === 0) {
+        await window.shelfApi.notes.delete(projectId, noteId);
+        return;
+      }
+      const firstLine = snapshot.body.split('\n').map(line => line.trim()).find(Boolean) ?? '';
+      snapshot.title ||= firstLine.replace(/^#+\s+/, '').slice(0, 80);
     }
-    await window.shelfApi.notes.update(projectId, noteId, { title, body, images, isDone });
+    const saved = lastSavedRef.current;
+    if (saved.title === snapshot.title && saved.body === snapshot.body &&
+        saved.images === snapshot.images && saved.isDone === snapshot.isDone) return;
+    const updated = await window.shelfApi.notes.update(projectId, noteId, snapshot);
+    if (!updated) throw new Error('The note no longer exists.');
     lastSavedRef.current = snapshot;
     onAfterSave();
-  }, [title, body, images, isDone, projectId, noteId, onAfterSave]);
+  }, [projectId, noteId, onAfterSave]);
+
+  const save = useCallback(async (leaving = false): Promise<boolean> => {
+    if (closingRef.current && !leaving) return false;
+    cancelScheduledSave();
+    try {
+      while (pendingSave.current || pendingPastes.current.size) {
+        if (pendingSave.current) await pendingSave.current;
+        else await Promise.all(pendingPastes.current);
+      }
+      if (closingRef.current && !leaving) return false;
+      const write = writeDraft(leaving);
+      pendingSave.current = write;
+      try {
+        await write;
+      } finally {
+        pendingSave.current = null;
+      }
+      setSaveError(null);
+      return true;
+    } catch (error) {
+      setSaveError(String(error));
+      return false;
+    }
+  }, [cancelScheduledSave, writeDraft]);
+
+  useEffect(() => {
+    if (!note || closingRef.current) return;
+    saveTimerRef.current = setTimeout(() => { void save(); }, 600);
+    return cancelScheduledSave;
+  }, [title, body, images, isDone, note, save, cancelScheduledSave]);
 
   const switchMode = useCallback(async (next: Mode) => {
-    if (next === mode) return;
-    if (mode === 'edit') await flushSave();
-    setMode(next);
-  }, [mode, flushSave]);
-
-  // Refs mirror state so close() — invoked imperatively from the parent —
-  // reads the latest values without depending on closure capture timing.
-  const titleRef = useRef(title);
-  const bodyRef = useRef(body);
-  const imagesRef = useRef(images);
-  const isDoneRef = useRef(isDone);
-  useEffect(() => { titleRef.current = title; }, [title]);
-  useEffect(() => { bodyRef.current = body; }, [body]);
-  useEffect(() => { imagesRef.current = images; }, [images]);
-  useEffect(() => { isDoneRef.current = isDone; }, [isDone]);
+    if (next === mode || closingRef.current) return;
+    if (mode === 'edit' && !(await save())) return;
+    if (!closingRef.current) setMode(next);
+  }, [mode, save]);
 
   const close = useCallback(async () => {
-    if (saveTimerRef.current) {
-      clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
+    if (closingRef.current) return false;
+    closingRef.current = true;
+    setClosing(true);
+    cancelScheduledSave();
+    try {
+      if (!(await noteLoad.current)) return true;
+      return await save(true);
+    } catch (error) {
+      setSaveError(String(error));
+      return false;
+    } finally {
+      closingRef.current = false;
+      setClosing(false);
     }
-    const t = titleRef.current.trim();
-    const b = bodyRef.current;
-    const imgs = imagesRef.current;
-    const bTrim = b.trim();
-    // Title + body + attachments all empty → drop the note instead of
-    // persisting an empty record. Covers the "+ New, then Back" path.
-    // A note with only an image (no text) is intentionally kept.
-    if (!t && !bTrim && imgs.length === 0) {
-      try { await window.shelfApi.notes.delete(projectId, noteId); } catch { /* ignore */ }
-      return;
-    }
-    // Title empty → derive from first non-blank line of body. Strip leading
-    // markdown heading marks and cap at 80 chars so list rows stay tidy.
-    let finalTitle = t;
-    if (!finalTitle) {
-      const firstLine = b.split('\n').map((s) => s.trim()).find((s) => s.length > 0) ?? '';
-      finalTitle = firstLine.replace(/^#+\s+/, '').slice(0, 80);
-    }
-    const done = isDoneRef.current;
-    const snapshot: SavedSnapshot = { title: finalTitle, body: b, images: imgs, isDone: done };
-    if (isUnchanged(lastSavedRef.current, snapshot)) return;
-    await window.shelfApi.notes.update(projectId, noteId, { title: finalTitle, body: b, images: imgs, isDone: done });
-    lastSavedRef.current = snapshot;
-  }, [projectId, noteId]);
+  }, [save, cancelScheduledSave]);
 
   useImperativeHandle(ref, () => ({ close }), [close]);
 
-  // Done toggle: when checked, immediately request close — parent runs
-  // close() (which saves with isDone=true via isDoneRef) and pops back to
-  // the list. Updating the ref synchronously avoids a stale-state save.
   const handleToggleDone = useCallback((next: boolean) => {
     setIsDone(next);
-    isDoneRef.current = next;
+    draftRef.current.isDone = next;
     if (next) onRequestBack();
   }, [onRequestBack]);
 
-  const handlePaste = useCallback(async (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
-    // Image paste → store as a separate attachment, never inline in text.
-    // The textarea remains pure text; images render in the row below.
-    // Text (non-image) clipboard content falls through to the textarea's
-    // default behavior — we only intercept when an image is present.
-    const items = parseDataTransfer(e.clipboardData);
-    const images = items.filter((i) => i.isImage);
-    if (images.length === 0) return;
+  const handlePaste = useCallback((e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const attachments = parseDataTransfer(e.clipboardData).filter(item => item.isImage);
+    if (attachments.length === 0) return;
     e.preventDefault();
-    for (const item of images) {
-      if (!item.isImage) continue; // narrows text variant away
-      const buffer = await item.file.arrayBuffer();
-      const filename = await window.shelfApi.notes.saveImage(projectId, buffer, item.ext);
-      setImages((prev) => [...prev, filename]);
-    }
+    if (closingRef.current) return;
+    const paste = (async () => {
+      // A previous note write may still be collecting unreferenced images.
+      await pendingSave.current?.catch(() => {});
+      for (const item of attachments) {
+        if (!item.isImage) continue;
+        const buffer = await item.file.arrayBuffer();
+        const filename = await window.shelfApi.notes.saveImage(projectId, buffer, item.ext);
+        const next = [...draftRef.current.images, filename];
+        draftRef.current.images = next;
+        setImages(next);
+      }
+    })();
+    pendingPastes.current.add(paste);
+    void paste.catch(error => setSaveError(String(error))).finally(() => pendingPastes.current.delete(paste));
   }, [projectId]);
 
   const removeImage = useCallback((filename: string) => {
@@ -208,7 +223,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
       const agentIndex = project?.tabs.findIndex((t) => t.type === 'agent') ?? -1;
       if (agentIndex >= 0) {
         setActiveTab(activeProjectIndex, agentIndex);
-        toggleRightSidebar('notes');
+        closeRightSidebar('notes');
       }
     } finally {
       setSending(false);
@@ -221,12 +236,14 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   }, [body, projectId]);
 
   if (!note) {
-    return <div className="notes-empty">Loading…</div>;
+    return saveError
+      ? <div className="notes-save-error" role="alert">{saveError}</div>
+      : <div className="notes-empty">Loading…</div>;
   }
 
   return (
     <>
-      <div className="notes-meta-row">
+      <div className="notes-meta-row" inert={closing}>
         <input
           className="notes-title-input"
           placeholder="Title"
@@ -242,7 +259,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
           Done
         </label>
       </div>
-      <div className="notes-mode-row">
+      <div className="notes-mode-row" inert={closing}>
         <button
           className={`notes-mode-btn ${mode === 'preview' ? 'active' : ''}`}
           onClick={() => switchMode('preview')}
@@ -266,7 +283,8 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
         </button>
         <button className="notes-delete-btn" onClick={onDelete} title="Delete note">Delete</button>
       </div>
-      <div className="notes-body">
+      {saveError && <div className="notes-save-error" role="alert">{saveError}</div>}
+      <div className="notes-body" inert={closing}>
         {mode === 'edit' ? (
           <textarea
             ref={textareaRef}

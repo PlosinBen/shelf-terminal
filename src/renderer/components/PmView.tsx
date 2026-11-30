@@ -1,5 +1,5 @@
 import { useState, useEffect, useReducer, useRef, useCallback, useMemo } from 'react';
-import { useStore, setAwayMode, toggleRightSidebar } from '../store';
+import { useStore, setAwayMode, closeRightSidebar } from '../store';
 import { renderMarkdown } from '../utils/markdown';
 import type { PmMessage, PmStreamChunk, PmToolCall } from '@shared/types';
 import { pmStreamReducer, initialPmStreamState } from './pm-view-reducer';
@@ -57,6 +57,7 @@ export function PmView() {
       className="pm-panel"
       aria-label="PM"
       defaultWidth={RIGHT_PANEL_WIDTH.defaults.pm}
+      onRequestClose={() => closeRightSidebar('pm')}
       header={(
         <>
           <span className="right-panel-title pm-header-title">PM</span>
@@ -83,9 +84,6 @@ export function PmView() {
             </button>
             <button className="pm-header-btn" onClick={handleClear} title="Clear conversation history">
               Clear History
-            </button>
-            <button className="pm-header-btn" onClick={() => toggleRightSidebar('pm')} title="Close">
-              ×
             </button>
           </span>
         </>

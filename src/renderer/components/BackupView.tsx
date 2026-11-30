@@ -20,7 +20,7 @@ import {
 } from '../backup-panel-store';
 import { emitBackup } from '../events';
 import { RightPanel, RIGHT_PANEL_WIDTH } from './RightPanel';
-import { toggleRightSidebar } from '../store';
+import { closeRightSidebar } from '../store';
 
 export function requestBackupPanelLoad(): void {
   emitBackup('backup:load-local', startBackupPanelRequest('load'));
@@ -83,18 +83,8 @@ export function BackupView() {
       className="backup-view"
       aria-label="Backup"
       defaultWidth={RIGHT_PANEL_WIDTH.defaults.backup}
-      header={(
-        <>
-          <span className="right-panel-title">Backup</span>
-          <button
-            className="notes-close"
-            onClick={() => toggleRightSidebar('backup')}
-            aria-label="Close Backup"
-          >
-            ×
-          </button>
-        </>
-      )}
+      onRequestClose={() => closeRightSidebar('backup')}
+      header={<span className="right-panel-title">Backup</span>}
     >
       <div className="backup-panel-tabs" role="tablist" aria-label="Backup operations">
         <button

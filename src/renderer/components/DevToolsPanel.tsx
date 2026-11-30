@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { useStore, toggleRightSidebar } from '../store';
+import { useStore, closeRightSidebar } from '../store';
 import { RightPanel, RIGHT_PANEL_WIDTH } from './RightPanel';
 
 // ── Tool definitions ──
@@ -240,12 +240,8 @@ export function DevToolsPanel() {
       className="devtools-panel"
       aria-label="Dev Tools"
       defaultWidth={RIGHT_PANEL_WIDTH.defaults.devtools}
-      header={(
-        <>
-          <span className="right-panel-title">Dev Tools</span>
-          <button className="settings-close" onClick={() => toggleRightSidebar('devtools')}>×</button>
-        </>
-      )}
+      onRequestClose={() => closeRightSidebar('devtools')}
+      header={<span className="right-panel-title">Dev Tools</span>}
     >
       <div className="devtools-body">
         {TOOLS.map((tool) => (

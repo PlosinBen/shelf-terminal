@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { toggleRightSidebar } from '../store';
+import { closeRightSidebar } from '../store';
 import type { McpServerBlock, McpStdioBlock, McpHttpBlock } from '@shared/mcp';
 import { RightPanel, RIGHT_PANEL_WIDTH } from './RightPanel';
 
@@ -126,12 +126,12 @@ export function McpView() {
       className="mcp-view"
       aria-label="MCP"
       defaultWidth={RIGHT_PANEL_WIDTH.defaults.mcp}
+      onRequestClose={() => closeRightSidebar('mcp')}
       header={(
         <>
           <span className="right-panel-title">MCP</span>
           <span className="notes-header-actions">
             <button className="mcp-help-btn" onClick={() => setShowHelp((v) => !v)} title="What is this?">?</button>
-            <button className="notes-close" onClick={() => toggleRightSidebar('mcp')}>×</button>
           </span>
         </>
       )}

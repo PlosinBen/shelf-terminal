@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback, useMemo, useRef, forwardRef, useImperativeHandle } from 'react';
-import { toggleRightSidebar } from '../store';
+import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, forwardRef, useImperativeHandle } from 'react';
+import { closeRightSidebar, registerRightPanelExit } from '../store';
 import { renderMarkdown } from '../utils/markdown';
 import { LockIcon, UnlockIcon, PowerIcon } from './icons';
 import { RightPanel, RIGHT_PANEL_WIDTH } from './RightPanel';
@@ -19,7 +19,7 @@ interface SkillMeta {
  * a list of skills, and a raw-markdown editor for the selected SKILL.md. The
  * skill identity is its folder name, derived from the frontmatter `name` on
  * save (rename moves the folder — collisions / invalid names are reported). See
- * agent feature `skills-workflows` §5.6.
+ * skills#8 for bundled files.
  */
 export function SkillsView() {
   const [skills, setSkills] = useState<SkillMeta[]>([]);
@@ -43,16 +43,14 @@ export function SkillsView() {
     setActiveName(meta.name);
   }, [refreshList]);
 
-  // Back saves first (like NoteEditor.close); a failed save (invalid name /
-  // collision) keeps the user in the editor with the error shown.
+  const canLeave = useCallback(async () => editorRef.current?.flush() ?? true, []);
+  useLayoutEffect(() => registerRightPanelExit('skills', canLeave), [canLeave]);
+
   const handleBack = useCallback(async () => {
-    if (editorRef.current) {
-      const canLeave = await editorRef.current.flush();
-      if (!canLeave) return;
-    }
+    if (!(await canLeave())) return;
     setActiveName(null);
     await refreshList();
-  }, [refreshList]);
+  }, [canLeave, refreshList]);
 
   const inEditor = activeName !== null;
 
@@ -61,6 +59,7 @@ export function SkillsView() {
       className="skills-view"
       aria-label="Skills"
       defaultWidth={RIGHT_PANEL_WIDTH.defaults.skills}
+      onRequestClose={() => closeRightSidebar('skills')}
       header={(
         <>
           {inEditor ? (
@@ -72,20 +71,17 @@ export function SkillsView() {
             {!inEditor && (
               <button className="notes-new-btn" onClick={handleNew} title="New skill">+</button>
             )}
-            <button className="notes-close" onClick={() => toggleRightSidebar('skills')}>×</button>
           </span>
         </>
       )}
     >
       {inEditor ? (
         <SkillEditor
-          key={activeName!}
           ref={editorRef}
           name={activeName!}
           locked={skills.find((s) => s.name === activeName)?.locked ?? false}
           disabled={skills.find((s) => s.name === activeName)?.disabled ?? false}
           onRenamed={(newName) => setActiveName(newName)}
-          onAfterSave={refreshList}
           onDeleted={() => { setActiveName(null); void refreshList(); }}
         />
       ) : (
@@ -147,9 +143,8 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
   locked: boolean;
   disabled: boolean;
   onRenamed: (newName: string) => void;
-  onAfterSave: () => void | Promise<void>;
   onDeleted: () => void;
-}>(function SkillEditor({ name, locked, disabled, onRenamed, onAfterSave, onDeleted }, ref) {
+}>(function SkillEditor({ name, locked, disabled, onRenamed, onDeleted }, ref) {
   // Which file the editor body is currently showing. SKILL.md is the privileged
   // default (its own save path: frontmatter validation + rename); aux files
   // (scripts/reference docs) use the generic file IPC. See skills#8.
@@ -159,21 +154,22 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
   const [mode, setMode] = useState<'edit' | 'preview'>('edit');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [uncertain, setUncertain] = useState(false);
   const [adding, setAdding] = useState(false);
   const [newPath, setNewPath] = useState('');
   const savedRef = useRef<string>('');
   const contentRef = useRef<string>('');
   const activeFileRef = useRef<string>(SKILL_MD);
   const actualNameRef = useRef(name);
-  const saveInFlight = useRef(false);
+  const saveInFlight = useRef<Promise<boolean> | null>(null);
+  const leaving = useRef(false);
+  const uncertainDraft = useRef<string | null>(null);
   activeFileRef.current = activeFile;
 
   const refreshFiles = useCallback(async () => {
     setFiles(await window.shelfApi.skills.listFiles(actualNameRef.current));
-  }, [name]);
+  }, []);
 
-  useEffect(() => { void refreshFiles(); }, [refreshFiles]);
+  useEffect(() => { void refreshFiles(); }, [name, refreshFiles]);
   // An agent (or external edit) can add/remove aux files while the panel is open.
   useEffect(() => window.shelfApi.skills.onChanged(() => { void refreshFiles(); }), [refreshFiles]);
 
@@ -193,55 +189,91 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
       if (!isMarkdownFile(activeFile)) setMode('edit'); // no markdown preview for scripts
     });
     return () => { cancelled = true; };
-  }, [name, activeFile]);
+  }, [activeFile]);
 
   const dirty = content !== null && content !== savedRef.current;
   const canPreview = isMarkdownFile(activeFile);
 
-  // The coordinator reports the actual filename and confirmed content after a save.
-  const save = useCallback(async (): Promise<boolean> => {
-    const c = contentRef.current;
-    if (content === null || saveInFlight.current || uncertain) return false;
-    if (c === savedRef.current) return true;
-    saveInFlight.current = true;
-    let acknowledged = false;
-    setSaving(true);
-    try {
-      const res = await window.shelfApi.skills.saveEditor({ name: actualNameRef.current, activeFile: activeFileRef.current, content: c });
-      acknowledged = true;
-      actualNameRef.current = res.name;
-      if (res.saved.content) savedRef.current = c;
-      if (res.uncertain) setUncertain(true);
-      if (!res.ok) { setError(res.error ?? 'Save failed'); return false; }
+  // A leave request joins the Save already in progress, including a rename.
+  const save = useCallback((): Promise<boolean> => {
+    if (saveInFlight.current) return saveInFlight.current;
+    if (content === null) return Promise.resolve(true);
+    const draft = contentRef.current;
+    if (uncertainDraft.current === null && draft === savedRef.current) {
       setError(null);
-      if (res.name !== name) onRenamed(res.name);
-      await onAfterSave();
-      return true;
-    } catch (error) {
-      // Lost IPC acknowledgement leaves persistence unknown. Do not auto-resend.
-      if (!acknowledged) setUncertain(true);
-      setError(String(error));
-      return false;
-    } finally {
-      saveInFlight.current = false;
-      setSaving(false);
+      return Promise.resolve(true);
     }
-  }, [name, onRenamed, onAfterSave, uncertain, content]);
 
-  useImperativeHandle(ref, () => ({ flush: save }), [save]);
+    setSaving(true);
+    const write = async () => {
+      const target = actualNameRef.current;
+      const file = activeFileRef.current;
+      try {
+        // Read back the acknowledged location before retrying an uncertain
+        // write. An unacknowledged rename has no safe target if it moved.
+        if (uncertainDraft.current !== null) {
+          const persisted = file === SKILL_MD
+            ? await window.shelfApi.skills.get(target)
+            : await window.shelfApi.skills.readFile(target, file);
+          if (persisted !== savedRef.current && persisted !== uncertainDraft.current) {
+            throw new Error('Cannot confirm the saved skill at its last known location. The draft is still open.');
+          }
+          savedRef.current = persisted;
+          uncertainDraft.current = null;
+          if (persisted === draft) {
+            setError(null);
+            return true;
+          }
+        }
+
+        uncertainDraft.current = draft;
+        const res = await window.shelfApi.skills.saveEditor({ name: target, activeFile: file, content: draft });
+        uncertainDraft.current = res.uncertain ? draft : null;
+        actualNameRef.current = res.name;
+        if (res.name !== name) onRenamed(res.name);
+        if (res.saved.content) savedRef.current = draft;
+        if (!res.ok) { setError(res.error ?? 'Save failed'); return false; }
+        setError(null);
+        return true;
+      } catch (error) {
+        setError(String(error));
+        return false;
+      } finally {
+        saveInFlight.current = null;
+        setSaving(false);
+      }
+    };
+    saveInFlight.current = write();
+    return saveInFlight.current;
+  }, [name, onRenamed, content]);
+
+  const flush = useCallback(async () => {
+    if (leaving.current) return false;
+    leaving.current = true;
+    try {
+      do {
+        if (!(await save())) return false;
+      } while (contentRef.current !== savedRef.current);
+      return true;
+    } finally {
+      leaving.current = false;
+    }
+  }, [save]);
+
+  useImperativeHandle(ref, () => ({ flush }), [flush]);
 
   // Switch files — flush (save) the current one first; a rejected save keeps you put.
   const switchFile = useCallback(async (target: string) => {
-    if (target === activeFileRef.current) return;
-    if (!(await save())) return;
+    if (target === activeFileRef.current || leaving.current) return;
+    if (!(await flush())) return;
     setError(null);
     setActiveFile(target);
-  }, [save]);
+  }, [flush]);
 
   const submitNewFile = useCallback(async () => {
     const p = newPath.trim();
-    if (!p) return;
-    if (!(await save())) return; // don't lose unsaved edits on the current file
+    if (!p || leaving.current) return;
+    if (!(await flush())) return;
     const res = await window.shelfApi.skills.writeFile(actualNameRef.current, p, '');
     if (!res.ok) { setError(res.error ?? 'Could not create file'); return; }
     setError(null);
@@ -249,7 +281,7 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
     setNewPath('');
     await refreshFiles();
     setActiveFile(p);
-  }, [name, newPath, save, refreshFiles]);
+  }, [newPath, flush, refreshFiles]);
 
   const deleteFile = useCallback(async (file: string) => {
     const ok = await window.shelfApi.dialog.confirm('Delete file', `Delete "${file}" from skill "${name}"?`, 'Delete');
@@ -274,14 +306,14 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
   // via the SKILLS_CHANGED subscription in the parent.
   const toggleLock = useCallback(async () => {
     await window.shelfApi.skills.setLocked(actualNameRef.current, !locked);
-  }, [name, locked]);
+  }, [locked]);
 
   // Enable/disable is a MOUNT toggle (not an edit gate): disabling removes the
   // skill from the projected tree so agents stop loading it. The list refresh
   // reflecting the new state arrives via the SKILLS_CHANGED subscription.
   const toggleDisabled = useCallback(async () => {
     await window.shelfApi.skills.setDisabled(actualNameRef.current, !disabled);
-  }, [name, disabled]);
+  }, [disabled]);
 
   const handleDelete = useCallback(async () => {
     const ok = await window.shelfApi.dialog.confirm('Delete skill', `Delete skill "${name}"? This cannot be undone.`, 'Delete');
@@ -308,7 +340,7 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
         <button
           className="notes-send-btn"
           onClick={() => void save()}
-          disabled={!dirty || saving || uncertain}
+          disabled={saving || (!dirty && !error)}
           title={activeFile === SKILL_MD ? 'Save (renames the folder if the frontmatter name changed)' : `Save ${activeFile}`}
         >
           {saving ? 'Saving…' : 'Save'}
@@ -331,8 +363,6 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
         </button>
         <button className="notes-delete-btn" onClick={handleDelete} title="Delete this skill">Delete</button>
       </div>
-
-      {uncertain && <div className="skills-error">Save state is uncertain. Reopen Skills to read the persisted state before retrying.</div>}
 
       {showFilesBox && (
         <div className="skills-files">
@@ -377,7 +407,7 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
         </div>
       )}
 
-      {error && <div className="skills-error">{error}</div>}
+      {error && <div className="skills-error" role="alert">{error}</div>}
       <div className="notes-body">
         {content === null ? (
           <div className="notes-empty">Loading…</div>
@@ -388,7 +418,7 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
             onChange={(e) => { setContent(e.target.value); contentRef.current = e.target.value; }}
             placeholder={activeFile === SKILL_MD ? 'SKILL.md — paste a skill, or fill in the template.' : activeFile}
             spellCheck={false}
-            disabled={saving || uncertain}
+            disabled={saving}
           />
         ) : (
           <div className="notes-preview" {...{ [LINK_OPEN.skillAttribute]: actualNameRef.current, [LINK_OPEN.skillFileAttribute]: activeFile }} dangerouslySetInnerHTML={{ __html: previewHtml }} />

@@ -2051,9 +2051,17 @@ button {
   padding: 8px 16px;
   border-bottom: 1px solid var(--border);
   display: flex;
-  justify-content: space-between;
+  gap: 6px;
   align-items: center;
   flex-shrink: 0;
+}
+
+.right-panel-header-content {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  justify-content: space-between;
+  align-items: center;
 }
 
 .right-panel-title {
@@ -4706,14 +4714,17 @@ button {
   border-color: var(--border);
 }
 
-.notes-close {
+.right-panel-close {
+  flex-shrink: 0;
   font-size: 16px;
   color: var(--text-muted);
-  padding: 0 6px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
   background: transparent;
 }
 
-.notes-close:hover {
+.right-panel-close:hover {
   color: var(--text);
 }
 
@@ -5183,7 +5194,8 @@ button {
   white-space: nowrap;
 }
 
-.skills-error {
+.skills-error,
+.notes-save-error {
   margin: 8px 12px 0;
   padding: 6px 10px;
   border-radius: 4px;

@@ -712,7 +712,7 @@ test('dev tools panel opens via footer toggle click', async ({ shelfApp: { page 
   await expect(panel).toBeVisible({ timeout: 3_000 });
 
   // Close via × button
-  await panel.locator('.settings-close').click();
+  await panel.getByRole('button', { name: 'Close Dev Tools' }).click();
   await expect(panel).not.toBeVisible();
 });
 

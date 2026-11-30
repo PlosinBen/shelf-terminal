@@ -2,6 +2,7 @@ import { test, expect } from './helpers';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { IPC } from '../src/shared/ipc-channels';
 
 // Skills tests own app-scoped data and never select the shared home projects.
 test.use({ homeProjectDirectories: false });
@@ -140,4 +141,91 @@ test('editing a skill preserves its legacy slash alias and hides command setting
   await page.locator('.skills-view .notes-back').click();
   await expect(page.locator('.skills-list-name')).toHaveText('renamed-skill');
   expect(fs.readFileSync(path.join(collection, 'renamed-skill', '.shelf-command.json'), 'utf8')).toBe(metadata);
+});
+
+test('skills: toolbar switch saves the last character before leaving', async ({ shelfApp: { page, userDataDir } }) => {
+  await page.getByRole('button', { name: 'Skills', exact: true }).click();
+  await page.getByTitle('New skill').click();
+  const editor = page.locator('.skills-view .notes-textarea');
+  const draft = '---\nname: my-skill\ndescription: exit test\n---\n\nlast character';
+  await editor.fill(draft);
+  await editor.press('End');
+  await editor.press('!');
+  await page.getByRole('button', { name: 'MCP', exact: true }).click();
+  await expect(page.locator('.skills-view')).toHaveCount(0);
+  await expect(page.locator('.mcp-view')).toBeVisible();
+  expect(fs.readFileSync(path.join(userDataDir, 'skills', 'skills', 'my-skill', 'SKILL.md'), 'utf8')).toBe(draft + '!');
+});
+
+
+test('skills: validation failure keeps the draft and retry joins an in-flight rename', async ({ shelfApp: { app, page, userDataDir } }) => {
+  type SaveProbe = { contents: string[]; release?: () => void };
+  type ProbeGlobal = typeof globalThis & { skillExitProbe: SaveProbe };
+  await app.evaluate(({ ipcMain }, channel) => {
+    const original = (ipcMain as any)._invokeHandlers.get(channel);
+    const probe: SaveProbe = { contents: [] };
+    (globalThis as ProbeGlobal).skillExitProbe = probe;
+    ipcMain.removeHandler(channel);
+    ipcMain.handle(channel, async (event, payload) => {
+      probe.contents.push(payload.content);
+      if (probe.contents.length === 2) {
+        await new Promise<void>(resolve => { probe.release = resolve; });
+      }
+      return original(event, payload);
+    });
+  }, IPC.SKILLS_EDITOR_SAVE);
+  const writes = () => app.evaluate(() => (globalThis as ProbeGlobal).skillExitProbe.contents);
+  const footer = page.getByRole('button', { name: 'Skills', exact: true });
+  await footer.click();
+  await page.getByTitle('New skill').click();
+  const editor = page.locator('.skills-view .notes-textarea');
+  const invalid = 'Draft without a name';
+  await editor.fill(invalid);
+  await footer.click();
+  await expect(page.getByRole('alert')).toContainText(/name|frontmatter/i);
+  await expect(editor).toHaveValue(invalid);
+
+  const draft = '---\nname: renamed-skill\ndescription: exit retry\n---\n\n' + invalid;
+  await editor.fill(draft);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(writes).toEqual([invalid, draft]);
+  const close = page.getByRole('button', { name: 'Close Skills' });
+  await close.click();
+  await footer.click();
+  await expect(page.locator('.skills-view')).toBeVisible();
+  expect(await writes()).toEqual([invalid, draft]);
+
+  await app.evaluate(() => (globalThis as ProbeGlobal).skillExitProbe.release?.());
+  await expect(page.locator('.skills-view')).toHaveCount(0);
+  expect(fs.readFileSync(path.join(userDataDir, 'skills', 'skills', 'renamed-skill', 'SKILL.md'), 'utf8')).toBe(draft);
+  expect(await writes()).toEqual([invalid, draft]);
+});
+
+test('skills: retry reads back a committed save after a lost acknowledgement', async ({ shelfApp: { app, page } }) => {
+  type ProbeGlobal = typeof globalThis & { skillSaveCount: number };
+  await app.evaluate(({ ipcMain }, channel) => {
+    const original = (ipcMain as any)._invokeHandlers.get(channel);
+    const probe = globalThis as ProbeGlobal;
+    probe.skillSaveCount = 0;
+    ipcMain.removeHandler(channel);
+    ipcMain.handle(channel, async (event, payload) => {
+      probe.skillSaveCount++;
+      const result = await original(event, payload);
+      if (probe.skillSaveCount === 1 && result.ok) throw new Error('Injected lost acknowledgement');
+      return result;
+    });
+  }, IPC.SKILLS_EDITOR_SAVE);
+
+  await page.getByRole('button', { name: 'Skills', exact: true }).click();
+  await page.getByTitle('New skill').click();
+  const editor = page.locator('.skills-view .notes-textarea');
+  const draft = '---\nname: my-skill\ndescription: readback test\n---\n\nsaved content';
+  await editor.fill(draft);
+  const close = page.getByRole('button', { name: 'Close Skills' });
+  await close.click();
+  await expect(page.getByRole('alert')).toContainText('Injected lost acknowledgement');
+  await expect(editor).toHaveValue(draft);
+  await close.click();
+  await expect(page.locator('.skills-view')).toHaveCount(0);
+  expect(await app.evaluate(() => (globalThis as ProbeGlobal).skillSaveCount)).toBe(1);
 });

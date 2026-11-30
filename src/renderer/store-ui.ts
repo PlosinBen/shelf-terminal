@@ -129,7 +129,51 @@ export function closeCommandPicker() {
 
 export type RightSidebarFeature = 'pm' | 'notes' | 'devtools' | 'skills' | 'mcp' | 'backup';
 
+type EditorPanel = 'notes' | 'skills';
+const panelExitHandlers = new Map<EditorPanel, () => Promise<boolean>>();
+let panelExitPending = false;
+
+export function registerRightPanelExit(feature: EditorPanel, canLeave: () => Promise<boolean>) {
+  panelExitHandlers.set(feature, canLeave);
+  return () => {
+    if (panelExitHandlers.get(feature) === canLeave) panelExitHandlers.delete(feature);
+  };
+}
+
+function rightSidebarVisibility(): Record<RightSidebarFeature, boolean> {
+  return {
+    pm: pmVisible, notes: notesVisible, devtools: devToolsVisible,
+    skills: skillsVisible, mcp: mcpVisible, backup: backupVisible,
+  };
+}
+
+export function closeRightSidebar(feature: RightSidebarFeature) {
+  if (rightSidebarVisibility()[feature]) toggleRightSidebar(feature);
+}
+
 export function toggleRightSidebar(feature: RightSidebarFeature) {
+  if (panelExitPending) return;
+  const visible = rightSidebarVisibility();
+  const editor = notesVisible ? 'notes' : skillsVisible ? 'skills' : null;
+  if (editor && (feature === editor || !visible[feature])) {
+    const canLeave = panelExitHandlers.get(editor);
+    if (canLeave) {
+      panelExitPending = true;
+      void canLeave().then((ok) => {
+        if (!ok || panelExitHandlers.get(editor) !== canLeave) return;
+        if (feature !== editor) flipRightSidebar(editor);
+        flipRightSidebar(feature);
+        publishUiSlice();
+      }).finally(() => { panelExitPending = false; });
+      return;
+    }
+    if (feature !== editor) flipRightSidebar(editor);
+  }
+  flipRightSidebar(feature);
+  publishUiSlice();
+}
+
+function flipRightSidebar(feature: RightSidebarFeature) {
   switch (feature) {
     case 'pm':
       pmVisible = !pmVisible;
@@ -152,7 +196,6 @@ export function toggleRightSidebar(feature: RightSidebarFeature) {
       else closeBackupPanelSession();
       break;
   }
-  publishUiSlice();
 }
 
 export function openQuickNote() {
