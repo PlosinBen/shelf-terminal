@@ -21,6 +21,7 @@ import { isMac } from '../hooks/useKeybindings';
 import { TOGGLE_CONNECTED_FILTER_ACTION } from '@shared/types';
 import { computeVisibleProjectIndices } from '../project-grouping';
 import { FilterIcon, PinIcon, SearchIcon } from './icons';
+import { clampMenuPosition } from '../menu-position';
 
 export type ProjectSearchKeyAction = 'up' | 'down' | 'activate' | 'close' | 'none';
 
@@ -58,28 +59,6 @@ export function resolveProjectSearchCandidate<T extends { id: string }>(
 ): T | undefined {
   // projects#12: Enter can arrive before the candidate effect updates after typing.
   return matches.find((match) => match.id === candidateId) ?? matches[0];
-}
-
-/**
- * Clamp a context-menu's desired top-left so the whole menu stays on screen
- * (with a small margin). Prefers the requested spot and only pulls the menu
- * back when it would overflow the right/bottom edge; never past the top/left
- * margin (so a menu taller than the viewport stays reachable from the top).
- * Pure so the overflow math is unit-testable without a DOM.
- */
-export function clampMenuPosition(
-  x: number,
-  y: number,
-  menuW: number,
-  menuH: number,
-  viewW: number,
-  viewH: number,
-  margin = 8,
-): { left: number; top: number } {
-  return {
-    left: Math.max(margin, Math.min(x, viewW - menuW - margin)),
-    top: Math.max(margin, Math.min(y, viewH - menuH - margin)),
-  };
 }
 
 // Usable clamp for the draggable sidebar width (px): narrow enough to reclaim
