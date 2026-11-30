@@ -113,6 +113,8 @@ export function Sidebar() {
   // Live width while dragging the resize handle; null when not resizing (then the
   // persisted settings width applies). Committed to settings on mouse-up.
   const [resizeWidth, setResizeWidth] = useState<number | null>(null);
+  const resizeCleanupRef = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => () => resizeCleanupRef.current?.(), []);
   const sidebarWidth = resizeWidth ?? settings.sidebarWidth ?? SIDEBAR_DEFAULT_WIDTH;
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [contextMenu, setContextMenu] = useState<{ projectId: string; x: number; y: number } | null>(null);
@@ -268,17 +270,41 @@ export function Sidebar() {
   // cursor's clientX is the width. Track live via document listeners (the pointer
   // may leave the thin handle mid-drag) and persist once on release.
   const startResize = (e: React.MouseEvent) => {
+    if (e.button !== 0) return;
     e.preventDefault();
+    resizeCleanupRef.current?.();
+    setResizeWidth(null);
+
+    const { style } = document.body;
+    const previousCursor = style.cursor;
+    const previousUserSelect = style.userSelect;
     const clamp = (x: number) => Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, x));
     const onMove = (ev: MouseEvent) => setResizeWidth(clamp(ev.clientX));
-    const onUp = (ev: MouseEvent) => {
+    const cleanup = () => {
+      if (resizeCleanupRef.current !== cleanup) return;
+      resizeCleanupRef.current = null;
       document.removeEventListener('mousemove', onMove);
       document.removeEventListener('mouseup', onUp);
+      window.removeEventListener('blur', onBlur);
+      style.cursor = previousCursor;
+      style.userSelect = previousUserSelect;
+    };
+    const onBlur = () => {
+      cleanup();
+      setResizeWidth(null);
+    };
+    const onUp = (ev: MouseEvent) => {
+      if (ev.button !== 0) return;
+      cleanup();
       setResizeWidth(null);
       updateSettings({ sidebarWidth: clamp(ev.clientX) });
     };
+    resizeCleanupRef.current = cleanup;
+    style.cursor = 'col-resize';
+    style.userSelect = 'none';
     document.addEventListener('mousemove', onMove);
     document.addEventListener('mouseup', onUp);
+    window.addEventListener('blur', onBlur);
   };
 
   const handleDragStart = (e: React.DragEvent, index: number) => {

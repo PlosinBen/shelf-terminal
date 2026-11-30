@@ -124,6 +124,59 @@ test.describe('sidebar resize', () => {
     await expect.poll(() => sidebarWidth(page)).toBeGreaterThan(280);
   });
 
+  for (const interruption of ['window blur', 'unmount'] as const) {
+    test(`sidebar resize cleans up after ${interruption}`, async () => {
+      await page.locator('.connect-prompt').click();
+      await expect(page.locator('.terminal-loading')).toBeHidden();
+      const [initialTerminal, hiddenTerminal] = await terminalDimensions(page);
+      const initialWidth = await sidebarWidth(page);
+      const savedWidth = readSidebarWidth(userDataDir);
+      const handle = page.locator('.sidebar-resize-handle');
+      const projects = page.getByRole('button', { name: 'Projects', exact: true });
+      const body = page.locator('body');
+      await body.evaluate(element => {
+        element.style.cursor = 'crosshair';
+        element.style.userSelect = 'text';
+      });
+      const styles = () => body.evaluate(element => [element.style.cursor, element.style.userSelect]);
+      const move = (clientX: number) => page.dispatchEvent('body', 'mousemove', { clientX });
+      const release = (clientX: number) => page.dispatchEvent('body', 'mouseup', { clientX });
+
+      await handle.dispatchEvent('mousedown', { button: 0, clientX: initialWidth });
+      await move(340);
+      await expect.poll(() => sidebarWidth(page)).toBe(340);
+      await expect.poll(async () => (await terminalDimensions(page))[0].cols).toBeLessThan(initialTerminal.cols);
+      expect.soft(await styles()).toEqual(['col-resize', 'none']);
+      expect(readSidebarWidth(userDataDir)).toBe(savedWidth);
+
+      if (interruption === 'window blur') {
+        await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+      } else {
+        await projects.dispatchEvent('click');
+        await expect(handle).toHaveCount(0);
+      }
+      await expect.poll(styles).toEqual(['crosshair', 'text']);
+      await move(410);
+      await release(410);
+      if (interruption === 'unmount') await projects.click();
+      await expect.poll(() => sidebarWidth(page)).toBe(initialWidth);
+      expect(readSidebarWidth(userDataDir)).toBe(savedWidth);
+      await expect.poll(() => terminalDimensions(page)).toEqual([initialTerminal, hiddenTerminal]);
+      await expectPtySize(page, userDataDir, initialTerminal, 'cancelled.size');
+
+      await handle.dispatchEvent('mousedown', { button: 0, clientX: initialWidth });
+      await move(300);
+      await expect.poll(() => sidebarWidth(page)).toBe(300);
+      await release(300);
+      await expect.poll(styles).toEqual(['crosshair', 'text']);
+      await expect.poll(() => readSidebarWidth(userDataDir)).toBe(300);
+      const resized = { ...initialTerminal, ...await proposedTerminalDimensions(page, initialTerminal.id) };
+      expect(resized.cols).toBeLessThan(initialTerminal.cols);
+      await expect.poll(() => terminalDimensions(page)).toEqual([resized, hiddenTerminal]);
+      await expectPtySize(page, userDataDir, resized, 'resized.size');
+    });
+  }
+
   test('width is clamped to a usable maximum', async () => {
     const handle = page.locator('.sidebar-resize-handle');
     const box = await handle.boundingBox();
