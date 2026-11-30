@@ -177,7 +177,8 @@ Seed 時機：`gatherCapabilities` 結尾（tab 開啟時必跑）+ `query()` �
 - **engagement 凍結**：使用者展開（`toggleExpand` open）任一卡片即把 id 記進 `engaged` ref → 倒數永久取消（即使再收合也不重啟）—— 使用者正在看，不要把它抽走。
 - **錯誤保留**：`failed`/`stopped`/帶 `error` 的卡片永不自動消失，留給使用者看。
 - **timer 生命週期**：effect 對每個 eligible id arm 一次 timer；一旦不再 eligible（展開/stopping）即 clear。unmount 時連同 stop/arm timer 一起清。removal 走既有 `removeBackgroundTask`（tombstone id，自動消失後同一 task_event 不會復活）。
-- **視覺倒數（純 CSS）**：eligible 時卡片底部渲染 `.agent-task-countdown` 一條 bar，用 `scaleX(1)→0` keyframe 在 `AUTO_REMOVE_MS` 內收縮；**動畫時長 inline 吃同一常數**，和 JS timer 同 render 起跑天然同步。bar 純 cosmetic（移除由 JS timer 負責），engage 後 `shouldAutoRemove` 轉 false → bar 連同元素一起從 DOM 拿掉，不殘留。header 收合時整個 list 不渲染 → 看不到 bar，但卡片仍照常消失。
+- **視覺倒數**：建立移除 timer 時記錄同一筆時長與單調時鐘的到期時間。卡片底部的 CSS 動畫在每次掛載時，以負的 `animation-delay` 跳過已經過的時間。收合面板 header 會卸載清單，重開時倒數條依原到期時間顯示剩餘比例。展開任務卡片內容會取消倒數並移除倒數條。到期移除由 JS timer 執行。
+- **回歸驗證**：`e2e/agent-background-tasks.spec.ts` 以隔離 Electron fixture 暫停 renderer 時鐘，核對第 15 秒重開面板的倒數條比例，以及第 30 秒的卡片移除。
 
 **為何不放 store / 不做成可設定**：純 renderer 顯示策略（哪張卡片該淡出），不涉 main / provider；timer 綁元件生命週期最單純。30s 寫死，無預先抽象成 setting 的需求。
 

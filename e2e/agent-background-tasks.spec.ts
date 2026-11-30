@@ -35,6 +35,8 @@ async function setupProject(page: Page) {
 }
 
 test.describe('background tasks panel via fake provider', () => {
+  test.use({ homeProjectDirectories: false });
+
   test('running task appears in the panel (auto-expanded)', async ({ shelfApp: { page } }) => {
     await setupProject(page);
     await openAgentTab(page);
@@ -94,26 +96,34 @@ test.describe('background tasks panel via fake provider', () => {
     await expect(page.locator('.agent-tasks-panel')).toHaveCount(0, { timeout: 5_000 });
   });
 
-  test('a cleanly-completed task auto-dismisses after the countdown', async ({ shelfApp: { page } }) => {
-    // Shrink the 30s auto-dismiss so the test doesn't wait 30s. Read lazily by
-    // the panel, so setting it before the task settles is enough (no reload). A
-    // couple of seconds leaves room to observe the bar before removal without
-    // making the test slow.
-    await page.evaluate(() => { (window as { __SHELF_TASK_AUTO_REMOVE_MS__?: number }).__SHELF_TASK_AUTO_REMOVE_MS__ = 2000; });
-
+  test('a completed task keeps its countdown and expiry when the panel reopens', async ({ shelfApp: { page } }) => {
     await setupProject(page);
     await openAgentTab(page);
+    const now = new Date();
+    await page.clock.install({ time: now });
+    await page.clock.pauseAt(new Date(now.getTime() + 1000));
     await sendAgentPrompt(page, 'taskdone:t1');
 
     const panel = page.locator('.agent-tasks-panel:visible');
     await expect(panel.locator('.agent-tasks-label')).toHaveText('1 task', { timeout: 5_000 });
-    await panel.locator('.agent-tasks-header').click();
+    const header = panel.locator('.agent-tasks-header');
+    await header.click();
 
-    const item = panel.locator('.agent-task-item.agent-task-completed');
-    await expect(item).toBeVisible();
-    // The countdown bar renders for a cleanly-completed card...
-    await expect(item.locator('.agent-task-countdown')).toBeVisible();
-    // ...and the card auto-removes when it elapses (whole panel goes once empty).
+    const bar = panel.locator('.agent-task-countdown > span');
+    const scale = () => bar.evaluate((element) => new DOMMatrix(getComputedStyle(element).transform).a);
+    await expect(bar).toBeVisible();
+    expect(await scale()).toBeGreaterThan(0.95);
+    await header.click();
+    await expect(bar).toHaveCount(0);
+
+    await page.clock.fastForward(15_000);
+    await header.click();
+    await expect(bar).toBeVisible();
+    expect(await scale()).toBeCloseTo(0.5, 1);
+
+    await page.clock.fastForward(14_999);
+    await expect(bar).toBeVisible();
+    await page.clock.fastForward(1);
     await expect(page.locator('.agent-tasks-panel')).toHaveCount(0, { timeout: 5_000 });
   });
 

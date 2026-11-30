@@ -24,6 +24,23 @@ function autoRemoveMs(): number {
   return typeof override === 'number' && override > 0 ? override : DEFAULT_AUTO_REMOVE_MS;
 }
 
+interface AutoRemoveCountdown {
+  timer: ReturnType<typeof setTimeout>;
+  duration: number;
+  deadline: number;
+}
+
+function TaskCountdown({ duration, deadline }: AutoRemoveCountdown) {
+  // A collapsed panel unmounts the bar. Offset the new animation by the time
+  // already elapsed, and keep that offset fixed for this mount.
+  const [delay] = useState(() => Math.min(0, deadline - performance.now() - duration));
+  return (
+    <div className="agent-task-countdown" aria-hidden="true">
+      <span style={{ animationDuration: `${duration}ms`, animationDelay: `${delay}ms` }} />
+    </div>
+  );
+}
+
 interface Props {
   tabId: string;
 }
@@ -142,8 +159,9 @@ export function BackgroundTasksPanel({ tabId }: Props) {
   // refetch effect tell "already fetched this version" from "a newer task_event
   // arrived" (e.g. the trailing notification that finally carries output_file).
   const lastFetched = useRef<Record<string, NormalizedTask>>({});
-  // Pending auto-dismiss timers (cleanly-completed tasks), keyed by id.
-  const autoRemoveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  // The effect owns the timers. Rendering uses a snapshot of their deadlines.
+  const autoRemoveTimers = useRef(new Map<string, AutoRemoveCountdown>());
+  const [countdowns, setCountdowns] = useState<ReadonlyMap<string, AutoRemoveCountdown>>(() => new Map());
   // Ids the user expanded at least once — engagement permanently cancels the
   // auto-dismiss countdown (they've looked at it; don't yank it away).
   const engaged = useRef<Set<string>>(new Set());
@@ -187,7 +205,8 @@ export function BackgroundTasksPanel({ tabId }: Props) {
   useEffect(() => () => {
     for (const id of Object.keys(timers.current)) clearTimeout(timers.current[id]);
     for (const id of Object.keys(armTimers.current)) clearTimeout(armTimers.current[id]);
-    for (const id of Object.keys(autoRemoveTimers.current)) clearTimeout(autoRemoveTimers.current[id]);
+    for (const { timer } of autoRemoveTimers.current.values()) clearTimeout(timer);
+    autoRemoveTimers.current.clear();
   }, []);
 
   // Auto-dismiss a cleanly-completed task after AUTO_REMOVE_MS. Arm a timer once
@@ -195,19 +214,29 @@ export function BackgroundTasksPanel({ tabId }: Props) {
   // expanded it → `engaged`, or it turned out to be stopping). Engagement is
   // sticky, so collapsing again won't restart the countdown.
   useEffect(() => {
+    const pending = autoRemoveTimers.current;
+    let changed = false;
     for (const t of tasks) {
+      const countdown = pending.get(t.id);
       if (shouldAutoRemove(t, engaged.current.has(t.id), !!stopping[t.id])) {
-        if (!autoRemoveTimers.current[t.id]) {
-          autoRemoveTimers.current[t.id] = setTimeout(() => {
-            delete autoRemoveTimers.current[t.id];
+        if (!countdown) {
+          const duration = autoRemoveMs();
+          const deadline = performance.now() + duration;
+          const timer = setTimeout(() => {
+            pending.delete(t.id);
+            setCountdowns(new Map(pending));
             removeBackgroundTask(tabId, t.id);
-          }, autoRemoveMs());
+          }, duration);
+          pending.set(t.id, { timer, duration, deadline });
+          changed = true;
         }
-      } else {
-        const timer = autoRemoveTimers.current[t.id];
-        if (timer) { clearTimeout(timer); delete autoRemoveTimers.current[t.id]; }
+      } else if (countdown) {
+        clearTimeout(countdown.timer);
+        pending.delete(t.id);
+        changed = true;
       }
     }
+    if (changed) setCountdowns(new Map(pending));
     // expandedTasks: engagement is recorded alongside it in toggleExpand, so its
     // change is what re-runs this effect to cancel a just-engaged task's timer.
   }, [tasks, stopping, expandedTasks, tabId]);
@@ -309,6 +338,7 @@ export function BackgroundTasksPanel({ tabId }: Props) {
           {tasks.map((t) => {
             const out = expandedTasks[t.id];
             const isExpanded = !!out;
+            const countdown = countdowns.get(t.id);
             return (
               <li key={t.id} className={`agent-task-item agent-task-${t.status}`}>
                 <div
@@ -366,16 +396,8 @@ export function BackgroundTasksPanel({ tabId }: Props) {
                     {out.loading ? 'Loading…' : (out.error ? `Error: ${out.error}` : (out.content || '(empty output)'))}
                   </pre>
                 )}
-                {/* Auto-dismiss countdown: a bar that shrinks over AUTO_REMOVE_MS,
-                    purely cosmetic — the JS timer above owns the actual removal.
-                    Shown only while the task is auto-remove-eligible, so it
-                    vanishes the moment the user engages (expands) the card. The
-                    animationDuration is sourced from the same constant so the
-                    visual and the timer stay in lockstep. */}
-                {shouldAutoRemove(t, engaged.current.has(t.id), !!stopping[t.id]) && (
-                  <div className="agent-task-countdown" aria-hidden="true">
-                    <span style={{ animationDuration: `${autoRemoveMs()}ms` }} />
-                  </div>
+                {countdown && shouldAutoRemove(t, engaged.current.has(t.id), !!stopping[t.id]) && (
+                  <TaskCountdown key={countdown.deadline} {...countdown} />
                 )}
               </li>
             );
