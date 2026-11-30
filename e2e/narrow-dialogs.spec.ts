@@ -43,12 +43,12 @@ for (const requestedWidth of [1000, 600, 400, 320]) {
     await expectNoHorizontalOverflow(settingsBody, settings, 'General settings');
     await page.screenshot({ path: testInfo.outputPath('settings.png') });
     for (const tab of ['Worktree', 'Terminal', 'Agent', 'Model Catalog', 'PM Agent', 'Web', 'Shortcuts']) {
-      const tabButton = settings.getByRole('button', { name: tab, exact: true });
+      const tabButton = settings.getByRole('tab', { name: tab, exact: true });
       await tabButton.press('Enter');
       await expect(tabButton).toHaveClass(/\bactive\b/);
       await expectNoHorizontalOverflow(settingsBody, settings, tab);
     }
-    await settings.getByRole('button', { name: 'General', exact: true }).click();
+    await settings.getByRole('tab', { name: 'General', exact: true }).click();
     const clearLogs = settings.getByRole('button', { name: 'Clear Logs' });
     await clearLogs.scrollIntoViewIfNeeded();
     await expect(clearLogs).toBeInViewport({ ratio: 1 });
@@ -65,9 +65,12 @@ for (const requestedWidth of [1000, 600, 400, 320]) {
 
     await project.click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
-    const editor = page.locator('.project-edit-panel');
+    const editor = page.getByRole('dialog', { name: 'Edit Project' });
     const editorBody = editor.locator('.project-edit-body');
     await expectNoHorizontalOverflow(editorBody, editor, 'Project Edit');
+    await editor.getByRole('button', { name: 'Save', exact: true }).focus();
+    await page.keyboard.press('Tab');
+    await expect(editor.getByRole('button', { name: 'Close project editor' })).toBeFocused();
     const removeCommand = editor.locator('.quick-command-row button').last();
     const commandInput = editor.locator('.quick-command-cmd').last();
     await removeCommand.scrollIntoViewIfNeeded();

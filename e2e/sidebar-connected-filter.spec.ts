@@ -5,6 +5,7 @@ import {
   type Page,
 } from '@playwright/test';
 import { launchElectron } from './launch-electron';
+import { stubLocalFonts } from './helpers';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -174,6 +175,7 @@ test.describe('sidebar connected-only filter', () => {
   });
 
   test('custom shortcut replaces the default connected-filter binding', async () => {
+    await stubLocalFonts(page);
     const filterButton = page.locator('.sidebar-header-actions .sidebar-btn').nth(2);
     await page.keyboard.press(`${modifier}+,`);
     await page.locator('.settings-tab', { hasText: 'Shortcuts' }).click();
@@ -190,7 +192,8 @@ test.describe('sidebar connected-only filter', () => {
     await expect(filterButton).toHaveAttribute('aria-pressed', 'true');
   });
 
-  test('mouse activation of every header action preserves terminal focus', async () => {
+  test('Settings temporarily takes focus and other header actions preserve terminal focus', async () => {
+    await stubLocalFonts(page);
     await connectProject(page, 'Bravo');
     const terminalInput = page.locator('.terminal-container:visible .xterm-helper-textarea');
     const actions = page.locator('.sidebar-header-actions .sidebar-btn');
@@ -198,9 +201,12 @@ test.describe('sidebar connected-only filter', () => {
     await expect(terminalInput).toBeFocused();
 
     await actions.nth(0).click();
-    await expect(terminalInput).toBeFocused();
+    const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+    await expect(settings.getByRole('button', { name: 'Close settings' })).toBeFocused();
     expect(await page.evaluate(() => !!document.activeElement?.closest('.sidebar-header-actions'))).toBe(false);
     await page.keyboard.press('Escape');
+    await expect(settings).toBeHidden();
+    await expect(terminalInput).toBeFocused();
 
     await actions.nth(1).click();
     await expect(page.locator('.folder-picker-overlay')).toBeVisible();

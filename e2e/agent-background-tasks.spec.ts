@@ -79,15 +79,22 @@ test.describe('background tasks panel via fake provider', () => {
     const panel = page.locator('.agent-tasks-panel:visible');
     // Completed → no "running", panel auto-collapses; expand via header.
     await expect(panel.locator('.agent-tasks-label')).toHaveText('1 task', { timeout: 5_000 });
-    await panel.locator('.agent-tasks-header').click();
+    const header = panel.getByRole('button', { name: '1 task', exact: true });
+    await expect(header).toHaveAttribute('aria-expanded', 'false');
+    await header.focus();
+    await page.keyboard.press('Space');
+    await expect(header).toHaveAttribute('aria-expanded', 'true');
 
     const item = panel.locator('.agent-task-item.agent-task-completed');
     await expect(item).toBeVisible();
     // Collapsed shows only the description — summary is hidden until expanded.
     await expect(item.locator('.agent-task-summary')).toHaveCount(0);
 
-    // Click the row → expand: summary + output appear (fetchTaskOutput).
-    await item.locator('.agent-task-row').click();
+    // Expanding reveals the summary and fetches the output.
+    const disclosure = item.getByRole('button', { name: 'bg t1', exact: true });
+    await disclosure.focus();
+    await page.keyboard.press('Enter');
+    await expect(disclosure).toHaveAttribute('aria-expanded', 'true');
     await expect(item.locator('.agent-task-summary')).toContainText('completed (exit 0)', { timeout: 5_000 });
     await expect(item.locator('.agent-task-output')).toContainText('output of t1', { timeout: 5_000 });
 

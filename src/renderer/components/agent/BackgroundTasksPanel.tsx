@@ -329,10 +329,10 @@ export function BackgroundTasksPanel({ tabId }: Props) {
 
   return (
     <div className="agent-tasks-panel">
-      <div className="agent-tasks-header" onClick={() => setOverride(!expanded)}>
-        <span className={`agent-chevron ${expanded ? 'expanded' : ''}`}>&#9654;</span>
+      <button type="button" className="agent-tasks-header" aria-expanded={expanded} onClick={() => setOverride(!expanded)}>
+        <span aria-hidden="true" className={`agent-chevron ${expanded ? 'expanded' : ''}`}>&#9654;</span>
         <span className="agent-tasks-label">{label}</span>
-      </div>
+      </button>
       {expanded && (
         <ul className="agent-tasks-list">
           {tasks.map((t) => {
@@ -341,27 +341,22 @@ export function BackgroundTasksPanel({ tabId }: Props) {
             const countdown = countdowns.get(t.id);
             return (
               <li key={t.id} className={`agent-task-item agent-task-${t.status}`}>
-                <div
-                  className={`agent-task-row agent-task-clickable ${isExpanded ? 'agent-task-expanded' : ''}`}
-                  onClick={() => toggleExpand(t)}
-                >
-                  <span className="agent-task-icon">
-                    {t.status === 'running'
-                      ? <span className="agent-loading-spinner agent-task-spinner" />
-                      : (STATUS_ICON[t.status] ?? '•')}
-                  </span>
-                  <div className="agent-task-text">
-                    {/* Collapsed: just the description (truncated). Expanded:
-                        description + summary + error stack vertically, full text.
-                        Skip the summary when it just repeats the label (some
-                        tasks report their description back as the summary) — a
-                        duplicated line is noise. */}
-                    <span className="agent-task-label" title={t.label}>{t.label}</span>
-                    {isExpanded && t.summary && t.summary.trim() !== t.label.trim() && (
-                      <span className="agent-task-summary">{t.summary}</span>
-                    )}
-                    {isExpanded && t.error && <span className="agent-task-error">{t.error}</span>}
-                  </div>
+                <div className={`agent-task-row ${isExpanded ? 'agent-task-expanded' : ''}`}>
+                  <button type="button" className="agent-task-disclosure" aria-expanded={isExpanded}
+                    aria-label={t.label} aria-description={t.status} onClick={() => toggleExpand(t)}>
+                    <span className="agent-task-icon" aria-hidden="true">
+                      {t.status === 'running'
+                        ? <span className="agent-loading-spinner agent-task-spinner" />
+                        : (STATUS_ICON[t.status] ?? '•')}
+                    </span>
+                    <span className="agent-task-text">
+                      <span className="agent-task-label" title={t.label}>{t.label}</span>
+                      {isExpanded && t.summary && t.summary.trim() !== t.label.trim() && (
+                        <span className="agent-task-summary">{t.summary}</span>
+                      )}
+                      {isExpanded && t.error && <span className="agent-task-error">{t.error}</span>}
+                    </span>
+                  </button>
                   {(() => {
                     const btn = decideTaskButton(t.done, !!stopping[t.id], !!confirmStop[t.id]);
                     if (btn === 'stopping') {
@@ -372,7 +367,8 @@ export function BackgroundTasksPanel({ tabId }: Props) {
                         <button
                           className="agent-task-dismiss"
                           title="Remove"
-                          onClick={(e) => { e.stopPropagation(); onAction(t); }}
+                          aria-label={`Remove ${t.label}`}
+                          onClick={() => onAction(t)}
                         >
                           &times;
                         </button>
@@ -384,7 +380,7 @@ export function BackgroundTasksPanel({ tabId }: Props) {
                       <button
                         className={`agent-task-stop ${armed ? 'armed' : ''}`}
                         title={armed ? 'Click again to stop the running task' : 'Stop the running task'}
-                        onClick={(e) => { e.stopPropagation(); onAction(t); }}
+                        onClick={() => onAction(t)}
                       >
                         {armed ? 'Stop?' : 'Stop'}
                       </button>

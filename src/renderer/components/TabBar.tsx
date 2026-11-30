@@ -17,6 +17,7 @@ import { PaperPlaneIcon } from './icons';
 import { AgentProviderIcon } from './AgentProviderIcon';
 import { runtimeTabToTemplate } from '../tab-default-template';
 import { clampMenuPosition } from '../menu-position';
+import { isContextMenuKey, moveMenuFocus, useKeyboardMenuFocus } from '../utils/renderer-overlay';
 
 function useMenuPosition(anchor: { x: number; y: number } | null) {
   const ref = useRef<HTMLDivElement>(null);
@@ -83,8 +84,8 @@ export function TabBar() {
   const [editValue, setEditValue] = useState('');
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
-  const [contextMenu, setContextMenu] = useState<{ index: number; x: number; y: number } | null>(null);
-  const [addMenu, setAddMenu] = useState<{ x: number; y: number } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{ index: number; x: number; y: number; trigger?: HTMLElement } | null>(null);
+  const [addMenu, setAddMenu] = useState<{ x: number; y: number; trigger?: HTMLElement } | null>(null);
   // Granted origins for THE ACTIVE PROJECT only (web-grants.json), surfaced as
   // one-click "reopen this internal service to log in" shortcuts under Web.
   // Fetched fresh each time the + menu opens (grants change out-of-band when the
@@ -95,13 +96,15 @@ export function TabBar() {
   const activeTabRef = useRef<HTMLDivElement>(null);
   const menuRef = useMenuPosition(contextMenu);
   const addMenuRef = useMenuPosition(addDisabledReason ? null : addMenu);
+  useKeyboardMenuFocus(menuRef, contextMenu?.trigger);
+  useKeyboardMenuFocus(addMenuRef, addDisabledReason ? undefined : addMenu?.trigger);
 
   const openAddMenu = (event: React.MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
     if (!projectId || addDisabledReason) return;
     const { left, bottom } = event.currentTarget.getBoundingClientRect();
     setContextMenu(null);
-    setAddMenu({ x: left, y: bottom });
+    setAddMenu({ x: left, y: bottom, trigger: event.type === 'click' && event.detail === 0 ? event.currentTarget : undefined });
     setWebShortcuts([]);
   };
 
@@ -250,8 +253,24 @@ export function TabBar() {
               ref={isActive ? activeTabRef : undefined}
               className={`tab ${color ? 'tab-colored' : ''} ${tab.type === 'agent' ? 'tab-agent' : ''} ${isActive ? 'active' : ''} ${isDragging ? 'dragging' : ''} ${isDragOver ? 'drag-over' : ''}`}
               aria-description={providerDescription}
+              role="group"
+              aria-label={tab.label}
+              tabIndex={isEditing ? -1 : 0}
               style={color ? { '--tab-color': color } as React.CSSProperties : undefined}
               onClick={() => { clearUnread(activeProjectIndex, i); setActiveTab(activeProjectIndex, i); }}
+              onKeyDown={event => {
+                if (event.target !== event.currentTarget || event.nativeEvent.isComposing) return;
+                if (isContextMenuKey(event)) {
+                  event.preventDefault();
+                  const trigger = event.currentTarget;
+                  const { left, bottom } = trigger.getBoundingClientRect();
+                  setAddMenu(null);
+                  setContextMenu({ index: i, x: left, y: bottom, trigger });
+                } else if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  event.currentTarget.click();
+                }
+              }}
               onDoubleClick={() => handleDoubleClick(i)}
               onContextMenu={(e) => {
                 e.preventDefault();
@@ -302,11 +321,11 @@ export function TabBar() {
       </div>
       <button
         className="tab-add"
-        tabIndex={-1}
         onMouseDown={(e) => e.preventDefault()}
         onClick={openAddMenu}
         onContextMenu={openAddMenu}
         aria-label="New tab"
+        aria-expanded={!!addMenu}
         aria-disabled={Boolean(addDisabledReason)}
         title={addDisabledReason ?? 'New tab'}
       >
@@ -335,6 +354,12 @@ export function TabBar() {
           <div
             ref={menuRef}
             className="context-menu tab-menu"
+            role="group"
+            aria-label="Tab actions"
+            onKeyDown={moveMenuFocus}
+            onBlur={event => {
+              if (contextMenu.trigger && !event.currentTarget.contains(event.relatedTarget)) setContextMenu(null);
+            }}
           >
             <div className="context-menu-section">
               <span className="context-menu-label">Color</span>
@@ -401,6 +426,12 @@ export function TabBar() {
         <div
           ref={addMenuRef}
           className="context-menu tab-menu"
+          role="group"
+          aria-label="New tab types"
+          onKeyDown={moveMenuFocus}
+          onBlur={event => {
+            if (addMenu.trigger && !event.currentTarget.contains(event.relatedTarget)) setAddMenu(null);
+          }}
         >
           <button
             className="context-menu-item"

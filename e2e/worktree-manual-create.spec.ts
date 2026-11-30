@@ -1055,7 +1055,7 @@ test.describe('user-initiated worktree create', () => {
     await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
     await page.keyboard.press((process.platform === 'darwin' ? 'Meta' : 'Control') + '+,');
     const settings = page.locator('.settings-panel');
-    await settings.getByRole('button', { name: 'Worktree', exact: true }).click();
+    await settings.getByRole('tab', { name: 'Worktree', exact: true }).click();
     await settings.getByLabel('Claude worker model').fill('independent-test-model');
     await settings.getByLabel('Default message').fill('Read these notes in order');
     await settings.getByRole('button', { name: 'Save', exact: true }).click();

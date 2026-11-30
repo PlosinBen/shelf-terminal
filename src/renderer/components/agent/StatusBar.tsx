@@ -80,7 +80,7 @@ export function StatusBar({ tabId, provider, visible }: Props) {
           onClick={handleOpenModelPicker}
           aria-disabled={controlsDisabled || noSelectableModels}
           aria-label={statusModel ?? 'Model'}
-          aria-description={noSelectableModels ? modelUnavailableText : undefined}
+          aria-description={noSelectableModels ? modelUnavailableText : 'Change model'}
           title={noSelectableModels ? modelUnavailableText : undefined}
         >
           {statusModel ?? 'Model'}{noSelectableModels && <span className="agent-status-seg-label"> · {modelUnavailableText}</span>}
@@ -99,6 +99,7 @@ export function StatusBar({ tabId, provider, visible }: Props) {
             data-config-key={control.key}
             onClick={() => handleOpenPermissionPicker(control.key)}
             aria-disabled={controlsDisabled}
+            aria-description={control.key === 'permissionMode' ? 'Change permission mode' : undefined}
           >
             {control.key === 'permissionMode'
               ? displayName
