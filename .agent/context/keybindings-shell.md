@@ -124,3 +124,9 @@ Enter-to-connect after closing the overlay.
 ## keybindings-shell#9 — Agent 停止手勢由有焦點的 pane 接收 · [Decision]
 
 Agent pane 在 capture 階段記錄非重複 Escape，在 bubble 階段才接受未被上層介面處理的按鍵。選單、預覽或對話框使用的 Escape 會斷開這一組手勢。上層介面已處理的 Enter 只作用於該介面。Agent 的選項面板也以所在的 pane 為鍵盤範圍，使隱藏或並排的 pane 不會收到這些操作。行為見 [agent-ui.md](agent-ui.md) 的 agent-ui#17。
+
+## keybindings-shell#10 — 視窗回焦沿用 Chromium 的輸入焦點 · [Decision]
+
+Chromium 在視窗切回時保留聚焦元素與游標位置，涵蓋 Notes、Agent composer、對話框和 split 中的 Terminal。視窗 focus listener 只從當下的 project store snapshot 讀取 active Project 和 tab，清除該 tab 的未讀 badge。Settings、Command Picker、DevTools 和 Project Edit 關閉時使用原有的 Terminal 聚焦流程。
+
+面板關閉的 Terminal 聚焦流程會主動聚焦第一個符合 selector 的 Terminal。視窗回焦時呼叫這個流程可能搶走其他輸入元件或相鄰 split pane 的焦點。長期註冊的 focus listener 須在事件發生時讀取 store，才能反映掛載後切換的 Project 與 tab。
