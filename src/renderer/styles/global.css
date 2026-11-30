@@ -807,6 +807,7 @@ button {
 /* ── Project Notice Banner ── */
 
 .project-notice-banner {
+  --project-notice-color: var(--accent);
   position: absolute;
   top: 10px;
   left: 50%;
@@ -817,14 +818,17 @@ button {
   gap: 12px;
   max-width: min(720px, calc(100% - 32px));
   padding: 8px 10px 8px 12px;
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border: 1px solid color-mix(in srgb, var(--project-notice-color) 45%, var(--border));
   border-radius: 10px;
-  background: color-mix(in srgb, var(--bg-secondary) 92%, var(--accent));
+  background: color-mix(in srgb, var(--bg-secondary) 92%, var(--project-notice-color));
   color: var(--text);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
   font-size: 13px;
   line-height: 1.35;
 }
+
+.project-notice-banner[data-severity="success"] { --project-notice-color: var(--agent-success); }
+.project-notice-banner[data-severity="warning"] { --project-notice-color: var(--agent-warning); }
 
 .project-notice-dismiss {
   width: 22px;
@@ -6689,12 +6693,14 @@ button {
   background: rgba(0, 0, 0, 0.55);
 }
 .link-preview-panel {
-  background: var(--bg-primary, #202024); color: var(--text-primary, #eee);
+  background: var(--bg-secondary); color: var(--text);
   width: min(1000px, 90vw); max-height: 85vh; padding: 20px;
   overflow: auto; border: 1px solid #666; border-radius: 8px;
 }
 .link-preview-panel h2 { font-size: 16px; overflow-wrap: anywhere; }
 .link-preview-original { white-space: pre-wrap; overflow-wrap: anywhere; }
+.link-preview-copy-success { color: var(--agent-success); }
+.link-preview-copy-error { color: var(--agent-error); }
 .link-preview-content { overflow: auto; max-height: 60vh; user-select: text; }
 .link-preview-number { display: inline-block; width: 5em; color: #999; user-select: none; }
 .link-preview-selected { background: rgba(100, 150, 255, 0.25); }

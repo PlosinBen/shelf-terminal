@@ -3,7 +3,19 @@ import type { LinkPreviewResult } from '@shared/link-open-intent';
 
 export function LinkPreview({ result, close }: { result: LinkPreviewResult; close: () => void }) {
   const selected = useRef<HTMLDivElement>(null);
-  const [copyError, setCopyError] = useState('');
+  const copyAttempt = useRef(0);
+  const [copyFeedback, setCopyFeedback] = useState<{ result: LinkPreviewResult; status: 'success' | 'error' }>();
+  const copyStatus = copyFeedback?.result === result ? copyFeedback.status : undefined;
+  const copyLink = async () => {
+    const attempt = ++copyAttempt.current;
+    setCopyFeedback(undefined);
+    try {
+      await navigator.clipboard.writeText(result.url);
+      if (attempt === copyAttempt.current) setCopyFeedback({ result, status: 'success' });
+    } catch {
+      if (attempt === copyAttempt.current) setCopyFeedback({ result, status: 'error' });
+    }
+  };
   useEffect(() => { selected.current?.scrollIntoView({ block: 'center' }); }, [result]);
   useEffect(() => {
     const key = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); close(); } };
@@ -14,9 +26,10 @@ export function LinkPreview({ result, close }: { result: LinkPreviewResult; clos
     <div className="link-preview-panel">
       <h2>{result.kind === 'message' ? result.title : result.path}</h2>
       <pre className="link-preview-original">{result.url}</pre>
-      <button onClick={() => { void navigator.clipboard.writeText(result.url).catch(() => setCopyError('Could not copy link')); }}>Copy</button>
+      <button onClick={() => { void copyLink(); }}>Copy</button>
       <button autoFocus onClick={close}>Close</button>
-      {copyError && <p role="alert">{copyError}</p>}
+      <div className="link-preview-copy-success" role="status">{copyStatus === 'success' ? 'Link copied' : ''}</div>
+      {copyStatus === 'error' && <p className="link-preview-copy-error" role="alert">Could not copy link</p>}
       {result.kind === 'file' && <pre className="link-preview-content">{result.content.split('\n').map((line, index) => (
         <div key={index} ref={index + 1 === result.line ? selected : undefined} className={index + 1 === result.line ? 'link-preview-selected' : undefined}>
           <span className="link-preview-number">{index + 1}</span>{line || '\n'}

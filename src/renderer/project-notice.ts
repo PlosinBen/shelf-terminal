@@ -4,10 +4,13 @@ export interface ProjectNotice {
   id: string;
   projectId: string;
   message: string;
+  severity: 'success' | 'warning';
 }
 
-export function createProjectNotice(input: { projectId: string; message: string }, id: string): ProjectNotice {
-  return { id, projectId: input.projectId, message: input.message };
+export type ProjectNoticeInput = Omit<ProjectNotice, 'id'>;
+
+export function createProjectNotice(input: ProjectNoticeInput, id: string): ProjectNotice {
+  return { ...input, id };
 }
 
 export function showProjectNoticeState(_current: ProjectNotice | null, next: ProjectNotice): ProjectNotice {

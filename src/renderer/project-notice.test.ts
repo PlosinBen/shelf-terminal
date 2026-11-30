@@ -11,7 +11,7 @@ import { ProjectNoticeBannerView } from './components/ProjectNoticeBanner';
 
 describe('project notice state', () => {
   const notice = (id: string, message = id): ProjectNotice =>
-    createProjectNotice({ projectId: 'parent', message }, id);
+    createProjectNotice({ projectId: 'parent', message, severity: 'success' }, id);
 
   it('latest notice wins', () => {
     const first = notice('n1', 'first');
@@ -34,7 +34,7 @@ describe('project notice state', () => {
 describe('ProjectNoticeBannerView', () => {
   it('renders the message and a dismiss button', () => {
     const html = renderToStaticMarkup(React.createElement(ProjectNoticeBannerView, {
-      notice: { id: 'n1', projectId: 'parent', message: 'Merged feature → main and closed the worktree' },
+      notice: { id: 'n1', projectId: 'parent', message: 'Merged feature → main and closed the worktree', severity: 'success' },
       onDismiss: () => {},
     }));
 

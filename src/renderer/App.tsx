@@ -132,7 +132,7 @@ async function cleanupAgentViews(projectId: string, candidates: readonly string[
     }));
   } catch (error) {
     console.warn('[agent-view] cleanup incomplete; ownership retained for retry', { projectId, candidates, error });
-    showProjectNotice({ projectId, message: 'Agent history cleanup incomplete. Remaining View records will be retried on next startup.' });
+    showProjectNotice({ projectId, severity: 'warning', message: 'Agent history cleanup incomplete. Remaining View records will be retried on next startup.' });
   }
 }
 
@@ -715,6 +715,7 @@ export function App() {
       }
       showProjectNotice({
         projectId: payload.worktreeRemoved ? payload.parentProjectId : payload.subProjectId,
+        severity: 'success',
         message: `Merged ${payload.sourceLabel} → ${payload.targetBranch}${payload.worktreeRemoved ? ' and closed the worktree' : ''}`,
       });
     });

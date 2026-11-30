@@ -12,6 +12,7 @@ import {
   dismissProjectNoticeState,
   showProjectNoticeState,
   type ProjectNotice,
+  type ProjectNoticeInput,
 } from './project-notice';
 import { emitStoreChange } from './store-core';
 
@@ -238,7 +239,7 @@ export function validateAgentProviderForOpen(projectId: ProjectId, candidate: un
   return null;
 }
 
-export function showProjectNotice(input: { projectId: string; message: string }): ProjectNotice {
+export function showProjectNotice(input: ProjectNoticeInput): ProjectNotice {
   projectNoticeCounter++;
   projectNotice = showProjectNoticeState(
     projectNotice,

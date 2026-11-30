@@ -144,6 +144,7 @@ test.describe('finish worktree gate', () => {
     await expect(page.locator('.sidebar-item.active', { hasText: 'Finish Base' })).toHaveCount(1);
     const banner = page.locator('.project-notice-banner');
     await expect(banner).toContainText('Merged feature → main and closed the worktree');
+    await expect(banner).toHaveAttribute('data-severity', 'success');
     await banner.locator('.project-notice-dismiss').click();
     await expect(banner).toHaveCount(0);
     // base `main` fast-forwarded to the feature tip.

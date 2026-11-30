@@ -1,6 +1,7 @@
 import { test, expect, selectTheme, stubLocalFonts, readActiveTerminalText } from './helpers';
 import { CLAUDE_PROVIDER } from '../src/shared/agent-providers';
 import { IPC } from '../src/shared/ipc-channels';
+import { PROJECT_NOTICE_AUTO_DISMISS_MS } from '../src/renderer/project-notice';
 import fs from 'fs';
 import path from 'path';
 
@@ -444,11 +445,32 @@ test('Quick Commands list only Terminal targets and visibly refuse the current A
   await page.keyboard.press(`${modifier}+p`);
   const picker = page.locator('.command-picker');
   await expect(picker).toBeVisible({ timeout: 3_000 });
+  const now = new Date();
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(new Date(now.getTime() + 1000));
   await picker.locator('.command-picker-item', { hasText: 'Run checks' }).click();
   await expect(picker).not.toBeVisible();
-  await expect(page.locator('.project-notice-banner')).toHaveText(
+  const banner = page.locator('.project-notice-banner');
+  await expect(banner).toHaveText(
     /Current tab "Claude" is an Agent tab, not a Terminal\./,
   );
+  const elapsedBeforeHover = 2000;
+  await page.clock.fastForward(elapsedBeforeHover);
+  await banner.hover();
+  await page.clock.fastForward(PROJECT_NOTICE_AUTO_DISMISS_MS);
+  await expect(banner).toBeVisible();
+  await expect(banner).toHaveAttribute('data-severity', 'warning');
+  const dismiss = banner.getByRole('button', { name: 'Dismiss notice' });
+  await dismiss.focus();
+  await page.mouse.move(0, 0);
+  await page.clock.fastForward(PROJECT_NOTICE_AUTO_DISMISS_MS);
+  await expect(dismiss).toBeFocused();
+  await dismiss.blur();
+  const remainingAfterBlur = PROJECT_NOTICE_AUTO_DISMISS_MS - elapsedBeforeHover;
+  await page.clock.fastForward(remainingAfterBlur - 1);
+  await expect(banner).toBeVisible();
+  await page.clock.fastForward(1);
+  await expect(banner).toHaveCount(0);
   const ptyInputs = await app.evaluate(() => (globalThis as any).__quickCommandPtyInputs);
   expect(ptyInputs).toBe(0);
 });

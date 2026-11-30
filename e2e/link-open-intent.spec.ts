@@ -175,9 +175,23 @@ test('mailto is copy-only and explicit external mailto retains the decision gate
   await expect(preview).toContainText('Shelf cannot preview email links');
   await expect(preview.locator('.link-preview-original')).toHaveText(url);
   await expect(preview.getByRole('button')).toHaveCount(2);
-  await preview.getByRole('button', { name: 'Copy', exact: true }).click();
+  const copy = preview.getByRole('button', { name: 'Copy', exact: true });
+  const close = preview.getByRole('button', { name: 'Close', exact: true });
+  await expect(close).toBeFocused();
+  await page.evaluate(() => {
+    const writeText = navigator.clipboard.writeText.bind(navigator.clipboard);
+    navigator.clipboard.writeText = async () => {
+      navigator.clipboard.writeText = writeText;
+      throw new Error('clipboard denied');
+    };
+  });
+  await copy.click();
+  await expect(preview.getByRole('alert')).toHaveText('Could not copy link');
+  await copy.click();
   await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(url);
-  await preview.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(preview.getByRole('status')).toHaveText('Link copied');
+  await expect(preview.getByRole('alert')).toHaveCount(0);
+  await close.click();
   await page.locator('#external-mail').click();
   const external = page.locator('.external-url-intent-overlay');
   await expect(external).toBeVisible();

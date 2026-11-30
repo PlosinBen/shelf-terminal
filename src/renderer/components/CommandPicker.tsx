@@ -83,7 +83,7 @@ export function CommandPicker() {
           `[quick-command] refused project=${project.id} label=${JSON.stringify(cmd.label)} `
           + `target=${JSON.stringify(cmd.target)} reason=${target.reason}`,
         );
-        showProjectNotice({ projectId: project.id, message: target.message });
+        showProjectNotice({ projectId: project.id, severity: 'warning', message: target.message });
       }
       closeCommandPicker();
     },
