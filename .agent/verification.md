@@ -178,6 +178,8 @@ Windows／WSL 不列為這輪升級的待完成驗收；日後收到平台問題
 
 App skill command 的自動選單、既有別名、原生命令衝突、Copilot 重複入口、提交、queue 與 history 由 unit 和 `e2e/agent-flows.spec.ts` 的 fake-provider 案例覆蓋。 `e2e/skills.spec.ts` 與 `e2e/config-backup.spec.ts` 核對編輯和匯入保留別名。 `e2e/antigravity-provider.spec.ts` 以 ACP fixture 核對缺少 invocation capability 時的選單。SSH dispatcher／direct 測試驗證遠端投影與控制路由，實際模型服務需獨立驗證。Codex 有正式 adapter 的真實服務證據；Claude／Copilot 的正式 adapter native dispatch 以真實 CLI 搭配本機模擬推論驗證，probe 的 main receipt approval 為模擬，不能宣稱完整真實服務端到端通過。
 
+`e2e/agent-flows.spec.ts` 核對同名衝突保留單一可選列且送往 provider、沒有同名可選列時顯示停用原因，以及不同名稱的前綴匹配保留原有鍵盤選取。Copilot 案例透過 fake provider 核對已辨識的同名 skill 仍從 Shelf app skill 路徑送出。
+
 Claude／Copilot 真實模型服務端到端與 Windows／WSL native acceptance 尚未建立，作為已知驗證限制，不列為本次 app skill command 交付的阻擋條件。後續涉及這些服務或平台的驗證仍需實際環境，不能將本次處置視為已驗證通過。
 
 ### Worktree direct merge 驗證界線
