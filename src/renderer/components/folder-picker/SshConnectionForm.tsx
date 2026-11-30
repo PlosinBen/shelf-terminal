@@ -38,8 +38,10 @@ export function SshConnectionForm({
         </div>
       )}
       <div className="conn-field">
-        <label className="conn-label">Host</label>
+        <label className="conn-label" htmlFor="folder-picker-ssh-host">Host</label>
         <input
+          id="folder-picker-ssh-host"
+          name="host"
           className="conn-input"
           type="text"
           value={host}
@@ -59,8 +61,10 @@ export function SshConnectionForm({
         />
       </div>
       <div className="conn-field">
-        <label className="conn-label">User</label>
+        <label className="conn-label" htmlFor="folder-picker-ssh-user">User</label>
         <input
+          id="folder-picker-ssh-user"
+          name="user"
           className="conn-input"
           type="text"
           value={user}
