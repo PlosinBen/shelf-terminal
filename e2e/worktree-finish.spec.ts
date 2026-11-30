@@ -103,6 +103,30 @@ test.describe('finish worktree gate', () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
+  test('Escape cancels an idle finish gate without merging or removing the worktree', async () => {
+    const baseTip = git(base, ['rev-parse', 'HEAD']).trim();
+    await openCloseMenu(page, 'Finish');
+    const gate = page.locator('.worktree-close-dialog');
+    await expect(gate).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(gate).toBeHidden();
+
+    await openCloseMenu(page, 'Finish');
+    await expect(gate).toBeFocused();
+    const bounds = (await gate.locator('.project-requester').boundingBox())!;
+    await page.mouse.move(bounds.x + 20, bounds.y + bounds.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(2, 2, { steps: 5 });
+    await page.mouse.up();
+    await expect(gate).toBeVisible();
+    await page.mouse.click(2, 2);
+    await expect(gate).toBeHidden();
+
+    expect(git(base, ['rev-parse', 'HEAD']).trim()).toBe(baseTip);
+    expect(fs.existsSync(feature)).toBe(true);
+    await expect(page.locator('.sidebar-item.worktree-child')).toBeVisible();
+  });
+
   test('approve fast-forwards base, removes the worktree, deletes the branch', async () => {
     const featureTip = git(feature, ['rev-parse', 'HEAD']).trim();
 

@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useStore, closeCommandPicker, showProjectNotice } from '../store';
 import type { QuickCommand } from '@shared/types';
 import { resolveQuickCommandTarget } from '../quick-command-target';
+import { dismissOnBackdrop } from '../utils/renderer-overlay';
 
 export type CommandPickerKeyAction = 'up' | 'down' | 'execute' | 'close' | 'none';
 
@@ -111,12 +112,8 @@ export function CommandPicker() {
 
   if (!commandPickerVisible || !project) return null;
 
-  const handleOverlayClick = (e: React.MouseEvent) => {
-    if (e.target === e.currentTarget) closeCommandPicker();
-  };
-
   return (
-    <div className="command-picker-overlay" onClick={handleOverlayClick}>
+    <div className="command-picker-overlay" onMouseDown={e => dismissOnBackdrop(e, closeCommandPicker)}>
       <div className="command-picker" onKeyDown={handleKeyDown}>
         <input
           ref={inputRef}

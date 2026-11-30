@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useStore, closeQuickNote } from '../store';
 import { parseDataTransfer } from '../utils/parse-data-transfer';
 import { NoteImage } from './NoteImage';
+import { dismissOnBackdrop } from '../utils/renderer-overlay';
 
 /**
  * Floating overlay for jotting a note without opening the Notes sidebar.
@@ -109,12 +110,8 @@ export function QuickNoteOverlay() {
 
   if (!quickNoteVisible || !project) return null;
 
-  const handleOverlayClick = (e: React.MouseEvent) => {
-    if (e.target === e.currentTarget) closeQuickNote();
-  };
-
   return (
-    <div className="quick-note-overlay" onClick={handleOverlayClick}>
+    <div className="quick-note-overlay" onMouseDown={e => dismissOnBackdrop(e, closeQuickNote)}>
       <div className="quick-note-panel">
         <div className="quick-note-header">
           <span className="quick-note-title">Quick Note</span>

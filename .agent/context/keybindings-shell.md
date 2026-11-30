@@ -130,3 +130,9 @@ Agent pane 在 capture 階段記錄非重複 Escape，在 bubble 階段才接受
 Chromium 在視窗切回時保留聚焦元素與游標位置，涵蓋 Notes、Agent composer、對話框和 split 中的 Terminal。視窗 focus listener 只從當下的 project store snapshot 讀取 active Project 和 tab，清除該 tab 的未讀 badge。Settings、Command Picker、DevTools 和 Project Edit 關閉時使用原有的 Terminal 聚焦流程。
 
 面板關閉的 Terminal 聚焦流程會主動聚焦第一個符合 selector 的 Terminal。視窗回焦時呼叫這個流程可能搶走其他輸入元件或相鄰 split pane 的焦點。長期註冊的 focus listener 須在事件發生時讀取 store，才能反映掛載後切換的 Project 與 tab。
+
+## keybindings-shell#11 — 對話框關閉手勢與遮罩層級 · [Decision]
+
+已有遮罩關閉入口的編輯器、確認窗與 picker，以直接按在遮罩上的滑鼠事件觸發關閉。從內容區拖到遮罩放開會保留對話框與草稿。Settings 透過 Cancel、關閉按鈕或 Escape 取消。Settings、Folder Picker、Command Picker 與 Quick Note 的遮罩層級高於背景右鍵選單。
+
+Project Edit 的 Escape 先關閉內層色盤，表單草稿可繼續編輯。Worktree Create 在對話框內沿用 Escape 取消，建立中由既有 in-flight guard 擋住。Finish／Abandon 確認窗開啟時取得鍵盤焦點，閒置時 Escape 取消，執行中保留確認窗。確認窗仍擁有焦點時，離開會將焦點交還給原本的元素。
