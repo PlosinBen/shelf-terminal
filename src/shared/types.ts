@@ -727,7 +727,7 @@ export interface TelegramConfig {
 // ── Auto-updater ──
 
 export type UpdateStatus =
-  | { state: 'idle' }
+  | { state: 'idle' | 'checking' | 'latest' | 'check-failed' }
   | { state: 'available'; version: string }
   | { state: 'downloading'; version: string; percent: number; transferred: number; total: number }
   | { state: 'downloaded'; version: string };

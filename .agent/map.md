@@ -59,7 +59,7 @@ title: shelf-terminal — Intent → File Index
 | SSH 伺服器列表 | `ssh-server-store.ts` | 儲存已知 SSH server 列表 |
 | 檔案上傳 + 清理（paste / drag-drop） | `file-transfer.ts` | 上傳到 `<cwd>/.tmp/shelf/` + session 清理 + 檔名 prefix 解析 |
 | 自動更新 wiring | `updater.ts` | electron-updater event 接線、download/install 兩段確認 |
-| 自動更新 state machine | `updater-state.ts` | 純 reducer（idle/available/downloading/downloaded） |
+| 自動更新 state machine | `updater-state.ts` | 檢查、下載與可安裝狀態的純 reducer |
 | App 啟動 / config 載入 | `bootstrap.ts` | 預先載入 projects/settings，遇錯顯示 blocking dialog |
 | userData 路徑隔離 | `user-data-path.ts` | `applyUserDataIsolation()`，依 packaged / switch 加 `-dev` 後綴 |
 | Per-project storage 共用層 | `project-storage.ts` | `projectDir`/`ensureProjectDir`/`removeProjectStorage` — per-project 檔案統一在 `<userData>/projects/<id>/` |

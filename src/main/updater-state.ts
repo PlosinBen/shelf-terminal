@@ -8,6 +8,8 @@ import type { UpdateStatus } from '@shared/types';
  * IPC calls into `UpdaterEvent` values and feeds them through `reduceUpdaterStatus`.
  */
 export type UpdaterEvent =
+  | { type: 'start-check' }
+  | { type: 'check-failed' }
   | { type: 'available'; version: string }
   | { type: 'not-available' }
   | { type: 'download-progress'; percent: number; transferred: number; total: number }
@@ -17,10 +19,18 @@ export type UpdaterEvent =
 
 export function reduceUpdaterStatus(state: UpdateStatus, event: UpdaterEvent): UpdateStatus {
   switch (event.type) {
+    case 'start-check':
+      if (state.state === 'checking' || state.state === 'downloading' || state.state === 'downloaded') return state;
+      return { state: 'checking' };
+
+    case 'check-failed':
+      return state.state === 'checking' ? { state: 'check-failed' } : state;
+
     case 'available':
       return { state: 'available', version: event.version };
 
     case 'not-available':
+      if (state.state === 'checking') return { state: 'latest' };
       // Don't override mid-flow: if a download is in progress or completed,
       // a stray "not available" event from a re-check should not throw it away.
       if (state.state === 'idle' || state.state === 'available') {
@@ -48,6 +58,7 @@ export function reduceUpdaterStatus(state: UpdateStatus, event: UpdaterEvent): U
       return { state: 'downloaded', version: event.version };
 
     case 'error':
+      if (state.state === 'checking') return { state: 'check-failed' };
       // If a download was in progress, revert so the user can retry.
       // Other states are unaffected (the wiring layer logs the error).
       if (state.state === 'downloading') {

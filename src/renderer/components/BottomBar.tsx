@@ -3,7 +3,7 @@ import { useStore, toggleProjectList, toggleRightSidebar } from '../store';
 import { tooltipWithShortcut } from '../utils/format-keybinding';
 import { isMac } from '../hooks/useKeybindings';
 import { PanelLeftIcon, PaperPlaneIcon, NoteIcon, CodeIcon, SkillIcon, McpIcon, BackupIcon } from './icons';
-import type { Connection } from '@shared/types';
+import type { Connection, UpdateStatus } from '@shared/types';
 import { connectionScopeKey } from '@shared/process-memory';
 import { FooterMemory } from './MemoryDisplay';
 
@@ -23,6 +23,63 @@ function connectionLabel(conn: Connection): string {
     case 'wsl': return `wsl: ${conn.distro}`;
     case 'docker': return `docker: ${conn.container}`;
   }
+}
+
+function UpdateFeedback({ status }: { status: UpdateStatus }) {
+  const updater = window.shelfApi.updater;
+  const { state } = status;
+  const feedback = state === 'checking' ? 'Checking…'
+    : state === 'latest' ? 'Up to date'
+    : state === 'check-failed' ? 'Check failed'
+    : '';
+  const checkAction = state === 'checking' ? 'Checking for updates'
+    : state === 'check-failed' ? 'Retry update check'
+    : 'Check for updates';
+  const percent = state === 'downloading' ? Math.round(Math.max(0, Math.min(100, status.percent))) : 0;
+
+  return (
+    <span className="bottom-bar-update">
+      <span role="status">
+        {feedback}
+        {state === 'available' && <span className="sr-only">Update v{status.version} available</span>}
+        {state === 'downloading' && <span className="sr-only">Downloading v{status.version}</span>}
+        {state === 'downloaded' && <span className="sr-only">Update v{status.version} ready to install</span>}
+      </span>
+      {state === 'downloading' ? (
+        <span className="bottom-bar-update-download">
+          <progress
+            className="bottom-bar-update-progress"
+            aria-label={`Downloading v${status.version}`}
+            title={`Downloading v${status.version}`}
+            max={100}
+            value={percent}
+          />
+          <span aria-hidden="true">{percent}%</span>
+        </span>
+      ) : state === 'available' || state === 'downloaded' ? (
+        <button
+          type="button"
+          className={`bottom-bar-update-btn${state === 'downloaded' ? ' ready' : ''}`}
+          title={`${state === 'available' ? 'Download' : 'Install'} v${status.version}`}
+          aria-label={`${state === 'available' ? 'Download' : 'Install'} v${status.version}`}
+          onClick={() => state === 'available' ? updater.download() : updater.install()}
+        >
+          {state === 'available' ? 'Download' : 'Install'}
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="bottom-bar-update-btn"
+          title={checkAction}
+          aria-label={checkAction}
+          disabled={state === 'checking'}
+          onClick={() => updater.check()}
+        >
+          {state === 'check-failed' ? 'Retry' : '↻'}
+        </button>
+      )}
+    </span>
+  );
 }
 
 export function BottomBar() {
@@ -64,48 +121,8 @@ export function BottomBar() {
       <div className="bottom-bar-right">
         {/* Group 1 — version + updater */}
         <span className="bottom-bar-group">
-        <span className="bottom-bar-version">v{version}</span>
-        {updateStatus.state === 'idle' && (
-          <button
-            className="bottom-bar-update-btn"
-            tabIndex={-1}
-            title="Check for updates"
-            onClick={() => window.shelfApi.updater.check()}
-          >
-            &#x21BB;
-          </button>
-        )}
-        {updateStatus.state === 'available' && (
-          <button
-            className="bottom-bar-update-btn"
-            tabIndex={-1}
-            title={`Download v${updateStatus.version}`}
-            onClick={() => window.shelfApi.updater.download()}
-          >
-            &#x21E9;
-          </button>
-        )}
-        {updateStatus.state === 'downloading' && (
-          <div
-            className="bottom-bar-update-progress"
-            title={`Downloading v${updateStatus.version} — ${Math.round(updateStatus.percent)}%`}
-          >
-            <div
-              className="bottom-bar-update-progress-bar"
-              style={{ width: `${Math.max(0, Math.min(100, updateStatus.percent))}%` }}
-            />
-          </div>
-        )}
-        {updateStatus.state === 'downloaded' && (
-          <button
-            className="bottom-bar-update-btn ready"
-            tabIndex={-1}
-            title={`Install v${updateStatus.version}`}
-            onClick={() => window.shelfApi.updater.install()}
-          >
-            &#x21BB;
-          </button>
-        )}
+          <span className="bottom-bar-version">v{version}</span>
+          <UpdateFeedback status={updateStatus} />
         </span>
 
         <span className="bottom-bar-vsep" aria-hidden="true" />

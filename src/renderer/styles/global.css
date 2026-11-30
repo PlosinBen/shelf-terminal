@@ -2482,18 +2482,35 @@ button {
   margin-right: 4px;
 }
 
+.bottom-bar-update,
+.bottom-bar-update-download {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.bottom-bar-update > [role="status"] {
+  color: var(--text-muted);
+}
+
 .bottom-bar-update-btn {
-  font-size: 14px;
+  font: inherit;
   color: var(--accent);
   cursor: pointer;
   line-height: 1;
   background: none;
   border: none;
-  padding: 0;
+  padding: 3px 2px;
 }
 
-.bottom-bar-update-btn:hover {
+.bottom-bar-update-btn:enabled:hover {
   opacity: 0.8;
+}
+
+.bottom-bar-update-btn:disabled {
+  color: var(--text-muted);
+  cursor: default;
 }
 
 .bottom-bar-update-btn.ready {
@@ -2501,6 +2518,7 @@ button {
 }
 
 .bottom-bar-update-progress {
+  appearance: none;
   width: 60px;
   height: 6px;
   background: var(--border);
@@ -2508,10 +2526,12 @@ button {
   overflow: hidden;
 }
 
-.bottom-bar-update-progress-bar {
-  height: 100%;
+.bottom-bar-update-progress::-webkit-progress-bar {
+  background: var(--border);
+}
+
+.bottom-bar-update-progress::-webkit-progress-value {
   background: var(--accent);
-  transition: width 0.15s linear;
 }
 
 /* The right cluster is split into three groups — version | left sidebar |

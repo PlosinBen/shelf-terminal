@@ -29,6 +29,8 @@ title: Shelf — 驗證能力與執行入口
 
 `e2e/shell-layout.spec.ts` 用隔離 Electron 視窗請求 1000、400 與 320 CSS px，檢查 Web 地址欄和 BottomBar 操作在側欄開啟時仍可使用。Footer 測試開啟記憶體顯示，並注入下載進度。`e2e/sidebar-resize.spec.ts` 另驗證 Terminal 到 BottomBar 保留 4px 邊距，並在調整視窗高度後核對 xterm 畫面邊界、列數與本機 PTY 的 `stty size`。PTY 尺寸讀回適用於 POSIX shell。
 
+`e2e/updater.spec.ts` 在請求 320 CSS px 的隔離 Electron 視窗送出 updater 狀態 IPC，用鍵盤操作檢查、重試、下載和安裝，並以替換的 IPC handler 核對操作次數與順序。`src/main/updater-exit.test.ts` 用 updater 事件替身驗證檢查結果與退出授權。這些 fixture 不連發版服務、不下載更新檔，也不安裝更新。
+
 `e2e/web-tab.spec.ts` 的本機導航案例使用隔離 Electron、暫存 Project 與 loopback HTTP server。測試以 guest URL、地址欄與按鈕可用狀態核對一般頁面和 fragment 歷史，再以 HTTP 連線關閉核對 Stop、Reload 和中止後的錯誤狀態。測試也請求 320 CSS px 的視窗，核對失敗 URL 的完整文字、換行、鍵盤關閉及後續導航恢復。
 
 主題對比回歸以 Electron 實際操作後的 computed style 為準。`e2e/mcp.spec.ts` 驗證 Catppuccin Mocha、Dracula、Nord、Catppuccin Latte 和 Saffron 的表單錯誤色。`e2e/worktree-reconciliation.spec.ts` 在 Catppuccin Mocha、Catppuccin Latte 和 Saffron 核對無效資料夾的背景、訊息與路徑顏色，也驗證遺失 checkout 的遮罩與復原流程。淺色主題下的連線錯誤、環境變數驗證、Shelf MCP 警告、Web 錯誤、備份狀態及下載完成提示分別由 `e2e/folder-picker-connection.spec.ts`、`e2e/project-env.spec.ts`、`e2e/shelf-mcp-availability.spec.ts`、`e2e/web-tab.spec.ts`、`e2e/config-backup.spec.ts` 及 `e2e/features.spec.ts` 核對。下載完成案例透過 IPC 注入既有狀態。

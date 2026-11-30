@@ -258,6 +258,10 @@ Only renderer-owned producers use `request`; main-owned renderer navigation, pro
 | `install()` | invoke `update:install` |
 | `onStatus(cb(status: UpdateStatus))` | recv `update:status` → unsubscribe fn. `UpdateStatus` see `src/shared/types.ts` |
 
+主程序接受檢查時送出 `checking`。`electron-updater` 的 `update-not-available`、`update-available` 和 `error` 事件分別結束為 `latest`、`available` 和 `check-failed`。檢查呼叫若沒有事件結果就結束，也會送出 `check-failed`。BottomBar 顯示手動與背景檢查結果。檢查中、下載中或已下載時，重複檢查維持目前的流程。
+
+使用者選擇 Download 後送出 `downloading`，再由 `download-progress` 更新百分比。下載失敗回到 `available` 供重試，`update-downloaded` 送出 `downloaded`。Install 仍須經原生確認和退出準備後才安裝。
+
 ## pm (`shelfApi.pm`)
 
 PM Agent control + read-only stream mirror.

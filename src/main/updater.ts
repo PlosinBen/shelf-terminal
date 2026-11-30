@@ -1,5 +1,5 @@
 import { autoUpdater, type ProgressInfo } from 'electron-updater';
-import { app, BrowserWindow, dialog } from 'electron';
+import { BrowserWindow, dialog } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import { log } from '@shared/logger';
 import type { UpdateStatus } from '@shared/types';
@@ -12,22 +12,31 @@ let lastCheckTime = 0;
 let win: BrowserWindow | null = null;
 let currentStatus: UpdateStatus = { state: 'idle' };
 let requestExit: ((commit: () => void) => Promise<boolean>) | null = null;
-// When set, the next updater event triggers a user-facing dialog (so manual
-// "Check for Updates" clicks get feedback even if there's no new version).
-let manualCheckPending = false;
 
 function dispatch(event: UpdaterEvent) {
   const next = reduceUpdaterStatus(currentStatus, event);
-  if (next === currentStatus) return;
+  if (next === currentStatus) return false;
   currentStatus = next;
   if (win && !win.isDestroyed()) {
     win.webContents.send(IPC.UPDATE_STATUS, next);
   }
+  return true;
 }
 
-function checkForUpdates() {
+async function checkForUpdates() {
+  if (!win || win.isDestroyed()) return;
+  if (!dispatch({ type: 'start-check' })) return;
   lastCheckTime = Date.now();
-  autoUpdater.checkForUpdates().catch(() => {});
+  try {
+    await autoUpdater.checkForUpdates();
+    // The updater can return null without emitting an outcome when inactive.
+    dispatch({ type: 'check-failed' });
+  } catch (err) {
+    // Most failures already arrive via the updater's error event.
+    if (dispatch({ type: 'check-failed' })) {
+      log.error('updater', `checkForUpdates failed: ${err}`);
+    }
+  }
 }
 
 export function initAutoUpdater(mainWindow: BrowserWindow, prepareExit: (commit: () => void) => Promise<boolean>) {
@@ -39,21 +48,10 @@ export function initAutoUpdater(mainWindow: BrowserWindow, prepareExit: (commit:
   autoUpdater.on('update-available', (info) => {
     log.info('updater', `update available: v${info.version}`);
     dispatch({ type: 'available', version: info.version });
-    // No manual-check dialog here — the sidebar update button appearing is
-    // already enough feedback, and a dialog would force a 2-step download.
-    manualCheckPending = false;
   });
 
   autoUpdater.on('update-not-available', () => {
     dispatch({ type: 'not-available' });
-    if (manualCheckPending && win && !win.isDestroyed()) {
-      dialog.showMessageBox(win, {
-        type: 'info',
-        title: 'No updates',
-        message: `You're on the latest version (v${app.getVersion()}).`,
-      });
-    }
-    manualCheckPending = false;
   });
 
   autoUpdater.on('download-progress', (progress: ProgressInfo) => {
@@ -73,15 +71,6 @@ export function initAutoUpdater(mainWindow: BrowserWindow, prepareExit: (commit:
   autoUpdater.on('error', (err) => {
     log.error('updater', `error: ${err.message}`);
     dispatch({ type: 'error' });
-    if (manualCheckPending && win && !win.isDestroyed()) {
-      dialog.showMessageBox(win, {
-        type: 'error',
-        title: 'Update check failed',
-        message: 'Could not check for updates.',
-        detail: err.message,
-      });
-    }
-    manualCheckPending = false;
   });
 
   // Check on startup after short delay
@@ -96,8 +85,7 @@ export function initAutoUpdater(mainWindow: BrowserWindow, prepareExit: (commit:
 }
 
 export function manualCheckForUpdate() {
-  manualCheckPending = true;
-  checkForUpdates();
+  void checkForUpdates();
 }
 
 /**
