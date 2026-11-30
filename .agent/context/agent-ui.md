@@ -266,7 +266,7 @@ Agent View 的 Clear History 在回覆中、尚有 pending sends 或沒有訊息
 
 **Fix / note**：auto-follow、tab 重新顯示與 Jump to latest 都直接對 `.agent-messages` 呼叫 `scrollTo({ top: scrollHeight })`。不要用 `scrollIntoView()`，也不要靠每次強制重設外層 `scrollTop = 0` 掩蓋已發生的位移；回歸測試必須同時確認 timeline 能到底、且 `.terminal-view.scrollTop` 維持 `0`。
 
-列表依原生 scroll 事件更新跟隨狀態，因此拖曳捲軸、點擊軌道、wheel 或鍵盤離開底部都會暫停跟隨。向上的 wheel 與列表焦點下的向上捲動鍵會提早暫停，讓瀏覽器完成原生捲動。回到底部、點擊 Jump to latest 或新增尾端 user 訊息會恢復跟隨。切走 tab 時保留跟隨狀態，切回後只有正在跟隨的列表會追上最新內容。串流更新在畫面繪製前直接定位到底部，讓原生 scroll 事件看到更新完成的位置。
+列表依原生 scroll 事件更新跟隨狀態，因此拖曳捲軸、點擊軌道、wheel 或鍵盤離開底部都會暫停跟隨。向上的 wheel 與列表焦點下的向上捲動鍵會提早暫停，讓瀏覽器完成原生捲動。往下回到距底部 8 px 內、點擊 Jump to latest 或新增尾端 user 訊息會恢復跟隨。8 px 容差也涵蓋 Chromium 在 Jump 後送達的少量原生捲動位移。切走 tab 時保留跟隨狀態，切回後只有正在跟隨的列表會追上最新內容。串流更新在畫面繪製前直接定位到底部。
 
 **Related**：`src/renderer/components/agent/MessageList.tsx`、`e2e/agent-flows.spec.ts`。
 

@@ -15,6 +15,7 @@ interface Props {
 
 const EMPTY_MESSAGES: AgentTabState['messages'] = [];
 const EMPTY_PENDING_SENDS: AgentTabState['pendingSends'] = [];
+const BOTTOM_TOLERANCE_PX = 8;
 
 /**
  * Complete, self-contained agent message-history component.
@@ -43,11 +44,7 @@ export function MessageList({ tabId, visible }: Props) {
   const timeline = useMemo(() => buildMessageTimeline(messages), [messages]);
 
   const listRef = useRef<HTMLDivElement>(null);
-  const scrollToBottom = useCallback(() => {
-    const el = listRef.current;
-    if (!el) return;
-    el.scrollTo({ top: el.scrollHeight, behavior: 'instant' });
-  }, []);
+  const lastScrollTopRef = useRef(0);
   // The ref lets input and scroll events update intent before the next chunk.
   // The button mirrors it for rendering.
   const followBottomRef = useRef(true);
@@ -71,11 +68,13 @@ export function MessageList({ tabId, visible }: Props) {
     if (el.scrollHeight > el.clientHeight) setFollow(false);
   }, [setFollow]);
 
-  // Pin after layout and before paint. Instant programmatic moves land at the
-  // bottom, so the same scroll handler can observe native scrollbar movement.
+  // Pin before paint, including after Jump removes its button from the list.
   useLayoutEffect(() => {
-    if (visible && followBottomRef.current) scrollToBottom();
-  }, [visible, messages, isExecutionActive, pendingSends, messageGap, scrollToBottom]);
+    const el = listRef.current;
+    if (!el || !visible || !followBottomRef.current) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: 'instant' });
+    lastScrollTopRef.current = el.scrollTop;
+  }, [visible, messages, isExecutionActive, pendingSends, messageGap, showJumpFab]);
 
   // "Busy" includes a non-empty queue so the spinner stays up across the brief
   // inter-execution idle while the server drains queued sends (no flicker).
@@ -87,9 +86,14 @@ export function MessageList({ tabId, visible }: Props) {
       <div className="agent-messages" ref={listRef} tabIndex={0} role="region" aria-label="Agent messages"
         onScroll={event => {
           const el = event.currentTarget;
-          if (visible && el.clientHeight > 0) {
-            setFollow(el.scrollHeight - el.scrollTop - el.clientHeight <= 1);
-          }
+          if (!visible || el.clientHeight === 0) return;
+          const { scrollTop } = el;
+          const movingUp = scrollTop < lastScrollTopRef.current;
+          lastScrollTopRef.current = scrollTop;
+          // A native scroll animation can deliver a small final step after
+          // Jump. While paused, the first small upward step must stay paused.
+          const nearBottom = el.scrollHeight - scrollTop - el.clientHeight < BOTTOM_TOLERANCE_PX;
+          setFollow(nearBottom && (followBottomRef.current || !movingUp));
         }}
         onWheel={event => {
           if (event.deltaY < 0) pauseFollow(event.currentTarget);
@@ -139,10 +143,7 @@ export function MessageList({ tabId, visible }: Props) {
         {showJumpFab && (
           <button
             className="agent-jump-fab"
-            onClick={() => {
-              setFollow(true);
-              scrollToBottom();
-            }}
+            onClick={() => setFollow(true)}
             title="Jump to latest"
             aria-label="Jump to latest"
           >

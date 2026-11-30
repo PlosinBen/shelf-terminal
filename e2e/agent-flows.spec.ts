@@ -978,7 +978,16 @@ test.describe('agent flows via fake provider', () => {
         }
         await jump.click();
         await expect(jump).toHaveCount(0);
-        await expect.poll(distanceFromBottom).toBeLessThan(1);
+        await expect.poll(distanceFromBottom).toBeLessThan(8);
+        if (gesture === 'keyboard') {
+          // Chromium can deliver a small final PageUp movement after Jump.
+          // Replay that residual movement so the follow regression is deterministic.
+          await messages.evaluate(async el => {
+            el.scrollTop = el.scrollHeight - el.clientHeight - 3;
+            await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+          });
+          await expect(jump).toHaveCount(0);
+        }
         await messages.evaluate(el => {
           const scrollTo = el.scrollTo.bind(el);
           el.scrollTo = (options?: ScrollToOptions | number, y?: number) => {
