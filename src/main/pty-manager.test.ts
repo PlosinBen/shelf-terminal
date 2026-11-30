@@ -12,11 +12,12 @@ const h = vi.hoisted(() => {
   const exitCbs: Array<(code: number) => void> = [];
   const kill = vi.fn();
   const write = vi.fn();
+  const resize = vi.fn();
   const createShell = () => ({
     onData: (cb: (d: string) => void) => { dataCbs.push(cb); return { dispose: () => {} }; },
     onExit: (cb: (code: number) => void) => { exitCbs.push(cb); return { dispose: () => {} }; },
     write,
-    resize: () => {},
+    resize,
     kill,
   });
   let targetFactsResult: any = { ok: false, reason: 'probe-failed', attempts: [] };
@@ -24,7 +25,7 @@ const h = vi.hoisted(() => {
   const show = vi.fn();
   const Notification = vi.fn(function () { return { show }; });
   return {
-    dataCbs, exitCbs, kill, write, createShell, show, Notification,
+    dataCbs, exitCbs, kill, write, resize, createShell, show, Notification,
     get targetFactsResult() { return targetFactsResult; },
     set targetFactsResult(value: any) { targetFactsResult = value; },
     get spawnCount() { return spawnCount; },
@@ -66,7 +67,7 @@ vi.mock('./terminal-runner/runners', () => ({
 vi.mock('./app-instance-id', () => ({ getAppInstanceId: () => 'test-app' }));
 vi.mock('./file-transfer', () => ({ maybeScheduleCleanup: () => {} }));
 
-import { spawnPty, writePty, setMuted, setPtyObserver, teardownProjectPtys } from './pty-manager';
+import { spawnPty, trackPtySize, resizePty, writePty, setMuted, setPtyObserver, teardownProjectPtys } from './pty-manager';
 import { encodeExternalUrlOscFrame, EXTERNAL_URL_OSC_PREFIX } from '@shared/external-url-osc';
 
 const conn = {} as any;
@@ -91,6 +92,7 @@ beforeEach(() => {
   h.exitCbs.length = 0;
   h.kill.mockClear();
   h.write.mockClear();
+  h.resize.mockClear();
   h.resetSpawn();
   h.targetFactsResult = { ok: false, reason: 'probe-failed', attempts: [] };
   h.show.mockClear();
@@ -129,14 +131,24 @@ describe('pty-manager runner degradation', () => {
       facts: { targetOS: 'unix', defaultShell: '/bin/zsh' },
     };
     const win = makeWin(false);
-    await spawnPty('project-retry', 'tab-retry', '/cwd', conn, win, 'setup', 'tab command');
+    trackPtySize('tab-retry', { cols: 110, rows: 35 });
+    const spawning = spawnPty('project-retry', 'tab-retry', '/cwd', conn, win, 'setup', 'tab command');
+    resizePty('tab-retry', 120, 40);
+    expect(h.resize).not.toHaveBeenCalled();
+    await spawning;
     expect(h.spawnCount).toBe(1);
+    expect(h.resize).toHaveBeenCalledExactlyOnceWith(120, 40);
 
+    resizePty('tab-retry', 130, 45);
     h.exitCbs[0](1);
 
     expect(h.spawnCount).toBe(2);
+    expect(h.resize).toHaveBeenCalledTimes(3);
+    expect(h.resize).toHaveBeenLastCalledWith(130, 45);
+    expect(h.resize.mock.invocationCallOrder[2]).toBeLessThan(h.write.mock.invocationCallOrder[0]);
     expect(h.write).toHaveBeenCalledWith('setup\ntab command\n');
     expect(win.webContents.send).not.toHaveBeenCalledWith('pty:exit', expect.anything());
+    h.exitCbs[1](0);
   });
 });
 afterEach(() => {

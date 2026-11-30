@@ -5,6 +5,7 @@ import fs from 'fs';
 import os from 'os';
 import type { Terminal } from '@xterm/xterm';
 import type { FitAddon } from '@xterm/addon-fit';
+import { PTY_INIT_PRESENTATION_PHASE } from '../src/shared/types';
 
 /**
  * Draggable, persisted sidebar width.
@@ -190,6 +191,35 @@ test.describe('sidebar resize', () => {
 
     await expect.poll(() => readSidebarWidth(userDataDir)).toBe(480);
     expect(await sidebarWidth(page)).toBeCloseTo(480, 0);
+  });
+
+  test('first local terminal input sees the fitted PTY size', async () => {
+    test.skip(process.platform === 'win32', 'Reads POSIX PTY size with stty');
+    await page.evaluate(ready => {
+      const { __shelfTerminalCache__: cache } = window as Window & {
+        __shelfTerminalCache__?: Map<string, { term: Terminal; fitAddon: FitAddon }>;
+      };
+      document.body.dataset.firstTerminalSize = '';
+      // The loading cover also disappears during init scripts. Wait for the
+      // main-owned input gate to open and send one command before any resize.
+      const unsubscribe = window.shelfApi.pty.onInitPhase((id, phase) => {
+        const terminal = cache?.get(id);
+        if (phase !== ready || !terminal?.term.element?.getClientRects().length) return;
+        unsubscribe();
+        const { cols, rows } = terminal.term;
+        const fit = terminal.fitAddon.proposeDimensions();
+        document.body.dataset.firstTerminalSize = JSON.stringify({ cols, rows, fit });
+        window.shelfApi.pty.input(id, 'stty size > first-input.size\r');
+      });
+    }, PTY_INIT_PRESENTATION_PHASE.ready);
+    await page.locator('.connect-prompt').click();
+
+    await expect(page.locator('body')).toHaveAttribute('data-first-terminal-size', /\S/);
+    const { cols, rows, fit } = JSON.parse((await page.locator('body').getAttribute('data-first-terminal-size'))!);
+    expect({ cols, rows }).toEqual(fit);
+    expect({ cols, rows }).not.toEqual({ cols: 80, rows: 24 });
+    const output = path.join(userDataDir, 'first-input.size');
+    await expect.poll(() => fs.existsSync(output) ? fs.readFileSync(output, 'utf8').trim() : '').toBe(`${rows} ${cols}`);
   });
 
   test('sidebar drag fits the active terminal even when it mounted in the background', async () => {

@@ -71,6 +71,8 @@ PM 與 Skills 的對比案例使用 Catppuccin Latte、Saffron 和 Catppuccin Mo
 
 `e2e/sidebar-resize.spec.ts` 從 Electron 的專案連線入口開啟兩個預設 Terminal。測試在拖曳側欄前後讀取 xterm 的 cols/rows，涵蓋前景掛載、背景分頁保留尺寸及切到前景後重新 fit。在 POSIX 主機以 `stty size` 核對本機 PTY 的尺寸。
 
+同一 spec 從隔離的本機專案首次連線，在 Terminal 的 `ready` 通知抵達時記錄可見 xterm 尺寸與 FitAddon 的預期值，並立即送出一次 `stty size`。測試只輪詢該指令的結果檔，期間沒有調整側欄或視窗尺寸。
+
 同一 spec 以 renderer `blur` 事件及 Projects 按鈕觸發拖曳中止，檢查原游標與文字選取樣式、遲到的滑鼠事件、寬度保存，以及再次拖曳後的 xterm 與 PTY 尺寸。
 
 側欄已達拖曳終點時，xterm 仍可能保留前一幀的欄數。測試以 FitAddon 對終點容器算出的 rows/cols 等待 xterm 完成 fit，再送出一次 `stty size` 核對 PTY。檔案輪詢只等待該次指令寫入的結果。
