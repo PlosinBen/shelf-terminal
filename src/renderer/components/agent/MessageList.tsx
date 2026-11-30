@@ -1,7 +1,6 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AgentMessage } from '../AgentMessage';
+import { AgentMessage, UserMessageContent } from '../AgentMessage';
 import { AgentDisplayContext } from './AgentDisplayContext';
-import { AgentInputSourceHeader } from './AgentInputSourceHeader';
 import { buildMessageTimeline, useAgentTab, type AgentTabState } from '../../agentTabStore';
 import { emitAgent } from '../../events';
 import { useStore } from '../../store';
@@ -125,8 +124,7 @@ export function MessageList({ tabId, visible }: Props) {
         {pendingSends.map((p) => (
           <div key={p.clientMsgId} className="agent-msg agent-msg-user agent-msg-queued">
             <div className="agent-queued-content">
-              <AgentInputSourceHeader source={p.inputMessage?.source} />
-              <div className="agent-msg-content">{p.content}</div>
+              <UserMessageContent {...p} />
             </div>
             <span className="agent-queued-label">{p.cancelling ? 'cancelling…' : 'queued'}</span>
             <button

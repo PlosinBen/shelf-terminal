@@ -85,7 +85,7 @@ test.describe('agent flows via fake provider', () => {
       const body = '## Summary\n\n  - Preserve <tags> & indentation';
       await app.evaluate(({ BrowserWindow }, { channel, body }) => {
         BrowserWindow.getAllWindows()[0].webContents.send(channel, (globalThis as any).__replyCopyTab, {
-          type: 'reply', msgId: 'pr-copy', content: ['PR Title: `fix: A & B`', '', '```markdown', body, '```'].join('\n'),
+          type: 'reply', msgId: 'pr-copy', content: ['PR Title: `fix: A & B`.', '', '```markdown', body, '```'].join('\n'),
         });
       }, { channel: IPC.AGENT_MESSAGE, body });
       const reply = page.locator('.agent-msg-reply').filter({ hasText: 'PR Title:' });
@@ -95,12 +95,75 @@ test.describe('agent flows via fake provider', () => {
       await expect(reply.locator('p').first()).toHaveCSS('font-family', uiFamily);
       await expect(reply.locator('pre code')).toHaveCSS('font-family', monoFamily);
       const inline = reply.getByRole('button', { name: 'Copy code', exact: true });
+      const inlineCode = reply.locator('p code');
+      expect(await inlineCode.evaluate(code => {
+        const trailingText = code.parentElement!.nextSibling!;
+        const range = document.createRange();
+        range.selectNodeContents(trailingText);
+        return range.getBoundingClientRect().left - code.getBoundingClientRect().right;
+      })).toBeLessThan(1);
+      await inlineCode.hover();
+      await expect(inline).toHaveCSS('opacity', '1');
       await inline.focus();
       await inline.press('Enter');
       await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe('fix: A & B');
       await reply.locator('pre').hover();
       await reply.getByRole('button', { name: 'Copy code block' }).click();
       await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(body + '\n');
+    });
+
+    test('large Markdown and diff cards offer a bounded preview and full reading', async ({ shelfApp: { app, page } }) => {
+      await setupProject(page);
+      await app.evaluate(({ ipcMain }, channel) => {
+        const original = (ipcMain as any)._invokeHandlers.get(channel);
+        ipcMain.removeHandler(channel);
+        ipcMain.handle(channel, (event, payload) => {
+          (globalThis as any).__readingTab = payload.tabId;
+          return original(event, payload);
+        });
+      }, IPC.AGENT_INIT);
+      await openAgentTab(page);
+      const code = '<literal> & indentation';
+      await app.evaluate(({ BrowserWindow }, { channel, code }) => {
+        const window = BrowserWindow.getAllWindows()[0];
+        const send = (message: object) => window.webContents.send(channel, (globalThis as any).__readingTab, message);
+        send({ type: 'fold_markdown', msgId: 'long-markdown', label: 'Long Markdown',
+          body: { content: ['```text', code, '```', ...Array.from({ length: 50 }, (_, i) => `\nParagraph ${i}`)].join('\n') } });
+        send({ type: 'fold_diff', msgId: 'long-diff', label: 'Long diff', body: { diff: {
+          oldString: Array.from({ length: 50 }, (_, i) => `${i} before ${'x'.repeat(200)}`).join('\n'),
+          newString: Array.from({ length: 50 }, (_, i) => `${i} after ${'y'.repeat(200)}`).join('\n'),
+        } } });
+      }, { channel: IPC.AGENT_MESSAGE, code });
+      const markdown = page.locator('.agent-msg-fold', { hasText: 'Long Markdown' });
+      const diff = page.locator('.agent-msg-fold', { hasText: 'Long diff' });
+      await page.locator('.agent-view:visible').evaluate(el => { (el as HTMLElement).style.width = '280px'; });
+      const metrics = (el: Element) => ({ height: el.clientHeight, total: el.scrollHeight });
+      const mdBody = markdown.locator('.fold-body-markdown');
+      const diffBody = diff.locator('.fold-body-diff');
+      await expect(mdBody).toBeVisible();
+      await expect(diffBody).toBeVisible();
+      const mdPreview = await mdBody.evaluate(metrics);
+      const diffPreview = await diffBody.evaluate(metrics);
+      const diffGrid = diff.locator('.agent-diff-sbs');
+      expect(await diffGrid.evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(280);
+      for (const panel of await diffGrid.locator('.agent-diff-sbs-panel').all()) {
+        expect(await panel.evaluate(el => {
+          el.scrollLeft = 100;
+          return el.scrollLeft;
+        })).toBe(100);
+      }
+      for (const { card, body, label, preview } of [
+        { card: markdown, body: mdBody, label: 'Markdown', preview: mdPreview },
+        { card: diff, body: diffBody, label: 'diff', preview: diffPreview },
+      ]) {
+        expect(preview.height).toBeLessThan(preview.total);
+        await card.getByRole('button', { name: `Show full ${label}` }).press('Enter');
+        expect((await body.evaluate(metrics)).height).toBeGreaterThan(preview.height);
+        await card.getByRole('button', { name: 'Show preview' }).press('Enter');
+        expect((await body.evaluate(metrics)).height).toBe(preview.height);
+      }
+      await markdown.getByRole('button', { name: 'Copy code block' }).press('Enter');
+      await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(code + '\n');
     });
 
     test('structured outcomes hide success and preserve exceptions through history', async ({ shelfApp: { app, page } }) => {
@@ -495,6 +558,50 @@ test.describe('agent flows via fake provider', () => {
     await expect(page.locator('.agent-msg-queued')).toHaveCount(0);
     await sendAgentPrompt(page, 'text:usable after attachments');
     await expect(page.locator('.agent-messages:visible')).toContainText('usable after attachments');
+  });
+
+  test('shows image-only and file-only inputs while waiting in the queue', async ({ shelfApp: { page } }) => {
+    await setupProject(page);
+    await openAgentTab(page);
+    await sendAgentPrompt(page, 'delay:15000|text:finished');
+    await expect(page.locator('.agent-loading')).toBeVisible();
+    for (const image of [true, false]) {
+      await page.locator('.agent-textarea:visible').evaluate((target, image) => {
+        const transfer = new DataTransfer();
+        if (image) {
+          const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
+          transfer.items.add(new File([bytes], 'queued.png', { type: 'image/png' }));
+        } else {
+          transfer.items.add(new File(['hello'], 'queued.txt', { type: 'text/plain' }));
+        }
+        target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
+      }, image);
+      await expect(page.locator('.agent-attachment-chip')).toHaveCount(1);
+      await sendAgentPrompt(page, '');
+    }
+    const queue = page.locator('.agent-msg-queued');
+    await expect(queue).toHaveCount(2);
+    await expect.soft(queue.nth(0).getByRole('img', { name: 'attachment 1' })).toBeVisible({ timeout: 2000 });
+    await expect.soft(queue.nth(1)).toContainText('queued.txt', { timeout: 2000 });
+  });
+
+  test('keeps message history readable with tall bottom panels', async ({ shelfApp: { page } }) => {
+    await setupProject(page);
+    await openAgentTab(page);
+    const view = page.locator('.agent-view:visible');
+    await view.evaluate(el => { (el as HTMLElement).style.height = '350px'; });
+    const plan = Array.from({ length: 30 }, (_, i) => `Step ${i}`).join('\n');
+    const tasks = Array.from({ length: 20 }, (_, i) => `task:${i}`).join('|');
+    await sendAgentPrompt(page, `text:History remains readable|plan:${plan}|${tasks}`);
+    const tasksPanel = view.locator('.agent-tasks-panel');
+    const planPanel = view.locator('.agent-plan-panel');
+    await expect(tasksPanel).toContainText('bg 19');
+    await expect(planPanel).toContainText('Step 29');
+    expect(await view.locator('.agent-messages').evaluate(el => el.clientHeight)).toBeGreaterThanOrEqual(100);
+    await expect(planPanel.locator('.agent-plan-header')).toBeInViewport();
+    await tasksPanel.getByText('bg 19', { exact: true }).scrollIntoViewIfNeeded();
+    await expect(tasksPanel.getByText('bg 19', { exact: true })).toBeInViewport();
+    await expect(view.locator('.agent-textarea')).toBeInViewport();
   });
 
   test.describe('provider-native permission controls', () => {

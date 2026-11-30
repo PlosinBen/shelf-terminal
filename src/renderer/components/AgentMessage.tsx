@@ -143,6 +143,43 @@ function CopyButton({ target, onCopy }: { target: 'details' | 'output' | 'code' 
   </button>;
 }
 
+function FoldReadingToggle({ expanded, label, onToggle }: { expanded: boolean; label: string; onToggle: () => void }) {
+  return <div className="fold-reading-controls">
+    <button type="button" aria-expanded={expanded} aria-label={label} title={label} onClick={onToggle}>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="m5 6 7 6 7-6m-14 6 7 6 7-6" />
+      </svg>
+    </button>
+  </div>;
+}
+
+function FoldReadingBody({ kind, children }: { kind: 'Markdown' | 'diff'; children: React.ReactNode }) {
+  const [expanded, setExpanded] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (expanded) return;
+    const viewport = viewportRef.current!;
+    const measure = () => setOverflows(viewport.scrollHeight > viewport.clientHeight);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(viewport);
+    observer.observe(contentRef.current!);
+    return () => observer.disconnect();
+  }, [expanded]);
+
+  return <>
+    <div ref={viewportRef} className={`fold-body fold-body-${kind.toLowerCase()} fold-reading-body`}
+      data-preview={!expanded} tabIndex={overflows && !expanded ? 0 : undefined}>
+      <div ref={contentRef} className="fold-reading-content">{children}</div>
+    </div>
+    {(overflows || expanded) && <FoldReadingToggle expanded={expanded}
+      label={expanded ? 'Show preview' : `Show full ${kind}`}
+      onToggle={() => setExpanded(!expanded)} />}
+  </>;
+}
+
 /** Raw output controls are provider-independent. UI choices live for this mount;
  * remounting a failed card reveals its output again (agent-ui#5). */
 function CodeFold({ message, settingMode, nested }: {
@@ -221,13 +258,8 @@ function CodeFold({ message, settingMode, nested }: {
           <pre className="fold-body fold-body-code" data-preview={!fullOutput} tabIndex={fullOutput ? 0 : undefined} aria-label="Output">
             {fullOutput ? output : <span ref={previewRef} style={{ maxHeight: `${limit}lh` }}>{preview.lines.join('\n')}</span>}
           </pre>
-          {(preview.remaining > 0 || wrapsPastPreview || fullOutput) && <div className="fold-reading-controls">
-            <button type="button" aria-expanded={fullOutput} aria-label={toggleLabel} title={toggleLabel} onClick={() => setFullOutput(!fullOutput)}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="m5 6 7 6 7-6m-14 6 7 6 7-6" />
-              </svg>
-            </button>
-          </div>}
+          {(preview.remaining > 0 || wrapsPastPreview || fullOutput) && <FoldReadingToggle expanded={fullOutput}
+            label={toggleLabel} onToggle={() => setFullOutput(!fullOutput)} />}
         </div>}
         {copyStatus && <div className="fold-copy-status" role="status">{copyStatus}</div>}
       </>}
@@ -244,7 +276,7 @@ interface Props {
   nested?: AgentMsg[];
 }
 
-function ReplyMarkdown({ content, streaming }: { content: string; streaming?: boolean }) {
+function MessageMarkdown({ content, streaming }: { content: string; streaming?: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   const [targets, setTargets] = useState<Array<{ wrapper: HTMLElement; code: HTMLElement; block: boolean }>>([]);
   const [failed, setFailed] = useState(false);
@@ -288,6 +320,26 @@ function ReplyMarkdown({ content, streaming }: { content: string; streaming?: bo
   </>;
 }
 
+export function UserMessageContent({ content, inputMessage, images, files }: Pick<
+  Extract<AgentMsg, { type: 'user' }>, 'content' | 'inputMessage' | 'images' | 'files'
+>) {
+  const hasAttachments = !!(images?.length || files?.length);
+  return <>
+    <AgentInputSourceHeader source={inputMessage?.source} />
+    {content && <div className="agent-msg-content">{content}</div>}
+    {hasAttachments && (
+      <div className="agent-msg-attachments">
+        {images?.map((url, i) => (
+          <img key={`img-${i}`} src={url} className="agent-msg-image" alt={`attachment ${i + 1}`} />
+        ))}
+        {files?.map((file) => (
+          <span key={file.path} className="agent-msg-file-chip" title={file.path}>{file.displayPath}</span>
+        ))}
+      </div>
+    )}
+  </>;
+}
+
 export function AgentMessage({ message, cwd: _cwd, nested }: Props) {
   const [userToggled, setUserToggled] = useState<boolean | null>(null);
   const agentDisplay = useContext(AgentDisplayContext);
@@ -296,17 +348,11 @@ export function AgentMessage({ message, cwd: _cwd, nested }: Props) {
     return agentDisplay[key] ?? DEFAULT_AGENT_DISPLAY[key];
   };
 
-  // Markdown for the `fold_markdown` body — same constraint.
-  const foldMdContent = message.type === 'fold_markdown' && message.body
-    ? message.body.content
-    : '';
-  const foldMdHtml = useMemo(() => renderMarkdown(foldMdContent), [foldMdContent]);
-
   switch (message.type) {
     case 'reply':
       return (
         <div className="agent-msg agent-msg-reply">
-          <ReplyMarkdown content={message.content} streaming={message.streaming} />
+          <MessageMarkdown content={message.content} streaming={message.streaming} />
           {message.streaming === true && <span className="agent-cursor" />}
           {message.exitInterrupted && <div className="agent-msg-system">{AGENT_EXIT_INTERRUPTED_LABEL}</div>}
         </div>
@@ -393,10 +439,9 @@ export function AgentMessage({ message, cwd: _cwd, nested }: Props) {
             <div className="fold-error-banner">{message.errorMessage}</div>
           )}
           {isExpanded && message.body && (
-            <div
-              className="fold-body fold-body-markdown agent-markdown"
-              dangerouslySetInnerHTML={{ __html: foldMdHtml }}
-            />
+            <FoldReadingBody kind="Markdown">
+              <MessageMarkdown content={message.body.content} />
+            </FoldReadingBody>
           )}
         </div>
       );
@@ -425,7 +470,7 @@ export function AgentMessage({ message, cwd: _cwd, nested }: Props) {
           {isExpanded && !hasError && message.body?.diff && (() => {
             const diff = message.body.diff;
             return (
-              <div className="fold-body fold-body-diff">
+              <FoldReadingBody kind="diff">
                 {'hunks' in diff ? diff.hunks.map((hunk, index) => (
                   <div className="agent-diff-hunk" key={index}>
                     <div className="agent-diff-hunk-range">
@@ -434,7 +479,7 @@ export function AgentMessage({ message, cwd: _cwd, nested }: Props) {
                     <SideBySideDiff rows={alignLineDiff(hunk.oldLines, hunk.newLines)} oldStart={hunk.oldStart} newStart={hunk.newStart} />
                   </div>
                 )) : <SideBySideDiff rows={alignLineDiff(diff.oldString.split('\n'), diff.newString.split('\n'))} />}
-              </div>
+              </FoldReadingBody>
             );
           })()}
         </div>
@@ -442,21 +487,9 @@ export function AgentMessage({ message, cwd: _cwd, nested }: Props) {
     }
 
     case 'user': {
-      const hasAttachments = (message.images?.length ?? 0) > 0 || (message.files?.length ?? 0) > 0;
       return (
         <div className="agent-msg agent-msg-user">
-          <AgentInputSourceHeader source={message.inputMessage?.source} />
-          {message.content && <div className="agent-msg-content">{message.content}</div>}
-          {hasAttachments && (
-            <div className="agent-msg-attachments">
-              {message.images?.map((url, i) => (
-                <img key={`img-${i}`} src={url} className="agent-msg-image" alt={`attachment ${i + 1}`} />
-              ))}
-              {message.files?.map((f) => (
-                <span key={f.path} className="agent-msg-file-chip" title={f.path}>{f.displayPath}</span>
-              ))}
-            </div>
-          )}
+          <UserMessageContent {...message} />
         </div>
       );
     }
