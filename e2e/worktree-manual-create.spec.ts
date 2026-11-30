@@ -163,6 +163,10 @@ test.describe('user-initiated worktree create', () => {
         ...(title.includes('worktree auth') ? { [FAKE_TEST_ENV.WORKTREE_AUTH]: COPILOT_PROVIDER, [FAKE_TEST_ENV.LOGIN_SUCCESS]: '1' } : {}),
         ...(title.includes('unavailable preferences clear') ? { [FAKE_TEST_ENV.WORKTREE_AUTH]: COPILOT_PROVIDER } : {}),
         ...(title.includes('retired worker preference') ? { [FAKE_TEST_ENV.RETIRED_MODEL_CWD]: '-feature-retired' } : {}),
+        ...(title.includes('worker capabilities timeout') ? {
+          [FAKE_TEST_ENV.WORKER_CAPS_ATTEMPTS]: path.join(userDataDir, 'worker-caps-attempts'),
+          [FAKE_TEST_ENV.WORKER_CAPS_TIMEOUT]: title.includes('twice') ? '2' : '1',
+        } : {}),
         ...(title.includes('confirmed only after child sign-in') ? {
           [FAKE_TEST_ENV.WORKTREE_AUTH]: COPILOT_PROVIDER, [FAKE_TEST_ENV.LOGIN_SUCCESS]: '1',
         } : {}),
@@ -1181,6 +1185,63 @@ test.describe('user-initiated worktree create', () => {
     expect(childView).toMatchObject({ pendingWorktreePrefs: { model: FAKE_WORKTREE_MODEL.PRO, effort: 'max' }, appPreferenceKeys: ['model'] });
     expect(childView.workerFallback).toBeUndefined();
   });
+
+  for (const twice of [false, true]) {
+    test(`delegated worker capabilities timeout ${twice ? 'twice reports once' : 'retries and delivers once'}`, async () => {
+      test.setTimeout(95_000);
+      if (twice) {
+        await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click({ button: 'right' });
+        await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
+        const settings = page.locator('.project-edit-panel');
+        await settings.getByLabel('Allow Autopilot to create worktrees').check();
+        await settings.locator('.project-edit-footer .conn-btn-next').click();
+        await expect(settings).not.toBeVisible();
+      }
+      await openAgentTab(page);
+      if (twice) {
+        await sendAgentPrompt(page, 'apptool:autopilot.create:' + JSON.stringify({
+          branch: 'feature/init-timeout', content: 'Read this note', notes: ['.agent/features/demo.md'],
+        }));
+      } else {
+        await sendAgentPrompt(page, `worktree_create:feature/init-timeout demo.md ${CLAUDE_PROVIDER}`);
+        await page.locator(NEW_WORKTREE_DIALOG).getByRole('button', { name: 'Create', exact: true }).click();
+      }
+      const relation = () => page.evaluate(async () => (await window.shelfApi.delegation.current())[0]);
+      await expect.poll(async () => (await relation())?.autopilot?.waiting, { timeout: 12_000 }).toBe(true);
+      const attempts = () => {
+        const file = path.join(userDataDir, 'worker-caps-attempts');
+        return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').length : 0;
+      };
+      await expect.poll(attempts).toBe(1);
+      const original = await relation();
+      await expect.poll(attempts, { timeout: 40_000 }).toBe(2);
+      expect((await relation()).autopilot?.reports).toHaveLength(0);
+      if (twice) {
+        const createReply = page.locator('.agent-msg-reply:visible').filter({ hasText: 'apptool autopilot.create' });
+        await expect(createReply).toContainText('getCapabilities timed out', { timeout: 38_000 });
+        await expect(createReply).not.toContainText('Agent did not become ready');
+      }
+      await page.locator('.sidebar-item.worktree-child', { hasText: 'init-timeout' }).click();
+      const firstTask = page.locator('.agent-msg-reply:visible').filter({ hasText: '.agent/features/demo.md' });
+      if (twice) {
+        const overlay = page.locator('.agent-conn-overlay');
+        await expect(overlay).toContainText('getCapabilities timed out');
+        expect(await relation()).toMatchObject({
+          id: original.id, spike: { agentViewId: original.spike.agentViewId },
+          autopilot: { waiting: true, ended: false, reports: [expect.objectContaining({ summary: expect.stringContaining('getCapabilities timed out') })] },
+        });
+        await expect(firstTask).toHaveCount(0);
+        expect(attempts()).toBe(2);
+        await overlay.getByRole('button', { name: 'Retry', exact: true }).click();
+      }
+      await expect(firstTask).toHaveCount(1);
+      expect(await relation()).toMatchObject({
+        id: original.id, spike: { agentViewId: original.spike.agentViewId, tabId: original.spike.tabId },
+        autopilot: { waiting: false, ended: false, reports: twice ? [expect.any(Object)] : [] },
+      });
+      expect(attempts()).toBe(twice ? 3 : 2);
+    });
+  }
 
   test('delegated initialization retry keeps the worker, deduplicates its report and resumes its first task', async () => {
     await openAgentTab(page);
