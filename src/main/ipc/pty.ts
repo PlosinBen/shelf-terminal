@@ -2,7 +2,7 @@ import { ipcMain } from 'electron';
 import { TERMINAL_STARTUP_LOG_TAG } from '../terminal-init-session';
 import { log } from '@shared/logger';
 import { IPC } from '@shared/ipc-channels';
-import { spawnPty, writePty, resizePty, killPty, setMuted } from '../pty-manager';
+import { trackPtySize, spawnPty, writePty, resizePty, killPty, setMuted } from '../pty-manager';
 import { getMainWindow } from '../app-state';
 import { resolveProjectEnv } from '../project-env';
 import type { PtySpawnPayload, PtyInputPayload, PtyResizePayload, PtyKillPayload } from '@shared/types';
@@ -21,6 +21,7 @@ export function registerPtyHandlers(): void {
     trace(stage);
     const mainWindow = getMainWindow();
     if (mainWindow) {
+      const stopTrackingSize = trackPtySize(payload.tabId, payload.size);
       try {
         trace('environment:start');
         // Resolve canonical project env in MAIN instead of trusting a renderer payload.
@@ -48,6 +49,7 @@ export function registerPtyHandlers(): void {
         );
         trace('spawn:returned');
       } catch (error) {
+        stopTrackingSize();
         // Exec errors can contain full commands/env; record only the failed boundary.
         log.error(TERMINAL_STARTUP_LOG_TAG, `${context} stage=${stage} failed elapsedMs=${Date.now() - started}`);
         throw error;

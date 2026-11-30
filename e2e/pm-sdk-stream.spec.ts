@@ -1,4 +1,5 @@
-import { test, expect, stubNativeConfirmation } from './helpers';
+import { test, expect, selectTheme, stubNativeConfirmation } from './helpers';
+import { contrastThemes, expectContrast } from './theme-contrast';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import fs from 'node:fs';
@@ -120,4 +121,19 @@ test('PM SDK stop closes streaming without saving an empty or partial success', 
   expect((await page.evaluate(() => window.shelfApi.pm.history())).map(m => m.role)).toEqual(['user']);
   await expect(page.locator('.pm-error')).toHaveCount(0);
   await expect(page.locator('.pm-msg-assistant')).toHaveCount(0);
+});
+
+test('PM result and error meet theme contrast thresholds', async ({ shelfApp: { page } }) => {
+  await configure(page);
+  await page.evaluate(() => window.shelfApi.pm.send('inspect'));
+  await expect(page.locator('.pm-messages')).toContainText('PM fixture finished');
+  await page.evaluate(() => window.shelfApi.pm.send('reject'));
+  for (const theme of contrastThemes) {
+    await selectTheme(page, theme);
+    await expectContrast(page.locator('.pm-error'), theme);
+    const done = page.locator('.pm-tool-call-done').first();
+    await expectContrast(done, theme);
+    await done.hover();
+    await expectContrast(done, theme);
+  }
 });

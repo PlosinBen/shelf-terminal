@@ -1,4 +1,5 @@
-import { test, expect, stubLocalFonts } from './helpers';
+import { test, expect, selectTheme, stubLocalFonts } from './helpers';
+import { contrastThemes, expectContrast } from './theme-contrast';
 
 test.use({ homeProjectDirectories: false });
 
@@ -311,4 +312,22 @@ test('Switching OpenAI → Ollama → OpenAI hides refresh button on non-dynamic
   await expect(refreshBtn).toHaveCount(0);
 
   await page.keyboard.press('Escape');
+});
+
+test('PM Away controls meet theme contrast thresholds', async ({ shelfApp: { page } }) => {
+  await enablePmActive(page);
+  const toggle = page.locator('.pm-away-toggle');
+  const footer = page.locator('.right-tab-btn.pm-away');
+  const label = page.locator('.away-mode-overlay span');
+  for (const theme of contrastThemes) {
+    await selectTheme(page, theme);
+    await expectContrast(toggle, theme);
+    await toggle.hover();
+    await expectContrast(toggle, theme);
+    await toggle.click();
+    await expectContrast(toggle, theme);
+    await expectContrast(footer, theme);
+    await expectContrast(label, theme);
+    await toggle.click();
+  }
 });

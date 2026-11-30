@@ -12,7 +12,10 @@ vi.mock('electron', () => ({ ipcMain: {
   handle: (channel: string, handler: (event: unknown, payload: PtySpawnPayload) => Promise<void>) => h.handlers.set(channel, handler),
   on: vi.fn(),
 } }));
-vi.mock('../pty-manager', () => ({ spawnPty: h.spawn, writePty: vi.fn(), resizePty: vi.fn(), killPty: vi.fn(), setMuted: vi.fn() }));
+vi.mock('../pty-manager', () => ({
+  trackPtySize: () => vi.fn(),
+  spawnPty: h.spawn, writePty: vi.fn(), resizePty: vi.fn(), killPty: vi.fn(), setMuted: vi.fn(),
+}));
 vi.mock('../app-state', () => ({ getMainWindow: () => ({}) }));
 vi.mock('../project-env', () => ({ resolveProjectEnv: () => ({ SECRET: 'private-env' }) }));
 vi.mock('../connector', () => ({ createConnector: () => ({}) }));

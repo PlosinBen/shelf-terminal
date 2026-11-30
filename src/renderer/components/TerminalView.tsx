@@ -140,10 +140,7 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
       });
     }
 
-    // Fit after open
-    requestAnimationFrame(() => {
-      fitAddon.fit();
-    });
+    if (visibleRef.current) fitAddon.fit();
 
     // Terminal input → pty
     const onDataDispose = term.onData((data) => {
@@ -168,7 +165,10 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
 
     // Subscribe before spawn so even a local NativeRunner cannot publish its
     // ready phase before TerminalView is listening.
-    void window.shelfApi.pty.spawn(projectId, tabId, cwd, connection, initScript, tabCmd);
+    void window.shelfApi.pty.spawn({
+      projectId, tabId, cwd, connection, initScript, tabCmd,
+      size: { cols: term.cols, rows: term.rows },
+    });
 
     // Resize handling
     const onResizeDispose = term.onResize(({ cols, rows }) => {
