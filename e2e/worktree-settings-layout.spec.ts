@@ -2,9 +2,54 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { WORKTREE_STARTUP_MESSAGE } from '../src/shared/autopilot';
 import { IPC } from '../src/shared/ipc-channels';
+import { ANTIGRAVITY_PROVIDER, visibleAgentProviderEntries } from '../src/shared/agent-providers';
 import { test, expect } from './helpers';
 
 test.use({ homeProjectDirectories: false });
+
+test('Worktree settings show all product providers and save Antigravity preferences', async ({ shelfApp: { page, userDataDir } }) => {
+  await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
+  const panel = page.locator('.settings-panel');
+  const openWorktreeSettings = async () => {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await panel.getByRole('button', { name: 'Worktree', exact: true }).click();
+  };
+  await openWorktreeSettings();
+  const table = panel.getByRole('table', { name: 'New Autopilot worker defaults' });
+  // The Electron test build enables Vite's internal provider visibility.
+  const providers = visibleAgentProviderEntries(true);
+  await expect(table.getByRole('rowheader')).toHaveCount(providers.length);
+  for (const [, { label }] of providers) {
+    await expect(table.getByRole('rowheader', { name: label, exact: true })).toBeVisible();
+  }
+  const row = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'Antigravity', exact: true }) });
+  await expect(row).toContainText('Interactive only. Autopilot cannot apply these defaults.');
+  const model = row.getByRole('textbox', { name: 'Antigravity worker model' });
+  const effort = row.getByRole('textbox', { name: 'Antigravity worker effort' });
+  const codexModel = table.getByRole('textbox', { name: 'Codex worker model' });
+  await model.fill('antigravity-model');
+  await effort.fill('high');
+  await codexModel.fill('codex-model');
+  await panel.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(panel).toBeHidden();
+
+  const persisted = JSON.parse(await readFile(join(userDataDir, 'settings.json'), 'utf8'));
+  expect(persisted.workerDefaults).toMatchObject({
+    [ANTIGRAVITY_PROVIDER]: { model: 'antigravity-model', effort: 'high' },
+    codex: { model: 'codex-model' },
+  });
+
+  await openWorktreeSettings();
+  await expect(model).toHaveValue('antigravity-model');
+  await expect(effort).toHaveValue('high');
+  await expect(codexModel).toHaveValue('codex-model');
+  await model.fill('discard-model');
+  await effort.clear();
+  await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await openWorktreeSettings();
+  await expect(model).toHaveValue('antigravity-model');
+  await expect(effort).toHaveValue('high');
+});
 
 test('Worktree settings use themed controls and fit at normal and narrow widths', async ({ shelfApp: { page } }, testInfo) => {
   await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
