@@ -178,15 +178,29 @@ test.describe('abandon worktree gate', () => {
     git(feature, ['commit', '-m', 'ignore notes']);
     const rel = '.agent/features/discard.md';
     writeFeatureNote(feature, rel, 'abandoned work');
+    for (let i = 0; i < 20; i++) {
+      writeFeatureNote(feature, `.agent/features/note-${i}.md`, 'abandoned work');
+    }
+    await page.setViewportSize({ width: 420, height: 380 });
     await openCloseMenu(page, 'Abandon');
     const popup = page.locator('.worktree-dialog');
-    await popup.getByRole('button', { name: 'Abandon', exact: true }).click();
-    await expect(popup.getByLabel('Discard the listed feature notes')).toBeVisible();
+    const abandon = popup.getByRole('button', { name: 'Abandon', exact: true });
+    const discard = popup.getByLabel('Discard the listed feature notes');
+    await abandon.press('Enter');
+    await expect(discard).toBeInViewport({ ratio: 1 });
+    await expect(discard).toBeFocused();
+    await expect(discard).not.toBeChecked();
+    await expect(abandon).toBeDisabled();
     await expect(popup).toContainText(rel);
     expect(fs.existsSync(feature)).toBe(true);
     expect(fs.existsSync(path.join(base, rel))).toBe(false);
-    await popup.getByLabel('Discard the listed feature notes').check();
-    await popup.getByRole('button', { name: 'Abandon', exact: true }).click();
+    await page.keyboard.press('Space');
+    await expect(discard).toBeChecked();
+    await page.keyboard.press('Tab');
+    await expect(popup.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(abandon).toBeFocused();
+    await page.keyboard.press('Enter');
     await expect(popup).not.toBeVisible({ timeout: 8_000 });
     expect(fs.existsSync(feature)).toBe(false);
     expect(fs.existsSync(path.join(base, rel))).toBe(false);
@@ -271,6 +285,7 @@ test.describe('abandon worktree gate', () => {
     writeFeatureNote(feature, second, 'second');
     await popup.getByRole('button', { name: 'Abandon', exact: true }).click();
     await expect(popup).toContainText(second);
+    await expect(popup.getByLabel('Discard the listed feature notes')).toBeFocused();
     await expect(popup.getByLabel('Discard the listed feature notes')).not.toBeChecked();
     await popup.getByLabel('Discard the listed feature notes').check();
     await popup.getByRole('button', { name: 'Abandon', exact: true }).click();

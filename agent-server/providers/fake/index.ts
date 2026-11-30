@@ -2,7 +2,7 @@ import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
 import { runBridgeTool } from '../../app-tool-tools';
 import { assertCopilotSkillInput } from '../copilot/skill-invocation';
 import { AgentInitializationError, AgentInitRecoveryKind, savedPrefRecovery } from '@shared/agent-init-recovery';
-import { existsSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { inputPromptForDispatch } from '../../input-prompt';
 import { CONFIG_EDIT_KEYS, formatConfigAck } from '@shared/config-ack';
@@ -1093,6 +1093,12 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
       // 'ready'. Same scoping as CAPS_FAIL (that spec's own app instance).
       const capsDelay = Number(process.env[FAKE_TEST_ENV.CAPS_DELAY]);
       if (Number.isFinite(capsDelay) && capsDelay > 0) await sleep(capsDelay);
+      const workerAttempts = process.env[FAKE_TEST_ENV.WORKER_CAPS_ATTEMPTS];
+      if (workerAttempts && _cwd.endsWith('-feature-init-timeout')) {
+        appendFileSync(workerAttempts, 'probe\n');
+        const attempts = readFileSync(workerAttempts, 'utf8').trim().split('\n').length;
+        if (attempts <= Number(process.env[FAKE_TEST_ENV.WORKER_CAPS_TIMEOUT])) await sleep(32_000);
+      }
       const childAuthCwd = process.env[FAKE_TEST_ENV.WORKTREE_CHILD_AUTH];
       if (!worktreeAuthenticated && childAuthCwd && _cwd.endsWith(childAuthCwd)) worktreeAuthRequired = true;
       const retiredCwd = process.env[FAKE_TEST_ENV.RETIRED_MODEL_CWD];

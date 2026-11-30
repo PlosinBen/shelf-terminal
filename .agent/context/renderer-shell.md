@@ -13,7 +13,7 @@ related:
 
 **Decision:** PM、Notes、Skills、MCP、Backup 與 Dev Tools 都以 `RightPanel` 作為外框。Shell 固定使用 `<aside>` root，負責 resize handle、header wrapper、共用 × 與 accessible name、component-local width state 與 drag cleanup。Feature panel 提供穩定 root class、accessible label、header 內容、body 及 `onRequestClose`，並擁有自己的離開流程。
 
-Width policy 由 `RightPanel` 的 `RIGHT_PANEL_WIDTH` 定義。六個面板初始寬度統一為 400px，拖曳範圍是 280–700px。切換時，新開啟的面板由 400px 開始。Panel 關閉會 unmount，再開時回到 400px。寬度只存在面板本身的 state。
+六個面板的偏好寬度由 `RightPanel` 管理，預設為 400px，拖曳可設定 280–700px。切換或關閉後再開會重新使用預設值。CSS flex 以左側欄佔位後的主區寬度分配空間，為 Terminal 區保留 120px 或主區的一半（取較小者）。空間不足時，開啟的右側面板按偏好寬度縮小，顯示寬度可以低於 280px。視窗縮放只影響顯示寬度。拖曳以當時的顯示寬度為起點，從已受限的起點向外拖曳會保留原偏好。
 
 **Reason:** 共用 shell 讓六個 panel 使用同一套外框、resize、關閉按鈕與 cleanup。各 panel 自行提供 title、Back 與功能按鈕。
 

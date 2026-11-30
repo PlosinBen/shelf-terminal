@@ -28,6 +28,7 @@ interface Report extends ReportSummary { content: string; sequence: number }
 interface Autopilot {
   activeWork?: { workId: string; msgId: string };
   firstTask?: string; dispatching?: Promise<void>; ended: boolean; workIds: Set<string>; reports: Report[]; noticeError?: string; initError?: string;
+  initializationRetried?: boolean;
 }
 interface Entry extends Omit<DelegationSnapshot, 'resultState' | 'autopilot'> {
   result: ResultSlot | null; pilot?: Autopilot; latestMessageId?: string;
@@ -238,6 +239,18 @@ export function createDelegationService(deps: DelegationDeps) {
       entries.set(id, { id, main, spike, intervening: false, progress: '', delivery: null, result: null,
         pilot: { ended: false, workIds: new Set(workIds), reports: [] } });
       deps.changed();
+    },
+    claimInitializationRetry(view: AgentViewRef) {
+      const entry = incoming(view);
+      if (!entry?.pilot?.firstTask || entry.intervening || entry.pilot.initializationRetried
+        || deps.closing?.(view)) return false;
+      const worker = deps.views().find(v => sameAgentView(v, view));
+      if (!worker?.worktree || worker.available || worker.running || worker.initError) return false;
+      entry.pilot.initializationRetried = true;
+      return true;
+    },
+    initializationRetried(view: AgentViewRef) {
+      return incoming(view)?.pilot?.initializationRetried === true;
     },
     initFailure(view: AgentViewRef, error: string) {
       const entry = incoming(view);

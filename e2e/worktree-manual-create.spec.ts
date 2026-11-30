@@ -163,6 +163,11 @@ test.describe('user-initiated worktree create', () => {
         ...(title.includes('worktree auth') ? { [FAKE_TEST_ENV.WORKTREE_AUTH]: COPILOT_PROVIDER, [FAKE_TEST_ENV.LOGIN_SUCCESS]: '1' } : {}),
         ...(title.includes('unavailable preferences clear') ? { [FAKE_TEST_ENV.WORKTREE_AUTH]: COPILOT_PROVIDER } : {}),
         ...(title.includes('retired worker preference') ? { [FAKE_TEST_ENV.RETIRED_MODEL_CWD]: '-feature-retired' } : {}),
+        ...(title.includes('worker capabilities timeout') ? {
+          [FAKE_TEST_ENV.WORKER_CAPS_ATTEMPTS]: path.join(userDataDir, 'worker-caps-attempts'),
+          [FAKE_TEST_ENV.WORKER_CAPS_TIMEOUT]: title.includes('twice') ? '2' : '1',
+          ...(title.includes('manual Retry takes precedence') ? { LOG_LEVEL: 'debug' } : {}),
+        } : {}),
         ...(title.includes('confirmed only after child sign-in') ? {
           [FAKE_TEST_ENV.WORKTREE_AUTH]: COPILOT_PROVIDER, [FAKE_TEST_ENV.LOGIN_SUCCESS]: '1',
         } : {}),
@@ -379,6 +384,46 @@ test.describe('user-initiated worktree create', () => {
       await expect(details).not.toHaveAttribute('open');
     }
     expect(await dialog.evaluate(el => el.getBoundingClientRect().width)).toBeLessThanOrEqual(350);
+  });
+
+  test('collapsed options expose validation and can be reopened from the keyboard', async () => {
+    await openAgentTab(page);
+    await sendAgentPrompt(page, `worktree_create:feature/invalid-options demo.md ${CLAUDE_PROVIDER}`);
+    const dialog = page.locator(NEW_WORKTREE_DIALOG);
+    const create = dialog.getByRole('button', { name: 'Create', exact: true });
+    await expect(create).toBeEnabled();
+    await page.setViewportSize({ width: 400, height: 400 });
+
+    for (const option of [
+      { title: 'Autopilot task and permissions', field: 'Target branch', reason: 'Enter the authorized target branch.' },
+      { title: 'Agent startup message', field: 'Startup message', reason: 'Enter a startup message or turn off automatic sending.' },
+    ]) {
+      const summary = dialog.locator('summary', { hasText: option.title });
+      await summary.click();
+      if (option.field === 'Target branch') {
+        await dialog.getByRole('checkbox', { name: 'Fast-forward merge' }).check();
+      }
+      const field = dialog.getByRole('textbox', { name: option.field, exact: true });
+      const previous = await field.inputValue();
+      await field.fill(' ');
+      await summary.press('Space');
+      await expect(summary.locator('..')).not.toHaveAttribute('open');
+      await expect(create).toBeDisabled();
+      await dialog.locator('.worktree-input').press('Enter');
+      expect(fs.existsSync(`${repo}-feature-invalid-options`)).toBe(false);
+
+      const feedback = dialog.getByText(option.reason, { exact: true });
+      await expect(feedback).toBeInViewport({ ratio: 1 });
+      const review = dialog.getByRole('button', { name: `Review ${option.title}` });
+      await dialog.getByRole('button', { name: 'Cancel', exact: true }).focus();
+      await page.keyboard.press('Shift+Tab');
+      await expect(review).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(summary).toBeFocused();
+      await expect(field).toBeVisible();
+      await field.fill(previous || 'main');
+      await expect(create).toBeEnabled();
+    }
   });
 
   test('picker lists all notes with status; selecting one migrates it and auto-connects', async () => {
@@ -1181,6 +1226,85 @@ test.describe('user-initiated worktree create', () => {
     expect(childView).toMatchObject({ pendingWorktreePrefs: { model: FAKE_WORKTREE_MODEL.PRO, effort: 'max' }, appPreferenceKeys: ['model'] });
     expect(childView.workerFallback).toBeUndefined();
   });
+
+  for (const scenario of ['retries and delivers once', 'twice reports once', 'manual Retry takes precedence']) {
+    test(`delegated worker capabilities timeout ${scenario}`, async () => {
+      test.setTimeout(95_000);
+      const twice = scenario === 'twice reports once';
+      const manual = scenario === 'manual Retry takes precedence';
+      if (twice) {
+        await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click({ button: 'right' });
+        await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
+        const settings = page.locator('.project-edit-panel');
+        await settings.getByLabel('Allow Autopilot to create worktrees').check();
+        await settings.locator('.project-edit-footer .conn-btn-next').click();
+        await expect(settings).not.toBeVisible();
+      }
+      await openAgentTab(page);
+      if (twice) {
+        await sendAgentPrompt(page, 'apptool:autopilot.create:' + JSON.stringify({
+          branch: 'feature/init-timeout', content: 'Read this note', notes: ['.agent/features/demo.md'],
+        }));
+      } else {
+        await sendAgentPrompt(page, `worktree_create:feature/init-timeout demo.md ${CLAUDE_PROVIDER}`);
+        await page.locator(NEW_WORKTREE_DIALOG).getByRole('button', { name: 'Create', exact: true }).click();
+      }
+      const relation = () => page.evaluate(async () => (await window.shelfApi.delegation.current())[0]);
+      await expect.poll(async () => (await relation())?.autopilot?.waiting, { timeout: 12_000 }).toBe(true);
+      const attempts = () => {
+        const file = path.join(userDataDir, 'worker-caps-attempts');
+        return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').length : 0;
+      };
+      await expect.poll(attempts).toBe(1);
+      const original = await relation();
+      if (manual) {
+        const worker = page.locator('.autopilot-worker:visible', { hasText: 'feature/init-timeout' });
+        await expect(worker.getByRole('button', { name: 'Intervene', exact: true })).toBeDisabled();
+        expect(await page.evaluate(({ id, action }) => window.shelfApi.delegation.action({ id, action }),
+          { id: original.id, action: DELEGATION.ACTION.INTERVENE })).toMatchObject({
+          ok: false, error: expect.stringContaining('Child is not under active control'),
+        });
+        // During the starting overlay there is no Retry button. Send the same
+        // init request as the manual Retry UI to exercise the main-side race.
+        expect(await page.evaluate(async ({ spike }) => {
+          const project = (await window.shelfApi.project.getAll()).find(p => p.id === spike.projectId)!;
+          return window.shelfApi.agent.init(spike.tabId, project.cwd, project.connection, spike.provider,
+            spike.agentViewId, { projectId: project.id, retry: true });
+        }, original)).toBe(true);
+      }
+      await expect.poll(attempts, { timeout: 40_000 }).toBe(2);
+      expect((await relation()).autopilot?.reports).toHaveLength(0);
+      if (twice) {
+        const createReply = page.locator('.agent-msg-reply:visible').filter({ hasText: 'apptool autopilot.create' });
+        await expect(createReply).toContainText('getCapabilities timed out', { timeout: 38_000 });
+        await expect(createReply).not.toContainText('Agent did not become ready');
+      }
+      await page.locator('.sidebar-item.worktree-child', { hasText: 'init-timeout' }).click();
+      const firstTask = page.locator('.agent-msg-reply:visible').filter({ hasText: '.agent/features/demo.md' });
+      if (twice) {
+        const overlay = page.locator('.agent-conn-overlay');
+        await expect(overlay).toContainText('getCapabilities timed out');
+        expect(await relation()).toMatchObject({
+          id: original.id, spike: { agentViewId: original.spike.agentViewId },
+          autopilot: { waiting: true, ended: false, reports: [expect.objectContaining({ summary: expect.stringContaining('getCapabilities timed out') })] },
+        });
+        await expect(firstTask).toHaveCount(0);
+        expect(attempts()).toBe(2);
+        await overlay.getByRole('button', { name: 'Retry', exact: true }).click();
+      }
+      await expect(firstTask).toHaveCount(1);
+      if (manual) {
+        const retiredError = `ignored stale init error tabId=${original.spike.tabId} sessionId=${original.spike.agentViewId}`;
+        await expect.poll(() => readLogText(userDataDir).includes(retiredError), { timeout: 38_000 }).toBe(true);
+        await expect(firstTask).toHaveCount(1);
+      }
+      expect(await relation()).toMatchObject({
+        id: original.id, spike: { agentViewId: original.spike.agentViewId, tabId: original.spike.tabId },
+        autopilot: { waiting: false, ended: false, reports: twice ? [expect.any(Object)] : [] },
+      });
+      expect(attempts()).toBe(twice ? 3 : 2);
+    });
+  }
 
   test('delegated initialization retry keeps the worker, deduplicates its report and resumes its first task', async () => {
     await openAgentTab(page);

@@ -33,6 +33,7 @@ export function RightPanel({
   ...rest
 }: RightPanelProps) {
   const [width, setWidth] = useState<number>(RIGHT_PANEL_WIDTH.initial);
+  const panelRef = useRef<HTMLElement>(null);
   const dragCleanupRef = useRef<(() => void) | null>(null);
 
   const endDrag = useCallback(() => {
@@ -42,19 +43,24 @@ export function RightPanel({
   useEffect(() => endDrag, [endDrag]);
 
   const onDragStart = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || !panelRef.current) return;
     event.preventDefault();
     endDrag();
 
     const startX = event.clientX;
-    const startWidth = width;
+    const startWidth = panelRef.current.getBoundingClientRect().width;
     const previousCursor = document.body.style.cursor;
     const previousUserSelect = document.body.style.userSelect;
     let cleanedUp = false;
 
     const onMove = (moveEvent: MouseEvent) => {
       const delta = startX - moveEvent.clientX;
-      setWidth(clampWidth(startWidth + delta));
+      const nextWidth = clampWidth(startWidth + delta);
+      if (delta === 0 || (startWidth < width && nextWidth >= startWidth)) {
+        setWidth(width);
+        return;
+      }
+      setWidth(nextWidth);
     };
 
     const cleanup = () => {
@@ -80,7 +86,7 @@ export function RightPanel({
   const closeLabel = `Close ${rest['aria-label']}`;
 
   return (
-    <aside {...rest} className={rootClassName} style={{ width }}>
+    <aside {...rest} ref={panelRef} className={rootClassName} style={{ width }}>
       <div className="right-panel-resize-handle" onMouseDown={onDragStart} />
       <div className="right-panel-header">
         <div className="right-panel-header-content">{header}</div>

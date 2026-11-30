@@ -194,6 +194,8 @@ The scan-error popover opens beside its warning on hover, keyboard focus or clic
 
 **Reason:** Abandon authorizes discarding a child environment, not writing files into the parent or reintroducing abandoned work there. Explicit discard consent protects ignored notes without making parent filename collisions a prerequisite for abandoning. A failed removal leaves notes in the child instead of partially moving them elsewhere.
 
+When the note list first appears or changes during approval, the dialog focuses the unchecked discard control and scrolls it into view so it stays reachable even when the list exceeds the viewport.
+
 **Do not change casually because:** Confirmation covers listed paths, not a content snapshot or an external-writer lock. Notes created after the final scan and ignored files outside the configured direct-markdown scope are not separately protected. Do not add force removal or automatic parent writes to bypass Git errors.
 
 ## worktree#23 — Direct merge returns the Git result and preserves the child environment  ·  [Decision]
