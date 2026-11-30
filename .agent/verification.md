@@ -27,6 +27,8 @@ title: Shelf — 驗證能力與執行入口
 
 `npm run test:e2e -- e2e/notes.spec.ts e2e/skills.spec.ts e2e/right-panel-resize.spec.ts` 在 Electron 驗證 Notes 與 Skills 離開時保存最後一字、刪除空白筆記，以及與其他面板並排與獨立關閉。測試延遲 IPC 回覆、注入 Notes 寫入錯誤與 Skills 遺失回覆，並使用 Skills frontmatter 驗證失敗，核對草稿保留、重試、rename、最終磁碟內容與請求次數。
 
+同一組 Electron specs 核對六個面板初始寬度皆為 400px、實際滑鼠拖曳後關閉再開回到 400px，以及 Notes → Skills → MCP 切換時目的面板的寬度。`skills.spec.ts` 操作 400px 下的工具列並檢查水平溢出。`mcp.spec.ts` 驗證 400px 下表單無水平溢出，且可新增、編輯、驗證及取消。
+
 `npm run test:e2e -- e2e/agent-picker.spec.ts` 使用 Electron 和 fake provider 驗證單選題切換既有選項與自填答案的兩種操作順序。案例同時確認畫面勾選狀態與 provider 收到的答案，也覆蓋多選附加自填與純輸入送出。
 
 `e2e/sidebar-resize.spec.ts` 從 Electron 的專案連線入口開啟兩個預設 Terminal。測試在拖曳側欄前後讀取 xterm 的 cols/rows，涵蓋前景掛載、背景分頁保留尺寸及切到前景後重新 fit。在 POSIX 主機以 `stty size` 核對本機 PTY 的尺寸。

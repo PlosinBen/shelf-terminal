@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
 import { useStore, closeRightSidebar } from '../store';
-import { RightPanel, RIGHT_PANEL_WIDTH } from './RightPanel';
+import { RightPanel } from './RightPanel';
 
 // ── Tool definitions ──
 
@@ -239,7 +239,6 @@ export function DevToolsPanel() {
     <RightPanel
       className="devtools-panel"
       aria-label="Dev Tools"
-      defaultWidth={RIGHT_PANEL_WIDTH.defaults.devtools}
       onRequestClose={() => closeRightSidebar('devtools')}
       header={<span className="right-panel-title">Dev Tools</span>}
     >

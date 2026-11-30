@@ -51,6 +51,9 @@ test('mcp: add, edit (rename), and remove a server via the MCP view', async ({ s
 
   // Add a stdio server named "alpha".
   await page.locator('.mcp-add-btn').click();
+  const panel = page.getByRole('complementary', { name: 'MCP' });
+  await expect(panel).toHaveCSS('width', '400px');
+  await expect.poll(() => panel.locator('.mcp-form').evaluate(form => form.scrollWidth <= form.clientWidth)).toBe(true);
   await page.locator('.mcp-form-row', { hasText: 'Name' }).locator('input').fill('alpha');
   await page.locator('.mcp-form-row', { hasText: 'Command' }).locator('input').fill('npx');
   await page.locator('.mcp-form-row', { hasText: 'Args' }).locator('textarea')

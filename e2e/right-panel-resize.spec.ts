@@ -1,5 +1,7 @@
 import { expect, test } from './helpers';
 
+test.use({ homeProjectDirectories: false });
+
 async function renderedWidth(locator: import('@playwright/test').Locator): Promise<number> {
   return locator.evaluate((element) => element.getBoundingClientRect().width);
 }
@@ -16,6 +18,49 @@ async function dispatchDrag(
     document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX }));
   }, endX);
 }
+
+test('all right panels open at 400px and reset to 400px after resizing', async ({ shelfApp: { page } }) => {
+  for (const name of ['Notes', 'Skills', 'MCP', 'Backup', 'PM', 'Dev Tools']) {
+    const toggle = page.getByRole('button', { name, exact: true });
+    const panel = page.getByRole('complementary', { name, exact: true });
+    await test.step(name, async () => {
+      await toggle.click();
+      await expect.poll(() => renderedWidth(panel)).toBe(400);
+      const handle = panel.locator('.right-panel-resize-handle');
+      const box = (await handle.boundingBox())!;
+      const startX = box.x + box.width / 2;
+      await page.mouse.move(startX, box.y + 25);
+      await page.mouse.down();
+      await page.mouse.move(startX - 60, box.y + 25, { steps: 3 });
+      await page.mouse.up();
+      await expect.poll(() => renderedWidth(panel)).toBe(460);
+      const close = panel.getByRole('button', { name: `Close ${name}` });
+      await close.click();
+      await expect(panel).toHaveCount(0);
+      await toggle.click();
+      await expect.poll(() => renderedWidth(panel)).toBe(400);
+      await close.click();
+      await expect(panel).toHaveCount(0);
+    });
+  }
+});
+
+test('switching Notes to Skills to MCP opens each destination at 400px', async ({ shelfApp: { page } }) => {
+  const open = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  const panel = (name: string) => page.getByRole('complementary', { name, exact: true });
+
+  await open('Notes');
+  await dispatchDrag(page, panel('Notes').locator('.right-panel-resize-handle'), 400, 340);
+  await expect.poll(() => renderedWidth(panel('Notes'))).toBe(460);
+
+  await open('Skills');
+  await expect(panel('Notes')).toHaveCount(0);
+  await expect.poll(() => renderedWidth(panel('Skills'))).toBe(400);
+
+  await open('MCP');
+  await expect(panel('Skills')).toHaveCount(0);
+  await expect.poll(() => renderedWidth(panel('MCP'))).toBe(400);
+});
 
 test('Backup panel resizes, clamps, cleans up drag state, and resets on reopen', async ({ shelfApp: { page } }) => {
   await page.locator('.right-tab-btn[title="Backup"]').click();
@@ -67,7 +112,7 @@ test('adjacent panels resize from the dragged panel width', async ({ shelfApp: {
   const handle = notes.locator(':scope > .right-panel-resize-handle');
   await expect(notes).toBeVisible();
   await expect(backup).toBeVisible();
-  await expect.poll(() => renderedWidth(notes)).toBe(380);
+  await expect.poll(() => renderedWidth(notes)).toBe(400);
 
   const notesBox = await notes.boundingBox();
   const backupBox = await backup.boundingBox();
@@ -79,7 +124,7 @@ test('adjacent panels resize from the dragged panel width', async ({ shelfApp: {
 
   const startX = handleBox!.x + handleBox!.width / 2;
   await dispatchDrag(page, handle, startX, startX - 50);
-  await expect.poll(() => renderedWidth(notes)).toBe(430);
+  await expect.poll(() => renderedWidth(notes)).toBe(450);
 
   await backup.getByRole('button', { name: 'Close Backup' }).click();
   await expect(backup).toHaveCount(0);

@@ -8,21 +8,13 @@ import {
   type ReactNode,
 } from 'react';
 
-export const RIGHT_PANEL_WIDTH = {
+const RIGHT_PANEL_WIDTH = {
   min: 280,
   max: 700,
-  defaults: {
-    mcp: 440,
-    notes: 380,
-    pm: 380,
-    skills: 480,
-    devtools: 320,
-    backup: 400,
-  },
+  initial: 400,
 } as const;
 
 type RightPanelProps = Omit<ComponentPropsWithoutRef<'aside'>, 'style' | 'children'> & {
-  defaultWidth: number;
   header: ReactNode;
   children: ReactNode;
   'aria-label': string;
@@ -34,14 +26,13 @@ function clampWidth(width: number): number {
 }
 
 export function RightPanel({
-  defaultWidth,
   header,
   children,
   className,
   onRequestClose,
   ...rest
 }: RightPanelProps) {
-  const [width, setWidth] = useState(defaultWidth);
+  const [width, setWidth] = useState<number>(RIGHT_PANEL_WIDTH.initial);
   const dragCleanupRef = useRef<(() => void) | null>(null);
 
   const endDrag = useCallback(() => {

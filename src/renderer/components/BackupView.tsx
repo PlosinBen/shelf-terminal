@@ -19,7 +19,7 @@ import {
   useBackupPanelStore,
 } from '../backup-panel-store';
 import { emitBackup } from '../events';
-import { RightPanel, RIGHT_PANEL_WIDTH } from './RightPanel';
+import { RightPanel } from './RightPanel';
 import { closeRightSidebar } from '../store';
 
 export function requestBackupPanelLoad(): void {
@@ -82,7 +82,6 @@ export function BackupView() {
     <RightPanel
       className="backup-view"
       aria-label="Backup"
-      defaultWidth={RIGHT_PANEL_WIDTH.defaults.backup}
       onRequestClose={() => closeRightSidebar('backup')}
       header={<span className="right-panel-title">Backup</span>}
     >

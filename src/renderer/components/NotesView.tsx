@@ -3,7 +3,7 @@ import { useStore, closeRightSidebar, registerRightPanelExit } from '../store';
 import { NotesList } from './NotesList';
 import { NoteEditor, type NoteEditorHandle } from './NoteEditor';
 import type { NoteMeta, Filter } from './notes-types';
-import { RightPanel, RIGHT_PANEL_WIDTH } from './RightPanel';
+import { RightPanel } from './RightPanel';
 import { AgentBoard } from './AgentBoard';
 
 export function NotesView() {
@@ -96,7 +96,6 @@ export function NotesView() {
     <RightPanel
       className="notes-view"
       aria-label="Notes"
-      defaultWidth={RIGHT_PANEL_WIDTH.defaults.notes}
       onRequestClose={() => closeRightSidebar('notes')}
       header={(
         <>

@@ -26,6 +26,24 @@ test('skills: create, rename via save, list reflects the new name', async ({ she
   await expect(ta).toBeVisible();
   await expect(ta).toHaveValue(/name: my-skill/);
 
+  const panel = page.getByRole('complementary', { name: 'Skills' });
+  await expect(panel).toHaveCSS('width', '400px');
+  const toolbar = panel.locator('.notes-mode-row');
+  const fits = () => toolbar.evaluate(row => row.scrollWidth <= row.clientWidth);
+  await expect.poll(fits).toBe(true);
+  await toolbar.locator('.skills-enable-btn').click();
+  await expect(toolbar.locator('.skills-enable-btn')).toHaveText('Disabled');
+  await toolbar.locator('.skills-lock-btn').click();
+  await expect(toolbar.locator('.skills-lock-btn')).toHaveText('Locked');
+  await expect.poll(fits).toBe(true);
+  await toolbar.getByRole('button', { name: 'Preview' }).click();
+  await expect(panel.locator('.notes-preview')).toBeVisible();
+  await toolbar.getByRole('button', { name: 'Edit', exact: true }).click();
+  await toolbar.locator('.skills-lock-btn').click();
+  await expect(toolbar.locator('.skills-lock-btn')).toHaveText('Lock');
+  await toolbar.locator('.skills-enable-btn').click();
+  await expect(toolbar.locator('.skills-enable-btn')).toHaveText('Enabled');
+
   // Edit the frontmatter name + description, then Save (folder renames).
   await ta.fill('---\nname: kibana-connect\ndescription: reach kibana\n---\n\nssh to bastion');
   await page.locator('.skills-view .notes-send-btn').click();

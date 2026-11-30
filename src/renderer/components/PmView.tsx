@@ -3,7 +3,7 @@ import { useStore, setAwayMode, closeRightSidebar } from '../store';
 import { renderMarkdown } from '../utils/markdown';
 import type { PmMessage, PmStreamChunk, PmToolCall } from '@shared/types';
 import { pmStreamReducer, initialPmStreamState } from './pm-view-reducer';
-import { RightPanel, RIGHT_PANEL_WIDTH } from './RightPanel';
+import { RightPanel } from './RightPanel';
 import { LINK_OPEN } from '@shared/link-open-intent';
 
 // Read-only PM panel: PM is driven by tab events / Telegram, not in-app chat
@@ -56,7 +56,6 @@ export function PmView() {
     <RightPanel
       className="pm-panel"
       aria-label="PM"
-      defaultWidth={RIGHT_PANEL_WIDTH.defaults.pm}
       onRequestClose={() => closeRightSidebar('pm')}
       header={(
         <>

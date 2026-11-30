@@ -13,13 +13,15 @@ related:
 
 **Decision:** PM、Notes、Skills、MCP、Backup 與 Dev Tools 都以 `RightPanel` 作為外框。Shell 固定使用 `<aside>` root，負責 resize handle、header wrapper、共用 × 與 accessible name、component-local width state 與 drag cleanup。Feature panel 提供穩定 root class、accessible label、header 內容、body 及 `onRequestClose`，並擁有自己的離開流程。
 
-Width policy 的單一來源是與 shell 同檔 export 的 `RIGHT_PANEL_WIDTH`：共用 range 是 `280–700`，defaults 為 MCP `440`、Notes `380`、PM `380`、Skills `480`、Dev Tools `320`、Backup `400`。Panel 關閉會 unmount，再開時回到 default；width 不寫 renderer store 或 settings。
+Width policy 由 `RightPanel` 的 `RIGHT_PANEL_WIDTH` 定義。六個面板初始寬度統一為 400px，拖曳範圍是 280–700px。切換時，新開啟的面板由 400px 開始。Panel 關閉會 unmount，再開時回到 400px。寬度只存在面板本身的 state。
 
 **Reason:** 共用 shell 讓六個 panel 使用同一套外框、resize、關閉按鈕與 cleanup。各 panel 自行提供 title、Back 與功能按鈕。
 
 **Do not change casually because:** 不要把 width literals 或 resize listeners 放回 feature panels，也不要在沒有新產品需求時將 width 持久化；這些都會重新引入多份 policy 或改變關閉即重設的 lifecycle。
 
 ### Gotchas
+
+- Skills 編輯工具列可隨面板寬度換行，按鈕標籤維持完整一行。
 
 - Drag cleanup 必須在 mouseup、window blur 與 unmount 共用同一條 idempotent path，並還原拖曳前的 `body.cursor` / `body.userSelect`，不能假設原值為空字串。
 

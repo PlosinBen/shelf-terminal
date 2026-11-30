@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { closeRightSidebar } from '../store';
 import type { McpServerBlock, McpStdioBlock, McpHttpBlock } from '@shared/mcp';
-import { RightPanel, RIGHT_PANEL_WIDTH } from './RightPanel';
+import { RightPanel } from './RightPanel';
 
 // App-level MCP servers manager (right sidebar — sibling to the Skills panel:
 // both are App-layer, Shelf-managed, fed to the agent). Set once → every project,
@@ -125,7 +125,6 @@ export function McpView() {
     <RightPanel
       className="mcp-view"
       aria-label="MCP"
-      defaultWidth={RIGHT_PANEL_WIDTH.defaults.mcp}
       onRequestClose={() => closeRightSidebar('mcp')}
       header={(
         <>

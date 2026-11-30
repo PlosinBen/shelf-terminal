@@ -5340,6 +5340,14 @@ button {
   flex-shrink: 0;
 }
 
+.skills-view .notes-mode-row {
+  flex-wrap: wrap;
+}
+
+.skills-view .notes-mode-row button {
+  white-space: nowrap;
+}
+
 .notes-mode-spacer {
   flex: 1;
 }

@@ -2,7 +2,7 @@ import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, for
 import { closeRightSidebar, registerRightPanelExit } from '../store';
 import { renderMarkdown } from '../utils/markdown';
 import { LockIcon, UnlockIcon, PowerIcon } from './icons';
-import { RightPanel, RIGHT_PANEL_WIDTH } from './RightPanel';
+import { RightPanel } from './RightPanel';
 import { SKILL_EDITOR_MAIN_FILE } from '@shared/skill-editor';
 import { LINK_OPEN } from '@shared/link-open-intent';
 
@@ -58,7 +58,6 @@ export function SkillsView() {
     <RightPanel
       className="skills-view"
       aria-label="Skills"
-      defaultWidth={RIGHT_PANEL_WIDTH.defaults.skills}
       onRequestClose={() => closeRightSidebar('skills')}
       header={(
         <>
