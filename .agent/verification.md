@@ -54,6 +54,8 @@ Agent composer 的 Electron 行為由 `e2e/agent-flows.spec.ts` 覆蓋，包括 
 
 `e2e/agent-flows.spec.ts` 的 streaming 案例使用 Electron 原生捲軸拖曳／軌道點擊、PageUp／End 和 wheel，透過 bridge 注入訊息 chunk。案例核對閱讀位置、文字選取、切頁和 composer 焦點，並確認 Jump to latest 恢復跟隨、後續 chunk 即時到底，以及外層 viewport 維持原位。
 
+`e2e/agent-flows.spec.ts` 的 AuthPane 案例透過 Electron IPC 驗證開始、取消及手動檢查拒絕後的錯誤與重試。Fake provider 提供裝置登入與 SDK-managed 登入畫面，API key setup URL 案例核對來源 View、Cancel 和明確 Open 的效果。`e2e/agent-init-gate.spec.ts` 在 device login 等待授權時結束 fixture dispatcher，驗證原 pane 的連線提示、重連時停用登入操作，以及重連後清除舊 code 並恢復操作。真人認證與瀏覽器啟動由 fixture 模擬。
+
 `e2e/agent-flows.spec.ts` 使用 fake provider 驗證核准與 picker 到達時保留終端焦點，隱藏分頁與相鄰 split 的 Enter 送到前景 PTY IPC，同 pane composer 的 Enter 則排隊。測試核對這些按鍵期間的決策 IPC 次數與待處理問詢，並驗證 Tab／滑鼠聚焦後可操作原問詢。詢問待決時，Escape 關閉 LinkPreview 後保留選擇、產生零次 resolve IPC，回到訊息列表的第一次 Escape 開始新的 Stop 手勢。該 spec 與 `e2e/agent-picker.spec.ts` 在 Electron renderer 派發帶 `isComposing` 的事件，驗證 IME 按鍵防護。
 
 `e2e/external-url-intent.spec.ts` 延遲既有 resolve IPC handler，逐一驗證 Open、Copy、Cancel 待完成時的重複 Enter／Space 與點擊只送出一次 resolve。測試按住鍵跨越 FIFO 換筆、核對焦點與預設選擇，並驗證 Open 失敗後須重新按 Enter 才會重試。

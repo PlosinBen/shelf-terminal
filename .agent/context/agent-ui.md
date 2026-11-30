@@ -206,11 +206,15 @@ InputZone ──enqueuePendingSend──────▶ agentTabStore (per-tab)
 
 Enter 在 slash 選單處理前檢查連線。送出路徑在清除草稿、建立 pending 或發送 IPC 前再次檢查。重連完成後由使用者手動送出。重連若需要登入，AuthPane 可暫時接手畫面，composer 保持掛載，登入完成後回到原草稿。
 
+AuthPane 顯示期間也保留原 pane 的連線提示與 Reconnect。dispatcher 斷線或恢復期間停用依賴 dispatcher 的裝置登入與認證檢查操作。開始重連時清除舊 dispatcher 的 device code 與輪詢狀態，讓使用者在新連線就緒後可重新登入或 Retry。
+
 **Init phase ownership**：會回報 deploy / connect / checking-auth phase 的 capability probe 屬於 init / re-init lifecycle；發起它的 workflow 必須對稱送出 terminal `ready` 或 `failed`，不能只把 `initStatus` 推回 `starting`。登入完成後的 re-init 是這類 workflow：成功時先發布 fresh capabilities / auth state 再送 `ready`，probe error 則帶 reason 送 `failed`。
 
 AuthPane 的手動 `checkAuth` 是不同 surface：busy / error 由 AuthPane 自己負責，所以 auth-only probe 從 process setup 到 capability RPC 都必須 phase-silent，不可改動既有 `initStatus`；成功結果仍要經共用 post-auth result path 發布 fresh capabilities，避免 pane 清掉後 models / modes / commands 還停在未登入時的空資料。Renderer-facing check 只需要 boolean，structured capabilities 保留在 main/backend 邊界內。
 
 手動檢查進行中停用重試按鈕。`checkAuth` IPC 拒絕時，AuthPane 保留登入提示，以 alert 顯示失敗原因，並在 `finally` 恢復重試按鈕。只有確認認證成功才解除登入提示。
+
+Device login 的開始 IPC 拒絕或回傳 false 時，以 alert 顯示原因並恢復 Log in 和 Retry。取消 IPC 拒絕時，保留 device code 與輪詢狀態，以 alert 顯示原因並恢復 Cancel。Provider 的 `auth_login_done` 決定已開始的登入結果。
 
 **Related**：[connection-health#8](connection-health.md)、[Agent Dispatch](../architecture/agent-dispatch.md)、[ConnectionOverlay](../../src/renderer/components/agent/ConnectionOverlay.tsx)。
 
