@@ -184,6 +184,29 @@ button {
   border-color: var(--accent);
 }
 
+.sidebar-feedback {
+  margin-top: 8px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.sidebar-list-feedback {
+  padding: 0 8px 8px;
+}
+
+.sidebar-feedback button {
+  margin: 4px 8px 0 0;
+  padding: 2px 0;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.sidebar-feedback button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .sidebar-list {
   flex: 1;
   overflow-y: auto;

@@ -66,6 +66,9 @@ test.describe('sidebar worktree grouping', () => {
     // The child shows only its branch — never repeats the parent project name.
     await expect(items.nth(1)).not.toContainText('Alpha');
     await expect(items.nth(1)).toHaveAttribute('draggable', 'true');
+    await expect(items.nth(1)).toHaveClass(/has-sibling-below/);
+    await expect(items.nth(2)).toHaveClass(/worktree-child/);
+    await expect(items.nth(2)).not.toHaveClass(/has-sibling-below/);
 
     await expect(items.nth(3)).toContainText('Bravo');
   });

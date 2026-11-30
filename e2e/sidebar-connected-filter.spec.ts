@@ -51,6 +51,12 @@ function seedProjects(userDataDir: string) {
       worktreeBranch: 'feature/disconnected-child',
       baseBranch: 'main',
     },
+    ...['first', 'second'].map((suffix) => ({
+      ...localProject(`filter-orphan-${suffix}`, 'Orphan'),
+      parentProjectId: 'missing-parent',
+      worktreeBranch: `orphan/${suffix}`,
+      baseBranch: 'main',
+    })),
   ];
   fs.writeFileSync(path.join(userDataDir, 'projects.json'), JSON.stringify(projects), 'utf-8');
 }
@@ -100,6 +106,8 @@ test.describe('sidebar connected-only filter', () => {
     await expect(page.locator('.sidebar-item')).toHaveCount(3);
     await expect(page.locator('.sidebar-item').nth(0)).toContainText('Alpha');
     await expect(page.locator('.sidebar-item').nth(1)).toContainText('feature/connected-child');
+    await expect(page.locator('.sidebar-item').nth(1)).toHaveClass(/worktree-child/);
+    await expect(page.locator('.sidebar-item').nth(1)).not.toHaveClass(/has-sibling-below/);
     await expect(page.locator('.sidebar-item').nth(2)).toContainText('Bravo');
     await expect(page.locator('.sidebar-item', { hasText: 'Charlie' })).toHaveCount(0);
     await expect(page.locator('.sidebar-item', { hasText: 'Delta' })).toHaveCount(0);
@@ -121,9 +129,48 @@ test.describe('sidebar connected-only filter', () => {
 
     await page.keyboard.press(`${modifier}+\\`);
     await expect(filterButton).toHaveAttribute('aria-pressed', 'false');
-    await expect(page.locator('.sidebar-item')).toHaveCount(6);
+    await expect(page.locator('.sidebar-item')).toHaveCount(8);
     await expect(page.locator('.sidebar-item').nth(3)).toContainText('Charlie');
     await expect(page.locator('.sidebar-item').nth(4)).toContainText('Delta');
+  });
+
+  test('offers to show all projects when the connected-only list is empty', async () => {
+    await page.locator('.sidebar-item', { hasText: 'Charlie' }).click();
+    const prompt = page.locator('.connect-prompt');
+    await expect(prompt).toBeFocused();
+    const filter = page.locator('.sidebar-header-actions').getByRole('button', { name: 'Show connected only' });
+    await filter.click();
+
+    const list = page.locator('.sidebar-list');
+    await expect(list.locator('.sidebar-item')).toHaveCount(0);
+    await expect(list.getByRole('status')).toHaveText('No connected projects');
+    await expect(prompt).toBeFocused();
+    await list.getByRole('button', { name: 'Show all projects' }).click();
+    await expect(list.locator('.sidebar-item')).toHaveCount(8);
+    await expect(list.locator('.sidebar-item.active')).toContainText('Charlie');
+    await expect(prompt).toBeFocused();
+
+    await filter.click();
+    const showAll = list.getByRole('button', { name: 'Show all projects' });
+    await showAll.focus();
+    await showAll.press('Enter');
+    await expect(filter).toBeFocused();
+    await expect(list.locator('.sidebar-item.active')).toContainText('Charlie');
+  });
+
+  test('ends the worktree connector when the adjacent orphan sibling is hidden', async () => {
+    await connectProject(page, 'orphan/first');
+    const first = page.locator('.sidebar-item', { hasText: 'orphan/first' });
+    const second = page.locator('.sidebar-item', { hasText: 'orphan/second' });
+    await expect(first).toHaveClass(/has-sibling-below/);
+    const filter = page.locator('.sidebar-header-actions .sidebar-btn').nth(2);
+    await filter.click();
+    await expect(second).toHaveCount(0);
+    await expect(first).toHaveClass(/worktree-child/);
+    await expect(first).not.toHaveClass(/has-sibling-below/);
+    await filter.click();
+    await expect(second).toBeVisible();
+    await expect(first).toHaveClass(/has-sibling-below/);
   });
 
   test('custom shortcut replaces the default connected-filter binding', async () => {

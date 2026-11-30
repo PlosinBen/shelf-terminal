@@ -47,6 +47,8 @@ related:
 
 **Decision:** The connected-only Sidebar mode is transient renderer view state derived from runtime tab presence (`tabs.length > 0`). A contiguous worktree parent/child visual group uses OR semantics: one connected member keeps the whole group visible. Filtering preserves the real project order and active project id; previous/next project actions search the nearest visible real index in their direction without wrapping.
 
+An empty connected-only list offers Show all projects when there are projects to restore. Worktree connector lines follow the displayed row order.
+
 **Reason:** The filter should reduce Sidebar noise without changing project truth or unexpectedly switching the user's working context. Group-level visibility preserves the parent/child visual structure, while visible-only navigation keeps keyboard movement consistent with what the Sidebar shows.
 
 **Do not change casually because:** Rendering or navigating a separately filtered array makes visual indices diverge from index-based project actions. Automatically selecting another project when the active row becomes hidden changes the right-side context as a side effect of display filtering; navigating through hidden rows defeats the filter's purpose.
@@ -54,7 +56,7 @@ related:
 ### Gotchas
 
 - Connection health is not the connectivity source for this view; a project is connected when it owns at least one runtime tab.
-- An orphan worktree child remains its own visual group rather than joining non-contiguous rows by a missing parent id.
+- An orphan worktree child remains its own visibility group. With the filter on, an adjacent orphan sharing its missing parent id can be hidden independently, so the connector must check the next visible row.
 - Click, context-menu, drag/drop, and navigation targets must resolve to indices in the original visual project list.
 
 ## projects#5 — Sidebar header actions preserve terminal focus  ·  [Decision]
@@ -117,6 +119,8 @@ Folder Picker treats a matching selection as reopening the first matching projec
 **Decision:** Project Search opens only from the Sidebar header's magnifying-glass button. It has no app-level shortcut and does not infer search intent from ordinary printable input. The button opens a focused input in a temporary row below the header.
 
 Search runs after the connected-only projection and performs a case-insensitive substring match against exactly the label displayed by each visible row: project name for a main project and branch name for a worktree child. It preserves every projected row, its order, and parent/child grouping; matches are highlighted rather than filtered.
+
+A nonempty query with zero matches offers Clear search. When the filter hides projects, Show all projects broadens the search while preserving the query. Both actions return focus to the search input. If the connected-only list is empty, its list-level message takes precedence.
 
 The focused input owns keyboard handling. Up/Down moves a transient candidate without changing the active project, Enter activates the candidate, and Escape cancels. Pointer activation keeps the Sidebar's existing immediate-switch behavior. Cancellation restores the element focused before search when it still exists; activation never restores focus into a project the user left.
 
