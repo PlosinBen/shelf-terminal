@@ -203,6 +203,10 @@ are not held by that renderer queue. Main remains the authority for latest-base 
 
 Folder Picker emits `OPEN_EXISTING_PROJECT` for the first effective-target match in current reconciled order and otherwise emits `ADD_PROJECT`. The open-existing handler validates the id, activates the project, and emits `CONNECT_PROJECT` only when `tabs.length === 0`. `ADD_PROJECT` and its optional `onSettled` result contract remain creation-only and unchanged.
 
+Folder Picker uses the same connection validation for Next and keyboard form submission. Local has no required fields. SSH requires Host and User after trimming whitespace, keeps the default port of 22, and accepts an optional Password. Docker requires a Container. WSL requires a Distro from its discovery result. If no distro has been chosen, the form selects the first result. It retains the chosen value across connector switches and Folder Browser Back, and asks for a new selection if that value is absent from a later list.
+
+WSL discovery reports loading, a completed empty list, available distros, or a rejected IPC call with its error message. Switching away from WSL or leaving the connection step discards pending discovery replies. The native list API currently resolves with an empty list when `wsl.exe -l -q` fails, so the renderer can display an error only when the IPC call rejects.
+
 In the Folder Browser, double-click opens a child folder, Up goes to the parent folder, and Back returns to connection setup with the chosen connection type. Select Current Folder uses the displayed directory path. Cmd+Enter on macOS and Ctrl+Enter on Windows and Linux still confirm the highlighted child, or the current directory when no child is highlighted. Cancel and Esc dismiss the picker. Returning to connection setup or dismissing the picker invalidates any pending browser response.
 
 When SSH password authentication fails in the Folder Picker, the picker returns to

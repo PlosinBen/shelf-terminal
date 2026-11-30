@@ -41,7 +41,7 @@ export function FolderPicker() {
   const pickerSession = useRef(0);
 
   // WSL form state
-  const [wslDistro, setWslDistro] = useState('Ubuntu');
+  const [wslDistro, setWslDistro] = useState('');
 
   // Docker form state
   const [dockerContainer, setDockerContainer] = useState('');
@@ -126,7 +126,7 @@ export function FolderPicker() {
       setSshUser('');
       setSshPassword('');
       setSshError(null);
-      setWslDistro('Ubuntu');
+      setWslDistro('');
       setDockerContainer('');
     };
     const off = on(Events.OPEN_FOLDER_PICKER, handler);
