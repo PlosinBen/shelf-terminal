@@ -130,3 +130,58 @@ test('adjacent panels resize from the dragged panel width', async ({ shelfApp: {
   await expect(backup).toHaveCount(0);
   await expect(notes).toBeVisible();
 });
+
+for (const scenario of ['open', 'drag', 'shrink'] as const) {
+  test(`right panels fit the available space on narrow window ${scenario}`, async ({ shelfApp: { app, page } }) => {
+    const browserWindow = await app.browserWindow(page);
+    const resize = async (width: number) => {
+      await browserWindow.evaluate((win, width) => win.setContentSize(width, 700), width);
+      await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width);
+    };
+    const open = (name: string) => page.getByRole('button', { name, exact: true }).click();
+    const panel = page.getByRole('complementary', { name: 'Backup', exact: true });
+    const handle = panel.locator('.right-panel-resize-handle');
+    const expectDockToFit = async () => {
+      await expect.poll(() => page.locator('.main-area').evaluate((main) => {
+        const panels = [...main.querySelectorAll('.right-panel')];
+        const terminal = main.querySelector('.terminal-section')!;
+        const lastPanel = panels.at(-1)!;
+        return terminal.getBoundingClientRect().width >= 120 &&
+          lastPanel.getBoundingClientRect().right <= main.getBoundingClientRect().right;
+      })).toBe(true);
+      await expect(panel.getByRole('button', { name: 'Close Backup' })).toBeInViewport({ ratio: 1 });
+    };
+
+    if (scenario === 'open') await resize(600);
+    if (scenario === 'drag') await resize(760);
+    await open('Backup');
+
+    if (scenario === 'drag') {
+      await expect.poll(() => renderedWidth(panel)).toBe(400);
+      const box = (await handle.boundingBox())!;
+      const startX = box.x + box.width / 2;
+      await page.mouse.move(startX, box.y + 25);
+      await page.mouse.down();
+      await page.mouse.move(startX - 300, box.y + 25, { steps: 3 });
+      await page.mouse.up();
+    }
+    if (scenario === 'shrink') {
+      await dispatchDrag(page, handle, 400, 350);
+      await expect.poll(() => renderedWidth(panel)).toBe(450);
+      await open('Notes');
+      await resize(760);
+    }
+
+    await expectDockToFit();
+
+    if (scenario === 'open') {
+      const cappedWidth = await renderedWidth(panel);
+      expect(cappedWidth).toBeLessThan(280);
+      await dispatchDrag(page, handle, 400, 300);
+      await expect.poll(() => renderedWidth(panel)).toBe(cappedWidth);
+    }
+
+    await resize(1200);
+    await expect.poll(() => renderedWidth(panel)).toBe(scenario === 'open' ? 400 : scenario === 'drag' ? 700 : 450);
+  });
+}

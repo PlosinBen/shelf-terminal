@@ -495,7 +495,7 @@ button {
   flex: 1;
   display: flex;
   flex-direction: column;
-  min-width: 0;
+  min-width: min(120px, 50%);
   position: relative;
 }
 
@@ -2137,7 +2137,7 @@ button {
    .notes-mode-btn) for their own widgets, but the outer shell, resize
    handle, header bar, and title typography all live here. */
 .right-panel {
-  flex-shrink: 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   border-left: 1px solid var(--border);
