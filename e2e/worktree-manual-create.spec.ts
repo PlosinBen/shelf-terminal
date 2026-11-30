@@ -381,6 +381,46 @@ test.describe('user-initiated worktree create', () => {
     expect(await dialog.evaluate(el => el.getBoundingClientRect().width)).toBeLessThanOrEqual(350);
   });
 
+  test('collapsed options expose validation and can be reopened from the keyboard', async () => {
+    await openAgentTab(page);
+    await sendAgentPrompt(page, `worktree_create:feature/invalid-options demo.md ${CLAUDE_PROVIDER}`);
+    const dialog = page.locator(NEW_WORKTREE_DIALOG);
+    const create = dialog.getByRole('button', { name: 'Create', exact: true });
+    await expect(create).toBeEnabled();
+    await page.setViewportSize({ width: 400, height: 400 });
+
+    for (const option of [
+      { title: 'Autopilot task and permissions', field: 'Target branch', reason: 'Enter the authorized target branch.' },
+      { title: 'Agent startup message', field: 'Startup message', reason: 'Enter a startup message or turn off automatic sending.' },
+    ]) {
+      const summary = dialog.locator('summary', { hasText: option.title });
+      await summary.click();
+      if (option.field === 'Target branch') {
+        await dialog.getByRole('checkbox', { name: 'Fast-forward merge' }).check();
+      }
+      const field = dialog.getByRole('textbox', { name: option.field, exact: true });
+      const previous = await field.inputValue();
+      await field.fill(' ');
+      await summary.press('Space');
+      await expect(summary.locator('..')).not.toHaveAttribute('open');
+      await expect(create).toBeDisabled();
+      await dialog.locator('.worktree-input').press('Enter');
+      expect(fs.existsSync(`${repo}-feature-invalid-options`)).toBe(false);
+
+      const feedback = dialog.getByText(option.reason, { exact: true });
+      await expect(feedback).toBeInViewport({ ratio: 1 });
+      const review = dialog.getByRole('button', { name: `Review ${option.title}` });
+      await dialog.getByRole('button', { name: 'Cancel', exact: true }).focus();
+      await page.keyboard.press('Shift+Tab');
+      await expect(review).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(summary).toBeFocused();
+      await expect(field).toBeVisible();
+      await field.fill(previous || 'main');
+      await expect(create).toBeEnabled();
+    }
+  });
+
   test('picker lists all notes with status; selecting one migrates it and auto-connects', async () => {
     const dialog = await openNewWorktreeDialog(page);
 

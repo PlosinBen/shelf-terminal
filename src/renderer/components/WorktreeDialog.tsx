@@ -25,6 +25,12 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+function reviewWorktreeOptions(details: HTMLDetailsElement | null) {
+  if (!details) return;
+  details.open = true;
+  details.querySelector('summary')?.focus();
+}
+
 function logCreateFailure(input: {
   projectId: string;
   branch: string;
@@ -104,6 +110,8 @@ export function WorktreeDialog() {
     ? WORKTREE_AGENT_SOURCE_REQUIRED : null;
   const startupSelectionError = !startupAgentProvider && !startupTerminal ? WORKTREE_STARTUP_REQUIRED : null;
   const inputRef = useRef<HTMLInputElement>(null);
+  const permissionsRef = useRef<HTMLDetailsElement>(null);
+  const startupMessageRef = useRef<HTMLDetailsElement>(null);
   const createInFlight = useRef(false);
   const requestGenerationRef = useRef(0);
 
@@ -585,12 +593,11 @@ export function WorktreeDialog() {
               onChange={event => setAutopilot(event.target.checked)} />
             <span>Autopilot · delegate selected notes from {project?.tabs.find(tab => tab.sessionId === parentViewId)?.label ?? 'parent Agent'}</span>
           </label>}
-          {useHandoff && <details><summary>Autopilot task and permissions</summary>
+          {useHandoff && <details ref={permissionsRef}><summary>Autopilot task and permissions</summary>
             <label>Task goal<input value={taskGoal} placeholder={input} disabled={creating} onChange={e => setTaskGoal(e.target.value)} /></label>
             {owner ? <p>This task uses the parent’s current Autopilot permissions.</p> : <AutopilotGrants value={grants} change={setGrants} disabled={creating} />}
-            {invalidGrants && <span role="alert">Enter the authorized target branch.</span>}
           </details>}
-          <details><summary>Agent startup message</summary>
+          <details ref={startupMessageRef}><summary>Agent startup message</summary>
             <fieldset disabled={!startupApplies || creating}>
               <label><input type="checkbox" checked={startupApplies && sendStartup} onChange={e => setSendStartup(e.target.checked)} />
                 Send automatically when the Agent is ready</label>
@@ -598,7 +605,6 @@ export function WorktreeDialog() {
               <button onClick={() => setStartupText(defaultMessage)}>Reset to default</button>
             </fieldset>
             {startupApplies ? <pre>{Array.from(selectedNotes).join('\n')}</pre> : <span>Select an Agent and working notes to send a startup message.</span>}
-            {invalidMessage && <span role="alert">Enter a startup message or turn off automatic sending.</span>}
           </details>
           {startupSelectionError && <pre className="worktree-error-text worktree-startup-error" role="alert">{startupSelectionError}</pre>}
           {error && (
@@ -620,6 +626,26 @@ export function WorktreeDialog() {
             </div>
           )}
         </div>
+        {(invalidGrants || invalidMessage) && (
+          <div className="worktree-validation">
+            {invalidGrants && (
+              <div>
+                <span role="alert">Enter the authorized target branch.</span>
+                <button className="conn-btn conn-btn-cancel" onClick={() => reviewWorktreeOptions(permissionsRef.current)}>
+                  Review Autopilot task and permissions
+                </button>
+              </div>
+            )}
+            {invalidMessage && (
+              <div>
+                <span role="alert">Enter a startup message or turn off automatic sending.</span>
+                <button className="conn-btn conn-btn-cancel" onClick={() => reviewWorktreeOptions(startupMessageRef.current)}>
+                  Review Agent startup message
+                </button>
+              </div>
+            )}
+          </div>
+        )}
         <div className="project-edit-footer">
           <button className="conn-btn conn-btn-cancel" onClick={dismiss} disabled={creating}>Cancel</button>
           <button

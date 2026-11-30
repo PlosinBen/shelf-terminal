@@ -250,6 +250,8 @@ Worker model defaults are covered by `src/main/agent/worker-prefs.test.ts` for p
 
 `npm run test:e2e -- e2e/worktree-settings-layout.spec.ts` covers the Worktree settings table, startup message layout, keyboard interaction, save and reset in Electron. Playwright captures dark and light theme screenshots at normal and narrow viewport widths. The spec bypasses host font enumeration and skips shared home project directories.
 
+`e2e/worktree-manual-create.spec.ts` checks that errors in collapsed startup and permission settings stay in view and that the keyboard can reopen the affected section. `e2e/worktree-abandon.spec.ts` checks that the discard confirmation is visible and focused after listing notes in a short viewport, requires keyboard consent before removal, and regains focus with consent cleared if the paths change.
+
 同一 spec 在 Settings 開啟時完成側欄 resize，確認 Worktree 分頁、草稿和焦點保留，再從 Cancel 重開確認背景已保存值。另一案例暫停路徑驗證 IPC，寫入衝突與非衝突設定後才放行，核對快捷鍵、worker 偏好與清除欄位的磁碟結果和重開畫面。
 
 同一 Settings spec 驗證清空數值、分頁切換後定位欄位、PM Agent 必填與本機免 key、Model Catalog 內建 ID 衝突及既有覆寫保留。`e2e/features.spec.ts` 的字型案例另驗證清空自訂字型後聚焦並可修正。

@@ -60,6 +60,7 @@ export function WorktreeCloseGate() {
   // a force-delete discard commits (→ loud warning). null until the check returns.
   const [mergeInfo, setMergeInfo] = useState<BranchMergedInfo | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const discardNotesRef = useRef<HTMLInputElement>(null);
 
   const sub = state ? projects.find((p) => p.id === state.subProjectId) : undefined;
   const parent = sub ? projects.find((p) => p.id === sub.parentProjectId) : undefined;
@@ -76,6 +77,13 @@ export function WorktreeCloseGate() {
         && (active === document.body || dialog?.contains(active))) previous.focus();
     };
   }, [visible]);
+
+  useLayoutEffect(() => {
+    const checkbox = discardNotesRef.current;
+    if (!checkbox) return;
+    checkbox.focus({ preventScroll: true });
+    checkbox.closest('label')?.scrollIntoView({ block: 'nearest' });
+  }, [abandonNotePaths]);
 
   useEffect(() => {
     const off = on(Events.WORKTREE_CLOSE, (projectId: string, kind: WorktreeCloseKind) => {
@@ -432,6 +440,7 @@ export function WorktreeCloseGate() {
               </ul>
               <label className="worktree-checkbox">
                 <input
+                  ref={discardNotesRef}
                   type="checkbox"
                   checked={discardNotes}
                   onChange={e => setDiscardNotes(e.target.checked)}
