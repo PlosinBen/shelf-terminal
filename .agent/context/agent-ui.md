@@ -210,6 +210,8 @@ Enter 在 slash 選單處理前檢查連線。送出路徑在清除草稿、建�
 
 AuthPane 的手動 `checkAuth` 是不同 surface：busy / error 由 AuthPane 自己負責，所以 auth-only probe 從 process setup 到 capability RPC 都必須 phase-silent，不可改動既有 `initStatus`；成功結果仍要經共用 post-auth result path 發布 fresh capabilities，避免 pane 清掉後 models / modes / commands 還停在未登入時的空資料。Renderer-facing check 只需要 boolean，structured capabilities 保留在 main/backend 邊界內。
 
+手動檢查進行中停用重試按鈕。`checkAuth` IPC 拒絕時，AuthPane 保留登入提示，以 alert 顯示失敗原因，並在 `finally` 恢復重試按鈕。只有確認認證成功才解除登入提示。
+
 **Related**：[connection-health#8](connection-health.md)、[Agent Dispatch](../architecture/agent-dispatch.md)、[ConnectionOverlay](../../src/renderer/components/agent/ConnectionOverlay.tsx)。
 
 ## agent-ui#8 — Agent tab store 生命週期跟 logical tab，不跟 component mount  ·  [Decision]

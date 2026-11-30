@@ -1446,6 +1446,45 @@ test.describe('agent flows via fake provider', () => {
     await expect(page.locator('.agent-permission:visible')).toContainText('fake-model-after-auth');
   });
 
+  test('manual auth Retry recovers from a rejected IPC call', async ({ shelfApp: { app, page } }) => {
+    await setupProject(page);
+    await openAgentTab(page);
+    await sendAgentPrompt(page, 'auth_required');
+
+    const pane = page.locator('.agent-auth-pane:visible');
+    const retry = pane.getByRole('button', { name: 'Retry', exact: true });
+    await expect(retry).toBeEnabled();
+
+    const reason = 'Authentication check is temporarily unavailable.';
+    await app.evaluate(({ ipcMain }, { channel, reason }) => {
+      const original = (ipcMain as any)._invokeHandlers.get(channel);
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, () => new Promise((_resolve, reject) => {
+        Object.assign(globalThis, {
+          rejectAuthCheck: () => {
+            ipcMain.removeHandler(channel);
+            ipcMain.handle(channel, original);
+            reject(new Error(reason));
+          },
+        });
+      }));
+    }, { channel: IPC.AGENT_CHECK_AUTH, reason });
+
+    await retry.click();
+    const checking = pane.getByRole('button', { name: 'Checking…', exact: true });
+    await expect(checking).toBeDisabled();
+    await expect.poll(() => app.evaluate(() => 'rejectAuthCheck' in globalThis)).toBe(true);
+    await app.evaluate(() => (globalThis as typeof globalThis & { rejectAuthCheck: () => void }).rejectAuthCheck());
+
+    await expect(pane.getByRole('alert')).toContainText(reason);
+    await expect(retry).toBeEnabled();
+    await retry.click();
+    await expect(pane).toBeHidden();
+    await expect(page.locator('.agent-conn-overlay')).toHaveCount(0);
+    await sendAgentPrompt(page, 'text:auth retry recovered');
+    await expect(page.locator('.agent-messages:visible .agent-msg-reply')).toHaveText('auth retry recovered');
+  });
+
   test('sdk-managed auth Check again stays on the pane while credentials remain invalid', async ({ shelfApp: { page } }) => {
     await setupProject(page);
     await openAgentTab(page);

@@ -7,6 +7,7 @@ import {
   useAgentTab,
 } from '../../agentTabStore';
 import { emitAgent } from '../../events';
+import { debugLog } from '../../debugLog';
 import { LINK_OPEN } from '@shared/link-open-intent';
 
 interface Props {
@@ -66,14 +67,21 @@ export function AuthPane({ tabId }: Props) {
     // direct IPC keeps the return value. Going through emit would
     // need an inbound 'agent:onAuthChecked' event, not worth the
     // plumbing for a one-shot UI affordance.
-    const result = await window.shelfApi.agent.checkAuth(tabId);
-    if (result) {
-      setAuthRequired(tabId, null);
-      setAuthError(tabId, null);
-    } else {
-      setAuthError(tabId, 'Still no valid credentials found.');
+    try {
+      const result = await window.shelfApi.agent.checkAuth(tabId);
+      if (result) {
+        setAuthRequired(tabId, null);
+        setAuthError(tabId, null);
+      } else {
+        setAuthError(tabId, 'Still no valid credentials found.');
+      }
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      setAuthError(tabId, reason || 'Could not check authentication.');
+      debugLog('agent-auth', `tabId=${tabId} checkAuth IPC rejected`);
+    } finally {
+      setAuthBusy(tabId, false);
     }
-    setAuthBusy(tabId, false);
   };
 
   return (
@@ -148,7 +156,7 @@ export function AuthPane({ tabId }: Props) {
           {authBusy ? 'Checking…' : 'Retry'}
         </button>
       )}
-      {authError && <div className="agent-auth-error">{authError}</div>}
+      {authError && <div className="agent-auth-error" role="alert">{authError}</div>}
     </div>
   );
 }
