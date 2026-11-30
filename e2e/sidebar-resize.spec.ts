@@ -2,6 +2,7 @@ import { test, expect, _electron as electron, type ElectronApplication, type Pag
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
+import type { Terminal } from '@xterm/xterm';
 
 /**
  * Draggable, persisted sidebar width.
@@ -12,7 +13,10 @@ import os from 'os';
  */
 
 function seedProject(userDataDir: string) {
-  const project = { id: 'sb-1', name: 'Sidebar Proj', cwd: os.tmpdir(), connection: { type: 'local' }, maxTabs: 5 };
+  const project = {
+    id: 'sb-1', name: 'Sidebar Proj', cwd: userDataDir, connection: { type: 'local' }, maxTabs: 5,
+    defaultTabs: [{ name: 'First shell' }, { name: 'Second shell' }],
+  };
   fs.writeFileSync(path.join(userDataDir, 'projects.json'), JSON.stringify([project]), 'utf-8');
 }
 
@@ -36,6 +40,24 @@ async function sidebarWidth(page: Page): Promise<number> {
   const box = await page.locator('.sidebar').boundingBox();
   if (!box) throw new Error('sidebar has no bounding box');
   return box.width;
+}
+
+async function terminalDimensions(page: Page) {
+  return page.evaluate(() => {
+    const { __shelfTerminalCache__: cache } = window as Window & {
+      __shelfTerminalCache__?: Map<string, { term: Terminal }>;
+    };
+    return Array.from(cache ?? [], ([id, { term }]) => ({
+      id, cols: term.cols, rows: term.rows, visible: !!term.element?.getClientRects().length,
+    }));
+  });
+}
+
+async function expectPtySize(page: Page, cwd: string, terminal: { id: string; cols: number; rows: number }, file: string) {
+  if (process.platform === 'win32') return; // stty is available on POSIX shells.
+  await page.evaluate(({ id, file }) => window.shelfApi.pty.input(id, `stty size > ${file}\r`), { id: terminal.id, file });
+  const output = path.join(cwd, file);
+  await expect.poll(() => fs.existsSync(output) ? fs.readFileSync(output, 'utf8').trim() : '').toBe(`${terminal.rows} ${terminal.cols}`);
 }
 
 test.describe('sidebar resize', () => {
@@ -102,5 +124,42 @@ test.describe('sidebar resize', () => {
 
     await expect.poll(() => readSidebarWidth(userDataDir)).toBe(480);
     expect(await sidebarWidth(page)).toBeCloseTo(480, 0);
+  });
+
+  test('sidebar drag fits the active terminal even when it mounted in the background', async () => {
+    await page.locator('.connect-prompt').click();
+    await expect.poll(async () => (await terminalDimensions(page)).map(term => term.visible)).toEqual([true, false]);
+    await expect(page.locator('.terminal-loading')).toBeHidden();
+    const [first, secondHidden] = await terminalDimensions(page);
+
+    const handle = page.locator('.sidebar-resize-handle');
+    const initialWidth = await sidebarWidth(page);
+    const dragSidebar = async (width: number) => {
+      const box = await handle.boundingBox();
+      if (!box) throw new Error('resize handle has no bounding box');
+      await page.mouse.move(box.x + box.width / 2, box.y + 120);
+      await page.mouse.down();
+      await page.mouse.move(width, box.y + 120, { steps: 12 });
+      await page.mouse.up();
+      await expect.poll(() => sidebarWidth(page)).toBe(width);
+    };
+
+    await dragSidebar(initialWidth + 100);
+    await expect.poll(async () => (await terminalDimensions(page))[0].cols).toBeLessThan(first.cols);
+    const [firstNarrow] = await terminalDimensions(page);
+    expect(firstNarrow.rows).toBe(first.rows);
+    expect((await terminalDimensions(page))[1]).toEqual(secondHidden);
+    await expectPtySize(page, userDataDir, firstNarrow, 'first-after.size');
+
+    await page.locator('.tab-bar .tab').filter({ hasText: 'Second shell' }).click();
+    await expect(page.locator('.terminal-loading')).toBeHidden();
+    const secondNarrow = { ...secondHidden, cols: firstNarrow.cols, rows: firstNarrow.rows, visible: true };
+    await expect.poll(async () => (await terminalDimensions(page))[1]).toEqual(secondNarrow);
+    await expectPtySize(page, userDataDir, secondNarrow, 'second-before.size');
+
+    await dragSidebar(initialWidth);
+    const secondWide = { ...secondNarrow, cols: first.cols, rows: first.rows };
+    await expect.poll(() => terminalDimensions(page)).toEqual([{ ...firstNarrow, visible: false }, secondWide]);
+    await expectPtySize(page, userDataDir, secondWide, 'second-after.size');
   });
 });

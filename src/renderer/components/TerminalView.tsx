@@ -168,7 +168,7 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
     });
 
     const resizeObserver = new ResizeObserver(() => {
-      if (visible) {
+      if (visibleRef.current) {
         fitAddon.fit();
       }
     });

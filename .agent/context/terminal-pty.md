@@ -109,3 +109,7 @@ related:
 **Root cause**：`sha256sum` / `shasum` 的 hash 是第一欄，`openssl dgst` 的 hash 是最後一欄；共用 `awk '{print $NF}'` 會把前兩者的檔案路徑當 hash。
 
 **Fix / note**：先用 `command -v` 選 utility，再依 utility 格式取第一欄或最後一欄。驗證必須用真實 POSIX command + tempfile 回歸，不只 mock command string。
+
+## terminal-pty#13 — ResizeObserver 依目前的可見狀態決定是否 fit  ·  [Gotcha]
+
+`TerminalView` 的掛載 effect 同時管理 PTY 訂閱和 ResizeObserver。Observer 讀取 `visibleRef.current`，因為掛載時的 `visible` 會留在閉包內。Visibility effect 在 Terminal 切到前景時觸發 fit，observer 在 Terminal 可見時跟隨容器尺寸變更。xterm 的 resize 事件將新的 cols/rows 傳給 PTY。
