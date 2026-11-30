@@ -4,7 +4,8 @@
 // expensive Copilot `listModels` (~1.3s network) is fetched ONCE per host and
 // shared across that host's exec procs via the cache-aside side-channel.
 //
-// FRESHNESS = TTL only. The intended account-guard (bust instantly on a re-login
+// This store enforces TTL. Providers can include an observable credential
+// scope in their keys. The intended Copilot account-guard (bust instantly on a re-login
 // to a different account) is NOT implementable: the Copilot SDK's getAuthStatus
 // exposes only { isAuthenticated, authType, host } — no per-account identity. So a
 // same-host account switch is stale for at most TTL (a documented limitation; rare

@@ -193,7 +193,7 @@ InputZone parseSlashPrefix
 
 **Related**：`agent-config-flow#3`、`agent-config-flow#5`、`agent-config-flow#4`、`agent-server/providers/{claude,copilot,codex}/index.ts`、`agent-server/providers/types.ts`、`src/shared/config-ack.ts`。
 
-## agent-config-flow#8 — Dispatcher model cache：cache-aside + TTL-only；caps per-sid 在 session_ready 之後  ·  [Decision]
+## agent-config-flow#8 — Dispatcher model cache 與 capabilities 回覆時序 · [Decision]
 
 > 適用於 dispatcher 路徑（`architecture/agent-dispatch`），現為預設。model list 的 ~1.3s `listModels`（唯一走網路的 caps 呼叫）從 per-session 各自 fetch，改由 **per-host dispatcher** 快取跨 session/跨 project 共用。舊 per-session 直連 path 以 flag 保留為**過渡 fallback**（移除已列管）。
 
@@ -201,9 +201,11 @@ InputZone parseSlashPrefix
 
 **Cache-aside（dispatcher 是被動 store，Redis 式）**：exec miss → 問 dispatcher → dispatcher 只回 hit/miss，**自己不 fetch**；miss 時 **requester（exec）自己** 用自身 provider capability fetch，再 write-back。dispatcher 保持 dumb passive store（對齊「broker 不做重活」）。無跨 exec lock：同時 cold-open 各 fetch 一次，write-back idempotent、last-writer-wins 無害（YAGNI）。
 
-**Freshness = TTL ONLY（account-guard 不可行）**：本想用 account-identity 當即時失效（換帳號 → 立即 bust），但 **Copilot `getAuthStatus` 不暴露 per-account identity**（只有 isAuthenticated / authType / host）→ account-guard 建不起來。所以同 host 換帳號的 stale 只能 ≤ TTL（罕見、已知取捨）。TTL 是 cache 的**內在屬性**（任何 entry 都得定義「多舊算太舊」），不是 models 專屬 hack：entry `{ value, account, fetchedAt }`，`cache_get` 只在存在且 `now - fetchedAt < TTL` 才回 hit（過期 → 當 miss + evict）；`fetchedAt` 用 dispatcher 自己的時鐘（讀寫同鐘、無跨機 skew）。TTL 為何**必要**而非 YAGNI：一次性 blocking init（`agent-config-flow#7`）讓一個 tab 的 model list **凍結整個生命週期**（init 後不再 refetch）→ 無 TTL backstop 會 frozen-for-life；TTL（default 粗粒度 ~1h）把最壞 staleness 上界住。
+**TTL**：dispatcher 用自己的時鐘記錄寫入時間，預設 30 分鐘。查詢過期條目時移除條目並回覆 miss。Copilot 的 `getAuthStatus` 提供登入狀態、類型與 host，因此 Copilot 依 TTL 限制同 host 換帳號時沿用清單的時間。
 
-**只快取 model blob**：dispatcher 存的是 provider 不透明 blob（passive，不解析；只有 provider 序列化/反序列化）。主要惠及 **Copilot**（唯一 ~1.3s 網路 `listModels`）；Claude 的 model list static/無網路 → cache 對它 moot，沒關係（provider-agnostic infra，不 fetch 的 provider 就不用它）。permissionModes / effortLevels / slashCommands static/便宜、authRequired / current* session-specific —— **都不快取**。cache HIT 只省 `listModels`，**不省** `ensureClient`（spawn CLI）+ `getAuthStatus`（~1.8s 仍跑）。
+**只快取 provider catalog**：dispatcher 存的是 provider 不透明 blob，由 exec 決定範圍。Copilot 命中可省 `listModels`，仍會建立 client、檢查登入。Codex 同時快取模型及其原生 effort 選項，保留各 session 的 auth、有效設定、權限及 thread 初始化。
+
+**Codex 認證範圍**：預設檔案登入以 `CODEX_HOME`、auth 檔案版本、config 版本和相關環境變數做不透明 key，沿用 dispatcher 的 30 分鐘 TTL。缺少 auth 檔案或 home 設定有 credential-store override 時直接做即時發現。可見清單只在包含明確指定的模型時滿足原本會查隱藏模型的請求。空清單、bundled fallback 和 session 自訂模型不寫回。未指定模型的偏好探測仍以請求 cwd 讀取設定。
 
 **Caps ordering：per-sid，在 session_ready 之後**。`get_capabilities` 是 per-`sid` 且在 `open_session → session_ready → get_capabilities(sid)` 之後，由該 sid 的 **exec runtime** 回答（auth probe + dispatcher cache），**不是** dispatcher 回答（保持 dispatcher thin）。這取代舊的「tab-open 時無 session、caps 順帶 lazily spawn proc」流程。
 

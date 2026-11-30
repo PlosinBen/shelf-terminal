@@ -568,7 +568,9 @@ rl.on('line', (line) => {
           const backend = backendRegistry.get(provider);
           ensureConfigHome(backend, msg.appId);
           options = await backend.queryPreferenceOptions?.(
-            { cwd: msg.cwd ?? process.cwd(), appId: msg.appId, signal: worktreePreparation.signal }, msg.worktreePrefs ?? {},
+            { cwd: msg.cwd ?? process.cwd(), appId: msg.appId, signal: worktreePreparation.signal },
+            msg.worktreePrefs ?? {},
+            modelCacheClient,
           ) ?? unavailableWorktreePrefs('This provider does not offer preference discovery.');
         } catch (error) {
           serverLog('warn', 'worktree-prefs', `${provider} preference query failed: ${String(error)}`);

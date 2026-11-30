@@ -8,14 +8,15 @@ import { ConfigControlRejectedError } from '@shared/agent-config-control';
 import { CODEX_PROVIDER } from '@shared/agent-providers';
 import { PERMISSION_CONTROL_STRATEGIES } from '@shared/permission-controls';
 import * as path from 'node:path';
+import * as os from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { inputPromptForDispatch, modelInputPrompt } from '../../input-prompt';
-import type { AgentAttachment, ProviderModel } from '@shared/types';
+import type { AgentAttachment } from '@shared/types';
 import { parseSlashPrefix } from '@shared/slash-prefix';
 import { codexConfigHome, codexEnv, resolveCodexCliCommand } from '../codex-shared/runtime';
 import { driveDeviceCodeLogin, spawnCodexAppServerRpc, type LoginHandle, type LoginRpc } from '../codex-shared/app-server-login';
-import { pickEffortLevels, type ProviderCapabilities, type SendFn, type ServerBackend } from '../types';
+import { pickEffortLevels, type ModelCacheClient, type ProviderCapabilities, type SendFn, type ServerBackend } from '../types';
 import { CONFIG_EDIT_KEYS, formatConfigAck, type ConfigEditKey } from '@shared/config-ack';
 import { buildCodexRuntimeConfig } from './config';
 import { normalizeCodexAccountStatus, redactCodexAccountText, refreshCodexAccountStatus } from './account-status';
@@ -32,6 +33,58 @@ interface CodexAppServerLike {
   onNotification(method: string, handler: CodexAppServerNotificationHandler): void;
   onRequest?(method: string, handler: (params: unknown) => unknown | Promise<unknown>): void;
   close(): void;
+}
+
+interface CodexCatalog {
+  models: ProviderCapabilities['models'];
+  defaultModel?: string;
+}
+
+function catalogScope(env: NodeJS.ProcessEnv): string | undefined {
+  const home = env.CODEX_HOME || path.join(env.HOME || os.homedir(), '.codex');
+  try {
+    // A file-backed login can be scoped without parsing or sending credentials.
+    // Unobservable credential stores fall through to live discovery.
+    const auth = fs.statSync(path.join(home, 'auth.json'), { bigint: true });
+    if (!auth.isFile()) return undefined;
+    const configPath = path.join(home, 'config.toml');
+    const config = fs.statSync(configPath, { bigint: true, throwIfNoEntry: false });
+    if (config && (!config.isFile() || fs.readFileSync(configPath, 'utf8').includes('cli_auth_credentials_store'))) {
+      return undefined;
+    }
+    return createHash('sha256').update(JSON.stringify([
+      home, env.HOME, env.OPENAI_API_KEY, env.CODEX_API_KEY,
+      env.OPENAI_BASE_URL, env.SHELF_CODEX_CLI_PATH,
+      String(auth.dev), String(auth.ino), String(auth.mtimeNs), String(auth.ctimeNs), String(auth.size),
+      config && [String(config.dev), String(config.ino), String(config.mtimeNs), String(config.ctimeNs), String(config.size)],
+    ])).digest('hex');
+  } catch {
+    return undefined;
+  }
+}
+
+function codexCatalogAccess(cache: ModelCacheClient | undefined, env: NodeJS.ProcessEnv, includeHidden: boolean) {
+  const scope = cache && catalogScope(env);
+  const key = (hidden: boolean) => `model-catalog:${scope}:${hidden ? 'all' : 'visible'}`;
+  return {
+    async read(model?: string): Promise<CodexCatalog | undefined> {
+      if (!cache || !scope) return undefined;
+      // A visible result can confirm a named model. Its absence does not rule out a hidden model.
+      for (const hidden of includeHidden ? [true, false] : [false]) {
+        const { hit, value } = await cache.get(key(hidden), CODEX_PROVIDER);
+        const catalog = value as CodexCatalog | undefined;
+        if (hit && catalog?.models.length && (!model || catalog.models.some(item => item.value === model))) {
+          return catalogScope(env) === scope ? catalog : undefined;
+        }
+      }
+      return undefined;
+    },
+    write(catalog: CodexCatalog): void {
+      if (cache && scope && catalog.models.length && catalogScope(env) === scope) {
+        cache.put(key(includeHidden), CODEX_PROVIDER, catalog);
+      }
+    },
+  };
 }
 
 interface ApprovalResolution {
@@ -116,6 +169,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
   let activeRun: symbol | null = null;
   let appServer: CodexAppServerLike | null = null;
   let appServerAppId: string | undefined;
+  let appServerCatalogScope: string | undefined;
   let appServerInitialized = false;
   let activeSend: SendFn | null = null;
   let activeThreadId: string | null = null;
@@ -152,6 +206,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
       // Endpoint bootstrap is async. A concurrent caller may have completed
       // the spawn while this caller was waiting for the shared authorization.
       if (!appServer) {
+        appServerCatalogScope = catalogScope(mapped.codexOptions.env);
         appServer = createAppServer(mapped.codexOptions.env);
         appServerAppId = appId;
         registerAppServerNotifications(appServer);
@@ -734,10 +789,18 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
       }
     },
 
-    async queryPreferenceOptions({ cwd, appId, signal }, draft) {
+    async queryPreferenceOptions({ cwd, appId, signal }, draft, cache) {
       const env = codexEnv(appId);
       const home = codexHome(appId);
       if (home) env.HOME = home;
+      const catalogAccess = codexCatalogAccess(cache, env, !!draft.model);
+      if (draft.model) {
+        const cached = await catalogAccess.read(draft.model);
+        signal.throwIfAborted();
+        if (cached) return catalogPreferenceOptions(cached, draft.model, true);
+      }
+
+      signal.throwIfAborted();
       const client = createAppServer(env);
       const close = () => client.close();
       signal.addEventListener('abort', close, { once: true });
@@ -749,22 +812,19 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
         if (codexAuthRequired(await client.request('account/read', { refreshToken: false }))) {
           return unavailableWorktreePrefs('Sign in to Codex to see options.', 'auth-required');
         }
-        const catalog = await listAppServerModels(client, !!draft.model);
+        const cached = draft.model ? undefined : await catalogAccess.read();
+        const catalog = cached ?? await listAppServerModels(client, !!draft.model);
+        if (!cached) catalogAccess.write(catalog);
         let selectedModel = draft.model;
         if (!selectedModel) {
           try {
             const config = asRecord(asRecord(await client.request('config/read', { cwd, includeLayers: false }))?.config);
-            if (config) selectedModel = stringValue(config.model) ?? currentModel;
+            if (config) selectedModel = stringValue(config.model) ?? catalog.defaultModel ?? currentModel;
           } catch (error) {
             serverLog('warn', 'codex-app-server', `Could not read the preview default model: ${String(error)}`);
           }
         }
-        const selected = catalog.find(model => model.value === selectedModel);
-        return {
-          model: worktreePrefOptions(catalog, 'Codex did not advertise any models.'),
-          effort: worktreePrefOptions(selected?.effortLevels, draft.model
-            ? 'Codex did not advertise effort options for this model.' : 'Effort options for the default model are unavailable.'),
-        };
+        return catalogPreferenceOptions(catalog, selectedModel, !!draft.model);
       } finally {
         signal.removeEventListener('abort', close);
         close();
@@ -776,7 +836,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
       _sessionId,
       customModels,
       intent,
-      _cache,
+      cache,
       appId,
       restoreContext,
       worktreePrefs,
@@ -789,6 +849,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
       const baseEnv = codexEnv(appId);
       const sdkHome = codexHome(appId);
       if (sdkHome) baseEnv.HOME = sdkHome;
+      const includeHidden = !!worktreePrefs?.model;
       const client = await ensureAppServer(appId, baseEnv);
       const authState = await client.request('account/read', { refreshToken: false });
       if (codexAuthRequired(authState)) {
@@ -803,7 +864,18 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
         };
       }
       if (nativeReady) return buildCapabilities();
-      try { models = await listAppServerModels(client, !!worktreePrefs?.model); }
+      const catalogAccess = codexCatalogAccess(
+        appServerCatalogScope === catalogScope(baseEnv) ? cache : undefined,
+        baseEnv,
+        includeHidden,
+      );
+      try {
+        const cached = await catalogAccess.read(worktreePrefs?.model ?? intent?.model);
+        const catalog = cached ?? await listAppServerModels(client, includeHidden);
+        if (!cached) catalogAccess.write(catalog);
+        models = [...catalog.models];
+        currentModel ??= catalog.defaultModel;
+      }
       catch (err) {
         serverLog('warn', 'codex-app-server', `model/list failed; using bundled fallback: ${String(err)}`);
         models = listBundledModels();
@@ -1057,13 +1129,15 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
     return nativeReady ? {} : { cwd: input.cwd };
   }
 
-  async function listAppServerModels(client: CodexAppServerLike, includeHidden = false): Promise<ProviderCapabilities['models']> {
+  async function listAppServerModels(client: CodexAppServerLike, includeHidden: boolean): Promise<CodexCatalog> {
     const out: ProviderCapabilities['models'] = [];
+    let defaultModel: string | undefined;
     const seenCursors = new Set<string>();
     let cursor: string | null | undefined = null;
     do {
       const response = asRecord(await client.request('model/list', { ...(cursor ? { cursor } : {}), includeHidden }));
-      for (const model of asArray(response?.data)) {
+      if (!Array.isArray(response?.data)) throw new Error('Invalid Codex model catalog page');
+      for (const model of response.data) {
         const record = asRecord(model);
         const value = stringValue(record?.model ?? record?.id);
         if (!value) continue;
@@ -1072,7 +1146,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
           displayName: stringValue(record?.displayName) ?? value,
           effortLevels: normalizeAppServerEfforts(record?.supportedReasoningEfforts),
         });
-        if (record?.isDefault === true && !currentModel) currentModel = value;
+        if (record?.isDefault === true) defaultModel ??= value;
       }
       cursor = stringValue(response?.nextCursor);
       if (cursor) {
@@ -1080,7 +1154,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
         seenCursors.add(cursor);
       }
     } while (cursor);
-    return out;
+    return { models: out, defaultModel };
   }
 
   function normalizeAppServerEfforts(raw: unknown): ProviderCapabilities['effortLevels'] {
@@ -1298,6 +1372,15 @@ function asArray(value: unknown): unknown[] {
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
+}
+
+function catalogPreferenceOptions(catalog: CodexCatalog, selectedModel: string | undefined, explicit: boolean) {
+  const selected = catalog.models.find(model => model.value === selectedModel);
+  return {
+    model: worktreePrefOptions(catalog.models, 'Codex did not advertise any models.'),
+    effort: worktreePrefOptions(selected?.effortLevels, explicit
+      ? 'Codex did not advertise effort options for this model.' : 'Effort options for the default model are unavailable.'),
+  };
 }
 
 function codexAuthRequired(value: unknown): boolean {

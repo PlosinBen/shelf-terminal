@@ -441,7 +441,7 @@ export interface ReapableTask {
 
 export interface ServerBackend {
   /** Runs only on a dedicated preparation executor. Never sends a work prompt. */
-  queryPreferenceOptions?(context: WorktreePrefsContext, draft: WorktreePrefs): Promise<WorktreePrefsOptions>;
+  queryPreferenceOptions?(context: WorktreePrefsContext, draft: WorktreePrefs, cache?: ModelCacheClient): Promise<WorktreePrefsOptions>;
   configRequiresIdle?(key: ConfigEditKey): boolean;
   configure?(edit: { key: ConfigEditKey; value: string }, send: SendFn): Promise<void>;
   query(input: QueryInput, send: SendFn): Promise<void>;

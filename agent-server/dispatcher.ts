@@ -341,7 +341,7 @@ export function runDispatcher(): void {
     sendToMain: (line) => process.stdout.write(line + '\n'),
     log: (level, msg) => process.stderr.write(`[dispatcher] ${level}: ${msg}\n`),
     // Per-host model cache. Coarse TTL (default 30min; env override for tests) —
-    // the sole freshness mechanism (no account-guard; see model-cache.ts).
+    // provider-specific scope can also be part of the key (see model-cache.ts).
     cache: createModelCache({ ttlMs: Number(process.env.SHELF_MODEL_CACHE_TTL_MS) || 1_800_000 }),
     onMainPing: resetWatchdog,
     sampleMemory: () => sampleMemoryUsage({ kind: 'dispatcher' }),

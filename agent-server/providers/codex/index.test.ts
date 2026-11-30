@@ -13,7 +13,8 @@ import { createSendQueue } from '../../send-queue';
 import { createSessionConfigControl } from '../../session-config-control';
 import type { ConfigControlUpdate } from '@shared/agent-config-control';
 import type { LoginRpc } from '../codex-shared/app-server-login';
-import type { OutgoingMessage } from '../types';
+import type { ModelCacheClient, OutgoingMessage } from '../types';
+import { createModelCache } from '../../model-cache';
 import { setLogSink, type ServerLogMessage } from '../../server-logger';
 import { createShelfMcpLifecycle, ShelfMcpStartupError } from '../../shelf-mcp-lifecycle';
 import { SHELF_MCP_FAILURE, SHELF_MCP_STATE } from '@shared/shelf-mcp';
@@ -190,7 +191,147 @@ function restoreContext(lastSdkSessionId: string) {
   };
 }
 
+function dispatcherCatalog(now?: () => number): ModelCacheClient {
+  const store = createModelCache({ ttlMs: 100, now });
+  return {
+    async get(key, provider) {
+      const value = store.get(`${key}:${provider}`);
+      return { hit: value !== undefined, value };
+    },
+    put(key, provider, value) { store.put(`${key}:${provider}`, value); },
+  };
+}
+
 describe('Codex official app-server backend lifecycle', () => {
+  it('shares a visible parent catalog through preparation, child initialization and the first turn', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-codex-catalog-'));
+    fs.writeFileSync(path.join(home, 'auth.json'), '{}');
+    vi.stubEnv('CODEX_HOME', home);
+    const cache = dispatcherCatalog(() => 0);
+    const parentClient = new FakeAppServer();
+    const prepClient = new FakeAppServer();
+    const childClient = new FakeAppServer();
+    const createPreparation = vi.fn(() => prepClient);
+    const parent = createCodexBackend({ createAppServer: () => parentClient });
+    const preparation = createCodexBackend({ createAppServer: createPreparation });
+    const child = createCodexBackend({ createAppServer: () => childClient });
+    const prefs = { model: 'gpt-5.6-sol', effort: 'ultra' };
+    try {
+      await parent.gatherCapabilities!('/parent', undefined, [{ id: 'custom' }], undefined, cache);
+      await expect(preparation.queryPreferenceOptions!({ cwd: '/parent', signal: new AbortController().signal }, prefs, cache))
+        .resolves.toMatchObject({
+          model: { options: [{ value: prefs.model }] },
+          effort: { options: [{ value: 'low' }, { value: 'ultra' }] },
+        });
+      await expect(child.gatherCapabilities!('/child', undefined, undefined, prefs, cache, undefined, undefined, prefs))
+        .resolves.toMatchObject({ currentModel: prefs.model, currentEffort: prefs.effort });
+      await child.query({ cwd: '/child', prompt: 'first task' }, () => {});
+      expect(parentClient.calls.filter(call => call.method === 'model/list')).toEqual([
+        { method: 'model/list', params: { includeHidden: false } },
+      ]);
+      expect(childClient.calls).toContainEqual({ method: 'account/read', params: { refreshToken: false } });
+      expect(childClient.calls).toContainEqual({ method: 'thread/start', params: expect.objectContaining({
+        cwd: '/child', model: prefs.model, config: expect.objectContaining({ model_reasoning_effort: prefs.effort }),
+      }) });
+      expect(childClient.calls.filter(call => call.method === 'turn/start')).toHaveLength(1);
+      expect({
+        preferenceClients: createPreparation.mock.calls.length,
+        preferenceLists: prepClient.calls.filter(call => call.method === 'model/list').length,
+        childLists: childClient.calls.filter(call => call.method === 'model/list').length,
+      }).toEqual({ preferenceClients: 0, preferenceLists: 0, childLists: 0 });
+    } finally {
+      parent.dispose();
+      preparation.dispose();
+      child.dispose();
+      vi.unstubAllEnvs();
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('discovers hidden models on a miss and reads the preview cwd for an implicit model', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-codex-catalog-'));
+    fs.writeFileSync(path.join(home, 'auth.json'), '{}');
+    vi.stubEnv('CODEX_HOME', home);
+    const cache = dispatcherCatalog(() => 0);
+    const client = new FakeAppServer({
+      'model/list': params => ({
+        data: (params as { includeHidden: boolean }).includeHidden
+          ? [{ model: 'visible' }, { model: 'hidden', supportedReasoningEfforts: [{ reasoningEffort: 'ultra' }] }]
+          : [{ model: 'visible', supportedReasoningEfforts: [{ reasoningEffort: 'low' }] }],
+      }),
+      'config/read': () => ({ config: { model: 'visible' } }),
+    });
+    const backend = createCodexBackend({ createAppServer: () => client });
+    const context = { cwd: '/preview', signal: new AbortController().signal };
+    try {
+      await backend.queryPreferenceOptions!(context, {}, cache);
+      await expect(backend.queryPreferenceOptions!(context, { model: 'hidden' }, cache))
+        .resolves.toMatchObject({ effort: { options: [{ value: 'ultra' }] } });
+      client.calls.length = 0;
+      await expect(backend.queryPreferenceOptions!(context, { model: 'hidden' }, cache))
+        .resolves.toMatchObject({ effort: { options: [{ value: 'ultra' }] } });
+      expect(client.calls).toEqual([]);
+      await expect(backend.queryPreferenceOptions!({ ...context, cwd: '/another-checkout' }, {}, cache))
+        .resolves.toMatchObject({
+          model: { options: [{ value: 'visible' }] },
+          effort: { options: [{ value: 'low' }] },
+        });
+      expect(client.calls).toEqual([
+        { method: 'initialize', params: expect.anything() },
+        { method: 'account/read', params: { refreshToken: false } },
+        { method: 'config/read', params: { cwd: '/another-checkout', includeLayers: false } },
+      ]);
+    } finally {
+      backend.dispose();
+      vi.unstubAllEnvs();
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('uses live discovery after TTL expiry, after credential changes and across config homes', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-codex-catalog-'));
+    const authFile = path.join(home, 'auth.json');
+    const otherHome = path.join(home, 'other');
+    fs.mkdirSync(otherHome);
+    fs.writeFileSync(authFile, '{}');
+    fs.writeFileSync(path.join(otherHome, 'auth.json'), '{}');
+    vi.stubEnv('CODEX_HOME', home);
+    let now = 0;
+    const cache = dispatcherCatalog(() => now);
+    const client = new FakeAppServer();
+    const createAppServer = vi.fn(() => client);
+    const backend = createCodexBackend({ createAppServer });
+    const query = () => backend.queryPreferenceOptions!(
+      { cwd: '/preview', signal: new AbortController().signal }, { model: 'gpt-5.6-sol' }, cache,
+    );
+    try {
+      await query();
+      await query();
+      expect(createAppServer).toHaveBeenCalledTimes(1);
+      now = 100;
+      await query();
+      expect(createAppServer).toHaveBeenCalledTimes(2);
+      fs.writeFileSync(authFile, '{"changed":true}');
+      await query();
+      expect(createAppServer).toHaveBeenCalledTimes(3);
+      vi.stubEnv('CODEX_HOME', otherHome);
+      await query();
+      expect(createAppServer).toHaveBeenCalledTimes(4);
+      vi.stubEnv('OPENAI_API_KEY', 'different-test-credential');
+      await query();
+      expect(createAppServer).toHaveBeenCalledTimes(5);
+      fs.writeFileSync(path.join(otherHome, 'config.toml'), 'cli_auth_credentials_store = "keyring"');
+      await query();
+      await query();
+      expect(createAppServer).toHaveBeenCalledTimes(7);
+      expect(client.calls.filter(call => call.method === 'model/list')).toHaveLength(7);
+    } finally {
+      backend.dispose();
+      vi.unstubAllEnvs();
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it('reads all pages on a disposable client and derives effort without a thread or bundled fallback', async () => {
     const client = new FakeAppServer({
       'model/list': params => (params as { cursor?: string }).cursor === 'more'
