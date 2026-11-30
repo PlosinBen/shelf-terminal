@@ -1699,6 +1699,11 @@ button {
   gap: 10px;
 }
 
+.conn-form-error {
+  color: var(--error, #e5534b);
+  font-size: 12px;
+}
+
 .conn-field {
   display: flex;
   align-items: center;

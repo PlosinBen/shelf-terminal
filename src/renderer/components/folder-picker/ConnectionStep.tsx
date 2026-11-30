@@ -10,6 +10,7 @@ export interface ConnectionStepProps {
   sshPort: string;
   sshUser: string;
   sshPassword: string;
+  sshError: string | null;
   wslDistro: string;
   dockerContainer: string;
   onSshHostChange: (v: string) => void;
@@ -23,11 +24,11 @@ export interface ConnectionStepProps {
 }
 
 export function ConnectionStep({
-  sshHost, sshPort, sshUser, sshPassword, wslDistro, dockerContainer,
+  sshHost, sshPort, sshUser, sshPassword, sshError, wslDistro, dockerContainer,
   onSshHostChange, onSshPortChange, onSshUserChange, onSshPasswordChange, onWslDistroChange, onDockerContainerChange,
   onSelect, onCancel,
 }: ConnectionStepProps) {
-  const [connType, setConnType] = useState<ConnType>('local');
+  const [connType, setConnType] = useState<ConnType>(sshError ? 'ssh' : 'local');
   const [availableTypes, setAvailableTypes] = useState<string[]>(['local', 'ssh', 'docker']);
   const [wslDistros, setWslDistros] = useState<string[]>([]);
   const [dockerContainers, setDockerContainers] = useState<string[]>([]);
@@ -116,6 +117,10 @@ export function ConnectionStep({
             onPasswordChange={onSshPasswordChange}
             onSelectServer={handleSelectServer}
           />
+        )}
+
+        {connType === 'ssh' && sshError && (
+          <div className="conn-form-error" role="alert">{sshError}</div>
         )}
 
         {connType === 'wsl' && (

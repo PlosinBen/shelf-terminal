@@ -10,9 +10,15 @@ import { SSH_TEST } from './ssh-config';
  * commit d27fc26; NODE_ENV-based paths are gone). The tmpdir also gives us a
  * clean ssh_known_hosts so container rebuilds never hit host-key mismatches.
  */
-export const test = base.extend<{}, { shelfApp: { app: ElectronApplication; page: Page } }>({
-  shelfApp: [async ({}, use) => {
-    const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-ssh-'));
+export const test = base.extend<{}, {
+  seedSshProject: boolean;
+  shelfApp: { app: ElectronApplication; page: Page };
+}>({
+  seedSshProject: [true, { option: true, scope: 'worker' }],
+  shelfApp: [async ({ seedSshProject }, use) => {
+    // OpenSSH appends a suffix when creating its control socket.
+    const tempRoot = process.platform === 'win32' ? os.tmpdir() : '/tmp';
+    const userDataDir = fs.mkdtempSync(path.join(tempRoot, 'shelf-ssh-'));
 
     const project = {
       id: 'ssh-test',
@@ -29,13 +35,13 @@ export const test = base.extend<{}, { shelfApp: { app: ElectronApplication; page
     };
     fs.writeFileSync(
       path.join(userDataDir, 'projects.json'),
-      JSON.stringify([project]),
+      JSON.stringify(seedSshProject ? [project] : []),
       'utf-8',
     );
 
     const app = await electron.launch({
       args: [path.join(__dirname, '../..'), `--user-data-dir=${userDataDir}`],
-      env: { ...process.env },
+      env: { ...process.env, TMPDIR: userDataDir },
     });
 
     let page: Page;
