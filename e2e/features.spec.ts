@@ -1,4 +1,4 @@
-import { test, expect, stubLocalFonts, readActiveTerminalText } from './helpers';
+import { test, expect, selectTheme, stubLocalFonts, readActiveTerminalText } from './helpers';
 import { CLAUDE_PROVIDER } from '../src/shared/agent-providers';
 import { IPC } from '../src/shared/ipc-channels';
 import fs from 'fs';
@@ -59,6 +59,16 @@ test('search bar opens with mod+F and closes with Escape', async ({ shelfApp: { 
 
   await page.keyboard.press('Escape');
   await expect(searchBar).not.toBeVisible();
+});
+
+test('downloaded update uses the current theme success color', async ({ shelfApp: { app, page } }) => {
+  await selectTheme(page, 'saffron');
+  await app.evaluate(({ BrowserWindow }, channel) => {
+    BrowserWindow.getAllWindows()[0].webContents.send(channel, { state: 'downloaded', version: '9.9.9' });
+  }, IPC.UPDATE_STATUS);
+  const install = page.getByTitle('Install v9.9.9', { exact: true });
+  await expect(install).toBeVisible();
+  await expect(install).toHaveCSS('color', 'rgb(50, 78, 32)');
 });
 
 // ── Settings ──

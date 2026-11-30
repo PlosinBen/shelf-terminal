@@ -1,4 +1,4 @@
-import { test, expect, stubLocalFonts } from './helpers';
+import { test, expect, selectTheme, stubLocalFonts } from './helpers';
 import fs from 'fs';
 import path from 'path';
 import { simpleGit } from 'simple-git';
@@ -119,6 +119,7 @@ test('Back up config saves, cancels edits, and clears through its single form', 
 
 test('Back up preselects intent, blocks invalid Skills, and preserves unselected remote items', async ({ shelfApp }) => {
   const { page, userDataDir } = shelfApp;
+  await selectTheme(page, 'catppuccin-latte');
   const remote = path.join(userDataDir, 'backup-remote.git');
   await simpleGit().raw(['init', '--bare', remote]);
 
@@ -168,10 +169,12 @@ test('Back up preselects intent, blocks invalid Skills, and preserves unselected
   await expect(betaCheck).not.toBeChecked();
   await expect(brokenRow.locator('input')).toBeDisabled();
   await expect(brokenRow).toContainText('Invalid');
+  await expect.soft(brokenRow.locator('.backup-item-badge.invalid')).toHaveCSS('color', 'rgb(153, 33, 57)');
   await expect(brokenRow).toContainText('does not match folder');
 
   await panel.getByRole('button', { name: 'Back up now' }).click();
   await expect(panel.locator('.backup-status-ok')).toHaveText('Backed up 1 item.');
+  await expect.soft(panel.locator('.backup-status-ok')).toHaveCSS('color', 'rgb(49, 93, 37)');
 
   const appInstanceId = fs.readFileSync(path.join(userDataDir, 'app-instance-id'), 'utf-8').trim();
   const branch = `refs/heads/backup/${appInstanceId}`;
