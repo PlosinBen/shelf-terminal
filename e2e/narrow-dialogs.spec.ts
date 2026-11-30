@@ -1,0 +1,103 @@
+import type { Locator } from '@playwright/test';
+import { test, expect, stubLocalFonts } from './helpers';
+
+test.use({ homeProjectDirectories: false });
+
+async function expectNoHorizontalOverflow(body: Locator, panel: Locator, description: string) {
+  await expect(body).toBeVisible();
+  const panelBounds = (await panel.boundingBox())!;
+  const bodyBounds = (await body.boundingBox())!;
+  expect.soft(bodyBounds.x + bodyBounds.width, description).toBeLessThanOrEqual(panelBounds.x + panelBounds.width);
+  expect.soft(await body.evaluate(el => el.scrollWidth - el.clientWidth), description).toBeLessThanOrEqual(1);
+}
+
+for (const requestedWidth of [1000, 600, 400, 320]) {
+  test(`dialogs fit when the native window requests ${requestedWidth}px`, async ({ shelfApp: { app, page, userDataDir } }, testInfo) => {
+    await page.evaluate(cwd => window.shelfApi.project.add({
+      name: 'Dialog Layout', cwd, connection: { type: 'local' }, maxTabs: 5,
+      envPlain: { LAYOUT_FIXTURE: 'example' },
+      quickCommands: Array.from({ length: 25 }, (_, index) => ({
+        label: 'Inspect deployment configuration and local diagnostics ' + index,
+        command: 'printf "dialog fixture"',
+        target: 'current',
+      })),
+    }), userDataDir);
+    await page.reload();
+    await stubLocalFonts(page);
+    const project = page.locator('.sidebar-item', { hasText: 'Dialog Layout' });
+    await project.click();
+    await page.locator('.connect-prompt').click();
+    await expect(page.locator('.tab-bar .tab')).toHaveCount(1);
+
+    const windowHandle = await app.browserWindow(page);
+    const width = await windowHandle.evaluate((win, requested) => {
+      win.setContentSize(requested, 700);
+      return win.getContentSize()[0];
+    }, requestedWidth);
+    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width);
+
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    const settings = page.locator('.settings-panel');
+    const settingsBody = settings.locator('.settings-body');
+    await expect(settings.locator('#settings-theme')).toBeVisible();
+    await expectNoHorizontalOverflow(settingsBody, settings, 'General settings');
+    await page.screenshot({ path: testInfo.outputPath('settings.png') });
+    for (const tab of ['Worktree', 'Terminal', 'Agent', 'Model Catalog', 'PM Agent', 'Web', 'Shortcuts']) {
+      const tabButton = settings.getByRole('button', { name: tab, exact: true });
+      await tabButton.press('Enter');
+      await expect(tabButton).toHaveClass(/\bactive\b/);
+      await expectNoHorizontalOverflow(settingsBody, settings, tab);
+    }
+    await settings.getByRole('button', { name: 'General', exact: true }).click();
+    const clearLogs = settings.getByRole('button', { name: 'Clear Logs' });
+    await clearLogs.scrollIntoViewIfNeeded();
+    await expect(clearLogs).toBeInViewport({ ratio: 1 });
+    expect(await settingsBody.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+
+    const closeEditor = async (panel: Locator, normalWidth: number) => {
+      await expect(panel).toBeInViewport({ ratio: 1 });
+      if (width === 1000) await expect(panel).toHaveCSS('width', `${normalWidth}px`);
+      await expect(panel.getByRole('button', { name: 'Save', exact: true })).toBeInViewport({ ratio: 1 });
+      await panel.getByRole('button', { name: 'Cancel', exact: true }).press('Enter');
+      await expect(panel).toBeHidden();
+    };
+    await closeEditor(settings, 720);
+
+    await project.click({ button: 'right' });
+    await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
+    const editor = page.locator('.project-edit-panel');
+    const editorBody = editor.locator('.project-edit-body');
+    await expectNoHorizontalOverflow(editorBody, editor, 'Project Edit');
+    const removeCommand = editor.locator('.quick-command-row button').last();
+    const commandInput = editor.locator('.quick-command-cmd').last();
+    await removeCommand.scrollIntoViewIfNeeded();
+    await expect(removeCommand).toBeInViewport({ ratio: 1 });
+    expect((await commandInput.boundingBox())!.width).toBeGreaterThanOrEqual(80);
+    expect(await editorBody.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+    await page.screenshot({ path: testInfo.outputPath('project-edit.png') });
+    await closeEditor(editor, 560);
+
+    await expect(page.locator('.xterm-helper-textarea')).toBeFocused();
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+p' : 'Control+p');
+    const picker = page.locator('.command-picker');
+    const list = picker.locator('.command-picker-list');
+    const filter = picker.getByRole('textbox');
+    await expect(filter).toBeFocused();
+    await expect(picker).toBeInViewport({ ratio: 1 });
+    if (width === 1000) await expect(picker).toHaveCSS('width', '480px');
+    await expectNoHorizontalOverflow(list, picker, 'Command Picker');
+    if (width <= 380) {
+      expect((await list.locator('.command-picker-cmd').first().boundingBox())!.width).toBeGreaterThanOrEqual(120);
+    }
+    await page.screenshot({ path: testInfo.outputPath('command-picker.png') });
+    await filter.press('Tab');
+    await expect(list.locator('.selected')).toContainText('diagnostics 1');
+    for (let index = 0; index < 23; index++) await filter.press('ArrowDown');
+    const selected = list.locator('.selected');
+    await expect(selected).toContainText('diagnostics 24');
+    await expect(selected.locator('.command-picker-target')).toBeInViewport({ ratio: 1 });
+    expect(await list.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+    await filter.press('Escape');
+    await expect(picker).toBeHidden();
+  });
+}

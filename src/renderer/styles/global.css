@@ -1091,6 +1091,7 @@ button {
   border: 1px solid var(--border);
   border-radius: 8px;
   width: 720px;
+  max-width: calc(100% - 24px);
   height: 70vh;
   max-height: 600px;
   display: flex;
@@ -1163,6 +1164,7 @@ button {
   gap: 14px;
   flex: 1;
   min-height: 0;
+  min-width: 0;
 }
 
 .settings-group {
@@ -1350,6 +1352,7 @@ button {
   border: 1px solid var(--border);
   border-radius: 8px;
   width: 560px;
+  max-width: calc(100% - 24px);
   max-height: 70vh;
   display: flex;
   flex-direction: column;
@@ -2051,6 +2054,7 @@ button {
   border: 1px solid var(--border);
   border-radius: 8px;
   width: 480px;
+  max-width: calc(100% - 24px);
   max-height: 50vh;
   display: flex;
   flex-direction: column;
@@ -2120,6 +2124,103 @@ button {
   font-size: 11px;
   opacity: 0.7;
   flex-shrink: 0;
+}
+
+@media (max-width: 560px) {
+  .settings-layout {
+    flex-direction: column;
+  }
+
+  .settings-tabs {
+    width: auto;
+    flex-flow: row wrap;
+    padding: 4px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .settings-tab {
+    padding: 6px 8px;
+  }
+
+  .settings-panel .settings-input-wide,
+  .project-edit-panel :is(.settings-input-wide, .default-tab-cmd, .env-var-key, .env-var-value, .quick-command-label, .quick-command-cmd, .quick-command-target) {
+    min-width: 0;
+  }
+
+  .project-edit-panel .default-tab-add-row {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 480px) {
+  .settings-panel .settings-group {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .settings-panel .settings-sub-hint {
+    margin-left: 0;
+    margin-top: 0;
+  }
+
+  .settings-panel .settings-select {
+    max-width: 100%;
+  }
+
+  .command-picker-label,
+  .command-picker-target {
+    overflow-wrap: anywhere;
+  }
+
+  .command-picker-label {
+    max-width: 55%;
+  }
+
+  .command-picker-target {
+    max-width: 25%;
+  }
+}
+
+@media (max-width: 380px) {
+  .project-edit-panel .default-tab-name {
+    width: 30%;
+  }
+
+  .project-edit-panel .quick-command-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .project-edit-panel :is(.quick-command-label, .quick-command-target) {
+    width: 100%;
+  }
+
+  .project-edit-panel .quick-command-row .default-tab-remove {
+    justify-self: end;
+  }
+
+  .command-picker-item {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+    grid-template-areas: "label target" "command command";
+    row-gap: 4px;
+  }
+
+  .command-picker-label {
+    grid-area: label;
+    max-width: none;
+  }
+
+  .command-picker-cmd {
+    grid-area: command;
+  }
+
+  .command-picker-target {
+    grid-area: target;
+    max-width: none;
+  }
 }
 
 .command-picker-empty {
