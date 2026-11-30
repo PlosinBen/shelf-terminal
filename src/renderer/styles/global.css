@@ -6596,8 +6596,24 @@ button {
 .autopilot-facts span + span { margin-left: 12px; }
 .autopilot-tools { display: flex; flex: none; align-items: center; gap: 6px; margin-left: auto; white-space: nowrap; }
 .autopilot-toolbar { flex-wrap: wrap; }
-.autopilot-tool { position: relative; }
-.autopilot-tool [role=tooltip] { display: none; position: absolute; z-index: 1; top: 100%; right: 0; width: max-content; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-secondary); color: var(--text); }
+.autopilot-tool { anchor-scope: --autopilot-tool; }
+.autopilot-tool > button { anchor-name: --autopilot-tool; }
+/* Viewport positioning keeps the tooltip outside the bottom panels' overflow clip (agent-ui#19). */
+.autopilot-tool [role=tooltip] {
+  display: none;
+  position: fixed;
+  position-anchor: --autopilot-tool;
+  position-visibility: anchors-visible;
+  z-index: 1;
+  bottom: anchor(top);
+  right: anchor(right);
+  width: max-content;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-secondary);
+  color: var(--text);
+}
 .autopilot-tool:hover [role=tooltip], .autopilot-tool:focus-within [role=tooltip] { display: block; }
 .autopilot-row-action { display: grid; place-items: center; width: var(--end-action-width); height: 28px; font: 18px/1 system-ui, sans-serif; color: var(--text-muted); border-radius: 4px; }
 .autopilot-tool button:is(:hover, :focus-visible, [aria-expanded=true]) { color: var(--text); background: var(--surface); }

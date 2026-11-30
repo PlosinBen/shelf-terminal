@@ -245,6 +245,8 @@ Debug tag `copilot-completion` 依序觀察原始 ACP tool identity、gate obser
 
 共用授權案例涵蓋同 parent 多任務、不同 parent 的隔離、v1 資料升級與執行前撤權。Electron 案例從 Project Edit 開啟自動建立，透過 parent 齒輪調整權限，也會在最後一個 child 執行中確認解除代管，再檢查 parent 仍處於啟用狀態且能取得晚到的回報。
 
+同一 spec 解除最後一個 worker 後，以貼齊 composer 的 0 workers 標頭驗證權限、Pause reports 與 Resume reports 提示。案例核對完整文字，並在文字範圍內以瀏覽器命中測試檢查裁切或遮擋，涵蓋滑鼠、鍵盤焦點、1 worker、權限保存及 composer 輸入。
+
 `e2e/worktree-manual-create.spec.ts` 的 Autopilot 案例經過實際 Create、note 搬移、背景連線與 MCP 橋接。使用 fake provider 驗證 parent 留在原對話、分別收到 A 與 B 的回報、暫停時單送 B，以及恢復派送後對 A 續派第二輪。
 
 **真實模型的 A／B 流程仍待人工驗收。** 使用支援 `shelf_list_autopilots` 與 `shelf_cancel_delegation_work` 的 Shelf 版本開啟新的 parent session。核對 `shelf-worktree-handoff` 指引，確認 parent 從清單回應的最外層讀取 `grants` 和 `projectAutoCreate`。授權範圍見[委派契約](contracts/agent-delegation.md)。

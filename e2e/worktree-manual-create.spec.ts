@@ -1,4 +1,4 @@
-import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
+import { test, expect, type ElectronApplication, type Locator, type Page } from '@playwright/test';
 import { launchElectron } from './launch-electron';
 import { ANTIGRAVITY_PROVIDER, CLAUDE_PROVIDER, CODEX_PROVIDER, COPILOT_PROVIDER } from '../src/shared/agent-providers';
 import { execFileSync } from 'child_process';
@@ -25,6 +25,28 @@ import { IPC } from '../src/shared/ipc-channels';
 
 const PROJECT_ID = 'wt-base-project';
 const BASE_BRANCH = 'main';
+
+async function expectReadableTooltip(tooltip: Locator, label: string) {
+  await expect(tooltip).toHaveText(label);
+  await expect(tooltip).toBeVisible();
+  const obstructions = await tooltip.evaluate(element => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return Array.from(range.getClientRects()).flatMap(({ left, right, top, bottom }) => {
+      const obstructions = new Set<string>();
+      for (const x of [left + 0.5, (left + right) / 2, right - 0.5]) {
+        for (const y of [top + 0.5, (top + bottom) / 2, bottom - 0.5]) {
+          const topmost = document.elementFromPoint(x, y);
+          if (!element.contains(topmost)) {
+            obstructions.add(topmost ? topmost.tagName + '.' + topmost.className : 'outside viewport');
+          }
+        }
+      }
+      return [...obstructions];
+    });
+  });
+  expect(obstructions, label + ' text is covered or clipped').toEqual([]);
+}
 
 function makeRepo(): string {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-wtm-repo-'));
@@ -816,6 +838,72 @@ test.describe('user-initiated worktree create', () => {
     await expect(pause).toBeFocused();
     await expect(paused).toHaveCount(0);
     expect(await layout()).toEqual(narrowPosition);
+  });
+
+  test('parent Autopilot toolbar tooltips stay readable beside the composer with zero workers', async ({}, testInfo) => {
+    await openAgentTab(page);
+    await sendAgentPrompt(page, `worktree_create:feature/toolbar-tooltips demo.md ${CLAUDE_PROVIDER}`);
+    const createDialog = page.locator(NEW_WORKTREE_DIALOG);
+    await createDialog.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(createDialog).toBeHidden({ timeout: 30_000 });
+    const panel = page.locator('.agent-view:visible .autopilot-panel');
+    const header = panel.locator('.autopilot-toolbar');
+    const gear = header.getByRole('button', { name: 'Autopilot permissions' });
+    const pause = header.getByRole('button', { name: 'Pause reports' });
+    const resume = header.getByRole('button', { name: 'Resume reports' });
+    const tooltip = (name: string) => header.getByRole('tooltip', { name, exact: true });
+    const composer = page.locator('.agent-view:visible .agent-input-area');
+    const textarea = composer.locator('.agent-textarea');
+    await expect(header).toContainText('1 worker');
+    await gear.hover();
+    await expectReadableTooltip(tooltip('Autopilot permissions'), 'Autopilot permissions');
+    await pause.hover();
+    await expectReadableTooltip(tooltip('Pause reports'), 'Pause reports');
+
+    await panel.getByRole('button', { name: 'Stop delegation for feature/toolbar-tooltips' }).click();
+    await panel.getByRole('dialog').getByRole('button', { name: 'Stop delegation', exact: true }).click();
+    await expect(header).toContainText('0 workers');
+    await expect(panel.locator('.autopilot-worker')).toHaveCount(0);
+    const headerBox = (await header.boundingBox())!;
+    const composerBox = (await composer.boundingBox())!;
+    expect(composerBox.y).toBeCloseTo(headerBox.y + headerBox.height);
+
+    await gear.hover();
+    await page.screenshot({ path: testInfo.outputPath('zero-workers-permissions-tooltip.png') });
+    await expectReadableTooltip(tooltip('Autopilot permissions'), 'Autopilot permissions');
+    await pause.hover();
+    await expectReadableTooltip(tooltip('Pause reports'), 'Pause reports');
+    await pause.click();
+    await expectReadableTooltip(tooltip('Resume reports'), 'Resume reports');
+    await textarea.click();
+    await textarea.pressSequentially('composer draft');
+    await expect(textarea).toHaveValue('composer draft');
+    await expect(tooltip('Resume reports')).toBeHidden();
+    await resume.hover();
+    await expectReadableTooltip(tooltip('Resume reports'), 'Resume reports');
+    await page.screenshot({ path: testInfo.outputPath('zero-workers-resume-tooltip.png') });
+    await header.getByText('Autopilot', { exact: true }).hover();
+    await gear.focus();
+    await expectReadableTooltip(tooltip('Autopilot permissions'), 'Autopilot permissions');
+    await page.keyboard.press('Tab');
+    await expect(resume).toBeFocused();
+    await expectReadableTooltip(tooltip('Resume reports'), 'Resume reports');
+    await page.keyboard.press('Enter');
+    await expect(pause).toBeFocused();
+    await expectReadableTooltip(tooltip('Pause reports'), 'Pause reports');
+    await gear.click();
+    const editor = panel.locator('.autopilot-editor');
+    await expect(tooltip('Autopilot permissions')).toBeHidden();
+    const attach = editor.getByRole('checkbox', { name: 'Assign existing worktree Agents' });
+    const initiallyChecked = await attach.isChecked();
+    await attach.setChecked(!initiallyChecked);
+    await editor.getByRole('button', { name: 'Save permissions' }).click();
+    await expect(editor).toBeHidden();
+    await gear.click();
+    await expect(attach).toBeChecked({ checked: !initiallyChecked });
+    await editor.getByRole('button', { name: 'Cancel' }).click();
+    await expect(gear).toBeFocused();
+    await expect(textarea).toHaveValue('composer draft');
   });
 
   for (const authorized of [true, false]) {
