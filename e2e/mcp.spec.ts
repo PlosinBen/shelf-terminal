@@ -58,7 +58,19 @@ test('mcp: add, edit (rename), and remove a server via the MCP view', async ({ s
   await page.locator('.mcp-form-row', { hasText: 'Command' }).locator('input').fill('npx');
   await page.locator('.mcp-form-row', { hasText: 'Args' }).locator('textarea')
     .fill('-y\n@modelcontextprotocol/server-everything');
-  await page.locator('.mcp-form-save').click();
+  const form = panel.locator('.mcp-form');
+  const cancel = form.getByRole('button', { name: 'Cancel' });
+  const save = form.getByRole('button', { name: 'Save' });
+  const env = form.getByPlaceholder('GITHUB_TOKEN=${GITHUB_TOKEN}');
+  await env.press('Enter');
+  await expect(env).toHaveValue('\n');
+  await env.fill('');
+  await env.press('Tab');
+  await expect(cancel).toBeFocused();
+  await expect.poll(async () => (await cancel.boundingBox())!.x < (await save.boundingBox())!.x).toBe(true);
+  await page.keyboard.press('Tab');
+  await expect(save).toBeFocused();
+  await page.keyboard.press('Enter');
 
   // It shows in the list with type + summary.
   const alpha = page.locator('.web-list-item', { hasText: 'alpha' });
@@ -69,6 +81,16 @@ test('mcp: add, edit (rename), and remove a server via the MCP view', async ({ s
   // Edit → rename to "beta" (uses nextName under the hood).
   await alpha.locator('.web-list-action', { hasText: 'Edit' }).click();
   const nameInput = page.locator('.mcp-form-row', { hasText: 'Name' }).locator('input');
+  await expect(nameInput).toHaveValue('alpha');
+  await nameInput.fill('beta');
+  await nameInput.press('Enter');
+  await expect(form).toBeVisible();
+  await env.press('Tab');
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(form).toHaveCount(0);
+  await expect(alpha).toBeVisible();
+  await alpha.getByRole('button', { name: 'Edit' }).click();
   await expect(nameInput).toHaveValue('alpha');
   await nameInput.fill('beta');
   await page.locator('.mcp-form-save').click();

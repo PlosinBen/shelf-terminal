@@ -399,8 +399,8 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
                   else if (e.key === 'Escape') { setAdding(false); setNewPath(''); }
                 }}
               />
-              <button className="skills-file-add-ok" onClick={() => void submitNewFile()} disabled={!newPath.trim()}>Add</button>
               <button className="skills-file-add-cancel" onClick={() => { setAdding(false); setNewPath(''); }}>Cancel</button>
+              <button className="skills-file-add-ok" onClick={() => void submitNewFile()} disabled={!newPath.trim()}>Add</button>
             </div>
           )}
         </div>

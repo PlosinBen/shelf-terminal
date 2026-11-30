@@ -116,8 +116,8 @@ function ProviderModelsSection({ provider, customModels, onChange }: {
             </div>
             {attempted && issue && <div id={errorId} className="settings-path-error" role="alert">{issue.message}</div>}
             <div className="custom-model-add-row">
-              <button className="conn-btn conn-btn-next" onClick={handleAdd}>Add</button>
               <button className="conn-btn conn-btn-cancel" onClick={closeAdd}>Cancel</button>
+              <button className="conn-btn conn-btn-next" onClick={handleAdd}>Add</button>
             </div>
           </div>
         ) : (

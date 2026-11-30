@@ -114,10 +114,30 @@ test('skills: add, edit, switch and delete an aux file', async ({ shelfApp }) =>
   // No aux files yet → the Files list is hidden.
   await expect(page.locator('.skills-files')).toHaveCount(0);
 
-  // + File → type a path → Add. The Files list appears with SKILL.md + the file.
-  await page.locator('.skills-addfile-btn').click();
-  await page.locator('.skills-file-add-input').fill('scripts/build.sh');
-  await page.locator('.skills-file-add-ok').click();
+  const addFile = page.getByRole('button', { name: '+ File', exact: true });
+  const fileForm = page.locator('.skills-file-add');
+  const input = fileForm.getByPlaceholder('scripts/build.sh');
+  const cancel = fileForm.getByRole('button', { name: 'Cancel' });
+  const add = fileForm.getByRole('button', { name: 'Add' });
+  await addFile.click();
+  await expect(input).toBeFocused();
+  await expect(add).toBeDisabled();
+  await input.fill('discard.md');
+  await page.keyboard.press('Tab');
+  await expect(cancel).toBeFocused();
+  await expect.poll(async () => (await cancel.boundingBox())!.x < (await add.boundingBox())!.x).toBe(true);
+  await page.keyboard.press('Tab');
+  await expect(add).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Enter');
+  await expect(fileForm).toHaveCount(0);
+  await expect(page.locator('.skills-files')).toHaveCount(0);
+
+  await addFile.click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('');
+  await input.fill('scripts/build.sh');
+  await page.keyboard.press('Enter');
   await expect(page.locator('.skills-files')).toBeVisible();
   await expect(page.locator('.skills-file-name')).toHaveText(['SKILL.md', 'scripts/build.sh']);
 

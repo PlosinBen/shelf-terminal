@@ -212,8 +212,8 @@ export function McpView() {
             )}
             {error && <p className="mcp-form-error" role="alert">{error}</p>}
             <div className="mcp-form-actions">
-              <button className="mcp-form-save" onClick={() => void save()}>Save</button>
               <button className="mcp-form-cancel" onClick={cancel}>Cancel</button>
+              <button className="mcp-form-save" onClick={() => void save()}>Save</button>
             </div>
           </div>
         )}
