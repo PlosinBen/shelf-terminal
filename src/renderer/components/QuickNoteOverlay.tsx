@@ -1,4 +1,5 @@
 import React, { useState, useRef, useLayoutEffect, useCallback } from 'react';
+import { IPC } from '../../shared/ipc-channels';
 import { useStore, closeQuickNote } from '../store';
 import { parseDataTransfer } from '../utils/parse-data-transfer';
 import { NoteImage } from './NoteImage';
@@ -27,6 +28,7 @@ export function QuickNoteOverlay() {
   const [body, setBody] = useState('');
   const [images, setImages] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [stagingImages, setStagingImages] = useState(false);
   const [imageError, setImageError] = useState(false);
   const draftRef = useRef<{ pendingPastes: number } | null>(null);
@@ -40,12 +42,17 @@ export function QuickNoteOverlay() {
       setBody('');
       setImages([]);
       setSubmitting(false);
+      setSaveError(null);
       setStagingImages(false);
       setImageError(false);
       textareaRef.current?.focus();
     }
     return () => { draftRef.current = null; };
   }, [quickNoteVisible]);
+
+  useLayoutEffect(() => {
+    if (saveError) textareaRef.current?.focus();
+  }, [saveError]);
 
   const handlePaste = useCallback(async (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const draft = draftRef.current;
@@ -82,7 +89,8 @@ export function QuickNoteOverlay() {
   }, []);
 
   const submit = useCallback(async () => {
-    if (submitting || stagingImages || draftRef.current?.pendingPastes) return;
+    const draft = draftRef.current;
+    if (!draft || submitting || stagingImages || draft.pendingPastes) return;
     if (!project) {
       closeQuickNote();
       return;
@@ -95,17 +103,19 @@ export function QuickNoteOverlay() {
       closeQuickNote();
       return;
     }
+    setSaveError(null);
     setSubmitting(true);
     try {
       await window.shelfApi.notes.quickCreate(project.id, body, images);
     } catch (err) {
-      // Keep the overlay open so the user can retry / copy text out.
-      // eslint-disable-next-line no-console
-      console.error('quick-note: submit failed', err);
+      if (draftRef.current !== draft) return;
+      const message = err instanceof Error ? err.message : String(err);
+      const reason = message.replace(`Error invoking remote method '${IPC.NOTES_QUICK_CREATE}': `, '').replace(/^Error: /, '');
+      setSaveError(reason || 'Unknown error');
       setSubmitting(false);
       return;
     }
-    closeQuickNote();
+    if (draftRef.current === draft) closeQuickNote();
   }, [body, images, project, stagingImages, submitting]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -143,6 +153,9 @@ export function QuickNoteOverlay() {
         />
         {stagingImages && <div className="notes-image-staging" role="status">Adding images…</div>}
         {imageError && <div className="notes-save-error" role="alert">Could not add the pasted image. Paste it again to retry.</div>}
+        {saveError && <div className="notes-save-error quick-note-save-error" role="alert">
+          Could not save note. {saveError} Press Enter to retry.
+        </div>}
         {images.length > 0 && (
           <div className="quick-note-images">
             {images.map((filename) => (

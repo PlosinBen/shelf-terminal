@@ -47,7 +47,7 @@ title: Shelf — 驗證能力與執行入口
 
 `e2e/notes.spec.ts` 透過隔離的 Agent Board IPC 回覆，核對 Saffron 下的控制項背景與 Enter 開啟短 ID、返回列表。`e2e/worktree-manual-create.spec.ts` 核對 New Worktree 的啟動訊息與 Autopilot 權限控制項樣式及鍵盤操作。`e2e/worktree-reconciliation.spec.ts` 核對側欄掃描警告與專案名稱的垂直中心、警告彈出面板的按鈕樣式，以及 worktree 無法使用時的操作按鈕。
 
-`e2e/notes.spec.ts` 延遲貼圖寫入 IPC，核對 Notes 編輯器和 Quick Note 的進度、縮圖及保存後的圖片引用。Quick Note 另驗證寫入期間按 Enter 會保留草稿。
+`e2e/notes.spec.ts` 延遲貼圖寫入 IPC，核對 Notes 編輯器和 Quick Note 的進度、縮圖及保存後的圖片引用。Quick Note 另驗證貼圖寫入期間按 Enter 會保留草稿。筆記清單案例區分沒有筆記與目前篩選無結果。Quick Note 儲存案例讓首次 IPC 拒絕，核對原因、保留的文字與縮圖、恢復的文字框焦點，以及 Enter 重試後保存單一筆記。
 
 同一組 Electron specs 核對六個面板初始寬度皆為 400px、實際滑鼠拖曳後關閉再開回到 400px，以及 Notes → Skills → MCP 切換時目的面板的寬度。`skills.spec.ts` 操作 400px 下的工具列並檢查水平溢出。`mcp.spec.ts` 驗證 400px 下表單無水平溢出，且可新增、編輯、驗證及取消。
 

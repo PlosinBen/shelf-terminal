@@ -160,6 +160,8 @@ test.describe('Notes panel', () => {
     await openNotesPanel(page);
     await expect(page.locator('.notes-title')).toContainText('Notes');
     await expect(page.locator('.notes-empty')).toContainText('No notes yet');
+    await page.getByRole('button', { name: 'Done 0', exact: true }).click();
+    await expect(page.locator('.notes-empty')).toHaveText('No notes yet');
   });
 
   test('Cmd+Shift+N keybinding toggles panel', async () => {
@@ -225,7 +227,7 @@ test.describe('Notes panel', () => {
     await doneToggle.click();
 
     // Active tab is empty.
-    await expect(page.locator('.notes-empty')).toContainText('No notes yet', { timeout: 3_000 });
+    await expect(page.locator('.notes-empty')).toHaveText('No notes match this filter');
 
     await expect.poll(() => persistedNotes(page)).toEqual([expect.objectContaining({ isDone: true })]);
 
@@ -377,6 +379,49 @@ test.describe('Notes panel', () => {
     // Still open after Shift+Enter.
     await expect(page.locator('.quick-note-overlay')).toBeVisible();
     await expect(textarea).toHaveValue('line one\nline two');
+  });
+
+  test('Quick Note shows a write failure and retries the retained draft with Enter', async () => {
+    await app.evaluate(({ ipcMain }, channel) => {
+      const original = (ipcMain as any)._invokeHandlers.get(channel);
+      let attempts = 0;
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, async (event, payload) => {
+        if (++attempts === 1) {
+          await new Promise(resolve => setTimeout(resolve, 100));
+          throw new Error('Injected quick note write failure');
+        }
+        return original(event, payload);
+      });
+    }, IPC.NOTES_QUICK_CREATE);
+
+    await page.keyboard.press(`${modifier}+n`);
+    const overlay = page.locator('.quick-note-overlay');
+    const textarea = overlay.locator('.quick-note-textarea');
+    await expect(textarea).toBeFocused();
+    const body = '# Retry capture\n\nKeep this draft';
+    await textarea.fill(body);
+    await textarea.evaluate(target => {
+      const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([bytes], 'shot.png', { type: 'image/png' }));
+      target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
+    });
+    const thumbnail = overlay.locator('.notes-image-wrap');
+    await expect(thumbnail).toBeVisible();
+
+    await page.keyboard.press('Enter');
+    await expect(overlay.getByRole('alert')).toContainText('Injected quick note write failure');
+    await expect(textarea).toHaveValue(body);
+    await expect(thumbnail).toBeVisible();
+    await expect(textarea).toBeFocused();
+    expect(await persistedNotes(page)).toEqual([]);
+
+    await page.keyboard.press('Enter');
+    await expect(overlay).toBeHidden();
+    await expect.poll(() => persistedNotes(page)).toEqual([
+      expect.objectContaining({ body, images: [expect.stringMatching(/\.png$/)] }),
+    ]);
   });
 
   for (const quick of [false, true]) {

@@ -113,7 +113,9 @@ Unrelated store updates must preserve the current input focus and draft.
 
 **Reason:** An inline callback ref is replaced on each App render. React reattaches it, so an
 unconditional `.focus()` steals focus from Quick Note after sidebar or background state updates.
-Quick Note focuses only when opened and cannot repair this later focus loss. Keeping callback
+Quick Note focuses on open and restores textarea focus after a failed save, when Chromium
+has blurred the disabled textarea. This lets Enter retry the same text and attachments.
+Neither transition repairs focus stolen by an unrelated render. Keeping callback
 identity tied only to the blocked state preserves Enter-to-connect after an overlay closes.
 
 **Do not change casually because:** A mount-only callback without overlay transitions loses

@@ -5813,6 +5813,12 @@ button {
   color: var(--text-muted);
 }
 
+.quick-note-save-error {
+  color: var(--agent-error);
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+}
+
 .quick-note-images {
   display: flex;
   flex-direction: column;

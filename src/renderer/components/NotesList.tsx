@@ -27,7 +27,7 @@ export function NotesList({
       )}
       <div className="notes-body">
         {notes.length === 0 ? (
-          <div className="notes-empty">No notes yet</div>
+          <div className="notes-empty">{counts.all === 0 ? 'No notes yet' : 'No notes match this filter'}</div>
         ) : (
           <ul className="notes-list">
             {notes.map((n) => (
