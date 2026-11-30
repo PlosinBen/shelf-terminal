@@ -346,6 +346,51 @@ test.describe('Notes panel', () => {
     await expect(textarea).toHaveValue('line one\nline two');
   });
 
+  for (const quick of [false, true]) {
+    test(`audit staging is visible while ${quick ? 'Quick Note' : 'Notes'} saves a pasted image`, async () => {
+      await app.evaluate(({ ipcMain }, channel) => {
+        const original = (ipcMain as any)._invokeHandlers.get(channel);
+        ipcMain.removeHandler(channel);
+        ipcMain.handle(channel, async (event, ...args) => {
+          await new Promise<void>(resolve => { (globalThis as any).__releaseNoteImage = resolve; });
+          return original(event, ...args);
+        });
+      }, IPC.NOTES_SAVE_IMAGE);
+      if (quick) {
+        await page.keyboard.press(`${modifier}+n`);
+      } else {
+        await openNotesPanel(page);
+        await page.locator('.notes-new-btn').click();
+      }
+      const textarea = page.locator(quick ? '.quick-note-textarea' : '.notes-textarea');
+      await expect(textarea).toBeFocused();
+      await textarea.evaluate(target => {
+        const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([bytes], 'shot.png', { type: 'image/png' }));
+        target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
+      });
+      await expect.poll(() => app.evaluate(() => typeof (globalThis as any).__releaseNoteImage)).toBe('function');
+      try {
+        await expect(page.getByRole('status').filter({ hasText: 'Adding images…' })).toBeVisible();
+        if (quick) {
+          await textarea.press('Enter');
+          await expect(textarea).toBeFocused();
+          expect(await persistedNotes(page)).toEqual([]);
+        }
+      } finally {
+        await app.evaluate(() => (globalThis as any).__releaseNoteImage());
+      }
+      await expect(page.getByRole('status').filter({ hasText: 'Adding images…' })).toHaveCount(0);
+      await expect(page.locator('.notes-image-wrap')).toHaveCount(1);
+      if (quick) await textarea.press('Enter');
+      else await page.locator('.notes-back').click();
+      await expect.poll(() => persistedNotes(page)).toEqual([
+        expect.objectContaining({ images: [expect.stringMatching(/\.png$/)] }),
+      ]);
+    });
+  }
+
   test('paste image into quick note: thumbnail appears and the saved record references the image', async () => {
     await page.keyboard.press(`${modifier}+n`);
     const textarea = page.locator('.quick-note-textarea');

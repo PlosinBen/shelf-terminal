@@ -38,9 +38,17 @@ describe('buildThemeVars', () => {
 
   it.each(themes.filter(theme => theme.semantic))('$label keeps custom agent labels readable on panels and cards', theme => {
     const vars = buildThemeVars(theme);
-    for (const role of ['error', 'warning', 'success', 'info', 'fold-label']) {
+    const labelTokens = {
+      error: '--agent-error',
+      warning: '--agent-warning',
+      success: '--agent-success',
+      info: '--agent-info',
+      foldLabel: '--agent-fold-label',
+    } as const;
+    for (const [role, token] of Object.entries(labelTokens)) {
+      if (!Object.hasOwn(theme.semantic ?? {}, role)) continue;
       for (const background of ['--bg', '--bg-secondary', '--surface']) {
-        expect(contrast(vars['--agent-' + role], vars[background])).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(vars[token], vars[background]), `${role} on ${background}`).toBeGreaterThanOrEqual(4.5);
       }
     }
   });
@@ -63,7 +71,7 @@ describe('buildThemeVars', () => {
   it('uses shared semantic defaults in dark themes', () => {
     // Both tested themes use the dark defaults.
     const a = buildThemeVars(getTheme('catppuccin-mocha'));
-    const b = buildThemeVars(getTheme('dracula'));
+    const b = buildThemeVars(getTheme('tokyo-night'));
     for (const key of ['--agent-error', '--agent-success', '--agent-warning', '--agent-info', '--agent-fold-label', '--agent-user-bubble', '--status-healthy', '--status-slow', '--status-unstable', '--status-dead']) {
       expect(a[key]).toBe(b[key]);
     }

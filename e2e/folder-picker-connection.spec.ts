@@ -1,4 +1,4 @@
-import { test, expect } from './helpers';
+import { test, expect, selectTheme } from './helpers';
 import { IPC } from '../src/shared/ipc-channels';
 import type { Connection } from '../src/shared/types';
 
@@ -28,6 +28,10 @@ test.beforeEach(async ({ shelfApp: { app, page } }) => {
 
 test('SSH names missing fields for mouse and Enter, then allows authentication retry', async ({ shelfApp: { page } }) => {
   const picker = page.locator('.folder-picker-overlay');
+  await page.keyboard.press('Escape');
+  await expect(picker).toBeHidden();
+  await selectTheme(page, 'saffron');
+  await page.getByRole('button', { name: 'New project', exact: true }).click();
   const next = picker.getByRole('button', { name: 'Next' });
   const host = picker.getByPlaceholder('example.com');
   const user = picker.getByPlaceholder('root');
@@ -37,6 +41,7 @@ test('SSH names missing fields for mouse and Enter, then allows authentication r
   await picker.getByRole('button', { name: 'SSH', exact: true }).click();
   await next.click();
   await expect(error).toHaveText('Enter Host and User.');
+  await expect.soft(error).toHaveCSS('color', 'rgb(129, 41, 28)');
   await expect(host).toBeFocused();
   await host.fill(' fixture-host ');
   await user.fill('   ');

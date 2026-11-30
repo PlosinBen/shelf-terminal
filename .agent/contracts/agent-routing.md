@@ -147,6 +147,9 @@ The provider captures confirmed session configuration before the first patch and
 **Direction**: renderer → main → agent-server → provider.
 
 Agent image/file input uses the shared `AgentAttachment` contract in `src/shared/types.ts`.
+
+Notes 編輯器和 Quick Note 在貼圖寫入期間顯示進度。Quick Note 等待寫入完成才接受 Enter 儲存。Notes 的 Send to Chat 將圖片上傳至 Agent 的目標主機，composer 顯示上傳進度並暫停 Send，完成後以縮圖呈現可移除的待送圖片。
+
 Images pasted/dropped in AgentView are uploaded through the same connector path as Terminal file
 uploads, landing under the target cwd's `.tmp/shelf/`; the resulting absolute target-host path is
 sent as an `AgentImageAttachment`. Renderer history can keep base64 data URLs for local preview,
@@ -178,6 +181,9 @@ path. Clipboard/file classification and renderer previews still follow their exi
 ## Session configuration control
 
 Types/constants: `src/shared/agent-config-control.ts`; keys: `src/shared/config-ack.ts`.
+
+StatusBar 在窄 pane 讓控制項換行。模型、權限與 effort 按鈕使用 provider 回報的選項，可用鍵盤開啟 picker。模型清單為空時，模型控制顯示停用原因並保留目前模型名稱（若已知）。
+
 Status-bar picker selections invoke `agent.configure(tabId, request)` through `IPC.AGENT_CONFIGURE`:
 
 ```ts

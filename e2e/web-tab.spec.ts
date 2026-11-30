@@ -1,4 +1,4 @@
-import { test, expect, stubLocalFonts, openAgentTab, sendAgentPrompt } from './helpers';
+import { test, expect, selectTheme, stubLocalFonts, openAgentTab, sendAgentPrompt } from './helpers';
 import type { Page } from '@playwright/test';
 
 /**
@@ -163,6 +163,7 @@ test.describe('web tab', () => {
   });
 
   test('a failed navigation surfaces an error banner', async ({ shelfApp: { page } }) => {
+    await selectTheme(page, 'saffron');
     await setupProject(page);
     await openWebTab(page);
 
@@ -173,6 +174,7 @@ test.describe('web tab', () => {
     await address.fill('does-not-exist.invalid');
     await address.press('Enter');
     await expect(page.locator('.web-tab-error:visible')).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('.web-tab-error:visible')).toHaveCSS('color', 'rgb(129, 41, 28)');
   });
 
   test('settings → Web tab manages sessions and grants (empty states via IPC)', async ({ shelfApp: { page } }) => {
