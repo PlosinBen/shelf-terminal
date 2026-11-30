@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import type { Capabilities } from '../../agentTabStore';
 import type { SkillCommandMenuEntry } from '@shared/skill-invocation';
+import { SKILL_COMMAND_AVAILABILITY as SCA } from '@shared/skill-invocation';
 
 /** Finite-option native commands retain their renderer picker path. */
 export const OPTIONED_SLASHES: Record<string, 'model' | 'effort' | 'permissionMode'> = {
@@ -12,6 +13,14 @@ export interface SlashCommand {
   shelf?: SkillCommandMenuEntry;
 }
 const EMPTY_COMMANDS: SkillCommandMenuEntry[] = [];
+
+export function slashCommandKey(command: SlashCommand): string {
+  return JSON.stringify([command.name, command.shelf?.selection.registrationId]);
+}
+
+export function isSlashCommandEnabled(command: SlashCommand): boolean {
+  return !command.shelf || command.shelf.availability === SCA.READY;
+}
 
 /** Keep native rows unless the current menu identifies the same ready Shelf skill. */
 export function mergeSlashCommands(capabilities: Capabilities | null, shelfCommands: readonly SkillCommandMenuEntry[]): SlashCommand[] {
@@ -32,6 +41,5 @@ export function mergeSlashCommands(capabilities: Capabilities | null, shelfComma
 export function useSlashCommands(capabilities: Capabilities | null, slashFilter: string, shelfCommands = EMPTY_COMMANDS) {
   const allCommands = useMemo(() => mergeSlashCommands(capabilities, shelfCommands), [capabilities, shelfCommands]);
   const filteredCommands = useMemo(() => allCommands.filter(command => !slashFilter || command.name.toLowerCase().startsWith(slashFilter.toLowerCase())), [allCommands, slashFilter]);
-  const allCommandNames = useMemo(() => new Set(allCommands.map(command => command.name)), [allCommands]);
-  return { allCommands, filteredCommands, allCommandNames };
+  return filteredCommands;
 }

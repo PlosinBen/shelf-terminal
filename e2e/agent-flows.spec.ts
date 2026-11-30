@@ -1621,11 +1621,12 @@ test.describe('agent flows via fake provider', () => {
     await sendAgentPrompt(page, 'delay:20000|text:must be interrupted');
     const input = pane.locator('.agent-textarea');
     const hint = pane.locator('.agent-esc-hint');
-    await input.pressSequentially('/');
+    await input.fill('/alpha');
     const slashMenu = pane.locator('.agent-slash-menu');
     await expect(slashMenu).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(slashMenu).toBeHidden();
+    await expect(input).toHaveValue('/alpha');
     await expect(hint).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(hint).toBeVisible();
@@ -1655,7 +1656,7 @@ test.describe('agent flows via fake provider', () => {
     await expect(pane.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(pane.locator('.agent-msg-system', { hasText: 'Stopped by user' })).toHaveCount(1);
-    await expect(input).toHaveValue('/');
+    await expect(input).toHaveValue('/alpha');
   });
 
   test('stop via double-Esc cancels mid-execution picker', async ({ shelfApp: { page } }) => {
@@ -2014,6 +2015,66 @@ test.describe('agent flows via fake provider', () => {
 test.describe('skill-name slash commands', () => {
   test.use({ homeProjectDirectories: false });
 
+  test('slash menu keeps full prefix matches and adopts the keyboard selection', async ({ shelfApp: { page } }) => {
+    // /review is reserved for native commands and is absent from the fake catalog.
+    for (const name of ['review-notes', 'review-notes-pr']) {
+      await createSkill(page);
+      const renamed = await page.evaluate(name => window.shelfApi.skills.update(
+        'my-skill', `---\nname: ${name}\ndescription: Review fixture\n---\nReview changes`,
+      ), name);
+      expect(renamed.ok).toBe(true);
+    }
+    await setupProject(page); await openAgentTab(page);
+    const pane = page.locator('.agent-view:visible');
+    const input = pane.locator('.agent-textarea');
+    const menu = pane.locator('.agent-slash-menu');
+    const names = menu.locator('.agent-slash-name');
+    const selected = menu.locator('.agent-slash-item-selected .agent-slash-name');
+    const messages = pane.locator('.agent-messages');
+
+    await input.fill('/review-notes');
+    await expect(names).toHaveText(['/review-notes', '/review-notes-pr']);
+    await expect(selected).toHaveText('/review-notes');
+    await input.press('ArrowDown');
+    await expect(selected).toHaveText('/review-notes-pr');
+    const refreshed = await page.evaluate(() => window.shelfApi.skills.update(
+      'review-notes', '---\nname: review-notes\ndescription: Updated review fixture\n---\nReview changes',
+    ));
+    expect(refreshed.ok).toBe(true);
+    await expect(menu).toContainText('Updated review fixture');
+    await expect(selected).toHaveText('/review-notes-pr');
+    await input.press('ArrowUp');
+    await expect(selected).toHaveText('/review-notes');
+    await input.press('ArrowDown');
+    await input.press('Enter');
+    await expect(input).toHaveValue('/review-notes-pr ');
+    await expect(menu).toBeHidden();
+    await input.pressSequentially('changes');
+    await input.press('Enter');
+    await expect(messages).toContainText('App skill review-notes-pr: changes');
+
+    await input.fill('/review-notes');
+    await expect(selected).toHaveText('/review-notes');
+    await input.pressSequentially('-');
+    await expect(names).toHaveText(['/review-notes-pr']);
+    await expect(selected).toHaveText('/review-notes-pr');
+    await input.pressSequentially('pr');
+    await expect(names).toHaveText(['/review-notes-pr']);
+    await input.press('Enter');
+    await expect(input).toHaveValue('');
+    await expect(messages.getByText('App skill review-notes-pr:', { exact: true })).toHaveCount(1);
+
+    await input.fill('/review-notes');
+    await input.press('Enter');
+    await expect(messages.getByText('App skill review-notes:', { exact: true })).toHaveCount(1);
+    await expect(messages.locator('.agent-msg-user')).toHaveText(
+      ['/review-notes-pr changes', '/review-notes-pr', '/review-notes'],
+    );
+    await input.fill('/review-notes ');
+    await expect(menu).toBeHidden();
+    await expect(input).toHaveValue('/review-notes ');
+  });
+
   test('app skill command: a new skill executes by name with the original message', async ({ shelfApp: { page, userDataDir } }) => {
     await createSkill(page);
     await setupProject(page); await openAgentTab(page);
@@ -2127,11 +2188,13 @@ test.describe('skill-name slash commands', () => {
     expect(renamed.ok).toBe(true);
     await setupProject(page); await openAgentTab(page);
     const input = page.locator('.agent-textarea:visible');
-    await input.fill('/alp');
+    await input.fill('/alpha');
     const commands = page.locator('.agent-slash-item', { hasText: '/alpha' });
     await expect(commands).toHaveCount(2);
     await expect(commands.nth(1)).toHaveAttribute('aria-disabled', 'true');
     await expect(commands.nth(1)).toContainText('A native command owns this name');
+    await input.press('ArrowDown');
+    await expect(commands.first()).toHaveClass(/agent-slash-item-selected/);
     await commands.first().click(); await input.fill('/alpha native'); await input.press('Enter');
     await expect(page.locator('.agent-messages:visible')).toContainText('fake-echo: /alpha native');
     await expect(page.locator('.agent-messages:visible')).not.toContainText('App skill alpha:');

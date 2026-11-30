@@ -1,4 +1,3 @@
-import { SKILL_COMMAND_AVAILABILITY as SCA } from '@shared/skill-invocation';
 import { selectSkillCommand, reconcileSkillCommandSelection } from '../../agentTabStore';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgentAttachment, Connection } from '@shared/types';
@@ -15,7 +14,7 @@ import {
 import { emitAgent } from '../../events';
 import { useAttachmentPaste } from '../../hooks/useAttachmentPaste';
 import { backendAttachments, historyImagePreviews, type PendingImageAttachment } from '../../utils/agent-send-attachments';
-import { OPTIONED_SLASHES, useSlashCommands, type SlashCommand } from './slash-commands';
+import { isSlashCommandEnabled, OPTIONED_SLASHES, slashCommandKey, useSlashCommands, type SlashCommand } from './slash-commands';
 import { CONFIG_CONTROL as CC } from '@shared/agent-config-control';
 import { SlashMenu } from './SlashMenu';
 import { AttachmentChips } from './AttachmentChips';
@@ -141,8 +140,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
   const [input, setInput] = useState('');
   useEffect(() => reconcileSkillCommandSelection(tabId, input), [tabId, input]);
   const [showSlashMenu, setShowSlashMenu] = useState(false);
-  const [slashFilter, setSlashFilter] = useState('');
-  const [slashSelection, setSlashSelection] = useState(0);
+  const [highlightedSlashKey, setHighlightedSlashKey] = useState<string | null>(null);
   const [pendingFiles, setPendingFiles] = useState<AgentAttachment[]>([]);
   const [pendingImages, setPendingImages] = useState<PendingImageAttachment[]>([]);
   const [stagingImages, setStagingImages] = useState(false);
@@ -249,11 +247,26 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
     }
   }, [input]);
 
-  const { filteredCommands, allCommandNames } = useSlashCommands(capabilities, slashFilter, tab?.skillCommandMenu?.entries);
+  const slashFilter = showSlashMenu ? input.slice(1).toLowerCase() : '';
+  const filteredCommands = useSlashCommands(capabilities, slashFilter, tab?.skillCommandMenu?.entries);
+  const highlightedIndex = filteredCommands.findIndex(command =>
+    isSlashCommandEnabled(command) && slashCommandKey(command) === highlightedSlashKey);
+  const exactIndex = filteredCommands.findIndex(command =>
+    isSlashCommandEnabled(command) && command.name.toLowerCase() === slashFilter);
+  const slashSelection = highlightedIndex >= 0 ? highlightedIndex
+    : exactIndex >= 0 ? exactIndex : filteredCommands.findIndex(isSlashCommandEnabled);
+
+  useEffect(() => {
+    if (!showSlashMenu || highlightedIndex < 0) setHighlightedSlashKey(null);
+  }, [showSlashMenu, highlightedIndex]);
+
+  const highlightSlash = (command: SlashCommand) => {
+    if (isSlashCommandEnabled(command)) setHighlightedSlashKey(slashCommandKey(command));
+  };
 
   const canSend = !!(input.trim() || pendingFiles.length || pendingImages.length)
     && initReady && !delegationLocked && !hidden && !connectionBlocked && !stagingImages;
-  const handleSend = useCallback(() => {
+  const handleSend = useCallback((command?: SlashCommand) => {
     if (!canSend || isAgentSendBlockedByConnection(tabId)) return;
     const text = input;
 
@@ -302,7 +315,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
     // for history; provider-bound payload uses uploaded attachments.
     const message = built.message;
     enqueuePendingSend(tabId, message.msgId, text, images, files.length > 0 ? files : undefined, message);
-    const commandSelection = tab?.selectedSkillCommand?.selection;
+    const commandSelection = command ? command.shelf?.selection : tab?.selectedSkillCommand?.selection;
     selectSkillCommand(tabId);
     emitAgent('agent:send', {
       tabId,
@@ -388,25 +401,11 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
     // hidden armed state that a later Esc can accidentally complete.
     clearEscPending();
     setInput(val);
-    // Slash menu is for command-name autocomplete only:
-    // - Show while typing the cmd name (`/m`, `/mo`, `/model`)
-    // - Hide on exact match (nothing more to autocomplete; keeping it
-    //   open would block Enter from submitting)
-    // - Hide once a space appears (now in args territory)
-    const matchesSlashShape = /^\/[a-zA-Z0-9_:-]*$/.test(val);
-    const filter = val.slice(1);
-    const isExactMatch = filter.length > 0 && allCommandNames.has(filter);
-    if (matchesSlashShape && !isExactMatch) {
-      setSlashFilter(filter);
-      setShowSlashMenu(true);
-      setSlashSelection(0);
-    } else {
-      setShowSlashMenu(false);
-    }
+    setShowSlashMenu(/^\/[a-zA-Z0-9_:-]*$/.test(val));
   };
 
   const handleSlashSelect = (cmd: SlashCommand) => {
-    if (cmd.shelf && cmd.shelf.availability !== SCA.READY) return;
+    if (!isSlashCommandEnabled(cmd)) return;
     selectSkillCommand(tabId, cmd.shelf);
     setInput(`/${cmd.name} `);
     setShowSlashMenu(false);
@@ -422,11 +421,27 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
     }
 
     if (showSlashMenu && filteredCommands.length > 0) {
-      if (e.key === 'ArrowDown') { e.preventDefault(); setSlashSelection((s) => Math.min(s + 1, filteredCommands.length - 1)); return; }
-      if (e.key === 'ArrowUp') { e.preventDefault(); setSlashSelection((s) => Math.max(s - 1, 0)); return; }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const step = e.key === 'ArrowDown' ? 1 : -1;
+        for (let index = slashSelection + step; index >= 0 && index < filteredCommands.length; index += step) {
+          const command = filteredCommands[index];
+          if (!isSlashCommandEnabled(command)) continue;
+          highlightSlash(command);
+          break;
+        }
+        return;
+      }
       if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
         e.preventDefault();
-        handleSlashSelect(filteredCommands[slashSelection]);
+        const command = filteredCommands[slashSelection];
+        if (!command) return;
+        if (e.key === 'Enter' && input === `/${command.name}`) {
+          // A previously bound choice stays authoritative across catalog refresh.
+          handleSend(highlightedIndex < 0 && tab?.selectedSkillCommand ? undefined : command);
+        } else {
+          handleSlashSelect(command);
+        }
         return;
       }
     }
@@ -442,7 +457,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
           commands={filteredCommands}
           selection={slashSelection}
           onSelect={handleSlashSelect}
-          onHover={setSlashSelection}
+          onHover={highlightSlash}
         />
       )}
       {(pendingFiles.length > 0 || pendingImages.length > 0) && (
@@ -478,7 +493,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
           aria-label={busy ? 'Stop' : 'Send'}
           title={busy ? 'Stop' : 'Send'}
           disabled={busy ? !stopEligible : !canSend}
-          onClick={busy ? handleStop : handleSend}
+          onClick={busy ? handleStop : () => handleSend()}
         >
           <span className={busy ? 'agent-input-stop-icon' : 'agent-input-send-icon'} aria-hidden="true" />
         </button>

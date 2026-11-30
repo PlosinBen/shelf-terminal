@@ -115,6 +115,8 @@ message id or receipt wait. Status-bar selections use independent session contro
 
 Slash is NOT a control message of its own. A typed `/cmd args` flows as ordinary prompt text and the provider decides whether to interpret the prefix (`agent-config-flow#2`). The renderer only short-circuits unparametrised `OPTIONED_SLASHES` (`/model` `/effort` `/permission`) into an inline picker (`agent-config-flow#3`); everything else is sent as text.
 
+The composer keeps the slash menu open while a command name matches by prefix, including a complete name. It defaults to the enabled exact match, then the first enabled prefix match. Arrow keys skip disabled rows. A user-highlighted row stays selected while its command identity remains enabled and in the results. Enter on the highlighted complete name follows the existing send or picker path. Enter when the highlighted name differs from the draft, Tab, and click complete the name with a trailing space for arguments. Typing a space or pressing Escape dismisses the menu and preserves the draft. Escape dismissal clears the pending Stop gesture.
+
 - renderer → main: `IPC.AGENT_SEND` with `{ tabId, inputMessage }`, whose `content` is `/help` (no `configEdit`). Uploaded attachments are inside `inputMessage`; preview data URLs stay renderer-local.
 - main → agent-server: `sendLine({ type: 'send', executionId, provider, inputMessage, cwd, sessionId, clientMsgId?, appId, ... })`. A fresh exec must complete configuration initialization before this frame is sent; input carries no model/effort/permission overrides.
 - The provider calls `parseSlashPrefix(input.prompt)` inside `query()`; output comes back as a normal `fold_markdown` wire message (`errorMessage` on failure), not a distinct response type.
