@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { useStore, closeCommandPicker, showProjectNotice } from '../store';
+import { useStore, closeCommandPicker, setEditingProjectById, showProjectNotice } from '../store';
 import type { QuickCommand } from '@shared/types';
+import { isWorktreeUnavailable } from '@shared/worktree';
 import { resolveQuickCommandTarget } from '../quick-command-target';
 import { dismissOnBackdrop } from '../utils/renderer-overlay';
 
@@ -13,9 +14,8 @@ export type CommandPickerKeyAction = 'up' | 'down' | 'execute' | 'close' | 'none
  * defer EVERY key to the IME so the user can pick characters instead of
  * accidentally moving the selection / running a command. See GOTCHAS.
  *
- * Tab/Shift+Tab navigate the list (command-palette convention). This also keeps
- * focus trapped inside the open picker — the input has no Tab-stop siblings, so
- * an unhandled Tab would yank focus out to the page behind the overlay.
+ * Tab/Shift+Tab navigate the command list. The empty picker handles Tab
+ * separately when it has an Edit Project button.
  */
 export function decideCommandPickerKey(
   key: string,
@@ -38,6 +38,7 @@ export function CommandPicker() {
   const [filter, setFilter] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
   const project = projects[activeProjectIndex];
@@ -93,10 +94,17 @@ export function CommandPicker() {
   const handleKeyDown = (e: React.KeyboardEvent) => {
     const action = decideCommandPickerKey(e.key, e.nativeEvent.isComposing, e.shiftKey);
     if (action === 'none') return;
+    const editButton = editButtonRef.current;
+    if (editButton && e.key === 'Tab') {
+      e.preventDefault();
+      (e.target === editButton ? inputRef.current : editButton)?.focus();
+      return;
+    }
+    if (action === 'execute' && editButton && e.target === editButton) return;
     e.preventDefault();
     switch (action) {
       case 'down':
-        setSelectedIndex((i) => Math.min(i + 1, filtered.length - 1));
+        if (filtered.length > 0) setSelectedIndex((i) => Math.min(i + 1, filtered.length - 1));
         break;
       case 'up':
         setSelectedIndex((i) => Math.max(i - 1, 0));
@@ -126,9 +134,20 @@ export function CommandPicker() {
         <div className="command-picker-list" ref={listRef}>
           {filtered.length === 0 && (
             <div className="command-picker-empty">
-              {commands.length === 0
-                ? 'No quick commands configured. Add them in Project Edit.'
-                : 'No matching commands'}
+              <div role="status">{commands.length === 0 ? 'No quick commands configured' : 'No matching commands'}</div>
+              {commands.length === 0 && !isWorktreeUnavailable(project) && (
+                <button
+                  ref={editButtonRef}
+                  className="secondary-action"
+                  type="button"
+                  onClick={() => {
+                    setEditingProjectById(project.id);
+                    closeCommandPicker();
+                  }}
+                >
+                  Edit Project
+                </button>
+              )}
             </div>
           )}
           {filtered.map((cmd, i) => (

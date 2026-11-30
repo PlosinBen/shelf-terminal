@@ -2231,6 +2231,9 @@ button {
 }
 
 .command-picker-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
   padding: 16px;
   color: var(--text-muted);
   text-align: center;

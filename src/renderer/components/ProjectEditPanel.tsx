@@ -333,6 +333,7 @@ export function ProjectEditPanel() {
               className="settings-input settings-input-wide"
               type="text"
               value={name}
+              autoFocus
               onChange={(e) => setName(e.target.value)}
             />
           </div>

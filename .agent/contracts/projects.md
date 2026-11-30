@@ -232,6 +232,8 @@ Manual Agent creation persists a fresh empty-prefs record, refreshes, and then m
 
 Quick Command named targets are offered only from Terminal templates. Execution resolves `Current tab` or the first matching named runtime tab and sends PTY input only when that tab is Terminal. Agent, Web, missing, and stale targets are refused before IPC with a project-visible explanation and diagnostic context; stored stale targets remain intact for explicit user repair.
 
+When the active project is editable and has no Quick Commands, the picker offers Edit Project and opens the editor for that project's ID. Tab and Shift+Tab move between the filter and Edit Project. An unavailable worktree shows the empty message without the edit action. If configured commands do not match the filter, the picker shows No matching commands. Project Edit initially focuses Name.
+
 The latest project notice replaces the previous one. Worktree merge completion uses success styling. Quick Command refusal and incomplete Agent history cleanup use warning styling. The notice expires after six seconds. Hover and keyboard focus within the visible banner pause the countdown, which resumes with the remaining time after both leave. The dismiss button clears it immediately.
 
 ## Feature-note directory binding
