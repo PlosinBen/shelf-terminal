@@ -60,6 +60,8 @@ Agent composer 的 Electron 行為由 `e2e/agent-flows.spec.ts` 覆蓋，包括 
 
 `npm run test:e2e -- e2e/agent-tab-provider-icons.spec.ts` 使用 fake backend，驗證 Copilot/Codex/Antigravity 的不同本地 SVG mask 可解碼且 path 符合各 provider 素材、Claude 普通文字 C、internal provider fallback、tab 提示、同名與改名後的 canonical 身分、重連、拖曳、關閉、靜音及 Terminal/Web 不新增 icon。深淺主題與正常／窄版 tab bar 截圖保存在 test output；不驗證真實 provider 連線或推定商標使用許可。`AgentProviderIcon.test.ts` 補充 Claude 文字與缺失／未知 provider 的裝飾性 fallback。
 
+`npm run test:e2e -- e2e/tab-bar-layout.spec.ts` 在窄版 Electron viewport 開啟多個本機 Terminal。分頁可水平捲動，長名稱截斷並以 hover 提供全名，+ 與 PM Active 保持可點擊。案例核對選單邊界、分頁切換、用滑鼠開啟 + 及以 Escape 關閉時的 Terminal 輸入焦點，以及達到分頁上限的停用提示。PM Active 透過測試 IPC 顯示，點擊走正式 PM 面板入口。`e2e/worktree-reconciliation.spec.ts` 檢查 checkout 遺失時的停用提示。`e2e/agent-tab-provider-icons.spec.ts` 核對標準深淺主題下著色分頁的文字與底色對比至少為 4.5:1。
+
 Antigravity E2E 在首個 prompt 前於狀態列確認 model／effort／mode，並以 fixture 的 prompt 序號與有效設定驗證首次送出。Adapter unit 覆蓋並行 probe 共用初始化、已保存 ID 的恢復、建立失敗重試與 dispose 後的延遲回覆。
 
 Antigravity renderer E2E 連按兩次 Escape 後延遲 fixture 的取消回覆，核對取消中仍顯示 running 並拒絕設定。確認取消後直接在狀態列切換 Mode，核對 fixture 收到原對話 ID 的 setter，確認前維持原值，再以後續 prompt 驗證同一對話及 model／effort／新 Mode。另驗證 provider 回傳 end_turn 時顯示停止錯誤且可續聊。Adapter unit 覆蓋設定前的 personal 登入失敗、恢復失敗與 reset 隔離。

@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
-  clampMenuPosition,
   decideProjectSearchKey,
   findProjectSearchMatchIndex,
   moveProjectSearchCandidate,
   resolveProjectSearchCandidate,
 } from './Sidebar';
+import { clampMenuPosition } from '../menu-position';
 
 // Pure overflow math for the project context menu — keeps the whole menu on
 // screen (margin 8 by default) when right-clicking near an edge.
