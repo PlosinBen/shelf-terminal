@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import os from 'os';
 import type { Terminal } from '@xterm/xterm';
+import type { FitAddon } from '@xterm/addon-fit';
 
 /**
  * Draggable, persisted sidebar width.
@@ -51,6 +52,17 @@ async function terminalDimensions(page: Page) {
       id, cols: term.cols, rows: term.rows, visible: !!term.element?.getClientRects().length,
     }));
   });
+}
+
+async function proposedTerminalDimensions(page: Page, id: string) {
+  return page.evaluate(tabId => {
+    const { __shelfTerminalCache__: cache } = window as Window & {
+      __shelfTerminalCache__?: Map<string, { fitAddon: FitAddon }>;
+    };
+    const dimensions = cache?.get(tabId)?.fitAddon.proposeDimensions();
+    if (!dimensions) throw new Error('Terminal fit dimensions are unavailable');
+    return dimensions;
+  }, id);
 }
 
 async function expectPtySize(page: Page, cwd: string, terminal: { id: string; cols: number; rows: number }, file: string) {
@@ -145,10 +157,11 @@ test.describe('sidebar resize', () => {
     };
 
     await dragSidebar(initialWidth + 100);
-    await expect.poll(async () => (await terminalDimensions(page))[0].cols).toBeLessThan(first.cols);
-    const [firstNarrow] = await terminalDimensions(page);
+    // The sidebar can reach its final width before xterm fits the new layout.
+    const firstNarrow = { ...first, ...await proposedTerminalDimensions(page, first.id) };
+    await expect.poll(() => terminalDimensions(page)).toEqual([firstNarrow, secondHidden]);
+    expect(firstNarrow.cols).toBeLessThan(first.cols);
     expect(firstNarrow.rows).toBe(first.rows);
-    expect((await terminalDimensions(page))[1]).toEqual(secondHidden);
     await expectPtySize(page, userDataDir, firstNarrow, 'first-after.size');
 
     await page.locator('.tab-bar .tab').filter({ hasText: 'Second shell' }).click();

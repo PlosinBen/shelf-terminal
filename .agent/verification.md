@@ -47,6 +47,8 @@ title: Shelf — 驗證能力與執行入口
 
 `e2e/sidebar-resize.spec.ts` 從 Electron 的專案連線入口開啟兩個預設 Terminal。測試在拖曳側欄前後讀取 xterm 的 cols/rows，涵蓋前景掛載、背景分頁保留尺寸及切到前景後重新 fit。在 POSIX 主機以 `stty size` 核對本機 PTY 的尺寸。
 
+側欄已達拖曳終點時，xterm 仍可能保留前一幀的欄數。測試以 FitAddon 對終點容器算出的 rows/cols 等待 xterm 完成 fit，再送出一次 `stty size` 核對 PTY。檔案輪詢只等待該次指令寫入的結果。
+
 `e2e/window-focus.spec.ts` 停用 Playwright 的 focus emulation，透過 Electron 原生視窗的 hide/show 驗證失焦與回焦。案例觀察下一次鍵盤輸入、游標插入位置、對話框操作及 split 的 PTY input 收件 tab。未讀案例透過 PTY output IPC 建立兩個 badge，再於視窗隱藏時切換 active tab，核對回焦只清除該 tab。此 spec 會顯示測試視窗，且使用獨立的暫存 Project。
 
 `e2e/agent-flows.spec.ts` 的 Clear History 案例驗證空對話、回覆中與 idle 但尚有 pending send 的停用提示，也驗證取消、確認、草稿保留，以及開窗後收到新回合時的確認失效。Codex 閒置且支援停止晚到工作時，案例驗證原生確認窗關閉所用的 Escape 會中斷已開始的停止手勢。`e2e/multi-agent-views.spec.ts` 驗證切換 View 關閉確認視窗，重新開啟並確認後，只有目標 View 的本機歷史在重連後清空。
