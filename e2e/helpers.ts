@@ -120,6 +120,15 @@ export const test = base.extend<{
 
 export { expect } from '@playwright/test';
 
+export async function stubLocalFonts(page: Page, families: string[] = []) {
+  await page.evaluate(names => {
+    Object.defineProperty(window, 'queryLocalFonts', {
+      value: async () => names.map(family => ({ family })),
+      configurable: true,
+    });
+  }, families);
+}
+
 /**
  * Open a Claude agent tab on the active project. Assumes a project is already
  * created and visible in the sidebar (use `setupProject` from the calling

@@ -1,10 +1,10 @@
 import { visibleAgentProviderEntries, isInteractiveOnlyProvider } from '@shared/agent-providers';
 import { WORKTREE_PREF_KEYS } from '@shared/worktree-agent-prefs';
 import { WORKTREE_STARTUP_MESSAGE } from '@shared/autopilot';
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { validCommandPreviewLines } from '@shared/defaults';
-import { useStore, updateSettings, toggleSettings } from '../store';
+import { useStore, saveSettingsDraft, toggleSettings } from '../store';
 import { recordCombo } from '../hooks/useKeybindings';
 import type { AppSettings, KeybindingAction, ProviderModel } from '@shared/types';
 import { PM_PROVIDERS } from '@shared/types';
@@ -20,9 +20,59 @@ import { WebSettingsTab } from './settings/WebSettingsTab';
 type SettingsTab = 'worktree' | 'general' | 'terminal' | 'agent' | 'models' | 'pm' | 'web' | 'shortcuts';
 
 export function SettingsPanel() {
-  const { settingsVisible, settings } = useStore();
-  const [draft, setDraft] = useState<AppSettings>(settings);
+  const { settingsVisible } = useStore();
+  return settingsVisible ? <SettingsSession /> : null;
+}
+
+function SettingsSession() {
+  const [baseline, setBaseline] = useState<AppSettings | 'error' | null>(null);
+  useEffect(() => {
+    let open = true;
+    window.shelfApi.settings.load().then(settings => {
+      if (open) setBaseline(settings);
+    }).catch(() => {
+      if (open) setBaseline('error');
+    });
+    return () => { open = false; };
+  }, []);
+  useEffect(() => {
+    if (baseline && baseline !== 'error') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      toggleSettings();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [baseline]);
+
+  if (baseline && baseline !== 'error') return <SettingsEditor baseline={baseline} />;
+  return (
+    <div className="settings-overlay">
+      <div className="settings-panel">
+        <div className="settings-header">
+          <span>Settings</span>
+          <button className="settings-close" aria-label="Close settings" title="Close settings" onClick={toggleSettings}>×</button>
+        </div>
+        <div className="settings-body" role={baseline === 'error' ? 'alert' : 'status'}>
+          {baseline === 'error' ? 'Could not load settings. Reopen Settings to retry.' : 'Loading settings…'}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SettingsEditor({ baseline }: { baseline: AppSettings }) {
+  const [draft, setDraft] = useState(baseline);
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
+  const [savePhase, setSavePhase] = useState<'validating' | 'saving' | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const open = useRef(true);
+  useLayoutEffect(() => {
+    open.current = true;
+    return () => { open.current = false; };
+  }, []);
   const [recordingAction, setRecordingAction] = useState<KeybindingAction | null>(null);
   const pathInputRef = useRef<HTMLInputElement>(null);
   const [pathError, setPathError] = useState<string | null>(null);
@@ -42,17 +92,10 @@ export function SettingsPanel() {
     window.shelfApi.logs.size().then(setLogsSize).catch(() => setLogsSize({ totalBytes: 0, fileCount: 0 }));
   }, []);
 
-  // Reset draft when panel opens
   useEffect(() => {
-    if (settingsVisible) {
-      setDraft(settings);
-      setActiveTab('general');
-      setRecordingAction(null);
-      setPathError(null);
-      window.shelfApi.app.logsPath().then(setLogsPath);
-      refreshLogsSize();
-    }
-  }, [settingsVisible, settings, refreshLogsSize]);
+    window.shelfApi.app.logsPath().then(setLogsPath);
+    refreshLogsSize();
+  }, [refreshLogsSize]);
 
   const updateDraft = (partial: Partial<AppSettings>) => {
     setDraft((d) => ({ ...d, ...partial }));
@@ -101,7 +144,7 @@ export function SettingsPanel() {
 
   // Debounced auto-fetch on provider/baseURL change.
   useEffect(() => {
-    if (!settingsVisible || !pmDynamic || !pmBaseURL) {
+    if (!pmDynamic || !pmBaseURL) {
       setDetectedModels([]);
       setListStatus('idle');
       setListError(null);
@@ -111,37 +154,48 @@ export function SettingsPanel() {
       refreshModelList(pmBaseURL);
     }, 500);
     return () => clearTimeout(handle);
-  }, [settingsVisible, pmDynamic, pmBaseURL, refreshModelList]);
+  }, [pmDynamic, pmBaseURL, refreshModelList]);
 
   const validMessageGap = draft.agentMessageGap === undefined
     || (Number.isFinite(draft.agentMessageGap) && draft.agentMessageGap >= 0);
   const canSave = (draft.worktreeStartupText === undefined || !!draft.worktreeStartupText.trim()) && validMessageGap && (draft.commandPreviewLines === undefined || validCommandPreviewLines(draft.commandPreviewLines));
 
   const handleSave = async () => {
-    if (!canSave) return;
-    if (draft.defaultLocalPath) {
-      const result = await window.shelfApi.connector.listDir({ type: 'local' }, draft.defaultLocalPath);
-      if (result.error) {
-        flushSync(() => {
-          setPathError(`Path does not exist: ${draft.defaultLocalPath}`);
-          setActiveTab('general');
-        });
-        pathInputRef.current?.focus();
-        return;
+    if (!canSave || savePhase) return;
+    setSaveError(null);
+    setRecordingAction(null);
+    try {
+      if (draft.defaultLocalPath) {
+        setSavePhase('validating');
+        const result = await window.shelfApi.connector.listDir({ type: 'local' }, draft.defaultLocalPath);
+        if (!open.current) return;
+        if (result.error) {
+          flushSync(() => {
+            setSavePhase(null);
+            setPathError(`Path does not exist: ${draft.defaultLocalPath}`);
+            setActiveTab('general');
+          });
+          pathInputRef.current?.focus();
+          return;
+        }
       }
+      setSavePhase('saving');
+      await saveSettingsDraft(baseline, draft);
+      if (open.current) toggleSettings();
+    } catch {
+      if (!open.current) return;
+      setSavePhase(null);
+      setSaveError('Could not save settings. Try again.');
     }
-    updateSettings(draft);
-    toggleSettings();
   };
 
-  const handleCancel = () => {
-    setDraft(settings);
-    setRecordingAction(null);
+  const handleCancel = useCallback(() => {
+    if (savePhase === 'saving') return;
+    open.current = false;
     toggleSettings();
-  };
+  }, [savePhase]);
 
   useEffect(() => {
-    if (!settingsVisible) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !recordingAction) {
         e.preventDefault();
@@ -151,18 +205,16 @@ export function SettingsPanel() {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [settingsVisible, recordingAction, settings]);
-
-  if (!settingsVisible) return null;
+  }, [recordingAction, handleCancel]);
 
   return (
     <div className="settings-overlay">
       <div className="settings-panel">
         <div className="settings-header">
           <span>Settings</span>
-          <button className="settings-close" aria-label="Close settings" title="Close settings" onClick={handleCancel}>×</button>
+          <button className="settings-close" aria-label="Close settings" title="Close settings" onClick={handleCancel} disabled={savePhase === 'saving'}>×</button>
         </div>
-        <div className="settings-layout">
+        <div className="settings-layout" inert={savePhase !== null}>
           <div className="settings-tabs">
             <button className={`settings-tab ${activeTab === 'general' ? 'active' : ''}`} onClick={() => setActiveTab('general')}>General</button>
             <button className={`settings-tab ${activeTab === 'worktree' ? 'active' : ''}`} onClick={() => setActiveTab('worktree')}>Worktree</button>
@@ -272,8 +324,9 @@ export function SettingsPanel() {
           </div>
         </div>
         <div className="project-edit-footer">
-          <button className="conn-btn conn-btn-cancel" onClick={handleCancel}>Cancel</button>
-          <button className="conn-btn conn-btn-next" onClick={handleSave} disabled={!canSave}>Save</button>
+          {saveError && <div className="settings-path-error" role="alert">{saveError}</div>}
+          <button className="conn-btn conn-btn-cancel" onClick={handleCancel} disabled={savePhase === 'saving'}>Cancel</button>
+          <button className="conn-btn conn-btn-next" onClick={handleSave} disabled={!canSave || savePhase !== null}>Save</button>
         </div>
       </div>
     </div>

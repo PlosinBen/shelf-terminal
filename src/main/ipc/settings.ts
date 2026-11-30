@@ -7,15 +7,19 @@ import { applyPmActive } from './pm';
 import { getSettings, setSettings } from '../app-state';
 import { setAgentIdleTeardownMinutes } from '../agent';
 import type { AppSettings } from '@shared/types';
+import { mergeSettingsDraft } from '@shared/settings-draft';
 
 export function registerSettingsHandlers(): void {
   ipcMain.handle(IPC.SETTINGS_LOAD, () => {
     return getSettings();
   });
 
-  ipcMain.handle(IPC.SETTINGS_SAVE, (_event, settings: AppSettings) => {
-    setSettings(settings);
+  ipcMain.handle(IPC.SETTINGS_SAVE, (_event, draft: AppSettings, baseline?: AppSettings) => {
+    const latest = getSettings();
+    const settings = baseline ? mergeSettingsDraft(baseline, draft, latest) : draft;
+    if (settings === latest) return latest;
     saveSettings(settings);
+    setSettings(settings);
     setLogLevel(settings.logLevel);
     setAgentIdleTeardownMinutes(settings.agentIdleTeardownMinutes ?? 0);
     // The telegram listener is driven by PM Active now (not config presence).
@@ -28,5 +32,6 @@ export function registerSettingsHandlers(): void {
         applyPmActive(false);
       }
     }
+    return getSettings();
   });
 }

@@ -1,5 +1,6 @@
 import type { AppSettings, UpdateStatus } from '@shared/types';
 import { DEFAULT_SETTINGS } from '@shared/defaults';
+import { mergeSettingsDraft } from '@shared/settings-draft';
 import type { ProcessMemorySummary } from '@shared/process-memory';
 import { closeBackupPanelSession, openBackupPanelSession } from './backup-panel-store';
 import { emitStoreChange } from './store-core';
@@ -93,9 +94,16 @@ export function setSettings(nextSettings: AppSettings) {
 }
 
 export function updateSettings(partial: Partial<AppSettings>) {
+  const baseline = settings;
   settings = { ...settings, ...partial };
   publishUiSlice();
-  window.shelfApi.settings.save(settings);
+  window.shelfApi.settings.save(settings, baseline);
+}
+
+export async function saveSettingsDraft(baseline: AppSettings, draft: AppSettings) {
+  const beforeSave = settings;
+  const saved = await window.shelfApi.settings.save(draft, baseline);
+  setSettings(mergeSettingsDraft(beforeSave, settings, saved));
 }
 
 export function toggleSettings() {

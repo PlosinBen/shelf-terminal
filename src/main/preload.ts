@@ -143,7 +143,7 @@ contextBridge.exposeInMainWorld('shelfApi', {
   },
   settings: {
     load: () => ipcRenderer.invoke(IPC.SETTINGS_LOAD),
-    save: (settings: unknown) => ipcRenderer.invoke(IPC.SETTINGS_SAVE, settings),
+    save: (settings: unknown, baseline?: unknown) => ipcRenderer.invoke(IPC.SETTINGS_SAVE, settings, baseline),
   },
   logs: {
     clear: () => ipcRenderer.invoke(IPC.LOGS_CLEAR),

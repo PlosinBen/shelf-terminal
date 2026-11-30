@@ -1,4 +1,4 @@
-import { test, expect } from './helpers';
+import { test, expect, stubLocalFonts } from './helpers';
 import path from 'path';
 import fs from 'fs';
 
@@ -24,6 +24,7 @@ function writeBytes(filePath: string, bytes: number) {
 }
 
 async function openSettings(page: any) {
+  await stubLocalFonts(page);
   await page.keyboard.press(`${modifier}+,`);
   await expect(page.locator('.settings-panel')).toBeVisible({ timeout: 5_000 });
 }

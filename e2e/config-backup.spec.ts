@@ -1,4 +1,4 @@
-import { test, expect } from './helpers';
+import { test, expect, stubLocalFonts } from './helpers';
 import fs from 'fs';
 import path from 'path';
 import { simpleGit } from 'simple-git';
@@ -55,6 +55,7 @@ test('backup operation panel opens from the footer and resets to Back up after c
 });
 
 test('Settings no longer exposes a Backup tab', async ({ shelfApp: { page } }) => {
+  await stubLocalFonts(page);
   await page.keyboard.press(`${modifier}+,`);
   const settings = page.locator('.settings-panel');
   await expect(settings).toBeVisible();

@@ -206,6 +206,8 @@ Debug tag `copilot-completion` 依序觀察原始 ACP tool identity、gate obser
 
 `project-edit-layout.spec.ts` 的 shared Settings、`worktree-manual-create.spec.ts` 的 independent startup settings、`agent-tab-provider-icons.spec.ts` 的主題切換，以及 `agent-flows.spec.ts` 的命令輸出和訊息間距 Settings 案例將 `queryLocalFonts` 固定為空清單。macOS CoreText 枚舉可能在關閉 Settings 後繼續執行並延遲 Electron teardown。這些案例透過 fixture 隔離主機依賴，原生字型枚舉另行驗證。
 
+General、Clear Logs、PM Agent、Web、File Diff、Backup 與記憶體顯示的 Settings 案例用 `stubLocalFonts` 隔離字型枚舉。General 字型選擇案例固定提供一個字型家族，驗證安裝字型選項和自訂字型堆疊各自保存與生效。
+
 同一個 child 的派工上限以 `src/main/agent/delegation.test.ts` 驗證，涵蓋同時派工、回執不明及另一個 child 仍可接案。`agent-server/send-queue.test.ts` 驗證中止只作用於指定訊息、保留其他輸入，以及 provider 未確認中止時的逾時處理。三個 provider 的單元測試覆蓋各自的原生中止路徑。worktree Create 的 E2E 從 parent 查出首次派工的 work ID，驗證使用者介入時拒絕中止、恢復後可中止與續派，並確認晚到的舊 ID 不影響新工作。
 
 `e2e/worktree-manual-create.spec.ts` 以暫存 Git repository 與 fake provider 驗證任務內直接建立第二個 worker、結束後由使用者重新確認接管、重連既有 View、拒絕 non-ff、修正後整合，以及取得獨立授權後回收。重啟案例驗證任務面板能呈現授權保存錯誤，手動接續原 parent 後由 parent 主動向 child 派送新訊息。獨立建立案例涵蓋 Settings 的啟動預設與單次 Create 覆寫。
@@ -219,3 +221,5 @@ Create prefs 使用 fake provider 與隔離 checkout 驗證 unavailable 欄位�
 Worker model defaults are covered by `src/main/agent/worker-prefs.test.ts` for precedence, provider isolation, catalog fallback and discovery failures. `e2e/worktree-manual-create.spec.ts` exercises Settings, manual Autopilot, automatic Create overrides, independent Create and initialization recovery through the fake provider. A checkout-specific catalog fixture retires an app model only in the child and exercises both confirmation and rejection of explicit effort. The sign-in case preserves pending app choices and sends the first task once after login.
 
 `npm run test:e2e -- e2e/worktree-settings-layout.spec.ts` covers the Worktree settings table, startup message layout, keyboard interaction, save and reset in Electron. Playwright captures dark and light theme screenshots at normal and narrow viewport widths. The spec bypasses host font enumeration and skips shared home project directories.
+
+同一 spec 在 Settings 開啟時完成側欄 resize，確認 Worktree 分頁、草稿和焦點保留，再從 Cancel 重開確認背景已保存值。另一案例暫停路徑驗證 IPC，寫入衝突與非衝突設定後才放行，核對快捷鍵、worker 偏好與清除欄位的磁碟結果和重開畫面。

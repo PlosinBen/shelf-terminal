@@ -1,4 +1,7 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { WORKTREE_STARTUP_MESSAGE } from '../src/shared/autopilot';
+import { IPC } from '../src/shared/ipc-channels';
 import { test, expect } from './helpers';
 
 test.use({ homeProjectDirectories: false });
@@ -76,4 +79,108 @@ test('Worktree settings use themed controls and fit at normal and narrow widths'
   await openSettings();
   await worktree.click();
   await expect(message).toHaveValue(WORKTREE_STARTUP_MESSAGE);
+});
+
+test('background sidebar save preserves the open Settings draft and tab', async ({ shelfApp: { page } }) => {
+  await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
+  const open = page.getByRole('button', { name: 'Settings', exact: true });
+  const panel = page.locator('.settings-panel');
+  const worktree = panel.getByRole('button', { name: 'Worktree', exact: true });
+  const model = panel.getByRole('textbox', { name: 'Claude worker model', exact: true });
+  await open.click();
+  await worktree.click();
+  await model.fill('draft-model');
+
+  // Complete a sidebar resize through its document listeners while Settings is open.
+  await page.locator('.sidebar-resize-handle').dispatchEvent('mousedown');
+  await page.locator('body').dispatchEvent('mouseup', { clientX: 310 });
+  await expect.poll(() => page.evaluate(async () => (await window.shelfApi.settings.load()).sidebarWidth)).toBe(310);
+  await expect(worktree).toHaveClass(/active/);
+  await expect(model).toHaveValue('draft-model');
+  await expect(model).toBeFocused();
+
+  await page.evaluate(async () => {
+    const settings = await window.shelfApi.settings.load();
+    await window.shelfApi.settings.save({ ...settings, workerDefaults: { claude: { model: 'saved-in-background' } } });
+  });
+  await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await open.click();
+  await worktree.click();
+  await expect(model).toHaveValue('saved-in-background');
+  await expect.poll(() => page.evaluate(async () => (await window.shelfApi.settings.load()).sidebarWidth)).toBe(310);
+});
+
+test('Settings saves only submitted fields against updates received during validation', async ({ shelfApp: { app, page, userDataDir } }) => {
+  await page.evaluate(async () => {
+    Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true });
+    const settings = await window.shelfApi.settings.load();
+    await window.shelfApi.settings.save({
+      ...settings,
+      workerDefaults: { claude: { model: 'original-model', effort: 'high' } },
+      worktreeStartupText: 'Original startup instructions',
+    });
+  });
+
+  type ProbeGlobal = typeof globalThis & { releaseSettingsPath?: () => void };
+  await app.evaluate(({ ipcMain }, channel) => {
+    const original = (ipcMain as unknown as { _invokeHandlers: Map<string, (...args: unknown[]) => unknown> })._invokeHandlers.get(channel)!;
+    ipcMain.removeHandler(channel);
+    ipcMain.handle(channel, async (...args) => {
+      await new Promise<void>(resolve => { (globalThis as ProbeGlobal).releaseSettingsPath = resolve; });
+      return original(...args);
+    });
+  }, IPC.CONNECTOR_LIST_DIR);
+
+  const open = page.getByRole('button', { name: 'Settings', exact: true });
+  const panel = page.locator('.settings-panel');
+  const worktree = panel.getByRole('button', { name: 'Worktree', exact: true });
+  const model = panel.getByRole('textbox', { name: 'Claude worker model', exact: true });
+  const effort = panel.getByRole('textbox', { name: 'Claude worker effort', exact: true });
+  const save = panel.getByRole('button', { name: 'Save', exact: true });
+
+  await open.click();
+  await panel.getByLabel('Default Local Path').fill(userDataDir);
+  await worktree.click();
+  await expect(model).toHaveValue('original-model');
+  await model.fill('submitted-model');
+  await effort.clear();
+  await panel.getByRole('button', { name: 'Reset to built-in' }).click();
+  await panel.getByRole('button', { name: 'Shortcuts', exact: true }).click();
+  await panel.locator('.settings-group').filter({ hasText: 'Quick Note' }).getByRole('button').click();
+  await page.keyboard.press('Shift+F8');
+  await save.click();
+  await expect.poll(() => app.evaluate(() => !!(globalThis as ProbeGlobal).releaseSettingsPath)).toBe(true);
+
+  await page.evaluate(async () => {
+    const settings = await window.shelfApi.settings.load();
+    await window.shelfApi.settings.save({
+      ...settings,
+      defaultMaxTabs: 17,
+      keybindings: { ...settings.keybindings, search: 'shift+F9', quickNote: 'shift+F7' },
+      workerDefaults: {
+        claude: { model: 'background-model', effort: 'low' },
+        codex: { model: 'background-codex' },
+      },
+      worktreeStartupText: 'Background startup instructions',
+    });
+  });
+  await app.evaluate(() => (globalThis as ProbeGlobal).releaseSettingsPath?.());
+  await expect(panel).toBeHidden();
+
+  const persisted = JSON.parse(await readFile(join(userDataDir, 'settings.json'), 'utf8'));
+  expect(persisted).toMatchObject({
+    defaultMaxTabs: 17,
+    defaultLocalPath: userDataDir,
+    keybindings: { search: 'shift+F9', quickNote: 'shift+F8' },
+    workerDefaults: { claude: { model: 'submitted-model' }, codex: { model: 'background-codex' } },
+  });
+  expect(persisted.workerDefaults.claude).not.toHaveProperty('effort');
+  expect(persisted).not.toHaveProperty('worktreeStartupText');
+
+  await open.click();
+  await expect(panel.getByLabel('Default Max Tabs')).toHaveValue('17');
+  await worktree.click();
+  await expect(model).toHaveValue('submitted-model');
+  await expect(effort).toHaveValue('');
+  await expect(panel.getByRole('textbox', { name: 'Default message' })).toHaveValue(WORKTREE_STARTUP_MESSAGE);
 });

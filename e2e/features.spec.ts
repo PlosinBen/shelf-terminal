@@ -1,4 +1,4 @@
-import { test, expect, readActiveTerminalText } from './helpers';
+import { test, expect, stubLocalFonts, readActiveTerminalText } from './helpers';
 import { CLAUDE_PROVIDER } from '../src/shared/agent-providers';
 import { IPC } from '../src/shared/ipc-channels';
 import fs from 'fs';
@@ -64,6 +64,7 @@ test('search bar opens with mod+F and closes with Escape', async ({ shelfApp: { 
 // ── Settings ──
 
 test('settings panel opens with mod+comma', async ({ shelfApp: { page } }) => {
+  await stubLocalFonts(page);
   await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'New project', exact: true })).toBeVisible();
   await page.keyboard.press(`${modifier}+,`);
@@ -96,6 +97,7 @@ test('settings panel opens with mod+comma', async ({ shelfApp: { page } }) => {
 });
 
 test('saved themes apply button, label and validation colors in Settings', async ({ shelfApp: { page } }) => {
+  await stubLocalFonts(page);
   await page.keyboard.press(`${modifier}+,`);
   const panel = page.locator('.settings-panel');
   const save = panel.getByRole('button', { name: 'Save', exact: true });
@@ -120,6 +122,7 @@ test('saved themes apply button, label and validation colors in Settings', async
 });
 
 test('General saves the default local path in the existing settings file', async ({ shelfApp: { page, userDataDir } }) => {
+  await stubLocalFonts(page);
   await page.keyboard.press(`${modifier}+,`);
   const panel = page.locator('.settings-panel');
   const localPath = panel.getByPlaceholder('~ (home directory)');
@@ -134,6 +137,7 @@ test('General saves the default local path in the existing settings file', async
 });
 
 test('General font pickers apply interface and monospace settings independently', async ({ shelfApp: { page } }) => {
+  await stubLocalFonts(page, ['Courier']);
   await ensureConnected(page);
   const openSettings = () => page.keyboard.press(`${modifier}+,`);
   await openSettings();
@@ -146,6 +150,7 @@ test('General font pickers apply interface and monospace settings independently'
   const value = await installed.first().getAttribute('value');
   await picker.selectOption(value!);
   await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(picker).toBeHidden();
   await openSettings();
   await expect(picker).toHaveValue(value!);
   await expect(ui).toHaveCSS('font-family', 'Georgia, serif');
@@ -161,6 +166,7 @@ test('General font pickers apply interface and monospace settings independently'
 });
 
 test('settings cancel discards changes', async ({ shelfApp: { page } }) => {
+  await stubLocalFonts(page);
   await page.keyboard.press(`${modifier}+,`);
   const panel = page.locator('.settings-panel');
   await expect(panel).toBeVisible({ timeout: 3_000 });

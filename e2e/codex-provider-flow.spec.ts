@@ -1,4 +1,4 @@
-import { test, expect, sendAgentPrompt } from './helpers';
+import { test, expect, stubLocalFonts, sendAgentPrompt } from './helpers';
 import { CODEX_PROVIDER } from '../src/shared/agent-providers';
 import { FAKE_FILE_CHANGES } from '../agent-server/providers/fake/test-env';
 import type { Page } from '@playwright/test';
@@ -157,6 +157,7 @@ test.describe('Canonical Codex provider renderer flow', () => {
 });
 
 async function setDiffDisplay(page: Page, mode: 'collapsed' | 'expanded') {
+  await stubLocalFonts(page);
   await page.keyboard.press(`${modifier}+,`);
   const settings = page.locator('.settings-panel');
   await expect(settings).toBeVisible();

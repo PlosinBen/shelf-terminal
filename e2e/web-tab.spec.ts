@@ -1,4 +1,4 @@
-import { test, expect, openAgentTab, sendAgentPrompt } from './helpers';
+import { test, expect, stubLocalFonts, openAgentTab, sendAgentPrompt } from './helpers';
 import type { Page } from '@playwright/test';
 
 /**
@@ -176,6 +176,7 @@ test.describe('web tab', () => {
   });
 
   test('settings → Web tab manages sessions and grants (empty states via IPC)', async ({ shelfApp: { page } }) => {
+    await stubLocalFonts(page);
     await page.keyboard.press(`${modifier}+,`);
     await expect(page.locator('.settings-overlay')).toBeVisible({ timeout: 5_000 });
     await page.locator('.settings-tab', { hasText: 'Web' }).click();
@@ -227,6 +228,7 @@ test.describe('web tab', () => {
     await expect(popup).not.toBeVisible({ timeout: 5_000 });
 
     // Grant persisted (key = origin) and surfaced in the whitelist UI.
+    await stubLocalFonts(page);
     await page.keyboard.press(`${modifier}+,`);
     await expect(page.locator('.settings-overlay')).toBeVisible({ timeout: 5_000 });
     await page.locator('.settings-tab', { hasText: 'Web' }).click();

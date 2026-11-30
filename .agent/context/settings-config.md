@@ -60,3 +60,9 @@ E2E 測試在 `e2e/helpers.ts` 每個 worker `mkdtempSync` 一個 tempdir，啟�
 **Fix**：Runtime value 獨立放在 `shared/defaults.ts`，type 留在 `types.ts`。
 
 **注意**：搬 runtime value 出 `types.ts` 後，vite build cache 可能因「內容沒變、只是 import source 不同」而不重建，問題依舊 → `rm -rf dist` 強制清除再 build。
+
+## settings-config#5 — Settings 每次開啟持有獨立草稿
+
+Settings 開啟時從主程序讀取最新設定，作為這次編輯的基準。背景設定寫入可繼續進行，面板保留目前分頁、焦點與草稿。Cancel 關閉面板後捨棄草稿，下次開啟重新讀取。
+
+Save 在 renderer 完成路徑驗證後，由主程序比較草稿與開啟時的基準，再把變更套到寫入當下的設定。巢狀欄位逐項比對，例如快捷鍵 action、worker 的 provider／model／effort。每個 provider 的 Model Catalog 清單是單一欄位。同欄衝突採用提交值，清除欄位也算變更。主程序持有設定權威值，能保留驗證期間抵達的背景更新以及只在主程序保存的 PM Active 狀態。

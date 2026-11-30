@@ -1,4 +1,4 @@
-import { test, expect } from './helpers';
+import { test, expect, stubLocalFonts } from './helpers';
 
 test.use({ homeProjectDirectories: false });
 
@@ -27,6 +27,7 @@ async function closePmPanel(page: any) {
 // the Base URL input was added (only appears after a provider is selected —
 // see pm-agent#10).
 async function configurePmProvider(page: any) {
+  await stubLocalFonts(page);
   await page.keyboard.press(`${modifier}+,`);
   const settingsPanel = page.locator('.settings-panel');
   await expect(settingsPanel).toBeVisible({ timeout: 5_000 });
@@ -55,6 +56,7 @@ async function configurePmProvider(page: any) {
 /** Open Settings panel on PM tab. Reusable helper for the ollama / provider
  *  UI tests below. */
 async function openSettingsOnPmTab(page: any) {
+  await stubLocalFonts(page);
   await page.keyboard.press(`${modifier}+,`);
   const settingsPanel = page.locator('.settings-panel');
   await expect(settingsPanel).toBeVisible({ timeout: 5_000 });
@@ -138,6 +140,7 @@ test('PM panel shows no-provider message before configuration', async ({ shelfAp
 // ── Settings: PM Agent tab ──
 
 test('settings panel has PM Agent tab', async ({ shelfApp: { page } }) => {
+  await stubLocalFonts(page);
   await page.keyboard.press(`${modifier}+,`);
   const settingsPanel = page.locator('.settings-panel');
   await expect(settingsPanel).toBeVisible({ timeout: 5_000 });

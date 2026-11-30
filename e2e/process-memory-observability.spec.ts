@@ -1,4 +1,4 @@
-import { expect, test } from './helpers';
+import { expect, stubLocalFonts, test } from './helpers';
 import type { Page } from '@playwright/test';
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
@@ -21,6 +21,7 @@ async function setupProject(page: Page): Promise<void> {
 }
 
 test('memory display defaults off and can be enabled and disabled for both status bars', async ({ shelfApp: { page } }) => {
+  await stubLocalFonts(page);
   const footer = page.locator('.bottom-bar-memory');
   const agentMemory = page.locator('.agent-status-memory');
   await expect(footer).toHaveCount(0);
@@ -46,6 +47,7 @@ test('memory display defaults off and can be enabled and disabled for both statu
   await expect(agentMemory).toContainText(memoryValue, { timeout: 45_000 });
   await page.reload();
   await expect(footer).toBeVisible();
+  await stubLocalFonts(page);
   await page.keyboard.press(`${modifier}+,`);
   await expect(checkbox).toBeChecked();
   await checkbox.uncheck();

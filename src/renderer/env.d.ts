@@ -93,7 +93,7 @@ interface ShelfApi {
   };
   settings: {
     load: () => Promise<import('../shared/types').AppSettings>;
-    save: (settings: import('../shared/types').AppSettings) => Promise<void>;
+    save: (settings: import('../shared/types').AppSettings, baseline?: import('../shared/types').AppSettings) => Promise<import('../shared/types').AppSettings>;
   };
   logs: {
     clear: () => Promise<void>;

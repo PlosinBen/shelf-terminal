@@ -119,7 +119,7 @@ Surfaced through `shelfApi.connector` (`uploadFile` / `clearUploads` / `getUploa
 | Method | Shape |
 |--------|-------|
 | `load()` | invoke `settings:load` → `AppSettings` (see `src/shared/types.ts`) |
-| `save(settings)` | invoke `settings:save` |
+| `save(draft, baseline?)` | invoke `settings:save` → 已保存的 `AppSettings`。提供 baseline 時，主程序只套用 baseline 與 draft 的差異。省略 baseline 時以 draft 整份取代。 |
 
 ## logs / app (`shelfApi.logs`, `shelfApi.app`)
 
