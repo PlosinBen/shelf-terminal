@@ -23,6 +23,12 @@ export function WebSettingsTab() {
     projects.find((p) => p.id === projectId)?.name ?? projectId;
 
   const onDeleteSession = async (domain: string) => {
+    const confirmed = await window.shelfApi.dialog.confirm(
+      'Delete Web session',
+      `Delete cookies for "${domain}"? This takes effect immediately and logs you out across all projects.`,
+      'Delete',
+    );
+    if (!confirmed) return;
     await window.shelfApi.web.deleteSession(domain);
     refresh();
   };
@@ -35,6 +41,7 @@ export function WebSettingsTab() {
 
   return (
     <div className="web-settings">
+      <p className="web-settings-hint">Deleting sessions and revoking access take effect immediately.</p>
       <h3 className="web-settings-title">Logged-in sessions</h3>
       <p className="web-settings-hint">
         Sites you've logged into in Web tabs (one shared session across all projects). Deleting logs you out.

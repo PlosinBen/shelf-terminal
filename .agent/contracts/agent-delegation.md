@@ -86,8 +86,7 @@ a disclosure button when the row has nonblank progress, pending reports, a visib
 work delivery failure or unconfirmed delivery, or a notification error. Reports
 retain their count in the heading and individual send actions in the details.
 
-In picker delegation, Stop deletes the relationship/unlocks without killing either Agent. Uncollected results
-require discard confirmation. Explicit View closure ends affected relationships; reopening
+In picker delegation, Stop asks for confirmation before deleting the relationship and unlocking both Agents. Both Agents remain open. Uncollected results require explicit discard confirmation. Explicit View closure ends affected relationships; reopening
 does not restore them. Temporary disconnect, hibernation and provider replacement do not
 themselves close a logical View. Project/worktree cleanup uses the same preflight before
 teardown. Picker delegations and results are memory-only.
@@ -145,7 +144,7 @@ The parent chooses the integration order and sends corrective work back to a wor
 
 After process restart saved tasks with workers await manual resume. Startup atomically retires empty tasks from both v1 and v2 data, retaining parent permissions and release history. An empty array cannot distinguish completed work from an intentionally empty task: retirement means there are no worker bindings to restore, not that historical work succeeded. Empty task IDs and goals therefore do not survive restart; the parent can create new tasks under its retained permissions. A persistence failure is surfaced instead of publishing an unsaved retirement.
 
-The report queue starts empty after restart. Task participants retain their saved Agent Views across unused-history collection. Resume opens the original parent if necessary, restores its known relationships and asks only the parent to inspect the task. New worker prompts require a subsequent explicit assignment. The child row’s × asks for confirmation and releases only the named delegation. Running work may finish and report afterward. Ordinary release keeps the task available in the current process, including with zero workers. Parent permissions remain available even when no tasks remain.
+The report queue starts empty after restart. Task participants retain their saved Agent Views across unused-history collection. Resume opens the original parent if necessary, restores its known relationships and asks only the parent to inspect the task. New worker prompts require a subsequent explicit assignment. The parent’s × and the worker’s Stop delegation each ask for confirmation and release only the named delegation. Running work may finish and report afterward. Ordinary release keeps the task available in the current process, including with zero workers. Parent permissions remain available even when no tasks remain.
 
 The parent snapshot exposes its live tab ID and availability. The desktop shows the full Autopilot panel only in the mounted, available Agent tab matching both the parent project and Agent View. An unavailable parent gets a compact entry for inactive tasks with workers and for queued reports. With no mounted parent tab, the entry appears at the project level. Opening report details has no connection side effects. Selecting **Send this report** can reopen the original parent and send the selected report reminder without resuming its task.
 

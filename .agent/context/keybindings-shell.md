@@ -148,3 +148,9 @@ Project Edit 的 Escape 先關閉內層色盤，表單草稿可繼續編輯。Wo
 **Fix**：搜尋欄開啟或切換目標時，先 fit 作用中的 Terminal，再套用已確認的關鍵字。查詢或目標更換及搜尋欄卸載時，以空查詢清除舊的搜尋選取。零命中顯示 `0/0`。切換分頁仍沿用分頁原有的焦點流程。搜尋欄關閉且仍持有焦點時，優先回到原先可見的焦點元素，其次聚焦目前 Terminal。IME 組字完成後才採用關鍵字，組字期間將 Enter 和 Escape 交給輸入法。
 
 **Related**：`keybindings-shell#6`、`keybindings-shell#10`、[Terminal 搜尋 E2E](../../e2e/terminal-search.spec.ts)。
+
+## keybindings-shell#13 — 對話框、Settings 分頁與選單的鍵盤範圍 · [Decision]
+
+Settings、Project Edit 與委派選擇器的 Tab 會在對話框內循環。委派選擇器初始聚焦 Cancel，Escape 送出取消，回到原焦點。Settings 以方向鍵與 Home／End 切換分頁，Tab 前往目前分頁的內容。
+
+Sidebar 專案列與 TabBar 分頁可用 Shift+F10 或 Context Menu 鍵開啟操作。TabBar 的 New tab 按鈕可用 Enter 或 Space 開啟。以鍵盤開啟時，選單聚焦第一個可用操作，方向鍵與 Home／End 移動焦點，Escape 回到入口。滑鼠開啟的選單沿用既有焦點行為。

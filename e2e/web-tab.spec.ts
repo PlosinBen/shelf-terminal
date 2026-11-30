@@ -1,7 +1,10 @@
-import { test, expect, selectTheme, stubLocalFonts, openAgentTab, sendAgentPrompt } from './helpers';
+import { test, expect, selectTheme, stubLocalFonts, openAgentTab, sendAgentPrompt, stubNativeConfirmation } from './helpers';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import fs from 'node:fs';
+import path from 'node:path';
+import { WEB_SESSION_PARTITION } from '../src/shared/web-session';
 
 function guestUrl(app: ElectronApplication) {
   return app.evaluate(({ webContents }) => {
@@ -327,6 +330,43 @@ test.describe('web tab', () => {
     // listSessions / listGrants IPC round-trip resolves to empty on a fresh app.
     await expect(body).toContainText('No logged-in sessions.');
     await expect(body).toContainText('No grants yet.');
+  });
+
+  test('Web changes apply immediately after cookie deletion is confirmed and access is revoked', async ({ shelfApp: { app, page, userDataDir } }) => {
+    const domain = 'example.test';
+    const origin = 'https://' + domain;
+    const grantsDirectory = path.join(userDataDir, 'projects', 'web-test');
+    fs.mkdirSync(grantsDirectory, { recursive: true });
+    fs.writeFileSync(path.join(grantsDirectory, 'web-grants.json'), JSON.stringify([origin]));
+    await app.evaluate(async ({ session }, { partition, origin }) => {
+      await session.fromPartition(partition).cookies.set({ url: origin, name: 'login', value: 'fixture' });
+    }, { partition: WEB_SESSION_PARTITION, origin });
+    await stubLocalFonts(page);
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    const settings = page.locator('.settings-panel');
+    await settings.locator('.settings-tab', { hasText: 'Web' }).click();
+
+    const remove = settings.getByRole('button', { name: 'Delete', exact: true });
+    const confirmation = await stubNativeConfirmation(app, false);
+    await remove.click();
+    await expect.poll(confirmation).toMatchObject({ message: expect.stringContaining(domain) });
+    await expect(remove).toBeVisible();
+    expect(await page.evaluate(() => window.shelfApi.web.listSessions()))
+      .toEqual([{ domain, cookieCount: 1 }]);
+    await expect(settings.locator('.web-settings')).toContainText('take effect immediately');
+
+    await stubNativeConfirmation(app, true);
+    await remove.click();
+    await expect(settings.getByText('No logged-in sessions.')).toBeVisible();
+    expect(await page.evaluate(() => window.shelfApi.web.listSessions())).toEqual([]);
+
+    const unexpectedConfirmation = await stubNativeConfirmation(app, false);
+    await settings.getByRole('button', { name: 'Revoke', exact: true }).click();
+    await expect(settings.getByText('No grants yet.')).toBeVisible();
+    expect(await unexpectedConfirmation()).toBeNull();
+    await settings.getByRole('button', { name: 'Cancel', exact: true }).click();
+    expect(await page.evaluate(() => window.shelfApi.web.listGrants())).toEqual({});
+    expect(await page.evaluate(() => window.shelfApi.web.listSessions())).toEqual([]);
   });
 
   test('web.fetch raises the app-global permission popup with the parsed origin; allow once', async ({ shelfApp: { page } }) => {

@@ -19,7 +19,7 @@ import { DELEGATION, type DelegationUiAction, type AgentViewRef } from '../../sh
 // right tab slice without per-component (tabId === id) filtering.
 export interface AgentEventMap {
   [CC.EVENT]: { tabId: string; key: import('../../shared/config-ack').ConfigEditKey; value: string };
-  [DELEGATION.EVENT.ACTION]: DelegationUiAction;
+  [DELEGATION.EVENT.ACTION]: DelegationUiAction & { confirmStop?: true };
   [DELEGATION.EVENT.SELECT]: { requestId: string; target: AgentViewRef | null };
   [DELEGATION.EVENT.RENAME]: { tabId: string; displayName: string };
   [SHELF_MCP.STATUS_EVENT]: { tabId: string; status: ShelfMcpStatus };

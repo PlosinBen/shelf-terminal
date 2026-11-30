@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { openAgentTab, sendAgentPrompt } from './helpers';
+import { openAgentTab, sendAgentPrompt, stubNativeConfirmation } from './helpers';
 import { FAKE_TEST_ENV } from '../agent-server/providers/fake/test-env';
 import { DELEGATION } from '../src/shared/agent-delegation';
 
@@ -62,7 +62,10 @@ test.describe('unified Autopilot takeover', () => {
     await sendAgentPrompt(page, 'delegation_select');
     await expect(picker().locator('.settings-header')).toHaveText('Authorize Autopilot worker');
     await expect(picker().locator('.delegation-target')).toHaveCount(1);
-    await picker().locator('.delegation-target').click();
+    await expect(picker().getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(picker().locator('.delegation-target')).toBeFocused();
+    await page.keyboard.press('Enter');
     await expect(picker()).not.toBeVisible();
     await expect(page.locator('.agent-messages:visible')).toContainText('delegation selection');
     await sendAgentPrompt(page, 'delegation_start:' + phase);
@@ -153,7 +156,10 @@ test.describe('unified Autopilot takeover', () => {
     await main();
     const command = 'apptool:autopilot.attach:' + JSON.stringify(target);
     await sendAgentPrompt(page, command);
-    await picker().getByRole('button', { name: 'Cancel', exact: true }).click();
+    const cancel = picker().getByRole('button', { name: 'Cancel', exact: true });
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(picker()).toBeHidden();
     await expect(page.locator('.agent-messages:visible')).toContainText('"cancelled":true');
     expect((await page.evaluate(() => window.shelfApi.autopilot.current())).tasks).toEqual([]);
     await page.locator('.sidebar-item.worktree-child').click({ button: 'right' });
@@ -206,6 +212,32 @@ test.describe('unified Autopilot takeover', () => {
     expect((await page.evaluate(() => window.shelfApi.autopilot.current())).tasks.every(task => !task.active)).toBe(true);
     await page.locator('.tab-bar .tab').first().click();
     await expect(inbox).not.toBeVisible();
+  });
+  test('the worker can cancel or confirm Stop while preserving queued reports', async () => {
+    const entry = await selectAndStart();
+    await expect(panel().locator('.autopilot-report-count')).toHaveText('1 report');
+    await spike();
+    const stop = page.locator('.agent-view:visible').getByRole('button', { name: 'Stop delegation', exact: true });
+    const confirmation = await stubNativeConfirmation(app, false);
+    await stop.focus();
+    await expect(stop).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect.poll(confirmation).toMatchObject({
+      title: 'Stop delegation?',
+      message: expect.stringContaining('Pending reports will stay available'),
+    });
+    await expect(stop).toBeEnabled();
+    expect((await page.evaluate(() => window.shelfApi.delegation.current()))[0].autopilot?.ended).toBe(false);
+    await stubNativeConfirmation(app, true);
+    await stop.focus();
+    await page.keyboard.press('Space');
+    await expect(stop).toHaveCount(0);
+    await main();
+    await expect(panel()).toContainText('0 workers');
+    const [ended] = await page.evaluate(() => window.shelfApi.delegation.current());
+    expect(ended.id).toBe(entry.id);
+    expect(ended.autopilot?.ended).toBe(true);
+    expect(ended.autopilot?.reports).toHaveLength(1);
   });
   test('release retains late reports; fresh selection reattaches; restart awaits manual resume', async () => {
     const entry = await selectAndStart('slow:A');

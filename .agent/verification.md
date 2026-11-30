@@ -13,7 +13,7 @@ title: Shelf — 驗證能力與執行入口
 - Node.js 22+；依 [package.json](../package.json) 安裝專案依賴。`postinstall` 包含 Electron native module rebuild，需相應建置環境。沒有安裝依賴不等於產品測試失敗。
 - 優先使用 `package.json` 定義的 npm scripts，避免直接組 `tsc --noEmit`、`vitest run` 等底層指令，以減少額外審閱。UI 行為走既有 E2E fixture，避免直接用 `npm run dev` 或 `npx electron` 啟動產品。
 - E2E 包含 build、耗時較長。用當前工具提供的背景執行方式啟動 `npm run test:e2e -- <spec>`（例如 Bash 工具的 `run_in_background`），保留輸出並追蹤完成。無背景工具時如實指出限制。
-- Electron E2E 透過 [共用 launcher](../e2e/launch-electron.ts) 啟動。macOS 預設以 Electron `-r` 在 app 入口載入前套用 `accessory` activation policy。只隱藏 BrowserWindow 仍可能在啟動時切換 macOS 前景或 Space。共用 fixture、個別 spec 的直接啟動及 connector fixture 都使用此入口。
+- Electron E2E 透過 [共用 launcher](../e2e/launch-electron.ts) 啟動。macOS 預設以 Electron `-r` 在 app 入口載入前套用 `accessory` activation policy，並讓隔離的 Chromium profile 使用測試 keychain。只隱藏 BrowserWindow 仍可能在啟動時切換 macOS 前景或 Space。共用 fixture、個別 spec 的直接啟動及 connector fixture 都使用此入口。
 - `e2e/electron-launch.spec.ts` 不啟動 Electron，可驗證 macOS 預設與原生模式及 Linux／Windows 的 launch 參數。 `e2e/app-startup.spec.ts` 同時在 macOS 核對共用 fixture 的 preload 成功在 ready 前執行。這些斷言涵蓋啟動設定與時序。前景與 Space 是否切換需在 macOS 桌面觀察。
 - Renderer 行為的 E2E 驗證以受影響 spec 的實際執行結果為準。若環境前提不足而無法執行，完成其餘可獨立執行的檢查，回報已完成的檢查、未驗證的行為，以及執行 E2E 還缺的具體前提。
 - 以下能力由 scripts／設定／代表性 fixture 盤點；操作 recipe 尚未經完整 runtime 演練，使用時確認目標環境的實際可用性。
@@ -26,6 +26,8 @@ title: Shelf — 驗證能力與執行入口
 - **人工驗證**：必須由使用者重建或操作真實環境時，先完成可自行執行的檢查。將同一批需要重建的改動（例如 agent-server bundle 的相關改動）集中交付，列出操作步驟、預期結果及仍待人工驗證的行為。
 
 ## 能力與入口
+
+`e2e/web-tab.spec.ts`、`e2e/notes.spec.ts`、`e2e/mcp.spec.ts`、`e2e/pm-sdk-stream.spec.ts` 與 `e2e/agent-delegation.spec.ts` 透過共用測試 helper 回應原生確認視窗。案例在隔離的 Electron 使用者資料中，驗證取消與確認對 cookie、Note、MCP 設定、PM 歷史與 worker 委派的影響。Web Settings 案例也核對立即撤回授權與取消 Settings 後的結果。原生視窗外觀與桌面焦點需另行觀察。
 
 `e2e/mcp.spec.ts`、`e2e/worktree-settings-layout.spec.ts` 與 `e2e/skills.spec.ts` 檢查 MCP 新增與編輯、Model Catalog 新增及 Skills 附加檔案的表單操作。案例以按鈕位置及 Tab 焦點核對 Cancel 在主按鈕之前，並覆蓋鍵盤取消、提交、欄位 Enter 與各表單既有的驗證或焦點行為。
 
@@ -248,6 +250,8 @@ Debug tag `copilot-completion` 依序觀察原始 ACP tool identity、gate obser
 `e2e/worktree-manual-create.spec.ts` 的 parent panel 版面案例在 Electron 內開啟權限編輯器、展開 child，檢查寬窄面板的選項排列、群組外框、child 內容縮排與水平溢出。案例也檢查手動回報按鈕位於最右側 worker 數量的左邊，使用滑鼠和 Tab 檢查提示，並以 Space 和 Enter 切換回報狀態。案例在 Playwright 輸出目錄留下寬版與窄版截圖。`e2e/agent-delegation.spec.ts` 另檢查等待 idle 時仍可使用 Pause reports。
 
 共用授權案例涵蓋同 parent 多任務、不同 parent 的隔離、v1 資料升級與執行前撤權。Electron 案例從 Project Edit 開啟自動建立，透過 parent 齒輪調整權限，也會在最後一個 child 執行中確認解除代管，再檢查 parent 仍處於啟用狀態且能取得晚到的回報。
+
+同一 spec 解除最後一個 worker 後，以貼齊 composer 的 0 workers 標頭驗證權限、Pause reports 與 Resume reports 提示。案例核對完整文字，並在文字範圍內以瀏覽器命中測試檢查裁切或遮擋，涵蓋滑鼠、鍵盤焦點、1 worker、權限保存及 composer 輸入。
 
 `e2e/worktree-manual-create.spec.ts` 的 Autopilot 案例經過實際 Create、note 搬移、背景連線與 MCP 橋接。使用 fake provider 驗證 parent 留在原對話、分別收到 A 與 B 的回報、暫停時單送 B，以及恢復派送後對 A 續派第二輪。
 

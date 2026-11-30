@@ -93,7 +93,6 @@ interface FoldHeaderProps {
   subtitle?: string;
   isExpanded: boolean;
   onToggle: () => void;
-  keyboard?: boolean;
   summary?: boolean;
 }
 
@@ -101,23 +100,20 @@ interface FoldHeaderProps {
  *  Subtitle truncates via CSS (white-space + text-overflow:ellipsis); the
  *  full string lives in the `title` attribute so users get the original on
  *  hover regardless of viewport width. */
-function FoldHeader({ label, subtitle, isExpanded, onToggle, keyboard, summary }: FoldHeaderProps) {
+function FoldHeader({ label, subtitle, isExpanded, onToggle, summary }: FoldHeaderProps) {
+  const Header = summary ? 'div' : 'button';
   return (
-    <div className="fold-header" onClick={summary ? undefined : onToggle}
+    <Header className="fold-header" onClick={summary ? undefined : onToggle}
       style={summary ? { cursor: 'default' } : undefined}
-      {...(keyboard && !summary ? { role: 'button', tabIndex: 0, 'aria-expanded': isExpanded,
-        onKeyDown: (event: React.KeyboardEvent) => {
-          if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onToggle(); }
-        },
-      } : {})}>
+      {...(!summary ? { type: 'button' as const, 'aria-expanded': isExpanded } : {})}>
       {summary
         ? <span className="agent-chevron-spacer" aria-hidden="true">&#9654;</span>
-        : <span className={`agent-chevron ${isExpanded ? 'expanded' : ''}`}>&#9654;</span>}
+        : <span aria-hidden="true" className={`agent-chevron ${isExpanded ? 'expanded' : ''}`}>&#9654;</span>}
       <span className="fold-label">{label}</span>
       {subtitle && (
         <span className="fold-subtitle" title={subtitle}>{subtitle}</span>
       )}
-    </div>
+    </Header>
   );
 }
 
@@ -238,7 +234,7 @@ function CodeFold({ message, settingMode, nested }: {
   };
   return (
     <div className="agent-msg agent-msg-fold">
-      <FoldHeader label={message.label} subtitle={isExpanded && !hasSeparateDetails ? undefined : message.subtitle} isExpanded={isExpanded} keyboard summary={summary}
+      <FoldHeader label={message.label} subtitle={isExpanded && !hasSeparateDetails ? undefined : message.subtitle} isExpanded={isExpanded} summary={summary}
         onToggle={() => setExpansion(current => ({ ...current, choice: !isExpanded }))} />
       {execution && execution.state !== ES.SUCCEEDED && <div className="fold-execution" data-state={execution.state}>
         {exitedNonzero ? `Exited with code ${exitCode}` :
@@ -398,6 +394,7 @@ export function AgentMessage({ message, cwd: _cwd, nested }: Props) {
             label={message.label}
             subtitle={message.subtitle}
             isExpanded={isExpanded}
+            summary={hasError}
             onToggle={() => setUserToggled(!isExpanded)}
           />
           {hasError && (
@@ -433,6 +430,7 @@ export function AgentMessage({ message, cwd: _cwd, nested }: Props) {
             label={message.label}
             subtitle={message.subtitle}
             isExpanded={isExpanded}
+            summary={hasError}
             onToggle={() => setUserToggled(!isExpanded)}
           />
           {hasError && (
@@ -459,6 +457,7 @@ export function AgentMessage({ message, cwd: _cwd, nested }: Props) {
             label={message.label}
             subtitle={message.subtitle}
             isExpanded={isExpanded}
+            summary={hasError}
             onToggle={() => setUserToggled(!isExpanded)}
           />
           {hasError && (

@@ -1,4 +1,4 @@
-import { test, expect, openAgentTab, selectTheme, sendAgentPrompt } from './helpers';
+import { test, expect, openAgentTab, selectTheme, sendAgentPrompt, stubNativeConfirmation } from './helpers';
 import type { Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -41,7 +41,7 @@ async function addMcpServerViaView(page: Page, name: string) {
 // `.web-list-item` hasText filters match on the NAME, not the command string.
 
 test('mcp: add, edit (rename), and remove a server via the MCP view', async ({ shelfApp }) => {
-  const { page } = shelfApp;
+  const { page, app } = shelfApp;
 
   // Open the MCP view from the BottomBar.
   await page.locator('.right-tab-btn', { hasText: 'MCP' }).click();
@@ -104,9 +104,16 @@ test('mcp: add, edit (rename), and remove a server via the MCP view', async ({ s
   await expect(page.locator('.mcp-form-error')).toContainText('Command is required');
   await page.locator('.mcp-form-cancel').click();
 
-  // Remove the good one → back to empty.
-  await page.locator('.web-list-item', { hasText: 'beta' })
-    .locator('.web-list-action', { hasText: 'Remove' }).click();
+  const beta = page.locator('.web-list-item', { hasText: 'beta' });
+  const remove = beta.getByRole('button', { name: 'Remove' });
+  const confirmation = await stubNativeConfirmation(app, false);
+  await remove.click();
+  await expect.poll(confirmation).toMatchObject({ message: expect.stringContaining('beta') });
+  await expect(beta).toBeVisible();
+  expect(await page.evaluate(() => window.shelfApi.mcp.get('beta'))).toBeTruthy();
+
+  await stubNativeConfirmation(app, true);
+  await remove.click();
   await expect(page.locator('.web-settings-hint', { hasText: 'No MCP servers configured' })).toBeVisible();
 });
 
@@ -212,7 +219,7 @@ test('mcp: blocks the exact shelf name on add and rename while allowing shelf-to
 });
 
 for (const action of ['rename', 'remove'] as const) {
-  test(`mcp: keeps a legacy shelf entry visible for ${action}`, async ({ shelfApp: { page, userDataDir } }) => {
+  test(`mcp: keeps a legacy shelf entry visible for ${action}`, async ({ shelfApp: { app, page, userDataDir } }) => {
     fs.writeFileSync(path.join(userDataDir, 'mcp-servers.json'), JSON.stringify({
       shelf: { type: 'stdio', command: 'legacy-command' },
     }));
@@ -221,6 +228,7 @@ for (const action of ['rename', 'remove'] as const) {
     const row = view.locator('.web-list-item', { hasText: 'shelf' });
     await expect(row).toBeVisible();
     if (action === 'remove') {
+      await stubNativeConfirmation(app, true);
       await row.locator('.web-list-action', { hasText: 'Remove' }).click();
       await expect(view.locator('.web-list-item')).toHaveCount(0);
     } else {

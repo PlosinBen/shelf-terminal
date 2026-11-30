@@ -3884,6 +3884,15 @@ button {
   background: color-mix(in srgb, var(--surface) 50%, transparent);
 }
 
+button.fold-header {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
 .fold-label {
   font-weight: bold;
   color: var(--agent-fold-label, #c678dd);
@@ -4005,7 +4014,7 @@ button {
   color: var(--text);
 }
 
-.fold-header[role="button"]:focus-visible,
+button.fold-header:focus-visible,
 .fold-reading-controls button:focus-visible,
 .fold-copy-button:focus-visible,
 .fold-command-text:focus-visible,
@@ -4448,6 +4457,13 @@ button {
   background: rgba(255, 255, 255, 0.05);
 }
 
+button.agent-perm-option {
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  text-align: start;
+}
+
 .agent-perm-option.selected {
   background: rgba(255, 255, 255, 0.08);
 }
@@ -4669,6 +4685,11 @@ button {
 }
 
 .agent-tasks-header {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-family: inherit;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -4699,7 +4720,18 @@ button {
   line-height: 1.4;
 }
 
-.agent-task-row.agent-task-clickable {
+.agent-task-disclosure {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: baseline;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -6600,8 +6632,24 @@ button {
 .autopilot-facts span + span { margin-left: 12px; }
 .autopilot-tools { display: flex; flex: none; align-items: center; gap: 6px; margin-left: auto; white-space: nowrap; }
 .autopilot-toolbar { flex-wrap: wrap; }
-.autopilot-tool { position: relative; }
-.autopilot-tool [role=tooltip] { display: none; position: absolute; z-index: 1; top: 100%; right: 0; width: max-content; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg-secondary); color: var(--text); }
+.autopilot-tool { anchor-scope: --autopilot-tool; }
+.autopilot-tool > button { anchor-name: --autopilot-tool; }
+/* Viewport positioning keeps the tooltip outside the bottom panels' overflow clip (agent-ui#19). */
+.autopilot-tool [role=tooltip] {
+  display: none;
+  position: fixed;
+  position-anchor: --autopilot-tool;
+  position-visibility: anchors-visible;
+  z-index: 1;
+  bottom: anchor(top);
+  right: anchor(right);
+  width: max-content;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-secondary);
+  color: var(--text);
+}
 .autopilot-tool:hover [role=tooltip], .autopilot-tool:focus-within [role=tooltip] { display: block; }
 .autopilot-row-action { display: grid; place-items: center; width: var(--end-action-width); height: 28px; font: 18px/1 system-ui, sans-serif; color: var(--text-muted); border-radius: 4px; }
 .autopilot-tool button:is(:hover, :focus-visible, [aria-expanded=true]) { color: var(--text); background: var(--surface); }

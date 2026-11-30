@@ -56,14 +56,18 @@ export function NotesView() {
 
   const handleDelete = useCallback(async (id: string) => {
     if (!projectId) return;
+    const confirmed = await window.shelfApi.dialog.confirm(
+      'Delete note',
+      'Permanently delete this note? This cannot be undone.',
+      'Delete',
+    );
+    if (!confirmed) return;
     await window.shelfApi.notes.delete(projectId, id);
-    if (activeId === id) setActiveId(null);
+    setActiveId(current => current === id ? null : current);
     await refreshList();
-  }, [projectId, activeId, refreshList]);
+  }, [projectId, refreshList]);
 
-  // Bulk delete every done note in this project. Confirm dialog spells out
-  // the count so the user knows the scope before agreeing — see
-  // .agent/DECISIONS.md note delete UX.
+  // Include the count so the user can review the scope before deleting.
   const handleDeleteAllDone = useCallback(async () => {
     if (!projectId) return;
     const doneCount = notes.filter((n) => n.isDone).length;

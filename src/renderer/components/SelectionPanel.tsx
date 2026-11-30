@@ -111,7 +111,12 @@ export function SelectionPanel({
       if (decision.kind === 'ignore') return;
       e.preventDefault();
       if (decision.kind === 'select' && ignoreRepeatedEnter && e.repeat) return;
-      if (decision.kind === 'move') setSelected(decision.index);
+      if (decision.kind === 'move') {
+        setSelected(decision.index);
+        if (e.target instanceof Element && e.target.closest('button.agent-perm-option')) {
+          panelRef.current?.querySelectorAll<HTMLButtonElement>('button.agent-perm-option')[decision.index]?.focus();
+        }
+      }
       else if (decision.kind === 'cancel') onCancel?.();
       else {
         const option = options[decision.index];
@@ -145,17 +150,20 @@ export function SelectionPanel({
           const kindCls = `agent-perm-option-${opt.kind ?? 'allow'}`;
           const selCls = selected === i ? ' selected' : '';
           return (
-            <div
+            <button
               key={opt.value}
+              type="button"
+              tabIndex={-1}
               className={`agent-perm-option ${kindCls}${selCls}`}
+              onFocus={() => setSelected(i)}
               onClick={() => onSelect(opt.value)}
             >
-              <span className="agent-perm-indicator">{selected === i ? '▶' : ' '}</span>
+              <span className="agent-perm-indicator" aria-hidden="true">{selected === i ? '▶' : ' '}</span>
               <span className="agent-perm-option-label">
                 {opt.label}
                 {opt.description && <span className="agent-perm-option-description">{opt.description}</span>}
               </span>
-            </div>
+            </button>
           );
         })}
       </div>

@@ -3,6 +3,7 @@ import { emitAgent } from '../../events';
 import { useDelegations, dismissDelegationEnded } from '../../delegationStore';
 import type { ProjectView } from '../../store-projects';
 import { AutopilotPanel } from './AutopilotPanel';
+import { containDialogTab, dismissOnEscape, useDialogFocus } from '../../utils/renderer-overlay';
 
 export function UnmountedAutopilotTasks({ project }: { project: { id: string; tabs: readonly ProjectView['tabs'][number][] } }) {
   const { parents } = useDelegations();
@@ -42,7 +43,8 @@ export function DelegationPanel({ tabId, projectId, sessionId }: { tabId: string
         {!pilot?.ended && <div className="delegation-actions">
           <button className="delegation-button" disabled={pilot?.waiting || busy.includes(entry.id)} onClick={() => act(entry.intervening ? D.ACTION.RESUME : D.ACTION.INTERVENE)}>{entry.intervening ? 'End intervention' : 'Intervene'}</button>
           {!recipient && !pilot && <button className="delegation-button delegation-collect" disabled={busy.includes(entry.id) || entry.resultState !== D.RESULT.READY} onClick={() => act(D.ACTION.EXTRACT)}>Collect result</button>}
-          <button className="delegation-button delegation-stop" disabled={busy.includes(entry.id)} onClick={() => act(D.ACTION.STOP)}>Stop delegation</button>
+          <button className="delegation-button delegation-stop" disabled={busy.includes(entry.id)}
+            onClick={() => emitAgent(D.EVENT.ACTION, { id: entry.id, action: D.ACTION.STOP, confirmStop: true })}>Stop delegation</button>
         </div>}
       </section>;
     })}
@@ -52,8 +54,17 @@ export function DelegationPanel({ tabId, projectId, sessionId }: { tabId: string
 export function DelegationTargetPicker() {
   const request = useDelegations().pickers[0];
   if (!request) return null;
+  return <DelegationTargetDialog key={request.requestId} request={request} />;
+}
+
+function DelegationTargetDialog({ request }: { request: ReturnType<typeof useDelegations>['pickers'][number] }) {
+  const dialog = useDialogFocus('.conn-btn-cancel');
   const choose = (target: typeof request.caller | null) => emitAgent(D.EVENT.SELECT, { requestId: request.requestId, target });
-  return <div className="web-perm-overlay"><div className="delegation-picker" role="dialog" aria-modal="true" aria-label="Select delegated Agent">
+  return <div className="web-perm-overlay"><div className="delegation-picker" role="dialog" aria-modal="true" aria-label="Select delegated Agent"
+    ref={dialog} tabIndex={-1} onKeyDown={event => {
+      containDialogTab(event);
+      dismissOnEscape(event, () => choose(null));
+    }}>
     <div className="settings-header">Authorize Autopilot worker</div>
     <div className="delegation-picker-body">
       <div className="delegation-requester">

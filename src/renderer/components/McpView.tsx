@@ -116,6 +116,12 @@ export function McpView() {
   };
 
   const remove = async (name: string) => {
+    const confirmed = await window.shelfApi.dialog.confirm(
+      'Remove MCP server',
+      `Remove "${name}" from Shelf's app-level MCP configuration? Reconnect running agents to apply the change.`,
+      'Remove',
+    );
+    if (!confirmed) return;
     await window.shelfApi.mcp.remove(name);
     refresh();
   };

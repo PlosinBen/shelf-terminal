@@ -7,12 +7,34 @@ import { test, expect } from './helpers';
 
 test.use({ homeProjectDirectories: false });
 
+test('Settings confines Tab and supports keyboard tab selection', async ({ shelfApp: { page } }) => {
+  await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
+  const close = dialog.getByRole('button', { name: 'Close settings' });
+  const save = dialog.getByRole('button', { name: 'Save', exact: true });
+  const general = dialog.getByRole('tab', { name: 'General' });
+  await expect(general).toHaveAttribute('aria-selected', 'true');
+  await save.focus();
+  await page.keyboard.press('Tab');
+  await expect(close).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(save).toBeFocused();
+  await general.focus();
+  await page.keyboard.press('End');
+  const shortcuts = dialog.getByRole('tab', { name: 'Shortcuts' });
+  await expect(shortcuts).toBeFocused();
+  await expect(shortcuts).toHaveAttribute('aria-selected', 'true');
+  await expect(dialog.getByRole('tabpanel', { name: 'Shortcuts' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Toggle Project List' })).toBeVisible();
+});
+
 test('Worktree settings show all product providers and save Antigravity preferences', async ({ shelfApp: { page, userDataDir } }) => {
   await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
   const panel = page.locator('.settings-panel');
   const openWorktreeSettings = async () => {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await panel.getByRole('button', { name: 'Worktree', exact: true }).click();
+    await panel.getByRole('tab', { name: 'Worktree', exact: true }).click();
   };
   await openWorktreeSettings();
   const table = panel.getByRole('table', { name: 'New Autopilot worker defaults' });
@@ -54,7 +76,7 @@ test('Worktree settings use themed controls and fit at normal and narrow widths'
   await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
   const openSettings = () => page.getByRole('button', { name: 'Settings', exact: true }).click();
   const panel = page.locator('.settings-panel');
-  const worktree = panel.getByRole('button', { name: 'Worktree', exact: true });
+  const worktree = panel.getByRole('tab', { name: 'Worktree', exact: true });
   const enabled = panel.getByRole('checkbox', { name: 'Send automatically when the Agent is ready' });
   const message = panel.getByRole('textbox', { name: 'Default message' });
   const reset = panel.getByRole('button', { name: 'Reset to built-in' });
@@ -129,7 +151,7 @@ test('background sidebar save preserves the open Settings draft and tab', async 
   await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
   const open = page.getByRole('button', { name: 'Settings', exact: true });
   const panel = page.locator('.settings-panel');
-  const worktree = panel.getByRole('button', { name: 'Worktree', exact: true });
+  const worktree = panel.getByRole('tab', { name: 'Worktree', exact: true });
   const model = panel.getByRole('textbox', { name: 'Claude worker model', exact: true });
   await open.click();
   await worktree.click();
@@ -177,7 +199,7 @@ test('Settings saves only submitted fields against updates received during valid
 
   const open = page.getByRole('button', { name: 'Settings', exact: true });
   const panel = page.locator('.settings-panel');
-  const worktree = panel.getByRole('button', { name: 'Worktree', exact: true });
+  const worktree = panel.getByRole('tab', { name: 'Worktree', exact: true });
   const model = panel.getByRole('textbox', { name: 'Claude worker model', exact: true });
   const effort = panel.getByRole('textbox', { name: 'Claude worker effort', exact: true });
   const save = panel.getByRole('button', { name: 'Save', exact: true });
@@ -189,7 +211,7 @@ test('Settings saves only submitted fields against updates received during valid
   await model.fill('submitted-model');
   await effort.clear();
   await panel.getByRole('button', { name: 'Reset to built-in' }).click();
-  await panel.getByRole('button', { name: 'Shortcuts', exact: true }).click();
+  await panel.getByRole('tab', { name: 'Shortcuts', exact: true }).click();
   await panel.locator('.settings-group').filter({ hasText: 'Quick Note' }).getByRole('button').click();
   await page.keyboard.press('Shift+F8');
   await save.click();
@@ -233,7 +255,8 @@ test('Settings brings invalid fields on other tabs into focus without saving', a
   await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   const panel = page.locator('.settings-panel');
-  const tab = (name: string) => panel.getByRole('button', { name, exact: true });
+  const tab = (name: string) => panel.getByRole('tab', { name, exact: true });
+  const save = panel.getByRole('button', { name: 'Save', exact: true });
   const idle = panel.getByLabel('Idle Teardown (min)');
   const startup = panel.getByLabel('Default message');
 
@@ -241,7 +264,7 @@ test('Settings brings invalid fields on other tabs into focus without saving', a
   await idle.fill('');
   await expect(idle).toHaveValue('');
   await tab('General').click();
-  await tab('Save').click();
+  await save.click();
   await expect(panel.getByRole('alert')).toContainText('Agent · Idle Teardown (min)');
   await expect(idle).toBeFocused();
   await expect(idle).toHaveAttribute('aria-invalid', 'true');
@@ -251,14 +274,14 @@ test('Settings brings invalid fields on other tabs into focus without saving', a
   await startup.fill('   ');
   await tab('Terminal').click();
   await panel.getByLabel('Font Size').fill('33');
-  await tab('Save').click();
+  await save.click();
   await expect(startup).toBeFocused();
-  await tab('Reset to built-in').click();
-  await tab('Save').click();
+  await panel.getByRole('button', { name: 'Reset to built-in', exact: true }).click();
+  await save.click();
   const fontSize = panel.getByLabel('Font Size');
   await expect(fontSize).toBeFocused();
   await fontSize.fill('15');
-  await tab('Save').click();
+  await save.click();
   await expect(panel).toHaveCount(0);
   await expect.poll(() => page.evaluate(async () => (await window.shelfApi.settings.load()).fontSize)).toBe(15);
 });
@@ -274,7 +297,7 @@ test('Model Catalog exposes existing overrides and rejects new built-in ID colli
   });
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   const panel = page.locator('.settings-panel');
-  await panel.getByRole('button', { name: 'Model Catalog' }).click();
+  await panel.getByRole('tab', { name: 'Model Catalog' }).click();
   const openai = panel.locator('.settings-group').filter({ hasText: /^OpenAI/ });
   await expect(openai.getByText('Custom override')).toBeVisible();
   await openai.getByRole('button', { name: '+ Add Model' }).click();
@@ -321,7 +344,8 @@ test('Settings validates edited PM configuration while allowing a local provider
   await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   const panel = page.locator('.settings-panel');
-  const tab = (name: string) => panel.getByRole('button', { name, exact: true });
+  const tab = (name: string) => panel.getByRole('tab', { name, exact: true });
+  const save = panel.getByRole('button', { name: 'Save', exact: true });
   const provider = panel.getByLabel('Provider', { exact: true });
   const url = panel.getByLabel('Base URL');
   const key = panel.getByLabel('API Key');
@@ -331,26 +355,26 @@ test('Settings validates edited PM configuration while allowing a local provider
 
   await tab('PM Agent').click();
   await provider.selectOption('openai');
-  await tab('Save').click();
+  await save.click();
   await expect(key).toBeFocused();
 
   await provider.selectOption('ollama');
   await url.fill('not a URL');
   await tab('General').click();
-  await tab('Save').click();
+  await save.click();
   await expect(url).toBeFocused();
   await expect(panel.getByRole('alert')).toContainText('PM Agent · Base URL');
   await url.fill('');
   await model.selectOption('');
-  await tab('Save').click();
+  await save.click();
   await expect(model).toBeFocused();
   await model.selectOption('qwen3:8b');
 
   await token.fill('test-token');
-  await tab('Save').click();
+  await save.click();
   await expect(chat).toBeFocused();
   await token.fill('');
-  await tab('Save').click();
+  await save.click();
   await expect(panel).toHaveCount(0);
   await expect.poll(() => page.evaluate(async () => (await window.shelfApi.settings.load()).pmProvider)).toEqual({
     provider: 'ollama', apiKey: '', model: 'qwen3:8b',

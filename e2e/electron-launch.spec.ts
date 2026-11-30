@@ -4,10 +4,10 @@ import { electronLaunchOptions } from './launch-electron';
 
 const options = { args: ['/test/app', '--user-data-dir=/test/profile'], env: { NODE_ENV: 'test' } };
 
-test('macOS launches preload accessory policy before the app', () => {
+test('macOS accessory launches preload the policy and isolate Chromium from the desktop keychain', () => {
   expect(electronLaunchOptions(options, undefined, 'darwin')).toEqual({
     ...options,
-    args: ['-r', path.join(__dirname, 'macos-accessory.cjs'), ...options.args],
+    args: ['-r', path.join(__dirname, 'macos-accessory.cjs'), '--use-mock-keychain', ...options.args],
   });
 });
 

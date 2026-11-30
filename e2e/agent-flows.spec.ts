@@ -338,7 +338,7 @@ test.describe('agent flows via fake provider', () => {
       const toggle = card.getByRole('button', { name: 'Show full output (46 lines)' });
       await expect(outputBlock).toHaveText(output.split('\n').slice(0, 16).join('\n'));
       await page.keyboard.press(`${modifier}+,`);
-      await page.getByRole('button', { name: 'Agent', exact: true }).click();
+      await page.getByRole('tab', { name: 'Agent', exact: true }).click();
       const lineSetting = page.getByLabel('Command output preview lines');
       const save = page.getByRole('button', { name: 'Save', exact: true });
       await expect(lineSetting).toHaveValue('16');
@@ -557,6 +557,7 @@ test.describe('agent flows via fake provider', () => {
       await expect(bar).toContainText('quota: 7%');
       expect(await bar.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(280);
       const pickerHeading = page.locator('.agent-permission-header:visible');
+      await expect(bar.getByRole('button', { name: 'fake-model', exact: true })).toHaveAccessibleDescription('Change model');
       const controls = [
         ['fake-model', 'Select model'],
         ['Mode: Agent', 'Select Mode'],
@@ -572,8 +573,10 @@ test.describe('agent flows via fake provider', () => {
         await expect(button).toBeFocused();
         await page.keyboard.press('Enter');
         await expect(pickerHeading).toHaveText(heading);
+        await expect(page.getByRole('group', { name: heading }).getByRole('button').first()).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(pickerHeading).toHaveCount(0);
+        await expect(button).toBeFocused();
       }
       await bar.getByRole('button', { name: 'Clear History', exact: true }).click();
       const clearDialog = page.getByRole('dialog', { name: 'Clear history?' });
@@ -1487,7 +1490,7 @@ test.describe('agent flows via fake provider', () => {
       await expect(list).toHaveCSS('row-gap', '2px');
       const openSettings = async () => {
         await page.keyboard.press(`${modifier}+,`);
-        await page.getByRole('button', { name: 'Agent', exact: true }).click();
+        await page.getByRole('tab', { name: 'Agent', exact: true }).click();
       };
       const input = page.getByLabel('Message spacing (px)');
       const save = page.getByRole('button', { name: 'Save', exact: true });
@@ -1995,10 +1998,14 @@ test.describe('agent flows via fake provider', () => {
     await sendAgentPrompt(page, 'thinking:considering options');
 
     // Thinking maps to fold_text with label "Thinking". Body is collapsed by
-    // default — match by header label, then click to expand and verify content.
+    // default. Expand the disclosure by keyboard.
     const card = page.locator('.agent-msg-fold:has(.fold-label:has-text("Thinking")):visible').last();
     await expect(card).toBeVisible({ timeout: 5_000 });
-    await card.locator('.fold-header').click();
+    const header = card.getByRole('button', { name: 'Thinking' });
+    await expect(header).toHaveAttribute('aria-expanded', 'false');
+    await header.focus();
+    await page.keyboard.press('Space');
+    await expect(header).toHaveAttribute('aria-expanded', 'true');
     await expect(card.locator('.fold-body-text')).toContainText('considering options');
   });
 
