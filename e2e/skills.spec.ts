@@ -1,4 +1,5 @@
-import { test, expect } from './helpers';
+import { test, expect, selectTheme } from './helpers';
+import { contrastThemes, expectContrast } from './theme-contrast';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -291,4 +292,53 @@ test('skills: retry reads back a committed save after a lost acknowledgement', a
   await close.click();
   await expect(page.locator('.skills-view')).toHaveCount(0);
   expect(await app.evaluate(() => (globalThis as ProbeGlobal).skillSaveCount)).toBe(1);
+});
+
+test('Skills error and disabled controls meet theme contrast thresholds', async ({ shelfApp: { page } }) => {
+  const footer = page.getByRole('button', { name: 'Skills', exact: true });
+  await footer.click();
+  await page.getByTitle('New skill').click();
+  const editor = page.locator('.skills-view .notes-textarea');
+  const disabled = page.locator('.skills-enable-btn');
+  await disabled.click();
+  const file = page.getByRole('button', { name: '+ File', exact: true });
+  await file.click();
+  await page.getByPlaceholder('scripts/build.sh').fill('example.md');
+  await page.getByPlaceholder('scripts/build.sh').press('Enter');
+  const remove = page.getByRole('button', { name: 'Delete example.md' });
+  await page.getByRole('button', { name: 'SKILL.md', exact: true }).click();
+  await editor.fill('Draft without a name');
+  await footer.click();
+  const error = page.getByRole('alert');
+  await expect(error).toContainText(/name|frontmatter/i);
+  for (const theme of contrastThemes) {
+    await selectTheme(page, theme);
+    await expectContrast(disabled, theme);
+    await expectContrast(error, theme);
+    const deleteSkill = page.getByRole('button', { name: 'Delete', exact: true });
+    await deleteSkill.hover();
+    await expectContrast(deleteSkill, theme);
+    const save = page.locator('.skills-view .notes-send-btn');
+    await expectContrast(save, theme);
+    await save.hover();
+    await expectContrast(save, theme);
+    await expectContrast(page.locator('.skills-file-item.active .skills-file-name'), theme);
+    await remove.hover();
+    await expectContrast(remove, theme);
+  }
+
+  await editor.fill('---\nname: my-skill\ndescription: Example\n---\n');
+  await page.getByRole('button', { name: 'example.md', exact: true }).click();
+  for (const theme of contrastThemes) {
+    await selectTheme(page, theme);
+    await remove.hover();
+    await expectContrast(remove, theme);
+  }
+
+  await page.locator('.skills-view .notes-back').click();
+  const rowToggle = page.locator('.skills-enable-toggle.disabled');
+  for (const theme of contrastThemes) {
+    await selectTheme(page, theme);
+    await expectContrast(rowToggle, theme);
+  }
 });
