@@ -6,6 +6,7 @@ import { WslConnectionForm } from './WslConnectionForm';
 import { DockerConnectionForm } from './DockerConnectionForm';
 
 export interface ConnectionStepProps {
+  initialConnectionType: ConnType;
   sshHost: string;
   sshPort: string;
   sshUser: string;
@@ -24,11 +25,12 @@ export interface ConnectionStepProps {
 }
 
 export function ConnectionStep({
+  initialConnectionType,
   sshHost, sshPort, sshUser, sshPassword, sshError, wslDistro, dockerContainer,
   onSshHostChange, onSshPortChange, onSshUserChange, onSshPasswordChange, onWslDistroChange, onDockerContainerChange,
   onSelect, onCancel,
 }: ConnectionStepProps) {
-  const [connType, setConnType] = useState<ConnType>(sshError ? 'ssh' : 'local');
+  const [connType, setConnType] = useState<ConnType>(initialConnectionType);
   const [availableTypes, setAvailableTypes] = useState<string[]>(['local', 'ssh', 'docker']);
   const [wslDistros, setWslDistros] = useState<string[]>([]);
   const [dockerContainers, setDockerContainers] = useState<string[]>([]);

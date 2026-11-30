@@ -7,7 +7,7 @@ import path from 'path';
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 
 // Helper: open folder picker and go through connection step
-async function openFolderPicker(page: any) {
+async function openFolderPicker(page: Page) {
   await page.locator('.sidebar-btn', { hasText: '+' }).click();
   const overlay = page.locator('.folder-picker-overlay');
   await expect(overlay).toBeVisible({ timeout: 5_000 });
@@ -23,7 +23,7 @@ async function openFolderPicker(page: any) {
   // path to render before returning.
   const header = page.locator('.fp-header');
   await expect(header).toContainText('Open Project', { timeout: 5_000 });
-  await expect(page.locator('.fp-browser-path')).toContainText('/', { timeout: 5_000 });
+  await expect(page.locator('.fp-browser-path')).toHaveText(/[/\\]/, { timeout: 5_000 });
 }
 
 /**
@@ -119,7 +119,10 @@ async function selectSeededTarget(page: Page, targetDir: string) {
 }
 
 function persistedProjects(userDataDir: string): unknown[] {
-  return JSON.parse(fs.readFileSync(path.join(userDataDir, 'projects.json'), 'utf-8'));
+  const data: unknown[] | { projects: unknown[] } = JSON.parse(
+    fs.readFileSync(path.join(userDataDir, 'projects.json'), 'utf-8'),
+  );
+  return Array.isArray(data) ? data : data.projects;
 }
 
 test('open folder picker via sidebar button', async ({ shelfApp: { page } }) => {
@@ -162,17 +165,80 @@ test('folder picker shows home directory entries after Next', async ({ shelfApp:
   expect(count).toBeGreaterThan(1);
 });
 
-test('folder picker keyboard navigation works', async ({ shelfApp: { page } }) => {
-  if (await page.locator('.folder-picker-overlay').isVisible()) {
+test('folder picker keyboard navigation works', async ({ shelfApp: { page, userDataDir } }) => {
+  const parent = fs.mkdtempSync(path.join(os.homedir(), 'shelf-folder-keys-'));
+  const child = path.join(parent, 'child');
+  fs.mkdirSync(child);
+  const overlay = page.locator('.folder-picker-overlay');
+  const current = overlay.locator('.fp-browser-path');
+  const highlighted = overlay.locator('.folder-picker-item.selected .folder-picker-item-name');
+  try {
+    await openFolderPicker(page);
+    const home = await current.innerText();
+    await page.keyboard.type(path.basename(parent));
+    await expect(highlighted).toHaveText(path.basename(parent));
+    await page.keyboard.press('ArrowRight');
+    await expect(current).toHaveText(parent);
+    await page.keyboard.press('ArrowUp');
+    await expect(highlighted).toHaveText('..');
+    await page.keyboard.press('ArrowDown');
+    await expect(highlighted).toHaveText('child');
+    await page.keyboard.press('Enter');
+    await expect(current).toHaveText(child);
+    await page.keyboard.press('ArrowLeft');
+    await expect(current).toHaveText(parent);
+    await expect(highlighted).toHaveText('child');
+    await expect(overlay.locator('.fp-browser-hints')).toContainText(
+      process.platform === 'darwin' ? '⌘Enter' : 'Ctrl+Enter',
+    );
+    await page.keyboard.press(`${modifier}+Enter`);
+    await expect(overlay).toBeHidden();
+    await expect.poll(() => persistedProjects(userDataDir)).toEqual([
+      expect.objectContaining({ cwd: child }),
+    ]);
+    await openFolderPicker(page);
+    await expect(current).toHaveText(home);
     await page.keyboard.press('Escape');
+    await expect(overlay).toBeHidden();
+    expect(persistedProjects(userDataDir)).toHaveLength(1);
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
   }
-  await expect(page.locator('.folder-picker-overlay')).not.toBeVisible();
+});
 
-  await openFolderPicker(page);
+test('folder browser supports the complete mouse flow', async ({ shelfApp: { page, userDataDir } }) => {
+  const parent = fs.mkdtempSync(path.join(os.homedir(), 'shelf-folder-browser-'));
+  const child = path.join(parent, 'child');
+  fs.mkdirSync(path.join(child, 'grandchild'), { recursive: true });
+  const overlay = page.locator('.folder-picker-overlay');
+  const row = (name: string) => overlay.locator('.folder-picker-item-name').getByText(name, { exact: true });
+  try {
+    await openFolderPicker(page);
+    await row(path.basename(parent)).dblclick();
+    await row('child').dblclick();
+    await overlay.getByRole('button', { name: 'Up' }).click({ timeout: 5_000 });
+    await expect(overlay.locator('.fp-browser-path')).toHaveText(parent);
+    await expect(row('child')).toBeVisible();
 
-  await page.keyboard.press('ArrowDown');
-  const selected = page.locator('.folder-picker-item.selected');
-  await expect(selected).toBeVisible();
+    await overlay.getByRole('button', { name: 'Back' }).click();
+    await expect(overlay.locator('.fp-header')).toHaveText('New Project — Connection');
+    await overlay.locator('.conn-btn-next').click();
+    await row(path.basename(parent)).dblclick();
+    await row('child').dblclick();
+    await row('grandchild').click();
+    await overlay.getByRole('button', { name: 'Select Current Folder' }).click();
+    await expect(overlay).toBeHidden();
+    await expect.poll(() => persistedProjects(userDataDir)).toEqual([
+      expect.objectContaining({ cwd: child }),
+    ]);
+
+    await openFolderPicker(page);
+    await overlay.getByRole('button', { name: 'Cancel' }).click();
+    await expect(overlay).toBeHidden();
+    expect(persistedProjects(userDataDir)).toHaveLength(1);
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
 });
 
 test('Tab in browse step does not leak focus to background', async ({ shelfApp: { page } }) => {
@@ -183,18 +249,14 @@ test('Tab in browse step does not leak focus to background', async ({ shelfApp: 
 
   await openFolderPicker(page);
 
-  // Browse step has no focusable inputs; Tab must stay trapped (not jump the
-  // focus ring to a control behind the modal, e.g. a sidebar button).
+  const picker = page.locator('.folder-picker-overlay');
+  // Keyboard focus cycles through the browser controls.
   await page.keyboard.press('Tab');
-
-  const leaked = await page.evaluate(() => {
-    const el = document.activeElement;
-    if (!el) return false;
-    return !el.closest('.folder-picker-overlay') && el.tagName !== 'BODY';
-  });
-  expect(leaked).toBe(false);
-  // Picker is still open and usable.
-  await expect(page.locator('.folder-picker-overlay')).toBeVisible();
+  await expect(picker.getByRole('button', { name: 'Up' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(picker.getByRole('button', { name: 'Select Current Folder' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(picker.getByRole('button', { name: 'Up' })).toBeFocused();
 });
 
 test('select folder and create project', async ({ shelfApp: { page } }) => {
