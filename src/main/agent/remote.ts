@@ -70,6 +70,15 @@ import {
   type RemoteInventory,
 } from './deploy-layout';
 
+const CAPABILITIES_TIMEOUT_MS = 30_000;
+
+export class CapabilitiesTimeoutError extends Error {
+  constructor() {
+    super(`getCapabilities timed out after ${CAPABILITIES_TIMEOUT_MS / 1000}s — agent-server did not respond`);
+    this.name = 'CapabilitiesTimeoutError';
+  }
+}
+
 /**
  * How to launch agent-server on a target. `nodeBin` is `'node'` (local/wsl —
  * use the target's own node) or an absolute `<root>/node` (ssh/docker — the
@@ -295,10 +304,11 @@ export function createRemoteBackend(
         // "slow listModels" (executions would still work) from "CLI spawn hung"
         // (executions dead too), because ensureClient is shared. REJECT instead of
         // resolving empty caps so the owning surface stays blocked honestly.
-        log.warn('agent-remote', `getCapabilities RPC timed out after 30s (${provider}) reqId=${requestId} — rejecting probe (SDK link unhealthy)`);
-        reject(new Error('getCapabilities timed out after 30s — agent-server did not respond'));
-      }, 30000);
-      proc.onResponse(requestId, 'capabilities', (payload) => {
+        log.warn('agent-remote', `getCapabilities RPC timed out after ${CAPABILITIES_TIMEOUT_MS / 1000}s (${provider}) reqId=${requestId} — rejecting probe (SDK link unhealthy)`);
+        off();
+        reject(new CapabilitiesTimeoutError());
+      }, CAPABILITIES_TIMEOUT_MS);
+      const off = proc.onResponse(requestId, 'capabilities', (payload) => {
         clearTimeout(timeout);
         if ((payload as any).error) {
           log.warn('agent-remote', `getCapabilities RPC returned error (${provider}) reqId=${requestId}: ${(payload as any).error} — rejecting probe`);

@@ -246,12 +246,14 @@ General、Clear Logs、PM Agent、Web、File Diff、Backup 與記憶體顯示的
 
 Create prefs 使用 fake provider 與隔離 checkout 驗證 unavailable 欄位清除來源覆寫、明確選值經登入後確認，以及重試初始化保留委派並合併重複錯誤。Antigravity 的 lookup IPC 測試確認在啟動 executor 前回 unavailable。ACP fixture E2E 涵蓋手動 View 的 lookup、停止後沿用 personal 選擇及恢復原設定。Create spec 另驗證啟動選單排除 Antigravity。Copilot ACP fixture 驗證有 close capability 時等待 `session/close` 回應。SSH／Docker／WSL direct connector fixture 確認程序與 wire 的目標 cwd、取消、逾時及晚到回覆，dispatcher fixture 驗證不同 session ID 與來源 View 隔離。真人服務、遠端環境和原生 history 清理需另驗。
 
+`e2e/worktree-manual-create.spec.ts` 的 worker capabilities timeout 案例延遲 child fake provider 的回覆，觸發 main 的 30 秒 RPC 計時器。案例經 New Worktree 及授權 Create 驗證同一 View 重試、首任務只派一次、連續逾時只產生一份 parent 報告，以及手動 Retry 後放行原任務。競態案例驗證首任務待派時 Intervene 在畫面停用且 main 拒絕操作，再透過手動 Retry 使用的 IPC 先替換 backend，核對原請求逾時被忽略、同一 View 只派送一次。`remote.test.ts` 驗證過期的成功回覆與下一次 RPC 隔離。`delegation.test.ts` 驗證 retry claim、重複 ready 與 release 後晚到的事件。
+
 Worker model defaults are covered by `src/main/agent/worker-prefs.test.ts` for precedence, provider isolation, catalog fallback and discovery failures. `e2e/worktree-manual-create.spec.ts` exercises Settings, manual Autopilot, automatic Create overrides, independent Create and initialization recovery through the fake provider. A checkout-specific catalog fixture retires an app model only in the child and exercises both confirmation and rejection of explicit effort. The sign-in case preserves pending app choices and sends the first task once after login.
 
 `npm run test:e2e -- e2e/worktree-settings-layout.spec.ts` covers the Worktree settings table, startup message layout, keyboard interaction, save and reset in Electron. Playwright captures dark and light theme screenshots at normal and narrow viewport widths. The spec bypasses host font enumeration and skips shared home project directories.
 
-`e2e/worktree-manual-create.spec.ts` checks that errors in collapsed startup and permission settings stay in view and that the keyboard can reopen the affected section. `e2e/worktree-abandon.spec.ts` checks that the discard confirmation is visible and focused after listing notes in a short viewport, requires keyboard consent before removal, and regains focus with consent cleared if the paths change.
-
 同一 spec 在 Settings 開啟時完成側欄 resize，確認 Worktree 分頁、草稿和焦點保留，再從 Cancel 重開確認背景已保存值。另一案例暫停路徑驗證 IPC，寫入衝突與非衝突設定後才放行，核對快捷鍵、worker 偏好與清除欄位的磁碟結果和重開畫面。
 
 同一 Settings spec 驗證清空數值、分頁切換後定位欄位、PM Agent 必填與本機免 key、Model Catalog 內建 ID 衝突及既有覆寫保留。`e2e/features.spec.ts` 的字型案例另驗證清空自訂字型後聚焦並可修正。
+
+`e2e/worktree-manual-create.spec.ts` checks that errors in collapsed startup and permission settings stay in view and that the keyboard can reopen the affected section. `e2e/worktree-abandon.spec.ts` checks that the discard confirmation is visible and focused after listing notes in a short viewport, requires keyboard consent before removal, and regains focus with consent cleared if the paths change.

@@ -248,6 +248,40 @@ describe('Autopilot worktree handoff', () => {
     service.stop('a');
     await expect(service.cancelWork(main, 'a', next.workId!)).rejects.toThrow('outside active');
   });
+  it('claims one retry per pending first assignment and ignores duplicate readiness', async () => {
+    const { main, spike, service, deliver } = setup();
+    spike.available = false;
+    service.reserve(main, spike, 'First assignment');
+    expect(service.claimInitializationRetry(spike)).toBe(true);
+    expect(service.claimInitializationRetry(spike)).toBe(false);
+    expect(deliver).not.toHaveBeenCalled();
+    spike.available = true;
+    await Promise.all([service.ready(spike), service.ready(spike)]);
+    expect(deliver).toHaveBeenCalledTimes(1);
+    expect(deliver.mock.calls[0][1].content).toContain('First assignment');
+  });
+
+  it('leaves manual, already ready and released workers outside automatic initialization retry', async () => {
+    const { main, spike, other, service, deliver, start } = setup();
+    await start();
+    spike.available = false;
+    expect(service.claimInitializationRetry(spike)).toBe(false);
+    service.reserve(main, other, 'First assignment', 'other');
+    expect(service.claimInitializationRetry(other)).toBe(false);
+    other.available = false;
+    other.initError = 'Login required';
+    expect(service.claimInitializationRetry(other)).toBe(false);
+    delete other.initError;
+    expect(service.claimInitializationRetry(other)).toBe(true);
+    service.stop('other');
+    deliver.mockClear();
+    expect(service.claimInitializationRetry(other)).toBe(false);
+    service.initFailure(other, 'Late error');
+    other.available = true;
+    await service.ready(other);
+    expect(deliver).not.toHaveBeenCalled();
+  });
+
   it('waits for the intended ready View, dispatches once and never repeats an uncertain send', async () => {
     const { main, spike, other, service, deliver } = setup();
     service.reserve(main, spike, 'Read note A');
