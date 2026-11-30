@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   beginLogin,
+  finishLogin,
+  peekAgentTab,
   setAuthBusy,
   setAuthError,
   setAuthRequired,
@@ -12,6 +14,7 @@ import { LINK_OPEN } from '@shared/link-open-intent';
 
 interface Props {
   tabId: string;
+  connectionBlocked: boolean;
 }
 
 /**
@@ -25,7 +28,7 @@ interface Props {
  * tab.authRequired is set; on verification success the store clears
  * authRequired and the normal chat UI renders again.
  */
-export function AuthPane({ tabId }: Props) {
+export function AuthPane({ tabId, connectionBlocked }: Props) {
   const tab = useAgentTab(tabId);
   const authRequired = tab?.authRequired ?? null;
   const authBusy = tab?.authBusy ?? false;
@@ -33,20 +36,45 @@ export function AuthPane({ tabId }: Props) {
   const authMethod = tab?.capabilities?.authMethod;
   const loginPrompt = tab?.loginPrompt ?? null;
   const loginBusy = tab?.loginBusy ?? false;
+  const [loginActionPending, setLoginActionPending] = useState(false);
 
   if (!authRequired) return null;
 
   const providerName = authRequired.provider;
 
-  // Interactive device-flow login (oauth providers, e.g. Copilot). Spawns
-  // `copilot login` on the agent-server; main opens the LOCAL browser to the
-  // verification URL and the code shows here. See features copilot-device-login.
-  const startLogin = () => {
+  // The provider owns device login. Main mediates the verification URL,
+  // and auth_login_done settles the asynchronous provider flow.
+  const startLogin = async () => {
     beginLogin(tabId);
-    void window.shelfApi.agent.startLogin(tabId);
+    setLoginActionPending(true);
+    try {
+      if (!await window.shelfApi.agent.startLogin(tabId)) {
+        throw new Error('Could not start login for this agent.');
+      }
+    } catch (err) {
+      debugLog('agent-auth', `tabId=${tabId} startLogin IPC failed`);
+      if (peekAgentTab(tabId)?.loginBusy) {
+        const reason = err instanceof Error ? err.message : String(err);
+        finishLogin(tabId, { provider: providerName, ok: false, error: reason || 'Could not start login.' });
+      }
+    } finally {
+      setLoginActionPending(false);
+    }
   };
-  const cancelLogin = () => {
-    void window.shelfApi.agent.cancelLogin(tabId);
+  const cancelLogin = async () => {
+    setAuthError(tabId, null);
+    setLoginActionPending(true);
+    try {
+      await window.shelfApi.agent.cancelLogin(tabId);
+    } catch (err) {
+      debugLog('agent-auth', `tabId=${tabId} cancelLogin IPC rejected`);
+      if (peekAgentTab(tabId)?.loginBusy) {
+        const reason = err instanceof Error ? err.message : String(err);
+        setAuthError(tabId, reason || 'Could not cancel login.');
+      }
+    } finally {
+      setLoginActionPending(false);
+    }
   };
   const startSdkLogin = () => {
     const command = authMethod?.kind === 'sdk-managed' && typeof authMethod.loginCommand === 'string'
@@ -94,7 +122,17 @@ export function AuthPane({ tabId }: Props) {
       {authMethod?.kind === 'api-key' && (
         <div className="agent-auth-instructions">
           {providerName} needs an API key.
-          {authMethod.setupUrl && <> Get one at <code>{authMethod.setupUrl}</code>.</>}
+          {authMethod.setupUrl && (
+            <>
+              {' '}Get one at <a
+                className="agent-auth-link"
+                {...{ [LINK_OPEN.destinationAttribute]: LINK_OPEN.external }}
+                href={authMethod.setupUrl}
+                target="_blank"
+                rel="noreferrer"
+              >{authMethod.setupUrl}</a>.
+            </>
+          )}
         </div>
       )}
       {authMethod?.kind === 'oauth' && (
@@ -118,12 +156,12 @@ export function AuthPane({ tabId }: Props) {
                 <div className="agent-auth-instructions">Starting login…</div>
               )}
               <div className="agent-auth-waiting">Waiting for authorization…</div>
-              <button className="agent-reset-btn" onClick={cancelLogin}>Cancel</button>
+              <button className="agent-reset-btn" disabled={connectionBlocked || loginActionPending} onClick={cancelLogin}>Cancel</button>
             </div>
           ) : (
             <>
               <div className="agent-auth-instructions">Sign in to {providerName}:</div>
-              <button className="agent-reset-btn" onClick={startLogin}>Log in</button>
+              <button className="agent-reset-btn" disabled={connectionBlocked || loginActionPending || authBusy} onClick={startLogin}>Log in</button>
               {authMethod.instructions && authMethod.instructions.length > 0 && (
                 <ul className="agent-auth-list agent-auth-hints">
                   {authMethod.instructions.map((ins, i) => (
@@ -146,13 +184,13 @@ export function AuthPane({ tabId }: Props) {
               <li key={i}>{ins.command && <code>{ins.command}</code>}{ins.label && ` — ${ins.label}`}</li>
             ))}
           </ul>
-          <button className="agent-reset-btn" disabled={authBusy} onClick={retry}>
+          <button className="agent-reset-btn" disabled={connectionBlocked || authBusy} onClick={retry}>
             {authBusy ? 'Checking…' : 'Check again'}
           </button>
         </>
       )}
       {!loginBusy && authMethod?.kind !== 'sdk-managed' && (
-        <button className="agent-reset-btn" disabled={authBusy} onClick={retry}>
+        <button className="agent-reset-btn" disabled={connectionBlocked || authBusy || loginActionPending} onClick={retry}>
           {authBusy ? 'Checking…' : 'Retry'}
         </button>
       )}

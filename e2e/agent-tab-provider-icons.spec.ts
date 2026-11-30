@@ -72,6 +72,8 @@ test('Agent tab identity survives startup, rename, reorder and reconnect in both
   await firstAgent.click({ button: 'right' });
   await page.locator('.context-menu-item', { hasText: 'Mute', exact: true }).click();
   await expect(firstAgent.locator('.tab-muted')).toBeVisible();
+  await firstAgent.click({ button: 'right' });
+  await page.getByTitle('Yellow', { exact: true }).click();
 
   // Theme/layout verification does not need native font enumeration, which can
   // keep macOS CoreText work running through Electron teardown.
@@ -90,14 +92,31 @@ test('Agent tab identity survives startup, rename, reorder and reconnect in both
         const label = el.querySelector('.tab-label')!;
         const close = el.querySelector('.tab-close')!.getBoundingClientRect();
         const tab = el.getBoundingClientRect();
+        const ctx = document.createElement('canvas').getContext('2d')!;
+        const style = getComputedStyle(el);
+        const luminance = (color: string, underlay = '#fff') => {
+          ctx.fillStyle = underlay;
+          ctx.fillRect(0, 0, 1, 1);
+          ctx.fillStyle = color;
+          ctx.fillRect(0, 0, 1, 1);
+          const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0, 3), byte => {
+            const channel = byte / 255;
+            return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const ink = luminance(style.color);
+        const tint = luminance(style.backgroundColor, getComputedStyle(el.closest('.tab-bar')!).backgroundColor);
         return { iconWidth: icon.width, fits: icon.left >= tab.left && close.right <= tab.right,
           truncated: label.scrollWidth > label.clientWidth,
-          ink: getComputedStyle(mark).color, color: getComputedStyle(el).color };
+          ink: getComputedStyle(mark).color, color: style.color,
+          contrast: (Math.max(ink, tint) + 0.05) / (Math.min(ink, tint) + 0.05) };
       });
       expect(bounds.iconWidth).toBe(14);
       expect(bounds.fits).toBe(true);
       expect(bounds.truncated).toBe(true);
       expect(bounds.ink).toBe(bounds.color);
+      expect(bounds.contrast).toBeGreaterThanOrEqual(4.5);
       await page.locator('.tab-bar').screenshot({ path: info.outputPath(`${theme}-${width}.png`) });
     }
   }

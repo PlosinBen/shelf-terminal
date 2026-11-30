@@ -478,6 +478,7 @@ button {
 
 .tab-bar {
   height: 36px;
+  min-width: 0;
   background: var(--bg-secondary);
   border-bottom: 1px solid var(--border);
   display: flex;
@@ -487,8 +488,29 @@ button {
   -webkit-app-region: drag;
 }
 
+.tab-strip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-height: 35px;
+  overflow: auto hidden;
+  -webkit-app-region: no-drag;
+}
+
+.tab-strip::-webkit-scrollbar {
+  /* Leave room for the full tab height when scrollbars are always visible. */
+  height: 6px;
+}
+
+.tab-strip::-webkit-scrollbar-thumb {
+  border: 1px solid transparent;
+}
+
 .tab {
   -webkit-app-region: no-drag;
+  flex: 0 0 auto;
+  max-width: 220px;
   height: 28px;
   padding: 0 6px 0 12px;
   display: flex;
@@ -509,11 +531,25 @@ button {
   color: var(--text);
 }
 
+.tab.tab-colored {
+  --tab-tint: color-mix(in srgb, var(--tab-color) 43.9216%, var(--bg-secondary));
+  background: var(--tab-tint);
+  color: contrast-color(var(--tab-tint));
+}
+
+.tab.active.tab-colored {
+  --tab-tint: color-mix(in srgb, var(--tab-color) 62.7451%, var(--bg-secondary));
+}
+
 .tab-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .tab-close {
+  flex-shrink: 0;
   font-size: 12px;
   line-height: 1;
   opacity: 0;
@@ -532,11 +568,12 @@ button {
 
 .tab-close:hover {
   opacity: 1 !important;
-  background: var(--surface);
+  background: color-mix(in srgb, currentColor 15%, transparent);
 }
 
 .tab-add {
   -webkit-app-region: no-drag;
+  flex-shrink: 0;
   width: 28px;
   height: 28px;
   border-radius: 4px;
@@ -547,18 +584,19 @@ button {
   color: var(--text-muted);
 }
 
-.tab-add:hover {
+.tab-add:hover:not([aria-disabled="true"]) {
   background: var(--bg);
   color: var(--text);
 }
 
-.tab-add:disabled {
+.tab-add[aria-disabled="true"] {
   opacity: 0.3;
   cursor: default;
 }
 
 .tab-pm-badge {
   -webkit-app-region: no-drag;
+  flex-shrink: 0;
   margin-left: auto;
   margin-right: 6px;
   display: flex;
@@ -569,6 +607,15 @@ button {
   color: var(--accent);
   cursor: pointer;
   animation: pm-badge-pulse 2s ease-in-out infinite;
+}
+
+.tab-menu {
+  -webkit-app-region: no-drag;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  overflow-wrap: anywhere;
 }
 
 .tab-pm-badge:hover {
@@ -3129,7 +3176,6 @@ button {
 
 .tab-agent {
   min-width: 64px;
-  max-width: 220px;
 }
 
 .agent-provider-mark {

@@ -52,11 +52,17 @@ delegation.test.ts 將 server send queue 的 snapshot 接到 main 的 running �
 
 Agent composer 的 Electron 行為由 `e2e/agent-flows.spec.ts` 覆蓋，包括 Send／Stop 滑鼠及鍵盤操作、Enter 排隊、Shift+Enter 換行、保留草稿、訊息列表焦點、split／隱藏 pane 隔離、重複 Escape，以及選單、對話框與預覽的 Escape 優先序。`e2e/agent-init-gate.spec.ts` 另驗證初始化期間訊息列表的 Esc 不會進入停止手勢、斷線及重連期間 Send 停用、恢復後只有附件即可啟用 Send，以及從按鈕送出保留的草稿和附件。
 
+`e2e/agent-flows.spec.ts` 的 streaming 案例使用 Electron 原生捲軸拖曳／軌道點擊、PageUp／End 和 wheel，透過 bridge 注入訊息 chunk。案例核對閱讀位置、文字選取、切頁和 composer 焦點，並確認 Jump to latest 恢復跟隨、後續 chunk 即時到底，以及外層 viewport 維持原位。
+
+`e2e/agent-flows.spec.ts` 的 AuthPane 案例透過 Electron IPC 驗證開始、取消及手動檢查拒絕後的錯誤與重試。Fake provider 提供裝置登入與 SDK-managed 登入畫面，API key setup URL 案例核對來源 View、Cancel 和明確 Open 的效果。`e2e/agent-init-gate.spec.ts` 在 device login 等待授權時結束 fixture dispatcher，驗證原 pane 的連線提示、重連時停用登入操作，以及重連後清除舊 code 並恢復操作。真人認證與瀏覽器啟動由 fixture 模擬。
+
 `e2e/agent-flows.spec.ts` 使用 fake provider 驗證核准與 picker 到達時保留終端焦點，隱藏分頁與相鄰 split 的 Enter 送到前景 PTY IPC，同 pane composer 的 Enter 則排隊。測試核對這些按鍵期間的決策 IPC 次數與待處理問詢，並驗證 Tab／滑鼠聚焦後可操作原問詢。詢問待決時，Escape 關閉 LinkPreview 後保留選擇、產生零次 resolve IPC，回到訊息列表的第一次 Escape 開始新的 Stop 手勢。該 spec 與 `e2e/agent-picker.spec.ts` 在 Electron renderer 派發帶 `isComposing` 的事件，驗證 IME 按鍵防護。
 
 `e2e/external-url-intent.spec.ts` 延遲既有 resolve IPC handler，逐一驗證 Open、Copy、Cancel 待完成時的重複 Enter／Space 與點擊只送出一次 resolve。測試按住鍵跨越 FIFO 換筆、核對焦點與預設選擇，並驗證 Open 失敗後須重新按 Enter 才會重試。
 
 `npm run test:e2e -- e2e/agent-tab-provider-icons.spec.ts` 使用 fake backend，驗證 Copilot/Codex/Antigravity 的不同本地 SVG mask 可解碼且 path 符合各 provider 素材、Claude 普通文字 C、internal provider fallback、tab 提示、同名與改名後的 canonical 身分、重連、拖曳、關閉、靜音及 Terminal/Web 不新增 icon。深淺主題與正常／窄版 tab bar 截圖保存在 test output；不驗證真實 provider 連線或推定商標使用許可。`AgentProviderIcon.test.ts` 補充 Claude 文字與缺失／未知 provider 的裝飾性 fallback。
+
+`npm run test:e2e -- e2e/tab-bar-layout.spec.ts` 在窄版 Electron viewport 開啟多個本機 Terminal。分頁可水平捲動，長名稱截斷並以 hover 提供全名，+ 與 PM Active 保持可點擊。案例核對選單邊界、分頁切換、用滑鼠開啟 + 及以 Escape 關閉時的 Terminal 輸入焦點，以及達到分頁上限的停用提示。PM Active 透過測試 IPC 顯示，點擊走正式 PM 面板入口。`e2e/worktree-reconciliation.spec.ts` 檢查 checkout 遺失時的停用提示。`e2e/agent-tab-provider-icons.spec.ts` 核對標準深淺主題下著色分頁的文字與底色對比至少為 4.5:1。
 
 Antigravity E2E 在首個 prompt 前於狀態列確認 model／effort／mode，並以 fixture 的 prompt 序號與有效設定驗證首次送出。Adapter unit 覆蓋並行 probe 共用初始化、已保存 ID 的恢復、建立失敗重試與 dispose 後的延遲回覆。
 

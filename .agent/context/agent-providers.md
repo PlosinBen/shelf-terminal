@@ -140,7 +140,7 @@ SDK 0.3.159 **並存**兩種 compact 完成訊號:`status` 形狀(`subtype:'stat
 - **spawn env 必須剝除 `COPILOT_GITHUB_TOKEN`/`GH_TOKEN`/`GITHUB_TOKEN`**（`scrubLoginEnv`）—— 否則 CLI 依 `copilot help environment` 的優先序直接吃 token 短路、不走瀏覽器。
 - login child 是 agent-server **直接子進程**（非 `setsid` detached）→ 不進 reaper（那是給逃離 process tree 的 detached shell），改在 `dispose()` kill。
 
-**AuthPane**：oauth kind 顯示「Login with GitHub」按鈕（呼叫 `agent.startLogin` 直接 IPC，像 `checkAuth`）；輪詢中顯示可點的預填 URL + `userCode` + Waiting + Cancel。自動產生的 intent 與使用者點 fallback link 都進同一 gate，預設 Copy、可選 Open/Cancel；`auth_login_done{ok}` → `finishLogin` 清 pane（authRequired→null），cancel 不視為 error，fail 顯示 error。
+**AuthPane**：oauth kind 顯示「Log in」按鈕，透過 `agent.startLogin` 啟動 provider 的登入流程。輪詢中顯示可點的預填 URL、`userCode`、Waiting 和 Cancel。自動產生的 intent 與使用者點 fallback link 都進同一 gate，預設 Copy，可選 Open 或 Cancel。`auth_login_done{ok}` 由 `finishLogin` 清除登入提示，取消完成後恢復 Log in，失敗則顯示原因。開始與取消的 IPC 回覆處理見 [agent-ui#7](agent-ui.md)。
 
 **Do not change casually because**：① 別改成自刻 GitHub device flow（B 案）—— 要拿未公開的 Copilot client_id，破裂/維護風險高，除非官方提供穩定 SDK 登入 API。② 別在 agent-server 或 main 收到 prompt 時直接開瀏覽器；remote 沒有可用瀏覽器，且使用者必須先決定 Copy/Open/Cancel。③ 別忘了 env 剝 token，否則互動登入會被既有 token 短路。
 

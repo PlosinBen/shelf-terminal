@@ -1159,6 +1159,8 @@ export function setInitStatus(
 ) {
   update(tabId, (prev) => ({ ...prev, initStatus: status, initError: error, initPhase: phase, initRecovery: status === 'failed' ? recovery : undefined,
     recoveringConnection: status !== 'ready' && (prev.recoveringConnection || reconnect),
+    // The old dispatcher owned the device login and can no longer finish it.
+    ...(reconnect ? { loginBusy: false, loginPrompt: null } : {}),
     ...(status !== 'ready' ? { configControl: undefined, localPicker: null } : {}),
   }));
 }
