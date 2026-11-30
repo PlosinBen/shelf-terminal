@@ -1,4 +1,5 @@
-import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
+import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
+import { launchElectron } from './launch-electron';
 import { openAgentTab, sendAgentPrompt } from './helpers';
 import { WORKTREE_MERGE as M } from '../src/shared/worktree-merge';
 import { execFileSync } from 'node:child_process';
@@ -33,7 +34,7 @@ test.describe('direct worktree merge bridge', () => {
       { id: 'child', name: 'Merge Base', cwd: feature, connection: { type: 'local' }, maxTabs: 5,
         parentProjectId: 'base', worktreeBranch: 'feature', baseBranch: 'main', featureNoteDir: '.agent/features' },
     ]));
-    app = await electron.launch({
+    app = await launchElectron({
       args: [path.join(__dirname, '..'), `--user-data-dir=${userData}`],
       env: { ...process.env, NODE_ENV: 'test', SHELF_TEST_MODE: '1' } as Record<string, string>,
     });

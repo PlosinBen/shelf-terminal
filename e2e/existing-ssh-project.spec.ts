@@ -1,4 +1,5 @@
-import { test as base, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
+import { test as base, expect, type ElectronApplication, type Page } from '@playwright/test';
+import { launchElectron } from './launch-electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,7 +19,7 @@ const test = base.extend<{ shelf: { app: ElectronApplication; page: Page } }>({
       },
       { id: 'local', name: 'Local', maxTabs: 4, cwd: userDataDir, connection: { type: 'local' } },
     ]));
-    const app = await electron.launch({
+    const app = await launchElectron({
       args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
       env: { ...process.env, SHELF_TEST_MODE: '1', TMPDIR: userDataDir },
     });

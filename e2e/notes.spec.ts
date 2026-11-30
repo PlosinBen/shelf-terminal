@@ -1,4 +1,5 @@
-import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
+import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
+import { launchElectron } from './launch-electron';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
@@ -15,7 +16,7 @@ const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 const PROJECT_ID = 'test-project-notes';
 
 async function launchApp(userDataDir: string): Promise<ElectronApplication> {
-  return electron.launch({
+  return launchElectron({
     args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
     env: { ...process.env } as Record<string, string>,
   });

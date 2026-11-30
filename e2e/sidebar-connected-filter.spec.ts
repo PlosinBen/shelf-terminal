@@ -1,10 +1,10 @@
 import {
   test,
   expect,
-  _electron as electron,
   type ElectronApplication,
   type Page,
 } from '@playwright/test';
+import { launchElectron } from './launch-electron';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -77,7 +77,7 @@ test.describe('sidebar connected-only filter', () => {
   test.beforeEach(async () => {
     userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-filter-e2e-'));
     seedProjects(userDataDir);
-    app = await electron.launch({
+    app = await launchElectron({
       args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
       env: { ...process.env, SHELF_TEST_MODE: '1', NODE_ENV: 'test' } as Record<string, string>,
     });

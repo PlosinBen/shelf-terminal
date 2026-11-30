@@ -1,4 +1,13 @@
 import { test, expect } from './helpers';
+import { macosAccessoryPreload } from './launch-electron';
+
+test('macOS shared fixture loads accessory policy before Electron ready', async ({ shelfApp: { app } }) => {
+  test.skip(process.platform !== 'darwin');
+  const loaded = await app.evaluate((_electron, preload) =>
+    process.getBuiltinModule('node:module')!.createRequire(preload).cache[preload]?.loaded,
+    macosAccessoryPreload);
+  expect(loaded).toBe(true);
+});
 
 test('app window opens with correct layout', async ({ shelfApp: { page } }) => {
   const sidebar = page.locator('.sidebar');

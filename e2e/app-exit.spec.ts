@@ -1,5 +1,6 @@
 import { test, expect, openAgentTab, sendAgentPrompt } from './helpers';
-import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
+import { type ElectronApplication, type Page } from '@playwright/test';
+import { launchElectron } from './launch-electron';
 import path from 'node:path';
 import { IPC } from '../src/shared/ipc-channels';
 
@@ -28,7 +29,7 @@ async function quit(app: ElectronApplication, windowClose = false) {
 }
 
 async function restored(userDataDir: string, verify: (page: Page) => Promise<void>) {
-  const app = await electron.launch({ args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`], env: { ...process.env, NODE_ENV: 'test', SHELF_TEST_MODE: '1' } });
+  const app = await launchElectron({ args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`], env: { ...process.env, NODE_ENV: 'test', SHELF_TEST_MODE: '1' } });
   try {
     const page = await app.firstWindow();
     await page.waitForSelector('.app');

@@ -1,4 +1,5 @@
-import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
+import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
+import { launchElectron } from './launch-electron';
 import { execFileSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
@@ -102,7 +103,7 @@ test.describe('abandon worktree gate', () => {
     userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-wta-ud-'));
     ({ root, base, feature } = makeRepoWithWorktree());
     seed(userDataDir, base, feature, !testInfo.title.includes('disabled child'));
-    app = await electron.launch({
+    app = await launchElectron({
       args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
       env: { ...process.env, SHELF_TEST_MODE: '1', NODE_ENV: 'test', LOG_LEVEL: 'info' } as Record<string, string>,
     });

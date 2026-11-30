@@ -1,5 +1,6 @@
 import { test, expect, openAgentTab, sendAgentPrompt } from './helpers';
-import { _electron as electron, type Page } from '@playwright/test';
+import { type Page } from '@playwright/test';
+import { launchElectron } from './launch-electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import { IPC } from '../src/shared/ipc-channels';
@@ -299,7 +300,7 @@ test('saved same-provider Views restore after app restart', async ({ shelfApp: {
   await openAgentTab(page); await sendAgentPrompt(page, 'text:restart-temporary');
   await expect.poll(async () => (await historyRows(page)).filter(row => row.content === 'restart-temporary').length, { timeout: 10_000 }).toBeGreaterThan(0);
   await app.close();
-  const restarted = await electron.launch({ args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`], env: { ...process.env, NODE_ENV: 'test', SHELF_TEST_MODE: '1', [FAKE_TEST_ENV.NATIVE_PERMISSIONS]: '1' } });
+  const restarted = await launchElectron({ args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`], env: { ...process.env, NODE_ENV: 'test', SHELF_TEST_MODE: '1', [FAKE_TEST_ENV.NATIVE_PERMISSIONS]: '1' } });
   try {
     const next = await restarted.firstWindow();
     await next.waitForSelector('.app');

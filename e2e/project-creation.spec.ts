@@ -1,5 +1,6 @@
 import { test, expect, readActiveTerminalText } from './helpers';
-import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
+import { type ElectronApplication, type Page } from '@playwright/test';
+import { launchElectron } from './launch-electron';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -83,7 +84,7 @@ async function launchSeededProjectApp(duplicateCount = 1): Promise<SeededProject
   ];
   fs.writeFileSync(path.join(userDataDir, 'projects.json'), JSON.stringify(projects), 'utf-8');
 
-  const app = await electron.launch({
+  const app = await launchElectron({
     args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
     env: { ...process.env, SHELF_TEST_MODE: '1', NODE_ENV: 'test' } as Record<string, string>,
   });
