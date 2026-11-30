@@ -156,6 +156,14 @@ succeed, and preserves the draft on error/conflict. A conflict refreshes saved v
 explicit Reset Changes; no automatic overwrite or draft replacement occurs. Child feature-note bindings
 remain read-only at both editor and main boundaries. There is no edit-lifetime config lock.
 
+Save validates Environment Variables and Quick Commands before submitting any edits. An invalid
+field keeps the whole draft open, shows a field-specific reason, and moves focus to the first
+invalid field. Env names are trimmed before syntax, reserved-name and duplicate checks. Empty
+env values are valid with a name, and named rows preserve their values verbatim. Quick Commands
+require both a label and command with non-whitespace text and preserve their original text and
+target. Save skips env rows with both inputs empty and command rows with both inputs empty and
+`Current tab` selected.
+
 ## Renderer project view
 
 Authoritative source: `src/renderer/store-projects.ts`.

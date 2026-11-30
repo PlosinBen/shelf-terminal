@@ -1992,7 +1992,9 @@ button {
   outline: none;
 }
 
-.env-var-key.env-var-invalid {
+.env-var-key[aria-invalid="true"],
+.quick-command-label[aria-invalid="true"],
+.quick-command-cmd[aria-invalid="true"] {
   border-color: var(--agent-error);
 }
 

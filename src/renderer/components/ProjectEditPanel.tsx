@@ -39,6 +39,7 @@ export function ProjectEditPanel() {
   const [canReset, setCanReset] = useState(false);
   const baseline = useRef<Project | null>(null);
   const editorGeneration = useRef(0);
+  const fields = useRef<HTMLFieldSetElement>(null);
 
   const resetDraft = (source: Project) => {
     baseline.current = source;
@@ -117,6 +118,18 @@ export function ProjectEditPanel() {
 
   if (!project || !editingProjectId) return null;
 
+  const envKeys = envRows.map((row) => row.key.trim());
+  const envErrors = envRows.map((row, i) => {
+    const key = envKeys[i];
+    if (!key && (row.key || row.value)) return 'Variable name is required';
+    return validateEnvKey(key, envKeys.filter((_, j) => j !== i));
+  });
+  const isBlankCommand = (cmd: QuickCommand) => !cmd.label && !cmd.command && cmd.target === 'current';
+  const commandErrors = quickCommands.map((cmd) => ({
+    label: !isBlankCommand(cmd) && !cmd.label.trim() ? 'Label is required' : null,
+    command: !isBlankCommand(cmd) && !cmd.command.trim() ? 'Command is required' : null,
+  }));
+
   const handleClose = () => { if (!saving) setEditingProjectById(null); };
 
   const handleSave = () => {
@@ -124,6 +137,10 @@ export function ProjectEditPanel() {
     if (!baseline.current) {
       console.warn(`[project-edit] missing baseline projectId=${editingProjectId}`);
       setSaveError('Project baseline is unavailable. Close and reopen this editor.');
+      return;
+    }
+    if (envErrors.some(Boolean) || commandErrors.some(({ label, command }) => label || command)) {
+      fields.current?.querySelector<HTMLInputElement>('input[aria-invalid="true"]')?.focus();
       return;
     }
     if (defaultTabs.some((tab) => !tab.name.trim())) {
@@ -147,15 +164,9 @@ export function ProjectEditPanel() {
         if (t.kind === 'agent') return { ...base, kind: 'agent', provider: t.provider, ...(t.sessionId ? { sessionId: t.sessionId } : {}) };
         return { ...base, cmd: t.cmd?.trim() || undefined };
       });
-    const cmds = quickCommands.filter((c) => c.label.trim() && c.command.trim());
-    // Keep only valid, uniquely-keyed rows; last write wins on an accidental
-    // duplicate (the UI flags it, but never silently persist an ambiguous pair).
-    const envPlain: Record<string, string> = {};
-    for (const row of envRows) {
-      const key = row.key.trim();
-      if (!key || validateEnvKey(key, Object.keys(envPlain)) !== null) continue;
-      envPlain[key] = row.value;
-    }
+    const cmds = quickCommands.filter((cmd) => !isBlankCommand(cmd));
+    const envPlain = Object.fromEntries(envRows.flatMap((row, i) =>
+      envKeys[i] ? [[envKeys[i], row.value]] : []));
     const original = baseline.current;
     const value = {
       name: name.trim() || original.name,
@@ -313,7 +324,7 @@ export function ProjectEditPanel() {
           <button className="settings-close" aria-label="Close project editor" title="Close project editor" onClick={handleClose} disabled={saving}>×</button>
         </div>
         <div className="project-edit-body">
-          <fieldset disabled={saving} inert={saving}>
+          <fieldset ref={fields} disabled={saving} inert={saving}>
           <div className="settings-group">
             <label className="settings-label" htmlFor="project-edit-name">Name</label>
             <input
@@ -388,15 +399,15 @@ export function ProjectEditPanel() {
             </div>
             <div className="env-vars-list">
               {envRows.map((row, i) => {
-                const otherKeys = [
-                  ...envRows.filter((_, j) => j !== i).map((r) => r.key.trim()),
-                ];
-                const error = validateEnvKey(row.key.trim(), otherKeys);
+                const error = envErrors[i];
+                const errorId = `project-env-error-${i}`;
                 return (
                   <div key={i} className="env-var-row-wrapper">
                     <div className="env-var-row">
                       <input
-                        className={`env-var-key${error ? ' env-var-invalid' : ''}`}
+                        className="env-var-key"
+                        aria-invalid={error ? true : undefined}
+                        aria-describedby={error ? errorId : undefined}
                         type="text"
                         value={row.key}
                         onChange={(e) => updateEnvRow(i, 'key', e.target.value)}
@@ -423,7 +434,7 @@ export function ProjectEditPanel() {
                         ×
                       </button>
                     </div>
-                    {error && <div className="env-var-error">{error}</div>}
+                    {error && <div id={errorId} className="env-var-error">{error}</div>}
                   </div>
                 );
               })}
@@ -543,60 +554,73 @@ export function ProjectEditPanel() {
               Commands available via {navigator.platform.toUpperCase().includes('MAC') ? '⌘P' : 'Ctrl+P'}. Target a specific tab by name or use current tab.
             </div>
             <div className="quick-commands-list">
-              {quickCommands.map((cmd, i) => (
-                <div key={i} className="quick-command-row">
-                  <input
-                    className="quick-command-label"
-                    type="text"
-                    value={cmd.label}
-                    onChange={(e) =>
-                      setQuickCommands((cmds) =>
-                        cmds.map((c, j) => (j === i ? { ...c, label: e.target.value } : c)),
-                      )
-                    }
-                    placeholder="Label"
-                  />
-                  <input
-                    className="quick-command-cmd"
-                    type="text"
-                    value={cmd.command}
-                    onChange={(e) =>
-                      setQuickCommands((cmds) =>
-                        cmds.map((c, j) => (j === i ? { ...c, command: e.target.value } : c)),
-                      )
-                    }
-                    placeholder="command"
-                  />
-                  <select
-                    className="quick-command-target"
-                    value={cmd.target}
-                    onChange={(e) =>
-                      setQuickCommands((cmds) =>
-                        cmds.map((c, j) => (j === i ? { ...c, target: e.target.value } : c)),
-                      )
-                    }
-                  >
-                    <option value="current">Current tab</option>
-                    {cmd.target !== 'current'
-                      && !defaultTabs.some((t) => t.name === cmd.target && t.kind !== 'agent' && t.kind !== 'web')
-                      && (
-                        <option value={cmd.target} disabled>
-                          {cmd.target} (unavailable — Terminal only)
-                        </option>
-                      )}
-                    {defaultTabs.filter((t) => t.name.trim() && t.kind !== 'agent' && t.kind !== 'web').map((t) => (
-                      <option key={t.name} value={t.name}>{t.name}</option>
-                    ))}
-                  </select>
-                  <button
-                    className="default-tab-remove"
-                    onClick={() => setQuickCommands((cmds) => cmds.filter((_, j) => j !== i))}
-                    title="Remove command"
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
+              {quickCommands.map((cmd, i) => {
+                const errors = commandErrors[i];
+                const labelErrorId = `project-command-label-error-${i}`;
+                const commandErrorId = `project-command-text-error-${i}`;
+                return (
+                  <div key={i}>
+                    <div className="quick-command-row">
+                      <input
+                        className="quick-command-label"
+                        aria-invalid={errors.label ? true : undefined}
+                        aria-describedby={errors.label ? labelErrorId : undefined}
+                        type="text"
+                        value={cmd.label}
+                        onChange={(e) =>
+                          setQuickCommands((cmds) =>
+                            cmds.map((c, j) => (j === i ? { ...c, label: e.target.value } : c)),
+                          )
+                        }
+                        placeholder="Label"
+                      />
+                      <input
+                        className="quick-command-cmd"
+                        aria-invalid={errors.command ? true : undefined}
+                        aria-describedby={errors.command ? commandErrorId : undefined}
+                        type="text"
+                        value={cmd.command}
+                        onChange={(e) =>
+                          setQuickCommands((cmds) =>
+                            cmds.map((c, j) => (j === i ? { ...c, command: e.target.value } : c)),
+                          )
+                        }
+                        placeholder="command"
+                      />
+                      <select
+                        className="quick-command-target"
+                        value={cmd.target}
+                        onChange={(e) =>
+                          setQuickCommands((cmds) =>
+                            cmds.map((c, j) => (j === i ? { ...c, target: e.target.value } : c)),
+                          )
+                        }
+                      >
+                        <option value="current">Current tab</option>
+                        {cmd.target !== 'current'
+                          && !defaultTabs.some((t) => t.name === cmd.target && t.kind !== 'agent' && t.kind !== 'web')
+                          && (
+                            <option value={cmd.target} disabled>
+                              {cmd.target} (unavailable — Terminal only)
+                            </option>
+                          )}
+                        {defaultTabs.filter((t) => t.name.trim() && t.kind !== 'agent' && t.kind !== 'web').map((t) => (
+                          <option key={t.name} value={t.name}>{t.name}</option>
+                        ))}
+                      </select>
+                      <button
+                        className="default-tab-remove"
+                        onClick={() => setQuickCommands((cmds) => cmds.filter((_, j) => j !== i))}
+                        title="Remove command"
+                      >
+                        ×
+                      </button>
+                    </div>
+                    {errors.label && <div id={labelErrorId} className="env-var-error">{errors.label}</div>}
+                    {errors.command && <div id={commandErrorId} className="env-var-error">{errors.command}</div>}
+                  </div>
+                );
+              })}
             </div>
             <button
               className="default-tab-add"
