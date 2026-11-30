@@ -74,6 +74,8 @@ related:
 
 **Decision:** Create, Finish, and Abandon failures surface the full error text in the dialog and write structured context to the persistent app log through the renderer debug-log bridge. Create migration failure also attempts rollback; if rollback fails, the dialog shows both full errors and can send a recovery prompt to the base project's agent tab. Finish/Abandon keep their existing Send-to-agent behavior to the worktree agent tab. Their gates keep the header and footer visible within the viewport while the body scrolls; full error text preserves line breaks and wraps long paths.
 
+New Worktree keeps the submitted draft open and blocks dismissal, duplicate submissions, and replacement requests until Create settles and releases its lifecycle guard. Success closes the dialog. Failure retains the draft and restores dismissal. If a checkout may remain after a failed setup, rollback, or missing IPC receipt, the dialog blocks another Create and asks the user to inspect the checkout and project. Project save recovery can retry the save within the original Create. A successful migration rollback removes the checkout and leaves the Git branch for explicit recovery.
+
 **Reason:** These flows mutate git state and can stop midway. The user needs the exact failure immediately for recovery, while logs preserve operation, project ids, branches/targets, cwd/worktree paths, failed step, and full error text after the dialog is closed.
 
 **Do not change casually because:** Hiding rollback or teardown details makes partial git-state transactions hard to repair and violates the fail-loud rule for possible data loss or orphaned worktrees.

@@ -69,6 +69,7 @@ export function WorktreeDialog() {
   const [projectId, setProjectId] = useState<string | null>(null);
   const [input, setInput] = useState('');
   const [creating, setCreating] = useState(false);
+  const [createRequiresRecovery, setCreateRequiresRecovery] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [failurePrompt, setFailurePrompt] = useState<string | null>(null);
   // In-progress feature notes in the base repo, offered as the handoff seed. The
@@ -102,10 +103,12 @@ export function WorktreeDialog() {
     ? WORKTREE_AGENT_SOURCE_REQUIRED : null;
   const startupSelectionError = !startupAgentProvider && !startupTerminal ? WORKTREE_STARTUP_REQUIRED : null;
   const inputRef = useRef<HTMLInputElement>(null);
+  const createInFlight = useRef(false);
   const requestGenerationRef = useRef(0);
 
   useEffect(() => {
     const off = on(Events.CREATE_WORKTREE, (targetProjectId: string, prefill?: WorktreeCreatePrefill) => {
+      if (createInFlight.current) return;
       const requestGeneration = ++requestGenerationRef.current;
       const prefilledNotePaths = normalizeWorktreePrefillNotePaths(prefill?.notePaths);
       setProjectId(targetProjectId);
@@ -118,7 +121,7 @@ export function WorktreeDialog() {
       setInput(prefill?.branch ?? '');
       setError(null);
       setFailurePrompt(null);
-      setCreating(false);
+      setCreateRequiresRecovery(false);
       setNotes([]);
       setFeatureNoteDir(null);
       setNoteListError(null);
@@ -179,10 +182,10 @@ export function WorktreeDialog() {
   }, [projects, defaultMessage, settings.worktreeStartupEnabled]);
 
   useEffect(() => {
-    if (open) {
-      requestAnimationFrame(() => inputRef.current?.focus());
-    }
-  }, [open]);
+    if (!open || creating) return;
+    const frame = requestAnimationFrame(() => inputRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [open, creating]);
 
   useEffect(() => {
     if (!open || !projectId || !startupAgentProvider) return;
@@ -203,7 +206,7 @@ export function WorktreeDialog() {
 
   const handleCreate = useCallback(async () => {
     const branch = input.trim();
-    if (!branch || projectId === null || creating || sourceError || invalidMessage || invalidGrants) return;
+    if (!branch || projectId === null || createInFlight.current || createRequiresRecovery || sourceError || invalidMessage || invalidGrants) return;
 
     const proj = projects.find((p) => p.id === projectId);
     if (!proj) return;
@@ -218,17 +221,23 @@ export function WorktreeDialog() {
       debugLog('worktree-create', `projectId=${projectId} invalid startup: ${errorText(err)}`);
       return;
     }
+    createInFlight.current = true;
     setCreating(true);
     setError(null);
     setFailurePrompt(null);
     const { connection, cwd } = proj;
 
     let lifecycleStarted = false;
+    let checkoutMayExist = false;
+    let failedStep = 'lifecycle';
+    let worktreePath: string | undefined;
+    let created = false;
     try {
       await window.shelfApi.worktree.lifecycle(proj.id, true);
       lifecycleStarted = true;
     let agentSnapshotId: string | undefined;
     if (startupAgentProvider) {
+      failedStep = 'snapshotPrefs';
       const draft = { ...prefsDraft };
       for (const key of WORKTREE_PREF_KEYS) {
         const options = currentOptions?.[key];
@@ -237,8 +246,12 @@ export function WorktreeDialog() {
       agentSnapshotId = await window.shelfApi.worktree.snapshotPrefs(proj.id, startupAgentProvider, sourceAgentSessionId, draft, useHandoff);
     }
     // 1. Create the worktree (captures the parent's baseBranch atomically).
+    failedStep = 'worktreeAdd';
+    checkoutMayExist = true;
     const result = await window.shelfApi.git.worktreeAdd(connection, cwd, branch, true, startup);
+    worktreePath = result.path;
     if (!result.ok || !result.path) {
+      checkoutMayExist = result.ok || !!worktreePath;
       const createError = result.error ?? 'Failed to create worktree';
       logCreateFailure({
         projectId: proj.id,
@@ -250,7 +263,6 @@ export function WorktreeDialog() {
       });
       setError(createError);
       setFailurePrompt(buildCreateFailurePrompt({ branch, baseCwd: cwd, worktreePath: result.path, createError }));
-      setCreating(false);
       return;
     }
 
@@ -259,6 +271,7 @@ export function WorktreeDialog() {
     //    created worktree rather than booting a broken one.
     const selectedNotePaths = Array.from(selectedNotes);
     if (selectedNotePaths.length > 0) {
+      failedStep = 'migrateNote';
       const mig = await window.shelfApi.git.migrateNote(connection, cwd, result.path, selectedNotePaths);
       if (!mig.ok) {
         const migrationError = mig.error ?? 'Failed to migrate feature notes';
@@ -270,7 +283,9 @@ export function WorktreeDialog() {
           failedStep: 'migrateNote',
           error: migrationError,
         });
-        const rollback = await window.shelfApi.git.worktreeRemove(connection, cwd, result.path);
+        const rollback = await window.shelfApi.git.worktreeRemove(connection, cwd, result.path)
+          .catch(error => ({ ok: false, error: errorText(error) }));
+        checkoutMayExist = !rollback.ok;
         const rollbackError = rollback.ok ? undefined : (rollback.error ?? 'Failed to remove worktree after note migration failure');
         if (rollbackError) {
           logCreateFailure({
@@ -293,7 +308,6 @@ export function WorktreeDialog() {
           migrationError,
           rollbackError,
         }));
-        setCreating(false);
         return;
       }
     }
@@ -347,26 +361,36 @@ export function WorktreeDialog() {
       });
       setError(`Worktree was created, but setup failed:\n\n${setupError}`);
       setFailurePrompt(buildCreateFailurePrompt({ branch, baseCwd: cwd, worktreePath: result.path, setupError }));
-      setCreating(false);
       return;
     }
 
     // 4. Auto-connect the fresh worktree so its agent boots (and, with a note
     //    seeded, has context to read). Deterministic post-store connect lives in
     //    App, keyed on the store — avoids the bus handlers' stale-projects closure.
-    setOpen(false);
+    created = true;
     } catch (error) {
       setError(errorText(error));
-      logCreateFailure({ projectId: proj.id, branch, baseCwd: cwd, failedStep: 'lifecycle', error: errorText(error) });
+      logCreateFailure({ projectId: proj.id, branch, baseCwd: cwd, worktreePath, failedStep, error: errorText(error) });
+      if (checkoutMayExist) {
+        setFailurePrompt(buildCreateFailurePrompt({ branch, baseCwd: cwd, worktreePath, createError: errorText(error) }));
+      }
     } finally {
-      setCreating(false);
       if (lifecycleStarted) {
         try { await window.shelfApi.worktree.lifecycle(proj.id, false); }
-        catch (error) { setError(errorText(error)); logCreateFailure({ projectId: proj.id, branch, baseCwd: cwd, failedStep: 'releaseLifecycle', error: errorText(error) }); }
+        catch (error) {
+          created = false;
+          const releaseError = `Could not release the worktree operation:\n\n${errorText(error)}`;
+          setError(current => current ? `${current}\n\n${releaseError}` : releaseError);
+          logCreateFailure({ projectId: proj.id, branch, baseCwd: cwd, worktreePath, failedStep: 'releaseLifecycle', error: errorText(error) });
+        }
       }
+      if (created) setOpen(false);
+      else setCreateRequiresRecovery(checkoutMayExist);
+      createInFlight.current = false;
+      setCreating(false);
     }
 
-  }, [input, projectId, projects, startupApplies, sendStartup, startupText, taskGoal, grants, owner, invalidGrants, invalidMessage, useHandoff, parentViewId, creating, selectedNotes, startupAgentProvider, startupTerminal, sourceAgentSessionId, sourceError, prefsDraft, currentOptions]);
+  }, [input, projectId, projects, startupApplies, sendStartup, startupText, taskGoal, grants, owner, invalidGrants, invalidMessage, useHandoff, parentViewId, createRequiresRecovery, selectedNotes, startupAgentProvider, startupTerminal, sourceAgentSessionId, sourceError, prefsDraft, currentOptions]);
 
   const toggleSelectedNote = useCallback((path: string) => {
     setSelectedNotes((current) => {
@@ -377,13 +401,10 @@ export function WorktreeDialog() {
     });
   }, []);
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      setOpen(false);
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      handleCreate();
-    }
+  const dismiss = () => {
+    if (createInFlight.current) return;
+    ++requestGenerationRef.current;
+    setOpen(false);
   };
 
   if (!open) return null;
@@ -391,7 +412,7 @@ export function WorktreeDialog() {
   const agentTabId = project?.tabs.find((t) => t.type === 'agent')?.id;
 
   const sendFailureToAgent = () => {
-    if (!agentTabId || !failurePrompt) return;
+    if (createInFlight.current || !agentTabId || !failurePrompt) return;
     if (isAgentSendBlockedByConnection(agentTabId)) {
       void window.shelfApi.dialog.warn('Cannot send message', 'Reconnect the Agent View and try again.');
       return;
@@ -400,15 +421,17 @@ export function WorktreeDialog() {
     if (!built.ok) { console.error('Worktree input creation failed', built.error); return; }
     enqueuePendingSend(agentTabId, built.message.msgId, failurePrompt, undefined, undefined, built.message);
     emitAgent('agent:send', { tabId: agentTabId, inputMessage: built.message });
-    setOpen(false);
+    dismiss();
   };
 
   return (
-    <div className="settings-overlay" onClick={() => setOpen(false)}>
-      <div className="worktree-dialog" onClick={(e) => e.stopPropagation()}>
+    <div className="settings-overlay" onClick={dismiss} onKeyDown={e => {
+      if (e.key === 'Escape') dismiss();
+    }}>
+      <div className="worktree-dialog" onClick={(e) => e.stopPropagation()} aria-busy={creating}>
         <div className="settings-header">
           <span>New Worktree</span>
-          <button className="settings-close" onClick={() => setOpen(false)}>×</button>
+          <button className="settings-close" onClick={dismiss} disabled={creating}>×</button>
         </div>
         <div className="worktree-dialog-body">
           {project && (
@@ -423,9 +446,15 @@ export function WorktreeDialog() {
             type="text"
             placeholder="New branch name"
             value={input}
-            onChange={(e) => { setInput(e.target.value); setError(null); }}
-            onKeyDown={handleKeyDown}
+            onChange={(e) => { setInput(e.target.value); setError(null); setFailurePrompt(null); }}
+            onKeyDown={e => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                void handleCreate();
+              }
+            }}
             disabled={creating}
+            readOnly={createRequiresRecovery}
           />
           {featureNoteDir && (
             <div className="worktree-note-picker">
@@ -555,8 +584,8 @@ export function WorktreeDialog() {
             <span>Autopilot · delegate selected notes from {project?.tabs.find(tab => tab.sessionId === parentViewId)?.label ?? 'parent Agent'}</span>
           </label>}
           {useHandoff && <details><summary>Autopilot task and permissions</summary>
-            <label>Task goal<input value={taskGoal} placeholder={input} onChange={e => setTaskGoal(e.target.value)} /></label>
-            {owner ? <p>This task uses the parent’s current Autopilot permissions.</p> : <AutopilotGrants value={grants} change={setGrants} />}
+            <label>Task goal<input value={taskGoal} placeholder={input} disabled={creating} onChange={e => setTaskGoal(e.target.value)} /></label>
+            {owner ? <p>This task uses the parent’s current Autopilot permissions.</p> : <AutopilotGrants value={grants} change={setGrants} disabled={creating} />}
             {invalidGrants && <span role="alert">Enter the authorized target branch.</span>}
           </details>}
           <details><summary>Agent startup message</summary>
@@ -572,13 +601,14 @@ export function WorktreeDialog() {
           {startupSelectionError && <pre className="worktree-error-text worktree-startup-error" role="alert">{startupSelectionError}</pre>}
           {error && (
             <div className="worktree-error">
-              <pre className="worktree-error-text">{error}</pre>
+              <pre className="worktree-error-text" role="alert">{error}</pre>
+              {createRequiresRecovery && <p>Check the existing checkout and project before starting Create again.</p>}
               {failurePrompt && (
                 <div className="worktree-error-actions">
                   <button
                     className="conn-btn conn-btn-next"
                     onClick={sendFailureToAgent}
-                    disabled={!agentTabId}
+                    disabled={creating || !agentTabId}
                     title={agentTabId ? 'Send this error to the base project agent' : 'No agent tab open in the base project'}
                   >
                     Send to agent
@@ -589,10 +619,10 @@ export function WorktreeDialog() {
           )}
         </div>
         <div className="project-edit-footer">
-          <button className="conn-btn conn-btn-cancel" onClick={() => setOpen(false)}>Cancel</button>
+          <button className="conn-btn conn-btn-cancel" onClick={dismiss} disabled={creating}>Cancel</button>
           <button
             className="conn-btn conn-btn-next"
-            disabled={!input.trim() || creating || !!startupSelectionError || !!sourceError || invalidGrants || invalidMessage}
+            disabled={!input.trim() || creating || createRequiresRecovery || !!startupSelectionError || !!sourceError || invalidGrants || invalidMessage}
             onClick={handleCreate}
           >
             {creating ? 'Creating...' : 'Create'}
