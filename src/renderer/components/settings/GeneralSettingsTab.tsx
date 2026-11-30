@@ -1,3 +1,4 @@
+import { SettingsNumberField } from './SettingsNumberField';
 import React from 'react';
 import { themes } from '../../themes';
 import { FontSettings } from './FontSettings';
@@ -52,33 +53,11 @@ export function GeneralSettingsTab({ draft, updateDraft, pathInputRef, pathError
         {pathError && <div id="default-local-path-error" className="settings-path-error">{pathError}</div>}
       </div>
 
-      <div className="settings-group">
-        <label className="settings-label" htmlFor="default-max-tabs">Default Max Tabs</label>
-        <input
-          id="default-max-tabs"
-          className="settings-input"
-          type="number"
-          min={1}
-          max={20}
-          value={draft.defaultMaxTabs}
-          onChange={(e) => updateDraft({ defaultMaxTabs: Number(e.target.value) })}
-        />
-      </div>
+      <SettingsNumberField field="defaultMaxTabs" draft={draft} updateDraft={updateDraft} />
 
       <div className="settings-divider" />
       <div className="settings-section-title">File Uploads</div>
-      <div className="settings-group">
-        <label className="settings-label" htmlFor="max-upload-size">Max Upload Size (MB)</label>
-        <input
-          id="max-upload-size"
-          className="settings-input"
-          type="number"
-          min={1}
-          max={2048}
-          value={draft.maxUploadSizeMB}
-          onChange={(e) => updateDraft({ maxUploadSizeMB: Number(e.target.value) })}
-        />
-      </div>
+      <SettingsNumberField field="maxUploadSizeMB" draft={draft} updateDraft={updateDraft} />
 
       <div className="settings-divider" />
       <div className="settings-section-title">Diagnostics</div>

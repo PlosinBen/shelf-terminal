@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { DEFAULT_SETTINGS } from '@shared/defaults';
 import type { AppSettings } from '@shared/types';
+import { FONT_FIELDS, useSettingsFieldErrors } from './validation';
 
 interface PickerProps {
   label: string;
@@ -14,6 +15,7 @@ interface PickerProps {
 
 function FontPicker({ label, id, families, value, defaultValue, fallback, onChange }: PickerProps) {
   const [editingCustom, setEditingCustom] = useState(false);
+  const fieldError = useSettingsFieldErrors();
   const stackFor = (family: string) => `"${CSS.escape(family)}", ${fallback}`;
   const known = value === defaultValue || families.some(name => stackFor(name) === value);
   const custom = editingCustom || !known;
@@ -35,7 +37,7 @@ function FontPicker({ label, id, families, value, defaultValue, fallback, onChan
     {custom && <div className="settings-group">
       <label className="settings-label" htmlFor={id + '-stack'}>{label} stack</label>
       <input id={id + '-stack'} className="settings-input settings-input-wide" value={value}
-        onChange={event => onChange(event.target.value)} />
+        onChange={event => onChange(event.target.value)} {...fieldError(id + '-stack')} />
     </div>}
   </>;
 }
@@ -64,10 +66,10 @@ export function FontSettings({ draft, updateDraft }: {
     return () => { active = false; };
   }, []);
   return <>
-    <FontPicker label="Interface Font" id="interface-font" families={families} fallback="sans-serif"
+    <FontPicker {...FONT_FIELDS.interfaceFontFamily} families={families} fallback="sans-serif"
       value={draft.interfaceFontFamily} defaultValue={DEFAULT_SETTINGS.interfaceFontFamily}
       onChange={interfaceFontFamily => updateDraft({ interfaceFontFamily })} />
-    <FontPicker label="Monospace Font" id="monospace-font" families={families} fallback="monospace"
+    <FontPicker {...FONT_FIELDS.fontFamily} families={families} fallback="monospace"
       value={draft.fontFamily} defaultValue={DEFAULT_SETTINGS.fontFamily}
       onChange={fontFamily => updateDraft({ fontFamily })} />
       {fontStatus !== 'ready' && <div className="settings-sub-hint" role="status">

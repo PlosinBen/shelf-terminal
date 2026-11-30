@@ -143,7 +143,12 @@ test('General font pickers apply interface and monospace settings independently'
   await openSettings();
   const ui = page.getByLabel('Interface Font', { exact: true });
   await ui.selectOption('custom');
-  await page.getByLabel('Interface Font stack', { exact: true }).fill('Georgia, serif');
+  const interfaceStack = page.getByLabel('Interface Font stack', { exact: true });
+  await interfaceStack.fill('');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(interfaceStack).toBeFocused();
+  await expect(interfaceStack).toHaveAttribute('aria-invalid', 'true');
+  await interfaceStack.fill('Georgia, serif');
   const picker = page.getByLabel('Monospace Font', { exact: true });
   const installed = picker.locator('optgroup option');
   await expect.poll(() => installed.count(), { timeout: 20_000 }).toBeGreaterThan(0);

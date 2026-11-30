@@ -229,3 +229,117 @@ test('Settings saves only submitted fields against updates received during valid
   await expect(effort).toHaveValue('');
   await expect(panel.getByRole('textbox', { name: 'Default message' })).toHaveValue(WORKTREE_STARTUP_MESSAGE);
 });
+
+test('Settings brings invalid fields on other tabs into focus without saving', async ({ shelfApp: { page } }) => {
+  await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const panel = page.locator('.settings-panel');
+  const tab = (name: string) => panel.getByRole('button', { name, exact: true });
+  const idle = panel.getByLabel('Idle Teardown (min)');
+  const startup = panel.getByLabel('Default message');
+
+  await tab('Agent').click();
+  await idle.fill('');
+  await expect(idle).toHaveValue('');
+  await tab('General').click();
+  await tab('Save').click();
+  await expect(panel.getByRole('alert')).toContainText('Agent · Idle Teardown (min)');
+  await expect(idle).toBeFocused();
+  await expect(idle).toHaveAttribute('aria-invalid', 'true');
+  await idle.fill('0');
+
+  await tab('Worktree').click();
+  await startup.fill('   ');
+  await tab('Terminal').click();
+  await panel.getByLabel('Font Size').fill('33');
+  await tab('Save').click();
+  await expect(startup).toBeFocused();
+  await tab('Reset to built-in').click();
+  await tab('Save').click();
+  const fontSize = panel.getByLabel('Font Size');
+  await expect(fontSize).toBeFocused();
+  await fontSize.fill('15');
+  await tab('Save').click();
+  await expect(panel).toHaveCount(0);
+  await expect.poll(() => page.evaluate(async () => (await window.shelfApi.settings.load()).fontSize)).toBe(15);
+});
+
+test('Model Catalog exposes existing overrides and rejects new built-in ID collisions', async ({ shelfApp: { page } }) => {
+  await page.evaluate(async () => {
+    Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true });
+    const settings = await window.shelfApi.settings.load();
+    await window.shelfApi.settings.save({
+      ...settings,
+      providerModels: { ...settings.providerModels, openai: [{ id: 'gpt-4o', contextWindow: 42000 }] },
+    });
+  });
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const panel = page.locator('.settings-panel');
+  await panel.getByRole('button', { name: 'Model Catalog' }).click();
+  const openai = panel.locator('.settings-group').filter({ hasText: /^OpenAI/ });
+  await expect(openai.getByText('Custom override')).toBeVisible();
+  await openai.getByRole('button', { name: '+ Add Model' }).click();
+  const id = openai.getByLabel('Model ID', { exact: true });
+  const context = openai.getByLabel('Context window', { exact: true });
+  const add = openai.getByRole('button', { name: 'Add', exact: true });
+  await id.fill('gpt-4o');
+  await add.click();
+  await expect(id).toBeFocused();
+  await expect(openai.getByRole('alert')).toContainText('built in');
+  await id.fill('my-model');
+  await context.fill('');
+  await add.click();
+  await expect(context).toBeFocused();
+  await context.fill('10.5');
+  await add.click();
+  await expect(context).toHaveAttribute('aria-invalid', 'true');
+  await context.fill('64000');
+  await add.click();
+  await panel.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(panel).toHaveCount(0);
+  await expect.poll(() => page.evaluate(async () => (await window.shelfApi.settings.load()).providerModels?.openai)).toEqual([
+    { id: 'gpt-4o', contextWindow: 42000 },
+    { id: 'my-model', contextWindow: 64000 },
+  ]);
+});
+
+
+test('Settings validates edited PM configuration while allowing a local provider without a key', async ({ shelfApp: { page } }) => {
+  await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const panel = page.locator('.settings-panel');
+  const tab = (name: string) => panel.getByRole('button', { name, exact: true });
+  const provider = panel.getByLabel('Provider', { exact: true });
+  const url = panel.getByLabel('Base URL');
+  const key = panel.getByLabel('API Key');
+  const model = panel.getByLabel('Model', { exact: true });
+  const token = panel.getByLabel('Bot Token');
+  const chat = panel.getByLabel('Chat ID');
+
+  await tab('PM Agent').click();
+  await provider.selectOption('openai');
+  await tab('Save').click();
+  await expect(key).toBeFocused();
+
+  await provider.selectOption('ollama');
+  await url.fill('not a URL');
+  await tab('General').click();
+  await tab('Save').click();
+  await expect(url).toBeFocused();
+  await expect(panel.getByRole('alert')).toContainText('PM Agent · Base URL');
+  await url.fill('');
+  await model.selectOption('');
+  await tab('Save').click();
+  await expect(model).toBeFocused();
+  await model.selectOption('qwen3:8b');
+
+  await token.fill('test-token');
+  await tab('Save').click();
+  await expect(chat).toBeFocused();
+  await token.fill('');
+  await tab('Save').click();
+  await expect(panel).toHaveCount(0);
+  await expect.poll(() => page.evaluate(async () => (await window.shelfApi.settings.load()).pmProvider)).toEqual({
+    provider: 'ollama', apiKey: '', model: 'qwen3:8b',
+  });
+});

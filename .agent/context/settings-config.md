@@ -66,3 +66,9 @@ E2E 測試在 `e2e/helpers.ts` 每個 worker `mkdtempSync` 一個 tempdir，啟�
 Settings 開啟時從主程序讀取最新設定，作為這次編輯的基準。背景設定寫入可繼續進行，面板保留目前分頁、焦點與草稿。Cancel 關閉面板後捨棄草稿，下次開啟重新讀取。
 
 Save 在 renderer 完成路徑驗證後，由主程序比較草稿與開啟時的基準，再把變更套到寫入當下的設定。巢狀欄位逐項比對，例如快捷鍵 action、worker 的 provider／model／effort。每個 provider 的 Model Catalog 清單是單一欄位。同欄衝突採用提交值，清除欄位也算變更。主程序持有設定權威值，能保留驗證期間抵達的背景更新以及只在主程序保存的 PM Active 狀態。
+
+## settings-config#6 — Settings 表單驗證與 Model Catalog 既有覆寫
+
+Save 先驗證草稿，再檢查本機路徑並提交。驗證失敗時打開對應分頁、聚焦欄位並顯示修正方式。數值輸入保留清空狀態，只有明確輸入的 0 可通過允許 0 的欄位。數值驗證比對開啟時的基準，使舊版已儲存的值在編輯其他欄位時得以保留。PM Agent 的模型與憑證要求在編輯其設定時檢查。內建遠端端點需要 API Key，本機或自訂端點依端點本身的驗證要求運作。
+
+Model Catalog 的 Add 在建立草稿項目前檢查 ID 與 context window，並阻擋內建 ID 衝突。舊版同 ID 的自訂項目仍按原順序套用且顯示為 Custom override。使用者可移除該項目以恢復內建值。
