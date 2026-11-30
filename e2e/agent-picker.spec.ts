@@ -139,6 +139,11 @@ test.describe('agent picker via fake provider', () => {
     // no Submit-button click.
     const input = panel.locator('.picker-other-input');
     await input.fill('typed via enter');
+    for (const key of ['ArrowDown', 'Enter', 'Escape']) {
+      await input.dispatchEvent('keydown', { key, isComposing: true, bubbles: true, cancelable: true });
+    }
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('typed via enter');
     await input.press('Enter');
 
     await expect(page.locator('.agent-messages:visible')).toContainText(
@@ -158,6 +163,8 @@ test.describe('agent picker via fake provider', () => {
     const panel = page.locator('.picker-panel:visible');
     await expect(panel).toBeVisible({ timeout: 5_000 });
 
+    await panel.locator('.picker-question').click();
+    await expect(panel).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(panel).not.toBeVisible({ timeout: 3_000 });
 

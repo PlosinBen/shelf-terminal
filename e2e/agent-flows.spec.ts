@@ -505,7 +505,9 @@ test.describe('agent flows via fake provider', () => {
       const users = page.locator('.agent-messages:visible .agent-msg-user');
       await expect(users).toHaveCount(1);
       await page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'fake-model' }).click();
-      await page.locator('.agent-perm-option:visible', { hasText: 'fake-model-pro' }).click();
+      await expect(page.getByRole('group', { name: 'Select model' })).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
       await expect(page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'fake-model-pro' })).toHaveText('fake-model-pro', { timeout: 2000 });
       await expect(page.locator('.agent-config-feedback')).toHaveCount(0);
       await expect(page.locator('.agent-status-label:visible')).toHaveText('running');
@@ -531,7 +533,10 @@ test.describe('agent flows via fake provider', () => {
       await expect(page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'fake-model' })).toHaveAttribute('aria-disabled', 'true');
       await expect(page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'effort:' })).toHaveText('effort: medium');
       await sendAgentPrompt(page, '/model');
-      await page.locator('.agent-perm-option:visible', { hasText: 'fake-model-pro' }).click();
+      await expect(page.getByRole('group', { name: 'Select model' })).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+      await expect(page.locator('.agent-textarea:visible')).toBeFocused();
       await expect(page.locator('.agent-msg-queued')).toContainText('/model fake-model-pro');
       await expect(page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'effort:' })).toHaveText('effort: high');
       await expect(page.locator('.agent-config-feedback')).toHaveCount(0);
@@ -821,6 +826,8 @@ test.describe('agent flows via fake provider', () => {
       const panel = page.locator('.agent-permission:visible');
       await expect(panel.locator('.agent-perm-option.selected')).toContainText('Deny');
       await expect(panel.getByText('Allow for session', { exact: true })).toHaveCount(0);
+      await page.keyboard.press('Shift+Tab');
+      await expect(panel).toBeFocused();
       await page.keyboard.press('Enter');
       await expect(page.locator('.agent-messages:visible')).toContainText('permission denied: Write');
       await sendAgentPrompt(page, 'permission:restricted');
@@ -1659,6 +1666,117 @@ test.describe('agent flows via fake provider', () => {
     await expect(input).toHaveValue('/alpha');
   });
 
+  for (const kind of ['permission', 'picker'] as const) {
+    test(`Agent decision focus isolates ${kind} from hidden tabs, split panes and its composer`, async ({ shelfApp: { app, page } }) => {
+      await setupProject(page);
+      await openAgentTab(page);
+      const agent = page.locator('.agent-view');
+      const composer = agent.locator('.agent-textarea');
+      const agentTab = page.locator('.tab-bar .tab', { hasText: 'Claude' });
+      const panel = agent.locator(kind === 'picker' ? '.picker-panel' : '.agent-permission');
+      const channel = kind === 'picker' ? IPC.AGENT_RESOLVE_PICKER : IPC.AGENT_RESOLVE_PERMISSION;
+      await app.evaluate(({ ipcMain }, { channel, ptyInput }) => {
+        const handlers = (ipcMain as any)._invokeHandlers;
+        const original = handlers.get(channel);
+        const state = globalThis as typeof globalThis & { decisionProbe: { submissions: number; enterTabs: string[] } };
+        state.decisionProbe = { submissions: 0, enterTabs: [] };
+        ipcMain.on(ptyInput, (_event, { tabId, data }: { tabId: string; data: string }) => {
+          if (data === '\r') state.decisionProbe.enterTabs.push(tabId);
+        });
+        ipcMain.removeHandler(channel);
+        ipcMain.handle(channel, (event, ...args) => {
+          state.decisionProbe.submissions++;
+          return original(event, ...args);
+        });
+      }, { channel, ptyInput: IPC.PTY_INPUT });
+      const probe = () => app.evaluate(() =>
+        (globalThis as typeof globalThis & { decisionProbe: { submissions: number; enterTabs: string[] } }).decisionProbe);
+
+      await expect(composer).toBeEnabled();
+      await page.keyboard.press(`${modifier}+Shift+\\`);
+      await expect(agent).toBeHidden();
+      await agentTab.click();
+      await expect(composer).toBeFocused();
+      const terminal = page.locator('.split-pane .xterm-helper-textarea');
+      const request = kind === 'picker' ? 'picker_combo' : 'permission:FocusCheck';
+      await composer.fill(`delay:2000|${request}`);
+      await composer.press('Enter');
+      await terminal.focus();
+      await expect(panel).toBeVisible();
+      await expect(terminal).toBeFocused();
+
+      if (kind === 'picker') {
+        // Prime a complete answer so an out-of-scope Enter could submit it.
+        await panel.getByText('A', { exact: true }).click();
+        await expect(panel.getByRole('button', { name: 'Submit' })).toBeEnabled();
+        await terminal.focus();
+      }
+      await page.keyboard.press('Enter');
+      await expect.poll(async () => new Set((await probe()).enterTabs).size).toBe(1);
+      await expect(panel).toBeVisible();
+      expect((await probe()).submissions).toBe(0);
+
+      await page.locator('.tab-bar .tab').first().click();
+      await expect(panel).toBeHidden();
+      const foregroundTerminal = page.locator('.xterm:visible .xterm-helper-textarea').first();
+      await foregroundTerminal.focus();
+      await expect(foregroundTerminal).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect.poll(async () => new Set((await probe()).enterTabs).size).toBe(2);
+      expect((await probe()).submissions).toBe(0);
+
+      await agentTab.click();
+      await expect(panel).toBeVisible();
+      await expect(composer).toBeFocused();
+      await composer.fill('text:queued while decision pending');
+      await page.keyboard.press('Enter');
+      expect(await probe()).toMatchObject({ submissions: 0 });
+      await expect(agent.locator('.agent-msg-queued')).toContainText('queued while decision pending');
+      await expect(panel).toBeVisible();
+
+      if (kind === 'picker') {
+        await panel.locator('.picker-question').click();
+        await expect(panel).toBeFocused();
+      } else {
+        await page.keyboard.press('Shift+Tab');
+        await expect(panel).toBeFocused();
+      }
+      for (const key of ['ArrowDown', 'Enter', 'Escape']) {
+        await panel.dispatchEvent('keydown', { key, isComposing: true, bubbles: true, cancelable: true });
+      }
+      await expect(panel).toBeVisible();
+      expect((await probe()).submissions).toBe(0);
+      const cursor = panel.locator(kind === 'picker' ? '.picker-option.focused' : '.agent-perm-option.selected');
+      await expect(cursor).toContainText(kind === 'picker' ? 'A' : 'Allow once');
+      if (kind === 'picker') await panel.locator('.picker-other-input').focus();
+      await page.keyboard.press('ArrowDown');
+      await expect(panel).toBeFocused();
+      await expect(cursor).toContainText(kind === 'picker' ? 'B' : 'Allow for session');
+      if (kind === 'picker') await page.keyboard.press('Space');
+      await page.keyboard.press('Enter');
+      await expect(panel).toHaveCount(0);
+      await expect(agent.locator('.agent-messages')).toContainText(
+        kind === 'picker' ? 'picker_answers:["B"]' : 'permission allowed: FocusCheck',
+      );
+      expect((await probe()).submissions).toBe(1);
+
+      // A second request arrives with the Agent tab already hidden.
+      await expect(agent.locator('.agent-messages')).toContainText('queued while decision pending');
+      await composer.fill(`delay:2000|${request}`);
+      await composer.press('Enter');
+      await page.locator('.tab-bar .tab').first().click();
+      await expect(foregroundTerminal).toBeFocused();
+      await expect(panel).toBeAttached();
+      await expect(panel).toBeHidden();
+      await expect(foregroundTerminal).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect.poll(async () => (await probe()).enterTabs).toHaveLength(3);
+      expect((await probe()).submissions).toBe(1);
+      await agentTab.click();
+      await expect(panel).toBeVisible();
+    });
+  }
+
   test('stop via double-Esc cancels mid-execution picker', async ({ shelfApp: { page } }) => {
     await setupProject(page);
     await openAgentTab(page);
@@ -1669,7 +1787,8 @@ test.describe('agent flows via fake provider', () => {
     const panel = page.locator('.picker-panel:visible');
     await expect(panel).toBeVisible({ timeout: 5_000 });
 
-    // First Esc dismisses the picker (cancelled payload echoed back).
+    // Esc dismisses the focused picker (cancelled payload echoed back).
+    await panel.locator('.picker-question').click();
     await page.keyboard.press('Escape');
     await expect(panel).not.toBeVisible({ timeout: 3_000 });
     await expect(page.locator('.agent-esc-hint:visible')).toHaveCount(0);

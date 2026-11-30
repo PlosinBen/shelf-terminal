@@ -1,5 +1,5 @@
 import { hasRendererOverlay } from '../utils/renderer-overlay';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 /**
  * PickerPanel — multi-question structured form anchored above the agent
@@ -41,7 +41,7 @@ export interface PickerPrompt {
 }
 
 export interface PickerPanelProps {
-  keyboardScope?: React.RefObject<HTMLDivElement | null>;
+  scopeToPanel?: boolean;
   prompts: PickerPrompt[];
   /** Submitted answers are index-aligned with `prompts`. Single-select returns
    *  a `string` (option label or free-text content); multi-select returns a
@@ -152,7 +152,9 @@ export function decidePickerKey(ctx: PickerKeyContext): PickerKeyAction {
   return { type: 'none' };
 }
 
-export function PickerPanel({ prompts, onSubmit, onCancel, keyboardScope }: PickerPanelProps) {
+export function PickerPanel({ prompts, onSubmit, onCancel, scopeToPanel = false }: PickerPanelProps) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const questionId = useId();
   // One state slot per prompt — initialized once. We do NOT reset state when
   // the user navigates back/forward; their prior answers stay editable.
   const [states, setStates] = useState<PromptState[]>(() => prompts.map(initialStateFor));
@@ -228,13 +230,12 @@ export function PickerPanel({ prompts, onSubmit, onCancel, keyboardScope }: Pick
 
   // Keyboard intents are decided by the pure `decidePickerKey` (see its doc for
   // the IME / nav / submit rules); this effect is the thin adapter that applies
-  // the chosen action's side effects. ↑/↓ blur the input so the user can step
-  // away from the free-text field onto the options without clicking out (the
-  // caret trade-off only applies once they've left composition).
+  // the chosen action's side effects. ↑/↓ move focus out of the free-text
+  // field so the user can navigate options without leaving the panel.
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || (keyboardScope && (!keyboardScope.current || !e.composedPath().includes(keyboardScope.current)))) return;
-      if (e.key === 'Escape' && (e.repeat || (keyboardScope && hasRendererOverlay()))) return;
+      if (e.defaultPrevented || (scopeToPanel && !e.composedPath().some((target) => target === panelRef.current))) return;
+      if (e.key === 'Escape' && (e.repeat || (scopeToPanel && hasRendererOverlay()))) return;
       const inputFocused = document.activeElement === inputRef.current;
       const action = decidePickerKey({
         key: e.key,
@@ -250,7 +251,10 @@ export function PickerPanel({ prompts, onSubmit, onCancel, keyboardScope }: Pick
           break;
         case 'navigate': {
           e.preventDefault();
-          if (inputFocused) inputRef.current?.blur();
+          if (inputFocused) {
+            if (scopeToPanel) panelRef.current?.focus();
+            else inputRef.current?.blur();
+          }
           const max = renderedOptions.length - 1;
           setFocusedIdx((p) => action.direction === 'up'
             ? (p > 0 ? p - 1 : max)
@@ -274,7 +278,7 @@ export function PickerPanel({ prompts, onSubmit, onCancel, keyboardScope }: Pick
     // Capture phase so we beat xterm / global combo handlers that consume keys.
     window.addEventListener('keydown', handler, true);
     return () => window.removeEventListener('keydown', handler, true);
-  }, [onCancel, goNext, currentComplete, focusedIdx, renderedOptions, toggleOption, keyboardScope]);
+  }, [onCancel, goNext, currentComplete, focusedIdx, renderedOptions, toggleOption, scopeToPanel]);
 
   if (!currentPrompt) return null;
 
@@ -284,12 +288,18 @@ export function PickerPanel({ prompts, onSubmit, onCancel, keyboardScope }: Pick
   const inputStep = currentPrompt.inputType === 'integer' ? '1' : undefined;
 
   return (
-    <div className="agent-permission picker-panel">
+    <div
+      className="agent-permission picker-panel"
+      ref={panelRef}
+      tabIndex={scopeToPanel ? 0 : undefined}
+      role={scopeToPanel ? 'group' : undefined}
+      aria-labelledby={scopeToPanel ? questionId : undefined}
+    >
       <div className="agent-permission-header">
         {currentPrompt.header && (
           <span className="picker-header-chip">{currentPrompt.header}</span>
         )}
-        <span className="picker-question">{currentPrompt.question}</span>
+        <span className="picker-question" id={questionId}>{currentPrompt.question}</span>
       </div>
       {totalSteps > 1 && (
         <div className="picker-progress">

@@ -16,7 +16,6 @@ import { permissionControlViews } from './permission-control-view';
 
 interface Props {
   tabId: string;
-  rootRef: React.RefObject<HTMLDivElement | null>;
 }
 
 /**
@@ -34,7 +33,7 @@ interface Props {
  * by canUseTool which SDK serializes), so the priority gate is a
  * defence-in-depth detail rather than a likely scenario.
  */
-export function DecisionPanel({ tabId, rootRef }: Props) {
+export function DecisionPanel({ tabId }: Props) {
   const tab = useAgentTab(tabId);
   const pendingPermission = tab?.pendingPermission ?? null;
   const pendingPicker = tab?.pendingPicker ?? null;
@@ -55,7 +54,7 @@ export function DecisionPanel({ tabId, rootRef }: Props) {
     ];
     return (
       <SelectionPanel
-        keyboardScope={rootRef}
+        scopeToPanel
         key={pendingPermission.toolUseId}
         title={<>Allow <strong>{pendingPermission.toolName}</strong>?</>}
         description={<pre>{JSON.stringify(pendingPermission.input, null, 2)}</pre>}
@@ -79,7 +78,8 @@ export function DecisionPanel({ tabId, rootRef }: Props) {
   if (pendingPicker) {
     return (
       <PickerPanel
-        keyboardScope={rootRef}
+        scopeToPanel
+        key={pendingPicker.id}
         prompts={pendingPicker.prompts}
         onSubmit={(answers) => {
           emitAgent('agent:resolvePicker', {
@@ -129,7 +129,8 @@ export function DecisionPanel({ tabId, rootRef }: Props) {
         : `Select ${permissionControl?.label ?? 'permission mode'}`;
     return (
       <SelectionPanel
-        keyboardScope={rootRef}
+        scopeToPanel
+        autoFocus
         title={title}
         options={options}
         initialSelected={Math.max(0, options.findIndex((o) => o.value === current))}

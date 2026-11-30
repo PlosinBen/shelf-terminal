@@ -312,3 +312,9 @@ Composer 右側使用同一個按鈕。閒置時顯示 Send，沿用 Enter 的�
 輸入框、訊息列表及 pane 內其他可聚焦元件共用 1.5 秒雙 Esc。Escape 先交給上層選單、預覽或對話框處理，關閉手勢會使待確認的 Esc 失效。按住 Esc 產生的重複事件不計入。焦點離開 pane 或 pane 隱藏會取消待確認的 Esc。Stop 按鈕與雙 Esc 共用中止路徑，清除已排隊的訊息並保留尚未送出的文字和附件。Copilot／Codex 初始化完成後，即使閒置仍可用雙 Esc 停止 provider 的晚到工作，參見 [agent-providers.md](agent-providers.md) 的 agent-providers#43。
 
 Split 容器填滿工作區，為 pane 內以絕對定位呈現的 Agent View 和 Terminal 內容提供非零高度。焦點隔離的 E2E 先確認兩個 pane 實際可見，再將焦點在 Agent 訊息列表和 terminal 輸入之間切換。
+
+## agent-ui#18 — Agent 決策面板的鍵盤焦點 · [Decision]
+
+工具核准與結構化問詢出現時保留當前焦點。用 Tab 或滑鼠把焦點移入面板後，方向鍵、Enter 與 picker 的 Space／Esc 才交給該問詢處理。問詢自填欄的 Enter 可送出答案。方向鍵離開自填欄時把焦點移回面板，後續按鍵仍作用於同一問詢。IME 組字期間由輸入法處理按鍵。
+
+Composer 和問詢同屬 Agent View。若鍵盤 capture 的範圍是整個 View，composer 的 Enter 會在送出或排隊前先被問詢處理。Agent View 使用面板範圍，使用者從狀態列或 slash 主動開啟本機設定選單時則直接聚焦該選單。共用 SelectionPanel 的全域提示使用既有鍵盤行為。

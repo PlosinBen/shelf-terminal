@@ -1,5 +1,5 @@
 import { hasRendererOverlay } from '../utils/renderer-overlay';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
 /**
  * Generic selection panel anchored above the agent input bar. Used for
@@ -26,7 +26,9 @@ export interface SelectionOption {
 }
 
 export interface SelectionPanelProps {
-  keyboardScope?: React.RefObject<HTMLDivElement | null>;
+  scopeToPanel?: boolean;
+  /** Focus a panel opened explicitly by the user and return focus when it closes. */
+  autoFocus?: boolean;
   title: React.ReactNode;
   /** Optional description block shown between title and options (e.g. tool input JSON for permission). */
   description?: React.ReactNode;
@@ -71,21 +73,36 @@ export function SelectionPanel({
   description,
   options,
   cancellable = false,
-  keyboardScope,
+  scopeToPanel = false,
+  autoFocus = false,
   initialSelected = 0,
   hint,
   onSelect,
   onCancel,
 }: SelectionPanelProps) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
   const [selected, setSelected] = useState(
     initialSelected >= 0 && initialSelected < options.length ? initialSelected : 0,
   );
 
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!scopeToPanel || !autoFocus || !panel) return;
+    const previous = document.activeElement;
+    panel.focus();
+    return () => {
+      if (panel.contains(document.activeElement) && previous instanceof HTMLElement && previous.isConnected) {
+        previous.focus();
+      }
+    };
+  }, [autoFocus, scopeToPanel]);
+
   useEffect(() => {
     if (options.length === 0) return;
     const handler = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || (keyboardScope && (!keyboardScope.current || !e.composedPath().includes(keyboardScope.current)))) return;
-      if (e.key === 'Escape' && (e.repeat || (keyboardScope && hasRendererOverlay()))) return;
+      if (e.defaultPrevented || (scopeToPanel && !e.composedPath().some((target) => target === panelRef.current))) return;
+      if (e.key === 'Escape' && (e.repeat || (scopeToPanel && hasRendererOverlay()))) return;
       const decision = decideSelectionKey(e.key, selected, options.length, cancellable, e.isComposing);
       if (decision.kind === 'ignore') return;
       e.preventDefault();
@@ -99,7 +116,7 @@ export function SelectionPanel({
     // Capture phase so we beat xterm / global combo handlers that consume keys.
     window.addEventListener('keydown', handler, true);
     return () => window.removeEventListener('keydown', handler, true);
-  }, [options, selected, cancellable, onSelect, onCancel, keyboardScope]);
+  }, [options, selected, cancellable, onSelect, onCancel, scopeToPanel]);
 
   const defaultHint = (
     <>
@@ -109,8 +126,14 @@ export function SelectionPanel({
   );
 
   return (
-    <div className="agent-permission">
-      <div className="agent-permission-header">{title}</div>
+    <div
+      className="agent-permission"
+      ref={panelRef}
+      tabIndex={scopeToPanel ? 0 : undefined}
+      role={scopeToPanel ? 'group' : undefined}
+      aria-labelledby={scopeToPanel ? titleId : undefined}
+    >
+      <div className="agent-permission-header" id={titleId}>{title}</div>
       {description && <div className="agent-permission-input">{description}</div>}
       <div className="agent-perm-options">
         {options.map((opt, i) => {
