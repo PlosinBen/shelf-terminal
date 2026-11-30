@@ -3308,8 +3308,9 @@ button {
 
 .agent-status-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 2px 10px;
   padding: 4px 12px;
   background: var(--surface);
   border-top: 1px solid var(--border);
@@ -3341,13 +3342,10 @@ button {
   color: var(--text-muted);
 }
 
-.agent-status-sep {
-  color: var(--text-muted);
-  opacity: 0.3;
-}
-
 .agent-status-seg {
   color: var(--text-muted);
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .agent-status-memory {
@@ -3364,14 +3362,22 @@ button {
 }
 
 .agent-status-interactive {
+  background: none;
+  border: 0;
+  font: inherit;
+  text-align: start;
   cursor: pointer;
   border-radius: 3px;
   padding: 1px 4px;
-  margin: -1px -4px;
 }
 
 .agent-status-interactive:hover {
   background: rgba(255, 255, 255, 0.05);
+}
+
+.agent-status-interactive:focus-visible,
+.agent-attachment-remove:focus-visible {
+  outline: 2px solid var(--text-muted);
 }
 
 .agent-reset-btn {
@@ -4655,6 +4661,12 @@ button {
   margin-bottom: 4px;
 }
 
+.agent-attachment-staging:not(:empty) {
+  color: var(--text-muted);
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+
 .agent-attachment-chip {
   display: inline-flex;
   align-items: center;
@@ -4665,13 +4677,26 @@ button {
   border-radius: 4px;
   font-size: 11px;
   color: var(--text-muted);
-  max-width: 220px;
+  min-width: 0;
+  max-width: min(220px, 100%);
+}
+
+.agent-attachment-label {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.agent-attachment-preview {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+
 .agent-attachment-remove {
+  flex: none;
   background: none;
   border: none;
   color: var(--text-muted);
@@ -5287,6 +5312,12 @@ button {
   border-radius: 4px;
   background: rgba(243, 139, 168, 0.12);
   color: #f38ba8;
+  font-size: 12px;
+}
+
+.notes-image-staging {
+  padding: 6px 14px;
+  color: var(--text-muted);
   font-size: 12px;
 }
 

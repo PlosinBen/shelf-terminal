@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import { useCallback } from 'react';
 import { CONFIG_CONTROL as CC, isConfigControlPending } from '@shared/agent-config-control';
 import { emitAgent } from '../../events';
 import type { AgentProvider } from '@shared/types';
@@ -38,6 +38,8 @@ export function StatusBar({ tabId, provider, visible }: Props) {
   const currentEffort = tab?.capabilities?.confirmedPrefs !== undefined
     ? tab.capabilities.currentEffort : tab?.actualEffort ?? 'medium';
   const capabilities = tab?.capabilities ?? null;
+  const noSelectableModels = capabilities?.models.length === 0;
+  const modelUnavailableText = 'No selectable models';
   const costUsd = tab?.costUsd;
   const numTurns = tab?.numTurns;
   const contextUsage = tab?.contextUsage ?? null;
@@ -70,26 +72,28 @@ export function StatusBar({ tabId, provider, visible }: Props) {
     <div className="agent-status-bar">
       <span className={'agent-status-dot ' + (isExecutionActive ? 'running' : 'idle')}>{'●'}</span>
       <span className="agent-status-label">{isExecutionActive ? 'running' : 'idle'}</span>
-      <span className="agent-status-sep">|</span>
       <span className="agent-status-seg">{providerLabel(provider)}</span>
-      {statusModel && (
-        <>
-          <span className="agent-status-sep">|</span>
-          <span
-            className={`agent-status-seg${capabilities ? ' agent-status-interactive' : ''}`}
-            onClick={handleOpenModelPicker}
-            aria-disabled={controlsDisabled}
-          >{statusModel}</span>
-        </>
-      )}
+      {capabilities && (statusModel || noSelectableModels) ? (
+        <button
+          type="button"
+          className="agent-status-seg agent-status-interactive"
+          onClick={handleOpenModelPicker}
+          aria-disabled={controlsDisabled || noSelectableModels}
+          aria-label={statusModel ?? 'Model'}
+          aria-description={noSelectableModels ? modelUnavailableText : undefined}
+          title={noSelectableModels ? modelUnavailableText : undefined}
+        >
+          {statusModel ?? 'Model'}{noSelectableModels && <span className="agent-status-seg-label"> · {modelUnavailableText}</span>}
+        </button>
+      ) : statusModel && <span className="agent-status-seg">{statusModel}</span>}
       {permissionControls.map((control) => {
         const current = control.options.find((option) => option.value === control.currentValue);
         const displayName = current?.displayName ?? control.currentDisplayName ?? control.currentValue;
         if (!displayName) return null;
         return (
-        <React.Fragment key={control.key}>
-          <span className="agent-status-sep">|</span>
-          <span
+          <button
+            key={control.key}
+            type="button"
             className="agent-status-seg agent-status-interactive"
             data-severity={current?.severity ?? 'normal'}
             data-config-key={control.key}
@@ -99,52 +103,33 @@ export function StatusBar({ tabId, provider, visible }: Props) {
             {control.key === 'permissionMode'
               ? displayName
               : <><span className="agent-status-seg-label">{control.label}: </span>{displayName}</>}
-          </span>
-        </React.Fragment>
+          </button>
         );
       })}
       {capabilities && capabilities.effortLevels.length > 0 && (
-        <>
-          <span className="agent-status-sep">|</span>
-          <span
-            className="agent-status-seg agent-status-interactive"
-            data-severity={currentEffortOption?.severity ?? 'normal'}
-            onClick={handleOpenEffortPicker}
-            aria-disabled={controlsDisabled}
-          >
-            <span className="agent-status-seg-label">effort: </span>{currentEffortOption?.displayName ?? currentEffort ?? 'Default'}
-          </span>
-        </>
+        <button
+          type="button"
+          className="agent-status-seg agent-status-interactive"
+          data-severity={currentEffortOption?.severity ?? 'normal'}
+          onClick={handleOpenEffortPicker}
+          aria-disabled={controlsDisabled}
+        >
+          <span className="agent-status-seg-label">effort: </span>{currentEffortOption?.displayName ?? currentEffort ?? 'Default'}
+        </button>
       )}
-      {contextUsage && (
-        <>
-          <span className="agent-status-sep">|</span>
-          <span className="agent-status-seg" data-severity={contextUsage.severity ?? 'normal'}>{contextUsage.text}</span>
-        </>
-      )}
-      {credits && (
-        <>
-          <span className="agent-status-sep">|</span>
-          <span className="agent-status-seg" data-severity={credits.severity ?? 'normal'}>{credits.text}</span>
-        </>
-      )}
+      {contextUsage && <span className="agent-status-seg" data-severity={contextUsage.severity ?? 'normal'}>{contextUsage.text}</span>}
+      {credits && <span className="agent-status-seg" data-severity={credits.severity ?? 'normal'}>{credits.text}</span>}
       {costUsd !== undefined && (
-        <><span className="agent-status-sep">|</span><span className="agent-status-seg">${costUsd.toFixed(3)}</span></>
+        <span className="agent-status-seg">${costUsd.toFixed(3)}</span>
       )}
       {numTurns !== undefined && (
-        <><span className="agent-status-sep">|</span><span className="agent-status-seg">{numTurns} executions</span></>
+        <span className="agent-status-seg">{numTurns} executions</span>
       )}
       {rateLimits.map((seg, i) => (
-        <React.Fragment key={`rl-${i}`}>
-          <span className="agent-status-sep">|</span>
-          <span className="agent-status-seg" data-severity={seg.severity ?? 'normal'}>{seg.text}</span>
-        </React.Fragment>
+        <span key={`rl-${i}`} className="agent-status-seg" data-severity={seg.severity ?? 'normal'}>{seg.text}</span>
       ))}
       {settings.showMemoryUsage && (
-        <>
-          <span className="agent-status-sep">|</span>
-          <AgentMemory rollup={processMemorySummary?.tabs[tabId]} />
-        </>
+        <AgentMemory rollup={processMemorySummary?.tabs[tabId]} />
       )}
       <span style={{ marginLeft: 'auto' }} />
       <ClearHistoryButton tabId={tabId} tab={tab} visible={visible} />
