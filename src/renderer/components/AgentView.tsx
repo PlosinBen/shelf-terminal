@@ -52,7 +52,7 @@ interface Props {
  * preserves local text and attachments.
  */
 export function AgentView({ tabId, sessionId, cwd, connection, provider, projectId, visible }: Props) {
-  const { projects } = useStore();
+  const { projects, connectionHealth } = useStore();
   // Derive index from stable id every render — projectIndex (array
   // position) shifts when user reorders projects via drag, which
   // would otherwise point this AgentView at the wrong project's
@@ -61,11 +61,9 @@ export function AgentView({ tabId, sessionId, cwd, connection, provider, project
   const savedPrefs = projects[projectIndex]?.agentViews[sessionId]?.prefs;
   const displayName = projects[projectIndex]?.tabs.find(tab => tab.id === tabId)?.label ?? provider;
 
-  // Only read what AgentView still needs directly: authRequired
-  // gates the early return. Everything else (messages / status /
-  // decisions / plan) is read inside the relevant sub-component.
   const tabState = useAgentTab(tabId);
   const authRequired = tabState?.authRequired ?? null;
+  const connectionBlocked = !!tabState?.recoveringConnection || connectionHealth[tabId]?.state === 'dead';
 
   // rootRef is the paste/drop target — InputZone's useAttachmentPaste
   // attaches to it so paste anywhere inside the agent area is
@@ -136,7 +134,8 @@ export function AgentView({ tabId, sessionId, cwd, connection, provider, project
         </>
       )}
       <DelegationPanel tabId={tabId} projectId={projectId} sessionId={sessionId} />
-      {authRequired ? <AuthPane tabId={tabId} /> : <ConnectionOverlay tabId={tabId} onRetry={handleRetryInit} />}
+      {(!authRequired || connectionBlocked) && <ConnectionOverlay tabId={tabId} onRetry={handleRetryInit} />}
+      {authRequired && <AuthPane tabId={tabId} connectionBlocked={connectionBlocked} />}
       <InputZone
         tabId={tabId}
         projectId={projectId}

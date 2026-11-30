@@ -1397,6 +1397,83 @@ test.describe('agent flows via fake provider', () => {
     await expect(pane.locator('.agent-reset-btn', { hasText: 'Log in' })).toBeVisible();
   });
 
+  for (const action of [
+    { name: 'start', channel: IPC.AGENT_START_LOGIN, reason: 'Unable to start device login.' },
+    { name: 'cancel', channel: IPC.AGENT_CANCEL_LOGIN, reason: 'Unable to cancel device login.' },
+  ]) {
+    test(`interactive login recovers from rejected ${action.name} IPC`, async ({ shelfApp: { app, page } }) => {
+      await setupProject(page);
+      await openAgentTab(page);
+      await sendAgentPrompt(page, 'auth_required');
+      const pane = page.locator('.agent-auth-pane:visible');
+      const login = pane.getByRole('button', { name: 'Log in', exact: true });
+      const cancel = pane.getByRole('button', { name: 'Cancel', exact: true });
+      const alert = pane.getByRole('alert');
+
+      await app.evaluate(({ ipcMain }, { channel, reason }) => {
+        const original = (ipcMain as any)._invokeHandlers.get(channel);
+        ipcMain.removeHandler(channel);
+        ipcMain.handle(channel, () => {
+          ipcMain.removeHandler(channel);
+          ipcMain.handle(channel, original);
+          throw new Error(reason);
+        });
+      }, action);
+
+      if (action.name === 'start') {
+        await login.click();
+        await expect(alert).toContainText(action.reason);
+        await expect(login).toBeEnabled();
+        await expect(pane.getByRole('button', { name: 'Retry', exact: true })).toBeEnabled();
+      }
+      await login.click();
+      const gate = page.locator('.external-url-intent-overlay');
+      await expect(gate).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(pane.locator('.agent-auth-code')).toHaveText('FAKE-CODE');
+
+      if (action.name === 'cancel') {
+        await cancel.click();
+        await expect(alert).toContainText(action.reason);
+        await expect(pane.locator('.agent-auth-code')).toHaveText('FAKE-CODE');
+        await expect(cancel).toBeEnabled();
+      }
+      await cancel.click();
+      await expect(login).toBeEnabled();
+      await expect(alert).toHaveCount(0);
+    });
+  }
+
+  test('API key setup URL uses the explicit external login gate', async ({ shelfApp: { app, page } }) => {
+    const setupUrl = 'https://example.com/settings/api-keys';
+    await app.evaluate(({ shell }) => {
+      const openedUrls: string[] = [];
+      Object.assign(globalThis, { openedUrls });
+      shell.openExternal = async (url: string) => { openedUrls.push(url); };
+    });
+    await setupProject(page);
+    await openAgentTab(page);
+    await sendAgentPrompt(page, `auth_required_api_key:${setupUrl}`);
+
+    const pane = page.locator('.agent-auth-pane:visible');
+    await expect(pane).toContainText('Fake Harness API key missing');
+    const link = pane.getByRole('link', { name: setupUrl });
+    const gate = page.locator('.external-url-intent-overlay');
+    const openedUrls = () => app.evaluate(() => (globalThis as typeof globalThis & { openedUrls: string[] }).openedUrls);
+    await expect(link).toBeVisible();
+    await link.click();
+    await expect(gate.locator('.external-url-intent-url')).toHaveText(setupUrl);
+    await expect(gate.locator('.external-url-intent-source')).toContainText(' / Claude');
+    expect(await openedUrls()).toEqual([]);
+    await gate.locator('.agent-perm-option', { hasText: 'Cancel' }).click();
+    await expect(gate).toBeHidden();
+    expect(await openedUrls()).toEqual([]);
+    await link.click();
+    await gate.locator('.agent-perm-option', { hasText: 'Open with default app' }).click();
+    await expect(gate).toBeHidden();
+    expect(await openedUrls()).toEqual([setupUrl]);
+  });
+
   test.describe('interactive login succeeds', () => {
     test.use({ loginSuccess: true });
 

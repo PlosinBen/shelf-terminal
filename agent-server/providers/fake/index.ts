@@ -841,6 +841,20 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
       return;
     }
 
+    if (step.startsWith('auth_required_api_key:')) {
+      send({
+        type: 'capabilities',
+        authRequired: true,
+        authMethod: {
+          kind: 'api-key',
+          envVar: 'FAKE_API_KEY',
+          setupUrl: step.slice('auth_required_api_key:'.length),
+        },
+      });
+      send({ type: 'auth_required', provider: FAKE_AUTH_DISPLAY_NAME });
+      return;
+    }
+
     if (step.startsWith('error:')) {
       send({ type: 'error', error: step.slice('error:'.length) });
       return;
