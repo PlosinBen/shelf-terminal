@@ -1,4 +1,4 @@
-import { test, expect } from './helpers';
+import { test, expect, stubNativeConfirmation } from './helpers';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import fs from 'node:fs';
@@ -71,6 +71,28 @@ test('PM SDK sends schemas and tool history, then persists the displayed reply',
   await page.reload();
   await page.locator('.right-tab-btn', { hasText: 'PM' }).click();
   await expect(page.locator('.pm-messages')).toContainText('PM fixture finished');
+});
+
+test('PM Clear History requires confirmation before clearing the shared conversation', async ({ shelfApp: { app, page, userDataDir } }) => {
+  await configure(page);
+  await page.evaluate(() => window.shelfApi.pm.send('inspect'));
+  const reply = page.locator('.pm-messages').getByText('PM fixture finished');
+  await expect(reply).toBeVisible();
+  const historyFile = path.join(userDataDir, 'pm-history.json');
+  const saved = fs.readFileSync(historyFile, 'utf8');
+
+  const clear = page.getByRole('button', { name: 'Clear History' });
+  const confirmation = await stubNativeConfirmation(app, false);
+  await clear.click();
+  await expect.poll(confirmation).toMatchObject({ message: expect.stringContaining('Telegram') });
+  await expect(reply).toBeVisible();
+  expect(fs.readFileSync(historyFile, 'utf8')).toBe(saved);
+
+  await stubNativeConfirmation(app, true);
+  await clear.click();
+  await expect(reply).toHaveCount(0);
+  expect(await page.evaluate(() => window.shelfApi.pm.history())).toEqual([]);
+  expect(fs.existsSync(historyFile)).toBe(false);
 });
 
 test('PM SDK HTTP errors appear in the panel and persisted history without an empty success', async ({ shelfApp: { page, userDataDir } }) => {

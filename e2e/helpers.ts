@@ -196,3 +196,20 @@ export async function readActiveTerminalText(page: Page): Promise<string> {
     return '';
   });
 }
+
+/** Exercise the native confirmation IPC without displaying an OS dialog. */
+export async function stubNativeConfirmation(app: ElectronApplication, accept: boolean) {
+  await app.evaluate(({ dialog }, accept) => {
+    const testDialog = Object.assign(dialog, { lastConfirmation: null as Electron.MessageBoxOptions | null });
+    const showMessageBox = dialog.showMessageBox;
+    dialog.showMessageBox = async (windowOrOptions, options?: Electron.MessageBoxOptions) => {
+      if (!options) return showMessageBox(windowOrOptions as Electron.MessageBoxOptions);
+      if (options.type !== 'question') return showMessageBox(windowOrOptions as Electron.BrowserWindow, options);
+      dialog.showMessageBox = showMessageBox;
+      testDialog.lastConfirmation = options;
+      return { response: accept ? 0 : 1, checkboxChecked: false };
+    };
+  }, accept);
+  return () => app.evaluate(({ dialog }) =>
+    (dialog as typeof dialog & { lastConfirmation: Electron.MessageBoxOptions | null }).lastConfirmation);
+}

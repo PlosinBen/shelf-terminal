@@ -42,7 +42,8 @@ export function DelegationPanel({ tabId, projectId, sessionId }: { tabId: string
         {!pilot?.ended && <div className="delegation-actions">
           <button className="delegation-button" disabled={pilot?.waiting || busy.includes(entry.id)} onClick={() => act(entry.intervening ? D.ACTION.RESUME : D.ACTION.INTERVENE)}>{entry.intervening ? 'End intervention' : 'Intervene'}</button>
           {!recipient && !pilot && <button className="delegation-button delegation-collect" disabled={busy.includes(entry.id) || entry.resultState !== D.RESULT.READY} onClick={() => act(D.ACTION.EXTRACT)}>Collect result</button>}
-          <button className="delegation-button delegation-stop" disabled={busy.includes(entry.id)} onClick={() => act(D.ACTION.STOP)}>Stop delegation</button>
+          <button className="delegation-button delegation-stop" disabled={busy.includes(entry.id)}
+            onClick={() => emitAgent(D.EVENT.ACTION, { id: entry.id, action: D.ACTION.STOP, confirmStop: true })}>Stop delegation</button>
         </div>}
       </section>;
     })}

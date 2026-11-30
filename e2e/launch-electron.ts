@@ -11,7 +11,8 @@ export function electronLaunchOptions(
   platform = process.platform,
 ): LaunchOptions {
   if (platform !== 'darwin' || activation === 'native') return options;
-  return { ...options, args: ['-r', macosAccessoryPreload, ...(options.args ?? [])] };
+  // The isolated Chromium profile must never prompt for the desktop keychain.
+  return { ...options, args: ['-r', macosAccessoryPreload, '--use-mock-keychain', ...(options.args ?? [])] };
 }
 
 export function launchElectron(options: LaunchOptions, activation?: ElectronActivation) {

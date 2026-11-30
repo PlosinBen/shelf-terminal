@@ -52,6 +52,7 @@ related:
 - **grant key = `(projectId, origin)`**，**per-project**（least privilege）。session/cookie 是全域（網路身分,你登一次）、grant 是 per-project（把身分**逐一委派**給某 project 的 agent）——這個不對稱是對的：被注入的 agent 只能濫用**自己 project 授權過的** origin。grant 存 `projects/<id>/web-grants.json`（`src/main/web-grants.ts`）。
 - **origin 防偽（最易漏）**：grant key 與提示顯示都用 **`new URL()` 權威解析的完整 origin `scheme://host[:port]`**（`parseHttpOrigin`,`src/main/web-session-helpers.ts`）——它剝掉 userinfo（`https://kibana.corp@evil.com`→`evil.com`）、IDN 轉 punycode。**永遠不顯示 agent 給的原字串**；grant key 用完整 host 不用 registrable domain（後者會讓 `kibana.corp.com` 連帶放行 `argocd.corp.com`）。tldts 的 registrable domain **僅供顯示** highlight。
 - **session 清單 / grant whitelist UI** 在 Settings → Web（`WebSettingsTab.tsx`）:列已登入站(可刪/登出)、grant 按 project 分組(可 revoke)。session 清單是 hygiene **不是** access control——access 邊界是上面的 permission gate。
+- 刪除站點的 cookie 前會確認共用 session 的登出範圍。撤銷 grant 立即停止該專案對該 origin 的持久授權，下次請求仍可透過既有提示重新授權。兩項操作皆立即生效，Settings 的 Save 與 Cancel 只處理設定草稿。
 - **不做過期啟發式**：`web.fetch` 回**原始 `{status, headers, body}`**,不解讀「是否過期/未登入」（沒登入在 wire 上無可靠訊號:401/400/302/200+登入頁各家不同,硬猜會誤判）。結果交 agent/使用者判斷（`WEB_FETCH_DESC` 引導 LLM 看回應判斷）。`redirect:'manual'` 不跟隨**保留**（安全:granted origin 不把 cookie 帶去 redirect 目標;3xx 原樣回 status+Location）。
 
 **Do not change casually because**：

@@ -5,7 +5,7 @@ import fs from 'fs';
 import os from 'os';
 import { BOARD_SCOPE } from '../src/shared/agent-message-board';
 import { IPC } from '../src/shared/ipc-channels';
-import { selectTheme } from './helpers';
+import { selectTheme, stubNativeConfirmation } from './helpers';
 
 // Notes is a per-project panel, so we need a project on disk before launch.
 // Each test gets a fresh userData with a single seeded project — this is
@@ -258,7 +258,7 @@ test.describe('Notes panel', () => {
     await expect(doneTab.locator('.notes-filter-count')).toHaveText('1');
   });
 
-  test('Delete removes the note from disk', async () => {
+  test('Delete requires confirmation before removing the note from disk', async () => {
     await openNotesPanel(page);
     await page.locator('.notes-new-btn').click();
     await page.locator('.notes-textarea').fill('# To delete\n\nbody');
@@ -266,8 +266,15 @@ test.describe('Notes panel', () => {
 
     await expect.poll(() => persistedNotes(page)).toHaveLength(1);
 
-    // Delete via editor's Delete button.
-    await page.locator('.notes-delete-btn').click();
+    const remove = page.getByRole('button', { name: 'Delete', exact: true });
+    const confirmation = await stubNativeConfirmation(app, false);
+    await remove.click();
+    await expect.poll(confirmation).toMatchObject({ title: 'Delete note' });
+    await expect(page.locator('.notes-textarea')).toHaveValue(/body/);
+    await expect.poll(() => persistedNotes(page)).toHaveLength(1);
+
+    await stubNativeConfirmation(app, true);
+    await remove.click();
 
     // Back in list, no notes.
     await expect(page.locator('.notes-empty')).toContainText('No notes yet', { timeout: 3_000 });

@@ -276,7 +276,7 @@ User 用 slash command 切 mode：`/pm` / `/use_<alias>` / `/projects` / `/mode`
 
 **Symptom**：PM 對話重啟後仍在。
 
-**Root cause**：`history-store.ts` 每次 user message / assistant response 後寫入 `<userData>/pm-history.json`。啟動時載入。`/clear`（PmView Clear 按鈕）會刪除檔案。
+**Root cause**：`history-store.ts` 每次 user message / assistant response 後寫入 `<userData>/pm-history.json`。啟動時載入。PM 面板的 Clear History 會先確認，再清除 Shelf 與 Telegram 共用的 PM 歷史及其檔案。
 
 **Fix**：如果檔案損壞（invalid JSON），會靜默從空白開始，不會 crash。
 

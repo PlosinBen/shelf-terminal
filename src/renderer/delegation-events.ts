@@ -29,7 +29,7 @@ export function bindDelegationEvents() {
       removeDelegationPicker(payload.requestId);
     }).catch(report);
   });
-  const offAction = onAgent(D.EVENT.ACTION, payload => {
+  const offAction = onAgent(D.EVENT.ACTION, ({ confirmStop, ...payload }) => {
     if (getDelegations().busy.includes(payload.id)) return;
     setDelegationError(null);
     setDelegationBusy(payload.id, true);
@@ -41,6 +41,12 @@ export function bindDelegationEvents() {
         if (payload.action === D.ACTION.STOP && entry.resultState) {
           discard = await window.shelfApi.dialog.confirm('Stop delegation?', 'This delegation has an uncollected result. Stopping will discard it.', 'Stop and discard');
           if (!discard) return;
+        } else if (payload.action === D.ACTION.STOP && confirmStop) {
+          const message = entry.autopilot
+            ? 'Current work will continue. Pending reports will stay available.'
+            : 'Stopping ends this delegation. Both Agents will stay open.';
+          const confirmed = await window.shelfApi.dialog.confirm('Stop delegation?', message, 'Stop delegation');
+          if (!confirmed) return;
         }
         const result = await api.action({ ...payload, discard });
         if (!result.ok) throw new Error(result.error);

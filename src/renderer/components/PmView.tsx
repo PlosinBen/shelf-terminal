@@ -47,6 +47,12 @@ export function PmView() {
   }, []);
 
   const handleClear = useCallback(async () => {
+    const confirmed = await window.shelfApi.dialog.confirm(
+      'Clear PM history',
+      'Clear the PM conversation history shared by Shelf and Telegram? This cannot be undone.',
+      'Clear History',
+    );
+    if (!confirmed) return;
     await window.shelfApi.pm.clear();
     setMessages([]);
     dispatch({ type: 'clear_display' });
