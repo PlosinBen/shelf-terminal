@@ -57,6 +57,8 @@ title: Shelf — 驗證能力與執行入口
 
 同一組 Electron specs 核對六個面板初始寬度皆為 400px、實際滑鼠拖曳後關閉再開回到 400px，以及 Notes → Skills → MCP 切換時目的面板的寬度。`skills.spec.ts` 操作 400px 下的工具列並檢查水平溢出。`mcp.spec.ts` 驗證 400px 下表單無水平溢出，且可新增、編輯、驗證及取消。
 
+`e2e/right-panel-resize.spec.ts` 核對六個面板關閉按鈕的 accessible name、`title` 與 Enter 關閉。`e2e/notes.spec.ts` 與 `e2e/skills.spec.ts` 核對 Tab 可聚焦筆記、技能與檔案列，並以 Enter 或 Space 開啟。Skills 案例也以鍵盤驗證刪除附加檔案。
+
 `e2e/right-panel-resize.spec.ts` 也以 Electron 的視窗尺寸重現窄窗開啟、拖曳及開啟多個面板後縮窗，核對右側邊界、Terminal 保留寬度、關閉按鈕與放大後恢復的偏好寬度。
 
 `e2e/mcp.spec.ts` 以 Electron 驗證新增與編輯 MCP server 時的 Env／Headers 驗證。缺少 `=` 或 key 的非空列會顯示欄位及行號、保留草稿並阻止寫入。修正後核對暫存 JSON，確認忽略空白列並保存空值及含 `=` 的值。

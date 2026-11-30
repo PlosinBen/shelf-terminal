@@ -7,6 +7,22 @@ import { IPC } from '../src/shared/ipc-channels';
 // Skills tests own app-scoped data and never select the shared home projects.
 test.use({ homeProjectDirectories: false });
 
+test('skills: opens a skill from the list by keyboard', async ({ shelfApp: { page } }) => {
+  await page.getByRole('button', { name: 'Skills', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'Skills' });
+  const newSkill = panel.getByTitle('New skill');
+  await newSkill.click();
+  const editor = panel.locator('.notes-textarea');
+  await expect(editor).toHaveValue(/name: my-skill/);
+  await panel.locator('.notes-back').click();
+
+  await panel.getByRole('button', { name: 'Close Skills' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(panel.getByRole('button', { name: /^my-skill/ })).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(editor).toHaveValue(/name: my-skill/);
+});
+
 // App-level Skills panel (no project needed). Covers the L1 UI wire:
 // open → New (template) → edit frontmatter name → Save (renames the folder) →
 // Back → the list reflects the new name + description. Collision / validation
@@ -148,9 +164,14 @@ test('skills: add, edit, switch and delete an aux file', async ({ shelfApp }) =>
   await expect(page.locator('.skills-view .skills-error')).toHaveCount(0);
 
   // Switch back to SKILL.md → its content shows; switch to the script → persisted.
-  await page.locator('.skills-file-item', { hasText: 'SKILL.md' }).click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).focus();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'SKILL.md', exact: true })).toBeFocused();
+  await page.keyboard.press('Space');
   await expect(ta).toHaveValue(/name: my-skill/);
-  await page.locator('.skills-file-item', { hasText: 'scripts/build.sh' }).click();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'scripts/build.sh', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(ta).toHaveValue('#!/bin/sh\necho building');
 
   // Delete the aux file → it leaves the list and the editor falls back to
@@ -159,7 +180,11 @@ test('skills: add, edit, switch and delete an aux file', async ({ shelfApp }) =>
   await app.evaluate(({ dialog }) => {
     (dialog as any).showMessageBox = async () => ({ response: 0, checkboxChecked: false });
   });
-  await page.locator('.skills-file-item.active .skills-file-del').click();
+  await page.keyboard.press('Tab');
+  const deleteFile = page.getByRole('button', { name: 'Delete scripts/build.sh' });
+  await expect(deleteFile).toBeFocused();
+  await expect(deleteFile).toHaveCSS('opacity', '1');
+  await page.keyboard.press('Enter');
   // It was the only aux file → the Files list auto-hides, editor falls back to SKILL.md.
   await expect(page.locator('.skills-files')).toHaveCount(0);
   await expect(ta).toHaveValue(/name: my-skill/);

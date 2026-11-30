@@ -31,13 +31,15 @@ export function NotesList({
         ) : (
           <ul className="notes-list">
             {notes.map((n) => (
-              <li
-                key={n.id}
-                className={`notes-list-item ${n.isDone ? 'notes-list-item-done' : ''}`}
-                onClick={() => onPick(n.id)}
-              >
-                <span className="notes-list-title">{n.title || '(untitled)'}</span>
-                <span className="notes-list-time">{relativeTime(n.updated)}</span>
+              <li key={n.id}>
+                <button
+                  type="button"
+                  className={`notes-list-item ${n.isDone ? 'notes-list-item-done' : ''}`}
+                  onClick={() => onPick(n.id)}
+                >
+                  <span className="notes-list-title">{n.title || '(untitled)'}</span>
+                  <span className="notes-list-time">{relativeTime(n.updated)}</span>
+                </button>
               </li>
             ))}
           </ul>

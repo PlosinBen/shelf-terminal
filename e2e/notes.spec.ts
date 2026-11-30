@@ -73,6 +73,21 @@ test.describe('Notes panel', () => {
     await expect(btn).toBeVisible({ timeout: 5_000 });
   });
 
+  test('opens a note from the list by keyboard', async () => {
+    await openNotesPanel(page);
+    const panel = page.getByRole('complementary', { name: 'Notes' });
+    await panel.getByRole('button', { name: 'New note' }).click();
+    const editor = panel.locator('.notes-textarea');
+    await editor.fill('Keyboard note');
+    await panel.locator('.notes-back').click();
+
+    await panel.getByRole('button', { name: /^All/ }).focus();
+    await page.keyboard.press('Tab');
+    await expect(panel.getByRole('button', { name: /^Keyboard note/ })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(editor).toHaveValue('Keyboard note');
+  });
+
   test('Agent Board uses themed controls and supports opening an ID by keyboard', async () => {
     await app.evaluate(({ ipcMain }, { list, get, projectScope }) => {
       const record = { id: 'a1b2c3', title: 'Fixture record', category: 'test', createdAt: '2026-01-01T00:00:00Z', scope: projectScope };

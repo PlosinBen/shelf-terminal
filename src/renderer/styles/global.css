@@ -5421,6 +5421,8 @@ button {
 
 .notes-list-item {
   display: flex;
+  width: 100%;
+  text-align: start;
   justify-content: space-between;
   align-items: center;
   padding: 10px 16px;
@@ -5432,6 +5434,11 @@ button {
 
 .notes-list-item:hover {
   background: var(--surface);
+}
+
+:is(.notes-list-item, .skills-list-main, .skills-file-name):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .notes-list-title {
@@ -5449,9 +5456,8 @@ button {
 }
 
 .skills-list-item {
-  padding: 10px 16px;
+  padding-right: 16px;
   border-bottom: 1px solid var(--border);
-  cursor: pointer;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -5459,7 +5465,14 @@ button {
 
 .skills-list-main {
   flex: 1;
+  align-self: stretch;
   min-width: 0;
+  padding: 10px 0 10px 16px;
+  text-align: start;
+}
+
+.skills-list-main > span {
+  display: block;
 }
 
 .skills-list-item:hover {
@@ -5482,7 +5495,7 @@ button {
   opacity: 0;
 }
 
-.skills-list-item:hover .skills-lock-toggle,
+.skills-list-item:is(:hover, :focus-within) .skills-lock-toggle,
 .skills-lock-toggle.locked {
   opacity: 1;
 }
@@ -5526,7 +5539,7 @@ button {
   opacity: 0.55;
 }
 
-.skills-list-item:hover .skills-enable-toggle,
+.skills-list-item:is(:hover, :focus-within) .skills-enable-toggle,
 .skills-enable-toggle.disabled {
   opacity: 1;
 }
@@ -5596,9 +5609,8 @@ button {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 8px;
+  padding-right: 8px;
   font-size: 12px;
-  cursor: pointer;
   color: var(--text-muted);
 }
 .skills-file-item:hover {
@@ -5610,6 +5622,8 @@ button {
 }
 .skills-file-name {
   flex: 1;
+  padding: 4px 0 4px 8px;
+  text-align: start;
   font-family: var(--font-mono, monospace);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -5626,7 +5640,7 @@ button {
   padding: 0 2px;
   opacity: 0;
 }
-.skills-file-item:hover .skills-file-del { opacity: 1; }
+.skills-file-item:is(:hover, :focus-within) .skills-file-del { opacity: 1; }
 .skills-file-del:hover { color: #f38ba8; }
 .skills-file-add {
   display: flex;

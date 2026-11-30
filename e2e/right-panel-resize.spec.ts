@@ -34,12 +34,13 @@ test('all right panels open at 400px and reset to 400px after resizing', async (
       await page.mouse.move(startX - 60, box.y + 25, { steps: 3 });
       await page.mouse.up();
       await expect.poll(() => renderedWidth(panel)).toBe(460);
-      const close = panel.getByRole('button', { name: `Close ${name}` });
+      const close = panel.getByRole('button', { name: `Close ${name}`, exact: true });
+      await expect(close).toHaveAttribute('title', `Close ${name}`);
       await close.click();
       await expect(panel).toHaveCount(0);
       await toggle.click();
       await expect.poll(() => renderedWidth(panel)).toBe(400);
-      await close.click();
+      await close.press('Enter');
       await expect(panel).toHaveCount(0);
     });
   }

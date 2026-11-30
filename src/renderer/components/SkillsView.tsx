@@ -100,24 +100,23 @@ function SkillsList({ skills, onPick }: { skills: SkillMeta[]; onPick: (name: st
         <div
           key={s.name}
           className={`skills-list-item ${s.disabled ? 'disabled' : ''}`}
-          onClick={() => onPick(s.name)}
         >
-          <div className="skills-list-main">
-            <div className="skills-list-name">{s.name}</div>
-            {s.commandError && <div className="skills-error">{s.commandError}</div>}
-            {s.description && <div className="skills-list-desc">{s.description}</div>}
-          </div>
+          <button type="button" className="skills-list-main" onClick={() => onPick(s.name)}>
+            <span className="skills-list-name">{s.name}</span>
+            {s.commandError && <span className="skills-error">{s.commandError}</span>}
+            {s.description && <span className="skills-list-desc">{s.description}</span>}
+          </button>
           <button
             className={`skills-enable-toggle ${s.disabled ? 'disabled' : ''}`}
             title={s.disabled ? 'Disabled — not loaded by agents. Click to enable' : 'Enabled — click to disable (removes it from agent context)'}
-            onClick={(e) => { e.stopPropagation(); void window.shelfApi.skills.setDisabled(s.name, !s.disabled); }}
+            onClick={() => void window.shelfApi.skills.setDisabled(s.name, !s.disabled)}
           >
             <PowerIcon size={14} />
           </button>
           <button
             className={`skills-lock-toggle ${s.locked ? 'locked' : ''}`}
             title={s.locked ? 'Locked against agent edits — click to unlock' : 'Lock against agent edits'}
-            onClick={(e) => { e.stopPropagation(); void window.shelfApi.skills.setLocked(s.name, !s.locked); }}
+            onClick={() => void window.shelfApi.skills.setLocked(s.name, !s.locked)}
           >
             {s.locked ? <LockIcon size={14} /> : <UnlockIcon size={14} />}
           </button>
@@ -367,21 +366,25 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
         <div className="skills-files">
           <div
             className={`skills-file-item ${activeFile === SKILL_MD ? 'active' : ''}`}
-            onClick={() => void switchFile(SKILL_MD)}
           >
-            <span className="skills-file-name">{SKILL_MD}</span>
+            <button type="button" className="skills-file-name" onClick={() => void switchFile(SKILL_MD)}>
+              {SKILL_MD}
+            </button>
           </div>
           {files.map((f) => (
             <div
               key={f}
               className={`skills-file-item ${activeFile === f ? 'active' : ''}`}
-              onClick={() => void switchFile(f)}
             >
-              <span className="skills-file-name">{f}</span>
+              <button type="button" className="skills-file-name" onClick={() => void switchFile(f)}>
+                {f}
+              </button>
               <button
+                type="button"
                 className="skills-file-del"
+                aria-label={`Delete ${f}`}
                 title={`Delete ${f}`}
-                onClick={(e) => { e.stopPropagation(); void deleteFile(f); }}
+                onClick={() => void deleteFile(f)}
               >×</button>
             </div>
           ))}
