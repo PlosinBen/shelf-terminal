@@ -20,9 +20,9 @@ The renderer↔main bridge surface — `window.shelfApi.*` methods (RPC over `ip
 
 | Method | Shape |
 |--------|-------|
-| `spawn(projectId, tabId, cwd, connection, initScript?, tabCmd?)` | invoke `pty:spawn` → spawn result. `connection` see `Connection` in `src/shared/types.ts` |
+| `spawn(payload: PtySpawnPayload)` | invoke `pty:spawn` → spawn result. `size` supplies the current xterm columns and rows. |
 | `input(tabId, data)` | send `pty:input` (fire-and-forget) |
-| `resize(tabId, cols, rows)` | send `pty:resize` |
+| `resize(tabId, cols, rows)` | send `pty:resize`. During startup, main retains the latest size even before the shell exists. |
 | `kill(tabId)` | invoke `pty:kill` |
 | `mute(tabId, muted: boolean)` | send `pty:mute` |
 | `onData(cb(tabId, data))` | recv `pty:data` → unsubscribe fn |

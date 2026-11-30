@@ -306,6 +306,7 @@ export interface PtySpawnPayload {
   connection: Connection;
   initScript?: string;
   tabCmd?: string;
+  size?: PtyDimensions;
 }
 
 export interface PtyInputPayload {
@@ -313,10 +314,13 @@ export interface PtyInputPayload {
   data: string;
 }
 
-export interface PtyResizePayload {
-  tabId: string;
+export interface PtyDimensions {
   cols: number;
   rows: number;
+}
+
+export interface PtyResizePayload extends PtyDimensions {
+  tabId: string;
 }
 
 export interface PtyKillPayload {
