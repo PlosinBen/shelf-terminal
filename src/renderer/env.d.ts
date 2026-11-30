@@ -14,7 +14,7 @@ interface ImportMeta {
 interface ShelfApi {
   linkOpen: (input: import('../shared/link-open-intent').LinkOpenInput) => Promise<import('../shared/link-open-intent').LinkOpenResult>;
   pty: {
-    spawn: (projectId: string, tabId: string, cwd: string, connection: import('../shared/types').Connection, initScript?: string, tabCmd?: string) => Promise<void>;
+    spawn: (payload: import('../shared/types').PtySpawnPayload) => Promise<void>;
     input: (tabId: string, data: string) => void;
     resize: (tabId: string, cols: number, rows: number) => void;
     kill: (tabId: string) => Promise<void>;

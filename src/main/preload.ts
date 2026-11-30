@@ -10,8 +10,8 @@ import type { WorktreePrefsQuery, WorktreePrefsDraft } from '@shared/worktree-ag
 contextBridge.exposeInMainWorld('shelfApi', {
   linkOpen: (input: LinkOpenInput) => ipcRenderer.invoke(LINK_OPEN.submit, input),
   pty: {
-    spawn: (projectId: string, tabId: string, cwd: string, connection: unknown, initScript?: string, tabCmd?: string) =>
-      ipcRenderer.invoke(IPC.PTY_SPAWN, { projectId, tabId, cwd, connection, initScript, tabCmd }),
+    spawn: (payload: import('@shared/types').PtySpawnPayload) =>
+      ipcRenderer.invoke(IPC.PTY_SPAWN, payload),
     input: (tabId: string, data: string) =>
       ipcRenderer.send(IPC.PTY_INPUT, { tabId, data }),
     resize: (tabId: string, cols: number, rows: number) =>
