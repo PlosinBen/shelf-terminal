@@ -2507,7 +2507,7 @@ test.describe('skill-name slash commands', () => {
     await expect(page.locator('.agent-messages:visible')).toContainText('App skill constructor:');
   });
 
-  test('app skill command: native collisions retain both menu rows and dispatch the native command', async ({ shelfApp: { page } }) => {
+  test('app skill command: native collisions show one selectable row and dispatch the native command', async ({ shelfApp: { page } }) => {
     await createSkill(page);
     const renamed = await page.evaluate(() => window.shelfApi.skills.update('my-skill', '---\nname: alpha\ndescription: Fixture\n---\nSkill content'));
     expect(renamed.ok).toBe(true);
@@ -2515,12 +2515,12 @@ test.describe('skill-name slash commands', () => {
     const input = page.locator('.agent-textarea:visible');
     await input.fill('/alpha');
     const commands = page.locator('.agent-slash-item', { hasText: '/alpha' });
-    await expect(commands).toHaveCount(2);
-    await expect(commands.nth(1)).toHaveAttribute('aria-disabled', 'true');
-    await expect(commands.nth(1)).toContainText('A native command owns this name');
-    await input.press('ArrowDown');
-    await expect(commands.first()).toHaveClass(/agent-slash-item-selected/);
-    await commands.first().click(); await input.fill('/alpha native'); await input.press('Enter');
+    await expect(commands).toHaveCount(1);
+    await expect(commands).toHaveClass(/agent-slash-item-selected/);
+    await commands.click();
+    await expect(input).toHaveValue('/alpha ');
+    await input.pressSequentially('native');
+    await input.press('Enter');
     await expect(page.locator('.agent-messages:visible')).toContainText('fake-echo: /alpha native');
     await expect(page.locator('.agent-messages:visible')).not.toContainText('App skill alpha:');
   });

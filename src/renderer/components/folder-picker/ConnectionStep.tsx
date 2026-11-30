@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
+import { IPC } from '@shared/ipc-channels';
 import type { Connection } from '@shared/types';
 import { ConnectionTypeButtons, type ConnType } from './ConnectionTypeButtons';
 import { SshConnectionForm } from './SshConnectionForm';
-import { WslConnectionForm } from './WslConnectionForm';
+import { WslConnectionForm, type WslDiscovery } from './WslConnectionForm';
 import { DockerConnectionForm } from './DockerConnectionForm';
 
 export interface ConnectionStepProps {
@@ -32,10 +33,13 @@ export function ConnectionStep({
 }: ConnectionStepProps) {
   const [connType, setConnType] = useState<ConnType>(initialConnectionType);
   const [availableTypes, setAvailableTypes] = useState<string[]>(['local', 'ssh', 'docker']);
-  const [wslDistros, setWslDistros] = useState<string[]>([]);
+  const [wslDiscovery, setWslDiscovery] = useState<WslDiscovery>({ status: 'loading' });
+  const [submitAttempted, setSubmitAttempted] = useState(false);
   const [dockerContainers, setDockerContainers] = useState<string[]>([]);
   const [sshConnected, setSshConnected] = useState(false);
   const [sshServers, setSshServers] = useState<Array<{ host: string; port: number; user: string }>>([]);
+  const host = sshHost.trim();
+  const user = sshUser.trim();
 
   // Fetch available connection types from main process
   useEffect(() => {
@@ -50,12 +54,25 @@ export function ConnectionStep({
   }, [connType]);
 
   useEffect(() => {
-    if (connType === 'wsl' && wslDistros.length === 0) {
-      window.shelfApi.wsl.listDistros().then((list) => {
-        setWslDistros(list);
-        if (list.length > 0 && !wslDistro) onWslDistroChange(list[0]);
-      });
-    }
+    if (connType !== 'wsl') return;
+    let active = true;
+    window.shelfApi.wsl.listDistros().then(
+      (distros) => {
+        if (active) setWslDiscovery({ status: 'ready', distros });
+      },
+      (error: unknown) => {
+        if (!active) return;
+        const message = error instanceof Error ? error.message : String(error);
+        setWslDiscovery({
+          status: 'error',
+          message: message.replace(`Error invoking remote method '${IPC.WSL_LIST_DISTROS}': Error: `, ''),
+        });
+      },
+    );
+    return () => { active = false; };
+  }, [connType]);
+
+  useEffect(() => {
     if (connType === 'docker') {
       refreshDockerContainers();
     }
@@ -70,14 +87,14 @@ export function ConnectionStep({
 
   // Check if SSH connection already exists
   useEffect(() => {
-    if (connType !== 'ssh' || !sshHost || !sshUser) {
+    if (connType !== 'ssh' || !host || !user) {
       setSshConnected(false);
       return;
     }
     const port = Number(sshPort) || 22;
-    const conn = { type: 'ssh' as const, host: sshHost, port, user: sshUser };
+    const conn = { type: 'ssh' as const, host, port, user };
     window.shelfApi.connector.isConnected(conn).then(setSshConnected);
-  }, [connType, sshHost, sshPort, sshUser]);
+  }, [connType, host, sshPort, user]);
 
   const handleSelectServer = (server: { host: string; port: number; user: string }) => {
     onSshHostChange(server.host);
@@ -85,24 +102,53 @@ export function ConnectionStep({
     onSshUserChange(server.user);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleTypeChange = (type: ConnType) => {
+    if (type === connType) return;
+    setSubmitAttempted(false);
+    if (type === 'wsl') setWslDiscovery({ status: 'loading' });
+    setConnType(type);
+  };
+
+  const distros = wslDiscovery.status === 'ready' ? wslDiscovery.distros : [];
+  const selectedDistro = wslDistro || distros[0] || '';
+  const validDistro = distros.includes(selectedDistro);
+  let validationError = '';
+  if (connType === 'ssh') {
+    const missingFields = [];
+    if (!host) missingFields.push('Host');
+    if (!user) missingFields.push('User');
+    if (missingFields.length) validationError = `Enter ${missingFields.join(' and ')}.`;
+  } else if (connType === 'wsl' && !validDistro) {
+    validationError = 'Select a Distro.';
+  } else if (connType === 'docker' && !dockerContainer) {
+    validationError = 'Select a Container.';
+  }
+
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (validationError) {
+      setSubmitAttempted(true);
+      if (connType === 'ssh') {
+        const field = e.currentTarget.elements.namedItem(host ? 'user' : 'host');
+        if (field instanceof HTMLInputElement) field.focus();
+      }
+      return;
+    }
     if (connType === 'local') {
       onSelect({ type: 'local' });
     } else if (connType === 'ssh') {
-      if (!sshHost || !sshUser) return;
-      onSelect({ type: 'ssh', host: sshHost, port: Number(sshPort) || 22, user: sshUser, password: sshConnected ? undefined : sshPassword || undefined });
+      onSelect({ type: 'ssh', host, port: Number(sshPort) || 22, user, password: sshConnected ? undefined : sshPassword || undefined });
     } else if (connType === 'wsl') {
-      onSelect({ type: 'wsl', distro: wslDistro || 'Ubuntu' });
+      onWslDistroChange(selectedDistro);
+      onSelect({ type: 'wsl', distro: selectedDistro });
     } else if (connType === 'docker') {
-      if (!dockerContainer) return;
       onSelect({ type: 'docker', container: dockerContainer });
     }
   };
 
   return (
     <form className="conn-step" onSubmit={handleSubmit}>
-      <ConnectionTypeButtons connType={connType} availableTypes={availableTypes} onTypeChange={setConnType} />
+      <ConnectionTypeButtons connType={connType} availableTypes={availableTypes} onTypeChange={handleTypeChange} />
 
       <div className="conn-form-body">
         {connType === 'ssh' && (
@@ -121,12 +167,16 @@ export function ConnectionStep({
           />
         )}
 
-        {connType === 'ssh' && sshError && (
+        {connType === 'ssh' && sshError && !(submitAttempted && validationError) && (
           <div className="conn-form-error" role="alert">{sshError}</div>
         )}
 
         {connType === 'wsl' && (
-          <WslConnectionForm distro={wslDistro} distros={wslDistros} onDistroChange={onWslDistroChange} />
+          <WslConnectionForm
+            distro={validDistro ? selectedDistro : ''}
+            discovery={wslDiscovery}
+            onDistroChange={onWslDistroChange}
+          />
         )}
 
         {connType === 'docker' && (
@@ -142,6 +192,10 @@ export function ConnectionStep({
           <div className="conn-local-hint">
             Browse local filesystem to select a project folder.
           </div>
+        )}
+
+        {submitAttempted && validationError && (
+          <div className="conn-form-error" role="alert">{validationError}</div>
         )}
       </div>
 

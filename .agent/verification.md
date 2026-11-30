@@ -27,6 +27,10 @@ title: Shelf — 驗證能力與執行入口
 
 `npm run test:e2e -- e2e/project-creation.spec.ts` 在 Electron 以暫存目錄驗證 Folder Browser。滑鼠流程涵蓋雙擊進入子資料夾、Up 前往父資料夾、Back 回到連線步驟、選取目前目錄及取消。鍵盤流程涵蓋搜尋跳選、方向鍵、Enter、平台對應的確認提示、Esc 與 Tab 焦點循環。測試以儲存的專案路徑區分滑鼠選取目前目錄與快捷鍵選取反白項目。
 
+`npm run test:e2e -- e2e/folder-picker-connection.spec.ts` 在 Electron 從側欄開啟 Folder Picker，以 main IPC fixture 驗證滑鼠／Enter 欄位提示、SSH 認證重試、Docker 重新整理和 WSL 選擇後進入 Folder Browser。WSL fixture 在非 Windows 主機也提供 WSL 選項，控制清單的延遲、空值、拒絕、成功與過時回覆，並驗證 Back 保留選擇。Windows 的 `wsl.exe` 探測、實際發行版清單及檔案瀏覽仍需在有 WSL 的 Windows 主機上驗證。
+
+同一 spec 的 WSL process 案例保留正式的列舉 handler、connector、preload 與 renderer 路徑，只在該次呼叫模擬 Windows gate 並以可控 Node 子程序代替 `wsl.exe`。它區分非零退出、成功但無輸出、成功且回傳發行版，並在非 Windows 主機另確認正式 API 回空陣列。
+
 `npm run test:e2e -- e2e/existing-ssh-project.spec.ts` 在 Electron 從側欄選單連線。測試以可控制的 SSH IPC 回覆檢查錯誤歸屬、取消重試、新 host key 確認順序及確認後連線失敗的原因。
 
 `npm run test:e2e -- e2e/notes.spec.ts e2e/skills.spec.ts e2e/right-panel-resize.spec.ts` 在 Electron 驗證 Notes 與 Skills 離開時保存最後一字、刪除空白筆記，以及與其他面板並排與獨立關閉。測試延遲 IPC 回覆、注入 Notes 寫入錯誤與 Skills 遺失回覆，並使用 Skills frontmatter 驗證失敗，核對草稿保留、重試、rename、最終磁碟內容與請求次數。
@@ -173,6 +177,8 @@ Windows／WSL 不列為這輪升級的待完成驗收；日後收到平台問題
 ### App skill command 驗證界線
 
 App skill command 的自動選單、既有別名、原生命令衝突、Copilot 重複入口、提交、queue 與 history 由 unit 和 `e2e/agent-flows.spec.ts` 的 fake-provider 案例覆蓋。 `e2e/skills.spec.ts` 與 `e2e/config-backup.spec.ts` 核對編輯和匯入保留別名。 `e2e/antigravity-provider.spec.ts` 以 ACP fixture 核對缺少 invocation capability 時的選單。SSH dispatcher／direct 測試驗證遠端投影與控制路由，實際模型服務需獨立驗證。Codex 有正式 adapter 的真實服務證據；Claude／Copilot 的正式 adapter native dispatch 以真實 CLI 搭配本機模擬推論驗證，probe 的 main receipt approval 為模擬，不能宣稱完整真實服務端到端通過。
+
+`e2e/agent-flows.spec.ts` 核對同名衝突保留單一可選列且送往 provider、沒有同名可選列時顯示停用原因，以及不同名稱的前綴匹配保留原有鍵盤選取。Copilot 案例透過 fake provider 核對已辨識的同名 skill 仍從 Shelf app skill 路徑送出。
 
 Claude／Copilot 真實模型服務端到端與 Windows／WSL native acceptance 尚未建立，作為已知驗證限制，不列為本次 app skill command 交付的阻擋條件。後續涉及這些服務或平台的驗證仍需實際環境，不能將本次處置視為已驗證通過。
 
