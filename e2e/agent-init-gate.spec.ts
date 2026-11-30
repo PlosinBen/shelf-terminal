@@ -47,6 +47,41 @@ test.describe('agent init-readiness gate', () => {
   test.describe('dispatcher reconnect', () => {
     test.use({ capsDelayMs: 2500 });
 
+    test('shows dispatcher recovery during device login and restores auth actions', async ({ shelfApp: { app, page } }) => {
+      await setupProject(page);
+      await openAgentTab(page);
+      await sendAgentPrompt(page, 'auth_required');
+      const view = page.locator('.agent-view:visible');
+      const auth = view.locator('.agent-auth-pane');
+      const login = auth.getByRole('button', { name: 'Log in', exact: true });
+      await login.click();
+      await expect(page.locator('.external-url-intent-overlay')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(auth.locator('.agent-auth-code')).toHaveText('FAKE-CODE');
+
+      await app.evaluate(() => {
+        const dispatchers = (process as any)._getActiveHandles().filter(
+          (handle: any) => handle.spawnargs?.includes('--role=dispatcher'),
+        );
+        if (dispatchers.length !== 1 || !dispatchers[0].kill('SIGKILL')) {
+          throw new Error(`Could not end the fixture dispatcher (found ${dispatchers.length})`);
+        }
+      });
+
+      const banner = view.locator('.agent-connection-banner');
+      await expect(banner).toContainText('Connection lost');
+      await expect(auth.getByRole('button', { name: 'Cancel', exact: true })).toBeDisabled();
+      await banner.getByRole('button', { name: 'Reconnect', exact: true }).click();
+      await expect(banner).toContainText('Reconnecting');
+      await expect(banner).toHaveCount(0, { timeout: 15_000 });
+      await expect(auth.locator('.agent-auth-code')).toHaveCount(0);
+      await expect(login).toBeEnabled();
+      const retry = auth.getByRole('button', { name: 'Retry', exact: true });
+      await expect(retry).toBeEnabled();
+      await retry.click();
+      await expect(auth).toBeHidden({ timeout: 15_000 });
+    });
+
     test('preserves an editable draft and sends it only on manual submission after reconnect', async ({ shelfApp: { app, page } }) => {
       await setupProject(page);
       await app.evaluate(({ ipcMain }, channel) => {

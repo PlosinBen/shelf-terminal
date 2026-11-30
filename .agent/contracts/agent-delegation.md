@@ -149,6 +149,8 @@ The parent snapshot exposes its live tab ID and availability. The desktop shows 
 
 ## New worker preferences
 
+Settings → Worktree lists all product providers in the registry. Development builds also show internal providers. Antigravity's Model ID and Effort can be saved under `workerDefaults`. Its row explains that Autopilot cannot apply those defaults because Antigravity supports interactive use only.
+
 Manual Autopilot Create and `shelf_create_task_worktree` resolve model and effort for a fresh child from the current selection, then the provider-specific app setting `workerDefaults`. A model override starts with that model's default effort. Provider defaults fill remaining fields. Source View permissions still carry over. Independent Create keeps its source selection, and attachment preserves the existing worker.
 
 Create persists the selected values and which fields came from app preferences. At initialization the child checks app choices in its own checkout. A missing preferred model drops its dependent app effort. An explicit effort still requires confirmation on the default model. Unsupported preferred effort clears only effort. Authentication preserves the worker and first assignment for sign-in. Discovery errors keep the selection pending for retry. The child records fallback and applied preferences together after provider confirmation, before first dispatch. Parent Create results and task listings expose the outcome.

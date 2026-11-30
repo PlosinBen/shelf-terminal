@@ -1018,6 +1018,143 @@ test.describe('agent flows via fake provider', () => {
   });
 
   test.describe('streaming', () => {
+    for (const gesture of ['scrollbar drag', 'scrollbar track', 'keyboard', 'wheel'] as const) {
+      test(`keeps reading position during streaming after ${gesture}`, async ({ shelfApp: { app, page } }) => {
+        await setupProject(page);
+        await app.evaluate(({ ipcMain }, channel) => {
+          const original = (ipcMain as any)._invokeHandlers.get(channel);
+          ipcMain.removeHandler(channel);
+          ipcMain.handle(channel, (event, payload) => {
+            (globalThis as any).__scrollTestTab = payload.tabId;
+            return original(event, payload);
+          });
+        }, IPC.AGENT_INIT);
+        await openAgentTab(page);
+        const input = page.locator('.agent-textarea:visible');
+        await expect(input).toBeEnabled();
+        await input.click();
+        await app.evaluate(({ BrowserWindow }, channel) => {
+          const target = BrowserWindow.getAllWindows()[0].webContents;
+          for (let index = 0; index < 80; index++) {
+            target.send(channel, (globalThis as any).__scrollTestTab, {
+              type: 'reply', msgId: `history-${index}`, content: `Reading history ${index}`,
+            });
+          }
+        }, IPC.AGENT_MESSAGE);
+
+        const messages = page.locator('.agent-messages');
+        const jump = messages.getByRole('button', { name: 'Jump to latest' });
+        const scrollTop = () => messages.evaluate(el => el.scrollTop);
+        const distanceFromBottom = () => messages.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop);
+        const stream = async (batch: number) => {
+          const content = Array.from({ length: 18 }, (_, i) => `\n\nStream batch ${batch} line ${i}`).join('');
+          await app.evaluate(({ BrowserWindow }, { channel, content }) => {
+            BrowserWindow.getAllWindows()[0].webContents.send(channel, (globalThis as any).__scrollTestTab, {
+              type: 'text', msgId: 'reading-stream', content,
+            });
+          }, { channel: IPC.AGENT_STREAM, content });
+          await expect(messages.getByText(`Stream batch ${batch} line 17`, { exact: true })).toHaveCount(1);
+        };
+
+        await expect(messages).toContainText('Reading history 79');
+        await expect.poll(distanceFromBottom).toBeLessThan(1);
+        await expect(input).toBeFocused();
+        const box = (await messages.boundingBox())!;
+        const scrollbarX = box.x + box.width - 5;
+        if (gesture === 'scrollbar drag') {
+          await page.mouse.move(scrollbarX, box.y + box.height - 8);
+          await page.mouse.down();
+          await page.mouse.move(scrollbarX, box.y + box.height / 2, { steps: 8 });
+          await page.mouse.up();
+        } else if (gesture === 'scrollbar track') {
+          await page.mouse.click(scrollbarX, box.y + box.height / 2);
+        } else if (gesture === 'keyboard') {
+          await expect(messages).toHaveAccessibleName('Agent messages');
+          await messages.focus();
+          await expect(messages).toBeFocused();
+          await page.keyboard.press('PageUp');
+        } else {
+          await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+          await page.mouse.wheel(0, -400);
+          await expect(input).toBeFocused();
+        }
+        await expect.poll(distanceFromBottom).toBeGreaterThan(100);
+
+        // Wait for Chromium's native wheel/key/track animation to settle.
+        await expect(async () => {
+          const position = await scrollTop();
+          await page.waitForTimeout(100);
+          expect(await scrollTop()).toBe(position);
+        }).toPass({ timeout: 1500 });
+        const readingPosition = await scrollTop();
+        let selection = '';
+        if (gesture === 'keyboard') {
+          const point = await messages.evaluate(el => {
+            const viewport = el.getBoundingClientRect();
+            const paragraph = [...el.querySelectorAll('.agent-msg-reply p')].find(node => {
+              const rect = node.getBoundingClientRect();
+              return rect.top > viewport.top && rect.bottom < viewport.bottom;
+            })!;
+            const rect = paragraph.getBoundingClientRect();
+            return { x: rect.left + 12, y: rect.top + rect.height / 2 };
+          });
+          await page.mouse.dblclick(point.x, point.y);
+          selection = await page.evaluate(() => window.getSelection()?.toString() ?? '');
+          expect(selection).toBe('Reading');
+        }
+        await stream(1);
+        await expect(jump).toBeVisible();
+        expect(await scrollTop()).toBeCloseTo(readingPosition, 0);
+        if (selection) expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(selection);
+
+        const tabs = page.locator('.tab-bar .tab');
+        await tabs.first().click();
+        await stream(2);
+        await tabs.last().click();
+        await expect(jump).toBeVisible();
+        expect(await scrollTop()).toBeCloseTo(readingPosition, 0);
+        await expect(input).toBeFocused();
+
+        if (gesture === 'keyboard') {
+          await messages.focus();
+          await page.keyboard.press('End');
+          await expect(jump).toHaveCount(0);
+          await expect.poll(distanceFromBottom).toBeLessThan(1);
+          await page.keyboard.press('PageUp');
+          await expect.poll(distanceFromBottom).toBeGreaterThan(100);
+        }
+        await jump.click();
+        await expect(jump).toHaveCount(0);
+        await expect.poll(distanceFromBottom).toBeLessThan(8);
+        if (gesture === 'keyboard') {
+          // Chromium can deliver a small final PageUp movement after Jump.
+          // Replay that residual movement so the follow regression is deterministic.
+          await messages.evaluate(async el => {
+            el.scrollTop = el.scrollHeight - el.clientHeight - 3;
+            await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+          });
+          await expect(jump).toHaveCount(0);
+        }
+        await messages.evaluate(el => {
+          const scrollTo = el.scrollTo.bind(el);
+          el.scrollTo = (options?: ScrollToOptions | number, y?: number) => {
+            if (typeof options === 'object' && options.behavior === 'smooth') {
+              el.setAttribute('data-smooth-follow', 'true');
+            }
+            if (typeof options === 'number') scrollTo(options, y ?? 0);
+            else scrollTo(options);
+          };
+        });
+        for (const batch of [3, 4]) {
+          await stream(batch);
+          await expect.poll(distanceFromBottom).toBeLessThan(1);
+          await expect(jump).toHaveCount(0);
+        }
+        await expect(messages).not.toHaveAttribute('data-smooth-follow', 'true');
+        await expect.poll(() => page.locator('.terminal-view').evaluate(el => el.scrollTop)).toBe(0);
+      });
+    }
+
     test('text stream chunks finalize into a single message', async ({ shelfApp: { page } }) => {
       await setupProject(page);
       await openAgentTab(page);
@@ -1542,6 +1679,83 @@ test.describe('agent flows via fake provider', () => {
     await pane.locator('.agent-reset-btn', { hasText: 'Cancel' }).click();
     await expect(pane.locator('.agent-auth-code')).toHaveCount(0, { timeout: 5_000 });
     await expect(pane.locator('.agent-reset-btn', { hasText: 'Log in' })).toBeVisible();
+  });
+
+  for (const action of [
+    { name: 'start', channel: IPC.AGENT_START_LOGIN, reason: 'Unable to start device login.' },
+    { name: 'cancel', channel: IPC.AGENT_CANCEL_LOGIN, reason: 'Unable to cancel device login.' },
+  ]) {
+    test(`interactive login recovers from rejected ${action.name} IPC`, async ({ shelfApp: { app, page } }) => {
+      await setupProject(page);
+      await openAgentTab(page);
+      await sendAgentPrompt(page, 'auth_required');
+      const pane = page.locator('.agent-auth-pane:visible');
+      const login = pane.getByRole('button', { name: 'Log in', exact: true });
+      const cancel = pane.getByRole('button', { name: 'Cancel', exact: true });
+      const alert = pane.getByRole('alert');
+
+      await app.evaluate(({ ipcMain }, { channel, reason }) => {
+        const original = (ipcMain as any)._invokeHandlers.get(channel);
+        ipcMain.removeHandler(channel);
+        ipcMain.handle(channel, () => {
+          ipcMain.removeHandler(channel);
+          ipcMain.handle(channel, original);
+          throw new Error(reason);
+        });
+      }, action);
+
+      if (action.name === 'start') {
+        await login.click();
+        await expect(alert).toContainText(action.reason);
+        await expect(login).toBeEnabled();
+        await expect(pane.getByRole('button', { name: 'Retry', exact: true })).toBeEnabled();
+      }
+      await login.click();
+      const gate = page.locator('.external-url-intent-overlay');
+      await expect(gate).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(pane.locator('.agent-auth-code')).toHaveText('FAKE-CODE');
+
+      if (action.name === 'cancel') {
+        await cancel.click();
+        await expect(alert).toContainText(action.reason);
+        await expect(pane.locator('.agent-auth-code')).toHaveText('FAKE-CODE');
+        await expect(cancel).toBeEnabled();
+      }
+      await cancel.click();
+      await expect(login).toBeEnabled();
+      await expect(alert).toHaveCount(0);
+    });
+  }
+
+  test('API key setup URL uses the explicit external login gate', async ({ shelfApp: { app, page } }) => {
+    const setupUrl = 'https://example.com/settings/api-keys';
+    await app.evaluate(({ shell }) => {
+      const openedUrls: string[] = [];
+      Object.assign(globalThis, { openedUrls });
+      shell.openExternal = async (url: string) => { openedUrls.push(url); };
+    });
+    await setupProject(page);
+    await openAgentTab(page);
+    await sendAgentPrompt(page, `auth_required_api_key:${setupUrl}`);
+
+    const pane = page.locator('.agent-auth-pane:visible');
+    await expect(pane).toContainText('Fake Harness API key missing');
+    const link = pane.getByRole('link', { name: setupUrl });
+    const gate = page.locator('.external-url-intent-overlay');
+    const openedUrls = () => app.evaluate(() => (globalThis as typeof globalThis & { openedUrls: string[] }).openedUrls);
+    await expect(link).toBeVisible();
+    await link.click();
+    await expect(gate.locator('.external-url-intent-url')).toHaveText(setupUrl);
+    await expect(gate.locator('.external-url-intent-source')).toContainText(' / Claude');
+    expect(await openedUrls()).toEqual([]);
+    await gate.locator('.agent-perm-option', { hasText: 'Cancel' }).click();
+    await expect(gate).toBeHidden();
+    expect(await openedUrls()).toEqual([]);
+    await link.click();
+    await gate.locator('.agent-perm-option', { hasText: 'Open with default app' }).click();
+    await expect(gate).toBeHidden();
+    expect(await openedUrls()).toEqual([setupUrl]);
   });
 
   test.describe('interactive login succeeds', () => {
