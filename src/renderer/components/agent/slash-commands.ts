@@ -22,20 +22,25 @@ export function isSlashCommandEnabled(command: SlashCommand): boolean {
   return !command.shelf || command.shelf.availability === SCA.READY;
 }
 
-/** Keep native rows unless the current menu identifies the same ready Shelf skill. */
+/** Prefer native and local commands unless a ready Shelf skill owns the verified native duplicate. */
 export function mergeSlashCommands(capabilities: Capabilities | null, shelfCommands: readonly SkillCommandMenuEntry[]): SlashCommand[] {
   const local = Object.keys(OPTIONED_SLASHES).map(name => ({ name, description:
     name === 'model' ? 'Switch agent model' : name === 'effort' ? 'Set reasoning effort' : 'Set permission mode' }));
-  const seen = new Set<string>();
+  const executableNames = new Set<string>();
   const duplicates = new Map(shelfCommands.flatMap(entry =>
     (entry.duplicateNativeNames ?? []).map(name => [name, entry.skillName] as const)));
   const native = (capabilities?.slashCommands ?? []).filter(command =>
     !command.shelfSkillName || duplicates.get(command.name) !== command.shelfSkillName);
   const commands: SlashCommand[] = [];
   for (const command of [...native, ...local]) {
-    if (!seen.has(command.name)) { seen.add(command.name); commands.push(command); }
+    if (executableNames.has(command.name)) continue;
+    executableNames.add(command.name);
+    commands.push(command);
   }
-  for (const entry of shelfCommands) commands.push({ name: entry.name, description: entry.description, shelf: entry });
+  for (const entry of shelfCommands) {
+    if (executableNames.has(entry.name)) continue;
+    commands.push({ name: entry.name, description: entry.description, shelf: entry });
+  }
   return commands;
 }
 export function useSlashCommands(capabilities: Capabilities | null, slashFilter: string, shelfCommands = EMPTY_COMMANDS) {

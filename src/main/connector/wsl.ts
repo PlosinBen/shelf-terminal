@@ -160,14 +160,20 @@ export class WSLConnector implements Connector {
 /** List installed WSL distros. Standalone export for FolderPicker UI. */
 export function listWSLDistros(): Promise<string[]> {
   log.debug('connector', 'wsl listDistros');
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     execFile(
       'wsl.exe',
       ['-l', '-q'],
       { timeout: 5000 },
       (error, stdout) => {
         if (error) {
-          resolve([]);
+          log.warn('connector', 'wsl listDistros failed', {
+            code: error.code, signal: error.signal, killed: error.killed,
+          });
+          const message = typeof error.code === 'number'
+            ? `wsl.exe exited with code ${error.code}.`
+            : 'Could not complete the wsl.exe query.';
+          reject(new Error(message));
           return;
         }
         const distros = stdout

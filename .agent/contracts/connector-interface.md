@@ -23,9 +23,11 @@ Companion exports (same file):
 |--------|-----------|---------|
 | `getAvailableTypes` | `(): ConnectionType[]` | Connection types selectable on the current OS (`wsl` is Windows-only). |
 | `listDockerContainers` | `(): Promise<string[]>` | Enumerate running Docker containers for the picker. |
-| `listWSLDistros` | `(): Promise<string[]>` | Enumerate WSL distros (empty off Windows). |
+| `listWSLDistros` | `(): Promise<string[]>` | Enumerate WSL distros. Returns an empty array off Windows or after a successful empty Windows query. Rejects on Windows process failure. |
 | `invalidateConnectorRuntime` | `(connection): void` | Invalidates the matching runtime generation so later terminal facts cannot reuse stale completion. |
 | `cleanupConnectors` | `(): void` | App-quit hook; invalidates all runtime generations and terminates SSH ControlMaster sockets. |
+
+Folder Picker is the sole consumer of WSL discovery through preload and IPC. It offers WSL on Windows through the AppOS registry. Microsoft's [quiet list implementation](https://github.com/microsoft/WSL/blob/master/src/windows/common/WslClient.cpp#L3421-L3469) skips the empty-list error used by the non-quiet list and returns zero after enumeration. Shelf treats successful empty output as an empty list and reports process failures with a short message. It does not infer that an ambiguous nonzero status means an empty list or match localized output. Older Windows inbox behavior has not been verified.
 
 ## Methods
 
