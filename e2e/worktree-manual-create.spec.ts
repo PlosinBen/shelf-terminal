@@ -7,6 +7,7 @@ import os from 'os';
 import { openAgentTab, sendAgentPrompt } from './helpers';
 import { FAKE_TEST_ENV, FAKE_WORKTREE_MODEL } from '../agent-server/providers/fake/test-env';
 import { DELEGATION } from '../src/shared/agent-delegation';
+import { IPC } from '../src/shared/ipc-channels';
 
 /**
  * User-initiated worktree create (the #entry pivot) — sidebar "New Worktree" →
@@ -194,6 +195,136 @@ test.describe('user-initiated worktree create', () => {
         fs.rmSync(path.join(parent, name), { recursive: true, force: true });
       }
     }
+  });
+
+  test('Create keeps the dialog open against all dismissal paths until Git replies', async () => {
+    const dialog = page.locator(NEW_WORKTREE_DIALOG);
+    const input = dialog.getByPlaceholder('New branch name');
+    const dismissalPaths = ['close button', 'Cancel', 'Escape', 'backdrop'];
+    const dismissDialog = async (dismiss: string, pending = false) => {
+      if (dismiss === 'Escape') {
+        await page.keyboard.press('Escape');
+      } else if (dismiss === 'backdrop') {
+        await page.mouse.click(2, 2);
+      } else {
+        const button = dismiss === 'Cancel' ? dialog.getByRole('button', { name: 'Cancel' }) : dialog.locator('.settings-close');
+        await button.click({ force: pending });
+      }
+    };
+    for (const dismiss of dismissalPaths) {
+      await openNewWorktreeDialog(page);
+      await expect(input).toBeFocused();
+      await dismissDialog(dismiss);
+      await expect(dialog, dismiss).toBeHidden();
+    }
+    await openNewWorktreeDialog(page);
+
+    const probe = await app.evaluateHandle(({ ipcMain }, channel) => {
+      const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...args: unknown[]) => unknown> })._invokeHandlers;
+      const original = handlers.get(channel)!;
+      const state = { calls: 0, waiting: false, release: () => {} };
+      const replyGate = new Promise<void>(resolve => { state.release = resolve; });
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, async (...args) => {
+        state.calls++;
+        if (state.calls === 1) {
+          const result = await original(...args);
+          state.waiting = true;
+          await replyGate;
+          return result;
+        }
+        return original(...args);
+      });
+      return state;
+    }, IPC.GIT_WORKTREE_ADD);
+
+    await input.fill('feature/pending');
+    try {
+      await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+      await expect.poll(() => probe.evaluate(state => state.waiting), { timeout: 15_000 }).toBe(true);
+      for (const dismiss of dismissalPaths) {
+        await dismissDialog(dismiss, true);
+        await expect(dialog, dismiss).toBeVisible({ timeout: 2_000 });
+        await expect(input).toHaveValue('feature/pending');
+      }
+      const creating = dialog.getByRole('button', { name: 'Creating...' });
+      await expect(creating).toBeDisabled();
+      await creating.click({ force: true });
+      await page.keyboard.press('Enter');
+    } finally {
+      await probe.evaluate(state => state.release());
+    }
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('.sidebar-item.worktree-child')).toHaveCount(1);
+    expect(await probe.evaluate(state => state.calls)).toBe(1);
+    await probe.dispose();
+    await expect(page.locator('.tab-bar .tab-label')).toHaveText(['Terminal']);
+  });
+
+  for (const recover of ['retry', 'cancel']) {
+    test(`Git failure preserves the draft for ${recover}`, async () => {
+      const branch = 'feature/recover';
+      execFileSync('git', ['branch', branch], { cwd: repo });
+      const dialog = await openNewWorktreeDialog(page);
+      const input = dialog.getByPlaceholder('New branch name');
+      await input.fill(branch);
+      const note = dialog.locator('.worktree-note-row', { hasText: 'demo.md' }).locator('input');
+      await note.check();
+      const create = dialog.getByRole('button', { name: 'Create', exact: true });
+      await create.click();
+      await expect(dialog.locator('.worktree-error')).toContainText('already exists');
+      await expect(input).toHaveValue(branch);
+      await expect(note).toBeChecked();
+      await expect(create).toBeEnabled();
+      const cancel = dialog.getByRole('button', { name: 'Cancel' });
+      await expect(cancel).toBeEnabled();
+      if (recover === 'retry') {
+        execFileSync('git', ['branch', '-d', branch], { cwd: repo });
+        await create.click();
+        await expect(dialog).toBeHidden();
+        await expect(page.locator('.sidebar-item.worktree-child')).toHaveCount(1);
+        await expect(page.locator('.tab-bar .tab-label')).toHaveText(['Terminal']);
+      } else {
+        await cancel.click();
+        await expect(dialog).toBeHidden();
+        await expect(page.locator('.sidebar-item.worktree-child')).toHaveCount(0);
+      }
+    });
+  }
+
+  test('cancelled project setup keeps the checkout and prevents a second Create', async () => {
+    const probe = await app.evaluateHandle(({ ipcMain }, channels) => {
+      const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...args: unknown[]) => unknown> })._invokeHandlers;
+      const addWorktree = handlers.get(channels.worktree)!;
+      const state = { gitAdds: 0 };
+      ipcMain.removeHandler(channels.worktree);
+      ipcMain.handle(channels.worktree, (...args) => {
+        state.gitAdds++;
+        return addWorktree(...args);
+      });
+      ipcMain.removeHandler(channels.project);
+      ipcMain.handle(channels.project, () => { throw new Error('Project save failed'); });
+      ipcMain.removeHandler(channels.confirm);
+      ipcMain.handle(channels.confirm, () => false);
+      return state;
+    }, { worktree: IPC.GIT_WORKTREE_ADD, project: IPC.PROJECT_ADD, confirm: IPC.DIALOG_CONFIRM });
+
+    const dialog = await openNewWorktreeDialog(page);
+    const input = dialog.getByPlaceholder('New branch name');
+    await input.fill('feature/setup-failed');
+    const note = dialog.locator('.worktree-note-row', { hasText: 'demo.md' }).locator('input');
+    await note.check();
+    await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(dialog.locator('.worktree-error')).toContainText('Project save failed');
+    await expect(input).toHaveValue('feature/setup-failed');
+    await expect(note).toBeChecked();
+    await expect(dialog.getByRole('button', { name: 'Create', exact: true })).toBeDisabled();
+    await input.press('Enter');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    expect(await probe.evaluate(state => state.gitAdds)).toBe(1);
+    await probe.dispose();
+    expect(fs.existsSync(path.join(`${repo}-feature-setup-failed`, '.agent/features/demo.md'))).toBe(true);
   });
 
   test('New Worktree bottom options use compact dialog styles and support keyboard disclosure', async ({}, testInfo) => {
@@ -1267,6 +1398,9 @@ test.describe('user-initiated worktree create', () => {
     await expect(err).toContainText('Rollback also failed');
     await expect(err).toContainText('FULL ROLLBACK ERROR');
     await expect(err).toContainText('worktree busy');
+    await expect(dialog.getByPlaceholder('New branch name')).toHaveValue('feature/fail');
+    await expect(dialog.getByRole('button', { name: 'Create', exact: true })).toBeDisabled();
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeEnabled();
 
     await expect.poll(() => readLogText(userDataDir), { timeout: 5_000 }).toContain('worktree-create');
     const logs = readLogText(userDataDir);
