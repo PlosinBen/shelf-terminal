@@ -88,6 +88,58 @@ test('mcp: add, edit (rename), and remove a server via the MCP view', async ({ s
   await expect(page.locator('.web-settings-hint', { hasText: 'No MCP servers configured' })).toBeVisible();
 });
 
+for (const { transport, field, configKey, requiredField, requiredValue } of [
+  { transport: 'stdio', field: 'Env', configKey: 'env', requiredField: 'Command', requiredValue: 'node' },
+  { transport: 'http', field: 'Headers', configKey: 'headers', requiredField: 'URL', requiredValue: 'https://example.com/mcp' },
+]) {
+  test(`mcp: validates ${field} drafts on add and edit`, async ({ shelfApp: { page, userDataDir } }) => {
+    await page.locator('.right-tab-btn', { hasText: 'MCP' }).click();
+    const view = page.locator('.mcp-view');
+    const configFile = path.join(userDataDir, 'mcp-servers.json');
+    const name = view.locator('.mcp-form-row', { hasText: 'Name' }).locator('input');
+    const values = view.locator('.mcp-form-row', { hasText: field }).locator('textarea');
+    const save = view.locator('.mcp-form-save');
+
+    await view.locator('.mcp-add-btn').click();
+    await name.fill('draft-server');
+    await view.locator('.mcp-form select').selectOption(transport);
+    await view.locator('.mcp-form-row', { hasText: requiredField }).locator('input').fill(requiredValue);
+    const invalidAdd = 'TOKEN=abc==\n  \nMISSING_EQUALS\nEMPTY=';
+    await values.fill(invalidAdd);
+    await save.click();
+    await expect(view.locator('.mcp-form-error')).toContainText(`${field} line 3`);
+    await expect(values).toHaveValue(invalidAdd);
+    await expect(name).toHaveValue('draft-server');
+    await expect(view.locator('.web-list-item')).toHaveCount(0);
+    expect(fs.existsSync(configFile)).toBe(false);
+
+    await values.fill('TOKEN=abc==\n  \nEMPTY=');
+    await save.click();
+    const row = view.locator('.web-list-item', { hasText: 'draft-server' });
+    await expect(row).toBeVisible();
+    const before = fs.readFileSync(configFile, 'utf-8');
+    expect(JSON.parse(before)['draft-server'][configKey]).toEqual({ TOKEN: 'abc==', EMPTY: '' });
+
+    await row.getByRole('button', { name: 'Edit' }).click();
+    await expect(values).toHaveValue('TOKEN=abc==\nEMPTY=');
+    await name.fill('renamed-server');
+    const invalidEdit = 'TOKEN=def==\n =missing-key';
+    await values.fill(invalidEdit);
+    await save.click();
+    await expect(view.locator('.mcp-form-error')).toContainText(`${field} line 2`);
+    await expect(values).toHaveValue(invalidEdit);
+    await expect(name).toHaveValue('renamed-server');
+    expect(fs.readFileSync(configFile, 'utf-8')).toBe(before);
+
+    await values.fill('TOKEN=def==');
+    await save.click();
+    await expect(view.locator('.web-list-main')).toHaveText('renamed-server');
+    const saved = JSON.parse(fs.readFileSync(configFile, 'utf-8'));
+    expect(Object.keys(saved)).toEqual(['renamed-server']);
+    expect(saved['renamed-server'][configKey]).toEqual({ TOKEN: 'def==' });
+  });
+}
+
 for (const [theme, color] of [
   ['catppuccin-mocha', 'rgb(224, 108, 117)'],
   ['dracula', 'rgb(255, 161, 161)'],

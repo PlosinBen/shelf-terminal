@@ -30,16 +30,16 @@ const EMPTY_FORM: FormState = {
 function parseLines(text: string): string[] {
   return text.split('\n').map((l) => l.trim()).filter(Boolean);
 }
-function parseKeyVals(text: string): Record<string, string> {
+function parseKeyVals(text: string, field: 'Env' | 'Headers'): { values: Record<string, string> } | { error: string } {
   const out: Record<string, string> = {};
-  for (const line of text.split('\n')) {
+  for (const [index, line] of text.split('\n').entries()) {
     const t = line.trim();
     if (!t) continue;
     const eq = t.indexOf('=');
-    if (eq <= 0) continue;
+    if (eq <= 0) return { error: `${field} line ${index + 1} must use KEY=value with a non-empty key` };
     out[t.slice(0, eq).trim()] = t.slice(eq + 1);
   }
-  return out;
+  return { values: out };
 }
 function stringifyKeyVals(map: Record<string, string> | undefined): string {
   return map ? Object.entries(map).map(([k, v]) => `${k}=${v}`).join('\n') : '';
@@ -51,14 +51,16 @@ function formToBlock(f: FormState): McpServerBlock | { error: string } {
     const block: McpStdioBlock = { type: 'stdio', command: f.command.trim() };
     const args = parseLines(f.args);
     if (args.length) block.args = args;
-    const env = parseKeyVals(f.env);
-    if (Object.keys(env).length) block.env = env;
+    const env = parseKeyVals(f.env, 'Env');
+    if ('error' in env) return env;
+    if (Object.keys(env.values).length) block.env = env.values;
     return block;
   }
   if (!f.url.trim()) return { error: 'URL is required for an http server' };
   const block: McpHttpBlock = { type: 'http', url: f.url.trim() };
-  const headers = parseKeyVals(f.headers);
-  if (Object.keys(headers).length) block.headers = headers;
+  const headers = parseKeyVals(f.headers, 'Headers');
+  if ('error' in headers) return headers;
+  if (Object.keys(headers.values).length) block.headers = headers.values;
   return block;
 }
 
@@ -208,7 +210,7 @@ export function McpView() {
                 </div>
               </>
             )}
-            {error && <p className="mcp-form-error">{error}</p>}
+            {error && <p className="mcp-form-error" role="alert">{error}</p>}
             <div className="mcp-form-actions">
               <button className="mcp-form-save" onClick={() => void save()}>Save</button>
               <button className="mcp-form-cancel" onClick={cancel}>Cancel</button>
