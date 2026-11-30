@@ -39,6 +39,9 @@ export function WebTabView({ tabId, initialUrl, visible }: Props) {
   const addressRef = useRef<HTMLInputElement | null>(null);
   const [address, setAddress] = useState(initialUrl ?? '');
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [attached, setAttached] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [history, setHistory] = useState({ back: false, forward: false });
   // Freeze the webview `src` at mount. After mount the webview owns its own
   // navigation — server redirects and go()'s explicit loadURL(); `tab.url` in
   // the store (written by did-navigate below) is display/persist ONLY.
@@ -54,7 +57,13 @@ export function WebTabView({ tabId, initialUrl, visible }: Props) {
     const el = webviewRef.current;
     if (!el) return;
 
-    const onNavigate = (e: { url?: string }) => {
+    const updateHistory = () => {
+      setHistory({ back: el.canGoBack(), forward: el.canGoForward() });
+    };
+    const onAttach = () => setAttached(true);
+    const onNavigate = (e: { url?: string; isMainFrame?: boolean }) => {
+      if (e.isMainFrame === false) return;
+      updateHistory();
       // The blank starter page is an implementation detail. Its did-navigate
       // event can arrive after the user has started typing, so never let it
       // clear a fresh tab's address bar.
@@ -62,8 +71,14 @@ export function WebTabView({ tabId, initialUrl, visible }: Props) {
       setAddress(e.url);
       setWebTabUrl(tabId, e.url);
     };
-    // A new navigation starting clears any prior failure banner.
-    const onStartLoading = () => setLoadError(null);
+    const onStartLoading = () => {
+      setLoading(true);
+      setLoadError(null);
+    };
+    const onStopLoading = () => {
+      setLoading(false);
+      updateHistory();
+    };
     // did-fail-load fires for every blocked subframe too; only surface a
     // main-frame failure, and ignore user/programmatic aborts (errorCode -3).
     const onFailLoad = (e: {
@@ -78,14 +93,18 @@ export function WebTabView({ tabId, initialUrl, visible }: Props) {
       setLoadError(e.validatedURL ? `${desc} — ${e.validatedURL}` : desc);
     };
 
+    el.addEventListener('did-attach', onAttach);
     el.addEventListener('did-navigate', onNavigate as EventListener);
     el.addEventListener('did-navigate-in-page', onNavigate as EventListener);
     el.addEventListener('did-start-loading', onStartLoading as EventListener);
+    el.addEventListener('did-stop-loading', onStopLoading);
     el.addEventListener('did-fail-load', onFailLoad as EventListener);
     return () => {
+      el.removeEventListener('did-attach', onAttach);
       el.removeEventListener('did-navigate', onNavigate as EventListener);
       el.removeEventListener('did-navigate-in-page', onNavigate as EventListener);
       el.removeEventListener('did-start-loading', onStartLoading as EventListener);
+      el.removeEventListener('did-stop-loading', onStopLoading);
       el.removeEventListener('did-fail-load', onFailLoad as EventListener);
     };
   }, [tabId]);
@@ -100,18 +119,30 @@ export function WebTabView({ tabId, initialUrl, visible }: Props) {
 
   const go = () => {
     const url = normalizeUrl(address);
-    if (!url) return;
+    if (!url || !attached) return;
     setLoadError(null);
     addressRef.current?.blur(); // leave the address bar like a browser does on Enter
     webviewRef.current?.loadURL(url).catch(() => { /* invalid URL — webview emits did-fail-load */ });
   };
 
+  const loadAction = loading ? 'Stop loading' : 'Reload';
+
   return (
     <div className="web-tab" style={{ display: visible ? 'flex' : 'none', flexDirection: 'column', position: 'absolute', inset: 0 }}>
       <div className="web-tab-toolbar">
-        <button className="web-tab-nav" title="Back" onClick={() => webviewRef.current?.goBack()}>‹</button>
-        <button className="web-tab-nav" title="Forward" onClick={() => webviewRef.current?.goForward()}>›</button>
-        <button className="web-tab-nav" title="Reload" onClick={() => webviewRef.current?.reload()}>⟳</button>
+        <button type="button" className="web-tab-nav" title="Back" aria-label="Back" disabled={!history.back} onClick={() => webviewRef.current?.goBack()}>‹</button>
+        <button type="button" className="web-tab-nav" title="Forward" aria-label="Forward" disabled={!history.forward} onClick={() => webviewRef.current?.goForward()}>›</button>
+        <button
+          type="button"
+          className="web-tab-nav"
+          title={loadAction}
+          aria-label={loadAction}
+          disabled={!attached}
+          onClick={() => {
+            if (loading) webviewRef.current?.stop();
+            else webviewRef.current?.reload();
+          }}
+        >{loading ? '×' : '⟳'}</button>
         <input
           ref={addressRef}
           className="web-tab-address"
@@ -127,7 +158,19 @@ export function WebTabView({ tabId, initialUrl, visible }: Props) {
         </span>
       </div>
       {loadError && (
-        <div className="web-tab-error" role="alert">{loadError}</div>
+        <div className="web-tab-error">
+          <div className="web-tab-error-message" role="alert">{loadError}</div>
+          <button
+            type="button"
+            className="web-tab-nav"
+            title="Dismiss error"
+            aria-label="Dismiss error"
+            onClick={() => {
+              setLoadError(null);
+              addressRef.current?.focus();
+            }}
+          >×</button>
+        </div>
       )}
       <webview
         ref={webviewRef as React.Ref<HTMLElement>}

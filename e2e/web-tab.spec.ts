@@ -1,14 +1,151 @@
 import { test, expect, selectTheme, stubLocalFonts, openAgentTab, sendAgentPrompt } from './helpers';
-import type { Page } from '@playwright/test';
+import type { ElectronApplication, Page } from '@playwright/test';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 
-/**
- * Web tab E2E — structural verification of the third tab type (no network):
- *   add menu → "Web" → web tab renders with toolbar, address bar, the
- *   `persist:web` <webview>, and the local-identity chip.
- *
- * Navigation against real services is intentionally NOT exercised here (would
- * need network + a logged-in session); that's dogfooded at Phase 4.
- */
+function guestUrl(app: ElectronApplication) {
+  return app.evaluate(({ webContents }) => {
+    const guest = webContents.getAllWebContents().find(contents => contents.getType() === 'webview');
+    return guest && !guest.isLoading() ? guest.getURL() : undefined;
+  });
+}
+
+async function enterUrl(page: Page, url: string) {
+  const address = page.locator('.web-tab-address:visible');
+  await address.fill(url);
+  await address.press('Enter');
+}
+
+test.describe('local Web navigation feedback', () => {
+  test.use({ homeProjectDirectories: false });
+  let baseUrl: string;
+  let firstHits = 0;
+  let slowRequests = 0;
+  let slowCloses = 0;
+  const server = createServer((request, response) => {
+    if (request.url === '/slow') {
+      slowRequests++;
+      response.once('close', () => { slowCloses++; });
+      return;
+    }
+    if (request.url?.startsWith('/fail/')) {
+      request.socket.destroy();
+      return;
+    }
+    if (request.url === '/first') firstHits++;
+    response.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
+    response.end('<main id="section"><a href="#section">Local Web test</a></main>');
+  });
+
+  test.beforeAll(async () => {
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  test.afterAll(async () => {
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  });
+
+  test.beforeEach(async ({ shelfApp: { app, page, userDataDir } }) => {
+    await page.evaluate(cwd => window.shelfApi.project.add({
+      name: 'Local Web test', cwd, connection: { type: 'local' }, maxTabs: 5,
+    }), userDataDir);
+    await page.reload();
+    await page.locator('.sidebar-item', { hasText: 'Local Web test' }).click();
+    await page.locator('.connect-prompt').click();
+    await openWebTab(page);
+    await expect.poll(() => guestUrl(app)).toBe('about:blank');
+  });
+
+  test('reflects history availability for documents and fragments', async ({ shelfApp: { app, page } }) => {
+    const toolbar = page.locator('.web-tab-toolbar');
+    const back = toolbar.getByTitle('Back', { exact: true });
+    const forward = toolbar.getByTitle('Forward', { exact: true });
+    const address = toolbar.getByRole('textbox');
+    await expect.soft(back).toBeDisabled({ timeout: 1000 });
+    await expect.soft(forward).toBeDisabled({ timeout: 1000 });
+
+    const first = `${baseUrl}/first`;
+    const second = `${baseUrl}/second`;
+    await enterUrl(page, first);
+    await expect.poll(() => guestUrl(app)).toBe(first);
+    await enterUrl(page, second);
+    await expect.poll(() => guestUrl(app)).toBe(second);
+    await expect(back).toBeEnabled();
+    await expect.soft(forward).toBeDisabled({ timeout: 1000 });
+    await back.click();
+    await expect(address).toHaveValue(first);
+    await expect(forward).toBeEnabled();
+    await forward.click();
+    await expect(address).toHaveValue(second);
+
+    await app.evaluate(({ webContents }) => {
+      const guest = webContents.getAllWebContents().find(contents => contents.getType() === 'webview');
+      if (!guest) throw new Error('Expected Web tab guest');
+      guest.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, x: 20, y: 15 });
+      guest.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, x: 20, y: 15 });
+    });
+    await expect(address).toHaveValue(`${second}#section`);
+    await expect.soft(forward).toBeDisabled({ timeout: 1000 });
+    await back.click();
+    await expect(address).toHaveValue(second);
+    await forward.click();
+    await expect(address).toHaveValue(`${second}#section`);
+  });
+
+  test('stops an active load and restores Reload without showing an abort error', async ({ shelfApp: { app, page } }) => {
+    firstHits = 0;
+    slowRequests = 0;
+    slowCloses = 0;
+    const toolbar = page.locator('.web-tab-toolbar');
+    const reload = toolbar.getByTitle('Reload', { exact: true });
+    const stop = toolbar.getByRole('button', { name: 'Stop loading', exact: true });
+    const first = `${baseUrl}/first`;
+    await enterUrl(page, first);
+    await expect.poll(() => guestUrl(app)).toBe(first);
+    await expect(reload).toBeEnabled();
+    await enterUrl(page, `${baseUrl}/slow`);
+    await expect.poll(() => slowRequests).toBe(1);
+    await expect(stop).toBeEnabled();
+    await stop.click();
+    await expect.poll(() => slowCloses).toBe(1);
+    await expect(reload).toBeEnabled();
+    await expect(page.locator('.web-tab-error')).toHaveCount(0);
+    await reload.click();
+    await expect.poll(() => firstHits).toBe(2);
+    await expect(toolbar.getByRole('textbox')).toHaveValue(first);
+  });
+
+  test('wraps and dismisses the full failure at narrow width and recovers', async ({ shelfApp: { app, page } }) => {
+    const url = `${baseUrl}/fail/${'longpath'.repeat(40)}`;
+    const banner = page.locator('.web-tab-error');
+    const message = banner.getByRole('alert');
+    await enterUrl(page, url);
+    await expect(message).toHaveText(`ERR_EMPTY_RESPONSE — ${url}`);
+
+    const win = await app.browserWindow(page);
+    const width = await win.evaluate(window => {
+      window.setContentSize(320, 700);
+      return window.getContentSize()[0];
+    });
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+    await expect(banner).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => message.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    const dismiss = banner.getByRole('button', { name: 'Dismiss error' });
+    await expect(dismiss).toBeInViewport({ ratio: 1 });
+    await dismiss.press('Enter');
+    await expect(banner).toHaveCount(0);
+    await expect(page.locator('.web-tab-address')).toBeFocused();
+
+    await enterUrl(page, url);
+    await expect(banner).toBeVisible();
+    const recovery = `${baseUrl}/recovery`;
+    await enterUrl(page, recovery);
+    await expect.poll(() => guestUrl(app)).toBe(recovery);
+    await expect(banner).toHaveCount(0);
+  });
+});
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 
