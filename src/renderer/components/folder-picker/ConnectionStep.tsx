@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { IPC } from '@shared/ipc-channels';
 import type { Connection } from '@shared/types';
 import { ConnectionTypeButtons, type ConnType } from './ConnectionTypeButtons';
 import { SshConnectionForm } from './SshConnectionForm';
@@ -62,7 +63,10 @@ export function ConnectionStep({
       (error: unknown) => {
         if (!active) return;
         const message = error instanceof Error ? error.message : String(error);
-        setWslDiscovery({ status: 'error', message });
+        setWslDiscovery({
+          status: 'error',
+          message: message.replace(`Error invoking remote method '${IPC.WSL_LIST_DISTROS}': Error: `, ''),
+        });
       },
     );
     return () => { active = false; };

@@ -148,3 +148,64 @@ test('WSL empty discovery stays on the connection step', async ({ shelfApp: { ap
   await picker.getByRole('button', { name: 'Next' }).click();
   await expect(picker.locator('.fp-header')).toHaveText('New Project — Connection');
 });
+
+test('WSL process failure reaches the picker and a successful empty query remains empty', async ({ shelfApp: { app, page } }) => {
+  if (process.platform !== 'win32') {
+    await expect(page.evaluate(() => window.shelfApi.wsl.listDistros())).resolves.toEqual([]);
+  }
+
+  const processFixture = await app.evaluateHandle(({ ipcMain }, { channel, node }) => {
+    const handlers = (ipcMain as unknown as {
+      _invokeHandlers: Map<string, Parameters<typeof ipcMain.handle>[1]>;
+    })._invokeHandlers;
+    const listDistros = handlers.get(channel)!;
+    const childProcess = process.getBuiltinModule('child_process');
+    const execFile = childProcess.execFile;
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+    const fixture = { calls: 0, script: 'process.stderr.write("fixture raw diagnostic"); process.exitCode = 1;' };
+
+    ipcMain.removeHandler(channel);
+    ipcMain.handle(channel, (event) => {
+      // Exercise the real handler and Windows gate with a portable child process.
+      Object.defineProperty(process, 'platform', { value: 'win32' });
+      childProcess.execFile = (file: string, args: string[], options: unknown, callback: unknown) => {
+        if (file !== 'wsl.exe' || args.join(' ') !== '-l -q') {
+          throw new Error('Unexpected WSL discovery command');
+        }
+        fixture.calls++;
+        return Reflect.apply(execFile, childProcess, [node, ['-e', fixture.script], options, callback]);
+      };
+      try {
+        return listDistros(event);
+      } finally {
+        Object.defineProperty(process, 'platform', platform);
+        childProcess.execFile = execFile;
+      }
+    });
+    return fixture;
+  }, { channel: IPC.WSL_LIST_DISTROS, node: process.execPath });
+
+  const picker = page.locator('.folder-picker-overlay');
+  const wsl = picker.getByRole('button', { name: 'WSL', exact: true });
+  const local = picker.getByRole('button', { name: 'Local', exact: true });
+  await wsl.click();
+  await expect(picker.getByRole('alert')).toHaveText('Failed to list WSL distros. wsl.exe exited with code 1.');
+  await expect(picker.getByText('No WSL distros found.')).toHaveCount(0);
+  await expect(picker.getByRole('combobox')).toHaveCount(0);
+  expect((await processFixture.jsonValue()).calls).toBe(1);
+
+  await processFixture.evaluate(fixture => { fixture.script = ''; });
+  await local.click();
+  await wsl.click();
+  await expect(picker.getByRole('status')).toHaveText('No WSL distros found.');
+  await expect(picker.getByRole('alert')).toHaveCount(0);
+  expect((await processFixture.jsonValue()).calls).toBe(2);
+
+  await processFixture.evaluate(fixture => {
+    fixture.script = 'process.stdout.write(Buffer.from("Debian\\r\\nFedora\\r\\n", "utf16le"));';
+  });
+  await local.click();
+  await wsl.click();
+  await expect(picker.getByRole('combobox').locator('option')).toHaveText(['Debian', 'Fedora']);
+  expect((await processFixture.jsonValue()).calls).toBe(3);
+});

@@ -29,6 +29,8 @@ title: Shelf — 驗證能力與執行入口
 
 `npm run test:e2e -- e2e/folder-picker-connection.spec.ts` 在 Electron 從側欄開啟 Folder Picker，以 main IPC fixture 驗證滑鼠／Enter 欄位提示、SSH 認證重試、Docker 重新整理和 WSL 選擇後進入 Folder Browser。WSL fixture 在非 Windows 主機也提供 WSL 選項，控制清單的延遲、空值、拒絕、成功與過時回覆，並驗證 Back 保留選擇。Windows 的 `wsl.exe` 探測、實際發行版清單及檔案瀏覽仍需在有 WSL 的 Windows 主機上驗證。
 
+同一 spec 的 WSL process 案例保留正式的列舉 handler、connector、preload 與 renderer 路徑，只在該次呼叫模擬 Windows gate 並以可控 Node 子程序代替 `wsl.exe`。它區分非零退出、成功但無輸出、成功且回傳發行版，並在非 Windows 主機另確認正式 API 回空陣列。
+
 `npm run test:e2e -- e2e/existing-ssh-project.spec.ts` 在 Electron 從側欄選單連線。測試以可控制的 SSH IPC 回覆檢查錯誤歸屬、取消重試、新 host key 確認順序及確認後連線失敗的原因。
 
 `npm run test:e2e -- e2e/notes.spec.ts e2e/skills.spec.ts e2e/right-panel-resize.spec.ts` 在 Electron 驗證 Notes 與 Skills 離開時保存最後一字、刪除空白筆記，以及與其他面板並排與獨立關閉。測試延遲 IPC 回覆、注入 Notes 寫入錯誤與 Skills 遺失回覆，並使用 Skills frontmatter 驗證失敗，核對草稿保留、重試、rename、最終磁碟內容與請求次數。
