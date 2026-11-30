@@ -301,14 +301,17 @@ test('Skills error and disabled controls meet theme contrast thresholds', async 
   const editor = page.locator('.skills-view .notes-textarea');
   const disabled = page.locator('.skills-enable-btn');
   await disabled.click();
+  await expect(disabled).toHaveText('Disabled');
   const file = page.getByRole('button', { name: '+ File', exact: true });
   await file.click();
   await page.getByPlaceholder('scripts/build.sh').fill('example.md');
   await page.getByPlaceholder('scripts/build.sh').press('Enter');
   const remove = page.getByRole('button', { name: 'Delete example.md' });
   await page.getByRole('button', { name: 'SKILL.md', exact: true }).click();
+  await expect(editor).toHaveValue(/name: my-skill/);
   await editor.fill('Draft without a name');
-  await footer.click();
+  const save = page.locator('.skills-view .notes-send-btn');
+  await save.click();
   const error = page.getByRole('alert');
   await expect(error).toContainText(/name|frontmatter/i);
   for (const theme of contrastThemes) {
@@ -318,7 +321,6 @@ test('Skills error and disabled controls meet theme contrast thresholds', async 
     const deleteSkill = page.getByRole('button', { name: 'Delete', exact: true });
     await deleteSkill.hover();
     await expectContrast(deleteSkill, theme);
-    const save = page.locator('.skills-view .notes-send-btn');
     await expectContrast(save, theme);
     await save.hover();
     await expectContrast(save, theme);
@@ -329,6 +331,7 @@ test('Skills error and disabled controls meet theme contrast thresholds', async 
 
   await editor.fill('---\nname: my-skill\ndescription: Example\n---\n');
   await page.getByRole('button', { name: 'example.md', exact: true }).click();
+  await expect(page.locator('.skills-file-item.active .skills-file-name')).toHaveText('example.md');
   for (const theme of contrastThemes) {
     await selectTheme(page, theme);
     await remove.hover();
