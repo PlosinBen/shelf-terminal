@@ -71,9 +71,20 @@ input restrictions; independent stop/config/approval controls retain their seman
 Progress/result submissions remain allowed. Main renders a list; recipient card sits
 immediately above its input.
 
-In Autopilot, the expanded worker shows Intervene or End intervention at the right end
-of the provider/progress subtitle. The action is omitted for report-only or ended
-workers and disabled while the worker is waiting or an action is pending.
+The Autopilot worker heading shows the branch and Agent View name on one line.
+The optional model comes from the child session's confirmed capabilities
+`currentModel` in the delegation snapshot. Initial and runtime capabilities events
+publish that snapshot to the parent, including while the worker details are collapsed.
+The heading omits parentheses when the child session is unavailable or has no
+confirmed model.
+
+The worker row keeps execution status, Intervene or End intervention, and Stop
+delegation beside the heading. Intervention is disabled while the worker is waiting
+or an action is pending. Ended workers have no intervention or stop actions.
+Report-only rows also hide status and work delivery messages. The heading becomes
+a disclosure button when the row has nonblank progress, pending reports, a visible
+work delivery failure or unconfirmed delivery, or a notification error. Reports
+retain their count in the heading and individual send actions in the details.
 
 In picker delegation, Stop deletes the relationship/unlocks without killing either Agent. Uncollected results
 require discard confirmation. Explicit View closure ends affected relationships; reopening

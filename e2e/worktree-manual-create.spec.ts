@@ -6,6 +6,7 @@ import fs from 'fs';
 import os from 'os';
 import { openAgentTab, sendAgentPrompt } from './helpers';
 import { FAKE_TEST_ENV, FAKE_WORKTREE_MODEL } from '../agent-server/providers/fake/test-env';
+import { DELEGATION } from '../src/shared/agent-delegation';
 
 /**
  * User-initiated worktree create (the #entry pivot) — sidebar "New Worktree" →
@@ -80,10 +81,12 @@ function seedProject(
   fs.writeFileSync(path.join(userDataDir, 'projects.json'), JSON.stringify(projects), 'utf-8');
 }
 
+const NEW_WORKTREE_DIALOG = '.worktree-dialog:has(.worktree-dialog-body)';
+
 async function openNewWorktreeDialog(page: Page): Promise<ReturnType<Page['locator']>> {
   await page.locator('.sidebar-item').first().click({ button: 'right' });
   await page.locator('.context-menu-item', { hasText: 'New Worktree' }).click();
-  const dialog = page.locator('.worktree-dialog');
+  const dialog = page.locator(NEW_WORKTREE_DIALOG);
   await expect(dialog).toBeVisible({ timeout: 5_000 });
   return dialog;
 }
@@ -196,7 +199,7 @@ test.describe('user-initiated worktree create', () => {
   test('New Worktree bottom options use compact dialog styles and support keyboard disclosure', async ({}, testInfo) => {
     await openAgentTab(page);
     await sendAgentPrompt(page, `worktree_create:feature/dialog-options demo.md ${CLAUDE_PROVIDER}`);
-    const dialog = page.locator('.worktree-dialog');
+    const dialog = page.locator(NEW_WORKTREE_DIALOG);
     const terminal = dialog.getByRole('checkbox', { name: 'Terminal view' });
     const autopilot = dialog.getByRole('checkbox', { name: /Autopilot · delegate selected notes from/ });
     await expect(autopilot).toBeChecked();
@@ -451,7 +454,7 @@ test.describe('user-initiated worktree create', () => {
     await textarea.fill(`delay:1200|worktree_create:feature/caller-prefs demo.md ${CLAUDE_PROVIDER}`);
     await textarea.press('Enter');
     await page.locator('.tab-bar .tab').nth(1).click();
-    const dialog = page.locator('.worktree-dialog');
+    const dialog = page.locator(NEW_WORKTREE_DIALOG);
     await expect(dialog).toBeVisible({ timeout: 8_000 });
     await expect(dialog.getByLabel('Copy Agent settings from')).toHaveValue(caller);
     await dialog.locator('.worktree-startup-terminal').uncheck();
@@ -506,7 +509,7 @@ test.describe('user-initiated worktree create', () => {
       const textarea = page.locator('.agent-textarea:visible');
       await textarea.fill(`worktree_create:feature/override demo.md ${CODEX_PROVIDER}`);
       await textarea.press('Enter');
-      const dialog = page.locator('.worktree-dialog');
+      const dialog = page.locator(NEW_WORKTREE_DIALOG);
       await expect(dialog).toBeVisible();
       await expect(dialog.locator('.worktree-startup-tabs-override')).toHaveValue(CODEX_PROVIDER);
       await dialog.locator('.worktree-startup-tabs-override').selectOption(agent);
@@ -523,12 +526,21 @@ test.describe('user-initiated worktree create', () => {
   test('parent panel lays out permissions and expanded worker details at wide and narrow widths', async ({}, testInfo) => {
     await page.setViewportSize({ width: 1240, height: 900 });
     await openAgentTab(page);
-    await sendAgentPrompt(page, `worktree_create:feature/panel demo.md ${CLAUDE_PROVIDER}`);
-    await page.locator('.worktree-dialog').getByRole('button', { name: 'Create', exact: true }).click();
+    const branchName = 'feature/panel-' + 'long-branch-name-'.repeat(7) + 'end';
+    await sendAgentPrompt(page, `worktree_create:${branchName} demo.md ${CLAUDE_PROVIDER}`);
+    await page.locator(NEW_WORKTREE_DIALOG).getByRole('button', { name: 'Create', exact: true }).click();
     const panel = page.locator('.agent-view:visible .autopilot-panel');
     const gear = panel.getByRole('button', { name: 'Autopilot permissions' });
     const toggle = panel.locator('.autopilot-worker-toggle');
+    await panel.getByRole('button', { name: 'Intervene', exact: true }).click();
+    await expect(page.locator('.sidebar-item.active')).toContainText(branchName);
+    const delegationId = await page.evaluate(async () => (await window.shelfApi.delegation.current())[0].id);
+    await sendAgentPrompt(page, `apptool:${DELEGATION.OP.PROGRESS}:` + JSON.stringify({ delegationId, content: 'Checking the changes' }));
+    await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click();
+    await panel.getByRole('button', { name: 'End intervention', exact: true }).click();
     await toggle.click();
+    const progress = panel.getByText('Checking the changes', { exact: true });
+    await expect(progress).toBeVisible();
     await gear.click();
     const editor = panel.locator('.autopilot-editor');
     await expect(editor.locator('fieldset')).toHaveCSS('border-top-width', '0px');
@@ -544,7 +556,6 @@ test.describe('user-initiated worktree create', () => {
     expect(cleanup.y).toBeGreaterThan(attach.y);
     await editor.getByLabel('Fast-forward merge').check();
     await expect(editor.getByLabel('Target branch')).toBeVisible();
-    const progress = panel.locator('.delegation-progress strong');
     const branch = toggle.locator('strong');
     const aligned = async () => expect(Math.abs((await progress.boundingBox())!.x - (await branch.boundingBox())!.x)).toBeLessThan(1);
     await aligned();
@@ -594,6 +605,9 @@ test.describe('user-initiated worktree create', () => {
     expect(narrow[1].y).toBeGreaterThan(narrow[0].y);
     await aligned();
     expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(await panel.locator('.autopilot-worker-title').evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+    await expect(panel.getByRole('button', { name: 'Intervene', exact: true })).toBeInViewport();
+    await expect(panel.getByRole('button', { name: 'Stop delegation for ' + branchName })).toBeInViewport();
     await panel.screenshot({ path: testInfo.outputPath('narrow-panel.png') });
     await resume.hover();
     await expect(header.getByRole('tooltip', { name: 'Resume reports' })).toBeVisible();
@@ -620,19 +634,19 @@ test.describe('user-initiated worktree create', () => {
       await settings.locator('.project-edit-footer .conn-btn-next').click();
       await expect(settings).not.toBeVisible();
       await openAgentTab(page);
-      await page.evaluate(() => {
+      await page.evaluate(dialogSelector => {
         let openings = 0;
         const observer = new MutationObserver(records => {
           for (const record of records) {
             for (const node of record.addedNodes) {
-              if (node instanceof Element && (node.matches('.worktree-dialog') || node.querySelector('.worktree-dialog'))) openings++;
+              if (node instanceof Element && (node.matches(dialogSelector) || node.querySelector(dialogSelector))) openings++;
             }
           }
           document.body.dataset.worktreeDialogOpenings = String(openings);
         });
         document.body.dataset.worktreeDialogOpenings = '0';
         observer.observe(document.body, { childList: true, subtree: true });
-      });
+      }, NEW_WORKTREE_DIALOG);
       const openings = (count: number) => expect(page.locator('body')).toHaveAttribute('data-worktree-dialog-openings', String(count));
       const tasks = () => page.evaluate(async () => (await window.shelfApi.autopilot.current()).tasks);
       const assignments = () => page.evaluate(async () => (await window.shelfApi.delegation.current()).filter(entry => entry.delivery).length);
@@ -650,7 +664,7 @@ test.describe('user-initiated worktree create', () => {
         return JSON.parse(reply.slice(reply.indexOf('{')));
       };
       expect(await call('autopilot.list', {})).toMatchObject({ ok: true, data: { projectAutoCreate: authorized, tasks: [] } });
-      const dialog = page.locator('.worktree-dialog');
+      const dialog = page.locator(NEW_WORKTREE_DIALOG);
       const cancel = () => dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
       const propose = async (branch: string, note = 'demo.md') => {
         await sendAgentPrompt(page, `worktree_create:${branch} ${note} ${CLAUDE_PROVIDER}`);
@@ -719,7 +733,7 @@ test.describe('user-initiated worktree create', () => {
     await expect(settings).not.toBeVisible();
     await openAgentTab(page);
     await sendAgentPrompt(page, `worktree_create:feature/pilot demo.md ${CLAUDE_PROVIDER}`);
-    const dialog = page.locator('.worktree-dialog');
+    const dialog = page.locator(NEW_WORKTREE_DIALOG);
     await dialog.getByText('Autopilot task and permissions').click();
     await dialog.getByLabel('Task goal').fill('Ship two fixes');
     await expect(dialog.getByLabel('Create additional worktrees')).toHaveCount(0);
@@ -727,7 +741,7 @@ test.describe('user-initiated worktree create', () => {
     await dialog.getByRole('button', { name: 'Create', exact: true }).click();
     await expect(dialog).not.toBeVisible({ timeout: 30_000 });
     const panel = page.locator('.autopilot-panel:visible');
-    await expect(panel.locator('.autopilot-worker-toggle')).toContainText('feature/pilot');
+    await expect(panel.locator('.autopilot-worker-title')).toContainText('feature/pilot');
     const [task] = await page.evaluate(async () => (await window.shelfApi.autopilot.current()).tasks);
     const call = async (op: string, args: Record<string, unknown>, expected: string) => {
       await sendAgentPrompt(page, 'apptool:autopilot.' + op + ':' + JSON.stringify({ taskId: task.id, ...args }));
@@ -796,7 +810,7 @@ test.describe('user-initiated worktree create', () => {
   test('restart retains a task and opens its original parent only after manual resume', async () => {
     await openAgentTab(page);
     await sendAgentPrompt(page, `worktree_create:feature/resume demo.md ${CLAUDE_PROVIDER}`);
-    const dialog = page.locator('.worktree-dialog');
+    const dialog = page.locator(NEW_WORKTREE_DIALOG);
     await expect(dialog.getByRole('checkbox', { name: /Autopilot/ })).toBeChecked();
     await dialog.getByRole('button', { name: 'Create', exact: true }).click();
     await expect(dialog).not.toBeVisible({ timeout: 30_000 });
@@ -962,7 +976,7 @@ test.describe('user-initiated worktree create', () => {
   test('delegated prefs are confirmed only after child sign-in, then the first task is sent once', async () => {
     await openAgentTab(page);
     await sendAgentPrompt(page, `worktree_create:feature/confirmed-login demo.md ${COPILOT_PROVIDER}`);
-    const dialog = page.locator('.worktree-dialog');
+    const dialog = page.locator(NEW_WORKTREE_DIALOG);
     await expect(dialog.getByRole('checkbox', { name: /Autopilot/ })).toBeChecked();
     await dialog.getByRole('button', { name: 'Create', exact: true }).click();
     const worker = page.locator('.autopilot-worker', { hasText: 'confirmed-login' });
@@ -988,24 +1002,25 @@ test.describe('user-initiated worktree create', () => {
     await openAgentTab(page);
     const parent = await page.evaluate(async () => (await window.shelfApi.project.getAll())[0].agentViews);
     await sendAgentPrompt(page, `worktree_create:feature/worker-default demo.md ${CLAUDE_PROVIDER}`);
-    const dialog = page.locator('.worktree-dialog');
+    const dialog = page.locator(NEW_WORKTREE_DIALOG);
     await expect(dialog.getByLabel('Model', { exact: true })).toHaveValue('inherit');
     await dialog.getByRole('button', { name: 'Create', exact: true }).click();
     await expect.poll(() => page.evaluate(async () => {
       const child = (await window.shelfApi.project.getAll()).find(p => p.worktreeBranch === 'feature/worker-default');
       return child && Object.values(child.agentViews)[0].prefs;
     })).toMatchObject({ model: FAKE_WORKTREE_MODEL.PRO, effort: 'max' });
+    await expect(page.locator('.agent-view:visible .autopilot-worker-title')).toContainText('(' + FAKE_WORKTREE_MODEL.PRO + ')');
     expect(await page.evaluate(async () => (await window.shelfApi.project.getAll())[0].agentViews)).toEqual(parent);
   });
 
   test('a retired worker preference initializes with provider defaults and reports fallback to the parent', async () => {
     await openAgentTab(page);
     await sendAgentPrompt(page, `worktree_create:feature/retired demo.md ${CLAUDE_PROVIDER}`);
-    const dialog = page.locator('.worktree-dialog');
+    const dialog = page.locator(NEW_WORKTREE_DIALOG);
     await dialog.getByLabel('Effort', { exact: true }).selectOption({ label: 'high' });
     await dialog.getByRole('button', { name: 'Create', exact: true }).click();
     await expect(dialog).not.toBeVisible({ timeout: 30_000 });
-    await expect(page.locator('.autopilot-worker-toggle')).toContainText('feature/retired');
+    await expect(page.locator('.autopilot-worker-title')).toContainText('feature/retired');
     await expect.poll(() => page.evaluate(async () => {
       const child = (await window.shelfApi.project.getAll()).find(p => p.worktreeBranch === 'feature/retired');
       return child && Object.values(child.agentViews)[0];
@@ -1017,7 +1032,7 @@ test.describe('user-initiated worktree create', () => {
   test('a retired worker preference keeps an explicit effort rejected by the default child model pending for recovery', async () => {
     await openAgentTab(page);
     await sendAgentPrompt(page, `worktree_create:feature/retired demo.md ${CLAUDE_PROVIDER}`);
-    const dialog = page.locator('.worktree-dialog');
+    const dialog = page.locator(NEW_WORKTREE_DIALOG);
     await dialog.getByLabel('Effort', { exact: true }).selectOption({ label: 'max' });
     await dialog.getByRole('button', { name: 'Create', exact: true }).click();
     const worker = page.locator('.autopilot-worker', { hasText: 'feature/retired' });
@@ -1032,7 +1047,7 @@ test.describe('user-initiated worktree create', () => {
   test('delegated initialization retry keeps the worker, deduplicates its report and resumes its first task', async () => {
     await openAgentTab(page);
     await sendAgentPrompt(page, `worktree_create:feature/recover-worker demo.md ${CLAUDE_PROVIDER}`);
-    const dialog = page.locator('.worktree-dialog');
+    const dialog = page.locator(NEW_WORKTREE_DIALOG);
     await dialog.getByLabel('Model', { exact: true }).selectOption({ label: FAKE_WORKTREE_MODEL.REJECTED });
     await dialog.getByRole('button', { name: 'Create', exact: true }).click();
     const relation = () => page.evaluate(async () => (await window.shelfApi.delegation.current())[0]);
@@ -1067,7 +1082,7 @@ test.describe('user-initiated worktree create', () => {
   test('Autopilot rejects stacked work and interrupts only the specified assignment', async () => {
     await openAgentTab(page);
     await sendAgentPrompt(page, `worktree_create:feature/interrupt demo.md ${CLAUDE_PROVIDER}`);
-    const dialog = page.locator('.worktree-dialog').filter({ has: page.getByText('New Worktree', { exact: true }) });
+    const dialog = page.locator(NEW_WORKTREE_DIALOG);
     await dialog.getByRole('button', { name: 'Create', exact: true }).click();
     await expect(dialog).not.toBeVisible({ timeout: 30_000 });
     const card = page.locator('.autopilot-worker:visible');
@@ -1090,12 +1105,11 @@ test.describe('user-initiated worktree create', () => {
     fs.writeFileSync(draft, 'partial edit');
     expect(await call('send', { content: 'This should never reach the child' })).toMatchObject({ ok: false, error: 'busy' });
     await expect(card.locator('.autopilot-worker-status')).toHaveText(/Running/);
-    await card.locator('.autopilot-worker-toggle').click();
+    await expect(card.locator('.autopilot-worker-toggle')).toHaveCount(0);
     await card.getByRole('button', { name: 'Intervene' }).click();
     await expect(page.locator('.sidebar-item.active')).toContainText('feature/interrupt');
     await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click();
     expect(await call('cancel_work', { workId: first })).toMatchObject({ ok: false, error: expect.stringContaining('intervention') });
-    if (await card.locator('.autopilot-worker-toggle').getAttribute('aria-expanded') === 'false') await card.locator('.autopilot-worker-toggle').click();
     await card.getByRole('button', { name: 'End intervention' }).click();
     expect(await call('cancel_work', { workId: first })).toMatchObject({ ok: true, data: { status: 'interrupt_requested' } });
     await expect.poll(async () => (await call('status')).data[0].execution).toBe('idle');
@@ -1131,7 +1145,7 @@ test.describe('user-initiated worktree create', () => {
     await openAgentTab(page);
     async function create(branch: string, note: string) {
       await sendAgentPrompt(page, `worktree_create:${branch} ${note} ${CLAUDE_PROVIDER}`);
-      const dialog = page.locator('.worktree-dialog');
+      const dialog = page.locator(NEW_WORKTREE_DIALOG);
       await expect(dialog.getByRole('checkbox', { name: /Autopilot/ })).toBeChecked();
       await dialog.locator('.conn-btn-next').click();
       await expect(dialog).not.toBeVisible({ timeout: 30_000 });
@@ -1169,6 +1183,7 @@ test.describe('user-initiated worktree create', () => {
     await expect(b).toContainText('Ready for review: next.md');
     await b.getByRole('button', { name: 'Send this report' }).click();
     await expect(b.getByRole('button', { name: 'Send this report' })).toHaveCount(0);
+    await expect(b.locator('.autopilot-worker-toggle')).toHaveCount(0);
     await expect(a).toContainText('Ready for review: demo.md');
     await page.getByRole('button', { name: 'Resume reports' }).click();
     await expect(a).toContainText('Revision verified');
@@ -1206,7 +1221,7 @@ test.describe('user-initiated worktree create', () => {
     await otherProject.click();
     await expect(otherProject).toHaveClass(/active/);
 
-    const dialog = page.locator('.worktree-dialog');
+    const dialog = page.locator(NEW_WORKTREE_DIALOG);
     await expect(dialog).toBeVisible({ timeout: 8_000 });
     await expect(baseProject).toHaveClass(/active/);
     await expect(dialog.locator('.project-requester')).toHaveText('Requested by: WT Base');

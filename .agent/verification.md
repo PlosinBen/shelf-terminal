@@ -40,7 +40,7 @@ title: Shelf — 驗證能力與執行入口
 `npm run test:e2e -- e2e/agent-init-gate.spec.ts` 在 Electron 中終止測試 app 的本機 dispatcher，透過實際 health 事件觀察原 pane 的重連提示、焦點、游標及帶附件草稿。測試延遲 fake provider 的 capability probe，確認斷線及重連期間沒有 send IPC，恢復後手動送出一次。此 spec 也驗證首次初始化的 status 與輸入鎖定，以及初始化失敗的重試行為。
 
 
-delegation.test.ts 將 server send queue 的 snapshot 接到 main 的 running 投影，驗證兩個 execution 計數皆為零但仍有 queued 訊息時，經過 20 秒報告仍暫緩；移除訊息後須再等完整 10 秒。Autopilot 報告的連續 idle 計時、手動暫停優先序與關閉清理見 delegation.test.ts。agent-delegation.spec.ts 涵蓋主程序自動恢復與面板操作；worktree-manual-create.spec.ts 涵蓋寬窄面板與指定報告送達。
+delegation.test.ts 將 server send queue 的 snapshot 接到 main 的 running 投影，驗證兩個 execution 計數皆為零但仍有 queued 訊息時，經過 20 秒報告仍暫緩；移除訊息後須再等完整 10 秒。Autopilot 報告的連續 idle 計時、手動暫停優先序與關閉清理見 delegation.test.ts。agent-delegation.spec.ts 涵蓋主程序自動恢復與面板操作，也透過 fake provider 的 capabilities 更新驗證收合中的 parent 標題顯示已確認的 child model。worktree-manual-create.spec.ts 涵蓋無詳情時直接介入、長分支名稱在窄版截斷、指定報告送達及最後一份詳情消失時移除展開按鈕。
 
 Agent composer 的 Electron 行為由 `e2e/agent-flows.spec.ts` 覆蓋，包括 Send／Stop 滑鼠及鍵盤操作、Enter 排隊、Shift+Enter 換行、保留草稿、訊息列表焦點、split／隱藏 pane 隔離、重複 Escape，以及選單、對話框與預覽的 Escape 優先序。`e2e/agent-init-gate.spec.ts` 另驗證初始化期間訊息列表的 Esc 不會進入停止手勢、斷線及重連期間 Send 停用、恢復後只有附件即可啟用 Send，以及從按鈕送出保留的草稿和附件。
 
