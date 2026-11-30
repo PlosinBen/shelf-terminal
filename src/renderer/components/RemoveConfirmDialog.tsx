@@ -1,8 +1,9 @@
 import { projectRemovalTargets } from '@shared/projects';
 import { isWorktreeUnavailable } from '@shared/worktree';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useStore } from '../store';
 import { on, emit, Events } from '../events';
+import { dismissOnBackdrop } from '../utils/renderer-overlay';
 
 interface PendingRemove {
   projectId: string;
@@ -17,7 +18,6 @@ export function RemoveConfirmDialog() {
   const { projects } = useStore();
   const [pending, setPending] = useState<PendingRemove | null>(null);
   const [cleanWorktree, setCleanWorktree] = useState(true);
-  const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const off = on(CONFIRM_REMOVE_EVENT, (projectId: string) => {
@@ -74,8 +74,8 @@ export function RemoveConfirmDialog() {
     : pending.projectName;
 
   return (
-    <div className="settings-overlay" onClick={() => setPending(null)}>
-      <div className="worktree-dialog" ref={dialogRef} onClick={(e) => e.stopPropagation()}>
+    <div className="settings-overlay" onMouseDown={e => dismissOnBackdrop(e, () => setPending(null))}>
+      <div className="worktree-dialog">
         <div className="settings-header">
           <span>Remove Project</span>
           <button className="settings-close" onClick={() => setPending(null)}>×</button>

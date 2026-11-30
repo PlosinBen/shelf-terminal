@@ -1,4 +1,4 @@
-import { test, expect, openAgentTab, sendAgentPrompt } from './helpers';
+import { test, expect, openAgentTab, selectTheme, sendAgentPrompt } from './helpers';
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 
@@ -16,12 +16,14 @@ async function setupProject(page: import('@playwright/test').Page) {
 // Wire-level UI coverage using the fake provider; actual bootstrap failure and
 // provider config omission are covered by backend integration/unit tests.
 test('Shelf failure stays visible while conversation, clear and auth remain usable', async ({ shelfApp: { page } }) => {
+  await selectTheme(page, 'saffron');
   await setupProject(page);
   await openAgentTab(page);
   const banner = page.locator('.agent-shelf-mcp-banner:visible');
   await expect(banner).toHaveCount(0);
   await sendAgentPrompt(page, 'shelf_mcp:authorization|text:conversation still works');
   await expect(banner).toContainText('Authorization failed');
+  await expect.soft(banner).toHaveCSS('color', 'rgb(98, 64, 0)');
   await expect(banner).toContainText('This Agent remains usable');
   await expect(banner.locator('button')).toHaveCount(0);
   await expect(page.locator('.agent-msg:visible').last()).toContainText('conversation still works');

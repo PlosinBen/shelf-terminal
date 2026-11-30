@@ -99,6 +99,7 @@ const catppuccinLatte: ShelfTheme = {
 const dracula: ShelfTheme = {
   name: 'dracula',
   label: 'Dracula',
+  semantic: { error: '#ffa1a1' },
   terminal: {
     background: '#282a36',
     foreground: '#f8f8f2',
@@ -136,6 +137,7 @@ const dracula: ShelfTheme = {
 const nord: ShelfTheme = {
   name: 'nord',
   label: 'Nord',
+  semantic: { error: '#f0a0a8' },
   terminal: {
     background: '#2e3440',
     foreground: '#d8dee9',

@@ -131,7 +131,13 @@ Chromium 在視窗切回時保留聚焦元素與游標位置，涵蓋 Notes、Ag
 
 面板關閉的 Terminal 聚焦流程會主動聚焦第一個符合 selector 的 Terminal。視窗回焦時呼叫這個流程可能搶走其他輸入元件或相鄰 split pane 的焦點。長期註冊的 focus listener 須在事件發生時讀取 store，才能反映掛載後切換的 Project 與 tab。
 
-## keybindings-shell#11 — Terminal 搜尋的選取隨作用中分頁更新 · [Gotcha]
+## keybindings-shell#11 — 對話框關閉手勢與遮罩層級 · [Decision]
+
+已有遮罩關閉入口的編輯器、確認窗與 picker，以直接按在遮罩上的滑鼠事件觸發關閉。從內容區拖到遮罩放開會保留對話框與草稿。Settings 透過 Cancel、關閉按鈕或 Escape 取消。Settings、Folder Picker、Command Picker 與 Quick Note 的遮罩層級高於背景右鍵選單。
+
+Project Edit 的 Escape 先關閉內層色盤，表單草稿可繼續編輯。Worktree Create 在對話框內沿用 Escape 取消，建立中由既有 in-flight guard 擋住。Finish／Abandon 確認窗開啟時取得鍵盤焦點，閒置時 Escape 取消，執行中保留確認窗。確認窗仍擁有焦點時，離開會將焦點交還給原本的元素。
+
+## keybindings-shell#12 — Terminal 搜尋的選取隨作用中分頁更新 · [Gotcha]
 
 **Symptom**：切換 Terminal 分頁後，搜尋欄保留原關鍵字，目的分頁卻沒有高亮。用搜尋快捷鍵關閉時，舊的搜尋選取也可能留在 Terminal。
 

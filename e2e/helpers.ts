@@ -4,6 +4,15 @@ import fs from 'fs';
 import os from 'os';
 import { FAKE_TEST_ENV } from '../agent-server/providers/fake/test-env';
 
+export async function selectTheme(page: Page, theme: string) {
+  await stubLocalFonts(page);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const settings = page.locator('.settings-panel');
+  await settings.getByRole('combobox', { name: 'Theme' }).selectOption(theme);
+  await settings.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(settings).toBeHidden();
+}
+
 function createTempUserDataDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-e2e-'));
 }

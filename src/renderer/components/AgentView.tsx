@@ -125,15 +125,15 @@ export function AgentView({ tabId, sessionId, cwd, connection, provider, project
   return (
     <div className="agent-view" ref={rootRef} {...linkSourceAttributes(projectId, tabId)}>
       <ShelfMcpBanner tabId={tabId} />
-      {!authRequired && (
-        <>
-          <MessageList tabId={tabId} visible={visible} />
+      {!authRequired && <MessageList tabId={tabId} visible={visible} />}
+      <div className="agent-bottom-panels">
+        {!authRequired && <>
           <DecisionPanel tabId={tabId} />
           <PlanPanel tabId={tabId} />
           <BackgroundTasksPanel tabId={tabId} />
-        </>
-      )}
-      <DelegationPanel tabId={tabId} projectId={projectId} sessionId={sessionId} />
+        </>}
+        <DelegationPanel tabId={tabId} projectId={projectId} sessionId={sessionId} />
+      </div>
       {(!authRequired || connectionBlocked) && <ConnectionOverlay tabId={tabId} onRetry={handleRetryInit} />}
       {authRequired && <AuthPane tabId={tabId} connectionBlocked={connectionBlocked} />}
       <InputZone

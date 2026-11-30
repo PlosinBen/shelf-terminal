@@ -25,6 +25,8 @@ title: Shelf — 驗證能力與執行入口
 
 ## 能力與入口
 
+主題對比回歸以 Electron 實際操作後的 computed style 為準。`e2e/mcp.spec.ts` 驗證 Catppuccin Mocha、Dracula、Nord、Catppuccin Latte 和 Saffron 的表單錯誤色。`e2e/worktree-reconciliation.spec.ts` 在 Catppuccin Mocha、Catppuccin Latte 和 Saffron 核對無效資料夾的背景、訊息與路徑顏色，也驗證遺失 checkout 的遮罩與復原流程。淺色主題下的連線錯誤、環境變數驗證、Shelf MCP 警告、Web 錯誤、備份狀態及下載完成提示分別由 `e2e/folder-picker-connection.spec.ts`、`e2e/project-env.spec.ts`、`e2e/shelf-mcp-availability.spec.ts`、`e2e/web-tab.spec.ts`、`e2e/config-backup.spec.ts` 及 `e2e/features.spec.ts` 核對。下載完成案例透過 IPC 注入既有狀態。
+
 `npm run test:e2e -- e2e/project-creation.spec.ts` 在 Electron 以暫存目錄驗證 Folder Browser。滑鼠流程涵蓋雙擊進入子資料夾、Up 前往父資料夾、Back 回到連線步驟、選取目前目錄及取消。鍵盤流程涵蓋搜尋跳選、方向鍵、Enter、平台對應的確認提示、Esc 與 Tab 焦點循環。測試以儲存的專案路徑區分滑鼠選取目前目錄與快捷鍵選取反白項目。
 
 `npm run test:e2e -- e2e/folder-picker-connection.spec.ts` 在 Electron 從側欄開啟 Folder Picker，以 main IPC fixture 驗證滑鼠／Enter 欄位提示、SSH 認證重試、Docker 重新整理和 WSL 選擇後進入 Folder Browser。WSL fixture 在非 Windows 主機也提供 WSL 選項，控制清單的延遲、空值、拒絕、成功與過時回覆，並驗證 Back 保留選擇。Windows 的 `wsl.exe` 探測、實際發行版清單及檔案瀏覽仍需在有 WSL 的 Windows 主機上驗證。
@@ -157,6 +159,8 @@ Claude 結構化檔案結果可用 `npm run test:unit -- agent-server/providers/
 ### Codex 與共用 renderer plan 診斷
 
 Command execution 狀態另由 `codex-command` warning 記錄未知／矛盾的原始 status 與 exitCode（含 itemId）；renderer 的 `agent-execution` debugLog 記錄保留舊結果或 idle 缺最終結果的 msgId/context。main／builder／history 對 malformed execution metadata 留警告並顯示 unknown。`e2e/agent-flows.spec.ts --grep 'command result reading'` 透過 IPC 注入驗證狀態、完整輸出、複製與 history reload；它不證明真實 provider 會發出 interrupted，provider 來源能力需另看 adapter unit 與 pinned 契約。
+
+`e2e/agent-flows.spec.ts` 在 Electron 檢查行內程式碼複製鈕、一般回覆與 Markdown 卡片的剪貼簿內容、大 Markdown／diff 卡片的預覽與完整閱讀切換，以及窄 pane 的 diff 欄位水平捲動。另透過 fake provider 保持一回合執行中，核對排隊的純圖片和純檔案各有內容。短 pane 案例使用長 Plan 及多個背景工作檢查訊息區高度和 composer 可見性。
 
 Debug level 的 `codex-plan` tag 記錄 `turn/plan/updated` 的 `received`、`output`、`rejected` 或 `dropped: no output sink`，帶 threadId、turnId、entryCount；成功輸出另帶 contentLength。Malformed snapshot 另有 `codex-app-server` warning。內容長度 0 表示清空；這些紀錄不包含待辦文字。`output` 表示已呼叫 provider 輸出接收端，不代表 UI 已顯示。
 

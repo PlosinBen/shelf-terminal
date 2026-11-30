@@ -281,6 +281,30 @@ test.describe('Notes panel', () => {
     await expect(page.locator('.quick-note-textarea')).toBeFocused();
   });
 
+  test('Quick Note covers the project menu and keeps a draft dragged onto the backdrop', async () => {
+    await page.locator('.sidebar-item').first().click({ button: 'right' });
+    const menu = page.locator('.context-menu');
+    await expect(menu).toBeVisible();
+    await page.keyboard.press(`${modifier}+n`);
+    const textarea = page.locator('.quick-note-textarea');
+    await expect(textarea).toBeFocused();
+    expect(await menu.evaluate(element => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return Boolean(document.elementFromPoint(x + width / 2, y + height / 2)?.closest('.quick-note-overlay'));
+    })).toBe(true);
+
+    await textarea.fill('keep this draft');
+    const bounds = (await textarea.boundingBox())!;
+    await page.mouse.move(bounds.x + 20, bounds.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(2, 2, { steps: 5 });
+    await page.mouse.up();
+    await expect(textarea).toHaveValue('keep this draft');
+    await page.mouse.click(2, 2);
+    await expect(textarea).toBeHidden();
+    expect(await persistedNotes(page)).toEqual([]);
+  });
+
   test('Esc cancels quick note without creating a file', async () => {
     await page.keyboard.press(`${modifier}+n`);
     const textarea = page.locator('.quick-note-textarea');
