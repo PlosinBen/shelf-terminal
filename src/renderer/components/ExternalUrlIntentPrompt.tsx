@@ -42,6 +42,7 @@ export function ExternalUrlIntentPrompt() {
           { value: 'cancel', label: 'Cancel', kind: 'deny' },
         ]}
         cancellable
+        ignoreRepeatedEnter
         initialSelected={0}
         onSelect={(value) => decide(value as ExternalUrlIntentDecision)}
         onCancel={() => decide('cancel')}

@@ -3,6 +3,7 @@ import type { ElectronApplication } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { LINK_OPEN } from '../src/shared/link-open-intent';
+import { IPC } from '../src/shared/ipc-channels';
 
 test.use({ homeProjectDirectories: false });
 
@@ -11,6 +12,13 @@ type IntentInput = {
   reason: string;
   source: { kind: 'app-window' };
 };
+
+type ResolveProbe = {
+  submissions: { requestId: string; decision: string }[];
+  release?: () => void;
+};
+
+type ResolveProbeGlobal = typeof globalThis & { externalUrlResolveProbe: ResolveProbe };
 
 async function requestIntent(app: ElectronApplication, input: IntentInput) {
   await app.evaluate((_electron: unknown, value: IntentInput) => {
@@ -25,6 +33,104 @@ async function requestIntent(app: ElectronApplication, input: IntentInput) {
     });
   }, input);
 }
+
+for (const firstDecision of ['open', 'copy', 'cancel'] as const) {
+  test(`held keys cannot confirm the next external URL after ${firstDecision}`, async ({ shelfApp: { app, page } }) => {
+    await app.evaluate(({ ipcMain, shell }, channel) => {
+      shell.openExternal = async () => {};
+      const handlers = (ipcMain as any)._invokeHandlers;
+      const original = handlers.get(channel);
+      const probe: ResolveProbe = { submissions: [] };
+      (globalThis as ResolveProbeGlobal).externalUrlResolveProbe = probe;
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, async (event, payload) => {
+        probe.submissions.push(payload);
+        if (probe.submissions.length === 1) {
+          await new Promise<void>(resolve => { probe.release = resolve; });
+        }
+        return original(event, payload);
+      });
+    }, IPC.EXTERNAL_URL_INTENT_RESOLVE);
+    const submissions = () => app.evaluate(() =>
+      (globalThis as ResolveProbeGlobal).externalUrlResolveProbe.submissions);
+    const firstUrl = 'https://first.example.invalid/';
+    const nextUrl = 'https://next.example.invalid/';
+    await requestIntent(app, { url: firstUrl, reason: 'First in queue', source: { kind: 'app-window' } });
+    await requestIntent(app, { url: nextUrl, reason: 'Next in queue', source: { kind: 'app-window' } });
+
+    const popup = page.locator('.external-url-intent-overlay');
+    const url = popup.locator('.external-url-intent-url');
+    const copy = popup.locator('.agent-perm-option', { hasText: 'Copy URL' });
+    await expect(url).toHaveText(firstUrl);
+    const initialFocus = await page.evaluateHandle(() => document.activeElement);
+    const clickPoint = (await copy.boundingBox())!;
+    if (firstDecision === 'open') await page.keyboard.press('ArrowDown');
+    if (firstDecision === 'cancel') {
+      await popup.locator('.agent-perm-option', { hasText: 'Cancel' }).click();
+    }
+
+    await page.keyboard.down('Enter');
+    await page.keyboard.down('Space');
+    try {
+      await expect(popup).toHaveClass(/is-resolving/);
+      await expect.poll(async () => (await submissions()).map(entry => entry.decision)).toEqual([firstDecision]);
+      await page.keyboard.down('Enter');
+      await page.keyboard.down('Space');
+      await page.mouse.click(clickPoint.x + clickPoint.width / 2, clickPoint.y + clickPoint.height / 2);
+      await expect(url).toHaveText(firstUrl);
+      expect(await submissions()).toHaveLength(1);
+      await app.evaluate(() => (globalThis as ResolveProbeGlobal).externalUrlResolveProbe.release!());
+      await expect(url).toHaveText(nextUrl);
+      await expect(copy).toHaveClass(/selected/);
+      expect(await initialFocus.evaluate(element => element === document.activeElement)).toBe(true);
+      await page.keyboard.down('Space');
+      await page.keyboard.down('Enter');
+    } finally {
+      await page.keyboard.up('Space');
+      await page.keyboard.up('Enter');
+      await initialFocus.dispose();
+    }
+    await expect(url).toHaveText(nextUrl);
+    expect(await submissions()).toHaveLength(1);
+    await page.keyboard.press('Enter');
+    await expect(popup).toBeHidden();
+    const resolutions = await submissions();
+    expect(resolutions.map(entry => entry.decision)).toEqual([firstDecision, 'copy']);
+    expect(resolutions[0].requestId).not.toBe(resolutions[1].requestId);
+    expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(nextUrl);
+  });
+}
+
+test('a fresh confirmation retries an external URL after an open error', async ({ shelfApp: { app, page } }) => {
+  await app.evaluate(({ shell }) => {
+    let attempts = 0;
+    shell.openExternal = async () => {
+      if (++attempts === 1) throw new Error('Test default app unavailable');
+    };
+  });
+  const firstUrl = 'https://retry.example.invalid/';
+  const queuedUrl = 'https://queued.example.invalid/';
+  await requestIntent(app, { url: firstUrl, reason: 'Retry this request', source: { kind: 'app-window' } });
+  await requestIntent(app, { url: queuedUrl, reason: 'Wait for the retry', source: { kind: 'app-window' } });
+  const popup = page.locator('.external-url-intent-overlay');
+  const url = popup.locator('.external-url-intent-url');
+  await expect(url).toHaveText(firstUrl);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.down('Enter');
+  try {
+    await expect(popup.locator('.external-url-intent-error')).toContainText('Test default app unavailable');
+    await expect(popup).not.toHaveClass(/is-resolving/);
+    await expect(popup.locator('.agent-perm-option.selected')).toContainText('Open with default app');
+    await page.keyboard.down('Enter');
+  } finally {
+    await page.keyboard.up('Enter');
+  }
+  await expect(url).toHaveText(firstUrl);
+  await page.keyboard.press('Enter');
+  await expect(url).toHaveText(queuedUrl);
+  await page.keyboard.press('Escape');
+  await expect(popup).toBeHidden();
+});
 
 test('external URL popup defaults to copy and supports cancel/open decisions', async ({ shelfApp: { app, page, userDataDir } }) => {
   await app.evaluate(({ shell, clipboard }) => {

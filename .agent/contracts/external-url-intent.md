@@ -69,6 +69,8 @@ main gate --external-url-intent:close({requestId})------> renderer popup
 
 `submit` is available to renderer producers; main-owned producers call the same gate directly. Main queues one active request at a time, fails closed when the renderer is unavailable or the request times out, and alone performs clipboard/default-app effects.
 
+Showing the prompt or advancing the queue leaves renderer focus in place. The prompt handles Enter at window capture, and keyboard confirmation requires a fresh Enter press. Holding Enter across the FIFO handoff or an action error sends no new decision. While a decision is resolving, additional actions for that request send no resolve IPC. An action error leaves the request and its selection available for retry.
+
 ## Cooperative terminal frame
 
 ```text

@@ -58,6 +58,15 @@ async function storedAgentMessages(page: Page): Promise<any[]> {
   });
 }
 
+async function stubLocalFontEnumeration(page: Page) {
+  // Native font enumeration can outlive Settings and stall Electron teardown on macOS.
+  const stub = () => {
+    Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true });
+  };
+  await page.addInitScript(stub);
+  await page.evaluate(stub);
+}
+
 test.describe('agent flows via fake provider', () => {
   test.describe('command result reading', () => {
     test.use({ homeProjectDirectories: false });
@@ -167,6 +176,7 @@ test.describe('agent flows via fake provider', () => {
     });
 
     test('failed output can toggle a compact preview and copy complete received text', async ({ shelfApp: { app, page } }) => {
+      await stubLocalFontEnumeration(page);
       await setupProject(page);
       await app.evaluate(({ ipcMain }, channel) => {
         const original = (ipcMain as any)._invokeHandlers.get(channel);
@@ -1071,6 +1081,7 @@ test.describe('agent flows via fake provider', () => {
 
   test.describe('fold (tool_use)', () => {
     test('message spacing settings save decimals without a maximum and cancel drafts', async ({ shelfApp: { page, userDataDir } }) => {
+      await stubLocalFontEnumeration(page);
       await setupProject(page);
       await openAgentTab(page);
       await sendAgentPrompt(page, 'subagent:spacing settings');
@@ -1670,7 +1681,10 @@ test.describe('agent flows via fake provider', () => {
     test(`Agent decision focus isolates ${kind} from hidden tabs, split panes and its composer`, async ({ shelfApp: { app, page } }) => {
       await setupProject(page);
       await openAgentTab(page);
+      await sendAgentPrompt(page, 'text:[decision preview](mailto:agent@example.invalid)');
       const agent = page.locator('.agent-view');
+      const previewLink = agent.getByText('decision preview', { exact: true });
+      await expect(previewLink).toBeVisible();
       const composer = agent.locator('.agent-textarea');
       const agentTab = page.locator('.tab-bar .tab', { hasText: 'Claude' });
       const panel = agent.locator(kind === 'picker' ? '.picker-panel' : '.agent-permission');
@@ -1752,6 +1766,22 @@ test.describe('agent flows via fake provider', () => {
       await page.keyboard.press('ArrowDown');
       await expect(panel).toBeFocused();
       await expect(cursor).toContainText(kind === 'picker' ? 'B' : 'Allow for session');
+      await previewLink.click();
+      const preview = page.getByRole('dialog', { name: 'Link preview' });
+      await expect(preview.getByRole('button', { name: 'Close' })).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(preview).toBeHidden();
+      await expect(panel).toBeVisible();
+      await expect(cursor).toContainText(kind === 'picker' ? 'B' : 'Allow for session');
+      if (kind === 'picker') await expect(panel.getByRole('button', { name: 'Submit' })).toBeEnabled();
+      expect((await probe()).submissions).toBe(0);
+      const hint = agent.locator('.agent-esc-hint');
+      await expect(hint).toHaveCount(0);
+      await agent.locator('.agent-messages').focus();
+      await page.keyboard.press('Escape');
+      await expect(hint).toBeVisible();
+      await expect(agent.locator('.agent-msg-system', { hasText: 'Stopped by user' })).toHaveCount(0);
+      await panel.focus();
       if (kind === 'picker') await page.keyboard.press('Space');
       await page.keyboard.press('Enter');
       await expect(panel).toHaveCount(0);

@@ -35,6 +35,8 @@ export interface SelectionPanelProps {
   options: SelectionOption[];
   /** If true, Escape cancels (calls onCancel). Default false — permission prompts must be resolved. */
   cancellable?: boolean;
+  /** Require a fresh Enter press to confirm each request in a queued prompt. */
+  ignoreRepeatedEnter?: boolean;
   /** Initial cursor position (default 0). */
   initialSelected?: number;
   /** Hint footer (e.g. "↑↓ select · Enter confirm · Esc cancel"). Auto-generated if not provided. */
@@ -73,6 +75,7 @@ export function SelectionPanel({
   description,
   options,
   cancellable = false,
+  ignoreRepeatedEnter = false,
   scopeToPanel = false,
   autoFocus = false,
   initialSelected = 0,
@@ -106,6 +109,7 @@ export function SelectionPanel({
       const decision = decideSelectionKey(e.key, selected, options.length, cancellable, e.isComposing);
       if (decision.kind === 'ignore') return;
       e.preventDefault();
+      if (decision.kind === 'select' && ignoreRepeatedEnter && e.repeat) return;
       if (decision.kind === 'move') setSelected(decision.index);
       else if (decision.kind === 'cancel') onCancel?.();
       else {
@@ -116,7 +120,7 @@ export function SelectionPanel({
     // Capture phase so we beat xterm / global combo handlers that consume keys.
     window.addEventListener('keydown', handler, true);
     return () => window.removeEventListener('keydown', handler, true);
-  }, [options, selected, cancellable, onSelect, onCancel, scopeToPanel]);
+  }, [options, selected, cancellable, ignoreRepeatedEnter, onSelect, onCancel, scopeToPanel]);
 
   const defaultHint = (
     <>

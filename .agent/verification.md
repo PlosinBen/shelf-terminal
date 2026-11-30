@@ -36,7 +36,9 @@ delegation.test.ts 將 server send queue 的 snapshot 接到 main 的 running �
 
 Agent composer 的 Electron 行為由 `e2e/agent-flows.spec.ts` 覆蓋，包括 Send／Stop 滑鼠及鍵盤操作、Enter 排隊、Shift+Enter 換行、保留草稿、訊息列表焦點、split／隱藏 pane 隔離、重複 Escape，以及選單、對話框與預覽的 Escape 優先序。`e2e/agent-init-gate.spec.ts` 另驗證初始化期間訊息列表的 Esc 不會進入停止手勢、斷線及重連期間 Send 停用、恢復後只有附件即可啟用 Send，以及從按鈕送出保留的草稿和附件。
 
-`e2e/agent-flows.spec.ts` 使用 fake provider 驗證核准與 picker 到達時保留終端焦點，隱藏分頁與相鄰 split 的 Enter 送到前景 PTY IPC，同 pane composer 的 Enter 則排隊。測試核對這些按鍵期間的決策 IPC 次數與待處理問詢，並驗證 Tab／滑鼠聚焦後可操作原問詢。該 spec 與 `e2e/agent-picker.spec.ts` 在 Electron renderer 派發帶 `isComposing` 的事件，驗證 IME 按鍵防護。
+`e2e/agent-flows.spec.ts` 使用 fake provider 驗證核准與 picker 到達時保留終端焦點，隱藏分頁與相鄰 split 的 Enter 送到前景 PTY IPC，同 pane composer 的 Enter 則排隊。測試核對這些按鍵期間的決策 IPC 次數與待處理問詢，並驗證 Tab／滑鼠聚焦後可操作原問詢。詢問待決時，Escape 關閉 LinkPreview 後保留選擇、產生零次 resolve IPC，回到訊息列表的第一次 Escape 開始新的 Stop 手勢。該 spec 與 `e2e/agent-picker.spec.ts` 在 Electron renderer 派發帶 `isComposing` 的事件，驗證 IME 按鍵防護。
+
+`e2e/external-url-intent.spec.ts` 延遲既有 resolve IPC handler，逐一驗證 Open、Copy、Cancel 待完成時的重複 Enter／Space 與點擊只送出一次 resolve。測試按住鍵跨越 FIFO 換筆、核對焦點與預設選擇，並驗證 Open 失敗後須重新按 Enter 才會重試。
 
 `npm run test:e2e -- e2e/agent-tab-provider-icons.spec.ts` 使用 fake backend，驗證 Copilot/Codex/Antigravity 的不同本地 SVG mask 可解碼且 path 符合各 provider 素材、Claude 普通文字 C、internal provider fallback、tab 提示、同名與改名後的 canonical 身分、重連、拖曳、關閉、靜音及 Terminal/Web 不新增 icon。深淺主題與正常／窄版 tab bar 截圖保存在 test output；不驗證真實 provider 連線或推定商標使用許可。`AgentProviderIcon.test.ts` 補充 Claude 文字與缺失／未知 provider 的裝飾性 fallback。
 
@@ -194,7 +196,7 @@ Debug tag `copilot-completion` 依序觀察原始 ACP tool identity、gate obser
 
 空 task 退休由 task store unit 覆蓋 v1/v2 重啟、權限與 release 紀錄保留、多 worker、重複通知及保存失敗；runtime unit 覆蓋 close 回呼重入與部分失敗。`e2e/worktree-manual-create.spec.ts` 使用隔離 Git repo 與 fake provider，驗證完整 close 最後 worker 後持久化與重啟不再提示接續，以及歷史空 task 清除後有效 task 仍可手動 resume。這些測試不會修改真人應用的持久化資料。
 
-`project-edit-layout.spec.ts` 的 shared Settings 案例、`worktree-manual-create.spec.ts` 的 independent startup settings 案例與 `agent-tab-provider-icons.spec.ts` 的主題切換將 `queryLocalFonts` 固定為空清單；這些案例驗證版面／啟動設定，不驗證原生字型枚舉。macOS CoreText 枚舉可能在關閉 Settings 後繼續執行並延遲 Electron teardown，須將該主機依賴與這些案例隔離；字型功能仍需自己的原生驗證。
+`project-edit-layout.spec.ts` 的 shared Settings、`worktree-manual-create.spec.ts` 的 independent startup settings、`agent-tab-provider-icons.spec.ts` 的主題切換，以及 `agent-flows.spec.ts` 的命令輸出和訊息間距 Settings 案例將 `queryLocalFonts` 固定為空清單。macOS CoreText 枚舉可能在關閉 Settings 後繼續執行並延遲 Electron teardown。這些案例透過 fixture 隔離主機依賴，原生字型枚舉另行驗證。
 
 同一個 child 的派工上限以 `src/main/agent/delegation.test.ts` 驗證，涵蓋同時派工、回執不明及另一個 child 仍可接案。`agent-server/send-queue.test.ts` 驗證中止只作用於指定訊息、保留其他輸入，以及 provider 未確認中止時的逾時處理。三個 provider 的單元測試覆蓋各自的原生中止路徑。worktree Create 的 E2E 從 parent 查出首次派工的 work ID，驗證使用者介入時拒絕中止、恢復後可中止與續派，並確認晚到的舊 ID 不影響新工作。
 
