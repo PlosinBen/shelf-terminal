@@ -34,7 +34,7 @@ export default defineConfig({
     {
       name: 'ssh',
       testDir: './e2e/connector',
-      testMatch: 'ssh.spec.ts',
+      testMatch: ['ssh.spec.ts', 'folder-picker-ssh.spec.ts'],
     },
     {
       name: 'agent-deploy',

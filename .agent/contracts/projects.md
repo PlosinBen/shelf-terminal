@@ -203,6 +203,11 @@ are not held by that renderer queue. Main remains the authority for latest-base 
 
 Folder Picker emits `OPEN_EXISTING_PROJECT` for the first effective-target match in current reconciled order and otherwise emits `ADD_PROJECT`. The open-existing handler validates the id, activates the project, and emits `CONNECT_PROJECT` only when `tabs.length === 0`. `ADD_PROJECT` and its optional `onSettled` result contract remain creation-only and unchanged.
 
+When SSH password authentication fails in the Folder Picker, the picker returns to
+the SSH form with the entered values and shows the error beside the fields. Starting
+another attempt or opening a new picker clears the authentication error. Folder
+listing errors appear in the browser step.
+
 Manual Agent creation uses the required-provider `emitNewAgentTab` / `onNewAgentTab` wrappers. The App boundary validates the value against the live registry and refuses missing or invalid input with diagnostic context; it never resolves a provider from project configuration.
 
 ## Runtime tab defaults and Quick Commands

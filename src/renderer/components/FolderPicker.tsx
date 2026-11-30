@@ -20,6 +20,8 @@ export function FolderPicker() {
   const [sshPort, setSshPort] = useState('22');
   const [sshUser, setSshUser] = useState('');
   const [sshPassword, setSshPassword] = useState('');
+  const [sshError, setSshError] = useState<string | null>(null);
+  const pickerSession = useRef(0);
 
   // WSL form state
   const [wslDistro, setWslDistro] = useState('Ubuntu');
@@ -89,6 +91,7 @@ export function FolderPicker() {
   // ── Open handler ──
   useEffect(() => {
     const handler = () => {
+      pickerSession.current += 1;
       setOpen(true);
       setStep('connection');
       setConnection({ type: 'local' });
@@ -96,6 +99,7 @@ export function FolderPicker() {
       setSshPort('22');
       setSshUser('');
       setSshPassword('');
+      setSshError(null);
       setWslDistro('Ubuntu');
       setDockerContainer('');
     };
@@ -113,19 +117,24 @@ export function FolderPicker() {
 
   // ── Proceed from connection step to browse ──
   const proceedToBrowse = async (conn: Connection) => {
+    setSshError(null);
     setConnection(conn);
     connectionRef.current = conn;
     setStep('browse');
 
     // Establish connection if needed (e.g. SSH with password)
     if (conn.type === 'ssh' && conn.password) {
+      const session = pickerSession.current;
       try {
         await window.shelfApi.connector.connect(conn, conn.password);
       } catch {
-        setError('SSH authentication failed');
-        setStep('connection');
+        if (session === pickerSession.current) {
+          setSshError('SSH authentication failed');
+          setStep('connection');
+        }
         return;
       }
+      if (session !== pickerSession.current) return;
     }
 
     let startPath: string | undefined;
@@ -172,7 +181,10 @@ export function FolderPicker() {
     setOpen(false);
   };
 
-  const handleCancel = () => setOpen(false);
+  const handleCancel = () => {
+    pickerSession.current += 1;
+    setOpen(false);
+  };
 
   // ── Keyboard navigation (browse step only) ──
   useEffect(() => {
@@ -272,6 +284,7 @@ export function FolderPicker() {
             sshPort={sshPort}
             sshUser={sshUser}
             sshPassword={sshPassword}
+            sshError={sshError}
             wslDistro={wslDistro}
             onSshHostChange={setSshHost}
             onSshPortChange={setSshPort}
