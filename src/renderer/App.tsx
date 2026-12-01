@@ -1148,7 +1148,7 @@ export function App() {
                 tabIndex={0}
                 ref={focusConnectPrompt}
               >
-                Click or press Enter to connect to <strong>{activeProject.name}</strong>
+                Click or press Enter to connect to <strong>{projectDisplayLabel(activeProject)}</strong>
               </div>
             )
           )}

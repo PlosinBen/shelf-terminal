@@ -49,7 +49,7 @@ function seedProjects(userDataDir: string) {
     {
       ...localProject(PROJECTS.hiddenChild, 'Delta'),
       parentProjectId: PROJECTS.hiddenParent,
-      worktreeBranch: 'feature/disconnected-child',
+      worktreeBranch: null,
       baseBranch: 'main',
     },
     ...['first', 'second'].map((suffix) => ({
@@ -89,6 +89,34 @@ test.describe('sidebar connected-only filter', () => {
   test.afterEach(async () => {
     await app.close().catch(() => {});
     fs.rmSync(userDataDir, { recursive: true, force: true });
+  });
+
+  test('uses the selected project label and connects that project by click or Enter', async () => {
+    const row = (label: string) => page.getByRole('group', { name: label, exact: true });
+    const parent = row('Alpha');
+    const child = row('feature/connected-child');
+    const detached = row('filter-hidden-child (detached)');
+    const prompt = page.locator('.connect-prompt');
+    const promptLabel = prompt.locator('strong');
+
+    await parent.click();
+    await expect(promptLabel).toHaveText('Alpha');
+    await child.click();
+    await expect(promptLabel).toHaveText('feature/connected-child');
+    await parent.click();
+    await expect(promptLabel).toHaveText('Alpha');
+    await child.click();
+    await expect(promptLabel).toHaveText('feature/connected-child');
+    await prompt.click();
+    await expect(child.locator('.status-dot.alive')).toBeVisible();
+    await expect(parent.locator('.status-dot.dead')).toBeVisible();
+
+    await detached.click();
+    await expect(promptLabel).toHaveText('filter-hidden-child (detached)');
+    await expect(prompt).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(detached.locator('.status-dot.alive')).toBeVisible();
+    await expect(row('Delta').locator('.status-dot.dead')).toBeVisible();
   });
 
   test('filters standalone and worktree groups without changing active content or real order', async () => {
