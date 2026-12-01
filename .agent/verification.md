@@ -154,6 +154,8 @@ Antigravity MCP unit 檢查認證後的 new／resume／load HTTP entry、未宣�
 
 保存 CLI 版本、測試 commit、停止和續送結果及工具輸出中的合成值。ACP SDK fixture 可確認 Shelf 的路由與資料傳遞。真人模型的圖片辨識、附件讀取、原生停止與恢復，以及 MCP 工具呼叫需有該次官方 CLI 路徑的觀察結果。
 
+調查自訂 stdio MCP 缺項時，依序核對 Shelf 送出的 `mcpServers`、子程序啟動與 `tools/list`、模型請求中的工具定義，以及 `tools/call` 結果。正式 `agy 1.5.20` 可在阻斷使用者憑證存取和非 loopback 網路的隔離環境，用合成 API key 與本機 Gemini-compatible fixture 核對 CLI 端。使用與 Shelf 相同的未加 `type` 的 ACP stdio 項目，搭配實際 Shelf HTTP bridge 的 31 項工具，曾核對自訂工具也進入模型請求，經 ACP Allow once 後回傳合成值。這個對照涵蓋 CLI 的工具注入與呼叫，原 personal 模型未見工具的原因仍需該次 session 的診斷資料。已知的工具預算問題另見 [上游追蹤](UPSTREAM_WATCH.md)。
+
 共用紀錄的 scope、持久化、短 ID 碰撞與舊版本相容性由 `src/main/records/repository.test.ts` 驗證。MCP 註冊及回執見 `agent-server/shelf-tool-contract.test.ts`。執行 `npm run test:e2e -- e2e/app-tool.spec.ts --grep 'agent board'` 可驗證 fake provider 經 main 讀寫、新舊 ID 查詢及 Notes／Agent Board 的來源分流。Provider adapter 的安靜呈現由各自的 translator 測試覆蓋。Copilot 的 MCP title 和 terminal status 可用原生 ACP CLI、loopback 模擬推論及 MCP 成功／錯誤 fixture 核對。這些證據不涵蓋真實模型服務。
 
 Shelf 內建 HTTP MCP 的工具探索可從 main debug log 的 `[shelf-mcp] Discovery response` 查證。以時間和 `endpointId` 對照 `initialize`、`tools/list` 的 HTTP 狀態與實際回應的 `toolNames`；授權失敗另記 `Unauthorized request`。這只能證明 Shelf 端回傳了哪些工具。Copilot 模型端的搜尋結果要另外對照該 session 的 `tool_search_output`。
