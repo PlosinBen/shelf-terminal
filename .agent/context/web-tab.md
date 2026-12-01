@@ -69,7 +69,7 @@ related:
 **Decision**（`src/main/web-session-harden.ts`,startup 經 `app.on('web-contents-created')` 單一全域 hook,涵蓋所有視窗含 macOS reactivate）：
 - **強制安全 webPreferences**（`will-attach-webview`）：刪 `preload`、`nodeIntegration:false`、`contextIsolation:true`、`sandbox:true`——即使 `<webview>` 屬性被誤設也覆寫。web 內容絕不能拿到 `shelfApi` preload 或 Node。
 - **彈窗/新視窗全 deny**（`setWindowOpenHandler`）。popup-OAuth 之後要再對已知 IdP origin 加白名單;v1 全擋。
-- **導航限 http(s)**（`will-navigate`/`will-redirect` + `parseHttpOrigin`）：擋 `file://`/`javascript:`/自訂協定;一般瀏覽仍自由。
+- **一般 Web guest 導航限 HTTP(S)**（`will-navigate`/`will-redirect` + `parseHttpOrigin`）。首次掛載另接受 `about:blank`。本機文件另依 `web-tab#12` 核發 session。
 - **裝置權限全 deny**（`setPermissionRequestHandler` + `setPermissionCheckHandler`）、**下載全擋**（`will-download`）。
 - **不削弱既有防線**：憑證保持預設拒絕無效（**不加** `certificate-error` handler）、`webSecurity` on。
 
@@ -167,3 +167,9 @@ related:
 **Do not change casually because**：Deny/Cancel 後刻意停在來源 project，不維護「返回先前 project」stack；自動還原會在並行 request 與手動切換間製造 navigation race。不要在來源未知時靜默沿用 active project。
 
 **Related**：`web-tab#2`、`web-tab#8`、`contracts/ipc-channels` 的 web request metadata。
+
+## web-tab#12 — 本機文件使用獨立 session · [Decision]
+
+本機 HTML 需要執行自己的 JavaScript，也需要保留相對資源的位置。Main 以一次性 partition grant 掛載文件 guest，並只在該 session 登記文件協定。直接使用 `file:` 會跳過讀取範圍，將文件協定加入 `persist:web` 則會把本機資源 handler 暴露在登入 session。文件 guest 關閉時撤銷協定與清理 storage，未掛載的 grant 在 30 秒後失效。
+
+**Related**：`src/main/local-document-web.ts`、[Link Open contract](../contracts/external-url-intent.md#open-a-local-document-in-a-web-tab)。

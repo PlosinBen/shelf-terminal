@@ -16,6 +16,8 @@ The renderer↔main bridge surface — `window.shelfApi.*` methods (RPC over `ip
 
 `linkOpen(input: LinkOpenInput): Promise<LinkOpenResult>` invokes `LINK_OPEN.submit` (`link-open:submit`). Types and channel/source-attribute constants live in `src/shared/link-open-intent.ts`. See [Link Open / external URL intent](external-url-intent.md) for destinations, validation and preview limits.
 
+`openLocalDocument(input: LinkOpenInput): Promise<LinkOpenResult>` invokes `LINK_OPEN.openDocument` from the Shelf main frame. It revalidates the local preview and returns the isolated document tab action or an error for the existing preview.
+
 ## pty (`shelfApi.pty`)
 
 | Method | Shape |
@@ -216,7 +218,7 @@ App-Level Config Backup & Copy（Skills + MCP）。Backup = selected live items 
 
 ## web (`shelfApi.web`)
 
-Manage the shared web session + the app-global `web.fetch` permission popup. See `context/web-tab`. The `<webview>` itself uses the `persist:web` partition directly (it is not an IPC channel); these methods are the management + permission surface only.
+Manage the shared web session and the app-global `web.fetch` permission popup. Regular Web guests use `persist:web`. Local document guests use the partition issued by Link Open. See `context/web-tab`.
 
 | Method | Shape |
 |--------|-------|

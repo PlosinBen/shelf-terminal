@@ -21,6 +21,12 @@ related:
 - Skills Preview and PM reply HTTP(S) use a separate `destinationProjectId`, captured from active project at click time. Skills source remains the actual skill name and preview file, including auxiliary Markdown files; PM source remains `pm-reply`, for both displayed history and streaming reply Markdown. Main validates the captured destination and renderer opens that project even if active project changes while awaiting the response. Without an active project, show a missing-destination error with the original URL and Copy; do not choose or create a project. `destinationProjectId` is accepted only for these two app-scoped sources and does not authorize reading project files from their links.
 - Other app-window HTTP/file requests require destination/source ownership and currently report an error.
 
+## Open a local document in a Web tab
+
+Local project previews of `.html`, `.htm`, `.md` and `.markdown` include `canOpenDocument`. **Open in Web tab** sends the original `LinkOpenInput` to `link-open:open-document`, which accepts requests from the Shelf main frame and revalidates the source project and bounded UTF-8 read. It returns a document action with the source project ID, initial URL, one-use in-memory session partition and filename label. The renderer uses that project ID after dispatch and preserves the text preview when opening fails.
+
+The guest loads HTML with local CSS, scripts and images. Markdown renders as HTML with embedded HTML and scripts disabled. Relative document links navigate in the same tab, with Back, Forward and Reload available. The reader serves supported document, stylesheet, script, image and font extensions up to 1 MiB per file within the initial file's directory. Hidden paths, symlink aliases, unsupported formats and missing resources fail closed. External navigation, forms, popups, downloads and device permissions are blocked. The guest has no Shelf preload, Node integration or shared login session. The URL and partition are runtime-only.
+
 The app-wide contract for validated external-app requests and cooperative terminal launcher frames. Authoritative types and limits live in `src/shared/external-url-intent.ts`; the terminal frame source is `src/shared/external-url-osc.ts`.
 
 ## Intent input and request

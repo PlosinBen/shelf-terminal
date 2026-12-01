@@ -13,6 +13,7 @@ interface ImportMeta {
 
 interface ShelfApi {
   linkOpen: (input: import('../shared/link-open-intent').LinkOpenInput) => Promise<import('../shared/link-open-intent').LinkOpenResult>;
+  openLocalDocument: (input: import('../shared/link-open-intent').LinkOpenInput) => Promise<import('../shared/link-open-intent').LinkOpenResult>;
   pty: {
     spawn: (payload: import('../shared/types').PtySpawnPayload) => Promise<void>;
     input: (tabId: string, data: string) => void;

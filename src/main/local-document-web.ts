@@ -1,0 +1,133 @@
+import { randomUUID } from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { protocol, session, type Session, type WebContents } from 'electron';
+import { Marked } from 'marked';
+import { LOCAL_DOCUMENT_SCHEME as scheme, type LocalDocumentTab } from '@shared/link-open-intent';
+import { readLocalBytes } from './link-file-preview';
+
+const origin = `${scheme}://preview`;
+const documents = new Map<string, string>();
+const activeSessions = new Map<Session, { attach(): void; release(): void }>();
+const markdown = new Marked({ renderer: { html: () => '' } });
+const htmlTypes = new Set(['.html', '.htm']);
+const markdownTypes = new Set(['.md', '.markdown']);
+const assets = new Map([
+  ['.css', 'text/css'], ['.js', 'text/javascript'], ['.mjs', 'text/javascript'],
+  ['.png', 'image/png'], ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg'],
+  ['.gif', 'image/gif'], ['.svg', 'image/svg+xml'], ['.webp', 'image/webp'],
+  ['.avif', 'image/avif'], ['.ico', 'image/x-icon'],
+  ['.woff', 'font/woff'], ['.woff2', 'font/woff2'],
+]);
+
+export function registerLocalDocumentScheme(): void {
+  protocol.registerSchemesAsPrivileged([{ scheme, privileges: { standard: true, secure: true } }]);
+}
+
+export function isLocalDocument(pathname: string): boolean {
+  const ext = path.extname(pathname).toLowerCase();
+  return htmlTypes.has(ext) || markdownTypes.has(ext);
+}
+
+function isDocumentUrl(url: string): boolean {
+  return url.startsWith(`${origin}/`);
+}
+
+export function canAttachLocalDocument(partition: string, url: string): boolean {
+  return !!url && documents.get(partition) === url;
+}
+
+export function bindLocalDocumentGuest(contents: WebContents): boolean {
+  const document = activeSessions.get(contents.session);
+  if (!document) return false;
+  document.attach();
+  contents.once('destroyed', document.release);
+  contents.on('will-frame-navigate', event => {
+    if (!event.isMainFrame || !isDocumentUrl(event.url)) event.preventDefault();
+  });
+  contents.on('will-redirect', event => {
+    if (!isDocumentUrl(event.url)) event.preventDefault();
+  });
+  return true;
+}
+
+export async function createLocalDocumentTab(projectId: string, filename: string): Promise<LocalDocumentTab> {
+  if (!isLocalDocument(filename)) throw new Error('Only HTML and Markdown can open in a Web tab');
+  const root = await fs.realpath(path.dirname(filename));
+  const name = path.basename(filename);
+  await resolveResource(root, name);
+  const url = `${origin}/${encodeURIComponent(name)}`;
+  const partition = `${scheme}-${randomUUID()}`;
+  const isolated = session.fromPartition(partition, { cache: false });
+  isolated.setPermissionCheckHandler(() => false);
+  isolated.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  isolated.on('will-download', event => event.preventDefault());
+  isolated.webRequest.onBeforeRequest((request, callback) => callback({ cancel: !isDocumentUrl(request.url) }));
+  isolated.protocol.handle(scheme, request => serveResource(root, request));
+
+  // Expire unused grants when the renderer cannot create a tab or goes away.
+  const timeout = setTimeout(release, 30_000);
+  timeout.unref();
+  function release() {
+    clearTimeout(timeout);
+    documents.delete(partition);
+    activeSessions.delete(isolated);
+    if (isolated.protocol.isProtocolHandled(scheme)) isolated.protocol.unhandle(scheme);
+    void isolated.clearStorageData().catch(() => {});
+  }
+  documents.set(partition, url);
+  activeSessions.set(isolated, {
+    attach() {
+      clearTimeout(timeout);
+      documents.delete(partition);
+    },
+    release,
+  });
+  return { projectId, url, partition, name };
+}
+
+async function resolveResource(root: string, relativePath: string): Promise<string> {
+  const segments = relativePath.split('/');
+  if (segments.some(segment => !segment || segment.startsWith('.') || /[\\:\0]/.test(segment))) {
+    throw new Error('Invalid document resource path');
+  }
+  const target = path.join(root, ...segments);
+  // The root is canonical. Any change during realpath indicates an alias,
+  // including directory symlinks. Never follow one out of the document tree.
+  if (await fs.realpath(target) !== target) throw new Error('Document resource aliases are unsupported');
+  return target;
+}
+
+async function serveResource(root: string, request: Request): Promise<Response> {
+  if (!isDocumentUrl(request.url) || request.method !== 'GET') return new Response(null, { status: 403 });
+  try {
+    const relativePath = decodeURIComponent(new URL(request.url).pathname.slice(1));
+    const ext = path.extname(relativePath).toLowerCase();
+    const isHtml = htmlTypes.has(ext);
+    const isMarkdown = markdownTypes.has(ext);
+    const type = isHtml || isMarkdown ? 'text/html; charset=utf-8' : assets.get(ext);
+    if (!type) throw new Error('Unsupported document resource type');
+    const target = await resolveResource(root, relativePath);
+    const bytes = await readLocalBytes(target, true);
+    let body: BodyInit = Uint8Array.from(bytes);
+    if (isHtml || isMarkdown) {
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      if (text.includes('\0')) throw new Error('Invalid document text');
+      body = isHtml ? text : `<!doctype html><meta charset="utf-8"><title>Markdown preview</title>
+        <style>body{font:1rem/1.5 system-ui;margin:2rem auto;max-width:52rem;padding:0 1rem}
+        pre{background:#8882;padding:1rem;overflow:auto}img{max-width:100%}</style>
+        <main>${markdown.parse(text, { async: false })}</main>`;
+    }
+    return new Response(body, { headers: {
+      'Content-Type': type,
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': `default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; script-src ${isHtml ? "'self' 'unsafe-inline'" : "'none'"}`,
+    } });
+  } catch {
+    return new Response('Could not load local document resource.', {
+      status: 404,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
+    });
+  }
+}
