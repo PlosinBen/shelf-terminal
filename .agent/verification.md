@@ -146,13 +146,17 @@ Antigravity MCP unit 檢查認證後的 new／resume／load HTTP entry、未宣�
 
 #### Antigravity 官方 ACP 行為驗收
 
+跨平台問題在對應平台重現後，以 issue 記錄作業系統、架構、連線方式、CLI 版本及重現步驟。自動驗證官方 CLI 時使用已隔離的憑證儲存環境；Electron 的 mock keychain 只涵蓋 Chromium，外部 CLI 的個人登入由使用者手動驗收。
+
 真人驗收使用隔離的本機 Project，從 Shelf Agent (Antigravity) View 啟動該版本固定的 `agy acp`。若 CLI 要求瀏覽器 OAuth，由使用者完成登入再送測試提示。登入選擇標記只記錄認證方式，實際授權以 session 成功建立為準。
 
 1. 把含唯一圖案或短字串的 PNG 貼到 composer，把含另一個短字串的文字檔作為一般附件送出。提示裡省略預期值，分別核對模型辨識出的圖片內容、從附件讀到的值，以及 Shelf 歷史中的附件呈現。
 2. 先送出一個對話識別值，再送出可持續串流的測試提示。在 running 時連按兩次 Esc，核對 Shelf 顯示一次停止紀錄並回到 idle。從同一 View 續送提示，讓模型回覆先前的識別值，並核對原生 session ID。
-3. 在隔離 App 設定一個只回傳測試環境變數的 stdio MCP 工具，將工具的變數值設為 `${SHELF_LIVE_FIXTURE_VALUE}`。在兩個 Project 各設定不同的 `SHELF_LIVE_FIXTURE_VALUE`，用各自的 Agent View 要求呼叫同一個工具，核對工具結果及各自的值。沿用同一對話恢復後再呼叫一次。若要獨立確認 CLI 啟動環境，在允許的命令執行模式另外讀取同一個指定測試變數。
+3. 在隔離 App 設定一個只回傳測試環境變數的 stdio MCP 工具，將工具的變數值設為 `${APP_ENV_PROBE}`。在兩個 Project 各設定不同的 `APP_ENV_PROBE`，用各自的 Agent View 要求呼叫同一個工具，核對工具結果及各自的值。沿用同一對話恢復後再呼叫一次。若要獨立確認 CLI 啟動環境，在允許的命令執行模式另外讀取同一個指定測試變數。
 
 保存 CLI 版本、測試 commit、停止和續送結果及工具輸出中的合成值。先前的 macOS arm64 `agy 1.5.20` personal View 已辨識合成圖片，雙 Esc 產生一筆停止紀錄，續送維持同一原生 session ID。兩個 Project 的 personal 模型皆回報找不到自訂 stdio 工具。該輪缺少工具發現與注入的觀察資料，根因待確認。
+
+2026-12-02 的 dev 真人驗收中，Antigravity 呼叫自訂 MCP 工具 `everything.get-roots-list`，回傳目前專案的 root；讀取上傳的 TXT 後，回覆與原檔的隨機標記逐字一致。儲存專案變數並重新連線後，Shelf Terminal 與 Antigravity Execute 的 `printenv APP_ENV_PROBE` 均回傳設定值。此次截圖只確認附件讀取成功，未確認讀檔授權提示的允許或拒絕。
 
 在 macOS arm64，使用合成 API key 與本機 Gemini-compatible fixture 驗證 pinned `agy 1.5.21`。此環境隔離使用者憑證與非 loopback 網路。送出同形 `resource_link` 後，模型請求可見解碼後的絕對路徑，檔案標記在原生 `read_file` 成功後才出現。OS sandbox 拒絕讀取時，路徑仍可見，工具回報權限錯誤，標記未送達。預設工作區讀取未發出 ACP permission request。測試 profile 的 `ask`／`deny` 規則未觸發提示或阻擋，純文字路徑對照也可讀。真人 profile 的權限規則及 Shelf UI 上的允許和拒絕仍待驗收。[附件 routing 契約](contracts/agent-routing.md#uploaded-attachments)
 
