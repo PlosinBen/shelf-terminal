@@ -144,6 +144,16 @@ Antigravity MCP unit 檢查認證後的 new／resume／load HTTP entry、未宣�
 2. 建立名稱唯一的 Shelf skill，描述與內文各放不同標記。記錄選單公布的命令，手動送出 `/<name>`，核對內文標記與實際載入路徑。在測試 Project 加入同名、不同內容的 workspace skill 後重做。僅有聊天回覆時，將來源標為待確認。
 3. 在個人帳號核對登入後 controls、停止後恢復原對話，以及帳號方案與用量；單輪費用歸屬需有獨立證據。
 
+#### Antigravity 官方 ACP 行為驗收
+
+在隔離的本機 Project 透過 Shelf Agent (Antigravity) View 使用該版本固定的 `agy acp`。先核對 personal profile 可以接續。若 CLI 要求瀏覽器 OAuth，由使用者完成登入再送測試提示。登入選擇標記只表示曾選擇 personal OAuth，無法證明該 profile 仍有有效授權。
+
+1. 把含唯一圖案或短字串的 PNG 貼到 composer，把含另一個短字串的文字檔作為一般附件送出。提示裡省略預期值，分別核對模型辨識出的圖片內容、從附件讀到的值，以及 Shelf 歷史中的附件呈現。
+2. 先送出一個對話識別值，再送出可持續串流的測試提示。在 running 時連按兩次 Esc，核對 Shelf 顯示一次停止紀錄並回到 idle。從同一 View 續送提示，讓模型回覆先前的識別值，並核對原生 session ID。
+3. 在隔離 App 設定一個只回傳測試環境變數的 stdio MCP 工具，將工具的變數值設為 `${SHELF_LIVE_FIXTURE_VALUE}`。在兩個 Project 各設定不同的 `SHELF_LIVE_FIXTURE_VALUE`，用各自的 Agent View 要求呼叫同一個工具，核對工具結果及各自的值。沿用同一對話恢復後再呼叫一次。若要獨立確認 CLI 啟動環境，在允許的命令執行模式另外讀取同一個指定測試變數。
+
+保存 CLI 版本、測試 commit、停止和續送結果及工具輸出中的合成值。ACP SDK fixture 可確認 Shelf 的路由與資料傳遞。真人模型的圖片辨識、附件讀取、原生停止與恢復，以及 MCP 工具呼叫需有該次官方 CLI 路徑的觀察結果。
+
 共用紀錄的 scope、持久化、短 ID 碰撞與舊版本相容性由 `src/main/records/repository.test.ts` 驗證。MCP 註冊及回執見 `agent-server/shelf-tool-contract.test.ts`。執行 `npm run test:e2e -- e2e/app-tool.spec.ts --grep 'agent board'` 可驗證 fake provider 經 main 讀寫、新舊 ID 查詢及 Notes／Agent Board 的來源分流。Provider adapter 的安靜呈現由各自的 translator 測試覆蓋。Copilot 的 MCP title 和 terminal status 可用原生 ACP CLI、loopback 模擬推論及 MCP 成功／錯誤 fixture 核對。這些證據不涵蓋真實模型服務。
 
 Shelf 內建 HTTP MCP 的工具探索可從 main debug log 的 `[shelf-mcp] Discovery response` 查證。以時間和 `endpointId` 對照 `initialize`、`tools/list` 的 HTTP 狀態與實際回應的 `toolNames`；授權失敗另記 `Unauthorized request`。這只能證明 Shelf 端回傳了哪些工具。Copilot 模型端的搜尋結果要另外對照該 session 的 `tool_search_output`。
