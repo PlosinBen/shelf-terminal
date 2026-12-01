@@ -3514,16 +3514,36 @@ button {
 /* ── Agent Status Bar ── */
 
 .agent-status-bar {
+  --agent-status-column-gap: 10px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 10px;
+  gap: 2px var(--agent-status-column-gap);
   padding: 4px 12px;
   background: var(--surface);
   border-top: 1px solid var(--border);
   font-size: 12px;
   color: var(--text-muted);
   flex-shrink: 0;
+}
+
+.agent-status-bar > [data-status-separator] {
+  position: relative;
+}
+
+.agent-status-bar > [data-status-separator]::after {
+  content: '|' / '';
+  position: absolute;
+  left: calc(100% + var(--agent-status-column-gap) / 2);
+  top: 50%;
+  transform: translate(-50%, -50%);
+  color: var(--text-muted);
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+.agent-status-bar > .agent-clear-history-trigger {
+  margin-left: auto;
 }
 
 .agent-config-feedback {
@@ -3541,8 +3561,11 @@ button {
 .agent-config-feedback[data-state="uncertain"],
 .agent-config-feedback[data-state="rejected"] { color: var(--agent-warning, #e5c07b); }
 
-.agent-status-dot {
-  flex-shrink: 0;
+.agent-status-state {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
 }
 
 .agent-status-label {
