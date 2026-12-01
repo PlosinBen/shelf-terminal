@@ -4202,6 +4202,13 @@ button.fold-header:focus-visible,
   font-size: 12px;
 }
 
+.mcp-tool-markdown pre.mcp-tool-text,
+.mcp-tool-markdown pre:has(> .language-json) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
 .reply-block-copy {
   position: relative;
 }

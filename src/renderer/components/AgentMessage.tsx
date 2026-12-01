@@ -4,6 +4,7 @@ import React, { useState, useMemo, useContext, useRef, useLayoutEffect, useEffec
 import { createPortal } from 'react-dom';
 import type { AgentInputMessage } from '@shared/agent-input';
 import { AGENT_EXIT_INTERRUPTED_LABEL } from '@shared/app-exit';
+import { MCP_TOOL_CARD_LABEL } from '@shared/mcp';
 import { AgentDisplayContext } from './agent/AgentDisplayContext';
 import { AgentInputSourceHeader } from './agent/AgentInputSourceHeader';
 import { renderMarkdown } from '../utils/markdown';
@@ -277,6 +278,43 @@ interface Props {
   nested?: AgentMsg[];
 }
 
+function McpTextBlock({ content }: { content: string }) {
+  const [copyFailed, setCopyFailed] = useState(false);
+  return <>
+    <div className="reply-block-copy">
+      <pre className="mcp-tool-text"><code>{content}</code></pre>
+      <CopyButton target="code block" onCopy={async () => {
+        try {
+          await navigator.clipboard.writeText(content);
+          setCopyFailed(false);
+          return true;
+        } catch {
+          setCopyFailed(true);
+          return false;
+        }
+      }} />
+    </div>
+    {copyFailed && <div className="fold-copy-status" role="status">Could not copy code. Please select and copy the text manually.</div>}
+  </>;
+}
+
+function McpToolMarkdown({ content }: { content: string }) {
+  // Codex serializes arguments as JSON, so embedded string newlines cannot
+  // collide with the section delimiter. This also covers persisted cards.
+  const sections = /^Arguments:\n```json\n([\s\S]*?)\n```(?:\n\nResult:\n([\s\S]*))?$/.exec(content);
+  if (!sections) return <MessageMarkdown content={content} />;
+  const [, args, result] = sections;
+  const hasCodeFence = result && /^ {0,3}(?:`{3,}|~{3,})/m.test(result);
+  return <div className="agent-markdown mcp-tool-markdown">
+    <p>Arguments:</p>
+    <McpTextBlock content={args} />
+    {result && <>
+      <p>Result:</p>
+      {hasCodeFence ? <MessageMarkdown content={result} /> : <McpTextBlock content={result} />}
+    </>}
+  </div>;
+}
+
 function MessageMarkdown({ content, streaming }: { content: string; streaming?: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   const [targets, setTargets] = useState<Array<{ wrapper: HTMLElement; code: HTMLElement; block: boolean }>>([]);
@@ -440,7 +478,9 @@ export function AgentMessage({ message, cwd: _cwd, nested }: Props) {
           )}
           {isExpanded && !summary && message.body && (
             <FoldReadingBody kind="Markdown">
-              <MessageMarkdown content={message.body.content} />
+              {message.label === MCP_TOOL_CARD_LABEL
+                ? <McpToolMarkdown content={message.body.content} />
+                : <MessageMarkdown content={message.body.content} />}
             </FoldReadingBody>
           )}
         </div>

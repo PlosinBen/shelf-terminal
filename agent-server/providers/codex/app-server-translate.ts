@@ -3,7 +3,7 @@ import { serverLog } from '../../server-logger';
 import { fileChangesToMessages } from './file-changes';
 import { EXECUTION_STATE as ES, type AgentExecution } from '@shared/agent-execution';
 import { BOARD_TOOL } from '@shared/agent-message-board';
-import { SHELF_MCP_SERVER_NAME } from '@shared/mcp';
+import { MCP_TOOL_CARD_LABEL, SHELF_MCP_SERVER_NAME } from '@shared/mcp';
 
 export const CODEX_PLAN_UPDATED = 'turn/plan/updated';
 const PLAN_STATUS_MARKERS = { pending: '[ ]', inProgress: '[~]', completed: '[x]' } as const;
@@ -279,7 +279,7 @@ function mcpToolCallToMessage(id: string, item: Record<string, unknown>, opts: C
     type: 'message',
     msgId: id,
     msgType: 'fold_markdown',
-    label: 'MCP tool',
+    label: MCP_TOOL_CARD_LABEL,
     subtitle: `${server}.${tool}`,
     ...(status === 'failed' ? { errorMessage: redactText(error, opts.redactValues) } : {}),
     ...((contentParts || status === 'completed' || status === 'failed') ? { body: { content: contentParts } } : {}),

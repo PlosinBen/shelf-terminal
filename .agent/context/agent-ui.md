@@ -164,6 +164,7 @@ InputZone ──enqueuePendingSend──────▶ agentTabStore (per-tab)
   - `AgentEvent::error` (無 msgId)：transport/framework 失敗（連線斷、agent-server 沒起來、JSON parse fail），main 端 `dispatchEvent` mint msgId 轉成 renderer `error` message
   - `OutgoingMessage msgType='error'`：provider 業務層錯誤（已有 turn 上下文）
 - **`fold_code` vs `fold_markdown` 區分**：markdown 是否解析。`fold_code` 用 `<pre>` 不解析（shell stdout、raw output 含 `*` `#` 不會誤判）；`fold_markdown` 解析 markdown（slash 結果、MCP rich text、想顯示 code 包 ```lang fence）— **不另開 `fold_json`**
+- Codex 的 `MCP tool` 卡片沿用 `fold_markdown` 的收合及預覽。Renderer 從既有卡片格式取出 Arguments 和 Result，讓 JSON Arguments、一般文字及 JSON Result 隨可用寬度換行。一般文字以原文呈現，保留換行、縮排與剪貼簿內容。含明確程式碼圍欄的 Result 沿用 Markdown 排版，其中 JSON 圍欄支援視覺換行。歷史卡片採同一規則。
 - **`FoldBase` interface 共享** label / subtitle / errorMessage，避免四個 fold 重複定義
 - **失敗卡片的展開與摘要**：四種 fold 卡片在每次掛載後首次有失敗詳細內容時自動展開。可用滑鼠或鍵盤操作同一個標題按鈕，重複的失敗更新會保留手動選擇。`errorMessage` banner 與命令執行狀態位於詳細內容區外，收合時仍可見。只有錯誤摘要的卡片維持既有標題呈現。重新掛載或從歷史載入時會重新套用首次展開規則。
 - **`fold_code` 閱讀控制**：Settings → Agent → Display 的 Command output preview lines 設定全域預覽行數，接受正整數，儲存後立即套用。預設最多顯示 16 個畫面行（含自動換行），預覽無捲軸。輸出超出預覽時以輸出框底緣中央的雙箭頭切換預覽與全文（展開向下、收合向上），按鈕位於捲動區外；全文沿用限高捲動區，兩種模式均可複製全部已收到的輸出。沒有獨立 details 的卡片展開時顯示完整 subtitle 並隱藏標題列的重複 subtitle，收合時恢復單行預覽；有 details 時依下述描述與詳細文字規則呈現。不提供第二層 Show／Hide details。保留換行、引號與既有 redaction；不解析 command 或補讀重導向檔案。控制只依渲染原語，不判斷工具名稱。沒有輸出的空 body 不顯示空白輸出框。複製失敗顯示回饋並記錄 msgId／target，不記錄文字內容。

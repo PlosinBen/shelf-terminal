@@ -6,6 +6,7 @@ import path from 'node:path';
 import { IPC } from '../src/shared/ipc-channels';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '../src/shared/agent-input';
 import { LINK_OPEN } from '../src/shared/link-open-intent';
+import { translateCodexAppServerNotification } from '../agent-server/providers/codex/app-server-translate';
 
 /**
  * Agent rendering flows beyond picker — exercises every other major wire
@@ -82,6 +83,104 @@ async function stubLocalFontEnumeration(page: Page) {
 test.describe('agent flows via fake provider', () => {
   test.describe('command result reading', () => {
     test.use({ homeProjectDirectories: false });
+
+    test('Codex MCP arguments and text results wrap at the available width', async ({ shelfApp: { app, page } }) => {
+      await setupProject(page);
+      await app.evaluate(({ ipcMain }, channel) => {
+        const original = (ipcMain as any)._invokeHandlers.get(channel);
+        ipcMain.removeHandler(channel);
+        ipcMain.handle(channel, (event, payload) => {
+          (globalThis as any).__mcpWrapTab = payload.tabId;
+          return original(event, payload);
+        });
+      }, IPC.AGENT_INIT);
+      await openAgentTab(page);
+
+      const url = 'https://example.test/' + 'segment'.repeat(25);
+      const args = {
+        branch: 'fix/example',
+        content: '請先重現窄窗的工具卡。 Check wrapping and preserve the original text. '.repeat(3)
+          + '\n  保留第二行 indentation。',
+        url,
+      };
+      const plain = `工作完成。 Completed with the following URL:\n  ${url}\n\n  保留縮排。`;
+      const json = JSON.stringify({ url }, null, 2);
+      const aligned = `NAME    VALUE\nentry   ${url}`;
+      const translated = [
+        plain,
+        json,
+        ['```json', json, '```'].join('\n'),
+        ['```console', aligned, '```'].join('\n'),
+      ].map((result, index) => {
+        const [message] = translateCodexAppServerNotification('item/completed', { item: {
+          id: `mcp-wrap-${index}`, type: 'mcpToolCall', status: 'completed',
+          server: 'shelf', tool: 'shelf_create_task_worktree', arguments: args,
+          result: { content: [{ type: 'text', text: result }] },
+        } });
+        if (message?.type !== 'message') throw new Error('Expected a Codex tool message');
+        const { msgType, ...fields } = message;
+        return { ...fields, type: msgType };
+      });
+      await app.evaluate(({ BrowserWindow }, { channel, translated, url }) => {
+        const target = BrowserWindow.getAllWindows()[0].webContents;
+        const send = (message: object) => target.send(channel, (globalThis as any).__mcpWrapTab, message);
+        translated.forEach(send);
+        send({ type: 'reply', msgId: 'wrap-control-reply', content: ['```text', url, '```'].join('\n') });
+        send({ type: 'fold_code', msgId: 'wrap-control-terminal', label: 'Terminal control', body: { content: url } });
+        send({ type: 'fold_diff', msgId: 'wrap-control-diff', label: 'Diff control',
+          body: { diff: { oldString: url, newString: url + '/updated' } } });
+      }, { channel: IPC.AGENT_MESSAGE, translated, url });
+
+      const cards = page.locator('.agent-msg-fold:visible').filter({ hasText: 'shelf.shelf_create_task_worktree' });
+      await expect(cards).toHaveCount(4);
+      const output = cards.first().locator('pre').first();
+      const measure = (el: Element) => ({ width: el.clientWidth, scroll: el.scrollWidth, height: el.clientHeight });
+      const resize = (width: number) => app.evaluate(({ BrowserWindow }, width) => {
+        BrowserWindow.getAllWindows()[0].setContentSize(width, 850);
+      }, width);
+      await resize(1100);
+      const wide = await output.evaluate(measure);
+      expect(wide.scroll).toBeLessThanOrEqual(wide.width);
+      await resize(480);
+      await expect.poll(async () => (await output.evaluate(measure)).width).toBeLessThan(wide.width);
+      const narrow = await output.evaluate(measure);
+      expect(narrow.scroll).toBeLessThanOrEqual(narrow.width);
+      expect(narrow.height).toBeGreaterThan(wide.height);
+
+      for (const [index, expected] of [plain, json, json + '\n'].entries()) {
+        const card = cards.nth(index);
+        const [argumentsBlock, resultBlock] = await card.locator('pre').all();
+        await expect(argumentsBlock).toBeVisible();
+        await expect(resultBlock).toBeVisible();
+        expect(await argumentsBlock.locator('code').textContent()).toBe(JSON.stringify(args, null, 2));
+        expect(await resultBlock.locator('code').textContent()).toBe(expected);
+        for (const block of [argumentsBlock, resultBlock]) {
+          const { width, scroll } = await block.evaluate(measure);
+          expect(scroll).toBeLessThanOrEqual(width);
+        }
+        for (const [blockIndex, raw] of [JSON.stringify(args, null, 2), expected].entries()) {
+          await card.getByRole('button', { name: 'Copy code block', exact: true }).nth(blockIndex).press('Enter');
+          await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(raw);
+        }
+      }
+      const terminal = page.locator('.agent-msg-fold').filter({ hasText: 'Terminal control' });
+      await terminal.locator('.fold-header').click();
+      const terminalOutput = terminal.getByLabel('Output', { exact: true });
+      expect(await terminalOutput.textContent()).toBe(url);
+      await expect(terminalOutput).toHaveCSS('white-space', 'pre-wrap');
+      const alignedResult = cards.last().locator('pre').last();
+      expect(await alignedResult.textContent()).toBe(aligned + '\n');
+      for (const block of [
+        alignedResult,
+        page.locator('.agent-msg-reply pre').last(),
+        page.locator('.agent-diff-sbs-panel').last(),
+      ]) {
+        const { width, scroll } = await block.evaluate(measure);
+        expect(scroll).toBeGreaterThan(width);
+      }
+      await resize(1100);
+      await expect.poll(() => output.evaluate(measure)).toEqual(wide);
+    });
 
     test('reply markdown copies individual inline and fenced code', async ({ shelfApp: { app, page } }) => {
       await setupProject(page);

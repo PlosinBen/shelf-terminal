@@ -44,6 +44,7 @@ export type McpServerBlock = McpStdioBlock | McpHttpBlock;
 export type McpServersFile = Record<string, McpServerBlock>;
 
 export const SHELF_MCP_SERVER_NAME = 'shelf';
+export const MCP_TOOL_CARD_LABEL = 'MCP tool';
 
 /** Result of a store mutation (mirrors SkillUpdateResult). */
 export interface McpStoreResult {
