@@ -1134,7 +1134,7 @@ button {
 }
 
 .settings-tabs {
-  width: 120px;
+  width: max-content;
   flex-shrink: 0;
   border-right: 1px solid var(--border);
   display: flex;
