@@ -67,8 +67,12 @@ test('Antigravity manual View streams, restores Shelf MCP, discovers native skil
     await window.shelfApi.notes.quickCreate(owner.id, '# Current project MCP marker');
     await window.shelfApi.notes.quickCreate(other.id, '# Other project MCP marker');
     const skill = await window.shelfApi.skills.create();
-    await window.shelfApi.skills.update(skill.name,
-      '---\nname: my-skill\ndescription: Shelf fixture skill\n---\nFixture body: SHELF_SKILL_BODY\n');
+    const saved = await window.shelfApi.skills.saveEditor({
+      name: skill.name, activeFile: 'SKILL.md',
+      content: '---\nname: my-skill\ndescription: Shelf fixture skill\n---\nFixture body: SHELF_SKILL_BODY\n',
+      commandDraft: { alias: 'fixture-app-alias', description: 'Shelf App Skill alias' },
+    });
+    if (!saved.ok) throw new Error(saved.error);
   }, { cwd, otherCwd });
   await page.reload();
   await page.locator('.sidebar-item', { hasText: 'Antigravity fixture' }).click();
@@ -88,6 +92,7 @@ test('Antigravity manual View streams, restores Shelf MCP, discovers native skil
   await input.fill('/');
   await expect(page.locator('.agent-slash-item', { hasText: '/fixture-help' })).toBeVisible();
   await expect(skillRow).toContainText('Shelf fixture skill');
+  await expect(page.locator('.agent-slash-item', { hasText: '/fixture-app-alias' })).toHaveCount(0);
   await input.fill('');
   await expect(page.locator('.agent-msg-reply:visible')).toHaveCount(0);
   const preview = await page.evaluate(async provider => {
@@ -170,6 +175,7 @@ test('Antigravity manual View streams, restores Shelf MCP, discovers native skil
   await expect(reply).toHaveText('Antigravity protocol fixture reply 5 (fixture-chosen/high/execute)');
   await input.fill('/');
   await expect(skillRow).toContainText('Workspace fixture skill');
+  await expect(page.locator('.agent-slash-item', { hasText: '/fixture-app-alias' })).toHaveCount(0);
   await sendAgentPrompt(page, '/my-skill');
   await expect(reply).toContainText(`WORKSPACE_SKILL_BODY from ${fs.realpathSync(shadow)}`);
   await checkPermission('Allow once', 'yes');

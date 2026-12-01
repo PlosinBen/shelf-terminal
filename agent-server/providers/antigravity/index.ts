@@ -8,6 +8,7 @@ import { AgentInitializationError, savedPrefRecovery } from '@shared/agent-init-
 import type { ConfigEditKey } from '@shared/config-ack';
 import { CONFIG_CONTROL, ConfigControlRejectedError } from '@shared/agent-config-control';
 import { ANTIGRAVITY, acceptsAntigravityPromptSource } from '@shared/antigravity';
+import { modelInputPrompt } from '../../input-prompt';
 import { ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
 import { applyEnvMap, type EnvMap } from '@shared/project-env';
 import { PERMISSION_CONTROL_STRATEGIES } from '@shared/permission-controls';
@@ -445,7 +446,8 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
       const deliver: SendFn = message => { if (activeTurn === turn && epoch === generation && !turn.stopping) send(message); };
       try {
         if (input.configEdit) { await backend.configure!(input.configEdit, send); return; }
-        if (!acceptsAntigravityPromptSource(input.inputMessage?.source) || input.invocation) throw new Error(ANTIGRAVITY.inputError);
+        if (!acceptsAntigravityPromptSource(input.inputMessage?.source)) throw new Error(ANTIGRAVITY.inputError);
+        if (input.invocation) throw new Error('Antigravity ACP does not support source-bound App Skill invocations.');
         const current = await connect(input.cwd, input.appId);
         assertCurrent(current);
         await reusePersonalChoice(current);
@@ -482,7 +484,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
         turnSend = deliver;
         send({ type: 'context_patch', patch: { lastSdkSessionId: active.sessionId } });
         send({ type: 'status', state: 'streaming', sessionId: active.sessionId });
-        turn.completion = activeDriver.drivePromptTurn(current.agent, active, input.prompt, deliver, input.images, input.attachments, () => {
+        turn.completion = activeDriver.drivePromptTurn(current.agent, active, modelInputPrompt(input, input.prompt), deliver, input.images, input.attachments, () => {
           assertSession(current, active);
           if (activeTurn !== turn || turn.stopping) throw new Error('Antigravity turn was cancelled before prompt');
         });

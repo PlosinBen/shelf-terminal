@@ -130,6 +130,8 @@ Antigravity review 回歸另涵蓋 delayed initialize/auth/session ownership、a
 
 Antigravity：`agent-server/providers/antigravity/index.test.ts` 驗證 initialize-only、personal-only authenticate、取消／重試、恢復與工具授權；`src/main/agent/{antigravity-runtime,provider-input-policy}.test.ts` 驗證完整性及可信入口。`npm run test:e2e -- e2e/antigravity-provider.spec.ts` 經實際 adapter／ACP SDK fixture 驗證登入 gate、人工串流、停止及工具允許／拒絕，不啟動官方 CLI 或模型。初版 runtime 只支援 local macOS arm64；真人帳號、keyring 沿用、session、新／舊對話及計費需另外由使用者操作驗證，不能由 fixture 結果推定。
 
+Telegram 回歸測試核對 Main 允許 bridge 來源，並在 ACP fixture 核對 personal OAuth 前無 prompt、登入後單次送出含純文字回覆要求的 prompt。App Skill 回歸測試在 ACP 公布同名 workspace 命令時，核對來源綁定的 invocation 未送出。Renderer fixture 核對自訂 App alias 未出現在選單，原生命令依 fixture 模擬的優先順序讀到 App 或同名 workspace 的檔案。真實 Telegram bot 與官方 CLI 的同名解析需另行驗證。
+
 Antigravity MCP unit 檢查認證後的 new／resume／load HTTP entry、未宣告 HTTP 或端點不可用時的降級。Renderer fixture 在新建和恢復 View 中經真實 authenticated HTTP MCP server 呼叫 `list_board_messages`，檢查目前 Project 的 marker、其他 Project 的隔離及使用者拒絕。Skill fixture 讀取實際產生的 manifest，模擬 CLI 的 workspace 優先順序。它分別驗證命令描述與執行時讀到的檔案路徑及內容 marker。Pinned CLI 的隔離 initialize 可確認 HTTP capability，隔離 `session/new` 需個人認證才可進一步驗證真正的工具往返、skill 公布與同名解析。
 
 2026-11-29 的 dev 人工驗收中，Antigravity 回覆列出 Shelf MCP 工具與 `bridge-smoke-test-v2`，名稱與 Shelf Skills 面板一致。畫面涵蓋當次對話的可見性；未包含工具結果卡或原生 skill 的來源紀錄。Packaged build 待用原有 personal profile 接續以下驗收：
