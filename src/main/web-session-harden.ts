@@ -1,7 +1,9 @@
 import { app } from 'electron';
 import { log } from '@shared/logger';
+import { WEB_SESSION_PARTITION } from '@shared/web-session';
 import { getWebSession } from './web-session';
 import { parseHttpOrigin } from './web-session-helpers';
+import { bindLocalDocumentGuest, canAttachLocalDocument } from './local-document-web';
 
 // Hardening for the Web tab. It embeds UNTRUSTED arbitrary web content while
 // sharing a partition that holds sensitive corp cookies, so the web content is
@@ -46,16 +48,26 @@ export function installWebviewHardening(): void {
       // Deny popups / new windows (incl. window.open, target=_blank). Popup-based
       // OAuth would need a per-IdP allowlist here; v1 denies all.
       contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      if (bindLocalDocumentGuest(contents)) return;
       contents.on('will-navigate', blockNonHttp);
       contents.on('will-redirect', blockNonHttp);
     } else {
       // Host window: force-safe webPreferences on any <webview> it attaches,
       // regardless of the tag's attributes (defense-in-depth).
-      contents.on('will-attach-webview', (_ev, webPreferences) => {
+      contents.on('will-attach-webview', (event, webPreferences, { partition, src }) => {
+        const normalWeb = partition === WEB_SESSION_PARTITION && (src === 'about:blank' || parseHttpOrigin(src));
+        if (!normalWeb && !canAttachLocalDocument(partition, src)) {
+          event.preventDefault();
+          return;
+        }
         delete webPreferences.preload;
         webPreferences.nodeIntegration = false;
+        webPreferences.nodeIntegrationInSubFrames = false;
         webPreferences.contextIsolation = true;
         webPreferences.sandbox = true;
+        webPreferences.webSecurity = true;
+        webPreferences.webviewTag = false;
+        webPreferences.allowRunningInsecureContent = false;
       });
     }
   });

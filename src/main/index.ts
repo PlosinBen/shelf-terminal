@@ -20,6 +20,7 @@ import { getMainWindow, setMainWindow, setSettings, getSettings } from './app-st
 import { setProjectsRepository } from './projects/repository-provider';
 import { registerAllIpcHandlers } from './ipc';
 import { hardenWebSession, installWebviewHardening } from './web-session-harden';
+import { registerLocalDocumentScheme } from './local-document-web';
 import { shouldRecreateWindowOnActivate } from './window-lifecycle';
 import { primeShellEnv } from './connector/shell-env';
 import { disposeProcessMemory, initProcessMemory } from './process-memory-manager';
@@ -31,6 +32,7 @@ import { APP_EXIT_DECISION } from '@shared/app-exit';
 import { createAppExitBridge, createAppExitController } from './app-exit';
 
 applyUserDataIsolation();
+registerLocalDocumentScheme();
 
 function createWindow() {
   const isMac = process.platform === 'darwin';
@@ -187,6 +189,8 @@ app.whenReady().then(async () => {
 
   await migratePmNotes();
 
+  hardenWebSession();
+  installWebviewHardening();
   createWindow();
 
   // Warm the login-shell env in the background now that the window is up. Not
@@ -194,11 +198,6 @@ app.whenReady().then(async () => {
   // disconnected so nothing needs it until the user connects, by which point
   // this async prime has usually finished. No-op on Windows.
   primeShellEnv();
-
-  // Web tab hardening — session-level (permissions/downloads) + webContents-level
-  // (popups/navigation/forced webPreferences). Once, covers all windows.
-  hardenWebSession();
-  installWebviewHardening();
 
   // Agent View wiring
   initAgentManager(() => getMainWindow());

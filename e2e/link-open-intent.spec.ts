@@ -1,11 +1,137 @@
 import { expect, test, openAgentTab, sendAgentPrompt } from './helpers';
-import { LINK_OPEN } from '../src/shared/link-open-intent';
+import { LINK_OPEN, LOCAL_DOCUMENT_SCHEME } from '../src/shared/link-open-intent';
 import { IPC } from '../src/shared/ipc-channels';
+import { WEB_SESSION_PARTITION } from '../src/shared/web-session';
 import fs from 'node:fs';
 import path from 'node:path';
 
 // These cases own no home-directory fixture and can run beside other checkouts.
 test.use({ homeProjectDirectories: false });
+
+test('local document tabs from Notes render interactive HTML and Markdown in their source project', async ({ shelfApp: { app, page, userDataDir } }) => {
+  const cwd = path.join(userDataDir, 'document-project');
+  const other = path.join(userDataDir, 'other-project');
+  fs.mkdirSync(cwd);
+  fs.mkdirSync(other);
+  fs.writeFileSync(path.join(cwd, 'demo page.html'), `<!doctype html><link rel="stylesheet" href="./style.css">
+    <h1>Interactive demo</h1><button onclick="this.textContent = 'Running'">Start</button>
+    <img id="local" src="./icon.svg"><img id="alias" src="./alias.svg">
+    <a id="intro" href="./intro.md">Introduction</a><a id="missing" href="./missing.html">Missing</a>
+    <a id="outside" href="https://example.invalid/">Outside</a>`);
+  fs.writeFileSync(path.join(cwd, 'style.css'), 'h1 { color: rgb(12, 34, 56); }');
+  const icon = '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"><rect width="12" height="12"/></svg>';
+  fs.writeFileSync(path.join(cwd, 'icon.svg'), icon);
+  fs.writeFileSync(path.join(other, 'outside.svg'), icon);
+  if (process.platform !== 'win32') fs.symlinkSync(path.join(other, 'outside.svg'), path.join(cwd, 'alias.svg'));
+  fs.writeFileSync(path.join(cwd, 'intro.md'), '# Introduction\n\nA paragraph.\n\n```js\nconst value = 1;\n```\n\n[HTML](./demo%20page.html)');
+  fs.writeFileSync(path.join(cwd, 'notes.txt'), 'Plain text');
+  await page.evaluate(async ({ cwd, other }) => {
+    await window.shelfApi.project.add({ name: 'Documents', cwd, connection: { type: 'local' }, maxTabs: 5 });
+    await window.shelfApi.project.add({ name: 'Other project', cwd: other, connection: { type: 'local' }, maxTabs: 5 });
+  }, { cwd, other });
+  await page.reload();
+  const source = page.locator('.sidebar-item', { hasText: 'Documents' });
+  const elsewhere = page.locator('.sidebar-item', { hasText: 'Other project' });
+  await source.click();
+  await page.locator('.right-tab-btn', { hasText: 'Notes' }).click();
+  await page.locator('.notes-new-btn').click();
+  await page.locator('.notes-textarea').fill('[Demo](./demo%20page.html) [Markdown](./intro.md) [Plain](./notes.txt)');
+  await page.locator('.notes-mode-btn', { hasText: 'Preview' }).click();
+  const notes = page.locator('.notes-preview');
+  const preview = page.getByRole('dialog', { name: 'Link preview' });
+  const open = preview.getByRole('button', { name: 'Open in Web tab' });
+  await notes.getByRole('link', { name: 'Plain' }).click();
+  await expect(preview.locator('.link-preview-content')).toContainText('Plain text');
+  await expect(open).toHaveCount(0);
+  await preview.getByRole('button', { name: 'Close' }).click();
+
+  const runGuest = (code: string) => app.evaluate(({ webContents }, javascript) => {
+    const guest = webContents.getAllWebContents().find(item => item.getType() === 'webview');
+    return guest?.executeJavaScript(javascript);
+  }, code);
+  const clickGuest = (selector: string) => app.evaluate(async ({ webContents }, selector) => {
+    const guest = webContents.getAllWebContents().find(item => item.getType() === 'webview');
+    if (!guest) throw new Error('Expected document guest');
+    const point = await guest.executeJavaScript(`(() => {
+      const rect = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+      return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) };
+    })()`);
+    guest.sendInputEvent({ ...point, type: 'mouseDown', button: 'left', clickCount: 1 });
+    guest.sendInputEvent({ ...point, type: 'mouseUp', button: 'left', clickCount: 1 });
+  }, selector);
+  const activeWeb = page.locator('.web-tab:visible');
+  await notes.getByRole('link', { name: 'Demo' }).click();
+  await expect(preview.locator('.link-preview-content')).toContainText('<button onclick=');
+  // Change the active project while the preview is open, without consuming the modal click.
+  await elsewhere.evaluate((element: HTMLElement) => element.click());
+  await open.click();
+  await expect(preview).toHaveCount(0);
+  await expect(activeWeb.locator('.web-tab-address')).toHaveValue(/\/demo%20page\.html$/);
+  await expect.poll(() => runGuest(`document.querySelector('h1')?.textContent`)).toBe('Interactive demo');
+  await expect.poll(() => runGuest(`getComputedStyle(document.querySelector('h1')).color`)).toBe('rgb(12, 34, 56)');
+  await expect.poll(() => runGuest(`document.querySelector('#local').naturalWidth`)).toBe(12);
+  expect(await runGuest(`document.querySelector('#alias').naturalWidth`)).toBe(0);
+  expect(await runGuest(`[typeof window.shelfApi, typeof window.require]`)).toEqual(['undefined', 'undefined']);
+  const partition = await activeWeb.locator('webview').getAttribute('partition');
+  if (!partition) throw new Error('Expected isolated document partition');
+  const protocolState = () => app.evaluate(({ session }, { partition, web, scheme }) =>
+    [partition, web].map(name => session.fromPartition(name).protocol.isProtocolHandled(scheme)),
+  { partition, web: WEB_SESSION_PARTITION, scheme: LOCAL_DOCUMENT_SCHEME });
+  expect(await protocolState()).toEqual([true, false]);
+  await clickGuest('button');
+  await expect.poll(() => runGuest(`document.querySelector('button').textContent`)).toBe('Running');
+  await clickGuest('#outside');
+  await expect(activeWeb.locator('.web-tab-address')).toHaveValue(/\/demo%20page\.html$/);
+  await clickGuest('#intro');
+  await expect(activeWeb.locator('.web-tab-address')).toHaveValue(/\/intro\.md$/);
+  await expect.poll(() => runGuest(`['h1','p','pre code','a'].map(selector => document.querySelector(selector)?.textContent?.trim())`))
+    .toEqual(['Introduction', 'A paragraph.', 'const value = 1;', 'HTML']);
+  await activeWeb.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect.poll(() => runGuest(`document.querySelector('h1')?.textContent`)).toBe('Interactive demo');
+  const forward = activeWeb.getByRole('button', { name: 'Forward', exact: true });
+  await forward.click();
+  await expect.poll(() => runGuest(`document.querySelector('h1')?.textContent`)).toBe('Introduction');
+  await clickGuest('a');
+  await expect.poll(() => runGuest(`document.querySelector('h1')?.textContent`)).toBe('Interactive demo');
+  await clickGuest('#missing');
+  await expect.poll(() => runGuest(`document.body?.textContent?.trim()`)).toBe('Could not load local document resource.');
+  await activeWeb.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect.poll(() => runGuest(`document.querySelector('h1')?.textContent`)).toBe('Interactive demo');
+  await elsewhere.click();
+  await expect(activeWeb).toHaveCount(0);
+  await source.click();
+  await expect(activeWeb).toBeVisible();
+  await activeWeb.getByRole('button', { name: 'Reload', exact: true }).click();
+  await expect.poll(() => runGuest(`document.querySelector('button')?.textContent`)).toBe('Start');
+  await page.locator('.tab-bar .tab', { hasText: 'demo page.html' }).locator('.tab-close').click();
+  await expect.poll(() => app.evaluate(({ webContents }) => webContents.getAllWebContents().filter(item => item.getType() === 'webview').length)).toBe(0);
+  await expect.poll(protocolState).toEqual([false, false]);
+
+  await page.getByRole('button', { name: /\(untitled\)/ }).click();
+  await page.locator('.notes-mode-btn', { hasText: 'Preview' }).click();
+  await notes.getByRole('link', { name: 'Markdown' }).click();
+  fs.unlinkSync(path.join(cwd, 'intro.md'));
+  await open.click();
+  await expect(preview.getByRole('alert')).toContainText('ENOENT');
+  await expect(preview.locator('.link-preview-content')).toContainText('# Introduction');
+  fs.writeFileSync(path.join(cwd, 'intro.md'), '# Reopened');
+  await open.click();
+  await expect.poll(() => runGuest(`document.querySelector('h1')?.textContent`)).toBe('Reopened');
+});
+
+test('document Web tab requests reject remote project paths', async ({ shelfApp: { page, userDataDir } }) => {
+  fs.writeFileSync(path.join(userDataDir, 'host.html'), '<h1>Host file</h1>');
+  const result = await page.evaluate(async cwd => {
+    const remote = await window.shelfApi.project.add({
+      name: 'Remote', cwd, maxTabs: 5, connection: { type: 'ssh', host: 'example.invalid', port: 22, user: 'fixture' },
+    });
+    return window.shelfApi.openLocalDocument({
+      url: './host.html', reason: 'Open a link from Shelf',
+      source: { kind: 'project-note', projectId: remote.id, noteId: 'test-note' },
+    });
+  }, userDataDir);
+  expect(result).toMatchObject({ kind: 'message', title: 'Only local HTML and Markdown can open in a document Web tab' });
+});
 
 async function openPmReply(app: import('@playwright/test').ElectronApplication, page: import('@playwright/test').Page) {
   // Supply history at its IPC boundary; render the actual PM reply markup.
@@ -245,7 +371,11 @@ test('project links preview inert text and open web tabs without external fallba
   await sendAgentPrompt(page, 'text:[Agent source](./source.html#L2)');
   await page.locator('.agent-view:visible a', { hasText: 'Agent source' }).click();
   await expect(preview.locator('.link-preview-selected')).toContainText('second line');
-  await preview.getByRole('button', { name: 'Close' }).click();
+  await preview.getByRole('button', { name: 'Open in Web tab' }).click();
+  await expect.poll(() => app.evaluate(({ webContents }, scheme) =>
+    webContents.getAllWebContents().find(item => item.getURL() === `${scheme}://preview/source.html`)
+      ?.executeJavaScript('window.previewExecuted'), LOCAL_DOCUMENT_SCHEME)).toBe(true);
+  await page.locator('.tab-bar .tab', { hasText: 'source.html' }).locator('.tab-close').click();
   await page.locator('.right-tab-btn', { hasText: 'Notes' }).click();
   await page.locator('.notes-new-btn').click();
   await page.locator('.notes-textarea').fill('[Note source](./source.html#L2)');

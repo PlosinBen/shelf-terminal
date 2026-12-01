@@ -43,6 +43,8 @@ title: Shelf — 驗證能力與執行入口
 
 `e2e/web-tab.spec.ts` 的本機導航案例使用隔離 Electron、暫存 Project 與 loopback HTTP server。測試以 guest URL、地址欄與按鈕可用狀態核對一般頁面和 fragment 歷史，再以 HTTP 連線關閉核對 Stop、Reload 和中止後的錯誤狀態。測試也請求 320 CSS px 的視窗，核對失敗 URL 的完整文字、換行、鍵盤關閉及後續導航恢復。
 
+`e2e/link-open-intent.spec.ts` 從 Notes 與 Agent 的本機純文字預覽點擊 **Open in Web tab**。測試核對互動 HTML、Markdown 排版、相對資源、來源專案、歷史、重新整理、關閉與缺檔後重試。隔離的 Electron guest 用來檢查 Shelf preload、Node、共享瀏覽 session 和本機文件協定的生命週期。遠端專案用 IPC 驗證文件 Web tab 的拒絕路徑，無需啟動連線。
+
 主題對比回歸以 Electron 實際操作後的 computed style 為準。`e2e/mcp.spec.ts` 驗證 Catppuccin Mocha、Dracula、Nord、Catppuccin Latte 和 Saffron 的表單錯誤色。`e2e/worktree-reconciliation.spec.ts` 在 Catppuccin Mocha、Catppuccin Latte 和 Saffron 核對無效資料夾的背景、訊息與路徑顏色，也驗證遺失 checkout 的遮罩與復原流程。淺色主題下的連線錯誤、環境變數驗證、Shelf MCP 警告、Web 錯誤、備份狀態及下載完成提示分別由 `e2e/folder-picker-connection.spec.ts`、`e2e/project-env.spec.ts`、`e2e/shelf-mcp-availability.spec.ts`、`e2e/web-tab.spec.ts`、`e2e/config-backup.spec.ts` 及 `e2e/features.spec.ts` 核對。下載完成案例透過 IPC 注入既有狀態。
 
 PM 與 Skills 的對比案例使用 Catppuccin Latte、Saffron 和 Catppuccin Mocha。[PM Away 案例](../e2e/pm-agent.spec.ts)核對 Away 控制項、頁尾和遮罩標籤。[PM SDK 案例](../e2e/pm-sdk-stream.spec.ts)透過本機 HTTP fixture 驗證工具完成標記及錯誤。[Skills 案例](../e2e/skills.spec.ts)核對停用控制項、驗證錯誤、檔案列與編輯器按鈕。Playwright 附件記錄前景色、疊合後的背景色與對比比值，門檻為 4.5:1。

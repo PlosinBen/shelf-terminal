@@ -24,6 +24,7 @@ interface WebviewEl extends HTMLElement {
 interface Props {
   tabId: string;
   initialUrl?: string;
+  documentPartition?: string;
   visible: boolean;
 }
 
@@ -34,7 +35,7 @@ function normalizeUrl(input: string): string | null {
   return `https://${trimmed}`;
 }
 
-export function WebTabView({ tabId, initialUrl, visible }: Props) {
+export function WebTabView({ tabId, initialUrl, documentPartition, visible }: Props) {
   const webviewRef = useRef<WebviewEl | null>(null);
   const addressRef = useRef<HTMLInputElement | null>(null);
   const [address, setAddress] = useState(initialUrl ?? '');
@@ -118,6 +119,7 @@ export function WebTabView({ tabId, initialUrl, visible }: Props) {
   }, []);
 
   const go = () => {
+    if (documentPartition) return;
     const url = normalizeUrl(address);
     if (!url || !attached) return;
     setLoadError(null);
@@ -149,12 +151,13 @@ export function WebTabView({ tabId, initialUrl, visible }: Props) {
           value={address}
           placeholder="Enter a URL (e.g. kibana.corp.com)"
           spellCheck={false}
+          readOnly={!!documentPartition}
           onChange={(e) => setAddress(e.target.value)}
           onFocus={(e) => e.target.select()}
           onKeyDown={(e) => { if (e.key === 'Enter') go(); }}
         />
-        <span className="web-tab-identity" title="This page loads from your machine, with your logged-in browser identity">
-          ⌂ Local · your login
+        <span className="web-tab-identity" title={documentPartition ? 'Isolated local document' : 'This page loads from your machine, with your logged-in browser identity'}>
+          {documentPartition ? 'Local document' : '⌂ Local · your login'}
         </span>
       </div>
       {loadError && (
@@ -175,7 +178,7 @@ export function WebTabView({ tabId, initialUrl, visible }: Props) {
       <webview
         ref={webviewRef as React.Ref<HTMLElement>}
         src={initialSrc}
-        partition={WEB_SESSION_PARTITION}
+        partition={documentPartition ?? WEB_SESSION_PARTITION}
         style={{ flex: 1, border: 'none' }}
       />
     </div>

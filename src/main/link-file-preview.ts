@@ -6,7 +6,7 @@ import { LINK_OPEN, type LinkOpenInput, type LinkOpenResult } from '@shared/link
 import type { Project } from '@shared/projects';
 import { readRemotePreviewBytes, type PreviewRuntime } from './connector/preview-read';
 
-export async function readLinkFile(input: LinkOpenInput, project: Project, runtime?: PreviewRuntime): Promise<LinkOpenResult> {
+export async function readLinkFile(input: LinkOpenInput, project: Project, runtime?: PreviewRuntime): Promise<Extract<LinkOpenResult, { kind: 'file' }>> {
   const remote = project.connection.type !== 'local';
   if (remote && !runtime) throw new Error('File preview requires a remote connector');
   let file = input.url;
@@ -34,8 +34,8 @@ export async function readLinkFile(input: LinkOpenInput, project: Project, runti
   return { kind: 'file', url: input.url, path: resolved, content, line };
 }
 
-async function readLocalBytes(resolved: string): Promise<Buffer> {
-  const handle = await fs.open(resolved, constants.O_RDONLY | constants.O_NONBLOCK);
+export async function readLocalBytes(resolved: string, noFollow = false): Promise<Buffer> {
+  const handle = await fs.open(resolved, constants.O_RDONLY | constants.O_NONBLOCK | (noFollow ? constants.O_NOFOLLOW : 0));
   try {
     const stat = await handle.stat();
     if (!stat.isFile()) throw new Error('Only regular files can be previewed');

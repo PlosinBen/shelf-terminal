@@ -27,6 +27,7 @@ export interface Tab {
   provider?: AgentProvider;
   sessionId?: string;
   url?: string;
+  documentPartition?: string;
   labelPinned?: boolean;
 }
 
@@ -269,6 +270,7 @@ export function addTab(
   provider?: AgentProvider,
   url?: string,
   sessionId?: string,
+  documentPartition?: string,
 ): Tab | null {
   const project = projects[projectIndex];
   if (!project || isWorktreeUnavailable(project) || project.tabs.length >= project.maxTabs) return null;
@@ -295,6 +297,7 @@ export function addTab(
     provider,
     ...(sessionId ? { sessionId } : {}),
     ...(type === 'web' ? { url: url || undefined, labelPinned: !!name } : {}),
+    ...(type === 'web' && documentPartition ? { documentPartition } : {}),
   };
   updateRuntime(projectIndex, (runtime) => ({
     ...runtime,

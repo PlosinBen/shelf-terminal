@@ -288,7 +288,8 @@ export function App() {
   // bus handler right after ADD_PROJECT would hit the pre-add closure instead.
   const [projectsLoaded, setProjectsLoaded] = useState(false);
   const [pendingConnectId, setPendingConnectId] = useState<string | null>(null);
-  const [linkPreview, setLinkPreview] = useState<LinkPreviewResult | null>(null);
+  const [linkPreview, setLinkPreview] = useState<{ result: LinkPreviewResult; documentInput?: LinkOpenInput } | null>(null);
+  const documentInput = linkPreview?.documentInput;
   const [sshProjectFailures, setSshProjectFailures] = useState(() => new Map<string, SshProjectFailure>());
   const updateSshProjectFailure = useCallback((projectId: string, failure?: SshProjectFailure) => {
     setSshProjectFailures(current => {
@@ -352,9 +353,11 @@ export function App() {
             throw new Error('Could not open Web tab. Check the source project and available tab slots.');
           }
           setActiveProjectById(result.projectId);
-        } else if (result.kind !== 'opened') setLinkPreview(result);
+        } else if (result.kind === 'message' || result.kind === 'file') {
+          setLinkPreview({ result, documentInput: result.kind === 'file' && result.canOpenDocument ? input : undefined });
+        }
       }).catch(error => {
-        setLinkPreview({ kind: 'message', title: error instanceof Error ? error.message : 'Shelf could not open this link', url: rawHref });
+        setLinkPreview({ result: { kind: 'message', title: error instanceof Error ? error.message : 'Shelf could not open this link', url: rawHref } });
       });
     };
     const offRequest = on(Events.EXTERNAL_URL_INTENT_REQUEST, async (input: ExternalUrlIntentInput) => {
@@ -1171,6 +1174,7 @@ export function App() {
                             <WebTabView
                               tabId={tab.id}
                               initialUrl={tab.url}
+                              documentPartition={tab.documentPartition}
                               visible={visible}
                             />
                           ) : tab.type === 'agent' && tab.provider && tab.sessionId ? (
@@ -1229,7 +1233,23 @@ export function App() {
       <BrowserOpenPrompt />
       <DelegationTargetPicker />
       <ExternalUrlIntentPrompt />
-      {linkPreview && <LinkPreview result={linkPreview} close={() => setLinkPreview(null)} />}
+      {linkPreview && <LinkPreview
+        result={linkPreview.result}
+        close={() => setLinkPreview(null)}
+        openDocument={documentInput && (async () => {
+          const result = await window.shelfApi.openLocalDocument(documentInput);
+          if (result.kind !== 'document') {
+            throw new Error(result.kind === 'message' ? result.title : 'Could not open local document');
+          }
+          const { projectId, name, url, partition } = result.tab;
+          const index = getProjectIndexById(projectId);
+          if (index < 0 || !addTab(index, name, undefined, undefined, 'web', undefined, url, undefined, partition)) {
+            throw new Error('Could not open Web tab. Check the source project and available tab slots.');
+          }
+          setActiveProjectById(projectId);
+          setLinkPreview(current => current === linkPreview ? null : current);
+        })}
+      />}
       {appExitPreparing && (
         <div className="app-exit-overlay" role="status" aria-live="polite">Saving Agent history before exit…</div>
       )}

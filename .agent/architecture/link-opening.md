@@ -12,6 +12,8 @@ Direct user clicks carry the original href and owning surface into a main-owned 
 
 Local file reads stay on the host. Remote file reads stay in the owning connector's worker process, guarded by connection/generation checks, byte limits, framing and a deadline. A remote read failure never substitutes a host path or establishes a new authenticated connection.
 
+A second click on a supported local file preview revalidates the original link and opens a document tab in the source project. The document guest gets a private in-memory session with a bounded reader rooted at the selected file's directory. Regular Web guests and agent browsing retain the ordinary browser session. Closing the document guest retires its root access.
+
 Skills Preview and PM replies supply app-scoped sources and a separate destination project captured at click time. Skills retain their skill/file identity; PM retains its reply identity. Web actions retain that destination through asynchronous processing and project switches. A missing destination produces a copyable error; it does not trigger project selection or creation. Other app-scoped surfaces do not inherit this destination policy.
 
 Explicit external intent enters the existing FIFO decision gate, preserving source identity and Copy/Open/Cancel effects. Login notifications, terminal browser launchers and protected main-window navigation retain this external destination. Agent-requested Web tabs continue through their own per-call approval before tab creation; the user-click router grants no agent authority.
