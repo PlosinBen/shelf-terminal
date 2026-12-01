@@ -74,7 +74,7 @@ Rendering (per agent-ui#5): `reply` = assistant markdown reply (streams); `note`
 
 An explicit `fold_code` body `{content: ""}` with no nonempty `details` or nested children renders as a header-only summary: no chevron, toggle or empty controls. Nonempty `details` keeps the card expandable even without output. Error and execution indicators remain visible. An absent body is distinct (pending or pure failure), and later nonempty content restores normal folding. Providers must not omit the body to represent a settled empty result. File labels describe the operation while body format follows available evidence (agent-ui#15).
 
-Collapsible cards sharing the `FoldBase` header (`src/shared/types.ts`). Differ only in `body` shape and how the renderer renders the body. `errorMessage` present ⇒ card treated as failed with a red banner outside the collapsible body. `fold_code` opens on its first failure per mount, then permits manual collapse; duplicate failure snapshots preserve that choice. Other folds remain force-expanded regardless of display setting. `body` may be absent (pure failure) or present (failed-with-partial-output).
+Collapsible cards share the `FoldBase` header (`src/shared/types.ts`). Each variant defines its body format. A failed card with details opens automatically on the first failure per mount. Later failure snapshots preserve the user's expansion choice. The red `errorMessage` banner stays visible outside the collapsible body. A failure may include a body with partial output or omit the body.
 
 Common fields (all four):
 
@@ -86,7 +86,7 @@ Common fields (all four):
 | `label` | `string` | Required — main drops the card if missing. |
 | `subtitle` | `string?` | Full string; renderer CSS-truncates + `title=` tooltip. |
 | `details` | `string?` | fold_code only: separate copyable detail text. When present, subtitle stays in the header; an empty string suppresses the detail block. When absent, legacy subtitle-as-details behavior is preserved. Main, renderer and history retain this optional field. |
-| `errorMessage` | `string?` | Set ⇒ failed card; fold_code opens on first failure per mount, other folds force-expand. |
+| `errorMessage` | `string?` | Marks a failed card and supplies its visible error summary. |
 | `execution` | `{state, exitCode?}?` | Optional fold_code operation outcome. State is pending / running / succeeded / failed / declined / interrupted / unknown, defined by `EXECUTION_STATE` in `shared/agent-execution.ts`. Exit code is an optional signed 32-bit integer; absence is not zero. |
 
 Execution metadata is independent of body/error text. Main and renderer validate it; malformed or contradictory metadata logs IDs and becomes unknown without dropping the body. Legacy messages without metadata retain legacy rendering and history behavior; no text parsing or history migration supplies synthetic success. Badges remain visible when the body is collapsed. `interrupted` requires explicit operation-level evidence; turn end or exit 130 alone is insufficient.

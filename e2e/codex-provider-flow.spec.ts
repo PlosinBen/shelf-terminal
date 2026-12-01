@@ -380,8 +380,14 @@ test.describe('Codex file changes use File Diff display settings', () => {
       await sendAgentPrompt(page, scenario);
       await expect(page.locator('.agent-status-label:visible')).toHaveText('idle');
       for (const path of ['a.ts', 'b.ts']) {
-        await expect(fileCard(page, path).locator('.fold-error-banner')).toHaveText(`File change ${status}`);
-        await expect(fileCard(page, path).locator('.fold-body-diff')).toHaveCount(0);
+        const card = fileCard(page, path);
+        const header = card.locator('.fold-header');
+        const diff = card.locator('.fold-body-diff');
+        await expect(header).toHaveAttribute('aria-expanded', 'true');
+        await expect(diff).toBeVisible();
+        await header.press('Enter');
+        await expect(diff).toHaveCount(0);
+        await expect(card.locator('.fold-error-banner')).toHaveText(`File change ${status}`);
       }
     }
     await expect(cards).toHaveCount(11);
