@@ -1702,6 +1702,91 @@ test.describe('agent flows via fake provider', () => {
       await expect(running).toHaveCount(0);
     });
 
+    test('output wait measures each View and yields to explicit provider retry', async ({ shelfApp: { app, page } }) => {
+      await setupProject(page);
+      await app.evaluate(({ ipcMain }, channel) => {
+        const original = (ipcMain as any)._invokeHandlers.get(channel);
+        const tabIds: string[] = [];
+        (globalThis as any).__outputWaitTabs = tabIds;
+        ipcMain.removeHandler(channel);
+        ipcMain.handle(channel, (event, payload) => {
+          if (!tabIds.includes(payload.tabId)) tabIds.push(payload.tabId);
+          return original(event, payload);
+        });
+      }, IPC.AGENT_INIT);
+      await openAgentTab(page);
+      await openAgentTab(page);
+      const first = page.locator('.tab-bar .tab').nth(1);
+      const second = page.locator('.tab-bar .tab').nth(2);
+      const publish = (index: number, channel: string, payload: object) =>
+        app.evaluate(({ BrowserWindow }, { index, channel, payload }) => {
+          const tabId = (globalThis as any).__outputWaitTabs[index];
+          if (!tabId) throw new Error('Missing Agent View');
+          BrowserWindow.getAllWindows()[0].webContents.send(channel, tabId, payload);
+        }, { index, channel, payload });
+      const now = new Date();
+      await page.clock.install({ time: now });
+      await page.clock.pauseAt(new Date(now.getTime() + 1_000));
+      await first.click();
+      await sendAgentPrompt(page, 'delay:120000');
+
+      const running = page.locator('.agent-loading-text:visible');
+      const normal = 'Agent is running... (Esc twice to stop)';
+      const waiting = (elapsed: string) => `Waiting for output · ${elapsed} · (Esc twice to stop)`;
+      const messages = page.locator('.agent-messages:visible');
+      await expect(messages.locator('.agent-msg-user')).toContainText('delay:120000');
+      await expect(running).toHaveText(normal);
+      await page.clock.fastForward(29_999);
+      await expect(running).toHaveText(normal);
+      await page.clock.fastForward(1);
+      await expect(running).toHaveText(waiting('0:30'));
+      await messages.focus();
+      await page.clock.fastForward(1_000);
+      await expect(running).toHaveText(waiting('0:31'));
+      await expect(messages).toBeFocused();
+
+      await second.click();
+      await sendAgentPrompt(page, 'delay:120000');
+      await expect(messages.locator('.agent-msg-user')).toContainText('delay:120000');
+      await expect(running).toHaveText(normal);
+      await publish(1, IPC.AGENT_MESSAGE, { type: 'reply', content: 'Second View output' });
+      await expect(page.locator('.agent-msg-reply:visible')).toContainText('Second View output');
+      await page.clock.fastForward(30_000);
+      await expect(running).toHaveText(waiting('0:30'));
+
+      await first.click();
+      await expect(running).toHaveText(waiting('1:01'));
+      await publish(0, IPC.AGENT_STATUS, { state: 'streaming', contextUsage: { text: 'ctx: 42%' } });
+      await expect(page.locator('.agent-status-bar:visible')).toContainText('ctx: 42%');
+      await expect(running).toHaveText(waiting('1:01'));
+      await publish(0, IPC.AGENT_STATUS, { runningDetail: 'Rate limited · retrying (1/5)' });
+      await expect(running).toHaveText('Agent is running... Rate limited · retrying (1/5) · (Esc twice to stop)');
+      await page.clock.fastForward(1_000);
+      await publish(0, IPC.AGENT_STATUS, { runningDetail: null });
+      await expect(running).toHaveText(waiting('1:02'));
+
+      await publish(0, IPC.AGENT_STREAM, { type: 'text', msgId: 'wait-stream', content: 'First View partial' });
+      await page.clock.runFor(100);
+      await expect(page.locator('.agent-msg-reply:visible')).toContainText('First View partial');
+      await expect(running).toHaveText(normal);
+      await page.clock.fastForward(30_000);
+      await expect(running).toHaveText(waiting('0:30'));
+
+      await publish(0, IPC.AGENT_MESSAGE, { type: 'fold_code', msgId: 'wait-tool', label: 'Reading files' });
+      await expect(page.locator('.agent-msg-fold:visible')).toContainText('Reading files');
+      await expect(running).toHaveText(normal);
+      await page.clock.fastForward(30_000);
+      await expect(running).toHaveText(waiting('0:30'));
+      await page.getByRole('button', { name: 'Stop', exact: true }).click();
+      await expect(running).toHaveCount(0);
+      await sendAgentPrompt(page, 'delay:120000');
+      await expect(running).toHaveText(normal);
+      await second.click();
+      await expect(running).toHaveText(waiting('1:31'));
+      await page.getByRole('button', { name: 'Stop', exact: true }).click();
+      await expect(running).toHaveCount(0);
+    });
+
     test('/clear removes session context usage without clearing account quota', async ({ shelfApp: { page } }) => {
       await setupProject(page);
       await openAgentTab(page);

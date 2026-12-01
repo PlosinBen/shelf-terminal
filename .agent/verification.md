@@ -96,6 +96,8 @@ delegation.test.ts 將 server send queue 的 snapshot 接到 main 的 running �
 
 Agent composer 的 Electron 行為由 `e2e/agent-flows.spec.ts` 覆蓋，包括 Send／Stop 滑鼠及鍵盤操作、Enter 排隊、Shift+Enter 換行、保留草稿、訊息列表焦點、split／隱藏 pane 隔離、重複 Escape，以及選單、對話框與預覽的 Escape 優先序。`e2e/agent-init-gate.spec.ts` 另驗證初始化期間訊息列表的 Esc 不會進入停止手勢、斷線及重連期間 Send 停用、恢復後只有附件即可啟用 Send，以及從按鈕送出保留的草稿和附件。
 
+`e2e/agent-flows.spec.ts` 的無輸出提示案例以 Playwright 控制 renderer 時間，透過 fake provider 啟動及停止實際回合，並用 IPC 控制串流、工具卡片、usage 和 retry 回報的時點。案例核對 30 秒門檻、各 View 時間、分頁切換、焦點保留、明確 retry 的優先序，以及輸出、停止與新回合的重置。`src/renderer/agentTabStore.test.ts` 另核對 session 持續 streaming 時的伺服器佇列交接。
+
 `e2e/agent-flows.spec.ts` 延遲 Notes 的 Send to Chat 圖片上傳，核對 composer 進度、Send 停用、縮圖及送出後保存的附件。附件案例驗證圖片解碼、長路徑移除鍵的可及名稱及滑鼠和鍵盤操作。這些案例使用獨立專案路徑，避免其他 Electron 例項的上傳檔清理影響附件驗證。
 
 同一 spec 的 StatusBar 案例在 1000px 與 280px pane 之間切換，依欄位座標核對 provider 新增用量欄位前後的分隔符位置。280px pane 另驗證 Tab、picker 開關與 Clear History。空模型清單案例經 capability IPC 提供空清單，核對可見及可及的停用原因。

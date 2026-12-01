@@ -721,6 +721,35 @@ describe('agentTabStore — status / capabilities (no-fallback semantics)', () =
 describe('agentTabStore — streaming transitions', () => {
   beforeEach(() => initTab(TAB, { sessionId: SESSION, provider: 'claude' }));
 
+  it('tracks the running turn through queued submissions and session streaming status', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    const first = { clientMsgId: 'first', state: 'running' } as const;
+    const second = { clientMsgId: 'second', state: 'queued' } as const;
+    const state = () => __getTabForTests(TAB);
+    enqueuePendingSend(TAB, 'first', 'First prompt');
+    setExecutionActive(TAB, true);
+    clock.mockReturnValue(1_000);
+    applyQueueSnapshot(TAB, [first]);
+    setStatus(TAB, { runningDetail: 'Retrying (1/5)' });
+
+    clock.mockReturnValue(31_000);
+    enqueuePendingSend(TAB, 'second', 'Second prompt');
+    setExecutionActive(TAB, true);
+    applyQueueSnapshot(TAB, [first, second]);
+    expect(state()).toMatchObject({ outputActivityAt: 1_000, runningDetail: 'Retrying (1/5)' });
+
+    applyQueueSnapshot(TAB, [second]);
+    expect(state()).toMatchObject({ outputActivityAt: null, runningDetail: null });
+    upsertMessage(TAB, textMsg('late', 'Late output from the first turn'));
+    expect(state()?.outputActivityAt).toBeNull();
+
+    clock.mockReturnValue(32_000);
+    applyQueueSnapshot(TAB, [{ ...second, state: 'running' }]);
+    expect(state()).toMatchObject({ isExecutionActive: true, outputActivityAt: 32_000, runningDetail: null });
+    setExecutionActive(TAB, false);
+    expect(state()?.outputActivityAt).toBeNull();
+  });
+
   it('setExecutionActive(false) clears streaming flag on in-flight text', () => {
     appendChunk(TAB, 'm1', 'hi', 'text');
     setExecutionActive(TAB, true);

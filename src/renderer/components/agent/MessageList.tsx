@@ -15,6 +15,39 @@ interface Props {
 const EMPTY_MESSAGES: AgentTabState['messages'] = [];
 const EMPTY_PENDING_SENDS: AgentTabState['pendingSends'] = [];
 const BOTTOM_TOLERANCE_PX = 8;
+const OUTPUT_WAIT_THRESHOLD_MS = 30_000;
+
+function RunningIndicator({ since, detail }: { since: number | null; detail: string | null }) {
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  useLayoutEffect(() => {
+    if (since === null || detail) {
+      setElapsedSeconds(0);
+      return;
+    }
+
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      const elapsed = performance.now() - since;
+      setElapsedSeconds(elapsed >= OUTPUT_WAIT_THRESHOLD_MS ? Math.floor(elapsed / 1_000) : 0);
+      const next = Math.max(OUTPUT_WAIT_THRESHOLD_MS, (Math.floor(elapsed / 1_000) + 1) * 1_000);
+      timer = setTimeout(tick, next - elapsed);
+    };
+    tick();
+    return () => clearTimeout(timer);
+  }, [since, detail]);
+
+  const waiting = elapsedSeconds > 0 && !detail;
+  const elapsed = `${Math.floor(elapsedSeconds / 60)}:${String(elapsedSeconds % 60).padStart(2, '0')}`;
+  return (
+    <div className="agent-loading">
+      <span className="agent-loading-spinner" />
+      <span className="agent-loading-text">
+        {waiting ? `Waiting for output · ${elapsed} · ` : 'Agent is running... '}
+        {detail && `${detail} · `}(Esc twice to stop)
+      </span>
+    </div>
+  );
+}
 
 /**
  * Complete, self-contained agent message-history component.
@@ -77,8 +110,7 @@ export function MessageList({ tabId, visible }: Props) {
 
   // "Busy" includes a non-empty queue so the spinner stays up across the brief
   // inter-execution idle while the server drains queued sends (no flicker).
-  const busy = isExecutionActive || pendingSends.length > 0;
-  const showSpinner = busy && messages.length > 0;
+  const showSpinner = isExecutionActive || (pendingSends.length > 0 && messages.length > 0);
 
   return (
     <AgentDisplayContext.Provider value={agentDisplay}>
@@ -115,10 +147,10 @@ export function MessageList({ tabId, visible }: Props) {
         ))}
 
         {showSpinner && (
-          <div className="agent-loading">
-            <span className="agent-loading-spinner" />
-            <span className="agent-loading-text">Agent is running... {tab?.runningDetail && `${tab.runningDetail} · `}(Esc twice to stop)</span>
-          </div>
+          <RunningIndicator
+            since={visible && isExecutionActive ? tab?.outputActivityAt ?? null : null}
+            detail={tab?.runningDetail ?? null}
+          />
         )}
 
         {pendingSends.map((p) => (

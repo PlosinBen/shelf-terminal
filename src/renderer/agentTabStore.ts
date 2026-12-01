@@ -108,6 +108,8 @@ export interface AgentTabState {
 
   // status (display only — what backend reports)
   isExecutionActive: boolean;
+  // Renderer monotonic time, scoped to the current execution's visible activity.
+  outputActivityAt: number | null;
   actualModel: string | null;
   actualEffort: string;
   actualPermissionMode: string;
@@ -471,6 +473,7 @@ export function initTab(tabId: string, opts: InitTabOpts) {
     backgroundTasks: [],
     dismissedTaskIds: new Set(),
     isExecutionActive: false,
+    outputActivityAt: null,
     // Warm-start from intent so StatusBar doesn't flash "—" on mount.
     // First capabilities event overwrites with backend-reported actual.
     actualModel: opts.intent?.model ?? null,
@@ -553,7 +556,12 @@ export function upsertMessage(tabId: string, msg: AgentMsg) {
     buffer.delete(msg.id);
     if (buffer.size === 0) clearChunkBuffer(tabId);
   }
-  update(tabId, (prev) => ({ ...prev, messages: upsertById(prev.messages, msg) }));
+  update(tabId, (prev) => ({
+    ...prev,
+    messages: upsertById(prev.messages, msg),
+    outputActivityAt: prev.outputActivityAt !== null && msg.type !== 'user'
+      ? performance.now() : prev.outputActivityAt,
+  }));
   // Persist the position-stable timestamp upsertById kept in-memory — when a
   // finalize `reply` replaces an earlier streaming card, upsertById preserves the
   // EARLY (streaming) timestamp, but `msg` still carries buildAgentMsg's fresh
@@ -703,7 +711,12 @@ function flushChunkBuffer(tabId: string) {
     return m;
   });
   if (settled) messages = cleared;
-  tabs.set(tabId, { ...tab, messages });
+  tabs.set(tabId, {
+    ...tab,
+    messages,
+    outputActivityAt: tab.outputActivityAt !== null && touchedIds.size > 0
+      ? performance.now() : tab.outputActivityAt,
+  });
   notify(tabId);
 }
 
@@ -805,7 +818,19 @@ export function applyQueueSnapshot(tabId: string, items: AgentQueueItem[]) {
       ...(p.files && p.files.length > 0 ? { files: p.files } : {}),
     });
   }
-  update(tabId, (prev) => ({ ...prev, pendingSends: pending, promotedClientMsgIds: promoted }));
+  const running = items.find(item => item.state === 'running');
+  // Main's streaming flag can span queued submissions. Only the server's
+  // running snapshot identifies when the next queued turn actually starts.
+  const started = running && !tab.promotedClientMsgIds.has(running.clientMsgId);
+  const ended = tab.promotedClientMsgIds.size > 0
+    && (!running || !tab.promotedClientMsgIds.has(running.clientMsgId));
+  update(tabId, (prev) => ({
+    ...prev,
+    pendingSends: pending,
+    promotedClientMsgIds: promoted,
+    outputActivityAt: started ? performance.now() : ended ? null : prev.outputActivityAt,
+    runningDetail: ended ? null : prev.runningDetail,
+  }));
 }
 
 /**
@@ -930,6 +955,7 @@ export function setExecutionActive(tabId: string, value: boolean) {
   tabs.set(tabId, {
     ...cur,
     isExecutionActive: value,
+    outputActivityAt: value ? performance.now() : null,
     runningDetail: null,
     messages: nextMessages,
     // Auto-dismiss any in-flight picker at execution end — provider's abort
@@ -974,7 +1000,7 @@ export function setStatus(tabId: string, partial: StatusPartial) {
     if (partial.costUsd != null) next.costUsd = partial.costUsd;
     if (partial.numTurns != null) next.numTurns = partial.numTurns;
     if (partial.contextUsage !== undefined) next.contextUsage = partial.contextUsage;
-    if (partial.runningDetail !== undefined) next.runningDetail = partial.runningDetail;
+    if (partial.runningDetail !== undefined && prev.isExecutionActive) next.runningDetail = partial.runningDetail;
     if (Array.isArray(partial.rateLimits) && partial.rateLimits.length > 0) {
       next.rateLimits = partial.rateLimits;
     }
@@ -994,7 +1020,12 @@ export function setPlan(tabId: string, content: string) {
     debugLog(AGENT_PLAN_LOG_TAG, `dropped: uninitialized ${details}`);
     return;
   }
-  update(tabId, (prev) => ({ ...prev, currentPlan: content }));
+  update(tabId, (prev) => ({
+    ...prev,
+    currentPlan: content,
+    outputActivityAt: prev.outputActivityAt !== null && content && content !== prev.currentPlan
+      ? performance.now() : prev.outputActivityAt,
+  }));
   debugLog(AGENT_PLAN_LOG_TAG, `applied ${details}`);
 }
 

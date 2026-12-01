@@ -124,6 +124,8 @@ Provider output divides into two independent lanes:
 
 The renderer is the sole owner of streamed-text accumulation and persistence. An active execution may give the newest stream segment a caret. When the execution becomes idle, current partial content is settled and persisted. If a later content chunk arrives, it is appended or upserted normally, remains visually settled, and is persisted immediately; it does not reactivate execution state.
 
+The renderer also tracks the start or latest visible output of the current execution per View. The session's streaming transition starts the clock. The server's running queue item identifies turn boundaries when the session remains streaming across queued executions. Timeline output, applied stream batches, and changed nonempty plans refresh the clock. The running indicator reads the clock for display only.
+
 The timeline renders all user, assistant, system, note, error, and fold entries directly in store order. It does not reconstruct provider or protocol turns. Tool-child placement is the only hierarchy: a message with a matching parent tool id may nest under that earlier tool card, while a missing parent remains visible at top level.
 
 Plan/todo data is not timeline content. It is replace-semantics state on its own side channel and panel.
