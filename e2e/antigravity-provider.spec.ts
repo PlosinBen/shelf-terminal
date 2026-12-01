@@ -11,9 +11,9 @@ import { shelfPlacement, ShelfFileTypeMcp } from '../src/shared/shelf-paths';
 import { ANTIGRAVITY_TEST_GATE as GATE, ANTIGRAVITY_TEST_MCP as CUSTOM_MCP } from '../agent-server/providers/antigravity/test-fixture';
 
 test.use({ homeProjectDirectories: false });
-const isolatedMcpTest = test.extend({ isolatedLocalHome: true });
+const isolatedHomeTest = test.extend({ isolatedLocalHome: true });
 
-isolatedMcpTest('Antigravity calls the same App MCP with each Project environment', async ({ shelfApp: { page, userDataDir } }) => {
+isolatedHomeTest('Antigravity calls the same App MCP with each Project environment', async ({ shelfApp: { page, userDataDir } }) => {
   test.skip(!antigravityArtifact(process.platform, process.arch), ANTIGRAVITY.platformError);
   const projects = ['First MCP project', 'Second MCP project'].map((name, index) => {
     const cwd = path.join(userDataDir, `mcp-${index}`);
@@ -55,6 +55,31 @@ isolatedMcpTest('Antigravity calls the same App MCP with each Project environmen
     await expect(page.locator('.agent-msg-reply:visible').last()).toContainText('Permission outcome: yes');
   }
 });
+isolatedHomeTest('Antigravity reads the uploaded file from the composer through ACP', async ({ shelfApp: { page, userDataDir } }) => {
+  test.skip(!antigravityArtifact(process.platform, process.arch), ANTIGRAVITY.platformError);
+  const cwd = path.join(userDataDir, 'attachment-workspace');
+  fs.mkdirSync(cwd);
+  await page.evaluate(cwd => window.shelfApi.project.add({
+    name: 'Antigravity attachment fixture', cwd, connection: { type: 'local' }, maxTabs: 5,
+  }), cwd);
+  await page.reload();
+  await page.locator('.sidebar-item', { hasText: 'Antigravity attachment fixture' }).click();
+  await page.locator('.connect-prompt').click();
+  await page.locator('.tab-add').click({ button: 'right' });
+  await page.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
+  await page.locator('.agent-auth-pane:visible').getByRole('button', { name: 'Log in', exact: true }).click();
+  const input = page.locator('.agent-textarea:visible');
+  await expect(input).toBeEnabled();
+  await input.evaluate(target => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(['fixture attachment marker'], 'report #1%.txt', { type: 'text/plain' }));
+    target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
+  });
+  await expect(page.locator('.agent-attachment-chip')).toContainText('report #1%.txt');
+  await sendAgentPrompt(page, 'read uploaded fixture');
+  await expect(page.locator('.agent-msg-reply:visible')).toHaveText('report #1%.txt: fixture attachment marker');
+});
+
 // Exercises renderer → main → actual adapter → ACP SDK fixture, not real OAuth/billing.
 test('Antigravity manual View streams, restores Shelf MCP, discovers native skills and clears context', async ({ shelfApp: { page, userDataDir } }) => {
   test.skip(!antigravityArtifact(process.platform, process.arch), ANTIGRAVITY.platformError);

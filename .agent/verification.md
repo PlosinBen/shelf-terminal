@@ -102,6 +102,8 @@ Agent composer 的 Electron 行為由 `e2e/agent-flows.spec.ts` 覆蓋，包括 
 
 `e2e/agent-flows.spec.ts` 延遲 Notes 的 Send to Chat 圖片上傳，核對 composer 進度、Send 停用、縮圖及送出後保存的附件。附件案例驗證圖片解碼、長路徑移除鍵的可及名稱及滑鼠和鍵盤操作。這些案例使用獨立專案路徑，避免其他 Electron 例項的上傳檔清理影響附件驗證。
 
+`npm run test:e2e -- e2e/antigravity-provider.spec.ts -g 'reads the uploaded file'` 在隔離 HOME 與 Project 中貼上文字檔，核對 composer chip，以及 ACP SDK fixture 依資源 URI 讀回檔名和內容標記。ACP unit 涵蓋附件單獨送出、混合圖片與文字、URI 編碼、遺失檔案與越界路徑拒絕。Copilot unit 核對一般對話送出資源連結及原生 slash 指令拒絕附件。官方 CLI 或模型服務如何讀取連結需另行驗證。
+
 同一 spec 的 StatusBar 案例在 1000px 與 280px pane 之間切換，依欄位座標核對 provider 新增用量欄位前後的分隔符位置。280px pane 另驗證 Tab、picker 開關與 Clear History。空模型清單案例經 capability IPC 提供空清單，核對可見及可及的停用原因。
 
 `e2e/agent-flows.spec.ts` 的 streaming 案例使用 Electron 原生捲軸拖曳／軌道點擊、PageUp／End 和 wheel，透過 bridge 注入訊息 chunk。案例核對閱讀位置、文字選取、切頁和 composer 焦點，並確認 Jump to latest 恢復跟隨、後續 chunk 即時到底，以及外層 viewport 維持原位。

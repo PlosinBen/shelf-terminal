@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import type { SessionConfigOption, SessionUpdate } from '@agentclientprotocol/sdk/unstable';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { SHELF_UPLOAD_DIR_REL } from '@shared/shelf-paths';
+import type { PromptRequest, SessionConfigOption, SessionUpdate } from '@agentclientprotocol/sdk/unstable';
 import { createMockAcpAgent } from './mock-agent';
 import { openAcpConnection } from './connection';
 import { createSessionDriver } from './client';
@@ -315,6 +320,61 @@ describe('acp session driver (connection + new/resume + turn)', () => {
       { type: 'text', text: 'look at this' },
       { type: 'image', data: 'QUJD', mimeType: 'image/png' },
     ]);
+  });
+
+  it('references uploaded files by target-host URI alongside text and images', async () => {
+    const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'shelf-acp-attachment-'));
+    const uploadDir = path.join(cwd, SHELF_UPLOAD_DIR_REL);
+    const filename = path.join(uploadDir, 'report #1%.txt');
+    const prompts: unknown[] = [];
+    const mock = createMockAcpAgent({ onPrompt: params => { prompts.push((params as PromptRequest).prompt); } });
+    const driver = createSessionDriver();
+    const conn = openAcpConnection(mock, { onSessionUpdate: driver.onSessionUpdate });
+    try {
+      await fs.mkdir(uploadDir, { recursive: true });
+      await fs.writeFile(filename, 'fixture');
+      const session = await driver.startNew(conn.agent, { cwd });
+      const attachment = { kind: 'file' as const, path: filename, displayPath: 'display only', name: 'report #1%.txt', mimeType: 'text/plain', size: 7 };
+      await driver.drivePromptTurn(conn.agent, session, 'inspect', () => {}, ['data:image/png;base64,QUJD'], [attachment]);
+      await driver.drivePromptTurn(conn.agent, session, '', () => {}, undefined, [attachment]);
+      const link = { type: 'resource_link', uri: pathToFileURL(await fs.realpath(filename)).href,
+        name: attachment.name, mimeType: 'text/plain', size: 7 };
+      expect(prompts).toEqual([
+        [{ type: 'text', text: 'inspect' }, { type: 'image', mimeType: 'image/png', data: 'QUJD' }, link],
+        [{ type: 'text', text: '' }, link],
+      ]);
+    } finally {
+      conn.close();
+      await fs.rm(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects file attachments outside the project uploads, including symlink targets', async () => {
+    const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'shelf-acp-attachment-'));
+    const uploadDir = path.join(cwd, SHELF_UPLOAD_DIR_REL);
+    const outside = path.join(cwd, 'private.txt');
+    const linked = path.join(uploadDir, 'linked.txt');
+    const prompts: unknown[] = [];
+    const driver = createSessionDriver();
+    const conn = openAcpConnection(createMockAcpAgent({ onPrompt: params => { prompts.push((params as PromptRequest).prompt); } }),
+      { onSessionUpdate: driver.onSessionUpdate });
+    try {
+      await fs.mkdir(uploadDir, { recursive: true });
+      await fs.writeFile(outside, 'private data');
+      await fs.symlink(outside, linked, 'file');
+      const session = await driver.startNew(conn.agent, { cwd });
+      for (const filename of [outside, linked, path.join(uploadDir, 'missing.txt'), 'relative.txt']) {
+        const wire: OutgoingMessage[] = [];
+        await expect(driver.drivePromptTurn(conn.agent, session, 'inspect', message => wire.push(message), undefined, [
+          { kind: 'file', path: filename, displayPath: 'display only', name: 'attachment.txt' },
+        ])).resolves.toBe('refusal');
+        expect(wire).toContainEqual({ type: 'error', error: expect.stringContaining('attachment.txt') });
+      }
+      expect(prompts).toEqual([]);
+    } finally {
+      conn.close();
+      await fs.rm(cwd, { recursive: true, force: true });
+    }
   });
 
   it('captures available_commands_update per session', () => {

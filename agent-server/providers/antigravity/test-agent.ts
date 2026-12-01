@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { agent, type McpServer, type SessionConfigOption } from '@agentclientprotocol/sdk/unstable';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -137,7 +138,13 @@ export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcp
         if (text === 'wait-for-stop-failure') return { stopReason: 'end_turn' as const };
         return { stopReason: 'cancelled' as const };
       }
-      if (text === `/${FIXTURE_SKILL}` && skillFile) {
+      if (text === 'read uploaded fixture') {
+        const link = params.prompt.find(block => block.type === 'resource_link');
+        const content = link ? `${link.name}: ${fs.readFileSync(fileURLToPath(link.uri), 'utf8')}` : 'Missing attachment resource link';
+        await client.notify('session/update', { sessionId: params.sessionId, update: {
+          sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: content },
+        } });
+      } else if (text === `/${FIXTURE_SKILL}` && skillFile) {
         const content = fs.readFileSync(skillFile, 'utf8');
         const marker = content.match(/^Fixture body: (.+)$/m)?.[1];
         await client.notify('session/update', { sessionId: params.sessionId, update: {

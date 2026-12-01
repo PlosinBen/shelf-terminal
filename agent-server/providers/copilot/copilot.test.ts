@@ -4,6 +4,9 @@ import { AGENT_INPUT_SOURCE, AGENT_REPLY_REQUIREMENT, createAgentInputMessage } 
 import * as serverLogger from '../../server-logger';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import fs from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import { SHELF_UPLOAD_DIR_REL } from '@shared/shelf-paths';
 import type {
   PermissionOption,
   RequestPermissionResponse,
@@ -593,6 +596,32 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     expect(out.at(-1)).toEqual({ type: 'status', state: 'idle' });
 
     backend.dispose();
+  });
+
+  it('sends a file link for ordinary Copilot chat and rejects it for a native command', async () => {
+    const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'shelf-copilot-attachment-'));
+    const uploadDir = path.join(cwd, SHELF_UPLOAD_DIR_REL);
+    const filename = path.join(uploadDir, 'report.txt');
+    const onPrompt = vi.fn();
+    const target = createMockAcpAgent({ onPrompt, commandsOnNewSession: [{ name: 'compact', description: 'Compact' }] });
+    const backend = createCopilotBackend({ openAgent: () => ({ target }), getShelfMcp: async () => null });
+    const attachments = [{ kind: 'file' as const, path: filename, displayPath: 'report.txt', name: 'report.txt' }];
+    try {
+      await fs.mkdir(uploadDir, { recursive: true });
+      await fs.writeFile(filename, 'fixture');
+      await backend.query({ cwd, prompt: 'inspect', attachments }, () => {});
+      expect(onPrompt).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ prompt: [
+        { type: 'text', text: 'inspect' },
+        { type: 'resource_link', uri: pathToFileURL(await fs.realpath(filename)).href, name: 'report.txt', size: 7 },
+      ] }));
+      const wire: OutgoingMessage[] = [];
+      await backend.query({ cwd, prompt: '/compact', attachments }, message => wire.push(message));
+      expect(onPrompt).toHaveBeenCalledTimes(1);
+      expect(wire).toContainEqual(expect.objectContaining({ type: 'error', error: expect.stringContaining('unsupported_attachments') }));
+    } finally {
+      backend.dispose();
+      await fs.rm(cwd, { recursive: true, force: true });
+    }
   });
 
   it('replaces the ACP session for bare /clear without prompting and reapplies confirmed config', async () => {

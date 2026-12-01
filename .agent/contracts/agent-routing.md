@@ -163,7 +163,7 @@ but provider-bound `attachments` must contain target-host readable paths.
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `kind` | `'image' \| 'file'` | Provider conversion usually filters `kind:'image'`; file attachments may be surfaced later per provider. |
+| `kind` | `'image' \| 'file'` | Provider conversion follows the provider's native input format. The ACP session driver supports both kinds. |
 | `path` | `string` | Absolute path readable by the agent-server/provider process on the target host. |
 | `displayPath` | `string` | Cwd-relative or short-form path for renderer chips/history. |
 | `name` | `string` | Original/sanitized display filename. |
@@ -175,6 +175,14 @@ Provider mapping examples: Codex app-server maps `AgentImageAttachment` to
 `{ type:'image', data:<base64>, mimeType }`; Claude reads `path` and produces its SDK base64 image
 block. `data:image/...` must not be sent to Codex app-server as `image.url`; legacy data URL images
 are fail-loud at that provider boundary.
+
+Antigravity and Copilot use ACP `resource_link` blocks for ordinary uploaded files. The driver
+requires an absolute target-host path to a regular file directly under the session workspace's
+`.tmp/shelf/` directory. It checks the resolved path for containment and reports invalid or
+missing attachments before dispatching a prompt. It sends the canonical `file:` URI, attachment
+name, optional MIME hint, and actual byte size. The provider opens the file under its existing
+file-access policy. Shelf sends no file bytes for these links. Copilot's native slash-command
+attachment restrictions still apply. [ACP Resource Link](https://agentclientprotocol.com/protocol/v1/content#resource-link)
 
 The shared inline-image reader used by Claude and ACP identifies PNG, JPEG, GIF, and WebP from
 target-file signatures before choosing the MIME type. For unrecognized bytes it preserves the

@@ -412,6 +412,11 @@ uses `{ type:'localImage', path }`; ACP/Claude providers read the file and build
 image blocks. Legacy `images?: string[]` remains transitional compatibility; Codex app-server now
 fails loud if a data URL reaches it instead of sending it as `image.url`.
 
+For ordinary file attachments, Antigravity and Copilot send ACP resource links to the verified
+connector upload path. A resource link keeps the uploaded file accessible through the provider's
+existing file-access policy. Inline resources require a separate capability and would send the
+file bytes before the provider opens the path. [ACP Content](https://agentclientprotocol.com/protocol/v1/content)
+
 **Do not change casually because：** Do not bind provider input back to renderer preview data URLs.
 That reintroduces provider-specific assumptions at the wrong layer and breaks any provider whose
 native input is a target-host file path. Conversely, do not move upload/path creation into a

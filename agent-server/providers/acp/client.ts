@@ -6,6 +6,9 @@
 // updates through the pure `translate` layer onto Shelf's wire. No codex specifics.
 
 import { randomUUID } from 'node:crypto';
+import { lstat, realpath } from 'node:fs/promises';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   methods,
   type ClientContext,
@@ -18,13 +21,39 @@ import {
   type McpServer,
   type AvailableCommand,
   type SessionConfigOption,
+  type ContentBlock,
 } from '@agentclientprotocol/sdk/unstable';
 import type { AgentAttachment } from '@shared/types';
+import { AGENT_INPUT_ATTACHMENT_KIND } from '@shared/agent-input';
+import { SHELF_UPLOAD_DIR_REL } from '@shared/shelf-paths';
 import type { OutgoingMessage, SendFn } from '../types';
 import { translateSessionUpdate, createPlanAccumulator, createToolMetaCarry, imageContentBlocks, DEFAULT_AGENT_MSG_ID } from './translate';
 import { readUploadedImageAttachments } from '../shared';
 import { serverLog } from '../../server-logger';
 import { EXECUTION_STATE as ES } from '@shared/agent-execution';
+
+async function uploadedFileLinks(cwd: string | undefined, attachments: AgentAttachment[] | undefined): Promise<ContentBlock[]> {
+  const files = (attachments ?? []).filter(attachment => attachment.kind === AGENT_INPUT_ATTACHMENT_KIND.FILE);
+  if (files.length === 0) return [];
+  if (!cwd) throw new Error('Cannot attach uploaded files without a session workspace');
+  const uploads = path.resolve(cwd, SHELF_UPLOAD_DIR_REL);
+  const canonicalUploads = path.join(await realpath(cwd), SHELF_UPLOAD_DIR_REL);
+  return Promise.all(files.map(async ({ path: filename, name, mimeType }) => {
+    try {
+      if (!path.isAbsolute(filename) || path.relative(uploads, path.dirname(filename)) !== '') {
+        throw new Error('outside the uploads directory');
+      }
+      const target = await realpath(filename);
+      const info = await lstat(filename);
+      if (!info.isFile() || path.relative(canonicalUploads, path.dirname(target)) !== '') {
+        throw new Error('not a regular project upload');
+      }
+      return { type: 'resource_link', uri: pathToFileURL(target).href, name, ...(mimeType ? { mimeType } : {}), size: info.size };
+    } catch {
+      throw new Error(`Uploaded attachment "${name}" is missing or outside the session workspace uploads`);
+    }
+  }));
+}
 
 interface SessionRouteState {
   cwd?: string;
@@ -306,10 +335,11 @@ export function createSessionDriver(options: SessionDriverOptions = {}): Session
       state.streamedSinceTool = false;
       state.thoughtStarted.clear();
       try {
+        const fileLinks = await uploadedFileLinks(state.cwd, attachments);
         beforePrompt?.();
         const res = await agent.request(methods.agent.session.prompt, {
           sessionId: session.sessionId,
-          prompt: content,
+          prompt: [...content, ...fileLinks],
         }) as { stopReason: StopReason };
         return res.stopReason;
       } catch (err) {
