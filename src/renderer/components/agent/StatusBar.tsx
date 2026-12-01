@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useLayoutEffect, useRef } from 'react';
 import { CONFIG_CONTROL as CC, isConfigControlPending } from '@shared/agent-config-control';
 import { emitAgent } from '../../events';
 import type { AgentProvider } from '@shared/types';
@@ -28,6 +28,7 @@ interface Props {
  * from `capabilities`; status-bar selections use independent session control.
  */
 export function StatusBar({ tabId, provider, visible }: Props) {
+  const barRef = useRef<HTMLDivElement>(null);
   const tab = useAgentTab(tabId);
   const control = tab?.configControl;
   const controlsDisabled = tab?.initStatus !== 'ready' || !!(control && (isConfigControlPending(control.state) || control.state === CC.STATE.UNCERTAIN));
@@ -67,11 +68,34 @@ export function StatusBar({ tabId, provider, visible }: Props) {
   }) : [];
   const currentEffortOption = capabilities?.effortLevels.find((e) => e.value === currentEffort);
 
+  // Provider updates can add or remove fields. Recollect them after each render
+  // and watch both the bar and the fields for layout changes between renders.
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    if (!bar || !visible) return;
+    const fields = Array.from(bar.children).filter(field => field.tagName !== 'DIALOG');
+    const updateSeparators = () => {
+      const bounds = fields.map(field => field.getBoundingClientRect());
+      fields.forEach((field, index) => {
+        const next = bounds[index + 1];
+        const sameRow = next !== undefined && next.top < bounds[index].bottom;
+        field.toggleAttribute('data-status-separator', sameRow);
+      });
+    };
+    updateSeparators();
+    const observer = new ResizeObserver(updateSeparators);
+    observer.observe(bar);
+    fields.forEach(field => observer.observe(field));
+    return () => observer.disconnect();
+  });
+
   return (
     <>
-    <div className="agent-status-bar">
-      <span className={'agent-status-dot ' + (isExecutionActive ? 'running' : 'idle')}>{'●'}</span>
-      <span className="agent-status-label">{isExecutionActive ? 'running' : 'idle'}</span>
+    <div className="agent-status-bar" ref={barRef}>
+      <span className="agent-status-state">
+        <span className={'agent-status-dot ' + (isExecutionActive ? 'running' : 'idle')}>{'●'}</span>
+        <span className="agent-status-label">{isExecutionActive ? 'running' : 'idle'}</span>
+      </span>
       <span className="agent-status-seg">{providerLabel(provider)}</span>
       {capabilities && (statusModel || noSelectableModels) ? (
         <button
@@ -132,7 +156,6 @@ export function StatusBar({ tabId, provider, visible }: Props) {
       {settings.showMemoryUsage && (
         <AgentMemory rollup={processMemorySummary?.tabs[tabId]} />
       )}
-      <span style={{ marginLeft: 'auto' }} />
       <ClearHistoryButton tabId={tabId} tab={tab} visible={visible} />
     </div>
     {control && control.state !== CC.STATE.CONFIRMED && <div className="agent-config-feedback" role="status" data-state={control.state}>

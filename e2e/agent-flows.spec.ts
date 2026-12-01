@@ -624,13 +624,54 @@ test.describe('agent flows via fake provider', () => {
   test.describe('narrow status bar', () => {
     test.use({ nativePermissions: true });
 
-    test('audit controls fit and open their pickers by keyboard', async ({ shelfApp: { page } }) => {
+    test('separates fields on each visual row and keeps controls reachable', async ({ shelfApp: { page } }) => {
       await setupProject(page);
       await openAgentTab(page);
-      await page.addStyleTag({ content: '.agent-view { width: 280px; }' });
-      await sendAgentPrompt(page, 'usage|text:narrow pane');
       const bar = page.locator('.agent-status-bar:visible');
+      const pane = page.locator('.agent-view:visible');
+      const resizePane = (width: number) => pane.evaluate((element, width) => {
+        element.style.width = `${width}px`;
+      }, width);
+      const expectSeparators = async (wrapped: boolean) => {
+        await expect.poll(() => bar.evaluate(element => {
+          const fields = Array.from(element.children).filter(field =>
+            field.matches('.agent-status-seg, .agent-clear-history-trigger') ||
+            field.querySelector('.agent-status-dot'));
+          const bounds = fields.map(field => field.getBoundingClientRect());
+          const rowBreaks = bounds.slice(1).filter((rect, index) => rect.top >= bounds[index].bottom);
+          return {
+            wrapped: rowBreaks.length > 0,
+            statusGrouped: fields[0]?.querySelector('.agent-status-label')?.textContent === 'idle',
+            misplaced: fields.flatMap((field, index) => {
+              const rect = bounds[index];
+              const next = bounds[index + 1];
+              const sameRow = next && next.top < rect.bottom;
+              const marker = getComputedStyle(field, '::after');
+              const hasSeparator = marker.content.startsWith('"|"');
+              const centerX = rect.left + parseFloat(marker.left);
+              const centerY = rect.top + parseFloat(marker.top);
+              const inGap = next && centerX > rect.right && centerX < next.left &&
+                centerY > Math.max(rect.top, next.top) && centerY < Math.min(rect.bottom, next.bottom);
+              const correct = sameRow
+                ? hasSeparator && inGap && Number(marker.opacity) > 0 && Number(marker.opacity) < 1
+                : !hasSeparator;
+              return correct ? [] : [field.textContent];
+            }),
+          };
+        })).toEqual({ wrapped, statusGrouped: true, misplaced: [] });
+      };
+      await expect(bar.getByRole('button', { name: 'effort: medium', exact: true })).toBeEnabled();
+      await resizePane(1000);
+      await expectSeparators(false);
+      await resizePane(280);
+      await expectSeparators(true);
+      await sendAgentPrompt(page, 'usage|text:narrow pane');
       await expect(bar).toContainText('quota: 7%');
+      await expectSeparators(true);
+      await resizePane(1000);
+      await expectSeparators(false);
+      await resizePane(280);
+      await expectSeparators(true);
       expect(await bar.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(280);
       const pickerHeading = page.locator('.agent-permission-header:visible');
       await expect(bar.getByRole('button', { name: 'fake-model', exact: true })).toHaveAccessibleDescription('Change model');

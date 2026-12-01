@@ -182,7 +182,7 @@ path. Clipboard/file classification and renderer previews still follow their exi
 
 Types/constants: `src/shared/agent-config-control.ts`; keys: `src/shared/config-ack.ts`.
 
-StatusBar 在窄 pane 讓控制項換行。模型、權限與 effort 按鈕使用 provider 回報的選項，可用鍵盤開啟 picker。模型清單為空時，模型控制顯示停用原因並保留目前模型名稱（若已知）。
+StatusBar 在窄 pane 讓欄位換行，圓點與 running／idle 文字同屬一欄。淡色 `|` 只出現在實際排版的同列相鄰欄位之間，視窗尺寸或欄位變動時會重新定位。模型、權限與 effort 按鈕使用 provider 回報的選項，可用鍵盤開啟 picker。模型清單為空時，模型控制顯示停用原因並保留目前模型名稱（若已知）。
 
 Status-bar picker selections invoke `agent.configure(tabId, request)` through `IPC.AGENT_CONFIGURE`:
 
