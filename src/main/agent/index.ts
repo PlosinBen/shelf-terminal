@@ -1084,6 +1084,7 @@ function destroySession(tabId: string, retry = false): boolean {
   skillInvocations.close(session);
   sessions.delete(tabId);
   syncParentIdle(session);
+  publishDelegations();
   forgetExecMemoryScope(tabId);
   return true;
 }
