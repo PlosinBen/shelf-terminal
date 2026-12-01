@@ -1,10 +1,12 @@
 import { useId, useRef, useState } from 'react';
 import { DELEGATION as D, sameAgentView, type DelegationSnapshot } from '@shared/agent-delegation';
-import { AUTOPILOT as A, grantsSchema, type AutopilotParent, type AutopilotPermissions, type TaskControl } from '@shared/autopilot';
+import { AUTOPILOT as A, type AutopilotParent, type AutopilotPermissions, type TaskControl } from '@shared/autopilot';
 import { useDelegations, setTaskError } from '../../delegationStore';
 import { emitAgent } from '../../events';
 import { GearIcon, PauseIcon, PlayIcon } from '../icons';
 import { AutopilotGrants } from './AutopilotGrants';
+import { getProjectById } from '../../store';
+import { autopilotTargetIssue, readAutopilotBranches, type AutopilotBranches } from './autopilot-branches';
 
 function WorkerRow({ entry, busy, reportsOnly = false }: { entry: DelegationSnapshot; busy: boolean; reportsOnly?: boolean }) {
   const [expanded, setExpanded] = useState(false);
@@ -69,6 +71,9 @@ export function AutopilotPanel({ owner, compact }: { owner: AutopilotParent; com
   const awaiting = owned.filter(t => !t.active && t.workers.length);
   const count = owned.reduce((total, task) => total + task.workers.length, 0);
   const [draft, setDraft] = useState<AutopilotPermissions | null>(null);
+  const [lookup, setLookup] = useState<AutopilotBranches>({ status: 'loading' });
+  const branchRequest = useRef(0);
+  const branchesRequested = useRef(false);
   const [saving, setSaving] = useState(false);
   const [workersExpanded, setWorkersExpanded] = useState(true);
   const key = JSON.stringify([owner.parent.projectId, owner.parent.agentViewId]);
@@ -77,7 +82,27 @@ export function AutopilotPanel({ owner, compact }: { owner: AutopilotParent; com
   const gear = useRef<HTMLButtonElement>(null);
   const editor = useId();
   const workers = useId();
-  const close = () => { setDraft(null); gear.current?.focus(); };
+  const close = () => {
+    ++branchRequest.current;
+    branchesRequested.current = false;
+    setLookup({ status: 'loading' });
+    setDraft(null);
+    gear.current?.focus();
+  };
+  async function loadBranches() {
+    const request = ++branchRequest.current;
+    branchesRequested.current = true;
+    setLookup({ status: 'loading' });
+    const project = getProjectById(owner.parent.projectId);
+    const result: AutopilotBranches = project ? await readAutopilotBranches(project)
+      : { status: 'failed', error: 'Parent project is unavailable.' };
+    if (branchRequest.current === request) setLookup(result);
+  }
+  function changeDraft(value: AutopilotPermissions) {
+    setDraft(value);
+    if ((value.merge || value.close) && !branchesRequested.current) void loadBranches();
+  }
+  const targetIssue = draft && autopilotTargetIssue(draft, lookup);
   async function control(action: TaskControl) {
     setSaving(true);
     setTaskError(key);
@@ -107,15 +132,15 @@ export function AutopilotPanel({ owner, compact }: { owner: AutopilotParent; com
           {paused ? <PlayIcon size={16} /> : <PauseIcon size={16} />}
         </button><span role="tooltip">{reportAction}</span></span>
         <span className="autopilot-tool"><button ref={gear} className="autopilot-row-action" aria-label="Autopilot permissions" aria-controls={editor} aria-expanded={!!draft} aria-disabled={saving}
-          onClick={() => { if (saving) return; setTaskError(key); if (draft) close(); else setDraft(owner.grants); }}><GearIcon size={16} /></button>
+          onClick={() => { if (saving) return; setTaskError(key); if (draft) close(); else changeDraft(owner.grants); }}><GearIcon size={16} /></button>
           {!draft && <span role="tooltip">Autopilot permissions</span>}</span>
       </span>
     </header>}
     {taskErrors[key] && <div className="delegation-error" role="alert">{taskErrors[key]}</div>}
-    {!compact && <div id={editor} hidden={!draft}>{draft && <form className="autopilot-editor" onSubmit={e => { e.preventDefault(); if (grantsSchema.safeParse(draft).success) void control({ kind: A.CONTROL.PERMISSIONS, parent: owner.parent, grants: draft }); }}>
-      <AutopilotGrants value={draft} change={setDraft} />
+    {!compact && <div id={editor} hidden={!draft}>{draft && <form className="autopilot-editor" onSubmit={e => { e.preventDefault(); if (!saving && !targetIssue) void control({ kind: A.CONTROL.PERMISSIONS, parent: owner.parent, grants: draft }); }}>
+      <AutopilotGrants value={draft} change={changeDraft} disabled={saving} lookup={lookup} retry={loadBranches} />
       <div className="autopilot-editor-actions">
-        <button type="submit" className="delegation-button" disabled={saving || !grantsSchema.safeParse(draft).success}>Save permissions</button>
+        <button type="submit" className="delegation-button" disabled={saving || !!targetIssue}>Save permissions</button>
         <button type="button" className="delegation-button" disabled={saving} onClick={() => { setTaskError(key); close(); }}>Cancel</button>
       </div>
     </form>}</div>}

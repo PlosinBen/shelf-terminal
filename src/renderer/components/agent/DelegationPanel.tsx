@@ -9,14 +9,14 @@ export function UnmountedAutopilotTasks({ project }: { project: { id: string; ta
   const { parents } = useDelegations();
   return <>{parents.filter(p => p.parent.projectId === project.id && !project.tabs.some(tab =>
     tab.type === 'agent' && tab.id === p.parentTabId && tab.sessionId === p.parent.agentViewId,
-  )).map(owner => <AutopilotPanel key={owner.parent.agentViewId} owner={owner} compact />)}</>;
+  )).map(owner => <AutopilotPanel key={JSON.stringify([owner.parent.projectId, owner.parent.agentViewId])} owner={owner} compact />)}</>;
 }
 
 export function AgentAutopilot({ tabId, projectId, sessionId }: { tabId: string; projectId: string; sessionId: string }) {
   const { parents } = useDelegations();
   const owner = parents.find(p => p.parentTabId === tabId && sameAgentView(p.parent, { projectId, agentViewId: sessionId }));
   if (!owner) return null;
-  return <AutopilotPanel key={owner.parent.agentViewId} owner={owner} compact={!owner.parentAvailable} />;
+  return <AutopilotPanel key={JSON.stringify([owner.parent.projectId, owner.parent.agentViewId])} owner={owner} compact={!owner.parentAvailable} />;
 }
 
 export function DelegationPanel({ tabId }: { tabId: string }) {

@@ -402,9 +402,8 @@ test.describe('user-initiated worktree create', () => {
         const merge = details.getByRole('checkbox', { name: 'Fast-forward merge' });
         await merge.press('Space');
         await expect(merge).toBeChecked();
-        for (const name of ['Task goal', 'Target branch']) {
-          await expect.soft(details.getByRole('textbox', { name })).toHaveCSS('border-radius', '4px', { timeout: 1000 });
-        }
+        await expect.soft(details.getByRole('textbox', { name: 'Task goal' })).toHaveCSS('border-radius', '4px');
+        await expect.soft(details.getByRole('combobox', { name: 'Target branch' })).toHaveCSS('border-radius', '4px');
         await expect.soft(merge).not.toHaveCSS('accent-color', 'auto', { timeout: 1000 });
       } else {
         await expect.soft(details.getByRole('textbox', { name: 'Startup message' })).toHaveCSS('border-radius', '4px', { timeout: 1000 });
@@ -430,7 +429,7 @@ test.describe('user-initiated worktree create', () => {
     await page.setViewportSize({ width: 400, height: 400 });
 
     for (const option of [
-      { title: 'Autopilot task and permissions', field: 'Target branch', reason: 'Enter the authorized target branch.' },
+      { title: 'Autopilot task and permissions', field: 'Target branch', reason: 'Confirm a local target branch for Autopilot.' },
       { title: 'Agent startup message', field: 'Startup message', reason: 'Enter a startup message or turn off automatic sending.' },
     ]) {
       const summary = dialog.locator('summary', { hasText: option.title });
@@ -438,9 +437,12 @@ test.describe('user-initiated worktree create', () => {
       if (option.field === 'Target branch') {
         await dialog.getByRole('checkbox', { name: 'Fast-forward merge' }).check();
       }
-      const field = dialog.getByRole('textbox', { name: option.field, exact: true });
+      const targetBranch = option.field === 'Target branch';
+      const field = dialog.getByRole(targetBranch ? 'combobox' : 'textbox', { name: option.field, exact: true });
+      if (targetBranch) await expect(field).toHaveValue(BASE_BRANCH);
       const previous = await field.inputValue();
-      await field.fill(' ');
+      if (targetBranch) await field.selectOption('');
+      else await field.fill(' ');
       await summary.press('Space');
       await expect(summary.locator('..')).not.toHaveAttribute('open');
       await expect(create).toBeDisabled();
@@ -456,7 +458,8 @@ test.describe('user-initiated worktree create', () => {
       await page.keyboard.press('Enter');
       await expect(summary).toBeFocused();
       await expect(field).toBeVisible();
-      await field.fill(previous || 'main');
+      if (targetBranch) await field.selectOption(previous);
+      else await field.fill(previous);
       await expect(create).toBeEnabled();
     }
   });
@@ -741,6 +744,109 @@ test.describe('user-initiated worktree create', () => {
     });
   }
 
+  test('shares local target branches per editor and preserves the authorized selection across refreshes', async () => {
+    execFileSync('git', ['branch', 'integration'], { cwd: repo });
+    execFileSync('git', ['branch', 'release'], { cwd: repo });
+    const probe = await app.evaluateHandle(({ ipcMain }, channel) => {
+      const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...args: unknown[]) => unknown> })._invokeHandlers;
+      const branchList = handlers.get(channel)!;
+      const state = {
+        calls: [] as unknown[],
+        mode: 'live',
+        release: undefined as (() => void) | undefined,
+      };
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, async (event, payload) => {
+        state.calls.push(payload);
+        if (state.mode === 'failed') throw new Error('Branch lookup rejected');
+        if (state.mode === 'empty') return [];
+        const branches = await branchList(event, payload);
+        if (state.mode === 'delayed') await new Promise<void>(resolve => { state.release = resolve; });
+        return branches;
+      });
+      return state;
+    }, IPC.GIT_BRANCH_LIST);
+    const calls = () => probe.evaluate(state => state.calls);
+    const mode = (mode: string) => probe.evaluate((state, mode) => { state.mode = mode; }, mode);
+
+    await openAgentTab(page);
+    await sendAgentPrompt(page, `worktree_create:feature/target-picker demo.md ${CLAUDE_PROVIDER}`);
+    const dialog = page.locator(NEW_WORKTREE_DIALOG);
+    await dialog.locator('summary', { hasText: 'Autopilot task and permissions' }).click();
+    const target = dialog.getByRole('combobox', { name: 'Target branch' });
+    await dialog.getByLabel('Fast-forward merge').check();
+    await expect(target).toHaveValue(BASE_BRANCH);
+    await target.selectOption('integration');
+    await dialog.getByLabel('Remove integrated worktrees').check();
+    await expect(target).toHaveValue('integration');
+    await dialog.getByLabel('Fast-forward merge').uncheck();
+    await dialog.getByLabel('Remove integrated worktrees').uncheck();
+    await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    const panel = page.locator('.autopilot-panel:visible');
+    const gear = panel.getByRole('button', { name: 'Autopilot permissions' });
+    const editor = panel.locator('.autopilot-editor');
+    const select = editor.getByRole('combobox', { name: 'Target branch' });
+    const merge = editor.getByLabel('Fast-forward merge');
+    const cleanup = editor.getByLabel('Remove integrated worktrees');
+    const save = editor.getByRole('button', { name: 'Save permissions' });
+    const retry = editor.getByRole('button', { name: 'Retry branches' });
+    const cancel = editor.getByRole('button', { name: 'Cancel' });
+
+    await gear.click();
+    await expect(select).toBeHidden();
+    await expect(save).toBeEnabled();
+    expect(await calls()).toEqual([{ connection: { type: 'local' }, cwd: repo }]);
+    execFileSync('git', ['switch', 'release'], { cwd: repo });
+    await merge.check();
+    await expect(save).toBeEnabled();
+    await expect(select).toHaveValue('integration');
+    await cleanup.check();
+    await merge.uncheck();
+    await cleanup.uncheck();
+    await merge.check();
+    await expect(select).toHaveValue('integration');
+    expect(await calls()).toHaveLength(2);
+    await save.click();
+    await expect(editor).toBeHidden();
+
+    await mode('delayed');
+    await gear.click();
+    await expect(editor.getByText('Loading local branches…')).toBeVisible();
+    await expect(save).toBeDisabled();
+    await expect.poll(() => probe.evaluate(state => !!state.release)).toBe(true);
+    await cancel.click();
+    execFileSync('git', ['branch', '-D', 'integration'], { cwd: repo });
+    await mode('failed');
+    await gear.click();
+    await expect(editor.getByText(/Branch lookup rejected/)).toBeVisible();
+    await expect(select).toHaveValue('integration');
+    await probe.evaluate(state => state.release!());
+    await mode('empty');
+    await retry.click();
+    await expect(editor.getByText('No local branches available.')).toBeVisible();
+    await expect(save).toBeDisabled();
+    await mode('live');
+    await retry.click();
+    await expect(editor.getByText(/"integration" is no longer available/)).toBeVisible();
+    await expect(select).toHaveValue('integration');
+    await expect(save).toBeDisabled();
+    await select.selectOption('release');
+    await expect(save).toBeEnabled();
+    await save.click();
+    await expect(editor).toBeHidden();
+    await expect(panel.locator('.autopilot-facts')).toContainText('Fast-forward merge release');
+
+    await mode('failed');
+    await gear.click();
+    await expect(editor.getByText(/Branch lookup rejected/)).toBeVisible();
+    await merge.uncheck();
+    await save.click();
+    await expect(editor).toBeHidden();
+    expect(await calls()).toEqual(Array.from({ length: 7 }, () => ({ connection: { type: 'local' }, cwd: repo })));
+    await probe.dispose();
+  });
+
   test('parent panel lays out permissions and expanded worker details at wide and narrow widths', async ({}, testInfo) => {
     await page.setViewportSize({ width: 1240, height: 900 });
     await openAgentTab(page);
@@ -773,12 +879,12 @@ test.describe('user-initiated worktree create', () => {
     expect(cleanup.x).toBe(attach.x);
     expect(cleanup.y).toBeGreaterThan(attach.y);
     await editor.getByLabel('Fast-forward merge').check();
-    const target = editor.getByLabel('Target branch');
-    await expect(target).toBeVisible();
-    const initialTarget = await target.inputValue();
-    await target.fill('');
+    const target = editor.getByRole('combobox', { name: 'Target branch' });
+    await expect(target).toHaveValue(BASE_BRANCH);
+    await expect(target).toBeEnabled();
+    await target.selectOption('');
     await expect(editor.getByRole('button', { name: 'Save permissions' })).toBeDisabled();
-    await target.fill(initialTarget || 'main');
+    await target.selectOption(BASE_BRANCH);
     await expect(editor.getByRole('button', { name: 'Save permissions' })).toBeEnabled();
     const branch = toggle.locator('strong');
     const aligned = async () => expect(Math.abs((await progress.boundingBox())!.x - (await branch.boundingBox())!.x)).toBeLessThan(1);
