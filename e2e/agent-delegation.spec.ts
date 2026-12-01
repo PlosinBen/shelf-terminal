@@ -96,6 +96,9 @@ test.describe('unified Autopilot takeover', () => {
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await toggle.click();
     await expect(panel()).toContainText('EXPERIMENT RESULT A');
+    const listToggle = panel().getByRole('button', { name: 'Autopilot', exact: true });
+    await listToggle.click();
+    await expect(toggle).toBeHidden();
     await sendAgentPrompt(page, 'delegation_send:B');
     await expect(panel()).toContainText('Waiting for idle');
     await expect(panel().getByRole('button', { name: 'Pause reports' })).toBeVisible();
@@ -104,6 +107,11 @@ test.describe('unified Autopilot takeover', () => {
     await panel().getByRole('button', { name: 'Pause reports' }).click();
     await expect(panel()).toContainText('Reports paused');
     await expect(panel().locator('.autopilot-report-count')).toHaveText('2 reports');
+    await expect(listToggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggle).toBeHidden();
+    await listToggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(panel().getByText('EXPERIMENT RESULT A', { exact: false }).first()).toBeVisible();
     expect((await page.evaluate(() => window.shelfApi.delegation.current()))[0].id).toBe(entry.id);
     await intervene.click();
     await expect(page.locator('.agent-textarea:visible')).toBeEditable();
