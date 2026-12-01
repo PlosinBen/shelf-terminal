@@ -41,6 +41,23 @@ for (const requestedWidth of [1000, 600, 400, 320]) {
     const settingsBody = settings.locator('.settings-body');
     await expect(settings.locator('#settings-theme')).toBeVisible();
     await expectNoHorizontalOverflow(settingsBody, settings, 'General settings');
+    const settingsTabs = settings.getByRole('tablist', { name: 'Settings sections' });
+    await expectNoHorizontalOverflow(settingsTabs, settings, 'Settings sections');
+    const tabs = await settingsTabs.getByRole('tab').all();
+    for (const tab of tabs) {
+      const label = await tab.innerText();
+      const textFits = await tab.evaluate(button => {
+        const range = document.createRange();
+        range.selectNodeContents(button);
+        const rects = range.getClientRects();
+        const bounds = button.getBoundingClientRect();
+        return {
+          lines: rects.length,
+          fits: Array.from(rects).every(rect => rect.left >= bounds.left && rect.right <= bounds.right),
+        };
+      });
+      expect.soft(textFits, `${label} label at ${width}px`).toEqual({ lines: 1, fits: true });
+    }
     await page.screenshot({ path: testInfo.outputPath('settings.png') });
     for (const tab of ['Worktree', 'Terminal', 'Agent', 'Model Catalog', 'PM Agent', 'Web', 'Shortcuts']) {
       const tabButton = settings.getByRole('tab', { name: tab, exact: true });
@@ -48,7 +65,11 @@ for (const requestedWidth of [1000, 600, 400, 320]) {
       await expect(tabButton).toHaveClass(/\bactive\b/);
       await expectNoHorizontalOverflow(settingsBody, settings, tab);
     }
-    await settings.getByRole('tab', { name: 'General', exact: true }).click();
+    await settingsTabs.getByRole('tab', { name: 'Shortcuts', exact: true }).press('Home');
+    const generalTab = settingsTabs.getByRole('tab', { name: 'General', exact: true });
+    await expect(generalTab).toBeFocused();
+    await expect(generalTab).toHaveAttribute('aria-selected', 'true');
+    await expect(generalTab).toHaveClass(/\bactive\b/);
     const clearLogs = settings.getByRole('button', { name: 'Clear Logs' });
     await clearLogs.scrollIntoViewIfNeeded();
     await expect(clearLogs).toBeInViewport({ ratio: 1 });
