@@ -289,6 +289,8 @@ Debug tag `copilot-completion` 依序觀察原始 ACP tool identity、gate obser
 
 同一 spec 解除最後一個 worker 後，核對 0 workers 時容器高度與 composer 間距，並以瀏覽器命中測試檢查權限、Pause reports 與 Resume reports 提示是否遭到裁切或遮擋。寬窄案例核對 merge 與 cleanup 摘要換列，雙 worker 案例核對滑鼠懸停、鍵盤焦點、報告展開、短窗高度上限及 composer 可見性。Playwright 輸出目錄保留寬窄面板與報告截圖。
 
+`e2e/agent-delegation.spec.ts` 核對有報告時的左側箭頭、右側純文字數量、焦點外框、Enter／Space 切換及 `aria-expanded`。`e2e/worktree-manual-create.spec.ts` 核對只有進度時仍有展開箭頭，並在送出最後一份報告後核對分支位置維持對齊及展開控制消失。
+
 `e2e/worktree-manual-create.spec.ts` 的 Autopilot 案例經過實際 Create、note 搬移、背景連線與 MCP 橋接。使用 fake provider 驗證 parent 留在原對話、分別收到 A 與 B 的回報、暫停時單送 B，以及恢復派送後對 A 續派第二輪。案例也量測首列前的留白，確認單一及最後一列的垂直引線止於橫線，並核對報告展開前後的引線連接。另有同一 spec 的零 worker 案例核對面板高度。
 
 **真實模型的 A／B 流程仍待人工驗收。** 使用支援 `shelf_list_autopilots` 與 `shelf_cancel_delegation_work` 的 Shelf 版本開啟新的 parent session。核對 `shelf-worktree-handoff` 指引，確認 parent 從清單回應的最外層讀取 `grants` 和 `projectAutoCreate`。授權範圍見[委派契約](contracts/agent-delegation.md)。

@@ -892,6 +892,10 @@ test.describe('user-initiated worktree create', () => {
     await toggle.click();
     const progress = panel.getByText('Checking the changes', { exact: true });
     await expect(progress).toBeVisible();
+    const title = panel.locator('.autopilot-worker-title');
+    await expect(panel.locator('.autopilot-report-count')).toHaveCount(0);
+    await expect(toggle).toHaveAccessibleName('Details for ' + branchName);
+    expect((await toggle.locator('.autopilot-chevron').boundingBox())!.x).toBeLessThan((await title.boundingBox())!.x);
     await gear.click();
     const editor = panel.locator('.autopilot-editor');
     await expect(editor.locator('fieldset')).toHaveCSS('border-top-width', '0px');
@@ -1714,7 +1718,7 @@ test.describe('user-initiated worktree create', () => {
     const long = base.locator('.autopilot-worker', { hasText: branch });
     expect(await long.locator('.autopilot-worker-title').evaluate(el => el.scrollWidth <= el.clientWidth && el.clientHeight > 24)).toBe(true);
     fs.writeFileSync(path.join(userDataDir, 'release-a'), '');
-    const report = long.getByRole('button', { name: '1 report' });
+    const report = long.getByRole('button', { name: 'Details for ' + branch + ', 1 report', exact: true });
     await report.click();
     await expect(long).toContainText('Ready for review: demo.md');
 
@@ -1903,9 +1907,12 @@ test.describe('user-initiated worktree create', () => {
     const composer = page.locator('.agent-view:visible .agent-input-area');
     await expect(composer.locator('.agent-textarea')).toBeInViewport();
     await expect.poll(() => page.locator('.autopilot-sidebar-body').evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+    const branchBefore = (await b.locator('.autopilot-worker-title').boundingBox())!;
     await reportAction.click();
     await expect(b.getByRole('button', { name: 'Send this report' })).toHaveCount(0);
     await expect(b.locator('.autopilot-worker-toggle')).toHaveCount(0);
+    await expect(b.locator('.autopilot-worker-detail, .autopilot-report-count')).toHaveCount(0);
+    expect((await b.locator('.autopilot-worker-title').boundingBox())!.x).toBeCloseTo(branchBefore.x);
     await expect(a).toContainText('Ready for review: demo.md');
     await page.getByRole('button', { name: 'Resume reports' }).click();
     await expect(a).toContainText('Revision verified');

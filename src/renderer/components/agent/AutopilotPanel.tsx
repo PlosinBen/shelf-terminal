@@ -29,16 +29,20 @@ function WorkerRow({ entry, busy, reportsOnly = false }: { entry: DelegationSnap
   const execution = spike.running ? 'Running' : 'Idle';
   const status = ended ? 'Delegation ended' : entry.intervening ? 'User intervention' : waiting ? 'Waiting' : !spike.available ? 'Unknown' : execution;
   const canControl = !reportsOnly && !ended;
+  const title = <strong className="autopilot-worker-title">{name}</strong>;
+  const count = reports.length > 0 ? reports.length + (reports.length === 1 ? ' report' : ' reports') : '';
   return <section className="autopilot-worker" data-delegation-id={entry.id}>
     <div className="autopilot-worker-summary">
-      <div className="autopilot-worker-line">
-        <strong className="autopilot-worker-title">{name}</strong>
-        {hasDetails && <button type="button" className="autopilot-worker-toggle" aria-label={reports.length ? undefined : 'Details for ' + name}
-          aria-expanded={expanded} aria-controls={details} onClick={() => setExpanded(!expanded)}>
-          <span aria-hidden="true" className="autopilot-chevron">›</span>
-          {reports.length > 0 && <span className="autopilot-report-count">{reports.length} {reports.length === 1 ? 'report' : 'reports'}</span>}
-        </button>}
-      </div>
+      {hasDetails ? <button type="button" className="autopilot-worker-line autopilot-worker-toggle"
+        aria-label={'Details for ' + name + (count ? ', ' + count : '')}
+        aria-expanded={expanded} aria-controls={details} onClick={() => setExpanded(!expanded)}>
+        <span aria-hidden="true" className="autopilot-chevron">›</span>
+        {title}
+        {count && <span className="autopilot-report-count">{count}</span>}
+      </button> : <div className="autopilot-worker-line">
+        <span className="autopilot-chevron" aria-hidden="true" />
+        {title}
+      </div>}
       <div className="autopilot-worker-meta">
         <span className="autopilot-worker-agent">{agent}{model && ' (' + model + ')'}</span>
         {canControl && <button type="button" className="autopilot-intervention" disabled={waiting || busy}
