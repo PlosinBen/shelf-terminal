@@ -740,3 +740,11 @@ Model 可決定 effort 選項：new／restore 與 configure 共用 model → eff
 **Sources**：[官方 ACP](https://antigravity.google/docs/ide/extensions/acp/)、[安裝及驗證](https://antigravity.google/docs/install/)、[darwin arm64 manifest](https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json)。Pinned URL／hash 見 `src/shared/antigravity.ts`；更新時重新核對官方 manifest 及 runtime 契約。
 
 **Personal plan quota**：Shelf 維持官方 `agy acp` 作為個人方案的整合介面。ACP `usage_update` 的 used／size 用於對話 context。Shelf 等待官方 ACP 提供帳號額度與重設時間，且不以 `agy -p` 執行 `/usage` 代查。使用者可在官方互動終端查看 `/usage`。回檢與驗收條件見 [Upstream Watch](../UPSTREAM_WATCH.md)。
+
+## agent-providers#62 — Antigravity `/clear` 替換 ACP session · [Decision]
+
+**Decision**：adapter 在原本已認證的連線執行 `session/new`，保持 View 歷史與 personal 登入。新 session 依 model → effort → nativeMode 的順序確認偏好後才保存 ID 與顯示成功。
+
+**Reason**：清除對話只需要換掉模型的上下文。保留連線可沿用 personal 登入，新 session 仍經相同的 Shelf MCP 與設定初始化路徑。
+
+**Do not change casually because**：開始替換前先保存空 ID，並在當前 backend 忽略外部攜入的舊 restore ID。已排隊的輸入可能仍持有舊 ID。建立或確認偏好失敗時若重新採用該 ID，後續 prompt 會回到使用者已要求捨棄的對話。

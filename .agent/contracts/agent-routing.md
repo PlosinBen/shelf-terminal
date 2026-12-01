@@ -31,6 +31,8 @@ Renderer `AGENT_SEND` accepts only the Agent View source. Main constructs the de
 
 After auth, Antigravity passes an ACP `mcpServers` HTTP entry with name `shelf`, the View's loopback URL and an Authorization header to `session/new`, `session/resume`, and `session/load` if the agent advertises HTTP MCP and the bridge is available. The header is issued by the existing Shelf bridge bootstrap. Provider-native slash commands arrive through `available_commands_update` and use the manual prompt path, including skills discovered through the Antigravity profile manifest.
 
+Antigravity lists `/clear` in the command picker. A standalone `/clear` from the signed-in Agent View, without attachments, runs through the normal send queue. When dispatched, the adapter removes the old restore ID and context usage, then starts a new ACP session on the authenticated connection. It saves the new ID and shows `Antigravity context cleared.` after confirming the preferences. The View and its history are retained. On failure the View shows an error, and queued inputs cannot resume the discarded ID.
+
 Source types and factory/validators: `src/shared/agent-input.ts` (`AgentInputMessage`,
 `AgentInputRequest`, `createAgentInputMessage`, `validateAgentInputMessage`).
 Callers supply source/content/attachments/reply requirements; the factory validates structure,

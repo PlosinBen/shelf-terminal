@@ -44,6 +44,71 @@ function input(source: typeof AGENT_INPUT_SOURCE[keyof typeof AGENT_INPUT_SOURCE
   return { cwd: '/', appId: 'test-app', prompt: 'hello', inputMessage: built.message };
 }
 describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () => {
+  it.each([false, true])('clears the restore ID even if replacement creation fails (%s)', async fails => {
+    const load = vi.fn();
+    let attempts = 0;
+    const f = fixture({
+      onLoadSession: load,
+      onNewSession: () => { if (++attempts === 1 && fails) throw new Error('fixture replacement failed'); },
+      commandsOnNewSession: [{ name: 'clear', description: 'Native duplicate' }],
+    });
+    await f.caps();
+    await login(f);
+    await f.caps(undefined, 'test-app', 'old-session');
+    const previous = { ...input(), resume: 'old-session' };
+    f.messages.length = 0;
+    await f.backend.query({ ...previous, prompt: '/clear' }, f.send);
+    expect(f.messages[0]).toEqual({ type: 'context_patch', patch: { lastSdkSessionId: null } });
+    expect(f.messages).toContainEqual({ type: 'status', contextUsage: null });
+    expect(f.prompt).not.toHaveBeenCalled();
+    const notice = expect.objectContaining({ type: 'message', msgType: 'system', content: 'Antigravity context cleared.' });
+    if (fails) {
+      expect(f.messages).not.toContainEqual(notice);
+      expect(f.messages).toContainEqual({ type: 'error', error: 'Antigravity could not create an ACP session: Internal error' });
+      expect(f.messages.filter(message => message.type === 'context_patch')).toHaveLength(1);
+    } else {
+      expect(f.messages).toContainEqual(notice);
+    }
+    await f.backend.query(previous, f.send);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(f.auth).toHaveBeenCalledTimes(1);
+    expect(f.start).toHaveBeenCalledTimes(fails ? 2 : 1);
+    expect(f.prompt).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ sessionId: expect.not.stringMatching(/^old-session$/) }));
+    const caps = await f.caps();
+    expect(caps?.slashCommands?.filter(command => command.name === 'clear')).toHaveLength(1);
+  });
+
+  it('dispatches slash arguments and delegated clear as ordinary input', async () => {
+    const f = fixture();
+    await f.caps();
+    await login(f);
+    await f.backend.query({ ...input(), prompt: '/clear explain this' }, f.send);
+    await f.backend.query({ ...input(AGENT_INPUT_SOURCE.AGENT), prompt: '/clear' }, f.send);
+    expect(f.start).toHaveBeenCalledTimes(1);
+    expect(f.prompt).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not save a replacement that failed to confirm preferences', async () => {
+    const option = (currentValue: string): SessionConfigOption => ({ id: 'm', name: 'Model', category: 'model', type: 'select', currentValue, options: [{ value: 'a', name: 'A' }, { value: 'b', name: 'B' }] });
+    const setter = vi.fn()
+      .mockImplementationOnce(() => {})
+      .mockImplementationOnce(() => { throw new Error('replacement rejected model'); });
+    const f = fixture({ configOptions: [option('a')], configOptionsOnSetConfigOption: [option('b')], onSetConfigOption: setter });
+    await f.caps({ model: 'b' });
+    await login(f);
+    await f.caps();
+    f.messages.length = 0;
+    await f.backend.query({ ...input(), prompt: '/clear' }, f.send);
+    expect(f.messages.filter(message => message.type === 'context_patch')).toEqual([{ type: 'context_patch', patch: { lastSdkSessionId: null } }]);
+    expect(f.messages.some(message => message.type === 'error')).toBe(true);
+    expect(f.messages.some(message => message.type === 'message')).toBe(false);
+    expect(f.prompt).not.toHaveBeenCalled();
+    await f.backend.query(input(), f.send);
+    expect(f.start).toHaveBeenCalledTimes(3);
+    expect(setter).toHaveBeenCalledTimes(3);
+    expect(f.prompt).toHaveBeenCalledTimes(1);
+  });
+
   it.each(['new', 'resume', 'load'])('passes the View endpoint on session/%s only after login', async operation => {
     const receive = vi.fn();
     const getShelfMcp = vi.fn(async () => ({ url: 'http://127.0.0.1:1234/mcp', headers: { Authorization: 'Bearer fixture' } }));
@@ -77,10 +142,10 @@ describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () 
     const f = fixture({ updatesAfterPrompt: [{ sessionUpdate: 'available_commands_update',
       availableCommands: [{ name: 'native-skill', description: 'Native skill' }] }] });
     await f.caps(); await login(f);
-    expect((await f.caps()).slashCommands).toEqual([]);
+    expect((await f.caps()).slashCommands.map(command => command.name)).toEqual(['clear']);
     await f.backend.query(input(), f.send);
     await vi.waitFor(() => expect(f.messages).toContainEqual(expect.objectContaining({
-      type: 'capabilities', slashCommands: [{ name: 'native-skill', description: 'Native skill' }], confirmedPrefs: {},
+      type: 'capabilities', slashCommands: expect.arrayContaining([{ name: 'native-skill', description: 'Native skill' }]), confirmedPrefs: {},
     })));
   });
   it('exposes authoritative controls after login before any prompt and shares concurrent initialization', async () => {

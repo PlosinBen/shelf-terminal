@@ -29,8 +29,8 @@ export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcp
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-agy-renderer-'));
   let cancel: (() => void) | undefined;
   let promptCount = 0;
-  const sessionId = 'antigravity-renderer-session';
-  let sessionCreated = false;
+  let sessionId = '';
+  let sessionCount = 0;
   let skillFile: string | undefined;
   let sessionCwd: string;
   // Model documented discovery order for these two test sources only.
@@ -79,8 +79,11 @@ export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcp
     .onRequest('session/new', async ({ client, params }) => {
       sessionCwd = params.cwd;
       captureMcp(params.mcpServers);
-      if (sessionCreated) throw new Error('Fixture expected the original conversation to be restored');
-      sessionCreated = true;
+      if (sessionCount && !fs.existsSync(path.join(params.cwd, GATE.RELEASE_PROMPT_BEFORE_CLEAR))) {
+        throw new Error('Fixture expected the original conversation to be restored');
+      }
+      if (fs.existsSync(path.join(params.cwd, GATE.FAIL_REPLACEMENT))) throw new Error('Fixture refused session replacement');
+      sessionId = `antigravity-renderer-session-${++sessionCount}`;
       await client.notify('session/update', { sessionId, update: {
         sessionUpdate: 'available_commands_update',
         availableCommands: commands(params.cwd),
@@ -119,6 +122,7 @@ export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcp
       if (params.sessionId !== sessionId) throw new Error('Fixture expected the next prompt on the original session');
       promptCount++;
       const text = params.prompt.flatMap(block => block.type === 'text' ? [block.text] : []).join('');
+      if (text === 'wait before clear') await waitForFixtureFile(sessionCwd, GATE.RELEASE_PROMPT_BEFORE_CLEAR);
       if (text.includes('wait-for-stop')) {
         await new Promise<void>(resolve => { cancel = resolve; });
         if (text === 'wait-for-stop') {
@@ -152,6 +156,7 @@ export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcp
         const delegated = text.match(/^\[Shelf delegation ([^\]]+)\]\nWork ID: ([^.]+)\./);
         const tool = text.match(/^fixture-tool (\S+) (.+)$/);
         let response = `Antigravity protocol fixture reply ${promptCount} (${model}/${effort}/${mode})`;
+        if (sessionCount > 1) response += ` [${sessionId}]`;
         if (delegated && text.endsWith('Report fixture work')) {
           const [, delegationId, workId] = delegated;
           const result = await callShelfTool(DELEGATION.TOOL.RESULT, { delegationId, workId, content: response });

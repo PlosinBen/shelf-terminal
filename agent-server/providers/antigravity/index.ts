@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import type { ChildProcess } from 'node:child_process';
 import { methods, type AgentApp, type Stream, type InitializeResponse, type StopReason } from '@agentclientprotocol/sdk/unstable';
 import type { AgentPrefs } from '@shared/types';
@@ -16,6 +17,7 @@ import { openAcpConnection, spawnAgentStdio, type AcpConnection } from '../acp/c
 import { createSessionDriver, type AcpSession } from '../acp/client';
 import { createPermissionBridge } from '../acp/permission';
 import { toAcpMcpServers } from '../acp/mcp';
+import { AGENT_INPUT_SOURCE } from '@shared/agent-input';
 import { mapSessionCapabilitiesWithCurrent, configOptionIdForCategory, type AcpSessionCapabilitiesInput } from '../acp/capabilities';
 import { antigravityRoot, antigravityArgs, antigravityEnv, resolveAntigravityBinary, writeAntigravitySkillsManifest } from './runtime';
 
@@ -31,6 +33,7 @@ const authMethod = {
   kind: 'oauth',
   instructions: [{ label: 'Local macOS Apple Silicon only. Use your personal Google account. The official CLI may reuse its saved sign-in or open your browser. Shelf selects personal OAuth only; confirm the account and plan before sending a prompt.' }],
 };
+const CLEAR_COMMAND = { name: 'clear', description: 'Start a fresh conversation and keep this View’s history' };
 
 /** Interactive personal OAuth adapter. Credentials remain owned by the CLI. */
 export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend {
@@ -46,6 +49,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
   let loginPending = false;
   let loginGeneration = 0;
   let session: AcpSession | undefined;
+  let sessionPrefsConfirmed = false;
   let sessionState: AcpSessionCapabilitiesInput = {};
   let sessionSend: SendFn | undefined;
   let turnSend: SendFn | null = null;
@@ -53,6 +57,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
   let epoch = 0;
   let sessionEpoch = 0;
   let lastSessionId: string | undefined;
+  let ignoreRestoreContext = false;
   let activeTurn: { cwd: string; stopping: boolean; completion?: Promise<StopReason> } | undefined;
   let stoppedSession: { cwd: string; id: string } | undefined;
   let modeConfirmation: { target: string; resolve: () => void; reject: (error: Error) => void } | undefined;
@@ -71,36 +76,40 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
       const caps = capabilities();
       // Native commands may change settings during a manual turn. Preserve the
       // same authoritative values that the renderer persists, not older intent.
-      intent = { ...intent,
-        ...(caps.currentModel !== undefined ? { model: caps.currentModel } : {}),
-        ...(caps.currentEffort !== undefined ? { effort: caps.currentEffort } : {}),
-        ...(sessionState.modes ? { nativeMode: sessionState.modes.currentModeId } : {}),
-      };
+      captureSessionPreferences(caps);
       sessionSend?.({ type: 'capabilities', ...caps });
     }
   } });
   let driver = createDriver();
   function capabilities(): ProviderCapabilities {
+    const nativeCommands = session ? driver.getAvailableCommands(session.sessionId) ?? [] : [];
     const caps = mapSessionCapabilitiesWithCurrent({ ...sessionState,
-      availableCommands: session ? driver.getAvailableCommands(session.sessionId) : [] });
+      availableCommands: [...nativeCommands.filter(command => command.name !== CLEAR_COMMAND.name), CLEAR_COMMAND] });
     return { ...caps, permissionModes: [], authMethod, authRequired: !authenticated,
       permissionControl: { strategy: PERMISSION_CONTROL_STRATEGIES.NATIVE,
         ...(sessionState.modes ? { mode: { label: 'Mode', currentValue: sessionState.modes.currentModeId,
           options: sessionState.modes.availableModes.map(m => ({ value: m.id, displayName: m.name })) } } : {}) } };
+  }
+  function captureSessionPreferences(caps: ProviderCapabilities) {
+    intent = { ...intent,
+      ...(caps.currentModel !== undefined ? { model: caps.currentModel } : {}),
+      ...(caps.currentEffort !== undefined ? { effort: caps.currentEffort } : {}),
+      ...(sessionState.modes ? { nativeMode: sessionState.modes.currentModeId } : {}),
+    };
   }
   function assertCurrent(current: AcpConnection) {
     if (conn !== current || current.signal.aborted) throw new Error('Antigravity connection changed during operation');
   }
   function close(expected?: AcpConnection) {
     if (expected && conn !== expected) return;
-    epoch++; sessionEpoch++; opening = undefined;
+    epoch++; opening = undefined;
     reusingSignIn = undefined;
     preparingSession = undefined;
     modeConfirmation?.reject(new Error('Antigravity connection closed during mode confirmation')); modeConfirmation = undefined;
     authenticated = false;
     permission.cancelAll();
-    if (session) driver.forget(session.sessionId);
-    session = undefined; sessionState = {}; initialized = undefined;
+    forgetSession();
+    initialized = undefined;
     const old = conn; conn = undefined;
     const oldChild = child; child = undefined;
     old?.close();
@@ -203,7 +212,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
       if (!session) {
         const activeDriver = driver;
         const revision = sessionEpoch;
-        const resumeId = lastSessionId ??= restoreId ?? undefined;
+        const resumeId = lastSessionId ??= ignoreRestoreContext ? undefined : restoreId ?? undefined;
         const endpoint = initialized?.agentCapabilities?.mcpCapabilities?.http && deps.getShelfMcp
           ? await bounded(deps.getShelfMcp(), 'Shelf MCP setup', current)
           : undefined;
@@ -220,9 +229,9 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
           .catch(error => { throw new Error(`Antigravity could not create an ACP session: ${error instanceof Error ? error.message : String(error)}`, { cause: error }); });
         assertCurrent(current);
         if (revision !== sessionEpoch) { activeDriver.forget(next.sessionId); throw new Error('Antigravity session changed during creation'); }
-        session = next; lastSessionId = session.sessionId;
+        session = next;
         sessionState = session.newSessionResponse ?? session.resumeSessionResponse ?? session.loadSessionResponse ?? {};
-        sessionSend?.({ type: 'context_patch', patch: { lastSdkSessionId: session.sessionId } });
+        if (!ignoreRestoreContext) publishSessionId(next);
       }
       return session;
     })().catch(error => {
@@ -231,11 +240,24 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
     }).then(async active => {
       await reconcilePreferences(current, active, configPrefs ?? intent, configPrefs !== undefined);
       assertSession(current, active);
+      sessionPrefsConfirmed = true;
+      if (!lastSessionId) publishSessionId(active);
       stoppedSession = undefined;
       return active;
     }).finally(() => { if (preparingSession === pending) preparingSession = undefined; });
     preparingSession = pending;
     return pending;
+  }
+  function publishSessionId(active: AcpSession) {
+    lastSessionId = active.sessionId;
+    sessionSend?.({ type: 'context_patch', patch: { lastSdkSessionId: active.sessionId } });
+  }
+  function forgetSession() {
+    sessionEpoch++;
+    if (session) driver.forget(session.sessionId);
+    session = undefined;
+    sessionState = {};
+    sessionPrefsConfirmed = false;
   }
   function assertSession(current: AcpConnection, active: AcpSession) {
     assertCurrent(current);
@@ -409,6 +431,29 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
         await reusePersonalChoice(current);
         assertCurrent(current);
         if (!authenticated) throw new Error('Sign in with your personal Google account before sending a prompt');
+        if (input.prompt.trim() === `/${CLEAR_COMMAND.name}`
+          && (!input.inputMessage || input.inputMessage.source.kind === AGENT_INPUT_SOURCE.AGENT_VIEW)
+          && !input.images?.length && !input.attachments?.length) {
+          if (epoch !== generation || activeTurn !== turn || turn.stopping) throw new Error('Antigravity turn was cancelled before dispatch');
+          if (preparingSession || modeConfirmation) throw new Error('Antigravity session is still being prepared');
+          if (sessionPrefsConfirmed) captureSessionPreferences(capabilities());
+          // Queued inputs may still carry the discarded ID after the null patch.
+          ignoreRestoreContext = true;
+          lastSessionId = undefined;
+          stoppedSession = undefined;
+          send({ type: 'context_patch', patch: { lastSdkSessionId: null } });
+          send({ type: 'status', contextUsage: null });
+          forgetSession();
+          try {
+            await prepareSession(current, input.cwd);
+          } catch (error) {
+            if (conn === current && activeTurn === turn) forgetSession();
+            throw error;
+          }
+          deliver({ type: 'capabilities', ...capabilities() });
+          deliver({ type: 'message', msgId: `m-${randomUUID().slice(0, 8)}`, msgType: 'system', content: 'Antigravity context cleared.' });
+          return;
+        }
         const active = await prepareSession(current, input.cwd, input.restoreContext?.lastSdkSessionId ?? input.resume);
         assertSession(current, active);
         if (epoch !== generation || activeTurn !== turn || turn.stopping) throw new Error('Antigravity turn was cancelled before dispatch');
@@ -457,11 +502,11 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
         if (terminationError) failure = failure
           ? new AggregateError([failure, terminationError], 'Antigravity cancellation and CLI termination failed')
           : terminationError;
-        if (owned && !failure && active) stoppedSession = { cwd: turn.cwd, id: active.sessionId };
+        if (owned && !failure && active && active.sessionId === lastSessionId) stoppedSession = { cwd: turn.cwd, id: active.sessionId };
       }
       if (failure) throw failure;
     },
-    resetSession() { stoppedSession = undefined; close(); lastSessionId = undefined; },
+    resetSession() { stoppedSession = undefined; close(); lastSessionId = undefined; ignoreRestoreContext = false; },
     dispose() { stoppedSession = undefined; loginGeneration++; loginPending = false; close(); },
   };
   return backend;

@@ -10,7 +10,7 @@ import { ANTIGRAVITY_TEST_GATE as GATE } from '../agent-server/providers/antigra
 
 test.use({ homeProjectDirectories: false });
 // Exercises renderer → main → actual adapter → ACP SDK fixture, not real OAuth/billing.
-test('Antigravity manual View streams, restores Shelf MCP and discovers native skills', async ({ shelfApp: { page, userDataDir } }) => {
+test('Antigravity manual View streams, restores Shelf MCP, discovers native skills and clears context', async ({ shelfApp: { page, userDataDir } }) => {
   test.skip(process.platform !== 'darwin' || process.arch !== 'arm64', 'Initial runtime supports local macOS arm64 only');
   const cwd = path.join(userDataDir, 'workspace');
   const otherCwd = path.join(userDataDir, 'other-workspace');
@@ -140,6 +140,33 @@ test('Antigravity manual View streams, restores Shelf MCP and discovers native s
   await expect(mode).toContainText('Execute');
   await sendAgentPrompt(page, 'continue after failed stop');
   await expect(reply).toHaveText('Antigravity protocol fixture reply 10 (fixture-chosen/high/execute)');
+
+  await sendAgentPrompt(page, 'wait before clear');
+  await expect(page.locator('.agent-loading')).toBeVisible();
+  await input.fill('/cle');
+  await expect(page.locator('.agent-slash-item', { hasText: '/clear' })).toContainText('Start a fresh conversation');
+  await sendAgentPrompt(page, '/clear');
+  await sendAgentPrompt(page, 'after queued clear');
+  const queue = page.locator('.agent-msg-queued');
+  await expect(queue).toHaveCount(2);
+  await expect(queue.first()).toContainText('/clear');
+  const cleared = page.locator('.agent-msg-system:visible', { hasText: 'Antigravity context cleared.' });
+  await expect(cleared).toHaveCount(0);
+  fs.writeFileSync(path.join(cwd, GATE.RELEASE_PROMPT_BEFORE_CLEAR), '');
+  await expect(reply).toHaveText('Antigravity protocol fixture reply 12 (fixture-chosen/high/execute) [antigravity-renderer-session-2]');
+  await expect(cleared).toHaveCount(1);
+  await expect(queue).toHaveCount(0);
+  await expect(auth).not.toBeVisible();
+  await expect(page.getByText('Antigravity protocol fixture reply 10 (fixture-chosen/high/execute)', { exact: true })).toBeVisible();
+
+  const failure = path.join(cwd, GATE.FAIL_REPLACEMENT);
+  fs.writeFileSync(failure, '');
+  await sendAgentPrompt(page, '/clear');
+  await expect(page.locator('.agent-msg-error:visible').last()).toContainText('Antigravity could not create an ACP session');
+  await expect(cleared).toHaveCount(1);
+  fs.unlinkSync(failure);
+  await sendAgentPrompt(page, 'after failed clear');
+  await expect(reply).toHaveText('Antigravity protocol fixture reply 13 (fixture-chosen/high/execute) [antigravity-renderer-session-3]');
 });
 
 
