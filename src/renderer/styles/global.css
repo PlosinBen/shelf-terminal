@@ -6752,7 +6752,8 @@ button.agent-perm-option {
   .autopilot-editor input[type=checkbox] { appearance: auto; }
   .autopilot-editor input[type=checkbox]::after { display: none; }
 }
-.autopilot-editor input:not([type=checkbox]) { min-width: 0; width: 14ch; padding: 3px 6px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 3px; font: inherit; }
+.autopilot-editor .autopilot-grant-target { min-width: 0; width: 14ch; padding: 3px 6px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 3px; font: inherit; }
+.autopilot-grant-status { overflow-wrap: anywhere; }
 .autopilot-editor-actions { display: flex; gap: 8px; margin-top: 7px; }
 .autopilot-editor-actions button[type=submit], .autopilot-report .delegation-button { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 42%, var(--border)); background: color-mix(in srgb, var(--accent) 8%, var(--bg-secondary)); }
 @container (width < 550px) {

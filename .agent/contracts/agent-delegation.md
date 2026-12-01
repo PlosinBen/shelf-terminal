@@ -129,6 +129,8 @@ An interrupt receipt acknowledges the request. The parent can check status befor
 
 Shelf stores one permission set per stable parent Agent View in `autopilot-tasks.json` (v2). Creating the first task initializes it. Automatic Create and existing-worker takeover initialize optional permissions to off. Later tasks reuse the latest settings. The gear in the parent panel edits attachment, ff merge, cleanup and their target branch for all current and future tasks. Shelf saves changes atomically before publishing them. Project Edit separately authorizes automatic worktree creation, including before the first task. All optional permissions default to off. During the v1 upgrade, Shelf keeps nonempty tasks' goals, worker bindings and assignment IDs, as well as all release history. A user must grant permissions at their new parent or project scope.
 
+The permissions editor reads local branches from the owning parent project's connection and working directory. Each opening reads once when merge or cleanup is enabled, with explicit retries for an unavailable list. New Worktree reuses its base-branch lookup for a new parent's permissions and initializes the target from the current branch. Existing parents reuse their saved grants. The editor preserves a saved target across checkout changes and requires an available local selection before saving merge or cleanup permissions. Turning both permissions off allows saving even when the branch list is unavailable.
+
 | Parent MCP tool | Scope and effect |
 |---|---|
 | `shelf_list_autopilots` | Returns `{grants, projectAutoCreate, tasks}` for the calling View, including when `tasks` is empty. Each task includes its goal, activity and workers with running, idle or unknown execution state. |

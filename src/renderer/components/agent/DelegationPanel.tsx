@@ -9,7 +9,7 @@ export function UnmountedAutopilotTasks({ project }: { project: { id: string; ta
   const { parents } = useDelegations();
   return <>{parents.filter(p => p.parent.projectId === project.id && !project.tabs.some(tab =>
     tab.type === 'agent' && tab.id === p.parentTabId && tab.sessionId === p.parent.agentViewId,
-  )).map(owner => <AutopilotPanel key={owner.parent.agentViewId} owner={owner} compact />)}</>;
+  )).map(owner => <AutopilotPanel key={JSON.stringify([owner.parent.projectId, owner.parent.agentViewId])} owner={owner} compact />)}</>;
 }
 
 export function DelegationPanel({ tabId, projectId, sessionId }: { tabId: string; projectId: string; sessionId: string }) {
@@ -19,7 +19,7 @@ export function DelegationPanel({ tabId, projectId, sessionId }: { tabId: string
   const notice = endedNotices[tabId];
   if (!owner && !relevant.length && !error && !notice) return null;
   return <div className="delegation-panel" data-testid="delegation-panel">
-    {owner && <AutopilotPanel key={owner.parent.agentViewId} owner={owner} compact={!owner.parentAvailable} />}
+    {owner && <AutopilotPanel key={JSON.stringify([owner.parent.projectId, owner.parent.agentViewId])} owner={owner} compact={!owner.parentAvailable} />}
     {notice && <div className="delegation-error" role="status">
       <span>The other View closed or the delegation ended. This does not stop this Agent.</span>
       <button className="delegation-button" aria-label="Dismiss delegation ended notice" onClick={() => dismissDelegationEnded(tabId, notice)}>Dismiss</button>
