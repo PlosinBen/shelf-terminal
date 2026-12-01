@@ -876,7 +876,9 @@ test.describe('user-initiated worktree create', () => {
     await openAgentTab(page);
     const branchName = 'feature/panel-' + 'long-branch-name-'.repeat(7) + 'end';
     await sendAgentPrompt(page, `worktree_create:${branchName} demo.md ${CLAUDE_PROVIDER}`);
-    await page.locator(NEW_WORKTREE_DIALOG).getByRole('button', { name: 'Create', exact: true }).click();
+    const dialog = page.locator(NEW_WORKTREE_DIALOG);
+    await expect(dialog.getByRole('checkbox', { name: /Autopilot/ })).toBeChecked();
+    await dialog.getByRole('button', { name: 'Create', exact: true }).click();
     const panel = page.locator('.autopilot-panel');
     const gear = panel.getByRole('button', { name: 'Autopilot permissions' });
     const toggle = panel.locator('.autopilot-worker-toggle');
@@ -1578,8 +1580,10 @@ test.describe('user-initiated worktree create', () => {
     await openAgentTab(page);
     await sendAgentPrompt(page, `worktree_create:feature/recover-worker demo.md ${CLAUDE_PROVIDER}`);
     const dialog = page.locator(NEW_WORKTREE_DIALOG);
+    await expect(dialog.getByRole('checkbox', { name: /Autopilot/ })).toBeChecked();
     await dialog.getByLabel('Model', { exact: true }).selectOption({ label: FAKE_WORKTREE_MODEL.REJECTED });
     await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(dialog).toBeHidden({ timeout: 30_000 });
     const relation = () => page.evaluate(async () => (await window.shelfApi.delegation.current())[0]);
     await expect.poll(async () => (await relation())?.autopilot?.reports.length).toBe(1);
     const id = (await relation()).id;
