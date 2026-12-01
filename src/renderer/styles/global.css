@@ -6639,40 +6639,33 @@ button.agent-perm-option {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 8px;
 }
-.autopilot-worker-total,
-.autopilot-project > h2 {
+.autopilot-worker-total {
   color: var(--text-muted);
   font-size: 12px;
 }
-.autopilot-project > h2 { margin: 6px 4px; font-weight: 600; overflow-wrap: anywhere; }
 .autopilot-panel {
   container-type: inline-size;
   --end-action-width: 28px;
-  --end-action-inset: 6px;
-  --heading-inset: 8px;
-  margin-bottom: 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  --row-inset: 12px;
+  padding: 9px 0;
   color: var(--text);
   font-size: 12px;
 }
+.autopilot-panel + .autopilot-panel { border-top: 1px solid var(--border); }
 .autopilot-toolbar {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 6px;
-  min-height: 34px;
-  padding: 3px var(--end-action-inset) 3px var(--heading-inset);
-  background: color-mix(in srgb, var(--text) 5%, var(--bg-secondary));
-  border-radius: 5px 5px 0 0;
+  gap: 2px 6px;
+  padding: 0 var(--row-inset);
 }
 .autopilot-heading { display: flex; min-width: 0; align-items: center; flex-wrap: wrap; gap: 0 6px; }
-.autopilot-list-toggle { display: inline-flex; align-items: center; gap: 6px; border-radius: 4px; }
+.autopilot-list-toggle { display: inline-flex; min-width: 0; align-items: center; gap: 6px; border-radius: 4px; }
 .autopilot-list-toggle .autopilot-chevron { line-height: 1; }
-.autopilot-heading strong { overflow-wrap: anywhere; text-align: left; color: var(--text); font-size: 13px; font-weight: 600; }
+.autopilot-heading strong { min-width: 0; overflow-wrap: anywhere; text-align: left; color: var(--text); font-size: 14px; font-weight: 600; }
 .autopilot-toolbar > span, .autopilot-facts, .autopilot-report-count, .autopilot-worker-status { color: var(--text-muted); font-size: 11px; }
-.autopilot-facts { display: flex; min-width: 0; gap: 2px 12px; margin-left: 6px; }
+.autopilot-facts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px 12px; }
 .autopilot-facts > span { min-width: 0; overflow-wrap: anywhere; }
 .autopilot-facts b { color: var(--text); font-weight: 500; }
 .autopilot-tools { display: flex; flex: none; align-items: center; gap: 6px; margin-left: auto; white-space: nowrap; }
@@ -6699,9 +6692,12 @@ button.agent-perm-option {
 .autopilot-tool button:is(:hover, :focus-visible, [aria-expanded=true]) { color: var(--text); background: var(--surface); }
 .autopilot-worker {
   --row-gap: 8px;
-  border-top: 1px solid var(--border);
-  padding: 6px var(--end-action-inset) 5px 26px;
+  position: relative;
+  margin-inline: 18px var(--row-inset);
+  border-left: 1px solid var(--border);
+  padding: 8px 0 6px 15px;
 }
+.autopilot-worker::before { content: ''; position: absolute; top: 17px; left: 0; width: 9px; border-top: 1px solid var(--border); }
 .autopilot-worker:is(:hover, :focus-within) { background: color-mix(in srgb, var(--text) 5%, var(--bg-secondary)); }
 .autopilot-worker-line, .autopilot-worker-meta, .autopilot-worker-actions {
   display: flex;
@@ -6777,8 +6773,6 @@ button.agent-perm-option {
 .autopilot-editor-actions { display: flex; gap: 8px; margin-top: 7px; }
 .autopilot-editor-actions button[type=submit], .autopilot-report .delegation-button { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 42%, var(--border)); background: color-mix(in srgb, var(--accent) 8%, var(--bg-secondary)); }
 @container (width < 550px) {
-  .autopilot-toolbar { flex-wrap: wrap; gap: 0 6px; }
-  .autopilot-facts { order: 1; flex-basis: 100%; flex-wrap: wrap; margin: 0; padding-bottom: 3px; }
   .autopilot-worker { --row-gap: 5px; }
   .autopilot-worker-title { font-size: 12px; }
 }

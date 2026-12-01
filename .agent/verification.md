@@ -253,9 +253,9 @@ Debug tag `copilot-completion` 依序觀察原始 ACP tool identity、gate obser
 
 ### Autopilot 交辦與收件
 
-`e2e/worktree-manual-create.spec.ts` 的跨專案側欄案例使用兩個本機 Git 專案、兩個 parent View 和三個 worker。案例核對首次建立後的自動開啟與 composer 焦點、再次建立時維持收合、Notes 開啟時前景首次指派的提示點、焦點與草稿，以及切換專案後保留報告展開狀態。手動開啟 Autopilot 時核對 Notes 草稿仍在，獨立關閉 Notes 後核對保存內容與 Autopilot 仍開啟。權限與報告由目前未選取的 project 群組操作，並核對保存的 owner 授權、指定報告送達及前景專案。重啟案例在手動開啟側欄前核對快照未觸發自動展開。
+`e2e/worktree-manual-create.spec.ts` 的跨專案側欄案例使用兩個本機 Git 專案、兩個 parent View 和三個 worker。案例核對首次建立後的自動開啟與 composer 焦點、再次建立時維持收合、Notes 開啟時前景首次指派的提示點、焦點與草稿，以及切換專案後保留報告展開狀態。手動開啟 Autopilot 時核對 Notes 草稿仍在，獨立關閉 Notes 後核對保存內容與 Autopilot 仍開啟。權限與報告由目前未選取專案的 parent 列操作，並核對保存的 owner 授權、指定報告送達及前景專案。重啟案例在手動開啟側欄前核對快照未觸發自動展開。
 
-`e2e/worktree-manual-create.spec.ts` 的 parent panel 版面案例在 Electron 內開啟權限編輯器、展開 child，檢查寬窄面板的選項排列、群組外框、child 內容縮排與水平溢出。案例也檢查手動回報按鈕位於最右側 worker 數量的左邊，使用滑鼠和 Tab 檢查提示，並以 Space 和 Enter 切換回報狀態。案例在 Playwright 輸出目錄留下寬版與窄版截圖。`e2e/agent-delegation.spec.ts` 另檢查等待 idle 時仍可使用 Pause reports。
+`e2e/worktree-manual-create.spec.ts` 的 parent panel 版面案例在 Electron 內開啟權限編輯器、展開 child，檢查寬窄面板的選項排列、worker 內容縮排與水平溢出。案例檢查暫停回報與權限按鈕的排列，使用滑鼠和 Tab 檢查提示，並以 Space 和 Enter 切換回報狀態。另以快照測試同專案的兩個 parent 各佔一列，核對窄欄長標題、列間分隔線、可用與 unavailable 的控制項及面板標頭的 0 workers。案例在 Playwright 輸出目錄留下寬版與窄版截圖。`e2e/agent-delegation.spec.ts` 另檢查等待 idle 時仍可使用 Pause reports。
 
 共用授權案例涵蓋同 parent 多任務、不同 parent 的隔離、v1 資料升級與執行前撤權。Electron 案例從 Project Edit 開啟自動建立，透過 parent 齒輪調整權限，也會在最後一個 child 執行中確認解除代管，再檢查 parent 仍處於啟用狀態且能取得晚到的回報。
 

@@ -8,6 +8,7 @@ import os from 'os';
 import { openAgentTab, sendAgentPrompt } from './helpers';
 import { FAKE_TEST_ENV, FAKE_WORKTREE_MODEL } from '../agent-server/providers/fake/test-env';
 import { DELEGATION } from '../src/shared/agent-delegation';
+import { AUTOPILOT, developmentGrants } from '../src/shared/autopilot';
 import { IPC } from '../src/shared/ipc-channels';
 import { LINK_OPEN } from '../src/shared/link-open-intent';
 
@@ -917,19 +918,18 @@ test.describe('user-initiated worktree create', () => {
     const aligned = async () => expect(Math.abs((await progress.boundingBox())!.x - (await branch.boundingBox())!.x)).toBeLessThan(1);
     await aligned();
     const header = panel.locator('.autopilot-toolbar');
-    const count = header.getByText('1 worker', { exact: true });
+    await expect(page.locator('.autopilot-worker-total')).toHaveText('1 worker');
+    await expect(header.getByText('1 worker', { exact: true })).toHaveCount(0);
     const pause = panel.getByRole('button', { name: 'Pause reports' });
     const resume = panel.getByRole('button', { name: 'Resume reports' });
     const paused = header.getByText('Reports paused', { exact: true });
     const layout = async () => {
       const action = (await header.getByRole('button', { name: /^(Pause|Resume) reports$/ }).boundingBox())!;
       const permissions = (await gear.boundingBox())!;
-      const workers = (await count.boundingBox())!;
       const toolbar = (await header.boundingBox())!;
-      expect(permissions.x + permissions.width).toBeLessThan(workers.x);
       expect(action.x + action.width).toBeLessThan(permissions.x);
       expect(action.y).toBe(permissions.y);
-      expect(toolbar.x + toolbar.width - workers.x - workers.width).toBeCloseTo(6);
+      expect(toolbar.x + toolbar.width - permissions.x - permissions.width).toBeCloseTo(12);
       return { x: action.x - toolbar.x, y: action.y - toolbar.y, width: action.width, height: action.height };
     };
     const position = await layout();
@@ -969,8 +969,8 @@ test.describe('user-initiated worktree create', () => {
     await expect(panel.getByRole('button', { name: 'Intervene', exact: true })).toBeInViewport();
     await expect(panel.getByRole('button', { name: 'Stop delegation for ' + branchName })).toBeInViewport();
     await page.screenshot({ path: testInfo.outputPath('narrow-panel.png') });
-    await page.setViewportSize({ width: 900, height: 480 });
-    expect(await page.locator('.autopilot-sidebar-body').evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+    await page.setViewportSize({ width: 900, height: 350 });
+    await expect.poll(() => page.locator('.autopilot-sidebar-body').evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
     await expect(editor.getByRole('button', { name: 'Cancel' })).toBeEnabled();
     await editor.getByRole('button', { name: 'Cancel' }).scrollIntoViewIfNeeded();
     await expect(editor.getByRole('button', { name: 'Cancel' })).toBeInViewport();
@@ -988,6 +988,43 @@ test.describe('user-initiated worktree create', () => {
     expect(await layout()).toEqual(narrowPosition);
   });
 
+  test('same-project Autopilot parents occupy separate rows with zero workers', async () => {
+    await page.setViewportSize({ width: 1000, height: 800 });
+    const longName = 'LongParentViewName'.repeat(5);
+    await app.evaluate(({ BrowserWindow }, { channel, snapshot }) => {
+      BrowserWindow.getAllWindows()[0].webContents.send(channel, snapshot);
+    }, {
+      channel: AUTOPILOT.IPC.UPDATE,
+      snapshot: {
+        parents: [
+          { parent: { projectId: PROJECT_ID, agentViewId: 'first' }, displayName: longName,
+            parentAvailable: true, grants: { ...developmentGrants('main'), merge: true }, reportState: AUTOPILOT.REPORT_STATE.NORMAL },
+          { parent: { projectId: PROJECT_ID, agentViewId: 'second' }, displayName: 'Offline View',
+            parentAvailable: false, grants: developmentGrants(), reportState: AUTOPILOT.REPORT_STATE.NORMAL },
+        ],
+        tasks: [],
+      },
+    });
+    await page.getByRole('button', { name: 'Autopilot', exact: true }).click();
+    await resizeAutopilot(page, 300);
+    const sidebar = page.getByRole('complementary', { name: 'Autopilot' });
+    const active = sidebar.getByRole('region', { name: 'WT Base / ' + longName, exact: true });
+    const offline = sidebar.getByRole('region', { name: 'WT Base / Offline View', exact: true });
+    await expect(sidebar.locator('.autopilot-sidebar-body > section')).toHaveCount(2);
+    await expect(sidebar.getByText('0 workers', { exact: true })).toHaveCount(1);
+    await expect(sidebar.locator('.autopilot-worker')).toHaveCount(0);
+    await expect(active.locator('.autopilot-heading strong')).toHaveText('WT Base / ' + longName);
+    await expect(active.locator('.autopilot-facts')).toContainText('Fast-forward merge main');
+    await expect(active.getByRole('button', { name: 'Pause reports' })).toBeInViewport();
+    await expect(active.getByRole('button', { name: 'Autopilot permissions' })).toBeInViewport();
+    await expect(active).toHaveCSS('border-radius', '0px');
+    await expect(offline).toHaveCSS('border-top-width', '1px');
+    await expect(offline.getByText('Parent unavailable', { exact: true })).toBeVisible();
+    await expect(offline.getByRole('button')).toHaveCount(0);
+    await expect(offline.locator('.autopilot-facts')).toHaveCount(0);
+    expect(await active.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  });
+
   test('parent Autopilot toolbar stays compact and accessible with zero workers', async ({}, testInfo) => {
     await openAgentTab(page);
     await sendAgentPrompt(page, `worktree_create:feature/toolbar-tooltips demo.md ${CLAUDE_PROVIDER}`);
@@ -1002,7 +1039,8 @@ test.describe('user-initiated worktree create', () => {
     const tooltip = (name: string) => header.getByRole('tooltip', { name, exact: true });
     const composer = page.locator('.agent-view:visible .agent-input-area');
     const textarea = composer.locator('.agent-textarea');
-    await expect(header).toContainText('1 worker');
+    const total = page.locator('.autopilot-worker-total');
+    await expect(total).toHaveText('1 worker');
     await gear.hover();
     await expectReadableTooltip(tooltip('Autopilot permissions'), 'Autopilot permissions');
     await pause.hover();
@@ -1010,13 +1048,13 @@ test.describe('user-initiated worktree create', () => {
 
     await panel.getByRole('button', { name: 'Stop delegation for feature/toolbar-tooltips' }).click();
     await panel.getByRole('dialog').getByRole('button', { name: 'Stop delegation', exact: true }).click();
-    await expect(header).toContainText('0 workers');
+    await expect(total).toHaveText('0 workers');
     await expect(panel.locator('.autopilot-worker')).toHaveCount(0);
     const headerBox = (await header.boundingBox())!;
     const panelBox = (await panel.boundingBox())!;
     const composerBox = (await composer.boundingBox())!;
     const messagesBox = (await page.locator('.agent-messages:visible').boundingBox())!;
-    expect(panelBox.height - headerBox.height).toBeCloseTo(2);
+    expect(panelBox.height - headerBox.height).toBeCloseTo(18);
     expect(composerBox.y).toBeGreaterThan(messagesBox.y);
     expect(panelBox.x).toBeGreaterThan(composerBox.x + composerBox.width);
     await expect(header.locator('.autopilot-list-toggle')).toHaveCount(0);
@@ -1187,7 +1225,7 @@ test.describe('user-initiated worktree create', () => {
       await expect(page.locator('.agent-messages:visible')).toContainText(expected, { timeout: 20_000 });
     };
     await call('create', { branch: 'feature/second', content: 'Implement second fix', model: FAKE_WORKTREE_MODEL.PRO, effort: 'max' }, 'apptool autopilot.create {"ok":true');
-    await expect(panel.locator('.autopilot-toolbar')).toContainText('2 workers');
+    await expect(page.locator('.autopilot-worker-total')).toHaveText('2 workers');
     await expect(panel.locator('.autopilot-worker:visible')).toHaveCount(2);
     const workersToggle = panel.locator('.autopilot-list-toggle');
     await workersToggle.click();
@@ -1617,8 +1655,8 @@ test.describe('user-initiated worktree create', () => {
     await page.setViewportSize({ width: 1240, height: 900 });
     const entry = page.getByRole('button', { name: 'Autopilot', exact: true });
     const sidebar = page.getByRole('complementary', { name: 'Autopilot' });
-    const base = page.getByRole('region', { name: 'WT Base', exact: true });
-    const other = page.getByRole('region', { name: 'Second Parent', exact: true });
+    const base = sidebar.getByRole('region', { name: /^WT Base \/ / });
+    const other = sidebar.getByRole('region', { name: /^Second Parent \/ / });
     const snapshot = () => page.evaluate(() => window.shelfApi.autopilot.current());
     const scenario = (branch: string, content: string) => 'apptool:autopilot.create:' + JSON.stringify({ branch, content });
     const composer = page.locator('.agent-textarea:visible');
@@ -1745,7 +1783,7 @@ test.describe('user-initiated worktree create', () => {
     await stop.click();
     await card.getByRole('dialog').getByRole('button', { name: 'Stop delegation', exact: true }).click();
     const panel = page.locator('.autopilot-panel:visible');
-    await expect(panel).toContainText('0 workers');
+    await expect(page.locator('.autopilot-worker-total')).toHaveText('0 workers');
     await expect(card).toHaveCount(0);
     await expect(panel.getByRole('button', { name: 'Autopilot permissions' })).toBeVisible();
     await panel.getByRole('button', { name: 'Pause reports' }).click();
@@ -1786,7 +1824,7 @@ test.describe('user-initiated worktree create', () => {
     await expect(a.locator('.autopilot-worker-toggle')).toHaveAttribute('aria-expanded', 'false');
     const gearBounds = (await gear.boundingBox())!;
     const stopBounds = (await a.getByRole('button', { name: 'Stop delegation for feature/pilot-a' }).boundingBox())!;
-    expect(gearBounds.x + gearBounds.width).toBeLessThan(stopBounds.x + stopBounds.width);
+    expect(gearBounds.x + gearBounds.width).toBeCloseTo(stopBounds.x + stopBounds.width);
     const heading = panel.locator('.autopilot-heading strong');
     const toggle = a.locator('.autopilot-worker-toggle');
     const branch = a.locator('.autopilot-worker-title');
@@ -1824,12 +1862,12 @@ test.describe('user-initiated worktree create', () => {
     expect(await a.locator('.autopilot-worker-title').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath('narrow-reports.png') });
-    await page.setViewportSize({ width: 900, height: 460 });
+    await page.setViewportSize({ width: 900, height: 320 });
     await reportAction.scrollIntoViewIfNeeded();
     await expect(reportAction).toBeInViewport();
     const composer = page.locator('.agent-view:visible .agent-input-area');
     await expect(composer.locator('.agent-textarea')).toBeInViewport();
-    expect(await page.locator('.autopilot-sidebar-body').evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+    await expect.poll(() => page.locator('.autopilot-sidebar-body').evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
     await reportAction.click();
     await expect(b.getByRole('button', { name: 'Send this report' })).toHaveCount(0);
     await expect(b.locator('.autopilot-worker-toggle')).toHaveCount(0);

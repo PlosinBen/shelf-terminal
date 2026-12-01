@@ -236,13 +236,14 @@ test.describe('unified Autopilot takeover', () => {
     const worker = panel().locator('.autopilot-worker');
     await worker.getByRole('button', { name: /Stop delegation for/ }).click();
     await worker.getByRole('dialog').getByRole('button', { name: 'Stop delegation', exact: true }).click();
-    await expect(panel()).toContainText('0 workers');
+    await expect(sidebar().locator('.autopilot-worker-total')).toHaveText('0 workers');
     const base = page.locator('.sidebar-item').filter({ hasText: 'Delegation Base' }).first();
     await base.click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'Disconnect' }).click();
     await expect(page.locator('.connect-prompt')).toBeVisible();
 
     const inbox = panel();
+    await expect(inbox.getByText('Parent unavailable', { exact: true })).toBeVisible();
     await expect(inbox.locator('.autopilot-report-count')).toHaveText('1 report');
     await expect(inbox.getByRole('button', { name: /Pause reports|Autopilot permissions|Resume task|Intervene|Stop delegation/ })).toHaveCount(0);
     await expect(inbox.locator('.autopilot-worker-status')).toHaveCount(0);
@@ -279,7 +280,7 @@ test.describe('unified Autopilot takeover', () => {
     await page.keyboard.press('Space');
     await expect(stop).toHaveCount(0);
     await main();
-    await expect(panel()).toContainText('0 workers');
+    await expect(sidebar().locator('.autopilot-worker-total')).toHaveText('0 workers');
     const [ended] = await page.evaluate(() => window.shelfApi.delegation.current());
     expect(ended.id).toBe(entry.id);
     expect(ended.autopilot?.ended).toBe(true);
@@ -290,7 +291,7 @@ test.describe('unified Autopilot takeover', () => {
     const row = panel().locator('.autopilot-worker');
     await row.getByRole('button', { name: 'Stop delegation for', exact: false }).click();
     await row.getByRole('dialog').getByRole('button', { name: 'Stop delegation', exact: true }).click();
-    await expect(panel()).toContainText('0 workers');
+    await expect(sidebar().locator('.autopilot-worker-total')).toHaveText('0 workers');
     await spike();
     await expect(page.locator('.agent-messages:visible')).toContainText('worker submitted');
     await main();
@@ -329,7 +330,7 @@ test.describe('unified Autopilot takeover', () => {
         await expect(page.locator('.sidebar-item.worktree-child')).toHaveCount(0);
       }
       await main();
-      await expect(panel()).toContainText('0 workers');
+      await expect(sidebar().locator('.autopilot-worker-total')).toHaveText('0 workers');
       await expect(panel()).toContainText('Delegation ended');
       const [ended] = await page.evaluate(() => window.shelfApi.delegation.current());
       expect(ended.autopilot?.ended).toBe(true);

@@ -64,15 +64,14 @@ function WorkerRow({ entry, busy, reportsOnly = false }: { entry: DelegationSnap
   </section>;
 }
 
-export function AutopilotPanel({ owner }: { owner: AutopilotParent }) {
+export function AutopilotPanel({ owner, projectName }: { owner: AutopilotParent; projectName: string }) {
   const { tasks, entries, busy, taskErrors } = useDelegations();
   const compact = !owner.parentAvailable;
-  const name = owner.displayName ?? 'Saved Agent View';
+  const name = projectName + ' / ' + (owner.displayName ?? 'Saved Agent View');
   const owned = tasks.filter(t => sameAgentView(t.parent, owner.parent));
   const outgoing = entries.filter(e => e.autopilot && sameAgentView(e.main, owner.parent));
   const visible = outgoing.filter(e => e.autopilot!.reports.length || (!compact && !e.autopilot!.ended));
   const awaiting = owned.filter(t => !t.active && t.workers.length);
-  const count = owned.reduce((total, task) => total + task.workers.length, 0);
   const [draft, setDraft] = useState<AutopilotPermissions | null>(null);
   const [lookup, setLookup] = useState<AutopilotBranches>({ status: 'loading' });
   const branchRequest = useRef(0);
@@ -120,14 +119,10 @@ export function AutopilotPanel({ owner }: { owner: AutopilotParent }) {
           aria-expanded={workersExpanded} onClick={() => setWorkersExpanded(!workersExpanded)}>
           <span className="autopilot-chevron" aria-hidden="true">›</span><strong>{name}</strong>
         </button> : <strong>{name}</strong>}
-        {compact && <span>Parent unavailable</span>}
         {paused && <span>Reports paused</span>}
         {owner.reportState === A.REPORT_STATE.WAITING && <span title="Reports resume after 10 continuous seconds of idle time">Waiting for idle</span>}
       </span>
-      {!compact && <small className="autopilot-facts">
-        <span>Fast-forward merge <b>{owner.grants.merge ? owner.grants.target : 'Off'}</b></span>
-        <span>Worktree cleanup <b>{owner.grants.close ? 'On · ' + owner.grants.target : 'Off'}</b></span>
-      </small>}
+      {compact && <span>Parent unavailable</span>}
       {!compact && <span className="autopilot-tools">
         <span className="autopilot-tool"><button className="autopilot-row-action" aria-label={reportAction} aria-disabled={saving}
           onClick={() => { if (!saving) void control({ kind: paused ? A.CONTROL.RESUME_DELIVERY : A.CONTROL.PAUSE_DELIVERY, parent: owner.parent }); }}>
@@ -136,8 +131,11 @@ export function AutopilotPanel({ owner }: { owner: AutopilotParent }) {
         <span className="autopilot-tool"><button ref={gear} className="autopilot-row-action" aria-label="Autopilot permissions" aria-controls={editor} aria-expanded={!!draft} aria-disabled={saving}
           onClick={() => { if (saving) return; setTaskError(key); if (draft) close(); else changeDraft(owner.grants); }}><GearIcon size={16} /></button>
           {!draft && <span role="tooltip">Autopilot permissions</span>}</span>
-        <span>{count} {count === 1 ? 'worker' : 'workers'}</span>
       </span>}
+      {!compact && <small className="autopilot-facts">
+        <span>Fast-forward merge <b>{owner.grants.merge ? owner.grants.target : 'Off'}</b></span>
+        <span>Worktree cleanup <b>{owner.grants.close ? 'On · ' + owner.grants.target : 'Off'}</b></span>
+      </small>}
     </header>
     {taskErrors[key] && <div className="delegation-error" role="alert">{taskErrors[key]}</div>}
     {!compact && <div id={editor} hidden={!draft}>{draft && <form className="autopilot-editor" onSubmit={e => { e.preventDefault(); if (!saving && !targetIssue) void control({ kind: A.CONTROL.PERMISSIONS, parent: owner.parent, grants: draft }); }}>
