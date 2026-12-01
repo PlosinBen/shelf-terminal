@@ -134,7 +134,7 @@ Antigravity：`agent-server/providers/antigravity/index.test.ts` 驗證 initiali
 
 Telegram 回歸測試核對 Main 允許 bridge 來源，並在 ACP fixture 核對 personal OAuth 前無 prompt、登入後單次送出含純文字回覆要求的 prompt。App Skill 回歸測試在 ACP 公布同名 workspace 命令時，核對來源綁定的 invocation 未送出。Renderer fixture 核對自訂 App alias 未出現在選單，原生命令依 fixture 模擬的優先順序讀到 App 或同名 workspace 的檔案。真實 Telegram bot 與官方 CLI 的同名解析需另行驗證。
 
-Antigravity MCP unit 檢查認證後的 new／resume／load HTTP entry、未宣告 HTTP 或端點不可用時的降級。Renderer fixture 在新建和恢復 View 中經真實 authenticated HTTP MCP server 呼叫 `list_board_messages`，檢查目前 Project 的 marker、其他 Project 的隔離及使用者拒絕。Skill fixture 讀取實際產生的 manifest，模擬 CLI 的 workspace 優先順序。它分別驗證命令描述與執行時讀到的檔案路徑及內容 marker。Pinned CLI 的隔離 initialize 可確認 HTTP capability，隔離 `session/new` 需個人認證才可進一步驗證真正的工具往返、skill 公布與同名解析。
+Antigravity MCP unit 檢查認證後的 new／resume／load HTTP entry、未宣告 HTTP 或端點不可用時的降級。Renderer fixture 在新建和恢復 View 中經真實 authenticated HTTP MCP server 呼叫 `list_board_messages`，檢查目前 Project 的 marker、其他 Project 的隔離及使用者拒絕。Skill fixture 讀取實際產生的 manifest，模擬 CLI 的 workspace 優先順序，分別驗證命令描述、讀取路徑與內容 marker。Personal profile 的 skill 公布與同名解析仍待真人驗收。
 
 1.5.21 的 Linux glibc／musl 及 Windows x64／ARM64 artifact 也符合各自的 manifest SHA-512。Linux 的四份 binary 都在 Docker 回傳 1.5.21，x64 經相容執行層。Windows 只確認 PE 格式與目標架構。主機 Connector 的支援範圍及遠端 personal OAuth 復驗條件見 [Antigravity provider](context/agent-providers.md#agent-providers61)。
 
@@ -146,19 +146,17 @@ Antigravity MCP unit 檢查認證後的 new／resume／load HTTP entry、未宣�
 
 #### Antigravity 官方 ACP 行為驗收
 
-在隔離的本機 Project 透過 Shelf Agent (Antigravity) View 使用該版本固定的 `agy acp`。先核對 personal profile 可以接續。若 CLI 要求瀏覽器 OAuth，由使用者完成登入再送測試提示。登入選擇標記只表示曾選擇 personal OAuth，無法證明該 profile 仍有有效授權。
+真人驗收使用隔離的本機 Project，從 Shelf Agent (Antigravity) View 啟動該版本固定的 `agy acp`。若 CLI 要求瀏覽器 OAuth，由使用者完成登入再送測試提示。登入選擇標記只記錄認證方式，實際授權以 session 成功建立為準。
 
 1. 把含唯一圖案或短字串的 PNG 貼到 composer，把含另一個短字串的文字檔作為一般附件送出。提示裡省略預期值，分別核對模型辨識出的圖片內容、從附件讀到的值，以及 Shelf 歷史中的附件呈現。
 2. 先送出一個對話識別值，再送出可持續串流的測試提示。在 running 時連按兩次 Esc，核對 Shelf 顯示一次停止紀錄並回到 idle。從同一 View 續送提示，讓模型回覆先前的識別值，並核對原生 session ID。
 3. 在隔離 App 設定一個只回傳測試環境變數的 stdio MCP 工具，將工具的變數值設為 `${SHELF_LIVE_FIXTURE_VALUE}`。在兩個 Project 各設定不同的 `SHELF_LIVE_FIXTURE_VALUE`，用各自的 Agent View 要求呼叫同一個工具，核對工具結果及各自的值。沿用同一對話恢復後再呼叫一次。若要獨立確認 CLI 啟動環境，在允許的命令執行模式另外讀取同一個指定測試變數。
 
-保存 CLI 版本、測試 commit、停止和續送結果及工具輸出中的合成值。ACP SDK fixture 可確認 Shelf 的路由與資料傳遞。真人模型的圖片辨識、附件讀取、原生停止與恢復，以及 MCP 工具呼叫需有該次官方 CLI 路徑的觀察結果。
+保存 CLI 版本、測試 commit、停止和續送結果及工具輸出中的合成值。先前的 macOS arm64 `agy 1.5.20` personal View 已辨識合成圖片，雙 Esc 產生一筆停止紀錄，續送維持同一原生 session ID。兩個 Project 的 personal 模型皆回報找不到自訂 stdio 工具。該輪缺少工具發現與注入的觀察資料，根因待確認。
 
-在 macOS arm64、pinned `agy 1.5.21` 與本機 Gemini-compatible fixture，`b21072d8` 同形的 `resource_link` 讓模型看見工作區附件的解碼後絕對路徑。檔案標記要等原生 `read_file` 成功才出現在模型請求。同一個連結搭配 OS sandbox 拒絕讀取時，路徑仍可見、工具回報權限錯誤、標記未送達。預設工作區讀取未發出 ACP permission request，測試 profile 中的明確 `ask`／`deny` 規則也未在該隔離設定重現提示或阻擋。以純文字提供同一路徑的對照同樣可讀，因此這項結果沒有把 CLI 規則行為歸因於 `resource_link`。真人權限設定與 ACP UI 仍需用各自的環境驗收。
+在 macOS arm64，使用合成 API key 與本機 Gemini-compatible fixture 驗證 pinned `agy 1.5.21`。此環境隔離使用者憑證與非 loopback 網路。送出同形 `resource_link` 後，模型請求可見解碼後的絕對路徑，檔案標記在原生 `read_file` 成功後才出現。OS sandbox 拒絕讀取時，路徑仍可見，工具回報權限錯誤，標記未送達。預設工作區讀取未發出 ACP permission request。測試 profile 的 `ask`／`deny` 規則未觸發提示或阻擋，純文字路徑對照也可讀。真人 profile 的權限規則及 Shelf UI 上的允許和拒絕仍待驗收。[附件 routing 契約](contracts/agent-routing.md#uploaded-attachments)
 
-調查自訂 stdio MCP 缺項時，依序核對 Shelf 送出的 `mcpServers`、子程序啟動與 `tools/list`、模型請求中的工具定義，以及 `tools/call` 結果。正式 `agy 1.5.20` 可在阻斷使用者憑證存取和非 loopback 網路的隔離環境，用合成 API key 與本機 Gemini-compatible fixture 核對 CLI 端。使用與 Shelf 相同的未加 `type` 的 ACP stdio 項目，搭配實際 Shelf HTTP bridge 的 31 項工具，曾核對自訂工具也進入模型請求，經 ACP Allow once 後回傳合成值。這個對照涵蓋 CLI 的工具注入與呼叫，原 personal 模型未見工具的原因仍需該次 session 的診斷資料。已知的工具預算問題另見 [上游追蹤](UPSTREAM_WATCH.md)。
-
-用同一隔離方式抽驗 macOS arm64 `agy 1.5.21`，自訂 stdio 工具與同一 Shelf HTTP bridge 同時進入模型請求。ACP Allow once 後，自訂工具回傳工作區專用的測試值。
+調查自訂 stdio MCP 缺項時，依序核對 Shelf 送出的 `mcpServers`、子程序啟動與 `tools/list`、模型請求中的工具定義，以及 `tools/call` 結果。相同的 macOS arm64 隔離環境中，`agy 1.5.20` 和 `1.5.21` 都將自訂 stdio 工具和 Shelf HTTP bridge 的 31 項工具加入模型請求。ACP Allow once 後，自訂工具回傳工作區專用的合成值。這兩組對照涵蓋官方 CLI 的工具注入與呼叫。已知的工具預算問題另見[上游追蹤](UPSTREAM_WATCH.md)。
 
 共用紀錄的 scope、持久化、短 ID 碰撞與舊版本相容性由 `src/main/records/repository.test.ts` 驗證。MCP 註冊及回執見 `agent-server/shelf-tool-contract.test.ts`。執行 `npm run test:e2e -- e2e/app-tool.spec.ts --grep 'agent board'` 可驗證 fake provider 經 main 讀寫、新舊 ID 查詢及 Notes／Agent Board 的來源分流。Provider adapter 的安靜呈現由各自的 translator 測試覆蓋。Copilot 的 MCP title 和 terminal status 可用原生 ACP CLI、loopback 模擬推論及 MCP 成功／錯誤 fixture 核對。這些證據不涵蓋真實模型服務。
 
