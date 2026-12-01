@@ -154,7 +154,11 @@ Antigravity MCP unit 檢查認證後的 new／resume／load HTTP entry、未宣�
 
 保存 CLI 版本、測試 commit、停止和續送結果及工具輸出中的合成值。ACP SDK fixture 可確認 Shelf 的路由與資料傳遞。真人模型的圖片辨識、附件讀取、原生停止與恢復，以及 MCP 工具呼叫需有該次官方 CLI 路徑的觀察結果。
 
+在 macOS arm64、pinned `agy 1.5.21` 與本機 Gemini-compatible fixture，`b21072d8` 同形的 `resource_link` 讓模型看見工作區附件的解碼後絕對路徑。檔案標記要等原生 `read_file` 成功才出現在模型請求。同一個連結搭配 OS sandbox 拒絕讀取時，路徑仍可見、工具回報權限錯誤、標記未送達。預設工作區讀取未發出 ACP permission request，測試 profile 中的明確 `ask`／`deny` 規則也未在該隔離設定重現提示或阻擋。以純文字提供同一路徑的對照同樣可讀，因此這項結果沒有把 CLI 規則行為歸因於 `resource_link`。真人權限設定與 ACP UI 仍需用各自的環境驗收。
+
 調查自訂 stdio MCP 缺項時，依序核對 Shelf 送出的 `mcpServers`、子程序啟動與 `tools/list`、模型請求中的工具定義，以及 `tools/call` 結果。正式 `agy 1.5.20` 可在阻斷使用者憑證存取和非 loopback 網路的隔離環境，用合成 API key 與本機 Gemini-compatible fixture 核對 CLI 端。使用與 Shelf 相同的未加 `type` 的 ACP stdio 項目，搭配實際 Shelf HTTP bridge 的 31 項工具，曾核對自訂工具也進入模型請求，經 ACP Allow once 後回傳合成值。這個對照涵蓋 CLI 的工具注入與呼叫，原 personal 模型未見工具的原因仍需該次 session 的診斷資料。已知的工具預算問題另見 [上游追蹤](UPSTREAM_WATCH.md)。
+
+用同一隔離方式抽驗 macOS arm64 `agy 1.5.21`，自訂 stdio 工具與同一 Shelf HTTP bridge 同時進入模型請求。ACP Allow once 後，自訂工具回傳工作區專用的測試值。
 
 共用紀錄的 scope、持久化、短 ID 碰撞與舊版本相容性由 `src/main/records/repository.test.ts` 驗證。MCP 註冊及回執見 `agent-server/shelf-tool-contract.test.ts`。執行 `npm run test:e2e -- e2e/app-tool.spec.ts --grep 'agent board'` 可驗證 fake provider 經 main 讀寫、新舊 ID 查詢及 Notes／Agent Board 的來源分流。Provider adapter 的安靜呈現由各自的 translator 測試覆蓋。Copilot 的 MCP title 和 terminal status 可用原生 ACP CLI、loopback 模擬推論及 MCP 成功／錯誤 fixture 核對。這些證據不涵蓋真實模型服務。
 
