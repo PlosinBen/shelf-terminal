@@ -34,7 +34,7 @@ import {
   codexNativeManifestUrl,
 } from './agent-runtime-versions';
 import { cachedNodeBin, cachedClaudeBin, cachedCopilotBin, cachedCodexNativeDir } from './deploy-layout';
-import { ANTIGRAVITY } from '@shared/antigravity';
+import type { AntigravityArtifact } from '@shared/antigravity';
 import { antigravityBinary } from '../../../agent-server/providers/antigravity/runtime';
 
 // ── pure helpers ──────────────────────────────────────────────────────────
@@ -99,23 +99,23 @@ const defaultDeps: CacheDeps = { download: httpGet };
 
 const antigravityDownloads = new Map<string, Promise<string>>();
 /** Local official artifact: pinned source and mandatory integrity, never an installer. */
-export function ensureAntigravityCached(root: string, deps: CacheDeps = defaultDeps): Promise<string> {
-  const pending = antigravityDownloads.get(root);
+export function ensureAntigravityCached(root: string, artifact: AntigravityArtifact, deps: CacheDeps = defaultDeps): Promise<string> {
+  const dest = antigravityBinary(root, artifact);
+  const pending = antigravityDownloads.get(dest);
   if (pending) return pending;
   const work = (async () => {
-    const dest = antigravityBinary(root);
-    if (fs.existsSync(dest) && sha256hex(await fsp.readFile(dest)) === ANTIGRAVITY.binarySha256) return dest;
-    const archive = await deps.download(ANTIGRAVITY.archiveUrl);
-    if (createHash('sha512').update(archive).digest('hex') !== ANTIGRAVITY.archiveSha512) throw new Error('Antigravity archive integrity check failed');
+    if (fs.existsSync(dest) && sha256hex(await fsp.readFile(dest)) === artifact.binarySha256) return dest;
+    const archive = await deps.download(artifact.archiveUrl);
+    if (createHash('sha512').update(archive).digest('hex') !== artifact.archiveSha512) throw new Error('Antigravity archive integrity check failed');
     const entries = [...readTar(gunzipSync(archive))];
     if (entries.length !== 1 || entries[0].name !== 'antigravity' || entries[0].type !== 'file'
-      || entries[0].size !== entries[0].data.length || sha256hex(entries[0].data) !== ANTIGRAVITY.binarySha256) {
+      || entries[0].size !== entries[0].data.length || sha256hex(entries[0].data) !== artifact.binarySha256) {
       throw new Error('Unexpected Antigravity archive contents');
     }
     await writeBinary(dest, entries[0].data);
     return dest;
-  })().finally(() => antigravityDownloads.delete(root));
-  antigravityDownloads.set(root, work);
+  })().finally(() => antigravityDownloads.delete(dest));
+  antigravityDownloads.set(dest, work);
   return work;
 }
 

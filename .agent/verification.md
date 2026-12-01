@@ -128,11 +128,13 @@ Antigravity 的動態設定 fixture 另限制預設 model 只有 low，model set
 
 Antigravity review 回歸另涵蓋 delayed initialize/auth/session ownership、appId 變更拒絕、new/resume/load/reconnect 首 prompt 前確認偏好、setter未確認／mode timeout、不支援saved-pref recovery、cancelled/end_turn/timeout 的停止結果、遲到輸出隔離及同 ID 恢復。Renderer fixture 用既有狀態列選 model/effort/mode、確認 canonical prefs，並在停止後讓測試 server 恢復預設值，以後續 prompt 的有效設定驗證重套用；不等於官方 CLI 的模型／mode 實測。
 
-Antigravity：`agent-server/providers/antigravity/index.test.ts` 驗證 initialize-only、personal-only authenticate、取消／重試、恢復與工具授權；`src/main/agent/{antigravity-runtime,provider-input-policy}.test.ts` 驗證完整性及可信入口。`npm run test:e2e -- e2e/antigravity-provider.spec.ts` 經實際 adapter／ACP SDK fixture 驗證登入 gate、人工串流、停止及工具允許／拒絕，不啟動官方 CLI 或模型。初版 runtime 只支援 local macOS arm64；真人帳號、keyring 沿用、session、新／舊對話及計費需另外由使用者操作驗證，不能由 fixture 結果推定。
+Antigravity：`agent-server/providers/antigravity/index.test.ts` 驗證 initialize-only、personal-only authenticate、取消／重試、恢復與工具授權；`src/main/agent/{antigravity-runtime,provider-input-policy}.test.ts` 驗證完整性及可信入口。`npm run test:e2e -- e2e/antigravity-provider.spec.ts` 經實際 adapter／ACP SDK fixture 驗證登入 gate、人工串流、停止及工具允許／拒絕，不啟動官方 CLI 或模型。Runtime 支援 local macOS Apple Silicon／Intel。兩份 1.5.21 官方 archive 的 SHA-512 符合 manifest，解出的 binary 通過 macOS code-signature 驗證、`--version` 和隔離 ACP initialize。Apple Silicon 為原生執行，Intel 在 Apple Silicon 上以 Rosetta 驗證。Debian ARM64 Docker 的 glibc artifact 通過 manifest checksum、`--version` 和隔離 ACP initialize，personal ACP authenticate 在 headless profile 回覆缺少瀏覽器，互動 `agy acp --login` 到達授權碼輸入。仍欠真人 Google OAuth、目標 keyring 沿用、真實新／舊 session、帳號與計費、Intel 實機、Linux desktop、Windows、WSL、SSH 實機。
 
 Telegram 回歸測試核對 Main 允許 bridge 來源，並在 ACP fixture 核對 personal OAuth 前無 prompt、登入後單次送出含純文字回覆要求的 prompt。App Skill 回歸測試在 ACP 公布同名 workspace 命令時，核對來源綁定的 invocation 未送出。Renderer fixture 核對自訂 App alias 未出現在選單，原生命令依 fixture 模擬的優先順序讀到 App 或同名 workspace 的檔案。真實 Telegram bot 與官方 CLI 的同名解析需另行驗證。
 
 Antigravity MCP unit 檢查認證後的 new／resume／load HTTP entry、未宣告 HTTP 或端點不可用時的降級。Renderer fixture 在新建和恢復 View 中經真實 authenticated HTTP MCP server 呼叫 `list_board_messages`，檢查目前 Project 的 marker、其他 Project 的隔離及使用者拒絕。Skill fixture 讀取實際產生的 manifest，模擬 CLI 的 workspace 優先順序。它分別驗證命令描述與執行時讀到的檔案路徑及內容 marker。Pinned CLI 的隔離 initialize 可確認 HTTP capability，隔離 `session/new` 需個人認證才可進一步驗證真正的工具往返、skill 公布與同名解析。
+
+1.5.21 的 Linux glibc／musl 及 Windows x64／ARM64 artifact 也符合各自的 manifest SHA-512。Linux 的四份 binary 都在 Docker 回傳 1.5.21，x64 經相容執行層。Windows 只確認 PE 格式與目標架構。主機 Connector 的支援範圍及遠端 personal OAuth 復驗條件見 [Antigravity provider](context/agent-providers.md#agent-providers61)。
 
 2026-11-29 的 dev 人工驗收中，Antigravity 回覆列出 Shelf MCP 工具與 `bridge-smoke-test-v2`，名稱與 Shelf Skills 面板一致。畫面涵蓋當次對話的可見性；未包含工具結果卡或原生 skill 的來源紀錄。Packaged build 待用原有 personal profile 接續以下驗收：
 

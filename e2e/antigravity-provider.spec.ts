@@ -5,6 +5,7 @@ import path from 'node:path';
 import { AUTOPILOT } from '../src/shared/autopilot';
 import { DELEGATION } from '../src/shared/agent-delegation';
 import { PROJECT_EDIT_FIELD, PROJECT_MUTATION } from '../src/shared/project-mutations';
+import { ANTIGRAVITY, antigravityArtifact } from '../src/shared/antigravity';
 import { ANTIGRAVITY_PROVIDER } from '../src/shared/agent-providers';
 import { shelfPlacement, ShelfFileTypeMcp } from '../src/shared/shelf-paths';
 import { ANTIGRAVITY_TEST_GATE as GATE, ANTIGRAVITY_TEST_MCP as CUSTOM_MCP } from '../agent-server/providers/antigravity/test-fixture';
@@ -13,7 +14,7 @@ test.use({ homeProjectDirectories: false });
 const isolatedMcpTest = test.extend({ isolatedLocalHome: true });
 
 isolatedMcpTest('Antigravity calls the same App MCP with each Project environment', async ({ shelfApp: { page, userDataDir } }) => {
-  test.skip(process.platform !== 'darwin' || process.arch !== 'arm64', 'Initial runtime supports local macOS arm64 only');
+  test.skip(!antigravityArtifact(process.platform, process.arch), ANTIGRAVITY.platformError);
   const projects = ['First MCP project', 'Second MCP project'].map((name, index) => {
     const cwd = path.join(userDataDir, `mcp-${index}`);
     fs.mkdirSync(cwd);
@@ -56,7 +57,7 @@ isolatedMcpTest('Antigravity calls the same App MCP with each Project environmen
 });
 // Exercises renderer → main → actual adapter → ACP SDK fixture, not real OAuth/billing.
 test('Antigravity manual View streams, restores Shelf MCP, discovers native skills and clears context', async ({ shelfApp: { page, userDataDir } }) => {
-  test.skip(process.platform !== 'darwin' || process.arch !== 'arm64', 'Initial runtime supports local macOS arm64 only');
+  test.skip(!antigravityArtifact(process.platform, process.arch), ANTIGRAVITY.platformError);
   const cwd = path.join(userDataDir, 'workspace');
   const otherCwd = path.join(userDataDir, 'other-workspace');
   fs.mkdirSync(cwd);
@@ -82,7 +83,7 @@ test('Antigravity manual View streams, restores Shelf MCP, discovers native skil
   await page.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
   const auth = page.locator('.agent-auth-pane:visible');
   await expect(auth).toContainText('personal Google account');
-  await expect(auth).toContainText('Local macOS Apple Silicon only');
+  await expect(auth).toContainText('local macOS on Apple Silicon or Intel');
   await expect(page.locator('.agent-textarea:visible')).toHaveCount(0);
   await auth.getByRole('button', { name: 'Log in', exact: true }).click();
   await expect(auth).not.toBeVisible();
@@ -296,7 +297,7 @@ test('Antigravity Worktree Create previews cached choices and confirms them in t
 });
 
 test('Antigravity parent creates an authorized worker that waits for sign-in and reports once', async ({ shelfApp: { page, userDataDir } }) => {
-  test.skip(process.platform !== 'darwin' || process.arch !== 'arm64', 'Initial runtime supports local macOS arm64 only');
+  test.skip(!antigravityArtifact(process.platform, process.arch), ANTIGRAVITY.platformError);
   const cwd = path.join(userDataDir, 'repository');
   fs.mkdirSync(cwd);
   execFileSync('git', ['init', '-b', 'main'], { cwd });

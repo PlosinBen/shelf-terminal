@@ -2,18 +2,40 @@ import { AGENT_INPUT_SOURCE, type AgentInputSource } from './agent-input';
 
 /** Official CLI contract pinned by Shelf; no system PATH or API-key fallback. */
 export const ANTIGRAVITY = {
-  version: '1.5.20',
   authMethod: 'oauth-personal',
   projectEnvKey: 'SHELF_ANTIGRAVITY_PROJECT_ENV',
-  archiveUrl: 'https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.20-6722198040346624/darwin-arm/cli_mac_arm64.tar.gz',
-  archiveSha512: '06e86a6cf6d7a23b81228675603bd7550bdb5d491d78fb01100dad8880b07e87435c40f636399bf3437ab377712d5d35f180041c7324b8a1c4860428e60779c0',
-  binarySha256: '5928eb6cde4b8d0bdf40808e5b9ced4769ed1ca3ca9d95e2344678ef0bebbf14',
-  platformError: 'Antigravity currently supports local macOS Apple Silicon only.',
+  platformError: 'Antigravity currently requires local macOS on Apple Silicon or Intel.',
   inputError: 'Antigravity requires a Shelf input source.',
 } as const;
 
-export function antigravitySupported(platform: string, arch: string): boolean {
-  return platform === 'darwin' && arch === 'arm64';
+export interface AntigravityArtifact {
+  readonly target: string;
+  readonly version: string;
+  readonly archiveUrl: string;
+  readonly archiveSha512: string;
+  readonly binarySha256: string;
+}
+
+const release = 'https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.21-6662629461196800';
+const macArtifacts = {
+  arm64: {
+    target: 'darwin-arm64',
+    version: '1.5.21',
+    archiveUrl: `${release}/darwin-arm/cli_mac_arm64.tar.gz`,
+    archiveSha512: '57774b4dfe6450f0be611f108fb5321d821291631fcee9372f4630d373426a41085b22883c4b33540f28e9b666b64a4dc21b45f42059223ec373e5ed1ef288fe',
+    binarySha256: 'fcfb9a1f8858539d5614be91dd7466becaeeb7df48ef046c6bfa13594478c905',
+  },
+  x64: {
+    target: 'darwin-x64',
+    version: '1.5.21',
+    archiveUrl: `${release}/darwin-x64/cli_mac_x64.tar.gz`,
+    archiveSha512: '1127942c313690d61522fcb7f23d33b4763e04a6ec0bfae3a79a1fb00bdc529f11b82223f74b4edc57a870381ccc295258a0f352a0b3d1adb6685644b43f9e8e',
+    binarySha256: '8b84a200fdf31bdd7be3b3e40d64c969b7adde3ca7cf9611aa8f4e74e55af9e6',
+  },
+} satisfies Record<'arm64' | 'x64', AntigravityArtifact>;
+
+export function antigravityArtifact(platform: string, arch: string): AntigravityArtifact | undefined {
+  if (platform === 'darwin' && (arch === 'arm64' || arch === 'x64')) return macArtifacts[arch];
 }
 
 export function acceptsAntigravityPromptSource(source: AgentInputSource | undefined): boolean {

@@ -156,7 +156,7 @@ title: shelf-terminal — Intent → File Index
 | Claude 檔案結果 | `providers/claude/file-result.ts` | 驗證結構化 Write／Edit 結果、操作標題與 patch 轉換，異常交 caller 診斷 |
 | Claude 設定套用測試 | `providers/claude/config-apply.test.ts` | live SDK control、effort rebuild／resume、拒絕不回報成功與 init bypass 驗證 |
 | Copilot provider (ACP) | `providers/copilot/index.ts` | `createCopilotBackend`：spawn `copilot --acp`、管理 restore/native config/login，並以 session replacement 實作 `/clear` |
-| Antigravity ACP provider | `providers/antigravity/{index,runtime}.ts` | pinned `agy acp`、personal auth、session／permission／cancel、Shelf MCP、skills discovery manifest；僅 local macOS arm64 |
+| Antigravity ACP provider | `providers/antigravity/{index,runtime}.ts` | pinned `agy acp`、personal auth、session／permission／cancel、Shelf MCP、skills discovery manifest；local macOS Apple Silicon／Intel |
 | Antigravity 協定測試 | `providers/antigravity/{index.test,test-agent}.ts` | 真實 ACP SDK fixture；renderer fixture 不連 CLI／帳號／模型 |
 | Copilot completion diagnostics | `providers/copilot/completion-diagnostics.ts` | 最小化 ACP 工具識別摘要，配合 Autopilot gate 診斷，避免記錄命令與結果全文 |
 | Copilot shell 結果顯示 | `providers/copilot/command-output.ts` | 依結構化 shellId 與 completed 狀態辨識精確成功尾註，保留其他原始輸出 |

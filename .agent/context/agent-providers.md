@@ -719,7 +719,9 @@ Copilot CLI 1.0.114 透過 ACP 收到完整的 `/mcp show <server>` 時，只回
 
 **Skills**：Shelf 在自己的 Gemini profile 寫 discovery manifest，指向現有 per-app enabled-skill projection。Antigravity ACP v1 公布命令名稱、描述與可選輸入提示，呼叫時只送 slash 命令文字。此介面缺少可驗證的 skill 來源識別，也無法將呼叫綁定至指定來源。Antigravity 的原生搜尋可能選到同名 workspace 或 CLI global／shared skill。Shelf 呈現 ACP 公布的原生命令，停用 App Skill 選單項目，並在 adapter 拒絕來源綁定的 invocation，以免把同名命令誤當成已驗證的 App Skill。[ACP slash commands](https://agentclientprotocol.com/protocol/v1/slash-commands) [Customization discovery](https://antigravity.google/docs/customization-discovery/)。
 
-**Runtime**：初版僅 local macOS Apple Silicon。沿用 runtime-cache 下載與 atomic write；官方 CLI 1.5.20 archive 的 SHA-512、單一 regular entry 與 binary SHA-256 都須符合 pinned 契約。Binary 放在 `~/.shelf/apps/<appId>/antigravity/runtime/<version>/agy`，啟動前再驗證；沒有 PATH fallback、installer、shell profile 或既有 App 替換。專用 gemini、app-data、log 路徑由 ACP flags 傳入，環境 allowlist 排除 API／ADC／Cloud 設定。Shelf 只寫自己的 personal 設定與無憑證的登入選擇 marker；官方 CLI 自行管理 credential store，Shelf 不讀取或複製 keyring。
+**Runtime**：支援 local macOS Apple Silicon／Intel，依 Electron 與執行器的程序架構選擇同一版 CLI 的 artifact。沿用 runtime-cache 下載與 atomic write；官方 CLI 1.5.21 archive 的 SHA-512、單一 regular entry 與 binary SHA-256 都須符合 pinned 契約。Binary 放在 `~/.shelf/apps/<appId>/antigravity/runtime/<version>/<target>/agy`，啟動前再驗證；沒有 PATH fallback、installer、shell profile 或既有 App 替換。專用 gemini、app-data、log 路徑由 ACP flags 傳入，環境 allowlist 排除 API／ADC／Cloud 設定。Shelf 只寫自己的 personal 設定與無憑證的登入選擇 marker；官方 CLI 自行管理 credential store，Shelf 不讀取或複製 keyring。
+
+**遠端與 headless**：SSH／Docker／WSL 的 Agent 部署使用目標端 Linux arch/libc 探測，並在對端啟動 dispatcher／exec。glibc 使用 Shelf 下發的 Node，musl 使用目標端的 Node。此部署路徑要求 POSIX 環境。Antigravity 目前在部署前擋住遠端 Connector。官方 CLI 的 1.5.21 manifest 也提供 Linux glibc／musl 與 Windows 的 x64／ARM64 artifact。Debian ARM64 容器的 CLI 能完成 ACP initialize，但全新 profile 的 stdio `authenticate` 回覆無圖形瀏覽器且未提供授權 URL。相同 CLI 的互動式 `agy acp --login` 會顯示 Google 授權 URL，等待使用者貼回授權碼。遠端開放前需在目標端完成真人 personal 登入，驗證同一 Shelf profile 的憑證儲存、獨立 ACP 程序沿用登入，以及對端 session 和 tool endpoint。憑證由 CLI 在目標端管理。[官方 SSH 登入流程](https://antigravity.google/docs/install?tab=cli)
 
 **Auth lifecycle**：未登入的 initialize 不建 session。第一次由登入頁按 Log in 才送 `authenticate({methodId:'oauth-personal'})`；未宣告此方法、失敗、取消或 timeout 都不選其他方法。成功只授權當前 connection，post-login refresh 保留它。認證後，capability probe 共用 session 初始化，優先恢復已保存的 ID，沒有 ID 才建立 session。完成後以權威設定啟用狀態列和輸入；失敗由初始化錯誤與 Retry 處理。Capability probe 不送工作 prompt。新程序依保存的選擇重新指定 personal 方法，由官方 CLI 決定沿用登入或開啟瀏覽器。恢復失敗保留既有 ID。
 
@@ -731,7 +733,7 @@ Copilot CLI 1.0.114 透過 ACP 收到完整的 `/mcp show <server>` 時，只回
 
 成功取消也保留 status bar 設定所需的原對話 ID 和工作目錄。設定控制以同一 app profile 沿用 personal 登入選擇，透過 ACP resume／load 恢復對話後套用編輯與其他已保存偏好。此流程不發 prompt。認證失敗會回到 personal 登入頁。恢復失敗會拒絕設定並保留原 ID。取消尚未確認時由 queue 拒絕設定，取消失敗會顯示停止錯誤。
 
-登入頁明示 local macOS Apple Silicon。Model 與 effort 選項由認證後的 ACP session 公布。互動式 Worktree Create 透過所選來源 View 讀取 Shelf 每台 host 的 dispatcher TTL cache。ACP 未提供可驗證的帳號 ID，快取範圍限於該 View 當前已認證的 session，重新登入、換 session 或來源 View 後需使用該範圍的公布資料。Effort 另依公布時的 model 查詢。沒有快取選項時使用 provider default。Create 預覽只讀快取，因此不會觸發登入、建立 session 或切換模型。
+登入頁顯示 local macOS Apple Silicon／Intel。Model 與 effort 選項由認證後的 ACP session 公布。互動式 Worktree Create 透過所選來源 View 讀取 Shelf 每台 host 的 dispatcher TTL cache。ACP 未提供可驗證的帳號 ID，快取範圍限於該 View 當前已認證的 session，重新登入、換 session 或來源 View 後需使用該範圍的公布資料。Effort 另依公布時的 model 查詢。沒有快取選項時使用 provider default。Create 預覽只讀快取，因此不會觸發登入、建立 session 或切換模型。
 
 Child 以執行任務的 session 驗證 Create 選值或自動 Create 的 Settings 預設值，確認後才保存並放行。選項不支援時走既有初始化錯誤與偏好復原流程。Google 將第三方模型限定在指定 client，Shelf 以當前 session 公布的選項為準。[官方 Models and thinking level](https://antigravity.google/docs/ide/extensions/acp/#models-and-thinking-level)
 
@@ -741,7 +743,7 @@ Model 可決定 effort 選項：new／restore 與 configure 共用 model → eff
 
 **Evidence boundary**：官方 pinned CLI 的 version/help、isolated initialize 已實測；flags 被接受不等於完整 auth/session profile 隔離。ACP auth 方法成功與實際個人帳號、Pro 資格、overage／扣額是不同證據。協定 fixture 與 renderer E2E 不能證明真人登入或計費來源；真人 authenticate、session、prompt、帳號選擇與計費仍須使用者操作驗證。沒有憑空呈現帳號或剩餘額度，也不宣稱避免誤計費已完成。
 
-**Sources**：[官方 ACP](https://antigravity.google/docs/ide/extensions/acp/)、[安裝及驗證](https://antigravity.google/docs/install/)、[darwin arm64 manifest](https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json)。Pinned URL／hash 見 `src/shared/antigravity.ts`；更新時重新核對官方 manifest 及 runtime 契約。
+**Sources**：[官方 ACP](https://antigravity.google/docs/ide/extensions/acp/)、[安裝及驗證](https://antigravity.google/docs/install/)、[darwin arm64 manifest](https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json)、[darwin amd64 manifest](https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_amd64.json)。Pinned URL／hash 見 `src/shared/antigravity.ts`；更新時重新核對官方 manifest 及 runtime 契約。
 
 **Personal plan quota**：Shelf 維持官方 `agy acp` 作為個人方案的整合介面。ACP `usage_update` 的 used／size 用於對話 context。Shelf 等待官方 ACP 提供帳號額度與重設時間，且不以 `agy -p` 執行 `/usage` 代查。使用者可在官方互動終端查看 `/usage`。回檢與驗收條件見 [Upstream Watch](../UPSTREAM_WATCH.md)。
 

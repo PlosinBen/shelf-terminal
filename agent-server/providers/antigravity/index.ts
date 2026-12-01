@@ -37,7 +37,7 @@ interface Dependencies {
 
 const authMethod = {
   kind: 'oauth',
-  instructions: [{ label: 'Local macOS Apple Silicon only. Use your personal Google account. The official CLI may reuse its saved sign-in or open your browser. Shelf selects personal OAuth only; confirm the account and plan before sending a prompt.' }],
+  instructions: [{ label: 'Antigravity requires local macOS on Apple Silicon or Intel. Use your personal Google account. The official CLI may reuse its saved sign-in or open your browser. Confirm the account and plan before sending a prompt.' }],
 };
 const CLEAR_COMMAND = { name: 'clear', description: 'Start a fresh conversation and keep this View’s history' };
 

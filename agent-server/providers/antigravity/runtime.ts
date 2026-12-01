@@ -2,7 +2,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
-import { ANTIGRAVITY, antigravitySupported } from '@shared/antigravity';
+import { ANTIGRAVITY, antigravityArtifact, type AntigravityArtifact } from '@shared/antigravity';
 import { applyEnvMap, sanitizeEnvMap, type EnvMap } from '@shared/project-env';
 import { appSkillsPluginPath } from '../shared';
 
@@ -11,8 +11,8 @@ export function antigravityRoot(appId: string, home = os.homedir()): string {
   return path.join(home, '.shelf', 'apps', appId, 'antigravity');
 }
 
-export function antigravityBinary(root: string): string {
-  return path.join(root, 'runtime', ANTIGRAVITY.version, 'agy');
+export function antigravityBinary(root: string, artifact: AntigravityArtifact): string {
+  return path.join(root, 'runtime', artifact.version, artifact.target, 'agy');
 }
 
 const protectedProjectEnv = /^(?:HOME$|USER$|LOGNAME$|NODE_OPTIONS$|GEMINI_|AGY_|ANTIGRAVITY_|GOOGLE_(?:API_KEY$|APPLICATION_CREDENTIALS$|CLOUD_|GEMINI_|GENAI_|OAUTH_|VERTEX_)|GCLOUD_|CLOUDSDK_|XDG_|DYLD_|LD_)/;
@@ -51,10 +51,11 @@ export function writeAntigravitySkillsManifest(root: string, appId: string): voi
 }
 
 export function resolveAntigravityBinary(root: string): string {
-  if (!antigravitySupported(process.platform, process.arch)) throw new Error(ANTIGRAVITY.platformError);
-  const binary = antigravityBinary(root);
+  const artifact = antigravityArtifact(process.platform, process.arch);
+  if (!artifact) throw new Error(ANTIGRAVITY.platformError);
+  const binary = antigravityBinary(root, artifact);
   if (!fs.existsSync(binary)) throw new Error('Antigravity runtime is missing. Reconnect the tab to download it.');
-  if (createHash('sha256').update(fs.readFileSync(binary)).digest('hex') !== ANTIGRAVITY.binarySha256) {
+  if (createHash('sha256').update(fs.readFileSync(binary)).digest('hex') !== artifact.binarySha256) {
     throw new Error('Antigravity runtime integrity check failed. Reconnect the tab to restore the pinned runtime.');
   }
   return binary;

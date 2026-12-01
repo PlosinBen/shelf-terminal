@@ -1,5 +1,5 @@
 import { BOARD_OP } from '@shared/agent-message-board';
-import { ANTIGRAVITY, antigravitySupported } from '@shared/antigravity';
+import { ANTIGRAVITY, antigravityArtifact } from '@shared/antigravity';
 import { antigravityRoot } from '../../../agent-server/providers/antigravity/runtime';
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
 import { readAgentExecution } from '@shared/agent-execution';
@@ -993,8 +993,9 @@ export function spawnLocalNode(nodeBin: string, args: string[], cwd: string, pro
 
 async function deployAgentServer(connection: Connection, provider: AgentProvider): Promise<DeployResult> {
   if (provider === ANTIGRAVITY_PROVIDER) {
-    if (connection.type !== 'local' || !antigravitySupported(process.platform, process.arch)) throw new Error(ANTIGRAVITY.platformError);
-    if (process.env.SHELF_TEST_MODE !== '1') await ensureAntigravityCached(antigravityRoot(getAppInstanceId()));
+    const artifact = antigravityArtifact(process.platform, process.arch);
+    if (connection.type !== 'local' || !artifact) throw new Error(ANTIGRAVITY.platformError);
+    if (process.env.SHELF_TEST_MODE !== '1') await ensureAntigravityCached(antigravityRoot(getAppInstanceId()), artifact);
   }
   // local: run on Electron's embedded Node (see localNodeExec) — no system-node
   // dependency, version pinned to Electron. Local skills go through

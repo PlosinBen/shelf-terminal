@@ -137,7 +137,7 @@ describe('missing agent-server bundle → clear, surfaced error (regression)', (
   it('rejects remote Antigravity before starting a process or resolving another runtime', async () => {
     const { createRemoteBackend } = await import('./remote');
     const backend = createRemoteBackend({ type: 'ssh' } as any, undefined, 'antigravity');
-    await expect(backend.getCapabilities!('/tmp')).rejects.toThrow('local macOS Apple Silicon only');
+    await expect(backend.getCapabilities!('/tmp')).rejects.toThrow(ANTIGRAVITY.platformError);
     expect(spawn).not.toHaveBeenCalled();
   });
 });
