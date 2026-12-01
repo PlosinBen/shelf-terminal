@@ -6,11 +6,13 @@ import { AUTOPILOT } from '../src/shared/autopilot';
 import { DELEGATION } from '../src/shared/agent-delegation';
 import { PROJECT_EDIT_FIELD, PROJECT_MUTATION } from '../src/shared/project-mutations';
 import { ANTIGRAVITY_PROVIDER } from '../src/shared/agent-providers';
+import { shelfPlacement, ShelfFileTypeMcp } from '../src/shared/shelf-paths';
 import { ANTIGRAVITY_TEST_GATE as GATE, ANTIGRAVITY_TEST_MCP as CUSTOM_MCP } from '../agent-server/providers/antigravity/test-fixture';
 
 test.use({ homeProjectDirectories: false });
+const isolatedMcpTest = test.extend({ isolatedLocalHome: true });
 
-test('Antigravity calls the same App MCP with each Project environment', async ({ shelfApp: { page, userDataDir } }) => {
+isolatedMcpTest('Antigravity calls the same App MCP with each Project environment', async ({ shelfApp: { page, userDataDir } }) => {
   test.skip(process.platform !== 'darwin' || process.arch !== 'arm64', 'Initial runtime supports local macOS arm64 only');
   const projects = ['First MCP project', 'Second MCP project'].map((name, index) => {
     const cwd = path.join(userDataDir, `mcp-${index}`);
@@ -32,6 +34,11 @@ test('Antigravity calls the same App MCP with each Project environment', async (
     if (!unresolved.ok) throw new Error(unresolved.error);
   }, { projects, server: CUSTOM_MCP.SERVER, command: process.execPath,
     args: [path.join(__dirname, 'fixtures', 'antigravity-custom-mcp.mjs'), CUSTOM_MCP.TOOL] });
+  const appId = fs.readFileSync(path.join(userDataDir, 'app-instance-id'), 'utf8').trim();
+  const projection = path.join(userDataDir, 'home', shelfPlacement(ShelfFileTypeMcp, { appId }).rel);
+  expect(JSON.parse(fs.readFileSync(projection, 'utf8'))[CUSTOM_MCP.SERVER].env).toEqual({
+    FIXTURE_MARKER: '${AGY_FIXTURE_MCP_VALUE}',
+  });
   await page.reload();
   for (const { name, marker } of projects) {
     await page.locator('.sidebar-item', { hasText: name }).click();

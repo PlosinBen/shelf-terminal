@@ -64,6 +64,7 @@ export const test = base.extend<{
   // Specs that do not select named home subdirectories can run without
   // creating or cleaning the shared shelf-test-a/b/c project fixtures.
   homeProjectDirectories: boolean;
+  isolatedLocalHome: boolean;
   // Opt-in: `test.use({ capsDelayMs: N })` holds the fake provider's
   // gatherCapabilities for N ms (SHELF_TEST_CAPS_DELAY), keeping init in
   // 'starting' long enough to assert the not-ready overlay before it clears.
@@ -80,6 +81,7 @@ export const test = base.extend<{
 }>({
   capsFail: [false, { option: true }],
   homeProjectDirectories: [true, { option: true }],
+  isolatedLocalHome: [false, { option: true }],
   capsDelayMs: [0, { option: true }],
   loginSuccess: [false, { option: true }],
   postLoginCapsFail: [false, { option: true }],
@@ -87,43 +89,39 @@ export const test = base.extend<{
   nativePermissions: [false, { option: true }],
   copilotUsage: [false, { option: true }],
   electronActivation: ['accessory', { option: true }],
-  shelfApp: async ({ homeProjectDirectories, capsFail, capsDelayMs, loginSuccess, postLoginCapsFail, nativePermissions, nativeApproval, copilotUsage, electronActivation }, use) => {
+  shelfApp: async ({ homeProjectDirectories, isolatedLocalHome, capsFail, capsDelayMs, loginSuccess, postLoginCapsFail, nativePermissions, nativeApproval, copilotUsage, electronActivation }, use) => {
     const userDataDir = createTempUserDataDir();
-    seedProjectsData(userDataDir);
-    if (homeProjectDirectories) ensureTestDirectories();
-
-    const app = await launchElectron({
-      args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
-      // Keep the main window hidden even when Playwright is invoked directly.
-      env: {
-        ...process.env,
-        SHELF_TEST_MODE: '1',
-        NODE_ENV: 'test',
-        ...(copilotUsage ? { [FAKE_TEST_ENV.COPILOT_USAGE]: '1', LOG_LEVEL: 'info' } : {}),
-        ...(capsFail ? { [FAKE_TEST_ENV.CAPS_FAIL]: '1' } : {}),
-        ...(capsDelayMs > 0 ? { [FAKE_TEST_ENV.CAPS_DELAY]: String(capsDelayMs) } : {}),
-        ...((loginSuccess || postLoginCapsFail) ? { [FAKE_TEST_ENV.LOGIN_SUCCESS]: '1' } : {}),
-        ...(postLoginCapsFail ? { [FAKE_TEST_ENV.POST_LOGIN_CAPS_FAIL]: '1' } : {}),
-        ...(nativeApproval ? { [FAKE_TEST_ENV.NATIVE_APPROVAL]: '1' } : {}),
-        ...(nativePermissions ? { [FAKE_TEST_ENV.NATIVE_PERMISSIONS]: '1' } : {}),
-      },
-    }, electronActivation);
-
-    let page: Page;
+    let app: ElectronApplication | undefined;
     try {
-      page = await app.firstWindow();
+      seedProjectsData(userDataDir);
+      if (homeProjectDirectories) ensureTestDirectories();
+      const isolatedEnv = isolatedLocalHome ? { HOME: path.join(userDataDir, 'home'), TMPDIR: path.join(userDataDir, 'tmp') } : {};
+      for (const dir of Object.values(isolatedEnv)) fs.mkdirSync(dir);
+      app = await launchElectron({
+        args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
+        // Keep the main window hidden even when Playwright is invoked directly.
+        env: {
+          ...process.env,
+          ...isolatedEnv,
+          SHELF_TEST_MODE: '1',
+          NODE_ENV: 'test',
+          ...(copilotUsage ? { [FAKE_TEST_ENV.COPILOT_USAGE]: '1', LOG_LEVEL: 'info' } : {}),
+          ...(capsFail ? { [FAKE_TEST_ENV.CAPS_FAIL]: '1' } : {}),
+          ...(capsDelayMs > 0 ? { [FAKE_TEST_ENV.CAPS_DELAY]: String(capsDelayMs) } : {}),
+          ...((loginSuccess || postLoginCapsFail) ? { [FAKE_TEST_ENV.LOGIN_SUCCESS]: '1' } : {}),
+          ...(postLoginCapsFail ? { [FAKE_TEST_ENV.POST_LOGIN_CAPS_FAIL]: '1' } : {}),
+          ...(nativeApproval ? { [FAKE_TEST_ENV.NATIVE_APPROVAL]: '1' } : {}),
+          ...(nativePermissions ? { [FAKE_TEST_ENV.NATIVE_PERMISSIONS]: '1' } : {}),
+        },
+      }, electronActivation);
+      const page = await app.firstWindow();
       await page.waitForSelector('.app', { timeout: 10_000 });
-    } catch (err) {
-      await app.close().catch(() => {});
-      throw err;
+      await use({ app, page, userDataDir });
+    } finally {
+      await app?.close().catch(() => {});
+      if (homeProjectDirectories) cleanupTestDirectories();
+      fs.rmSync(userDataDir, { recursive: true, force: true });
     }
-
-    await use({ app, page, userDataDir });
-
-    // Always runs — even after test failures
-    await app.close().catch(() => {});
-    if (homeProjectDirectories) cleanupTestDirectories();
-    fs.rmSync(userDataDir, { recursive: true, force: true });
   },
 });
 

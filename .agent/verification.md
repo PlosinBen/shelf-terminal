@@ -29,7 +29,7 @@ title: Shelf — 驗證能力與執行入口
 
 `npm run test:e2e -- e2e/antigravity-provider.spec.ts` 的手動 View 案例透過 Electron 與 ACP SDK fixture 驗證 Antigravity `/clear` 選單、與前後訊息的排隊順序、歷史和偏好保留、建立失敗提示，以及後續 prompt 使用新的 session ID。Provider unit tests 另涵蓋偏好確認失敗與舊 restore ID 隔離。真實 CLI 與 personal Google 帳號可另行驗收。
 
-同一 spec 透過 ACP fixture 呼叫本機 stdio MCP，核對兩個 Project 各自取得其變數值，並在各自的 session 呼叫內建 Shelf MCP。Provider unit tests 核對 new／resume／load／`/clear` 的自訂 MCP payload，以及無效條目、保留名稱及 HTTP capability 過濾。
+同一 spec 透過 ACP fixture 呼叫本機 stdio MCP，核對兩個 Project 各自取得其變數值，並在各自的 session 呼叫內建 Shelf MCP。此案例將 Electron 的 HOME、TMPDIR 與 MCP 投影放在該次測試的 userData，關閉 Electron 後一併清理。Provider unit tests 核對 new／resume／load／`/clear` 的自訂 MCP payload，以及無效條目、保留名稱及 HTTP capability 過濾。
 
 `e2e/web-tab.spec.ts`、`e2e/notes.spec.ts`、`e2e/mcp.spec.ts`、`e2e/pm-sdk-stream.spec.ts` 與 `e2e/agent-delegation.spec.ts` 透過共用測試 helper 回應原生確認視窗。案例在隔離的 Electron 使用者資料中，驗證取消與確認對 cookie、Note、MCP 設定、PM 歷史與 worker 委派的影響。Web Settings 案例也核對立即撤回授權與取消 Settings 後的結果。原生視窗外觀與桌面焦點需另行觀察。
 
