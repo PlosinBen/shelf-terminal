@@ -164,7 +164,7 @@ InputZone ──enqueuePendingSend──────▶ agentTabStore (per-tab)
   - `AgentEvent::error` (無 msgId)：transport/framework 失敗（連線斷、agent-server 沒起來、JSON parse fail），main 端 `dispatchEvent` mint msgId 轉成 renderer `error` message
   - `OutgoingMessage msgType='error'`：provider 業務層錯誤（已有 turn 上下文）
 - **`fold_code` vs `fold_markdown` 區分**：markdown 是否解析。`fold_code` 用 `<pre>` 不解析（shell stdout、raw output 含 `*` `#` 不會誤判）；`fold_markdown` 解析 markdown（slash 結果、MCP rich text、想顯示 code 包 ```lang fence）— **不另開 `fold_json`**
-- Codex 的 `MCP tool` 卡片沿用 `fold_markdown` 的收合及預覽。Renderer 從既有卡片格式取出 Arguments 和 Result，讓 JSON Arguments、一般文字及 JSON Result 隨可用寬度換行。一般文字以原文呈現，保留換行、縮排與剪貼簿內容。含明確程式碼圍欄的 Result 沿用 Markdown 排版，其中 JSON 圍欄支援視覺換行。歷史卡片採同一規則。
+- Codex 的 `MCP tool` 卡片沿用 `fold_markdown` 的卡片收合及區塊預覽（見 agent-ui#19）。Renderer 從既有卡片格式取出 Arguments 和 Result，讓 JSON Arguments、一般文字及 JSON Result 隨可用寬度換行。一般文字以原文呈現，保留換行、縮排與剪貼簿內容。含明確程式碼圍欄的 Result 沿用 Markdown 排版，其中 JSON 圍欄支援視覺換行。歷史卡片採同一規則。
 - **`FoldBase` interface 共享** label / subtitle / errorMessage，避免四個 fold 重複定義
 - **失敗卡片的展開與摘要**：四種 fold 卡片在每次掛載後首次有失敗詳細內容時自動展開。可用滑鼠或鍵盤操作同一個標題按鈕，重複的失敗更新會保留手動選擇。`errorMessage` banner 與命令執行狀態位於詳細內容區外，收合時仍可見。只有錯誤摘要的卡片維持既有標題呈現。重新掛載或從歷史載入時會重新套用首次展開規則。
 - **`fold_code` 閱讀控制**：Settings → Agent → Display 的 Command output preview lines 設定全域預覽行數，接受正整數，儲存後立即套用。預設最多顯示 16 個畫面行（含自動換行），預覽無捲軸。輸出超出預覽時以輸出框底緣中央的雙箭頭切換預覽與全文（展開向下、收合向上），按鈕位於捲動區外；全文沿用限高捲動區，兩種模式均可複製全部已收到的輸出。沒有獨立 details 的卡片展開時顯示完整 subtitle 並隱藏標題列的重複 subtitle，收合時恢復單行預覽；有 details 時依下述描述與詳細文字規則呈現。不提供第二層 Show／Hide details。保留換行、引號與既有 redaction；不解析 command 或補讀重導向檔案。控制只依渲染原語，不判斷工具名稱。沒有輸出的空 body 不顯示空白輸出框。複製失敗顯示回饋並記錄 msgId／target，不記錄文字內容。
@@ -335,6 +335,6 @@ Composer 和問詢同屬 Agent View。若鍵盤 capture 的範圍是整個 View�
 
 Agent View 依原有 tab ID 和 owner View 身分比對，在分頁列下方、訊息捲動區上方呈現全寬 Autopilot 面板。面板最多佔 Agent View 高度的 42%，超高時可獨立捲動，工具列留在頂端。合併與回收摘要在窄面板移至標題列下方。權限與回報提示以視窗為定位範圍，對齊各自的按鈕並向下顯示，避免捲動區裁切。收合只隱藏 worker 清單，保留各列的展開狀態、權限表單與接續任務入口。未掛載的 View 繼續透過專案的精簡面板顯示可用報告和待接續任務。
 
-已展開的 Markdown 和 diff 卡片以 300px 高度預覽。內容超高時可在卡片內捲動，也可用底部控制切換完整內容和預覽。卡片標題仍控制整張卡片的展開。一般回覆與 Markdown 卡片共用獨立程式碼區塊的複製功能。
+一般回覆與 Markdown 卡片的灰底 fenced code，以及 MCP Arguments／Result 的灰底 JSON 與原始輸出，各自以排版後的高度（含視覺換行）判斷是否超過 300px。短區塊顯示全文，超高區塊各有按鈕可原位展開及縮回。複製一律取完整區塊原文，水平捲動及換行方式沿用各區塊的排版。Markdown 與 MCP 卡片的普通文字自然排版，對話列表負責垂直捲動。卡片標題控制整張卡片的收合。Diff 卡片維持 300px 的可捲動預覽及全文切換。
 
 已排隊與已開始執行的使用者訊息共用附件呈現。排隊時使用本機已備妥的縮圖與檔案顯示名稱，使純附件訊息等候期間也有可辨識的內容。

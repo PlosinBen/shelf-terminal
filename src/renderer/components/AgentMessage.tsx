@@ -146,29 +146,32 @@ function FoldReadingToggle({ expanded, label, onToggle }: { expanded: boolean; l
   </div>;
 }
 
-function FoldReadingBody({ kind, children }: { kind: 'Markdown' | 'diff'; children: React.ReactNode }) {
+function observeReadingOverflow(viewport: HTMLElement, content: Element, setOverflows: (value: boolean) => void) {
+  const measure = () => setOverflows(viewport.scrollHeight > viewport.clientHeight);
+  measure();
+  const observer = new ResizeObserver(measure);
+  observer.observe(viewport);
+  observer.observe(content);
+  return () => observer.disconnect();
+}
+
+function FoldReadingBody({ children }: { children: React.ReactNode }) {
   const [expanded, setExpanded] = useState(false);
   const [overflows, setOverflows] = useState(false);
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (expanded) return;
-    const viewport = viewportRef.current!;
-    const measure = () => setOverflows(viewport.scrollHeight > viewport.clientHeight);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(viewport);
-    observer.observe(contentRef.current!);
-    return () => observer.disconnect();
+    return observeReadingOverflow(viewportRef.current!, contentRef.current!, setOverflows);
   }, [expanded]);
 
   return <>
-    <div ref={viewportRef} className={`fold-body fold-body-${kind.toLowerCase()} fold-reading-body`}
+    <div ref={viewportRef} className="fold-body fold-body-diff fold-reading-body"
       data-preview={!expanded} tabIndex={overflows && !expanded ? 0 : undefined}>
       <div ref={contentRef} className="fold-reading-content">{children}</div>
     </div>
     {(overflows || expanded) && <FoldReadingToggle expanded={expanded}
-      label={expanded ? 'Show preview' : `Show full ${kind}`}
+      label={expanded ? 'Show preview' : 'Show full diff'}
       onToggle={() => setExpanded(!expanded)} />}
   </>;
 }
@@ -274,11 +277,32 @@ interface Props {
   nested?: AgentMsg[];
 }
 
+function CodeBlockPreview({ code }: { code: HTMLElement | React.RefObject<HTMLElement | null> }) {
+  const [expanded, setExpanded] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+  useLayoutEffect(() => {
+    const content = code instanceof HTMLElement ? code : code.current!;
+    const pre = content.parentElement!;
+    if (expanded) return;
+    pre.dataset.preview = 'true';
+    const disconnect = observeReadingOverflow(pre, content, setOverflows);
+    return () => {
+      disconnect();
+      delete pre.dataset.preview;
+    };
+  }, [code, expanded]);
+
+  return (overflows || expanded) && <FoldReadingToggle expanded={expanded}
+    label={expanded ? 'Show preview' : 'Show full code block'}
+    onToggle={() => setExpanded(!expanded)} />;
+}
+
 function McpTextBlock({ content }: { content: string }) {
   const [copyFailed, setCopyFailed] = useState(false);
+  const code = useRef<HTMLElement>(null);
   return <>
     <div className="reply-block-copy">
-      <pre className="mcp-tool-text"><code>{content}</code></pre>
+      <pre className="mcp-tool-text"><code ref={code}>{content}</code></pre>
       <CopyButton target="code block" onCopy={async () => {
         try {
           await navigator.clipboard.writeText(content);
@@ -289,6 +313,7 @@ function McpTextBlock({ content }: { content: string }) {
           return false;
         }
       }} />
+      <CodeBlockPreview code={code} />
     </div>
     {copyFailed && <div className="fold-copy-status" role="status">Could not copy code. Please select and copy the text manually.</div>}
   </>;
@@ -340,7 +365,7 @@ function MessageMarkdown({ content, streaming }: { content: string; streaming?: 
   }, [content, streaming]);
 
   return <>{body}{targets.map(({ wrapper, code }, index) => createPortal(
-    <CopyButton target="code block" onCopy={async () => {
+    <><CopyButton target="code block" onCopy={async () => {
       try {
         await navigator.clipboard.writeText(code.textContent ?? '');
         setFailed(false);
@@ -349,7 +374,7 @@ function MessageMarkdown({ content, streaming }: { content: string; streaming?: 
         setFailed(true);
         return false;
       }
-    }} />, wrapper, String(index)))}
+    }} /><CodeBlockPreview code={code} /></>, wrapper, String(index)))}
     {failed && <div className="fold-copy-status" role="status">Could not copy code. Please select and copy the text manually.</div>}
   </>;
 }
@@ -472,11 +497,11 @@ export function AgentMessage({ message, cwd: _cwd, nested }: Props) {
             <div className="fold-error-banner">{message.errorMessage}</div>
           )}
           {isExpanded && !summary && message.body && (
-            <FoldReadingBody kind="Markdown">
+            <div className="fold-body fold-body-markdown">
               {message.label === MCP_TOOL_CARD_LABEL
                 ? <McpToolMarkdown content={message.body.content} />
                 : <MessageMarkdown content={message.body.content} />}
-            </FoldReadingBody>
+            </div>
           )}
         </div>
       );
@@ -498,7 +523,7 @@ export function AgentMessage({ message, cwd: _cwd, nested }: Props) {
           {isExpanded && message.body?.diff && (() => {
             const diff = message.body.diff;
             return (
-              <FoldReadingBody kind="diff">
+              <FoldReadingBody>
                 {'hunks' in diff ? diff.hunks.map((hunk, index) => (
                   <div className="agent-diff-hunk" key={index}>
                     <div className="agent-diff-hunk-range">

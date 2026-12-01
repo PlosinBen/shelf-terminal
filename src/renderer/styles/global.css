@@ -4109,9 +4109,17 @@ button.fold-header:focus-visible,
   margin-top: 4px;
 }
 
-.fold-reading-body[data-preview="true"] {
+.fold-reading-body[data-preview="true"],
+.reply-block-copy > pre[data-preview="true"] {
   max-height: 300px;
+}
+
+.fold-reading-body[data-preview="true"] {
   overflow: auto;
+}
+
+.reply-block-copy > pre[data-preview="true"] {
+  overflow-y: hidden;
 }
 
 .fold-reading-body:focus-visible {
@@ -4215,6 +4223,10 @@ button.fold-header:focus-visible,
 
 .reply-block-copy pre {
   padding-right: 36px;
+}
+
+.reply-block-copy pre > code {
+  display: block;
 }
 
 .reply-block-copy .fold-copy-button {

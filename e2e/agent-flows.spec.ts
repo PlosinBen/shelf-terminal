@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { IPC } from '../src/shared/ipc-channels';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '../src/shared/agent-input';
+import { MCP_TOOL_CARD_LABEL } from '../src/shared/mcp';
 import { LINK_OPEN } from '../src/shared/link-open-intent';
 import { translateCodexAppServerNotification } from '../agent-server/providers/codex/app-server-translate';
 
@@ -239,7 +240,7 @@ test.describe('agent flows via fake provider', () => {
       await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(body + '\n');
     });
 
-    test('large Markdown and diff cards offer a bounded preview and full reading', async ({ shelfApp: { app, page } }) => {
+    test('Markdown code blocks preview independently and diff cards retain full reading', async ({ shelfApp: { app, page } }) => {
       await setupProject(page);
       await app.evaluate(({ ipcMain }, channel) => {
         const original = (ipcMain as any)._invokeHandlers.get(channel);
@@ -251,25 +252,86 @@ test.describe('agent flows via fake provider', () => {
       }, IPC.AGENT_INIT);
       await openAgentTab(page);
       const code = '<literal> & indentation';
-      await app.evaluate(({ BrowserWindow }, { channel, code }) => {
+      const long = Array.from({ length: 40 }, (_, i) => `long output ${i}`).join('\n');
+      const longJson = JSON.stringify(long.split('\n'), null, 2);
+      const wrapped = JSON.stringify({ value: 'x'.repeat(900) });
+      const prose = Array.from({ length: 50 }, (_, i) => `Paragraph ${i}`).join('\n\n');
+      await app.evaluate(({ BrowserWindow }, { channel, code, long, longJson, wrapped, prose, mcpLabel }) => {
         const window = BrowserWindow.getAllWindows()[0];
         const send = (message: object) => window.webContents.send(channel, (globalThis as any).__readingTab, message);
         send({ type: 'fold_markdown', msgId: 'long-markdown', label: 'Long Markdown',
-          body: { content: ['```text', code, '```', ...Array.from({ length: 50 }, (_, i) => `\nParagraph ${i}`)].join('\n') } });
+          body: { content: ['```text', code, '```', '', prose, '', '```text', long, '```'].join('\n') } });
+        send({ type: 'reply', msgId: 'preview-reply', content: ['```text', long, '```'].join('\n') });
+        for (const [subtitle, args, result] of [
+          ['Long arguments', longJson, code], ['Long result', '{}', long],
+          ['Both long', longJson, ['```json', longJson, '```'].join('\n')], ['Wrap on resize', wrapped, code],
+        ]) {
+          send({ type: 'fold_markdown', msgId: subtitle, label: mcpLabel, subtitle,
+            body: { content: ['Arguments:', '```json', args, '```', '', 'Result:', result].join('\n') } });
+        }
         send({ type: 'fold_diff', msgId: 'long-diff', label: 'Long diff', body: { diff: {
           oldString: Array.from({ length: 50 }, (_, i) => `${i} before ${'x'.repeat(200)}`).join('\n'),
           newString: Array.from({ length: 50 }, (_, i) => `${i} after ${'y'.repeat(200)}`).join('\n'),
         } } });
-      }, { channel: IPC.AGENT_MESSAGE, code });
+      }, { channel: IPC.AGENT_MESSAGE, code, long, longJson, wrapped, prose, mcpLabel: MCP_TOOL_CARD_LABEL });
       const markdown = page.locator('.agent-msg-fold', { hasText: 'Long Markdown' });
       const diff = page.locator('.agent-msg-fold', { hasText: 'Long diff' });
-      await page.locator('.agent-view:visible').evaluate(el => { (el as HTMLElement).style.width = '280px'; });
+      const pane = page.locator('.agent-view:visible');
+      const resize = (width: string) => pane.evaluate((el, value) => { el.style.width = value; }, width);
+      await resize('650px');
       const metrics = (el: Element) => ({ height: el.clientHeight, total: el.scrollHeight });
       const mdBody = markdown.locator('.fold-body-markdown');
       const diffBody = diff.locator('.fold-body-diff');
       await expect(mdBody).toBeVisible();
-      await expect(diffBody).toBeVisible();
-      const mdPreview = await mdBody.evaluate(metrics);
+      const markdownHeight = await mdBody.evaluate(metrics);
+      expect(markdownHeight.height).toBe(markdownHeight.total);
+      await expect(mdBody).toHaveCSS('overflow-y', 'visible');
+      const mcp = (subtitle: string) => pane.locator('.agent-msg-fold').filter({ has: page.getByText(subtitle, { exact: true }) });
+      const toggle = (scope: ReturnType<Page['locator']>) => scope.getByRole('button', { name: 'Show full code block' });
+      const assertPreview = async (block: ReturnType<Page['locator']>, clipped: boolean) => {
+        await expect.poll(() => block.evaluate(el => el.clientHeight < el.scrollHeight)).toBe(clipped);
+      };
+      const mdBlocks = mdBody.locator('pre');
+      await assertPreview(mdBlocks.first(), false);
+      await assertPreview(mdBlocks.last(), true);
+      await expect(toggle(mdBody)).toHaveCount(1);
+      await assertPreview(pane.locator('.agent-msg-reply pre').last(), true);
+      for (const [subtitle, argsClipped, resultClipped] of [
+        ['Long arguments', true, false], ['Long result', false, true],
+        ['Both long', true, true], ['Wrap on resize', false, false],
+      ] as const) {
+        const card = mcp(subtitle);
+        await assertPreview(card.locator('pre').nth(0), argsClipped);
+        await assertPreview(card.locator('pre').nth(1), resultClipped);
+        await expect(toggle(card)).toHaveCount(Number(argsClipped) + Number(resultClipped));
+      }
+      await resize('280px');
+      await assertPreview(mcp('Wrap on resize').locator('pre').first(), true);
+      await expect(toggle(mcp('Wrap on resize'))).toHaveCount(1);
+      const both = mcp('Both long');
+      const args = both.locator('pre').first();
+      const result = both.locator('pre').last();
+      const argsToggle = toggle(both).first();
+      await expect(args).toHaveCSS('overflow-y', 'hidden');
+      await both.getByRole('button', { name: 'Copy code block' }).first().focus();
+      await page.keyboard.press('Tab');
+      await expect(argsToggle).toBeFocused();
+      await page.keyboard.press('Enter');
+      await assertPreview(args, false);
+      await assertPreview(result, true);
+      const collapse = both.getByRole('button', { name: 'Show preview' }).first();
+      await expect(collapse).toBeFocused();
+      await toggle(both).press('Space');
+      await assertPreview(result, false);
+      await collapse.press('Enter');
+      await assertPreview(args, true);
+      await assertPreview(result, false);
+      await both.getByRole('button', { name: 'Copy code block' }).first().press('Enter');
+      await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(longJson);
+      await both.locator('.fold-header').press('Enter');
+      await expect(both.locator('pre')).toHaveCount(0);
+      await both.locator('.fold-header').press('Enter');
+      await expect(toggle(both)).toHaveCount(2);
       const diffPreview = await diffBody.evaluate(metrics);
       const diffGrid = diff.locator('.agent-diff-sbs');
       expect(await diffGrid.evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(280);
@@ -279,18 +341,16 @@ test.describe('agent flows via fake provider', () => {
           return el.scrollLeft;
         })).toBe(100);
       }
-      for (const { card, body, label, preview } of [
-        { card: markdown, body: mdBody, label: 'Markdown', preview: mdPreview },
-        { card: diff, body: diffBody, label: 'diff', preview: diffPreview },
-      ]) {
-        expect(preview.height).toBeLessThan(preview.total);
-        await card.getByRole('button', { name: `Show full ${label}` }).press('Enter');
-        expect((await body.evaluate(metrics)).height).toBeGreaterThan(preview.height);
-        await card.getByRole('button', { name: 'Show preview' }).press('Enter');
-        expect((await body.evaluate(metrics)).height).toBe(preview.height);
-      }
-      await markdown.getByRole('button', { name: 'Copy code block' }).press('Enter');
+      expect(diffPreview.height).toBeLessThan(diffPreview.total);
+      await diff.getByRole('button', { name: 'Show full diff' }).press('Enter');
+      expect((await diffBody.evaluate(metrics)).height).toBeGreaterThan(diffPreview.height);
+      await diff.getByRole('button', { name: 'Show preview' }).press('Enter');
+      expect((await diffBody.evaluate(metrics)).height).toBe(diffPreview.height);
+      await markdown.getByRole('button', { name: 'Copy code block' }).first().press('Enter');
       await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(code + '\n');
+      await resize('650px');
+      await assertPreview(mcp('Wrap on resize').locator('pre').first(), false);
+      await expect(toggle(mcp('Wrap on resize'))).toHaveCount(0);
     });
 
     test('structured outcomes hide success and preserve exceptions through history', async ({ shelfApp: { app, page } }) => {
