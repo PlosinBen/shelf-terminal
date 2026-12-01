@@ -1,4 +1,4 @@
-import { UnmountedAutopilotTasks } from './components/agent/DelegationPanel';
+import { AutopilotSidebar } from './components/AutopilotSidebar';
 import type { DesktopWorkerRequest } from '@shared/autopilot';
 import { setAutopilotSnapshot, setDelegationError } from './delegationStore';
 import { orphanCleanupScope, orphanProjects, projectRemovalTargets } from '@shared/projects';
@@ -53,7 +53,7 @@ import { bindAgentStoreSubscriptions } from './agentTabSubscriptions';
 import { bindDelegationEvents, prepareDelegationClose } from './delegation-events';
 import { DelegationTargetPicker } from './components/agent/DelegationPanel';
 import { setAuthError, setInMemoryMax, setSaveThrottleMs, peekAgentTab, setInitStatus, setCapabilities, flushAgentHistoryForExit } from './agentTabStore';
-import { setAppExitPreparing } from './store-ui';
+import { revealFirstAutopilotAssignment, setAppExitPreparing } from './store-ui';
 import { getTheme, buildThemeVars } from './themes';
 import { clearAgentSession, completeAgentHistoryCleanup, queueAgentHistoryCleanup, loadAgentHistoryCleanup, cancelAgentHistoryCleanup } from './storage/agent-history';
 import { collectUnusedAgentViews } from './agent-view-cleanup';
@@ -416,7 +416,15 @@ export function App() {
   useEffect(() => bindDelegationEvents(), []);
   useEffect(() => {
     let current = true;
-    const off = window.shelfApi.autopilot.onUpdate(snapshot => { current = false; setAutopilotSnapshot(snapshot); });
+    const off = window.shelfApi.autopilot.onUpdate((snapshot, assignment) => {
+      current = false;
+      setAutopilotSnapshot(snapshot);
+      if (!assignment) return;
+      const project = getProjectById(assignment.projectId);
+      const tab = project?.tabs[project.activeTabIndex];
+      revealFirstAutopilotAssignment(getActiveProjectId() === assignment.projectId
+        && tab?.type === 'agent' && tab.sessionId === assignment.agentViewId);
+    });
     void window.shelfApi.autopilot.current().then(snapshot => { if (current) setAutopilotSnapshot(snapshot); }).catch(e => setDelegationError(String(e)));
     return () => { current = false; off(); };
   }, []);
@@ -1101,7 +1109,6 @@ export function App() {
       <main className="main-area">
         <div className="terminal-section">
         <TabBar />
-        {activeProject && <UnmountedAutopilotTasks project={activeProject} />}
         <div className="terminal-view">
           <ProjectNoticeBanner />
           <SearchBar />
@@ -1213,6 +1220,7 @@ export function App() {
         )}
         </div>
         {pmVisible && <PmView />}
+        <AutopilotSidebar />
         {notesVisible && <NotesView />}
         {skillsVisible && <SkillsView />}
         {mcpVisible && <McpView />}

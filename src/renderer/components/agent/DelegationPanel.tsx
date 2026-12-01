@@ -1,23 +1,7 @@
-import { DELEGATION as D, sameAgentView } from '@shared/agent-delegation';
+import { DELEGATION as D } from '@shared/agent-delegation';
 import { emitAgent } from '../../events';
 import { useDelegations, dismissDelegationEnded } from '../../delegationStore';
-import type { ProjectView } from '../../store-projects';
-import { AutopilotPanel } from './AutopilotPanel';
 import { containDialogTab, dismissOnEscape, useDialogFocus } from '../../utils/renderer-overlay';
-
-export function UnmountedAutopilotTasks({ project }: { project: { id: string; tabs: readonly ProjectView['tabs'][number][] } }) {
-  const { parents } = useDelegations();
-  return <>{parents.filter(p => p.parent.projectId === project.id && !project.tabs.some(tab =>
-    tab.type === 'agent' && tab.id === p.parentTabId && tab.sessionId === p.parent.agentViewId,
-  )).map(owner => <AutopilotPanel key={JSON.stringify([owner.parent.projectId, owner.parent.agentViewId])} owner={owner} compact />)}</>;
-}
-
-export function AgentAutopilot({ tabId, projectId, sessionId }: { tabId: string; projectId: string; sessionId: string }) {
-  const { parents } = useDelegations();
-  const owner = parents.find(p => p.parentTabId === tabId && sameAgentView(p.parent, { projectId, agentViewId: sessionId }));
-  if (!owner) return null;
-  return <AutopilotPanel key={JSON.stringify([owner.parent.projectId, owner.parent.agentViewId])} owner={owner} compact={!owner.parentAvailable} />;
-}
 
 export function DelegationPanel({ tabId }: { tabId: string }) {
   const { entries, busy, error, endedNotices } = useDelegations();

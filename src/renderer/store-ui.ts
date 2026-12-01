@@ -25,6 +25,8 @@ export interface UiSliceSnapshot {
   settings: AppSettings;
   updateStatus: UpdateStatus;
   pmVisible: boolean;
+  autopilotVisible: boolean;
+  autopilotAttention: boolean;
   awayMode: boolean;
   pmActive: boolean;
   quickNoteVisible: boolean;
@@ -45,6 +47,8 @@ let backupVisible = false;
 let settings: AppSettings = { ...DEFAULT_SETTINGS };
 let updateStatus: UpdateStatus = { state: 'idle' };
 let pmVisible = false;
+let autopilotVisible = false;
+let autopilotAttention = false;
 let awayMode = false;
 let pmActive = false;
 let quickNoteVisible = false;
@@ -70,6 +74,8 @@ export function getUiSliceSnapshot(): UiSliceSnapshot {
     settings,
     updateStatus,
     pmVisible,
+    autopilotVisible,
+    autopilotAttention,
     awayMode,
     pmActive,
     quickNoteVisible,
@@ -135,7 +141,7 @@ export function closeCommandPicker() {
   publishUiSlice();
 }
 
-export type RightSidebarFeature = 'pm' | 'notes' | 'devtools' | 'skills' | 'mcp' | 'backup';
+export type RightSidebarFeature = 'pm' | 'autopilot' | 'notes' | 'devtools' | 'skills' | 'mcp' | 'backup';
 
 type EditorPanel = 'notes' | 'skills';
 const panelExitHandlers = new Map<EditorPanel, () => Promise<boolean>>();
@@ -150,9 +156,19 @@ export function registerRightPanelExit(feature: EditorPanel, canLeave: () => Pro
 
 function rightSidebarVisibility(): Record<RightSidebarFeature, boolean> {
   return {
-    pm: pmVisible, notes: notesVisible, devtools: devToolsVisible,
+    pm: pmVisible, autopilot: autopilotVisible, notes: notesVisible, devtools: devToolsVisible,
     skills: skillsVisible, mcp: mcpVisible, backup: backupVisible,
   };
+}
+
+export function revealFirstAutopilotAssignment(foreground: boolean) {
+  if (autopilotVisible) return;
+  if (foreground && !panelExitPending && !Object.values(rightSidebarVisibility()).some(Boolean)) {
+    flipRightSidebar('autopilot');
+  } else {
+    autopilotAttention = true;
+  }
+  publishUiSlice();
 }
 
 export function closeRightSidebar(feature: RightSidebarFeature) {
@@ -185,6 +201,10 @@ function flipRightSidebar(feature: RightSidebarFeature) {
   switch (feature) {
     case 'pm':
       pmVisible = !pmVisible;
+      break;
+    case 'autopilot':
+      autopilotVisible = !autopilotVisible;
+      if (autopilotVisible) autopilotAttention = false;
       break;
     case 'notes':
       notesVisible = !notesVisible;
@@ -255,6 +275,8 @@ export function resetUiStoreForTests() {
   settings = { ...DEFAULT_SETTINGS };
   updateStatus = { state: 'idle' };
   pmVisible = false;
+  autopilotVisible = false;
+  autopilotAttention = false;
   awayMode = false;
   pmActive = false;
   quickNoteVisible = false;

@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import { DELEGATION as D, sameAgentView, type DelegationSnapshot } from '@shared/agent-delegation';
 import { AUTOPILOT as A, type AutopilotParent, type AutopilotPermissions, type TaskControl } from '@shared/autopilot';
+import { isAgentProvider, providerLabel } from '@shared/agent-providers';
 import { useDelegations, setTaskError } from '../../delegationStore';
 import { emitAgent } from '../../events';
 import { GearIcon, PauseIcon, PlayIcon } from '../icons';
@@ -17,33 +18,33 @@ function WorkerRow({ entry, busy, reportsOnly = false }: { entry: DelegationSnap
   const name = spike.projectName;
   const { reports, ended, waiting, noticeError } = autopilot;
   const model = spike.available ? spike.currentModel : undefined;
-  const agent = spike.displayName + (model ? ' (' + model + ')' : '');
+  const provider = isAgentProvider(spike.provider) ? providerLabel(spike.provider) : spike.provider;
+  const agent = provider && provider !== spike.displayName ? spike.displayName + ' · ' + provider : spike.displayName;
   const progress = entry.progress.trim();
   const deliveryIssue = !reportsOnly && (delivery?.state === D.DELIVERY.UNKNOWN || delivery?.state === D.DELIVERY.FAILED);
   const hasDetails = !!(progress || reports.length || deliveryIssue || noticeError);
   if (!hasDetails && expanded) setExpanded(false);
-  const heading = <>
-    <span className="autopilot-worker-title" title={name + ' · ' + agent}>
-      <strong>{name}</strong><span className="autopilot-worker-agent"> · {agent}</span>
-    </span>
-    {reports.length > 0 && <span className="autopilot-report-count">{reports.length} {reports.length === 1 ? 'report' : 'reports'}</span>}
-  </>;
   const act = (action: typeof D.ACTION[keyof typeof D.ACTION], reportId?: string) =>
     emitAgent(D.EVENT.ACTION, { id: entry.id, action, reportId });
   const execution = spike.running ? 'Running' : 'Idle';
   const status = ended ? 'Delegation ended' : entry.intervening ? 'User intervention' : waiting ? 'Waiting' : !spike.available ? 'Unknown' : execution;
   return <section className="autopilot-worker" data-delegation-id={entry.id}>
     <div className="autopilot-worker-line">
-      {hasDetails ? <button type="button" className="autopilot-worker-heading autopilot-worker-toggle" aria-expanded={expanded} aria-controls={details} onClick={() => setExpanded(!expanded)}>
+      <strong className="autopilot-worker-title">{name}</strong>
+      {hasDetails && <button type="button" className="autopilot-worker-toggle" aria-label={reports.length ? undefined : 'Details for ' + name}
+        aria-expanded={expanded} aria-controls={details} onClick={() => setExpanded(!expanded)}>
         <span aria-hidden="true" className="autopilot-chevron">›</span>
-        {heading}
-      </button> : <div className="autopilot-worker-heading">{heading}</div>}
-      {!reportsOnly && <span className="autopilot-worker-status">{status === execution && <span aria-hidden="true" className={'agent-status-dot ' + (spike.running ? 'running' : 'idle')}>●</span>} {status}</span>}
-      {!reportsOnly && !ended && <button type="button" className="autopilot-intervention" disabled={waiting || busy}
-        onClick={() => act(entry.intervening ? D.ACTION.RESUME : D.ACTION.INTERVENE)}>{entry.intervening ? 'End intervention' : 'Intervene'}</button>}
-      {!reportsOnly && !ended && <button className="autopilot-row-action" aria-label={'Stop delegation for ' + name} title={'Stop delegation for ' + name}
-        aria-haspopup="dialog" disabled={busy} onClick={() => dialog.current?.showModal()}>×</button>}
+        {reports.length > 0 && <span className="autopilot-report-count">{reports.length} {reports.length === 1 ? 'report' : 'reports'}</span>}
+      </button>}
     </div>
+    <div className="autopilot-worker-meta">
+      <span className="autopilot-worker-agent">{agent}{model && ' (' + model + ')'}</span>
+      {!reportsOnly && <span className="autopilot-worker-status">{status === execution && <span aria-hidden="true" className={'agent-status-dot ' + (spike.running ? 'running' : 'idle')}>●</span>} {status}</span>}
+    </div>
+    {!reportsOnly && !ended && <div className="autopilot-worker-actions"><button type="button" className="autopilot-intervention" disabled={waiting || busy}
+        onClick={() => act(entry.intervening ? D.ACTION.RESUME : D.ACTION.INTERVENE)}>{entry.intervening ? 'End intervention' : 'Intervene'}</button>
+      <button className="autopilot-row-action" aria-label={'Stop delegation for ' + name} title={'Stop delegation for ' + name}
+        aria-haspopup="dialog" disabled={busy} onClick={() => dialog.current?.showModal()}>×</button></div>}
     {hasDetails && <div className="autopilot-worker-detail" id={details} hidden={!expanded}>
       {progress && <div className="delegation-progress">{progress}</div>}
       {!reportsOnly && delivery?.state === D.DELIVERY.UNKNOWN && <div>Work delivery unconfirmed</div>}
@@ -63,8 +64,10 @@ function WorkerRow({ entry, busy, reportsOnly = false }: { entry: DelegationSnap
   </section>;
 }
 
-export function AutopilotPanel({ owner, compact }: { owner: AutopilotParent; compact: boolean }) {
+export function AutopilotPanel({ owner }: { owner: AutopilotParent }) {
   const { tasks, entries, busy, taskErrors } = useDelegations();
+  const compact = !owner.parentAvailable;
+  const name = owner.displayName ?? 'Saved Agent View';
   const owned = tasks.filter(t => sameAgentView(t.parent, owner.parent));
   const outgoing = entries.filter(e => e.autopilot && sameAgentView(e.main, owner.parent));
   const visible = outgoing.filter(e => e.autopilot!.reports.length || (!compact && !e.autopilot!.ended));
@@ -110,23 +113,22 @@ export function AutopilotPanel({ owner, compact }: { owner: AutopilotParent; com
     catch (error) { setTaskError(key, String(error)); }
     finally { setSaving(false); }
   }
-  if (compact && !awaiting.length && !visible.length) return null;
-  return <section className="autopilot-panel" aria-label="Autopilot">
-    {!compact && <header className="autopilot-toolbar">
+  return <section className="autopilot-panel" aria-label={name}>
+    <header className="autopilot-toolbar">
       <span className="autopilot-heading">
-        {visible.length > 0 ? <button type="button" className="autopilot-list-toggle" aria-controls={workers}
+        {visible.length > 0 && !compact ? <button type="button" className="autopilot-list-toggle" aria-controls={workers}
           aria-expanded={workersExpanded} onClick={() => setWorkersExpanded(!workersExpanded)}>
-          <span className="autopilot-chevron" aria-hidden="true">›</span><strong>Autopilot</strong>
-        </button> : <strong>Autopilot</strong>}
+          <span className="autopilot-chevron" aria-hidden="true">›</span><strong>{name}</strong>
+        </button> : <strong>{name}</strong>}
+        {compact && <span>Parent unavailable</span>}
         {paused && <span>Reports paused</span>}
         {owner.reportState === A.REPORT_STATE.WAITING && <span title="Reports resume after 10 continuous seconds of idle time">Waiting for idle</span>}
       </span>
-      <small className="autopilot-facts">
+      {!compact && <small className="autopilot-facts">
         <span>Fast-forward merge <b>{owner.grants.merge ? owner.grants.target : 'Off'}</b></span>
         <span>Worktree cleanup <b>{owner.grants.close ? 'On · ' + owner.grants.target : 'Off'}</b></span>
-      </small>
-      <span className="autopilot-tools">
-        <span>{count} {count === 1 ? 'worker' : 'workers'}</span>
+      </small>}
+      {!compact && <span className="autopilot-tools">
         <span className="autopilot-tool"><button className="autopilot-row-action" aria-label={reportAction} aria-disabled={saving}
           onClick={() => { if (!saving) void control({ kind: paused ? A.CONTROL.RESUME_DELIVERY : A.CONTROL.PAUSE_DELIVERY, parent: owner.parent }); }}>
           {paused ? <PlayIcon size={16} /> : <PauseIcon size={16} />}
@@ -134,8 +136,9 @@ export function AutopilotPanel({ owner, compact }: { owner: AutopilotParent; com
         <span className="autopilot-tool"><button ref={gear} className="autopilot-row-action" aria-label="Autopilot permissions" aria-controls={editor} aria-expanded={!!draft} aria-disabled={saving}
           onClick={() => { if (saving) return; setTaskError(key); if (draft) close(); else changeDraft(owner.grants); }}><GearIcon size={16} /></button>
           {!draft && <span role="tooltip">Autopilot permissions</span>}</span>
-      </span>
-    </header>}
+        <span>{count} {count === 1 ? 'worker' : 'workers'}</span>
+      </span>}
+    </header>
     {taskErrors[key] && <div className="delegation-error" role="alert">{taskErrors[key]}</div>}
     {!compact && <div id={editor} hidden={!draft}>{draft && <form className="autopilot-editor" onSubmit={e => { e.preventDefault(); if (!saving && !targetIssue) void control({ kind: A.CONTROL.PERMISSIONS, parent: owner.parent, grants: draft }); }}>
       <AutopilotGrants value={draft} change={changeDraft} disabled={saving} lookup={lookup} retry={loadBranches} />

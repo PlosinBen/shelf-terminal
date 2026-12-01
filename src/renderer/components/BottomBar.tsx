@@ -2,7 +2,7 @@ import React from 'react';
 import { useStore, toggleProjectList, toggleRightSidebar } from '../store';
 import { tooltipWithShortcut } from '../utils/format-keybinding';
 import { isMac } from '../hooks/useKeybindings';
-import { PanelLeftIcon, PaperPlaneIcon, NoteIcon, CodeIcon, SkillIcon, McpIcon, BackupIcon } from './icons';
+import { AgentIcon, PanelLeftIcon, PaperPlaneIcon, NoteIcon, CodeIcon, SkillIcon, McpIcon, BackupIcon } from './icons';
 import type { Connection, UpdateStatus } from '@shared/types';
 import { connectionScopeKey } from '@shared/process-memory';
 import { FooterMemory } from './MemoryDisplay';
@@ -88,6 +88,8 @@ export function BottomBar() {
     activeProjectIndex,
     sidebarVisible,
     pmVisible,
+    autopilotVisible,
+    autopilotAttention,
     notesVisible,
     skillsVisible,
     mcpVisible,
@@ -152,6 +154,18 @@ export function BottomBar() {
           >
             <PaperPlaneIcon />
             <span className="sr-only">PM</span>
+          </button>
+          <button
+            className={`right-tab-btn autopilot-entry${autopilotVisible ? ' active' : ''}`}
+            tabIndex={-1}
+            onClick={() => toggleRightSidebar('autopilot')}
+            title={autopilotAttention ? 'Autopilot · New worker' : 'Autopilot'}
+            aria-label="Autopilot"
+            aria-description={autopilotAttention ? 'New worker' : undefined}
+            aria-pressed={autopilotVisible}
+          >
+            <AgentIcon />
+            {autopilotAttention && <span className="autopilot-attention" aria-hidden="true" />}
           </button>
           <button
             className={`right-tab-btn${notesVisible ? ' active' : ''}`}

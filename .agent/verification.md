@@ -65,9 +65,9 @@ PM 與 Skills 的對比案例使用 Catppuccin Latte、Saffron 和 Catppuccin Mo
 
 `e2e/notes.spec.ts` 延遲貼圖寫入 IPC，核對 Notes 編輯器和 Quick Note 的進度、縮圖及保存後的圖片引用。Quick Note 另驗證貼圖寫入期間按 Enter 會保留草稿。筆記清單案例區分沒有筆記與目前篩選無結果。Quick Note 儲存案例讓首次 IPC 拒絕，核對原因、保留的文字與縮圖、恢復的文字框焦點，以及 Enter 重試後保存單一筆記。
 
-同一組 Electron specs 核對六個面板初始寬度皆為 400px、實際滑鼠拖曳後關閉再開回到 400px，以及 Notes → Skills → MCP 切換時目的面板的寬度。`skills.spec.ts` 操作 400px 下的工具列並檢查水平溢出。`mcp.spec.ts` 驗證 400px 下表單無水平溢出，且可新增、編輯、驗證及取消。
+同一組 Electron specs 核對七個面板初始寬度皆為 400px、實際滑鼠拖曳後關閉再開回到 400px，以及 Notes → Skills → MCP 切換時目的面板的寬度。`skills.spec.ts` 操作 400px 下的工具列並檢查水平溢出。`mcp.spec.ts` 驗證 400px 下表單無水平溢出，且可新增、編輯、驗證及取消。
 
-`e2e/right-panel-resize.spec.ts` 核對六個面板關閉按鈕的 accessible name、`title` 與 Enter 關閉。`e2e/notes.spec.ts` 與 `e2e/skills.spec.ts` 核對 Tab 可聚焦筆記、技能與檔案列，並以 Enter 或 Space 開啟。Skills 案例也以鍵盤驗證刪除附加檔案。
+`e2e/right-panel-resize.spec.ts` 核對七個面板關閉按鈕的 accessible name、`title` 與 Enter 關閉。`e2e/notes.spec.ts` 與 `e2e/skills.spec.ts` 核對 Tab 可聚焦筆記、技能與檔案列，並以 Enter 或 Space 開啟。Skills 案例也以鍵盤驗證刪除附加檔案。
 
 `e2e/right-panel-resize.spec.ts` 也以 Electron 的視窗尺寸重現窄窗開啟、拖曳及開啟多個面板後縮窗，核對右側邊界、Terminal 保留寬度、關閉按鈕與放大後恢復的偏好寬度。
 
@@ -90,7 +90,7 @@ PM 與 Skills 的對比案例使用 Catppuccin Latte、Saffron 和 Catppuccin Mo
 `npm run test:e2e -- e2e/agent-init-gate.spec.ts` 在 Electron 中終止測試 app 的本機 dispatcher，透過實際 health 事件觀察原 pane 的重連提示、焦點、游標及帶附件草稿。測試延遲 fake provider 的 capability probe，確認斷線及重連期間沒有 send IPC，恢復後手動送出一次。此 spec 也驗證首次初始化的 status 與輸入鎖定，以及初始化失敗的重試行為。
 
 
-delegation.test.ts 將 server send queue 的 snapshot 接到 main 的 running 投影，驗證兩個 execution 計數皆為零但仍有 queued 訊息時，經過 20 秒報告仍暫緩；移除訊息後須再等完整 10 秒。Autopilot 報告的連續 idle 計時、手動暫停優先序與關閉清理見 delegation.test.ts。agent-delegation.spec.ts 涵蓋主程序自動恢復與面板操作，也透過 fake provider 的 capabilities 更新驗證收合中的 parent 標題顯示已確認的 child model。worktree-manual-create.spec.ts 涵蓋無詳情時直接介入、長分支名稱在窄版截斷、指定報告送達及最後一份詳情消失時移除展開按鈕。
+delegation.test.ts 將 server send queue 的 snapshot 接到 main 的 running 投影，驗證兩個 execution 計數皆為零但仍有 queued 訊息時，經過 20 秒報告仍暫緩；移除訊息後須再等完整 10 秒。Autopilot 報告的連續 idle 計時、手動暫停優先序與關閉清理見 delegation.test.ts。agent-delegation.spec.ts 涵蓋主程序自動恢復與面板操作，也透過 fake provider 的 capabilities 更新驗證收合中的 parent 標題顯示已確認的 child model。worktree-manual-create.spec.ts 涵蓋無詳情時直接介入、長分支名稱在窄版換行、指定報告送達及最後一份詳情消失時移除展開按鈕。
 
 Agent composer 的 Electron 行為由 `e2e/agent-flows.spec.ts` 覆蓋，包括 Send／Stop 滑鼠及鍵盤操作、Enter 排隊、Shift+Enter 換行、保留草稿、訊息列表焦點、split／隱藏 pane 隔離、重複 Escape，以及選單、對話框與預覽的 Escape 優先序。`e2e/agent-init-gate.spec.ts` 另驗證初始化期間訊息列表的 Esc 不會進入停止手勢、斷線及重連期間 Send 停用、恢復後只有附件即可啟用 Send，以及從按鈕送出保留的草稿和附件。
 
@@ -252,6 +252,8 @@ Debug tag `copilot-completion` 依序觀察原始 ACP tool identity、gate obser
 
 
 ### Autopilot 交辦與收件
+
+`e2e/worktree-manual-create.spec.ts` 的跨專案側欄案例使用兩個本機 Git 專案、兩個 parent View 和三個 worker。案例核對首次建立後的自動開啟與 composer 焦點、再次建立時維持收合、背景首次指派時的提示點與 Notes 草稿，以及切換專案後保留報告展開狀態。手動切換時注入 Notes 寫入失敗，核對草稿保留及重試後的保存內容。權限與報告由目前未選取的 project 群組操作，並核對保存的 owner 授權、指定報告送達及前景專案。重啟案例在手動開啟側欄前核對快照未觸發自動展開。
 
 `e2e/worktree-manual-create.spec.ts` 的 parent panel 版面案例在 Electron 內開啟權限編輯器、展開 child，檢查寬窄面板的選項排列、群組外框、child 內容縮排與水平溢出。案例也檢查手動回報按鈕位於最右側 worker 數量的左邊，使用滑鼠和 Tab 檢查提示，並以 Space 和 Enter 切換回報狀態。案例在 Playwright 輸出目錄留下寬版與窄版截圖。`e2e/agent-delegation.spec.ts` 另檢查等待 idle 時仍可使用 Pause reports。
 

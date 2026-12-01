@@ -239,6 +239,7 @@ title: shelf-terminal — Intent → File Index
 |--------|------|------|
 | Root 元件 / Event handler 中樞 | `App.tsx` | Project mutation/recovery coordinator、集中 event bus side effects 與 split view rendering 中樞 |
 | 委派投影與中央副作用 | `delegationStore.ts`、`delegation-events.ts`、`components/agent/AutopilotPanel.tsx` | Parent 共用授權與 child 列、snapshots／picker state 與 App 掛載的 IPC、確認、跨 View 定位協調 |
+| Autopilot 右側欄 | `components/AutopilotSidebar.tsx`、`components/agent/AutopilotPanel.tsx`、`delegationStore.ts` | App 層依 project 與 parent View 分組，顯示 worker、報告及 owner 操作 |
 | 委派雙端 UI／選擇器 | `components/agent/DelegationPanel.tsx` | main 列表、輸入區上方承接狀態及 worktree View 選擇 |
 | Store facade | `store.ts` + `store-core.ts` | `useSyncExternalStore` facade、跨 project/UI slice publish/subscription 核心 |
 | Terminal lifecycle state | `store-terminal-lifecycle.ts` | per-tab initialization presentation phase 與 dispose cleanup actions |

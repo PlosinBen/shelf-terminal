@@ -349,8 +349,8 @@ contextBridge.exposeInMainWorld('shelfApi', {
     control: (action: TaskControl) => ipcRenderer.invoke(AUTOPILOT_IPC.CONTROL, action),
     startup: (id: string, text: string, notes: string[]) => ipcRenderer.invoke(AUTOPILOT_IPC.STARTUP, id, text, notes),
     settle: (id: string, error?: string) => ipcRenderer.invoke(AUTOPILOT_IPC.SETTLE, id, error),
-    onUpdate: (cb: (snapshot: AutopilotSnapshot) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, snapshot: AutopilotSnapshot) => cb(snapshot);
+    onUpdate: (cb: (snapshot: AutopilotSnapshot, firstAssignment?: import('@shared/agent-delegation').AgentViewRef) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, ...args: Parameters<typeof cb>) => cb(...args);
       ipcRenderer.on(AUTOPILOT_IPC.UPDATE, listener); return () => ipcRenderer.removeListener(AUTOPILOT_IPC.UPDATE, listener);
     },
     onWorker: (kind: 'open' | 'remove', cb: (request: DesktopWorkerRequest) => void) => {

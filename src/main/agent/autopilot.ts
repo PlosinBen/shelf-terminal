@@ -63,16 +63,18 @@ export function createAutopilot(deps: Dependencies) {
   function snapshots(): AutopilotSnapshot {
     return {
       parents: tasks().owners().map(p => {
-        const view = live(p.parent);
-        return { ...p, parentTabId: view?.tabId, parentAvailable: !!view?.available, reportState: deps.service.reportState(p.parent) };
+        const project = repo().get(p.parent.projectId);
+        const view = project ? viewFor(project, p.parent.agentViewId) : live(p.parent);
+        return { ...p, displayName: view?.displayName, parentTabId: view?.tabId || undefined,
+          parentAvailable: !!view?.available, reportState: deps.service.reportState(p.parent) };
       }),
       tasks: tasks().list().map(t => ({ ...t, workers: t.workers.map(publicWorker), parentTabId: live(t.parent)?.tabId })),
     };
   }
-  function publish() {
+  function publish(firstAssignment?: AgentViewRef) {
     const win = deps.window();
     if (!win || win.isDestroyed()) return;
-    try { win.webContents.send(A.IPC.UPDATE, snapshots()); }
+    try { win.webContents.send(A.IPC.UPDATE, snapshots(), firstAssignment); }
     catch (error) { log.error('autopilot', 'Failed to publish task state: ' + String(error)); }
   }
   function desktop(channel: string, ref: AgentViewRef) {
@@ -123,9 +125,10 @@ export function createAutopilot(deps: Dependencies) {
     if (tasks().worker(child) || deps.service.hasIncoming(child) || child.running) throw new Error('Worker already assigned or running');
     const id = crypto.randomUUID();
     const worker = { projectId: child.projectId, agentViewId: child.agentViewId, delegationId: id, label: child.projectName };
+    const first = !tasks().owners().some(owner => sameAgentView(owner.parent, parent));
     deps.service.reserve(parent, child, content, id);
     try { persist(worker); } catch (error) { deps.service.stop(id); throw error; }
-    publish();
+    publish(first ? { projectId: parent.projectId, agentViewId: parent.agentViewId } : undefined);
     return id;
   }
   async function handoff(request: WorktreeHandoff) {

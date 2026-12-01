@@ -71,20 +71,9 @@ input restrictions; independent stop/config/approval controls retain their seman
 Progress/result submissions remain allowed. Main renders a list; recipient card sits
 immediately above its input.
 
-The Autopilot worker heading shows the branch and Agent View name on one line.
-The optional model comes from the child session's confirmed capabilities
-`currentModel` in the delegation snapshot. Initial and runtime capabilities events
-publish that snapshot to the parent, including while the worker details are collapsed.
-The heading omits parentheses when the child session is unavailable or has no
-confirmed model.
+An Autopilot worker row shows the branch and its report or detail control on the first line. The second line shows the Agent View, provider, confirmed model and execution status. The model comes from `currentModel` in the delegation snapshot. Capabilities events refresh it during initialization and runtime, including while details are collapsed. An unavailable child or a child without a confirmed model has no model label.
 
-The worker row keeps execution status, Intervene or End intervention, and Stop
-delegation beside the heading. Intervention is disabled while the worker is waiting
-or an action is pending. Ended workers have no intervention or stop actions.
-Report-only rows also hide status and work delivery messages. The heading becomes
-a disclosure button when the row has nonblank progress, pending reports, a visible
-work delivery failure or unconfirmed delivery, or a notification error. Reports
-retain their count in the heading and individual send actions in the details.
+Intervene is disabled while the worker is waiting or an action is pending. Ended workers have no intervention or stop actions. Report-only rows hide status and work delivery messages. Nonblank progress, pending reports, visible delivery failures, unconfirmed delivery, or notification errors enable the details control. Pending reports show their count and each report has its own send action.
 
 In picker delegation, Stop asks for confirmation before deleting the relationship and unlocking both Agents. Both Agents remain open. Uncollected results require explicit discard confirmation. Explicit View closure ends affected relationships; reopening
 does not restore them. Temporary disconnect, hibernation and provider replacement do not
@@ -127,7 +116,7 @@ An interrupt receipt acknowledges the request. The parent can check status befor
 
 ## Parent permissions, worktree operations and recovery
 
-Shelf stores one permission set per stable parent Agent View in `autopilot-tasks.json` (v2). Creating the first task initializes it. Automatic Create and existing-worker takeover initialize optional permissions to off. Later tasks reuse the latest settings. The gear in the parent panel edits attachment, ff merge, cleanup and their target branch for all current and future tasks. Shelf saves changes atomically before publishing them. Project Edit separately authorizes automatic worktree creation, including before the first task. All optional permissions default to off. During the v1 upgrade, Shelf keeps nonempty tasks' goals, worker bindings and assignment IDs, as well as all release history. A user must grant permissions at their new parent or project scope.
+Shelf stores one permission set per stable parent Agent View in `autopilot-tasks.json` (v2). Creating the first task initializes it. Automatic Create and existing-worker takeover initialize optional permissions to off. Later tasks reuse the latest settings. The gear in the parent group edits attachment, ff merge, cleanup and their target branch for all current and future tasks. Shelf saves changes atomically before publishing them. Project Edit separately authorizes automatic worktree creation, including before the first task. All optional permissions default to off. During the v1 upgrade, Shelf keeps nonempty tasks' goals, worker bindings and assignment IDs, as well as all release history. A user must grant permissions at their new parent or project scope.
 
 The permissions editor reads local branches from the owning parent project's connection and working directory. Each opening reads once when merge or cleanup is enabled, with explicit retries for an unavailable list. New Worktree reuses its base-branch lookup for a new parent's permissions and initializes the target from the current branch. Existing parents reuse their saved grants. The editor preserves a saved target across checkout changes and requires an available local selection before saving merge or cleanup permissions. Turning both permissions off allows saving even when the branch list is unavailable.
 
@@ -148,7 +137,9 @@ After process restart saved tasks with workers await manual resume. Startup atom
 
 The report queue starts empty after restart. Task participants retain their saved Agent Views across unused-history collection. Resume opens the original parent if necessary, restores its known relationships and asks only the parent to inspect the task. New worker prompts require a subsequent explicit assignment. The parent’s × and the worker’s Stop delegation each ask for confirmation and release only the named delegation. Running work may finish and report afterward. Ordinary release keeps the task available in the current process, including with zero workers. Parent permissions remain available even when no tasks remain.
 
-The parent snapshot exposes its live tab ID and availability. The desktop shows the full Autopilot panel only in the mounted, available Agent tab matching both the parent project and Agent View. An unavailable parent gets a compact entry for inactive tasks with workers and for queued reports. With no mounted parent tab, the entry appears at the project level. Opening report details has no connection side effects. Selecting **Send this report** can reopen the original parent and send the selected report reminder without resuming its task.
+The parent snapshot exposes each owner's display name, live tab ID and availability. The app-wide Autopilot sidebar groups by project ID and stable parent Agent View ID. Live owners expose permissions and report controls, including after their last worker is released. Unavailable owners expose inactive tasks with workers and retained reports. Opening details has no connection side effects. **Send this report** can reopen the original parent and send its selected reminder without resuming a task.
+
+`autopilot:update` carries the current snapshot and an optional first-assignment parent reference. Main supplies the reference after a successful initial worker binding for a parent without a saved owner record. The owner record survives worker release and task retirement. Initial reads, reconnects, manual resume and other snapshot updates carry no first-assignment reference.
 
 ## New worker preferences
 

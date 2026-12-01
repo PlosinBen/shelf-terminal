@@ -233,7 +233,7 @@ interface ShelfApi {
     control(action: import('../shared/autopilot').TaskControl): Promise<void>;
     startup(id: string, text: string, notes: string[]): Promise<void>;
     settle(id: string, error?: string): Promise<void>;
-    onUpdate(cb: (snapshot: import('../shared/autopilot').AutopilotSnapshot) => void): () => void;
+    onUpdate(cb: (snapshot: import('../shared/autopilot').AutopilotSnapshot, firstAssignment?: import('../shared/agent-delegation').AgentViewRef) => void): () => void;
     onWorker(kind: 'open' | 'remove', cb: (request: import('../shared/autopilot').DesktopWorkerRequest) => void): () => void;
   };
   delegation: {

@@ -195,6 +195,16 @@ export function WorktreeDialog() {
   }, [projects, defaultMessage, settings.worktreeStartupEnabled, loadBranches]);
 
   useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement;
+    return () => {
+      if (document.activeElement === document.body && previous instanceof HTMLElement && previous.isConnected) {
+        previous.focus();
+      }
+    };
+  }, [open]);
+
+  useEffect(() => {
     if (!open || creating) return;
     const frame = requestAnimationFrame(() => inputRef.current?.focus());
     return () => cancelAnimationFrame(frame);

@@ -9,6 +9,7 @@ import { openAgentTab, sendAgentPrompt } from './helpers';
 import { FAKE_TEST_ENV, FAKE_WORKTREE_MODEL } from '../agent-server/providers/fake/test-env';
 import { DELEGATION } from '../src/shared/agent-delegation';
 import { IPC } from '../src/shared/ipc-channels';
+import { LINK_OPEN } from '../src/shared/link-open-intent';
 
 /**
  * User-initiated worktree create (the #entry pivot) — sidebar "New Worktree" →
@@ -46,6 +47,17 @@ async function expectReadableTooltip(tooltip: Locator, label: string) {
     });
   });
   expect(obstructions, label + ' text is covered or clipped').toEqual([]);
+}
+
+async function resizeAutopilot(page: Page, width: number) {
+  const sidebar = page.getByRole('complementary', { name: 'Autopilot' });
+  const handle = (await sidebar.locator('.right-panel-resize-handle').boundingBox())!;
+  const current = (await sidebar.boundingBox())!.width;
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + 25);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2 + current - width, handle.y + 25);
+  await page.mouse.up();
+  await expect.poll(async () => (await sidebar.boundingBox())?.width).toBe(width);
 }
 
 function makeRepo(): string {
@@ -161,6 +173,18 @@ test.describe('user-initiated worktree create', () => {
     }
     seedProject(userDataDir, repo, featureNoteDir, title.includes('agent proposal'),
       title.includes('startup selections') || title.includes('clear inherited'));
+    if (title.includes('Autopilot sidebar across projects')) {
+      execFileSync('git', ['branch', 'base-target'], { cwd: repo });
+      const otherRepo = path.join(repo, 'other');
+      fs.mkdirSync(otherRepo);
+      execFileSync('git', ['clone', '--quiet', repo, otherRepo]);
+      const projectsPath = path.join(userDataDir, 'projects.json');
+      const [base] = JSON.parse(fs.readFileSync(projectsPath, 'utf8'));
+      fs.writeFileSync(projectsPath, JSON.stringify([
+        { ...base, autopilotCreateWorktrees: true },
+        { ...base, id: 'second-parent', name: 'Second Parent', cwd: otherRepo, autopilotCreateWorktrees: true },
+      ]));
+    }
     if (title.includes('unavailable preferences clear')) {
       const projectsPath = path.join(userDataDir, 'projects.json');
       const projects = JSON.parse(fs.readFileSync(projectsPath, 'utf8'));
@@ -853,7 +877,7 @@ test.describe('user-initiated worktree create', () => {
     const branchName = 'feature/panel-' + 'long-branch-name-'.repeat(7) + 'end';
     await sendAgentPrompt(page, `worktree_create:${branchName} demo.md ${CLAUDE_PROVIDER}`);
     await page.locator(NEW_WORKTREE_DIALOG).getByRole('button', { name: 'Create', exact: true }).click();
-    const panel = page.locator('.agent-view:visible .autopilot-panel');
+    const panel = page.locator('.autopilot-panel');
     const gear = panel.getByRole('button', { name: 'Autopilot permissions' });
     const toggle = panel.locator('.autopilot-worker-toggle');
     await panel.getByRole('button', { name: 'Intervene', exact: true }).click();
@@ -872,6 +896,7 @@ test.describe('user-initiated worktree create', () => {
       const { x, y } = n.getBoundingClientRect();
       return { x, y };
     }));
+    await resizeAutopilot(page, 550);
     const [attach, merge, cleanup] = await boxes();
     expect(merge.y).toBe(attach.y);
     expect(merge.x - attach.x).toBeGreaterThan(100);
@@ -886,7 +911,7 @@ test.describe('user-initiated worktree create', () => {
     await expect(editor.getByRole('button', { name: 'Save permissions' })).toBeDisabled();
     await target.selectOption(BASE_BRANCH);
     await expect(editor.getByRole('button', { name: 'Save permissions' })).toBeEnabled();
-    const branch = toggle.locator('strong');
+    const branch = panel.locator('.autopilot-worker-title');
     const aligned = async () => expect(Math.abs((await progress.boundingBox())!.x - (await branch.boundingBox())!.x)).toBeLessThan(1);
     await aligned();
     const header = panel.locator('.autopilot-toolbar');
@@ -899,20 +924,19 @@ test.describe('user-initiated worktree create', () => {
       const permissions = (await gear.boundingBox())!;
       const workers = (await count.boundingBox())!;
       const toolbar = (await header.boundingBox())!;
-      expect(workers.x + workers.width).toBeLessThan(action.x);
+      expect(permissions.x + permissions.width).toBeLessThan(workers.x);
       expect(action.x + action.width).toBeLessThan(permissions.x);
       expect(action.y).toBe(permissions.y);
-      expect(toolbar.x + toolbar.width - permissions.x - permissions.width).toBeCloseTo(5);
-      return action;
+      expect(toolbar.x + toolbar.width - workers.x - workers.width).toBeCloseTo(6);
+      return { x: action.x - toolbar.x, y: action.y - toolbar.y, width: action.width, height: action.height };
     };
     const position = await layout();
     const facts = header.locator('.autopilot-facts');
-    const heading = header.getByText('Autopilot', { exact: true });
-    expect(Math.abs((await facts.boundingBox())!.y - (await heading.boundingBox())!.y)).toBeLessThan(8);
+    const heading = header.locator('.autopilot-heading strong');
     await expect(paused).toHaveCount(0);
     await pause.hover();
     await expect(header.getByRole('tooltip', { name: 'Pause reports' })).toBeVisible();
-    await header.getByText('Autopilot', { exact: true }).hover();
+    await header.locator('.autopilot-heading strong').hover();
     await expect(header.getByRole('tooltip', { name: 'Pause reports' })).toBeHidden();
     await gear.focus();
     await page.keyboard.press('Shift+Tab');
@@ -929,8 +953,7 @@ test.describe('user-initiated worktree create', () => {
     const settings = page.locator('.settings-panel');
     await settings.locator('.settings-select').first().selectOption('catppuccin-latte');
     await settings.getByRole('button', { name: 'Save', exact: true }).click();
-    const chromeWidth = 1240 - (await panel.boundingBox())!.width;
-    await page.setViewportSize({ width: Math.ceil(chromeWidth + 350), height: 900 });
+    await resizeAutopilot(page, 350);
     await expect(facts).toContainText('Fast-forward merge');
     await expect(facts).toContainText('Worktree cleanup');
     expect((await facts.boundingBox())!.y).toBeGreaterThan((await heading.boundingBox())!.y + (await heading.boundingBox())!.height);
@@ -940,21 +963,19 @@ test.describe('user-initiated worktree create', () => {
     expect(narrow[1].y).toBeGreaterThan(narrow[0].y);
     await aligned();
     expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-    expect(await panel.locator('.autopilot-worker-title').evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+    expect(await branch.evaluate(el => el.scrollWidth <= el.clientWidth && el.getClientRects().length === 1 && el.clientHeight > 24)).toBe(true);
     await expect(panel.getByRole('button', { name: 'Intervene', exact: true })).toBeInViewport();
     await expect(panel.getByRole('button', { name: 'Stop delegation for ' + branchName })).toBeInViewport();
     await page.screenshot({ path: testInfo.outputPath('narrow-panel.png') });
-    await page.setViewportSize({ width: Math.ceil(chromeWidth + 350), height: 480 });
-    const view = page.locator('.agent-view:visible');
-    expect((await panel.boundingBox())!.height).toBeLessThanOrEqual((await view.boundingBox())!.height * .42 + 1);
-    expect(await panel.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+    await page.setViewportSize({ width: 900, height: 480 });
+    expect(await page.locator('.autopilot-sidebar-body').evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
     await expect(editor.getByRole('button', { name: 'Cancel' })).toBeEnabled();
     await editor.getByRole('button', { name: 'Cancel' }).scrollIntoViewIfNeeded();
     await expect(editor.getByRole('button', { name: 'Cancel' })).toBeInViewport();
-    await page.setViewportSize({ width: Math.ceil(chromeWidth + 350), height: 900 });
+    await page.setViewportSize({ width: 900, height: 900 });
     await resume.hover();
     await expect(header.getByRole('tooltip', { name: 'Resume reports' })).toBeVisible();
-    await header.getByText('Autopilot', { exact: true }).hover();
+    await header.locator('.autopilot-heading strong').hover();
     await gear.focus();
     await page.keyboard.press('Shift+Tab');
     await expect(resume).toBeFocused();
@@ -971,7 +992,7 @@ test.describe('user-initiated worktree create', () => {
     const createDialog = page.locator(NEW_WORKTREE_DIALOG);
     await createDialog.getByRole('button', { name: 'Create', exact: true }).click();
     await expect(createDialog).toBeHidden({ timeout: 30_000 });
-    const panel = page.locator('.agent-view:visible .autopilot-panel');
+    const panel = page.locator('.autopilot-panel');
     const header = panel.locator('.autopilot-toolbar');
     const gear = header.getByRole('button', { name: 'Autopilot permissions' });
     const pause = header.getByRole('button', { name: 'Pause reports' });
@@ -993,14 +1014,10 @@ test.describe('user-initiated worktree create', () => {
     const panelBox = (await panel.boundingBox())!;
     const composerBox = (await composer.boundingBox())!;
     const messagesBox = (await page.locator('.agent-messages:visible').boundingBox())!;
-    const tabsBox = (await page.locator('.tab-bar:visible').boundingBox())!;
-    expect(panelBox.height - headerBox.height).toBeCloseTo(1);
-    expect(panelBox.y).toBeCloseTo(tabsBox.y + tabsBox.height);
-    expect(messagesBox.y).toBeCloseTo(panelBox.y + panelBox.height);
+    expect(panelBox.height - headerBox.height).toBeCloseTo(2);
     expect(composerBox.y).toBeGreaterThan(messagesBox.y);
-    expect(panelBox.x).toBeCloseTo(composerBox.x);
-    expect(panelBox.width).toBeCloseTo(composerBox.width);
-    await expect(header.getByRole('button', { name: 'Autopilot', exact: true })).toHaveCount(0);
+    expect(panelBox.x).toBeGreaterThan(composerBox.x + composerBox.width);
+    await expect(header.locator('.autopilot-list-toggle')).toHaveCount(0);
 
     await gear.hover();
     await page.screenshot({ path: testInfo.outputPath('zero-workers-permissions-tooltip.png') });
@@ -1017,7 +1034,7 @@ test.describe('user-initiated worktree create', () => {
     await resume.hover();
     await expectReadableTooltip(tooltip('Resume reports'), 'Resume reports');
     await page.screenshot({ path: testInfo.outputPath('zero-workers-resume-tooltip.png') });
-    await header.getByText('Autopilot', { exact: true }).hover();
+    await header.locator('.autopilot-heading strong').hover();
     await gear.focus();
     await expectReadableTooltip(tooltip('Autopilot permissions'), 'Autopilot permissions');
     await page.keyboard.press('Shift+Tab');
@@ -1170,7 +1187,7 @@ test.describe('user-initiated worktree create', () => {
     await call('create', { branch: 'feature/second', content: 'Implement second fix', model: FAKE_WORKTREE_MODEL.PRO, effort: 'max' }, 'apptool autopilot.create {"ok":true');
     await expect(panel.locator('.autopilot-toolbar')).toContainText('2 workers');
     await expect(panel.locator('.autopilot-worker:visible')).toHaveCount(2);
-    const workersToggle = panel.getByRole('button', { name: 'Autopilot', exact: true });
+    const workersToggle = panel.locator('.autopilot-list-toggle');
     await workersToggle.click();
     await expect(panel.locator('.autopilot-worker:visible')).toHaveCount(0);
     await panel.getByRole('button', { name: 'Autopilot permissions' }).click();
@@ -1257,6 +1274,8 @@ test.describe('user-initiated worktree create', () => {
       env: { ...process.env, SHELF_TEST_MODE: '1', NODE_ENV: 'test' } });
     page = await app.firstWindow();
     await page.locator('.sidebar-item').first().click();
+    await expect(page.getByRole('complementary', { name: 'Autopilot' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Autopilot', exact: true }).click();
     const panel = page.locator('.autopilot-panel:visible');
     await expect(panel).toContainText('Awaiting resume');
     await expect(panel.getByRole('button', { name: 'Resume task' })).toHaveCount(1);
@@ -1441,7 +1460,7 @@ test.describe('user-initiated worktree create', () => {
       const child = (await window.shelfApi.project.getAll()).find(p => p.worktreeBranch === 'feature/worker-default');
       return child && Object.values(child.agentViews)[0].prefs;
     })).toMatchObject({ model: FAKE_WORKTREE_MODEL.PRO, effort: 'max' });
-    await expect(page.locator('.agent-view:visible .autopilot-worker-title')).toContainText('(' + FAKE_WORKTREE_MODEL.PRO + ')');
+    await expect(page.locator('.autopilot-worker-agent')).toContainText('(' + FAKE_WORKTREE_MODEL.PRO + ')');
     expect(await page.evaluate(async () => (await window.shelfApi.project.getAll())[0].agentViews)).toEqual(parent);
   });
 
@@ -1590,6 +1609,109 @@ test.describe('user-initiated worktree create', () => {
     expect(await page.evaluate(async () => (await window.shelfApi.autopilot.current()).tasks)).toHaveLength(0);
   });
 
+  test('Autopilot sidebar across projects preserves focus, drafts and owner routing', async () => {
+    await page.setViewportSize({ width: 1240, height: 900 });
+    const entry = page.getByRole('button', { name: 'Autopilot', exact: true });
+    const sidebar = page.getByRole('complementary', { name: 'Autopilot' });
+    const base = page.getByRole('region', { name: 'WT Base', exact: true });
+    const other = page.getByRole('region', { name: 'Second Parent', exact: true });
+    const snapshot = () => page.evaluate(() => window.shelfApi.autopilot.current());
+    const scenario = (branch: string, content: string) => 'apptool:autopilot.create:' + JSON.stringify({ branch, content });
+    const composer = page.locator('.agent-textarea:visible');
+    const branch = 'feature/' + 'long-worker-branch-'.repeat(8) + 'end';
+
+    await openAgentTab(page);
+    await expect(composer).toBeEditable();
+    await sendAgentPrompt(page, scenario(branch, 'Review demo.md'));
+    await expect(sidebar).toBeVisible();
+    await expect(composer).toBeFocused();
+    await expect(entry).toHaveAttribute('aria-pressed', 'true');
+    await base.getByRole('button', { name: 'Pause reports' }).click();
+    await sidebar.getByRole('button', { name: 'Close Autopilot' }).click();
+    await sendAgentPrompt(page, scenario('feature/base-second', 'Review next.md'));
+    await expect.poll(async () => (await snapshot()).tasks.flatMap(task => task.workers)).toHaveLength(2);
+    await expect(sidebar).toHaveCount(0);
+    await expect(entry.locator('.autopilot-attention')).toHaveCount(0);
+
+    await page.locator('.sidebar-item', { hasText: 'Second Parent' }).click();
+    await page.locator('.connect-prompt').click();
+    await openAgentTab(page);
+    await expect(composer).toBeEditable();
+    const otherTab = (await page.locator('.agent-view:visible').getAttribute(LINK_OPEN.viewAttribute))!;
+    await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click();
+    type ProbeGlobal = typeof globalThis & { releaseFirstSidebarNoteWrite?: () => void };
+    await app.evaluate(({ ipcMain }, channel) => {
+      const original = (ipcMain as any)._invokeHandlers.get(channel);
+      let writes = 0;
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, async (event, payload) => {
+        if (++writes === 1) {
+          await new Promise<void>(resolve => { (globalThis as ProbeGlobal).releaseFirstSidebarNoteWrite = resolve; });
+        } else if (writes === 2) {
+          throw new Error('Injected Autopilot sidebar note write failure');
+        }
+        return original(event, payload);
+      });
+    }, IPC.NOTES_UPDATE);
+    await page.getByRole('button', { name: 'Notes', exact: true }).click();
+    await page.getByRole('button', { name: 'New note' }).click();
+    const draft = page.locator('.notes-textarea');
+    await draft.fill('Draft in the first project');
+    await expect.poll(() => app.evaluate(() => !!(globalThis as ProbeGlobal).releaseFirstSidebarNoteWrite)).toBe(true);
+    await page.evaluate(({ tabId, content }) => window.shelfApi.agent.send(tabId, {
+      inputMessage: {
+        msgId: crypto.randomUUID(), source: { kind: 'agent-view' }, content, attachments: [], replyRequirement: 'none',
+      },
+    }), { tabId: otherTab, content: scenario('feature/other-first', 'Review next.md') });
+    await expect(entry.locator('.autopilot-attention')).toBeVisible();
+    await expect(sidebar).toHaveCount(0);
+    await expect(draft).toBeFocused();
+    await expect(draft).toHaveValue('Draft in the first project');
+    await draft.pressSequentially('!');
+    await entry.click();
+    await expect(sidebar).toHaveCount(0);
+    await app.evaluate(() => (globalThis as ProbeGlobal).releaseFirstSidebarNoteWrite?.());
+    await expect(page.getByRole('alert')).toContainText('Injected Autopilot sidebar note write failure');
+    await expect(draft).toHaveValue('Draft in the first project!');
+    await expect(entry.locator('.autopilot-attention')).toBeVisible();
+    await expect(sidebar).toHaveCount(0);
+    await entry.click();
+    await expect(draft).toHaveCount(0);
+    await expect(entry.locator('.autopilot-attention')).toHaveCount(0);
+    expect(await page.evaluate(async projectId => {
+      const [note] = await window.shelfApi.notes.list(projectId);
+      return (await window.shelfApi.notes.get(projectId, note.id))?.body;
+    }, PROJECT_ID)).toBe('Draft in the first project!');
+    await expect(base.locator('.autopilot-worker')).toHaveCount(2);
+    await expect(other.locator('.autopilot-worker')).toHaveCount(1);
+    await expect(base.getByRole('button', { name: 'Resume reports' })).toBeVisible();
+    await expect(other.getByRole('button', { name: 'Pause reports' })).toBeVisible();
+    await resizeAutopilot(page, 300);
+    const long = base.locator('.autopilot-worker', { hasText: branch });
+    expect(await long.locator('.autopilot-worker-title').evaluate(el => el.scrollWidth <= el.clientWidth && el.clientHeight > 24)).toBe(true);
+    fs.writeFileSync(path.join(userDataDir, 'release-a'), '');
+    const report = long.getByRole('button', { name: '1 report' });
+    await report.click();
+    await expect(long).toContainText('Ready for review: demo.md');
+
+    await page.locator('.sidebar-item', { hasText: 'Second Parent' }).click();
+    await expect(report).toHaveAttribute('aria-expanded', 'true');
+    await expect(other.locator('.autopilot-worker')).toHaveCount(1);
+    await base.getByRole('button', { name: 'Autopilot permissions' }).click();
+    await base.getByLabel('Fast-forward merge').check();
+    await base.getByRole('combobox', { name: 'Target branch' }).selectOption('base-target');
+    await base.getByRole('button', { name: 'Save permissions' }).click();
+    await expect.poll(async () => (await snapshot()).parents.map(owner => [owner.parent.projectId, owner.grants.merge, owner.grants.target]))
+      .toEqual([[PROJECT_ID, true, 'base-target'], ['second-parent', false, '']]);
+    await long.getByRole('button', { name: 'Send this report' }).click();
+    await expect.poll(() => page.evaluate(async name => (await window.shelfApi.delegation.current())
+      .find(worker => worker.spike.projectName === name)?.autopilot?.reports.map(item => item.summary), branch))
+      .toEqual(['Revision verified']);
+    await expect(base.getByRole('button', { name: 'Resume reports' })).toBeVisible();
+    await expect(other.locator('.autopilot-worker')).toHaveCount(1);
+    await expect(page.locator('.sidebar-item.active')).toContainText('Second Parent');
+  });
+
   test('Autopilot rejects stacked work and interrupts only the specified assignment', async () => {
     await openAgentTab(page);
     await sendAgentPrompt(page, `worktree_create:feature/interrupt demo.md ${CLAUDE_PROVIDER}`);
@@ -1662,28 +1784,26 @@ test.describe('user-initiated worktree create', () => {
       await dialog.locator('.conn-btn-next').click();
       await expect(dialog).not.toBeVisible({ timeout: 30_000 });
       await expect(page.locator('.sidebar-item.active')).toHaveText(/WT Base/);
+      await expect(page.locator('.agent-textarea:visible')).toBeFocused();
     }
     await create('feature/pilot-a', 'demo.md');
     await page.getByRole('button', { name: 'Pause reports' }).click();
     await create('feature/pilot-b', 'next.md');
     fs.writeFileSync(path.join(userDataDir, 'release-a'), '');
-    const cards = page.locator('.agent-view:visible .autopilot-worker');
+    const cards = page.locator('.autopilot-worker');
     await expect(cards).toHaveCount(2);
     const a = cards.filter({ hasText: 'pilot-a' });
     const b = cards.filter({ hasText: 'pilot-b' });
-    const panel = page.locator('.agent-view:visible .autopilot-panel');
+    const panel = page.locator('.autopilot-panel');
     const gear = panel.getByRole('button', { name: 'Autopilot permissions' });
     await expect(gear).toHaveCount(1);
     await expect(a.locator('.autopilot-worker-toggle')).toHaveAttribute('aria-expanded', 'false');
     const gearBounds = (await gear.boundingBox())!;
     const stopBounds = (await a.getByRole('button', { name: 'Stop delegation for feature/pilot-a' }).boundingBox())!;
-    expect(gearBounds.x + gearBounds.width).toBeCloseTo(stopBounds.x + stopBounds.width);
-    await expect(panel).toHaveCSS('border-top-width', '0px');
-    await expect(panel).toHaveCSS('border-bottom-width', '1px');
-    await expect(a).toHaveCSS('border-top-width', '0px');
+    expect(gearBounds.x + gearBounds.width).toBeLessThan(stopBounds.x + stopBounds.width);
     const heading = panel.locator('.autopilot-heading strong');
     const toggle = a.locator('.autopilot-worker-toggle');
-    const branch = toggle.locator('strong');
+    const branch = a.locator('.autopilot-worker-title');
     expect((await branch.boundingBox())!.x).toBeGreaterThan((await heading.boundingBox())!.x);
     await heading.hover();
     await expect(a).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
@@ -1711,21 +1831,19 @@ test.describe('user-initiated worktree create', () => {
     await expect(a).toContainText('Ready for review: demo.md');
     await expect(b).toContainText('Ready for review: next.md');
     await page.screenshot({ path: testInfo.outputPath('wide-reports.png') });
-    const windowOutsidePanel = 1240 - (await panel.boundingBox())!.width;
-    await page.setViewportSize({ width: Math.ceil(windowOutsidePanel + 300), height: 700 });
+    await resizeAutopilot(page, 300);
+    await page.setViewportSize({ width: 900, height: 700 });
     const reportAction = b.getByRole('button', { name: 'Send this report' });
     await expect(reportAction).toBeInViewport();
     expect(await a.locator('.autopilot-worker-title').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath('narrow-reports.png') });
-    await page.setViewportSize({ width: Math.ceil(windowOutsidePanel + 300), height: 460 });
+    await page.setViewportSize({ width: 900, height: 460 });
     await reportAction.scrollIntoViewIfNeeded();
     await expect(reportAction).toBeInViewport();
     const composer = page.locator('.agent-view:visible .agent-input-area');
     await expect(composer.locator('.agent-textarea')).toBeInViewport();
-    const view = page.locator('.agent-view:visible');
-    expect((await panel.boundingBox())!.height).toBeLessThanOrEqual((await view.boundingBox())!.height * .42 + 1);
-    expect(await panel.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+    expect(await page.locator('.autopilot-sidebar-body').evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
     await reportAction.click();
     await expect(b.getByRole('button', { name: 'Send this report' })).toHaveCount(0);
     await expect(b.locator('.autopilot-worker-toggle')).toHaveCount(0);

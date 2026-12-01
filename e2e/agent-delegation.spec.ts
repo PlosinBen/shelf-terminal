@@ -27,7 +27,9 @@ test.describe('unified Autopilot takeover', () => {
     await page.locator('.sidebar-item.worktree-child').first().click();
     await page.locator('.tab-bar .tab').last().click();
   }
-  const panel = () => page.locator('.agent-view:visible .autopilot-panel');
+  const sidebar = () => page.getByRole('complementary', { name: 'Autopilot' });
+  const panel = () => sidebar().locator('.autopilot-panel');
+  const openSidebar = () => page.getByRole('button', { name: 'Autopilot', exact: true }).click();
   const picker = () => page.getByRole('dialog', { name: 'Select delegated Agent' });
   test.beforeEach(async () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-delegation-'));
@@ -88,16 +90,18 @@ test.describe('unified Autopilot takeover', () => {
     const title = panel().locator('.autopilot-worker-title');
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await expect(intervene).toBeVisible();
-    await expect(title).toHaveText('spike · ' + entry.spike.displayName);
+    await expect(title).toHaveText('spike');
+    const modelLabel = panel().locator('.autopilot-worker-agent');
+    await expect(modelLabel).toContainText(entry.spike.displayName);
     const model = 'fake-runtime-worker-model';
     await page.evaluate(({ tabId, model }) => window.shelfApi.agent.configure(tabId, {
       requestId: 'worker-model-change', key: 'model', value: model,
     }), { tabId: entry.spike.tabId, model });
-    await expect(title).toHaveText(`spike · ${entry.spike.displayName} (${model})`);
+    await expect(modelLabel).toContainText(`(${model})`);
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await toggle.click();
     await expect(panel()).toContainText('EXPERIMENT RESULT A');
-    const listToggle = panel().getByRole('button', { name: 'Autopilot', exact: true });
+    const listToggle = panel().locator('.autopilot-list-toggle');
     await listToggle.click();
     await expect(toggle).toBeHidden();
     await sendAgentPrompt(page, 'delegation_send:B');
@@ -157,7 +161,7 @@ test.describe('unified Autopilot takeover', () => {
     await selectAndStart();
     await expect(panel().locator('.autopilot-report-count')).toHaveText('1 report');
     fs.writeFileSync(path.join(root, 'repo', 'handoff.html'), '<h1>Worker handoff document</h1>');
-    const listToggle = panel().getByRole('button', { name: 'Autopilot', exact: true });
+    const listToggle = panel().locator('.autopilot-list-toggle');
     await listToggle.click();
     await sendAgentPrompt(page, 'text:[Handoff document](./handoff.html)');
     const messages = page.getByRole('region', { name: 'Agent messages' });
@@ -167,7 +171,7 @@ test.describe('unified Autopilot takeover', () => {
     await expect(preview).toContainText('Worker handoff document');
     await preview.getByRole('button', { name: 'Open in Web tab' }).click();
     await expect(page.locator('.web-tab:visible')).toBeVisible();
-    await expect(panel()).toHaveCount(0);
+    await expect(panel()).toBeVisible();
     await expect(messages).toBeHidden();
     await expect.poll(() => app.evaluate(({ webContents }, scheme) =>
       webContents.getAllWebContents().find(item => item.getURL() === scheme + '://preview/handoff.html')
@@ -238,12 +242,12 @@ test.describe('unified Autopilot takeover', () => {
     await page.locator('.context-menu-item', { hasText: 'Disconnect' }).click();
     await expect(page.locator('.connect-prompt')).toBeVisible();
 
-    const inbox = page.getByRole('region', { name: 'Autopilot', exact: true });
+    const inbox = panel();
     await expect(inbox.locator('.autopilot-report-count')).toHaveText('1 report');
     await expect(inbox.getByRole('button', { name: /Pause reports|Autopilot permissions|Resume task|Intervene|Stop delegation/ })).toHaveCount(0);
     await expect(inbox.locator('.autopilot-worker-status')).toHaveCount(0);
     await spike();
-    await expect(inbox).toHaveCount(0);
+    await expect(inbox).toBeVisible();
     await base.click();
     await inbox.locator('.autopilot-worker-toggle').click();
     await expect(inbox).toContainText('EXPERIMENT RESULT A');
@@ -253,7 +257,7 @@ test.describe('unified Autopilot takeover', () => {
     await expect(page.locator('.agent-messages:visible')).toContainText('Read only report');
     expect((await page.evaluate(() => window.shelfApi.autopilot.current())).tasks.every(task => !task.active)).toBe(true);
     await page.locator('.tab-bar .tab').first().click();
-    await expect(inbox).not.toBeVisible();
+    await expect(inbox).toBeVisible();
   });
   test('the worker can cancel or confirm Stop while preserving queued reports', async () => {
     const entry = await selectAndStart();
@@ -293,11 +297,18 @@ test.describe('unified Autopilot takeover', () => {
     const ended = (await page.evaluate(() => window.shelfApi.delegation.current())).find(e => e.id === entry.id)!;
     expect(ended.autopilot?.ended).toBe(true);
     expect(ended.autopilot?.reports).toHaveLength(1);
+    await sidebar().getByRole('button', { name: 'Close Autopilot' }).click();
     await sendAgentPrompt(page, 'delegation_select');
     await picker().locator('.delegation-target').click();
     await sendAgentPrompt(page, 'delegation_start:B');
+    await expect.poll(async () => (await page.evaluate(() => window.shelfApi.delegation.current())).length).toBe(2);
+    await expect(sidebar()).toHaveCount(0);
+    await expect(page.locator('.autopilot-attention')).toHaveCount(0);
+    await openSidebar();
     await expect(panel().locator('.autopilot-report-count')).toHaveCount(2);
     await app.close(); await launch();
+    await expect(sidebar()).toHaveCount(0);
+    await openSidebar();
     await expect(page.getByRole('button', { name: 'Resume task' })).toHaveCount(1);
     expect(await page.evaluate(() => window.shelfApi.delegation.current())).toEqual([]);
     const tasks = (await page.evaluate(() => window.shelfApi.autopilot.current())).tasks;
