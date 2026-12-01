@@ -45,6 +45,8 @@ title: Shelf — 驗證能力與執行入口
 
 `e2e/link-open-intent.spec.ts` 從 Notes 與 Agent 的本機純文字預覽點擊 **Open in Web tab**。測試核對互動 HTML、Markdown 排版、相對資源、來源專案、歷史、重新整理、關閉與缺檔後重試。隔離的 Electron guest 用來檢查 Shelf preload、Node、共享瀏覽 session 和本機文件協定的生命週期。遠端專案用 IPC 驗證文件 Web tab 的拒絕路徑，無需啟動連線。
 
+同一 spec 核對 Link Preview 的檔名標題、原始連結、初始焦點與 Escape 關閉。案例用路徑文字、圖示、Enter 與 Space 觸發複製，再從 Electron 剪貼簿讀回原始值。長 file URL 案例在請求 1000 與 320 CSS px 時保留截圖，檔名記錄主機實際接受的寬度。Docker 預覽案例用 `npm run test:remote-preview` 核對遠端標題及相對路徑、file URL、絕對路徑的剪貼簿原值。
+
 主題對比回歸以 Electron 實際操作後的 computed style 為準。`e2e/mcp.spec.ts` 驗證 Catppuccin Mocha、Dracula、Nord、Catppuccin Latte 和 Saffron 的表單錯誤色。`e2e/worktree-reconciliation.spec.ts` 在 Catppuccin Mocha、Catppuccin Latte 和 Saffron 核對無效資料夾的背景、訊息與路徑顏色，也驗證遺失 checkout 的遮罩與復原流程。淺色主題下的連線錯誤、環境變數驗證、Shelf MCP 警告、Web 錯誤、備份狀態及下載完成提示分別由 `e2e/folder-picker-connection.spec.ts`、`e2e/project-env.spec.ts`、`e2e/shelf-mcp-availability.spec.ts`、`e2e/web-tab.spec.ts`、`e2e/config-backup.spec.ts` 及 `e2e/features.spec.ts` 核對。下載完成案例透過 IPC 注入既有狀態。
 
 PM 與 Skills 的對比案例使用 Catppuccin Latte、Saffron 和 Catppuccin Mocha。[PM Away 案例](../e2e/pm-agent.spec.ts)核對 Away 控制項、頁尾和遮罩標籤。[PM SDK 案例](../e2e/pm-sdk-stream.spec.ts)透過本機 HTTP fixture 驗證工具完成標記及錯誤。[Skills 案例](../e2e/skills.spec.ts)核對停用控制項、驗證錯誤、檔案列與編輯器按鈕。Playwright 附件記錄前景色、疊合後的背景色與對比比值，門檻為 4.5:1。
@@ -200,7 +202,7 @@ Claude 結構化檔案結果可用 `npm run test:unit -- agent-server/providers/
 
 Command execution 狀態另由 `codex-command` warning 記錄未知／矛盾的原始 status 與 exitCode（含 itemId）；renderer 的 `agent-execution` debugLog 記錄保留舊結果或 idle 缺最終結果的 msgId/context。main／builder／history 對 malformed execution metadata 留警告並顯示 unknown。`e2e/agent-flows.spec.ts --grep 'command result reading'` 透過 IPC 注入驗證狀態、完整輸出、複製與 history reload；它不證明真實 provider 會發出 interrupted，provider 來源能力需另看 adapter unit 與 pinned 契約。
 
-`e2e/agent-flows.spec.ts` 在 Electron 檢查行內程式碼複製鈕、一般回覆與 Markdown 卡片的剪貼簿內容、大 Markdown／diff 卡片的預覽與完整閱讀切換，以及窄 pane 的 diff 欄位水平捲動。另透過 fake provider 保持一回合執行中，核對排隊的純圖片和純檔案各有內容。短 pane 案例使用長 Plan 及多個背景工作檢查訊息區高度和 composer 可見性。
+`e2e/agent-flows.spec.ts` 在 Electron 檢查回覆的行內程式碼樣式、滑鼠選取及 Tab 跳過行內程式碼，並在串流結束後用鍵盤複製單行程式碼區塊，核對換行與縮排。也檢查 Markdown 卡片的剪貼簿內容、大 Markdown／diff 卡片的預覽與完整閱讀切換，以及窄 pane 的 diff 欄位水平捲動。另透過 fake provider 保持一回合執行中，核對排隊的純圖片和純檔案各有內容。短 pane 案例使用長 Plan 及多個背景工作檢查訊息區高度和 composer 可見性。
 
 Debug level 的 `codex-plan` tag 記錄 `turn/plan/updated` 的 `received`、`output`、`rejected` 或 `dropped: no output sink`，帶 threadId、turnId、entryCount；成功輸出另帶 contentLength。Malformed snapshot 另有 `codex-app-server` warning。內容長度 0 表示清空；這些紀錄不包含待辦文字。`output` 表示已呼叫 provider 輸出接收端，不代表 UI 已顯示。
 

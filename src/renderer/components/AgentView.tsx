@@ -17,7 +17,7 @@ import {
 import { emitAgent, emit, Events } from '../events';
 import { useStore } from '../store';
 import { DELEGATION } from '@shared/agent-delegation';
-import { DelegationPanel } from './agent/DelegationPanel';
+import { AgentAutopilot, DelegationPanel } from './agent/DelegationPanel';
 import { linkSourceAttributes } from '@shared/link-open-intent';
 
 interface Props {
@@ -124,6 +124,7 @@ export function AgentView({ tabId, sessionId, cwd, connection, provider, project
 
   return (
     <div className="agent-view" ref={rootRef} {...linkSourceAttributes(projectId, tabId)}>
+      <AgentAutopilot tabId={tabId} projectId={projectId} sessionId={sessionId} />
       <ShelfMcpBanner tabId={tabId} />
       {!authRequired && <MessageList tabId={tabId} visible={visible} />}
       <div className="agent-bottom-panels">
@@ -132,7 +133,7 @@ export function AgentView({ tabId, sessionId, cwd, connection, provider, project
           <PlanPanel tabId={tabId} />
           <BackgroundTasksPanel tabId={tabId} />
         </>}
-        <DelegationPanel tabId={tabId} projectId={projectId} sessionId={sessionId} />
+        <DelegationPanel tabId={tabId} />
       </div>
       {(!authRequired || connectionBlocked) && <ConnectionOverlay tabId={tabId} onRetry={handleRetryInit} />}
       {authRequired && <AuthPane tabId={tabId} connectionBlocked={connectionBlocked} />}

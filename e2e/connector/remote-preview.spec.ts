@@ -42,7 +42,7 @@ test('SSH preview uses an explicitly authenticated source connector and preserve
   }
 });
 
-test('remote Docker preview reads only source-worker bytes and fails explicitly without fallback', async ({ shelfApp: { page, userDataDir } }) => {
+test('remote Docker preview reads only source-worker bytes and fails explicitly without fallback', async ({ shelfApp: { app, page, userDataDir } }) => {
   const container = `shelf-link-preview-${randomUUID()}`;
   const cwd = path.join(userDataDir, 'remote-project');
   const filename = "source 'quoted'.html";
@@ -72,6 +72,11 @@ test('remote Docker preview reads only source-worker bytes and fails explicitly 
     };
     for (const url of [`./${encodeURIComponent(filename)}#L2`, `file://${cwd}/${encodeURIComponent(filename)}#L2`, `${cwd}/${encodeURIComponent(filename)}:2:1`]) {
       await open(url);
+      await expect(preview.getByRole('heading')).toHaveText(filename);
+      await expect(preview.getByRole('button', { name: 'Close' })).toBeFocused();
+      await expect(preview.getByRole('button', { name: 'Open in Web tab' })).toHaveCount(0);
+      await preview.getByRole('button', { name: 'Copy link' }).press('Enter');
+      await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(url);
       await expect(preview.locator('.link-preview-selected')).toContainText('remote line two');
       await expect(preview.locator('.link-preview-content')).toContainText('<script>window.remoteExecuted=true</script>');
       expect(await page.evaluate(() => (window as unknown as { remoteExecuted?: boolean }).remoteExecuted)).toBeUndefined();

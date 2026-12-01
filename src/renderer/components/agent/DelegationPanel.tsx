@@ -9,17 +9,22 @@ export function UnmountedAutopilotTasks({ project }: { project: { id: string; ta
   const { parents } = useDelegations();
   return <>{parents.filter(p => p.parent.projectId === project.id && !project.tabs.some(tab =>
     tab.type === 'agent' && tab.id === p.parentTabId && tab.sessionId === p.parent.agentViewId,
-  )).map(owner => <AutopilotPanel key={owner.parent.agentViewId} owner={owner} compact />)}</>;
+  )).map(owner => <AutopilotPanel key={JSON.stringify([owner.parent.projectId, owner.parent.agentViewId])} owner={owner} compact />)}</>;
 }
 
-export function DelegationPanel({ tabId, projectId, sessionId }: { tabId: string; projectId: string; sessionId: string }) {
-  const { entries, parents, busy, error, endedNotices } = useDelegations();
+export function AgentAutopilot({ tabId, projectId, sessionId }: { tabId: string; projectId: string; sessionId: string }) {
+  const { parents } = useDelegations();
   const owner = parents.find(p => p.parentTabId === tabId && sameAgentView(p.parent, { projectId, agentViewId: sessionId }));
+  if (!owner) return null;
+  return <AutopilotPanel key={JSON.stringify([owner.parent.projectId, owner.parent.agentViewId])} owner={owner} compact={!owner.parentAvailable} />;
+}
+
+export function DelegationPanel({ tabId }: { tabId: string }) {
+  const { entries, busy, error, endedNotices } = useDelegations();
   const relevant = entries.filter(e => !e.autopilot?.ended && (e.spike.tabId === tabId || (!e.autopilot && e.main.tabId === tabId)));
   const notice = endedNotices[tabId];
-  if (!owner && !relevant.length && !error && !notice) return null;
+  if (!relevant.length && !error && !notice) return null;
   return <div className="delegation-panel" data-testid="delegation-panel">
-    {owner && <AutopilotPanel key={owner.parent.agentViewId} owner={owner} compact={!owner.parentAvailable} />}
     {notice && <div className="delegation-error" role="status">
       <span>The other View closed or the delegation ended. This does not stop this Agent.</span>
       <button className="delegation-button" aria-label="Dismiss delegation ended notice" onClick={() => dismissDelegationEnded(tabId, notice)}>Dismiss</button>

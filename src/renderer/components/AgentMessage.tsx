@@ -7,6 +7,7 @@ import { AGENT_EXIT_INTERRUPTED_LABEL } from '@shared/app-exit';
 import { MCP_TOOL_CARD_LABEL } from '@shared/mcp';
 import { AgentDisplayContext } from './agent/AgentDisplayContext';
 import { AgentInputSourceHeader } from './agent/AgentInputSourceHeader';
+import { CopyIcon } from './CopyIcon';
 import { renderMarkdown } from '../utils/markdown';
 import { alignLineDiff, type DiffRow } from '../utils/line-diff';
 import type { AgentDisplayMode, AgentDisplayKey, AgentFile, FoldBase } from '@shared/types';
@@ -118,7 +119,7 @@ function FoldHeader({ label, subtitle, isExpanded, onToggle, summary }: FoldHead
   );
 }
 
-function CopyButton({ target, onCopy }: { target: 'details' | 'output' | 'code' | 'code block'; onCopy: () => Promise<boolean> }) {
+function CopyButton({ target, onCopy }: { target: 'details' | 'output' | 'code block'; onCopy: () => Promise<boolean> }) {
   const [copied, setCopied] = useState(false);
   const resetTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(resetTimer.current), []);
@@ -131,12 +132,7 @@ function CopyButton({ target, onCopy }: { target: 'details' | 'output' | 'code' 
   const label = `Copy ${target}`;
   return <button type="button" className="fold-copy-button" aria-label={label} title={copied ? 'Copied' : label}
     data-copied={copied} onClick={() => void handleCopy()}>
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-      {copied ? <path d="m5 12 4 4L19 6" /> : <>
-      <rect x="8" y="8" width="12" height="13" rx="2" />
-      <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
-      </>}
-    </svg>
+    <CopyIcon copied={copied} />
   </button>;
 }
 
@@ -317,7 +313,7 @@ function McpToolMarkdown({ content }: { content: string }) {
 
 function MessageMarkdown({ content, streaming }: { content: string; streaming?: boolean }) {
   const root = useRef<HTMLDivElement>(null);
-  const [targets, setTargets] = useState<Array<{ wrapper: HTMLElement; code: HTMLElement; block: boolean }>>([]);
+  const [targets, setTargets] = useState<Array<{ wrapper: HTMLElement; code: HTMLElement }>>([]);
   const [failed, setFailed] = useState(false);
   const body = useMemo(() => <div ref={root} className="agent-msg-content agent-markdown"
     dangerouslySetInnerHTML={{ __html: renderMarkdown(content) }} />, [content]);
@@ -328,15 +324,14 @@ function MessageMarkdown({ content, streaming }: { content: string; streaming?: 
       return;
     }
     const next: typeof targets = [];
-    for (const code of root.current.querySelectorAll('code')) {
+    for (const code of root.current.querySelectorAll<HTMLElement>('pre > code')) {
       if (code.closest('a, button, code code')) continue;
-      const pre = code.parentElement?.tagName === 'PRE' ? code.parentElement : null;
-      const element = pre ?? code;
-      const wrapper = document.createElement(pre ? 'div' : 'span');
-      wrapper.className = pre ? 'reply-block-copy' : 'reply-inline-copy';
-      element.replaceWith(wrapper);
-      wrapper.append(element);
-      next.push({ wrapper, code, block: !!pre });
+      const pre = code.parentElement!;
+      const wrapper = document.createElement('div');
+      wrapper.className = 'reply-block-copy';
+      pre.replaceWith(wrapper);
+      wrapper.append(pre);
+      next.push({ wrapper, code });
     }
     setTargets(next);
     return () => {
@@ -344,8 +339,8 @@ function MessageMarkdown({ content, streaming }: { content: string; streaming?: 
     };
   }, [content, streaming]);
 
-  return <>{body}{targets.map(({ wrapper, code, block }, index) => createPortal(
-    <CopyButton target={block ? 'code block' : 'code'} onCopy={async () => {
+  return <>{body}{targets.map(({ wrapper, code }, index) => createPortal(
+    <CopyButton target="code block" onCopy={async () => {
       try {
         await navigator.clipboard.writeText(code.textContent ?? '');
         setFailed(false);

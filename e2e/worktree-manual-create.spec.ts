@@ -402,9 +402,8 @@ test.describe('user-initiated worktree create', () => {
         const merge = details.getByRole('checkbox', { name: 'Fast-forward merge' });
         await merge.press('Space');
         await expect(merge).toBeChecked();
-        for (const name of ['Task goal', 'Target branch']) {
-          await expect.soft(details.getByRole('textbox', { name })).toHaveCSS('border-radius', '4px', { timeout: 1000 });
-        }
+        await expect.soft(details.getByRole('textbox', { name: 'Task goal' })).toHaveCSS('border-radius', '4px');
+        await expect.soft(details.getByRole('combobox', { name: 'Target branch' })).toHaveCSS('border-radius', '4px');
         await expect.soft(merge).not.toHaveCSS('accent-color', 'auto', { timeout: 1000 });
       } else {
         await expect.soft(details.getByRole('textbox', { name: 'Startup message' })).toHaveCSS('border-radius', '4px', { timeout: 1000 });
@@ -430,7 +429,7 @@ test.describe('user-initiated worktree create', () => {
     await page.setViewportSize({ width: 400, height: 400 });
 
     for (const option of [
-      { title: 'Autopilot task and permissions', field: 'Target branch', reason: 'Enter the authorized target branch.' },
+      { title: 'Autopilot task and permissions', field: 'Target branch', reason: 'Confirm a local target branch for Autopilot.' },
       { title: 'Agent startup message', field: 'Startup message', reason: 'Enter a startup message or turn off automatic sending.' },
     ]) {
       const summary = dialog.locator('summary', { hasText: option.title });
@@ -438,9 +437,12 @@ test.describe('user-initiated worktree create', () => {
       if (option.field === 'Target branch') {
         await dialog.getByRole('checkbox', { name: 'Fast-forward merge' }).check();
       }
-      const field = dialog.getByRole('textbox', { name: option.field, exact: true });
+      const targetBranch = option.field === 'Target branch';
+      const field = dialog.getByRole(targetBranch ? 'combobox' : 'textbox', { name: option.field, exact: true });
+      if (targetBranch) await expect(field).toHaveValue(BASE_BRANCH);
       const previous = await field.inputValue();
-      await field.fill(' ');
+      if (targetBranch) await field.selectOption('');
+      else await field.fill(' ');
       await summary.press('Space');
       await expect(summary.locator('..')).not.toHaveAttribute('open');
       await expect(create).toBeDisabled();
@@ -456,7 +458,8 @@ test.describe('user-initiated worktree create', () => {
       await page.keyboard.press('Enter');
       await expect(summary).toBeFocused();
       await expect(field).toBeVisible();
-      await field.fill(previous || 'main');
+      if (targetBranch) await field.selectOption(previous);
+      else await field.fill(previous);
       await expect(create).toBeEnabled();
     }
   });
@@ -741,6 +744,109 @@ test.describe('user-initiated worktree create', () => {
     });
   }
 
+  test('shares local target branches per editor and preserves the authorized selection across refreshes', async () => {
+    execFileSync('git', ['branch', 'integration'], { cwd: repo });
+    execFileSync('git', ['branch', 'release'], { cwd: repo });
+    const probe = await app.evaluateHandle(({ ipcMain }, channel) => {
+      const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...args: unknown[]) => unknown> })._invokeHandlers;
+      const branchList = handlers.get(channel)!;
+      const state = {
+        calls: [] as unknown[],
+        mode: 'live',
+        release: undefined as (() => void) | undefined,
+      };
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, async (event, payload) => {
+        state.calls.push(payload);
+        if (state.mode === 'failed') throw new Error('Branch lookup rejected');
+        if (state.mode === 'empty') return [];
+        const branches = await branchList(event, payload);
+        if (state.mode === 'delayed') await new Promise<void>(resolve => { state.release = resolve; });
+        return branches;
+      });
+      return state;
+    }, IPC.GIT_BRANCH_LIST);
+    const calls = () => probe.evaluate(state => state.calls);
+    const mode = (mode: string) => probe.evaluate((state, mode) => { state.mode = mode; }, mode);
+
+    await openAgentTab(page);
+    await sendAgentPrompt(page, `worktree_create:feature/target-picker demo.md ${CLAUDE_PROVIDER}`);
+    const dialog = page.locator(NEW_WORKTREE_DIALOG);
+    await dialog.locator('summary', { hasText: 'Autopilot task and permissions' }).click();
+    const target = dialog.getByRole('combobox', { name: 'Target branch' });
+    await dialog.getByLabel('Fast-forward merge').check();
+    await expect(target).toHaveValue(BASE_BRANCH);
+    await target.selectOption('integration');
+    await dialog.getByLabel('Remove integrated worktrees').check();
+    await expect(target).toHaveValue('integration');
+    await dialog.getByLabel('Fast-forward merge').uncheck();
+    await dialog.getByLabel('Remove integrated worktrees').uncheck();
+    await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    const panel = page.locator('.autopilot-panel:visible');
+    const gear = panel.getByRole('button', { name: 'Autopilot permissions' });
+    const editor = panel.locator('.autopilot-editor');
+    const select = editor.getByRole('combobox', { name: 'Target branch' });
+    const merge = editor.getByLabel('Fast-forward merge');
+    const cleanup = editor.getByLabel('Remove integrated worktrees');
+    const save = editor.getByRole('button', { name: 'Save permissions' });
+    const retry = editor.getByRole('button', { name: 'Retry branches' });
+    const cancel = editor.getByRole('button', { name: 'Cancel' });
+
+    await gear.click();
+    await expect(select).toBeHidden();
+    await expect(save).toBeEnabled();
+    expect(await calls()).toEqual([{ connection: { type: 'local' }, cwd: repo }]);
+    execFileSync('git', ['switch', 'release'], { cwd: repo });
+    await merge.check();
+    await expect(save).toBeEnabled();
+    await expect(select).toHaveValue('integration');
+    await cleanup.check();
+    await merge.uncheck();
+    await cleanup.uncheck();
+    await merge.check();
+    await expect(select).toHaveValue('integration');
+    expect(await calls()).toHaveLength(2);
+    await save.click();
+    await expect(editor).toBeHidden();
+
+    await mode('delayed');
+    await gear.click();
+    await expect(editor.getByText('Loading local branches…')).toBeVisible();
+    await expect(save).toBeDisabled();
+    await expect.poll(() => probe.evaluate(state => !!state.release)).toBe(true);
+    await cancel.click();
+    execFileSync('git', ['branch', '-D', 'integration'], { cwd: repo });
+    await mode('failed');
+    await gear.click();
+    await expect(editor.getByText(/Branch lookup rejected/)).toBeVisible();
+    await expect(select).toHaveValue('integration');
+    await probe.evaluate(state => state.release!());
+    await mode('empty');
+    await retry.click();
+    await expect(editor.getByText('No local branches available.')).toBeVisible();
+    await expect(save).toBeDisabled();
+    await mode('live');
+    await retry.click();
+    await expect(editor.getByText(/"integration" is no longer available/)).toBeVisible();
+    await expect(select).toHaveValue('integration');
+    await expect(save).toBeDisabled();
+    await select.selectOption('release');
+    await expect(save).toBeEnabled();
+    await save.click();
+    await expect(editor).toBeHidden();
+    await expect(panel.locator('.autopilot-facts')).toContainText('Fast-forward merge release');
+
+    await mode('failed');
+    await gear.click();
+    await expect(editor.getByText(/Branch lookup rejected/)).toBeVisible();
+    await merge.uncheck();
+    await save.click();
+    await expect(editor).toBeHidden();
+    expect(await calls()).toEqual(Array.from({ length: 7 }, () => ({ connection: { type: 'local' }, cwd: repo })));
+    await probe.dispose();
+  });
+
   test('parent panel lays out permissions and expanded worker details at wide and narrow widths', async ({}, testInfo) => {
     await page.setViewportSize({ width: 1240, height: 900 });
     await openAgentTab(page);
@@ -773,7 +879,13 @@ test.describe('user-initiated worktree create', () => {
     expect(cleanup.x).toBe(attach.x);
     expect(cleanup.y).toBeGreaterThan(attach.y);
     await editor.getByLabel('Fast-forward merge').check();
-    await expect(editor.getByLabel('Target branch')).toBeVisible();
+    const target = editor.getByRole('combobox', { name: 'Target branch' });
+    await expect(target).toHaveValue(BASE_BRANCH);
+    await expect(target).toBeEnabled();
+    await target.selectOption('');
+    await expect(editor.getByRole('button', { name: 'Save permissions' })).toBeDisabled();
+    await target.selectOption(BASE_BRANCH);
+    await expect(editor.getByRole('button', { name: 'Save permissions' })).toBeEnabled();
     const branch = toggle.locator('strong');
     const aligned = async () => expect(Math.abs((await progress.boundingBox())!.x - (await branch.boundingBox())!.x)).toBeLessThan(1);
     await aligned();
@@ -787,10 +899,10 @@ test.describe('user-initiated worktree create', () => {
       const permissions = (await gear.boundingBox())!;
       const workers = (await count.boundingBox())!;
       const toolbar = (await header.boundingBox())!;
-      expect(permissions.x + permissions.width).toBeLessThan(action.x);
-      expect(action.x + action.width).toBeLessThan(workers.x);
+      expect(workers.x + workers.width).toBeLessThan(action.x);
+      expect(action.x + action.width).toBeLessThan(permissions.x);
       expect(action.y).toBe(permissions.y);
-      expect(toolbar.x + toolbar.width - workers.x - workers.width).toBeCloseTo(5);
+      expect(toolbar.x + toolbar.width - permissions.x - permissions.width).toBeCloseTo(5);
       return action;
     };
     const position = await layout();
@@ -803,15 +915,15 @@ test.describe('user-initiated worktree create', () => {
     await header.getByText('Autopilot', { exact: true }).hover();
     await expect(header.getByRole('tooltip', { name: 'Pause reports' })).toBeHidden();
     await gear.focus();
-    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
     await expect(pause).toBeFocused();
     await expect(header.getByRole('tooltip', { name: 'Pause reports' })).toBeVisible();
     await page.keyboard.press('Space');
     await expect(resume).toBeFocused();
     await expect(header.getByRole('tooltip', { name: 'Resume reports' })).toBeVisible();
-    await expect(header.locator('.autopilot-heading')).toContainText('AutopilotReports paused');
+    await expect(header.locator('.autopilot-heading')).toContainText('Reports paused');
     expect(await layout()).toEqual(position);
-    await panel.screenshot({ path: testInfo.outputPath('wide-panel.png') });
+    await page.screenshot({ path: testInfo.outputPath('wide-panel.png') });
     await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     const settings = page.locator('.settings-panel');
@@ -831,12 +943,20 @@ test.describe('user-initiated worktree create', () => {
     expect(await panel.locator('.autopilot-worker-title').evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
     await expect(panel.getByRole('button', { name: 'Intervene', exact: true })).toBeInViewport();
     await expect(panel.getByRole('button', { name: 'Stop delegation for ' + branchName })).toBeInViewport();
-    await panel.screenshot({ path: testInfo.outputPath('narrow-panel.png') });
+    await page.screenshot({ path: testInfo.outputPath('narrow-panel.png') });
+    await page.setViewportSize({ width: Math.ceil(chromeWidth + 350), height: 480 });
+    const view = page.locator('.agent-view:visible');
+    expect((await panel.boundingBox())!.height).toBeLessThanOrEqual((await view.boundingBox())!.height * .42 + 1);
+    expect(await panel.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+    await expect(editor.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+    await editor.getByRole('button', { name: 'Cancel' }).scrollIntoViewIfNeeded();
+    await expect(editor.getByRole('button', { name: 'Cancel' })).toBeInViewport();
+    await page.setViewportSize({ width: Math.ceil(chromeWidth + 350), height: 900 });
     await resume.hover();
     await expect(header.getByRole('tooltip', { name: 'Resume reports' })).toBeVisible();
     await header.getByText('Autopilot', { exact: true }).hover();
     await gear.focus();
-    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
     await expect(resume).toBeFocused();
     await expect(header.getByRole('tooltip', { name: 'Resume reports' })).toBeVisible();
     await page.keyboard.press('Enter');
@@ -845,7 +965,7 @@ test.describe('user-initiated worktree create', () => {
     expect(await layout()).toEqual(narrowPosition);
   });
 
-  test('parent Autopilot toolbar tooltips stay readable beside the composer with zero workers', async ({}, testInfo) => {
+  test('parent Autopilot toolbar stays compact and accessible with zero workers', async ({}, testInfo) => {
     await openAgentTab(page);
     await sendAgentPrompt(page, `worktree_create:feature/toolbar-tooltips demo.md ${CLAUDE_PROVIDER}`);
     const createDialog = page.locator(NEW_WORKTREE_DIALOG);
@@ -872,10 +992,15 @@ test.describe('user-initiated worktree create', () => {
     const headerBox = (await header.boundingBox())!;
     const panelBox = (await panel.boundingBox())!;
     const composerBox = (await composer.boundingBox())!;
-    expect(panelBox.height - headerBox.height).toBeCloseTo(2);
-    expect(composerBox.y - panelBox.y - panelBox.height).toBeCloseTo(5);
-    expect(panelBox.x - composerBox.x).toBeCloseTo(8);
-    expect(composerBox.x + composerBox.width - panelBox.x - panelBox.width).toBeCloseTo(8);
+    const messagesBox = (await page.locator('.agent-messages:visible').boundingBox())!;
+    const tabsBox = (await page.locator('.tab-bar:visible').boundingBox())!;
+    expect(panelBox.height - headerBox.height).toBeCloseTo(1);
+    expect(panelBox.y).toBeCloseTo(tabsBox.y + tabsBox.height);
+    expect(messagesBox.y).toBeCloseTo(panelBox.y + panelBox.height);
+    expect(composerBox.y).toBeGreaterThan(messagesBox.y);
+    expect(panelBox.x).toBeCloseTo(composerBox.x);
+    expect(panelBox.width).toBeCloseTo(composerBox.width);
+    await expect(header.getByRole('button', { name: 'Autopilot', exact: true })).toHaveCount(0);
 
     await gear.hover();
     await page.screenshot({ path: testInfo.outputPath('zero-workers-permissions-tooltip.png') });
@@ -887,6 +1012,7 @@ test.describe('user-initiated worktree create', () => {
     await textarea.click();
     await textarea.pressSequentially('composer draft');
     await expect(textarea).toHaveValue('composer draft');
+    await expect(textarea).toBeFocused();
     await expect(tooltip('Resume reports')).toBeHidden();
     await resume.hover();
     await expectReadableTooltip(tooltip('Resume reports'), 'Resume reports');
@@ -894,7 +1020,7 @@ test.describe('user-initiated worktree create', () => {
     await header.getByText('Autopilot', { exact: true }).hover();
     await gear.focus();
     await expectReadableTooltip(tooltip('Autopilot permissions'), 'Autopilot permissions');
-    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
     await expect(resume).toBeFocused();
     await expectReadableTooltip(tooltip('Resume reports'), 'Resume reports');
     await page.keyboard.press('Enter');
@@ -908,6 +1034,7 @@ test.describe('user-initiated worktree create', () => {
     await attach.setChecked(!initiallyChecked);
     await editor.getByRole('button', { name: 'Save permissions' }).click();
     await expect(editor).toBeHidden();
+    await expect(gear).toBeFocused();
     await gear.click();
     await expect(attach).toBeChecked({ checked: !initiallyChecked });
     await editor.getByRole('button', { name: 'Cancel' }).click();
@@ -1041,6 +1168,17 @@ test.describe('user-initiated worktree create', () => {
       await expect(page.locator('.agent-messages:visible')).toContainText(expected, { timeout: 20_000 });
     };
     await call('create', { branch: 'feature/second', content: 'Implement second fix', model: FAKE_WORKTREE_MODEL.PRO, effort: 'max' }, 'apptool autopilot.create {"ok":true');
+    await expect(panel.locator('.autopilot-toolbar')).toContainText('2 workers');
+    await expect(panel.locator('.autopilot-worker:visible')).toHaveCount(2);
+    const workersToggle = panel.getByRole('button', { name: 'Autopilot', exact: true });
+    await workersToggle.click();
+    await expect(panel.locator('.autopilot-worker:visible')).toHaveCount(0);
+    await panel.getByRole('button', { name: 'Autopilot permissions' }).click();
+    await expect(panel.locator('.autopilot-editor')).toBeVisible();
+    await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(workersToggle).toHaveAttribute('aria-expanded', 'false');
+    await workersToggle.click();
+    await expect(panel.locator('.autopilot-worker:visible')).toHaveCount(2);
     const child = (await page.evaluate(async () => (await window.shelfApi.autopilot.current()).tasks))[0].workers.find(w => w.label.includes('second'))!;
     expect(child).toBeTruthy();
     expect(await page.evaluate(async id => Object.values((await window.shelfApi.project.getAll()).find(p => p.id === id)!.agentViews)[0].prefs,
@@ -1537,10 +1675,11 @@ test.describe('user-initiated worktree create', () => {
     const gear = panel.getByRole('button', { name: 'Autopilot permissions' });
     await expect(gear).toHaveCount(1);
     await expect(a.locator('.autopilot-worker-toggle')).toHaveAttribute('aria-expanded', 'false');
-    const countBounds = (await panel.getByText('2 workers', { exact: true }).boundingBox())!;
+    const gearBounds = (await gear.boundingBox())!;
     const stopBounds = (await a.getByRole('button', { name: 'Stop delegation for feature/pilot-a' }).boundingBox())!;
-    expect(countBounds.x + countBounds.width).toBeCloseTo(stopBounds.x + stopBounds.width);
-    await expect(panel).toHaveCSS('border-top-width', '1px');
+    expect(gearBounds.x + gearBounds.width).toBeCloseTo(stopBounds.x + stopBounds.width);
+    await expect(panel).toHaveCSS('border-top-width', '0px');
+    await expect(panel).toHaveCSS('border-bottom-width', '1px');
     await expect(a).toHaveCSS('border-top-width', '0px');
     const heading = panel.locator('.autopilot-heading strong');
     const toggle = a.locator('.autopilot-worker-toggle');
@@ -1571,23 +1710,22 @@ test.describe('user-initiated worktree create', () => {
     await b.locator('.autopilot-worker-toggle').click();
     await expect(a).toContainText('Ready for review: demo.md');
     await expect(b).toContainText('Ready for review: next.md');
-    await panel.screenshot({ path: testInfo.outputPath('wide-reports.png') });
+    await page.screenshot({ path: testInfo.outputPath('wide-reports.png') });
     const windowOutsidePanel = 1240 - (await panel.boundingBox())!.width;
     await page.setViewportSize({ width: Math.ceil(windowOutsidePanel + 300), height: 700 });
     const reportAction = b.getByRole('button', { name: 'Send this report' });
     await expect(reportAction).toBeInViewport();
     expect(await a.locator('.autopilot-worker-title').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-    await panel.screenshot({ path: testInfo.outputPath('narrow-reports.png') });
+    await page.screenshot({ path: testInfo.outputPath('narrow-reports.png') });
     await page.setViewportSize({ width: Math.ceil(windowOutsidePanel + 300), height: 460 });
     await reportAction.scrollIntoViewIfNeeded();
     await expect(reportAction).toBeInViewport();
     const composer = page.locator('.agent-view:visible .agent-input-area');
     await expect(composer.locator('.agent-textarea')).toBeInViewport();
-    const bottom = page.locator('.agent-view:visible .agent-bottom-panels');
     const view = page.locator('.agent-view:visible');
-    expect((await bottom.boundingBox())!.height).toBeLessThanOrEqual((await view.boundingBox())!.height / 2 + 1);
-    expect(await bottom.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+    expect((await panel.boundingBox())!.height).toBeLessThanOrEqual((await view.boundingBox())!.height * .42 + 1);
+    expect(await panel.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
     await reportAction.click();
     await expect(b.getByRole('button', { name: 'Send this report' })).toHaveCount(0);
     await expect(b.locator('.autopilot-worker-toggle')).toHaveCount(0);

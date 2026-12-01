@@ -4,6 +4,7 @@ import { IPC } from '../src/shared/ipc-channels';
 import { WEB_SESSION_PARTITION } from '../src/shared/web-session';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 // These cases own no home-directory fixture and can run beside other checkouts.
 test.use({ homeProjectDirectories: false });
@@ -113,6 +114,7 @@ test('local document tabs from Notes render interactive HTML and Markdown in the
   fs.unlinkSync(path.join(cwd, 'intro.md'));
   await open.click();
   await expect(preview.getByRole('alert')).toContainText('ENOENT');
+  await expect(open).toBeFocused();
   await expect(preview.locator('.link-preview-content')).toContainText('# Introduction');
   fs.writeFileSync(path.join(cwd, 'intro.md'), '# Reopened');
   await open.click();
@@ -149,7 +151,7 @@ test('PM replies without an active project show a copyable missing-destination e
   const preview = page.getByRole('dialog', { name: 'Link preview' });
   await expect(preview).toContainText('A destination project is required');
   await expect(preview.locator('.link-preview-original')).toHaveText('https://example.invalid/pm?original=%2f');
-  await preview.getByRole('button', { name: 'Copy', exact: true }).click();
+  await preview.getByRole('button', { name: 'Copy link', exact: true }).click();
   await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe('https://example.invalid/pm?original=%2f');
   expect(await page.evaluate(() => window.shelfApi.project.getAll())).toEqual([]);
   await expect(page.locator('.external-url-intent-overlay')).toHaveCount(0);
@@ -207,7 +209,7 @@ test('Skills Preview without an active project shows a copyable missing-destinat
   const preview = page.getByRole('dialog', { name: 'Link preview' });
   await expect(preview).toContainText('A destination project is required');
   await expect(preview.locator('.link-preview-original')).toHaveText('https://example.invalid/skill?original=%2f');
-  await preview.getByRole('button', { name: 'Copy', exact: true }).click();
+  await preview.getByRole('button', { name: 'Copy link', exact: true }).click();
   await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe('https://example.invalid/skill?original=%2f');
   expect(await page.evaluate(() => window.shelfApi.project.getAll())).toEqual([]);
   await expect(page.locator('.external-url-intent-overlay')).toHaveCount(0);
@@ -301,7 +303,7 @@ test('mailto is copy-only and explicit external mailto retains the decision gate
   await expect(preview).toContainText('Shelf cannot preview email links');
   await expect(preview.locator('.link-preview-original')).toHaveText(url);
   await expect(preview.getByRole('button')).toHaveCount(2);
-  const copy = preview.getByRole('button', { name: 'Copy', exact: true });
+  const copy = preview.getByRole('button', { name: 'Copy link', exact: true });
   const close = preview.getByRole('button', { name: 'Close', exact: true });
   await expect(close).toBeFocused();
   await page.evaluate(() => {
@@ -313,6 +315,7 @@ test('mailto is copy-only and explicit external mailto retains the decision gate
   });
   await copy.click();
   await expect(preview.getByRole('alert')).toHaveText('Could not copy link');
+  await expect(copy).toBeFocused();
   await copy.click();
   await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(url);
   await expect(preview.getByRole('status')).toHaveText('Link copied');
@@ -326,7 +329,7 @@ test('mailto is copy-only and explicit external mailto retains the decision gate
   expect(page.url()).toBe(rendererUrl);
 });
 
-test('project links preview inert text and open web tabs without external fallback', async ({ shelfApp: { app, page, userDataDir } }) => {
+test('project links preview inert text and open web tabs without external fallback', async ({ shelfApp: { app, page, userDataDir } }, testInfo) => {
   const cwd = path.join(userDataDir, 'project');
   fs.mkdirSync(cwd);
   fs.writeFileSync(path.join(cwd, 'source.html'), '<script>window.previewExecuted=true</script>\nsecond line');
@@ -351,10 +354,61 @@ test('project links preview inert text and open web tabs without external fallba
   }, { id: project.id, attrs: LINK_OPEN });
   await page.locator('#project-file').click();
   const preview = page.getByRole('dialog', { name: 'Link preview' });
+  await expect(preview.getByRole('heading')).toHaveText('source.html');
+  const close = preview.getByRole('button', { name: 'Close' });
+  await expect(close).toBeFocused();
+  const copy = preview.getByRole('button', { name: 'Copy link' });
+  await expect(copy).toHaveText('./source.html#L2');
+  await expect(copy).toHaveAttribute('title', 'Copy link');
+  for (const gesture of ['text', 'icon', 'Enter', 'Space']) {
+    await app.evaluate(({ clipboard }) => clipboard.writeText('clipboard sentinel'));
+    if (gesture === 'text') await copy.locator('span').click();
+    else if (gesture === 'icon') await copy.locator('svg').click();
+    else await copy.press(gesture);
+    await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe('./source.html#L2');
+    await expect(preview.getByRole('status')).toHaveText('Link copied');
+  }
   await expect(preview.locator('.link-preview-content')).toContainText('<script>window.previewExecuted=true</script>');
   await expect(preview.locator('.link-preview-selected')).toContainText('second line');
   expect(await page.evaluate(() => (window as unknown as { previewExecuted?: boolean }).previewExecuted)).toBeUndefined();
-  await preview.getByRole('button', { name: 'Close' }).click();
+  await page.keyboard.press('Escape');
+  await expect(preview).toHaveCount(0);
+  const link = page.locator('#project-file');
+  await link.evaluate(a => a.setAttribute('href', 'source.html'));
+  await link.click();
+  await expect(preview.getByText('source.html', { exact: true })).toHaveCount(1);
+  await expect(copy).toHaveText('source.html');
+  await close.click();
+
+  const directory = 'long-preview-directory-'.repeat(6);
+  fs.mkdirSync(path.join(cwd, directory));
+  fs.copyFileSync(path.join(cwd, 'source.html'), path.join(cwd, directory, 'source.html'));
+  const longUrl = `${pathToFileURL(path.join(cwd, directory, 'source.html')).href}#L2`;
+  await link.evaluate((a, href) => a.setAttribute('href', href), longUrl);
+  await link.click();
+  await expect(preview.getByRole('heading')).toHaveText('source.html');
+  await expect(copy).toHaveText(longUrl);
+  const windowHandle = await app.browserWindow(page);
+  for (const requested of [1000, 320]) {
+    const width = await windowHandle.evaluate((win, requested) => {
+      win.setContentSize(requested, 700);
+      return win.getContentSize()[0];
+    }, requested);
+    await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width);
+    await expect.poll(() => copy.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await expect(close).toBeFocused();
+    await expect(preview.getByRole('button', { name: 'Open in Web tab' })).toBeInViewport();
+    const screenshot = testInfo.outputPath(`link-preview-${requested === 1000 ? 'wide' : 'narrow'}-${width}px.png`);
+    await page.screenshot({ path: screenshot });
+    await testInfo.attach(path.basename(screenshot), { path: screenshot, contentType: 'image/png' });
+  }
+  await copy.press('Space');
+  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(longUrl);
+  await expect(preview.getByRole('status')).toBeInViewport();
+  await expect(copy).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(preview).toHaveCount(0);
+  await windowHandle.evaluate(win => win.setContentSize(1000, 700));
   await page.locator('#project-web').click();
   await expect(page.locator('.web-tab:visible .web-tab-address')).toHaveValue('https://example.invalid/');
   await expect(page.locator('.external-url-intent-overlay')).toHaveCount(0);

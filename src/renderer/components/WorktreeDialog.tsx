@@ -1,6 +1,7 @@
 import { AutopilotGrants } from './agent/AutopilotGrants';
+import { autopilotTargetIssue, readAutopilotBranches, type AutopilotBranches } from './agent/autopilot-branches';
 import { isAgentSendBlockedByConnection } from '../agent-connection-recovery';
-import { developmentGrants, grantsSchema, WORKTREE_STARTUP_MESSAGE } from '@shared/autopilot';
+import { developmentGrants, WORKTREE_STARTUP_MESSAGE } from '@shared/autopilot';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '@shared/agent-input';
 import { useStore, getProjectById, projectDisplayLabel } from '../store';
@@ -87,7 +88,8 @@ export function WorktreeDialog() {
   const [selectedNotes, setSelectedNotes] = useState<Set<string>>(() => new Set());
   const [parentViewId, setParentViewId] = useState<string>();
   const [autopilot, setAutopilot] = useState(false);
-  const [baseBranch, setBaseBranch] = useState<string | null>(null);
+  const [lookup, setLookup] = useState<AutopilotBranches>({ status: 'loading' });
+  const baseBranch = lookup.status === 'ready' ? lookup.branches.find(branch => branch.current)?.name : undefined;
   const [startupAgentProvider, setStartupAgentProvider] = useState<AgentProvider | ''>('');
   const [startupTerminal, setStartupTerminal] = useState(true);
   const [preferredSourceSessionId, setPreferredSourceSessionId] = useState<string>();
@@ -99,7 +101,7 @@ export function WorktreeDialog() {
   const owner = useDelegations().parents.find(p => p.parent.projectId === projectId && p.parent.agentViewId === parentViewId);
   const startupApplies = !!startupAgentProvider && selectedNotes.size > 0;
   const invalidMessage = startupApplies && sendStartup && !startupText.trim();
-  const invalidGrants = useHandoff && !owner && !grantsSchema.safeParse(grants).success;
+  const invalidGrants = useHandoff && !owner && !!autopilotTargetIssue(grants, lookup);
   const sources = Object.entries(project?.agentViews ?? {}).filter(([, view]) => view.provider === startupAgentProvider);
   const sourcePrefs = useHandoff && startupAgentProvider ? settings.workerDefaults?.[startupAgentProvider] : sourceAgentSessionId ? project?.agentViews[sourceAgentSessionId]?.prefs : undefined;
   const draftModel = prefsDraft.model === undefined ? sourcePrefs?.model : prefsDraft.model;
@@ -114,6 +116,17 @@ export function WorktreeDialog() {
   const startupMessageRef = useRef<HTMLDetailsElement>(null);
   const createInFlight = useRef(false);
   const requestGenerationRef = useRef(0);
+
+  const loadBranches = useCallback(async (project: Project, generation: number) => {
+    setLookup({ status: 'loading' });
+    const result = await readAutopilotBranches(project);
+    if (requestGenerationRef.current !== generation) return;
+    setLookup(result);
+    if (result.status === 'ready') {
+      const target = result.branches.find(branch => branch.current)?.name;
+      if (target) setGrants(current => current.target ? current : { ...current, target });
+    }
+  }, []);
 
   useEffect(() => {
     const off = on(Events.CREATE_WORKTREE, (targetProjectId: string, prefill?: WorktreeCreatePrefill) => {
@@ -135,7 +148,7 @@ export function WorktreeDialog() {
       setFeatureNoteDir(null);
       setNoteListError(null);
       setSelectedNotes(new Set());
-      setBaseBranch(null);
+      setLookup({ status: 'loading' });
       setStartupAgentProvider(prefill?.agent ?? '');
       setStartupTerminal(true);
       setPrefsDraft({});
@@ -153,16 +166,7 @@ export function WorktreeDialog() {
       if (proj) {
         const configuredDir = proj.featureNoteDir;
         setFeatureNoteDir(configuredDir ?? null);
-        window.shelfApi.git.branchList(proj.connection, proj.cwd)
-          .then((branches) => {
-            if (requestGenerationRef.current !== requestGeneration) return;
-            const target = branches.find(branch => branch.current)?.name ?? '';
-            setBaseBranch(target || null);
-            setGrants(current => current.target ? current : { ...current, target });
-          })
-          .catch(() => {
-            if (requestGenerationRef.current === requestGeneration) setBaseBranch(null);
-          });
+        void loadBranches(proj, requestGeneration);
         if (configuredDir) {
           window.shelfApi.git
             .listFeatureNotes(proj.connection, proj.cwd, configuredDir)
@@ -188,7 +192,7 @@ export function WorktreeDialog() {
       }
     });
     return () => { off(); };
-  }, [projects, defaultMessage, settings.worktreeStartupEnabled]);
+  }, [projects, defaultMessage, settings.worktreeStartupEnabled, loadBranches]);
 
   useEffect(() => {
     if (!open || creating) return;
@@ -595,7 +599,8 @@ export function WorktreeDialog() {
           </label>}
           {useHandoff && <details ref={permissionsRef}><summary>Autopilot task and permissions</summary>
             <label>Task goal<input className="settings-input settings-input-wide" value={taskGoal} placeholder={input} disabled={creating} onChange={e => setTaskGoal(e.target.value)} /></label>
-            {owner ? <p>This task uses the parent’s current Autopilot permissions.</p> : <AutopilotGrants value={grants} change={setGrants} disabled={creating} />}
+            {owner ? <p>This task uses the parent’s current Autopilot permissions.</p> : <AutopilotGrants value={grants} change={setGrants} disabled={creating} lookup={lookup}
+              retry={() => { if (project) void loadBranches(project, requestGenerationRef.current); }} />}
           </details>}
           <details ref={startupMessageRef}><summary>Agent startup message</summary>
             <fieldset disabled={!startupApplies || creating}>
@@ -630,7 +635,7 @@ export function WorktreeDialog() {
           <div className="worktree-validation">
             {invalidGrants && (
               <div>
-                <span role="alert">Enter the authorized target branch.</span>
+                <span role="alert">Confirm a local target branch for Autopilot.</span>
                 <button className="conn-btn conn-btn-cancel" onClick={() => reviewWorktreeOptions(permissionsRef.current)}>
                   Review Autopilot task and permissions
                 </button>

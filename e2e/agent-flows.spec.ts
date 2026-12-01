@@ -182,7 +182,7 @@ test.describe('agent flows via fake provider', () => {
       await expect.poll(() => output.evaluate(measure)).toEqual(wide);
     });
 
-    test('reply markdown copies individual inline and fenced code', async ({ shelfApp: { app, page } }) => {
+    test('reply Markdown keeps inline code selectable and copies a single-line fenced block by keyboard', async ({ shelfApp: { app, page } }) => {
       await setupProject(page);
       await app.evaluate(({ ipcMain }, channel) => {
         const original = (ipcMain as any)._invokeHandlers.get(channel);
@@ -193,33 +193,49 @@ test.describe('agent flows via fake provider', () => {
         });
       }, IPC.AGENT_INIT);
       await openAgentTab(page);
-      const body = '## Summary\n\n  - Preserve <tags> & indentation';
-      await app.evaluate(({ BrowserWindow }, { channel, body }) => {
-        BrowserWindow.getAllWindows()[0].webContents.send(channel, (globalThis as any).__replyCopyTab, {
-          type: 'reply', msgId: 'pr-copy', content: ['PR Title: `fix: A & B`.', '', '```markdown', body, '```'].join('\n'),
+      const body = '  - Preserve <tags> & indentation';
+      await app.evaluate(({ BrowserWindow }, { status, stream, body }) => {
+        const target = BrowserWindow.getAllWindows()[0].webContents;
+        const tabId = (globalThis as any).__replyCopyTab;
+        target.send(status, tabId, { state: 'streaming' });
+        target.send(stream, tabId, {
+          type: 'text', msgId: 'pr-copy', content: ['[PR Title](https://example.com): `fix: A & B`.', '', '```markdown', body, '```'].join('\n'),
         });
-      }, { channel: IPC.AGENT_MESSAGE, body });
-      const reply = page.locator('.agent-msg-reply').filter({ hasText: 'PR Title:' });
+      }, { status: IPC.AGENT_STATUS, stream: IPC.AGENT_STREAM, body });
+      const reply = page.locator('.agent-msg-reply').filter({ hasText: 'fix: A & B' });
+      await expect(reply.locator('.agent-cursor')).toBeVisible();
+      await expect(reply.locator('pre code')).toHaveText(body);
+      await expect(reply.locator('button')).toHaveCount(0);
+      await app.evaluate(({ BrowserWindow }, channel) => {
+        BrowserWindow.getAllWindows()[0].webContents.send(channel, (globalThis as any).__replyCopyTab, { state: 'idle' });
+      }, IPC.AGENT_STATUS);
+      await expect(reply.locator('.agent-cursor')).toHaveCount(0);
       const uiFamily = await page.locator('body').evaluate(el => getComputedStyle(el).fontFamily);
       const monoFamily = await page.evaluate(() =>
         getComputedStyle(document.documentElement).getPropertyValue('--font-mono').trim());
       await expect(reply.locator('p').first()).toHaveCSS('font-family', uiFamily);
       await expect(reply.locator('pre code')).toHaveCSS('font-family', monoFamily);
-      const inline = reply.getByRole('button', { name: 'Copy code', exact: true });
       const inlineCode = reply.locator('p code');
+      await inlineCode.hover();
+      await expect(reply.locator('p button')).toHaveCount(0);
+      await expect(inlineCode).toHaveCSS('font-family', monoFamily);
       expect(await inlineCode.evaluate(code => {
-        const trailingText = code.parentElement!.nextSibling!;
         const range = document.createRange();
-        range.selectNodeContents(trailingText);
+        range.selectNodeContents(code.nextSibling!);
         return range.getBoundingClientRect().left - code.getBoundingClientRect().right;
       })).toBeLessThan(1);
-      await inlineCode.hover();
-      await expect(inline).toHaveCSS('opacity', '1');
-      await inline.focus();
-      await inline.press('Enter');
-      await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe('fix: A & B');
-      await reply.locator('pre').hover();
-      await reply.getByRole('button', { name: 'Copy code block' }).click();
+      const box = (await inlineCode.boundingBox())!;
+      await page.mouse.move(box.x + 1, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2, { steps: 8 });
+      await page.mouse.up();
+      await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe('fix: A & B');
+      const copy = reply.getByRole('button', { name: 'Copy code block', exact: true });
+      await reply.getByRole('link', { name: 'PR Title' }).focus();
+      await page.keyboard.press('Tab');
+      await expect(copy).toBeFocused();
+      await expect(copy).toHaveCSS('opacity', '1');
+      await page.keyboard.press('Enter');
       await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(body + '\n');
     });
 

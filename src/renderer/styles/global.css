@@ -4219,42 +4219,16 @@ button.fold-header:focus-visible,
 
 .reply-block-copy .fold-copy-button {
   background: var(--surface);
-}
-
-.reply-inline-copy {
-  position: relative;
-}
-
-.reply-inline-copy .fold-copy-button {
-  top: 2px;
-  right: 0;
-  transform: translateY(-100%);
-  width: 22px;
-  height: 22px;
-  background: var(--surface);
-  z-index: 1;
-}
-
-.reply-inline-copy:not(:hover):not(:focus-within) .fold-copy-button {
-  pointer-events: none;
-}
-
-.reply-inline-copy .fold-copy-button,
-.reply-block-copy .fold-copy-button {
   opacity: 0;
 }
 
-.reply-inline-copy:hover > button,
 .reply-block-copy:hover > button,
-.reply-inline-copy:focus-within > button,
 .reply-block-copy:focus-within > button {
   opacity: 1;
 }
 
 @media (hover: none) {
-  .reply-inline-copy .fold-copy-button,
   .reply-block-copy .fold-copy-button { opacity: 1; }
-  .reply-inline-copy:not(:hover):not(:focus-within) .fold-copy-button { pointer-events: auto; }
 }
 
 .agent-markdown a {
@@ -6638,7 +6612,6 @@ button.agent-perm-option {
 }
 
 .delegation-panel { padding: 8px 12px; border-top: 1px solid var(--border); font-size: 12px; }
-.delegation-panel:has(.autopilot-panel) { padding: 0; border-top: 0; }
 .autopilot-panel {
   container-type: inline-size;
   --end-action-width: 32px;
@@ -6651,6 +6624,25 @@ button.agent-perm-option {
   color: var(--text);
   font-size: 12px;
 }
+.agent-view > .autopilot-panel {
+  flex: none;
+  max-height: 42%;
+  overflow: auto;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+}
+.agent-view > .autopilot-panel .autopilot-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-secondary);
+}
+.agent-view > .autopilot-panel .autopilot-tool [role=tooltip] {
+  top: anchor(bottom);
+  bottom: auto;
+}
 .autopilot-toolbar {
   display: flex;
   align-items: center;
@@ -6658,7 +6650,9 @@ button.agent-perm-option {
   min-height: 34px;
   padding: 3px var(--end-action-inset) 3px var(--heading-inset);
 }
-.autopilot-heading { display: flex; flex: none; align-items: baseline; flex-wrap: wrap; gap: 0 6px; }
+.autopilot-heading { display: flex; flex: none; align-items: center; flex-wrap: wrap; gap: 0 6px; }
+.autopilot-list-toggle { display: inline-flex; align-items: center; gap: 6px; border-radius: 4px; }
+.autopilot-list-toggle .autopilot-chevron { line-height: 1; }
 .autopilot-heading strong { color: var(--text); font-size: 13px; font-weight: 600; }
 .autopilot-toolbar > span, .autopilot-facts, .autopilot-report-count, .autopilot-worker-status { color: var(--text-muted); font-size: 11px; }
 .autopilot-facts { display: flex; min-width: 0; gap: 2px 12px; margin-left: 6px; }
@@ -6667,7 +6661,7 @@ button.agent-perm-option {
 .autopilot-tools { display: flex; flex: none; align-items: center; gap: 6px; margin-left: auto; white-space: nowrap; }
 .autopilot-tool { anchor-scope: --autopilot-tool; }
 .autopilot-tool > button { anchor-name: --autopilot-tool; }
-/* Viewport positioning keeps the tooltip outside the bottom panels' overflow clip (agent-ui#19). */
+/* Viewport positioning lets the tooltip cross the panel's scroll boundary (agent-ui#19). */
 .autopilot-tool [role=tooltip] {
   display: none;
   position: fixed;
@@ -6708,8 +6702,9 @@ button.agent-perm-option {
   text-align: left;
 }
 .autopilot-worker-heading:not(button) { padding-left: var(--branch-inset); }
-.autopilot-worker-toggle:focus-visible, .autopilot-row-action:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.autopilot-list-toggle:focus-visible, .autopilot-worker-toggle:focus-visible, .autopilot-row-action:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .autopilot-chevron { flex: 0 0 var(--chevron-width); font-size: 19px; text-align: center; color: var(--text-muted); }
+.autopilot-list-toggle[aria-expanded=true] .autopilot-chevron,
 .autopilot-worker-toggle[aria-expanded=true] .autopilot-chevron { transform: rotate(90deg); }
 .autopilot-worker-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .autopilot-worker-title strong { font: 650 13px var(--font-mono, ui-monospace, monospace); }
@@ -6759,7 +6754,8 @@ button.agent-perm-option {
   .autopilot-editor input[type=checkbox] { appearance: auto; }
   .autopilot-editor input[type=checkbox]::after { display: none; }
 }
-.autopilot-editor input:not([type=checkbox]) { min-width: 0; width: 14ch; padding: 3px 6px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 3px; font: inherit; }
+.autopilot-editor .autopilot-grant-target { min-width: 0; width: 14ch; padding: 3px 6px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 3px; font: inherit; }
+.autopilot-grant-status { overflow-wrap: anywhere; }
 .autopilot-editor-actions { display: flex; gap: 8px; margin-top: 7px; }
 .autopilot-editor-actions button[type=submit], .autopilot-report .delegation-button { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 42%, var(--border)); background: color-mix(in srgb, var(--accent) 8%, var(--bg-secondary)); }
 @container (width < 550px) {
@@ -6817,22 +6813,64 @@ button.agent-perm-option {
 .agent-slash-item[aria-disabled="true"] { opacity: 0.55; cursor: default; }
 .agent-command-error { font-size: 12px; color: var(--text-muted); padding: 4px 8px; }
 /* User-clicked links display inert text in an app-owned preview. */
-.link-preview-overlay {
-  position: fixed; inset: 0; z-index: 2000;
-  display: flex; align-items: center; justify-content: center;
-  background: rgba(0, 0, 0, 0.55);
-}
+.link-preview-overlay { z-index: 2000; }
 .link-preview-panel {
-  background: var(--bg-secondary); color: var(--text);
-  width: min(1000px, 90vw); max-height: 85vh; padding: 20px;
-  overflow: auto; border: 1px solid #666; border-radius: 8px;
+  width: 760px;
+  max-height: min(85vh, calc(100% - 24px));
 }
-.link-preview-panel h2 { font-size: 16px; overflow-wrap: anywhere; }
+.link-preview-title {
+  display: block;
+  flex-shrink: 0;
+  overflow-wrap: anywhere;
+}
+.link-preview-body { gap: 8px; }
+.link-preview-copy {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-secondary);
+  text-align: start;
+  font: 12px/1.5 var(--font-mono, monospace);
+}
+.link-preview-title .link-preview-copy { font: inherit; }
+.link-preview-copy:hover { background: var(--surface); }
+.link-preview-copy svg { flex-shrink: 0; }
 .link-preview-original { white-space: pre-wrap; overflow-wrap: anywhere; }
-.link-preview-copy-success { color: var(--agent-success); }
-.link-preview-copy-error { color: var(--agent-error); }
-.link-preview-content { overflow: auto; max-height: 60vh; user-select: text; }
-.link-preview-number { display: inline-block; width: 5em; color: #999; user-select: none; }
-.link-preview-selected { background: rgba(100, 150, 255, 0.25); }
+.link-preview-feedback { flex-shrink: 0; max-height: 25vh; overflow: auto; }
+.link-preview-feedback p:not(:empty) { padding: 0 16px 8px; }
+.link-preview-copy-success { color: var(--agent-success); font-size: 12px; }
+.link-preview-copy-success:empty { position: absolute; }
+.link-preview-copy-error { color: var(--agent-error); font-size: 12px; overflow-wrap: anywhere; }
+.link-preview-content {
+  position: relative;
+  flex-shrink: 0;
+  overflow: auto;
+  max-height: 55vh;
+  padding: 8px 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+  user-select: text;
+}
+.link-preview-line { display: block; width: max-content; min-width: 100%; padding-inline: 8px; }
+.link-preview-number {
+  display: inline-block;
+  width: 7ch;
+  margin-inline-end: 2ch;
+  color: var(--text-muted);
+  text-align: end;
+  user-select: none;
+}
+.link-preview-selected { background: color-mix(in srgb, var(--accent) 18%, var(--bg-secondary)); }
+.link-preview-actions { flex-shrink: 0; flex-wrap: wrap; }
+.link-preview-actions [aria-disabled="true"] { opacity: 0.6; cursor: default; }
+.link-preview-panel :is(button, pre):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 .worktree-dialog-body textarea, .settings-body textarea { max-width: 100%; }
