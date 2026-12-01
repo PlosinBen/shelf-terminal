@@ -250,6 +250,82 @@ test.describe('agent flows via fake provider', () => {
       await expect(card('outcome-running').locator('.fold-body-code')).toHaveText('partial output');
     });
 
+    test('failed fold cards reveal details once and keep their error summary visible', async ({ shelfApp: { app, page } }) => {
+      await setupProject(page);
+      await app.evaluate(({ ipcMain }, channel) => {
+        const original = (ipcMain as any)._invokeHandlers.get(channel);
+        ipcMain.removeHandler(channel);
+        ipcMain.handle(channel, (event, payload) => {
+          (globalThis as any).__failedFoldTab = payload.tabId;
+          return original(event, payload);
+        });
+      }, IPC.AGENT_INIT);
+      await openAgentTab(page);
+
+      const cards = [
+        { type: 'fold_text', body: { content: 'Plain text details' } },
+        { type: 'fold_code', body: { content: 'Command output details' } },
+        { type: 'fold_markdown', body: { content: '**Markdown details**' } },
+        { type: 'fold_diff', body: { diff: { oldString: 'Before', newString: 'After' } } },
+      ];
+      const send = async (batch: object[]) => {
+        await app.evaluate(({ BrowserWindow }, { channel, batch }) => {
+          const target = BrowserWindow.getAllWindows()[0].webContents;
+          for (const message of batch) target.send(channel, (globalThis as any).__failedFoldTab, message);
+        }, { channel: IPC.AGENT_MESSAGE, batch });
+      };
+      const failure = (type: string) => `Failed ${type}`;
+      const snapshots = cards.map(card => ({ ...card, msgId: card.type, label: card.type }));
+      await send(snapshots);
+      const view = page.locator('.agent-view:visible');
+      for (const { type } of cards) {
+        const header = view.getByRole('button', { name: type, exact: true });
+        if (type === 'fold_markdown' || type === 'fold_diff') await header.click();
+        await expect(header).toHaveAttribute('aria-expanded', 'false');
+      }
+
+      const failed = snapshots.map(card => ({ ...card, errorMessage: failure(card.type) }));
+      await send(failed);
+      for (const snapshot of failed) {
+        const { type } = snapshot;
+        const header = view.getByRole('button', { name: type, exact: true });
+        const card = view.locator('.agent-msg-fold').filter({ has: page.getByRole('button', { name: type, exact: true }) });
+        const body = card.locator('.fold-body');
+        const banner = card.getByText(failure(type), { exact: true });
+        await expect(header).toHaveAttribute('aria-expanded', 'true');
+        await expect(body).toBeVisible();
+        await header.click();
+        await expect(header).toHaveAttribute('aria-expanded', 'false');
+        await expect(body).toHaveCount(0);
+        await expect(banner).toBeVisible();
+
+        await send([{ ...snapshot, errorMessage: failure(type) + ' (updated)' }]);
+        await expect(card.getByText(failure(type) + ' (updated)', { exact: true })).toBeVisible();
+        await expect(header).toHaveAttribute('aria-expanded', 'false');
+        await header.press('Enter');
+        await expect(header).toBeFocused();
+        await expect(body).toBeVisible();
+        await header.press('Space');
+        await expect(header).toBeFocused();
+        await expect(body).toHaveCount(0);
+        await expect(card.locator('.fold-error-banner')).toBeVisible();
+        await header.click();
+        await expect(header).toHaveAttribute('aria-expanded', 'true');
+        await expect(body).toBeVisible();
+      }
+
+      await send(cards.map(({ type }) => ({
+        type, msgId: `empty-${type}`, label: `empty-${type}`, errorMessage: failure(type),
+        ...(type === 'fold_code' ? { body: { content: '' } } : {}),
+      })));
+      for (const { type } of cards) {
+        const card = view.locator('.agent-msg-fold').filter({ hasText: `empty-${type}` });
+        await expect(card.locator('.fold-error-banner')).toBeVisible();
+        await expect(card.getByRole('button')).toHaveCount(0);
+        await expect(card.locator('.fold-body')).toHaveCount(0);
+      }
+    });
+
     test('failed output can toggle a compact preview and copy complete received text', async ({ shelfApp: { app, page } }) => {
       await stubLocalFontEnumeration(page);
       await setupProject(page);

@@ -176,8 +176,18 @@ function FoldReadingBody({ kind, children }: { kind: 'Markdown' | 'diff'; childr
   </>;
 }
 
-/** Raw output controls are provider-independent. UI choices live for this mount;
- * remounting a failed card reveals its output again (agent-ui#5). */
+/** A card reveals details on its first failure per mount (agent-ui#5). */
+function useFoldExpansion(hasFailureDetails: boolean, defaultExpanded: boolean) {
+  const [expansion, setExpansion] = useState({ failureSeen: hasFailureDetails, choice: null as boolean | null });
+  if (hasFailureDetails && !expansion.failureSeen) {
+    setExpansion({ failureSeen: true, choice: true });
+  }
+  const isExpanded = expansion.choice ?? (hasFailureDetails || defaultExpanded);
+  const toggle = () => setExpansion(current => ({ ...current, choice: !isExpanded }));
+  return { isExpanded, toggle };
+}
+
+/** Raw output controls are provider-independent. */
 function CodeFold({ message, settingMode, nested }: {
   message: Extract<AgentMsg, { type: 'fold_code' }>;
   settingMode: AgentDisplayMode;
@@ -191,17 +201,12 @@ function CodeFold({ message, settingMode, nested }: {
     ? undefined : message.errorMessage;
   const hasError = !!message.errorMessage || (message.execution !== undefined &&
     [ES.FAILED, ES.DECLINED, ES.INTERRUPTED, ES.UNKNOWN].some(state => state === message.execution!.state));
-  const [expansion, setExpansion] = useState({ failureSeen: hasError, choice: null as boolean | null });
-  // Adjust during render so the first failure cannot paint collapsed. Subsequent
-  // snapshots (including duplicate failures) leave the user's choice intact.
-  if (hasError && !expansion.failureSeen) {
-    setExpansion({ failureSeen: true, choice: true });
-  }
   // An explicit empty body is settled, unlike an absent (pending) body.
   const hasSeparateDetails = message.details !== undefined;
   const details = hasSeparateDetails ? message.details : message.subtitle;
   const summary = message.body?.content === '' && !message.details && !nested?.length;
-  const isExpanded = !summary && (expansion.choice ?? (hasError || settingMode === 'expanded'));
+  const expansion = useFoldExpansion(hasError, settingMode === 'expanded');
+  const isExpanded = !summary && expansion.isExpanded;
   const [fullOutput, setFullOutput] = useState(false);
   const [wrapsPastPreview, setWrapsPastPreview] = useState(false);
   const [copyStatus, setCopyStatus] = useState('');
@@ -235,7 +240,7 @@ function CodeFold({ message, settingMode, nested }: {
   return (
     <div className="agent-msg agent-msg-fold">
       <FoldHeader label={message.label} subtitle={isExpanded && !hasSeparateDetails ? undefined : message.subtitle} isExpanded={isExpanded} summary={summary}
-        onToggle={() => setExpansion(current => ({ ...current, choice: !isExpanded }))} />
+        onToggle={expansion.toggle} />
       {execution && execution.state !== ES.SUCCEEDED && <div className="fold-execution" data-state={execution.state}>
         {exitedNonzero ? `Exited with code ${exitCode}` :
           `${EXECUTION_LABEL[execution.state]}${exitCode === undefined ? '' : ` · exit ${exitCode}`}`}
@@ -337,12 +342,20 @@ export function UserMessageContent({ content, inputMessage, images, files }: Pic
 }
 
 export function AgentMessage({ message, cwd: _cwd, nested }: Props) {
-  const [userToggled, setUserToggled] = useState<boolean | null>(null);
   const agentDisplay = useContext(AgentDisplayContext);
 
   const resolveDisplayMode = (key: AgentDisplayKey): AgentDisplayMode => {
     return agentDisplay[key] ?? DEFAULT_AGENT_DISPLAY[key];
   };
+
+  const isContentFold = message.type === 'fold_text' || message.type === 'fold_markdown' || message.type === 'fold_diff';
+  const hasError = isContentFold && !!message.errorMessage;
+  const hasDetails = isContentFold && (message.type === 'fold_diff'
+    ? !!message.body
+    : !!message.body?.content || (message.type === 'fold_text' && !!message.body && message.streaming === true));
+  const summary = hasError && !hasDetails;
+  const { isExpanded, toggle } = useFoldExpansion(hasError && hasDetails,
+    isContentFold && resolveDisplayMode(message.type) === 'expanded');
 
   switch (message.type) {
     case 'reply':
@@ -381,12 +394,6 @@ export function AgentMessage({ message, cwd: _cwd, nested }: Props) {
       );
 
     case 'fold_text': {
-      const hasError = !!message.errorMessage;
-      const settingMode = resolveDisplayMode('fold_text');
-      // Failed cards always expand; otherwise default per setting, user toggle wins.
-      const isExpanded = hasError
-        ? true
-        : (userToggled !== null ? userToggled : settingMode === 'expanded');
       const streaming = message.streaming === true;
       return (
         <div className="agent-msg agent-msg-fold">
@@ -394,14 +401,14 @@ export function AgentMessage({ message, cwd: _cwd, nested }: Props) {
             label={message.label}
             subtitle={message.subtitle}
             isExpanded={isExpanded}
-            summary={hasError}
-            onToggle={() => setUserToggled(!isExpanded)}
+            summary={summary}
+            onToggle={toggle}
           />
           {hasError && (
             <div className="fold-error-banner">{message.errorMessage}</div>
           )}
           {message.exitInterrupted && <div className="fold-error-banner">{AGENT_EXIT_INTERRUPTED_LABEL}</div>}
-          {isExpanded && message.body && (
+          {isExpanded && !summary && message.body && (
             <div
               className="fold-body fold-body-text"
               data-tone={message.body.tone ?? 'normal'}
@@ -419,24 +426,19 @@ export function AgentMessage({ message, cwd: _cwd, nested }: Props) {
     }
 
     case 'fold_markdown': {
-      const hasError = !!message.errorMessage;
-      const settingMode = resolveDisplayMode('fold_markdown');
-      const isExpanded = hasError
-        ? true
-        : (userToggled !== null ? userToggled : settingMode === 'expanded');
       return (
         <div className="agent-msg agent-msg-fold">
           <FoldHeader
             label={message.label}
             subtitle={message.subtitle}
             isExpanded={isExpanded}
-            summary={hasError}
-            onToggle={() => setUserToggled(!isExpanded)}
+            summary={summary}
+            onToggle={toggle}
           />
           {hasError && (
             <div className="fold-error-banner">{message.errorMessage}</div>
           )}
-          {isExpanded && message.body && (
+          {isExpanded && !summary && message.body && (
             <FoldReadingBody kind="Markdown">
               <MessageMarkdown content={message.body.content} />
             </FoldReadingBody>
@@ -446,27 +448,19 @@ export function AgentMessage({ message, cwd: _cwd, nested }: Props) {
     }
 
     case 'fold_diff': {
-      const hasError = !!message.errorMessage;
-      const settingMode = resolveDisplayMode('fold_diff');
-      const isExpanded = hasError
-        ? true
-        : (userToggled !== null ? userToggled : settingMode === 'expanded');
       return (
         <div className="agent-msg agent-msg-fold">
           <FoldHeader
             label={message.label}
             subtitle={message.subtitle}
             isExpanded={isExpanded}
-            summary={hasError}
-            onToggle={() => setUserToggled(!isExpanded)}
+            summary={summary}
+            onToggle={toggle}
           />
           {hasError && (
             <div className="fold-error-banner">{message.errorMessage}</div>
           )}
-          {/* Skip diff body on failure — failed edits with stale old_string
-              are transient intermediate states the agent itself retries; the
-              red banner + header are enough to signal "this attempt failed". */}
-          {isExpanded && !hasError && message.body?.diff && (() => {
+          {isExpanded && message.body?.diff && (() => {
             const diff = message.body.diff;
             return (
               <FoldReadingBody kind="diff">
