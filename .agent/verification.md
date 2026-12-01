@@ -65,7 +65,9 @@ PM 與 Skills 的對比案例使用 Catppuccin Latte、Saffron 和 Catppuccin Mo
 
 `npm run test:e2e -- e2e/notes.spec.ts e2e/skills.spec.ts e2e/right-panel-resize.spec.ts` 在 Electron 驗證 Notes 與 Skills 離開時保存最後一字、刪除空白筆記，以及與其他面板並排與獨立關閉。測試延遲 IPC 回覆、注入 Notes 寫入錯誤與 Skills 遺失回覆，並使用 Skills frontmatter 驗證失敗，核對草稿保留、重試、rename、最終磁碟內容與請求次數。共存案例以兩種順序開啟 Notes 與 Autopilot，讓 Notes 和 Skills 同時保留草稿，並在 Notes 關閉待保存時開關 MCP、嘗試關閉 Skills 及重複請求關閉 Notes。最後分別修正、保存及關閉兩個編輯器。
 
-`e2e/notes.spec.ts` 透過隔離的 Agent Board IPC 回覆，核對 Saffron 下的控制項背景與 Enter 開啟短 ID、返回列表。`e2e/worktree-manual-create.spec.ts` 核對 New Worktree 的啟動訊息與 Autopilot 權限控制項樣式及鍵盤操作。`e2e/worktree-reconciliation.spec.ts` 核對側欄掃描警告與專案名稱的垂直中心、警告彈出面板的按鈕樣式，以及 worktree 無法使用時的操作按鈕。
+`e2e/notes.spec.ts` 透過隔離的 Agent Board IPC 回覆，核對 Saffron 下的控制項背景與 Enter 開啟短 ID、返回列表。`e2e/worktree-manual-create.spec.ts` 核對 New Worktree 的啟動訊息與 Autopilot 權限控制項樣式及鍵盤操作。`e2e/worktree-reconciliation.spec.ts` 核對側欄掃描警告與專案名稱的垂直中心，以及警告彈出面板的按鈕樣式。
+
+同一 reconciliation spec 使用隔離 Git checkout，在請求 1000px 與 320px 的 Electron 視窗核對 worktree 無法使用時的字級、長路徑折行與按鈕排列。案例透過鍵盤觸發重新掃描與移除，並核對 Long-term worktree 保護及移除確認。
 
 `e2e/notes.spec.ts` 延遲貼圖寫入 IPC，核對 Notes 編輯器和 Quick Note 的進度、縮圖及保存後的圖片引用。Quick Note 另驗證貼圖寫入期間按 Enter 會保留草稿。筆記清單案例區分沒有筆記與目前篩選無結果。Quick Note 儲存案例讓首次 IPC 拒絕，核對原因、保留的文字與縮圖、恢復的文字框焦點，以及 Enter 重試後保存單一筆記。
 
