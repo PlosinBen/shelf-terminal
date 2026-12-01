@@ -245,6 +245,11 @@ test.describe('worktree reconciliation', () => {
   });
 
   test('discovers external worktrees without focus, tabs or inherited sessions; persists missing and restores', async () => {
+    const longDirectory = path.join(root, 'checkout'.repeat(20));
+    fs.mkdirSync(longDirectory);
+    const longChild = path.join(longDirectory, 'external');
+    git(base, 'worktree', 'move', child, longChild);
+    child = longChild;
     await selectTheme(page, 'saffron');
     await connectMain();
     await expect(rows()).toHaveCount(1);
@@ -254,8 +259,10 @@ test.describe('worktree reconciliation', () => {
     expect(added.defaultTabs).toEqual([{ name: 'Terminal' }]);
     expect(added.agentViews).toEqual({});
     await rows().click();
-    await expect(page.locator('.connect-prompt')).toBeVisible();
-    await page.locator('.connect-prompt').click();
+    const connect = page.locator('.connect-prompt');
+    await expect(connect).toBeVisible();
+    const connectFontSize = await connect.evaluate(element => getComputedStyle(element).fontSize);
+    await connect.click();
     git(base, 'worktree', 'remove', '--force', child);
     await reconnectMain();
     await expect(rows()).toHaveClass(/worktree-missing/);
@@ -263,13 +270,47 @@ test.describe('worktree reconciliation', () => {
     const unavailable = page.locator('.worktree-unavailable');
     await expect(unavailable).toBeVisible();
     await expect(unavailable).toHaveCSS('background-color', 'rgb(235, 199, 131)');
+    await expect.soft(unavailable.getByText('Worktree is unavailable', { exact: true })).toHaveCSS('font-size', connectFontSize, { timeout: 1000 });
     for (const button of await unavailable.getByRole('button').all()) {
       await expect.soft(button).toHaveCSS('background-color', 'rgb(235, 199, 131)', { timeout: 1000 });
+      await expect.soft(button).toHaveCSS('font-size', '13px', { timeout: 1000 });
     }
     const missingPath = unavailable.locator('.invalid-folder-path');
     await expect(missingPath).toHaveText(added.cwd);
+    await expect(missingPath).toHaveCSS('font-size', '12px');
     await expect(missingPath).toHaveCSS('color', 'rgb(92, 68, 38)');
     await expect(missingPath).toHaveCSS('opacity', '1');
+    const rescan = unavailable.getByRole('button', { name: 'Rescan project worktrees' });
+    const remove = unavailable.getByRole('button', { name: 'Remove', exact: true });
+    const win = await app.browserWindow(page);
+    for (const requested of [1000, 320]) {
+      const width = await win.evaluate((window, requestedWidth) => {
+        window.setContentSize(requestedWidth, 700);
+        return window.getContentSize()[0];
+      }, requested);
+      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+      const bounds = (await unavailable.boundingBox())!;
+      for (const element of [missingPath, rescan, remove]) {
+        const box = (await element.boundingBox())!;
+        expect.soft(box.x).toBeGreaterThanOrEqual(bounds.x);
+        expect.soft(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width + 1);
+        expect.soft(await element.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      }
+      const scanBox = (await rescan.boundingBox())!;
+      const removeBox = (await remove.boundingBox())!;
+      if (requested === 1000) {
+        expect.soft(scanBox.y).toBe(removeBox.y);
+        expect.soft(scanBox.x + scanBox.width).toBeLessThan(removeBox.x);
+      } else {
+        expect.soft(removeBox.y).toBeGreaterThan(scanBox.y);
+        expect.soft(await missingPath.evaluate(element => {
+          const text = document.createRange();
+          text.selectNodeContents(element);
+          return text.getClientRects().length;
+        })).toBeGreaterThan(1);
+      }
+    }
+    await win.evaluate(window => window.setContentSize(1000, 700));
     await expect(page.locator('.tab-add')).toBeDisabled();
     await expect(page.locator('.tab-add')).toHaveAttribute('title', 'Worktree checkout is missing');
     await rows().click({ button: 'right' });
@@ -277,9 +318,16 @@ test.describe('worktree reconciliation', () => {
     await expect(page.locator('.tab')).toHaveCount(0);
     await app.close(); await launch();
     await rows().click();
-    await expect(page.locator('.worktree-unavailable')).toBeVisible();
+    const restoredOverlay = page.locator('.worktree-unavailable');
+    await expect(restoredOverlay).toBeVisible();
     git(base, 'worktree', 'add', child, 'external');
-    await page.getByRole('button', { name: 'Rescan project worktrees' }).click();
+    const restoredRescan = restoredOverlay.getByRole('button', { name: 'Rescan project worktrees' });
+    await restoredRescan.focus();
+    await page.keyboard.press('Tab');
+    await expect(restoredOverlay.getByRole('button', { name: 'Remove', exact: true })).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(restoredRescan).toBeFocused();
+    await page.keyboard.press('Enter');
     await expect(page.locator('.connect-prompt')).toBeVisible();
     const restored = await page.evaluate(() => window.shelfApi.project.getAll());
     expect(restored.find(p => p.parentProjectId === 'base')?.id).toBe(added.id);
@@ -307,10 +355,17 @@ test.describe('worktree reconciliation', () => {
     await page.locator('.worktree-scan-popover').getByRole('button', { name: 'Rescan project worktrees' }).click();
     await expect(page.getByRole('button', { name: 'Worktree scan failed' })).toHaveCount(0);
     const registration = git(base, 'worktree', 'list', '--porcelain');
-    await expect(page.locator('.worktree-unavailable').getByRole('button', { name: 'Remove', exact: true })).toBeDisabled();
-    await expect.soft(page.getByRole('button', { name: 'Turn off Long-term worktree' })).toHaveCSS('border-radius', '5px', { timeout: 1000 });
-    await page.getByRole('button', { name: 'Turn off Long-term worktree' }).click();
-    await page.locator('.worktree-unavailable').getByRole('button', { name: 'Remove', exact: true }).click();
+    const unavailable = page.locator('.worktree-unavailable');
+    const remove = unavailable.getByRole('button', { name: 'Remove', exact: true });
+    const turnOff = unavailable.getByRole('button', { name: 'Turn off Long-term worktree' });
+    await expect(remove).toBeDisabled();
+    await expect(turnOff).toHaveCSS('border-radius', '5px');
+    await unavailable.getByRole('button', { name: 'Rescan project worktrees' }).focus();
+    await page.keyboard.press('Tab');
+    await expect(turnOff).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(remove).toBeEnabled();
+    await remove.press('Enter');
     await expect(page.getByText('Also delete worktree files')).toHaveCount(0);
     await page.locator('.worktree-dialog:visible').getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(rows()).toHaveCount(0);
