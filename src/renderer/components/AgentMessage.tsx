@@ -118,7 +118,7 @@ function FoldHeader({ label, subtitle, isExpanded, onToggle, summary }: FoldHead
   );
 }
 
-function CopyButton({ target, onCopy }: { target: 'details' | 'output' | 'code' | 'code block'; onCopy: () => Promise<boolean> }) {
+function CopyButton({ target, onCopy }: { target: 'details' | 'output' | 'code block'; onCopy: () => Promise<boolean> }) {
   const [copied, setCopied] = useState(false);
   const resetTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(resetTimer.current), []);
@@ -275,7 +275,7 @@ interface Props {
 
 function MessageMarkdown({ content, streaming }: { content: string; streaming?: boolean }) {
   const root = useRef<HTMLDivElement>(null);
-  const [targets, setTargets] = useState<Array<{ wrapper: HTMLElement; code: HTMLElement; block: boolean }>>([]);
+  const [targets, setTargets] = useState<Array<{ wrapper: HTMLElement; code: HTMLElement }>>([]);
   const [failed, setFailed] = useState(false);
   const body = useMemo(() => <div ref={root} className="agent-msg-content agent-markdown"
     dangerouslySetInnerHTML={{ __html: renderMarkdown(content) }} />, [content]);
@@ -286,15 +286,14 @@ function MessageMarkdown({ content, streaming }: { content: string; streaming?: 
       return;
     }
     const next: typeof targets = [];
-    for (const code of root.current.querySelectorAll('code')) {
+    for (const code of root.current.querySelectorAll<HTMLElement>('pre > code')) {
       if (code.closest('a, button, code code')) continue;
-      const pre = code.parentElement?.tagName === 'PRE' ? code.parentElement : null;
-      const element = pre ?? code;
-      const wrapper = document.createElement(pre ? 'div' : 'span');
-      wrapper.className = pre ? 'reply-block-copy' : 'reply-inline-copy';
-      element.replaceWith(wrapper);
-      wrapper.append(element);
-      next.push({ wrapper, code, block: !!pre });
+      const pre = code.parentElement!;
+      const wrapper = document.createElement('div');
+      wrapper.className = 'reply-block-copy';
+      pre.replaceWith(wrapper);
+      wrapper.append(pre);
+      next.push({ wrapper, code });
     }
     setTargets(next);
     return () => {
@@ -302,8 +301,8 @@ function MessageMarkdown({ content, streaming }: { content: string; streaming?: 
     };
   }, [content, streaming]);
 
-  return <>{body}{targets.map(({ wrapper, code, block }, index) => createPortal(
-    <CopyButton target={block ? 'code block' : 'code'} onCopy={async () => {
+  return <>{body}{targets.map(({ wrapper, code }, index) => createPortal(
+    <CopyButton target="code block" onCopy={async () => {
       try {
         await navigator.clipboard.writeText(code.textContent ?? '');
         setFailed(false);

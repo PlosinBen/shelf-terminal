@@ -202,7 +202,7 @@ Claude 結構化檔案結果可用 `npm run test:unit -- agent-server/providers/
 
 Command execution 狀態另由 `codex-command` warning 記錄未知／矛盾的原始 status 與 exitCode（含 itemId）；renderer 的 `agent-execution` debugLog 記錄保留舊結果或 idle 缺最終結果的 msgId/context。main／builder／history 對 malformed execution metadata 留警告並顯示 unknown。`e2e/agent-flows.spec.ts --grep 'command result reading'` 透過 IPC 注入驗證狀態、完整輸出、複製與 history reload；它不證明真實 provider 會發出 interrupted，provider 來源能力需另看 adapter unit 與 pinned 契約。
 
-`e2e/agent-flows.spec.ts` 在 Electron 檢查行內程式碼複製鈕、一般回覆與 Markdown 卡片的剪貼簿內容、大 Markdown／diff 卡片的預覽與完整閱讀切換，以及窄 pane 的 diff 欄位水平捲動。另透過 fake provider 保持一回合執行中，核對排隊的純圖片和純檔案各有內容。短 pane 案例使用長 Plan 及多個背景工作檢查訊息區高度和 composer 可見性。
+`e2e/agent-flows.spec.ts` 在 Electron 檢查回覆的行內程式碼樣式、滑鼠選取及 Tab 跳過行內程式碼，並在串流結束後用鍵盤複製單行程式碼區塊，核對換行與縮排。也檢查 Markdown 卡片的剪貼簿內容、大 Markdown／diff 卡片的預覽與完整閱讀切換，以及窄 pane 的 diff 欄位水平捲動。另透過 fake provider 保持一回合執行中，核對排隊的純圖片和純檔案各有內容。短 pane 案例使用長 Plan 及多個背景工作檢查訊息區高度和 composer 可見性。
 
 Debug level 的 `codex-plan` tag 記錄 `turn/plan/updated` 的 `received`、`output`、`rejected` 或 `dropped: no output sink`，帶 threadId、turnId、entryCount；成功輸出另帶 contentLength。Malformed snapshot 另有 `codex-app-server` warning。內容長度 0 表示清空；這些紀錄不包含待辦文字。`output` 表示已呼叫 provider 輸出接收端，不代表 UI 已顯示。
 

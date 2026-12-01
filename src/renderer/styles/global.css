@@ -4212,42 +4212,16 @@ button.fold-header:focus-visible,
 
 .reply-block-copy .fold-copy-button {
   background: var(--surface);
-}
-
-.reply-inline-copy {
-  position: relative;
-}
-
-.reply-inline-copy .fold-copy-button {
-  top: 2px;
-  right: 0;
-  transform: translateY(-100%);
-  width: 22px;
-  height: 22px;
-  background: var(--surface);
-  z-index: 1;
-}
-
-.reply-inline-copy:not(:hover):not(:focus-within) .fold-copy-button {
-  pointer-events: none;
-}
-
-.reply-inline-copy .fold-copy-button,
-.reply-block-copy .fold-copy-button {
   opacity: 0;
 }
 
-.reply-inline-copy:hover > button,
 .reply-block-copy:hover > button,
-.reply-inline-copy:focus-within > button,
 .reply-block-copy:focus-within > button {
   opacity: 1;
 }
 
 @media (hover: none) {
-  .reply-inline-copy .fold-copy-button,
   .reply-block-copy .fold-copy-button { opacity: 1; }
-  .reply-inline-copy:not(:hover):not(:focus-within) .fold-copy-button { pointer-events: auto; }
 }
 
 .agent-markdown a {
