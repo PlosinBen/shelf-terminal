@@ -221,6 +221,80 @@ test('Antigravity manual View streams, restores Shelf MCP, discovers native skil
 });
 
 
+test('Antigravity Worktree Create previews cached choices and confirms them in the signed-in child', async ({ shelfApp: { page, userDataDir } }) => {
+  test.skip(process.platform !== 'darwin' || process.arch !== 'arm64', 'Initial runtime supports local macOS arm64 only');
+  test.setTimeout(60_000);
+  const cwd = path.join(userDataDir, 'create-repository');
+  fs.mkdirSync(cwd);
+  execFileSync('git', ['init', '-b', 'main'], { cwd });
+  execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', 'commit', '--allow-empty', '-m', 'Initial'], { cwd });
+  await page.evaluate(cwd => window.shelfApi.project.add({
+    name: 'Antigravity Create fixture', cwd, connection: { type: 'local' }, maxTabs: 5,
+  }), cwd);
+  await page.reload();
+  const parent = page.locator('.sidebar-item', { hasText: 'Antigravity Create fixture' });
+  await parent.click();
+  await page.locator('.connect-prompt').click();
+  await page.locator('.tab-add').click({ button: 'right' });
+  await page.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
+  const auth = page.locator('.agent-auth-pane:visible');
+  await expect(auth).toBeVisible();
+  const dialog = page.locator('.worktree-dialog:has(.worktree-dialog-body)');
+  const openCreate = async () => {
+    await parent.click({ button: 'right' });
+    await page.locator('.context-menu-item', { hasText: 'New Worktree' }).click();
+    await dialog.locator('.worktree-startup-tabs-override').selectOption(ANTIGRAVITY_PROVIDER);
+  };
+  const model = dialog.getByLabel('Model', { exact: true });
+  const effort = dialog.getByLabel('Effort', { exact: true });
+  await openCreate();
+  await expect(dialog).toContainText('No cached options are available');
+  await expect(model.locator('option:checked')).toHaveText('Use provider default');
+  await expect(effort.locator('option:checked')).toHaveText('Use provider default');
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(auth).toBeVisible();
+  await auth.getByRole('button', { name: 'Log in', exact: true }).click();
+  await expect(page.locator('.agent-textarea:visible')).toBeEnabled();
+  await page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'fixture-default' }).click();
+  await page.locator('.agent-perm-option:visible', { hasText: 'Fixture chosen' }).click();
+  await page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'effort:' }).click();
+  await page.locator('.agent-perm-option:visible', { hasText: 'High' }).click();
+  await expect.poll(() => page.evaluate(async () => {
+    const [project] = await window.shelfApi.project.getAll();
+    return Object.values(project.agentViews).find(view => view.provider === 'antigravity')?.prefs;
+  })).toMatchObject({ model: 'fixture-chosen', effort: 'high' });
+
+  await openCreate();
+  await expect(model.locator('option:checked')).toHaveText('Inherit fixture-chosen');
+  await expect(effort.locator('option:checked')).toHaveText('Inherit high');
+  await model.selectOption({ label: 'Fixture default' });
+  await expect(effort.getByRole('option', { name: 'Low', exact: true })).toHaveCount(1);
+  await expect(effort.getByRole('option', { name: 'High', exact: true })).toHaveCount(0);
+  await model.selectOption({ label: 'Fixture chosen' });
+  await effort.selectOption({ label: 'High' });
+  const branch = 'feature/ag-create-prefs';
+  await dialog.locator('.worktree-input').fill(branch);
+  await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  const child = page.locator('.sidebar-item.worktree-child', { hasText: branch });
+  await child.click();
+  await expect(auth).toBeVisible();
+  const childView = () => page.evaluate(async branch => {
+    const project = (await window.shelfApi.project.getAll()).find(project => project.worktreeBranch === branch);
+    return project && Object.values(project.agentViews)[0];
+  }, branch);
+  const prefs = { model: 'fixture-chosen', effort: 'high' };
+  expect(await childView()).toMatchObject({ pendingWorktreePrefs: prefs, prefs: {} });
+  await auth.getByRole('button', { name: 'Log in', exact: true }).click();
+  await expect(page.locator('.agent-textarea:visible')).toBeEnabled();
+  await expect.poll(async () => {
+    const view = await childView();
+    return { provider: view?.provider, model: view?.prefs.model, effort: view?.prefs.effort, pending: view?.pendingWorktreePrefs };
+  }).toEqual({ provider: ANTIGRAVITY_PROVIDER, ...prefs, pending: undefined });
+  await sendAgentPrompt(page, 'confirm Create choices');
+  await expect(page.locator('.agent-msg-reply:visible')).toHaveText('Antigravity protocol fixture reply 1 (fixture-chosen/high/ask)');
+});
+
 test('Antigravity parent creates an authorized worker that waits for sign-in and reports once', async ({ shelfApp: { page, userDataDir } }) => {
   test.skip(process.platform !== 'darwin' || process.arch !== 'arm64', 'Initial runtime supports local macOS arm64 only');
   const cwd = path.join(userDataDir, 'repository');

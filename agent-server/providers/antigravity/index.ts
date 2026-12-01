@@ -14,7 +14,8 @@ import { applyEnvMap, type EnvMap } from '@shared/project-env';
 import { PERMISSION_CONTROL_STRATEGIES } from '@shared/permission-controls';
 import { SHELF_MCP_SERVER_NAME } from '@shared/mcp';
 import type { ShelfMcpEndpoint } from '@shared/shelf-mcp';
-import type { ProviderCapabilities, ServerBackend, SendFn } from '../types';
+import type { ModelCacheClient, ProviderCapabilities, ServerBackend, SendFn } from '../types';
+import { ANTIGRAVITY_WORKTREE_PREFS_UNAVAILABLE, unavailableWorktreePrefs, worktreePrefOptions } from '@shared/worktree-agent-prefs';
 import { openAcpConnection, spawnAgentStdio, type AcpConnection } from '../acp/connection';
 import { createSessionDriver, type AcpSession } from '../acp/client';
 import { createPermissionBridge } from '../acp/permission';
@@ -51,6 +52,8 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
   let root: string | undefined;
   let appIdentity: string | undefined;
   let authenticated = false;
+  let modelCache: ModelCacheClient | undefined;
+  let preferenceCacheScope: string | undefined;
   let loginPending = false;
   let loginGeneration = 0;
   let session: AcpSession | undefined;
@@ -78,7 +81,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
       }
     }
     if (activeTurn?.completion && !activeTurn.stopping) {
-      const caps = capabilities();
+      const caps = capabilities(true);
       // Native commands may change settings during a manual turn. Preserve the
       // same authoritative values that the renderer persists, not older intent.
       captureSessionPreferences(caps);
@@ -86,10 +89,19 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
     }
   } });
   let driver = createDriver();
-  function capabilities(): ProviderCapabilities {
+  function capabilities(publish = false): ProviderCapabilities {
     const nativeCommands = session ? driver.getAvailableCommands(session.sessionId) ?? [] : [];
     const caps = mapSessionCapabilitiesWithCurrent({ ...sessionState,
       availableCommands: [...nativeCommands.filter(command => command.name !== CLEAR_COMMAND.name), CLEAR_COMMAND] });
+    if (publish && modelCache && authenticated && sessionPrefsConfirmed && !conn?.signal.aborted && session) {
+      // ACP provides no stable account ID. A live authenticated session is the
+      // scope we can verify without reauthenticating or reading credentials.
+      preferenceCacheScope ??= `worktree:${randomUUID()}`;
+      modelCache.put(preferenceCacheScope, ANTIGRAVITY_PROVIDER, caps.models);
+      if (caps.currentModel && caps.models.some(model => model.value === caps.currentModel)) {
+        modelCache.put(JSON.stringify([preferenceCacheScope, caps.currentModel]), ANTIGRAVITY_PROVIDER, caps.effortLevels);
+      }
+    }
     return { ...caps, permissionModes: [], authMethod, authRequired: !authenticated,
       permissionControl: { strategy: PERMISSION_CONTROL_STRATEGIES.NATIVE,
         ...(sessionState.modes ? { mode: { label: 'Mode', currentValue: sessionState.modes.currentModeId,
@@ -279,6 +291,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
     session = undefined;
     sessionState = {};
     sessionPrefsConfirmed = false;
+    preferenceCacheScope = undefined;
   }
   function assertSession(current: AcpConnection, active: AcpSession) {
     assertCurrent(current);
@@ -353,7 +366,31 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
     bindSessionSend(send) { sessionSend = send; },
     resolvePermission: permission.resolvePermission,
     configRequiresIdle: () => true,
-    async gatherCapabilities(cwd, _id, _models, savedIntent, _cache, appId, restoreContext) {
+    async readCachedWorktreePrefs(model, signal) {
+      const scope = preferenceCacheScope;
+      const current = conn;
+      const cache = modelCache;
+      const unavailable = () => unavailableWorktreePrefs(ANTIGRAVITY_WORKTREE_PREFS_UNAVAILABLE);
+      if (!scope || !cache || !authenticated || !current || current.signal.aborted) return unavailable();
+      const read = async (key: string) => {
+        const { hit, value } = await cache.get(key, ANTIGRAVITY_PROVIDER);
+        return hit && Array.isArray(value) ? value as ProviderCapabilities['models'] : undefined;
+      };
+      signal.throwIfAborted();
+      const models = await read(scope);
+      const efforts = model && models?.some(option => option.value === model)
+        ? await read(JSON.stringify([scope, model])) : undefined;
+      signal.throwIfAborted();
+      if (scope !== preferenceCacheScope || current !== conn || current.signal.aborted || !authenticated) return unavailable();
+      return {
+        model: worktreePrefOptions(models, ANTIGRAVITY_WORKTREE_PREFS_UNAVAILABLE),
+        effort: worktreePrefOptions(efforts, models?.length
+          ? 'No cached effort options are available for this model. You can use the provider default.'
+          : ANTIGRAVITY_WORKTREE_PREFS_UNAVAILABLE),
+      };
+    },
+    async gatherCapabilities(cwd, _id, _models, savedIntent, cache, appId, restoreContext) {
+      modelCache = cache;
       const current = await connect(cwd, appId);
       assertCurrent(current);
       if (savedIntent !== undefined) intent = { ...savedIntent };
@@ -365,7 +402,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
         const active = await prepareSession(current, cwd, restoreContext?.lastSdkSessionId);
         assertSession(current, active);
       }
-      return capabilities();
+      return capabilities(true);
     },
     startLogin(cwd, send) {
       if (loginPending) return;
@@ -436,7 +473,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
       }
       assertSession(current, active);
       intent = next;
-      send({ type: 'capabilities', ...capabilities() });
+      send({ type: 'capabilities', ...capabilities(true) });
     },
     async query(input, send) {
       if (conn?.signal.aborted) close(conn);
@@ -472,14 +509,14 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
             if (conn === current && activeTurn === turn) forgetSession();
             throw error;
           }
-          deliver({ type: 'capabilities', ...capabilities() });
+          deliver({ type: 'capabilities', ...capabilities(true) });
           deliver({ type: 'message', msgId: `m-${randomUUID().slice(0, 8)}`, msgType: 'system', content: 'Antigravity context cleared.' });
           return;
         }
         const active = await prepareSession(current, input.cwd, input.restoreContext?.lastSdkSessionId ?? input.resume);
         assertSession(current, active);
         if (epoch !== generation || activeTurn !== turn || turn.stopping) throw new Error('Antigravity turn was cancelled before dispatch');
-        sessionSend?.({ type: 'capabilities', ...capabilities() });
+        sessionSend?.({ type: 'capabilities', ...capabilities(true) });
         const activeDriver = driver;
         turnSend = deliver;
         send({ type: 'context_patch', patch: { lastSdkSessionId: active.sessionId } });

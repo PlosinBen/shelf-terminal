@@ -38,7 +38,7 @@ import { setLogSink, serverLog } from './server-logger';
 import { setWireSink } from './logger';
 import { createSendQueue } from './send-queue';
 import { createBackendRegistry, type BackendFactory } from './backend-registry';
-import { WORKTREE_PREFS_RPC, unavailableWorktreePrefs, type WorktreePrefs } from '@shared/worktree-agent-prefs';
+import { ANTIGRAVITY_WORKTREE_PREFS_UNAVAILABLE, WORKTREE_PREFS_RPC, unavailableWorktreePrefs, type WorktreePrefs, type WorktreePrefsOptions } from '@shared/worktree-agent-prefs';
 import { projectAppSkills } from './providers/shared';
 import type { AgentPrefs } from '@shared/types';
 import type { OutgoingMessage, QueryInput, ServerBackend, PickerResolvePayload, ModelCacheClient } from './providers/types';
@@ -579,6 +579,15 @@ rl.on('line', (line) => {
       break;
     case WORKTREE_PREFS_RPC.QUERY: {
       const provider = msg.provider ?? CLAUDE_PROVIDER;
+      if (provider === ANTIGRAVITY_PROVIDER) {
+        const reply = (options: WorktreePrefsOptions) =>
+          send({ type: WORKTREE_PREFS_RPC.RESULT, requestId: msg.requestId ?? '', options });
+        const unavailable = unavailableWorktreePrefs(ANTIGRAVITY_WORKTREE_PREFS_UNAVAILABLE);
+        const lookup = activeBackend?.readCachedWorktreePrefs?.(msg.worktreePrefs?.model, worktreePreparation.signal);
+        if (lookup) void lookup.then(reply, () => reply(unavailable));
+        else reply(unavailable);
+        break;
+      }
       worktreePreferenceLookup = (async () => {
         let options;
         try {

@@ -731,7 +731,9 @@ Copilot CLI 1.0.114 透過 ACP 收到完整的 `/mcp show <server>` 時，只回
 
 成功取消也保留 status bar 設定所需的原對話 ID 和工作目錄。設定控制以同一 app profile 沿用 personal 登入選擇，透過 ACP resume／load 恢復對話後套用編輯與其他已保存偏好。此流程不發 prompt。認證失敗會回到 personal 登入頁。恢復失敗會拒絕設定並保留原 ID。取消尚未確認時由 queue 拒絕設定，取消失敗會顯示停止錯誤。
 
-登入頁明示 local macOS Apple Silicon。Create 可選 Antigravity。Model 與 effort 選項由認證後的 ACP session 公布。Worker 直接以執行任務的 session 驗證 Settings 預設值或明確選值，確認後才保存並放行。選項不支援時走既有初始化錯誤與偏好復原流程。Google 將第三方模型限定在指定 client，Shelf 以當前 session 公布的選項為準。[官方 Models and thinking level](https://antigravity.google/docs/ide/extensions/acp/#models-and-thinking-level)
+登入頁明示 local macOS Apple Silicon。Model 與 effort 選項由認證後的 ACP session 公布。互動式 Worktree Create 透過所選來源 View 讀取 Shelf 每台 host 的 dispatcher TTL cache。ACP 未提供可驗證的帳號 ID，快取範圍限於該 View 當前已認證的 session，重新登入、換 session 或來源 View 後需使用該範圍的公布資料。Effort 另依公布時的 model 查詢。沒有快取選項時使用 provider default。Create 預覽只讀快取，因此不會觸發登入、建立 session 或切換模型。
+
+Child 以執行任務的 session 驗證 Create 選值或自動 Create 的 Settings 預設值，確認後才保存並放行。選項不支援時走既有初始化錯誤與偏好復原流程。Google 將第三方模型限定在指定 client，Shelf 以當前 session 公布的選項為準。[官方 Models and thinking level](https://antigravity.google/docs/ide/extensions/acp/#models-and-thinking-level)
 
 回合內收到的權威 config/mode 更新同時更新待恢復偏好，避免 renderer 已保存 native command 的新選擇、下一回合卻重套舊值。子程序 exit 的同步 abort 也會在新 connect/query 前退休舊 state，不依賴稍後才執行的 closed callback。
 

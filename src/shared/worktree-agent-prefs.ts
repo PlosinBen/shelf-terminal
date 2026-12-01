@@ -2,6 +2,7 @@ import { CONFIG_EDIT_KEYS } from './config-ack';
 import type { AgentPrefs, AgentProvider } from './types';
 
 export const WORKTREE_PREF_KEYS = [CONFIG_EDIT_KEYS.MODEL, CONFIG_EDIT_KEYS.EFFORT] as const;
+export const ANTIGRAVITY_WORKTREE_PREFS_UNAVAILABLE = 'Antigravity advertises preferences in an authenticated Agent View session. No cached options are available for the selected View.';
 export type WorktreePrefKey = typeof WORKTREE_PREF_KEYS[number];
 export type WorktreePrefs = Pick<AgentPrefs, WorktreePrefKey>;
 /** Absent inherits. Null clears the source value. A string requires provider confirmation. */
@@ -24,6 +25,7 @@ export interface WorktreePrefsQuery {
   requestId: string;
   projectId: string;
   provider: AgentProvider;
+  sourceSessionId?: string;
   draft: WorktreePrefsDraft;
 }
 

@@ -143,7 +143,7 @@ The parent snapshot exposes each owner's display name, live tab ID and availabil
 
 ## New worker preferences
 
-Settings → Worktree lists all product providers in the registry. Development builds also show internal providers. Antigravity's Model ID and Effort are stored under `workerDefaults` and validated in the authenticated worker session before initial dispatch. Create displays the session requirement for pre-session lookup. Unsupported or unconfirmed preferences surface through the initialization failure flow.
+Settings → Worktree lists all product providers in the registry. Development builds also show internal providers. Antigravity's Model ID and Effort are stored under `workerDefaults`. Automatic Create and explicit tool overrides use the existing worker preference path. The interactive Create dialog offers cached Antigravity model and effort choices from the selected parent View on the local host. On a cache miss the corresponding field uses the provider default. The child validates selected values in its authenticated session before initial dispatch. Unsupported or unconfirmed preferences surface through the initialization failure flow.
 
 Manual Autopilot Create and `shelf_create_task_worktree` resolve model and effort for a fresh child from the current selection, then the provider-specific app setting `workerDefaults`. A model override starts with that model's default effort. Provider defaults fill remaining fields. Source View permissions still carry over. Independent Create keeps its source selection, and attachment preserves the existing worker.
 

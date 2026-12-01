@@ -50,7 +50,7 @@ import { createMessageSender } from './message-sender';
 import { SUBMISSION_ERROR as E, QUEUE_PROJECTION as P, submissionFailed, isSubmissionUncertain, type SubmissionResult } from '@shared/agent-submission';
 import { configureDelegationRuntime, resolveDelegationTarget, cancelDelegationPickers } from './delegation-runtime';
 import { validateWorktreeAgent } from '@shared/worktree-child-config';
-import { WORKTREE_PREFS_RPC, readWorktreePrefsDraft, unavailableWorktreePrefs, type WorktreePrefsQuery } from '@shared/worktree-agent-prefs';
+import { ANTIGRAVITY_WORKTREE_PREFS_UNAVAILABLE, WORKTREE_PREFS_RPC, readWorktreePrefsDraft, unavailableWorktreePrefs, type WorktreePrefsQuery } from '@shared/worktree-agent-prefs';
 import { PROJECT_MUTATION } from '@shared/project-mutations';
 
 interface SessionInstance {
@@ -274,9 +274,6 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
     const provider = validateWorktreeAgent(request.provider, import.meta.env.DEV);
     if (!project || project.parentProjectId || !provider || typeof request.requestId !== 'string') throw new Error('Invalid worktree preference query');
     const draft = readWorktreePrefsDraft(request.draft);
-    if (provider === ANTIGRAVITY_PROVIDER) {
-      return unavailableWorktreePrefs('Antigravity advertises preferences in an authenticated Agent View session.');
-    }
     const abort = new AbortController();
     preferenceQueries.get(sender)?.abort.abort();
     preferenceQueries.set(sender, { requestId: request.requestId, abort });
@@ -284,6 +281,16 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
     sender.once('destroyed', close);
     const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(WORKTREE_PREFS_RPC.TIMEOUT_MS)]);
     try {
+      if (provider === ANTIGRAVITY_PROVIDER) {
+        const sourceId = request.sourceSessionId;
+        const source = sourceId && project.connection.type === 'local' && project.agentViews?.[sourceId]?.provider === provider
+          ? [...sessions.values()].find(session => session.projectId === project.id && session.sessionId === sourceId
+            && session.provider === provider && session.connection.type === 'local')
+          : undefined;
+        const unavailable = unavailableWorktreePrefs(ANTIGRAVITY_WORKTREE_PREFS_UNAVAILABLE);
+        const options = await source?.backend.readCachedWorktreePrefs?.(draft.model ?? undefined, signal);
+        return source && sessions.get(source.tabId) === source ? options ?? unavailable : unavailable;
+      }
       const preparation = createRemoteBackend(project.connection, undefined, provider, undefined,
         undefined, undefined, undefined, undefined, undefined, undefined, undefined, project.id);
       return await preparation.queryPreferenceOptions(project.cwd, {

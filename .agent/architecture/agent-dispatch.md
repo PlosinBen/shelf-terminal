@@ -20,6 +20,8 @@ How one host's many agent sessions are hosted, routed, and kept alive. The conce
 
 Antigravity uses the same dispatcher/exec topology with a local macOS arm64 runtime gate. Its exec owns a pinned official ACP subprocess and a personal-auth connection state. Main validates View identity, delegation authority and input source at the corresponding entry points. The authenticated session receives a View-scoped Shelf tool endpoint, whose requests return through the owning exec to main. Autopilot assignments wait for authenticated session initialization and preference confirmation. Runtime delivery and auth evidence limits are recorded in [agent-providers](../context/agent-providers.md).
 
+Interactive Worktree Create reads Antigravity options through the selected parent View's existing executor from the per-host dispatcher TTL cache. The executor scopes cached publications to its authenticated ACP session and looks up effort options by model. The child confirms the selected preferences in its own session before dispatch.
+
 ```
 [App process]  ── holds the user's source of truth; one channel per host ──
       │  addresses every message by session id (sid)

@@ -6,7 +6,7 @@ import { readAgentExecution } from '@shared/agent-execution';
 import { SKILL_INVOCATION as SI, SKILL_COMMAND_ERROR as SCE, validSkillValidationRequest } from '@shared/skill-invocation';
 import { AGENT_DIFF_ERROR, readAgentDiff } from '@shared/agent-diff';
 import { AgentInitializationError, readInitRecovery, savedPrefRecovery } from '@shared/agent-init-recovery';
-import { WORKTREE_PREFS_RPC, WORKTREE_PREF_KEYS, type WorktreePrefs, type WorktreePrefsOptions, type WorktreePrefKey, resolveChildPreferences } from '@shared/worktree-agent-prefs';
+import { ANTIGRAVITY_WORKTREE_PREFS_UNAVAILABLE, WORKTREE_PREFS_RPC, WORKTREE_PREF_KEYS, type WorktreePrefs, type WorktreePrefsOptions, type WorktreePrefKey, resolveChildPreferences, unavailableWorktreePrefs } from '@shared/worktree-agent-prefs';
 import { CONFIG_CONTROL as CC, validConfigControl, isConfigControlPending, type ConfigControlUpdate } from '@shared/agent-config-control';
 import { QUEUE_CANCEL as C, WORK_INTERRUPT as W } from '@shared/agent-queue-cancel';
 import { log } from '@shared/logger';
@@ -389,7 +389,7 @@ export function createRemoteBackend(
     });
   }
 
-  async function lookupPreferenceOptions(cwd: string, draft: WorktreePrefs, signal: AbortSignal) {
+  async function lookupPreferenceOptions(cwd: string | undefined, draft: WorktreePrefs, signal: AbortSignal, existing?: RemoteProcess) {
     signal.throwIfAborted();
     return await new Promise<WorktreePrefsOptions>((resolve, reject) => {
       let off: (() => void) | undefined;
@@ -399,7 +399,8 @@ export function createRemoteBackend(
       };
       const cancel = () => { cleanup(); reject(signal.reason); };
       signal.addEventListener('abort', cancel, { once: true });
-      void ensureProcReady(cwd, false, signal).then(proc => {
+      const ready = cwd === undefined ? Promise.resolve(existing) : ensureProcReady(cwd, false, signal);
+      void ready.then(proc => {
         signal.throwIfAborted();
         if (!proc) throw new Error(lastInitError ?? 'Failed to start preference discovery');
         const requestId = randomUUID();
@@ -417,6 +418,14 @@ export function createRemoteBackend(
   }
 
   const backend: ReturnType<typeof createRemoteBackend> = {
+    async readCachedWorktreePrefs(model, signal) {
+      const proc = initializedProc;
+      const unavailable = unavailableWorktreePrefs(ANTIGRAVITY_WORKTREE_PREFS_UNAVAILABLE);
+      if (provider !== ANTIGRAVITY_PROVIDER || !proc || !USE_DISPATCHER) return unavailable;
+      const epoch = initializationEpoch;
+      const options = await lookupPreferenceOptions(undefined, { model }, signal, proc);
+      return epoch === initializationEpoch && proc === initializedProc ? options : unavailable;
+    },
     async queryPreferenceOptions(cwd, draft, signal) {
       try {
         return await lookupPreferenceOptions(cwd, draft, signal);

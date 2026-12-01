@@ -157,6 +157,9 @@ export type AgentEvent =
   | { type: 'error'; error: string };
 
 export interface AgentBackend {
+  readCachedWorktreePrefs?(
+    model: string | undefined, signal: AbortSignal,
+  ): Promise<import('@shared/worktree-agent-prefs').WorktreePrefsOptions>;
   query(input: AgentBackendRequest, cwd: string, opts?: AgentQueryOptions): AsyncGenerator<AgentEvent>;
   stop(): Promise<void>;
   dispose(): void;

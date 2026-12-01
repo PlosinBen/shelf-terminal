@@ -8,7 +8,8 @@ import { createAgentInputMessage, AGENT_INPUT_SOURCE, AGENT_REPLY_REQUIREMENT } 
 import { SKILL_INVOCATION } from '@shared/skill-invocation';
 import { ANTIGRAVITY } from '@shared/antigravity';
 import { ConfigControlRejectedError } from '@shared/agent-config-control';
-import type { OutgoingMessage } from '../types';
+import type { ModelCacheClient, OutgoingMessage } from '../types';
+import { createModelCache } from '../../model-cache';
 import type { AgentPrefs } from '@shared/types';
 import type { SessionConfigOption } from '@agentclientprotocol/sdk/unstable';
 import { EventEmitter } from 'node:events';
@@ -35,7 +36,7 @@ function fixture(script: MockAgentScript = {}, timeoutMs = 1000, child?: ChildPr
   const messages: OutgoingMessage[] = [];
   const send = (m: OutgoingMessage) => messages.push(m);
   backend.bindSessionSend!(send);
-  const caps = (intent?: AgentPrefs, appId = 'test-app', restoreId?: string) => backend.gatherCapabilities!('/', undefined, undefined, intent, undefined, appId,
+  const caps = (intent?: AgentPrefs, appId = 'test-app', restoreId?: string, cache?: ModelCacheClient) => backend.gatherCapabilities!('/', undefined, undefined, intent, cache, appId,
     restoreId ? { sessionId: 'shelf-tab', provider: 'antigravity', updatedAt: 0, lastSdkSessionId: restoreId } : undefined);
   return { backend, messages, send, caps, auth, start, prompt, root };
 }
@@ -50,6 +51,47 @@ function input(source: typeof AGENT_INPUT_SOURCE[keyof typeof AGENT_INPUT_SOURCE
   return { cwd: '/', appId: 'test-app', prompt: 'hello', inputMessage: built.message };
 }
 describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () => {
+  it('reads only unexpired capabilities published by the selected authenticated session and model', async () => {
+    let now = 0;
+    const store = createModelCache({ ttlMs: 10, now: () => now });
+    const cache: ModelCacheClient = {
+      put: vi.fn((key, provider, value) => store.put(JSON.stringify([provider, key]), value)),
+      get: vi.fn(async (key, provider) => {
+        const value = store.get(JSON.stringify([provider, key]));
+        return { hit: value !== undefined, value };
+      }),
+    };
+    const configOptions: SessionConfigOption[] = [
+      { id: 'm', name: 'Model', category: 'model', type: 'select', currentValue: 'a', options: [{ value: 'a', name: 'A' }, { value: 'b', name: 'B' }] },
+      { id: 'e', name: 'Effort', category: 'thought_level', type: 'select', currentValue: 'low', options: [{ value: 'low', name: 'Low' }] },
+    ];
+    const source = fixture({ configOptions });
+    const other = fixture({ configOptions });
+    const preview = (f: typeof source, model?: string) => f.backend.readCachedWorktreePrefs!(model, new AbortController().signal);
+    const miss = { model: { state: 'unavailable' }, effort: { state: 'unavailable' } };
+    await source.caps(undefined, 'test-app', undefined, cache);
+    await expect(preview(source, 'a')).resolves.toMatchObject(miss);
+    expect(cache.put).not.toHaveBeenCalled();
+    await login(source);
+    await source.caps(undefined, 'test-app', undefined, cache);
+    await expect(preview(source, 'a')).resolves.toMatchObject({
+      model: { state: 'available', options: [{ value: 'a' }, { value: 'b' }] },
+      effort: { state: 'available', options: [{ value: 'low' }] },
+    });
+    await expect(preview(source, 'b')).resolves.toMatchObject({ model: { state: 'available' }, effort: { state: 'unavailable' } });
+    await expect(preview(source)).resolves.toMatchObject({ model: { state: 'available' }, effort: { state: 'unavailable' } });
+    await expect(preview(other, 'a')).resolves.toMatchObject(miss);
+    expect(other.auth).not.toHaveBeenCalled();
+    expect(other.start).not.toHaveBeenCalled();
+    now = 10;
+    await expect(preview(source, 'a')).resolves.toMatchObject(miss);
+    await source.caps(undefined, 'test-app', undefined, cache);
+    source.backend.dispose();
+    await expect(preview(source, 'a')).resolves.toMatchObject(miss);
+    expect(source.auth).toHaveBeenCalledTimes(1);
+    expect(source.start).toHaveBeenCalledTimes(1);
+  });
+
   it.each(['new', 'load', 'resume'] as const)('uses the current App projection for %s and rereads it on clear', async method => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-agy-mcp-'));
     cleanup.push(() => fs.rmSync(home, { recursive: true, force: true }));

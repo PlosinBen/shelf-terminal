@@ -14,8 +14,8 @@ import { normalizeWorktreeStartup, resolveWorktreeAgentSource, WORKTREE_AGENT_SO
 import { normalizeWorktreePrefillNotePaths } from '../worktree-prefill';
 import type { AgentProvider, FeatureNoteInfo } from '@shared/types';
 import type { Project } from '@shared/projects';
-import { visibleAgentProviderEntries } from '@shared/agent-providers';
-import { WORKTREE_PREF_KEYS, unavailableWorktreePrefs, type WorktreePrefsDraft, type WorktreePrefsOptions } from '@shared/worktree-agent-prefs';
+import { ANTIGRAVITY_PROVIDER, visibleAgentProviderEntries } from '@shared/agent-providers';
+import { WORKTREE_PREF_KEYS, unavailableWorktreePrefs, type WorktreePrefKey, type WorktreePrefsDraft, type WorktreePrefsOptions } from '@shared/worktree-agent-prefs';
 import { dismissOnBackdrop, dismissOnEscape } from '../utils/renderer-overlay';
 
 function featureNoteFilename(path: string): string {
@@ -24,6 +24,11 @@ function featureNoteFilename(path: string): string {
 
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
+}
+
+function matchingCachedPreference(options: WorktreePrefsOptions | undefined, key: WorktreePrefKey, value: string | null | undefined) {
+  const field = options?.[key];
+  return value && field?.state === 'available' && field.options.some(option => option.value === value) ? value : undefined;
 }
 
 function reviewWorktreeOptions(details: HTMLDetailsElement | null) {
@@ -104,8 +109,12 @@ export function WorktreeDialog() {
   const invalidGrants = useHandoff && !owner && !!autopilotTargetIssue(grants, lookup);
   const sources = Object.entries(project?.agentViews ?? {}).filter(([, view]) => view.provider === startupAgentProvider);
   const sourcePrefs = useHandoff && startupAgentProvider ? settings.workerDefaults?.[startupAgentProvider] : sourceAgentSessionId ? project?.agentViews[sourceAgentSessionId]?.prefs : undefined;
-  const draftModel = prefsDraft.model === undefined ? sourcePrefs?.model : prefsDraft.model;
-  const prefsScope = JSON.stringify([projectId, startupAgentProvider]);
+  const sourceModel = sourcePrefs?.model;
+  const sourceEffort = useHandoff && prefsDraft.model !== undefined ? undefined : sourcePrefs?.effort;
+  const draftModel = prefsDraft.model === undefined ? sourceModel : prefsDraft.model;
+  const cachedOnly = startupAgentProvider === ANTIGRAVITY_PROVIDER;
+  const cacheSourceId = cachedOnly ? sourceAgentSessionId : undefined;
+  const prefsScope = JSON.stringify([projectId, startupAgentProvider, cacheSourceId]);
   const prefsKey = JSON.stringify([prefsScope, draftModel ?? null]);
   const sourceError = startupAgentProvider && (sourceAgentSessionId
     ? !sources.some(([id]) => id === sourceAgentSessionId) : sources.length > 0)
@@ -217,19 +226,21 @@ export function WorktreeDialog() {
     const setOptions = (options: WorktreePrefsOptions) => {
       if (active) setPrefsLookup({ scope: prefsScope, key: prefsKey, options });
     };
-    window.shelfApi.worktree.queryPrefs({ requestId, projectId, provider: startupAgentProvider, draft: { model: draftModel ?? null } })
+    window.shelfApi.worktree.queryPrefs({ requestId, projectId, provider: startupAgentProvider, sourceSessionId: cacheSourceId,
+      draft: { model: draftModel ?? null } })
       .then(setOptions, () => setOptions(unavailableWorktreePrefs('Could not look up provider preferences.')));
     return () => {
       active = false;
       void window.shelfApi.worktree.cancelPrefs(requestId).catch(() => {});
     };
-  }, [open, projectId, startupAgentProvider, draftModel, prefsScope, prefsKey]);
+  }, [open, projectId, startupAgentProvider, cacheSourceId, draftModel, prefsScope, prefsKey]);
 
   const currentOptions = prefsLookup?.key === prefsKey ? prefsLookup.options : undefined;
+  const waitingForCachedPrefs = cachedOnly && !currentOptions;
 
   const handleCreate = useCallback(async () => {
     const branch = input.trim();
-    if (!branch || projectId === null || createInFlight.current || createRequiresRecovery || sourceError || invalidMessage || invalidGrants) return;
+    if (!branch || projectId === null || createInFlight.current || createRequiresRecovery || sourceError || invalidMessage || invalidGrants || waitingForCachedPrefs) return;
 
     const proj = projects.find((p) => p.id === projectId);
     if (!proj) return;
@@ -263,6 +274,12 @@ export function WorktreeDialog() {
       failedStep = 'snapshotPrefs';
       const draft = { ...prefsDraft };
       for (const key of WORKTREE_PREF_KEYS) {
+        if (cachedOnly) {
+          const inherited = key === 'model' ? sourceModel : sourceEffort;
+          const choice = draft[key] === undefined ? inherited : draft[key];
+          draft[key] = matchingCachedPreference(currentOptions, key, choice) ?? null;
+          continue;
+        }
         const options = currentOptions?.[key];
         if (!useHandoff && options && options.state !== 'available' && draft[key] === undefined) draft[key] = null;
       }
@@ -413,7 +430,7 @@ export function WorktreeDialog() {
       setCreating(false);
     }
 
-  }, [input, projectId, projects, startupApplies, sendStartup, startupText, taskGoal, grants, owner, invalidGrants, invalidMessage, useHandoff, parentViewId, createRequiresRecovery, selectedNotes, startupAgentProvider, startupTerminal, sourceAgentSessionId, sourceError, prefsDraft, currentOptions]);
+  }, [input, projectId, projects, startupApplies, sendStartup, startupText, taskGoal, grants, owner, invalidGrants, invalidMessage, useHandoff, parentViewId, createRequiresRecovery, selectedNotes, startupAgentProvider, startupTerminal, sourceAgentSessionId, sourceError, prefsDraft, currentOptions, cachedOnly, waitingForCachedPrefs, sourceModel, sourceEffort]);
 
   const toggleSelectedNote = useCallback((path: string) => {
     setSelectedNotes((current) => {
@@ -558,8 +575,10 @@ export function WorktreeDialog() {
             const field = currentOptions?.[key]
               ?? (key === 'model' && prefsLookup?.scope === prefsScope ? prefsLookup.options.model : undefined);
             const available = field?.state === 'available';
-            const draft = prefsDraft[key];
-            const inherited = useHandoff && key === 'effort' && prefsDraft.model !== undefined ? undefined : sourcePrefs?.[key];
+            const draft = cachedOnly && prefsDraft[key] !== undefined
+              ? matchingCachedPreference(currentOptions, key, prefsDraft[key]) ?? null : prefsDraft[key];
+            const sourceValue = key === 'model' ? sourceModel : sourceEffort;
+            const inherited = cachedOnly ? matchingCachedPreference(currentOptions, key, sourceValue) : sourceValue;
             const value = !useHandoff && !available && field && draft === undefined ? 'default'
               : draft === undefined && inherited ? 'inherit' : draft ? `value:${draft}` : 'default';
             return (
@@ -665,7 +684,7 @@ export function WorktreeDialog() {
           <button className="conn-btn conn-btn-cancel" onClick={dismiss} disabled={creating}>Cancel</button>
           <button
             className="conn-btn conn-btn-next"
-            disabled={!input.trim() || creating || createRequiresRecovery || !!startupSelectionError || !!sourceError || invalidGrants || invalidMessage}
+            disabled={!input.trim() || creating || createRequiresRecovery || !!startupSelectionError || !!sourceError || invalidGrants || invalidMessage || waitingForCachedPrefs}
             onClick={handleCreate}
           >
             {creating ? 'Creating...' : 'Create'}
