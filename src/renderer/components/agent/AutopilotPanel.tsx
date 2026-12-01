@@ -28,23 +28,26 @@ function WorkerRow({ entry, busy, reportsOnly = false }: { entry: DelegationSnap
     emitAgent(D.EVENT.ACTION, { id: entry.id, action, reportId });
   const execution = spike.running ? 'Running' : 'Idle';
   const status = ended ? 'Delegation ended' : entry.intervening ? 'User intervention' : waiting ? 'Waiting' : !spike.available ? 'Unknown' : execution;
+  const canControl = !reportsOnly && !ended;
   return <section className="autopilot-worker" data-delegation-id={entry.id}>
-    <div className="autopilot-worker-line">
-      <strong className="autopilot-worker-title">{name}</strong>
-      {hasDetails && <button type="button" className="autopilot-worker-toggle" aria-label={reports.length ? undefined : 'Details for ' + name}
-        aria-expanded={expanded} aria-controls={details} onClick={() => setExpanded(!expanded)}>
-        <span aria-hidden="true" className="autopilot-chevron">›</span>
-        {reports.length > 0 && <span className="autopilot-report-count">{reports.length} {reports.length === 1 ? 'report' : 'reports'}</span>}
-      </button>}
+    <div className="autopilot-worker-summary">
+      <div className="autopilot-worker-line">
+        <strong className="autopilot-worker-title">{name}</strong>
+        {hasDetails && <button type="button" className="autopilot-worker-toggle" aria-label={reports.length ? undefined : 'Details for ' + name}
+          aria-expanded={expanded} aria-controls={details} onClick={() => setExpanded(!expanded)}>
+          <span aria-hidden="true" className="autopilot-chevron">›</span>
+          {reports.length > 0 && <span className="autopilot-report-count">{reports.length} {reports.length === 1 ? 'report' : 'reports'}</span>}
+        </button>}
+      </div>
+      <div className="autopilot-worker-meta">
+        <span className="autopilot-worker-agent">{agent}{model && ' (' + model + ')'}</span>
+        {canControl && <button type="button" className="autopilot-intervention" disabled={waiting || busy}
+          onClick={() => act(entry.intervening ? D.ACTION.RESUME : D.ACTION.INTERVENE)}>{entry.intervening ? 'End intervention' : 'Intervene'}</button>}
+        {!reportsOnly && <span className="autopilot-worker-status">{status === execution && <span aria-hidden="true" className={'agent-status-dot ' + (spike.running ? 'running' : 'idle')}>●</span>} {status}</span>}
+      </div>
+      {canControl && <button className="autopilot-row-action autopilot-worker-stop" aria-label={'Stop delegation for ' + name} title={'Stop delegation for ' + name}
+        aria-haspopup="dialog" disabled={busy} onClick={() => dialog.current?.showModal()}>×</button>}
     </div>
-    <div className="autopilot-worker-meta">
-      <span className="autopilot-worker-agent">{agent}{model && ' (' + model + ')'}</span>
-      {!reportsOnly && <span className="autopilot-worker-status">{status === execution && <span aria-hidden="true" className={'agent-status-dot ' + (spike.running ? 'running' : 'idle')}>●</span>} {status}</span>}
-    </div>
-    {!reportsOnly && !ended && <div className="autopilot-worker-actions"><button type="button" className="autopilot-intervention" disabled={waiting || busy}
-        onClick={() => act(entry.intervening ? D.ACTION.RESUME : D.ACTION.INTERVENE)}>{entry.intervening ? 'End intervention' : 'Intervene'}</button>
-      <button className="autopilot-row-action" aria-label={'Stop delegation for ' + name} title={'Stop delegation for ' + name}
-        aria-haspopup="dialog" disabled={busy} onClick={() => dialog.current?.showModal()}>×</button></div>}
     {hasDetails && <div className="autopilot-worker-detail" id={details} hidden={!expanded}>
       {progress && <div className="delegation-progress">{progress}</div>}
       {!reportsOnly && delivery?.state === D.DELIVERY.UNKNOWN && <div>Work delivery unconfirmed</div>}
@@ -54,7 +57,7 @@ function WorkerRow({ entry, busy, reportsOnly = false }: { entry: DelegationSnap
         <span>{r.summary}</span><button className="delegation-button" disabled={busy} onClick={() => act(D.ACTION.SEND_REPORT, r.reportId)}>Send this report</button>
       </div>)}
     </div>}
-    {!reportsOnly && !ended && <dialog className="autopilot-stop-dialog" ref={dialog} aria-label={'Stop delegation for ' + name + '?'}>
+    {canControl && <dialog className="autopilot-stop-dialog" ref={dialog} aria-label={'Stop delegation for ' + name + '?'}>
       <strong>Stop delegation for {name}?</strong>
       <p>Current work will continue. Pending reports will stay available.</p>
       <form method="dialog"><button className="delegation-button" autoFocus>Cancel</button>
