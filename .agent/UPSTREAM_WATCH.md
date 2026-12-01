@@ -22,7 +22,7 @@ title: Upstream Watch
 
 ## 回查紀錄
 
-文件更新：**2026-11-29**（Asia/Taipei）。逐項記錄兩種日期：**上游回查**是 issue／release／registry 的查閱日期；**本地驗證**是指定版本與環境的執行日期。只更新文件不推進這兩種日期；未重跑的項目明示未重跑。Issue 關閉、修復發布、Shelf 採用與整合驗收是不同階段。
+文件更新：**2026-12-01**（Asia/Taipei）。逐項記錄兩種日期：**上游回查**是 issue／release／registry 的查閱日期；**本地驗證**是指定版本與環境的執行日期。只更新文件不推進這兩種日期；未重跑的項目明示未重跑。Issue 關閉、修復發布、Shelf 採用與整合驗收是不同階段。
 
 2026-11-25 的 Copilot 實測使用 macOS 14.1.1 arm64、CLI 1.0.114、既有 packaged app 的登入環境與獨立測試 session；不是透過 Shelf UI 執行。既有 Shelf mock unit 105 項與 fake-provider completion E2E 2 項通過，只證明現有保護；不證明移除保護後仍正確。結果摘要保留於各條，原始本機紀錄位於 `/tmp/shelf-upstream-probe-20261125/`，屬暫存佐證，其他機器或清理後須按各條情境重測。
 
@@ -45,10 +45,21 @@ release/source link，附 `TRACKER: no exact public tracker`；每次回檢先�
   - **本地觀察 2026-11-29**：使用者在已登入的 Shelf Agent View 確認兩者均未列於選單，手動送出 `/skills` 得到模型文字回覆。`/mcp` 僅確認選單缺項；尚缺該次 session 的原始命令公告。Skill 載入與 MCP 工具呼叫按各自的整合測試驗收。
   - **回檢與移除條件**：每次 release 查上游是否新增對應指令或精確 tracker。用 Shelf 固定的 `agy` 在已登入 session 比對 `available_commands_update` 與選單；若已公告但選單缺項，轉查 Shelf 顯示路徑。逐條驗證呼叫後可取得實際 skill／server 清單，再移除對應指令的追蹤。
 
-- [Google AI Developers Forum：agy acp 帳號額度與重設時間](https://discuss.ai.google.dev/t/acp-clients-cant-show-remaining-quota-without-breaking-the-terms/206161) — Shelf 的 Antigravity 狀態列缺少模型群組的五小時／每週剩餘比例與重設時間。現行 ACP `usage_update` 用於對話 context。TRACKER: no exact public tracker（已有直接對應的論壇提問，待官方 issue／PR）。WHEN AVAILABLE: 以已登入的 pinned `agy acp` 確認同帳號、同模型群組的額度窗口，和終端 `/usage` 對照剩餘比例與重設時間；接入 Shelf 狀態列並驗收後移除。
-  - **上游回查 2026-11-29**：11-27 的論壇提問直接描述 CLI 的 ACP 模式缺少額度讀取途徑。[#1045](https://github.com/google-antigravity/antigravity-cli/issues/1045) 仍 open，原票針對 IDE 發布的 `agy_acp_server`，僅供對照。[Google CLI 額度文件](https://antigravity.google/docs/cli/commands/usage)
-  - **本地證據 2026-11-29**：已核對 Shelf 的 ACP translator；本輪未在已登入的 1.5.20 session 實測 quota。狀態：等待可供 ACP client 使用的官方介面。
-  - **現行決策**：個人方案維持官方 `agy acp`。Shelf 不以 `agy -p` 執行 `/usage` 代查。終端 `/usage` 由使用者操作，作為日後官方 ACP 額度介面驗收的對照。見 [agent-providers#61](context/agent-providers.md#agent-providers61)。
+- [google-antigravity/antigravity-cli #1793](https://github.com/google-antigravity/antigravity-cli/issues/1793) / [#1968](https://github.com/google-antigravity/antigravity-cli/issues/1968) — Shelf 的 Antigravity 狀態列缺少模型群組的五小時／每週剩餘比例與重設時間。現行 ACP `usage_update` 用於對話 context。STANCE: 個人方案維持官方 `agy acp`，不以 `agy -p` 執行 `/usage` 代查；終端 `/usage` 由使用者操作作為對照。WHEN AVAILABLE: 以已登入的 pinned `agy acp` 確認同帳號、同模型群組的額度窗口，和終端 `/usage` 對照剩餘比例與重設時間；接入 Shelf 狀態列並驗收後移除。[→ context/agent-providers#61](context/agent-providers.md#agent-providers61)
+  - **上游回查 2026-12-01**：`#1793`（`agy acp: expose plan quota and AI credits over ACP`）與 `#1968`（`Expose five-hour and weekly quota windows over ACP`）皆為 open，可作精確公開追蹤票；另參考 [Google AI Developers Forum #206161](https://discuss.ai.google.dev/t/acp-clients-cant-show-remaining-quota-without-breaking-the-terms/206161)、舊 IDE server 票 [#1045](https://github.com/google-antigravity/antigravity-cli/issues/1045) 與 [Google CLI 額度文件](https://antigravity.google/docs/cli/commands/usage)。
+  - **本地證據 2026-11-29**：已核對 Shelf 的 ACP translator；本輪未在已登入的 1.5.20 session 重測 quota。狀態：等待可供 ACP client 使用的官方介面。
+
+- [google-antigravity/antigravity-cli #1530](https://github.com/google-antigravity/antigravity-cli/issues/1530) — `agy acp` 對 `session/new` 傳入的 `mcpServers` 強制 `ForceAllToolsEager`，超過 ~20k token 預算的工具會被直接淘汰而非降級為 lazy loading（[#1531](https://github.com/google-antigravity/antigravity-cli/issues/1531) 已標記 duplicate 關閉）。STANCE: 納入規劃與自訂 MCP 注入的已知上游限制，不私自裁剪使用者 MCP schema。WHEN FIXED: 升級含修復的 pinned `agy`，實測多組大型 custom MCP servers 經 ACP 傳入時不會被淘汰且可正常呼叫，再移除此條。[→ context/agent-providers#61](context/agent-providers.md#agent-providers61)
+  - **上游回查 2026-12-01**：`#1530` 仍 open；`#1531` 已以 duplicate 關閉。本地驗證：未重跑；待接上自訂 MCP 注入與新版本時實測。狀態：等待上游支援 lazy fallback。
+
+- [google-antigravity/antigravity-cli #2060](https://github.com/google-antigravity/antigravity-cli/issues/2060) — ACP session resume 不保留先前選定的 model 與 reasoning effort。STANCE: Shelf 在 resume／load 後透過 `reconcilePreferences` 自行重套並驗證已保存的 model／effort／mode 偏好。WHEN FIXED: 升級含修復的 pinned `agy`，驗證 resume 回傳正確的已選 model／effort 後，評估簡化重套路徑（保留確認檢查）並移除此條。[→ context/agent-providers#61](context/agent-providers.md#agent-providers61)
+  - **上游回查 2026-12-01**：`#2060` 仍 open。本地驗證：目前由 ACP fixture 驗證重套邏輯，未於本輪重跑實機 resume。狀態：等待上游於 resume 保留偏好。
+
+- [Antigravity 官方 ACP 文件](https://antigravity.google/docs/ide/extensions/acp/#models-and-thinking-level) — ACP 缺少不建立 session 即可查詢已登入帳號可用 model 與 effort 清單的介面，導致 Worktree Create 等建立前設定畫面無法直接預查選項。TRACKER: no exact public tracker（2026-12-01 檢索 `google-antigravity/antigravity-cli` 未見精確對應 issue）。STANCE: 目前 Worktree Create 預查回傳 unavailable，於實際建立的 authenticated session 內驗證偏好；後續評估是否以輕量查詢／cache 過渡。WHEN AVAILABLE: 若上游提供 session-less discovery（如 `initialize` 或獨立 RPC），改接官方介面並於 Worktree Create 驗收後移除。[→ context/agent-providers#61](context/agent-providers.md#agent-providers61)
+  - **上游回查 2026-12-01**：未找到精確 tracker（`#1723` 僅針對 `authenticate` 冷啟動效能，非預查介面）。本地驗證：已核對 Shelf `src/main/agent/index.ts` 與 `agent-server/providers/antigravity/index.ts`。狀態：等待官方 session-less 查詢介面。
+
+- [Antigravity Customization Discovery 文件](https://antigravity.google/docs/customization-discovery/) — ACP 缺少顯式指定來源（source-bound）的 skill 呼叫參數，且 `available_commands_update` 未提供 skill 來源路徑；原生 discovery precedence 可能讓同名 workspace／global skill 覆蓋 Shelf 投影的 App Skill。TRACKER: no exact public tracker（2026-12-01 檢索 `google-antigravity/antigravity-cli` 未見精確對應 issue）。STANCE: 目前透過 Gemini profile discovery manifest 暴露 enabled App Skills 供手動呼叫，不提供來源綁定保證；後續評估比照 Copilot 補上本機衝突偵測。WHEN AVAILABLE: 若上游提供顯式來源呼叫或來源 metadata，接入來源驗證並移除降級限制。[→ context/agent-providers#61](context/agent-providers.md#agent-providers61)
+  - **上游回查 2026-12-01**：未找到精確 tracker。本地驗證：已核對 `agent-server/providers/antigravity/runtime.ts` 與 `index.ts`。狀態：等待上游提供 skill 來源識別／呼叫契約。
 
 - [xtermjs/xterm.js #5734](https://github.com/xtermjs/xterm.js/issues/5734) / [修復 PR #5759](https://github.com/xtermjs/xterm.js/pull/5759) — Windows 中文 IME 候選框在 terminal 顯示 placeholder/hint 時可能定位到提示文字尾端。上游已合併修復，issue milestone 為 7.0.0；Shelf 使用 `@xterm/xterm` 6.0.0，沒有自家 workaround。STANCE: 等包含修復的 stable 版本，不將 milestone 或 beta 視為已交付。WHEN RELEASED: 核對正式版包含修復、評估相容性並升級，在 Windows 中文 IME 與 placeholder/hint 情境驗證定位，再移除此條。
   - **回查／驗證**：上游回查：2026-11-24；修復已合併、milestone 7.0.0，npm stable 仍為 6.0.0。本地驗證：本輪未測 Windows IME。狀態：等待含修復的正式版。
