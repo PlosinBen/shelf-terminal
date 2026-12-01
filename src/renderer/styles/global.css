@@ -6690,14 +6690,33 @@ button.agent-perm-option {
 .autopilot-tool:hover [role=tooltip], .autopilot-tool:focus-within [role=tooltip] { display: block; }
 .autopilot-row-action { display: grid; place-items: center; width: var(--end-action-width); height: 28px; font: 18px/1 system-ui, sans-serif; color: var(--text-muted); border-radius: 4px; }
 .autopilot-tool button:is(:hover, :focus-visible, [aria-expanded=true]) { color: var(--text); background: var(--surface); }
+.autopilot-worker-list { margin-block-start: 6px; }
 .autopilot-worker {
   --row-gap: 8px;
+  --guide-elbow: 17px;
   position: relative;
   margin-inline: 18px var(--row-inset);
-  border-left: 1px solid var(--border);
-  padding: 8px 0 6px 15px;
+  padding: 8px 0 6px 16px;
 }
-.autopilot-worker::before { content: ''; position: absolute; top: 17px; left: 0; width: 9px; border-top: 1px solid var(--border); }
+.autopilot-worker::before, .autopilot-worker::after {
+  content: '';
+  position: absolute;
+  left: 0;
+}
+.autopilot-worker::before {
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--border);
+}
+.autopilot-worker:last-child::before {
+  bottom: auto;
+  height: calc(var(--guide-elbow) + 1px);
+}
+.autopilot-worker::after {
+  top: var(--guide-elbow);
+  width: 10px;
+  border-top: 1px solid var(--border);
+}
 .autopilot-worker:is(:hover, :focus-within) { background: color-mix(in srgb, var(--text) 5%, var(--bg-secondary)); }
 .autopilot-worker-summary {
   display: grid;

@@ -150,7 +150,7 @@ export function AutopilotPanel({ owner, projectName }: { owner: AutopilotParent;
     </form>}</div>}
     {awaiting.map(t => <div key={t.id} className="autopilot-notice">Awaiting resume · {t.goal}
       <button disabled={saving} onClick={() => void control({ kind: A.CONTROL.RESUME, taskId: t.id })}>Resume task</button></div>)}
-    {visible.length > 0 && <div id={workers} hidden={!compact && !workersExpanded}>
+    {visible.length > 0 && <div className="autopilot-worker-list" id={workers} hidden={!compact && !workersExpanded}>
       {visible.map(entry => <WorkerRow key={entry.id} entry={entry} busy={busy.includes(entry.id)} reportsOnly={compact} />)}
     </div>}
   </section>;

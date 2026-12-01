@@ -1801,6 +1801,23 @@ test.describe('user-initiated worktree create', () => {
   test('Autopilot keeps the parent focused while A reports and B is handed off; resume reviews and dispatches another round', async ({}, testInfo) => {
     await page.setViewportSize({ width: 1240, height: 900 });
     await openAgentTab(page);
+    const cards = page.locator('.autopilot-worker');
+    const guide = (card: Locator) => card.evaluate(row => {
+      const { top, bottom } = row.getBoundingClientRect();
+      const vertical = getComputedStyle(row, '::before');
+      const horizontal = getComputedStyle(row, '::after');
+      const start = top + parseFloat(vertical.top);
+      const end = start + parseFloat(vertical.height);
+      const elbow = top + parseFloat(horizontal.top) + parseFloat(horizontal.borderTopWidth);
+      return {
+        start,
+        end,
+        bottom,
+        elbow,
+        connected: vertical.left === horizontal.left &&
+          vertical.borderLeftStyle === 'solid' && horizontal.borderTopStyle === 'solid',
+      };
+    });
     async function create(branch: string, note: string) {
       await sendAgentPrompt(page, `worktree_create:${branch} ${note} ${CLAUDE_PROVIDER}`);
       const dialog = page.locator(NEW_WORKTREE_DIALOG);
@@ -1811,13 +1828,30 @@ test.describe('user-initiated worktree create', () => {
       await expect(page.locator('.agent-textarea:visible')).toBeFocused();
     }
     await create('feature/pilot-a', 'demo.md');
+    await expect(cards).toHaveCount(1);
+    const sole = await guide(cards.first());
+    expect(sole.connected).toBe(true);
+    expect(sole.end).toBeCloseTo(sole.elbow);
+    expect(sole.end).toBeLessThan(sole.bottom);
+    const toolbar = page.locator('.autopilot-toolbar');
+    const toolbarBounds = (await toolbar.boundingBox())!;
+    expect(sole.start - (toolbarBounds.y + toolbarBounds.height)).toBeGreaterThanOrEqual(4);
     await page.getByRole('button', { name: 'Pause reports' }).click();
     await create('feature/pilot-b', 'next.md');
     fs.writeFileSync(path.join(userDataDir, 'release-a'), '');
-    const cards = page.locator('.autopilot-worker');
     await expect(cards).toHaveCount(2);
     const a = cards.filter({ hasText: 'pilot-a' });
     const b = cards.filter({ hasText: 'pilot-b' });
+    async function expectConnectedGuides() {
+      const first = await guide(cards.first());
+      const last = await guide(cards.last());
+      expect(first.connected && last.connected).toBe(true);
+      expect(first.end).toBeCloseTo(first.bottom);
+      expect(first.end).toBeCloseTo(last.start);
+      expect(last.end).toBeCloseTo(last.elbow);
+      expect(last.end).toBeLessThan(last.bottom);
+    }
+    await expectConnectedGuides();
     const panel = page.locator('.autopilot-panel');
     const gear = panel.getByRole('button', { name: 'Autopilot permissions' });
     await expect(gear).toHaveCount(1);
@@ -1854,6 +1888,7 @@ test.describe('user-initiated worktree create', () => {
     await b.locator('.autopilot-worker-toggle').click();
     await expect(a).toContainText('Ready for review: demo.md');
     await expect(b).toContainText('Ready for review: next.md');
+    await expectConnectedGuides();
     await page.screenshot({ path: testInfo.outputPath('wide-reports.png') });
     await resizeAutopilot(page, 300);
     await page.setViewportSize({ width: 900, height: 700 });
