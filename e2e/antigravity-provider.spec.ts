@@ -6,9 +6,47 @@ import { AUTOPILOT } from '../src/shared/autopilot';
 import { DELEGATION } from '../src/shared/agent-delegation';
 import { PROJECT_EDIT_FIELD, PROJECT_MUTATION } from '../src/shared/project-mutations';
 import { ANTIGRAVITY_PROVIDER } from '../src/shared/agent-providers';
-import { ANTIGRAVITY_TEST_GATE as GATE } from '../agent-server/providers/antigravity/test-fixture';
+import { ANTIGRAVITY_TEST_GATE as GATE, ANTIGRAVITY_TEST_MCP as CUSTOM_MCP } from '../agent-server/providers/antigravity/test-fixture';
 
 test.use({ homeProjectDirectories: false });
+
+test('Antigravity calls the same App MCP with each Project environment', async ({ shelfApp: { page, userDataDir } }) => {
+  test.skip(process.platform !== 'darwin' || process.arch !== 'arm64', 'Initial runtime supports local macOS arm64 only');
+  const projects = ['First MCP project', 'Second MCP project'].map((name, index) => {
+    const cwd = path.join(userDataDir, `mcp-${index}`);
+    fs.mkdirSync(cwd);
+    return { name, cwd, marker: `project-mcp-value-${index}` };
+  });
+  await page.evaluate(async ({ projects, server, command, args }) => {
+    for (const { name, cwd, marker } of projects) {
+      await window.shelfApi.project.add({ name, cwd, connection: { type: 'local' }, maxTabs: 5,
+        envPlain: { AGY_FIXTURE_MCP_VALUE: marker } });
+    }
+    const saved = await window.shelfApi.mcp.add(server, {
+      type: 'stdio', command, args, env: { FIXTURE_MARKER: '${AGY_FIXTURE_MCP_VALUE}' },
+    });
+    if (!saved.ok) throw new Error(saved.error);
+    const unresolved = await window.shelfApi.mcp.add('unresolved-fixture', {
+      type: 'stdio', command, args, env: { FIXTURE_MARKER: '${AGY_FIXTURE_MISSING_VALUE}' },
+    });
+    if (!unresolved.ok) throw new Error(unresolved.error);
+  }, { projects, server: CUSTOM_MCP.SERVER, command: process.execPath,
+    args: [path.join(__dirname, 'fixtures', 'antigravity-custom-mcp.mjs'), CUSTOM_MCP.TOOL] });
+  await page.reload();
+  for (const { name, marker } of projects) {
+    await page.locator('.sidebar-item', { hasText: name }).click();
+    await page.locator('.connect-prompt').click();
+    await expect(page.locator('.tab-bar .tab')).toHaveCount(1);
+    await page.locator('.tab-add').click({ button: 'right' });
+    await page.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
+    await page.locator('.agent-auth-pane:visible').getByRole('button', { name: 'Log in', exact: true }).click();
+    await sendAgentPrompt(page, CUSTOM_MCP.PROMPT);
+    await expect(page.locator('.agent-msg-reply:visible').last()).toHaveText(JSON.stringify([{ type: 'text', text: marker }]));
+    await sendAgentPrompt(page, 'permission');
+    await page.locator('.agent-permission:visible .agent-perm-option', { hasText: 'Allow once' }).click();
+    await expect(page.locator('.agent-msg-reply:visible').last()).toContainText('Permission outcome: yes');
+  }
+});
 // Exercises renderer → main → actual adapter → ACP SDK fixture, not real OAuth/billing.
 test('Antigravity manual View streams, restores Shelf MCP, discovers native skills and clears context', async ({ shelfApp: { page, userDataDir } }) => {
   test.skip(process.platform !== 'darwin' || process.arch !== 'arm64', 'Initial runtime supports local macOS arm64 only');

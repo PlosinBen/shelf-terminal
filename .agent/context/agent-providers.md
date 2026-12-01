@@ -715,7 +715,7 @@ Copilot CLI 1.0.114 透過 ACP 收到完整的 `/mcp show <server>` 時，只回
 
 **Decision**：獨立 `antigravity` provider 共用 ACP connection、session、translation、permission；不套用 Copilot completion diagnostics 或 account quota。Agent View、worktree startup 與經 Shelf 授權的 delegation prompt 共用同一 ACP session。Autopilot parent／worker 沿用共用 grant、View 身分、準備狀態、指派與回報。Telegram 輸入與 source-bound app skill invocation 維持拒絕。
 
-**MCP**：官方 ACP 要求 `--process-per-session` 才可接收編輯器設定的 HTTP MCP。認證後若宣告 HTTP 支援，adapter 將目前 exec 的 authenticated Shelf bridge 帶入 new／resume／load。Main 依既有 Project 和 Agent View context 處理工具權限與資料範圍，adapter 只接受當前 ACP session 的 permission request。端點不可用時沿用共用 MCP 降級狀態。此 provider 只接內建 Shelf bridge。
+**MCP**：認證後，adapter 在 new／resume／load（含 `/clear` 建立的替代 session）讀取該 App 的自訂 MCP 投影。Shelf 在 exec 內以宿主環境和當前 Project 的變數解析設定，Project 值優先。無效項目與缺少變數的項目會記錄警告並略過。Stdio 使用 ACP 基本格式。HTTP 需要 CLI 宣告支援，沿用 `--process-per-session`。內建 authenticated bridge 保有 `shelf` 名稱，端點不可用時沿用共用 MCP 降級狀態。Main 依既有 Project 和 Agent View context 處理工具權限與資料範圍，adapter 只接受當前 ACP session 的 permission request。[Antigravity ACP 文件](https://antigravity.google/docs/ide/extensions/acp/)
 
 **Skills**：Shelf 在自己的 Gemini profile 寫 discovery manifest，指向現有 per-app enabled-skill projection。Provider 透過 ACP 公布命令供人工輸入，Shelf 不從命令名稱推定 skill 來源。Antigravity 的原生 precedence 可能讓同名 workspace 或 CLI global／shared skill 勝出，故此路徑不提供 Shelf 綁定的 alias 或來源保證。官方 manifest 路徑與 precedence 見 [Customization discovery](https://antigravity.google/docs/customization-discovery/)。
 

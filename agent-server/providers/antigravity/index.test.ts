@@ -16,16 +16,18 @@ import { antigravityEnv, antigravityArgs, antigravityRoot } from './runtime';
 import * as runtime from './runtime';
 import * as acpConnection from '../acp/connection';
 import type { ShelfMcpEndpoint } from '@shared/shelf-mcp';
+import type { EnvMap } from '@shared/project-env';
+import { shelfPlacement, ShelfFileTypeMcp } from '@shared/shelf-paths';
 
 const cleanup: Array<() => void> = [];
-afterEach(() => { cleanup.splice(0).reverse().forEach(fn => fn()); });
-function fixture(script: MockAgentScript = {}, timeoutMs = 1000, child?: ChildProcess, getShelfMcp?: () => Promise<ShelfMcpEndpoint | null>) {
+afterEach(() => { cleanup.splice(0).reverse().forEach(fn => fn()); vi.unstubAllEnvs(); });
+function fixture(script: MockAgentScript = {}, timeoutMs = 1000, child?: ChildProcess, getShelfMcp?: () => Promise<ShelfMcpEndpoint | null>, projectEnv?: EnvMap) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-agy-unit-'));
   cleanup.push(() => fs.rmSync(root, { recursive: true, force: true }));
   const auth = vi.fn(script.onAuthenticate);
   const start = vi.fn(script.onNewSession);
   const prompt = vi.fn(script.onPrompt);
-  const backend = createAntigravityBackend({ root: () => root, timeoutMs, getShelfMcp,
+  const backend = createAntigravityBackend({ root: () => root, timeoutMs, getShelfMcp, projectEnv,
     openAgent: () => ({ child, target: createMockAcpAgent({ authMethods: [{ id: ANTIGRAVITY.authMethod, name: 'Personal' }],
       ...script, onAuthenticate: auth, onNewSession: start, onPrompt: prompt }) }) });
   cleanup.push(() => backend.dispose());
@@ -46,6 +48,57 @@ function input(source: typeof AGENT_INPUT_SOURCE[keyof typeof AGENT_INPUT_SOURCE
   return { cwd: '/', appId: 'test-app', prompt: 'hello', inputMessage: built.message };
 }
 describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () => {
+  it.each(['new', 'load', 'resume'] as const)('uses the current App projection for %s and rereads it on clear', async method => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-agy-mcp-'));
+    cleanup.push(() => fs.rmSync(home, { recursive: true, force: true }));
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('USERPROFILE', home);
+    vi.stubEnv('AGY_MCP_TEST_VALUE', 'ambient');
+    const projection = (appId: string) => path.join(home, shelfPlacement(ShelfFileTypeMcp, { appId }).rel);
+    const write = (appId: string, config: Record<string, unknown>) => {
+      const file = projection(appId);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, JSON.stringify(config));
+    };
+    const http = method !== 'load';
+    const endpoint = { url: 'http://127.0.0.1:1234/mcp', headers: { Authorization: 'fixture' } };
+    const getEndpoint = vi.fn(async () => endpoint);
+    const load = vi.fn();
+    const resume = vi.fn();
+    const f = fixture({
+      agentCapabilities: { loadSession: true, mcpCapabilities: { http }, sessionCapabilities: method === 'resume' ? { resume: {} } : {} },
+      onLoadSession: load, onResumeSession: resume,
+    }, 1000, undefined, getEndpoint, { AGY_MCP_TEST_VALUE: 'project' });
+    write('other-app', { unrelated: { type: 'stdio', command: 'unrelated' } });
+    write('test-app', {
+      custom: { type: 'stdio', command: 'app-tool', env: { VALUE: '${AGY_MCP_TEST_VALUE}' } },
+      remote: { type: 'http', url: 'http://127.0.0.1:5678/mcp', headers: { 'X-Project': '${AGY_MCP_TEST_VALUE}' } },
+      shelf: { type: 'stdio', command: 'imposter' },
+      malformed: { type: 'stdio' },
+      unresolved: { type: 'stdio', command: 'missing', env: { VALUE: '${AGY_MCP_TEST_UNSET}' } },
+    });
+    await f.caps();
+    expect(getEndpoint).not.toHaveBeenCalled();
+    await login(f);
+    await f.caps(undefined, 'test-app', method === 'new' ? undefined : 'old-session');
+    const bridge = { name: 'shelf', type: 'http', url: endpoint.url, headers: [{ name: 'Authorization', value: 'fixture' }] };
+    expect(method === 'new' ? f.start : method === 'load' ? load : resume).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      mcpServers: [
+        { name: 'custom', command: 'app-tool', args: [], env: [{ name: 'VALUE', value: 'project' }] },
+        ...(http ? [
+          { name: 'remote', type: 'http', url: 'http://127.0.0.1:5678/mcp', headers: [{ name: 'X-Project', value: 'project' }] },
+          bridge,
+        ] : []),
+      ],
+    }));
+    expect(getEndpoint).toHaveBeenCalledTimes(http ? 1 : 0);
+    write('test-app', { replacement: { type: 'stdio', command: 'replacement-tool' } });
+    await f.backend.query({ ...input(), prompt: '/clear' }, f.send);
+    expect(f.start).toHaveBeenLastCalledWith(expect.objectContaining({
+      mcpServers: [{ name: 'replacement', command: 'replacement-tool', args: [], env: [] }, ...(http ? [bridge] : [])],
+    }));
+  });
+
   it.each([false, true])('clears the restore ID even if replacement creation fails (%s)', async fails => {
     const load = vi.fn();
     let attempts = 0;

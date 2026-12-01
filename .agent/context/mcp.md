@@ -52,7 +52,7 @@ related:
 **Decision**：agent-server 在 session-create **讀 + 解析** projected `~/.shelf/apps/<appId>/mcp-servers.json` → 組 `mcpServers`(`agent-server/providers/mcp-config.ts` `loadProjectedMcpServers`)。
 - **`${VAR}` 只在這裡 materialize**:agent-server 在 worker 上對 **worker process env** 展開 → transient、in-memory、Shelf 不落地(呼應 mcp#3 的不代管)。
 - **錯誤可診斷**：讀檔與解析問題經 `serverLog('warn',…)` 回報。Server 啟動結果依各 provider 的回報判定。
-- **Provider 設定**：Claude 在 `options.mcpServers` 合併自訂 servers 與 SDK 型別的 `shelf` bridge，由內建 bridge 保有 `shelf` 名稱。Copilot 經 ACP `session/new.mcpServers` 注入，見 `mcp#9`。Codex 經 app-server 設定注入，Antigravity 在認證後只接收內建 Shelf HTTP bridge，見 `agent-providers#61`。
+- **Provider 設定**：Claude 在 `options.mcpServers` 合併自訂 servers 與 SDK 型別的 `shelf` bridge，由內建 bridge 保有 `shelf` 名稱。Copilot 經 ACP `session/new.mcpServers` 注入，見 `mcp#9`。Codex 經 app-server 設定注入。Antigravity 在認證後經 ACP new／resume／load 注入，見 `agent-providers#61`。
 
 **Do not change casually because**：路徑用 SHARED `shelfPlacement` 規則(`architecture/transport`),read 端與 placement 端不可漂移。別在 local case 抄捷徑直接讀 `<userData>`(破壞 zero local/remote branch)。
 

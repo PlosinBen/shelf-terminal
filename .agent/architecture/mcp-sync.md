@@ -30,7 +30,7 @@ agent bridge┴→ MCP config store ─→ onMcpChanged()   ← sibling, NOT onS
 ## 關鍵差異(對照 skills projection)
 
 - **內容是單一 JSON,不是樹**:`projectMcpLocal` 寫一份 `mcp-servers.json`;遠端走 type-declared transport(`architecture/transport`),不是複製 RemoteOps。
-- **消費方式**：Claude 透過 SDK 選項載入自訂設定，Copilot 經 ACP session 設定注入，Codex 經 app-server 設定注入。Antigravity 接收認證後可用的內建 Shelf HTTP bridge，自訂設定投影不進該 provider。實際 transport 支援與上游限制見 `context/mcp` 與 `context/agent-providers`。
+- **消費方式**：Claude 透過 SDK 選項載入自訂設定，Copilot 與 Antigravity 經 ACP session 設定注入，Codex 經 app-server 設定注入。Antigravity 在認證後建立或恢復 session 時讀取投影，並使用該 Project 的環境解析變數。實際 transport 支援與上游限制見 `context/mcp` 與 `context/agent-providers`。
 - **無 hot-reload**:skills 的 reload 步驟換成 reconnect 通知(`context/mcp` mcp#5)。
 - **兩個 sync 觸發點**:connect-time(`deployAgentServer` 內,鏈路已建、reuse ssh ControlMaster)讓 fresh remote session 載到;edit-time(`subscribeMcpChanged` subscriber)re-mirror 到 live remotes。client-side in-memory hash-gate 跳過無謂重推。
 

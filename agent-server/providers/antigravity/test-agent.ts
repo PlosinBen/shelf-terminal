@@ -6,6 +6,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { agent, type McpServer, type SessionConfigOption } from '@agentclientprotocol/sdk/unstable';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import type { EnvMap } from '@shared/project-env';
 import { SHELF_MCP_SERVER_NAME } from '@shared/mcp';
 import { DELEGATION } from '@shared/agent-delegation';
 import { BOARD_TOOL } from '@shared/agent-message-board';
@@ -13,7 +15,7 @@ import type { ShelfMcpEndpoint } from '@shared/shelf-mcp';
 import { createAntigravityBackend } from './index';
 import { ANTIGRAVITY } from '@shared/antigravity';
 import { antigravitySkillsManifest } from './runtime';
-import { ANTIGRAVITY_TEST_GATE as GATE } from './test-fixture';
+import { ANTIGRAVITY_TEST_GATE as GATE, ANTIGRAVITY_TEST_MCP } from './test-fixture';
 
 const FIXTURE_SKILL = 'my-skill';
 
@@ -25,7 +27,7 @@ async function waitForFixtureFile(cwd: string, name: string) {
   }
 }
 
-export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcpEndpoint | null>) {
+export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcpEndpoint | null>, projectEnv: EnvMap) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-agy-renderer-'));
   let cancel: (() => void) | undefined;
   let promptCount = 0;
@@ -46,9 +48,12 @@ export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcp
       : [])];
   }
   let shelfMcp: Extract<McpServer, { type: 'http' }> | undefined;
+  let customMcp: Extract<McpServer, { command: string }> | undefined;
   const captureMcp = (servers: McpServer[]) => {
     shelfMcp = servers.find((server): server is Extract<McpServer, { type: 'http' }> =>
       'type' in server && server.type === 'http' && server.name === SHELF_MCP_SERVER_NAME);
+    customMcp = servers.find((server): server is Extract<McpServer, { command: string }> =>
+      'command' in server && server.name === ANTIGRAVITY_TEST_MCP.SERVER);
   };
   async function callShelfTool(name: string, args: Record<string, unknown> = {}) {
     if (!shelfMcp) throw new Error('Missing Shelf MCP endpoint in ACP request');
@@ -138,6 +143,19 @@ export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcp
         await client.notify('session/update', { sessionId: params.sessionId, update: {
           sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `${marker} from ${fs.realpathSync(skillFile)}` },
         } });
+      } else if (text === ANTIGRAVITY_TEST_MCP.PROMPT) {
+        if (!customMcp) throw new Error('Missing custom MCP server in ACP request');
+        const { command, args, env } = customMcp;
+        const mcp = new Client({ name: 'antigravity-custom-fixture', version: '1' });
+        try {
+          await mcp.connect(new StdioClientTransport({ command, args, cwd: sessionCwd,
+            env: Object.fromEntries(env.map(({ name, value }) => [name, value])) }));
+          const result = await mcp.callTool({ name: ANTIGRAVITY_TEST_MCP.TOOL });
+          if (result.isError) throw new Error('Custom MCP tool failed');
+          await client.notify('session/update', { sessionId: params.sessionId, update: {
+            sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: JSON.stringify(result.content) },
+          } });
+        } finally { await mcp.close(); }
       } else if (text === 'permission') {
         const result = await client.request('session/request_permission', { sessionId: params.sessionId,
           toolCall: { toolCallId: 'read-fixture', title: 'Read fixture' }, options: [
@@ -172,6 +190,6 @@ export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcp
       }
       return { stopReason: 'end_turn' as const };
     });
-  const backend = createAntigravityBackend({ root: () => root, openAgent: () => ({ target: mock }), getShelfMcp });
+  const backend = createAntigravityBackend({ root: () => root, openAgent: () => ({ target: mock }), getShelfMcp, projectEnv });
   return { ...backend, dispose() { backend.dispose(); fs.rmSync(root, { recursive: true, force: true }); } };
 }

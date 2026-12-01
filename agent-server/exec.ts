@@ -312,7 +312,7 @@ const backendRegistry = createBackendRegistry(
   TEST_MODE,
   (provider) => provider === COPILOT_PROVIDER && process.env[FAKE_TEST_ENV.COPILOT_USAGE] === '1'
     ? createCopilotUsageTestBackend()
-    : provider === ANTIGRAVITY_PROVIDER ? createAntigravityTestBackend(shelfMcpLifecycle.getEndpoint) : createFakeBackend(provider),
+    : provider === ANTIGRAVITY_PROVIDER ? createAntigravityTestBackend(shelfMcpLifecycle.getEndpoint, readAntigravityProjectEnv()) : createFakeBackend(provider),
 );
 const worktreePreparation = new AbortController();
 let worktreePreferenceLookup: Promise<void> | undefined;

@@ -9,7 +9,7 @@ import type { ConfigEditKey } from '@shared/config-ack';
 import { CONFIG_CONTROL, ConfigControlRejectedError } from '@shared/agent-config-control';
 import { ANTIGRAVITY, acceptsAntigravityPromptSource } from '@shared/antigravity';
 import { ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
-import type { EnvMap } from '@shared/project-env';
+import { applyEnvMap, type EnvMap } from '@shared/project-env';
 import { PERMISSION_CONTROL_STRATEGIES } from '@shared/permission-controls';
 import { SHELF_MCP_SERVER_NAME } from '@shared/mcp';
 import type { ShelfMcpEndpoint } from '@shared/shelf-mcp';
@@ -18,6 +18,8 @@ import { openAcpConnection, spawnAgentStdio, type AcpConnection } from '../acp/c
 import { createSessionDriver, type AcpSession } from '../acp/client';
 import { createPermissionBridge } from '../acp/permission';
 import { toAcpMcpServers } from '../acp/mcp';
+import { loadProjectedMcpServers, withoutBuiltinShelfMcp } from '../mcp-config';
+import { serverLog } from '../../server-logger';
 import { AGENT_INPUT_SOURCE } from '@shared/agent-input';
 import { mapSessionCapabilitiesWithCurrent, configOptionIdForCategory, type AcpSessionCapabilitiesInput } from '../acp/capabilities';
 import { antigravityRoot, antigravityArgs, antigravityEnv, resolveAntigravityBinary, writeAntigravitySkillsManifest } from './runtime';
@@ -217,13 +219,27 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
         const activeDriver = driver;
         const revision = sessionEpoch;
         const resumeId = lastSessionId ??= ignoreRestoreContext ? undefined : restoreId ?? undefined;
-        const endpoint = initialized?.agentCapabilities?.mcpCapabilities?.http && deps.getShelfMcp
+        const supportsHttp = initialized?.agentCapabilities?.mcpCapabilities?.http === true;
+        const endpoint = supportsHttp && deps.getShelfMcp
           ? await bounded(deps.getShelfMcp(), 'Shelf MCP setup', current)
           : undefined;
         assertCurrent(current);
-        const options = { cwd, mcpServers: endpoint ? toAcpMcpServers({
-          [SHELF_MCP_SERVER_NAME]: { type: 'http', url: endpoint.url, headers: { ...endpoint.headers } },
-        }) : [] };
+        const warn = (message: string) => serverLog('warn', ANTIGRAVITY_PROVIDER, `MCP config: ${message}`);
+        const projected = loadProjectedMcpServers(appIdentity, applyEnvMap(process.env, deps.projectEnv ?? {}));
+        projected.errors.forEach(warn);
+        const custom = withoutBuiltinShelfMcp(projected.servers, warn);
+        for (const [name, server] of Object.entries(custom)) {
+          if (server.type === 'http' && !supportsHttp) {
+            warn(`Skipping MCP server "${name}": Antigravity did not advertise HTTP MCP support`);
+            delete custom[name];
+          }
+        }
+        const options = { cwd, mcpServers: toAcpMcpServers({
+          ...custom,
+          ...(endpoint && {
+            [SHELF_MCP_SERVER_NAME]: { type: 'http', url: endpoint.url, headers: { ...endpoint.headers } },
+          }),
+        }) };
         let next: AcpSession;
         if (resumeId) {
           if (initialized?.agentCapabilities?.sessionCapabilities?.resume) next = await bounded(activeDriver.resume(current.agent, resumeId, options), 'session restore', current);
