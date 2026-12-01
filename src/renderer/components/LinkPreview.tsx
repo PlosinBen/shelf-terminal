@@ -1,12 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import type { LinkPreviewResult } from '@shared/link-open-intent';
+import { CopyIcon } from './CopyIcon';
 
 export function LinkPreview({ result, close, openDocument }: {
   result: LinkPreviewResult;
   close: () => void;
   openDocument?: () => Promise<void>;
 }) {
-  const selected = useRef<HTMLDivElement>(null);
+  const selected = useRef<HTMLSpanElement>(null);
+  const originalId = useId();
   const copyAttempt = useRef(0);
   const [copyFeedback, setCopyFeedback] = useState<{ result: LinkPreviewResult; status: 'success' | 'error' }>();
   const copyStatus = copyFeedback?.result === result ? copyFeedback.status : undefined;
@@ -32,27 +34,51 @@ export function LinkPreview({ result, close, openDocument }: {
       if (attempt === copyAttempt.current) setCopyFeedback({ result, status: 'error' });
     }
   };
-  useEffect(() => { selected.current?.scrollIntoView({ block: 'center' }); }, [result]);
+  useEffect(() => {
+    const line = selected.current;
+    const content = line?.parentElement;
+    if (line && content) {
+      content.scrollTop = line.offsetTop - (content.clientHeight - line.offsetHeight) / 2;
+    }
+  }, [result]);
   useEffect(() => {
     const key = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); close(); } };
     document.addEventListener('keydown', key, true);
     return () => document.removeEventListener('keydown', key, true);
   }, [close]);
-  return <div className="link-preview-overlay" role="dialog" aria-modal="true" aria-label="Link preview">
-    <div className="link-preview-panel">
-      <h2>{result.kind === 'message' ? result.title : result.path}</h2>
-      <pre className="link-preview-original">{result.url}</pre>
-      <button onClick={() => { void copyLink(); }}>Copy</button>
-      {openDocument && <button disabled={!!currentAction && !currentAction.error} onClick={() => { void open(); }}>Open in Web tab</button>}
-      <button autoFocus onClick={close}>Close</button>
-      <div className="link-preview-copy-success" role="status">{copyStatus === 'success' ? 'Link copied' : ''}</div>
-      {copyStatus === 'error' && <p className="link-preview-copy-error" role="alert">Could not copy link</p>}
-      {currentAction?.error && <p className="link-preview-copy-error" role="alert">{currentAction.error}</p>}
-      {result.kind === 'file' && <pre className="link-preview-content">{result.content.split('\n').map((line, index) => (
-        <div key={index} ref={index + 1 === result.line ? selected : undefined} className={index + 1 === result.line ? 'link-preview-selected' : undefined}>
-          <span className="link-preview-number">{index + 1}</span>{line || '\n'}
-        </div>
-      ))}</pre>}
+  // Worker paths are POSIX even on Windows. Local Windows paths are drive-rooted or UNC.
+  const title = result.kind === 'message' ? result.title
+    : result.path.slice(result.path.lastIndexOf(result.path.startsWith('/') ? '/' : '\\') + 1);
+  const titleIsOriginal = title === result.url;
+  const copyButton = <button type="button" className="link-preview-copy" aria-label="Copy link"
+    aria-describedby={originalId} title="Copy link" onClick={() => { void copyLink(); }}>
+    <span id={originalId} className="link-preview-original">{result.url}</span>
+    <CopyIcon />
+  </button>;
+
+  return <div className="settings-overlay link-preview-overlay" role="dialog" aria-modal="true" aria-label="Link preview">
+    <div className="project-edit-panel link-preview-panel">
+      <h2 className="settings-header link-preview-title" aria-label={titleIsOriginal ? title : undefined}>
+        {titleIsOriginal ? copyButton : title}
+      </h2>
+      <div className="project-edit-body link-preview-body">
+        {!titleIsOriginal && copyButton}
+        {result.kind === 'file' && <pre className="link-preview-content" tabIndex={0} aria-label="File contents">{result.content.split('\n').map((line, index) => (
+          <span key={index} ref={index + 1 === result.line ? selected : undefined} className={`link-preview-line${index + 1 === result.line ? ' link-preview-selected' : ''}`}>
+            <span className="link-preview-number" aria-hidden="true">{index + 1}</span>{line}
+          </span>
+        ))}</pre>}
+      </div>
+      <div className="link-preview-feedback">
+        <p className="link-preview-copy-success" role="status">{copyStatus === 'success' ? 'Link copied' : ''}</p>
+        {copyStatus === 'error' && <p className="link-preview-copy-error" role="alert">Could not copy link</p>}
+        {currentAction?.error && <p className="link-preview-copy-error" role="alert">{currentAction.error}</p>}
+      </div>
+      <div className="project-edit-footer link-preview-actions">
+        <button type="button" className="conn-btn conn-btn-cancel" autoFocus onClick={close}>Close</button>
+        {openDocument && <button type="button" className="conn-btn conn-btn-next" aria-disabled={!!currentAction && !currentAction.error}
+          onClick={() => { void open(); }}>Open in Web tab</button>}
+      </div>
     </div>
   </div>;
 }

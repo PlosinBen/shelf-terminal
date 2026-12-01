@@ -261,6 +261,7 @@ title: shelf-terminal — Intent → File Index
 | browser_open 確認 popup | `components/BrowserOpenPrompt.tsx` | app 層全域 popup，只有 Open/Deny（不記住），由 `web:browser-open-request` 驅動；核可後 `web:open-tab` 由 `App.tsx` 開分頁 |
 | External URL intent popup/state | `components/ExternalUrlIntentPrompt.tsx` + `store-external-url-intent.ts` | app-global FIFO presentation，Copy 預選，回傳 Copy/Open/Cancel 並顯示精確來源/目的地/URL |
 | Read-only link preview | `components/LinkPreview.tsx` | 剪貼簿回饋、inert file content、行號與本機文件 Web tab 入口 |
+| Copy icon | `components/CopyIcon.tsx` | 連結預覽與 Agent 訊息共用的複製圖示 |
 | Web session/grant 管理 | `components/settings/WebSettingsTab.tsx` | Settings → Web 分頁：已登入 session 清單(刪) + grant whitelist(per-project 分組、revoke) |
 | Config 備份/複製 UI | `components/BackupView.tsx` + `backup-panel-store.ts` + `events/backup.ts` + `App.tsx` central handlers | Bottom bar 開同一個右側 operation panel，內含 Back up / Import tabs；Backup settings/清單/intent 與 transient Import URL/pinned source/選取分離；元件只 emit，store 管 session state，中央 handler 打 IPC |
 | App 層 MCP server 管理 | `components/McpView.tsx` | 右側欄 view（BottomBar 插頭 icon 開、Skills 的姊妹）：list + per-transport 新增/編輯(stdio/http)、rename、`?` scope help。沿用 `.right-panel` 殼 |

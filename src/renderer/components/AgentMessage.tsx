@@ -6,6 +6,7 @@ import type { AgentInputMessage } from '@shared/agent-input';
 import { AGENT_EXIT_INTERRUPTED_LABEL } from '@shared/app-exit';
 import { AgentDisplayContext } from './agent/AgentDisplayContext';
 import { AgentInputSourceHeader } from './agent/AgentInputSourceHeader';
+import { CopyIcon } from './CopyIcon';
 import { renderMarkdown } from '../utils/markdown';
 import { alignLineDiff, type DiffRow } from '../utils/line-diff';
 import type { AgentDisplayMode, AgentDisplayKey, AgentFile, FoldBase } from '@shared/types';
@@ -130,12 +131,7 @@ function CopyButton({ target, onCopy }: { target: 'details' | 'output' | 'code' 
   const label = `Copy ${target}`;
   return <button type="button" className="fold-copy-button" aria-label={label} title={copied ? 'Copied' : label}
     data-copied={copied} onClick={() => void handleCopy()}>
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-      {copied ? <path d="m5 12 4 4L19 6" /> : <>
-      <rect x="8" y="8" width="12" height="13" rx="2" />
-      <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
-      </>}
-    </svg>
+    <CopyIcon copied={copied} />
   </button>;
 }
 
