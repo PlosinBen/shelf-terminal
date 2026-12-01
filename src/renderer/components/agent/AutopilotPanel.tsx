@@ -75,11 +75,13 @@ export function AutopilotPanel({ owner, compact }: { owner: AutopilotParent; com
   const branchRequest = useRef(0);
   const branchesRequested = useRef(false);
   const [saving, setSaving] = useState(false);
+  const [workersExpanded, setWorkersExpanded] = useState(true);
   const key = JSON.stringify([owner.parent.projectId, owner.parent.agentViewId]);
   const paused = owner.reportState === A.REPORT_STATE.PAUSED;
   const reportAction = paused ? 'Resume reports' : 'Pause reports';
   const gear = useRef<HTMLButtonElement>(null);
   const editor = useId();
+  const workers = useId();
   const close = () => {
     ++branchRequest.current;
     branchesRequested.current = false;
@@ -111,7 +113,11 @@ export function AutopilotPanel({ owner, compact }: { owner: AutopilotParent; com
   if (compact && !awaiting.length && !visible.length) return null;
   return <section className="autopilot-panel" aria-label="Autopilot">
     {!compact && <header className="autopilot-toolbar">
-      <span className="autopilot-heading"><strong>Autopilot</strong>
+      <span className="autopilot-heading">
+        {visible.length > 0 ? <button type="button" className="autopilot-list-toggle" aria-controls={workers}
+          aria-expanded={workersExpanded} onClick={() => setWorkersExpanded(!workersExpanded)}>
+          <span className="autopilot-chevron" aria-hidden="true">›</span><strong>Autopilot</strong>
+        </button> : <strong>Autopilot</strong>}
         {paused && <span>Reports paused</span>}
         {owner.reportState === A.REPORT_STATE.WAITING && <span title="Reports resume after 10 continuous seconds of idle time">Waiting for idle</span>}
       </span>
@@ -120,14 +126,14 @@ export function AutopilotPanel({ owner, compact }: { owner: AutopilotParent; com
         <span>Worktree cleanup <b>{owner.grants.close ? 'On · ' + owner.grants.target : 'Off'}</b></span>
       </small>
       <span className="autopilot-tools">
-        <span className="autopilot-tool"><button ref={gear} className="autopilot-row-action" aria-label="Autopilot permissions" aria-controls={editor} aria-expanded={!!draft} disabled={saving}
-          onClick={() => { setTaskError(key); if (draft) close(); else changeDraft(owner.grants); }}><GearIcon size={16} /></button>
-          {!draft && <span role="tooltip">Autopilot permissions</span>}</span>
+        <span>{count} {count === 1 ? 'worker' : 'workers'}</span>
         <span className="autopilot-tool"><button className="autopilot-row-action" aria-label={reportAction} aria-disabled={saving}
           onClick={() => { if (!saving) void control({ kind: paused ? A.CONTROL.RESUME_DELIVERY : A.CONTROL.PAUSE_DELIVERY, parent: owner.parent }); }}>
           {paused ? <PlayIcon size={16} /> : <PauseIcon size={16} />}
         </button><span role="tooltip">{reportAction}</span></span>
-        <span>{count} {count === 1 ? 'worker' : 'workers'}</span>
+        <span className="autopilot-tool"><button ref={gear} className="autopilot-row-action" aria-label="Autopilot permissions" aria-controls={editor} aria-expanded={!!draft} aria-disabled={saving}
+          onClick={() => { if (saving) return; setTaskError(key); if (draft) close(); else changeDraft(owner.grants); }}><GearIcon size={16} /></button>
+          {!draft && <span role="tooltip">Autopilot permissions</span>}</span>
       </span>
     </header>}
     {taskErrors[key] && <div className="delegation-error" role="alert">{taskErrors[key]}</div>}
@@ -140,6 +146,8 @@ export function AutopilotPanel({ owner, compact }: { owner: AutopilotParent; com
     </form>}</div>}
     {awaiting.map(t => <div key={t.id} className="autopilot-notice">Awaiting resume · {t.goal}
       <button disabled={saving} onClick={() => void control({ kind: A.CONTROL.RESUME, taskId: t.id })}>Resume task</button></div>)}
-    {visible.map(entry => <WorkerRow key={entry.id} entry={entry} busy={busy.includes(entry.id)} reportsOnly={compact} />)}
+    {visible.length > 0 && <div id={workers} hidden={!compact && !workersExpanded}>
+      {visible.map(entry => <WorkerRow key={entry.id} entry={entry} busy={busy.includes(entry.id)} reportsOnly={compact} />)}
+    </div>}
   </section>;
 }

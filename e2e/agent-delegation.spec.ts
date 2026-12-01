@@ -7,6 +7,7 @@ import path from 'node:path';
 import { openAgentTab, sendAgentPrompt, stubNativeConfirmation } from './helpers';
 import { FAKE_TEST_ENV } from '../agent-server/providers/fake/test-env';
 import { DELEGATION } from '../src/shared/agent-delegation';
+import { LOCAL_DOCUMENT_SCHEME } from '../src/shared/link-open-intent';
 
 // Real main, IPC and queue; only the model is fake. Legacy result-slot and
 // late-receipt compatibility remain covered by delegation.test.ts.
@@ -96,6 +97,9 @@ test.describe('unified Autopilot takeover', () => {
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await toggle.click();
     await expect(panel()).toContainText('EXPERIMENT RESULT A');
+    const listToggle = panel().getByRole('button', { name: 'Autopilot', exact: true });
+    await listToggle.click();
+    await expect(toggle).toBeHidden();
     await sendAgentPrompt(page, 'delegation_send:B');
     await expect(panel()).toContainText('Waiting for idle');
     await expect(panel().getByRole('button', { name: 'Pause reports' })).toBeVisible();
@@ -104,6 +108,11 @@ test.describe('unified Autopilot takeover', () => {
     await panel().getByRole('button', { name: 'Pause reports' }).click();
     await expect(panel()).toContainText('Reports paused');
     await expect(panel().locator('.autopilot-report-count')).toHaveText('2 reports');
+    await expect(listToggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggle).toBeHidden();
+    await listToggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(panel().getByText('EXPERIMENT RESULT A', { exact: false }).first()).toBeVisible();
     expect((await page.evaluate(() => window.shelfApi.delegation.current()))[0].id).toBe(entry.id);
     await intervene.click();
     await expect(page.locator('.agent-textarea:visible')).toBeEditable();
@@ -144,6 +153,39 @@ test.describe('unified Autopilot takeover', () => {
     await panel().getByRole('button', { name: 'Resume reports' }).click();
     await expect(panel().getByRole('button', { name: 'Resume reports' })).toHaveCount(0);
   });
+  test('local document Web tab preserves the owner conversation and Autopilot panel', async () => {
+    await selectAndStart();
+    await expect(panel().locator('.autopilot-report-count')).toHaveText('1 report');
+    fs.writeFileSync(path.join(root, 'repo', 'handoff.html'), '<h1>Worker handoff document</h1>');
+    const listToggle = panel().getByRole('button', { name: 'Autopilot', exact: true });
+    await listToggle.click();
+    await sendAgentPrompt(page, 'text:[Handoff document](./handoff.html)');
+    const messages = page.getByRole('region', { name: 'Agent messages' });
+    const link = messages.getByRole('link', { name: 'Handoff document' });
+    await link.click();
+    const preview = page.getByRole('dialog', { name: 'Link preview' });
+    await expect(preview).toContainText('Worker handoff document');
+    await preview.getByRole('button', { name: 'Open in Web tab' }).click();
+    await expect(page.locator('.web-tab:visible')).toBeVisible();
+    await expect(panel()).toHaveCount(0);
+    await expect(messages).toBeHidden();
+    await expect.poll(() => app.evaluate(({ webContents }, scheme) =>
+      webContents.getAllWebContents().find(item => item.getURL() === scheme + '://preview/handoff.html')
+        ?.executeJavaScript('document.querySelector("h1")?.textContent'), LOCAL_DOCUMENT_SCHEME)).toBe('Worker handoff document');
+    await page.locator('.tab-bar .tab', { hasText: 'handoff.html' }).locator('.tab-close').click();
+    await page.locator('.tab-bar .tab', { hasText: 'Claude' }).click();
+    await expect(link).toBeVisible();
+    await expect(listToggle).toHaveAttribute('aria-expanded', 'false');
+    await listToggle.click();
+    await panel().locator('.autopilot-worker-toggle').click();
+    await expect(panel().locator('.autopilot-worker-detail')).toContainText('EXPERIMENT RESULT A');
+    const input = page.locator('.agent-textarea:visible');
+    await input.click();
+    await input.pressSequentially('Back in the parent conversation');
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('Back in the parent conversation');
+  });
+
   test('direct attach asks for one-worker consent; cancellation creates nothing; reconnect dispatches once', async () => {
     // Only saved Views survive disconnect; transient tabs are deliberately collected.
     await spike();
