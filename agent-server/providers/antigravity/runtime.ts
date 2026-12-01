@@ -3,6 +3,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { ANTIGRAVITY, antigravitySupported } from '@shared/antigravity';
+import { applyEnvMap, sanitizeEnvMap, type EnvMap } from '@shared/project-env';
 import { appSkillsPluginPath } from '../shared';
 
 export function antigravityRoot(appId: string, home = os.homedir()): string {
@@ -14,11 +15,15 @@ export function antigravityBinary(root: string): string {
   return path.join(root, 'runtime', ANTIGRAVITY.version, 'agy');
 }
 
-export function antigravityEnv(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  // Allowlist prevents ambient API/Cloud/provider overrides. The official CLI
-  // retains ownership of its keyring; Shelf never reads or copies credentials.
-  return Object.fromEntries(Object.entries(base).filter(([key, value]) => value !== undefined
+const protectedProjectEnv = /^(?:HOME$|USER$|LOGNAME$|NODE_OPTIONS$|GEMINI_|AGY_|ANTIGRAVITY_|GOOGLE_(?:API_KEY$|APPLICATION_CREDENTIALS$|CLOUD_|GEMINI_|GENAI_|OAUTH_|VERTEX_)|GCLOUD_|CLOUDSDK_|XDG_|DYLD_|LD_)/;
+
+export function antigravityEnv(base: NodeJS.ProcessEnv, projectEnv: EnvMap = {}): EnvMap {
+  const host = Object.fromEntries(Object.entries(base).filter(([key, value]) => value !== undefined
     && ['HOME', 'PATH', 'TMPDIR', 'LANG', 'LC_ALL', 'LC_CTYPE', 'SHELL', 'USER', 'LOGNAME'].includes(key)));
+  // Keep CLI configuration, personal authentication and loader controls Shelf-owned.
+  const project = sanitizeEnvMap(Object.fromEntries(Object.entries(projectEnv)
+    .filter(([key]) => !protectedProjectEnv.test(key))));
+  return applyEnvMap(host, project);
 }
 
 export function antigravityArgs(root: string): string[] {

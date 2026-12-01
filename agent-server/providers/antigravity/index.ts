@@ -9,6 +9,7 @@ import type { ConfigEditKey } from '@shared/config-ack';
 import { CONFIG_CONTROL, ConfigControlRejectedError } from '@shared/agent-config-control';
 import { ANTIGRAVITY, acceptsAntigravityPromptSource } from '@shared/antigravity';
 import { ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
+import type { EnvMap } from '@shared/project-env';
 import { PERMISSION_CONTROL_STRATEGIES } from '@shared/permission-controls';
 import { SHELF_MCP_SERVER_NAME } from '@shared/mcp';
 import type { ShelfMcpEndpoint } from '@shared/shelf-mcp';
@@ -27,6 +28,7 @@ interface Dependencies {
   root?: (appId: string) => string;
   timeoutMs?: number;
   getShelfMcp?: () => Promise<ShelfMcpEndpoint | null>;
+  projectEnv?: EnvMap;
 }
 
 const authMethod = {
@@ -151,7 +153,9 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
       }
       writeAntigravitySkillsManifest(root, appId);
       const opened = deps.openAgent?.() ?? (() => {
-        const spawned = spawnAgentStdio(resolveAntigravityBinary(root!), antigravityArgs(root!), { cwd, env: antigravityEnv(process.env) });
+        const spawned = spawnAgentStdio(resolveAntigravityBinary(root!), antigravityArgs(root!), {
+          cwd, env: antigravityEnv(process.env, deps.projectEnv),
+        });
         return { target: spawned.stream, child: spawned.child };
       })();
       child = opened.child;

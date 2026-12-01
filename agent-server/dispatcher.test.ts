@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createDispatcher, type ExecProc } from './dispatcher';
 import { createModelCache } from './model-cache';
+import { ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
 import { MEMORY_PROCESS_ROLE, MEMORY_REPORT_STATUS, MEMORY_WIRE_TYPE } from '@shared/process-memory';
 
 // A fake exec proc that records forwarded lines / kills and exposes the hooks the
@@ -19,7 +20,7 @@ function harness(opts: { now?: () => number; cache?: any; onMainPing?: () => voi
     writeError?: Error;
   }> = [];
 
-  const spawnExec = vi.fn((sid: string, cwd: string | undefined, hooks: any, env?: Record<string, string>): ExecProc => {
+  const spawnExec = vi.fn((sid: string, cwd: string | undefined, hooks: any, env?: Record<string, string>, _antigravity?: boolean): ExecProc => {
     const rec: (typeof spawned)[number] = {
       sid,
       cwd,
@@ -75,6 +76,23 @@ describe('dispatcher core', () => {
     const h = harness();
     h.d.onMainLine(JSON.stringify({ type: 'open_session', sid: 's1' }));
     expect(h.spawned[0].env).toBeUndefined();
+  });
+
+  it('keeps the Antigravity launch mode and env scoped to each exec through reconnect', () => {
+    const h = harness();
+    const first = { PROJECT_MARKER: 'first' };
+    const second = { PROJECT_MARKER: 'second' };
+    h.d.onMainLine(JSON.stringify({ type: 'open_session', sid: 'a', cwd: '/a', provider: ANTIGRAVITY_PROVIDER, env: first }));
+    h.d.onMainLine(JSON.stringify({ type: 'open_session', sid: 'b', cwd: '/b', provider: ANTIGRAVITY_PROVIDER, env: second }));
+    h.d.onMainLine(JSON.stringify({ type: 'open_session', sid: 'c', cwd: '/c' }));
+    h.spawned[0].hooks.onExit(1);
+    expect(h.spawnExec).toHaveBeenNthCalledWith(1, 'a', '/a', expect.anything(), first, true);
+    expect(h.spawnExec).toHaveBeenNthCalledWith(2, 'b', '/b', expect.anything(), second, true);
+    expect(h.spawnExec).toHaveBeenNthCalledWith(3, 'c', '/c', expect.anything(), undefined, false);
+    expect(h.spawnExec).toHaveBeenNthCalledWith(4, 'a', '/a', expect.anything(), first, true);
+    expect(JSON.stringify(h.logs)).not.toContain('PROJECT_MARKER');
+    expect(JSON.stringify(h.logs)).not.toContain('first');
+    expect(JSON.stringify(h.logs)).not.toContain('second');
   });
 
   it('relays exec stdout lines to main RAW (exec already stamped sid)', () => {

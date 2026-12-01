@@ -723,6 +723,8 @@ Copilot CLI 1.0.114 透過 ACP 收到完整的 `/mcp show <server>` 時，只回
 
 **Auth lifecycle**：未登入的 initialize 不建 session。第一次由登入頁按 Log in 才送 `authenticate({methodId:'oauth-personal'})`；未宣告此方法、失敗、取消或 timeout 都不選其他方法。成功只授權當前 connection，post-login refresh 保留它。認證後，capability probe 共用 session 初始化，優先恢復已保存的 ID，沒有 ID 才建立 session。完成後以權威設定啟用狀態列和輸入；失敗由初始化錯誤與 Retry 處理。Capability probe 不送工作 prompt。新程序依保存的選擇重新指定 personal 方法，由官方 CLI 決定沿用登入或開啟瀏覽器。恢復失敗保留既有 ID。
 
+**Project env**：`agy` 啟動時，以宿主 allowlist 為基底，合併明確設定的 `Project.envPlain`，保留空值與 PATH 前置合併。Shelf 通用保留字、宿主身分與 home、profile、OAuth／API key／ADC／Cloud 設定及程序載入控制從 project map 排除。執行器按 session 保存 project map，重建 CLI 時重套。新版 Project 設定在 main 建立 agent transport 時讀取。[官方 CLI 認證](https://antigravity.google/docs/cli/install/)
+
 **Preferences**：capability 初始化保存 intent；取得 new／resume／load 的 session snapshot 後，首個 prompt 前驗證全部 saved model／effort／nativeMode，逐項套用並確認完整結果。Config option 依 setter 回傳的權威 snapshot 確認；native mode 必須有匹配的 current_mode_update，空 RPC success 不代表完成。不存在的選項／未支援 preference 明確阻擋 prompt，並提供 saved-pref recovery；失敗時可顯示可用選項，但 confirmedPrefs={} 防止 renderer 把預設值覆寫成使用者意圖。既有狀態列 config control 只在 idle 執行；未確認 mutation 由既有 queue barrier 阻擋。
 
 **Ownership and stop**：backend 綁定單一 appId，拒絕另一 appId 共用 profile。Opening 必須完成 initialize；close 使舊 opening 失效。所有 async auth／session／config 接續與事件處理核對所屬 connection，登入另核對 generation；舊操作的 timeout／cleanup 不能關閉新連線。僅尚未建立 session 的成功 post-login refresh 保留連線；既有 session 的 reconnect 退休舊連線並保留恢復 ID。Prompt 停止須回傳 cancelled，end_turn／refusal／timeout 不能當確認成功。停止後關閉舊連線、隔離遲到輸出，下一回合用同一 ID resume／load；無法恢復就失敗，不改 new。這不證明真實 CLI 的背景工具已全部停止；仍須真人驗證。

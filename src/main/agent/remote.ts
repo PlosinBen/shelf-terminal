@@ -230,10 +230,10 @@ export function createRemoteBackend(
           const dc = ensureDispatcher(connection, cwd, deployResult!, initScript, memorySinks);
           const sid = sessionId ?? randomUUID();
           proc = dc
-            ? dc.openSession(sid, cwd, { onTaskEvent, onServerExecution, onHealth, onQueue, onSkillsReloaded, onSessionEvent, onExecDown, onMemoryUsage: memorySinks?.session, projectId, ...viewContext }, projectEnv)
+            ? dc.openSession(sid, cwd, { onTaskEvent, onServerExecution, onHealth, onQueue, onSkillsReloaded, onSessionEvent, onExecDown, onMemoryUsage: memorySinks?.session, projectId, ...viewContext }, projectEnv, provider === ANTIGRAVITY_PROVIDER ? provider : undefined)
             : null;
         } else {
-          proc = await spawnAgentServer(connection, cwd, deployResult!, initScript, projectEnv, onTaskEvent, onServerExecution, onHealth, onQueue, onSkillsReloaded, onSessionEvent, projectId, memorySinks?.session, viewContext, onExecDown);
+          proc = await spawnAgentServer(connection, cwd, deployResult!, provider, initScript, projectEnv, onTaskEvent, onServerExecution, onHealth, onQueue, onSkillsReloaded, onSessionEvent, projectId, memorySinks?.session, viewContext, onExecDown);
         }
         if (!proc) return null;
         if (signal?.aborted) {
@@ -967,14 +967,18 @@ export function localNodeExec(): { nodeBin: string; env: Record<string, string> 
  * spawn process.execPath — they run a deployed remote node — so they must NOT and
  * do NOT go through here.)
  */
-export function spawnLocalNode(nodeBin: string, args: string[], cwd: string, projectEnv: EnvMap = {}): ChildProcess {
+export function spawnLocalNode(nodeBin: string, args: string[], cwd: string, projectEnv: EnvMap = {}, provider?: AgentProvider): ChildProcess {
   // Project env merges onto the login-shell env (PATH-merge, reserved dropped);
   // localNodeExec().env is applied LAST so ELECTRON_RUN_AS_NODE can't be overridden.
   // Only the per-tab agent-server passes projectEnv — the shared local dispatcher
   // is per-HOST, so its per-session env rides open_session (applied in dispatcher.ts).
+  // Antigravity applies its separate project map when launching agy.
   return createConnector({ type: 'local' }).spawnProcess({
-    executable: nodeBin, args, cwd, env: projectEnv,
-    requiredEnv: { ...localNodeExec().env, ...agentTestEnv() },
+    executable: nodeBin, args, cwd, env: provider === ANTIGRAVITY_PROVIDER ? {} : projectEnv,
+    requiredEnv: {
+      ...localNodeExec().env, ...agentTestEnv(),
+      ...(provider === ANTIGRAVITY_PROVIDER ? { [ANTIGRAVITY.projectEnvKey]: JSON.stringify(projectEnv) } : {}),
+    },
   });
 }
 
@@ -1024,6 +1028,7 @@ async function spawnAgentServer(
   connection: Connection,
   cwd: string,
   deploy: DeployResult,
+  provider: AgentProvider,
   initScript?: string,
   projectEnv: EnvMap = {},
   onTaskEvent?: (ev: TaskEvent) => void,
@@ -1037,7 +1042,7 @@ async function spawnAgentServer(
   viewContext?: { agentViewId: string; agentTabId: string },
   onDown?: () => void,
 ): Promise<RemoteProcess | null> {
-  const proc = spawnDeployedProcess(connection, cwd, deploy, false, initScript, projectEnv);
+  const proc = spawnDeployedProcess(connection, cwd, deploy, false, initScript, projectEnv, provider);
   return wrapProcess(proc, onTaskEvent, onServerExecution, onHealth, onQueue, onSkillsReloaded, onSessionEvent, projectId, onMemoryUsage, viewContext, onDown);
 }
 
@@ -1048,10 +1053,10 @@ function agentTestEnv(): EnvMap {
 
 function spawnDeployedProcess(
   connection: Connection, cwd: string, deploy: DeployResult, dispatcher: boolean,
-  initScript?: string, projectEnv: EnvMap = {},
+  initScript?: string, projectEnv: EnvMap = {}, provider?: AgentProvider,
 ): ChildProcess {
   const args = [deploy.indexPath, ...(dispatcher ? ['--role=dispatcher'] : [])];
-  if (connection.type === 'local') return spawnLocalNode(deploy.nodeBin, args, cwd, projectEnv);
+  if (connection.type === 'local') return spawnLocalNode(deploy.nodeBin, args, cwd, projectEnv, provider);
   // SSH hosts can outlive the client; the watchdog is agent policy, not transport policy.
   if (connection.type === 'ssh') {
     const idleMin = connection.idleShutdownMinutes ?? 5;

@@ -32,6 +32,8 @@ terminal、agent-server 與其子 process。它不是機密儲存介面。
 
 **Gotcha（載重）**：dispatcher 是 **per-HOST 共用**的，per-PROJECT env 不能騎它自己的 process env。改由 `open_session` 訊息帶 `env` → dispatcher 存進 ExecEntry → 套到它 spawn 的 per-session exec proc，**且 reconnect 時重套**（否則重連後注入的 env 會掉）。`spawnLocalNode` 的 projectEnv 參數只有 per-tab agent-server 傳；local dispatcher **不**傳（它的 exec 走 open_session 那條）。
 
+本機 Antigravity 的 direct／dispatcher 路徑都把 project map 與 exec 的宿主環境分開，exec 讀取後移除傳遞用的 Shelf 變數。`agy` 只合併當前 Project 明確設定、通過 provider 環境限制的值，並沿用 PATH 前置合併。見 [Antigravity provider 邊界](agent-providers.md#agent-providers61)。
+
 ## project-env#3 — precedence：靜默覆蓋、PATH merge、SHELF_ 保留字  ·  [Decision]
 
 **Decision**：ambient/繼承 env `<` project env `<` Shelf-required（最後套，backstop）。project env **靜默覆蓋** ambient（生態系慣例：shell `FOO=bar cmd`、docker `-e`、dotenv、CI、K8s 都是覆蓋不警告；在這裡警告只是噪音）。歧義在**輸入時**擋，不在 runtime：

@@ -12,7 +12,7 @@ import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
 // untouched fallback until the dispatcher path is E2E-proven, then flipped.
 import { log } from '@shared/logger';
 import { channelLog } from '../channel-log';
-import type { ConnectionHealth } from '@shared/types';
+import type { AgentProvider, ConnectionHealth } from '@shared/types';
 import type { AgentEvent } from './types';
 import { ConnectionHealthTracker, DEFAULT_HEALTH_THRESHOLDS } from './connection-health';
 import { createExecutionDispatcher, type PermissionHandler } from './execution-dispatcher';
@@ -82,7 +82,7 @@ export interface DispatcherConnection {
    *  dispatcher is shared per-HOST, so per-PROJECT env can't ride its own process
    *  env; it travels in `open_session` and the dispatcher applies it to the
    *  per-session exec proc it spawns. */
-  openSession(sid: string, cwd: string | undefined, sinks: SessionSinks, env?: Record<string, string>): SessionChannel;
+  openSession(sid: string, cwd: string | undefined, sinks: SessionSinks, env?: Record<string, string>, provider?: AgentProvider): SessionChannel;
   /** Live session count (for ref-counted teardown). */
   size(): number;
   /** Request dispatcher self + current exec measurements (no response barrier). */
@@ -278,7 +278,7 @@ export function createDispatcherConnection(deps: DispatcherConnectionDeps): Disp
     deps.onDown?.(); // owner evicts this dead conn → next connect spawns fresh
   });
 
-  function openSession(sid: string, cwd: string | undefined, sinks: SessionSinks, env?: Record<string, string>): SessionChannel {
+  function openSession(sid: string, cwd: string | undefined, sinks: SessionSinks, env?: Record<string, string>, provider?: AgentProvider): SessionChannel {
     // Re-init of an already-open sid (a tab restarted / reconnected before its old
     // session's teardown fired — sids are per-project persistent, so the same project
     // reuses one). Close the STALE channel first so the dispatcher tears down the old
@@ -302,7 +302,7 @@ export function createDispatcherConnection(deps: DispatcherConnectionDeps): Disp
     );
     const state: ChannelState = { sid, sinks, dispatcher };
     channels.set(sid, state);
-    writeToProc({ type: 'open_session', sid, cwd, env });
+    writeToProc({ type: 'open_session', sid, cwd, env, provider });
     // Seed this session's health immediately. The heartbeat only emits onHealth on
     // a CHANGE from 'healthy', so a fresh/reconnected connection would otherwise
     // never push a 'healthy' — leaving a tab that just RECONNECTED after a dispatcher

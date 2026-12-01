@@ -1,4 +1,6 @@
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
+import { ANTIGRAVITY } from '@shared/antigravity';
+import { ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '@shared/agent-input';
 
@@ -161,6 +163,17 @@ describe('local process.execPath spawns carry ELECTRON_RUN_AS_NODE (regression: 
     // the flag is merged ON TOP of the login-shell env, not instead of it
     expect(opts.env.SHELL_ENV_MARKER).toBe('yes');
     expect(opts.cwd).toBe('/work');
+  });
+
+  it('stages Antigravity project env separately from the direct local executor environment', async () => {
+    const { spawnLocalNode } = await import('./remote');
+    const projectEnv = { PATH: '/project/bin', HOME: '/project/home', PROJECT_MARKER: 'fixture' };
+    spawnLocalNode(process.execPath, ['/bundle/index.mjs'], '/work', projectEnv, ANTIGRAVITY_PROVIDER);
+    expect(vi.mocked(spawn).mock.calls[0]?.[2]?.env).toEqual(expect.objectContaining({
+      PATH: '/usr/bin', ELECTRON_RUN_AS_NODE: '1', [ANTIGRAVITY.projectEnvKey]: JSON.stringify(projectEnv),
+    }));
+    expect(vi.mocked(spawn).mock.calls[0]?.[2]?.env).not.toHaveProperty('PROJECT_MARKER');
+    expect(vi.mocked(spawn).mock.calls[0]?.[2]?.env).not.toHaveProperty('HOME');
   });
 
   it('spawnDispatcherProc local routes through the flagged spawn (THE regression)', async () => {

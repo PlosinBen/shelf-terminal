@@ -13,6 +13,8 @@ import type { SessionConfigOption } from '@agentclientprotocol/sdk/unstable';
 import { EventEmitter } from 'node:events';
 import type { ChildProcess } from 'node:child_process';
 import { antigravityEnv, antigravityArgs, antigravityRoot } from './runtime';
+import * as runtime from './runtime';
+import * as acpConnection from '../acp/connection';
 import type { ShelfMcpEndpoint } from '@shared/shelf-mcp';
 
 const cleanup: Array<() => void> = [];
@@ -488,6 +490,38 @@ describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () 
   });
 });
 describe('Antigravity runtime boundary', () => {
+  it('uses the scoped environment at the pinned ACP spawn', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-agy-spawn-'));
+    const resolveBinary = vi.spyOn(runtime, 'resolveAntigravityBinary').mockReturnValue('/pinned/agy');
+    const spawn = vi.spyOn(acpConnection, 'spawnAgentStdio').mockImplementation(() => { throw new Error('fixture stopped at spawn'); });
+    const backend = createAntigravityBackend({ root: () => root, projectEnv: { PROJECT_MARKER: 'fixture', AGY_ADC_AUTH: 'true' } });
+    cleanup.push(() => fs.rmSync(root, { recursive: true, force: true }), () => resolveBinary.mockRestore(),
+      () => spawn.mockRestore(), () => backend.dispose());
+    await expect(backend.gatherCapabilities!('/workspace', undefined, undefined, undefined, undefined, 'test-app'))
+      .rejects.toThrow('fixture stopped at spawn');
+    expect(spawn).toHaveBeenCalledExactlyOnceWith('/pinned/agy', antigravityArgs(root), {
+      cwd: '/workspace', env: { ...antigravityEnv(process.env), PROJECT_MARKER: 'fixture' },
+    });
+  });
+
+  it('merges only the owning project env while protecting personal sign-in and Shelf state', () => {
+    const host = { HOME: '/user', PATH: '/bin', LANG: 'en_US', PROJECT_ONLY: 'ambient', HOST_ONLY: 'ambient' };
+    const project = {
+      PROJECT_ONLY: 'first', EMPTY: '', PATH: '/project/bin', LANG: 'zh_TW', HOME: '/other',
+      GEMINI_API_KEY: 'fixture', GOOGLE_API_KEY: 'fixture', AGY_ADC_AUTH: 'true',
+      GOOGLE_APPLICATION_CREDENTIALS: '/fixture', GOOGLE_CLOUD_QUOTA_PROJECT: 'fixture',
+      GOOGLE_GEMINI_BASE_URL: 'https://example.invalid', GEMINI_CLI_HOME: '/other',
+      XDG_CONFIG_HOME: '/other', DYLD_INSERT_LIBRARIES: '/fixture',
+      SHELF_TEST_MODE: '1', ELECTRON_RUN_AS_NODE: '0', BROWSER: '/fixture',
+    };
+    expect(antigravityEnv(host, project)).toEqual({
+      HOME: '/user', PATH: '/project/bin:/bin', LANG: 'zh_TW', PROJECT_ONLY: 'first', EMPTY: '',
+    });
+    expect(antigravityEnv(host, { PROJECT_ONLY: 'second' })).toEqual({
+      HOME: '/user', PATH: '/bin', LANG: 'en_US', PROJECT_ONLY: 'second',
+    });
+    expect(antigravityEnv(host)).toEqual({ HOME: '/user', PATH: '/bin', LANG: 'en_US' });
+  });
   it('drops ambient auth overrides without reading credential stores', () => {
     expect(antigravityEnv({ HOME: '/user', PATH: '/bin', GEMINI_API_KEY: 'secret', AGY_ADC_AUTH: 'true', GOOGLE_APPLICATION_CREDENTIALS: '/key', NODE_OPTIONS: '--require evil' })).toEqual({ HOME: '/user', PATH: '/bin' });
     expect(antigravityArgs('/owned')).toContain('/owned/gemini');

@@ -409,7 +409,7 @@ Over the transport (secure channel / subsystem / container / same-machine stdio)
 
 | `type` | Key fields | Meaning |
 |--------|-----------|---------|
-| `open_session` | `sid; provider; cwd; initScript?; projectId?; env?` | Ensure an execution unit for `sid`. Answered by a relayed `ready{sid}` (= `session_ready`) or `session_down`. Opening an already-open `sid` replaces the stale channel first (see `agent-core#11`). `env` = the project's resolved env map (plain + decrypted secret): the dispatcher is per-HOST so per-project env can't ride its own process env — it travels here and is applied to the per-session exec proc (re-applied on reconnect). See `context/project-env#2`. |
+| `open_session` | `sid, cwd?, env?, provider?` | Ensure an execution unit for `sid`. Answered by a relayed `ready{sid}` (= `session_ready`) or `session_down`. The per-host dispatcher stores the resolved `Project.envPlain` map with its session and reapplies it when replacing that exec. Main sends `provider: 'antigravity'` for local Antigravity so the dispatcher keeps the map separate from the executor environment for the later `agy` spawn. See `context/project-env#2`. |
 | `close_session` | `sid` | Session closed → dispatcher disposes that execution unit (a NORMAL closure → it self-reaps escaped detached tasks). |
 | `ping` | `seq` | Host-level heartbeat, ONE per host (no `sid`); replaces the per-session ping. |
 | `get_memory_usage` | — | Host-level acquisition request: sample dispatcher self and fan out to every current exec. |

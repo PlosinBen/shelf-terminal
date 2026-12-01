@@ -12,6 +12,8 @@
 import * as readline from 'readline';
 import { spawn } from 'child_process';
 import { applyEnvMap } from '@shared/project-env';
+import { ANTIGRAVITY } from '@shared/antigravity';
+import { ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
 import { createModelCache, type ModelCache } from './model-cache';
 import { MEMORY_WIRE_TYPE, type MemoryUsageReport } from '@shared/process-memory';
 import { sampleMemoryUsage, scheduleInitialMemoryReport } from './memory-report';
@@ -38,6 +40,7 @@ export interface DispatcherDeps {
      *  child's env (PATH merges, Shelf-required vars stay last). Undefined/empty →
      *  the exec just inherits the dispatcher's env. */
     env?: Record<string, string>,
+    antigravity?: boolean,
   ) => ExecProc;
   /** Write one raw line to main (the dispatcher's stdout). */
   sendToMain: (line: string) => void;
@@ -80,7 +83,15 @@ export interface Dispatcher {
 export function createDispatcher(deps: DispatcherDeps): Dispatcher {
   // Per session: the current exec connection + its cwd (to reconnect) + inner-
   // heartbeat state + the timestamps of recent reconnects (backoff window).
-  interface ExecEntry { proc: ExecProc; cwd: string | undefined; env: Record<string, string> | undefined; reconnectAt: number[]; missed: number; unresponsive: boolean; }
+  interface ExecEntry {
+    proc: ExecProc;
+    cwd: string | undefined;
+    env: Record<string, string> | undefined;
+    antigravity: boolean;
+    reconnectAt: number[];
+    missed: number;
+    unresponsive: boolean;
+  }
   const execs = new Map<string, ExecEntry>();
   const now = deps.now ?? (() => Date.now());
 
@@ -101,7 +112,7 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
   /** Open an exec execution for `sid` and wire its relay + down-handling. `env` is
    *  this session's project env, re-applied on every (re)spawn so a reconnected
    *  exec keeps the same injected environment. */
-  function startExec(sid: string, cwd: string | undefined, env: Record<string, string> | undefined): ExecProc {
+  function startExec(sid: string, cwd: string | undefined, env: Record<string, string> | undefined, antigravity?: boolean): ExecProc {
     // eslint-disable-next-line prefer-const -- referenced (lazily) in the onExit closure
     let proc: ExecProc;
     proc = deps.spawnExec(sid, cwd, {
@@ -109,7 +120,7 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
       // Pass THIS proc so handleExecDown can ignore a stale exec's late exit after a
       // reconnect/replace (its sid now maps to a newer proc). See handleExecDown.
       onExit: (code) => handleExecDown(sid, `exited (code ${code})`, proc),
-    }, env);
+    }, env, antigravity);
     return proc;
   }
 
@@ -183,7 +194,7 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
     // (2) …then reconnect: fresh exec + updated mapping.
     entry.reconnectAt.push(t);
     entry.missed = 0; entry.unresponsive = false;
-    entry.proc = startExec(sid, entry.cwd, entry.env);
+    entry.proc = startExec(sid, entry.cwd, entry.env, entry.antigravity);
   }
 
   function onMainLine(line: string): void {
@@ -209,7 +220,8 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
       }
       const cwd = typeof msg.cwd === 'string' ? msg.cwd : undefined;
       const env = msg.env && typeof msg.env === 'object' ? msg.env as Record<string, string> : undefined;
-      execs.set(sid, { proc: startExec(sid, cwd, env), cwd, env, reconnectAt: [], missed: 0, unresponsive: false });
+      const antigravity = msg.provider === ANTIGRAVITY_PROVIDER;
+      execs.set(sid, { proc: startExec(sid, cwd, env, antigravity), cwd, env, antigravity, reconnectAt: [], missed: 0, unresponsive: false });
       deps.log('info', `open_session ${sid} → spawned exec (cwd=${cwd ?? 'default'}${env ? `, +${Object.keys(env).length} env` : ''})`);
       return;
     }
@@ -312,11 +324,13 @@ export function runDispatcher(): void {
   }
 
   dispatcher = createDispatcher({
-    spawnExec: (sid, cwd, hooks, env) => {
+    spawnExec: (sid, cwd, hooks, env, antigravity) => {
       // Same node + same bundle, exec role, told its sid. Inherits our env — the
       // shell/initScript setup already ran when main spawned THIS dispatcher — with
       // the per-project env map (open_session) merged on top (PATH merges against
-      // the target's own PATH). ELECTRON_RUN_AS_NODE is set EXPLICITLY LAST (not
+      // the target's own PATH). Antigravity keeps that map separate until agy
+      // launch so the executor retains its host HOME and process environment.
+      // ELECTRON_RUN_AS_NODE is set EXPLICITLY LAST (not
       // left to inheritance, and never overridable by project env): when the
       // dispatcher runs on Electron's embedded Node, process.execPath is the app
       // binary, and without this flag the exec child would boot a second Electron
@@ -325,7 +339,10 @@ export function runDispatcher(): void {
       const child = spawn(process.execPath, [process.argv[1], '--role=exec', `--sid=${sid}`], {
         cwd: cwd || process.cwd(),
         stdio: ['pipe', 'pipe', 'pipe'],
-        env: { ...applyEnvMap(process.env, env ?? {}), ELECTRON_RUN_AS_NODE: '1' },
+        env: applyEnvMap(process.env, antigravity ? {} : env ?? {}, {
+          ELECTRON_RUN_AS_NODE: '1',
+          ...(antigravity ? { [ANTIGRAVITY.projectEnvKey]: JSON.stringify(env ?? {}) } : {}),
+        }),
       });
       const out = readline.createInterface({ input: child.stdout!, terminal: false });
       out.on('line', hooks.onLine);

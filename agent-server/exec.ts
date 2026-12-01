@@ -18,6 +18,8 @@ import { createCodexBackend } from './providers/codex';
 import { createCopilotBackend } from './providers/copilot';
 import { createAntigravityBackend } from './providers/antigravity';
 import { ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
+import { ANTIGRAVITY } from '@shared/antigravity';
+import { sanitizeEnvMap } from '@shared/project-env';
 import { createCopilotUsageTestBackend } from './providers/copilot/test-agent';
 import { createAntigravityTestBackend } from './providers/antigravity/test-agent';
 import { FAKE_TEST_ENV } from './providers/fake/test-env';
@@ -282,8 +284,23 @@ const shelfMcpLifecycle = createShelfMcpLifecycle({
   log: message => serverLog('error', 'shelf-mcp', message),
 });
 
+const antigravityProjectEnv = process.env[ANTIGRAVITY.projectEnvKey];
+delete process.env[ANTIGRAVITY.projectEnvKey];
+
+function readAntigravityProjectEnv() {
+  if (!antigravityProjectEnv) return {};
+  try {
+    return sanitizeEnvMap(JSON.parse(antigravityProjectEnv));
+  } catch {
+    throw new Error('Invalid Antigravity project environment');
+  }
+}
+
 const BACKEND_FACTORIES = {
-  [ANTIGRAVITY_PROVIDER]: () => createAntigravityBackend({ getShelfMcp: shelfMcpLifecycle.getEndpoint }),
+  [ANTIGRAVITY_PROVIDER]: () => createAntigravityBackend({
+    getShelfMcp: shelfMcpLifecycle.getEndpoint,
+    projectEnv: readAntigravityProjectEnv(),
+  }),
   [CLAUDE_PROVIDER]: createClaudeBackend,
   [COPILOT_PROVIDER]: () => createCopilotBackend({ getShelfMcp: shelfMcpLifecycle.getEndpoint }),
   [CODEX_PROVIDER]: () => createCodexBackend({ getShelfMcp: shelfMcpLifecycle.getEndpoint }),
