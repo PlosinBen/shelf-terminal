@@ -146,7 +146,7 @@ InputZone ──enqueuePendingSend──────▶ agentTabStore (per-tab)
 - 純 inline：`reply` / `note` / `system` / `error` / `user`
 - 訊息列表已有內容時，只要分頁仍在執行或有待送訊息，列表底部就會顯示執行提示，回覆與 Thinking 串流期間也會保留。
 - Provider 的 `status.runningDetail` 可在執行提示後顯示暫時文字。新字串取代上一段，省略欄位保留，傳 `null` 或回到 idle 時清除。此文字只存在目前分頁的執行狀態。
-- Agent 回覆完成後，Markdown 行內程式碼與多行程式碼區塊各自提供複製按鈕。按鈕在滑鼠移入或鍵盤聚焦時顯示，觸控環境直接顯示。剪貼簿保留區塊文字的換行與縮排。
+- Agent 回覆的 Markdown 行內程式碼保留樣式與文字選取。回覆完成後，獨立的 `pre > code` 區塊提供複製按鈕，單行區塊也適用。按鈕在滑鼠移入或鍵盤聚焦時顯示，觸控環境直接顯示。剪貼簿保留區塊文字的換行與縮排。
 - 可收合卡片（共用 `FoldBase` interface）：`fold_text` / `fold_code` / `fold_markdown` / `fold_diff`
 - **`plan` 不在 union 內** — 走獨立 `AgentEvent::plan` + `AGENT_PLAN` IPC channel → 直接寫 `agentTabStore.currentPlan`，永遠不進 timeline
 
@@ -334,6 +334,6 @@ Composer 和問詢同屬 Agent View。若鍵盤 capture 的範圍是整個 View�
 
 Autopilot 的標頭、worker 與展開的報告共用一個 theme 容器，容器與 composer 保留間距。合併與回收摘要在窄面板移至標題列下方。權限與回報提示以視窗為定位範圍，對齊各自的按鈕並向上顯示。固定定位讓提示跨出底部捲動區的裁切範圍，並在對應按鈕捲出可見範圍後隱藏。
 
-已展開的 Markdown 和 diff 卡片以 300px 高度預覽。內容超高時可在卡片內捲動，也可用底部控制切換完整內容和預覽。卡片標題仍控制整張卡片的展開。一般回覆與 Markdown 卡片共用程式碼複製功能，行內按鈕浮在文字上方以保留原文行寬。
+已展開的 Markdown 和 diff 卡片以 300px 高度預覽。內容超高時可在卡片內捲動，也可用底部控制切換完整內容和預覽。卡片標題仍控制整張卡片的展開。一般回覆與 Markdown 卡片共用獨立程式碼區塊的複製功能。
 
 已排隊與已開始執行的使用者訊息共用附件呈現。排隊時使用本機已備妥的縮圖與檔案顯示名稱，使純附件訊息等候期間也有可辨識的內容。
