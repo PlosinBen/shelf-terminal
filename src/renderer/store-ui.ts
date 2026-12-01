@@ -145,7 +145,7 @@ export type RightSidebarFeature = 'pm' | 'autopilot' | 'notes' | 'devtools' | 's
 
 type EditorPanel = 'notes' | 'skills';
 const panelExitHandlers = new Map<EditorPanel, () => Promise<boolean>>();
-let panelExitPending = false;
+const pendingPanelExits = new Set<EditorPanel>();
 
 export function registerRightPanelExit(feature: EditorPanel, canLeave: () => Promise<boolean>) {
   panelExitHandlers.set(feature, canLeave);
@@ -163,7 +163,7 @@ function rightSidebarVisibility(): Record<RightSidebarFeature, boolean> {
 
 export function revealFirstAutopilotAssignment(foreground: boolean) {
   if (autopilotVisible) return;
-  if (foreground && !panelExitPending && !Object.values(rightSidebarVisibility()).some(Boolean)) {
+  if (foreground && !Object.values(rightSidebarVisibility()).some(Boolean)) {
     flipRightSidebar('autopilot');
   } else {
     autopilotAttention = true;
@@ -176,22 +176,18 @@ export function closeRightSidebar(feature: RightSidebarFeature) {
 }
 
 export function toggleRightSidebar(feature: RightSidebarFeature) {
-  if (panelExitPending) return;
-  const visible = rightSidebarVisibility();
-  const editor = notesVisible ? 'notes' : skillsVisible ? 'skills' : null;
-  if (editor && (feature === editor || !visible[feature])) {
-    const canLeave = panelExitHandlers.get(editor);
+  if ((feature === 'notes' || feature === 'skills') && rightSidebarVisibility()[feature]) {
+    if (pendingPanelExits.has(feature)) return;
+    const canLeave = panelExitHandlers.get(feature);
     if (canLeave) {
-      panelExitPending = true;
+      pendingPanelExits.add(feature);
       void canLeave().then((ok) => {
-        if (!ok || panelExitHandlers.get(editor) !== canLeave) return;
-        if (feature !== editor) flipRightSidebar(editor);
+        if (!ok || panelExitHandlers.get(feature) !== canLeave) return;
         flipRightSidebar(feature);
         publishUiSlice();
-      }).finally(() => { panelExitPending = false; });
+      }).finally(() => { pendingPanelExits.delete(feature); });
       return;
     }
-    if (feature !== editor) flipRightSidebar(editor);
   }
   flipRightSidebar(feature);
   publishUiSlice();

@@ -59,13 +59,13 @@ PM 與 Skills 的對比案例使用 Catppuccin Latte、Saffron 和 Catppuccin Mo
 
 `npm run test:e2e -- e2e/existing-ssh-project.spec.ts` 在 Electron 從側欄選單連線。測試以可控制的 SSH IPC 回覆檢查錯誤歸屬、取消重試、新 host key 確認順序及確認後連線失敗的原因。
 
-`npm run test:e2e -- e2e/notes.spec.ts e2e/skills.spec.ts e2e/right-panel-resize.spec.ts` 在 Electron 驗證 Notes 與 Skills 離開時保存最後一字、刪除空白筆記，以及與其他面板並排與獨立關閉。測試延遲 IPC 回覆、注入 Notes 寫入錯誤與 Skills 遺失回覆，並使用 Skills frontmatter 驗證失敗，核對草稿保留、重試、rename、最終磁碟內容與請求次數。
+`npm run test:e2e -- e2e/notes.spec.ts e2e/skills.spec.ts e2e/right-panel-resize.spec.ts` 在 Electron 驗證 Notes 與 Skills 離開時保存最後一字、刪除空白筆記，以及與其他面板並排與獨立關閉。測試延遲 IPC 回覆、注入 Notes 寫入錯誤與 Skills 遺失回覆，並使用 Skills frontmatter 驗證失敗，核對草稿保留、重試、rename、最終磁碟內容與請求次數。共存案例以兩種順序開啟 Notes 與 Autopilot，讓 Notes 和 Skills 同時保留草稿，並在 Notes 關閉待保存時開關 MCP、嘗試關閉 Skills 及重複請求關閉 Notes。最後分別修正、保存及關閉兩個編輯器。
 
 `e2e/notes.spec.ts` 透過隔離的 Agent Board IPC 回覆，核對 Saffron 下的控制項背景與 Enter 開啟短 ID、返回列表。`e2e/worktree-manual-create.spec.ts` 核對 New Worktree 的啟動訊息與 Autopilot 權限控制項樣式及鍵盤操作。`e2e/worktree-reconciliation.spec.ts` 核對側欄掃描警告與專案名稱的垂直中心、警告彈出面板的按鈕樣式，以及 worktree 無法使用時的操作按鈕。
 
 `e2e/notes.spec.ts` 延遲貼圖寫入 IPC，核對 Notes 編輯器和 Quick Note 的進度、縮圖及保存後的圖片引用。Quick Note 另驗證貼圖寫入期間按 Enter 會保留草稿。筆記清單案例區分沒有筆記與目前篩選無結果。Quick Note 儲存案例讓首次 IPC 拒絕，核對原因、保留的文字與縮圖、恢復的文字框焦點，以及 Enter 重試後保存單一筆記。
 
-同一組 Electron specs 核對七個面板初始寬度皆為 400px、實際滑鼠拖曳後關閉再開回到 400px，以及 Notes → Skills → MCP 切換時目的面板的寬度。`skills.spec.ts` 操作 400px 下的工具列並檢查水平溢出。`mcp.spec.ts` 驗證 400px 下表單無水平溢出，且可新增、編輯、驗證及取消。
+同一組 Electron specs 核對七個面板初始寬度皆為 400px、實際滑鼠拖曳後關閉再開回到 400px，以及 Notes、Skills 與 MCP 並排時各自保留的寬度。`skills.spec.ts` 操作 400px 下的工具列並檢查水平溢出。`mcp.spec.ts` 驗證 400px 下表單無水平溢出，且可新增、編輯、驗證及取消。
 
 `e2e/right-panel-resize.spec.ts` 核對七個面板關閉按鈕的 accessible name、`title` 與 Enter 關閉。`e2e/notes.spec.ts` 與 `e2e/skills.spec.ts` 核對 Tab 可聚焦筆記、技能與檔案列，並以 Enter 或 Space 開啟。Skills 案例也以鍵盤驗證刪除附加檔案。
 
@@ -253,7 +253,7 @@ Debug tag `copilot-completion` 依序觀察原始 ACP tool identity、gate obser
 
 ### Autopilot 交辦與收件
 
-`e2e/worktree-manual-create.spec.ts` 的跨專案側欄案例使用兩個本機 Git 專案、兩個 parent View 和三個 worker。案例核對首次建立後的自動開啟與 composer 焦點、再次建立時維持收合、背景首次指派時的提示點與 Notes 草稿，以及切換專案後保留報告展開狀態。手動切換時注入 Notes 寫入失敗，核對草稿保留及重試後的保存內容。權限與報告由目前未選取的 project 群組操作，並核對保存的 owner 授權、指定報告送達及前景專案。重啟案例在手動開啟側欄前核對快照未觸發自動展開。
+`e2e/worktree-manual-create.spec.ts` 的跨專案側欄案例使用兩個本機 Git 專案、兩個 parent View 和三個 worker。案例核對首次建立後的自動開啟與 composer 焦點、再次建立時維持收合、Notes 開啟時前景首次指派的提示點、焦點與草稿，以及切換專案後保留報告展開狀態。手動開啟 Autopilot 時核對 Notes 草稿仍在，獨立關閉 Notes 後核對保存內容與 Autopilot 仍開啟。權限與報告由目前未選取的 project 群組操作，並核對保存的 owner 授權、指定報告送達及前景專案。重啟案例在手動開啟側欄前核對快照未觸發自動展開。
 
 `e2e/worktree-manual-create.spec.ts` 的 parent panel 版面案例在 Electron 內開啟權限編輯器、展開 child，檢查寬窄面板的選項排列、群組外框、child 內容縮排與水平溢出。案例也檢查手動回報按鈕位於最右側 worker 數量的左邊，使用滑鼠和 Tab 檢查提示，並以 Space 和 Enter 切換回報狀態。案例在 Playwright 輸出目錄留下寬版與窄版截圖。`e2e/agent-delegation.spec.ts` 另檢查等待 idle 時仍可使用 Pause reports。
 

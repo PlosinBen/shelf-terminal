@@ -1638,26 +1638,10 @@ test.describe('user-initiated worktree create', () => {
     await openAgentTab(page);
     await expect(composer).toBeEditable();
     const otherTab = (await page.locator('.agent-view:visible').getAttribute(LINK_OPEN.viewAttribute))!;
-    await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click();
-    type ProbeGlobal = typeof globalThis & { releaseFirstSidebarNoteWrite?: () => void };
-    await app.evaluate(({ ipcMain }, channel) => {
-      const original = (ipcMain as any)._invokeHandlers.get(channel);
-      let writes = 0;
-      ipcMain.removeHandler(channel);
-      ipcMain.handle(channel, async (event, payload) => {
-        if (++writes === 1) {
-          await new Promise<void>(resolve => { (globalThis as ProbeGlobal).releaseFirstSidebarNoteWrite = resolve; });
-        } else if (writes === 2) {
-          throw new Error('Injected Autopilot sidebar note write failure');
-        }
-        return original(event, payload);
-      });
-    }, IPC.NOTES_UPDATE);
     await page.getByRole('button', { name: 'Notes', exact: true }).click();
     await page.getByRole('button', { name: 'New note' }).click();
     const draft = page.locator('.notes-textarea');
-    await draft.fill('Draft in the first project');
-    await expect.poll(() => app.evaluate(() => !!(globalThis as ProbeGlobal).releaseFirstSidebarNoteWrite)).toBe(true);
+    await draft.fill('Draft in the second project');
     await page.evaluate(({ tabId, content }) => window.shelfApi.agent.send(tabId, {
       inputMessage: {
         msgId: crypto.randomUUID(), source: { kind: 'agent-view' }, content, attachments: [], replyRequirement: 'none',
@@ -1666,22 +1650,20 @@ test.describe('user-initiated worktree create', () => {
     await expect(entry.locator('.autopilot-attention')).toBeVisible();
     await expect(sidebar).toHaveCount(0);
     await expect(draft).toBeFocused();
-    await expect(draft).toHaveValue('Draft in the first project');
+    await expect(draft).toHaveValue('Draft in the second project');
     await draft.pressSequentially('!');
     await entry.click();
-    await expect(sidebar).toHaveCount(0);
-    await app.evaluate(() => (globalThis as ProbeGlobal).releaseFirstSidebarNoteWrite?.());
-    await expect(page.getByRole('alert')).toContainText('Injected Autopilot sidebar note write failure');
-    await expect(draft).toHaveValue('Draft in the first project!');
-    await expect(entry.locator('.autopilot-attention')).toBeVisible();
-    await expect(sidebar).toHaveCount(0);
-    await entry.click();
-    await expect(draft).toHaveCount(0);
+    await expect(sidebar).toBeVisible();
+    await expect(draft).toHaveValue('Draft in the second project!');
     await expect(entry.locator('.autopilot-attention')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Close Notes' }).click();
+    await expect(draft).toHaveCount(0);
+    await expect(sidebar).toBeVisible();
     expect(await page.evaluate(async projectId => {
       const [note] = await window.shelfApi.notes.list(projectId);
       return (await window.shelfApi.notes.get(projectId, note.id))?.body;
-    }, PROJECT_ID)).toBe('Draft in the first project!');
+    }, 'second-parent')).toBe('Draft in the second project!');
+    await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click();
     await expect(base.locator('.autopilot-worker')).toHaveCount(2);
     await expect(other.locator('.autopilot-worker')).toHaveCount(1);
     await expect(base.getByRole('button', { name: 'Resume reports' })).toBeVisible();

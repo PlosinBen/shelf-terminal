@@ -207,7 +207,7 @@ test('editing a skill preserves its legacy slash alias and hides command setting
   expect(fs.readFileSync(path.join(collection, 'renamed-skill', '.shelf-command.json'), 'utf8')).toBe(metadata);
 });
 
-test('skills: toolbar switch saves the last character before leaving', async ({ shelfApp: { page, userDataDir } }) => {
+test('skills: opening MCP preserves the draft until Skills closes', async ({ shelfApp: { page, userDataDir } }) => {
   await page.getByRole('button', { name: 'Skills', exact: true }).click();
   await page.getByTitle('New skill').click();
   const editor = page.locator('.skills-view .notes-textarea');
@@ -216,6 +216,9 @@ test('skills: toolbar switch saves the last character before leaving', async ({ 
   await editor.press('End');
   await editor.press('!');
   await page.getByRole('button', { name: 'MCP', exact: true }).click();
+  await expect(editor).toHaveValue(draft + '!');
+  await expect(page.locator('.mcp-view')).toBeVisible();
+  await page.getByRole('button', { name: 'Close Skills' }).click();
   await expect(page.locator('.skills-view')).toHaveCount(0);
   await expect(page.locator('.mcp-view')).toBeVisible();
   expect(fs.readFileSync(path.join(userDataDir, 'skills', 'skills', 'my-skill', 'SKILL.md'), 'utf8')).toBe(draft + '!');

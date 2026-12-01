@@ -120,7 +120,7 @@ test.describe('Notes panel', () => {
     await expect(entry).toBeVisible();
   });
 
-  test('toolbar retains the latest draft on write failure and retries once', async () => {
+  test('coexisting panels isolate editor closes and preserve failed drafts', async () => {
     type WriteProbe = { bodies: string[]; release?: () => void };
     type ProbeGlobal = typeof globalThis & { noteExitProbe: WriteProbe };
     await app.evaluate(({ ipcMain }, channel) => {
@@ -141,26 +141,65 @@ test.describe('Notes panel', () => {
     const writes = () => app.evaluate(() => (globalThis as ProbeGlobal).noteExitProbe.bodies);
     await openNotesPanel(page);
     await page.getByRole('button', { name: 'New note' }).click();
-    const draft = page.locator('.notes-textarea');
+    const draft = page.locator('.notes-view .notes-textarea');
     await draft.fill('first');
     await expect.poll(writes).toEqual(['first']);
     await draft.fill('final edit!');
-    const skills = page.getByRole('button', { name: 'Skills', exact: true });
-    await skills.click();
-    await page.getByRole('button', { name: 'Close Notes' }).click();
-    await expect(page.locator('.notes-view')).toBeVisible();
-    await expect(page.locator('.skills-view')).toHaveCount(0);
+    await page.setViewportSize({ width: 1950, height: 900 });
+    const notesPanel = page.getByRole('complementary', { name: 'Notes' });
+    const skillsPanel = page.getByRole('complementary', { name: 'Skills' });
+    const autopilotPanel = page.getByRole('complementary', { name: 'Autopilot' });
+    const mcpPanel = page.getByRole('complementary', { name: 'MCP' });
+    const clickPanel = (name: string) => page.getByRole('button', { name, exact: true }).click();
+    await clickPanel('Autopilot');
+    await expect(autopilotPanel).toBeVisible();
+    await clickPanel('Skills');
+    await page.getByTitle('New skill').click();
+    const skillDraft = skillsPanel.locator('.notes-textarea');
+    await skillDraft.fill('Unsaved skill without frontmatter');
+    await clickPanel('MCP');
+    await expect(mcpPanel).toBeVisible();
+    await expect(draft).toHaveValue('final edit!');
+    await expect(skillDraft).toHaveValue('Unsaved skill without frontmatter');
+    await expect(skillsPanel.getByRole('alert')).toHaveCount(0);
+    expect(await writes()).toEqual(['first']);
+
+    await clickPanel('Notes');
+    await notesPanel.getByRole('button', { name: 'Close Notes' }).click();
+    await clickPanel('MCP');
+    await expect(mcpPanel).toHaveCount(0);
+    await clickPanel('MCP');
+    await expect(mcpPanel).toBeVisible();
+    await skillsPanel.getByRole('button', { name: 'Close Skills' }).click();
+    await expect(skillsPanel.getByRole('alert')).toContainText(/name|frontmatter/i);
+    await expect(skillDraft).toHaveValue('Unsaved skill without frontmatter');
     expect(await writes()).toEqual(['first']);
     await app.evaluate(() => (globalThis as ProbeGlobal).noteExitProbe.release?.());
-    await expect(page.getByRole('alert')).toContainText('Injected note write failure');
+    await expect(notesPanel.getByRole('alert')).toContainText('Injected note write failure');
     await expect(draft).toHaveValue('final edit!');
-    await expect(page.locator('.skills-view')).toHaveCount(0);
+    await expect(autopilotPanel).toBeVisible();
+    await expect(mcpPanel).toBeVisible();
 
-    await skills.click();
-    await expect(page.locator('.skills-view')).toBeVisible();
-    await expect(page.locator('.notes-view')).toHaveCount(0);
+    await notesPanel.getByRole('button', { name: 'Close Notes' }).click();
+    await expect(notesPanel).toHaveCount(0);
+    await expect(skillDraft).toHaveValue('Unsaved skill without frontmatter');
     expect((await persistedNotes(page))[0]?.body).toBe('final edit!');
     expect(await writes()).toEqual(['first', 'final edit!', 'final edit!']);
+
+    const validSkill = '---\nname: close-separately\ndescription: Sidebar test\n---\n\nSkill draft';
+    await skillDraft.fill(validSkill);
+    await clickPanel('Skills');
+    await expect(skillsPanel).toHaveCount(0);
+    await expect(autopilotPanel).toBeVisible();
+    await expect(mcpPanel).toBeVisible();
+
+    await openNotesPanel(page);
+    await page.getByRole('button', { name: 'New note' }).click();
+    await draft.fill('Autopilot was open first');
+    await expect(autopilotPanel).toBeVisible();
+    await autopilotPanel.getByRole('button', { name: 'Close Autopilot' }).click();
+    await expect(autopilotPanel).toHaveCount(0);
+    await expect(draft).toHaveValue('Autopilot was open first');
   });
 
   test('footer collapse deletes a blank new note', async () => {
@@ -629,21 +668,22 @@ test.describe('Notes panel', () => {
 });
 
 test.describe('Notes panel exit', () => {
-  test('header close and toolbar switch persist the last character', async () => {
+  test('header close and shortcut persist the last character', async () => {
     const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-notes-exit-'));
     seedProject(userDataDir);
     const app = await launchApp(userDataDir);
     try {
       const page = await app.firstWindow();
       await page.locator('.sidebar-item').first().click();
-      for (const destination of ['Close Notes', 'Skills']) {
+      for (const destination of ['Close Notes', 'Notes shortcut']) {
         await openNotesPanel(page);
         await page.getByRole('button', { name: 'New note' }).click();
         const editor = page.locator('.notes-textarea');
         await editor.fill(destination);
         await editor.press('End');
         await editor.press('!');
-        await page.getByRole('button', { name: destination, exact: true }).click();
+        if (destination === 'Close Notes') await page.getByRole('button', { name: destination }).click();
+        else await page.keyboard.press(modifier + '+Shift+n');
         await expect(page.locator('.notes-view')).toHaveCount(0);
         expect((await persistedNotes(page)).map(note => note?.body)).toContain(destination + '!');
       }

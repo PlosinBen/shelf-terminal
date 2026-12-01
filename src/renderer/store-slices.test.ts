@@ -53,21 +53,29 @@ describe('store facade slice behavior', () => {
   it('keeps right-sidebar features independent', () => {
     toggleRightSidebar('pm');
     toggleRightSidebar('notes');
+    toggleRightSidebar('skills');
+    toggleRightSidebar('mcp');
+    toggleRightSidebar('autopilot');
 
     expect(__getSnapshotForTests()).toMatchObject({
       pmVisible: true,
       notesVisible: true,
-      skillsVisible: false,
-      mcpVisible: false,
+      skillsVisible: true,
+      mcpVisible: true,
+      autopilotVisible: true,
       backupVisible: false,
       devToolsVisible: false,
     });
 
     toggleRightSidebar('pm');
+    toggleRightSidebar('skills');
 
     expect(__getSnapshotForTests()).toMatchObject({
       pmVisible: false,
       notesVisible: true,
+      skillsVisible: false,
+      mcpVisible: true,
+      autopilotVisible: true,
     });
   });
 

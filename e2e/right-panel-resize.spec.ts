@@ -46,20 +46,21 @@ test('all right panels open at 400px and reset to 400px after resizing', async (
   }
 });
 
-test('switching Notes to Skills to MCP opens each destination at 400px', async ({ shelfApp: { page } }) => {
+test('opening Notes, Skills and MCP preserves each panel width', async ({ shelfApp: { page } }) => {
   const open = (name: string) => page.getByRole('button', { name, exact: true }).click();
   const panel = (name: string) => page.getByRole('complementary', { name, exact: true });
 
+  await page.setViewportSize({ width: 1700, height: 900 });
   await open('Notes');
   await dispatchDrag(page, panel('Notes').locator('.right-panel-resize-handle'), 400, 340);
   await expect.poll(() => renderedWidth(panel('Notes'))).toBe(460);
 
   await open('Skills');
-  await expect(panel('Notes')).toHaveCount(0);
+  await expect.poll(() => renderedWidth(panel('Notes'))).toBe(460);
   await expect.poll(() => renderedWidth(panel('Skills'))).toBe(400);
 
   await open('MCP');
-  await expect(panel('Skills')).toHaveCount(0);
+  await expect.poll(() => renderedWidth(panel('Skills'))).toBe(400);
   await expect.poll(() => renderedWidth(panel('MCP'))).toBe(400);
 });
 
