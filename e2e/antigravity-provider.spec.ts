@@ -8,10 +8,49 @@ import { PROJECT_EDIT_FIELD, PROJECT_MUTATION } from '../src/shared/project-muta
 import { ANTIGRAVITY, antigravityArtifact } from '../src/shared/antigravity';
 import { ANTIGRAVITY_PROVIDER } from '../src/shared/agent-providers';
 import { shelfPlacement, ShelfFileTypeMcp } from '../src/shared/shelf-paths';
-import { ANTIGRAVITY_TEST_GATE as GATE, ANTIGRAVITY_TEST_MCP as CUSTOM_MCP } from '../agent-server/providers/antigravity/test-fixture';
+import { ANTIGRAVITY_TEST_GATE as GATE, ANTIGRAVITY_TEST_MCP as CUSTOM_MCP, ANTIGRAVITY_TEST_QUOTA as QUOTA } from '../agent-server/providers/antigravity/test-fixture';
 
 test.use({ homeProjectDirectories: false });
 const isolatedHomeTest = test.extend({ isolatedLocalHome: true });
+
+isolatedHomeTest('Antigravity Gemini quota refreshes after a turn and reaches other Views', async ({ shelfApp: { page, userDataDir } }) => {
+  test.skip(!antigravityArtifact(process.platform, process.arch), ANTIGRAVITY.platformError);
+  const cwd = path.join(userDataDir, 'quota-workspace');
+  fs.mkdirSync(cwd);
+  await page.evaluate(({ cwd, key }) => window.shelfApi.project.add({
+    name: 'Antigravity quota fixture', cwd, connection: { type: 'local' }, maxTabs: 5,
+    envPlain: { [key]: '1' },
+  }), { cwd, key: QUOTA.SIGNED_IN_ENV });
+  await page.reload();
+  await page.locator('.sidebar-item', { hasText: 'Antigravity quota fixture' }).click();
+  await page.locator('.connect-prompt').click();
+  const tabs = page.locator('.tab-bar .tab');
+  const status = page.locator('.agent-status-bar:visible');
+  const openView = async (tabCount: number) => {
+    await page.locator('.tab-add').click({ button: 'right' });
+    await page.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
+    await expect(tabs).toHaveCount(tabCount);
+    await expect(page.locator('.agent-textarea:visible')).toBeEnabled();
+  };
+  await expect(tabs).toHaveCount(1);
+  await openView(2);
+  await openView(3);
+  await expect(status).not.toContainText('% left');
+  await sendAgentPrompt(page, QUOTA.PROMPT);
+  const expectGeminiQuota = async () => {
+    await expect(status).toContainText('5h: 73% left');
+    await expect(status).toContainText('1w: 86% left');
+    await expect(page.locator('.agent-status-label:visible')).toHaveText('idle');
+  };
+  await expectGeminiQuota();
+  await expect(status).toContainText('ctx: 42%');
+  await tabs.nth(1).click();
+  await expectGeminiQuota();
+  await expect(status).not.toContainText('ctx: 42%');
+  await openView(4);
+  await expectGeminiQuota();
+  await expect(status).not.toContainText('ctx: 42%');
+});
 
 isolatedHomeTest('Antigravity calls the same App MCP with each Project environment', async ({ shelfApp: { page, userDataDir } }) => {
   test.skip(!antigravityArtifact(process.platform, process.arch), ANTIGRAVITY.platformError);

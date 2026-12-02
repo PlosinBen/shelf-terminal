@@ -23,7 +23,8 @@ export function antigravityEnv(base: NodeJS.ProcessEnv, projectEnv: EnvMap = {})
   // Keep CLI configuration, personal authentication and loader controls Shelf-owned.
   const project = sanitizeEnvMap(Object.fromEntries(Object.entries(projectEnv)
     .filter(([key]) => !protectedProjectEnv.test(key))));
-  return applyEnvMap(host, project);
+  // Shelf installs and verifies this binary against a repo pin.
+  return applyEnvMap(host, project, { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' });
 }
 
 export function antigravityArgs(root: string): string[] {

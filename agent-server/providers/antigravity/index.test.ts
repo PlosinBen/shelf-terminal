@@ -634,18 +634,25 @@ describe('Antigravity runtime boundary', () => {
       SHELF_TEST_MODE: '1', ELECTRON_RUN_AS_NODE: '0', BROWSER: '/fixture',
     };
     expect(antigravityEnv(host, project)).toEqual({
-      HOME: '/user', PATH: '/project/bin:/bin', LANG: 'zh_TW', PROJECT_ONLY: 'first', EMPTY: '',
+      HOME: '/user', PATH: '/project/bin:/bin', LANG: 'zh_TW', PROJECT_ONLY: 'first', EMPTY: '', AGY_CLI_DISABLE_AUTO_UPDATE: 'true',
     });
     expect(antigravityEnv(host, { PROJECT_ONLY: 'second' })).toEqual({
-      HOME: '/user', PATH: '/bin', LANG: 'en_US', PROJECT_ONLY: 'second',
+      HOME: '/user', PATH: '/bin', LANG: 'en_US', PROJECT_ONLY: 'second', AGY_CLI_DISABLE_AUTO_UPDATE: 'true',
     });
-    expect(antigravityEnv(host)).toEqual({ HOME: '/user', PATH: '/bin', LANG: 'en_US' });
+    expect(antigravityEnv(host)).toEqual({ HOME: '/user', PATH: '/bin', LANG: 'en_US', AGY_CLI_DISABLE_AUTO_UPDATE: 'true' });
   });
   it('drops ambient auth overrides without reading credential stores', () => {
-    expect(antigravityEnv({ HOME: '/user', PATH: '/bin', GEMINI_API_KEY: 'secret', AGY_ADC_AUTH: 'true', GOOGLE_APPLICATION_CREDENTIALS: '/key', NODE_OPTIONS: '--require evil' })).toEqual({ HOME: '/user', PATH: '/bin' });
+    expect(antigravityEnv({ HOME: '/user', PATH: '/bin', GEMINI_API_KEY: 'secret', AGY_ADC_AUTH: 'true', GOOGLE_APPLICATION_CREDENTIALS: '/key', NODE_OPTIONS: '--require evil' })).toEqual({
+      HOME: '/user', PATH: '/bin', AGY_CLI_DISABLE_AUTO_UPDATE: 'true',
+    });
     expect(antigravityArgs('/owned')).toContain('/owned/gemini');
     expect(antigravityArgs('/owned')).toContain('--process-per-session');
     expect(antigravityRoot('app', '/user')).toBe('/user/.shelf/apps/app/antigravity');
     expect(() => antigravityRoot('../escape')).toThrow();
+  });
+
+  it('disables the CLI self-updater so it cannot replace the pinned runtime', () => {
+    const overrides = { AGY_CLI_DISABLE_AUTO_UPDATE: 'false' };
+    expect(antigravityEnv(overrides, overrides).AGY_CLI_DISABLE_AUTO_UPDATE).toBe('true');
   });
 });

@@ -16,7 +16,7 @@ import type { ShelfMcpEndpoint } from '@shared/shelf-mcp';
 import { createAntigravityBackend } from './index';
 import { ANTIGRAVITY } from '@shared/antigravity';
 import { antigravitySkillsManifest } from './runtime';
-import { ANTIGRAVITY_TEST_GATE as GATE, ANTIGRAVITY_TEST_MCP } from './test-fixture';
+import { ANTIGRAVITY_TEST_GATE as GATE, ANTIGRAVITY_TEST_MCP, ANTIGRAVITY_TEST_QUOTA } from './test-fixture';
 
 const FIXTURE_SKILL = 'my-skill';
 
@@ -30,6 +30,9 @@ async function waitForFixtureFile(cwd: string, name: string) {
 
 export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcpEndpoint | null>, projectEnv: EnvMap) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-agy-renderer-'));
+  if (projectEnv[ANTIGRAVITY_TEST_QUOTA.SIGNED_IN_ENV] === '1') {
+    fs.writeFileSync(path.join(root, 'personal-sign-in.json'), JSON.stringify({ method: ANTIGRAVITY.authMethod }));
+  }
   let cancel: (() => void) | undefined;
   let promptCount = 0;
   let sessionId = '';
@@ -128,6 +131,11 @@ export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcp
       if (params.sessionId !== sessionId) throw new Error('Fixture expected the next prompt on the original session');
       promptCount++;
       const text = params.prompt.flatMap(block => block.type === 'text' ? [block.text] : []).join('');
+      if (text === ANTIGRAVITY_TEST_QUOTA.PROMPT) {
+        await client.notify('session/update', { sessionId: params.sessionId, update: {
+          sessionUpdate: 'usage_update', used: 42, size: 100,
+        } });
+      }
       if (text === 'wait before clear') await waitForFixtureFile(sessionCwd, GATE.RELEASE_PROMPT_BEFORE_CLEAR);
       if (text.includes('wait-for-stop')) {
         await new Promise<void>(resolve => { cancel = resolve; });
@@ -197,6 +205,14 @@ export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcp
       }
       return { stopReason: 'end_turn' as const };
     });
-  const backend = createAntigravityBackend({ root: () => root, openAgent: () => ({ target: mock }), getShelfMcp, projectEnv });
+  const backend = createAntigravityBackend({
+    root: () => root, openAgent: () => ({ target: mock }), getShelfMcp, projectEnv,
+    readUsage: async () => JSON.stringify({ status: 'SUCCESS', command: { name: 'usage', data: { groups: [
+      { buckets: [
+        { id: 'gemini-5h', remaining_fraction: 0.73 },
+        { id: 'gemini-weekly', remaining_fraction: 0.86 },
+      ] },
+    ] } } }),
+  });
   return { ...backend, dispose() { backend.dispose(); fs.rmSync(root, { recursive: true, force: true }); } };
 }

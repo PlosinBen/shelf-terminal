@@ -718,13 +718,15 @@ Copilot CLI 1.0.114 透過 ACP 收到完整的 `/mcp show <server>` 時，只回
 
 ## agent-providers#61 — Antigravity 的 Shelf Autopilot 與 personal OAuth · [Decision]
 
-**Decision**：獨立 `antigravity` provider 共用 ACP connection、session、translation、permission；不套用 Copilot completion diagnostics 或 account quota。Agent View、worktree startup、經 Shelf 授權的 delegation prompt 與既有 Telegram bridge 輸入共用同一 ACP session。Telegram 沿用 chat 與 View 授權、personal OAuth 及共用的精簡純文字回覆要求。Autopilot parent／worker 沿用共用 grant、View 身分、準備狀態、指派與回報。
+**Decision**：獨立 `antigravity` provider 共用 ACP connection、session、translation、permission，保有自己的 completion 與額度查詢路徑。Agent View、worktree startup、經 Shelf 授權的 delegation prompt 與既有 Telegram bridge 輸入共用同一 ACP session。Telegram 沿用 chat 與 View 授權、personal OAuth 及共用的精簡純文字回覆要求。Autopilot parent／worker 沿用共用 grant、View 身分、準備狀態、指派與回報。
 
 **MCP**：認證後，adapter 在 new／resume／load（含 `/clear` 建立的替代 session）讀取該 App 的自訂 MCP 投影。Shelf 在 exec 內以宿主環境和當前 Project 的變數解析設定，Project 值優先。無效項目與缺少變數的項目會記錄警告並略過。Stdio 使用 ACP 基本格式。HTTP 需要 CLI 宣告支援，沿用 `--process-per-session`。內建 authenticated bridge 保有 `shelf` 名稱，端點不可用時沿用共用 MCP 降級狀態。Main 依既有 Project 和 Agent View context 處理工具權限與資料範圍，adapter 只接受當前 ACP session 的 permission request。[Antigravity ACP 文件](https://antigravity.google/docs/ide/extensions/acp/)
 
 **Skills**：Shelf 在自己的 Gemini profile 寫 discovery manifest，指向現有 per-app enabled-skill projection。Antigravity ACP v1 公布命令名稱、描述與可選輸入提示，呼叫時只送 slash 命令文字。此介面缺少可驗證的 skill 來源識別，也無法將呼叫綁定至指定來源。Antigravity 的原生搜尋可能選到同名 workspace 或 CLI global／shared skill。Shelf 呈現 ACP 公布的原生命令，停用 App Skill 選單項目，並在 adapter 拒絕來源綁定的 invocation，以免把同名命令誤當成已驗證的 App Skill。[ACP slash commands](https://agentclientprotocol.com/protocol/v1/slash-commands) [Customization discovery](https://antigravity.google/docs/customization-discovery/)。
 
 **Runtime**：支援 local macOS Apple Silicon／Intel，依 Electron 與執行器的程序架構選擇同一版 CLI 的 artifact。沿用 runtime-cache 下載與 atomic write；官方 CLI 1.5.21 archive 的 SHA-512、單一 regular entry 與 binary SHA-256 都須符合 pinned 契約。Binary 放在 `~/.shelf/apps/<appId>/antigravity/runtime/<version>/<target>/agy`，啟動前再驗證；沒有 PATH fallback、installer、shell profile 或既有 App 替換。專用 gemini、app-data、log 路徑由 ACP flags 傳入，環境 allowlist 排除 API／ADC／Cloud 設定。Shelf 只寫自己的 personal 設定與無憑證的登入選擇 marker；官方 CLI 自行管理 credential store，Shelf 不讀取或複製 keyring。
+
+**Pinned runtime updates**：ACP 與 print mode 的子程序都以 `AGY_CLI_DISABLE_AUTO_UPDATE=true` 關閉 CLI 自動更新，避免官方 updater 在校驗後替換 Shelf 管理的 binary。既有 runtime 若有雜湊差異，重新連線時由 runtime cache 校驗並重裝 pinned artifact。[官方 CLI troubleshooting](https://antigravity.google/docs/cli/troubleshooting/)
 
 **遠端與 headless**：SSH／Docker／WSL 的 Agent 部署使用目標端 Linux arch/libc 探測，並在對端啟動 dispatcher／exec。glibc 使用 Shelf 下發的 Node，musl 使用目標端的 Node。此部署路徑要求 POSIX 環境。Antigravity 目前在部署前擋住遠端 Connector。官方 CLI 的 1.5.21 manifest 也提供 Linux glibc／musl 與 Windows 的 x64／ARM64 artifact。Debian ARM64 容器的 CLI 能完成 ACP initialize，但全新 profile 的 stdio `authenticate` 回覆無圖形瀏覽器且未提供授權 URL。相同 CLI 的互動式 `agy acp --login` 會顯示 Google 授權 URL，等待使用者貼回授權碼。遠端開放前需在目標端完成真人 personal 登入，驗證同一 Shelf profile 的憑證儲存、獨立 ACP 程序沿用登入，以及對端 session 和 tool endpoint。憑證由 CLI 在目標端管理。[官方 SSH 登入流程](https://antigravity.google/docs/install?tab=cli)
 
@@ -750,7 +752,7 @@ Model 可決定 effort 選項：new／restore 與 configure 共用 model → eff
 
 **Sources**：[官方 ACP](https://antigravity.google/docs/ide/extensions/acp/)、[安裝及驗證](https://antigravity.google/docs/install/)、[darwin arm64 manifest](https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json)、[darwin amd64 manifest](https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_amd64.json)。Pinned URL／hash 見 `src/shared/antigravity.ts`；更新時重新核對官方 manifest 及 runtime 契約。
 
-**Personal plan quota**：Shelf 維持官方 `agy acp` 作為個人方案的整合介面。ACP `usage_update` 的 used／size 用於對話 context。Shelf 等待官方 ACP 提供帳號額度與重設時間，且不以 `agy -p` 執行 `/usage` 代查。使用者可在官方互動終端查看 `/usage`。回檢與驗收條件見 [Upstream Watch](../UPSTREAM_WATCH.md)。
+**Personal plan quota**：ACP `usage_update` 的 used／size 用於對話 context。回合結束後，executor 可用 SHA-256 校驗通過的官方 pinned CLI，在暫存工作目錄以宿主 allowlist 執行 `agy -p /usage --output-format json --print-timeout 15s`。外部程序上限為 18 秒。Print mode 沿用 CLI 的既有登入。ACP 專用的 profile flags 不適用於 print mode，Shelf 目前以每個 dispatcher 上的單一 Antigravity 帳號處理額度，尚未驗證 print 帳號與 ACP profile 一致。Shelf 從 Gemini 兩桶顯示 5h／1w 剩餘百分比與有效的重設倒數，略過 epoch 0。查詢失敗及缺值只記錄摘要，不寫入虛構額度。查詢結果沿用 15 分鐘快取和既有 [跨 View 同步](../architecture/agent-dispatch.md#account-quota-across-views)。ACP 提供原生帳號額度時的回檢條件見 [Upstream Watch](../UPSTREAM_WATCH.md)。
 
 ## agent-providers#62 — Antigravity `/clear` 替換 ACP session · [Decision]
 

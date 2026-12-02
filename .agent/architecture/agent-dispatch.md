@@ -67,6 +67,8 @@ Control operations that require completion use request-correlated command/result
 
 The running dispatcher instance and canonical provider define the quota scope, including Views in different Projects. Each dispatcher stores the last reported credits and rate limits independently and forwards quota-only status to its matching Views, including idle Views. New sessions can reuse fields reported in the last 15 minutes without making a quota request. Each direct executor keeps its own quota and refresh cache.
 
+Antigravity refreshes Gemini account quota after execution through a bounded invocation of the pinned CLI. ACP context usage stays in the source View. The print query uses the CLI's existing sign-in and shares the dispatcher's provider quota cache.
+
 The executor routes quota outside the execution reader so account changes clear the snapshot before older turn results can reach a View. Successful login, credential replacement or removal, and Codex logout clear the account snapshot and advance its generation. The dispatcher rejects in-flight results and cache writes from older generations. When an executor receives the current generation on its next send or capabilities probe, it reopens a provider connection that still holds the previous credentials.
 
 ## Health — two tiers

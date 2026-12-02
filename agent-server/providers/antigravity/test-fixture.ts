@@ -11,3 +11,7 @@ export const ANTIGRAVITY_TEST_MCP = {
   PROMPT: 'call custom MCP fixture',
   TOOL: 'read_project_marker',
 } as const;
+export const ANTIGRAVITY_TEST_QUOTA = {
+  SIGNED_IN_ENV: 'AGY_FIXTURE_SIGNED_IN',
+  PROMPT: 'check quota fixture',
+} as const;

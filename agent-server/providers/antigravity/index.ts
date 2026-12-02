@@ -25,6 +25,7 @@ import { serverLog } from '../../server-logger';
 import { AGENT_INPUT_SOURCE } from '@shared/agent-input';
 import { mapSessionCapabilitiesWithCurrent, configOptionIdForCategory, type AcpSessionCapabilitiesInput } from '../acp/capabilities';
 import { antigravityRoot, antigravityArgs, antigravityEnv, resolveAntigravityBinary, writeAntigravitySkillsManifest } from './runtime';
+import { createAntigravityQuotaRefresh } from './account-quota';
 
 interface Dependencies {
   /** Protocol fixture only; production always uses the verified official binary. */
@@ -33,6 +34,7 @@ interface Dependencies {
   timeoutMs?: number;
   getShelfMcp?: () => Promise<ShelfMcpEndpoint | null>;
   projectEnv?: EnvMap;
+  readUsage?: (appId: string) => Promise<string>;
 }
 
 const authMethod = {
@@ -363,6 +365,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
     }
   }
   const backend: ServerBackend = {
+    refreshAccountStatus: createAntigravityQuotaRefresh(deps.readUsage),
     bindSessionSend(send) { sessionSend = send; },
     resolvePermission: permission.resolvePermission,
     configRequiresIdle: () => true,
