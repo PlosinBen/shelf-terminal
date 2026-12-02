@@ -27,6 +27,8 @@ title: Shelf — 驗證能力與執行入口
 
 ## 能力與入口
 
+`e2e/sidebar-connected-filter.spec.ts` 在 Electron 用 fake provider 開啟 parent 與 child 的 Agent View，再切到另一個專案。案例用正式 renderer IPC 驗證背景執行狀態、未就緒、專案隔離、最差連線健康度與 RTT，並以滑鼠、Tab 和 160px 側欄驗證提示與圖示尺寸。Terminal-only 與無 tabs 的列也在同一 spec 檢查。`e2e/project-creation.spec.ts` 核對首次連線開啟 Terminal 後的專案列。
+
 `npm run test:e2e -- e2e/antigravity-provider.spec.ts` 的手動 View 案例透過 Electron 與 ACP SDK fixture 驗證 Antigravity `/clear` 選單、與前後訊息的排隊順序、歷史和偏好保留、建立失敗提示，以及後續 prompt 使用新的 session ID。Provider unit tests 另涵蓋偏好確認失敗與舊 restore ID 隔離。真實 CLI 與 personal Google 帳號可另行驗收。
 
 同一 spec 透過 ACP fixture 呼叫本機 stdio MCP，核對兩個 Project 各自取得其變數值，並在各自的 session 呼叫內建 Shelf MCP。此案例將 Electron 的 HOME、TMPDIR 與 MCP 投影放在該次測試的 userData，關閉 Electron 後一併清理。Provider unit tests 核對 new／resume／load／`/clear` 的自訂 MCP payload，以及無效條目、保留名稱及 HTTP capability 過濾。

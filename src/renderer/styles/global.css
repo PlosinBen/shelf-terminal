@@ -215,7 +215,8 @@ button {
 }
 
 .sidebar-item {
-  padding: 0 16px;
+  position: relative;
+  padding: 0 12px 0 16px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -250,6 +251,11 @@ button {
 
 .sidebar-item.active {
   background: var(--surface);
+}
+
+.sidebar-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .sidebar-item.project-search-candidate {
@@ -306,7 +312,7 @@ button {
   border-top: 1px solid color-mix(in srgb, var(--text-muted) 40%, transparent);
 }
 
-.sidebar-item.worktree-child .project-name {
+.sidebar-item[data-open="false"] .project-name {
   color: var(--text-muted);
 }
 
@@ -314,10 +320,6 @@ button {
   display: inline-flex;
   flex: none;
   color: var(--text-muted);
-}
-
-.sidebar-item.worktree-child.active .project-name {
-  color: var(--text);
 }
 
 /* ── Context Menu ── */
@@ -434,41 +436,101 @@ button {
   transform: translate(-50%, -50%) rotate(-45deg);
 }
 
-.status-dot {
+.project-agent-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
   flex-shrink: 0;
+  visibility: hidden;
 }
 
-.status-dot.alive {
-  background: var(--status-healthy, #a6e3a1);
+.project-agent-dot[data-activity] {
+  visibility: visible;
 }
 
-.status-dot.dead {
-  background: var(--text-muted);
+.project-agent-dot[data-activity="running"] {
+  background: var(--agent-warning);
 }
 
-/* Connection-health overlay on the project status dot (§5.9). Defined after the
-   base alive/dead so equal-specificity rules win. `health-dead` (red, lost
-   connection) is deliberately distinct from the grey base `.dead` (no tabs /
-   disconnected). Colours are project-status tokens (`--status-*`), a SEPARATE
-   palette from the agent status bar's `--agent-*` severity colours. */
-.status-dot.health-slow {
-  background: var(--status-slow, #f9e2af); /* laggy but working */
+.project-agent-dot[data-activity="idle"] {
+  background: var(--agent-success);
 }
-.status-dot.health-unstable {
-  background: var(--status-unstable, #fab387); /* intermittent */
+
+.project-agent-dot[data-activity="mixed"] {
+  background: linear-gradient(90deg, var(--agent-warning) 50%, var(--agent-success) 50%);
 }
-.status-dot.health-dead {
-  background: var(--status-dead, #f38ba8); /* connection lost */
+
+.project-connection {
+  margin-left: auto;
+  flex: none;
+  width: 24px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+}
+
+.project-connection[data-health="slow"] { color: var(--status-slow); }
+.project-connection[data-health="unstable"] { color: var(--status-unstable); }
+.project-connection[data-health="dead"] { color: var(--status-dead); }
+
+.project-status-tooltip {
+  display: none;
+  position: absolute;
+  z-index: 2;
+  top: 100%;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.project-agent-tooltip {
+  left: 12px;
+  top: auto;
+  bottom: 100%;
+}
+
+.project-connection-tooltip {
+  right: 12px;
+}
+
+.sidebar-item:first-of-type .project-agent-tooltip {
+  top: 100%;
+  bottom: auto;
+}
+
+.sidebar-item:first-of-type:focus-visible .project-agent-tooltip {
+  top: auto;
+  bottom: 0;
+}
+
+.sidebar-item:last-of-type .project-connection-tooltip {
+  top: auto;
+  bottom: 0;
+}
+
+.project-agent-dot:hover + .project-agent-tooltip:not(:empty),
+.sidebar-item:focus-visible > .project-agent-tooltip:not(:empty),
+.project-connection:hover > .project-connection-tooltip,
+.sidebar-item:focus-visible .project-connection-tooltip {
+  display: block;
+}
+
+.project-agent-tooltip > span {
+  display: block;
 }
 
 /* One-shot "connection got worse" pulse on the project row — a single light-red
-   wash that fades out (the steady state stays in the dot colour; the flash just
+   wash that fades out (the steady state stays on the plug; the flash just
    pulls the eye once, then leaves). Not per-state by design. */
 @keyframes sidebar-health-flash {
-  from { background-color: rgba(243, 139, 168, 0.16); }
+  from { background-color: color-mix(in srgb, var(--status-dead) 16%, transparent); }
   to { background-color: transparent; }
 }
 .sidebar-item.health-flash {

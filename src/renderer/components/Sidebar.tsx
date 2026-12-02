@@ -1,7 +1,7 @@
 import { canReorderProject } from '@shared/projects';
 import { isWorktreeUnavailable } from '@shared/worktree';
 import { WorktreeScanWarning } from './WorktreeScanWarning';
-import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useId, useLayoutEffect, useMemo, useRef } from 'react';
 import {
   useStore,
   projectDisplayLabel,
@@ -12,15 +12,17 @@ import {
   projectHealth,
   HEALTH_RANK,
   toggleHideDisconnected,
+  type ReadonlyProjectRuntime,
 } from '../store';
-import type { ConnectionHealthState } from '@shared/types';
+import type { ConnectionHealth, ConnectionHealthState } from '@shared/types';
+import { useAgentActivity } from '../agentTabStore';
 import { emit, Events } from '../events';
 import { CONFIRM_REMOVE_EVENT } from './RemoveConfirmDialog';
 import { tooltipWithShortcut } from '../utils/format-keybinding';
 import { isMac } from '../hooks/useKeybindings';
 import { TOGGLE_CONNECTED_FILTER_ACTION } from '@shared/types';
 import { computeVisibleProjectIndices } from '../project-grouping';
-import { FilterIcon, PinIcon, SearchIcon } from './icons';
+import { ConnectionPlugIcon, FilterIcon, PinIcon, SearchIcon } from './icons';
 import { clampMenuPosition } from '../menu-position';
 import { isContextMenuKey, moveMenuFocus, useKeyboardMenuFocus } from '../utils/renderer-overlay';
 
@@ -67,9 +69,49 @@ export function resolveProjectSearchCandidate<T extends { id: string }>(
 const SIDEBAR_MIN_WIDTH = 160;
 const SIDEBAR_MAX_WIDTH = 480;
 const SIDEBAR_DEFAULT_WIDTH = 220;
+const HEALTH_FLASH_MS = 1800;
 
 function preventButtonFocus(e: React.MouseEvent<HTMLButtonElement>) {
   e.preventDefault();
+}
+
+const ProjectAgentActivity = React.memo(function ProjectAgentActivity({
+  tabs, lost, descriptionId,
+}: {
+  tabs: ReadonlyProjectRuntime['tabs'];
+  lost: boolean;
+  descriptionId: string;
+}) {
+  const agents = useMemo(() => lost ? [] : tabs.filter(tab => tab.type === 'agent'), [tabs, lost]);
+  const ids = useMemo(() => agents.map(tab => tab.id), [agents]);
+  const activity = useAgentActivity(ids);
+  const running = activity.includes('R');
+  const idle = activity.includes('I');
+  const status = running ? (idle ? 'mixed' : 'running') : idle ? 'idle' : undefined;
+
+  return (
+    <>
+      <span className="project-agent-dot" data-activity={status} aria-hidden="true" />
+      <span className="project-status-tooltip project-agent-tooltip" id={descriptionId} role="tooltip">
+        {agents.map((tab, index) => activity[index] !== '-' && (
+          <span key={tab.id}>{tab.label} · {activity[index] === 'R' ? 'Running' : 'Idle'}</span>
+        ))}
+      </span>
+    </>
+  );
+});
+
+function ProjectConnection({ health, descriptionId }: { health: ConnectionHealth; descriptionId: string }) {
+  const lost = health.state === 'dead';
+  return (
+    <span className="project-connection" data-health={health.state}>
+      <ConnectionPlugIcon size={14} disconnected={lost} />
+      <span className="project-status-tooltip project-connection-tooltip" id={descriptionId} role="tooltip">
+        Connection: {lost ? 'lost' : health.state}
+        {!lost && health.rttMs != null && ` · ${Math.round(health.rttMs)} ms`}
+      </span>
+    </span>
+  );
 }
 
 export function Sidebar() {
@@ -80,6 +122,7 @@ export function Sidebar() {
     settings,
     connectionHealth,
   } = useStore();
+  const descriptionPrefix = useId();
   const kb = settings.keybindings;
   const visibleProjectIndices = useMemo(
     () => computeVisibleProjectIndices(projects, hideDisconnected),
@@ -175,10 +218,18 @@ export function Sidebar() {
   }, [projectSearchCandidateId]);
 
   // Row-tint flash on connection-health *worsening* (a one-shot attention pulse;
-  // the steady state lives in the dot colour — see §5.9). Track each project's
+  // the steady state lives in the plug icon). Track each project's
   // last-seen aggregate health; when it degrades, flash the row for ~1.8s.
   const prevHealthRef = useRef<Record<string, ConnectionHealthState>>({});
   const [flashingIds, setFlashingIds] = useState<Set<string>>(new Set());
+  const healthFlashTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    const timers = healthFlashTimers.current;
+    return () => {
+      timers.forEach(clearTimeout);
+      timers.clear();
+    };
+  }, []);
   useEffect(() => {
     const prev = prevHealthRef.current;
     const next: Record<string, ConnectionHealthState> = {};
@@ -188,15 +239,23 @@ export function Sidebar() {
       if (!h) continue;
       next[proj.id] = h.state;
       const before = prev[proj.id];
-      if (before && HEALTH_RANK[h.state] > HEALTH_RANK[before]) worsened.push(proj.id);
+      if (before && HEALTH_RANK[h.state] > HEALTH_RANK[before] && !healthFlashTimers.current.has(proj.id)) {
+        worsened.push(proj.id);
+      }
     }
     prevHealthRef.current = next;
     if (worsened.length === 0) return;
     setFlashingIds((s) => new Set([...s, ...worsened]));
-    const timers = worsened.map((id) =>
-      setTimeout(() => setFlashingIds((s) => { const n = new Set(s); n.delete(id); return n; }), 1800),
-    );
-    return () => timers.forEach(clearTimeout);
+    for (const id of worsened) {
+      healthFlashTimers.current.set(id, setTimeout(() => {
+        healthFlashTimers.current.delete(id);
+        setFlashingIds((ids) => {
+          const nextIds = new Set(ids);
+          nextIds.delete(id);
+          return nextIds;
+        });
+      }, HEALTH_FLASH_MS));
+    }
   }, [projects, connectionHealth]);
 
   // After the menu mounts, measure it and clamp so it never spills off-screen
@@ -414,17 +473,13 @@ export function Sidebar() {
         )}
         {visibleProjectIndices.map((i, visibleIndex) => {
           const proj = projects[i];
-          const hasAlive = proj.tabs.length > 0;
+          const isOpen = proj.tabs.length > 0;
           const isDragging = dragId === proj.id;
           const isDragOver = dragOverIndex === i && dragId !== proj.id;
-          // Health overlays the base alive/dead dot: healthy keeps the green
-          // `alive`; slow/unstable/dead recolour via `health-*` (distinct from
-          // the grey base `dead` = disconnected). Tooltip carries RTT.
-          const health = hasAlive ? projectHealth(proj, connectionHealth) : null;
-          const healthClass = health && health.state !== 'healthy' ? ` health-${health.state}` : '';
-          const healthTitle = health
-            ? `Connection: ${health.state}${health.rttMs != null ? ` · ${Math.round(health.rttMs)}ms` : ''}`
-            : undefined;
+          const health = projectHealth(proj, connectionHealth);
+          const connectionIssue = health && health.state !== 'healthy' ? health : null;
+          const activityDescriptionId = `${descriptionPrefix}-activity-${proj.id}`;
+          const connectionDescriptionId = `${descriptionPrefix}-connection-${proj.id}`;
           const isFlashing = flashingIds.has(proj.id);
           // A worktree child renders as an indented group member showing just its
           // branch (the parent project name is redundant — the group conveys it).
@@ -451,6 +506,8 @@ export function Sidebar() {
               tabIndex={0}
               role="group"
               aria-label={label}
+              aria-describedby={connectionIssue ? `${activityDescriptionId} ${connectionDescriptionId}` : activityDescriptionId}
+              data-open={isOpen}
               onKeyDown={event => {
                 if (event.target !== event.currentTarget || event.nativeEvent.isComposing) return;
                 if (isContextMenuKey(event) && !isWorktreeUnavailable(proj)) {
@@ -472,7 +529,7 @@ export function Sidebar() {
               onDrop={(e) => handleDrop(e, i)}
               onDragEnd={handleDragEnd}
             >
-              <span className={`status-dot ${hasAlive ? 'alive' : 'dead'}${healthClass}`} title={healthTitle} />
+              <ProjectAgentActivity tabs={proj.tabs} lost={health?.state === 'dead'} descriptionId={activityDescriptionId} />
               <span className="project-name-group">
                 <span className="project-name" title={label}>
                   {isSearchMatch && label ? (
@@ -492,6 +549,7 @@ export function Sidebar() {
                   <PinIcon />
                 </span>
               )}
+              {connectionIssue && <ProjectConnection health={connectionIssue} descriptionId={connectionDescriptionId} />}
             </div>
           );
         })}

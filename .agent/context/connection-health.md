@@ -14,13 +14,15 @@ related:
 ## connection-health#1 — ping/pong heartbeat：健康 UX + cleanup lease + dead 偵測  ·  [Decision]
 
 **Decision**：app↔agent-server 的 `ping`（帶 `seq`）/`pong`（echo `seq`）一拍**三用**：
-1. **連線健康 UX**：client **單邊時鐘**算 RTT → `ConnectionHealthTracker` 5 狀態 → Sidebar project `status-dot` 5 色 + 惡化 flash。健康顏色用 per-theme token（`--status-healthy/slow/unstable/dead`），**刻意與 agent 的 `--agent-*` severity 分離**為獨立 palette。
+1. **連線健康 UX**：client 用單邊時鐘算 RTT，由 `ConnectionHealthTracker` 推送健康度。Sidebar 取該專案 runtime tabs 的最差健康度。Slow、Unstable、Lost 顯示 14px 插頭，分別使用 `--status-slow`、`--status-unstable`、`--status-dead`；惡化時列背景短暫閃動。滑鼠停在插頭上或鍵盤聚焦專案列可查看狀態和可用 RTT。Lost 使用斷開的插頭並隱藏過期 RTT 和 Agent 狀態圓點（見 `projects#17`）。
 2. **cleanup lease**：agent-server 收到 ping 即 touch version dir + `apps/<appId>` 的 `.heartbeat`（投影/部署的回收租約，見 `deployment#1`）。
 3. **dead 偵測**（連續漏拍）：只回報 UI，**不做 auto-kill**（為什麼見 `connection-health#2`）。
 
 時間：心跳 1m、reclaim TTL 1d（`SHELF_HEARTBEAT_INTERVAL_MS` 可覆寫給 E2E）。
 
 **Do not change casually because**：heartbeat RTT **不可跨兩端時鐘比較**（無時間校正）—— 只能 client 單邊算，server 時鐘不進比較。
+
+Sidebar 的惡化提醒計時依專案管理。連續健康度更新不會取消既有的清除計時，避免同一列後續惡化時無法再次閃動。
 
 **Related**：`connection-health#2`、`connection-health#3`、`deployment#1`、`skills#1`、`src/main/agent/{remote,connection-health}.ts`、`agent-server/{index,cleanup}.ts`、`src/renderer/components/Sidebar.tsx`。
 

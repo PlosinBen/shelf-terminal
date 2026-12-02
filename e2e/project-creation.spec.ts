@@ -318,10 +318,11 @@ test('terminal spawns and shows output', async ({ shelfApp: { page } }) => {
   expect((await readActiveTerminalText(page)).length).toBeGreaterThan(0);
 });
 
-test('project shows green status dot', async ({ shelfApp: { page } }) => {
+test('a Terminal-only project has an open name and an empty Agent status slot', async ({ shelfApp: { page } }) => {
   await ensureProjectWithTerminal(page);
-  const statusDot = page.locator('.sidebar-item .status-dot.alive').first();
-  await expect(statusDot).toBeVisible({ timeout: 5_000 });
+  const row = page.locator('.sidebar-item.active');
+  await expect(row).toHaveAttribute('data-open', 'true');
+  await expect(row.locator('.project-agent-dot')).toBeHidden();
 });
 
 test('selecting a disconnected duplicate reopens and connects the existing project', async () => {
@@ -369,8 +370,8 @@ test('selecting a legacy duplicate target reopens the first project in reconcile
     await selectSeededTarget(seeded.page, seeded.targetDir);
 
     await expect(seeded.page.locator('.sidebar-item.active')).toContainText('First Match');
-    await expect(seeded.page.locator('.sidebar-item', { hasText: 'First Match' }).locator('.status-dot')).toHaveClass(/alive/);
-    await expect(seeded.page.locator('.sidebar-item', { hasText: 'Second Match' }).locator('.status-dot')).toHaveClass(/dead/);
+    await expect(seeded.page.locator('.sidebar-item', { hasText: 'First Match' })).toHaveAttribute('data-open', 'true');
+    await expect(seeded.page.locator('.sidebar-item', { hasText: 'Second Match' })).toHaveAttribute('data-open', 'false');
     expect(persistedProjects(seeded.userDataDir)).toHaveLength(3);
   } finally {
     await seeded.close();

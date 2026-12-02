@@ -7,7 +7,7 @@ import { CONFIG_CONTROL as CC, isConfigControlPending, type ConfigControlUpdate,
 import type { AgentInputMessage } from '@shared/agent-input';
 import { QUEUE_CANCEL as C, type QueueCancelResult } from '@shared/agent-queue-cancel';
 import { AGENT_EXIT_INTERRUPTED_LABEL } from '@shared/app-exit';
-import { useSyncExternalStore } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import type { AgentMsg } from './components/AgentMessage';
 import type { AgentFile, AgentInitPhase, AgentLoginPrompt, AgentLoginResult, AgentPrefs, AgentProvider, AgentQueueItem, AuthMethod, NormalizedTask, TaskEvent } from '../shared/types';
 import { loadAgentMessagesLatest, saveAgentMessagesDelta, clearAgentSession } from './storage/agent-history';
@@ -231,6 +231,21 @@ export function useAgentTab(tabId: string): AgentTabState | undefined {
     (l) => subscribe(tabId, l),
     () => getSnapshot(tabId),
   );
+}
+
+// One character per View. React compares this primitive snapshot by value,
+// so streaming changes to the full tab state do not render the project row.
+export function useAgentActivity(tabIds: readonly string[]): string {
+  const subscribeToTabs = useCallback((listener: Listener) => {
+    const unsubscribe = tabIds.map(id => subscribe(id, listener));
+    return () => unsubscribe.forEach(off => off());
+  }, [tabIds]);
+  const getActivity = useCallback(() => tabIds.map(id => {
+    const tab = peekAgentTab(id);
+    if (tab?.initStatus !== 'ready' || tab.authRequired || tab.recoveringConnection) return '-';
+    return tab.isExecutionActive ? 'R' : 'I';
+  }).join(''), [tabIds]);
+  return useSyncExternalStore(subscribeToTabs, getActivity);
 }
 
 // ── Save throttle infrastructure ──

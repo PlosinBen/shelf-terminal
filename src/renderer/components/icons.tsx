@@ -174,6 +174,17 @@ export function UnlockIcon({ size }: IconProps) {
 
 // Power symbol — a skill's enabled/disabled mount toggle (on = mounted into the
 // projected tree, off = excluded so its description leaves agent context).
+export function ConnectionPlugIcon({ size = 14, disconnected }: IconProps & { disconnected: boolean }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 18 18" fill="none" stroke="currentColor"
+      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={disconnected
+        ? 'M9 3V1m4 2V1M7 4h8v1a4 4 0 0 1-4 4M2 12h6a3 3 0 0 1-3 3v2M2 9l2-2m1 3 2-2'
+        : 'M6 5V2m5 3V2M4 6h9v2a4.5 4.5 0 0 1-9 0zM8.5 12.5V16'} />
+    </svg>
+  );
+}
+
 export function PowerIcon({ size }: IconProps) {
   return (
     <Svg size={size}>

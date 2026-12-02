@@ -5,7 +5,8 @@ import {
   type Page,
 } from '@playwright/test';
 import { launchElectron } from './launch-electron';
-import { stubLocalFonts } from './helpers';
+import { openAgentTab, stubLocalFonts } from './helpers';
+import { IPC } from '../src/shared/ipc-channels';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -67,7 +68,7 @@ async function connectProject(page: Page, label: string) {
   const prompt = page.locator('.connect-prompt');
   await expect(prompt).toBeVisible({ timeout: 5_000 });
   await prompt.click();
-  await expect(page.locator('.sidebar-item.active .status-dot.alive')).toBeVisible({ timeout: 8_000 });
+  await expect(page.locator('.sidebar-item.active')).toHaveAttribute('data-open', 'true', { timeout: 8_000 });
 }
 
 test.describe('sidebar connected-only filter', () => {
@@ -108,15 +109,131 @@ test.describe('sidebar connected-only filter', () => {
     await child.click();
     await expect(promptLabel).toHaveText('feature/connected-child');
     await prompt.click();
-    await expect(child.locator('.status-dot.alive')).toBeVisible();
-    await expect(parent.locator('.status-dot.dead')).toBeVisible();
+    await expect(child).toHaveAttribute('data-open', 'true');
+    await expect(child.locator('.project-agent-dot')).toBeHidden();
+    await expect(parent).toHaveAttribute('data-open', 'false');
 
     await detached.click();
     await expect(promptLabel).toHaveText('filter-hidden-child (detached)');
     await expect(prompt).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(detached.locator('.status-dot.alive')).toBeVisible();
-    await expect(row('Delta').locator('.status-dot.dead')).toBeVisible();
+    await expect(detached).toHaveAttribute('data-open', 'true');
+    await expect(row('Delta')).toHaveAttribute('data-open', 'false');
+  });
+
+  test('updates background Agent activity and connection health per project', async () => {
+    await app.evaluate(({ ipcMain }, channel) => {
+      const original = Reflect.get(ipcMain, '_invokeHandlers').get(channel);
+      const ids: string[] = [];
+      Reflect.set(globalThis, 'projectStatusAgentIds', ids);
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, (event, payload) => {
+        ids.push(payload.tabId);
+        return original(event, payload);
+      });
+    }, IPC.AGENT_INIT);
+
+    const row = (label: string) => page.getByRole('group', { name: label, exact: true });
+    const parent = row('Alpha');
+    const child = row('feature/connected-child');
+    const foreground = row('Bravo');
+    const closed = row('Charlie');
+    const dot = (project: ReturnType<typeof row>) => project.locator('.project-agent-dot');
+    const agentTip = parent.locator('.project-agent-tooltip');
+    const plug = parent.locator('.project-connection');
+    const connectionTip = plug.locator('.project-connection-tooltip');
+    const send = (index: number, channel: string, payload: object) =>
+      app.evaluate(({ BrowserWindow }, args) => {
+        const ids = Reflect.get(globalThis, 'projectStatusAgentIds') as string[];
+        BrowserWindow.getAllWindows()[0].webContents.send(args.channel, ids[args.index], args.payload);
+      }, { index, channel, payload });
+
+    await connectProject(page, 'Alpha');
+    await expect(dot(parent)).toBeHidden();
+    await expect(dot(closed)).toBeHidden();
+    await expect(closed).toHaveAttribute('data-open', 'false');
+    for (const name of ['Claude', 'Claude 2']) {
+      await openAgentTab(page);
+      await expect(agentTip).toContainText(`${name} · Idle`);
+    }
+    await connectProject(page, 'feature/connected-child');
+    await openAgentTab(page);
+    await expect(dot(child)).toHaveAttribute('data-activity', 'idle');
+    await connectProject(page, 'Bravo');
+    await expect(dot(foreground)).toBeHidden();
+    await expect(dot(parent)).toHaveAttribute('data-activity', 'idle');
+    await expect(parent.locator('.project-name')).toHaveCSS('color', await foreground.locator('.project-name').evaluate(el => getComputedStyle(el).color));
+    expect(await closed.locator('.project-name').evaluate(el => getComputedStyle(el).color))
+      .not.toBe(await parent.locator('.project-name').evaluate(el => getComputedStyle(el).color));
+
+    await send(0, IPC.AGENT_STATUS, { state: 'streaming' });
+    await expect(dot(parent)).toHaveAttribute('data-activity', 'mixed');
+    await expect(dot(parent)).toHaveCSS('background-image', /linear-gradient\(90deg, .* 50%, .* 50%\)/);
+    await dot(parent).hover();
+    await expect(agentTip).toBeVisible();
+    await expect(agentTip.locator('span')).toHaveText(['Claude · Running', 'Claude 2 · Idle']);
+    await send(1, IPC.AGENT_STATUS, { state: 'streaming' });
+    await expect(dot(parent)).toHaveAttribute('data-activity', 'running');
+    await expect(dot(child)).toHaveAttribute('data-activity', 'idle');
+    await send(0, IPC.AGENT_STATUS, { state: 'idle' });
+    await expect(dot(parent)).toHaveAttribute('data-activity', 'mixed');
+    await send(1, IPC.AGENT_STATUS, { state: 'idle' });
+    await expect(dot(parent)).toHaveAttribute('data-activity', 'idle');
+
+    await send(2, IPC.AGENT_INIT_STATUS, { state: 'starting' });
+    await expect(dot(child)).toBeHidden();
+    await expect(dot(parent)).toHaveAttribute('data-activity', 'idle');
+    await send(2, IPC.AGENT_INIT_STATUS, { state: 'ready' });
+    await expect(dot(child)).toHaveAttribute('data-activity', 'idle');
+
+    await send(0, IPC.AGENT_CONNECTION_HEALTH, { state: 'healthy', rttMs: 42 });
+    await expect(plug).toHaveCount(0);
+    await send(0, IPC.AGENT_CONNECTION_HEALTH, { state: 'slow', rttMs: 820.4 });
+    await expect(parent).toHaveClass(/health-flash/);
+    await expect(plug).toHaveAttribute('data-health', 'slow');
+    await expect(plug).toHaveCSS('width', '24px');
+    await expect(plug).toHaveCSS('height', '26px');
+    const icon = plug.locator('svg');
+    await expect(icon).toHaveCSS('width', '14px');
+    await expect(icon).toHaveCSS('height', '14px');
+    const connectedPath = await icon.locator('path').getAttribute('d');
+    await plug.hover();
+    await expect(connectionTip).toBeVisible();
+    await expect(connectionTip).toHaveText('Connection: slow · 820 ms');
+
+    await send(1, IPC.AGENT_CONNECTION_HEALTH, { state: 'unstable', rttMs: 370 });
+    await expect(plug).toHaveAttribute('data-health', 'unstable');
+    await expect(connectionTip).toHaveText('Connection: unstable · 370 ms');
+    const handle = await page.locator('.sidebar-resize-handle').boundingBox();
+    if (!handle) throw new Error('Sidebar resize handle is missing');
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + 15);
+    await page.mouse.down();
+    await page.mouse.move(160, handle.y + 15);
+    await page.mouse.up();
+    await expect(page.locator('.sidebar')).toHaveCSS('width', '160px');
+    await page.getByRole('button', { name: 'Search projects' }).focus();
+    await page.keyboard.press('Tab');
+    await expect(parent).toBeFocused();
+    await expect(agentTip).toBeVisible();
+    await expect(connectionTip).toBeVisible();
+    await expect(parent).toHaveAccessibleDescription(/Claude · Idle.*Claude 2 · Idle.*Connection: unstable/);
+    const [rowBox, tipBox] = await Promise.all([parent.boundingBox(), connectionTip.boundingBox()]);
+    expect(tipBox!.x + tipBox!.width).toBeLessThan(rowBox!.x + rowBox!.width);
+
+    await send(0, IPC.AGENT_CONNECTION_HEALTH, { state: 'dead', rttMs: 820 });
+    await expect(plug).toHaveAttribute('data-health', 'dead');
+    await expect(connectionTip).toHaveText('Connection: lost');
+    await expect(icon.locator('path')).not.toHaveAttribute('d', connectedPath!);
+    await expect(dot(parent)).toBeHidden();
+    await expect(dot(child)).toHaveAttribute('data-activity', 'idle');
+    await expect(child.locator('.project-connection')).toHaveCount(0);
+    await send(0, IPC.AGENT_CONNECTION_HEALTH, { state: 'healthy' });
+    await expect(plug).toHaveAttribute('data-health', 'unstable');
+    await expect(dot(parent)).toHaveAttribute('data-activity', 'idle');
+    await expect(foreground).toHaveClass(/active/);
+    await expect(parent).not.toHaveClass(/health-flash/);
+    await send(1, IPC.AGENT_CONNECTION_HEALTH, { state: 'dead' });
+    await expect(parent).toHaveClass(/health-flash/);
   });
 
   test('filters standalone and worktree groups without changing active content or real order', async () => {

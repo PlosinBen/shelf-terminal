@@ -246,3 +246,9 @@ fixed 140px width inside a column field. The checkbox text therefore cannot use 
 stretch and natural wrapping. This also covers Long-term worktree. Keep the override local so shared
 Settings form columns retain their width; do not use `nowrap`. `e2e/project-edit-layout.spec.ts`
 checks both labels at normal and narrow viewport widths, text/hint containment and shared Settings.
+
+## projects#17 — Project list reflects the runtime state of each project's Agent Views  ·  [Decision]
+
+Each row uses its own runtime tabs for name emphasis and Agent activity. Open projects have at least one runtime tab. Ready Agent Views contribute Running or Idle according to their execution flag. A single dot uses the Agent status colors, with a fixed half-yellow, half-green split when both states are present. Terminal-only projects, projects without tabs, and projects without ready Agent Views reserve the dot's space. A project showing Lost suppresses its activity dot until connection health recovers. Hover over the dot or focus the row to read the contributing View labels and states.
+
+Each row's activity component subscribes only to its own Agent tab IDs. The snapshot contains only readiness and execution state, so streamed output can change in the Agent store without rendering the sidebar or the activity component.
