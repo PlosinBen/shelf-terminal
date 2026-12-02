@@ -3,6 +3,7 @@ import {
   __resetCodexAccountStatusCacheForTests,
   fetchCodexAccountStatus,
   normalizeCodexAccountStatus,
+  normalizeCodexRateLimits,
   redactCodexAccountText,
   refreshCodexAccountStatus,
   type CodexAccountStatusSegments,
@@ -69,8 +70,8 @@ describe('normalizeCodexAccountStatus', () => {
 
     expect(normalized).toEqual({
       rateLimits: [
-        { text: '7d: 1% ↻7d', severity: 'normal' },
-        { text: 'GPT-5.3-Codex-Spark: 82% ↻2.5h', severity: 'critical' },
+        { text: '7d: 99% ↻7d', severity: 'normal', quotaDescription: 'Percent remaining' },
+        { text: 'GPT-5.3-Codex-Spark: 18% ↻2.5h', severity: 'critical', quotaDescription: 'Percent remaining' },
       ],
       usage: null,
     });
@@ -80,6 +81,32 @@ describe('normalizeCodexAccountStatus', () => {
 
   it('returns null when neither quota nor usage has displayable fields', () => {
     expect(normalizeCodexAccountStatus({ account: {}, rateLimits: {}, usage: {} }, now)).toBeNull();
+  });
+
+  it('accepts the legacy single-bucket response and retains both window labels', () => {
+    expect(normalizeCodexRateLimits({
+      rate_limits: {
+        limit_id: 'codex',
+        primary: { used_percent: 0, window_duration_mins: 300 },
+        secondary: { used_percent: 100, window_duration_mins: 10080 },
+      },
+    }, now())).toMatchObject([
+      { text: '5h: 100%', severity: 'normal' },
+      { text: '7d: 0%', severity: 'critical' },
+    ]);
+  });
+
+  it('keeps a known window with unknown utilization and a native limit signal', () => {
+    expect(normalizeCodexRateLimits({
+      rateLimits: { primary: { usedPercent: '', windowDurationMins: 300 }, rateLimitReachedType: 'rate_limit_reached' },
+    }, now())).toMatchObject([{ text: '5h: —', severity: 'critical' }]);
+  });
+
+  it('preserves a backend restriction on ordinary usage alongside the remaining percentage', () => {
+    expect(normalizeCodexRateLimits({
+      ordinaryUsageAllowed: false,
+      rateLimits: { primary: { usedPercent: 5, windowDurationMins: 300 } },
+    }, now())).toMatchObject([{ text: '5h: 95%', severity: 'critical' }]);
   });
 });
 
@@ -128,7 +155,7 @@ describe('fetchCodexAccountStatus', () => {
 
 describe('refreshCodexAccountStatus', () => {
   const segments: CodexAccountStatusSegments = {
-    rateLimits: [{ text: '7d: 1%', severity: 'normal' }],
+    rateLimits: [{ text: '7d: 99%', severity: 'normal', quotaDescription: 'Percent remaining' }],
     usage: null,
   };
 
@@ -142,13 +169,23 @@ describe('refreshCodexAccountStatus', () => {
     await refreshCodexAccountStatus(client, (m) => sent.push(m), 'app-1', () => 1000, fetch);
 
     expect(fetch).toHaveBeenCalledOnce();
-    expect(store.get('account-status')).toEqual({ segments, fetchedAt: 1000 });
+    expect(store.get('account-status:v2')).toEqual({ segments, fetchedAt: 1000 });
     expect(sent).toEqual([{ type: 'status', rateLimits: segments.rateLimits, accountQuotaAt: 1000 }]);
+  });
+
+  it('does not replay old-format cached percentages', async () => {
+    const { client } = fakeCache();
+    client.put('account-status', 'codex', { segments: { rateLimits: [{ text: '7d: 1%' }] }, fetchedAt: 1000 });
+    const sent: OutgoingMessage[] = [];
+    const fetch = vi.fn(async () => segments);
+    await refreshCodexAccountStatus(client, (m) => sent.push(m), 'app-1', () => 1001, fetch);
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(sent).toEqual([{ type: 'status', rateLimits: segments.rateLimits, accountQuotaAt: 1001 }]);
   });
 
   it('fresh cache HIT → sends cached status without fetch', async () => {
     const { client } = fakeCache();
-    client.put('account-status', 'codex', { segments, fetchedAt: 1000 });
+    client.put('account-status:v2', 'codex', { segments, fetchedAt: 1000 });
     const sent: OutgoingMessage[] = [];
     const fetch = vi.fn(async () => segments);
 
@@ -164,7 +201,7 @@ describe('refreshCodexAccountStatus', () => {
 
     await refreshCodexAccountStatus(client, (m) => sent.push(m), 'app-1', () => 1000, async () => null);
 
-    expect(store.get('account-status')).toEqual({ segments: null, fetchedAt: 1000 });
+    expect(store.get('account-status:v2')).toEqual({ segments: null, fetchedAt: 1000 });
     expect(sent).toEqual([]);
   });
 

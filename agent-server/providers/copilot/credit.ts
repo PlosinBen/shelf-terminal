@@ -6,41 +6,46 @@
 // device-scoped-auth / provider boundary is preserved (Shelf only hands a PATH).
 import { CopilotClient, RuntimeConnection } from '@microsoft/copilot-sdk';
 import { COPILOT_PROVIDER } from '@shared/agent-providers';
-import { ACCOUNT_QUOTA_TTL_MS } from '@shared/account-quota';
+import { ACCOUNT_QUOTA_FORMAT_VERSION, ACCOUNT_QUOTA_TTL_MS } from '@shared/account-quota';
 import { resolveCopilotBinary, copilotEnv } from './helpers';
 import { serverLog } from '../../server-logger';
 import type { ModelCacheClient, SendFn, StatusSegment } from '../types';
+import { formatResetCountdown } from '../types';
+import { quotaSegment, validQuotaFraction } from '../quota-segment';
 
-const CREDIT_CACHE_KEY = 'account-credit';
+const CREDIT_CACHE_KEY = `account-credit:v${ACCOUNT_QUOTA_FORMAT_VERSION}`;
 
 interface CachedCredit { segment: StatusSegment | null; fetchedAt: number }
 
 /**
- * Normalize copilot's `account.getQuota` result into a status segment, or null when
- * there is nothing useful to show (unlimited entitlement / missing snapshot). Pure.
+ * Normalize Copilot's `account.getQuota` result when a premium snapshot exists.
  * Only `premium_interactions` is surfaced (chat/completions are unlimited-entitlement).
  */
 export function normalizeCredit(quota: unknown): StatusSegment | null {
   const p = (quota as {
     quotaSnapshots?: Record<string, {
       isUnlimitedEntitlement?: boolean; usedRequests?: number; entitlementRequests?: number; remainingPercentage?: number;
+      resetDate?: string;
     } | undefined>;
   } | undefined)?.quotaSnapshots?.premium_interactions;
-  if (!p || p.isUnlimitedEntitlement) return null;
-  const used = Math.round(Number(p.usedRequests ?? 0));
-  const total = Math.round(Number(p.entitlementRequests ?? 0));
-  const remainingPct = Number(p.remainingPercentage ?? 0);
-  // Display is all USED-oriented so the fraction and the % agree (used/total + used%).
-  // Severity still keys off REMAINING (fewer left = more urgent).
-  const usedPct = total > 0 ? Math.round((used / total) * 100) : Math.round(100 - remainingPct);
-  const severity: StatusSegment['severity'] = remainingPct <= 5 ? 'critical' : remainingPct <= 15 ? 'warning' : 'normal';
-  return { text: `premium: ${used}/${total} (${usedPct}%)`, severity };
+  if (!p) return null;
+  const resetAt = typeof p.resetDate === 'string' ? Date.parse(p.resetDate) : NaN;
+  const reset = Number.isFinite(resetAt) ? formatResetCountdown(resetAt) : null;
+  if (p.isUnlimitedEntitlement === true) return quotaSegment('premium', { unlimited: true });
+  const { usedRequests: used, entitlementRequests: limit, remainingPercentage } = p;
+  const counts = typeof used === 'number' && Number.isFinite(used) && used >= 0
+    && typeof limit === 'number' && Number.isFinite(limit) && limit > 0
+    ? { used, limit } : undefined;
+  const fraction = typeof remainingPercentage === 'number' ? remainingPercentage / 100 : undefined;
+  const remaining = validQuotaFraction(fraction) ? fraction
+    : counts ? Math.max(0, counts.limit - counts.used) / counts.limit : undefined;
+  return quotaSegment('premium', { counts, remaining, reset });
 }
 
 /**
  * Fetch the premium-request quota via the copilot SDK (`account.getQuota`),
  * authenticated via the app's config-home (`COPILOT_HOME` + `useLoggedInUser`, no
- * token). Returns a segment, or null (unlimited / no appId / no binary / error).
+ * token). Returns a segment, or null when the snapshot is unavailable.
  * Fail-quiet. Spawns a TRANSIENT copilot process (SDK RPC ≠ the ACP session) and
  * stops it — so keep the caller TTL-gated (see refreshCopilotCredit).
  */

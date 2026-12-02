@@ -45,10 +45,15 @@ isolatedHomeTest('Antigravity Gemini quota loads before the first turn and reach
   await expect(page.locator('.agent-msg-user:visible')).toHaveCount(0);
   fs.writeFileSync(path.join(cwd, QUOTA.RELEASE), '');
   const expectGeminiQuota = async () => {
-    await expect(quotaSegments).toHaveText(['5h: 73%', '1w: 86%']);
+    await expect(quotaSegments.locator('> span:first-child')).toHaveText(['5h: 73%', '1w: 86%']);
     await expect(page.locator('.agent-status-label:visible')).toHaveText('idle');
   };
   await expectGeminiQuota();
+  const tooltip = quotaSegments.first().locator('[role="tooltip"]');
+  await expect(tooltip).toBeHidden();
+  await quotaSegments.first().hover();
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toHaveText('Percent remaining');
   await tabs.nth(1).click();
   await expectGeminiQuota();
   await openView(4);

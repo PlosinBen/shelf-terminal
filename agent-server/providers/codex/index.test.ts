@@ -1365,7 +1365,7 @@ describe('Codex official app-server backend lifecycle', () => {
     await backend.query({ prompt: '/usage', cwd: '/repo' }, (m) => out.push(m));
 
     expect(app.calls.map((call) => call.method)).toEqual(['initialize', 'account/rateLimits/read', 'account/usage/read']);
-    expect(out.some((m) => m.type === 'message' && m.msgType === 'reply' && m.content.includes('7d: 7%'))).toBe(true);
+    expect(out.some((m) => m.type === 'message' && m.msgType === 'reply' && m.content.includes('7d: 93%'))).toBe(true);
     expect(out.some((m) => m.type === 'message' && m.msgType === 'reply' && m.content.includes('Total tokens: 12,345'))).toBe(true);
   });
 
@@ -1611,6 +1611,39 @@ describe('Codex official app-server backend lifecycle', () => {
 
     expect(refreshAccountStatus).toHaveBeenCalledWith(undefined, expect.any(Function), 'app-1');
     expect(out).toEqual([{ type: 'status', rateLimits: [{ text: '7d: 1%', severity: 'normal' }] }]);
+  });
+
+  it('publishes a full session quota snapshot on sparse native updates and ignores an older cached refresh', async () => {
+    const snapshot = {
+      rateLimitsByLimitId: {
+        codex: { primary: { usedPercent: 80, windowDurationMins: 300 } },
+        spark: { limitName: 'Spark', primary: { usedPercent: 0 } },
+      },
+    };
+    const app = new FakeAppServer({ 'account/rateLimits/read': () => snapshot });
+    const refreshAccountStatus = vi.fn(async (_cache, send) => {
+      send({ type: 'status', rateLimits: [{ text: '5h: 50%' }], accountQuotaAt: 1 });
+    });
+    const backend = createCodexBackend({ createAppServer: () => app, refreshAccountStatus });
+    const out: OutgoingMessage[] = [];
+    backend.bindSessionSend!(event => out.push(event));
+    try {
+      await backend.query({ prompt: '/status', cwd: '/repo', appId: 'fixture' }, () => {});
+      app.fire('account/rateLimits/updated', { rateLimits: { limitId: 'codex', primary: { usedPercent: 80 } } });
+      app.fire('account/rateLimits/updated', { rateLimits: { limitId: 'spark', primary: { usedPercent: 0 } } });
+      await vi.waitFor(() => expect(out.filter(event => event.type === 'status')).toMatchObject([{
+        type: 'status',
+        rateLimits: [
+          { text: '5h: 20%', severity: 'critical', quotaDescription: 'Percent remaining' },
+          { text: 'Spark: 100%', severity: 'normal', quotaDescription: 'Percent remaining' },
+        ],
+      }]));
+      expect(app.calls.filter(call => call.method === 'account/rateLimits/read')).toHaveLength(1);
+      await backend.refreshAccountStatus!(undefined, event => out.push(event), 'fixture');
+      expect(out.filter(event => event.type === 'status')).toHaveLength(1);
+    } finally {
+      backend.dispose();
+    }
   });
 });
 

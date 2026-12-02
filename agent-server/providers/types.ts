@@ -6,10 +6,10 @@ import { CONFIG_CONTROL, type ConfigControlUpdate } from '@shared/agent-config-c
 import { QUEUE_CANCEL, WORK_INTERRUPT, type QueueCancelResult, type WorkInterruptResult } from '@shared/agent-queue-cancel';
 import { SHELF_MCP, type ShelfMcpStatus } from '@shared/shelf-mcp';
 import { WORKTREE_PREFS_RPC, type WorktreePrefs, type WorktreePrefsContext, type WorktreePrefsOptions } from '@shared/worktree-agent-prefs';
-import type { ACCOUNT_QUOTA_WIRE } from '@shared/account-quota';
+import type { ACCOUNT_QUOTA_WIRE, QuotaDescription } from '@shared/account-quota';
 export type StatusSegmentSeverity = 'normal' | 'info' | 'warning' | 'critical';
 
-export interface StatusSegment {
+export interface StatusSegment extends QuotaDescription {
   text: string;
   severity?: StatusSegmentSeverity;
 }
@@ -22,8 +22,8 @@ export function severityFromUtilization(u: number): StatusSegmentSeverity {
 }
 
 /** Format a millisecond duration as "12d" / "3.2h" / "30m". Returns null if past. */
-export function formatResetCountdown(resetsAtMs: number): string | null {
-  const d = resetsAtMs - Date.now();
+export function formatResetCountdown(resetsAtMs: number, now = Date.now()): string | null {
+  const d = resetsAtMs - now;
   if (d <= 0) return null;
   if (d >= 86_400_000) return `${Math.round(d / 86_400_000)}d`;
   if (d >= 3_600_000) return `${(d / 3_600_000).toFixed(1)}h`;

@@ -1,9 +1,9 @@
-import { useCallback, useLayoutEffect, useRef } from 'react';
+import { useCallback, useId, useLayoutEffect, useRef } from 'react';
 import { CONFIG_CONTROL as CC, isConfigControlPending } from '@shared/agent-config-control';
 import { emitAgent } from '../../events';
 import type { AgentProvider } from '@shared/types';
 import { providerLabel } from '@shared/agent-providers';
-import { setLocalPicker, useAgentTab } from '../../agentTabStore';
+import { setLocalPicker, useAgentTab, type StatusSegment } from '../../agentTabStore';
 import { useStore } from '../../store';
 import { AgentMemory } from '../MemoryDisplay';
 import { permissionControlViews, type PermissionControlView } from './permission-control-view';
@@ -13,6 +13,22 @@ interface Props {
   tabId: string;
   provider: AgentProvider;
   visible: boolean;
+}
+
+function QuotaStatusSegment({ segment }: { segment: StatusSegment }) {
+  const descriptionId = useId();
+  const { text, severity = 'normal', quotaDescription } = segment;
+  return (
+    <span
+      className="agent-status-seg"
+      data-severity={severity}
+      tabIndex={quotaDescription ? 0 : undefined}
+      aria-describedby={quotaDescription ? descriptionId : undefined}
+    >
+      <span>{text}</span>
+      {quotaDescription && <span className="agent-quota-tooltip" id={descriptionId} role="tooltip">{quotaDescription}</span>}
+    </span>
+  );
 }
 
 /**
@@ -143,7 +159,7 @@ export function StatusBar({ tabId, provider, visible }: Props) {
         </button>
       )}
       {contextUsage && <span className="agent-status-seg" data-severity={contextUsage.severity ?? 'normal'}>{contextUsage.text}</span>}
-      {credits && <span className="agent-status-seg" data-severity={credits.severity ?? 'normal'}>{credits.text}</span>}
+      {credits && <QuotaStatusSegment segment={credits} />}
       {costUsd !== undefined && (
         <span className="agent-status-seg">${costUsd.toFixed(3)}</span>
       )}
@@ -151,7 +167,7 @@ export function StatusBar({ tabId, provider, visible }: Props) {
         <span className="agent-status-seg">{numTurns} executions</span>
       )}
       {rateLimits.map((seg, i) => (
-        <span key={`rl-${i}`} className="agent-status-seg" data-severity={seg.severity ?? 'normal'}>{seg.text}</span>
+        <QuotaStatusSegment key={`rl-${i}`} segment={seg} />
       ))}
       {settings.showMemoryUsage && (
         <AgentMemory rollup={processMemorySummary?.tabs[tabId]} />

@@ -4,6 +4,7 @@ import type { AgentMessage, AgentPrefs, AuthMethod, ProviderModel } from '@share
 import type { AgentInputRequest } from '@shared/agent-input';
 import type { PermissionControlCapabilities } from '@shared/permission-controls';
 import { SHELF_MCP, type ShelfMcpStatus } from '@shared/shelf-mcp';
+import type { QuotaDescription } from '@shared/account-quota';
 
 export type { AgentMessage, AgentMessageType } from '@shared/types';
 
@@ -53,7 +54,7 @@ export type StatusSegmentSeverity = 'normal' | 'warning' | 'critical';
  * A pre-formatted status bar segment. Backend decides label, format, severity.
  * Renderer maps severity to color and emits the text as-is.
  */
-export interface StatusSegment {
+export interface StatusSegment extends QuotaDescription {
   text: string;
   severity?: StatusSegmentSeverity;
 }

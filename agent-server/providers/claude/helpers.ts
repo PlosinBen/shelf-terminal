@@ -3,7 +3,8 @@
 // stay in claude.ts — this module holds only side-effect-free mappers/parsers
 // and the small data types they share with the backend.
 import type { StatusSegment, SendFn } from '../types';
-import { severityFromUtilization, formatResetCountdown } from '../types';
+import { formatResetCountdown } from '../types';
+import { quotaSegment, validQuotaFraction } from '../quota-segment';
 import type { ProviderModel, NormalizedTask, TaskEventKind } from '@shared/types';
 import { displayFilePath } from '../display-path';
 import { mdTable, cell } from '../md-table';
@@ -33,26 +34,15 @@ export function rateLimitInfoToSegment(info: any): StatusSegment | null {
   if (!info) return null;
 
   const label = RATE_LIMIT_LABELS[info.rateLimitType] ?? info.rateLimitType ?? 'quota';
-  const hasPct = typeof info.utilization === 'number';
-  const pctText = hasPct ? `${Math.round(info.utilization * 100)}%` : '—';
-  const reset = typeof info.resetsAt === 'number'
+  const reset = Number.isFinite(info.resetsAt)
     ? formatResetCountdown(info.resetsAt * 1000)
     : null;
 
-  // 'rejected' = hard cap; 'allowed_warning' = SDK-flagged warning. Severity
-  // from utilization only kicks in on 'allowed' when we actually have a number.
-  const severity: StatusSegment['severity'] = info.status === 'rejected'
-    ? 'critical'
-    : info.status === 'allowed_warning'
-      ? 'warning'
-      : hasPct
-        ? severityFromUtilization(info.utilization)
-        : 'normal';
-
-  return {
-    text: `${label}: ${pctText}${reset ? ` ↻${reset}` : ''}`,
-    severity,
-  };
+  return quotaSegment(label, {
+    remaining: validQuotaFraction(info.utilization) ? 1 - info.utilization : undefined,
+    reset,
+    status: info.status === 'rejected' ? 'critical' : info.status === 'allowed_warning' ? 'warning' : undefined,
+  });
 }
 
 /** Sample of a preview field carried on an AskUserQuestion option. Logged by

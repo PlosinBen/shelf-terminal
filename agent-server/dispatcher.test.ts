@@ -132,8 +132,8 @@ describe('dispatcher core', () => {
     open('another-server', COPILOT_PROVIDER, other);
     h.toMain.length = 0;
     other.toMain.length = 0;
-    const credits = { text: 'premium: 1/2', severity: 'normal' };
-    const rateLimits = [{ text: 'quota: 7%', severity: 'normal' }];
+    const credits = { text: 'premium: 1/2 (50%)', severity: 'warning', quotaDescription: 'Used / limit (percent used)' };
+    const rateLimits = [{ text: 'quota: 7%', severity: 'critical', quotaDescription: 'Percent remaining' }];
     function send(index: number, status: object) {
       h.spawned[index].hooks.onLine(JSON.stringify({ type: 'status', sid: h.spawned[index].sid, ...status }));
     }

@@ -158,6 +158,7 @@ title: shelf-terminal — Intent → File Index
 | Copilot provider (ACP) | `providers/copilot/index.ts` | `createCopilotBackend`：spawn `copilot --acp`、管理 restore/native config/login，並以 session replacement 實作 `/clear` |
 | Antigravity ACP provider | `providers/antigravity/{index,runtime}.ts` | pinned `agy acp`、personal auth、session／permission／cancel、Shelf MCP、skills discovery manifest；local macOS Apple Silicon／Intel |
 | Antigravity Gemini 帳號額度 | `providers/antigravity/account-quota.ts` | 官方 CLI 額度查詢、Gemini 窗口轉換及刷新快取 |
+| 帳號額度顯示 | `providers/quota-segment.ts` | 額度文案、提示與剩餘量警示門檻 |
 | Antigravity 協定測試 | `providers/antigravity/{index.test,test-agent}.ts` | 真實 ACP SDK fixture；renderer fixture 不連 CLI／帳號／模型 |
 | Copilot completion diagnostics | `providers/copilot/completion-diagnostics.ts` | 最小化 ACP 工具識別摘要，配合 Autopilot gate 診斷，避免記錄命令與結果全文 |
 | Copilot shell 結果顯示 | `providers/copilot/command-output.ts` | 依結構化 shellId 與 completed 狀態辨識精確成功尾註，保留其他原始輸出 |

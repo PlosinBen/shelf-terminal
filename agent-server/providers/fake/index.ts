@@ -1009,7 +1009,10 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
       // a turn, only when the `credit` step armed it. Consumed once.
       if (!emitCreditNext) return;
       emitCreditNext = false;
-      send({ type: 'status', credits: { text: 'premium: 3/10 (30%)', severity: 'normal' } });
+      send({
+        type: 'status',
+        credits: { text: 'premium: 3/10 (30%)', severity: 'normal', quotaDescription: 'Used / limit (percent used)' },
+      });
     },
 
     async stop(): Promise<void> {

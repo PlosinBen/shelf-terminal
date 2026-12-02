@@ -29,18 +29,24 @@ describe('Antigravity account quota', () => {
     await refresh(undefined, send, 'app');
     expect(send).toHaveBeenCalledExactlyOnceWith({
       type: 'status', accountQuotaAt: Date.now(),
-      rateLimits: [{ text: '5h: 13% ↻30m', severity: 'critical' }, { text: '1w: 100%', severity: 'normal' }],
+      rateLimits: [
+        { text: '5h: 13% ↻30m', severity: 'critical', quotaDescription: 'Percent remaining' },
+        { text: '1w: 100%', severity: 'normal', quotaDescription: 'Percent remaining' },
+      ],
     });
   });
 
-  it('omits invalid fractions and reset times while preserving a real zero', async () => {
+  it('shows unknown for invalid fractions and omits invalid resets while preserving a real zero', async () => {
     const refresh = createAntigravityQuotaRefresh(async () => usage([
       bucket('gemini-5h', null), bucket('gemini-5h', '0'), bucket('gemini-5h', 1.1),
       bucket('gemini-weekly', 0, 'invalid'),
     ]));
     const send = vi.fn();
     await refresh(undefined, send, 'app');
-    expect(send.mock.calls[0]?.[0].rateLimits).toEqual([{ text: '1w: 0%', severity: 'critical' }]);
+    expect(send.mock.calls[0]?.[0].rateLimits).toEqual([
+      { text: '5h: —', severity: 'normal', quotaDescription: 'Remaining quota unavailable' },
+      { text: '1w: 0%', severity: 'critical', quotaDescription: 'Percent remaining' },
+    ]);
   });
 
   it.each([usage([], 'ERROR'), usage([], 'help'), usage([]), 'invalid JSON'])('does not publish invalid quota (%s)', async output => {

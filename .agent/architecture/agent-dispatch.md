@@ -69,6 +69,8 @@ The running dispatcher instance and canonical provider define the quota scope, i
 
 Ready Codex, Copilot and Antigravity Views request a background refresh after initial setup or login. The dispatcher replays a valid snapshot or combines concurrent requests for the same provider and account generation. Antigravity uses a bounded invocation of the pinned CLI at readiness and after execution. The print query uses the CLI's existing sign-in, and ACP context usage stays in the source View.
 
+Codex receives sparse native rate-limit notifications on its session connection. Each notification triggers a full rate-limit read on that connection, with overlapping notifications sharing the in-flight read. The full snapshot preserves other windows when the dispatcher replaces its account-wide rate limits. Executor refreshes retain their original observation time so cached reads cannot replace a newer snapshot.
+
 Claude continues to publish quota from provider events. Adding an active Claude refresh requires verification with a subscription account.
 
 The executor routes quota outside the execution reader so account changes clear the snapshot before older turn results can reach a View. Successful login, credential replacement or removal, and Codex logout clear the account snapshot and advance its generation. The dispatcher rejects in-flight results and cache writes from older generations. When an executor receives the current generation on its next send or capabilities probe, it reopens a provider connection that still holds the previous credentials.

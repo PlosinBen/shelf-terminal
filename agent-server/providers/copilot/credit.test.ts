@@ -55,18 +55,33 @@ const snap = (over: Record<string, unknown> = {}) =>
 describe('normalizeCredit', () => {
   it('maps premium_interactions → a status segment', () => {
     // 10327/23000 = 45% used (fraction + % both used-oriented); 55% remaining → normal severity.
-    expect(normalizeCredit(snap())).toEqual({ text: 'premium: 10327/23000 (45%)', severity: 'normal' });
+    expect(normalizeCredit(snap())).toEqual({
+      text: 'premium: 10327/23000 (45%)', severity: 'normal', quotaDescription: 'Used / limit (percent used)',
+    });
   });
-  it('returns null for an unlimited entitlement', () => {
-    expect(normalizeCredit(snap({ isUnlimitedEntitlement: true }))).toBeNull();
+  it('renders explicit unlimited entitlement', () => {
+    expect(normalizeCredit(snap({ isUnlimitedEntitlement: true }))).toEqual({
+      text: 'premium: ∞', severity: 'normal', quotaDescription: 'Unlimited quota',
+    });
   });
   it('returns null when the snapshot / quota is missing', () => {
     expect(normalizeCredit({ quotaSnapshots: {} })).toBeNull();
     expect(normalizeCredit(undefined)).toBeNull();
   });
-  it('escalates severity as remaining drops', () => {
-    expect(normalizeCredit(snap({ remainingPercentage: 10 }))?.severity).toBe('warning');
-    expect(normalizeCredit(snap({ remainingPercentage: 3 }))?.severity).toBe('critical');
+  it.each([
+    [{ usedRequests: 80, entitlementRequests: 100, remainingPercentage: undefined }, '80/100 (80%)', 'critical'],
+    [{ usedRequests: 0, entitlementRequests: 100, remainingPercentage: undefined }, '0/100 (0%)', 'normal'],
+    [{ usedRequests: 100, entitlementRequests: 100, remainingPercentage: 0 }, '100/100 (100%)', 'critical'],
+    [{ usedRequests: undefined, entitlementRequests: 100, remainingPercentage: 50 }, '50%', 'warning'],
+    [{ usedRequests: 0, entitlementRequests: 0, remainingPercentage: 100 }, '100%', 'normal'],
+    [{ usedRequests: undefined, entitlementRequests: 0, remainingPercentage: undefined }, '—', 'normal'],
+  ])('formats premium fields %j', (fields, text, severity) => {
+    expect(normalizeCredit(snap(fields))).toMatchObject({ text: `premium: ${text}`, severity });
+  });
+
+  it('retains the countdown to a valid premium reset', () => {
+    const resetDate = new Date(Date.now() + 25 * 60_000 - 1000).toISOString();
+    expect(normalizeCredit(snap({ resetDate }))?.text).toBe('premium: 10327/23000 (45%) ↻25m');
   });
 });
 
@@ -80,13 +95,13 @@ describe('refreshCopilotCredit — cache-aside (15-min TTL)', () => {
     const fetch = vi.fn(async () => seg);
     await refreshCopilotCredit(client, (m) => sent.push(m), 'app', () => 1000, fetch);
     expect(fetch).toHaveBeenCalledOnce();
-    expect(store.get('account-credit')).toEqual({ segment: seg, fetchedAt: 1000 });
+    expect(store.get('account-credit:v2')).toEqual({ segment: seg, fetchedAt: 1000 });
     expect(sent).toEqual([{ type: 'status', credits: seg, accountQuotaAt: 1000 }]);
   });
 
   it('fresh cache HIT (<15min) → send cached, NO fetch', async () => {
     const { client } = fakeCache();
-    client.put('account-credit', 'copilot', { segment: seg, fetchedAt: 1000 });
+    client.put('account-credit:v2', 'copilot', { segment: seg, fetchedAt: 1000 });
     const sent: OutgoingMessage[] = [];
     const fetch = vi.fn(async () => seg);
     await refreshCopilotCredit(client, (m) => sent.push(m), 'app', () => 1000 + 5 * 60_000, fetch);
@@ -96,7 +111,7 @@ describe('refreshCopilotCredit — cache-aside (15-min TTL)', () => {
 
   it('STALE cache (>15min) → refetch', async () => {
     const { client } = fakeCache();
-    client.put('account-credit', 'copilot', { segment: seg, fetchedAt: 1000 });
+    client.put('account-credit:v2', 'copilot', { segment: seg, fetchedAt: 1000 });
     const fetch = vi.fn(async () => seg);
     await refreshCopilotCredit(client, () => {}, 'app', () => 1000 + 16 * 60_000, fetch);
     expect(fetch).toHaveBeenCalledOnce();
@@ -106,7 +121,7 @@ describe('refreshCopilotCredit — cache-aside (15-min TTL)', () => {
     const { client, store } = fakeCache();
     const sent: OutgoingMessage[] = [];
     await refreshCopilotCredit(client, (m) => sent.push(m), 'app', () => 1000, async () => null);
-    expect(store.get('account-credit')).toEqual({ segment: null, fetchedAt: 1000 });
+    expect(store.get('account-credit:v2')).toEqual({ segment: null, fetchedAt: 1000 });
     expect(sent).toEqual([]);
   });
 

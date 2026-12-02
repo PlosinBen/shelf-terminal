@@ -101,7 +101,7 @@ related:
 
 **Root cause**:SDK 的 `SDKRateLimitInfo.utilization` **只在 `status === 'allowed_warning' | 'rejected'` 才有值**;正常的 `'allowed'` 態被 SDK 靜默丟掉 —— 即使底層 `anthropic-ratelimit-unified-*-utilization` HTTP header 一直帶著這個數字。這是上游限制,不是我們的 bug。(另 `resetsAt` 是 Unix 秒、`formatResetCountdown` 吃毫秒,故 `*1000`。)
 
-**Fix / workaround**:`claude/helpers.ts` 的 `rateLimitInfoToSegment` 在沒有 `utilization` 時 render `—` fallback(保留 bucket + reset countdown),有值才算 severity。`claude/index.ts` 的 `rate_limit_event` case 把段落累進 `rateLimitBuckets` 後掛在 streaming status 上送出。**別把 `—` fallback 或 `*1000` 當多餘 code 拿掉 —— 它們是刻意繞 SDK 的。**
+**Fix / workaround**：`rateLimitInfoToSegment` 保留 bucket 和有效的重設倒數，有效 `utilization` 換算為剩餘比例，缺值顯示 `—`。`allowed_warning` 至少顯示 warning，`rejected` 顯示 critical，即使缺少 `utilization`。`rate_limit_event` 把各 bucket 累積後隨 status 發送。
 
 **上游狀態與回檢條件**：[anthropics/claude-code #50518](https://github.com/anthropics/claude-code/issues/50518) 請求對 headless SDK consumer 暴露 per-bucket utilization，但已因 stale 以 not planned 關閉，不能解讀成修復，也不列為等待原票落地的 active watch。後續 SDK 升級若有正式契約或實測證據顯示正常態會提供 utilization，再驗證 quota 顯示並評估 fallback 是否仍必要；不要僅因 issue 關閉移除缺值處理。若發現新的精確 tracker，再加入 [Upstream Watch](../UPSTREAM_WATCH.md)。保留本節 citation anchor。
 
@@ -291,7 +291,7 @@ ACP execute 有有效字串 rawInput.command 時輸出 Command 與獨立 details
 ## agent-providers#26 — copilot account credit 走 SDK `account.getQuota`（config-home auth）+ 每 host 快取 15 分鐘，View 就緒與回合結束時刷新  ·  [Decision]
 
 **Decision**：copilot 的 **account-level AI-credit**（premium requests 用量）不走 ACP，使用 `@microsoft/copilot-sdk` 的 `account.getQuota`。封裝在 `agent-server/providers/copilot/credit.ts`:
-- **Fetch**：`new CopilotClient({ mode: 'coding-agent', runtime: RuntimeConnection.forSpawnedStdio({ path: <shipped copilot bin>, env: copilotEnv(appId) }), github: { useLoggedInUser: true } })` → `start()` → `rpc.account.getQuota({})` → `stop()`。維持明確 stdio transport，不使用 SDK 的 in-process runtime；`mode` 不會啟動對話，quota client 不建立 session。`normalizeCredit` 取 `quotaSnapshots.premium_interactions` → `StatusSegment`（`premium: used/total (pct%)`,severity 隨剩餘 %;`isUnlimitedEntitlement`/缺欄位 → `null` 不顯示）。
+- **Fetch**：`new CopilotClient({ mode: 'coding-agent', runtime: RuntimeConnection.forSpawnedStdio({ path: <shipped copilot bin>, env: copilotEnv(appId) }), github: { useLoggedInUser: true } })` → `start()` → `rpc.account.getQuota({})` → `stop()`。維持明確 stdio transport，不使用 SDK 的 in-process runtime；`mode` 不會啟動對話，quota client 不建立 session。`normalizeCredit` 取 `quotaSnapshots.premium_interactions`。已用量與有效上限齊全時顯示 `premium: used/total (pct%)`，只收到有效比例時顯示剩餘百分比。明確 `isUnlimitedEntitlement: true` 顯示 `∞`，已知窗口缺額度數字顯示 `—`，查詢失敗或沒有 premium snapshot 時保留現有畫面。
 - **Auth = config-home,不碰 token 檔**：`useLoggedInUser:true` + `env.COPILOT_HOME = ~/.shelf/apps/<appId>/copilot`（ACP session 用的同一個 per-app config-home）→ SDK 用 CLI 既有登入態認證,不讀 copilot 私有 token 檔。守住 device-scoped-auth / provider-boundary（`#15`/`#16`）。
 - **Cache-aside**：`refreshCopilotCredit` 打 dispatcher 的 per-host cache（`agent-dispatch.md` 的 `ModelCacheClient`）,**TTL 15min**。key = 單一 `account-credit`（**不帶 appId**:一個 host = 一個 config-home = 一個 user)。沒有 dispatcher cache 時退化用 process-local fallback（仍受 TTL 節流）。任何 error → fail-quiet 不顯示。
 - **觸發**：已登入的 View 就緒與回合結束時，executor 使用 `refreshAccountStatus` 在背景更新。狀態走 executionId-less 路由。
@@ -370,6 +370,8 @@ ACP execute 有有效字串 rawInput.command 時輸出 Command 與獨立 details
 - `dailyUsageBuckets[]`：`startDate`、`tokens`
 
 **Implementation note：** 這是 local app-server JSON-RPC，不是 OpenAI Platform public REST API；不要把它建模成一般 OpenAI API key call。輸出如果進 status/log/diagnostics，必須只保留 quota/usage 數字與 bucket metadata，遮罩 email / account id / token / auth payload。`rateLimitsByLimitId` 的 key 與 bucket 數量不可寫死；以 provider 回傳為準。
+
+`account/rateLimits/updated` 是稀疏通知。Session 收到通知後使用既有連線讀取完整額度，與主動查詢及 `/usage` 共用窗口格式化，避免遺失未出現在通知中的 bucket。主動讀取的快照格式有獨立快取版本，已格式化的百分比在下游直接顯示。詳見 [Codex 通知契約](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/app-server-protocol/schema/typescript/v2/AccountRateLimitsUpdatedNotification.ts)。
 
 **Do not change casually because：** 別在 Codex SDK wrapper 裡硬找不存在的 account quota method；也別自行解析 Codex credential files。auth、refresh、credential layout 都應由官方 app-server/CLI 擁有，Shelf 只用 app-scoped `CODEX_HOME` 指定 device boundary 並打官方 JSON-RPC。
 

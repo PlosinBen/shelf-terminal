@@ -34,7 +34,6 @@ export function translateCodexAppServerNotification(
     case 'turn/completed':
       return [];
     case 'turn/started':
-    case 'account/rateLimits/updated':
     case 'mcpServer/startupStatus/updated':
       return [];
     default:

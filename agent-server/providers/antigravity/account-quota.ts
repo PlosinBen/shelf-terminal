@@ -3,14 +3,15 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { ACCOUNT_QUOTA_TTL_MS } from '@shared/account-quota';
+import { ACCOUNT_QUOTA_FORMAT_VERSION, ACCOUNT_QUOTA_TTL_MS } from '@shared/account-quota';
 import { ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
 import { serverLog } from '../../server-logger';
-import { formatResetCountdown, severityFromUtilization, type ModelCacheClient, type SendFn, type StatusSegment } from '../types';
+import { formatResetCountdown, type ModelCacheClient, type SendFn, type StatusSegment } from '../types';
+import { quotaSegment, validQuotaFraction } from '../quota-segment';
 import { antigravityEnv, antigravityRoot, resolveAntigravityBinary } from './runtime';
 
 const run = promisify(execFile);
-const CACHE_KEY = 'account-quota';
+const CACHE_KEY = `account-quota:v${ACCOUNT_QUOTA_FORMAT_VERSION}`;
 const WINDOWS = [['gemini-5h', '5h'], ['gemini-weekly', '1w']] as const;
 type ReadUsage = (appId: string) => Promise<string>;
 interface CachedQuota { rateLimits: StatusSegment[]; fetchedAt: number }
@@ -34,17 +35,13 @@ function normalizeUsage(output: string): StatusSegment[] {
   if (!Array.isArray(groups)) return [];
   const buckets = groups.flatMap(group => Array.isArray(group?.buckets) ? group.buckets : []);
   return WINDOWS.flatMap(([id, label]) => {
-    const bucket = buckets.find(candidate => candidate?.id === id
-      && Number.isFinite(candidate.remaining_fraction)
-      && candidate.remaining_fraction >= 0 && candidate.remaining_fraction <= 1);
+    const matching = buckets.filter(candidate => candidate?.id === id);
+    const bucket = matching.find(candidate => validQuotaFraction(candidate.remaining_fraction)) ?? matching[0];
     if (!bucket) return [];
-    const remaining: number = bucket.remaining_fraction;
+    const remaining = validQuotaFraction(bucket.remaining_fraction) ? bucket.remaining_fraction : undefined;
     const resetAt = typeof bucket.reset_time === 'string' ? Date.parse(bucket.reset_time) : NaN;
     const reset = Number.isFinite(resetAt) && resetAt > 0 ? formatResetCountdown(resetAt) : null;
-    return [{
-      text: `${label}: ${Math.round(remaining * 100)}%${reset ? ` ↻${reset}` : ''}`,
-      severity: severityFromUtilization(1 - remaining),
-    }];
+    return [quotaSegment(label, { remaining, reset })];
   });
 }
 

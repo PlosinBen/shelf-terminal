@@ -5,6 +5,7 @@ import { parseShelfCommandPrefix } from '@shared/skill-commands';
 import type { AgentInitRecovery } from '@shared/agent-init-recovery';
 import { CONFIG_CONTROL as CC, isConfigControlPending, type ConfigControlUpdate, type ConfigControlRequest } from '@shared/agent-config-control';
 import type { AgentInputMessage } from '@shared/agent-input';
+import type { QuotaDescription } from '@shared/account-quota';
 import { QUEUE_CANCEL as C, type QueueCancelResult } from '@shared/agent-queue-cancel';
 import { AGENT_EXIT_INTERRUPTED_LABEL } from '@shared/app-exit';
 import { useCallback, useSyncExternalStore } from 'react';
@@ -31,7 +32,10 @@ import { parseShelfMcpStatus, type ShelfMcpStatus } from '../shared/shelf-mcp';
 
 // ── Types ──
 
-export type StatusSegment = { text: string; severity?: 'normal' | 'warning' | 'critical' };
+export interface StatusSegment extends QuotaDescription {
+  text: string;
+  severity?: 'normal' | 'warning' | 'critical';
+}
 
 export interface CycleOption {
   description?: string;

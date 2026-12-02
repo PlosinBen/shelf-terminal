@@ -1815,7 +1815,21 @@ test.describe('agent flows via fake provider', () => {
       await expect(messages).toContainText('credit armed', { timeout: 5_000 });
 
       const statusBar = page.locator('.agent-status-bar:visible');
-      await expect(statusBar).toContainText('premium: 3/10 (30%)', { timeout: 5_000 });
+      const credit = statusBar.locator('.agent-status-seg').filter({ hasText: 'premium: 3/10 (30%)' });
+      const tooltip = credit.locator('[role="tooltip"]');
+      await expect(tooltip).toBeHidden();
+      await credit.hover();
+      await expect(tooltip).toBeVisible();
+      await expect(tooltip).toHaveText('Used / limit (percent used)');
+      await page.locator('.agent-textarea:visible').hover();
+      await expect(tooltip).toBeHidden();
+      await credit.focus();
+      await expect(credit).toHaveAccessibleDescription('Used / limit (percent used)');
+      await page.keyboard.press('Tab');
+      await expect(credit).not.toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(credit).toBeFocused();
+      await expect(tooltip).toBeVisible();
     });
 
     // Regression: copilot ACP boundary-split makes one reply per tool boundary,

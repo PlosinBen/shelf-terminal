@@ -31,6 +31,8 @@ title: Shelf — 驗證能力與執行入口
 
 `npm run test:e2e -- e2e/antigravity-provider.spec.ts` 的手動 View 案例透過 Electron 與 ACP SDK fixture 驗證 Antigravity `/clear` 選單、與前後訊息的排隊順序、歷史和偏好保留、建立失敗提示，以及後續 prompt 使用新的 session ID。Provider unit tests 另涵蓋偏好確認失敗與舊 restore ID 隔離。真實 CLI 與 personal Google 帳號可另行驗收。
 
+帳號額度由四個 provider 的 unit tests 核對百分比方向、0／100%、缺值和警示。Codex app-server fixture 驗證稀疏通知觸發完整讀取及舊快取的處理，dispatcher unit 驗證跨 View 保留提示內容。Electron E2E 透過 `e2e/agent-flows.spec.ts` 的 fake Copilot 驗證使用量提示的 hover 與鍵盤焦點，`e2e/antigravity-provider.spec.ts` 驗證 Gemini 剩餘比例提示與跨 View 更新。這些案例使用 fixture 帳號資料。
+
 同一 spec 透過 ACP fixture 呼叫本機 stdio MCP，核對兩個 Project 各自取得其變數值，並在各自的 session 呼叫內建 Shelf MCP。此案例將 Electron 的 HOME、TMPDIR 與 MCP 投影放在該次測試的 userData，關閉 Electron 後一併清理。Provider unit tests 核對 new／resume／load／`/clear` 的自訂 MCP payload，以及無效條目、保留名稱及 HTTP capability 過濾。
 
 同一 spec 以受控 `/usage` fixture 核對 Gemini 5h／1w 額度在首筆 prompt 前出現、並行 View 合併查詢、新 View 重播，以及查詢延遲或登入後查詢失敗時仍可操作輸入框。送出測試訊息後，ctx 只出現在來源 View。Dispatcher unit tests 核對空值與過期快照、登入世代與替換 exec 後的刷新。Provider unit tests 覆蓋額度格式、缺值、子程序逾時及快取原始時間。正式 CLI 與真人帳號需另行驗證。

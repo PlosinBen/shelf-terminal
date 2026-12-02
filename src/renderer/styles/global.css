@@ -3704,6 +3704,30 @@ button {
   overflow-wrap: anywhere;
 }
 
+.agent-status-seg[aria-describedby] {
+  position: relative;
+}
+
+.agent-quota-tooltip {
+  visibility: hidden;
+  position: absolute;
+  z-index: 10;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.agent-status-seg:hover > .agent-quota-tooltip,
+.agent-status-seg:focus-visible > .agent-quota-tooltip {
+  visibility: visible;
+}
+
 .agent-status-memory {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;

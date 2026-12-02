@@ -147,9 +147,18 @@ describe('rateLimitInfoToSegment', () => {
       rateLimitType: 'five_hour',
       utilization: 0.62,
     });
-    expect(seg!.text).toBe('5h: 62% ↻3.0h');
-    // allowed_warning forces 'warning' regardless of utilization severity.
+    expect(seg!.text).toBe('5h: 38% ↻3.0h');
     expect(seg!.severity).toBe('warning');
+  });
+
+  it.each([
+    [0, 'allowed', '100%', 'normal'],
+    [0.8, 'allowed_warning', '20%', 'critical'],
+    [1, 'allowed', '0%', 'critical'],
+    [NaN, 'allowed_warning', '—', 'warning'],
+  ])('formats utilization %s with native status %s', (utilization, status, value, severity) => {
+    expect(rateLimitInfoToSegment({ utilization, status, rateLimitType: 'five_hour' }))
+      .toMatchObject({ text: `5h: ${value}`, severity });
   });
 
   // Regression: SDK sends resetsAt in seconds; formatResetCountdown expects ms.

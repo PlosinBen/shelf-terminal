@@ -19,7 +19,10 @@ import { driveDeviceCodeLogin, spawnCodexAppServerRpc, type LoginHandle, type Lo
 import { pickEffortLevels, type ModelCacheClient, type ProviderCapabilities, type SendFn, type ServerBackend } from '../types';
 import { CONFIG_EDIT_KEYS, formatConfigAck, type ConfigEditKey } from '@shared/config-ack';
 import { buildCodexRuntimeConfig } from './config';
-import { normalizeCodexAccountStatus, redactCodexAccountText, refreshCodexAccountStatus } from './account-status';
+import {
+  CODEX_RATE_LIMITS_READ, CODEX_RATE_LIMITS_UPDATED, normalizeCodexAccountStatus,
+  normalizeCodexRateLimits, redactCodexAccountText, refreshCodexAccountStatus,
+} from './account-status';
 import { spawnCodexAppServerClient, type CodexAppServerNotificationHandler } from './app-server-client';
 import { CODEX_PLAN_UPDATED, summarizeTokenUsageForLog, translateCodexAppServerNotification } from './app-server-translate';
 import { loadProjectedMcpServers, withoutBuiltinShelfMcp, type ParsedMcpConfig } from '../mcp-config';
@@ -160,6 +163,8 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
   let currentEffort: string | undefined;
   const nativeControls = new CodexNativeControls();
   let sessionSend: SendFn = () => {};
+  let quotaRead: { client: CodexAppServerLike } | null = null;
+  let latestQuotaAt: number | undefined;
   let nativeReady = false;
   let nativeCatalogLoaded = false;
   let models: ProviderCapabilities['models'] = [];
@@ -195,6 +200,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
 
   async function ensureAppServer(appId: string | undefined, env: NodeJS.ProcessEnv): Promise<CodexAppServerLike> {
     if (appServer && appServerAppId !== appId) {
+      latestQuotaAt = undefined;
       appServer.close();
       appServer = null;
       appServerInitialized = false;
@@ -226,6 +232,9 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
   function registerAppServerNotifications(client: CodexAppServerLike): void {
     client.onNotification(CODEX_NATIVE_RPC.UPDATED, params => {
       try { nativeControls.observe(params); } catch (error) { serverLog('error', 'codex-settings', String(error)); }
+    });
+    client.onNotification(CODEX_RATE_LIMITS_UPDATED, () => {
+      void refreshNotifiedQuota(client);
     });
     const forward = (method: string) => {
       client.onNotification(method, (params) => {
@@ -320,10 +329,31 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
       'item/reasoning/textDelta',
       'item/reasoning/summaryPartAdded',
       'thread/tokenUsage/updated',
-      'account/rateLimits/updated',
       'mcpServer/startupStatus/updated',
     ]) {
       forward(method);
+    }
+  }
+
+  async function refreshNotifiedQuota(client: CodexAppServerLike): Promise<void> {
+    if (client !== appServer || quotaRead?.client === client) return;
+    const request = { client };
+    quotaRead = request;
+    const send = sessionSend;
+    const accountQuotaAt = Date.now();
+    try {
+      // A rolling notification can omit windows and other buckets. Read the
+      // complete snapshot before publishing an account-wide replacement.
+      const raw = await client.request(CODEX_RATE_LIMITS_READ);
+      if (client !== appServer || quotaRead !== request || accountQuotaAt < (latestQuotaAt ?? 0)) return;
+      const rateLimits = normalizeCodexRateLimits(raw);
+      if (!rateLimits.length) return;
+      latestQuotaAt = accountQuotaAt;
+      send({ type: 'status', rateLimits, accountQuotaAt });
+    } catch (err) {
+      serverLog('warn', 'codex-account', `notification refresh failed: ${redactCodexAccountText(String(err))}`);
+    } finally {
+      if (quotaRead === request) quotaRead = null;
     }
   }
 
@@ -369,7 +399,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
     turnId: string,
   ): Promise<void> {
     try {
-      const raw = await client.request('account/rateLimits/read');
+      const raw = await client.request(CODEX_RATE_LIMITS_READ);
       const buckets = summarizeRateLimitBucketsForLog(raw);
       const encoded = redactCodexAccountText(formatJsonForLog(buckets)).slice(0, CODEX_RATE_LIMIT_LOG_LIMIT);
       serverLog('warn', 'codex-app-server', `rate-limit snapshot thread=${threadId} turn=${turnId} buckets=${encoded}`);
@@ -664,7 +694,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
           }
           if (slash.cmd === 'usage') {
             const [rateLimits, usage] = await Promise.all([
-              client.request('account/rateLimits/read'),
+              client.request(CODEX_RATE_LIMITS_READ),
               client.request('account/usage/read'),
             ]);
             sendSlashMessage(send, 'reply', formatCodexAppServerUsageCard(rateLimits, usage));
@@ -691,6 +721,8 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
           }
           if (slash.cmd === 'logout') {
             await client.request('account/logout');
+            latestQuotaAt = undefined;
+            quotaRead = null;
             send({ type: 'status', accountChanged: true, rateLimits: [], credits: null });
             activeThreadId = null;
             send({ type: 'context_patch', patch: { lastSdkSessionId: null } });
@@ -922,7 +954,13 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
     },
 
     refreshAccountStatus(cache, send, appId): Promise<void> {
-      return refreshAccount(cache, send, appId);
+      return refreshAccount(cache, event => {
+        if (event.type === 'status' && event.accountQuotaAt !== undefined) {
+          if (event.accountQuotaAt < (latestQuotaAt ?? 0)) return;
+          latestQuotaAt = event.accountQuotaAt;
+        }
+        send(event);
+      }, appId);
     },
 
     configHome(appId): string | undefined {
@@ -960,6 +998,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
     },
 
     reconnect(): void {
+      latestQuotaAt = undefined;
       resolveActiveTurn?.();
       appServer?.close();
       appServer = null;
@@ -1242,7 +1281,7 @@ function formatCodexAppServerUsageCard(rateLimits: unknown, usage: unknown): str
   const normalized = normalizeCodexAccountStatus({ account: null, rateLimits, usage });
   const lines: string[] = [];
   if (normalized?.rateLimits.length) {
-    lines.push('Quota limits:');
+    lines.push('Quota limits (percent remaining):');
     for (const segment of normalized.rateLimits) lines.push(`- ${redactCodexAccountText(segment.text)}`);
   } else {
     lines.push('Quota limits: no rate-limit buckets returned.');
