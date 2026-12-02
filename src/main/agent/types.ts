@@ -181,6 +181,7 @@ export interface AgentBackend {
     customModels?: ProviderModel[],
     intent?: AgentPrefs,
   ): Promise<ProviderCapabilities>;
+  refreshAccountQuota?(): void;
   storeCredential?(key: string): Promise<void>;
   clearCredential?(): Promise<void>;
   /**

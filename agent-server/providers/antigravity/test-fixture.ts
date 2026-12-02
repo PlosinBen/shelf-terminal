@@ -13,5 +13,9 @@ export const ANTIGRAVITY_TEST_MCP = {
 } as const;
 export const ANTIGRAVITY_TEST_QUOTA = {
   SIGNED_IN_ENV: 'AGY_FIXTURE_SIGNED_IN',
+  CONTROL_DIR_ENV: 'AGY_FIXTURE_QUOTA_CONTROL_DIR',
+  STARTED: 'quota-started',
+  RELEASE: 'quota-release',
+  FAIL: 'quota-fail',
   PROMPT: 'check quota fixture',
 } as const;

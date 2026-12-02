@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { createDispatcher, type ExecProc } from './dispatcher';
 import { createModelCache } from './model-cache';
 import { ANTIGRAVITY_PROVIDER, CODEX_PROVIDER, COPILOT_PROVIDER } from '@shared/agent-providers';
-import { ACCOUNT_QUOTA_TTL_MS } from '@shared/account-quota';
+import { ACCOUNT_QUOTA_TTL_MS, ACCOUNT_QUOTA_WIRE } from '@shared/account-quota';
 import { MEMORY_PROCESS_ROLE, MEMORY_REPORT_STATUS, MEMORY_WIRE_TYPE } from '@shared/process-memory';
 
 // A fake exec proc that records forwarded lines / kills and exposes the hooks the
@@ -56,6 +56,67 @@ function harness(opts: { now?: () => number; cache?: any; onMainPing?: () => voi
 }
 
 describe('dispatcher core', () => {
+  it('shares a cold refresh, replays a valid snapshot, and permits retry after failure or expiry', () => {
+    let time = 1000;
+    const h = harness({ now: () => time });
+    const provider = ANTIGRAVITY_PROVIDER;
+    const input = (type: string, sid: string) => h.d.onMainLine(JSON.stringify({ type, sid, provider }));
+    const refreshes = (index: number) => h.spawned[index].written.map(line => JSON.parse(line))
+      .filter(msg => msg.type === ACCOUNT_QUOTA_WIRE.REFRESH);
+    const output = (index: number, msg: object) => h.spawned[index].hooks.onLine(JSON.stringify(msg));
+    for (const sid of ['first', 'second', 'later']) {
+      input('open_session', sid);
+      input('get_capabilities', sid);
+    }
+    expect(h.spawned.map((_, index) => refreshes(index).length)).toEqual([0, 0, 0]);
+    input(ACCOUNT_QUOTA_WIRE.REFRESH, 'first');
+    input(ACCOUNT_QUOTA_WIRE.REFRESH, 'second');
+    expect(refreshes(0)).toHaveLength(1);
+    expect(refreshes(1)).toHaveLength(0);
+    const complete = { type: ACCOUNT_QUOTA_WIRE.COMPLETE, requestId: refreshes(0)[0].requestId };
+    output(0, { type: 'status', accountGeneration: 0, rateLimits: [] });
+    output(0, complete);
+    expect(h.parsedToMain()).not.toContainEqual(expect.objectContaining(complete));
+    input(ACCOUNT_QUOTA_WIRE.REFRESH, 'second');
+    expect(refreshes(1)).toHaveLength(1);
+    const rateLimits = [{ text: '5h: 73% left' }];
+    output(1, { type: 'status', accountGeneration: 0, rateLimits });
+    output(1, { ...complete, requestId: refreshes(1)[0].requestId });
+    input(ACCOUNT_QUOTA_WIRE.REFRESH, 'later');
+    expect(refreshes(2)).toHaveLength(0);
+    expect(h.parsedToMain().at(-1)).toEqual({ type: 'status', sid: 'later', credits: null, rateLimits });
+    time += ACCOUNT_QUOTA_TTL_MS;
+    input(ACCOUNT_QUOTA_WIRE.REFRESH, 'later');
+    expect(refreshes(2)).toHaveLength(1);
+  });
+
+  it('allows a new account refresh while protecting it from the old completion and replaced executors', () => {
+    const h = harness();
+    const provider = ANTIGRAVITY_PROVIDER;
+    const input = (type: string, sid: string) => h.d.onMainLine(JSON.stringify({ type, sid, provider }));
+    const lastRequest = (index: number) => JSON.parse(h.spawned[index].written.at(-1)!);
+    const output = (index: number, msg: object) => h.spawned[index].hooks.onLine(JSON.stringify(msg));
+    for (const sid of ['first', 'second']) {
+      input('open_session', sid);
+      input('get_capabilities', sid);
+    }
+    input(ACCOUNT_QUOTA_WIRE.REFRESH, 'first');
+    const old = lastRequest(0);
+    output(0, { type: 'status', accountChanged: true });
+    input(ACCOUNT_QUOTA_WIRE.REFRESH, 'second');
+    expect(lastRequest(1).type).toBe('get_capabilities');
+    input('get_capabilities', 'first');
+    input(ACCOUNT_QUOTA_WIRE.REFRESH, 'first');
+    expect(lastRequest(0)).toMatchObject({ type: ACCOUNT_QUOTA_WIRE.REFRESH, accountGeneration: 1 });
+    output(0, { type: ACCOUNT_QUOTA_WIRE.COMPLETE, requestId: old.requestId });
+    input('get_capabilities', 'second');
+    input(ACCOUNT_QUOTA_WIRE.REFRESH, 'second');
+    expect(lastRequest(1).type).toBe('get_capabilities');
+    h.spawned[0].hooks.onExit(1);
+    input(ACCOUNT_QUOTA_WIRE.REFRESH, 'second');
+    expect(lastRequest(1)).toMatchObject({ type: ACCOUNT_QUOTA_WIRE.REFRESH, accountGeneration: 1 });
+  });
+
   it('fans out quota to the same provider on this dispatcher and replays only fresh fields', () => {
     let time = 1000;
     const h = harness({ now: () => time });

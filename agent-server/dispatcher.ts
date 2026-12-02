@@ -14,7 +14,7 @@ import { spawn } from 'child_process';
 import { applyEnvMap } from '@shared/project-env';
 import { ANTIGRAVITY } from '@shared/antigravity';
 import { ANTIGRAVITY_PROVIDER, isAgentProvider, type AgentProvider } from '@shared/agent-providers';
-import { ACCOUNT_QUOTA_TTL_MS } from '@shared/account-quota';
+import { ACCOUNT_QUOTA_TTL_MS, ACCOUNT_QUOTA_WIRE } from '@shared/account-quota';
 import type { StatusSegment } from './providers/types';
 import { createModelCache, type ModelCache } from './model-cache';
 import { MEMORY_WIRE_TYPE, type MemoryUsageReport } from '@shared/process-memory';
@@ -92,6 +92,7 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
     antigravity: boolean;
     provider?: AgentProvider;
     quotaReplayed?: boolean;
+    capabilitiesGeneration?: number;
     reconnectAt: number[];
     missed: number;
     unresponsive: boolean;
@@ -101,10 +102,12 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
   type Quota = { credits?: StatusSegment | null; rateLimits?: StatusSegment[] };
   interface Account {
     generation: number;
+    refresh?: { proc: ExecProc; requestId: string };
     credits?: { value: Quota['credits']; at: number };
     rateLimits?: { value: Quota['rateLimits']; at: number };
   }
   const accounts = new Map<AgentProvider, Account>();
+  let nextRefreshId = 0;
 
   function accountFor(provider: AgentProvider): Account {
     let account = accounts.get(provider);
@@ -113,6 +116,12 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
       accounts.set(provider, account);
     }
     return account;
+  }
+
+  function releaseQuotaRefresh(entry: ExecEntry, requestId?: string): void {
+    const account = entry.provider ? accounts.get(entry.provider) : undefined;
+    if (account?.refresh?.proc !== entry.proc) return;
+    if (requestId === undefined || account.refresh.requestId === requestId) delete account.refresh;
   }
 
   function sendQuota(sid: string, quota: Quota): void {
@@ -125,12 +134,12 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
     }
   }
 
-  function replayQuota(sid: string, account: Account): void {
+  function replayQuota(sid: string, account: Account): boolean {
     const time = now();
-    sendQuota(sid, {
-      credits: account.credits && time - account.credits.at < ACCOUNT_QUOTA_TTL_MS ? account.credits.value : null,
-      rateLimits: account.rateLimits && time - account.rateLimits.at < ACCOUNT_QUOTA_TTL_MS ? account.rateLimits.value : [],
-    });
+    const credits = account.credits && time - account.credits.at < ACCOUNT_QUOTA_TTL_MS ? account.credits.value ?? null : null;
+    const rateLimits = account.rateLimits && time - account.rateLimits.at < ACCOUNT_QUOTA_TTL_MS ? account.rateLimits.value ?? [] : [];
+    sendQuota(sid, { credits, rateLimits });
+    return credits !== null || rateLimits.length > 0;
   }
 
   function emitMemoryReport(): void {
@@ -175,6 +184,14 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
       return;
     }
     const provider = entry.provider;
+    if (line.includes(`"type":"${ACCOUNT_QUOTA_WIRE.COMPLETE}"`)) {
+      let msg: any;
+      try { msg = JSON.parse(line); } catch { /* relay malformed lines through the existing path */ }
+      if (msg?.type === ACCOUNT_QUOTA_WIRE.COMPLETE) {
+        if (typeof msg.requestId === 'string') releaseQuotaRefresh(entry, msg.requestId);
+        return;
+      }
+    }
     if (provider && (line.includes('"accountGeneration":') || line.includes('"accountChanged":true'))) {
       let msg: any;
       try { msg = JSON.parse(line); } catch { /* relay malformed lines through the existing path */ }
@@ -183,6 +200,7 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
         const account = accountFor(provider);
         if (accountChanged === true) {
           account.generation++;
+          delete account.refresh;
           delete account.credits;
           delete account.rateLimits;
           broadcastQuota(provider, { credits: null, rateLimits: [] });
@@ -262,6 +280,7 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
     // proc. The old proc exiting must NOT be read as the current one going down
     // (that would wrongly reconnect the healthy new exec).
     if (proc && entry.proc !== proc) return;
+    releaseQuotaRefresh(entry);
     const t = now();
     entry.reconnectAt = entry.reconnectAt.filter((ts) => t - ts < RECONNECT_WINDOW_MS);
     if (entry.reconnectAt.length >= MAX_RECONNECTS) {
@@ -276,6 +295,7 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
     // (2) …then reconnect: fresh exec + updated mapping.
     entry.reconnectAt.push(t);
     entry.missed = 0; entry.unresponsive = false;
+    delete entry.capabilitiesGeneration;
     entry.proc = startExec(sid, entry.cwd, entry.env, entry.antigravity);
   }
 
@@ -314,6 +334,7 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
       const entry = execs.get(sid);
       if (entry) {
         execs.delete(sid); // delete BEFORE kill so handleExecDown sees no entry → no reconnect
+        releaseQuotaRefresh(entry);
         entry.proc.kill();
         deps.log('info', `close_session ${sid} → killed exec`);
       }
@@ -351,8 +372,25 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
       deps.log('warn', `inbound ${type} for unknown sid ${sid} — dropped`);
       return;
     }
+    if (type === ACCOUNT_QUOTA_WIRE.REFRESH) {
+      if (!entry.provider || msg.provider !== entry.provider) return;
+      const account = accountFor(entry.provider);
+      if (entry.capabilitiesGeneration !== account.generation) return;
+      if (replayQuota(sid, account)) return;
+      if (account.refresh) return;
+      const requestId = String(++nextRefreshId);
+      account.refresh = { proc: entry.proc, requestId };
+      try {
+        entry.proc.writeLine(JSON.stringify({ ...msg, requestId, accountGeneration: account.generation }));
+      } catch {
+        delete account.refresh;
+        deps.log('warn', `Account quota refresh could not reach exec ${sid}`);
+      }
+      return;
+    }
     if (entry.provider && msg.provider === entry.provider && (type === 'send' || type === 'get_capabilities')) {
       const account = accountFor(entry.provider);
+      if (type === 'get_capabilities') entry.capabilitiesGeneration = account.generation;
       if (!entry.quotaReplayed) {
         entry.quotaReplayed = true;
         replayQuota(sid, account);

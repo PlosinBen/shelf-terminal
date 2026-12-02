@@ -31,9 +31,11 @@ import {
   ANTIGRAVITY_PROVIDER,
   AGENT_RUNTIME_KIND,
   CLAUDE_PROVIDER,
+  CODEX_PROVIDER,
   COPILOT_PROVIDER,
   providerLabel,
 } from '@shared/agent-providers';
+import { ACCOUNT_QUOTA_WIRE } from '@shared/account-quota';
 import { skillsSourceRoot, listSkillFilesRel, hashSkillsTree } from '../skills-projection';
 import { syncMcpForConnection } from '../mcp-remote';
 import { transportPutDir, composeRemotePath } from '../connector/transport';
@@ -704,6 +706,16 @@ export function createRemoteBackend(
       intent?: AgentPrefs,
     ) {
       return probeCapabilities(cwd, customModels, intent, true);
+    },
+
+    refreshAccountQuota() {
+      if (provider !== CODEX_PROVIDER && provider !== COPILOT_PROVIDER && provider !== ANTIGRAVITY_PROVIDER) return;
+      if (!remoteProc || initializedProc !== remoteProc) return;
+      try {
+        remoteProc.sendLine({ type: ACCOUNT_QUOTA_WIRE.REFRESH, provider, appId: getAppInstanceId() });
+      } catch (error) {
+        log.warn('agent-remote', `Could not request account quota (${provider}): ${String(error)}`);
+      }
     },
 
     async readTaskOutput(taskId: string): Promise<string> {

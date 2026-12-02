@@ -13,14 +13,14 @@ import { ANTIGRAVITY_TEST_GATE as GATE, ANTIGRAVITY_TEST_MCP as CUSTOM_MCP, ANTI
 test.use({ homeProjectDirectories: false });
 const isolatedHomeTest = test.extend({ isolatedLocalHome: true });
 
-isolatedHomeTest('Antigravity Gemini quota refreshes after a turn and reaches other Views', async ({ shelfApp: { page, userDataDir } }) => {
+isolatedHomeTest('Antigravity Gemini quota loads before the first turn and reaches other Views', async ({ shelfApp: { page, userDataDir } }) => {
   test.skip(!antigravityArtifact(process.platform, process.arch), ANTIGRAVITY.platformError);
   const cwd = path.join(userDataDir, 'quota-workspace');
   fs.mkdirSync(cwd);
-  await page.evaluate(({ cwd, key }) => window.shelfApi.project.add({
+  await page.evaluate(({ cwd, signIn, control }) => window.shelfApi.project.add({
     name: 'Antigravity quota fixture', cwd, connection: { type: 'local' }, maxTabs: 5,
-    envPlain: { [key]: '1' },
-  }), { cwd, key: QUOTA.SIGNED_IN_ENV });
+    envPlain: { [signIn]: '1', [control]: cwd },
+  }), { cwd, signIn: QUOTA.SIGNED_IN_ENV, control: QUOTA.CONTROL_DIR_ENV });
   await page.reload();
   await page.locator('.sidebar-item', { hasText: 'Antigravity quota fixture' }).click();
   await page.locator('.connect-prompt').click();
@@ -34,22 +34,68 @@ isolatedHomeTest('Antigravity Gemini quota refreshes after a turn and reaches ot
   };
   await expect(tabs).toHaveCount(1);
   await openView(2);
+  const usageCalls = () => {
+    const file = path.join(cwd, QUOTA.STARTED);
+    return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  };
+  await expect.poll(usageCalls).toBe('usage\n');
   await openView(3);
   await expect(status).not.toContainText('% left');
-  await sendAgentPrompt(page, QUOTA.PROMPT);
+  await expect(page.locator('.agent-msg-user:visible')).toHaveCount(0);
+  fs.writeFileSync(path.join(cwd, QUOTA.RELEASE), '');
   const expectGeminiQuota = async () => {
     await expect(status).toContainText('5h: 73% left');
     await expect(status).toContainText('1w: 86% left');
     await expect(page.locator('.agent-status-label:visible')).toHaveText('idle');
   };
   await expectGeminiQuota();
-  await expect(status).toContainText('ctx: 42%');
   await tabs.nth(1).click();
   await expectGeminiQuota();
-  await expect(status).not.toContainText('ctx: 42%');
   await openView(4);
   await expectGeminiQuota();
+  expect(usageCalls()).toBe('usage\n');
+  await sendAgentPrompt(page, QUOTA.PROMPT);
+  await expect(status).toContainText('ctx: 42%');
+  await expectGeminiQuota();
+  await tabs.nth(1).click();
   await expect(status).not.toContainText('ctx: 42%');
+});
+
+isolatedHomeTest('Antigravity requests quota after login and keeps the composer usable on failure', async ({ shelfApp: { page, userDataDir } }) => {
+  test.skip(!antigravityArtifact(process.platform, process.arch), ANTIGRAVITY.platformError);
+  const cwd = path.join(userDataDir, 'quota-login-workspace');
+  fs.mkdirSync(cwd);
+  fs.writeFileSync(path.join(cwd, QUOTA.FAIL), '');
+  await page.evaluate(async ({ cwd, key }) => {
+    const settings = await window.shelfApi.settings.load();
+    await window.shelfApi.settings.save({ ...settings, logLevel: 'warn' });
+    await window.shelfApi.project.add({
+      name: 'Antigravity quota login', cwd, connection: { type: 'local' }, maxTabs: 5, envPlain: { [key]: cwd },
+    });
+  }, { cwd, key: QUOTA.CONTROL_DIR_ENV });
+  await page.reload();
+  await page.locator('.sidebar-item', { hasText: 'Antigravity quota login' }).click();
+  await page.locator('.connect-prompt').click();
+  await page.locator('.tab-add').click({ button: 'right' });
+  await page.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
+  const auth = page.locator('.agent-auth-pane:visible');
+  await expect(auth).toBeVisible();
+  expect(fs.existsSync(path.join(cwd, QUOTA.STARTED))).toBe(false);
+  await auth.getByRole('button', { name: 'Log in', exact: true }).click();
+  await expect.poll(() => fs.existsSync(path.join(cwd, QUOTA.STARTED))).toBe(true);
+  const composer = page.locator('.agent-textarea:visible');
+  await expect(composer).toBeEnabled();
+  fs.writeFileSync(path.join(cwd, QUOTA.RELEASE), '');
+  await expect.poll(() => {
+    const logRoot = path.join(userDataDir, 'logs');
+    return fs.readdirSync(logRoot, { recursive: true, encoding: 'utf8' })
+      .filter(file => file.endsWith('.log'))
+      .some(file => fs.readFileSync(path.join(logRoot, file), 'utf8').includes('Usage query failed'));
+  }).toBe(true);
+  await composer.fill('Draft after quota failure');
+  await expect(composer).toHaveValue('Draft after quota failure');
+  await expect(page.locator('.agent-status-bar:visible')).not.toContainText('% left');
+  await expect(page.locator('.agent-msg-user:visible')).toHaveCount(0);
 });
 
 isolatedHomeTest('Antigravity calls the same App MCP with each Project environment', async ({ shelfApp: { page, userDataDir } }) => {

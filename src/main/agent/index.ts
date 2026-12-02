@@ -731,6 +731,7 @@ async function startSession(
         if (!current || current.backend !== backend) return;
         current.ready = !current.capabilities?.authRequired;
         setInitializationFailure(current, current.ready ? undefined : CHILD_AUTH_REQUIRED);
+        if (current.ready) backend.refreshAccountQuota?.();
         send(IPC.AGENT_INIT_STATUS, tabId, { state: 'ready' });
         publishDelegations();
         dispatchWorktreeHandoff(tabId);
@@ -781,6 +782,7 @@ async function startSession(
       send(IPC.AGENT_CAPABILITIES, tabId, caps);
       session.ready = !caps.authRequired;
       setInitializationFailure(session, caps.authRequired ? CHILD_AUTH_REQUIRED : undefined);
+      if (session.ready) backend.refreshAccountQuota?.();
       publishDelegations(); dispatchWorktreeHandoff(tabId);
       if (caps.authRequired) {
         send(IPC.AGENT_AUTH_REQUIRED, tabId, providerLabel(provider));
@@ -977,6 +979,7 @@ function applyPostAuthResult(
   current.ready = !caps.authRequired;
   current.capabilities = caps;
   setInitializationFailure(current, caps.authRequired ? CHILD_AUTH_REQUIRED : undefined);
+  if (current.ready) current.backend.refreshAccountQuota?.();
   publishDelegations(); dispatchWorktreeHandoff(tabId);
   send(IPC.AGENT_CAPABILITIES, tabId, caps);
   if (caps.authRequired) send(IPC.AGENT_AUTH_REQUIRED, tabId, providerLabel(session.provider));

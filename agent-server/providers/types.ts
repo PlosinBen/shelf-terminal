@@ -6,6 +6,7 @@ import { CONFIG_CONTROL, type ConfigControlUpdate } from '@shared/agent-config-c
 import { QUEUE_CANCEL, WORK_INTERRUPT, type QueueCancelResult, type WorkInterruptResult } from '@shared/agent-queue-cancel';
 import { SHELF_MCP, type ShelfMcpStatus } from '@shared/shelf-mcp';
 import { WORKTREE_PREFS_RPC, type WorktreePrefs, type WorktreePrefsContext, type WorktreePrefsOptions } from '@shared/worktree-agent-prefs';
+import type { ACCOUNT_QUOTA_WIRE } from '@shared/account-quota';
 export type StatusSegmentSeverity = 'normal' | 'info' | 'warning' | 'critical';
 
 export interface StatusSegment {
@@ -83,6 +84,7 @@ export type CanonicalMsgType =
  * parse case in `src/main/agent/remote.ts`.
  */
 export type OutgoingMessage = WireEnvelope & (
+  | { type: typeof ACCOUNT_QUOTA_WIRE.COMPLETE; requestId: string }
   | ({ type: typeof CONFIG_CONTROL.RESPONSE } & ConfigControlUpdate)
   // ── Lifecycle (no executionId) ────────────────────────────────────────────────
   | ({ type: typeof SKILL_INVOCATION.VALIDATE } & SkillValidationRequest)

@@ -207,12 +207,20 @@ export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcp
     });
   const backend = createAntigravityBackend({
     root: () => root, openAgent: () => ({ target: mock }), getShelfMcp, projectEnv,
-    readUsage: async () => JSON.stringify({ status: 'SUCCESS', command: { name: 'usage', data: { groups: [
-      { buckets: [
-        { id: 'gemini-5h', remaining_fraction: 0.73 },
-        { id: 'gemini-weekly', remaining_fraction: 0.86 },
-      ] },
-    ] } } }),
+    readUsage: async () => {
+      const controlDir = projectEnv[ANTIGRAVITY_TEST_QUOTA.CONTROL_DIR_ENV];
+      if (controlDir) {
+        fs.appendFileSync(path.join(controlDir, ANTIGRAVITY_TEST_QUOTA.STARTED), 'usage\n');
+        await waitForFixtureFile(controlDir, ANTIGRAVITY_TEST_QUOTA.RELEASE);
+        if (fs.existsSync(path.join(controlDir, ANTIGRAVITY_TEST_QUOTA.FAIL))) throw new Error('Fixture usage failure');
+      }
+      return JSON.stringify({ status: 'SUCCESS', command: { name: 'usage', data: { groups: [
+        { buckets: [
+          { id: 'gemini-5h', remaining_fraction: 0.73 },
+          { id: 'gemini-weekly', remaining_fraction: 0.86 },
+        ] },
+      ] } } });
+    },
   });
   return { ...backend, dispose() { backend.dispose(); fs.rmSync(root, { recursive: true, force: true }); } };
 }

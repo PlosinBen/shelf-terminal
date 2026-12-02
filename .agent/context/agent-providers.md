@@ -288,16 +288,16 @@ ACP execute 有有效字串 rawInput.command 時輸出 Command 與獨立 details
 
 **Related**：`agent-server/providers/copilot/usage-observation.ts`、`agent-server/providers/acp/translate.ts`、`agent-providers#26`、`agent-providers#53`。
 
-## agent-providers#26 — copilot account credit 走 SDK `account.getQuota`（config-home auth）+ 每 host cache-aside(15min)+ execution-end 觸發,executionId-less status 送渲染  ·  [Decision]
+## agent-providers#26 — copilot account credit 走 SDK `account.getQuota`（config-home auth）+ 每 host 快取 15 分鐘，View 就緒與回合結束時刷新  ·  [Decision]
 
 **Decision**：copilot 的 **account-level AI-credit**（premium requests 用量）不走 ACP，使用 `@microsoft/copilot-sdk` 的 `account.getQuota`。封裝在 `agent-server/providers/copilot/credit.ts`:
 - **Fetch**：`new CopilotClient({ mode: 'coding-agent', runtime: RuntimeConnection.forSpawnedStdio({ path: <shipped copilot bin>, env: copilotEnv(appId) }), github: { useLoggedInUser: true } })` → `start()` → `rpc.account.getQuota({})` → `stop()`。維持明確 stdio transport，不使用 SDK 的 in-process runtime；`mode` 不會啟動對話，quota client 不建立 session。`normalizeCredit` 取 `quotaSnapshots.premium_interactions` → `StatusSegment`（`premium: used/total (pct%)`,severity 隨剩餘 %;`isUnlimitedEntitlement`/缺欄位 → `null` 不顯示）。
 - **Auth = config-home,不碰 token 檔**：`useLoggedInUser:true` + `env.COPILOT_HOME = ~/.shelf/apps/<appId>/copilot`（ACP session 用的同一個 per-app config-home）→ SDK 用 CLI 既有登入態認證,不讀 copilot 私有 token 檔。守住 device-scoped-auth / provider-boundary（`#15`/`#16`）。
 - **Cache-aside**：`refreshCopilotCredit` 打 dispatcher 的 per-host cache（`agent-dispatch.md` 的 `ModelCacheClient`）,**TTL 15min**。key = 單一 `account-credit`（**不帶 appId**:一個 host = 一個 config-home = 一個 user)。沒有 dispatcher cache 時退化用 process-local fallback（仍受 TTL 節流）。任何 error → fail-quiet 不顯示。
-- **觸發 = execution-end**（無開場 fetch,對齊 claude 首輪後才有 status）。`exec.ts` 在 `backend.query` 後 fire-and-forget `backend.refreshAccountStatus?.(cache, send, appId)`（`ServerBackend` 選配 hook）,用 **base send（executionId-less）**。
+- **觸發**：已登入的 View 就緒與回合結束時，executor 使用 `refreshAccountStatus` 在背景更新。狀態走 executionId-less 路由。
 - **送渲染**：credit status **不帶 `state`**（status wire `state?` 因此設為選配,避免 credit-only status 誤翻 streaming）。`execution-dispatcher` 特判「executionId-less 的 `status`」→ 走 `onSessionEvent`（session-scoped）→ IPC → store `setStatus` 合併 `credits` → `StatusBar.tsx` 渲染,不進 execution reader。
 
-**Reason**：credit 是 account 級，ACP session usage 不提供對等的標準 account-quota 欄位（`#25`），因此獨立使用 SDK quota RPC。spawn copilot binary 有成本 → 每 host 15min 一次、execution-end 才查、cache 共用,把 spawn 頻率壓到最低。
+**Reason**：credit 是 account 級，ACP session usage 不提供對等的標準 account-quota 欄位（`#25`），因此獨立使用 SDK quota RPC。啟動 Copilot CLI 有成本。Dispatcher 共用快取並合併同一帳號世代的並行初次刷新。
 
 **Do not change casually because**：(1) 拿掉「executionId-less status → onSessionEvent」特判,credit status 會因無對應 execution 被丟棄。(2) 把 `state?` 改回必填,credit-only status 會誤觸發 streaming 旁效。(3) cache key 加回 appId 會讓同 host 多 tab 各自 spawn,失去共用。(4) `account.getQuota` 是 `@experimental` → 一定 fail-quiet,別讓它 block execution 或 crash。
 
@@ -752,7 +752,7 @@ Model 可決定 effort 選項：new／restore 與 configure 共用 model → eff
 
 **Sources**：[官方 ACP](https://antigravity.google/docs/ide/extensions/acp/)、[安裝及驗證](https://antigravity.google/docs/install/)、[darwin arm64 manifest](https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json)、[darwin amd64 manifest](https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_amd64.json)。Pinned URL／hash 見 `src/shared/antigravity.ts`；更新時重新核對官方 manifest 及 runtime 契約。
 
-**Personal plan quota**：ACP `usage_update` 的 used／size 用於對話 context。回合結束後，executor 可用 SHA-256 校驗通過的官方 pinned CLI，在暫存工作目錄以宿主 allowlist 執行 `agy -p /usage --output-format json --print-timeout 15s`。外部程序上限為 18 秒。Print mode 沿用 CLI 的既有登入。ACP 專用的 profile flags 不適用於 print mode，Shelf 目前以每個 dispatcher 上的單一 Antigravity 帳號處理額度，尚未驗證 print 帳號與 ACP profile 一致。Shelf 從 Gemini 兩桶顯示 5h／1w 剩餘百分比與有效的重設倒數，略過 epoch 0。查詢失敗及缺值只記錄摘要，不寫入虛構額度。查詢結果沿用 15 分鐘快取和既有 [跨 View 同步](../architecture/agent-dispatch.md#account-quota-across-views)。ACP 提供原生帳號額度時的回檢條件見 [Upstream Watch](../UPSTREAM_WATCH.md)。
+**Personal plan quota**：ACP `usage_update` 的 used／size 用於對話 context。已登入的 View 就緒與回合結束時，executor 可用 SHA-256 校驗通過的官方 pinned CLI，在暫存工作目錄以宿主 allowlist 執行 `agy -p /usage --output-format json --print-timeout 15s`。外部程序上限為 18 秒。Print mode 沿用 CLI 的既有登入。ACP 專用的 profile flags 不適用於 print mode，Shelf 目前以每個 dispatcher 上的單一 Antigravity 帳號處理額度，尚未驗證 print 帳號與 ACP profile 一致。Shelf 從 Gemini 兩桶顯示 5h／1w 剩餘百分比與有效的重設倒數，略過 epoch 0。查詢失敗及缺值只記錄摘要，不寫入虛構額度。查詢結果沿用 15 分鐘快取和既有 [跨 View 同步](../architecture/agent-dispatch.md#account-quota-across-views)。ACP 提供原生帳號額度時的回檢條件見 [Upstream Watch](../UPSTREAM_WATCH.md)。
 
 ## agent-providers#62 — Antigravity `/clear` 替換 ACP session · [Decision]
 

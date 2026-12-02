@@ -170,6 +170,8 @@ Execution busy-state and usage updates reach `IPC.AGENT_STATUS`. `state:'idle'` 
 
 Omitted account fields retain their previous values. The dispatcher stamps `send` and `get_capabilities` with `accountGeneration` for the provider registered by `open_session`. The exec attaches that generation to quota status and account cache requests. `accountQuotaAt` preserves the original timestamp of cached results. An exec emits `accountChanged:true` with explicit clears after a successful account change. The dispatcher consumes these internal fields and sends quota-only `status` frames to matching sessions.
 
+After accepting ready capabilities for a signed-in Codex, Copilot or Antigravity View, main sends `refresh_account_quota` with `provider` and `appId`. Capability previews do not send this command. The dispatcher replays a nonempty quota snapshot within its 15-minute validity window, or stamps the refresh with the current `accountGeneration` and a `requestId`. Concurrent requests for the same provider and generation share that refresh. The exec sends quota through the usual `status` route and emits the internal `account_quota_refresh_complete` with the same `requestId` even when no quota is available. A direct executor uses its own account cache.
+
 `contextUsage` and `credits` have different lifetimes. A conversation-session replacement emits
 `contextUsage:null` without clearing account-level `credits`; it does not emit a synthetic `0%`.
 

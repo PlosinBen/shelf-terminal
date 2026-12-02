@@ -3,6 +3,7 @@ import { ANTIGRAVITY } from '@shared/antigravity';
 import { ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '@shared/agent-input';
+import { ACCOUNT_QUOTA_WIRE } from '@shared/account-quota';
 
 function agentInput(content: string) {
   const result = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content });
@@ -292,6 +293,25 @@ describe('remote backend', () => {
         { model: 'first', nativeApproval: 'never' }, intent,
       ]);
       expect(writes.map(m => m.type)).toEqual(['get_capabilities', 'reconnect', 'get_capabilities']);
+    } finally { backend.dispose(); }
+  });
+
+  it('requests quota from the existing direct executor only after explicit View readiness', async () => {
+    const { child, writes } = capabilitiesChild({});
+    vi.mocked(spawn).mockImplementationOnce(() => {
+      setTimeout(() => child.stdout.emit('data', Buffer.from('{"type":"ready"}\n')), 0);
+      return child;
+    });
+    const { createRemoteBackend } = await import('./remote');
+    const backend = createRemoteBackend({ type: 'local' }, undefined, 'codex', 'session');
+    try {
+      backend.refreshAccountQuota?.();
+      expect(writes).toEqual([]);
+      await backend.getCapabilities!('/tmp');
+      expect(writes.map(m => m.type)).toEqual(['get_capabilities']);
+      backend.refreshAccountQuota?.();
+      expect(writes.map(m => m.type)).toEqual(['get_capabilities', ACCOUNT_QUOTA_WIRE.REFRESH]);
+      expect(writes[1]).toMatchObject({ provider: 'codex', appId: expect.any(String) });
     } finally { backend.dispose(); }
   });
 
