@@ -244,7 +244,7 @@ test('Settings saves only submitted fields against updates received during valid
   expect(persisted).not.toHaveProperty('worktreeStartupText');
 
   await open.click();
-  await expect(panel.getByLabel('Default Max Tabs')).toHaveValue('17');
+  await expect(panel.getByLabel('Max Tabs', { exact: true })).toHaveValue('17');
   await worktree.click();
   await expect(model).toHaveValue('submitted-model');
   await expect(effort).toHaveValue('');

@@ -40,6 +40,8 @@ interface Project {
 
 Unknown provider ids remain valid stored data. Runtime resolves them through the live provider registry; the codec preserves records even when no startup tab references them.
 
+The renderer limits new tabs in projects and worktrees using the current General Settings value (`defaultMaxTabs`). Saving a lower limit preserves open tabs and blocks further additions while the count is at or above the limit. The persistence codec still requires the legacy project `maxTabs` field for compatibility.
+
 `defaultTabs` is the sole connect-time startup source. Its non-empty ordered list contains Terminal, Web, and Agent templates. Canonical Agent rows include `provider` and `sessionId`; the provider must match `agentViews[sessionId]`. Multiple rows may use the same provider, but not the same session. Create/editor drafts may omit sessionId; main materializes a fresh record atomically. Changing a row's provider creates a fresh session, never reuses incompatible context. Connect creates valid templates in order without an implicit fallback. New-project creation materializes one plain Terminal only when the field is omitted.
 
 Main uses the supplied name when creating an Agent View. For an unnamed View, it tries the provider label first, then appends the lowest available suffix starting at 2. Allocation uses the project's saved View and startup names plus current open tab labels supplied with the mutation. A blank new Agent startup draft requests automatic naming. Main stores the name on the View and copies it to any new startup row. Mounting uses the startup row's name when present, then the View name, then the provider label for legacy records. Existing names may repeat. Allocation leaves existing records intact.

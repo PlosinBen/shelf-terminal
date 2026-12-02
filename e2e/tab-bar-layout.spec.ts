@@ -7,6 +7,8 @@ const longName = 'A very long shell name that should remain readable in the tool
 
 test.beforeEach(async ({ shelfApp: { page, userDataDir } }) => {
   await page.evaluate(async ({ cwd, name }) => {
+    const settings = await window.shelfApi.settings.load();
+    await window.shelfApi.settings.save({ ...settings, defaultMaxTabs: 9 });
     await window.shelfApi.project.add({
       name: 'Tab layout', cwd, connection: { type: 'local' }, maxTabs: 9,
       defaultTabs: [{ name, color: '#f9e2af' }, ...Array.from({ length: 7 }, (_, i) => ({ name: `Shell ${i + 2}` }))],
@@ -62,7 +64,9 @@ test('tab and add menus stay inside the Electron viewport', async ({ shelfApp: {
   await expect(tabs).toHaveCount(9);
   await expect(page.locator('.xterm-helper-textarea:focus')).toHaveCount(1);
   await expect(page.locator('.tab-add')).toBeDisabled();
-  await expect(page.locator('.tab-add')).toHaveAttribute('title', 'Tab limit reached (9)');
+  await expect(page.locator('.tab-add')).toHaveAccessibleDescription('Tab limit reached (9 of 9 tabs)');
+  await page.locator('.tab-add').hover();
+  await expect(page.getByRole('tooltip', { name: 'Tab limit reached (9 of 9 tabs)' })).toBeInViewport({ ratio: 1 });
   await page.locator('.tab-add').evaluate(button => button.click());
   await expect(menu).toHaveCount(0);
 });

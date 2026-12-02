@@ -1,4 +1,4 @@
-import { test, expect, openAgentTab, sendAgentPrompt } from './helpers';
+import { test, expect, openAgentTab, sendAgentPrompt, stubLocalFonts } from './helpers';
 import type { Page } from '@playwright/test';
 
 /**
@@ -115,5 +115,23 @@ test.describe('browser_open', () => {
     await expect(page.locator('.tab-bar .tab')).toHaveCount(2);
     // The tool result is an error the agent can see (echoed by the fake scenario).
     await expect(page.locator('.agent-view:visible')).toContainText('denied by user', { timeout: 5_000 });
+  });
+
+  test('shows the current tab count and limit when an approved request cannot open', async ({ shelfApp: { page } }) => {
+    await setupProject(page);
+    await openAgentTab(page);
+    await stubLocalFonts(page);
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    const settings = page.locator('.settings-panel');
+    await settings.getByLabel('Max Tabs', { exact: true }).fill('2');
+    await settings.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(settings).toBeHidden();
+
+    await sendAgentPrompt(page, 'browser_open:https://argocd.corp.com/login');
+    const popup = page.locator('.web-perm-overlay');
+    await popup.getByRole('button', { name: 'Open', exact: true }).click();
+    await expect(popup).toBeHidden();
+    await expect(page.locator('.project-notice-banner')).toHaveText(/Tab limit reached \(2 of 2 tabs\)/);
+    await expect(page.locator('.tab-bar .tab')).toHaveCount(2);
   });
 });

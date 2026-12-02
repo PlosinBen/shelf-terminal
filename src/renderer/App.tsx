@@ -38,7 +38,7 @@ import { McpView } from './components/McpView';
 import { BackupView } from './components/BackupView';
 import { QuickNoteOverlay } from './components/QuickNoteOverlay';
 import { useKeybindings } from './hooks/useKeybindings';
-import { useStore, setSettings, setUpdateStatus, addTab, addTerminalTabForSource, setActiveTab, removeTab, setSplitTab, clearUnread, setInvalidProjects, setPmActive, setConnectionHealth, setActiveProjectById, getActiveProjectId, getProjectById, getProjectViews, getProjectIndexById, reconcileProjects, listStableProjectViews, showProjectNotice, validateAgentProviderForOpen, projectDisplayLabel, enqueueExternalUrlIntent, removeExternalUrlIntent, beginExternalUrlIntentResolution, setExternalUrlIntentError } from './store';
+import { useStore, setSettings, setUpdateStatus, addTab, addTerminalTabForSource, getTabOpenBlockReason, setActiveTab, removeTab, setSplitTab, clearUnread, setInvalidProjects, setPmActive, setConnectionHealth, setActiveProjectById, getActiveProjectId, getProjectById, getProjectViews, getProjectIndexById, reconcileProjects, listStableProjectViews, showProjectNotice, validateAgentProviderForOpen, projectDisplayLabel, enqueueExternalUrlIntent, removeExternalUrlIntent, beginExternalUrlIntentResolution, setExternalUrlIntentError } from './store';
 import { isAgentConnectionDead } from './store';
 import type { ConnectionHealth } from '@shared/types';
 import { PM_REPLY_SOURCE, SKILLS_PREVIEW_SOURCE, type ExternalUrlIntentDecision, type ExternalUrlIntentInput } from '@shared/external-url-intent';
@@ -349,9 +349,9 @@ export function App() {
       void window.shelfApi.linkOpen(input).then(result => {
         if (result.kind === 'web') {
           const index = getProjectIndexById(result.projectId);
-          if (index < 0 || !addTab(index, undefined, undefined, undefined, 'web', undefined, result.url)) {
-            throw new Error('Could not open Web tab. Check the source project and available tab slots.');
-          }
+          const blocked = getTabOpenBlockReason(getProjectById(result.projectId));
+          if (blocked) throw new Error(blocked);
+          addTab(index, undefined, undefined, undefined, 'web', undefined, result.url);
           setActiveProjectById(result.projectId);
         } else if (result.kind === 'message' || result.kind === 'file') {
           setLinkPreview({ result, documentInput: result.kind === 'file' && result.canOpenDocument ? input : undefined });
@@ -744,10 +744,10 @@ export function App() {
       if (!proj || projectIndex === -1) return;
       const resolvedProvider = validateAgentProviderForOpen(projectId, provider);
       if (!resolvedProvider) return;
-      if (isWorktreeUnavailable(proj) || proj.tabs.length >= proj.maxTabs) return;
+      if (getTabOpenBlockReason(proj)) return;
       await queueProjectUpdate(projectId, async () => {
         const current = getProjectById(projectId);
-        if (!current || isWorktreeUnavailable(current) || current.tabs.length >= current.maxTabs) return;
+        if (!current || getTabOpenBlockReason(current)) return;
         const created = await runProjectOperation('create Agent View', () =>
           projectCoordinator.save(projectId, {
             kind: PROJECT_MUTATION.CREATE_AGENT_VIEW, provider: resolvedProvider,
@@ -798,6 +798,11 @@ export function App() {
         // Fail-loud: the target project vanished (closed mid-turn) — don't
         // silently drop the user's login request.
         console.warn(`[browser_open] open-tab for unknown project ${projectId} (${url})`);
+        return;
+      }
+      const blocked = getTabOpenBlockReason(getProjectById(projectId));
+      if (blocked) {
+        showProjectNotice({ projectId, severity: 'warning', message: blocked });
         return;
       }
       addTab(projectIndex, undefined, undefined, undefined, 'web', undefined, url);
@@ -1253,15 +1258,19 @@ export function App() {
         result={linkPreview.result}
         close={() => setLinkPreview(null)}
         openDocument={documentInput && (async () => {
+          if ('projectId' in documentInput.source) {
+            const blocked = getTabOpenBlockReason(getProjectById(documentInput.source.projectId));
+            if (blocked) throw new Error(blocked);
+          }
           const result = await window.shelfApi.openLocalDocument(documentInput);
           if (result.kind !== 'document') {
             throw new Error(result.kind === 'message' ? result.title : 'Could not open local document');
           }
           const { projectId, name, url, partition } = result.tab;
           const index = getProjectIndexById(projectId);
-          if (index < 0 || !addTab(index, name, undefined, undefined, 'web', undefined, url, undefined, partition)) {
-            throw new Error('Could not open Web tab. Check the source project and available tab slots.');
-          }
+          const blocked = getTabOpenBlockReason(getProjectById(projectId));
+          if (blocked) throw new Error(blocked);
+          addTab(index, name, undefined, undefined, 'web', undefined, url, undefined, partition);
           setActiveProjectById(projectId);
           setLinkPreview(current => current === linkPreview ? null : current);
         })}

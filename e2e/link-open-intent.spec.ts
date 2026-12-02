@@ -1,4 +1,4 @@
-import { expect, test, openAgentTab, sendAgentPrompt } from './helpers';
+import { expect, test, openAgentTab, sendAgentPrompt, stubLocalFonts } from './helpers';
 import { LINK_OPEN, LOCAL_DOCUMENT_SCHEME } from '../src/shared/link-open-intent';
 import { IPC } from '../src/shared/ipc-channels';
 import { WEB_SESSION_PARTITION } from '../src/shared/web-session';
@@ -8,6 +8,76 @@ import { pathToFileURL } from 'node:url';
 
 // These cases own no home-directory fixture and can run beside other checkouts.
 test.use({ homeProjectDirectories: false });
+
+test('saved tab limits apply immediately to local document previews and the tab bar', async ({ shelfApp: { page, userDataDir } }) => {
+  fs.writeFileSync(path.join(userDataDir, 'limit.html'), '<h1>Tab limit demo</h1>');
+  await page.evaluate(async cwd => {
+    await window.shelfApi.project.add({ name: 'Tab limit project', cwd, connection: { type: 'local' }, maxTabs: 5 });
+  }, userDataDir);
+  await page.reload();
+  await stubLocalFonts(page);
+  const project = page.locator('.sidebar-item', { hasText: 'Tab limit project' });
+  await project.click();
+  await page.locator('.connect-prompt').click();
+  const tabs = page.locator('.tab-bar .tab');
+  const add = page.getByRole('button', { name: 'New tab' });
+  const panel = page.locator('.settings-panel');
+  const saveLimit = async (value: string) => {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await panel.getByLabel('Max Tabs', { exact: true }).fill(value);
+    await panel.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(panel).toBeHidden();
+  };
+
+  await expect(tabs).toHaveCount(1);
+  await saveLimit('1');
+  const full = 'Tab limit reached (1 of 1 tabs)';
+  await expect(add).toBeDisabled();
+  await add.hover();
+  await expect(page.getByRole('tooltip', { name: full })).toBeVisible();
+  await page.mouse.move(0, 150);
+  await tabs.first().focus();
+  await page.keyboard.press('Tab');
+  await expect(add).toBeFocused();
+  await expect(add).toHaveAccessibleDescription(full);
+  await expect(page.getByRole('tooltip', { name: full })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('group', { name: 'New tab types' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Notes', exact: true }).click();
+  await page.locator('.notes-new-btn').click();
+  await page.locator('.notes-textarea').fill('[Demo](./limit.html)');
+  await page.locator('.notes-mode-btn', { hasText: 'Preview' }).click();
+  const demo = page.locator('.notes-preview').getByRole('link', { name: 'Demo' });
+  const preview = page.getByRole('dialog', { name: 'Link preview' });
+  const open = preview.getByRole('button', { name: 'Open in Web tab' });
+  await demo.click();
+  await open.press('Enter');
+  await expect(preview.getByRole('alert')).toHaveText(full);
+  await expect(tabs).toHaveCount(1);
+  await preview.getByRole('button', { name: 'Close', exact: true }).click();
+
+  await saveLimit('2');
+  await expect(add).toBeEnabled();
+  await demo.click();
+  await open.click();
+  await expect(preview).toBeHidden();
+  await expect(page.locator('.web-tab:visible .web-tab-address')).toHaveValue(/\/limit\.html$/);
+  await expect(tabs).toHaveCount(2);
+
+  await saveLimit('1');
+  await expect(tabs).toHaveCount(2);
+  await expect(add).toHaveAccessibleDescription('Tab limit reached (2 of 1 tabs)');
+  await tabs.last().locator('.tab-close').click();
+  await expect(tabs).toHaveCount(1);
+  await expect(add).toBeDisabled();
+
+  await page.reload();
+  await project.click();
+  await page.locator('.connect-prompt').click();
+  await expect(tabs).toHaveCount(1);
+  await expect(add).toHaveAccessibleDescription(full);
+});
 
 test('local document tabs from Notes render interactive HTML and Markdown in their source project', async ({ shelfApp: { app, page, userDataDir } }) => {
   const cwd = path.join(userDataDir, 'document-project');

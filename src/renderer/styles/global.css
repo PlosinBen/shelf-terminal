@@ -473,7 +473,8 @@ button {
 .project-connection[data-health="unstable"] { color: var(--status-unstable); }
 .project-connection[data-health="dead"] { color: var(--status-dead); }
 
-.project-status-tooltip {
+.project-status-tooltip,
+.tab-add-tooltip {
   display: none;
   position: absolute;
   z-index: 2;
@@ -563,6 +564,7 @@ button {
 /* ── Tab bar ── */
 
 .tab-bar {
+  position: relative;
   height: 36px;
   min-width: 0;
   background: var(--bg-secondary);
@@ -678,6 +680,16 @@ button {
 .tab-add[aria-disabled="true"] {
   opacity: 0.3;
   cursor: default;
+}
+
+.tab-add-tooltip {
+  right: 4px;
+  z-index: var(--z-context-menu);
+}
+
+.tab-add:hover + .tab-add-tooltip,
+.tab-add:focus-visible + .tab-add-tooltip {
+  display: block;
 }
 
 .tab-pm-badge {

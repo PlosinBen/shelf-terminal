@@ -1,8 +1,8 @@
-import { isWorktreeUnavailable } from '@shared/worktree';
 import { PROJECT_MUTATION } from '@shared/project-mutations';
-import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useId } from 'react';
 import {
   useStore,
+  getTabOpenBlockReason,
   setActiveTab,
   renameTab,
   reorderTabs,
@@ -76,9 +76,8 @@ export function TabBar() {
   const project = projects[activeProjectIndex];
   const projectId = project?.id ?? null;
   const activeTabId = project?.tabs[project.activeTabIndex]?.id;
-  const addDisabledReason = project && (isWorktreeUnavailable(project)
-    ? 'Worktree checkout is missing'
-    : project.tabs.length >= project.maxTabs ? `Tab limit reached (${project.maxTabs})` : undefined);
+  const addDisabledReason = project && getTabOpenBlockReason(project);
+  const addDescriptionId = useId();
 
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [editValue, setEditValue] = useState('');
@@ -327,10 +326,14 @@ export function TabBar() {
         aria-label="New tab"
         aria-expanded={!!addMenu}
         aria-disabled={Boolean(addDisabledReason)}
-        title={addDisabledReason ?? 'New tab'}
+        aria-describedby={addDisabledReason ? addDescriptionId : undefined}
+        title={addDisabledReason ? undefined : 'New tab'}
       >
         +
       </button>
+      {addDisabledReason && <span id={addDescriptionId} className="tab-add-tooltip" role="tooltip">
+        {addDisabledReason}
+      </span>}
 
       {pmActive && <PmActiveBadge />}
 

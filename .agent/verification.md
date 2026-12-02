@@ -51,6 +51,8 @@ title: Shelf — 驗證能力與執行入口
 
 `e2e/link-open-intent.spec.ts` 從 Notes 與 Agent 的本機純文字預覽點擊 **Open in Web tab**。測試核對互動 HTML、Markdown 排版、相對資源、來源專案、歷史、重新整理、關閉與缺檔後重試。隔離的 Electron guest 用來檢查 Shelf preload、Node、共享瀏覽 session 和本機文件協定的生命週期。遠端專案用 IPC 驗證文件 Web tab 的拒絕路徑，無需啟動連線。
 
+同一 spec 透過 General Settings 保存分頁上限，核對分頁列的滑鼠與鍵盤提示、Notes 預覽額滿回饋、提高後即時開啟 HTML、降低後保留既有分頁，以及重新載入後套用已保存的值。 `e2e/browser-open.spec.ts` 核對已批准的瀏覽器開啟請求遇到額滿時的用量提示。Renderer store unit 涵蓋有舊上限欄位的專案與 worktree。
+
 同一 spec 核對 Link Preview 的檔名標題、原始連結、初始焦點與 Escape 關閉。案例用路徑文字、圖示、Enter 與 Space 觸發複製，再從 Electron 剪貼簿讀回原始值。長 file URL 案例在請求 1000 與 320 CSS px 時保留截圖，檔名記錄主機實際接受的寬度。Docker 預覽案例用 `npm run test:remote-preview` 核對遠端標題及相對路徑、file URL、絕對路徑的剪貼簿原值。
 
 主題對比回歸以 Electron 實際操作後的 computed style 為準。`e2e/mcp.spec.ts` 驗證 Catppuccin Mocha、Dracula、Nord、Catppuccin Latte 和 Saffron 的表單錯誤色。`e2e/worktree-reconciliation.spec.ts` 在 Catppuccin Mocha、Catppuccin Latte 和 Saffron 核對無效資料夾的背景、訊息與路徑顏色，也驗證遺失 checkout 的遮罩與復原流程。淺色主題下的連線錯誤、環境變數驗證、Shelf MCP 警告、Web 錯誤、備份狀態及下載完成提示分別由 `e2e/folder-picker-connection.spec.ts`、`e2e/project-env.spec.ts`、`e2e/shelf-mcp-availability.spec.ts`、`e2e/web-tab.spec.ts`、`e2e/config-backup.spec.ts` 及 `e2e/features.spec.ts` 核對。下載完成案例透過 IPC 注入既有狀態。

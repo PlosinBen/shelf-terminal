@@ -311,8 +311,11 @@ test.describe('worktree reconciliation', () => {
       }
     }
     await win.evaluate(window => window.setContentSize(1000, 700));
-    await expect(page.locator('.tab-add')).toBeDisabled();
-    await expect(page.locator('.tab-add')).toHaveAttribute('title', 'Worktree checkout is missing');
+    const add = page.getByRole('button', { name: 'New tab', exact: true });
+    await expect(add).toBeDisabled();
+    await expect(add).toHaveAccessibleDescription('Worktree checkout is missing');
+    await add.hover();
+    await expect(page.getByRole('tooltip', { name: 'Worktree checkout is missing' })).toBeVisible();
     await rows().click({ button: 'right' });
     await expect(page.locator('.context-menu')).toHaveCount(0);
     await expect(page.locator('.tab')).toHaveCount(0);

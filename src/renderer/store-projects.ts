@@ -15,6 +15,7 @@ import {
   type ProjectNoticeInput,
 } from './project-notice';
 import { emitStoreChange } from './store-core';
+import { getSettings } from './store-ui';
 
 export interface Tab {
   id: string;
@@ -261,6 +262,14 @@ export function expireProjectNotice(id: string) {
   dismissProjectNotice(id);
 }
 
+export function getTabOpenBlockReason(project: ReadonlyProjectRuntime | null | undefined): string | undefined {
+  if (!project) return 'Source project is unavailable';
+  if (isWorktreeUnavailable(project)) return 'Worktree checkout is missing';
+  const limit = getSettings().defaultMaxTabs;
+  const used = project.tabs.length;
+  if (used >= limit) return `Tab limit reached (${used} of ${limit} tabs)`;
+}
+
 export function addTab(
   projectIndex: number,
   name?: string,
@@ -273,7 +282,7 @@ export function addTab(
   documentPartition?: string,
 ): Tab | null {
   const project = projects[projectIndex];
-  if (!project || isWorktreeUnavailable(project) || project.tabs.length >= project.maxTabs) return null;
+  if (!project || getTabOpenBlockReason(project)) return null;
   if (type === 'agent' && (!sessionId || !provider || project.agentViews[sessionId]?.provider !== provider)) {
     console.warn('[agent-view] refusing unbound runtime tab', { projectId: project.id, sessionId, provider });
     return null;

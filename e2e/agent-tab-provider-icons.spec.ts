@@ -8,6 +8,8 @@ test.use({ homeProjectDirectories: false, capsDelayMs: 1500 });
 test('Agent tab identity survives startup, rename, reorder and reconnect in both themes', async ({ shelfApp: { page, userDataDir } }, info) => {
   const providers = agentProviderEntries();
   await page.evaluate(async ({ cwd, providers }) => {
+    const settings = await window.shelfApi.settings.load();
+    await window.shelfApi.settings.save({ ...settings, defaultMaxTabs: 10 });
     await window.shelfApi.project.add({
       name: 'Provider icons', cwd, connection: { type: 'local' }, maxTabs: 10,
       defaultTabs: [

@@ -32,7 +32,7 @@ interface NumberField {
 }
 
 export const NUMBER_FIELDS = {
-  defaultMaxTabs: { tab: 'general', id: 'default-max-tabs', label: 'Default Max Tabs', min: 1, max: 20 },
+  defaultMaxTabs: { tab: 'general', id: 'default-max-tabs', label: 'Max Tabs', min: 1, max: 20 },
   maxUploadSizeMB: { tab: 'general', id: 'max-upload-size', label: 'Max Upload Size (MB)', min: 1, max: 2048 },
   fontSize: { tab: 'terminal', id: 'terminal-font-size', label: 'Font Size', min: 8, max: 32 },
   scrollback: { tab: 'terminal', id: 'scrollback-lines', label: 'Scrollback Lines', min: 100, max: 100000 },
