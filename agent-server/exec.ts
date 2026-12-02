@@ -41,7 +41,7 @@ import { createBackendRegistry, type BackendFactory } from './backend-registry';
 import { ANTIGRAVITY_WORKTREE_PREFS_UNAVAILABLE, WORKTREE_PREFS_RPC, unavailableWorktreePrefs, type WorktreePrefs, type WorktreePrefsOptions } from '@shared/worktree-agent-prefs';
 import { projectAppSkills } from './providers/shared';
 import type { AgentPrefs } from '@shared/types';
-import type { OutgoingMessage, QueryInput, ServerBackend, PickerResolvePayload, ModelCacheClient } from './providers/types';
+import type { OutgoingMessage, QueryInput, ServerBackend, PickerResolvePayload, ModelCacheClient, SendFn } from './providers/types';
 import type { ProviderModel, AgentProvider } from '@shared/types';
 import {
   CLAUDE_PROVIDER,
@@ -50,12 +50,13 @@ import {
   FAKE_PROVIDER,
 } from '@shared/agent-providers';
 import { MEMORY_WIRE_TYPE } from '@shared/process-memory';
+import type { AccountQuotaEnvelope } from '@shared/account-quota';
 import { sampleMemoryUsage, scheduleInitialMemoryReport } from './memory-report';
 
 // Reuse the shared registry-derived union — no separate list to keep in sync.
 type Provider = AgentProvider;
 
-interface IncomingMessage {
+interface IncomingMessage extends AccountQuotaEnvelope {
   inputMessage?: AgentInputMessage;
   invocation?: SkillInvocation;
   /** Internal queue stamp; overwritten when the send arrives. */
@@ -124,6 +125,41 @@ interface IncomingMessage {
 // Session id assigned by the dispatcher at spawn (`--sid=<sid>`); undefined when
 // main spawns this exec proc directly (pre-dispatcher / today's path). See send().
 const EXEC_SID = process.argv.find((a) => a.startsWith('--sid='))?.split('=')[1];
+const localAccountGenerations = new Map<Provider, number>();
+const localAccountCache = new Map<Provider, Map<string, unknown>>();
+
+function invalidateAccount(provider: Provider): void {
+  localAccountGenerations.set(provider, localAccountGeneration(provider) + 1);
+  localAccountCache.delete(provider);
+  send({ type: 'status', accountChanged: true, credits: null, rateLimits: [] });
+}
+
+function localAccountGeneration(provider: Provider): number {
+  return localAccountGenerations.get(provider) ?? 0;
+}
+
+function accountOutput(provider: Provider, accountGeneration: number | undefined, output: SendFn): SendFn {
+  const localGeneration = localAccountGeneration(provider);
+  return event => {
+    if (event.type !== 'status') {
+      output(event);
+      return;
+    }
+    const { accountChanged, credits, rateLimits, ...status } = event;
+    if (accountChanged) {
+      invalidateAccount(provider);
+      return;
+    }
+    if (credits === undefined && rateLimits === undefined) {
+      output(event);
+      return;
+    }
+    if (localGeneration === localAccountGeneration(provider)) {
+      send({ type: 'status', credits, rateLimits, accountGeneration, accountQuotaAt: event.accountQuotaAt });
+    }
+    if (Object.keys(status).some(key => key !== 'type' && key !== 'accountQuotaAt')) output(status);
+  };
+}
 
 function send(msg: OutgoingMessage) {
   // Under the dispatcher (dispatch-layering, option B), the exec proc stamps its
@@ -153,11 +189,11 @@ function resolveCacheReply(requestId: string, hit: boolean, value: unknown): voi
   const r = pendingCacheGets.get(requestId);
   if (r) { pendingCacheGets.delete(requestId); r({ hit, value }); }
 }
-const modelCacheClient: ModelCacheClient | undefined = EXEC_SID ? {
+const dispatcherCache = (accountGeneration?: number): ModelCacheClient => ({
   get: (key, provider) => new Promise((resolve) => {
     const requestId = `cg-${cacheReqSeq++}`;
     pendingCacheGets.set(requestId, resolve);
-    send({ type: 'cache_get', requestId, key, provider } as unknown as OutgoingMessage);
+    send({ type: 'cache_get', requestId, key, provider, accountGeneration } as unknown as OutgoingMessage);
     // Safety net: a slow/absent dispatcher must not hang init → resolve a miss.
     // A timeout is a real anomaly (the dispatcher should always reply) → fail-loud.
     setTimeout(() => {
@@ -167,8 +203,29 @@ const modelCacheClient: ModelCacheClient | undefined = EXEC_SID ? {
       }
     }, 2000).unref?.();
   }),
-  put: (key, provider, value) => { send({ type: 'cache_put', key, provider, value } as unknown as OutgoingMessage); },
-} : undefined;
+  put: (key, provider, value) => { send({ type: 'cache_put', key, provider, value, accountGeneration } as unknown as OutgoingMessage); },
+});
+const modelCacheClient = EXEC_SID ? dispatcherCache() : undefined;
+
+function accountCache(provider: Provider, generation?: number): ModelCacheClient {
+  if (generation !== undefined) return dispatcherCache(generation);
+  // Capture the map for this credential generation. A late put after logout
+  // can only write to the detached map held by its original refresh.
+  let cache = localAccountCache.get(provider);
+  if (!cache) {
+    cache = new Map();
+    localAccountCache.set(provider, cache);
+  }
+  const entries = cache;
+  return {
+    async get(key) {
+      return { hit: entries.has(key), value: entries.get(key) };
+    },
+    put(key, _provider, value) {
+      entries.set(key, value);
+    },
+  };
+}
 
 /** Compact one-line summary of a wire message for the wire-tx/wire-rx traces. */
 function wireSummary(m: Record<string, unknown>): string {
@@ -318,9 +375,14 @@ const worktreePreparation = new AbortController();
 let worktreePreferenceLookup: Promise<void> | undefined;
 let pendingWorktreeContext: { requestId: string; accept(): void } | undefined;
 
-function getBackend(provider: Provider): ServerBackend {
+const backendAccountGenerations = new Map<Provider, { dispatcher?: number; local: number }>();
+
+function getAccountBackend(provider: Provider, accountGeneration?: number): ServerBackend {
   const backend = backendRegistry.get(provider);
-  backend.bindSessionSend?.(send);
+  const previous = backendAccountGenerations.get(provider);
+  const local = localAccountGeneration(provider);
+  if (previous && (previous.local !== local || previous.dispatcher !== accountGeneration)) backend.reconnect?.();
+  backendAccountGenerations.set(provider, { dispatcher: accountGeneration, local });
   return backend;
 }
 
@@ -365,7 +427,7 @@ async function handleSend(msg: IncomingMessage, bindWorkInterrupt: NonNullable<Q
   const provider = msg.provider ?? CLAUDE_PROVIDER;
   let backend: ServerBackend;
   try {
-    backend = getBackend(provider);
+    backend = getAccountBackend(provider, msg.accountGeneration);
   } catch (err: any) {
     executionSend({ type: 'error', error: err.message });
     executionSend({ type: 'status', state: 'idle' });
@@ -381,7 +443,9 @@ async function handleSend(msg: IncomingMessage, bindWorkInterrupt: NonNullable<Q
   // Hydrate persisted context once per execution — providers read fields they care
   // about (e.g. `lastSdkSessionId`) without touching disk themselves.
   const restoreContext = loadRestoreContextFor(provider, msg.sessionId);
-  backend.bindSessionSend?.(wrapSendForContext(provider, msg.sessionId, send));
+  const accountSend = accountOutput(provider, msg.accountGeneration, send);
+  const cache = backend.refreshAccountStatus ? accountCache(provider, msg.accountGeneration) : undefined;
+  backend.bindSessionSend?.(wrapSendForContext(provider, msg.sessionId, accountSend));
 
   const input: QueryInput = {
     bindWorkInterrupt,
@@ -398,13 +462,13 @@ async function handleSend(msg: IncomingMessage, bindWorkInterrupt: NonNullable<Q
     restoreContext,
   };
 
-  const contextAware = wrapSendForContext(provider, msg.sessionId, executionSend);
+  const contextAware = wrapSendForContext(provider, msg.sessionId, accountOutput(provider, msg.accountGeneration, executionSend));
   await backend.query(input, contextAware);
 
   // Post-execution: refresh account-level status (e.g. copilot credit) via the per-host
   // cache. Fire-and-forget + fail-quiet inside — must not delay readiness for the
   // next execution. Uses the base `send` (session-scoped status, executionId-less).
-  void backend.refreshAccountStatus?.(modelCacheClient, send, input.appId);
+  void backend.refreshAccountStatus?.(cache, accountSend, input.appId);
 }
 
 async function handleStop() {
@@ -617,14 +681,14 @@ rl.on('line', (line) => {
       pendingWorktreeContext = undefined;
       (async () => {
         try {
-          const backend = getBackend(provider);
+          const backend = getAccountBackend(provider, msg.accountGeneration);
           // Create the config-home + project skills before caps — the CLI spawns
           // during gatherCapabilities (config-home providers), so both must exist
           // by then (codex errors if CODEX_HOME is absent → misreported as auth).
           ensureConfigHome(backend, msg.appId);
           ensureSkillsProjected(backend, msg.appId);
           const restoreContext = loadRestoreContextFor(provider, msg.sessionId);
-          const contextSend = wrapSendForContext(provider, msg.sessionId, send);
+          const contextSend = wrapSendForContext(provider, msg.sessionId, accountOutput(provider, msg.accountGeneration, send));
           if (msg.worktreePrefs && msg.requestId) {
             const deferred: OutgoingMessage[] = [];
             let accepted = false;
@@ -665,9 +729,10 @@ rl.on('line', (line) => {
       const provider = msg.provider ?? CLAUDE_PROVIDER;
       (async () => {
         try {
-          const backend = getBackend(provider);
+          const backend = backendRegistry.get(provider);
           if (!backend.storeCredential) throw new Error(`Provider ${provider} does not accept API keys`);
           await backend.storeCredential(msg.key ?? '');
+          invalidateAccount(provider);
           send({ type: 'credential_stored', requestId: msg.requestId ?? '', ok: true });
         } catch (err: any) {
           send({ type: 'credential_stored', requestId: msg.requestId ?? '', ok: false, error: err?.message ?? String(err) });
@@ -679,9 +744,10 @@ rl.on('line', (line) => {
       const provider = msg.provider ?? CLAUDE_PROVIDER;
       (async () => {
         try {
-          const backend = getBackend(provider);
+          const backend = backendRegistry.get(provider);
           if (!backend.clearCredential) throw new Error(`Provider ${provider} has no credential to clear`);
           await backend.clearCredential();
+          invalidateAccount(provider);
           send({ type: 'credential_cleared', requestId: msg.requestId ?? '', ok: true });
         } catch (err: any) {
           send({ type: 'credential_cleared', requestId: msg.requestId ?? '', ok: false, error: err?.message ?? String(err) });
@@ -693,7 +759,7 @@ rl.on('line', (line) => {
       const provider = msg.provider ?? CLAUDE_PROVIDER;
       (async () => {
         try {
-          const backend = getBackend(provider);
+          const backend = backendRegistry.get(provider);
           if (!backend.readTaskOutput) throw new Error(`Provider ${provider} does not support reading task output`);
           const content = await backend.readTaskOutput(msg.taskId ?? '');
           send({ type: 'task_output', requestId: msg.requestId ?? '', content });
@@ -724,12 +790,15 @@ rl.on('line', (line) => {
       // features copilot-device-login.
       const provider = msg.provider ?? COPILOT_PROVIDER;
       try {
-        const backend = getBackend(provider);
+        const backend = backendRegistry.get(provider);
         if (!backend.startLogin) {
           send({ type: 'auth_login_done', provider, ok: false, error: `Provider ${provider} has no interactive login` });
           break;
         }
-        backend.startLogin(msg.cwd ?? process.cwd(), send);
+        backend.startLogin(msg.cwd ?? process.cwd(), event => {
+          if (event.type === 'auth_login_done' && event.ok) invalidateAccount(provider);
+          send(event);
+        });
       } catch (err: any) {
         send({ type: 'auth_login_done', provider, ok: false, error: err?.message ?? String(err) });
       }
@@ -747,7 +816,8 @@ rl.on('line', (line) => {
       // FIFO stdin stream — reconnect runs synchronously before get_capabilities).
       const provider = msg.provider ?? COPILOT_PROVIDER;
       try {
-        getBackend(provider).reconnect?.();
+        backendRegistry.get(provider).reconnect?.();
+        backendAccountGenerations.delete(provider);
       } catch (err: any) {
         serverLog('warn', 'exec', `reconnect failed: ${err?.message ?? err}`, { provider });
       }

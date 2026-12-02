@@ -143,7 +143,7 @@ describe('refreshCodexAccountStatus', () => {
 
     expect(fetch).toHaveBeenCalledOnce();
     expect(store.get('account-status')).toEqual({ segments, fetchedAt: 1000 });
-    expect(sent).toEqual([{ type: 'status', rateLimits: segments.rateLimits }]);
+    expect(sent).toEqual([{ type: 'status', rateLimits: segments.rateLimits, accountQuotaAt: 1000 }]);
   });
 
   it('fresh cache HIT → sends cached status without fetch', async () => {
@@ -155,7 +155,7 @@ describe('refreshCodexAccountStatus', () => {
     await refreshCodexAccountStatus(client, (m) => sent.push(m), 'app-1', () => 1000 + 60_000, fetch);
 
     expect(fetch).not.toHaveBeenCalled();
-    expect(sent).toEqual([{ type: 'status', rateLimits: segments.rateLimits }]);
+    expect(sent).toEqual([{ type: 'status', rateLimits: segments.rateLimits, accountQuotaAt: 1000 }]);
   });
 
   it('null result is cached and sends nothing', async () => {

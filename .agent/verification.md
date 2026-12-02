@@ -99,6 +99,8 @@ PM 與 Skills 的對比案例使用 Catppuccin Latte、Saffron 和 Catppuccin Mo
 
 `npm run test:e2e -- e2e/agent-init-gate.spec.ts` 在 Electron 中終止測試 app 的本機 dispatcher，透過實際 health 事件觀察原 pane 的重連提示、焦點、游標及帶附件草稿。測試延遲 fake provider 的 capability probe，確認斷線及重連期間沒有 send IPC，恢復後手動送出一次。此 spec 也驗證首次初始化的 status 與輸入鎖定，以及初始化失敗的重試行為。
 
+`npm run test:agent-deploy -- e2e/connector/agent-deploy.spec.ts` 在同一 Docker dispatcher 以 fake Copilot 驗證跨專案的額度同步、idle 與 ctx 隔離、其他 provider 隔離、後開 View 快照及登出清除。Dispatcher unit tests 核對不同實例與未知路由隔離、部分更新、快照過期，以及帳號變更前的結果與快取寫入會被拒絕。
+
 
 delegation.test.ts 將 server send queue 的 snapshot 接到 main 的 running 投影，驗證兩個 execution 計數皆為零但仍有 queued 訊息時，經過 20 秒報告仍暫緩；移除訊息後須再等完整 10 秒。Autopilot 報告的連續 idle 計時、手動暫停優先序與關閉清理見 delegation.test.ts。agent-delegation.spec.ts 涵蓋主程序自動恢復與面板操作，也透過 fake provider 的 capabilities 更新驗證收合中的 parent 標題顯示已確認的 child model。worktree-manual-create.spec.ts 涵蓋無詳情時直接介入、長分支名稱在窄版換行、指定報告送達及最後一份詳情消失時移除展開按鈕。
 

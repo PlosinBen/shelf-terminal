@@ -1001,7 +1001,7 @@ export interface StatusPartial {
   contextUsage?: StatusSegment | null;
   runningDetail?: string | null;
   rateLimits?: StatusSegment[];
-  credits?: StatusSegment;
+  credits?: StatusSegment | null;
 }
 
 export function setStatus(tabId: string, partial: StatusPartial) {
@@ -1016,10 +1016,10 @@ export function setStatus(tabId: string, partial: StatusPartial) {
     if (partial.numTurns != null) next.numTurns = partial.numTurns;
     if (partial.contextUsage !== undefined) next.contextUsage = partial.contextUsage;
     if (partial.runningDetail !== undefined && prev.isExecutionActive) next.runningDetail = partial.runningDetail;
-    if (Array.isArray(partial.rateLimits) && partial.rateLimits.length > 0) {
+    if (Array.isArray(partial.rateLimits)) {
       next.rateLimits = partial.rateLimits;
     }
-    if (partial.credits) next.credits = partial.credits;
+    if (partial.credits !== undefined) next.credits = partial.credits;
     return next;
   });
   // Streaming flag transition is handled separately via setExecutionActive —

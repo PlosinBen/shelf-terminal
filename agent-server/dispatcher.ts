@@ -13,7 +13,9 @@ import * as readline from 'readline';
 import { spawn } from 'child_process';
 import { applyEnvMap } from '@shared/project-env';
 import { ANTIGRAVITY } from '@shared/antigravity';
-import { ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
+import { ANTIGRAVITY_PROVIDER, isAgentProvider, type AgentProvider } from '@shared/agent-providers';
+import { ACCOUNT_QUOTA_TTL_MS } from '@shared/account-quota';
+import type { StatusSegment } from './providers/types';
 import { createModelCache, type ModelCache } from './model-cache';
 import { MEMORY_WIRE_TYPE, type MemoryUsageReport } from '@shared/process-memory';
 import { sampleMemoryUsage, scheduleInitialMemoryReport } from './memory-report';
@@ -78,7 +80,7 @@ export interface Dispatcher {
  * Pure orchestration (deps injected → unit-testable without real child procs or
  * stdio). Control messages (`open_session`/`close_session`/`ping`) are serviced
  * here; every other message carries `sid` and is FORWARDED RAW to that sid's exec
- * proc. Exec→main traffic is relayed raw by the spawn hooks, never touched here.
+ * proc. Exec→main stream traffic is relayed raw by the spawn hooks.
  */
 export function createDispatcher(deps: DispatcherDeps): Dispatcher {
   // Per session: the current exec connection + its cwd (to reconnect) + inner-
@@ -88,12 +90,48 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
     cwd: string | undefined;
     env: Record<string, string> | undefined;
     antigravity: boolean;
+    provider?: AgentProvider;
+    quotaReplayed?: boolean;
     reconnectAt: number[];
     missed: number;
     unresponsive: boolean;
   }
   const execs = new Map<string, ExecEntry>();
   const now = deps.now ?? (() => Date.now());
+  type Quota = { credits?: StatusSegment | null; rateLimits?: StatusSegment[] };
+  interface Account {
+    generation: number;
+    credits?: { value: Quota['credits']; at: number };
+    rateLimits?: { value: Quota['rateLimits']; at: number };
+  }
+  const accounts = new Map<AgentProvider, Account>();
+
+  function accountFor(provider: AgentProvider): Account {
+    let account = accounts.get(provider);
+    if (!account) {
+      account = { generation: 0 };
+      accounts.set(provider, account);
+    }
+    return account;
+  }
+
+  function sendQuota(sid: string, quota: Quota): void {
+    deps.sendToMain(JSON.stringify({ type: 'status', sid, ...quota }));
+  }
+
+  function broadcastQuota(provider: AgentProvider, quota: Quota): void {
+    for (const [sid, entry] of execs) {
+      if (entry.provider === provider) sendQuota(sid, quota);
+    }
+  }
+
+  function replayQuota(sid: string, account: Account): void {
+    const time = now();
+    sendQuota(sid, {
+      credits: account.credits && time - account.credits.at < ACCOUNT_QUOTA_TTL_MS ? account.credits.value : null,
+      rateLimits: account.rateLimits && time - account.rateLimits.at < ACCOUNT_QUOTA_TTL_MS ? account.rateLimits.value : [],
+    });
+  }
 
   function emitMemoryReport(): void {
     if (!deps.sampleMemory) {
@@ -131,9 +169,43 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
    * Today only the inner-heartbeat `pong` is serviced here (E adds cache_get/put).
    */
   function handleExecLine(sid: string, line: string, proc: ExecProc): void {
-    if (execs.get(sid)?.proc !== proc) {
+    const entry = execs.get(sid);
+    if (entry?.proc !== proc) {
       deps.log('warn', `late line from replaced exec ${sid} — dropped`);
       return;
+    }
+    const provider = entry.provider;
+    if (provider && (line.includes('"accountGeneration":') || line.includes('"accountChanged":true'))) {
+      let msg: any;
+      try { msg = JSON.parse(line); } catch { /* relay malformed lines through the existing path */ }
+      if (msg?.type === 'status') {
+        const { credits, rateLimits, accountChanged, accountGeneration, accountQuotaAt } = msg;
+        const account = accountFor(provider);
+        if (accountChanged === true) {
+          account.generation++;
+          delete account.credits;
+          delete account.rateLimits;
+          broadcastQuota(provider, { credits: null, rateLimits: [] });
+          return;
+        }
+        if (accountGeneration !== undefined) {
+          if (accountGeneration === account.generation) {
+            const at = accountQuotaAt ?? now();
+            if (now() - at >= ACCOUNT_QUOTA_TTL_MS) return;
+            const quota: Quota = {};
+            if (credits !== undefined && (!account.credits || at >= account.credits.at)) {
+              account.credits = { value: credits, at };
+              quota.credits = credits;
+            }
+            if (rateLimits !== undefined && (!account.rateLimits || at >= account.rateLimits.at)) {
+              account.rateLimits = { value: rateLimits, at };
+              quota.rateLimits = rateLimits;
+            }
+            if (Object.keys(quota).length > 0) broadcastQuota(provider, quota);
+          }
+          return;
+        }
+      }
     }
     if (line.includes('"type":"pong"')) {
       let p: any;
@@ -149,13 +221,23 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
       let m: any;
       try { m = JSON.parse(line); } catch { /* not a cache message */ }
       if (m?.type === 'cache_get') {
-        const value = deps.cache?.get(`${m.key}:${m.provider}`);
+        let value: unknown;
+        if (m.accountGeneration === undefined) {
+          value = deps.cache?.get(`${m.key}:${m.provider}`);
+        } else if (provider === m.provider && provider && accountFor(provider).generation === m.accountGeneration) {
+          const cached = deps.cache?.get(`quota:${m.key}:${provider}`) as { generation: number; value: unknown } | undefined;
+          if (cached && cached.generation === m.accountGeneration) value = cached.value;
+        }
         deps.log('info', `cache_get ${m.key}:${m.provider} → ${value !== undefined ? 'HIT' : 'MISS'}`);
         execs.get(sid)?.proc.writeLine(JSON.stringify({ type: 'cache_reply', requestId: m.requestId, hit: value !== undefined, value }));
         return;
       }
       if (m?.type === 'cache_put') {
-        deps.cache?.put(`${m.key}:${m.provider}`, m.value);
+        if (m.accountGeneration === undefined) {
+          deps.cache?.put(`${m.key}:${m.provider}`, m.value);
+        } else if (provider === m.provider && provider && accountFor(provider).generation === m.accountGeneration) {
+          deps.cache?.put(`quota:${m.key}:${provider}`, { generation: m.accountGeneration, value: m.value });
+        }
         deps.log('info', `cache_put ${m.key}:${m.provider} — stored`);
         return;
       }
@@ -221,7 +303,8 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
       const cwd = typeof msg.cwd === 'string' ? msg.cwd : undefined;
       const env = msg.env && typeof msg.env === 'object' ? msg.env as Record<string, string> : undefined;
       const antigravity = msg.provider === ANTIGRAVITY_PROVIDER;
-      execs.set(sid, { proc: startExec(sid, cwd, env, antigravity), cwd, env, antigravity, reconnectAt: [], missed: 0, unresponsive: false });
+      const provider = isAgentProvider(msg.provider) ? msg.provider : undefined;
+      execs.set(sid, { proc: startExec(sid, cwd, env, antigravity), cwd, env, antigravity, provider, reconnectAt: [], missed: 0, unresponsive: false });
       deps.log('info', `open_session ${sid} → spawned exec (cwd=${cwd ?? 'default'}${env ? `, +${Object.keys(env).length} env` : ''})`);
       return;
     }
@@ -266,6 +349,15 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
     const entry = execs.get(sid);
     if (!entry) {
       deps.log('warn', `inbound ${type} for unknown sid ${sid} — dropped`);
+      return;
+    }
+    if (entry.provider && msg.provider === entry.provider && (type === 'send' || type === 'get_capabilities')) {
+      const account = accountFor(entry.provider);
+      if (!entry.quotaReplayed) {
+        entry.quotaReplayed = true;
+        replayQuota(sid, account);
+      }
+      entry.proc.writeLine(JSON.stringify({ ...msg, accountGeneration: account.generation }));
       return;
     }
     entry.proc.writeLine(line); // exec ignores the extra sid; reads its own fields

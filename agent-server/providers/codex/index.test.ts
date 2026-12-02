@@ -1462,6 +1462,7 @@ describe('Codex official app-server backend lifecycle', () => {
 
     expect(app.calls.find((call) => call.method === 'thread/name/set')?.params).toMatchObject({ threadId: 'thread-1', name: 'focused work' });
     expect(app.calls.some((call) => call.method === 'account/logout')).toBe(true);
+    expect(out).toContainEqual({ type: 'status', accountChanged: true, rateLimits: [], credits: null });
     expect(out).toContainEqual({ type: 'context_patch', patch: { lastSdkSessionId: null } });
   });
 

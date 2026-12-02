@@ -1,11 +1,11 @@
 import { CODEX_PROVIDER } from '@shared/agent-providers';
+import { ACCOUNT_QUOTA_TTL_MS } from '@shared/account-quota';
 import { codexEnv } from '../codex-shared/runtime';
 import { spawnCodexAppServerRpc, type LoginRpc } from '../codex-shared/app-server-login';
 import { serverLog } from '../../server-logger';
 import type { ModelCacheClient, SendFn, StatusSegment } from '../types';
 
 const ACCOUNT_STATUS_CACHE_KEY = 'account-status';
-const ACCOUNT_STATUS_TTL_MS = 15 * 60 * 1000;
 
 interface CachedAccountStatus {
   segments: CodexAccountStatusSegments | null;
@@ -71,15 +71,15 @@ export async function refreshCodexAccountStatus(
     const cached = cache
       ? ((await cache.get(ACCOUNT_STATUS_CACHE_KEY, CODEX_PROVIDER)).value as CachedAccountStatus | undefined)
       : localAccountStatus;
-    if (cached && now() - cached.fetchedAt < ACCOUNT_STATUS_TTL_MS) {
-      emitCodexAccountStatus(send, cached.segments);
+    if (cached && now() - cached.fetchedAt < ACCOUNT_QUOTA_TTL_MS) {
+      emitCodexAccountStatus(send, cached);
       return;
     }
     const segments = await fetch(appId);
     const entry: CachedAccountStatus = { segments, fetchedAt: now() };
     if (cache) cache.put(ACCOUNT_STATUS_CACHE_KEY, CODEX_PROVIDER, entry);
     else localAccountStatus = entry;
-    emitCodexAccountStatus(send, segments);
+    emitCodexAccountStatus(send, entry);
   } catch (err) {
     serverLog('warn', 'codex-account', `refresh failed: ${redactCodexAccountText((err as Error)?.message ?? String(err))}`);
   }
@@ -91,10 +91,11 @@ export function __resetCodexAccountStatusCacheForTests(): void {
   localAccountStatus = undefined;
 }
 
-function emitCodexAccountStatus(send: SendFn, segments: CodexAccountStatusSegments | null | undefined): void {
+function emitCodexAccountStatus(send: SendFn, { segments, fetchedAt }: CachedAccountStatus): void {
   if (!segments) return;
   const payload: Parameters<SendFn>[0] = {
     type: 'status',
+    accountQuotaAt: fetchedAt,
     ...(segments.rateLimits.length > 0 ? { rateLimits: segments.rateLimits } : {}),
     ...(segments.usage ? { credits: segments.usage } : {}),
   };

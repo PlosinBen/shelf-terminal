@@ -73,7 +73,7 @@ export interface AgentStatusPayload {
   runningDetail?: string | null;
   rateLimits?: StatusSegment[];
   /** Account-level usage (copilot premium-request quota, session-scoped delivery). */
-  credits?: StatusSegment;
+  credits?: StatusSegment | null;
 }
 
 export interface ProviderCapabilities {

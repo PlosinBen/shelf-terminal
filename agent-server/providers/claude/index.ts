@@ -1585,6 +1585,7 @@ export function createClaudeBackend(): ServerBackend {
 
     reconnect() {
       invocationEpoch++;
+      rateLimitBuckets.clear();
       // Auth can expire after the initial capabilities probe. Retry reaches
       // this hook before probing again: discard the query that captured the old
       // OAuth token, but preserve lastSessionId so the next turn resumes history.

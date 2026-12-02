@@ -230,7 +230,7 @@ export function createRemoteBackend(
           const dc = ensureDispatcher(connection, cwd, deployResult!, initScript, memorySinks);
           const sid = sessionId ?? randomUUID();
           proc = dc
-            ? dc.openSession(sid, cwd, { onTaskEvent, onServerExecution, onHealth, onQueue, onSkillsReloaded, onSessionEvent, onExecDown, onMemoryUsage: memorySinks?.session, projectId, ...viewContext }, projectEnv, provider === ANTIGRAVITY_PROVIDER ? provider : undefined)
+            ? dc.openSession(sid, cwd, { onTaskEvent, onServerExecution, onHealth, onQueue, onSkillsReloaded, onSessionEvent, onExecDown, onMemoryUsage: memorySinks?.session, projectId, ...viewContext }, projectEnv, provider)
             : null;
         } else {
           proc = await spawnAgentServer(connection, cwd, deployResult!, provider, initScript, projectEnv, onTaskEvent, onServerExecution, onHealth, onQueue, onSkillsReloaded, onSessionEvent, projectId, memorySinks?.session, viewContext, onExecDown);

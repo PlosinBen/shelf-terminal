@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createDispatcher, type ExecProc } from './dispatcher';
 import { createModelCache } from './model-cache';
-import { ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
+import { ANTIGRAVITY_PROVIDER, CODEX_PROVIDER, COPILOT_PROVIDER } from '@shared/agent-providers';
+import { ACCOUNT_QUOTA_TTL_MS } from '@shared/account-quota';
 import { MEMORY_PROCESS_ROLE, MEMORY_REPORT_STATUS, MEMORY_WIRE_TYPE } from '@shared/process-memory';
 
 // A fake exec proc that records forwarded lines / kills and exposes the hooks the
@@ -55,6 +56,70 @@ function harness(opts: { now?: () => number; cache?: any; onMainPing?: () => voi
 }
 
 describe('dispatcher core', () => {
+  it('fans out quota to the same provider on this dispatcher and replays only fresh fields', () => {
+    let time = 1000;
+    const h = harness({ now: () => time });
+    const other = harness();
+    function open(sid: string, provider?: string, host = h) {
+      host.d.onMainLine(JSON.stringify({ type: 'open_session', sid, provider, cwd: `/project/${sid}` }));
+      host.d.onMainLine(JSON.stringify({ type: 'get_capabilities', sid, provider }));
+    }
+    open('a', COPILOT_PROVIDER);
+    open('b', COPILOT_PROVIDER);
+    open('codex', CODEX_PROVIDER);
+    open('unknown', 'unsupported-provider');
+    open('another-server', COPILOT_PROVIDER, other);
+    h.toMain.length = 0;
+    other.toMain.length = 0;
+    const credits = { text: 'premium: 1/2', severity: 'normal' };
+    const rateLimits = [{ text: 'quota: 7%', severity: 'normal' }];
+    function send(index: number, status: object) {
+      h.spawned[index].hooks.onLine(JSON.stringify({ type: 'status', sid: h.spawned[index].sid, ...status }));
+    }
+    send(0, { credits, accountGeneration: 0 });
+    time += 100;
+    send(0, { rateLimits, accountGeneration: 0 });
+    const local = { state: 'streaming', contextUsage: { text: 'ctx: 42%' }, executionId: 'turn' };
+    send(0, local);
+    send(3, { credits });
+    expect(h.parsedToMain()).toEqual([
+      { type: 'status', sid: 'a', credits },
+      { type: 'status', sid: 'b', credits },
+      { type: 'status', sid: 'a', rateLimits },
+      { type: 'status', sid: 'b', rateLimits },
+      { type: 'status', sid: 'a', ...local },
+      { type: 'status', sid: 'unknown', credits },
+    ]);
+    expect(other.toMain).toEqual([]);
+    open('new', COPILOT_PROVIDER);
+    expect(h.parsedToMain().at(-1)).toEqual({ type: 'status', sid: 'new', credits, rateLimits });
+    time = 1000 + ACCOUNT_QUOTA_TTL_MS;
+    open('after-ttl', COPILOT_PROVIDER);
+    expect(h.parsedToMain().at(-1)).toEqual({ type: 'status', sid: 'after-ttl', credits: null, rateLimits });
+  });
+
+  it('clears shared quota and rejects results and cache writes from before an account change', () => {
+    const h = harness({ cache: createModelCache({ ttlMs: ACCOUNT_QUOTA_TTL_MS }) });
+    const provider = COPILOT_PROVIDER;
+    for (const sid of ['a', 'b']) h.d.onMainLine(JSON.stringify({ type: 'open_session', sid, provider }));
+    const [a, b] = h.spawned;
+    function emit(exec: typeof a, event: object) {
+      exec.hooks.onLine(JSON.stringify({ sid: exec.sid, ...event }));
+    }
+    const cache = { key: 'account-credit', provider };
+    emit(b, { type: 'cache_put', ...cache, accountGeneration: 0, value: 'old account' });
+    emit(a, { type: 'status', accountChanged: true, credits: null, rateLimits: [] });
+    emit(b, { type: 'status', accountGeneration: 0, credits: { text: 'late' } });
+    emit(b, { type: 'cache_put', ...cache, accountGeneration: 0, value: 'late' });
+    emit(b, { type: 'cache_get', ...cache, accountGeneration: 1, requestId: 'new' });
+    expect(JSON.parse(b.written.at(-1)!)).toEqual({ type: 'cache_reply', requestId: 'new', hit: false });
+    expect(h.parsedToMain()).toEqual(['a', 'b'].map(sid => ({ type: 'status', sid, credits: null, rateLimits: [] })));
+    h.d.onMainLine(JSON.stringify({ type: 'send', sid: 'b', provider }));
+    expect(JSON.parse(b.written.at(-1)!)).toMatchObject({ type: 'send', accountGeneration: 1 });
+    emit(b, { type: 'status', accountGeneration: 1, credits: { text: 'current' } });
+    expect(h.parsedToMain().slice(-2)).toEqual(['a', 'b'].map(sid => ({ type: 'status', sid, credits: { text: 'current' } })));
+  });
+
   it('open_session spawns an exec proc with sid + cwd', () => {
     const h = harness();
     h.d.onMainLine(JSON.stringify({ type: 'open_session', sid: 's1', cwd: '/tmp/p' }));

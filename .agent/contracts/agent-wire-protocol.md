@@ -155,7 +155,7 @@ Incremental delta chunks for a streaming `reply` / `fold_text`. Session-scoped; 
 
 ## status — `type: 'status'`
 
-Execution busy-state + cost/usage. `state:'idle'` closes the execution reader, clears execution-scoped UI/permission state, and permits queue progress; it is not a content boundary. Forwarded to `IPC.AGENT_STATUS`. Account-level status (`credits`) has no `executionId`, is routed session-scoped, and omits `state` so it cannot change execution activity. See `context/agent-providers#26`.
+Execution busy-state and usage updates reach `IPC.AGENT_STATUS`. `state:'idle'` closes the execution reader, clears execution-scoped UI/permission state, and permits queue progress. The executor sends account quota through the session route without `executionId` or `state`. Context usage, turn costs and tokens continue to use the source session's status route.
 
 | Field | Type | Notes |
 |-------|------|-------|
@@ -165,8 +165,10 @@ Execution busy-state + cost/usage. `state:'idle'` closes the execution reader, c
 | `sessionId` | `string?` | |
 | `costUsd` / `inputTokens` / `outputTokens` / `numTurns` | `number?` | |
 | `contextUsage` | `StatusSegment \| null?` | `{ text, severity? }` updates session context usage; explicit `null` clears the previous session's value; omission leaves it unchanged. |
-| `rateLimits` | `StatusSegment[]?` | |
-| `credits` | `StatusSegment?` | Account-level credit (copilot premium requests, via SDK `account.getQuota`). ExecutionId-less, refreshed after an execution. |
+| `rateLimits` | `StatusSegment[]?` | Account rate limits. An empty array clears the value. |
+| `credits` | `StatusSegment \| null?` | Account credits, including Copilot premium requests. `null` clears the value. |
+
+Omitted account fields retain their previous values. The dispatcher stamps `send` and `get_capabilities` with `accountGeneration` for the provider registered by `open_session`. The exec attaches that generation to quota status and account cache requests. `accountQuotaAt` preserves the original timestamp of cached results. An exec emits `accountChanged:true` with explicit clears after a successful account change. The dispatcher consumes these internal fields and sends quota-only `status` frames to matching sessions.
 
 `contextUsage` and `credits` have different lifetimes. A conversation-session replacement emits
 `contextUsage:null` without clearing account-level `credits`; it does not emit a synthetic `0%`.
@@ -409,7 +411,7 @@ Over the transport (secure channel / subsystem / container / same-machine stdio)
 
 | `type` | Key fields | Meaning |
 |--------|-----------|---------|
-| `open_session` | `sid, cwd?, env?, provider?` | Ensure an execution unit for `sid`. Answered by a relayed `ready{sid}` (= `session_ready`) or `session_down`. The per-host dispatcher stores the resolved `Project.envPlain` map with its session and reapplies it when replacing that exec. Main sends `provider: 'antigravity'` for local Antigravity so the dispatcher keeps the map separate from the executor environment for the later `agy` spawn. See `context/project-env#2`. |
+| `open_session` | `sid, cwd?, env?, provider?` | Ensure an execution unit for `sid`. Answered by a relayed `ready{sid}` (= `session_ready`) or `session_down`. The dispatcher records the canonical provider for quota routing and reapplies the resolved `Project.envPlain` when replacing the exec. For Antigravity it keeps the map separate from the executor environment for the later `agy` spawn. See `context/project-env#2`. |
 | `close_session` | `sid` | Session closed → dispatcher disposes that execution unit (a NORMAL closure → it self-reaps escaped detached tasks). |
 | `ping` | `seq` | Host-level heartbeat, ONE per host (no `sid`); replaces the per-session ping. |
 | `get_memory_usage` | — | Host-level acquisition request: sample dispatcher self and fan out to every current exec. |
@@ -423,7 +425,7 @@ Over the transport (secure channel / subsystem / container / same-machine stdio)
 | `session_down` | `sid; reason; willReconnect` | Execution unit for `sid` exited (crash / hang / normal). Main fails that session's in-flight executions loudly, then marks it recovering if `willReconnect` (a relayed `ready{sid}` follows once reconnected) or disconnected if not (backoff exhausted). |
 | `pong` | `seq` | Host heartbeat ack (no `sid`). Host-level health = RTT / miss on THIS. |
 | `memory_usage` | `status; sampledAt; rows?; error?; sid?` | Dispatcher self has no `sid`; session exec reports carry `sid`. See `contracts/process-memory`. |
-| existing execution / session events | + `sid` | Every existing `OutgoingMessage` (stream, message, status, queue, task_event, skills_reloaded, capabilities, stop_result, credential_*, task_output, permission_request, picker_request, plan, auth_required, execution_started, error, log) is stamped with `sid` and **passed through OPAQUELY** — the dispatcher forwards without parsing. |
+| existing execution / session events | + `sid` | The exec stamps each event with `sid`. The dispatcher forwards ordinary events unchanged and fans out account quota status by provider. |
 
 `session_ready` is not a separate message: the execution unit stamps its own `ready` with its `sid`, and the dispatcher relays it. `get_capabilities` is per-`sid` and comes AFTER the session is ready (`open_session` → ready → `get_capabilities(sid)`); it is answered by the execution unit's runtime, keeping the dispatcher thin.
 

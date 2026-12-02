@@ -716,6 +716,18 @@ describe('agentTabStore — status / capabilities (no-fallback semantics)', () =
     expect(tab.contextUsage).toBeNull();
     expect(tab.credits?.text).toBe('premium: 3/10');
   });
+
+  it('retains omitted quota fields and clears them independently of context and execution state', () => {
+    const contextUsage = { text: 'ctx: 42%', severity: 'normal' } as const;
+    const credits = { text: 'premium: 3/10', severity: 'normal' } as const;
+    const rateLimits = [{ text: 'quota: 7%', severity: 'normal' }] as const;
+    setExecutionActive(TAB, true);
+    setStatus(TAB, { contextUsage, credits, rateLimits: [...rateLimits] });
+    setStatus(TAB, { credits: null });
+    expect(__getTabForTests(TAB)).toMatchObject({ contextUsage, credits: null, rateLimits, isExecutionActive: true });
+    setStatus(TAB, { rateLimits: [] });
+    expect(__getTabForTests(TAB)).toMatchObject({ contextUsage, credits: null, rateLimits: [], isExecutionActive: true });
+  });
 });
 
 describe('agentTabStore — streaming transitions', () => {

@@ -691,6 +691,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
           }
           if (slash.cmd === 'logout') {
             await client.request('account/logout');
+            send({ type: 'status', accountChanged: true, rateLimits: [], credits: null });
             activeThreadId = null;
             send({ type: 'context_patch', patch: { lastSdkSessionId: null } });
             sendSlashMessage(send, 'system', 'Logged out of Codex.');

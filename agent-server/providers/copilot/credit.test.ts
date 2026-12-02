@@ -81,7 +81,7 @@ describe('refreshCopilotCredit — cache-aside (15-min TTL)', () => {
     await refreshCopilotCredit(client, (m) => sent.push(m), 'app', () => 1000, fetch);
     expect(fetch).toHaveBeenCalledOnce();
     expect(store.get('account-credit')).toEqual({ segment: seg, fetchedAt: 1000 });
-    expect(sent).toEqual([{ type: 'status', credits: seg }]);  // no `state` → no streaming side effects
+    expect(sent).toEqual([{ type: 'status', credits: seg, accountQuotaAt: 1000 }]);
   });
 
   it('fresh cache HIT (<15min) → send cached, NO fetch', async () => {
@@ -91,7 +91,7 @@ describe('refreshCopilotCredit — cache-aside (15-min TTL)', () => {
     const fetch = vi.fn(async () => seg);
     await refreshCopilotCredit(client, (m) => sent.push(m), 'app', () => 1000 + 5 * 60_000, fetch);
     expect(fetch).not.toHaveBeenCalled();
-    expect(sent).toEqual([{ type: 'status', credits: seg }]);
+    expect(sent).toEqual([{ type: 'status', credits: seg, accountQuotaAt: 1000 }]);
   });
 
   it('STALE cache (>15min) → refetch', async () => {

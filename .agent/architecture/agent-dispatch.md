@@ -31,7 +31,7 @@ Interactive Worktree Create reads Antigravity options through the selected paren
 [Per-host dispatcher]  ── ONE thin front per host, spawned on the first session, reused ──
       │  • demuxes by sid: routes each session's traffic to its execution unit
       │  • relays the token stream OPAQUELY (forwards without parsing)
-      │  • peeks only the few messages it services locally (health pong, cache)
+      │  • handles health, caches and account quota
       │  • holds the model/capability cache (outlives any execution unit)
       │  • supervises execution units: liveness, reconnect, backoff
       │  • holds NO provider code (loaded lazily only in the execution role)
@@ -62,6 +62,12 @@ Isolated and shared are therefore the same code path with the map holding one en
 Every session-scoped message on both boundaries carries the session id, and the front routes purely on it. Session-explicit addressing on both boundaries is what lets the front stay a dumb relay: it stamps outbound events with their session id and forwards inbound commands by session id, without understanding their contents. The one hard rule on the streaming hot path is that the front does **opaque pass-through** — it forwards stream data untouched and only intercepts the handful of messages it actually services (a health probe reply, a cache lookup). Parsing the stream would put heavy per-message work on the front and serialize the whole host's throughput through it; keeping it thin is both the performance rule and the stability rule (a thin front has little logic to crash and freezes nothing when it does).
 
 Control operations that require completion use request-correlated command/result pairs over the same opaque route. The execution tier owns the provider-native completion boundary and emits the result; the dispatcher only stamps and relays it. This lets main distinguish an accepted transport write from a confirmed provider action without moving provider semantics into the front.
+
+## Account quota across Views
+
+The running dispatcher instance and canonical provider define the quota scope, including Views in different Projects. Each dispatcher stores the last reported credits and rate limits independently and forwards quota-only status to its matching Views, including idle Views. New sessions can reuse fields reported in the last 15 minutes without making a quota request. Each direct executor keeps its own quota and refresh cache.
+
+The executor routes quota outside the execution reader so account changes clear the snapshot before older turn results can reach a View. Successful login, credential replacement or removal, and Codex logout clear the account snapshot and advance its generation. The dispatcher rejects in-flight results and cache writes from older generations. When an executor receives the current generation on its next send or capabilities probe, it reopens a provider connection that still holds the previous credentials.
 
 ## Health — two tiers
 

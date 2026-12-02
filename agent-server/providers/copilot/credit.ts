@@ -6,12 +6,12 @@
 // device-scoped-auth / provider boundary is preserved (Shelf only hands a PATH).
 import { CopilotClient, RuntimeConnection } from '@microsoft/copilot-sdk';
 import { COPILOT_PROVIDER } from '@shared/agent-providers';
+import { ACCOUNT_QUOTA_TTL_MS } from '@shared/account-quota';
 import { resolveCopilotBinary, copilotEnv } from './helpers';
 import { serverLog } from '../../server-logger';
 import type { ModelCacheClient, SendFn, StatusSegment } from '../types';
 
 const CREDIT_CACHE_KEY = 'account-credit';
-const CREDIT_TTL_MS = 15 * 60 * 1000; // 15 min — credit drifts slowly; also caps the spawn rate.
 
 interface CachedCredit { segment: StatusSegment | null; fetchedAt: number }
 
@@ -93,15 +93,15 @@ export async function refreshCopilotCredit(
     const cached = cache
       ? ((await cache.get(CREDIT_CACHE_KEY, COPILOT_PROVIDER)).value as CachedCredit | undefined)
       : localCredit;
-    if (cached && now() - cached.fetchedAt < CREDIT_TTL_MS) {
-      if (cached.segment) send({ type: 'status', credits: cached.segment });
+    if (cached && now() - cached.fetchedAt < ACCOUNT_QUOTA_TTL_MS) {
+      if (cached.segment) send({ type: 'status', credits: cached.segment, accountQuotaAt: cached.fetchedAt });
       return;
     }
     const segment = await fetch(appId);
     const entry: CachedCredit = { segment, fetchedAt: now() };
     if (cache) cache.put(CREDIT_CACHE_KEY, COPILOT_PROVIDER, entry);
     else localCredit = entry;
-    if (segment) send({ type: 'status', credits: segment });
+    if (segment) send({ type: 'status', credits: segment, accountQuotaAt: entry.fetchedAt });
   } catch (err) {
     serverLog('warn', 'copilot-credit', `refresh failed: ${(err as Error)?.message ?? err}`);
   }

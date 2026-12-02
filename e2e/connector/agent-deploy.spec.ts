@@ -1,6 +1,8 @@
 import { makeShelfAppFixture, assertPickerRoundTrip, containerHasNode, expect } from './agent-deploy-helpers';
 import { execFileSync } from 'child_process';
 import { NODE_VERSION } from '../../src/main/agent/agent-runtime-versions';
+import { sendAgentPrompt } from '../helpers';
+import { COPILOT_PROVIDER, CLAUDE_PROVIDER } from '../../src/shared/agent-providers';
 
 /**
  * R1 glibc path E2E: ship our own Node to a node-less glibc container
@@ -17,4 +19,57 @@ test('glibc: ships our own Node and runs agent-server (no node on the remote)', 
   await assertPickerRoundTrip(page);
   expect(execFileSync('docker', ['exec', 'shelf-agent-test', 'sh', '-c',
     '/root/.shelf/agent-server/*/node --version'], { encoding: 'utf8' }).trim()).toBe(NODE_VERSION);
+});
+
+test('glibc: Copilot quota follows the dispatcher across Projects', async ({ shelfApp: { page } }) => {
+  execFileSync('docker', ['exec', 'shelf-agent-test', 'mkdir', '-p', '/tmp/quota-a', '/tmp/quota-b', '/tmp/quota-c']);
+  await page.evaluate(async ({ copilot, claude }) => {
+    for (const suffix of ['a', 'b', 'c']) {
+      await window.shelfApi.project.add({
+        name: `Quota ${suffix}`, cwd: `/tmp/quota-${suffix}`,
+        connection: { type: 'docker', container: 'shelf-agent-test' },
+        maxTabs: 4,
+        defaultTabs: [
+          { kind: 'agent', provider: copilot, name: 'Quota Copilot' },
+          ...(suffix === 'b' ? [{ kind: 'agent' as const, provider: claude, name: 'Quota Claude' }] : []),
+        ],
+      });
+    }
+  }, { copilot: COPILOT_PROVIDER, claude: CLAUDE_PROVIDER });
+  await page.reload();
+
+  const bar = page.locator('.agent-status-bar:visible');
+  const tab = (name: string) => page.locator('.tab-bar .tab').filter({ hasText: name });
+  async function select(suffix: string, connect = false) {
+    await page.getByRole('group', { name: `Quota ${suffix}`, exact: true }).click();
+    if (connect) await page.locator('.connect-prompt').click();
+    await tab('Quota Copilot').click();
+    await expect(page.locator('.agent-textarea:visible')).toBeEnabled({ timeout: 90_000 });
+  }
+
+  await select('b', true);
+  await tab('Quota Claude').click();
+  await expect(page.locator('.agent-textarea:visible')).toBeEnabled({ timeout: 90_000 });
+  await select('a', true);
+  await sendAgentPrompt(page, 'usage|credit');
+  await expect(bar).toContainText('ctx: 42%');
+  await expect(bar).toContainText('quota: 7%');
+  await expect(bar).toContainText('premium: 3/10 (30%)');
+
+  await select('b');
+  await expect(bar).toContainText('quota: 7%');
+  await expect(bar).toContainText('premium: 3/10 (30%)');
+  await expect(bar).not.toContainText('ctx:');
+  await expect(bar.locator('.agent-status-dot.idle')).toBeVisible();
+  await tab('Quota Claude').click();
+  await expect(bar).not.toContainText(/quota:|premium:/);
+
+  await select('c', true);
+  await expect(bar).toContainText('quota: 7%');
+  await expect(bar).toContainText('premium: 3/10 (30%)');
+  await sendAgentPrompt(page, 'account-logout');
+  await expect(bar).not.toContainText(/quota:|premium:/);
+  await select('a');
+  await expect(bar).not.toContainText(/quota:|premium:/);
+  await expect(bar).toContainText('ctx: 42%');
 });

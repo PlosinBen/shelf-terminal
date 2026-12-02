@@ -742,6 +742,11 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
       return;
     }
 
+    if (step === 'account-logout') {
+      send({ type: 'status', accountChanged: true, credits: null, rateLimits: [] });
+      return;
+    }
+
     if (step.startsWith('running-detail:')) {
       send({ type: 'status', runningDetail: step.slice('running-detail:'.length) || null });
       return;

@@ -143,8 +143,8 @@ export type OutgoingMessage = WireEnvelope & (
       rateLimits?: StatusSegment[];
       /** Account-level usage (e.g. copilot premium-request quota). Provider-agnostic
        *  segment; copilot fills it post-execution via `refreshAccountStatus`. */
-      credits?: StatusSegment;
-    }
+      credits?: StatusSegment | null;
+    } & import('@shared/account-quota').AccountQuotaEnvelope
   | { type: 'error'; error: string }
   /**
    * Server-initiated execution announcement. Carries a provider-minted `executionId`
