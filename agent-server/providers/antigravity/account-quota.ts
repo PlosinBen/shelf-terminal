@@ -42,7 +42,7 @@ function normalizeUsage(output: string): StatusSegment[] {
     const resetAt = typeof bucket.reset_time === 'string' ? Date.parse(bucket.reset_time) : NaN;
     const reset = Number.isFinite(resetAt) && resetAt > 0 ? formatResetCountdown(resetAt) : null;
     return [{
-      text: `${label}: ${Math.round(remaining * 100)}% left${reset ? ` ↻${reset}` : ''}`,
+      text: `${label}: ${Math.round(remaining * 100)}%${reset ? ` ↻${reset}` : ''}`,
       severity: severityFromUtilization(1 - remaining),
     }];
   });

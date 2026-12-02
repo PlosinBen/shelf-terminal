@@ -79,7 +79,7 @@ describe('dispatcher core', () => {
     expect(h.parsedToMain()).not.toContainEqual(expect.objectContaining(complete));
     input(ACCOUNT_QUOTA_WIRE.REFRESH, 'second');
     expect(refreshes(1)).toHaveLength(1);
-    const rateLimits = [{ text: '5h: 73% left' }];
+    const rateLimits = [{ text: '5h: 73%' }];
     output(1, { type: 'status', accountGeneration: 0, rateLimits });
     output(1, { ...complete, requestId: refreshes(1)[0].requestId });
     input(ACCOUNT_QUOTA_WIRE.REFRESH, 'later');

@@ -40,12 +40,12 @@ isolatedHomeTest('Antigravity Gemini quota loads before the first turn and reach
   };
   await expect.poll(usageCalls).toBe('usage\n');
   await openView(3);
-  await expect(status).not.toContainText('% left');
+  const quotaSegments = status.locator('.agent-status-seg').filter({ hasText: /^(5h|1w):/ });
+  await expect(quotaSegments).toHaveCount(0);
   await expect(page.locator('.agent-msg-user:visible')).toHaveCount(0);
   fs.writeFileSync(path.join(cwd, QUOTA.RELEASE), '');
   const expectGeminiQuota = async () => {
-    await expect(status).toContainText('5h: 73% left');
-    await expect(status).toContainText('1w: 86% left');
+    await expect(quotaSegments).toHaveText(['5h: 73%', '1w: 86%']);
     await expect(page.locator('.agent-status-label:visible')).toHaveText('idle');
   };
   await expectGeminiQuota();
@@ -94,7 +94,7 @@ isolatedHomeTest('Antigravity requests quota after login and keeps the composer 
   }).toBe(true);
   await composer.fill('Draft after quota failure');
   await expect(composer).toHaveValue('Draft after quota failure');
-  await expect(page.locator('.agent-status-bar:visible')).not.toContainText('% left');
+  await expect(page.locator('.agent-status-bar:visible')).not.toContainText(/(?:5h|1w):/);
   await expect(page.locator('.agent-msg-user:visible')).toHaveCount(0);
 });
 

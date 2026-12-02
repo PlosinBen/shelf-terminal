@@ -29,7 +29,7 @@ describe('Antigravity account quota', () => {
     await refresh(undefined, send, 'app');
     expect(send).toHaveBeenCalledExactlyOnceWith({
       type: 'status', accountQuotaAt: Date.now(),
-      rateLimits: [{ text: '5h: 13% left ↻30m', severity: 'critical' }, { text: '1w: 100% left', severity: 'normal' }],
+      rateLimits: [{ text: '5h: 13% ↻30m', severity: 'critical' }, { text: '1w: 100%', severity: 'normal' }],
     });
   });
 
@@ -40,7 +40,7 @@ describe('Antigravity account quota', () => {
     ]));
     const send = vi.fn();
     await refresh(undefined, send, 'app');
-    expect(send.mock.calls[0]?.[0].rateLimits).toEqual([{ text: '1w: 0% left', severity: 'critical' }]);
+    expect(send.mock.calls[0]?.[0].rateLimits).toEqual([{ text: '1w: 0%', severity: 'critical' }]);
   });
 
   it.each([usage([], 'ERROR'), usage([], 'help'), usage([]), 'invalid JSON'])('does not publish invalid quota (%s)', async output => {
