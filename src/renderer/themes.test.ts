@@ -11,6 +11,7 @@ import { themes, getTheme, buildThemeVars, SEMANTIC_TOKENS } from './themes';
 
 const EXPECTED_KEYS = [
   '--bg', '--bg-secondary', '--border', '--text', '--text-muted', '--accent', '--on-accent', '--surface',
+  '--project-disconnected-text',
   '--agent-error', '--agent-success', '--agent-warning', '--agent-info',
   '--agent-fold-label', '--agent-user-bubble',
   '--status-healthy', '--status-slow', '--status-unstable', '--status-dead',
@@ -31,6 +32,8 @@ describe('buildThemeVars', () => {
 
   it.each(themes)('$label has readable secondary text and primary button labels', theme => {
     expect(contrast(theme.ui.accent, theme.ui.onAccent)).toBeGreaterThanOrEqual(4.5);
+    const disconnectedText = buildThemeVars(theme)['--project-disconnected-text'];
+    expect(contrast(disconnectedText, theme.ui.bgSecondary)).toBeGreaterThanOrEqual(4.5);
     for (const background of [theme.ui.bg, theme.ui.bgSecondary, theme.ui.surface]) {
       expect(contrast(theme.ui.textMuted, background)).toBeGreaterThanOrEqual(4.5);
     }

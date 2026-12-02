@@ -322,7 +322,7 @@ test('a Terminal-only project has an open name and an empty Agent status slot', 
   await ensureProjectWithTerminal(page);
   const row = page.locator('.sidebar-item.active');
   await expect(row).toHaveAttribute('data-open', 'true');
-  await expect(row.locator('.project-agent-dot')).toBeHidden();
+  await expect(row.locator('.project-agent-rail')).toHaveCount(0);
 });
 
 test('selecting a disconnected duplicate reopens and connects the existing project', async () => {

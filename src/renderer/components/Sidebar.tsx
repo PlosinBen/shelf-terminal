@@ -85,18 +85,24 @@ const ProjectAgentActivity = React.memo(function ProjectAgentActivity({
   const agents = useMemo(() => lost ? [] : tabs.filter(tab => tab.type === 'agent'), [tabs, lost]);
   const ids = useMemo(() => agents.map(tab => tab.id), [agents]);
   const activity = useAgentActivity(ids);
-  const running = activity.includes('R');
-  const idle = activity.includes('I');
-  const status = running ? (idle ? 'mixed' : 'running') : idle ? 'idle' : undefined;
+  const running = activity.split('R').length - 1;
+  const idle = activity.split('I').length - 1;
+  const total = running + idle;
+  const status = running ? (idle ? 'mixed' : 'running') : 'idle';
 
   return (
     <>
-      <span className="project-agent-dot" data-activity={status} aria-hidden="true" />
+      {total > 0 && <span className="project-agent-rail" data-activity={status} aria-hidden="true" />}
       <span className="project-status-tooltip project-agent-tooltip" id={descriptionId} role="tooltip">
         {agents.map((tab, index) => activity[index] !== '-' && (
           <span key={tab.id}>{tab.label} · {activity[index] === 'R' ? 'Running' : 'Idle'}</span>
         ))}
       </span>
+      {total > 1 && (
+        <span className="project-agent-count" aria-hidden="true">
+          {status === 'mixed' ? `${idle}/${total}` : total}
+        </span>
+      )}
     </>
   );
 });
@@ -218,7 +224,7 @@ export function Sidebar() {
   }, [projectSearchCandidateId]);
 
   // Row-tint flash on connection-health *worsening* (a one-shot attention pulse;
-  // the steady state lives in the plug icon). Track each project's
+  // the steady state lives in the plug icon and trailing gradient). Track each project's
   // last-seen aggregate health; when it degrades, flash the row for ~1.8s.
   const prevHealthRef = useRef<Record<string, ConnectionHealthState>>({});
   const [flashingIds, setFlashingIds] = useState<Set<string>>(new Set());
@@ -529,7 +535,6 @@ export function Sidebar() {
               onDrop={(e) => handleDrop(e, i)}
               onDragEnd={handleDragEnd}
             >
-              <ProjectAgentActivity tabs={proj.tabs} lost={health?.state === 'dead'} descriptionId={activityDescriptionId} />
               <span className="project-name-group">
                 <span className="project-name" title={label}>
                   {isSearchMatch && label ? (
@@ -542,14 +547,17 @@ export function Sidebar() {
                     </>
                   ) : label}
                 </span>
+                {isWorktreeChild && proj.longTermWorktree && (
+                  <span className="worktree-long-term-icon" role="img" aria-label="Long-term worktree" title="Long-term worktree">
+                    <PinIcon />
+                  </span>
+                )}
                 {!proj.parentProjectId && <WorktreeScanWarning projectId={proj.id} />}
               </span>
-              {isWorktreeChild && proj.longTermWorktree && (
-                <span className="worktree-long-term-icon" role="img" aria-label="Long-term worktree" title="Long-term worktree">
-                  <PinIcon />
-                </span>
-              )}
-              {connectionIssue && <ProjectConnection health={connectionIssue} descriptionId={connectionDescriptionId} />}
+              <span className="project-row-status">
+                <ProjectAgentActivity tabs={proj.tabs} lost={health?.state === 'dead'} descriptionId={activityDescriptionId} />
+                {connectionIssue && <ProjectConnection health={connectionIssue} descriptionId={connectionDescriptionId} />}
+              </span>
             </div>
           );
         })}

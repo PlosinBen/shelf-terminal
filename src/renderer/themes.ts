@@ -11,6 +11,7 @@ export interface ShelfTheme {
     border: string;
     text: string;
     textMuted: string;
+    projectDisconnectedText?: string;
     accent: string;
     onAccent: string;
     surface: string;
@@ -203,6 +204,7 @@ const tokyoNight: ShelfTheme = {
     border: '#292e42',
     text: '#c0caf5',
     textMuted: '#9aa5ce',
+    projectDisconnectedText: '#8792b6',
     accent: '#7aa2f7',
     onAccent: '#1a1b26',
     surface: '#292e42',
@@ -379,10 +381,7 @@ export const SEMANTIC_TOKENS = {
   info: '#61afef',
   foldLabel: '#c678dd',
   userBubble: 'rgba(229, 192, 123, 0.15)',
-  // Project/connection status-dot colours (Sidebar). Deliberately a SEPARATE
-  // palette from the agent-status `--agent-*` severity colours: the project dot
-  // expresses connection health as a warm healthy→dead heat gradient, which is
-  // its own visual language, not the agent status bar's info/warn/error one.
+  // Connection health colors for the sidebar plug and row tint.
   statusHealthy: '#a6e3a1',
   statusSlow: '#f9e2af',
   statusUnstable: '#fab387',
@@ -403,6 +402,7 @@ export function buildThemeVars(theme: ShelfTheme): Record<string, string> {
     '--border': theme.ui.border,
     '--text': theme.ui.text,
     '--text-muted': theme.ui.textMuted,
+    '--project-disconnected-text': theme.ui.projectDisconnectedText ?? theme.ui.textMuted,
     '--accent': theme.ui.accent,
     '--on-accent': theme.ui.onAccent,
     '--surface': theme.ui.surface,
@@ -412,7 +412,7 @@ export function buildThemeVars(theme: ShelfTheme): Record<string, string> {
     '--agent-info': semantic.info,
     '--agent-fold-label': semantic.foldLabel,
     '--agent-user-bubble': semantic.userBubble,
-    // Project status-dot palette — separate namespace from `--agent-*`.
+    // Connection health palette.
     '--status-healthy': semantic.statusHealthy,
     '--status-slow': semantic.statusSlow,
     '--status-unstable': semantic.statusUnstable,

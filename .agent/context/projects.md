@@ -249,6 +249,10 @@ checks both labels at normal and narrow viewport widths, text/hint containment a
 
 ## projects#17 — Project list reflects the runtime state of each project's Agent Views  ·  [Decision]
 
-Each row uses its own runtime tabs for name emphasis and Agent activity. Open projects have at least one runtime tab. Ready Agent Views contribute Running or Idle according to their execution flag. A single dot uses the Agent status colors, with a fixed half-yellow, half-green split when both states are present. Terminal-only projects, projects without tabs, and projects without ready Agent Views reserve the dot's space. A project showing Lost suppresses its activity dot until connection health recovers. Hover over the dot or focus the row to read the contributing View labels and states.
+Parent and worktree rows are 40px tall. A 4px rail sits at the left edge with 2px of clearance at each end, so the labels align independently of Agent activity. Open projects, including Terminal-only projects, use the normal text color. Disconnected projects use the theme's muted color, with `#8792b6` in Tokyo Night. Worktree labels retain their indent and end with a pin when marked long-term.
+
+Ready Agent Views contribute Running or Idle according to their execution flag. The rail is yellow for Running, green for Idle, and split into equal yellow and green halves from top to bottom for Mixed. Multiple contributing Views show their total, or idle count over total for Mixed. Widths of 185px and below hide the count. Hover over the rail or focus the row to read the contributing View labels and states.
+
+Slow, Unstable and Lost pair a trailing plug with a matching gradient that fades toward the left. Lost hides the rail and count until the project's connection health recovers.
 
 Each row's activity component subscribes only to its own Agent tab IDs. The snapshot contains only readiness and execution state, so streamed output can change in the Agent store without rendering the sidebar or the activity component.

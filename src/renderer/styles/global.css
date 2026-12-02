@@ -99,6 +99,7 @@ button {
 /* ── Sidebar ── */
 
 .sidebar {
+  container: project-sidebar / inline-size;
   position: relative;
   /* width is set inline from the persisted (draggable) sidebarWidth; this is a
      fallback for the first paint before settings hydrate. */
@@ -222,13 +223,18 @@ button {
   gap: 8px;
   cursor: pointer;
   font-size: 13px;
-  height: 44px;
+  height: 40px;
 }
 
 .project-name-group {
   display: flex;
   align-items: center;
   min-width: 0;
+  flex: 1 1 auto;
+}
+
+.project-name-group > .worktree-long-term-icon {
+  margin-left: 8px;
 }
 
 .project-name {
@@ -246,11 +252,11 @@ button {
 }
 
 .sidebar-item:hover {
-  background: var(--bg);
+  background-color: var(--bg);
 }
 
 .sidebar-item.active {
-  background: var(--surface);
+  background-color: var(--surface);
 }
 
 .sidebar-item:focus-visible {
@@ -259,7 +265,7 @@ button {
 }
 
 .sidebar-item.project-search-candidate {
-  box-shadow: inset 3px 0 0 var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent), inset 3px 0 0 var(--accent);
 }
 
 .project-search-match-text {
@@ -276,15 +282,11 @@ button {
   border-top: 2px solid var(--accent);
 }
 
-/* A worktree child hangs off its parent by a tree connector (an elbow) rather
-   than a big left pad — the elbow occupies the offset, so the indent stays small
-   and the child's dot sits just under the parent's. It reads as a sub-item, not a
-   nudged peer. Line colour is a muted mix so it survives the active-row surface
-   (which equals --border). The guide continues past a child with a sibling below. */
+/* The elbow sits inside the child indent. The vertical guide continues
+   through the row when another child follows. */
 .sidebar-item.worktree-child {
   position: relative;
   padding-left: 34px;
-  height: 36px;
 }
 
 /* vertical guide: drops to the elbow (last child), or full-height when another
@@ -302,7 +304,7 @@ button {
   bottom: 0;
 }
 
-/* horizontal stub joining the guide to the child's dot (the elbow corner). */
+/* Horizontal stub joining the guide to the child indent. */
 .sidebar-item.worktree-child::after {
   content: '';
   position: absolute;
@@ -313,7 +315,7 @@ button {
 }
 
 .sidebar-item[data-open="false"] .project-name {
-  color: var(--text-muted);
+  color: var(--project-disconnected-text);
 }
 
 .worktree-long-term-icon {
@@ -436,35 +438,58 @@ button {
   transform: translate(-50%, -50%) rotate(-45deg);
 }
 
-.project-agent-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  visibility: hidden;
+.project-agent-rail {
+  position: absolute;
+  inset: 2px auto 2px 0;
+  width: 4px;
+  border-radius: 0 3px 3px 0;
 }
 
-.project-agent-dot[data-activity] {
-  visibility: visible;
+.project-agent-rail::after {
+  content: '';
+  position: absolute;
+  inset: 0 -9px 0 0;
 }
 
-.project-agent-dot[data-activity="running"] {
+.project-agent-rail[data-activity="running"] {
   background: var(--agent-warning);
 }
 
-.project-agent-dot[data-activity="idle"] {
+.project-agent-rail[data-activity="idle"] {
   background: var(--agent-success);
 }
 
-.project-agent-dot[data-activity="mixed"] {
-  background: linear-gradient(90deg, var(--agent-warning) 50%, var(--agent-success) 50%);
+.project-agent-rail[data-activity="mixed"] {
+  background: linear-gradient(to bottom, var(--agent-warning) 50%, var(--agent-success) 50%);
+}
+
+.project-row-status {
+  display: contents;
+}
+
+.project-row-status:has(.project-agent-count, .project-connection) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.project-agent-count {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The sidebar's 1px border sits outside the queried content box. */
+@container project-sidebar (max-width: 184px) {
+  .project-agent-count { display: none; }
+  .project-row-status:not(:has(.project-connection)) { display: contents; }
 }
 
 .project-connection {
-  margin-left: auto;
   flex: none;
-  width: 24px;
-  height: 26px;
+  width: 20px;
+  height: 24px;
   display: grid;
   place-items: center;
 }
@@ -472,6 +497,13 @@ button {
 .project-connection[data-health="slow"] { color: var(--status-slow); }
 .project-connection[data-health="unstable"] { color: var(--status-unstable); }
 .project-connection[data-health="dead"] { color: var(--status-dead); }
+
+.sidebar-item:has(.project-connection[data-health="slow"]) { --health-tint: var(--status-slow); }
+.sidebar-item:has(.project-connection[data-health="unstable"]) { --health-tint: var(--status-unstable); }
+.sidebar-item:has(.project-connection[data-health="dead"]) { --health-tint: var(--status-dead); }
+.sidebar-item:has(.project-connection) {
+  background-image: linear-gradient(to left, color-mix(in srgb, var(--health-tint) 20%, transparent), transparent 80%);
+}
 
 .project-status-tooltip,
 .tab-add-tooltip {
@@ -516,8 +548,8 @@ button {
   bottom: 0;
 }
 
-.project-agent-dot:hover + .project-agent-tooltip:not(:empty),
-.sidebar-item:focus-visible > .project-agent-tooltip:not(:empty),
+.project-agent-rail:hover + .project-agent-tooltip:not(:empty),
+.sidebar-item:focus-visible .project-agent-tooltip:not(:empty),
 .project-connection:hover > .project-connection-tooltip,
 .sidebar-item:focus-visible .project-connection-tooltip {
   display: block;
@@ -528,8 +560,7 @@ button {
 }
 
 /* One-shot "connection got worse" pulse on the project row — a single light-red
-   wash that fades out (the steady state stays on the plug; the flash just
-   pulls the eye once, then leaves). Not per-state by design. */
+   wash that fades out while the steady connection gradient remains. */
 @keyframes sidebar-health-flash {
   from { background-color: color-mix(in srgb, var(--status-dead) 16%, transparent); }
   to { background-color: transparent; }
