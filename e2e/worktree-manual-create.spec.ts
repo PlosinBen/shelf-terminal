@@ -1490,7 +1490,7 @@ test.describe('user-initiated worktree create', () => {
     await pane.getByRole('button', { name: 'Log in', exact: true }).click();
     await expect(pane).toHaveCount(0);
     await expect(startup).toHaveCount(1);
-    expect(await readChildPrefs()).toEqual({ provider: COPILOT_PROVIDER, prefs: chosen });
+    expect(await readChildPrefs()).toEqual({ provider: COPILOT_PROVIDER, name: 'Copilot', prefs: chosen });
   });
 
   test('manual Autopilot uses the configured worker model before the first task', async () => {

@@ -498,6 +498,7 @@ export interface ServerBackend {
     restoreContext?: PersistedContext,
     /** Explicit Create selections require authoritative confirmation in the child cwd. */
     worktreePrefs?: WorktreePrefs,
+    role?: import('@shared/autopilot').AutopilotWorkerRole,
   ): Promise<ProviderCapabilities>;
   resolvePermission?(toolUseId: string, allow: boolean, message?: string, scope?: 'once' | 'session'): void;
   /**

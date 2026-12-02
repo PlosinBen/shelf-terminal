@@ -708,7 +708,7 @@ async function startSession(
         const project = getProjectsRepository().get(projectId);
         if (!project) throw new Error(`Agent initialization Project no longer exists: ${projectId}`);
         const view = validateViewBinding(project, sessionId, provider, tabId, sessions.values());
-        return { intent: { ...view.prefs, ...view.pendingWorktreePrefs }, worktreePrefs: view.pendingWorktreePrefs, appPreferenceKeys: view.appPreferenceKeys,
+        return { role: project.parentProjectId ? view.role : undefined, intent: { ...view.prefs, ...view.pendingWorktreePrefs }, worktreePrefs: view.pendingWorktreePrefs, appPreferenceKeys: view.appPreferenceKeys,
           customModels: providerCustomModels(provider) };
       },
       async confirmWorktreePrefs(prefs, applied, fallback) {

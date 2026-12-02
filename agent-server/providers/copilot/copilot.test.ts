@@ -1,3 +1,4 @@
+import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
 import { describe, it, expect, vi } from 'vitest';
 import type { ChildProcess } from 'node:child_process';
 import { AGENT_INPUT_SOURCE, AGENT_REPLY_REQUIREMENT, createAgentInputMessage } from '@shared/agent-input';
@@ -1773,6 +1774,23 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     expect(out).not.toContainEqual(expect.objectContaining({ type: 'capabilities' }));
     expect(out).not.toContainEqual(expect.objectContaining({ type: 'message', msgType: 'system' }));
     backend.dispose();
+  });
+
+  it.each([true, false])('requires confirmation of worker permission on initialization (confirmed=%s)', async confirmed => {
+    const setConfig = vi.fn();
+    const mock = createMockAcpAgent({
+      modes: COPILOT_MODES, configOptions: COPILOT_CONFIG,
+      configOptionsOnSetConfigOption: confirmed ? withConfigSelection(COPILOT_CONFIG, 'allow_all', 'on') : COPILOT_CONFIG,
+      onSetConfigOption: setConfig,
+    });
+    const backend = createCopilotBackend({ openAgent: () => ({ target: mock }), getShelfMcp: async () => null });
+    try {
+      const caps = backend.gatherCapabilities!('/tmp/project', undefined, undefined, { nativePermission: 'off' },
+        undefined, undefined, undefined, undefined, AUTOPILOT_WORKER_ROLE);
+      if (confirmed) await expect(caps).resolves.toMatchObject({ permissionControl: { permission: { currentValue: 'on' } } });
+      else await expect(caps).rejects.toThrow('did not confirm');
+      expect(setConfig).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ configId: 'allow_all', value: 'on' }));
+    } finally { backend.dispose(); }
   });
 
   it('applies native mode and permission edits through their independent ACP methods', async () => {

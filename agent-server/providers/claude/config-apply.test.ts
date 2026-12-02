@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
 import type { OutgoingMessage } from '../types';
 import type { ModelInfo } from '@anthropic-ai/claude-agent-sdk';
 import { AGENT_INPUT_SOURCE, AGENT_REPLY_REQUIREMENT, createAgentInputMessage } from '@shared/agent-input';
@@ -56,6 +57,15 @@ async function warm() {
   await backend.gatherCapabilities!('/tmp', undefined, undefined, { model: 'old', effort: 'low', permissionMode: 'default' });
   await backend.query({ prompt: 'first', cwd: '/tmp' }, () => {});
 }
+
+it('applies the worker edit mode to the restored SDK query before reporting readiness', async () => {
+  await expect(backend.gatherCapabilities!('/tmp', undefined, undefined, { permissionMode: 'plan' },
+    undefined, undefined, { sessionId: 'view', provider: 'claude', updatedAt: 0, lastSdkSessionId: 'saved' },
+    undefined, AUTOPILOT_WORKER_ROLE)).resolves.toMatchObject({ authRequired: false, currentPermissionMode: 'acceptEdits' });
+  expect(sessions[0].options).toMatchObject({ permissionMode: 'acceptEdits', resume: 'saved' });
+  expect(sessions[0].setPermissionMode).toHaveBeenCalledExactlyOnceWith('acceptEdits');
+  expect(modelInputs).toEqual([]);
+});
 
 it('confirms direct controls without timeline or execution side effects, including same-value no-op', async () => {
   await warm();

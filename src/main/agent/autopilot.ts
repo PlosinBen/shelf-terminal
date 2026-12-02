@@ -1,13 +1,15 @@
+import { assertAntigravityPlatformSupport } from '@shared/antigravity';
+import { ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
 import { workerView } from './worker-prefs';
 import type { WorktreePrefsDraft } from '@shared/worktree-agent-prefs';
 import path from 'node:path';
 import { app, ipcMain, type BrowserWindow } from 'electron';
-import { AUTOPILOT as A, developmentGrants, WORKTREE_STARTUP_MESSAGE, type TaskControl, type TaskWorker, type AutopilotSnapshot } from '@shared/autopilot';
+import { AUTOPILOT as A, AUTOPILOT_WORKER_ROLE, developmentGrants, WORKTREE_STARTUP_MESSAGE, type TaskControl, type TaskWorker, type AutopilotSnapshot } from '@shared/autopilot';
 import { sameAgentView, type DelegationView, type AgentViewRef, type WorktreeHandoff } from '@shared/agent-delegation';
 import { isWorktreeUnavailable, worktreeLabel } from '@shared/worktree';
 import { WORKTREE_MERGE, WorktreeMergeFailure } from '@shared/worktree-merge';
 import { buildWorktreeChildConfig, validateWorktreeAgent, type WorktreeStartupOptions } from '@shared/worktree-child-config';
-import type { Project } from '@shared/projects';
+import type { AgentViewConfig, Project } from '@shared/projects';
 import { getProjectsRepository } from '../projects/repository-provider';
 import { createConnector } from '../connector';
 import { addGitWorktree } from '../worktree/add';
@@ -201,7 +203,7 @@ export function createAutopilot(deps: Dependencies) {
     }
     return deps.service.status(caller, id)[0];
   }
-  async function create(caller: DelegationView, taskId: string | undefined, branch: string, content: string, notes: string[], active: () => boolean, draft: WorktreePrefsDraft = {}) {
+  async function create(caller: DelegationView, taskId: string | undefined, branch: string, content: string, notes: string[], active: () => boolean, draft: WorktreePrefsDraft = {}, provider?: string) {
     const check = () => {
       if (!active()) throw new Error('Parent channel closed');
       const parent = repo().get(caller.projectId);
@@ -211,7 +213,13 @@ export function createAutopilot(deps: Dependencies) {
       return parent;
     };
     const parent = check();
-    const startup: WorktreeStartupOptions = { startupAgentProvider: validateWorktreeAgent(caller.provider, import.meta.env.DEV), startupTerminal: false };
+    const target = provider === undefined
+      ? validateWorktreeAgent(caller.provider, import.meta.env.DEV)!
+      : validateWorktreeAgent(provider, false)!;
+    if (target === ANTIGRAVITY_PROVIDER) {
+      assertAntigravityPlatformSupport(parent.connection.type, process.platform, process.arch);
+    }
+    const startup: WorktreeStartupOptions = { startupAgentProvider: target, startupTerminal: false };
     const git = createConnector(parent.connection);
     setWorktreeLifecycle(parent.id, true);
     let worker: DelegationView;
@@ -225,7 +233,7 @@ export function createAutopilot(deps: Dependencies) {
         if (!listed.ok) throw new Error(listed.error);
         if (notes.some(p => !listed.notes.some(n => n.path === p))) throw new Error('Select notes in the parent working note directory');
       }
-      const snapshot = workerView(startup.startupAgentProvider!, check().agentViews[caller.agentViewId].prefs, draft);
+      const snapshot: AgentViewConfig = { ...workerView(target, undefined, draft), role: AUTOPILOT_WORKER_ROLE };
       const added = await addGitWorktree({ connection: parent.connection, cwd: parent.cwd, branch, newBranch: true, startup }, check);
       if (!added.ok || !added.path) throw new Error(added.error ?? 'Worktree creation failed');
       createdPath = added.path;

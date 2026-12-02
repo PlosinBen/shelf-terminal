@@ -1,3 +1,4 @@
+import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
 import { SKILL_PLUGIN } from '@shared/skill-commands';
 import * as fs from 'node:fs';
 import { SKILL_COMMAND_ERROR as SCE, SkillCommandFailure } from '@shared/skill-invocation';
@@ -873,12 +874,14 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
       appId,
       restoreContext,
       worktreePrefs,
+      role,
     ): Promise<ProviderCapabilities> {
       displayCwd = _cwd;
       if (appId) lastAppId = appId;
       if (intent?.model) currentModel = intent.model;
       if (intent?.effort) currentEffort = intent.effort;
-      explicitPrefs = { ...intent };
+      const workerPrefs = role === AUTOPILOT_WORKER_ROLE ? { nativePermission: ':workspace', nativeApproval: 'never' } : undefined;
+      explicitPrefs = { ...intent, ...workerPrefs };
       const baseEnv = codexEnv(appId);
       const sdkHome = codexHome(appId);
       if (sdkHome) baseEnv.HOME = sdkHome;
@@ -896,7 +899,13 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
           authMethod: CODEX_AUTH_METHOD,
         };
       }
-      if (nativeReady) return buildCapabilities();
+      if (nativeReady) {
+        if (workerPrefs) {
+          await nativeControls.apply(client, CONFIG_EDIT_KEYS.NATIVE_PERMISSION, workerPrefs.nativePermission);
+          await nativeControls.apply(client, CONFIG_EDIT_KEYS.NATIVE_APPROVAL, workerPrefs.nativeApproval);
+        }
+        return buildCapabilities();
+      }
       const catalogAccess = codexCatalogAccess(
         appServerCatalogScope === catalogScope(baseEnv) ? cache : undefined,
         baseEnv,

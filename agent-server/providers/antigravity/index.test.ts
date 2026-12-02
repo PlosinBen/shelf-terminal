@@ -6,6 +6,7 @@ import { createAntigravityBackend } from './index';
 import { createMockAcpAgent, type MockAgentScript } from '../acp/mock-agent';
 import { createAgentInputMessage, AGENT_INPUT_SOURCE, AGENT_REPLY_REQUIREMENT } from '@shared/agent-input';
 import { SKILL_INVOCATION } from '@shared/skill-invocation';
+import { AUTOPILOT_WORKER_ROLE, type AutopilotWorkerRole } from '@shared/autopilot';
 import { ANTIGRAVITY } from '@shared/antigravity';
 import { ConfigControlRejectedError } from '@shared/agent-config-control';
 import type { ModelCacheClient, OutgoingMessage } from '../types';
@@ -36,8 +37,8 @@ function fixture(script: MockAgentScript = {}, timeoutMs = 1000, child?: ChildPr
   const messages: OutgoingMessage[] = [];
   const send = (m: OutgoingMessage) => messages.push(m);
   backend.bindSessionSend!(send);
-  const caps = (intent?: AgentPrefs, appId = 'test-app', restoreId?: string, cache?: ModelCacheClient) => backend.gatherCapabilities!('/', undefined, undefined, intent, cache, appId,
-    restoreId ? { sessionId: 'shelf-tab', provider: 'antigravity', updatedAt: 0, lastSdkSessionId: restoreId } : undefined);
+  const caps = (intent?: AgentPrefs, appId = 'test-app', restoreId?: string, cache?: ModelCacheClient, role?: AutopilotWorkerRole) => backend.gatherCapabilities!('/', undefined, undefined, intent, cache, appId,
+    restoreId ? { sessionId: 'shelf-tab', provider: 'antigravity', updatedAt: 0, lastSdkSessionId: restoreId } : undefined, undefined, role);
   return { backend, messages, send, caps, auth, start, prompt, root };
 }
 async function login(f: ReturnType<typeof fixture>) {
@@ -51,6 +52,31 @@ function input(source: typeof AGENT_INPUT_SOURCE[keyof typeof AGENT_INPUT_SOURCE
   return { cwd: '/', appId: 'test-app', prompt: 'hello', inputMessage: built.message };
 }
 describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () => {
+  it.each(['new', 'resume', 'unconfirmed', 'unsupported'] as const)('requires authenticated Auto mode confirmation before worker readiness (%s)', async scenario => {
+    const setMode = vi.fn();
+    const f = fixture({
+      sessionId: 'saved',
+      modes: { currentModeId: 'ask', availableModes: [{ id: 'ask', name: 'Ask' }, ...(scenario === 'unsupported' ? [] : [{ id: 'auto', name: 'Auto' }])] },
+      agentCapabilities: { sessionCapabilities: { resume: {} } },
+      onSetMode: setMode,
+      updatesOnSetMode: scenario === 'unconfirmed' ? [] : [{ sessionUpdate: 'current_mode_update', currentModeId: 'auto' }],
+    }, scenario === 'unconfirmed' ? 150 : 1000);
+    const caps = () => f.caps({ nativeMode: 'plan' }, 'test-app', scenario === 'resume' ? 'saved' : undefined, undefined, AUTOPILOT_WORKER_ROLE);
+    await expect(caps()).resolves.toMatchObject({ authRequired: true });
+    expect(setMode).not.toHaveBeenCalled();
+    await login(f);
+    if (scenario === 'unsupported') {
+      await expect(caps()).rejects.toThrow('Antigravity did not advertise ACP Auto mode for this worker');
+      expect(setMode).not.toHaveBeenCalled();
+      expect(f.prompt).not.toHaveBeenCalled();
+      return;
+    }
+    if (scenario === 'unconfirmed') await expect(caps()).rejects.toThrow('native mode confirmation');
+    else await expect(caps()).resolves.toMatchObject({ permissionControl: { mode: { currentValue: 'auto' } } });
+    expect(setMode).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ modeId: 'auto' }));
+    expect(f.prompt).not.toHaveBeenCalled();
+  });
+
   it('reads only unexpired capabilities published by the selected authenticated session and model', async () => {
     let now = 0;
     const store = createModelCache({ ttlMs: 10, now: () => now });

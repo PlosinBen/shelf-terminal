@@ -10,6 +10,7 @@ import type {
 export type ProjectId = string;
 
 export interface AgentViewConfig {
+  readonly role?: import('./autopilot').AutopilotWorkerRole;
   readonly provider: string;
   readonly name?: string;
   readonly prefs: Readonly<AgentPrefs>;

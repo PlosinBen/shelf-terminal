@@ -1,7 +1,7 @@
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk';
-import { CODEX_PROVIDER } from '../src/shared/agent-providers';
+import { ANTIGRAVITY_PROVIDER, CODEX_PROVIDER, FAKE_PROVIDER, visibleAgentProviderEntries } from '../src/shared/agent-providers';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -24,7 +24,7 @@ const cases = [
   { name: 'shelf_list_autopilots', op: 'autopilot.list', args: {} },
   { name: 'shelf_list_worktree_agents', op: 'autopilot.candidates', args: { taskId: 'task' } },
   { name: 'shelf_attach_worktree', op: 'autopilot.attach', args: { taskId: 'task', projectId: 'child', agentViewId: 'worker', content: 'do A' } },
-  { name: 'shelf_create_task_worktree', op: 'autopilot.create', args: { taskId: 'task', branch: 'feature/B', content: 'do B', notes: ['b.md'] } },
+  { name: 'shelf_create_task_worktree', op: 'autopilot.create', args: { taskId: 'task', branch: 'feature/B', content: 'do B', provider: ANTIGRAVITY_PROVIDER, notes: ['b.md'] } },
   { name: 'shelf_merge_task_worktree', op: 'autopilot.merge', args: { taskId: 'task', delegationId: 'child' } },
   { name: 'shelf_close_task_worktree', op: 'autopilot.close', args: { taskId: 'task', delegationId: 'child' } },
   { name: 'shelf_select_agent', op: 'agent_delegation.select', args: {} },
@@ -141,6 +141,18 @@ describe('Shelf tool contracts across Claude SDK and HTTP MCP', () => {
       });
     });
   }
+
+  it('publishes exactly the public providers as an optional automatic worker selection', async () => {
+    const { tools } = await client.listTools();
+    const schema = tools.find(tool => tool.name === 'shelf_create_task_worktree')!.inputSchema;
+    expect(schema.properties?.provider).toMatchObject({ enum: visibleAgentProviderEntries(false).map(([id]) => id) });
+    expect(schema.required).not.toContain('provider');
+    for (const provider of [FAKE_PROVIDER, 'unknown-provider']) {
+      await expect(client.callTool({ name: 'shelf_create_task_worktree', arguments: { branch: 'test', content: 'test', provider } }))
+        .resolves.toMatchObject({ isError: true });
+    }
+    expect(callMainMock).not.toHaveBeenCalled();
+  });
 
   it('rejects invalid arguments before HTTP dispatch to main', async () => {
     const result = await client.callTool({ name: 'get_app_skill', arguments: { name: 42 } });

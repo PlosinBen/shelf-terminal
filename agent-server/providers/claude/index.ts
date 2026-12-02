@@ -1,3 +1,4 @@
+import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
 import { SKILL_PLUGIN } from '@shared/skill-commands';
 import { EXECUTION_STATE as ES } from '@shared/agent-execution';
 import { resolveInvocationSkillPath } from '../skill-invocation';
@@ -1297,8 +1298,11 @@ export function createClaudeBackend(): ServerBackend {
       appId?: string,
       restoreContext?: import('../../context-store').PersistedContext,
       worktreePrefs?: import('@shared/worktree-agent-prefs').WorktreePrefs,
+      role?: import('@shared/autopilot').AutopilotWorkerRole,
     ): Promise<ProviderCapabilities> {
-      if (worktreePrefs?.model || worktreePrefs?.effort) {
+      const worker = role === AUTOPILOT_WORKER_ROLE;
+      if (worker) intent = { ...intent, permissionMode: 'acceptEdits' };
+      if (worker || worktreePrefs?.model || worktreePrefs?.effort) {
         const auth = await probeClaudeCliAuth(CLAUDE_BINARY_PATH);
         if (auth.outcome === CLAUDE_CLI_AUTH_OUTCOME.UNAUTHENTICATED) {
           return { ...buildCapabilities(customModels), authRequired: true };
@@ -1317,6 +1321,7 @@ export function createClaudeBackend(): ServerBackend {
           }
           if (outcome !== 'authed') throw new Error('Claude authentication could not be confirmed');
           const init = await active.query.initializationResult();
+          if (worker) await active.query.setPermissionMode('acceptEdits');
           if (intent?.model) await active.query.setModel(intent.model);
           const applied = await readAppliedPrefs(active.query);
           const requested = init.models.find(model => model.value === intent?.model);

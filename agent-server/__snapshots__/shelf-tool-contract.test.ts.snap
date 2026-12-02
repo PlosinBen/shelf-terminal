@@ -169,6 +169,16 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
           },
           "type": "array",
         },
+        "provider": {
+          "description": "Worker provider. Omit to use the parent provider.",
+          "enum": [
+            "claude",
+            "copilot",
+            "codex",
+            "antigravity",
+          ],
+          "type": "string",
+        },
         "taskId": {
           "description": "Active task owned by this parent. Omit to create a task with its first worker.",
           "minLength": 1,
@@ -841,6 +851,16 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
             "type": "string",
           },
           "type": "array",
+        },
+        "provider": {
+          "description": "Worker provider. Omit to use the parent provider.",
+          "enum": [
+            "claude",
+            "copilot",
+            "codex",
+            "antigravity",
+          ],
+          "type": "string",
         },
         "taskId": {
           "description": "Active task owned by this parent. Omit to create a task with its first worker.",

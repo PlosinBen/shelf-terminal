@@ -1,3 +1,4 @@
+import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -41,6 +42,7 @@ const authMethod = {
   kind: 'oauth',
   instructions: [{ label: 'Antigravity requires local macOS on Apple Silicon or Intel. Use your personal Google account. The official CLI may reuse its saved sign-in or open your browser. Confirm the account and plan before sending a prompt.' }],
 };
+const WORKER_MODE = 'auto';
 const CLEAR_COMMAND = { name: 'clear', description: 'Start a fresh conversation and keep this View’s history' };
 
 /** Interactive personal OAuth adapter. Credentials remain owned by the CLI. */
@@ -64,6 +66,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
   let sessionSend: SendFn | undefined;
   let turnSend: SendFn | null = null;
   let intent: AgentPrefs = {};
+  let requiredWorkerMode: typeof WORKER_MODE | undefined;
   let epoch = 0;
   let sessionEpoch = 0;
   let lastSessionId: string | undefined;
@@ -306,7 +309,11 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
       const values = key === 'model' ? caps.models.map(option => option.value)
         : key === 'effort' ? caps.effortLevels.map(option => option.value)
         : key === 'nativeMode' ? sessionState.modes?.availableModes.map(mode => mode.id) ?? [] : [];
-      if (!values.includes(value)) throw new AgentInitializationError(`Antigravity does not support saved preference ${key}=${value}. Select an advertised value or reconnect to remove this saved preference before sending a prompt.`, savedPrefRecovery(key as ConfigEditKey, value));
+      if (values.includes(value)) continue;
+      if (key === 'nativeMode' && value === requiredWorkerMode) {
+        throw new Error('Antigravity did not advertise ACP Auto mode for this worker. Check whether the account and platform support Auto mode.');
+      }
+      throw new AgentInitializationError(`Antigravity does not support saved preference ${key}=${value}. Select an advertised value or reconnect to remove this saved preference before sending a prompt.`, savedPrefRecovery(key as ConfigEditKey, value));
     }
   }
   async function reconcilePreferences(current: AcpConnection, active: AcpSession, prefs: AgentPrefs, configuring = false) {
@@ -392,11 +399,14 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
           : ANTIGRAVITY_WORKTREE_PREFS_UNAVAILABLE),
       };
     },
-    async gatherCapabilities(cwd, _id, _models, savedIntent, cache, appId, restoreContext) {
+    async gatherCapabilities(cwd, _id, _models, savedIntent, cache, appId, restoreContext, _worktreePrefs, role) {
       modelCache = cache;
       const current = await connect(cwd, appId);
       assertCurrent(current);
-      if (savedIntent !== undefined) intent = { ...savedIntent };
+      requiredWorkerMode = role === AUTOPILOT_WORKER_ROLE ? WORKER_MODE : undefined;
+      if (savedIntent !== undefined || requiredWorkerMode) {
+        intent = { ...savedIntent, ...(requiredWorkerMode ? { nativeMode: requiredWorkerMode } : {}) };
+      }
       // Persist only the user's choice, not credentials. authenticate selects the
       // same method on a new process; the official CLI may reuse its keyring.
       try { await reusePersonalChoice(current); } catch (error) { if (conn && conn !== current) throw error; return capabilities(); }

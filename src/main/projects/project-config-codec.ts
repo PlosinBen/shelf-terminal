@@ -3,6 +3,7 @@ import type { AgentPrefs, Connection, QuickCommand, TabTemplate } from '@shared/
 import type { Project } from '@shared/projects';
 import { CODEX_PROVIDER, isAgentProvider, providerLabel } from '@shared/agent-providers';
 import { createHash } from 'node:crypto';
+import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
 import type { AgentViewConfig } from '@shared/projects';
 import { WORKTREE_PREF_KEYS, readWorktreePrefsDraft } from '@shared/worktree-agent-prefs';
 
@@ -319,7 +320,7 @@ function normalizeProject(value: unknown, index: number, shape: ProjectShape): P
       }
       const name = entry.name === undefined ? undefined : requireString(entry, 'name', `${context}.agentViews.${sessionId}`);
       if (name !== undefined && !name.trim()) throw new SchemaIssue(context, 'empty Agent View name');
-      agentViews[sessionId] = { provider, prefs, ...(name !== undefined ? { name } : {}), ...(sources?.length ? { appPreferenceKeys: sources } : {}), ...(typeof entry.workerFallback === "string" ? { workerFallback: entry.workerFallback } : {}), ...(pending ? {
+      agentViews[sessionId] = { provider, prefs, ...(entry.role === AUTOPILOT_WORKER_ROLE ? { role: AUTOPILOT_WORKER_ROLE } : {}), ...(name !== undefined ? { name } : {}), ...(sources?.length ? { appPreferenceKeys: sources } : {}), ...(typeof entry.workerFallback === "string" ? { workerFallback: entry.workerFallback } : {}), ...(pending ? {
         pendingWorktreePrefs: { ...(pending.model ? { model: pending.model } : {}), ...(pending.effort ? { effort: pending.effort } : {}) },
       } : {}) };
     }

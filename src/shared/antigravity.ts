@@ -38,6 +38,12 @@ export function antigravityArtifact(platform: string, arch: string): Antigravity
   if (platform === 'darwin' && (arch === 'arm64' || arch === 'x64')) return macArtifacts[arch];
 }
 
+export function assertAntigravityPlatformSupport(connector: string, platform: string, arch: string): AntigravityArtifact {
+  const artifact = antigravityArtifact(platform, arch);
+  if (connector !== 'local' || !artifact) throw new Error(ANTIGRAVITY.platformError);
+  return artifact;
+}
+
 export function acceptsAntigravityPromptSource(source: AgentInputSource | undefined): boolean {
   return source?.kind === AGENT_INPUT_SOURCE.AGENT_VIEW
     || source?.kind === AGENT_INPUT_SOURCE.AGENT

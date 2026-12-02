@@ -1,5 +1,6 @@
 import { BOARD_OP } from '@shared/agent-message-board';
-import { ANTIGRAVITY, antigravityArtifact } from '@shared/antigravity';
+import type { AutopilotWorkerRole } from '@shared/autopilot';
+import { ANTIGRAVITY, assertAntigravityPlatformSupport } from '@shared/antigravity';
 import { antigravityRoot } from '../../../agent-server/providers/antigravity/runtime';
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
 import { readAgentExecution } from '@shared/agent-execution';
@@ -171,7 +172,7 @@ export function createRemoteBackend(
     hostStopped?: () => void;
   },
   initializationSource?: {
-    read(): { intent?: AgentPrefs; customModels?: ProviderModel[]; worktreePrefs?: WorktreePrefs; appPreferenceKeys?: readonly WorktreePrefKey[] };
+    read(): { role?: AutopilotWorkerRole; intent?: AgentPrefs; customModels?: ProviderModel[]; worktreePrefs?: WorktreePrefs; appPreferenceKeys?: readonly WorktreePrefKey[] };
     confirmWorktreePrefs?(prefs: WorktreePrefs, applied?: WorktreePrefs, fallback?: string): Promise<void>;
     onFailure(error: unknown): void;
     onReady?(): void;
@@ -336,7 +337,7 @@ export function createRemoteBackend(
       });
       if (reportPhase) onPhase?.('checking-auth');
       proc.sendLine({ type: 'get_capabilities', provider, cwd, sessionId, customModels, intent, requestId,
-        appId: getAppInstanceId(), worktreePrefs: applied });
+        appId: getAppInstanceId(), role: latest?.role, worktreePrefs: applied });
     });
     const promise = initialize().then(async caps => {
       if (needsLogin) caps.authRequired = true;
@@ -356,7 +357,7 @@ export function createRemoteBackend(
           caps.confirmedPrefs = applied;
         }
         if (remoteProc !== proc || initializationEpoch !== epoch) throw new Error('Agent initialization superseded by session replacement');
-        if (latest?.worktreePrefs) proc.sendLine({ type: WORKTREE_PREFS_RPC.ACCEPT, requestId });
+        if (latest?.worktreePrefs || latest?.role) proc.sendLine({ type: WORKTREE_PREFS_RPC.ACCEPT, requestId });
         initializedProc = proc;
       }
       return caps;
@@ -1005,8 +1006,7 @@ export function spawnLocalNode(nodeBin: string, args: string[], cwd: string, pro
 
 async function deployAgentServer(connection: Connection, provider: AgentProvider): Promise<DeployResult> {
   if (provider === ANTIGRAVITY_PROVIDER) {
-    const artifact = antigravityArtifact(process.platform, process.arch);
-    if (connection.type !== 'local' || !artifact) throw new Error(ANTIGRAVITY.platformError);
+    const artifact = assertAntigravityPlatformSupport(connection.type, process.platform, process.arch);
     if (process.env.SHELF_TEST_MODE !== '1') await ensureAntigravityCached(antigravityRoot(getAppInstanceId()), artifact);
   }
   // local: run on Electron's embedded Node (see localNodeExec) — no system-node

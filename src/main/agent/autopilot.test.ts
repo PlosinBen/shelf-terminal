@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { AUTOPILOT, developmentGrants, type TaskControl } from '@shared/autopilot';
+import { AUTOPILOT, AUTOPILOT_WORKER_ROLE, developmentGrants, type TaskControl } from '@shared/autopilot';
 import { ANTIGRAVITY_PROVIDER, CLAUDE_PROVIDER } from '@shared/agent-providers';
 import { type DelegationView } from '@shared/agent-delegation';
 import { createDelegationService } from './delegation';
@@ -245,6 +245,42 @@ it('does not persist an empty task when the first checkout cannot migrate its no
     .rejects.toThrow(/Created new at \/base-new, but did not assign it.*note copy failed/);
   expect(runtime.list(parent).tasks).toEqual([]);
   expect(setup().runtime.list(parent).tasks).toEqual([]);
+  expect(deliver).not.toHaveBeenCalled();
+});
+
+const workerPreferenceCases = [undefined, CLAUDE_PROVIDER, ANTIGRAVITY_PROVIDER].flatMap(provider =>
+  ['initial', 'changed'].map(source => ({ provider, source })));
+it.each(workerPreferenceCases)('prepares an isolated worker snapshot for provider $provider ($source prefs)', async ({ provider, source }) => {
+  const target = { ...worker, provider: provider ?? CLAUDE_PROVIDER };
+  const { runtime } = setup(() => [parent, target]);
+  mocks.get.mockImplementation(id => id === project.id ? {
+    ...project, connection: { type: 'local' }, autopilotCreateWorktrees: true,
+    agentViews: {
+      parent: { provider: CLAUDE_PROVIDER, prefs: { model: `parent-${source}`, effort: source === 'initial' ? 'low' : 'high', permissionMode: source === 'initial' ? 'plan' : 'default' } },
+      other: { provider: target.provider, prefs: { model: `other-${source}`, effort: source === 'initial' ? 'max' : 'low', nativeMode: source === 'initial' ? 'plan' : 'ask' } },
+    },
+  } : { ...child, agentViews: { worker: { provider: target.provider } } });
+  mocks.addGit.mockResolvedValue({ ok: true, path: child.cwd, baseBranch: 'main' });
+  mocks.add.mockResolvedValue({ ...child, agentViews: { worker: { provider: target.provider } } });
+  if (provider === ANTIGRAVITY_PROVIDER && process.platform !== 'darwin') return;
+  await runtime.create(parent, undefined, 'first', 'Read B', [], () => true, { model: 'dispatch-model' }, provider);
+  expect(mocks.add).toHaveBeenCalledWith(expect.objectContaining({
+    defaultTabs: [expect.objectContaining({ provider: target.provider })],
+  }), { provider: target.provider, role: AUTOPILOT_WORKER_ROLE, prefs: {}, pendingWorktreePrefs: { model: 'dispatch-model' } });
+});
+
+it.each([
+  ['unknown-provider', 'Invalid worktree agent provider'],
+  [ANTIGRAVITY_PROVIDER, 'requires local macOS'],
+])('rejects %s before mutating Git or the project repository', async (provider, reason) => {
+  const { runtime, deliver } = setup();
+  mocks.get.mockReturnValue({
+    ...project, connection: { type: 'ssh' }, autopilotCreateWorktrees: true,
+  });
+  await expect(runtime.create(parent, undefined, 'first', 'Read B', [], () => true, {}, provider)).rejects.toThrow(reason);
+  expect(mocks.lifecycle).not.toHaveBeenCalled();
+  expect(mocks.addGit).not.toHaveBeenCalled();
+  expect(mocks.add).not.toHaveBeenCalled();
   expect(deliver).not.toHaveBeenCalled();
 });
 

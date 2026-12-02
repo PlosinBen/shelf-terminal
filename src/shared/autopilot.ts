@@ -1,5 +1,9 @@
 import { AUTOPILOT_IPC, type AgentViewRef } from './agent-delegation';
 import { z } from 'zod';
+import { visibleAgentProviderEntries } from './agent-providers';
+
+export const AUTOPILOT_WORKER_ROLE = 'autopilot-worker';
+export type AutopilotWorkerRole = typeof AUTOPILOT_WORKER_ROLE;
 
 export const AUTOPILOT = {
   OP: {
@@ -45,7 +49,9 @@ export const taskToolArgs = {
   LIST: z.object({}),
   CANDIDATES: z.object({ taskId: text.optional() }),
   ATTACH: z.object({ taskId: text.optional(), projectId: text, agentViewId: text, content: text }),
-  CREATE: z.object({ taskId: text.optional().describe('Active task owned by this parent. Omit to create a task with its first worker.'), branch: text, content: text, model: text.max(512).optional(), effort: text.max(512).optional(), notes: z.array(text).optional() }),
+  CREATE: z.object({ taskId: text.optional().describe('Active task owned by this parent. Omit to create a task with its first worker.'), branch: text, content: text,
+    provider: z.enum(visibleAgentProviderEntries(false).map(([id]) => id)).optional().describe('Worker provider. Omit to use the parent provider.'),
+    model: text.max(512).optional(), effort: text.max(512).optional(), notes: z.array(text).optional() }),
   MERGE: z.object({ taskId: text, delegationId: text }),
   CLOSE: z.object({ taskId: text, delegationId: text }),
 };

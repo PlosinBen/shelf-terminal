@@ -1,5 +1,6 @@
 // SHELF_TEST_MODE only: real adapter and ACP SDK, no CLI or account access.
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -76,7 +77,7 @@ export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcp
   ];
   const restoreDefaults = () => {
     model = 'fixture-default'; effort = 'low'; mode = 'ask';
-    return { configOptions: options(), modes: { currentModeId: mode, availableModes: [{ id: 'ask', name: 'Ask' }, { id: 'plan', name: 'Plan' }, { id: 'execute', name: 'Execute' }] } };
+    return { configOptions: options(), modes: { currentModeId: mode, availableModes: [{ id: 'ask', name: 'Ask' }, { id: 'plan', name: 'Plan' }, { id: 'execute', name: 'Execute' }, { id: 'auto', name: 'Auto' }] } };
   };
   const mock = agent({ name: 'shelf-antigravity-fixture' })
     .onRequest('initialize', ({ params }) => ({ protocolVersion: params.protocolVersion,
@@ -191,6 +192,11 @@ export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcp
         let response = `Antigravity protocol fixture reply ${promptCount} (${model}/${effort}/${mode})`;
         if (sessionCount > 1) response += ` [${sessionId}]`;
         if (delegated && text.endsWith('Report fixture work')) {
+          if (mode !== 'auto') throw new Error('Fixture worker received work before ACP Auto mode confirmation');
+          const artifact = path.join(sessionCwd, 'worker-fixture.txt');
+          fs.writeFileSync(artifact, 'autopilot worker\n');
+          execFileSync(process.execPath, ['-e', "if (require('node:fs').readFileSync(process.argv[1], 'utf8') !== 'autopilot worker\\n') process.exit(1)", artifact],
+            { cwd: sessionCwd, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
           const [, delegationId, workId] = delegated;
           const result = await callShelfTool(DELEGATION.TOOL.RESULT, { delegationId, workId, content: response });
           if (result.isError) throw new Error(JSON.stringify(result.content));

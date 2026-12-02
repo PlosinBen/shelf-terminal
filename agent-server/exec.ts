@@ -54,6 +54,8 @@ import { ACCOUNT_QUOTA_WIRE, type AccountQuotaEnvelope } from '@shared/account-q
 import { sampleMemoryUsage, scheduleInitialMemoryReport } from './memory-report';
 
 // Reuse the shared registry-derived union — no separate list to keep in sync.
+import { AUTOPILOT_WORKER_ROLE, type AutopilotWorkerRole } from '@shared/autopilot';
+
 type Provider = AgentProvider;
 
 interface IncomingMessage extends AccountQuotaEnvelope {
@@ -120,6 +122,7 @@ interface IncomingMessage extends AccountQuotaEnvelope {
    */
   intent?: AgentPrefs;
   worktreePrefs?: WorktreePrefs;
+  role?: AutopilotWorkerRole;
 }
 
 // Session id assigned by the dispatcher at spawn (`--sid=<sid>`); undefined when
@@ -692,7 +695,7 @@ rl.on('line', (line) => {
           ensureSkillsProjected(backend, msg.appId);
           const restoreContext = loadRestoreContextFor(provider, msg.sessionId);
           const contextSend = wrapSendForContext(provider, msg.sessionId, accountOutput(provider, msg.accountGeneration, send));
-          if (msg.worktreePrefs && msg.requestId) {
+          if ((msg.worktreePrefs || msg.role === AUTOPILOT_WORKER_ROLE) && msg.requestId) {
             const deferred: OutgoingMessage[] = [];
             let accepted = false;
             backend.bindSessionSend?.(event => {
@@ -715,6 +718,7 @@ rl.on('line', (line) => {
             msg.appId,
             restoreContext,
             msg.worktreePrefs,
+            msg.role,
           );
           activeBackend = backend;
           account.signedIn = !!caps && !caps.authRequired;

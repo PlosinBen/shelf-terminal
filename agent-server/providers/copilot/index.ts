@@ -1,3 +1,4 @@
+import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
 import { assertCopilotSkillInput, readCopilotSkillCatalog, snapshotCopilotSkills, loadedCopilotSkills, verifiedCopilotSkillName, resolveCopilotSkillCommand, type CopilotNativeSkill, type CopilotSkillSnapshot } from './skill-invocation';
 import { resolveSkillsPluginRoot } from '../shared';
 import { normalizeCopilotCommandOutput } from './command-output';
@@ -1091,6 +1092,8 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
       _cache?: unknown,
       appId?: string,
       restoreContext?: import('../../context-store').PersistedContext,
+      _worktreePrefs?: import('@shared/worktree-agent-prefs').WorktreePrefs,
+      role?: import('@shared/autopilot').AutopilotWorkerRole,
     ): Promise<ProviderCapabilities> {
       // appId now rides caps → the CLI spawn below already gets the per-app
       // COPILOT_HOME (config-home isolation), and login (which follows caps) can
@@ -1121,7 +1124,7 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
         }
         hydrateCurrentSelections();
         const isInitialPerfApply = pendingInitialPerfSessionId === s.sessionId;
-        await reconcileSavedIntent(intent, isInitialPerfApply);
+        await reconcileSavedIntent(role === AUTOPILOT_WORKER_ROLE ? { ...intent, nativePermission: 'on' } : intent, isInitialPerfApply);
         if (isInitialPerfApply && pendingInitialPerfSessionId === s.sessionId) {
           pendingInitialPerfSessionId = null;
         }

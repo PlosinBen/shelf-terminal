@@ -1,3 +1,4 @@
+import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
 import * as fs from 'node:fs';
 import { skillPayloadDigest } from '@shared/skill-payload';
 import { SKILL_INVOCATION, SKILL_COMMAND_ERROR } from '@shared/skill-invocation';
@@ -1177,6 +1178,20 @@ describe('Codex official app-server backend lifecycle', () => {
     });
     release();
     await running;
+  });
+
+  it('confirms the workspace profile and never-ask policy on worker recovery', async () => {
+    const app = new FakeAppServer();
+    const backend = createCodexBackend({ createAppServer: () => app });
+    const caps = await backend.gatherCapabilities!('/repo', undefined, undefined,
+      { nativeApproval: 'on-request', nativePermission: ':read-only' }, undefined, 'app-1',
+      { sessionId: 'view', provider: 'codex', updatedAt: 0, lastSdkSessionId: 'thread-1' },
+      undefined, AUTOPILOT_WORKER_ROLE);
+    expect(caps.permissionControl).toMatchObject({ permission: { currentValue: ':workspace' }, approval: { currentValue: 'never' } });
+    expect(app.calls).toContainEqual(expect.objectContaining({
+      method: 'thread/resume', params: expect.objectContaining({ permissions: ':workspace', approvalPolicy: 'never' }),
+    }));
+    backend.dispose();
   });
 
   it('reports app-server model/list capabilities and uses native effort and independent permission intent', async () => {

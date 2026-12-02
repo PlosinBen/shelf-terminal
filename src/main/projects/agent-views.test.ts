@@ -2,9 +2,10 @@ import { expect, it, vi } from 'vitest';
 import { createMainProjectsRepository } from './projects-repository';
 import { PROJECT_MUTATION as M } from '@shared/project-mutations';
 import { formatProjectsDocument, loadProjectsDocument } from './project-config-codec';
+import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
 import { applyProjectMutation } from './project-mutation';
 
-it('persists pending Create intent separately and rejects late confirmation after recovery edits it', async () => {
+it('persists the worker role and pending Create intent across recovery', async () => {
   let id = 0;
   const result = createMainProjectsRepository({ load: () => ({ ok: true, value: [] }), save: async () => ({ ok: true }) },
     () => `p${++id}`, { cleanup: async () => {} });
@@ -15,7 +16,7 @@ it('persists pending Create intent separately and rejects late confirmation afte
   const pendingWorktreePrefs = { model: 'selected-model', effort: 'high' };
   const child = await repo.add({ ...base, cwd: '/child', parentProjectId: parent.id, worktreeAgentSnapshotId: 'token',
     defaultTabs: [{ kind: 'agent', provider: 'codex', name: 'Codex' }] },
-  { provider: 'codex', prefs: { nativeApproval: 'never' }, pendingWorktreePrefs, appPreferenceKeys: ['model'] });
+  { provider: 'codex', role: AUTOPILOT_WORKER_ROLE, prefs: {}, pendingWorktreePrefs, appPreferenceKeys: ['model'] });
   const sessionId = Object.keys(child.agentViews)[0];
   const snapshot = formatProjectsDocument(repo.getAll());
   expect(snapshot.ok).toBe(true);
@@ -29,7 +30,7 @@ it('persists pending Create intent separately and rejects late confirmation afte
   await repo.mutate(child.id, { kind: M.CLEAR_AGENT_PREF, sessionId, key: 'model', savedValue: pendingWorktreePrefs.model });
   await expect(confirm(pendingWorktreePrefs)).rejects.toThrow('changed during initialization');
   await confirm({ effort: 'high' });
-  expect(repo.get(child.id)?.agentViews[sessionId]).toEqual({ provider: 'codex', name: 'Codex', prefs: { effort: 'high', nativeApproval: 'never' } });
+  expect(repo.get(child.id)?.agentViews[sessionId]).toEqual({ provider: 'codex', role: AUTOPILOT_WORKER_ROLE, name: 'Codex', prefs: { effort: 'high' } });
 });
 
 it('creates a fresh worktree Agent with a same-provider preference snapshot', async () => {
