@@ -132,7 +132,7 @@ function createProject(id: ProjectId, input: ProjectCreateInput, parent?: Projec
     if (!snapshot || !parent || parent.parentProjectId || targets.length !== 1 || targets[0][1].provider !== snapshot.provider) {
       throw new ProjectRepositoryError('add', WORKTREE_AGENT_SOURCE_INVALID);
     }
-    agents.agentViews[targets[0][0]] = snapshot;
+    agents.agentViews[targets[0][0]] = { ...snapshot, name: targets[0][1].name };
   } else if (input.worktreeAgentSourceSessionId !== undefined) {
     const sourceId = input.worktreeAgentSourceSessionId;
     const source = typeof sourceId === 'string' && parent && parent.id === input.parentProjectId
@@ -141,7 +141,7 @@ function createProject(id: ProjectId, input: ProjectCreateInput, parent?: Projec
     if (!source || targets.length !== 1 || targets[0][1].provider !== source.provider) {
       throw new ProjectRepositoryError('add', WORKTREE_AGENT_SOURCE_INVALID);
     }
-    agents.agentViews[targets[0][0]] = { provider: source.provider, prefs: { ...source.prefs } };
+    agents.agentViews[targets[0][0]] = { ...targets[0][1], prefs: { ...source.prefs } };
   }
 
   return detachedProject({

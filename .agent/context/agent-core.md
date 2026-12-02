@@ -42,7 +42,7 @@ related:
 
 ## agent-core#3 — Agent View 固定 Provider，對話以穩定 session 辨識  ·  [Decision]
 
-**Decision**: 同 Project 可有多個同 provider Agent View。每個 View 綁定固定 provider 與獨立 Shelf sessionId；runtime tabId 是一次掛載的身分。main 拒絕同一 session 同時掛載兩次，設定與 recovery 按 session 定位。新增臨時 View 使用 provider 預設；Save to Default 保留原 session 引用，重啟按 Default 還原。
+**Decision**: 同 Project 可有多個同 provider Agent View。每個 View 綁定固定 provider 與獨立 Shelf sessionId；runtime tabId 是一次掛載的身分。main 拒絕同一 session 同時掛載兩次，設定與 recovery 按 session 定位。main 在新建時保存自訂名稱或最小可用的 provider 名稱。名稱配置與 session 建立共用同一筆交易，避免並行新增取到同名。Save to Default 保留原 session 引用，重啟按 Default 還原。
 
 **Reason**: Provider 決定串接方式，不應決定對話數量。固定 session/provider 綁定避免不同對話或不相容的原生 context 串線；設定不能再以 provider 作為唯一歸屬。
 

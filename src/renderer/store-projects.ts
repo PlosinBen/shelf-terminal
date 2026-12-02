@@ -284,7 +284,7 @@ export function addTab(
   }
   nextTabCounter++;
   const defaultLabel = type === 'agent'
-    ? (provider ? providerLabel(provider) : 'Agent')
+    ? (sessionId ? project.agentViews[sessionId]?.name : undefined) ?? (provider ? providerLabel(provider) : 'Agent')
     : type === 'web' ? 'Web' : `Terminal ${project.tabs.length + 1}`;
   const tab: Tab = {
     id: `tab-${Date.now()}-${nextTabCounter}`,

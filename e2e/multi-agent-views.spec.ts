@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import { IPC } from '../src/shared/ipc-channels';
 import { FAKE_TEST_ENV } from '../agent-server/providers/fake/test-env';
 import { PROJECT_MUTATION } from '../src/shared/project-mutations';
+import type { Project } from '../src/shared/projects';
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 test.use({ nativePermissions: true });
@@ -36,6 +37,9 @@ async function reconnect(page: Page) {
   await expect(page.locator('.connect-prompt')).toBeVisible();
   await page.locator('.connect-prompt').click();
 }
+function namesBySession(project: Project) {
+  return Object.fromEntries(Object.entries(project.agentViews).map(([sessionId, view]) => [sessionId, view.name]));
+}
 async function configureA(page: Page) {
   await page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'fake-model' }).click();
   await page.locator('.agent-perm-option:visible', { hasText: 'fake-model-pro' }).click();
@@ -58,6 +62,46 @@ async function historyRows(page: Page) {
     } finally { db.close(); }
   });
 }
+
+test.describe('automatic Agent View names', () => {
+  test.use({ homeProjectDirectories: false, isolatedLocalHome: true });
+
+  test('uses the lowest available Copilot name and keeps saved names across reconnect', async ({ shelfApp: { page } }) => {
+    await setup(page);
+    const tabs = page.locator('.tab-bar .tab');
+    const names = tabs.locator('.tab-label');
+    const openCopilot = async (count: number) => {
+      await page.locator('.tab-add').click({ button: 'right' });
+      await page.locator('.context-menu-item', { hasText: 'Agent (Copilot)' }).click();
+      await expect(tabs).toHaveCount(count);
+    };
+    await tabs.first().dblclick();
+    const rename = tabs.first().locator('.tab-rename-input');
+    await rename.fill('Copilot 2');
+    await rename.press('Enter');
+    await openCopilot(2);
+    await openCopilot(3);
+    await openCopilot(4);
+    await expect(names).toHaveText(['Copilot 2', 'Copilot', 'Copilot 3', 'Copilot 4']);
+
+    await tabs.nth(2).locator('.tab-close').click();
+    const readProject = async () => (await page.evaluate(() => window.shelfApi.project.getAll()))[0];
+    await expect.poll(async () => Object.values((await readProject()).agentViews).map(view => view.name))
+      .toEqual(['Copilot', 'Copilot 4']);
+    await expect(names).toHaveText(['Copilot 2', 'Copilot', 'Copilot 4']);
+    await openCopilot(4);
+    await expect(names).toHaveText(['Copilot 2', 'Copilot', 'Copilot 4', 'Copilot 3']);
+    for (const index of [1, 2, 3]) await save(page, index);
+    const before = await readProject();
+    await reconnect(page);
+    await expect(names).toHaveText([before.defaultTabs[0].name, 'Copilot', 'Copilot 4', 'Copilot 3']);
+    for (const index of [1, 2, 3]) {
+      await tabs.nth(index).click();
+      await expect(page.locator('.agent-textarea:visible')).toBeEnabled();
+    }
+    expect(namesBySession(await readProject())).toEqual(namesBySession(before));
+  });
+});
 
 test('closing or disconnecting temporary Views collects only their history and metadata', async ({ shelfApp: { app, page } }) => {
   await setup(page);
@@ -279,6 +323,7 @@ test('saved same-provider Views restore after app restart', async ({ shelfApp: {
   await setup(page);
   await openAgentTab(page); await sendAgentPrompt(page, 'text:restart-alpha'); await save(page, 1);
   await openAgentTab(page); await sendAgentPrompt(page, 'text:restart-beta'); await save(page, 2);
+  await expect(page.locator('.tab-agent .tab-label')).toHaveText(['Claude', 'Claude 2']);
   await expect(page.locator('.agent-msg:visible').last()).toContainText('restart-beta');
   const before = (await page.evaluate(() => window.shelfApi.project.getAll()))[0];
   // Restore is independent of the existing five-second history-save throttle.
@@ -309,6 +354,8 @@ test('saved same-provider Views restore after app restart', async ({ shelfApp: {
     await next.locator('.sidebar-item').first().click();
     await next.locator('.connect-prompt').click();
     await expect(next.locator('.tab-bar .tab')).toHaveCount(3);
+    await expect(next.locator('.tab-agent .tab-label')).toHaveText(['Claude', 'Claude 2']);
+    expect(namesBySession((await next.evaluate(() => window.shelfApi.project.getAll()))[0])).toEqual(namesBySession(before));
     await next.locator('.tab-bar .tab').nth(1).click();
     await expect(next.locator('.agent-msg:visible', { hasText: 'restart-alpha' }).last()).toBeVisible();
     await next.locator('.tab-bar .tab').nth(2).click();
@@ -329,7 +376,7 @@ test('Project editor creates separate same-provider defaults and cancel allocate
   await panel.locator('.settings-close').click();
   expect(Object.keys((await page.evaluate(() => window.shelfApi.project.getAll()))[0].agentViews)).toEqual([]);
   panel = await openEditor();
-  for (const name of ['Implementer', 'Reviewer']) {
+  for (const name of ['', 'Claude 2', '']) {
     await panel.getByRole('button', { name: '+ Add Agent', exact: true }).click();
     const row = panel.locator('.default-tab-row').last();
     await row.locator('.default-tab-provider').selectOption('claude');
@@ -339,11 +386,11 @@ test('Project editor creates separate same-provider defaults and cancel allocate
   await expect(panel).not.toBeVisible();
   const saved = (await page.evaluate(() => window.shelfApi.project.getAll()))[0];
   const agents = saved.defaultTabs.filter(t => t.kind === 'agent');
-  expect(agents.map(t => t.name)).toEqual(['Implementer', 'Reviewer']);
-  expect(agents[0].sessionId).not.toBe(agents[1].sessionId);
+  expect(agents.map(t => t.name)).toEqual(['Claude', 'Claude 2', 'Claude 3']);
+  expect(new Set(agents.map(t => t.sessionId)).size).toBe(3);
   expect(Object.values(saved.agentViews).every(v => v.provider === 'claude' && Object.keys(v.prefs).length === 0)).toBe(true);
   await reconnect(page);
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(3);
+  await expect(page.locator('.tab-agent .tab-label')).toHaveText(['Claude', 'Claude 2', 'Claude 3']);
 });
 
 test('Project deletion clears history of a closed Default View and a live temporary View', async ({ shelfApp: { page } }) => {

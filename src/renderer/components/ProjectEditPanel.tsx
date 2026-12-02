@@ -145,8 +145,9 @@ export function ProjectEditPanel() {
       fields.current?.querySelector<HTMLInputElement>('input[aria-invalid="true"]')?.focus();
       return;
     }
-    if (defaultTabs.some((tab) => !tab.name.trim())) {
-      setTabError('Every startup tab requires a name.');
+    if (defaultTabs.some((tab) => !tab.name.trim() && (tab.kind !== 'agent'
+      || (tab.sessionId && project.agentViews[tab.sessionId]?.provider === tab.provider)))) {
+      setTabError('Only new Agent startup tabs can have a blank name.');
       return;
     }
     setTabError(null);
@@ -158,14 +159,12 @@ export function ProjectEditPanel() {
       return;
     }
 
-    const tabs = defaultTabs
-      .filter((t) => t.name.trim())
-      .map((t): TabTemplate => {
-        const base = { name: t.name.trim(), color: t.color || undefined };
-        if (t.kind === 'web') return { ...base, kind: 'web', url: t.url?.trim() || undefined };
-        if (t.kind === 'agent') return { ...base, kind: 'agent', provider: t.provider, ...(t.sessionId ? { sessionId: t.sessionId } : {}) };
-        return { ...base, cmd: t.cmd?.trim() || undefined };
-      });
+    const tabs = defaultTabs.map((t): TabTemplate => {
+      const base = { name: t.name.trim(), color: t.color || undefined };
+      if (t.kind === 'web') return { ...base, kind: 'web', url: t.url?.trim() || undefined };
+      if (t.kind === 'agent') return { ...base, kind: 'agent', provider: t.provider, ...(t.sessionId ? { sessionId: t.sessionId } : {}) };
+      return { ...base, cmd: t.cmd?.trim() || undefined };
+    });
     const cmds = quickCommands.filter((cmd) => !isBlankCommand(cmd));
     const envPlain = Object.fromEntries(envRows.flatMap((row, i) =>
       envKeys[i] ? [[envKeys[i], row.value]] : []));
@@ -228,7 +227,7 @@ export function ProjectEditPanel() {
     const first = providers[0];
     if (!first) return;
     setDefaultTabs((tabs) => [...tabs, {
-      name: first[1].label,
+      name: '',
       kind: 'agent',
       provider: first[0],
     }]);
@@ -501,7 +500,8 @@ export function ProjectEditPanel() {
                     type="text"
                     value={tab.name}
                     onChange={(e) => updateTab(i, 'name', e.target.value)}
-                    placeholder="Tab name"
+                    placeholder={tab.kind === 'agent' && (!tab.sessionId || project.agentViews[tab.sessionId]?.provider !== tab.provider)
+                      ? 'Automatic if blank' : 'Tab name'}
                   />
                   {tab.kind === 'web' ? (
                     <input

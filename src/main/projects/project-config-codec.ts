@@ -317,7 +317,9 @@ function normalizeProject(value: unknown, index: number, shape: ProjectShape): P
       if (sources !== undefined && (!Array.isArray(sources) || sources.some(key => !WORKTREE_PREF_KEYS.includes(key) || !pending?.[key as keyof typeof pending]))) {
         throw new SchemaIssue(context, 'invalid app preference keys');
       }
-      agentViews[sessionId] = { provider, prefs, ...(sources?.length ? { appPreferenceKeys: sources } : {}), ...(typeof entry.workerFallback === "string" ? { workerFallback: entry.workerFallback } : {}), ...(pending ? {
+      const name = entry.name === undefined ? undefined : requireString(entry, 'name', `${context}.agentViews.${sessionId}`);
+      if (name !== undefined && !name.trim()) throw new SchemaIssue(context, 'empty Agent View name');
+      agentViews[sessionId] = { provider, prefs, ...(name !== undefined ? { name } : {}), ...(sources?.length ? { appPreferenceKeys: sources } : {}), ...(typeof entry.workerFallback === "string" ? { workerFallback: entry.workerFallback } : {}), ...(pending ? {
         pendingWorktreePrefs: { ...(pending.model ? { model: pending.model } : {}), ...(pending.effort ? { effort: pending.effort } : {}) },
       } : {}) };
     }

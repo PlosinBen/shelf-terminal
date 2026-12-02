@@ -3,7 +3,7 @@ import { CONFIG_EDIT_KEYS, type ConfigEditKey } from '@shared/config-ack';
 import { PROJECT_EDIT_FIELD, PROJECT_EDIT_FIELDS, PROJECT_MUTATION, sameProjectValue, type ProjectMutation, type ProjectMutationResult } from '@shared/project-mutations';
 import type { Project } from '@shared/projects';
 import { persistedPrefsFromCapabilities } from '@shared/agent-pref-report';
-import { materializeAgentDefaults, newAgentView } from './agent-view-config';
+import { materializeAgentDefaults, newAgentView, occupiedViewNames } from './agent-view-config';
 
 function nonempty(value: unknown, label: string): asserts value is string {
   if (typeof value !== 'string' || !value.trim()) throw new Error(`Invalid project mutation ${label}`);
@@ -56,7 +56,7 @@ export function applyProjectMutation(current: Project, mutation: ProjectMutation
       const candidate = { ...current, ...Object.fromEntries(mutation.edits.map(edit => [edit.field, edit.value])) };
       const layoutChanged = mutation.edits.some(edit => edit.field === PROJECT_EDIT_FIELD.DEFAULT_TABS);
       return { ok: true, project: layoutChanged
-        ? { ...candidate, ...materializeAgentDefaults(candidate.defaultTabs, current.agentViews) } : candidate };
+        ? { ...candidate, ...materializeAgentDefaults(candidate.defaultTabs, current.agentViews, mutation.openTabNames) } : candidate };
     }
     case PROJECT_MUTATION.AGENT_REPORT: {
       if (!mutation.report || typeof mutation.report !== 'object') throw new Error('Invalid agent preference report');
@@ -75,7 +75,8 @@ export function applyProjectMutation(current: Project, mutation: ProjectMutation
       } } };
     }
     case PROJECT_MUTATION.CREATE_AGENT_VIEW: {
-      const created = newAgentView(current.agentViews, mutation.provider);
+      const names = occupiedViewNames(current.agentViews, current.defaultTabs, mutation.openTabNames);
+      const created = newAgentView(current.agentViews, mutation.provider, names);
       return { ok: true, sessionId: created.sessionId, project: { ...current, agentViews: created.views } };
     }
     case PROJECT_MUTATION.APPEND_DEFAULT_TAB: {

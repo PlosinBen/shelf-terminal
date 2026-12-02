@@ -39,7 +39,7 @@ export function createAutopilot(deps: Dependencies) {
   function viewFor(project: Project, id: string): DelegationView {
     const template = project.defaultTabs.find(t => t.kind === 'agent' && t.sessionId === id);
     return live({ projectId: project.id, agentViewId: id }) ?? {
-      projectId: project.id, agentViewId: id, tabId: '', displayName: template?.name ?? (project.agentViews[id]?.provider || 'No saved Agent View'),
+      projectId: project.id, agentViewId: id, tabId: '', displayName: template?.name || project.agentViews[id]?.name || project.agentViews[id]?.provider || 'No saved Agent View',
       projectName: worktreeLabel(project), cwd: project.cwd, provider: project.agentViews[id]?.provider ?? '', worktree: true, available: false,
     };
   }

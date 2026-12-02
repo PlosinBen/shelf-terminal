@@ -749,7 +749,10 @@ export function App() {
         const current = getProjectById(projectId);
         if (!current || isWorktreeUnavailable(current) || current.tabs.length >= current.maxTabs) return;
         const created = await runProjectOperation('create Agent View', () =>
-          projectCoordinator.save(projectId, { kind: PROJECT_MUTATION.CREATE_AGENT_VIEW, provider: resolvedProvider }));
+          projectCoordinator.save(projectId, {
+            kind: PROJECT_MUTATION.CREATE_AGENT_VIEW, provider: resolvedProvider,
+            openTabNames: current.tabs.map(tab => tab.label),
+          }));
         if (created.status !== 'completed' || !created.value.ok) return;
         const sessionId = created.value.sessionId;
         if (!sessionId) throw new Error(`Missing created Agent session projectId=${projectId}`);
@@ -965,7 +968,10 @@ export function App() {
       onSettled?: (result: ProjectMutationResult | { ok: false; error: string }) => void,
     ) => {
       const candidates = Object.keys(getProjectById(projectId)?.agentViews ?? {});
-      const result = await queueProjectUpdate(projectId, () => runProjectOperation('update', () => projectCoordinator.save(projectId, mutation)));
+      const result = await queueProjectUpdate(projectId, () => runProjectOperation('update', () =>
+        projectCoordinator.save(projectId, mutation.kind === PROJECT_MUTATION.EDIT
+          ? { ...mutation, openTabNames: getProjectById(projectId)?.tabs.map(tab => tab.label) }
+          : mutation)));
       if (result.status === 'cancelled') {
         console.warn(`[project-update] update not completed projectId=${projectId} kind=${mutation.kind}`);
         onSettled?.({ ok: false, error: result.error instanceof Error ? result.error.message : String(result.error) });

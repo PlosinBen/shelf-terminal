@@ -608,7 +608,7 @@ test.describe('user-initiated worktree create', () => {
       projects: Array<{
         parentProjectId?: string;
         defaultTabs?: unknown[];
-        agentViews?: Record<string, { provider: string; prefs: unknown }>;
+        agentViews?: Record<string, { provider: string; name?: string; prefs: unknown }>;
       }>;
     };
     const child = document.projects.find((project) => project.parentProjectId === PROJECT_ID);
@@ -616,7 +616,7 @@ test.describe('user-initiated worktree create', () => {
       { name: 'Codex', kind: 'agent', provider: CODEX_PROVIDER, sessionId: expect.any(String) },
       { name: 'Terminal' },
     ]);
-    expect(Object.values(child?.agentViews ?? {})).toEqual([{ provider: CODEX_PROVIDER, prefs: {} }]);
+    expect(Object.values(child?.agentViews ?? {})).toEqual([{ provider: CODEX_PROVIDER, name: 'Codex', prefs: {} }]);
   });
 
   for (const choice of [
@@ -639,7 +639,7 @@ test.describe('user-initiated worktree create', () => {
         ...(choice.agent ? [{ name: 'Claude', kind: 'agent', provider: CLAUDE_PROVIDER, sessionId: expect.any(String) }] : []),
         ...(choice.terminal ? [{ name: 'Terminal' }] : []),
       ]);
-      expect(Object.values(child.agentViews)).toEqual(choice.agent ? [{ provider: CLAUDE_PROVIDER, prefs: { model: 'parent-model' } }] : []);
+      expect(Object.values(child.agentViews)).toEqual(choice.agent ? [{ provider: CLAUDE_PROVIDER, name: 'Claude', prefs: { model: 'parent-model' } }] : []);
       expect(Object.keys(child.agentViews)).not.toContain('parent-startup-session');
       const parent = document.projects.find((project: { id: string }) => project.id === PROJECT_ID);
       expect(parent.defaultTabs).toContainEqual({ name: 'Parent shell', cmd: 'echo parent' });
@@ -765,7 +765,7 @@ test.describe('user-initiated worktree create', () => {
       await expect(page.locator('.tab-bar .tab-label')).toHaveText(agent ? ['Claude', 'Terminal'] : ['Terminal']);
       const document = JSON.parse(fs.readFileSync(path.join(userDataDir, 'projects.json'), 'utf8'));
       const child = document.projects.find((project: { parentProjectId?: string }) => project.parentProjectId === PROJECT_ID);
-      expect(Object.values(child.agentViews)).toEqual(agent ? [{ provider: CLAUDE_PROVIDER, prefs: {} }] : []);
+      expect(Object.values(child.agentViews)).toEqual(agent ? [{ provider: CLAUDE_PROVIDER, name: 'Claude', prefs: {} }] : []);
     });
   }
 
@@ -1400,7 +1400,7 @@ test.describe('user-initiated worktree create', () => {
     const projects = await page.evaluate(() => window.shelfApi.project.getAll());
     expect(projects.find(project => project.id === PROJECT_ID)?.agentViews).toEqual(parentPrefs);
     const child = projects.find(project => project.worktreeBranch === 'feature/prefs')!;
-    expect(Object.values(child.agentViews)).toEqual([{ provider: CLAUDE_PROVIDER, prefs: { model: FAKE_WORKTREE_MODEL.PRO, effort: 'max' } }]);
+    expect(Object.values(child.agentViews)).toEqual([{ provider: CLAUDE_PROVIDER, name: 'Claude', prefs: { model: FAKE_WORKTREE_MODEL.PRO, effort: 'max' } }]);
     await expect(page.locator('.agent-msg-reply:visible')).toHaveText(JSON.stringify({ cwd: child.cwd, model: FAKE_WORKTREE_MODEL.PRO, effort: 'max' }));
   });
 

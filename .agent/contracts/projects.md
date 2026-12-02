@@ -34,13 +34,15 @@ interface Project {
 }
 ```
 
-`AgentViewConfig` contains `provider`, `prefs`, and optional `pendingWorktreePrefs: { model?: string; effort?: string }`, keyed by stable Shelf session id. `ProjectCreateInput` excludes `id` and `agentViews`. Main allocates records for Agent startup drafts. Project and new session ids are main-owned.
+`AgentViewConfig` contains `provider`, `prefs`, and optional `name` and `pendingWorktreePrefs: { model?: string; effort?: string }`, keyed by stable Shelf session id. `ProjectCreateInput` excludes `id` and `agentViews`. Main allocates records for Agent startup drafts. Project and new session ids are main-owned.
 
 `worktreeState` is scan-owned metadata defined in `src/shared/worktree.ts`: `{ availability: 'valid' | 'missing', identity: { checkoutPath, gitDir, commonDir } | null }`. Omitted legacy data or null means unscanned, not missing. Preserve the last identity on absence. Existing scanned branch/state metadata survives stale ordinary project saves; reconciliation is its writer. Renderer runtime `folderInvalid`, tabs and scan warning/busy state are not persisted here.
 
 Unknown provider ids remain valid stored data. Runtime resolves them through the live provider registry; the codec preserves records even when no startup tab references them.
 
 `defaultTabs` is the sole connect-time startup source. Its non-empty ordered list contains Terminal, Web, and Agent templates. Canonical Agent rows include `provider` and `sessionId`; the provider must match `agentViews[sessionId]`. Multiple rows may use the same provider, but not the same session. Create/editor drafts may omit sessionId; main materializes a fresh record atomically. Changing a row's provider creates a fresh session, never reuses incompatible context. Connect creates valid templates in order without an implicit fallback. New-project creation materializes one plain Terminal only when the field is omitted.
+
+Main uses the supplied name when creating an Agent View. For an unnamed View, it tries the provider label first, then appends the lowest available suffix starting at 2. Allocation uses the project's saved View and startup names plus current open tab labels supplied with the mutation. A blank new Agent startup draft requests automatic naming. Main stores the name on the View and copies it to any new startup row. Mounting uses the startup row's name when present, then the View name, then the provider label for legacy records. Existing names may repeat. Allocation leaves existing records intact.
 
 Worktree creation independently selects an optional Agent provider and Terminal (enabled by default). Child `defaultTabs` contains exactly that selection, Agent first when both are selected. Main allocates fresh Agent identity. Dialog Create supplies a single-use `worktreeAgentSnapshotId` bound to the parent and originating web contents. Main captures the canonical source prefs before Git creation and retains the snapshot for a save retry until the project commits or Create ends. An omitted model or effort inherits the source field, `null` clears it to the provider default, and a string becomes a pending selection. Pending selections survive reload and are promoted atomically into `prefs` only when the child provider confirms them. Recovery clears only the exact rejected value. Reports received while pending cannot overwrite the selection. Confirmation is internal to main.
 
@@ -139,9 +141,9 @@ Authoritative types/constants: `src/shared/project-mutations.ts`. Tags are defin
 
 | Kind | Payload | Main behavior |
 |---|---|---|
-| `EDIT` | `{ edits: [{ field, before, value }] }` | Only fields in `PROJECT_EDIT_FIELDS`; reject the entire edit if any latest field differs from both `before` and `value`. Already-satisfied values succeed. Duplicate/unknown fields reject. |
+| `EDIT` | `{ edits: [{ field, before, value }], openTabNames? }` | Only fields in `PROJECT_EDIT_FIELDS`; reject the entire edit if any latest field differs from both `before` and `value`. Already-satisfied values succeed. Duplicate/unknown fields reject. New Agent startup entries use the open names when allocating a name. |
 | `AGENT_REPORT` | `{ sessionId, report }` | Merge confirmed/reported prefs into that existing View only; empty confirmed patches do not pin defaults. |
-| `CREATE_AGENT_VIEW` | `{ provider }` | Allocate a fresh session with empty prefs; return `{ ok: true, sessionId }` after persistence. Does not append a Default. |
+| `CREATE_AGENT_VIEW` | `{ provider, openTabNames? }` | Allocate a fresh session with its assigned name and empty prefs; return `{ ok: true, sessionId }` after persistence. Does not append a Default. |
 | `FORGET_AGENT_VIEW` | `{ sessionId }` | Forget collected metadata after history clear; reject a latest Default reference, and succeed idempotently when already absent. This local cleanup remains permitted for unavailable worktrees. App must first establish no live runtime reference and settled teardown. |
 | `APPEND_DEFAULT_TAB` | `{ tab }` | Append to latest list; Agent references must match an existing View. Same session already present is a no-op; same provider is allowed. |
 | `CLEAR_AGENT_PREF` | `{ sessionId, key, savedValue }` | Delete only that View's matching saved value; preserve other Views and newer values. |

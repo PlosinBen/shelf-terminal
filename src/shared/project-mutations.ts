@@ -37,9 +37,9 @@ export interface AgentPreferenceReport {
 }
 
 export type ProjectMutation =
-  | { kind: typeof PROJECT_MUTATION.EDIT; edits: readonly ProjectFieldEdit[] }
+  | { kind: typeof PROJECT_MUTATION.EDIT; edits: readonly ProjectFieldEdit[]; openTabNames?: readonly string[] }
   | { kind: typeof PROJECT_MUTATION.AGENT_REPORT; sessionId: string; report: AgentPreferenceReport }
-  | { kind: typeof PROJECT_MUTATION.CREATE_AGENT_VIEW; provider: string }
+  | { kind: typeof PROJECT_MUTATION.CREATE_AGENT_VIEW; provider: string; openTabNames?: readonly string[] }
   | { kind: typeof PROJECT_MUTATION.FORGET_AGENT_VIEW; sessionId: string }
   | { kind: typeof PROJECT_MUTATION.APPEND_DEFAULT_TAB; tab: TabTemplate }
   | { kind: typeof PROJECT_MUTATION.CONFIRM_WORKTREE_PREFS; sessionId: string; prefs: WorktreePrefs; applied?: WorktreePrefs; fallback?: string }

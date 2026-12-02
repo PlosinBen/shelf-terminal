@@ -29,7 +29,7 @@ it('persists pending Create intent separately and rejects late confirmation afte
   await repo.mutate(child.id, { kind: M.CLEAR_AGENT_PREF, sessionId, key: 'model', savedValue: pendingWorktreePrefs.model });
   await expect(confirm(pendingWorktreePrefs)).rejects.toThrow('changed during initialization');
   await confirm({ effort: 'high' });
-  expect(repo.get(child.id)?.agentViews[sessionId]).toEqual({ provider: 'codex', prefs: { effort: 'high', nativeApproval: 'never' } });
+  expect(repo.get(child.id)?.agentViews[sessionId]).toEqual({ provider: 'codex', name: 'Codex', prefs: { effort: 'high', nativeApproval: 'never' } });
 });
 
 it('creates a fresh worktree Agent with a same-provider preference snapshot', async () => {
@@ -47,7 +47,7 @@ it('creates a fresh worktree Agent with a same-provider preference snapshot', as
     defaultTabs: [{ kind: 'agent', provider: 'codex', name: 'Codex' }] });
   const target = Object.keys(child.agentViews)[0];
   expect(target).not.toBe(source);
-  expect(child.agentViews[target]).toEqual({ provider: 'codex', prefs });
+  expect(child.agentViews[target]).toEqual({ provider: 'codex', name: 'Codex', prefs });
   expect(child).not.toHaveProperty('worktreeAgentSourceSessionId');
   await repo.mutate(parent.id, { kind: M.AGENT_REPORT, sessionId: source, report: { confirmedPrefs: { effort: 'low' } } });
   expect(repo.get(child.id)!.agentViews[target].prefs).toEqual(prefs);
@@ -122,10 +122,35 @@ it('preserves latest View prefs through layout edits and creates a fresh identit
   const next = after.defaultTabs[0];
   if (next.kind !== 'agent' || !next.sessionId) throw new Error('fixture');
   expect(next.sessionId).not.toBe(tab.sessionId);
-  expect(after.agentViews[next.sessionId]).toEqual({ provider: 'codex', prefs: {} });
+  expect(after.agentViews[next.sessionId]).toEqual({ provider: 'codex', name: 'A', prefs: {} });
   expect(after.agentViews[tab.sessionId].prefs).toEqual({ model: 'latest' });
   expect(() => applyProjectMutation(after, { kind: M.APPEND_DEFAULT_TAB, tab: { kind: 'agent', provider: 'claude', sessionId: 'missing', name: 'bad' } })).toThrow('binding');
   expect(formatProjectsDocument([after, { ...after, id: 'other' }]).ok).toBe(false);
+});
+
+it('allocates the first available project-local name while preserving legacy and explicit names', async () => {
+  let id = 0;
+  const result = createMainProjectsRepository({ load: () => ({ ok: true, value: [] }), save: async () => ({ ok: true }) },
+    () => `p${++id}`, { cleanup: async () => {} });
+  if (!result.ok) throw new Error('fixture');
+  const repo = result.repository;
+  const input = { name: 'Project', cwd: '/p', maxTabs: 8, connection: { type: 'local' } } as const;
+  const project = await repo.add({ ...input, defaultTabs: [
+    { kind: 'agent', provider: 'copilot', name: '' },
+    { kind: 'agent', provider: 'claude', name: 'Copilot 2' },
+    { kind: 'agent', provider: 'copilot', name: '' },
+    { kind: 'agent', provider: 'codex', name: 'Copilot 2' },
+  ] });
+  expect(project.defaultTabs.map(tab => tab.name)).toEqual(['Copilot', 'Copilot 2', 'Copilot 3', 'Copilot 2']);
+  const legacyViews = { ...project.agentViews, legacy: { provider: 'copilot', prefs: {} } };
+  await repo.save({ ...project, agentViews: legacyViews });
+  const create = (projectId: string) => repo.mutate(projectId, { kind: M.CREATE_AGENT_VIEW, provider: 'copilot' });
+  await Promise.all([create(project.id), create(project.id)]);
+  expect(Object.values(repo.get(project.id)!.agentViews).map(view => view.name))
+    .toEqual(['Copilot', 'Copilot 2', 'Copilot 3', 'Copilot 2', undefined, 'Copilot 4', 'Copilot 5']);
+  const other = await repo.add({ ...input, cwd: '/other' });
+  await create(other.id);
+  expect(Object.values(repo.get(other.id)!.agentViews).map(view => view.name)).toEqual(['Copilot']);
 });
 
 it('migrates all legacy provider data, including records not in Default, without changing history keys', () => {
