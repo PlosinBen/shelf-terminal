@@ -341,6 +341,10 @@ test.describe('agent init-readiness gate', () => {
       const pane = page.locator('.agent-auth-pane:visible');
       await expect(pane).toBeVisible({ timeout: 5_000 });
       await pane.locator('.agent-reset-btn', { hasText: 'Log in' }).click();
+      const linkPrompt = shell.locator('.external-url-intent-overlay');
+      await expect(linkPrompt).toBeVisible();
+      await shell.keyboard.press('Escape');
+      await expect(linkPrompt).toBeHidden();
 
       const overlay = page.locator('.agent-conn-overlay');
       await expect(overlay).toBeVisible({ timeout: 5_000 });
