@@ -554,27 +554,38 @@ test('disconnect removes tabs, reconnect restores', async ({ shelfApp: { page } 
 
 // ── Project Switch ──
 
-test('switching between projects preserves terminal', async ({ shelfApp: { page } }) => {
-  // Ensure at least 2 projects
-  while (await page.locator('.sidebar-item').count() < 2) {
-    await setupProject(page);
+test('switching between projects preserves each visible terminal buffer', async ({ shelfApp: { page } }) => {
+  const first = await setupProject(page);
+  const second = await setupProject(page);
+  const items = page.locator('.sidebar-item');
+  await expect(items).toHaveCount(2);
+
+  const projects = [
+    { row: items.nth(0), runtime: first, output: 'SHELF_TEST_P1' },
+    { row: items.nth(1), runtime: second, output: 'SHELF_TEST_P2' },
+  ];
+
+  for (const { row, runtime, output } of projects) {
+    await row.click();
+    await expect(row).toHaveClass(/active/);
+    const terminal = runtime.locator('.terminal-container:visible');
+    await expect(terminal).toBeVisible();
+    await terminal.locator('.xterm-helper-textarea').focus();
+    await runtime.keyboard.type(`echo ${output}`);
+    await runtime.keyboard.press('Enter');
+    // Match a whole buffer line so the echoed command cannot satisfy the check.
+    await expect.poll(async () => (await readActiveTerminalText(runtime)).split('\n')).toContain(output);
   }
 
-  const items = page.locator('.sidebar-item');
-  await expect(items).toHaveCount(2, { timeout: 5_000 });
-
-  // Ensure both projects are connected
-  await items.nth(0).click();
-  const first = await ensureConnected(page);
-  await items.nth(1).click();
-  const second = await ensureConnected(page);
-
-  await expect(second.locator('.terminal-container:visible')).toBeVisible();
-  await items.nth(0).click();
-  await expect(first.locator('.terminal-container:visible')).toBeVisible();
-  await items.nth(1).click();
-  await expect(second.locator('.terminal-container:visible')).toBeVisible();
-  expect((await readActiveTerminalText(second)).length).toBeGreaterThan(0);
+  for (const { row, runtime, output } of projects) {
+    await row.click();
+    await expect(row).toHaveClass(/active/);
+    const active = await selectedProjectPage(page);
+    expect(active).toBe(runtime);
+    await expect(active.locator('.terminal-container:visible')).toBeVisible();
+    const lines = (await readActiveTerminalText(active)).split('\n');
+    expect(lines.filter(line => /^SHELF_TEST_P[12]$/.test(line))).toEqual([output]);
+  }
 });
 
 test('switching tabs within a project shows correct terminal', async ({ shelfApp: { page } }) => {
@@ -620,44 +631,6 @@ test('mod+ArrowDown/ArrowUp switches active project', async ({ shelfApp: { page 
   // mod+ArrowUp → back to first project
   await page.keyboard.press(`${modifier}+ArrowUp`);
   await expect(items.nth(0)).toHaveClass(/active/, { timeout: 3_000 });
-});
-
-// ── Project Switch with Terminal Content ──
-
-test('terminal content preserved after project switch', async ({ shelfApp: { page } }) => {
-  // Ensure 2 projects exist
-  const items = page.locator('.sidebar-item');
-  while (await items.count() < 2) {
-    await setupProject(page);
-  }
-
-  // Select project 1, connect, run a command
-  await items.nth(0).click();
-  const first = await ensureConnected(page);
-  await page.waitForTimeout(500);
-
-  // Type a command to produce identifiable output
-  let terminal = first.locator('.terminal-container:visible');
-  await terminal.locator('.xterm-helper-textarea').focus();
-  await first.keyboard.type('echo SHELF_TEST_P1\n');
-  await page.waitForTimeout(1000);
-
-  // Verify output exists (xterm buffer, not DOM — WebGL renderer paints to canvas)
-  expect(await readActiveTerminalText(first)).toContain('SHELF_TEST_P1');
-
-  // Select project 2, connect
-  await items.nth(1).click();
-  await ensureConnected(page);
-  await page.waitForTimeout(500);
-
-  // Switch back to project 1
-  await items.nth(0).click();
-  await page.waitForTimeout(500);
-
-  // Verify terminal is visible and content is preserved
-  terminal = first.locator('.terminal-container:visible');
-  await expect(terminal).toBeVisible({ timeout: 5_000 });
-  expect(await readActiveTerminalText(first)).toContain('SHELF_TEST_P1');
 });
 
 // ── Project Reorder ──

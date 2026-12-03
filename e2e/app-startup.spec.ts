@@ -10,6 +10,7 @@ test('macOS shared fixture loads accessory policy before Electron ready', async 
     macosAccessoryPreload);
   expect(loaded).toBe(true);
 });
+
 test('app window opens with correct layout', async ({ shelfApp: { page } }) => {
   const sidebar = page.locator('.sidebar');
   await expect(sidebar).toBeVisible();

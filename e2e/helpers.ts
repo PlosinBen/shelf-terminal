@@ -47,7 +47,7 @@ function cleanupTestDirectories() {
  *
  * Trade-off: ~3s startup × N tests adds to total run time (~3 min on the
  * full suite), but eliminates cross-test state leaks that previously made
- * `app-startup.spec.ts:22 no projects on fresh start` order-dependent —
+ * the fresh-start layout smoke in `app-startup.spec.ts` order-dependent —
  * it expected 0 sidebar items but inherited 4 from prior tests that ran
  * setupProject. Worker-scope was a premature optimization.
  *
