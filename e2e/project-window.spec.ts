@@ -5,6 +5,55 @@ import { connectToProject, expect, openAgentFromProject, openAgentTab, readActiv
 
 test.use({ homeProjectDirectories: false, isolatedLocalHome: true });
 
+test('default macOS E2E detaches, opens, and returns Project Tabs without activating a native window', async ({ shelfApp: { app, page, userDataDir } }) => {
+  test.skip(process.platform !== 'darwin', 'Checks the macOS background launcher');
+  // Record activation attempts at the Electron API boundary without forwarding
+  // them to the desktop, including when the regression is present.
+  const attempts = await app.evaluateHandle(({ app, BaseWindow, BrowserWindow, webContents }) => {
+    const calls: string[] = [];
+    for (const [name, prototype] of [['BaseWindow', BaseWindow.prototype], ['BrowserWindow', BrowserWindow.prototype]] as const) {
+      for (const method of ['show', 'showInactive', 'focus'] as const) {
+        prototype[method] = () => { calls.push(`${name}.${method}`); };
+      }
+    }
+    app.focus = () => { calls.push('app.focus'); };
+    app.on('web-contents-created', (_event, contents) => {
+      contents.focus = () => { calls.push('WebContents.focus'); };
+    });
+    for (const contents of webContents.getAllWebContents()) {
+      contents.focus = () => { calls.push('WebContents.focus'); };
+    }
+    return calls;
+  });
+  await page.evaluate(cwd => window.shelfApi.project.add({
+    name: 'Background Project', cwd, connection: { type: 'local' }, maxTabs: 5,
+  }), userDataDir);
+  await page.reload();
+  const row = page.getByRole('group', { name: 'Background Project', exact: true });
+  await row.click();
+  const project = await connectToProject(page);
+  await row.click({ button: 'right' });
+  await page.getByRole('button', { name: 'Move Tabs to Project Window' }).click();
+  const go = page.getByRole('button', { name: 'Go to Project Window' });
+  await go.click();
+  const windows = await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().map(window => ({
+    visible: window.isVisible(), focused: window.isFocused(),
+  })));
+  expect(windows).toHaveLength(2);
+  expect(windows.every(window => !window.visible && !window.focused)).toBe(true);
+  await app.evaluate(({ BaseWindow }) => {
+    const detached = BaseWindow.getAllWindows().find(window => window.getTitle() === 'Background Project');
+    if (!detached) throw new Error('Expected the detached project window');
+    detached.close();
+  });
+  await expect(go).toHaveCount(0);
+  await expect(project.locator('.tab-bar .tab.active')).toBeVisible();
+  expect(await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().map(window => ({
+    visible: window.isVisible(), focused: window.isFocused(),
+  })))).toEqual([{ visible: false, focused: false }]);
+  expect(await attempts.jsonValue()).toEqual([]);
+});
+
 test('opening an Agent from a disconnected project gives the first tab a movable owner', async ({ shelfApp: { page, userDataDir } }) => {
   const { id } = await page.evaluate(cwd => window.shelfApi.project.add({
     name: 'Start with Agent', cwd, connection: { type: 'local' }, maxTabs: 5,
@@ -59,6 +108,11 @@ test('a connected project moves its live Web tab out and back', async ({ shelfAp
     await page.getByRole('button', { name: 'Move Tabs to Project Window' }).click();
     await expect(page.getByRole('button', { name: 'Go to Project Window' })).toBeVisible();
     await page.getByRole('button', { name: 'Go to Project Window' }).click();
+    if (process.platform === 'darwin') {
+      const hasShownWindow = await app.evaluate(({ BaseWindow }) =>
+        BaseWindow.getAllWindows().some(window => window.isVisible() || window.isFocused()));
+      expect(hasShownWindow).toBe(false);
+    }
     await expect(project.locator('.tab-bar .tab.active')).toHaveCount(1);
     expect(await webview.evaluate(el => (el as unknown as Electron.WebviewTag).getWebContentsId())).toBe(guestId);
     await app.evaluate(({ BaseWindow, BrowserWindow }) => {

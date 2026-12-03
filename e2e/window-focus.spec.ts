@@ -1,6 +1,6 @@
 import type { ElectronApplication, Page } from '@playwright/test';
 import { IPC } from '../src/shared/ipc-channels';
-import { expect, openAgentTab, sendAgentPrompt, test } from './helpers';
+import { connectToProject, expect, openAgentTab, projectContents, sendAgentPrompt, test } from './helpers';
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 
@@ -10,20 +10,19 @@ test.skip(
   'Set SHELF_E2E_NATIVE_FOCUS=1 to allow the app to take macOS foreground focus',
 );
 
-async function connectProject(page: Page, cwd: string) {
-  await page.evaluate(async (directory) => {
+async function connectProject(shell: Page, cwd: string) {
+  await shell.evaluate(async (directory) => {
     await window.shelfApi.project.add({
       name: 'Window Focus', cwd: directory, connection: { type: 'local' }, maxTabs: 5,
     });
   }, cwd);
-  await page.reload();
-  await page.locator('.sidebar-item').click();
-  await page.locator('.connect-prompt').click();
-  await expect(page.locator('.xterm-helper-textarea')).toBeFocused();
+  await shell.reload();
+  await shell.locator('.sidebar-item').click();
+  return connectToProject(shell);
 }
 
-async function showWindow(app: ElectronApplication, page: Page) {
-  const window = await app.browserWindow(page);
+async function showWindow(app: ElectronApplication, shell: Page) {
+  const window = await app.browserWindow(shell);
   await window.evaluate((win) => {
     win.show();
     win.focus();
@@ -32,19 +31,22 @@ async function showWindow(app: ElectronApplication, page: Page) {
   if (process.platform === 'darwin') {
     await app.evaluate(({ app: electronApp }) => electronApp.focus({ steal: true }));
   }
-  await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(true);
 }
 
-async function useNativeWindowFocus(app: ElectronApplication, page: Page) {
+async function useNativeWindowFocus(app: ElectronApplication, shell: Page, page: Page) {
   // Playwright keeps the document focused by default, even when its native
   // window is hidden. Let Chromium report Electron's actual focus changes.
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: false });
-  await showWindow(app, page);
+  await showWindow(app, shell);
+  if (page !== shell) {
+    await (await projectContents(app, page)).evaluate(contents => contents.focus());
+  }
+  await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(true);
 }
 
-async function awayAndBack(app: ElectronApplication, page: Page, whileAway?: () => Promise<void>) {
-  const window = await app.browserWindow(page);
+async function awayAndBack(app: ElectronApplication, shell: Page, page: Page, whileAway?: () => Promise<void>) {
+  const window = await app.browserWindow(shell);
   await window.evaluate((win) => win.hide());
   await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(false);
   await whileAway?.();
@@ -54,7 +56,8 @@ async function awayAndBack(app: ElectronApplication, page: Page, whileAway?: () 
     window.addEventListener('focus', () => { state.focused = true; }, { once: true });
     return state;
   });
-  await showWindow(app, page);
+  await showWindow(app, shell);
+  await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(true);
   await expect.poll(() => returned.evaluate(state => state.focused)).toBe(true);
   await returned.dispose();
   // Let the focus event and any deferred application focus handler finish.
@@ -63,13 +66,14 @@ async function awayAndBack(app: ElectronApplication, page: Page, whileAway?: () 
 }
 
 for (const target of ['Notes', 'composer', 'Command Picker'] as const) {
-  test(`window return preserves the ${target} input and caret`, async ({ shelfApp: { app, page, userDataDir } }) => {
-    await connectProject(page, userDataDir);
+  test(`window return preserves the ${target} input and caret`, async ({ shelfApp: { app, page: shell, userDataDir } }) => {
+    const project = await connectProject(shell, userDataDir);
+    const page = target === 'composer' ? project : shell;
     if (target === 'composer') {
       await openAgentTab(page);
       await expect(page.locator('.agent-textarea')).toBeEnabled();
     }
-    await useNativeWindowFocus(app, page);
+    await useNativeWindowFocus(app, shell, page);
 
     if (target === 'composer') {
       await page.keyboard.press(`${modifier}+Shift+\\`);
@@ -89,20 +93,20 @@ for (const target of ['Notes', 'composer', 'Command Picker'] as const) {
     await expect(input).toBeFocused();
     await input.fill('stay here');
     await page.keyboard.press('ArrowLeft');
-    await awayAndBack(app, page);
+    await awayAndBack(app, shell, page);
     await page.keyboard.type('!');
     await expect(input).toHaveValue('stay her!e');
     if (target === 'Command Picker') {
       await page.keyboard.press('Escape');
       await expect(input).toBeHidden();
-      await expect(page.locator('.xterm-helper-textarea')).toBeFocused();
+      await expect(project.locator('.xterm-helper-textarea')).toBeFocused();
     }
   });
 }
 
-test('window return sends the next key to the previously focused split terminal', async ({ shelfApp: { app, page, userDataDir } }) => {
-  await connectProject(page, userDataDir);
-  await useNativeWindowFocus(app, page);
+test('window return sends the next key to the previously focused split terminal', async ({ shelfApp: { app, page: shell, userDataDir } }) => {
+  const page = await connectProject(shell, userDataDir);
+  await useNativeWindowFocus(app, shell, page);
   await page.keyboard.press(`${modifier}+Shift+\\`);
   await page.locator('.tab-bar .tab').first().click();
   const terminals = page.locator('.split-pane .xterm-helper-textarea');
@@ -123,17 +127,17 @@ test('window return sends the next key to the previously focused split terminal'
     await page.keyboard.type(before);
     await expect.poll(() => recipients(before)).toHaveLength(1);
     const expected = await recipients(before);
-    await awayAndBack(app, page);
+    await awayAndBack(app, shell, page);
     await page.keyboard.type(after);
     await expect.poll(() => recipients(after)).toEqual(expected);
   }
 });
 
-test('window return preserves keyboard input in a native dialog', async ({ shelfApp: { app, page, userDataDir } }) => {
-  await connectProject(page, userDataDir);
+test('window return preserves keyboard input in a native dialog', async ({ shelfApp: { app, page: shell, userDataDir } }) => {
+  const page = await connectProject(shell, userDataDir);
   await openAgentTab(page);
   await sendAgentPrompt(page, 'text:keep this history');
-  await useNativeWindowFocus(app, page);
+  await useNativeWindowFocus(app, shell, page);
   const clear = page.getByRole('button', { name: 'Clear History', exact: true });
   await expect(clear).toBeEnabled();
   await page.keyboard.press(`${modifier}+Shift+\\`);
@@ -144,16 +148,16 @@ test('window return preserves keyboard input in a native dialog', async ({ shelf
   const dialog = page.getByRole('dialog', { name: 'Clear history?' });
   const cancel = dialog.getByRole('button', { name: 'Cancel' });
   await expect(cancel).toBeFocused();
-  await awayAndBack(app, page);
+  await awayAndBack(app, shell, page);
   await expect(cancel).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(dialog).toBeHidden();
   await expect(page.locator('.agent-msg-reply').last()).toContainText('keep this history');
 });
 
-test('window return clears unread only on the tab active at the time', async ({ shelfApp: { app, page, userDataDir } }) => {
-  await connectProject(page, userDataDir);
-  await useNativeWindowFocus(app, page);
+test('window return clears unread only on the tab active at the time', async ({ shelfApp: { app, page: shell, userDataDir } }) => {
+  const page = await connectProject(shell, userDataDir);
+  await useNativeWindowFocus(app, shell, page);
   const tabs = page.locator('.tab-bar .tab');
   const inputs = await app.evaluateHandle(({ ipcMain }, channel) => {
     const ids: string[] = [];
@@ -169,10 +173,9 @@ test('window return clears unread only on the tab active at the time', async ({ 
   }
 
   const [first, second] = [...new Set(await inputs.jsonValue())];
-  await awayAndBack(app, page, async () => {
-    await app.evaluate(({ BrowserWindow }, { channel, ids }) => {
-      const win = BrowserWindow.getAllWindows()[0];
-      for (const tabId of ids) win.webContents.send(channel, { tabId, data: '\r\nbackground output\r\n' });
+  await awayAndBack(app, shell, page, async () => {
+    await (await projectContents(app, page)).evaluate((contents, { channel, ids }) => {
+      for (const tabId of ids) contents.send(channel, { tabId, data: '\r\nbackground output\r\n' });
     }, { channel: IPC.PTY_DATA, ids: [first, second] });
     await expect(page.locator('.tab-badge')).toHaveCount(2);
     // Closing the active last tab selects its predecessor without reading it.

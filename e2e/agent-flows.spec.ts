@@ -3031,16 +3031,10 @@ test.describe('agent flows via fake provider', () => {
   // Covers the wiring a unit test can't reach: SearchBar → window:find →
   // main forwarder → window:find-result → counter render.
   //
-  // Harness note: NODE_ENV=test launches the window hidden (show:false), and a
-  // hidden window doesn't emit 'found-in-page' for the fire-and-forget find the
-  // keystroke issues. The find request still binds the main forwarder; we then
-  // nudge Chromium to actually emit by showing the window inactively and
-  // re-issuing the *same* find from main. Our bound forwarder relays that event
-  // to the renderer exactly as it would in a real, visible window — so this
-  // asserts our relay + counter, not Chromium's emission (which isn't our code).
+  // The search input binds the main forwarder. Repeat the same find on the
+  // project WebContents to get Chromium's result with the native window hidden.
   test.describe('in-page search', () => {
     const emit = async (app: import('@playwright/test').ElectronApplication, page: Page, text: string) => {
-      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].showInactive());
       await (await projectContents(app, page)).evaluate((contents, query) => contents.findInPage(query), text);
     };
 

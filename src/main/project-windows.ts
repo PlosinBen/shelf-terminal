@@ -1,8 +1,9 @@
-import { BaseWindow, WebContentsView, dialog, ipcMain, type WebContents, type WebFrameMain } from 'electron';
+import { app, BaseWindow, WebContentsView, dialog, ipcMain, type WebContents, type WebFrameMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import { isAgentProvider } from '@shared/agent-providers';
 import { DEFAULT_MAX_PROJECT_WINDOWS } from '@shared/defaults';
 import {
+  E2E_BACKGROUND_WINDOWS_SWITCH,
   PROJECT_WINDOW_COMMAND,
   PROJECT_WINDOW_SHELL_ACTIONS,
   PROJECT_WINDOW_TAB_ACTIONS,
@@ -144,13 +145,27 @@ function placeInline(runtime: Runtime) {
   } else {
     runtime.view.setBounds(bounds);
   }
-  if (restoreFocus) runtime.view.webContents.focus();
+  if (restoreFocus) focusProjectContents(runtime.view.webContents);
+}
+
+function usesBackgroundWindows() {
+  return process.env.NODE_ENV === 'test' && app.commandLine.hasSwitch(E2E_BACKGROUND_WINDOWS_SWITCH);
+}
+
+function focusProjectContents(contents: WebContents) {
+  // On macOS Electron focuses the owner window before focusing the contents.
+  if (!usesBackgroundWindows()) contents.focus();
+}
+
+function focusNativeWindow(window: BaseWindow, mode: 'reveal' | 'focus' = 'focus') {
+  if (usesBackgroundWindows()) return;
+  if (mode === 'reveal') window.show();
+  window.focus();
 }
 
 function focusProjectWindow(runtime: Runtime, window: BaseWindow) {
-  window.show();
-  window.focus();
-  runtime.view.webContents.focus();
+  focusNativeWindow(window, 'reveal');
+  focusProjectContents(runtime.view.webContents);
 }
 
 function returnToShell(runtime: Runtime, focus: boolean) {
@@ -167,8 +182,8 @@ function returnToShell(runtime: Runtime, focus: boolean) {
   placeInline(runtime);
   publish(runtime.projectId, runtime);
   if (focus && selectedProjectId === runtime.projectId && inlineBounds) {
-    shell.focus();
-    runtime.view.webContents.focus();
+    focusNativeWindow(shell);
+    focusProjectContents(runtime.view.webContents);
   }
 }
 
@@ -288,8 +303,8 @@ export function registerProjectWindowHandlers(config: ProjectWindowConfig) {
     if (!projectRuntimeSender(event) || !PROJECT_WINDOW_SHELL_ACTIONS.includes(action) || config.exitPending()) return;
     const shell = getMainWindow();
     if (!shell || shell.isDestroyed()) return;
-    shell.focus();
-    shell.webContents.focus();
+    focusNativeWindow(shell);
+    focusProjectContents(shell.webContents);
     shell.webContents.send(IPC.PROJECT_WINDOW_SHELL_ACTION, action);
   });
   ipcMain.on(IPC.PROJECT_WINDOW_TAB_ACTION, (event, projectId: string, action: ProjectWindowTabAction) => {
@@ -297,14 +312,14 @@ export function registerProjectWindowHandlers(config: ProjectWindowConfig) {
     const runtime = runtimes.get(projectId);
     if (!runtime || runtime.detached || !runtime.state?.tabs.length) return;
     if (!PROJECT_WINDOW_TAB_ACTIONS.some(item => item === action) && !/^switchTab_[1-9]$/.test(action)) return;
-    runtime.view.webContents.focus();
+    focusProjectContents(runtime.view.webContents);
     runtime.view.webContents.send(IPC.PROJECT_WINDOW_TAB_ACTION, action);
   });
   ipcMain.on(IPC.PROJECT_WINDOW_EDIT, event => {
     const projectId = projectRuntimeSender(event);
     const shell = getMainWindow();
     if (!projectId || !shell || shell.isDestroyed() || config.exitPending()) return;
-    shell.focus();
+    focusNativeWindow(shell);
     shell.webContents.send(IPC.PROJECT_WINDOW_EDIT, projectId);
   });
   ipcMain.on(IPC.PROJECT_WINDOW_MODAL, (event, visible: boolean) => {

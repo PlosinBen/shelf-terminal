@@ -1,6 +1,8 @@
 import type { ProjectId } from './projects';
 import type { AgentProvider, ConnectionHealth, TabType } from './types';
 
+export const E2E_BACKGROUND_WINDOWS_SWITCH = 'shelf-e2e-background-windows';
+
 export interface ProjectWindowBounds {
   x: number;
   y: number;
