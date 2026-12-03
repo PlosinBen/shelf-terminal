@@ -10,8 +10,8 @@ export interface AppMenuActions {
  * feeds this through `Menu.buildFromTemplate()`.
  *
  * Intentionally omits any reload / forceReload role: an accidental Cmd+R
- * would clear xterm scrollback and force the renderer to reconnect. Reload
- * is reachable only through DevTools.
+ * would bypass focus-based routing and the confirmation that protects xterm
+ * scrollback from an accidental Shelf reload.
  */
 export function buildAppMenuTemplate(
   actions: AppMenuActions,

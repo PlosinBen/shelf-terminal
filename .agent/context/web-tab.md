@@ -173,3 +173,13 @@ related:
 本機 HTML 需要執行自己的 JavaScript，也需要保留相對資源的位置。Main 以一次性 partition grant 掛載文件 guest，並只在該 session 登記文件協定。直接使用 `file:` 會跳過讀取範圍，將文件協定加入 `persist:web` 則會把本機資源 handler 暴露在登入 session。文件 guest 關閉時撤銷協定與清理 storage，未掛載的 grant 在 30 秒後失效。
 
 **Related**：`src/main/local-document-web.ts`、[Link Open contract](../contracts/external-url-intent.md#open-a-local-document-in-a-web-tab)。
+
+## web-tab#13 — 普通刷新依按鍵焦點路由 · [Decision]
+
+macOS Cmd+R 與 Windows/Linux Ctrl+R 在 guest 的 `before-input-event` 由收到按鍵的 webContents 消費並執行普通 reload。網址列收到同一快捷鍵時，使用該 Web tab 的工具列 Reload 路徑重新整理已載入的頁面。
+
+Shelf host 將普通刷新交給 DOM 派送。Preload 在 capture 階段讀取按鍵目標，讓網址列自行處理，並為其他目標請求原生確認。這樣焦點切換與按鍵共用同一份 DOM 狀態。F5 與帶額外修飾鍵的 Shelf 刷新沿用 main 的 guard。
+
+App menu 不定義 reload 或 forceReload accelerator，讓上述事件路徑負責刷新與確認。
+
+**Related**：`src/main/index.ts`、`src/main/preload.ts`、`src/renderer/components/WebTabView.tsx`、[Reload confirmation IPC](../contracts/ipc-channels.md#reload-confirmation)。

@@ -25,6 +25,7 @@ test.describe('local Web navigation feedback', () => {
   let firstHits = 0;
   let slowRequests = 0;
   let slowCloses = 0;
+  const reloadHits = new Map<string, number>();
   const server = createServer((request, response) => {
     if (request.url === '/slow') {
       slowRequests++;
@@ -36,6 +37,9 @@ test.describe('local Web navigation feedback', () => {
       return;
     }
     if (request.url === '/first') firstHits++;
+    if (request.url?.startsWith('/shortcut/')) {
+      reloadHits.set(request.url, (reloadHits.get(request.url) ?? 0) + 1);
+    }
     response.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
     response.end('<main id="section"><a href="#section">Local Web test</a></main>');
   });
@@ -95,6 +99,84 @@ test.describe('local Web navigation feedback', () => {
     await expect(address).toHaveValue(second);
     await forward.click();
     await expect(address).toHaveValue(`${second}#section`);
+  });
+
+  test('routes ordinary reload by focus across Web tabs and Shelf', async ({ shelfApp: { app, page } }) => {
+    const firstPath = '/shortcut/first';
+    const secondPath = '/shortcut/second';
+    reloadHits.clear();
+    const confirmations = await app.evaluateHandle(({ dialog }) => {
+      const titles: (string | undefined)[] = [];
+      const showMessageBox = dialog.showMessageBox;
+      dialog.showMessageBox = async (windowOrOptions, options?: Electron.MessageBoxOptions) => {
+        if (options?.title === 'Reload Shelf?') {
+          titles.push(options.title);
+          return { response: 0, checkboxChecked: false };
+        }
+        return options
+          ? showMessageBox(windowOrOptions as Electron.BrowserWindow, options)
+          : showMessageBox(windowOrOptions as Electron.MessageBoxOptions);
+      };
+      return titles;
+    });
+    const address = page.locator('.web-tab-address:visible');
+    const win = await app.browserWindow(page);
+    const sendHostKey = (keyCode: string, modifiers: Electron.KeyboardInputEvent['modifiers'] = []) =>
+      win.evaluate((window, input) => {
+        window.webContents.sendInputEvent({ ...input, type: 'keyDown' });
+        window.webContents.sendInputEvent({ ...input, type: 'keyUp' });
+      }, { keyCode, modifiers });
+    const primary = process.platform === 'darwin' ? 'meta' : 'control';
+    const hits = () => [reloadHits.get(firstPath), reloadHits.get(secondPath)];
+
+    await enterUrl(page, baseUrl + firstPath);
+    await expect.poll(() => guestUrl(app)).toBe(baseUrl + firstPath);
+    await openWebTab(page);
+    await enterUrl(page, baseUrl + secondPath);
+    await expect.poll(hits).toEqual([1, 1]);
+    await expect(page.getByTitle('Reload', { exact: true }).filter({ visible: true })).toBeEnabled();
+
+    await page.locator('webview:visible').click();
+    await app.evaluate(({ webContents }, url) => {
+      const guest = webContents.getAllWebContents().find(wc => wc.getType() === 'webview' && wc.getURL() === url);
+      if (!guest) throw new Error('Expected the selected Web tab guest');
+      guest.focus();
+      const modifiers: Electron.KeyboardInputEvent['modifiers'] = [process.platform === 'darwin' ? 'meta' : 'control'];
+      guest.sendInputEvent({ type: 'keyDown', keyCode: 'R', modifiers });
+      guest.sendInputEvent({ type: 'keyUp', keyCode: 'R', modifiers });
+    }, baseUrl + secondPath);
+    await expect.poll(hits).toEqual([1, 2]);
+
+    // The two Web tab labels both show the loopback host.
+    await page.locator('.tab-bar .tab').nth(1).click();
+    await expect(address).toHaveValue(baseUrl + firstPath);
+    await address.focus();
+    await expect(address).toBeFocused();
+    await address.fill(baseUrl + '/shortcut/unsubmitted');
+    await sendHostKey('R', [primary]);
+    await expect.poll(hits).toEqual([2, 2]);
+    await expect(address).toHaveValue(baseUrl + firstPath);
+    expect(reloadHits.has('/shortcut/unsubmitted')).toBe(false);
+    expect(await confirmations.jsonValue()).toEqual([]);
+
+    await sendHostKey('R', [primary, 'shift']);
+    await expect.poll(() => confirmations.jsonValue()).toEqual(['Reload Shelf?']);
+    await sendHostKey('F5');
+    await expect.poll(() => confirmations.jsonValue()).toEqual(Array(2).fill('Reload Shelf?'));
+    await page.locator('.tab-bar .tab').first().click();
+    await expect(page.locator('.xterm:visible .xterm-helper-textarea')).toBeFocused();
+    await sendHostKey('R', [primary]);
+    await expect.poll(() => confirmations.jsonValue()).toEqual(Array(3).fill('Reload Shelf?'));
+
+    await openAgentTab(page);
+    const composer = page.locator('.agent-textarea:visible');
+    await expect(composer).toBeEnabled();
+    await composer.focus();
+    await expect(composer).toBeFocused();
+    await sendHostKey('R', [primary]);
+    await expect.poll(() => confirmations.jsonValue()).toEqual(Array(4).fill('Reload Shelf?'));
+    expect(hits()).toEqual([2, 2]);
+    await confirmations.dispose();
   });
 
   test('stops an active load and restores Reload without showing an abort error', async ({ shelfApp: { app, page } }) => {

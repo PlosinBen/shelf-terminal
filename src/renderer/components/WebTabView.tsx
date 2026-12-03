@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { WEB_SESSION_PARTITION } from '@shared/web-session';
+import { isOrdinaryReloadDomKey, WEB_ADDRESS_CLASS } from '@shared/reload-shortcut';
 import { setWebTabUrl } from '../store';
 
 // Web tab: a hardened <webview> that doubles as the login surface for the shared
@@ -128,6 +129,9 @@ export function WebTabView({ tabId, initialUrl, documentPartition, visible }: Pr
   };
 
   const loadAction = loading ? 'Stop loading' : 'Reload';
+  const reload = () => {
+    if (attached) webviewRef.current?.reload();
+  };
 
   return (
     <div className="web-tab" style={{ display: visible ? 'flex' : 'none', flexDirection: 'column', position: 'absolute', inset: 0 }}>
@@ -142,19 +146,25 @@ export function WebTabView({ tabId, initialUrl, documentPartition, visible }: Pr
           disabled={!attached}
           onClick={() => {
             if (loading) webviewRef.current?.stop();
-            else webviewRef.current?.reload();
+            else reload();
           }}
         >{loading ? '×' : '⟳'}</button>
         <input
           ref={addressRef}
-          className="web-tab-address"
+          className={WEB_ADDRESS_CLASS}
           value={address}
           placeholder="Enter a URL (e.g. kibana.corp.com)"
           spellCheck={false}
           readOnly={!!documentPartition}
           onChange={(e) => setAddress(e.target.value)}
           onFocus={(e) => e.target.select()}
-          onKeyDown={(e) => { if (e.key === 'Enter') go(); }}
+          onKeyDown={(e) => {
+            if (isOrdinaryReloadDomKey(e.nativeEvent, navigator.platform.includes('Mac'))) {
+              e.preventDefault();
+              e.stopPropagation();
+              if (!e.repeat) reload();
+            } else if (e.key === 'Enter') go();
+          }}
         />
         <span className="web-tab-identity" title={documentPartition ? 'Isolated local document' : 'This page loads from your machine, with your logged-in browser identity'}>
           {documentPartition ? 'Local document' : '⌂ Local · your login'}

@@ -72,6 +72,8 @@ title: Shelf — 驗證能力與執行入口
 
 `e2e/web-tab.spec.ts` 的本機導航案例使用隔離 Electron、暫存 Project 與 loopback HTTP server。測試以 guest URL、地址欄與按鈕可用狀態核對一般頁面和 fragment 歷史，再以 HTTP 連線關閉核對 Stop、Reload 和中止後的錯誤狀態。測試也請求 320 CSS px 的視窗，核對失敗 URL 的完整文字、換行、鍵盤關閉及後續導航恢復。
 
+同一 spec 的普通刷新案例核對兩個 Web guest 的 HTTP 請求次數、網址列刷新目標，以及 Terminal、Agent 和 Shelf 的 Shift 刷新與 F5 確認。Host 與 guest 按鍵使用 Electron `sendInputEvent`，原生確認使用 dialog fixture。按鍵修飾鍵矩陣由 `src/main/reload-guard.test.ts` 涵蓋。
+
 `e2e/link-open-intent.spec.ts` 從 Notes 與 Agent 的本機純文字預覽點擊 **Open in Web tab**。測試核對互動 HTML、Markdown 排版、相對資源、來源專案、歷史、重新整理、關閉與缺檔後重試。隔離的 Electron guest 用來檢查 Shelf preload、Node、共享瀏覽 session 和本機文件協定的生命週期。遠端專案用 IPC 驗證文件 Web tab 的拒絕路徑，無需啟動連線。
 
 同一 spec 透過 General Settings 保存分頁上限，核對分頁列的滑鼠與鍵盤提示、Notes 預覽額滿回饋、提高後即時開啟 HTML、降低後保留既有分頁，以及重新載入後套用已保存的值。 `e2e/browser-open.spec.ts` 核對已批准的瀏覽器開啟請求遇到額滿時的用量提示。Renderer store unit 涵蓋有舊上限欄位的專案與 worktree。

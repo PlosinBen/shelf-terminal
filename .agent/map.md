@@ -42,7 +42,7 @@ title: shelf-terminal — Intent → File Index
 | 自訂 application menu (wiring) | `app-menu.ts` | `buildAppMenu()` 串 electron `Menu.buildFromTemplate`（mac only） |
 | Application menu template | `app-menu-template.ts` | 純函式回傳 `MenuItemConstructorOptions[]` 的選單資料 |
 | 選單安裝平台判斷 | `menu-platform.ts` | `shouldInstallAppMenu(platform)`（只有 darwin true） |
-| Reload key predicate | `reload-guard.ts` | `isReloadKeyEvent(input)` 判斷是不是 Cmd/Ctrl+R / F5 |
+| Reload shortcut | `reload-guard.ts`、`src/shared/reload-shortcut.ts` | Shelf 確認與普通刷新快捷鍵的按鍵判斷 |
 | DevTools key predicate | `devtools-guard.ts` | `isDevToolsKeyEvent(input)`（F12 / Ctrl+Shift+I）的純判斷 |
 | PTY lifecycle / initialization | `pty-manager.ts` + `terminal-init-session.ts` | 組合 runner launch、main-owned input/output phase gate、retry、idle notification 與可見輸出轉送 |
 | Terminal runner policy | `terminal-runner/` | 依 target facts 選 zsh/bash/PowerShell/Native、建立 project history namespace 與 runner bootstrap |

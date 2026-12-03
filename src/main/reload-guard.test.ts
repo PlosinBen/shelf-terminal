@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { isReloadKeyEvent, type KeyEventLike } from './reload-guard';
+import { isOrdinaryReloadKey } from '@shared/reload-shortcut';
 
 function key(overrides: Partial<KeyEventLike>): KeyEventLike {
   return {
@@ -58,5 +59,20 @@ describe('isReloadKeyEvent', () => {
 
   it('Cmd alone with no key → false', () => {
     expect(isReloadKeyEvent(key({ meta: true, key: 'Meta' }))).toBe(false);
+  });
+});
+
+describe('isOrdinaryReloadKey', () => {
+  it.each([true, false])('matches only the platform primary modifier (isMac=%s)', isMac => {
+    const primary = isMac ? { meta: true } : { control: true };
+    const other = isMac ? { control: true } : { meta: true };
+    expect(isOrdinaryReloadKey({ key: 'r', ...primary }, isMac)).toBe(true);
+    expect(isOrdinaryReloadKey({ key: 'R', ...primary }, isMac)).toBe(true);
+    expect(isOrdinaryReloadKey({ key: 'r', ...other }, isMac)).toBe(false);
+    expect(isOrdinaryReloadKey({ key: 'r', ...primary, ...other }, isMac)).toBe(false);
+    expect(isOrdinaryReloadKey({ key: 'r', ...primary, shift: true }, isMac)).toBe(false);
+    expect(isOrdinaryReloadKey({ key: 'r', ...primary, alt: true }, isMac)).toBe(false);
+    expect(isOrdinaryReloadKey({ key: 'F5', ...primary }, isMac)).toBe(false);
+    expect(isOrdinaryReloadKey({ key: 'r' }, isMac)).toBe(false);
   });
 });

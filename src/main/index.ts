@@ -6,6 +6,7 @@ import { bootstrap } from './bootstrap';
 import { initAutoUpdater, stopAutoUpdater, manualCheckForUpdate } from './updater';
 import { buildAppMenu } from './app-menu';
 import { isReloadKeyEvent } from './reload-guard';
+import { isOrdinaryReloadKey } from '@shared/reload-shortcut';
 import { isDevToolsKeyEvent } from './devtools-guard';
 import { shouldInstallAppMenu } from './menu-platform';
 import { cleanupConnectors } from './connector';
@@ -55,6 +56,11 @@ function createWindow() {
   setMainWindow(win);
   win.webContents.on('did-attach-webview', (_event, guest) => {
     guest.on('before-input-event', (event, input) => {
+      if (input.type === 'keyDown' && isOrdinaryReloadKey(input, isMac)) {
+        event.preventDefault();
+        if (!input.isAutoRepeat && !exitController.preparing()) guest.reload();
+        return;
+      }
       const modOnly = isMac ? input.meta && !input.control : input.control && !input.meta;
       if (input.type !== 'keyDown' || !modOnly || input.shift || input.alt || !/^[1-9]$/.test(input.key)) return;
       event.preventDefault();
@@ -106,23 +112,7 @@ function createWindow() {
     );
   });
 
-  // Intercept Cmd/Ctrl+R, Shift+Cmd/Ctrl+R, and F5 — a stray reload would clear
-  // xterm scrollback and force the renderer to reconnect. Confirm with the user
-  // first regardless of which platform-specific key they hit.
-  win.webContents.on('before-input-event', (event, input) => {
-    // DevTools escape hatch, all platforms. On Win/Linux this replaces the
-    // menu's toggleDevTools accelerator (we removed the menu). On macOS the View
-    // menu still owns DevTools via Cmd+Alt+I — F12 / Ctrl+Shift+I don't collide
-    // with that, so this is purely additive (no double-toggle). Intentionally
-    // bypasses the renderer keybinding system so it works even when the renderer
-    // is broken. See devtools-guard.ts.
-    if (isDevToolsKeyEvent(input)) {
-      event.preventDefault();
-      win.webContents.toggleDevTools();
-      return;
-    }
-    if (!isReloadKeyEvent(input)) return;
-    event.preventDefault();
+  const confirmReload = () => {
     if (exitController.preparing()) return;
     dialog
       .showMessageBox(win, {
@@ -140,7 +130,25 @@ function createWindow() {
           win.webContents.reload();
         }
       });
+  };
+
+  // Ordinary reload reaches the host DOM so the address input can claim it.
+  // The application menu deliberately has no reload accelerator.
+  win.webContents.on('before-input-event', (event, input) => {
+    // Keep the DevTools escape hatch in main in case the renderer is broken.
+    if (isDevToolsKeyEvent(input)) {
+      event.preventDefault();
+      win.webContents.toggleDevTools();
+      return;
+    }
+    if (!isReloadKeyEvent(input) || isOrdinaryReloadKey(input, isMac)) return;
+    event.preventDefault();
+    confirmReload();
   });
+  const onConfirmReload = (event: Electron.IpcMainEvent) => {
+    if (event.sender === win.webContents && event.senderFrame === win.webContents.mainFrame) confirmReload();
+  };
+  ipcMain.on(IPC.WINDOW_CONFIRM_RELOAD, onConfirmReload);
 
   if (process.env.VITE_DEV_SERVER_URL) {
     win.loadURL(process.env.VITE_DEV_SERVER_URL);
@@ -149,6 +157,7 @@ function createWindow() {
   }
 
   win.on('closed', () => {
+    ipcMain.removeListener(IPC.WINDOW_CONFIRM_RELOAD, onConfirmReload);
     setMainWindow(null);
   });
 }

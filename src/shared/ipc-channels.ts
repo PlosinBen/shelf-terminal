@@ -1,4 +1,5 @@
 export const IPC = {
+  WINDOW_CONFIRM_RELOAD: 'window:confirm-reload',
   WEB_SWITCH_TAB: 'web:switch-tab',
   // Renderer → Main (invoke)
   PTY_SPAWN: 'pty:spawn',

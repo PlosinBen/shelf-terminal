@@ -6,6 +6,16 @@ import { AUTOPILOT_IPC, DELEGATION } from '@shared/agent-delegation';
 import { LINK_OPEN, type LinkOpenInput } from '@shared/link-open-intent';
 import type { BoardRecord } from '@shared/agent-message-board';
 import type { WorktreePrefsQuery, WorktreePrefsDraft } from '@shared/worktree-agent-prefs';
+import { isOrdinaryReloadDomKey, WEB_ADDRESS_CLASS } from '@shared/reload-shortcut';
+
+// Read the current key target before Terminal or Agent handlers can consume it.
+window.addEventListener('keydown', (event) => {
+  if (!event.isTrusted || !isOrdinaryReloadDomKey(event, process.platform === 'darwin')) return;
+  if (event.target instanceof HTMLInputElement && event.target.classList.contains(WEB_ADDRESS_CLASS)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (!event.repeat) ipcRenderer.send(IPC.WINDOW_CONFIRM_RELOAD);
+}, true);
 
 contextBridge.exposeInMainWorld('shelfApi', {
   linkOpen: (input: LinkOpenInput) => ipcRenderer.invoke(LINK_OPEN.submit, input),
