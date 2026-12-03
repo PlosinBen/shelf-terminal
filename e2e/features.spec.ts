@@ -411,7 +411,7 @@ test('Quick Commands list only Terminal targets and visibly refuse the current A
   const panel = page.locator('.project-edit-panel');
 
   await panel.locator('.default-tab-add', { hasText: 'Add Agent' }).click();
-  await panel.locator('.default-tab-row', { has: panel.locator('.default-tab-kind-agent') })
+  await panel.locator('.default-tab-row', { has: page.locator('.default-tab-kind-agent') })
     .locator('.default-tab-name').fill('Startup Agent');
   await panel.locator('.default-tab-add', { hasText: 'Add Web' }).click();
   await panel.locator('.default-tab-add', { hasText: 'Add Command' }).click();
