@@ -1,3 +1,4 @@
+import { DELEGATION } from '@shared/agent-delegation';
 import type { McpServerBlock, McpServersFile } from '@shared/mcp';
 import { SHELF_MCP_SERVER_NAME } from '@shared/mcp';
 import type { ShelfMcpEndpoint } from '@shared/shelf-mcp';
@@ -11,6 +12,7 @@ interface BuildConfigInput {
   cwd: string;
   mcpServers?: McpServersFile;
   shelfMcp?: ShelfMcpEndpoint;
+  isAutopilotWorker?: boolean;
   baseEnv?: Record<string, string | undefined>;
 }
 
@@ -23,6 +25,7 @@ type CodexMcpServerConfig =
   | {
       url: string;
       required?: boolean;
+      tools?: Record<string, { approval_mode: 'approve' }>;
       bearer_token_env_var?: string;
       env_http_headers?: Record<string, string>;
     };
@@ -42,7 +45,16 @@ export function buildCodexRuntimeConfig(input: BuildConfigInput): CodexSdkRuntim
     const mapped = mapMcpServer(SHELF_MCP_SERVER_NAME, {
       type: 'http', url: input.shelfMcp.url, headers: { ...input.shelfMcp.headers },
     }, env, stdioEnvOwners, errors);
-    if (mapped) mcpServers[SHELF_MCP_SERVER_NAME] = { ...mapped, required: true };
+    if (mapped) {
+      mcpServers[SHELF_MCP_SERVER_NAME] = {
+        ...mapped,
+        required: true,
+        ...(input.isAutopilotWorker && { tools: {
+          [DELEGATION.TOOL.PROGRESS]: { approval_mode: 'approve' },
+          [DELEGATION.TOOL.RESULT]: { approval_mode: 'approve' },
+        } }),
+      };
+    }
   }
 
   for (const [serverName, server] of Object.entries(input.mcpServers ?? {})) {

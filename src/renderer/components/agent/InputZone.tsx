@@ -8,6 +8,7 @@ import { useStore, setChatStage } from '../../store';
 import {
   clearPendingSends,
   enqueuePendingSend,
+  peekAgentTab,
   setLocalPicker as setLocalPickerStore,
   useAgentTab,
 } from '../../agentTabStore';
@@ -365,6 +366,16 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
         clearEscPending();
         return;
       }
+      const currentTab = peekAgentTab(tabId);
+      if (e.target === inputRef.current
+        && currentTab?.localPicker?.key === 'model'
+        && currentTab.localPicker.origin === CC.ORIGIN.STATUS_BAR
+        && !currentTab.pendingPermission && !currentTab.pendingPicker) {
+        e.preventDefault();
+        setLocalPickerStore(tabId, null);
+        clearEscPending();
+        return;
+      }
       if (!stopEligible) return;
       e.preventDefault();
       if (armedEscape.current) {
@@ -392,7 +403,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
       window.removeEventListener('compositionstart', clearEscPending, true);
       window.removeEventListener('blur', clearEscPending);
     };
-  }, [visible, hidden, rootRef, showSlashMenu, filteredCommands.length, stopEligible, clearEscPending, handleStop]);
+  }, [tabId, visible, hidden, rootRef, showSlashMenu, filteredCommands.length, stopEligible, clearEscPending, handleStop]);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const val = e.target.value;
