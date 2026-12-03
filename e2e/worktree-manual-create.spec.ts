@@ -1091,7 +1091,8 @@ test.describe('user-initiated worktree create', () => {
     await expectReadableTooltip(tooltip('Resume reports'), 'Resume reports');
     await page.screenshot({ path: testInfo.outputPath('zero-workers-resume-tooltip.png') });
     await header.locator('.autopilot-heading strong').hover();
-    await gear.focus();
+    await resume.press('Tab');
+    await expect(gear).toBeFocused();
     await expectReadableTooltip(tooltip('Autopilot permissions'), 'Autopilot permissions');
     await page.keyboard.press('Shift+Tab');
     await expect(resume).toBeFocused();

@@ -6859,7 +6859,7 @@ button.agent-perm-option {
   background: var(--bg-secondary);
   color: var(--text);
 }
-.autopilot-tool:hover [role=tooltip], .autopilot-tool:focus-within [role=tooltip] { display: block; }
+.autopilot-tool:hover [role=tooltip], .autopilot-tool button:focus-visible + [role=tooltip] { display: block; }
 .autopilot-row-action { display: grid; place-items: center; width: var(--end-action-width); height: 28px; font: 18px/1 system-ui, sans-serif; color: var(--text-muted); border-radius: 4px; }
 .autopilot-tool button:is(:hover, :focus-visible, [aria-expanded=true]) { color: var(--text); background: var(--surface); }
 .autopilot-worker-list { margin-block-start: 6px; }

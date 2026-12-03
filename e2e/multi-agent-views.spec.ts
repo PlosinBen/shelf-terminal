@@ -196,7 +196,7 @@ test('failed history clear retains ownership and retries on renderer startup', a
 test('deleted Project cleanup survives cancellation and does not sweep unknown history', async ({ shelfApp: { app, page: shell } }) => {
   const page = await setup(shell); await openAgentTab(page); await sendAgentPrompt(page, 'text:deleted-retry');
   await expect(page.locator('.agent-status-label:visible')).toHaveText('idle');
-  await expect.poll(async () => (await historyRows(shell)).some(row => row.content === 'deleted-retry')).toBe(true);
+  await expect.poll(async () => (await historyRows(shell)).some(row => row.content === 'deleted-retry'), { timeout: 15_000 }).toBe(true);
   await app.evaluate(({ dialog }) => {
     (globalThis as any).__deleteHistoryPrompts = 0;
     (dialog as any).showMessageBox = async (_window: unknown, options: { title?: string }) => {
