@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '@shared/defaults';
+import { CODEX_WORKER_PERMISSION } from '@shared/codex-worker-permission';
 import { resolveChildPreferences, type WorktreePrefOptions } from '@shared/worktree-agent-prefs';
 import { setSettings } from '../app-state';
 import { workerView } from './worker-prefs';
@@ -24,6 +25,19 @@ it('preserves explicit choices for initialization and clears dependent effort fo
   expect((await workerView('codex', source, { model: 'custom' })).pendingWorktreePrefs).toEqual({ model: 'custom' });
   expect((await workerView('codex', source, { model: null })).pendingWorktreePrefs).toBeUndefined();
   expect(query).not.toHaveBeenCalled();
+});
+
+it('snapshots the saved Codex permission independently of the source and later defaults', () => {
+  const { WORKSPACE, FULL_ACCESS } = CODEX_WORKER_PERMISSION;
+  const fullAccessSource = { ...source, nativePermission: FULL_ACCESS, nativeApproval: 'on-request' };
+  const existing = workerView('codex', fullAccessSource, {});
+  expect(existing.prefs).toEqual({ nativeMode: 'ask', nativePermission: WORKSPACE, nativeApproval: 'never' });
+  setSettings({ ...DEFAULT_SETTINGS, workerDefaults: { codex: { nativePermission: FULL_ACCESS } } });
+  const elevated = workerView('codex', undefined, {});
+  expect(elevated.prefs).toEqual({ nativePermission: FULL_ACCESS, nativeApproval: 'never' });
+  setSettings(DEFAULT_SETTINGS);
+  expect(existing.prefs.nativePermission).toBe(WORKSPACE);
+  expect(elevated.prefs.nativePermission).toBe(FULL_ACCESS);
 });
 
 it('resolves fallback against child options and retains explicit effort for initialization', () => {

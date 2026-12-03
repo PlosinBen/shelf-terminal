@@ -1258,16 +1258,21 @@ describe('Codex official app-server backend lifecycle', () => {
     await running;
   });
 
-  it('confirms the workspace profile and never-ask policy on worker recovery', async () => {
+  it.each([
+    [undefined, ':workspace'],
+    [':read-only', ':workspace'],
+    [':workspace', ':workspace'],
+    [':danger-full-access', ':danger-full-access'],
+  ])('confirms worker profile %s as %s with never-ask on recovery', async (saved, effective) => {
     const app = new FakeAppServer();
     const backend = createCodexBackend({ createAppServer: () => app, getShelfMcp: async () => ({ url: 'http://localhost:9/mcp' }) });
     const caps = await backend.gatherCapabilities!('/repo', undefined, undefined,
-      { nativeApproval: 'on-request', nativePermission: ':read-only' }, undefined, 'app-1',
+      { nativeApproval: 'on-request', nativePermission: saved }, undefined, 'app-1',
       { sessionId: 'view', provider: 'codex', updatedAt: 0, lastSdkSessionId: 'thread-1' },
       undefined, AUTOPILOT_WORKER_ROLE);
-    expect(caps.permissionControl).toMatchObject({ permission: { currentValue: ':workspace' }, approval: { currentValue: 'never' } });
+    expect(caps.permissionControl).toMatchObject({ permission: { currentValue: effective }, approval: { currentValue: 'never' } });
     expect(app.calls).toContainEqual(expect.objectContaining({
-      method: 'thread/resume', params: expect.objectContaining({ permissions: ':workspace', approvalPolicy: 'never' }),
+      method: 'thread/resume', params: expect.objectContaining({ permissions: effective, approvalPolicy: 'never' }),
     }));
     const resume = app.calls.find(call => call.method === 'thread/resume')!;
     expect(resume.params).toHaveProperty('config.mcp_servers.shelf.tools', {

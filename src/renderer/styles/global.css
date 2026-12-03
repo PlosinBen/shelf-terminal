@@ -1429,6 +1429,10 @@ button {
   color: var(--text-muted);
 }
 
+.settings-worker-defaults .settings-select {
+  min-width: 0;
+}
+
 .settings-worktree-section .settings-checkbox input {
   flex-shrink: 0;
 }

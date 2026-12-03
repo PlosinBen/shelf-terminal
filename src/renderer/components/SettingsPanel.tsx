@@ -1,11 +1,12 @@
-import { visibleAgentProviderEntries } from '@shared/agent-providers';
+import { CODEX_PROVIDER, visibleAgentProviderEntries } from '@shared/agent-providers';
+import { CODEX_WORKER_PERMISSION, codexWorkerPermission } from '@shared/codex-worker-permission';
 import { WORKTREE_PREF_KEYS } from '@shared/worktree-agent-prefs';
 import { WORKTREE_STARTUP_MESSAGE } from '@shared/autopilot';
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { useStore, saveSettingsDraft, toggleSettings } from '../store';
 import { recordCombo } from '../hooks/useKeybindings';
-import type { AppSettings, KeybindingAction, ProviderModel } from '@shared/types';
+import type { AgentPrefs, AppSettings, KeybindingAction, ProviderModel } from '@shared/types';
 import { PM_PROVIDERS } from '@shared/types';
 import { type ListStatus, type ListError } from './settings/helpers';
 import { GeneralSettingsTab } from './settings/GeneralSettingsTab';
@@ -282,6 +283,7 @@ function SettingsEditor({ baseline }: { baseline: AppSettings }) {
                         <th scope="col">Provider</th>
                         <th scope="col">Model ID</th>
                         <th scope="col">Effort</th>
+                        <th scope="col">Permission</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -295,7 +297,7 @@ function SettingsEditor({ baseline }: { baseline: AppSettings }) {
                                 <input className="settings-input settings-input-wide" aria-label={meta.label + ' worker ' + key}
                                   placeholder="Provider default" value={draft.workerDefaults?.[id]?.[key] ?? ''} maxLength={512}
                                   onChange={e => {
-                                    const prefs = { ...draft.workerDefaults?.[id] };
+                                    const prefs: Pick<AgentPrefs, 'model' | 'effort'> = { ...draft.workerDefaults?.[id] };
                                     const value = e.target.value.trim();
                                     if (value) prefs[key] = value;
                                     else delete prefs[key];
@@ -303,10 +305,27 @@ function SettingsEditor({ baseline }: { baseline: AppSettings }) {
                                   }} />
                               </td>
                             ))}
+                            <td>{id === CODEX_PROVIDER ? (
+                              <select className="settings-select settings-input-wide" aria-label="Codex worker permission"
+                                aria-describedby={draft.workerDefaults?.codex?.nativePermission === CODEX_WORKER_PERMISSION.FULL_ACCESS ? 'codex-worker-permission-help' : undefined}
+                                value={codexWorkerPermission(draft.workerDefaults?.codex?.nativePermission)}
+                                onChange={e => updateDraft({ workerDefaults: {
+                                  ...draft.workerDefaults,
+                                  codex: { ...draft.workerDefaults?.codex, nativePermission: codexWorkerPermission(e.target.value) },
+                                } })}>
+                                <option value={CODEX_WORKER_PERMISSION.WORKSPACE}>Workspace</option>
+                                <option value={CODEX_WORKER_PERMISSION.FULL_ACCESS}>Full Access</option>
+                              </select>
+                            ) : '—'}</td>
                           </tr>
                       ))}
                     </tbody>
                   </table>
+                  {draft.workerDefaults?.codex?.nativePermission === CODEX_WORKER_PERMISSION.FULL_ACCESS && (
+                    <p id="codex-worker-permission-help" className="settings-hint">
+                      Full Access applies to newly created Codex workers across this Shelf app and allows access outside the workspace and to local services.
+                    </p>
+                  )}
                 </section>
                 <section className="settings-worktree-section">
                   <h3 className="settings-section-title">Agent startup message</h3>

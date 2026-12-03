@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { WORKTREE_STARTUP_MESSAGE } from '../src/shared/autopilot';
 import { IPC } from '../src/shared/ipc-channels';
+import { CODEX_WORKER_PERMISSION } from '../src/shared/codex-worker-permission';
 import { ANTIGRAVITY_PROVIDER, visibleAgentProviderEntries } from '../src/shared/agent-providers';
 import { test, expect } from './helpers';
 
@@ -48,6 +49,11 @@ test('Worktree settings show all product providers and save Antigravity preferen
   const model = row.getByRole('textbox', { name: 'Antigravity worker model' });
   const effort = row.getByRole('textbox', { name: 'Antigravity worker effort' });
   const codexModel = table.getByRole('textbox', { name: 'Codex worker model' });
+  const permission = table.getByRole('combobox', { name: 'Codex worker permission' });
+  await expect(table.getByRole('cell', { name: '—', exact: true })).toHaveCount(providers.length - 1);
+  await expect(permission).toHaveValue(CODEX_WORKER_PERMISSION.WORKSPACE);
+  await permission.selectOption({ label: 'Full Access' });
+  await expect(permission).toHaveAccessibleDescription(/newly created Codex workers across this Shelf app.*outside the workspace and to local services/);
   await model.fill('antigravity-model');
   await effort.fill('high');
   await codexModel.fill('codex-model');
@@ -57,17 +63,20 @@ test('Worktree settings show all product providers and save Antigravity preferen
   const persisted = JSON.parse(await readFile(join(userDataDir, 'settings.json'), 'utf8'));
   expect(persisted.workerDefaults).toMatchObject({
     [ANTIGRAVITY_PROVIDER]: { model: 'antigravity-model', effort: 'high' },
-    codex: { model: 'codex-model' },
+    codex: { model: 'codex-model', nativePermission: CODEX_WORKER_PERMISSION.FULL_ACCESS },
   });
 
   await openWorktreeSettings();
   await expect(model).toHaveValue('antigravity-model');
   await expect(effort).toHaveValue('high');
   await expect(codexModel).toHaveValue('codex-model');
+  await expect(permission).toHaveValue(CODEX_WORKER_PERMISSION.FULL_ACCESS);
+  await permission.selectOption({ label: 'Workspace' });
   await model.fill('discard-model');
   await effort.clear();
   await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
   await openWorktreeSettings();
+  await expect(permission).toHaveValue(CODEX_WORKER_PERMISSION.FULL_ACCESS);
   await expect(model).toHaveValue('antigravity-model');
   await expect(effort).toHaveValue('high');
 });
@@ -96,7 +105,7 @@ test('Worktree settings use themed controls and fit at normal and narrow widths'
     await expect(model).toHaveCSS('background-color', background);
     await expect(effort).toHaveCSS('background-color', background);
     await expect(message).toHaveCSS('background-color', background);
-    for (const header of ['Provider', 'Model ID', 'Effort']) {
+    for (const header of ['Provider', 'Model ID', 'Effort', 'Permission']) {
       await expect(panel.getByRole('columnheader', { name: header, exact: true })).toBeVisible();
     }
 

@@ -11,6 +11,7 @@ import { DELEGATION } from '../src/shared/agent-delegation';
 import { AUTOPILOT, developmentGrants } from '../src/shared/autopilot';
 import { IPC } from '../src/shared/ipc-channels';
 import { LINK_OPEN } from '../src/shared/link-open-intent';
+import { CODEX_WORKER_PERMISSION } from '../src/shared/codex-worker-permission';
 
 /**
  * User-initiated worktree create (the #entry pivot) — sidebar "New Worktree" →
@@ -1105,6 +1106,24 @@ test.describe('user-initiated worktree create', () => {
 
   for (const authorized of [true, false]) {
     test(`project authorization routes first and later worker creation (enabled=${authorized})`, async () => {
+      const saveCodexPermission = async (label: string) => {
+        await page.getByRole('button', { name: 'Settings', exact: true }).click();
+        const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+        await settings.getByRole('tab', { name: 'Worktree', exact: true }).click();
+        await settings.getByRole('combobox', { name: 'Codex worker permission' }).selectOption({ label });
+        await settings.getByRole('button', { name: 'Save', exact: true }).click();
+        await expect(settings).toBeHidden();
+      };
+      const expectCodexPermission = (branch: string, permission: string) => expect.poll(() =>
+        page.evaluate(async worktreeBranch => {
+          const child = (await window.shelfApi.project.getAll()).find(p => p.worktreeBranch === worktreeBranch);
+          return child && Object.values(child.agentViews)[0];
+        }, branch),
+      ).toMatchObject({
+        provider: CODEX_PROVIDER,
+        prefs: { nativePermission: permission, nativeApproval: 'never' },
+      });
+      await saveCodexPermission('Full Access');
       await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click({ button: 'right' });
       await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
       const settings = page.locator('.project-edit-panel');
@@ -1148,11 +1167,11 @@ test.describe('user-initiated worktree create', () => {
       const dialog = page.locator(NEW_WORKTREE_DIALOG);
       const cancel = () => dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
       const propose = async (branch: string, note = 'demo.md') => {
-        await sendAgentPrompt(page, `worktree_create:${branch} ${note} ${CLAUDE_PROVIDER}`);
+        await sendAgentPrompt(page, `worktree_create:${branch} ${note} ${CODEX_PROVIDER}`);
         await expect(dialog).toBeVisible();
       };
       const create = (branch: string, content: string, taskId?: string) =>
-        call('autopilot.create', { taskId, branch, content, ...(taskId ? {} : { notes: ['.agent/features/demo.md'] }) });
+        call('autopilot.create', { taskId, branch, content, provider: CODEX_PROVIDER, ...(taskId ? {} : { notes: ['.agent/features/demo.md'] }) });
 
       let taskId: string;
       if (authorized) {
@@ -1161,9 +1180,12 @@ test.describe('user-initiated worktree create', () => {
         taskId = first.data.taskId;
         await state(1);
         expect(await tasks()).toMatchObject([{ id: taskId, goal: 'Implement the first worker task', workers: [{ delegationId: first.data.worker.delegationId }] }]);
+        await saveCodexPermission('Workspace');
         const second = await create('feature/auto-second', 'Implement the second worker task', taskId);
         expect(second).toMatchObject({ ok: true, data: { taskId, delivery: { state: 'received' } } });
         await state(2);
+        await expectCodexPermission('feature/auto-first', CODEX_WORKER_PERMISSION.FULL_ACCESS);
+        await expectCodexPermission('feature/auto-second', CODEX_WORKER_PERMISSION.WORKSPACE);
         await openings(0);
         for (const [branch, message] of [['auto-first', 'Implement the first worker task'], ['auto-second', 'Implement the second worker task']]) {
           await page.locator('.sidebar-item.worktree-child', { hasText: branch }).click();
@@ -1186,6 +1208,7 @@ test.describe('user-initiated worktree create', () => {
         await dialog.getByRole('button', { name: 'Create', exact: true }).click();
         await expect(dialog).not.toBeVisible({ timeout: 30_000 });
         await state(1);
+        await expectCodexPermission('feature/confirmed-first', CODEX_WORKER_PERMISSION.FULL_ACCESS);
         const [task] = await tasks();
         taskId = task.id;
         expect(await call('autopilot.list', {})).toMatchObject({ ok: true, data: { projectAutoCreate: false, tasks: [{ id: taskId }] } });

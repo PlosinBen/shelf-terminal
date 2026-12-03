@@ -1,4 +1,5 @@
 import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
+import { codexWorkerPermission } from '@shared/codex-worker-permission';
 import { SKILL_PLUGIN } from '@shared/skill-commands';
 import * as fs from 'node:fs';
 import { SKILL_COMMAND_ERROR as SCE, SkillCommandFailure } from '@shared/skill-invocation';
@@ -893,7 +894,9 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
       if (intent?.model) currentModel = intent.model;
       if (intent?.effort) currentEffort = intent.effort;
       isAutopilotWorker = role === AUTOPILOT_WORKER_ROLE;
-      const workerPrefs = isAutopilotWorker ? { nativePermission: ':workspace', nativeApproval: 'never' } : undefined;
+      const workerPrefs = isAutopilotWorker
+        ? { nativePermission: codexWorkerPermission(intent?.nativePermission), nativeApproval: 'never' }
+        : undefined;
       explicitPrefs = { ...intent, ...workerPrefs };
       const baseEnv = codexEnv(appId);
       const sdkHome = codexHome(appId);
