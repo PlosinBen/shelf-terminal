@@ -763,3 +763,11 @@ Model 可決定 effort 選項：new／restore 與 configure 共用 model → eff
 **Reason**：清除對話只需要換掉模型的上下文。保留連線可沿用 personal 登入，新 session 仍經相同的 Shelf MCP 與設定初始化路徑。
 
 **Do not change casually because**：開始替換前先保存空 ID，並在當前 backend 忽略外部攜入的舊 restore ID。已排隊的輸入可能仍持有舊 ID。建立或確認偏好失敗時若重新採用該 ID，後續 prompt 會回到使用者已要求捨棄的對話。
+
+<a id="agent-providers63"></a>
+
+## agent-providers#63 — Antigravity ACP 的 MCP 核准邊界 · [Gotcha]
+
+macOS ARM64 的固定版 agy 1.5.21 以 personal OAuth 和 `--process-per-session` 執行 ACP 時，經隔離 profile 與 `--settings` 提供 `permissions.allow: ["mcp(*)"]`，Shelf progress、final、查詢和獨立 HTTP MCP 工具仍觸發 `session/request_permission`。取消核准後，兩個 MCP 端點均未收到工具呼叫。這項結果適用於該版及 ACP 注入的 HTTP MCP。CLI 文件描述該規則，但 ACP 未提供可回讀的 MCP 有效權限。[Antigravity CLI 權限](https://antigravity.google/docs/cli-permissions)
+
+ACP 的 `name` 是工具識別用的資訊欄位，`kind` 是顯示分類。實測 MCP request 與事前 tool update 只有扁平名稱、`kind: "other"` 和呼叫參數等資訊，缺少 MCP 專屬種類及 server 身分。既有探測也發現不同 server／tool 名稱組合可以產生相同的扁平名稱。Shelf 能確認 request 屬於當前 ACP session，這項檢查無法證明工具類別。自動建立的 worker 沿用現有 ACP 核准橋接，等待上游提供可驗證的 MCP 專用授權。[`session/request_permission` 與工具欄位](https://agentclientprotocol.com/protocol/v1/tool-calls) · [Upstream Watch](../UPSTREAM_WATCH.md)
