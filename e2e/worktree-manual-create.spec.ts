@@ -121,6 +121,13 @@ function seedProject(
 
 const NEW_WORKTREE_DIALOG = '.worktree-dialog:has(.worktree-dialog-body)';
 
+async function dismissFixtureLoginPrompt(shell: Page) {
+  const prompt = shell.locator('.external-url-intent-overlay');
+  await expect(prompt).toBeVisible();
+  await prompt.locator('.agent-perm-option', { hasText: 'Cancel' }).click();
+  await expect(prompt).toBeHidden();
+}
+
 async function openNewWorktreeDialog(page: Page): Promise<ReturnType<Page['locator']>> {
   await page.locator('.sidebar-item').first().click({ button: 'right' });
   await page.locator('.context-menu-item', { hasText: 'New Worktree' }).click();
@@ -1061,9 +1068,10 @@ test.describe('user-initiated worktree create', () => {
     const panelBox = (await panel.boundingBox())!;
     const composerBox = (await composer.boundingBox())!;
     const messagesBox = (await (await activeProject()).locator('.agent-messages:visible').boundingBox())!;
+    const slotBox = (await page.locator('.project-window-slot').boundingBox())!;
     expect(panelBox.height - headerBox.height).toBeCloseTo(18);
     expect(composerBox.y).toBeGreaterThan(messagesBox.y);
-    expect(panelBox.x).toBeGreaterThan(composerBox.x + composerBox.width);
+    expect(panelBox.x).toBeGreaterThan(slotBox.x + composerBox.x + composerBox.width);
     await expect(header.locator('.autopilot-list-toggle')).toHaveCount(0);
 
     await gear.hover();
@@ -1073,6 +1081,7 @@ test.describe('user-initiated worktree create', () => {
     await expectReadableTooltip(tooltip('Pause reports'), 'Pause reports');
     await pause.click();
     await expectReadableTooltip(tooltip('Resume reports'), 'Resume reports');
+    await page.mouse.move(slotBox.x + composerBox.x + 10, slotBox.y + composerBox.y + 10);
     await textarea.click();
     await textarea.pressSequentially('composer draft');
     await expect(textarea).toHaveValue('composer draft');
@@ -1394,6 +1403,7 @@ test.describe('user-initiated worktree create', () => {
     await dialog.getByRole('button', { name: 'Reset to default' }).click();
     await instruction.fill('Read this note first');
     await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(page.locator('.sidebar-item.active.worktree-child')).toContainText('feature/independent');
     await expect((await activeProject()).locator('.agent-messages:visible')).toContainText('Read this note first', { timeout: 12_000 });
     await expect((await activeProject()).locator('.agent-messages:visible')).toContainText('.agent/features/demo.md');
     expect(await page.evaluate(async () => (await window.shelfApi.autopilot.current()).tasks)).toHaveLength(0);
@@ -1513,6 +1523,7 @@ test.describe('user-initiated worktree create', () => {
     await expect(pane).toBeVisible();
     await expect(startup).toHaveCount(0);
     await pane.getByRole('button', { name: 'Log in', exact: true }).click();
+    await dismissFixtureLoginPrompt(page);
     await expect(pane).toHaveCount(0);
     await expect(startup).toHaveCount(1);
     expect(await readChildPrefs()).toEqual({ provider: COPILOT_PROVIDER, name: 'Copilot', prefs: chosen });
@@ -1676,6 +1687,7 @@ test.describe('user-initiated worktree create', () => {
     const startup = (await activeProject()).locator('.agent-msg-reply:visible').filter({ hasText: '.agent/features/demo.md' });
     await expect(startup).toHaveCount(0);
     await pane.getByRole('button', { name: 'Log in', exact: true }).click();
+    await dismissFixtureLoginPrompt(page);
     await expect(startup).toHaveCount(1);
     expect(await page.evaluate(async () => (await window.shelfApi.autopilot.current()).tasks)).toHaveLength(0);
   });

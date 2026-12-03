@@ -1240,6 +1240,7 @@ export function App() {
       {!projectWindowId && sidebarVisible && <Sidebar />}
       <main className="main-area">
         <div className="terminal-section">
+        {remote && <div className="project-window-notice"><ProjectNoticeBanner /></div>}
         {remote ? (
           remote.detached ? <div className="project-window-prompt">
             <span>{projectDisplayLabel(activeProject!)} is open in a separate window</span>

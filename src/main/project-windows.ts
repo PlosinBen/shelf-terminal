@@ -116,8 +116,8 @@ function publish(projectId: string, runtime?: Runtime) {
   shell.webContents.send(IPC.PROJECT_WINDOW_STATE, projectWindowState(projectId, runtime));
 }
 
-function setRuntimeVisible(runtime: Runtime, visible: boolean) {
-  runtime.view.setVisible(visible);
+function setRuntimeVisible(runtime: Runtime, presented: boolean, visible = presented) {
+  runtime.view.setVisible(presented);
   if (runtime.visible === visible) return;
   runtime.visible = visible;
   if (!runtime.view.webContents.isDestroyed()) runtime.view.webContents.send(IPC.PROJECT_WINDOW_VISIBILITY, visible);
@@ -125,8 +125,11 @@ function setRuntimeVisible(runtime: Runtime, visible: boolean) {
 
 function placeInline(runtime: Runtime) {
   if (runtime.detached) return;
-  const bounds = selectedProjectId === runtime.projectId ? inlineBounds : null;
-  setRuntimeVisible(runtime, !!bounds);
+  const selected = selectedProjectId === runtime.projectId;
+  const bounds = selected ? inlineBounds : null;
+  const restoreFocus = !!bounds && runtime.visible && !runtime.view.getVisible();
+  // Shell dialogs cover the native view while its selected pane retains its DOM focus.
+  setRuntimeVisible(runtime, !!bounds, selected);
   if (!bounds) return;
   const shell = runtime.modal ? getMainWindow() : null;
   if (shell && !shell.isDestroyed()) {
@@ -135,6 +138,7 @@ function placeInline(runtime: Runtime) {
   } else {
     runtime.view.setBounds(bounds);
   }
+  if (restoreFocus) runtime.view.webContents.focus();
 }
 
 function focusProjectWindow(runtime: Runtime, window: BaseWindow) {

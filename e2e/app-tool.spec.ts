@@ -118,8 +118,8 @@ test.describe('skill reload feedback via fake provider', () => {
     // Change a skill via the Skills panel → onSkillsChanged → reload_skills →
     // fake.reloadSkills(reloaded:true) → skills_reloaded → a system line here.
     await shell.locator('.right-tab-btn', { hasText: 'Skills' }).click();
-    await expect(page.locator('.skills-view')).toBeVisible();
-    await page.locator('.skills-view .notes-new-btn').click();
+    await expect(shell.locator('.skills-view')).toBeVisible();
+    await shell.locator('.skills-view .notes-new-btn').click();
 
     await expect(page.locator('.agent-msg-system', { hasText: 'Skills reloaded' }))
       .toBeVisible({ timeout: 8_000 });
@@ -134,7 +134,7 @@ test.describe('skill reload feedback via fake provider', () => {
     await expect(page.locator('.agent-messages')).toContainText('reload armed to fail', { timeout: 8_000 });
 
     await shell.locator('.right-tab-btn', { hasText: 'Skills' }).click();
-    await page.locator('.skills-view .notes-new-btn').click();
+    await shell.locator('.skills-view .notes-new-btn').click();
 
     await expect(page.locator('.agent-msg-error', { hasText: 'Skills reload failed' }))
       .toBeVisible({ timeout: 8_000 });
@@ -146,7 +146,7 @@ test.describe('skill reload feedback via fake provider', () => {
 
     // No execution was ever run → reloadSkills is a no-op (reloaded:false) → no line.
     await shell.locator('.right-tab-btn', { hasText: 'Skills' }).click();
-    await page.locator('.skills-view .notes-new-btn').click();
+    await shell.locator('.skills-view .notes-new-btn').click();
     await page.waitForTimeout(1_500);
 
     await expect(page.locator('.agent-msg-system', { hasText: 'Skills reloaded' })).toHaveCount(0);
@@ -162,16 +162,16 @@ test.describe('skill reload feedback via fake provider', () => {
 
     // Create a skill first — no live session yet, so this emits no reload line.
     await shell.locator('.right-tab-btn', { hasText: 'Skills' }).click();
-    await page.locator('.skills-view .notes-new-btn').click();
-    await page.locator('.skills-view .notes-back').click();
-    await expect(page.locator('.skills-list-name')).toHaveText('my-skill');
+    await shell.locator('.skills-view .notes-new-btn').click();
+    await shell.locator('.skills-view .notes-back').click();
+    await expect(shell.locator('.skills-list-name')).toHaveText('my-skill');
 
     // Make the session live, THEN disable → onSkillsChanged → reload → one line.
     await sendAgentPrompt(page, 'text:hello');
     await expect(page.locator('.agent-messages')).toContainText('hello', { timeout: 8_000 });
-    await page.locator('.skills-enable-toggle').click();
+    await shell.locator('.skills-enable-toggle').click();
 
-    await expect(page.locator('.skills-list-item.disabled')).toBeVisible();
+    await expect(shell.locator('.skills-list-item.disabled')).toBeVisible();
     await expect(page.locator('.agent-msg-system', { hasText: 'Skills reloaded' }))
       .toHaveCount(1, { timeout: 8_000 });
   });
@@ -181,16 +181,16 @@ test.describe('skill reload feedback via fake provider', () => {
     await openAgentTab(page);
 
     await shell.locator('.right-tab-btn', { hasText: 'Skills' }).click();
-    await page.locator('.skills-view .notes-new-btn').click();
-    await page.locator('.skills-view .notes-back').click();
-    await expect(page.locator('.skills-list-name')).toHaveText('my-skill');
+    await shell.locator('.skills-view .notes-new-btn').click();
+    await shell.locator('.skills-view .notes-back').click();
+    await expect(shell.locator('.skills-list-name')).toHaveText('my-skill');
 
     await sendAgentPrompt(page, 'text:hello');
     await expect(page.locator('.agent-messages')).toContainText('hello', { timeout: 8_000 });
-    await page.locator('.skills-lock-toggle').click();
+    await shell.locator('.skills-lock-toggle').click();
 
     // Lock is main-only enforcement — badge repaint, no re-project/re-sync/reload.
-    await expect(page.locator('.skills-lock-toggle.locked')).toBeVisible();
+    await expect(shell.locator('.skills-lock-toggle.locked')).toBeVisible();
     await page.waitForTimeout(1_500);
     await expect(page.locator('.agent-msg-system', { hasText: 'Skills reloaded' })).toHaveCount(0);
   });

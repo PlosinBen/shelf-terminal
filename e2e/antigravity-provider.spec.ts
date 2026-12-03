@@ -274,7 +274,7 @@ test('Antigravity manual View streams, restores Shelf MCP, discovers native skil
   fs.writeFileSync(path.join(cwd, GATE.CONFIRM_CANCEL), '');
   await expect(stopped).toHaveCount(1);
   await expect(status).toHaveText('idle');
-  const reconnect = page.getByRole('button', { name: 'Reconnect', exact: true });
+  const reconnect = runtime.getByRole('button', { name: 'Reconnect', exact: true });
   await expect(reconnect).toHaveCount(0);
   await expect.poll(() => fs.existsSync(modeRequested)).toBe(true);
   await expect(mode).toContainText('Plan');
@@ -321,7 +321,7 @@ test('Antigravity manual View streams, restores Shelf MCP, discovers native skil
   await expect(cleared).toHaveCount(1);
   await expect(queue).toHaveCount(0);
   await expect(auth).not.toBeVisible();
-  await expect(page.getByText('Antigravity protocol fixture reply 10 (fixture-chosen/high/execute)', { exact: true })).toBeVisible();
+  await expect(runtime.getByText('Antigravity protocol fixture reply 10 (fixture-chosen/high/execute)', { exact: true })).toBeVisible();
 
   const failure = path.join(cwd, GATE.FAIL_REPLACEMENT);
   fs.writeFileSync(failure, '');
@@ -439,7 +439,7 @@ for (const selection of ['omitted', 'same', 'cross'] as const) {
     await expect(runtime.locator('.agent-textarea:visible')).toBeEnabled();
     if (cross) {
       await runtime.locator('.tab-bar .tab').last().click({ button: 'right' });
-      await page.getByRole('button', { name: 'Save to Default', exact: true }).click();
+      await runtime.getByRole('button', { name: 'Save to Default', exact: true }).click();
     }
     const branch = 'feature/ag-worker';
     const createArgs = JSON.stringify({ branch, content: 'Report fixture work',
@@ -521,6 +521,7 @@ for (const selection of ['omitted', 'same', 'cross'] as const) {
       return;
     }
     await child.click();
+    runtime = await selectedProjectPage(page);
     await expect(replies()).toHaveText([workerReply]);
   });
 }

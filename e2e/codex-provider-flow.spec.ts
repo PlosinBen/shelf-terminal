@@ -78,7 +78,7 @@ test.describe('Codex idle recovery', () => {
   test.use({ nativePermissions: true });
   test('config wakes an idle View and a failed later wake restores the submitted draft', async ({ shelfApp: { page: shell, userDataDir } }) => {
     const page = await setupProject(shell);
-    await page.evaluate(async () => {
+    await shell.evaluate(async () => {
       const settings = await window.shelfApi.settings.load();
       await window.shelfApi.settings.save({ ...settings, logLevel: 'info', agentIdleTeardownMinutes: 0.015 });
     });
@@ -234,8 +234,8 @@ test.describe('Canonical Codex provider renderer flow', () => {
 
     await sendAgentPrompt(page, 'text:before-reload');
     await expect(page.locator('.agent-messages:visible')).toContainText('before-reload', { timeout: 8_000 });
-    await page.locator('.right-tab-btn', { hasText: 'Skills' }).click();
-    await page.locator('.skills-view .notes-new-btn').click();
+    await shell.locator('.right-tab-btn', { hasText: 'Skills' }).click();
+    await shell.locator('.skills-view .notes-new-btn').click();
     await expect(page.locator('.agent-msg-system', { hasText: 'Skills reloaded' }))
       .toBeVisible({ timeout: 8_000 });
   });
@@ -300,21 +300,21 @@ test.describe('Codex file changes use File Diff display settings', () => {
     await sendAgentPrompt(page, FAKE_FILE_CHANGES.COPILOT_COMMAND);
     const card = (description: string) => page.locator('.agent-msg-fold:visible')
       .filter({ has: page.locator('.fold-subtitle', { hasText: description }) });
-    const empty = card('建立目錄');
-    const tool = card('查詢現有待辦');
-    await tool.locator('.fold-header').click();
-    await expect(tool.locator('.fold-header')).toContainText('查詢現有待辦');
-    await expect(tool.locator('.fold-command-text')).toHaveCount(0);
-    await expect(tool.locator('.fold-body-code')).toHaveText('4 row(s) returned');
-    await expect(tool.getByRole('button', { name: 'Copy details', exact: true })).toHaveCount(0);
-    await tool.getByRole('button', { name: 'Copy output', exact: true }).click();
+    const empty = () => card('建立目錄');
+    const tool = () => card('查詢現有待辦');
+    await tool().locator('.fold-header').click();
+    await expect(tool().locator('.fold-header')).toContainText('查詢現有待辦');
+    await expect(tool().locator('.fold-command-text')).toHaveCount(0);
+    await expect(tool().locator('.fold-body-code')).toHaveText('4 row(s) returned');
+    await expect(tool().getByRole('button', { name: 'Copy details', exact: true })).toHaveCount(0);
+    await tool().getByRole('button', { name: 'Copy output', exact: true }).click();
     await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe('4 row(s) returned');
-    await expect(empty.locator('.fold-label')).toHaveText('Command');
-    await empty.locator('.fold-header').click();
-    await expect(empty.locator('.fold-header')).toContainText('建立目錄');
-    await expect(empty.locator('.fold-command-text')).toHaveText('mkdir "a b"');
-    await expect(empty.locator('.fold-body-code')).toHaveCount(0);
-    await empty.getByRole('button', { name: 'Copy details', exact: true }).click();
+    await expect(empty().locator('.fold-label')).toHaveText('Command');
+    await empty().locator('.fold-header').click();
+    await expect(empty().locator('.fold-header')).toContainText('建立目錄');
+    await expect(empty().locator('.fold-command-text')).toHaveText('mkdir "a b"');
+    await expect(empty().locator('.fold-body-code')).toHaveCount(0);
+    await empty().getByRole('button', { name: 'Copy details', exact: true }).click();
     await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe('mkdir "a b"');
     const output = card('讀取位置');
     await output.locator('.fold-header').click();
@@ -324,20 +324,20 @@ test.describe('Codex file changes use File Diff display settings', () => {
     await fallback.locator('.fold-header').click();
     await expect(fallback.locator('.fold-command-text')).toHaveCount(0);
     await expect(fallback.locator('.fold-body-code')).toHaveText('raw output');
-    const failed = card('失敗命令');
-    await expect(failed.locator('.fold-error-banner')).toBeVisible();
-    await expect(failed.locator('.fold-command-text')).toHaveText('false');
-    await failed.locator('.fold-header').click();
-    await expect(failed.locator('.fold-error-banner')).toBeVisible();
+    const failed = () => card('失敗命令');
+    await expect(failed().locator('.fold-error-banner')).toBeVisible();
+    await expect(failed().locator('.fold-command-text')).toHaveText('false');
+    await failed().locator('.fold-header').click();
+    await expect(failed().locator('.fold-error-banner')).toBeVisible();
     page = await disconnectAndReconnect(shell);
-    await tool.locator('.fold-header').click();
-    await expect(tool.locator('.fold-header')).toContainText('查詢現有待辦');
-    await expect(tool.locator('.fold-command-text')).toHaveCount(0);
-    await expect(tool.locator('.fold-body-code')).toHaveText('4 row(s) returned');
-    await empty.locator('.fold-header').click();
-    await expect(empty.locator('.fold-command-text')).toHaveText('mkdir "a b"');
-    await expect(empty.locator('.fold-body-code')).toHaveCount(0);
-    await expect(empty.locator('.fold-header')).toContainText('建立目錄');
+    await tool().locator('.fold-header').click();
+    await expect(tool().locator('.fold-header')).toContainText('查詢現有待辦');
+    await expect(tool().locator('.fold-command-text')).toHaveCount(0);
+    await expect(tool().locator('.fold-body-code')).toHaveText('4 row(s) returned');
+    await empty().locator('.fold-header').click();
+    await expect(empty().locator('.fold-command-text')).toHaveText('mkdir "a b"');
+    await expect(empty().locator('.fold-body-code')).toHaveCount(0);
+    await expect(empty().locator('.fold-header')).toContainText('建立目錄');
   });
   test('Copilot structured file cards keep relative paths and content through history', async ({ shelfApp: { page: shell } }) => {
     let page = await setupProject(shell);
@@ -352,19 +352,19 @@ test.describe('Codex file changes use File Diff display settings', () => {
     await setDiffDisplay(shell, 'collapsed');
     // Fake transport exercises real ACP metadata carry + translator.
     await sendAgentPrompt(page, FAKE_FILE_CHANGES.COPILOT);
-    const read = fileCard(page, 'read.txt');
-    const edit = fileCard(page, 'edit.txt');
-    await expect(read.locator('.fold-label')).toHaveText('Read file');
-    await expect(edit.locator('.fold-label')).toHaveText('Edit file');
-    await read.locator('.fold-header').click();
-    await expect(read.locator('.fold-body-code')).toHaveText('/fixture/project/read.txt content');
-    await edit.locator('.fold-header').click();
-    await expect(edit).toContainText('after');
+    const read = () => fileCard(page, 'read.txt');
+    const edit = () => fileCard(page, 'edit.txt');
+    await expect(read().locator('.fold-label')).toHaveText('Read file');
+    await expect(edit().locator('.fold-label')).toHaveText('Edit file');
+    await read().locator('.fold-header').click();
+    await expect(read().locator('.fold-body-code')).toHaveText('/fixture/project/read.txt content');
+    await edit().locator('.fold-header').click();
+    await expect(edit()).toContainText('after');
     page = await disconnectAndReconnect(shell);
-    await expect(read.locator('.fold-label')).toHaveText('Read file');
-    await expect(edit.locator('.fold-label')).toHaveText('Edit file');
-    await read.locator('.fold-header').click();
-    await expect(read.locator('.fold-body-code')).toHaveText('/fixture/project/read.txt content');
+    await expect(read().locator('.fold-label')).toHaveText('Read file');
+    await expect(edit().locator('.fold-label')).toHaveText('Edit file');
+    await read().locator('.fold-header').click();
+    await expect(read().locator('.fold-body-code')).toHaveText('/fixture/project/read.txt content');
   });
   test('Claude structured file results update cards and persist actual content', async ({ shelfApp: { page: shell } }) => {
     let page = await setupProject(shell);
@@ -379,24 +379,24 @@ test.describe('Codex file changes use File Diff display settings', () => {
     await setDiffDisplay(shell, 'collapsed');
     // Fake transport calls the real Claude translator; provider-key routing is unrelated.
     await sendAgentPrompt(page, FAKE_FILE_CHANGES.CLAUDE);
-    const created = fileCard(page, 'created.txt');
-    const updated = fileCard(page, 'updated.txt');
-    const failed = fileCard(page, 'failed.txt');
-    await expect(created.locator('.fold-label')).toHaveText('Create file');
-    await expect(updated.locator('.fold-label')).toHaveText('Edit file');
-    await expect(failed.locator('.fold-label')).toHaveText('Write');
-    await expect(failed).toContainText('permission denied');
-    await expect(created.locator('pre')).toHaveCount(0);
-    await created.locator('.fold-header').click();
-    await expect(created.locator('.fold-body-code')).toHaveText('actual content');
-    await updated.locator('.fold-header').click();
-    await expect(updated).toContainText('actual content');
-    await expect(updated).not.toContainText('proposed content');
+    const created = () => fileCard(page, 'created.txt');
+    const updated = () => fileCard(page, 'updated.txt');
+    const failed = () => fileCard(page, 'failed.txt');
+    await expect(created().locator('.fold-label')).toHaveText('Create file');
+    await expect(updated().locator('.fold-label')).toHaveText('Edit file');
+    await expect(failed().locator('.fold-label')).toHaveText('Write');
+    await expect(failed()).toContainText('permission denied');
+    await expect(created().locator('pre')).toHaveCount(0);
+    await created().locator('.fold-header').click();
+    await expect(created().locator('.fold-body-code')).toHaveText('actual content');
+    await updated().locator('.fold-header').click();
+    await expect(updated()).toContainText('actual content');
+    await expect(updated()).not.toContainText('proposed content');
     page = await disconnectAndReconnect(shell);
-    await expect(created.locator('.fold-label')).toHaveText('Create file');
-    await created.locator('.fold-header').click();
-    await expect(created.locator('.fold-body-code')).toHaveText('actual content');
-    await expect(failed).toContainText('permission denied');
+    await expect(created().locator('.fold-label')).toHaveText('Create file');
+    await created().locator('.fold-header').click();
+    await expect(created().locator('.fold-body-code')).toHaveText('actual content');
+    await expect(failed()).toContainText('permission denied');
   });
   // A multi-file edit must remain collapsible by file even when a file has
   // several hunks; check the real wire projection and persisted body too.
@@ -414,33 +414,33 @@ test.describe('Codex file changes use File Diff display settings', () => {
     await setDiffDisplay(shell, 'collapsed');
     await sendAgentPrompt(page, FAKE_FILE_CHANGES.SUCCESS);
     await expect(page.locator('.agent-status-label:visible')).toHaveText('idle');
-    const cards = page.locator('.agent-msg-fold:visible').filter({ has: page.locator('.fold-label', { hasText: /^Edit file$/ }) });
-    await expect(cards).toHaveCount(2);
-    await expect(cards.locator('.fold-body')).toHaveCount(0);
+    const cards = () => page.locator('.agent-msg-fold:visible').filter({ has: page.locator('.fold-label', { hasText: /^Edit file$/ }) });
+    await expect(cards()).toHaveCount(2);
+    await expect(cards().locator('.fold-body')).toHaveCount(0);
     await expect(page.locator('.fold-body-markdown:visible')).toHaveText('Ordinary Markdown stays expanded');
 
-    const a = fileCard(page, 'a.ts');
-    const b = fileCard(page, 'b.ts');
-    await a.locator('.fold-header').click();
-    await expect(a.locator('.agent-diff-hunk')).toHaveCount(2);
-    await expect(a.locator('.agent-diff-hunk-range')).toHaveText(['@@ -2,3 +2,3 @@', '@@ -16,2 +16,3 @@']);
-    await expect(a.locator('.agent-diff-hunk').nth(1).locator('.agent-diff-sbs-panel-left .agent-diff-sbs-ln')).toHaveText(['16', '', '17']);
-    await expect(a.locator('.agent-diff-hunk').nth(1).locator('.agent-diff-sbs-panel-right .agent-diff-sbs-ln')).toHaveText(['16', '17', '18']);
-    await expect(a).toContainText('inserted');
-    await expect(b.locator('.fold-body')).toHaveCount(0);
-    await a.locator('.fold-header').click();
-    await expect(a.locator('.agent-diff-hunk')).toHaveCount(0);
+    const a = () => fileCard(page, 'a.ts');
+    const b = () => fileCard(page, 'b.ts');
+    await a().locator('.fold-header').click();
+    await expect(a().locator('.agent-diff-hunk')).toHaveCount(2);
+    await expect(a().locator('.agent-diff-hunk-range')).toHaveText(['@@ -2,3 +2,3 @@', '@@ -16,2 +16,3 @@']);
+    await expect(a().locator('.agent-diff-hunk').nth(1).locator('.agent-diff-sbs-panel-left .agent-diff-sbs-ln')).toHaveText(['16', '', '17']);
+    await expect(a().locator('.agent-diff-hunk').nth(1).locator('.agent-diff-sbs-panel-right .agent-diff-sbs-ln')).toHaveText(['16', '17', '18']);
+    await expect(a()).toContainText('inserted');
+    await expect(b().locator('.fold-body')).toHaveCount(0);
+    await a().locator('.fold-header').click();
+    await expect(a().locator('.agent-diff-hunk')).toHaveCount(0);
 
     await sendAgentPrompt(page, FAKE_FILE_CHANGES.LEGACY);
     await expect(fileCard(page, 'legacy.ts')).toBeVisible();
     page = await disconnectAndReconnect(shell);
-    await expect(cards).toHaveCount(2);
-    await expect(cards.locator('.fold-body')).toHaveCount(0);
+    await expect(cards()).toHaveCount(2);
+    await expect(cards().locator('.fold-body')).toHaveCount(0);
     await setDiffDisplay(shell, 'expanded');
-    await expect(a.locator('.agent-diff-hunk')).toHaveCount(2);
-    await expect(b.locator('.agent-diff-hunk')).toHaveCount(1);
-    await expect(a).toContainText('inserted');
-    await expect(a.locator('.agent-diff-hunk-range')).toHaveText(['@@ -2,3 +2,3 @@', '@@ -16,2 +16,3 @@']);
+    await expect(a().locator('.agent-diff-hunk')).toHaveCount(2);
+    await expect(b().locator('.agent-diff-hunk')).toHaveCount(1);
+    await expect(a()).toContainText('inserted');
+    await expect(a().locator('.agent-diff-hunk-range')).toHaveText(['@@ -2,3 +2,3 @@', '@@ -16,2 +16,3 @@']);
     await expect(fileCard(page, 'legacy.ts')).toContainText('legacy after');
     await expect(fileCard(page, 'legacy.ts').locator('.agent-diff-hunk')).toHaveCount(0);
   });
@@ -457,8 +457,8 @@ test.describe('Codex file changes use File Diff display settings', () => {
     page = await disconnectAndReconnect(shell);
     await setDiffDisplay(shell, 'collapsed');
     await sendAgentPrompt(page, FAKE_FILE_CHANGES.MIXED);
-    const cards = page.locator('.agent-msg-fold:visible').filter({ has: page.locator('.fold-label', { hasText: /^(Create|Edit|Delete|Move) file$/ }) });
-    await expect(cards).toHaveCount(7);
+    const cards = () => page.locator('.agent-msg-fold:visible').filter({ has: page.locator('.fold-label', { hasText: /^(Create|Edit|Delete|Move) file$/ }) });
+    await expect(cards()).toHaveCount(7);
     await expect(fileCard(page, 'a.ts').locator('.fold-body')).toHaveCount(0);
     await expect(fileCard(page, 'added.md').locator('.fold-label')).toHaveText('Create file');
     await expect(fileCard(page, 'added.md').locator('pre')).toHaveCount(0);
@@ -485,7 +485,7 @@ test.describe('Codex file changes use File Diff display settings', () => {
     await expect(fileCard(page, 'invalid.ts')).toContainText('malformed');
     await expect(fileCard(page, 'invalid.ts')).toContainText('preserved');
     page = await disconnectAndReconnect(shell);
-    await expect(cards).toHaveCount(7);
+    await expect(cards()).toHaveCount(7);
     for (const file of ['moved.ts → destination.ts', 'empty.ts']) {
       await expect(fileCard(page, file).locator('.agent-chevron')).toHaveCount(0);
       await expect(fileCard(page, file).locator('.fold-error-banner')).toHaveCount(0);
@@ -504,6 +504,6 @@ test.describe('Codex file changes use File Diff display settings', () => {
         await expect(card.locator('.fold-error-banner')).toHaveText(`File change ${status}`);
       }
     }
-    await expect(cards).toHaveCount(11);
+    await expect(cards()).toHaveCount(11);
   });
 });

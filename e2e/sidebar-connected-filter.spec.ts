@@ -280,7 +280,7 @@ test.describe('sidebar connected-only filter', () => {
 
   test('filters standalone and worktree groups without changing active content or real order', async () => {
     await connectProject(page, 'feature/connected-child');
-    await connectProject(page, 'Bravo');
+    const bravo = await connectProject(page, 'Bravo');
 
     await page.locator('.sidebar-item', { hasText: 'Charlie' }).click();
     await expect(page.locator('.connect-prompt')).toBeVisible();
@@ -309,7 +309,7 @@ test.describe('sidebar connected-only filter', () => {
     // Previous moves from hidden Charlie to the nearest visible real index (Bravo).
     await page.keyboard.press(`${modifier}+ArrowUp`);
     await expect(page.locator('.sidebar-item.active')).toContainText('Bravo');
-    await expect(page.locator('.terminal-container:visible')).toBeVisible({ timeout: 5_000 });
+    await expect(bravo.locator('.terminal-container:visible')).toBeVisible({ timeout: 5_000 });
 
     // Bravo is the final visible row, so next is a no-op and does not wrap.
     await page.keyboard.press(`${modifier}+ArrowDown`);
@@ -401,7 +401,7 @@ test.describe('sidebar connected-only filter', () => {
     expect(await page.evaluate(() => !!document.activeElement?.closest('.sidebar-header-actions'))).toBe(false);
     await page.locator('.folder-picker .conn-btn-cancel').click();
     await expect(page.locator('.folder-picker-overlay')).not.toBeVisible();
-    await terminalInput.focus();
+    await expect(terminalInput).toBeFocused();
 
     await actions.nth(2).click();
     await expect(terminalInput).toBeFocused();

@@ -196,6 +196,7 @@ test('failed history clear retains ownership and retries on renderer startup', a
 test('deleted Project cleanup survives cancellation and does not sweep unknown history', async ({ shelfApp: { app, page: shell } }) => {
   const page = await setup(shell); await openAgentTab(page); await sendAgentPrompt(page, 'text:deleted-retry');
   await expect(page.locator('.agent-status-label:visible')).toHaveText('idle');
+  await expect.poll(async () => (await historyRows(shell)).some(row => row.content === 'deleted-retry')).toBe(true);
   await app.evaluate(({ dialog }) => {
     (globalThis as any).__deleteHistoryPrompts = 0;
     (dialog as any).showMessageBox = async (_window: unknown, options: { title?: string }) => {
@@ -246,7 +247,7 @@ test('same-provider Views keep separate history/settings and Default references 
   await save(page, 2);
   await page.locator('.tab-bar .tab').nth(2).click({ button: 'right' });
   await expect(page.locator('.context-menu-item', { hasText: 'Already saved' })).toBeDisabled();
-  await shell.locator('.sidebar-item').first().click();
+  await page.keyboard.press('Escape');
   const before = (await page.evaluate(() => window.shelfApi.project.getAll()))[0];
   const defaults = before.defaultTabs.filter(t => t.kind === 'agent');
   expect(defaults[0].sessionId).not.toBe(defaults[1].sessionId);
