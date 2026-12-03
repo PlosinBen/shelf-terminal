@@ -158,7 +158,7 @@ export type AgentMessageType = AgentMessage['type'];
  * ~200MB), 'connecting' (spawn + await-ready), 'checking-auth' (the SDK init
  * auth probe). Undefined → generic "Starting agent…".
  */
-export type AgentInitPhase = 'deploying' | 'connecting' | 'checking-auth';
+export type AgentInitPhase = 'deploying' | 'connecting' | 'checking-auth' | 'recovering';
 
 export type AgentInitStatus =
   | { state: 'starting'; phase?: AgentInitPhase }

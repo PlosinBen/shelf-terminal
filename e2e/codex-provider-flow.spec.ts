@@ -15,6 +15,8 @@ import path from 'path';
  * Codex provider unit/live seam suites.
  */
 
+test.use({ homeProjectDirectories: false, isolatedLocalHome: true });
+
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 const OFFICIAL_LABEL = 'Codex';
 const OFFICIAL_MENU_LABEL = `Agent (${OFFICIAL_LABEL})`;
@@ -71,6 +73,60 @@ async function disconnectAndReconnect(page: Page) {
 }
 
 test.describe('Canonical Codex provider renderer flow', () => {
+  test('double Escape recovers the same Codex View, and a failed recovery can be retried', async ({ shelfApp: { page } }) => {
+    await setupProject(page);
+    await openAgentTab(page, OFFICIAL_MENU_LABEL);
+    const pane = page.locator('.agent-view:visible');
+    const input = pane.locator('.agent-textarea');
+    const status = pane.locator('.agent-status-label');
+    const messages = pane.locator('.agent-messages');
+    const reconnect = pane.getByRole('button', { name: 'Reconnect', exact: true });
+
+    await sendAgentPrompt(page, 'text:conversation before stop');
+    await expect(messages.locator('.agent-msg-reply')).toHaveText('conversation before stop');
+
+    async function stopWithDraft(draft: string, failOnce = false) {
+      const scenario = failOnce ? 'recover-stop-fail-once' : 'recover-stop';
+      const started = failOnce ? 'second operation started' : 'first operation started';
+      await sendAgentPrompt(page, `${scenario}|text:${started}|delay:15000|text:interrupted reply`);
+      await expect(messages.locator('.agent-msg-reply').last()).toHaveText(started);
+      await expect(status).toHaveText('running');
+      await sendAgentPrompt(page, 'text:queued before stop');
+      await expect(pane.locator('.agent-msg-queued')).toContainText('queued before stop');
+      await input.fill(draft);
+      await input.press('Escape');
+      await input.press('Escape');
+      await expect(status).toHaveText('recovering');
+      await expect(pane.getByText('Recovering…', { exact: true })).toBeVisible();
+      await expect(reconnect).toHaveCount(0);
+      await expect(pane.locator('.agent-msg-queued')).toHaveCount(0);
+      await expect(input).toHaveValue(draft);
+    }
+
+    await stopWithDraft('text:directly after stop');
+    await expect(status).toHaveText('idle');
+    await input.press('Enter');
+    await expect(messages.locator('.agent-msg-reply').last()).toHaveText('directly after stop');
+    await expect(status).toHaveText('idle');
+
+    await stopWithDraft('text:after changing model', true);
+    await expect(pane.getByText('Fake Codex thread recovery failed')).toBeVisible();
+    await expect(status).toHaveText('unavailable');
+    await reconnect.click();
+    await expect(status).toHaveText('idle');
+    await expect(input).toHaveValue('text:after changing model');
+    const model = pane.locator('.agent-status-seg.agent-status-interactive', { hasText: 'fake-model' });
+    await model.click();
+    await pane.locator('.agent-perm-option', { hasText: 'fake-model-pro' }).click();
+    await expect(model).toHaveText('fake-model-pro');
+    await input.press('Enter');
+    await expect(messages.locator('.agent-msg-reply')).toHaveText([
+      'conversation before stop', 'first operation started', 'directly after stop',
+      'second operation started', 'after changing model',
+    ]);
+    await expect(page.locator('.tab-bar .tab', { hasText: OFFICIAL_LABEL })).toHaveCount(1);
+  });
+
   test('project startup list opens a Codex official tab and runs normal agent controls', async ({ shelfApp: { page, userDataDir } }) => {
     await setupProject(page);
 

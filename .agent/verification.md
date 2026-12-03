@@ -27,6 +27,8 @@ title: Shelf — 驗證能力與執行入口
 
 ## 能力與入口
 
+`e2e/codex-provider-flow.spec.ts` 透過 fake provider 觀察雙 Esc 後原 View 的恢復中狀態、草稿及對話。案例涵蓋清除停止前的 queue、直接送下一則、失敗後按 Reconnect 並先改 model 再送。Codex adapter unit 以 app-server 替身核對強制關閉、原 thread 恢復、已中斷 turn 不重送，以及設定回執遺失後先讀回再放行 queue。
+
 `e2e/agent-delegation.spec.ts` 透過 Electron 的專案 Disconnect 與 Connect 重開原 parent View，核對沿用同一 task 和 delegation，並在原 worker 驗證首次及後續指令各只出現一次。`src/main/agent/autopilot.test.ts` 核對同專案另一個 parent 無法接回、重複 ready、執行中 worker，以及斷線期間的 release 和 End。
 
 `e2e/antigravity-provider.spec.ts` 的跨 provider 案例重開 Codex parent 與 Antigravity worker。案例核對原 delegation、持久化 worker role、登入後的 Auto mode，以及首任務與後續指派各派送一次。

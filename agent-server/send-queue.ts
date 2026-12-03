@@ -52,8 +52,8 @@ export interface SendQueue<T extends QueuedSend> {
   interruptRunning(clientMsgId: string): Promise<WorkInterruptResult>;
   /** Drop waiting messages only; use stop() to coordinate provider interruption and controls. */
   clear(): void;
-  /** Cancel unstarted controls and waiting messages; hold dispatch during provider stop. */
-  stop(interrupt: () => Promise<void>): Promise<void>;
+  /** Cancel waiting sends and unstarted controls. Hold new sends until stop and any recovery complete. */
+  stop(interrupt: () => Promise<void>, recovery?: { needed(): boolean; run(controlSettled: Promise<void> | undefined): Promise<void> }): Promise<void>;
   /** Test/diagnostic introspection. */
   snapshot(): AgentQueueItem[];
   /** Reserve one independent control slot; never projected as a message. */
@@ -73,7 +73,7 @@ export function createSendQueue<T extends QueuedSend>(deps: SendQueueDeps<T>): S
     interrupting?: Promise<void>;
   }
   let running: Running | undefined;
-  let control: { run: () => Promise<void>; resolve: () => void; reject: (error: unknown) => void; started: boolean; scheduled: boolean; defer: boolean } | undefined;
+  let control: { run: () => Promise<void>; resolve: () => void; reject: (error: unknown) => void; started: boolean; scheduled: boolean; defer: boolean; finished?: Promise<void> } | undefined;
   let blocked = false;
   let stopping: Promise<void> | undefined;
 
@@ -94,7 +94,7 @@ export function createSendQueue<T extends QueuedSend>(deps: SendQueueDeps<T>): S
       if (!control.scheduled && (!processing || !control.defer)) {
         const current = control;
         current.scheduled = true;
-        Promise.resolve().then(() => {
+        current.finished = Promise.resolve().then(() => {
           if (control !== current) return; // Stop cancelled this control before invocation.
           current.started = true;
           return current.run();
@@ -148,10 +148,20 @@ export function createSendQueue<T extends QueuedSend>(deps: SendQueueDeps<T>): S
       } else current.cancelledBeforeDispatch = true;
       return { status: W.STATUS.REQUESTED };
     },
-    stop(interrupt) {
+    stop(interrupt, recovery) {
       if (stopping) return stopping;
       // Establish the barrier before interrupt can settle the active execution.
-      stopping = Promise.resolve().then(interrupt).finally(() => {
+      stopping = Promise.resolve().then(async () => {
+        await interrupt();
+        if (!recovery?.needed()) return;
+        try {
+          await recovery.run(control?.finished);
+          blocked = false;
+        } catch (error) {
+          blocked = true;
+          throw error;
+        }
+      }).finally(() => {
         stopping = undefined;
         pump();
       });

@@ -167,6 +167,8 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
   let quotaRead: { client: CodexAppServerLike } | null = null;
   let latestQuotaAt: number | undefined;
   let nativeReady = false;
+  let stoppedThread: { id: string; cwd: string } | undefined;
+  let unconfirmedSetting: ConfigEditKey | undefined;
   let nativeCatalogLoaded = false;
   let models: ProviderCapabilities['models'] = [];
   let explicitPrefs: import('@shared/types').AgentPrefs = {};
@@ -199,7 +201,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
   const listBundledModels = deps.listBundledModels ?? listCodexBundledModels;
   const refreshAccount = deps.refreshAccountStatus ?? refreshCodexAccountStatus;
 
-  async function ensureAppServer(appId: string | undefined, env: NodeJS.ProcessEnv): Promise<CodexAppServerLike> {
+  async function ensureAppServer(appId: string | undefined, env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<CodexAppServerLike> {
     if (appServer && appServerAppId !== appId) {
       latestQuotaAt = undefined;
       appServer.close();
@@ -208,6 +210,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
     }
     if (!appServer) {
       const shelfMcp = await resolveShelfMcp();
+      signal?.throwIfAborted();
       const mapped = buildCodexRuntimeConfig({ cwd: '', baseEnv: env, shelfMcp: shelfMcp ?? undefined });
       if (!mapped.ok) throw new Error(mapped.errors.join('; '));
       // Endpoint bootstrap is async. A concurrent caller may have completed
@@ -225,6 +228,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
         capabilities: { experimentalApi: true },
         clientInfo: { name: 'shelf', version: '0.0.0', title: 'Shelf' },
       });
+      signal?.throwIfAborted();
       appServerInitialized = true;
     }
     return appServer;
@@ -649,7 +653,14 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
       // Direct-control rejection must not replace initialization recovery metadata.
       try { nativeControls.validate(edit.key, edit.value); }
       catch (error) { throw new ConfigControlRejectedError(error instanceof Error ? error.message : String(error)); }
-      await applyConfigEdit(edit.key, edit.value, send, false);
+      unconfirmedSetting = edit.key;
+      try {
+        await applyConfigEdit(edit.key, edit.value, send, false);
+        unconfirmedSetting = undefined;
+      } catch (error) {
+        if (error instanceof ConfigControlRejectedError) unconfirmedSetting = undefined;
+        throw error;
+      }
     },
     async query(input, send): Promise<void> {
       if (activeRun) {
@@ -977,6 +988,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
     },
 
     async stop(): Promise<void> {
+      if (stoppedThread) return; // A manual recovery retry has no turn to interrupt.
       const client = appServer;
       if (!client) throw new Error('codex stop failed: no app-server session');
       if (activeThreadId && activeTurnId) {
@@ -990,6 +1002,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
         throw new Error(`codex stop failed: could not close app-server: ${message}`);
       }
       if (appServer === client) {
+        if (nativeReady && activeThreadId && displayCwd) stoppedThread = { id: activeThreadId, cwd: displayCwd };
         appServer = null;
         appServerAppId = undefined;
         appServerInitialized = false;
@@ -1006,7 +1019,55 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
       resolveActiveTurn?.();
     },
 
+    stoppedSessionNeedsRecovery: () => stoppedThread !== undefined,
+
+    async recoverStoppedSession(): Promise<void> {
+      const stopped = stoppedThread;
+      if (!stopped) return;
+      const env = codexEnv(lastAppId);
+      const sdkHome = codexHome(lastAppId);
+      if (sdkHome) env.HOME = sdkHome;
+      let client: CodexAppServerLike | undefined;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const recovery = new AbortController();
+      const recover = async () => {
+        client = await ensureAppServer(lastAppId, env, recovery.signal);
+        const auth = await client.request('account/read', { refreshToken: false });
+        if (codexAuthRequired(auth)) throw new Error('Codex sign-in is required');
+        const key = unconfirmedSetting;
+        await ensureThread(client, {
+          cwd: stopped.cwd, prompt: '', appId: lastAppId,
+        }, sessionSend, env, undefined, { threadId: stopped.id, unconfirmed: key, signal: recovery.signal });
+        recovery.signal.throwIfAborted();
+        currentModel = nativeControls.value(CONFIG_EDIT_KEYS.MODEL);
+        currentEffort = nativeControls.value(CONFIG_EDIT_KEYS.EFFORT);
+        const observed = key === undefined ? undefined : nativeControls.value(key);
+        if (key !== undefined) explicitPrefs = { ...explicitPrefs, [key]: observed };
+        unconfirmedSetting = undefined;
+        stoppedThread = undefined;
+        sessionSend({ type: 'capabilities', ...buildCapabilities(key && observed ? { [key]: observed } : {}) });
+      };
+      try {
+        await Promise.race([recover(), new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('Codex session recovery timed out')), 20_000);
+        })]);
+      } catch (error) {
+        recovery.abort(error);
+        (client ?? appServer)?.close();
+        appServer = null;
+        appServerInitialized = false;
+        nativeReady = false;
+        activeThreadId = null;
+        nativeControls.dispose();
+        throw error;
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+
     reconnect(): void {
+      stoppedThread = undefined;
+      unconfirmedSetting = undefined;
       latestQuotaAt = undefined;
       resolveActiveTurn?.();
       appServer?.close();
@@ -1042,6 +1103,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
     send: SendFn,
     baseEnv: NodeJS.ProcessEnv,
     initialEffort?: string,
+    recovery?: { threadId: string; unconfirmed?: ConfigEditKey; signal: AbortSignal },
   ): Promise<string> {
         displayCwd = input.cwd;
         if (activeThreadId) {
@@ -1062,10 +1124,12 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
         if (!mapped.ok) {
           throw new Error(mapped.errors.join('; '));
         }
-        const resumeId = input.restoreContext?.lastSdkSessionId;
+        recovery?.signal.throwIfAborted();
+        const resumeId = recovery?.threadId ?? input.restoreContext?.lastSdkSessionId;
+        const unconfirmed = recovery?.unconfirmed;
         const config = { ...mapped.codexOptions.config, ...(initialEffort ? { model_reasoning_effort: initialEffort } : {}) };
         const params = {
-          ...threadOverrides(input),
+          ...(unconfirmed ? { cwd: input.cwd } : threadOverrides(input)),
           config: Object.keys(config).length ? config : undefined,
         };
         let response: unknown;
@@ -1076,7 +1140,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
             response = await client.request('thread/resume', { threadId: resumeId, ...params });
             resumed = true;
           } catch (err) {
-            if (!isMissingCodexRolloutError(err, resumeId)) throw err;
+            if (recovery || !isMissingCodexRolloutError(err, resumeId)) throw err;
             // A persisted pointer can outlive its rollout (manual cleanup,
             // config-home migration, or upstream retention). Clear it before
             // starting so a failed thread/start cannot wedge every later send
@@ -1090,6 +1154,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
         } else {
           response = await client.request('thread/start', { ...params, sessionStartSource: 'startup' });
         }
+        recovery?.signal.throwIfAborted();
         const threadId = stringValue(asRecord(asRecord(response)?.thread)?.id);
         if (!threadId) throw new Error('app-server did not return a thread id');
         if (resumed && threadId !== resumeId) {
@@ -1099,22 +1164,28 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
         activeThreadId = threadId;
         send({ type: 'context_patch', patch: { lastSdkSessionId: threadId } });
         try {
-          nativeControls.seed(threadId, response);
+          nativeControls.seed(threadId, response, unconfirmed === CONFIG_EDIT_KEYS.NATIVE_MODE);
+          if (unconfirmed === CONFIG_EDIT_KEYS.NATIVE_MODE && nativeControls.value(unconfirmed) === undefined) {
+            throw new Error('Codex did not report the effective mode after recovery');
+          }
           if (nativeCatalogLoaded) {
             for (const key of [CONFIG_EDIT_KEYS.MODEL, CONFIG_EDIT_KEYS.EFFORT, CONFIG_EDIT_KEYS.NATIVE_PERMISSION,
               CONFIG_EDIT_KEYS.NATIVE_APPROVAL, CONFIG_EDIT_KEYS.NATIVE_MODE]) {
+              if (key === unconfirmed) continue;
               const value = explicitPrefs[key];
               if (value !== undefined) await nativeControls.apply(client, key, value);
+              recovery?.signal.throwIfAborted();
             }
             nativeReady = true;
           }
         } catch (error) {
+          recovery?.signal.throwIfAborted();
           activeThreadId = null;
           nativeReady = false;
           nativeControls.dispose();
           throw error;
         }
-        if (activeRun) send({ type: 'status', state: 'streaming', sessionId: threadId });
+        if (activeRun && !recovery) send({ type: 'status', state: 'streaming', sessionId: threadId });
         return threadId;
   }
 

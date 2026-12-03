@@ -56,7 +56,7 @@ export class CodexNativeControls {
     this.profiles = profiles;
   }
 
-  seed(threadId: string, response: unknown): void {
+  seed(threadId: string, response: unknown, readMode = false): void {
     const source = record(response);
     if (typeof source.model !== 'string' || source.approvalPolicy === undefined || source.sandbox === undefined) {
       throw new Error('Codex thread response missing effective settings');
@@ -65,7 +65,8 @@ export class CodexNativeControls {
     this.uncertain = false;
     this.settings = { model: source.model, effort: source.reasoningEffort ?? null,
       approvalPolicy: source.approvalPolicy, sandboxPolicy: source.sandbox,
-      activePermissionProfile: source.activePermissionProfile ?? null };
+      activePermissionProfile: source.activePermissionProfile ?? null,
+      collaborationMode: readMode ? source.collaborationMode : undefined };
   }
 
   observe(payload: unknown): void {

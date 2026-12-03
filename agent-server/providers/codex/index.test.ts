@@ -942,6 +942,84 @@ describe('Codex official app-server backend lifecycle', () => {
     } finally { backend.dispose(); }
   });
 
+  it('keeps the stopped Codex View available for a setting change and its next prompt', async () => {
+    const app = new FakeAppServer({
+      'turn/start': () => {
+        app.fire('turn/started', { threadId: 'thread-1', turn: { id: 'turn-1' } });
+        return { turn: { id: 'turn-1' } };
+      },
+    });
+    const resumed = new FakeAppServer();
+    let starts = 0;
+    const backend = createCodexBackend({ createAppServer: () => starts++ === 0 ? app : resumed });
+    await backend.gatherCapabilities!('/repo', undefined, [{ id: 'next-model' }]);
+    const updates: ConfigControlUpdate[] = [];
+    const replies: OutgoingMessage[] = [];
+    const queue = createSendQueue({
+      handle: async (m: { clientMsgId: string }) => backend.query({ prompt: m.clientMsgId, cwd: '/repo' }, reply => replies.push(reply)),
+      emitSnapshot: () => {}, terminateExecution: () => {}, onHandleError: (_msg, err) => { throw err; },
+    });
+    const configure = createSessionConfigControl(queue, update => updates.push(update));
+    try {
+      queue.enqueue({ clientMsgId: 'interrupted' });
+      await vi.waitFor(() => expect(app.calls.some(call => call.method === 'turn/start')).toBe(true));
+      await queue.stop(async () => {
+        await backend.stop();
+        await backend.recoverStoppedSession!();
+      });
+      expect(app.closed).toBe(true);
+      await configure({ requestId: 'setting', key: 'model', value: 'next-model' }, backend);
+      queue.enqueue({ clientMsgId: 'next' });
+      await vi.waitFor(() => expect(queue.snapshot()).toEqual([]));
+      expect(updates.at(-1)?.state).toBe('confirmed');
+      expect(replies).toContainEqual(expect.objectContaining({ type: 'message', content: 'hello' }));
+      expect(resumed.calls.filter(call => call.method === 'turn/start')).toHaveLength(1);
+      expect(resumed.settings.model).toBe('next-model');
+    } finally { backend.dispose(); }
+  });
+
+  it('reads back an unconfirmed setting before releasing the queue and retries a failed resume', async () => {
+    const app = new FakeAppServer({ 'thread/settings/update': () => new Promise(() => {}) });
+    const failed = new FakeAppServer({ 'thread/resume': () => { throw new Error('resume unavailable'); } });
+    const resumed = new FakeAppServer();
+    resumed.settings.effort = 'ultra';
+    const apps = [app, failed, resumed];
+    const backend = createCodexBackend({ createAppServer: () => apps.shift()! });
+    const updates: ConfigControlUpdate[] = [];
+    const replies: OutgoingMessage[] = [];
+    const terminateExecution = vi.fn();
+    const queue = createSendQueue({
+      handle: async (m: { clientMsgId: string; executionId?: string }) => backend.query({ prompt: m.clientMsgId, cwd: '/repo' }, reply => replies.push(reply)),
+      emitSnapshot: () => {}, terminateExecution, onHandleError: (_msg, err) => { throw err; },
+    });
+    const configure = createSessionConfigControl(queue, update => updates.push(update));
+    const stop = () => queue.stop(() => backend.stop(), {
+      needed: () => backend.stoppedSessionNeedsRecovery!(),
+      run: async settled => { await settled; await backend.recoverStoppedSession!(); },
+    });
+    try {
+      await backend.gatherCapabilities!('/repo');
+      backend.bindSessionSend!(event => replies.push(event));
+      const pending = configure({ requestId: 'setting', key: 'effort', value: 'ultra' }, backend);
+      await vi.waitFor(() => expect(app.calls.map(call => call.method)).toContain('thread/settings/update'));
+      queue.enqueue({ clientMsgId: 'old', executionId: 'old-execution' });
+      await expect(stop()).rejects.toThrow('resume unavailable');
+      await pending;
+      expect(updates.at(-1)?.state).toBe('uncertain');
+      expect(queue.snapshot()).toEqual([]);
+      expect(terminateExecution).toHaveBeenCalledExactlyOnceWith('old-execution');
+      expect(failed.calls.some(call => call.method === 'thread/start')).toBe(false);
+      await stop();
+      expect(resumed.calls.some(call => call.method === 'turn/start')).toBe(false);
+      queue.enqueue({ clientMsgId: 'next' });
+      await vi.waitFor(() => expect(queue.snapshot()).toEqual([]));
+      expect(resumed.calls.map(call => call.method)).toContain('thread/resume');
+      expect(resumed.calls.filter(call => call.method === 'thread/settings/update')).toHaveLength(0);
+      expect(resumed.calls.filter(call => call.method === 'turn/start')).toHaveLength(1);
+      expect(replies).toContainEqual(expect.objectContaining({ type: 'capabilities', currentEffort: 'ultra' }));
+    } finally { backend.dispose(); }
+  });
+
   it('force-closes when interrupt never acknowledges', async () => {
     vi.useFakeTimers();
     const app = new FakeAppServer({

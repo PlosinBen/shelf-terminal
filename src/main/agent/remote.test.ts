@@ -1,3 +1,4 @@
+import { STOP_RECOVERY } from '@shared/agent-stop-recovery';
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
 import { ANTIGRAVITY } from '@shared/antigravity';
 import { ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
@@ -407,6 +408,44 @@ describe('remote backend', () => {
       requestId: expect.any(String),
     });
     backend.dispose();
+  });
+
+  it('releases the uncertain configuration gate only after a successful stop recovery', async () => {
+    const { child, writes } = capabilitiesChild({});
+    vi.mocked(spawn).mockImplementationOnce(() => {
+      setTimeout(() => child.stdout.emit('data', Buffer.from('{"type":"ready"}\n')), 0);
+      return child;
+    });
+    const { createRemoteBackend } = await import('./remote');
+    const backend = createRemoteBackend({ type: 'local' });
+    await backend.getCapabilities!('/tmp');
+    const reply = (payload: object) => child.stdout.emit('data', Buffer.from(JSON.stringify(payload) + '\n'));
+    const request = { requestId: 'config-1', key: 'model' as const, value: 'new' };
+    const configure = backend.configure!(request, vi.fn());
+    reply({ type: 'configure_session_result', ...request, state: 'uncertain' });
+    await expect(configure).resolves.toMatchObject({ state: 'uncertain' });
+    try {
+      const progress = vi.fn();
+      const recovering = backend.stop(progress);
+      const requestId = writes.at(-1).requestId;
+      reply({ type: STOP_RECOVERY.PROGRESS, requestId: 'unrelated' });
+      expect(progress).not.toHaveBeenCalled();
+      reply({ type: STOP_RECOVERY.PROGRESS, requestId });
+      expect(progress).toHaveBeenCalledOnce();
+      await expect(backend.configure!({ ...request, requestId: 'config-2' }, vi.fn())).rejects.toThrow('uncertain');
+      reply({ type: 'stop_result', requestId, ok: false, error: 'resume unavailable' });
+      await expect(recovering).rejects.toThrow('resume unavailable');
+
+      const retry = backend.stop(progress);
+      const retryId = writes.at(-1).requestId;
+      reply({ type: STOP_RECOVERY.PROGRESS, requestId: retryId });
+      reply({ type: 'stop_result', requestId: retryId, ok: true });
+      await retry;
+      const next = { ...request, requestId: 'config-3' };
+      const nextConfigure = backend.configure!(next, vi.fn());
+      reply({ type: 'configure_session_result', ...next, state: 'confirmed' });
+      await expect(nextConfigure).resolves.toMatchObject({ state: 'confirmed' });
+    } finally { backend.dispose(); }
   });
 
   it('routes deferred/applying config responses outside executions and invalidates on close', async () => {

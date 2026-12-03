@@ -110,7 +110,7 @@ export function StatusBar({ tabId, provider, visible }: Props) {
     <div className="agent-status-bar" ref={barRef}>
       <span className="agent-status-state">
         <span className={'agent-status-dot ' + (isExecutionActive ? 'running' : 'idle')}>{'●'}</span>
-        <span className="agent-status-label">{isExecutionActive ? 'running' : 'idle'}</span>
+        <span className="agent-status-label">{tab?.recoveringConnection ? (tab.initStatus === 'failed' ? 'unavailable' : 'recovering') : isExecutionActive ? 'running' : 'idle'}</span>
       </span>
       <span className="agent-status-seg">{providerLabel(provider)}</span>
       {capabilities && (statusModel || noSelectableModels) ? (

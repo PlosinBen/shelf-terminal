@@ -9,6 +9,7 @@ export function initPhaseLabel(phase: AgentInitPhase | null): string {
   switch (phase) {
     case 'deploying': return 'Deploying runtime…';
     case 'connecting': return 'Connecting…';
+    case 'recovering': return 'Recovering…';
     case 'checking-auth': return 'Checking sign-in…';
     default: return 'Starting agent…';
   }
