@@ -773,3 +773,9 @@ macOS ARM64 的固定版 agy 1.5.21 以 personal OAuth 和 `--process-per-sessio
 ACP 的 `name` 是工具識別用的資訊欄位，`kind` 是顯示分類。實測 MCP request 與事前 tool update 只有扁平名稱、`kind: "other"` 和呼叫參數等資訊，缺少 MCP 專屬種類及 server 身分。既有探測也發現不同 server／tool 名稱組合可以產生相同的扁平名稱。Shelf 能確認 request 屬於當前 ACP session，這項檢查無法證明工具類別。自動建立的 worker 沿用現有 ACP 核准橋接，等待上游提供可驗證的 MCP 專用授權。[`session/request_permission` 與工具欄位](https://agentclientprotocol.com/protocol/v1/tool-calls) · [Upstream Watch](../UPSTREAM_WATCH.md)
 
 同一固定版的對照也涵蓋只允許 Shelf progress 與 final 的精確工具規則，以及 `mcp(shelf/*)`。兩者仍要求互動核准。在已認證的 Shelf bridge 手動核准一次後，原 parent 能讀回 progress 和一筆 final。這組探測使用真實 agy 與 delegation service，由 harness 取代 Electron main IPC。全程無人值守的跨 provider 驗收條件見 [Upstream Watch](../UPSTREAM_WATCH.md)。
+
+## agent-providers#64 — Codex 回合結束但沒有回覆文字 · [Gotcha]
+
+2026-10-20 兩次無文字的回合在 Codex rollout 的 `task_complete` 都帶有 HTTP 429。舊版 Shelf 忽略 `turn/completed` 的錯誤並回到 idle。`f2b49243` 已修正失敗事件的傳遞，後續同一 thread 的 429 已在 renderer 收件紀錄中確認。現有額度快照有時缺少 `rateLimitReachedType`，單憑用量百分比無法辨識觸發限制的額度桶。
+
+若新版再出現靜默結束，保留實際 runtime 版本、同一 thread／turn 的 rollout 終止紀錄、Shelf debug log 與結束後畫面。依序比對 provider 的 terminal error、wire error、execution idle 與 renderer 的 agent-rx／DROP；renderer 收到 error 只證明事件已送達，畫面或 DOM 才能核對顯示。2026-12-03 兩筆 workspace routing discovery timeout 也有 renderer 收件紀錄，終止錯誤與前述 429 不同。
