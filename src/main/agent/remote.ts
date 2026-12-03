@@ -1,3 +1,4 @@
+import { STOP_RECOVERY } from '@shared/agent-stop-recovery';
 import { BOARD_OP } from '@shared/agent-message-board';
 import type { AutopilotWorkerRole } from '@shared/autopilot';
 import { ANTIGRAVITY, assertAntigravityPlatformSupport } from '@shared/antigravity';
@@ -563,27 +564,40 @@ export function createRemoteBackend(
       } finally { offValidation?.(); }
     },
 
-    async stop() {
+    async stop(onRecovery) {
       const proc = remoteProc;
       if (!proc) throw new Error('agent stop failed: agent-server is not running');
       const requestId = `stop-${randomUUID().slice(0, 8)}`;
       await new Promise<void>((resolve, reject) => {
-        const timeout = setTimeout(() => {
-          const error = `agent stop confirmation timed out after ${STOP_CONFIRM_TIMEOUT_MS / 1000}s`;
-          log.error('agent-remote', `${error} reqId=${requestId}`);
-          reject(new Error(error));
-        }, STOP_CONFIRM_TIMEOUT_MS);
-        proc.onResponse(requestId, 'stop_result', (payload) => {
-          clearTimeout(timeout);
-          if (payload.ok === true) {
-            resolve();
-            return;
-          }
-          const error = typeof payload.error === 'string' ? payload.error : 'agent stop was not confirmed';
-          log.error('agent-remote', `stop RPC failed reqId=${requestId}: ${error}`);
-          reject(new Error(error));
+        let recovering = false;
+        let timer: ReturnType<typeof setTimeout>;
+        const cleanup = () => { clearTimeout(timer); offResult(); offRecovery(); };
+        const arm = (timeout: number) => {
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            cleanup();
+            reject(new Error(`Agent ${recovering ? 'recovery' : 'stop confirmation'} timed out after ${timeout / 1000}s`));
+          }, timeout);
+        };
+        const offRecovery = proc.onResponse(requestId, STOP_RECOVERY.PROGRESS, () => {
+          recovering = true;
+          arm(STOP_RECOVERY.TIMEOUT_MS);
+          onRecovery?.();
         });
-        proc.sendLine({ type: 'stop', requestId });
+        const offResult = proc.onResponse(requestId, 'stop_result', (payload) => {
+          cleanup();
+          if (payload.ok === true) {
+            if (recovering) controlUncertain = false;
+            resolve();
+          } else {
+            const error = typeof payload.error === 'string' ? payload.error : 'agent stop was not confirmed';
+            log.error('agent-remote', `stop RPC failed reqId=${requestId}: ${error}`);
+            reject(new Error(error));
+          }
+        });
+        arm(STOP_CONFIRM_TIMEOUT_MS);
+        try { proc.sendLine({ type: 'stop', requestId }); }
+        catch (error) { cleanup(); reject(error); }
       });
     },
 

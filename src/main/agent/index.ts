@@ -88,6 +88,8 @@ interface SessionInstance {
    * claude-idle-teardown.
    */
   hibernated?: boolean;
+  stopping?: Promise<boolean>;
+  stopRecoveryFailed?: boolean;
 }
 
 const sessions = new Map<string, SessionInstance>();
@@ -104,6 +106,7 @@ const messageSender = createMessageSender({
   target: (tabId) => sessions.get(tabId),
   execute: async (session, message, written, selection) => {
     assertProviderInput(session.provider, message.source);
+    if (session.stopRecoveryFailed || (session.stopping && !session.ready)) throw new Error(session.initError ?? 'Agent session is recovering');
     const native = session.capabilities?.slashCommands ?? [];
     let invocation: import('@shared/skill-invocation').SkillInvocation | undefined;
     let submitted = false;
@@ -218,7 +221,7 @@ const autopilot: AutopilotRuntime = createAutopilot({
  */
 function hibernateTab(tabId: string): void {
   const session = sessions.get(tabId);
-  if (!session || session.hibernated || session.activeExecutions > 0 || session.serverExecutions > 0) return;
+  if (!session || session.hibernated || session.stopping || session.stopRecoveryFailed || session.activeExecutions > 0 || session.serverExecutions > 0) return;
   log.info('agent', `[agent:${formatTabLogId(tabId)}] idle-teardown → dispose exec+CLI (resumes on next send)`);
   skillInvocations.close(session);
   session.backend.dispose();
@@ -584,7 +587,7 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
     const session = sessions.get(payload.tabId);
     if (!validConfigControl(payload.request)) throw new Error('Invalid session configuration request');
     const request = { requestId: payload.request.requestId, key: payload.request.key, value: payload.request.value };
-    if (!session?.ready || !session.backend.configure) return { ...request, state: CC.STATE.REJECTED, error: 'Session configuration is unavailable' };
+    if (!session?.ready || session.stopping || !session.backend.configure) return { ...request, state: CC.STATE.REJECTED, error: 'Session configuration is unavailable' };
     const result = await session.backend.configure(request, update => {
       if (sessions.get(payload.tabId) === session) send(IPC.AGENT_CONFIG_CONTROL, payload.tabId, update);
       else log.debug('agent', `ignored stale config progress requestId=${update.requestId}`);
@@ -615,6 +618,7 @@ async function startSession(
   validateViewBinding(project, sessionId, provider, tabId, sessions.values());
   if (!project || !sessionId || !sameProjectTarget(project, { cwd, connection })) throw new Error(`Agent Project target mismatch projectId=${projectId}`);
   const previous = sessions.get(tabId);
+  if (previous?.stopRecoveryFailed && opts?.retry === true && !previous.connectionDead) return stopSession(tabId);
   if (previous && opts?.retry === true) {
     // Explicit retry replaces the session even if heartbeat recovered or a
     // provider configuration became uncertain while transport stayed healthy.
@@ -922,7 +926,7 @@ async function executeMessage(tabId: string, session: SessionInstance, input: Ag
     // (vs. wedged mid-execution after a stall, leaving activeExecutions > 0 forever) and
     // whether this was the transition that released the renderer spinner.
     log.debug('agent', `${tag} execution end activeExecutions=${session.activeExecutions} sessionIdle=${sessionIdle}`);
-    if (sessionIdle) {
+    if (sessionIdle && !session.stopping) {
       session.state = 'idle';
       dispatchWorktreeHandoff(tabId);
       // Renderer-only: observers already saw the raw per-execution idle in the loop
@@ -1031,7 +1035,12 @@ function dispatchEvent(tabId: string, event: AgentEvent) {
       // execution). Same IPC channel as the initial capabilities so the renderer's
       // onCapabilities → setCapabilities path updates the status bar.
       send(IPC.AGENT_CAPABILITIES, tabId, event.caps);
-      { const current = sessions.get(tabId); if (current) current.ready = !event.caps.authRequired; syncParentIdle(current); publishDelegations(); }
+      {
+        const current = sessions.get(tabId);
+        if (current && !current.stopping) current.ready = !event.caps.authRequired;
+        syncParentIdle(current);
+        publishDelegations();
+      }
       break;
     case 'picker_request':
       send(IPC.AGENT_PICKER_REQUEST, tabId, {
@@ -1093,12 +1102,50 @@ function dispatchEvent(tabId: string, event: AgentEvent) {
 async function stopSession(tabId: string): Promise<boolean> {
   const session = sessions.get(tabId);
   if (!session) return false;
-  await session.backend.stop();
-  session.state = 'idle';
-  if (sessions.get(tabId) === session) {
-    send(IPC.AGENT_MESSAGE, tabId, { type: 'system', content: 'Stopped by user' });
-  }
-  return true;
+  if (session.stopping) return session.stopping;
+  const retry = session.stopRecoveryFailed;
+  let recovering = false;
+  const recoveryStatus = () => {
+    if (recovering || sessions.get(tabId) !== session) return;
+    recovering = true;
+    session.ready = false;
+    send(IPC.AGENT_INIT_STATUS, tabId, { state: 'starting', phase: 'recovering' });
+    publishDelegations();
+  };
+  session.stopping = Promise.resolve().then(async () => {
+    if (retry) recoveryStatus();
+    try {
+      await session.backend.stop(recoveryStatus);
+      if (sessions.get(tabId) !== session) return false;
+      if (recovering) {
+        session.stopRecoveryFailed = false;
+        session.ready = true;
+        setInitializationFailure(session);
+        send(IPC.AGENT_INIT_STATUS, tabId, { state: 'ready' });
+        publishDelegations();
+      }
+      if (!retry) send(IPC.AGENT_MESSAGE, tabId, { type: 'system', content: 'Stopped by user' });
+      return true;
+    } catch (error) {
+      if (!recovering) throw error;
+      if (sessions.get(tabId) !== session) return false;
+      session.stopRecoveryFailed = true;
+      const reason = error instanceof Error ? error.message : String(error);
+      setInitializationFailure(session, reason);
+      send(IPC.AGENT_INIT_STATUS, tabId, { state: 'failed', reason });
+      publishDelegations();
+      return false;
+    } finally {
+      session.stopping = undefined;
+      if (sessions.get(tabId) === session && session.ready && session.activeExecutions === 0) {
+        session.state = 'idle';
+        dispatchWorktreeHandoff(tabId);
+        send(IPC.AGENT_STATUS, tabId, { state: 'idle' });
+        idleTracker.arm(tabId);
+      }
+    }
+  });
+  return session.stopping;
 }
 
 function destroySession(tabId: string, retry = false): boolean {

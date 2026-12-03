@@ -164,6 +164,7 @@ export function bindAgentStoreSubscriptions(): () => void {
       status.state === 'failed' ? status.reason : null,
       status.state === 'starting' ? status.phase ?? null : null,
       status.state === 'failed' ? status.recovery : undefined,
+      status.state === 'starting' && status.phase === 'recovering',
     );
   });
 

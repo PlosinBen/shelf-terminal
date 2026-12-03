@@ -26,7 +26,7 @@ export function ConnectionOverlay({ tabId, onRetry }: Props) {
   if (tab?.recoveringConnection || (initStatus === 'ready' && dead)) {
     return (
       <div className="agent-connection-banner" role="alert">
-        <strong>{starting ? 'Reconnecting…' : 'Connection lost'}</strong>
+        <strong>{starting ? (tab?.initPhase === 'recovering' ? 'Recovering…' : 'Reconnecting…') : 'Connection lost'}</strong>
         {tab?.initError && <span>{tab.initError}</span>}
         {!starting && (
           <>

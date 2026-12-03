@@ -1,3 +1,4 @@
+import { STOP_RECOVERY } from '@shared/agent-stop-recovery';
 import type { PermissionPromptConstraints } from '@shared/permission-controls';
 import { SKILL_INVOCATION, type SkillInvocation, type SkillValidationRequest } from '@shared/skill-invocation';
 import type { AgentDiff } from '@shared/agent-diff';
@@ -108,6 +109,7 @@ export type OutgoingMessage = WireEnvelope & (
   | { type: typeof WORKTREE_PREFS_RPC.RESULT; requestId: string; options: WorktreePrefsOptions }
   | { type: 'credential_cleared'; requestId: string; ok: boolean; error?: string }
   /** RPC response: provider confirmed that the requested active execution stopped. */
+  | { type: typeof STOP_RECOVERY.PROGRESS; requestId: string }
   | { type: 'stop_result'; requestId: string; ok: boolean; error?: string }
   | ({ type: typeof QUEUE_CANCEL.RESPONSE; requestId: string; clientMsgId: string } & QueueCancelResult)
   | ({ type: typeof WORK_INTERRUPT.RESPONSE; requestId: string; clientMsgId: string } & (WorkInterruptResult | { error: string }))
@@ -449,6 +451,9 @@ export interface ServerBackend {
   configure?(edit: { key: ConfigEditKey; value: string }, send: SendFn): Promise<void>;
   query(input: QueryInput, send: SendFn): Promise<void>;
   stop(): Promise<void>;
+  /** Present while a stop has invalidated this provider session. */
+  stoppedSessionNeedsRecovery?(): boolean;
+  recoverStoppedSession?(): Promise<void>;
   dispose(): void;
   /**
    * Post-execution account-level status refresh (optional). exec.ts fires this

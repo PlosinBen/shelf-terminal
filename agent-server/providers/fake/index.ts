@@ -1,3 +1,4 @@
+import { CODEX_PROVIDER } from '@shared/agent-providers';
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
 import { runBridgeTool } from '../../app-tool-tools';
 import { assertCopilotSkillInput } from '../copilot/skill-invocation';
@@ -229,6 +230,9 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
   // how copilot fetches premium-request credit at turn end. Consumed once.
   let emitCreditNext = false;
   const accumulateAcpPlan = createPlanAccumulator();
+  let stopRecovery: 'success' | 'fail-once' | undefined;
+  let needsStopRecovery = false;
+  let sessionSend: SendFn = () => {};
   const lateTimers = new Set<ReturnType<typeof setTimeout>>();
 
   function nativePermissionCapabilities(confirmedPrefs: import('@shared/types').AgentPrefs = {}): ProviderCapabilities {
@@ -865,6 +869,11 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
       return;
     }
 
+    if (step === 'recover-stop' || step === 'recover-stop-fail-once') {
+      stopRecovery = step === 'recover-stop' ? 'success' : 'fail-once';
+      return;
+    }
+
     if (step.startsWith('delay:')) {
       const ms = Number(step.slice('delay:'.length));
       if (Number.isFinite(ms) && ms > 0) await sleep(ms, signal);
@@ -881,6 +890,20 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
   }
 
   return {
+    bindSessionSend(send) { sessionSend = send; },
+    ...(_representedProvider === CODEX_PROVIDER ? {
+      stoppedSessionNeedsRecovery: () => needsStopRecovery,
+      async recoverStoppedSession() {
+        await sleep(750);
+        if (stopRecovery === 'fail-once') {
+          stopRecovery = 'success';
+          throw new Error('Fake Codex thread recovery failed');
+        }
+        needsStopRecovery = false;
+        stopRecovery = undefined;
+        sessionSend({ type: 'capabilities', ...nativePermissionCapabilities() });
+      },
+    } : {}),
     configRequiresIdle(key) { return key === CONFIG_EDIT_KEYS.EFFORT; },
     async configure({ key, value }, send) {
       if (value === 'fake-config-rejected') throw new ConfigControlRejectedError('Fake configuration rejected before submission');
@@ -1016,6 +1039,7 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
     },
 
     async stop(): Promise<void> {
+      needsStopRecovery = stopRecovery !== undefined;
       abortController?.abort();
       // Late provider callbacks model Copilot work that outlives prompt
       // settlement. Stopping the session must cancel those too.
