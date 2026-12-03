@@ -22,7 +22,7 @@ title: Upstream Watch
 
 ## 回查紀錄
 
-文件更新：**2026-12-01**（Asia/Taipei）。逐項記錄兩種日期：**上游回查**是 issue／release／registry 的查閱日期；**本地驗證**是指定版本與環境的執行日期。只更新文件不推進這兩種日期；未重跑的項目明示未重跑。Issue 關閉、修復發布、Shelf 採用與整合驗收是不同階段。
+文件更新：**2026-12-03**（Asia/Taipei）。逐項記錄兩種日期：**上游回查**是 issue／release／registry 的查閱日期；**本地驗證**是指定版本與環境的執行日期。只更新文件不推進這兩種日期；未重跑的項目明示未重跑。Issue 關閉、修復發布、Shelf 採用與整合驗收是不同階段。
 
 2026-11-25 的 Copilot 實測使用 macOS 14.1.1 arm64、CLI 1.0.114、既有 packaged app 的登入環境與獨立測試 session；不是透過 Shelf UI 執行。既有 Shelf mock unit 105 項與 fake-provider completion E2E 2 項通過，只證明現有保護；不證明移除保護後仍正確。結果摘要保留於各條，原始本機紀錄位於 `/tmp/shelf-upstream-probe-20261125/`，屬暫存佐證，其他機器或清理後須按各條情境重測。
 
@@ -70,6 +70,8 @@ release/source link，附 `TRACKER: no exact public tracker`；每次回檢先�
   - **回查／驗證**：上游回查：2026-11-24；修復已合併、milestone 7.0.0，npm stable 仍為 6.0.0。本地驗證：本輪未測 Windows IME。狀態：等待含修復的正式版。
 - [Copilot CLI releases](https://github.com/github/copilot-cli/releases) — ACP 的 `/mcp show <server>` 只顯示 server 總覽，使用者無法從該指令查看工具名稱。TRACKER: no exact public tracker。STANCE: 接受顯示限制。WHEN FIXED: 升級 bundled CLI，以提供已知工具的 MCP server 驗證 ACP 回覆能列出該工具名稱，再移除此條。[→ context/agent-providers#60](context/agent-providers.md#agent-providers60)
   - **回查／驗證**：上游回查：2026-11-24，未找到精確 ACP tracker。本地驗證：2026-11-25／1.0.114，已知測試工具可實際呼叫，但 `/mcp show` 仍只回 server 總覽。狀態：顯示限制仍重現。
+- [node-gyp #3395](https://github.com/nodejs/node-gyp/issues/3395)／[PR #3396](https://github.com/nodejs/node-gyp/pull/3396) — node-gyp 下載 Node headers 的路徑仍須保留 tar 7.5.24 override。等正式版支援 tar 8 且符合 `@electron/rebuild` 的相依範圍，再升級並移除該 override。用空快取驗證 headers 下載與 checksum，再執行 postinstall、pack、完整與 production audit；剩餘 high／critical 依發版流程阻擋發版。[打包驗證背景](context/build-packaging.md#node-gyp-tar)
+  - **回查／驗證**：2026-12-03 查 npm latest 為 node-gyp 13.1.0，依賴 tar ^7.5.7；目前 lockfile 的 @electron/rebuild 要求 node-gyp ^12.2.0。本次整理未重跑 audit 或打包。
 - [minimatch GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) + [electron-builder releases](https://github.com/electron-userland/electron-builder/releases) — 打包開發依賴鏈仍使用 audit 受影響的 minimatch majors。TRACKER: no exact public tracker（工具鏈相容修補）。STANCE: 保留剩餘告警，等上游相容修補；不 force 降級 builder、不全域跨 major override。WHEN AVAILABLE: 核對整條鏈，更新相容版本並跑 audit、typecheck／相關 unit、實際 pack 與受影響平台／universal 打包；確認修補後移除此條。 [→ context/build-packaging#9]
   - **回查／驗證**：上游回查：2026-11-24，advisory 指出修補版為 11.0.1；尚未確認整條打包依賴鏈可相容採用。本地驗證：2026-11-24 audit，完整依賴 5 moderate、production 0；2026-11-25 未重跑 audit／pack。狀態：待工具鏈整合，不是 minimatch 完全沒有修補版。
 - [electron-userland/electron-builder #10028](https://github.com/electron-userland/electron-builder/pull/10028) — GitHub publisher cache 的並行初始化會讓同一個 platform build 建立重複 draft；上游修正與 [v26 backport #10606](https://github.com/electron-userland/electron-builder/pull/10606) 已合併；尚未確認含 backport 的 stable release。STANCE: workflow 在 matrix 前自動建立/重用唯一 draft，其後各平台平行 build（目前沒有 `max-parallel: 1`）。WHEN RELEASED: 升到包含此修正的 stable electron-builder，驗證 macOS artifacts 全部附著同一 draft，再評估移除 pre-create gate；單一 process publisher 修復不等於跨 matrix job 建立 release 的競爭已消失。 [→ context/build-packaging#8]

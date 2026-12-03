@@ -88,3 +88,11 @@ production dependency audit 無告警也不是整個應用的安全保證。
 與平台打包行為。上游提供相容修補後，核對整條依賴鏈，執行完整及 omit-dev audit、
 typecheck／相關 unit，並驗實際 electron-builder pack 與受影響的平台／universal
 產物；一般 Vite／agent-server build 不能代替打包驗證。完成後移除對應 upstream watch。
+
+<a id="node-gyp-tar"></a>
+
+## build-packaging#10 — node-gyp 的 tar 升級須驗證空快取下載
+
+在 macOS arm64、Node 22.22.0 上，node-gyp 12.4.0 搭配 tar 8.1.0 下載 headers 時回報 `TypeError: extract needs input or file`；同環境使用 tar 7.5.24 可完成下載與 checksum 驗證。打包若沿用已下載的 headers，會跳過這條路徑。cross-spawn、terser 的 audit 修補已納入，app-builder-lib 的解壓路徑已採用 tar 8.1.0；node-gyp 的 override 獨立保留。
+
+更換版本後用 `node node_modules/node-gyp/bin/node-gyp.js install 22.22.0 --devdir="$(mktemp -d)"` 驗證首次安裝。相容版本及解除條件見[上游追蹤](../UPSTREAM_WATCH.md)。
