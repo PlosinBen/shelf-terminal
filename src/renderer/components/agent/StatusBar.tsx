@@ -89,18 +89,25 @@ export function StatusBar({ tabId, provider, visible }: Props) {
   useLayoutEffect(() => {
     const bar = barRef.current;
     if (!bar || !visible) return;
-    const fields = Array.from(bar.children).filter(field => field.tagName !== 'DIALOG');
+    const group = bar.querySelector('.agent-status-fields');
+    if (!group) return;
+    const action = bar.querySelector('.agent-clear-history-trigger');
+    const fields = Array.from(group.children);
     const updateSeparators = () => {
       const bounds = fields.map(field => field.getBoundingClientRect());
+      const actionBounds = action?.getBoundingClientRect();
       fields.forEach((field, index) => {
-        const next = bounds[index + 1];
-        const sameRow = next !== undefined && next.top < bounds[index].bottom;
+        const current = bounds[index];
+        const next = bounds[index + 1] ?? actionBounds;
+        const sameRow = next !== undefined && next.height > 0 &&
+          next.top < current.bottom && current.top < next.bottom;
         field.toggleAttribute('data-status-separator', sameRow);
       });
     };
     updateSeparators();
     const observer = new ResizeObserver(updateSeparators);
-    observer.observe(bar);
+    observer.observe(group);
+    if (action) observer.observe(action);
     fields.forEach(field => observer.observe(field));
     return () => observer.disconnect();
   });
@@ -108,70 +115,72 @@ export function StatusBar({ tabId, provider, visible }: Props) {
   return (
     <>
     <div className="agent-status-bar" ref={barRef}>
-      <span className="agent-status-state">
-        <span className={'agent-status-dot ' + (isExecutionActive ? 'running' : 'idle')}>{'●'}</span>
-        <span className="agent-status-label">{isExecutionActive ? 'running' : 'idle'}</span>
-      </span>
-      <span className="agent-status-seg">{providerLabel(provider)}</span>
-      {capabilities && (statusModel || noSelectableModels) ? (
-        <button
-          type="button"
-          className="agent-status-seg agent-status-interactive"
-          onClick={handleOpenModelPicker}
-          aria-disabled={controlsDisabled || noSelectableModels}
-          aria-label={statusModel ?? 'Model'}
-          aria-description={noSelectableModels ? modelUnavailableText : 'Change model'}
-          title={noSelectableModels ? modelUnavailableText : undefined}
-        >
-          {statusModel ?? 'Model'}{noSelectableModels && <span className="agent-status-seg-label"> · {modelUnavailableText}</span>}
-        </button>
-      ) : statusModel && <span className="agent-status-seg">{statusModel}</span>}
-      {permissionControls.map((control) => {
-        const current = control.options.find((option) => option.value === control.currentValue);
-        const displayName = current?.displayName ?? control.currentDisplayName ?? control.currentValue;
-        if (!displayName) return null;
-        return (
+      <div className="agent-status-fields">
+        <span className="agent-status-state">
+          <span className={'agent-status-dot ' + (isExecutionActive ? 'running' : 'idle')}>{'●'}</span>
+          <span className="agent-status-label">{isExecutionActive ? 'running' : 'idle'}</span>
+        </span>
+        <span className="agent-status-seg">{providerLabel(provider)}</span>
+        {capabilities && (statusModel || noSelectableModels) ? (
           <button
-            key={control.key}
             type="button"
             className="agent-status-seg agent-status-interactive"
-            data-severity={current?.severity ?? 'normal'}
-            data-config-key={control.key}
-            onClick={() => handleOpenPermissionPicker(control.key)}
-            aria-disabled={controlsDisabled}
-            aria-description={control.key === 'permissionMode' ? 'Change permission mode' : undefined}
+            onClick={handleOpenModelPicker}
+            aria-disabled={controlsDisabled || noSelectableModels}
+            aria-label={statusModel ?? 'Model'}
+            aria-description={noSelectableModels ? modelUnavailableText : 'Change model'}
+            title={noSelectableModels ? modelUnavailableText : undefined}
           >
-            {control.key === 'permissionMode'
-              ? displayName
-              : <><span className="agent-status-seg-label">{control.label}: </span>{displayName}</>}
+            {statusModel ?? 'Model'}{noSelectableModels && <span className="agent-status-seg-label"> · {modelUnavailableText}</span>}
           </button>
-        );
-      })}
-      {capabilities && capabilities.effortLevels.length > 0 && (
-        <button
-          type="button"
-          className="agent-status-seg agent-status-interactive"
-          data-severity={currentEffortOption?.severity ?? 'normal'}
-          onClick={handleOpenEffortPicker}
-          aria-disabled={controlsDisabled}
-        >
-          <span className="agent-status-seg-label">effort: </span>{currentEffortOption?.displayName ?? currentEffort ?? 'Default'}
-        </button>
-      )}
-      {contextUsage && <span className="agent-status-seg" data-severity={contextUsage.severity ?? 'normal'}>{contextUsage.text}</span>}
-      {credits && <QuotaStatusSegment segment={credits} />}
-      {costUsd !== undefined && (
-        <span className="agent-status-seg">${costUsd.toFixed(3)}</span>
-      )}
-      {numTurns !== undefined && (
-        <span className="agent-status-seg">{numTurns} executions</span>
-      )}
-      {rateLimits.map((seg, i) => (
-        <QuotaStatusSegment key={`rl-${i}`} segment={seg} />
-      ))}
-      {settings.showMemoryUsage && (
-        <AgentMemory rollup={processMemorySummary?.tabs[tabId]} />
-      )}
+        ) : statusModel && <span className="agent-status-seg">{statusModel}</span>}
+        {permissionControls.map((control) => {
+          const current = control.options.find((option) => option.value === control.currentValue);
+          const displayName = current?.displayName ?? control.currentDisplayName ?? control.currentValue;
+          if (!displayName) return null;
+          return (
+            <button
+              key={control.key}
+              type="button"
+              className="agent-status-seg agent-status-interactive"
+              data-severity={current?.severity ?? 'normal'}
+              data-config-key={control.key}
+              onClick={() => handleOpenPermissionPicker(control.key)}
+              aria-disabled={controlsDisabled}
+              aria-description={control.key === 'permissionMode' ? 'Change permission mode' : undefined}
+            >
+              {control.key === 'permissionMode'
+                ? displayName
+                : <><span className="agent-status-seg-label">{control.label}: </span>{displayName}</>}
+            </button>
+          );
+        })}
+        {capabilities && capabilities.effortLevels.length > 0 && (
+          <button
+            type="button"
+            className="agent-status-seg agent-status-interactive"
+            data-severity={currentEffortOption?.severity ?? 'normal'}
+            onClick={handleOpenEffortPicker}
+            aria-disabled={controlsDisabled}
+          >
+            <span className="agent-status-seg-label">effort: </span>{currentEffortOption?.displayName ?? currentEffort ?? 'Default'}
+          </button>
+        )}
+        {contextUsage && <span className="agent-status-seg" data-severity={contextUsage.severity ?? 'normal'}>{contextUsage.text}</span>}
+        {credits && <QuotaStatusSegment segment={credits} />}
+        {costUsd !== undefined && (
+          <span className="agent-status-seg">${costUsd.toFixed(3)}</span>
+        )}
+        {numTurns !== undefined && (
+          <span className="agent-status-seg">{numTurns} executions</span>
+        )}
+        {rateLimits.map((seg, i) => (
+          <QuotaStatusSegment key={`rl-${i}`} segment={seg} />
+        ))}
+        {settings.showMemoryUsage && (
+          <AgentMemory rollup={processMemorySummary?.tabs[tabId]} />
+        )}
+      </div>
       <ClearHistoryButton tabId={tabId} tab={tab} visible={visible} />
     </div>
     {control && control.state !== CC.STATE.CONFIRMED && <div className="agent-config-feedback" role="status" data-state={control.state}>

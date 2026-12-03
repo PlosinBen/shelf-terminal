@@ -807,20 +807,41 @@ test.describe('agent flows via fake provider', () => {
       const resizePane = (width: number) => pane.evaluate((element, width) => {
         element.style.width = `${width}px`;
       }, width);
+      const clear = bar.getByRole('button', { name: 'Clear History', exact: true });
+      const statusFields = bar.locator('.agent-status-fields');
+      const clearTrigger = bar.locator('.agent-clear-history-trigger');
+      const expectClearColumn = async () => {
+        await expect.poll(() => bar.evaluate(element => {
+          const trigger = element.querySelector('.agent-clear-history-trigger')!;
+          const action = trigger.getBoundingClientRect();
+          const barBounds = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          const contentRight = barBounds.right - parseFloat(style.paddingRight);
+          const contentTop = barBounds.top + parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop);
+          const contentBottom = barBounds.bottom - parseFloat(style.paddingBottom);
+          return {
+            atRight: Math.abs(action.right - contentRight) < 1,
+            centered: Math.abs(action.top + action.bottom - contentTop - contentBottom) < 2,
+            statusStaysLeft: Array.from(element.querySelectorAll('.agent-status-state, .agent-status-seg'))
+              .every(field => field.getBoundingClientRect().right <= action.left),
+          };
+        })).toEqual({ atRight: true, centered: true, statusStaysLeft: true });
+      };
       const expectSeparators = async (wrapped: boolean) => {
         await expect.poll(() => bar.evaluate(element => {
-          const fields = Array.from(element.children).filter(field =>
-            field.matches('.agent-status-seg, .agent-clear-history-trigger') ||
-            field.querySelector('.agent-status-dot'));
+          const fields = Array.from(element.querySelectorAll(
+            '.agent-status-fields > *, .agent-clear-history-trigger',
+          )).filter(field => field.getBoundingClientRect().height > 0);
           const bounds = fields.map(field => field.getBoundingClientRect());
-          const rowBreaks = bounds.slice(1).filter((rect, index) => rect.top >= bounds[index].bottom);
+          const statusBounds = bounds.filter((_, index) => !fields[index].matches('.agent-clear-history-trigger'));
+          const rowBreaks = statusBounds.slice(1).filter((rect, index) => rect.top >= statusBounds[index].bottom);
           return {
             wrapped: rowBreaks.length > 0,
             statusGrouped: fields[0]?.querySelector('.agent-status-label')?.textContent === 'idle',
             misplaced: fields.flatMap((field, index) => {
               const rect = bounds[index];
               const next = bounds[index + 1];
-              const sameRow = next && next.top < rect.bottom;
+              const sameRow = next && next.top < rect.bottom && rect.top < next.bottom;
               const marker = getComputedStyle(field, '::after');
               const hasSeparator = marker.content.startsWith('"|"');
               const centerX = rect.left + parseFloat(marker.left);
@@ -838,16 +859,31 @@ test.describe('agent flows via fake provider', () => {
       await expect(bar.getByRole('button', { name: 'effort: medium', exact: true })).toBeEnabled();
       await resizePane(1000);
       await expectSeparators(false);
+      await expectClearColumn();
       await resizePane(280);
+      await expectClearColumn();
       await expectSeparators(true);
       await sendAgentPrompt(page, 'usage|text:narrow pane');
       await expect(bar).toContainText('quota: 7%');
       await expectSeparators(true);
+      await expectClearColumn();
       await resizePane(1000);
       await expectSeparators(false);
       await resizePane(280);
       await expectSeparators(true);
       expect(await bar.evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(280);
+      const withClear = (await statusFields.boundingBox())!.width;
+      await clearTrigger.evaluate(element => { element.toggleAttribute('hidden', true); });
+      await expect(clear).toBeHidden();
+      await expect.poll(() => statusFields.evaluate(element => {
+        const bar = element.parentElement!;
+        const contentRight = bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingRight);
+        return Math.abs(element.getBoundingClientRect().right - contentRight);
+      })).toBeLessThan(1);
+      expect((await statusFields.boundingBox())!.width).toBeGreaterThan(withClear);
+      await clearTrigger.evaluate(element => { element.removeAttribute('hidden'); });
+      await expectClearColumn();
+      await expectSeparators(true);
       const pickerHeading = page.locator('.agent-permission-header:visible');
       await expect(bar.getByRole('button', { name: 'fake-model', exact: true })).toHaveAccessibleDescription('Change model');
       const controls = [
@@ -870,7 +906,7 @@ test.describe('agent flows via fake provider', () => {
         await expect(pickerHeading).toHaveCount(0);
         await expect(button).toBeFocused();
       }
-      await bar.getByRole('button', { name: 'Clear History', exact: true }).click();
+      await clear.click();
       const clearDialog = page.getByRole('dialog', { name: 'Clear history?' });
       await expect(clearDialog).toBeVisible();
       await page.keyboard.press('Escape');

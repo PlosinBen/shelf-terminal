@@ -3642,9 +3642,8 @@ button {
 .agent-status-bar {
   --agent-status-column-gap: 10px;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 2px var(--agent-status-column-gap);
+  column-gap: var(--agent-status-column-gap);
   padding: 4px 12px;
   background: var(--surface);
   border-top: 1px solid var(--border);
@@ -3653,11 +3652,20 @@ button {
   flex-shrink: 0;
 }
 
-.agent-status-bar > [data-status-separator] {
+.agent-status-fields {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  gap: 2px var(--agent-status-column-gap);
+}
+
+.agent-status-fields > [data-status-separator] {
   position: relative;
 }
 
-.agent-status-bar > [data-status-separator]::after {
+.agent-status-fields > [data-status-separator]::after {
   content: '|' / '';
   position: absolute;
   left: calc(100% + var(--agent-status-column-gap) / 2);
@@ -3669,7 +3677,7 @@ button {
 }
 
 .agent-status-bar > .agent-clear-history-trigger {
-  margin-left: auto;
+  flex: 0 0 auto;
 }
 
 .agent-config-feedback {
