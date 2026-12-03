@@ -45,7 +45,7 @@ function WorkerRow({ entry, busy, reportsOnly = false }: { entry: DelegationSnap
       </div>}
       <div className="autopilot-worker-meta">
         <span className="autopilot-worker-agent">{agent}{model && ' (' + model + ')'}</span>
-        {canControl && <button type="button" className="autopilot-intervention" disabled={waiting || busy}
+        {canControl && status !== 'Unknown' && <button type="button" className="autopilot-intervention" disabled={waiting || busy}
           onClick={() => act(entry.intervening ? D.ACTION.RESUME : D.ACTION.INTERVENE)}>{entry.intervening ? 'End intervention' : 'Intervene'}</button>}
         {!reportsOnly && <span className="autopilot-worker-status">{status === execution && <span aria-hidden="true" className={'agent-status-dot ' + (spike.running ? 'running' : 'idle')}>●</span>} {status}</span>}
       </div>

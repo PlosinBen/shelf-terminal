@@ -73,7 +73,7 @@ immediately above its input.
 
 An Autopilot worker row shows the branch and its report or detail control on the first line. The second line shows the Agent View, provider, confirmed model and execution status. The model comes from `currentModel` in the delegation snapshot. Capabilities events refresh it during initialization and runtime, including while details are collapsed. An unavailable child or a child without a confirmed model has no model label.
 
-Intervene is disabled while the worker is waiting or an action is pending. Ended workers have no intervention or stop actions. Report-only rows hide status and work delivery messages. Nonblank progress, pending reports, visible delivery failures, unconfirmed delivery, or notification errors enable the details control. Pending reports show their count and each report has its own send action.
+Rows with Unknown status hide Intervene and retain Stop delegation. Once the worker is available again, the row uses the current delegation state to render the intervention control. Intervene is disabled while the worker is waiting or an action is pending. Ended workers have no intervention or stop actions. Report-only rows hide status and work delivery messages. Nonblank progress, pending reports, visible delivery failures, unconfirmed delivery, or notification errors enable the details control. Pending reports show their count and each report has its own send action.
 
 In picker delegation, Stop asks for confirmation before deleting the relationship and unlocking both Agents. Both Agents remain open. Uncollected results require explicit discard confirmation. Explicit View closure ends affected relationships; reopening
 does not restore them. Temporary disconnect, hibernation and provider replacement do not
