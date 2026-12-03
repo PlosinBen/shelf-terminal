@@ -1182,7 +1182,7 @@ describe('Codex official app-server backend lifecycle', () => {
 
   it('confirms the workspace profile and never-ask policy on worker recovery', async () => {
     const app = new FakeAppServer();
-    const backend = createCodexBackend({ createAppServer: () => app });
+    const backend = createCodexBackend({ createAppServer: () => app, getShelfMcp: async () => ({ url: 'http://localhost:9/mcp' }) });
     const caps = await backend.gatherCapabilities!('/repo', undefined, undefined,
       { nativeApproval: 'on-request', nativePermission: ':read-only' }, undefined, 'app-1',
       { sessionId: 'view', provider: 'codex', updatedAt: 0, lastSdkSessionId: 'thread-1' },
@@ -1191,6 +1191,11 @@ describe('Codex official app-server backend lifecycle', () => {
     expect(app.calls).toContainEqual(expect.objectContaining({
       method: 'thread/resume', params: expect.objectContaining({ permissions: ':workspace', approvalPolicy: 'never' }),
     }));
+    const resume = app.calls.find(call => call.method === 'thread/resume')!;
+    expect(resume.params).toHaveProperty('config.mcp_servers.shelf.tools', {
+      shelf_report_progress: { approval_mode: 'approve' },
+      shelf_submit_result: { approval_mode: 'approve' },
+    });
     backend.dispose();
   });
 
@@ -1562,6 +1567,7 @@ describe('Codex official app-server backend lifecycle', () => {
         },
       },
     });
+    expect(threadStart.params).not.toHaveProperty('config.mcp_servers.shelf.tools');
     expect(JSON.stringify(threadStart.params)).not.toContain('secret-token');
     expect(JSON.stringify(threadStart.params)).not.toContain('endpoint-token');
     expect(out.find((m) => m.type === 'error')).toBeUndefined();

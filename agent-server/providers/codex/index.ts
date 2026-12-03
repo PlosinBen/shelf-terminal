@@ -169,6 +169,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
   let nativeReady = false;
   let nativeCatalogLoaded = false;
   let models: ProviderCapabilities['models'] = [];
+  let isAutopilotWorker = false;
   let explicitPrefs: import('@shared/types').AgentPrefs = {};
   let lastAppId: string | undefined;
   let loginHandle: LoginHandle | null = null;
@@ -880,7 +881,8 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
       if (appId) lastAppId = appId;
       if (intent?.model) currentModel = intent.model;
       if (intent?.effort) currentEffort = intent.effort;
-      const workerPrefs = role === AUTOPILOT_WORKER_ROLE ? { nativePermission: ':workspace', nativeApproval: 'never' } : undefined;
+      isAutopilotWorker = role === AUTOPILOT_WORKER_ROLE;
+      const workerPrefs = isAutopilotWorker ? { nativePermission: ':workspace', nativeApproval: 'never' } : undefined;
       explicitPrefs = { ...intent, ...workerPrefs };
       const baseEnv = codexEnv(appId);
       const sdkHome = codexHome(appId);
@@ -1058,6 +1060,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
           baseEnv,
           mcpServers: withoutBuiltinShelfMcp(mcp.servers, message => serverLog('warn', 'codex', message)),
           shelfMcp: shelfMcp ?? undefined,
+          isAutopilotWorker,
         });
         if (!mapped.ok) {
           throw new Error(mapped.errors.join('; '));
