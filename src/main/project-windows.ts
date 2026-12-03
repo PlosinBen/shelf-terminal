@@ -1,0 +1,353 @@
+import { BaseWindow, WebContentsView, dialog, ipcMain, type WebContents, type WebFrameMain } from 'electron';
+import { IPC } from '@shared/ipc-channels';
+import { DEFAULT_MAX_PROJECT_WINDOWS } from '@shared/defaults';
+import {
+  PROJECT_WINDOW_COMMAND,
+  PROJECT_WINDOW_SHELL_ACTIONS,
+  PROJECT_WINDOW_TAB_ACTIONS,
+  type ProjectWindowShellAction,
+  type ProjectWindowTabAction,
+  type ProjectWindowBounds,
+  type ProjectWindowCommand,
+  type ProjectWindowRuntime,
+  type ProjectWindowState,
+} from '@shared/project-windows';
+import { getMainWindow, getSettings } from './app-state';
+import { getProjectsRepository } from './projects/repository-provider';
+
+interface Runtime {
+  projectId: string;
+  view: WebContentsView;
+  detached: BaseWindow | null;
+  state: ProjectWindowRuntime | null;
+  ready: Promise<void>;
+  rendererReady: () => void;
+  visible: boolean;
+}
+
+const runtimes = new Map<string, Runtime>();
+let selectedProjectId: string | null = null;
+let inlineBounds: ProjectWindowBounds | null = null;
+
+type FrameSender = { sender: WebContents; senderFrame: WebFrameMain | null };
+
+function isMainFrame(event: FrameSender, contents: WebContents | undefined): boolean {
+  return !!contents && !contents.isDestroyed() && event.sender === contents && event.senderFrame === contents.mainFrame;
+}
+
+export function isShelfSender(event: FrameSender): boolean {
+  return isMainFrame(event, getMainWindow()?.webContents);
+}
+
+export function projectRuntimeSender(event: FrameSender): string | undefined {
+  return [...runtimes.values()].find(runtime => isMainFrame(event, runtime.view.webContents))?.projectId;
+}
+
+export function requireProjectOrShell(event: FrameSender, projectId: string): void {
+  if (!isShelfSender(event) && (typeof projectId !== 'string' || projectRuntimeSender(event) !== projectId)) {
+    throw new Error('Project belongs to another renderer');
+  }
+}
+
+export function contentsForProject(projectId: string | undefined): WebContents | undefined {
+  return projectId ? runtimes.get(projectId)?.view.webContents : undefined;
+}
+
+export function liveProjectContents(): WebContents[] {
+  return [...runtimes.values()].map(runtime => runtime.view.webContents).filter(contents => !contents.isDestroyed());
+}
+
+export function hasProjectRuntime(projectId: string): boolean {
+  return runtimes.has(projectId);
+}
+
+const tabOwners = new Map<string, { projectId: string; sender: WebContents }>();
+
+export function claimProjectTab(event: FrameSender, projectId: string, tabId: string): boolean {
+  if (typeof projectId !== 'string' || typeof tabId !== 'string' || !tabId) return false;
+  const scoped = projectRuntimeSender(event);
+  if (scoped !== projectId && (!isMainFrame(event, getMainWindow()?.webContents) || hasProjectRuntime(projectId))) return false;
+  const previous = tabOwners.get(tabId);
+  if (previous) return previous.sender === event.sender && previous.projectId === projectId;
+  tabOwners.set(tabId, { projectId, sender: event.sender });
+  return true;
+}
+
+export function ownsProjectTab(event: FrameSender, tabId: string): boolean {
+  return isMainFrame(event, tabOwners.get(tabId)?.sender);
+}
+
+export function contentsForTab(tabId: string): WebContents | undefined {
+  return tabOwners.get(tabId)?.sender;
+}
+
+export function forgetProjectTab(tabId: string) {
+  tabOwners.delete(tabId);
+}
+
+export function ownerWindowForContents(contents: WebContents): BaseWindow | null {
+  const runtime = [...runtimes.values()].find(entry => entry.view.webContents === contents);
+  return runtime?.detached ?? getMainWindow();
+}
+
+export function notifyProjectConfigChanged(projectId: string, source?: WebContents) {
+  const shell = getMainWindow()?.webContents;
+  const runtime = contentsForProject(projectId);
+  for (const contents of [shell, runtime]) {
+    if (contents && contents !== source && !contents.isDestroyed()) contents.send(IPC.PROJECT_WINDOW_CONFIG_CHANGED);
+  }
+}
+
+export function requireShell(event: FrameSender) {
+  if (!isShelfSender(event)) throw new Error('Project window command requires the Shelf window');
+}
+
+function projectWindowState(projectId: string, runtime?: Runtime): ProjectWindowState {
+  return { projectId, detached: !!runtime?.detached, runtime: runtime?.state ?? null };
+}
+
+function publish(projectId: string, runtime?: Runtime) {
+  const shell = getMainWindow();
+  if (!shell || shell.isDestroyed()) return;
+  shell.webContents.send(IPC.PROJECT_WINDOW_STATE, projectWindowState(projectId, runtime));
+}
+
+function setRuntimeVisible(runtime: Runtime, visible: boolean) {
+  runtime.view.setVisible(visible);
+  if (runtime.visible === visible) return;
+  runtime.visible = visible;
+  if (!runtime.view.webContents.isDestroyed()) runtime.view.webContents.send(IPC.PROJECT_WINDOW_VISIBILITY, visible);
+}
+
+function placeInline(runtime: Runtime) {
+  if (runtime.detached) return;
+  const bounds = selectedProjectId === runtime.projectId ? inlineBounds : null;
+  setRuntimeVisible(runtime, !!bounds);
+  if (bounds) runtime.view.setBounds(bounds);
+}
+
+function focusProjectWindow(runtime: Runtime, window: BaseWindow) {
+  window.show();
+  window.focus();
+  runtime.view.webContents.focus();
+}
+
+function returnToShell(runtime: Runtime, focus: boolean) {
+  const shell = getMainWindow();
+  const window = runtime.detached;
+  if (!window || !shell || shell.isDestroyed()) return;
+  window.contentView.removeChildView(runtime.view);
+  try { shell.contentView.addChildView(runtime.view); }
+  catch (error) {
+    window.contentView.addChildView(runtime.view);
+    throw error;
+  }
+  runtime.detached = null;
+  placeInline(runtime);
+  publish(runtime.projectId, runtime);
+  if (focus && selectedProjectId === runtime.projectId && inlineBounds) {
+    shell.focus();
+    runtime.view.webContents.focus();
+  }
+}
+
+function disposeRuntime(runtime: Runtime) {
+  if (runtimes.get(runtime.projectId) !== runtime) return;
+  runtimes.delete(runtime.projectId);
+  for (const [tabId, owner] of tabOwners) {
+    if (owner.projectId === runtime.projectId) forgetProjectTab(tabId);
+  }
+  runtime.detached?.destroy();
+  publish(runtime.projectId);
+}
+
+async function ensureRuntime(projectId: string, preload: string, rendererUrl: string, setup: (contents: WebContents) => void) {
+  if (!getProjectsRepository().get(projectId)) throw new Error('Project no longer exists');
+  const existing = runtimes.get(projectId);
+  if (existing) {
+    await existing.ready;
+    return existing;
+  }
+  const shell = getMainWindow();
+  if (!shell || shell.isDestroyed()) throw new Error('Shelf window is unavailable');
+  const view = new WebContentsView({
+    webPreferences: { preload, webviewTag: true, contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  let rendererReady = () => {};
+  const listening = new Promise<void>(resolve => { rendererReady = resolve; });
+  const runtime: Runtime = { projectId, view, detached: null, state: null, ready: Promise.resolve(), rendererReady, visible: false };
+  runtimes.set(projectId, runtime);
+  view.webContents.once('destroyed', () => disposeRuntime(runtime));
+  setup(view.webContents);
+  shell.contentView.addChildView(view);
+  placeInline(runtime);
+  const url = new URL(rendererUrl);
+  url.searchParams.set('projectWindow', projectId);
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Project renderer did not become ready')), 10_000);
+  });
+  runtime.ready = Promise.race([
+    Promise.all([view.webContents.loadURL(url.href), listening]).then(() => {}),
+    timeout,
+  ]).finally(() => clearTimeout(timer));
+  try { await runtime.ready; }
+  catch (error) {
+    if (!view.webContents.isDestroyed()) view.webContents.close();
+    disposeRuntime(runtime);
+    throw error;
+  }
+  return runtime;
+}
+
+function detach(runtime: Runtime) {
+  if (runtime.detached) return;
+  if (!runtime.state?.tabs.length) throw new Error('Connect the project before opening a Project Window');
+  const used = [...runtimes.values()].filter(entry => entry.detached).length;
+  const limit = getSettings().maxProjectWindows ?? DEFAULT_MAX_PROJECT_WINDOWS;
+  if (used >= limit) throw new Error(`Project Window limit reached (${used} of ${limit})`);
+  const shell = getMainWindow();
+  if (!shell || shell.isDestroyed()) throw new Error('Shelf window is unavailable');
+  const window = new BaseWindow({ show: false, width: 1000, height: 700, title: getProjectsRepository().get(runtime.projectId)?.name ?? 'Shelf' });
+  const resize = () => {
+    const [width, height] = window.getContentSize();
+    runtime.view.setBounds({ x: 0, y: 0, width, height });
+  };
+  try {
+    shell.contentView.removeChildView(runtime.view);
+    window.contentView.addChildView(runtime.view);
+    runtime.detached = window;
+    setRuntimeVisible(runtime, true);
+    resize();
+    window.on('resize', resize);
+    window.on('close', event => {
+      if (projectWindowConfig?.exitPending()) { event.preventDefault(); return; }
+      try { returnToShell(runtime, true); }
+      catch (error) {
+        event.preventDefault();
+        void dialog.showMessageBox(window, { type: 'error', message: 'Could not return Project Tabs', detail: String(error) });
+      }
+    });
+    focusProjectWindow(runtime, window);
+    publish(runtime.projectId, runtime);
+  } catch (error) {
+    window.contentView.removeChildView(runtime.view);
+    shell.contentView.addChildView(runtime.view);
+    runtime.detached = null;
+    placeInline(runtime);
+    window.destroy();
+    throw error;
+  }
+}
+
+interface ProjectWindowConfig {
+  preload: string;
+  rendererUrl: () => string;
+  setup: (contents: WebContents) => void;
+  exitPending: () => boolean;
+}
+
+let projectWindowConfig: ProjectWindowConfig | undefined;
+
+export async function openProjectContents(projectId: string): Promise<WebContents | undefined> {
+  const config = projectWindowConfig;
+  if (!config) return;
+  if (config.exitPending()) throw new Error('Shelf is preparing to exit');
+  const runtime = await ensureRuntime(projectId, config.preload, config.rendererUrl(), config.setup);
+  return runtime.view.webContents;
+}
+
+export function registerProjectWindowHandlers(config: ProjectWindowConfig) {
+  projectWindowConfig = config;
+  ipcMain.on(IPC.PROJECT_WINDOW_SHELL_ACTION, (event, action: ProjectWindowShellAction) => {
+    if (!projectRuntimeSender(event) || !PROJECT_WINDOW_SHELL_ACTIONS.includes(action) || config.exitPending()) return;
+    const shell = getMainWindow();
+    if (!shell || shell.isDestroyed()) return;
+    shell.focus();
+    shell.webContents.focus();
+    shell.webContents.send(IPC.PROJECT_WINDOW_SHELL_ACTION, action);
+  });
+  ipcMain.on(IPC.PROJECT_WINDOW_TAB_ACTION, (event, projectId: string, action: ProjectWindowTabAction) => {
+    if (!isShelfSender(event) || config.exitPending()) return;
+    const runtime = runtimes.get(projectId);
+    if (!runtime || runtime.detached || !runtime.state?.tabs.length) return;
+    if (!PROJECT_WINDOW_TAB_ACTIONS.some(item => item === action) && !/^switchTab_[1-9]$/.test(action)) return;
+    runtime.view.webContents.focus();
+    runtime.view.webContents.send(IPC.PROJECT_WINDOW_TAB_ACTION, action);
+  });
+  ipcMain.on(IPC.PROJECT_WINDOW_READY, event => {
+    const projectId = projectRuntimeSender(event);
+    const runtime = projectId ? runtimes.get(projectId) : undefined;
+    if (runtime) {
+      runtime.rendererReady();
+      runtime.view.webContents.send(IPC.PROJECT_WINDOW_VISIBILITY, runtime.visible);
+    }
+  });
+  ipcMain.handle(IPC.PROJECT_WINDOW_LIST, event => {
+    requireShell(event);
+    return [...runtimes.values()].map(runtime => projectWindowState(runtime.projectId, runtime));
+  });
+  ipcMain.handle(IPC.PROJECT_WINDOW_CONNECT, async (event, projectId: string, password?: string) => {
+    requireShell(event);
+    if (config.exitPending()) throw new Error('Shelf is preparing to exit');
+    const runtime = await ensureRuntime(projectId, config.preload, config.rendererUrl(), config.setup);
+    const command: ProjectWindowCommand = { kind: PROJECT_WINDOW_COMMAND.connect, password };
+    runtime.view.webContents.send(IPC.PROJECT_WINDOW_COMMAND, command);
+  });
+  ipcMain.handle(IPC.PROJECT_WINDOW_DISCONNECT, (event, projectId: string) => {
+    requireShell(event);
+    if (config.exitPending()) throw new Error('Shelf is preparing to exit');
+    const command: ProjectWindowCommand = { kind: PROJECT_WINDOW_COMMAND.disconnect };
+    contentsForProject(projectId)?.send(IPC.PROJECT_WINDOW_COMMAND, command);
+  });
+  ipcMain.handle(IPC.PROJECT_WINDOW_DETACH, (event, projectId: string) => {
+    requireShell(event);
+    if (config.exitPending()) throw new Error('Shelf is preparing to exit');
+    const runtime = runtimes.get(projectId);
+    if (!runtime) throw new Error('Project runtime is unavailable');
+    detach(runtime);
+  });
+  ipcMain.handle(IPC.PROJECT_WINDOW_FOCUS, (event, projectId: string) => {
+    requireShell(event);
+    const runtime = runtimes.get(projectId);
+    if (!runtime?.detached) return;
+    focusProjectWindow(runtime, runtime.detached);
+  });
+  ipcMain.on(IPC.PROJECT_WINDOW_LAYOUT, (event, projectId: string | null, bounds: ProjectWindowBounds | null) => {
+    if (!isMainFrame(event, getMainWindow()?.webContents)) return;
+    if (bounds && (!Object.values(bounds).every(Number.isSafeInteger) || bounds.width < 0 || bounds.height < 0)) return;
+    selectedProjectId = projectId;
+    inlineBounds = bounds;
+    for (const runtime of runtimes.values()) placeInline(runtime);
+  });
+  ipcMain.on(IPC.PROJECT_WINDOW_STATE, (event, state: ProjectWindowRuntime) => {
+    const projectId = projectRuntimeSender(event);
+    const runtime = projectId ? runtimes.get(projectId) : undefined;
+    if (!runtime || !Array.isArray(state?.tabs)
+      || !state.tabs.every(tab => typeof tab.id === 'string' && typeof tab.label === 'string')) return;
+    runtime.state = state;
+    publish(runtime.projectId, runtime);
+  });
+  ipcMain.on(IPC.PROJECT_WINDOW_RELEASE, event => {
+    const projectId = projectRuntimeSender(event);
+    if (!projectId || config.exitPending()) return;
+    const runtime = runtimes.get(projectId);
+    if (runtime && !runtime.state?.tabs.length) runtime.view.webContents.close();
+  });
+}
+
+export function closeRemovedProjectWindows() {
+  const repository = getProjectsRepository();
+  for (const runtime of runtimes.values()) {
+    if (repository.get(runtime.projectId)) continue;
+    if (!runtime.view.webContents.isDestroyed()) runtime.view.webContents.close();
+    disposeRuntime(runtime);
+  }
+}
+
+export function closeProjectWindows() {
+  for (const runtime of [...runtimes.values()]) {
+    if (!runtime.view.webContents.isDestroyed()) runtime.view.webContents.close();
+    disposeRuntime(runtime);
+  }
+}

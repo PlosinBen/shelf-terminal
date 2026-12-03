@@ -264,3 +264,15 @@ The main project's `autopilotCreateWorktrees` setting is editable in Project Edi
 ## Long-term worktrees
 
 The optional child-only boolean `longTermWorktree` defaults to off when absent. A protected child can be merged through Finish. Direct removal requires clearing the flag, including when the checkout is missing. Parent removal still includes every registered descendant in its Shelf cleanup.
+
+## Project windows
+
+A connected project owns one live renderer hosted by a main-process `WebContentsView`. The main window owns sidebar selection, canonical project mutations, and app-level overlays. Its runtime projection carries tab IDs, labels, kinds, unread flags, the selected index, and split identity. The projection supports sidebar and PM decisions. The project renderer owns the live tab components and their data subscriptions.
+
+A detached `BaseWindow` and the main window can each host the same project view at different times. Moving the view changes its parent and bounds without loading the project renderer again. Closing a detached window returns the view before the empty container closes. Disconnect uses the existing Agent close gate and project teardown. App exit waits for the main renderer and each live project renderer to acknowledge the same history-save request.
+
+Main binds project IPC to a registered renderer and main frame. PTY and Agent commands also check the sender against the tab owner. Output routing follows that owner across container changes. The tab identifier has the form `tab-<UUID>` so concurrent project renderers can allocate IDs independently.
+
+`maxProjectWindows` is a positive integer with a default of 3. Main counts the detached containers at creation. A save applies the new limit immediately. Decreasing the limit leaves existing containers open and blocks further pop-outs while the count meets or exceeds the new value.
+
+The production regression entry is [project-window.spec.ts](../../e2e/project-window.spec.ts). It uses isolated Electron profiles, loopback Web content, a local shell and the fake Agent backend. Native window behavior on Windows and Linux requires verification on those desktops.

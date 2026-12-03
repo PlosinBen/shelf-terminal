@@ -7,6 +7,10 @@ import { PROJECT_MUTATION } from '@shared/project-mutations';
 
 type Handler = (event: unknown, ...args: any[]) => unknown;
 const handlers = new Map<string, Handler>();
+const mainFrame = {};
+const shellContents = { mainFrame, isDestroyed: () => false };
+const shellEvent = { sender: shellContents, senderFrame: mainFrame };
+vi.mock('../app-state', () => ({ getMainWindow: () => ({ webContents: shellContents }) }));
 
 vi.mock('electron', () => ({
   ipcMain: {
@@ -64,13 +68,14 @@ describe('project IPC repository mapping', () => {
     };
     const canonical = project('a');
 
-    await handlers.get(IPC.PROJECT_GET_ALL)?.({});
-    await handlers.get(IPC.PROJECT_ADD)?.({}, input);
+    vi.mocked(repository.mutate).mockResolvedValueOnce({ ok: true });
+    await handlers.get(IPC.PROJECT_GET_ALL)?.(shellEvent);
+    await handlers.get(IPC.PROJECT_ADD)?.(shellEvent, input);
     const mutation = { kind: PROJECT_MUTATION.EDIT, edits: [{ field: 'name' as const, before: 'a', value: 'A' }] };
-    await handlers.get(IPC.PROJECT_UPDATE)?.({}, canonical.id, mutation);
-    await handlers.get(IPC.PROJECT_DELETE)?.({}, 'a', ['a', 'child']);
-    await handlers.get(IPC.PROJECT_RETRY_CLEANUP)?.({}, 'a');
-    await handlers.get(IPC.PROJECT_REORDER)?.({}, 'a', 'b');
+    await handlers.get(IPC.PROJECT_UPDATE)?.(shellEvent, canonical.id, mutation);
+    await handlers.get(IPC.PROJECT_DELETE)?.(shellEvent, 'a', ['a', 'child']);
+    await handlers.get(IPC.PROJECT_RETRY_CLEANUP)?.(shellEvent, 'a');
+    await handlers.get(IPC.PROJECT_REORDER)?.(shellEvent, 'a', 'b');
 
     expect(repository.getAll).toHaveBeenCalledOnce();
     expect(repository.add).toHaveBeenCalledWith(input);
@@ -89,14 +94,14 @@ describe('project IPC repository mapping', () => {
     ]);
     vi.spyOn(fs, 'existsSync').mockImplementation((filePath) => filePath === '/exists');
 
-    const result = handlers.get(IPC.PROJECT_VALIDATE_DIRS)?.({});
+    const result = handlers.get(IPC.PROJECT_VALIDATE_DIRS)?.(shellEvent);
 
     expect(result).toEqual(['missing']);
     expect(repository.getAll).toHaveBeenCalledOnce();
   });
 
   it('retries an uncommitted child save using the original frozen preference snapshot', async () => {
-    const sender = { sender: {} };
+    const sender = shellEvent;
     const source = { provider: 'codex', prefs: { model: 'parent-model', effort: 'low', nativeApproval: 'never' } };
     vi.mocked(repository.get).mockReturnValue({ ...project('parent'), agentViews: { source } });
     const snapshot = await handlers.get(IPC.WORKTREE_PREFS_SNAPSHOT)!(sender, 'parent', 'codex', 'source', { model: 'chosen', effort: null });

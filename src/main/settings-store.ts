@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { app } from 'electron';
-import { DEFAULT_SETTINGS } from '@shared/defaults';
+import { DEFAULT_MAX_PROJECT_WINDOWS, DEFAULT_SETTINGS, validMaxProjectWindows } from '@shared/defaults';
 import { log } from '@shared/logger';
 import type { AppSettings } from '@shared/types';
 
@@ -35,6 +35,7 @@ export function loadSettings(): LoadResult<AppSettings> {
   try {
     const saved = JSON.parse(raw) as Partial<AppSettings>;
     const merged = { ...DEFAULT_SETTINGS, ...saved };
+    if (!validMaxProjectWindows(merged.maxProjectWindows)) merged.maxProjectWindows = DEFAULT_MAX_PROJECT_WINDOWS;
     // Deep-merge keybindings so new defaults are preserved when user config is older
     if (saved.keybindings) {
       merged.keybindings = { ...DEFAULT_SETTINGS.keybindings, ...saved.keybindings };

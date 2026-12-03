@@ -1,3 +1,5 @@
+import { isShelfSender, projectRuntimeSender } from '../project-windows';
+import { getProjectsRepository } from '../projects/repository-provider';
 import { ipcMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import { uploadFile, clearUploads, getUploadsSize } from '../file-transfer';
@@ -7,11 +9,14 @@ import type { Connection, FileUploadResult, FileClearResult } from '@shared/type
 export function registerFileTransferHandlers(): void {
   ipcMain.handle(
     IPC.FILE_UPLOAD,
-    async (_event, payload: { connection: Connection; cwd: string; filename: string; buffer: ArrayBuffer }): Promise<FileUploadResult> => {
+    async (event, payload: { connection: Connection; cwd: string; filename: string; buffer: ArrayBuffer }): Promise<FileUploadResult> => {
       try {
+        const scope = projectRuntimeSender(event);
+        const project = scope ? getProjectsRepository().get(scope) : undefined;
+        if (!isShelfSender(event) && !project) throw new Error('Project renderer is unavailable');
         const remotePath = await uploadFile(
-          payload.connection,
-          payload.cwd,
+          project?.connection ?? payload.connection,
+          project?.cwd ?? payload.cwd,
           payload.filename,
           Buffer.from(payload.buffer),
         );

@@ -1,4 +1,4 @@
-import { test, expect } from './helpers';
+import { test, expect, connectToProject } from './helpers';
 import type { Page } from '@playwright/test';
 import http from 'http';
 import type { AddressInfo } from 'net';
@@ -34,9 +34,7 @@ async function setupProject(page: Page) {
 
   const prompt = page.locator('.connect-prompt');
   await expect(prompt).toBeVisible({ timeout: 5_000 });
-  await prompt.click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 5_000 });
-  await page.waitForTimeout(500);
+  return connectToProject(page);
 }
 
 async function openWebTab(page: Page) {
@@ -74,9 +72,9 @@ test.describe('webview src freeze (web-tab#9)', () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
 
-  test('a redirect settles once and does not re-load via a src rewrite', async ({ shelfApp: { page } }) => {
+  test('a redirect settles once and does not re-load via a src rewrite', async ({ shelfApp: { page: shell } }) => {
     finalHits = 0;
-    await setupProject(page);
+    const page = await setupProject(shell);
     await openWebTab(page);
 
     const webview = page.locator('webview[partition="persist:web"]');

@@ -394,6 +394,7 @@ export interface AppSettings {
   themeName: string;
   scrollback: number;
   defaultMaxTabs: number;
+  maxProjectWindows?: number;
   keybindings: KeybindingConfig;
   logLevel: LogLevel;
   showMemoryUsage: boolean;

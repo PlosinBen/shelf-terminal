@@ -1,4 +1,4 @@
-import { test, expect, selectTheme, stubLocalFonts, openAgentTab, sendAgentPrompt, stubNativeConfirmation } from './helpers';
+import { test, expect, connectToProject, selectTheme, stubLocalFonts, openAgentTab, sendAgentPrompt, stubNativeConfirmation } from './helpers';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -54,18 +54,21 @@ test.describe('local Web navigation feedback', () => {
     await new Promise<void>(resolve => server.close(() => resolve()));
   });
 
+  const pages = new WeakMap<Page, Page>();
   test.beforeEach(async ({ shelfApp: { app, page, userDataDir } }) => {
     await page.evaluate(cwd => window.shelfApi.project.add({
       name: 'Local Web test', cwd, connection: { type: 'local' }, maxTabs: 5,
     }), userDataDir);
     await page.reload();
     await page.locator('.sidebar-item', { hasText: 'Local Web test' }).click();
-    await page.locator('.connect-prompt').click();
-    await openWebTab(page);
+    const project = await connectToProject(page);
+    pages.set(page, project);
+    await openWebTab(project);
     await expect.poll(() => guestUrl(app)).toBe('about:blank');
   });
 
-  test('reflects history availability for documents and fragments', async ({ shelfApp: { app, page } }) => {
+  test('reflects history availability for documents and fragments', async ({ shelfApp: { app, page: shell } }) => {
+    const page = pages.get(shell)!;
     const toolbar = page.locator('.web-tab-toolbar');
     const back = toolbar.getByTitle('Back', { exact: true });
     const forward = toolbar.getByTitle('Forward', { exact: true });
@@ -101,7 +104,8 @@ test.describe('local Web navigation feedback', () => {
     await expect(address).toHaveValue(`${second}#section`);
   });
 
-  test('routes ordinary reload by focus across Web tabs and Shelf', async ({ shelfApp: { app, page } }) => {
+  test('routes ordinary reload by focus across Web tabs and Shelf', async ({ shelfApp: { app, page: shell } }) => {
+    const page = pages.get(shell)!;
     const firstPath = '/shortcut/first';
     const secondPath = '/shortcut/second';
     reloadHits.clear();
@@ -120,12 +124,13 @@ test.describe('local Web navigation feedback', () => {
       return titles;
     });
     const address = page.locator('.web-tab-address:visible');
-    const win = await app.browserWindow(page);
     const sendHostKey = (keyCode: string, modifiers: Electron.KeyboardInputEvent['modifiers'] = []) =>
-      win.evaluate((window, input) => {
-        window.webContents.sendInputEvent({ ...input, type: 'keyDown' });
-        window.webContents.sendInputEvent({ ...input, type: 'keyUp' });
-      }, { keyCode, modifiers });
+      app.evaluate(({ webContents }, { url, input }) => {
+        const contents = webContents.getAllWebContents().find(contents => contents.getURL() === url);
+        if (!contents) throw new Error('Project renderer missing');
+        contents.sendInputEvent({ ...input, type: 'keyDown' });
+        contents.sendInputEvent({ ...input, type: 'keyUp' });
+      }, { url: page.url(), input: { keyCode, modifiers } });
     const primary = process.platform === 'darwin' ? 'meta' : 'control';
     const hits = () => [reloadHits.get(firstPath), reloadHits.get(secondPath)];
 
@@ -179,7 +184,8 @@ test.describe('local Web navigation feedback', () => {
     await confirmations.dispose();
   });
 
-  test('stops an active load and restores Reload without showing an abort error', async ({ shelfApp: { app, page } }) => {
+  test('stops an active load and restores Reload without showing an abort error', async ({ shelfApp: { app, page: shell } }) => {
+    const page = pages.get(shell)!;
     firstHits = 0;
     slowRequests = 0;
     slowCloses = 0;
@@ -202,19 +208,21 @@ test.describe('local Web navigation feedback', () => {
     await expect(toolbar.getByRole('textbox')).toHaveValue(first);
   });
 
-  test('wraps and dismisses the full failure at narrow width and recovers', async ({ shelfApp: { app, page } }) => {
+  test('wraps and dismisses the full failure at narrow width and recovers', async ({ shelfApp: { app, page: shell } }) => {
+    const page = pages.get(shell)!;
     const url = `${baseUrl}/fail/${'longpath'.repeat(40)}`;
     const banner = page.locator('.web-tab-error');
     const message = banner.getByRole('alert');
     await enterUrl(page, url);
     await expect(message).toHaveText(`ERR_EMPTY_RESPONSE — ${url}`);
 
-    const win = await app.browserWindow(page);
+    const win = await app.browserWindow(shell);
     const width = await win.evaluate(window => {
       window.setContentSize(320, 700);
       return window.getContentSize()[0];
     });
-    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+    await expect.poll(() => shell.evaluate(() => innerWidth)).toBe(width);
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBeLessThanOrEqual(width);
     await expect(banner).toBeInViewport({ ratio: 1 });
     await expect.poll(() => message.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     const dismiss = banner.getByRole('button', { name: 'Dismiss error' });
@@ -246,9 +254,7 @@ async function setupProject(page: Page) {
 
   const prompt = page.locator('.connect-prompt');
   await expect(prompt).toBeVisible({ timeout: 5_000 });
-  await prompt.click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 5_000 });
-  await page.waitForTimeout(500);
+  return connectToProject(page);
 }
 
 async function setupNamedProject(page: Page, name: string) {
@@ -262,8 +268,7 @@ async function setupNamedProject(page: Page, name: string) {
 
   const prompt = page.locator('.connect-prompt');
   await expect(prompt).toBeVisible({ timeout: 5_000 });
-  await prompt.click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 5_000 });
+  return connectToProject(page);
 }
 
 async function openWebTab(page: Page) {
@@ -273,8 +278,8 @@ async function openWebTab(page: Page) {
 }
 
 test.describe('web tab', () => {
-  test('switches Shelf tabs by number with focus inside the web page', async ({ shelfApp: { app, page } }) => {
-    await setupProject(page);
+  test('switches Shelf tabs by number with focus inside the web page', async ({ shelfApp: { app, page: shell } }) => {
+    const page = await setupProject(shell);
     await openWebTab(page);
     await page.locator('webview').click();
     await app.evaluate(({ webContents }) => {
@@ -290,12 +295,12 @@ test.describe('web tab', () => {
 
   test('web.fetch focuses and names the requesting project before its permission popup', async ({ shelfApp: { page } }) => {
     await setupNamedProject(page, 'shelf-test-a');
-    await setupNamedProject(page, 'shelf-test-b');
+    const project = await setupNamedProject(page, 'shelf-test-b');
     const projects = page.locator('.sidebar-item');
     await expect(projects).toHaveCount(2);
 
-    await openAgentTab(page);
-    await sendAgentPrompt(page, 'delay:800|webfetch:https://kibana.corp.com/api/status');
+    await openAgentTab(project);
+    await sendAgentPrompt(project, 'delay:800|webfetch:https://kibana.corp.com/api/status');
     await projects.nth(0).click();
     await expect(projects.nth(0)).toHaveClass(/active/);
 
@@ -308,8 +313,8 @@ test.describe('web tab', () => {
     await expect(projects.nth(1)).toHaveClass(/active/);
   });
 
-  test('the + button opens the kind menu instead of adding a terminal directly', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('the + button opens the kind menu instead of adding a terminal directly', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await expect(page.locator('.tab-bar .tab')).toHaveCount(1);
 
     await page.locator('.tab-add').click();
@@ -323,8 +328,8 @@ test.describe('web tab', () => {
     await expect(page.locator('.tab-bar .tab')).toHaveCount(2, { timeout: 5_000 });
   });
 
-  test('opens a web tab with toolbar, address bar, scoped webview, and identity chip', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('opens a web tab with toolbar, address bar, scoped webview, and identity chip', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openWebTab(page);
 
     await expect(page.locator('.web-tab-toolbar:visible')).toBeVisible({ timeout: 5_000 });
@@ -353,8 +358,8 @@ test.describe('web tab', () => {
     expect(webview!.height).toBeGreaterThan(400);
   });
 
-  test('address bar accepts input', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('address bar accepts input', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openWebTab(page);
 
     const address = page.locator('.web-tab-address:visible');
@@ -362,8 +367,8 @@ test.describe('web tab', () => {
     await expect(address).toHaveValue('kibana.corp.com');
   });
 
-  test('a fresh web tab auto-focuses the address bar', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('a fresh web tab auto-focuses the address bar', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openWebTab(page);
 
     const address = page.locator('.web-tab-address:visible');
@@ -372,8 +377,8 @@ test.describe('web tab', () => {
     await expect(address).toHaveValue('');
   });
 
-  test('Enter blurs the address bar (browser-like)', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('Enter blurs the address bar (browser-like)', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openWebTab(page);
 
     const address = page.locator('.web-tab-address:visible');
@@ -384,9 +389,9 @@ test.describe('web tab', () => {
     await expect(address).not.toBeFocused({ timeout: 5_000 });
   });
 
-  test('a failed navigation surfaces an error banner', async ({ shelfApp: { page } }) => {
-    await selectTheme(page, 'saffron');
-    await setupProject(page);
+  test('a failed navigation surfaces an error banner', async ({ shelfApp: { page: shell } }) => {
+    await selectTheme(shell, 'saffron');
+    const page = await setupProject(shell);
     await openWebTab(page);
 
     const address = page.locator('.web-tab-address:visible');
@@ -451,14 +456,14 @@ test.describe('web tab', () => {
     expect(await page.evaluate(() => window.shelfApi.web.listSessions())).toEqual([]);
   });
 
-  test('web.fetch raises the app-global permission popup with the parsed origin; allow once', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('web.fetch raises the app-global permission popup with the parsed origin; allow once', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'webfetch:https://kibana.corp.com/api/status');
 
     // The gate is provider-agnostic (main handleAppTool) and surfaces a
     // dedicated app-global popup, NOT the agent timeline's permission panel.
-    const popup = page.locator('.web-perm-overlay');
+    const popup = shell.locator('.web-perm-overlay');
     await expect(popup).toBeVisible({ timeout: 5_000 });
     // Anti-spoof: the authoritatively-parsed origin is shown.
     await expect(popup.locator('.web-perm-origin')).toContainText('https://kibana.corp.com');
@@ -478,21 +483,21 @@ test.describe('web tab', () => {
     await expect(popup).not.toBeVisible({ timeout: 5_000 });
   });
 
-  test('allow always persists a per-project grant shown in Settings → Web', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('allow always persists a per-project grant shown in Settings → Web', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'webfetch:https://argocd.corp.com/api/v1/applications');
 
-    const popup = page.locator('.web-perm-overlay');
+    const popup = shell.locator('.web-perm-overlay');
     await expect(popup).toBeVisible({ timeout: 5_000 });
     await popup.locator('.agent-perm-option', { hasText: 'Always allow this origin' }).click();
     await expect(popup).not.toBeVisible({ timeout: 5_000 });
 
     // Grant persisted (key = origin) and surfaced in the whitelist UI.
-    await stubLocalFonts(page);
+    await stubLocalFonts(shell);
     await page.keyboard.press(`${modifier}+,`);
-    await expect(page.locator('.settings-overlay')).toBeVisible({ timeout: 5_000 });
-    await page.locator('.settings-tab', { hasText: 'Web' }).click();
-    await expect(page.locator('.web-settings')).toContainText('https://argocd.corp.com', { timeout: 5_000 });
+    await expect(shell.locator('.settings-overlay')).toBeVisible({ timeout: 5_000 });
+    await shell.locator('.settings-tab', { hasText: 'Web' }).click();
+    await expect(shell.locator('.web-settings')).toContainText('https://argocd.corp.com', { timeout: 5_000 });
   });
 });

@@ -211,3 +211,12 @@ export async function stubNativeConfirmation(app: ElectronApplication, accept: b
   return () => app.evaluate(({ dialog }) =>
     (dialog as typeof dialog & { lastConfirmation: Electron.MessageBoxOptions | null }).lastConfirmation);
 }
+
+/** Resolve the native project renderer created by the shell's Connect entry. */
+export async function connectToProject(shell: Page): Promise<Page> {
+  const created = shell.context().waitForEvent('page', { predicate: page => page !== shell });
+  await shell.locator('.connect-prompt').click();
+  const project = await created;
+  await expect(project.locator('.tab-bar .tab').first()).toBeVisible();
+  return project;
+}

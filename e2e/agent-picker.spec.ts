@@ -1,4 +1,4 @@
-import { test, expect, openAgentTab, sendAgentPrompt } from './helpers';
+import { test, expect, connectToProject, openAgentTab, sendAgentPrompt } from './helpers';
 import type { Page } from '@playwright/test';
 
 /**
@@ -28,14 +28,12 @@ async function setupProject(page: Page) {
 
   const prompt = page.locator('.connect-prompt');
   await expect(prompt).toBeVisible({ timeout: 5_000 });
-  await prompt.click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 5_000 });
-  await page.waitForTimeout(500);
+  return connectToProject(page);
 }
 
 test.describe('agent picker via fake provider', () => {
-  test('single-select picker: click option → resolves with selected label', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('single-select picker: click option → resolves with selected label', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
 
     await sendAgentPrompt(page, 'picker_single');
@@ -54,8 +52,8 @@ test.describe('agent picker via fake provider', () => {
     await expect(page.locator('.agent-messages:visible')).toContainText('picker_answers:["B"]', { timeout: 5_000 });
   });
 
-  test('multi-prompt picker: navigates back/forward and collects mixed answers', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('multi-prompt picker: navigates back/forward and collects mixed answers', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
 
     await sendAgentPrompt(page, 'picker_multi');
@@ -90,12 +88,12 @@ test.describe('agent picker via fake provider', () => {
     );
   });
 
-  test('options+free-text picker: type own answer without picking an option → resolves with typed text', async ({ shelfApp: { page } }) => {
+  test('options+free-text picker: type own answer without picking an option → resolves with typed text', async ({ shelfApp: { page: shell } }) => {
     // The real AskUserQuestion shape — every prompt carries options AND a
     // free-text input (claude helpers hardcode inputType:'text'). Guards that
     // Shelf does NOT have the harness-picker limitation where you're forced
     // to select a listed option before you can submit your own text.
-    await setupProject(page);
+    const page = await setupProject(shell);
     await openAgentTab(page);
 
     await sendAgentPrompt(page, 'picker_combo');
@@ -122,8 +120,8 @@ test.describe('agent picker via fake provider', () => {
     );
   });
 
-  test('single-select replacement: a listed option replaces custom text', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('single-select replacement: a listed option replaces custom text', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'picker_combo');
 
@@ -138,8 +136,8 @@ test.describe('agent picker via fake provider', () => {
     await expect(page.locator('.agent-messages:visible')).toContainText('picker_answers:["B"]');
   });
 
-  test('single-select replacement: custom text clears the listed selection', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('single-select replacement: custom text clears the listed selection', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'picker_combo');
 
@@ -154,14 +152,14 @@ test.describe('agent picker via fake provider', () => {
     await expect(page.locator('.agent-messages:visible')).toContainText('picker_answers:["custom answer"]');
   });
 
-  test('options+free-text picker: pressing Enter inside the input submits the typed answer', async ({ shelfApp: { page } }) => {
+  test('options+free-text picker: pressing Enter inside the input submits the typed answer', async ({ shelfApp: { page: shell } }) => {
     // Regression: with the cursor in the free-text input and no option picked,
     // pressing Enter must submit (the hint advertises "Enter submit"). Earlier
     // the Enter handler bailed whenever the input was focused, so a user who
     // typed an answer and hit Enter — the natural gesture, and the only one
     // for keyboard-driven CJK input — got nothing and concluded they were
     // forced to pick a listed option first.
-    await setupProject(page);
+    const page = await setupProject(shell);
     await openAgentTab(page);
 
     await sendAgentPrompt(page, 'picker_combo');
@@ -186,8 +184,8 @@ test.describe('agent picker via fake provider', () => {
     );
   });
 
-  test('cancel picker: Esc dismisses and echoes cancelled', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('cancel picker: Esc dismisses and echoes cancelled', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
 
     await sendAgentPrompt(page, 'picker_single');
@@ -205,8 +203,8 @@ test.describe('agent picker via fake provider', () => {
     await expect(page.locator('.agent-messages:visible')).toContainText('picker_answers:cancelled', { timeout: 5_000 });
   });
 
-  test('free-text-only picker: type answer and submit', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('free-text-only picker: type answer and submit', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
 
     await sendAgentPrompt(page, 'picker_input');

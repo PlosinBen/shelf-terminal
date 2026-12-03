@@ -12,6 +12,23 @@ interface ImportMeta {
 }
 
 interface ShelfApi {
+  projectWindow: {
+    list: () => Promise<import('../shared/project-windows').ProjectWindowState[]>;
+    onConfigChanged: (callback: () => void) => () => void;
+    onVisibility: (callback: (visible: boolean) => void) => () => void;
+    shellAction: (action: import('../shared/project-windows').ProjectWindowShellAction) => void;
+    tabAction: (id: string, action: import('../shared/project-windows').ProjectWindowTabAction) => void;
+    onKeyAction: (project: boolean, callback: (action: string) => void) => () => void;
+    connect: (id: string, password?: string) => Promise<void>;
+    disconnect: (id: string) => Promise<void>;
+    detach: (id: string) => Promise<void>;
+    focus: (id: string) => Promise<void>;
+    layout: (id: string | null, bounds: import('../shared/project-windows').ProjectWindowBounds | null) => void;
+    publish: (state: import('../shared/project-windows').ProjectWindowRuntime) => void;
+    release: () => void;
+    onState: (callback: (state: import('../shared/project-windows').ProjectWindowState) => void) => () => void;
+    onCommand: (callback: (command: import('../shared/project-windows').ProjectWindowCommand) => void) => () => void;
+  };
   linkOpen: (input: import('../shared/link-open-intent').LinkOpenInput) => Promise<import('../shared/link-open-intent').LinkOpenResult>;
   openLocalDocument: (input: import('../shared/link-open-intent').LinkOpenInput) => Promise<import('../shared/link-open-intent').LinkOpenResult>;
   pty: {
@@ -93,6 +110,7 @@ interface ShelfApi {
     onProposeFinish: (callback: (payload: { projectId: string }) => void) => () => void;
   };
   settings: {
+    onChanged: (callback: (settings: import('../shared/types').AppSettings) => void) => () => void;
     load: () => Promise<import('../shared/types').AppSettings>;
     save: (settings: import('../shared/types').AppSettings, baseline?: import('../shared/types').AppSettings) => Promise<import('../shared/types').AppSettings>;
   };

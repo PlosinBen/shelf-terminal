@@ -372,3 +372,9 @@ The Worktree settings spec checks the Codex permission default, Full Access expl
 同一 Settings spec 驗證清空數值、分頁切換後定位欄位、PM Agent 必填與本機免 key、Model Catalog 內建 ID 衝突及既有覆寫保留。`e2e/features.spec.ts` 的字型案例另驗證清空自訂字型後聚焦並可修正。
 
 `e2e/worktree-manual-create.spec.ts` checks that errors in collapsed startup and permission settings stay in view and that the keyboard can reopen the affected section. `e2e/worktree-abandon.spec.ts` checks that the discard confirmation is visible and focused after listing notes in a short viewport, requires keyboard consent before removal, and regains focus with consent cleared if the paths change.
+
+### Project windows
+
+`npm run test:e2e -- e2e/project-window.spec.ts e2e/app-exit.spec.ts` exercises the sidebar actions, reparenting of a live Web guest, the window limit, scoped IPC rejection, Agent draft/approval/stream continuity, PTY output and split, and exit history preparation. Playwright addresses the main shell and the project renderer as separate pages. Use the shared `connectToProject` helper to resolve the project renderer when a spec starts with the shell's Connect prompt. Test keyboard input travels through Electron/Chromium automation. Verify desktop focus and OS input separately on each platform.
+
+With `SHELF_E2E_NATIVE_FOCUS=1`, the project-window spec also shows the native windows and verifies that mouse and keyboard selection remain in the shell until the user presses Go to Project Window. Run in a desktop session where a test window may take foreground focus.

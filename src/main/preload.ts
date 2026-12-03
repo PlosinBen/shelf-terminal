@@ -18,6 +18,45 @@ window.addEventListener('keydown', (event) => {
 }, true);
 
 contextBridge.exposeInMainWorld('shelfApi', {
+  projectWindow: {
+    list: () => ipcRenderer.invoke(IPC.PROJECT_WINDOW_LIST),
+    onConfigChanged: (callback: () => void) => {
+      const listener = () => callback();
+      ipcRenderer.on(IPC.PROJECT_WINDOW_CONFIG_CHANGED, listener);
+      return () => ipcRenderer.removeListener(IPC.PROJECT_WINDOW_CONFIG_CHANGED, listener);
+    },
+    onVisibility: (callback: (visible: boolean) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, visible: boolean) => callback(visible);
+      ipcRenderer.on(IPC.PROJECT_WINDOW_VISIBILITY, listener);
+      return () => ipcRenderer.removeListener(IPC.PROJECT_WINDOW_VISIBILITY, listener);
+    },
+    shellAction: (action: import('@shared/project-windows').ProjectWindowShellAction) => ipcRenderer.send(IPC.PROJECT_WINDOW_SHELL_ACTION, action),
+    tabAction: (id: string, action: import('@shared/project-windows').ProjectWindowTabAction) => ipcRenderer.send(IPC.PROJECT_WINDOW_TAB_ACTION, id, action),
+    onKeyAction: (project: boolean, callback: (action: string) => void) => {
+      const channel = project ? IPC.PROJECT_WINDOW_TAB_ACTION : IPC.PROJECT_WINDOW_SHELL_ACTION;
+      const listener = (_event: Electron.IpcRendererEvent, action: string) => callback(action);
+      ipcRenderer.on(channel, listener);
+      return () => ipcRenderer.removeListener(channel, listener);
+    },
+    connect: (id: string, password?: string) => ipcRenderer.invoke(IPC.PROJECT_WINDOW_CONNECT, id, password),
+    disconnect: (id: string) => ipcRenderer.invoke(IPC.PROJECT_WINDOW_DISCONNECT, id),
+    detach: (id: string) => ipcRenderer.invoke(IPC.PROJECT_WINDOW_DETACH, id),
+    focus: (id: string) => ipcRenderer.invoke(IPC.PROJECT_WINDOW_FOCUS, id),
+    layout: (id: string | null, bounds: import('@shared/project-windows').ProjectWindowBounds | null) => ipcRenderer.send(IPC.PROJECT_WINDOW_LAYOUT, id, bounds),
+    publish: (state: import('@shared/project-windows').ProjectWindowRuntime) => ipcRenderer.send(IPC.PROJECT_WINDOW_STATE, state),
+    release: () => ipcRenderer.send(IPC.PROJECT_WINDOW_RELEASE),
+    onState: (callback: (state: import('@shared/project-windows').ProjectWindowState) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, state: import('@shared/project-windows').ProjectWindowState) => callback(state);
+      ipcRenderer.on(IPC.PROJECT_WINDOW_STATE, listener);
+      return () => ipcRenderer.removeListener(IPC.PROJECT_WINDOW_STATE, listener);
+    },
+    onCommand: (callback: (command: import('@shared/project-windows').ProjectWindowCommand) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, command: import('@shared/project-windows').ProjectWindowCommand) => callback(command);
+      ipcRenderer.on(IPC.PROJECT_WINDOW_COMMAND, listener);
+      ipcRenderer.send(IPC.PROJECT_WINDOW_READY);
+      return () => ipcRenderer.removeListener(IPC.PROJECT_WINDOW_COMMAND, listener);
+    },
+  },
   linkOpen: (input: LinkOpenInput) => ipcRenderer.invoke(LINK_OPEN.submit, input),
   openLocalDocument: (input: LinkOpenInput) => ipcRenderer.invoke(LINK_OPEN.openDocument, input),
   pty: {
@@ -153,6 +192,11 @@ contextBridge.exposeInMainWorld('shelfApi', {
     },
   },
   settings: {
+    onChanged: (callback: (settings: import('@shared/types').AppSettings) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, settings: import('@shared/types').AppSettings) => callback(settings);
+      ipcRenderer.on(IPC.SETTINGS_CHANGED, listener);
+      return () => ipcRenderer.removeListener(IPC.SETTINGS_CHANGED, listener);
+    },
     load: () => ipcRenderer.invoke(IPC.SETTINGS_LOAD),
     save: (settings: unknown, baseline?: unknown) => ipcRenderer.invoke(IPC.SETTINGS_SAVE, settings, baseline),
   },

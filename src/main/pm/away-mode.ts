@@ -1,3 +1,4 @@
+import { liveProjectContents } from '../project-windows';
 import { BrowserWindow } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 
@@ -26,5 +27,6 @@ export function setAwayMode(on: boolean): void {
   if (win && !win.isDestroyed()) {
     win.webContents.send(IPC.PM_AWAY_MODE, awayMode);
   }
+  for (const contents of liveProjectContents()) contents.send(IPC.PM_AWAY_MODE, awayMode);
   for (const cb of listeners) cb(on);
 }

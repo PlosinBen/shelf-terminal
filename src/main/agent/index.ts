@@ -1,3 +1,4 @@
+import { claimProjectTab, contentsForTab, forgetProjectTab, isShelfSender, ownsProjectTab, projectRuntimeSender } from '../project-windows';
 import { createAutopilot, type AutopilotRuntime } from './autopilot';
 import type { PermissionPromptConstraints } from '@shared/permission-controls';
 import { buildSkillCommandMenu } from './skill-command-menu';
@@ -334,13 +335,17 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
     try { resolveDelegationTarget(payload.requestId, payload.target ?? null); return { ok: true }; }
     catch (error) { log.warn('agent', `delegation picker: ${String(error)}`); return { ok: false, error: String(error) }; }
   });
-  ipcMain.handle(D.IPC.RENAME, (_event, payload) => {
+  ipcMain.handle(D.IPC.RENAME, (event, payload) => {
+    if (!ownsProjectTab(event, payload?.tabId)) throw new Error('Agent View belongs to another renderer');
     const session = sessions.get(payload?.tabId);
     if (!session || typeof payload.displayName !== 'string' || !payload.displayName.trim()) throw new Error('Invalid Agent View name update');
     session.displayName = payload.displayName; publishDelegations();
   });
-  ipcMain.handle(D.IPC.PREPARE_CLOSE, (_event, payload) => {
+  ipcMain.handle(D.IPC.PREPARE_CLOSE, (event, payload) => {
     if (!Array.isArray(payload?.tabIds) || !payload.tabIds.every((id: unknown) => typeof id === 'string')) throw new Error('Invalid View closure request');
+    if (!isShelfSender(event) && (!projectRuntimeSender(event) || !payload.tabIds.every((id: string) => ownsProjectTab(event, id)))) {
+      throw new Error('Cannot close another project’s Agent Views');
+    }
     return prepareClose(payload.tabIds, payload.discard === true, payload.disconnect === true);
   });
   ipcMain.handle(D.IPC.ACTION, async (_event, payload: DelegationUiAction) => {
@@ -457,9 +462,16 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
     }
   });
 
-  ipcMain.handle(IPC.AGENT_INIT, async (_e, payload) => {
+  ipcMain.handle(IPC.AGENT_INIT, async (event, payload) => {
     const { tabId, cwd, connection, provider, sessionId, ...opts } = payload;
+    if (!claimProjectTab(event, opts.projectId, tabId)) throw new Error('Agent View belongs to another renderer');
     try {
+      const scope = projectRuntimeSender(event);
+      if (scope) {
+        const project = getProjectsRepository().get(scope);
+        if (!project) throw new Error('Project no longer exists');
+        return await startSession(tabId, project.cwd, project.connection, provider, { ...opts, sessionId });
+      }
       return await startSession(tabId, cwd, connection, provider, { ...opts, sessionId });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
@@ -469,7 +481,8 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
     }
   });
 
-  ipcMain.handle(IPC.AGENT_SKILL_COMMANDS, async (_event, tabId: string) => {
+  ipcMain.handle(IPC.AGENT_SKILL_COMMANDS, async (event, tabId: string) => {
+    if (!ownsProjectTab(event, tabId)) return { entries: [], error: 'Target Agent View is not available' };
     return withSkillsMutation(() => {
       const session = sessions.get(tabId);
       if (!session) return { entries: [], error: 'Target Agent View is not available' };
@@ -482,7 +495,8 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
     });
   });
 
-  ipcMain.handle(IPC.AGENT_SEND, async (_e, payload) => {
+  ipcMain.handle(IPC.AGENT_SEND, async (event, payload) => {
+    if (!ownsProjectTab(event, payload?.tabId)) throw new Error('Agent View belongs to another renderer');
     // Renderer can submit user input, never claim Telegram/Agent provenance.
     const checked = validateAgentInputRequest(payload, AGENT_INPUT_SOURCE.AGENT_VIEW);
     if (!checked.ok) {
@@ -502,7 +516,8 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
     return executeMessage(payload.tabId, session, checked.message);
   });
 
-  ipcMain.handle(IPC.AGENT_STOP, async (_e, payload) => {
+  ipcMain.handle(IPC.AGENT_STOP, async (event, payload) => {
+    if (!ownsProjectTab(event, payload?.tabId)) throw new Error('Agent View belongs to another renderer');
     const { tabId } = payload;
     const session = sessions.get(tabId);
     try {
@@ -515,15 +530,20 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
     }
   });
 
-  ipcMain.handle(IPC.AGENT_DESTROY, async (_e, payload) => {
-    return destroySession(payload.tabId);
+  ipcMain.handle(IPC.AGENT_DESTROY, async (event, payload) => {
+    if (!ownsProjectTab(event, payload?.tabId)) throw new Error('Agent View belongs to another renderer');
+    const result = await destroySession(payload.tabId);
+    forgetProjectTab(payload.tabId);
+    return result;
   });
 
-  ipcMain.handle(IPC.AGENT_RESOLVE_PERMISSION, async (_e, payload) => {
+  ipcMain.handle(IPC.AGENT_RESOLVE_PERMISSION, async (event, payload) => {
+    if (!ownsProjectTab(event, payload?.tabId)) throw new Error('Agent View belongs to another renderer');
     return resolvePermission(payload.tabId, payload.toolUseId, payload.allow, payload.scope);
   });
 
-  ipcMain.handle(IPC.AGENT_RESOLVE_PICKER, async (_e, payload) => {
+  ipcMain.handle(IPC.AGENT_RESOLVE_PICKER, async (event, payload) => {
+    if (!ownsProjectTab(event, payload?.tabId)) throw new Error('Agent View belongs to another renderer');
     const session = sessions.get(payload.tabId);
     if (!session?.backend.resolvePicker) return false;
     // Payload comes from renderer pre-shaped as PickerResolvePayload; preload
@@ -532,21 +552,24 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
     return true;
   });
 
-  ipcMain.handle(IPC.AGENT_STORE_CREDENTIAL, async (_e, payload) => {
+  ipcMain.handle(IPC.AGENT_STORE_CREDENTIAL, async (event, payload) => {
+    if (!ownsProjectTab(event, payload?.tabId)) throw new Error('Agent View belongs to another renderer');
     const session = sessions.get(payload.tabId);
     if (!session?.backend.storeCredential) return false;
     await session.backend.storeCredential(payload.key);
     return true;
   });
 
-  ipcMain.handle(IPC.AGENT_CLEAR_CREDENTIAL, async (_e, payload) => {
+  ipcMain.handle(IPC.AGENT_CLEAR_CREDENTIAL, async (event, payload) => {
+    if (!ownsProjectTab(event, payload?.tabId)) throw new Error('Agent View belongs to another renderer');
     const session = sessions.get(payload.tabId);
     if (!session?.backend.clearCredential) return false;
     await session.backend.clearCredential();
     return true;
   });
 
-  ipcMain.handle(IPC.AGENT_CHECK_AUTH, async (_e, payload) => {
+  ipcMain.handle(IPC.AGENT_CHECK_AUTH, async (event, payload) => {
+    if (!ownsProjectTab(event, payload?.tabId)) throw new Error('Agent View belongs to another renderer');
     const session = sessions.get(payload.tabId);
     if (!session) return false;
     session.initializationIntervened = true;
@@ -556,7 +579,8 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
     return applyPostAuthResult(payload.tabId, session, caps);
   });
 
-  ipcMain.handle(IPC.AGENT_START_LOGIN, async (_e, payload) => {
+  ipcMain.handle(IPC.AGENT_START_LOGIN, async (event, payload) => {
+    if (!ownsProjectTab(event, payload?.tabId)) throw new Error('Agent View belongs to another renderer');
     const session = sessions.get(payload.tabId);
     if (!session?.backend.startLogin) return false;
     session.initializationIntervened = true;
@@ -564,29 +588,34 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
     return true;
   });
 
-  ipcMain.handle(IPC.AGENT_CANCEL_LOGIN, async (_e, payload) => {
+  ipcMain.handle(IPC.AGENT_CANCEL_LOGIN, async (event, payload) => {
+    if (!ownsProjectTab(event, payload?.tabId)) throw new Error('Agent View belongs to another renderer');
     const session = sessions.get(payload.tabId);
     session?.backend.cancelLogin?.();
   });
 
-  ipcMain.handle(IPC.AGENT_READ_TASK_OUTPUT, async (_e, payload) => {
+  ipcMain.handle(IPC.AGENT_READ_TASK_OUTPUT, async (event, payload) => {
+    if (!ownsProjectTab(event, payload?.tabId)) throw new Error('Agent View belongs to another renderer');
     const session = sessions.get(payload.tabId);
     if (!session?.backend.readTaskOutput) throw new Error('No session for task output');
     return session.backend.readTaskOutput(payload.taskId);
   });
 
-  ipcMain.handle(IPC.AGENT_STOP_TASK, async (_e, payload) => {
+  ipcMain.handle(IPC.AGENT_STOP_TASK, async (event, payload) => {
+    if (!ownsProjectTab(event, payload?.tabId)) throw new Error('Agent View belongs to another renderer');
     const session = sessions.get(payload.tabId);
     await session?.backend.stopTask?.(payload.taskId);
   });
 
-  ipcMain.handle(IPC.AGENT_CANCEL_QUEUED, async (_e, payload) => {
+  ipcMain.handle(IPC.AGENT_CANCEL_QUEUED, async (event, payload) => {
+    if (!ownsProjectTab(event, payload?.tabId)) throw new Error('Agent View belongs to another renderer');
     const session = sessions.get(payload.tabId);
     if (!session?.backend.cancelQueued || typeof payload.clientMsgId !== 'string') throw new Error('Queue cancellation target is unavailable or invalid');
     return session.backend.cancelQueued(payload.clientMsgId);
   });
 
-  ipcMain.handle(IPC.AGENT_CONFIGURE, async (_e, payload) => {
+  ipcMain.handle(IPC.AGENT_CONFIGURE, async (event, payload) => {
+    if (!ownsProjectTab(event, payload?.tabId)) throw new Error('Agent View belongs to another renderer');
     const session = sessions.get(payload.tabId);
     if (!validConfigControl(payload.request)) throw new Error('Invalid session configuration request');
     const request = { requestId: payload.request.requestId, key: payload.request.key, value: payload.request.value };
@@ -613,10 +642,8 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
 }
 
 function send(channel: string, tabId: string, ...args: unknown[]) {
-  const win = getWindow?.();
-  if (win && !win.isDestroyed()) {
-    win.webContents.send(channel, tabId, ...args);
-  }
+  const contents = contentsForTab(tabId) ?? getWindow?.()?.webContents;
+  if (contents && !contents.isDestroyed()) contents.send(channel, tabId, ...args);
 }
 
 async function startSession(

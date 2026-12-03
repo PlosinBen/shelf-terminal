@@ -1,0 +1,209 @@
+import { createServer } from 'node:http';
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+import { connectToProject, expect, openAgentTab, readActiveTerminalText, sendAgentPrompt, test } from './helpers';
+
+test.use({ homeProjectDirectories: false, isolatedLocalHome: true });
+
+test('a connected project moves its live Web tab out and back', async ({ shelfApp: { app, page, userDataDir } }) => {
+  let requests = 0;
+  const server = createServer((request, response) => {
+    if (request.url !== '/form') { response.writeHead(404).end(); return; }
+    requests++;
+    response.writeHead(200, { 'Content-Type': 'text/html' }).end('<form><input id="draft"></form>');
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('Expected a loopback listener');
+    await page.evaluate(async cwd => {
+      await window.shelfApi.project.add({ name: 'Window Project', cwd, connection: { type: 'local' }, maxTabs: 5 });
+    }, userDataDir);
+    await page.reload();
+    const row = page.locator('.sidebar-item').filter({ hasText: 'Window Project' });
+    await row.click();
+    const project = await connectToProject(page);
+    await expect(project.locator('.tab-bar .tab')).toHaveCount(1);
+    await project.locator('.tab-add').click();
+    await project.locator('.context-menu-item', { hasText: 'Web' }).click();
+    await expect(project.getByRole('button', { name: 'Reload', exact: true })).toBeEnabled();
+    const addressBar = project.locator('.web-tab-address');
+    await addressBar.fill(`http://127.0.0.1:${address.port}/form`);
+    await addressBar.press('Enter');
+    const webview = project.locator('webview');
+    const guestId = await webview.evaluate(el => (el as unknown as Electron.WebviewTag).getWebContentsId());
+    const guest = await app.evaluateHandle(({ webContents }, id) => webContents.fromId(id)!, guestId);
+    await expect.poll(() => guest.evaluate(contents => contents.executeJavaScript('!!document.querySelector("#draft")'))).toBe(true);
+    await guest.evaluate(contents => contents.executeJavaScript('document.querySelector("#draft").value = "unsent"'));
+    await row.click({ button: 'right' });
+    await page.getByRole('button', { name: 'Move Tabs to Project Window' }).click();
+    await expect(page.getByRole('button', { name: 'Go to Project Window' })).toBeVisible();
+    await page.getByRole('button', { name: 'Go to Project Window' }).click();
+    await expect(project.locator('.tab-bar .tab.active')).toHaveCount(1);
+    expect(await webview.evaluate(el => (el as unknown as Electron.WebviewTag).getWebContentsId())).toBe(guestId);
+    await app.evaluate(({ BaseWindow, BrowserWindow }) => {
+      const shell = BrowserWindow.getAllWindows()[0];
+      const detached = BaseWindow.getAllWindows().find(window => window.id !== shell.id);
+      if (!detached) throw new Error('Expected the detached project window');
+      detached.close();
+    });
+    await expect(page.getByRole('button', { name: 'Go to Project Window' })).toHaveCount(0);
+    expect(await webview.evaluate(el => (el as unknown as Electron.WebviewTag).getWebContentsId())).toBe(guestId);
+    expect(await guest.evaluate(contents => contents.executeJavaScript('document.querySelector("#draft").value'))).toBe('unsent');
+    expect(requests).toBe(1);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
+
+test('independent windows retain their own runtime and apply the saved window limit', async ({ shelfApp: { app, page, userDataDir } }) => {
+  const names = ['Project A', 'Project B', 'Project C', 'Project D'];
+  const projects = names.map(name => ({ name, cwd: path.join(userDataDir, name) }));
+  for (const project of projects) mkdirSync(project.cwd);
+  await page.evaluate(async projects => {
+    for (const project of projects) {
+      await window.shelfApi.project.add({ ...project, connection: { type: 'local' }, maxTabs: 5 });
+    }
+  }, projects);
+  await page.reload();
+  const row = (name: string) => page.locator('.sidebar-item').filter({ hasText: name });
+  const runtimes = new Map<string, Awaited<ReturnType<typeof app.firstWindow>>>();
+  for (const name of names) {
+    await row(name).click();
+    const runtime = await connectToProject(page);
+    await expect(runtime.locator('.tab-bar .tab')).toHaveCount(1);
+    runtimes.set(name, runtime);
+  }
+  const a = runtimes.get('Project A')!;
+  const b = runtimes.get('Project B')!;
+  const [bProject] = await b.evaluate(() => window.shelfApi.project.getAll());
+  await expect(a.evaluate(id => window.shelfApi.project.update(id, { kind: 'edit', edits: [] }), bProject.id))
+    .rejects.toThrow('Cannot change another Project');
+  expect(await a.evaluate(async () => (await window.shelfApi.project.getAll()).map(project => project.name)))
+    .toEqual(['Project A']);
+  const move = async (name: string) => {
+    await row(name).click({ button: 'right' });
+    await page.getByRole('button', { name: 'Move Tabs to Project Window' }).click();
+    await expect(page.getByRole('button', { name: 'Go to Project Window' })).toBeVisible();
+  };
+  const detachedTitles = () => app.evaluate(({ BaseWindow, BrowserWindow }) => {
+    const shell = BrowserWindow.getAllWindows()[0];
+    return BaseWindow.getAllWindows().filter(window => window.id !== shell.id).map(window => window.getTitle()).sort();
+  });
+  const close = (title: string) => app.evaluate(({ BaseWindow }, title) => {
+    BaseWindow.getAllWindows().find(window => window.getTitle() === title)?.close();
+  }, title);
+  await move('Project A');
+  await move('Project B');
+  await move('Project C');
+  await expect.poll(detachedTitles).toEqual(['Project A', 'Project B', 'Project C']);
+  await row('Project D').click({ button: 'right' });
+  await expect(page.getByRole('button', { name: 'Move Tabs to Project Window (3 of 3)' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const limit = page.getByLabel('Max Project Windows');
+  await limit.fill('2');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(detachedTitles).toEqual(['Project A', 'Project B', 'Project C']);
+  await close('Project C');
+  await row('Project D').click({ button: 'right' });
+  await expect(page.getByRole('button', { name: 'Move Tabs to Project Window (2 of 2)' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await close('Project B');
+  await move('Project D');
+  await expect.poll(detachedTitles).toEqual(['Project A', 'Project D']);
+  await row('Project D').click({ button: 'right' });
+  await page.getByRole('button', { name: 'Disconnect', exact: true }).click();
+  await expect(page.locator('.connect-prompt')).toContainText('Project D');
+  await expect.poll(detachedTitles).toEqual(['Project A']);
+});
+
+test('terminal split, Agent stream, draft, and approval survive the native move', async ({ shelfApp: { app, page, userDataDir } }) => {
+  await page.evaluate(async cwd => {
+    await window.shelfApi.project.add({ name: 'Ongoing work', cwd, connection: { type: 'local' }, maxTabs: 5 });
+  }, userDataDir);
+  await page.reload();
+  const row = page.locator('.sidebar-item').filter({ hasText: 'Ongoing work' });
+  await row.click();
+  const project = await connectToProject(page);
+  const tabs = project.locator('.tab-bar .tab');
+  await expect(tabs).toHaveCount(1);
+  await expect(project.locator('.terminal-loading:visible')).toHaveCount(0);
+  const command = "printf 'before-window-move\\n'; sleep 4; printf 'after-window-move\\n'";
+  await project.locator('.xterm:visible').click();
+  await project.keyboard.type(command);
+  await project.keyboard.press('Enter');
+  await expect.poll(async () => (await readActiveTerminalText(project)).split('\n')).toContain('before-window-move');
+  await project.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+Shift+\\`);
+  await expect(tabs).toHaveCount(2);
+  await openAgentTab(project);
+  await sendAgentPrompt(project, 'text:started|delay:1800|text:after detach|permission:Write|text:after approval');
+  const messages = project.locator('.agent-messages:visible');
+  await expect(messages).toContainText('started');
+  const draft = project.locator('.agent-textarea:visible');
+  await draft.fill('carry this draft');
+  await row.click({ button: 'right' });
+  await page.getByRole('button', { name: 'Move Tabs to Project Window' }).click();
+  await expect(page.getByRole('button', { name: 'Go to Project Window' })).toBeVisible();
+  await expect(messages).toContainText('after detach');
+  await expect(draft).toHaveValue('carry this draft');
+  const approval = project.locator('.agent-permission:visible');
+  await expect(approval).toContainText('Write');
+  await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().find(window => window.getTitle() === 'Ongoing work')?.close());
+  await expect(page.getByRole('button', { name: 'Go to Project Window' })).toHaveCount(0);
+  await expect(approval).toContainText('Write');
+  await approval.getByText('Allow once', { exact: true }).click();
+  await expect(messages).toContainText('after approval');
+  await expect(draft).toHaveValue('carry this draft');
+  await tabs.first().click();
+  await expect(project.locator('.split-pane .xterm')).toHaveCount(2);
+  await expect.poll(async () => (await readActiveTerminalText(project)).split('\n')).toContain('after-window-move');
+  expect((await readActiveTerminalText(project)).split('\n')).toContain('before-window-move');
+});
+
+test.describe('native Project Window focus', () => {
+  test.use({ electronActivation: 'native' });
+  test.skip(process.platform === 'darwin' && process.env.SHELF_E2E_NATIVE_FOCUS !== '1',
+    'Opt in to foreground window activation on macOS');
+
+  test('selecting a detached project keeps focus in the main window until Go to Project Window', async ({ shelfApp: { app, page, userDataDir } }) => {
+    const directory = path.join(userDataDir, 'second');
+    mkdirSync(directory);
+    await page.evaluate(async ({ cwd, second }) => {
+      await window.shelfApi.project.add({ name: 'Foreground A', cwd, connection: { type: 'local' }, maxTabs: 5 });
+      await window.shelfApi.project.add({ name: 'Foreground B', cwd: second, connection: { type: 'local' }, maxTabs: 5 });
+    }, { cwd: userDataDir, second: directory });
+    await page.reload();
+    const activateShell = () => app.evaluate(({ app, BrowserWindow }) => {
+      const shell = BrowserWindow.getAllWindows()[0];
+      shell.show();
+      shell.focus();
+      if (process.platform === 'darwin') app.focus({ steal: true });
+      return shell.id;
+    });
+    const shellId = await activateShell();
+    const focused = () => app.evaluate(({ BaseWindow }) => BaseWindow.getFocusedWindow()?.id);
+    await expect.poll(focused).toBe(shellId);
+    const first = page.locator('.sidebar-item').filter({ hasText: 'Foreground A' });
+    const second = page.locator('.sidebar-item').filter({ hasText: 'Foreground B' });
+    await first.click();
+    const project = await connectToProject(page);
+    await first.click({ button: 'right' });
+    await page.getByRole('button', { name: 'Move Tabs to Project Window' }).click();
+    const windowId = await app.evaluate(({ BaseWindow }) =>
+      BaseWindow.getAllWindows().find(window => window.getTitle() === 'Foreground A')?.id);
+    expect(windowId).toBeDefined();
+    await activateShell();
+    await second.click();
+    await expect(page.locator('.connect-prompt')).toContainText('Foreground B');
+    await first.press('Enter');
+    const go = page.getByRole('button', { name: 'Go to Project Window' });
+    await expect(go).toBeVisible();
+    await expect.poll(focused).toBe(shellId);
+    await go.click();
+    await expect.poll(focused).toBe(windowId);
+    await expect(project.locator('.tab-bar .tab.active')).toHaveCount(1);
+  });
+});

@@ -1,4 +1,18 @@
 export const IPC = {
+  PROJECT_WINDOW_CONNECT: 'project-window:connect',
+  PROJECT_WINDOW_DISCONNECT: 'project-window:disconnect',
+  PROJECT_WINDOW_DETACH: 'project-window:detach',
+  PROJECT_WINDOW_FOCUS: 'project-window:focus',
+  PROJECT_WINDOW_LAYOUT: 'project-window:layout',
+  PROJECT_WINDOW_STATE: 'project-window:state',
+  PROJECT_WINDOW_LIST: 'project-window:list',
+  PROJECT_WINDOW_READY: 'project-window:ready',
+  PROJECT_WINDOW_CONFIG_CHANGED: 'project-window:config-changed',
+  PROJECT_WINDOW_VISIBILITY: 'project-window:visibility',
+  PROJECT_WINDOW_COMMAND: 'project-window:command',
+  PROJECT_WINDOW_RELEASE: 'project-window:release',
+  PROJECT_WINDOW_SHELL_ACTION: 'project-window:shell-action',
+  PROJECT_WINDOW_TAB_ACTION: 'project-window:tab-action',
   WINDOW_CONFIRM_RELOAD: 'window:confirm-reload',
   WEB_SWITCH_TAB: 'web:switch-tab',
   // Renderer → Main (invoke)
@@ -29,6 +43,7 @@ export const IPC = {
   // Settings
   SETTINGS_LOAD: 'settings:load',
   SETTINGS_SAVE: 'settings:save',
+  SETTINGS_CHANGED: 'settings:changed',
 
   // Connector (unified)
   CONNECTOR_LIST_DIR: 'connector:list-dir',

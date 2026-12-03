@@ -1,3 +1,4 @@
+import { contentsForProject } from './project-windows';
 import { ipcMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import { getMainWindow } from './app-state';
@@ -68,9 +69,9 @@ function finish(requestId: string, decision: BrowserOpenDecision): void {
 
 /** Ask the renderer to open a Web tab (in `projectId`) navigated to `url`. */
 export function openWebTab(projectId: string, url: string): void {
-  const win = getMainWindow();
-  if (win && !win.isDestroyed()) {
-    win.webContents.send(IPC.WEB_OPEN_TAB, { projectId, url });
+  const contents = contentsForProject(projectId) ?? getMainWindow()?.webContents;
+  if (contents && !contents.isDestroyed()) {
+    contents.send(IPC.WEB_OPEN_TAB, { projectId, url });
   } else {
     log.error('browser-open', `openWebTab: no window to open ${url}`);
   }

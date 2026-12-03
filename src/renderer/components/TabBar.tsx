@@ -1,3 +1,4 @@
+import { projectWindowId } from '../project-window-role';
 import { PROJECT_MUTATION } from '@shared/project-mutations';
 import React, { useState, useRef, useEffect, useLayoutEffect, useId } from 'react';
 import {
@@ -50,7 +51,7 @@ function PmActiveBadge() {
     <button
       className="tab-pm-badge"
       tabIndex={-1}
-      onClick={() => toggleRightSidebar('pm')}
+      onClick={() => projectWindowId ? window.shelfApi.projectWindow.shellAction('togglePm') : toggleRightSidebar('pm')}
       title="PM Active — telegram listener running"
     >
       <PaperPlaneIcon size={13} />

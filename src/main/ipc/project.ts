@@ -1,3 +1,4 @@
+import { closeRemovedProjectWindows, notifyProjectConfigChanged, isShelfSender, projectRuntimeSender, requireProjectOrShell, requireShell } from '../project-windows';
 import { workerView } from "../agent/worker-prefs";
 import { inspectWorktreeSource, reconcileWorktrees, setWorktreeLifecycle } from '../worktree/reconcile';
 import { ipcMain } from 'electron';
@@ -13,8 +14,16 @@ import { readWorktreePrefsDraft, WORKTREE_PREF_KEYS, type WorktreePrefs } from '
 export function registerProjectHandlers(): void {
   const snapshots = new WeakMap<Electron.WebContents, { id: string; projectId: string; view: AgentViewConfig; saving?: boolean }>();
   ipcMain.handle(IPC.WORKTREE_SOURCE, (_event, projectId: string) => inspectWorktreeSource(projectId));
-  ipcMain.handle(IPC.WORKTREE_RECONCILE, (_event, projectId: string, stagedOrphans?: readonly import('../../shared/projects').StagedOrphan[]) => reconcileWorktrees(projectId, stagedOrphans));
-  ipcMain.handle(IPC.WORKTREE_LIFECYCLE, ({ sender }, projectId: string, active: boolean) => {
+  ipcMain.handle(IPC.WORKTREE_RECONCILE, async (event, projectId: string, stagedOrphans?: readonly import('../../shared/projects').StagedOrphan[]) => {
+    requireProjectOrShell(event, projectId);
+    if (stagedOrphans?.length) requireShell(event);
+    const result = await reconcileWorktrees(projectId, stagedOrphans);
+    closeRemovedProjectWindows();
+    return result;
+  });
+  ipcMain.handle(IPC.WORKTREE_LIFECYCLE, (event, projectId: string, active: boolean) => {
+    requireProjectOrShell(event, projectId);
+    const { sender } = event;
     if (!active && snapshots.get(sender)?.projectId === projectId) snapshots.delete(sender);
     return setWorktreeLifecycle(projectId, active);
   });
@@ -42,8 +51,15 @@ export function registerProjectHandlers(): void {
     } });
     return id;
   });
-  ipcMain.handle(IPC.PROJECT_GET_ALL, () => getProjectsRepository().getAll());
-  ipcMain.handle(IPC.PROJECT_ADD, async ({ sender }, input: ProjectCreateInput) => {
+  ipcMain.handle(IPC.PROJECT_GET_ALL, event => {
+    const id = projectRuntimeSender(event);
+    const projects = getProjectsRepository().getAll();
+    if (!id && !isShelfSender(event)) throw new Error('Untrusted project reader');
+    return id ? projects.filter(project => project.id === id) : projects;
+  });
+  ipcMain.handle(IPC.PROJECT_ADD, async (event, input: ProjectCreateInput) => {
+    requireShell(event);
+    const { sender } = event;
     if (input.worktreeAgentSnapshotId === undefined) return getProjectsRepository().add(input);
     const snapshot = snapshots.get(sender);
     if (!snapshot || snapshot.id !== input.worktreeAgentSnapshotId || snapshot.projectId !== input.parentProjectId) {
@@ -59,20 +75,35 @@ export function registerProjectHandlers(): void {
       snapshot.saving = false;
     }
   });
-  ipcMain.handle(IPC.PROJECT_UPDATE, (_event, projectId: string, mutation: ProjectMutation) => {
+  ipcMain.handle(IPC.PROJECT_UPDATE, async (event, projectId: string, mutation: ProjectMutation) => {
+    const scope = projectRuntimeSender(event);
+    if (scope ? scope !== projectId : !isShelfSender(event)) throw new Error('Cannot change another Project');
     if (mutation?.kind === PROJECT_MUTATION.CONFIRM_WORKTREE_PREFS) throw new Error('Worktree preferences require provider confirmation');
-    return getProjectsRepository().mutate(projectId, mutation);
+    const result = await getProjectsRepository().mutate(projectId, mutation);
+    if (result.ok) notifyProjectConfigChanged(projectId, event.sender);
+    return result;
   });
-  ipcMain.handle(IPC.PROJECT_DELETE, (_event, projectId: string, expectedProjectIds?: readonly string[]) =>
-    getProjectsRepository().delete(projectId, expectedProjectIds));
-  ipcMain.handle(IPC.PROJECT_RETRY_CLEANUP, (_event, projectId: string) =>
-    getProjectsRepository().retryCleanup(projectId));
-  ipcMain.handle(IPC.PROJECT_REORDER, (_event, sourceId: string, targetId: string) =>
-    getProjectsRepository().reorder(sourceId, targetId));
+  ipcMain.handle(IPC.PROJECT_DELETE, async (event, projectId: string, expectedProjectIds?: readonly string[]) => {
+    requireShell(event);
+    const result = await getProjectsRepository().delete(projectId, expectedProjectIds);
+    closeRemovedProjectWindows();
+    return result;
+  });
+  ipcMain.handle(IPC.PROJECT_RETRY_CLEANUP, (event, projectId: string) => {
+    requireShell(event);
+    return getProjectsRepository().retryCleanup(projectId);
+  });
+  ipcMain.handle(IPC.PROJECT_REORDER, (event, sourceId: string, targetId: string) => {
+    requireShell(event);
+    return getProjectsRepository().reorder(sourceId, targetId);
+  });
 
-  ipcMain.handle(IPC.PROJECT_VALIDATE_DIRS, (): string[] => {
+  ipcMain.handle(IPC.PROJECT_VALIDATE_DIRS, (event): string[] => {
+    const scope = projectRuntimeSender(event);
+    if (!scope) requireShell(event);
     const invalid: string[] = [];
     for (const project of getProjectsRepository().getAll()) {
+      if (scope && project.id !== scope) continue;
       if (project.connection.type === 'local' && !fs.existsSync(project.cwd)) invalid.push(project.id);
     }
     return invalid;

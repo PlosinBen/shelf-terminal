@@ -1,5 +1,5 @@
 import { useState, useEffect, useReducer, useRef, useCallback, useMemo } from 'react';
-import { useStore, setAwayMode, closeRightSidebar } from '../store';
+import { useStore, closeRightSidebar } from '../store';
 import { renderMarkdown } from '../utils/markdown';
 import type { PmMessage, PmStreamChunk, PmToolCall } from '@shared/types';
 import { pmStreamReducer, initialPmStreamState } from './pm-view-reducer';
@@ -22,12 +22,8 @@ export function PmView() {
 
   useEffect(() => {
     window.shelfApi.pm.history().then(setMessages);
-    window.shelfApi.pm.getAwayMode().then(setAwayMode);
   }, []);
 
-  useEffect(() => {
-    return window.shelfApi.pm.onAwayMode(setAwayMode);
-  }, []);
 
   useEffect(() => {
     if (listRef.current) {

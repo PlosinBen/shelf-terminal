@@ -1,3 +1,5 @@
+import type { ProjectWindowState } from '@shared/project-windows';
+import { projectWindowId } from './project-window-role';
 import { isWorktreeUnavailable, worktreeLabel, WorktreeAvailability } from '@shared/worktree';
 import type {
   AgentProvider,
@@ -44,6 +46,7 @@ export type ProjectRuntime = ProjectView;
 export type ReadonlyProjectRuntime = ReadonlyDeep<ProjectView>;
 
 export interface ProjectSliceSnapshot {
+  projectWindows: ReadonlyMap<ProjectId, ProjectWindowState>;
   worktreeScans: Record<string, { running: boolean; error: string | null }>;
   projects: readonly ReadonlyProjectRuntime[];
   activeProjectIndex: number;
@@ -61,13 +64,13 @@ export function setWorktreeScan(id: string, value: { running: boolean; error: st
   emitStoreChange();
 }
 
+const projectWindows = new Map<ProjectId, ProjectWindowState>();
 let canonicalProjects: readonly Project[] = [];
 let runtimeByProjectId = new Map<ProjectId, ProjectRuntimeState>();
 let projects: ProjectView[] = [];
 let activeProjectId: ProjectId | null = null;
 let hideDisconnected = false;
 let editingProjectId: ProjectId | null = null;
-let nextTabCounter = 0;
 let connectionHealth: Record<string, ConnectionHealth> = {};
 let projectNotice: ProjectNotice | null = null;
 let projectNoticeCounter = 0;
@@ -81,7 +84,20 @@ function rebuildProjectViews() {
   projects = canonicalProjects.map((project) => ({
     ...project,
     ...(runtimeByProjectId.get(project.id) ?? emptyRuntime()),
+    ...projectedRuntime(project.id),
   }));
+}
+
+function projectedRuntime(projectId: ProjectId): Partial<ProjectRuntimeState> {
+  const remote = projectWindows.get(projectId)?.runtime;
+  return remote ? { ...remote, tabs: remote.tabs.map(tab => ({ ...tab, muted: false })) } : {};
+}
+
+export function applyProjectWindowState(state: ProjectWindowState) {
+  if (!state.runtime) projectWindows.delete(state.projectId);
+  else projectWindows.set(state.projectId, state);
+  rebuildProjectViews();
+  publishProjectSlice();
 }
 
 function projectIndexById(projectId: ProjectId | null): number {
@@ -121,7 +137,16 @@ function syncToMain() {
 
 function publishProjectSlice() {
   emitStoreChange();
-  syncToMain();
+  if (projectWindowId) {
+    const runtime = runtimeByProjectId.get(projectWindowId);
+    if (runtime && typeof window !== 'undefined') {
+      window.shelfApi.projectWindow.publish({
+        tabs: runtime.tabs.map(({ id, label, type, hasUnread, sessionId }) => ({ id, label, type, hasUnread, sessionId })),
+        activeTabIndex: runtime.activeTabIndex,
+        splitTabId: runtime.splitTabId,
+      });
+    }
+  } else syncToMain();
 }
 
 function updateRuntime(projectIndex: number, update: (runtime: ProjectRuntimeState) => ProjectRuntimeState): boolean {
@@ -146,6 +171,7 @@ export function getProjectSliceSnapshot(): ProjectSliceSnapshot {
     editingProjectIndex: editingProjectIndex === -1 ? null : editingProjectIndex,
     editingProjectId,
     connectionHealth,
+    projectWindows,
     worktreeScans,
     projectNotice,
   };
@@ -291,12 +317,11 @@ export function addTab(
     console.warn('[agent-view] refusing duplicate runtime mount', { projectId: project.id, sessionId });
     return null;
   }
-  nextTabCounter++;
   const defaultLabel = type === 'agent'
     ? (sessionId ? project.agentViews[sessionId]?.name : undefined) ?? (provider ? providerLabel(provider) : 'Agent')
     : type === 'web' ? 'Web' : `Terminal ${project.tabs.length + 1}`;
   const tab: Tab = {
-    id: `tab-${Date.now()}-${nextTabCounter}`,
+    id: `tab-${crypto.randomUUID()}`,
     label: name || defaultLabel,
     cmd,
     color,
@@ -502,7 +527,6 @@ export function resetProjectStoreForTests() {
   activeProjectId = null;
   hideDisconnected = false;
   editingProjectId = null;
-  nextTabCounter = 0;
   connectionHealth = {};
   projectNotice = null;
   projectNoticeCounter = 0;

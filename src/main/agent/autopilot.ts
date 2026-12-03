@@ -1,3 +1,4 @@
+import { openProjectContents } from '../project-windows';
 import { assertAntigravityPlatformSupport } from '@shared/antigravity';
 import { ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
 import { workerView } from './worker-prefs';
@@ -80,9 +81,12 @@ export function createAutopilot(deps: Dependencies) {
     try { win.webContents.send(A.IPC.UPDATE, snapshots(), firstAssignment); }
     catch (error) { log.error('autopilot', 'Failed to publish task state: ' + String(error)); }
   }
-  function desktop(channel: string, ref: AgentViewRef) {
+  async function desktop(channel: string, ref: AgentViewRef) {
     const win = deps.window();
     if (!win || win.isDestroyed()) throw new Error('Shelf desktop is unavailable');
+    const contents = channel === A.IPC.OPEN
+      ? await openProjectContents(ref.projectId) ?? win.webContents
+      : win.webContents;
     const requestId = crypto.randomUUID();
     return new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => settle('Desktop operation unconfirmed. Inspect current state before retrying.'), 60_000);
@@ -91,7 +95,7 @@ export function createAutopilot(deps: Dependencies) {
         if (error) reject(new Error(error)); else resolve();
       }
       pending.set(requestId, { settle });
-      try { win!.webContents.send(channel, { ...ref, requestId }); } catch (error) { settle(String(error)); }
+      try { contents.send(channel, { ...ref, requestId }); } catch (error) { settle(String(error)); }
     });
   }
   async function connect(ref: AgentViewRef) {

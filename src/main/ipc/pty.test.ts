@@ -17,6 +17,7 @@ vi.mock('../pty-manager', () => ({
   spawnPty: h.spawn, writePty: vi.fn(), resizePty: vi.fn(), killPty: vi.fn(), setMuted: vi.fn(),
 }));
 vi.mock('../app-state', () => ({ getMainWindow: () => ({}) }));
+vi.mock('../project-windows', () => ({ claimProjectTab: () => true, projectRuntimeSender: () => undefined }));
 vi.mock('../project-env', () => ({ resolveProjectEnv: () => ({ SECRET: 'private-env' }) }));
 vi.mock('../connector', () => ({ createConnector: () => ({}) }));
 vi.mock('../external-url-launcher', () => ({ ensureExternalUrlLauncher: h.launcher }));
@@ -33,7 +34,7 @@ it('logs the failed preparation boundary and preserves rejection without logging
     throw failure;
   });
   try {
-    await expect(h.handlers.get(IPC.PTY_SPAWN)!(undefined, {
+    await expect(h.handlers.get(IPC.PTY_SPAWN)!({ sender: {} }, {
       projectId: 'p', tabId: 't', cwd: '/private-path', connection: { type: 'wsl', distro: 'Ubuntu' },
     })).rejects.toBe(failure);
     expect(h.spawn).not.toHaveBeenCalled();

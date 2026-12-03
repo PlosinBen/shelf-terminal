@@ -1,7 +1,7 @@
 import { FAKE_RETIRED_MODEL } from '../agent-server/providers/fake/test-env';
 import { PROJECT_MUTATION } from '../src/shared/project-mutations';
 import { IPC } from '../src/shared/ipc-channels';
-import { test, expect, openAgentTab, sendAgentPrompt } from './helpers';
+import { test, expect, connectToProject, openAgentTab, sendAgentPrompt } from './helpers';
 import type { Page } from '@playwright/test';
 
 /**
@@ -31,9 +31,7 @@ async function setupProject(page: Page) {
   await expect(page.locator('.folder-picker-overlay')).not.toBeVisible({ timeout: 3_000 });
   const prompt = page.locator('.connect-prompt');
   await expect(prompt).toBeVisible({ timeout: 5_000 });
-  await prompt.click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 5_000 });
-  await page.waitForTimeout(500);
+  return connectToProject(page);
 }
 
 async function saveAgentDefault(page: Page) {
@@ -47,16 +45,16 @@ test.describe('agent init-readiness gate', () => {
   test.describe('dispatcher reconnect', () => {
     test.use({ capsDelayMs: 2500 });
 
-    test('shows dispatcher recovery during device login and restores auth actions', async ({ shelfApp: { app, page } }) => {
-      await setupProject(page);
+    test('shows dispatcher recovery during device login and restores auth actions', async ({ shelfApp: { app, page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
       await sendAgentPrompt(page, 'auth_required');
       const view = page.locator('.agent-view:visible');
       const auth = view.locator('.agent-auth-pane');
       const login = auth.getByRole('button', { name: 'Log in', exact: true });
       await login.click();
-      await expect(page.locator('.external-url-intent-overlay')).toBeVisible();
-      await page.keyboard.press('Escape');
+      await expect(shell.locator('.external-url-intent-overlay')).toBeVisible();
+      await shell.keyboard.press('Escape');
       await expect(auth.locator('.agent-auth-code')).toHaveText('FAKE-CODE');
 
       await app.evaluate(() => {
@@ -82,8 +80,8 @@ test.describe('agent init-readiness gate', () => {
       await expect(auth).toBeHidden({ timeout: 15_000 });
     });
 
-    test('preserves an editable draft and sends it only on manual submission after reconnect', async ({ shelfApp: { app, page } }) => {
-      await setupProject(page);
+    test('preserves an editable draft and sends it only on manual submission after reconnect', async ({ shelfApp: { app, page: shell } }) => {
+      const page = await setupProject(shell);
       await app.evaluate(({ ipcMain }, channel) => {
         const original = (ipcMain as any)._invokeHandlers.get(channel);
         Object.assign(globalThis, { draftSendCalls: [] });
@@ -168,19 +166,20 @@ test.describe('agent init-readiness gate', () => {
   test.describe('unavailable saved model recovery', () => {
     test.use({ nativePermissions: true });
 
-    test('clears only the saved model, preserves history, and can send after retry', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('clears only the saved model, preserves history, and can send after retry', async ({ shelfApp: { page: shell } }) => {
+      let page = await setupProject(shell);
       await openAgentTab(page);
       await sendAgentPrompt(page, 'text:history before model retirement');
       await expect(page.locator('.agent-msg-reply', { hasText: 'history before model retirement' })).toBeVisible();
       await expect(page.locator('.agent-status-label:visible')).toHaveText('idle');
       const original = await page.evaluate(async () => (await window.shelfApi.project.getAll())[0]);
       await saveAgentDefault(page);
-      await page.locator('.sidebar-item').first().click({ button: 'right' });
-      await page.locator('.context-menu-item', { hasText: 'Disconnect' }).click();
+      await shell.locator('.sidebar-item').first().click({ button: 'right' });
+      await shell.locator('.context-menu-item', { hasText: 'Disconnect' }).click();
+      await expect(shell.locator('.connect-prompt')).toBeVisible();
       // Disconnect flushes asynchronously. Establish durable history before
       // reloading so this test isolates model recovery from save scheduling.
-      await expect.poll(() => page.evaluate(async () => {
+      await expect.poll(() => shell.evaluate(async () => {
         const db = await new Promise<IDBDatabase>((resolve, reject) => {
           const request = indexedDB.open('shelf-agent-history');
           request.onsuccess = () => resolve(request.result);
@@ -194,14 +193,14 @@ test.describe('agent init-readiness gate', () => {
         db.close();
         return rows.some(row => row.type === 'reply' && row.content === 'history before model retirement');
       })).toBe(true);
-      await page.evaluate(async ({ retired, kind }) => {
+      await shell.evaluate(async ({ retired, kind }) => {
         const project = (await window.shelfApi.project.getAll())[0];
         await window.shelfApi.project.update(project.id, {
           kind, sessionId: Object.keys(project.agentViews)[0], report: { confirmedPrefs: { model: retired, effort: 'high' } },
         });
       }, { retired: FAKE_RETIRED_MODEL, kind: PROJECT_MUTATION.AGENT_REPORT });
-      await page.reload();
-      await page.locator('.connect-prompt').click();
+      await shell.reload();
+      page = await connectToProject(shell);
       await page.locator('.tab-bar .tab').nth(1).click();
       const overlay = page.locator('.agent-conn-overlay');
       await expect(overlay).toContainText('Saved model is unavailable');
@@ -224,23 +223,24 @@ test.describe('agent init-readiness gate', () => {
   test.describe('unavailable saved config field recovery', () => {
     test.use({ nativePermissions: true, nativeApproval: true });
     for (const [key, label] of [['effort', 'effort'], ['nativeMode', 'mode'], ['nativePermission', 'permission'], ['nativeApproval', 'approval']]) {
-      test(`clears only ${key} and retries the same agent`, async ({ shelfApp: { page } }) => {
-        await setupProject(page);
+      test(`clears only ${key} and retries the same agent`, async ({ shelfApp: { page: shell } }) => {
+        let page = await setupProject(shell);
         await openAgentTab(page);
         // Input visibility does not acknowledge the independent session-binding save.
         await expect.poll(() => page.evaluate(async () => Object.keys((await window.shelfApi.project.getAll())[0].agentViews)[0])).toBeTruthy();
         const original = await page.evaluate(async () => (await window.shelfApi.project.getAll())[0]);
         await saveAgentDefault(page);
-        await page.locator('.sidebar-item').first().click({ button: 'right' });
-        await page.locator('.context-menu-item', { hasText: 'Disconnect' }).click();
-        await page.evaluate(async ({ key, retired, kind }) => {
+        await shell.locator('.sidebar-item').first().click({ button: 'right' });
+        await shell.locator('.context-menu-item', { hasText: 'Disconnect' }).click();
+        await expect(shell.locator('.connect-prompt')).toBeVisible();
+        await shell.evaluate(async ({ key, retired, kind }) => {
           const project = (await window.shelfApi.project.getAll())[0];
           await window.shelfApi.project.update(project.id, {
             kind, sessionId: Object.keys(project.agentViews)[0], report: { confirmedPrefs: { model: 'fake-model-pro', [key]: retired } },
           });
         }, { key, retired: FAKE_RETIRED_MODEL, kind: PROJECT_MUTATION.AGENT_REPORT });
-        await page.reload();
-        await page.locator('.connect-prompt').click();
+        await shell.reload();
+        page = await connectToProject(shell);
         await page.locator('.tab-bar .tab').nth(1).click();
         const overlay = page.locator('.agent-conn-overlay');
         await expect(overlay).toContainText(`Saved ${key} is unavailable`);
@@ -260,8 +260,8 @@ test.describe('agent init-readiness gate', () => {
   test.describe('caps RPC fails → init locked', () => {
     test.use({ capsFail: true });
 
-    test('failed init locks the input (disabled, no send) and shows the recovery overlay', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('failed init locks the input (disabled, no send) and shows the recovery overlay', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
 
       // Recovery overlay + centered Retry affordance (ConnectionOverlay).
@@ -293,8 +293,8 @@ test.describe('agent init-readiness gate', () => {
   test.describe('first-open starting → not-ready overlay', () => {
     test.use({ capsDelayMs: 2500 });
 
-    test('starting covers the pane with the overlay, then clears on ready', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('starting covers the pane with the overlay, then clears on ready', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await page.locator('.tab-add').click({ button: 'right' });
       await page.locator('.context-menu-item', { hasText: 'Agent (Codex)' }).click();
 
@@ -331,8 +331,8 @@ test.describe('agent init-readiness gate', () => {
   test.describe('post-login capabilities fail', () => {
     test.use({ postLoginCapsFail: true });
 
-    test('settles the re-init lifecycle as failed with the probe reason', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('settles the re-init lifecycle as failed with the probe reason', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
       const ta = page.locator('.agent-textarea:visible');
       await ta.fill('auth_required');
@@ -352,9 +352,9 @@ test.describe('agent init-readiness gate', () => {
     });
   });
 
-  test('ready init unlocks the input (enabled, sendable)', async ({ shelfApp: { page } }) => {
+  test('ready init unlocks the input (enabled, sendable)', async ({ shelfApp: { page: shell } }) => {
     // No capsFail → normal fake → init 'ready'. Contrast case for the gate.
-    await setupProject(page);
+    const page = await setupProject(shell);
     await openAgentTab(page);
 
     const ta = page.locator('.agent-textarea:visible');

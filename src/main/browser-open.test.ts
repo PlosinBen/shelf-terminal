@@ -5,7 +5,7 @@ import { IPC } from '@shared/ipc-channels';
 const sentIpc: Array<{ channel: string; payload: any }> = [];
 const fakeWin = {
   isDestroyed: () => false,
-  webContents: { send: (channel: string, payload: any) => sentIpc.push({ channel, payload }) },
+  webContents: { isDestroyed: () => false, send: (channel: string, payload: any) => sentIpc.push({ channel, payload }) },
 };
 let hasWindow = true;
 

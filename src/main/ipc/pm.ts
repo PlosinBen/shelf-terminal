@@ -1,3 +1,4 @@
+import { isShelfSender } from '../project-windows';
 import { ipcMain, net } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import { log } from '@shared/logger';
@@ -125,7 +126,8 @@ export function registerPmHandlers(): void {
     return compactHistory();
   });
 
-  ipcMain.on(IPC.PM_SYNC_STATE, (_event, state: any) => {
+  ipcMain.on(IPC.PM_SYNC_STATE, (event, state: any) => {
+    if (!isShelfSender(event) || !Array.isArray(state)) return;
     updateSyncedState(state);
     // Also update tab watcher's known tabs
     const tabs: { tabId: string; tabName: string; projectName: string }[] = [];

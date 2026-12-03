@@ -1,4 +1,4 @@
-import { test, expect, openAgentTab, sendAgentPrompt } from './helpers';
+import { test, expect, connectToProject, openAgentTab, sendAgentPrompt } from './helpers';
 import { type ElectronApplication, type Page } from '@playwright/test';
 import { launchElectron } from './launch-electron';
 import path from 'node:path';
@@ -6,17 +6,18 @@ import { IPC } from '../src/shared/ipc-channels';
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 
-async function setup(page: Page) {
-  await page.locator('.sidebar-btn', { hasText: '+' }).click();
-  await page.locator('.conn-btn-next').click();
-  await expect(page.locator('.fp-browser-path')).toContainText('/');
-  await page.keyboard.press(`${modifier}+Enter`);
-  await expect(page.locator('.folder-picker-overlay')).not.toBeVisible();
-  await page.locator('.connect-prompt').click();
+async function setup(shell: Page) {
+  await shell.locator('.sidebar-btn', { hasText: '+' }).click();
+  await shell.locator('.conn-btn-next').click();
+  await expect(shell.locator('.fp-browser-path')).toContainText('/');
+  await shell.keyboard.press(`${modifier}+Enter`);
+  await expect(shell.locator('.folder-picker-overlay')).not.toBeVisible();
+  const page = await connectToProject(shell);
   await openAgentTab(page);
   await page.locator('.tab-bar .tab').last().click({ button: 'right' });
   await page.locator('.context-menu-item', { hasText: 'Save to Default', exact: true }).click();
   await expect.poll(async () => (await page.evaluate(() => window.shelfApi.project.getAll()))[0].defaultTabs.length).toBe(2);
+  return page;
 }
 
 async function quit(app: ElectronApplication, windowClose = false) {
@@ -31,17 +32,17 @@ async function quit(app: ElectronApplication, windowClose = false) {
 async function restored(userDataDir: string, verify: (page: Page) => Promise<void>) {
   const app = await launchElectron({ args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`], env: { ...process.env, NODE_ENV: 'test', SHELF_TEST_MODE: '1' } });
   try {
-    const page = await app.firstWindow();
-    await page.waitForSelector('.app');
-    await page.locator('.sidebar-item').first().click();
-    await page.locator('.connect-prompt').click();
+    const shell = await app.firstWindow();
+    await shell.waitForSelector('.app');
+    await shell.locator('.sidebar-item').first().click();
+    const page = await connectToProject(shell);
     await page.locator('.tab-bar .tab').nth(1).click();
     await verify(page);
   } finally { await app.close(); }
 }
 
-test('Quit persists recent messages without waiting for the history throttle', async ({ shelfApp: { app, page, userDataDir } }) => {
-  await setup(page);
+test('Quit persists recent messages without waiting for the history throttle', async ({ shelfApp: { app, page: shell, userDataDir } }) => {
+  const page = await setup(shell);
   await sendAgentPrompt(page, 'text:immediate-quit-history');
   await expect(page.locator('.agent-msg:visible').last()).toContainText('immediate-quit-history');
   // No five-second sleep or durable-history polling: exit itself owns the flush.
@@ -51,8 +52,8 @@ test('Quit persists recent messages without waiting for the history throttle', a
   });
 });
 
-test('window close snapshots an active stream as interrupted without waiting for the model', async ({ shelfApp: { app, page, userDataDir } }) => {
-  await setup(page);
+test('window close snapshots an active stream as interrupted without waiting for the model', async ({ shelfApp: { app, page: shell, userDataDir } }) => {
+  const page = await setup(shell);
   await sendAgentPrompt(page, 'chunk:partial-before-close|delay:60000');
   await expect(page.locator('.agent-msg:visible', { hasText: 'partial-before-close' }).last()).toBeVisible();
   await expect(page.locator('.agent-status-label:visible')).not.toHaveText('idle');
@@ -64,8 +65,11 @@ test('window close snapshots an active stream as interrupted without waiting for
   });
 });
 
-test('cancel after save failure keeps the same View usable and retains retry data', async ({ shelfApp: { app, page } }) => {
-  await setup(page);
+test('cancel after save failure keeps the same View usable and retains retry data', async ({ shelfApp: { app, page: shell } }) => {
+  const page = await setup(shell);
+  await shell.locator('.sidebar-item.active').click({ button: 'right' });
+  await shell.getByRole('button', { name: 'Move Tabs to Project Window' }).click();
+  await expect(shell.getByRole('button', { name: 'Go to Project Window' })).toBeVisible();
   await sendAgentPrompt(page, 'chunk:before-cancel|delay:2500|text:continued-after-cancel');
   await expect(page.locator('.agent-msg:visible').last()).toContainText('before-cancel');
   await app.evaluate(({ dialog }) => {
@@ -91,6 +95,7 @@ test('cancel after save failure keeps the same View usable and retains retry dat
     await expect.poll(() => app.evaluate(() => (globalThis as any).__exitPrompts)).toBe(1);
   } finally { await page.evaluate(() => (window as any).__restoreExitWrites()); }
   await expect(page.locator('.app-exit-overlay')).toHaveCount(0);
+  await expect(shell.getByRole('button', { name: 'Go to Project Window' })).toBeVisible();
   await expect(page.locator('.tab-bar .tab')).toHaveCount(2);
   await expect(page.locator('.agent-msg-reply:visible', { hasText: 'continued-after-cancel' }).last()).toBeVisible();
   await sendAgentPrompt(page, 'text:usable-after-cancel');
@@ -98,8 +103,8 @@ test('cancel after save failure keeps the same View usable and retains retry dat
   await expect(page.locator('.agent-msg:visible', { hasText: 'before-cancel' }).last()).toBeVisible();
 });
 
-test('Retry performs a new save and only then permits Quit', async ({ shelfApp: { app, page, userDataDir } }) => {
-  await setup(page);
+test('Retry performs a new save and only then permits Quit', async ({ shelfApp: { app, page: shell, userDataDir } }) => {
+  const page = await setup(shell);
   await sendAgentPrompt(page, 'text:retry-exit-history');
   await expect(page.locator('.agent-msg:visible').last()).toContainText('retry-exit-history');
   await app.evaluate(({ dialog }) => {
@@ -122,9 +127,9 @@ test('Retry performs a new save and only then permits Quit', async ({ shelfApp: 
   });
 });
 
-test('missing renderer acknowledgement defaults to Cancel and requires explicit Exit anyway', async ({ shelfApp: { app, page } }) => {
+test('missing renderer acknowledgement defaults to Cancel and requires explicit Exit anyway', async ({ shelfApp: { app, page: shell } }) => {
   test.setTimeout(60_000);
-  await setup(page);
+  const page = await setup(shell);
   await app.evaluate(({ ipcMain, dialog }, channel) => {
     ipcMain.removeAllListeners(channel);
     (globalThis as any).__exitTimeoutPrompts = 0;

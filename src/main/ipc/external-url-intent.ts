@@ -1,14 +1,14 @@
+import { isShelfSender, projectRuntimeSender, requireProjectOrShell } from '../project-windows';
 import { ipcMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import { externalUrlIntentGate } from '../external-url-intent';
 import { requestExternalUrlIntent } from '../external-url-intent';
-import { LINK_OPEN, type LinkOpenResult } from '@shared/link-open-intent';
+import { LINK_OPEN, type LinkOpenInput, type LinkOpenResult } from '@shared/link-open-intent';
 import { openLink } from '../link-open-intent';
 import { readLinkFile } from '../link-file-preview';
 import { getProjectsRepository } from '../projects/repository-provider';
 import { createConnector } from '../connector';
 import { createLocalDocumentTab, isLocalDocument } from '../local-document-web';
-import { getMainWindow } from '../app-state';
 
 export function registerExternalUrlIntentHandlers(): void {
   async function handleLink(payload: unknown, document = false): Promise<LinkOpenResult> {
@@ -37,14 +37,17 @@ export function registerExternalUrlIntentHandlers(): void {
       return { kind: 'message', title: error instanceof Error ? error.message : 'Shelf could not open this link', url };
     }
   }
-  ipcMain.handle(LINK_OPEN.submit, (_event, payload: unknown) => handleLink(payload));
-  ipcMain.handle(LINK_OPEN.openDocument, (event, payload: unknown) => {
-    const contents = getMainWindow()?.webContents;
-    if (!contents || event.sender !== contents || event.senderFrame !== contents.mainFrame) {
-      throw new Error('Document Web tabs require the Shelf window');
+  const handleRendererLink = (event: Electron.IpcMainInvokeEvent, payload: unknown, document = false) => {
+    if (!isShelfSender(event)) {
+      const input = payload as Partial<LinkOpenInput> | null;
+      const source = input?.source;
+      if (!projectRuntimeSender(event) || source?.kind !== 'project-tab') throw new Error('Project link requires a tab source');
+      requireProjectOrShell(event, source.projectId);
     }
-    return handleLink(payload, true);
-  });
+    return handleLink(payload, document);
+  };
+  ipcMain.handle(LINK_OPEN.submit, (event, payload: unknown) => handleRendererLink(event, payload));
+  ipcMain.handle(LINK_OPEN.openDocument, (event, payload: unknown) => handleRendererLink(event, payload, true));
   ipcMain.handle(IPC.EXTERNAL_URL_INTENT_SUBMIT, (_event, payload: unknown) => (
     requestExternalUrlIntent(payload)
   ));

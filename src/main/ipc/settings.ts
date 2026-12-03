@@ -1,3 +1,4 @@
+import { liveProjectContents, requireShell } from '../project-windows';
 import { ipcMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import { saveSettings } from '../settings-store';
@@ -8,18 +9,24 @@ import { getSettings, setSettings } from '../app-state';
 import { setAgentIdleTeardownMinutes } from '../agent';
 import type { AppSettings } from '@shared/types';
 import { mergeSettingsDraft } from '@shared/settings-draft';
+import { validMaxProjectWindows } from '@shared/defaults';
 
 export function registerSettingsHandlers(): void {
   ipcMain.handle(IPC.SETTINGS_LOAD, () => {
     return getSettings();
   });
 
-  ipcMain.handle(IPC.SETTINGS_SAVE, (_event, draft: AppSettings, baseline?: AppSettings) => {
+  ipcMain.handle(IPC.SETTINGS_SAVE, (event, draft: AppSettings, baseline?: AppSettings) => {
+    requireShell(event);
     const latest = getSettings();
     const settings = baseline ? mergeSettingsDraft(baseline, draft, latest) : draft;
+    if (settings.maxProjectWindows !== undefined && !validMaxProjectWindows(settings.maxProjectWindows)) {
+      throw new Error('Max Project Windows must be a positive whole number');
+    }
     if (settings === latest) return latest;
     saveSettings(settings);
     setSettings(settings);
+    for (const contents of liveProjectContents()) contents.send(IPC.SETTINGS_CHANGED, settings);
     setLogLevel(settings.logLevel);
     setAgentIdleTeardownMinutes(settings.agentIdleTeardownMinutes ?? 0);
     // The telegram listener is driven by PM Active now (not config presence).

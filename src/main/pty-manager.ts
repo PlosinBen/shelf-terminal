@@ -1,4 +1,4 @@
-import { BrowserWindow, Notification } from 'electron';
+import { Notification, type WebContents } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import {
   PTY_INIT_PRESENTATION_PHASE,
@@ -87,7 +87,7 @@ export async function spawnPty(
   tabId: string,
   cwd: string,
   connection: Connection,
-  win: BrowserWindow,
+  win: { isDestroyed: () => boolean; isFocused: () => boolean; webContents: Pick<WebContents, 'send'> },
   initScript?: string,
   tabCmd?: string,
   env?: Record<string, string>,

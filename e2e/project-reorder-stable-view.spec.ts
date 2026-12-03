@@ -3,7 +3,7 @@ import { launchElectron } from './launch-electron';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { openAgentTab } from './helpers';
+import { connectToProject, openAgentTab } from './helpers';
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 
@@ -38,9 +38,9 @@ async function connectProject(page: Page, name: string) {
   await page.locator('.sidebar-item', { hasText: name }).click();
   const prompt = page.locator('.connect-prompt');
   await expect(prompt).toBeVisible({ timeout: 5_000 });
-  await prompt.click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 8_000 });
-  await expect(page.locator('.terminal-container:visible')).toBeVisible({ timeout: 8_000 });
+  const project = await connectToProject(page);
+  await expect(project.locator('.terminal-container:visible')).toBeVisible({ timeout: 8_000 });
+  return project;
 }
 
 async function dragProject(page: Page, sourceIndex: number, targetIndex: number) {
@@ -82,14 +82,14 @@ test.describe('project reorder stable view order', () => {
   });
 
   test('dragging the active project does not reinsert or refocus its mounted terminal view', async () => {
-    await connectProject(page, 'Alpha');
+    const alpha = await connectProject(page, 'Alpha');
     await connectProject(page, 'Bravo');
     await connectProject(page, 'Charlie');
     await page.locator('.sidebar-item', { hasText: 'Alpha' }).click();
-    await expect(page.locator('.terminal-container:visible')).toBeVisible({ timeout: 8_000 });
+    await expect(alpha.locator('.terminal-container:visible')).toBeVisible({ timeout: 8_000 });
     await page.waitForTimeout(100);
 
-    await page.evaluate(() => {
+    await alpha.evaluate(() => {
       const activeTerminal = document.querySelector('.terminal-container:not([style*="display: none"])');
       const wrapper = activeTerminal?.parentElement;
       const host = wrapper?.parentElement;
@@ -134,22 +134,22 @@ test.describe('project reorder stable view order', () => {
     await expect(page.locator('.sidebar-item').nth(0)).toContainText('Bravo');
     await expect(page.locator('.sidebar-item').nth(1)).toContainText('Charlie');
     await expect(page.locator('.sidebar-item').nth(2)).toContainText('Alpha');
-    await expect(page.locator('[data-reorder-active-wrapper="1"] .terminal-container:visible')).toBeVisible();
+    await expect(alpha.locator('[data-reorder-active-wrapper="1"] .terminal-container:visible')).toBeVisible();
     await expect.poll(
-      () => page.evaluate(() => (window as unknown as { __activeTerminalReinserted?: boolean }).__activeTerminalReinserted),
+      () => alpha.evaluate(() => (window as unknown as { __activeTerminalReinserted?: boolean }).__activeTerminalReinserted),
       { timeout: 1_000 },
     ).toBe(false);
-    expect(await page.evaluate(
+    expect(await alpha.evaluate(
       () => (window as unknown as { __reorderTerminalFocusCount?: number }).__reorderTerminalFocusCount,
     )).toBe(0);
   });
 
   test('inserting or removing a project before a live agent view does not remount that view', async () => {
-    await connectProject(page, 'Alpha');
-    await openAgentTab(page);
-    await expect(page.locator('.agent-conn-overlay:visible')).toHaveCount(0, { timeout: 8_000 });
+    const alpha = await connectProject(page, 'Alpha');
+    await openAgentTab(alpha);
+    await expect(alpha.locator('.agent-conn-overlay:visible')).toHaveCount(0, { timeout: 8_000 });
 
-    await page.evaluate(() => {
+    await alpha.evaluate(() => {
       const agent = document.querySelector('.agent-view:not([style*="display: none"])');
       const wrapper = agent?.parentElement;
       const host = wrapper?.parentElement;
@@ -179,9 +179,9 @@ test.describe('project reorder stable view order', () => {
     await expect(page.locator('.sidebar-item')).toHaveCount(4, { timeout: 5_000 });
     await expect(page.locator('.sidebar-item.active')).not.toContainText('Alpha', { timeout: 5_000 });
 
-    await expect(page.locator('[data-insertion-agent-wrapper="1"]')).toHaveCount(1);
+    await expect(alpha.locator('[data-insertion-agent-wrapper="1"]')).toHaveCount(1);
     await expect.poll(
-      () => page.evaluate(() => (window as unknown as { __agentViewReinserted?: boolean }).__agentViewReinserted),
+      () => alpha.evaluate(() => (window as unknown as { __agentViewReinserted?: boolean }).__agentViewReinserted),
       { timeout: 1_000 },
     ).toBe(false);
 
@@ -192,9 +192,9 @@ test.describe('project reorder stable view order', () => {
     await page.locator('.conn-btn-danger', { hasText: 'Remove' }).click();
     await expect(page.locator('.sidebar-item')).toHaveCount(3, { timeout: 5_000 });
 
-    await expect(page.locator('[data-insertion-agent-wrapper="1"]')).toHaveCount(1);
+    await expect(alpha.locator('[data-insertion-agent-wrapper="1"]')).toHaveCount(1);
     await expect.poll(
-      () => page.evaluate(() => (window as unknown as { __agentViewReinserted?: boolean }).__agentViewReinserted),
+      () => alpha.evaluate(() => (window as unknown as { __agentViewReinserted?: boolean }).__agentViewReinserted),
       { timeout: 1_000 },
     ).toBe(false);
   });

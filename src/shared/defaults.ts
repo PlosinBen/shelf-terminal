@@ -22,6 +22,11 @@ export const DEFAULT_KEYBINDINGS: KeybindingConfig = {
 
 export const DEFAULT_AGENT_MESSAGE_GAP = 2;
 export const DEFAULT_COMMAND_PREVIEW_LINES = 16;
+export const DEFAULT_MAX_PROJECT_WINDOWS = 3;
+
+export function validMaxProjectWindows(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+}
 
 export function validCommandPreviewLines(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
@@ -36,6 +41,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   themeName: 'catppuccin-mocha',
   scrollback: 5000,
   defaultMaxTabs: 5,
+  maxProjectWindows: DEFAULT_MAX_PROJECT_WINDOWS,
   keybindings: { ...DEFAULT_KEYBINDINGS },
   logLevel: 'error' as const,
   showMemoryUsage: false,

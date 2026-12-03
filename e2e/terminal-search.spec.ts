@@ -1,8 +1,6 @@
 import type { Page } from '@playwright/test';
 import type { Terminal } from '@xterm/xterm';
-import { test, expect } from './helpers';
-
-test.use({ homeProjectDirectories: false });
+import { test as shelfTest, expect, connectToProject } from './helpers';
 
 const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
 const tabs = (page: Page) => page.locator('.tab-bar .tab');
@@ -20,31 +18,35 @@ const selectedRow = (page: Page) => page.evaluate(() => {
   return cache.values().next().value?.term.getSelectionPosition()?.start.y;
 });
 
-test.beforeEach(async ({ shelfApp: { page, userDataDir } }) => {
-  await page.evaluate(async cwd => {
-    await window.shelfApi.project.add({
-      name: 'Terminal search', cwd, maxTabs: 3, connection: { type: 'local' },
-      defaultTabs: [{ name: 'First shell' }, { name: 'Second shell' }],
+const test = shelfTest.extend<{ projectPage: Page }>({
+  projectPage: async ({ shelfApp: { page: shell, userDataDir } }, use) => {
+    await shell.evaluate(async cwd => {
+      await window.shelfApi.project.add({
+        name: 'Terminal search', cwd, maxTabs: 3, connection: { type: 'local' },
+        defaultTabs: [{ name: 'First shell' }, { name: 'Second shell' }],
+      });
+    }, userDataDir);
+    await shell.reload();
+    await shell.locator('.sidebar-item').first().click();
+    const page = await connectToProject(shell);
+    await expect(tabs(page)).toHaveCount(2);
+    await expect(page.locator('.xterm-helper-textarea')).toHaveCount(2);
+    await expect(page.locator('.terminal-loading')).toBeHidden();
+    await page.evaluate(async () => {
+      const cache = (window as unknown as TerminalCacheWindow).__shelfTerminalCache__;
+      for (const { term } of cache.values()) {
+        await new Promise<void>(resolve => term.write('\r\norchard forest\r\norchard 河川\r\n', resolve));
+      }
     });
-  }, userDataDir);
-  await page.reload();
-  await page.locator('.sidebar-item').first().click();
-  await page.locator('.connect-prompt').click();
-  await expect(tabs(page)).toHaveCount(2);
-  await expect(page.locator('.xterm-helper-textarea')).toHaveCount(2);
-  await expect(page.locator('.terminal-loading')).toBeHidden();
-  await page.evaluate(async () => {
-    const cache = (window as unknown as TerminalCacheWindow).__shelfTerminalCache__;
-    for (const { term } of cache.values()) {
-      await new Promise<void>(resolve => term.write('\r\norchard forest\r\norchard 河川\r\n', resolve));
-    }
-  });
-  await expect(terminalInput(page)).toBeFocused();
-  await page.keyboard.press(`${mod}+f`);
-  await expect(input(page)).toBeFocused();
+    await expect(terminalInput(page)).toBeFocused();
+    await page.keyboard.press(`${mod}+f`);
+    await expect(input(page)).toBeFocused();
+    await use(page);
+  },
 });
+test.use({ homeProjectDirectories: false });
 
-test('reapplies the current query to the selected terminal and clears the previous highlight', async ({ shelfApp: { page } }) => {
+test('reapplies the current query to the selected terminal and clears the previous highlight', async ({ projectPage: page }) => {
   await page.evaluate(() => {
     const cache = (window as unknown as TerminalCacheWindow).__shelfTerminalCache__;
     const { term } = [...cache.values()][1];
@@ -70,7 +72,7 @@ test('reapplies the current query to the selected terminal and clears the previo
 });
 
 for (const method of ['Escape', 'button', 'shortcut']) {
-  test(`restores terminal focus after close by ${method}`, async ({ shelfApp: { page } }) => {
+  test(`restores terminal focus after close by ${method}`, async ({ projectPage: page }) => {
     await input(page).fill('orchard');
     await expect.poll(() => selection(page, 0)).toBe('orchard');
     if (method === 'button') await page.getByTitle('Close (Esc)').click();
@@ -81,7 +83,7 @@ for (const method of ['Escape', 'button', 'shortcut']) {
   });
 }
 
-test('restores focus to the originating terminal in a split', async ({ shelfApp: { page } }) => {
+test('restores focus to the originating terminal in a split', async ({ projectPage: page }) => {
   await page.keyboard.press('Escape');
   await page.keyboard.press(`${mod}+Shift+\\`);
   await expect(tabs(page)).toHaveCount(3);
@@ -96,7 +98,7 @@ test('restores focus to the originating terminal in a split', async ({ shelfApp:
   await expect(secondPane).toBeFocused();
 });
 
-test('lets IME commit or cancel composition before acting on the search', async ({ shelfApp: { page } }) => {
+test('lets IME commit or cancel composition before acting on the search', async ({ projectPage: page }) => {
   await input(page).fill('orchard');
   await expect.poll(() => selection(page, 0)).toBe('orchard');
   await input(page).dispatchEvent('compositionstart');
@@ -121,7 +123,7 @@ test('lets IME commit or cancel composition before acting on the search', async 
   await expect.poll(() => selection(page, 0)).toBe('河川');
 });
 
-test('shows zero matches and clears that feedback when a match is found or the query is emptied', async ({ shelfApp: { page } }) => {
+test('shows zero matches and clears that feedback when a match is found or the query is emptied', async ({ projectPage: page }) => {
   const count = page.locator('.search-count');
   await input(page).fill('shelf-search-no-such-token');
   await expect(count).toHaveText('0/0');

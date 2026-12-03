@@ -1,4 +1,5 @@
 import { canReorderProject } from '@shared/projects';
+import { DEFAULT_MAX_PROJECT_WINDOWS } from '@shared/defaults';
 import { isWorktreeUnavailable } from '@shared/worktree';
 import { WorktreeScanWarning } from './WorktreeScanWarning';
 import React, { useState, useEffect, useId, useLayoutEffect, useMemo, useRef } from 'react';
@@ -123,6 +124,7 @@ function ProjectConnection({ health, descriptionId }: { health: ConnectionHealth
 export function Sidebar() {
   const {
     projects,
+    projectWindows,
     activeProjectIndex,
     hideDisconnected,
     settings,
@@ -574,6 +576,10 @@ export function Sidebar() {
         if (proj && isWorktreeUnavailable(proj)) return null;
         const isConnected = proj && proj.tabs.length > 0;
         const isInvalid = proj?.folderInvalid;
+        const projectWindow = projectWindows.get(contextMenu.projectId);
+        const usedProjectWindows = [...projectWindows.values()].filter(window => window.detached).length;
+        const limit = settings.maxProjectWindows ?? DEFAULT_MAX_PROJECT_WINDOWS;
+        const windowLimitReached = usedProjectWindows >= limit;
         return (
           <div
             ref={menuRef}
@@ -586,6 +592,17 @@ export function Sidebar() {
             }}
             style={{ top: menuPos?.top ?? contextMenu.y, left: menuPos?.left ?? contextMenu.x }}
           >
+            {isConnected && projectWindow && !projectWindow.detached && (
+              <button className="context-menu-item" disabled={windowLimitReached}
+                title={windowLimitReached ? `Project Window limit reached (${usedProjectWindows} of ${limit})` : undefined}
+                onClick={() => {
+                  setContextMenu(null);
+                  void window.shelfApi.projectWindow.detach(contextMenu.projectId)
+                    .catch(error => window.shelfApi.dialog.warn('Could not open Project Window', String(error)));
+                }}>
+                Move Tabs to Project Window{windowLimitReached ? ` (${usedProjectWindows} of ${limit})` : ''}
+              </button>
+            )}
             {isConnected ? (
               <button
                 className="context-menu-item"
