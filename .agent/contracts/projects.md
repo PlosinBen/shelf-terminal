@@ -208,6 +208,8 @@ Events.NEW_WEB_TAB       // (projectId: ProjectId, url?)
 
 Components emit these intents. The App-side coordinator is the only renderer owner of the project repository client. Tab indices are allowed only when scoped under an explicit current project id.
 
+When changing the arguments of a renderer bus event, adding a producer, or correcting a producer/subscriber mismatch, use a shared argument type for both ends. The [renderer bus helpers](../../src/renderer/events/bus.ts) for closing tabs and adding or updating projects show how to preserve the event name, callback behavior and subscription cleanup.
+
 TabBar sends both close actions through `emitCloseTab`. App subscribes through `onCloseTab` and uses the returned unsubscribe function during effect cleanup. Both helpers share the same argument tuple and use the existing `close-tab` event on the renderer bus.
 
 `emitUpdateProject` and `onUpdateProject` share the argument tuple on the `update-project` bus event.

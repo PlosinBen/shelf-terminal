@@ -64,3 +64,8 @@ Parent 依目標分支一次安排一個 worker 進入交付驗證。五次連�
 若啟動遷移，先從 App → Agent pane → composer、選單及權限問詢驗證。各層在自身 DOM 範圍內依按鍵、焦點、IME 與介面狀態，在 capture 階段決定是否認領。放行時維持事件原樣。認領者只執行一次並停止向下傳遞，需要取代瀏覽器預設行為時才呼叫 `preventDefault()`。同一事件進入 bubble 後不再認領另一個 Shelf 動作。先確認外層能否根據焦點與現有介面狀態讓內層選單、預覽和對話框優先處理其按鍵，再決定是否共用額外狀態。
 
 驗收時保留背景問詢出現前的焦點、主動開啟對話框時的焦點接手與關閉後還原，以及 textarea 有焦點時的 slash 選單操作。以相鄰 Agent pane 與隱藏問詢驗證 Enter 只作用於焦點所在的 composer 或面板。用真實中文輸入法確認 Enter 完成選字並保留草稿，且沒有送出或核准。核對 Esc 關閉介面後重新起算，雙 Esc 只停止有焦點的 Agent 並保留草稿。再評估其他介面前，驗證 Terminal 和 Web guest 的一般輸入與 App 保留快捷鍵各只處理一次。
+
+## IMP-8 — 事件註冊與 session 識別的回檢條件
+
+- 若實際出現新增 `agent:*` 事件卻漏註冊 handler 的案例，先確認哪個元件負責消費該事件，再評估能否用型別檢查該元件的訂閱是否完整。
+- 下次修改 main 與 agent-server 的[通訊協定](contracts/agent-wire-protocol.md)並涉及 session 資料時，先逐條核對 `sid` 的傳輸路由與 `sessionId` 的對話還原用途，再決定哪些固定欄位可以只在開啟 session 時傳送。
