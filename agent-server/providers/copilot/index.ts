@@ -1094,6 +1094,7 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
       restoreContext?: import('../../context-store').PersistedContext,
       _worktreePrefs?: import('@shared/worktree-agent-prefs').WorktreePrefs,
       role?: import('@shared/autopilot').AutopilotWorkerRole,
+      restoreConversation = false,
     ): Promise<ProviderCapabilities> {
       // appId now rides caps → the CLI spawn below already gets the per-app
       // COPILOT_HOME (config-home isolation), and login (which follows caps) can
@@ -1103,7 +1104,7 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
       try {
         let s: AcpSession;
         try {
-          s = await ensureSession({ cwd, appId, resumeId: restoreContext?.lastSdkSessionId }, null);
+          s = await ensureSession({ cwd, appId, resumeId: restoreContext?.lastSdkSessionId, requireExisting: restoreConversation }, null);
         } catch (err: any) {
           // A persisted pointer means this was a resume attempt. Preserve its
           // actual failure for init rather than relabeling it as unauthenticated.
@@ -1145,6 +1146,13 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
     configRequiresIdle(key) {
       if (key === CONFIG_EDIT_KEYS.PERMISSION_MODE || key === CONFIG_EDIT_KEYS.NATIVE_APPROVAL) throw new Error(`Copilot does not accept config key "${key}"`);
       return stoppedSession !== null || key === CONFIG_EDIT_KEYS.NATIVE_MODE;
+    },
+    stoppedSessionNeedsRecovery: () => stoppedSession !== null,
+    async recoverStoppedSession() {
+      const target = stoppedSession;
+      if (!target) return;
+      await ensureSession({ ...target, requireExisting: true }, null);
+      hydrateCurrentSelections();
     },
     async configure(edit, send) {
       if (stoppedSession) {
@@ -1224,7 +1232,7 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
       const cwd = sessionCwd;
       const appId = sessionAppId;
       let terminationError: Error | undefined;
-      if (stoppedSession && !liveConn && !liveSession) return;
+      if (stoppedSession && !liveSession) return;
       if (!liveConn || !liveSession) throw new Error('copilot cancel failed: no active ACP session');
       try {
         if (promptCompletion) {

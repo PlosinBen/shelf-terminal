@@ -269,7 +269,6 @@ test('Antigravity manual View streams, restores Shelf MCP, discovers native skil
   await expect(status).toHaveText('running');
   await mode.click();
   await execute.click();
-  await expect(page.getByRole('status').filter({ hasText: 'Session is stopping; setting was not applied' })).toBeVisible();
   await expect(mode).toContainText('Plan');
   expect(fs.existsSync(modeRequested)).toBe(false);
   fs.writeFileSync(path.join(cwd, GATE.CONFIRM_CANCEL), '');
@@ -277,8 +276,6 @@ test('Antigravity manual View streams, restores Shelf MCP, discovers native skil
   await expect(status).toHaveText('idle');
   const reconnect = page.getByRole('button', { name: 'Reconnect', exact: true });
   await expect(reconnect).toHaveCount(0);
-  await mode.click();
-  await execute.click();
   await expect.poll(() => fs.existsSync(modeRequested)).toBe(true);
   await expect(mode).toContainText('Plan');
   await expect(status).toHaveText('idle');

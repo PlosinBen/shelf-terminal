@@ -21,7 +21,7 @@ export function createMessageSender<T>(deps: {
   interface Pending {
     written: boolean; received: boolean; projection: QueueProjection;
     resolve: (result: SubmissionResult) => void; onReceived?: () => void; onSettled?: () => void;
-    timer: ReturnType<typeof setTimeout>;
+    timer?: ReturnType<typeof setTimeout>;
   }
   const tabs = new Map<string, Map<string, Pending>>();
   const report = (tabId: string, msgId: string, error: unknown) => deps.report(`tabId=${tabId} msgId=${msgId}`, error);
@@ -45,18 +45,22 @@ export function createMessageSender<T>(deps: {
       if (entries.has(message.msgId)) return Promise.resolve(submissionFailed(E.DUPLICATE, 'Message is already being submitted'));
       let resolve!: Pending['resolve'];
       const result = new Promise<SubmissionResult>(r => { resolve = r; });
-      const timer = setTimeout(() => {
-        const error = submissionFailed(E.TIMEOUT, 'Queue confirmation timed out; delivery is unknown. Do not automatically resend.');
-        report(tabId, message.msgId, error);
-        resolve(error);
-      }, deps.timeoutMs ?? 10_000);
-      timer.unref?.();
-      const p: Pending = { written: false, received: false, projection: options.projection ?? P.OPTIMISTIC, resolve, timer, onReceived: options.onReceived, onSettled: options.onSettled };
+      const p: Pending = { written: false, received: false, projection: options.projection ?? P.OPTIMISTIC, resolve, onReceived: options.onReceived, onSettled: options.onSettled };
+      const written = () => {
+        if (p.written || p.received || entries.get(message.msgId) !== p) return;
+        p.written = true;
+        p.timer = setTimeout(() => {
+          const error = submissionFailed(E.TIMEOUT, 'Queue confirmation timed out; delivery is unknown. Do not automatically resend.');
+          report(tabId, message.msgId, error);
+          resolve(error);
+        }, deps.timeoutMs ?? 10_000);
+        p.timer.unref?.();
+      };
       entries.set(message.msgId, p); tabs.set(tabId, entries);
       // Register before starting: even an immediate running snapshot must match.
       try {
         options.onDispatch?.();
-        void deps.execute(target, message, () => { p.written = true; }, options.commandSelection)
+        void deps.execute(target, message, written, options.commandSelection)
           .catch(error => {
             report(tabId, message.msgId, error);
             finish(tabId, message.msgId, p, error instanceof Error ? error.message : String(error));

@@ -714,6 +714,24 @@ describe('Codex official app-server backend lifecycle', () => {
     expect(out.find((m) => m.type === 'error')).toBeUndefined();
   });
 
+  it('fails wake when the original rollout no longer exists', async () => {
+    const app = new FakeAppServer({
+      'thread/resume': () => {
+        throw new Error('codex app-server thread/resume failed: {"code":-32600,"message":"no rollout found for thread id thread-missing"}');
+      },
+    });
+    const backend = createCodexBackend({ createAppServer: () => app });
+    const out: OutgoingMessage[] = [];
+    backend.bindSessionSend!(message => out.push(message));
+    try {
+      await expect(backend.gatherCapabilities!('/repo', undefined, undefined, undefined, undefined, undefined,
+        restoreContext('thread-missing'), undefined, undefined, true)).rejects.toThrow('no rollout found');
+      expect(app.calls.map(call => call.method)).toContain('thread/resume');
+      expect(app.calls.map(call => call.method)).not.toContain('thread/start');
+      expect(out.some(message => message.type === 'context_patch')).toBe(false);
+    } finally { backend.dispose(); }
+  });
+
   it('does not hide unrelated thread/resume failures behind a new thread', async () => {
     const app = new FakeAppServer({
       'thread/resume': () => {

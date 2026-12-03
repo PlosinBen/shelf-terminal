@@ -98,8 +98,8 @@ session content remains independently deliverable, including after execution idl
 Error codes are `invalid_input`, `target_missing`, `forbidden`, `duplicate_submission`,
 `not_sent`, `unconfirmed` and `confirmation_timeout`. Callers handle errors and presentation;
 Sender does not emit a UI alert, Telegram notification or delegation state change.
-`unconfirmed` means the execution ended after write without a queue receipt; a ten-second wait
-without receipt returns `confirmation_timeout`. These errors may mean delivery occurred, so they
+`unconfirmed` means the execution ended after write without a queue receipt. The ten-second
+confirmation window starts at write and expires with `confirmation_timeout`. These errors may mean delivery occurred, so they
 must not authorize automatic resend or deletion of a possibly accepted optimistic input.
 An active duplicate id is rejected without executing again; it does not erase the original input.
 This active-id guard is not a general idempotency guarantee.
@@ -222,8 +222,8 @@ uncertain controls and late results after timeout emit no success message.
 Only confirmed capabilities update display and `Project.agentViews[sessionId].prefs` through the normal
 serialized mutation path. `confirmedPrefs` retains its provider-specific explicit-patch semantics.
 Confirmation does not promise that currently running inference adopted the setting.
-Stop rejects controls whose setters have not started, with an explicit not-applied error.
-Controls received during stop are rejected; message dispatch waits for provider stop to settle.
+Stop rejects controls already queued whose setters have not started, with an explicit not-applied error.
+New controls and sends received by main during stop wait for provider stop and any session recovery.
 An already invoked setter still reports its actual confirmed/rejected/uncertain outcome.
 
 Definite pre-mutation rejection leaves the session usable. Unknown mutation outcome retains queued
@@ -368,11 +368,11 @@ invalidate completion. Failure prevents delivery and retains typed recovery;
 successful automatic initialization republishes capabilities and input readiness.
 This lifecycle stores only identity/promise state, not a duplicate prefs cache.
 
-- main → agent-server: `sendLine({ type: 'get_capabilities', provider, cwd, sessionId, customModels?, intent?, requestId })`. `intent` is `AgentPrefs`: `{ model?, effort?, permissionMode?, nativeMode?, nativePermission?, nativeApproval? }`. Agent-server loads provider-matched restore context, binds a context-aware session sink, and passes both boundaries to `gatherCapabilities`.
+- main → agent-server: `sendLine({ type: 'get_capabilities', provider, cwd, sessionId, customModels?, intent?, requestId, restoreConversation? })`. `intent` is `AgentPrefs`: `{ model?, effort?, permissionMode?, nativeMode?, nativePermission?, nativeApproval? }`. Agent-server loads provider-matched restore context, binds a context-aware session sink, and passes both boundaries to `gatherCapabilities`. Idle wake sets `restoreConversation: true`. If a saved provider ID exists, initialization must restore it before dispatch, including when a config request wakes the View.
 - Copilot first establishes the final session: `session/resume` when `sessionCapabilities.resume` is advertised, otherwise `session/load` when `loadSession` is true; load replay content is suppressed while metadata is retained. A capabilities-time `session/new` emits `context_patch` immediately. It then hydrates advertised controls, validates all saved selections, and sends each present saved value sequentially as model → effort → native mode → native permission, including values equal to the restored snapshot. Native mode completes when `session/set_mode` succeeds and the observed mode equals the request; an already matching restored mode needs no redundant update, while a differing mode requires an authoritative update. Intermediate provider updates do not publish capabilities. The RPC resolves only with the final confirmed snapshot; validation, setter, mismatch, timeout, or teardown rejects initialization instead. This authoritative apply runs once per newly established final session, not on later capabilities reads that reuse the initialized session.
 - agent-server → main: `OutgoingMessage` `{ type: 'capabilities', requestId, error?, ...ProviderCapabilities, currentModel?, currentEffort?, currentPermissionMode? }`, matched in `proc.onResponse`. Native current values remain inside `permissionControl.mode.currentValue`, `permissionControl.permission.currentValue`, and `permissionControl.approval.currentValue`. Unsolicited `capabilities` without `requestId` may be execution-scoped or execution-less; both route through the session event sink to `IPC.AGENT_CAPABILITIES` (`agent-config-flow#9`). There is no separate `confirmed_config` message.
 
-Restore failure is not generally a fresh-session signal. Copilot starts a replacement session only when the ACP error uses the resource-not-found code and names the exact persisted session id. It clears the stale pointer, persists the replacement id, and keeps the existing recovery notice; all other restore failures remain fail-loud. Saved project selections are applied after either successful restore or replacement.
+In ordinary initialization, Copilot can replace a missing session when the ACP error uses the resource-not-found code and names the exact persisted ID. It clears the stale pointer, persists the replacement ID and shows a recovery notice. Idle wake preserves the original ID and reports initialization failure when it cannot restore that conversation. Saved project selections are applied after successful restore or ordinary replacement.
 
 ## Other control messages (one-line each)
 

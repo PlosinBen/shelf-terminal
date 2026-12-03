@@ -888,6 +888,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
       restoreContext,
       worktreePrefs,
       role,
+      restoreConversation,
     ): Promise<ProviderCapabilities> {
       displayCwd = _cwd;
       if (appId) lastAppId = appId;
@@ -946,7 +947,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
       for (const key of [CONFIG_EDIT_KEYS.MODEL, CONFIG_EDIT_KEYS.NATIVE_PERMISSION, CONFIG_EDIT_KEYS.NATIVE_APPROVAL, CONFIG_EDIT_KEYS.NATIVE_MODE]) {
         if (explicitPrefs[key] !== undefined) nativeControls.validate(key, explicitPrefs[key]);
       }
-      await ensureThread(client, { cwd: _cwd, prompt: '', appId, restoreContext }, sessionSend, baseEnv, worktreePrefs?.effort);
+      await ensureThread(client, { cwd: _cwd, prompt: '', appId, restoreContext }, sessionSend, baseEnv, worktreePrefs?.effort, undefined, restoreConversation);
       currentModel = nativeControls.value(CONFIG_EDIT_KEYS.MODEL);
       currentEffort = nativeControls.value(CONFIG_EDIT_KEYS.EFFORT);
       nativeReady = true;
@@ -1109,6 +1110,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
     baseEnv: NodeJS.ProcessEnv,
     initialEffort?: string,
     recovery?: { threadId: string; unconfirmed?: ConfigEditKey; signal: AbortSignal },
+    restoreConversation = false,
   ): Promise<string> {
         displayCwd = input.cwd;
         if (activeThreadId) {
@@ -1146,7 +1148,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
             response = await client.request('thread/resume', { threadId: resumeId, ...params });
             resumed = true;
           } catch (err) {
-            if (recovery || !isMissingCodexRolloutError(err, resumeId)) throw err;
+            if (recovery || restoreConversation || !isMissingCodexRolloutError(err, resumeId)) throw err;
             // A persisted pointer can outlive its rollout (manual cleanup,
             // config-home migration, or upstream retention). Clear it before
             // starting so a failed thread/start cannot wedge every later send

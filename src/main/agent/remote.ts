@@ -180,6 +180,7 @@ export function createRemoteBackend(
   },
   viewContext?: { agentViewId: string; agentTabId: string },
 ): AgentBackend & {
+  wake(cwd: string): Promise<void>;
   queryPreferenceOptions(cwd: string, draft: WorktreePrefs, signal: AbortSignal): Promise<WorktreePrefsOptions>;
 } {
   let remoteProc: RemoteProcess | null = null;
@@ -188,6 +189,8 @@ export function createRemoteBackend(
   let cancelControl: (() => void) | undefined;
   let controlUncertain = false;
   let initializing: { proc: RemoteProcess; epoch: number; promise: Promise<ProviderCapabilities> } | null = null;
+  let waking: Promise<RemoteProcess> | undefined;
+  let restoreConversation = false;
   function invalidateInitialization(): void {
     cancelControl?.();
     initializationEpoch++;
@@ -215,6 +218,7 @@ export function createRemoteBackend(
   function ensureProcReady(cwd: string, reportPhase = true, signal?: AbortSignal): Promise<RemoteProcess | null> {
     if (remoteProc) return Promise.resolve(remoteProc);
     if (!initInFlight) {
+      const epoch = initializationEpoch;
       initInFlight = (async () => {
         if (!deployed) {
           if (reportPhase) onPhase?.('deploying');
@@ -222,6 +226,7 @@ export function createRemoteBackend(
           deployed = true;
         }
         signal?.throwIfAborted();
+        if (initializationEpoch !== epoch) return null;
         if (reportPhase) onPhase?.('connecting');
         // Canonical project env, injected into the
         // agent-server (+ the CLIs it spawns). Resolved per-session: the
@@ -249,7 +254,7 @@ export function createRemoteBackend(
         const ready = await proc.awaitReady();
         signal?.removeEventListener('abort', cancel);
         signal?.throwIfAborted();
-        if (!ready) {
+        if (!ready || initializationEpoch !== epoch) {
           proc.kill();
           return null;
         }
@@ -262,8 +267,9 @@ export function createRemoteBackend(
         return null;
       });
     }
-    return initInFlight.then((proc) => {
-      if (!proc) initInFlight = null; // failed → allow a fresh attempt next call
+    const pending = initInFlight;
+    return pending.then((proc) => {
+      if (!proc && initInFlight === pending) initInFlight = null;
       return proc;
     });
   }
@@ -338,7 +344,8 @@ export function createRemoteBackend(
       });
       if (reportPhase) onPhase?.('checking-auth');
       proc.sendLine({ type: 'get_capabilities', provider, cwd, sessionId, customModels, intent, requestId,
-        appId: getAppInstanceId(), role: latest?.role, worktreePrefs: applied });
+        appId: getAppInstanceId(), role: latest?.role, worktreePrefs: applied,
+        ...(restoreConversation ? { restoreConversation: true } : {}) });
     });
     const promise = initialize().then(async caps => {
       if (needsLogin) caps.authRequired = true;
@@ -367,6 +374,34 @@ export function createRemoteBackend(
     const clear = () => { if (initializing?.promise === promise) initializing = null; };
     void promise.then(clear, clear);
     return promise;
+  }
+
+  function readyForRequest(cwd: string): Promise<RemoteProcess> {
+    if (waking) return waking;
+    if (remoteProc && initializedProc === remoteProc && !initializing && !restoreConversation) return Promise.resolve(remoteProc);
+    const epoch = initializationEpoch;
+    const work = (async () => {
+      const proc = await ensureProcReady(cwd);
+      if (initializationEpoch !== epoch) throw new Error('Agent initialization superseded by session replacement');
+      if (!proc) throw new Error(lastInitError ?? 'Failed to start agent-server');
+      const caps = await probeCapabilities(cwd);
+      if (remoteProc !== proc || initializationEpoch !== epoch) throw new Error('Agent initialization superseded by session replacement');
+      onSessionEvent?.({ type: 'capabilities', caps });
+      if (caps.authRequired) {
+        onSessionEvent?.({ type: 'auth_required', provider: providerLabel(provider) });
+        throw new Error('Agent sign-in is required before sending input');
+      }
+      restoreConversation = false;
+      initializationSource?.onReady?.();
+      return proc;
+    })().catch(error => {
+      if (waking === work) initializationSource?.onFailure(error);
+      throw error;
+    });
+    waking = work;
+    const clear = () => { if (waking === work) waking = undefined; };
+    void work.then(clear, clear);
+    return work;
   }
 
   function requestMessageControl<S extends string>(clientMsgId: string, wire: { REQUEST: string; RESPONSE: string; STATUS: Record<string, S>; TIMEOUT_MS: number }, label: string): Promise<{ status: S }> {
@@ -458,35 +493,14 @@ export function createRemoteBackend(
 
     async *query(input: import('./types').AgentBackendRequest, cwd: string, opts?: AgentQueryOptions): AsyncGenerator<AgentEvent> {
       if (controlUncertain) { yield { type: 'error', error: 'Session configuration is uncertain; reconnect before sending more messages' }; return; }
+      let proc: RemoteProcess;
       const epoch = initializationEpoch;
-      const proc = await ensureProcReady(cwd);
-      if (initializationEpoch !== epoch) {
-        yield { type: 'error', error: 'Input initialization superseded by session replacement' };
+      try {
+        proc = await readyForRequest(cwd);
+        if (initializationEpoch !== epoch) throw new Error('Input initialization superseded by session replacement');
+      } catch (error) {
+        yield { type: 'error', error: error instanceof Error ? error.message : String(error) };
         return;
-      }
-      if (!proc) {
-        yield { type: 'error', error: lastInitError ?? 'Failed to start agent-server' };
-        return;
-      }
-
-      // agent-config-flow#14: every exec incarnation initializes before input,
-      // internal sends and wake from idle teardown. Share one barrier, not prefs.
-      if (initializedProc !== proc) {
-        try {
-          const caps = await probeCapabilities(cwd);
-          if (remoteProc !== proc || initializationEpoch !== epoch) throw new Error('Input initialization superseded by session replacement');
-          onSessionEvent?.({ type: 'capabilities', caps });
-          initializationSource?.onReady?.();
-          if (caps.authRequired) {
-            onSessionEvent?.({ type: 'auth_required', provider: providerLabel(provider) });
-            yield { type: 'error', error: 'Agent sign-in is required before sending input' };
-            return;
-          }
-        } catch (error) {
-          if (remoteProc === proc && initializationEpoch === epoch) initializationSource?.onFailure(error);
-          yield { type: 'error', error: error instanceof Error ? error.message : String(error) };
-          return;
-        }
       }
 
       // Main-side generates the executionId so we can register the per-execution
@@ -609,12 +623,15 @@ export function createRemoteBackend(
       }
     },
 
+    async wake(cwd) { await readyForRequest(cwd); },
+
     async configure(request, progress) {
-      const proc = remoteProc;
-      if (!validConfigControl(request) || !proc || initializedProc !== proc || initializing) throw new Error('Session configuration requires an initialized session');
+      if (!validConfigControl(request)) throw new Error('Invalid session configuration request');
       request = { requestId: request.requestId, key: request.key, value: request.value };
-      if (cancelControl || controlUncertain) throw new Error('Session configuration is pending or uncertain; reconnect if needed');
       const epoch = initializationEpoch;
+      const proc = remoteProc;
+      if (!proc || initializedProc !== proc || initializing) throw new Error('Session configuration requires an initialized session');
+      if (cancelControl || controlUncertain) throw new Error('Session configuration is pending or uncertain; reconnect if needed');
       return new Promise<ConfigControlUpdate>(resolve => {
         let off = () => {};
         let timer: ReturnType<typeof setTimeout> | undefined;
@@ -676,6 +693,8 @@ export function createRemoteBackend(
     },
 
     dispose() {
+      restoreConversation ||= initializedProc !== null;
+      waking = undefined;
       invalidateInitialization();
       if (remoteProc) {
         remoteProc.kill();

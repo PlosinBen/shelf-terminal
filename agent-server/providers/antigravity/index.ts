@@ -448,6 +448,17 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
     // The successful authenticate applies to this live connection. Main's
     // post-login refresh must not destroy it and force a second sign-in.
     reconnect() { if (!authenticated || session || activeTurn || modeConfirmation) close(); },
+    stoppedSessionNeedsRecovery: () => stoppedSession !== undefined,
+    async recoverStoppedSession() {
+      const target = stoppedSession;
+      if (!target) return;
+      const current = await connect(target.cwd, appIdentity);
+      assertCurrent(current);
+      await reusePersonalChoice(current);
+      assertCurrent(current);
+      if (!authenticated) throw new Error('Antigravity sign-in is required to restore the conversation');
+      await prepareSession(current, target.cwd, target.id);
+    },
     async configure(edit, send) {
       if (preparingSession) throw new ConfigControlRejectedError('Antigravity session is still being prepared');
       const next = { ...intent, [edit.key]: edit.value };

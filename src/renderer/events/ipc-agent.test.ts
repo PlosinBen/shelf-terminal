@@ -236,6 +236,18 @@ describe('bindAgentIPCGroup', () => {
       } finally { off(); logged.mockRestore(); }
     });
 
+    it('restores a draft when recovery fails before submission', async () => {
+      const send = vi.spyOn(mock.api, 'send').mockResolvedValueOnce(submissionFailed(E.NOT_SENT, 'Original conversation unavailable') as any);
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const onNotSent = vi.fn();
+      const inputMessage = { msgId: 'draft', source: { kind: 'agent-view' }, content: 'keep this', attachments: [], replyRequirement: 'none' } as const;
+      try {
+        emitAgent('agent:send', { tabId: 't1', inputMessage: { ...inputMessage, attachments: [] }, onNotSent });
+        await vi.waitFor(() => expect(onNotSent).toHaveBeenCalledOnce());
+        expect(send).toHaveBeenCalledWith('t1', { inputMessage });
+      } finally { logged.mockRestore(); }
+    });
+
     it.each([E.TIMEOUT, E.UNCONFIRMED, E.DUPLICATE])('shows %s without deleting a possibly accepted input', async code => {
       vi.mocked(cancelPendingSend).mockClear();
       vi.spyOn(mock.api, 'send').mockResolvedValueOnce(submissionFailed(code, 'Check delivery') as any);

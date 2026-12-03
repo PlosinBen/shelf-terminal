@@ -55,7 +55,12 @@ describe('common message sender', () => {
     try {
       const s = setup(); const input = message(); const accepted = vi.fn();
       const settled = vi.fn();
-      const result = s.sender.submit('tab', input, { onReceived: accepted, onSettled: settled }); s.written();
+      const result = s.sender.submit('tab', input, { onReceived: accepted, onSettled: settled });
+      const completed = vi.fn();
+      void result.then(completed);
+      await vi.advanceTimersByTimeAsync(11);
+      expect(completed).not.toHaveBeenCalled();
+      s.written();
       await vi.advanceTimersByTimeAsync(11);
       await expect(result).resolves.toMatchObject({ ok: false, error: { code: E.TIMEOUT } });
       s.sender.snapshot('tab', [{ clientMsgId: input.msgId, state: 'running' }]);

@@ -7,6 +7,8 @@ const modelInputs: any[] = [];
 const sdkMessages: any[] = [];
 let sdkModels: ModelInfo[] = [];
 let effortCap: string | undefined;
+let resumeError: Error | undefined;
+let interruptError: Error | undefined;
 
 const sdk = vi.hoisted(() => ({ query: vi.fn() }));
 vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
@@ -25,6 +27,8 @@ beforeEach(() => {
   sdkMessages.length = 0;
   sdkModels = [];
   effortCap = undefined;
+  resumeError = undefined;
+  interruptError = undefined;
   sessions.length = 0;
   sdk.query.mockImplementation(({ prompt, options }) => {
     async function* messages() {
@@ -40,11 +44,15 @@ beforeEach(() => {
     let appliedEffort = 'low';
     const query = Object.assign(messages(), {
       supportedModels: async () => sdkModels, supportedCommands: async () => [], mcpServerStatus: async () => [],
-      initializationResult: async () => ({ models: sdkModels, commands: [] }),
+      initializationResult: async () => {
+        if (resumeError && options.resume) throw resumeError;
+        return { models: sdkModels, commands: [] };
+      },
       getSettings: async () => ({ applied: { model: appliedModel, effort: appliedEffort } }),
       applyFlagSettings: async ({ effortLevel }: { effortLevel: string }) => { appliedEffort = effortCap ?? effortLevel; },
       setModel: vi.fn(async (model: string) => { appliedModel = sdkModels.find(row => row.value === model)?.resolvedModel ?? model; }),
       setPermissionMode: vi.fn(async () => {}), close: vi.fn(),
+      interrupt: async () => { if (interruptError) throw interruptError; },
     });
     if (typeof prompt !== 'string') sessions.push({ options, ...query });
     return query;
@@ -65,6 +73,37 @@ it('applies the worker edit mode to the restored SDK query before reporting read
   expect(sessions[0].options).toMatchObject({ permissionMode: 'acceptEdits', resume: 'saved' });
   expect(sessions[0].setPermissionMode).toHaveBeenCalledExactlyOnceWith('acceptEdits');
   expect(modelInputs).toEqual([]);
+});
+
+it.each([false, true])('restores the original session before a config-first wake (resume failure: %s)', async fails => {
+  if (fails) resumeError = new Error('Original Claude session unavailable');
+  const wake = backend.gatherCapabilities!('/tmp', undefined, undefined, undefined, undefined, undefined,
+    { sessionId: 'view', provider: 'claude', updatedAt: 0, lastSdkSessionId: 'saved' }, undefined, undefined, true);
+  if (fails) {
+    await expect(wake).rejects.toThrow('Original Claude session unavailable');
+    expect(sessions[0].close).toHaveBeenCalledOnce();
+  } else {
+    await expect(wake).resolves.toMatchObject({ authRequired: false });
+    await backend.configure!({ key: 'model', value: 'new' }, () => {});
+    expect(sessions[0].setModel).toHaveBeenCalledExactlyOnceWith('new');
+  }
+  expect(sessions).toHaveLength(1);
+  expect(sessions[0].options.resume).toBe('saved');
+  expect(modelInputs).toHaveLength(0);
+});
+
+it('reattaches the original SDK session after interrupt forces it to retire', async () => {
+  await warm();
+  interruptError = new Error('interrupt failed');
+  await backend.stop();
+  expect(backend.stoppedSessionNeedsRecovery!()).toBe(true);
+  await backend.recoverStoppedSession!();
+  expect(backend.stoppedSessionNeedsRecovery!()).toBe(false);
+  expect(sessions).toHaveLength(2);
+  expect(sessions[1].options.resume).toBe('live-session');
+  expect(modelInputs).toHaveLength(1);
+  await backend.configure!({ key: 'model', value: 'new' }, () => {});
+  expect(sessions[1].setModel).toHaveBeenCalledExactlyOnceWith('new');
 });
 
 it('confirms direct controls without timeline or execution side effects, including same-value no-op', async () => {

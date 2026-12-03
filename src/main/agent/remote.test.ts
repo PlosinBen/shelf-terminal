@@ -99,6 +99,22 @@ function capabilitiesChild(
   return { child, writes };
 }
 
+function dispatcherChild() {
+  const fixture = capabilitiesChild({}, undefined, false);
+  const write = fixture.child.stdin.write.getMockImplementation();
+  fixture.child.stdin.write.mockImplementation((line: string) => {
+    const result = write(line);
+    const { type, sid, requestId, executionId } = JSON.parse(line);
+    const reply = type === 'open_session' ? { type: 'ready', sid }
+      : type === 'get_capabilities' ? { type: 'capabilities', sid, requestId }
+      : type === 'send' ? { type: 'status', sid, executionId, state: 'idle' }
+      : undefined;
+    if (reply) queueMicrotask(() => fixture.child.stdout.emit('data', Buffer.from(JSON.stringify(reply) + '\n')));
+    return result;
+  });
+  return fixture;
+}
+
 describe('localNodeExec — local runs on Electron embedded Node (regression)', () => {
   it('uses process.execPath, not a system "node"', async () => {
     const { localNodeExec } = await import('./remote');
@@ -390,6 +406,42 @@ describe('remote backend', () => {
     expect(backend).toHaveProperty('checkAuth');
     // Configuration enters through initialization or explicit configEdit,
     // never through silent per-message preference setters.
+  });
+
+  it('reinitializes a retired executor before applying a configuration request', async () => {
+    const first = capabilitiesChild({});
+    const second = capabilitiesChild({});
+    for (const { child } of [first, second]) {
+      vi.mocked(spawn).mockImplementationOnce(() => {
+        setTimeout(() => child.stdout.emit('data', Buffer.from('{"type":"ready"}\n')), 0);
+        return child;
+      });
+    }
+    const { createRemoteBackend } = await import('./remote');
+    const backend = createRemoteBackend({ type: 'local' });
+    try {
+      await backend.getCapabilities!('/tmp');
+      backend.dispose();
+      const request = { requestId: 'wake-config', key: 'model' as const, value: 'next' };
+      const configured = backend.wake('/tmp').then(() => backend.configure!(request, vi.fn()));
+      const sent = (async () => {
+        for await (const event of backend.query(agentInput('while waking'), '/tmp')) expect(event.type).not.toBe('error');
+      })();
+      await Promise.all([
+        expect(configured).resolves.toMatchObject({ state: 'confirmed' }),
+        sent,
+        vi.waitFor(() => {
+          expect(second.writes.map(message => message.type).sort()).toEqual(['configure_session', 'get_capabilities', 'send']);
+          expect(second.writes[0]).toMatchObject({ type: 'get_capabilities', restoreConversation: true });
+          second.child.stdout.emit('data', Buffer.from(JSON.stringify({ type: 'configure_session_result', ...request, state: 'confirmed' }) + '\n'));
+          const executionId = second.writes.find(message => message.type === 'send').executionId;
+          second.child.stdout.emit('data', Buffer.from(JSON.stringify({ type: 'status', executionId, state: 'idle' }) + '\n'));
+        }),
+      ]);
+    } finally {
+      backend.dispose();
+      vi.mocked(spawn).mockReset();
+    }
   });
 
   it('waits for a request-correlated stop confirmation', async () => {
@@ -986,5 +1038,42 @@ describe('skill invocation control transport', () => {
       child.stdout.emit('data', Buffer.from(JSON.stringify({ type: 'status', state: 'idle', executionId: execution.executionId }) + '\n'));
       await done;
     } finally { backend.dispose(); }
+  });
+});
+
+describe('idle wake through dispatcher', () => {
+  it('spawns a new dispatcher for the same session after the last-session grace expires', async () => {
+    const first = dispatcherChild();
+    const cold = dispatcherChild();
+    vi.stubEnv('SHELF_USE_DISPATCHER', '1');
+    vi.stubEnv('SHELF_DISPATCHER_GRACE_MS', '10');
+    vi.resetModules();
+    vi.mocked(spawn).mockReturnValueOnce(first.child).mockReturnValueOnce(cold.child);
+    const { createRemoteBackend } = await import('./remote');
+    const ready = vi.fn();
+    const fail = vi.fn();
+    const backend = createRemoteBackend({ type: 'local' }, undefined, 'claude', 'same-session',
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      { read: () => ({}), onReady: ready, onFailure: fail });
+    try {
+      await backend.getCapabilities!('/tmp');
+      backend.dispose();
+      await vi.waitFor(() => expect(first.child.kill).toHaveBeenCalled());
+      for await (const event of backend.query(agentInput('after grace'), '/tmp')) {
+        expect(event.type).not.toBe('error');
+      }
+      expect(cold.writes.filter(message => message.type !== 'ping').map(({ type, sid }) => [type, sid])).toEqual([
+        ['open_session', 'same-session'],
+        ['get_capabilities', 'same-session'],
+        ['send', 'same-session'],
+      ]);
+      expect(ready).toHaveBeenCalledTimes(1);
+      expect(fail).not.toHaveBeenCalled();
+    } finally {
+      backend.dispose();
+      vi.mocked(spawn).mockReset();
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
   });
 });

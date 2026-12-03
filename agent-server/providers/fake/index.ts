@@ -869,6 +869,10 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
       return;
     }
 
+    if (step === 'missing-conversation-on-wake') {
+      send({ type: 'context_patch', patch: { lastSdkSessionId: 'fake-missing-conversation' } });
+      return;
+    }
     if (step === 'recover-stop' || step === 'recover-stop-fail-once') {
       stopRecovery = step === 'recover-stop' ? 'success' : 'fail-once';
       return;
@@ -1094,9 +1098,14 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
       intent?: AgentPrefs,
       _cache?,
       _appId?,
-      _restoreContext?,
+      restoreContext?,
       worktreePrefs?,
+      _role?,
+      restoreConversation?,
     ): Promise<ProviderCapabilities> {
+      if (restoreConversation && restoreContext?.lastSdkSessionId === 'fake-missing-conversation') {
+        throw new Error('Fake original conversation is unavailable');
+      }
       // Test hook: a spec launches with SHELF_TEST_CAPS_FAIL=1 to drive the
       // init-failed path — the caps RPC throws → agent-server replies with an
       // `error` payload → remote.ts rejects → startSession marks init 'failed'.

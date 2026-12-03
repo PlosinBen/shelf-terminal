@@ -479,7 +479,9 @@ Tool call 的 display metadata 也是 session-scoped carry，以 `toolCallId` �
 
 **Fix / note：** 只有 app-server 明確回報 `thread/resume` + code `-32600` + 該 thread id 的 `no rollout found` 時才恢復：先 emit `lastSdkSessionId:null`（即使後續 start 失敗也不再重試 stale id），再 `thread/start`，成功後顯示一次 system notice 並保存新 id，原 prompt 照常進 `turn/start`。其他 resume 錯誤（auth、transport、timeout、response mismatch）一律維持 fail-loud，不得用 broad catch 靜默開新 thread；否則會把可修復的連線問題偽裝成對話 context 遺失。
 
-**Related：** `agent-providers#33`、`agent-server/providers/codex/index.ts`、`agent-server/context-store.ts`。
+這項 fallback 屬於一般初始化或 query。閒置喚醒與 stop recovery 要求原 thread 可用；rollout 找不到時保留 ID 並回報錯誤。
+
+**Related：** `agent-providers#33`、`agent-config-flow#14`、`agent-server/providers/codex/index.ts`、`agent-server/context-store.ts`。
 
 ## agent-providers#39 — Codex capability probe 必須先用 `account/read` 擋住未登入 turn  ·  [Gotcha]
 
@@ -577,7 +579,9 @@ Fresh capabilities probe 若建立 `session/new`，立刻透過 session-scoped `
 
 **Fix / note：** 只有 ACP `RequestError.code` 等於官方 SDK `RequestError.resourceNotFound().code`（目前為 `-32002`），且 message 明確包含同一個 session ID 的 `Resource not found: Session <id> not found` 時才恢復：先 emit `lastSdkSessionId:null`，再走 `session/new`；成功後保存新 ID，並顯示一次 system notice 說明舊 conversation context 無法恢復。Final session 建立後仍須依 `agent-providers#51` 重套 project selections；replacement session 的 provider defaults 不是 durable preference。其他 restore failure（auth、transport、protocol、timeout 或不同 ID）維持 fail-loud，不得 broad-catch 後靜默開新 session。Regression mock 也必須由同一個 SDK helper 取得 code，不可另外手寫數字，否則會讓測試通過但正式 transport 無法觸發 fallback。
 
-**Related：** `agent-providers#38`（Codex 同類窄 recovery）、`agent-providers#46`、`agent-server/providers/copilot/index.ts`、`agent-server/context-store.ts`。
+這項 fallback 屬於一般初始化或 query。閒置喚醒與 stop recovery 要求原 session 可用；ACP 回報 session 不存在時保留 ID 並回報錯誤。
+
+**Related：** `agent-providers#38`（Codex 同類窄 recovery）、`agent-providers#46`、`agent-config-flow#14`、`agent-server/providers/copilot/index.ts`、`agent-server/context-store.ts`。
 
 ## agent-providers#48 — Copilot ACP 新 prompt 會 abort 上一輪並偽裝成使用者取消  ·  [Gotcha]
 

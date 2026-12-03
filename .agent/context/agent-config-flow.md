@@ -299,6 +299,17 @@ typed config slash 共用 applyPreference：live model／permission 先等 SDK �
 宣稱已預驗模型值。Copilot final-session apply、Codex confirmedPrefs／native controls／
 uncertain gate、saved-pref recovery 與 clear replacement 的 confirmed snapshot 均保留。
 
+閒置退休後，send、相容 config edit 和 status-bar config 都先等待同一個 exec 初始化。
+初始化可透過尚在 grace 期的 dispatcher 或新 dispatcher 建立 exec。Wake 的 capabilities
+請求要求 provider 恢復已保存的原對話 ID；Codex 與 Copilot 的一般開啟流程仍保留既有的
+missing-session 處理。原對話恢復失敗時，保留指標並呈現 init failure。Retry 沿用同一個 View。
+
+停止另有 queue 清除與中斷語意。停止期間已到達 main 的 send 和 config 等待該次停止與必要的
+provider 恢復完成。Claude 一般 interrupt 保留 SDK query；中斷失敗並退休 query 時用原 ID
+恢復。Copilot / Antigravity 用既有 ACP resume 或 load，Codex 用既有 thread resume。
+Setup 或恢復期間未送達的 composer 請求會還原文字、附件與圖片並顯示失敗。Queue receipt
+計時從寫入 exec 開始。送達不明時保留原有的確認規則。
+
 ## agent-config-flow#15 — Message factory 建立輸入，Sender 只協調流程  ·  [Decision]
 
 **Decision**：Caller 提供來源、原文、附件與回覆要求；共用 factory 驗證結構、補預設值
@@ -325,7 +336,7 @@ ID、queue chip 或 idle。Model 確認成功後由共用 control 層送一筆 s
 formatConfigAck 與一般 content/history 路徑；同值 confirmed 也記錄一次確認，等待／拒絕／不確定
 與逾時後晚到結果不產生成功訊息。紀錄確認的是 session 選擇，不宣稱當前推論已切換。Slash-origin picker 保留命令名稱，factory 組成正常 slash
 訊息並入 FIFO；共同 UI 不抹除來源。Provider 共用真正的 setter，但直接控制不重用有
-divider／idle side effect 的 query wrapper。同值仍回 confirmed，避免 pending 永不結束。Stop 會以 rejected 明確取消未開始套用的 control，包含已排 microtask 但尚未呼叫 setter 的請求；不自動重送。停止期間新 control 明確拒絕，訊息 dispatch 等 provider stop 完成；已開始套用者保留原確認與 uncertain 規則。
+divider／idle side effect 的 query wrapper。同值仍回 confirmed，避免 pending 永不結束。Stop 會以 rejected 明確取消已進 queue 且未開始套用的 control，包含已排 microtask 但尚未呼叫 setter 的請求。停止期間到達 main 的新 control 與 send 等待 stop 和必要的原對話恢復。已開始套用者保留原確認與 uncertain 規則。新舊請求均不自動重送。
 
 **Reason：** 設定變更不是推論工作，不能只為了抵達 setter 就等完所有 queued messages。
 共用層負責一個 View 一筆 pending、correlation、timeout 與 start barrier，provider 封裝

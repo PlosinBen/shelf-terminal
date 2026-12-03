@@ -19,7 +19,7 @@ import { ANTIGRAVITY_PROVIDER, providerLabel } from '@shared/agent-providers';
 import { assertProviderInput } from './provider-input-policy';
 import type { AgentPrefs, Connection, AgentProvider } from '@shared/types';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage, validateAgentInputRequest, type AgentInputMessage, type AgentInputRequest } from '@shared/agent-input';
-import type { AgentSessionState, AgentEvent, AgentBackend, PermissionResult, ProviderCapabilities } from './types';
+import type { AgentSessionState, AgentEvent, PermissionResult, ProviderCapabilities } from './types';
 import { CapabilitiesTimeoutError, createRemoteBackend, syncSkillsForConnection } from './remote';
 import { loadSettings } from '../settings-store';
 import { createIdleTracker } from './idle-tracker';
@@ -67,7 +67,7 @@ interface SessionInstance {
   provider: AgentProvider;
   connection: Connection;
   cwd: string;
-  backend: AgentBackend;
+  backend: ReturnType<typeof createRemoteBackend>;
   state: AgentSessionState;
   /**
    * Count of concurrently in-flight foreground executions. With the server-owned
@@ -81,13 +81,9 @@ interface SessionInstance {
   queueBusy: boolean;
   serverExecutions: number;
   pendingPermissions: Map<string, (result: PermissionResult) => void>;
-  /**
-   * True while the tab's exec + provider CLI have been torn down for idleness
-   * (idle-teardown). The session entry is KEPT; the next execution clears
-   * this and the backend's `query()` transparently respawns + resumes. See
-   * claude-idle-teardown.
-   */
+  /** The executor was retired and the conversation still needs to wake. */
   hibernated?: boolean;
+  configuring?: number;
   stopping?: Promise<boolean>;
   stopRecoveryFailed?: boolean;
 }
@@ -102,11 +98,20 @@ function setInitializationFailure(session: SessionInstance, reason?: string) {
   if (session.projectId) delegations.initFailure({ projectId: session.projectId, agentViewId: session.sessionId }, reason);
 }
 const skillInvocations = createSkillInvocationRegistry<SessionInstance>(skillsCollectionDir);
+async function prepareProviderRequest(session: SessionInstance) {
+  const stopping = session.stopping;
+  if (stopping) await stopping;
+  if (sessions.get(session.tabId) !== session || session.disconnecting) throw new Error('Target Agent View changed before dispatch');
+  if (session.stopRecoveryFailed || (!session.ready && session.initError)) throw new Error(session.initError ?? 'Agent conversation recovery failed');
+  if (session.hibernated) await session.backend.wake(session.cwd);
+  if (sessions.get(session.tabId) !== session || session.disconnecting) throw new Error('Target Agent View changed before dispatch');
+}
+
 const messageSender = createMessageSender({
   target: (tabId) => sessions.get(tabId),
   execute: async (session, message, written, selection) => {
     assertProviderInput(session.provider, message.source);
-    if (session.stopRecoveryFailed || (session.stopping && !session.ready)) throw new Error(session.initError ?? 'Agent session is recovering');
+    await prepareProviderRequest(session);
     const native = session.capabilities?.slashCommands ?? [];
     let invocation: import('@shared/skill-invocation').SkillInvocation | undefined;
     let submitted = false;
@@ -117,6 +122,7 @@ const messageSender = createMessageSender({
       invocation = await skillInvocations.prepare(session, message, new Set(native.map(command => command.name)), selection,
         session.provider === 'copilot' && session.ready && session.capabilities?.appSkillCommands?.available ? native : []);
       if (invocation && (!session.ready || !session.capabilities?.appSkillCommands?.available)) throw new SkillCommandFailure(SKILL_COMMAND_ERROR.UNAVAILABLE, 'Native app skill invocation is not verified for this session');
+      if (session.stopping || session.stopRecoveryFailed || session.hibernated) await prepareProviderRequest(session);
       if (sessions.get(session.tabId) !== session) throw new Error('Target Agent View changed before dispatch');
       assertProviderInput(session.provider, message.source);
       const result = await executeMessage(session.tabId, session, { inputMessage: message, invocation }, message.msgId, () => { submitted = true; written(); });
@@ -213,16 +219,11 @@ const autopilot: AutopilotRuntime = createAutopilot({
   },
 });
 
-/**
- * Idle-teardown: drop a tab's exec + provider CLI to reclaim memory, KEEPING the
- * session entry so the next send transparently respawns + resumes (backend
- * `query()` re-runs `ensureProcReady`, resuming from `lastSdkSessionId`). No-op
- * if the tab is gone, busy, or already hibernated.
- */
+/** Retire the idle executor and keep the View available for the next provider request. */
 function hibernateTab(tabId: string): void {
   const session = sessions.get(tabId);
-  if (!session || session.hibernated || session.stopping || session.stopRecoveryFailed || session.activeExecutions > 0 || session.serverExecutions > 0) return;
-  log.info('agent', `[agent:${formatTabLogId(tabId)}] idle-teardown → dispose exec+CLI (resumes on next send)`);
+  if (!session?.ready || session.hibernated || session.stopping || session.configuring || session.queueBusy || session.activeExecutions > 0 || session.serverExecutions > 0) return;
+  log.info('agent', `[agent:${formatTabLogId(tabId)}] idle-teardown → dispose exec+CLI (resumes on next provider request)`);
   skillInvocations.close(session);
   session.backend.dispose();
   session.hibernated = true;
@@ -496,7 +497,9 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
     // Config control is not a message submission: preserve its existing FIFO
     // and completion return until the separate session-control feature lands.
     const session = sessions.get(payload.tabId);
-    return session ? executeMessage(payload.tabId, session, checked.message) : false;
+    if (!session) return false;
+    await prepareProviderRequest(session);
+    return executeMessage(payload.tabId, session, checked.message);
   });
 
   ipcMain.handle(IPC.AGENT_STOP, async (_e, payload) => {
@@ -587,13 +590,24 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
     const session = sessions.get(payload.tabId);
     if (!validConfigControl(payload.request)) throw new Error('Invalid session configuration request');
     const request = { requestId: payload.request.requestId, key: payload.request.key, value: payload.request.value };
-    if (!session?.ready || session.stopping || !session.backend.configure) return { ...request, state: CC.STATE.REJECTED, error: 'Session configuration is unavailable' };
-    const result = await session.backend.configure(request, update => {
-      if (sessions.get(payload.tabId) === session) send(IPC.AGENT_CONFIG_CONTROL, payload.tabId, update);
-      else log.debug('agent', `ignored stale config progress requestId=${update.requestId}`);
-    }).catch(error => ({ ...request, state: CC.STATE.REJECTED, error: String(error) }));
-    if (sessions.get(payload.tabId) !== session) return { ...request, state: CC.STATE.UNCERTAIN, error: 'Session was replaced' };
-    return result;
+    if (!session?.backend.configure) return { ...request, state: CC.STATE.REJECTED, error: 'Session configuration is unavailable' };
+    idleTracker.touch(payload.tabId);
+    session.configuring = (session.configuring ?? 0) + 1;
+    try {
+      await prepareProviderRequest(session);
+      if (!session.ready) throw new Error('Session configuration is unavailable');
+      const result = await session.backend.configure(request, update => {
+        if (sessions.get(payload.tabId) === session) send(IPC.AGENT_CONFIG_CONTROL, payload.tabId, update);
+        else log.debug('agent', `ignored stale config progress requestId=${update.requestId}`);
+      });
+      if (sessions.get(payload.tabId) !== session) return { ...request, state: CC.STATE.UNCERTAIN, error: 'Session was replaced' };
+      return result;
+    } catch (error) {
+      return { ...request, state: CC.STATE.REJECTED, error: String(error) };
+    } finally {
+      session.configuring--;
+      if (sessions.get(payload.tabId) === session && session.ready && !session.stopping && !session.configuring && !session.activeExecutions) idleTracker.arm(payload.tabId);
+    }
   });
 
 }
@@ -618,6 +632,12 @@ async function startSession(
   validateViewBinding(project, sessionId, provider, tabId, sessions.values());
   if (!project || !sessionId || !sameProjectTarget(project, { cwd, connection })) throw new Error(`Agent Project target mismatch projectId=${projectId}`);
   const previous = sessions.get(tabId);
+  if (previous?.hibernated && opts?.retry === true) {
+    try {
+      await previous.backend.wake(cwd);
+      return sessions.get(tabId) === previous && previous.ready;
+    } catch { return false; }
+  }
   if (previous?.stopRecoveryFailed && opts?.retry === true && !previous.connectionDead) return stopSession(tabId);
   if (previous && opts?.retry === true) {
     // Explicit retry replaces the session even if heartbeat recovered or a
@@ -751,6 +771,11 @@ async function startSession(
       onReady: () => {
         const current = sessions.get(tabId);
         if (!current || current.backend !== backend) return;
+        if (current.hibernated) {
+          current.hibernated = false;
+          registerExecMemorySource(tabId, current.provider, current.connection);
+          idleTracker.arm(tabId);
+        }
         current.ready = !current.capabilities?.authRequired;
         setInitializationFailure(current, current.ready ? undefined : CHILD_AUTH_REQUIRED);
         if (current.ready) backend.refreshAccountQuota?.();
@@ -847,14 +872,7 @@ async function executeMessage(tabId: string, session: SessionInstance, input: Ag
   const tag = `[agent:${formatTabLogId(tabId)}]`;
   log.info('agent', `${tag} send msgId=${input.inputMessage?.msgId ?? '-'} promptLen=${input.inputMessage?.content.length ?? 0}${input.configEdit ? ` configEdit=${input.configEdit.key}` : ''}`);
 
-  // Activity: cancel any pending idle-teardown. If the tab was hibernated, the
-  // backend.query() below transparently respawns + resumes from lastSdkSessionId.
   idleTracker.touch(tabId);
-  if (session.hibernated) {
-    session.hibernated = false;
-    registerExecMemorySource(tabId, session.provider, session.connection);
-    log.info('agent', `${tag} waking hibernated tab (respawn + resume)`);
-  }
 
   session.activeExecutions += 1;
   publishWorkerExecution(session);

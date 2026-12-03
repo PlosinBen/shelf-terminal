@@ -1,5 +1,7 @@
 import { test, expect, stubLocalFonts, sendAgentPrompt } from './helpers';
 import { CODEX_PROVIDER } from '../src/shared/agent-providers';
+import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '../src/shared/agent-input';
+import { LINK_OPEN } from '../src/shared/link-open-intent';
 import { FAKE_FILE_CHANGES } from '../agent-server/providers/fake/test-env';
 import type { Page } from '@playwright/test';
 import fs from 'fs';
@@ -72,6 +74,42 @@ async function disconnectAndReconnect(page: Page) {
   await expectAgentInputReady(page);
 }
 
+test.describe('Codex idle recovery', () => {
+  test.use({ nativePermissions: true });
+  test('config wakes an idle View and a failed later wake restores the submitted draft', async ({ shelfApp: { page, userDataDir } }) => {
+    await setupProject(page);
+    await page.evaluate(async () => {
+      const settings = await window.shelfApi.settings.load();
+      await window.shelfApi.settings.save({ ...settings, logLevel: 'info', agentIdleTeardownMinutes: 0.015 });
+    });
+    await openAgentTab(page, OFFICIAL_MENU_LABEL);
+    const pane = page.locator('.agent-view:visible');
+    const input = pane.locator('.agent-textarea');
+    const messages = pane.locator('.agent-messages');
+    const logDir = path.join(userDataDir, 'logs');
+    const hibernations = () => fs.readdirSync(logDir, { recursive: true, encoding: 'utf-8' })
+      .filter(file => file.endsWith('.log'))
+      .flatMap(file => fs.readFileSync(path.join(logDir, file), 'utf-8').match(/idle-teardown → dispose exec\+CLI/g) ?? []).length;
+
+    await sendAgentPrompt(page, 'text:original conversation');
+    await expect(messages.locator('.agent-msg-reply')).toHaveText('original conversation');
+    await expect.poll(hibernations).toBeGreaterThan(0);
+    await pane.getByRole('button', { name: 'fake-model', exact: true }).click();
+    await pane.getByRole('button', { name: 'fake-model-pro', exact: true }).click();
+    await expect(pane.getByRole('button', { name: 'fake-model-pro', exact: true })).toBeVisible();
+    await expect(messages.locator('.agent-msg-reply')).toHaveText('original conversation');
+
+    const before = hibernations();
+    await sendAgentPrompt(page, 'missing-conversation-on-wake|text:last successful reply');
+    await expect(messages.locator('.agent-msg-reply').last()).toHaveText('last successful reply');
+    await expect.poll(hibernations).toBeGreaterThan(before);
+    await sendAgentPrompt(page, 'text:keep this draft');
+    await expect(pane.getByText('Fake original conversation is unavailable', { exact: true })).toBeVisible();
+    await expect(input).toHaveValue('text:keep this draft');
+    await expect(messages.locator('.agent-msg-reply')).toHaveText(['original conversation', 'last successful reply']);
+  });
+});
+
 test.describe('Canonical Codex provider renderer flow', () => {
   test('double Escape recovers the same Codex View, and a failed recovery can be retried', async ({ shelfApp: { page } }) => {
     await setupProject(page);
@@ -104,24 +142,44 @@ test.describe('Canonical Codex provider renderer flow', () => {
     }
 
     await stopWithDraft('text:directly after stop');
+    const tabId = await pane.getAttribute(LINK_OPEN.viewAttribute);
+    const duringRecovery = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content: 'text:submitted during recovery' });
+    if (!tabId || !duringRecovery.ok) throw new Error('Missing Codex View or valid input');
+    const joined = await page.evaluate(async ({ tabId, inputMessage }) => {
+      const { agent } = window.shelfApi;
+      const [config, submission] = await Promise.all([
+        agent.configure(tabId, { requestId: 'during-stop-recovery', key: 'model', value: 'fake-model-pro' }),
+        agent.send(tabId, { inputMessage }),
+      ]);
+      return { config, submission };
+    }, { tabId, inputMessage: duringRecovery.message });
+    expect(joined.config.state).toBe('confirmed');
+    expect(joined.submission).toEqual({ ok: true });
+    await expect(messages.locator('.agent-msg-reply', { hasText: 'submitted during recovery' })).toHaveCount(1);
     await expect(status).toHaveText('idle');
     await input.press('Enter');
     await expect(messages.locator('.agent-msg-reply').last()).toHaveText('directly after stop');
     await expect(status).toHaveText('idle');
 
     await stopWithDraft('text:after changing model', true);
+    const failedInput = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content: 'text:must not run' });
+    if (!failedInput.ok) throw new Error(failedInput.error);
+    const rejected = await page.evaluate(({ tabId, inputMessage }) =>
+      window.shelfApi.agent.send(tabId, { inputMessage }),
+    { tabId, inputMessage: failedInput.message });
+    expect(rejected).toMatchObject({ ok: false, error: { message: 'Fake Codex thread recovery failed' } });
     await expect(pane.getByText('Fake Codex thread recovery failed')).toBeVisible();
     await expect(status).toHaveText('unavailable');
     await reconnect.click();
     await expect(status).toHaveText('idle');
     await expect(input).toHaveValue('text:after changing model');
-    const model = pane.locator('.agent-status-seg.agent-status-interactive', { hasText: 'fake-model' });
+    const model = pane.locator('.agent-status-seg.agent-status-interactive', { hasText: 'fake-model-pro' });
     await model.click();
-    await pane.locator('.agent-perm-option', { hasText: 'fake-model-pro' }).click();
-    await expect(model).toHaveText('fake-model-pro');
+    await pane.getByRole('button', { name: 'fake-model', exact: true }).click();
+    await expect(pane.locator('.agent-status-seg.agent-status-interactive', { hasText: 'fake-model' })).toHaveText('fake-model');
     await input.press('Enter');
     await expect(messages.locator('.agent-msg-reply')).toHaveText([
-      'conversation before stop', 'first operation started', 'directly after stop',
+      'conversation before stop', 'first operation started', 'submitted during recovery', 'directly after stop',
       'second operation started', 'after changing model',
     ]);
     await expect(page.locator('.tab-bar .tab', { hasText: OFFICIAL_LABEL })).toHaveCount(1);

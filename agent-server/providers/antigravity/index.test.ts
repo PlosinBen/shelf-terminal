@@ -627,6 +627,10 @@ describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () 
     await f.backend.stop(); await query;
     expect(cancel).toHaveBeenCalledTimes(1);
     expect(f.messages.at(-1)).toEqual({ type: 'status', state: 'idle' });
+    expect(f.backend.stoppedSessionNeedsRecovery!()).toBe(true);
+    await f.backend.recoverStoppedSession!();
+    expect(f.backend.stoppedSessionNeedsRecovery!()).toBe(false);
+    expect(f.prompt).toHaveBeenCalledTimes(1);
   });
   it('rejects modified profile configuration before opening ACP', async () => {
     const f = fixture(); await f.caps(); f.backend.dispose();

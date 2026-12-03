@@ -51,7 +51,7 @@ export interface AgentEventMap {
     sessionId?: string;
     opts?: Record<string, unknown>;
   };
-  'agent:send': { tabId: string } & import('../../shared/agent-input').AgentInputRequest;
+  'agent:send': { tabId: string; onNotSent?: () => void } & import('../../shared/agent-input').AgentInputRequest;
   'agent:stop': { tabId: string };
   /** Cancel a specific not-yet-running queued message by clientMsgId. */
   'agent:cancelQueued': { tabId: string; clientMsgId: string };

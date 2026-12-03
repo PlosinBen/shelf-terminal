@@ -504,6 +504,7 @@ export interface ServerBackend {
     /** Explicit Create selections require authoritative confirmation in the child cwd. */
     worktreePrefs?: WorktreePrefs,
     role?: import('@shared/autopilot').AutopilotWorkerRole,
+    restoreConversation?: boolean,
   ): Promise<ProviderCapabilities>;
   resolvePermission?(toolUseId: string, allow: boolean, message?: string, scope?: 'once' | 'session'): void;
   /**

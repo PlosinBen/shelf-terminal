@@ -505,6 +505,11 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
       await turn;
       await backend.stop();
       expect(openAgent).toHaveBeenCalledTimes(1);
+      expect(backend.stoppedSessionNeedsRecovery!()).toBe(true);
+      if (method === 'resume') {
+        await backend.recoverStoppedSession!();
+        expect(backend.stoppedSessionNeedsRecovery!()).toBe(false);
+      }
       const events: OutgoingMessage[] = [];
       const edit = backend.configure!({ key: 'nativePermission', value: 'on' }, event => events.push(event));
       if (method === 'missing') {
@@ -1268,7 +1273,7 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     backend.dispose();
   });
 
-  it('starts a fresh session when the persisted Copilot session no longer exists', async () => {
+  it.each([false, true])('handles missing persisted sessions (require original: %s)', async restoreConversation => {
     let newSessions = 0;
     const mock = createMockAcpAgent({
       sessionId: 'fresh-acp-session',
@@ -1279,7 +1284,7 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     const sessionOut: OutgoingMessage[] = [];
     backend.bindSessionSend!((message) => sessionOut.push(message));
 
-    await expect(backend.gatherCapabilities!(
+    const caps = backend.gatherCapabilities!(
       '/tmp/project',
       'shelf-session',
       undefined,
@@ -1292,7 +1297,17 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
         updatedAt: 1,
         lastSdkSessionId: 'persisted-acp-session',
       },
-    )).resolves.toMatchObject({ permissionControl: { strategy: 'native' } });
+      undefined, undefined, restoreConversation,
+    );
+
+    if (restoreConversation) {
+      await expect(caps).rejects.toThrow('not found');
+      expect(newSessions).toBe(0);
+      expect(sessionOut.some(message => message.type === 'context_patch')).toBe(false);
+      backend.dispose();
+      return;
+    }
+    await expect(caps).resolves.toMatchObject({ permissionControl: { strategy: 'native' } });
 
     expect(newSessions).toBe(1);
     expect(sessionOut).toContainEqual({ type: 'context_patch', patch: { lastSdkSessionId: null } });

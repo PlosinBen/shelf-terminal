@@ -101,13 +101,17 @@ export function bindAgentIPCGroup(): () => void {
   const offInitEvt = onAgent('agent:init', ({ tabId, cwd, connection, provider, sessionId, opts }) => {
     api.init(tabId, cwd, connection, provider, sessionId, opts);
   });
-  const offSendEvt = onAgent('agent:send', ({ tabId, ...input }) => {
-    if (isAgentSendBlockedByConnection(tabId)) return;
+  const offSendEvt = onAgent('agent:send', ({ tabId, onNotSent, ...input }) => {
     const failed = (error: SubmissionError) => {
       console.error('Agent input submission failed', { tabId, msgId: input.inputMessage?.msgId, error });
       if (input.inputMessage && !isSubmissionUncertain(error) && error.code !== E.DUPLICATE) cancelPendingSend(tabId, input.inputMessage.msgId);
+      if (error.code === E.NOT_SENT) onNotSent?.();
       emitAgent('agent:onMessage', { tabId, msg: { type: 'error', content: `Input submission failed (${error.code}): ${error.message}` } });
     };
+    if (isAgentSendBlockedByConnection(tabId)) {
+      if (onNotSent) failed({ code: E.NOT_SENT, message: 'Agent connection is unavailable' });
+      return;
+    }
     void Promise.resolve(api.send(tabId, input)).then(result => {
       if (result === false) failed({ code: E.NOT_SENT, message: 'Target Agent View is not available' });
       else if (typeof result === 'object' && !result.ok) failed(result.error);

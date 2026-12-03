@@ -357,6 +357,7 @@ export function createClaudeBackend(): ServerBackend {
     resolve?: () => void;
   }
   interface Session {
+    appId?: string;
     query: Query;
     skillPluginRoot: string | null;
     abort: AbortController;
@@ -368,6 +369,7 @@ export function createClaudeBackend(): ServerBackend {
   let creatingSession: Promise<Session> | null = null;
   let invocationEpoch = 0;
   let sessionCwd = '';
+  let stoppedConversation: { cwd: string; id: string; appId?: string } | undefined;
   const pendingPush: ForegroundTurn[] = [];
   // The single active turn (foreground OR server). Turns are strictly serial
   // (turn-router.ts), so one slot suffices; the `activeCycles` counter below
@@ -766,6 +768,7 @@ export function createClaudeBackend(): ServerBackend {
     const q = sdkQuery({ prompt: inputStream(), options }) as Query;
     sessionCwd = cwd;
     const s: Session = {
+      appId,
       query: q,
       skillPluginRoot: skillsPluginRoot ? realpathSync(skillsPluginRoot) : null,
       abort,
@@ -783,6 +786,22 @@ export function createClaudeBackend(): ServerBackend {
   function ensureSession(cwd: string, resume: string | undefined, appId: string | undefined): Session {
     if (!session) session = createSession(cwd, resume, appId);
     return session;
+  }
+
+  async function restoreSession(cwd: string, id: string, appId?: string): Promise<void> {
+    lastSessionId = id;
+    const active = ensureSession(cwd, id, appId);
+    const timeout = setTimeout(() => active.abort.abort(), AUTH_PROBE_TIMEOUT_MS);
+    try {
+      await active.query.initializationResult();
+      if (session !== active || lastSessionId !== id) throw new Error('Claude could not restore the original conversation');
+    } catch (error) {
+      active.closeInput();
+      active.query.close();
+      await active.done;
+      lastSessionId = id;
+      throw error;
+    } finally { clearTimeout(timeout); }
   }
 
   /** Drain the persistent generator forever, attributing each message to a
@@ -1299,6 +1318,7 @@ export function createClaudeBackend(): ServerBackend {
       restoreContext?: import('../../context-store').PersistedContext,
       worktreePrefs?: import('@shared/worktree-agent-prefs').WorktreePrefs,
       role?: import('@shared/autopilot').AutopilotWorkerRole,
+      restoreConversation = false,
     ): Promise<ProviderCapabilities> {
       const worker = role === AUTOPILOT_WORKER_ROLE;
       if (worker) intent = { ...intent, permissionMode: 'acceptEdits' };
@@ -1357,6 +1377,10 @@ export function createClaudeBackend(): ServerBackend {
       if (intent?.model) await applyPreference(CONFIG_EDIT_KEYS.MODEL, intent.model);
       if (intent?.effort) await applyPreference(CONFIG_EDIT_KEYS.EFFORT, intent.effort);
       if (intent?.permissionMode) await applyPreference(CONFIG_EDIT_KEYS.PERMISSION_MODE, intent.permissionMode);
+      const resumeId = restoreContext?.lastSdkSessionId;
+      if (restoreConversation && resumeId && outcome !== 'auth-failed') {
+        await restoreSession(cwd, resumeId, appId);
+      }
       // authRequired ONLY on a definitive auth-failure. 'error' (timeout /
       // unknown) leaves it false so a slow remote isn't mistaken for logged-out.
       return { ...buildCapabilities(customModels), authRequired: outcome === 'auth-failed' };
@@ -1573,22 +1597,36 @@ export function createClaudeBackend(): ServerBackend {
       // ESC depend on it to escape. This emits idle + resolves the turn's
       // query() synchronously.
       cancelActiveTurns();
-      if (session) {
+      const active = session;
+      if (active) {
         try {
           // Best-effort: actually stop the SDK turn (saves tokens). Its trailing
           // result is now ignored (the turn is already closed above). Keeps the
           // session alive for the next prompt.
-          await session.query.interrupt();
+          await active.query.interrupt();
         } catch (err: any) {
           // Interrupt fail-loud, then fall back to AbortController. Repeated
           // occurrence means the SDK interrupt surface broke.
           serverLog('error', 'claude', 'interrupt() failed; aborting session', err?.message ?? err);
-          try { session.abort.abort(); } catch { /* best-effort */ }
+          if (lastSessionId) stoppedConversation = { cwd: sessionCwd, id: lastSessionId, appId: active.appId };
+          active.closeInput();
+          active.abort.abort();
+          active.query.close();
+          await active.done;
         }
       }
     },
 
+    stoppedSessionNeedsRecovery: () => stoppedConversation !== undefined,
+    async recoverStoppedSession() {
+      const target = stoppedConversation;
+      if (!target) return;
+      await restoreSession(target.cwd, target.id, target.appId);
+      if (stoppedConversation === target) stoppedConversation = undefined;
+    },
+
     reconnect() {
+      stoppedConversation = undefined;
       invocationEpoch++;
       rateLimitBuckets.clear();
       // Auth can expire after the initial capabilities probe. Retry reaches
@@ -1611,6 +1649,7 @@ export function createClaudeBackend(): ServerBackend {
     },
 
     dispose() {
+      stoppedConversation = undefined;
       invocationEpoch++;
       if (session) {
         try { session.closeInput(); } catch { /* best-effort */ }
@@ -1630,6 +1669,7 @@ export function createClaudeBackend(): ServerBackend {
       // Drop our resume pointer; SDK has no per-session in-memory state we own.
       // Next query() with no `restoreContext.lastSdkSessionId` will start fresh.
       lastSessionId = null;
+      stoppedConversation = undefined;
     },
 
     /**

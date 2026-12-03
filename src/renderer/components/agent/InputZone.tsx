@@ -295,7 +295,8 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
     // through agent.send as normal text — provider parses + dispatches
     // internally; output arrives as fold_markdown messages.
     const files = pendingFiles;
-    const images = historyImagePreviews(pendingImages);
+    const uploadedImages = pendingImages;
+    const images = historyImagePreviews(uploadedImages);
     const attachments = backendAttachments(files, pendingImages);
     const built = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content: text, attachments });
     if (!built.ok) {
@@ -321,6 +322,11 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
     emitAgent('agent:send', {
       tabId,
       inputMessage: message,
+      onNotSent: () => {
+        setInput(current => current && text ? `${text}\n\n${current}` : text || current);
+        setPendingFiles(current => [...files, ...current]);
+        setPendingImages(current => [...uploadedImages, ...current]);
+      },
       ...(commandSelection ? { commandSelection } : {}),
     });
   }, [tabId, input, pendingFiles, pendingImages, canSend, capabilities, tab?.selectedSkillCommand]);

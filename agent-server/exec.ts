@@ -75,6 +75,7 @@ interface IncomingMessage extends AccountQuotaEnvelope {
   executionId?: string;
   cwd?: string;
   resume?: string;
+  restoreConversation?: boolean;
   sessionId?: string;
   /**
    * App/tab SESSION routing key (dispatch-layering) — the demux dimension for
@@ -727,6 +728,7 @@ rl.on('line', (line) => {
             restoreContext,
             msg.worktreePrefs,
             msg.role,
+            msg.restoreConversation === true,
           );
           activeBackend = backend;
           account.signedIn = !!caps && !caps.authRequired;
