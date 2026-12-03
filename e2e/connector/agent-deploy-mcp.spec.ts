@@ -4,7 +4,7 @@ import { execSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
-import { openAgentTab, sendAgentPrompt } from '../helpers';
+import { connectToProject, openAgentTab, sendAgentPrompt } from '../helpers';
 
 /**
  * MCP remote sync (docker), end-to-end over the REAL transport → DockerConnector
@@ -61,14 +61,13 @@ const test = base.extend<{}, { shelfApp: { app: ElectronApplication; page: Page 
 test.setTimeout(180_000);
 
 test('docker: app-level MCP config is synced to the remote on agent deploy', async ({ shelfApp: { page } }) => {
-  const prompt = page.locator('.connect-prompt');
-  if (await prompt.isVisible({ timeout: 5_000 }).catch(() => false)) await prompt.click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 10_000 });
+  const runtime = await connectToProject(page);
+  await expect(runtime.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 10_000 });
 
   // Opening the tab + a round-trip proves deploy ran (so syncMcpForConnection ran).
-  await openAgentTab(page);
-  await sendAgentPrompt(page, 'picker_single');
-  await expect(page.locator('.picker-panel:visible')).toBeVisible({ timeout: 150_000 });
+  await openAgentTab(runtime);
+  await sendAgentPrompt(runtime, 'picker_single');
+  await expect(runtime.locator('.picker-panel:visible')).toBeVisible({ timeout: 150_000 });
 
   // The config landed under the projected per-app dir on the remote — placed via
   // the real transport (type-declared placement) → DockerConnector.putFile. The

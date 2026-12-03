@@ -1,5 +1,5 @@
 import type { Locator } from '@playwright/test';
-import { test, expect, stubLocalFonts } from './helpers';
+import { connectToProject, test, expect, stubLocalFonts } from './helpers';
 
 test.use({ homeProjectDirectories: false });
 
@@ -26,8 +26,8 @@ for (const requestedWidth of [1000, 600, 400, 320]) {
     await stubLocalFonts(page);
     const project = page.locator('.sidebar-item', { hasText: 'Dialog Layout' });
     await project.click();
-    await page.locator('.connect-prompt').click();
-    await expect(page.locator('.tab-bar .tab')).toHaveCount(1);
+    const runtime = await connectToProject(page);
+    await expect(runtime.locator('.tab-bar .tab')).toHaveCount(1);
 
     const windowHandle = await app.browserWindow(page);
     const width = await windowHandle.evaluate((win, requested) => {
@@ -101,19 +101,19 @@ for (const requestedWidth of [1000, 600, 400, 320]) {
     await page.screenshot({ path: testInfo.outputPath('project-edit.png') });
     await closeEditor(editor, 560);
 
-    await expect(page.locator('.xterm-helper-textarea')).toBeFocused();
-    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+p' : 'Control+p');
-    const picker = page.locator('.command-picker');
+    await expect(runtime.locator('.xterm-helper-textarea')).toBeFocused();
+    await runtime.keyboard.press(process.platform === 'darwin' ? 'Meta+p' : 'Control+p');
+    const picker = runtime.locator('.command-picker');
     const list = picker.locator('.command-picker-list');
     const filter = picker.getByRole('textbox');
     await expect(filter).toBeFocused();
     await expect(picker).toBeInViewport({ ratio: 1 });
-    if (width === 1000) await expect(picker).toHaveCSS('width', '480px');
+    if (await runtime.evaluate(() => innerWidth) >= 500) await expect(picker).toHaveCSS('width', '480px');
     await expectNoHorizontalOverflow(list, picker, 'Command Picker');
     if (width <= 380) {
       expect((await list.locator('.command-picker-cmd').first().boundingBox())!.width).toBeGreaterThanOrEqual(120);
     }
-    await page.screenshot({ path: testInfo.outputPath('command-picker.png') });
+    await runtime.screenshot({ path: testInfo.outputPath('command-picker.png') });
     await filter.press('Tab');
     await expect(list.locator('.selected')).toContainText('diagnostics 1');
     for (let index = 0; index < 23; index++) await filter.press('ArrowDown');

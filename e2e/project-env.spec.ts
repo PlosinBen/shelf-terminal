@@ -1,4 +1,4 @@
-import { test, expect, readActiveTerminalText, openAgentTab, selectTheme, sendAgentPrompt } from './helpers';
+import { connectToProject, test, expect, readActiveTerminalText, openAgentTab, selectTheme, sendAgentPrompt } from './helpers';
 import type { Page } from '@playwright/test';
 import fs from 'fs';
 import path from 'path';
@@ -31,9 +31,7 @@ async function setupProject(page: Page) {
 
   const prompt = page.locator('.connect-prompt');
   await expect(prompt).toBeVisible({ timeout: 5_000 });
-  await prompt.click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 5_000 });
-  await page.waitForTimeout(500);
+  return connectToProject(page);
 }
 
 /** Open Project Edit, add a plain env var (VAR=VALUE), and save. */
@@ -54,9 +52,9 @@ async function addProjectEnvVar(page: Page) {
   await expect(panel).not.toBeVisible({ timeout: 3_000 });
 }
 
-test('plain env var reaches a newly-spawned terminal', async ({ shelfApp: { page, userDataDir } }) => {
-  await setupProject(page);
-  await addProjectEnvVar(page);
+test('plain env var reaches a newly-spawned terminal', async ({ shelfApp: { page: shell, userDataDir } }) => {
+  const page = await setupProject(shell);
+  await addProjectEnvVar(shell);
 
   // A NEW terminal spawns AFTER the var is saved → it inherits the injected env.
   await page.keyboard.press(`${modifier}+t`);
@@ -77,9 +75,9 @@ test('plain env var reaches a newly-spawned terminal', async ({ shelfApp: { page
   }
 });
 
-test('plain env var reaches the agent-server (exec process env)', async ({ shelfApp: { page } }) => {
-  await setupProject(page);
-  await addProjectEnvVar(page);
+test('plain env var reaches the agent-server (exec process env)', async ({ shelfApp: { page: shell } }) => {
+  const page = await setupProject(shell);
+  await addProjectEnvVar(shell);
 
   // Agent session starts after the var is saved → the exec proc inherits it.
   await openAgentTab(page);
@@ -89,8 +87,8 @@ test('plain env var reaches the agent-server (exec process env)', async ({ shelf
     .toContainText(`env ${VAR}=${VALUE}`, { timeout: 8_000 });
 });
 
-test('Project Edit has only plain env and leaves legacy secret files untouched', async ({ shelfApp: { page, userDataDir } }) => {
-  await selectTheme(page, 'catppuccin-latte');
+test('Project Edit has only plain env and leaves legacy secret files untouched', async ({ shelfApp: { page: shell, userDataDir } }) => {
+  await selectTheme(shell, 'catppuccin-latte');
   // Malformed legacy content must not be parsed, migrated, or deleted.
   const legacyFiles = new Map([
     ['project-secrets.json', 'retired side-car: do not parse or modify'],
@@ -98,10 +96,10 @@ test('Project Edit has only plain env and leaves legacy secret files untouched',
     ['secret-key.enc', 'retired OS-wrapped key'],
   ]);
   for (const [name, content] of legacyFiles) fs.writeFileSync(path.join(userDataDir, name), content);
-  await setupProject(page);
-  await page.locator('.sidebar-item').first().click({ button: 'right' });
-  await page.locator('.context-menu-item', { hasText: 'Edit', exact: true }).click();
-  const panel = page.locator('.project-edit-panel');
+  const page = await setupProject(shell);
+  await shell.locator('.sidebar-item').first().click({ button: 'right' });
+  await shell.locator('.context-menu-item', { hasText: 'Edit', exact: true }).click();
+  const panel = shell.locator('.project-edit-panel');
   await expect(panel).toBeVisible();
   await expect(panel.getByText('Secret Variables', { exact: true })).toHaveCount(0);
   await expect(panel.getByRole('button', { name: '+ Add Secret', exact: true })).toHaveCount(0);
@@ -116,15 +114,15 @@ test('Project Edit has only plain env and leaves legacy secret files untouched',
   await expect(error).toHaveCSS('color', 'rgb(153, 33, 57)');
   await expect(key).toHaveCSS('border-top-color', 'rgb(153, 33, 57)');
   await panel.locator('.settings-close').click();
-  await addProjectEnvVar(page);
+  await addProjectEnvVar(shell);
   await openAgentTab(page);
   await sendAgentPrompt(page, 'env:' + VAR);
   await expect(page.locator('.agent-messages:visible')).toContainText('env ' + VAR + '=' + VALUE);
   const project = await page.evaluate(async () => (await window.shelfApi.project.getAll())[0]);
   expect(project.envPlain).toEqual({ [VAR]: VALUE });
-  await page.locator('.sidebar-item').first().click({ button: 'right' });
-  await page.locator('.context-menu-item', { hasText: 'Remove', exact: true }).click();
-  await page.locator('.conn-btn-danger', { hasText: 'Remove', exact: true }).click();
-  await expect(page.locator('.sidebar-item')).toHaveCount(0);
+  await shell.locator('.sidebar-item').first().click({ button: 'right' });
+  await shell.locator('.context-menu-item', { hasText: 'Remove', exact: true }).click();
+  await shell.locator('.conn-btn-danger', { hasText: 'Remove', exact: true }).click();
+  await expect(shell.locator('.sidebar-item')).toHaveCount(0);
   for (const [name, content] of legacyFiles) expect(fs.readFileSync(path.join(userDataDir, name), 'utf8')).toBe(content);
 });

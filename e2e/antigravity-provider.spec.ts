@@ -1,4 +1,4 @@
-import { test, expect, sendAgentPrompt } from './helpers';
+import { connectToProject, selectedProjectPage, test, expect, sendAgentPrompt } from './helpers';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
@@ -23,14 +23,14 @@ isolatedHomeTest('Antigravity Gemini quota loads before the first turn and reach
   }), { cwd, signIn: QUOTA.SIGNED_IN_ENV, control: QUOTA.CONTROL_DIR_ENV });
   await page.reload();
   await page.locator('.sidebar-item', { hasText: 'Antigravity quota fixture' }).click();
-  await page.locator('.connect-prompt').click();
-  const tabs = page.locator('.tab-bar .tab');
-  const status = page.locator('.agent-status-bar:visible');
+  const runtime = await connectToProject(page);
+  const tabs = runtime.locator('.tab-bar .tab');
+  const status = runtime.locator('.agent-status-bar:visible');
   const openView = async (tabCount: number) => {
-    await page.locator('.tab-add').click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
+    await runtime.locator('.tab-add').click({ button: 'right' });
+    await runtime.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
     await expect(tabs).toHaveCount(tabCount);
-    await expect(page.locator('.agent-textarea:visible')).toBeEnabled();
+    await expect(runtime.locator('.agent-textarea:visible')).toBeEnabled();
   };
   await expect(tabs).toHaveCount(1);
   await openView(2);
@@ -42,11 +42,11 @@ isolatedHomeTest('Antigravity Gemini quota loads before the first turn and reach
   await openView(3);
   const quotaSegments = status.locator('.agent-status-seg').filter({ hasText: /^(5h|1w):/ });
   await expect(quotaSegments).toHaveCount(0);
-  await expect(page.locator('.agent-msg-user:visible')).toHaveCount(0);
+  await expect(runtime.locator('.agent-msg-user:visible')).toHaveCount(0);
   fs.writeFileSync(path.join(cwd, QUOTA.RELEASE), '');
   const expectGeminiQuota = async () => {
     await expect(quotaSegments.locator('> span:first-child')).toHaveText(['5h: 73%', '1w: 86%']);
-    await expect(page.locator('.agent-status-label:visible')).toHaveText('idle');
+    await expect(runtime.locator('.agent-status-label:visible')).toHaveText('idle');
   };
   await expectGeminiQuota();
   const tooltip = quotaSegments.first().locator('[role="tooltip"]');
@@ -59,7 +59,7 @@ isolatedHomeTest('Antigravity Gemini quota loads before the first turn and reach
   await openView(4);
   await expectGeminiQuota();
   expect(usageCalls()).toBe('usage\n');
-  await sendAgentPrompt(page, QUOTA.PROMPT);
+  await sendAgentPrompt(runtime, QUOTA.PROMPT);
   await expect(status).toContainText('ctx: 42%');
   await expectGeminiQuota();
   await tabs.nth(1).click();
@@ -80,15 +80,15 @@ isolatedHomeTest('Antigravity requests quota after login and keeps the composer 
   }, { cwd, key: QUOTA.CONTROL_DIR_ENV });
   await page.reload();
   await page.locator('.sidebar-item', { hasText: 'Antigravity quota login' }).click();
-  await page.locator('.connect-prompt').click();
-  await page.locator('.tab-add').click({ button: 'right' });
-  await page.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
-  const auth = page.locator('.agent-auth-pane:visible');
+  const runtime = await connectToProject(page);
+  await runtime.locator('.tab-add').click({ button: 'right' });
+  await runtime.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
+  const auth = runtime.locator('.agent-auth-pane:visible');
   await expect(auth).toBeVisible();
   expect(fs.existsSync(path.join(cwd, QUOTA.STARTED))).toBe(false);
   await auth.getByRole('button', { name: 'Log in', exact: true }).click();
   await expect.poll(() => fs.existsSync(path.join(cwd, QUOTA.STARTED))).toBe(true);
-  const composer = page.locator('.agent-textarea:visible');
+  const composer = runtime.locator('.agent-textarea:visible');
   await expect(composer).toBeEnabled();
   fs.writeFileSync(path.join(cwd, QUOTA.RELEASE), '');
   await expect.poll(() => {
@@ -99,8 +99,8 @@ isolatedHomeTest('Antigravity requests quota after login and keeps the composer 
   }).toBe(true);
   await composer.fill('Draft after quota failure');
   await expect(composer).toHaveValue('Draft after quota failure');
-  await expect(page.locator('.agent-status-bar:visible')).not.toContainText(/(?:5h|1w):/);
-  await expect(page.locator('.agent-msg-user:visible')).toHaveCount(0);
+  await expect(runtime.locator('.agent-status-bar:visible')).not.toContainText(/(?:5h|1w):/);
+  await expect(runtime.locator('.agent-msg-user:visible')).toHaveCount(0);
 });
 
 isolatedHomeTest('Antigravity calls the same App MCP with each Project environment', async ({ shelfApp: { page, userDataDir } }) => {
@@ -133,16 +133,16 @@ isolatedHomeTest('Antigravity calls the same App MCP with each Project environme
   await page.reload();
   for (const { name, marker } of projects) {
     await page.locator('.sidebar-item', { hasText: name }).click();
-    await page.locator('.connect-prompt').click();
-    await expect(page.locator('.tab-bar .tab')).toHaveCount(1);
-    await page.locator('.tab-add').click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
-    await page.locator('.agent-auth-pane:visible').getByRole('button', { name: 'Log in', exact: true }).click();
-    await sendAgentPrompt(page, CUSTOM_MCP.PROMPT);
-    await expect(page.locator('.agent-msg-reply:visible').last()).toHaveText(JSON.stringify([{ type: 'text', text: marker }]));
-    await sendAgentPrompt(page, 'permission');
-    await page.locator('.agent-permission:visible .agent-perm-option', { hasText: 'Allow once' }).click();
-    await expect(page.locator('.agent-msg-reply:visible').last()).toContainText('Permission outcome: yes');
+    const runtime = await connectToProject(page);
+    await expect(runtime.locator('.tab-bar .tab')).toHaveCount(1);
+    await runtime.locator('.tab-add').click({ button: 'right' });
+    await runtime.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
+    await runtime.locator('.agent-auth-pane:visible').getByRole('button', { name: 'Log in', exact: true }).click();
+    await sendAgentPrompt(runtime, CUSTOM_MCP.PROMPT);
+    await expect(runtime.locator('.agent-msg-reply:visible').last()).toHaveText(JSON.stringify([{ type: 'text', text: marker }]));
+    await sendAgentPrompt(runtime, 'permission');
+    await runtime.locator('.agent-permission:visible .agent-perm-option', { hasText: 'Allow once' }).click();
+    await expect(runtime.locator('.agent-msg-reply:visible').last()).toContainText('Permission outcome: yes');
   }
 });
 isolatedHomeTest('Antigravity reads the uploaded file from the composer through ACP', async ({ shelfApp: { page, userDataDir } }) => {
@@ -154,20 +154,20 @@ isolatedHomeTest('Antigravity reads the uploaded file from the composer through 
   }), cwd);
   await page.reload();
   await page.locator('.sidebar-item', { hasText: 'Antigravity attachment fixture' }).click();
-  await page.locator('.connect-prompt').click();
-  await page.locator('.tab-add').click({ button: 'right' });
-  await page.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
-  await page.locator('.agent-auth-pane:visible').getByRole('button', { name: 'Log in', exact: true }).click();
-  const input = page.locator('.agent-textarea:visible');
+  const runtime = await connectToProject(page);
+  await runtime.locator('.tab-add').click({ button: 'right' });
+  await runtime.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
+  await runtime.locator('.agent-auth-pane:visible').getByRole('button', { name: 'Log in', exact: true }).click();
+  const input = runtime.locator('.agent-textarea:visible');
   await expect(input).toBeEnabled();
   await input.evaluate(target => {
     const transfer = new DataTransfer();
     transfer.items.add(new File(['fixture attachment marker'], 'report #1%.txt', { type: 'text/plain' }));
     target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
   });
-  await expect(page.locator('.agent-attachment-chip')).toContainText('report #1%.txt');
-  await sendAgentPrompt(page, 'read uploaded fixture');
-  await expect(page.locator('.agent-msg-reply:visible')).toHaveText('report #1%.txt: fixture attachment marker');
+  await expect(runtime.locator('.agent-attachment-chip')).toContainText('report #1%.txt');
+  await sendAgentPrompt(runtime, 'read uploaded fixture');
+  await expect(runtime.locator('.agent-msg-reply:visible')).toHaveText('report #1%.txt: fixture attachment marker');
 });
 
 // Exercises renderer → main → actual adapter → ACP SDK fixture, not real OAuth/billing.
@@ -192,78 +192,78 @@ test('Antigravity manual View streams, restores Shelf MCP, discovers native skil
   }, { cwd, otherCwd });
   await page.reload();
   await page.locator('.sidebar-item', { hasText: 'Antigravity fixture' }).click();
-  await page.locator('.connect-prompt').click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1);
-  await page.locator('.tab-add').click({ button: 'right' });
-  await page.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
-  const auth = page.locator('.agent-auth-pane:visible');
+  const runtime = await connectToProject(page);
+  await expect(runtime.locator('.tab-bar .tab')).toHaveCount(1);
+  await runtime.locator('.tab-add').click({ button: 'right' });
+  await runtime.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
+  const auth = runtime.locator('.agent-auth-pane:visible');
   await expect(auth).toContainText('personal Google account');
   await expect(auth).toContainText('local macOS on Apple Silicon or Intel');
-  await expect(page.locator('.agent-textarea:visible')).toHaveCount(0);
+  await expect(runtime.locator('.agent-textarea:visible')).toHaveCount(0);
   await auth.getByRole('button', { name: 'Log in', exact: true }).click();
   await expect(auth).not.toBeVisible();
-  await expect(page.locator('.agent-textarea:visible')).toBeEnabled();
-  const input = page.locator('.agent-textarea:visible');
-  const skillRow = page.locator('.agent-slash-item', { hasText: '/my-skill' });
+  await expect(runtime.locator('.agent-textarea:visible')).toBeEnabled();
+  const input = runtime.locator('.agent-textarea:visible');
+  const skillRow = runtime.locator('.agent-slash-item', { hasText: '/my-skill' });
   await input.fill('/');
-  await expect(page.locator('.agent-slash-item', { hasText: '/fixture-help' })).toBeVisible();
+  await expect(runtime.locator('.agent-slash-item', { hasText: '/fixture-help' })).toBeVisible();
   await expect(skillRow).toContainText('Shelf fixture skill');
-  await expect(page.locator('.agent-slash-item', { hasText: '/fixture-app-alias' })).toHaveCount(0);
+  await expect(runtime.locator('.agent-slash-item', { hasText: '/fixture-app-alias' })).toHaveCount(0);
   await input.fill('');
-  await expect(page.locator('.agent-msg-reply:visible')).toHaveCount(0);
+  await expect(runtime.locator('.agent-msg-reply:visible')).toHaveCount(0);
   const preview = await page.evaluate(async provider => {
     const [project] = await window.shelfApi.project.getAll();
     return window.shelfApi.worktree.queryPrefs({ requestId: 'interactive-view-preview', projectId: project.id, provider, draft: {} });
   }, ANTIGRAVITY_PROVIDER);
   expect(preview).toMatchObject({ model: { state: 'unavailable' }, effort: { state: 'unavailable' } });
   await expect(auth).not.toBeVisible();
-  await expect(page.locator('.agent-msg-reply:visible')).toHaveCount(0);
-  await expect(page.locator('.agent-status-label:visible')).toHaveText('idle');
-  await expect(page.locator('.agent-status-bar:visible')).not.toContainText('premium:');
+  await expect(runtime.locator('.agent-msg-reply:visible')).toHaveCount(0);
+  await expect(runtime.locator('.agent-status-label:visible')).toHaveText('idle');
+  await expect(runtime.locator('.agent-status-bar:visible')).not.toContainText('premium:');
   // The default model exposes only Low. High becomes valid in the model
   // setter's returned snapshot and must also survive a load from defaults.
-  await page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'effort:' }).click();
-  await expect(page.locator('.agent-perm-option:visible', { hasText: 'High' })).toHaveCount(0);
-  await page.locator('.agent-perm-option:visible', { hasText: 'Low' }).click();
-  await page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'fixture-default' }).click();
-  await page.locator('.agent-perm-option:visible', { hasText: 'Fixture chosen' }).click();
-  await page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'effort:' }).click();
-  await page.locator('.agent-perm-option:visible', { hasText: 'High' }).click();
-  await page.locator('[data-config-key="nativeMode"]:visible').click();
-  await page.locator('.agent-perm-option:visible', { hasText: 'Plan' }).click();
+  await runtime.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'effort:' }).click();
+  await expect(runtime.locator('.agent-perm-option:visible', { hasText: 'High' })).toHaveCount(0);
+  await runtime.locator('.agent-perm-option:visible', { hasText: 'Low' }).click();
+  await runtime.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'fixture-default' }).click();
+  await runtime.locator('.agent-perm-option:visible', { hasText: 'Fixture chosen' }).click();
+  await runtime.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'effort:' }).click();
+  await runtime.locator('.agent-perm-option:visible', { hasText: 'High' }).click();
+  await runtime.locator('[data-config-key="nativeMode"]:visible').click();
+  await runtime.locator('.agent-perm-option:visible', { hasText: 'Plan' }).click();
   await expect.poll(() => {
     const document = JSON.parse(fs.readFileSync(path.join(userDataDir, 'projects.json'), 'utf8'));
     return (Object.values(document.projects[0].agentViews) as Array<{ provider: string; prefs: unknown }>).find(view => view.provider === 'antigravity')?.prefs;
   }).toMatchObject({ model: 'fixture-chosen', effort: 'high', nativeMode: 'plan' });
-  await sendAgentPrompt(page, 'hello');
-  await expect(page.locator('.agent-msg-reply:visible')).toHaveText('Antigravity protocol fixture reply 1 (fixture-chosen/high/plan)');
-  const reply = page.locator('.agent-msg-reply:visible').last();
-  await sendAgentPrompt(page, '/my-skill');
+  await sendAgentPrompt(runtime, 'hello');
+  await expect(runtime.locator('.agent-msg-reply:visible')).toHaveText('Antigravity protocol fixture reply 1 (fixture-chosen/high/plan)');
+  const reply = runtime.locator('.agent-msg-reply:visible').last();
+  await sendAgentPrompt(runtime, '/my-skill');
   await expect(reply).toContainText(/SHELF_SKILL_BODY from .*\.shelf\/apps\/[^/]+\/skills\/skills\/my-skill\/SKILL\.md/);
   async function checkPermission(choice: string, outcome: string) {
-    await sendAgentPrompt(page, 'permission');
-    const panel = page.locator('.agent-permission:visible');
+    await sendAgentPrompt(runtime, 'permission');
+    const panel = runtime.locator('.agent-permission:visible');
     await expect(panel).toContainText('Read fixture');
     await panel.locator('.agent-perm-option', { hasText: choice }).click();
     await expect(reply).toContainText(`Permission outcome: ${outcome}`);
     if (outcome === 'yes') await expect(reply).toContainText('Current project MCP marker');
     else await expect(reply).not.toContainText('Current project MCP marker');
     await expect(reply).not.toContainText('Other project MCP marker');
-    await expect(page.locator('.agent-status-label:visible')).toHaveText('idle');
+    await expect(runtime.locator('.agent-status-label:visible')).toHaveText('idle');
   }
   await checkPermission('Allow once', 'yes');
   const shadow = path.join(cwd, '.agents', 'skills', 'my-skill', 'SKILL.md');
   fs.mkdirSync(path.dirname(shadow), { recursive: true });
   fs.writeFileSync(shadow, '---\nname: my-skill\ndescription: Workspace fixture skill\n---\nFixture body: WORKSPACE_SKILL_BODY\n');
-  await sendAgentPrompt(page, 'wait-for-stop');
-  await expect(page.locator('.agent-loading')).toBeVisible();
-  await page.locator('.agent-textarea:visible').focus();
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
-  const mode = page.locator('[data-config-key="nativeMode"]:visible');
-  const status = page.locator('.agent-status-label:visible');
-  const stopped = page.locator('.agent-msg-system:visible', { hasText: 'Stopped by user' });
-  const execute = page.locator('.agent-perm-option:visible', { hasText: 'Execute' });
+  await sendAgentPrompt(runtime, 'wait-for-stop');
+  await expect(runtime.locator('.agent-loading')).toBeVisible();
+  await runtime.locator('.agent-textarea:visible').focus();
+  await runtime.keyboard.press('Escape');
+  await runtime.keyboard.press('Escape');
+  const mode = runtime.locator('[data-config-key="nativeMode"]:visible');
+  const status = runtime.locator('.agent-status-label:visible');
+  const stopped = runtime.locator('.agent-msg-system:visible', { hasText: 'Stopped by user' });
+  const execute = runtime.locator('.agent-perm-option:visible', { hasText: 'Execute' });
   const modeRequested = path.join(cwd, GATE.EXECUTE_REQUESTED);
   await expect.poll(() => fs.existsSync(path.join(cwd, GATE.CANCEL_REQUESTED))).toBe(true);
   await expect(status).toHaveText('running');
@@ -283,38 +283,38 @@ test('Antigravity manual View streams, restores Shelf MCP, discovers native skil
   await expect(mode).toContainText('Execute');
   await expect(status).toHaveText('idle');
   await expect(reconnect).toHaveCount(0);
-  await sendAgentPrompt(page, 'hello again');
+  await sendAgentPrompt(runtime, 'hello again');
   await expect(auth).not.toBeVisible();
   await expect(reply).toHaveText('Antigravity protocol fixture reply 5 (fixture-chosen/high/execute)');
   await input.fill('/');
   await expect(skillRow).toContainText('Workspace fixture skill');
-  await expect(page.locator('.agent-slash-item', { hasText: '/fixture-app-alias' })).toHaveCount(0);
-  await sendAgentPrompt(page, '/my-skill');
+  await expect(runtime.locator('.agent-slash-item', { hasText: '/fixture-app-alias' })).toHaveCount(0);
+  await sendAgentPrompt(runtime, '/my-skill');
   await expect(reply).toContainText(`WORKSPACE_SKILL_BODY from ${fs.realpathSync(shadow)}`);
   await checkPermission('Allow once', 'yes');
   await checkPermission('Deny', 'no');
-  await sendAgentPrompt(page, 'wait-for-stop-failure');
-  await expect(page.locator('.agent-loading')).toBeVisible();
+  await sendAgentPrompt(runtime, 'wait-for-stop-failure');
+  await expect(runtime.locator('.agent-loading')).toBeVisible();
   await input.focus();
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
-  await expect(page.locator('.agent-msg-error:visible').last()).toContainText('expected cancelled, received end_turn');
+  await runtime.keyboard.press('Escape');
+  await runtime.keyboard.press('Escape');
+  await expect(runtime.locator('.agent-msg-error:visible').last()).toContainText('expected cancelled, received end_turn');
   await expect(stopped).toHaveCount(1);
   await expect(status).toHaveText('idle');
   await expect(mode).toContainText('Execute');
-  await sendAgentPrompt(page, 'continue after failed stop');
+  await sendAgentPrompt(runtime, 'continue after failed stop');
   await expect(reply).toHaveText('Antigravity protocol fixture reply 10 (fixture-chosen/high/execute)');
 
-  await sendAgentPrompt(page, 'wait before clear');
-  await expect(page.locator('.agent-loading')).toBeVisible();
+  await sendAgentPrompt(runtime, 'wait before clear');
+  await expect(runtime.locator('.agent-loading')).toBeVisible();
   await input.fill('/cle');
-  await expect(page.locator('.agent-slash-item', { hasText: '/clear' })).toContainText('Start a fresh conversation');
-  await sendAgentPrompt(page, '/clear');
-  await sendAgentPrompt(page, 'after queued clear');
-  const queue = page.locator('.agent-msg-queued');
+  await expect(runtime.locator('.agent-slash-item', { hasText: '/clear' })).toContainText('Start a fresh conversation');
+  await sendAgentPrompt(runtime, '/clear');
+  await sendAgentPrompt(runtime, 'after queued clear');
+  const queue = runtime.locator('.agent-msg-queued');
   await expect(queue).toHaveCount(2);
   await expect(queue.first()).toContainText('/clear');
-  const cleared = page.locator('.agent-msg-system:visible', { hasText: 'Antigravity context cleared.' });
+  const cleared = runtime.locator('.agent-msg-system:visible', { hasText: 'Antigravity context cleared.' });
   await expect(cleared).toHaveCount(0);
   fs.writeFileSync(path.join(cwd, GATE.RELEASE_PROMPT_BEFORE_CLEAR), '');
   await expect(reply).toHaveText('Antigravity protocol fixture reply 12 (fixture-chosen/high/execute) [antigravity-renderer-session-2]');
@@ -325,11 +325,11 @@ test('Antigravity manual View streams, restores Shelf MCP, discovers native skil
 
   const failure = path.join(cwd, GATE.FAIL_REPLACEMENT);
   fs.writeFileSync(failure, '');
-  await sendAgentPrompt(page, '/clear');
-  await expect(page.locator('.agent-msg-error:visible').last()).toContainText('Antigravity could not create an ACP session');
+  await sendAgentPrompt(runtime, '/clear');
+  await expect(runtime.locator('.agent-msg-error:visible').last()).toContainText('Antigravity could not create an ACP session');
   await expect(cleared).toHaveCount(1);
   fs.unlinkSync(failure);
-  await sendAgentPrompt(page, 'after failed clear');
+  await sendAgentPrompt(runtime, 'after failed clear');
   await expect(reply).toHaveText('Antigravity protocol fixture reply 13 (fixture-chosen/high/execute) [antigravity-renderer-session-3]');
 });
 
@@ -347,11 +347,11 @@ test('Antigravity Worktree Create previews cached choices and confirms them in t
   await page.reload();
   const parent = page.locator('.sidebar-item', { hasText: 'Antigravity Create fixture' });
   await parent.click();
-  await page.locator('.connect-prompt').click();
-  await page.locator('.tab-add').click({ button: 'right' });
-  await page.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
-  const auth = page.locator('.agent-auth-pane:visible');
-  await expect(auth).toBeVisible();
+  let runtime = await connectToProject(page);
+  await runtime.locator('.tab-add').click({ button: 'right' });
+  await runtime.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
+  const auth = () => runtime.locator('.agent-auth-pane:visible');
+  await expect(auth()).toBeVisible();
   const dialog = page.locator('.worktree-dialog:has(.worktree-dialog-body)');
   const openCreate = async () => {
     await parent.click({ button: 'right' });
@@ -365,13 +365,13 @@ test('Antigravity Worktree Create previews cached choices and confirms them in t
   await expect(model.locator('option:checked')).toHaveText('Use provider default');
   await expect(effort.locator('option:checked')).toHaveText('Use provider default');
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await expect(auth).toBeVisible();
-  await auth.getByRole('button', { name: 'Log in', exact: true }).click();
-  await expect(page.locator('.agent-textarea:visible')).toBeEnabled();
-  await page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'fixture-default' }).click();
-  await page.locator('.agent-perm-option:visible', { hasText: 'Fixture chosen' }).click();
-  await page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'effort:' }).click();
-  await page.locator('.agent-perm-option:visible', { hasText: 'High' }).click();
+  await expect(auth()).toBeVisible();
+  await auth().getByRole('button', { name: 'Log in', exact: true }).click();
+  await expect(runtime.locator('.agent-textarea:visible')).toBeEnabled();
+  await runtime.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'fixture-default' }).click();
+  await runtime.locator('.agent-perm-option:visible', { hasText: 'Fixture chosen' }).click();
+  await runtime.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'effort:' }).click();
+  await runtime.locator('.agent-perm-option:visible', { hasText: 'High' }).click();
   await expect.poll(() => page.evaluate(async () => {
     const [project] = await window.shelfApi.project.getAll();
     return Object.values(project.agentViews).find(view => view.provider === 'antigravity')?.prefs;
@@ -391,21 +391,22 @@ test('Antigravity Worktree Create previews cached choices and confirms them in t
   await expect(dialog).toBeHidden({ timeout: 30_000 });
   const child = page.locator('.sidebar-item.worktree-child', { hasText: branch });
   await child.click();
-  await expect(auth).toBeVisible();
+  runtime = await selectedProjectPage(page);
+  await expect(auth()).toBeVisible();
   const childView = () => page.evaluate(async branch => {
     const project = (await window.shelfApi.project.getAll()).find(project => project.worktreeBranch === branch);
     return project && Object.values(project.agentViews)[0];
   }, branch);
   const prefs = { model: 'fixture-chosen', effort: 'high' };
   expect(await childView()).toMatchObject({ pendingWorktreePrefs: prefs, prefs: {} });
-  await auth.getByRole('button', { name: 'Log in', exact: true }).click();
-  await expect(page.locator('.agent-textarea:visible')).toBeEnabled();
+  await auth().getByRole('button', { name: 'Log in', exact: true }).click();
+  await expect(runtime.locator('.agent-textarea:visible')).toBeEnabled();
   await expect.poll(async () => {
     const view = await childView();
     return { provider: view?.provider, model: view?.prefs.model, effort: view?.prefs.effort, pending: view?.pendingWorktreePrefs };
   }).toEqual({ provider: ANTIGRAVITY_PROVIDER, ...prefs, pending: undefined });
-  await sendAgentPrompt(page, 'confirm Create choices');
-  await expect(page.locator('.agent-msg-reply:visible')).toHaveText('Antigravity protocol fixture reply 1 (fixture-chosen/high/ask)');
+  await sendAgentPrompt(runtime, 'confirm Create choices');
+  await expect(runtime.locator('.agent-msg-reply:visible')).toHaveText('Antigravity protocol fixture reply 1 (fixture-chosen/high/ask)');
 });
 
 for (const selection of ['omitted', 'same', 'cross'] as const) {
@@ -424,37 +425,37 @@ for (const selection of ['omitted', 'same', 'cross'] as const) {
     await page.reload();
     const parent = page.locator('.sidebar-item', { hasText: 'Antigravity Autopilot fixture' });
     await parent.click();
-    await page.locator('.connect-prompt').click();
-    await page.locator('.tab-add').click({ button: 'right' });
+    let runtime = await connectToProject(page);
+    await runtime.locator('.tab-add').click({ button: 'right' });
     const cross = selection === 'cross';
-    await page.locator('.context-menu-item', { hasText: cross ? 'Agent (Codex)' : 'Agent (Antigravity)' }).click();
-    const auth = page.locator('.agent-auth-pane:visible');
+    await runtime.locator('.context-menu-item', { hasText: cross ? 'Agent (Codex)' : 'Agent (Antigravity)' }).click();
+    const auth = () => runtime.locator('.agent-auth-pane:visible');
     const login = async () => {
-      await expect(auth).toContainText('personal Google account');
-      await auth.getByRole('button', { name: 'Log in', exact: true }).click();
-      await expect(auth).not.toBeVisible();
+      await expect(auth()).toContainText('personal Google account');
+      await auth().getByRole('button', { name: 'Log in', exact: true }).click();
+      await expect(auth()).not.toBeVisible();
     };
     if (!cross) await login();
-    await expect(page.locator('.agent-textarea:visible')).toBeEnabled();
+    await expect(runtime.locator('.agent-textarea:visible')).toBeEnabled();
     if (cross) {
-      await page.locator('.tab-bar .tab').last().click({ button: 'right' });
+      await runtime.locator('.tab-bar .tab').last().click({ button: 'right' });
       await page.getByRole('button', { name: 'Save to Default', exact: true }).click();
     }
     const branch = 'feature/ag-worker';
     const createArgs = JSON.stringify({ branch, content: 'Report fixture work',
       ...(selection === 'omitted' ? {} : { provider: ANTIGRAVITY_PROVIDER }) });
-    const create = () => sendAgentPrompt(page, cross ? `apptool:${AUTOPILOT.OP.CREATE}:${createArgs}`
+    const create = () => sendAgentPrompt(runtime, cross ? `apptool:${AUTOPILOT.OP.CREATE}:${createArgs}`
       : `fixture-tool ${AUTOPILOT.TOOL.CREATE} ${createArgs}`);
-    const replies = page.locator('.agent-msg-reply:visible');
+    const replies = () => runtime.locator('.agent-msg-reply:visible');
     await create();
-    await expect(replies.last()).toContainText('permission required: create');
+    await expect(replies().last()).toContainText('permission required: create');
     await expect(page.locator('.sidebar-item.worktree-child')).toHaveCount(0);
     const mutation = await page.evaluate(({ projectId, kind, field }) => window.shelfApi.project.update(projectId, {
       kind, edits: [{ field, before: undefined, value: true }],
     }), { projectId, kind: PROJECT_MUTATION.EDIT, field: PROJECT_EDIT_FIELD.AUTOPILOT_CREATE_WORKTREES });
     expect(mutation.ok).toBe(true);
     await create();
-    await expect(replies.filter({ hasText: 'Child Agent requires authentication' })).toHaveCount(1);
+    await expect(replies().filter({ hasText: 'Child Agent requires authentication' })).toHaveCount(1);
     const child = page.locator('.sidebar-item.worktree-child', { hasText: branch });
     await expect(child).toHaveCount(1);
     const assignment = async () => (await page.evaluate(() => window.shelfApi.delegation.current()))[0];
@@ -462,8 +463,9 @@ for (const selection of ['omitted', 'same', 'cross'] as const) {
       main: { provider: cross ? CODEX_PROVIDER : ANTIGRAVITY_PROVIDER }, spike: { provider: ANTIGRAVITY_PROVIDER }, autopilot: { waiting: true },
     });
     await child.click();
-    await expect(auth).toBeVisible();
-    await expect(replies).toHaveCount(0);
+    runtime = await selectedProjectPage(page);
+    await expect(auth()).toBeVisible();
+    await expect(replies()).toHaveCount(0);
     await login();
     const workerReply = 'Antigravity protocol fixture reply 1 (fixture-chosen/high/auto)';
     const persisted = await page.evaluate(async branch => {
@@ -471,15 +473,16 @@ for (const selection of ['omitted', 'same', 'cross'] as const) {
       return { cwd: project.cwd, view: Object.values(project.agentViews)[0] };
     }, branch);
     expect(persisted.view).toMatchObject({ role: AUTOPILOT_WORKER_ROLE, provider: ANTIGRAVITY_PROVIDER });
-    await expect(replies).toHaveText([workerReply]);
+    await expect(replies()).toHaveText([workerReply]);
     expect(fs.readFileSync(path.join(persisted.cwd, 'worker-fixture.txt'), 'utf8')).toBe('autopilot worker\n');
     await expect.poll(async () => (await assignment()).autopilot?.reports.filter(report => report.summary === workerReply)).toHaveLength(1);
     await parent.click();
-    await expect(page.locator('.agent-msg-user:visible').filter({ hasText: DELEGATION.TOOL.LIST }).first()).toBeVisible();
+    runtime = await selectedProjectPage(page);
+    await expect(runtime.locator('.agent-msg-user:visible').filter({ hasText: DELEGATION.TOOL.LIST }).first()).toBeVisible();
     const reportId = (await assignment()).autopilot!.reports.find(report => report.summary === workerReply)!.reportId;
     const reportArgs = JSON.stringify({ reportId });
-    await sendAgentPrompt(page, cross ? `apptool:${DELEGATION.OP.GET}:${reportArgs}` : `fixture-tool ${DELEGATION.TOOL.GET} ${reportArgs}`);
-    await expect(replies.last()).toContainText(workerReply);
+    await sendAgentPrompt(runtime, cross ? `apptool:${DELEGATION.OP.GET}:${reportArgs}` : `fixture-tool ${DELEGATION.TOOL.GET} ${reportArgs}`);
+    await expect(replies().last()).toContainText(workerReply);
     if (cross) {
       const { id, main, spike } = await assignment();
       for (const project of [parent, child]) {
@@ -487,20 +490,21 @@ for (const selection of ['omitted', 'same', 'cross'] as const) {
         await page.locator('.context-menu-item', { hasText: 'Disconnect' }).click();
       }
       await parent.click();
-      await page.locator('.connect-prompt').click();
-      await page.locator('.tab-bar .tab').last().click();
+      runtime = await connectToProject(page);
+      await runtime.locator('.tab-bar .tab').last().click();
       await expect.poll(async () => (await page.evaluate(() => window.shelfApi.autopilot.current())).tasks[0])
         .toMatchObject({ active: true, workers: [{ delegationId: id }] });
       await child.click();
-      await page.locator('.connect-prompt').click();
-      await page.locator('.tab-bar .tab').last().click();
+      runtime = await connectToProject(page);
+      await runtime.locator('.tab-bar .tab').last().click();
       await login();
       await expect.poll(async () => (await assignment()).spike.available).toBe(true);
-      await expect(page.locator('.agent-textarea:visible')).not.toBeEditable();
+      await expect(runtime.locator('.agent-textarea:visible')).not.toBeEditable();
       await parent.click();
+      runtime = await selectedProjectPage(page);
       const followUp = JSON.stringify({ delegationId: id, content: 'Confirm restored worker session' });
-      await sendAgentPrompt(page, `apptool:${DELEGATION.OP.SEND}:${followUp}`);
-      await expect(replies.last()).toContainText('"state":"received"');
+      await sendAgentPrompt(runtime, `apptool:${DELEGATION.OP.SEND}:${followUp}`);
+      await expect(replies().last()).toContainText('"state":"received"');
       const restored = await assignment();
       expect(restored).toMatchObject({ id, main: { agentViewId: main.agentViewId },
         spike: { agentViewId: spike.agentViewId, provider: ANTIGRAVITY_PROVIDER }, autopilot: { waiting: false, ended: false } });
@@ -509,13 +513,14 @@ for (const selection of ['omitted', 'same', 'cross'] as const) {
         (await window.shelfApi.project.getAll()).find(project => project.id === projectId)?.agentViews[agentViewId], spike);
       expect(view).toMatchObject({ role: AUTOPILOT_WORKER_ROLE, provider: ANTIGRAVITY_PROVIDER });
       await child.click();
-      await expect(replies).toHaveCount(2);
-      await expect(replies.last()).toContainText('(fixture-chosen/high/auto)');
-      await expect(page.locator('.agent-msg-user:visible', { hasText: 'Report fixture work' })).toHaveCount(1);
-      await expect(page.locator('.agent-msg-user:visible', { hasText: 'Confirm restored worker session' })).toHaveCount(1);
+      runtime = await selectedProjectPage(page);
+      await expect(replies()).toHaveCount(2);
+      await expect(replies().last()).toContainText('(fixture-chosen/high/auto)');
+      await expect(runtime.locator('.agent-msg-user:visible', { hasText: 'Report fixture work' })).toHaveCount(1);
+      await expect(runtime.locator('.agent-msg-user:visible', { hasText: 'Confirm restored worker session' })).toHaveCount(1);
       return;
     }
     await child.click();
-    await expect(replies).toHaveText([workerReply]);
+    await expect(replies()).toHaveText([workerReply]);
   });
 }

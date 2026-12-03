@@ -1,12 +1,9 @@
 import { AutopilotGrants } from './agent/AutopilotGrants';
 import { autopilotTargetIssue, readAutopilotBranches, type AutopilotBranches } from './agent/autopilot-branches';
-import { isAgentSendBlockedByConnection } from '../agent-connection-recovery';
 import { developmentGrants, WORKTREE_STARTUP_MESSAGE } from '@shared/autopilot';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '@shared/agent-input';
 import { useStore, getProjectById, projectDisplayLabel } from '../store';
-import { on, emit, emitAddProject, emitAgent, Events } from '../events';
-import { enqueuePendingSend } from '../agentTabStore';
+import { on, emit, emitAddProject, Events } from '../events';
 import { setDelegationError, useDelegations } from '../delegationStore';
 import { debugLog } from '../debugLog';
 import { buildWorktreeChildConfig } from '../worktree-child-config';
@@ -451,17 +448,14 @@ export function WorktreeDialog() {
 
   const agentTabId = project?.tabs.find((t) => t.type === 'agent')?.id;
 
-  const sendFailureToAgent = () => {
-    if (createInFlight.current || !agentTabId || !failurePrompt) return;
-    if (isAgentSendBlockedByConnection(agentTabId)) {
-      void window.shelfApi.dialog.warn('Cannot send message', 'Reconnect the Agent View and try again.');
-      return;
+  const sendFailureToAgent = async () => {
+    if (createInFlight.current || !projectId || !agentTabId || !failurePrompt) return;
+    try {
+      await window.shelfApi.projectWindow.reportWorktreeError(projectId, agentTabId, failurePrompt);
+      dismiss();
+    } catch (cause) {
+      void window.shelfApi.dialog.warn('Cannot send message', String(cause));
     }
-    const built = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content: failurePrompt });
-    if (!built.ok) { console.error('Worktree input creation failed', built.error); return; }
-    enqueuePendingSend(agentTabId, built.message.msgId, failurePrompt, undefined, undefined, built.message);
-    emitAgent('agent:send', { tabId: agentTabId, inputMessage: built.message });
-    dismiss();
   };
 
   return (

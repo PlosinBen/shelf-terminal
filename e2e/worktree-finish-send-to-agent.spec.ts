@@ -1,6 +1,6 @@
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { launchElectron } from './launch-electron';
-import { openAgentTab } from './helpers';
+import { connectToProject, openAgentTab } from './helpers';
 import { execFileSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
@@ -79,10 +79,11 @@ async function openAgentInSub(page: Page) {
   await page.locator('.sidebar-item.worktree-child', { hasText: 'feature' }).click();
   const prompt = page.locator('.connect-prompt');
   await expect(prompt).toBeVisible({ timeout: 5_000 });
-  await prompt.click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 8_000 });
-  await openAgentTab(page);
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(2, { timeout: 5_000 });
+  const runtime = await connectToProject(page);
+  await expect(runtime.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 8_000 });
+  await openAgentTab(runtime);
+  await expect(runtime.locator('.tab-bar .tab')).toHaveCount(2, { timeout: 5_000 });
+  return runtime;
 }
 
 test.describe('finish failure → Send to agent', () => {
@@ -112,7 +113,7 @@ test.describe('finish failure → Send to agent', () => {
   });
 
   test('non-ff finish shows the error + queues it into the worktree agent tab', async () => {
-    await openAgentInSub(page);
+    const runtime = await openAgentInSub(page);
 
     // Right-click the worktree child → Finish (menu now sits over the agent tab).
     await page.locator('.sidebar-item.worktree-child', { hasText: 'feature' }).click({ button: 'right' });
@@ -144,7 +145,7 @@ test.describe('finish failure → Send to agent', () => {
     await err.locator('button', { hasText: 'Send to agent' }).click();
     await expect(popup).not.toBeVisible({ timeout: 5_000 });
 
-    const userMsg = page.locator('.agent-msg-user .agent-msg-content');
+    const userMsg = runtime.locator('.agent-msg-user .agent-msg-content');
     await expect(userMsg.first()).toContainText('finish failed', { timeout: 8_000 });
     await expect(userMsg.first()).toContainText('fast-forward');
     await expect(userMsg.first()).toContainText("rebase this worktree onto 'main'");
@@ -158,7 +159,7 @@ test.describe('finish failure → Send to agent', () => {
     fs.mkdirSync(path.dirname(path.join(feature, rel)), { recursive: true });
     fs.writeFileSync(path.join(feature, rel), 'pending context');
     const before = git(base, ['rev-parse', 'main']).trim();
-    await openAgentInSub(page);
+    const runtime = await openAgentInSub(page);
     await page.locator('.sidebar-item.worktree-child', { hasText: 'feature' }).click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'Finish' }).click();
     const popup = page.locator('.worktree-dialog');
@@ -167,7 +168,7 @@ test.describe('finish failure → Send to agent', () => {
     await expect.poll(() => readLogText(userDataDir)).toContain('"failedStep":"featureNotes"');
     await popup.getByRole('button', { name: 'Send to agent' }).click();
     await expect(popup).not.toBeVisible();
-    const message = page.locator('.agent-msg-user .agent-msg-content').first();
+    const message = runtime.locator('.agent-msg-user .agent-msg-content').first();
     await expect(message).toContainText(rel);
     await expect(message).toContainText('No merge or cleanup has been performed');
     expect(git(base, ['rev-parse', 'main']).trim()).toBe(before);

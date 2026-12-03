@@ -1,3 +1,4 @@
+import { connectToProject } from './helpers';
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { launchElectron } from './launch-electron';
 import { execFileSync } from 'child_process';
@@ -209,17 +210,17 @@ test.describe('finish worktree gate', () => {
 
     const child = page.locator('.sidebar-item.worktree-child', { hasText: 'feature' });
     await child.click();
-    await page.locator('.connect-prompt').click();
-    await expect(page.locator('.tab-bar .tab')).toHaveCount(1);
-    const terminal = await page.locator('.terminal-container:visible').elementHandle();
-    await page.locator('.tab-add').click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Agent (Claude)' }).click();
-    const textarea = page.locator('.agent-textarea:visible');
+    const runtime = await connectToProject(page);
+    await expect(runtime.locator('.tab-bar .tab')).toHaveCount(1);
+    const terminal = await runtime.locator('.terminal-container:visible').elementHandle();
+    await runtime.locator('.tab-add').click({ button: 'right' });
+    await runtime.locator('.context-menu-item', { hasText: 'Agent (Claude)' }).click();
+    const textarea = runtime.locator('.agent-textarea:visible');
     await expect(textarea).toBeVisible({ timeout: 5_000 });
     await textarea.fill('merge-only-conversation');
     await textarea.press('Enter');
-    await expect(page.locator('.agent-msg-reply:visible')).toContainText('merge-only-conversation');
-    const tabLabels = await page.locator('.tab-bar .tab-label').allTextContents();
+    await expect(runtime.locator('.agent-msg-reply:visible')).toContainText('merge-only-conversation');
+    const tabLabels = await runtime.locator('.tab-bar .tab-label').allTextContents();
 
     await openCloseMenu(page, 'Finish');
 
@@ -231,8 +232,8 @@ test.describe('finish worktree gate', () => {
 
     await expect(child).toHaveClass(/active/);
     await expect(page.locator('.project-notice-banner > span')).toHaveText('Merged feature → main');
-    await expect(page.locator('.tab-bar .tab-label')).toHaveText(tabLabels);
-    await expect(page.locator('.agent-msg-reply:visible')).toContainText('merge-only-conversation');
+    await expect(runtime.locator('.tab-bar .tab-label')).toHaveText(tabLabels);
+    await expect(runtime.locator('.agent-msg-reply:visible')).toContainText('merge-only-conversation');
     await expect(textarea).toBeVisible();
     expect(git(base, ['rev-parse', 'main']).trim()).toBe(featureTip);
     expect(fs.existsSync(feature)).toBe(true);
@@ -240,8 +241,8 @@ test.describe('finish worktree gate', () => {
     expect(fs.readFileSync(path.join(feature, rel), 'utf-8')).toBe(body);
     expect(fs.existsSync(path.join(base, rel))).toBe(false);
     // The terminal view is retained, rather than disposed and recreated.
-    await page.locator('.tab-bar .tab').first().click();
-    await expect(page.locator('.terminal-container:visible')).toBeVisible();
+    await runtime.locator('.tab-bar .tab').first().click();
+    await expect(runtime.locator('.terminal-container:visible')).toBeVisible();
     expect(await terminal!.evaluate((element) => element.isConnected)).toBe(true);
     expect(git(feature, ['status', '--porcelain']).trim()).toBe('');
   });
@@ -423,10 +424,10 @@ test.describe('finish worktree gate', () => {
 
   test('worktree agent proposal opens the Finish gate without merging', async () => {
     await page.locator('.sidebar-item.worktree-child', { hasText: 'feature' }).click();
-    await page.locator('.connect-prompt').click();
-    await page.locator('.tab-add').click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Agent (Claude)' }).click();
-    const textarea = page.locator('.agent-textarea:visible');
+    const runtime = await connectToProject(page);
+    await runtime.locator('.tab-add').click({ button: 'right' });
+    await runtime.locator('.context-menu-item', { hasText: 'Agent (Claude)' }).click();
+    const textarea = runtime.locator('.agent-textarea:visible');
     await expect(textarea).toBeVisible({ timeout: 5_000 });
     await textarea.fill('delay:800|worktree_finish');
     await textarea.press('Enter');
@@ -453,10 +454,10 @@ test.describe('finish worktree gate', () => {
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByRole('checkbox', { name: 'Long-term worktree' })).toHaveCount(0);
     await child.click();
-    await page.locator('.connect-prompt').click();
-    await page.locator('.tab-add').click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Agent (Claude)' }).click();
-    const input = page.locator('.agent-textarea:visible');
+    const runtime = await connectToProject(page);
+    await runtime.locator('.tab-add').click({ button: 'right' });
+    await runtime.locator('.context-menu-item', { hasText: 'Agent (Claude)' }).click();
+    const input = runtime.locator('.agent-textarea:visible');
     const targetBefore = git(base, ['rev-parse', 'main']);
     const source = git(feature, ['rev-parse', 'HEAD']);
     await input.fill('worktree_finish');
@@ -464,7 +465,7 @@ test.describe('finish worktree gate', () => {
     const gate = page.locator('.worktree-dialog');
     await expect(gate.getByLabel('Only merge')).toBeChecked();
     await expect(gate.getByLabel('Only merge')).toBeDisabled();
-    await expect(page.locator('.agent-msg-reply:visible')).toContainText('Only merge locked on');
+    await expect(runtime.locator('.agent-msg-reply:visible')).toContainText('Only merge locked on');
     expect(git(base, ['rev-parse', 'main'])).toBe(targetBefore);
     await gate.getByRole('button', { name: 'Finish' }).click();
     await expect(page.locator('.project-notice-banner')).toContainText('Merged feature → main');

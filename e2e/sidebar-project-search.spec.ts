@@ -4,6 +4,7 @@ import {
   type ElectronApplication,
   type Page,
 } from '@playwright/test';
+import { connectToProject } from './helpers';
 import { launchElectron } from './launch-electron';
 import fs from 'fs';
 import os from 'os';
@@ -62,8 +63,8 @@ test.describe('sidebar project search', () => {
   test('locates displayed labels without filtering and activates only on Enter', async () => {
     const rows = page.locator('.sidebar-item');
     await rows.filter({ hasText: 'Bravo' }).click();
-    await page.locator('.connect-prompt').click();
-    const terminalInput = page.locator('.terminal-container:visible .xterm-helper-textarea');
+    const runtime = await connectToProject(page);
+    const terminalInput = runtime.locator('.terminal-container:visible .xterm-helper-textarea');
     await expect(terminalInput).toBeFocused({ timeout: 8_000 });
 
     const searchButton = page.getByRole('button', { name: 'Search projects' });
@@ -117,8 +118,8 @@ test.describe('sidebar project search', () => {
 
   test('searches worktrees by displayed branch and restores focus when cancelled', async () => {
     await page.locator('.sidebar-item', { hasText: 'Bravo' }).click();
-    await page.locator('.connect-prompt').click();
-    const terminalInput = page.locator('.terminal-container:visible .xterm-helper-textarea');
+    const runtime = await connectToProject(page);
+    const terminalInput = runtime.locator('.terminal-container:visible .xterm-helper-textarea');
     await expect(terminalInput).toBeFocused({ timeout: 8_000 });
 
     await page.getByRole('button', { name: 'Search projects' }).click();

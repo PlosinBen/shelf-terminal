@@ -1,4 +1,4 @@
-import { test, expect, openAgentTab, sendAgentPrompt } from './helpers';
+import { connectToProject, test, expect, openAgentTab, sendAgentPrompt } from './helpers';
 import type { Page } from '@playwright/test';
 
 /**
@@ -27,14 +27,12 @@ async function setupProject(page: Page) {
 
   const prompt = page.locator('.connect-prompt');
   await expect(prompt).toBeVisible({ timeout: 5_000 });
-  await prompt.click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 5_000 });
-  await page.waitForTimeout(500);
+  return connectToProject(page);
 }
 
 test.describe('subagent nesting via fake provider', () => {
-  test('nests inner steps under the Agent card and never cards in the background panel', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('nests inner steps under the Agent card and never cards in the background panel', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'subagent:deploy dashboard');
 
@@ -70,8 +68,8 @@ test.describe('subagent nesting via fake provider', () => {
     expect(spacing).toBeCloseTo(2, 1);
   });
 
-  test('collapsing the Agent card hides the nested subagent steps', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('collapsing the Agent card hides the nested subagent steps', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'subagent:research');
 

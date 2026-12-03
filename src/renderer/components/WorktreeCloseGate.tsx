@@ -1,10 +1,7 @@
 import { isWorktreeUnavailable } from '@shared/worktree';
-import { isAgentSendBlockedByConnection } from '../agent-connection-recovery';
-import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '@shared/agent-input';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { projectDisplayLabel, useStore } from '../store';
-import { on, emit, emitAgent, Events } from '../events';
-import { enqueuePendingSend } from '../agentTabStore';
+import { on, emit, Events } from '../events';
 import { debugLog } from '../debugLog';
 import type { BranchMergedInfo, GitBranchInfo, WorktreeCloseKind } from '@shared/types';
 import { prepareDelegationClose } from '../delegation-events';
@@ -142,19 +139,16 @@ export function WorktreeCloseGate() {
     setError(null);
   };
 
-  const sendToAgent = () => {
+  const sendToAgent = async () => {
     if (!agentTabId || !error) return;
-    if (isAgentSendBlockedByConnection(agentTabId)) {
-      void window.shelfApi.dialog.warn('Cannot send message', 'Reconnect the Agent View and try again.');
-      return;
-    }
     const verb = isAbandon ? 'abandon' : 'finish';
     const text = `The worktree ${verb} failed with this error:\n\n${error}\n\nPlease resolve it here in this worktree, then I'll try again.`;
-    const built = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content: text });
-    if (!built.ok) { console.error('Worktree input creation failed', built.error); return; }
-    enqueuePendingSend(agentTabId, built.message.msgId, text, undefined, undefined, built.message);
-    emitAgent('agent:send', { tabId: agentTabId, inputMessage: built.message });
-    close();
+    try {
+      await window.shelfApi.projectWindow.reportWorktreeError(sub.id, agentTabId, text);
+      close();
+    } catch (cause) {
+      void window.shelfApi.dialog.warn('Cannot send message', String(cause));
+    }
   };
 
   const approve = async () => {

@@ -267,11 +267,13 @@ The optional child-only boolean `longTermWorktree` defaults to off when absent. 
 
 ## Project windows
 
-A connected project owns one live renderer hosted by a main-process `WebContentsView`. The main window owns sidebar selection, canonical project mutations, and app-level overlays. Its runtime projection carries tab IDs, labels, kinds, unread flags, the selected index, and split identity. The projection supports sidebar and PM decisions. The project renderer owns the live tab components and their data subscriptions.
+A connected project owns one live renderer hosted by a main-process `WebContentsView`. Opening the first tab from the disconnected project's Add Tab menu also starts this runtime with just the requested tab. The main window owns sidebar selection, canonical project mutations, and app-level overlays. Its runtime projection carries tab IDs, labels, kinds, unread flags, selected index, split identity, Agent activity, and connection health. The projection supports sidebar and PM decisions. The project renderer owns the live tab components and their data subscriptions.
 
 A detached `BaseWindow` and the main window can each host the same project view at different times. Moving the view changes its parent and bounds without loading the project renderer again. Closing a detached window returns the view before the empty container closes. Disconnect uses the existing Agent close gate and project teardown. App exit waits for the main renderer and each live project renderer to acknowledge the same history-save request.
 
 Main binds project IPC to a registered renderer and main frame. PTY and Agent commands also check the sender against the tab owner. Output routing follows that owner across container changes. The tab identifier has the form `tab-<UUID>` so concurrent project renderers can allocate IDs independently.
+
+When the shell opens a linked Web page, stages a Notes draft, or forwards a worktree error, main routes the request to the owning project. A worktree error also requires an Agent tab bound to that project renderer. Skills catalog invalidation and memory summaries reach the shell and live project renderers. Delegation updates reach the participating project renderers and the shell. An inline Command Picker uses the shell's content bounds while open, then returns the view to its project slot.
 
 `maxProjectWindows` is a positive integer with a default of 3. Main counts the detached containers at creation. A save applies the new limit immediately. Decreasing the limit leaves existing containers open and blocks further pop-outs while the count meets or exceeds the new value.
 

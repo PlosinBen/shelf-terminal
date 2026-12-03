@@ -1,4 +1,4 @@
-import { test, expect } from './helpers';
+import { connectToProject, projectContents, test, expect } from './helpers';
 import type { Page } from '@playwright/test';
 import { IPC } from '../src/shared/ipc-channels';
 import { PROJECT_MUTATION } from '../src/shared/project-mutations';
@@ -21,9 +21,9 @@ async function edit(page: Page) {
   return panel;
 }
 
-test('background unread updates preserve the Project editing draft', async ({ shelfApp: { app, page } }) => {
-  await setup(page);
-  await page.locator('.connect-prompt').click();
+test('background unread updates preserve the Project editing draft', async ({ shelfApp: { app, page: shell } }) => {
+  await setup(shell);
+  const page = await connectToProject(shell);
   await expect(page.locator('.tab-bar .tab')).toHaveCount(1);
   await page.keyboard.press(`${modifier}+t`);
   await expect(page.locator('.tab-bar .tab')).toHaveCount(2);
@@ -31,12 +31,12 @@ test('background unread updates preserve the Project editing draft', async ({ sh
   await page.locator('.tab-bar .tab').first().click();
   await page.locator('.tab-bar .tab').nth(1).click();
   const tabId = await page.evaluate(() => [...(window as any).__shelfTerminalCache__.keys()][0] as string);
-  const panel = await edit(page);
+  const panel = await edit(shell);
   await panel.locator('.settings-input').first().fill('keep my draft');
-  await app.evaluate(({ BrowserWindow }, { channel, tabId }) => {
-    BrowserWindow.getAllWindows()[0].webContents.send(channel, { tabId, data: 'background output\r\n' });
+  await (await projectContents(app, page)).evaluate((contents, { channel, tabId }) => {
+    contents.send(channel, { tabId, data: 'background output\r\n' });
   }, { channel: IPC.PTY_DATA, tabId });
-  await expect(page.locator('.tab-bar .tab').first().locator('.tab-badge')).toBeVisible();
+  await expect(page.locator('.tab-bar .tab').first().locator('.tab-badge')).toHaveCount(1);
   await expect(panel.locator('.settings-input').first()).toHaveValue('keep my draft');
   await panel.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(panel).not.toBeVisible();

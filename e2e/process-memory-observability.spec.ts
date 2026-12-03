@@ -1,4 +1,4 @@
-import { expect, stubLocalFonts, test } from './helpers';
+import { connectToProject, expect, stubLocalFonts, test } from './helpers';
 import type { Page } from '@playwright/test';
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
@@ -6,7 +6,7 @@ const memoryValue = /\d+(?:\.\d)? (?:MiB|GiB)/;
 
 test.setTimeout(60_000);
 
-async function setupProject(page: Page): Promise<void> {
+async function setupProject(page: Page) {
   await page.locator('.sidebar-btn', { hasText: '+' }).click();
   await expect(page.locator('.folder-picker-overlay')).toBeVisible({ timeout: 5_000 });
   await page.locator('.conn-btn-next').click();
@@ -16,23 +16,22 @@ async function setupProject(page: Page): Promise<void> {
 
   const prompt = page.locator('.connect-prompt');
   await expect(prompt).toBeVisible({ timeout: 5_000 });
-  await prompt.click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 5_000 });
+  return connectToProject(page);
 }
 
-test('memory display defaults off and can be enabled and disabled for both status bars', async ({ shelfApp: { page } }) => {
-  await stubLocalFonts(page);
-  const footer = page.locator('.bottom-bar-memory');
-  const agentMemory = page.locator('.agent-status-memory');
+test('memory display defaults off and can be enabled and disabled for both status bars', async ({ shelfApp: { page: shell } }) => {
+  await stubLocalFonts(shell);
+  const footer = shell.locator('.bottom-bar-memory');
   await expect(footer).toHaveCount(0);
-  await setupProject(page);
+  const page = await setupProject(shell);
+  const agentMemory = page.locator('.agent-status-memory');
   await page.locator('.tab-add').click({ button: 'right' });
   await page.locator('.context-menu-item', { hasText: 'Agent (Claude)' }).click();
 
   await expect(page.locator('.agent-status-bar:visible')).toBeVisible();
   await expect(agentMemory).toHaveCount(0);
 
-  const settings = page.locator('.settings-panel');
+  const settings = shell.locator('.settings-panel');
   const checkbox = settings.getByRole('checkbox', { name: 'Show memory usage' });
   const save = settings.getByRole('button', { name: 'Save', exact: true });
   await page.keyboard.press(`${modifier}+,`);
@@ -41,13 +40,13 @@ test('memory display defaults off and can be enabled and disabled for both statu
   await save.click();
   await expect(footer).toBeVisible();
 
-  await expect(page.locator('.bottom-bar-memory-app')).toContainText(memoryValue, { timeout: 45_000 });
-  await expect(page.locator('.bottom-bar-memory-runtime')).toContainText(memoryValue, { timeout: 45_000 });
-  await expect(page.locator('.bottom-bar-memory-agents')).toContainText(memoryValue, { timeout: 45_000 });
+  await expect(shell.locator('.bottom-bar-memory-app')).toContainText(memoryValue, { timeout: 45_000 });
+  await expect(shell.locator('.bottom-bar-memory-runtime')).toContainText(memoryValue, { timeout: 45_000 });
+  await expect(shell.locator('.bottom-bar-memory-agents')).toContainText(memoryValue, { timeout: 45_000 });
   await expect(agentMemory).toContainText(memoryValue, { timeout: 45_000 });
-  await page.reload();
+  await shell.reload();
   await expect(footer).toBeVisible();
-  await stubLocalFonts(page);
+  await stubLocalFonts(shell);
   await page.keyboard.press(`${modifier}+,`);
   await expect(checkbox).toBeChecked();
   await checkbox.uncheck();

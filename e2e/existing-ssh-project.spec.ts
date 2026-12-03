@@ -1,3 +1,4 @@
+import { connectToProject } from './helpers';
 import { test as base, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { launchElectron } from './launch-electron';
 import fs from 'node:fs';
@@ -107,8 +108,8 @@ test('declines a changed host key, then confirms and shows a failed retry once',
   expect(await confirmations.jsonValue()).toHaveLength(2);
   await expect(page.getByLabel('SSH password')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Retry connection' }).click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1);
+  const runtime = await connectToProject(page, () => page.getByRole('button', { name: 'Retry connection' }).click());
+  await expect(runtime.locator('.tab-bar .tab')).toHaveCount(1);
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(await confirmations.jsonValue()).toHaveLength(2);
 });

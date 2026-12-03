@@ -1,4 +1,5 @@
-import { test, expect, selectTheme, stubLocalFonts, readActiveTerminalText } from './helpers';
+import type { Page } from '@playwright/test';
+import { connectToProject, selectedProjectPage, test, expect, selectTheme, stubLocalFonts, readActiveTerminalText } from './helpers';
 import { CLAUDE_PROVIDER } from '../src/shared/agent-providers';
 import { IPC } from '../src/shared/ipc-channels';
 import { PROJECT_NOTICE_AUTO_DISMISS_MS } from '../src/renderer/project-notice';
@@ -8,7 +9,7 @@ import path from 'path';
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 
 // Helper: create a project and connect (opens a terminal tab)
-async function setupProject(page: any) {
+async function setupProject(page: Page) {
   const projectIndex = await page.locator('.sidebar-item').count();
   const projectName = ['shelf-test-a', 'shelf-test-b', 'shelf-test-c'][projectIndex];
   if (!projectName) throw new Error(`No test directory available for project ${projectIndex + 1}`);
@@ -27,38 +28,29 @@ async function setupProject(page: any) {
 
   const prompt = page.locator('.connect-prompt');
   await expect(prompt).toBeVisible({ timeout: 5_000 });
-  await prompt.click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 5_000 });
-  await page.waitForTimeout(1000);
+  return connectToProject(page);
 }
 
-// Helper: ensure active project is connected with at least 1 tab
-async function ensureConnected(page: any) {
-  if (await page.locator('.sidebar-item').count() === 0) {
-    await setupProject(page);
-    return;
-  }
-  const tabs = page.locator('.tab-bar .tab');
-  if (await tabs.count() > 0) return;
-
+// Resolve the selected project's existing Page, or connect through the usual prompt.
+async function ensureConnected(page: Page) {
+  if (await page.locator('.sidebar-item').count() === 0) return setupProject(page);
   const prompt = page.locator('.connect-prompt');
-  await expect(prompt).toBeVisible({ timeout: 5_000 });
-  await prompt.click();
-  await expect(tabs).toHaveCount(1, { timeout: 5_000 });
-  await page.waitForTimeout(1000);
+  if (await prompt.isVisible()) return connectToProject(page);
+
+  return selectedProjectPage(page);
 }
 
 // ── Search ──
 
 test('search bar opens with mod+F and closes with Escape', async ({ shelfApp: { page } }) => {
-  await setupProject(page);
+  const runtime = await setupProject(page);
 
-  await page.keyboard.press(`${modifier}+f`);
+  await runtime.keyboard.press(`${modifier}+f`);
   await expect(page.getByRole('button', { name: 'Open a project folder' })).toHaveCount(0);
-  const searchBar = page.locator('.search-bar');
+  const searchBar = runtime.locator('.search-bar');
   await expect(searchBar).toBeVisible({ timeout: 3_000 });
 
-  await page.keyboard.press('Escape');
+  await runtime.keyboard.press('Escape');
   await expect(searchBar).not.toBeVisible();
 });
 
@@ -149,7 +141,7 @@ test('General saves the default local path in the existing settings file', async
 
 test('General font pickers apply interface and monospace settings independently', async ({ shelfApp: { page } }) => {
   await stubLocalFonts(page, ['Courier']);
-  await ensureConnected(page);
+  const runtime = await ensureConnected(page);
   const openSettings = () => page.keyboard.press(`${modifier}+,`);
   await openSettings();
   const ui = page.getByLabel('Interface Font', { exact: true });
@@ -174,7 +166,7 @@ test('General font pickers apply interface and monospace settings independently'
   const stack = page.getByLabel('Monospace Font stack', { exact: true });
   await stack.fill('My Font, monospace');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect.poll(() => page.evaluate(() =>
+  await expect.poll(() => runtime.evaluate(() =>
     (window as any).__shelfTerminalCache__.values().next().value.term.options.fontFamily
   )).toBe('My Font, monospace');
   await openSettings();
@@ -304,10 +296,10 @@ test('project edit adds Agent startup rows with separate same-provider bindings 
   await item.click({ button: 'right' });
   await page.locator('.context-menu-item', { hasText: 'Disconnect' }).click();
   await expect(page.locator('.connect-prompt')).toBeVisible({ timeout: 5_000 });
-  await page.locator('.connect-prompt').click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(3, { timeout: 8_000 });
+  const runtime = await connectToProject(page);
+  await expect(runtime.locator('.tab-bar .tab')).toHaveCount(3, { timeout: 8_000 });
   for (const name of names) {
-    await expect(page.locator('.tab-bar .tab', { hasText: name })).toBeVisible();
+    await expect(runtime.locator('.tab-bar .tab', { hasText: name })).toBeVisible();
   }
   const reconnected = (await page.evaluate(() => window.shelfApi.project.getAll()))[0];
   expect(reconnected.defaultTabs).toEqual(saved.defaultTabs);
@@ -350,13 +342,13 @@ test('project edit: a web default tab is added, persists, and opens as a web tab
   await page.locator('.context-menu-item', { hasText: 'Disconnect' }).click();
   const prompt = page.locator('.connect-prompt');
   await expect(prompt).toBeVisible({ timeout: 5_000 });
-  await prompt.click();
+  const runtime = await connectToProject(page);
   // Two tabs now open on connect (terminal + the web default); the web one is
   // labelled "Web". Activating it shows the web tab's toolbar/address bar.
-  const webTab = page.locator('.tab-bar .tab', { hasText: 'Web' });
+  const webTab = runtime.locator('.tab-bar .tab', { hasText: 'Web' });
   await expect(webTab).toBeVisible({ timeout: 5_000 });
   await webTab.click();
-  await expect(page.locator('.web-tab-toolbar:visible')).toBeVisible({ timeout: 5_000 });
+  await expect(runtime.locator('.web-tab-toolbar:visible')).toBeVisible({ timeout: 5_000 });
 });
 
 test('Save to Default preserves Terminal, Web, and Agent runtime kinds', async ({ shelfApp: { page, userDataDir } }) => {
@@ -378,19 +370,19 @@ test('Save to Default preserves Terminal, Web, and Agent runtime kinds', async (
 
   await projectItem.click({ button: 'right' });
   await page.locator('.context-menu-item', { hasText: 'Disconnect' }).click();
-  await page.locator('.connect-prompt').click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(2, { timeout: 5_000 });
+  const runtime = await connectToProject(page);
+  await expect(runtime.locator('.tab-bar .tab')).toHaveCount(2, { timeout: 5_000 });
 
   const saveRuntimeTab = async (label: string) => {
-    await page.locator('.tab-bar .tab', { hasText: label }).click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Save to Default' }).click();
+    await runtime.locator('.tab-bar .tab', { hasText: label }).click({ button: 'right' });
+    await runtime.locator('.context-menu-item', { hasText: 'Save to Default' }).click();
   };
   await saveRuntimeTab('Base Terminal');
   await saveRuntimeTab('Portal');
 
-  await page.locator('.tab-add').click();
-  await page.locator('.context-menu-item', { hasText: 'Agent (Claude)' }).click();
-  await expect(page.locator('.tab-bar .tab', { hasText: 'Claude' })).toBeVisible({ timeout: 5_000 });
+  await runtime.locator('.tab-add').click();
+  await runtime.locator('.context-menu-item', { hasText: 'Agent (Claude)' }).click();
+  await expect(runtime.locator('.tab-bar .tab', { hasText: 'Claude' })).toBeVisible({ timeout: 5_000 });
   await saveRuntimeTab('Claude');
 
   const readDefaultTabs = () => {
@@ -405,20 +397,22 @@ test('Save to Default preserves Terminal, Web, and Agent runtime kinds', async (
     { name: 'Claude', kind: 'agent', provider: CLAUDE_PROVIDER, sessionId: expect.any(String) },
   ]);
 
-  await page.locator('.tab-bar .tab', { hasText: 'Claude' }).click({ button: 'right' });
-  const duplicateAction = page.locator('.context-menu-item', { hasText: 'Already saved as Claude' });
+  await runtime.locator('.tab-bar .tab', { hasText: 'Claude' }).click({ button: 'right' });
+  const duplicateAction = runtime.locator('.context-menu-item', { hasText: 'Already saved as Claude' });
   await expect(duplicateAction).toBeDisabled();
   await expect(duplicateAction).toHaveAttribute('title', 'Claude already starts this Agent View');
 });
 
 test('Quick Commands list only Terminal targets and visibly refuse the current Agent tab', async ({ shelfApp: { app, page } }) => {
-  await ensureConnected(page);
+  const runtime = await ensureConnected(page);
   const projectItem = page.locator('.sidebar-item').first();
   await projectItem.click({ button: 'right' });
   await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
   const panel = page.locator('.project-edit-panel');
 
   await panel.locator('.default-tab-add', { hasText: 'Add Agent' }).click();
+  await panel.locator('.default-tab-row', { has: panel.locator('.default-tab-kind-agent') })
+    .locator('.default-tab-name').fill('Startup Agent');
   await panel.locator('.default-tab-add', { hasText: 'Add Web' }).click();
   await panel.locator('.default-tab-add', { hasText: 'Add Command' }).click();
   const commandRow = panel.locator('.quick-command-row');
@@ -431,9 +425,9 @@ test('Quick Commands list only Terminal targets and visibly refuse the current A
   await panel.locator('.project-edit-footer .conn-btn-next').click();
   await expect(panel).not.toBeVisible({ timeout: 3_000 });
 
-  await page.locator('.tab-add').click();
-  await page.locator('.context-menu-item', { hasText: 'Agent (Claude)' }).click();
-  await expect(page.locator('.agent-view:visible')).toBeVisible({ timeout: 5_000 });
+  await runtime.locator('.tab-add').click();
+  await runtime.locator('.context-menu-item', { hasText: 'Agent (Claude)' }).click();
+  await expect(runtime.locator('.agent-view:visible')).toBeVisible({ timeout: 5_000 });
 
   await app.evaluate(({ ipcMain }, channel) => {
     (globalThis as any).__quickCommandPtyInputs = 0;
@@ -442,34 +436,34 @@ test('Quick Commands list only Terminal targets and visibly refuse the current A
     });
   }, IPC.PTY_INPUT);
 
-  await page.keyboard.press(`${modifier}+p`);
-  const picker = page.locator('.command-picker');
+  await runtime.keyboard.press(`${modifier}+p`);
+  const picker = runtime.locator('.command-picker');
   await expect(picker).toBeVisible({ timeout: 3_000 });
   const now = new Date();
-  await page.clock.install({ time: now });
-  await page.clock.pauseAt(new Date(now.getTime() + 1000));
+  await runtime.clock.install({ time: now });
+  await runtime.clock.pauseAt(new Date(now.getTime() + 1000));
   await picker.locator('.command-picker-item', { hasText: 'Run checks' }).click();
   await expect(picker).not.toBeVisible();
-  const banner = page.locator('.project-notice-banner');
+  const banner = runtime.locator('.project-notice-banner');
   await expect(banner).toHaveText(
     /Current tab "Claude" is an Agent tab, not a Terminal\./,
   );
   const elapsedBeforeHover = 2000;
-  await page.clock.fastForward(elapsedBeforeHover);
+  await runtime.clock.fastForward(elapsedBeforeHover);
   await banner.hover();
-  await page.clock.fastForward(PROJECT_NOTICE_AUTO_DISMISS_MS);
+  await runtime.clock.fastForward(PROJECT_NOTICE_AUTO_DISMISS_MS);
   await expect(banner).toBeVisible();
   await expect(banner).toHaveAttribute('data-severity', 'warning');
   const dismiss = banner.getByRole('button', { name: 'Dismiss notice' });
   await dismiss.focus();
-  await page.mouse.move(0, 0);
-  await page.clock.fastForward(PROJECT_NOTICE_AUTO_DISMISS_MS);
+  await runtime.mouse.move(0, 0);
+  await runtime.clock.fastForward(PROJECT_NOTICE_AUTO_DISMISS_MS);
   await expect(dismiss).toBeFocused();
   await dismiss.blur();
   const remainingAfterBlur = PROJECT_NOTICE_AUTO_DISMISS_MS - elapsedBeforeHover;
-  await page.clock.fastForward(remainingAfterBlur - 1);
+  await runtime.clock.fastForward(remainingAfterBlur - 1);
   await expect(banner).toBeVisible();
-  await page.clock.fastForward(1);
+  await runtime.clock.fastForward(1);
   await expect(banner).toHaveCount(0);
   const ptyInputs = await app.evaluate(() => (globalThis as any).__quickCommandPtyInputs);
   expect(ptyInputs).toBe(0);
@@ -495,41 +489,41 @@ test('sidebar collapse and expand', async ({ shelfApp: { page } }) => {
 // ── Tab Management ──
 
 test('tab rename via double click', async ({ shelfApp: { page } }) => {
-  await ensureConnected(page);
+  const runtime = await ensureConnected(page);
 
-  const tab = page.locator('.tab-bar .tab').first();
+  const tab = runtime.locator('.tab-bar .tab').first();
   await tab.dblclick();
 
-  const input = page.locator('.tab-rename-input');
+  const input = runtime.locator('.tab-rename-input');
   await expect(input).toBeVisible({ timeout: 3_000 });
 
   await input.fill('My Custom Tab');
   await input.press('Enter');
 
-  await expect(page.locator('.tab-label').first()).toContainText('My Custom Tab');
+  await expect(runtime.locator('.tab-label').first()).toContainText('My Custom Tab');
 });
 
 for (const entry of ['button', 'context menu'] as const) {
   test(`close tab via ${entry} removes the selected tab`, async ({ shelfApp: { page } }) => {
-    await ensureConnected(page);
+    const runtime = await ensureConnected(page);
 
-    const tabs = page.locator('.tab-bar .tab');
+    const tabs = runtime.locator('.tab-bar .tab');
     const countBefore = await tabs.count();
-    await page.keyboard.press(`${modifier}+t`);
+    await runtime.keyboard.press(`${modifier}+t`);
     await expect(tabs).toHaveCount(countBefore + 1, { timeout: 5_000 });
 
     await tabs.last().dblclick();
-    const input = page.locator('.tab-rename-input');
+    const input = runtime.locator('.tab-rename-input');
     await input.fill('Tab to close');
     await input.press('Enter');
-    const target = tabs.filter({ has: page.getByText('Tab to close', { exact: true }) });
+    const target = tabs.filter({ has: runtime.getByText('Tab to close', { exact: true }) });
     await expect(target).toBeVisible();
 
     if (entry === 'button') {
       await target.locator('.tab-close').click();
     } else {
       await target.click({ button: 'right' });
-      await page.getByRole('button', { name: 'Close', exact: true }).click();
+      await runtime.getByRole('button', { name: 'Close', exact: true }).click();
     }
     await expect(target).toHaveCount(0);
     await expect(tabs).toHaveCount(countBefore);
@@ -539,9 +533,9 @@ for (const entry of ['button', 'context menu'] as const) {
 // ── Project Disconnect / Reconnect ──
 
 test('disconnect removes tabs, reconnect restores', async ({ shelfApp: { page } }) => {
-  await ensureConnected(page);
+  const runtime = await ensureConnected(page);
 
-  const tabs = page.locator('.tab-bar .tab');
+  const tabs = runtime.locator('.tab-bar .tab');
   await expect(tabs.first()).toBeVisible({ timeout: 3_000 });
 
   // Disconnect via context menu
@@ -554,8 +548,8 @@ test('disconnect removes tabs, reconnect restores', async ({ shelfApp: { page } 
   await expect(prompt).toBeVisible({ timeout: 5_000 });
 
   // Reconnect
-  await prompt.click();
-  await expect(tabs).toHaveCount(1, { timeout: 5_000 });
+  const reconnected = await connectToProject(page);
+  await expect(reconnected.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 5_000 });
 });
 
 // ── Project Switch ──
@@ -571,45 +565,38 @@ test('switching between projects preserves terminal', async ({ shelfApp: { page 
 
   // Ensure both projects are connected
   await items.nth(0).click();
-  await ensureConnected(page);
+  const first = await ensureConnected(page);
   await items.nth(1).click();
-  await ensureConnected(page);
+  const second = await ensureConnected(page);
 
-  let visibleTerminal = page.locator('.terminal-container:visible');
-  await expect(visibleTerminal).toBeVisible({ timeout: 5_000 });
-
+  await expect(second.locator('.terminal-container:visible')).toBeVisible();
   await items.nth(0).click();
-  visibleTerminal = page.locator('.terminal-container:visible');
-  await expect(visibleTerminal).toBeVisible({ timeout: 5_000 });
-
+  await expect(first.locator('.terminal-container:visible')).toBeVisible();
   await items.nth(1).click();
-  visibleTerminal = page.locator('.terminal-container:visible');
-  await expect(visibleTerminal).toBeVisible({ timeout: 5_000 });
-
-  const text = await readActiveTerminalText(page);
-  expect(text.length).toBeGreaterThan(0);
+  await expect(second.locator('.terminal-container:visible')).toBeVisible();
+  expect((await readActiveTerminalText(second)).length).toBeGreaterThan(0);
 });
 
 test('switching tabs within a project shows correct terminal', async ({ shelfApp: { page } }) => {
-  await ensureConnected(page);
+  const runtime = await ensureConnected(page);
 
-  const tabs = page.locator('.tab-bar .tab');
+  const tabs = runtime.locator('.tab-bar .tab');
   if (await tabs.count() < 2) {
-    await page.keyboard.press(`${modifier}+t`);
+    await runtime.keyboard.press(`${modifier}+t`);
     await expect(tabs).toHaveCount(2, { timeout: 5_000 });
-    await page.waitForTimeout(1000);
+    await runtime.waitForTimeout(1000);
   }
 
   await tabs.nth(0).click();
-  let visibleTerminal = page.locator('.terminal-container:visible');
+  let visibleTerminal = runtime.locator('.terminal-container:visible');
   await expect(visibleTerminal).toBeVisible({ timeout: 3_000 });
 
   await tabs.nth(1).click();
-  visibleTerminal = page.locator('.terminal-container:visible');
+  visibleTerminal = runtime.locator('.terminal-container:visible');
   await expect(visibleTerminal).toBeVisible({ timeout: 3_000 });
 
   await tabs.nth(0).click();
-  visibleTerminal = page.locator('.terminal-container:visible');
+  visibleTerminal = runtime.locator('.terminal-container:visible');
   await expect(visibleTerminal).toBeVisible({ timeout: 3_000 });
 });
 
@@ -646,17 +633,17 @@ test('terminal content preserved after project switch', async ({ shelfApp: { pag
 
   // Select project 1, connect, run a command
   await items.nth(0).click();
-  await ensureConnected(page);
+  const first = await ensureConnected(page);
   await page.waitForTimeout(500);
 
   // Type a command to produce identifiable output
-  let terminal = page.locator('.terminal-container:visible');
+  let terminal = first.locator('.terminal-container:visible');
   await terminal.locator('.xterm-helper-textarea').focus();
-  await page.keyboard.type('echo SHELF_TEST_P1\n');
+  await first.keyboard.type('echo SHELF_TEST_P1\n');
   await page.waitForTimeout(1000);
 
   // Verify output exists (xterm buffer, not DOM — WebGL renderer paints to canvas)
-  expect(await readActiveTerminalText(page)).toContain('SHELF_TEST_P1');
+  expect(await readActiveTerminalText(first)).toContain('SHELF_TEST_P1');
 
   // Select project 2, connect
   await items.nth(1).click();
@@ -668,9 +655,9 @@ test('terminal content preserved after project switch', async ({ shelfApp: { pag
   await page.waitForTimeout(500);
 
   // Verify terminal is visible and content is preserved
-  terminal = page.locator('.terminal-container:visible');
+  terminal = first.locator('.terminal-container:visible');
   await expect(terminal).toBeVisible({ timeout: 5_000 });
-  expect(await readActiveTerminalText(page)).toContain('SHELF_TEST_P1');
+  expect(await readActiveTerminalText(first)).toContain('SHELF_TEST_P1');
 });
 
 // ── Project Reorder ──
@@ -684,20 +671,20 @@ test('terminal content preserved after project reorder', async ({ shelfApp: { pa
 
   // Connect project 1 and produce identifiable output
   await items.nth(0).click();
-  await ensureConnected(page);
+  const first = await ensureConnected(page);
   await page.waitForTimeout(500);
-  let terminal = page.locator('.terminal-container:visible');
+  let terminal = first.locator('.terminal-container:visible');
   await terminal.locator('.xterm-helper-textarea').focus();
-  await page.keyboard.type('echo REORDER_P1\n');
+  await first.keyboard.type('echo REORDER_P1\n');
   await page.waitForTimeout(1000);
 
   // Connect project 2 and produce identifiable output
   await items.nth(1).click();
-  await ensureConnected(page);
+  const second = await ensureConnected(page);
   await page.waitForTimeout(500);
-  terminal = page.locator('.terminal-container:visible');
+  terminal = second.locator('.terminal-container:visible');
   await terminal.locator('.xterm-helper-textarea').focus();
-  await page.keyboard.type('echo REORDER_P2\n');
+  await second.keyboard.type('echo REORDER_P2\n');
   await page.waitForTimeout(1000);
 
   // Reorder: dispatch drag events to swap project 0 and 1
@@ -722,16 +709,16 @@ test('terminal content preserved after project reorder', async ({ shelfApp: { pa
   await page.waitForTimeout(500);
 
   // Check active project terminal is still visible and has content
-  terminal = page.locator('.terminal-container:visible');
+  terminal = second.locator('.terminal-container:visible');
   await expect(terminal).toBeVisible({ timeout: 5_000 });
-  expect((await readActiveTerminalText(page)).length).toBeGreaterThan(0);
+  expect((await readActiveTerminalText(second)).length).toBeGreaterThan(0);
 
   // Switch to the other project and verify its terminal too
   await items.nth(0).click();
   await page.waitForTimeout(500);
-  terminal = page.locator('.terminal-container:visible');
+  terminal = first.locator('.terminal-container:visible');
   await expect(terminal).toBeVisible({ timeout: 5_000 });
-  expect((await readActiveTerminalText(page)).length).toBeGreaterThan(0);
+  expect((await readActiveTerminalText(first)).length).toBeGreaterThan(0);
 });
 
 // ── Dev Tools ──
@@ -798,29 +785,29 @@ test('dev tools accordion expands and collapses', async ({ shelfApp: { page } })
 // ── Command Picker ──
 
 test('mod+P toggles command picker', async ({ shelfApp: { page } }) => {
-  await ensureConnected(page);
+  const runtime = await ensureConnected(page);
 
-  const picker = page.locator('.command-picker-overlay');
+  const picker = runtime.locator('.command-picker-overlay');
   await expect(picker).not.toBeVisible();
 
-  await page.keyboard.press(`${modifier}+p`);
+  await runtime.keyboard.press(`${modifier}+p`);
   await expect(picker).toBeVisible({ timeout: 3_000 });
 
-  await page.keyboard.press('Escape');
+  await runtime.keyboard.press('Escape');
   await expect(picker).not.toBeVisible();
 
-  await page.keyboard.press(`${modifier}+p`);
+  await runtime.keyboard.press(`${modifier}+p`);
   const filter = picker.locator('input');
   await filter.fill('draft filter');
   const bounds = (await filter.boundingBox())!;
-  await page.mouse.move(bounds.x + 20, bounds.y + bounds.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(2, 2, { steps: 5 });
-  await page.mouse.up();
+  await runtime.mouse.move(bounds.x + 20, bounds.y + bounds.height / 2);
+  await runtime.mouse.down();
+  await runtime.mouse.move(2, 2, { steps: 5 });
+  await runtime.mouse.up();
   await expect(filter).toHaveValue('draft filter');
-  await page.mouse.click(2, 2);
+  await runtime.mouse.click(2, 2);
   await expect(picker).toBeHidden();
-  await expect(page.locator('.xterm-helper-textarea').first()).toBeFocused();
+  await expect(runtime.locator('.xterm-helper-textarea').first()).toBeFocused();
 });
 
 // ── New Project via Keyboard ──
@@ -845,30 +832,30 @@ test('empty workspace action and mod+O open the folder picker', async ({ shelfAp
 // ── Split View ──
 
 test('mod+shift+backslash toggles split view', async ({ shelfApp: { page } }) => {
-  await ensureConnected(page);
+  const runtime = await ensureConnected(page);
 
-  const tabs = page.locator('.tab-bar .tab');
+  const tabs = runtime.locator('.tab-bar .tab');
   const before = await tabs.count();
 
   // Open split — adds a new tab
-  await page.keyboard.press(`${modifier}+Shift+\\`);
+  await runtime.keyboard.press(`${modifier}+Shift+\\`);
   await expect(tabs).toHaveCount(before + 1, { timeout: 5_000 });
 
   // Close split — removes the split tab
-  await page.keyboard.press(`${modifier}+Shift+\\`);
+  await runtime.keyboard.press(`${modifier}+Shift+\\`);
   await expect(tabs).toHaveCount(before, { timeout: 5_000 });
 });
 
 // ── Tab Switch via Keyboard ──
 
 test('mod+Shift+brackets switches tabs', async ({ shelfApp: { page } }) => {
-  await ensureConnected(page);
+  const runtime = await ensureConnected(page);
 
-  const tabs = page.locator('.tab-bar .tab');
+  const tabs = runtime.locator('.tab-bar .tab');
   if (await tabs.count() < 2) {
-    await page.keyboard.press(`${modifier}+t`);
+    await runtime.keyboard.press(`${modifier}+t`);
     await expect(tabs).toHaveCount(2, { timeout: 5_000 });
-    await page.waitForTimeout(500);
+    await runtime.waitForTimeout(500);
   }
 
   // Activate first tab
@@ -876,11 +863,11 @@ test('mod+Shift+brackets switches tabs', async ({ shelfApp: { page } }) => {
   await expect(tabs.nth(0)).toHaveClass(/active/, { timeout: 3_000 });
 
   // mod+Shift+] → next tab
-  await page.keyboard.press(`${modifier}+Shift+]`);
+  await runtime.keyboard.press(`${modifier}+Shift+]`);
   await expect(tabs.nth(1)).toHaveClass(/active/, { timeout: 3_000 });
 
   // mod+Shift+[ → prev tab
-  await page.keyboard.press(`${modifier}+Shift+[`);
+  await runtime.keyboard.press(`${modifier}+Shift+[`);
   await expect(tabs.nth(0)).toHaveClass(/active/, { timeout: 3_000 });
 });
 

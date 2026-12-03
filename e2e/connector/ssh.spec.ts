@@ -1,54 +1,52 @@
 import { test, expect } from './ssh-helpers';
-import { readActiveTerminalText } from '../helpers';
+import { connectToProject, selectedProjectPage, readActiveTerminalText } from '../helpers';
 
 test.setTimeout(60_000);
 
 test('SSH password auth establishes ControlMaster and runs commands', async ({ shelfApp: { page } }) => {
   // Connect to the pre-seeded SSH project
-  const prompt = page.locator('.connect-prompt');
-  if (await prompt.isVisible({ timeout: 3_000 }).catch(() => false)) {
-    await prompt.click();
-  }
+  const runtime = await connectToProject(page);
 
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 15_000 });
+  await expect(runtime.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 15_000 });
   await page.waitForTimeout(3000);
 
   // Type a command and verify output (xterm buffer, not DOM — WebGL renderer)
-  await page.keyboard.type('echo __SSH_E2E_TEST__\n');
+  await runtime.keyboard.type('echo __SSH_E2E_TEST__\n');
   await expect.poll(
-    async () => await readActiveTerminalText(page),
+    async () => await readActiveTerminalText(runtime),
     { timeout: 10_000 },
   ).toContain('__SSH_E2E_TEST__');
 
   const url = 'https://ssh.example.com/oauth?state=exact-ssh-state';
-  await page.keyboard.type(`"$BROWSER" '${url}'\n`);
+  await runtime.keyboard.type(`"$BROWSER" '${url}'\n`);
   const popup = page.locator('.external-url-intent-overlay');
   await expect(popup).toBeVisible({ timeout: 10_000 });
   await expect(popup.locator('.external-url-intent-url')).toHaveText(url);
   await expect(popup.locator('.external-url-intent-source')).toContainText('Requested by:');
   await page.keyboard.press('Escape');
   await expect(popup).not.toBeVisible();
-  await expect.poll(async () => readActiveTerminalText(page)).not.toContain('6973;external-url;1;');
+  await expect.poll(async () => readActiveTerminalText(runtime)).not.toContain('6973;external-url;1;');
 });
 
 test('SSH ControlMaster multiplexes second session without re-auth', async ({ shelfApp: { page } }) => {
+  const runtime = await selectedProjectPage(page);
   // First tab should already be connected from previous test
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 5_000 });
+  await expect(runtime.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 5_000 });
 
   // Open second tab — should not prompt for password (ControlMaster reuse)
   const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
-  await page.keyboard.press(`${modifier}+t`);
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(2, { timeout: 5_000 });
+  await runtime.keyboard.press(`${modifier}+t`);
+  await expect(runtime.locator('.tab-bar .tab')).toHaveCount(2, { timeout: 5_000 });
 
-  await page.locator('.tab-bar .tab').nth(1).click();
-  await page.waitForTimeout(3000);
+  await runtime.locator('.tab-bar .tab').nth(1).click();
+  await runtime.waitForTimeout(3000);
 
-  await page.locator('.terminal-container:visible .xterm-screen').click({ force: true });
-  await page.waitForTimeout(500);
+  await runtime.locator('.terminal-container:visible .xterm-screen').click({ force: true });
+  await runtime.waitForTimeout(500);
 
-  await page.keyboard.type('echo __SSH_TAB2__\n');
+  await runtime.keyboard.type('echo __SSH_TAB2__\n');
   await expect.poll(
-    async () => await readActiveTerminalText(page),
+    async () => await readActiveTerminalText(runtime),
     { timeout: 10_000 },
   ).toContain('__SSH_TAB2__');
 });

@@ -1,4 +1,4 @@
-import { test, expect, openAgentTab, sendAgentPrompt } from './helpers';
+import { connectToProject, test, expect, openAgentTab, sendAgentPrompt } from './helpers';
 import type { Page } from '@playwright/test';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -25,14 +25,12 @@ async function setupProject(page: Page) {
 
   const prompt = page.locator('.connect-prompt');
   await expect(prompt).toBeVisible({ timeout: 5_000 });
-  await prompt.click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 5_000 });
-  await page.waitForTimeout(500);
+  return connectToProject(page);
 }
 
 test.describe('app-tool bridge via fake provider', () => {
-  test('agent board separates the UI while MCP reads both record origins and legacy IDs', async ({ shelfApp: { page, userDataDir } }) => {
-    await setupProject(page);
+  test('agent board separates the UI while MCP reads both record origins and legacy IDs', async ({ shelfApp: { page: shell, userDataDir } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
 
     const owner = await page.evaluate(async () => (await window.shelfApi.project.getAll())[0].id);
@@ -56,10 +54,10 @@ test.describe('app-tool bridge via fake provider', () => {
     await sendAgentPrompt(page, 'apptool:board.post:{"category":"feedback","title":"Shared observation","body":"Revisit the shared flow.","scope":"app"}');
     await expect(page.locator('.agent-messages').getByText(/apptool board\.post \{"ok":true/)).toHaveCount(2);
 
-    await page.locator('.right-tab-btn', { hasText: 'Notes' }).click();
-    await expect(page.locator('.notes-list-title')).toHaveText(['User note', 'Legacy user note']);
-    await page.getByRole('button', { name: 'Agent Board' }).click();
-    const board = page.getByRole('region', { name: 'Agent message board' });
+    await shell.locator('.right-tab-btn', { hasText: 'Notes' }).click();
+    await expect(shell.locator('.notes-list-title')).toHaveText(['User note', 'Legacy user note']);
+    await shell.getByRole('button', { name: 'Agent Board' }).click();
+    const board = shell.getByRole('region', { name: 'Agent message board' });
     const projectEntry = board.getByRole('button', { name: /Project observation/ });
     await expect(projectEntry).toBeVisible();
     await expect(board.getByRole('button', { name: /user note/i })).toHaveCount(0);
@@ -74,8 +72,8 @@ test.describe('app-tool bridge via fake provider', () => {
     await expect(board.getByText('Reorder the local check.')).toBeVisible();
   });
 
-  test('app_skill.list round-trips agent-server → main → skills-store → reply', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('app_skill.list round-trips agent-server → main → skills-store → reply', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
 
     await sendAgentPrompt(page, 'apptool:app_skill.list');
@@ -89,8 +87,8 @@ test.describe('app-tool bridge via fake provider', () => {
     await expect(reply).toContainText('"skills":');
   });
 
-  test('unknown op comes back as ok:false (handler never throws)', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('unknown op comes back as ok:false (handler never throws)', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
 
     await sendAgentPrompt(page, 'apptool:app_skill.frobnicate');
@@ -108,8 +106,8 @@ test.describe('app-tool bridge via fake provider', () => {
  * in that tab's agent view. See .agent/features/skill-reload-feedback.md (Phase 1).
  */
 test.describe('skill reload feedback via fake provider', () => {
-  test('a skill change surfaces a "Skills reloaded" line in the live agent view', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('a skill change surfaces a "Skills reloaded" line in the live agent view', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
 
     // Run a execution so the session is "live" (the fake captures its send) — a no-op
@@ -119,7 +117,7 @@ test.describe('skill reload feedback via fake provider', () => {
 
     // Change a skill via the Skills panel → onSkillsChanged → reload_skills →
     // fake.reloadSkills(reloaded:true) → skills_reloaded → a system line here.
-    await page.locator('.right-tab-btn', { hasText: 'Skills' }).click();
+    await shell.locator('.right-tab-btn', { hasText: 'Skills' }).click();
     await expect(page.locator('.skills-view')).toBeVisible();
     await page.locator('.skills-view .notes-new-btn').click();
 
@@ -127,27 +125,27 @@ test.describe('skill reload feedback via fake provider', () => {
       .toBeVisible({ timeout: 8_000 });
   });
 
-  test('a failed reload surfaces an error line (fail-loud)', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('a failed reload surfaces an error line (fail-loud)', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
 
     // Run a execution that arms the next reload to fail (also makes the session live).
     await sendAgentPrompt(page, 'reloadfail');
     await expect(page.locator('.agent-messages')).toContainText('reload armed to fail', { timeout: 8_000 });
 
-    await page.locator('.right-tab-btn', { hasText: 'Skills' }).click();
+    await shell.locator('.right-tab-btn', { hasText: 'Skills' }).click();
     await page.locator('.skills-view .notes-new-btn').click();
 
     await expect(page.locator('.agent-msg-error', { hasText: 'Skills reload failed' }))
       .toBeVisible({ timeout: 8_000 });
   });
 
-  test('a reload with no live session emits no line', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('a reload with no live session emits no line', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
 
     // No execution was ever run → reloadSkills is a no-op (reloaded:false) → no line.
-    await page.locator('.right-tab-btn', { hasText: 'Skills' }).click();
+    await shell.locator('.right-tab-btn', { hasText: 'Skills' }).click();
     await page.locator('.skills-view .notes-new-btn').click();
     await page.waitForTimeout(1_500);
 
@@ -158,12 +156,12 @@ test.describe('skill reload feedback via fake provider', () => {
   // A skill is created BEFORE the session goes live (so create's own reload is a
   // no-op and cannot confound the assertion); the ONLY reload line can then come
   // from the toggle under test. See context/skills#11.
-  test('DISABLING a skill hot-reloads the live session (full pipeline)', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('DISABLING a skill hot-reloads the live session (full pipeline)', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
 
     // Create a skill first — no live session yet, so this emits no reload line.
-    await page.locator('.right-tab-btn', { hasText: 'Skills' }).click();
+    await shell.locator('.right-tab-btn', { hasText: 'Skills' }).click();
     await page.locator('.skills-view .notes-new-btn').click();
     await page.locator('.skills-view .notes-back').click();
     await expect(page.locator('.skills-list-name')).toHaveText('my-skill');
@@ -178,11 +176,11 @@ test.describe('skill reload feedback via fake provider', () => {
       .toHaveCount(1, { timeout: 8_000 });
   });
 
-  test('LOCKING a skill does NOT reload the live session (badge-only)', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('LOCKING a skill does NOT reload the live session (badge-only)', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
 
-    await page.locator('.right-tab-btn', { hasText: 'Skills' }).click();
+    await shell.locator('.right-tab-btn', { hasText: 'Skills' }).click();
     await page.locator('.skills-view .notes-new-btn').click();
     await page.locator('.skills-view .notes-back').click();
     await expect(page.locator('.skills-list-name')).toHaveText('my-skill');

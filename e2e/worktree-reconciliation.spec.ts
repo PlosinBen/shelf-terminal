@@ -1,4 +1,4 @@
-import { openAgentTab, selectTheme, sendAgentPrompt } from './helpers';
+import { projectPage, openAgentTab, selectTheme, sendAgentPrompt } from './helpers';
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { launchElectron } from './launch-electron';
 import { execFileSync } from 'node:child_process';
@@ -75,8 +75,9 @@ test.describe('worktree reconciliation', () => {
     const gitBefore = git(base, 'worktree', 'list', '--porcelain');
     await rows().first().click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: /^Connect$/ }).click();
-    await openAgentTab(page);
-    await sendAgentPrompt(page, 'hello');
+    const runtime = await projectPage(page, registeredChild.id);
+    await openAgentTab(runtime);
+    await sendAgentPrompt(runtime, 'hello');
     const historyCount = () => page.evaluate(async () => {
       const db = await new Promise<IDBDatabase>((resolve, reject) => {
         const request = indexedDB.open('shelf-agent-history');

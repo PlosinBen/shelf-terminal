@@ -1,4 +1,5 @@
 import { test as base, type ElectronApplication, type Page, expect } from '@playwright/test';
+import { connectToProject } from './helpers';
 import { launchElectron } from './launch-electron';
 import path from 'path';
 import fs from 'fs';
@@ -64,11 +65,9 @@ const test = base.extend<{}, { shelfApp: { app: ElectronApplication; page: Page 
 });
 
 test.describe('web quick-links (web-tab#10)', () => {
-  test('the + menu shows only the active project grants and opens a tab at the origin', async ({ shelfApp: { page } }) => {
+  test('the + menu shows only the active project grants and opens a tab at the origin', async ({ shelfApp: { page: shell } }) => {
     // Connect to the pre-seeded project.
-    const prompt = page.locator('.connect-prompt');
-    await expect(prompt).toBeVisible({ timeout: 5_000 });
-    await prompt.click();
+    const page = await connectToProject(shell);
     await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 5_000 });
 
     await page.locator('.tab-add').click();

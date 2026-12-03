@@ -149,9 +149,7 @@ export async function stubLocalFonts(page: Page, families: string[] = []) {
 export async function openAgentTab(page: Page): Promise<void> {
   const tabs = page.locator('.tab-bar .tab');
   const initialCount = await tabs.count();
-  const addBtn = page.locator('.tab-add');
-  await addBtn.click({ button: 'right' });
-  await page.locator('.context-menu-item', { hasText: 'Agent (Claude)' }).click();
+  await chooseAgentTab(page);
   // View allocation is asynchronous. A previous Agent can still be visible
   // until the new tab commits, so visibility alone does not identify this open.
   // See testing#3.
@@ -160,6 +158,23 @@ export async function openAgentTab(page: Page): Promise<void> {
   // any future fixture-scope changes; harmless under per-test fixture.
   await expect(page.locator('.agent-view:visible')).toBeVisible({ timeout: 5_000 });
   await expect(page.locator('.agent-textarea:visible')).toBeVisible();
+}
+
+async function chooseAgentTab(page: Page) {
+  await page.locator('.tab-add').click({ button: 'right' });
+  await page.locator('.context-menu-item', { hasText: 'Agent (Claude)' }).click();
+}
+
+/** The + menu can open the first Agent without launching the default tabs. */
+export async function openAgentFromProject(shell: Page): Promise<Page> {
+  if (await shell.locator('.connect-prompt').isVisible()) {
+    const runtime = await connectToProject(shell, () => chooseAgentTab(shell));
+    await expect(runtime.locator('.agent-textarea:visible')).toBeVisible();
+    return runtime;
+  }
+  const runtime = await selectedProjectPage(shell);
+  await openAgentTab(runtime);
+  return runtime;
 }
 
 /**
@@ -213,10 +228,39 @@ export async function stubNativeConfirmation(app: ElectronApplication, accept: b
 }
 
 /** Resolve the native project renderer created by the shell's Connect entry. */
-export async function connectToProject(shell: Page): Promise<Page> {
-  const created = shell.context().waitForEvent('page', { predicate: page => page !== shell });
-  await shell.locator('.connect-prompt').click();
-  const project = await created;
+export async function connectToProject(shell: Page, connect = () => shell.locator('.connect-prompt').click()): Promise<Page> {
+  const [project] = await Promise.all([
+    shell.context().waitForEvent('page', { predicate: page => page !== shell }),
+    connect(),
+  ]);
+  await project.waitForURL(url => url.searchParams.has('projectWindow'));
   await expect(project.locator('.tab-bar .tab').first()).toBeVisible();
   return project;
+}
+
+/** Look up the exact project target for main-to-renderer test events. */
+export async function projectContents(app: ElectronApplication, project: Page) {
+  await project.waitForURL(url => url.searchParams.has('projectWindow'));
+  return app.evaluateHandle(({ webContents }, url) => {
+    const contents = webContents.getAllWebContents().find(candidate => candidate.getURL() === url);
+    if (!contents) throw new Error('Project renderer WebContents is unavailable');
+    return contents;
+  }, project.url());
+}
+
+export async function projectPage(shell: Page, projectId: string): Promise<Page> {
+  const matches = (page: Page) => !page.isClosed()
+    && new URL(page.url()).searchParams.get('projectWindow') === projectId;
+  let target: Page | undefined;
+  await expect.poll(() => {
+    target = shell.context().pages().find(matches);
+    return !!target;
+  }).toBe(true);
+  return target!;
+}
+
+export async function selectedProjectPage(shell: Page): Promise<Page> {
+  const projectId = await shell.locator('.sidebar-item.active').getAttribute('data-project-id');
+  if (!projectId) throw new Error('Expected a selected project in the Shelf window');
+  return projectPage(shell, projectId);
 }

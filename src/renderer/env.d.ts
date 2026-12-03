@@ -13,6 +13,13 @@ interface ImportMeta {
 
 interface ShelfApi {
   projectWindow: {
+    modal: (visible: boolean) => void;
+    edit: () => void;
+    onEdit: (callback: (id: string) => void) => () => void;
+    stageChat: (id: string, draft: import('../shared/project-windows').ProjectWindowChatStage) => Promise<void>;
+    openTab: (id: string, tab: import('../shared/project-windows').ProjectWindowTabRequest) => Promise<void>;
+    reportWorktreeError: (id: string, tabId: string, text: string) => Promise<void>;
+    onStageChat: (callback: (draft: import('../shared/project-windows').ProjectWindowChatStage) => void) => () => void;
     list: () => Promise<import('../shared/project-windows').ProjectWindowState[]>;
     onConfigChanged: (callback: () => void) => () => void;
     onVisibility: (callback: (visible: boolean) => void) => () => void;

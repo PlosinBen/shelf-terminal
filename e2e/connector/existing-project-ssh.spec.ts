@@ -1,6 +1,6 @@
 import { test, expect } from './ssh-helpers';
 import { SSH_TEST } from './ssh-config';
-import { readActiveTerminalText } from '../helpers';
+import { connectToProject, readActiveTerminalText } from '../helpers';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -47,12 +47,12 @@ test('confirms a changed host key, corrects a saved SSH password and opens a wor
   await expect(page.getByRole('alert')).toHaveText('SSH authentication failed', { timeout: 10_000 });
   await expect(password).toHaveValue('');
   await password.fill(SSH_TEST.password);
-  await page.getByRole('button', { name: 'Retry connection' }).click();
+  const runtime = await connectToProject(page, () => page.getByRole('button', { name: 'Retry connection' }).click());
 
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1);
-  await expect.poll(() => readActiveTerminalText(page)).toMatch(/[$#]\s*$/);
-  await page.keyboard.type('printf "__SSH_RETRY_%s__\\n" OK\n');
-  await expect.poll(() => readActiveTerminalText(page)).toContain('__SSH_RETRY_OK__');
+  await expect(runtime.locator('.tab-bar .tab')).toHaveCount(1);
+  await expect.poll(() => readActiveTerminalText(runtime)).toMatch(/[$#]\s*$/);
+  await runtime.keyboard.type('printf "__SSH_RETRY_%s__\\n" OK\n');
+  await expect.poll(() => readActiveTerminalText(runtime)).toContain('__SSH_RETRY_OK__');
   expect(await confirmations.jsonValue()).toHaveLength(2);
 });

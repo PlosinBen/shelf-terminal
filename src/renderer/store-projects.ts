@@ -1,4 +1,4 @@
-import type { ProjectWindowState } from '@shared/project-windows';
+import type { ProjectWindowState, ProjectWindowTab } from '@shared/project-windows';
 import { projectWindowId } from './project-window-role';
 import { isWorktreeUnavailable, worktreeLabel, WorktreeAvailability } from '@shared/worktree';
 import type {
@@ -32,6 +32,8 @@ export interface Tab {
   url?: string;
   documentPartition?: string;
   labelPinned?: boolean;
+  activity?: ProjectWindowTab['activity'];
+  health?: ConnectionHealth;
 }
 
 export interface ProjectRuntimeState {
@@ -72,6 +74,7 @@ let activeProjectId: ProjectId | null = null;
 let hideDisconnected = false;
 let editingProjectId: ProjectId | null = null;
 let connectionHealth: Record<string, ConnectionHealth> = {};
+let projectAgentActivity: ReadonlyMap<string, ProjectWindowTab['activity']> = new Map();
 let projectNotice: ProjectNotice | null = null;
 let projectNoticeCounter = 0;
 let syncTimer: ReturnType<typeof setTimeout> | null = null;
@@ -90,7 +93,11 @@ function rebuildProjectViews() {
 
 function projectedRuntime(projectId: ProjectId): Partial<ProjectRuntimeState> {
   const remote = projectWindows.get(projectId)?.runtime;
-  return remote ? { ...remote, tabs: remote.tabs.map(tab => ({ ...tab, muted: false })) } : {};
+  return remote ? {
+    activeTabIndex: remote.activeTabIndex,
+    splitTabId: remote.splitTabId,
+    tabs: remote.tabs.map(tab => ({ ...tab, muted: false })),
+  } : {};
 }
 
 export function applyProjectWindowState(state: ProjectWindowState) {
@@ -141,12 +148,21 @@ function publishProjectSlice() {
     const runtime = runtimeByProjectId.get(projectWindowId);
     if (runtime && typeof window !== 'undefined') {
       window.shelfApi.projectWindow.publish({
-        tabs: runtime.tabs.map(({ id, label, type, hasUnread, sessionId }) => ({ id, label, type, hasUnread, sessionId })),
+        tabs: runtime.tabs.map(({ id, label, type, hasUnread, sessionId }) => ({
+          id, label, type, hasUnread, sessionId, health: connectionHealth[id], activity: projectAgentActivity.get(id),
+        })),
         activeTabIndex: runtime.activeTabIndex,
         splitTabId: runtime.splitTabId,
       });
     }
   } else syncToMain();
+}
+
+export function publishProjectAgentActivity(ids: readonly string[], activity: string) {
+  projectAgentActivity = new Map(ids.map((id, index) => [
+    id, activity[index] === 'R' ? 'running' : activity[index] === 'I' ? 'idle' : undefined,
+  ]));
+  publishProjectSlice();
 }
 
 function updateRuntime(projectIndex: number, update: (runtime: ProjectRuntimeState) => ProjectRuntimeState): boolean {
@@ -505,7 +521,7 @@ export function projectHealth(
 ): ConnectionHealth | null {
   let worst: ConnectionHealth | null = null;
   for (const tab of project.tabs) {
-    const current = health[tab.id];
+    const current = tab.health ?? health[tab.id];
     if (current && (!worst || HEALTH_RANK[current.state] > HEALTH_RANK[worst.state])) worst = current;
   }
   return worst;
@@ -528,6 +544,7 @@ export function resetProjectStoreForTests() {
   hideDisconnected = false;
   editingProjectId = null;
   connectionHealth = {};
+  projectAgentActivity = new Map();
   projectNotice = null;
   projectNoticeCounter = 0;
   if (syncTimer) clearTimeout(syncTimer);

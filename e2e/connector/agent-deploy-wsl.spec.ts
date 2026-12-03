@@ -43,7 +43,7 @@ test('wsl glibc: first connection deploys, second reuses (no re-copy)', async ({
   expect(wslDeployedFiles(VERSION, WSL_TEST_DISTRO)).toHaveLength(0);
 
   // 1st connection → ships our own node + index.mjs + claude (glibc path).
-  await assertPickerRoundTrip(page);
+  const runtime = await assertPickerRoundTrip(page);
   const files = wslDeployedFiles(VERSION, WSL_TEST_DISTRO);
   expect(files).toContain('node');
   expect(files).toContain('index.mjs');
@@ -55,12 +55,12 @@ test('wsl glibc: first connection deploys, second reuses (no re-copy)', async ({
   // the agent tab and reopen it — a FRESH backend re-runs the deploy check,
   // which now finds the `.deployed` sentinel and SKIPS, so the shipped node is
   // NOT re-copied. (The agent tab is active after the round-trip above.)
-  await page.locator('.tab.active .tab-close').click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1);
+  await runtime.locator('.tab.active .tab-close').click();
+  await expect(runtime.locator('.tab-bar .tab')).toHaveCount(1);
 
-  await openAgentTab(page);
-  await sendAgentPrompt(page, 'picker_single');
-  const panel = page.locator('.picker-panel:visible');
+  await openAgentTab(runtime);
+  await sendAgentPrompt(runtime, 'picker_single');
+  const panel = runtime.locator('.picker-panel:visible');
   await expect(panel).toBeVisible({ timeout: 150_000 });
   await expect(panel.locator('.picker-option')).toHaveCount(3);
 

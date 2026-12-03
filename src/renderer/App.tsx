@@ -1,6 +1,7 @@
-import { PROJECT_WINDOW_COMMAND } from '@shared/project-windows';
+import { PROJECT_WINDOW_COMMAND, type ProjectWindowTabRequest, type ProjectWindowWebTab } from '@shared/project-windows';
+import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '@shared/agent-input';
 import { projectWindowId } from './project-window-role';
-import { applyProjectWindowState } from './store-projects';
+import { applyProjectWindowState, publishProjectAgentActivity, type ReadonlyProjectRuntime } from './store-projects';
 import { ProjectWindowSlot } from './components/ProjectWindowSlot';
 import { AutopilotSidebar } from './components/AutopilotSidebar';
 import type { DesktopWorkerRequest } from '@shared/autopilot';
@@ -12,7 +13,7 @@ import { CONFIRM_REMOVE_EVENT } from './components/RemoveConfirmDialog';
 import { debugLog } from './debugLog';
 import { createPrefRecovery } from './agent-model-recovery';
 import { PROJECT_EDIT_FIELD, PROJECT_MUTATION } from '@shared/project-mutations';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { TabBar } from './components/TabBar';
 import { TerminalView } from './components/TerminalView';
@@ -51,13 +52,14 @@ import { LinkPreview } from './components/LinkPreview';
 import type { Project } from '@shared/projects';
 import { disposeTerminal } from './components/TerminalView';
 import { teardownTab, waitForAgentViewTeardown } from './tab-teardown';
-import { on, emit, Events, onAgent, emitAgent, onBackup, onAddProject, onCloseTab, onNewAgentTab, onUpdateProject, emitUpdateProject } from './events';
+import { on, emit, Events, onAgent, emitAgent, onBackup, onAddProject, onCloseTab, onNewAgentTab, emitNewAgentTab, onUpdateProject, emitUpdateProject } from './events';
 import { bindAgentIPCGroup } from './events';
 import { bindAgentStoreSubscriptions } from './agentTabSubscriptions';
 import { bindDelegationEvents, prepareDelegationClose } from './delegation-events';
 import { DelegationTargetPicker } from './components/agent/DelegationPanel';
-import { setAuthError, setInMemoryMax, setSaveThrottleMs, peekAgentTab, setInitStatus, setCapabilities, flushAgentHistoryForExit } from './agentTabStore';
-import { revealFirstAutopilotAssignment, setAppExitPreparing, setAwayMode } from './store-ui';
+import { enqueuePendingSend, setAuthError, setInMemoryMax, setSaveThrottleMs, peekAgentTab, setInitStatus, setCapabilities, flushAgentHistoryForExit, useAgentActivity } from './agentTabStore';
+import { isAgentSendBlockedByConnection } from './agent-connection-recovery';
+import { revealFirstAutopilotAssignment, setAppExitPreparing, setAwayMode, setChatStage } from './store-ui';
 import { getTheme, buildThemeVars } from './themes';
 import { clearAgentSession, completeAgentHistoryCleanup, queueAgentHistoryCleanup, loadAgentHistoryCleanup, cancelAgentHistoryCleanup } from './storage/agent-history';
 import { collectUnusedAgentViews } from './agent-view-cleanup';
@@ -255,7 +257,48 @@ function scanProjectWorktrees(projectId: string): Promise<void> {
   return request;
 }
 
+function openWebTabHere(projectId: string, tab: ProjectWindowWebTab) {
+  const blocked = getTabOpenBlockReason(getProjectById(projectId));
+  if (blocked) throw new Error(blocked);
+  addTab(getProjectIndexById(projectId), tab.name, undefined, undefined, 'web', undefined, tab.url, undefined, tab.partition);
+  setActiveProjectById(projectId);
+}
+
+async function openWebTab(projectId: string, tab: ProjectWindowWebTab) {
+  if (projectWindowId) {
+    openWebTabHere(projectId, tab);
+    return;
+  }
+  const blocked = getTabOpenBlockReason(getProjectById(projectId));
+  if (blocked) throw new Error(blocked);
+  await window.shelfApi.projectWindow.openTab(projectId, { kind: 'web', ...tab });
+  setActiveProjectById(projectId);
+}
+
+function ProjectActivityPublisher({ tabs }: { tabs: ReadonlyProjectRuntime['tabs'] }) {
+  const ids = useMemo(() => tabs.filter(tab => tab.type === 'agent').map(tab => tab.id), [tabs]);
+  const activity = useAgentActivity(ids);
+  useEffect(() => publishProjectAgentActivity(ids, activity), [ids, activity]);
+  return null;
+}
+
+function openTabFromShelf(projectId: string, tab: ProjectWindowTabRequest) {
+  void window.shelfApi.projectWindow.openTab(projectId, tab).catch(error => {
+    void window.shelfApi.dialog.warn('Could not open project tab', String(error));
+  });
+}
+
 export function App() {
+  useEffect(() => {
+    const id = projectWindowId;
+    if (!id) return window.shelfApi.projectWindow.onEdit(setEditingProjectById);
+    return window.shelfApi.projectWindow.onStageChat(draft => {
+      const agentIndex = getProjectById(id)?.tabs.findIndex(tab => tab.type === 'agent') ?? -1;
+      if (agentIndex < 0) return;
+      setChatStage({ ...draft, projectId: id });
+      setActiveTab(getProjectIndexById(id), agentIndex);
+    });
+  }, []);
   const [runtimeVisible, setRuntimeVisible] = useState(!projectWindowId);
   useEffect(() => projectWindowId ? window.shelfApi.projectWindow.onVisibility(setRuntimeVisible) : undefined, []);
   useEffect(() => window.shelfApi.projectWindow.onConfigChanged(() => {
@@ -280,6 +323,9 @@ export function App() {
   }, []);
   const { projectWindows, projects, activeProjectIndex, activeProjectId, sidebarVisible, settingsVisible, commandPickerVisible, devToolsVisible, notesVisible, skillsVisible, mcpVisible, backupVisible, editingProjectIndex, settings, pmVisible, awayMode, worktreeScans, appExitPreparing, quickNoteVisible } = useStore();
   useKeybindings();
+  useEffect(() => {
+    if (projectWindowId) window.shelfApi.projectWindow.modal(commandPickerVisible);
+  }, [commandPickerVisible]);
 
   useEffect(() => {
     let activeRequest: string | null = null;
@@ -379,13 +425,9 @@ export function App() {
         ...(source.kind === SKILLS_PREVIEW_SOURCE || source.kind === PM_REPLY_SOURCE ? { destinationProjectId: getActiveProjectId() ?? undefined } : {}),
         destination: anchor.getAttribute(LINK_OPEN.destinationAttribute) === LINK_OPEN.external ? LINK_OPEN.external : undefined,
       };
-      void window.shelfApi.linkOpen(input).then(result => {
+      void window.shelfApi.linkOpen(input).then(async result => {
         if (result.kind === 'web') {
-          const index = getProjectIndexById(result.projectId);
-          const blocked = getTabOpenBlockReason(getProjectById(result.projectId));
-          if (blocked) throw new Error(blocked);
-          addTab(index, undefined, undefined, undefined, 'web', undefined, result.url);
-          setActiveProjectById(result.projectId);
+          await openWebTab(result.projectId, { url: result.url });
         } else if (result.kind === 'message' || result.kind === 'file') {
           setLinkPreview({ result, documentInput: result.kind === 'file' && result.canOpenDocument ? input : undefined });
         }
@@ -770,6 +812,7 @@ export function App() {
     });
 
     const offNewTab = on(Events.NEW_TAB, (projectId: string) => {
+      if (!projectWindowId) { openTabFromShelf(projectId, { kind: 'terminal' }); return; }
       const projectIndex = getProjectIndexById(projectId);
       const proj = getProjectById(projectId);
       if (!proj || projectIndex === -1) return;
@@ -783,6 +826,7 @@ export function App() {
       const resolvedProvider = validateAgentProviderForOpen(projectId, provider);
       if (!resolvedProvider) return;
       if (getTabOpenBlockReason(proj)) return;
+      if (!projectWindowId) { openTabFromShelf(projectId, { kind: 'agent', provider: resolvedProvider }); return; }
       await queueProjectUpdate(projectId, async () => {
         const current = getProjectById(projectId);
         if (!current || getTabOpenBlockReason(current)) return;
@@ -809,6 +853,7 @@ export function App() {
     });
 
     const offNewWebTab = on(Events.NEW_WEB_TAB, (projectId: string, url?: string) => {
+      if (!projectWindowId) { openTabFromShelf(projectId, { kind: 'web', url }); return; }
       const projectIndex = getProjectIndexById(projectId);
       const proj = getProjectById(projectId);
       if (!proj || projectIndex === -1) return;
@@ -949,6 +994,28 @@ export function App() {
         void projectCoordinator.refresh().then(() => connectProject(scopedProjectId, command.password, true));
       } else if (command.kind === PROJECT_WINDOW_COMMAND.disconnect) {
         emit(Events.DISCONNECT_PROJECT, scopedProjectId);
+      } else if (command.kind === PROJECT_WINDOW_COMMAND.reportWorktreeError) {
+        const { tabId, text } = command;
+        if (isAgentSendBlockedByConnection(tabId)) {
+          void window.shelfApi.dialog.warn('Cannot send message', 'Reconnect the Agent View and try again.');
+          return;
+        }
+        const built = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content: text });
+        if (!built.ok) {
+          void window.shelfApi.dialog.warn('Cannot send message', String(built.error));
+          return;
+        }
+        enqueuePendingSend(tabId, built.message.msgId, text, undefined, undefined, built.message);
+        emitAgent('agent:send', { tabId, inputMessage: built.message });
+      } else if (command.kind === PROJECT_WINDOW_COMMAND.openTab) {
+        const tab = command.tab;
+        void projectCoordinator.refresh().then(() => {
+          if (tab.kind === 'terminal') emit(Events.NEW_TAB, scopedProjectId);
+          else if (tab.kind === 'agent') emitNewAgentTab(scopedProjectId, tab.provider);
+          else openWebTabHere(scopedProjectId, tab);
+        }).catch(error => {
+          void window.shelfApi.dialog.warn('Could not open project tab', String(error));
+        });
       }
     }) : () => {};
     const workerRequest = (kind: 'open' | 'remove') => window.shelfApi.autopilot.onWorker(kind, async (request: DesktopWorkerRequest) => {
@@ -1168,6 +1235,7 @@ export function App() {
 
   return (
     <div className="app">
+      {projectWindowId && activeProject && <ProjectActivityPublisher tabs={activeProject.tabs} />}
       <div className="content">
       {!projectWindowId && sidebarVisible && <Sidebar />}
       <main className="main-area">
@@ -1215,7 +1283,10 @@ export function App() {
                 key={activeProject.id}
                 className="connect-prompt"
                 onClick={() => { if (activeProjectId) emit(Events.CONNECT_PROJECT, activeProjectId); }}
-                onKeyDown={(e) => { if (e.key === 'Enter' && activeProjectId) emit(Events.CONNECT_PROJECT, activeProjectId); }}
+                onKeyDown={event => {
+                  if (event.key === 'Enter' && !event.defaultPrevented && !event.repeat
+                    && !event.nativeEvent.isComposing && activeProjectId) emit(Events.CONNECT_PROJECT, activeProjectId);
+                }}
                 tabIndex={0}
                 ref={focusConnectPrompt}
               >
@@ -1325,12 +1396,8 @@ export function App() {
           if (result.kind !== 'document') {
             throw new Error(result.kind === 'message' ? result.title : 'Could not open local document');
           }
-          const { projectId, name, url, partition } = result.tab;
-          const index = getProjectIndexById(projectId);
-          const blocked = getTabOpenBlockReason(getProjectById(projectId));
-          if (blocked) throw new Error(blocked);
-          addTab(index, name, undefined, undefined, 'web', undefined, url, undefined, partition);
-          setActiveProjectById(projectId);
+          const { projectId, ...tab } = result.tab;
+          await openWebTab(projectId, tab);
           setLinkPreview(current => current === linkPreview ? null : current);
         })}
       />}

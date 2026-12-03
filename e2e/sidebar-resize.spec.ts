@@ -1,4 +1,5 @@
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
+import { connectToProject } from './helpers';
 import { launchElectron } from './launch-electron';
 import path from 'path';
 import fs from 'fs';
@@ -128,9 +129,9 @@ test.describe('sidebar resize', () => {
 
   for (const interruption of ['window blur', 'unmount'] as const) {
     test(`sidebar resize cleans up after ${interruption}`, async () => {
-      await page.locator('.connect-prompt').click();
-      await expect(page.locator('.terminal-loading')).toBeHidden();
-      const [initialTerminal, hiddenTerminal] = await terminalDimensions(page);
+      const runtime = await connectToProject(page);
+      await expect(runtime.locator('.terminal-loading')).toBeHidden();
+      const [initialTerminal, hiddenTerminal] = await terminalDimensions(runtime);
       const initialWidth = await sidebarWidth(page);
       const savedWidth = readSidebarWidth(userDataDir);
       const handle = page.locator('.sidebar-resize-handle');
@@ -147,7 +148,7 @@ test.describe('sidebar resize', () => {
       await handle.dispatchEvent('mousedown', { button: 0, clientX: initialWidth });
       await move(340);
       await expect.poll(() => sidebarWidth(page)).toBe(340);
-      await expect.poll(async () => (await terminalDimensions(page))[0].cols).toBeLessThan(initialTerminal.cols);
+      await expect.poll(async () => (await terminalDimensions(runtime))[0].cols).toBeLessThan(initialTerminal.cols);
       expect.soft(await styles()).toEqual(['col-resize', 'none']);
       expect(readSidebarWidth(userDataDir)).toBe(savedWidth);
 
@@ -163,8 +164,8 @@ test.describe('sidebar resize', () => {
       if (interruption === 'unmount') await projects.click();
       await expect.poll(() => sidebarWidth(page)).toBe(initialWidth);
       expect(readSidebarWidth(userDataDir)).toBe(savedWidth);
-      await expect.poll(() => terminalDimensions(page)).toEqual([initialTerminal, hiddenTerminal]);
-      await expectPtySize(page, userDataDir, initialTerminal, 'cancelled.size');
+      await expect.poll(() => terminalDimensions(runtime)).toEqual([initialTerminal, hiddenTerminal]);
+      await expectPtySize(runtime, userDataDir, initialTerminal, 'cancelled.size');
 
       await handle.dispatchEvent('mousedown', { button: 0, clientX: initialWidth });
       await move(300);
@@ -172,10 +173,10 @@ test.describe('sidebar resize', () => {
       await release(300);
       await expect.poll(styles).toEqual(['crosshair', 'text']);
       await expect.poll(() => readSidebarWidth(userDataDir)).toBe(300);
-      const resized = { ...initialTerminal, ...await proposedTerminalDimensions(page, initialTerminal.id) };
+      const resized = { ...initialTerminal, ...await proposedTerminalDimensions(runtime, initialTerminal.id) };
       expect(resized.cols).toBeLessThan(initialTerminal.cols);
-      await expect.poll(() => terminalDimensions(page)).toEqual([resized, hiddenTerminal]);
-      await expectPtySize(page, userDataDir, resized, 'resized.size');
+      await expect.poll(() => terminalDimensions(runtime)).toEqual([resized, hiddenTerminal]);
+      await expectPtySize(runtime, userDataDir, resized, 'resized.size');
     });
   }
 
@@ -195,14 +196,16 @@ test.describe('sidebar resize', () => {
 
   test('first local terminal input sees the fitted PTY size', async () => {
     test.skip(process.platform === 'win32', 'Reads POSIX PTY size with stty');
-    await page.evaluate(ready => {
-      const { __shelfTerminalCache__: cache } = window as Window & {
-        __shelfTerminalCache__?: Map<string, { term: Terminal; fitAddon: FitAddon }>;
-      };
+    await page.context().addInitScript(ready => {
+      if (!new URL(location.href).searchParams.has('projectWindow')) return;
+      window.addEventListener('DOMContentLoaded', () => {
       document.body.dataset.firstTerminalSize = '';
       // The loading cover also disappears during init scripts. Wait for the
       // main-owned input gate to open and send one command before any resize.
       const unsubscribe = window.shelfApi.pty.onInitPhase((id, phase) => {
+        const cache = (window as Window & {
+          __shelfTerminalCache__?: Map<string, { term: Terminal; fitAddon: FitAddon }>;
+        }).__shelfTerminalCache__;
         const terminal = cache?.get(id);
         if (phase !== ready || !terminal?.term.element?.getClientRects().length) return;
         unsubscribe();
@@ -211,11 +214,12 @@ test.describe('sidebar resize', () => {
         document.body.dataset.firstTerminalSize = JSON.stringify({ cols, rows, fit });
         window.shelfApi.pty.input(id, 'stty size > first-input.size\r');
       });
+      }, { once: true });
     }, PTY_INIT_PRESENTATION_PHASE.ready);
-    await page.locator('.connect-prompt').click();
+    const runtime = await connectToProject(page);
 
-    await expect(page.locator('body')).toHaveAttribute('data-first-terminal-size', /\S/);
-    const { cols, rows, fit } = JSON.parse((await page.locator('body').getAttribute('data-first-terminal-size'))!);
+    await expect(runtime.locator('body')).toHaveAttribute('data-first-terminal-size', /\S/);
+    const { cols, rows, fit } = JSON.parse((await runtime.locator('body').getAttribute('data-first-terminal-size'))!);
     expect({ cols, rows }).toEqual(fit);
     expect({ cols, rows }).not.toEqual({ cols: 80, rows: 24 });
     const output = path.join(userDataDir, 'first-input.size');
@@ -223,10 +227,10 @@ test.describe('sidebar resize', () => {
   });
 
   test('sidebar drag fits the active terminal even when it mounted in the background', async () => {
-    await page.locator('.connect-prompt').click();
-    await expect.poll(async () => (await terminalDimensions(page)).map(term => term.visible)).toEqual([true, false]);
-    await expect(page.locator('.terminal-loading')).toBeHidden();
-    const [first, secondHidden] = await terminalDimensions(page);
+    const runtime = await connectToProject(page);
+    await expect.poll(async () => (await terminalDimensions(runtime)).map(term => term.visible)).toEqual([true, false]);
+    await expect(runtime.locator('.terminal-loading')).toBeHidden();
+    const [first, secondHidden] = await terminalDimensions(runtime);
 
     const handle = page.locator('.sidebar-resize-handle');
     const initialWidth = await sidebarWidth(page);
@@ -242,29 +246,29 @@ test.describe('sidebar resize', () => {
 
     await dragSidebar(initialWidth + 100);
     // The sidebar can reach its final width before xterm fits the new layout.
-    const firstNarrow = { ...first, ...await proposedTerminalDimensions(page, first.id) };
-    await expect.poll(() => terminalDimensions(page)).toEqual([firstNarrow, secondHidden]);
+    const firstNarrow = { ...first, ...await proposedTerminalDimensions(runtime, first.id) };
+    await expect.poll(() => terminalDimensions(runtime)).toEqual([firstNarrow, secondHidden]);
     expect(firstNarrow.cols).toBeLessThan(first.cols);
     expect(firstNarrow.rows).toBe(first.rows);
-    await expectPtySize(page, userDataDir, firstNarrow, 'first-after.size');
+    await expectPtySize(runtime, userDataDir, firstNarrow, 'first-after.size');
 
-    await page.locator('.tab-bar .tab').filter({ hasText: 'Second shell' }).click();
-    await expect(page.locator('.terminal-loading')).toBeHidden();
+    await runtime.locator('.tab-bar .tab').filter({ hasText: 'Second shell' }).click();
+    await expect(runtime.locator('.terminal-loading')).toBeHidden();
     const secondNarrow = { ...secondHidden, cols: firstNarrow.cols, rows: firstNarrow.rows, visible: true };
-    await expect.poll(async () => (await terminalDimensions(page))[1]).toEqual(secondNarrow);
-    await expectPtySize(page, userDataDir, secondNarrow, 'second-before.size');
+    await expect.poll(async () => (await terminalDimensions(runtime))[1]).toEqual(secondNarrow);
+    await expectPtySize(runtime, userDataDir, secondNarrow, 'second-before.size');
 
     await dragSidebar(initialWidth);
     const secondWide = { ...secondNarrow, cols: first.cols, rows: first.rows };
-    await expect.poll(() => terminalDimensions(page)).toEqual([{ ...firstNarrow, visible: false }, secondWide]);
-    await expectPtySize(page, userDataDir, secondWide, 'second-after.size');
+    await expect.poll(() => terminalDimensions(runtime)).toEqual([{ ...firstNarrow, visible: false }, secondWide]);
+    await expectPtySize(runtime, userDataDir, secondWide, 'second-after.size');
   });
 
   test('terminal fills the space above the footer and fits the PTY after a window resize', async () => {
-    await page.locator('.connect-prompt').click();
-    const terminal = page.locator('.terminal-container:visible');
+    const runtime = await connectToProject(page);
+    const terminal = runtime.locator('.terminal-container:visible');
     await expect(terminal.locator('.xterm')).toBeVisible();
-    await expect(page.locator('.terminal-loading')).toBeHidden();
+    await expect(runtime.locator('.terminal-loading')).toBeHidden();
     const footer = page.locator('.bottom-bar');
     const win = await app.browserWindow(page);
     let previousRows = 0;
@@ -276,17 +280,18 @@ test.describe('sidebar resize', () => {
       await expect.poll(() => page.evaluate(() => innerHeight)).toBe(actualHeight);
       const bounds = (await terminal.boundingBox())!;
       const footerTop = (await footer.boundingBox())!.y;
-      expect.soft(footerTop - (bounds.y + bounds.height)).toBeCloseTo(4, 0);
-      const [active] = await terminalDimensions(page);
-      const fit = await proposedTerminalDimensions(page, active.id);
-      await expect.poll(async () => (await terminalDimensions(page))[0]).toMatchObject(fit);
+      const slotTop = (await page.locator('.project-window-slot').boundingBox())!.y;
+      expect.soft(footerTop - (slotTop + bounds.y + bounds.height)).toBeCloseTo(4, 0);
+      const [active] = await terminalDimensions(runtime);
+      const fit = await proposedTerminalDimensions(runtime, active.id);
+      await expect.poll(async () => (await terminalDimensions(runtime))[0]).toMatchObject(fit);
       await expect.poll(async () => {
         const screen = (await terminal.locator('.xterm-screen').boundingBox())!;
-        return screen.y + screen.height;
+        return slotTop + screen.y + screen.height;
       }).toBeLessThanOrEqual(footerTop);
       expect(fit.rows).toBeGreaterThan(previousRows);
       previousRows = fit.rows;
-      await expectPtySize(page, userDataDir, { id: active.id, ...fit }, `window-${height}.size`);
+      await expectPtySize(runtime, userDataDir, { id: active.id, ...fit }, `window-${height}.size`);
     }
   });
 });

@@ -6,7 +6,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
-import { sendAgentPrompt } from '../helpers';
+import { connectToProject, sendAgentPrompt } from '../helpers';
 import { PROJECT_MUTATION } from '../../src/shared/project-mutations';
 
 const run = promisify(execFile);
@@ -71,13 +71,13 @@ for (const mode of ['dispatcher', 'direct'] as const) {
       }, PROJECT_MUTATION.EDIT);
       await page.reload();
       await page.waitForSelector('.app');
-      await page.locator('.connect-prompt').click();
+      const runtime = await connectToProject(page);
       // A tab is created only after CONNECT_PROJECT's connector.connect resolves.
-      await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 20_000 });
-      await expect(page.locator('.agent-view')).toHaveCount(1);
-      await expect(page.locator('.terminal-container')).toHaveCount(0);
-      await expect(page.locator('.agent-empty, .agent-conn-reason')).toBeVisible({ timeout: 120_000 });
-      await expect(page.locator('.agent-conn-reason')).toHaveCount(0);
+      await expect(runtime.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 20_000 });
+      await expect(runtime.locator('.agent-view')).toHaveCount(1);
+      await expect(runtime.locator('.terminal-container')).toHaveCount(0);
+      await expect(runtime.locator('.agent-empty, .agent-conn-reason')).toBeVisible({ timeout: 120_000 });
+      await expect(runtime.locator('.agent-conn-reason')).toHaveCount(0);
       // Exercise automatic skill commands, projection and out-of-band validation across
       // both remote process routes. The provider remains fake; this does not
       // claim native SDK dispatch on Linux.
@@ -87,30 +87,30 @@ for (const mode of ['dispatcher', 'direct'] as const) {
       await page.locator('.skills-view .notes-textarea').fill(instructions);
       await page.locator('.skills-view .notes-back').click();
       await page.locator('.skills-view .notes-close').click();
-      await sendAgentPrompt(page, '/remote-flow task');
-      await expect(page.locator('.agent-messages:visible')).toContainText('App skill remote-flow: task', { timeout: 20000 });
+      await sendAgentPrompt(runtime, '/remote-flow task');
+      await expect(runtime.locator('.agent-messages:visible')).toContainText('App skill remote-flow: task', { timeout: 20000 });
       const appId = fs.readFileSync(path.join(dir, 'app-instance-id'), 'utf8').trim();
       const remoteSkill = `/home/${USER}/.shelf/apps/${appId}/skills/skills/remote-flow`;
       const projected = await run('docker', ['exec', container, 'cat', `${remoteSkill}/SKILL.md`]);
       expect(projected.stdout).toBe(instructions);
       await run('docker', ['exec', container, 'test', '!', '-e', `${remoteSkill}/.shelf-command.json`]);
-      await sendAgentPrompt(page, 'delay:5000|text:remote-blocker');
-      await expect(page.locator('.agent-loading')).toBeVisible();
-      await sendAgentPrompt(page, '/remote-flow queued');
-      await expect(page.locator('.agent-msg-queued')).toHaveCount(1);
+      await sendAgentPrompt(runtime, 'delay:5000|text:remote-blocker');
+      await expect(runtime.locator('.agent-loading')).toBeVisible();
+      await sendAgentPrompt(runtime, '/remote-flow queued');
+      await expect(runtime.locator('.agent-msg-queued')).toHaveCount(1);
       await page.locator('.right-tab-btn', { hasText: 'Skills' }).click();
       await page.locator('.skills-enable-toggle').click();
       await expect(page.locator('.skills-list-item.disabled')).toBeVisible();
       await page.locator('.skills-view .notes-close').click();
-      await sendAgentPrompt(page, 'text:remote-after-rejection');
-      await expect(page.locator('.agent-messages:visible')).toContainText('target_disabled', { timeout: 15000 });
-      await expect(page.locator('.agent-messages:visible')).toContainText('remote-after-rejection');
-      await expect(page.locator('.agent-messages:visible')).not.toContainText('App skill remote-flow: queued');
-      await expect(page.locator('.agent-msg-queued')).toHaveCount(0);
-      await sendAgentPrompt(page, 'picker_single');
-      await expect(page.locator('.picker-panel:visible')).toBeVisible({ timeout: 120_000 });
-      await expect(page.locator('.picker-option')).toHaveCount(3);
-      await expect(page.locator('.terminal-container')).toHaveCount(0);
+      await sendAgentPrompt(runtime, 'text:remote-after-rejection');
+      await expect(runtime.locator('.agent-messages:visible')).toContainText('target_disabled', { timeout: 15000 });
+      await expect(runtime.locator('.agent-messages:visible')).toContainText('remote-after-rejection');
+      await expect(runtime.locator('.agent-messages:visible')).not.toContainText('App skill remote-flow: queued');
+      await expect(runtime.locator('.agent-msg-queued')).toHaveCount(0);
+      await sendAgentPrompt(runtime, 'picker_single');
+      await expect(runtime.locator('.picker-panel:visible')).toBeVisible({ timeout: 120_000 });
+      await expect(runtime.locator('.picker-option')).toHaveCount(3);
+      await expect(runtime.locator('.terminal-container')).toHaveCount(0);
     } finally {
       if (app) await app.close();
       const trace = path.join(dir, 'ssh-argv.log');

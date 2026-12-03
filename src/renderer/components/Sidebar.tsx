@@ -16,7 +16,6 @@ import {
   type ReadonlyProjectRuntime,
 } from '../store';
 import type { ConnectionHealth, ConnectionHealthState } from '@shared/types';
-import { useAgentActivity } from '../agentTabStore';
 import { emit, Events } from '../events';
 import { CONFIRM_REMOVE_EVENT } from './RemoveConfirmDialog';
 import { tooltipWithShortcut } from '../utils/format-keybinding';
@@ -84,10 +83,8 @@ const ProjectAgentActivity = React.memo(function ProjectAgentActivity({
   descriptionId: string;
 }) {
   const agents = useMemo(() => lost ? [] : tabs.filter(tab => tab.type === 'agent'), [tabs, lost]);
-  const ids = useMemo(() => agents.map(tab => tab.id), [agents]);
-  const activity = useAgentActivity(ids);
-  const running = activity.split('R').length - 1;
-  const idle = activity.split('I').length - 1;
+  const running = agents.filter(tab => tab.activity === 'running').length;
+  const idle = agents.filter(tab => tab.activity === 'idle').length;
   const total = running + idle;
   const status = running ? (idle ? 'mixed' : 'running') : 'idle';
 
@@ -95,8 +92,8 @@ const ProjectAgentActivity = React.memo(function ProjectAgentActivity({
     <>
       {total > 0 && <span className="project-agent-rail" data-activity={status} aria-hidden="true" />}
       <span className="project-status-tooltip project-agent-tooltip" id={descriptionId} role="tooltip">
-        {agents.map((tab, index) => activity[index] !== '-' && (
-          <span key={tab.id}>{tab.label} · {activity[index] === 'R' ? 'Running' : 'Idle'}</span>
+        {agents.map(tab => tab.activity && (
+          <span key={tab.id}>{tab.label} · {tab.activity === 'running' ? 'Running' : 'Idle'}</span>
         ))}
       </span>
       {total > 1 && (
@@ -516,6 +513,7 @@ export function Sidebar() {
               aria-label={label}
               aria-describedby={connectionIssue ? `${activityDescriptionId} ${connectionDescriptionId}` : activityDescriptionId}
               data-open={isOpen}
+              data-project-id={proj.id}
               onKeyDown={event => {
                 if (event.target !== event.currentTarget || event.nativeEvent.isComposing) return;
                 if (isContextMenuKey(event) && !isWorktreeUnavailable(proj)) {

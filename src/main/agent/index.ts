@@ -1,4 +1,4 @@
-import { claimProjectTab, contentsForTab, forgetProjectTab, isShelfSender, ownsProjectTab, projectRuntimeSender } from '../project-windows';
+import { claimProjectTab, contentsForTab, forgetProjectTab, isShelfSender, liveProjectContents, ownsProjectTab, projectRuntimeSender } from '../project-windows';
 import { createAutopilot, type AutopilotRuntime } from './autopilot';
 import type { PermissionPromptConstraints } from '@shared/permission-controls';
 import { buildSkillCommandMenu } from './skill-command-menu';
@@ -166,9 +166,17 @@ function prepareClose(tabIds: string[], discard = false, disconnect = false): bo
   cancelDelegationPickers(tabIds);
   return true;
 }
-function publishDelegations() {
+function sendDelegationSnapshots() {
+  const snapshots = delegations.snapshots();
   const win = getWindow?.();
-  if (win && !win.isDestroyed()) win.webContents.send(D.IPC.UPDATE, delegations.snapshots());
+  if (win && !win.isDestroyed()) win.webContents.send(D.IPC.UPDATE, snapshots);
+  for (const contents of liveProjectContents()) {
+    contents.send(D.IPC.UPDATE, snapshots.filter(entry =>
+      contentsForTab(entry.main.tabId) === contents || contentsForTab(entry.spike.tabId) === contents));
+  }
+}
+function publishDelegations() {
+  sendDelegationSnapshots();
   autopilot.publish();
 }
 function syncParentIdle(session: SessionInstance | undefined) {
@@ -179,8 +187,7 @@ function publishWorkerExecution(session: SessionInstance | undefined) {
   const ref = { projectId: session.projectId, agentViewId: session.sessionId };
   syncParentIdle(session);
   if (!delegations.hasIncoming(ref)) return;
-  const win = getWindow?.();
-  if (win && !win.isDestroyed()) win.webContents.send(D.IPC.UPDATE, delegations.snapshots());
+  sendDelegationSnapshots();
 }
 const delegations = createDelegationService({
   activeParent: ref => autopilot.activeParent(ref),
@@ -330,7 +337,12 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
     if (current?.requestId === requestId) current.abort.abort();
   });
   ipcMain.handle(D.IPC.CREATE, (_event, request: WorktreeHandoff) => autopilot.handoff(request));
-  ipcMain.handle(D.IPC.CURRENT, () => delegations.snapshots());
+  ipcMain.handle(D.IPC.CURRENT, event => {
+    const snapshots = delegations.snapshots();
+    if (isShelfSender(event)) return snapshots;
+    if (!projectRuntimeSender(event)) throw new Error('Invalid delegation sender');
+    return snapshots.filter(entry => ownsProjectTab(event, entry.main.tabId) || ownsProjectTab(event, entry.spike.tabId));
+  });
   ipcMain.handle(D.IPC.RESOLVE, (_event, payload) => {
     try { resolveDelegationTarget(payload.requestId, payload.target ?? null); return { ok: true }; }
     catch (error) { log.warn('agent', `delegation picker: ${String(error)}`); return { ok: false, error: String(error) }; }
@@ -348,9 +360,15 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
     }
     return prepareClose(payload.tabIds, payload.discard === true, payload.disconnect === true);
   });
-  ipcMain.handle(D.IPC.ACTION, async (_event, payload: DelegationUiAction) => {
+  ipcMain.handle(D.IPC.ACTION, async (event, payload: DelegationUiAction) => {
     try {
       if (typeof payload?.id !== 'string') throw new Error('Invalid delegation action');
+      if (!isShelfSender(event)) {
+        const entry = delegations.snapshots().find(candidate => candidate.id === payload.id);
+        if (!entry || (!ownsProjectTab(event, entry.main.tabId) && !ownsProjectTab(event, entry.spike.tabId))) {
+          throw new Error('Delegation belongs to another renderer');
+        }
+      }
       switch (payload.action) {
         case D.ACTION.RESUME_REPORTS: await delegations.resumeReports(payload.id); return { ok: true };
         case D.ACTION.SEND_REPORT: await delegations.sendReport(payload.id, payload.reportId ?? '', autopilot.connect); return { ok: true };
@@ -496,13 +514,17 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
   });
 
   ipcMain.handle(IPC.AGENT_SEND, async (event, payload) => {
-    if (!ownsProjectTab(event, payload?.tabId)) throw new Error('Agent View belongs to another renderer');
+    if (!isShelfSender(event) && !projectRuntimeSender(event)) {
+      return submissionFailed(E.FORBIDDEN, 'Agent input requires a trusted renderer');
+    }
     // Renderer can submit user input, never claim Telegram/Agent provenance.
     const checked = validateAgentInputRequest(payload, AGENT_INPUT_SOURCE.AGENT_VIEW);
     if (!checked.ok) {
       log.error('agent', `input rejected tabId=${payload?.tabId} msgId=${payload?.inputMessage?.msgId}: ${checked.error}`);
       return submissionFailed(E.INVALID, checked.error);
     }
+    if (!contentsForTab(payload.tabId)) return submissionFailed(E.TARGET_MISSING, 'Agent View is no longer available');
+    if (!ownsProjectTab(event, payload.tabId)) return submissionFailed(E.FORBIDDEN, 'Agent View belongs to another renderer');
     if (checked.message.inputMessage) {
       try { delegations.assertUserInput(payload.tabId); delegations.pauseReports(payload.tabId); }
       catch (error) { log.warn('agent', String(error)); return submissionFailed(E.FORBIDDEN, String(error)); }

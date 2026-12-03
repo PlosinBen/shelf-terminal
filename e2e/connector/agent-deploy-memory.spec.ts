@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
-import { openAgentTab } from '../helpers';
+import { connectToProject, openAgentTab } from '../helpers';
 import { makeShelfAppFixture, expect } from './agent-deploy-helpers';
 
 const CONTAINER = 'shelf-agent-test';
@@ -29,10 +29,9 @@ test('docker: deployed dispatcher and exec independently report Linux memory', a
   // bundle built by the current checkout instead of a prior container artifact.
   execSync(`docker exec ${CONTAINER} rm -rf /root/.shelf`, { stdio: 'pipe' });
 
-  const prompt = page.locator('.connect-prompt');
-  if (await prompt.isVisible({ timeout: 5_000 }).catch(() => false)) await prompt.click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 10_000 });
-  await openAgentTab(page);
+  const runtime = await connectToProject(page);
+  await expect(runtime.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 10_000 });
+  await openAgentTab(runtime);
 
   await expect.poll(() => {
     const records = memoryRecords(userDataDir).filter((record) => record.accepted === true);

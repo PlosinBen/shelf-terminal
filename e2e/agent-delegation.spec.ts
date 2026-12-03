@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { openAgentTab, sendAgentPrompt, stubNativeConfirmation } from './helpers';
+import { connectToProject, projectPage, selectedProjectPage, openAgentTab, sendAgentPrompt, stubNativeConfirmation } from './helpers';
 import { FAKE_TEST_ENV } from '../agent-server/providers/fake/test-env';
 import { DELEGATION } from '../src/shared/agent-delegation';
 import { LOCAL_DOCUMENT_SCHEME } from '../src/shared/link-open-intent';
@@ -14,6 +14,7 @@ import { LOCAL_DOCUMENT_SCHEME } from '../src/shared/link-open-intent';
 test.describe('unified Autopilot takeover', () => {
   test.describe.configure({ timeout: 90_000 });
   let root: string, userData: string, app: ElectronApplication, page: Page;
+  const activeProject = () => selectedProjectPage(page);
   async function launch() {
     app = await launchElectron({ args: [path.join(__dirname, '..'), `--user-data-dir=${userData}`],
       env: { ...process.env, NODE_ENV: 'test', SHELF_TEST_MODE: '1', [FAKE_TEST_ENV.CAPS_DELAY]: '1500' } });
@@ -21,11 +22,11 @@ test.describe('unified Autopilot takeover', () => {
   }
   async function main() {
     await page.locator('.sidebar-item').filter({ hasText: 'Delegation Base' }).first().click();
-    await page.locator('.tab-bar .tab').last().click();
+    await (await activeProject()).locator('.tab-bar .tab').last().click();
   }
   async function spike() {
     await page.locator('.sidebar-item.worktree-child').first().click();
-    await page.locator('.tab-bar .tab').last().click();
+    await (await activeProject()).locator('.tab-bar .tab').last().click();
   }
   const sidebar = () => page.getByRole('complementary', { name: 'Autopilot' });
   const panel = () => sidebar().locator('.autopilot-panel');
@@ -41,14 +42,14 @@ test.describe('unified Autopilot takeover', () => {
     fs.writeFileSync(path.join(userData, 'projects.json'), JSON.stringify([{ id: 'base', name: 'Delegation Base', cwd: repo,
       connection: { type: 'local' }, maxTabs: 5, defaultTabs: [{ name: 'Terminal' }] }]));
     await launch();
-    await page.locator('.connect-prompt').click();
+    const parent = await connectToProject(page);
     await expect(page.locator('.sidebar-item.worktree-child')).toHaveCount(1);
-    await openAgentTab(page);
-    await expect(page.locator('.agent-textarea:visible')).toBeEditable();
+    await openAgentTab(parent);
+    await expect(parent.locator('.agent-textarea:visible')).toBeEditable();
     await page.locator('.sidebar-item.worktree-child').click();
-    await page.locator('.connect-prompt').click();
-    await openAgentTab(page);
-    await expect(page.locator('.agent-textarea:visible')).toBeEditable();
+    const worker = await connectToProject(page);
+    await openAgentTab(worker);
+    await expect(worker.locator('.agent-textarea:visible')).toBeEditable();
     await main();
   });
   test.afterEach(async ({}, info) => {
@@ -62,7 +63,7 @@ test.describe('unified Autopilot takeover', () => {
     } finally { await app?.close().catch(() => {}); fs.rmSync(root, { recursive: true, force: true }); }
   });
   async function selectAndStart(phase = 'A') {
-    await sendAgentPrompt(page, 'delegation_select');
+    await sendAgentPrompt(await activeProject(), 'delegation_select');
     await expect(picker().locator('.settings-header')).toHaveText('Authorize Autopilot worker');
     await expect(picker().locator('.delegation-target')).toHaveCount(1);
     await expect(picker().getByRole('button', { name: 'Cancel' })).toBeFocused();
@@ -70,8 +71,8 @@ test.describe('unified Autopilot takeover', () => {
     await expect(picker().locator('.delegation-target')).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(picker()).not.toBeVisible();
-    await expect(page.locator('.agent-messages:visible')).toContainText('delegation selection');
-    await sendAgentPrompt(page, 'delegation_start:' + phase);
+    await expect((await activeProject()).locator('.agent-messages:visible')).toContainText('delegation selection');
+    await sendAgentPrompt(await activeProject(), 'delegation_start:' + phase);
     await expect(panel().locator('.autopilot-worker')).toHaveCount(1);
     return (await page.evaluate(() => window.shelfApi.delegation.current()))[0];
   }
@@ -80,7 +81,7 @@ test.describe('unified Autopilot takeover', () => {
     const entry = await selectAndStart();
     expect(entry.autopilot).toBeDefined();
     await expect(panel().locator('.autopilot-report-count')).toHaveText('1 report');
-    await expect(page.locator('.agent-messages:visible')).toContainText('[Shelf Autopilot]');
+    await expect((await activeProject()).locator('.agent-messages:visible')).toContainText('[Shelf Autopilot]');
     await expect(panel().getByRole('button', { name: 'Collect result' })).toHaveCount(0);
     const state = await page.evaluate(() => window.shelfApi.autopilot.current());
     expect(state.parents[0].grants).toEqual({ attach: false, target: '', merge: false, close: false });
@@ -94,7 +95,8 @@ test.describe('unified Autopilot takeover', () => {
     const modelLabel = panel().locator('.autopilot-worker-agent');
     await expect(modelLabel).toContainText(entry.spike.displayName);
     const model = 'fake-runtime-worker-model-' + 'long-unbroken-model-'.repeat(5) + 'end';
-    await page.evaluate(({ tabId, model }) => window.shelfApi.agent.configure(tabId, {
+    const workerPage = await projectPage(page, entry.spike.projectId);
+    await workerPage.evaluate(({ tabId, model }) => window.shelfApi.agent.configure(tabId, {
       requestId: 'worker-model-change', key: 'model', value: model,
     }), { tabId: entry.spike.tabId, model });
     await expect(modelLabel).toContainText(`(${model})`);
@@ -123,7 +125,7 @@ test.describe('unified Autopilot takeover', () => {
     await toggle.click();
     await listToggle.click();
     await expect(toggle).toBeHidden();
-    await sendAgentPrompt(page, 'delegation_send:B');
+    await sendAgentPrompt(await activeProject(), 'delegation_send:B');
     await expect(panel()).toContainText('Waiting for idle');
     await expect(panel().getByRole('button', { name: 'Pause reports' })).toBeVisible();
     await expect(panel().getByText('Reports paused')).toHaveCount(0);
@@ -138,11 +140,12 @@ test.describe('unified Autopilot takeover', () => {
     await expect(panel().getByText('EXPERIMENT RESULT A', { exact: false }).first()).toBeVisible();
     expect((await page.evaluate(() => window.shelfApi.delegation.current()))[0].id).toBe(entry.id);
     await intervene.click();
-    await expect(page.locator('.agent-textarea:visible')).toBeEditable();
+    await expect(page.locator('.sidebar-item.active')).toContainText('spike');
+    await expect((await activeProject()).locator('.agent-textarea:visible')).toBeEditable();
     const progressText = 'Reviewing ' + 'long-unbroken-path'.repeat(20);
-    await sendAgentPrompt(page, `apptool:${DELEGATION.OP.PROGRESS}:` + JSON.stringify({ delegationId: entry.id, content: progressText }));
-    await main(); await sendAgentPrompt(page, 'delegation_send:C');
-    await expect(page.locator('.agent-messages:visible')).toContainText('User intervention in progress');
+    await sendAgentPrompt(await activeProject(), `apptool:${DELEGATION.OP.PROGRESS}:` + JSON.stringify({ delegationId: entry.id, content: progressText }));
+    await main(); await sendAgentPrompt(await activeProject(), 'delegation_send:C');
+    await expect((await activeProject()).locator('.agent-messages:visible')).toContainText('User intervention in progress');
     const endIntervention = panel().getByRole('button', { name: 'End intervention', exact: true });
     const line = panel().locator('.autopilot-worker-line');
     const summary = panel().locator('.autopilot-worker-summary');
@@ -192,7 +195,7 @@ test.describe('unified Autopilot takeover', () => {
     await expect(endIntervention).toHaveCSS('outline-width', '2px');
     await summary.screenshot({ path: testInfo.outputPath('worker-intervention-narrow.png') });
     await page.keyboard.press('Space');
-    await spike(); await expect(page.locator('.agent-textarea:visible')).toHaveAttribute('readonly', '');
+    await spike(); await expect((await activeProject()).locator('.agent-textarea:visible')).toHaveAttribute('readonly', '');
     await main();
     await expect(intervene).toBeVisible();
     const closedStopBox = await workerLayout(intervene);
@@ -205,7 +208,7 @@ test.describe('unified Autopilot takeover', () => {
     await expect(intervene).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.locator('.sidebar-item.active')).toContainText('spike');
-    await expect(page.locator('.agent-textarea:visible')).toBeEditable();
+    await expect((await activeProject()).locator('.agent-textarea:visible')).toBeEditable();
     await main();
     await endIntervention.click();
     await stop.click();
@@ -222,27 +225,28 @@ test.describe('unified Autopilot takeover', () => {
     fs.writeFileSync(path.join(root, 'repo', 'handoff.html'), '<h1>Worker handoff document</h1>');
     const listToggle = panel().locator('.autopilot-list-toggle');
     await listToggle.click();
-    await sendAgentPrompt(page, 'text:[Handoff document](./handoff.html)');
-    const messages = page.getByRole('region', { name: 'Agent messages' });
+    await sendAgentPrompt(await activeProject(), 'text:[Handoff document](./handoff.html)');
+    const runtime = await activeProject();
+    const messages = runtime.getByRole('region', { name: 'Agent messages' });
     const link = messages.getByRole('link', { name: 'Handoff document' });
     await link.click();
-    const preview = page.getByRole('dialog', { name: 'Link preview' });
+    const preview = runtime.getByRole('dialog', { name: 'Link preview' });
     await expect(preview).toContainText('Worker handoff document');
     await preview.getByRole('button', { name: 'Open in Web tab' }).click();
-    await expect(page.locator('.web-tab:visible')).toBeVisible();
+    await expect((await activeProject()).locator('.web-tab:visible')).toBeVisible();
     await expect(panel()).toBeVisible();
     await expect(messages).toBeHidden();
     await expect.poll(() => app.evaluate(({ webContents }, scheme) =>
       webContents.getAllWebContents().find(item => item.getURL() === scheme + '://preview/handoff.html')
         ?.executeJavaScript('document.querySelector("h1")?.textContent'), LOCAL_DOCUMENT_SCHEME)).toBe('Worker handoff document');
-    await page.locator('.tab-bar .tab', { hasText: 'handoff.html' }).locator('.tab-close').click();
-    await page.locator('.tab-bar .tab', { hasText: 'Claude' }).click();
+    await (await activeProject()).locator('.tab-bar .tab', { hasText: 'handoff.html' }).locator('.tab-close').click();
+    await (await activeProject()).locator('.tab-bar .tab', { hasText: 'Claude' }).click();
     await expect(link).toBeVisible();
     await expect(listToggle).toHaveAttribute('aria-expanded', 'false');
     await listToggle.click();
     await panel().locator('.autopilot-worker-toggle').click();
     await expect(panel().locator('.autopilot-worker-detail')).toContainText('EXPERIMENT RESULT A');
-    const input = page.locator('.agent-textarea:visible');
+    const input = (await activeProject()).locator('.agent-textarea:visible');
     await input.click();
     await input.pressSequentially('Back in the parent conversation');
     await expect(input).toBeFocused();
@@ -252,33 +256,33 @@ test.describe('unified Autopilot takeover', () => {
   test('direct attach asks for one-worker consent; cancellation creates nothing; reconnect dispatches once', async () => {
     // Only saved Views survive disconnect; transient tabs are deliberately collected.
     await spike();
-    await page.locator('.tab-bar .tab').last().click({ button: 'right' });
-    await page.getByRole('button', { name: 'Save to Default', exact: true }).click();
+    await (await activeProject()).locator('.tab-bar .tab').last().click({ button: 'right' });
+    await (await activeProject()).getByRole('button', { name: 'Save to Default', exact: true }).click();
     await expect.poll(async () => (await page.evaluate(() => window.shelfApi.project.getAll()))
       .find(p => p.parentProjectId === 'base')?.defaultTabs.some(t => t.kind === 'agent')).toBe(true);
     const child = (await page.evaluate(() => window.shelfApi.project.getAll())).find(p => p.parentProjectId === 'base')!;
     const target = { projectId: child.id, agentViewId: child.defaultTabs.find(t => t.kind === 'agent')!.sessionId!, content: 'delegation_auto:direct' };
     await main();
     const command = 'apptool:autopilot.attach:' + JSON.stringify(target);
-    await sendAgentPrompt(page, command);
+    await sendAgentPrompt(await activeProject(), command);
     const cancel = picker().getByRole('button', { name: 'Cancel', exact: true });
     await expect(cancel).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(picker()).toBeHidden();
-    await expect(page.locator('.agent-messages:visible')).toContainText('"cancelled":true');
+    await expect((await activeProject()).locator('.agent-messages:visible')).toContainText('"cancelled":true');
     expect((await page.evaluate(() => window.shelfApi.autopilot.current())).tasks).toEqual([]);
     await page.locator('.sidebar-item.worktree-child').click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'Disconnect' }).click();
-    await main(); await sendAgentPrompt(page, command);
+    await main(); await sendAgentPrompt(await activeProject(), command);
     await picker().locator('.delegation-target').click();
     await expect(panel().locator('.autopilot-report-count')).toHaveText('1 report');
     expect((await page.evaluate(() => window.shelfApi.autopilot.current())).parents[0].grants.attach).toBe(false);
     await spike();
-    await expect(page.locator('.agent-msg-user:visible', { hasText: 'delegation_auto:direct' })).toHaveCount(1);
+    await expect((await activeProject()).locator('.agent-msg-user:visible', { hasText: 'delegation_auto:direct' })).toHaveCount(1);
   });
   test('the original parent reconnects to its existing worker and assigns follow-up once', async () => {
-    await page.locator('.tab-bar .tab').last().click({ button: 'right' });
-    await page.getByRole('button', { name: 'Save to Default', exact: true }).click();
+    await (await activeProject()).locator('.tab-bar .tab').last().click({ button: 'right' });
+    await (await activeProject()).getByRole('button', { name: 'Save to Default', exact: true }).click();
     await expect.poll(async () => (await page.evaluate(() => window.shelfApi.project.getAll()))
       .find(p => p.id === 'base')?.defaultTabs.some(t => t.kind === 'agent')).toBe(true);
     const entry = await selectAndStart();
@@ -290,16 +294,16 @@ test.describe('unified Autopilot takeover', () => {
     await expect.poll(async () => (await page.evaluate(() => window.shelfApi.autopilot.current())).tasks[0])
       .toMatchObject({ active: false, workers: [expect.objectContaining({ delegationId: entry.id })] });
 
-    await page.locator('.connect-prompt').click();
+    await connectToProject(page);
     await main();
     await expect.poll(async () => (await page.evaluate(() => window.shelfApi.autopilot.current())).tasks[0])
       .toMatchObject({ active: true, workers: [expect.objectContaining({ delegationId: entry.id })] });
     const command = 'apptool:' + DELEGATION.OP.SEND + ':' + JSON.stringify({ delegationId: entry.id, content: 'delegation_auto:follow-up' });
-    await sendAgentPrompt(page, command);
+    await sendAgentPrompt(await activeProject(), command);
     await expect(panel().locator('.autopilot-report-count')).toHaveText('2 reports');
     await spike();
-    await expect(page.locator('.agent-msg-user:visible', { hasText: 'delegation_auto:A' })).toHaveCount(1);
-    await expect(page.locator('.agent-msg-user:visible', { hasText: 'delegation_auto:follow-up' })).toHaveCount(1);
+    await expect((await activeProject()).locator('.agent-msg-user:visible', { hasText: 'delegation_auto:A' })).toHaveCount(1);
+    await expect((await activeProject()).locator('.agent-msg-user:visible', { hasText: 'delegation_auto:follow-up' })).toHaveCount(1);
   });
   test('saved parent grants alone leave the disconnected project empty', async () => {
     const entry = await selectAndStart();
@@ -339,20 +343,21 @@ test.describe('unified Autopilot takeover', () => {
     await expect(page.locator('.connect-prompt')).toBeVisible();
     await inbox.getByRole('button', { name: 'Send this report' }).click();
     await expect(panel().getByRole('button', { name: 'Pause reports' })).toBeVisible();
-    await expect(page.locator('.agent-messages:visible')).toContainText('Read only report');
+    await expect((await activeProject()).locator('.agent-messages:visible')).toContainText('Read only report');
     expect((await page.evaluate(() => window.shelfApi.autopilot.current())).tasks.every(task => !task.active)).toBe(true);
-    await page.locator('.tab-bar .tab').first().click();
+    await (await activeProject()).locator('.tab-bar .tab').first().click();
     await expect(inbox).toBeVisible();
   });
   test('the worker can cancel or confirm Stop while preserving queued reports', async () => {
     const entry = await selectAndStart();
     await expect(panel().locator('.autopilot-report-count')).toHaveText('1 report');
     await spike();
-    const stop = page.locator('.agent-view:visible').getByRole('button', { name: 'Stop delegation', exact: true });
+    const runtime = await activeProject();
+    const stop = runtime.locator('.agent-view:visible').getByRole('button', { name: 'Stop delegation', exact: true });
     const confirmation = await stubNativeConfirmation(app, false);
     await stop.focus();
     await expect(stop).toBeFocused();
-    await page.keyboard.press('Enter');
+    await runtime.keyboard.press('Enter');
     await expect.poll(confirmation).toMatchObject({
       title: 'Stop delegation?',
       message: expect.stringContaining('Pending reports will stay available'),
@@ -361,7 +366,7 @@ test.describe('unified Autopilot takeover', () => {
     expect((await page.evaluate(() => window.shelfApi.delegation.current()))[0].autopilot?.ended).toBe(false);
     await stubNativeConfirmation(app, true);
     await stop.focus();
-    await page.keyboard.press('Space');
+    await runtime.keyboard.press('Space');
     await expect(stop).toHaveCount(0);
     await main();
     await expect(sidebar().locator('.autopilot-worker-total')).toHaveText('0 workers');
@@ -377,15 +382,15 @@ test.describe('unified Autopilot takeover', () => {
     await row.getByRole('dialog').getByRole('button', { name: 'Stop delegation', exact: true }).click();
     await expect(sidebar().locator('.autopilot-worker-total')).toHaveText('0 workers');
     await spike();
-    await expect(page.locator('.agent-messages:visible')).toContainText('worker submitted');
+    await expect((await activeProject()).locator('.agent-messages:visible')).toContainText('worker submitted');
     await main();
     const ended = (await page.evaluate(() => window.shelfApi.delegation.current())).find(e => e.id === entry.id)!;
     expect(ended.autopilot?.ended).toBe(true);
     expect(ended.autopilot?.reports).toHaveLength(1);
     await sidebar().getByRole('button', { name: 'Close Autopilot' }).click();
-    await sendAgentPrompt(page, 'delegation_select');
+    await sendAgentPrompt(await activeProject(), 'delegation_select');
     await picker().locator('.delegation-target').click();
-    await sendAgentPrompt(page, 'delegation_start:B');
+    await sendAgentPrompt(await activeProject(), 'delegation_start:B');
     await expect.poll(async () => (await page.evaluate(() => window.shelfApi.delegation.current())).length).toBe(2);
     await expect(sidebar()).toHaveCount(0);
     await expect(page.locator('.autopilot-attention')).toHaveCount(0);
@@ -406,7 +411,7 @@ test.describe('unified Autopilot takeover', () => {
       await expect(panel().locator('.autopilot-report-count')).toHaveText('1 report');
       await spike();
       await app.evaluate(({ dialog }) => { (dialog as any).showMessageBox = async () => ({ response: 0 }); });
-      if (close === 'peer View') await page.locator('.tab-bar .tab').last().locator('.tab-close').click();
+      if (close === 'peer View') await (await activeProject()).locator('.tab-bar .tab').last().locator('.tab-close').click();
       else {
         await page.locator('.sidebar-item.worktree-child').click({ button: 'right' });
         await page.locator('.context-menu-item', { hasText: 'Finish' }).click();

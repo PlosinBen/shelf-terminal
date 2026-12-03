@@ -5,7 +5,7 @@ import {
   type Page,
 } from '@playwright/test';
 import { launchElectron } from './launch-electron';
-import { openAgentTab, stubLocalFonts } from './helpers';
+import { connectToProject, projectContents, openAgentTab, stubLocalFonts } from './helpers';
 import { IPC } from '../src/shared/ipc-channels';
 import fs from 'fs';
 import os from 'os';
@@ -69,8 +69,9 @@ async function connectProject(page: Page, label: string) {
   await page.locator('.sidebar-item', { hasText: label }).click();
   const prompt = page.locator('.connect-prompt');
   await expect(prompt).toBeVisible({ timeout: 5_000 });
-  await prompt.click();
+  const runtime = await connectToProject(page);
   await expect(page.locator('.sidebar-item.active')).toHaveAttribute('data-open', 'true', { timeout: 8_000 });
+  return runtime;
 }
 
 test.describe('sidebar connected-only filter', () => {
@@ -147,13 +148,13 @@ test.describe('sidebar connected-only filter', () => {
     const agentTip = parent.locator('.project-agent-tooltip');
     const plug = parent.locator('.project-connection');
     const connectionTip = plug.locator('.project-connection-tooltip');
-    const send = (index: number, channel: string, payload: object) =>
-      app.evaluate(({ BrowserWindow }, args) => {
+    const send = async (index: number, channel: string, payload: object) =>
+      (await projectContents(app, index === 2 ? worker : main)).evaluate((contents, args) => {
         const ids = Reflect.get(globalThis, 'projectStatusAgentIds') as string[];
-        BrowserWindow.getAllWindows()[0].webContents.send(args.channel, ids[args.index], args.payload);
+        contents.send(args.channel, ids[args.index], args.payload);
       }, { index, channel, payload });
 
-    await connectProject(page, 'Alpha');
+    const main = await connectProject(page, 'Alpha');
     await expect(sidebar).toHaveCSS('width', '220px');
     await expect(parent).toHaveCSS('height', '40px');
     await expect(child).toHaveCSS('height', '40px');
@@ -162,11 +163,11 @@ test.describe('sidebar connected-only filter', () => {
     await expect(closed).toHaveAttribute('data-open', 'false');
     await expect(closed.locator('.project-name')).toHaveCSS('color', 'rgb(135, 146, 182)');
     for (const name of ['Claude', 'Claude 2']) {
-      await openAgentTab(page);
+      await openAgentTab(main);
       await expect(agentTip).toContainText(`${name} · Idle`);
     }
-    await connectProject(page, 'feature/connected-child');
-    await openAgentTab(page);
+    const worker = await connectProject(page, 'feature/connected-child');
+    await openAgentTab(worker);
     await expect(rail(child)).toHaveAttribute('data-activity', 'idle');
     await expect(child.locator('.project-agent-count')).toHaveCount(0);
     await connectProject(page, 'Bravo');
@@ -380,8 +381,8 @@ test.describe('sidebar connected-only filter', () => {
 
   test('Settings temporarily takes focus and other header actions preserve terminal focus', async () => {
     await stubLocalFonts(page);
-    await connectProject(page, 'Bravo');
-    const terminalInput = page.locator('.terminal-container:visible .xterm-helper-textarea');
+    const runtime = await connectProject(page, 'Bravo');
+    const terminalInput = runtime.locator('.terminal-container:visible .xterm-helper-textarea');
     const actions = page.locator('.sidebar-header-actions .sidebar-btn');
     await terminalInput.focus();
     await expect(terminalInput).toBeFocused();

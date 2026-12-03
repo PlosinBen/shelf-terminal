@@ -1,15 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { test, expect, sendAgentPrompt } from './helpers';
+import { connectToProject, test, expect, sendAgentPrompt } from './helpers';
 
 test.use({ copilotUsage: true });
 
-test('Copilot displays validated context usage and keeps normal replies', async ({ shelfApp: { page, userDataDir } }) => {
-  await page.locator('.sidebar-btn', { hasText: '+' }).click();
-  await page.locator('.conn-btn-next').click();
-  await expect(page.locator('.fp-browser-path')).toContainText('/');
-  await page.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+Enter`);
-  await page.locator('.connect-prompt').click();
+test('Copilot displays validated context usage and keeps normal replies', async ({ shelfApp: { page: shell, userDataDir } }) => {
+  await shell.locator('.sidebar-btn', { hasText: '+' }).click();
+  await shell.locator('.conn-btn-next').click();
+  await expect(shell.locator('.fp-browser-path')).toContainText('/');
+  await shell.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+Enter`);
+
+  const page = await connectToProject(shell);
   await expect(page.locator('.tab-bar .tab')).toHaveCount(1);
   await page.locator('.tab-add').click({ button: 'right' });
   await page.locator('.context-menu-item', { hasText: 'Agent (Copilot)' }).click();

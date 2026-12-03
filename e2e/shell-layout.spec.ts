@@ -1,30 +1,31 @@
-import { test, expect } from './helpers';
+import { connectToProject, test, expect } from './helpers';
 import { IPC } from '../src/shared/ipc-channels';
 
 test.use({ homeProjectDirectories: false });
 
-test('Web toolbar and footer actions fit after narrowing the native window', async ({ shelfApp: { app, page, userDataDir } }) => {
-  await page.evaluate(async cwd => {
+test('Web toolbar and footer actions fit after narrowing the native window', async ({ shelfApp: { app, page: shell, userDataDir } }) => {
+  await shell.evaluate(async cwd => {
     const settings = await window.shelfApi.settings.load();
     await window.shelfApi.settings.save({ ...settings, showMemoryUsage: true });
     await window.shelfApi.project.add({
       name: 'Shell layout', cwd, connection: { type: 'local' }, maxTabs: 5,
     });
   }, userDataDir);
-  await page.reload();
-  await page.locator('.sidebar-item', { hasText: 'Shell layout' }).click();
-  await page.locator('.connect-prompt').click();
+  await shell.reload();
+  await shell.locator('.sidebar-item', { hasText: 'Shell layout' }).click();
+
+  const page = await connectToProject(shell);
   await page.locator('.tab-add').click();
   await page.locator('.context-menu-item', { hasText: 'Web' }).click();
 
-  const win = await app.browserWindow(page);
+  const win = await app.browserWindow(shell);
   await win.evaluate((window, channel) => {
     window.webContents.send(channel, { state: 'downloading', version: '99.0.0', percent: 50 });
   }, IPC.UPDATE_STATUS);
 
   const toolbar = page.locator('.web-tab-toolbar');
   const address = toolbar.getByRole('textbox');
-  const footer = page.locator('.bottom-bar');
+  const footer = shell.locator('.bottom-bar');
   const controls = footer.locator('.right-tab-btn');
   await expect(footer.locator('.bottom-bar-memory')).toBeVisible();
   await expect(footer.locator('.bottom-bar-update-progress')).toBeVisible();
@@ -34,7 +35,7 @@ test('Web toolbar and footer actions fit after narrowing the native window', asy
       window.setContentSize(requested, 700);
       return window.getContentSize()[0];
     }, requestedWidth);
-    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+    await expect.poll(() => shell.evaluate(() => innerWidth)).toBe(width);
 
     await expect.soft(toolbar).toBeInViewport({ ratio: 1 });
     expect.soft(await toolbar.evaluate(el => el.scrollWidth - el.clientWidth), `Web toolbar at ${width}px`).toBeLessThanOrEqual(1);

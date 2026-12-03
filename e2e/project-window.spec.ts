@@ -1,9 +1,29 @@
 import { createServer } from 'node:http';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { connectToProject, expect, openAgentTab, readActiveTerminalText, sendAgentPrompt, test } from './helpers';
+import { connectToProject, expect, openAgentFromProject, openAgentTab, readActiveTerminalText, sendAgentPrompt, test } from './helpers';
 
 test.use({ homeProjectDirectories: false, isolatedLocalHome: true });
+
+test('opening an Agent from a disconnected project gives the first tab a movable owner', async ({ shelfApp: { page, userDataDir } }) => {
+  const { id } = await page.evaluate(cwd => window.shelfApi.project.add({
+    name: 'Start with Agent', cwd, connection: { type: 'local' }, maxTabs: 5,
+  }), userDataDir);
+  await page.reload();
+  const row = page.getByRole('group', { name: 'Start with Agent', exact: true });
+  await row.click();
+  const project = await openAgentFromProject(page);
+  await expect(project.locator('.tab-bar .tab')).toHaveCount(1);
+  await expect(project.locator('.terminal-container')).toHaveCount(0);
+  await expect(page.locator('.tab-bar .tab')).toHaveCount(0);
+  await expect(project.evaluate(projectId => window.shelfApi.projectWindow.openTab(projectId, { kind: 'terminal' }), id))
+    .rejects.toThrow('Project window command requires the Shelf window');
+
+  await row.click({ button: 'right' });
+  await page.getByRole('button', { name: 'Move Tabs to Project Window' }).click();
+  await sendAgentPrompt(project, 'text:started in a scoped project');
+  await expect(project.locator('.agent-msg-reply')).toHaveText('started in a scoped project');
+});
 
 test('a connected project moves its live Web tab out and back', async ({ shelfApp: { app, page, userDataDir } }) => {
   let requests = 0;

@@ -1,29 +1,29 @@
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { test, expect } from './helpers';
+import { connectToProject, test, expect } from './helpers';
 
 test.use({ homeProjectDirectories: false });
 
 const pickerShortcut = process.platform === 'darwin' ? 'Meta+p' : 'Control+p';
 
-test('empty Command Picker opens Project Edit for the active project', async ({ shelfApp: { page, userDataDir } }) => {
+test('empty Command Picker opens Project Edit for the active project', async ({ shelfApp: { page: shell, userDataDir } }) => {
   await mkdir(path.join(userDataDir, 'other-project'));
-  await page.evaluate(async (cwd) => {
+  await shell.evaluate(async (cwd) => {
     const defaults = { cwd, connection: { type: 'local' } as const, maxTabs: 5 };
     await window.shelfApi.project.add({ ...defaults, cwd: `${cwd}/other-project`, name: 'Other Project', quickCommands: [
       { label: 'Other Command', command: 'pwd', target: 'current' },
     ] });
     await window.shelfApi.project.add({ ...defaults, name: 'Command Setup' });
   }, userDataDir);
-  await page.reload();
-  await page.locator('.sidebar-item', { hasText: 'Command Setup' }).click();
-  await page.locator('.connect-prompt').click();
+  await shell.reload();
+  await shell.locator('.sidebar-item', { hasText: 'Command Setup' }).click();
+  const page = await connectToProject(shell);
 
   const terminal = page.locator('.terminal-container:visible .xterm-helper-textarea');
   const picker = page.locator('.command-picker');
   const filter = picker.getByRole('textbox');
   const edit = picker.getByRole('button', { name: 'Edit Project' });
-  const editor = page.locator('.project-edit-panel');
+  const editor = shell.locator('.project-edit-panel');
   const name = editor.getByRole('textbox', { name: 'Name', exact: true });
 
   const openEditor = async () => {
@@ -67,7 +67,7 @@ test('empty Command Picker opens Project Edit for the active project', async ({ 
   await page.keyboard.press('Escape');
   await expect(terminal).toBeFocused();
 
-  const projects = await page.evaluate(() => window.shelfApi.project.getAll());
+  const projects = await shell.evaluate(() => window.shelfApi.project.getAll());
   expect(projects.find(project => project.name === 'Command Setup')?.quickCommands).toEqual([
     { label: 'Show Location', command: 'pwd', target: 'current' },
   ]);

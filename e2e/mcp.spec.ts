@@ -1,4 +1,4 @@
-import { test, expect, openAgentTab, selectTheme, sendAgentPrompt, stubNativeConfirmation } from './helpers';
+import { connectToProject, test, expect, openAgentTab, selectTheme, sendAgentPrompt, stubNativeConfirmation } from './helpers';
 import type { Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,9 +15,7 @@ async function setupProject(page: Page) {
   await expect(page.locator('.folder-picker-overlay')).not.toBeVisible({ timeout: 3_000 });
   const prompt = page.locator('.connect-prompt');
   await expect(prompt).toBeVisible({ timeout: 5_000 });
-  await prompt.click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 5_000 });
-  await page.waitForTimeout(500);
+  return connectToProject(page);
 }
 
 async function addMcpServerViaView(page: Page, name: string) {
@@ -247,8 +245,8 @@ for (const action of ['rename', 'remove'] as const) {
 // "reconnect to apply" system line (MCP can't hot-reload). Mirrors the skill
 // reload feedback test, inverted. Fake provider (SHELF_TEST_MODE=1).
 test('mcp: a config change surfaces a "reconnect to apply" line in the live agent view', async ({ shelfApp }) => {
-  const { page } = shelfApp;
-  await setupProject(page);
+  const { page: shell } = shelfApp;
+  const page = await setupProject(shell);
   await openAgentTab(page);
 
   // Make the session live (a no-op notice with no live session emits nothing).
@@ -256,7 +254,7 @@ test('mcp: a config change surfaces a "reconnect to apply" line in the live agen
   await expect(page.locator('.agent-messages')).toContainText('hello', { timeout: 8_000 });
 
   // Add an MCP server → onMcpChanged → subscriber emits the notice to this tab.
-  await addMcpServerViaView(page, 'gamma');
+  await addMcpServerViaView(shell, 'gamma');
 
   await expect(page.locator('.agent-msg-system', { hasText: 'reconnect this project to apply' }))
     .toBeVisible({ timeout: 8_000 });

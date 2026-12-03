@@ -13,6 +13,11 @@ export const IPC = {
   PROJECT_WINDOW_RELEASE: 'project-window:release',
   PROJECT_WINDOW_SHELL_ACTION: 'project-window:shell-action',
   PROJECT_WINDOW_TAB_ACTION: 'project-window:tab-action',
+  PROJECT_WINDOW_EDIT: 'project-window:edit',
+  PROJECT_WINDOW_STAGE_CHAT: 'project-window:stage-chat',
+  PROJECT_WINDOW_OPEN_TAB: 'project-window:open-tab',
+  PROJECT_WINDOW_MODAL: 'project-window:modal',
+  PROJECT_WINDOW_REPORT_WORKTREE_ERROR: 'project-window:report-worktree-error',
   WINDOW_CONFIRM_RELOAD: 'window:confirm-reload',
   WEB_SWITCH_TAB: 'web:switch-tab',
   // Renderer → Main (invoke)

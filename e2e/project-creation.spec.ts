@@ -1,4 +1,4 @@
-import { test, expect, readActiveTerminalText } from './helpers';
+import { test, expect, connectToProject, projectPage, readActiveTerminalText } from './helpers';
 import { type ElectronApplication, type Page } from '@playwright/test';
 import { launchElectron } from './launch-electron';
 import fs from 'fs';
@@ -44,13 +44,7 @@ async function ensureProjectWithTerminal(page: any) {
     await page.keyboard.press(`${modifier}+Enter`);
     await expect(page.locator('.folder-picker-overlay')).not.toBeVisible({ timeout: 3_000 });
   }
-  // Open a terminal tab if none.
-  if (await page.locator('.tab-bar .tab').count() === 0) {
-    const prompt = page.locator('.connect-prompt');
-    await expect(prompt).toBeVisible({ timeout: 5_000 });
-    await prompt.click();
-    await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 5_000 });
-  }
+  return connectToProject(page);
 }
 
 interface SeededProjectApp {
@@ -288,14 +282,14 @@ test('project shows connect prompt before connecting', async ({ shelfApp: { page
   await expect(prompt).toBeVisible({ timeout: 5_000 });
 });
 
-test('clicking connect prompt opens terminal', async ({ shelfApp: { page } }) => {
-  await openFolderPicker(page);
-  await page.keyboard.press(`${modifier}+Enter`);
-  await expect(page.locator('.folder-picker-overlay')).not.toBeVisible({ timeout: 3_000 });
+test('clicking connect prompt opens terminal', async ({ shelfApp: { page: shell } }) => {
+  await openFolderPicker(shell);
+  await shell.keyboard.press(`${modifier}+Enter`);
+  await expect(shell.locator('.folder-picker-overlay')).not.toBeVisible({ timeout: 3_000 });
 
-  const prompt = page.locator('.connect-prompt');
+  const prompt = shell.locator('.connect-prompt');
   await expect(prompt).toBeVisible({ timeout: 5_000 });
-  await prompt.click();
+  const page = await connectToProject(shell);
 
   await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 5_000 });
 
@@ -303,15 +297,15 @@ test('clicking connect prompt opens terminal', async ({ shelfApp: { page } }) =>
   await expect(xtermScreen).toBeVisible({ timeout: 10_000 });
 });
 
-test('Cmd+T adds another tab', async ({ shelfApp: { page } }) => {
-  await ensureProjectWithTerminal(page);
+test('Cmd+T adds another tab', async ({ shelfApp: { page: shell } }) => {
+  const page = await ensureProjectWithTerminal(shell);
   await page.keyboard.press(`${modifier}+t`);
 
   await expect(page.locator('.tab-bar .tab')).toHaveCount(2, { timeout: 5_000 });
 });
 
-test('terminal spawns and shows output', async ({ shelfApp: { page } }) => {
-  await ensureProjectWithTerminal(page);
+test('terminal spawns and shows output', async ({ shelfApp: { page: shell } }) => {
+  const page = await ensureProjectWithTerminal(shell);
   const terminal = page.locator('.terminal-container:visible');
   await expect(terminal).toBeVisible({ timeout: 5_000 });
 
@@ -334,7 +328,8 @@ test('selecting a disconnected duplicate reopens and connects the existing proje
     await selectSeededTarget(seeded.page, seeded.targetDir);
 
     await expect(seeded.page.locator('.sidebar-item.active')).toContainText('First Match');
-    await expect(seeded.page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 8_000 });
+    const project = await projectPage(seeded.page, 'first-match');
+    await expect(project.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 8_000 });
     expect(persistedProjects(seeded.userDataDir)).toHaveLength(2);
   } finally {
     await seeded.close();
@@ -345,9 +340,9 @@ test('selecting a connected duplicate preserves its existing tab without reconne
   const seeded = await launchSeededProjectApp();
   try {
     await seeded.page.locator('.sidebar-item', { hasText: 'First Match' }).click();
-    await seeded.page.locator('.connect-prompt').click();
-    await expect(seeded.page.locator('.terminal-container:visible')).toBeVisible({ timeout: 8_000 });
-    await seeded.page.locator('.terminal-container:visible').evaluate((element) => {
+    const project = await connectToProject(seeded.page);
+    await expect(project.locator('.terminal-container:visible')).toBeVisible({ timeout: 8_000 });
+    await project.locator('.terminal-container:visible').evaluate((element) => {
       element.setAttribute('data-existing-terminal', 'true');
     });
     await seeded.page.locator('.sidebar-item', { hasText: 'Other Project' }).click();
@@ -355,8 +350,8 @@ test('selecting a connected duplicate preserves its existing tab without reconne
     await selectSeededTarget(seeded.page, seeded.targetDir);
 
     await expect(seeded.page.locator('.sidebar-item.active')).toContainText('First Match');
-    await expect(seeded.page.locator('[data-existing-terminal="true"]:visible')).toBeVisible();
-    await expect(seeded.page.locator('.tab-bar .tab')).toHaveCount(1);
+    await expect(project.locator('[data-existing-terminal="true"]:visible')).toBeVisible();
+    await expect(project.locator('.tab-bar .tab')).toHaveCount(1);
     expect(persistedProjects(seeded.userDataDir)).toHaveLength(2);
   } finally {
     await seeded.close();

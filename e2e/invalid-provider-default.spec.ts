@@ -1,4 +1,5 @@
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
+import { connectToProject } from './helpers';
 import { launchElectron } from './launch-electron';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -41,10 +42,9 @@ test.describe('unavailable persisted startup provider', () => {
 
   test('preserves and displays the stale provider without opening it', async () => {
     await page.locator('.sidebar-item').click();
-    const connect = page.locator('.connect-prompt');
-    if (await connect.isVisible().catch(() => false)) await connect.click();
+    const runtime = await connectToProject(page);
 
-    await expect(page.locator('.agent-view')).toHaveCount(0);
+    await expect(runtime.locator('.agent-view')).toHaveCount(0);
 
     await page.locator('.sidebar-item').click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
@@ -74,8 +74,8 @@ test.describe('unavailable persisted startup provider', () => {
     await expect(worktree.locator('.project-edit-footer .conn-btn-next')).toBeEnabled();
     await worktree.locator('.conn-btn-cancel').click();
 
-    await page.locator('.tab-add').click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Agent (Codex)' }).click();
-    await expect(page.locator('.agent-view:visible')).toBeVisible();
+    await runtime.locator('.tab-add').click({ button: 'right' });
+    await runtime.locator('.context-menu-item', { hasText: 'Agent (Codex)' }).click();
+    await expect(runtime.locator('.agent-view:visible')).toBeVisible();
   });
 });

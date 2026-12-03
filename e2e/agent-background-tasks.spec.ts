@@ -1,4 +1,4 @@
-import { test, expect, openAgentTab, sendAgentPrompt } from './helpers';
+import { connectToProject, test, expect, openAgentTab, sendAgentPrompt } from './helpers';
 import type { Page } from '@playwright/test';
 import { FAKE_ACP_PLAN_PREFIX } from '../agent-server/providers/fake/test-env';
 import type { SessionUpdate } from '@agentclientprotocol/sdk/unstable';
@@ -29,16 +29,14 @@ async function setupProject(page: Page) {
 
   const prompt = page.locator('.connect-prompt');
   await expect(prompt).toBeVisible({ timeout: 5_000 });
-  await prompt.click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 5_000 });
-  await page.waitForTimeout(500);
+  return connectToProject(page);
 }
 
 test.describe('background tasks panel via fake provider', () => {
   test.use({ homeProjectDirectories: false });
 
-  test('running task appears in the panel (auto-expanded)', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('running task appears in the panel (auto-expanded)', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'task:t1');
 
@@ -51,8 +49,8 @@ test.describe('background tasks panel via fake provider', () => {
     await expect(item.locator('.agent-task-label')).toContainText('bg t1');
   });
 
-  test('auto-resume prose stays visible in the linear message timeline', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('auto-resume prose stays visible in the linear message timeline', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
 
     // serverexecution: drives the M3 server-initiated execution end-to-end (wire
@@ -67,8 +65,8 @@ test.describe('background tasks panel via fake provider', () => {
     await expect(page.locator('.agent-execution')).toHaveCount(0);
   });
 
-  test('completed task: read output + dismiss', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('completed task: read output + dismiss', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
 
     // Start it running, then complete it (two executions).
@@ -103,8 +101,8 @@ test.describe('background tasks panel via fake provider', () => {
     await expect(page.locator('.agent-tasks-panel')).toHaveCount(0, { timeout: 5_000 });
   });
 
-  test('a completed task keeps its countdown and expiry when the panel reopens', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('a completed task keeps its countdown and expiry when the panel reopens', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     const now = new Date();
     await page.clock.install({ time: now });
@@ -134,10 +132,10 @@ test.describe('background tasks panel via fake provider', () => {
     await expect(page.locator('.agent-tasks-panel')).toHaveCount(0, { timeout: 5_000 });
   });
 
-  test('a failed task is NOT auto-dismissed and shows no countdown', async ({ shelfApp: { page } }) => {
-    await page.evaluate(() => { (window as { __SHELF_TASK_AUTO_REMOVE_MS__?: number }).__SHELF_TASK_AUTO_REMOVE_MS__ = 600; });
+  test('a failed task is NOT auto-dismissed and shows no countdown', async ({ shelfApp: { page: shell } }) => {
+    await shell.evaluate(() => { (window as { __SHELF_TASK_AUTO_REMOVE_MS__?: number }).__SHELF_TASK_AUTO_REMOVE_MS__ = 600; });
 
-    await setupProject(page);
+    const page = await setupProject(shell);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'taskfail:t1');
 
@@ -157,10 +155,10 @@ test.describe('background tasks panel via fake provider', () => {
     await expect(page.locator('.agent-tasks-panel')).toHaveCount(0, { timeout: 5_000 });
   });
 
-  test('expanding a completed task cancels its auto-dismiss', async ({ shelfApp: { page } }) => {
-    await page.evaluate(() => { (window as { __SHELF_TASK_AUTO_REMOVE_MS__?: number }).__SHELF_TASK_AUTO_REMOVE_MS__ = 600; });
+  test('expanding a completed task cancels its auto-dismiss', async ({ shelfApp: { page: shell } }) => {
+    await shell.evaluate(() => { (window as { __SHELF_TASK_AUTO_REMOVE_MS__?: number }).__SHELF_TASK_AUTO_REMOVE_MS__ = 600; });
 
-    await setupProject(page);
+    const page = await setupProject(shell);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'taskdone:t1');
 
@@ -178,8 +176,8 @@ test.describe('background tasks panel via fake provider', () => {
     await expect(item).toBeVisible();
   });
 
-  test('running task: two-step Stop kills it through the SDK, then removes the card on confirmation', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('running task: two-step Stop kills it through the SDK, then removes the card on confirmation', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'task:t1');
 
@@ -206,8 +204,8 @@ test.describe('background tasks panel via fake provider', () => {
 test.describe('plan/todo vs background tasks — distinct surfaces', () => {
   test.use({ homeProjectDirectories: false });
 
-  test('ACP draft plans replace by ID and removals preserve other plans before hiding the panel', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('ACP draft plans replace by ID and removals preserve other plans before hiding the panel', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     const send = (update: SessionUpdate) => sendAgentPrompt(page, FAKE_ACP_PLAN_PREFIX + JSON.stringify(update));
     const panel = page.locator('.agent-plan-panel');
@@ -228,8 +226,8 @@ test.describe('plan/todo vs background tasks — distinct surfaces', () => {
     await expect(panel).toHaveCount(0);
   });
 
-  test('plan snapshots replace progress and an empty snapshot hides the panel', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('plan snapshots replace progress and an empty snapshot hides the panel', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     const panel = page.locator('.agent-plan-panel');
     await sendAgentPrompt(page, 'plan:- [~] Inspect\n- [ ] Verify');
@@ -241,8 +239,8 @@ test.describe('plan/todo vs background tasks — distinct surfaces', () => {
     await expect(panel).toHaveCount(0);
   });
 
-  test('plan-panel renders the todo list independently of the timeline', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('plan-panel renders the todo list independently of the timeline', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'plan:PLAN_MARKER_ONE');
 
@@ -256,8 +254,8 @@ test.describe('plan/todo vs background tasks — distinct surfaces', () => {
     await expect(page.locator('.agent-messages > .agent-msg:not(.agent-msg-user)').getByText('PLAN_MARKER_ONE')).toHaveCount(0);
   });
 
-  test('plan-panel and background-tasks-panel render side by side as separate panels', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('plan-panel and background-tasks-panel render side by side as separate panels', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     // One execution emits BOTH a plan/todo update and a running background task.
     await sendAgentPrompt(page, 'plan:PLAN_MARKER_TWO|task:bgjob');

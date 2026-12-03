@@ -1,4 +1,4 @@
-import { test, expect, openAgentTab, selectTheme, sendAgentPrompt } from './helpers';
+import { connectToProject, test, expect, openAgentTab, selectTheme, sendAgentPrompt } from './helpers';
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 
@@ -9,15 +9,14 @@ async function setupProject(page: import('@playwright/test').Page) {
   await expect(page.locator('.fp-browser-path')).toContainText('/');
   await page.keyboard.press(`${modifier}+Enter`);
   await expect(page.locator('.folder-picker-overlay')).not.toBeVisible();
-  await page.locator('.connect-prompt').click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1);
+  return connectToProject(page);
 }
 
 // Wire-level UI coverage using the fake provider; actual bootstrap failure and
 // provider config omission are covered by backend integration/unit tests.
-test('Shelf failure stays visible while conversation, clear and auth remain usable', async ({ shelfApp: { page } }) => {
-  await selectTheme(page, 'saffron');
-  await setupProject(page);
+test('Shelf failure stays visible while conversation, clear and auth remain usable', async ({ shelfApp: { page: shell } }) => {
+  await selectTheme(shell, 'saffron');
+  const page = await setupProject(shell);
   await openAgentTab(page);
   const banner = page.locator('.agent-shelf-mcp-banner:visible');
   await expect(banner).toHaveCount(0);
@@ -38,8 +37,8 @@ test('Shelf failure stays visible while conversation, clear and auth remain usab
   await expect(banner).toBeVisible();
 });
 
-test('only explicit startup success clears the warning, and status is tab-local', async ({ shelfApp: { page } }) => {
-  await setupProject(page);
+test('only explicit startup success clears the warning, and status is tab-local', async ({ shelfApp: { page: shell } }) => {
+  const page = await setupProject(shell);
   await openAgentTab(page);
   await sendAgentPrompt(page, 'shelf_mcp:listener|text:ready');
   await expect(page.locator('.agent-shelf-mcp-banner:visible')).toContainText('Local endpoint could not start');

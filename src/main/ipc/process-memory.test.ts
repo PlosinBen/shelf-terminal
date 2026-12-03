@@ -7,6 +7,8 @@ vi.mock('electron', () => ({
 }));
 
 const send = vi.fn();
+const sendProject = vi.fn();
+vi.mock('../project-windows', () => ({ liveProjectContents: () => [{ send: sendProject }] }));
 const isDestroyed = vi.fn(() => false);
 vi.mock('../app-state', () => ({
   getMainWindow: () => ({ isDestroyed, webContents: { send } }),
@@ -33,6 +35,7 @@ const summary: ProcessMemorySummary = {
 beforeEach(() => {
   handlers.clear();
   send.mockReset();
+  sendProject.mockReset();
   isDestroyed.mockReset().mockReturnValue(false);
   current.mockReset().mockReturnValue(summary);
   sink = undefined;
@@ -48,6 +51,11 @@ describe('process memory IPC', () => {
   it('publishes the exact summary snapshot to a live renderer', () => {
     sink?.(summary);
     expect(send).toHaveBeenCalledWith(IPC.AGENT_MEMORY_USAGE, summary);
+  });
+
+  it('updates the Agent memory status in a project renderer', () => {
+    sink?.(summary);
+    expect(sendProject).toHaveBeenCalledWith(IPC.AGENT_MEMORY_USAGE, summary);
   });
 
   it('does not publish after the window is destroyed', () => {

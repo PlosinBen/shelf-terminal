@@ -1,5 +1,5 @@
 import type { ProjectId } from './projects';
-import type { TabType } from './types';
+import type { AgentProvider, ConnectionHealth, TabType } from './types';
 
 export interface ProjectWindowBounds {
   x: number;
@@ -14,6 +14,8 @@ export interface ProjectWindowTab {
   type: TabType;
   hasUnread: boolean;
   sessionId?: string;
+  activity?: 'idle' | 'running';
+  health?: ConnectionHealth;
 }
 
 export interface ProjectWindowRuntime {
@@ -31,12 +33,31 @@ export interface ProjectWindowState {
 export const PROJECT_WINDOW_COMMAND = {
   connect: 'connect',
   disconnect: 'disconnect',
+  openTab: 'open-tab',
+  reportWorktreeError: 'report-worktree-error',
 } as const;
 
-export interface ProjectWindowCommand {
-  kind: typeof PROJECT_WINDOW_COMMAND[keyof typeof PROJECT_WINDOW_COMMAND];
-  password?: string;
+export interface ProjectWindowChatStage {
+  text: string;
+  images: string[];
 }
+
+export interface ProjectWindowWebTab {
+  url?: string;
+  name?: string;
+  partition?: string;
+}
+
+export type ProjectWindowTabRequest =
+  | { kind: 'terminal' }
+  | { kind: 'agent'; provider: AgentProvider }
+  | ({ kind: 'web' } & ProjectWindowWebTab);
+
+export type ProjectWindowCommand =
+  | { kind: typeof PROJECT_WINDOW_COMMAND.connect; password?: string }
+  | { kind: typeof PROJECT_WINDOW_COMMAND.disconnect }
+  | { kind: typeof PROJECT_WINDOW_COMMAND.openTab; tab: ProjectWindowTabRequest }
+  | { kind: typeof PROJECT_WINDOW_COMMAND.reportWorktreeError; tabId: string; text: string };
 
 export const PROJECT_WINDOW_SHELL_ACTIONS = [
   'toggleProjectList', 'openSettings', 'toggleDevTools', 'toggleNotes', 'togglePm',

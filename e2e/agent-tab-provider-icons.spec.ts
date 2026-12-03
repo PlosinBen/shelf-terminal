@@ -1,4 +1,4 @@
-import { test, expect } from './helpers';
+import { connectToProject, test, expect } from './helpers';
 import { agentProviderEntries, CLAUDE_PROVIDER, FAKE_PROVIDER } from '../src/shared/agent-providers';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,8 +21,8 @@ test('Agent tab identity survives startup, rename, reorder and reconnect in both
   }, { cwd: userDataDir, providers });
   await page.reload();
   await page.locator('.sidebar-item').first().click();
-  await page.locator('.connect-prompt').click();
-  const tabs = page.locator('.tab-bar .tab');
+  let runtime = await connectToProject(page);
+  let tabs = runtime.locator('.tab-bar .tab');
   await expect(tabs).toHaveCount(providers.length + 2);
   const renderedAssets: string[] = [];
   for (const [i, [provider, meta]] of providers.entries()) {
@@ -72,10 +72,10 @@ test('Agent tab identity survives startup, rename, reorder and reconnect in both
   await firstAgent.locator('input').press('Enter');
   await expect(firstAgent.locator('.tab-label')).toHaveText('Renamed agent with a very long descriptive title');
   await firstAgent.click({ button: 'right' });
-  await page.locator('.context-menu-item', { hasText: 'Mute', exact: true }).click();
+  await runtime.locator('.context-menu-item', { hasText: 'Mute', exact: true }).click();
   await expect(firstAgent.locator('.tab-muted')).toBeVisible();
   await firstAgent.click({ button: 'right' });
-  await page.getByTitle('Yellow', { exact: true }).click();
+  await runtime.getByTitle('Yellow', { exact: true }).click();
 
   // Theme/layout verification does not need native font enumeration, which can
   // keep macOS CoreText work running through Electron teardown.
@@ -86,7 +86,7 @@ test('Agent tab identity survives startup, rename, reorder and reconnect in both
     await panel.locator('.settings-select').first().selectOption(theme);
     await panel.getByRole('button', { name: 'Save', exact: true }).click();
     for (const width of [1400, 800]) {
-      await page.setViewportSize({ width, height: 900 });
+      await runtime.setViewportSize({ width, height: 900 });
       await firstAgent.hover();
       const bounds = await firstAgent.evaluate(el => {
         const mark = el.querySelector('.tab-agent-icon > *')!;
@@ -119,10 +119,10 @@ test('Agent tab identity survives startup, rename, reorder and reconnect in both
       expect(bounds.truncated).toBe(true);
       expect(bounds.ink).toBe(bounds.color);
       expect(bounds.contrast).toBeGreaterThanOrEqual(4.5);
-      await page.locator('.tab-bar').screenshot({ path: info.outputPath(`${theme}-${width}.png`) });
+      await runtime.locator('.tab-bar').screenshot({ path: info.outputPath(`${theme}-${width}.png`) });
     }
   }
-  await page.setViewportSize({ width: 1400, height: 900 });
+  await runtime.setViewportSize({ width: 1400, height: 900 });
   await firstAgent.evaluate(el => el.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: new DataTransfer() })));
   await tabs.nth(2).evaluate(el => {
     el.dispatchEvent(new DragEvent('dragover', { bubbles: true, dataTransfer: new DataTransfer() }));
@@ -135,8 +135,9 @@ test('Agent tab identity survives startup, rename, reorder and reconnect in both
   await expect(tabs).toHaveCount(providers.length + 1);
   await page.locator('.sidebar-item').first().click({ button: 'right' });
   await page.locator('.context-menu-item', { hasText: 'Disconnect', exact: true }).click();
-  await expect(tabs).toHaveCount(0);
-  await page.locator('.connect-prompt').click();
+  await expect(page.locator('.connect-prompt')).toBeVisible();
+  runtime = await connectToProject(page);
+  tabs = runtime.locator('.tab-bar .tab');
   await expect(tabs).toHaveCount(providers.length + 2);
   for (const [i, [, meta]] of providers.entries()) {
     await expect(tabs.nth(i + 1).locator('.tab-agent-icon')).toHaveAttribute('title', `Agent provider: ${meta.label}`);
@@ -144,7 +145,7 @@ test('Agent tab identity survives startup, rename, reorder and reconnect in both
   // The tab projection precedes backend/history initialization. Complete the
   // reconnect before fixture quit, which must flush those histories.
   await tabs.nth(1).click();
-  await expect(page.locator('.agent-textarea:visible')).toBeEnabled();
+  await expect(runtime.locator('.agent-textarea:visible')).toBeEnabled();
   await page.locator('.sidebar-item').first().click({ button: 'right' });
   await page.locator('.context-menu-item', { hasText: 'Disconnect', exact: true }).click();
   await expect(page.locator('.connect-prompt')).toBeVisible();

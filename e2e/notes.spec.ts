@@ -1,4 +1,5 @@
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
+import { connectToProject } from './helpers';
 import { launchElectron } from './launch-electron';
 import path from 'path';
 import fs from 'fs';
@@ -366,8 +367,8 @@ test.describe('Notes panel', () => {
     await page.keyboard.press('Escape');
     await expect(page.locator('.quick-note-overlay')).not.toBeVisible();
     await expect(prompt).toBeFocused();
-    await page.keyboard.press('Enter');
-    await expect(page.locator('.tab-bar .tab')).toHaveCount(1);
+    const runtime = await connectToProject(page, () => page.keyboard.press('Enter'));
+    await expect(runtime.locator('.tab-bar .tab')).toHaveCount(1);
     await expect(prompt).not.toBeVisible();
   });
 

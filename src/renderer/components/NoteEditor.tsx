@@ -25,7 +25,7 @@ interface NoteEditorProps {
 export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function NoteEditor({
   projectId, noteId, onAfterSave, onDelete, onRequestBack,
 }, ref) {
-  const { projects, activeProjectIndex } = useStore();
+  const { projects, activeProjectIndex, projectWindows } = useStore();
   const project = projects[activeProjectIndex];
   // Send to Chat is only enabled when this project has at least one agent
   // tab to consume the staged payload.
@@ -221,6 +221,11 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
         });
       }));
       const cleanImages = dataUris.filter((u): u is string => typeof u === 'string');
+      if (projectWindows.has(projectId)) {
+        await window.shelfApi.projectWindow.stageChat(projectId, { text: body, images: cleanImages });
+        closeRightSidebar('notes');
+        return;
+      }
       setChatStage({ projectId, text: body, images: cleanImages });
       // Switch to the agent tab in this project so the consumer effect fires
       // immediately. If multiple agent tabs, we go to the first — the staged
@@ -230,10 +235,12 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
         setActiveTab(activeProjectIndex, agentIndex);
         closeRightSidebar('notes');
       }
+    } catch (error) {
+      setSaveError(String(error));
     } finally {
       setSending(false);
     }
-  }, [sending, images, projectId, body, project, activeProjectIndex]);
+  }, [sending, images, projectId, body, project, activeProjectIndex, projectWindows]);
 
   const html = useMemo(() => {
     if (!projectId) return '';

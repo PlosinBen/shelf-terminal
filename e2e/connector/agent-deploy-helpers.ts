@@ -4,7 +4,7 @@ import { execSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
-import { openAgentTab, sendAgentPrompt } from '../helpers';
+import { connectToProject, openAgentTab, sendAgentPrompt } from '../helpers';
 
 /**
  * Fixtures for the R1 self-contained-deploy E2E, parametrized by container.
@@ -130,16 +130,16 @@ export async function openCodexOfficialAgentTab(page: Page): Promise<void> {
 export async function assertPickerRoundTrip(
   page: Page,
   openTab: (p: Page) => Promise<void> = openAgentTab,
-): Promise<void> {
-  const prompt = page.locator('.connect-prompt');
-  if (await prompt.isVisible({ timeout: 5_000 }).catch(() => false)) await prompt.click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 10_000 });
+): Promise<Page> {
+  const runtime = await connectToProject(page);
+  await expect(runtime.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 10_000 });
 
-  await openTab(page);
-  await sendAgentPrompt(page, 'picker_single');
-  const panel = page.locator('.picker-panel:visible');
+  await openTab(runtime);
+  await sendAgentPrompt(runtime, 'picker_single');
+  const panel = runtime.locator('.picker-panel:visible');
   await expect(panel).toBeVisible({ timeout: 150_000 });
   await expect(panel.locator('.picker-option')).toHaveCount(3);
+  return runtime;
 }
 
 export { expect } from '@playwright/test';

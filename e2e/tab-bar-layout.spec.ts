@@ -1,10 +1,12 @@
-import { test, expect } from './helpers';
+import type { Page } from '@playwright/test';
+import { connectToProject, projectContents, test, expect } from './helpers';
 import { IPC } from '../src/shared/ipc-channels';
 
 test.use({ homeProjectDirectories: false });
 
 const longName = 'A very long shell name that should remain readable in the tooltip '.repeat(4).trim();
 
+const runtimes = new WeakMap<Page, Page>();
 test.beforeEach(async ({ shelfApp: { page, userDataDir } }) => {
   await page.evaluate(async ({ cwd, name }) => {
     const settings = await window.shelfApi.settings.load();
@@ -16,13 +18,15 @@ test.beforeEach(async ({ shelfApp: { page, userDataDir } }) => {
   }, { cwd: userDataDir, name: longName });
   await page.reload();
   await page.locator('.sidebar-item').first().click();
-  await page.locator('.connect-prompt').click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(8);
+  const runtime = await connectToProject(page);
+  runtimes.set(page, runtime);
+  await expect(runtime.locator('.tab-bar .tab')).toHaveCount(8);
 });
 
-test('narrow tab strip keeps controls reachable and preserves terminal focus', async ({ shelfApp: { app, page } }) => {
+test('narrow tab strip keeps controls reachable and preserves terminal focus', async ({ shelfApp: { app, page: shell } }) => {
+  const page = runtimes.get(shell)!;
   await page.setViewportSize({ width: 520, height: 420 });
-  await app.evaluate(({ BrowserWindow }, channel) => BrowserWindow.getAllWindows()[0].webContents.send(channel, true), IPC.PM_ACTIVE);
+  await (await projectContents(app, page)).evaluate((contents, channel) => contents.send(channel, true), IPC.PM_ACTIVE);
   const add = page.locator('.tab-add');
   const pm = page.locator('.tab-pm-badge');
   await expect(add).toBeInViewport({ ratio: 1 });
@@ -45,10 +49,11 @@ test('narrow tab strip keeps controls reachable and preserves terminal focus', a
   await page.keyboard.press('Escape');
   await expect(terminalInput).toBeFocused();
   await pm.click();
-  await expect(page.locator('.pm-panel')).toBeVisible();
+  await expect(shell.locator('.pm-panel')).toBeVisible();
 });
 
-test('tab and add menus stay inside the Electron viewport', async ({ shelfApp: { page } }) => {
+test('tab and add menus stay inside the Electron viewport', async ({ shelfApp: { page: shell } }) => {
+  const page = runtimes.get(shell)!;
   await page.setViewportSize({ width: 520, height: 200 });
   const menu = page.locator('.tab-bar .context-menu');
   const tabs = page.locator('.tab-bar .tab');
@@ -71,22 +76,23 @@ test('tab and add menus stay inside the Electron viewport', async ({ shelfApp: {
   await expect(menu).toHaveCount(0);
 });
 
-test('keyboard opens project, tab and new tab menus and Escape returns focus', async ({ shelfApp: { page } }) => {
-  const project = page.locator('.sidebar-item').first();
+test('keyboard opens project, tab and new tab menus and Escape returns focus', async ({ shelfApp: { page: shell } }) => {
+  const page = runtimes.get(shell)!;
+  const project = shell.locator('.sidebar-item').first();
   const tab = page.locator('.tab-bar .tab').first();
   const add = page.getByRole('button', { name: 'New tab', exact: true });
-  for (const [trigger, key, owner] of [
-    [project, 'Shift+F10', '.sidebar'],
-    [tab, 'Shift+F10', '.tab-bar'],
-    [add, 'Enter', '.tab-bar'],
+  for (const [trigger, key, owner, surface] of [
+    [project, 'Shift+F10', '.sidebar', shell],
+    [tab, 'Shift+F10', '.tab-bar', page],
+    [add, 'Enter', '.tab-bar', page],
   ] as const) {
     await trigger.focus();
-    await page.keyboard.press(key);
-    const actions = page.locator(owner).locator('.context-menu');
+    await surface.keyboard.press(key);
+    const actions = surface.locator(owner).locator('.context-menu');
     await expect(actions.locator('button:not(:disabled)').first()).toBeFocused();
-    await page.keyboard.press('End');
+    await surface.keyboard.press('End');
     await expect(actions.locator('button:not(:disabled)').last()).toBeFocused();
-    await page.keyboard.press('Escape');
+    await surface.keyboard.press('Escape');
     await expect(actions).toHaveCount(0);
     await expect(trigger).toBeFocused();
   }

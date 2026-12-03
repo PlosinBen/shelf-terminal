@@ -1,21 +1,21 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { IPC } from '../src/shared/ipc-channels';
-import { test, expect, openAgentTab } from './helpers';
+import { connectToProject, projectContents, test, expect, openAgentTab } from './helpers';
 
 test.use({ homeProjectDirectories: false });
 
 test('DecisionPanel shows effort descriptions and resets the cursor when changing controls', async ({
-  shelfApp: { app, page, userDataDir },
+  shelfApp: { app, page: shell, userDataDir },
 }) => {
   const cwd = path.join(userDataDir, 'selection-workspace');
   fs.mkdirSync(cwd);
-  await page.evaluate(cwd => window.shelfApi.project.add({
+  await shell.evaluate(cwd => window.shelfApi.project.add({
     name: 'Selection fixture', cwd, connection: { type: 'local' }, maxTabs: 5,
   }), cwd);
-  await page.reload();
-  await page.locator('.sidebar-item', { hasText: 'Selection fixture' }).click();
-  await page.locator('.connect-prompt').click();
+  await shell.reload();
+  await shell.locator('.sidebar-item', { hasText: 'Selection fixture' }).click();
+  const page = await connectToProject(shell);
 
   await app.evaluate(({ ipcMain }, channel) => {
     const original = (ipcMain as any)._invokeHandlers.get(channel);
@@ -27,9 +27,9 @@ test('DecisionPanel shows effort descriptions and resets the cursor when changin
   }, IPC.AGENT_INIT);
   await openAgentTab(page);
   await expect(page.locator('.agent-status-bar:visible').getByText('ask', { exact: true })).toBeVisible();
-  await app.evaluate(({ BrowserWindow }, channel) => {
+  await (await projectContents(app, page)).evaluate((contents, channel) => {
     const tabId = (globalThis as typeof globalThis & { selectionFixtureTabId: string }).selectionFixtureTabId;
-    BrowserWindow.getAllWindows()[0].webContents.send(channel, tabId, {
+    contents.send(channel, tabId, {
       currentModel: 'fake-model',
       models: [
         { value: 'fake-model', displayName: 'fake-model' },
@@ -84,11 +84,12 @@ for (const { name, requestChannel, resolveChannel, defaultLabel, defaultDecision
     await app.evaluate(({ BrowserWindow, ipcMain }, { projectId, requestChannel, resolveChannel }) => {
       const submissions: { requestId: string; decision: string }[] = [];
       Object.assign(globalThis, { selectionFixtureSubmissions: submissions });
+      const shell = BrowserWindow.getAllWindows()[0].webContents;
       ipcMain.removeHandler(resolveChannel);
       ipcMain.handle(resolveChannel, (_event, payload) => { submissions.push(payload); });
       for (const requestId of ['first', 'next']) {
         const origin = `https://${requestId}.example.invalid`;
-        BrowserWindow.getAllWindows()[0].webContents.send(requestChannel, {
+        shell.send(requestChannel, {
           projectId, requestId, origin, method: 'GET', url: `${origin}/login`, registrableDomain: null,
         });
       }
@@ -121,5 +122,7 @@ for (const { name, requestChannel, resolveChannel, defaultLabel, defaultDecision
       { requestId: 'first', decision: 'deny' },
       { requestId: 'next', decision: defaultDecision },
     ]);
+    await expect(page.locator('.connect-prompt')).toBeVisible();
+    await expect.poll(() => page.evaluate(() => window.shelfApi.projectWindow.list())).toEqual([]);
   });
 }

@@ -1,4 +1,4 @@
-import { test, expect, stubLocalFonts, sendAgentPrompt } from './helpers';
+import { connectToProject, test, expect, stubLocalFonts, sendAgentPrompt } from './helpers';
 import { CODEX_PROVIDER } from '../src/shared/agent-providers';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '../src/shared/agent-input';
 import { LINK_OPEN } from '../src/shared/link-open-intent';
@@ -34,8 +34,7 @@ async function setupProject(page: Page) {
 
   const prompt = page.locator('.connect-prompt');
   await expect(prompt).toBeVisible({ timeout: 5_000 });
-  await prompt.click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 5_000 });
+  return connectToProject(page);
 }
 
 async function openAgentTab(page: Page, menuLabel: string) {
@@ -68,16 +67,17 @@ async function disconnectAndReconnect(page: Page) {
   await page.locator('.sidebar-item').first().click({ button: 'right' });
   await page.locator('.context-menu-item', { hasText: 'Disconnect' }).click();
   await expect(page.locator('.connect-prompt')).toBeVisible({ timeout: 5_000 });
-  await page.locator('.connect-prompt').click();
-  await page.locator('.tab-bar .tab', { hasText: 'Codex' }).click();
-  await expect(page.locator('.agent-view:visible')).toBeVisible({ timeout: 5_000 });
-  await expectAgentInputReady(page);
+  const project = await connectToProject(page);
+  await project.locator('.tab-bar .tab', { hasText: 'Codex' }).click();
+  await expect(project.locator('.agent-view:visible')).toBeVisible({ timeout: 5_000 });
+  await expectAgentInputReady(project);
+  return project;
 }
 
 test.describe('Codex idle recovery', () => {
   test.use({ nativePermissions: true });
-  test('config wakes an idle View and a failed later wake restores the submitted draft', async ({ shelfApp: { page, userDataDir } }) => {
-    await setupProject(page);
+  test('config wakes an idle View and a failed later wake restores the submitted draft', async ({ shelfApp: { page: shell, userDataDir } }) => {
+    const page = await setupProject(shell);
     await page.evaluate(async () => {
       const settings = await window.shelfApi.settings.load();
       await window.shelfApi.settings.save({ ...settings, logLevel: 'info', agentIdleTeardownMinutes: 0.015 });
@@ -111,8 +111,8 @@ test.describe('Codex idle recovery', () => {
 });
 
 test.describe('Canonical Codex provider renderer flow', () => {
-  test('double Escape recovers the same Codex View, and a failed recovery can be retried', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('double Escape recovers the same Codex View, and a failed recovery can be retried', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page, OFFICIAL_MENU_LABEL);
     const pane = page.locator('.agent-view:visible');
     const input = pane.locator('.agent-textarea');
@@ -185,12 +185,12 @@ test.describe('Canonical Codex provider renderer flow', () => {
     await expect(page.locator('.tab-bar .tab', { hasText: OFFICIAL_LABEL })).toHaveCount(1);
   });
 
-  test('project startup list opens a Codex official tab and runs normal agent controls', async ({ shelfApp: { page, userDataDir } }) => {
-    await setupProject(page);
+  test('project startup list opens a Codex official tab and runs normal agent controls', async ({ shelfApp: { page: shell, userDataDir } }) => {
+    let page = await setupProject(shell);
 
-    const panel = await openProjectEdit(page);
+    const panel = await openProjectEdit(shell);
     await panel.locator('.default-tab-add', { hasText: 'Add Agent' }).click();
-    const agentRow = panel.locator('.default-tab-row', { has: page.locator('.default-tab-kind-agent') });
+    const agentRow = panel.locator('.default-tab-row', { has: shell.locator('.default-tab-kind-agent') });
     const providerSelect = agentRow.locator('.default-tab-provider');
     await expect(providerSelect.locator('option', { hasText: OFFICIAL_LABEL })).toHaveCount(1);
     await providerSelect.selectOption(CODEX_PROVIDER);
@@ -201,7 +201,7 @@ test.describe('Canonical Codex provider renderer flow', () => {
     await expect.poll(async () => (await readProjects(userDataDir))[0]?.defaultTabs
       ?.find((tab: any) => tab.kind === 'agent')?.provider).toBe(CODEX_PROVIDER);
 
-    await disconnectAndReconnect(page);
+    page = await disconnectAndReconnect(shell);
     await expect(page.locator('.tab-bar .tab', { hasText: 'Codex' })).toHaveCount(1);
     await expect(page.locator('.agent-status-bar:visible')).toContainText('Codex');
 
@@ -214,7 +214,7 @@ test.describe('Canonical Codex provider renderer flow', () => {
     await expect(pane).toBeVisible({ timeout: 5_000 });
     await pane.locator('.agent-reset-btn', { hasText: 'Log in' }).click();
     await expect(pane.locator('.agent-auth-code')).toHaveText('FAKE-CODE', { timeout: 5_000 });
-    const urlPopup = page.locator('.external-url-intent-overlay');
+    const urlPopup = shell.locator('.external-url-intent-overlay');
     await expect(urlPopup).toBeVisible({ timeout: 5_000 });
     await urlPopup.locator('.agent-perm-option', { hasText: 'Cancel' }).click();
     await expect(urlPopup).not.toBeVisible();
@@ -223,7 +223,7 @@ test.describe('Canonical Codex provider renderer flow', () => {
 
     // Cancel leaves the auth pane open by design. Reconnect through the persisted
     // project default to continue exercising the same temporary provider id.
-    await disconnectAndReconnect(page);
+    page = await disconnectAndReconnect(shell);
 
     await sendAgentPrompt(page, 'delay:5000|text:should-stop');
     await expect(page.locator('.agent-loading')).toBeVisible({ timeout: 5_000 });
@@ -240,8 +240,8 @@ test.describe('Canonical Codex provider renderer flow', () => {
       .toBeVisible({ timeout: 8_000 });
   });
 
-  test('canonical Codex persists only the canonical session key', async ({ shelfApp: { page, userDataDir } }) => {
-    await setupProject(page);
+  test('canonical Codex persists only the canonical session key', async ({ shelfApp: { page: shell, userDataDir } }) => {
+    const page = await setupProject(shell);
 
     await openAgentTab(page, OFFICIAL_MENU_LABEL);
 
@@ -257,8 +257,8 @@ test.describe('Canonical Codex provider renderer flow', () => {
     expect(Object.keys(projects[0].agentViews)).toHaveLength(1);
   });
 
-  test('Codex web searches render as bodyless fold cards', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('Codex web searches render as bodyless fold cards', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page, OFFICIAL_MENU_LABEL);
 
     await sendAgentPrompt(page, 'websearch:Codex app server protocol');
@@ -287,16 +287,16 @@ function fileCard(page: Page, file: string) {
 }
 
 test.describe('Codex file changes use File Diff display settings', () => {
-  test('Copilot command descriptions stay in headers while full details survive copy and history', async ({ shelfApp: { app, page } }) => {
-    await setupProject(page);
-    const panel = await openProjectEdit(page);
+  test('Copilot command descriptions stay in headers while full details survive copy and history', async ({ shelfApp: { app, page: shell } }) => {
+    let page = await setupProject(shell);
+    const panel = await openProjectEdit(shell);
     await panel.locator('.default-tab-add', { hasText: 'Add Agent' }).click();
-    const agentRow = panel.locator('.default-tab-row', { has: page.locator('.default-tab-kind-agent') });
+    const agentRow = panel.locator('.default-tab-row', { has: shell.locator('.default-tab-kind-agent') });
     await agentRow.locator('.default-tab-provider').selectOption(CODEX_PROVIDER);
     await agentRow.locator('.default-tab-name').fill(OFFICIAL_LABEL);
     await panel.locator('.project-edit-footer .conn-btn-next').click();
     await expect(panel).not.toBeVisible();
-    await disconnectAndReconnect(page);
+    page = await disconnectAndReconnect(shell);
     await sendAgentPrompt(page, FAKE_FILE_CHANGES.COPILOT_COMMAND);
     const card = (description: string) => page.locator('.agent-msg-fold:visible')
       .filter({ has: page.locator('.fold-subtitle', { hasText: description }) });
@@ -329,7 +329,7 @@ test.describe('Codex file changes use File Diff display settings', () => {
     await expect(failed.locator('.fold-command-text')).toHaveText('false');
     await failed.locator('.fold-header').click();
     await expect(failed.locator('.fold-error-banner')).toBeVisible();
-    await disconnectAndReconnect(page);
+    page = await disconnectAndReconnect(shell);
     await tool.locator('.fold-header').click();
     await expect(tool.locator('.fold-header')).toContainText('查詢現有待辦');
     await expect(tool.locator('.fold-command-text')).toHaveCount(0);
@@ -339,17 +339,17 @@ test.describe('Codex file changes use File Diff display settings', () => {
     await expect(empty.locator('.fold-body-code')).toHaveCount(0);
     await expect(empty.locator('.fold-header')).toContainText('建立目錄');
   });
-  test('Copilot structured file cards keep relative paths and content through history', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
-    const panel = await openProjectEdit(page);
+  test('Copilot structured file cards keep relative paths and content through history', async ({ shelfApp: { page: shell } }) => {
+    let page = await setupProject(shell);
+    const panel = await openProjectEdit(shell);
     await panel.locator('.default-tab-add', { hasText: 'Add Agent' }).click();
-    const agentRow = panel.locator('.default-tab-row', { has: page.locator('.default-tab-kind-agent') });
+    const agentRow = panel.locator('.default-tab-row', { has: shell.locator('.default-tab-kind-agent') });
     await agentRow.locator('.default-tab-provider').selectOption(CODEX_PROVIDER);
     await agentRow.locator('.default-tab-name').fill(OFFICIAL_LABEL);
     await panel.locator('.project-edit-footer .conn-btn-next').click();
     await expect(panel).not.toBeVisible();
-    await disconnectAndReconnect(page);
-    await setDiffDisplay(page, 'collapsed');
+    page = await disconnectAndReconnect(shell);
+    await setDiffDisplay(shell, 'collapsed');
     // Fake transport exercises real ACP metadata carry + translator.
     await sendAgentPrompt(page, FAKE_FILE_CHANGES.COPILOT);
     const read = fileCard(page, 'read.txt');
@@ -360,23 +360,23 @@ test.describe('Codex file changes use File Diff display settings', () => {
     await expect(read.locator('.fold-body-code')).toHaveText('/fixture/project/read.txt content');
     await edit.locator('.fold-header').click();
     await expect(edit).toContainText('after');
-    await disconnectAndReconnect(page);
+    page = await disconnectAndReconnect(shell);
     await expect(read.locator('.fold-label')).toHaveText('Read file');
     await expect(edit.locator('.fold-label')).toHaveText('Edit file');
     await read.locator('.fold-header').click();
     await expect(read.locator('.fold-body-code')).toHaveText('/fixture/project/read.txt content');
   });
-  test('Claude structured file results update cards and persist actual content', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
-    const panel = await openProjectEdit(page);
+  test('Claude structured file results update cards and persist actual content', async ({ shelfApp: { page: shell } }) => {
+    let page = await setupProject(shell);
+    const panel = await openProjectEdit(shell);
     await panel.locator('.default-tab-add', { hasText: 'Add Agent' }).click();
-    const agentRow = panel.locator('.default-tab-row', { has: page.locator('.default-tab-kind-agent') });
+    const agentRow = panel.locator('.default-tab-row', { has: shell.locator('.default-tab-kind-agent') });
     await agentRow.locator('.default-tab-provider').selectOption(CODEX_PROVIDER);
     await agentRow.locator('.default-tab-name').fill(OFFICIAL_LABEL);
     await panel.locator('.project-edit-footer .conn-btn-next').click();
     await expect(panel).not.toBeVisible();
-    await disconnectAndReconnect(page);
-    await setDiffDisplay(page, 'collapsed');
+    page = await disconnectAndReconnect(shell);
+    await setDiffDisplay(shell, 'collapsed');
     // Fake transport calls the real Claude translator; provider-key routing is unrelated.
     await sendAgentPrompt(page, FAKE_FILE_CHANGES.CLAUDE);
     const created = fileCard(page, 'created.txt');
@@ -392,7 +392,7 @@ test.describe('Codex file changes use File Diff display settings', () => {
     await updated.locator('.fold-header').click();
     await expect(updated).toContainText('actual content');
     await expect(updated).not.toContainText('proposed content');
-    await disconnectAndReconnect(page);
+    page = await disconnectAndReconnect(shell);
     await expect(created.locator('.fold-label')).toHaveText('Create file');
     await created.locator('.fold-header').click();
     await expect(created.locator('.fold-body-code')).toHaveText('actual content');
@@ -400,18 +400,18 @@ test.describe('Codex file changes use File Diff display settings', () => {
   });
   // A multi-file edit must remain collapsible by file even when a file has
   // several hunks; check the real wire projection and persisted body too.
-  test('collapses each file, keeps hunk boundaries and restores all hunks from history', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('collapses each file, keeps hunk boundaries and restores all hunks from history', async ({ shelfApp: { page: shell } }) => {
+    let page = await setupProject(shell);
     // Reconnect restores configured startup Views, not manually added tabs.
-    const panel = await openProjectEdit(page);
+    const panel = await openProjectEdit(shell);
     await panel.locator('.default-tab-add', { hasText: 'Add Agent' }).click();
-    const agentRow = panel.locator('.default-tab-row', { has: page.locator('.default-tab-kind-agent') });
+    const agentRow = panel.locator('.default-tab-row', { has: shell.locator('.default-tab-kind-agent') });
     await agentRow.locator('.default-tab-provider').selectOption(CODEX_PROVIDER);
     await agentRow.locator('.default-tab-name').fill(OFFICIAL_LABEL);
     await panel.locator('.project-edit-footer .conn-btn-next').click();
     await expect(panel).not.toBeVisible();
-    await disconnectAndReconnect(page);
-    await setDiffDisplay(page, 'collapsed');
+    page = await disconnectAndReconnect(shell);
+    await setDiffDisplay(shell, 'collapsed');
     await sendAgentPrompt(page, FAKE_FILE_CHANGES.SUCCESS);
     await expect(page.locator('.agent-status-label:visible')).toHaveText('idle');
     const cards = page.locator('.agent-msg-fold:visible').filter({ has: page.locator('.fold-label', { hasText: /^Edit file$/ }) });
@@ -433,10 +433,10 @@ test.describe('Codex file changes use File Diff display settings', () => {
 
     await sendAgentPrompt(page, FAKE_FILE_CHANGES.LEGACY);
     await expect(fileCard(page, 'legacy.ts')).toBeVisible();
-    await disconnectAndReconnect(page);
+    page = await disconnectAndReconnect(shell);
     await expect(cards).toHaveCount(2);
     await expect(cards.locator('.fold-body')).toHaveCount(0);
-    await setDiffDisplay(page, 'expanded');
+    await setDiffDisplay(shell, 'expanded');
     await expect(a.locator('.agent-diff-hunk')).toHaveCount(2);
     await expect(b.locator('.agent-diff-hunk')).toHaveCount(1);
     await expect(a).toContainText('inserted');
@@ -445,17 +445,17 @@ test.describe('Codex file changes use File Diff display settings', () => {
     await expect(fileCard(page, 'legacy.ts').locator('.agent-diff-hunk')).toHaveCount(0);
   });
 
-  test('shows operation labels, relative paths, raw content and settled summaries through history', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
-    const panel = await openProjectEdit(page);
+  test('shows operation labels, relative paths, raw content and settled summaries through history', async ({ shelfApp: { page: shell } }) => {
+    let page = await setupProject(shell);
+    const panel = await openProjectEdit(shell);
     await panel.locator('.default-tab-add', { hasText: 'Add Agent' }).click();
-    const agentRow = panel.locator('.default-tab-row', { has: page.locator('.default-tab-kind-agent') });
+    const agentRow = panel.locator('.default-tab-row', { has: shell.locator('.default-tab-kind-agent') });
     await agentRow.locator('.default-tab-provider').selectOption(CODEX_PROVIDER);
     await agentRow.locator('.default-tab-name').fill(OFFICIAL_LABEL);
     await panel.locator('.project-edit-footer .conn-btn-next').click();
     await expect(panel).not.toBeVisible();
-    await disconnectAndReconnect(page);
-    await setDiffDisplay(page, 'collapsed');
+    page = await disconnectAndReconnect(shell);
+    await setDiffDisplay(shell, 'collapsed');
     await sendAgentPrompt(page, FAKE_FILE_CHANGES.MIXED);
     const cards = page.locator('.agent-msg-fold:visible').filter({ has: page.locator('.fold-label', { hasText: /^(Create|Edit|Delete|Move) file$/ }) });
     await expect(cards).toHaveCount(7);
@@ -484,7 +484,7 @@ test.describe('Codex file changes use File Diff display settings', () => {
     }
     await expect(fileCard(page, 'invalid.ts')).toContainText('malformed');
     await expect(fileCard(page, 'invalid.ts')).toContainText('preserved');
-    await disconnectAndReconnect(page);
+    page = await disconnectAndReconnect(shell);
     await expect(cards).toHaveCount(7);
     for (const file of ['moved.ts → destination.ts', 'empty.ts']) {
       await expect(fileCard(page, file).locator('.agent-chevron')).toHaveCount(0);

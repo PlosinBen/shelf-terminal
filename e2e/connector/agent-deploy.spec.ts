@@ -1,7 +1,7 @@
 import { makeShelfAppFixture, assertPickerRoundTrip, containerHasNode, expect } from './agent-deploy-helpers';
 import { execFileSync } from 'child_process';
 import { NODE_VERSION } from '../../src/main/agent/agent-runtime-versions';
-import { sendAgentPrompt } from '../helpers';
+import { connectToProject, selectedProjectPage, sendAgentPrompt } from '../helpers';
 import { COPILOT_PROVIDER, CLAUDE_PROVIDER } from '../../src/shared/agent-providers';
 
 /**
@@ -38,38 +38,39 @@ test('glibc: Copilot quota follows the dispatcher across Projects', async ({ she
   }, { copilot: COPILOT_PROVIDER, claude: CLAUDE_PROVIDER });
   await page.reload();
 
-  const bar = page.locator('.agent-status-bar:visible');
-  const tab = (name: string) => page.locator('.tab-bar .tab').filter({ hasText: name });
+  const bar = () => runtime.locator('.agent-status-bar:visible');
+  const tab = (name: string) => runtime.locator('.tab-bar .tab').filter({ hasText: name });
   async function select(suffix: string, connect = false) {
     await page.getByRole('group', { name: `Quota ${suffix}`, exact: true }).click();
-    if (connect) await page.locator('.connect-prompt').click();
-    await tab('Quota Copilot').click();
-    await expect(page.locator('.agent-textarea:visible')).toBeEnabled({ timeout: 90_000 });
+    const target = connect ? await connectToProject(page) : await selectedProjectPage(page);
+    await target.locator('.tab-bar .tab', { hasText: 'Quota Copilot' }).click();
+    await expect(target.locator('.agent-textarea:visible')).toBeEnabled({ timeout: 90_000 });
+    return target;
   }
 
-  await select('b', true);
+  let runtime = await select('b', true);
   await tab('Quota Claude').click();
-  await expect(page.locator('.agent-textarea:visible')).toBeEnabled({ timeout: 90_000 });
-  await select('a', true);
-  await sendAgentPrompt(page, 'usage|credit');
-  await expect(bar).toContainText('ctx: 42%');
-  await expect(bar).toContainText('quota: 7%');
-  await expect(bar).toContainText('premium: 3/10 (30%)');
+  await expect(runtime.locator('.agent-textarea:visible')).toBeEnabled({ timeout: 90_000 });
+  runtime = await select('a', true);
+  await sendAgentPrompt(runtime, 'usage|credit');
+  await expect(bar()).toContainText('ctx: 42%');
+  await expect(bar()).toContainText('quota: 7%');
+  await expect(bar()).toContainText('premium: 3/10 (30%)');
 
-  await select('b');
-  await expect(bar).toContainText('quota: 7%');
-  await expect(bar).toContainText('premium: 3/10 (30%)');
-  await expect(bar).not.toContainText('ctx:');
-  await expect(bar.locator('.agent-status-dot.idle')).toBeVisible();
+  runtime = await select('b');
+  await expect(bar()).toContainText('quota: 7%');
+  await expect(bar()).toContainText('premium: 3/10 (30%)');
+  await expect(bar()).not.toContainText('ctx:');
+  await expect(bar().locator('.agent-status-dot.idle')).toBeVisible();
   await tab('Quota Claude').click();
-  await expect(bar).not.toContainText(/quota:|premium:/);
+  await expect(bar()).not.toContainText(/quota:|premium:/);
 
-  await select('c', true);
-  await expect(bar).toContainText('quota: 7%');
-  await expect(bar).toContainText('premium: 3/10 (30%)');
-  await sendAgentPrompt(page, 'account-logout');
-  await expect(bar).not.toContainText(/quota:|premium:/);
-  await select('a');
-  await expect(bar).not.toContainText(/quota:|premium:/);
-  await expect(bar).toContainText('ctx: 42%');
+  runtime = await select('c', true);
+  await expect(bar()).toContainText('quota: 7%');
+  await expect(bar()).toContainText('premium: 3/10 (30%)');
+  await sendAgentPrompt(runtime, 'account-logout');
+  await expect(bar()).not.toContainText(/quota:|premium:/);
+  runtime = await select('a');
+  await expect(bar()).not.toContainText(/quota:|premium:/);
+  await expect(bar()).toContainText('ctx: 42%');
 });

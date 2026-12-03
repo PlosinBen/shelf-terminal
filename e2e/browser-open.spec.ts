@@ -1,4 +1,4 @@
-import { test, expect, openAgentTab, sendAgentPrompt, stubLocalFonts } from './helpers';
+import { connectToProject, test, expect, openAgentTab, sendAgentPrompt, stubLocalFonts } from './helpers';
 import type { Page } from '@playwright/test';
 
 /**
@@ -26,9 +26,7 @@ async function setupProject(page: Page) {
 
   const prompt = page.locator('.connect-prompt');
   await expect(prompt).toBeVisible({ timeout: 5_000 });
-  await prompt.click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 5_000 });
-  await page.waitForTimeout(500);
+  return connectToProject(page);
 }
 
 async function setupNamedProject(page: Page, name: string) {
@@ -42,23 +40,22 @@ async function setupNamedProject(page: Page, name: string) {
 
   const prompt = page.locator('.connect-prompt');
   await expect(prompt).toBeVisible({ timeout: 5_000 });
-  await prompt.click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 5_000 });
+  return connectToProject(page);
 }
 
 test.describe('browser_open', () => {
-  test('focuses and names the requesting project before showing a background request', async ({ shelfApp: { page } }) => {
-    await setupNamedProject(page, 'shelf-test-a');
-    await setupNamedProject(page, 'shelf-test-b');
-    const projects = page.locator('.sidebar-item');
+  test('focuses and names the requesting project before showing a background request', async ({ shelfApp: { page: shell } }) => {
+    await setupNamedProject(shell, 'shelf-test-a');
+    const project = await setupNamedProject(shell, 'shelf-test-b');
+    const projects = shell.locator('.sidebar-item');
     await expect(projects).toHaveCount(2);
 
-    await openAgentTab(page);
-    await sendAgentPrompt(page, 'delay:800|browser_open:https://kibana.corp.com/login');
+    await openAgentTab(project);
+    await sendAgentPrompt(project, 'delay:800|browser_open:https://kibana.corp.com/login');
     await projects.nth(0).click();
     await expect(projects.nth(0)).toHaveClass(/active/);
 
-    const popup = page.locator('.web-perm-overlay');
+    const popup = shell.locator('.web-perm-overlay');
     await expect(popup).toBeVisible({ timeout: 5_000 });
     await expect(projects.nth(1)).toHaveClass(/active/);
     await expect(popup.locator('.project-requester')).toHaveText('Requested by: shelf-test-b');
@@ -67,15 +64,15 @@ test.describe('browser_open', () => {
     await expect(projects.nth(1)).toHaveClass(/active/);
   });
 
-  test('pops an Open/Deny confirm (no remember option) and opens a Web tab on Open', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('pops an Open/Deny confirm (no remember option) and opens a Web tab on Open', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     // setup terminal (1) + agent (2)
     await expect(page.locator('.tab-bar .tab')).toHaveCount(2, { timeout: 5_000 });
 
     await sendAgentPrompt(page, 'browser_open:https://kibana.corp.com/login log in to read the deploy dashboard');
 
-    const popup = page.locator('.web-perm-overlay');
+    const popup = shell.locator('.web-perm-overlay');
     await expect(popup).toBeVisible({ timeout: 5_000 });
     // Anti-spoof: the authoritatively-parsed origin is highlighted; the full URL is shown.
     await expect(popup.locator('.web-perm-origin')).toContainText('https://kibana.corp.com');
@@ -99,14 +96,14 @@ test.describe('browser_open', () => {
     await expect(page.locator('.web-tab-address:visible')).toHaveValue(/kibana\.corp\.com\/login/, { timeout: 5_000 });
   });
 
-  test('Deny opens no tab and surfaces a fail-loud error to the agent', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('Deny opens no tab and surfaces a fail-loud error to the agent', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     await expect(page.locator('.tab-bar .tab')).toHaveCount(2, { timeout: 5_000 });
 
     await sendAgentPrompt(page, 'browser_open:https://argocd.corp.com/login');
 
-    const popup = page.locator('.web-perm-overlay');
+    const popup = shell.locator('.web-perm-overlay');
     await expect(popup).toBeVisible({ timeout: 5_000 });
     await popup.locator('.agent-perm-option', { hasText: 'Deny' }).click();
     await expect(popup).not.toBeVisible({ timeout: 5_000 });
@@ -117,18 +114,18 @@ test.describe('browser_open', () => {
     await expect(page.locator('.agent-view:visible')).toContainText('denied by user', { timeout: 5_000 });
   });
 
-  test('shows the current tab count and limit when an approved request cannot open', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('shows the current tab count and limit when an approved request cannot open', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
-    await stubLocalFonts(page);
-    await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    const settings = page.locator('.settings-panel');
+    await stubLocalFonts(shell);
+    await shell.getByRole('button', { name: 'Settings', exact: true }).click();
+    const settings = shell.locator('.settings-panel');
     await settings.getByLabel('Max Tabs', { exact: true }).fill('2');
     await settings.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(settings).toBeHidden();
 
     await sendAgentPrompt(page, 'browser_open:https://argocd.corp.com/login');
-    const popup = page.locator('.web-perm-overlay');
+    const popup = shell.locator('.web-perm-overlay');
     await popup.getByRole('button', { name: 'Open', exact: true }).click();
     await expect(popup).toBeHidden();
     await expect(page.locator('.project-notice-banner')).toHaveText(/Tab limit reached \(2 of 2 tabs\)/);

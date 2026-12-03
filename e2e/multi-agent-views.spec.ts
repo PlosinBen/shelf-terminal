@@ -1,4 +1,4 @@
-import { test, expect, openAgentTab, sendAgentPrompt } from './helpers';
+import { test, expect, connectToProject, openAgentTab, sendAgentPrompt } from './helpers';
 import { type Page } from '@playwright/test';
 import { launchElectron } from './launch-electron';
 import path from 'node:path';
@@ -23,8 +23,7 @@ async function setup(page: Page) {
   await expect(page.locator('.fp-browser-path')).toContainText('/');
   await page.keyboard.press(`${modifier}+Enter`);
   await expect(page.locator('.folder-picker-overlay')).not.toBeVisible();
-  await page.locator('.connect-prompt').click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1);
+  return connectToProject(page);
 }
 async function save(page: Page, index: number) {
   await page.locator('.tab-bar .tab').nth(index).click({ button: 'right' });
@@ -35,7 +34,7 @@ async function reconnect(page: Page) {
   await page.locator('.sidebar-item').first().click({ button: 'right' });
   await page.locator('.context-menu-item', { hasText: 'Disconnect', exact: true }).click();
   await expect(page.locator('.connect-prompt')).toBeVisible();
-  await page.locator('.connect-prompt').click();
+  return connectToProject(page);
 }
 function namesBySession(project: Project) {
   return Object.fromEntries(Object.entries(project.agentViews).map(([sessionId, view]) => [sessionId, view.name]));
@@ -66,10 +65,10 @@ async function historyRows(page: Page) {
 test.describe('automatic Agent View names', () => {
   test.use({ homeProjectDirectories: false, isolatedLocalHome: true });
 
-  test('uses the lowest available Copilot name and keeps saved names across reconnect', async ({ shelfApp: { page } }) => {
-    await setup(page);
-    const tabs = page.locator('.tab-bar .tab');
-    const names = tabs.locator('.tab-label');
+  test('uses the lowest available Copilot name and keeps saved names across reconnect', async ({ shelfApp: { page: shell } }) => {
+    let page = await setup(shell);
+    let tabs = page.locator('.tab-bar .tab');
+    let names = tabs.locator('.tab-label');
     const openCopilot = async (count: number) => {
       await page.locator('.tab-add').click({ button: 'right' });
       await page.locator('.context-menu-item', { hasText: 'Agent (Copilot)' }).click();
@@ -93,7 +92,9 @@ test.describe('automatic Agent View names', () => {
     await expect(names).toHaveText(['Copilot 2', 'Copilot', 'Copilot 4', 'Copilot 3']);
     for (const index of [1, 2, 3]) await save(page, index);
     const before = await readProject();
-    await reconnect(page);
+    page = await reconnect(shell);
+    tabs = page.locator('.tab-bar .tab');
+    names = tabs.locator('.tab-label');
     await expect(names).toHaveText([before.defaultTabs[0].name, 'Copilot', 'Copilot 4', 'Copilot 3']);
     for (const index of [1, 2, 3]) {
       await tabs.nth(index).click();
@@ -103,8 +104,8 @@ test.describe('automatic Agent View names', () => {
   });
 });
 
-test('closing or disconnecting temporary Views collects only their history and metadata', async ({ shelfApp: { app, page } }) => {
-  await setup(page);
+test('closing or disconnecting temporary Views collects only their history and metadata', async ({ shelfApp: { app, page: shell } }) => {
+  let page = await setup(shell);
   await openAgentTab(page); await sendAgentPrompt(page, 'text:keep-default'); await save(page, 1);
   const saved = (await page.evaluate(() => window.shelfApi.project.getAll()))[0];
   await app.evaluate(({ ipcMain }, { channel, createKind }) => {
@@ -129,24 +130,24 @@ test('closing or disconnecting temporary Views collects only their history and m
   await page.locator('.tab-bar .tab').last().locator('.tab-close').click();
   await expect.poll(async () => Object.keys((await page.evaluate(() => window.shelfApi.project.getAll()))[0].agentViews)).toEqual(Object.keys(saved.agentViews));
   expect((await historyRows(page)).some(row => row.content === 'discard-temporary')).toBe(false);
-  await reconnect(page);
+  page = await reconnect(shell);
   await page.locator('.tab-bar .tab').nth(1).click();
   await expect(page.locator('.agent-msg:visible', { hasText: 'keep-default' }).last()).toBeVisible();
   await openAgentTab(page); await sendAgentPrompt(page, 'text:disconnect-temporary');
   await expect(page.locator('.agent-status-label:visible')).toHaveText('idle');
-  await reconnect(page);
+  page = await reconnect(shell);
   await expect.poll(async () => Object.keys((await page.evaluate(() => window.shelfApi.project.getAll()))[0].agentViews)).toEqual(Object.keys(saved.agentViews));
   expect((await historyRows(page)).some(row => row.content === 'disconnect-temporary')).toBe(false);
   await page.locator('.tab-bar .tab').nth(1).click();
   await expect(page.locator('.agent-msg:visible', { hasText: 'keep-default' }).last()).toBeVisible();
 });
 
-test('removing a Default collects a closed View but preserves a live View until close', async ({ shelfApp: { page } }) => {
-  await setup(page);
+test('removing a Default collects a closed View but preserves a live View until close', async ({ shelfApp: { page: shell } }) => {
+  const page = await setup(shell);
   const removeDefault = async () => {
-    await page.locator('.sidebar-item').first().click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Edit', exact: true }).click();
-    const panel = page.locator('.project-edit-panel');
+    await shell.locator('.sidebar-item').first().click({ button: 'right' });
+    await shell.locator('.context-menu-item', { hasText: 'Edit', exact: true }).click();
+    const panel = shell.locator('.project-edit-panel');
     await panel.locator('.default-tab-row').nth(1).locator('.default-tab-remove').click();
     await panel.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(panel).not.toBeVisible();
@@ -164,8 +165,8 @@ test('removing a Default collects a closed View but preserves a live View until 
   await expect.poll(async () => Object.keys((await page.evaluate(() => window.shelfApi.project.getAll()))[0].agentViews).length).toBe(0);
 });
 
-test('failed history clear retains ownership and retries on renderer startup', async ({ shelfApp: { app, page } }) => {
-  await setup(page); await openAgentTab(page); await sendAgentPrompt(page, 'text:retry-clear');
+test('failed history clear retains ownership and retries on renderer startup', async ({ shelfApp: { app, page: shell } }) => {
+  const page = await setup(shell); await openAgentTab(page); await sendAgentPrompt(page, 'text:retry-clear');
   await expect(page.locator('.agent-status-label:visible')).toHaveText('idle');
   await app.evaluate(({ dialog }) => {
     (globalThis as any).__historyCleanupPrompts = 0;
@@ -187,13 +188,13 @@ test('failed history clear retains ownership and retries on renderer startup', a
   expect(Object.keys((await page.evaluate(() => window.shelfApi.project.getAll()))[0].agentViews)).toHaveLength(1);
   expect((await historyRows(page)).some(row => row.content === 'retry-clear')).toBe(true);
   await page.evaluate(() => (window as any).__restoreHistoryDelete());
-  await page.reload();
-  await expect.poll(async () => Object.keys((await page.evaluate(() => window.shelfApi.project.getAll()))[0].agentViews).length).toBe(0);
-  expect((await historyRows(page)).some(row => row.content === 'retry-clear')).toBe(false);
+  await shell.reload();
+  await expect.poll(async () => Object.keys((await shell.evaluate(() => window.shelfApi.project.getAll()))[0].agentViews).length).toBe(0);
+  expect((await historyRows(shell)).some(row => row.content === 'retry-clear')).toBe(false);
 });
 
-test('deleted Project cleanup survives cancellation and does not sweep unknown history', async ({ shelfApp: { app, page } }) => {
-  await setup(page); await openAgentTab(page); await sendAgentPrompt(page, 'text:deleted-retry');
+test('deleted Project cleanup survives cancellation and does not sweep unknown history', async ({ shelfApp: { app, page: shell } }) => {
+  const page = await setup(shell); await openAgentTab(page); await sendAgentPrompt(page, 'text:deleted-retry');
   await expect(page.locator('.agent-status-label:visible')).toHaveText('idle');
   await app.evaluate(({ dialog }) => {
     (globalThis as any).__deleteHistoryPrompts = 0;
@@ -202,7 +203,7 @@ test('deleted Project cleanup survives cancellation and does not sweep unknown h
       return { response: 1, checkboxChecked: false };
     };
   });
-  await page.evaluate(async () => {
+  await shell.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('shelf-agent-history');
       request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
@@ -217,20 +218,20 @@ test('deleted Project cleanup survives cancellation and does not sweep unknown h
       return original.call(this, key);
     };
   });
-  await page.locator('.sidebar-item').first().click({ button: 'right' });
-  await page.locator('.context-menu-item', { hasText: 'Remove', exact: true }).click();
-  await page.locator('.conn-btn-danger', { hasText: 'Remove', exact: true }).click();
+  await shell.locator('.sidebar-item').first().click({ button: 'right' });
+  await shell.locator('.context-menu-item', { hasText: 'Remove', exact: true }).click();
+  await shell.locator('.conn-btn-danger', { hasText: 'Remove', exact: true }).click();
   await expect.poll(() => app.evaluate(() => (globalThis as any).__deleteHistoryPrompts)).toBe(1);
-  expect(await page.evaluate(() => window.shelfApi.project.getAll())).toEqual([]);
-  expect((await historyRows(page)).some(row => row.content === 'deleted-retry')).toBe(true);
+  expect(await shell.evaluate(() => window.shelfApi.project.getAll())).toEqual([]);
+  expect((await historyRows(shell)).some(row => row.content === 'deleted-retry')).toBe(true);
   // Reload drops the injected failure but retains the real IndexedDB journal.
-  await page.reload();
-  await expect.poll(async () => (await historyRows(page)).some(row => row.content === 'deleted-retry')).toBe(false);
-  expect((await historyRows(page)).some(row => row.content === 'unknown-history')).toBe(true);
+  await shell.reload();
+  await expect.poll(async () => (await historyRows(shell)).some(row => row.content === 'deleted-retry')).toBe(false);
+  expect((await historyRows(shell)).some(row => row.content === 'unknown-history')).toBe(true);
 });
 
-test('same-provider Views keep separate history/settings and Default references across reconnect', async ({ shelfApp: { page } }) => {
-  await setup(page);
+test('same-provider Views keep separate history/settings and Default references across reconnect', async ({ shelfApp: { page: shell } }) => {
+  let page = await setup(shell);
   await openAgentTab(page);
   await sendAgentPrompt(page, 'text:alpha-only');
   await expect(page.locator('.agent-msg:visible').last()).toContainText('alpha-only');
@@ -245,7 +246,7 @@ test('same-provider Views keep separate history/settings and Default references 
   await save(page, 2);
   await page.locator('.tab-bar .tab').nth(2).click({ button: 'right' });
   await expect(page.locator('.context-menu-item', { hasText: 'Already saved' })).toBeDisabled();
-  await page.locator('.sidebar-item').first().click();
+  await shell.locator('.sidebar-item').first().click();
   const before = (await page.evaluate(() => window.shelfApi.project.getAll()))[0];
   const defaults = before.defaultTabs.filter(t => t.kind === 'agent');
   expect(defaults[0].sessionId).not.toBe(defaults[1].sessionId);
@@ -254,7 +255,7 @@ test('same-provider Views keep separate history/settings and Default references 
   ), { project: before, sessionId: defaults[0].sessionId })).toBe(false);
   await page.locator('.tab-bar .tab').nth(2).locator('.tab-close').click();
   expect((await page.evaluate(() => window.shelfApi.project.getAll()))[0].defaultTabs).toEqual(before.defaultTabs);
-  await reconnect(page);
+  page = await reconnect(shell);
   await expect(page.locator('.tab-bar .tab')).toHaveCount(3);
   await page.locator('.tab-bar .tab').nth(1).click();
   await expect(page.locator('.agent-msg:visible', { hasText: 'alpha-only' }).last()).toBeVisible();
@@ -275,7 +276,7 @@ test('same-provider Views keep separate history/settings and Default references 
   await expect(page.locator('.agent-msg:visible', { hasText: 'beta-only' }).last()).toBeVisible();
   await clear.click();
   await dialog.getByRole('button', { name: 'Clear history', exact: true }).click();
-  await reconnect(page);
+  page = await reconnect(shell);
   await page.locator('.tab-bar .tab').nth(1).click();
   await expect(page.locator('.agent-msg:visible', { hasText: 'alpha-only' }).last()).toBeVisible();
   await page.locator('.tab-bar .tab').nth(2).click();
@@ -285,8 +286,8 @@ test('same-provider Views keep separate history/settings and Default references 
   expect(Object.keys(after.agentViews)).toEqual(Object.keys(before.agentViews));
 });
 
-test('Project editor preserves View bindings and background preferences', async ({ shelfApp: { app, page } }) => {
-  await setup(page);
+test('Project editor preserves View bindings and background preferences', async ({ shelfApp: { app, page: shell } }) => {
+  const page = await setup(shell);
   await app.evaluate(({ ipcMain }, channel) => {
     const original = (ipcMain as any)._invokeHandlers.get(channel);
     if (!original) throw new Error('Missing real Agent init handler');
@@ -303,9 +304,9 @@ test('Project editor preserves View bindings and background preferences', async 
   const sessionId = before.defaultTabs.filter(t => t.kind === 'agent')[0].sessionId!;
   const tabId = await app.evaluate((_, sessionId) => (globalThis as any).__multiViewBindings.find((entry: any) => entry.sessionId === sessionId)?.tabId as string, sessionId);
   expect(tabId).toBeTruthy();
-  await page.locator('.sidebar-item').first().click({ button: 'right' });
-  await page.locator('.context-menu-item', { hasText: 'Edit', exact: true }).click();
-  const panel = page.locator('.project-edit-panel');
+  await shell.locator('.sidebar-item').first().click({ button: 'right' });
+  await shell.locator('.context-menu-item', { hasText: 'Edit', exact: true }).click();
+  const panel = shell.locator('.project-edit-panel');
   await panel.locator('.settings-input').first().fill('edited multi');
   // The modal intentionally blocks picker interaction. Drive a real backend
   // config edit on A while the editor stays open, allowing its normal report
@@ -319,8 +320,8 @@ test('Project editor preserves View bindings and background preferences', async 
   expect(after.agentViews[sessionId].prefs.effort).toBe('high');
 });
 
-test('saved same-provider Views restore after app restart', async ({ shelfApp: { app, page, userDataDir } }) => {
-  await setup(page);
+test('saved same-provider Views restore after app restart', async ({ shelfApp: { app, page: shell, userDataDir } }) => {
+  const page = await setup(shell);
   await openAgentTab(page); await sendAgentPrompt(page, 'text:restart-alpha'); await save(page, 1);
   await openAgentTab(page); await sendAgentPrompt(page, 'text:restart-beta'); await save(page, 2);
   await expect(page.locator('.tab-agent .tab-label')).toHaveText(['Claude', 'Claude 2']);
@@ -347,12 +348,12 @@ test('saved same-provider Views restore after app restart', async ({ shelfApp: {
   await app.close();
   const restarted = await launchElectron({ args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`], env: { ...process.env, NODE_ENV: 'test', SHELF_TEST_MODE: '1', [FAKE_TEST_ENV.NATIVE_PERMISSIONS]: '1' } });
   try {
-    const next = await restarted.firstWindow();
+    let next = await restarted.firstWindow();
     await next.waitForSelector('.app');
     await expect.poll(async () => Object.keys((await next.evaluate(() => window.shelfApi.project.getAll()))[0].agentViews)).toEqual(Object.keys(before.agentViews));
     expect((await historyRows(next)).some(row => row.content === 'restart-temporary')).toBe(false);
     await next.locator('.sidebar-item').first().click();
-    await next.locator('.connect-prompt').click();
+    next = await connectToProject(next);
     await expect(next.locator('.tab-bar .tab')).toHaveCount(3);
     await expect(next.locator('.tab-agent .tab-label')).toHaveText(['Claude', 'Claude 2']);
     expect(namesBySession((await next.evaluate(() => window.shelfApi.project.getAll()))[0])).toEqual(namesBySession(before));
@@ -364,12 +365,12 @@ test('saved same-provider Views restore after app restart', async ({ shelfApp: {
   } finally { await restarted.close(); }
 });
 
-test('Project editor creates separate same-provider defaults and cancel allocates nothing', async ({ shelfApp: { page } }) => {
-  await setup(page);
+test('Project editor creates separate same-provider defaults and cancel allocates nothing', async ({ shelfApp: { page: shell } }) => {
+  let page = await setup(shell);
   const openEditor = async () => {
-    await page.locator('.sidebar-item').first().click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Edit', exact: true }).click();
-    return page.locator('.project-edit-panel');
+    await shell.locator('.sidebar-item').first().click({ button: 'right' });
+    await shell.locator('.context-menu-item', { hasText: 'Edit', exact: true }).click();
+    return shell.locator('.project-edit-panel');
   };
   let panel = await openEditor();
   await panel.getByRole('button', { name: '+ Add Agent', exact: true }).click();
@@ -389,12 +390,12 @@ test('Project editor creates separate same-provider defaults and cancel allocate
   expect(agents.map(t => t.name)).toEqual(['Claude', 'Claude 2', 'Claude 3']);
   expect(new Set(agents.map(t => t.sessionId)).size).toBe(3);
   expect(Object.values(saved.agentViews).every(v => v.provider === 'claude' && Object.keys(v.prefs).length === 0)).toBe(true);
-  await reconnect(page);
+  page = await reconnect(shell);
   await expect(page.locator('.tab-agent .tab-label')).toHaveText(['Claude', 'Claude 2', 'Claude 3']);
 });
 
-test('Project deletion clears history of a closed Default View and a live temporary View', async ({ shelfApp: { page } }) => {
-  await setup(page);
+test('Project deletion clears history of a closed Default View and a live temporary View', async ({ shelfApp: { page: shell } }) => {
+  const page = await setup(shell);
   for (const text of ['delete-alpha', 'delete-beta']) {
     await openAgentTab(page);
     await sendAgentPrompt(page, `text:${text}`);
@@ -405,7 +406,7 @@ test('Project deletion clears history of a closed Default View and a live tempor
       await page.locator('.tab-bar .tab').last().locator('.tab-close').click();
     }
   }
-  const countRows = () => page.evaluate(async () => {
+  const countRows = () => shell.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('shelf-agent-history');
       request.onsuccess = () => resolve(request.result);
@@ -423,9 +424,9 @@ test('Project deletion clears history of a closed Default View and a live tempor
   const project = (await page.evaluate(() => window.shelfApi.project.getAll()))[0];
   expect(project.defaultTabs).toHaveLength(2);
   expect(Object.keys(project.agentViews)).toHaveLength(2);
-  await page.locator('.sidebar-item').first().click({ button: 'right' });
-  await page.locator('.context-menu-item', { hasText: 'Remove', exact: true }).click();
-  await page.locator('.conn-btn-danger', { hasText: 'Remove', exact: true }).click();
-  await expect(page.locator('.sidebar-item')).toHaveCount(0);
+  await shell.locator('.sidebar-item').first().click({ button: 'right' });
+  await shell.locator('.context-menu-item', { hasText: 'Remove', exact: true }).click();
+  await shell.locator('.conn-btn-danger', { hasText: 'Remove', exact: true }).click();
+  await expect(shell.locator('.sidebar-item')).toHaveCount(0);
   await expect.poll(countRows).toBe(0);
 });

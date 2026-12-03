@@ -1,6 +1,6 @@
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { launchElectron } from './launch-electron';
-import { openAgentTab, sendAgentPrompt } from './helpers';
+import { connectToProject, openAgentTab, sendAgentPrompt } from './helpers';
 import { WORKTREE_MERGE as M } from '../src/shared/worktree-merge';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
@@ -16,7 +16,7 @@ function git(cwd: string, args: string[]): string {
 }
 test.describe('direct worktree merge bridge', () => {
   let root: string, base: string, feature: string, userData: string;
-  let app: ElectronApplication, page: Page;
+  let app: ElectronApplication, page: Page, runtime: Page;
   test.beforeEach(async () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-direct-merge-'));
     base = path.join(root, 'repo'); feature = path.join(root, 'child'); userData = path.join(root, 'user-data');
@@ -41,9 +41,9 @@ test.describe('direct worktree merge bridge', () => {
     page = await app.firstWindow();
     await page.waitForSelector('.app');
     await page.locator('.sidebar-item.worktree-child').click();
-    await page.locator('.connect-prompt').click();
-    await expect(page.locator('.tab-bar .tab')).toHaveCount(1);
-    await openAgentTab(page);
+    runtime = await connectToProject(page);
+    await expect(runtime.locator('.tab-bar .tab')).toHaveCount(1);
+    await openAgentTab(runtime);
   });
   test.afterEach(async ({}, info) => {
     if (info.status !== info.expectedStatus && fs.existsSync(path.join(userData, 'logs'))) {
@@ -58,9 +58,9 @@ test.describe('direct worktree merge bridge', () => {
   });
 
   async function merge(target: string) {
-    const replies = page.locator('.agent-msg-reply').filter({ hasText: 'worktree_merge' });
+    const replies = runtime.locator('.agent-msg-reply').filter({ hasText: 'worktree_merge' });
     const before = await replies.count();
-    await sendAgentPrompt(page, `worktree_merge:${target}`);
+    await sendAgentPrompt(runtime, `worktree_merge:${target}`);
     await expect(replies).toHaveCount(before + 1, { timeout: 15000 });
     const result = JSON.parse(await replies.last().locator('pre code').innerText());
     await expect(page.locator('.worktree-dialog')).toHaveCount(0);
@@ -70,11 +70,11 @@ test.describe('direct worktree merge bridge', () => {
     expect(fs.readFileSync(path.join(feature, '.agent/features/keep.md'), 'utf8')).toBe('# retain note\n');
     expect(git(base, ['branch', '--list', 'feature'])).not.toBe('');
     await expect(page.locator('.sidebar-item.worktree-child.active')).toHaveCount(1);
-    await expect(page.locator('.tab-bar .tab')).toHaveCount(2);
+    await expect(runtime.locator('.tab-bar .tab')).toHaveCount(2);
     const projects = await page.evaluate(() => window.shelfApi.project.getAll());
     expect(projects.some(p => p.id === 'child')).toBe(true);
-    await sendAgentPrompt(page, 'text:session survived direct merge');
-    await expect(page.locator('.agent-messages')).toContainText('session survived direct merge');
+    await sendAgentPrompt(runtime, 'text:session survived direct merge');
+    await expect(runtime.locator('.agent-messages')).toContainText('session survived direct merge');
   }
   for (const target of ['main', 'integration']) {
     test(`merges into ${target}, returns the source commit and retains the environment`, async () => {
@@ -86,7 +86,7 @@ test.describe('direct worktree merge bridge', () => {
       // Repeating after a known successful receipt is an already-merged success.
       expect((await merge(target)).isError).toBe(false);
       await expectRetained();
-      await expect(page.locator('.agent-messages')).toContainText(M.TOOL);
+      await expect(runtime.locator('.agent-messages')).toContainText(M.TOOL);
     });
   }
   test('merges a detached source without deleting its branch', async () => {

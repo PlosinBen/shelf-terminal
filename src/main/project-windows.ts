@@ -1,5 +1,6 @@
 import { BaseWindow, WebContentsView, dialog, ipcMain, type WebContents, type WebFrameMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
+import { isAgentProvider } from '@shared/agent-providers';
 import { DEFAULT_MAX_PROJECT_WINDOWS } from '@shared/defaults';
 import {
   PROJECT_WINDOW_COMMAND,
@@ -9,6 +10,8 @@ import {
   type ProjectWindowTabAction,
   type ProjectWindowBounds,
   type ProjectWindowCommand,
+  type ProjectWindowChatStage,
+  type ProjectWindowTabRequest,
   type ProjectWindowRuntime,
   type ProjectWindowState,
 } from '@shared/project-windows';
@@ -23,6 +26,7 @@ interface Runtime {
   ready: Promise<void>;
   rendererReady: () => void;
   visible: boolean;
+  modal: boolean;
 }
 
 const runtimes = new Map<string, Runtime>();
@@ -123,7 +127,14 @@ function placeInline(runtime: Runtime) {
   if (runtime.detached) return;
   const bounds = selectedProjectId === runtime.projectId ? inlineBounds : null;
   setRuntimeVisible(runtime, !!bounds);
-  if (bounds) runtime.view.setBounds(bounds);
+  if (!bounds) return;
+  const shell = runtime.modal ? getMainWindow() : null;
+  if (shell && !shell.isDestroyed()) {
+    const [width, height] = shell.getContentSize();
+    runtime.view.setBounds({ x: 0, y: 0, width, height });
+  } else {
+    runtime.view.setBounds(bounds);
+  }
 }
 
 function focusProjectWindow(runtime: Runtime, window: BaseWindow) {
@@ -175,7 +186,7 @@ async function ensureRuntime(projectId: string, preload: string, rendererUrl: st
   });
   let rendererReady = () => {};
   const listening = new Promise<void>(resolve => { rendererReady = resolve; });
-  const runtime: Runtime = { projectId, view, detached: null, state: null, ready: Promise.resolve(), rendererReady, visible: false };
+  const runtime: Runtime = { projectId, view, detached: null, state: null, ready: Promise.resolve(), rendererReady, visible: false, modal: false };
   runtimes.set(projectId, runtime);
   view.webContents.once('destroyed', () => disposeRuntime(runtime));
   setup(view.webContents);
@@ -274,6 +285,54 @@ export function registerProjectWindowHandlers(config: ProjectWindowConfig) {
     if (!PROJECT_WINDOW_TAB_ACTIONS.some(item => item === action) && !/^switchTab_[1-9]$/.test(action)) return;
     runtime.view.webContents.focus();
     runtime.view.webContents.send(IPC.PROJECT_WINDOW_TAB_ACTION, action);
+  });
+  ipcMain.on(IPC.PROJECT_WINDOW_EDIT, event => {
+    const projectId = projectRuntimeSender(event);
+    const shell = getMainWindow();
+    if (!projectId || !shell || shell.isDestroyed() || config.exitPending()) return;
+    shell.focus();
+    shell.webContents.send(IPC.PROJECT_WINDOW_EDIT, projectId);
+  });
+  ipcMain.on(IPC.PROJECT_WINDOW_MODAL, (event, visible: boolean) => {
+    const projectId = projectRuntimeSender(event);
+    const runtime = projectId ? runtimes.get(projectId) : undefined;
+    if (!runtime || typeof visible !== 'boolean') return;
+    runtime.modal = visible;
+    placeInline(runtime);
+  });
+  ipcMain.handle(IPC.PROJECT_WINDOW_STAGE_CHAT, (event, projectId: string, draft: ProjectWindowChatStage) => {
+    requireShell(event);
+    const runtime = runtimes.get(projectId);
+    if (config.exitPending() || !runtime?.state?.tabs.some(tab => tab.type === 'agent')) {
+      throw new Error('Project Agent is unavailable');
+    }
+    if (typeof draft?.text !== 'string' || !Array.isArray(draft.images)
+      || !draft.images.every(image => typeof image === 'string')) throw new Error('Invalid note draft');
+    runtime.view.webContents.send(IPC.PROJECT_WINDOW_STAGE_CHAT, draft);
+    if (runtime.detached) focusProjectWindow(runtime, runtime.detached);
+  });
+  ipcMain.handle(IPC.PROJECT_WINDOW_OPEN_TAB, async (event, projectId: string, tab: ProjectWindowTabRequest) => {
+    requireShell(event);
+    if (!tab || !['terminal', 'agent', 'web'].includes(tab.kind)) throw new Error('Invalid project tab');
+    if (tab.kind === 'agent' && !isAgentProvider(tab.provider)) throw new Error('Invalid Agent provider');
+    if (tab.kind === 'web' && [tab.url, tab.name, tab.partition].some(value => value !== undefined && typeof value !== 'string')) {
+      throw new Error('Invalid Web tab');
+    }
+    const contents = await openProjectContents(projectId);
+    if (!contents) throw new Error('Project runtime is unavailable');
+    const command: ProjectWindowCommand = { kind: PROJECT_WINDOW_COMMAND.openTab, tab };
+    contents.send(IPC.PROJECT_WINDOW_COMMAND, command);
+    const runtime = runtimes.get(projectId);
+    if (runtime?.detached) focusProjectWindow(runtime, runtime.detached);
+  });
+  ipcMain.handle(IPC.PROJECT_WINDOW_REPORT_WORKTREE_ERROR, (event, projectId: string, tabId: string, text: string) => {
+    requireShell(event);
+    const runtime = runtimes.get(projectId);
+    if (config.exitPending() || !runtime?.state?.tabs.some(tab => tab.id === tabId && tab.type === 'agent')
+      || contentsForTab(tabId) !== runtime.view.webContents) throw new Error('Project Agent is unavailable');
+    if (typeof text !== 'string' || !text.trim()) throw new Error('Worktree diagnostic is empty');
+    const command: ProjectWindowCommand = { kind: PROJECT_WINDOW_COMMAND.reportWorktreeError, tabId, text };
+    runtime.view.webContents.send(IPC.PROJECT_WINDOW_COMMAND, command);
   });
   ipcMain.on(IPC.PROJECT_WINDOW_READY, event => {
     const projectId = projectRuntimeSender(event);

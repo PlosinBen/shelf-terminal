@@ -1,4 +1,4 @@
-import { expect, readActiveTerminalText, test } from './helpers';
+import { connectToProject, expect, readActiveTerminalText, test } from './helpers';
 import type { ElectronApplication } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -189,9 +189,9 @@ test('external URL popup defaults to copy and supports cancel/open decisions', a
   await page.evaluate(cwd => window.shelfApi.project.add({ name: 'URL Terminal', cwd, connection: { type: 'local' }, maxTabs: 5 }), cwd);
   await page.reload();
   await page.locator('.sidebar-item', { hasText: 'URL Terminal' }).click();
-  await page.locator('.connect-prompt').click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1);
-  await expect(page.locator('.terminal-loading')).toBeHidden({ timeout: 5_000 });
+  const project = await connectToProject(page);
+  await expect(project.locator('.tab-bar .tab')).toHaveCount(1);
+  await expect(project.locator('.terminal-loading')).toBeHidden({ timeout: 5_000 });
 
   const rendererLink = 'https://renderer.example.com/path?state=exact-renderer-state';
   await page.evaluate(({ url, attr }) => {
@@ -212,8 +212,8 @@ test('external URL popup defaults to copy and supports cancel/open decisions', a
   await expect(popup).not.toBeVisible();
 
   const terminalUrl = 'https://terminal.example.com/oauth?state=exact-terminal-state';
-  await page.locator('.terminal-container:visible .xterm-screen').click({ force: true });
-  await page.keyboard.type(`"$BROWSER" '${terminalUrl}'\n`);
+  await project.locator('.terminal-container:visible .xterm-screen').click({ force: true });
+  await project.keyboard.type(`"$BROWSER" '${terminalUrl}'\n`);
 
   await expect(popup).toBeVisible();
   await expect(popup.locator('.external-url-intent-source')).toContainText('Requested by: URL Terminal /');
@@ -221,5 +221,5 @@ test('external URL popup defaults to copy and supports cancel/open decisions', a
   await page.keyboard.press('Enter');
   await expect(popup).not.toBeVisible();
   expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(terminalUrl);
-  await expect.poll(async () => readActiveTerminalText(page)).not.toContain('6973;external-url;1;');
+  await expect.poll(async () => readActiveTerminalText(project)).not.toContain('6973;external-url;1;');
 });

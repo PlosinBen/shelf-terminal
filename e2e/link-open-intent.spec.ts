@@ -1,4 +1,4 @@
-import { expect, test, openAgentTab, sendAgentPrompt, stubLocalFonts } from './helpers';
+import { expect, test, connectToProject, openAgentTab, projectPage, sendAgentPrompt, stubLocalFonts } from './helpers';
 import { LINK_OPEN, LOCAL_DOCUMENT_SCHEME } from '../src/shared/link-open-intent';
 import { IPC } from '../src/shared/ipc-channels';
 import { WEB_SESSION_PARTITION } from '../src/shared/web-session';
@@ -9,21 +9,21 @@ import { pathToFileURL } from 'node:url';
 // These cases own no home-directory fixture and can run beside other checkouts.
 test.use({ homeProjectDirectories: false });
 
-test('saved tab limits apply immediately to local document previews and the tab bar', async ({ shelfApp: { page, userDataDir } }) => {
+test('saved tab limits apply immediately to local document previews and the tab bar', async ({ shelfApp: { page: shell, userDataDir } }) => {
   fs.writeFileSync(path.join(userDataDir, 'limit.html'), '<h1>Tab limit demo</h1>');
-  await page.evaluate(async cwd => {
+  await shell.evaluate(async cwd => {
     await window.shelfApi.project.add({ name: 'Tab limit project', cwd, connection: { type: 'local' }, maxTabs: 5 });
   }, userDataDir);
-  await page.reload();
-  await stubLocalFonts(page);
-  const project = page.locator('.sidebar-item', { hasText: 'Tab limit project' });
+  await shell.reload();
+  await stubLocalFonts(shell);
+  const project = shell.locator('.sidebar-item', { hasText: 'Tab limit project' });
   await project.click();
-  await page.locator('.connect-prompt').click();
+  const page = await connectToProject(shell);
   const tabs = page.locator('.tab-bar .tab');
   const add = page.getByRole('button', { name: 'New tab' });
-  const panel = page.locator('.settings-panel');
+  const panel = shell.locator('.settings-panel');
   const saveLimit = async (value: string) => {
-    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await shell.getByRole('button', { name: 'Settings', exact: true }).click();
     await panel.getByLabel('Max Tabs', { exact: true }).fill(value);
     await panel.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(panel).toBeHidden();
@@ -44,12 +44,12 @@ test('saved tab limits apply immediately to local document previews and the tab 
   await page.keyboard.press('Enter');
   await expect(page.getByRole('group', { name: 'New tab types' })).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Notes', exact: true }).click();
-  await page.locator('.notes-new-btn').click();
-  await page.locator('.notes-textarea').fill('[Demo](./limit.html)');
-  await page.locator('.notes-mode-btn', { hasText: 'Preview' }).click();
-  const demo = page.locator('.notes-preview').getByRole('link', { name: 'Demo' });
-  const preview = page.getByRole('dialog', { name: 'Link preview' });
+  await shell.getByRole('button', { name: 'Notes', exact: true }).click();
+  await shell.locator('.notes-new-btn').click();
+  await shell.locator('.notes-textarea').fill('[Demo](./limit.html)');
+  await shell.locator('.notes-mode-btn', { hasText: 'Preview' }).click();
+  const demo = shell.locator('.notes-preview').getByRole('link', { name: 'Demo' });
+  const preview = shell.getByRole('dialog', { name: 'Link preview' });
   const open = preview.getByRole('button', { name: 'Open in Web tab' });
   await demo.click();
   await open.press('Enter');
@@ -72,9 +72,8 @@ test('saved tab limits apply immediately to local document previews and the tab 
   await expect(tabs).toHaveCount(1);
   await expect(add).toBeDisabled();
 
-  await page.reload();
+  await shell.reload();
   await project.click();
-  await page.locator('.connect-prompt').click();
   await expect(tabs).toHaveCount(1);
   await expect(add).toHaveAccessibleDescription(full);
 });
@@ -96,9 +95,10 @@ test('local document tabs from Notes render interactive HTML and Markdown in the
   if (process.platform !== 'win32') fs.symlinkSync(path.join(other, 'outside.svg'), path.join(cwd, 'alias.svg'));
   fs.writeFileSync(path.join(cwd, 'intro.md'), '# Introduction\n\nA paragraph.\n\n```js\nconst value = 1;\n```\n\n[HTML](./demo%20page.html)');
   fs.writeFileSync(path.join(cwd, 'notes.txt'), 'Plain text');
-  await page.evaluate(async ({ cwd, other }) => {
-    await window.shelfApi.project.add({ name: 'Documents', cwd, connection: { type: 'local' }, maxTabs: 5 });
+  const id = await page.evaluate(async ({ cwd, other }) => {
+    const project = await window.shelfApi.project.add({ name: 'Documents', cwd, connection: { type: 'local' }, maxTabs: 5 });
     await window.shelfApi.project.add({ name: 'Other project', cwd: other, connection: { type: 'local' }, maxTabs: 5 });
+    return project.id;
   }, { cwd, other });
   await page.reload();
   const source = page.locator('.sidebar-item', { hasText: 'Documents' });
@@ -130,13 +130,14 @@ test('local document tabs from Notes render interactive HTML and Markdown in the
     guest.sendInputEvent({ ...point, type: 'mouseDown', button: 'left', clickCount: 1 });
     guest.sendInputEvent({ ...point, type: 'mouseUp', button: 'left', clickCount: 1 });
   }, selector);
-  const activeWeb = page.locator('.web-tab:visible');
   await notes.getByRole('link', { name: 'Demo' }).click();
   await expect(preview.locator('.link-preview-content')).toContainText('<button onclick=');
   // Change the active project while the preview is open, without consuming the modal click.
   await elsewhere.evaluate((element: HTMLElement) => element.click());
   await open.click();
   await expect(preview).toHaveCount(0);
+  const runtime = await projectPage(page, id);
+  const activeWeb = runtime.locator('.web-tab:visible');
   await expect(activeWeb.locator('.web-tab-address')).toHaveValue(/\/demo%20page\.html$/);
   await expect.poll(() => runGuest(`document.querySelector('h1')?.textContent`)).toBe('Interactive demo');
   await expect.poll(() => runGuest(`getComputedStyle(document.querySelector('h1')).color`)).toBe('rgb(12, 34, 56)');
@@ -174,7 +175,7 @@ test('local document tabs from Notes render interactive HTML and Markdown in the
   await expect(activeWeb).toBeVisible();
   await activeWeb.getByRole('button', { name: 'Reload', exact: true }).click();
   await expect.poll(() => runGuest(`document.querySelector('button')?.textContent`)).toBe('Start');
-  await page.locator('.tab-bar .tab', { hasText: 'demo page.html' }).locator('.tab-close').click();
+  await runtime.locator('.tab-bar .tab', { hasText: 'demo page.html' }).locator('.tab-close').click();
   await expect.poll(() => app.evaluate(({ webContents }) => webContents.getAllWebContents().filter(item => item.getType() === 'webview').length)).toBe(0);
   await expect.poll(protocolState).toEqual([false, false]);
 
@@ -239,8 +240,9 @@ test('PM replies keep PM source and the click-time destination across project sw
   await page.locator('.sidebar-item', { hasText: 'PM Target A' }).click();
   await openPmReply(app, page);
   await page.locator('.pm-msg-md a').click();
-  await expect(page.locator('.web-tab:visible .web-tab-address')).toHaveValue('https://example.invalid/pm?original=%2f');
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1);
+  const runtime = await projectPage(page, ids[0]);
+  await expect(runtime.locator('.web-tab:visible .web-tab-address')).toHaveValue('https://example.invalid/pm?original=%2f');
+  await expect(runtime.locator('.tab-bar .tab')).toHaveCount(1);
   await app.evaluate(({ ipcMain }, channel) => {
     const state = globalThis as typeof globalThis & { capturedPmLink?: unknown; releasePmLink?: () => void };
     ipcMain.removeHandler(channel);
@@ -256,12 +258,12 @@ test('PM replies keep PM source and the click-time destination across project sw
     destinationProjectId: ids[0], destination: undefined,
   });
   await page.locator('.sidebar-item', { hasText: 'PM Target B' }).click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(0);
+  await expect(page.locator('.connect-prompt')).toBeVisible();
   await app.evaluate(() => (globalThis as typeof globalThis & { releasePmLink?: () => void }).releasePmLink!());
   await expect(page.locator('.sidebar-item.active')).toContainText('PM Target A');
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(2);
+  await expect(runtime.locator('.tab-bar .tab')).toHaveCount(2);
   await page.locator('.sidebar-item', { hasText: 'PM Target B' }).click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(0);
+  await expect(page.locator('.connect-prompt')).toBeVisible();
 });
 
 async function openSkillsPreview(page: import('@playwright/test').Page) {
@@ -297,8 +299,9 @@ test('Skills Preview keeps Skills source and fixes destination at click time acr
   await page.locator('.sidebar-item', { hasText: 'Skills Target A' }).click();
   await openSkillsPreview(page);
   await page.locator('.skills-view .notes-preview a').click();
-  await expect(page.locator('.web-tab:visible .web-tab-address')).toHaveValue('https://example.invalid/skill?original=%2f');
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1);
+  const runtime = await projectPage(page, ids[0]);
+  await expect(runtime.locator('.web-tab:visible .web-tab-address')).toHaveValue('https://example.invalid/skill?original=%2f');
+  await expect(runtime.locator('.tab-bar .tab')).toHaveCount(1);
 
   // Delay only the IPC response: the unit tests exercise main routing, while
   // this seam proves renderer capture and response handling across the switch.
@@ -318,12 +321,12 @@ test('Skills Preview keeps Skills source and fixes destination at click time acr
     destinationProjectId: ids[0], destination: undefined,
   });
   await page.locator('.sidebar-item', { hasText: 'Skills Target B' }).click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(0);
+  await expect(page.locator('.connect-prompt')).toBeVisible();
   await app.evaluate(() => (globalThis as typeof globalThis & { releaseSkillLink?: () => void }).releaseSkillLink!());
   await expect(page.locator('.sidebar-item.active')).toContainText('Skills Target A');
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(2);
+  await expect(runtime.locator('.tab-bar .tab')).toHaveCount(2);
   await page.locator('.sidebar-item', { hasText: 'Skills Target B' }).click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(0);
+  await expect(page.locator('.connect-prompt')).toBeVisible();
 });
 
 test('anchor capture preserves original relative href and declared source', async ({ shelfApp: { app, page } }) => {
@@ -480,7 +483,8 @@ test('project links preview inert text and open web tabs without external fallba
   await expect(preview).toHaveCount(0);
   await windowHandle.evaluate(win => win.setContentSize(1000, 700));
   await page.locator('#project-web').click();
-  await expect(page.locator('.web-tab:visible .web-tab-address')).toHaveValue('https://example.invalid/');
+  const runtime = await projectPage(page, project.id);
+  await expect(runtime.locator('.web-tab:visible .web-tab-address')).toHaveValue('https://example.invalid/');
   await expect(page.locator('.external-url-intent-overlay')).toHaveCount(0);
   for (const id of ['bad', 'missing']) {
     await page.locator(`#project-${id}`).click();
@@ -491,15 +495,16 @@ test('project links preview inert text and open web tabs without external fallba
   }
   // Exercise the actual Agent and Notes markup, rather than only a declared
   // source fixture, so a missing owner annotation on either surface fails.
-  await openAgentTab(page);
-  await sendAgentPrompt(page, 'text:[Agent source](./source.html#L2)');
-  await page.locator('.agent-view:visible a', { hasText: 'Agent source' }).click();
-  await expect(preview.locator('.link-preview-selected')).toContainText('second line');
-  await preview.getByRole('button', { name: 'Open in Web tab' }).click();
+  await openAgentTab(runtime);
+  await sendAgentPrompt(runtime, 'text:[Agent source](./source.html#L2)');
+  await runtime.locator('.agent-view:visible a', { hasText: 'Agent source' }).click();
+  const agentPreview = runtime.getByRole('dialog', { name: 'Link preview' });
+  await expect(agentPreview.locator('.link-preview-selected')).toContainText('second line');
+  await agentPreview.getByRole('button', { name: 'Open in Web tab' }).click();
   await expect.poll(() => app.evaluate(({ webContents }, scheme) =>
     webContents.getAllWebContents().find(item => item.getURL() === `${scheme}://preview/source.html`)
       ?.executeJavaScript('window.previewExecuted'), LOCAL_DOCUMENT_SCHEME)).toBe(true);
-  await page.locator('.tab-bar .tab', { hasText: 'source.html' }).locator('.tab-close').click();
+  await runtime.locator('.tab-bar .tab', { hasText: 'source.html' }).locator('.tab-close').click();
   await page.locator('.right-tab-btn', { hasText: 'Notes' }).click();
   await page.locator('.notes-new-btn').click();
   await page.locator('.notes-textarea').fill('[Note source](./source.html#L2)');
@@ -508,17 +513,17 @@ test('project links preview inert text and open web tabs without external fallba
   await expect(preview.locator('.link-preview-selected')).toContainText('second line');
   await preview.getByRole('button', { name: 'Close' }).click();
   await page.locator('.right-tab-btn', { hasText: 'Notes' }).click();
-  const before = await page.locator('.tab-bar .tab').count();
-  await sendAgentPrompt(page, 'browser_open:https://example.invalid/approval');
+  const before = await runtime.locator('.tab-bar .tab').count();
+  await sendAgentPrompt(runtime, 'browser_open:https://example.invalid/approval');
   const browserPrompt = page.locator('.web-perm-overlay');
   await expect(browserPrompt.locator('.browser-open-url')).toHaveText('https://example.invalid/approval');
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(before);
+  await expect(runtime.locator('.tab-bar .tab')).toHaveCount(before);
   await browserPrompt.locator('.agent-perm-option', { hasText: 'Deny' }).click();
   await expect(browserPrompt).toHaveCount(0);
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(before);
-  await expect(page.locator('.agent-status-label:visible')).toHaveText('idle');
-  await sendAgentPrompt(page, 'auth_required');
-  const auth = page.locator('.agent-auth-pane:visible');
+  await expect(runtime.locator('.tab-bar .tab')).toHaveCount(before);
+  await expect(runtime.locator('.agent-status-label:visible')).toHaveText('idle');
+  await sendAgentPrompt(runtime, 'auth_required');
+  const auth = runtime.locator('.agent-auth-pane:visible');
   await auth.locator('.agent-reset-btn', { hasText: 'Log in' }).click();
   const external = page.locator('.external-url-intent-overlay');
   await expect(external).toBeVisible();
@@ -527,5 +532,5 @@ test('project links preview inert text and open web tabs without external fallba
   await expect(external).toBeVisible();
   await expect(external.locator('.external-url-intent-url')).toHaveText('https://github.com/login/device?user_code=FAKE-CODE');
   await external.locator('.agent-perm-option', { hasText: 'Cancel' }).click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(before);
+  await expect(runtime.locator('.tab-bar .tab')).toHaveCount(before);
 });

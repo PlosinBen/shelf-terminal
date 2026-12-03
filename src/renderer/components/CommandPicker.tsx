@@ -1,3 +1,4 @@
+import { projectWindowId } from '../project-window-role';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useStore, closeCommandPicker, setEditingProjectById, showProjectNotice } from '../store';
 import type { QuickCommand } from '@shared/types';
@@ -141,7 +142,8 @@ export function CommandPicker() {
                   className="secondary-action"
                   type="button"
                   onClick={() => {
-                    setEditingProjectById(project.id);
+                    if (projectWindowId) window.shelfApi.projectWindow.edit();
+                    else setEditingProjectById(project.id);
                     closeCommandPicker();
                   }}
                 >

@@ -19,6 +19,24 @@ window.addEventListener('keydown', (event) => {
 
 contextBridge.exposeInMainWorld('shelfApi', {
   projectWindow: {
+    modal: (visible: boolean) => ipcRenderer.send(IPC.PROJECT_WINDOW_MODAL, visible),
+    edit: () => ipcRenderer.send(IPC.PROJECT_WINDOW_EDIT),
+    onEdit: (callback: (id: string) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, id: string) => callback(id);
+      ipcRenderer.on(IPC.PROJECT_WINDOW_EDIT, listener);
+      return () => ipcRenderer.removeListener(IPC.PROJECT_WINDOW_EDIT, listener);
+    },
+    stageChat: (id: string, draft: import('@shared/project-windows').ProjectWindowChatStage) =>
+      ipcRenderer.invoke(IPC.PROJECT_WINDOW_STAGE_CHAT, id, draft),
+    openTab: (id: string, tab: import('@shared/project-windows').ProjectWindowTabRequest) =>
+      ipcRenderer.invoke(IPC.PROJECT_WINDOW_OPEN_TAB, id, tab),
+    reportWorktreeError: (id: string, tabId: string, text: string) =>
+      ipcRenderer.invoke(IPC.PROJECT_WINDOW_REPORT_WORKTREE_ERROR, id, tabId, text),
+    onStageChat: (callback: (draft: import('@shared/project-windows').ProjectWindowChatStage) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, draft: import('@shared/project-windows').ProjectWindowChatStage) => callback(draft);
+      ipcRenderer.on(IPC.PROJECT_WINDOW_STAGE_CHAT, listener);
+      return () => ipcRenderer.removeListener(IPC.PROJECT_WINDOW_STAGE_CHAT, listener);
+    },
     list: () => ipcRenderer.invoke(IPC.PROJECT_WINDOW_LIST),
     onConfigChanged: (callback: () => void) => {
       const listener = () => callback();

@@ -1,5 +1,5 @@
 import { FAKE_SESSION_WRITES_LOST } from '../agent-server/providers/fake/test-env';
-import { test, expect, openAgentTab, readActiveTerminalText, sendAgentPrompt } from './helpers';
+import { test, expect, connectToProject, projectContents, openAgentTab, readActiveTerminalText, sendAgentPrompt } from './helpers';
 import type { Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -38,9 +38,7 @@ async function setupProject(page: Page) {
 
   const prompt = page.locator('.connect-prompt');
   await expect(prompt).toBeVisible({ timeout: 5_000 });
-  await prompt.click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 5_000 });
-  await page.waitForTimeout(500);
+  return connectToProject(page);
 }
 
 async function setupAttachmentProject(page: Page, userDataDir: string) {
@@ -51,8 +49,7 @@ async function setupAttachmentProject(page: Page, userDataDir: string) {
   }), cwd);
   await page.reload();
   await page.locator('.sidebar-item', { hasText: 'Attachment fixture' }).click();
-  await page.locator('.connect-prompt').click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1);
+  return connectToProject(page);
 }
 
 async function storedAgentMessages(page: Page): Promise<any[]> {
@@ -85,8 +82,8 @@ test.describe('agent flows via fake provider', () => {
   test.describe('command result reading', () => {
     test.use({ homeProjectDirectories: false });
 
-    test('Codex MCP arguments and text results wrap at the available width', async ({ shelfApp: { app, page } }) => {
-      await setupProject(page);
+    test('Codex MCP arguments and text results wrap at the available width', async ({ shelfApp: { app, page: shell } }) => {
+      const page = await setupProject(shell);
       await app.evaluate(({ ipcMain }, channel) => {
         const original = (ipcMain as any)._invokeHandlers.get(channel);
         ipcMain.removeHandler(channel);
@@ -122,8 +119,7 @@ test.describe('agent flows via fake provider', () => {
         const { msgType, ...fields } = message;
         return { ...fields, type: msgType };
       });
-      await app.evaluate(({ BrowserWindow }, { channel, translated, url }) => {
-        const target = BrowserWindow.getAllWindows()[0].webContents;
+      await (await projectContents(app, page)).evaluate((target, { channel, translated, url }) => {
         const send = (message: object) => target.send(channel, (globalThis as any).__mcpWrapTab, message);
         translated.forEach(send);
         send({ type: 'reply', msgId: 'wrap-control-reply', content: ['```text', url, '```'].join('\n') });
@@ -183,8 +179,8 @@ test.describe('agent flows via fake provider', () => {
       await expect.poll(() => output.evaluate(measure)).toEqual(wide);
     });
 
-    test('reply Markdown keeps inline code selectable and copies a single-line fenced block by keyboard', async ({ shelfApp: { app, page } }) => {
-      await setupProject(page);
+    test('reply Markdown keeps inline code selectable and copies a single-line fenced block by keyboard', async ({ shelfApp: { app, page: shell } }) => {
+      const page = await setupProject(shell);
       await app.evaluate(({ ipcMain }, channel) => {
         const original = (ipcMain as any)._invokeHandlers.get(channel);
         ipcMain.removeHandler(channel);
@@ -195,8 +191,7 @@ test.describe('agent flows via fake provider', () => {
       }, IPC.AGENT_INIT);
       await openAgentTab(page);
       const body = '  - Preserve <tags> & indentation';
-      await app.evaluate(({ BrowserWindow }, { status, stream, body }) => {
-        const target = BrowserWindow.getAllWindows()[0].webContents;
+      await (await projectContents(app, page)).evaluate((target, { status, stream, body }) => {
         const tabId = (globalThis as any).__replyCopyTab;
         target.send(status, tabId, { state: 'streaming' });
         target.send(stream, tabId, {
@@ -207,8 +202,8 @@ test.describe('agent flows via fake provider', () => {
       await expect(reply.locator('.agent-cursor')).toBeVisible();
       await expect(reply.locator('pre code')).toHaveText(body);
       await expect(reply.locator('button')).toHaveCount(0);
-      await app.evaluate(({ BrowserWindow }, channel) => {
-        BrowserWindow.getAllWindows()[0].webContents.send(channel, (globalThis as any).__replyCopyTab, { state: 'idle' });
+      await (await projectContents(app, page)).evaluate((target, channel) => {
+        target.send(channel, (globalThis as any).__replyCopyTab, { state: 'idle' });
       }, IPC.AGENT_STATUS);
       await expect(reply.locator('.agent-cursor')).toHaveCount(0);
       const uiFamily = await page.locator('body').evaluate(el => getComputedStyle(el).fontFamily);
@@ -240,8 +235,8 @@ test.describe('agent flows via fake provider', () => {
       await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(body + '\n');
     });
 
-    test('Markdown code blocks preview independently and diff cards retain full reading', async ({ shelfApp: { app, page } }) => {
-      await setupProject(page);
+    test('Markdown code blocks preview independently and diff cards retain full reading', async ({ shelfApp: { app, page: shell } }) => {
+      const page = await setupProject(shell);
       await app.evaluate(({ ipcMain }, channel) => {
         const original = (ipcMain as any)._invokeHandlers.get(channel);
         ipcMain.removeHandler(channel);
@@ -256,9 +251,8 @@ test.describe('agent flows via fake provider', () => {
       const longJson = JSON.stringify(long.split('\n'), null, 2);
       const wrapped = JSON.stringify({ value: 'x'.repeat(900) });
       const prose = Array.from({ length: 50 }, (_, i) => `Paragraph ${i}`).join('\n\n');
-      await app.evaluate(({ BrowserWindow }, { channel, code, long, longJson, wrapped, prose, mcpLabel }) => {
-        const window = BrowserWindow.getAllWindows()[0];
-        const send = (message: object) => window.webContents.send(channel, (globalThis as any).__readingTab, message);
+      await (await projectContents(app, page)).evaluate((target, { channel, code, long, longJson, wrapped, prose, mcpLabel }) => {
+        const send = (message: object) => target.send(channel, (globalThis as any).__readingTab, message);
         send({ type: 'fold_markdown', msgId: 'long-markdown', label: 'Long Markdown',
           body: { content: ['```text', code, '```', '', prose, '', '```text', long, '```'].join('\n') } });
         send({ type: 'reply', msgId: 'preview-reply', content: ['```text', long, '```'].join('\n') });
@@ -353,8 +347,8 @@ test.describe('agent flows via fake provider', () => {
       await expect(toggle(mcp('Wrap on resize'))).toHaveCount(0);
     });
 
-    test('structured outcomes hide success and preserve exceptions through history', async ({ shelfApp: { app, page } }) => {
-      await setupProject(page);
+    test('structured outcomes hide success and preserve exceptions through history', async ({ shelfApp: { app, page: shell } }) => {
+      let page = await setupProject(shell);
       await app.evaluate(({ ipcMain }, channel) => {
         const original = (ipcMain as any)._invokeHandlers.get(channel);
         ipcMain.removeHandler(channel);
@@ -364,8 +358,7 @@ test.describe('agent flows via fake provider', () => {
         });
       }, IPC.AGENT_INIT);
       await openAgentTab(page);
-      await app.evaluate(({ BrowserWindow }, channel) => {
-        const target = BrowserWindow.getAllWindows()[0].webContents;
+      await (await projectContents(app, page)).evaluate((target, channel) => {
         const tabId = (globalThis as any).__outcomeTab;
         const send = (id: string, execution?: unknown, body = 'partial output', errorMessage?: string) => target.send(channel, tabId, {
           type: 'fold_code', msgId: id, label: id, body: { content: body }, ...(execution ? { execution } : {}),
@@ -414,10 +407,10 @@ test.describe('agent flows via fake provider', () => {
       await page.locator('.tab-bar .tab.active').click({ button: 'right' });
       await page.locator('.context-menu-item', { hasText: 'Save to Default', exact: true }).click();
       await expect.poll(async () => (await page.evaluate(() => window.shelfApi.project.getAll()))[0].defaultTabs.some(t => t.kind === 'agent')).toBe(true);
-      await page.locator('.sidebar-item').first().click({ button: 'right' });
-      await page.locator('.context-menu-item', { hasText: 'Disconnect', exact: true }).click();
-      await expect(page.locator('.connect-prompt')).toBeVisible();
-      await page.locator('.connect-prompt').click();
+      await shell.locator('.sidebar-item').first().click({ button: 'right' });
+      await shell.locator('.context-menu-item', { hasText: 'Disconnect', exact: true }).click();
+      await expect(shell.locator('.connect-prompt')).toBeVisible();
+      page = await connectToProject(shell);
       await page.locator('.tab-bar .tab').last().click();
       await expectResults();
       await expect(card('outcome-pending').locator('.fold-execution')).toHaveText('Result unknown');
@@ -425,8 +418,8 @@ test.describe('agent flows via fake provider', () => {
       await expect(card('outcome-running').locator('.fold-body-code')).toHaveText('partial output');
     });
 
-    test('failed fold cards reveal details once and keep their error summary visible', async ({ shelfApp: { app, page } }) => {
-      await setupProject(page);
+    test('failed fold cards reveal details once and keep their error summary visible', async ({ shelfApp: { app, page: shell } }) => {
+      const page = await setupProject(shell);
       await app.evaluate(({ ipcMain }, channel) => {
         const original = (ipcMain as any)._invokeHandlers.get(channel);
         ipcMain.removeHandler(channel);
@@ -444,9 +437,8 @@ test.describe('agent flows via fake provider', () => {
         { type: 'fold_diff', body: { diff: { oldString: 'Before', newString: 'After' } } },
       ];
       const send = async (batch: object[]) => {
-        await app.evaluate(({ BrowserWindow }, { channel, batch }) => {
-          const target = BrowserWindow.getAllWindows()[0].webContents;
-          for (const message of batch) target.send(channel, (globalThis as any).__failedFoldTab, message);
+        await (await projectContents(app, page)).evaluate((target, { channel, batch }) => {
+            for (const message of batch) target.send(channel, (globalThis as any).__failedFoldTab, message);
         }, { channel: IPC.AGENT_MESSAGE, batch });
       };
       const failure = (type: string) => `Failed ${type}`;
@@ -501,9 +493,9 @@ test.describe('agent flows via fake provider', () => {
       }
     });
 
-    test('failed output can toggle a compact preview and copy complete received text', async ({ shelfApp: { app, page } }) => {
-      await stubLocalFontEnumeration(page);
-      await setupProject(page);
+    test('failed output can toggle a compact preview and copy complete received text', async ({ shelfApp: { app, page: shell } }) => {
+      await stubLocalFontEnumeration(shell);
+      let page = await setupProject(shell);
       await app.evaluate(({ ipcMain }, channel) => {
         const original = (ipcMain as any)._invokeHandlers.get(channel);
         ipcMain.removeHandler(channel);
@@ -515,15 +507,15 @@ test.describe('agent flows via fake provider', () => {
       await openAgentTab(page);
       const command = '/bin/zsh -lc \'printf "first; line"\nfalse\'';
       const output = Array.from({ length: 45 }, (_, i) => `line ${i + 1}`).join('\n') + '\n<failure-at-tail>';
-      const sendCard = async (failed: boolean, content = output) => app.evaluate(({ BrowserWindow }, { channel, command, output, failed }) => {
-        BrowserWindow.getAllWindows()[0].webContents.send(channel, (globalThis as any).__commandReadingTab, {
+      const sendCard = async (failed: boolean, content = output) => (await projectContents(app, page)).evaluate((target, { channel, command, output, failed }) => {
+        target.send(channel, (globalThis as any).__commandReadingTab, {
           type: 'fold_code', msgId: 'command-reading', label: 'Command', subtitle: command,
           body: { content: output }, ...(failed ? { errorMessage: 'Command failed with exit code 1' } : {}),
         });
       }, { channel: IPC.AGENT_MESSAGE, command, output: content, failed });
       await sendCard(false, 'alpha');
-      const card = page.locator('.agent-msg-fold').filter({ has: page.locator('.fold-label', { hasText: 'Command' }) });
-      const header = card.locator('.fold-header');
+      let card = page.locator('.agent-msg-fold').filter({ has: page.locator('.fold-label', { hasText: 'Command' }) });
+      let header = card.locator('.fold-header');
       await header.click();
       await expect(card.locator('.fold-body-code')).toBeVisible();
       await expect(card.locator('.fold-command-text')).toHaveText(command);
@@ -589,9 +581,9 @@ test.describe('agent flows via fake provider', () => {
       const toggle = card.getByRole('button', { name: 'Show full output (46 lines)' });
       await expect(outputBlock).toHaveText(output.split('\n').slice(0, 16).join('\n'));
       await page.keyboard.press(`${modifier}+,`);
-      await page.getByRole('tab', { name: 'Agent', exact: true }).click();
-      const lineSetting = page.getByLabel('Command output preview lines');
-      const save = page.getByRole('button', { name: 'Save', exact: true });
+      await shell.getByRole('tab', { name: 'Agent', exact: true }).click();
+      const lineSetting = shell.getByLabel('Command output preview lines');
+      const save = shell.getByRole('button', { name: 'Save', exact: true });
       await expect(lineSetting).toHaveValue('16');
       await lineSetting.fill('0');
       await save.click();
@@ -670,18 +662,20 @@ test.describe('agent flows via fake provider', () => {
       await page.locator('.tab-bar .tab.active').click({ button: 'right' });
       await page.locator('.context-menu-item', { hasText: 'Save to Default', exact: true }).click();
       await expect.poll(async () => (await page.evaluate(() => window.shelfApi.project.getAll()))[0].defaultTabs.some(t => t.kind === 'agent')).toBe(true);
-      await page.locator('.sidebar-item').first().click({ button: 'right' });
-      await page.locator('.context-menu-item', { hasText: 'Disconnect', exact: true }).click();
-      await expect(page.locator('.connect-prompt')).toBeVisible();
-      await page.locator('.connect-prompt').click();
+      await shell.locator('.sidebar-item').first().click({ button: 'right' });
+      await shell.locator('.context-menu-item', { hasText: 'Disconnect', exact: true }).click();
+      await expect(shell.locator('.connect-prompt')).toBeVisible();
+      page = await connectToProject(shell);
+      card = page.locator('.agent-msg-fold').filter({ has: page.locator('.fold-label', { hasText: 'Command' }) });
+      header = card.locator('.fold-header');
       await page.locator('.tab-bar .tab').last().click();
       // Expansion is deliberately mount-local; failure and full received output survive history reload.
       await expect(card.locator('.fold-body-code')).toBeVisible();
       await expect(header).toHaveAttribute('aria-expanded', 'true');
       await card.getByRole('button', { name: 'Show full output (46 lines)', exact: true }).click();
       await expect(card.locator('.fold-body-code')).toHaveText(output);
-      await app.evaluate(({ BrowserWindow }, channel) => {
-        BrowserWindow.getAllWindows()[0].webContents.send(channel, (globalThis as any).__commandReadingTab, {
+      await (await projectContents(app, page)).evaluate((target, channel) => {
+        target.send(channel, (globalThis as any).__commandReadingTab, {
           type: 'fold_code', msgId: 'empty-reading', label: 'Read', body: { content: '' },
         });
       }, IPC.AGENT_MESSAGE);
@@ -693,8 +687,8 @@ test.describe('agent flows via fake provider', () => {
   });
   // Seed historical internal inputs through the actual main→renderer bridge;
   // this verifies rendering/storage, not live Telegram routing or authorization.
-  test('shows saved input sources after reconnect without inferring legacy or human sources', async ({ shelfApp: { app, page } }) => {
-    await setupProject(page);
+  test('shows saved input sources after reconnect without inferring legacy or human sources', async ({ shelfApp: { app, page: shell } }) => {
+    let page = await setupProject(shell);
     await app.evaluate(({ ipcMain }, channel) => {
       const original = (ipcMain as any)._invokeHandlers.get(channel);
       ipcMain.removeHandler(channel);
@@ -705,9 +699,8 @@ test.describe('agent flows via fake provider', () => {
     }, IPC.AGENT_INIT);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'text:ordinary human input');
-    await app.evaluate(({ BrowserWindow }, channel) => {
+    await (await projectContents(app, page)).evaluate((target, channel) => {
       const tabId = (globalThis as any).__sourceViewTabId;
-      const target = BrowserWindow.getAllWindows()[0].webContents;
       for (const [id, content, source] of [
         ['legacy-source', 'Legacy from Telegram without metadata', null],
         ['telegram-source', 'saved Telegram input', { kind: 'telegram' }],
@@ -729,18 +722,18 @@ test.describe('agent flows via fake provider', () => {
     await page.locator('.tab-bar .tab.active').click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'Save to Default', exact: true }).click();
     await expect.poll(async () => (await page.evaluate(() => window.shelfApi.project.getAll()))[0].defaultTabs.some(t => t.kind === 'agent')).toBe(true);
-    await page.locator('.sidebar-item').first().click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Disconnect', exact: true }).click();
-    await expect(page.locator('.connect-prompt')).toBeVisible();
-    await page.locator('.connect-prompt').click();
+    await shell.locator('.sidebar-item').first().click({ button: 'right' });
+    await shell.locator('.context-menu-item', { hasText: 'Disconnect', exact: true }).click();
+    await expect(shell.locator('.connect-prompt')).toBeVisible();
+    page = await connectToProject(shell);
     await page.locator('.tab-bar .tab').last().click();
     await assertSources();
   });
 
   // The actual IPC must settle on queue receipt while the model is still working.
   // A background runner, not the invoking renderer, owns execution afterwards.
-  test('acknowledges running and queued submissions before execution finishes', async ({ shelfApp: { app, page } }) => {
-    await setupProject(page);
+  test('acknowledges running and queued submissions before execution finishes', async ({ shelfApp: { app, page: shell } }) => {
+    const page = await setupProject(shell);
     await app.evaluate(({ ipcMain }, channel) => {
       const original = (ipcMain as any)._invokeHandlers.get(channel);
       (globalThis as any).__submissionResults = [];
@@ -762,8 +755,8 @@ test.describe('agent flows via fake provider', () => {
     await expect(page.locator('.agent-msg-queued')).toHaveCount(0);
   });
 
-  test('shows typed submission rejection in the originating View and removes its unsent chip', async ({ shelfApp: { app, page } }) => {
-    await setupProject(page); await openAgentTab(page);
+  test('shows typed submission rejection in the originating View and removes its unsent chip', async ({ shelfApp: { app, page: shell } }) => {
+    const page = await setupProject(shell); await openAgentTab(page);
     await app.evaluate(({ ipcMain }, channel) => {
       const original = (ipcMain as any)._invokeHandlers.get(channel);
       ipcMain.removeHandler(channel);
@@ -776,8 +769,8 @@ test.describe('agent flows via fake provider', () => {
     await expect(page.locator('.agent-msg-reply:visible')).toHaveCount(0);
   });
 
-  test('preserves original input and canonical message metadata through queue and history', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('preserves original input and canonical message metadata through queue and history', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     const original = '  text:canonical input  ';
     await sendAgentPrompt(page, original);
@@ -799,8 +792,8 @@ test.describe('agent flows via fake provider', () => {
   test.describe('narrow status bar', () => {
     test.use({ nativePermissions: true });
 
-    test('separates fields on each visual row and keeps controls reachable', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('separates fields on each visual row and keeps controls reachable', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
       const bar = page.locator('.agent-status-bar:visible');
       const pane = page.locator('.agent-view:visible');
@@ -914,8 +907,8 @@ test.describe('agent flows via fake provider', () => {
     });
   });
 
-  test('audit unavailable model options are described without opening a picker', async ({ shelfApp: { app, page } }) => {
-    await setupProject(page);
+  test('audit unavailable model options are described without opening a picker', async ({ shelfApp: { app, page: shell } }) => {
+    const page = await setupProject(shell);
     await app.evaluate(({ ipcMain }, channel) => {
       const original = (ipcMain as any)._invokeHandlers.get(channel);
       ipcMain.removeHandler(channel);
@@ -926,9 +919,9 @@ test.describe('agent flows via fake provider', () => {
     }, IPC.AGENT_INIT);
     await openAgentTab(page);
     await expect(page.locator('.agent-status-bar:visible').getByText('ask', { exact: true })).toBeVisible();
-    await app.evaluate(({ BrowserWindow }, channel) => {
+    await (await projectContents(app, page)).evaluate((target, channel) => {
       const tabId = (globalThis as any).__auditModelTabId;
-      BrowserWindow.getAllWindows()[0].webContents.send(channel, tabId, {
+      target.send(channel, tabId, {
         currentModel: 'provider-default', models: [], effortLevels: [], permissionModes: [],
       });
     }, IPC.AGENT_CAPABILITIES);
@@ -941,8 +934,8 @@ test.describe('agent flows via fake provider', () => {
     await expect(page.locator('.agent-permission-header:visible')).toHaveCount(0);
   });
 
-  test('audit attachments can be previewed and removed with a long filename', async ({ shelfApp: { page, userDataDir } }) => {
-    await setupAttachmentProject(page, userDataDir);
+  test('audit attachments can be previewed and removed with a long filename', async ({ shelfApp: { page: shell, userDataDir } }) => {
+    const page = await setupAttachmentProject(shell, userDataDir);
     await openAgentTab(page);
     const filename = `${'long'.repeat(45)}.txt`;
     await page.locator('.agent-textarea:visible').evaluate((target, filename) => {
@@ -964,12 +957,12 @@ test.describe('agent flows via fake provider', () => {
     await expect(page.locator('.agent-attachment-chip')).toHaveCount(0);
   });
 
-  test('audit staging shows Notes image uploads in the Agent composer until Send is ready', async ({ shelfApp: { app, page, userDataDir } }) => {
-    await setupAttachmentProject(page, userDataDir);
+  test('audit staging shows Notes image uploads in the Agent composer until Send is ready', async ({ shelfApp: { app, page: shell, userDataDir } }) => {
+    const page = await setupAttachmentProject(shell, userDataDir);
     await openAgentTab(page);
-    await page.locator('.right-tab-btn', { hasText: 'Notes' }).click();
-    await page.locator('.notes-new-btn').click();
-    const note = page.locator('.notes-textarea');
+    await shell.locator('.right-tab-btn', { hasText: 'Notes' }).click();
+    await shell.locator('.notes-new-btn').click();
+    const note = shell.locator('.notes-textarea');
     await expect(note).toBeFocused();
     await note.fill('text:pasted note');
     await note.evaluate(target => {
@@ -978,7 +971,7 @@ test.describe('agent flows via fake provider', () => {
       transfer.items.add(new File([bytes], 'shot.png', { type: 'image/png' }));
       target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
     });
-    await expect(page.locator('.notes-images .notes-image-wrap')).toHaveCount(1);
+    await expect(shell.locator('.notes-images .notes-image-wrap')).toHaveCount(1);
     await app.evaluate(({ ipcMain }, channel) => {
       const original = (ipcMain as any)._invokeHandlers.get(channel);
       ipcMain.removeHandler(channel);
@@ -987,7 +980,7 @@ test.describe('agent flows via fake provider', () => {
         return original(event, payload);
       });
     }, IPC.FILE_UPLOAD);
-    await page.getByRole('button', { name: 'Send to Chat', exact: true }).click();
+    await shell.getByRole('button', { name: 'Send to Chat', exact: true }).click();
     await expect.poll(() => app.evaluate(() => typeof (globalThis as any).__releaseStagedImage)).toBe('function');
     const pane = page.locator('.agent-view:visible');
     const staging = pane.getByRole('status').filter({ hasText: 'Adding images from Notes…' });
@@ -1011,8 +1004,8 @@ test.describe('agent flows via fake provider', () => {
     ]);
   });
 
-  test('sends attachment-only input with uploaded metadata and local history preview', async ({ shelfApp: { page, userDataDir } }) => {
-    await setupAttachmentProject(page, userDataDir);
+  test('sends attachment-only input with uploaded metadata and local history preview', async ({ shelfApp: { page: shell, userDataDir } }) => {
+    const page = await setupAttachmentProject(shell, userDataDir);
     await openAgentTab(page);
     await page.locator('.agent-textarea:visible').evaluate(target => {
       const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
@@ -1040,8 +1033,8 @@ test.describe('agent flows via fake provider', () => {
     await expect(page.locator('.agent-messages:visible')).toContainText('usable after attachments');
   });
 
-  test('shows image-only and file-only inputs while waiting in the queue', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('shows image-only and file-only inputs while waiting in the queue', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'delay:15000|text:finished');
     await expect(page.locator('.agent-loading')).toBeVisible();
@@ -1065,8 +1058,8 @@ test.describe('agent flows via fake provider', () => {
     await expect.soft(queue.nth(1)).toContainText('queued.txt', { timeout: 2000 });
   });
 
-  test('keeps message history readable with tall bottom panels', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('keeps message history readable with tall bottom panels', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     const view = page.locator('.agent-view:visible');
     await view.evaluate(el => { (el as HTMLElement).style.height = '350px'; });
@@ -1094,8 +1087,8 @@ test.describe('agent flows via fake provider', () => {
       }
     });
 
-    test('composer Escape dismisses the status-bar model picker before arming stop', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('composer Escape dismisses the status-bar model picker before arming stop', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
       await sendAgentPrompt(page, 'delay:15000|text:should be stopped');
 
@@ -1131,9 +1124,9 @@ test.describe('agent flows via fake provider', () => {
       await expect(status).toHaveText('idle');
     });
 
-    test('records a live model setting in the timeline without interrupting work', async ({ shelfApp: { page } }) => {
-      await setupProject(page); await openAgentTab(page);
-      await page.evaluate(async () => { const settings = await window.shelfApi.settings.load(); await window.shelfApi.settings.save({ ...settings, logLevel: 'debug' }); });
+    test('records a live model setting in the timeline without interrupting work', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell); await openAgentTab(page);
+      await shell.evaluate(async () => { const settings = await window.shelfApi.settings.load(); await window.shelfApi.settings.save({ ...settings, logLevel: 'debug' }); });
       await sendAgentPrompt(page, 'delay:4000|text:original work completed');
       await expect(page.locator('.agent-status-label:visible')).toHaveText('running');
       const users = page.locator('.agent-messages:visible .agent-msg-user');
@@ -1158,8 +1151,8 @@ test.describe('agent flows via fake provider', () => {
       { timeout: 15000 }).toBe(1);
     });
 
-    test('defers effort ahead of queued messages while slash picker remains ordinary input', async ({ shelfApp: { page } }) => {
-      await setupProject(page); await openAgentTab(page);
+    test('defers effort ahead of queued messages while slash picker remains ordinary input', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell); await openAgentTab(page);
       await sendAgentPrompt(page, 'delay:3500|text:first work completed');
       await page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'effort:' }).click();
       await page.locator('.agent-perm-option:visible', { hasText: 'high' }).click();
@@ -1179,8 +1172,8 @@ test.describe('agent flows via fake provider', () => {
       await expect(page.locator('.agent-msg-queued')).toHaveCount(0);
     });
 
-    test('stop rejects a deferred setting without blocking the next message', async ({ shelfApp: { page } }) => {
-      await setupProject(page); await openAgentTab(page);
+    test('stop rejects a deferred setting without blocking the next message', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell); await openAgentTab(page);
       await sendAgentPrompt(page, 'delay:10000|text:work before stop');
       await expect(page.locator('.agent-status-label:visible')).toHaveText('running');
       await page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'effort:' }).click();
@@ -1198,8 +1191,8 @@ test.describe('agent flows via fake provider', () => {
       await expect(page.locator('.agent-messages:visible')).not.toContainText('Session configuration is uncertain');
     });
 
-    test('shows uncertain config outside the timeline and reconnects without resending it', async ({ shelfApp: { page } }) => {
-      await setupProject(page); await openAgentTab(page);
+    test('shows uncertain config outside the timeline and reconnects without resending it', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell); await openAgentTab(page);
       await page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'fake-model' }).click();
       await page.locator('.agent-perm-option:visible', { hasText: 'Unconfirmed model (test)' }).click();
       await expect(page.locator('.agent-config-feedback')).toHaveAttribute('data-state', 'uncertain');
@@ -1215,8 +1208,8 @@ test.describe('agent flows via fake provider', () => {
       await expect(page.locator('.agent-messages:visible')).toContainText('usable after reconnect');
     });
 
-    test('rejects a config control without changing confirmed settings or blocking messages', async ({ shelfApp: { page } }) => {
-      await setupProject(page); await openAgentTab(page);
+    test('rejects a config control without changing confirmed settings or blocking messages', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell); await openAgentTab(page);
       const model = page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'fake-model' });
       await model.click();
       await page.locator('.agent-perm-option:visible', { hasText: 'Rejected model (test)' }).click();
@@ -1227,8 +1220,8 @@ test.describe('agent flows via fake provider', () => {
       await expect(page.locator('.agent-messages:visible')).toContainText('usable after rejection');
     });
 
-    test('changes Copilot permission from the status bar immediately after double-Esc', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('changes Copilot permission from the status bar immediately after double-Esc', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await page.locator('.tab-add').click({ button: 'right' });
       await page.locator('.context-menu-item', { hasText: 'Agent (Copilot)' }).click();
       const permission = page.locator('[data-config-key="nativePermission"]:visible');
@@ -1246,8 +1239,8 @@ test.describe('agent flows via fake provider', () => {
       await expect(page.locator('.agent-msg-user:visible')).toHaveCount(1);
     });
 
-    test('shows and mutates mode and permission independently', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('shows and mutates mode and permission independently', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
 
       const mode = page.locator('[data-config-key="nativeMode"]:visible');
@@ -1272,8 +1265,8 @@ test.describe('agent flows via fake provider', () => {
       await expect(mode).toHaveText('Mode: Autopilot');
     });
 
-    test('retains confirmed model, effort, mode, and permission after disconnect and reconnect', async ({ shelfApp: { page, userDataDir } }) => {
-      await setupProject(page);
+    test('retains confirmed model, effort, mode, and permission after disconnect and reconnect', async ({ shelfApp: { page: shell, userDataDir } }) => {
+      let page = await setupProject(shell);
       await openAgentTab(page);
 
       const model = page.locator('.agent-status-seg.agent-status-interactive', { hasText: 'fake-model' });
@@ -1323,12 +1316,12 @@ test.describe('agent flows via fake provider', () => {
 
       await page.locator('.tab-bar .tab').last().click({ button: 'right' });
       await page.locator('.context-menu-item', { hasText: 'Save to Default', exact: true }).click();
-      const item = page.locator('.sidebar-item').first();
+      const item = shell.locator('.sidebar-item').first();
       await item.click({ button: 'right' });
-      await page.locator('.context-menu-item', { hasText: 'Disconnect' }).click();
-      const prompt = page.locator('.connect-prompt');
+      await shell.locator('.context-menu-item', { hasText: 'Disconnect' }).click();
+      const prompt = shell.locator('.connect-prompt');
       await expect(prompt).toBeVisible({ timeout: 5_000 });
-      await prompt.click();
+      page = await connectToProject(shell);
       await expect(page.locator('.tab-bar .tab')).toHaveCount(2, { timeout: 5_000 });
       await page.locator('.tab-bar .tab').nth(1).click();
 
@@ -1341,8 +1334,8 @@ test.describe('agent flows via fake provider', () => {
 
   test.describe('native approval and explicit prefs', () => {
     test.use({ nativePermissions: true, nativeApproval: true });
-    test('keeps defaults unpinned and custom approval independent of mode and effort', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('keeps defaults unpinned and custom approval independent of mode and effort', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
       const approval = page.locator('[data-config-key="nativeApproval"]:visible');
       await expect(approval).toHaveText('Approval: Custom');
@@ -1361,8 +1354,8 @@ test.describe('agent flows via fake provider', () => {
   });
 
   test.describe('add-tab menu', () => {
-    test('lists every provider from the single-source registry', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('lists every provider from the single-source registry', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await page.locator('.tab-add').click({ button: 'right' });
       const menu = page.locator('.context-menu');
       await expect(menu).toBeVisible({ timeout: 5_000 });
@@ -1374,8 +1367,8 @@ test.describe('agent flows via fake provider', () => {
       await expect(menu.locator('.context-menu-item', { hasText: 'Copilot ACP' })).toHaveCount(0);
     });
 
-    test('opens the explicitly selected provider and keeps open providers available until the tab limit', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('opens the explicitly selected provider and keeps open providers available until the tab limit', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       const providers = [
         { menu: 'Agent (Claude)', tab: 'Claude' },
         { menu: 'Agent (Copilot)', tab: 'Copilot' },
@@ -1402,8 +1395,8 @@ test.describe('agent flows via fake provider', () => {
       await expect(page.locator('.tab-add')).toBeDisabled();
     });
 
-    test('opens independent Views of the same provider from the add-tab menu', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('opens independent Views of the same provider from the add-tab menu', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
       await sendAgentPrompt(page, 'text:first-view-only');
       await expect(page.locator('.agent-msg-reply:visible').last()).toContainText('first-view-only');
@@ -1424,8 +1417,8 @@ test.describe('agent flows via fake provider', () => {
       await expect(page.locator('.agent-messages:visible')).not.toContainText('second-view-only');
     });
 
-    test('renders an internal provider name outside assistant replies', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('renders an internal provider name outside assistant replies', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await page.locator('.tab-add').click({ button: 'right' });
       await page.locator('.context-menu-item', { hasText: 'Agent (Test Agent)' }).click();
 
@@ -1440,8 +1433,8 @@ test.describe('agent flows via fake provider', () => {
 
   test.describe('session persistence', () => {
     test.use({ homeProjectDirectories: false });
-    test('shows a late save failure while retaining the completed response and idle state', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('shows a late save failure while retaining the completed response and idle state', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
       await sendAgentPrompt(page, FAKE_SESSION_WRITES_LOST);
       const messages = page.locator('.agent-messages:visible');
@@ -1453,8 +1446,8 @@ test.describe('agent flows via fake provider', () => {
 
   test.describe('permission', () => {
     test.use({ homeProjectDirectories: false });
-    test('restricted permission defaults to deny and allows only explicit once approval', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('restricted permission defaults to deny and allows only explicit once approval', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
       await sendAgentPrompt(page, 'permission:restricted');
       const panel = page.locator('.agent-permission:visible');
@@ -1468,8 +1461,8 @@ test.describe('agent flows via fake provider', () => {
       await panel.getByText('Allow once', { exact: true }).click();
       await expect(page.locator('.agent-messages:visible')).toContainText('permission allowed: Write');
     });
-    test('Allow once → tool runs, success system message', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('Allow once → tool runs, success system message', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
       await sendAgentPrompt(page, 'permission:Bash');
 
@@ -1481,8 +1474,8 @@ test.describe('agent flows via fake provider', () => {
       await expect(page.locator('.agent-messages:visible')).toContainText('permission allowed: Bash', { timeout: 5_000 });
     });
 
-    test('Deny → deny system message', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('Deny → deny system message', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
       await sendAgentPrompt(page, 'permission:Write');
 
@@ -1496,8 +1489,8 @@ test.describe('agent flows via fake provider', () => {
 
   test.describe('streaming', () => {
     for (const gesture of ['scrollbar drag', 'scrollbar track', 'keyboard', 'wheel'] as const) {
-      test(`keeps reading position during streaming after ${gesture}`, async ({ shelfApp: { app, page } }) => {
-        await setupProject(page);
+      test(`keeps reading position during streaming after ${gesture}`, async ({ shelfApp: { app, page: shell } }) => {
+        const page = await setupProject(shell);
         await app.evaluate(({ ipcMain }, channel) => {
           const original = (ipcMain as any)._invokeHandlers.get(channel);
           ipcMain.removeHandler(channel);
@@ -1510,9 +1503,8 @@ test.describe('agent flows via fake provider', () => {
         const input = page.locator('.agent-textarea:visible');
         await expect(input).toBeEnabled();
         await input.click();
-        await app.evaluate(({ BrowserWindow }, channel) => {
-          const target = BrowserWindow.getAllWindows()[0].webContents;
-          for (let index = 0; index < 80; index++) {
+        await (await projectContents(app, page)).evaluate((target, channel) => {
+            for (let index = 0; index < 80; index++) {
             target.send(channel, (globalThis as any).__scrollTestTab, {
               type: 'reply', msgId: `history-${index}`, content: `Reading history ${index}`,
             });
@@ -1525,8 +1517,8 @@ test.describe('agent flows via fake provider', () => {
         const distanceFromBottom = () => messages.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop);
         const stream = async (batch: number) => {
           const content = Array.from({ length: 18 }, (_, i) => `\n\nStream batch ${batch} line ${i}`).join('');
-          await app.evaluate(({ BrowserWindow }, { channel, content }) => {
-            BrowserWindow.getAllWindows()[0].webContents.send(channel, (globalThis as any).__scrollTestTab, {
+          await (await projectContents(app, page)).evaluate((target, { channel, content }) => {
+            target.send(channel, (globalThis as any).__scrollTestTab, {
               type: 'text', msgId: 'reading-stream', content,
             });
           }, { channel: IPC.AGENT_STREAM, content });
@@ -1558,11 +1550,12 @@ test.describe('agent flows via fake provider', () => {
         await expect.poll(distanceFromBottom).toBeGreaterThan(100);
 
         // Wait for Chromium's native wheel/key/track animation to settle.
-        await expect(async () => {
+        const waitForScrollToSettle = () => expect(async () => {
           const position = await scrollTop();
           await page.waitForTimeout(100);
           expect(await scrollTop()).toBe(position);
         }).toPass({ timeout: 1500 });
+        await waitForScrollToSettle();
         const readingPosition = await scrollTop();
         let selection = '';
         if (gesture === 'keyboard') {
@@ -1599,6 +1592,7 @@ test.describe('agent flows via fake provider', () => {
           await expect.poll(distanceFromBottom).toBeLessThan(1);
           await page.keyboard.press('PageUp');
           await expect.poll(distanceFromBottom).toBeGreaterThan(100);
+          await waitForScrollToSettle();
         }
         await jump.click();
         await expect(jump).toHaveCount(0);
@@ -1632,8 +1626,8 @@ test.describe('agent flows via fake provider', () => {
       });
     }
 
-    test('text stream chunks finalize into a single message', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('text stream chunks finalize into a single message', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
       // Two stream chunks → one finalize. After settling we expect the
       // finalized message present with the full content (upsert behavior:
@@ -1647,7 +1641,8 @@ test.describe('agent flows via fake provider', () => {
       await expect(page.locator('.agent-status-label:visible')).toHaveText('idle', { timeout: 5_000 });
     });
 
-    test('auto-follow scrolls only the message history', async ({ shelfApp: { page } }) => {
+    test('auto-follow scrolls only the message history', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await page.evaluate(() => {
         const trackedWindow = window as typeof window & { __agentScrollIntoViewCalls?: number };
         trackedWindow.__agentScrollIntoViewCalls = 0;
@@ -1659,7 +1654,6 @@ test.describe('agent flows via fake provider', () => {
           original.call(this, arg);
         };
       });
-      await setupProject(page);
       await openAgentTab(page);
 
       const longReply = Array.from({ length: 100 }, (_, index) => `history-line-${index}`).join('\n');
@@ -1674,8 +1668,8 @@ test.describe('agent flows via fake provider', () => {
       await expect.poll(() => page.locator('.terminal-view').evaluate((el) => el.scrollTop)).toBe(0);
     });
 
-    test('completion summary renders as a normal assistant reply, not a task note', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('completion summary renders as a normal assistant reply, not a task note', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await page.locator('.tab-add').click({ button: 'right' });
       await page.locator('.context-menu-item', { hasText: 'Agent (Copilot)' }).click();
       await expect(page.locator('.agent-view:visible')).toBeVisible({ timeout: 5_000 });
@@ -1687,8 +1681,8 @@ test.describe('agent flows via fake provider', () => {
       await expect(page.locator('.agent-msg-note:visible', { hasText: 'final completion summary' })).toHaveCount(0);
     });
 
-    test('Copilot stays streaming until its delayed completion reply is visible', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('Copilot stays streaming until its delayed completion reply is visible', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await page.locator('.tab-add').click({ button: 'right' });
       await page.locator('.context-menu-item', { hasText: 'Agent (Copilot)' }).click();
       await expect(page.locator('.agent-view:visible')).toBeVisible({ timeout: 5_000 });
@@ -1710,8 +1704,8 @@ test.describe('agent flows via fake provider', () => {
         .toBeLessThan(rows.findIndex((text) => text.includes('autopilot completion boundary') && !text.includes(scenario)));
     });
 
-    test('late chunks upsert one persisted history row', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('late chunks upsert one persisted history row', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
 
       // Default save throttle is 5s: the base snapshot persists first, then the
@@ -1748,8 +1742,8 @@ test.describe('agent flows via fake provider', () => {
     // status events (copilot: rateLimits / contextUsage). The queued-cancel fix
     // (agent-core#10) must strip `state` only on the TERMINAL idle — dropping
     // streaming-status metrics wholesale blanks the status-bar quota.
-    test('mid-execution streaming usage/quota reaches the status bar', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('mid-execution streaming usage/quota reaches the status bar', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
       // `usage` emits a streaming status with contextUsage + rateLimits, then the
       // execution produces its reply. Segments are sticky, so they persist post-execution.
@@ -1763,8 +1757,8 @@ test.describe('agent flows via fake provider', () => {
       await expect(statusBar).toContainText('quota: 7%', { timeout: 5_000 });
     });
 
-    test('running indicator replaces and clears provider detail', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('running indicator replaces and clears provider detail', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
       await sendAgentPrompt(page, 'chunk:Partial reply|running-detail:Preparing workspace|delay:1500|running-detail:Reading files|delay:1500|running-detail:|delay:1500|text:back');
       await expect(page.locator('.agent-msg-reply:visible')).toContainText('Partial reply');
@@ -1775,8 +1769,8 @@ test.describe('agent flows via fake provider', () => {
       await expect(running).toHaveCount(0);
     });
 
-    test('output wait measures each View and yields to explicit provider retry', async ({ shelfApp: { app, page } }) => {
-      await setupProject(page);
+    test('output wait measures each View and yields to explicit provider retry', async ({ shelfApp: { app, page: shell } }) => {
+      const page = await setupProject(shell);
       await app.evaluate(({ ipcMain }, channel) => {
         const original = (ipcMain as any)._invokeHandlers.get(channel);
         const tabIds: string[] = [];
@@ -1791,11 +1785,11 @@ test.describe('agent flows via fake provider', () => {
       await openAgentTab(page);
       const first = page.locator('.tab-bar .tab').nth(1);
       const second = page.locator('.tab-bar .tab').nth(2);
-      const publish = (index: number, channel: string, payload: object) =>
-        app.evaluate(({ BrowserWindow }, { index, channel, payload }) => {
+      const publish = async (index: number, channel: string, payload: object) =>
+        (await projectContents(app, page)).evaluate((target, { index, channel, payload }) => {
           const tabId = (globalThis as any).__outputWaitTabs[index];
           if (!tabId) throw new Error('Missing Agent View');
-          BrowserWindow.getAllWindows()[0].webContents.send(channel, tabId, payload);
+          target.send(channel, tabId, payload);
         }, { index, channel, payload });
       const now = new Date();
       await page.clock.install({ time: now });
@@ -1860,8 +1854,8 @@ test.describe('agent flows via fake provider', () => {
       await expect(running).toHaveCount(0);
     });
 
-    test('/clear removes session context usage without clearing account quota', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('/clear removes session context usage without clearing account quota', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
       await sendAgentPrompt(page, 'usage|text:done');
 
@@ -1879,8 +1873,8 @@ test.describe('agent flows via fake provider', () => {
     // via backend.refreshAccountStatus and delivered executionId-less through the
     // session sink — not on the execution's status. Proves the full post-execution path
     // (fire-and-forget refresh → session-scoped status → status bar). agent-providers#26.
-    test('post-execution account credit reaches the status bar', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('post-execution account credit reaches the status bar', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
       await sendAgentPrompt(page, 'credit');
 
@@ -1909,8 +1903,8 @@ test.describe('agent flows via fake provider', () => {
     // each a chunk-only segment that settles only at execution-end idle. The streaming
     // caret (`.agent-cursor`) must live on ONLY the live segment — earlier ones
     // must settle when the next starts, not blink until idle. See agent-providers#27.
-    test('boundary-split: only the live segment shows a streaming caret', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('boundary-split: only the live segment shows a streaming caret', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
       // Two chunk-only segments split by a tool, then a trailing delay so the execution
       // is STILL streaming when we assert (the bug is a mid-execution state).
@@ -1926,8 +1920,8 @@ test.describe('agent flows via fake provider', () => {
       await expect(page.locator('.agent-cursor:visible')).toHaveCount(0, { timeout: 5_000 });
     });
 
-    test('content arriving after idle stays settled and visible', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('content arriving after idle stays settled and visible', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
       await sendAgentPrompt(page, 'late_chunk:300:late tail');
 
@@ -1940,12 +1934,12 @@ test.describe('agent flows via fake provider', () => {
   });
 
   test.describe('fold (tool_use)', () => {
-    test('message spacing settings save decimals without a maximum and cancel drafts', async ({ shelfApp: { page, userDataDir } }) => {
-      await stubLocalFontEnumeration(page);
-      await setupProject(page);
+    test('message spacing settings save decimals without a maximum and cancel drafts', async ({ shelfApp: { page: shell, userDataDir } }) => {
+      await stubLocalFontEnumeration(shell);
+      const page = await setupProject(shell);
       await openAgentTab(page);
       await sendAgentPrompt(page, 'subagent:spacing settings');
-      const list = page.locator('.agent-messages:visible');
+      const list = page.locator('.agent-messages');
       const outer = list.locator(':scope > .agent-msg-fold').first();
       await expect(outer).toBeVisible();
       await outer.locator('.fold-header').first().click();
@@ -1954,15 +1948,15 @@ test.describe('agent flows via fake provider', () => {
       await expect(list).toHaveCSS('row-gap', '2px');
       const openSettings = async () => {
         await page.keyboard.press(`${modifier}+,`);
-        await page.getByRole('tab', { name: 'Agent', exact: true }).click();
+        await shell.getByRole('tab', { name: 'Agent', exact: true }).click();
       };
-      const input = page.getByLabel('Message spacing (px)');
-      const save = page.getByRole('button', { name: 'Save', exact: true });
+      const input = shell.getByLabel('Message spacing (px)');
+      const save = shell.getByRole('button', { name: 'Save', exact: true });
       await openSettings();
       await expect(input).toHaveValue('2');
       await input.fill('3.5');
       await expect(list).toHaveCSS('row-gap', '2px');
-      await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await shell.getByRole('button', { name: 'Cancel', exact: true }).click();
       await openSettings();
       await expect(input).toHaveValue('2');
       await input.fill('-1');
@@ -1984,14 +1978,14 @@ test.describe('agent flows via fake provider', () => {
       await save.click();
       await expect.poll(persistedGap).toBe(0);
       await expect(page.locator('.agent-messages:visible')).toHaveCSS('row-gap', '0px');
-      await page.reload();
-      await expect(page.locator('.app')).toBeVisible();
+      await shell.reload();
+      await expect(shell.locator('.app')).toBeVisible();
       await openSettings();
       await expect(input).toHaveValue('0');
     });
 
-    test('message spacing comes only from the list gap with compact clickable headers', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('message spacing comes only from the list gap with compact clickable headers', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
       await sendAgentPrompt(page, 'tool:Read|tool:Bash|text:spacing reply');
       const list = page.locator('.agent-messages:visible');
@@ -2018,8 +2012,8 @@ test.describe('agent flows via fake provider', () => {
       await expect(cards.first().locator('.fold-body')).toHaveCount(0);
     });
 
-    test('tool: renders a fold card with the tool name and ok result', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('tool: renders a fold card with the tool name and ok result', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
       await sendAgentPrompt(page, 'tool:Read');
 
@@ -2030,8 +2024,8 @@ test.describe('agent flows via fake provider', () => {
       await expect(toolCard.locator('.fold-label')).toHaveText('Read');
     });
 
-    test('tool_err: shows error banner on failed fold card', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('tool_err: shows error banner on failed fold card', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
       await sendAgentPrompt(page, 'tool_err:Bash');
 
@@ -2043,8 +2037,8 @@ test.describe('agent flows via fake provider', () => {
     });
   });
 
-  test('Clear History requires confirmation and preserves the draft', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('Clear History requires confirmation and preserves the draft', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     const clear = page.locator('.agent-view:visible').getByRole('button', { name: 'Clear History', exact: true });
     await expect(clear).toBeDisabled();
@@ -2079,8 +2073,8 @@ test.describe('agent flows via fake provider', () => {
     await expect(messages).not.toContainText('before clear');
   });
 
-  test('the native Clear History dialog takes Escape before the Agent stop gesture', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('the native Clear History dialog takes Escape before the Agent stop gesture', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await page.locator('.tab-add').click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'Agent (Codex)' }).click();
     const pane = page.locator('.agent-view:visible');
@@ -2120,8 +2114,8 @@ test.describe('agent flows via fake provider', () => {
     await expect(input).toHaveValue('draft kept across Escape');
   });
 
-  test('Clear History is disabled for pending sends and running replies', async ({ shelfApp: { app, page } }) => {
-    await setupProject(page);
+  test('Clear History is disabled for pending sends and running replies', async ({ shelfApp: { app, page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'text:keep while busy');
     await expect(page.locator('.agent-msg-reply:visible')).toContainText('keep while busy');
@@ -2152,8 +2146,8 @@ test.describe('agent flows via fake provider', () => {
     await expect(clear).toBeEnabled();
   });
 
-  test('Clear History confirmation expires when new work starts in its View', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('Clear History confirmation expires when new work starts in its View', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'text:original reply');
     const messages = page.locator('.agent-messages:visible');
@@ -2182,8 +2176,8 @@ test.describe('agent flows via fake provider', () => {
     await expect(messages).toContainText('new reply');
   });
 
-  test('auth_required swaps the view for the auth pane', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('auth_required swaps the view for the auth pane', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'auth_required');
 
@@ -2195,7 +2189,7 @@ test.describe('agent flows via fake provider', () => {
     await expect(page.locator('.agent-auth-hints:visible')).toBeVisible();
   });
 
-  test('interactive login: URL gate → device code → cancel → back to button', async ({ shelfApp: { app, page } }) => {
+  test('interactive login: URL gate → device code → cancel → back to button', async ({ shelfApp: { app, page: shell } }) => {
     await app.evaluate(({ shell, clipboard }) => {
       const testGlobal = globalThis as typeof globalThis & { __copilotOpenedUrls?: string[] };
       testGlobal.__copilotOpenedUrls = [];
@@ -2204,7 +2198,7 @@ test.describe('agent flows via fake provider', () => {
         testGlobal.__copilotOpenedUrls!.push(url);
       };
     });
-    await setupProject(page);
+    const page = await setupProject(shell);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'auth_required');
 
@@ -2218,14 +2212,14 @@ test.describe('agent flows via fake provider', () => {
     await loginBtn.click();
 
     const loginUrl = 'https://github.com/login/device?user_code=FAKE-CODE';
-    const urlPopup = page.locator('.external-url-intent-overlay');
+    const urlPopup = shell.locator('.external-url-intent-overlay');
     await expect(urlPopup).toBeVisible({ timeout: 5_000 });
     await expect(urlPopup.locator('.external-url-intent-url')).toHaveText(loginUrl);
     await expect(urlPopup.locator('.external-url-intent-source')).toContainText(' / Claude');
 
     // The automatic provider prompt defaults to Copy URL; it does not launch a
     // browser before the user chooses.
-    await page.keyboard.press('Enter');
+    await shell.keyboard.press('Enter');
     await expect(urlPopup).not.toBeVisible();
     expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(loginUrl);
     expect(await app.evaluate(() => (
@@ -2263,8 +2257,8 @@ test.describe('agent flows via fake provider', () => {
     { name: 'start', channel: IPC.AGENT_START_LOGIN, reason: 'Unable to start device login.' },
     { name: 'cancel', channel: IPC.AGENT_CANCEL_LOGIN, reason: 'Unable to cancel device login.' },
   ]) {
-    test(`interactive login recovers from rejected ${action.name} IPC`, async ({ shelfApp: { app, page } }) => {
-      await setupProject(page);
+    test(`interactive login recovers from rejected ${action.name} IPC`, async ({ shelfApp: { app, page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
       await sendAgentPrompt(page, 'auth_required');
       const pane = page.locator('.agent-auth-pane:visible');
@@ -2289,9 +2283,9 @@ test.describe('agent flows via fake provider', () => {
         await expect(pane.getByRole('button', { name: 'Retry', exact: true })).toBeEnabled();
       }
       await login.click();
-      const gate = page.locator('.external-url-intent-overlay');
+      const gate = shell.locator('.external-url-intent-overlay');
       await expect(gate).toBeVisible();
-      await page.keyboard.press('Escape');
+      await shell.keyboard.press('Escape');
       await expect(pane.locator('.agent-auth-code')).toHaveText('FAKE-CODE');
 
       if (action.name === 'cancel') {
@@ -2306,21 +2300,21 @@ test.describe('agent flows via fake provider', () => {
     });
   }
 
-  test('API key setup URL uses the explicit external login gate', async ({ shelfApp: { app, page } }) => {
+  test('API key setup URL uses the explicit external login gate', async ({ shelfApp: { app, page: shell } }) => {
     const setupUrl = 'https://example.com/settings/api-keys';
     await app.evaluate(({ shell }) => {
       const openedUrls: string[] = [];
       Object.assign(globalThis, { openedUrls });
       shell.openExternal = async (url: string) => { openedUrls.push(url); };
     });
-    await setupProject(page);
+    const page = await setupProject(shell);
     await openAgentTab(page);
     await sendAgentPrompt(page, `auth_required_api_key:${setupUrl}`);
 
     const pane = page.locator('.agent-auth-pane:visible');
     await expect(pane).toContainText('Fake Harness API key missing');
     const link = pane.getByRole('link', { name: setupUrl });
-    const gate = page.locator('.external-url-intent-overlay');
+    const gate = shell.locator('.external-url-intent-overlay');
     const openedUrls = () => app.evaluate(() => (globalThis as typeof globalThis & { openedUrls: string[] }).openedUrls);
     await expect(link).toBeVisible();
     await link.click();
@@ -2339,8 +2333,8 @@ test.describe('agent flows via fake provider', () => {
   test.describe('interactive login succeeds', () => {
     test.use({ loginSuccess: true });
 
-    test('clears auth and init overlays and leaves the originating pane usable', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('clears auth and init overlays and leaves the originating pane usable', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
       await sendAgentPrompt(page, 'auth_required');
 
@@ -2350,9 +2344,9 @@ test.describe('agent flows via fake provider', () => {
 
       // The fixture completes device login independently of the external URL
       // decision. Dismiss that overlay before sending another composer input.
-      const urlPrompt = page.locator('.external-url-intent-overlay');
+      const urlPrompt = shell.locator('.external-url-intent-overlay');
       await expect(urlPrompt).toBeVisible();
-      await page.keyboard.press('Escape');
+      await shell.keyboard.press('Escape');
       await expect(urlPrompt).toBeHidden();
 
       await expect(page.locator('.agent-auth-pane:visible')).toHaveCount(0, { timeout: 5_000 });
@@ -2367,8 +2361,8 @@ test.describe('agent flows via fake provider', () => {
     });
   });
 
-  test('manual auth Retry stays phase-silent and publishes fresh capabilities', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('manual auth Retry stays phase-silent and publishes fresh capabilities', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'auth_required');
 
@@ -2385,8 +2379,8 @@ test.describe('agent flows via fake provider', () => {
     await expect(page.locator('.agent-permission:visible')).toContainText('fake-model-after-auth');
   });
 
-  test('manual auth Retry recovers from a rejected IPC call', async ({ shelfApp: { app, page } }) => {
-    await setupProject(page);
+  test('manual auth Retry recovers from a rejected IPC call', async ({ shelfApp: { app, page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'auth_required');
 
@@ -2424,8 +2418,8 @@ test.describe('agent flows via fake provider', () => {
     await expect(page.locator('.agent-messages:visible .agent-msg-reply')).toHaveText('auth retry recovered');
   });
 
-  test('sdk-managed auth Check again stays on the pane while credentials remain invalid', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('sdk-managed auth Check again stays on the pane while credentials remain invalid', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'auth_required_sdk');
 
@@ -2440,8 +2434,8 @@ test.describe('agent flows via fake provider', () => {
     await expect(pane.locator('.agent-auth-error')).toHaveText('Still no valid credentials found.');
   });
 
-  test('sdk-managed auth Log in opens an interactive terminal on the same project', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('sdk-managed auth Log in opens an interactive terminal on the same project', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'auth_required_sdk');
 
@@ -2456,8 +2450,8 @@ test.describe('agent flows via fake provider', () => {
       .toContain('fake auth login launched');
   });
 
-  test('thinking: renders as a fold_text card', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('thinking: renders as a fold_text card', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'thinking:considering options');
 
@@ -2473,8 +2467,8 @@ test.describe('agent flows via fake provider', () => {
     await expect(card.locator('.fold-body-text')).toContainText('considering options');
   });
 
-  test('picker_number: integer-only input flow', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('picker_number: integer-only input flow', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'picker_number');
 
@@ -2492,8 +2486,8 @@ test.describe('agent flows via fake provider', () => {
     await expect(page.locator('.agent-messages:visible')).toContainText('picker_answers:["42"]', { timeout: 5_000 });
   });
 
-  test('chain: scenarios run in order and produce all messages', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('chain: scenarios run in order and produce all messages', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     // Two text + one tool, separated by a tiny delay. All three should
     // appear and the execution should settle to idle.
@@ -2506,8 +2500,8 @@ test.describe('agent flows via fake provider', () => {
     await expect(page.locator('.agent-status-label:visible')).toHaveText('idle', { timeout: 5_000 });
   });
 
-  test('unknown prompt: fake-echo fallback renders as text', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('unknown prompt: fake-echo fallback renders as text', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     // Anything that doesn't prefix-match a known scenario falls back to
     // an echo so dev-mode pokes still produce visible output.
@@ -2517,8 +2511,8 @@ test.describe('agent flows via fake provider', () => {
       .toContainText('fake-echo: totally unknown scenario', { timeout: 5_000 });
   });
 
-  test('error event renders as an error message', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('error event renders as an error message', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'error:something broke');
 
@@ -2527,8 +2521,8 @@ test.describe('agent flows via fake provider', () => {
     await expect(err).toContainText('something broke');
   });
 
-  test('composer sends by mouse, queues with Enter and stops by mouse without clearing the draft', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('composer sends by mouse, queues with Enter and stops by mouse without clearing the draft', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     const pane = page.locator('.agent-view:visible');
     const input = pane.locator('textarea.agent-textarea');
@@ -2566,8 +2560,8 @@ test.describe('agent flows via fake provider', () => {
     await expect(input).toHaveValue('');
   });
 
-  test('double-Esc is isolated to the focused Agent pane and rejects repeated keydown', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('double-Esc is isolated to the focused Agent pane and rejects repeated keydown', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'delay:20000|text:original execution');
     const agent = page.locator('.agent-view').first();
@@ -2611,8 +2605,8 @@ test.describe('agent flows via fake provider', () => {
     await expect(input).toHaveValue('draft in original pane');
   });
 
-  test('closing menus, a dialog, or a link preview does not arm or complete Stop', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('closing menus, a dialog, or a link preview does not arm or complete Stop', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'text:[preview link](mailto:agent@example.invalid)');
     const pane = page.locator('.agent-view:visible');
@@ -2637,10 +2631,10 @@ test.describe('agent flows via fake provider', () => {
     await expect(page.locator('.context-menu')).toBeHidden();
     await expect(hint).toHaveCount(0);
 
-    await page.locator('.sidebar-btn', { hasText: '+' }).click();
-    const dialog = page.locator('.folder-picker-overlay');
+    await shell.locator('.sidebar-btn', { hasText: '+' }).click();
+    const dialog = shell.locator('.folder-picker-overlay');
     await expect(dialog).toBeVisible();
-    await page.keyboard.press('Escape');
+    await shell.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     await expect(hint).toHaveCount(0);
 
@@ -2660,8 +2654,8 @@ test.describe('agent flows via fake provider', () => {
   });
 
   for (const kind of ['permission', 'picker'] as const) {
-    test(`Agent decision focus isolates ${kind} from hidden tabs, split panes and its composer`, async ({ shelfApp: { app, page } }) => {
-      await setupProject(page);
+    test(`Agent decision focus isolates ${kind} from hidden tabs, split panes and its composer`, async ({ shelfApp: { app, page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
       await sendAgentPrompt(page, 'text:[decision preview](mailto:agent@example.invalid)');
       const agent = page.locator('.agent-view');
@@ -2789,8 +2783,8 @@ test.describe('agent flows via fake provider', () => {
     });
   }
 
-  test('stop via double-Esc cancels mid-execution picker', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('stop via double-Esc cancels mid-execution picker', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     // delay:5000 keeps the execution open in case picker resolves fast on its own;
     // we hit Esc to abort once the panel is visible.
@@ -2815,8 +2809,8 @@ test.describe('agent flows via fake provider', () => {
     await expect(page.locator('.agent-status-label:visible')).toHaveText('idle', { timeout: 5_000 });
   });
 
-  test('Copilot can send another message after stopping a live prompt', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('Copilot can send another message after stopping a live prompt', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await page.locator('.tab-add').click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'Agent (Copilot)' }).click();
     await expect(page.locator('.agent-view:visible')).toBeVisible({ timeout: 5_000 });
@@ -2838,8 +2832,8 @@ test.describe('agent flows via fake provider', () => {
     await expect(page.locator('.agent-msg-reply:visible', { hasText: 'cancelled-copilot-response' })).toHaveCount(0);
   });
 
-  test('Copilot double-Esc stops late work even after the prompt reports idle', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('Copilot double-Esc stops late work even after the prompt reports idle', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await page.locator('.tab-add').click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'Agent (Copilot)' }).click();
     await expect(page.locator('.agent-view:visible')).toBeVisible({ timeout: 5_000 });
@@ -2854,8 +2848,8 @@ test.describe('agent flows via fake provider', () => {
     await expect(page.locator('.agent-msg-reply:visible', { hasText: 'must-not-arrive' })).toHaveCount(0);
   });
 
-  test('typing between Escape presses does not stop idle Copilot work', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('typing between Escape presses does not stop idle Copilot work', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await page.locator('.tab-add').click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'Agent (Copilot)' }).click();
     await expect(page.locator('.agent-view:visible')).toBeVisible({ timeout: 5_000 });
@@ -2872,8 +2866,8 @@ test.describe('agent flows via fake provider', () => {
     await expect(input).toHaveValue('draft text');
   });
 
-  test('Codex double-Esc stops late work even after the turn reports idle', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('Codex double-Esc stops late work even after the turn reports idle', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await page.locator('.tab-add').click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'Agent (Codex)' }).click();
     await expect(page.locator('.agent-view:visible')).toBeVisible({ timeout: 5_000 });
@@ -2891,8 +2885,8 @@ test.describe('agent flows via fake provider', () => {
   test.describe('queued messages', () => {
     // Remote queue removal is authoritative. Holding the real cancel IPC lets
     // us verify the renderer never discards the only copy while it is pending.
-    test('retains the queued chip until remote cancellation is confirmed', async ({ shelfApp: { app, page } }) => {
-      await setupProject(page); await openAgentTab(page);
+    test('retains the queued chip until remote cancellation is confirmed', async ({ shelfApp: { app, page: shell } }) => {
+      const page = await setupProject(shell); await openAgentTab(page);
       await app.evaluate(({ ipcMain }, channel) => {
         const original = (ipcMain as any)._invokeHandlers.get(channel);
         ipcMain.removeHandler(channel);
@@ -2913,8 +2907,8 @@ test.describe('agent flows via fake provider', () => {
       await expect(page.locator('.agent-msg-user:not(.agent-msg-queued)', { hasText: 'cancel only after confirmation' })).toHaveCount(0);
     });
 
-    test('keeps one persisted user row when queued work starts before cancellation reaches the queue', async ({ shelfApp: { app, page } }) => {
-      await setupProject(page); await openAgentTab(page);
+    test('keeps one persisted user row when queued work starts before cancellation reaches the queue', async ({ shelfApp: { app, page: shell } }) => {
+      const page = await setupProject(shell); await openAgentTab(page);
       await app.evaluate(({ ipcMain }, channel) => {
         const original = (ipcMain as any)._invokeHandlers.get(channel);
         ipcMain.removeHandler(channel);
@@ -2941,8 +2935,8 @@ test.describe('agent flows via fake provider', () => {
       await expect.poll(async () => (await storedAgentMessages(page)).filter(m => m.type === 'user' && m.content === content).length, { timeout: 15000 }).toBe(1);
     });
 
-    test('shows cancellation failure without deleting the queued input and allows explicit retry', async ({ shelfApp: { app, page } }) => {
-      await setupProject(page); await openAgentTab(page);
+    test('shows cancellation failure without deleting the queued input and allows explicit retry', async ({ shelfApp: { app, page: shell } }) => {
+      const page = await setupProject(shell); await openAgentTab(page);
       await app.evaluate(({ ipcMain }, channel) => {
         const original = (ipcMain as any)._invokeHandlers.get(channel);
         let first = true;
@@ -2976,8 +2970,8 @@ test.describe('agent flows via fake provider', () => {
     // (2→1→0): that intermediate state is timing-sensitive and was flaky on slow
     // e2e hosts (e.g. WSL2) for no added coverage. Asserting the final outcome
     // (all three ran, queue drained) is robust.
-    test('queued messages all flush through and run', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('queued messages all flush through and run', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
 
       // T1 holds the execution open so T2/T3 are submitted while streaming → enqueued.
@@ -3001,8 +2995,8 @@ test.describe('agent flows via fake provider', () => {
     // tab-wide streaming flag to idle while a foreground execution is still running
     // (session idle is owned by main's activeExecutions, emitted only when the LAST
     // execution ends). Before the fix, cancelling the chip cleared the spinner mid-run.
-    test('cancelling a queued send leaves the running execution streaming', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('cancelling a queued send leaves the running execution streaming', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
 
       // T1 holds the execution open (long delay, no text yet → spinner stays up).
@@ -3045,15 +3039,13 @@ test.describe('agent flows via fake provider', () => {
   // to the renderer exactly as it would in a real, visible window — so this
   // asserts our relay + counter, not Chromium's emission (which isn't our code).
   test.describe('in-page search', () => {
-    const emit = (app: import('@playwright/test').ElectronApplication, text: string) =>
-      app.evaluate(({ BrowserWindow }, t) => {
-        const win = BrowserWindow.getAllWindows()[0];
-        win.showInactive();
-        win.webContents.findInPage(t);
-      }, text);
+    const emit = async (app: import('@playwright/test').ElectronApplication, page: Page, text: string) => {
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].showInactive());
+      await (await projectContents(app, page)).evaluate((contents, query) => contents.findInPage(query), text);
+    };
 
-    test('finds conversation text and shows a match count', async ({ shelfApp: { app, page } }) => {
-      await setupProject(page);
+    test('finds conversation text and shows a match count', async ({ shelfApp: { app, page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
       // 'zumwaltberry' renders in the DOM (user echo bubble + agent reply).
       await sendAgentPrompt(page, 'text:zumwaltberry');
@@ -3067,7 +3059,7 @@ test.describe('agent flows via fake provider', () => {
       // Type → routes through findInPage IPC (agent tab, no xterm addon) and
       // binds the main forwarder. Then nudge the emission.
       await bar.locator('.search-input').fill('zumwaltberry');
-      await emit(app, 'zumwaltberry');
+      await emit(app, page, 'zumwaltberry');
       // Counter shows "<active>/<total>" with a non-zero total — proves the full
       // relay: SearchBar → window:find → main forwarder → window:find-result →
       // counter render.
@@ -3088,8 +3080,8 @@ test.describe('agent flows via fake provider', () => {
   test.describe('loaded MCP / skills listings', () => {
     // Rendered as a plain agent reply (full-width markdown table), NOT a fold
     // card — so the result is a `<table>` directly in the timeline.
-    test('/mcp prints a full-width table of MCP servers + status', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('/mcp prints a full-width table of MCP servers + status', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
       await sendAgentPrompt(page, '/mcp');
       const table = page.locator('.agent-messages:visible table').last();
@@ -3102,8 +3094,8 @@ test.describe('agent flows via fake provider', () => {
       await expect(page.locator('.agent-msg-fold:has(.fold-label:has-text("/mcp"))')).toHaveCount(0);
     });
 
-    test('/skills prints a full-width table of skills + source', async ({ shelfApp: { page } }) => {
-      await setupProject(page);
+    test('/skills prints a full-width table of skills + source', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
       await openAgentTab(page);
       await sendAgentPrompt(page, '/skills');
       const table = page.locator('.agent-messages:visible table').last();
@@ -3116,8 +3108,8 @@ test.describe('agent flows via fake provider', () => {
   // Long slash lists (e.g. ACP's 32 commands) overflow the menu's max-height
   // scroll. The dropdown must render ALL matches (not a hard cap) and keep the
   // keyboard-selected row scrolled into view. See SlashMenu.
-  test('slash menu renders all commands and scrolls the selection into view', async ({ shelfApp: { page } }) => {
-    await setupProject(page);
+  test('slash menu renders all commands and scrolls the selection into view', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
     await openAgentTab(page);
     const ta = page.locator('.agent-textarea:visible');
     await ta.click();
@@ -3146,16 +3138,17 @@ test.describe('agent flows via fake provider', () => {
 test.describe('skill-name slash commands', () => {
   test.use({ homeProjectDirectories: false });
 
-  test('slash menu keeps full prefix matches and adopts the keyboard selection', async ({ shelfApp: { page } }) => {
+  test('slash menu keeps full prefix matches and adopts the keyboard selection', async ({ shelfApp: { page: shell } }) => {
     // /review is reserved for native commands and is absent from the fake catalog.
     for (const name of ['review-notes', 'review-notes-pr']) {
-      await createSkill(page);
-      const renamed = await page.evaluate(name => window.shelfApi.skills.update(
+      await createSkill(shell);
+      const renamed = await shell.evaluate(name => window.shelfApi.skills.update(
         'my-skill', `---\nname: ${name}\ndescription: Review fixture\n---\nReview changes`,
       ), name);
       expect(renamed.ok).toBe(true);
     }
-    await setupProject(page); await openAgentTab(page);
+    const page = await setupProject(shell);
+    await openAgentTab(page);
     const pane = page.locator('.agent-view:visible');
     const input = pane.locator('.agent-textarea');
     const menu = pane.locator('.agent-slash-menu');
@@ -3168,7 +3161,7 @@ test.describe('skill-name slash commands', () => {
     await expect(selected).toHaveText('/review-notes');
     await input.press('ArrowDown');
     await expect(selected).toHaveText('/review-notes-pr');
-    const refreshed = await page.evaluate(() => window.shelfApi.skills.update(
+    const refreshed = await shell.evaluate(() => window.shelfApi.skills.update(
       'review-notes', '---\nname: review-notes\ndescription: Updated review fixture\n---\nReview changes',
     ));
     expect(refreshed.ok).toBe(true);
@@ -3206,9 +3199,10 @@ test.describe('skill-name slash commands', () => {
     await expect(input).toHaveValue('/review-notes ');
   });
 
-  test('app skill command: a new skill executes by name with the original message', async ({ shelfApp: { page, userDataDir } }) => {
-    await createSkill(page);
-    await setupProject(page); await openAgentTab(page);
+  test('app skill command: a new skill executes by name with the original message', async ({ shelfApp: { page: shell, userDataDir } }) => {
+    await createSkill(shell);
+    const page = await setupProject(shell);
+    await openAgentTab(page);
     const input = page.locator('.agent-textarea:visible');
     await expect(input).toBeEnabled();
     await input.fill('/my-');
@@ -3235,20 +3229,21 @@ test.describe('skill-name slash commands', () => {
     expect(fs.existsSync(path.join(userDataDir, 'skills', 'skills', 'my-skill', '.shelf-command.json'))).toBe(false);
   });
 
-  test('app skill command: a stale menu choice is rejected and the original input is retained', async ({ shelfApp: { page } }) => {
-    await createSkill(page);
-    await setupProject(page); await openAgentTab(page);
+  test('app skill command: a stale menu choice is rejected and the original input is retained', async ({ shelfApp: { page: shell } }) => {
+    await createSkill(shell);
+    const page = await setupProject(shell);
+    await openAgentTab(page);
     const input = page.locator('.agent-textarea:visible');
     await expect(input).toBeEnabled(); await input.fill('/my-');
     await page.locator('.agent-slash-item', { hasText: '/my-skill' }).click();
     await input.fill('/my-skill retained task');
-    await page.locator('.right-tab-btn', { hasText: 'Skills' }).click();
-    await page.locator('.skills-list-item').click();
-    const editor = page.locator('.skills-view .notes-textarea');
+    await shell.locator('.right-tab-btn', { hasText: 'Skills' }).click();
+    await shell.locator('.skills-list-item').click();
+    const editor = shell.locator('.skills-view .notes-textarea');
     await editor.fill('---\nname: renamed-skill\ndescription: Renamed skill\n---\nNew content');
-    await page.locator('.skills-view .notes-back').click();
-    await expect(page.locator('.skills-list-name')).toHaveText('renamed-skill');
-    await page.locator('.skills-view .notes-close').click();
+    await shell.locator('.skills-view .notes-back').click();
+    await expect(shell.locator('.skills-list-name')).toHaveText('renamed-skill');
+    await shell.locator('.skills-view .notes-close').click();
     await input.press('Enter');
     await expect(page.locator('.agent-view')).toContainText('stale_selection');
     await expect(page.locator('.agent-view')).toContainText('/my-skill retained task');
@@ -3272,13 +3267,14 @@ test.describe('skill-name slash commands', () => {
     await page.locator('.skills-view .notes-close').click();
   }
 
-  test('app skill command: disabled entries cannot be selected and become ready after enabling', async ({ shelfApp: { page } }) => {
-    await createSkill(page);
-    await setupProject(page); await openAgentTab(page);
-    await page.locator('.right-tab-btn', { hasText: 'Skills' }).click();
-    await page.locator('.skills-enable-toggle').click();
-    await expect(page.locator('.skills-list-item.disabled')).toBeVisible();
-    await page.locator('.skills-view .notes-close').click();
+  test('app skill command: disabled entries cannot be selected and become ready after enabling', async ({ shelfApp: { page: shell } }) => {
+    await createSkill(shell);
+    const page = await setupProject(shell);
+    await openAgentTab(page);
+    await shell.locator('.right-tab-btn', { hasText: 'Skills' }).click();
+    await shell.locator('.skills-enable-toggle').click();
+    await expect(shell.locator('.skills-list-item.disabled')).toBeVisible();
+    await shell.locator('.skills-view .notes-close').click();
     const input = page.locator('.agent-textarea:visible');
     await input.fill('/my-');
     const command = page.locator('.agent-slash-item', { hasText: '/my-skill' });
@@ -3287,19 +3283,19 @@ test.describe('skill-name slash commands', () => {
     await command.click();
     await expect(input).toHaveValue('/my-');
     await input.fill('');
-    await page.locator('.right-tab-btn', { hasText: 'Skills' }).click();
-    await page.locator('.skills-enable-toggle').click();
-    await expect(page.locator('.skills-list-item.disabled')).toHaveCount(0);
-    await page.locator('.skills-view .notes-close').click();
+    await shell.locator('.right-tab-btn', { hasText: 'Skills' }).click();
+    await shell.locator('.skills-enable-toggle').click();
+    await expect(shell.locator('.skills-list-item.disabled')).toHaveCount(0);
+    await shell.locator('.skills-view .notes-close').click();
     await input.fill('/my-');
     await expect(command).toHaveAttribute('aria-disabled', 'false');
     await command.click(); await input.fill('/my-skill enabled'); await input.press('Enter');
     await expect(page.locator('.agent-messages:visible')).toContainText('App skill my-skill: enabled');
   });
 
-  test('app skill command: a legacy alias and the canonical name both execute', async ({ shelfApp: { page } }) => {
-    await createSkill(page, 'dev-flow');
-    await setupProject(page);
+  test('app skill command: a legacy alias and the canonical name both execute', async ({ shelfApp: { page: shell } }) => {
+    await createSkill(shell, 'dev-flow');
+    const page = await setupProject(shell);
     await page.locator('.tab-add').click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'Agent (Codex)' }).click();
     await expect(page.locator('.agent-textarea:visible')).toBeEnabled();
@@ -3307,17 +3303,18 @@ test.describe('skill-name slash commands', () => {
     await expect(page.locator('.agent-messages:visible')).toContainText('App skill my-skill: legacy');
     await sendAgentPrompt(page, '/my-skill canonical');
     await expect(page.locator('.agent-messages:visible')).toContainText('App skill my-skill: canonical');
-    const renamed = await page.evaluate(() => window.shelfApi.skills.update('my-skill', '---\nname: constructor\ndescription: Fixture\n---\nSkill content'));
+    const renamed = await shell.evaluate(() => window.shelfApi.skills.update('my-skill', '---\nname: constructor\ndescription: Fixture\n---\nSkill content'));
     expect(renamed.ok).toBe(true);
     await sendAgentPrompt(page, '/constructor');
     await expect(page.locator('.agent-messages:visible')).toContainText('App skill constructor:');
   });
 
-  test('app skill command: native collisions show one selectable row and dispatch the native command', async ({ shelfApp: { page } }) => {
-    await createSkill(page);
-    const renamed = await page.evaluate(() => window.shelfApi.skills.update('my-skill', '---\nname: alpha\ndescription: Fixture\n---\nSkill content'));
+  test('app skill command: native collisions show one selectable row and dispatch the native command', async ({ shelfApp: { page: shell } }) => {
+    await createSkill(shell);
+    const renamed = await shell.evaluate(() => window.shelfApi.skills.update('my-skill', '---\nname: alpha\ndescription: Fixture\n---\nSkill content'));
     expect(renamed.ok).toBe(true);
-    await setupProject(page); await openAgentTab(page);
+    const page = await setupProject(shell);
+    await openAgentTab(page);
     const input = page.locator('.agent-textarea:visible');
     await input.fill('/alpha');
     const commands = page.locator('.agent-slash-item', { hasText: '/alpha' });
@@ -3331,17 +3328,18 @@ test.describe('skill-name slash commands', () => {
     await expect(page.locator('.agent-messages:visible')).not.toContainText('App skill alpha:');
   });
 
-  test('app skill command: queued skill disabled before execution fails and the following input still runs', async ({ shelfApp: { page } }) => {
-    await createSkill(page);
-    await setupProject(page); await openAgentTab(page);
+  test('app skill command: queued skill disabled before execution fails and the following input still runs', async ({ shelfApp: { page: shell } }) => {
+    await createSkill(shell);
+    const page = await setupProject(shell);
+    await openAgentTab(page);
     await sendAgentPrompt(page, 'delay:5000|text:blocker-finished');
     await expect(page.locator('.agent-loading')).toBeVisible();
     await sendAgentPrompt(page, '/my-skill queued');
     await expect(page.locator('.agent-msg-queued')).toHaveCount(1);
-    await page.locator('.right-tab-btn', { hasText: 'Skills' }).click();
-    await page.locator('.skills-enable-toggle').click();
-    await expect(page.locator('.skills-list-item.disabled')).toBeVisible();
-    await page.locator('.skills-view .notes-close').click();
+    await shell.locator('.right-tab-btn', { hasText: 'Skills' }).click();
+    await shell.locator('.skills-enable-toggle').click();
+    await expect(shell.locator('.skills-list-item.disabled')).toBeVisible();
+    await shell.locator('.skills-view .notes-close').click();
     await sendAgentPrompt(page, 'text:after-rejection');
     const messages = page.locator('.agent-messages:visible');
     await expect(messages).toContainText('target_disabled', { timeout: 15000 });
@@ -3351,9 +3349,9 @@ test.describe('skill-name slash commands', () => {
   });
 
 
-  test('app skill command: Copilot accepts text commands and rejects command attachments without blocking image chat', async ({ shelfApp: { page } }) => {
-    await createSkill(page);
-    await setupProject(page);
+  test('app skill command: Copilot accepts text commands and rejects command attachments without blocking image chat', async ({ shelfApp: { page: shell } }) => {
+    await createSkill(shell);
+    const page = await setupProject(shell);
     await page.locator('.tab-add').click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'Agent (Copilot)' }).click();
     const input = page.locator('.agent-textarea:visible');

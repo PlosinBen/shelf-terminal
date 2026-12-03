@@ -1,3 +1,4 @@
+import { connectToProject } from '../helpers';
 import { execSync } from 'child_process';
 import { makeShelfAppFixture, openCodexAgentTab, expect } from './agent-deploy-helpers';
 
@@ -6,14 +7,13 @@ test.setTimeout(300_000);
 
 test('codex: unauthenticated glibc remote deploy reaches the AuthPane', async ({ shelfApp: { page } }, testInfo) => {
   try { execSync('docker exec shelf-agent-test rm -rf /root/.shelf'); } catch { /* noop */ }
-  const prompt = page.locator('.connect-prompt');
-  if (await prompt.isVisible({ timeout: 5_000 }).catch(() => false)) await prompt.click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 10_000 });
+  const runtime = await connectToProject(page);
+  await expect(runtime.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 10_000 });
 
-  await openCodexAgentTab(page);
-  const authPane = page.locator('.agent-auth-pane:visible');
-  const overlay = page.locator('.agent-conn-overlay:visible');
-  const textarea = page.locator('.agent-textarea:visible');
+  await openCodexAgentTab(runtime);
+  const authPane = runtime.locator('.agent-auth-pane:visible');
+  const overlay = runtime.locator('.agent-conn-overlay:visible');
+  const textarea = runtime.locator('.agent-textarea:visible');
 
   // Preserve the actual pane state before judging the auth outcome. A missing
   // AuthPane could mean authenticated-and-ready, init failure, or a stuck init;

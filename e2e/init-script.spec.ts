@@ -3,7 +3,7 @@ import { launchElectron } from './launch-electron';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
-import { readActiveTerminalText } from './helpers';
+import { connectToProject, readActiveTerminalText } from './helpers';
 
 /** Pre-seed a project with an initScript before launching the app. */
 const test = base.extend<{}, { shelfApp: { app: ElectronApplication; page: Page } }>({
@@ -49,11 +49,12 @@ const test = base.extend<{}, { shelfApp: { app: ElectronApplication; page: Page 
   }, { scope: 'worker' }],
 });
 
-test('init script is internal, input-gated, then tab command opens interaction', async ({ shelfApp: { page } }) => {
+test('init script is internal, input-gated, then tab command opens interaction', async ({ shelfApp: { page: shell } }) => {
   // Connect to the pre-seeded project
-  const prompt = page.locator('.connect-prompt');
+  const prompt = shell.locator('.connect-prompt');
   await expect(prompt).toBeVisible({ timeout: 5_000 });
-  await prompt.click();
+
+  const page = await connectToProject(shell);
   await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 5_000 });
 
   // Runner initialization is globally covered. Once the cover disappears the

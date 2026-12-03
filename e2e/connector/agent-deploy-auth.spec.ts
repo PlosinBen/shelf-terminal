@@ -1,6 +1,6 @@
 import { execSync } from 'child_process';
 import { makeShelfAppFixture, expect } from './agent-deploy-helpers';
-import { openAgentTab } from '../helpers';
+import { connectToProject, openAgentTab } from '../helpers';
 
 /**
  * R1 auth-detection E2E (doubles as the logged-out spike): a Claude agent over
@@ -27,16 +27,15 @@ test('claude: unauthenticated remote surfaces the AuthPane', async ({ shelfApp: 
   // index.mjs. Wipe its deploy root so the current agent-server is copied in.
   try { execSync('docker exec shelf-agent-test rm -rf /root/.shelf'); } catch { /* noop */ }
 
-  const prompt = page.locator('.connect-prompt');
-  if (await prompt.isVisible({ timeout: 5_000 }).catch(() => false)) await prompt.click();
-  await expect(page.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 10_000 });
+  const runtime = await connectToProject(page);
+  await expect(runtime.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 10_000 });
 
   // Opening the tab triggers deploy → spawn → CLI auth-status probe. The textarea is
   // visible during the 'starting' phase (before the probe resolves); once the
   // probe reports auth-failed, AgentView swaps the whole pane for AuthPane.
-  await openAgentTab(page);
+  await openAgentTab(runtime);
 
-  const authPane = page.locator('.agent-auth-pane:visible');
+  const authPane = runtime.locator('.agent-auth-pane:visible');
   await expect(authPane).toBeVisible({ timeout: 240_000 });
   // sdk-managed kind → current terminal command + verification action.
   await expect(authPane).toContainText('Claude');
