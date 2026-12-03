@@ -1058,6 +1058,43 @@ test.describe('agent flows via fake provider', () => {
       }
     });
 
+    test('composer Escape dismisses the status-bar model picker before arming stop', async ({ shelfApp: { page } }) => {
+      await setupProject(page);
+      await openAgentTab(page);
+      await sendAgentPrompt(page, 'delay:15000|text:should be stopped');
+
+      const agent = page.locator('.agent-view:visible');
+      const composer = agent.locator('.agent-textarea');
+      const status = agent.locator('.agent-status-label');
+      const hint = agent.locator('.agent-esc-hint');
+      const model = agent.getByRole('button', { name: 'fake-model', exact: true });
+      const picker = agent.getByRole('group', { name: 'Select model' });
+      await expect(status).toHaveText('running');
+      await composer.fill('keep this draft');
+      await model.click();
+      await expect(picker).toBeFocused();
+      await composer.click();
+      await expect(picker).toBeVisible();
+
+      await composer.dispatchEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true });
+      await expect(picker).toBeVisible();
+      await expect(hint).toHaveCount(0);
+
+      await page.keyboard.press('Escape');
+      await expect.soft(hint).toHaveCount(0, { timeout: 500 });
+      await expect(picker).toBeHidden({ timeout: 1000 });
+      await expect(composer).toBeFocused();
+      await expect(composer).toHaveValue('keep this draft');
+      await expect(model).toBeVisible();
+      await expect(status).toHaveText('running');
+
+      await page.keyboard.press('Escape');
+      await expect(hint).toBeVisible();
+      await expect(status).toHaveText('running');
+      await page.keyboard.press('Escape');
+      await expect(status).toHaveText('idle');
+    });
+
     test('records a live model setting in the timeline without interrupting work', async ({ shelfApp: { page } }) => {
       await setupProject(page); await openAgentTab(page);
       await page.evaluate(async () => { const settings = await window.shelfApi.settings.load(); await window.shelfApi.settings.save({ ...settings, logLevel: 'debug' }); });

@@ -329,6 +329,8 @@ Split 容器填滿工作區，為 pane 內以絕對定位呈現的 Agent View �
 
 Composer 和問詢同屬 Agent View。若鍵盤 capture 的範圍是整個 View，composer 的 Enter 會在送出或排隊前先被問詢處理。Agent View 使用面板範圍，使用者從狀態列或 slash 主動開啟本機設定選單時則直接聚焦該選單。共用 SelectionPanel 的全域提示使用既有鍵盤行為。
 
+從狀態列開啟模型清單後，若焦點回到同一 View 的 composer，未被上層介面或 IME 處理的 Esc 會關閉可見的模型清單，保留焦點、草稿和原模型，並清除待確認的停止手勢。
+
 ## agent-ui#19 — Agent 閱讀區與底部面板各自捲動 · [Decision]
 
 底部的問詢、Plan、背景工作與委派面板共用可捲動區域，最多佔 Agent View 高度的一半。訊息列表保留最小高度，composer 位於面板區域之外。Plan 維持在訊息區下方，沿用原有的顯示條件與面板內捲動。
