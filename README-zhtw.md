@@ -136,6 +136,10 @@ Per-project 變數，注入 Shelf 為該專案啟動的每個 process — agent 
 - 第一次上傳時會自動建 `.tmp/.gitignore`（內容 `*`），避免污染 git
 - **自動清理**：project 第一個 tab 開啟後幾秒，會在背景刪除前次 Shelf session 留下的 upload 檔。當下 session 建立的檔案不會被動到（cutoff 從檔名的 timestamp prefix 解出來）。可在 **Edit Project → Clear uploaded files** 手動清理 — remote 未連線時按鈕會 disabled 並顯示提示
 
+### Antigravity Autopilot worker
+
+使用 agy 1.5.21 時，Antigravity worker 可在 worktree 內自行寫檔、執行測試，但透過 Shelf MCP 回報進度或提交結果時，即使在 Auto 模式也會等待人工核准。核准該次呼叫後，parent 才會收到回報。需要全程無人值守的任務，目前不適合指派給 Antigravity。
+
 ### PM Agent
 
 一個 AI 助手，觀察所有 terminal tab 並協助管理在裡面跑的 CLI agent。

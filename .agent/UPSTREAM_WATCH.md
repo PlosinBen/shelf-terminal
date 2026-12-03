@@ -60,7 +60,8 @@ release/source link，附 `TRACKER: no exact public tracker`；每次回檢先�
 
 - [Antigravity CLI 權限](https://antigravity.google/docs/cli-permissions) — 固定版 ACP Auto mode 的注入式 HTTP MCP 仍要求核准。Shelf 由 Antigravity 的原生權限流程呈現請求。[→ context/agent-providers#63](context/agent-providers.md#agent-providers63)
   - **本地驗證 2026-12-03**：在 macOS ARM64 的 agy 1.5.21，以隔離 profile 與 `--settings` 套用 `permissions.allow: ["mcp(*)"]`。Shelf progress、final、查詢與獨立 MCP 仍要求核准。
-  - **WHEN AVAILABLE**：在自動建立的 worker 驗證 MCP 專用 session 授權，確認真實 parent 收到 progress 與 final、獨立 MCP 執行成功、需要核准的非 MCP 操作和一般 View 仍要求核准，再移除此條。
+  - ACP 已設定 MCP allow 規則仍跳提示，主要追蹤 [#1781](https://github.com/google-antigravity/antigravity-cli/issues/1781)。核准提示只提供單次選項，以及新增 session、project、global 授權的進展，另見 [#1897](https://github.com/google-antigravity/antigravity-cli/issues/1897)。
+  - 任一 issue 有修復或行為更新，或 Shelf 更新固定版 agy 時，重測自動建立的 worker：確認全程免人工核准時，真實 parent 收到 progress 與 final，獨立 MCP 執行成功；需要核准的非 MCP 操作和一般 View 仍依原設定詢問。實機通過後更新使用說明並移除此條。
 
 - [ACP Slash Commands](https://agentclientprotocol.com/protocol/v1/slash-commands) — ACP 缺少顯式指定來源（source-bound）的 skill 呼叫參數，且 `available_commands_update` 未提供 skill 來源路徑。Antigravity 的原生搜尋可能讓同名 workspace／global skill 覆蓋 Shelf 投影的 App Skill。TRACKER: no exact public tracker（2026-12-01 檢索 `google-antigravity/antigravity-cli` 未見精確對應 issue）。STANCE: Shelf 透過 Gemini profile discovery manifest 提供 enabled App Skills 供原生命令呼叫。App Skill 選單的來源綁定維持停用。WHEN AVAILABLE: 評估上游能否以顯式來源呼叫或可驗證的 session 來源資訊，保證呼叫選到註冊的 App Skill。[→ context/agent-providers#61](context/agent-providers.md#agent-providers61)
   - **上游回查 2026-12-01**：未找到精確 tracker。本地驗證：已核對 `agent-server/providers/antigravity/runtime.ts` 與 `index.ts`。狀態：等待上游提供 skill 來源識別／呼叫契約。

@@ -135,6 +135,10 @@ Paste or drag any file (image, PDF, archive, log, …) into the terminal. Shelf 
 - A `.tmp/.gitignore` (`*`) is dropped on first upload so the directory stays out of git.
 - **Auto-cleanup**: a few seconds after a project's first tab opens, leftover uploads from previous Shelf sessions are deleted in the background. Files created in the current session are never touched (the cutoff is decoded from each file's own timestamp prefix). Use **Edit Project → Clear uploaded files** for a manual purge — the button is disabled with a hint when the remote is not currently connected.
 
+### Antigravity Autopilot workers
+
+With agy 1.5.21, an Antigravity worker can edit files and run tests in its worktree. Even in Auto mode, sending progress or a final result through Shelf MCP prompts for approval. The parent receives the report only after you approve the call, so plan for someone to be present during these assignments.
+
 ### PM Agent
 
 An AI assistant that observes all terminal tabs and helps manage CLI agents running in them.

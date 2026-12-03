@@ -771,3 +771,5 @@ Model 可決定 effort 選項：new／restore 與 configure 共用 model → eff
 macOS ARM64 的固定版 agy 1.5.21 以 personal OAuth 和 `--process-per-session` 執行 ACP 時，經隔離 profile 與 `--settings` 提供 `permissions.allow: ["mcp(*)"]`，Shelf progress、final、查詢和獨立 HTTP MCP 工具仍觸發 `session/request_permission`。取消核准後，兩個 MCP 端點均未收到工具呼叫。這項結果適用於該版及 ACP 注入的 HTTP MCP。CLI 文件描述該規則，但 ACP 未提供可回讀的 MCP 有效權限。[Antigravity CLI 權限](https://antigravity.google/docs/cli-permissions)
 
 ACP 的 `name` 是工具識別用的資訊欄位，`kind` 是顯示分類。實測 MCP request 與事前 tool update 只有扁平名稱、`kind: "other"` 和呼叫參數等資訊，缺少 MCP 專屬種類及 server 身分。既有探測也發現不同 server／tool 名稱組合可以產生相同的扁平名稱。Shelf 能確認 request 屬於當前 ACP session，這項檢查無法證明工具類別。自動建立的 worker 沿用現有 ACP 核准橋接，等待上游提供可驗證的 MCP 專用授權。[`session/request_permission` 與工具欄位](https://agentclientprotocol.com/protocol/v1/tool-calls) · [Upstream Watch](../UPSTREAM_WATCH.md)
+
+同一固定版的對照也涵蓋只允許 Shelf progress 與 final 的精確工具規則，以及 `mcp(shelf/*)`。兩者仍要求互動核准。在已認證的 Shelf bridge 手動核准一次後，原 parent 能讀回 progress 和一筆 final。這組探測使用真實 agy 與 delegation service，由 harness 取代 Electron main IPC。全程無人值守的跨 provider 驗收條件見 [Upstream Watch](../UPSTREAM_WATCH.md)。
