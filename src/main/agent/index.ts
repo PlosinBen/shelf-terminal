@@ -60,6 +60,7 @@ interface SessionInstance {
   displayName: string;
   ready: boolean;
   connectionDead?: boolean;
+  disconnecting?: boolean;
   tabId: string;
   sessionId: string;
   projectId?: string;
@@ -133,12 +134,27 @@ function delegationViews(): DelegationView[] {
       displayName: session.displayName, projectName: project.parentProjectId ? worktreeLabel(project) : project.name, cwd: project.cwd, provider: session.provider,
       worktree: !!project.parentProjectId && !isWorktreeUnavailable(project),
       initError: session.initError, currentModel: session.capabilities?.currentModel, currentEffort: session.capabilities?.currentEffort,
-      running: delegationRunning(session), available: session.ready && !session.connectionDead && !isWorktreeUnavailable(project) }];
+      running: delegationRunning(session), available: session.ready && !session.connectionDead && !session.disconnecting && !isWorktreeUnavailable(project) }];
   });
 }
 function dispatchWorktreeHandoff(tabId: string) {
   const view = delegationViews().find(v => v.tabId === tabId);
-  if (view?.available) { void delegations.ready(view); void autopilot.ready(view); }
+  if (view?.available) {
+    void autopilot.ready(view).catch(error => log.error('autopilot', 'Ready: ' + String(error)));
+    void delegations.ready(view);
+  }
+}
+function prepareClose(tabIds: string[], discard = false, disconnect = false): boolean {
+  if (!delegations.prepareClose(tabIds, discard, disconnect)) return false;
+  if (disconnect) {
+    for (const id of tabIds) {
+      const session = sessions.get(id);
+      if (session) session.disconnecting = true;
+    }
+  }
+  autopilot.closed(delegationViews().filter(v => tabIds.includes(v.tabId)), disconnect);
+  cancelDelegationPickers(tabIds);
+  return true;
 }
 function publishDelegations() {
   const win = getWindow?.();
@@ -257,7 +273,7 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
     service: delegations, autopilot,
     caller: ctx => {
       const session = ctx.agentTabId ? sessions.get(ctx.agentTabId) : null;
-      if (!session || session.projectId !== ctx.projectId || session.sessionId !== ctx.agentViewId) throw new Error('Missing or stale trusted Agent View binding');
+      if (!session || session.disconnecting || session.projectId !== ctx.projectId || session.sessionId !== ctx.agentViewId) throw new Error('Missing or stale trusted Agent View binding');
       const view = delegationViews().find(v => v.tabId === session.tabId);
       if (!view) throw new Error('Agent View Project no longer exists');
       return view;
@@ -321,12 +337,7 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
   });
   ipcMain.handle(D.IPC.PREPARE_CLOSE, (_event, payload) => {
     if (!Array.isArray(payload?.tabIds) || !payload.tabIds.every((id: unknown) => typeof id === 'string')) throw new Error('Invalid View closure request');
-    const ready = delegations.prepareClose(payload.tabIds, payload.discard === true);
-    if (ready) {
-      autopilot.closed(delegationViews().filter(v => payload.tabIds.includes(v.tabId)));
-      cancelDelegationPickers(payload.tabIds);
-    }
-    return ready;
+    return prepareClose(payload.tabIds, payload.discard === true, payload.disconnect === true);
   });
   ipcMain.handle(D.IPC.ACTION, async (_event, payload: DelegationUiAction) => {
     try {
@@ -666,7 +677,14 @@ async function startSession(
     // The renderer aggregates per-project (worst among the project's agent
     // tabs) for the project status icon. See §5.9.
     (healthState) => {
-      const current = sessions.get(tabId); if (current) current.connectionDead = healthState.state === 'dead';
+      const current = sessions.get(tabId);
+      if (current) {
+        const wasDead = current.connectionDead;
+        current.connectionDead = healthState.state === 'dead';
+        if (current.connectionDead && !wasDead && !current.disconnecting && current.projectId) {
+          autopilot.suspendParent({ projectId: current.projectId, agentViewId: current.sessionId });
+        }
+      }
       syncParentIdle(current);
       send(IPC.AGENT_CONNECTION_HEALTH, tabId, healthState); publishDelegations();
       if (current?.ready && !current.connectionDead) dispatchWorktreeHandoff(tabId);
@@ -1086,7 +1104,7 @@ async function stopSession(tabId: string): Promise<boolean> {
 function destroySession(tabId: string, retry = false): boolean {
   const session = sessions.get(tabId);
   if (!session) return false;
-  if (!retry && !delegations.prepareClose([tabId])) throw new Error(D.ERROR.DISCARD);
+  if (!retry && !session.disconnecting && !delegations.prepareClose([tabId])) throw new Error(D.ERROR.DISCARD);
   cancelDelegationPickers([tabId]);
   idleTracker.forget(tabId);
   session.backend.dispose();

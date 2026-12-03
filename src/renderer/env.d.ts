@@ -241,7 +241,7 @@ interface ShelfApi {
     current(): Promise<import('../shared/agent-delegation').DelegationSnapshot[]>;
     action(payload: import('../shared/agent-delegation').DelegationUiAction): Promise<{ ok: boolean; error?: string; data?: unknown }>;
     resolve(requestId: string, target: import('../shared/agent-delegation').AgentViewRef | null): Promise<{ ok: boolean; error?: string }>;
-    prepareClose(tabIds: string[], discard?: boolean): Promise<boolean>;
+    prepareClose(tabIds: string[], discard?: boolean, disconnect?: boolean): Promise<boolean>;
     rename(tabId: string, displayName: string): Promise<void>;
     onUpdate(callback: (value: import('../shared/agent-delegation').DelegationSnapshot[]) => void): () => void;
     onPicker(callback: (value: import('../shared/agent-delegation').DelegationPicker) => void): () => void;

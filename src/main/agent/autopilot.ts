@@ -35,6 +35,7 @@ export function createAutopilot(deps: Dependencies) {
   const live = (ref: AgentViewRef) => deps.views().find(view => sameAgentView(view, ref));
   const repo = getProjectsRepository;
   const closing = new Set<string>();
+  const disconnected = new Set<string>();
   const pending = new Map<string, { settle(error?: string): void }>();
   const startups = new Map<string, { text: string; error?: string; claimed?: boolean }>();
   const startupKey = (v: AgentViewRef) => JSON.stringify([v.projectId, v.agentViewId]);
@@ -153,11 +154,31 @@ export function createAutopilot(deps: Dependencies) {
     return instruction + '\n' + paths.join('\n');
   }
   async function ready(view: DelegationView) {
+    const current = deps.views().find(v => v.tabId === view.tabId && sameAgentView(v, view));
+    if (!current?.available) return;
+    for (const task of disconnected.size ? tasks().list() : []) {
+      if (!disconnected.has(task.id) || !sameAgentView(task.parent, current)) continue;
+      const restored = restoreWorkers(task, current);
+      disconnected.delete(task.id);
+      if (!restored) continue;
+      tasks().resume(task.id);
+      publish();
+    }
     const item = startups.get(startupKey(view));
     if (!item || item.claimed || !view.available) return;
     item.claimed = true;
     try { await deps.input(view, item.text); startups.delete(startupKey(view)); }
     catch (error) { item.error = String(error); log.error('autopilot', 'Worktree startup delivery: ' + item.error); }
+  }
+  function restoreWorkers(task: ReturnType<AutopilotTasks['get']>, parent: DelegationView) {
+    let restored = false;
+    for (const w of task.workers) {
+      const project = repo().get(w.projectId);
+      if (!project?.agentViews[w.agentViewId] || project.parentProjectId !== parent.projectId) continue;
+      deps.service.restore(parent, viewFor(project, w.agentViewId), w.delegationId, w.workIds);
+      restored = true;
+    }
+    return restored;
   }
   function list(caller: AgentViewRef) {
     const owned = tasks().list().filter(t => sameAgentView(t.parent, caller)).map(t => ({
@@ -310,30 +331,40 @@ export function createAutopilot(deps: Dependencies) {
     const task = tasks().get(action.taskId);
     if (action.kind === A.CONTROL.END) {
       tasks().end(task.id);
+      disconnected.delete(task.id);
       for (const w of task.workers) if (deps.service.snapshots().some(e => e.id === w.delegationId)) deps.service.stop(w.delegationId);
     } else if (action.kind === A.CONTROL.RESUME) {
+      if (tasks().list().find(t => t.id === task.id)?.active) throw new Error('Task is already active');
       await connect(task.parent);
       const parent = live(task.parent);
       if (!parent?.available) throw new Error('Parent Agent is unavailable');
-      if (tasks().list().find(t => t.id === task.id)?.active) throw new Error('Task is already active');
-      for (const w of tasks().get(task.id).workers) {
-        const project = repo().get(w.projectId);
-        const view = project?.agentViews[w.agentViewId];
-        if (view && project?.parentProjectId === parent.projectId) {
-          deps.service.restore(parent, viewFor(project, w.agentViewId), w.delegationId, w.workIds);
-        }
-      }
+      if (tasks().list().find(t => t.id === task.id)?.active) return;
+      restoreWorkers(tasks().get(task.id), parent);
+      disconnected.delete(task.id);
       tasks().resume(task.id);
       publish();
       await deps.input(parent, '[Shelf Autopilot] Task resumed: ' + task.goal + '. Use ' + A.TOOL.LIST + ' to check current worker states and decide the next step.');
     } else throw new Error('Unknown task control');
     publish();
   }
-  function closed(views: AgentViewRef[]) {
-    for (const t of tasks().list()) {
-      if (views.some(v => sameAgentView(v, t.parent))) {
-        tasks().pause(t.id);
-      } else {
+  function suspendParent(parent: AgentViewRef) {
+    for (const task of tasks().list()) {
+      if (!task.active || !sameAgentView(task.parent, parent)) continue;
+      tasks().pause(task.id);
+      if (!task.workers.length) continue;
+      disconnected.add(task.id);
+      for (const w of task.workers) deps.service.suspend(w.delegationId);
+    }
+  }
+  function closed(views: AgentViewRef[], disconnect = false) {
+    if (disconnect) {
+      for (const view of views) suspendParent(view);
+    } else {
+      for (const t of tasks().list()) {
+        if (views.some(v => sameAgentView(v, t.parent))) {
+          tasks().pause(t.id);
+          disconnected.delete(t.id);
+        }
         for (const w of t.workers) {
           // Close owns retirement after Git and desktop cleanup both succeed.
           if (!closing.has(w.projectId) && views.some(v => sameAgentView(v, w))) tasks().detach(w.delegationId, true);
@@ -356,7 +387,7 @@ export function createAutopilot(deps: Dependencies) {
       await ready(view);
     });
   }
-  return { register, ready, publish, closed, list, catalog, candidates, connect, needsConsent, attach, create, integrate, handoff,
+  return { register, ready, publish, closed, suspendParent, list, catalog, candidates, connect, needsConsent, attach, create, integrate, handoff,
     activeParent: (parent: AgentViewRef): boolean => store?.list().some(t => t.active && sameAgentView(t.parent, parent)) ?? false,
     authorizeWorker(caller: AgentViewRef, worker: AgentViewRef, id: string) {
       const task = tasks().worker(worker);

@@ -436,10 +436,13 @@ for (const selection of ['omitted', 'same', 'cross'] as const) {
       await expect(auth).toContainText('personal Google account');
       await auth.getByRole('button', { name: 'Log in', exact: true }).click();
       await expect(auth).not.toBeVisible();
-      await expect(page.locator('.agent-textarea:visible')).toBeEnabled();
     };
     if (!cross) await login();
     await expect(page.locator('.agent-textarea:visible')).toBeEnabled();
+    if (cross) {
+      await page.locator('.tab-bar .tab').last().click({ button: 'right' });
+      await page.getByRole('button', { name: 'Save to Default', exact: true }).click();
+    }
     const branch = 'feature/ag-worker';
     const createArgs = JSON.stringify({ branch, content: 'Report fixture work',
       ...(selection === 'omitted' ? {} : { provider: ANTIGRAVITY_PROVIDER }) });
@@ -480,6 +483,41 @@ for (const selection of ['omitted', 'same', 'cross'] as const) {
     const reportArgs = JSON.stringify({ reportId });
     await sendAgentPrompt(page, cross ? `apptool:${DELEGATION.OP.GET}:${reportArgs}` : `fixture-tool ${DELEGATION.TOOL.GET} ${reportArgs}`);
     await expect(replies.last()).toContainText(workerReply);
+    if (cross) {
+      const { id, main, spike } = await assignment();
+      for (const project of [parent, child]) {
+        await project.click({ button: 'right' });
+        await page.locator('.context-menu-item', { hasText: 'Disconnect' }).click();
+      }
+      await parent.click();
+      await page.locator('.connect-prompt').click();
+      await page.locator('.tab-bar .tab').last().click();
+      await expect.poll(async () => (await page.evaluate(() => window.shelfApi.autopilot.current())).tasks[0])
+        .toMatchObject({ active: true, workers: [{ delegationId: id }] });
+      await child.click();
+      await page.locator('.connect-prompt').click();
+      await page.locator('.tab-bar .tab').last().click();
+      await login();
+      await expect.poll(async () => (await assignment()).spike.available).toBe(true);
+      await expect(page.locator('.agent-textarea:visible')).not.toBeEditable();
+      await parent.click();
+      const followUp = JSON.stringify({ delegationId: id, content: 'Confirm restored worker session' });
+      await sendAgentPrompt(page, `apptool:${DELEGATION.OP.SEND}:${followUp}`);
+      await expect(replies.last()).toContainText('"state":"received"');
+      const restored = await assignment();
+      expect(restored).toMatchObject({ id, main: { agentViewId: main.agentViewId },
+        spike: { agentViewId: spike.agentViewId, provider: ANTIGRAVITY_PROVIDER }, autopilot: { waiting: false, ended: false } });
+      expect(restored.autopilot!.reports.filter(report => report.summary === workerReply)).toHaveLength(1);
+      const view = await page.evaluate(async ({ projectId, agentViewId }) =>
+        (await window.shelfApi.project.getAll()).find(project => project.id === projectId)?.agentViews[agentViewId], spike);
+      expect(view).toMatchObject({ role: AUTOPILOT_WORKER_ROLE, provider: ANTIGRAVITY_PROVIDER });
+      await child.click();
+      await expect(replies).toHaveCount(2);
+      await expect(replies.last()).toContainText('(fixture-chosen/high/auto)');
+      await expect(page.locator('.agent-msg-user:visible', { hasText: 'Report fixture work' })).toHaveCount(1);
+      await expect(page.locator('.agent-msg-user:visible', { hasText: 'Confirm restored worker session' })).toHaveCount(1);
+      return;
+    }
     await child.click();
     await expect(replies).toHaveText([workerReply]);
   });

@@ -940,7 +940,7 @@ export function App() {
       const projectIndex = getProjectIndexById(projectId);
       const proj = getProjectById(projectId);
       if (!proj || proj.tabs.length === 0) return;
-      if (!await prepareDelegationClose(proj.tabs.filter(tab => tab.type === 'agent').map(tab => tab.id))) return;
+      if (!await prepareDelegationClose(proj.tabs.filter(tab => tab.type === 'agent').map(tab => tab.id), true)) return;
       // Was leaking: this only killed PTYs and forgot agent tabs, so an agent
       // session's exec (+ provider CLI) survived a project disconnect. Route
       // through teardownTab so agent backends are destroyed too.

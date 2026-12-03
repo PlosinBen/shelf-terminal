@@ -364,7 +364,7 @@ contextBridge.exposeInMainWorld('shelfApi', {
     current: () => ipcRenderer.invoke(DELEGATION.IPC.CURRENT),
     action: (payload: import('../shared/agent-delegation').DelegationUiAction) => ipcRenderer.invoke(DELEGATION.IPC.ACTION, payload),
     resolve: (requestId: string, target: import('../shared/agent-delegation').AgentViewRef | null) => ipcRenderer.invoke(DELEGATION.IPC.RESOLVE, { requestId, target }),
-    prepareClose: (tabIds: string[], discard = false) => ipcRenderer.invoke(DELEGATION.IPC.PREPARE_CLOSE, { tabIds, discard }),
+    prepareClose: (tabIds: string[], discard = false, disconnect = false) => ipcRenderer.invoke(DELEGATION.IPC.PREPARE_CLOSE, { tabIds, discard, disconnect }),
     rename: (tabId: string, displayName: string) => ipcRenderer.invoke(DELEGATION.IPC.RENAME, { tabId, displayName }),
     onUpdate: (callback: (value: import('../shared/agent-delegation').DelegationSnapshot[]) => void) => {
       const listener = (_event: Electron.IpcRendererEvent, value: import('../shared/agent-delegation').DelegationSnapshot[]) => callback(value);

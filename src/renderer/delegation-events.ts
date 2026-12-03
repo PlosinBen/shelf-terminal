@@ -69,12 +69,12 @@ function focusView(view: DelegationView) {
   if (index < 0) throw new Error('Delegated View is no longer open');
   setActiveProjectById(view.projectId); setActiveTab(getProjectIndexById(view.projectId), index);
 }
-export async function prepareDelegationClose(tabIds: string[]): Promise<boolean> {
+export async function prepareDelegationClose(tabIds: string[], disconnect = false): Promise<boolean> {
   if (!tabIds.length) return true;
   try {
     const api = window.shelfApi.delegation;
-    if (await api.prepareClose(tabIds)) return true;
+    if (await api.prepareClose(tabIds, false, disconnect)) return true;
     const discard = await window.shelfApi.dialog.confirm('Close Agent View?', 'A delegation has an uncollected result. Closing will end the delegation and discard the result.', 'Close and discard');
-    return discard ? await api.prepareClose(tabIds, true) : false;
+    return discard ? await api.prepareClose(tabIds, true, disconnect) : false;
   } catch (error) { report(error); return false; }
 }

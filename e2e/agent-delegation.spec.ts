@@ -276,6 +276,31 @@ test.describe('unified Autopilot takeover', () => {
     await spike();
     await expect(page.locator('.agent-msg-user:visible', { hasText: 'delegation_auto:direct' })).toHaveCount(1);
   });
+  test('the original parent reconnects to its existing worker and assigns follow-up once', async () => {
+    await page.locator('.tab-bar .tab').last().click({ button: 'right' });
+    await page.getByRole('button', { name: 'Save to Default', exact: true }).click();
+    await expect.poll(async () => (await page.evaluate(() => window.shelfApi.project.getAll()))
+      .find(p => p.id === 'base')?.defaultTabs.some(t => t.kind === 'agent')).toBe(true);
+    const entry = await selectAndStart();
+    await expect(panel().locator('.autopilot-report-count')).toHaveText('1 report');
+    const base = page.locator('.sidebar-item').filter({ hasText: 'Delegation Base' }).first();
+    await base.click({ button: 'right' });
+    await page.locator('.context-menu-item', { hasText: 'Disconnect' }).click();
+    await expect(page.locator('.connect-prompt')).toBeVisible();
+    await expect.poll(async () => (await page.evaluate(() => window.shelfApi.autopilot.current())).tasks[0])
+      .toMatchObject({ active: false, workers: [expect.objectContaining({ delegationId: entry.id })] });
+
+    await page.locator('.connect-prompt').click();
+    await main();
+    await expect.poll(async () => (await page.evaluate(() => window.shelfApi.autopilot.current())).tasks[0])
+      .toMatchObject({ active: true, workers: [expect.objectContaining({ delegationId: entry.id })] });
+    const command = 'apptool:' + DELEGATION.OP.SEND + ':' + JSON.stringify({ delegationId: entry.id, content: 'delegation_auto:follow-up' });
+    await sendAgentPrompt(page, command);
+    await expect(panel().locator('.autopilot-report-count')).toHaveText('2 reports');
+    await spike();
+    await expect(page.locator('.agent-msg-user:visible', { hasText: 'delegation_auto:A' })).toHaveCount(1);
+    await expect(page.locator('.agent-msg-user:visible', { hasText: 'delegation_auto:follow-up' })).toHaveCount(1);
+  });
   test('saved parent grants alone leave the disconnected project empty', async () => {
     const entry = await selectAndStart();
     await app.close();

@@ -47,6 +47,61 @@ function setup(views = () => [parent, worker]) {
   return { runtime, input, deliver, service };
 }
 
+it('restores the same relationship after the owning parent reconnects', async () => {
+  let views = [parent, worker];
+  const { runtime, service, deliver } = setup(() => views);
+  await runtime.handoff({ parent, childProjectId: child.id, notePaths: ['notes/A.md'], startupText: 'Initial task' });
+  const id = runtime.list(parent).tasks[0].workers[0].delegationId;
+  expect(service.prepareClose([parent.tabId], false, true)).toBe(true);
+  runtime.closed([parent], true);
+  views = [worker];
+  expect(runtime.list(parent).tasks[0]).toMatchObject({ active: false, workers: [expect.objectContaining({ delegationId: id })] });
+  expect(service.snapshots()[0].autopilot?.ended).toBe(true);
+
+  const other = { ...parent, agentViewId: 'other' };
+  views = [other, worker];
+  await runtime.ready(other);
+  expect(runtime.list(parent).tasks[0].active).toBe(false);
+
+  const reconnected = { ...parent, tabId: 'new-parent-tab' };
+  views = [reconnected, { ...worker, running: true }];
+  await Promise.all([runtime.ready(reconnected), runtime.ready(reconnected)]);
+  expect(runtime.list(parent).tasks[0]).toMatchObject({ active: true, workers: [{ delegationId: id, execution: 'running' }] });
+  expect(service.snapshots()).toHaveLength(1);
+  expect(service.snapshots()[0].autopilot?.ended).toBe(false);
+  await expect(service.send(reconnected, id, 'While running')).rejects.toThrow();
+  expect(deliver).toHaveBeenCalledTimes(1);
+});
+
+for (const action of ['release', 'end'] as const) {
+  it(`respects explicit ${action} while the parent is disconnected`, async () => {
+    let views = [parent, worker];
+    const { runtime, service, deliver } = setup(() => views);
+    await runtime.handoff({ parent, childProjectId: child.id, notePaths: ['notes/A.md'], startupText: null });
+    const [task] = runtime.list(parent).tasks;
+    const id = task.workers[0].delegationId;
+    runtime.closed([parent], true);
+    views = [worker];
+    // The worker project may also disconnect during the parent's absence.
+    expect(service.prepareClose([worker.tabId], false, true)).toBe(true);
+    runtime.closed([worker], true);
+    expect(runtime.list(parent).tasks[0].workers).toHaveLength(1);
+    if (action === 'release') {
+      runtime.detach(id);
+      service.stop(id);
+    } else {
+      runtime.register();
+      const control = mocks.handle.mock.calls.find(([channel]) => channel === AUTOPILOT.IPC.CONTROL)![1];
+      await control(null, { kind: AUTOPILOT.CONTROL.END, taskId: task.id });
+    }
+    views = [{ ...parent, tabId: 'new-parent-tab' }, worker];
+    await runtime.ready(views[0]);
+    expect(runtime.list(parent).tasks).toEqual(action === 'end' ? [] : [expect.objectContaining({ active: false, workers: [] })]);
+    expect(service.snapshots()[0].autopilot?.ended).toBe(true);
+    expect(deliver).not.toHaveBeenCalled();
+  });
+}
+
 for (const failure of [false, true]) {
   it(`retires the final worker only after full close succeeds (failure=${failure})`, async () => {
     const { runtime, service } = setup();

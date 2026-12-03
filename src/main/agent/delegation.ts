@@ -230,6 +230,7 @@ export function createDelegationService(deps: DelegationDeps) {
       const previous = entries.get(id);
       if (previous?.pilot) {
         previous.main = main; previous.spike = spike; previous.pilot.ended = false;
+        deps.changed();
         return;
       }
       if (incoming(spike)) throw new Error(D.ERROR.OCCUPIED);
@@ -451,13 +452,26 @@ export function createDelegationService(deps: DelegationDeps) {
       if (entry.result && !discard) throw new Error(D.ERROR.DISCARD);
       entries.delete(id); deps.changed();
     },
-    prepareClose(tabIds: string[], discard = false) {
+    suspend(id: string) {
+      const entry = entries.get(id);
+      if (!entry?.pilot || entry.pilot.ended) return;
+      const { pilot } = entry;
+      pilot.ended = true;
+      if (pilot.firstTask) {
+        delete pilot.firstTask;
+        const error = 'Parent disconnected before the first assignment was sent.';
+        entry.delivery = { state: D.DELIVERY.FAILED, error };
+      }
+      deps.changed();
+    },
+    prepareClose(tabIds: string[], discard = false, disconnect = false) {
       const removed = deps.views().filter(v => tabIds.includes(v.tabId));
       const affected = [...entries.values()].filter(e => tabIds.includes(e.main.tabId) || tabIds.includes(e.spike.tabId)
         || removed.some(v => sameAgentView(v, e.spike)));
       if (!discard && affected.some(e => e.result)) return false;
       for (const entry of affected) {
         if (entry.pilot) {
+          if (disconnect) continue;
           entry.pilot.ended = true;
           delete entry.pilot.firstTask;
         } else entries.delete(entry.id);

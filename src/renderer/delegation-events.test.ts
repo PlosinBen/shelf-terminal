@@ -71,7 +71,7 @@ describe('delegation central renderer handler', () => {
     expect(api.prepareClose).toHaveBeenCalledTimes(1);
     confirm.mockResolvedValue(true); api.prepareClose.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     expect(await prepareDelegationClose(['tab'])).toBe(true);
-    expect(api.prepareClose).toHaveBeenLastCalledWith(['tab'], true);
+    expect(api.prepareClose).toHaveBeenLastCalledWith(['tab'], true, false);
     vi.spyOn(console, 'error').mockImplementation(() => {});
     api.prepareClose.mockRejectedValue(new Error('transport failed'));
     expect(await prepareDelegationClose(['tab'])).toBe(false);

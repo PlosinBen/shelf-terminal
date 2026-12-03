@@ -101,6 +101,13 @@ export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcp
       return { sessionId, ...restoreDefaults() };
     })
     .onRequest('session/load', async ({ params, client }) => {
+      // The worker fixture can be reopened in a fresh process after its first assignment.
+      if (!sessionId && params.sessionId === 'antigravity-renderer-session-1'
+        && fs.existsSync(path.join(params.cwd, 'worker-fixture.txt'))) {
+        sessionId = params.sessionId;
+        sessionCount = 1;
+        sessionCwd = params.cwd;
+      }
       if (params.sessionId !== sessionId) throw new Error('Fixture expected the original session ID');
       captureMcp(params.mcpServers);
       await client.notify('session/update', { sessionId: params.sessionId, update: {
