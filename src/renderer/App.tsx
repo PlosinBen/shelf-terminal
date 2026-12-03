@@ -44,10 +44,10 @@ import type { ConnectionHealth } from '@shared/types';
 import { PM_REPLY_SOURCE, SKILLS_PREVIEW_SOURCE, type ExternalUrlIntentDecision, type ExternalUrlIntentInput } from '@shared/external-url-intent';
 import { LINK_OPEN, type LinkOpenInput, type LinkPreviewResult } from '@shared/link-open-intent';
 import { LinkPreview } from './components/LinkPreview';
-import type { Project, ProjectCreateInput } from '@shared/projects';
+import type { Project } from '@shared/projects';
 import { disposeTerminal } from './components/TerminalView';
 import { teardownTab, waitForAgentViewTeardown } from './tab-teardown';
-import { on, emit, Events, onAgent, emitAgent, onBackup, onCloseTab, onNewAgentTab } from './events';
+import { on, emit, Events, onAgent, emitAgent, onBackup, onAddProject, onCloseTab, onNewAgentTab } from './events';
 import { bindAgentIPCGroup } from './events';
 import { bindAgentStoreSubscriptions } from './agentTabSubscriptions';
 import { bindDelegationEvents, prepareDelegationClose } from './delegation-events';
@@ -952,11 +952,7 @@ export function App() {
       void cleanupAgentViews(projectId, Object.keys(proj.agentViews), settled);
     });
 
-    const offAddProject = on(Events.ADD_PROJECT, async (
-      input: ProjectCreateInput,
-      onSettled?: (result: { ok: true; project: Project } | { ok: false; error: unknown }) => void,
-      keepParentFocus = false,
-    ) => {
+    const offAddProject = onAddProject(async (input, onSettled, keepParentFocus = false) => {
       const added = await runProjectOperation('add', () => projectCoordinator.add(input));
       if (added.status === 'cancelled') {
         onSettled?.({ ok: false, error: added.error });

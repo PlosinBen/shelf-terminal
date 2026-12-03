@@ -190,7 +190,7 @@ Store snapshots expose deep-readonly flat project views. There is no `config` pr
 Authoritative source: `src/renderer/events/bus.ts`.
 
 ```ts
-Events.ADD_PROJECT       // (input: ProjectCreateInput, onSettled?)
+emitAddProject           // (input: ProjectCreateInput, onSettled?, keepParentFocus?: boolean)
 Events.OPEN_EXISTING_PROJECT // (projectId: ProjectId)
 Events.UPDATE_PROJECT    // (projectId: ProjectId, mutation: ProjectMutation, onSettled?)
 Events.REORDER_PROJECTS  // (sourceId: ProjectId, targetId: ProjectId)
@@ -215,7 +215,9 @@ recovery cancellation. App queues updates per project through their retry/refres
 failed report cannot retry after a newer report. Saved-pref recovery shares this order; other projects
 are not held by that renderer queue. Main remains the authority for latest-base mutation correctness.
 
-Folder Picker emits `OPEN_EXISTING_PROJECT` for the first effective-target match in current reconciled order and otherwise emits `ADD_PROJECT`. The open-existing handler validates the id, activates the project, and emits `CONNECT_PROJECT` only when `tabs.length === 0`. `ADD_PROJECT` and its optional `onSettled` result contract remain creation-only and unchanged.
+Folder Picker emits `OPEN_EXISTING_PROJECT` for the first effective-target match in current reconciled order and otherwise calls `emitAddProject(input)`. The open-existing handler validates the id, activates the project, and emits `CONNECT_PROJECT` only when `tabs.length === 0`.
+
+WorktreeDialog calls `emitAddProject(input, onSettled, keepParentFocus)` and waits for persistence before starting handoff or auto-connect. App subscribes through `onAddProject`. The helpers share the renderer argument tuple on the existing `add-project` bus event. App sends `{ ok: false, error }` when creation recovery is cancelled. On success, App activates the new project unless `keepParentFocus` is true, then sends `{ ok: true, project }`.
 
 Folder Picker uses the same connection validation for Next and keyboard form submission. Local has no required fields. SSH requires Host and User after trimming whitespace, keeps the default port of 22, and accepts an optional Password. Docker requires a Container. WSL requires a Distro from its discovery result. If no distro has been chosen, the form selects the first result. It retains the chosen value across connector switches and Folder Browser Back, and asks for a new selection if that value is absent from a later list.
 

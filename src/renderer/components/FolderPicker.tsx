@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { getProjectViews, useStore } from '../store';
 import { FolderBrowser } from './FolderBrowser';
 import { ConnectionStep } from './folder-picker/ConnectionStep';
-import { on, emit, Events } from '../events';
+import { on, emit, emitAddProject, Events } from '../events';
 import type { Connection } from '@shared/types';
 import type { ProjectCreateInput } from '@shared/projects';
 import { sameProjectTarget } from '@shared/project-target';
@@ -211,7 +211,7 @@ export function FolderPicker() {
     if (existing) {
       emit(Events.OPEN_EXISTING_PROJECT, existing.id);
     } else {
-      emit(Events.ADD_PROJECT, config);
+      emitAddProject(config);
     }
     setOpen(false);
   }, [loading, error, settings.defaultMaxTabs]);

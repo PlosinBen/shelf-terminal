@@ -5,7 +5,7 @@ import { developmentGrants, WORKTREE_STARTUP_MESSAGE } from '@shared/autopilot';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '@shared/agent-input';
 import { useStore, getProjectById, projectDisplayLabel } from '../store';
-import { on, emit, emitAgent, Events } from '../events';
+import { on, emit, emitAddProject, emitAgent, Events } from '../events';
 import { enqueuePendingSend } from '../agentTabStore';
 import { setDelegationError, useDelegations } from '../delegationStore';
 import { debugLog } from '../debugLog';
@@ -362,7 +362,7 @@ export function WorktreeDialog() {
         agentSnapshotId,
       });
       const childProject = await new Promise<Project>((resolve, reject) => {
-        emit(Events.ADD_PROJECT, childInput, (settled: { ok: true; project: Project } | { ok: false; error: unknown }) => {
+        emitAddProject(childInput, (settled) => {
           if (settled.ok) resolve(settled.project);
           else reject(settled.error);
         }, useHandoff);

@@ -275,6 +275,7 @@ test('select folder and create project', async ({ shelfApp: { page } }) => {
   // Project should appear in sidebar (count increases by 1)
   const sidebarItems = page.locator('.sidebar-item');
   await expect(sidebarItems).toHaveCount(1, { timeout: 5_000 });
+  await expect(sidebarItems.first()).toHaveClass(/\bactive\b/);
 });
 
 test('project shows connect prompt before connecting', async ({ shelfApp: { page } }) => {

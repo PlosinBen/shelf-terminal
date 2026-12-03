@@ -1,4 +1,5 @@
 import type { AgentProvider } from '@shared/types';
+import type { Project, ProjectCreateInput } from '@shared/projects';
 
 // Legacy string-named events and typed wrappers share one renderer bus
 // and the same listener cleanup path.
@@ -29,7 +30,7 @@ export const Events = {
   DISCONNECT_PROJECT: 'disconnect-project', // (projectId)
   OPEN_FOLDER_PICKER: 'open-folder-picker',
   OPEN_EXISTING_PROJECT: 'open-existing-project', // (projectId)
-  ADD_PROJECT: 'add-project',       // (ProjectCreateInput, onSettled?, keepParentFocus?)
+  ADD_PROJECT: 'add-project',       // use onAddProject / emitAddProject
   UPDATE_PROJECT: 'update-project', // (projectId, ProjectMutation, onSettled?)
   REORDER_PROJECTS: 'reorder-projects', // (sourceId, targetId)
   TOGGLE_SPLIT: 'toggle-split',     // (projectId)
@@ -60,6 +61,21 @@ export function onCloseTab(handler: (...args: CloseTabArgs) => void) {
 
 export function emitCloseTab(...args: CloseTabArgs) {
   emit(Events.CLOSE_TAB, ...args);
+}
+
+type AddProjectResult = { ok: true; project: Project } | { ok: false; error: unknown };
+type AddProjectArgs = [
+  input: ProjectCreateInput,
+  onSettled?: (result: AddProjectResult) => void,
+  keepParentFocus?: boolean,
+];
+
+export function onAddProject(handler: (...args: AddProjectArgs) => void) {
+  return on(Events.ADD_PROJECT, handler);
+}
+
+export function emitAddProject(...args: AddProjectArgs) {
+  emit(Events.ADD_PROJECT, ...args);
 }
 
 // Test helper — clears every registered handler. Tests run in shared
