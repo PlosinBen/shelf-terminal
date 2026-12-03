@@ -340,6 +340,9 @@ test.describe('worktree reconciliation', () => {
 
   test('shows repo scan failure on main and Remove does not clean Git registrations', async () => {
     await connectMain(); await expect(rows()).toHaveCount(1);
+    const childProject = await page.evaluate(async () =>
+      (await window.shelfApi.project.getAll()).find(project => project.parentProjectId === 'base'));
+    expect(childProject).toBeDefined();
     await rows().click({ button: 'right' });
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     await page.getByRole('checkbox', { name: 'Long-term worktree' }).check();
@@ -368,10 +371,10 @@ test.describe('worktree reconciliation', () => {
     await expect(turnOff).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(remove).toBeEnabled();
-    await expect.poll(() => page.evaluate(async cwd => {
-      const project = (await window.shelfApi.project.getAll()).find(project => project.cwd === cwd);
+    await expect.poll(() => page.evaluate(async projectId => {
+      const project = (await window.shelfApi.project.getAll()).find(project => project.id === projectId);
       return project ? project.longTermWorktree === true : null;
-    }, child)).toBe(false);
+    }, childProject!.id)).toBe(false);
     await remove.press('Enter');
     await expect(page.getByText('Also delete worktree files')).toHaveCount(0);
     await page.locator('.worktree-dialog:visible').getByRole('button', { name: 'Remove', exact: true }).click();
