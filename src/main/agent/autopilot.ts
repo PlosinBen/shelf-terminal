@@ -1,4 +1,4 @@
-import { openProjectContents } from '../project-windows';
+import { notifyProjectConfigChanged, openProjectContents } from '../project-windows';
 import { assertAntigravityPlatformSupport } from '@shared/antigravity';
 import { ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
 import { workerView } from './worker-prefs';
@@ -264,6 +264,7 @@ export function createAutopilot(deps: Dependencies) {
       createdPath = added.path;
       const project = await repo().add(buildWorktreeChildConfig(parent, { ...startup, cwd: added.path, worktreeBranch: branch,
         baseBranch: added.baseBranch, agentSnapshotId: crypto.randomUUID() }), snapshot);
+      notifyProjectConfigChanged(project.id);
       if (notes.length) await migrateFeatureNotes(git, parent.cwd, project.cwd, notes);
       check();
       worker = viewFor(project, Object.keys(project.agentViews)[0]);

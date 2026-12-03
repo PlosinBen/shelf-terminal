@@ -5,7 +5,7 @@ import { execFileSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
-import { connectToProject, openAgentFromProject, openAgentTab, selectedProjectPage, sendAgentPrompt } from './helpers';
+import { connectToProject, openAgentFromProject, openAgentTab, projectPage, selectedProjectPage, sendAgentPrompt } from './helpers';
 import { FAKE_TEST_ENV, FAKE_WORKTREE_MODEL } from '../agent-server/providers/fake/test-env';
 import { DELEGATION } from '../src/shared/agent-delegation';
 import { AUTOPILOT, developmentGrants } from '../src/shared/autopilot';
@@ -1614,7 +1614,8 @@ test.describe('user-initiated worktree create', () => {
         });
         // During the starting overlay there is no Retry button. Send the same
         // init request as the manual Retry UI to exercise the main-side race.
-        expect(await page.evaluate(async ({ spike }) => {
+        const runtime = await projectPage(page, original.spike.projectId);
+        expect(await runtime.evaluate(async ({ spike }) => {
           const project = (await window.shelfApi.project.getAll()).find(p => p.id === spike.projectId)!;
           return window.shelfApi.agent.init(spike.tabId, project.cwd, project.connection, spike.provider,
             spike.agentViewId, { projectId: project.id, retry: true });
