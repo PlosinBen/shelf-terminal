@@ -150,5 +150,13 @@
     "react-dom": "19.2.4",
     "simple-git": "^4.0.2",
     "tldts": "^7.4.4"
+  },
+  "overrides": {
+    "app-builder-lib": {
+      "tar": "8.1.0"
+    },
+    "node-gyp": {
+      "tar": "7.5.24"
+    }
   }
 }
