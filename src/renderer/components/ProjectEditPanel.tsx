@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useStore, setEditingProjectById, getProjectSliceSnapshot } from '../store';
-import { emit, Events } from '../events';
+import { emitUpdateProject } from '../events';
 import type { TabTemplate, QuickCommand } from '@shared/types';
 import { visibleAgentProviderEntries } from '@shared/agent-providers';
 import { TAB_COLORS } from './TabBar';
@@ -9,7 +9,7 @@ import { validateEnvKey } from '@shared/project-env';
 import { featureNoteDirForProjectSave } from '../feature-note-config-edit';
 import { debugLog } from '../debugLog';
 import type { Project } from '@shared/projects';
-import { PROJECT_MUTATION, projectEditValues, projectFieldEdits, type ProjectMutationResult } from '@shared/project-mutations';
+import { PROJECT_MUTATION, projectEditValues, projectFieldEdits } from '@shared/project-mutations';
 import { containDialogTab, dismissOnBackdrop, dismissOnEscape } from '../utils/renderer-overlay';
 
 interface EnvRow { key: string; value: string; }
@@ -184,8 +184,8 @@ export function ProjectEditPanel() {
     setSaving(true);
     setSaveError(null);
     setCanReset(false);
-    emit(Events.UPDATE_PROJECT, editingProjectId, { kind: PROJECT_MUTATION.EDIT, edits },
-      (result: ProjectMutationResult | { ok: false; error: string }) => {
+    emitUpdateProject(editingProjectId, { kind: PROJECT_MUTATION.EDIT, edits },
+      (result) => {
         if (generation !== editorGeneration.current || getProjectSliceSnapshot().editingProjectId !== editingProjectId) {
           debugLog('project-edit', `ignored stale completion projectId=${editingProjectId} generation=${generation}`);
           return;

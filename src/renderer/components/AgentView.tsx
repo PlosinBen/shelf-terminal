@@ -14,7 +14,7 @@ import {
   initTab as initTabStore,
   useAgentTab,
 } from '../agentTabStore';
-import { emitAgent, emit, Events } from '../events';
+import { emitAgent, emitUpdateProject } from '../events';
 import { useStore } from '../store';
 import { DELEGATION } from '@shared/agent-delegation';
 import { DelegationPanel } from './agent/DelegationPanel';
@@ -112,7 +112,7 @@ export function AgentView({ tabId, sessionId, cwd, connection, provider, project
     if (!capabilities || capabilities === persistedCapabilities.current) return;
     persistedCapabilities.current = capabilities;
     const { confirmedPrefs, permissionControl, currentModel, currentEffort, currentPermissionMode } = capabilities;
-    emit(Events.UPDATE_PROJECT, projectId, {
+    emitUpdateProject(projectId, {
       kind: PROJECT_MUTATION.AGENT_REPORT, sessionId,
       report: { confirmedPrefs, permissionControl, currentModel, currentEffort, currentPermissionMode },
     });

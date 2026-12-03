@@ -1,5 +1,6 @@
 import type { AgentProvider } from '@shared/types';
-import type { Project, ProjectCreateInput } from '@shared/projects';
+import type { Project, ProjectCreateInput, ProjectId } from '@shared/projects';
+import type { ProjectMutation, ProjectMutationResult } from '@shared/project-mutations';
 
 // Legacy string-named events and typed wrappers share one renderer bus
 // and the same listener cleanup path.
@@ -31,7 +32,6 @@ export const Events = {
   OPEN_FOLDER_PICKER: 'open-folder-picker',
   OPEN_EXISTING_PROJECT: 'open-existing-project', // (projectId)
   ADD_PROJECT: 'add-project',       // use onAddProject / emitAddProject
-  UPDATE_PROJECT: 'update-project', // (projectId, ProjectMutation, onSettled?)
   REORDER_PROJECTS: 'reorder-projects', // (sourceId, targetId)
   TOGGLE_SPLIT: 'toggle-split',     // (projectId)
   CREATE_WORKTREE: 'create-worktree', // (projectId, prefill?: WorktreeCreatePrefill { branch?, notePaths?, agent?, sourceAgentSessionId? })
@@ -76,6 +76,22 @@ export function onAddProject(handler: (...args: AddProjectArgs) => void) {
 
 export function emitAddProject(...args: AddProjectArgs) {
   emit(Events.ADD_PROJECT, ...args);
+}
+
+const UPDATE_PROJECT = 'update-project';
+type UpdateProjectResult = ProjectMutationResult | { ok: false; error: string };
+type UpdateProjectArgs = [
+  projectId: ProjectId,
+  mutation: ProjectMutation,
+  onSettled?: (result: UpdateProjectResult) => void,
+];
+
+export function onUpdateProject(handler: (...args: UpdateProjectArgs) => void) {
+  return on(UPDATE_PROJECT, handler);
+}
+
+export function emitUpdateProject(...args: UpdateProjectArgs) {
+  emit(UPDATE_PROJECT, ...args);
 }
 
 // Test helper — clears every registered handler. Tests run in shared

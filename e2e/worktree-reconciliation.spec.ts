@@ -368,6 +368,10 @@ test.describe('worktree reconciliation', () => {
     await expect(turnOff).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(remove).toBeEnabled();
+    await expect.poll(() => page.evaluate(async cwd => {
+      const project = (await window.shelfApi.project.getAll()).find(project => project.cwd === cwd);
+      return project ? project.longTermWorktree === true : null;
+    }, child)).toBe(false);
     await remove.press('Enter');
     await expect(page.getByText('Also delete worktree files')).toHaveCount(0);
     await page.locator('.worktree-dialog:visible').getByRole('button', { name: 'Remove', exact: true }).click();

@@ -7,7 +7,7 @@ import { clearValidatedWorktreeDirectories, setWorktreeScan, getProjectSliceSnap
 import { CONFIRM_REMOVE_EVENT } from './components/RemoveConfirmDialog';
 import { debugLog } from './debugLog';
 import { createPrefRecovery } from './agent-model-recovery';
-import { PROJECT_EDIT_FIELD, PROJECT_MUTATION, type ProjectMutation, type ProjectMutationResult } from '@shared/project-mutations';
+import { PROJECT_EDIT_FIELD, PROJECT_MUTATION } from '@shared/project-mutations';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { TabBar } from './components/TabBar';
@@ -47,7 +47,7 @@ import { LinkPreview } from './components/LinkPreview';
 import type { Project } from '@shared/projects';
 import { disposeTerminal } from './components/TerminalView';
 import { teardownTab, waitForAgentViewTeardown } from './tab-teardown';
-import { on, emit, Events, onAgent, emitAgent, onBackup, onAddProject, onCloseTab, onNewAgentTab } from './events';
+import { on, emit, Events, onAgent, emitAgent, onBackup, onAddProject, onCloseTab, onNewAgentTab, onUpdateProject, emitUpdateProject } from './events';
 import { bindAgentIPCGroup } from './events';
 import { bindAgentStoreSubscriptions } from './agentTabSubscriptions';
 import { bindDelegationEvents, prepareDelegationClose } from './delegation-events';
@@ -962,11 +962,7 @@ export function App() {
       onSettled?.({ ok: true, project: added.value });
     });
 
-    const offUpdateProject = on(Events.UPDATE_PROJECT, async (
-      projectId: string,
-      mutation: ProjectMutation,
-      onSettled?: (result: ProjectMutationResult | { ok: false; error: string }) => void,
-    ) => {
+    const offUpdateProject = onUpdateProject(async (projectId, mutation, onSettled) => {
       const candidates = Object.keys(getProjectById(projectId)?.agentViews ?? {});
       const result = await queueProjectUpdate(projectId, () => runProjectOperation('update', () =>
         projectCoordinator.save(projectId, mutation.kind === PROJECT_MUTATION.EDIT
@@ -1126,10 +1122,10 @@ export function App() {
                 <button className="secondary-action" disabled={worktreeScans[activeProject.parentProjectId!]?.running}
                   onClick={() => emit(Events.WORKTREE_RESCAN, activeProject.id)}>Rescan project worktrees</button>
                 <button className="secondary-action" disabled={activeProject.longTermWorktree} onClick={() => emit(CONFIRM_REMOVE_EVENT, activeProject.id)}>Remove</button>
-                {activeProject.longTermWorktree && <button className="secondary-action" onClick={() => emit(Events.UPDATE_PROJECT, activeProject.id, {
+                {activeProject.longTermWorktree && <button className="secondary-action" onClick={() => emitUpdateProject(activeProject.id, {
                   kind: PROJECT_MUTATION.EDIT,
                   edits: [{ field: PROJECT_EDIT_FIELD.LONG_TERM_WORKTREE, before: true, value: false }],
-                } satisfies ProjectMutation)}>Turn off Long-term worktree</button>}
+                })}>Turn off Long-term worktree</button>}
               </div>
             </div>
           )}

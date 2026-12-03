@@ -88,6 +88,7 @@ test('a cancelled pre-commit failure keeps the draft and permits retry', async (
   await expect.poll(() => app.evaluate(() => typeof (globalThis as any).__releaseEditFailure)).toBe('function');
   await app.evaluate(() => (globalThis as any).__releaseEditFailure());
   await expect(panel.getByRole('alert')).toContainText('draft was kept');
+  await expect(panel.getByRole('alert')).toContainText('simulated pre-commit failure');
   await expect(panel.locator('.settings-input').first()).toHaveValue('retry my draft');
   expect((await page.evaluate(() => window.shelfApi.project.getAll()))[0].name).toBe(project.name);
   await panel.getByRole('button', { name: 'Save', exact: true }).click();

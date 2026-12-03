@@ -11,7 +11,7 @@ import {
   setTabColor,
   toggleRightSidebar,
 } from '../store';
-import { emit, emitCloseTab, emitNewAgentTab, Events } from '../events';
+import { emit, emitCloseTab, emitNewAgentTab, emitUpdateProject, Events } from '../events';
 import { isAgentProvider, providerLabel, visibleAgentProviderEntries } from '@shared/agent-providers';
 import { PaperPlaneIcon } from './icons';
 import { AgentProviderIcon } from './AgentProviderIcon';
@@ -400,7 +400,7 @@ export function TabBar() {
                   return;
                 }
                 if (existingAgentTemplate) return;
-                emit(Events.UPDATE_PROJECT, project.id, {
+                emitUpdateProject(project.id, {
                   kind: PROJECT_MUTATION.APPEND_DEFAULT_TAB, tab: template,
                 });
                 setContextMenu(null);

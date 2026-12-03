@@ -192,7 +192,7 @@ Authoritative source: `src/renderer/events/bus.ts`.
 ```ts
 emitAddProject           // (input: ProjectCreateInput, onSettled?, keepParentFocus?: boolean)
 Events.OPEN_EXISTING_PROJECT // (projectId: ProjectId)
-Events.UPDATE_PROJECT    // (projectId: ProjectId, mutation: ProjectMutation, onSettled?)
+emitUpdateProject        // (projectId: ProjectId, mutation: ProjectMutation, onSettled?)
 Events.REORDER_PROJECTS  // (sourceId: ProjectId, targetId: ProjectId)
 Events.REMOVE_PROJECT    // (projectId: ProjectId)
 emitCloseTab             // (projectId: string, tabIndex: number)
@@ -210,8 +210,10 @@ Components emit these intents. The App-side coordinator is the only renderer own
 
 TabBar sends both close actions through `emitCloseTab`. App subscribes through `onCloseTab` and uses the returned unsubscribe function during effect cleanup. Both helpers share the same argument tuple and use the existing `close-tab` event on the renderer bus.
 
-`UPDATE_PROJECT` completion returns `ProjectMutationResult` or `{ ok: false, error: string }` after
-recovery cancellation. App queues updates per project through their retry/refresh lifecycle so an older
+`emitUpdateProject` and `onUpdateProject` share the argument tuple on the `update-project` bus event.
+App uses the returned unsubscribe function during effect cleanup. The optional callback receives
+`ProjectMutationResult` or `{ ok: false, error: string }` after recovery cancellation. App queues
+updates per project through their retry/refresh lifecycle so an older
 failed report cannot retry after a newer report. Saved-pref recovery shares this order; other projects
 are not held by that renderer queue. Main remains the authority for latest-base mutation correctness.
 
