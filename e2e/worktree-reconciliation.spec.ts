@@ -1,4 +1,4 @@
-import { projectPage, openAgentTab, selectTheme, sendAgentPrompt } from './helpers';
+import { connectToProject, openAgentTab, selectTheme, sendAgentPrompt } from './helpers';
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { launchElectron } from './launch-electron';
 import { execFileSync } from 'node:child_process';
@@ -74,8 +74,8 @@ test.describe('worktree reconciliation', () => {
     fs.writeFileSync(path.join(childStorage, 'removal-marker'), 'child data');
     const gitBefore = git(base, 'worktree', 'list', '--porcelain');
     await rows().first().click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: /^Connect$/ }).click();
-    const runtime = await projectPage(page, registeredChild.id);
+    const runtime = await connectToProject(page, () => page.locator('.context-menu-item', { hasText: /^Connect$/ }).click());
+    await expect(runtime).toHaveURL(url => url.searchParams.get('projectWindow') === registeredChild.id);
     await openAgentTab(runtime);
     await sendAgentPrompt(runtime, 'hello');
     const historyCount = () => page.evaluate(async () => {
