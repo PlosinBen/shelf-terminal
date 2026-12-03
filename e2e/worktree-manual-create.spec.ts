@@ -1684,6 +1684,7 @@ test.describe('user-initiated worktree create', () => {
     await dialog.locator('.worktree-note-row', { hasText: 'demo.md' }).locator('input').check();
     await expect(dialog).toContainText('Sign in to see preference options.');
     await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(page.locator('.sidebar-item.active.worktree-child')).toContainText('feature/auth-local');
     const pane = (await activeProject()).locator('.agent-auth-pane:visible');
     await expect(pane).toBeVisible();
     const startup = (await activeProject()).locator('.agent-msg-reply:visible').filter({ hasText: '.agent/features/demo.md' });

@@ -25,6 +25,7 @@ interface Runtime {
   state: ProjectWindowRuntime | null;
   ready: Promise<void>;
   rendererReady: () => void;
+  receivingCommands: boolean;
   visible: boolean;
   modal: boolean;
 }
@@ -59,6 +60,11 @@ export function contentsForProject(projectId: string | undefined): WebContents |
 
 export function liveProjectContents(): WebContents[] {
   return [...runtimes.values()].map(runtime => runtime.view.webContents).filter(contents => !contents.isDestroyed());
+}
+
+export function projectContentsForExit(): WebContents[] {
+  return [...runtimes.values()].filter(runtime => runtime.receivingCommands && !runtime.view.webContents.isDestroyed())
+    .map(runtime => runtime.view.webContents);
 }
 
 export function hasProjectRuntime(projectId: string): boolean {
@@ -190,7 +196,10 @@ async function ensureRuntime(projectId: string, preload: string, rendererUrl: st
   });
   let rendererReady = () => {};
   const listening = new Promise<void>(resolve => { rendererReady = resolve; });
-  const runtime: Runtime = { projectId, view, detached: null, state: null, ready: Promise.resolve(), rendererReady, visible: false, modal: false };
+  const runtime: Runtime = {
+    projectId, view, detached: null, state: null, ready: Promise.resolve(),
+    rendererReady, receivingCommands: false, visible: false, modal: false,
+  };
   runtimes.set(projectId, runtime);
   view.webContents.once('destroyed', () => disposeRuntime(runtime));
   setup(view.webContents);
@@ -269,6 +278,7 @@ export async function openProjectContents(projectId: string): Promise<WebContent
   if (!config) return;
   if (config.exitPending()) throw new Error('Shelf is preparing to exit');
   const runtime = await ensureRuntime(projectId, config.preload, config.rendererUrl(), config.setup);
+  if (config.exitPending()) throw new Error('Shelf is preparing to exit');
   return runtime.view.webContents;
 }
 
@@ -324,6 +334,7 @@ export function registerProjectWindowHandlers(config: ProjectWindowConfig) {
     }
     const contents = await openProjectContents(projectId);
     if (!contents) throw new Error('Project runtime is unavailable');
+    if (config.exitPending()) throw new Error('Shelf is preparing to exit');
     const command: ProjectWindowCommand = { kind: PROJECT_WINDOW_COMMAND.openTab, tab };
     contents.send(IPC.PROJECT_WINDOW_COMMAND, command);
     const runtime = runtimes.get(projectId);
@@ -342,6 +353,7 @@ export function registerProjectWindowHandlers(config: ProjectWindowConfig) {
     const projectId = projectRuntimeSender(event);
     const runtime = projectId ? runtimes.get(projectId) : undefined;
     if (runtime) {
+      runtime.receivingCommands = true;
       runtime.rendererReady();
       runtime.view.webContents.send(IPC.PROJECT_WINDOW_VISIBILITY, runtime.visible);
     }
@@ -352,10 +364,11 @@ export function registerProjectWindowHandlers(config: ProjectWindowConfig) {
   });
   ipcMain.handle(IPC.PROJECT_WINDOW_CONNECT, async (event, projectId: string, password?: string) => {
     requireShell(event);
+    const contents = await openProjectContents(projectId);
+    if (!contents) throw new Error('Project runtime is unavailable');
     if (config.exitPending()) throw new Error('Shelf is preparing to exit');
-    const runtime = await ensureRuntime(projectId, config.preload, config.rendererUrl(), config.setup);
     const command: ProjectWindowCommand = { kind: PROJECT_WINDOW_COMMAND.connect, password };
-    runtime.view.webContents.send(IPC.PROJECT_WINDOW_COMMAND, command);
+    contents.send(IPC.PROJECT_WINDOW_COMMAND, command);
   });
   ipcMain.handle(IPC.PROJECT_WINDOW_DISCONNECT, (event, projectId: string) => {
     requireShell(event);
