@@ -9,16 +9,16 @@ related:
 
 # Skills
 
-> App-level Agent Skills：跨 project、Claude/Copilot 共用的 `SKILL.md`，UI 編輯 → 投影 → provider 載入。
+> App-level Agent Skills：跨 project、四家 provider 共用的 `SKILL.md`，UI 編輯 → 投影 → provider 載入。
 > 投影/部署的母規則見 `deployment`；heartbeat lease 見 `connection-health`。
 
 ## skills#1 — App 層 Agent Skills（開放標準 + 投影）  ·  [Decision]
 
-**Background**：要 app 層、跨 project、Claude/Copilot 都能用的 skill。Agent Skills 是開放標準（`SKILL.md`），兩家原生吃，但沒有共用的自訂目錄機制：Claude SDK 不認 env/settings 自訂路徑（只認寫死 `~/.claude/skills`）。（**Copilot 消費機制已改**：走 ACP 後由 agent-server 投影到 `$COPILOT_HOME/skills`、provider 只宣告 target，見 `skills#10`；下方「Copilot `skillDirectories`」屬已刪 native SDK backend。）
+**Background**：要 app 層、跨 project 的共用 skill。Agent Skills 是開放標準（`SKILL.md`），各 provider 有自己的載入方式，但沒有共用的自訂目錄機制：Claude SDK 不認 env/settings 自訂路徑（只認寫死 `~/.claude/skills`）。（**Copilot 消費機制已改**：走 ACP 後由 agent-server 投影到 `$COPILOT_HOME/skills`、provider 只宣告 target，見 `skills#10`；下方「Copilot `skillDirectories`」屬已刪 native SDK backend。）
 
 **Decision**：
 - **Source of truth = `<userData>/skills/`**（Shelf UI 編輯，`skills-store.ts` CRUD）。layout 即 Claude **plugin root**：`.claude-plugin/plugin.json`（`{name:"shelf-skills"}`）+ `skills/<name>/SKILL.md`。SKILL.md 視為使用者 opaque raw md（store 只 parse name/description）；**frontmatter `name` = identity**，存檔 rename folder（kebab 驗證 + 撞名檢查）。
-- **消費端 = 投影 + 兩家各自指**（`deployment#1` 的第一個實例）：投影到 `~/.shelf/apps/<appId>/skills`（local fs cp = `skills-projection.ts`；remote = `remote.ts syncSkillsToRemote`，content-hash `.synced` gate）。Claude `options.plugins=[{type:'local',path:<root>}]`（自訂目錄的唯一官方解法，skill 顯示為 `shelf-skills:<name>`）；Copilot（ACP）由 agent-server 中央投影到 `$COPILOT_HOME/skills`（`skills#10`，取代原 native SDK 的 `createSession({skillDirectories})`）。renderer 對此無感（守 `agent-providers#1`）。
+- **消費端 = 共用投影 + provider 個別掛載**（`deployment#1` 的第一個實例）：投影到 `~/.shelf/apps/<appId>/skills`（local fs cp = `skills-projection.ts`；remote = `remote.ts syncSkillsToRemote`，content-hash `.synced` gate）。Claude `options.plugins=[{type:'local',path:<root>}]`（自訂目錄的唯一官方解法，skill 顯示為 `shelf-skills:<name>`）；Copilot（ACP）由 agent-server 中央投影到 `$COPILOT_HOME/skills`（`skills#10`，取代原 native SDK 的 `createSession({skillDirectories})`）。Codex 掛載投影的 plugin（`skills#17`）；Antigravity 的 Gemini profile 用 discovery manifest 指向啟用中的投影（`agent-providers#61`）。
 - **載入時機 = 持久 session 建立時**（`background-tasks#3`）；skill 改完由 `skills#4` hot-reload 進 live session、免重連。`scripts/verify-skill-loading.mjs` 驗 Claude 載入。
 - **appId = `app-instance-id.ts` 的 userData UUID**（`deployment#1` 隔離 key）。
 
@@ -36,7 +36,7 @@ related:
 
 **Problem**：讓 agent 自己新增/修改 app 層 skills（`skills#1`）。source-of-truth 在 **client/main**（`<userData>/skills`），但 agent 跑在 **remote / agent-server**。需要跨 provider、不讓 renderer 感知 provider 細節（守 `agent-providers#1`）的路徑，且要防「agent 亂改全域 skill 污染所有 session」。
 
-**Decision A — in-process 工具當 RPC bridge，不是真 server**：provider 各用自家機制註冊「shelf」工具（claude `createSdkMcpServer({type:'sdk'})`+`tool()`；**copilot 走 ACP 後 = L1 in-process HTTP MCP server**，見 `mcp#9`——**原 native SDK 的 `defineTool`+`session.registerTools` 已刪**），handler **不在 agent-server 做事**，而是 `callMain(op,args)` emit `{type:'app_tool',…}` 經 stdio wire 給 main → main `handleAppTool` 動 `skills-store` → 回 `app_tool_result`。**client 才是真正執行主體**，renderer 完全無感。
+**Decision A — in-process 工具當 RPC bridge，不是真 server**：provider 各用自家機制註冊「shelf」工具（Claude 以 `new McpServer` 與 `registerTool` 建立 SDK bridge；**copilot 走 ACP 後 = L1 in-process HTTP MCP server**，見 `mcp#9`——**原 native SDK 的 `defineTool`+`session.registerTools` 已刪**），handler **不在 agent-server 做事**，而是 `callMain(op,args)` emit `{type:'app_tool',…}` 經 stdio wire 給 main → main `handleAppTool` 動 `skills-store` → 回 `app_tool_result`。**client 才是真正執行主體**，renderer 完全無感。
 
 **Decision B — main 端 dispatcher 用 `op=resource.verb` registry**（`agent/app-tool.ts`，純函式可單測）：每筆標 `safe`；read（`app_skill.list/get`）免確認，write（`create/update`）走 provider tool-permission。`create` 用 placeholder+rollback；`update` 先 guard「存在且未 locked」（見 `skills#5`）。**不開 `delete` 給 agent**（高風險，同 UI-only 立場）。
 
@@ -103,7 +103,7 @@ related:
 
 ## skills#8 — 多檔 skill：SKILL.md 維持特權，aux 檔走通用 file ops（agent 經 bridge 管理 scripts）  ·  [Decision]
 
-**Background**：skill 資料夾可帶 aux 檔（`scripts/`、`reference.md`）。**消費端本來就 folder-aware**（投影是整棵 `cpSync`、兩家 SDK 都指資料夾 root 原生載入）—— 缺的只有 **authoring**：app-tool bridge 原本只把 SKILL.md 當一個字串（`get/create/update`），agent 看不到也管不到 aux 檔。
+**Background**：skill 資料夾可帶 aux 檔（`scripts/`、`reference.md`）。**消費端本來就 folder-aware**（投影是整棵 `cpSync`、provider 從投影目錄載入）—— 缺的只有 **authoring**：app-tool bridge 原本只把 SKILL.md 當一個字串（`get/create/update`），agent 看不到也管不到 aux 檔。
 
 **Why bridge（不是 worker 直接寫）**：投影到 worker 的是**下游 copy**，每次 `onSkillsChanged()` wipe-and-copy 覆寫。agent 可在 worker bash *讀* 那些檔，但 *改* 會被下次投影蓋掉、永不回流真相源 → 寫入**必須**經 bridge（同 SKILL.md 走 bridge 的理由）。
 
@@ -164,7 +164,7 @@ related:
 
 **投影 filter 兩個 touch-point（機制不同、彼此不覆蓋)**:`skills-projection.ts` 的 `listSkillFilesRel`（remote wipe-then-replace + `hashSkillsTree` 的單一槓桿:排除 disabled subtree → remote 掉它 + hash 變 → `.synced` gate re-sync)與 `projectSkillsLocal` 的 `fs.cpSync({filter})`（自己一套 copy,filter 回 false 給 disabled skill dir → cpSync 不遞迴進去,整棵跳過)。disabled-dir set 用 inline `.disabled` 存在檢查算,**不 import skills-store**（保持 projection 自足)。`.disabled` marker byte 本身跟 `.locked` 一樣永不進任何 projected tree。持久化靠 `ensureScaffold()` 從不 re-seed skill folder → marker 自然跨重啟存活。
 
-**Decision — UI-only,無 agent tool**：同 lock/unlock 與整 skill delete（`skills#2`D、`skills#8`)—— enable/disable 是使用者的 mount 決定,**無 `app_tool` bridge op**,agent 不切自己的掛載。disabled 是 **mount** 概念非 **existence**:agent bridge 仍 source-level（`list/get/update_app_skill` 對 disabled skill 照常運作,編輯無害、下次 enable 撿到新 bytes);`list_app_skills` 可選擇性 surface `disabled` flag。scope:per-project / per-conversation 明確 OUT（projection tree 以 appId(device) 為 key,per-session 掛載要大改架構,見 feature note 已刪)。
+**Decision — UI-only,無 agent tool**：同 lock/unlock 與整 skill delete（`skills#2`D、`skills#8`)—— enable/disable 是使用者的 mount 決定,**無 `app_tool` bridge op**,agent 不切自己的掛載。disabled 是 **mount** 概念非 **existence**:agent bridge 仍 source-level（`list/get/update_app_skill` 對 disabled skill 照常運作,編輯無害、下次 enable 撿到新 bytes);`list_app_skills` 可選擇性 surface `disabled` flag。scope:per-project / per-conversation 明確 OUT（projection tree 以 appId(device) 為 key,per-session 掛載要大改架構)。
 
 **Do not change casually because**：別把 `SKILLS_SET_DISABLED` 降級成 badge-only（會讓 live agent 不掉 skill);別只改一個 projection touch-point（local 與 remote 各一套 copy 機制);別為了 per-project scope 而拆 per-session projection root（破壞 app-global invariant)。
 

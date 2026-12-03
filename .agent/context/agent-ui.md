@@ -40,13 +40,13 @@ related:
 
 **Decision**：Status bar 的所有「provider 知識」欄位（rate limit、context %、permission mode、effort）改用統一 schema：
 - **純顯示欄位** → `StatusSegment = { text, severity? }`，provider 把 label 翻譯、reset 倒數格式化、severity 判斷全包好，renderer 只做 `data-severity` → CSS color 對應
-- **Cycle 欄位** → `CycleOption = { value, displayName, severity? }`，provider 決定每個 option 的顯示字 + 嚴重度，renderer 只負責 cycle UX（按鈕點下去切下一個 value）
+- **Cycle 欄位** → `CycleOption = { value, displayName, severity? }`，provider 決定每個 option 的顯示字 + 嚴重度，renderer 負責選擇互動（點欄位開啟選單，選定後才更改）
 
 Severity 是抽象層級：`'normal' | 'info' | 'warning' | 'critical'`，map 到 CSS 顏色集中在 `.agent-status-seg[data-severity="..."]`。
 
 **Reason**：
 - Vocabulary 跟 UX 訊號是 provider 領域知識（`five_hour` / `premium_interactions` / `bypassPermissions` 各自的危險程度），散到 renderer 寫 `if rateLimitType === 'five_hour' ...` 就是違反 `agent-providers#1`
-- 但 cycle 行為（按一下切下一個）是 UI 互動，硬塞到 data model 裡反而過度抽象 — 所以分兩種 schema：純顯示用 `StatusSegment`，可互動用 `CycleOption`
+- 選單開啟與選取行為是 UI 互動，硬塞到 data model 裡反而過度抽象 — 所以分兩種 schema：純顯示用 `StatusSegment`，可互動用 `CycleOption`
 - 共用 helper（`severityFromUtilization`、`formatResetCountdown`）放 `providers/types.ts`，避免兩 provider copy-paste
 
 **配套**：
@@ -57,7 +57,7 @@ Severity 是抽象層級：`'normal' | 'info' | 'warning' | 'critical'`，map �
 
 **Do not change because**：
 - 不要把 severity 換成 raw color（`'red'` / `'#e06c75'`）— 失去抽象，主題切換時改不到位
-- 不要把 cycle 結構也包成 `StatusSegment` — cycle 行為是 renderer 領域，過度抽象沒效益
+- 不要把 cycle 結構也包成 `StatusSegment` — 選取行為是 renderer 領域，過度抽象沒效益
 - 不要在 renderer 寫 quota / mode 的特殊翻譯（例如 `if (mode === 'plan') color = blue`）— 這是 provider 該決定的，severity 已經傳達意圖
 
 ## agent-ui#3 — Picker_request 收編 AskUserQuestion / Elicitation 為多題互動 form  ·  [Decision]
@@ -76,7 +76,7 @@ Severity 是抽象層級：`'normal' | 'info' | 'warning' | 'critical'`，map �
 
 **驗證資產**：
 - `scripts/spike-askuser.ts` — SDK 升級時跑一次驗 canUseTool deny+message hack 仍 work
-- `agent-server/providers/{claude,copilot}.test.ts` — wire transformation 單元測試
+- `agent-server/providers/claude/claude.test.ts`、`agent-server/providers/copilot/copilot.test.ts` — wire transformation 單元測試
 
 ## agent-ui#4 — Agent View 採事件 / Store 分離架構（InputZone 與 MessageList 間接相依）  ·  [Decision]
 
@@ -203,7 +203,7 @@ InputZone ──enqueuePendingSend──────▶ agentTabStore (per-tab)
 
 首次初始化維持 pane-scoped dim+blur overlay。初始化進行中以 `role="status"` 顯示 spinner 與 `initPhaseLabel` 的階段文字。初始化失敗以 `role="alert"` 顯示原因與 Retry。兩種情況都停用輸入。
 
-已 ready 的 Agent View 收到 dispatcher health `dead` 時，在輸入區上方顯示 pane-scoped 「Connection lost」alert 與 Reconnect 控制。文字、游標與附件留在原 composer。Reconnect 沿用既有 retry-init 及 project refresh，將恢復狀態記在同一個 tab。新 dispatcher 會在 capability probe 完成前發布 health seed，因此送出要等 health 恢復且 init 回報 ready。重連失敗時保留草稿與重試控制。
+已 ready 的 Agent View 收到 dispatcher health `dead` 時，在輸入區上方顯示 pane-scoped 「Connection lost」alert 與 Reconnect 控制。文字、游標與附件留在原 composer。Reconnect 沿用既有 retry-init 及 project refresh，將恢復狀態記在同一個 tab。新 dispatcher 會在 capability probe 完成前發布 health seed，因此送出要等 health 恢復且 init 回報 ready。重連失敗時保留草稿與重試控制。停止後若需恢復 provider 對話，同一 View 顯示 `Recovering…` 並等待恢復結果。
 
 Enter 在 slash 選單處理前檢查連線。送出路徑在清除草稿、建立 pending 或發送 IPC 前再次檢查。重連完成後由使用者手動送出。重連若需要登入，AuthPane 可暫時接手畫面，composer 保持掛載，登入完成後回到原草稿。
 
@@ -335,7 +335,7 @@ Composer 和問詢同屬 Agent View。若鍵盤 capture 的範圍是整個 View�
 
 底部的問詢、Plan、背景工作與委派面板共用可捲動區域，最多佔 Agent View 高度的一半。訊息列表保留最小高度，composer 位於面板區域之外。Plan 維持在訊息區下方，沿用原有的顯示條件與面板內捲動。
 
-Autopilot 使用 app 共用右側欄。底列入口位於 PM 與 Notes 之間。每個 parent 以「專案 / Agent View」為標題，列間以細線分隔，worker 在所屬 parent 下縮排。標頭顯示 worker 總數，各 parent 列顯示各自的操作、授權摘要與狀態。Worker 摘要上排由左至右排列展開箭頭、分支及純文字報告數量。有報告、進度或錯誤時，整個上排是原生按鈕，支援 Enter、Space 及 `aria-expanded`。展開後箭頭朝下。沒有報告時省略數量。沒有細節時，上排是靜態文字，保留等寬箭頭位置以對齊分支名稱。下排顯示 provider、模型、介入操作與狀態。停止委派置於摘要右側，展開報告時維持在摘要兩排的垂直中心。切換專案或分頁時依 parent View 身分保留 worker 清單及報告的展開狀態。面板獨立捲動，窄欄允許長標題、分支、模型與授權摘要換行。權限與回報提示以視窗為定位範圍，避免被捲動區裁切。
+Autopilot 使用 app 共用右側欄。底列入口位於 PM 與 Notes 之間。每個 parent 以「專案 / Agent View」為標題，列間以細線分隔，worker 在所屬 parent 下縮排。標頭顯示 worker 總數，各 parent 列顯示各自的操作、授權摘要與狀態。Worker 摘要上排由左至右排列展開箭頭、分支及純文字報告數量。有報告、進度或錯誤時，整個上排是原生按鈕，支援 Enter、Space 及 `aria-expanded`。展開後箭頭朝下。沒有報告時省略數量。沒有細節時，上排是靜態文字，保留等寬箭頭位置以對齊分支名稱。下排顯示 provider、模型與狀態；worker 狀態為 Unknown 時隱藏 Intervene。停止委派置於摘要右側，展開報告時維持在摘要兩排的垂直中心。切換專案或分頁時依 parent View 身分保留 worker 清單及報告的展開狀態。面板獨立捲動，窄欄允許長標題、分支、模型與授權摘要換行。權限與回報提示以視窗為定位範圍，避免被捲動區裁切。
 
 主程序首次成功保存某個 parent View 的 worker 綁定後，只有當該 View 是前景分頁且共用右側欄皆未開啟時，renderer 才自動開啟 Autopilot 並保留現有焦點。背景或其他側欄使用中時，底列入口顯示提示點，直到開啟側欄。重啟後的初始快照及接續只刷新清單。
 

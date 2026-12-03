@@ -98,7 +98,7 @@ Type-specific connector helpers are surfaced as their own namespaces:
 | `lifecycle(projectId, active)` | invoke `worktree:lifecycle`; brackets a main/child lifecycle transaction, invalidates concurrent scans, rejects overlapping lifecycle starts |
 | `queryPrefs({ requestId, projectId, provider, draft })` | invoke `worktree:prefs-query` → independent model and effort option results. Main resolves the parent cwd and connector. The draft carries the preview model. |
 | `cancelPrefs(requestId)` | invoke `worktree:prefs-cancel`; cancels the matching query owned by this window |
-| `snapshotPrefs(projectId, provider, sourceId, draft)` | invoke `worktree:prefs-snapshot` before Git creation. Returns the opaque, single-use id consumed at project add. Omitted draft fields inherit, null uses the provider default, and strings require child confirmation. |
+| `snapshotPrefs(projectId, provider, sourceId, draft, worker = false)` | invoke `worktree:prefs-snapshot` before Git creation. Returns the opaque, single-use id consumed at project add. For ordinary children, omitted draft fields inherit, null uses the provider default, and strings require child confirmation. |
 | `source(projectId)` | invoke `worktree:source` → `{ commit, branch: string \| null, identity }`; rejects unavailable/non-child projects and checkout identity mismatches |
 | `onProposeCreate(cb(payload))` | recv `worktree:propose-create` → `{ projectId, branch?, notePaths?: string[], agent?: AgentProvider, sourceAgentSessionId?: string }`; renderer focuses `projectId`, then opens the New Worktree dialog only |
 | `onProposeFinish(cb(payload))` | recv `worktree:propose-finish` → `{ projectId }`; renderer focuses `projectId`, then opens the Finish gate only |
@@ -189,6 +189,8 @@ App-level Agent Skills (one folder per skill under userData).
 | `create()` | invoke `skills:create` → new skill |
 | `update(name, content)` | invoke `skills:update` |
 | `delete(name)` | invoke `skills:delete` |
+| `listFiles(name)` / `readFile(name,path)` | invoke `skills:list-files` / `skills:read-file` for skill auxiliary files |
+| `writeFile(name,path,content)` / `deleteFile(name,path)` | invoke `skills:write-file` / `skills:delete-file` |
 | `setLocked(name, locked: boolean)` | invoke `skills:set-locked` (badge-only: `notifyRendererSkillsChanged`, no re-project) |
 | `setDisabled(name, disabled: boolean)` | invoke `skills:set-disabled` (full `onSkillsChanged` pipeline — drops/re-adds the skill from the projected tree) |
 | `onChanged(cb())` | recv `skills:changed` → unsubscribe fn (manager UI or agent bridge mutated skills) |
@@ -221,6 +223,8 @@ App-Level Config Backup & Copy（Skills + MCP）。Backup = selected live items 
 | `applyImport(remoteUrl, sourceRevision, selectedIds)` | invoke `config-backup:apply-import` with object payload → `ImportApplyResult`。成功回 canonical changed counts/ids；失敗帶 `phase: source \| validation \| apply \| rollback`、optional `itemId`、`rollback` status |
 
 ## web (`shelfApi.web`)
+
+`onSwitchTab(callback)` subscribes to `web:switch-tab` and receives the tab number requested by a focused webview. It returns an unsubscribe function.
 
 Manage the shared web session and the app-global `web.fetch` permission popup. Regular Web guests use `persist:web`. Local document guests use the partition issued by Link Open. See `context/web-tab`.
 
@@ -292,6 +296,17 @@ PM Agent control + read-only stream mirror.
 
 > `pm:escalation-respond` is a declared constant in `IPC` but is not currently exposed in preload nor handled in main (vestigial).
 
+## Autopilot (`shelfApi.autopilot`)
+
+Channels are defined by `AUTOPILOT_IPC` in `src/shared/agent-delegation.ts`.
+
+| Method | Purpose |
+|---|---|
+| `current()` / `control(action)` | Read task state or submit a task control action. |
+| `startup(id,text,notes)` / `settle(id,error?)` | Submit startup content or settle the desktop request. |
+| `onUpdate(cb)` | Receive the task snapshot and optional first-assignment View. |
+| `onWorker(kind,cb)` | Subscribe to desktop worker open or remove requests. Both subscription methods return an unsubscribe function. |
+
 ## delegation (`shelfApi.delegation`)
 
 Channels and payloads are `DELEGATION` in `src/shared/agent-delegation.ts`; preload is RPC
@@ -302,7 +317,8 @@ only. See [delegation contract](agent-delegation.md).
 | `current()` | invoke → `DelegationSnapshot[]`, without result text |
 | `action({id,action,discard?})` | invoke → `{ok,data?,error?}`; intervene/resume/extract/stop |
 | `resolve(requestId,target|null)` | invoke → picker completion/cancellation; target is `AgentViewRef` |
-| `prepareClose(tabIds,discard?)` | invoke → false if confirmation required; true ends affected relations before teardown |
+| `handoff(request)` | invoke with a WorktreeHandoff to create a delegation |
+| `prepareClose(tabIds,discard?,disconnect?)` | invoke → false if confirmation required; true ends affected relations before teardown |
 | `rename(tabId,displayName)` | invoke → live display metadata only |
 | `onUpdate(cb)` | receive `DelegationSnapshot[]` → unsubscribe |
 | `onPicker(cb)` / `onPickerClose(cb)` | receive selection request / close by requestId → unsubscribe |

@@ -11,7 +11,7 @@ related:
 
 # Agent Providers
 
-> Claude、Codex 與 Copilot 共用 Shelf 的介面，各自封裝 SDK、登入、模型與權限行為。
+> Claude、Codex、Copilot 與 Antigravity 共用 Shelf 的介面，各自封裝 SDK、登入、模型與權限行為。
 
 ## agent-providers#1 — Provider 行為對外一致，差異封裝在 Provider 內部  ·  [Decision]
 
@@ -56,32 +56,13 @@ related:
 - 不要把 Copilot 塞進 `AGENT_PROVIDER_REGISTRY` — SDK 會拒，UI 給 user 設了沒效果只會誤導
 - 不要在 renderer 直接讀 settings — 走 main 的 `loadSettings`，避免 renderer 感知 main 的 storage layout
 
-## agent-providers#4 — Permission semantics 全部收進 provider，dispatcher 只做 IPC routing  ·  [Decision]
+## agent-providers#4 — 各 provider 管理工具核准與 session 權限 · [Decision]
 
-**Decision**：所有跟 permission 相關的行為細節（bypass 短路、acceptEdits 自動允許、plan mode 阻擋、session allowlist「always allow this tool」）都實作在 `agent-server/providers/<name>.ts` 裡。`agent-server/index.ts` (dispatcher) 不存任何 permission 狀態、不做任何 mode 判斷，只負責 IPC routing 和 backend lifecycle。
+Dispatcher 負責路由。Claude 在 SDK callback 實作 bypass 與 session allowlist，並將 plan 和 acceptEdits 交給 SDK。Copilot 依 ACP 回報的 mode 與獨立的 allow_all 選項顯示及修改權限，選項確認流程見 `agent-providers#45`。
 
-**Reason**：
-- 延續 `agent-providers#1` 的封裝邊界。各 provider 的權限能力不同（Claude `updatedPermissions` addRules destination=session / Copilot `kind`-based + native `autopilot`），由 provider 保留各自的原生機制。
-- session allowlist 在 Claude 是「白送」（回 `updatedPermissions` 後 SDK 自己接管，連 `canUseTool` 都不會再 invoke）；dispatcher 一律「自己存 Set」就丟掉這個白賺
+## agent-providers#5 — Copilot 工具事件由 ACP session 處理 · [Gotcha]
 
-**Companion details**：
-- `bypassPermissions`：Claude 在 `canUseTool` 開頭 short-circuit auto-allow，SDK 的 `permissionMode` 一律送 `'default'`（避開 `allowDangerouslySkipPermissions` 旗標）；Copilot 走 native `autopilot` SessionMode
-- `plan` / `acceptEdits`：Claude 透傳 SDK（兩者 SDK 內建語意非平凡，不要重造）；Copilot adapter 自己決定怎麼對應（`acceptEdits` 目前無對應就從 capability list 拿掉，"honest capability surface"）
-- session allowlist (未來)：Claude 用 SDK `updatedPermissions: [{type:'addRules', destination:'session', ...}]`；Copilot 看 SDK 支援度，沒對應就 provider 內 closure `Set<string>` fallback
-- Permission popup 第三按鈕「Allow for session」由 renderer 加，但「session allow 之後怎麼記住」是 provider 的責任
-- **Capability descriptor（label / severity）走中央定義**：`PERMISSION_MODES` / `EFFORT_LEVELS` 放 `agent-server/providers/types.ts`，provider 用 `pickPermissionModes(['default', 'plan', ...])` 宣告支援哪些 ID。Provider 自證「我支援什麼」，不重複定義 displayName 或 severity（那是 app 層級的 UX 一致性）
-
-**Do not change casually because**：
-- 不要在 dispatcher 加 `Map<provider, Set<toolName>>` 之類的 cross-provider permission 狀態 — 看似 DRY，實際上強迫所有 provider 走最低公分母
-- 不要為了「對稱」逼 Claude 不用 `updatedPermissions` 改自己存 Set — SDK 白送的不要不拿
-
-## agent-providers#5 — Copilot 工具卡片可能永遠 running（`tool.execution_complete` 不回）—— turn 結束要收尾孤兒卡  ·  [Gotcha]
-
-**Symptom**：Copilot 跑大範圍 `rg`/grep（本機），工具卡片無限「running」，**從不結束、也不報錯**。看起來像 bash/工具沒回應。
-
-**Root cause**：每個 tool 的卡片在 `tool.execution_start` 建立、進 `inflightToolUses`，要等對應 `tool.execution_complete` 才填好結果並移除。但 Copilot CLI 內部某些工具（觀察到大範圍 rg）會**卡死、永遠不發 `tool.execution_complete`** —— 上游問題，我們改不了它本身。turn 層 `sendAndWait` 要到 30 分鐘 timeout 才丟錯（且 SDK 文件明載 timeout「does not abort in-flight agent work」），使用者不會等那麼久 → 卡片無聲空轉。SDK 也**不串流**工具中間輸出（`tool.execution_partial_result` 實測 `partials:0`），所以期間零回饋。
-
-**Fix**：turn 結束（success / error / timeout / **使用者按 Stop→abort**）一律走 `query()` 的 `finally` → `finalizeOrphanedToolCards()`：把 `inflightToolUses` 殘留的卡片各發一張帶 `errorMessage` 的終止卡（同 msgId 讓 renderer upsert），大聲 `console.warn` 留痕，再清空 map。決策抽成純函式 `buildOrphanFinalizeMessages`（helpers.ts）可單測。實際效果：使用者按 Stop 即把空轉卡片變「Tool did not complete…」紅字，不用乾等 30 分鐘。**這只治「靜默空轉」，不治根因（CLI 工具卡死）。別把 timeout 從 30 分鐘調短來「解決」—— 會誤殺正常的長 turn；問題在孤兒卡沒收尾，不在 timeout 值。**
+Copilot 工具卡使用 ACP tool call 與後續更新。診斷未完成的工具卡時，核對同一 tool call 的更新與 session 終止狀態；ACP 消費端邊界見 `agent-providers#13`。
 
 ## agent-providers#6 — 列表類 provider 輸出 = 各 provider 自組渲染原語（md），不建共通 result type  ·  [Decision]
 
@@ -144,7 +125,7 @@ SDK 0.3.159 **並存**兩種 compact 完成訊號:`status` 形狀(`subtype:'stat
 
 **Do not change casually because**：① 別改成自刻 GitHub device flow（B 案）—— 要拿未公開的 Copilot client_id，破裂/維護風險高，除非官方提供穩定 SDK 登入 API。② 別在 agent-server 或 main 收到 prompt 時直接開瀏覽器；remote 沒有可用瀏覽器，且使用者必須先決定 Copy/Open/Cancel。③ 別忘了 env 剝 token，否則互動登入會被既有 token 短路。
 
-**Related**：`contracts/agent-wire-protocol`（`auth_login_prompt`/`auth_login_done`）、`contracts/external-url-intent`、`agent-providers#2`（gh token 路徑，與互動登入正交並存）、`agent-server/providers/copilot/login.ts`、`src/main/agent/login-url-intent.ts`、`src/renderer/components/agent/AuthPane.tsx`。
+**Related**：`contracts/agent-wire-protocol`（`auth_login_prompt`/`auth_login_done`）、`contracts/external-url-intent`、`agent-providers#2`（沿用 Copilot CLI 的登入狀態）、`agent-server/providers/copilot/login.ts`、`src/main/agent/login-url-intent.ts`、`src/renderer/components/agent/AuthPane.tsx`。
 
 ## agent-providers#11 — 登入成功後在跑的 `copilot --acp` 是否讀得到新憑證，是 field-test open item  ·  [Gotcha]
 
@@ -167,9 +148,9 @@ Shelf 不提供 Project Secret Variables；Project.envPlain 是明碼設定，�
 
 **Related**：agent-providers#10、agent-providers#15、project-env#8。
 
-## agent-providers#13 — ACP toolkit 服務官方 ACP provider；目前 production consumer 是 Copilot  ·  [Decision]
+## agent-providers#13 — ACP toolkit 服務官方 ACP provider；Copilot 與 Antigravity 共用  ·  [Decision]
 
-**Decision**：Shelf 的 ACP client/translation toolkit 保持 provider-agnostic，供官方直接提供 ACP mode 的 provider 使用；目前 production consumer 是 `copilot --acp`。Codex 改走官方 app-server JSON-RPC，Claude 保持官方 Agent SDK。
+**Decision**：Shelf 的 ACP client/translation toolkit 保持 provider-agnostic，供官方直接提供 ACP mode 的 provider 使用；production consumers 為 Copilot 與 Antigravity CLI。Codex 改走官方 app-server JSON-RPC，Claude 保持官方 Agent SDK。
 
 **Reason**：協定共用只在 provider 真正採 ACP 時成立。Copilot 仍需要 connection/client/translation/permission/capabilities 與 Shelf MCP bridge；Codex app-server 提供更完整的 thread/control/context/account surface，不應為了重用 toolkit 而退回第三方 ACP adapter。
 
@@ -315,7 +296,7 @@ ACP execute 有有效字串 rawInput.command 時輸出 Command 與獨立 details
 
 ## agent-providers#28 — Worktree startup override uses the provider registry  ·  [Decision]
 
-**Decision**：New Worktree 的 `Startup tabs` selector 從 provider registry iterate。空值表示一個 Terminal；選擇 provider `P` 將 child list 設為 `[Agent(P), Terminal]`，其中 Agent 名稱使用 registry label。Parent config 不變，child 不繼承 tabs／Agent prefs／session。
+**Decision**：New Worktree 分別選擇 Agent provider 與是否開啟 Terminal，至少選一個。一般 child 使用新 session，可從選定的同 provider parent View 複製偏好。Autopilot worker 偏好由 worker 設定流程決定。
 
 **Reason**：不同 worktree 可明確選擇 provider，維持 id／label 的單一來源；不複製 parent layout，避免同 provider 多 View 的設定來源歧義。
 
@@ -523,7 +504,7 @@ Tool call 的 display metadata 也是 session-scoped carry，以 `toolCallId` �
 
 **Root cause：** Renderer 原本只在 execution busy 時允許 Codex stop；backend 又會吞掉 `turn/interrupt` 錯誤並直接 resolve 本地 completion。UI state 與 provider process 因此脫鉤，沒有任何 control-plane 證據證明背景工作已終止。
 
-**Fix / note：** Codex tab 即使 visually idle 仍保留 double-ESC。若有 active turn，adapter 以原生 `{ threadId, turnId }` 送 `turn/interrupt`，並給一個 bounded acknowledgement window；無論 interrupt 成功、失敗或逾時，stop 都關閉 app-server 子程序、取消未決 permission request、清除 in-memory thread/runtime reference，再解鎖本地 turn。下一次 send 建立新 app-server，並用 persisted `lastSdkSessionId` resume 原 thread。Stop 開始時共用 queue 先拒絕尚未套用的 control 並阻擋 dispatch，避免 deferred setter 在 session teardown 後執行而誤判 uncertain；已開始的設定保留真正的確認／uncertain 邊界。若 force-close 本身失敗則 stop fail-loud，不得回報成功。
+**Fix / note：** Codex tab 即使 visually idle 仍保留 double-ESC。若有 active turn，adapter 以原生 `{ threadId, turnId }` 送 `turn/interrupt`，並給一個 bounded acknowledgement window；無論 interrupt 成功、失敗或逾時，stop 都關閉 app-server 子程序、取消未決 permission request、清除 in-memory thread/runtime reference，再解鎖本地 turn。若已有初始化的 thread，停止時即重建 app-server 並恢復同一 thread；恢復期間到達的 send/config 等待同一次復原。Stop 開始時共用 queue 先拒絕尚未套用的 control 並阻擋 dispatch，避免 deferred setter 在 session teardown 後執行而誤判 uncertain；已開始的設定保留真正的確認／uncertain 邊界。若 force-close 本身失敗則 stop fail-loud，不得回報成功。
 
 **Do not change casually because：** 不要把 `turn/interrupt` 已送出或本地 promise 已 resolve 當成實際停止；也不要在 force-close 時清掉 persisted thread pointer，否則取消會不必要地丟失對話 continuity。visual idle 只代表 Shelf 沒有 active execution，不代表 provider process 無背景工作。
 

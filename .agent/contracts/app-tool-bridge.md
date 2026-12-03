@@ -15,11 +15,11 @@ binding), never from model args. Direct and dispatcher paths thread this main-ow
 context and reject delegation requests from inactive channels. Endpoint authorization
 retains its transport nonce/sid. See [delegation contract](agent-delegation.md).
 
-The in-process RPC channel by which an agent (running in `agent-server`, possibly remote) acts on client-owned resources that live in **main** — currently app-level Agent Skills under `<userData>/skills/`. A per-provider bridge tool calls `callMain(op, args)`, which emits an `app_tool` request over the stdio wire; main dispatches it through an `op = resource.verb` registry against `skills-store`, and replies with `app_tool_result` matched by `requestId`. Reads are `safe` (no confirm); writes are permission-gated at the provider's tool registration, and `app_skill.update` is additionally lock/upsert-guarded in main.
+The bridge lets a local or remote agent call operations owned by main, including app skills, board messages, Autopilot, delegation, Shelf MCP authorization, Web access and worktrees. A provider sends an `app_tool` request through `callMain(op,args)`. Main checks the operation’s caller and grant requirements, invokes its handler and returns `app_tool_result` with the same request ID.
 
 ## Wire messages
 
-Two single-line JSON frames, correlated by `requestId` (modelled on the permission/picker round-trip). Authoritative shapes: `WireToHost`'s `app_tool` variant in `agent-server/providers/types.ts`; `IncomingMessage`'s `app_tool_result` in `agent-server/index.ts`; the matching emit/reply in `src/main/agent/remote.ts` (remote) and the local path's stdin/stdout.
+Two single-line JSON frames, correlated by `requestId` (modelled on the permission/picker round-trip). Authoritative shapes: `WireToHost`'s `app_tool` variant in `agent-server/providers/types.ts`; `IncomingMessage`'s `app_tool_result` in `agent-server/exec.ts`; the matching emit/reply in `src/main/agent/remote.ts` (remote) and the local path's stdin/stdout.
 
 **Request (agent-server → main):**
 
@@ -135,7 +135,7 @@ The MCP result goes back to the caller. For successful Shelf posts, adapters omi
 
 A skill folder can bundle aux files (scripts, reference docs) alongside SKILL.md. SKILL.md stays **privileged** — `update_app_skill` owns it (identity / rename / YAML validation / lock). The `*_file` ops handle every OTHER file as opaque utf-8, so an agent can author and maintain a script-bearing skill. (Projection + SDK loading were always folder-aware; this just opens the authoring path. Binary files are out — the bridge is a string model.)
 
-The store gate is `resolveAuxPath(name, rel)` (`src/main/skills-store.ts`): resolves a folder-relative path within `skillDir`, returning null for anything blank, absolute, backslash/drive-letter, `..`-escaping, or **reserved** (`SKILL.md` / `.locked`). The "resolved path still inside skillDir" check is authoritative. Reserving SKILL.md + barring whole-skill delete is why **no bridge path can orphan a skill's SKILL.md**.
+The store gate is `resolveAuxPath(name, rel)` (`src/main/skills-store.ts`): resolves a folder-relative path within `skillDir`, returning null for anything blank, absolute, backslash/drive-letter, `..`-escaping, or **reserved** (`SKILL.md`, `.locked`, `.disabled`, and command-control paths identified by `isSkillCommandControlPath`). The "resolved path still inside skillDir" check is authoritative. Reserving SKILL.md + barring whole-skill delete is why **no bridge path can orphan a skill's SKILL.md**.
 
 `*_file` write/delete guards in main (`src/main/agent/app-tool.ts`), in order: skill must exist (`getSkill !== null` — aux files cannot bootstrap a skill); not locked (`isSkillLocked` — lock covers the whole skill, enforced in main so it holds under bypass mode); then the store op (which re-asserts `resolveAuxPath`). On success → `onSkillsChanged()` (re-project + hot-reload). Writing an aux file not yet referenced by SKILL.md (or vice-versa) is a benign intermediate state, **not** an error.
 
@@ -178,6 +178,7 @@ Persisted missing worktree projects reject Finish proposals with a rescan/remove
 ### `worktree.merge` — direct merge receipt
 
 Authoritative tool/op/outcome names and receipt: `src/shared/worktree-merge.ts`.
+Autopilot workers cannot invoke this direct merge operation. Their parent coordinates integration.
 Input is `merge_worktree({ targetBranch: string })`, a required existing local branch name.
 Main obtains child, parent, connection and cwd from trusted caller context; supplied project/path fields do not select a different source.
 

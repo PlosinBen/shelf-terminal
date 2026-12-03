@@ -16,21 +16,21 @@ related:
 
 ## agent-core#1 — Agent View：每個 provider 使用其官方 transport + bundled CLI  ·  [Decision]
 
-**Decision**: Agent tab 直接呼叫 AI provider SDK（不是解析 terminal scrollback）：
+**Decision**: Agent tab 使用各 provider 的結構化協定：
 - Claude → `@anthropic-ai/claude-agent-sdk`，spawn bundled `claude` binary
 - Copilot → spawn standalone `copilot` CLI binary + `--acp`（ACP over stdio）；SDK 僅處理獨立 account quota（見 `agent-providers#9`）
 - Codex → spawn pinned `codex app-server`，以 JSON-RPC 驅動 thread/turn、auth、config、MCP/skills 與 account status
 
-兩者都在 `agent-server` bundle 裡執行，透過 stdin/stdout JSON line protocol 跟 main process 通訊。Binary 透過 `electron-builder` 的 `files` + `asarUnpack` 打包進 app（per-platform：claude-agent-sdk-{darwin|linux|win32}-{arch}、copilot-{darwin|linux|win32}-{arch}）。**Windows build 額外 force-install `claude-agent-sdk-linux-x64`**（CI step，因為 WSL agent-server 跑在 Linux）；npm `os` 限制用 `--force --no-save` 繞過。
+Antigravity 透過按需取得的 agy CLI 使用 ACP。各 adapter 在 agent-server 執行。Claude CLI 透過 asarUnpack 打包，Copilot 與 Codex CLI 使用 extraResources。Windows build 另提供 WSL 所需的 Linux 執行檔。
 
 **Reason**:
 - 之前用 terminal scrollback parsing 偵測 agent 狀態，TUI rendering 讓 stripped text 不可識別，永遠回傳 `cli_running`。直接用 SDK 拿到 structured state（idle/streaming/waiting_permission）。
 - Copilot 試過 Vercel AI SDK（直打 `/chat/completions` + `/responses`）但 multi-turn 死路：Copilot 不支援 `store: true`、`previous_response_id`，replay history 又因 tool_call ID server 不認 404。Copilot CLI 本身解決了 stateful 對話（現在直接走 CLI 的 ACP 協定，不經 SDK）。
-- 兩條路徑現在對稱：spawn bundled CLI binary、依賴使用者已有的官方 CLI 登入狀態（不經手 token）。
+- CLI 認證：使用 provider CLI、沿用其登入狀態（不經手 token）。
 
 **Do not change casually because**:
 - 不要嘗試自己對 Copilot 的 OpenAI-compatible endpoint 做 multi-turn —— 已驗證走不通。
-- 不要把 binary 改成 runtime 下載 —— 第一次使用會等很久，且需要 network；bundle 進 app 是體積換體驗。
+- 變更 bundled CLI 的供應方式時需考慮離線啟動及首次下載成本。
 
 ## agent-core#2 — Dual-Mode Tab State Detection  ·  [Decision]
 
@@ -125,8 +125,8 @@ dirty snapshots，失敗的 clear 在後續保存或退出前先重試，再確�
 
 **Related**：
 - Claude SDK 0.3.x TaskCreate text 格式 / AskUserQuestion is_error 透傳的相關 gotcha
-- `agent-server/providers/claude.ts:parseTaskCreateOutput / parseTaskListOutput` 範例
-- `agent-server/providers/copilot.ts:parseApplyPatch` caller 範例
+- `agent-server/providers/claude/helpers.ts:parseTaskCreateOutput / parseTaskListOutput` 範例
+
 
 ## agent-core#7 — 訊息送出佇列改 server-owned：client 樂觀顯示、agent-server 控時序  ·  [Decision]
 
@@ -183,7 +183,7 @@ dirty snapshots，失敗的 clear 在後續保存或退出前先重試，再確�
 
 **Fix**：session 的 busy/idle 由 main 的 `activeExecutions` 獨佔（`agent-core#7`）。`executeMessage` 攔截 `status` event，**只對 terminal(`idle`/`done`) 剝掉 `state`、其餘照原樣轉發**：
 - `state==='idle'`：轉發 metrics 但剝 `state`（不讓被取消的排隊 turn 之 idle 翻動 tab streaming flag）；session-level idle **只**在 `finally` 裡 `activeExecutions` 歸零時發（post-decrement → 對「多個 idle 同批抵達」race-safe，dispatch 當下用 `activeExecutions>1` 判斷不可靠：兩個 idle 可能在任一 finally decrement 前都先 dispatch）。
-- `state==='streaming'`：**原封轉發**。provider 會把**turn 中途的 usage/quota 掛在 `state:'streaming'` 事件上**（copilot：`rateLimits`/`contextUsage`/token 數，`copilot/index.ts` assistant.usage / session.usage_info）。**若把 streaming status 一起吞掉，status bar 的 quota/context 會整個消失**（曾經的迴歸）。重設 streaming 對 renderer 是冪等。
+- `state==='streaming'` 仍需轉發，turn 中的 context usage 可隨 status 更新。Copilot 由 ACP usage_update 提供 context 使用量；帳號額度另走共享 quota 更新。
 
 observers（telegram bridge）仍收原始 per-execution idle（維持逐 execution flush 語意）。
 

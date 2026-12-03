@@ -12,6 +12,11 @@ related:
 
 The on-disk artifacts Shelf persists and their layout. Two roots: `<userData>` (Electron per-install dir — the client's source of truth; `-dev` suffix when unpackaged, see `context/settings-config`) and `~/.shelf/` (per-machine server data, addressed via `os.homedir()` so agent-server resolves it identically local or remote, see `context/deployment`). For authoritative shapes this names the source file + TypeScript type rather than duplicating field lists.
 
+## Autopilot tasks and Web grants
+
+- `<userData>/autopilot-tasks.json` stores Autopilot task records managed by main’s Autopilot service.
+- `<userData>/projects/<projectId>/web-grants.json` stores a JSON array of allowed origins for that project. The Web session may be shared, but grants are evaluated per project.
+
 ## `<userData>/projects.json`
 
 - **Path**: `<userData>/projects.json`

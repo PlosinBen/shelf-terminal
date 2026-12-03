@@ -26,6 +26,8 @@ interface Project {
   readonly defaultTabs: readonly ReadonlyDeep<TabTemplate>[];
   readonly quickCommands: readonly ReadonlyDeep<QuickCommand>[];
   readonly featureNoteDir: string | null;
+  readonly longTermWorktree?: boolean;
+  readonly autopilotCreateWorktrees?: boolean;
   readonly parentProjectId: ProjectId | null;
   readonly worktreeBranch: string | null;
   readonly baseBranch: string | null;
@@ -34,7 +36,7 @@ interface Project {
 }
 ```
 
-`AgentViewConfig` contains `provider`, `prefs`, and optional `name` and `pendingWorktreePrefs: { model?: string; effort?: string }`, keyed by stable Shelf session id. `ProjectCreateInput` excludes `id` and `agentViews`. Main allocates records for Agent startup drafts. Project and new session ids are main-owned.
+`AgentViewConfig` contains `provider`, `prefs`, and optional `name`, `role`, `appPreferenceKeys`, `workerFallback` and `pendingWorktreePrefs: WorktreePrefs`, keyed by stable Shelf session id. `ProjectCreateInput` excludes `id` and `agentViews`. Main allocates records for Agent startup drafts. Project and new session ids are main-owned.
 
 `worktreeState` is scan-owned metadata defined in `src/shared/worktree.ts`: `{ availability: 'valid' | 'missing', identity: { checkoutPath, gitDir, commonDir } | null }`. Omitted legacy data or null means unscanned, not missing. Preserve the last identity on absence. Existing scanned branch/state metadata survives stale ordinary project saves; reconciliation is its writer. Renderer runtime `folderInvalid`, tabs and scan warning/busy state are not persisted here.
 
@@ -144,6 +146,7 @@ Authoritative types/constants: `src/shared/project-mutations.ts`. Tags are defin
 | Kind | Payload | Main behavior |
 |---|---|---|
 | `EDIT` | `{ edits: [{ field, before, value }], openTabNames? }` | Only fields in `PROJECT_EDIT_FIELDS`; reject the entire edit if any latest field differs from both `before` and `value`. Already-satisfied values succeed. Duplicate/unknown fields reject. New Agent startup entries use the open names when allocating a name. |
+| `CONFIRM_WORKTREE_PREFS` | `{ sessionId, prefs, applied?, fallback? }` | Main records confirmed worktree preferences for that View during initialization. |
 | `AGENT_REPORT` | `{ sessionId, report }` | Merge confirmed/reported prefs into that existing View only; empty confirmed patches do not pin defaults. |
 | `CREATE_AGENT_VIEW` | `{ provider, openTabNames? }` | Allocate a fresh session with its assigned name and empty prefs; return `{ ok: true, sessionId }` after persistence. Does not append a Default. |
 | `FORGET_AGENT_VIEW` | `{ sessionId }` | Forget collected metadata after history clear; reject a latest Default reference, and succeed idempotently when already absent. This local cleanup remains permitted for unavailable worktrees. App must first establish no live runtime reference and settled teardown. |

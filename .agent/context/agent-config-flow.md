@@ -124,7 +124,7 @@ InputZone parseSlashPrefix
 - **intent 是 alias（在 `supportedModels()` 清單內）** → 永遠顯示該 alias，不被解析值覆蓋。`default` 維持「跟著 recommended 走」語意，不 pin 死、重啟一致。
 - **intent 不是 alias（使用者 pin 了具體 / custom id）** → 採用 SDK 實際回報的 model，promote 到 `currentModel` 並重發 capabilities → 顯示 + project config 都更新成實際 model。
 
-判斷邏輯抽成 pure helper `shouldAdoptResolvedModel(resolved, currentModel, aliases)`（claude.ts），query loop 呼叫。守備：synthetic `<...>` 跳過、unchanged no-op、`currentModel` 未設視為 unpinned 不 promote、alias 清單未填（warmup 未完）不 promote 避免誤判。
+判斷邏輯抽成 pure helper `shouldAdoptResolvedModel(resolved, currentModel, aliases)`（claude/helpers.ts），query loop 呼叫。守備：synthetic `<...>` 跳過、unchanged no-op、`currentModel` 未設視為 unpinned 不 promote、alias 清單未填（warmup 未完）不 promote 避免誤判。
 
 **為何不 pin alias**：
 1. `default` 字面意思就是 recommended — pin 死等於放棄追新（4.9 出來跟不上）
@@ -136,7 +136,7 @@ InputZone parseSlashPrefix
 - 不要在 renderer 判斷 alias vs 具體 id — provider 有 `cache.models`（SDK 清單）才是權威，renderer 的 `capabilities.models` 含 custom models 會誤判
 - 不要為了「想看 default 實際跑哪版」把解析值 persist 進 `agentPrefs.model` — 那會 pin 死 alias；要顯示就走 annotation（另開 `resolvedModel` 欄位，未實作）
 
-**Related**：`agent-server/providers/claude.ts:shouldAdoptResolvedModel` + query loop promotion；SDK `init.model` 是解析後具體 id（帶 `[1m]`）不是 alias。
+**Related**：`agent-server/providers/claude/helpers.ts:shouldAdoptResolvedModel` + query loop promotion；SDK `init.model` 是解析後具體 id（帶 `[1m]`）不是 alias。
 
 ## agent-config-flow#5 — Config 套用入口  ·  [Decision]
 
@@ -151,13 +151,13 @@ InputZone parseSlashPrefix
 - **SDK 沒有 live apply func → 在 provider 內準備下一個 session 的 options**，必要時關閉舊 session 並保留 resume；由 SDK 收到 option 時驗證，不另加自家白名單。不能只改展示 closure 卻讓既有 session 無限沿用舊 options。
 - 不維護自家白名單前置拒絕 model——清單（`listModels()`）會落後 GitHub 實際支援（例：opus 4.8 已上線但 `listModels` 還沒列，前置擋會誤殺）。「卡在外來 id」靠 SDK 報錯 + 使用者改選（picker 只列合法值）復原。
 
-**三個 knob × 三個 provider**：
+**各 provider 的設定與確認方式**：
 
-| knob | Copilot（ACP） | Codex（app-server） | Claude（持久 streaming session） |
-|------|------|------|------|
-| model | `driver.setConfigOption(configId('model'), value)` | `thread/settings/update` 確認 model | live `query.setModel`，否則 seed `options.model` |
-| effort | `driver.setConfigOption(configId('thought_level'), value)` | 模型原生 effort 選項＋`thread/settings/update` 確認 | 關閉並排空舊 session，以新 `options.effort` resume |
-| permission | native mode 用 `driver.setMode(value)`；native permission 用 `driver.setConfigOption('allow_all', value)` | 獨立 profile／approval／mode 原生設定（`agent-config-flow#13`） | live `query.setPermissionMode`，否則 seed options；bypass 同步 bridge flag，SDK 維持 default |
+| knob | Copilot（ACP） | Codex（app-server） | Claude（持久 streaming session） | Antigravity（ACP） |
+|------|------|------|------|------|
+| model | `driver.setConfigOption(configId('model'), value)` | `thread/settings/update` 確認 model | live `query.setModel`，否則 seed `options.model` | ACP model config option |
+| effort | `driver.setConfigOption(configId('thought_level'), value)` | 模型原生 effort 選項＋`thread/settings/update` 確認 | 關閉並排空舊 session，以新 `options.effort` resume | 依選定模型的 thought_level options 設定 |
+| permission | native mode 用 `driver.setMode(value)`；native permission 用 `driver.setConfigOption('allow_all', value)` | 獨立 profile／approval／mode 原生設定（`agent-config-flow#13`） | live `query.setPermissionMode`，否則 seed options；bypass 同步 bridge flag，SDK 維持 default | ACP mode 由 session 確認；個別 MCP 工具的核准另由 provider 處理 |
 
 （cutover 後 copilot 走 ACP：以上 native SDK 的 `session.setModel`/`session.rpc.mode.set` 已刪。）
 
@@ -191,7 +191,7 @@ InputZone parseSlashPrefix
 - 不要把 provider 的 config-edit apply 抽成跨 provider 共用函式 — apply 語意本質不同，只共用 `formatConfigAck` 文案與 wire 形狀。
 - 不要在 renderer 依 provider 分流 config-edit — 分層邊界在 backend。
 
-**Related**：`agent-config-flow#3`、`agent-config-flow#5`、`agent-config-flow#4`、`agent-server/providers/{claude,copilot,codex}/index.ts`、`agent-server/providers/types.ts`、`src/shared/config-ack.ts`。
+**Related**：`agent-config-flow#3`、`agent-config-flow#16`、`agent-config-flow#4`、`agent-server/providers/{claude,copilot,codex}/index.ts`、`agent-server/providers/types.ts`、`src/shared/config-ack.ts`。
 
 ## agent-config-flow#8 — Dispatcher model cache 與 capabilities 回覆時序 · [Decision]
 

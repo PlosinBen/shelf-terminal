@@ -11,10 +11,15 @@ title: shelf-terminal — Intent → File Index
 
 | Intent | File | Role |
 |--------|------|------|
+| 閒置追蹤與登入 URL | `agent/idle-tracker.ts`、`agent/login-url-intent.ts` | 追蹤 tab 閒置期限、路由 provider 登入連結 |
+| Runtime 目標與工具稽核 | `agent/runtime-target.ts`、`agent/app-tool-audit.ts` | 判別遠端架構與 libc、記錄工具呼叫 |
+| Worker 偏好與輸入政策 | `agent/worker-prefs.ts`、`agent/provider-input-policy.ts` | 解析 worker 啟動偏好與 provider 可接受的輸入 |
+| Worktree 新增 | `worktree/add.ts` | 在專案的 connector 上建立 checkout 並記錄來源分支 |
+| 主視窗生命週期 | `window-lifecycle.ts` | 決定 macOS activate 時是否需要重建視窗 |
 | App lifecycle, IPC wiring | `index.ts` | app/window 啟動、`registerAllIpcHandlers()` 一次註冊、PM/Agent/updater 接線與 quit cleanup 的中樞 |
 | Agent history 退出 gate | `app-exit.ts` + `../shared/app-exit.ts` | main 退出 controller、correlated bridge、timeout／Retry／Cancel／Force 與共享 payload |
 | 共享 app 狀態 | `app-state.ts` | `mainWindow` / `cachedSettings` 的 getter/setter，index 與 ipc 共用單一來源 |
-| IPC handler（按領域分檔） | `ipc/` (`index.ts` + `pty`/`project`/`connector`/`git`/`file-transfer`/`dialog`/`settings`/`logs`/`web`/`notes`/`skills`/`mcp`/`config-backup`/`updater`/`pm`/`process-memory`) | 各檔 export `registerXxxHandlers()`，`ipc/index.ts` 匯總註冊 |
+| IPC handler（按領域分檔） | `ipc/` (`index.ts` + `pty`/`project`/`connector`/`git`/`file-transfer`/`dialog`/`settings`/`logs`/`web`/`notes`/`skills`/`mcp`/`config-backup`/`updater`/`pm`/`process-memory`/`agent-board`/`external-url-intent`/`find`) | 各檔 export `registerXxxHandlers()`，`ipc/index.ts` 匯總註冊 |
 | Process memory current state + summary clock | `process-memory-manager.ts` | 註冊 App/dispatcher/exec sources、接收 latest reports、計算 freshness rollups、記錄並發布 summary |
 | Electron process memory attribution | `app-memory.ts` | 將 app process metrics 映射成 App role rows |
 | Named retained channel logs | `channel-log.ts` | 依 channel/day append log 並執行 retention policy cleanup |
@@ -144,6 +149,9 @@ title: shelf-terminal — Intent → File Index
 
 | Intent | File | Role |
 |--------|------|------|
+| Codex 共用 runtime 與登入 | `providers/codex-shared/` | 管理 app-server runtime 與帳號登入 |
+| 診斷輸出 | `logger/` | 將 server 診斷事件寫入 wire 或原始輸出 |
+| 執行與排隊 | `orchestrator.ts`、`send-queue.ts` | 傳遞 execution ID、恢復 context 與序列化輸入 |
 | Role-split entry point | `index.ts` | 薄 entrypoint：讀 `--role`，dynamic-import `./exec`（預設）或 `./dispatcher`。lazy import → dispatcher role 永不載入 provider/SDK（保持 thin） |
 | Execution proc（per session） | `exec.ts` | stdin/stdout JSON line protocol、provider dispatch 與 context persistence。在 dispatcher 下以 `--sid` 啟動並標記 outbound 訊息。包含 model-cache client（cache_get/put 側通道） |
 | Independent session config control | `session-config-control.ts` + `../src/shared/agent-config-control.ts` | 控制請求／結果契約、確認 timeout 與不確定結果的安全屏障 |
@@ -182,7 +190,7 @@ title: shelf-terminal — Intent → File Index
 | App skill queue validation | `skill-invocation-client.ts` | Correlated control、timeout、stop epoch；不進 message queue |
 | App skill target projection | `providers/skill-invocation.ts` | Target-host canonical path 與 digest 檢查 |
 | Provider 共用 helper | `providers/shared.ts` | `stripCwd` / `resolveSkillsPluginRoot` / `projectAppSkills`（idempotent + atomic symlink-to-temp+rename 的 skill projection）/ `readUploadedImageAttachments`（uploaded image path → base64）— 跨 provider 共用純函式 |
-| MCP config 消費（解析 + ${VAR}） | `providers/mcp-config.ts` | `loadProjectedMcpServers`：讀 projected `mcp-servers.json` → 驗證 → 對 worker env 展開 `${VAR}` → fail-loud（兩 provider 共用） |
+| MCP config 消費（解析 + ${VAR}） | `providers/mcp-config.ts` | `loadProjectedMcpServers`：讀 projected `mcp-servers.json` → 驗證 → 對 worker env 展開 `${VAR}` → fail-loud（四家 provider 共用） |
 | App-tool bridge（agent-server 端） | `app-tool-client.ts` + `app-tool-tools.ts` | Shelf 工具共用契約（名稱／描述／schema／operation）、參數選取與 main RPC |
 | Shelf HTTP MCP adapter | `shelf-mcp.ts` | Antigravity／Copilot／Codex 共用的 stateless HTTP host、工具註冊與 MCP result envelope |
 | Shelf MCP authentication | `shelf-mcp-auth.ts` | main bootstrap、endpoint-bound signature 驗證與 Bearer headers |
@@ -299,8 +307,8 @@ title: shelf-terminal — Intent → File Index
 | Quick Note overlay | `components/QuickNoteOverlay.tsx` | ⌘⇧N floating textarea，送到當下 active project（支援貼圖） |
 | Note 圖片縮圖 | `components/NoteImage.tsx` | 共用縮圖元件，透過 `notes.readImage` IPC 載 Blob URL |
 | Clipboard / drop 解析 | `utils/parse-data-transfer.ts` | 純 parser，`DataTransfer → PastedItem[]`（paste/drop 共用） |
-| 右側 panel 共用外框 / resize | `components/RightPanel.tsx` | 六個右側 panel 共用的 aside shell、width policy、header wrapper 與 drag lifecycle |
-| 右側 sidebar toggle | `store.toggleRightSidebar(feature)` | PM/Notes/Skills/MCP/Backup/DevTools 六個 panel 共用的 toggle action |
+| 右側 panel 共用外框 / resize | `components/RightPanel.tsx` | 各右側 panel 共用的 aside shell、width policy、header wrapper 與 drag lifecycle |
+| 右側 sidebar toggle | `store.toggleRightSidebar(feature)` | Autopilot/PM/Notes/Skills/MCP/Backup/DevTools 各 panel 共用的 toggle action |
 | Overlay 關閉手勢與 Escape 優先序 | `utils/renderer-overlay.ts` | 判斷可見的全域選單、預覽和對話框，處理 backdrop 與對話框鍵盤事件 |
 | Tooltip 快捷鍵 helper | `utils/format-keybinding.ts` | 純函式 `formatCombo` / `tooltipWithShortcut` |
 | PM stream reducer | `components/pm-view-reducer.ts` | 純 reducer 管 PM streaming/streamText/streamToolCalls/error 四個 UI state |
@@ -312,12 +320,16 @@ title: shelf-terminal — Intent → File Index
 | Inline SVG icon | `components/icons.tsx` | 手繪原創 line icon（24x24，`currentColor`），footer toggle 用 |
 | 主題定義 | `themes.ts` | 內建主題的 Terminal、UI 與狀態色。強調色底上的文字用 `--on-accent`，錯誤、警告與成功文字用 `--agent-error`、`--agent-warning`、`--agent-success`。 |
 | Window API 型別 | `env.d.ts` | `window.shelfApi` TypeScript 宣告 |
+| 清除歷史 | `components/agent/ClearHistoryButton.tsx` | 清除 Agent View 歷史的操作入口 |
 | React entry | `main.tsx` | `createRoot` + `<App />` |
 
 ## Shared (src/shared/)
 
 | Intent | File | Role |
 |--------|------|------|
+| Provider 與 worker 型別 | `antigravity.ts`、`autopilot.ts`、`codex-worker-permission.ts` | 平台識別、工作角色與 Codex worker 權限 |
+| 額度與恢復 | `account-quota.ts`、`agent-stop-recovery.ts` | 帳號額度傳輸與停止復原訊號 |
+| SSH 失敗分類 | `ssh-connect-failure.ts` | 連線失敗分類與提示 |
 | 通用型別 | `types.ts` | Connection / AppSettings / PM types 與非 project-domain shared payloads |
 | File Diff body | `agent-diff.ts` | Legacy 字串／多 hunk 契約與跨 main、renderer 共用的完整 body 驗證 |
 | 共通 Agent 輸入 | `agent-input.ts` | Message／source／replyRequirement、factory 與跨 process 純驗證 |
@@ -365,6 +377,10 @@ title: shelf-terminal — Intent → File Index
 |--------|------|
 | `dev` | 開發模式（NODE_ENV=development，userData 加 `-dev` 後綴隔離） |
 | `build` | Vite build + agent-server esbuild bundle，產出 `dist/` |
+| `postinstall` | 重建 Electron 原生模組並準備 PTY helper |
+| `lint` / `check` | ESLint；check 另執行型別檢查 |
+| `test:remote-preview` | 遠端預覽 Playwright 專案 |
+| `test:agent-deploy` / `test:agent-deploy-ssh` / `test:agent-deploy-wsl` | Docker、SSH 與 WSL 的 agent 部署驗證 |
 | `typecheck` | `tsc --noEmit` 型別檢查 |
 | `test` | 依序執行 check（lint、typecheck）、unit、e2e、docker、ssh。其他專用入口需個別執行 |
 | `test:unit` | vitest 單元測試 |

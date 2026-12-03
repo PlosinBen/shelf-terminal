@@ -27,7 +27,7 @@ related:
 **Reason**：共用 SDK 處理 SSE streaming、tool_call args 跨 chunk 合併、reasoning_effort、abort signal 等 OpenAI-compatible 細節。相容的服務可透過 metadata 與 baseURL 設定接入；實際服務及模型支援的欄位、工具與取消行為仍需分別驗證，不能由共用 code path 推論全面相容。
 
 **Do not change casually because**：
-- 不要加 `openai` SDK 或 `@anthropic-ai/sdk` dependency — `@ai-sdk/openai` 已涵蓋
+- PM 的 OpenAI-compatible 路徑共用 `@ai-sdk/openai`，新增相容服務沿用此 client。
 - 不要繞過 `streamText` 自己用 `net.fetch` 打 SSE — 自寫 fetch 會重做 tool_call args 合併、abort、usage callback 等邏輯；SDK fixture 通過不等於真實 OpenAI／Gemini／Ollama 服務已全部驗證
 
 **Background**：PM 用 `@ai-sdk/openai` 跑 SSE streaming 與跨 provider 行為一致性；本 entry 以此實作為準。

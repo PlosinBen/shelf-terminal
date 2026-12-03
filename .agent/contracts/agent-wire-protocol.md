@@ -163,6 +163,7 @@ Execution busy-state and usage updates reach `IPC.AGENT_STATUS`. `state:'idle'` 
 | `state` | `'streaming'` \| `'idle'` **?** | Optional — an executionId-less credit-only status omits it. |
 | `model` | `string?` | Per-execution resolved model — display is intent-driven via capabilities, not this (agent-config-flow#4). |
 | `sessionId` | `string?` | |
+| `runningDetail` | optional string or null | Provider-reported activity for the current turn. Explicit null clears it. |
 | `costUsd` / `inputTokens` / `outputTokens` / `numTurns` | `number?` | |
 | `contextUsage` | `StatusSegment \| null?` | `{ text, severity? }` updates session context usage; explicit `null` clears the previous session's value; omission leaves it unchanged. |
 | `rateLimits` | `StatusSegment[]?` | Account rate limits. An empty array clears the value. |
@@ -342,6 +343,9 @@ Emitted outside any execution. Some are one-shot RPC responses keyed `<type>:<re
 |--------|-----------|---------|
 | `ready` | — | resolves `awaitReady()` once at boot |
 | `pong` | `seq?` | heartbeat ack (RTT → `ConnectionHealth`, `IPC.AGENT_CONNECTION_HEALTH`) |
+| `stop_recovering` | `requestId` | Stop progress while the original conversation is restored. |
+| `configure_session_result` | `requestId` and config result | Settles the setting change. |
+| `cancel_queued_result` / `interrupt_work_result` | `requestId, clientMsgId` and result | Acknowledges queue cancellation or targeted interruption. |
 | `stop_result` | `requestId; ok; error?` | RPC response — provider-confirmed stop completion |
 | `credential_stored` | `requestId; ok; error?` | RPC response |
 | `credential_cleared` | `requestId; ok; error?` | RPC response |
@@ -419,7 +423,7 @@ Over the transport (secure channel / subsystem / container / same-machine stdio)
 | `close_session` | `sid` | Session closed → dispatcher disposes that execution unit (a NORMAL closure → it self-reaps escaped detached tasks). |
 | `ping` | `seq` | Host-level heartbeat, ONE per host (no `sid`); replaces the per-session ping. |
 | `get_memory_usage` | — | Host-level acquisition request: sample dispatcher self and fan out to every current exec. |
-| per-session commands | + `sid` | `send`, `stop`, `cancel_queued`, `resolve_permission`, `resolve_picker`, `stop_task`, `get_capabilities`, `store_credential`, `clear_credential`, `clear_context`, `read_task_output`, `reload_skills`, `app_tool_result` — each gains `sid`, routed to that session's execution unit. Request-correlated commands retain their payload `requestId`; other payloads are unchanged. |
+| per-session commands | + `sid` | `send`, `stop`, `cancel_queued`, `resolve_permission`, `resolve_picker`, `stop_task`, `get_capabilities`, `store_credential`, `clear_credential`, `clear_context`, `read_task_output`, `reload_skills`, `app_tool_result`, `configure_session`, `interrupt_work`, `refresh_account_quota`, `query_worktree_prefs`, `accept_worktree_prefs`, `skill_invocation_validate_result`, `start_login`, `cancel_login`, `reconnect` — each gains `sid`, routed to that session's execution unit. Request-correlated commands retain their payload `requestId`; other payloads are unchanged. |
 
 **dispatcher → main**
 

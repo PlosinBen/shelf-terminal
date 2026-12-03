@@ -76,7 +76,7 @@ related:
 
 **Root cause**：早期版本的 `parseUploadPrefix()` 只檢查「是不是 `[a-z0-9]+-...`」就接受。`manuall`（取 prefix 去掉最後一個 counter char）剛好是合法 base36，`parseInt('manuall', 36)` ≈ 48 億 ms，遠小於現在的 `Date.now()`，於是被歸類為 stale 然後刪掉。
 
-**Fix**：在 `file-transfer.ts` 的 parser 裡同時要求：
+**Fix**：在 `src/main/connector/file-utils.ts` 的 `parseUploadPrefix` 裡同時要求：
 1. `prefix.length >= 9` — 真實的 Shelf prefix 是 8 字元 base36 timestamp + 1 counter char，1972~2059 都是 9 字元。
 2. 解出來的 ms 落在 `[2020-01-01, 2100-01-01)` 這個 sanity window。
 

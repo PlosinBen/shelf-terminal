@@ -34,9 +34,9 @@ transportPutDir(connection, { type, context, files })          // 多檔(一棵�
 
 落點解析走 **single source of truth**(`@shared/shelf-paths` 的 `shelfPlacement`):`type → { base: 'home'|'cwd', rel }`。**placement 端(transport)與消費端(agent-server 讀檔)共用同一條規則**,不可漂移。`$HOME` 在 **worker 端**解析(connector `homePath()` / shell 展開),client 不碰 remote 的 homedir。
 
-**`transportPutDir`(多檔)**:skills 是一棵樹。它**解析 home 一次**(一個 `homePath()` round-trip),再對每個檔 `putFile`;**caller 傳已過濾的清單**(skills 端先 `listSkillFilesRel` 濾掉 `.locked`)—— transport 不走訪 source tree,type-specific 過濾留在 caller。沒做 tar 打包(YAGNI;檔少,per-file `putFile` 即可)。
+**`transportPutDir`(多檔)**:skills 是一棵樹。它**解析 home 一次**(一個 `homePath()` round-trip),再對每個檔 `putFile`;**caller 傳已過濾的清單**(skills 端先 `listSkillFilesRel` 排除鎖定、停用與命令控制檔)—— transport 不走訪 source tree,type-specific 過濾留在 caller。沒做 tar 打包(YAGNI;檔少,per-file `putFile` 即可)。
 
-**Placements**(每個 type 一筆 const + 一個 builder):`mcp` → `home:.shelf/apps/<appId>/mcp-servers.json`;`skill` → `home:.shelf/apps/<appId>/skills`(dir);`upload` → `cwd:.tmp/shelf/<name>`(`name` = caller 算好的 prefix+sanitise leaf,所以 shelf-paths 維持純函式)。`.tmp/shelf` 的 layout 常數(`SHELF_UPLOAD_DIR_REL`)是單一來源,`connector/file-utils` 的 list/size/clear 也從它 derive。
+**目的位置**：MCP 設定與 skills 分別投影到主機上依 app 隔離的設定檔與目錄；上傳檔案則放在專案工作目錄的暫存區。列出、統計與清除上傳檔案共用相同的位置規則。
 
 ## Authority split(精煉「remote 被動」不變式)
 
@@ -62,4 +62,4 @@ transportPutDir(connection, { type, context, files })          // 多檔(一棵�
 - 別因共用 connector 就強制大型 runtime payload 讀成 Buffer；變更搬運方式前，先量測代表性 payload 的記憶體與傳輸表現。
 - 別為 skills+MCP 抽參數化的 config pipeline(`context/mcp` mcp#2);transport 只負責「放 bytes」這一層的共用。
 
-模組落點見 `map`(`connector/transport.ts` 的 `transportPut`/`transportPutDir`、`shared/shelf-paths.ts` 的 placement table、`connector/{各 connector}.putFile`、`connector/file-utils.ts` 的 `remoteUploadFile`/`buildGitignoreGuardCmd`)。skills sync 在 `agent/remote.ts` 的 `syncSkillsToRemote`(absolute-home gotcha 見 `context/connector` connector#6)。
+各 transport 與投影入口見 [模組索引](../map.md)；遠端 home 路徑約束見 `connector#6`。

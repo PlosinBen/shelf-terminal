@@ -11,11 +11,11 @@ related:
 
 # App-Level MCP Servers
 
-> User-provided external MCP servers, set once at the app level → loaded by both providers, across every project, running on the worker. Sister to app-level skills (`skills`). Config → projection/transport → agent-server feeds the SDK's `mcpServers`.
+> User-provided external MCP servers, set once at the app level → loaded by all four providers, across every project, running on the worker. Sister to app-level skills (`skills`). Config → projection/transport → agent-server feeds the SDK's `mcpServers`.
 
 ## mcp#1 — App-level MCP is ADDITIVE on top of native, not a replacement  ·  [Decision]
 
-**Background**：要使用者「設一次 MCP server → 所有 project、兩個 agent、跑在 worker」。三個 MCP 來源並存:① agent 的**原生** MCP(帳號 connector、project `.mcp.json`…)、② in-process `shelf` bridge、③ 本 feature 的 app-user servers。
+**Background**：要使用者「設一次 MCP server → 所有 project、各 provider、跑在 worker」。三個 MCP 來源並存:① agent 的**原生** MCP(帳號 connector、project `.mcp.json`…)、② in-process `shelf` bridge、③ 本 feature 的 app-user servers。
 
 **Decision**：app-level MCP **疊加**在原生之上,**不排除原生**。① 由 provider 自己載入(Claude 刻意不設 `settingSources` → native parity with raw CLI,見 PRODUCT.md #5 與 `CLAUDE_QUERY_DEFAULTS` 註解;Copilot 走 ACP 後由 `copilot --acp` CLI 自行 discover 原生 config,不再是 SDK `enableConfigDiscovery` flag)。心智模型:**native = 這台機器/帳號本來就有的(per-machine);app-level = 你要「到處都有」的(Shelf 管,跨 project/provider/worker)**。只有 app level,無 per-project MCP 層。
 
@@ -83,7 +83,7 @@ related:
 **Background**：使用者困惑(會繼承我原生 config 嗎?這些 env 是我筆電的嗎?)不是 JSON 格式造成的,是看不到**影響範圍**。Shelf 是 control plane / remote-renderer:使用者在 client 編一次,執行主體是 **worker**。
 
 **Decision**：用兩個 hook 傳達 scope,而非靠文件:
-- **Author 端 `?` help affordance**(MCP 設定區)→ 白話講廣度(所有 project / 兩 agent / 每個 worker)+ 執行地點(在 agent 實際跑的那台機器;command 與 env 要在那;`${VAR}` 對 worker env 解析)。
+- **Author 端 `?` help affordance**(MCP 設定區)→ 白話講廣度(所有 project / 四家 provider / 每個 worker)+ 執行地點(在 agent 實際跑的那台機器;command 與 env 要在那;`${VAR}` 對 worker env 解析)。
 - **per-worker fail-loud status**(`/mcp` 卡)是最好的老師:server 在某 worker 起不來就在那個 tab 的 `/mcp` 顯示 failed + 原因。每個 tab 的 `/mcp` 反映它自己 worker 的狀態 → 天然的 per-worker status(`skills#3` 既有的卡片,T2.2 讓 user server 流進去後即成立)。
 - 推論:**不做 per-server「where it runs」override** —— 統一規則「全部在 worker 跑,跟 bash/read/edit 一樣」比 per-server locale 旋鈕好傳達。
 
@@ -99,13 +99,13 @@ related:
 
 **Related**：`skills`(SkillsView 範本)、PRODUCT.md #1/#2/#5、`src/renderer/components/{McpView,BottomBar}.tsx`、`src/renderer/store.ts`(`RightSidebarFeature`)。
 
-## mcp#9 — Copilot ACP 與 Codex app-server 各自注入 L1 Shelf bridge + L2 user MCP  ·  [Decision]
+## mcp#9 — Copilot／Antigravity ACP 與 Codex app-server 各自注入 L1 Shelf bridge + L2 user MCP  ·  [Decision]
 
-**Background**：Copilot 走 ACP `session/new.mcpServers`；Codex 走 app-server thread config 的 `mcp_servers`。兩者都消費同一份 projected user MCP source 與 Shelf built-in bridge，但 transport shape 不共用。
+**Background**：Copilot 與 Antigravity 走 ACP `session/new.mcpServers`；Codex 走 app-server thread config 的 `mcp_servers`。這三家都消費同一份 projected user MCP source 與 Shelf built-in bridge，但 transport shape 不共用。
 
 **Decision**：
-- **L1 = Shelf built-in bridge**：app-skill CRUD + `web.fetch`/`browser.open` 使用 in-process HTTP MCP server，因 handler 必須回 main 執行 bridge tool。Copilot 轉成 ACP HTTP MCP entry；Codex 轉成 app-server `mcp_servers.shelf` URL entry。
-- **L2 = user custom MCP**：兩者都讀 `loadProjectedMcpServers(appId)`；Copilot 轉成 ACP `McpServer[]`，Codex 轉成 app-server stdio/URL config，secret header/env value只留在 process env，thread config只帶 env-var名稱。
+- **L1 = Shelf built-in bridge**：app-skill CRUD + `web.fetch`/`browser.open` 使用 in-process HTTP MCP server，因 handler 必須回 main 執行 bridge tool。Copilot 與 Antigravity 轉成 ACP HTTP MCP entry；Codex 轉成 app-server `mcp_servers.shelf` URL entry。
+- **L2 = user custom MCP**：三家都讀 `loadProjectedMcpServers(appId)`；Copilot 與 Antigravity 轉成 ACP `McpServer[]`，Codex 轉成 app-server stdio/URL config，secret header/env value只留在 process env，thread config只帶 env-var名稱。
 - **兩層 per-session = 天生多租戶隔離**,不需 config-home 的 `mcp-config.json`(那反而會重造 auth/skill 那種共用檔碰撞)。
 
 **KNOWN LIMITATION（已知、接受的 regression)**：**`copilot --acp` 靜默不載入經 `session/new` 傳入的 stdio MCP server**（http 正常 → L1 bridge 連得上,但使用者的 `npx …` stdio server 不出現在 `/mcp`)。上游 bug **github/copilot-cli #1040(open)**,Shelf 側已驗證 config 投影/轉換/傳送皆正確。**DECIDED 接受**(MCP 困擾 < skill;非 cutover blocker)。**追蹤在 `.agent/UPSTREAM_WATCH.md`** —— 上游修了才回收(可省掉備案的「把 stdio server 包成 in-process http」workaround)。
@@ -150,7 +150,7 @@ project-level MCP config，也不限制 server 內部 tool 名稱。
 `SHELF_BRIDGE_TOOLS`，不依賴 provider SDK。現有工具的參數皆直接同名映射，共用
 `bridgeToolArgs` 只選取 schema 宣告欄位。`runBridgeTool` 共用 main RPC 與文字／錯誤
 狀態轉換；SDK／MCP 的註冊、驗證整合與 result envelope 留在各 adapter。
-Claude 保留 SDK in-process MCP；Copilot ACP 與 Codex app-server 保留 HTTP MCP。
+Claude 保留 SDK in-process MCP；Copilot／Antigravity ACP 與 Codex app-server 保留 HTTP MCP。
 HTTP host 位於 agent-server 共用層，不歸 ACP 所有；ACP entry 與 Codex thread config
 各由對應 adapter 轉換。
 

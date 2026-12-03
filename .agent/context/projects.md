@@ -61,7 +61,7 @@ An empty connected-only list offers Show all projects when there are projects to
 
 ## projects#5 — Sidebar header actions preserve terminal focus  ·  [Decision]
 
-**Decision:** Settings, New Project, and connected-filter buttons stay out of sequential Tab focus and prevent native focus transfer at mouse-down. Keyboard operation uses configurable shortcuts; the connected filter defaults to `mod+\`, while Split Right remains `mod+shift+\`.
+**Decision:** Settings, New Project, Search projects, and connected-filter buttons stay out of sequential Tab focus and prevent native focus transfer at mouse-down. Keyboard operation uses configurable shortcuts; the connected filter defaults to `mod+\`, while Split Right remains `mod+shift+\`.
 
 **Reason:** Shelf is terminal-first: pointer activation of a header action must not move input focus away from the terminal, while shortcut actions provide the keyboard path without making one button in the header group behave differently from its peers.
 

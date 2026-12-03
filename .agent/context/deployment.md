@@ -87,7 +87,7 @@ related:
 - local 分支別改回 `nodeBin: 'node'` —— 那會重新引入系統 node 依賴(Windows 沒裝 node 就起不來,且錯誤被吞成通用「Failed to start agent-server」)。有迴歸 `localNodeExec`。
 - musl 別為了「一致」硬塞非官方 musl node;維持現狀(遠端自備 + version gate),Alpine 使用者較少且較技術。
 
-**Related**：`deployment#2`(bundle deploy)、`agent-providers#1`(provider 差異封裝)、`src/main/agent/{remote.ts(`localNodeExec`/`deployAgentServer`/`spawnAgentServer`),runtime-cache.ts,agent-runtime-versions.ts}`。
+**Related**：`deployment#2`(bundle deploy)、`agent-providers#1`(provider 差異封裝)、`src/main/agent/remote.ts`（localNodeExec、deployAgentServer、spawnAgentServer）、同目錄的 `runtime-cache.ts` 與 `agent-runtime-versions.ts`。
 
 ## deployment#5 — bundle 路徑帶版本號 → stale package 版號打架要 pre-flight fail-loud，不能等 spawn 才 MODULE_NOT_FOUND  ·  [Gotcha]
 

@@ -1,4 +1,4 @@
-# CLAUDE.md
+# AGENTS.md
 
 Begin every user-facing final reply in natural language with `Ben,`. If the requested output format requires an exact response, follow that format.
 

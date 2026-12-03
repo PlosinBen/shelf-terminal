@@ -327,6 +327,10 @@ Double Esc requests a stop through renderer → main → agent-server. The first
 
 There is no `enqueue` control message — the renderer eager-sends every `{ type: 'send' }` and agent-server's `createSendQueue` owns timing/ordering. `clientMsgId` projects the factory message id and is echoed in each snapshot item.
 
+## interrupt_work
+
+Main sends `interrupt_work` with a request ID and the running input’s `clientMsgId`. The executor returns `interrupt_work_result` with both IDs and either `interrupt_requested`, `not_running`, or an error. Targeting the input by ID keeps a late request from interrupting a subsequent assignment.
+
 ## cancel_queued
 
 **Direction**: renderer → main → agent-server → main → renderer, correlated RPC.

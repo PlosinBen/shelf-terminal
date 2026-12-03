@@ -58,7 +58,7 @@ Seed 時機：`gatherCapabilities` 結尾（tab 開啟時必跑）+ `query()` �
 - 不要把 `backgroundTasks` 跟 plan/TODO 的 `tasks` map（TaskCreate/TaskList → `renderPlan`）搞混 —— 不同概念、不同面板。
 - 不要讓 idle 在背景階段重發（只前景發一次，沿用 `idleEmitted` dedup）。
 
-**copilot 對齊**：copilot `query()` = `await session.sendAndWait()`，prompt response settlement 可直接放行 send queue；notification/update callback 則由 session-scoped router 持續接收，不跟 prompt 一起關閉。背景變動走 `session.on` 的 `session.background_tasks_changed`（空 payload ping）+ `system.notification`（agent/shell completed 等）→ debounced `rpc.tasks.list()` → 過濾 `executionMode==='background'` → `normalizeCopilotTask`（純函式，`copilot/helpers.ts`）→ emit `task_event` kind `snapshot`。`activeExecutionSend` 只在 execution active 時服務 permission，不能拿來承接背景 notification；一般輸出走 session sink。`readTaskOutput`：shell 讀 `logPath`（遠端讀檔）、agent 回 `result`/`latestResponse`。status 映射 `idle→running`、`cancelled→stopped`。**⚠️ 未經真機驗證**：沒有 copilot session 可測，emission 從 SDK `.d.ts` 寫 + 純 mapper 單測；live 行為（event 名、`rpc.tasks.list()` 回傳 shape）待真跑一次確認。
+**Copilot**：ACP session 更新由 driver 接收，prompt 與執行佇列的完成條件見 `agent-providers#48`。
 
 **未做（future enhancement，低優先，trigger 未到）**：
 - **provider auto-resume 工具授權**：背景任務 settle 後 auto-resume 的 prose 若呼叫工具，當下未必有 active Shelf execution 可承接 permission。這是 permission/control 問題；不可為了解它把 content sink 綁回 `activeExecutionSend`。
@@ -68,7 +68,7 @@ Seed 時機：`gatherCapabilities` 結尾（tab 開啟時必跑）+ `query()` �
 
 ## background-tasks#3 — Claude provider 改用 streaming-input 持久 session（取代 detached-loop）  ·  [Decision]
 
-**Problem（症狀）**：同一對話流程，送出後**有時整輪沒回應，下一輪才正常**。根因確認（讀碼 + 真機 smoke）：`background-tasks#2` 的 detached-loop 讓 claude `query()` 在前景 `result` 就提早 resolve、解開 agent-server `sendChain`，**但該 turn 的 SDK query（`myQuery`）還活著在背景 drain**。下一個 send 進來時 claude `query()` 無 guard 直接再開**第二個 `sdkQuery`、resume 同一條 session**（`activeQuery = sdkQuery(...)`）→ 兩個 driver 並發打同一 session → 第二輪輸出被吞，直到第一輪背景 settle（=「下一輪」）。**copilot 無此 bug**（`sendAndWait` 對已持久化 session 逐 turn resolve、循序）。
+**Problem（症狀）**：同一對話流程，送出後**有時整輪沒回應，下一輪才正常**。根因確認（讀碼 + 真機 smoke）：`background-tasks#2` 的 detached-loop 讓 claude `query()` 在前景 `result` 就提早 resolve、解開 agent-server `sendChain`，**但該 turn 的 SDK query（`myQuery`）還活著在背景 drain**。下一個 send 進來時 claude `query()` 無 guard 直接再開**第二個 `sdkQuery`、resume 同一條 session**（`activeQuery = sdkQuery(...)`）→ 兩個 driver 並發打同一 session → 第二輪輸出被吞，直到第一輪背景 settle（=「下一輪」）。
 
 **SDK 查證（`@anthropic-ai/claude-agent-sdk@0.3.159`，真機 spike）**：streaming-input 是一級公民 —— `query({prompt: AsyncIterable<SDKUserMessage>})` 一條持久 query；control methods `interrupt()`/`setModel()`/`setPermissionMode()`/`setMaxThinkingTokens()`/`stopTask()`/`close()`（僅 streaming 模式）。**result 無任何欄位指回來源 user message** → turn 對應只能靠順序。
 
@@ -96,7 +96,7 @@ Seed 時機：`gatherCapabilities` 結尾（tab 開啟時必跑）+ `query()` �
 
 **agent-server「缺 idle → renderer wedge」**：renderer 在 send 當下即切 streaming，故 **agent-server 任何 send 都必須以 idle 收尾**，否則 spinner + queue-flush latch 永久卡死（= 使用者回報「送圖不送字整個卡住」）。`handleSend` 的 guard 原本 image-only（空 prompt）回 `Missing prompt or cwd` 後**只 return、不發 idle**；ESC 也救不了（provider 無 active turn）。修：(1) 有 `images` 就算空 prompt 也放行進 SDK；(2) **每個早退路徑（prompt/cwd guard、getBackend 失敗、`sendChain.catch`）一律補發 idle**。屬 agent-server orchestration、非 claude-only（見 `agent-core#8`）。
 
-**renderer ESC UX（維持現況不改）**：觸發維持**雙擊**（1.5s 內兩次，防誤觸誤殺一輪）；捕捉維持**綁輸入框焦點**（零誤觸風險）；`/compact` 期間維持 `stoppable=false` **不可中斷**（避免半壓縮壞狀態，通常幾秒）。ESC 的實質保證在 provider 端的 force-close（見上），renderer 行為不動。
+**Renderer Esc**：同一 Agent pane 內兩次 Escape 可觸發停止；焦點範圍、輸入法與選單優先規則見 `agent-ui#17`。
 
 **Related**：`background-tasks#2`（被取代的 detached-loop；task_event/server-turn 渲染仍沿用）、`agent-providers#1`（provider 封裝）、`agent-core#8`（agent-server send 必須以 idle 收尾）、`agent-config-flow#2`（slash command provider-internal dispatch）、`agent-server/providers/claude/{index,turn-router,turn-router.test}.ts`、`agent-server/providers/claude/background-tasks.test.ts`、`agent-server/index.ts`（handleSend idle 保證）、`scripts/{spike-streaming-input,smoke-streaming-input,smoke-image-only}.*`。
 
@@ -147,7 +147,7 @@ Seed 時機：`gatherCapabilities` 結尾（tab 開啟時必跑）+ `query()` �
 - `claude/index.ts` `routeTask` —— task_ 無 `task_id`、或未知 task_ subtype 無法 normalize。
 - `execution-dispatcher.ts` —— `parseRemoteMessage` 回 null(未知 wire type / msgType / 畸形 payload)的 turn 內容被丟。
 - `agentTabSubscriptions.ts` `agent:onMessage` —— tab 未初始化、或 `buildAgentMsg` 對未知 msgType 回 null 的訊息被丟(renderer 端「content 不顯示」)。
-這些正常情況永不觸發；一旦出現在 agent-server stderr / devtools console，即坐實某類 wire shape 沒被處理。 **copilot 同查**：`session.on` 的 switch 缺 `default` → 未知 SDK event type 靜默丟，補了 default 診斷。真機一跑發現 copilot 對**大量 lifecycle 事件**都 fire(`session.idle`/`assistant.turn_start|end`/`user.message`/`hook.*`/`permission.requested|completed`/`tool.execution_partial_result`…)，全是良性 no-op，但 agent-server stderr 在 main 端記成 `[ERROR]` → 變洗版假錯誤。改成 **`KNOWN_IGNORED_COPILOT_EVENTS` 明確 allow-list(知情忽略)，default 只對真正未知的新 type 警告一次**。其餘 catch 多已 log。copilot 的背景任務走全量 `snapshot` 重讀，故無 claude 那個「快任務 drop」問題。**已知 by-design 的略過**(ambient task 隱藏、server frame 不轉 `content_block_delta` 而是整段回覆)維持靜默，屬刻意行為。
+上述診斷用於辨識未處理的 Claude wire shape；刻意略過的 ambient task 與分段內容不發警告。
 
 **Related**：`background-tasks#2`(task_event lane / detached-loop)、`background-tasks#4`(面板單顆刪除)、`scripts/spike-bg-notify.ts`(多任務 probe)。
 
@@ -170,26 +170,12 @@ Seed 時機：`gatherCapabilities` 結尾（tab 開啟時必跑）+ `query()` �
 
 **Related**：`background-tasks#2`(task_event lane、`openServerFrame`/`execution_started`)、`agent-observability#2`(orphan tool card)、`agent-server/providers/claude/index.ts`(`routeContent`/`TurnFrame`/`closeFrame`/`emitIdleIfSettled`/`activeCycles`)、`architecture/agent-execution`。
 
-## background-tasks#4 — 完成卡片 30s 自動消失（engagement 凍結、錯誤保留）  ·  [Decision]
-
-**Decision**：`BackgroundTasksPanel` 對「乾淨完成」的 task 卡片排一個 `AUTO_REMOVE_MS`(30s) 自動 dismiss timer，避免完成卡片堆積。判別純函式 `shouldAutoRemove(task, engaged, stopping)`：只在 `done && status==='completed' && !error && !engaged && !stopping` 為真。
-
-- **engagement 凍結**：使用者展開（`toggleExpand` open）任一卡片即把 id 記進 `engaged` ref → 倒數永久取消（即使再收合也不重啟）—— 使用者正在看，不要把它抽走。
-- **錯誤保留**：`failed`/`stopped`/帶 `error` 的卡片永不自動消失，留給使用者看。
-- **timer 生命週期**：effect 對每個 eligible id arm 一次 timer；一旦不再 eligible（展開/stopping）即 clear。unmount 時連同 stop/arm timer 一起清。removal 走既有 `removeBackgroundTask`（tombstone id，自動消失後同一 task_event 不會復活）。
-- **視覺倒數**：建立移除 timer 時記錄同一筆時長與單調時鐘的到期時間。卡片底部的 CSS 動畫在每次掛載時，以負的 `animation-delay` 跳過已經過的時間。收合面板 header 會卸載清單，重開時倒數條依原到期時間顯示剩餘比例。展開任務卡片內容會取消倒數並移除倒數條。到期移除由 JS timer 執行。
-- **回歸驗證**：`e2e/agent-background-tasks.spec.ts` 以隔離 Electron fixture 暫停 renderer 時鐘，核對第 15 秒重開面板的倒數條比例，以及第 30 秒的卡片移除。
-
-**為何不放 store / 不做成可設定**：純 renderer 顯示策略（哪張卡片該淡出），不涉 main / provider；timer 綁元件生命週期最單純。30s 寫死，無預先抽象成 setting 的需求。
-
-**Related**：`background-tasks#2`(卡片來源 / removeBackgroundTask tombstone)、`src/renderer/components/agent/BackgroundTasksPanel.tsx`（`shouldAutoRemove` + auto-remove effect）。
-
 ## background-tasks#7 — Subagent 單一歸屬：訊息列（Agent 卡 + 巢狀內部步驟），不進背景面板  ·  [Decision]
 
 **Problem**：丟一個 subagent（`Task`/`Agent` 工具）時，同一件事出現在**三個**地方 → 像重複：(1) 訊息列一張外層 `Agent` tool_use 卡；(2) 下方 background 面板也冒一張卡（SDK 為 subagent 發 `task_started`，`task_type` `local_agent`/`subagent`，`routeTask` 原本沒濾）；(3) subagent 內部**每個** tool_use（`parent_tool_use_id != null`）被平鋪灌進主訊息列（`parent_tool_use_id` 原本只在算 context% 時看，不做過濾）。
 
 **Decision**：subagent 有**唯一的家 = 訊息列**，視為 turn 內的一次工具呼叫。
-- **踢出背景面板**：面板只留真正 fire-and-forget 的工作（Bash `run_in_background`，會觸發 SDK auto-resume）。subagent 是「派下去、等結果回來再續」→ 屬線性 transcript，不屬「背景」lane。語意保持清爽：面板＝背景化；訊息列＝turn 內容。濾法比照前景 Bash —— 純函式 `isSubagentTaskStart`（`claude/helpers.ts`）+ `routeTask` 的 `subagentTaskIds` set，在 `task_started` 判掉、後續事件一併 drop。copilot 對齊：`normalizeCopilotTask` 後濾 `type==='agent'`。
+- **踢出背景面板**：面板只留真正 fire-and-forget 的工作（Bash `run_in_background`，會觸發 SDK auto-resume）。subagent 是「派下去、等結果回來再續」→ 屬線性 transcript，不屬「背景」lane。語意保持清爽：面板＝背景化；訊息列＝turn 內容。濾法比照前景 Bash —— 純函式 `isSubagentTaskStart`（`claude/helpers.ts`）+ `routeTask` 的 `subagentTaskIds` set，在 `task_started` 判掉、後續事件一併 drop。
 - **內部步驟收進外層 Agent 卡片底下**（可展開），不平鋪在主列。主列只剩主 agent 自己的動作。
 - **不選** panel-only / 兩處連結：使用者要的是 transcript 裡一張乾淨卡；面板失去 live 進度可接受，因為巢狀內部步驟就是即時進度視圖（各步驟 stream 進卡片）。
 
@@ -203,6 +189,20 @@ Seed 時機：`gatherCapabilities` 結尾（tab 開啟時必跑）+ `query()` �
 - 巢狀只做 renderer 衍生，不要把 flat array 改成樹（persistence/upsert 會複雜化）。
 - 不要把 subagent 當 background task 塞回面板 —— 面板語意 = fire-and-forget。
 
-**驗證**：`isSubagentTaskStart` + `processMessage` 帶 `parentToolUseId`（`claude.test.ts`）、`normalizeCopilotTask` agent 濾除（`copilot.test.ts`）、`buildMessageTimeline` 巢狀 + orphan 落回（`agentTabStore.test.ts`）、builder 貫穿（`agent-message-builder.test.ts`）、E2E subagent 巢狀 + 面板不出卡 + 收合隱藏（`subagent-nesting.spec.ts`，fake `subagent:<label>` scenario 不發 task_event）。
+**驗證**：`isSubagentTaskStart` + `processMessage` 帶 `parentToolUseId`（`claude.test.ts`）、`buildMessageTimeline` 巢狀 + orphan 落回（`agentTabStore.test.ts`）、builder 貫穿（`agent-message-builder.test.ts`）、E2E subagent 巢狀 + 面板不出卡 + 收合隱藏（`subagent-nesting.spec.ts`，fake `subagent:<label>` scenario 不發 task_event）。
 
 **Related**：`background-tasks#2`（task_event lane / 面板來源）、`background-tasks#5`（前景 Bash 濾除同型模式）、`agent-ui#5`（渲染原語）、`agent-wire-protocol`（`parentToolUseId`）、`agent-server/providers/claude/{index,helpers}.ts`、`agent-server/providers/copilot/index.ts`、`agent-server/providers/fake/index.ts`（`subagent:` scenario）、`src/renderer/{agentTabStore,agent-message-builder}.ts`、`src/renderer/components/{AgentMessage,agent/MessageList}.tsx`。
+
+## background-tasks#8 — 完成卡片 30s 自動消失（engagement 凍結、錯誤保留）  ·  [Decision]
+
+**Decision**：`BackgroundTasksPanel` 對「乾淨完成」的 task 卡片排一個 `AUTO_REMOVE_MS`(30s) 自動 dismiss timer，避免完成卡片堆積。判別純函式 `shouldAutoRemove(task, engaged, stopping)`：只在 `done && status==='completed' && !error && !engaged && !stopping` 為真。
+
+- **engagement 凍結**：使用者展開（`toggleExpand` open）任一卡片即把 id 記進 `engaged` ref → 倒數永久取消（即使再收合也不重啟）—— 使用者正在看，不要把它抽走。
+- **錯誤保留**：`failed`/`stopped`/帶 `error` 的卡片永不自動消失，留給使用者看。
+- **timer 生命週期**：effect 對每個 eligible id arm 一次 timer；一旦不再 eligible（展開/stopping）即 clear。unmount 時連同 stop/arm timer 一起清。removal 走既有 `removeBackgroundTask`（tombstone id，自動消失後同一 task_event 不會復活）。
+- **視覺倒數**：建立移除 timer 時記錄同一筆時長與單調時鐘的到期時間。卡片底部的 CSS 動畫在每次掛載時，以負的 `animation-delay` 跳過已經過的時間。收合面板 header 會卸載清單，重開時倒數條依原到期時間顯示剩餘比例。展開任務卡片內容會取消倒數並移除倒數條。到期移除由 JS timer 執行。
+- **回歸驗證**：`e2e/agent-background-tasks.spec.ts` 以隔離 Electron fixture 暫停 renderer 時鐘，核對第 15 秒重開面板的倒數條比例，以及第 30 秒的卡片移除。
+
+**為何不放 store / 不做成可設定**：純 renderer 顯示策略（哪張卡片該淡出），不涉 main / provider；timer 綁元件生命週期最單純。30s 寫死，無預先抽象成 setting 的需求。
+
+**Related**：`background-tasks#2`(卡片來源 / removeBackgroundTask tombstone)、`src/renderer/components/agent/BackgroundTasksPanel.tsx`（`shouldAutoRemove` + auto-remove effect）。

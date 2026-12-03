@@ -98,7 +98,7 @@ Project editor 新增同 provider startup rows 的穩定 session bindings、磁�
 reconnect 由 `e2e/features.spec.ts` 覆蓋；multi-View 案例失敗時同樣保存 main log。
 兩者使用 fake provider，不代表 live provider 已通過驗證。
 
-`components/agent/AgentInputSourceHeader.test.ts` 驗來源標籤映射、無 metadata 的舊資料
+`src/renderer/components/agent/AgentInputSourceHeader.test.ts` 驗來源標籤映射、無 metadata 的舊資料
 及名稱文字 escaping；`e2e/agent-flows.spec.ts` 的 saved input sources 案例以受控
 main→renderer 內部 user payload 驗 UI／IndexedDB／Default View reconnect，並不驗
 live Telegram。D1 的真 app-tool／內部 Sender 路徑由 `agent-delegation.spec.ts` 驗

@@ -37,7 +37,7 @@ Immutable launch plan ──► PTY process
 ```
 
 - The connection generation owns shared target facts; individual tabs only wait for the result. Replacing the generation invalidates the facts.
-- The renderer sends the xterm cell dimensions with the launch request. Main retains the latest dimensions during asynchronous preparation and applies them to each new shell before its initialization session starts.
+- The renderer sends the terminal cell dimensions with the launch request. Main retains the latest dimensions during asynchronous preparation and applies them to each new shell before its initialization session starts.
 - The runner controls only the first interpreter Shelf launches. Zsh and Bash can establish target-local project history; other interpreters keep native history without becoming unsupported terminals.
 - Main owns every phase gate and consumes only nonce- and phase-valid control frames. Renderer state is a presentation projection, not lifecycle authority.
 - Automatic project setup is visible after runner initialization. Supported runners execute it internally so environment changes survive without adding the setup source to interactive history; the tab command remains ordinary shell input.

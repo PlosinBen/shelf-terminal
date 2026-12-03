@@ -69,7 +69,7 @@ related:
 
 **Root cause**：electron-builder 的 publisher cache 在非同步建立 publisher 完成後才寫入；同一個 macOS build 內並行處理 DMG、ZIP、blockmap 時，會各自看見 cache miss 並建立不同的 GitHub publisher。publisher 各自執行非原子的 find-or-create，因而建立兩份 draft。讀取 release notes 的非同步步驟放大了此競速窗口。
 
-**Fix**：release workflow 在 build matrix 前先執行 `create_release` gate：查詢 exact tag 的所有 releases；零份就自動建立 draft、一份 draft 就重用、多份或已 publish 就 fail-loud。workflow 另以 tag-scoped concurrency 防止 rerun 同時通過 gate。平台仍暫時序列化作為 defense in depth；等 stable electron-builder 包含 promise-cache 上游修正後，再移除 gate並重新評估平行 build。追蹤入口見 `UPSTREAM_WATCH.md`。
+**Fix**：release workflow 在 build matrix 前先執行 `create_release` gate：查詢 exact tag 的所有 releases；零份就自動建立 draft、一份 draft 就重用、多份或已 publish 就 fail-loud。workflow 另以 tag-scoped concurrency 防止 rerun 同時通過 gate。各平台可在 gate 通過後平行 build 與 upload。追蹤入口見 `UPSTREAM_WATCH.md`。
 
 ## build-packaging#9 — 打包工具鏈的 minimatch 告警等待相容修補，不強制跨 major  ·  [Decision]
 
