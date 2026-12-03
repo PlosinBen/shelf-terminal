@@ -125,7 +125,9 @@ Enter-to-connect after closing the overlay.
 
 ## keybindings-shell#9 — Agent 停止手勢由有焦點的 pane 接收 · [Decision]
 
-Agent pane 在 capture 階段記錄非重複 Escape，在 bubble 階段才接受未被上層介面處理的按鍵。選單、預覽或對話框使用的 Escape 會斷開這一組手勢。上層介面已處理的 Enter 只作用於該介面。Agent 的選項面板也以所在的 pane 為鍵盤範圍，使隱藏或並排的 pane 不會收到這些操作。行為見 [agent-ui.md](agent-ui.md) 的 agent-ui#17。
+`InputZone` 在 window capture 觀察事件，依事件路徑限定於可見的 Agent pane，並排除 IME 組字、重複 Escape 和有 renderer overlay 的情況。候選 Escape 必須抵達 window bubble 且未被 `preventDefault()`，才會進入關閉選單或停止的判斷。選單、預覽或對話框用掉的 Escape 會使下一次停止手勢從零起算。
+
+Agent 權限面板、結構化問詢及本機設定選單依各自的面板範圍處理鍵盤事件。Composer 的 slash 選單保留 textarea 焦點，由 composer 處理方向鍵及 Enter，並由上述 Escape handler 關閉。焦點及停止行為見 [agent-ui#17、#18](agent-ui.md)。有條件的 capture 遷移方向見 [IMP-7](../improvements.md#imp-7--鍵盤事件的-capture-認領)。
 
 ## keybindings-shell#10 — 視窗回焦沿用 Chromium 的輸入焦點 · [Decision]
 

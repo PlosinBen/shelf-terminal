@@ -26,6 +26,16 @@ title: Shelf — 驗證能力與執行入口
 - **驗證失敗**：先停下依賴該結果的步驟，用最小測試定位並逐一修正。修完重跑受修正影響的收尾檢查，已通過且證據仍適用的檢查可沿用。
 - **人工驗證**：必須由使用者重建或操作真實環境時，先完成可自行執行的檢查。將同一批需要重建的改動（例如 agent-server bundle 的相關改動）集中交付，列出操作步驟、預期結果及仍待人工驗證的行為。
 
+## Agent 鍵盤操作
+
+[Agent flows E2E](../e2e/agent-flows.spec.ts) 使用 fake provider，包含以下斷言。
+
+- `composer Escape dismisses the status-bar model picker before arming stop` 從狀態列開啟清單，確認清單先取得焦點，再點回 composer。合成的 IME Escape 保留清單且不顯示停止提示。單次一般 Escape 關閉清單並保留原模型、草稿、composer 焦點及 running 狀態。下一次 Escape 才顯示提示，再按一次才停止。
+- `Agent decision focus isolates …` 分別涵蓋權限與結構化問詢。可見 split Terminal 和 Agent 隱藏時的前景 Terminal 各自收到 Enter，問詢仍待處理。同一 Agent 的 composer 可用 Enter 排隊草稿，焦點移入問詢後才可提交答案。面板上的合成 IME 按鍵不改選項或提交。
+- 停止手勢案例涵蓋 split Terminal、隱藏 Agent、按住 Esc 的重複事件，以及在訊息區雙按 Esc 後保留草稿。另有案例核對 slash 選單、右鍵選單、對話框和連結預覽使用的 Esc 不會啟動或完成停止手勢。
+
+上述 IME 斷言使用合成事件。真實中文候選視窗中的 composer Enter，以及相鄰兩個 Agent pane 的權限隔離，仍是重新評估 capture 遷移時需實測的情境。見 [IMP-7](improvements.md#imp-7--鍵盤事件的-capture-認領)。
+
 ## 能力與入口
 
 `e2e/codex-provider-flow.spec.ts` 透過 fake provider 觀察雙 Esc 後原 View 的恢復中狀態、草稿及對話。案例涵蓋清除停止前的 queue、直接送下一則、失敗後按 Reconnect 並先改 model 再送。Codex adapter unit 以 app-server 替身核對強制關閉、原 thread 恢復、已中斷 turn 不重送，以及設定回執遺失後先讀回再放行 queue。

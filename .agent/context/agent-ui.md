@@ -329,7 +329,7 @@ Split 容器填滿工作區，為 pane 內以絕對定位呈現的 Agent View �
 
 Composer 和問詢同屬 Agent View。若鍵盤 capture 的範圍是整個 View，composer 的 Enter 會在送出或排隊前先被問詢處理。Agent View 使用面板範圍，使用者從狀態列或 slash 主動開啟本機設定選單時則直接聚焦該選單。共用 SelectionPanel 的全域提示使用既有鍵盤行為。
 
-從狀態列開啟模型清單後，若焦點回到同一 View 的 composer，未被上層介面或 IME 處理的 Esc 會關閉可見的模型清單，保留焦點、草稿和原模型，並清除待確認的停止手勢。
+從狀態列開啟模型清單時，焦點移到清單。若使用者把焦點移回同一 View 的 composer，且模型清單仍可見、沒有待處理的權限或結構化問詢，單按 Esc 就會關閉清單，保留 composer 焦點、草稿、原模型及正在執行的工作。上層介面、IME 和可見的 slash 選單優先處理 Esc。用來關閉模型清單的 Esc 會重置停止手勢，接下來仍需兩次 Esc 才能停止。相關斷言見 [Agent 鍵盤操作驗證](../verification.md#agent-鍵盤操作)。
 
 ## agent-ui#19 — Agent 閱讀區與底部面板各自捲動 · [Decision]
 
