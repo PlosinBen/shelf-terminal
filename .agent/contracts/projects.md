@@ -195,7 +195,7 @@ Events.OPEN_EXISTING_PROJECT // (projectId: ProjectId)
 Events.UPDATE_PROJECT    // (projectId: ProjectId, mutation: ProjectMutation, onSettled?)
 Events.REORDER_PROJECTS  // (sourceId: ProjectId, targetId: ProjectId)
 Events.REMOVE_PROJECT    // (projectId: ProjectId)
-Events.CLOSE_TAB         // (projectId: ProjectId, tabIndex: number)
+emitCloseTab             // (projectId: string, tabIndex: number)
 Events.NEW_TAB           // (projectId: ProjectId)
 Events.CONNECT_PROJECT   // (projectId: ProjectId)
 Events.DISCONNECT_PROJECT // (projectId: ProjectId)
@@ -207,6 +207,8 @@ Events.NEW_WEB_TAB       // (projectId: ProjectId, url?)
 ```
 
 Components emit these intents. The App-side coordinator is the only renderer owner of the project repository client. Tab indices are allowed only when scoped under an explicit current project id.
+
+TabBar sends both close actions through `emitCloseTab`. App subscribes through `onCloseTab` and uses the returned unsubscribe function during effect cleanup. Both helpers share the same argument tuple and use the existing `close-tab` event on the renderer bus.
 
 `UPDATE_PROJECT` completion returns `ProjectMutationResult` or `{ ok: false, error: string }` after
 recovery cancellation. App queues updates per project through their retry/refresh lifecycle so an older

@@ -1,12 +1,7 @@
 import type { AgentProvider } from '@shared/types';
 
-// Untyped event bus shared by the renderer. Legacy string-named events
-// (CLOSE_TAB / NEW_TAB / etc.) and typed agent events both ride on the
-// same Map<string, Set<handler>>. Typed wrappers live in ./types.ts.
-//
-// Why one bus: typed and untyped are isolated by name prefix
-// ('agent:*' for typed). One Map keeps the runtime simple and avoids
-// having to thread two bus instances through cleanup paths.
+// Legacy string-named events and typed wrappers share one renderer bus
+// and the same listener cleanup path.
 
 type Handler = (...args: any[]) => void;
 
@@ -55,6 +50,16 @@ export function onNewAgentTab(handler: (projectId: string, provider: AgentProvid
 
 export function emitNewAgentTab(projectId: string, provider: AgentProvider) {
   emit(Events.NEW_AGENT_TAB, projectId, provider);
+}
+
+type CloseTabArgs = [projectId: string, tabIndex: number];
+
+export function onCloseTab(handler: (...args: CloseTabArgs) => void) {
+  return on(Events.CLOSE_TAB, handler);
+}
+
+export function emitCloseTab(...args: CloseTabArgs) {
+  emit(Events.CLOSE_TAB, ...args);
 }
 
 // Test helper — clears every registered handler. Tests run in shared

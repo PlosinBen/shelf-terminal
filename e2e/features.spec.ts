@@ -509,20 +509,32 @@ test('tab rename via double click', async ({ shelfApp: { page } }) => {
   await expect(page.locator('.tab-label').first()).toContainText('My Custom Tab');
 });
 
-test('close tab removes it', async ({ shelfApp: { page } }) => {
-  await ensureConnected(page);
+for (const entry of ['button', 'context menu'] as const) {
+  test(`close tab via ${entry} removes the selected tab`, async ({ shelfApp: { page } }) => {
+    await ensureConnected(page);
 
-  // Ensure at least 2 tabs
-  const tabs = page.locator('.tab-bar .tab');
-  if (await tabs.count() < 2) {
+    const tabs = page.locator('.tab-bar .tab');
+    const countBefore = await tabs.count();
     await page.keyboard.press(`${modifier}+t`);
-    await expect(tabs).toHaveCount(2, { timeout: 5_000 });
-  }
+    await expect(tabs).toHaveCount(countBefore + 1, { timeout: 5_000 });
 
-  const countBefore = await tabs.count();
-  await tabs.last().locator('.tab-close').click();
-  await expect(tabs).toHaveCount(countBefore - 1, { timeout: 5_000 });
-});
+    await tabs.last().dblclick();
+    const input = page.locator('.tab-rename-input');
+    await input.fill('Tab to close');
+    await input.press('Enter');
+    const target = tabs.filter({ has: page.getByText('Tab to close', { exact: true }) });
+    await expect(target).toBeVisible();
+
+    if (entry === 'button') {
+      await target.locator('.tab-close').click();
+    } else {
+      await target.click({ button: 'right' });
+      await page.getByRole('button', { name: 'Close', exact: true }).click();
+    }
+    await expect(target).toHaveCount(0);
+    await expect(tabs).toHaveCount(countBefore);
+  });
+}
 
 // ── Project Disconnect / Reconnect ──
 

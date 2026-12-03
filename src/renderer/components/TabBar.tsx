@@ -11,7 +11,7 @@ import {
   setTabColor,
   toggleRightSidebar,
 } from '../store';
-import { emit, emitNewAgentTab, Events } from '../events';
+import { emit, emitCloseTab, emitNewAgentTab, Events } from '../events';
 import { isAgentProvider, providerLabel, visibleAgentProviderEntries } from '@shared/agent-providers';
 import { PaperPlaneIcon } from './icons';
 import { AgentProviderIcon } from './AgentProviderIcon';
@@ -190,7 +190,7 @@ export function TabBar() {
 
   const handleCloseTab = (tabIndex: number, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (projectId) emit(Events.CLOSE_TAB, projectId, tabIndex);
+    if (projectId) emitCloseTab(projectId, tabIndex);
   };
 
   const handleDoubleClick = (tabIndex: number) => {
@@ -417,7 +417,7 @@ export function TabBar() {
             </button>
             <button
               className="context-menu-item context-menu-item-danger"
-              onClick={() => { if (projectId) emit(Events.CLOSE_TAB, projectId, contextMenu.index); setContextMenu(null); }}
+              onClick={() => { if (projectId) emitCloseTab(projectId, contextMenu.index); setContextMenu(null); }}
             >
               Close
             </button>

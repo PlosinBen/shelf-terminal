@@ -47,7 +47,7 @@ import { LinkPreview } from './components/LinkPreview';
 import type { Project, ProjectCreateInput } from '@shared/projects';
 import { disposeTerminal } from './components/TerminalView';
 import { teardownTab, waitForAgentViewTeardown } from './tab-teardown';
-import { on, emit, Events, onAgent, emitAgent, onBackup, onNewAgentTab } from './events';
+import { on, emit, Events, onAgent, emitAgent, onBackup, onCloseTab, onNewAgentTab } from './events';
 import { bindAgentIPCGroup } from './events';
 import { bindAgentStoreSubscriptions } from './agentTabSubscriptions';
 import { bindDelegationEvents, prepareDelegationClose } from './delegation-events';
@@ -652,8 +652,7 @@ export function App() {
   // Centralized event handlers
   useEffect(() => {
     const offRescan = on(Events.WORKTREE_RESCAN, (projectId: string) => { void scanProjectWorktrees(projectId); });
-    const offCloseTab = on(Events.CLOSE_TAB, async (projectId: string, tabIndex: number) => {
-      const projectIndex = getProjectIndexById(projectId);
+    const offCloseTab = onCloseTab(async (projectId, tabIndex) => {
       const proj = getProjectById(projectId);
       const tab = proj?.tabs[tabIndex];
       if (tab?.type === 'agent' && !await prepareDelegationClose([tab.id])) return;
