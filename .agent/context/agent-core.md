@@ -88,7 +88,7 @@ dirty snapshots，失敗的 clear 在後續保存或退出前先重試，再確�
 
 **Do not change casually because**:
 - 不要把 fake.ts 改成跟 real provider 不同的 wire shape —— 整套保證來自「same wire 鏈、不跳層」。
-- 不要回到 worker-scoped fixture —— `project-creation.spec.ts` 後半段、`app-startup.spec.ts:22 no projects on fresh start`、`notes.spec.ts:103 manual title overrides` 會立刻壞。
+- 每個案例使用獨立的 Electron fixture。`project-creation.spec.ts` 後半段、`app-startup.spec.ts` 的 layout smoke 與 `notes.spec.ts` 的自訂標題案例依賴初始狀態隔離。
 - 不要對 fake 加 test-only validity/dispatch 分支；它和其他 provider 一樣由 registry 與 exhaustive factory 定義。
 - 不要讓 substitution 模式把 requested provider key 改成 `fake` 或共用單一 backend cache —— 那會掩蓋 provider state isolation 問題。
 

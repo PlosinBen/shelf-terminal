@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from 'vitest';
 import path from 'node:path';
 import { electronLaunchOptions } from './launch-electron';
 import { E2E_BACKGROUND_WINDOWS_SWITCH } from '../src/shared/project-windows';

@@ -17,6 +17,7 @@ export default defineConfig({
     {
       name: 'e2e',
       testDir: './e2e',
+      testMatch: '**/*.spec.ts',
       testIgnore: '**/connector/**',
     },
     {

@@ -1,6 +1,8 @@
 import { test, expect } from './helpers';
 import { macosAccessoryPreload } from './launch-electron';
 
+test.use({ homeProjectDirectories: false });
+
 test('macOS shared fixture loads accessory policy before Electron ready', async ({ shelfApp: { app } }) => {
   test.skip(process.platform !== 'darwin');
   const loaded = await app.evaluate((_electron, preload) =>
@@ -8,7 +10,6 @@ test('macOS shared fixture loads accessory policy before Electron ready', async 
     macosAccessoryPreload);
   expect(loaded).toBe(true);
 });
-
 test('app window opens with correct layout', async ({ shelfApp: { page } }) => {
   const sidebar = page.locator('.sidebar');
   await expect(sidebar).toBeVisible();
@@ -21,6 +22,8 @@ test('app window opens with correct layout', async ({ shelfApp: { page } }) => {
 
   const tabBar = page.locator('.tab-bar');
   await expect(tabBar).toBeVisible();
+
+  await expect(sidebar.locator('.sidebar-item')).toHaveCount(0);
 });
 
 test('sidebar header actions stay out of sequential focus order', async ({ shelfApp: { page } }) => {
@@ -37,9 +40,4 @@ test('sidebar header actions stay out of sequential focus order', async ({ shelf
     await page.keyboard.press('Tab');
     expect(await page.evaluate(() => !!document.activeElement?.closest('.sidebar-header-actions'))).toBe(false);
   }
-});
-
-test('no projects on fresh start', async ({ shelfApp: { page } }) => {
-  const items = page.locator('.sidebar-item');
-  await expect(items).toHaveCount(0);
 });

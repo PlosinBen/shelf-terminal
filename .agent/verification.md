@@ -16,7 +16,7 @@ title: Shelf — 驗證能力與執行入口
 - Electron E2E 透過 [共用 launcher](../e2e/launch-electron.ts) 啟動。macOS 預設以 Electron `-r` 在 app 入口載入前套用 `accessory` activation policy，並讓隔離的 Chromium profile 使用測試 keychain。只隱藏 BrowserWindow 仍可能在啟動時切換 macOS 前景或 Space。共用 fixture、個別 spec 的直接啟動及 connector fixture 都使用此入口。
 - macOS 預設 launcher 另傳入 `--shelf-e2e-background-windows`。在 `NODE_ENV=test` 下，Project Window 略過 `BaseWindow.show()`、`BaseWindow.focus()` 和會聚焦承載窗的 `WebContents.focus()`。Tabs 的搬移與 Chromium 輸入照常執行。`e2e/project-window.spec.ts` 攔截上述 Electron API，核對彈出、「前往」及收回未呼叫這些 API，並核對兩個視窗的可見與焦點狀態。明確選用原生模式的 fixture 不傳入此參數。
 - 若 macOS worker 的 Electron 在測試斷言前以 `SIGABRT` 停在 `_RegisterApplication`，請依 PID 對照系統 sandbox log。若 WindowServer 或 LaunchServices 的 Mach lookup 遭拒，停止在該環境重試 GUI 案例。由可啟動 GUI 的 parent 或測試環境，在同一 worktree 與同一份變更上先跑一個受影響案例，確認啟動成功後再完成受影響的 specs；交付時記錄實際測試版本與結果。
-- `e2e/electron-launch.spec.ts` 不啟動 Electron，可驗證 macOS 預設與原生模式及 Linux／Windows 的 launch 參數。 `e2e/app-startup.spec.ts` 同時在 macOS 核對共用 fixture 的 preload 成功在 ready 前執行。這些斷言涵蓋啟動設定與時序。前景與 Space 是否切換需在 macOS 桌面觀察。
+- `npm run test:unit` 執行 `e2e/launch-electron.test.ts`，驗證 macOS 預設與原生模式及 Linux／Windows 的 launch 參數，無需啟動 Electron。`e2e/app-startup.spec.ts` 在 macOS 啟動 Electron，核對共用 fixture 的 preload 成功在 ready 前執行。前景與 Space 是否切換需在 macOS 桌面觀察。
 - Renderer 行為的 E2E 驗證以受影響 spec 的實際執行結果為準。若環境前提不足而無法執行，完成其餘可獨立執行的檢查，回報已完成的檢查、未驗證的行為，以及執行 E2E 還缺的具體前提。
 - 以下能力由 scripts／設定／代表性 fixture 盤點；操作 recipe 尚未經完整 runtime 演練，使用時確認目標環境的實際可用性。
 

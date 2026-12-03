@@ -2,6 +2,8 @@ import { test, expect, stubLocalFonts } from './helpers';
 import path from 'path';
 import fs from 'fs';
 
+test.use({ homeProjectDirectories: false, isolatedLocalHome: true });
+
 // dir-size specs verify the `formatBytes(...) · N file/files` badges next to
 // Clear Logs (Settings) and Clear uploaded files (Project Edit). We need
 // filesystem-level seeding to populate the dirs, so we reach into the
@@ -111,6 +113,8 @@ async function setupProjectAndOpenEdit(page: any, userDataDir: string): Promise<
   await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
   await expect(page.locator('.project-edit-panel')).toBeVisible({ timeout: 3_000 });
 
+  expect(cwd).toBeTruthy();
+  expect(fs.realpathSync(cwd)).toBe(fs.realpathSync(path.join(userDataDir, 'home')));
   return cwd;
 }
 
@@ -121,16 +125,10 @@ async function reopenProjectEdit(page: any) {
   await expect(page.locator('.project-edit-panel')).toBeVisible({ timeout: 3_000 });
 }
 
-test('Uploads size: empty .tmp/shelf shows "0 B · 0 files"', async ({ shelfApp: { page, userDataDir } }) => {
-  await setupProjectAndOpenEdit(page, userDataDir);
+test('Uploads size: initially empty, then shows formatted size + count after seeding', async ({ shelfApp: { page, userDataDir } }) => {
+  const cwd = await setupProjectAndOpenEdit(page, userDataDir);
   const sizeText = page.locator('.project-edit-uploads-size');
   await expect(sizeText).toContainText('0 B · 0 files', { timeout: 5_000 });
-});
-
-test('Uploads size: seeded upload file shows formatted size + count', async ({ shelfApp: { page, userDataDir } }) => {
-  const cwd = await setupProjectAndOpenEdit(page, userDataDir);
-  // Bail if cwd not found — would be a setup regression, not a feature failure.
-  expect(cwd.length).toBeGreaterThan(0);
 
   // Close, seed file, reopen so the on-open fetch picks it up.
   await page.locator('.settings-close').click();
@@ -139,18 +137,14 @@ test('Uploads size: seeded upload file shows formatted size + count', async ({ s
 
   try {
     await reopenProjectEdit(page);
-    const sizeText = page.locator('.project-edit-uploads-size');
     await expect(sizeText).toContainText('512 B · 1 file', { timeout: 5_000 });
   } finally {
-    // Cleanup so we don't leave bytes lying around in the user's home dir
-    // even if the assertion failed.
     fs.rmSync(path.join(cwd, '.tmp'), { recursive: true, force: true });
   }
 });
 
 test('Uploads size: Clear uploaded files refetches to "0 B · 0 files"', async ({ shelfApp: { app, page, userDataDir } }) => {
   const cwd = await setupProjectAndOpenEdit(page, userDataDir);
-  expect(cwd.length).toBeGreaterThan(0);
 
   await page.locator('.settings-close').click();
   await expect(page.locator('.project-edit-panel')).not.toBeVisible({ timeout: 3_000 });
