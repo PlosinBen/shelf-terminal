@@ -159,7 +159,7 @@ test.describe('user-initiated worktree create', () => {
     seedNote(repo, '.agent/features/demo.md', '---\ntype: feature\ntitle: Demo Feature\nstatus: in-progress\n---\n\n# Demo\n');
     seedNote(repo, '.agent/features/old.md', '---\ntype: feature\ntitle: Old Feature\nstatus: cancelled\n---\n');
     const title = testInfo.titlePath.join(' ');
-    if (title.includes('Autopilot keeps')) {
+    if (title.includes('Autopilot keeps') || title.includes('hides Intervene for an unavailable worker')) {
       seedNote(repo, '.agent/features/next.md', '---\ntype: feature\ntitle: Next Feature\nstatus: in-progress\n---\n');
     }
     const featureNoteDir = title.includes('without configured directory')
@@ -1653,6 +1653,42 @@ test.describe('user-initiated worktree create', () => {
     await pane.getByRole('button', { name: 'Log in', exact: true }).click();
     await expect(startup).toHaveCount(1);
     expect(await page.evaluate(async () => (await window.shelfApi.autopilot.current()).tasks)).toHaveLength(0);
+  });
+
+  test('Autopilot sidebar hides Intervene for an unavailable worker until it reconnects', async () => {
+    await openAgentTab(page);
+    fs.writeFileSync(path.join(userDataDir, 'release-a'), '');
+    for (const [branch, note] of [
+      ['feature/disconnected-worker', 'demo.md'],
+      ['feature/connected-worker', 'next.md'],
+    ]) {
+      await sendAgentPrompt(page, `worktree_create:${branch} ${note} ${CLAUDE_PROVIDER}`);
+      const dialog = page.locator(NEW_WORKTREE_DIALOG);
+      await expect(dialog.getByRole('checkbox', { name: /Autopilot/ })).toBeChecked();
+      await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+      await expect(dialog).toBeHidden({ timeout: 30_000 });
+    }
+    const worker = page.locator('.autopilot-worker', { hasText: 'feature/disconnected-worker' });
+    const other = page.locator('.autopilot-worker', { hasText: 'feature/connected-worker' });
+    const intervention = { name: 'Intervene', exact: true };
+    await expect(worker.getByRole('button', intervention)).toBeEnabled();
+    await expect(other.getByRole('button', intervention)).toBeEnabled();
+
+    const project = page.locator('.sidebar-item.worktree-child', { hasText: 'feature/disconnected-worker' });
+    await project.click({ button: 'right' });
+    await page.locator('.context-menu-item', { hasText: 'Disconnect' }).click();
+    await expect(worker.locator('.autopilot-worker-status')).toHaveText('Unknown');
+    await expect(worker.getByRole('button', intervention)).toHaveCount(0);
+    await expect(worker.getByRole('button', { name: 'Stop delegation for feature/disconnected-worker' })).toBeEnabled();
+    await expect(other.getByRole('button', intervention)).toBeEnabled();
+
+    await project.click();
+    await page.locator('.connect-prompt').click();
+    await expect(worker.locator('.autopilot-worker-status')).toHaveText(/Running|Idle/);
+    await expect(worker.getByRole('button', intervention)).toBeEnabled();
+    await worker.getByRole('button', intervention).click();
+    await expect(worker.getByRole('button', { name: 'End intervention', exact: true })).toBeEnabled();
+    await expect(other.getByRole('button', intervention)).toBeEnabled();
   });
 
   test('Autopilot sidebar across projects preserves focus, drafts and owner routing', async () => {

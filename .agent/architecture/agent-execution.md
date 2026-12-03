@@ -55,9 +55,11 @@ session content and history path, without claiming that running inference change
 until session recovery. Pending intent stays separate from confirmed runtime values and durable
 selections; restarting a session does not replay an uncertain request. Slash-origin selections remain
 ordinary queued messages, even when they share picker presentation with direct controls.
-Stop cancels waiting messages and unstarted controls before provider teardown. The queue holds
-dispatch and rejects new controls while stop is pending; already invoked setters retain their
-confirmation and uncertainty rules. This prevents a deferred setting from running on a destroyed session.
+Stop interrupts the active operation and cancels waiting inputs and unstarted controls. The queue
+holds new dispatch through provider recovery when teardown invalidates the session. A provider
+that lost confirmation of an already invoked setter verifies the restored effective setting before
+releasing the queue. The View remains available for drafting and shows recovery progress. A failed
+recovery holds dispatch and exposes a manual retry in the same View.
 
 ```text
 durable selections for the View's stable session

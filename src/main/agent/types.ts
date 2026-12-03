@@ -162,7 +162,7 @@ export interface AgentBackend {
     model: string | undefined, signal: AbortSignal,
   ): Promise<import('@shared/worktree-agent-prefs').WorktreePrefsOptions>;
   query(input: AgentBackendRequest, cwd: string, opts?: AgentQueryOptions): AsyncGenerator<AgentEvent>;
-  stop(): Promise<void>;
+  stop(onRecovery?: () => void): Promise<void>;
   dispose(): void;
   /**
    * Re-run the provider's auth probe and retain the fresh capabilities so main

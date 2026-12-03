@@ -314,7 +314,9 @@ This is the user-visible feedback for skill hot-reload (`context/skills` skills#
 Double Esc requests a stop through renderer → main → agent-server. The first Esc arms the gesture.
 
 - renderer → main: `IPC.AGENT_STOP` `{ tabId }` → `stopSession(tabId)` → `backend.stop()`.
-- Main sends `stop` with a request ID. The server clears waiting sends, interrupts the provider and acknowledges via `stop_result`. Upon success, main publishes a `Stopped by user` system message to the originating session's history. If stop fails or times out, the IPC handler reports the error to the originating session while it remains current and returns false.
+- Main sends `stop` with a request ID. The server clears inputs already waiting in the queue, rejects unstarted setting changes, and interrupts the current operation. New dispatch waits until the provider is usable. Stop preserves the unsent draft and the existing conversation.
+- A provider that retires a live session can report `stop_recovering` with the same request ID, then publish fresh capabilities after restoring that conversation. Main keeps that Agent View, history and draft and shows `Recovering…` while dispatch is held. `stop_result` closes the request. A successful stop adds `Stopped by user` to the original timeline.
+- Codex always closes its app-server on stop, including when native interrupt acknowledges. When the app-server owned an initialized thread, the replacement resumes that exact thread without creating a new one. If a direct setting write lost its confirmation, recovery reads the resumed thread's effective setting before releasing the queue and does not resubmit the write. Missing confirmation data or a failed resume leaves work held. The same View presents the failure and a **Reconnect** action that retries recovery. Providers that retain a usable session skip the recovery phase.
 
 ## queue (send-queue snapshot)
 

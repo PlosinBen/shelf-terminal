@@ -1,3 +1,4 @@
+import { STOP_RECOVERY } from '@shared/agent-stop-recovery';
 import { SKILL_INVOCATION as SI, validSkillInvocation, type SkillInvocation } from '@shared/skill-invocation';
 import { createSkillInvocationClient } from './skill-invocation-client';
 import { recoveryFromError } from '@shared/agent-init-recovery';
@@ -475,11 +476,18 @@ async function handleSend(msg: IncomingMessage, bindWorkInterrupt: NonNullable<Q
   void backend.refreshAccountStatus?.(cache, accountSend, input.appId);
 }
 
-async function handleStop() {
+async function handleStop(requestId?: string) {
   skillValidation.close();
   const backend = activeBackend;
   if (!backend) throw new Error('stop failed: no active backend');
-  await sendQueue.stop(() => backend.stop());
+  await sendQueue.stop(() => backend.stop(), backend.stoppedSessionNeedsRecovery && backend.recoverStoppedSession ? {
+    needed: () => backend.stoppedSessionNeedsRecovery!(),
+    run: async (controlSettled) => {
+      if (requestId) send({ type: STOP_RECOVERY.PROGRESS, requestId });
+      await controlSettled;
+      await backend.recoverStoppedSession!();
+    },
+  } : undefined);
 }
 
 // ── Idle-shutdown watchdog (ssh only) ────────────────────────────────────────
@@ -592,7 +600,7 @@ rl.on('line', (line) => {
       // Stop cancels waiting messages and unstarted controls, then holds
       // dispatch until provider interruption/teardown completes.
       if (typeof msg.requestId === 'string') {
-        void handleStop().then(
+        void handleStop(msg.requestId).then(
           () => send({ type: 'stop_result', requestId: msg.requestId!, ok: true }),
           (err) => {
             const error = (err as Error)?.message ?? String(err);
