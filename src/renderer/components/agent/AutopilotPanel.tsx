@@ -39,10 +39,7 @@ function WorkerRow({ entry, busy, reportsOnly = false }: { entry: DelegationSnap
         <span aria-hidden="true" className="autopilot-chevron">›</span>
         {title}
         {count && <span className="autopilot-report-count">{count}</span>}
-      </button> : <div className="autopilot-worker-line">
-        <span className="autopilot-chevron" aria-hidden="true" />
-        {title}
-      </div>}
+      </button> : <div className="autopilot-worker-line">{title}</div>}
       <div className="autopilot-worker-meta">
         <span className="autopilot-worker-agent">{agent}{model && ' (' + model + ')'}</span>
         {canControl && status !== 'Unknown' && <button type="button" className="autopilot-intervention" disabled={waiting || busy}

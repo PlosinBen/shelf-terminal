@@ -335,7 +335,7 @@ Composer 和問詢同屬 Agent View。若鍵盤 capture 的範圍是整個 View�
 
 底部的問詢、Plan、背景工作與委派面板共用可捲動區域，最多佔 Agent View 高度的一半。訊息列表保留最小高度，composer 位於面板區域之外。Plan 維持在訊息區下方，沿用原有的顯示條件與面板內捲動。
 
-Autopilot 使用 app 共用右側欄。底列入口位於 PM 與 Notes 之間。每個 parent 以「專案 / Agent View」為標題，列間以細線分隔，worker 在所屬 parent 下縮排。標頭顯示 worker 總數，各 parent 列顯示各自的操作、授權摘要與狀態。Worker 摘要上排由左至右排列展開箭頭、分支及純文字報告數量。有報告、進度或錯誤時，整個上排是原生按鈕，支援 Enter、Space 及 `aria-expanded`。展開後箭頭朝下。沒有報告時省略數量。沒有細節時，上排是靜態文字，保留等寬箭頭位置以對齊分支名稱。下排顯示 provider、模型與狀態；worker 狀態為 Unknown 時隱藏 Intervene。停止委派置於摘要右側，展開報告時維持在摘要兩排的垂直中心。切換專案或分頁時依 parent View 身分保留 worker 清單及報告的展開狀態。面板獨立捲動，窄欄允許長標題、分支、模型與授權摘要換行。權限與回報提示以視窗為定位範圍，避免被捲動區裁切。
+Autopilot 使用 app 共用右側欄。底列入口位於 PM 與 Notes 之間。每個 parent 以「專案 / Agent View」為標題，列間以細線分隔，worker 在所屬 parent 下縮排。標頭顯示 worker 總數，各 parent 列顯示各自的操作、授權摘要與狀態。Worker 摘要上排由左至右排列展開箭頭、分支及純文字報告數量。有報告、進度或錯誤時，整個上排是原生按鈕，支援 Enter、Space 及 `aria-expanded`。展開後箭頭朝下。沒有報告時省略數量。沒有細節時，上排只顯示分支文字。分支及下排的 provider／模型貼近樹狀引線並共用左緣，展開箭頭位於引線末端與文字之間。下排顯示 provider、模型與狀態；worker 狀態為 Unknown 時隱藏 Intervene。停止委派置於摘要右側，展開報告時維持在摘要兩排的垂直中心。切換專案或分頁時依 parent View 身分保留 worker 清單及報告的展開狀態。面板獨立捲動，窄欄允許長標題、分支、模型與授權摘要換行。權限與回報提示以視窗為定位範圍，避免被捲動區裁切。
 
 主程序首次成功保存某個 parent View 的 worker 綁定後，只有當該 View 是前景分頁且共用右側欄皆未開啟時，renderer 才自動開啟 Autopilot 並保留現有焦點。背景或其他側欄使用中時，底列入口顯示提示點，直到開啟側欄。重啟後的初始快照及接續只刷新清單。
 

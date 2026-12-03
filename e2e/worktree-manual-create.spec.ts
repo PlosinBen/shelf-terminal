@@ -1922,6 +1922,26 @@ test.describe('user-initiated worktree create', () => {
     await expect(cards).toHaveCount(2);
     const a = cards.filter({ hasText: 'pilot-a' });
     const b = cards.filter({ hasText: 'pilot-b' });
+    async function expectWorkerIndent(card: Locator, hasReport: boolean) {
+      const title = card.locator('.autopilot-worker-title');
+      const agent = card.locator('.autopilot-worker-agent');
+      const chevron = card.locator('.autopilot-worker-line .autopilot-chevron');
+      const guideRight = await card.evaluate(row => {
+        const elbow = getComputedStyle(row, '::after');
+        return row.getBoundingClientRect().left + parseFloat(elbow.left) + parseFloat(elbow.width);
+      });
+      const branchLeft = (await title.boundingBox())!.x;
+      expect(branchLeft).toBeCloseTo((await agent.boundingBox())!.x);
+      expect(branchLeft - guideRight).toBeGreaterThan(0);
+      expect(branchLeft - guideRight).toBeLessThanOrEqual(16);
+      if (hasReport) {
+        const arrow = (await chevron.boundingBox())!;
+        expect(arrow.x).toBeGreaterThanOrEqual(guideRight);
+        expect(arrow.x + arrow.width).toBeLessThanOrEqual(branchLeft);
+      } else {
+        await expect(chevron).toHaveCount(0);
+      }
+    }
     async function expectConnectedGuides() {
       const first = await guide(cards.first());
       const last = await guide(cards.last());
@@ -1968,12 +1988,14 @@ test.describe('user-initiated worktree create', () => {
     await b.locator('.autopilot-worker-toggle').click();
     await expect(a).toContainText('Ready for review: demo.md');
     await expect(b).toContainText('Ready for review: next.md');
+    await expectWorkerIndent(a, true);
     await expectConnectedGuides();
     await page.screenshot({ path: testInfo.outputPath('wide-reports.png') });
     await resizeAutopilot(page, 300);
     await page.setViewportSize({ width: 900, height: 700 });
     const reportAction = b.getByRole('button', { name: 'Send this report' });
     await expect(reportAction).toBeInViewport();
+    await expectWorkerIndent(b, true);
     expect(await a.locator('.autopilot-worker-title').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath('narrow-reports.png') });
@@ -1988,6 +2010,7 @@ test.describe('user-initiated worktree create', () => {
     await expect(b.getByRole('button', { name: 'Send this report' })).toHaveCount(0);
     await expect(b.locator('.autopilot-worker-toggle')).toHaveCount(0);
     await expect(b.locator('.autopilot-worker-detail, .autopilot-report-count')).toHaveCount(0);
+    await expectWorkerIndent(b, false);
     expect((await b.locator('.autopilot-worker-title').boundingBox())!.x).toBeCloseTo(branchBefore.x);
     await expect(a).toContainText('Ready for review: demo.md');
     await page.getByRole('button', { name: 'Resume reports' }).click();
