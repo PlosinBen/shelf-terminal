@@ -603,43 +603,50 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
       )}
       <div className="agent-input-row">
         <span className="agent-prompt">&#10095;</span>
-        <textarea
-          ref={inputRef}
-          className="agent-textarea"
-          value={input}
-          onChange={handleInputChange}
-          onKeyDown={handleKeyDown}
-          onSelect={e => mention.trackCaret(e.currentTarget)}
-          onKeyUp={e => mention.trackCaret(e.currentTarget)}
-          onFocus={e => {
-            mention.setFocused(true);
-            mention.trackCaret(e.currentTarget);
-          }}
-          onBlur={() => {
-            composing.current = false;
-            mention.setComposing(false);
-            mention.setFocused(false);
-          }}
-          onCompositionStart={() => {
-            composing.current = true;
-            mention.setComposing(true);
-          }}
-          onCompositionEnd={e => {
-            composing.current = false;
-            mention.setComposing(false);
-            mention.updateDraft(e.currentTarget);
-          }}
-          disabled={!initReady && !tab?.recoveringConnection}
-          readOnly={delegationLocked}
-          placeholder={
-            delegationLocked ? 'Delegation active — use Intervene to send a message' : initReady || tab?.recoveringConnection
-              ? 'Ask something...'
-              : initStatus === 'failed'
-                ? 'Agent unavailable — retry to reconnect'
-                : 'Starting agent…'
-          }
-          rows={1}
-        />
+        <div className="agent-draft">
+          <textarea
+            ref={inputRef}
+            className="agent-textarea"
+            value={input}
+            onChange={handleInputChange}
+            onKeyDown={handleKeyDown}
+            onSelect={e => mention.trackCaret(e.currentTarget)}
+            onKeyUp={e => mention.trackCaret(e.currentTarget)}
+            onFocus={e => {
+              mention.setFocused(true);
+              mention.trackCaret(e.currentTarget);
+            }}
+            onBlur={() => {
+              composing.current = false;
+              mention.setComposing(false);
+              mention.setFocused(false);
+            }}
+            onCompositionStart={() => {
+              composing.current = true;
+              mention.setComposing(true);
+            }}
+            onCompositionEnd={e => {
+              composing.current = false;
+              mention.setComposing(false);
+              mention.updateDraft(e.currentTarget);
+            }}
+            disabled={!initReady && !tab?.recoveringConnection}
+            readOnly={delegationLocked}
+            placeholder={
+              delegationLocked ? 'Delegation active — use Intervene to send a message' : initReady || tab?.recoveringConnection
+                ? 'Ask something...'
+                : initStatus === 'failed'
+                  ? 'Agent unavailable — retry to reconnect'
+                  : 'Starting agent…'
+            }
+            rows={1}
+          />
+          {escPending && busy && (
+            <span className="agent-esc-hint" role="status">
+              Press <kbd>Esc</kbd> again to stop
+            </span>
+          )}
+        </div>
         <button
           type="button"
           className="agent-input-action"
@@ -651,7 +658,6 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
           <span className={showStopButton ? 'agent-input-stop-icon' : 'agent-input-send-icon'} aria-hidden="true" />
         </button>
       </div>
-      {escPending && busy && <span className="agent-esc-hint" role="status">Press Esc again to stop</span>}
       {preparingConnection && showPreparingNotice && (
         <div className="agent-attachment-staging" role="status">Preparing connection. Message not sent.</div>
       )}

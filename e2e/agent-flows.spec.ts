@@ -2602,6 +2602,69 @@ test.describe('agent flows via fake provider', () => {
     await expect(input).toHaveValue('');
   });
 
+  test('Escape hint floats above the draft without moving the composer or messages', async ({ shelfApp: { app, page: shell } }) => {
+    const page = await setupProject(shell);
+    await openAgentTab(page);
+    const pane = page.locator('.agent-view:visible');
+    const input = pane.locator('.agent-textarea');
+    const hint = pane.locator('.agent-esc-hint');
+    const measureLayout = () => pane.evaluate(pane => {
+      const box = (selector: string) => pane.querySelector(selector)!.getBoundingClientRect().toJSON();
+      return {
+        composer: box('.agent-input-area'),
+        draft: box('.agent-textarea'),
+        messages: box('.agent-messages'),
+        status: box('.agent-status-bar'),
+      };
+    });
+    await expect(input).toBeEnabled();
+    await input.press('Escape');
+    await expect(hint).toHaveCount(0);
+    await sendAgentPrompt(page, 'delay:20000|text:waiting for Escape');
+    await expect(pane.getByRole('button', { name: 'Stop', exact: true })).toBeEnabled();
+
+    const window = await app.browserWindow(shell);
+    for (const { width, draft, lines } of [
+      { width: 1000, draft: 'First line', lines: 1 },
+      { width: 1000, draft: 'First line\nSecond line', lines: 2 },
+      { width: 370, draft: 'One', lines: 1 },
+      { width: 370, draft: 'One\nTwo', lines: 2 },
+    ]) {
+      const actualWidth = await window.evaluate((window, width) => {
+        window.setContentSize(width, 700);
+        return window.getContentSize()[0];
+      }, width);
+      await expect.poll(() => shell.evaluate(() => innerWidth)).toBe(actualWidth);
+      await input.fill(draft);
+      await expect(input).toHaveCSS('height', `${lines * 24}px`);
+      const before = await measureLayout();
+      await input.press('Escape');
+      await expect(hint).toBeVisible();
+      const box = (await hint.boundingBox())!;
+      expect(await measureLayout()).toEqual(before);
+      expect(box.x).toBeCloseTo(before.draft.left);
+      expect(box.y + box.height).toBeLessThan(before.composer.top);
+      expect(box.x + box.width).toBeLessThanOrEqual(before.composer.right);
+      await expect(hint).toBeInViewport({ ratio: 1 });
+      await expect(hint.locator('kbd')).toHaveText('Esc');
+      await expect(input).toBeFocused();
+      expect(await hint.evaluate(hint => {
+        const { x, y, width, height } = hint.getBoundingClientRect();
+        const underneath = document.elementFromPoint(x + width / 2, y + height / 2);
+        return Boolean(underneath?.closest('.agent-messages'));
+      })).toBe(true);
+
+      if (width === 370) {
+        await input.press('ArrowLeft');
+        await expect(hint).toHaveCount(0, { timeout: 500 });
+      } else {
+        await expect(hint).toHaveCount(0);
+      }
+      expect(await measureLayout()).toEqual(before);
+      await expect(input).toHaveValue(draft);
+    }
+  });
+
   test('double-Esc is isolated to the focused Agent pane and rejects repeated keydown', async ({ shelfApp: { page: shell } }) => {
     const page = await setupProject(shell);
     await openAgentTab(page);
