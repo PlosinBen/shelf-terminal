@@ -12,7 +12,7 @@
    ```
    `git describe --tags --abbrev=0` 抓到的 last-tag 必須跟「origin 上真正最新的 release tag」一致才往下走。
 0.5. **每天第一次發版時，先跑一次 `npm audit`**（安全掃描）。頻率綁「當天第一次」而非每次發版：同一天內依賴版本不會變，後續發版可略過；有跨天再查。
-   - **high / critical**（尤其打包進 app 的 runtime 依賴）→ 先處理（升版 / `npm audit fix` / 必要時 `overrides`）再往下發，不要帶著已知漏洞出貨。
+   - **high / critical 預設擋版**。有相容修正時，採用修正並驗證受影響的流程。若無相容修正，依下方[單次發版例外](#單次發版例外)判斷。
    - 無，或只剩 low / moderate 且僅影響 build/dev 工具鏈 → 記錄後放行。
    - ⚠️ `npm audit` 只涵蓋「有登記 advisory」的漏洞。**Electron 的 Chromium-CVE 安全版通常不在其內**（CVE 掛在 Chromium tracker、發在 Electron blog，不以 npm advisory 形式掛在 `electron` 上）；要確認 Electron 是否有安全 patch，需另行看 Electron releases（同 major 的新 patch ≈ CVE backport）。
    - Electron release candidate 必須位於官方仍支援的三個 stable major 內。若現行 major 已 EOL，先比較支援中的 major；major upgrade 若提高 OS 版本下限或移除 CPU architecture，須取得使用者明確同意，再以 typecheck、完整 unit 與完整 E2E 驗證。
@@ -40,6 +40,15 @@
 4.5. **Agent 操作到確認 workflow 已觸發為止**。Tag push 成功後，僅確認對應 tag／commit 的 release workflow 已觸發，回報版本、tag 與 workflow 連結，隨即結束操作。**不等待 workflow 完成，不持續輪詢 jobs、build、assets 或 draft 狀態**，避免消耗 AI quota。若未能確認觸發，應如實回報「尚未確認」，不得宣稱已觸發。除非使用者另外要求，後續建置結果、draft review 與 publish 皆交由人工確認。
 5. **自動流程（非 agent 等待項目）**：GitHub Actions 先自動建立或重用該 tag 的唯一 **draft** release（description 保持空白），再平行 build 三平台（mac/win/linux）並上傳各自 assets；若同 tag 已有多份 release 或已 publish，workflow 會 fail-loud，不會自行選擇或覆寫
 6. **人工確認**：使用者確認建置結果，在 GitHub 上 review draft，手動 publish
+
+## 單次發版例外
+
+逐一比對同一 advisory 在已發布版與候選版的相依路徑。分別查核正式 App 執行時和 release CI 建置時，哪些輸入會到達受影響的程式碼。
+
+- 候選版新增或擴大暴露，或安裝檔完整性仍有疑慮時，維持擋版。任一路徑缺乏證據時，先補查。
+- 若無相容修正，且證據顯示上述路徑均已排除觸發條件或有有效防護，可請使用者明確核准一次例外。已發布版也受影響，可列入延後發版的代價，單憑這點不足以放行。
+- 在[上游追蹤](UPSTREAM_WATCH.md)的對應條目記下 advisory ID、相依路徑、適用的 Shelf 版本、查核證據、剩餘風險、延後交付的修正與核准結果。核准只適用於該 advisory、路徑與版本。
+- 下一版重新確認上游修正及候選版的暴露範圍。相依版本、打包流程與輸入來源相同時可引用前次證據；若仍需例外，須就新版本取得核准。
 
 ## Commit Message Format
 
