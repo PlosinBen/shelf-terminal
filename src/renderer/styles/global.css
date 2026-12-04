@@ -5200,6 +5200,7 @@ button.agent-perm-option {
 .agent-input-action {
   display: grid;
   place-items: center;
+  align-self: flex-end;
   flex: 0 0 24px;
   height: 24px;
   padding: 0;

@@ -2543,15 +2543,35 @@ test.describe('agent flows via fake provider', () => {
     const input = pane.locator('textarea.agent-textarea');
     const send = pane.getByRole('button', { name: 'Send', exact: true });
     const stop = pane.getByRole('button', { name: 'Stop', exact: true });
+    const measureComposer = () => input.evaluate(textarea => {
+      const row = textarea.closest('.agent-input-row')!;
+      const area = row.closest('.agent-input-area')!.getBoundingClientRect();
+      const action = row.querySelector('.agent-input-action')!.getBoundingClientRect();
+      const prompt = row.querySelector('.agent-prompt')!.getBoundingClientRect();
+      const input = textarea.getBoundingClientRect();
+      return {
+        actionTop: action.top - input.top,
+        actionBottom: area.bottom - action.bottom,
+        actionRight: area.right - action.right,
+        inputHeight: input.height,
+        promptTop: prompt.top - input.top,
+      };
+    });
     await expect(input).toBeEnabled();
     await expect(send).toBeDisabled();
     await input.fill('   ');
     await expect(send).toBeDisabled();
 
     await input.fill('delay:15000|text:must be interrupted');
+    const singleLineSend = await measureComposer();
+    expect(singleLineSend.actionTop).toBeCloseTo(0);
+    expect(singleLineSend.promptTop).toBeCloseTo(0);
+    expect(singleLineSend.actionBottom).toBeGreaterThan(0);
+    expect(singleLineSend.actionRight).toBeGreaterThan(0);
     await send.click();
     await expect(pane.locator('.agent-loading-text')).toContainText('Esc twice to stop');
     await expect(stop).toBeEnabled();
+    expect(await measureComposer()).toEqual(singleLineSend);
 
     await input.fill('text:queued from Enter');
     await input.press('Enter');
@@ -2562,12 +2582,19 @@ test.describe('agent flows via fake provider', () => {
     await input.press('Shift+Enter');
     await input.pressSequentially('second line');
     await expect(input).toHaveValue('text:keep this draft\nsecond line');
+    const multiLineStop = await measureComposer();
     await stop.click();
     await expect(pane.locator('.agent-msg-system', { hasText: 'Stopped by user' })).toHaveCount(1);
     await expect(pane.locator('.agent-msg-queued')).toHaveCount(0);
     await expect(input).toHaveValue('text:keep this draft\nsecond line');
 
     await expect(send).toBeEnabled();
+    const multiLineSend = await measureComposer();
+    expect(multiLineSend).toEqual(multiLineStop);
+    expect(multiLineSend.inputHeight).toBeGreaterThan(singleLineSend.inputHeight);
+    expect(multiLineSend.promptTop).toBeCloseTo(0);
+    expect(multiLineSend.actionRight).toBeCloseTo(singleLineSend.actionRight);
+    expect(multiLineSend.actionBottom).toBeCloseTo(singleLineSend.actionBottom);
     await input.press('Tab');
     await expect(send).toBeFocused();
     await page.keyboard.press('Enter');
