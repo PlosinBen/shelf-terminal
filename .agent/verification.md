@@ -35,6 +35,7 @@ Worktree reconciliation 的 Agent shell commands 案例核對 child cwd、stdout
 
 [Agent flows E2E](../e2e/agent-flows.spec.ts) 使用 fake provider，包含以下斷言。
 
+- 狀態列案例以 Tab 與 Shift+Tab 驗證巡覽略過狀態列，並驗證額度 hover、滑鼠開啟設定選單後的鍵盤操作，以及關閉後回到 composer。Clear History 案例以鍵盤取消和確認，並切換到 Terminal 驗證原 View 隱藏時不會搶回焦點。[Selection panel E2E](../e2e/selection-panel.spec.ts) 驗證切換 Agent View 時收起狀態列選單。
 - `composer Escape dismisses the status-bar model picker before arming stop` 從狀態列開啟清單，確認清單先取得焦點，再點回 composer。合成的 IME Escape 保留清單且不顯示停止提示。單次一般 Escape 關閉清單並保留原模型、草稿、composer 焦點及 running 狀態。下一次 Escape 才顯示提示，再按一次才停止。
 - Copilot 與 Codex 的 idle double-Esc 案例核對第一次 Esc 靜默、第二次停止晚到的 provider 工作，以及 timeline 不新增中止訊息。[Codex provider flow](../e2e/codex-provider-flow.spec.ts) 以 fake provider 核對 idle 和 busy 的自動恢復、滑鼠及 Enter 嘗試送出時的草稿保留和提示，以及恢復失敗後在同一 View 手動 Reconnect。
 - `Agent decision focus isolates …` 分別涵蓋權限與結構化問詢。可見 split Terminal 和 Agent 隱藏時的前景 Terminal 各自收到 Enter，問詢仍待處理。同一 Agent 的 composer 可用 Enter 排隊草稿，焦點移入問詢後才可提交答案。面板上的合成 IME 按鍵不改選項或提交。
@@ -60,7 +61,7 @@ Worktree reconciliation 的 Agent shell commands 案例核對 child cwd、stdout
 
 `npm run test:e2e -- e2e/antigravity-provider.spec.ts` 的手動 View 案例透過 Electron 與 ACP SDK fixture 驗證 Antigravity `/clear` 選單、與前後訊息的排隊順序、歷史和偏好保留、建立失敗提示，以及後續 prompt 使用新的 session ID。Provider unit tests 另涵蓋偏好確認失敗與舊 restore ID 隔離。同一 spec 用 Antigravity ACP fixture 驗證自動建立 provider 省略、明確同 provider、Codex 跨 provider 三條路徑。案例核對登入前無首任務、fixture 確認 Auto mode 後在 child checkout 寫檔並執行檢查、原 parent 收到一次回報。真實 CLI 和 personal Google 帳號的寫檔、shell 及 Shelf MCP 回報需獨立驗收。
 
-帳號額度由四個 provider 的 unit tests 核對百分比方向、0／100%、缺值和警示。Codex app-server fixture 驗證稀疏通知觸發完整讀取及舊快取的處理，dispatcher unit 驗證跨 View 保留提示內容。Electron E2E 透過 `e2e/agent-flows.spec.ts` 的 fake Copilot 驗證使用量提示的 hover 與鍵盤焦點，`e2e/antigravity-provider.spec.ts` 驗證 Gemini 剩餘比例提示與跨 View 更新。這些案例使用 fixture 帳號資料。
+帳號額度由四個 provider 的 unit tests 核對百分比方向、0／100%、缺值和警示。Codex app-server fixture 驗證稀疏通知觸發完整讀取及舊快取的處理，dispatcher unit 驗證跨 View 保留提示內容。Electron E2E 透過 `e2e/agent-flows.spec.ts` 的 fake Copilot 驗證使用量提示的 hover 與可存取描述，`e2e/antigravity-provider.spec.ts` 驗證 Gemini 剩餘比例提示與跨 View 更新。這些案例使用 fixture 帳號資料。
 
 同一 spec 透過 ACP fixture 呼叫本機 stdio MCP，核對兩個 Project 各自取得其變數值，並在各自的 session 呼叫內建 Shelf MCP。此案例將 Electron 的 HOME、TMPDIR 與 MCP 投影放在該次測試的 userData，關閉 Electron 後一併清理。Provider unit tests 核對 new／resume／load／`/clear` 的自訂 MCP payload，以及無效條目、保留名稱及 HTTP capability 過濾。
 

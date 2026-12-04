@@ -1,4 +1,4 @@
-import { useCallback, useId, useLayoutEffect, useRef } from 'react';
+import { useCallback, useId, useLayoutEffect, useRef, type MouseEvent } from 'react';
 import { CONFIG_CONTROL as CC, isConfigControlPending } from '@shared/agent-config-control';
 import { emitAgent } from '../../events';
 import type { AgentProvider } from '@shared/types';
@@ -14,6 +14,15 @@ interface Props {
   tabId: string;
   provider: AgentProvider;
   visible: boolean;
+  focusComposer: () => void;
+}
+
+// Keep pointer activation from moving focus to a status-bar button (keybindings-shell#14).
+function preserveFocusOnStatusClick(event: MouseEvent) {
+  if (event.button === 0 && event.target instanceof Element &&
+      event.target.closest('button') && !event.target.closest('dialog')) {
+    event.preventDefault();
+  }
 }
 
 function QuotaStatusSegment({ segment }: { segment: StatusSegment }) {
@@ -23,7 +32,6 @@ function QuotaStatusSegment({ segment }: { segment: StatusSegment }) {
     <span
       className="agent-status-seg"
       data-severity={severity}
-      tabIndex={quotaDescription ? 0 : undefined}
       aria-describedby={quotaDescription ? descriptionId : undefined}
     >
       <span>{text}</span>
@@ -44,7 +52,7 @@ function QuotaStatusSegment({ segment }: { segment: StatusSegment }) {
  * misclick harmless (Esc closes it) and the selection explicit. Options come
  * from `capabilities`; status-bar selections use independent session control.
  */
-export function StatusBar({ tabId, provider, visible }: Props) {
+export function StatusBar({ tabId, provider, visible, focusComposer }: Props) {
   const barRef = useRef<HTMLDivElement>(null);
   const tab = useAgentTab(tabId);
   const control = tab?.configControl;
@@ -118,7 +126,7 @@ export function StatusBar({ tabId, provider, visible }: Props) {
 
   return (
     <>
-    <div className="agent-status-bar" ref={barRef}>
+    <div className="agent-status-bar" ref={barRef} onMouseDown={preserveFocusOnStatusClick}>
       <div className="agent-status-fields">
         <span className="agent-status-state">
           <span className={'agent-status-dot ' + (isExecutionActive ? 'running' : 'idle')}>{'●'}</span>
@@ -128,6 +136,7 @@ export function StatusBar({ tabId, provider, visible }: Props) {
         {capabilities && (statusModel || noSelectableModels) ? (
           <button
             type="button"
+            tabIndex={-1}
             className="agent-status-seg agent-status-interactive"
             onClick={handleOpenModelPicker}
             aria-disabled={controlsDisabled || noSelectableModels}
@@ -146,6 +155,7 @@ export function StatusBar({ tabId, provider, visible }: Props) {
             <button
               key={control.key}
               type="button"
+              tabIndex={-1}
               className="agent-status-seg agent-status-interactive"
               data-severity={current?.severity ?? 'normal'}
               data-config-key={control.key}
@@ -162,6 +172,7 @@ export function StatusBar({ tabId, provider, visible }: Props) {
         {capabilities && capabilities.effortLevels.length > 0 && (
           <button
             type="button"
+            tabIndex={-1}
             className="agent-status-seg agent-status-interactive"
             data-severity={currentEffortOption?.severity ?? 'normal'}
             onClick={handleOpenEffortPicker}
@@ -185,7 +196,7 @@ export function StatusBar({ tabId, provider, visible }: Props) {
           <AgentMemory rollup={processMemorySummary?.tabs[tabId]} />
         )}
       </div>
-      <ClearHistoryButton tabId={tabId} tab={tab} visible={visible} />
+      <ClearHistoryButton tabId={tabId} tab={tab} visible={visible} focusComposer={focusComposer} />
     </div>
     {control && control.state !== CC.STATE.CONFIRMED && <div className="agent-config-feedback" role="status" data-state={control.state}>
       {control.state === CC.STATE.DEFERRED ? `Waiting for a safe boundary: ${control.key} → ${control.value}`

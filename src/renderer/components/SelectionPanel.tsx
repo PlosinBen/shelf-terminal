@@ -28,7 +28,7 @@ export interface SelectionOption {
 
 export interface SelectionPanelProps {
   scopeToPanel?: boolean;
-  /** Focus a panel opened explicitly by the user and return focus when it closes. */
+  /** Focus a panel opened explicitly by the user. The owner handles focus on close. */
   autoFocus?: boolean;
   title: React.ReactNode;
   /** Optional description block shown between title and options (e.g. tool input JSON for permission). */
@@ -93,13 +93,7 @@ export function SelectionPanel({
   useLayoutEffect(() => {
     const panel = panelRef.current;
     if (!scopeToPanel || !autoFocus || !panel) return;
-    const previous = document.activeElement;
     panel.focus();
-    return () => {
-      if (panel.contains(document.activeElement) && previous instanceof HTMLElement && previous.isConnected) {
-        previous.focus();
-      }
-    };
   }, [autoFocus, scopeToPanel]);
 
   useEffect(() => {

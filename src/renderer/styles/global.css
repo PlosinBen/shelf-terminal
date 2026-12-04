@@ -3746,8 +3746,7 @@ button {
   color: var(--text);
 }
 
-.agent-status-seg:hover > .agent-quota-tooltip,
-.agent-status-seg:focus-visible > .agent-quota-tooltip {
+.agent-status-seg:hover > .agent-quota-tooltip {
   visibility: visible;
 }
 

@@ -121,6 +121,7 @@ interface Props {
    *  AgentView passes its rootRef so paste anywhere in the agent area
    *  is captured. */
   rootRef: React.RefObject<HTMLDivElement | null>;
+  inputRef: React.RefObject<HTMLTextAreaElement | null>;
 }
 
 /**
@@ -139,7 +140,7 @@ interface Props {
  * (/model) opens the renderer-local picker via setLocalPicker (DecisionPanel
  * renders it and emits the config-edit execution on select).
  */
-export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef }: Props) {
+export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef, inputRef }: Props) {
   const delegationLocked = isDelegationLocked(tabId, useDelegations().entries);
   const tab = useAgentTab(tabId);
   const hidden = !!tab?.authRequired;
@@ -180,7 +181,6 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
   const armedEscape = useRef<KeyboardEvent | null>(null);
   const escTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const inputRef = useRef<HTMLTextAreaElement>(null);
   const composing = useRef(false);
   const mention = useFileMentions(tabId, input, visible && initReady && !hidden && !connectionBlocked && !delegationLocked && !shellDraft, inputRef, setInput);
 
@@ -200,7 +200,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
     if (!visible || hidden) return;
     const id = requestAnimationFrame(() => inputRef.current?.focus());
     return () => cancelAnimationFrame(id);
-  }, [visible, hidden]);
+  }, [visible, hidden, inputRef]);
 
   // Attachment paste / drop. Hosted on the AgentView root so paste
   // anywhere in the chat area is captured (not just inside the
@@ -258,7 +258,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
     }
     setChatStage(null);
     requestAnimationFrame(() => inputRef.current?.focus());
-  }, [visible, hidden, chatStage, projectId, connection, cwd]);
+  }, [visible, hidden, chatStage, projectId, connection, cwd, inputRef]);
 
   useEffect(() => () => {
     if (escTimerRef.current) clearTimeout(escTimerRef.current);
@@ -279,7 +279,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
       el.style.height = 'auto';
       el.style.height = Math.min(el.scrollHeight, 200) + 'px';
     }
-  }, [input]);
+  }, [input, inputRef]);
 
   const slashFilter = showSlashMenu ? input.slice(1).toLowerCase() : '';
   const filteredCommands = useSlashCommands(capabilities, slashFilter, tab?.skillCommandMenu?.entries);
@@ -490,7 +490,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
       window.removeEventListener('compositionstart', clearEscPending, true);
       window.removeEventListener('blur', clearEscPending);
     };
-  }, [tabId, visible, hidden, rootRef, showSlashMenu, filteredCommands.length, stopEligible, clearEscPending, handleStop]);
+  }, [tabId, visible, hidden, rootRef, inputRef, showSlashMenu, filteredCommands.length, stopEligible, clearEscPending, handleStop]);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const val = e.target.value;

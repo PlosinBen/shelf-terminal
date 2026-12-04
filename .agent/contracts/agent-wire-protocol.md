@@ -169,7 +169,7 @@ Execution busy-state and usage updates reach `IPC.AGENT_STATUS`. `state:'idle'` 
 | `rateLimits` | `StatusSegment[]?` | Account rate limits. An empty array clears the value. |
 | `credits` | `StatusSegment \| null?` | Account credits, including Copilot premium requests. `null` clears the value. |
 
-Account segments may carry `quotaDescription?: string`. The renderer shows this description on hover and keyboard focus. Provider adapters format the compact text and severity before sending it. Remaining quota of 20% or less is critical. Above 20% through 50% is warning. Explicit provider warnings and restrictions can raise the severity. Shared snapshot replay preserves those fields as sent.
+Account segments may carry `quotaDescription?: string`. The renderer exposes this description to assistive technology and shows it on hover. Provider adapters format the compact text and severity before sending it. Remaining quota of 20% or less is critical. Above 20% through 50% is warning. Explicit provider warnings and restrictions can raise the severity. Shared snapshot replay preserves those fields as sent.
 
 Omitted account fields retain their previous values. The dispatcher stamps `send` and `get_capabilities` with `accountGeneration` for the provider registered by `open_session`. The exec attaches that generation to quota status and account cache requests. `accountQuotaAt` preserves the original timestamp of cached results. An exec emits `accountChanged:true` with explicit clears after a successful account change. The dispatcher consumes these internal fields and sends quota-only `status` frames to matching sessions.
 

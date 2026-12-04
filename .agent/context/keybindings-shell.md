@@ -156,3 +156,11 @@ Project Edit 的 Escape 先關閉內層色盤，表單草稿可繼續編輯。Wo
 Settings、Project Edit 與委派選擇器的 Tab 會在對話框內循環。委派選擇器初始聚焦 Cancel，Escape 送出取消，回到原焦點。Settings 以方向鍵與 Home／End 切換分頁，Tab 前往目前分頁的內容。
 
 Sidebar 專案列與 TabBar 分頁可用 Shift+F10 或 Context Menu 鍵開啟操作。TabBar 的 New tab 按鈕可用 Enter 或 Space 開啟。以鍵盤開啟時，選單聚焦第一個可用操作，方向鍵與 Home／End 移動焦點，Escape 回到入口。滑鼠開啟的選單沿用既有焦點行為。
+
+## keybindings-shell#14 — 桌面資訊列與工具列的鍵盤入口 · [Decision]
+
+**Decision**　資訊列與工具列的資訊和操作略過 Tab／Shift+Tab。保留原生按鈕語意及滑鼠操作，並由對應的快捷鍵或命令提供需要的鍵盤入口。Agent status bar 是第一個採用此規則的區域。它的額度說明保留 hover 與可存取描述。
+
+**Reason**　Tab 巡覽沿著主要工作區移動。選單或確認對話框開啟後接管自己的鍵盤操作。Agent 狀態列的選單與確認視窗關閉時，焦點回到仍可見的同一 Agent View composer。View 隱藏時關閉這些介面，由新 View 管理焦點。
+
+**Do not change casually because**　只調整相關控制項的 Tab 順序與滑鼠聚焦行為，保留其他鍵盤焦點提示。盤點對等命令時要核對執行路徑。Agent 的 `/model`、`/effort` 和 `/permission` 選單會送出 provider slash 並依 FIFO 排隊。狀態列選單使用獨立 session control。Clear History 清除 Shelf 本機顯示與儲存的歷史，provider `/clear` 處理 provider 對話。

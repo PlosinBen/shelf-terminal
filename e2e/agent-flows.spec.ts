@@ -885,25 +885,27 @@ test.describe('agent flows via fake provider', () => {
         ['Allow all: Off', 'Select Allow all'],
         ['effort: medium', 'Select effort'],
       ];
+      const composer = page.locator('.agent-textarea:visible');
       for (const [name, heading] of controls) {
         const button = bar.getByRole('button', { name, exact: true });
         await expect(button).toBeEnabled();
-        await button.focus();
-        await page.keyboard.press('Tab');
-        await page.keyboard.press('Shift+Tab');
-        await expect(button).toBeFocused();
-        await page.keyboard.press('Enter');
+        await composer.focus();
+        await button.click();
+        await expect(button).not.toBeFocused();
         await expect(pickerHeading).toHaveText(heading);
-        await expect(page.getByRole('group', { name: heading }).getByRole('button').first()).toBeVisible();
+        const picker = page.getByRole('group', { name: heading });
+        await expect(picker).toBeFocused();
+        await expect(picker.getByRole('button').first()).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(pickerHeading).toHaveCount(0);
-        await expect(button).toBeFocused();
+        await expect(composer).toBeFocused();
       }
       await clear.click();
       const clearDialog = page.getByRole('dialog', { name: 'Clear history?' });
       await expect(clearDialog).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(clearDialog).toBeHidden();
+      await expect(composer).toBeFocused();
     });
   });
 
@@ -1890,13 +1892,17 @@ test.describe('agent flows via fake provider', () => {
       await expect(tooltip).toHaveText('Used / limit (percent used)');
       await page.locator('.agent-textarea:visible').hover();
       await expect(tooltip).toBeHidden();
-      await credit.focus();
       await expect(credit).toHaveAccessibleDescription('Used / limit (percent used)');
+      const send = page.locator('.agent-view:visible').getByRole('button', { name: 'Send', exact: true });
+      await page.locator('.agent-textarea:visible').fill('draft');
+      await send.focus();
       await page.keyboard.press('Tab');
-      await expect(credit).not.toBeFocused();
+      await expect(statusBar.locator(':focus')).toHaveCount(0);
       await page.keyboard.press('Shift+Tab');
-      await expect(credit).toBeFocused();
-      await expect(tooltip).toBeVisible();
+      await expect(send).toBeFocused();
+      expect(await statusBar.locator('button, [tabindex]').evaluateAll(elements =>
+        elements.filter(element => (element as HTMLElement).tabIndex >= 0 && !element.closest('dialog')).length,
+      )).toBe(0);
     });
 
     // Regression: copilot ACP boundary-split makes one reply per tool boundary,
@@ -2056,14 +2062,28 @@ test.describe('agent flows via fake provider', () => {
     await clear.click();
     await expect(dialog).toContainText('Provider conversation context and your draft will be kept.');
     await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
-    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await page.keyboard.press('Enter');
     await expect(dialog).toBeHidden();
+    await expect(input).toBeFocused();
     await expect(messages).toContainText('before clear');
     await expect(input).toHaveValue('keep this draft');
 
     await clear.click();
-    await dialog.getByRole('button', { name: 'Clear history', exact: true }).click();
+    await expect(dialog).toBeVisible();
+    const tabs = page.locator('.tab-bar .tab');
+    await page.keyboard.press('ControlOrMeta+1');
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('.xterm-helper-textarea:visible')).toBeFocused();
+    await tabs.last().click();
+    await expect(input).toBeFocused();
+    await expect(messages).toContainText('before clear');
+
+    await clear.click();
+    await page.keyboard.press('Tab');
+    await expect(dialog.getByRole('button', { name: 'Clear history', exact: true })).toBeFocused();
+    await page.keyboard.press('Enter');
     await expect(messages.locator('.agent-msg')).toHaveCount(0);
+    await expect(input).toBeFocused();
     await expect(messages.locator('.agent-empty')).toHaveText('Send a message to start');
     await expect(input).toHaveValue('keep this draft');
     await expect(clear).toBeDisabled();

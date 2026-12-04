@@ -14,6 +14,7 @@ it('renders status fields in their own wrapping group beside Clear History', () 
     tabId: 'status-bar-test',
     provider: CLAUDE_PROVIDER,
     visible: true,
+    focusComposer: () => {},
   }));
 
   expect(html).toMatch(

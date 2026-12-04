@@ -20,10 +20,11 @@ function confirmationReason(tabId: string, tab: AgentTabState | undefined, snaps
   );
 }
 
-export function ClearHistoryButton({ tabId, tab, visible }: {
+export function ClearHistoryButton({ tabId, tab, visible, focusComposer }: {
   tabId: string;
   tab: AgentTabState | undefined;
   visible: boolean;
+  focusComposer: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [snapshot, setSnapshot] = useState<HistorySnapshot | null>(null);
@@ -59,6 +60,7 @@ export function ClearHistoryButton({ tabId, tab, visible }: {
       <button
         className="agent-reset-btn"
         type="button"
+        tabIndex={-1}
         aria-haspopup="dialog"
         aria-description={blocked}
         disabled={!!blocked}
@@ -66,7 +68,11 @@ export function ClearHistoryButton({ tabId, tab, visible }: {
       >Clear History</button>
     </span>
     <dialog className="worktree-dialog agent-clear-history-dialog" ref={dialog}
-      aria-labelledby={label} aria-describedby={description} onClose={() => setSnapshot(null)}>
+      aria-labelledby={label} aria-describedby={description} onClose={() => {
+        if (dialog.current?.open) return;
+        setSnapshot(null);
+        focusComposer();
+      }}>
       <div className="settings-header"><span id={label}>Clear history?</span></div>
       <div className="remove-confirm-body" id={description}>
         <div>This clears the messages and background task cards shown in this Agent View, including message history saved locally in Shelf.</div>

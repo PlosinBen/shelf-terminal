@@ -69,6 +69,10 @@ export function AgentView({ tabId, sessionId, cwd, connection, provider, project
   // attaches to it so paste anywhere inside the agent area is
   // captured, not just inside the textarea.
   const rootRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const focusComposer = useCallback(() => {
+    if (visible && !authRequired) inputRef.current?.focus();
+  }, [visible, authRequired]);
 
   // Per-tab lifecycle. initTab is idempotent + keyed on tabId; the
   // dependency list intentionally only includes tabId because cwd /
@@ -128,7 +132,7 @@ export function AgentView({ tabId, sessionId, cwd, connection, provider, project
       {!authRequired && <MessageList tabId={tabId} visible={visible} />}
       <div className="agent-bottom-panels">
         {!authRequired && <>
-          <DecisionPanel tabId={tabId} />
+          <DecisionPanel tabId={tabId} visible={visible} focusComposer={focusComposer} />
           <PlanPanel tabId={tabId} />
           <BackgroundTasksPanel tabId={tabId} />
         </>}
@@ -143,8 +147,9 @@ export function AgentView({ tabId, sessionId, cwd, connection, provider, project
         connection={connection}
         visible={visible}
         rootRef={rootRef}
+        inputRef={inputRef}
       />
-      {!authRequired && <StatusBar tabId={tabId} provider={provider} visible={visible} />}
+      {!authRequired && <StatusBar tabId={tabId} provider={provider} visible={visible} focusComposer={focusComposer} />}
     </div>
   );
 }

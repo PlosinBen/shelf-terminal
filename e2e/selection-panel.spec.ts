@@ -62,8 +62,23 @@ test('DecisionPanel shows effort descriptions and resets the cursor when changin
   await expect.soft(effortPanel.locator(selected)).toContainText('medium');
   await page.keyboard.press('Escape');
   await expect(effortPanel).toBeHidden();
+  await expect(page.locator('.agent-textarea:visible')).toBeFocused();
   await expect(effort).toContainText('medium');
   await expect(model).toHaveText('fake-model');
+
+  const tabs = page.locator('.tab-bar .tab');
+  const originalTab = tabs.nth(await tabs.count() - 1);
+  await openAgentTab(page);
+  const composer = page.locator('.agent-textarea:visible');
+  await expect(composer).toBeEnabled();
+  await originalTab.click();
+  await model.click();
+  await expect(modelPanel).toBeFocused();
+  await tabs.last().click();
+  await expect(composer).toBeFocused();
+  await originalTab.click();
+  await expect(modelPanel).toHaveCount(0);
+  await expect(composer).toBeFocused();
 });
 
 for (const { name, requestChannel, resolveChannel, defaultLabel, defaultDecision } of [

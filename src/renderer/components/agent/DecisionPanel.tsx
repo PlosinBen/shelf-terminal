@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { isAgentSendBlockedByConnection } from '../../agent-connection-recovery';
 import { CONFIG_CONTROL as CC } from '@shared/agent-config-control';
 import { createAgentInputMessage, AGENT_INPUT_SOURCE } from '@shared/agent-input';
@@ -16,6 +16,8 @@ import { permissionControlViews } from './permission-control-view';
 
 interface Props {
   tabId: string;
+  visible: boolean;
+  focusComposer: () => void;
 }
 
 /**
@@ -33,7 +35,7 @@ interface Props {
  * by canUseTool which SDK serializes), so the priority gate is a
  * defence-in-depth detail rather than a likely scenario.
  */
-export function DecisionPanel({ tabId }: Props) {
+export function DecisionPanel({ tabId, visible, focusComposer }: Props) {
   const tab = useAgentTab(tabId);
   const pendingPermission = tab?.pendingPermission ?? null;
   const pendingPicker = tab?.pendingPicker ?? null;
@@ -43,6 +45,10 @@ export function DecisionPanel({ tabId }: Props) {
   const currentEffort = capabilities?.confirmedPrefs !== undefined
     ? capabilities.currentEffort : tab?.actualEffort ?? 'medium';
   const permissionMode = tab?.actualPermissionMode ?? 'default';
+
+  useEffect(() => {
+    if (!visible && localPicker?.origin === CC.ORIGIN.STATUS_BAR) setLocalPickerStore(tabId, null);
+  }, [tabId, visible, localPicker]);
 
   if (pendingPermission) {
     const options = [
@@ -101,7 +107,7 @@ export function DecisionPanel({ tabId }: Props) {
     );
   }
 
-  if (localPicker) {
+  if (localPicker && visible) {
     // Renderer-local picker for config edits (/model, future /effort,
     // /permissionMode). Options + current value derived from
     // capabilities at render time — closing & reopening always
@@ -127,6 +133,10 @@ export function DecisionPanel({ tabId }: Props) {
       : key === 'effort'
         ? 'Select effort'
         : `Select ${permissionControl?.label ?? 'permission mode'}`;
+    const close = () => {
+      setLocalPickerStore(tabId, null);
+      focusComposer();
+    };
     return (
       <SelectionPanel
         scopeToPanel
@@ -148,9 +158,9 @@ export function DecisionPanel({ tabId }: Props) {
             enqueuePendingSend(tabId, built.message.msgId, content, undefined, undefined, built.message);
             emitAgent('agent:send', { tabId, inputMessage: built.message });
           }
-          setLocalPickerStore(tabId, null);
+          close();
         }}
-        onCancel={() => setLocalPickerStore(tabId, null)}
+        onCancel={close}
       />
     );
   }
