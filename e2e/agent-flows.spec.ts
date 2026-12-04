@@ -2368,6 +2368,8 @@ test.describe('agent flows via fake provider', () => {
       // An editable composer may still be waiting on the connection.
       await expect(page.locator('.agent-view:visible').getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
       await ta.press('Enter');
+      await expect(ta).toHaveValue('/model');
+      await ta.press('Enter');
       await expect(page.locator('.agent-permission:visible')).toContainText('fake-model-after-auth');
     });
   });
@@ -2386,6 +2388,8 @@ test.describe('agent flows via fake provider', () => {
     const ta = page.locator('.agent-textarea:visible');
     await expect(ta).toBeEnabled();
     await ta.fill('/model');
+    await ta.press('Enter');
+    await expect(ta).toHaveValue('/model');
     await ta.press('Enter');
     await expect(page.locator('.agent-permission:visible')).toContainText('fake-model-after-auth');
   });
@@ -3144,11 +3148,80 @@ test.describe('agent flows via fake provider', () => {
   });
 });
 
+test('exact native slash completion waits for a fresh Enter to send', async ({ shelfApp: { app, page: shell } }) => {
+  const page = await setupProject(shell);
+  await openAgentTab(page);
+  const input = page.locator('.agent-textarea:visible');
+  const menu = page.locator('.agent-slash-menu:visible');
+  const selected = menu.locator('.agent-slash-item-selected .agent-slash-name');
+  await app.evaluate(({ ipcMain }, channel) => {
+    const original = Reflect.get(ipcMain, '_invokeHandlers').get(channel);
+    const sends: string[] = [];
+    Object.assign(globalThis, { composerSends: sends });
+    ipcMain.removeHandler(channel);
+    ipcMain.handle(channel, (event, payload) => {
+      sends.push(payload.inputMessage.content);
+      return original(event, payload);
+    });
+  }, IPC.AGENT_SEND);
+  const sends = () => app.evaluate(() => Reflect.get(globalThis, 'composerSends'));
+
+  await input.fill('/review');
+  await expect(menu.locator('.agent-slash-name')).toHaveText(['/review-pr', '/review']);
+  await expect(selected).toHaveText('/review');
+  await input.press('ArrowUp');
+  await expect(selected).toHaveText('/review-pr');
+  await input.press('Tab');
+  await expect(input).toHaveValue('/review-pr ');
+  await expect(input).toBeFocused();
+  await expect(menu).toBeHidden();
+  expect(await sends()).toEqual([]);
+  await input.pressSequentially('123');
+  await input.press('Enter');
+  await expect.poll(sends).toEqual(['/review-pr 123']);
+
+  await input.fill('/review');
+  await input.evaluate(element => {
+    element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true }));
+  });
+  await expect(selected).toHaveText('/review');
+  await input.press('Shift+Enter');
+  await expect(input).toHaveValue('/review\n');
+  await expect(menu).toBeHidden();
+  expect(await sends()).toEqual(['/review-pr 123']);
+
+  await input.fill('/review');
+  await page.keyboard.down('Enter');
+  await expect(input).toHaveValue('/review');
+  await expect(menu).toBeHidden();
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(input).toHaveValue('/review');
+  await expect(input).toBeFocused();
+  expect(await sends()).toEqual(['/review-pr 123']);
+  await input.press('Enter');
+  await expect(page.locator('.agent-msg-user:visible')).toHaveText(['/review-pr 123', '/review']);
+  expect(await sends()).toEqual(['/review-pr 123', '/review']);
+
+  await input.fill('/review');
+  await input.press('ArrowLeft');
+  await input.press('Tab');
+  await expect(input).toHaveValue('/review');
+  await expect(menu).toBeHidden();
+  await expect(input).toBeFocused();
+  await input.pressSequentially(' changes');
+  await expect(input).toHaveValue('/review changes');
+  await expect(menu).toBeHidden();
+  expect(await sends()).toEqual(['/review-pr 123', '/review']);
+  await input.press('Enter');
+  await expect.poll(sends).toEqual(['/review-pr 123', '/review', '/review changes']);
+});
+
 test.describe('skill-name slash commands', () => {
   test.use({ homeProjectDirectories: false });
 
   test('slash menu keeps full prefix matches and adopts the keyboard selection', async ({ shelfApp: { page: shell } }) => {
-    // /review is reserved for native commands and is absent from the fake catalog.
+    // Use App skills here to verify selection survives a catalog refresh.
     for (const name of ['review-notes', 'review-notes-pr']) {
       await createSkill(shell);
       const renamed = await shell.evaluate(name => window.shelfApi.skills.update(
@@ -3194,10 +3267,18 @@ test.describe('skill-name slash commands', () => {
     await input.pressSequentially('pr');
     await expect(names).toHaveText(['/review-notes-pr']);
     await input.press('Enter');
+    await expect(input).toHaveValue('/review-notes-pr');
+    await expect(menu).toBeHidden();
+    await expect(input).toBeFocused();
+    await expect(messages.locator('.agent-msg-user')).toHaveCount(1);
+    await input.press('Enter');
     await expect(input).toHaveValue('');
     await expect(messages.getByText('App skill review-notes-pr:', { exact: true })).toHaveCount(1);
 
     await input.fill('/review-notes');
+    await input.press('Enter');
+    await expect(input).toHaveValue('/review-notes');
+    await expect(menu).toBeHidden();
     await input.press('Enter');
     await expect(messages.getByText('App skill review-notes:', { exact: true })).toHaveCount(1);
     await expect(messages.locator('.agent-msg-user')).toHaveText(
@@ -3230,7 +3311,10 @@ test.describe('skill-name slash commands', () => {
       target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
     });
     await expect(page.locator('.agent-attachment-chip')).toHaveCount(1);
-    await input.fill('/my-skill'); await input.press('Enter');
+    await input.fill('/my-skill');
+    await input.press('Tab');
+    await expect(input).toHaveValue('/my-skill');
+    await input.press('Enter');
     await expect(page.locator('.agent-messages:visible')).toContainText('Attachments: 1');
     await expect.poll(async () => (await storedAgentMessages(page)).find(row => row.type === 'user' && row.content === '/my-skill')?.inputMessage?.attachments, { timeout: 15_000 }).toEqual([
       expect.objectContaining({ kind: 'image', name: 'command-shot.png' }),
@@ -3290,7 +3374,13 @@ test.describe('skill-name slash commands', () => {
     await expect(command).toHaveAttribute('aria-disabled', 'true');
     await expect(command).toContainText('Skill is disabled');
     await command.click();
+    await input.press('ArrowDown');
+    await expect(command).not.toHaveClass(/agent-slash-item-selected/);
+    await input.press('Enter');
+    await input.press('Tab');
     await expect(input).toHaveValue('/my-');
+    await expect(input).toBeFocused();
+    await expect(page.locator('.agent-msg-user:visible')).toHaveCount(0);
     await input.fill('');
     await shell.locator('.right-tab-btn', { hasText: 'Skills' }).click();
     await shell.locator('.skills-enable-toggle').click();

@@ -110,6 +110,33 @@ test.describe('worktree reconciliation', () => {
     await composer.press('Enter');
     await expect(composer).toHaveValue('');
     await expect(runtime.locator('.agent-messages:visible')).toContainText('selected child file contents');
+
+    const completed = 'read-mention @"docs/中文 file.txt" after';
+    await app.evaluate(({ ipcMain }, channel) => {
+      const original = Reflect.get(ipcMain, '_invokeHandlers').get(channel);
+      const sends: string[] = [];
+      Object.assign(globalThis, { composerSends: sends });
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, (event, payload) => {
+        sends.push(payload.inputMessage.content);
+        return original(event, payload);
+      });
+    }, IPC.AGENT_SEND);
+    const sends = () => app.evaluate(() => Reflect.get(globalThis, 'composerSends'));
+    await composer.fill(completed);
+    for (const _ of ' after') await runtime.keyboard.press('ArrowLeft');
+    await expect(options).toHaveText(['docs/中文 file.txt']);
+    await runtime.keyboard.down('Enter');
+    await expect(menu).toBeHidden();
+    await expect(composer).toBeFocused();
+    await runtime.keyboard.down('Enter');
+    await runtime.keyboard.up('Enter');
+    await expect(composer).toHaveValue(completed);
+    await expect(menu).toBeHidden();
+    expect(await sends()).toEqual([]);
+    await composer.press('Enter');
+    await expect(composer).toHaveValue('');
+    await expect.poll(sends).toEqual([completed]);
   });
 
   test('Agent shell commands use the child checkout and feed the next prompt only', async () => {

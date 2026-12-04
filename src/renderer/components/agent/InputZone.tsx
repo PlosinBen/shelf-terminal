@@ -288,7 +288,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
   const canSend = hasSendableDraft && initReady && !connectionBlocked;
   const showStopButton = busy && !preparingConnection;
   const canAttemptSend = canSend || (preparingConnection && hasSendableDraft);
-  const handleSend = useCallback((command?: SlashCommand) => {
+  const handleSend = useCallback(() => {
     if (hasSendableDraft && isAutomaticStopRecovery(peekAgentTab(tabId)) && !connectionDead) {
       setShowPreparingNotice(true);
       return;
@@ -365,7 +365,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
     // for history; provider-bound payload uses uploaded attachments.
     const message = built.message;
     enqueuePendingSend(tabId, message.msgId, text, images, files.length > 0 ? files : undefined, message);
-    const commandSelection = command ? command.shelf?.selection : tab?.selectedSkillCommand?.selection;
+    const commandSelection = tab?.selectedSkillCommand?.selection;
     selectSkillCommand(tabId);
     emitAgent('agent:send', {
       tabId,
@@ -471,10 +471,18 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
     setShowSlashMenu(/^\/[a-zA-Z0-9_:-]*$/.test(val));
   };
 
-  const handleSlashSelect = (cmd: SlashCommand) => {
+  const handleSlashSelect = (cmd: SlashCommand, fromKeyboard = false) => {
     if (!isSlashCommandEnabled(cmd)) return;
-    selectSkillCommand(tabId, cmd.shelf);
-    setInput(`/${cmd.name} `);
+    const completed = `/${cmd.name}`;
+    const exactConfirmation = fromKeyboard && input === completed;
+    // A previously bound choice stays authoritative across catalog refresh.
+    const keepBinding = exactConfirmation && highlightedIndex < 0 && !!tab?.selectedSkillCommand;
+    if (!keepBinding) selectSkillCommand(tabId, cmd.shelf);
+    if (exactConfirmation) {
+      inputRef.current?.setSelectionRange(completed.length, completed.length);
+    } else {
+      setInput(`${completed} `);
+    }
     setShowSlashMenu(false);
     inputRef.current?.focus();
   };
@@ -489,32 +497,37 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
       return;
     }
 
-    if (isAgentSendBlockedByConnection(tabId) && (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey))) {
-      if (e.key === 'Enter') {
+    const sendKey = e.key === 'Enter' && !e.shiftKey;
+    const tabKey = e.key === 'Tab';
+    if ((sendKey || tabKey) && isAgentSendBlockedByConnection(tabId)) {
+      if (sendKey) {
         e.preventDefault();
         if (!e.repeat) handleSend();
       }
       return;
     }
 
-    if (mention.files.length > 0) {
+    const mentionOpen = mention.files.length > 0;
+    const slashOpen = showSlashMenu && filteredCommands.length > 0;
+    if (mentionOpen || slashOpen) {
+      if (sendKey || (tabKey && (!mentionOpen || !e.shiftKey))) {
+        e.preventDefault();
+        if (e.repeat) return;
+        if (mentionOpen) {
+          mention.accept(mention.files[mention.selection]);
+        } else {
+          const command = filteredCommands[slashSelection];
+          if (command) handleSlashSelect(command, true);
+        }
+        return;
+      }
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
         const step = e.key === 'ArrowDown' ? 1 : -1;
-        mention.setSelection(Math.max(0, Math.min(mention.files.length - 1, mention.selection + step)));
-        return;
-      }
-      if (!e.shiftKey && (e.key === 'Tab' || e.key === 'Enter')) {
-        e.preventDefault();
-        if (!e.repeat) mention.accept(mention.files[mention.selection]);
-        return;
-      }
-    }
-
-    if (showSlashMenu && filteredCommands.length > 0) {
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        const step = e.key === 'ArrowDown' ? 1 : -1;
+        if (mentionOpen) {
+          mention.setSelection(Math.max(0, Math.min(mention.files.length - 1, mention.selection + step)));
+          return;
+        }
         for (let index = slashSelection + step; index >= 0 && index < filteredCommands.length; index += step) {
           const command = filteredCommands[index];
           if (!isSlashCommandEnabled(command)) continue;
@@ -523,21 +536,9 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
         }
         return;
       }
-      if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
-        e.preventDefault();
-        const command = filteredCommands[slashSelection];
-        if (!command) return;
-        if (e.key === 'Enter' && input === `/${command.name}`) {
-          // A previously bound choice stays authoritative across catalog refresh.
-          handleSend(highlightedIndex < 0 && tab?.selectedSkillCommand ? undefined : command);
-        } else {
-          handleSlashSelect(command);
-        }
-        return;
-      }
     }
 
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (sendKey) {
       e.preventDefault();
       if (!e.repeat) handleSend();
     }

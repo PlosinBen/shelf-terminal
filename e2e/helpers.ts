@@ -186,6 +186,10 @@ export async function sendAgentPrompt(page: Page, scenario: string): Promise<voi
   const ta = page.locator('.agent-textarea:visible');
   await ta.click();
   await ta.fill(scenario);
+  const selectedSlash = page.locator('.agent-slash-menu:visible .agent-slash-item-selected .agent-slash-name');
+  if (await selectedSlash.count() === 1 && await selectedSlash.textContent() === scenario) {
+    await ta.press('Tab');
+  }
   await ta.press('Enter');
 }
 

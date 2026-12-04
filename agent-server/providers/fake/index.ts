@@ -1197,6 +1197,8 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
           { name: 'juliet', description: 'Filler command juliet' },
           { name: 'kilo', description: 'Filler command kilo' },
           { name: 'lima', description: 'Filler command lima' },
+          { name: 'review-pr', description: 'Review a pull request' },
+          { name: 'review', description: 'Review changes' },
           { name: 'zulu', description: 'Filler command zulu (last)' },
         ],
         authMethod: sdkManagedAuthRequired
