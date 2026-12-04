@@ -2073,7 +2073,7 @@ test.describe('agent flows via fake provider', () => {
     await expect(messages).not.toContainText('before clear');
   });
 
-  test('the native Clear History dialog takes Escape before the Agent stop gesture', async ({ shelfApp: { page: shell } }) => {
+  test('the native Clear History dialog takes Escape before the Agent stop gesture', async ({ shelfApp: { app, page: shell } }) => {
     const page = await setupProject(shell);
     await page.locator('.tab-add').click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'Agent (Codex)' }).click();
@@ -2082,6 +2082,16 @@ test.describe('agent flows via fake provider', () => {
     await expect(input).toBeEnabled();
     await sendAgentPrompt(page, 'late_chunk:10000:cancelled late reply');
     await expect(pane.locator('.agent-status-label')).toHaveText('idle');
+    const stopCalls = await app.evaluateHandle(({ ipcMain }, channel) => {
+      const original = (ipcMain as any)._invokeHandlers.get(channel);
+      const calls = { count: 0 };
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, (event, payload) => {
+        calls.count += 1;
+        return original(event, payload);
+      });
+      return calls;
+    }, IPC.AGENT_STOP);
 
     const clear = pane.getByRole('button', { name: 'Clear History', exact: true });
     await expect(clear).toBeEnabled();
@@ -2091,7 +2101,7 @@ test.describe('agent flows via fake provider', () => {
     const stopped = pane.locator('.agent-msg-system', { hasText: 'Stopped by user' });
     await messages.focus();
     await page.keyboard.press('Escape');
-    await expect(hint).toBeVisible();
+    await expect(hint).toHaveCount(0);
 
     // Activate the real control without a pointerdown, which would otherwise
     // clear the first Escape before the modal has a chance to handle it.
@@ -2102,15 +2112,16 @@ test.describe('agent flows via fake provider', () => {
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     await expect(hint).toHaveCount(0);
-    await expect(stopped).toHaveCount(0);
+    expect(await stopCalls.evaluate(calls => calls.count)).toBe(0);
     await expect(messages).toContainText('late_chunk:10000:cancelled late reply');
 
     await messages.focus();
     await page.keyboard.press('Escape');
-    await expect(hint).toBeVisible();
-    await expect(stopped).toHaveCount(0);
+    await expect(hint).toHaveCount(0);
+    expect(await stopCalls.evaluate(calls => calls.count)).toBe(0);
     await page.keyboard.press('Escape');
-    await expect(stopped).toHaveCount(1);
+    await expect.poll(() => stopCalls.evaluate(calls => calls.count)).toBe(1);
+    await expect(stopped).toHaveCount(0);
     await expect(input).toHaveValue('draft kept across Escape');
   });
 
