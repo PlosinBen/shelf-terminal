@@ -5,6 +5,51 @@ import { connectToProject, expect, openAgentFromProject, openAgentTab, readActiv
 
 test.use({ homeProjectDirectories: false, isolatedLocalHome: true });
 
+test('switching to a disconnected project fills the shell and hides the previous native view', async ({ shelfApp: { app, page, userDataDir } }) => {
+  const names = ['Connected Project', 'Disconnected Project'];
+  const projects = names.map(name => ({ name, cwd: path.join(userDataDir, name) }));
+  for (const project of projects) mkdirSync(project.cwd);
+  await page.evaluate(async projects => {
+    for (const project of projects) {
+      await window.shelfApi.project.add({ ...project, connection: { type: 'local' }, maxTabs: 5 });
+    }
+  }, projects);
+  await page.reload();
+  const connected = page.getByRole('group', { name: names[0], exact: true });
+  await connected.click();
+  const project = await connectToProject(page);
+  const nativeView = await app.evaluateHandle(({ BrowserWindow, WebContentsView }, url) => {
+    const view = BrowserWindow.getAllWindows()[0].contentView.children.find(child =>
+      child instanceof WebContentsView && child.webContents.getURL() === url);
+    if (!view) throw new Error('Expected the connected project view in the shell');
+    return view;
+  }, project.url());
+  const isNativeViewVisible = () => nativeView.evaluate(view => view.getVisible());
+  await expect.poll(isNativeViewVisible).toBe(true);
+
+  await page.getByRole('group', { name: names[1], exact: true }).click();
+  await expect.poll(isNativeViewVisible).toBe(false);
+  await expect(page.locator('.tab-add')).toBeVisible();
+  await expect(page.locator('.connect-prompt strong')).toHaveText(names[1]);
+  const geometry = await page.locator('.terminal-section').evaluate(section => {
+    const bounds = section.getBoundingClientRect();
+    const tabs = section.querySelector('.tab-bar')!.getBoundingClientRect();
+    const prompt = section.querySelector('.connect-prompt')!.getBoundingClientRect();
+    const promptText = section.querySelector('.connect-prompt strong')!.getBoundingClientRect();
+    return {
+      tabTopGap: Math.round(tabs.top - bounds.top),
+      promptTopGap: Math.round(prompt.top - tabs.bottom),
+      promptBottomGap: Math.round(bounds.bottom - prompt.bottom),
+      promptTextCenterOffset: Math.round((promptText.top + promptText.bottom - tabs.bottom - bounds.bottom) / 2),
+    };
+  });
+  expect(geometry).toEqual({ tabTopGap: 0, promptTopGap: 0, promptBottomGap: 0, promptTextCenterOffset: 0 });
+
+  await connected.click();
+  await expect.poll(isNativeViewVisible).toBe(true);
+  await expect(project.locator('.tab-bar .tab.active')).toBeVisible();
+});
+
 test('default macOS E2E detaches, opens, and returns Project Tabs without activating a native window', async ({ shelfApp: { app, page, userDataDir } }) => {
   test.skip(process.platform !== 'darwin', 'Checks the macOS background launcher');
   // Record activation attempts at the Electron API boundary without forwarding

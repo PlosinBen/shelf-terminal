@@ -39,5 +39,5 @@ export function ProjectWindowSlot({ projectId }: { projectId: string | null }) {
       window.removeEventListener('resize', sync);
     };
   }, [projectId]);
-  return <div className="project-window-slot" ref={ref} />;
+  return <div className="project-window-slot" ref={ref} hidden={projectId === null} />;
 }
