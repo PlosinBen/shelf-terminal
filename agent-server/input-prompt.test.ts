@@ -2,6 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { AGENT_INPUT_SOURCE, AGENT_REPLY_REQUIREMENT, createAgentInputMessage } from '@shared/agent-input';
 import { inputPromptForDispatch, modelInputPrompt } from './input-prompt';
 
+it('adds shell results to model text while preserving canonical input and native commands', () => {
+  const built = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content: 'Read @notes.txt' });
+  if (!built.ok) throw new Error(built.error);
+  const shellResults = [{ command: 'exit 7', output: 'shell output', exitCode: 7 }];
+  const input = { prompt: built.message.content, inputMessage: built.message, shellResults };
+  expect(modelInputPrompt(input)).toContain(JSON.stringify(shellResults));
+  expect(input.inputMessage.content).toBe('Read @notes.txt');
+  expect(modelInputPrompt(input, '/help')).toBe('/help');
+});
+
 describe('per-message reply requirements', () => {
   const built = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.TELEGRAM }, content: '  original text\n', replyRequirement: AGENT_REPLY_REQUIREMENT.BRIEF_PLAIN_TEXT });
   if (!built.ok) throw new Error(built.error);

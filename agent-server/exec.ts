@@ -61,6 +61,7 @@ type Provider = AgentProvider;
 
 interface IncomingMessage extends AccountQuotaEnvelope {
   inputMessage?: AgentInputMessage;
+  shellResults?: import('@shared/agent-shell').AgentShellResult[];
   invocation?: SkillInvocation;
   /** Internal queue stamp; overwritten when the send arrives. */
   skillValidationEpoch?: number;
@@ -457,6 +458,7 @@ async function handleSend(msg: IncomingMessage, bindWorkInterrupt: NonNullable<Q
     bindWorkInterrupt,
     prompt: message?.content ?? '',
     inputMessage: message,
+    shellResults: msg.shellResults,
     invocation: msg.invocation,
     cwd: msg.cwd!,
     resume: msg.resume,

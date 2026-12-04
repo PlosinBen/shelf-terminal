@@ -34,6 +34,24 @@ The canonical prompt carries this text through the existing send flow. Providers
 the referenced file relative to their session cwd through their usual file access.
 ACP resource links continue to apply to verified uploads.
 
+## User shell commands
+
+An Agent View input whose first character is `!` uses `AGENT_SEND` ownership and
+delegation checks, then runs the remaining text in the mounted session's connector
+with its cwd and project environment. The process has closed stdin. Main mirrors
+the submitted text and emits one `fold_code` result with combined stdout and stderr
+and the exit code when available. The submission does not enter the model queue.
+Each View permits one shell command at a time. The run times out after 60 seconds
+and retains the first 32 KiB of output.
+
+Up to four completed results stay in the live Main session until the next ordinary
+Agent View prompt is written to the existing provider queue. The internal send frame
+carries them separately from the canonical input. Providers append the results as
+untrusted text when constructing the model prompt. Native slash commands, App Skills,
+and internal callers leave the pending results available for the next ordinary prompt.
+A cancelled model turn after transport submission may leave those results unread by
+the model. Pending results are held in memory and scoped to the current live session.
+
 ## Canonical input
 
 After personal authentication, Antigravity's capability probe prepares or restores the ACP session before returning its model, effort and mode controls. Post-login initialization uses the authenticated connection and keeps input gated until the probe settles. A session error reaches the existing init failure and retry flow. Worktree startup, assignments and parent report reminders use the same ACP prompt path.

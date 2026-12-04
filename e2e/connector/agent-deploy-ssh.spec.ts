@@ -90,6 +90,17 @@ for (const mode of ['dispatcher', 'direct'] as const) {
       await expect(composer).toHaveValue(`read-mention @"${remoteFilename}" after`);
       await runtime.keyboard.press('Enter');
       await expect(runtime.locator('.agent-messages:visible')).toContainText('SSH mention contents');
+      const timeline = runtime.locator('.agent-messages:visible');
+      const replies = timeline.locator('.agent-msg-reply');
+      const replyCount = await replies.count();
+      await sendAgentPrompt(runtime, `!pwd; cat "${remoteFilename}"; exit 9`);
+      await expect(timeline.getByText('Exited with code 9')).toBeVisible();
+      await expect(replies).toHaveCount(replyCount);
+      await sendAgentPrompt(runtime, 'inspect shell context');
+      await expect(replies.last()).toContainText('Provider prompt: inspect shell context');
+      await expect(replies.last()).toContainText(cwd);
+      await expect(replies.last()).toContainText('SSH mention contents');
+      await expect(replies.last()).toContainText('"exitCode":9');
       // Exercise automatic skill commands, projection and out-of-band validation across
       // both remote process routes. The provider remains fake; this does not
       // claim native SDK dispatch on Linux.

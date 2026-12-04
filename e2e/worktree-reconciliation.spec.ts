@@ -112,6 +112,46 @@ test.describe('worktree reconciliation', () => {
     await expect(runtime.locator('.agent-messages:visible')).toContainText('selected child file contents');
   });
 
+  test('Agent shell commands use the child checkout and feed the next prompt only', async () => {
+    test.skip(process.platform === 'win32', 'Uses POSIX shell syntax');
+    fs.writeFileSync(path.join(child, 'child-only.txt'), 'child shell fixture');
+    await connectMain();
+    await expect(rows()).toHaveCount(1);
+    await rows().first().click({ button: 'right' });
+    const runtime = await connectToProject(page, () => page.locator('.context-menu-item', { hasText: /^Connect$/ }).click());
+    await openAgentTab(runtime);
+    const composer = runtime.locator('.agent-textarea:visible');
+    const timeline = runtime.locator('.agent-messages:visible');
+    const replies = timeline.locator('.agent-msg-reply');
+    await composer.fill('!printf %s @child');
+    await expect(runtime.getByRole('listbox', { name: 'Project files' })).toHaveCount(0);
+    await composer.fill('!printf "@child"; cat child-only.txt; printf "shell error marker" >&2; exit 7');
+    await composer.press('Enter');
+    await expect(timeline.getByText('Exited with code 7')).toBeVisible();
+    await expect(timeline.getByLabel('Details', { exact: true })).toContainText('cat child-only.txt');
+    await expect(timeline.getByLabel('Output', { exact: true })).toContainText('child shell fixture');
+    await expect(replies).toHaveCount(0);
+    await expect(runtime.locator('.agent-status-label:visible')).toHaveText('idle');
+
+    await sendAgentPrompt(runtime, '!pwd -P');
+    await expect(timeline.getByText('Exit code 0', { exact: true })).toBeVisible();
+    await expect(replies).toHaveCount(0);
+    await sendAgentPrompt(runtime, 'inspect shell context');
+    await expect(replies.last()).toContainText('Provider prompt: inspect shell context');
+    await expect(replies.last()).toContainText('child shell fixture');
+    await expect(replies.last()).toContainText('shell error marker');
+    await expect(replies.last()).toContainText('"exitCode":7');
+    await expect(replies.last()).toContainText(fs.realpathSync(child));
+    await sendAgentPrompt(runtime, 'inspect shell context');
+    await expect(replies).toHaveCount(2);
+    await expect(replies.last()).not.toContainText('child shell fixture');
+
+    await composer.fill('Check @child');
+    await expect(runtime.getByRole('option', { name: 'child-only.txt' })).toBeVisible();
+    await composer.press('Tab');
+    await expect(composer).toHaveValue('Check @child-only.txt ');
+  });
+
   test('invalid folder overlay keeps its message and path readable across themes', async () => {
     const [project] = await page.evaluate(() => window.shelfApi.project.getAll());
     const missing = path.join(root, 'missing-folder');

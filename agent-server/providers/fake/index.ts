@@ -6,7 +6,7 @@ import { AgentInitializationError, AgentInitRecoveryKind, savedPrefRecovery } fr
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { inputPromptForDispatch } from '../../input-prompt';
+import { inputPromptForDispatch, modelInputPrompt } from '../../input-prompt';
 import { CONFIG_EDIT_KEYS, formatConfigAck } from '@shared/config-ack';
 import { ConfigControlRejectedError } from '@shared/agent-config-control';
 import { parseSlashPrefix } from '@shared/slash-prefix';
@@ -1012,6 +1012,10 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
       send({ type: 'status', state: 'streaming', sessionId: input.sessionId });
 
       try {
+        if (input.prompt === 'inspect shell context') {
+          send({ type: 'message', msgId: mintId('m'), msgType: 'reply', content: `Provider prompt: ${modelInputPrompt(input)}` });
+          return;
+        }
         const mentionProbe = /^read-mention @("(?:[^"\\]|\\.)*") after$/.exec(input.prompt);
         if (mentionProbe) {
           const relative = JSON.parse(mentionProbe[1]) as string;

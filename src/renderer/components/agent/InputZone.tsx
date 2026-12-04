@@ -24,6 +24,7 @@ import { hasRendererOverlay } from '../../utils/renderer-overlay';
 import { isAgentSendBlockedByConnection } from '../../agent-connection-recovery';
 import { FileMentionMenu } from './FileMentionMenu';
 import { useFileMentions } from './use-file-mentions';
+import { agentShellCommand } from '@shared/agent-shell';
 
 function imageExtFromMime(mimeType: string): string {
   switch (mimeType.toLowerCase()) {
@@ -141,6 +142,9 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
   const statusModel = tab?.actualModel ?? null;
 
   const [input, setInput] = useState('');
+  const [runningShell, setRunningShell] = useState(false);
+  const shellRunning = useRef(false);
+  const shellDraft = agentShellCommand(input) !== null;
   useEffect(() => reconcileSkillCommandSelection(tabId, input), [tabId, input]);
   const [showSlashMenu, setShowSlashMenu] = useState(false);
   const [highlightedSlashKey, setHighlightedSlashKey] = useState<string | null>(null);
@@ -153,7 +157,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
 
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const composing = useRef(false);
-  const mention = useFileMentions(tabId, input, visible && initReady && !hidden && !connectionBlocked && !delegationLocked, inputRef, setInput);
+  const mention = useFileMentions(tabId, input, visible && initReady && !hidden && !connectionBlocked && !delegationLocked && !shellDraft, inputRef, setInput);
 
   const clearEscPending = useCallback(() => {
     armedEscape.current = null;
@@ -270,10 +274,33 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
   };
 
   const canSend = !!(input.trim() || pendingFiles.length || pendingImages.length)
-    && initReady && !delegationLocked && !hidden && !connectionBlocked && !stagingImages;
+    && initReady && !delegationLocked && !hidden && !connectionBlocked && !stagingImages && !runningShell;
   const handleSend = useCallback((command?: SlashCommand) => {
-    if (!canSend || isAgentSendBlockedByConnection(tabId)) return;
+    if (!canSend || shellRunning.current || isAgentSendBlockedByConnection(tabId)) return;
     const text = input;
+
+    if (agentShellCommand(text) !== null) {
+      const built = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content: text,
+        attachments: backendAttachments(pendingFiles, pendingImages) });
+      if (!built.ok) {
+        void window.shelfApi.dialog.warn('Cannot run shell command', built.error);
+        return;
+      }
+      shellRunning.current = true;
+      setRunningShell(true);
+      setInput('');
+      void window.shelfApi.agent.send(tabId, { inputMessage: built.message }).then(result => {
+        if (result.ok) return;
+        setInput(current => current ? `${text}\n\n${current}` : text);
+        void window.shelfApi.dialog.warn('Cannot run shell command', result.error.message);
+      }, (error: unknown) => {
+        void window.shelfApi.dialog.warn('Shell command result unavailable', String(error));
+      }).finally(() => {
+        shellRunning.current = false;
+        setRunningShell(false);
+      });
+      return;
+    }
 
     // Inline picker shortcut: `/model` / `/effort` / `/permission` without
     // args opens a renderer-side picker (options come from capabilities,
@@ -499,6 +526,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
     <div className="agent-input-area" style={hidden ? { display: 'none' } : undefined}>
       {tab?.skillCommandMenu?.error && <div className="agent-command-error" role="status">App commands unavailable: {tab.skillCommandMenu.error}</div>}
       <div className="agent-attachment-staging" role="status">{stagingImages ? 'Adding images from Notes…' : ''}</div>
+      {runningShell && <div className="agent-attachment-staging" role="status">Running shell command…</div>}
       {mention.error && <div className="agent-command-error" role="status">File search unavailable: {mention.error}</div>}
       {mention.files.length > 0 && (
         <FileMentionMenu files={mention.files} selection={mention.selection} onSelect={mention.accept} />

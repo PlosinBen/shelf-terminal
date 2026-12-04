@@ -562,6 +562,7 @@ export function createRemoteBackend(
         provider,
         inputMessage: input.inputMessage,
         invocation: input.invocation,
+        shellResults: input.shellResults,
         cwd,
         sessionId,
         resume: opts?.resume,

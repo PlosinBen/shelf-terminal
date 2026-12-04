@@ -55,6 +55,11 @@ import { ANTIGRAVITY_WORKTREE_PREFS_UNAVAILABLE, WORKTREE_PREFS_RPC, readWorktre
 import { PROJECT_MUTATION } from '@shared/project-mutations';
 import { createConnector } from '../connector';
 import { listMentionFiles, matchMentionFiles } from './file-mentions';
+import { agentShellCommand, type AgentShellResult } from '@shared/agent-shell';
+import { EXECUTION_STATE } from '@shared/agent-execution';
+import { parseSlashPrefix } from '@shared/slash-prefix';
+import { resolveProjectEnv } from '../project-env';
+import { runAgentShell } from './shell-command';
 
 interface SessionInstance {
   capabilities?: ProviderCapabilities;
@@ -89,9 +94,12 @@ interface SessionInstance {
   configuring?: number;
   stopping?: Promise<boolean>;
   stopRecoveryFailed?: boolean;
+  shellRun?: AbortController;
+  shellResults?: AgentShellResult[];
 }
 
 const sessions = new Map<string, SessionInstance>();
+const MAX_SHELL_RESULTS = 4;
 const mentionScans = new WeakMap<SessionInstance, { generation: string; files: Promise<string[]> }>();
 const CHILD_AUTH_REQUIRED = 'Child Agent requires authentication';
 function setInitializationFailure(session: SessionInstance, reason?: string) {
@@ -118,6 +126,7 @@ const messageSender = createMessageSender({
     await prepareProviderRequest(session);
     const native = session.capabilities?.slashCommands ?? [];
     let invocation: import('@shared/skill-invocation').SkillInvocation | undefined;
+    let shellResults: AgentShellResult[] | undefined;
     let submitted = false;
     const preserveRejectedInput = () => {
       if (!submitted && message.source.kind === AGENT_INPUT_SOURCE.AGENT_VIEW && (selection || parseShelfCommandPrefix(message.content))) mirrorInput(session.tabId, message);
@@ -129,13 +138,22 @@ const messageSender = createMessageSender({
       if (session.stopping || session.stopRecoveryFailed || session.hibernated) await prepareProviderRequest(session);
       if (sessions.get(session.tabId) !== session) throw new Error('Target Agent View changed before dispatch');
       assertProviderInput(session.provider, message.source);
-      const result = await executeMessage(session.tabId, session, { inputMessage: message, invocation }, message.msgId, () => { submitted = true; written(); });
+      if (message.source.kind === AGENT_INPUT_SOURCE.AGENT_VIEW && !invocation && !parseSlashPrefix(message.content.trim())) {
+        shellResults = session.shellResults;
+        session.shellResults = undefined;
+      }
+      const result = await executeMessage(session.tabId, session, { inputMessage: message, invocation, shellResults }, message.msgId, () => { submitted = true; written(); });
       if (!submitted && invocation) preserveRejectedInput();
       return result;
     } catch (error) {
       preserveRejectedInput();
       throw error;
-    } finally { if (invocation) skillInvocations.release(invocation.bindingId); }
+    } finally {
+      if (invocation) skillInvocations.release(invocation.bindingId);
+      if (!submitted && shellResults) {
+        session.shellResults = [...shellResults, ...session.shellResults ?? []].slice(-MAX_SHELL_RESULTS);
+      }
+    }
   },
   report: (context, error) => log.warn('agent', `message submission ${context}: ${error instanceof Error ? error.message : JSON.stringify(error)}`),
 });
@@ -162,7 +180,10 @@ function prepareClose(tabIds: string[], discard = false, disconnect = false): bo
   if (disconnect) {
     for (const id of tabIds) {
       const session = sessions.get(id);
-      if (session) session.disconnecting = true;
+      if (session) {
+        session.disconnecting = true;
+        session.shellRun?.abort();
+      }
     }
   }
   autopilot.closed(delegationViews().filter(v => tabIds.includes(v.tabId)), disconnect);
@@ -554,7 +575,13 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
       try { delegations.assertUserInput(payload.tabId); delegations.pauseReports(payload.tabId); }
       catch (error) { log.warn('agent', String(error)); return submissionFailed(E.FORBIDDEN, String(error)); }
     }
-    if (checked.message.inputMessage) return messageSender.submit(payload.tabId, checked.message.inputMessage, { commandSelection: checked.message.commandSelection });
+    if (checked.message.inputMessage) {
+      const message = checked.message.inputMessage;
+      const command = agentShellCommand(message.content);
+      if (command !== null) return submitShellCommand(payload.tabId, message, command);
+      if (sessions.get(payload.tabId)?.shellRun) return submissionFailed(E.NOT_SENT, 'Wait for the shell command to finish');
+      return messageSender.submit(payload.tabId, message, { commandSelection: checked.message.commandSelection });
+    }
     // Config control is not a message submission: preserve its existing FIFO
     // and completion return until the separate session-control feature lands.
     const session = sessions.get(payload.tabId);
@@ -1245,6 +1272,7 @@ function destroySession(tabId: string, retry = false): boolean {
   if (!session) return false;
   if (!retry && !session.disconnecting && !delegations.prepareClose([tabId])) throw new Error(D.ERROR.DISCARD);
   cancelDelegationPickers([tabId]);
+  session.shellRun?.abort();
   idleTracker.forget(tabId);
   session.backend.dispose();
   messageSender.close(tabId);
@@ -1313,6 +1341,47 @@ function mirrorInput(tabId: string, message: AgentInputMessage): void {
     content: message.content,
     inputMessage: message,
   });
+}
+
+async function submitShellCommand(tabId: string, message: AgentInputMessage, command: string): Promise<SubmissionResult> {
+  if (!command || command.length > 4096 || command.includes('\0') || message.attachments.length > 0) {
+    return submissionFailed(E.INVALID, 'Shell commands require 1–4096 characters and no attachments');
+  }
+  const session = sessions.get(tabId);
+  if (!session?.ready || session.disconnecting || session.connectionDead || session.stopping) {
+    return submissionFailed(E.TARGET_MISSING, 'Target Agent View is not available');
+  }
+  if (session.shellRun) return submissionFailed(E.NOT_SENT, 'Wait for the shell command to finish');
+  const abort = new AbortController();
+  session.shellRun = abort;
+  mirrorInput(tabId, message);
+  const msgId = `shell-${message.msgId}`;
+  const fold = { type: 'fold_code', msgId, label: 'Shell command', details: command };
+  send(IPC.AGENT_MESSAGE, tabId, { ...fold, execution: { state: EXECUTION_STATE.RUNNING } });
+  let result: AgentShellResult;
+  try {
+    const runtime = createConnector(session.connection);
+    result = await runAgentShell(runtime, command, session.cwd, resolveProjectEnv(session.projectId),
+      session.connection.type === 'local' && process.platform === 'win32', abort.signal);
+  } catch (error) {
+    result = { command, exitCode: null, output: '', error: error instanceof Error ? error.message : String(error) };
+  } finally {
+    session.shellRun = undefined;
+  }
+  if (sessions.get(tabId) === session) {
+    session.shellResults = [...session.shellResults ?? [], result].slice(-MAX_SHELL_RESULTS);
+    send(IPC.AGENT_MESSAGE, tabId, {
+      ...fold,
+      ...(result.exitCode === 0 ? { subtitle: 'Exit code 0' } : {}),
+      execution: {
+        state: result.exitCode === 0 ? EXECUTION_STATE.SUCCEEDED : EXECUTION_STATE.FAILED,
+        ...(result.exitCode === null ? {} : { exitCode: result.exitCode }),
+      },
+      body: { content: result.output },
+      errorMessage: result.error,
+    });
+  }
+  return { ok: true };
 }
 
 /** In-process equivalent of the AGENT_STOP IPC handler. */

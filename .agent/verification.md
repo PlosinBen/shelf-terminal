@@ -31,6 +31,8 @@ title: Shelf — 驗證能力與執行入口
 
 Worktree reconciliation 的 Agent file mentions 案例以實際 child checkout 驗證相對路徑、同名檔案、目錄篩選、方向鍵、Tab、Enter、Esc、晚到的搜尋回應與合成 IME。Fake provider 從收到的 prompt 取得路徑並以 session cwd 開檔。SSH agent deploy spec 的 dispatcher／direct 路徑以同一 fake provider 從容器內的 session cwd 開檔。真人 provider 和真實 IME 候選視窗需獨立驗證。
 
+Worktree reconciliation 的 Agent shell commands 案例核對 child cwd、stdout／stderr、成功與失敗結束碼、無獨立模型回合、下一則 prompt 帶入結果，以及 shell 與一般輸入的 `@` 行為。SSH agent deploy spec 的 dispatcher／direct 案例使用真實 SSH 連線，核對遠端 shell 結束碼與 fake provider 收到的 prompt。Windows shell 和真人 provider 需獨立驗證。
+
 [Agent flows E2E](../e2e/agent-flows.spec.ts) 使用 fake provider，包含以下斷言。
 
 - `composer Escape dismisses the status-bar model picker before arming stop` 從狀態列開啟清單，確認清單先取得焦點，再點回 composer。合成的 IME Escape 保留清單且不顯示停止提示。單次一般 Escape 關閉清單並保留原模型、草稿、composer 焦點及 running 狀態。下一次 Escape 才顯示提示，再按一次才停止。

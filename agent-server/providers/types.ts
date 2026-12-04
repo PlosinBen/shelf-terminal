@@ -298,6 +298,7 @@ export type OutgoingMessage = WireEnvelope & (
 export type SendFn = (msg: OutgoingMessage) => void;
 
 export interface QueryInput {
+  shellResults?: import('@shared/agent-shell').AgentShellResult[];
   bindWorkInterrupt?: import('../send-queue').BindWorkInterrupt;
   invocation?: SkillInvocation;
   /** Shelf-owned message stays intact; prompt is the provider's dispatch input. */

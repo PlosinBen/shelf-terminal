@@ -100,7 +100,7 @@ export type PermissionResult =
   | { behavior: 'deny'; message?: string };
 export type PermissionCallback = (toolUseId: string, toolName: string, input: Record<string, unknown>, constraints?: PermissionPromptConstraints) => Promise<PermissionResult>;
 
-export type AgentBackendRequest = AgentInputRequest & { invocation?: SkillInvocation };
+export type AgentBackendRequest = AgentInputRequest & { invocation?: SkillInvocation; shellResults?: import('@shared/agent-shell').AgentShellResult[] };
 
 export interface AgentQueryOptions {
   onExecution?: (executionId: string) => void;

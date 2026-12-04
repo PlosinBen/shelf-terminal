@@ -27,6 +27,10 @@ Remote enumeration runs through the session's connector. The provider receives
 the resulting text reference through ordinary prompt dispatch and opens the file
 under its existing workspace permissions.
 
+A user shell command runs as a connector process owned by the app. Its output
+appears in the View timeline. The next ordinary user prompt can use that output
+as context via model prompt construction.
+
 ```
 [App process]  ── holds the user's source of truth; one channel per host ──
       │  addresses every message by session id (sid)
