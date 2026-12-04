@@ -198,7 +198,10 @@ test.describe('Canonical Codex provider renderer flow', () => {
     { tabId, inputMessage: failedInput.message });
     expect(rejected).toMatchObject({ ok: false, error: { message: 'Fake Codex thread recovery failed' } });
     const recoveryFailed = pane.getByRole('alert').filter({ hasText: 'Could not restore agent connection' });
-    await expect(recoveryFailed.getByText('Fake Codex thread recovery failed')).toBeVisible();
+    const recoveryReason = recoveryFailed.getByText('Fake Codex thread recovery failed');
+    await expect(recoveryReason).toBeVisible();
+    await expect.soft(recoveryReason).toHaveCSS('font-size', '12px');
+    await expect(recoveryReason).toHaveCSS('color', 'rgb(229, 192, 123)');
     await expect(status).toHaveText('unavailable');
     await reconnect.click();
     await expect(pane.getByRole('status').getByText('Reconnecting…')).toBeVisible();

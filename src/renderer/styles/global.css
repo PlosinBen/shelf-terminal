@@ -4550,6 +4550,15 @@ button.fold-header:focus-visible,
   overflow-wrap: anywhere;
 }
 
+.agent-connection-banner > strong {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.agent-connection-banner > span {
+  font-size: 12px;
+}
+
 .agent-conn-overlay {
   position: absolute;
   inset: 0;
@@ -7099,4 +7108,9 @@ button.agent-perm-option {
   align-items: center;
   justify-content: center;
   gap: 12px;
+}
+
+.project-window-prompt > span {
+  color: var(--text-muted);
+  font-size: 14px;
 }

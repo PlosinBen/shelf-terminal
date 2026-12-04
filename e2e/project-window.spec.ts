@@ -79,6 +79,10 @@ test('default macOS E2E detaches, opens, and returns Project Tabs without activa
   const project = await connectToProject(page);
   await row.click({ button: 'right' });
   await page.getByRole('button', { name: 'Move Tabs to Project Window' }).click();
+  const prompt = page.getByText('Background Project is open in a separate window', { exact: true });
+  await expect(prompt).toBeVisible();
+  await expect.soft(prompt).toHaveCSS('font-size', '14px');
+  await expect.soft(prompt).toHaveCSS('color', 'rgb(166, 173, 200)');
   const go = page.getByRole('button', { name: 'Go to Project Window' });
   await go.click();
   const windows = await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().map(window => ({

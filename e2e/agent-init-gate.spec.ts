@@ -67,9 +67,15 @@ test.describe('agent init-readiness gate', () => {
       });
 
       const banner = view.locator('.agent-connection-banner');
-      await expect(banner).toContainText('Connection lost');
+      const title = banner.getByText('Connection lost', { exact: true });
+      await expect(title).toBeVisible();
+      await expect.soft(title).toHaveCSS('font-size', '13px');
+      await expect(title).toHaveCSS('font-weight', '700');
+      await expect(title).toHaveCSS('color', 'rgb(229, 192, 123)');
       await expect(auth.getByRole('button', { name: 'Cancel', exact: true })).toBeDisabled();
-      await banner.getByRole('button', { name: 'Reconnect', exact: true }).click();
+      const reconnect = banner.getByRole('button', { name: 'Reconnect', exact: true });
+      await expect(reconnect).toHaveCSS('font-size', '13px');
+      await reconnect.click();
       const reconnecting = view.getByRole('status').filter({ hasText: 'Reconnecting…' });
       await expect(reconnecting.locator('.agent-loading-spinner')).toBeVisible();
       await expect(banner).toHaveCount(0);
