@@ -2842,10 +2842,12 @@ test.describe('agent flows via fake provider', () => {
     await expect(page.locator('.agent-status-label:visible')).toHaveText('idle', { timeout: 5_000 });
     await page.locator('.agent-textarea:visible').focus();
     await page.keyboard.press('Escape');
+    await expect(page.locator('.agent-esc-hint:visible')).toHaveCount(0);
     await page.keyboard.press('Escape');
 
     await page.waitForTimeout(2_000);
     await expect(page.locator('.agent-msg-reply:visible', { hasText: 'must-not-arrive' })).toHaveCount(0);
+    await expect(page.locator('.agent-msg-system:visible', { hasText: 'Stopped by user' })).toHaveCount(0);
   });
 
   test('typing between Escape presses does not stop idle Copilot work', async ({ shelfApp: { page: shell } }) => {
@@ -2876,10 +2878,12 @@ test.describe('agent flows via fake provider', () => {
     await expect(page.locator('.agent-status-label:visible')).toHaveText('idle', { timeout: 5_000 });
     await page.locator('.agent-textarea:visible').focus();
     await page.keyboard.press('Escape');
+    await expect(page.locator('.agent-esc-hint:visible')).toHaveCount(0);
     await page.keyboard.press('Escape');
 
     await page.waitForTimeout(2_000);
     await expect(page.locator('.agent-msg-reply:visible', { hasText: 'codex-must-not-arrive' })).toHaveCount(0);
+    await expect(page.locator('.agent-msg-system:visible', { hasText: 'Stopped by user' })).toHaveCount(0);
   });
 
   test.describe('queued messages', () => {

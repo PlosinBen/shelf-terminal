@@ -158,12 +158,13 @@ export type AgentMessageType = AgentMessage['type'];
  * ~200MB), 'connecting' (spawn + await-ready), 'checking-auth' (the SDK init
  * auth probe). Undefined → generic "Starting agent…".
  */
-export type AgentInitPhase = 'deploying' | 'connecting' | 'checking-auth' | 'recovering';
+export const AGENT_STOP_RECOVERY_PHASE = 'recovering';
+export type AgentInitPhase = 'deploying' | 'connecting' | 'checking-auth' | typeof AGENT_STOP_RECOVERY_PHASE;
 
 export type AgentInitStatus =
   | { state: 'starting'; phase?: AgentInitPhase }
   | { state: 'ready' }
-  | { state: 'failed'; reason: string; recovery?: AgentInitRecovery };
+  | { state: 'failed'; reason: string; recovery?: AgentInitRecovery; phase?: typeof AGENT_STOP_RECOVERY_PHASE };
 
 /**
  * Interactive device-flow login (Copilot). `AgentLoginPrompt` is the

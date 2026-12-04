@@ -1,8 +1,10 @@
 import { recoverySelection } from '@shared/agent-init-recovery';
+import { AGENT_STOP_RECOVERY_PHASE } from '@shared/types';
 import { emitAgent } from '../../events';
 import React from 'react';
 import { useAgentTab } from '../../agentTabStore';
 import { useStore } from '../../store';
+import { isAutomaticStopRecovery } from '../../agent-connection-recovery';
 import { initPhaseLabel } from './init-phase';
 
 interface Props {
@@ -16,6 +18,7 @@ export function ConnectionOverlay({ tabId, onRetry }: Props) {
   const initStatus = tab?.initStatus ?? 'starting';
   const starting = initStatus === 'starting';
   const dead = connectionHealth[tabId]?.state === 'dead';
+  const automaticStopRecovery = isAutomaticStopRecovery(tab);
   const recovery = recoverySelection(tab?.initRecovery);
   const retryDefault = recovery && (
     <button className="conn-btn conn-btn-next" onClick={() => emitAgent('agent:recoverPref', { tabId })}>
@@ -23,20 +26,19 @@ export function ConnectionOverlay({ tabId, onRetry }: Props) {
     </button>
   );
 
-  if (tab?.recoveringConnection && starting) {
+  if (automaticStopRecovery && !dead) return null;
+  if (tab?.recoveringConnection && starting && !automaticStopRecovery) {
     return (
       <div className="agent-loading" role="status">
         <span className="agent-loading-spinner" aria-hidden="true" />
-        <span className="agent-loading-text">
-          {tab.initPhase === 'recovering' ? initPhaseLabel('recovering') : 'Reconnecting…'}
-        </span>
+        <span className="agent-loading-text">Reconnecting…</span>
       </div>
     );
   }
   if (tab?.recoveringConnection || (initStatus === 'ready' && dead)) {
     return (
       <div className="agent-connection-banner" role="alert">
-        <strong>Connection lost</strong>
+        <strong>{!dead && tab?.initPhase === AGENT_STOP_RECOVERY_PHASE ? 'Could not restore agent connection' : 'Connection lost'}</strong>
         {tab?.initError && <span>{tab.initError}</span>}
         <button className="conn-btn conn-btn-next" onClick={onRetry}>Reconnect</button>
         {retryDefault}

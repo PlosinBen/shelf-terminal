@@ -36,6 +36,7 @@ Worktree reconciliation 的 Agent shell commands 案例核對 child cwd、stdout
 [Agent flows E2E](../e2e/agent-flows.spec.ts) 使用 fake provider，包含以下斷言。
 
 - `composer Escape dismisses the status-bar model picker before arming stop` 從狀態列開啟清單，確認清單先取得焦點，再點回 composer。合成的 IME Escape 保留清單且不顯示停止提示。單次一般 Escape 關閉清單並保留原模型、草稿、composer 焦點及 running 狀態。下一次 Escape 才顯示提示，再按一次才停止。
+- Copilot 與 Codex 的 idle double-Esc 案例核對第一次 Esc 靜默、第二次停止晚到的 provider 工作，以及 timeline 不新增中止訊息。[Codex provider flow](../e2e/codex-provider-flow.spec.ts) 以 fake provider 核對 idle 和 busy 的自動恢復、滑鼠及 Enter 嘗試送出時的草稿保留和提示，以及恢復失敗後在同一 View 手動 Reconnect。
 - `Agent decision focus isolates …` 分別涵蓋權限與結構化問詢。可見 split Terminal 和 Agent 隱藏時的前景 Terminal 各自收到 Enter，問詢仍待處理。同一 Agent 的 composer 可用 Enter 排隊草稿，焦點移入問詢後才可提交答案。面板上的合成 IME 按鍵不改選項或提交。
 - 停止手勢案例涵蓋 split Terminal、隱藏 Agent、按住 Esc 的重複事件，以及在訊息區雙按 Esc 後保留草稿。另有案例核對 slash 選單、右鍵選單、對話框和連結預覽使用的 Esc 不會啟動或完成停止手勢。
 

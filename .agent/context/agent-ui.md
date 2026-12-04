@@ -203,9 +203,9 @@ InputZone ──enqueuePendingSend──────▶ agentTabStore (per-tab)
 
 首次初始化維持 pane-scoped dim+blur overlay。初始化進行中以 `role="status"` 顯示 spinner 與 `initPhaseLabel` 的階段文字。初始化失敗以 `role="alert"` 顯示原因與 Retry。兩種情況都停用輸入。
 
-已 ready 的 Agent View 收到 dispatcher health `dead` 時，在輸入區上方顯示 pane-scoped 「Connection lost」alert 與 Reconnect 控制。文字、游標與附件留在原 composer。Reconnect 沿用既有 retry-init 及 project refresh，將恢復狀態記在同一個 tab。新 dispatcher 會在 capability probe 完成前發布 health seed，因此送出要等 health 恢復且 init 回報 ready。重連失敗時保留草稿與重試控制。停止後若需恢復 provider 對話，同一 View 顯示 `Recovering…` 並等待恢復結果。
+已 ready 的 Agent View 收到 dispatcher health `dead` 時，在輸入區上方顯示 pane-scoped 「Connection lost」alert 與 Reconnect 控制。文字、游標與附件留在原 composer。Reconnect 沿用既有 retry-init 及 project refresh，將恢復狀態記在同一個 tab，並顯示 `Reconnecting…`。新 dispatcher 會在 capability probe 完成前發布 health seed，因此送出要等 health 恢復且 init 回報 ready。重連失敗時保留草稿與重試控制。
 
-Enter 在 slash 選單處理前檢查連線。送出路徑在清除草稿、建立 pending 或發送 IPC 前再次檢查。重連完成後由使用者手動送出。重連若需要登入，AuthPane 可暫時接手畫面，composer 保持掛載，登入完成後回到原草稿。
+停止後自動恢復原 provider 對話時，健康的 dispatcher 保持畫面安靜。此時用 Enter 或 Send 嘗試送出，composer 顯示 `Preparing connection. Message not sent.` 並保留草稿及附件。自動恢復失敗顯示原因與 Reconnect。Enter 在 slash 選單處理前檢查連線，送出路徑也在清除草稿、建立 pending 或發送 IPC 前檢查。連線就緒後由使用者手動送出。重連若需要登入，AuthPane 可暫時接手畫面，composer 保持掛載，登入完成後回到原草稿。
 
 AuthPane 顯示期間也保留原 pane 的連線提示與 Reconnect。dispatcher 斷線或恢復期間停用依賴 dispatcher 的裝置登入與認證檢查操作。開始重連時清除舊 dispatcher 的 device code 與輪詢狀態，讓使用者在新連線就緒後可重新登入或 Retry。
 

@@ -11,6 +11,7 @@ import {
   peekAgentTab,
   setLocalPicker as setLocalPickerStore,
   useAgentTab,
+  type AgentTabState,
 } from '../../agentTabStore';
 import { emitAgent } from '../../events';
 import { useAttachmentPaste } from '../../hooks/useAttachmentPaste';
@@ -21,10 +22,14 @@ import { SlashMenu } from './SlashMenu';
 import { AttachmentChips } from './AttachmentChips';
 import { useDelegations } from '../../delegationStore';
 import { hasRendererOverlay } from '../../utils/renderer-overlay';
-import { isAgentSendBlockedByConnection } from '../../agent-connection-recovery';
+import { isAgentSendBlockedByConnection, isAutomaticStopRecovery } from '../../agent-connection-recovery';
 import { FileMentionMenu } from './FileMentionMenu';
 import { useFileMentions } from './use-file-mentions';
 import { agentShellCommand } from '@shared/agent-shell';
+
+function isBusy(tab: AgentTabState | undefined): boolean {
+  return !!tab && (tab.isExecutionActive || tab.pendingSends.length > 0);
+}
 
 function imageExtFromMime(mimeType: string): string {
   switch (mimeType.toLowerCase()) {
@@ -121,18 +126,18 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
   const hidden = !!tab?.authRequired;
   const { settings, chatStage, connectionHealth } = useStore();
 
-  const isExecutionActive = tab?.isExecutionActive ?? false;
-  const pendingCount = tab?.pendingSends.length ?? 0;
   // "Busy" = a execution is running OR sends are still queued. Used for ESC-to-stop
   // and the streaming→idle reset so ESC keeps working across the brief inter-execution
   // idle gap while the server drains the queue.
-  const busy = isExecutionActive || pendingCount > 0;
+  const busy = isBusy(tab);
   const initStatus = tab?.initStatus ?? 'starting';
   const initReady = initStatus === 'ready';
   // Copilot ACP and Codex app-server can keep provider-side work alive after the
   // display correctly returns to idle. Keep double-Esc available so their
   // backends can force-close the provider process when no active turn remains.
-  const connectionBlocked = !!tab?.recoveringConnection || connectionHealth[tabId]?.state === 'dead';
+  const connectionDead = connectionHealth[tabId]?.state === 'dead';
+  const connectionBlocked = !!tab?.recoveringConnection || connectionDead;
+  const preparingConnection = isAutomaticStopRecovery(tab) && !connectionDead;
   const stopEligible = visible && initReady && !hidden && !connectionBlocked
     && (busy || tab?.provider === COPILOT_PROVIDER || tab?.provider === CODEX_PROVIDER);
   const capabilities = tab?.capabilities ?? null;
@@ -152,6 +157,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
   const [pendingImages, setPendingImages] = useState<PendingImageAttachment[]>([]);
   const [stagingImages, setStagingImages] = useState(false);
   const [escPending, setEscPending] = useState(false);
+  const [showPreparingNotice, setShowPreparingNotice] = useState(false);
   const armedEscape = useRef<KeyboardEvent | null>(null);
   const escTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -273,9 +279,20 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
     if (isSlashCommandEnabled(command)) setHighlightedSlashKey(slashCommandKey(command));
   };
 
-  const canSend = !!(input.trim() || pendingFiles.length || pendingImages.length)
-    && initReady && !delegationLocked && !hidden && !connectionBlocked && !stagingImages && !runningShell;
+  useEffect(() => {
+    if (!preparingConnection) setShowPreparingNotice(false);
+  }, [preparingConnection]);
+
+  const hasSendableDraft = !!(input.trim() || pendingFiles.length || pendingImages.length)
+    && !delegationLocked && !hidden && !stagingImages && !runningShell;
+  const canSend = hasSendableDraft && initReady && !connectionBlocked;
+  const showStopButton = busy && !preparingConnection;
+  const canAttemptSend = canSend || (preparingConnection && hasSendableDraft);
   const handleSend = useCallback((command?: SlashCommand) => {
+    if (hasSendableDraft && isAutomaticStopRecovery(peekAgentTab(tabId)) && !connectionDead) {
+      setShowPreparingNotice(true);
+      return;
+    }
     if (!canSend || shellRunning.current || isAgentSendBlockedByConnection(tabId)) return;
     const text = input;
 
@@ -360,17 +377,18 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
       },
       ...(commandSelection ? { commandSelection } : {}),
     });
-  }, [tabId, input, pendingFiles, pendingImages, canSend, capabilities, tab?.selectedSkillCommand]);
+  }, [tabId, input, pendingFiles, pendingImages, hasSendableDraft, connectionDead, canSend, capabilities, tab?.selectedSkillCommand]);
 
   const handleStop = useCallback(() => {
     if (!stopEligible || isAgentSendBlockedByConnection(tabId)) return;
+    const showFeedback = isBusy(peekAgentTab(tabId));
     clearEscPending();
     // Stop means "abort this execution AND drop everything I queued up
     // while it was running". The server clears its queue on stop; we clear the
     // local optimistic chips too (incl. not-yet-confirmed ones). The running
     // execution — already a timeline bubble — stays, marked interrupted by the agent.
     clearPendingSends(tabId);
-    emitAgent('agent:stop', { tabId });
+    emitAgent('agent:stop', { tabId, showFeedback });
   }, [tabId, stopEligible, clearEscPending]);
 
   useEffect(() => {
@@ -419,7 +437,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
         handleStop();
       } else {
         armedEscape.current = e;
-        setEscPending(true);
+        setEscPending(isBusy(currentTab));
         escTimerRef.current = setTimeout(clearEscPending, 1500);
       }
     };
@@ -472,7 +490,10 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
     }
 
     if (isAgentSendBlockedByConnection(tabId) && (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey))) {
-      if (e.key === 'Enter') e.preventDefault();
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (!e.repeat) handleSend();
+      }
       return;
     }
 
@@ -589,15 +610,18 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
         <button
           type="button"
           className="agent-input-action"
-          aria-label={busy ? 'Stop' : 'Send'}
-          title={busy ? 'Stop' : 'Send'}
-          disabled={busy ? !stopEligible : !canSend}
-          onClick={busy ? handleStop : () => handleSend()}
+          aria-label={showStopButton ? 'Stop' : 'Send'}
+          title={showStopButton ? 'Stop' : 'Send'}
+          disabled={showStopButton ? !stopEligible : !canAttemptSend}
+          onClick={showStopButton ? handleStop : () => handleSend()}
         >
-          <span className={busy ? 'agent-input-stop-icon' : 'agent-input-send-icon'} aria-hidden="true" />
+          <span className={showStopButton ? 'agent-input-stop-icon' : 'agent-input-send-icon'} aria-hidden="true" />
         </button>
       </div>
-      {escPending && <span className="agent-esc-hint" role="status">Press Esc again to stop</span>}
+      {escPending && busy && <span className="agent-esc-hint" role="status">Press Esc again to stop</span>}
+      {preparingConnection && showPreparingNotice && (
+        <div className="agent-attachment-staging" role="status">Preparing connection. Message not sent.</div>
+      )}
     </div>
   );
 }

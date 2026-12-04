@@ -119,8 +119,8 @@ export function bindAgentIPCGroup(): () => void {
       failed({ code: E.UNCONFIRMED, message: `Could not confirm submission: ${String(error)}. Do not automatically resend.` });
     });
   });
-  const offStopEvt = onAgent('agent:stop', ({ tabId }) => {
-    api.stop(tabId);
+  const offStopEvt = onAgent('agent:stop', ({ tabId, showFeedback }) => {
+    api.stop(tabId, showFeedback);
   });
   const offCancelQueuedEvt = onAgent('agent:cancelQueued', ({ tabId, clientMsgId }) => {
     if (!beginPendingCancel(tabId, clientMsgId)) return;

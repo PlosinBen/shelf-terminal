@@ -119,44 +119,58 @@ test.describe('Canonical Codex provider renderer flow', () => {
     const status = pane.locator('.agent-status-label');
     const messages = pane.locator('.agent-messages');
     const reconnect = pane.getByRole('button', { name: 'Reconnect', exact: true });
+    const tabId = await pane.getAttribute(LINK_OPEN.viewAttribute);
+    if (!tabId) throw new Error('Missing Codex View');
+    const recoveryPhase = 'data-test-stop-recovery';
+    await pane.evaluate((element, { tabId, recoveryPhase }) => {
+      window.shelfApi.agent.onInitStatus((id, init) => {
+        if (id === tabId) element.setAttribute(recoveryPhase, init.state);
+      });
+    }, { tabId, recoveryPhase });
 
-    await sendAgentPrompt(page, 'text:conversation before stop');
+    await sendAgentPrompt(page, 'recover-stop|text:conversation before stop');
     await expect(messages.locator('.agent-msg-reply')).toHaveText('conversation before stop');
 
-    async function stopWithDraft(draft: string, failOnce = false) {
+    async function stopWithDraft(draft: string, busy: boolean, entry: 'mouse' | 'keyboard') {
+      await input.fill(draft);
+      await input.press('Escape');
+      await expect(pane.locator('.agent-esc-hint')).toHaveCount(busy ? 1 : 0);
+      await input.press('Escape');
+      await expect(pane).toHaveAttribute(recoveryPhase, 'starting');
+      await expect(pane.locator('.agent-msg-queued')).toHaveCount(0);
+      await expect(status).toHaveText('idle');
+      await expect(pane.locator('.agent-loading, .agent-connection-banner')).toHaveCount(0);
+      await expect(reconnect).toHaveCount(0);
+      const feedback = pane.locator('.agent-input-area').getByText('Preparing connection. Message not sent.');
+      await expect(feedback).toHaveCount(0);
+      if (entry === 'mouse') await pane.getByRole('button', { name: 'Send', exact: true }).click();
+      else await input.press('Enter');
+      await expect(feedback).toBeVisible();
+      await expect(input).toHaveValue(draft);
+      await expect(pane.locator('.agent-msg-queued')).toHaveCount(0);
+    }
+
+    async function startBusyTurn(started: string, failOnce = false) {
       const scenario = failOnce ? 'recover-stop-fail-once' : 'recover-stop';
-      const started = failOnce ? 'second operation started' : 'first operation started';
       await sendAgentPrompt(page, `${scenario}|text:${started}|delay:15000|text:interrupted reply`);
       await expect(messages.locator('.agent-msg-reply').last()).toHaveText(started);
       await expect(status).toHaveText('running');
-      const running = pane.getByText(/^Agent is running/);
-      await expect(running).toBeVisible();
-      const runningStyle = await running.evaluate(element => {
-        const { color, fontSize, fontWeight } = getComputedStyle(element);
-        return { color, fontSize, fontWeight };
-      });
       await sendAgentPrompt(page, 'text:queued before stop');
       await expect(pane.locator('.agent-msg-queued')).toContainText('queued before stop');
-      await input.fill(draft);
-      await input.press('Escape');
-      await input.press('Escape');
-      await expect(status).toHaveText('recovering');
-      const recovering = pane.getByRole('status').filter({ hasText: 'Recovering…' });
-      const recoveryText = recovering.getByText('Recovering…', { exact: true });
-      await expect(recovering.locator('.agent-loading-spinner')).toBeVisible();
-      await expect(recoveryText).toHaveCSS('color', runningStyle.color);
-      await expect(recoveryText).toHaveCSS('font-size', runningStyle.fontSize);
-      await expect(recoveryText).toHaveCSS('font-weight', runningStyle.fontWeight);
-      await expect(pane.locator('.agent-connection-banner')).toHaveCount(0);
-      await expect(reconnect).toHaveCount(0);
-      await expect(pane.locator('.agent-msg-queued')).toHaveCount(0);
-      await expect(input).toHaveValue(draft);
     }
 
-    await stopWithDraft('text:directly after stop');
-    const tabId = await pane.getAttribute(LINK_OPEN.viewAttribute);
+    const stopped = messages.getByText('Stopped by user', { exact: true });
+    await expect(status).toHaveText('idle');
+    await stopWithDraft('text:idle draft', false, 'mouse');
+    await expect(pane).toHaveAttribute(recoveryPhase, 'ready');
+    await expect(stopped).toHaveCount(0);
+    await input.press('Enter');
+    await expect(messages.locator('.agent-msg-reply').last()).toHaveText('idle draft');
+
+    await startBusyTurn('first operation started');
+    await stopWithDraft('text:directly after stop', true, 'keyboard');
     const duringRecovery = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content: 'text:submitted during recovery' });
-    if (!tabId || !duringRecovery.ok) throw new Error('Missing Codex View or valid input');
+    if (!duringRecovery.ok) throw new Error(duringRecovery.error);
     const joined = await page.evaluate(async ({ tabId, inputMessage }) => {
       const { agent } = window.shelfApi;
       const [config, submission] = await Promise.all([
@@ -169,21 +183,25 @@ test.describe('Canonical Codex provider renderer flow', () => {
     expect(joined.submission).toEqual({ ok: true });
     await expect(messages.locator('.agent-msg-reply', { hasText: 'submitted during recovery' })).toHaveCount(1);
     await expect(status).toHaveText('idle');
+    await expect(pane.getByText('Preparing connection. Message not sent.')).toHaveCount(0);
+    await expect(stopped).toHaveCount(1);
     await input.press('Enter');
     await expect(messages.locator('.agent-msg-reply').last()).toHaveText('directly after stop');
     await expect(status).toHaveText('idle');
 
-    await stopWithDraft('text:after changing model', true);
+    await startBusyTurn('second operation started', true);
+    await stopWithDraft('text:after changing model', true, 'mouse');
     const failedInput = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content: 'text:must not run' });
     if (!failedInput.ok) throw new Error(failedInput.error);
     const rejected = await page.evaluate(({ tabId, inputMessage }) =>
       window.shelfApi.agent.send(tabId, { inputMessage }),
     { tabId, inputMessage: failedInput.message });
     expect(rejected).toMatchObject({ ok: false, error: { message: 'Fake Codex thread recovery failed' } });
-    const connectionLost = pane.getByRole('alert').filter({ hasText: 'Connection lost' });
-    await expect(connectionLost.getByText('Fake Codex thread recovery failed')).toBeVisible();
+    const recoveryFailed = pane.getByRole('alert').filter({ hasText: 'Could not restore agent connection' });
+    await expect(recoveryFailed.getByText('Fake Codex thread recovery failed')).toBeVisible();
     await expect(status).toHaveText('unavailable');
-    await connectionLost.getByRole('button', { name: 'Reconnect', exact: true }).click();
+    await reconnect.click();
+    await expect(pane.getByRole('status').getByText('Reconnecting…')).toBeVisible();
     await expect(status).toHaveText('idle');
     await expect(input).toHaveValue('text:after changing model');
     const model = pane.locator('.agent-status-seg.agent-status-interactive', { hasText: 'fake-model-pro' });
@@ -192,7 +210,7 @@ test.describe('Canonical Codex provider renderer flow', () => {
     await expect(pane.locator('.agent-status-seg.agent-status-interactive', { hasText: 'fake-model' })).toHaveText('fake-model');
     await input.press('Enter');
     await expect(messages.locator('.agent-msg-reply')).toHaveText([
-      'conversation before stop', 'first operation started', 'submitted during recovery', 'directly after stop',
+      'conversation before stop', 'idle draft', 'first operation started', 'submitted during recovery', 'directly after stop',
       'second operation started', 'after changing model',
     ]);
     await expect(page.locator('.tab-bar .tab', { hasText: OFFICIAL_LABEL })).toHaveCount(1);

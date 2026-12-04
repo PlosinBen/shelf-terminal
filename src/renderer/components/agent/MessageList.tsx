@@ -110,7 +110,7 @@ export function MessageList({ tabId, visible }: Props) {
 
   // "Busy" includes a non-empty queue so the spinner stays up across the brief
   // inter-execution idle while the server drains queued sends (no flicker).
-  const showSpinner = isExecutionActive || (pendingSends.length > 0 && messages.length > 0);
+  const showSpinner = initStatus === 'ready' && (isExecutionActive || (pendingSends.length > 0 && messages.length > 0));
 
   return (
     <AgentDisplayContext.Provider value={agentDisplay}>

@@ -3,6 +3,7 @@ import { buildAgentMsg } from './agent-message-builder';
 import { debugLog } from './debugLog';
 import { formatTabLogId } from '../shared/tab-id';
 import { SHELF_MCP } from '../shared/shelf-mcp';
+import { AGENT_STOP_RECOVERY_PHASE } from '../shared/types';
 import {
   peekAgentTab,
   appendChunk,
@@ -162,9 +163,9 @@ export function bindAgentStoreSubscriptions(): () => void {
       tabId,
       status.state,
       status.state === 'failed' ? status.reason : null,
-      status.state === 'starting' ? status.phase ?? null : null,
+      status.state !== 'ready' ? status.phase ?? null : null,
       status.state === 'failed' ? status.recovery : undefined,
-      status.state === 'starting' && status.phase === 'recovering',
+      status.state !== 'ready' && status.phase === AGENT_STOP_RECOVERY_PHASE,
     );
   });
 

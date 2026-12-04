@@ -5,6 +5,7 @@ import type { AgentProvider } from '@shared/types';
 import { providerLabel } from '@shared/agent-providers';
 import { setLocalPicker, useAgentTab, type StatusSegment } from '../../agentTabStore';
 import { useStore } from '../../store';
+import { isAutomaticStopRecovery } from '../../agent-connection-recovery';
 import { AgentMemory } from '../MemoryDisplay';
 import { permissionControlViews, type PermissionControlView } from './permission-control-view';
 import { ClearHistoryButton } from './ClearHistoryButton';
@@ -49,7 +50,10 @@ export function StatusBar({ tabId, provider, visible }: Props) {
   const control = tab?.configControl;
   const controlsDisabled = tab?.initStatus !== 'ready' || !!(control && (isConfigControlPending(control.state) || control.state === CC.STATE.UNCERTAIN));
   const { settings, processMemorySummary } = useStore();
-  const isExecutionActive = tab?.isExecutionActive ?? false;
+  const isExecutionActive = tab?.initStatus === 'ready' && tab.isExecutionActive;
+  const statusLabel = tab?.recoveringConnection && !isAutomaticStopRecovery(tab)
+    ? (tab.initStatus === 'failed' ? 'unavailable' : 'recovering')
+    : isExecutionActive ? 'running' : 'idle';
   const statusModel = tab?.actualModel ?? null;
   const permissionMode = tab?.actualPermissionMode ?? 'default';
   const currentEffort = tab?.capabilities?.confirmedPrefs !== undefined
@@ -118,7 +122,7 @@ export function StatusBar({ tabId, provider, visible }: Props) {
       <div className="agent-status-fields">
         <span className="agent-status-state">
           <span className={'agent-status-dot ' + (isExecutionActive ? 'running' : 'idle')}>{'●'}</span>
-          <span className="agent-status-label">{tab?.recoveringConnection ? (tab.initStatus === 'failed' ? 'unavailable' : 'recovering') : isExecutionActive ? 'running' : 'idle'}</span>
+          <span className="agent-status-label">{statusLabel}</span>
         </span>
         <span className="agent-status-seg">{providerLabel(provider)}</span>
         {capabilities && (statusModel || noSelectableModels) ? (

@@ -342,11 +342,11 @@ This is the user-visible feedback for skill hot-reload (`context/skills` skills#
 
 ## stop (interrupt execution)
 
-Double Esc requests a stop through renderer → main → agent-server. The first Esc arms the gesture.
+Double Esc requests a stop through renderer → main → agent-server. The first Esc arms the gesture and shows a hint when execution is active or sends are queued. Idle Codex and Copilot Views arm silently so users can still stop late provider work.
 
-- renderer → main: `IPC.AGENT_STOP` `{ tabId }` → `stopSession(tabId)` → `backend.stop()`.
+- renderer → main: `IPC.AGENT_STOP` `{ tabId, showFeedback? }` → `stopSession(tabId, showFeedback)` → `backend.stop()`. The composer supplies its busy state before clearing the queue. A successful stop adds `Stopped by user` when feedback is requested. Omitted feedback defaults to enabled.
 - Main sends `stop` with a request ID. The server clears inputs already waiting in the queue, rejects unstarted setting changes, and interrupts the current operation. New dispatch waits until the provider is usable. Stop preserves the unsent draft and the existing conversation.
-- A provider that retires a live session can report `stop_recovering` with the same request ID, then publish fresh capabilities after restoring that conversation. Main keeps that Agent View, history and draft and shows `Recovering…` while dispatch is held. `stop_result` closes the request. A successful stop adds `Stopped by user` to the original timeline.
+- A provider that retires a live session can report `stop_recovering` with the same request ID, then publish fresh capabilities after restoring that conversation. Main holds dispatch. The original Agent View keeps its history and draft while the composer waits for readiness. During automatic recovery, a blocked send attempt shows an inline composer notice. `stop_result` closes the request.
 - Codex always closes its app-server on stop, including when native interrupt acknowledges. When the app-server owned an initialized thread, the replacement resumes that exact thread without creating a new one. If a direct setting write lost its confirmation, recovery reads the resumed thread's effective setting before releasing the queue and does not resubmit the write. Missing confirmation data or a failed resume leaves work held. The same View presents the failure and a **Reconnect** action that retries recovery. Providers that retain a usable session skip the recovery phase.
 
 ## queue (send-queue snapshot)

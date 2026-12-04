@@ -283,7 +283,7 @@ interface ShelfApi {
       (tabId: string, input: { configEdit: { key: import('../shared/config-ack').ConfigEditKey; value: string }; inputMessage?: never }): Promise<boolean>;
       (tabId: string, input: import('../shared/agent-input').AgentInputRequest): Promise<import('../shared/agent-submission').SubmissionResult | boolean>;
     };
-    stop: (tabId: string) => Promise<boolean>;
+    stop: (tabId: string, showFeedback?: boolean) => Promise<boolean>;
     cancelQueued: (tabId: string, clientMsgId: string) => Promise<import('../shared/agent-queue-cancel').QueueCancelResult>;
     configure: (tabId: string, request: import('../shared/agent-config-control').ConfigControlRequest) => Promise<import('../shared/agent-config-control').ConfigControlUpdate>;
     onConfigControl: (cb: (tabId: string, update: import('../shared/agent-config-control').ConfigControlUpdate) => void) => () => void;

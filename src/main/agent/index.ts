@@ -18,7 +18,7 @@ import { log } from '@shared/logger';
 import { formatTabLogId } from '@shared/tab-id';
 import { ANTIGRAVITY_PROVIDER, providerLabel } from '@shared/agent-providers';
 import { assertProviderInput } from './provider-input-policy';
-import type { AgentPrefs, Connection, AgentProvider } from '@shared/types';
+import { AGENT_STOP_RECOVERY_PHASE, type AgentPrefs, type Connection, type AgentProvider } from '@shared/types';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage, validateAgentInputRequest, type AgentInputMessage, type AgentInputRequest } from '@shared/agent-input';
 import type { AgentSessionState, AgentEvent, PermissionResult, ProviderCapabilities } from './types';
 import { CapabilitiesTimeoutError, createRemoteBackend, syncSkillsForConnection } from './remote';
@@ -595,7 +595,7 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
     const { tabId } = payload;
     const session = sessions.get(tabId);
     try {
-      return await stopSession(tabId);
+      return await stopSession(tabId, payload.showFeedback !== false);
     } catch (error) {
       if (session && sessions.get(tabId) === session) {
         send(IPC.AGENT_MESSAGE, tabId, { type: 'error', content: `Stop was not confirmed: ${(error as Error).message}` });
@@ -1218,7 +1218,7 @@ function dispatchEvent(tabId: string, event: AgentEvent) {
   }
 }
 
-async function stopSession(tabId: string): Promise<boolean> {
+async function stopSession(tabId: string, showFeedback = true): Promise<boolean> {
   const session = sessions.get(tabId);
   if (!session) return false;
   if (session.stopping) return session.stopping;
@@ -1228,7 +1228,7 @@ async function stopSession(tabId: string): Promise<boolean> {
     if (recovering || sessions.get(tabId) !== session) return;
     recovering = true;
     session.ready = false;
-    send(IPC.AGENT_INIT_STATUS, tabId, { state: 'starting', phase: 'recovering' });
+    send(IPC.AGENT_INIT_STATUS, tabId, { state: 'starting', phase: retry ? 'connecting' : AGENT_STOP_RECOVERY_PHASE });
     publishDelegations();
   };
   session.stopping = Promise.resolve().then(async () => {
@@ -1243,7 +1243,7 @@ async function stopSession(tabId: string): Promise<boolean> {
         send(IPC.AGENT_INIT_STATUS, tabId, { state: 'ready' });
         publishDelegations();
       }
-      if (!retry) send(IPC.AGENT_MESSAGE, tabId, { type: 'system', content: 'Stopped by user' });
+      if (!retry && showFeedback) send(IPC.AGENT_MESSAGE, tabId, { type: 'system', content: 'Stopped by user' });
       return true;
     } catch (error) {
       if (!recovering) throw error;
@@ -1251,7 +1251,7 @@ async function stopSession(tabId: string): Promise<boolean> {
       session.stopRecoveryFailed = true;
       const reason = error instanceof Error ? error.message : String(error);
       setInitializationFailure(session, reason);
-      send(IPC.AGENT_INIT_STATUS, tabId, { state: 'failed', reason });
+      send(IPC.AGENT_INIT_STATUS, tabId, { state: 'failed', reason, phase: AGENT_STOP_RECOVERY_PHASE });
       publishDelegations();
       return false;
     } finally {

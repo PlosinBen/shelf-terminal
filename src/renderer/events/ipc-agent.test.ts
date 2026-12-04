@@ -273,8 +273,8 @@ describe('bindAgentIPCGroup', () => {
     });
 
     it('forwards agent:stop to api.stop', () => {
-      emitAgent('agent:stop', { tabId: 't1' });
-      expect(mock.calls.find((c) => c.method === 'stop')!.args).toEqual(['t1']);
+      emitAgent('agent:stop', { tabId: 't1', showFeedback: false });
+      expect(mock.calls.find((c) => c.method === 'stop')!.args).toEqual(['t1', false]);
     });
 
     it('forwards agent:destroy to api.destroy', () => {
