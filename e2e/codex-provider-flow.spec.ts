@@ -129,13 +129,25 @@ test.describe('Canonical Codex provider renderer flow', () => {
       await sendAgentPrompt(page, `${scenario}|text:${started}|delay:15000|text:interrupted reply`);
       await expect(messages.locator('.agent-msg-reply').last()).toHaveText(started);
       await expect(status).toHaveText('running');
+      const running = pane.getByText(/^Agent is running/);
+      await expect(running).toBeVisible();
+      const runningStyle = await running.evaluate(element => {
+        const { color, fontSize, fontWeight } = getComputedStyle(element);
+        return { color, fontSize, fontWeight };
+      });
       await sendAgentPrompt(page, 'text:queued before stop');
       await expect(pane.locator('.agent-msg-queued')).toContainText('queued before stop');
       await input.fill(draft);
       await input.press('Escape');
       await input.press('Escape');
       await expect(status).toHaveText('recovering');
-      await expect(pane.getByText('Recovering…', { exact: true })).toBeVisible();
+      const recovering = pane.getByRole('status').filter({ hasText: 'Recovering…' });
+      const recoveryText = recovering.getByText('Recovering…', { exact: true });
+      await expect(recovering.locator('.agent-loading-spinner')).toBeVisible();
+      await expect(recoveryText).toHaveCSS('color', runningStyle.color);
+      await expect(recoveryText).toHaveCSS('font-size', runningStyle.fontSize);
+      await expect(recoveryText).toHaveCSS('font-weight', runningStyle.fontWeight);
+      await expect(pane.locator('.agent-connection-banner')).toHaveCount(0);
       await expect(reconnect).toHaveCount(0);
       await expect(pane.locator('.agent-msg-queued')).toHaveCount(0);
       await expect(input).toHaveValue(draft);
@@ -168,9 +180,10 @@ test.describe('Canonical Codex provider renderer flow', () => {
       window.shelfApi.agent.send(tabId, { inputMessage }),
     { tabId, inputMessage: failedInput.message });
     expect(rejected).toMatchObject({ ok: false, error: { message: 'Fake Codex thread recovery failed' } });
-    await expect(pane.getByText('Fake Codex thread recovery failed')).toBeVisible();
+    const connectionLost = pane.getByRole('alert').filter({ hasText: 'Connection lost' });
+    await expect(connectionLost.getByText('Fake Codex thread recovery failed')).toBeVisible();
     await expect(status).toHaveText('unavailable');
-    await reconnect.click();
+    await connectionLost.getByRole('button', { name: 'Reconnect', exact: true }).click();
     await expect(status).toHaveText('idle');
     await expect(input).toHaveValue('text:after changing model');
     const model = pane.locator('.agent-status-seg.agent-status-interactive', { hasText: 'fake-model-pro' });

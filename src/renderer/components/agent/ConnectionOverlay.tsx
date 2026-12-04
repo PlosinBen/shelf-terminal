@@ -23,17 +23,23 @@ export function ConnectionOverlay({ tabId, onRetry }: Props) {
     </button>
   );
 
+  if (tab?.recoveringConnection && starting) {
+    return (
+      <div className="agent-loading" role="status">
+        <span className="agent-loading-spinner" aria-hidden="true" />
+        <span className="agent-loading-text">
+          {tab.initPhase === 'recovering' ? initPhaseLabel('recovering') : 'Reconnecting…'}
+        </span>
+      </div>
+    );
+  }
   if (tab?.recoveringConnection || (initStatus === 'ready' && dead)) {
     return (
       <div className="agent-connection-banner" role="alert">
-        <strong>{starting ? (tab?.initPhase === 'recovering' ? 'Recovering…' : 'Reconnecting…') : 'Connection lost'}</strong>
+        <strong>Connection lost</strong>
         {tab?.initError && <span>{tab.initError}</span>}
-        {!starting && (
-          <>
-            <button className="conn-btn conn-btn-next" onClick={onRetry}>Reconnect</button>
-            {retryDefault}
-          </>
-        )}
+        <button className="conn-btn conn-btn-next" onClick={onRetry}>Reconnect</button>
+        {retryDefault}
       </div>
     );
   }

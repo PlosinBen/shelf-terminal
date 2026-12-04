@@ -70,8 +70,10 @@ test.describe('agent init-readiness gate', () => {
       await expect(banner).toContainText('Connection lost');
       await expect(auth.getByRole('button', { name: 'Cancel', exact: true })).toBeDisabled();
       await banner.getByRole('button', { name: 'Reconnect', exact: true }).click();
-      await expect(banner).toContainText('Reconnecting');
-      await expect(banner).toHaveCount(0, { timeout: 15_000 });
+      const reconnecting = view.getByRole('status').filter({ hasText: 'Reconnecting…' });
+      await expect(reconnecting.locator('.agent-loading-spinner')).toBeVisible();
+      await expect(banner).toHaveCount(0);
+      await expect(reconnecting).toHaveCount(0, { timeout: 15_000 });
       await expect(auth.locator('.agent-auth-code')).toHaveCount(0);
       await expect(login).toBeEnabled();
       const retry = auth.getByRole('button', { name: 'Retry', exact: true });
@@ -130,7 +132,8 @@ test.describe('agent init-readiness gate', () => {
       expect(await calls()).toEqual([]);
 
       await alert.getByRole('button', { name: 'Reconnect', exact: true }).click();
-      await expect(alert).toContainText('Reconnecting');
+      const reconnecting = pane.getByRole('status').filter({ hasText: 'Reconnecting…' });
+      await expect(reconnecting).toBeVisible();
       await expect(input).toHaveJSProperty('selectionStart', 'text:draft kept'.length);
       await expect(send).toBeDisabled();
       await input.click();
@@ -138,13 +141,14 @@ test.describe('agent init-readiness gate', () => {
       await input.press('End');
       await input.pressSequentially(' edited');
       await input.press('Enter');
-      await expect(alert).toContainText('Reconnecting');
+      await expect(reconnecting).toBeVisible();
       await expect(input).toHaveValue('text:draft kept edited');
       await expect(attachment).toContainText('draft.txt');
       await expect(pane.locator('.agent-msg-queued')).toHaveCount(0);
       expect(await calls()).toEqual([]);
 
-      await expect(alert).toHaveCount(0, { timeout: 15_000 });
+      await expect(reconnecting).toHaveCount(0, { timeout: 15_000 });
+      await expect(alert).toHaveCount(0);
       await expect(input).toHaveValue('text:draft kept edited');
       await expect(attachment).toContainText('draft.txt');
       expect(await calls()).toEqual([]);
