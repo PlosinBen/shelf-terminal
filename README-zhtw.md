@@ -10,17 +10,17 @@ Shelf 是一個 project-based 的 terminal 管理工具 — 讓你同時開 10+ 
 
 ## 為什麼做這個
 
-以前長期重度使用 tmux，但隨著手上專案數量變多，window / session 管理變得很困擾 — 視窗狀態要靠 plugin 才能存，找東西還是很麻煩。日常工作平均開著 10+ 個 terminal — 自從 vibing CLI 工具（Claude Code、Copilot CLI）進入我的工作流，數量只多不少。這個負擔變成每天都在繳的稅。
+以前長期重度使用 tmux，但隨著手上專案數量變多，window / session 管理變得很困擾 — 視窗狀態要靠 plugin 才能存，找東西還是很麻煩。日常工作平均開著 10+ 個 terminal — 自從 vibing CLI 工具（Claude Code、Copilot CLI）進入我的工作流，數量只多不少。
 
 工作流也在這段時間悄悄轉變。原本是 terminal + JetBrains IDE 雙主場，vibing 之後逐漸把重心移到 CLI，IDE 退居二線、只剩看 code 的功能。重心一旦從 IDE 搬到 terminal，terminal 本身的順手程度就變成關鍵痛點 — 它不再是輔助工具，而是主舞台。
 
 Agent view 是另一個獨立的起點。CLI agent（Claude Code、Copilot CLI 之類）本身夠強，但 input area 的體驗很弱 — 多行輸入、回頭修改、貼長段 prompt 都跟一般使用者的習慣不一樣，每次都要重新適應。我想要一個「terminal 該有的力量 + 編輯器該有的順手 input」的混合體。
 
-為什麼自己做而不是用 Warp / Cursor / Zed / Wave？用別人的東西就是要遷就 — 不順手就只能發 PR 等 release，或自己 fork 維護。現在 vibe coding 成本很低，與其每次踩到不順手都繞路，不如自己做一個真正貼合自己工作流的工具。私心上也希望這個專案能成為履歷上有料的一筆。
+為什麼自己做而不是用 Warp / Cursor / Zed / Wave？用別人的東西就是要遷就 — 不順手就只能發 PR 等 release，或自己 fork 維護。現在 vibe coding 成本很低，與其每次踩到不順手都繞路，不如自己做一個真正貼合自己工作流的工具。
 
 ## 適合誰用
 
-Shelf 不是針對某個角色設計（前端 / 後端 / SRE 都可能），而是針對某種 **工作流習慣**。對得上就適合，對不上就不適合。
+Shelf 不是針對某個角色設計（前端 / 後端 / SRE 都可能），而是針對某種 **工作流習慣**。
 
 **適合的工作流**：
 
@@ -47,31 +47,33 @@ Shelf 不是針對某個角色設計（前端 / 後端 / SRE 都可能），而�
 
 ## Shelf 比較有感的時刻
 
-1. **快速切 project** — tmux 時代的流程是 `cmd-b w` → 看清單 → 找到要的 session → Enter。在 Shelf 變成滑鼠點一下 sidebar，或 `cmd+數字` 直接跳。switching cost 在「同時 10 個 project + 一直切」的情境下差很多。
+1. **快速切 project** — tmux 時代的流程是 `cmd-b w` → 看清單 → 找到要的 session → Enter。在 Shelf 變成滑鼠點一下 sidebar，或用快捷鍵切到上一個／下一個專案。switching cost 在「同時 10 個 project + 一直切」的情境下差很多。
 
-2. **Agent view 比 CLI 順** — 主要差在 input area 體驗（多行、編輯、貼長 prompt 不卡），畫面也比裸 CLI 舒服。功能面跟 CLI 等價，但每天打字幾百次，順手感累積差很多。
+2. **Agent View 的輸入更順手** — 可以先寫多行 prompt、回頭修改前面的段落，再一次送出。每天反覆做這些操作，輸入框順不順手就有差。
 
-3. **SSH 上跑 agent 沒感覺**（這是好事）— Claude / Copilot 在 SSH 上跑跟 local 體感一致，因為 Shelf 底層只是 PTY 轉發，agent 本身在遠端跑、輸出原樣回傳。沒有刻意做、但確實是 Shelf 的價值之一（其他工具切 SSH 通常會有割裂感）。
+3. **直接在專案環境中工作** — Terminal 指令和 Agent 都在專案連線所指定的環境執行：本機、SSH 遠端主機、Docker 容器或選定的 WSL 發行版。Agent 讀寫的是該環境中可見的專案檔案。
 
 ## 功能列表
 
 - **Project-based** — 每個 project 綁定一個資料夾，可開多個 terminal tab
 - **Lazy connect** — project 載入時不自動連線；點擊或按 Enter 才開 terminal
 - **Terminal tabs** — per-project tab，底層是真實 pty process（node-pty + xterm.js）
-- **Agent tabs** — 在獨立分頁跑 Claude Code / Copilot CLI，搭配 editor 級輸入（多行編輯、回頭修改、貼長 prompt）；SSH 上行為一致
+- **Agent tabs** — 在獨立分頁跑 Claude Code、Copilot CLI、Codex 或 Antigravity。輸入框支援多行編輯、貼上長 prompt、`@` 檔案路徑補全與 `!` shell 指令。
+- **Autopilot** — 讓 agent 把任務委派給另一個 agent（worker）。每個 worker 在獨立的 Git worktree 工作，你可以在 Autopilot 側欄集中查看進度與回報。
 - **Web tabs** — 在分頁裡開網頁，跟 terminal 並列
-- **Split pane** — project 內可左右分割（mod+\\）
+- **專案獨立視窗** — 可將一個專案的整組分頁移到獨立視窗，方便在不同螢幕並排工作。移出或收回主視窗時，終端機工作與 Agent 對話都能接續。
+- **Split pane** — project 內可左右分割
 - **SSH / WSL** — 透過 SSH 連遠端（ControlMaster multiplex、密碼驗證）或 WSL（distro 下拉選單）
 - **主題** — 8 個內建主題（Catppuccin Mocha/Latte、Dracula、Nord、Tokyo Night、Fern、Saffron、Orchid）
-- **Terminal 搜尋** — 搜尋 scrollback buffer（mod+F）
+- **Terminal 搜尋** — 搜尋 scrollback buffer
 - **Project 搜尋** — 使用 Sidebar 放大鏡反白並導覽目前可見的符合專案，不會篩減或重新排列清單
-- **Tab 管理** — 雙擊重命名、拖拉排序、mod+1~9 切換
+- **Tab 管理** — 雙擊重命名、拖拉排序
 - **Tab badge** — 背景 tab 有新輸出時顯示未讀指示
 - **Project 管理** — 拖拉排序、右鍵選單（Edit、Connect/Disconnect、Close）
 - **Init script** — 每個 project 啟動指令（例如 `conda activate`、`source .venv/bin/activate`）
-- **環境變數** — per-project env vars，注入 Shelf 為該專案啟動的每個 process（agent CLI + terminal，橫跨 local/SSH/WSL/Docker）。分 **Plain**（存在 project config）與 **Secret**（加密儲存，master key 由 OS keychain / 本地金鑰保管；config-backup 不會同步）
+- **環境變數** — 為各專案的 Terminal 和 Agent 設定環境變數，支援本機、SSH、WSL 和 Docker。
 - **預設 tabs** — 每個 project 可定義啟動時自動開的 tab，各自有啟動指令
-- **自訂快捷鍵** — 所有快捷鍵都可在 Settings 修改
+- **自訂快捷鍵** — 可在 Settings → Shortcuts 調整應用程式快捷鍵
 - **檔案 paste / drag-drop** — 拖放或貼上任何檔案到 terminal；Shelf 上傳到 `<projectCwd>/.tmp/shelf/` 並輸入路徑（支援 local、SSH、WSL、Docker）
 - **背景通知** — 長時間指令在 Shelf 失焦時跑完，跳系統通知
 - **Settings** — 字型、主題、scrollback、快捷鍵、log level，持久化到 `settings.json`
@@ -82,18 +84,20 @@ Shelf 不是針對某個角色設計（前端 / 後端 / SRE 都可能），而�
 
 ## 技術 Stack
 
-| Layer | Technology |
-|-------|-----------|
-| Shell | Electron 41 |
-| Terminal | node-pty 1.1 + @xterm/xterm 6.0 |
-| UI | React 19 + TypeScript 5.9 |
-| Build | Vite 6.4 + vite-plugin-electron |
-| Package | electron-builder |
-| Test | Playwright (Electron) |
+| 用途 | 技術 |
+| --- | --- |
+| 桌面應用程式 | Electron |
+| 終端機 | node-pty + @xterm/xterm |
+| 使用者介面 | React + TypeScript |
+| 建置 | Vite + vite-plugin-electron |
+| 打包 | electron-builder |
+| 測試 | Vitest（單元測試）、Playwright（Electron E2E） |
 
-## 注意事項
+## 使用前需要安裝哪些工具？
 
-Shelf Terminal 是一個 terminal wrapper — 它不會幫你安裝、設定、或登入任何 CLI 工具。你想用的工具（conda、docker、claude、gh 等）都必須自己另外設定好。Shelf 只負責提供 terminal 環境讓你跑這些工具。
+Agent View 是 Shelf 內建的功能。選擇 provider 後，依畫面提示完成帳號授權即可開始對話。
+
+無論是在 Terminal 分頁輸入指令，或請 Agent 執行，專案所在的環境都需要裝有對應工具，例如 `git`、`docker` 或 `conda`。例如，Docker 專案使用的是容器內的 Git。
 
 ## 使用方式
 
@@ -101,7 +105,7 @@ Shelf Terminal 是一個 terminal wrapper — 它不會幫你安裝、設定、�
 
 每個 project 在 terminal 連線時自動執行的指令。在 project 右鍵 → Edit 設定。
 
-範例：`conda activate myenv && export API_KEY=...`
+範例：`conda activate myenv`
 
 對於「每次開 terminal 都要打的環境設定」很實用。
 
@@ -113,13 +117,9 @@ Shelf Terminal 是一個 terminal wrapper — 它不會幫你安裝、設定、�
 
 ### 環境變數
 
-Per-project 變數，注入 Shelf 為該專案啟動的每個 process — agent CLI（Claude Code / Copilot）與所有 terminal tab，橫跨 local、SSH、WSL、Docker。在 project 右鍵 → Edit 設定。
+在專案上按右鍵並選擇 **Edit**，即可設定 `NODE_ENV=development` 等環境變數，供新啟動的 Terminal 和 Agent 使用。專案環境變數以明文儲存在 `projects.json`。Shelf 不代管專案的 Secret。請透過既有的憑證管理方式提供 token、密碼或 API key。
 
-- **Plain** — 存在 `projects.json`；適合非敏感值（`NODE_ENV`、`HTTPS_PROXY` 等）。`PATH` 會合併（你的值前置）而不是覆蓋。
-- **Secret** — 適合 token / key；加密儲存（AES-256-GCM），master key 在支援的環境由 OS keychain 保管（Windows DPAPI / 簽名版 macOS Keychain / 真正的 Linux keyring），否則用 `0600` 本地金鑰。renderer 永遠讀不回 secret 值，config-backup 也不會同步。
-- 保留名稱（`SHELF_*`、`ELECTRON_RUN_AS_NODE`）會被擋下。
-
-常見用途：貼一個 `GH_TOKEN` secret，讓 Copilot 在無頭遠端也能認證（免瀏覽器 / keychain）。
+Shelf 會將專案設定的 `PATH` 路徑加在原有路徑前面。`SHELF_*` 和 `ELECTRON_RUN_AS_NODE` 是保留名稱。
 
 ### SSH 共用連線
 
@@ -136,7 +136,11 @@ Per-project 變數，注入 Shelf 為該專案啟動的每個 process — agent 
 - 第一次上傳時會自動建 `.tmp/.gitignore`（內容 `*`），避免污染 git
 - **自動清理**：project 第一個 tab 開啟後幾秒，會在背景刪除前次 Shelf session 留下的 upload 檔。當下 session 建立的檔案不會被動到（cutoff 從檔名的 timestamp prefix 解出來）。可在 **Edit Project → Clear uploaded files** 手動清理 — remote 未連線時按鈕會 disabled 並顯示提示
 
-### Antigravity Autopilot worker
+### Autopilot
+
+例如，你正在 Agent View 討論新功能，手上還有一個互不影響的 bug 要修。你可以請 agent 把修正委派給 worker，繼續原本的設計討論。Worker 會在自己的 worktree 實作與測試，你可以隨時從 Autopilot 側欄查看進度。收到回報後，負責派工的 agent 可依你授予的權限合併已驗證的變更並回收 worktree。
+
+#### Antigravity worker 的回報核准
 
 使用 agy 1.5.21 時，Antigravity worker 可在 worktree 內自行寫檔、執行測試，但透過 Shelf MCP 回報進度或提交結果時，即使在 Auto 模式也會等待人工核准。核准該次呼叫後，parent 才會收到回報。需要全程無人值守的任務，目前不適合指派給 Antigravity。
 
@@ -172,7 +176,11 @@ Shelf 會自動向 Telegram 註冊這些 command，所以在 chat 裡輸入 `/` 
 
 當指令跑超過 5 秒、結束時 Shelf 處於非 focus 狀態，系統會跳通知。只有在使用者鍵盤輸入過之後才會觸發 — 純 agent CLI 背景輸出不會 spam 通知。
 
-## Quick Start
+## 下載與安裝
+
+從 [GitHub Releases](https://github.com/PlosinBen/shelf-terminal/releases) 下載適合你平台的安裝檔，安裝後即可開啟 Shelf。安裝檔已包含執行 Shelf 所需的環境。
+
+## 從原始碼執行
 
 需要 **Node.js 22+**。
 
@@ -197,20 +205,22 @@ npm run dist:linux  # Linux (.AppImage, .deb)
 
 ## 快捷鍵
 
-`mod` = Cmd (macOS) / Ctrl (Windows/Linux)。所有快捷鍵都可在 Settings 修改。
+`mod` = Cmd (macOS) / Ctrl (Windows/Linux)。下表列出常用預設值。可自訂的應用程式快捷鍵請見 **Settings → Shortcuts**。
 
 | 動作 | 預設 |
 |--------|---------|
-| 切換 sidebar | `mod+B` |
+| 顯示／隱藏專案列表 | `mod+Shift+B` |
 | 新 project | `mod+O` |
-| 關閉 project | `mod+W` |
+| 移除專案（需確認） | `mod+W` |
 | 新 tab | `mod+T` |
 | 切換 tab | `mod+1~9` |
 | 上一個 / 下一個 tab | `mod+Shift+[/]` |
 | 切換 project | `mod+Up/Down` |
-| 切換 split pane | `mod+\` |
+| 切換「只看已連線專案」 | `mod+\` |
+| 左右分割窗格 | `mod+Shift+\` |
 | 搜尋 | `mod+F` |
 | Settings | `mod+,` |
+| Agent 輸入框：開啟 `@` 或 `/` 候選選單時確認所選項目，選單關閉時送出草稿或排入佇列 | `Enter` |
 
 ## 專案結構
 
@@ -225,9 +235,12 @@ e2e/              # Playwright E2E 測試
 ## 測試
 
 ```bash
-# 跑所有 E2E 測試（會先 build）
-npm run test:e2e
+npm run check      # Lint 與 TypeScript 型別檢查
+npm run test:unit  # 單元測試
+npm run test:e2e   # 建置並執行一般 Electron E2E 測試
 ```
+
+啟動 Docker 後，可用 `npm run test:docker` 或 `npm run test:ssh` 分別執行 Docker 或 SSH 連線的整合測試。
 
 ## macOS — 未簽名 App
 
@@ -236,23 +249,19 @@ App 沒有 code-signing。首次啟動 macOS 會擋下來，要開啟的話：
 1. 對 `Shelf.app` 右鍵 → Open（或 System Settings → Privacy & Security → Open Anyway）
 2. 或執行：`xattr -cr /Applications/Shelf.app`
 
-## Settings
+## 設定檔位置
 
-儲存在 `~/Library/Application Support/shelf-terminal/settings.json`（macOS）或 `~/.config/shelf-terminal/`（Linux / Windows）。
+Shelf 將應用程式設定儲存在 `settings.json`，專案清單儲存在 `projects.json`。兩個檔案都在同一個目錄。
 
-Projects 存在同一個位置的 `projects.json`。
+| 平台 | 預設目錄 |
+|---|---|
+| macOS | `~/Library/Application Support/shelf-terminal/` |
+| Windows | `%APPDATA%\shelf-terminal\` |
+| Linux | `$XDG_CONFIG_HOME/shelf-terminal/`，未設定時為 `~/.config/shelf-terminal/` |
 
-Dev / test 環境使用獨立路徑（`shelf-terminal-development`、`shelf-terminal-test`）。
+## 回報問題與貢獻
 
-## Project Status
-
-這是一個公開的個人專案。不會主動推廣或 marketing，但如果你發現了 Shelf、覺得工作流對得上 — 或單純想看看 — 歡迎丟 issue 跟 PR。
-
-實際運作方式：
-- ✅ Repo 公開、release 公開、釋出 binary
-- ✅ Issue 會看、合理的 PR 會 review / merge
-- ❌ 不做 marketing / outreach / roadmap 公開承諾
-- ❌ 不為了「擴大使用者」而做違背定位的功能
+歡迎回報問題或提交 PR。如果有新功能的想法，可以先開 issue 討論使用情境。
 
 ## License
 

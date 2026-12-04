@@ -10,17 +10,17 @@ Shelf is a project-based terminal manager — open 10+ terminals across multiple
 
 ## Why I Built This
 
-I used tmux heavily for years, but managing windows and sessions became painful as my project count grew. Saving window state required plugins, and finding things still hurt. On a typical workday I have 10+ terminals open — even more since vibing CLI tools (Claude Code, Copilot CLI) entered my workflow. That overhead became a daily tax.
+I used tmux heavily for years, but managing windows and sessions became painful as my project count grew. Saving window state required plugins, and finding things still hurt. On a typical workday I have 10+ terminals open — even more since vibing CLI tools (Claude Code, Copilot CLI) entered my workflow.
 
 My workflow shifted in this period too. I used to split time between terminal and JetBrains IDE; vibing pushed me toward CLI-first, with the IDE demoted to a code viewer. Once the terminal stopped being a sidekick and became the main stage, its ergonomics turned into a critical pain point.
 
 The agent view was a separate motivation. CLI agents like Claude Code and Copilot CLI are powerful, but their input area is weak — multi-line editing, going back to fix text, pasting long prompts all behave differently from what people expect from a normal editor. I wanted "the power of a terminal + the comfort of an editor input."
 
-Why build my own instead of using Warp / Cursor / Zed / Wave? Using someone else's tool means living with their decisions — send a PR and wait for release, or fork and maintain. Vibe coding makes the cost of building tools low; rather than route around friction every time, it's faster to build something that actually fits my workflow. There's also a personal motivation: this project doubles as a substantial piece on my resume.
+Why build my own instead of using Warp / Cursor / Zed / Wave? Using someone else's tool means living with their decisions — send a PR and wait for release, or fork and maintain. Vibe coding makes the cost of building tools low; rather than route around friction every time, it's faster to build something that actually fits my workflow.
 
 ## Who It's For
 
-Shelf isn't aimed at a specific role (front-end / back-end / SRE all welcome) — it targets a **workflow profile**. If yours matches, Shelf fits; if not, it doesn't.
+Shelf isn't aimed at a specific role (front-end / back-end / SRE all welcome) — it targets a **workflow profile**.
 
 **Good fit**:
 - **Multiple projects in parallel** — switching between working trees / environments throughout the day, not "finish one project then start the next"
@@ -46,31 +46,33 @@ Where each surface fits in:
 
 ## Where Shelf Shines
 
-1. **Fast project switching** — In tmux it was `cmd-b w` → scan list → find session → Enter. In Shelf it's one sidebar click, or `cmd+digit`. When you have 10 projects and switch constantly, switching cost matters a lot.
+1. **Fast project switching** — In tmux it was `cmd-b w` → scan list → find session → Enter. In Shelf it's one sidebar click, or a shortcut to the previous or next project. When you have 10 projects and switch constantly, switching cost matters a lot.
 
-2. **Agent view beats raw CLI** — Mostly about input ergonomics (multi-line, editing, pasting long prompts) and a more comfortable surface. Feature parity with the CLI, but every day's worth of typing accumulates.
+2. **Prompts are easier to edit in Agent View** — I can draft a multi-line prompt, go back to revise an earlier paragraph, and send it when it reads the way I want. That makes a difference when I do it dozens of times a day.
 
-3. **SSH agents feel local** — Claude / Copilot over SSH behave the same as local because Shelf just forwards the PTY, with the agent running on the remote and output streamed back. Not specifically designed for this, but it ended up being one of Shelf's quiet wins (most other tools have a friction shift when you switch to SSH).
+3. **Work in the project’s environment** — Terminal commands and the agent run where the project is connected: on your machine, on the SSH host, inside the Docker container, or in the selected WSL distribution. The agent reads and writes the project files visible in that environment.
 
 ## Features
 
 - **Project-based** — each project binds to a folder, with multiple terminal tabs
 - **Lazy connect** — projects load without auto-connecting; click or press Enter to open terminal
 - **Terminal tabs** — per-project tabs backed by real pty processes (node-pty + xterm.js)
-- **Agent tabs** — run Claude Code / Copilot CLI in a dedicated tab with an editor-grade input (multi-line editing, easy fixes, long-prompt paste); behaves the same over SSH
+- **Agent tabs** — run Claude Code, Copilot CLI, Codex, or Antigravity in a dedicated tab. The input supports multi-line editing, long prompts, `@` file path completion, and `!` shell commands.
+- **Autopilot** — ask an agent to delegate a task to another agent (a worker) in its own Git worktree. Follow worker progress and reports in the Autopilot sidebar.
 - **Web tabs** — open web pages in a tab alongside your terminals
-- **Split pane** — left/right split within a project (mod+\\)
+- **Project windows** — move all of a project’s tabs into a separate window to work across monitors. Terminal sessions and agent conversations carry on when you move the tabs out or bring them back.
+- **Split pane** — left/right split within a project
 - **SSH / WSL** — connect to remote hosts via SSH (ControlMaster multiplexing, password auth) or WSL (distro dropdown)
 - **Themes** — 8 built-in themes (Catppuccin Mocha/Latte, Dracula, Nord, Tokyo Night, Fern, Saffron, Orchid)
-- **Terminal search** — search scrollback buffer (mod+F)
+- **Terminal search** — search scrollback buffer
 - **Project search** — use the Sidebar magnifying glass to highlight and navigate matching visible projects without filtering or reordering the list
-- **Tab management** — double-click to rename, drag to reorder, mod+1~9 to switch
+- **Tab management** — double-click to rename, drag to reorder
 - **Tab badge** — unread indicator on background tabs with new output
 - **Project management** — drag to reorder, right-click context menu (Edit, Connect/Disconnect, Close)
 - **Init script** — per-project startup commands (e.g. `conda activate`, `source .venv/bin/activate`)
-- **Environment variables** — per-project env vars injected into every process Shelf launches (agent CLIs + terminals, across local/SSH/WSL/Docker). **Plain** (stored in project config) and **Secret** (encrypted at rest via the OS keychain / a local key; never synced by config-backup)
+- **Environment variables** — configure environment variables for each project’s terminals and agents across local, SSH, WSL, and Docker connections.
 - **Default tabs** — per-project tab templates with individual commands, auto-opened on connect
-- **Custom keybindings** — all shortcuts configurable via Settings panel
+- **Custom keybindings** — configure app shortcuts in Settings → Shortcuts
 - **File paste / drag-drop** — drop or paste any file into the terminal; Shelf uploads it to `<projectCwd>/.tmp/shelf/` (works for local, SSH, WSL, Docker) and types the path
 - **Background notifications** — system notification when long-running commands finish
 - **Settings** — font, theme, scrollback, keybindings, log level, persisted to `settings.json`
@@ -82,17 +84,19 @@ Where each surface fits in:
 ## Tech Stack
 
 | Layer | Technology |
-|-------|-----------|
-| Shell | Electron 41 |
-| Terminal | node-pty 1.1 + @xterm/xterm 6.0 |
-| UI | React 19 + TypeScript 5.9 |
-| Build | Vite 6.4 + vite-plugin-electron |
-| Package | electron-builder |
-| Test | Playwright (Electron) |
+| --- | --- |
+| Desktop app | Electron |
+| Terminal | node-pty + @xterm/xterm |
+| UI | React + TypeScript |
+| Build | Vite + vite-plugin-electron |
+| Packaging | electron-builder |
+| Testing | Vitest (unit tests), Playwright (Electron E2E) |
 
-## Note
+## Which tools do I need to install?
 
-Shelf Terminal is a terminal wrapper — it does not install, configure, or authenticate any CLI tools. Any tools you want to use (conda, docker, claude, gh, etc.) must be set up independently. Shelf simply provides the terminal environment to run them in.
+Agent View is built into Shelf. Choose a provider and follow its sign-in prompts to start a conversation.
+
+Commands such as `git`, `docker`, and `conda` must be installed in the environment where the project runs, whether you invoke them in a Terminal tab or ask an agent to run them. For example, a Docker project uses the Git executable inside the container.
 
 ## Usage
 
@@ -100,7 +104,7 @@ Shelf Terminal is a terminal wrapper — it does not install, configure, or auth
 
 Per-project commands that run automatically when the terminal connects. Set via right-click project → Edit.
 
-Example: `conda activate myenv && export API_KEY=...`
+Example: `conda activate myenv`
 
 Useful for environment setup that you'd otherwise type every time you open a terminal.
 
@@ -112,13 +116,9 @@ Example: a `dev` tab running `npm run dev`, a `test` tab running `npm run test:w
 
 ### Environment Variables
 
-Per-project variables injected into every process Shelf launches for that project — the agent CLI (Claude Code / Copilot) and all terminal tabs, across local, SSH, WSL, and Docker. Set via right-click project → Edit.
+Right-click a project and choose **Edit** to set variables such as `NODE_ENV=development` for newly started terminals and agents. Project environment variables are stored in plain text in `projects.json`. Shelf does not manage secrets for projects. Use your existing credential manager for tokens, passwords, and API keys.
 
-- **Plain** — stored in `projects.json`; for non-sensitive values (`NODE_ENV`, `HTTPS_PROXY`, …). `PATH` merges (your value is prepended) instead of replacing.
-- **Secret** — for tokens / keys; encrypted at rest (AES-256-GCM) with the master key held by the OS keychain where available (Windows DPAPI / macOS Keychain on a signed build / real Linux keyring), else a `0600` local key. The renderer never reads secret values back, and config-backup never syncs them.
-- Reserved names (`SHELF_*`, `ELECTRON_RUN_AS_NODE`) are blocked.
-
-A common use: paste a `GH_TOKEN` secret so Copilot can auth on a headless remote (no browser / keychain).
+Shelf prepends project `PATH` entries to the existing path. `SHELF_*` and `ELECTRON_RUN_AS_NODE` are reserved.
 
 ### SSH with Shared Connection
 
@@ -135,7 +135,11 @@ Paste or drag any file (image, PDF, archive, log, …) into the terminal. Shelf 
 - A `.tmp/.gitignore` (`*`) is dropped on first upload so the directory stays out of git.
 - **Auto-cleanup**: a few seconds after a project's first tab opens, leftover uploads from previous Shelf sessions are deleted in the background. Files created in the current session are never touched (the cutoff is decoded from each file's own timestamp prefix). Use **Edit Project → Clear uploaded files** for a manual purge — the button is disabled with a hint when the remote is not currently connected.
 
-### Antigravity Autopilot workers
+### Autopilot
+
+For example, while discussing a new feature in Agent View, ask the agent to delegate an unrelated bug fix to a worker. You can continue the design discussion while the worker implements and tests the fix in its own worktree. Open the Autopilot sidebar to check progress. Once the worker reports back, the assigning agent can merge the verified changes and remove the worktree if you have granted those permissions.
+
+#### Antigravity worker approvals
 
 With agy 1.5.21, an Antigravity worker can edit files and run tests in its worktree. Even in Auto mode, sending progress or a final result through Shelf MCP prompts for approval. The parent receives the report only after you approve the call, so plan for someone to be present during these assignments.
 
@@ -171,7 +175,11 @@ Shelf registers these commands with Telegram automatically, so typing `/` in cha
 
 When a command runs for more than 5 seconds and finishes while Shelf is not focused, a system notification appears. Only triggers after user keyboard input — background output from agent CLIs won't spam notifications.
 
-## Quick Start
+## Download and install
+
+Download the installer for your platform from [GitHub Releases](https://github.com/PlosinBen/shelf-terminal/releases), install Shelf, and open it. The installer includes the runtime needed to run Shelf.
+
+## Run from source
 
 Requires **Node.js 22+**.
 
@@ -196,18 +204,19 @@ npm run dist:linux  # Linux (.AppImage, .deb)
 
 ## Keyboard Shortcuts
 
-`mod` = Cmd (macOS) / Ctrl (Windows/Linux). All shortcuts are customizable in Settings.
+`mod` = Cmd (macOS) / Ctrl (Windows/Linux). Common defaults are listed below. See **Settings → Shortcuts** for configurable app shortcuts.
 
 | Action | Default |
 |--------|---------|
-| Toggle sidebar | `mod+B` |
+| Toggle project list | `mod+Shift+B` |
 | New project | `mod+O` |
-| Close project | `mod+W` |
+| Remove project (with confirmation) | `mod+W` |
 | New tab | `mod+T` |
 | Switch tab | `mod+1~9` |
 | Previous/Next tab | `mod+Shift+[/]` |
 | Switch project | `mod+Up/Down` |
-| Toggle split pane | `mod+\` |
+| Toggle connected-project filter | `mod+\` |
+| Toggle split pane | `mod+Shift+\` |
 | Search | `mod+F` |
 | Settings | `mod+,` |
 
@@ -215,7 +224,7 @@ In an Agent composer, **Send** submits text or attachments while idle and **Stop
 
 | Action | Key |
 |--------|-----|
-| Submit or queue the draft | `Enter` |
+| Confirm the highlighted option when the `@` or `/` menu is open; otherwise submit or queue the draft | `Enter` |
 | Insert a newline | `Shift+Enter` |
 | Stop in the focused Agent pane and keep the draft | `Esc` twice within 1.5 seconds |
 
@@ -234,9 +243,12 @@ e2e/              # Playwright E2E tests
 ## Testing
 
 ```bash
-# Run all E2E tests (builds first)
-npm run test:e2e
+npm run check      # Lint and TypeScript checks
+npm run test:unit  # Unit tests
+npm run test:e2e   # Build and run the standard Electron E2E suite
 ```
+
+With Docker running, use `npm run test:docker` or `npm run test:ssh` for the corresponding connector integration suite.
 
 ## macOS — Unsigned App
 
@@ -247,21 +259,17 @@ The app is not code-signed. On first launch macOS will block it. To open:
 
 ## Settings
 
-Stored at `~/Library/Application Support/shelf-terminal/settings.json` (macOS) or `~/.config/shelf-terminal/` (Linux/Windows).
+Shelf stores application settings in `settings.json` and the project list in `projects.json`. Both files are in the same directory.
 
-Projects stored at the same location in `projects.json`.
+| Platform | Default directory |
+|---|---|
+| macOS | `~/Library/Application Support/shelf-terminal/` |
+| Windows | `%APPDATA%\shelf-terminal\` |
+| Linux | `$XDG_CONFIG_HOME/shelf-terminal/`, or `~/.config/shelf-terminal/` if unset |
 
-Dev and test environments use isolated paths (`shelf-terminal-development`, `shelf-terminal-test`).
+## Issues and contributions
 
-## Project Status
-
-This is a public personal project. I don't actively market it, but if you find Shelf and your workflow lines up — or you just want to poke around — issues and PRs are welcome.
-
-How it actually runs:
-- ✅ Public repo, public releases, binaries published
-- ✅ Issues read, reasonable PRs reviewed / merged
-- ❌ No marketing / outreach / public roadmap commitments
-- ❌ Won't add features that drift from the positioning just to grow the user base
+Bug reports and pull requests are welcome. If you have a feature in mind, feel free to open an issue to discuss how you’d use it.
 
 ## License
 
