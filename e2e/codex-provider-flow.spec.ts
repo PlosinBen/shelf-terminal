@@ -1,7 +1,9 @@
-import { connectToProject, test, expect, stubLocalFonts, sendAgentPrompt } from './helpers';
+import { connectToProject, test, expect, projectContents, stubLocalFonts, sendAgentPrompt } from './helpers';
 import { CODEX_PROVIDER } from '../src/shared/agent-providers';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '../src/shared/agent-input';
 import { LINK_OPEN } from '../src/shared/link-open-intent';
+import { IPC } from '../src/shared/ipc-channels';
+import { AGENT_STOP_RECOVERY_PHASE } from '../src/shared/types';
 import { FAKE_FILE_CHANGES } from '../agent-server/providers/fake/test-env';
 import type { Page } from '@playwright/test';
 import fs from 'fs';
@@ -111,6 +113,65 @@ test.describe('Codex idle recovery', () => {
 });
 
 test.describe('Canonical Codex provider renderer flow', () => {
+  test('Send and Enter recheck recovery before the composer rerenders', async ({ shelfApp: { app, page: shell } }) => {
+    const page = await setupProject(shell);
+    await openAgentTab(page, OFFICIAL_MENU_LABEL);
+    const pane = page.locator('.agent-view:visible');
+    const input = pane.locator('.agent-textarea');
+    const send = pane.getByRole('button', { name: 'Send', exact: true });
+    const feedback = pane.getByText('Preparing connection. Message not sent.', { exact: true });
+    const tabId = await pane.getAttribute(LINK_OPEN.viewAttribute);
+    if (!tabId) throw new Error('Missing Codex View');
+    const contents = await projectContents(app, page);
+    const sendCalls = await app.evaluateHandle(({ ipcMain }, channel) => {
+      const original = (ipcMain as any)._invokeHandlers.get(channel);
+      const calls = { count: 0 };
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, (event, payload) => {
+        calls.count += 1;
+        return original(event, payload);
+      });
+      return calls;
+    }, IPC.AGENT_SEND);
+
+    for (const entry of ['mouse', 'keyboard'] as const) {
+      const draft = `text:${entry} draft`;
+      await input.fill(draft);
+      await expect(send).toBeEnabled();
+      await expect(feedback).toHaveCount(0);
+      await pane.evaluate((element, { entry, tabId, phase }) => {
+        const off = window.shelfApi.agent.onInitStatus((id, status) => {
+          if (id !== tabId || status.state !== 'starting' || status.phase !== phase) return;
+          off();
+          // The app's earlier listener has updated the store. Dispatch in the
+          // same IPC callback turn, before React can commit another render.
+          if (entry === 'mouse') {
+            element.querySelector<HTMLButtonElement>('button[aria-label="Send"]')!.click();
+          } else {
+            element.querySelector('textarea')!.dispatchEvent(new KeyboardEvent('keydown', {
+              key: 'Enter', bubbles: true, cancelable: true,
+            }));
+          }
+        });
+      }, { entry, tabId, phase: AGENT_STOP_RECOVERY_PHASE });
+      await contents.evaluate((wc, { channel, tabId, phase }) => {
+        wc.send(channel, tabId, { state: 'starting', phase });
+      }, { channel: IPC.AGENT_INIT_STATUS, tabId, phase: AGENT_STOP_RECOVERY_PHASE });
+
+      await expect(feedback).toBeVisible();
+      await expect(input).toHaveValue(draft);
+      expect(await sendCalls.evaluate(calls => calls.count)).toBe(0);
+      await contents.evaluate((wc, { channel, tabId }) => {
+        wc.send(channel, tabId, { state: 'ready' });
+      }, { channel: IPC.AGENT_INIT_STATUS, tabId });
+      await expect(feedback).toHaveCount(0);
+    }
+
+    await input.press('Enter');
+    await expect(pane.locator('.agent-msg-reply')).toHaveText('keyboard draft');
+    expect(await sendCalls.evaluate(calls => calls.count)).toBe(1);
+  });
+
   test('double Escape recovers the same Codex View, and a failed recovery can be retried', async ({ shelfApp: { page: shell } }) => {
     const page = await setupProject(shell);
     await openAgentTab(page, OFFICIAL_MENU_LABEL);

@@ -20,7 +20,8 @@ import { isSlashCommandEnabled, OPTIONED_SLASHES, slashCommandKey, useSlashComma
 import { CONFIG_CONTROL as CC } from '@shared/agent-config-control';
 import { SlashMenu } from './SlashMenu';
 import { AttachmentChips } from './AttachmentChips';
-import { useDelegations } from '../../delegationStore';
+import { getDelegations, useDelegations } from '../../delegationStore';
+import { isAgentConnectionDead } from '../../store-projects';
 import { hasRendererOverlay } from '../../utils/renderer-overlay';
 import { isAgentSendBlockedByConnection, isAutomaticStopRecovery } from '../../agent-connection-recovery';
 import { FileMentionMenu } from './FileMentionMenu';
@@ -29,6 +30,25 @@ import { agentShellCommand } from '@shared/agent-shell';
 
 function isBusy(tab: AgentTabState | undefined): boolean {
   return !!tab && (tab.isExecutionActive || tab.pendingSends.length > 0);
+}
+
+function isDelegationLocked(tabId: string, entries: ReturnType<typeof getDelegations>['entries']): boolean {
+  const delegation = entries.find(entry => !entry.autopilot?.ended && entry.spike.tabId === tabId);
+  return !!delegation && !delegation.intervening;
+}
+
+function getSendEligibility(
+  tab: AgentTabState | undefined,
+  { draftReady, delegationLocked, connectionDead }: {
+    draftReady: boolean;
+    delegationLocked: boolean;
+    connectionDead: boolean;
+  },
+): 'send' | 'preparing' | 'disabled' {
+  if (!draftReady || delegationLocked || connectionDead || tab?.authRequired) return 'disabled';
+  if (isAutomaticStopRecovery(tab)) return 'preparing';
+  if (tab?.initStatus === 'ready' && !tab.recoveringConnection) return 'send';
+  return 'disabled';
 }
 
 function imageExtFromMime(mimeType: string): string {
@@ -120,8 +140,7 @@ interface Props {
  * renders it and emits the config-edit execution on select).
  */
 export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef }: Props) {
-  const delegation = useDelegations().entries.find(entry => !entry.autopilot?.ended && entry.spike.tabId === tabId);
-  const delegationLocked = !!delegation && !delegation.intervening;
+  const delegationLocked = isDelegationLocked(tabId, useDelegations().entries);
   const tab = useAgentTab(tabId);
   const hidden = !!tab?.authRequired;
   const { settings, chatStage, connectionHealth } = useStore();
@@ -283,11 +302,13 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
     if (!preparingConnection) setShowPreparingNotice(false);
   }, [preparingConnection]);
 
-  const hasSendableDraft = !!(input.trim() || pendingFiles.length || pendingImages.length)
-    && !delegationLocked && !hidden && !stagingImages && !runningShell;
-  const canSend = hasSendableDraft && initReady && !connectionBlocked;
+  const draftReady = !!(input.trim() || pendingFiles.length || pendingImages.length) && !stagingImages;
+  const sendEligibility = getSendEligibility(tab, {
+    draftReady: draftReady && !runningShell,
+    delegationLocked,
+    connectionDead,
+  });
   const showStopButton = busy && !preparingConnection;
-  const canAttemptSend = canSend || (preparingConnection && hasSendableDraft);
   const runShellCommand = useCallback((text: string) => {
     if (shellRunning.current) return;
     const built = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content: text,
@@ -312,11 +333,17 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
   }, [tabId, pendingFiles, pendingImages]);
 
   const handleSend = useCallback(() => {
-    if (hasSendableDraft && isAutomaticStopRecovery(peekAgentTab(tabId)) && !connectionDead) {
+    const currentTab = peekAgentTab(tabId);
+    const eligibility = getSendEligibility(currentTab, {
+      draftReady: draftReady && !shellRunning.current,
+      delegationLocked: isDelegationLocked(tabId, getDelegations().entries),
+      connectionDead: isAgentConnectionDead(tabId),
+    });
+    if (eligibility === 'preparing') {
       setShowPreparingNotice(true);
       return;
     }
-    if (!canSend || shellRunning.current || isAgentSendBlockedByConnection(tabId)) return;
+    if (eligibility === 'disabled') return;
     const text = input;
 
     if (agentShellCommand(text) !== null) {
@@ -338,7 +365,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
     if (slash && pickerKey && !slash.args) {
       setInput('');
       setShowSlashMenu(false);
-      const key = pickerKey === 'permissionMode' && capabilities?.permissionControl?.strategy === 'native'
+      const key = pickerKey === 'permissionMode' && currentTab?.capabilities?.permissionControl?.strategy === 'native'
         ? 'nativePermission' : pickerKey;
       setLocalPickerStore(tabId, { key, origin: CC.ORIGIN.SLASH, command: slash.cmd });
       return;
@@ -370,7 +397,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
     // for history; provider-bound payload uses uploaded attachments.
     const message = built.message;
     enqueuePendingSend(tabId, message.msgId, text, images, files.length > 0 ? files : undefined, message);
-    const commandSelection = tab?.selectedSkillCommand?.selection;
+    const commandSelection = currentTab?.selectedSkillCommand?.selection;
     selectSkillCommand(tabId);
     emitAgent('agent:send', {
       tabId,
@@ -382,7 +409,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
       },
       ...(commandSelection ? { commandSelection } : {}),
     });
-  }, [tabId, input, pendingFiles, pendingImages, hasSendableDraft, connectionDead, canSend, capabilities, tab?.selectedSkillCommand, runShellCommand]);
+  }, [tabId, input, pendingFiles, pendingImages, draftReady, runShellCommand]);
 
   const handleStop = useCallback(() => {
     if (!stopEligible || isAgentSendBlockedByConnection(tabId)) return;
@@ -618,8 +645,8 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
           className="agent-input-action"
           aria-label={showStopButton ? 'Stop' : 'Send'}
           title={showStopButton ? 'Stop' : 'Send'}
-          disabled={showStopButton ? !stopEligible : !canAttemptSend}
-          onClick={showStopButton ? handleStop : () => handleSend()}
+          disabled={showStopButton ? !stopEligible : sendEligibility === 'disabled'}
+          onClick={showStopButton ? handleStop : handleSend}
         >
           <span className={showStopButton ? 'agent-input-stop-icon' : 'agent-input-send-icon'} aria-hidden="true" />
         </button>

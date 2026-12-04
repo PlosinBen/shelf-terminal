@@ -43,6 +43,8 @@ Worktree reconciliation 的 Agent shell commands 案例核對 child cwd、stdout
 
 上述 IME 斷言使用合成事件。真實中文候選視窗中的 composer Enter，以及相鄰兩個 Agent pane 的權限隔離，仍是重新評估 capture 遷移時需實測的情境。見 [IMP-7](improvements.md#imp-7--鍵盤事件的-capture-認領)。
 
+[Codex provider flow](../e2e/codex-provider-flow.spec.ts) 另在 Send 已啟用時注入自動恢復的狀態 IPC，並在同一個通知回合觸發 Send 點擊與 Enter。案例核對兩者都保留草稿、顯示未送出提示，且送出 IPC 次數為零。恢復 ready 後再手動送出，核對只發送一次。
+
 ## 能力與入口
 
 `e2e/codex-provider-flow.spec.ts` 透過 fake provider 觀察雙 Esc 後原 View 的恢復中狀態、草稿及對話。案例涵蓋清除停止前的 queue、直接送下一則、失敗後按 Reconnect 並先改 model 再送。Codex adapter unit 以 app-server 替身核對強制關閉、原 thread 恢復、已中斷 turn 不重送，以及設定回執遺失後先讀回再放行 queue。
