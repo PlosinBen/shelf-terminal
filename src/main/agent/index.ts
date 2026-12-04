@@ -53,6 +53,8 @@ import { configureDelegationRuntime, resolveDelegationTarget, cancelDelegationPi
 import { validateWorktreeAgent } from '@shared/worktree-child-config';
 import { ANTIGRAVITY_WORKTREE_PREFS_UNAVAILABLE, WORKTREE_PREFS_RPC, readWorktreePrefsDraft, unavailableWorktreePrefs, type WorktreePrefsQuery } from '@shared/worktree-agent-prefs';
 import { PROJECT_MUTATION } from '@shared/project-mutations';
+import { createConnector } from '../connector';
+import { listMentionFiles, matchMentionFiles } from './file-mentions';
 
 interface SessionInstance {
   capabilities?: ProviderCapabilities;
@@ -90,6 +92,7 @@ interface SessionInstance {
 }
 
 const sessions = new Map<string, SessionInstance>();
+const mentionScans = new WeakMap<SessionInstance, { generation: string; files: Promise<string[]> }>();
 const CHILD_AUTH_REQUIRED = 'Child Agent requires authentication';
 function setInitializationFailure(session: SessionInstance, reason?: string) {
   session.initError = reason;
@@ -511,6 +514,28 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
       return buildSkillCommandMenu(catalog.value, new Set(native.map(command => command.name)), session.ready && !session.connectionDead,
         session.capabilities.appSkillCommands, session.provider === 'copilot' ? native : []);
     });
+  });
+
+  ipcMain.handle(IPC.AGENT_SEARCH_MENTION_FILES, async (event, tabId: string, query: string) => {
+    if (typeof tabId !== 'string' || !ownsProjectTab(event, tabId)) throw new Error('Target Agent View is not available');
+    if (typeof query !== 'string' || query.length > 4096) throw new Error('Invalid file search query');
+    const session = sessions.get(tabId);
+    if (!session?.ready || session.disconnecting || session.connectionDead) throw new Error('Target Agent View is not available');
+    const runtime = createConnector(session.connection);
+    let scan = mentionScans.get(session);
+    if (scan?.generation !== runtime.generation.id) {
+      const files = listMentionFiles(session.cwd, session.connection.type === 'local' ? undefined : runtime)
+        .finally(() => {
+          if (mentionScans.get(session)?.files === files) mentionScans.delete(session);
+        });
+      scan = { generation: runtime.generation.id, files };
+      mentionScans.set(session, scan);
+    }
+    const files = await scan.files;
+    if (sessions.get(tabId) !== session || !runtime.isCurrentGeneration() || !session.ready || session.disconnecting || session.connectionDead) {
+      throw new Error('Target Agent View changed during file search');
+    }
+    return matchMentionFiles(files, query);
   });
 
   ipcMain.handle(IPC.AGENT_SEND, async (event, payload) => {

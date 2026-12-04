@@ -34,6 +34,8 @@ for (const mode of ['dispatcher', 'direct'] as const) {
         const result = await run('docker', ['logs', container]);
         return result.stderr;
       }, { timeout: 20_000 }).toContain('Server listening');
+      const cwd = '/tmp/agent workspace';
+      await run('docker', ['exec', '--user', USER, container, 'mkdir', cwd]);
 
       // Promise: this regression proves password-only auth through project connect,
       // not accidental use of the runner's keys, ssh config, or an existing master.
@@ -52,7 +54,7 @@ for (const mode of ['dispatcher', 'direct'] as const) {
           { mode: 0o755 });
       }
       fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([{
-        id: 'ssh-agent-deploy', name: 'SSH Agent Deploy', cwd: '/tmp', maxTabs: 4,
+        id: 'ssh-agent-deploy', name: 'SSH Agent Deploy', cwd, maxTabs: 4,
         connection: { type: 'ssh', host: '127.0.0.1', port, user: USER, password: PASSWORD },
       }]));
       const env: NodeJS.ProcessEnv = { ...process.env, NODE_ENV: 'test', SHELF_TEST_MODE: '1', SHELL: shell,
@@ -78,6 +80,16 @@ for (const mode of ['dispatcher', 'direct'] as const) {
       await expect(runtime.locator('.terminal-container')).toHaveCount(0);
       await expect(runtime.locator('.agent-empty, .agent-conn-reason')).toBeVisible({ timeout: 120_000 });
       await expect(runtime.locator('.agent-conn-reason')).toHaveCount(0);
+      const remoteFilename = 'shelf-mention 遠端.txt';
+      await run('docker', ['exec', '--user', USER, container, 'sh', '-c', 'printf "SSH mention contents" > "$1"', 'fixture', `${cwd}/${remoteFilename}`]);
+      const composer = runtime.locator('.agent-textarea:visible');
+      await composer.fill('read-mention @shelf-mention after');
+      for (const _ of ' after') await runtime.keyboard.press('ArrowLeft');
+      await expect(runtime.getByRole('option', { name: remoteFilename })).toBeVisible();
+      await runtime.keyboard.press('Enter');
+      await expect(composer).toHaveValue(`read-mention @"${remoteFilename}" after`);
+      await runtime.keyboard.press('Enter');
+      await expect(runtime.locator('.agent-messages:visible')).toContainText('SSH mention contents');
       // Exercise automatic skill commands, projection and out-of-band validation across
       // both remote process routes. The provider remains fake; this does not
       // claim native SDK dispatch on Linux.

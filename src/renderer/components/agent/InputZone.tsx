@@ -22,6 +22,8 @@ import { AttachmentChips } from './AttachmentChips';
 import { useDelegations } from '../../delegationStore';
 import { hasRendererOverlay } from '../../utils/renderer-overlay';
 import { isAgentSendBlockedByConnection } from '../../agent-connection-recovery';
+import { FileMentionMenu } from './FileMentionMenu';
+import { useFileMentions } from './use-file-mentions';
 
 function imageExtFromMime(mimeType: string): string {
   switch (mimeType.toLowerCase()) {
@@ -150,6 +152,8 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
   const escTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const composing = useRef(false);
+  const mention = useFileMentions(tabId, input, visible && initReady && !hidden && !connectionBlocked && !delegationLocked, inputRef, setInput);
 
   const clearEscPending = useCallback(() => {
     armedEscape.current = null;
@@ -354,7 +358,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
       if (e.key === 'Escape' && e.repeat && !e.isComposing) return;
       if (candidate !== armedEscape.current) clearEscPending();
       candidate = null;
-      if (e.key !== 'Escape' || e.isComposing || !e.composedPath().includes(root) || hasRendererOverlay()) {
+      if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229 || composing.current || !e.composedPath().includes(root) || hasRendererOverlay()) {
         clearEscPending();
         return;
       }
@@ -418,6 +422,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
     // hidden armed state that a later Esc can accidentally complete.
     clearEscPending();
     setInput(val);
+    mention.updateDraft(e.target);
     setShowSlashMenu(/^\/[a-zA-Z0-9_:-]*$/.test(val));
   };
 
@@ -429,12 +434,33 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
     inputRef.current?.focus();
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.defaultPrevented || e.nativeEvent.isComposing) return;
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.defaultPrevented || e.nativeEvent.isComposing || e.keyCode === 229 || composing.current) return;
+
+    if (e.key === 'Escape' && mention.dismissible) {
+      e.preventDefault();
+      mention.dismiss();
+      clearEscPending();
+      return;
+    }
 
     if (isAgentSendBlockedByConnection(tabId) && (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey))) {
       if (e.key === 'Enter') e.preventDefault();
       return;
+    }
+
+    if (mention.files.length > 0) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const step = e.key === 'ArrowDown' ? 1 : -1;
+        mention.setSelection(Math.max(0, Math.min(mention.files.length - 1, mention.selection + step)));
+        return;
+      }
+      if (!e.shiftKey && (e.key === 'Tab' || e.key === 'Enter')) {
+        e.preventDefault();
+        if (!e.repeat) mention.accept(mention.files[mention.selection]);
+        return;
+      }
     }
 
     if (showSlashMenu && filteredCommands.length > 0) {
@@ -463,13 +489,20 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
       }
     }
 
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); }
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      if (!e.repeat) handleSend();
+    }
   };
 
   return (
     <div className="agent-input-area" style={hidden ? { display: 'none' } : undefined}>
       {tab?.skillCommandMenu?.error && <div className="agent-command-error" role="status">App commands unavailable: {tab.skillCommandMenu.error}</div>}
       <div className="agent-attachment-staging" role="status">{stagingImages ? 'Adding images from Notes…' : ''}</div>
+      {mention.error && <div className="agent-command-error" role="status">File search unavailable: {mention.error}</div>}
+      {mention.files.length > 0 && (
+        <FileMentionMenu files={mention.files} selection={mention.selection} onSelect={mention.accept} />
+      )}
       {showSlashMenu && filteredCommands.length > 0 && (
         <SlashMenu
           commands={filteredCommands}
@@ -494,6 +527,26 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
           value={input}
           onChange={handleInputChange}
           onKeyDown={handleKeyDown}
+          onSelect={e => mention.trackCaret(e.currentTarget)}
+          onKeyUp={e => mention.trackCaret(e.currentTarget)}
+          onFocus={e => {
+            mention.setFocused(true);
+            mention.trackCaret(e.currentTarget);
+          }}
+          onBlur={() => {
+            composing.current = false;
+            mention.setComposing(false);
+            mention.setFocused(false);
+          }}
+          onCompositionStart={() => {
+            composing.current = true;
+            mention.setComposing(true);
+          }}
+          onCompositionEnd={e => {
+            composing.current = false;
+            mention.setComposing(false);
+            mention.updateDraft(e.currentTarget);
+          }}
           disabled={!initReady && !tab?.recoveringConnection}
           readOnly={delegationLocked}
           placeholder={

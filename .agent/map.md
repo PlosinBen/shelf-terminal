@@ -132,6 +132,7 @@ title: shelf-terminal — Intent → File Index
 | Intent | File | Role |
 |--------|------|------|
 | Session manager + IPC handlers | `index.ts` | `initAgentManager()`：註冊 agent IPC、管理 tab→session、permission bridging |
+| Agent @filepath | `file-mentions.ts` + `renderer/components/agent/{file-mention,use-file-mentions,FileMentionMenu}` | 依 Agent session 目標列舉檔案，依游標範圍查詢與補全 |
 | Remote backend | `remote.ts` | Agent wire lifecycle、runtime deploy 編排、skills mirror 與共用 dispatcher / per-tab fallback 啟動 |
 | Remote runtime pins + target package metadata | `agent-runtime-versions.ts` | Node/CLI/ACP version constants、target package name 與 npm manifest/tarball URL helper |
 | Downloaded runtime cache | `runtime-cache.ts` | 下載、完整性驗證並快取 Node、provider CLI 與 Codex 原生 runtime tree |

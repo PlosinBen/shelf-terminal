@@ -38,6 +38,80 @@ test.describe('worktree reconciliation', () => {
   });
   test.afterEach(async () => { await app?.close().catch(() => {}); fs.rmSync(root, { recursive: true, force: true }); });
 
+  test('Agent file mentions complete at the caret and read from the child checkout', async () => {
+    fs.mkdirSync(path.join(child, 'docs'));
+    fs.mkdirSync(path.join(child, 'other'));
+    fs.writeFileSync(path.join(child, 'docs', '中文 file.txt'), 'selected child file contents');
+    fs.writeFileSync(path.join(child, 'other', '中文 file.txt'), 'other child file');
+    fs.writeFileSync(path.join(base, '中文 parent.txt'), 'parent file');
+    await connectMain();
+    await expect(rows()).toHaveCount(1);
+    await rows().first().click({ button: 'right' });
+    const runtime = await connectToProject(page, () => page.locator('.context-menu-item', { hasText: /^Connect$/ }).click());
+    await openAgentTab(runtime);
+    const composer = runtime.locator('.agent-textarea:visible');
+    const menu = runtime.getByRole('listbox', { name: 'Project files' });
+    const options = menu.getByRole('option');
+    await app.evaluate(({ ipcMain }, channel) => {
+      const original = Reflect.get(ipcMain, '_invokeHandlers').get(channel);
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, (event, tabId: string, query: string) => {
+        if (query === 'obsolete') {
+          return new Promise<string[]>(resolve => {
+            Object.assign(globalThis, { releaseMentionSearch: () => resolve(['obsolete.txt']) });
+          });
+        }
+        return original(event, tabId, query);
+      });
+    }, IPC.AGENT_SEARCH_MENTION_FILES);
+
+    await composer.click();
+    await composer.fill('mail@example.com');
+    await expect(menu).toBeHidden();
+    await composer.fill('@obsolete');
+    await expect.poll(() => app.evaluate(() => typeof Reflect.get(globalThis, 'releaseMentionSearch'))).toBe('function');
+    await composer.fill('@中文');
+    await expect(options).toHaveText(['docs/中文 file.txt', 'other/中文 file.txt']);
+    await app.evaluate(() => Reflect.get(globalThis, 'releaseMentionSearch')());
+    await runtime.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await runtime.keyboard.press('ArrowDown');
+    await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true');
+    await composer.press('ArrowUp');
+    await composer.press('Tab');
+    await expect(composer).toHaveValue('@"docs/中文 file.txt" ');
+
+    await sendAgentPrompt(runtime, 'delay:15000|text:stop fixture');
+    const status = runtime.locator('.agent-status-label:visible');
+    await expect(status).toHaveText('running');
+    await composer.fill('@docs/中文');
+    await expect(options).toHaveText(['docs/中文 file.txt']);
+    await composer.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(runtime.getByText('Press Esc again to stop')).toBeHidden();
+    await composer.press('Escape');
+    await expect(runtime.getByText('Press Esc again to stop')).toBeVisible();
+    await composer.press('Escape');
+    await expect(status).toHaveText('idle');
+
+    const draft = 'read-mention @docs/中文-old after';
+    await composer.fill(draft);
+    for (const _ of '-old after') await runtime.keyboard.press('ArrowLeft');
+    await expect(options).toHaveText(['docs/中文 file.txt']);
+    await composer.evaluate(element => {
+      element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true }));
+    });
+    await expect(composer).toHaveValue(draft);
+    await composer.evaluate(element => element.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })));
+    await expect(options).toHaveText(['docs/中文 file.txt']);
+    await composer.press('Enter');
+    await expect(composer).toHaveValue('read-mention @"docs/中文 file.txt" after');
+    await expect(runtime.locator('.agent-messages:visible')).not.toContainText('selected child file contents');
+    await composer.press('Enter');
+    await expect(composer).toHaveValue('');
+    await expect(runtime.locator('.agent-messages:visible')).toContainText('selected child file contents');
+  });
+
   test('invalid folder overlay keeps its message and path readable across themes', async () => {
     const [project] = await page.evaluate(() => window.shelfApi.project.getAll());
     const missing = path.join(root, 'missing-folder');

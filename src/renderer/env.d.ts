@@ -274,6 +274,7 @@ interface ShelfApi {
   };
   agent: {
     skillCommands: (tabId: string) => Promise<import('../shared/skill-invocation').SkillCommandMenu>;
+    searchMentionFiles: (tabId: string, query: string) => Promise<string[]>;
     getMemoryUsage: () => Promise<import('../shared/process-memory').ProcessMemorySummary | null>;
     onMemoryUsage: (callback: (summary: import('../shared/process-memory').ProcessMemorySummary) => void) => () => void;
     init: (tabId: string, cwd: string, connection: import('../shared/types').Connection, provider: string, sessionId?: string, opts?: Record<string, unknown>) => Promise<boolean>;

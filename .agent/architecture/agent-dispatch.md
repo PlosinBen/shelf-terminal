@@ -22,6 +22,11 @@ Antigravity uses the same dispatcher/exec topology for local macOS Apple Silicon
 
 Interactive Worktree Create reads Antigravity options through the selected parent View's existing executor from the per-host dispatcher TTL cache. The executor scopes cached publications to its authenticated ACP session and looks up effort options by model. The child confirms the selected preferences in its own session before dispatch.
 
+File mention search uses the mounted Agent View's session workspace as its root.
+Remote enumeration runs through the session's connector. The provider receives
+the resulting text reference through ordinary prompt dispatch and opens the file
+under its existing workspace permissions.
+
 ```
 [App process]  ── holds the user's source of truth; one channel per host ──
       │  addresses every message by session id (sid)

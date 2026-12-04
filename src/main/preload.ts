@@ -453,6 +453,7 @@ contextBridge.exposeInMainWorld('shelfApi', {
   },
   agent: {
     skillCommands: (tabId: string) => ipcRenderer.invoke(IPC.AGENT_SKILL_COMMANDS, tabId),
+    searchMentionFiles: (tabId: string, query: string) => ipcRenderer.invoke(IPC.AGENT_SEARCH_MENTION_FILES, tabId, query),
     getMemoryUsage: () =>
       ipcRenderer.invoke(IPC.AGENT_MEMORY_USAGE_CURRENT) as Promise<import('../shared/process-memory').ProcessMemorySummary | null>,
     onMemoryUsage: (callback: (summary: import('../shared/process-memory').ProcessMemorySummary) => void) => {

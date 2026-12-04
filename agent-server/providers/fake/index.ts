@@ -4,6 +4,7 @@ import { runBridgeTool } from '../../app-tool-tools';
 import { assertCopilotSkillInput } from '../copilot/skill-invocation';
 import { AgentInitializationError, AgentInitRecoveryKind, savedPrefRecovery } from '@shared/agent-init-recovery';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { inputPromptForDispatch } from '../../input-prompt';
 import { CONFIG_EDIT_KEYS, formatConfigAck } from '@shared/config-ack';
@@ -1011,6 +1012,13 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
       send({ type: 'status', state: 'streaming', sessionId: input.sessionId });
 
       try {
+        const mentionProbe = /^read-mention @("(?:[^"\\]|\\.)*") after$/.exec(input.prompt);
+        if (mentionProbe) {
+          const relative = JSON.parse(mentionProbe[1]) as string;
+          const content = readFileSync(resolve(input.cwd, relative), 'utf8');
+          send({ type: 'message', msgId: mintId('m'), msgType: 'reply', content });
+          return;
+        }
         for (const step of parseChain(input.prompt)) {
           if (signal.aborted) break;
           await runStep(step, send, signal);

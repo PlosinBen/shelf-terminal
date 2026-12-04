@@ -21,6 +21,19 @@ Three transports, each with its own framing — a control action threads through
 
 Authoritative type names: `IncomingMessage` (`agent-server/exec.ts`), `OutgoingMessage` / `PickerResolvePayload` / `QueryInput` / `ServerBackend` (`agent-server/providers/types.ts`), `AgentBackend` / `AgentQueryOptions` / `AgentEvent` (`src/main/agent/types.ts`).
 
+## File mention completion
+
+`AGENT_SEARCH_MENTION_FILES(tabId, query)` returns up to 20 workspace-relative paths using
+the mounted View's session connection and cwd. Main checks ownership and rejects
+results if the session or connector generation changed. A directory prefix narrows the search.
+Matching is case-insensitive and ranks exact basenames, then prefixes, then substrings.
+The listing skips symlinks, `.git`, `.tmp`, and `node_modules`.
+
+The composer inserts the selected path as `@path` or a JSON-quoted `@"path with spaces"`.
+The canonical prompt carries this text through the existing send flow. Providers can open
+the referenced file relative to their session cwd through their usual file access.
+ACP resource links continue to apply to verified uploads.
+
 ## Canonical input
 
 After personal authentication, Antigravity's capability probe prepares or restores the ACP session before returning its model, effort and mode controls. Post-login initialization uses the authenticated connection and keeps input gated until the probe settles. A session error reaches the existing init failure and retry flow. Worktree startup, assignments and parent report reminders use the same ACP prompt path.

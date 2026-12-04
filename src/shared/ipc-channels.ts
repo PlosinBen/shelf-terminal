@@ -203,6 +203,7 @@ export const IPC = {
   AGENT_INIT: 'agent:init',
   AGENT_SEND: 'agent:send',
   AGENT_SKILL_COMMANDS: 'agent:skill-commands',
+  AGENT_SEARCH_MENTION_FILES: 'agent:search-mention-files',
   AGENT_STOP: 'agent:stop',
   AGENT_DESTROY: 'agent:destroy',
   AGENT_RESOLVE_PERMISSION: 'agent:resolve-permission',
