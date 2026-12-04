@@ -288,6 +288,29 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
   const canSend = hasSendableDraft && initReady && !connectionBlocked;
   const showStopButton = busy && !preparingConnection;
   const canAttemptSend = canSend || (preparingConnection && hasSendableDraft);
+  const runShellCommand = useCallback((text: string) => {
+    if (shellRunning.current) return;
+    const built = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content: text,
+      attachments: backendAttachments(pendingFiles, pendingImages) });
+    if (!built.ok) {
+      void window.shelfApi.dialog.warn('Cannot run shell command', built.error);
+      return;
+    }
+    shellRunning.current = true;
+    setRunningShell(true);
+    setInput('');
+    void window.shelfApi.agent.send(tabId, { inputMessage: built.message }).then(result => {
+      if (result.ok) return;
+      setInput(current => current ? `${text}\n\n${current}` : text);
+      void window.shelfApi.dialog.warn('Cannot run shell command', result.error.message);
+    }, (error: unknown) => {
+      void window.shelfApi.dialog.warn('Shell command result unavailable', String(error));
+    }).finally(() => {
+      shellRunning.current = false;
+      setRunningShell(false);
+    });
+  }, [tabId, pendingFiles, pendingImages]);
+
   const handleSend = useCallback(() => {
     if (hasSendableDraft && isAutomaticStopRecovery(peekAgentTab(tabId)) && !connectionDead) {
       setShowPreparingNotice(true);
@@ -297,25 +320,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
     const text = input;
 
     if (agentShellCommand(text) !== null) {
-      const built = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content: text,
-        attachments: backendAttachments(pendingFiles, pendingImages) });
-      if (!built.ok) {
-        void window.shelfApi.dialog.warn('Cannot run shell command', built.error);
-        return;
-      }
-      shellRunning.current = true;
-      setRunningShell(true);
-      setInput('');
-      void window.shelfApi.agent.send(tabId, { inputMessage: built.message }).then(result => {
-        if (result.ok) return;
-        setInput(current => current ? `${text}\n\n${current}` : text);
-        void window.shelfApi.dialog.warn('Cannot run shell command', result.error.message);
-      }, (error: unknown) => {
-        void window.shelfApi.dialog.warn('Shell command result unavailable', String(error));
-      }).finally(() => {
-        shellRunning.current = false;
-        setRunningShell(false);
-      });
+      runShellCommand(text);
       return;
     }
 
@@ -377,7 +382,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef 
       },
       ...(commandSelection ? { commandSelection } : {}),
     });
-  }, [tabId, input, pendingFiles, pendingImages, hasSendableDraft, connectionDead, canSend, capabilities, tab?.selectedSkillCommand]);
+  }, [tabId, input, pendingFiles, pendingImages, hasSendableDraft, connectionDead, canSend, capabilities, tab?.selectedSkillCommand, runShellCommand]);
 
   const handleStop = useCallback(() => {
     if (!stopEligible || isAgentSendBlockedByConnection(tabId)) return;
