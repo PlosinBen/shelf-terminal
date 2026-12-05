@@ -781,20 +781,21 @@ test('mod+P toggles command picker', async ({ shelfApp: { page } }) => {
 // ── New Project via Keyboard ──
 
 test('empty workspace action and mod+O open the folder picker', async ({ shelfApp: { page } }) => {
-  const overlay = page.locator('.folder-picker-overlay');
-  await expect(overlay).not.toBeVisible();
+  const picker = page.getByRole('dialog', { name: 'New Project', exact: true });
+  const search = picker.getByRole('textbox', { name: 'Search folders or enter a path' });
+  const cancel = picker.getByRole('button', { name: 'Cancel', exact: true });
+  await expect(picker).not.toBeVisible();
 
   await page.getByRole('button', { name: 'Open a project folder' }).click();
-  await expect(overlay).toBeVisible();
-  await page.locator('.conn-btn-cancel').click();
-  await expect(overlay).not.toBeVisible();
+  await expect(search).toBeFocused();
+  await cancel.click();
+  await expect(picker).not.toBeVisible();
 
   await page.keyboard.press(`${modifier}+o`);
-  await expect(overlay).toBeVisible({ timeout: 3_000 });
+  await expect(search).toBeFocused();
 
-  // Close via cancel button
-  await page.locator('.conn-btn-cancel').click();
-  await expect(overlay).not.toBeVisible({ timeout: 3_000 });
+  await cancel.click();
+  await expect(picker).not.toBeVisible();
 });
 
 // ── Split View ──
