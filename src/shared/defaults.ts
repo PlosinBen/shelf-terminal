@@ -21,7 +21,7 @@ export const DEFAULT_KEYBINDINGS: KeybindingConfig = {
   toggleMcp: '',
   toggleBackup: '',
   toggleAutopilot: '',
-  focusWorkspaceControls: 'mod+alt+F6',
+  focusWorkspaceControls: 'mod+shift+F6',
   quickNote: 'mod+n',
 };
 

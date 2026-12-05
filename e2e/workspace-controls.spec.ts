@@ -3,7 +3,7 @@ import path from 'node:path';
 import { test, expect, stubLocalFonts, connectToProject } from './helpers';
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
-const focusControls = `${modifier}+Alt+F6`;
+const focusControls = `${modifier}+Shift+F6`;
 
 test('workspace control shortcut reaches both separators and every toolbar toggle', async ({ shelfApp: { page, userDataDir } }) => {
   const header = page.locator('.sidebar-header');
@@ -72,10 +72,10 @@ test('blank panel shortcuts can be assigned and cleared with the keyboard', asyn
   await expect(skills).toHaveCSS('animation-name', 'pulse');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(skills).toHaveCSS('animation-name', 'none');
-  await page.keyboard.press(`${modifier}+Alt+F7`);
+  await page.keyboard.press(`${modifier}+Shift+F7`);
   await page.keyboard.press(`${modifier}+Enter`);
   await expect(settings).toBeHidden();
-  await page.keyboard.press(`${modifier}+Alt+F7`);
+  await page.keyboard.press(`${modifier}+Shift+F7`);
   await expect(page.locator('.bottom-bar').getByRole('button', { name: 'Skills' })).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press(`${modifier}+,`);
   await settings.getByRole('tab', { name: 'Shortcuts' }).click();
@@ -84,7 +84,7 @@ test('blank panel shortcuts can be assigned and cleared with the keyboard', asyn
   await expect(skills).toHaveText('Unbound');
   await page.keyboard.press(`${modifier}+Enter`);
   await expect(settings).toBeHidden();
-  await page.keyboard.press(`${modifier}+Alt+F7`);
+  await page.keyboard.press(`${modifier}+Shift+F7`);
   await expect(page.locator('.bottom-bar').getByRole('button', { name: 'Skills' })).toHaveAttribute('aria-pressed', 'true');
 });
 

@@ -2251,7 +2251,7 @@ test.describe('agent flows via fake provider', () => {
       await expect(statusBar.locator(':focus')).toHaveCount(0);
       await page.keyboard.press('Shift+Tab');
       await expect(composer).toBeFocused();
-      await page.keyboard.press(`${modifier}+Alt+F6`);
+      await page.keyboard.press(`${modifier}+Shift+F6`);
       await expect(credit).toBeFocused();
       await expect(tooltip).toBeVisible();
       await page.keyboard.press('Escape');
