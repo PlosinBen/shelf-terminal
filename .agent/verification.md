@@ -36,8 +36,9 @@ Worktree reconciliation 的 Agent shell commands 案例核對 child cwd、stdout
 [Agent flows E2E](../e2e/agent-flows.spec.ts) 使用 fake provider，包含以下斷言。
 
 - 狀態列案例以 Tab 與 Shift+Tab 驗證巡覽略過狀態列，並驗證額度 hover、滑鼠開啟設定選單後的鍵盤操作，以及關閉後回到 composer。Clear History 案例以鍵盤取消和確認，並切換到 Terminal 驗證原 View 隱藏時不會搶回焦點。[Selection panel E2E](../e2e/selection-panel.spec.ts) 驗證切換 Agent View 時收起狀態列選單。
-- 工作區焦點案例以 Tab 與 Shift+Tab 核對 New tab、歷史區及 composer 的實際焦點。Tab 後按 Enter 不會中止正在執行的 Agent，點歷史空白後按 Esc、Enter 則由 composer 送出原草稿。滑鼠仍可送出、停止、操作 MCP 摺疊標題、開連結預覽或切分頁。切到 Terminal 後用 PTY IPC 核對 Tab 仍到達該 Terminal。
-- `composer Escape dismisses the status-bar model picker before arming stop` 從狀態列開啟清單，確認清單先取得焦點，再點回 composer。合成的 IME Escape 保留清單且不顯示停止提示。單次一般 Escape 關閉清單並保留原模型、草稿、composer 焦點及 running 狀態。下一次 Escape 才顯示提示，再按一次才停止。
+- 工作區焦點案例從 Projects header、body、Agent composer 連續按正反 Tab 和 Enter，核對專案選擇、composer 焦點及動態加入的原生按鈕。歷史案例以座標點背景、段落、巢狀文字、行內和區塊程式碼及摺疊卡標題，核對 Esc 外框與 Enter 送出原草稿。切到 Terminal 後用 PTY IPC 核對 Tab 仍到達該 Terminal。[Project window E2E](../e2e/project-window.spec.ts) 在 Project 嵌入及移出後重跑 composer 路徑，[MCP E2E](../e2e/mcp.spec.ts) 驗證多欄位表單循環及略過操作按鈕。
+- [Notes E2E](../e2e/notes.spec.ts) 核對標題、完成狀態與內文的按鍵循環。[Web tab E2E](../e2e/web-tab.spec.ts) 驗證 Shell 網址欄留住 Tab，Web guest 的欄位則照瀏覽器規則巡覽。
+- 狀態列設定案例以滑鼠開啟 Model、Mode、Permission 和 Effort，核對選項焦點、面板外框與點回同 pane 後的 Escape。測試監看設定、送出與 Stop IPC，並檢查 Link Preview、IME、相鄰 Terminal 與真正權限問詢的隔離。關閉後再按一次 Escape 才開始停止手勢。Mode 截圖保存在 test output。
 - Copilot 與 Codex 的 idle double-Esc 案例核對第一次 Esc 靜默、第二次停止晚到的 provider 工作，以及 timeline 不新增中止訊息。[Codex provider flow](../e2e/codex-provider-flow.spec.ts) 以 fake provider 核對 idle 和 busy 的自動恢復、滑鼠及 Enter 嘗試送出時的草稿保留和提示，以及恢復失敗後在同一 View 手動 Reconnect。
 - `Agent decision focus isolates …` 分別涵蓋權限與結構化問詢。可見 split Terminal 和 Agent 隱藏時的前景 Terminal 各自收到 Enter，問詢仍待處理。同一 Agent 的 composer 可用 Enter 排隊草稿，焦點移入問詢後才可提交答案。面板上的合成 IME 按鍵不改選項或提交。
 - 停止手勢案例涵蓋 split Terminal、隱藏 Agent、按住 Esc 的重複事件，以及在訊息區雙按 Esc 後保留草稿。另有案例核對 slash 選單、右鍵選單、對話框和連結預覽使用的 Esc 不會啟動或完成停止手勢。
@@ -160,10 +161,6 @@ Agent composer 的 Electron 行為由 `e2e/agent-flows.spec.ts` 覆蓋，包括 
 `e2e/agent-flows.spec.ts` 的 AuthPane 案例透過 Electron IPC 驗證開始、取消及手動檢查拒絕後的錯誤與重試。Fake provider 提供裝置登入與 SDK-managed 登入畫面，API key setup URL 案例核對來源 View、Cancel 和明確 Open 的效果。`e2e/agent-init-gate.spec.ts` 在 device login 等待授權時結束 fixture dispatcher，驗證原 pane 的連線提示、重連時停用登入操作，以及重連後清除舊 code 並恢復操作。真人認證與瀏覽器啟動由 fixture 模擬。
 
 `e2e/agent-flows.spec.ts` 使用 fake provider 驗證核准與 picker 到達時保留終端焦點，隱藏分頁與相鄰 split 的 Enter 送到前景 PTY IPC，同 pane composer 的 Enter 則排隊。測試核對這些按鍵期間的決策 IPC 次數與待處理問詢，並驗證聚焦問詢後可操作。詢問待決時，Escape 關閉 LinkPreview 後保留選擇、產生零次 resolve IPC，回到訊息列表的第一次 Escape 開始新的 Stop 手勢。該 spec 與 `e2e/agent-picker.spec.ts` 在 Electron renderer 派發帶 `isComposing` 的事件，驗證 IME 按鍵防護。
-
-`e2e/agent-flows.spec.ts` 以真實 Electron 鍵盤和滑鼠從 Projects header、body、Agent composer 連續按正反 Tab 和 Enter，檢查焦點、專案、草稿、送出及動態加入的原生按鈕。歷史案例點背景、段落、巢狀文字、行內和區塊程式碼及摺疊卡標題，核對 Esc 外框與下一鍵的接收者。`e2e/project-window.spec.ts` 在 Project 嵌入及移出後重跑 composer 路徑。`e2e/mcp.spec.ts` 以多欄位表單核對循環方向及略過操作按鈕。
-
-Agent 狀態列回歸以滑鼠開啟 Model、Mode、Permission 和 Effort，核對選項焦點、面板外框及點回同 pane 後的 Escape。測試監看設定、送出和 Stop IPC，並檢查 Link Preview、IME、相鄰 Terminal 與真正權限問詢的隔離。Mode 截圖保存在 test output。
 
 `npm run pack` 產生本機封裝。用絕對路徑指定 `SHELF_E2E_PACKAGED_EXECUTABLE` 後，可執行 `npm run test:e2e -- <spec>` 對該封裝跑同一套互動案例。共用 fixture 使用獨立的暫存 profile 和 HOME，並核對 Electron 的 packaged 狀態與 profile 路徑。這組證據涵蓋包內 renderer 與測試 provider，桌面前景切換、實體鍵盤、原生輸入法、真實 provider 和安裝流程各需獨立驗收。
 

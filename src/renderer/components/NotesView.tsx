@@ -6,6 +6,7 @@ import type { NoteMeta, Filter } from './notes-types';
 import { RightPanel } from './RightPanel';
 import { AgentBoard } from './AgentBoard';
 import { moveMenuFocus } from '../utils/renderer-overlay';
+import { tabFieldScope } from '../utils/workspace-tab';
 
 export function NotesView() {
   const { projects, activeProjectIndex } = useStore();
@@ -101,6 +102,7 @@ export function NotesView() {
     <RightPanel
       className="notes-view"
       aria-label="Notes"
+      {...(inActive ? tabFieldScope : {})}
       onKeyDown={!inActive && !boardOpen ? moveMenuFocus : undefined}
       onRequestClose={() => closeRightSidebar('notes')}
       header={(

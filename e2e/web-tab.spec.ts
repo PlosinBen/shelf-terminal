@@ -41,7 +41,9 @@ test.describe('local Web navigation feedback', () => {
       reloadHits.set(request.url, (reloadHits.get(request.url) ?? 0) + 1);
     }
     response.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
-    response.end('<main id="section"><a href="#section">Local Web test</a></main>');
+    response.end(request.url === '/tab-focus'
+      ? '<main><input id="first" aria-label="First field"><input id="second" aria-label="Second field"></main>'
+      : '<main id="section"><a href="#section">Local Web test</a></main>');
   });
 
   test.beforeAll(async () => {
@@ -102,6 +104,39 @@ test.describe('local Web navigation feedback', () => {
     await expect(address).toHaveValue(second);
     await forward.click();
     await expect(address).toHaveValue(`${second}#section`);
+  });
+
+  test('Tab traverses fields inside the Web guest and stays in the Shelf address field', async ({ shelfApp: { app, page: shell } }) => {
+    const page = pages.get(shell)!;
+    const url = `${baseUrl}/tab-focus`;
+    await enterUrl(page, url);
+    await expect.poll(() => guestUrl(app)).toBe(url);
+    const address = page.locator('.web-tab-address:visible');
+    await address.focus();
+    for (const key of ['Tab', 'Shift+Tab']) {
+      await page.keyboard.press(key);
+      await expect(address).toBeFocused();
+    }
+
+    await page.locator('webview:visible').click();
+    const guest = await app.evaluateHandle(({ webContents }, url) => {
+      const guest = webContents.getAllWebContents().find(contents => contents.getType() === 'webview' && contents.getURL() === url);
+      if (!guest) throw new Error('Expected Web tab guest');
+      guest.focus();
+      return guest;
+    }, url);
+    await guest.evaluate(contents => contents.executeJavaScript('document.getElementById("first").focus()'));
+    for (const { modifiers, field } of [
+      { modifiers: [], field: 'second' },
+      { modifiers: ['shift'] as const, field: 'first' },
+    ]) {
+      await guest.evaluate((contents, modifiers) => {
+        contents.sendInputEvent({ type: 'keyDown', keyCode: 'Tab', modifiers: [...modifiers] });
+        contents.sendInputEvent({ type: 'keyUp', keyCode: 'Tab', modifiers: [...modifiers] });
+      }, modifiers);
+      await expect.poll(() => guest.evaluate(contents => contents.executeJavaScript('document.activeElement.id'))).toBe(field);
+    }
+    await guest.dispose();
   });
 
   test('routes ordinary reload by focus across Web tabs and Shelf', async ({ shelfApp: { app, page: shell } }) => {

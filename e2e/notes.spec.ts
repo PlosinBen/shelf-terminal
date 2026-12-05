@@ -1,5 +1,5 @@
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
-import { connectToProject } from './helpers';
+import { connectToProject, test as shelfTest } from './helpers';
 import { launchElectron } from './launch-electron';
 import path from 'path';
 import fs from 'fs';
@@ -49,6 +49,31 @@ async function persistedNotes(page: Page) {
     return Promise.all(summaries.map(note => window.shelfApi.notes.get(projectId, note.id)));
   }, PROJECT_ID);
 }
+
+shelfTest.use({ homeProjectDirectories: false });
+shelfTest('Notes form cycles title, status and body without landing on its actions', async ({ shelfApp: { page, userDataDir } }) => {
+  await page.evaluate(cwd => window.shelfApi.project.add({
+    name: 'Note focus project', cwd, connection: { type: 'local' }, maxTabs: 5,
+  }), userDataDir);
+  await page.reload();
+  await page.getByRole('group', { name: 'Note focus project', exact: true }).click();
+  await openNotesPanel(page);
+  const panel = page.getByRole('complementary', { name: 'Notes' });
+  await panel.getByRole('button', { name: 'New note' }).click();
+  const title = panel.getByPlaceholder('Title');
+  const done = panel.getByRole('checkbox', { name: 'Done' });
+  const editor = panel.locator('.notes-textarea');
+  await expect(editor).toBeFocused();
+  await title.click();
+  await page.keyboard.press('Tab');
+  await expect(done).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(editor).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(title).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(editor).toBeFocused();
+});
 
 test.describe('Notes panel', () => {
   let userDataDir: string;
