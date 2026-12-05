@@ -1598,7 +1598,9 @@ test.describe('user-initiated worktree create', () => {
         }));
       } else {
         await sendAgentPrompt(await activeProject(), `worktree_create:feature/init-timeout demo.md ${CLAUDE_PROVIDER}`);
-        await page.locator(NEW_WORKTREE_DIALOG).getByRole('button', { name: 'Create', exact: true }).click();
+        const dialog = page.locator(NEW_WORKTREE_DIALOG);
+        await expect(dialog.getByRole('checkbox', { name: /Autopilot · delegate selected notes from/ })).toBeChecked();
+        await dialog.getByRole('button', { name: 'Create', exact: true }).click();
       }
       const relation = () => page.evaluate(async () => (await window.shelfApi.delegation.current())[0]);
       await expect.poll(async () => (await relation())?.autopilot?.waiting, { timeout: 12_000 }).toBe(true);
