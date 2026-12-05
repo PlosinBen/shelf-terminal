@@ -5833,11 +5833,27 @@ button.agent-perm-option {
 /* ── Skills panel (reuses right-panel + notes-* editor classes) ── */
 .skills-github-import {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  overflow: auto;
+  min-height: 0;
+  font-size: 12px;
+  line-height: 1.4;
   overflow-wrap: anywhere;
+}
+
+.skills-github-import-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 16px;
+  overflow: auto;
+}
+
+.skills-github-import-url {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .skills-github-import input {
@@ -5847,15 +5863,41 @@ button.agent-perm-option {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 4px;
+  font: inherit;
 }
 
-.skills-github-import ul {
+.skills-github-import-description {
+  margin: 2px 0 0;
+}
+
+.skills-github-import-files {
   margin: 0;
-  padding-inline-start: 24px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  list-style: none;
+  color: var(--text-muted);
+  font-family: var(--font-mono, monospace);
+}
+
+.skills-github-import-files li {
+  padding: 4px 8px;
+}
+
+.skills-github-import-files li + li {
+  border-top: 1px solid var(--border);
+}
+
+.skills-github-import > [role="status"] {
+  padding: 0 16px 8px;
+  color: var(--text-muted);
 }
 
 .skills-github-import .notes-header-actions {
   justify-content: flex-end;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
 }
 
 .skills-list {
@@ -5978,10 +6020,14 @@ button.agent-perm-option {
   font-weight: 600;
 }
 
-.skills-list-desc {
-  margin-top: 2px;
+.skills-list-desc,
+.skills-github-import-description {
   font-size: 12px;
   color: var(--text-muted);
+}
+
+.skills-list-desc {
+  margin-top: 2px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

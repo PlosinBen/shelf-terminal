@@ -146,29 +146,35 @@ function GitHubSkillImport({ onCancel, onImported }: { onCancel: () => void; onI
 
   return (
     <form className="skills-github-import" onSubmit={event => { event.preventDefault(); void submit(); }}>
-      <label htmlFor="github-skill-url">Public GitHub directory URL</label>
-      <input
-        ref={urlInput}
-        id="github-skill-url"
-        type="url"
-        required
-        disabled={busy}
-        value={url}
-        onChange={event => {
-          setUrl(event.target.value);
-          setPreview(null);
-          setError('');
-        }}
-      />
-      {preview && (
-        <>
-          <strong>{preview.name}</strong>
-          {preview.description && <div>{preview.description}</div>}
-          <ul aria-label="Files to import">
-            {preview.files.map(file => <li key={file}>{file}</li>)}
-          </ul>
-        </>
-      )}
+      <div className="skills-github-import-body">
+        <div className="skills-github-import-url">
+          <label htmlFor="github-skill-url">Public GitHub directory URL</label>
+          <input
+            ref={urlInput}
+            id="github-skill-url"
+            type="url"
+            required
+            disabled={busy}
+            value={url}
+            onChange={event => {
+              setUrl(event.target.value);
+              setPreview(null);
+              setError('');
+            }}
+          />
+        </div>
+        {preview && (
+          <>
+            <div>
+              <strong className="skills-list-name">{preview.name}</strong>
+              {preview.description && <p className="skills-github-import-description">{preview.description}</p>}
+            </div>
+            <ul className="skills-github-import-files" aria-label="Files to import">
+              {preview.files.map(file => <li key={file}>{file}</li>)}
+            </ul>
+          </>
+        )}
+      </div>
       {busy && <div role="status">{preview ? 'Importing…' : 'Loading preview…'}</div>}
       {error && <div className="skills-error" role="alert">{error}</div>}
       <div className="notes-header-actions">

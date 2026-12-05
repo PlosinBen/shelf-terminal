@@ -4,10 +4,85 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { IPC } from '../src/shared/ipc-channels';
-import { asset, license, skillResponses, skillUrl } from './fixtures/github-skill';
+import { asset, license, rawSkillUrl, skillBlob, skillResponses, skillTreeUrl, skillUrl } from './fixtures/github-skill';
 
 // Skills tests own app-scoped data and never select the shared home projects.
 test.use({ homeProjectDirectories: false });
+
+for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
+  test(`Skills import keeps long previews readable at minimum width in ${theme}`, async ({ shelfApp: { app, page } }, testInfo) => {
+    const description = 'Build polished, accessible interfaces for dashboards, landing pages, and mobile apps. '
+      + 'Use design guidance for typography, color palettes, layout, navigation, interaction, and responsive behavior. '
+      + 'Review existing screens and choose patterns appropriate to the project and its users.';
+    const instructions = `---\nname: ui-ux-pro-max\ndescription: ${description}\n---\n`;
+    const longPath = `reference/${'responsive-dashboard-design-guidance-'.repeat(3)}checklist.md`;
+    const files = ['SKILL.md', ...Array.from({ length: 40 }, (_, index) =>
+      `reference/component-${String(index + 1).padStart(2, '0')}.md`), longPath];
+    await app.evaluate((_electron, responses) => {
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = (input, init) => {
+        if (typeof input === 'string' && Object.hasOwn(responses, input)) {
+          return Promise.resolve(new Response(responses[input]));
+        }
+        return originalFetch(input, init);
+      };
+    }, {
+      ...skillResponses,
+      [skillTreeUrl]: JSON.stringify({ tree: files.map(file => skillBlob(file, file === 'SKILL.md' ? instructions : '')), truncated: false }),
+      [`${rawSkillUrl}/SKILL.md`]: instructions,
+    });
+
+    await selectTheme(page, theme);
+    await page.getByRole('button', { name: 'Skills', exact: true }).click();
+    const panel = page.getByRole('complementary', { name: 'Skills' });
+    const handle = await panel.locator('.right-panel-resize-handle').boundingBox();
+    if (!handle) throw new Error('Skills resize handle is missing');
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + 40);
+    await page.mouse.down();
+    await page.mouse.move(handle.x + 145, handle.y + 40);
+    await page.mouse.up();
+    await expect(panel).toHaveCSS('width', '280px');
+
+    const openImport = panel.getByRole('button', { name: 'Import from GitHub' });
+    const url = panel.getByRole('textbox', { name: 'Public GitHub directory URL' });
+    const confirm = panel.getByRole('button', { name: 'Import skill' });
+    const cancel = panel.getByRole('button', { name: 'Cancel', exact: true });
+    await openImport.click();
+    await expect(url).toBeFocused();
+    await url.fill(skillUrl);
+    await url.press('Enter');
+    await expect(confirm).toBeFocused();
+    const name = panel.getByText('ui-ux-pro-max', { exact: true });
+    const summary = panel.getByText(description, { exact: true });
+    const paths = panel.getByRole('list', { name: 'Files to import' });
+    await expect(paths.getByRole('listitem')).toHaveText(files);
+
+    await url.scrollIntoViewIfNeeded();
+    await panel.screenshot({ path: testInfo.outputPath(`skills-import-${theme}-top.png`) });
+    await paths.getByText(longPath, { exact: true }).scrollIntoViewIfNeeded();
+    await panel.screenshot({ path: testInfo.outputPath(`skills-import-${theme}-end.png`) });
+
+    await expect(name).toHaveCSS('font-size', '13px');
+    await expect(summary).toHaveCSS('font-size', '12px');
+    await expect(summary).toHaveCSS('white-space', 'normal');
+    const lastPath = paths.getByText(longPath, { exact: true });
+    await expect(lastPath).toHaveCSS('font-size', '12px');
+    await expect(lastPath).toHaveCSS('overflow-wrap', 'anywhere');
+    await expect(lastPath).toBeInViewport({ ratio: 1 });
+    expect(await lastPath.evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(await lastPath.evaluate(el => el.clientWidth));
+    await expect(cancel).toBeInViewport({ ratio: 1 });
+    await expect(confirm).toBeInViewport({ ratio: 1 });
+    await url.scrollIntoViewIfNeeded();
+    await expect(confirm).toBeInViewport({ ratio: 1 });
+    await expectContrast(summary, theme);
+    await expectContrast(lastPath, theme);
+
+    await page.keyboard.press('Shift+Tab');
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(openImport).toBeFocused();
+  });
+}
 
 test('New Project keeps keyboard focus when a Skills import preview completes', async ({ shelfApp: { app, page } }) => {
   const previewGate = await app.evaluateHandle((_electron, responses) => {
