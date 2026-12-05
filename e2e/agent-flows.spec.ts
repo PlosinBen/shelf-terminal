@@ -183,6 +183,63 @@ test.describe('agent flows via fake provider', () => {
     }
   });
 
+  test('Agent history has no focus ring after pointer selection and Escape', async ({ shelfApp: { page: shell } }, testInfo) => {
+    const page = await setupProject(shell);
+    await openAgentTab(page);
+    await sendAgentPrompt(page, 'text:History paragraph with **selectable words**.');
+    const pane = page.locator('.agent-view:visible');
+    const history = pane.getByRole('region', { name: 'Agent messages' });
+    const composer = pane.locator('.agent-textarea');
+    const words = history.locator('.agent-msg-reply strong');
+    await expect(words).toBeVisible();
+
+    for (const start of ['composer', 'body', 'Projects header'] as const) {
+      for (const target of ['blank', 'text', 'selection'] as const) {
+        await page.evaluate(() => {
+          window.getSelection()?.removeAllRanges();
+          (document.activeElement as HTMLElement).blur();
+        });
+        if (start === 'composer') await composer.focus();
+        if (start === 'Projects header') await shell.locator('.sidebar-header').click({ position: { x: 40, y: 5 } });
+
+        if (target === 'blank') {
+          await history.click({ position: { x: 5, y: 5 } });
+        } else if (target === 'text') {
+          await words.click();
+        } else {
+          const box = (await words.boundingBox())!;
+          const y = box.y + box.height / 2;
+          await page.mouse.move(box.x, y);
+          await page.mouse.down();
+          await page.mouse.move(box.x + box.width, y, { steps: 5 });
+          await page.mouse.up();
+          await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toContain('selectable words');
+        }
+
+        for (const key of ['click', 'first Escape', 'second Escape']) {
+          if (key !== 'click') await page.keyboard.press('Escape');
+          const state = await history.evaluate(element => {
+            const style = getComputedStyle(element);
+            return {
+              active: document.activeElement?.className || document.activeElement?.tagName,
+              focusVisible: element.matches(':focus-visible'),
+              outlineStyle: style.outlineStyle,
+              outlineWidth: style.outlineWidth,
+            };
+          });
+          const label = `${start} / ${target} / ${key}`;
+          expect.soft(state.outlineStyle, `${label}: ${JSON.stringify(state)}`).toBe('none');
+        }
+
+        if (target === 'selection') {
+          await expect(history).toBeFocused();
+          expect(await page.evaluate(() => window.getSelection()?.toString())).toContain('selectable words');
+        }
+      }
+    }
+    await page.screenshot({ path: testInfo.outputPath('history-selection-after-escape.png') });
+  });
+
   test('Projects header and shell body do not start sequential focus traversal', async ({ shelfApp: { page: shell, userDataDir } }) => {
     const projects = ['First project', 'Current project'].map(name => ({ name, cwd: path.join(userDataDir, name) }));
     for (const { cwd } of projects) fs.mkdirSync(cwd);

@@ -321,6 +321,8 @@ Composer 右側使用同一個按鈕。閒置時顯示 Send，沿用 Enter 的�
 
 輸入框、訊息列表及 pane 內其他可聚焦元件共用 1.5 秒雙 Esc。Escape 先交給上層選單、預覽或對話框處理，關閉手勢會使待確認的 Esc 失效。按住 Esc 產生的重複事件不計入。焦點離開 pane 或 pane 隱藏會取消待確認的 Esc。Stop 按鈕與雙 Esc 共用中止路徑，清除已排隊的訊息並保留尚未送出的文字和附件。Copilot／Codex 初始化完成後，即使閒置仍可用雙 Esc 停止 provider 的晚到工作，參見 [agent-providers.md](agent-providers.md) 的 agent-providers#43。
 
+訊息列表容器可在點擊空白或拖曳選取時保有焦點，供原生捲動、選取及複製使用。Chromium 收到 Esc 後可讓該容器符合 `:focus-visible`，即使容器已略過 Tab 巡覽。CSS 只移除容器本身的原生外框，子控制項各自的焦點提示照常顯示。
+
 Split 容器填滿工作區，為 pane 內以絕對定位呈現的 Agent View 和 Terminal 內容提供非零高度。焦點隔離的 E2E 先確認兩個 pane 實際可見，再將焦點在 Agent 訊息列表和 terminal 輸入之間切換。
 
 ## agent-ui#18 — Agent 決策面板的鍵盤焦點 · [Decision]

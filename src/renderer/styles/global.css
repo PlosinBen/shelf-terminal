@@ -3985,7 +3985,7 @@ button {
 }
 
 .agent-messages:focus-visible {
-  outline-offset: -2px;
+  outline: none;
 }
 
 /* "Jump to latest" FAB. Lives inside .agent-messages so position:sticky

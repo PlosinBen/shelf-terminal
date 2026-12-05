@@ -37,6 +37,7 @@ Worktree reconciliation 的 Agent shell commands 案例核對 child cwd、stdout
 
 - 狀態列案例以 Tab 與 Shift+Tab 驗證巡覽略過狀態列，並驗證額度 hover、滑鼠開啟設定選單後的鍵盤操作，以及關閉後回到 composer。Clear History 案例以鍵盤取消和確認，並切換到 Terminal 驗證原 View 隱藏時不會搶回焦點。[Selection panel E2E](../e2e/selection-panel.spec.ts) 驗證切換 Agent View 時收起狀態列選單。
 - 工作區焦點案例從 Projects header、body、Agent composer 連續按正反 Tab 和 Enter，核對專案選擇、composer 焦點及動態加入的原生按鈕。歷史案例以座標點背景、段落、巢狀文字、行內和區塊程式碼及摺疊卡標題，核對 Esc 外框與 Enter 送出原草稿。切到 Terminal 後用 PTY IPC 核對 Tab 仍到達該 Terminal。[Project window E2E](../e2e/project-window.spec.ts) 在 Project 嵌入及移出後重跑 composer 路徑，[MCP E2E](../e2e/mcp.spec.ts) 驗證多欄位表單循環及略過操作按鈕。
+- 歷史外框案例分別從 composer、body 和 Projects header 開始，點擊歷史空白或巢狀文字，或拖曳選取文字。測試在滑鼠操作及兩次 Esc 後檢查容器的 computed outline，並確認拖曳後保留容器焦點與選取文字。最後一個案例的畫面保存在 Playwright test output。
 - [Notes E2E](../e2e/notes.spec.ts) 核對標題、完成狀態與內文的按鍵循環。[Web tab E2E](../e2e/web-tab.spec.ts) 驗證 Shell 網址欄留住 Tab，Web guest 的欄位則照瀏覽器規則巡覽。
 - 狀態列設定案例以滑鼠開啟 Model、Mode、Permission 和 Effort，核對選項焦點、面板外框與點回同 pane 後的 Escape。測試監看設定、送出與 Stop IPC，並檢查 Link Preview、IME、相鄰 Terminal 與真正權限問詢的隔離。關閉後再按一次 Escape 才開始停止手勢。Mode 截圖保存在 test output。
 - Copilot 與 Codex 的 idle double-Esc 案例核對第一次 Esc 靜默、第二次停止晚到的 provider 工作，以及 timeline 不新增中止訊息。[Codex provider flow](../e2e/codex-provider-flow.spec.ts) 以 fake provider 核對 idle 和 busy 的自動恢復、滑鼠及 Enter 嘗試送出時的草稿保留和提示，以及恢復失敗後在同一 View 手動 Reconnect。
