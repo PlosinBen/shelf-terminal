@@ -1,4 +1,4 @@
-import { expect, test, connectToProject, openAgentTab, projectPage, sendAgentPrompt, stubLocalFonts } from './helpers';
+import { expect, test, connectToProject, openAgentTab, projectPage, selectTheme, sendAgentPrompt, stubLocalFonts } from './helpers';
 import { LINK_OPEN, LOCAL_DOCUMENT_SCHEME } from '../src/shared/link-open-intent';
 import { IPC } from '../src/shared/ipc-channels';
 import { WEB_SESSION_PARTITION } from '../src/shared/web-session';
@@ -194,6 +194,53 @@ test('local document tabs from Notes render interactive HTML and Markdown in the
   await open.click();
   await expect.poll(() => runGuest(`document.querySelector('h1')?.textContent`)).toBe('Reopened');
 });
+
+for (const [theme, extension] of [['catppuccin-mocha', 'md'], ['catppuccin-latte', 'markdown']]) {
+  test(`short .${extension} Web preview has a white canvas in ${theme}`, async ({ shelfApp: { app, page: shell, userDataDir } }, testInfo) => {
+    const filename = `short.${extension}`;
+    fs.writeFileSync(path.join(userDataDir, filename), '# Short preview\n\nReadable text.');
+    await shell.evaluate(async cwd => {
+      await window.shelfApi.project.add({ name: 'Markdown project', cwd, connection: { type: 'local' }, maxTabs: 5 });
+    }, userDataDir);
+    await shell.reload();
+    await selectTheme(shell, theme);
+    await shell.locator('.sidebar-item', { hasText: 'Markdown project' }).click();
+    const page = await connectToProject(shell);
+    await shell.getByRole('button', { name: 'Notes', exact: true }).click();
+    await shell.locator('.notes-new-btn').click();
+    await shell.locator('.notes-textarea').fill(`[Markdown](./${filename})`);
+    await shell.locator('.notes-mode-btn', { hasText: 'Preview' }).click();
+    await shell.locator('.notes-preview').getByRole('link', { name: 'Markdown' }).click();
+    await shell.getByRole('button', { name: 'Open in Web tab' }).click();
+    await expect(page.locator('.web-tab:visible .web-tab-address')).toHaveValue(new RegExp(`/${filename}$`));
+
+    const inspectGuest = () => app.evaluate(async ({ webContents }) => {
+      const guest = webContents.getAllWebContents().find(item => item.getType() === 'webview');
+      if (!guest) throw new Error('Expected document guest');
+      return guest.executeJavaScript(`(() => {
+        const paragraph = document.querySelector('main p');
+        return paragraph && { text: paragraph.textContent, color: getComputedStyle(paragraph).color };
+      })()`);
+    });
+    await expect.poll(inspectGuest).toMatchObject({ text: 'Readable text.' });
+    const capture = await app.evaluate(async ({ webContents }) => {
+      const guest = webContents.getAllWebContents().find(item => item.getType() === 'webview');
+      if (!guest) throw new Error('Expected document guest');
+      const image = await guest.capturePage();
+      const { width, height } = image.getSize();
+      const pixels = [[1, 40], [width - 2, 40], [Math.floor(width / 2), height - 2]]
+        .map(([x, y]) => [...image.crop({ x, y, width: 1, height: 1 }).toBitmap()].slice(0, 4));
+      return { png: image.toPNG().toString('base64'), pixels };
+    });
+    const screenshot = testInfo.outputPath(`${theme}-markdown.png`);
+    fs.writeFileSync(screenshot, Buffer.from(capture.png, 'base64'));
+    await testInfo.attach('Markdown guest', { path: screenshot, contentType: 'image/png' });
+    expect(capture.pixels, 'left margin, right margin, and below the short document').toEqual([
+      [255, 255, 255, 255], [255, 255, 255, 255], [255, 255, 255, 255],
+    ]);
+    expect(await inspectGuest()).toMatchObject({ color: 'rgb(32, 32, 32)' });
+  });
+}
 
 test('document Web tab requests reject remote project paths', async ({ shelfApp: { page, userDataDir } }) => {
   fs.writeFileSync(path.join(userDataDir, 'host.html'), '<h1>Host file</h1>');

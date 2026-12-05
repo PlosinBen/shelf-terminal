@@ -114,7 +114,8 @@ async function serveResource(root: string, request: Request): Promise<Response> 
       const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
       if (text.includes('\0')) throw new Error('Invalid document text');
       body = isHtml ? text : `<!doctype html><meta charset="utf-8"><title>Markdown preview</title>
-        <style>body{font:1rem/1.5 system-ui;margin:2rem auto;max-width:52rem;padding:0 1rem}
+        <style>html{color-scheme:light;background:#fff;color:#202020}
+        body{font:1rem/1.5 system-ui;margin:2rem auto;max-width:52rem;padding:0 1rem}
         pre{background:#8882;padding:1rem;overflow:auto}img{max-width:100%}</style>
         <main>${markdown.parse(text, { async: false })}</main>`;
     }

@@ -172,6 +172,8 @@ related:
 
 本機 HTML 需要執行自己的 JavaScript，也需要保留相對資源的位置。Main 以一次性 partition grant 掛載文件 guest，並只在該 session 登記文件協定。直接使用 `file:` 會跳過讀取範圍，將文件協定加入 `persist:web` 則會把本機資源 handler 暴露在登入 session。文件 guest 關閉時撤銷協定與清理 storage，未掛載的 grant 在 30 秒後失效。
 
+Shelf 產生的 Markdown 預覽在文件根元素設定白底與深色文字，讓透明 guest 的左右留白與短文下方也有白底。本機 HTML 沿用原始文件的樣式。
+
 **Related**：`src/main/local-document-web.ts`、[Link Open contract](../contracts/external-url-intent.md#open-a-local-document-in-a-web-tab)。
 
 ## web-tab#13 — 普通刷新依按鍵焦點路由 · [Decision]
