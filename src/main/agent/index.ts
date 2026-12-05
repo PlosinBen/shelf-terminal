@@ -421,7 +421,7 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
   //              handler — then reload once the files have landed.
   // Reload is per-session (each tab is its own agent-server process), best-effort
   // (no-op for providers without a hot-reload API). See DECISIONS (skill reload).
-  subscribeSkillsChanged(() => {
+  subscribeSkillsChanged(localProjected => {
     const live = [...sessions.values()];
     const localCount = live.filter((s) => s.connection.type === 'local').length;
     // Low-key trace (info) so a dev build can confirm the change reached the
@@ -433,7 +433,7 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
 
     // Local: files are already on disk → reload immediately (cheap sendLine).
     for (const s of live) {
-      if (s.connection.type !== 'local') continue;
+      if (s.connection.type !== 'local' || !localProjected) continue;
       try {
         s.backend.reloadSkills?.();
       } catch (err: any) {

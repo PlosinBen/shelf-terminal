@@ -77,13 +77,17 @@ export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcp
     { id: 'model', category: 'model', type: 'select', name: 'Model', currentValue: model, options: [{ value: 'fixture-default', name: 'Fixture default' }, { value: 'fixture-chosen', name: 'Fixture chosen' }] },
     { id: 'effort', category: 'thought_level', type: 'select', name: 'Effort', currentValue: effort, options: model === 'fixture-chosen' ? [{ value: 'low', name: 'Low' }, { value: 'high', name: 'High' }] : [{ value: 'low', name: 'Low' }] },
   ];
+  const currentState = () => ({
+    configOptions: options(),
+    modes: { currentModeId: mode, availableModes: [{ id: 'ask', name: 'Ask' }, { id: 'plan', name: 'Plan' }, { id: 'execute', name: 'Execute' }, { id: 'auto', name: 'Auto' }] },
+  });
   const restoreDefaults = () => {
     model = 'fixture-default'; effort = 'low'; mode = 'ask';
-    return { configOptions: options(), modes: { currentModeId: mode, availableModes: [{ id: 'ask', name: 'Ask' }, { id: 'plan', name: 'Plan' }, { id: 'execute', name: 'Execute' }, { id: 'auto', name: 'Auto' }] } };
+    return currentState();
   };
   const mock = agent({ name: 'shelf-antigravity-fixture' })
     .onRequest('initialize', ({ params }) => ({ protocolVersion: params.protocolVersion,
-      authMethods: [{ id: ANTIGRAVITY.authMethod, name: 'Personal Google' }], agentCapabilities: { loadSession: true, mcpCapabilities: { http: true } } }))
+      authMethods: [{ id: ANTIGRAVITY.authMethod, name: 'Personal Google' }], agentCapabilities: { loadSession: true, mcpCapabilities: { http: true }, sessionCapabilities: { resume: {} } } }))
     .onRequest('authenticate', ({ params }) => {
       if (manual) throw new Error('Manual login must use cached credentials through session/new');
       if (params.methodId !== ANTIGRAVITY.authMethod) throw new Error('Unexpected auth method');
@@ -118,6 +122,21 @@ export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcp
         sessionUpdate: 'available_commands_update', availableCommands: commands(params.cwd),
       } });
       return restoreDefaults();
+    })
+    .onRequest('session/resume', async ({ params, client }) => {
+      if (!sessionId) {
+        // Stop recovery starts a fresh CLI with the original native session ID.
+        sessionId = params.sessionId;
+        sessionCwd = params.cwd;
+        sessionCount = Number(sessionId.split('-').at(-1));
+        restoreDefaults();
+      }
+      if (params.sessionId !== sessionId) throw new Error('Fixture expected the original session ID');
+      captureMcp(params.mcpServers ?? []);
+      await client.notify('session/update', { sessionId, update: {
+        sessionUpdate: 'available_commands_update', availableCommands: commands(params.cwd),
+      } });
+      return currentState();
     })
     .onRequest('session/set_config_option', ({ params }) => {
       if (params.configId === 'model') model = String(params.value);

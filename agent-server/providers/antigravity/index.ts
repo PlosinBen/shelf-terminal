@@ -15,10 +15,10 @@ import { applyEnvMap, type EnvMap } from '@shared/project-env';
 import { PERMISSION_CONTROL_STRATEGIES } from '@shared/permission-controls';
 import { SHELF_MCP_SERVER_NAME } from '@shared/mcp';
 import type { ShelfMcpEndpoint } from '@shared/shelf-mcp';
-import type { ModelCacheClient, ProviderCapabilities, ServerBackend, SendFn } from '../types';
+import type { ModelCacheClient, ProviderCapabilities, ServerBackend, SendFn, SkillsReloadOutcome } from '../types';
 import { ANTIGRAVITY_WORKTREE_PREFS_UNAVAILABLE, unavailableWorktreePrefs, worktreePrefOptions } from '@shared/worktree-agent-prefs';
 import { openAcpConnection, spawnAgentStdio, type AcpConnection } from '../acp/connection';
-import { createSessionDriver, type AcpSession } from '../acp/client';
+import { createSessionDriver, type AcpSession, type StartSessionOptions } from '../acp/client';
 import { createPermissionBridge } from '../acp/permission';
 import { toAcpMcpServers } from '../acp/mcp';
 import { loadProjectedMcpServers, withoutBuiltinShelfMcp } from '../mcp-config';
@@ -66,6 +66,9 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
   let savedRestoreId: string | null | undefined;
   let postManualLoginConnection: AcpConnection | undefined;
   let session: AcpSession | undefined;
+  let sessionOptions: StartSessionOptions | undefined;
+  let refreshingSkills: Promise<SkillsReloadOutcome> | undefined;
+  let onRefreshedCommands: (() => void) | undefined;
   let sessionPrefsConfirmed = false;
   let sessionState: AcpSessionCapabilitiesInput = {};
   let sessionSend: SendFn | undefined;
@@ -194,9 +197,11 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
         onSessionUpdate: notification => {
           if (conn !== current || current.signal.aborted) return;
           activeDriver.onSessionUpdate(notification);
-          if (notification.update.sessionUpdate === 'available_commands_update'
-            && session?.sessionId === notification.sessionId && !preparingSession && !modeConfirmation) {
-            sessionSend?.({ type: 'capabilities', ...capabilities(), confirmedPrefs: {} });
+          if (notification.update.sessionUpdate === 'available_commands_update' && session?.sessionId === notification.sessionId) {
+            onRefreshedCommands?.();
+            if (!refreshingSkills && !preparingSession && !modeConfirmation) {
+              sessionSend?.({ type: 'capabilities', ...capabilities(), confirmedPrefs: {} });
+            }
           }
         } });
       const activeDriver = createDriver(current); driver = activeDriver; owned = current;
@@ -281,6 +286,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
         // actual ACP session. ACP authenticate can initiate another OAuth.
         if (deps.openManualLogin) authenticated = true;
         session = next;
+        sessionOptions = options;
         sessionState = session.newSessionResponse ?? session.resumeSessionResponse ?? session.loadSessionResponse ?? {};
         if (!ignoreRestoreContext) publishSessionId(next);
       }
@@ -307,6 +313,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
     sessionEpoch++;
     if (session) driver.forget(session.sessionId);
     session = undefined;
+    sessionOptions = undefined;
     sessionState = {};
     sessionPrefsConfirmed = false;
     preferenceCacheScope = undefined;
@@ -314,6 +321,47 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
   function assertSession(current: AcpConnection, active: AcpSession) {
     assertCurrent(current);
     if (session !== active) throw new Error('Antigravity session changed during configuration');
+  }
+  async function refreshSkills(current: AcpConnection, active: AcpSession, options: StartSessionOptions): Promise<SkillsReloadOutcome> {
+    if (sessionPrefsConfirmed) captureSessionPreferences(capabilities());
+    const prefs = intent;
+    const commands = new Promise<void>(resolve => { onRefreshedCommands = resolve; });
+    const started = performance.now();
+    // ACP has no refresh cancellation acknowledgement. Keep the queue behind
+    // the request until the CLI responds or the connection closes.
+    const slow = setTimeout(() => {
+      if (conn === current && session === active) {
+        sessionSend?.({ type: 'message', msgId: randomUUID(), msgType: 'system',
+          content: 'Antigravity is still waiting for the CLI to refresh skills. Inputs remain queued.' });
+      }
+    }, deps.timeoutMs ?? 30_000);
+    let catalogDeadline: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const resumed = await driver.resume(current.agent, active.sessionId, options);
+      assertSession(current, active);
+      sessionState = resumed.resumeSessionResponse ?? {};
+      const caps = capabilities();
+      sessionPrefsConfirmed = (prefs.model === undefined || caps.currentModel === prefs.model)
+        && (prefs.effort === undefined || caps.currentEffort === prefs.effort)
+        && (prefs.nativeMode === undefined || sessionState.modes?.currentModeId === prefs.nativeMode);
+      if (!sessionPrefsConfirmed) throw new Error('Antigravity did not confirm the current preferences after skill refresh');
+      await Promise.race([
+        commands,
+        new Promise<never>((_, reject) => {
+          catalogDeadline = setTimeout(() => reject(new Error('Antigravity did not publish a refreshed skill catalog')), deps.timeoutMs ?? 2_000);
+        }),
+      ]);
+      assertSession(current, active);
+      sessionSend?.({ type: 'capabilities', ...capabilities(true), confirmedPrefs: {} });
+      serverLog('info', ANTIGRAVITY_PROVIDER, `Skill refresh confirmed in ${Math.round(performance.now() - started)} ms`);
+      return { reloaded: true, ok: true };
+    } catch (error) {
+      return { reloaded: true, ok: false, error: (error as Error).message };
+    } finally {
+      clearTimeout(slow);
+      clearTimeout(catalogDeadline);
+      onRefreshedCommands = undefined;
+    }
   }
   function validatePreferences(prefs: AgentPrefs) {
     const caps = capabilities();
@@ -447,6 +495,17 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
   }
   const backend: ServerBackend = {
     refreshAccountStatus: createAntigravityQuotaRefresh(deps.readUsage),
+    reloadSkillsRequiresIdle: true,
+    async reloadSkills() {
+      await preparingSession?.catch(() => {});
+      if (!authenticated || !conn || conn.signal.aborted || !session || !sessionOptions
+        || loginPending || activeTurn || !initialized?.agentCapabilities?.sessionCapabilities?.resume) {
+        return { reloaded: false, ok: true };
+      }
+      const pending = refreshingSkills ??= refreshSkills(conn, session, sessionOptions);
+      try { return await pending; }
+      finally { if (refreshingSkills === pending) refreshingSkills = undefined; }
+    },
     bindSessionSend(send) { sessionSend = send; },
     resolvePermission: permission.resolvePermission,
     configRequiresIdle: () => true,
@@ -474,6 +533,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
       };
     },
     async gatherCapabilities(cwd, _id, _models, savedIntent, cache, appId, restoreContext, _worktreePrefs, role) {
+      await refreshingSkills;
       modelCache = cache;
       const current = await connect(cwd, appId);
       assertCurrent(current);

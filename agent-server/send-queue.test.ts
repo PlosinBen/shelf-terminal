@@ -29,6 +29,35 @@ const running = (id: string): AgentQueueItem => ({ clientMsgId: id, state: 'runn
 const queued = (id: string): AgentQueueItem => ({ clientMsgId: id, state: 'queued' });
 
 describe('createSendQueue', () => {
+  it('coalesces maintenance and retains changes during maintenance ahead of ordered input', async () => {
+    const { q, handles } = setup();
+    const stale = vi.fn(async () => {});
+    let finish!: () => void;
+    const first = vi.fn(() => new Promise<void>(resolve => { finish = resolve; }));
+    const second = vi.fn(async () => {});
+    q.enqueue({ id: 'A', clientMsgId: 'a' });
+    q.scheduleMaintenance(stale);
+    q.scheduleMaintenance(first);
+    q.enqueue({ id: 'B', clientMsgId: 'b' });
+    await flush();
+    expect(first).not.toHaveBeenCalled();
+    handles[0].resolve();
+    await flush();
+    expect(stale).not.toHaveBeenCalled();
+    expect(first).toHaveBeenCalledOnce();
+    q.scheduleMaintenance(second);
+    q.enqueue({ id: 'C', clientMsgId: 'c' });
+    expect(q.snapshot()).toEqual([queued('b'), queued('c')]);
+    expect(second).not.toHaveBeenCalled();
+    finish();
+    await flush();
+    expect(second).toHaveBeenCalledOnce();
+    expect(handles.map(({ msg }) => msg.id)).toEqual(['A', 'B']);
+    handles[1].resolve();
+    await flush();
+    expect(handles.map(({ msg }) => msg.id)).toEqual(['A', 'B', 'C']);
+    handles[2].resolve();
+  });
   it('interrupts only the matching prompt and keeps queued work behind its native acknowledgement', async () => {
     let end!: () => void;
     let confirm!: () => void;

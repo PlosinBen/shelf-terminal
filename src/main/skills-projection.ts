@@ -110,11 +110,11 @@ export function localSkillsTarget(appId: string): string {
  * No-op when there's no source yet (user has created no skills). Best-effort —
  * never throws into the session-start path.
  */
-export function projectSkillsLocal(appId: string): void {
+export function projectSkillsLocal(appId: string): boolean {
   const src = skillsSourceRoot();
   const dst = localSkillsTarget(appId);
   try {
-    if (!fs.existsSync(src)) return;
+    if (!fs.existsSync(src)) return true;
     fs.rmSync(dst, { recursive: true, force: true });
     fs.mkdirSync(path.dirname(dst), { recursive: true });
     // Exclude main-only control markers (`.locked` / `.disabled`) AND the entire
@@ -135,7 +135,9 @@ export function projectSkillsLocal(appId: string): void {
     // before the first heartbeat) doesn't reclaim a just-projected dir as an
     // orphan. The projection IS a liveness signal. See cleanup.ts / §5.9.
     fs.writeFileSync(path.join(path.dirname(dst), '.heartbeat'), '');
+    return true;
   } catch (err: any) {
     log.error('skills', `local projection failed for app ${appId.slice(0, 8)}: ${err?.message ?? err}`);
+    return false;
   }
 }

@@ -21,7 +21,7 @@ import { liveProjectContents } from './project-windows';
 import { IPC } from '@shared/ipc-channels';
 import { log } from '@shared/logger';
 
-type SkillsChangedSubscriber = () => void;
+type SkillsChangedSubscriber = (localProjected: boolean) => void;
 const subscribers = new Set<SkillsChangedSubscriber>();
 
 /**
@@ -51,15 +51,16 @@ export function notifyRendererSkillsChanged(): void {
 }
 
 export function onSkillsChanged(): void {
+  let localProjected = false;
   try {
-    projectSkillsLocal(getAppInstanceId());
+    localProjected = projectSkillsLocal(getAppInstanceId());
   } catch {
-    /* best-effort — projection failure must not fail the mutation */
+    log.error('skills', 'Could not prepare local skill projection');
   }
 
   for (const fn of subscribers) {
     try {
-      fn();
+      fn(localProjected);
     } catch (err: any) {
       log.error('skills', `skills-changed subscriber failed: ${err?.message ?? err}`);
     }

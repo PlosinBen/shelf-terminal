@@ -1,3 +1,4 @@
+import { SKILL_RELOAD } from '@shared/skill-reload';
 import type { PermissionPromptConstraints } from '@shared/permission-controls';
 import { SKILL_INVOCATION } from '@shared/skill-invocation';
 import { log } from '@shared/logger';
@@ -148,7 +149,7 @@ export function createExecutionDispatcher(
 
     // App-skill reload result: session-level (executionId-less), like task_event.
     // Route to the session sink before the executionId check below.
-    if (m?.type === 'skills_reloaded') {
+    if (m?.type === SKILL_RELOAD.RESULT) {
       onSkillsReloaded?.(!!m.ok, typeof m.error === 'string' ? m.error : undefined);
       return;
     }

@@ -1,3 +1,4 @@
+import { SKILL_RELOAD } from '@shared/skill-reload';
 import { STOP_RECOVERY } from '@shared/agent-stop-recovery';
 import { BOARD_OP } from '@shared/agent-message-board';
 import type { AutopilotWorkerRole } from '@shared/autopilot';
@@ -674,7 +675,7 @@ export function createRemoteBackend(
       // re-scan its app-skill dir so an app-level skill edit lands without
       // reconnect. No-op if the process isn't up. See DECISIONS (skill reload).
       if (remoteProc) {
-        remoteProc.sendLine({ type: 'reload_skills' });
+        remoteProc.sendLine({ type: SKILL_RELOAD.REQUEST });
       }
     },
 

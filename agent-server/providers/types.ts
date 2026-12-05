@@ -1,3 +1,4 @@
+import type { SKILL_RELOAD } from '@shared/skill-reload';
 import { STOP_RECOVERY } from '@shared/agent-stop-recovery';
 import type { PermissionPromptConstraints } from '@shared/permission-controls';
 import { SKILL_INVOCATION, type SkillInvocation, type SkillValidationRequest } from '@shared/skill-invocation';
@@ -226,7 +227,7 @@ export type OutgoingMessage = WireEnvelope & (
   // never passes through `wrapSendForExecution` and is executionId-less by construction.
   // Main surfaces it as a system (ok) / error (!ok) line in the agent view.
   // See skills#4 / skill-reload feedback.
-  | { type: 'skills_reloaded'; ok: boolean; error?: string }
+  | { type: typeof SKILL_RELOAD.RESULT; ok: boolean; error?: string }
   | { type: typeof SHELF_MCP.STATUS; status: ShelfMcpStatus }
 
   // ── Streaming (incremental reply/fold_text chunks) ───────────────────────
@@ -575,6 +576,8 @@ export interface ServerBackend {
    * `ok`/`error` reflect the SDK reload. Omitting (void) is treated as no-op.
    */
   reloadSkills?(): Promise<SkillsReloadOutcome | void>;
+  /** Take the execution queue's idle slot while refreshing this provider. */
+  reloadSkillsRequiresIdle?: boolean;
   /**
    * Where THIS provider's CLI scans for app-level skills, for `appId` — e.g.
    * copilot --acp: `$COPILOT_HOME/skills`; codex-acp: `<root>/.agents/skills`.

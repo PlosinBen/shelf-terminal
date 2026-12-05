@@ -52,6 +52,37 @@ function input(source: typeof AGENT_INPUT_SOURCE[keyof typeof AGENT_INPUT_SOURCE
   return { cwd: '/', appId: 'test-app', prompt: 'hello', inputMessage: built.message };
 }
 describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () => {
+  it.each([false, true])('refreshes on the live session with its original MCP options (resume rejected: %s)', async rejected => {
+    const resume = vi.fn();
+    const endpoint = vi.fn(async () => ({ url: 'http://127.0.0.1:8765/mcp', headers: { Authorization: 'Bearer test' } }));
+    const f = fixture({
+      agentCapabilities: { mcpCapabilities: { http: true }, sessionCapabilities: { resume: {} } },
+      sessionId: 'live-session',
+      onResumeSession: resume,
+      commandsOnResumeSession: [{ name: 'new-skill', description: 'New skill' }],
+      ...(rejected ? { resumeSessionError: 'resume rejected' } : {}),
+    }, 1000, undefined, endpoint);
+    await f.caps();
+    await expect(f.backend.reloadSkills!()).resolves.toEqual({ reloaded: false, ok: true });
+    expect(resume).not.toHaveBeenCalled();
+    await login(f);
+    await f.caps();
+    const messagesBefore = f.messages.length;
+    await expect(f.backend.reloadSkills!()).resolves.toMatchObject({ reloaded: true, ok: !rejected });
+    const [{ mcpServers }] = f.start.mock.calls[0] as [{ mcpServers: unknown }];
+    expect(mcpServers).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'shelf' })]));
+    expect(resume).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ sessionId: 'live-session', mcpServers }));
+    expect(endpoint).toHaveBeenCalledOnce();
+    if (!rejected) {
+      expect(f.messages.slice(messagesBefore)).toContainEqual(expect.objectContaining({
+        type: 'capabilities', slashCommands: expect.arrayContaining([expect.objectContaining({ name: 'new-skill' })]),
+      }));
+    }
+    await f.backend.query(input(), f.send);
+    expect(f.prompt).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ sessionId: 'live-session' }));
+    expect(f.start).toHaveBeenCalledOnce();
+    expect(f.auth).toHaveBeenCalledOnce();
+  });
   it.each(['new', 'resume', 'unconfirmed', 'unsupported'] as const)('requires authenticated Auto mode confirmation before worker readiness (%s)', async scenario => {
     const setMode = vi.fn();
     const f = fixture({

@@ -58,6 +58,8 @@ export interface SendQueue<T extends QueuedSend> {
   snapshot(): AgentQueueItem[];
   /** Reserve one independent control slot; never projected as a message. */
   runControl(run: () => Promise<void>, defer: boolean): Promise<void>;
+  /** Coalesce background maintenance and run it between executions. */
+  scheduleMaintenance(run: () => Promise<void>): void;
   /** An unconfirmed mutation must not allow queued work to run with unknown settings. */
   block(): void;
 }
@@ -76,6 +78,8 @@ export function createSendQueue<T extends QueuedSend>(deps: SendQueueDeps<T>): S
   let control: { run: () => Promise<void>; resolve: () => void; reject: (error: unknown) => void; started: boolean; scheduled: boolean; defer: boolean; finished?: Promise<void> } | undefined;
   let blocked = false;
   let stopping: Promise<void> | undefined;
+  let maintenance: (() => Promise<void>) | undefined;
+  let maintaining = false;
 
   function snapshot(): AgentQueueItem[] {
     const items: AgentQueueItem[] = [];
@@ -89,7 +93,7 @@ export function createSendQueue<T extends QueuedSend>(deps: SendQueueDeps<T>): S
   const terminate = (msg: T) => { if (msg.executionId) deps.terminateExecution(msg.executionId); };
 
   function pump(): void {
-    if (blocked || stopping) return;
+    if (blocked || stopping || maintaining) return;
     if (control) {
       if (!control.scheduled && (!processing || !control.defer)) {
         const current = control;
@@ -106,6 +110,18 @@ export function createSendQueue<T extends QueuedSend>(deps: SendQueueDeps<T>): S
       return;
     }
     if (processing) return;
+    if (maintenance) {
+      maintaining = true;
+      void Promise.resolve().then(() => {
+        const run = maintenance;
+        maintenance = undefined;
+        return run?.();
+      }).finally(() => {
+        maintaining = false;
+        pump();
+      });
+      return;
+    }
     const next = queue.shift();
     if (!next) return;
     processing = true;
@@ -180,12 +196,16 @@ export function createSendQueue<T extends QueuedSend>(deps: SendQueueDeps<T>): S
       return new Promise<void>((resolve, reject) => { control = { run, resolve, reject, started: false, scheduled: false, defer }; pump(); });
     },
     block() { blocked = true; },
+    scheduleMaintenance(run) {
+      maintenance = run;
+      pump();
+    },
     enqueue(msg: T): void {
       queue.push(msg);
       // Show the new chip immediately when busy (pump won't emit until the
       // current execution ends). When idle, skip — pump emits [running] right away,
       // avoiding a one-tick 'queued' flash for the common idle send.
-      if (processing || blocked || control || stopping) emit();
+      if (processing || blocked || control || stopping || maintaining) emit();
       pump();
     },
     cancel(clientMsgId: string): QueueCancelResult {

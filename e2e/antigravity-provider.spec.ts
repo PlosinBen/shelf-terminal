@@ -257,13 +257,6 @@ test('Antigravity manual View streams, restores Shelf MCP, discovers native skil
     const other = await window.shelfApi.project.add({ name: 'Other fixture project', cwd: otherCwd, connection: { type: 'local' }, maxTabs: 5 });
     await window.shelfApi.notes.quickCreate(owner.id, '# Current project MCP marker');
     await window.shelfApi.notes.quickCreate(other.id, '# Other project MCP marker');
-    const skill = await window.shelfApi.skills.create();
-    const saved = await window.shelfApi.skills.saveEditor({
-      name: skill.name, activeFile: 'SKILL.md',
-      content: '---\nname: my-skill\ndescription: Shelf fixture skill\n---\nFixture body: SHELF_SKILL_BODY\n',
-      commandDraft: { alias: 'fixture-app-alias', description: 'Shelf App Skill alias' },
-    });
-    if (!saved.ok) throw new Error(saved.error);
   }, { cwd, otherCwd });
   await page.reload();
   await page.locator('.sidebar-item', { hasText: 'Antigravity fixture' }).click();
@@ -282,6 +275,16 @@ test('Antigravity manual View streams, restores Shelf MCP, discovers native skil
   const skillRow = runtime.locator('.agent-slash-item', { hasText: '/my-skill' });
   await input.fill('/');
   await expect(runtime.locator('.agent-slash-item', { hasText: '/fixture-help' })).toBeVisible();
+  await expect(skillRow).toHaveCount(0);
+  await page.evaluate(async () => {
+    const skill = await window.shelfApi.skills.create();
+    const saved = await window.shelfApi.skills.saveEditor({
+      name: skill.name, activeFile: 'SKILL.md',
+      content: '---\nname: my-skill\ndescription: Shelf fixture skill\n---\nFixture body: SHELF_SKILL_BODY\n',
+      commandDraft: { alias: 'fixture-app-alias', description: 'Shelf App Skill alias' },
+    });
+    if (!saved.ok) throw new Error(saved.error);
+  });
   await expect(skillRow).toContainText('Shelf fixture skill');
   await expect(runtime.locator('.agent-slash-item', { hasText: '/fixture-app-alias' })).toHaveCount(0);
   await input.fill('');
@@ -315,10 +318,11 @@ test('Antigravity manual View streams, restores Shelf MCP, discovers native skil
   const reply = runtime.locator('.agent-msg-reply:visible').last();
   await sendAgentPrompt(runtime, '/my-skill');
   await expect(reply).toContainText(/SHELF_SKILL_BODY from .*\.shelf\/apps\/[^/]+\/skills\/skills\/my-skill\/SKILL\.md/);
-  async function checkPermission(choice: string, outcome: string) {
+  async function checkPermission(choice: string, outcome: string, whilePending?: () => Promise<void>) {
     await sendAgentPrompt(runtime, 'permission');
     const panel = runtime.locator('.agent-permission:visible');
     await expect(panel).toContainText('Read fixture');
+    await whilePending?.();
     await panel.locator('.agent-perm-option', { hasText: choice }).click();
     await expect(reply).toContainText(`Permission outcome: ${outcome}`);
     if (outcome === 'yes') await expect(reply).toContainText('Current project MCP marker');
@@ -326,7 +330,21 @@ test('Antigravity manual View streams, restores Shelf MCP, discovers native skil
     await expect(reply).not.toContainText('Other project MCP marker');
     await expect(runtime.locator('.agent-status-label:visible')).toHaveText('idle');
   }
-  await checkPermission('Allow once', 'yes');
+  const reloadNotice = runtime.getByText('Skills reloaded', { exact: true });
+  const previousReloads = await reloadNotice.count();
+  await checkPermission('Allow once', 'yes', async () => {
+    await page.evaluate(async () => {
+      const saved = await window.shelfApi.skills.saveEditor({
+        name: 'my-skill', activeFile: 'SKILL.md',
+        content: '---\nname: my-skill\ndescription: Updated live fixture skill\n---\nFixture body: SHELF_SKILL_BODY\n',
+      });
+      if (!saved.ok) throw new Error(saved.error);
+    });
+    await expect(reloadNotice).toHaveCount(previousReloads);
+  });
+  await input.fill('/');
+  await expect(skillRow).toContainText('Updated live fixture skill');
+  await input.fill('');
   const shadow = path.join(cwd, '.agents', 'skills', 'my-skill', 'SKILL.md');
   fs.mkdirSync(path.dirname(shadow), { recursive: true });
   fs.writeFileSync(shadow, '---\nname: my-skill\ndescription: Workspace fixture skill\n---\nFixture body: WORKSPACE_SKILL_BODY\n');

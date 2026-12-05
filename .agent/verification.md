@@ -68,6 +68,8 @@ Worktree reconciliation 的 Agent shell commands 案例核對 child cwd、stdout
 
 同一 spec 透過 ACP fixture 呼叫本機 stdio MCP，核對兩個 Project 各自取得其變數值，並在各自的 session 呼叫內建 Shelf MCP。此案例將 Electron 的 HOME、TMPDIR 與 MCP 投影放在該次測試的 userData，關閉 Electron 後一併清理。Provider unit tests 核對 new／resume／load／`/clear` 的自訂 MCP payload，以及無效條目、保留名稱及 HTTP capability 過濾。
 
+Antigravity View 案例透過正式 skills IPC 新增 skill，核對已開啟的原生 slash 選單更新。接著在 MCP 權限問詢待答時修改 skill 描述，核對刷新延後、原權限決定仍可完成、Shelf MCP 仍可呼叫，以及選單收到新描述。Executor queue unit test 涵蓋刷新合併、刷新中又收到變更與輸入順序。Provider unit test 涵蓋同 session MCP payload、登入前略過與 resume 失敗後繼續 prompt。這些測試使用 ACP fixture。真實 CLI 的 OAuth、MCP 行為與耗時需以獨立 profile 驗證。
+
 同一 spec 以受控 `/usage` fixture 核對 Gemini 5h／1w 額度在首筆 prompt 前出現、並行 View 合併查詢、新 View 重播，以及查詢延遲或登入後查詢失敗時仍可操作輸入框。送出測試訊息後，ctx 只出現在來源 View。Dispatcher unit tests 核對空值與過期快照、登入世代與替換 exec 後的刷新。Provider unit tests 覆蓋額度格式、缺值、子程序逾時及快取原始時間。正式 CLI 與真人帳號需另行驗證。
 
 `e2e/web-tab.spec.ts`、`e2e/notes.spec.ts`、`e2e/mcp.spec.ts`、`e2e/pm-sdk-stream.spec.ts` 與 `e2e/agent-delegation.spec.ts` 透過共用測試 helper 回應原生確認視窗。案例在隔離的 Electron 使用者資料中，驗證取消與確認對 cookie、Note、MCP 設定、PM 歷史與 worker 委派的影響。Web Settings 案例也核對立即撤回授權與取消 Settings 後的結果。原生視窗外觀與桌面焦點需另行觀察。
