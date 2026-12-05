@@ -377,12 +377,12 @@ export function registerProjectWindowHandlers(config: ProjectWindowConfig) {
     requireShell(event);
     return [...runtimes.values()].map(runtime => projectWindowState(runtime.projectId, runtime));
   });
-  ipcMain.handle(IPC.PROJECT_WINDOW_CONNECT, async (event, projectId: string, password?: string) => {
+  ipcMain.handle(IPC.PROJECT_WINDOW_CONNECT, async (event, projectId: string, webOnly?: boolean) => {
     requireShell(event);
     const contents = await openProjectContents(projectId);
     if (!contents) throw new Error('Project runtime is unavailable');
     if (config.exitPending()) throw new Error('Shelf is preparing to exit');
-    const command: ProjectWindowCommand = { kind: PROJECT_WINDOW_COMMAND.connect, password };
+    const command: ProjectWindowCommand = { kind: PROJECT_WINDOW_COMMAND.connect, webOnly };
     contents.send(IPC.PROJECT_WINDOW_COMMAND, command);
   });
   ipcMain.handle(IPC.PROJECT_WINDOW_DISCONNECT, (event, projectId: string) => {

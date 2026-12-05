@@ -1,7 +1,8 @@
 import * as pty from 'node-pty';
 import { execFile, spawn } from 'child_process';
 import { sshConnectionOptions } from './options';
-import { connectWithKey, connectWithPassword } from './connect';
+import { connectWithKey } from './connect';
+import { SSH_CONNECT_FAILURE } from '@shared/ssh-connect-failure';
 import os from 'os';
 import { sshDestination, sshTargetLabel } from '@shared/ssh-target';
 import type { FolderListResult, SSHTarget } from '@shared/types';
@@ -72,14 +73,16 @@ export class SSHWin32Connector implements Connector {
     });
   }
 
-  async connect(password?: string): Promise<void> {
-    // Windows OpenSSH opens an independent connection for each operation.
-    if (!password) return connectWithKey(this.sshExecArgs(['true']));
-    return connectWithPassword([
-      ...sshConnectionOptions(this.target, false),
-      '-o', 'ConnectTimeout=5', '-o', 'NumberOfPasswordPrompts=1',
-      '--', sshDestination(this.target), 'true',
-    ], password);
+  async connect(_password?: string): Promise<void> {
+    // Independent OpenSSH processes must each authenticate without prompting.
+    try {
+      await connectWithKey(this.sshExecArgs(['true']));
+    } catch (error) {
+      if (error instanceof Error && error.message === SSH_CONNECT_FAILURE.AUTHENTICATION) {
+        throw new Error(SSH_CONNECT_FAILURE.WINDOWS_NONINTERACTIVE_AUTH);
+      }
+      throw error;
+    }
   }
 
   exec(cwd: string, cmd: string): Promise<ExecResult> {

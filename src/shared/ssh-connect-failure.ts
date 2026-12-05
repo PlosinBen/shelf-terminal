@@ -1,4 +1,5 @@
 export const SSH_CONNECT_FAILURE = {
+  WINDOWS_NONINTERACTIVE_AUTH: 'Windows SSH browsing requires a key or SSH alias that can authenticate without prompting.',
   AUTHENTICATION: 'SSH authentication failed',
   TIMEOUT: 'SSH connection timeout',
   REFUSED: 'SSH connection refused',

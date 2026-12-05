@@ -110,7 +110,7 @@ footer 重設計後，BottomBar 的 branch **顯示/dropdown UI 已移除**（�
 
 ## connector#12 — 既有 SSH 專案的密碼連線與重試
 
-側欄 Connect 在啟動分頁前先確認既有連線或執行 `BatchMode=yes` 預檢。只有認證被拒時才提示輸入密碼，送出後重置表單。每次有密碼的嘗試只允許一次 OpenSSH 密碼提示，認證失敗仍可在該專案重試。Windows OpenSSH 每筆操作獨立連線，密碼預檢成功後，後續非互動操作仍需可用的 key 或 alias 認證。
+側欄 Connect 在啟動分頁前先確認既有連線或執行 `BatchMode=yes` 預檢。只有認證被拒時才提示輸入密碼，送出後重置表單。每次有密碼的嘗試只允許一次 OpenSSH 密碼提示，認證失敗仍可在該專案重試。Windows OpenSSH 每筆操作獨立連線。瀏覽與重連預檢要求 key 或 alias 可非互動認證。密碼認證的 PTY 無法供下一個程序使用。舊版已在 Terminal 啟動前經由獨立 SSH 操作部署外部網址 launcher，因此單次密碼驗證無法啟動該 Terminal。遇到 Windows 非互動認證失敗時保留既有專案的 Web 啟動分頁，顯示其餘 SSH 啟動分頁的限制。
 
 Host key 變更時顯示指紋，由使用者決定是否重試。接受後依 OpenSSH 的有效 hostname、port 或 HostKeyAlias 移除 Shelf known_hosts 的既有條目，再執行一次原連線。帶密碼的嘗試以 OpenSSH 的退出碼判定是否成功。PTY 輸出可能晚於退出事件。失敗時分類 PTY 錯誤，避免將終端原始輸出或密碼回傳 renderer。
 

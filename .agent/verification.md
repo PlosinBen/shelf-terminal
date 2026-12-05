@@ -99,7 +99,7 @@ PM 與 Skills 的對比案例使用 Catppuccin Latte、Saffron 和 Catppuccin Mo
 
 `npm run test:e2e -- e2e/project-creation.spec.ts` 在 Electron 以暫存目錄核對預設進入 Local、真實搜尋、無匹配時保留對話框、Up 後焦點、路徑導覽、breadcrumb、Tab 循環與既有專案 Open。案例以落盤的 cwd 核對滑鼠和鍵盤確認目標。
 
-`npm run test:e2e -- e2e/folder-picker-connection.spec.ts e2e/existing-ssh-project.spec.ts` 透過 main IPC fixture 核對 SSH 欄位、行內測試結果失效、Recent Server 焦點、既有專案預檢及密碼提示、host-key 確認、Docker 重新整理與 WSL 過時回覆。實際 Windows 的 `wsl.exe` 探測、資料夾與 SSH client 行為需在 Windows 主機驗證。Codec 和 persistence 單元測試覆蓋 v0–v4 遷移、v5 選用欄位，以及最後一筆專案刪除時的密碼備份防護。Theme 單元測試檢查搜尋、焦點、錯誤與 SSH 狀態所用的主題 token 對比。
+`npm run test:e2e -- e2e/folder-picker-connection.spec.ts e2e/existing-ssh-project.spec.ts` 透過 main IPC fixture 核對 SSH 欄位、行內測試結果失效、Recent Server 焦點、既有專案預檢及密碼提示、host-key 確認、Docker 重新整理與 WSL 過時回覆。Windows SSH 的 mock unit 重現單次密碼成功、下一個程序認證失敗的對照。Electron 透過 IPC fixture 核對瀏覽保留在表單與既有專案僅開 Web 啟動分頁。實際 Windows 的 `wsl.exe` 探測、資料夾與 SSH client 行為需在 Windows 主機驗證。Codec 和 persistence 單元測試覆蓋 v0–v4 遷移、v5 選用欄位，以及最後一筆專案刪除時的密碼備份防護。Theme 單元測試檢查搜尋、焦點、錯誤與 SSH 狀態所用的主題 token 對比。
 
 同一 spec 的 WSL process 案例保留正式的列舉 handler、connector、preload 與 renderer 路徑，只在該次呼叫模擬 Windows gate 並以可控 Node 子程序代替 `wsl.exe`。它區分非零退出、成功但無輸出、成功且回傳發行版，並在非 Windows 主機另確認正式 API 回空陣列。
 

@@ -56,7 +56,7 @@ export type ProjectWindowTabRequest =
   | ({ kind: 'web' } & ProjectWindowWebTab);
 
 export type ProjectWindowCommand =
-  | { kind: typeof PROJECT_WINDOW_COMMAND.connect; password?: string }
+  | { kind: typeof PROJECT_WINDOW_COMMAND.connect; webOnly?: boolean }
   | { kind: typeof PROJECT_WINDOW_COMMAND.disconnect }
   | { kind: typeof PROJECT_WINDOW_COMMAND.openTab; tab: ProjectWindowTabRequest }
   | { kind: typeof PROJECT_WINDOW_COMMAND.reportWorktreeError; tabId: string; text: string };

@@ -933,19 +933,23 @@ export function App() {
     const offRetryInit = onAgent('agent:retryInit', ({ tabId }) => { void recoverPref(tabId, false); });
 
     const pendingSshConnections = new Set<string>();
-    const connectProject = async (projectId: string, retryPassword?: string, sshPrepared = false) => {
+    const connectProject = async (projectId: string, retryPassword?: string, prepared?: { webOnly?: boolean }) => {
       let proj = getProjectById(projectId);
       if (!proj || isWorktreeUnavailable(proj) || proj.tabs.length > 0) return;
 
-      // Establish SSH ControlMaster before spawning tabs
+      let webOnly = prepared?.webOnly ?? false;
+      // Check SSH readiness before spawning remote tabs.
       const conn = proj.connection;
-      if (conn.type === 'ssh' && !sshPrepared) {
+      if (conn.type === 'ssh' && !prepared) {
         if (pendingSshConnections.has(projectId)) return;
         pendingSshConnections.add(projectId);
         updateSshProjectFailure(projectId);
         try {
           const result = await establishProjectSsh(conn, retryPassword);
-          if (result.status === 'failed') {
+          if (result.status === 'failed' && result.message === SSH_CONNECT_FAILURE.WINDOWS_NONINTERACTIVE_AUTH
+            && proj.defaultTabs.some(tab => tab.kind === 'web')) {
+            webOnly = true;
+          } else if (result.status === 'failed') {
             debugLog('ssh-project', `projectId=${projectId} ${result.message}`);
             if (getProjectById(projectId)) {
               const needsPassword = retryPassword === undefined && result.message === SSH_CONNECT_FAILURE.AUTHENTICATION;
@@ -968,10 +972,16 @@ export function App() {
       if (!proj || projectIndex === -1) return;
       if (isWorktreeUnavailable(proj) || proj.tabs.length > 0) return;
       if (!projectWindowId) {
-        await window.shelfApi.projectWindow.connect(projectId);
+        await window.shelfApi.projectWindow.connect(projectId, webOnly);
         return;
       }
-      const templates = proj.defaultTabs;
+      const templates = webOnly ? proj.defaultTabs.filter(template => template.kind === 'web') : proj.defaultTabs;
+      if (webOnly && templates.length < proj.defaultTabs.length) {
+        showProjectNotice({
+          projectId, severity: 'warning',
+          message: 'Windows SSH needs noninteractive authentication to open Terminal and Agent startup tabs.',
+        });
+      }
       templates.forEach((template) => {
         if (template.kind === 'web') {
           addTab(projectIndex, template.name, undefined, template.color, 'web', undefined, template.url);
@@ -992,7 +1002,7 @@ export function App() {
     const scopedProjectId = projectWindowId;
     const offWindowCommand = scopedProjectId ? window.shelfApi.projectWindow.onCommand(command => {
       if (command.kind === PROJECT_WINDOW_COMMAND.connect) {
-        void projectCoordinator.refresh().then(() => connectProject(scopedProjectId, command.password, true));
+        void projectCoordinator.refresh().then(() => connectProject(scopedProjectId, undefined, command));
       } else if (command.kind === PROJECT_WINDOW_COMMAND.disconnect) {
         emit(Events.DISCONNECT_PROJECT, scopedProjectId);
       } else if (command.kind === PROJECT_WINDOW_COMMAND.reportWorktreeError) {

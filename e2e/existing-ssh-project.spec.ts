@@ -4,6 +4,7 @@ import { launchElectron } from './launch-electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { PROJECT_MUTATION } from '../src/shared/project-mutations';
 import { IPC } from '../src/shared/ipc-channels';
 import { SSH_CONNECT_FAILURE, SSH_HOST_KEY_CHANGED } from '../src/shared/ssh-connect-failure';
 
@@ -75,6 +76,26 @@ test('sidebar Connect preflights a legacy SSH project and prompts for a transien
   await expect(runtime.locator('.tab-bar .tab')).toHaveCount(1);
   expect(await attempts.jsonValue()).toEqual([undefined, undefined, 'transient-fixture-password']);
 
+});
+
+test('Windows SSH preserves Web startup when remote tabs need noninteractive authentication', async ({ shelf: { app, page } }) => {
+  await page.evaluate(async kind => {
+    const project = (await window.shelfApi.project.getAll()).find(item => item.id === 'remote')!;
+    await window.shelfApi.project.update(project.id, {
+      kind,
+      edits: [{ field: 'defaultTabs', before: project.defaultTabs, value: [...project.defaultTabs, { name: 'Terminal' }] }],
+    });
+  }, PROJECT_MUTATION.EDIT);
+  await page.reload();
+  await app.evaluate(({ ipcMain }, { channel, reason }) => {
+    ipcMain.removeHandler(channel);
+    ipcMain.handle(channel, () => { throw new Error(reason); });
+  }, { channel: IPC.CONNECTOR_ESTABLISH, reason: SSH_CONNECT_FAILURE.WINDOWS_NONINTERACTIVE_AUTH });
+
+  const runtime = await connectToProject(page, () => connectFromSidebar(page));
+  await expect(runtime.locator('.tab-bar .tab-label')).toHaveText(['Startup']);
+  await expect(runtime.getByText('Windows SSH needs noninteractive authentication', { exact: false })).toBeVisible();
+  await expect(page.getByLabel('SSH password')).toHaveCount(0);
 });
 
 test('declines a changed host key, then confirms and shows a failed retry once', async ({ shelf: { app, page } }) => {

@@ -1,4 +1,5 @@
 import { test, expect, selectTheme, stubLocalFonts } from './helpers';
+import { SSH_CONNECT_FAILURE } from '../src/shared/ssh-connect-failure';
 import { IPC } from '../src/shared/ipc-channels';
 import type { Connection } from '../src/shared/types';
 
@@ -92,6 +93,21 @@ test('SSH preflight keeps failures inline, clears the password and invalidates t
   await picker.getByLabel('Identity file (optional)').fill('/new/key');
   await expect(picker.getByText('Succeeded')).toHaveCount(0);
   await expect(picker.getByRole('button', { name: 'Connect & Browse' })).toBeVisible();
+});
+
+test('Windows SSH explains when the target cannot authenticate for browsing', async ({ shelfApp: { app, page } }) => {
+  await app.evaluate(({ ipcMain }, { channel, reason }) => {
+    ipcMain.removeHandler(channel);
+    ipcMain.handle(channel, () => { throw new Error(reason); });
+  }, { channel: IPC.CONNECTOR_ESTABLISH, reason: SSH_CONNECT_FAILURE.WINDOWS_NONINTERACTIVE_AUTH });
+  const picker = page.getByRole('dialog');
+  await picker.getByRole('button', { name: 'SSH', exact: true }).click();
+  await picker.getByLabel('Host', { exact: true }).fill('password-only');
+  await picker.getByRole('button', { name: 'Test Connection' }).click();
+  await expect(picker.getByRole('alert')).toContainText(SSH_CONNECT_FAILURE.WINDOWS_NONINTERACTIVE_AUTH);
+  await picker.getByRole('button', { name: 'Connect & Browse' }).click();
+  await expect(picker.getByRole('alert')).toContainText(SSH_CONNECT_FAILURE.WINDOWS_NONINTERACTIVE_AUTH);
+  await expect(picker.getByRole('textbox', { name: 'Search folders or enter a path' })).toHaveCount(0);
 });
 
 test('SSH recent chips focus password or Browse according to the target status', async ({ shelfApp: { page } }) => {

@@ -122,7 +122,7 @@ it('Windows SSH never requests ControlMaster', () => {
   expect(JSON.stringify(vi.mocked(spawn).mock.calls)).not.toContain('ControlMaster');
 });
 
-it.each(sshFactories)('%s accepts successful SSH exit when terminal output was not drained', async (_name, make) => {
+function successfulPasswordProcess() {
   const terminal: Pick<ReturnType<typeof spawnPty>, 'onData' | 'onExit'> = {
     onData: () => ({ dispose() {} }),
     onExit: listener => {
@@ -131,8 +131,23 @@ it.each(sshFactories)('%s accepts successful SSH exit when terminal output was n
     },
   };
   vi.mocked(spawnPty).mockReturnValueOnce(terminal as ReturnType<typeof spawnPty>);
+}
 
-  await expect(make({ host: 'example.test' }).connect('fixture')).resolves.toBeUndefined();
+it('accepts successful Unix SSH exit when terminal output was not drained', async () => {
+  successfulPasswordProcess();
+  await expect(new SSHUnixConnector({ host: 'example.test' }).connect('fixture')).resolves.toBeUndefined();
+});
+
+it('rejects Windows browse setup when only a one-off password process can authenticate', async () => {
+  successfulPasswordProcess();
+  vi.mocked(execFile).mockImplementation((_file: any, _args: any, _options: any, callback: any) => {
+    callback(new Error('SSH exited'), '', 'test@example.test: Permission denied (publickey,password).');
+    return {} as any;
+  });
+
+  const connector = new SSHWin32Connector({ host: 'example.test' });
+  await expect(connector.connect('fixture')).rejects.toThrow(/Windows SSH browsing requires/);
+  expect(spawnPty).not.toHaveBeenCalled();
 });
 
 it.each([LocalUnixConnector, LocalWin32Connector])('local process preserves required environment on %s', (Ctor) => {

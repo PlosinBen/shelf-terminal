@@ -73,7 +73,7 @@ Unix uses one ControlPath per target tuple and OpenSSH effective connection. Bot
 These operations do not call `connect(password)` or introduce password handling/retry; failures
 reject (or emit the native process error/exit), and the caller with Project/tab context reports them.
 A password-only Unix target requires its existing project-connect authentication before deploy.
-Windows password-only deploy is not promised by a one-time `connect()` verification.
+On Windows, `connect()` checks noninteractive readiness and reports a dedicated failure for authentication denial. Later directory listing, launcher deployment, and Agent operations each open an independent SSH connection.
 
 ## Bounded preview consumer
 

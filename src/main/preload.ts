@@ -57,7 +57,7 @@ contextBridge.exposeInMainWorld('shelfApi', {
       ipcRenderer.on(channel, listener);
       return () => ipcRenderer.removeListener(channel, listener);
     },
-    connect: (id: string, password?: string) => ipcRenderer.invoke(IPC.PROJECT_WINDOW_CONNECT, id, password),
+    connect: (id: string, webOnly?: boolean) => ipcRenderer.invoke(IPC.PROJECT_WINDOW_CONNECT, id, webOnly),
     disconnect: (id: string) => ipcRenderer.invoke(IPC.PROJECT_WINDOW_DISCONNECT, id),
     detach: (id: string) => ipcRenderer.invoke(IPC.PROJECT_WINDOW_DETACH, id),
     focus: (id: string) => ipcRenderer.invoke(IPC.PROJECT_WINDOW_FOCUS, id),

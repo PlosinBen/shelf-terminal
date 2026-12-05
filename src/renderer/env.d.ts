@@ -26,7 +26,7 @@ interface ShelfApi {
     shellAction: (action: import('../shared/project-windows').ProjectWindowShellAction) => void;
     tabAction: (id: string, action: import('../shared/project-windows').ProjectWindowTabAction) => void;
     onKeyAction: (project: boolean, callback: (action: string) => void) => () => void;
-    connect: (id: string, password?: string) => Promise<void>;
+    connect: (id: string, webOnly?: boolean) => Promise<void>;
     disconnect: (id: string) => Promise<void>;
     detach: (id: string) => Promise<void>;
     focus: (id: string) => Promise<void>;
