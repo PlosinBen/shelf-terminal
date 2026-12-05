@@ -4,6 +4,7 @@ import { FolderBrowser } from './FolderBrowser';
 import { ConnectionStep } from './folder-picker/ConnectionStep';
 import { ConnectionTypeButtons } from './folder-picker/ConnectionTypeButtons';
 import { on, Events } from '../events';
+import { dismissOnBackdrop, dismissOnEscape, useDialogFocus } from '../utils/renderer-overlay';
 import type { Connection } from '@shared/types';
 
 export function FolderPicker() {
@@ -22,32 +23,29 @@ function PickerDialog({ onCancel }: { onCancel: () => void }) {
   const [browsing, setBrowsing] = useState(true);
   const [availableTypes, setAvailableTypes] = useState<string[]>(['local']);
   const [discoveryError, setDiscoveryError] = useState(false);
-  const dialog = useRef<HTMLDivElement>(null);
+  const dialog = useDialogFocus('.fp-browser-filter');
   const drafts = useRef<Partial<Record<Connection['type'], Connection>>>({});
   const remember = useCallback((draft: Connection) => {
     drafts.current[draft.type] = draft;
   }, []);
 
   useLayoutEffect(() => {
-    if (!dialog.current?.contains(document.activeElement)) dialog.current?.focus();
-  }, [browsing, type]);
+    const current = dialog.current;
+    if (browsing) current?.querySelector<HTMLInputElement>('.fp-browser-filter')?.focus();
+    else if (!current?.contains(document.activeElement)) current?.focus();
+  }, [browsing, type, dialog]);
 
   useEffect(() => {
     window.shelfApi.connector.availableTypes().then(setAvailableTypes, () => setDiscoveryError(true));
   }, []);
 
   return (
-    <div className="folder-picker-overlay" onMouseDown={event => {
-      if (event.target === event.currentTarget) onCancel();
-    }}>
+    <div className="folder-picker-overlay" onMouseDown={event => dismissOnBackdrop(event, onCancel)}>
       <div className={`folder-picker${browsing ? ' folder-picker-browsing' : ''}`} role="dialog"
         aria-modal="true" aria-labelledby="folder-picker-heading" ref={dialog} tabIndex={-1}
         onKeyDown={event => {
           if (event.nativeEvent.isComposing) return;
-          if (event.key === 'Escape' && !event.defaultPrevented) {
-            event.preventDefault();
-            onCancel();
-          }
+          dismissOnEscape(event, onCancel);
           if (event.defaultPrevented) event.stopPropagation();
         }}>
         <div className="fp-header" id="folder-picker-heading">New Project</div>

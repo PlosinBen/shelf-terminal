@@ -79,7 +79,7 @@ test('tab and add menus stay inside the Electron viewport', async ({ shelfApp: {
 test('keyboard opens project, tab and new tab menus and Escape returns focus', async ({ shelfApp: { page: shell } }) => {
   const page = runtimes.get(shell)!;
   const project = shell.locator('.sidebar-item').first();
-  const tab = page.locator('.tab-bar .tab').first();
+  const tab = page.locator('.tab-bar .tab-activate').first();
   const add = page.getByRole('button', { name: 'New tab', exact: true });
   for (const [trigger, key, owner, surface] of [
     [project, 'Shift+F10', '.sidebar', shell],

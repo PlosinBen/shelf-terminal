@@ -3,7 +3,7 @@ import { IPC } from '../../shared/ipc-channels';
 import { useStore, closeQuickNote } from '../store';
 import { parseDataTransfer } from '../utils/parse-data-transfer';
 import { NoteImage } from './NoteImage';
-import { dismissOnBackdrop } from '../utils/renderer-overlay';
+import { dismissOnBackdrop, dismissOnEscape, useDialogFocus } from '../utils/renderer-overlay';
 
 /**
  * Floating overlay for jotting a note without opening the Notes sidebar.
@@ -35,6 +35,7 @@ export function QuickNoteOverlay() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const project = projects[activeProjectIndex];
+  const dialogRef = useDialogFocus('.quick-note-textarea', quickNoteVisible && !!project);
 
   useLayoutEffect(() => {
     if (quickNoteVisible) {
@@ -45,7 +46,6 @@ export function QuickNoteOverlay() {
       setSaveError(null);
       setStagingImages(false);
       setImageError(false);
-      textareaRef.current?.focus();
     }
     return () => { draftRef.current = null; };
   }, [quickNoteVisible]);
@@ -119,11 +119,6 @@ export function QuickNoteOverlay() {
   }, [body, images, project, stagingImages, submitting]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      closeQuickNote();
-      return;
-    }
     // Enter submits; Shift+Enter inserts a newline (default behavior).
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
@@ -135,7 +130,8 @@ export function QuickNoteOverlay() {
 
   return (
     <div className="quick-note-overlay" onMouseDown={e => dismissOnBackdrop(e, closeQuickNote)}>
-      <div className="quick-note-panel">
+      <div className="quick-note-panel" ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true"
+        aria-label="Quick Note" onKeyDown={event => dismissOnEscape(event, closeQuickNote)}>
         <div className="quick-note-header">
           <span className="quick-note-title">Quick Note</span>
           <span className="quick-note-project">{project.name}</span>

@@ -1,6 +1,6 @@
 import { PROJECT_WINDOW_SHELL_ACTIONS, PROJECT_WINDOW_TAB_ACTIONS, type ProjectWindowShellAction, type ProjectWindowTabAction } from '@shared/project-windows';
 import { projectWindowId } from '../project-window-role';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   toggleProjectList,
   toggleSettings,
@@ -16,6 +16,8 @@ import {
 } from '../store';
 import { emit, Events } from '../events';
 import { TOGGLE_CONNECTED_FILTER_ACTION, type KeybindingAction } from '@shared/types';
+import { hasRendererOverlay } from '../utils/renderer-overlay';
+import { WORKSPACE_CONTROL_SELECTOR } from '../utils/workspace-controls';
 import { formatCombo } from '../utils/format-keybinding';
 import {
   computeVisibleProjectIndices,
@@ -44,12 +46,13 @@ function eventToCombo(e: KeyboardEvent): string {
 export function useKeybindings() {
   const { projectWindows, projects, activeProjectIndex, activeProjectId, hideDisconnected, settings } = useStore();
   const bindings = settings.keybindings;
+  const previousControlFocus = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     // Build reverse map: combo → action
     const comboToAction = new Map<string, KeybindingAction>();
     for (const [action, combo] of Object.entries(bindings)) {
-      comboToAction.set(combo, action as KeybindingAction);
+      if (combo) comboToAction.set(combo, action as KeybindingAction);
     }
     // mod+1~9 → switchTab_N
     for (let n = 1; n <= 9; n++) {
@@ -73,6 +76,32 @@ export function useKeybindings() {
     const unsubscribe = window.shelfApi.web.onSwitchTab(number => {
       if (!getUiSliceSnapshot().appExitPreparing) numberedTabAction(number)?.();
     });
+    const focusWorkspaceControls = () => {
+      const controls = Array.from(document.querySelectorAll<HTMLElement>(WORKSPACE_CONTROL_SELECTOR))
+        .filter(control => control.getClientRects().length > 0 && !control.closest('[inert], [aria-hidden="true"]')
+          && !control.matches(':disabled') && getComputedStyle(control).visibility === 'visible');
+      const active = document.activeElement;
+      const current = controls.findIndex(control => control === active);
+      if (projectWindowId && current + 1 >= controls.length) {
+        window.shelfApi.projectWindow.shellAction('focusWorkspaceControls');
+        return;
+      }
+      if (controls.length === 0) return;
+      if (current === -1) previousControlFocus.current = active instanceof HTMLElement ? active : null;
+      controls[(current + 1) % controls.length]?.focus();
+    };
+
+    const leaveWorkspaceControls = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.key !== 'Escape' || event.isComposing || hasRendererOverlay()) return;
+      const active = document.activeElement;
+      if (!active?.matches(WORKSPACE_CONTROL_SELECTOR)) return;
+      const previous = previousControlFocus.current;
+      previousControlFocus.current = null;
+      if (previous?.isConnected && previous.getClientRects().length > 0) previous.focus();
+      if (active === document.activeElement && active instanceof HTMLElement) active.blur();
+      event.preventDefault();
+    };
+
     function resolveAction(raw: string): (() => void) | null {
       const [action, ...params] = (raw as string).split('_');
       const activeProject = projects[activeProjectIndex];
@@ -84,6 +113,11 @@ export function useKeybindings() {
         case 'toggleDevTools':   return () => toggleRightSidebar('devtools');
         case 'toggleNotes':      return activeProject ? () => toggleRightSidebar('notes') : null;
         case 'togglePm':         return () => toggleRightSidebar('pm');
+        case 'toggleSkills':     return () => toggleRightSidebar('skills');
+        case 'toggleMcp':        return () => toggleRightSidebar('mcp');
+        case 'toggleBackup':     return () => toggleRightSidebar('backup');
+        case 'toggleAutopilot':  return () => toggleRightSidebar('autopilot');
+        case 'focusWorkspaceControls': return hasRendererOverlay() ? null : focusWorkspaceControls;
         case 'quickNote':        return activeProject ? openQuickNote : null;
         case TOGGLE_CONNECTED_FILTER_ACTION: return toggleHideDisconnected;
         case 'newProject':     return () => emit(Events.OPEN_FOLDER_PICKER);
@@ -107,11 +141,12 @@ export function useKeybindings() {
         e.stopImmediatePropagation();
         return;
       }
+      if (document.activeElement?.matches('.keybinding-btn.recording')) return;
       const raw = comboToAction.get(eventToCombo(e));
       if (!raw) return;
       const remote = activeProjectId ? projectWindows.get(activeProjectId) : undefined;
       let fn: (() => void) | null;
-      if (projectWindowId && PROJECT_WINDOW_SHELL_ACTIONS.some(action => action === raw)) {
+      if (projectWindowId && raw !== 'focusWorkspaceControls' && PROJECT_WINDOW_SHELL_ACTIONS.some(action => action === raw)) {
         fn = () => window.shelfApi.projectWindow.shellAction(raw as ProjectWindowShellAction);
       } else if (remote && activeProjectId && (PROJECT_WINDOW_TAB_ACTIONS.some(action => action === raw) || /^switchTab_[1-9]$/.test(raw))) {
         fn = remote.detached ? null : () => window.shelfApi.projectWindow.tabAction(activeProjectId, raw as ProjectWindowTabAction);
@@ -125,10 +160,12 @@ export function useKeybindings() {
     };
 
     window.addEventListener('keydown', handler, true);
+    window.addEventListener('keydown', leaveWorkspaceControls);
     return () => {
       unsubscribe();
       offKeyAction();
       window.removeEventListener('keydown', handler, true);
+      window.removeEventListener('keydown', leaveWorkspaceControls);
     };
   }, [projects, activeProjectIndex, activeProjectId, hideDisconnected, bindings, projectWindows]);
 }

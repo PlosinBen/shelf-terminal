@@ -42,8 +42,11 @@ export function WebPermissionPrompt() {
   return (
     <div className="web-perm-overlay">
       <SelectionPanel
+        modal
         key={current.requestId}
         ignoreRepeatedEnter
+        cancellable
+        onCancel={() => resolve('deny')}
         title={<>Let the agent use <strong>your logged-in browser session</strong>?</>}
         description={
           <div className="web-perm-desc">

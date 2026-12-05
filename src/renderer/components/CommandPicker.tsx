@@ -4,7 +4,7 @@ import { useStore, closeCommandPicker, setEditingProjectById, showProjectNotice 
 import type { QuickCommand } from '@shared/types';
 import { isWorktreeUnavailable } from '@shared/worktree';
 import { resolveQuickCommandTarget } from '../quick-command-target';
-import { dismissOnBackdrop } from '../utils/renderer-overlay';
+import { dismissOnBackdrop, dismissOnEscape, useDialogFocus } from '../utils/renderer-overlay';
 
 export type CommandPickerKeyAction = 'up' | 'down' | 'execute' | 'close' | 'none';
 
@@ -35,6 +35,7 @@ export function CommandPicker() {
   const { commandPickerVisible, projects, activeProjectIndex } = useStore();
   const [filter, setFilter] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const dialogRef = useDialogFocus('.command-picker-input', commandPickerVisible);
   const inputRef = useRef<HTMLInputElement>(null);
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -51,11 +52,6 @@ export function CommandPicker() {
     if (commandPickerVisible) {
       setFilter('');
       setSelectedIndex(0);
-      // useEffect runs after DOM commit, so the input is already mounted.
-      // No rAF needed — and rAF created a race where a fast Escape press
-      // (e2e test or impatient user) reached the body before focus was set,
-      // leaving the picker unable to receive its own onKeyDown.
-      inputRef.current?.focus();
     }
   }, [commandPickerVisible]);
 
@@ -92,6 +88,10 @@ export function CommandPicker() {
   const handleKeyDown = (e: React.KeyboardEvent) => {
     const action = decideCommandPickerKey(e.key, e.nativeEvent.isComposing);
     if (action === 'none') return;
+    if (action === 'close') {
+      dismissOnEscape(e, closeCommandPicker);
+      return;
+    }
     const editButton = editButtonRef.current;
     if (editButton && (action === 'up' || action === 'down')) {
       e.preventDefault();
@@ -110,9 +110,6 @@ export function CommandPicker() {
       case 'execute':
         if (filtered[selectedIndex]) executeCommand(filtered[selectedIndex]);
         break;
-      case 'close':
-        closeCommandPicker();
-        break;
     }
   };
 
@@ -120,7 +117,8 @@ export function CommandPicker() {
 
   return (
     <div className="command-picker-overlay" onMouseDown={e => dismissOnBackdrop(e, closeCommandPicker)}>
-      <div className="command-picker" onKeyDown={handleKeyDown}>
+      <div className="command-picker" ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true"
+        aria-label="Quick Commands" onKeyDown={handleKeyDown}>
         <input
           ref={inputRef}
           className="command-picker-input"
@@ -150,7 +148,11 @@ export function CommandPicker() {
             </div>
           )}
           {filtered.map((cmd, i) => (
-            <div
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-current={i === selectedIndex || undefined}
+              onMouseDown={event => { if (event.button === 0) event.preventDefault(); }}
               key={`${cmd.label}-${cmd.command}-${i}`}
               className={`command-picker-item ${i === selectedIndex ? 'selected' : ''}`}
               onClick={() => executeCommand(cmd)}
@@ -161,7 +163,7 @@ export function CommandPicker() {
               <span className="command-picker-target">
                 {cmd.target === 'current' ? 'current tab' : cmd.target}
               </span>
-            </div>
+            </button>
           ))}
         </div>
       </div>

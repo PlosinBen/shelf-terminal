@@ -176,3 +176,11 @@ Chromium 按下滑鼠時會聚焦可捲動的歷史區或其內容。從編輯�
 Agent 設定選單將初始焦點交給目前選項。方向鍵和 Enter 由選單內的焦點處理。Escape 可從同一 Agent pane 的歷史、composer 或剛點過的空白處取消，還原 composer 焦點，並消耗本次 Stop 手勢。若有上層覆蓋、IME、另一個 pane 或真正的權限／問詢面板，該介面沿用自身按鍵規則。
 
 GitHub Skill Import 預覽完成時，若 renderer 有開啟的覆蓋層，預覽仍顯示在 Skills 面板，按鍵保留在前景。一般預覽流程會聚焦匯入按鈕，Shift+Tab 保留該焦點，Escape 取消後還原匯入入口。
+
+## keybindings-shell#16 — 從快捷鍵進入工作區控制項 · [Decision]
+
+**Focus workspace controls** 預設為 macOS 的 ⌘⌥F6，其他平台為 Ctrl+Alt+F6。重複按下會依畫面順序聚焦可用的控制項，包括 Projects 和右側面板的調寬分隔線、底部工具列與 Agent 額度。Project renderer 走完本地控制項後，透過 Project Window 的 shell action 進入主視窗。分隔線沿拖曳方向調整，每次 16 px，Home／End 調至設定範圍端點。額度在有焦點時顯示與 hover 相同的說明。Escape 離開控制項，若同 renderer 的原焦點仍可用則交還焦點。一般 Tab 沿用工作區規則。
+
+Skills、MCP、Backup、Autopilot 各有可設定的切換動作，預設未綁定。從 Settings 的關閉按鈕按向下鍵可進入分頁列。在 Shortcuts 分頁按 Enter 進入清單，以方向鍵選擇、Enter 開始錄製、Backspace 或 Delete 清除、Esc 取消錄製。錄製完成後可用平台修飾鍵加 Enter 儲存。
+
+Web 權限、Browser Open 和 External Link 提示在各自的對話框接收方向鍵、Enter 與 Escape。方向鍵更新選項反白，DOM 焦點留在對話框。Escape 等同 Deny 或 Cancel。佇列切換時新對話框接收焦點，仍按住的 Enter 交由重複按鍵防護處理。Agent status bar 開啟的選單保留 composer 焦點和同 pane 的 Escape 優先序。

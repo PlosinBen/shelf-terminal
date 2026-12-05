@@ -44,8 +44,11 @@ export function BrowserOpenPrompt() {
   return (
     <div className="web-perm-overlay">
       <SelectionPanel
+        modal
         key={current.requestId}
         ignoreRepeatedEnter
+        cancellable
+        onCancel={() => resolve('deny')}
         title={<>Let the agent open a <strong>Web tab</strong> for you to log in?</>}
         description={
           <div className="web-perm-desc">

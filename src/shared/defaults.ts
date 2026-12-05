@@ -17,6 +17,11 @@ export const DEFAULT_KEYBINDINGS: KeybindingConfig = {
   toggleDevTools: 'mod+shift+d',
   toggleNotes: 'mod+shift+n',
   togglePm: 'mod+shift+m',
+  toggleSkills: '',
+  toggleMcp: '',
+  toggleBackup: '',
+  toggleAutopilot: '',
+  focusWorkspaceControls: 'mod+alt+F6',
   quickNote: 'mod+n',
 };
 

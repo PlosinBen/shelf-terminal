@@ -29,7 +29,7 @@ test('Agent tab identity survives startup, rename, reorder and reconnect in both
     const tab = tabs.nth(i + 1);
     await expect(tab.locator('.tab-agent-icon')).toHaveAttribute('title', `Agent provider: ${meta.label}`);
     await expect(tab.locator('.tab-agent-icon')).toHaveAttribute('aria-hidden', 'true');
-    await expect(tab).toHaveAttribute('aria-description', `Agent provider: ${meta.label}`);
+    await expect(tab.locator('.tab-activate')).toHaveAttribute('aria-description', `Agent provider: ${meta.label}`);
     if (provider === FAKE_PROVIDER) {
       await expect(tab.locator('svg')).toHaveCSS('width', '14px');
       await expect(tab.locator('.agent-provider-mark')).toHaveCount(0);

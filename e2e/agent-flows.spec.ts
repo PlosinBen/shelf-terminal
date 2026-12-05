@@ -111,15 +111,15 @@ test.describe('agent flows via fake provider', () => {
       }
     });
 
-    await composer.fill('text:sent with the mouse');
+    await composer.fill('text:sent with the keyboard');
     for (const key of ['Tab', 'Tab', 'Shift+Tab', 'Shift+Tab']) {
       await page.keyboard.press(key);
       await expect(composer).toBeFocused();
     }
     await expect(pane.getByRole('button', { name: 'Send', exact: true })).not.toBeFocused();
     await expect(pane.getByRole('button', { name: 'Unexpected activation' })).toHaveCount(0);
-    await pane.getByRole('button', { name: 'Send', exact: true }).click();
-    await expect(pane.locator('.agent-msg-reply').last()).toContainText('sent with the mouse');
+    await page.keyboard.press('Enter');
+    await expect(pane.locator('.agent-msg-reply').last()).toContainText('sent with the keyboard');
 
     await sendAgentPrompt(page, 'delay:20000|text:must stay running after Tab and Enter');
     const stop = pane.getByRole('button', { name: 'Stop', exact: true });
@@ -1399,6 +1399,11 @@ test.describe('agent flows via fake provider', () => {
       await expect(composer).toBeFocused();
       await composer.click();
       await expect(picker).toBeVisible();
+      await page.keyboard.press('ArrowDown');
+      await expect(composer).toBeFocused();
+      const highlighted = picker.locator('button.selected');
+      await expect(highlighted).toHaveCount(1);
+      await expect(highlighted).toHaveCSS('outline-style', 'none');
 
       await composer.dispatchEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true });
       await expect(picker).toBeVisible();
@@ -1407,6 +1412,10 @@ test.describe('agent flows via fake provider', () => {
       await page.keyboard.press('Escape');
       await expect(picker).toBeVisible();
       await composer.dispatchEvent('compositionend');
+      const history = agent.getByRole('region', { name: 'Agent messages' });
+      await history.focus();
+      await expect(history).toBeFocused();
+      await expect(picker).toBeVisible();
 
       await page.keyboard.press('Escape');
       await expect.soft(hint).toHaveCount(0, { timeout: 500 });
@@ -2242,6 +2251,12 @@ test.describe('agent flows via fake provider', () => {
       await expect(statusBar.locator(':focus')).toHaveCount(0);
       await page.keyboard.press('Shift+Tab');
       await expect(composer).toBeFocused();
+      await page.keyboard.press(`${modifier}+Alt+F6`);
+      await expect(credit).toBeFocused();
+      await expect(tooltip).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(composer).toBeFocused();
+      await expect(tooltip).toBeHidden();
       expect(await statusBar.locator('button, [tabindex]').evaluateAll(elements =>
         elements.filter(element => (element as HTMLElement).tabIndex >= 0 && !element.closest('dialog')).length,
       )).toBe(0);

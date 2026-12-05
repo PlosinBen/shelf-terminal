@@ -3,7 +3,7 @@ import { isWorktreeUnavailable } from '@shared/worktree';
 import React, { useState, useEffect } from 'react';
 import { useStore } from '../store';
 import { on, emit, Events } from '../events';
-import { dismissOnBackdrop } from '../utils/renderer-overlay';
+import { dismissOnBackdrop, dismissOnEscape, moveMenuFocus, useDialogFocus } from '../utils/renderer-overlay';
 
 interface PendingRemove {
   projectId: string;
@@ -34,18 +34,7 @@ export function RemoveConfirmDialog() {
     return () => { off(); };
   }, [projects]);
 
-  useEffect(() => {
-    if (!pending) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        setPending(null);
-      }
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [pending]);
+  const dialogRef = useDialogFocus('.conn-btn-cancel', !!pending);
 
   if (!pending) return null;
 
@@ -75,10 +64,11 @@ export function RemoveConfirmDialog() {
 
   return (
     <div className="settings-overlay" onMouseDown={e => dismissOnBackdrop(e, () => setPending(null))}>
-      <div className="worktree-dialog">
+      <div className="worktree-dialog" ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true"
+        aria-label="Remove Project" onKeyDown={event => dismissOnEscape(event, () => setPending(null))}>
         <div className="settings-header">
           <span>Remove Project</span>
-          <button className="settings-close" onClick={() => setPending(null)}>×</button>
+          <button className="settings-close" aria-label="Close Remove Project" onClick={() => setPending(null)}>×</button>
         </div>
         <div className="remove-confirm-body">
           <p>Remove <strong>{displayName}</strong>?</p>
@@ -100,7 +90,7 @@ export function RemoveConfirmDialog() {
             </label>
           )}
         </div>
-        <div className="project-edit-footer">
+        <div className="project-edit-footer" onKeyDown={moveMenuFocus}>
           <button className="conn-btn conn-btn-cancel" onClick={() => setPending(null)}>Cancel</button>
           <button className="conn-btn conn-btn-danger" onClick={handleConfirm}>Remove</button>
         </div>

@@ -100,10 +100,17 @@ test.describe('browser_open', () => {
 
     await sendAgentPrompt(page, 'browser_open:https://argocd.corp.com/login');
 
-    const popup = shell.locator('.web-perm-overlay');
-    await expect(popup).toBeVisible({ timeout: 5_000 });
-    await popup.locator('.agent-perm-option', { hasText: 'Deny' }).click();
-    await expect(popup).not.toBeVisible({ timeout: 5_000 });
+    const popup = shell.getByRole('dialog', { name: /Let the agent open a Web tab/ });
+    await expect(popup).toBeFocused();
+    await expect(popup).toHaveAttribute('aria-modal', 'true');
+    await shell.keyboard.press('ArrowDown');
+    const deny = popup.getByRole('button', { name: 'Deny' });
+    await expect(deny).toHaveAttribute('aria-current', 'true');
+    await expect(deny).toHaveCSS('outline-style', 'none');
+    await shell.keyboard.press('Tab');
+    await expect(popup).toBeFocused();
+    await shell.keyboard.press('Escape');
+    await expect(popup).toBeHidden();
 
     // No Web tab created — still just terminal + agent.
     await expect(page.locator('.tab-bar .tab')).toHaveCount(2);

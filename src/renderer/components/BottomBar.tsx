@@ -1,3 +1,4 @@
+import { workspaceControl } from '../utils/workspace-controls';
 import { sshTargetLabel } from '@shared/ssh-target';
 import React from 'react';
 import { useStore, toggleProjectList, toggleRightSidebar } from '../store';
@@ -138,6 +139,8 @@ export function BottomBar() {
         <span className="bottom-bar-group">
           <button
             className={`right-tab-btn${sidebarVisible ? ' active' : ''}`}
+            {...workspaceControl}
+            aria-pressed={sidebarVisible}
             tabIndex={-1}
             onClick={toggleProjectList}
             title={tooltipWithShortcut('Projects', kb.toggleProjectList, isMac)}
@@ -153,6 +156,8 @@ export function BottomBar() {
         <span className="bottom-bar-group">
           <button
             className={`right-tab-btn${pmVisible ? ' active' : ''}${awayMode ? ' pm-away' : ''}`}
+            {...workspaceControl}
+            aria-pressed={pmVisible}
             tabIndex={-1}
             onClick={() => toggleRightSidebar('pm')}
             title={tooltipWithShortcut('PM Agent', kb.togglePm, isMac)}
@@ -162,9 +167,10 @@ export function BottomBar() {
           </button>
           <button
             className={`right-tab-btn autopilot-entry${autopilotVisible ? ' active' : ''}`}
+            {...workspaceControl}
             tabIndex={-1}
             onClick={() => toggleRightSidebar('autopilot')}
-            title={autopilotAttention ? 'Autopilot · New worker' : 'Autopilot'}
+            title={tooltipWithShortcut(autopilotAttention ? 'Autopilot · New worker' : 'Autopilot', kb.toggleAutopilot, isMac)}
             aria-label="Autopilot"
             aria-description={autopilotAttention ? 'New worker' : undefined}
             aria-pressed={autopilotVisible}
@@ -174,6 +180,8 @@ export function BottomBar() {
           </button>
           <button
             className={`right-tab-btn${notesVisible ? ' active' : ''}`}
+            {...workspaceControl}
+            aria-pressed={notesVisible}
             tabIndex={-1}
             onClick={() => toggleRightSidebar('notes')}
             title={tooltipWithShortcut('Notes', kb.toggleNotes, isMac)}
@@ -183,33 +191,41 @@ export function BottomBar() {
           </button>
           <button
             className={`right-tab-btn${skillsVisible ? ' active' : ''}`}
+            {...workspaceControl}
+            aria-pressed={skillsVisible}
             tabIndex={-1}
             onClick={() => toggleRightSidebar('skills')}
-            title="Skills"
+            title={tooltipWithShortcut('Skills', kb.toggleSkills, isMac)}
           >
             <SkillIcon />
             <span className="sr-only">Skills</span>
           </button>
           <button
             className={`right-tab-btn${mcpVisible ? ' active' : ''}`}
+            {...workspaceControl}
+            aria-pressed={mcpVisible}
             tabIndex={-1}
             onClick={() => toggleRightSidebar('mcp')}
-            title="MCP"
+            title={tooltipWithShortcut('MCP', kb.toggleMcp, isMac)}
           >
             <McpIcon />
             <span className="sr-only">MCP</span>
           </button>
           <button
             className={`right-tab-btn${backupVisible ? ' active' : ''}`}
+            {...workspaceControl}
+            aria-pressed={backupVisible}
             tabIndex={-1}
             onClick={() => toggleRightSidebar('backup')}
-            title="Backup"
+            title={tooltipWithShortcut('Backup', kb.toggleBackup, isMac)}
           >
             <BackupIcon />
             <span className="sr-only">Backup</span>
           </button>
           <button
             className={`right-tab-btn${devToolsVisible ? ' active' : ''}`}
+            {...workspaceControl}
+            aria-pressed={devToolsVisible}
             tabIndex={-1}
             onClick={() => toggleRightSidebar('devtools')}
             title={tooltipWithShortcut('Dev Tools', kb.toggleDevTools, isMac)}

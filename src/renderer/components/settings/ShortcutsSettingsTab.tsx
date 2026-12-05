@@ -1,4 +1,5 @@
 import React from 'react';
+import { moveMenuFocus } from '../../utils/renderer-overlay';
 import { comboToLabel } from '../../hooks/useKeybindings';
 import {
   TOGGLE_CONNECTED_FILTER_ACTION,
@@ -23,33 +24,54 @@ const ACTION_LABELS: Record<KeybindingAction, string> = {
   toggleDevTools: 'Dev Tools',
   toggleNotes: 'Notes',
   togglePm: 'PM Agent',
+  toggleSkills: 'Skills',
+  toggleMcp: 'MCP',
+  toggleBackup: 'Backup',
+  toggleAutopilot: 'Autopilot',
+  focusWorkspaceControls: 'Focus workspace controls',
   quickNote: 'Quick Note',
 };
 
 interface Props {
   draft: AppSettings;
+  onSave: () => void;
+  onExit: () => void;
   recordingAction: KeybindingAction | null;
   setRecordingAction: (action: KeybindingAction | null) => void;
 }
 
-export function ShortcutsSettingsTab({ draft, recordingAction, setRecordingAction }: Props) {
+export function ShortcutsSettingsTab({ draft, recordingAction, setRecordingAction, onSave, onExit }: Props) {
   return (
-    <>
+    <div onKeyDown={event => {
+      if (recordingAction || event.nativeEvent.isComposing) return;
+      if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        onSave();
+        return;
+      }
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        onExit();
+        return;
+      }
+      moveMenuFocus(event);
+    }}>
       {(Object.keys(ACTION_LABELS) as KeybindingAction[]).map((action) => (
         <div className="settings-group" key={action}>
           <label className="settings-label" htmlFor={`settings-shortcut-${action}`}>{ACTION_LABELS[action]}</label>
           <button
             id={`settings-shortcut-${action}`}
-            aria-description={recordingAction === action ? 'Press key combo' : comboToLabel(draft.keybindings[action])}
+            aria-description={recordingAction === action ? 'Press a key combo, Backspace to clear, or Escape to cancel.'
+              : (comboToLabel(draft.keybindings[action]) || 'Unbound')}
             className={`keybinding-btn ${recordingAction === action ? 'recording' : ''}`}
             onClick={() => setRecordingAction(recordingAction === action ? null : action)}
           >
             {recordingAction === action
               ? 'Press key combo...'
-              : comboToLabel(draft.keybindings[action])}
+              : (comboToLabel(draft.keybindings[action]) || 'Unbound')}
           </button>
         </div>
       ))}
-    </>
+    </div>
   );
 }

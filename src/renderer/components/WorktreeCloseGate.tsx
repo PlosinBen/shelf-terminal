@@ -5,7 +5,7 @@ import { on, emit, Events } from '../events';
 import { debugLog } from '../debugLog';
 import type { BranchMergedInfo, GitBranchInfo, WorktreeCloseKind } from '@shared/types';
 import { prepareDelegationClose } from '../delegation-events';
-import { dismissOnBackdrop, dismissOnEscape, moveMenuFocus } from '../utils/renderer-overlay';
+import { dismissOnBackdrop, dismissOnEscape, moveMenuFocus, useDialogFocus } from '../utils/renderer-overlay';
 import { tabFieldScope } from '../utils/workspace-tab';
 
 // User-committed finish/abandon popup for a worktree sub-project (#lifecycle).
@@ -57,7 +57,6 @@ export function WorktreeCloseGate() {
   // abandon only: is the branch already merged into base (→ safe delete) or would
   // a force-delete discard commits (→ loud warning). null until the check returns.
   const [mergeInfo, setMergeInfo] = useState<BranchMergedInfo | null>(null);
-  const dialogRef = useRef<HTMLDivElement>(null);
   const discardNotesRef = useRef<HTMLInputElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
 
@@ -65,17 +64,7 @@ export function WorktreeCloseGate() {
   const parent = sub ? projects.find((p) => p.id === sub.parentProjectId) : undefined;
   const visible = !!sub && !(state?.kind === 'abandon' && sub.longTermWorktree);
 
-  useLayoutEffect(() => {
-    if (!visible) return;
-    const dialog = dialogRef.current;
-    const previous = document.activeElement;
-    dialog?.focus();
-    return () => {
-      const active = document.activeElement;
-      if (previous instanceof HTMLElement && previous.isConnected
-        && (active === document.body || dialog?.contains(active))) previous.focus();
-    };
-  }, [visible]);
+  const dialogRef = useDialogFocus(':scope', visible);
 
   useLayoutEffect(() => {
     const checkbox = discardNotesRef.current;
@@ -370,11 +359,11 @@ export function WorktreeCloseGate() {
       onKeyDown={e => dismissOnEscape(e, () => { if (!busy) close(); })}
     >
       <div className="worktree-dialog worktree-close-dialog" ref={dialogRef} tabIndex={-1} {...tabFieldScope}
-        role="dialog" aria-label={title} aria-busy={busy}
+        role="dialog" aria-modal="true" aria-label={title} aria-busy={busy}
       >
         <div className="settings-header">
           <span>{title}</span>
-          <button className="settings-close" onClick={close} disabled={busy}>×</button>
+          <button className="settings-close" aria-label={`Close ${title}`} onClick={close} disabled={busy}>×</button>
         </div>
         <div className="worktree-gate-body">
           <div className="project-requester">Requested by: {projectDisplayLabel(sub)}</div>

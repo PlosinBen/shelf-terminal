@@ -20,8 +20,6 @@
   --accent: #89b4fa;
   --on-accent: #1e1e2e;
   --surface: #313244;
-  --z-context-menu: 200;
-  --z-modal: 210;
 }
 
 /* Scrollbar — track */
@@ -122,7 +120,7 @@ button {
   z-index: 50;
 }
 
-.sidebar-resize-handle:hover,
+.sidebar-resize-handle:is(:hover, :focus-visible),
 .sidebar-resize-handle.resizing {
   background: var(--accent);
   opacity: 0.4;
@@ -180,7 +178,6 @@ button {
   border-radius: 4px;
   font: inherit;
   font-size: 13px;
-  outline: none;
 }
 
 .sidebar-project-search-input:focus {
@@ -660,6 +657,19 @@ button {
   --tab-tint: color-mix(in srgb, var(--tab-color) 62.7451%, var(--bg-secondary));
 }
 
+.tab-activate {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  min-width: 0;
+  gap: 6px;
+  margin-left: -12px;
+  margin-right: -6px;
+  padding: 0 6px 0 12px;
+  border-radius: inherit;
+  text-align: start;
+}
+
 .tab-label {
   min-width: 0;
   overflow: hidden;
@@ -787,7 +797,6 @@ button {
   color: var(--text);
   font-size: 12px;
   width: 80px;
-  outline: none;
 }
 
 /* ── Search Bar ── */
@@ -813,7 +822,6 @@ button {
   color: var(--text);
   font-size: 13px;
   width: 200px;
-  outline: none;
 }
 
 .search-input::placeholder {
@@ -899,7 +907,6 @@ button {
   color: var(--text-muted);
   font-size: 14px;
   cursor: pointer;
-  outline: none;
 }
 
 .connect-prompt:hover,
@@ -1193,6 +1200,11 @@ button {
 
 .folder-picker-item {
   display: flex;
+  width: 100%;
+  background: transparent;
+  border: 0;
+  font-family: inherit;
+  text-align: start;
   align-items: center;
   gap: 8px;
   padding: 5px 8px;
@@ -1398,7 +1410,6 @@ button {
 .settings-input:focus,
 .settings-select:focus,
 .worktree-dialog-body .autopilot-grant-target:focus {
-  outline: none;
   border-color: var(--accent);
 }
 
@@ -1617,7 +1628,6 @@ button {
 }
 
 .project-edit-textarea:focus {
-  outline: none;
   border-color: var(--accent);
 }
 
@@ -1679,7 +1689,6 @@ button {
 
 .default-tab-name:focus,
 .default-tab-cmd:focus {
-  outline: none;
   border-color: var(--accent);
 }
 
@@ -2042,7 +2051,6 @@ button {
 }
 
 .conn-input:focus {
-  outline: none;
   border-color: var(--accent);
 }
 
@@ -2228,7 +2236,6 @@ button {
   color: var(--text);
   font-size: 12px;
   padding: 4px 6px;
-  outline: none;
 }
 
 .quick-command-cmd {
@@ -2240,7 +2247,6 @@ button {
   font-size: 12px;
   font-family: var(--font-mono, monospace);
   padding: 4px 6px;
-  outline: none;
 }
 
 .quick-command-target {
@@ -2251,7 +2257,6 @@ button {
   color: var(--text);
   font-size: 12px;
   padding: 4px 6px;
-  outline: none;
 }
 
 /* ── Project env vars ── */
@@ -2277,7 +2282,6 @@ button {
   font-size: 12px;
   font-family: var(--font-mono, monospace);
   padding: 4px 6px;
-  outline: none;
 }
 
 .env-var-value {
@@ -2289,7 +2293,6 @@ button {
   font-size: 12px;
   font-family: var(--font-mono, monospace);
   padding: 4px 6px;
-  outline: none;
 }
 
 .env-var-key[aria-invalid="true"],
@@ -2341,7 +2344,6 @@ button {
   color: var(--text);
   font-size: 14px;
   padding: 12px 16px;
-  outline: none;
 }
 
 .command-picker-input::placeholder {
@@ -2356,6 +2358,12 @@ button {
 
 .command-picker-item {
   display: flex;
+  width: 100%;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font-family: inherit;
+  text-align: start;
   align-items: center;
   gap: 8px;
   padding: 8px 16px;
@@ -2554,7 +2562,7 @@ button {
   z-index: 10;
 }
 
-.right-panel-resize-handle:hover {
+.right-panel-resize-handle:is(:hover, :focus-visible) {
   background: var(--accent);
   opacity: 0.3;
 }
@@ -2629,7 +2637,6 @@ button {
   font-family: var(--font-mono, monospace);
   font-size: 12px;
   resize: vertical;
-  outline: none;
 }
 
 .devtools-input {
@@ -2641,7 +2648,6 @@ button {
   padding: 6px 8px;
   font-family: var(--font-mono, monospace);
   font-size: 12px;
-  outline: none;
 }
 
 .devtools-input:focus {
@@ -2928,7 +2934,6 @@ button {
   border-radius: 4px;
   color: var(--text);
   font-size: 13px;
-  outline: none;
 }
 
 .worktree-input:focus {
@@ -3037,7 +3042,6 @@ button {
   border-radius: 4px;
   color: var(--text);
   font-size: 13px;
-  outline: none;
 }
 
 .worktree-select:focus {
@@ -3255,6 +3259,11 @@ button {
 
 .conn-btn-danger:hover {
   background: var(--danger-hover);
+}
+
+:is(.conn-btn-danger, .pm-away-toggle.pm-away-on, .notes-bulk-delete:hover,
+  .agent-task-stop:is(:hover, .armed)):focus-visible {
+  outline-color: var(--on-danger);
 }
 
 /* ── PM Agent ── */
@@ -3545,7 +3554,6 @@ button {
   font-size: 13px;
   font-family: inherit;
   resize: none;
-  outline: none;
 }
 
 .pm-input:focus {
@@ -3920,7 +3928,7 @@ button {
   color: var(--text);
 }
 
-.agent-status-seg:hover > .agent-quota-tooltip {
+.agent-status-seg:is(:hover, :focus) > .agent-quota-tooltip {
   visibility: visible;
 }
 
@@ -4012,7 +4020,9 @@ button {
   overflow: auto;
 }
 
-.agent-messages:focus-visible {
+/* Pointer selection and Escape keep the history viewport visually stable. */
+.agent-messages:focus,
+.agent-permission[role="dialog"]:focus {
   outline: none;
 }
 
@@ -4976,7 +4986,6 @@ button.agent-perm-option {
 }
 
 .picker-other-input:focus {
-  outline: none;
   border-color: var(--agent-warning);
 }
 
@@ -5307,7 +5316,6 @@ button.agent-perm-option {
   font-size: 13px;
   line-height: 24px;
   resize: none;
-  outline: none;
   min-height: 24px;
   max-height: 200px;
   overflow-y: auto;
@@ -5551,7 +5559,6 @@ button.agent-perm-option {
   background: var(--bg);
   color: var(--text);
   border: 0;
-  outline: none;
   resize: none;
   font-family: var(--font-mono, monospace);
   font-size: 13px;
@@ -6208,7 +6215,6 @@ button.agent-perm-option {
   flex: 1;
   background: transparent;
   border: 0;
-  outline: none;
   color: var(--text);
   font-size: 14px;
   font-weight: 600;
@@ -6364,7 +6370,6 @@ button.agent-perm-option {
   line-height: 1.5;
   padding: 14px;
   resize: none;
-  outline: none;
   min-height: 140px;
 }
 
@@ -6436,7 +6441,6 @@ button.agent-perm-option {
   color: var(--text);
   font-size: 12px;
   padding: 4px 8px;
-  outline: none;
 }
 .web-tab-address:focus { border-color: var(--accent); }
 .web-tab-identity {

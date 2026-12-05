@@ -315,7 +315,7 @@ title: shelf-terminal — Intent → File Index
 | Quick Note overlay | `components/QuickNoteOverlay.tsx` | ⌘⇧N floating textarea，送到當下 active project（支援貼圖） |
 | Note 圖片縮圖 | `components/NoteImage.tsx` | 共用縮圖元件，透過 `notes.readImage` IPC 載 Blob URL |
 | Clipboard / drop 解析 | `utils/parse-data-transfer.ts` | 純 parser，`DataTransfer → PastedItem[]`（paste/drop 共用） |
-| 右側 panel 共用外框 / resize | `components/RightPanel.tsx` | 各右側 panel 共用的 aside shell、width policy、header wrapper 與 drag lifecycle |
+| 右側 panel 共用外框 / resize | `components/RightPanel.tsx`、`components/ResizeSeparator.tsx` | 各右側 panel 共用的 aside shell、width policy、header 與 drag lifecycle，分隔線與 Sidebar 共用鍵盤調寬 |
 | 右側 sidebar toggle | `store.toggleRightSidebar(feature)` | Autopilot/PM/Notes/Skills/MCP/Backup/DevTools 各 panel 共用的 toggle action |
 | Overlay 關閉手勢與 Escape 優先序 | `utils/renderer-overlay.ts` | 判斷可見的全域選單、預覽和對話框，處理 backdrop 與對話框鍵盤事件 |
 | 工作區 Tab 焦點規則 | `utils/workspace-tab.ts` | 攔住瀏覽器循序巡覽，提供表單欄位循環 |

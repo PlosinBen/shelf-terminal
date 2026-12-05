@@ -18,6 +18,7 @@ export function ExternalUrlIntentPrompt() {
   return (
     <div className={`web-perm-overlay external-url-intent-overlay${current.resolving ? ' is-resolving' : ''}`}>
       <SelectionPanel
+        modal
         key={current.requestId}
         title="External link requested"
         description={

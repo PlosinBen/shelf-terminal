@@ -119,8 +119,14 @@ function SettingsEditor({ baseline }: { baseline: AppSettings }) {
     e.preventDefault();
     e.stopPropagation();
 
-    const combo = recordCombo(e);
-    if (!combo) return;
+    if (e.key === 'Escape') {
+      setRecordingAction(null);
+      return;
+    }
+    const clear = (e.key === 'Backspace' || e.key === 'Delete')
+      && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
+    const combo = clear ? '' : recordCombo(e);
+    if (combo === null) return;
 
     setDraft((d) => ({
       ...d,
@@ -231,7 +237,12 @@ function SettingsEditor({ baseline }: { baseline: AppSettings }) {
     <>
         <div className="settings-header">
           <span>Settings</span>
-          <button ref={closeRef} className="settings-close" aria-label="Close settings" title="Close settings" onClick={handleCancel} disabled={savePhase === 'saving'}>×</button>
+          <button ref={closeRef} className="settings-close" aria-label="Close settings" title="Close settings" onKeyDown={event => {
+            if (event.key === 'ArrowDown' && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              event.currentTarget.closest('.settings-panel')?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus();
+            }
+          }} onClick={handleCancel} disabled={savePhase === 'saving'}>×</button>
         </div>
         <div className="settings-layout" inert={savePhase !== null}>
           <div className="settings-tabs" role="tablist" aria-label="Settings sections" aria-orientation="vertical"
@@ -239,6 +250,11 @@ function SettingsEditor({ baseline }: { baseline: AppSettings }) {
               if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
               const tabs = Object.keys(SETTINGS_TABS) as SettingsTab[];
               const index = tabs.indexOf(activeTab);
+              if (event.key === 'Enter' && activeTab === 'shortcuts') {
+                event.preventDefault();
+                event.currentTarget.parentElement?.querySelector<HTMLButtonElement>('.keybinding-btn')?.focus();
+                return;
+              }
               let next: number;
               switch (event.key) {
                 case 'ArrowLeft':
@@ -377,6 +393,8 @@ function SettingsEditor({ baseline }: { baseline: AppSettings }) {
                   draft={draft}
                   recordingAction={recordingAction}
                   setRecordingAction={setRecordingAction}
+                  onSave={() => { if (savePhase === null) void handleSave(); }}
+                  onExit={() => document.getElementById('settings-tab-shortcuts')?.focus()}
                 />
               )}
             </div>

@@ -56,7 +56,7 @@ export function FolderBrowser({ connection, defaultLocalPath, onChangeConnection
   const [selected, setSelected] = useState<string>();
   const request = useRef(0);
   const input = useRef<HTMLInputElement>(null);
-  const selectedRow = useRef<HTMLDivElement>(null);
+  const selectedRow = useRef<HTMLButtonElement>(null);
   const separator = connection.type === 'local' && navigator.platform.startsWith('Win') ? '\\' : '/';
   const directPath = isDirectPath(query, separator);
   const filter = directPath ? '' : query.toLowerCase();
@@ -181,7 +181,7 @@ export function FolderBrowser({ connection, defaultLocalPath, onChangeConnection
       </div>
 
       <div className="fp-search">
-        <input autoFocus ref={input} className="conn-input fp-browser-filter" aria-label="Search folders or enter a path"
+        <input ref={input} className="conn-input fp-browser-filter" aria-label="Search folders or enter a path"
           placeholder="Search folders or enter a path" value={query} onChange={event => updateQuery(event.target.value)}
           onKeyDown={event => {
             if (event.nativeEvent.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -212,15 +212,17 @@ export function FolderBrowser({ connection, defaultLocalPath, onChangeConnection
       {loading && <div className="fp-browser-empty" role="status">Loading…</div>}
 
       <div className="fp-browser-list" onClick={event => {
-        if (event.target === event.currentTarget) setSelected(undefined);
+        if (!(event.target instanceof Element) || !event.target.closest('.folder-picker-item')) setSelected(undefined);
         input.current?.focus();
       }}>
-        {!loading && !entries.length && <div className="fp-browser-empty" onClick={() => setSelected(undefined)}>{filter ? 'No matching folders' : 'No subdirectories'}</div>}
+        {!loading && !entries.length && <div className="fp-browser-empty">{filter ? 'No matching folders' : 'No subdirectories'}</div>}
         {entries.map(name => {
           const path = childPath(folder.path, name, separator);
           const index = filter ? name.toLowerCase().indexOf(filter) : -1;
           return (
-            <div key={name} ref={name === selected ? selectedRow : undefined}
+            <button type="button" key={name} ref={name === selected ? selectedRow : undefined}
+              tabIndex={-1} aria-current={name === selected || undefined}
+              onMouseDown={event => { if (event.button === 0) event.preventDefault(); }}
               className={`folder-picker-item${name === selected ? ' selected' : ''}`}
               onClick={() => setSelected(name)} onDoubleClick={() => void openFolder(path)}>
               <span className="folder-picker-item-icon" aria-hidden="true">📁</span>
@@ -228,7 +230,7 @@ export function FolderBrowser({ connection, defaultLocalPath, onChangeConnection
                 {name.slice(0, index)}<mark>{name.slice(index, index + filter.length)}</mark>{name.slice(index + filter.length)}
               </>}</span>
               {existing(path) && <span className="fp-added">Added</span>}
-            </div>
+            </button>
           );
         })}
       </div>

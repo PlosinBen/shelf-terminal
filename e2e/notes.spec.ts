@@ -399,9 +399,15 @@ test.describe('Notes panel', () => {
 
   test('mod+n opens quick note overlay', async () => {
     await page.keyboard.press(`${modifier}+n`);
-    const overlay = page.locator('.quick-note-overlay');
-    await expect(overlay).toBeVisible({ timeout: 3_000 });
-    await expect(page.locator('.quick-note-textarea')).toBeFocused();
+    const dialog = page.getByRole('dialog', { name: 'Quick Note' });
+    await expect(dialog).toHaveAttribute('aria-modal', 'true');
+    const textarea = dialog.getByRole('textbox');
+    await expect(textarea).toBeFocused();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await expect(textarea).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
   });
 
   test('Quick Note covers the project menu and keeps a draft dragged onto the backdrop', async () => {

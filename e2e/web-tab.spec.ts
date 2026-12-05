@@ -501,17 +501,21 @@ test.describe('web tab', () => {
     await expect(popup.locator('.web-perm-origin')).toContainText('https://kibana.corp.com');
     await expect(popup.locator('.agent-perm-option', { hasText: 'Always allow this origin' })).toBeVisible();
 
-    // Regression: as a floating modal the panel needs its OWN opaque surface.
-    // It reuses .agent-permission, whose inline-timeline style is a 6%-alpha
-    // tint (fine over the opaque chat bg, but see-through as a modal) — the page
-    // bled through and the popup looked transparent. Opaque colors compute to
-    // `rgb(...)`; any alpha<1 computes to `rgba(...)`.
-    const panelBg = await popup
-      .locator('.agent-permission')
-      .evaluate((el) => getComputedStyle(el).backgroundColor);
-    expect(panelBg).toMatch(/^rgb\(/);
+    // Sample the painted background alpha so the assertion also accepts
+    // the CSS color-mix serialization used by themed modal surfaces.
+    const panel = popup.getByRole('dialog', { name: /Let the agent use/ });
+    await expect(panel).toHaveAttribute('aria-modal', 'true');
+    await expect(panel).toBeFocused();
+    const backgroundAlpha = await panel.evaluate(el => {
+      const canvas = document.createElement('canvas');
+      const context = canvas.getContext('2d')!;
+      context.fillStyle = getComputedStyle(el).backgroundColor;
+      context.fillRect(0, 0, 1, 1);
+      return context.getImageData(0, 0, 1, 1).data[3];
+    });
+    expect(backgroundAlpha).toBe(255);
 
-    await popup.locator('.agent-perm-option', { hasText: 'Allow once' }).click();
+    await shell.keyboard.press('Enter');
     await expect(popup).not.toBeVisible({ timeout: 5_000 });
   });
 

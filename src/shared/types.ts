@@ -379,6 +379,11 @@ export type KeybindingAction =
   | 'toggleDevTools'
   | 'toggleNotes'
   | 'togglePm'
+  | 'toggleSkills'
+  | 'toggleMcp'
+  | 'toggleBackup'
+  | 'toggleAutopilot'
+  | 'focusWorkspaceControls'
   | 'quickNote'
   | typeof TOGGLE_CONNECTED_FILTER_ACTION;
 

@@ -1,4 +1,4 @@
-import { hasRendererOverlay } from '../utils/renderer-overlay';
+import { dismissOnEscape, hasRendererOverlay, useDialogFocus } from '../utils/renderer-overlay';
 import React, { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
 /**
@@ -27,6 +27,7 @@ export interface SelectionOption {
 }
 
 export interface SelectionPanelProps {
+  modal?: boolean;
   scopeToPanel?: boolean;
   /** Allow Escape from the owning pane for a local config picker. */
   settingsPane?: RefObject<HTMLElement | null>;
@@ -80,6 +81,7 @@ export function SelectionPanel({
   options,
   cancellable = false,
   ignoreRepeatedEnter = false,
+  modal = false,
   scopeToPanel = false,
   settingsPane,
   settingsComposer,
@@ -89,7 +91,7 @@ export function SelectionPanel({
   onSelect,
   onCancel,
 }: SelectionPanelProps) {
-  const panelRef = useRef<HTMLDivElement>(null);
+  const panelRef = useDialogFocus(':scope', modal);
   const selectedOption = useRef<HTMLButtonElement>(null);
   const pointerInSettingsPane = useRef(false);
   const titleId = useId();
@@ -117,6 +119,7 @@ export function SelectionPanel({
       if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || composing?.current) return;
       const path = e.composedPath();
       const escape = e.key === 'Escape';
+      if (modal && (escape || !path.some(target => target === panelRef.current))) return;
       const pane = settingsPane?.current;
       // A pointer press on blank pane space leaves Chromium's focus on body.
       const escapeInPane = escape && pane && (path.includes(pane)
@@ -143,7 +146,7 @@ export function SelectionPanel({
     // Capture phase so we beat xterm / global combo handlers that consume keys.
     window.addEventListener('keydown', handler, true);
     return () => window.removeEventListener('keydown', handler, true);
-  }, [options, selected, cancellable, ignoreRepeatedEnter, onSelect, onCancel, scopeToPanel, settingsPane, settingsComposer, composing]);
+  }, [options, selected, cancellable, ignoreRepeatedEnter, onSelect, onCancel, scopeToPanel, settingsPane, settingsComposer, composing, modal, panelRef]);
 
   const defaultHint = (
     <>
@@ -156,9 +159,11 @@ export function SelectionPanel({
     <div
       className="agent-permission"
       ref={panelRef}
-      tabIndex={scopeToPanel && !settingsPane ? -1 : undefined}
-      role={scopeToPanel ? 'group' : undefined}
-      aria-labelledby={scopeToPanel ? titleId : undefined}
+      tabIndex={modal || (scopeToPanel && !settingsPane) ? -1 : undefined}
+      onKeyDown={modal && cancellable ? event => dismissOnEscape(event, () => onCancel?.()) : undefined}
+      role={modal ? 'dialog' : scopeToPanel ? 'group' : undefined}
+      aria-modal={modal || undefined}
+      aria-labelledby={modal || scopeToPanel ? titleId : undefined}
     >
       <div className="agent-permission-header" id={titleId}>{title}</div>
       {description && <div className="agent-permission-input">{description}</div>}
@@ -172,10 +177,10 @@ export function SelectionPanel({
               type="button"
               tabIndex={-1}
               ref={settingsPane && !settingsComposer && selected === i ? selectedOption : undefined}
-              aria-current={settingsComposer && selected === i ? true : undefined}
+              aria-current={(modal || settingsComposer) && selected === i ? true : undefined}
               className={`agent-perm-option ${kindCls}${selCls}`}
               onFocus={() => setSelected(i)}
-              onMouseDown={settingsComposer ? event => {
+              onMouseDown={modal || settingsComposer ? event => {
                 if (event.button === 0) event.preventDefault();
               } : undefined}
               onClick={() => onSelect(opt.value)}
@@ -189,7 +194,7 @@ export function SelectionPanel({
           );
         })}
       </div>
-      {settingsComposer && <div className="sr-only" role="status">{options[selected]?.label}</div>}
+      {(modal || settingsComposer) && <div className="sr-only" role="status">{options[selected]?.label}</div>}
       <div className="agent-perm-hint">{hint ?? defaultHint}</div>
     </div>
   );

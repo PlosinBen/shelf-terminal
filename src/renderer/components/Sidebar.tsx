@@ -1,3 +1,4 @@
+import { ResizeSeparator } from './ResizeSeparator';
 import { canReorderProject } from '@shared/projects';
 import { DEFAULT_MAX_PROJECT_WINDOWS } from '@shared/defaults';
 import { isWorktreeUnavailable } from '@shared/worktree';
@@ -342,6 +343,7 @@ export function Sidebar() {
   // Drag the right edge to resize. The sidebar is the leftmost pane, so the
   // cursor's clientX is the width. Track live via document listeners (the pointer
   // may leave the thin handle mid-drag) and persist once on release.
+  const clampWidth = (width: number) => Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, width));
   const startResize = (e: React.MouseEvent) => {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -351,8 +353,7 @@ export function Sidebar() {
     const { style } = document.body;
     const previousCursor = style.cursor;
     const previousUserSelect = style.userSelect;
-    const clamp = (x: number) => Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, x));
-    const onMove = (ev: MouseEvent) => setResizeWidth(clamp(ev.clientX));
+    const onMove = (ev: MouseEvent) => setResizeWidth(clampWidth(ev.clientX));
     const cleanup = () => {
       if (resizeCleanupRef.current !== cleanup) return;
       resizeCleanupRef.current = null;
@@ -370,7 +371,7 @@ export function Sidebar() {
       if (ev.button !== 0) return;
       cleanup();
       setResizeWidth(null);
-      updateSettings({ sidebarWidth: clamp(ev.clientX) });
+      updateSettings({ sidebarWidth: clampWidth(ev.clientX) });
     };
     resizeCleanupRef.current = cleanup;
     style.cursor = 'col-resize';
@@ -570,10 +571,12 @@ export function Sidebar() {
         })}
       </div>
 
-      <div
+      <ResizeSeparator
         className={`sidebar-resize-handle${resizeWidth !== null ? ' resizing' : ''}`}
         onMouseDown={startResize}
-        title="Drag to resize"
+        label="Resize Projects"
+        width={sidebarWidth} min={SIDEBAR_MIN_WIDTH} max={SIDEBAR_MAX_WIDTH} growToward="right"
+        onResize={width => updateSettings({ sidebarWidth: width })}
       />
 
       {contextMenu && (() => {

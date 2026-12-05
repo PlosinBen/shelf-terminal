@@ -62,7 +62,8 @@ for (const firstDecision of ['open', 'copy', 'cancel'] as const) {
     const url = popup.locator('.external-url-intent-url');
     const copy = popup.locator('.agent-perm-option', { hasText: 'Copy URL' });
     await expect(url).toHaveText(firstUrl);
-    const initialFocus = await page.evaluateHandle(() => document.activeElement);
+    const dialog = popup.getByRole('dialog', { name: 'External link requested' });
+    await expect(dialog).toBeFocused();
     const clickPoint = (await copy.boundingBox())!;
     if (firstDecision === 'open') await page.keyboard.press('ArrowDown');
     if (firstDecision === 'cancel') {
@@ -82,13 +83,12 @@ for (const firstDecision of ['open', 'copy', 'cancel'] as const) {
       await app.evaluate(() => (globalThis as ResolveProbeGlobal).externalUrlResolveProbe.release!());
       await expect(url).toHaveText(nextUrl);
       await expect(copy).toHaveClass(/selected/);
-      expect(await initialFocus.evaluate(element => element === document.activeElement)).toBe(true);
+      await expect(dialog).toBeFocused();
       await page.keyboard.down('Space');
       await page.keyboard.down('Enter');
     } finally {
       await page.keyboard.up('Space');
       await page.keyboard.up('Enter');
-      await initialFocus.dispose();
     }
     await expect(url).toHaveText(nextUrl);
     expect(await submissions()).toHaveLength(1);

@@ -1,11 +1,11 @@
 import { useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
 
-export function useDialogFocus(initial: string) {
+export function useDialogFocus(initial: string, enabled = true) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const dialog = ref.current;
     const previous = document.activeElement;
-    if (!dialog) return;
+    if (!enabled || !dialog) return;
     (dialog.querySelector<HTMLElement>(initial) ?? dialog).focus();
     return () => {
       const active = document.activeElement;
@@ -13,7 +13,7 @@ export function useDialogFocus(initial: string) {
         previous.focus();
       }
     };
-  }, [initial]);
+  }, [initial, enabled]);
   return ref;
 }
 

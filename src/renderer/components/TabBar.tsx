@@ -246,31 +246,18 @@ export function TabBar() {
           const providerDescription = tab.type === 'agent'
             ? `Agent provider: ${isAgentProvider(provider) ? providerLabel(provider) : provider || 'Unknown'}`
             : undefined;
+          const providerIcon = tab.type === 'agent' && (
+            <span className="tab-agent-icon" title={providerDescription} aria-hidden="true">
+              <AgentProviderIcon provider={provider} />
+            </span>
+          );
 
           return (
             <div
               key={tab.id}
               ref={isActive ? activeTabRef : undefined}
               className={`tab ${color ? 'tab-colored' : ''} ${tab.type === 'agent' ? 'tab-agent' : ''} ${isActive ? 'active' : ''} ${isDragging ? 'dragging' : ''} ${isDragOver ? 'drag-over' : ''}`}
-              aria-description={providerDescription}
-              role="group"
-              aria-label={tab.label}
-              tabIndex={-1}
               style={color ? { '--tab-color': color } as React.CSSProperties : undefined}
-              onClick={() => { clearUnread(activeProjectIndex, i); setActiveTab(activeProjectIndex, i); }}
-              onKeyDown={event => {
-                if (event.target !== event.currentTarget || event.nativeEvent.isComposing) return;
-                if (isContextMenuKey(event)) {
-                  event.preventDefault();
-                  const trigger = event.currentTarget;
-                  const { left, bottom } = trigger.getBoundingClientRect();
-                  setAddMenu(null);
-                  setContextMenu({ index: i, x: left, y: bottom, trigger });
-                } else if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault();
-                  event.currentTarget.click();
-                }
-              }}
               onDoubleClick={() => handleDoubleClick(i)}
               onContextMenu={(e) => {
                 e.preventDefault();
@@ -283,33 +270,44 @@ export function TabBar() {
               onDrop={(e) => handleDrop(e, i)}
               onDragEnd={handleDragEnd}
             >
-              {tab.type === 'agent' && (
-                <span className="tab-agent-icon" title={providerDescription} aria-hidden="true">
-                  <AgentProviderIcon provider={provider} />
-                </span>
-              )}
               {isEditing ? (
-                <input
-                  ref={inputRef}
-                  className="tab-rename-input"
-                  value={editValue}
-                  onChange={(e) => setEditValue(e.target.value)}
-                  onBlur={commitRename}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') commitRename();
-                    if (e.key === 'Escape') setEditingIndex(null);
-                  }}
-                  onClick={(e) => e.stopPropagation()}
-                />
-              ) : (
                 <>
+                  {providerIcon}
+                  <input
+                    ref={inputRef}
+                    className="tab-rename-input"
+                    aria-label="Tab name"
+                    value={editValue}
+                    onChange={(e) => setEditValue(e.target.value)}
+                    onBlur={commitRename}
+                    onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing) return;
+                      if (e.key === 'Enter') commitRename();
+                      if (e.key === 'Escape') setEditingIndex(null);
+                    }}
+                  />
+                </>
+              ) : (
+                <button type="button" className="tab-activate" tabIndex={-1}
+                  aria-label={tab.label} aria-description={providerDescription} aria-current={isActive || undefined}
+                  onClick={() => { clearUnread(activeProjectIndex, i); setActiveTab(activeProjectIndex, i); }}
+                  onKeyDown={event => {
+                    if (!isContextMenuKey(event)) return;
+                    event.preventDefault();
+                    const trigger = event.currentTarget;
+                    const { left, bottom } = trigger.getBoundingClientRect();
+                    setAddMenu(null);
+                    setContextMenu({ index: i, x: left, y: bottom, trigger });
+                  }}>
+                  {providerIcon}
                   <span className="tab-label" title={tab.label}>{tab.label}</span>
                   {tab.muted && <span className="tab-muted" title="Notifications muted">&#x1F515;</span>}
                   {tab.hasUnread && <span className="tab-badge" />}
-                </>
+                </button>
               )}
               <button
                 className="tab-close"
+                aria-label={`Close ${tab.label}`}
                 tabIndex={-1}
                 onClick={(e) => handleCloseTab(i, e)}
               >

@@ -1,3 +1,4 @@
+import { workspaceControl } from '../../utils/workspace-controls';
 import { useCallback, useId, useLayoutEffect, useRef, type MouseEvent } from 'react';
 import { CONFIG_CONTROL as CC, isConfigControlPending } from '@shared/agent-config-control';
 import { emitAgent } from '../../events';
@@ -32,6 +33,8 @@ function QuotaStatusSegment({ segment }: { segment: StatusSegment }) {
     <span
       className="agent-status-seg"
       data-severity={severity}
+      {...(quotaDescription ? workspaceControl : {})}
+      tabIndex={quotaDescription ? -1 : undefined}
       aria-describedby={quotaDescription ? descriptionId : undefined}
     >
       <span>{text}</span>

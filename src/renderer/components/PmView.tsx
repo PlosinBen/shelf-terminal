@@ -1,3 +1,4 @@
+import { workspaceControl } from '../utils/workspace-controls';
 import { useState, useEffect, useReducer, useRef, useCallback, useMemo } from 'react';
 import { useStore, closeRightSidebar } from '../store';
 import { renderMarkdown } from '../utils/markdown';
@@ -113,9 +114,9 @@ export function PmView() {
           </div>
         )}
         {error && (
-          <div className="pm-error" onClick={() => dispatch({ type: 'dismiss_error' })}>
+          <button type="button" {...workspaceControl} tabIndex={-1} className="pm-error" aria-label={`Dismiss error: ${error}`} onClick={() => dispatch({ type: 'dismiss_error' })}>
             {error}
-          </div>
+          </button>
         )}
       </div>
     </RightPanel>

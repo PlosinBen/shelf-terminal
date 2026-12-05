@@ -1,3 +1,4 @@
+import { ResizeSeparator } from './ResizeSeparator';
 import {
   useCallback,
   useEffect,
@@ -87,7 +88,12 @@ export function RightPanel({
 
   return (
     <aside {...rest} ref={panelRef} className={rootClassName} style={{ width }}>
-      <div className="right-panel-resize-handle" onMouseDown={onDragStart} />
+      <ResizeSeparator className="right-panel-resize-handle" onMouseDown={onDragStart}
+        label={`Resize ${rest['aria-label']}`} width={width} min={RIGHT_PANEL_WIDTH.min} max={RIGHT_PANEL_WIDTH.max}
+        growToward="left" onResize={next => {
+          endDrag();
+          setWidth(next);
+        }} />
       <div className="right-panel-header">
         <div className="right-panel-header-content">{header}</div>
         <button type="button" className="right-panel-close notes-close" aria-label={closeLabel} title={closeLabel} onClick={onRequestClose}>×</button>
