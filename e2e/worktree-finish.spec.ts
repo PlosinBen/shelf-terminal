@@ -185,7 +185,7 @@ test.describe('finish worktree gate', () => {
     const popup = page.locator('.worktree-dialog');
     await expect(popup.getByLabel('Only merge')).toBeChecked();
     await expect(popup.getByLabel('Only merge')).toBeDisabled();
-    await popup.getByRole('button', { name: 'Finish' }).click();
+    await popup.getByRole('button', { name: 'Finish', exact: true }).click();
     await expect(page.locator('.project-notice-banner')).toContainText('Merged feature → main');
     expect(git(base, ['rev-parse', 'main'])).toBe(git(feature, ['rev-parse', 'HEAD']));
     await expect(page.evaluate(id => window.shelfApi.project.delete(id), SUB_ID)).rejects.toThrow(/Long-term worktree/);
@@ -467,7 +467,7 @@ test.describe('finish worktree gate', () => {
     await expect(gate.getByLabel('Only merge')).toBeDisabled();
     await expect(runtime.locator('.agent-msg-reply:visible')).toContainText('Only merge locked on');
     expect(git(base, ['rev-parse', 'main'])).toBe(targetBefore);
-    await gate.getByRole('button', { name: 'Finish' }).click();
+    await gate.getByRole('button', { name: 'Finish', exact: true }).click();
     await expect(page.locator('.project-notice-banner')).toContainText('Merged feature → main');
     expect(git(base, ['rev-parse', 'main'])).toBe(source);
     expect(git(feature, ['branch', '--show-current']).trim()).toBe('feature');

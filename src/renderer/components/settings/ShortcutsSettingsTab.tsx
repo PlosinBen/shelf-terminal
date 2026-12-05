@@ -2,6 +2,7 @@ import React from 'react';
 import { moveMenuFocus } from '../../utils/renderer-overlay';
 import { comboToLabel } from '../../hooks/useKeybindings';
 import {
+  FOCUS_WORKSPACE_CONTROLS_ACTION,
   TOGGLE_CONNECTED_FILTER_ACTION,
   type AppSettings,
   type KeybindingAction,
@@ -28,7 +29,7 @@ const ACTION_LABELS: Record<KeybindingAction, string> = {
   toggleMcp: 'MCP',
   toggleBackup: 'Backup',
   toggleAutopilot: 'Autopilot',
-  focusWorkspaceControls: 'Focus workspace controls',
+  [FOCUS_WORKSPACE_CONTROLS_ACTION]: 'Focus workspace controls',
   quickNote: 'Quick Note',
 };
 

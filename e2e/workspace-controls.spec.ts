@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect, stubLocalFonts, connectToProject } from './helpers';
+import { launchElectron } from './launch-electron';
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 const focusControls = `${modifier}+Shift+F6`;
@@ -14,6 +15,8 @@ test('workspace control shortcut reaches both separators and every toolbar toggl
   const sidebar = page.getByRole('separator', { name: 'Resize Projects' });
   await expect(sidebar).toBeFocused();
   await expect(sidebar).toHaveAttribute('aria-orientation', 'vertical');
+  await expect(sidebar).toHaveCSS('opacity', '1');
+  await expect(sidebar).toHaveCSS('outline-width', '2px');
   const before = Number(await sidebar.getAttribute('aria-valuenow'));
   await page.keyboard.press('ArrowRight');
   await expect(sidebar).toHaveAttribute('aria-valuenow', String(before + 16));
@@ -43,6 +46,8 @@ test('workspace control shortcut reaches both separators and every toolbar toggl
     await page.keyboard.press(focusControls);
   }
   await expect(pm).toBeFocused();
+  await expect(pm).toHaveCSS('opacity', '1');
+  await expect(pm).toHaveCSS('outline-width', '2px');
   await expect(pm).toHaveAttribute('aria-valuenow', '400');
   await page.keyboard.press('ArrowLeft');
   await expect(pm).toHaveAttribute('aria-valuenow', '416');
@@ -112,4 +117,25 @@ test('terminal keyboard can reach shell controls across the project renderer bou
   await expect(runtime.locator('.xterm-helper-textarea')).toBeFocused();
   await runtime.keyboard.press(focusControls);
   await expect(page.getByRole('separator', { name: 'Resize Projects' })).toBeFocused();
+});
+
+test('the default workspace-control shortcut preserves an existing custom binding', async ({ shelfApp: { app, userDataDir } }) => {
+  await app.close();
+  await fs.writeFile(path.join(userDataDir, 'settings.json'), JSON.stringify({
+    keybindings: { toggleDevTools: 'mod+shift+F6' },
+  }));
+  const restarted = await launchElectron({
+    args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
+    env: { ...process.env, SHELF_TEST_MODE: '1', NODE_ENV: 'test' },
+  });
+  try {
+    const page = await restarted.firstWindow();
+    const devTools = page.locator('.bottom-bar').getByRole('button', { name: 'Dev Tools', exact: true });
+    await expect(devTools).toHaveAttribute('title', /F6/);
+    await page.locator('.sidebar-header').click({ position: { x: 40, y: 5 } });
+    await page.keyboard.press(focusControls);
+    await expect(devTools).toHaveAttribute('aria-pressed', 'true');
+  } finally {
+    await restarted.close();
+  }
 });

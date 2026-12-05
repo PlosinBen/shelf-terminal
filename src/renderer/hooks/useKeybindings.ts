@@ -15,7 +15,7 @@ import {
   getUiSliceSnapshot,
 } from '../store';
 import { emit, Events } from '../events';
-import { TOGGLE_CONNECTED_FILTER_ACTION, type KeybindingAction } from '@shared/types';
+import { FOCUS_WORKSPACE_CONTROLS_ACTION, TOGGLE_CONNECTED_FILTER_ACTION, type KeybindingAction } from '@shared/types';
 import { hasRendererOverlay } from '../utils/renderer-overlay';
 import { WORKSPACE_CONTROL_SELECTOR } from '../utils/workspace-controls';
 import { formatCombo } from '../utils/format-keybinding';
@@ -83,7 +83,7 @@ export function useKeybindings() {
       const active = document.activeElement;
       const current = controls.findIndex(control => control === active);
       if (projectWindowId && current + 1 >= controls.length) {
-        window.shelfApi.projectWindow.shellAction('focusWorkspaceControls');
+        window.shelfApi.projectWindow.shellAction(FOCUS_WORKSPACE_CONTROLS_ACTION);
         return;
       }
       if (controls.length === 0) return;
@@ -117,7 +117,7 @@ export function useKeybindings() {
         case 'toggleMcp':        return () => toggleRightSidebar('mcp');
         case 'toggleBackup':     return () => toggleRightSidebar('backup');
         case 'toggleAutopilot':  return () => toggleRightSidebar('autopilot');
-        case 'focusWorkspaceControls': return hasRendererOverlay() ? null : focusWorkspaceControls;
+        case FOCUS_WORKSPACE_CONTROLS_ACTION: return hasRendererOverlay() ? null : focusWorkspaceControls;
         case 'quickNote':        return activeProject ? openQuickNote : null;
         case TOGGLE_CONNECTED_FILTER_ACTION: return toggleHideDisconnected;
         case 'newProject':     return () => emit(Events.OPEN_FOLDER_PICKER);
@@ -146,7 +146,7 @@ export function useKeybindings() {
       if (!raw) return;
       const remote = activeProjectId ? projectWindows.get(activeProjectId) : undefined;
       let fn: (() => void) | null;
-      if (projectWindowId && raw !== 'focusWorkspaceControls' && PROJECT_WINDOW_SHELL_ACTIONS.some(action => action === raw)) {
+      if (projectWindowId && raw !== FOCUS_WORKSPACE_CONTROLS_ACTION && PROJECT_WINDOW_SHELL_ACTIONS.some(action => action === raw)) {
         fn = () => window.shelfApi.projectWindow.shellAction(raw as ProjectWindowShellAction);
       } else if (remote && activeProjectId && (PROJECT_WINDOW_TAB_ACTIONS.some(action => action === raw) || /^switchTab_[1-9]$/.test(raw))) {
         fn = remote.detached ? null : () => window.shelfApi.projectWindow.tabAction(activeProjectId, raw as ProjectWindowTabAction);

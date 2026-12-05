@@ -1,4 +1,4 @@
-import { TOGGLE_CONNECTED_FILTER_ACTION, type AppSettings, type KeybindingConfig } from './types';
+import { FOCUS_WORKSPACE_CONTROLS_ACTION, TOGGLE_CONNECTED_FILTER_ACTION, type AppSettings, type KeybindingConfig } from './types';
 
 export const DEFAULT_KEYBINDINGS: KeybindingConfig = {
   toggleProjectList: 'mod+shift+b',
@@ -21,7 +21,7 @@ export const DEFAULT_KEYBINDINGS: KeybindingConfig = {
   toggleMcp: '',
   toggleBackup: '',
   toggleAutopilot: '',
-  focusWorkspaceControls: 'mod+shift+F6',
+  [FOCUS_WORKSPACE_CONTROLS_ACTION]: 'mod+shift+F6',
   quickNote: 'mod+n',
 };
 

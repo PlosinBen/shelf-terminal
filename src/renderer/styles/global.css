@@ -122,8 +122,7 @@ button {
 
 .sidebar-resize-handle:is(:hover, :focus-visible),
 .sidebar-resize-handle.resizing {
-  background: var(--accent);
-  opacity: 0.4;
+  background: color-mix(in srgb, var(--accent) 40%, transparent);
 }
 
 .sidebar-header {
@@ -2563,8 +2562,7 @@ button {
 }
 
 .right-panel-resize-handle:is(:hover, :focus-visible) {
-  background: var(--accent);
-  opacity: 0.3;
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 .right-panel-header {

@@ -179,7 +179,7 @@ GitHub Skill Import 預覽完成時，若 renderer 有開啟的覆蓋層，預�
 
 ## keybindings-shell#16 — 從快捷鍵進入工作區控制項 · [Decision]
 
-**Focus workspace controls** 預設為 macOS 的 ⌘⇧F6，其他平台為 Ctrl+Shift+F6。重複按下會依畫面順序聚焦可用的控制項，包括 Projects 和右側面板的調寬分隔線、底部工具列與 Agent 額度。Project renderer 走完本地控制項後，透過 Project Window 的 shell action 進入主視窗。分隔線沿拖曳方向調整，每次 16 px，Home／End 調至設定範圍端點。額度在有焦點時顯示與 hover 相同的說明。Escape 離開控制項，若同 renderer 的原焦點仍可用則交還焦點。一般 Tab 沿用工作區規則。
+**Focus workspace controls** 預設為 macOS 的 ⌘⇧F6，其他平台為 Ctrl+Shift+F6。若舊設定已將這組按鍵指派給既有動作，載入時保留原指派，將新增動作留為未綁定。重複按下會依畫面順序聚焦可用的控制項，包括 Projects 和右側面板的調寬分隔線、底部工具列與 Agent 額度。Project renderer 走完本地控制項後，透過 Project Window 的 shell action 進入主視窗。分隔線沿拖曳方向調整，每次 16 px，Home／End 調至設定範圍端點。額度在有焦點時顯示與 hover 相同的說明。Escape 離開控制項，若同 renderer 的原焦點仍可用則交還焦點。一般 Tab 沿用工作區規則。
 
 Skills、MCP、Backup、Autopilot 各有可設定的切換動作，預設未綁定。從 Settings 的關閉按鈕按向下鍵可進入分頁列。在 Shortcuts 分頁按 Enter 進入清單，以方向鍵選擇、Enter 開始錄製、Backspace 或 Delete 清除、Esc 取消錄製。錄製完成後可用平台修飾鍵加 Enter 儲存。
 

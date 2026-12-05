@@ -361,6 +361,7 @@ export interface PtyInitPhasePayload {
 
 // ── App settings (persisted) ──
 
+export const FOCUS_WORKSPACE_CONTROLS_ACTION = 'focusWorkspaceControls' as const;
 export const TOGGLE_CONNECTED_FILTER_ACTION = 'toggleConnectedFilter' as const;
 
 export type KeybindingAction =
@@ -383,7 +384,7 @@ export type KeybindingAction =
   | 'toggleMcp'
   | 'toggleBackup'
   | 'toggleAutopilot'
-  | 'focusWorkspaceControls'
+  | typeof FOCUS_WORKSPACE_CONTROLS_ACTION
   | 'quickNote'
   | typeof TOGGLE_CONNECTED_FILTER_ACTION;
 

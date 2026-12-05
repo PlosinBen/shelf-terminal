@@ -1,5 +1,5 @@
 import type { ProjectId } from './projects';
-import type { AgentProvider, ConnectionHealth, TabType } from './types';
+import { FOCUS_WORKSPACE_CONTROLS_ACTION, type AgentProvider, type ConnectionHealth, type TabType } from './types';
 
 export const E2E_BACKGROUND_WINDOWS_SWITCH = 'shelf-e2e-background-windows';
 
@@ -63,7 +63,7 @@ export type ProjectWindowCommand =
 
 export const PROJECT_WINDOW_SHELL_ACTIONS = [
   'toggleProjectList', 'openSettings', 'toggleDevTools', 'toggleNotes', 'togglePm',
-  'toggleSkills', 'toggleMcp', 'toggleBackup', 'toggleAutopilot', 'focusWorkspaceControls',
+  'toggleSkills', 'toggleMcp', 'toggleBackup', 'toggleAutopilot', FOCUS_WORKSPACE_CONTROLS_ACTION,
   'quickNote', 'toggleConnectedFilter', 'newProject', 'prevProject', 'nextProject', 'removeProject',
 ] as const;
 export type ProjectWindowShellAction = typeof PROJECT_WINDOW_SHELL_ACTIONS[number];

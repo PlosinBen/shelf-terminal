@@ -36,9 +36,10 @@ test('saved tab limits apply immediately to local document previews and the tab 
   await add.hover();
   await expect(page.getByRole('tooltip', { name: full })).toBeVisible();
   await page.mouse.move(0, 150);
-  await tabs.first().focus();
+  const tabTrigger = tabs.first().locator('.tab-activate');
+  await tabTrigger.focus();
   await page.keyboard.press('Tab');
-  await expect(tabs.first()).toBeFocused();
+  await expect(tabTrigger).toBeFocused();
   await add.focus();
   await page.keyboard.press('Tab');
   await expect(add).toBeFocused();
