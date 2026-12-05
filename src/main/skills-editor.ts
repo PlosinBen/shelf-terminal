@@ -1,7 +1,8 @@
 import fs from 'fs';
 import path from 'path';
 import { log } from '@shared/logger';
-import { SKILL_EDITOR_MAIN_FILE, type SkillEditorSaveRequest, type SkillEditorSaveResult, type SkillEditorState } from '@shared/skill-editor';
+import { SKILL_MAIN_FILE } from '@shared/skill-files';
+import { type SkillEditorSaveRequest, type SkillEditorSaveResult, type SkillEditorState } from '@shared/skill-editor';
 import { validateSkillCommandDraft, validateSkillCommandCatalog, type SkillCommandResult, type SkillCommandDraft } from '@shared/skill-commands';
 import { createSkillCommandStore, readSkillCommandFile, readSkillCommandCatalog } from './skill-commands';
 import { withSkillsMutation } from './skills-mutation';
@@ -15,7 +16,7 @@ function assertDirectory(name: string): string {
   const directory = skillDirPath(name);
   const stat = fs.lstatSync(directory);
   if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('Skill must be a regular directory');
-  const source = fs.lstatSync(path.join(directory, SKILL_EDITOR_MAIN_FILE));
+  const source = fs.lstatSync(path.join(directory, SKILL_MAIN_FILE));
   if (!source.isFile() || source.isSymbolicLink()) throw new Error('Skill needs a regular SKILL.md');
   return directory;
 }
@@ -29,7 +30,7 @@ function regularText(file: string): string {
   return fs.readFileSync(file, 'utf8');
 }
 function activePath(name: string, activeFile: string): string {
-  const file = activeFile === SKILL_EDITOR_MAIN_FILE ? path.join(skillDirPath(name), activeFile) : resolveAuxPath(name, activeFile);
+  const file = activeFile === SKILL_MAIN_FILE ? path.join(skillDirPath(name), activeFile) : resolveAuxPath(name, activeFile);
   if (!file) throw new Error('Invalid or reserved editor file');
   // Reject symlink ancestors as well as the leaf before reading/writing.
   let current = path.dirname(file);
@@ -52,7 +53,7 @@ export function createSkillEditorService(reservedAliases: ReadonlySet<string>) {
           const directory = assertDirectory(name);
           const command = readSkillCommandFile(directory);
           if (!command.ok) log.error('skills', `editor command read failed skill=${name}: ${command.error}`);
-          return { ok: true, value: { content: regularText(path.join(directory, SKILL_EDITOR_MAIN_FILE)), command } };
+          return { ok: true, value: { content: regularText(path.join(directory, SKILL_MAIN_FILE)), command } };
         } catch (error) {
           log.error('skills', `editor read failed skill=${name}: ${(error as Error).message}`);
           return { ok: false, error: (error as Error).message };
@@ -69,7 +70,7 @@ export function createSkillEditorService(reservedAliases: ReadonlySet<string>) {
           const file = activePath(request.name, request.activeFile);
           const previousContent = regularText(file);
           let nextName = request.name;
-          if (request.activeFile === SKILL_EDITOR_MAIN_FILE) {
+          if (request.activeFile === SKILL_MAIN_FILE) {
             const yamlError = validateFrontmatterYaml(request.content);
             if (yamlError) throw new Error(yamlError);
             nextName = parseSkillMeta(request.content).name?.trim() ?? '';
@@ -101,7 +102,7 @@ export function createSkillEditorService(reservedAliases: ReadonlySet<string>) {
             result.contentChanged = true; // Conservatively refresh consumers if readback becomes uncertain.
             let contentError: string | undefined;
             try {
-              const saved = request.activeFile === SKILL_EDITOR_MAIN_FILE
+              const saved = request.activeFile === SKILL_MAIN_FILE
                 ? await skillEditorMutations.update(request.name, request.content)
                 : await skillEditorMutations.writeFile(request.name, request.activeFile, request.content);
               if (!saved.ok) contentError = saved.error ?? 'Content save failed';

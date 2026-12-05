@@ -34,6 +34,16 @@ export type AgentInputRequest =
   | { inputMessage: AgentInputMessage; commandSelection?: SkillCommandSelection; configEdit?: never }
   | { configEdit: { key: ConfigEditKey; value: string }; inputMessage?: never; commandSelection?: never };
 
+export type AgentInputEnvelope = AgentInputRequest & { tabId: string };
+
+const MESSAGE_FIELDS: readonly string[] =
+  ['msgId', 'source', 'content', 'attachments', 'replyRequirement'] satisfies readonly (keyof AgentInputMessage)[];
+const SOURCE_KIND_FIELD = 'kind' satisfies keyof AgentInputSource;
+const AGENT_SOURCE_FIELDS: readonly string[] =
+  [SOURCE_KIND_FIELD, 'agentViewId', 'displayName'] satisfies readonly (keyof Extract<AgentInputSource, { kind: typeof AGENT_INPUT_SOURCE.AGENT }>)[];
+const INPUT_ENVELOPE_FIELDS: readonly string[] =
+  ['tabId', 'inputMessage', 'configEdit', 'commandSelection'] satisfies readonly (keyof AgentInputEnvelope)[];
+
 type Result<T> = { ok: true; message: T } | { ok: false; error: string };
 type MessageData = Omit<AgentInputMessage, 'msgId'>;
 type MessageDraft = Omit<MessageData, 'attachments' | 'replyRequirement'> & Partial<Pick<MessageData, 'attachments' | 'replyRequirement'>>;
@@ -47,18 +57,18 @@ function nonEmpty(value: unknown): value is string {
 
 function validateData(value: unknown): Result<MessageData> {
   if (!record(value)) return { ok: false, error: 'Message must be an object' };
-  if (Object.keys(value).some(key => !['msgId', 'source', 'content', 'attachments', 'replyRequirement'].includes(key))) return { ok: false, error: 'Unexpected message fields' };
+  if (Object.keys(value).some(key => !MESSAGE_FIELDS.includes(key))) return { ok: false, error: 'Unexpected message fields' };
   if (typeof value.content !== 'string') return { ok: false, error: 'Message content must be a string' };
   if (!record(value.source)) return { ok: false, error: 'Message source is required' };
   let source: AgentInputSource;
   switch (value.source.kind) {
     case AGENT_INPUT_SOURCE.AGENT_VIEW:
     case AGENT_INPUT_SOURCE.TELEGRAM:
-      if (Object.keys(value.source).some(key => key !== 'kind')) return { ok: false, error: 'Unexpected source identity fields' };
+      if (Object.keys(value.source).some(key => key !== SOURCE_KIND_FIELD)) return { ok: false, error: 'Unexpected source identity fields' };
       source = { kind: value.source.kind };
       break;
     case AGENT_INPUT_SOURCE.AGENT:
-      if (Object.keys(value.source).some(key => !['kind', 'agentViewId', 'displayName'].includes(key))) return { ok: false, error: 'Unexpected Agent source fields' };
+      if (Object.keys(value.source).some(key => !AGENT_SOURCE_FIELDS.includes(key))) return { ok: false, error: 'Unexpected Agent source fields' };
       if (!nonEmpty(value.source.agentViewId) || !nonEmpty(value.source.displayName)) return { ok: false, error: 'Agent source identity is required' };
       source = { kind: value.source.kind, agentViewId: value.source.agentViewId, displayName: value.source.displayName };
       break;
@@ -102,7 +112,7 @@ export function validateAgentInputMessage(value: unknown): Result<AgentInputMess
 
 export function validateAgentInputRequest(value: unknown, expectedSource?: AgentInputSource['kind']): Result<AgentInputRequest> {
   if (!record(value)) return { ok: false, error: 'Input request must be an object' };
-  if (expectedSource !== undefined && Object.keys(value).some(key => !['tabId', 'inputMessage', 'configEdit', 'commandSelection'].includes(key))) return { ok: false, error: 'Unexpected input envelope fields' };
+  if (expectedSource !== undefined && Object.keys(value).some(key => !INPUT_ENVELOPE_FIELDS.includes(key))) return { ok: false, error: 'Unexpected input envelope fields' };
   if (value.configEdit !== undefined) {
     const edit = value.configEdit;
     if (value.inputMessage !== undefined || value.commandSelection !== undefined || !record(edit)

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { SKILL_EDITOR_MAIN_FILE } from '@shared/skill-editor';
+import { SKILL_MAIN_FILE } from '@shared/skill-files';
 import type { GitHubSkillPreview } from '@shared/skill-github-import';
 import {
   assertSkillImportAvailable, assertSkillImportPath, importSkillFiles,
@@ -95,7 +95,7 @@ function readManifest(entries: TreeEntry[]) {
     const key = entry.path.normalize('NFD').toLowerCase();
     if (seen.has(key)) throw new Error(`Conflicting skill paths: ${entry.path}`);
     seen.add(key);
-    if (entry.type === 'tree' && entry.mode === '040000' && entry.path !== SKILL_EDITOR_MAIN_FILE) {
+    if (entry.type === 'tree' && entry.mode === '040000' && entry.path !== SKILL_MAIN_FILE) {
       directories.push(entry.path);
       continue;
     }
@@ -107,7 +107,7 @@ function readManifest(entries: TreeEntry[]) {
     if (bytes > MAX_BYTES) throw new Error('The skill directory exceeds 20 MiB.');
     files.set(entry.path, { sha: entry.sha, size: entry.size, executable: entry.mode === '100755' });
   }
-  if (!files.has(SKILL_EDITOR_MAIN_FILE)) throw new Error('The directory must contain a top-level SKILL.md.');
+  if (!files.has(SKILL_MAIN_FILE)) throw new Error('The directory must contain a top-level SKILL.md.');
   return { files, directories };
 }
 
@@ -137,7 +137,7 @@ async function preparePreview(input: unknown) {
     if (contents.length !== size || digest !== sha) throw new Error(`GitHub file did not match the previewed commit: ${file}`);
     return { contents, executable };
   }
-  const instructions = await download(SKILL_EDITOR_MAIN_FILE, signal);
+  const instructions = await download(SKILL_MAIN_FILE, signal);
   const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(instructions.contents);
   const yamlError = validateFrontmatterYaml(text);
   if (yamlError) throw new Error(yamlError);
@@ -152,9 +152,9 @@ async function preparePreview(input: unknown) {
     async install() {
       assertSkillImportAvailable(name);
       const downloadSignal = AbortSignal.timeout(60_000);
-      const contents = new Map([[SKILL_EDITOR_MAIN_FILE, instructions]]);
+      const contents = new Map([[SKILL_MAIN_FILE, instructions]]);
       for (const file of preview.files) {
-        if (file !== SKILL_EDITOR_MAIN_FILE) contents.set(file, await download(file, downloadSignal));
+        if (file !== SKILL_MAIN_FILE) contents.set(file, await download(file, downloadSignal));
       }
       await importSkillFiles(name, contents, directories);
       return name;

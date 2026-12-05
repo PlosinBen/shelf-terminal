@@ -1,3 +1,4 @@
+import { SKILL_MAIN_FILE, SKILL_LOCK_MARKER, SKILL_DISABLED_MARKER, SKILL_CONTROL_MARKERS } from '@shared/skill-files';
 import path from 'path';
 import fs from 'fs';
 import { app } from 'electron';
@@ -5,7 +6,6 @@ import { load as parseYaml, YAMLException } from 'js-yaml';
 import { log } from '@shared/logger';
 import { isSkillCommandControlPath, SKILL_PLUGIN } from '@shared/skill-commands';
 import { withSkillsMutation, invalidateSkillInvocations, type SkillMutationGuard } from './skills-mutation';
-import { SKILL_EDITOR_MAIN_FILE } from '@shared/skill-editor';
 
 /**
  * App-level Agent Skills store (see agent feature `skills-workflows`).
@@ -63,7 +63,7 @@ function skillDir(name: string): string {
   return path.join(collectionDir(), name);
 }
 function skillFile(name: string): string {
-  return path.join(skillDir(name), 'SKILL.md');
+  return path.join(skillDir(name), SKILL_MAIN_FILE);
 }
 
 /** Absolute path to the skills collection dir (`<userData>/skills/skills`).
@@ -79,13 +79,13 @@ export function skillDirPath(name: string): string {
 /** Lock marker: a `.locked` file inside the skill folder. In-folder so a rename
  *  carries it for free; a stray dotfile is ignored by the skill loaders. */
 function lockMarkerPath(name: string): string {
-  return path.join(skillDir(name), '.locked');
+  return path.join(skillDir(name), SKILL_LOCK_MARKER);
 }
 /** Disabled marker: a `.disabled` file inside the skill folder. Same in-folder
  *  rationale as `.locked` (rename carries it, loaders ignore a stray dotfile).
  *  Independent axis from lock; presence = disabled, absence = enabled (default). */
 function disabledMarkerPath(name: string): string {
-  return path.join(skillDir(name), '.disabled');
+  return path.join(skillDir(name), SKILL_DISABLED_MARKER);
 }
 function manifestPath(): string {
   return path.join(skillsRoot(), SKILL_PLUGIN.DIRECTORY, SKILL_PLUGIN.MANIFEST);
@@ -97,7 +97,7 @@ function manifestPath(): string {
  *  UI-only mount toggle). Reserving them in the path guard is what makes "an
  *  agent can never orphan a skill's SKILL.md" true. */
 // skills#12: command metadata/staging paths are reserved by the shared path guard too.
-const RESERVED_AUX_FILES = new Set(['SKILL.md', '.locked', '.disabled']);
+const RESERVED_AUX_FILES = new Set<string>([SKILL_MAIN_FILE, ...SKILL_CONTROL_MARKERS]);
 
 /** Ensure the plugin scaffold exists so the tree is projection-ready. Idempotent. */
 function ensureScaffold(): void {
@@ -416,15 +416,17 @@ export function createSkill(): Promise<SkillMeta> {
   return withSkillsMutation(() => createSkillUnlocked());
 }
 
+const excludedImportPathParts = new Set<string>(['.git', ...SKILL_CONTROL_MARKERS]);
+
 export function assertSkillImportPath(relative: string): void {
   const parts = relative.split('/');
   const root = parts[0].toLowerCase();
-  const reserved = relative !== SKILL_EDITOR_MAIN_FILE && root === SKILL_EDITOR_MAIN_FILE.toLowerCase();
+  const reserved = relative !== SKILL_MAIN_FILE && root === SKILL_MAIN_FILE.toLowerCase();
   if (reserved || isSkillCommandControlPath(relative) || relative.startsWith('..') || parts.some(part =>
     !part || part === '.' || part === '..' || part !== part.trim() || part.endsWith('.')
     || /[\\:*?"<>|\x00-\x1f]/.test(part)
     || /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(part)
-    || ['.git', '.locked', '.disabled'].includes(part.toLowerCase()),
+    || excludedImportPathParts.has(part.toLowerCase()),
   )) throw new Error(`Invalid or reserved skill path: ${relative}`);
 }
 
@@ -443,7 +445,7 @@ export function importSkillFiles(
 ): Promise<void> {
   return withSkillsMutation(async () => {
     assertSkillImportAvailable(name);
-    if (!files.has(SKILL_EDITOR_MAIN_FILE)) throw new Error('Missing SKILL.md.');
+    if (!files.has(SKILL_MAIN_FILE)) throw new Error('Missing SKILL.md.');
     ensureScaffold();
     // Keep incomplete content outside the plugin tree observed by projection.
     const staging = await fs.promises.mkdtemp(path.join(path.dirname(skillsRoot()), '.skill-import-'));

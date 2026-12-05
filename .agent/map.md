@@ -339,6 +339,7 @@ title: shelf-terminal — Intent → File Index
 | 通用型別 | `types.ts` | Connection / AppSettings / PM types 與非 project-domain shared payloads |
 | File Diff body | `agent-diff.ts` | Legacy 字串／多 hunk 契約與跨 main、renderer 共用的完整 body 驗證 |
 | 共通 Agent 輸入 | `agent-input.ts` | Message／source／replyRequirement、factory 與跨 process 純驗證 |
+| Skill 檔名與控制標記 | `skill-files.ts` | Skill 主檔名、鎖定與停用標記 |
 | Agent 提交結果契約 | `agent-submission.ts` | 可序列化 success／typed error 與 queue projection 常數 |
 | Agent queue 取消契約 | `agent-queue-cancel.ts` | 取消 RPC 的 wire 常數、timeout 與權威結果型別 |
 | Canonical project contract | `projects.ts` | `Project` / `ProjectCreateInput` / `ProjectDeleteResult` / readonly helper |

@@ -1,3 +1,4 @@
+import { SKILL_MAIN_FILE, SKILL_LOCK_MARKER, SKILL_DISABLED_MARKER } from './skill-files';
 import fs from 'fs';
 import path from 'path';
 import { createHash } from 'crypto';
@@ -13,7 +14,7 @@ export function skillPayloadDigest(directory: string): string {
     const names = fs.readdirSync(dir).sort();
     for (const name of names) {
       const relative = prefix ? `${prefix}/${name}` : name;
-      if (!prefix && (name === '.locked' || name === '.disabled' || isSkillCommandControlPath(name))) continue;
+      if (!prefix && (name === SKILL_LOCK_MARKER || name === SKILL_DISABLED_MARKER || isSkillCommandControlPath(name))) continue;
       const file = path.join(dir, name);
       const before = fs.lstatSync(file);
       if (before.isSymbolicLink()) throw new Error(`Skill payload contains symlink: ${relative}`);
@@ -22,7 +23,7 @@ export function skillPayloadDigest(directory: string): string {
       const bytes = fs.readFileSync(file);
       const after = fs.lstatSync(file);
       if (before.ino !== after.ino || before.size !== after.size || before.mtimeMs !== after.mtimeMs || !after.isFile()) throw new Error(`Skill payload changed while reading: ${relative}`);
-      if (relative === 'SKILL.md') hasInstructions = true;
+      if (relative === SKILL_MAIN_FILE) hasInstructions = true;
       hash.update(`${Buffer.byteLength(relative)}:`).update(relative).update(`:${bytes.length}:`).update(bytes);
     }
     if (JSON.stringify(fs.readdirSync(dir).sort()) !== JSON.stringify(names)) throw new Error(`Skill payload directory changed while reading: ${prefix}`);

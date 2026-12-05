@@ -14,7 +14,8 @@ import {
   type AgentProvider,
 } from './agent-providers';
 export type { AgentProvider };
-export type TabType = 'terminal' | 'agent' | 'web';
+export const TAB_TYPES = ['terminal', 'agent', 'web'] as const;
+export type TabType = typeof TAB_TYPES[number];
 
 export type AuthMethod =
   | { kind: 'api-key'; envVar: string; setupUrl?: string; placeholder?: string }

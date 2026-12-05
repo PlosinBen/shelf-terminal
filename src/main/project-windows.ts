@@ -2,6 +2,7 @@ import { app, BaseWindow, WebContentsView, dialog, ipcMain, type WebContents, ty
 import { IPC } from '@shared/ipc-channels';
 import { isAgentProvider } from '@shared/agent-providers';
 import { DEFAULT_MAX_PROJECT_WINDOWS } from '@shared/defaults';
+import { TAB_TYPES } from '@shared/types';
 import {
   E2E_BACKGROUND_WINDOWS_SWITCH,
   PROJECT_WINDOW_COMMAND,
@@ -342,7 +343,7 @@ export function registerProjectWindowHandlers(config: ProjectWindowConfig) {
   });
   ipcMain.handle(IPC.PROJECT_WINDOW_OPEN_TAB, async (event, projectId: string, tab: ProjectWindowTabRequest) => {
     requireShell(event);
-    if (!tab || !['terminal', 'agent', 'web'].includes(tab.kind)) throw new Error('Invalid project tab');
+    if (!tab || !TAB_TYPES.some(kind => kind === tab.kind)) throw new Error('Invalid project tab');
     if (tab.kind === 'agent' && !isAgentProvider(tab.provider)) throw new Error('Invalid Agent provider');
     if (tab.kind === 'web' && [tab.url, tab.name, tab.partition].some(value => value !== undefined && typeof value !== 'string')) {
       throw new Error('Invalid Web tab');

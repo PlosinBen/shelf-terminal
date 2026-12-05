@@ -4,7 +4,7 @@ import { renderMarkdown } from '../utils/markdown';
 import { hasRendererOverlay } from '../utils/renderer-overlay';
 import { LockIcon, UnlockIcon, PowerIcon } from './icons';
 import { RightPanel } from './RightPanel';
-import { SKILL_EDITOR_MAIN_FILE } from '@shared/skill-editor';
+import { SKILL_MAIN_FILE as SKILL_MD } from '@shared/skill-files';
 import { LINK_OPEN } from '@shared/link-open-intent';
 import type { GitHubSkillPreview } from '@shared/skill-github-import';
 
@@ -226,7 +226,6 @@ interface SkillEditorHandle {
   flush: () => Promise<boolean>;
 }
 
-const SKILL_MD = SKILL_EDITOR_MAIN_FILE;
 const isMarkdownFile = (file: string) => file === SKILL_MD || file.toLowerCase().endsWith('.md');
 
 const SkillEditor = forwardRef<SkillEditorHandle, {

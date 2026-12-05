@@ -1,3 +1,4 @@
+import { SKILL_LOCK_MARKER, SKILL_DISABLED_MARKER } from '@shared/skill-files';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
@@ -28,15 +29,13 @@ export function skillsSourceRoot(): string {
 // So it must NOT travel into the consumption tree — excluding it keeps the
 // projected/synced bytes (and the tree hash) invariant under lock/unlock, so a
 // pure lock toggle never perturbs the hash or triggers a re-sync.
-const LOCK_MARKER = '.locked';
-
+//
 // The per-skill `.disabled` marker is ALSO a main-only control file, but its
 // meaning is the OPPOSITE of `.locked`: a disabled skill's WHOLE folder is
 // dropped from the projected/synced tree (so no live agent sees it and its
 // description leaves context). So unlike `.locked` (engineered hash-invariant),
 // disabling MUST change the file list + tree hash → the `.synced` gate re-syncs
 // and onSkillsChanged() hot-reloads live sessions. See feature note.
-const DISABLED_MARKER = '.disabled';
 
 /** Absolute paths of DISABLED skill folders under `root` (each contains a
  *  `.disabled` marker). Computed by an inline marker check on `root/skills/*` so
@@ -51,7 +50,7 @@ function disabledSkillDirs(root: string): Set<string> {
     return out;
   }
   for (const e of entries) {
-    if (e.isDirectory() && fs.existsSync(path.join(collection, e.name, DISABLED_MARKER))) {
+    if (e.isDirectory() && fs.existsSync(path.join(collection, e.name, SKILL_DISABLED_MARKER))) {
       out.add(path.join(collection, e.name));
     }
   }
@@ -77,7 +76,7 @@ export function listSkillFilesRel(root: string): string[] {
       const childRel = rel ? `${rel}/${e.name}` : e.name;
       if (isSkillCommandProjectionPath(childRel)) continue;
       if (e.isDirectory()) walk(path.join(dir, e.name), childRel);
-      else if (e.isFile() && e.name !== LOCK_MARKER && e.name !== DISABLED_MARKER) out.push(childRel);
+      else if (e.isFile() && e.name !== SKILL_LOCK_MARKER && e.name !== SKILL_DISABLED_MARKER) out.push(childRel);
     }
   };
   walk(root, '');
@@ -127,7 +126,7 @@ export function projectSkillsLocal(appId: string): void {
       filter: (s) => {
         const base = path.basename(s);
         if (isSkillCommandProjectionPath(path.relative(src, s).split(path.sep).join('/'))) return false;
-        if (base === LOCK_MARKER || base === DISABLED_MARKER) return false;
+        if (base === SKILL_LOCK_MARKER || base === SKILL_DISABLED_MARKER) return false;
         if (disabledDirs.has(s)) return false;
         return true;
       },

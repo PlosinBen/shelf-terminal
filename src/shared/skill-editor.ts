@@ -1,6 +1,6 @@
 import type { SkillCommandDraft, SkillCommandRegistration, SkillCommandResult } from './skill-commands';
 
-export const SKILL_EDITOR_MAIN_FILE = 'SKILL.md';
+export { SKILL_MAIN_FILE as SKILL_EDITOR_MAIN_FILE } from './skill-files';
 export interface SkillEditorSaveRequest {
   name: string;
   activeFile: string;

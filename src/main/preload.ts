@@ -467,7 +467,7 @@ contextBridge.exposeInMainWorld('shelfApi', {
     init: (tabId: string, cwd: string, connection: unknown, provider: string, sessionId?: string, opts?: Record<string, unknown>) =>
       ipcRenderer.invoke(IPC.AGENT_INIT, { tabId, cwd, connection, provider, sessionId, ...opts }),
     send: (tabId: string, input: import('../shared/agent-input').AgentInputRequest) =>
-      ipcRenderer.invoke(IPC.AGENT_SEND, { tabId, ...input }),
+      ipcRenderer.invoke(IPC.AGENT_SEND, { tabId, ...input } satisfies import('../shared/agent-input').AgentInputEnvelope),
     stop: (tabId: string, showFeedback?: boolean) =>
       ipcRenderer.invoke(IPC.AGENT_STOP, { tabId, showFeedback }),
     cancelQueued: (tabId: string, clientMsgId: string) =>

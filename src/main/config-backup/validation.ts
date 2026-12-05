@@ -1,7 +1,7 @@
+import { SKILL_MAIN_FILE, SKILL_CONTROL_MARKERS } from '@shared/skill-files';
 import fs from 'fs';
 import path from 'path';
 import { TextDecoder } from 'util';
-import { SKILL_CONTROL_MARKERS } from '@shared/config-backup';
 import { isSkillCommandTemporaryPath } from '@shared/skill-commands';
 import { readSkillCommandFile } from '../skill-commands';
 import {
@@ -82,11 +82,11 @@ export function validateSkillPayload(name: string, directory: string): SkillPayl
 
   const walkError = walk(root, '');
   if (walkError) return invalid(walkError);
-  if (!payloadFiles.includes('SKILL.md')) return invalid('SKILL.md is required');
+  if (!payloadFiles.includes(SKILL_MAIN_FILE)) return invalid('SKILL.md is required');
 
   let skillMarkdown: string;
   try {
-    skillMarkdown = UTF8_DECODER.decode(fs.readFileSync(path.join(root, 'SKILL.md')));
+    skillMarkdown = UTF8_DECODER.decode(fs.readFileSync(path.join(root, SKILL_MAIN_FILE)));
   } catch (error) {
     return invalid(`SKILL.md must be valid UTF-8: ${error instanceof Error ? error.message : String(error)}`);
   }

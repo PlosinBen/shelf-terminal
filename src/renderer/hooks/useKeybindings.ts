@@ -24,6 +24,10 @@ import {
 
 export const isMac = navigator.platform.toUpperCase().includes('MAC');
 
+function isModifierKey(key: string): boolean {
+  return ['Meta', 'Control', 'Shift', 'Alt'].includes(key);
+}
+
 function eventToCombo(e: KeyboardEvent): string {
   const parts: string[] = [];
   if (isMac ? e.metaKey : e.ctrlKey) parts.push('mod');
@@ -31,7 +35,7 @@ function eventToCombo(e: KeyboardEvent): string {
   if (e.altKey) parts.push('alt');
 
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-  if (!['Meta', 'Control', 'Shift', 'Alt'].includes(e.key)) {
+  if (!isModifierKey(e.key)) {
     parts.push(key);
   }
   return parts.join('+');
@@ -137,6 +141,6 @@ export function comboToLabel(combo: string): string {
 // Utility: record a key combo from a KeyboardEvent (for the settings UI)
 export function recordCombo(e: KeyboardEvent): string | null {
   // Ignore bare modifier presses
-  if (['Meta', 'Control', 'Shift', 'Alt'].includes(e.key)) return null;
+  if (isModifierKey(e.key)) return null;
   return eventToCombo(e);
 }

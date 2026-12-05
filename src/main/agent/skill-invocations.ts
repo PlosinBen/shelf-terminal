@@ -1,3 +1,4 @@
+import { SKILL_DISABLED_MARKER } from '@shared/skill-files';
 import fs from 'fs';
 import path from 'path';
 import { createHash, randomUUID } from 'crypto';
@@ -74,7 +75,7 @@ export function createSkillInvocationRegistry<Owner extends object>(collectionDi
           const automatic = receipt.invocation.alias === receipt.invocation.skillName
             && receipt.invocation.registrationId === automaticSkillCommandId(receipt.invocation.skillName, directory);
           if (!registration.ok || (!automatic && registration.value?.registrationId !== receipt.invocation.registrationId)) throw new SkillCommandFailure(E.CHANGED, 'Skill registration was removed or replaced');
-          try { fs.lstatSync(path.join(directory, '.disabled')); throw new SkillCommandFailure(E.DISABLED, 'Skill is disabled'); }
+          try { fs.lstatSync(path.join(directory, SKILL_DISABLED_MARKER)); throw new SkillCommandFailure(E.DISABLED, 'Skill is disabled'); }
           catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
           if (receipt.revision !== skillInvocationRevision(receipt.invocation.skillName) || receipt.directoryIdentity !== identity(directory)
             || skillPayloadDigest(directory) !== receipt.invocation.payloadDigest) throw new SkillCommandFailure(E.CHANGED, 'Skill content or identity changed while queued');

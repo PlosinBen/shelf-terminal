@@ -27,14 +27,19 @@ export interface SkillValidationRequest {
   msgId: string;
   invocation: SkillInvocation;
 }
+const COMMAND_SELECTION_FIELDS: readonly string[] =
+  ['registrationId', 'catalogRevision'] satisfies readonly (keyof SkillCommandSelection)[];
+const SKILL_INVOCATION_FIELDS: readonly string[] =
+  ['kind', 'bindingId', 'skillName', 'registrationId', 'alias', 'args', 'payloadDigest'] satisfies readonly (keyof SkillInvocation)[];
+
 function record(v: unknown): v is Record<string, unknown> { return !!v && typeof v === 'object' && !Array.isArray(v); }
 const uuid = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(v);
 const digest = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v);
 export function validSkillCommandSelection(v: unknown): v is SkillCommandSelection {
-  return record(v) && Object.keys(v).every(k => ['registrationId', 'catalogRevision'].includes(k)) && uuid(v.registrationId) && digest(v.catalogRevision);
+  return record(v) && Object.keys(v).every(k => COMMAND_SELECTION_FIELDS.includes(k)) && uuid(v.registrationId) && digest(v.catalogRevision);
 }
 export function validSkillInvocation(v: unknown): v is SkillInvocation {
-  return record(v) && Object.keys(v).every(k => ['kind', 'bindingId', 'skillName', 'registrationId', 'alias', 'args', 'payloadDigest'].includes(k))
+  return record(v) && Object.keys(v).every(k => SKILL_INVOCATION_FIELDS.includes(k))
     && v.kind === SKILL_INVOCATION.KIND && uuid(v.bindingId) && uuid(v.registrationId) && digest(v.payloadDigest)
     && typeof v.skillName === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v.skillName)
     && typeof v.alias === 'string' && (v.alias.length <= 64 || v.alias === v.skillName) && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v.alias)

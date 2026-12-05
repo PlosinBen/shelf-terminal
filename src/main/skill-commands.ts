@@ -1,3 +1,4 @@
+import { SKILL_MAIN_FILE, SKILL_DISABLED_MARKER } from '@shared/skill-files';
 import fs from 'fs';
 import path from 'path';
 import { createHash, randomUUID } from 'crypto';
@@ -46,7 +47,7 @@ function assertSkillDirectory(directory: string, name: string): void {
   if (!isValidSkillName(name)) throw new Error(`Invalid skill name: ${name}`);
   const dirStat = fs.lstatSync(directory);
   if (!dirStat.isDirectory() || dirStat.isSymbolicLink()) throw new Error(`Skill ${name} must be a regular directory`);
-  const skillStat = fs.lstatSync(path.join(directory, 'SKILL.md'));
+  const skillStat = fs.lstatSync(path.join(directory, SKILL_MAIN_FILE));
   if (!skillStat.isFile() || skillStat.isSymbolicLink()) throw new Error(`Skill ${name} needs a regular SKILL.md`);
 }
 
@@ -73,14 +74,14 @@ export function readSkillCommandCatalog(
     }
     for (const [name, directory] of replacements) directories.set(name, directory);
     for (const [name, directory] of [...directories].sort(([a], [b]) => a.localeCompare(b))) {
-      if (!pathPresent(path.join(directory, 'SKILL.md')) && !pathPresent(path.join(directory, SKILL_COMMAND_FILE))) continue;
+      if (!pathPresent(path.join(directory, SKILL_MAIN_FILE)) && !pathPresent(path.join(directory, SKILL_COMMAND_FILE))) continue;
       assertSkillDirectory(directory, name);
       const checked = readSkillCommandFile(directory);
       if (!checked.ok) throw new Error(`skill=${name} path=${directory}: ${checked.error}`);
-      const disabled = pathPresent(path.join(directory, '.disabled'));
+      const disabled = pathPresent(path.join(directory, SKILL_DISABLED_MARKER));
       if (checked.value) entries.push({ skillName: name, command: checked.value, disabled });
       if (includeSkillNames) {
-        const description = parseSkillMeta(fs.readFileSync(path.join(directory, 'SKILL.md'), 'utf8')).description;
+        const description = parseSkillMeta(fs.readFileSync(path.join(directory, SKILL_MAIN_FILE), 'utf8')).description;
         automatic.push({ skillName: name, disabled, command: {
           version: SKILL_COMMAND_VERSION, registrationId: automaticSkillCommandId(name, directory), alias: name,
           description: description?.trim() || `Run ${name}`,

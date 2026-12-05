@@ -66,8 +66,7 @@ export const REPO_MCP_FILE = 'mcp-servers.json';
 /** Per-branch manifest so the Import picker can show a human machine label. */
 export const REPO_MACHINE_MANIFEST = 'machine.json';
 
-/** Shelf-local Skill controls are not portable Skill payload. */
-export const SKILL_CONTROL_MARKERS = ['.locked', '.disabled'] as const;
+export { SKILL_CONTROL_MARKERS } from './skill-files';
 
 /** Written at the root of each machine's branch; read by the Import source picker. */
 export interface BackupMachineManifest {

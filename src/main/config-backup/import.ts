@@ -1,3 +1,4 @@
+import { SKILL_MAIN_FILE, SKILL_CONTROL_MARKERS } from '@shared/skill-files';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -7,7 +8,6 @@ import {
   REPO_SKILLS_DIR,
   REPO_MCP_FILE,
   REPO_MACHINE_MANIFEST,
-  SKILL_CONTROL_MARKERS,
   backupItemId,
   type BackupMachineManifest,
   type BackupSource,
@@ -112,7 +112,7 @@ function inspectImportItems(directory: string, liveIds: Set<string>): ImportList
         });
         continue;
       }
-      const skillMarkdown = fs.readFileSync(path.join(skillsDirectory, entry.name, 'SKILL.md'), 'utf-8');
+      const skillMarkdown = fs.readFileSync(path.join(skillsDirectory, entry.name, SKILL_MAIN_FILE), 'utf-8');
       const detail = parseSkillMeta(skillMarkdown).description;
       items.push({
         id,

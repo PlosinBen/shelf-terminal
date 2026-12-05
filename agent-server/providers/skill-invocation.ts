@@ -1,3 +1,4 @@
+import { SKILL_MAIN_FILE } from '@shared/skill-files';
 import fs from 'fs';
 import path from 'path';
 import { SKILL_COMMAND_ERROR as E, SkillCommandFailure, validSkillInvocation, type SkillInvocation } from '@shared/skill-invocation';
@@ -11,5 +12,5 @@ export function resolveInvocationSkillPath(invocation: SkillInvocation, pluginRo
   const directory = path.join(parent, invocation.skillName);
   if (fs.realpathSync(directory) !== directory) throw new SkillCommandFailure(E.PROJECTION, 'App skill projection contains a redirected target');
   if (skillPayloadDigest(directory) !== invocation.payloadDigest) throw new SkillCommandFailure(E.PROJECTION, 'App skill projection does not match the queued payload');
-  return path.join(directory, 'SKILL.md');
+  return path.join(directory, SKILL_MAIN_FILE);
 }

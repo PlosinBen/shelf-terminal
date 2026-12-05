@@ -1,3 +1,4 @@
+import { SKILL_MAIN_FILE } from '@shared/skill-files';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
@@ -39,9 +40,9 @@ export async function readCopilotSkillCatalog(cwd: string, appId?: string): Prom
 export function snapshotCopilotSkills(catalog: CopilotNativeSkill[], pluginRoot: string): CopilotSkillSnapshot {
   const parent = fs.realpathSync(path.join(pluginRoot, 'skills'));
   return catalog.map(skill => {
-    const file = fs.realpathSync(fs.statSync(skill.path).isDirectory() ? path.join(skill.path, 'SKILL.md') : skill.path);
+    const file = fs.realpathSync(fs.statSync(skill.path).isDirectory() ? path.join(skill.path, SKILL_MAIN_FILE) : skill.path);
     const directory = path.dirname(file);
-    const isAppSkill = path.dirname(directory) === parent && path.basename(file) === 'SKILL.md';
+    const isAppSkill = path.dirname(directory) === parent && path.basename(file) === SKILL_MAIN_FILE;
     return { name: skill.name, file, enabled: skill.enabled, ...(isAppSkill ? { payloadDigest: skillPayloadDigest(directory) } : {}) };
   });
 }
