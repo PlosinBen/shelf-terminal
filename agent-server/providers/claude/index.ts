@@ -4,6 +4,8 @@ import { EXECUTION_STATE as ES } from '@shared/agent-execution';
 import { resolveInvocationSkillPath } from '../skill-invocation';
 import { SKILL_INVOCATION, SkillCommandFailure, SKILL_COMMAND_ERROR as SCE } from '@shared/skill-invocation';
 import { query as sdkQuery } from '@anthropic-ai/claude-agent-sdk';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { waitForProcessExit } from '../stop-process';
 import { unavailableWorktreePrefs, worktreePrefOptions } from '@shared/worktree-agent-prefs';
 import { AgentInitializationError, savedPrefRecovery } from '@shared/agent-init-recovery';
 import { ConfigControlRejectedError } from '@shared/agent-config-control';
@@ -296,10 +298,7 @@ export function createClaudeBackend(): ServerBackend {
   let currentEffort: string | undefined;
   let currentPermissionMode: string | undefined;
 
-  // Non-cancellable critical-section flag (see Copilot's matching helper for
-  // rationale). Wraps Claude's `/compact` turn so stop() silently no-ops
-  // mid-compaction — interrupting half-way would leave the session in an
-  // indeterminate compacted/un-compacted state.
+  // Interrupting /compact halfway can leave the conversation in an indeterminate state.
   let stoppable = true;
 
   // Pending picker promises keyed by picker id (= AskUserQuestion toolUseID).
@@ -364,6 +363,7 @@ export function createClaudeBackend(): ServerBackend {
     pushUser: (content: SDKUserMessage['message']['content']) => void;
     closeInput: () => void;
     done: Promise<void>;
+    getProcess: () => ChildProcess | undefined;
   }
   let session: Session | null = null;
   let creatingSession: Promise<Session> | null = null;
@@ -743,12 +743,19 @@ export function createClaudeBackend(): ServerBackend {
       }
     }
     const abort = new AbortController();
+    let cliProcess: ChildProcess | undefined;
     const options: Options = {
       ...CLAUDE_QUERY_DEFAULTS,
       abortController: abort,
       cwd,
       permissionMode: currentBypassMode ? 'default' : ((currentPermissionMode as Options['permissionMode']) ?? 'default'),
       canUseTool,
+      spawnClaudeCodeProcess: ({ command, args, cwd, env, signal }) => {
+        const child = spawn(command, args, { cwd, env, signal, stdio: 'pipe', windowsHide: true });
+        child.stderr.on('data', (data: Buffer) => options.stderr?.(data.toString()));
+        cliProcess = child;
+        return child;
+      },
     };
     const resumeId = resume ?? lastSessionId ?? undefined;
     if (resumeId) options.resume = resumeId;
@@ -778,6 +785,7 @@ export function createClaudeBackend(): ServerBackend {
       },
       closeInput: () => { closed = true; wake?.(); wake = null; },
       done: Promise.resolve(),
+      getProcess: () => cliProcess,
     };
     s.done = consume(q);
     return s;
@@ -1529,7 +1537,7 @@ export function createClaudeBackend(): ServerBackend {
       if (slash?.cmd === 'compact') {
         pendingCompactMsgId = mintSlashMsgId();
         send({ type: 'message', msgId: pendingCompactMsgId, msgType: 'fold_markdown', label: '/compact' });
-        // Whole compact turn is critical — stop() silently no-ops until done.
+        // Keep the whole compact turn non-interruptible.
         stoppable = false;
       }
 
@@ -1583,10 +1591,7 @@ export function createClaudeBackend(): ServerBackend {
 
     async stop() {
       invocationEpoch++;
-      // Silently ignore mid-compaction (or any other critical section the
-      // provider sets `stoppable = false` for). Interrupting `/compact`
-      // half-way leaves the session in an indeterminate state.
-      if (!stoppable) return;
+      if (!stoppable) throw new Error('Claude cannot stop while compacting the conversation');
       for (const resolve of pendingPermissions.values()) {
         resolve({ behavior: 'deny', message: 'Stopped by user' });
       }
@@ -1608,11 +1613,13 @@ export function createClaudeBackend(): ServerBackend {
           // Interrupt fail-loud, then fall back to AbortController. Repeated
           // occurrence means the SDK interrupt surface broke.
           serverLog('error', 'claude', 'interrupt() failed; aborting session', err?.message ?? err);
-          if (lastSessionId) stoppedConversation = { cwd: sessionCwd, id: lastSessionId, appId: active.appId };
+          const target = lastSessionId ? { cwd: sessionCwd, id: lastSessionId, appId: active.appId } : undefined;
+          const child = active.getProcess();
           active.closeInput();
           active.abort.abort();
           active.query.close();
-          await active.done;
+          await Promise.all([active.done, child && waitForProcessExit(child, 'Claude CLI')]);
+          stoppedConversation = target;
         }
       }
     },

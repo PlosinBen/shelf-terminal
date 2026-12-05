@@ -1,6 +1,7 @@
 import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
 import { describe, it, expect, vi } from 'vitest';
 import type { ChildProcess } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { AGENT_INPUT_SOURCE, AGENT_REPLY_REQUIREMENT, createAgentInputMessage } from '@shared/agent-input';
 import * as serverLogger from '../../server-logger';
 import * as os from 'node:os';
@@ -448,6 +449,7 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
       onCancel: (params) => { cancelParams = params; },
     });
     const kill = vi.fn(() => true);
+    const child = Object.assign(new EventEmitter(), { kill, exitCode: null, signalCode: null }) as unknown as ChildProcess;
     const resume = vi.fn();
     const newSession = vi.fn();
     const next = createMockAcpAgent({
@@ -458,17 +460,20 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
       updatesOnPrompt: [{ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'continued' } }],
     });
     const openAgent = vi.fn()
-      .mockReturnValueOnce({ target: mock, child: { kill } as unknown as ChildProcess })
+      .mockReturnValueOnce({ target: mock, child })
       .mockReturnValue({ target: next });
     const backend = createCopilotBackend({ openAgent, getShelfMcp: async () => null });
 
     const queryDone = backend.query({ prompt: 'keep working', cwd: '/tmp/project' }, () => {});
     await started;
-    await expect(backend.stop()).resolves.toBeUndefined();
+    const stopping = backend.stop();
+    await vi.waitFor(() => expect(kill).toHaveBeenCalledOnce());
+    expect(backend.stoppedSessionNeedsRecovery!()).toBe(false);
+    child.emit('exit', null, 'SIGTERM');
+    await expect(stopping).resolves.toBeUndefined();
     await queryDone;
 
     expect(cancelParams).toEqual({ sessionId: 'mock-session' });
-    expect(kill).toHaveBeenCalledOnce();
     const out: OutgoingMessage[] = [];
     await backend.query({ prompt: 'continue', cwd: '/tmp/project', restoreContext: {
       sessionId: 'shelf-session', provider: 'copilot', updatedAt: 1, lastSdkSessionId: 'mock-session',
@@ -536,8 +541,12 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
       stopReason: 'end_turn',
       onPrompt: () => promptStarted(),
     });
-    const kill = vi.fn(() => killed);
-    const backend = createCopilotBackend({ openAgent: () => ({ target: mock, child: { kill, exitCode: null, signalCode: null } as unknown as ChildProcess }), getShelfMcp: async () => null });
+    const child = Object.assign(new EventEmitter(), { exitCode: null, signalCode: null });
+    const kill = vi.fn(() => {
+      if (killed) queueMicrotask(() => child.emit('exit', null, 'SIGTERM'));
+      return killed;
+    });
+    const backend = createCopilotBackend({ openAgent: () => ({ target: mock, child: Object.assign(child, { kill }) as unknown as ChildProcess }), getShelfMcp: async () => null });
 
     const queryDone = backend.query({ prompt: 'keep working', cwd: '/tmp/project' }, () => {});
     await started;
@@ -550,12 +559,12 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
   it('reports failure when the CLI cannot be terminated instead of confirming stop', async () => {
     const mock = createMockAcpAgent();
     const backend = createCopilotBackend({
-      openAgent: () => ({ target: mock, child: { kill: () => false, exitCode: null, signalCode: null } as unknown as ChildProcess }),
+      openAgent: () => ({ target: mock, child: Object.assign(new EventEmitter(), { kill: () => false, exitCode: null, signalCode: null }) as unknown as ChildProcess }),
       getShelfMcp: async () => null,
     });
     try {
       await backend.query({ prompt: 'work', cwd: '/tmp/project' }, () => {});
-      await expect(backend.stop()).rejects.toThrow('could not terminate CLI');
+      await expect(backend.stop()).rejects.toThrow('Could not terminate CLI');
     } finally { backend.dispose(); }
   });
 

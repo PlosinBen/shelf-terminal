@@ -491,6 +491,7 @@ async function handleStop(requestId?: string) {
   await sendQueue.stop(() => backend.stop(), backend.stoppedSessionNeedsRecovery && backend.recoverStoppedSession ? {
     needed: () => backend.stoppedSessionNeedsRecovery!(),
     run: async (controlSettled) => {
+      // sendQueue invokes recovery only after backend.stop() has confirmed interruption.
       if (requestId) send({ type: STOP_RECOVERY.PROGRESS, requestId });
       await controlSettled;
       await backend.recoverStoppedSession!();

@@ -1,17 +1,17 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import * as readline from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
-import { resolveCodexCliCommand } from '../codex-shared/runtime';
+import { resolveCodexCliCommand, resolveCodexNativeExecutable } from '../codex-shared/runtime';
 import { serverLog } from '../../server-logger';
+import { stopProcess, type StoppableProcess } from '../stop-process';
 
 export const CODEX_APP_SERVER_REQUEST_TIMEOUT_MS = 30_000;
 
-export interface CodexAppServerProcess {
+export interface CodexAppServerProcess extends StoppableProcess {
   stdin: Writable | null;
   stdout: Readable | null;
-  kill(signal?: NodeJS.Signals | number): boolean;
-  on(event: 'exit', listener: (code: number | null, signal: NodeJS.Signals | null) => void): this;
-  on(event: 'error', listener: (err: Error) => void): this;
+  on(event: 'exit', listener: (code: number | null, signal: NodeJS.Signals | null) => void): unknown;
+  on(event: 'error', listener: (error: Error) => void): unknown;
 }
 
 export interface CodexAppServerClientOptions {
@@ -112,6 +112,11 @@ export class CodexAppServerClient {
     try { this.opts.process.kill(); } catch { /* noop */ }
   }
 
+  async terminate(): Promise<void> {
+    await stopProcess(this.opts.process, 'Codex app-server');
+    this.closed = true;
+  }
+
   private handleLine(line: string): void {
     let envelope: JsonRpcEnvelope;
     try {
@@ -201,7 +206,10 @@ export function spawnCodexAppServerClient(
   env: NodeJS.ProcessEnv = process.env,
   opts: Omit<CodexAppServerClientOptions, 'process'> = {},
 ): { client: CodexAppServerClient; child: ChildProcess } {
-  const { command, args } = resolveCodexCliCommand();
+  // On Windows, killing the JavaScript launcher does not wait for its native child.
+  const { command, args } = process.platform === 'win32'
+    ? { command: resolveCodexNativeExecutable(), args: [] }
+    : resolveCodexCliCommand();
   const child = spawn(command, [...args, 'app-server'], { stdio: ['pipe', 'pipe', 'inherit'], env });
   return { child, client: new CodexAppServerClient({ ...opts, process: child }) };
 }

@@ -360,6 +360,7 @@ test('Antigravity manual View streams, restores Shelf MCP, discovers native skil
   const modeRequested = path.join(cwd, GATE.EXECUTE_REQUESTED);
   await expect.poll(() => fs.existsSync(path.join(cwd, GATE.CANCEL_REQUESTED))).toBe(true);
   await expect(status).toHaveText('running');
+  await expect(stopped).toHaveCount(0);
   await mode.click();
   await execute.click();
   await expect(mode).toContainText('Plan');

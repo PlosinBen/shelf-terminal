@@ -7,6 +7,8 @@ class FakeCodexProcess extends EventEmitter implements CodexAppServerProcess {
   stdin = new PassThrough();
   stdout = new PassThrough();
   killed = false;
+  exitCode = null;
+  signalCode = null;
   writes: string[] = [];
 
   constructor() {
@@ -148,6 +150,18 @@ describe('CodexAppServerClient', () => {
     proc.emit('exit', 7, null);
 
     await expect(promise).rejects.toThrow('code=7');
+  });
+
+  it('requires the process exit event after sending the stop signal', async () => {
+    const { proc, client } = createHarness();
+    const confirmed = vi.fn();
+    const stopping = client.terminate().then(confirmed);
+    expect(proc.killed).toBe(true);
+    await Promise.resolve();
+    expect(confirmed).not.toHaveBeenCalled();
+    proc.emit('exit', null, 'SIGTERM');
+    await stopping;
+    expect(confirmed).toHaveBeenCalledOnce();
   });
 
   it('times out pending requests', async () => {

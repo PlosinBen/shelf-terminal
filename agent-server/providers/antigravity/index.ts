@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { ChildProcess } from 'node:child_process';
+import { stopProcess } from '../stop-process';
 import { methods, RequestError, type AgentApp, type Stream, type InitializeResponse, type StopReason } from '@agentclientprotocol/sdk/unstable';
 import type { AgentPrefs } from '@shared/types';
 import { AgentInitializationError, savedPrefRecovery } from '@shared/agent-init-recovery';
@@ -132,7 +133,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
   function assertCurrent(current: AcpConnection) {
     if (conn !== current || current.signal.aborted) throw new Error('Antigravity connection changed during operation');
   }
-  function close(expected?: AcpConnection) {
+  function close(expected?: AcpConnection, terminate = true) {
     if (expected && conn !== expected) return;
     epoch++; opening = undefined;
     reusingSignIn = undefined;
@@ -146,9 +147,9 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
     const old = conn; conn = undefined;
     const oldChild = child; child = undefined;
     old?.close();
-    try {
-      if (oldChild && !oldChild.kill() && oldChild.exitCode === null && oldChild.signalCode === null) return new Error('Antigravity CLI termination was not confirmed');
-    } catch { return new Error('Antigravity CLI termination failed'); }
+    if (terminate) {
+      try { oldChild?.kill(); } catch { /* Best-effort outside stop. */ }
+    }
   }
   async function bounded<T>(promise: Promise<T>, label: string, current: AcpConnection, ms = deps.timeoutMs ?? 30_000): Promise<T> {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -717,7 +718,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
       }
     },
     async stop() {
-      const turn = activeTurn, current = conn, active = session;
+      const turn = activeTurn, current = conn, active = session, oldChild = child;
       if (!turn || !current) return;
       stoppedSession = undefined;
       turn.stopping = true;
@@ -734,10 +735,14 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
         // ACP updates carry a session ID, not a turn ID. Fence late output by
         // retiring this connection; preserve the ID for resume, never new.
         const owned = conn === current;
-        const terminationError = close(current);
-        if (terminationError) failure = failure
-          ? new AggregateError([failure, terminationError], 'Antigravity cancellation and CLI termination failed')
-          : terminationError;
+        close(current, false);
+        try {
+          if (oldChild) await stopProcess(oldChild, 'Antigravity CLI');
+        } catch (terminationError) {
+          failure = failure
+            ? new AggregateError([failure, terminationError], 'Antigravity cancellation and CLI termination failed')
+            : terminationError;
+        }
         if (owned && !failure && active && active.sessionId === lastSessionId) stoppedSession = { cwd: turn.cwd, id: active.sessionId };
       }
       if (failure) throw failure;

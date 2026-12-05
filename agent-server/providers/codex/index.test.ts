@@ -160,6 +160,10 @@ class FakeAppServer {
   close(): void {
     this.closed = true;
   }
+
+  async terminate(): Promise<void> {
+    this.close();
+  }
 }
 
 function fakeRpc(): LoginRpc & { fireCompleted: (success: boolean) => void } {

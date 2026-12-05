@@ -58,7 +58,8 @@ ordinary queued messages, even when they share picker presentation with direct c
 Stop interrupts the active operation and cancels waiting inputs and unstarted controls. The queue
 holds new dispatch through provider recovery when teardown invalidates the session. A provider
 that lost confirmation of an already invoked setter verifies the restored effective setting before
-releasing the queue. The View remains available for drafting and shows recovery progress. A failed
+releasing the queue. The View records the confirmed stop before recovery completes and remains
+available for drafting during recovery. A failed
 recovery holds dispatch and exposes a manual retry in the same View.
 
 ```text

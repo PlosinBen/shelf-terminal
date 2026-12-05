@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
 import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
 import type { OutgoingMessage } from '../types';
 import type { ModelInfo } from '@anthropic-ai/claude-agent-sdk';
@@ -11,6 +13,11 @@ let resumeError: Error | undefined;
 let interruptError: Error | undefined;
 
 const sdk = vi.hoisted(() => ({ query: vi.fn() }));
+const spawn = vi.hoisted(() => vi.fn());
+vi.mock('node:child_process', async importOriginal => ({
+  ...await importOriginal<typeof import('node:child_process')>(),
+  spawn,
+}));
 vi.mock('@anthropic-ai/claude-agent-sdk', () => ({
   query: sdk.query, tool: () => ({}), createSdkMcpServer: () => ({}),
 }));
@@ -94,8 +101,15 @@ it.each([false, true])('restores the original session before a config-first wake
 
 it('reattaches the original SDK session after interrupt forces it to retire', async () => {
   await warm();
+  const child = Object.assign(new EventEmitter(), { stderr: new PassThrough(), exitCode: null, signalCode: null });
+  spawn.mockReturnValueOnce(child);
+  sessions[0].options.spawnClaudeCodeProcess({ command: 'claude', args: [] });
   interruptError = new Error('interrupt failed');
-  await backend.stop();
+  const stopping = backend.stop();
+  await vi.waitFor(() => expect(sessions[0].close).toHaveBeenCalledOnce());
+  expect(backend.stoppedSessionNeedsRecovery!()).toBe(false);
+  child.emit('exit', null, 'SIGTERM');
+  await stopping;
   expect(backend.stoppedSessionNeedsRecovery!()).toBe(true);
   await backend.recoverStoppedSession!();
   expect(backend.stoppedSessionNeedsRecovery!()).toBe(false);

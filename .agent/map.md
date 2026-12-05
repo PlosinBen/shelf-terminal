@@ -157,6 +157,7 @@ title: shelf-terminal — Intent → File Index
 | Codex 共用 runtime 與登入 | `providers/codex-shared/` | 管理 app-server runtime 與帳號登入 |
 | 診斷輸出 | `logger/` | 將 server 診斷事件寫入 wire 或原始輸出 |
 | 執行與排隊 | `orchestrator.ts`、`send-queue.ts` | 傳遞 execution ID、恢復 context 與序列化輸入 |
+| 停止 CLI | `providers/stop-process.ts` | 等待舊程序退出來確認中止 |
 | Role-split entry point | `index.ts` | 薄 entrypoint：讀 `--role`，dynamic-import `./exec`（預設）或 `./dispatcher`。lazy import → dispatcher role 永不載入 provider/SDK（保持 thin） |
 | Execution proc（per session） | `exec.ts` | stdin/stdout JSON line protocol、provider dispatch 與 context persistence。在 dispatcher 下以 `--sid` 啟動並標記 outbound 訊息。包含 model-cache client（cache_get/put 側通道） |
 | Independent session config control | `session-config-control.ts` + `../src/shared/agent-config-control.ts` | 控制請求／結果契約、確認 timeout 與不確定結果的安全屏障 |

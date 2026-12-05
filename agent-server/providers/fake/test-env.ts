@@ -22,6 +22,13 @@ export const FAKE_WORKTREE_MODEL = {
   UNKNOWN_EFFORT: 'fake-worktree-unknown-effort',
 } as const;
 export const FAKE_ACP_PLAN_PREFIX = 'acp_plan:';
+export const FAKE_STOP = {
+  RECOVER: 'recover-stop',
+  RECOVER_FAIL_ONCE: 'recover-stop-fail-once',
+  CONFIRM_GATE_PREFIX: 'confirm-stop-gate:',
+  RECOVERY_GATE_PREFIX: 'recover-stop-gate:',
+  WAITING_SUFFIX: '.waiting',
+} as const;
 
 export const FAKE_FILE_CHANGES = {
   COPILOT_COMMAND: 'file_changes:copilot-command',

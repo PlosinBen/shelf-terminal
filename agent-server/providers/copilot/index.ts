@@ -14,6 +14,7 @@ import { randomUUID } from 'node:crypto';
 import { inputPromptForDispatch, modelInputPrompt } from '../../input-prompt';
 import * as path from 'node:path';
 import type { ChildProcess } from 'node:child_process';
+import { stopProcess } from '../stop-process';
 import {
   methods,
   RequestError,
@@ -1255,9 +1256,7 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
           serverLog('warn', 'copilot', `ACP close failed during stop (session=${liveSession.sessionId}): ${String(err)}`);
         }
         try {
-          if (liveChild && !liveChild.kill() && liveChild.exitCode === null && liveChild.signalCode === null) {
-            terminationError = new Error(`copilot stop failed: could not terminate CLI (session=${liveSession.sessionId})`);
-          }
+          if (liveChild) await stopProcess(liveChild, `CLI (Copilot session=${liveSession.sessionId})`);
         } catch (err) {
           terminationError = err instanceof Error ? err : new Error(String(err));
         } finally {

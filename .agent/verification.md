@@ -54,6 +54,8 @@ Worktree reconciliation 的 Agent shell commands 案例核對 child cwd、stdout
 
 `e2e/codex-provider-flow.spec.ts` 透過 fake provider 觀察雙 Esc 後原 View 的恢復中狀態、草稿及對話。案例涵蓋清除停止前的 queue、直接送下一則、失敗後按 Reconnect 並先改 model 再送。Codex adapter unit 以 app-server 替身核對強制關閉、原 thread 恢復、已中斷 turn 不重送，以及設定回執遺失後先讀回再放行 queue。
 
+同一 Electron 案例分別暫停 stop 確認與 session 恢復。雙 Esc 和 Stop 按鈕都在確認前維持原 history，確認後在恢復中各顯示一筆 `Stopped by user`。案例核對恢復期間與 Reconnect 後的草稿，以及並行 stop 請求、恢復失敗、Reconnect 和重開 View 後的停止訊息數量。Codex、Copilot、Claude unit 另外延遲 CLI 的退出事件來核對停止確認。Antigravity ACP E2E 驗證取消失敗時維持原停止訊息數量。
+
 同一 spec 核對 idle teardown 後由狀態列設定喚醒原 View，另讓原對話不可用並驗證失敗提示和 composer 草稿還原。雙 Esc 案例在恢復期間直接呼叫正式 send/config IPC，核對各自回執與訊息只出現一次。Antigravity E2E 經正式 ACP adapter 和 CLI fixture，在 stop 等待取消確認期間選擇 Execute，核對 setter 等待原對話恢復，並在原 View 確認模式。Remote unit 以程序替身核對並行 config/send 共用一次初始化，並模擬 last-session grace 到期後建立新 dispatcher。Provider unit 透過 SDK、app-server 與 ACP fixture 核對 Claude、Codex、Copilot、Antigravity 的恢復路徑。此證據使用 fixture，真人帳號與歷史上的冷啟動失敗需獨立實測。
 
 `e2e/agent-delegation.spec.ts` 透過 Electron 的專案 Disconnect 與 Connect 重開原 parent View，核對沿用同一 task 和 delegation，並在原 worker 驗證首次及後續指令各只出現一次。`src/main/agent/autopilot.test.ts` 核對同專案另一個 parent 無法接回、重複 ready、執行中 worker，以及斷線期間的 release 和 End。

@@ -4,7 +4,7 @@ import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '../src/shared/agent
 import { LINK_OPEN } from '../src/shared/link-open-intent';
 import { IPC } from '../src/shared/ipc-channels';
 import { AGENT_STOP_RECOVERY_PHASE } from '../src/shared/types';
-import { FAKE_FILE_CHANGES } from '../agent-server/providers/fake/test-env';
+import { FAKE_FILE_CHANGES, FAKE_STOP } from '../agent-server/providers/fake/test-env';
 import type { Page } from '@playwright/test';
 import fs from 'fs';
 import path from 'path';
@@ -57,6 +57,20 @@ async function readProjects(userDataDir: string): Promise<any[]> {
     await fs.promises.readFile(path.join(userDataDir, 'projects.json'), 'utf-8'),
   );
   return document.projects;
+}
+
+async function setCodexDefault(shell: Page, userDataDir: string) {
+  const panel = await openProjectEdit(shell);
+  await panel.locator('.default-tab-add', { hasText: 'Add Agent' }).click();
+  const agentRow = panel.locator('.default-tab-row', { has: shell.locator('.default-tab-kind-agent') });
+  const providerSelect = agentRow.locator('.default-tab-provider');
+  await expect(providerSelect.locator('option', { hasText: OFFICIAL_LABEL })).toHaveCount(1);
+  await providerSelect.selectOption(CODEX_PROVIDER);
+  await agentRow.locator('.default-tab-name').fill(OFFICIAL_LABEL);
+  await panel.locator('.project-edit-footer .conn-btn-next').click();
+  await expect(panel).not.toBeVisible({ timeout: 3_000 });
+  await expect.poll(async () => (await readProjects(userDataDir))[0]?.defaultTabs
+    ?.find((tab: any) => tab.kind === 'agent')?.provider).toBe(CODEX_PROVIDER);
 }
 
 async function expectAgentInputReady(page: Page) {
@@ -170,9 +184,10 @@ test.describe('Canonical Codex provider renderer flow', () => {
     expect(await sendCalls.evaluate(calls => calls.count)).toBe(1);
   });
 
-  test('double Escape recovers the same Codex View, and a failed recovery can be retried', async ({ shelfApp: { page: shell } }) => {
-    const page = await setupProject(shell);
-    await openAgentTab(page, OFFICIAL_MENU_LABEL);
+  test('double Escape recovers the same Codex View, and a failed recovery can be retried', async ({ shelfApp: { page: shell, userDataDir } }) => {
+    await setupProject(shell);
+    await setCodexDefault(shell, userDataDir);
+    const page = await disconnectAndReconnect(shell);
     const pane = page.locator('.agent-view:visible');
     const input = pane.locator('.agent-textarea');
     const status = pane.locator('.agent-status-label');
@@ -187,14 +202,25 @@ test.describe('Canonical Codex provider renderer flow', () => {
       });
     }, { tabId, recoveryPhase });
 
-    await sendAgentPrompt(page, 'recover-stop|text:conversation before stop');
+    await sendAgentPrompt(page, `${FAKE_STOP.RECOVER}|text:conversation before stop`);
     await expect(messages.locator('.agent-msg-reply')).toHaveText('conversation before stop');
 
-    async function stopWithDraft(draft: string, busy: boolean, entry: 'mouse' | 'keyboard') {
+    async function stopWithDraft(draft: string, gesture: 'idle-escape' | 'escape' | 'button', entry: 'mouse' | 'keyboard', confirmation?: string, previousStops = 0) {
       await input.fill(draft);
-      await input.press('Escape');
-      await expect(pane.locator('.agent-esc-hint')).toHaveCount(busy ? 1 : 0);
-      await input.press('Escape');
+      if (gesture === 'button') {
+        await pane.getByRole('button', { name: 'Stop', exact: true }).click();
+      } else {
+        await input.press('Escape');
+        await expect(pane.locator('.agent-esc-hint')).toHaveCount(gesture === 'escape' ? 1 : 0);
+        await input.press('Escape');
+      }
+      if (confirmation) {
+        await expect.poll(() => fs.existsSync(confirmation + FAKE_STOP.WAITING_SUFFIX)).toBe(true);
+        await expect(stopped).toHaveCount(previousStops);
+        await expect(messages.getByText('Stopping…', { exact: true })).toHaveCount(0);
+        await expect(status).toHaveText('running');
+        await fs.promises.writeFile(confirmation, '');
+      }
       await expect(pane).toHaveAttribute(recoveryPhase, 'starting');
       await expect(pane.locator('.agent-msg-queued')).toHaveCount(0);
       await expect(status).toHaveText('idle');
@@ -209,9 +235,12 @@ test.describe('Canonical Codex provider renderer flow', () => {
       await expect(pane.locator('.agent-msg-queued')).toHaveCount(0);
     }
 
-    async function startBusyTurn(started: string, failOnce = false) {
-      const scenario = failOnce ? 'recover-stop-fail-once' : 'recover-stop';
-      await sendAgentPrompt(page, `${scenario}|text:${started}|delay:15000|text:interrupted reply`);
+    async function startBusyTurn(started: string, gate: string, confirmation: string, failOnce = false) {
+      const scenario = failOnce ? FAKE_STOP.RECOVER_FAIL_ONCE : FAKE_STOP.RECOVER;
+      await sendAgentPrompt(page, [
+        scenario, FAKE_STOP.RECOVERY_GATE_PREFIX + gate, FAKE_STOP.CONFIRM_GATE_PREFIX + confirmation,
+        `text:${started}`, 'delay:15000', 'text:interrupted reply',
+      ].join('|'));
       await expect(messages.locator('.agent-msg-reply').last()).toHaveText(started);
       await expect(status).toHaveText('running');
       await sendAgentPrompt(page, 'text:queued before stop');
@@ -220,26 +249,34 @@ test.describe('Canonical Codex provider renderer flow', () => {
 
     const stopped = messages.getByText('Stopped by user', { exact: true });
     await expect(status).toHaveText('idle');
-    await stopWithDraft('text:idle draft', false, 'mouse');
+    await stopWithDraft('text:idle draft', 'idle-escape', 'mouse');
     await expect(pane).toHaveAttribute(recoveryPhase, 'ready');
     await expect(stopped).toHaveCount(0);
     await input.press('Enter');
     await expect(messages.locator('.agent-msg-reply').last()).toHaveText('idle draft');
 
-    await startBusyTurn('first operation started');
-    await stopWithDraft('text:directly after stop', true, 'keyboard');
+    const successGate = path.join(userDataDir, 'stop-recovery-success');
+    const escapeConfirmation = path.join(userDataDir, 'escape-stop-confirmation');
+    await startBusyTurn('first operation started', successGate, escapeConfirmation);
+    await stopWithDraft('text:directly after stop', 'escape', 'keyboard', escapeConfirmation);
+    await expect.poll(() => fs.existsSync(successGate + FAKE_STOP.WAITING_SUFFIX)).toBe(true);
+    await expect(stopped).toHaveCount(1);
+    await expect(pane).toHaveAttribute(recoveryPhase, 'starting');
     const duringRecovery = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content: 'text:submitted during recovery' });
     if (!duringRecovery.ok) throw new Error(duringRecovery.error);
-    const joined = await page.evaluate(async ({ tabId, inputMessage }) => {
+    await page.evaluate(({ tabId, inputMessage }) => {
       const { agent } = window.shelfApi;
-      const [config, submission] = await Promise.all([
+      Reflect.set(window, 'testStopRecoveryControls', Promise.all([
         agent.configure(tabId, { requestId: 'during-stop-recovery', key: 'model', value: 'fake-model-pro' }),
         agent.send(tabId, { inputMessage }),
-      ]);
-      return { config, submission };
+        agent.stop(tabId, true),
+      ]));
     }, { tabId, inputMessage: duringRecovery.message });
-    expect(joined.config.state).toBe('confirmed');
-    expect(joined.submission).toEqual({ ok: true });
+    await fs.promises.writeFile(successGate, '');
+    const [config, submission, joinedStop] = await page.evaluate(() => Reflect.get(window, 'testStopRecoveryControls'));
+    expect(config.state).toBe('confirmed');
+    expect(submission).toEqual({ ok: true });
+    expect(joinedStop).toBe(true);
     await expect(messages.locator('.agent-msg-reply', { hasText: 'submitted during recovery' })).toHaveCount(1);
     await expect(status).toHaveText('idle');
     await expect(pane.getByText('Preparing connection. Message not sent.')).toHaveCount(0);
@@ -248,13 +285,21 @@ test.describe('Canonical Codex provider renderer flow', () => {
     await expect(messages.locator('.agent-msg-reply').last()).toHaveText('directly after stop');
     await expect(status).toHaveText('idle');
 
-    await startBusyTurn('second operation started', true);
-    await stopWithDraft('text:after changing model', true, 'mouse');
+    const failureGate = path.join(userDataDir, 'stop-recovery-failure');
+    const buttonConfirmation = path.join(userDataDir, 'button-stop-confirmation');
+    await startBusyTurn('second operation started', failureGate, buttonConfirmation, true);
+    await stopWithDraft('text:after changing model', 'button', 'mouse', buttonConfirmation, 1);
+    await expect.poll(() => fs.existsSync(failureGate + FAKE_STOP.WAITING_SUFFIX)).toBe(true);
+    await expect(stopped).toHaveCount(2);
+    await expect(pane).toHaveAttribute(recoveryPhase, 'starting');
     const failedInput = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content: 'text:must not run' });
     if (!failedInput.ok) throw new Error(failedInput.error);
-    const rejected = await page.evaluate(({ tabId, inputMessage }) =>
-      window.shelfApi.agent.send(tabId, { inputMessage }),
+    await page.evaluate(({ tabId, inputMessage }) => {
+      Reflect.set(window, 'testStopRecoverySend', window.shelfApi.agent.send(tabId, { inputMessage }));
+    },
     { tabId, inputMessage: failedInput.message });
+    await fs.promises.writeFile(failureGate, '');
+    const rejected = await page.evaluate(() => Reflect.get(window, 'testStopRecoverySend'));
     expect(rejected).toMatchObject({ ok: false, error: { message: 'Fake Codex thread recovery failed' } });
     const recoveryFailed = pane.getByRole('alert').filter({ hasText: 'Could not restore agent connection' });
     const recoveryReason = recoveryFailed.getByText('Fake Codex thread recovery failed');
@@ -265,6 +310,7 @@ test.describe('Canonical Codex provider renderer flow', () => {
     await reconnect.click();
     await expect(pane.getByRole('status').getByText('Reconnecting…')).toBeVisible();
     await expect(status).toHaveText('idle');
+    await expect(stopped).toHaveCount(2);
     await expect(input).toHaveValue('text:after changing model');
     const model = pane.locator('.agent-status-seg.agent-status-interactive', { hasText: 'fake-model-pro' });
     await model.click();
@@ -276,25 +322,15 @@ test.describe('Canonical Codex provider renderer flow', () => {
       'second operation started', 'after changing model',
     ]);
     await expect(page.locator('.tab-bar .tab', { hasText: OFFICIAL_LABEL })).toHaveCount(1);
+    const reopened = await disconnectAndReconnect(shell);
+    const reopenedPane = reopened.locator('.agent-view:visible');
+    await expect(reopenedPane.locator('.agent-messages').getByText('Stopped by user', { exact: true })).toHaveCount(2);
   });
 
   test('project startup list opens a Codex official tab and runs normal agent controls', async ({ shelfApp: { page: shell, userDataDir } }) => {
-    let page = await setupProject(shell);
-
-    const panel = await openProjectEdit(shell);
-    await panel.locator('.default-tab-add', { hasText: 'Add Agent' }).click();
-    const agentRow = panel.locator('.default-tab-row', { has: shell.locator('.default-tab-kind-agent') });
-    const providerSelect = agentRow.locator('.default-tab-provider');
-    await expect(providerSelect.locator('option', { hasText: OFFICIAL_LABEL })).toHaveCount(1);
-    await providerSelect.selectOption(CODEX_PROVIDER);
-    await agentRow.locator('.default-tab-name').fill(OFFICIAL_LABEL);
-    await panel.locator('.project-edit-footer .conn-btn-next').click();
-    await expect(panel).not.toBeVisible({ timeout: 3_000 });
-
-    await expect.poll(async () => (await readProjects(userDataDir))[0]?.defaultTabs
-      ?.find((tab: any) => tab.kind === 'agent')?.provider).toBe(CODEX_PROVIDER);
-
-    page = await disconnectAndReconnect(shell);
+    await setupProject(shell);
+    await setCodexDefault(shell, userDataDir);
+    let page = await disconnectAndReconnect(shell);
     await expect(page.locator('.tab-bar .tab', { hasText: 'Codex' })).toHaveCount(1);
     await expect(page.locator('.agent-status-bar:visible')).toContainText('Codex');
 

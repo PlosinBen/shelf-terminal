@@ -111,7 +111,8 @@ interface RemoteProcess {
 }
 
 const directProcesses = new Set<RemoteProcess>();
-const STOP_CONFIRM_TIMEOUT_MS = 10_000;
+// Leave time for both the provider's native cancel and its subsequent CLI exit.
+const STOP_CONFIRM_TIMEOUT_MS = 20_000;
 
 /** Main-owned round trigger: one command per live dispatcher/direct exec route. */
 export function requestAllAgentMemoryUsage(): void {

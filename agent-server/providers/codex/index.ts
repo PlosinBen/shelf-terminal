@@ -38,6 +38,7 @@ interface CodexAppServerLike {
   onNotification(method: string, handler: CodexAppServerNotificationHandler): void;
   onRequest?(method: string, handler: (params: unknown) => unknown | Promise<unknown>): void;
   close(): void;
+  terminate(): Promise<void>;
 }
 
 interface CodexCatalog {
@@ -1001,7 +1002,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
         await requestCodexInterrupt(client, activeThreadId, activeTurnId);
       }
       try {
-        client.close();
+        await client.terminate();
       } catch (err) {
         const message = (err as Error)?.message ?? String(err);
         serverLog('error', 'codex-app-server', `force-close after stop failed: ${message}`);

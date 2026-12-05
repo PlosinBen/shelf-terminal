@@ -346,10 +346,10 @@ Emitted outside any execution. Some are one-shot RPC responses keyed `<type>:<re
 |--------|-----------|---------|
 | `ready` | — | resolves `awaitReady()` once at boot |
 | `pong` | `seq?` | heartbeat ack (RTT → `ConnectionHealth`, `IPC.AGENT_CONNECTION_HEALTH`) |
-| `stop_recovering` | `requestId` | Stop progress while the original conversation is restored. |
+| `stop_recovering` | `requestId` | Interruption confirmed. Restoration begins or is retried. |
 | `configure_session_result` | `requestId` and config result | Settles the setting change. |
 | `cancel_queued_result` / `interrupt_work_result` | `requestId, clientMsgId` and result | Acknowledges queue cancellation or targeted interruption. |
-| `stop_result` | `requestId; ok; error?` | RPC response — provider-confirmed stop completion |
+| `stop_result` | `requestId; ok; error?` | Final outcome of stop and any subsequent recovery. |
 | `credential_stored` | `requestId; ok; error?` | RPC response |
 | `credential_cleared` | `requestId; ok; error?` | RPC response |
 | `task_output` | `requestId; content?; error?` | RPC response — full background-task output |
@@ -386,7 +386,7 @@ Main sends a request-correlated stop command:
 { "type": "stop", "requestId": "stop-..." }
 ```
 
-The execution unit replies only after the provider's native stop operation completes:
+The execution unit sends `stop_recovering` after the provider stop completes if the conversation requires recovery. It sends the final result after any recovery completes:
 
 ```json
 { "type": "stop_result", "requestId": "stop-...", "ok": true }
@@ -398,7 +398,7 @@ Failure is explicit and carries a diagnostic:
 { "type": "stop_result", "requestId": "stop-...", "ok": false, "error": "..." }
 ```
 
-`ok:true` means provider-confirmed termination, not merely that the stop command was written to the transport. For Copilot ACP, the confirmation is the active `session/prompt` returning `stopReason:'cancelled'` after `session/cancel`. A non-cancelled reason or prompt failure produces `ok:false`; main also rejects the operation if no correlated response arrives within its bounded timeout.
+The provider confirms native interruption through its own control response. A stop path that terminates a CLI also waits for process exit. Copilot and Antigravity ACP require an active `session/prompt` to return `stopReason:'cancelled'` after `session/cancel`. A non-cancelled reason or prompt failure produces `ok:false`. If `stop_recovering` already arrived for the request, a subsequent failure applies to restoration. Main enforces request-correlated deadlines for confirmation and recovery.
 
 ---
 

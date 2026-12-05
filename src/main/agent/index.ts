@@ -1231,16 +1231,21 @@ async function stopSession(tabId: string, showFeedback = true): Promise<boolean>
   if (session.stopping) return session.stopping;
   const retry = session.stopRecoveryFailed;
   let recovering = false;
+  const reportStopped = () => {
+    if (!retry && showFeedback) send(IPC.AGENT_MESSAGE, tabId, { type: 'system', content: 'Stopped by user' });
+  };
   const recoveryStatus = () => {
     if (recovering || sessions.get(tabId) !== session) return;
     recovering = true;
     session.ready = false;
     send(IPC.AGENT_INIT_STATUS, tabId, { state: 'starting', phase: retry ? 'connecting' : AGENT_STOP_RECOVERY_PHASE });
     publishDelegations();
+    reportStopped();
   };
   session.stopping = Promise.resolve().then(async () => {
     if (retry) recoveryStatus();
     try {
+      // The executor enters recovery only after the provider confirms interruption.
       await session.backend.stop(recoveryStatus);
       if (sessions.get(tabId) !== session) return false;
       if (recovering) {
@@ -1249,8 +1254,9 @@ async function stopSession(tabId: string, showFeedback = true): Promise<boolean>
         setInitializationFailure(session);
         send(IPC.AGENT_INIT_STATUS, tabId, { state: 'ready' });
         publishDelegations();
+      } else {
+        reportStopped();
       }
-      if (!retry && showFeedback) send(IPC.AGENT_MESSAGE, tabId, { type: 'system', content: 'Stopped by user' });
       return true;
     } catch (error) {
       if (!recovering) throw error;

@@ -15,7 +15,7 @@ import { SHELF_PERMISSION_CONTROL } from '@shared/permission-controls';
 import { PERMISSION_CONTROL_STRATEGIES } from '@shared/permission-controls';
 import { mdTable } from '../md-table';
 import { callMain } from '../../app-tool-client';
-import { FAKE_SESSION_WRITES_LOST, FAKE_TEST_ENV, FAKE_RETIRED_MODEL, FAKE_FILE_CHANGES, FAKE_ACP_PLAN_PREFIX, FAKE_WORKTREE_MODEL } from './test-env';
+import { FAKE_SESSION_WRITES_LOST, FAKE_TEST_ENV, FAKE_RETIRED_MODEL, FAKE_FILE_CHANGES, FAKE_ACP_PLAN_PREFIX, FAKE_WORKTREE_MODEL, FAKE_STOP } from './test-env';
 import { unavailableWorktreePrefs, worktreePrefOptions } from '@shared/worktree-agent-prefs';
 import { createPlanAccumulator } from '../acp/translate';
 import type { SessionUpdate } from '@agentclientprotocol/sdk/unstable';
@@ -232,6 +232,16 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
   let emitCreditNext = false;
   const accumulateAcpPlan = createPlanAccumulator();
   let stopRecovery: 'success' | 'fail-once' | undefined;
+  let stopRecoveryGate: string | undefined;
+  let stopConfirmationGate: string | undefined;
+  async function waitForStopGate(gate: string) {
+    appendFileSync(gate + FAKE_STOP.WAITING_SUFFIX, '');
+    const deadline = Date.now() + 8_000;
+    while (!existsSync(gate)) {
+      if (Date.now() >= deadline) throw new Error('Fake stop gate timed out');
+      await sleep(25);
+    }
+  }
   let needsStopRecovery = false;
   let sessionSend: SendFn = () => {};
   const lateTimers = new Set<ReturnType<typeof setTimeout>>();
@@ -874,8 +884,16 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
       send({ type: 'context_patch', patch: { lastSdkSessionId: 'fake-missing-conversation' } });
       return;
     }
-    if (step === 'recover-stop' || step === 'recover-stop-fail-once') {
-      stopRecovery = step === 'recover-stop' ? 'success' : 'fail-once';
+    if (step.startsWith(FAKE_STOP.RECOVERY_GATE_PREFIX)) {
+      stopRecoveryGate = step.slice(FAKE_STOP.RECOVERY_GATE_PREFIX.length);
+      return;
+    }
+    if (step.startsWith(FAKE_STOP.CONFIRM_GATE_PREFIX)) {
+      stopConfirmationGate = step.slice(FAKE_STOP.CONFIRM_GATE_PREFIX.length);
+      return;
+    }
+    if (step === FAKE_STOP.RECOVER || step === FAKE_STOP.RECOVER_FAIL_ONCE) {
+      stopRecovery = step === FAKE_STOP.RECOVER ? 'success' : 'fail-once';
       return;
     }
 
@@ -899,7 +917,12 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
     ...(_representedProvider === CODEX_PROVIDER ? {
       stoppedSessionNeedsRecovery: () => needsStopRecovery,
       async recoverStoppedSession() {
-        await sleep(750);
+        if (stopRecoveryGate) {
+          await waitForStopGate(stopRecoveryGate);
+          stopRecoveryGate = undefined;
+        } else {
+          await sleep(750);
+        }
         if (stopRecovery === 'fail-once') {
           stopRecovery = 'success';
           throw new Error('Fake Codex thread recovery failed');
@@ -1055,6 +1078,10 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
     },
 
     async stop(): Promise<void> {
+      if (stopConfirmationGate) {
+        await waitForStopGate(stopConfirmationGate);
+        stopConfirmationGate = undefined;
+      }
       needsStopRecovery = stopRecovery !== undefined;
       abortController?.abort();
       // Late provider callbacks model Copilot work that outlives prompt

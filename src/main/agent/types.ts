@@ -162,6 +162,7 @@ export interface AgentBackend {
     model: string | undefined, signal: AbortSignal,
   ): Promise<import('@shared/worktree-agent-prefs').WorktreePrefsOptions>;
   query(input: AgentBackendRequest, cwd: string, opts?: AgentQueryOptions): AsyncGenerator<AgentEvent>;
+  /** onRecovery follows confirmed interruption. The promise also waits for recovery. */
   stop(onRecovery?: () => void): Promise<void>;
   dispose(): void;
   /**
