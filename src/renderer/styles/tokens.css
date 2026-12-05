@@ -32,6 +32,7 @@
   --z-link-preview: 2000;
   --z-app-exit: 100000;
   --motion-fast: 120ms;
+  --motion-normal: 160ms;
 }
 
 :where(button, input, select, textarea, summary, a, [role="separator"], [data-workspace-control], .connect-prompt):focus-visible {

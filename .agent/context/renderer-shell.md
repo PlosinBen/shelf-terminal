@@ -46,3 +46,7 @@ Sidebar 拖曳時即時調整寬度，主鍵放開時才保存 160–480px 範�
 ## renderer-shell#5 — 主題色與靜態樣式 token · [Decision]
 
 Renderer 由 `buildThemeVars()` 套用平鋪的 CSS 變數。破壞性操作使用 danger 底色、hover 底色及共用前景；diff 新增與刪除各有前景和背景，行號使用同組前景。委派標題與焦點環使用各自的主題色。字級、間距、圓角、陰影、層級與動畫時間的靜態定義集中於 `src/renderer/styles/tokens.css`，在 renderer 入口先於 `global.css` 載入。
+
+短按與 hover 的色彩過渡用 `--motion-fast`。浮層和選擇面板掛載時以 `--motion-normal` 淡入。關閉沿用既有的卸載、焦點與鍵盤處理時機。Reduced motion 在 token 樣式中停用動畫與過渡。PM 的底列狀態即時換色，避免 Away 切換期間出現對比不足的中間色。視窗級浮層依序排列為 context menu、modal、權限提示、連結預覽與退出確認。
+
+命令選擇器在寬工作區也受自身寬度上限約束。長標籤在列內換行，命令文字依可用空間截斷，保留目標欄。

@@ -95,7 +95,12 @@ test('mcp: add, edit (rename), and remove a server via the MCP view', async ({ s
   await page.locator('.mcp-add-btn').click();
   await page.locator('.mcp-form-row', { hasText: 'Name' }).locator('input').fill('broken');
   await page.locator('.mcp-form-save').click();
-  await expect(page.locator('.mcp-form-error')).toContainText('Command is required');
+  const command = page.getByRole('textbox', { name: 'Command', exact: true });
+  await expect(command).toHaveAttribute('aria-invalid', 'true');
+  await expect(command).toHaveAccessibleDescription('Command is required for a stdio server');
+  await command.fill('node');
+  await expect(command).not.toHaveAttribute('aria-invalid');
+  await expect(page.locator('.mcp-form-error')).toHaveCount(0);
   await page.locator('.mcp-form-cancel').click();
 
   const beta = page.locator('.web-list-item', { hasText: 'beta' });

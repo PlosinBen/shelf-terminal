@@ -1,5 +1,5 @@
 import { KeyIcon, CheckIcon, CloseIcon } from '../icons';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { tabFieldScope } from '../../utils/workspace-tab';
 import type { SSHConnection, SSHTarget } from '@shared/types';
 import { sshTargetKey, sshTargetLabel } from '@shared/ssh-target';
@@ -48,6 +48,10 @@ export function SshConnectionForm({ previous, onBrowse, onDraftChange, onCancel 
   const validPort = target.port === undefined || (target.port >= 1 && target.port <= 65535);
   const validationError = !validHost ? 'Enter a hostname, IP address, or SSH alias.'
     : !validPort ? 'Enter a port from 1 to 65535.' : '';
+  const validationId = useId();
+  const showValidationError = attempted && !!validationError;
+  const invalidHost = showValidationError && !validHost;
+  const invalidPort = showValidationError && validHost && !validPort;
   const ready = result?.ok ?? connected.has(activeKey);
 
   useEffect(() => {
@@ -156,10 +160,12 @@ export function SshConnectionForm({ previous, onBrowse, onDraftChange, onCancel 
         </div>}
         <div className="conn-ssh-address">
           <label className="conn-field"><span className="conn-label">Host</span>
-            <input className="conn-input" name="host" ref={hostInput} autoFocus disabled={busy} value={host}
+            <input className="conn-input" name="host" aria-invalid={invalidHost || undefined}
+              aria-describedby={invalidHost ? validationId : undefined} ref={hostInput} autoFocus disabled={busy} value={host}
               onChange={event => { invalidate(); setPassword(''); setHost(event.target.value); }} /></label>
           <label className="conn-field"><span className="conn-label">Port (optional)</span>
-            <input className="conn-input conn-input-short" name="port" ref={portInput} disabled={busy} value={port}
+            <input className="conn-input conn-input-short" name="port" aria-invalid={invalidPort || undefined}
+              aria-describedby={invalidPort ? validationId : undefined} ref={portInput} disabled={busy} value={port}
               inputMode="numeric" maxLength={5}
               onChange={event => { invalidate(); setPassword(''); setPort(event.target.value.replace(/\D/g, '').slice(0, 5)); }} /></label>
         </div>
@@ -173,14 +179,14 @@ export function SshConnectionForm({ previous, onBrowse, onDraftChange, onCancel 
           <input className="conn-input" name="password" type="password" autoComplete="off" ref={passwordInput}
             disabled={busy} value={password}
             onChange={event => { invalidate(); setPassword(event.target.value); }} /></label>
-        {attempted && validationError && <div className="conn-form-error" role="alert">{validationError}</div>}
+        {showValidationError && <div id={validationId} className="conn-form-error" role="alert">{validationError}</div>}
       </div>
       <div className="conn-actions conn-ssh-actions">
         <div className="conn-test-controls">
           <button type="button" className="conn-btn conn-btn-cancel" disabled={busy}
             onClick={() => void establish(false)}>Test Connection</button>
           {result && <>
-            <button type="button" className="conn-btn conn-btn-cancel" aria-expanded={showDetails}
+            <button type="button" className="conn-btn conn-btn-cancel conn-test-result" aria-expanded={showDetails}
               onClick={() => setShowDetails(value => !value)}>{result.ok ? <><CheckIcon /> Connected</> : <><CloseIcon /> Failed</>}</button>
             {showDetails && <div className="conn-test-popover" onKeyDown={event => {
               if (event.key === 'Escape') {

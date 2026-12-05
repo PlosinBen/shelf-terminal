@@ -105,19 +105,19 @@ export function StatusBar({ tabId, provider, visible, focusComposer }: Props) {
   }) : [];
   const currentEffortOption = capabilities?.effortLevels.find((e) => e.value === currentEffort);
 
-  // Provider updates can add or remove fields. Recollect them after each render
-  // and watch both the bar and the fields for layout changes between renders.
   useLayoutEffect(() => {
     const bar = barRef.current;
     if (!bar || !visible) return;
     const group = bar.querySelector('.agent-status-fields');
     if (!group) return;
     const action = bar.querySelector('.agent-clear-history-trigger');
-    const fields = Array.from(group.children);
+    let fields = new Set<Element>();
+
     const updateSeparators = () => {
-      const bounds = fields.map(field => field.getBoundingClientRect());
+      const currentFields = Array.from(fields);
+      const bounds = currentFields.map(field => field.getBoundingClientRect());
       const actionBounds = action?.getBoundingClientRect();
-      fields.forEach((field, index) => {
+      currentFields.forEach((field, index) => {
         const current = bounds[index];
         const next = bounds[index + 1] ?? actionBounds;
         const sameRow = next !== undefined && next.height > 0 &&
@@ -125,13 +125,30 @@ export function StatusBar({ tabId, provider, visible, focusComposer }: Props) {
         field.toggleAttribute('data-status-separator', sameRow);
       });
     };
-    updateSeparators();
-    const observer = new ResizeObserver(updateSeparators);
-    observer.observe(group);
-    if (action) observer.observe(action);
-    fields.forEach(field => observer.observe(field));
-    return () => observer.disconnect();
-  });
+    const resize = new ResizeObserver(updateSeparators);
+    resize.observe(group);
+    if (action) resize.observe(action);
+
+    // Provider metrics can insert, replace or remove fields at the same bar width.
+    const syncFields = () => {
+      const nextFields = new Set(group.children);
+      for (const field of fields) {
+        if (!nextFields.has(field)) resize.unobserve(field);
+      }
+      for (const field of nextFields) {
+        if (!fields.has(field)) resize.observe(field);
+      }
+      fields = nextFields;
+      updateSeparators();
+    };
+    const children = new MutationObserver(syncFields);
+    children.observe(group, { childList: true });
+    syncFields();
+    return () => {
+      children.disconnect();
+      resize.disconnect();
+    };
+  }, [visible]);
 
   return (
     <>

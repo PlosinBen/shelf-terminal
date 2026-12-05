@@ -341,6 +341,7 @@ test.describe('user-initiated worktree create', () => {
       await note.check();
       const create = dialog.getByRole('button', { name: 'Create', exact: true });
       await create.click();
+      await expect(dialog.getByRole('textbox', { name: 'New branch name' })).toHaveAccessibleDescription(/already exists/);
       await expect(dialog.locator('.worktree-error')).toContainText('already exists');
       await expect(input).toHaveValue(branch);
       await expect(note).toBeChecked();

@@ -155,7 +155,7 @@ export function BottomBar() {
         {/* Group 3 — right sidebar features */}
         <span className="bottom-bar-group">
           <button
-            className={`right-tab-btn${pmVisible ? ' active' : ''}${awayMode ? ' pm-away' : ''}`}
+            className={`right-tab-btn pm-panel-toggle${pmVisible ? ' active' : ''}${awayMode ? ' pm-away' : ''}`}
             {...workspaceControl}
             aria-pressed={pmVisible}
             tabIndex={-1}

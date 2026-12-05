@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useId } from 'react';
 import { tabFieldScope } from '../utils/workspace-tab';
 import { closeRightSidebar } from '../store';
 import type { McpServerBlock, McpStdioBlock, McpHttpBlock } from '@shared/mcp';
@@ -11,6 +11,8 @@ import { RightPanel } from './RightPanel';
 // from when this lived in Settings → MCP; only the host shell moved.
 
 type Transport = 'stdio' | 'http';
+type ValidationField = 'name' | 'command' | 'url' | 'env' | 'headers';
+type FormError = { message: string; field?: ValidationField };
 
 interface FormState {
   /** null = adding a new server; otherwise the name being edited (for rename). */
@@ -46,21 +48,21 @@ function stringifyKeyVals(map: Record<string, string> | undefined): string {
   return map ? Object.entries(map).map(([k, v]) => `${k}=${v}`).join('\n') : '';
 }
 
-function formToBlock(f: FormState): McpServerBlock | { error: string } {
+function formToBlock(f: FormState): McpServerBlock | { error: FormError } {
   if (f.type === 'stdio') {
-    if (!f.command.trim()) return { error: 'Command is required for a stdio server' };
+    if (!f.command.trim()) return { error: { field: 'command', message: 'Command is required for a stdio server' } };
     const block: McpStdioBlock = { type: 'stdio', command: f.command.trim() };
     const args = parseLines(f.args);
     if (args.length) block.args = args;
     const env = parseKeyVals(f.env, 'Env');
-    if ('error' in env) return env;
+    if ('error' in env) return { error: { field: 'env', message: env.error } };
     if (Object.keys(env.values).length) block.env = env.values;
     return block;
   }
-  if (!f.url.trim()) return { error: 'URL is required for an http server' };
+  if (!f.url.trim()) return { error: { field: 'url', message: 'URL is required for an http server' } };
   const block: McpHttpBlock = { type: 'http', url: f.url.trim() };
   const headers = parseKeyVals(f.headers, 'Headers');
-  if ('error' in headers) return headers;
+  if ('error' in headers) return { error: { field: 'headers', message: headers.error } };
   if (Object.keys(headers.values).length) block.headers = headers.values;
   return block;
 }
@@ -89,7 +91,18 @@ function summary(block: McpServerBlock): string {
 export function McpView() {
   const [servers, setServers] = useState<Record<string, McpServerBlock> | null>(null);
   const [form, setForm] = useState<FormState | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<FormError | null>(null);
+  const formId = useId();
+  const errorId = `${formId}-error`;
+  const fieldId = (field: keyof FormState) => `${formId}-${field}`;
+  const errorProps = (field: keyof FormState, hint = false) => {
+    const invalid = error?.field === field;
+    const hintId = hint ? `${fieldId(field)}-hint` : undefined;
+    return {
+      'aria-invalid': invalid || undefined,
+      'aria-describedby': invalid ? [hintId, errorId].filter(Boolean).join(' ') : hintId,
+    };
+  };
   const [showHelp, setShowHelp] = useState(false);
 
   const refresh = useCallback(() => {
@@ -105,13 +118,13 @@ export function McpView() {
 
   const save = async () => {
     if (!form) return;
-    if (!form.name.trim()) { setError('Server name is required'); return; }
+    if (!form.name.trim()) { setError({ field: 'name', message: 'Server name is required' }); return; }
     const block = formToBlock(form);
     if ('error' in block) { setError(block.error); return; }
     const res = form.originalName == null
       ? await window.shelfApi.mcp.add(form.name.trim(), block)
       : await window.shelfApi.mcp.update(form.originalName, block, form.name.trim() !== form.originalName ? form.name.trim() : undefined);
-    if (!res.ok) { setError(res.error ?? 'Save failed'); return; }
+    if (!res.ok) { setError({ message: res.error ?? 'Save failed' }); return; }
     setForm(null);
     refresh();
   };
@@ -128,7 +141,10 @@ export function McpView() {
   };
 
   const entries = Object.entries(servers ?? {});
-  const set = (patch: Partial<FormState>) => setForm((f) => (f ? { ...f, ...patch } : f));
+  const set = (patch: Partial<FormState>) => {
+    if (error && (!error.field || error.field in patch || 'type' in patch)) setError(null);
+    setForm(current => current && { ...current, ...patch });
+  };
 
   return (
     <RightPanel
@@ -180,12 +196,13 @@ export function McpView() {
         ) : (
           <div className="mcp-form" {...tabFieldScope}>
             <div className="mcp-form-row">
-              <label>Name</label>
-              <input value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="github" />
+              <label htmlFor={fieldId('name')}>Name</label>
+              <input id={fieldId('name')} {...errorProps('name')} value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="github" />
+              {error?.field === 'name' && <p id={errorId} className="mcp-form-error" role="alert">{error.message}</p>}
             </div>
             <div className="mcp-form-row">
-              <label>Transport</label>
-              <select value={form.type} onChange={(e) => set({ type: e.target.value as Transport })}>
+              <label htmlFor={fieldId('type')}>Transport</label>
+              <select id={fieldId('type')} value={form.type} onChange={(e) => set({ type: e.target.value as Transport })}>
                 <option value="stdio">stdio (local process)</option>
                 <option value="http">http (remote URL)</option>
               </select>
@@ -193,31 +210,38 @@ export function McpView() {
             {form.type === 'stdio' ? (
               <>
                 <div className="mcp-form-row">
-                  <label>Command</label>
-                  <input value={form.command} onChange={(e) => set({ command: e.target.value })} placeholder="npx" />
+                  <label htmlFor={fieldId('command')}>Command</label>
+                  <input id={fieldId('command')} {...errorProps('command')} value={form.command} onChange={(e) => set({ command: e.target.value })} placeholder="npx" />
+                  {error?.field === 'command' && <p id={errorId} className="mcp-form-error" role="alert">{error.message}</p>}
                 </div>
                 <div className="mcp-form-row">
-                  <label>Args <span className="mcp-form-hint">one per line</span></label>
-                  <textarea value={form.args} onChange={(e) => set({ args: e.target.value })} rows={3} placeholder={'-y\n@modelcontextprotocol/server-everything'} />
+                  <label htmlFor={fieldId('args')}>Args</label>
+                  <span id={`${fieldId('args')}-hint`} className="mcp-form-hint">one per line</span>
+                  <textarea id={fieldId('args')} {...errorProps('args', true)} value={form.args} onChange={(e) => set({ args: e.target.value })} rows={3} placeholder={'-y\n@modelcontextprotocol/server-everything'} />
                 </div>
                 <div className="mcp-form-row">
-                  <label>Env <span className="mcp-form-hint">KEY=value per line; {'${VAR}'} allowed</span></label>
-                  <textarea value={form.env} onChange={(e) => set({ env: e.target.value })} rows={2} placeholder={'GITHUB_TOKEN=${GITHUB_TOKEN}'} />
+                  <label htmlFor={fieldId('env')}>Env</label>
+                  <span id={`${fieldId('env')}-hint`} className="mcp-form-hint">KEY=value per line; {'${VAR}'} allowed</span>
+                  <textarea id={fieldId('env')} {...errorProps('env', true)} value={form.env} onChange={(e) => set({ env: e.target.value })} rows={2} placeholder={'GITHUB_TOKEN=${GITHUB_TOKEN}'} />
+                  {error?.field === 'env' && <p id={errorId} className="mcp-form-error" role="alert">{error.message}</p>}
                 </div>
               </>
             ) : (
               <>
                 <div className="mcp-form-row">
-                  <label>URL</label>
-                  <input value={form.url} onChange={(e) => set({ url: e.target.value })} placeholder="https://example.com/mcp" />
+                  <label htmlFor={fieldId('url')}>URL</label>
+                  <input id={fieldId('url')} {...errorProps('url')} value={form.url} onChange={(e) => set({ url: e.target.value })} placeholder="https://example.com/mcp" />
+                  {error?.field === 'url' && <p id={errorId} className="mcp-form-error" role="alert">{error.message}</p>}
                 </div>
                 <div className="mcp-form-row">
-                  <label>Headers <span className="mcp-form-hint">KEY=value per line; {'${VAR}'} allowed</span></label>
-                  <textarea value={form.headers} onChange={(e) => set({ headers: e.target.value })} rows={2} placeholder={'Authorization=Bearer ${API_TOKEN}'} />
+                  <label htmlFor={fieldId('headers')}>Headers</label>
+                  <span id={`${fieldId('headers')}-hint`} className="mcp-form-hint">KEY=value per line; {'${VAR}'} allowed</span>
+                  <textarea id={fieldId('headers')} {...errorProps('headers', true)} value={form.headers} onChange={(e) => set({ headers: e.target.value })} rows={2} placeholder={'Authorization=Bearer ${API_TOKEN}'} />
+                  {error?.field === 'headers' && <p id={errorId} className="mcp-form-error" role="alert">{error.message}</p>}
                 </div>
               </>
             )}
-            {error && <p className="mcp-form-error" role="alert">{error}</p>}
+            {error && !error.field && <p className="mcp-form-error" role="alert">{error.message}</p>}
             <div className="mcp-form-actions">
               <button className="mcp-form-cancel" onClick={cancel}>Cancel</button>
               <button className="mcp-form-save" onClick={() => void save()}>Save</button>

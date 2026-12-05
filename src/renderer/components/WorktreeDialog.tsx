@@ -469,7 +469,10 @@ export function WorktreeDialog() {
           <div className="worktree-target">
             {project?.name ?? 'Unknown project'} @ {baseBranch ?? 'unknown branch'}
           </div>
+          <label className="settings-label" htmlFor="worktree-branch">New branch name</label>
           <input
+            id="worktree-branch"
+            aria-describedby={error ? 'worktree-create-error' : undefined}
             ref={inputRef}
             className="worktree-input"
             type="text"
@@ -631,7 +634,7 @@ export function WorktreeDialog() {
           {startupSelectionError && <pre className="worktree-error-text worktree-startup-error" role="alert">{startupSelectionError}</pre>}
           {error && (
             <div className="worktree-error">
-              <pre className="worktree-error-text" role="alert">{error}</pre>
+              <pre id="worktree-create-error" className="worktree-error-text" role="alert">{error}</pre>
               {createRequiresRecovery && <p>Check the existing checkout and project before starting Create again.</p>}
               {failurePrompt && (
                 <div className="worktree-error-actions">

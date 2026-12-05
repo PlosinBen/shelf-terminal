@@ -370,13 +370,15 @@ export function ProjectEditPanel() {
           </div>}
           <div className="project-edit-field">
             <label className="settings-label" htmlFor="project-feature-note-dir">Feature Note Directory</label>
-            <div className="project-edit-hint">
+            <div className="project-edit-hint" id="project-feature-note-dir-hint">
               {project.parentProjectId
                 ? 'Captured from the main project when this worktree was created.'
                 : 'Optional repo-relative directory used to hand feature notes into worktrees.'}
             </div>
             <input
               id="project-feature-note-dir"
+              aria-invalid={featureNoteDirError ? true : undefined}
+              aria-describedby={featureNoteDirError ? 'project-feature-note-dir-hint project-feature-note-dir-error' : 'project-feature-note-dir-hint'}
               className={`settings-input settings-input-wide${featureNoteDirError ? ' settings-input-invalid' : ''}`}
               type="text"
               value={featureNoteDir}
@@ -390,7 +392,7 @@ export function ProjectEditPanel() {
               autoCapitalize="off"
               autoCorrect="off"
             />
-            {featureNoteDirError && <div className="env-var-error">{featureNoteDirError}</div>}
+            {featureNoteDirError && <div id="project-feature-note-dir-error" className="env-var-error" role="alert">{featureNoteDirError}</div>}
           </div>
 
           <div className="project-edit-field">

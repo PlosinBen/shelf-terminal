@@ -995,6 +995,52 @@ test.describe('agent flows via fake provider', () => {
   test.describe('narrow status bar', () => {
     test.use({ nativePermissions: true });
 
+    test('retains the status observer as fields and window bounds change', async ({ shelfApp: { app, page: shell } }) => {
+      const page = await setupProject(shell);
+      await page.evaluate(() => {
+        const NativeObserver = window.ResizeObserver;
+        const statusObservers = new Set<ResizeObserver>();
+        Object.assign(window, { statusObservers });
+        window.ResizeObserver = class extends NativeObserver {
+          observe(target: Element, options?: ResizeObserverOptions) {
+            if (target.matches('.agent-status-fields')) statusObservers.add(this);
+            super.observe(target, options);
+          }
+        };
+      });
+      await app.evaluate(({ ipcMain }, channel) => {
+        const original = (ipcMain as any)._invokeHandlers.get(channel);
+        ipcMain.removeHandler(channel);
+        ipcMain.handle(channel, (event, payload) => {
+          Object.assign(globalThis, { statusObserverTab: payload.tabId });
+          return original(event, payload);
+        });
+      }, IPC.AGENT_INIT);
+      await openAgentTab(page);
+      const contents = await projectContents(app, page);
+      const updateContext = (text: string | null) => contents.evaluate((target, { channel, text }) => {
+        const { statusObserverTab } = globalThis as typeof globalThis & { statusObserverTab: string };
+        target.send(channel, statusObserverTab, { contextUsage: text ? { text } : null });
+      }, { channel: IPC.AGENT_STATUS, text });
+      const bar = page.locator('.agent-status-bar:visible');
+      await expect(bar.getByRole('button', { name: 'effort: medium' })).toBeEnabled();
+      const observerCount = () => page.evaluate(() =>
+        (window as Window & { statusObservers?: Set<ResizeObserver> }).statusObservers?.size);
+      await expect.poll(observerCount).toBeGreaterThan(0);
+      const initialCount = await observerCount();
+
+      await updateContext('ctx: 42%');
+      await expect(bar).toContainText('ctx: 42%');
+      const win = await app.browserWindow(shell);
+      for (const width of [430, 1100]) {
+        await win.evaluate((window, width) => window.setContentSize(width, 700), width);
+        await expect.poll(() => bar.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+      }
+      await updateContext(null);
+      await expect(bar).not.toContainText('ctx: 42%');
+      expect(await observerCount()).toBe(initialCount);
+    });
+
     test('separates fields on each visual row and keeps controls reachable', async ({ shelfApp: { page: shell } }) => {
       const page = await setupProject(shell);
       await openAgentTab(page);

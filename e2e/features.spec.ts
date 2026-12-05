@@ -213,6 +213,14 @@ test('project edit panel opens from context menu', async ({ shelfApp: { page } }
   await editPanel.getByText('Init Script', { exact: true }).click();
   await expect(editPanel.getByRole('textbox', { name: 'Init Script' })).toBeFocused();
 
+  const featureDirectory = editPanel.getByRole('textbox', { name: 'Feature Note Directory' });
+  await featureDirectory.fill('../outside');
+  await editPanel.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(featureDirectory).toHaveAttribute('aria-invalid', 'true');
+  await expect(featureDirectory).toHaveAccessibleDescription(/must not traverse parent directories/i);
+  await featureDirectory.fill('');
+  await expect(featureDirectory).not.toHaveAttribute('aria-invalid');
+
   // Has default tabs section (auto-wait for React effect to populate)
   await expect(page.locator('.default-tab-row').first()).toBeVisible({ timeout: 3_000 });
 

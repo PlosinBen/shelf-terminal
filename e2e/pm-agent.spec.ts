@@ -317,7 +317,8 @@ test('Switching OpenAI → Ollama → OpenAI hides refresh button on non-dynamic
 test('PM Away controls meet theme contrast thresholds', async ({ shelfApp: { page } }) => {
   await enablePmActive(page);
   const toggle = page.locator('.pm-away-toggle');
-  const footer = page.locator('.right-tab-btn.pm-away');
+  const footer = page.getByRole('button', { name: 'PM', exact: true });
+  await expect(footer).toHaveCSS('transition-duration', '0s');
   const label = page.locator('.away-mode-overlay span');
   for (const theme of contrastThemes) {
     await selectTheme(page, theme);
@@ -326,6 +327,7 @@ test('PM Away controls meet theme contrast thresholds', async ({ shelfApp: { pag
     await expectContrast(toggle, theme);
     await toggle.click();
     await expectContrast(toggle, theme);
+    await expect(footer).toHaveClass(/\bpm-away\b/);
     await expectContrast(footer, theme);
     await expectContrast(label, theme);
     await toggle.click();
