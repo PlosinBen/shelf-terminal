@@ -379,7 +379,7 @@ test.describe('sidebar connected-only filter', () => {
     await expect(filterButton).toHaveAttribute('aria-pressed', 'true');
   });
 
-  test('Settings temporarily takes focus and other header actions preserve terminal focus', async () => {
+  test('Settings and New Project return focus to the terminal when dismissed', async () => {
     await stubLocalFonts(page);
     const runtime = await connectProject(page, 'Bravo');
     const terminalInput = runtime.locator('.terminal-container:visible .xterm-helper-textarea');
@@ -396,11 +396,11 @@ test.describe('sidebar connected-only filter', () => {
     await expect(terminalInput).toBeFocused();
 
     await actions.nth(1).click();
-    await expect(page.locator('.folder-picker-overlay')).toBeVisible();
-    await expect(terminalInput).toBeFocused();
+    const picker = page.getByRole('dialog', { name: 'New Project', exact: true });
+    await expect(picker.getByRole('textbox', { name: 'Search folders or enter a path' })).toBeFocused();
     expect(await page.evaluate(() => !!document.activeElement?.closest('.sidebar-header-actions'))).toBe(false);
-    await page.locator('.folder-picker .conn-btn-cancel').click();
-    await expect(page.locator('.folder-picker-overlay')).not.toBeVisible();
+    await picker.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(picker).not.toBeVisible();
     await expect(terminalInput).toBeFocused();
 
     await actions.nth(2).click();
