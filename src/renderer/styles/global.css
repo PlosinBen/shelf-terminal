@@ -3718,6 +3718,12 @@ button {
   margin: 0 auto;
 }
 
+.agent-auth-pane-manual {
+  width: 100%;
+  max-width: 800px;
+  min-width: 0;
+}
+
 .agent-auth-title {
   font-size: 16px;
   font-weight: 600;
@@ -3783,13 +3789,17 @@ button {
 .agent-auth-manual-form,
 .agent-auth-manual-form label {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   gap: 8px;
+  width: 100%;
+  min-width: 0;
 }
 
 .agent-auth-manual-form input {
   box-sizing: border-box;
-  width: min(240px, 100%);
+  width: 100%;
+  min-width: 0;
   padding: 6px 8px;
   border: 1px solid var(--border);
   border-radius: 4px;

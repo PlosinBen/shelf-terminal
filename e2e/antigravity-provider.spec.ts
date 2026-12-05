@@ -42,6 +42,36 @@ isolatedHomeTest('Antigravity copies the manual sign-in URL and verifies the ori
   await expect(page.locator('.external-url-intent-overlay')).toHaveCount(0);
   await expect(auth.locator('a')).toHaveCount(0);
   await expect(runtime.locator('.agent-textarea:visible')).toHaveCount(0);
+  await expect(code).toHaveAttribute('type', 'password');
+  await expect(code).toHaveAttribute('maxlength', '2048');
+  const window = await app.browserWindow(page);
+  const resize = async (width: number) => {
+    const actualWidth = await window.evaluate((window, width) => {
+      window.setContentSize(width, 700);
+      return window.getContentSize()[0];
+    }, width);
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(actualWidth);
+  };
+  const measureCode = () => code.evaluate(input => {
+    input.scrollLeft = input.scrollWidth;
+    const ancestors = ['label', 'form', '.agent-auth-login-progress', '.agent-auth-pane', '.agent-view'].map(selector => {
+      const parent = input.closest(selector)!;
+      return parent.scrollWidth - parent.clientWidth;
+    });
+    return { width: input.clientWidth, maskedTextOverflow: input.scrollLeft, ancestors };
+  });
+  const longFakeCode = 'fixture-90'.repeat(9);
+  await resize(1100);
+  await code.fill(longFakeCode);
+  const wide = await measureCode();
+  expect(wide.maskedTextOverflow).toBeLessThanOrEqual(1);
+  await resize(370);
+  await expect.poll(async () => (await measureCode()).width).toBeLessThan(wide.width);
+  const narrow = await measureCode();
+  expect(narrow.maskedTextOverflow).toBeGreaterThan(0);
+  expect(narrow.ancestors).toEqual([0, 0, 0, 0, 0]);
+  await expect(code).toHaveValue(longFakeCode);
+  await resize(1100);
   await auth.getByRole('button', { name: 'Cancel' }).click();
   await expect(logIn).toBeVisible();
   await expect(code).toHaveCount(0);

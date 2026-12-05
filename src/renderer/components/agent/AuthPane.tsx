@@ -164,7 +164,7 @@ export function AuthPane({ tabId, connectionBlocked }: Props) {
   };
 
   return (
-    <div className="agent-auth-pane">
+    <div className={loginPrompt?.manualAttemptId ? 'agent-auth-pane agent-auth-pane-manual' : 'agent-auth-pane'}>
       <div className="agent-auth-title">
         {authMethod?.kind === 'api-key' ? `${providerName} API key missing` :
          authMethod?.kind === 'sdk-managed' ? `${providerName} SDK not signed in` :
