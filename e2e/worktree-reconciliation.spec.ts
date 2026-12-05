@@ -317,7 +317,7 @@ test.describe('worktree reconciliation', () => {
     expect.soft(Math.abs(anchor!.y + anchor!.height / 2 - name!.y - name!.height / 2)).toBeLessThanOrEqual(1);
     await expect(trigger).toHaveCSS('color', 'rgb(229, 192, 123)');
     for (const button of await warning.getByRole('button').all()) {
-      await expect.soft(button).toHaveCSS('border-radius', '5px', { timeout: 1000 });
+      await expect.soft(button).toHaveCSS('border-radius', '4px', { timeout: 1000 });
     }
     const panel = await warning.boundingBox();
     expect(panel!.x).toBeCloseTo(anchor!.x + anchor!.width + 8, 0);
@@ -415,7 +415,7 @@ test.describe('worktree reconciliation', () => {
     await expect.soft(unavailable.getByText('Worktree is unavailable', { exact: true })).toHaveCSS('font-size', connectFontSize, { timeout: 1000 });
     for (const button of await unavailable.getByRole('button').all()) {
       await expect.soft(button).toHaveCSS('background-color', 'rgb(235, 199, 131)', { timeout: 1000 });
-      await expect.soft(button).toHaveCSS('font-size', '13px', { timeout: 1000 });
+      await expect.soft(button).toHaveCSS('font-size', '14px', { timeout: 1000 });
     }
     const missingPath = unavailable.locator('.invalid-folder-path');
     await expect(missingPath).toHaveText(added.cwd);
@@ -507,7 +507,7 @@ test.describe('worktree reconciliation', () => {
     const remove = unavailable.getByRole('button', { name: 'Remove', exact: true });
     const turnOff = unavailable.getByRole('button', { name: 'Turn off Long-term worktree' });
     await expect(remove).toBeDisabled();
-    await expect(turnOff).toHaveCSS('border-radius', '5px');
+    await expect(turnOff).toHaveCSS('border-radius', '4px');
     await unavailable.getByRole('button', { name: 'Rescan project worktrees' }).focus();
     await page.keyboard.press('ArrowDown');
     await expect(turnOff).toBeFocused();

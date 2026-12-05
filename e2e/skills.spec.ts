@@ -62,7 +62,7 @@ for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
     await paths.getByText(longPath, { exact: true }).scrollIntoViewIfNeeded();
     await panel.screenshot({ path: testInfo.outputPath(`skills-import-${theme}-end.png`) });
 
-    await expect(name).toHaveCSS('font-size', '13px');
+    await expect(name).toHaveCSS('font-size', '14px');
     await expect(summary).toHaveCSS('font-size', '12px');
     await expect(summary).toHaveCSS('white-space', 'normal');
     const lastPath = paths.getByText(longPath, { exact: true });

@@ -404,7 +404,7 @@ test.describe('user-initiated worktree create', () => {
     const autopilot = dialog.getByRole('checkbox', { name: /Autopilot · delegate selected notes from/ });
     await expect(autopilot).toBeChecked();
     for (const checkbox of [terminal, autopilot]) {
-      await expect(checkbox.locator('..')).toHaveCSS('font-size', '13px');
+      await expect(checkbox.locator('..')).toHaveCSS('font-size', '14px');
     }
 
     await dialog.locator('summary', { hasText: 'Agent startup message' }).scrollIntoViewIfNeeded();
@@ -422,7 +422,7 @@ test.describe('user-initiated worktree create', () => {
     const body = dialog.locator('.worktree-dialog-body');
     for (const title of ['Autopilot task and permissions', 'Agent startup message']) {
       const summary = dialog.locator('summary').filter({ hasText: title });
-      await expect(summary).toHaveCSS('font-size', '13px');
+      await expect(summary).toHaveCSS('font-size', '14px');
       await expect(summary).toHaveCSS('font-weight', '600');
       await summary.focus();
       await page.keyboard.press('Tab');
@@ -442,7 +442,7 @@ test.describe('user-initiated worktree create', () => {
         await expect.soft(merge).not.toHaveCSS('accent-color', 'auto', { timeout: 1000 });
       } else {
         await expect.soft(details.getByRole('textbox', { name: 'Startup message' })).toHaveCSS('border-radius', '4px', { timeout: 1000 });
-        await expect.soft(details.getByRole('button', { name: 'Reset to default' })).toHaveCSS('border-radius', '5px', { timeout: 1000 });
+        await expect.soft(details.getByRole('button', { name: 'Reset to default' })).toHaveCSS('border-radius', '4px', { timeout: 1000 });
       }
       await expect.poll(() => body.evaluate(
         body => body.scrollWidth - body.clientWidth,

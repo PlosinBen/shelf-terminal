@@ -176,12 +176,11 @@ export function UnlockIcon({ size }: IconProps) {
 // projected tree, off = excluded so its description leaves agent context).
 export function ConnectionPlugIcon({ size = 14, disconnected }: IconProps & { disconnected: boolean }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 18 18" fill="none" stroke="currentColor"
-      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <Svg size={size}>
       <path d={disconnected
-        ? 'M9 3V1m4 2V1M7 4h8v1a4 4 0 0 1-4 4M2 12h6a3 3 0 0 1-3 3v2M2 9l2-2m1 3 2-2'
-        : 'M6 5V2m5 3V2M4 6h9v2a4.5 4.5 0 0 1-9 0zM8.5 12.5V16'} />
-    </svg>
+        ? 'M14 5V2m5 3V2m-7 4h9v2a5 5 0 0 1-4 5M3 15h8a4 4 0 0 1-4 4v3m-4-11 2-2m2 4 3-3'
+        : 'M8 7V3m8 4V3M6 8h12v3a6 6 0 0 1-12 0zm6 9v4'} />
+    </Svg>
   );
 }
 
@@ -192,4 +191,36 @@ export function PowerIcon({ size }: IconProps) {
       <path d="M6.4 6.4a8 8 0 1 0 11.2 0" />
     </Svg>
   );
+}
+
+export function FolderIcon({ size }: IconProps) {
+  return <Svg size={size}><path d="M3 6h7l2 3h9v11H3z" /></Svg>;
+}
+
+export function CheckIcon({ size }: IconProps) {
+  return <Svg size={size}><path d="m5 12 4 4L19 6" /></Svg>;
+}
+
+export function CloseIcon({ size }: IconProps) {
+  return <Svg size={size}><path d="m6 6 12 12M18 6 6 18" /></Svg>;
+}
+
+export function CopyIcon({ size }: IconProps) {
+  return <Svg size={size}><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 4H4v12" /></Svg>;
+}
+
+export function WarningIcon({ size }: IconProps) {
+  return <Svg size={size}><path d="M12 3 2 21h20L12 3Zm0 6v5m0 3v1" /></Svg>;
+}
+
+export function KeyIcon({ size }: IconProps) {
+  return <Svg size={size}><circle cx="8" cy="8" r="5" /><path d="m12 12 8 8m-3-3 3-3" /></Svg>;
+}
+
+export function RefreshIcon({ size }: IconProps) {
+  return <Svg size={size}><path d="M20 10a8 8 0 1 0-1 7m1-12v5h-5" /></Svg>;
+}
+
+export function CheckboxIcon({ size, checked }: IconProps & { checked: boolean }) {
+  return <Svg size={size}><rect x="3" y="3" width="18" height="18" rx="2" />{checked && <path d="m7 12 3 3 7-7" />}</Svg>;
 }

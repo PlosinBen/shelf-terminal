@@ -4,7 +4,7 @@ import React from 'react';
 import { useStore, toggleProjectList, toggleRightSidebar } from '../store';
 import { tooltipWithShortcut } from '../utils/format-keybinding';
 import { isMac } from '../hooks/useKeybindings';
-import { AgentIcon, PanelLeftIcon, PaperPlaneIcon, NoteIcon, CodeIcon, SkillIcon, McpIcon, BackupIcon } from './icons';
+import { AgentIcon, PanelLeftIcon, PaperPlaneIcon, NoteIcon, CodeIcon, SkillIcon, McpIcon, BackupIcon, RefreshIcon } from './icons';
 import type { Connection, UpdateStatus } from '@shared/types';
 import { connectionScopeKey } from '@shared/process-memory';
 import { FooterMemory } from './MemoryDisplay';
@@ -81,7 +81,7 @@ function UpdateFeedback({ status }: { status: UpdateStatus }) {
           disabled={state === 'checking'}
           onClick={() => updater.check()}
         >
-          {state === 'check-failed' ? 'Retry' : '↻'}
+          {state === 'check-failed' ? 'Retry' : <RefreshIcon />}
         </button>
       )}
     </span>

@@ -81,14 +81,14 @@ test('SSH preflight keeps failures inline, clears the password and invalidates t
   await expect(picker.getByRole('textbox', { name: 'Search folders or enter a path' })).toHaveCount(0);
 
   await password.fill('fixture-password');
-  await expect(picker.getByRole('button', { name: '✕ Failed' })).toHaveCount(0);
+  await expect(picker.getByRole('button', { name: 'Failed', exact: true })).toHaveCount(0);
   const before = await picker.boundingBox();
   await testConnection.click();
   await expect(picker.getByText('Succeeded')).toBeVisible();
   expect((await picker.boundingBox())?.height).toBe(before?.height);
   await expect(password).toHaveValue('');
   await picker.getByRole('button', { name: 'Close', exact: true }).click();
-  await picker.getByRole('button', { name: '✓ Connected' }).click();
+  await picker.getByRole('button', { name: 'Connected', exact: true }).click();
   await expect(picker.getByText('Succeeded')).toBeVisible();
   await picker.getByLabel('Identity file (optional)').fill('/new/key');
   await expect(picker.getByText('Succeeded')).toHaveCount(0);

@@ -1,3 +1,4 @@
+import { CheckIcon } from './icons';
 import { workspaceControl } from '../utils/workspace-controls';
 import { useState, useEffect, useReducer, useRef, useCallback, useMemo } from 'react';
 import { useStore, closeRightSidebar } from '../store';
@@ -159,7 +160,7 @@ function ToolCallSummary({ toolCall }: { toolCall: PmToolCall }) {
       <button className="pm-tool-call-header" onClick={() => setExpanded(!expanded)}>
         <span className="pm-tool-call-icon">{expanded ? '▼' : '▶'}</span>
         <span className="pm-tool-call-name">{toolCall.name}</span>
-        {toolCall.result && <span className="pm-tool-call-done">✓</span>}
+        {toolCall.result && <span className="pm-tool-call-done" role="img" aria-label="Completed"><CheckIcon /></span>}
       </button>
       {expanded && (
         <div className="pm-tool-call-detail">

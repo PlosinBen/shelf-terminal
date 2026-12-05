@@ -1,3 +1,4 @@
+import { RefreshIcon } from '../icons';
 import React from 'react';
 import { PM_FIELDS, useSettingsFieldErrors, validPmBaseURL } from './validation';
 import type { AppSettings, PmProviderType, ProviderModel } from '@shared/types';
@@ -125,7 +126,7 @@ export function PmAgentSettingsTab({ draft, updateDraft, detectedModels, listSta
               title="Refresh model list"
               onClick={() => pmBaseURL && refreshModelList(pmBaseURL)}
               disabled={listStatus === 'loading' || !validPmBaseURL(pmBaseURL)}
-            >↻</button>
+            ><RefreshIcon /></button>
           )}
         </div>
         {/* Three-state hint for dynamic model list. See pm-agent#10. */}

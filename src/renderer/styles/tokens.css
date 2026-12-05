@@ -7,12 +7,30 @@
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
+  --radius-detail: 2px;
   --radius-control: 4px;
   --radius-panel: 8px;
+  --radius-pill: 999px;
+  --elevation-focus: inset 0 0 0 1px var(--accent);
+  --elevation-selection: var(--elevation-focus), inset 3px 0 0 var(--accent);
   --elevation-popup: 0 2px 8px rgb(0 0 0 / 30%);
   --elevation-dialog: 0 8px 32px rgb(0 0 0 / 40%);
+  /* Local stacking within a panel or workspace. */
+  --z-local: 1;
+  --z-raised: 2;
+  --z-pane-control: 5;
+  --z-pane-hint: 6;
+  --z-pane-overlay: 10;
+  --z-pane-blocking: 20;
+  --z-workspace-notice: 30;
+  --z-workspace-resize: 50;
+  --z-workspace-popover: 100;
+  /* Renderer overlays in ascending order. */
   --z-context-menu: 200;
   --z-modal: 210;
+  --z-permission: 1000;
+  --z-link-preview: 2000;
+  --z-app-exit: 100000;
   --motion-fast: 120ms;
 }
 

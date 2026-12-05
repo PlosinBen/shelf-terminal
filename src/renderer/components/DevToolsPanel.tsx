@@ -1,3 +1,4 @@
+import { CheckIcon, CopyIcon } from './icons';
 import { useEffect, useRef, useState } from 'react';
 import { useStore, closeRightSidebar } from '../store';
 import { RightPanel } from './RightPanel';
@@ -186,8 +187,9 @@ function ToolSection({ id, label, expanded, onToggle }: { id: ToolId; label: str
                     readOnly
                   />
               }
-              <button className="devtools-copy-btn" onClick={() => copyOutput(output)} title="Copy">
-                {copyFeedback?.status === 'success' ? '✓' : '📋'}
+              <button className="devtools-copy-btn" onClick={() => copyOutput(output)} title="Copy" aria-label="Copy"
+                aria-description={copyFeedback?.status === 'success' ? 'Copied' : undefined}>
+                {copyFeedback?.status === 'success' ? <CheckIcon /> : <CopyIcon />}
               </button>
             </div>
           )}

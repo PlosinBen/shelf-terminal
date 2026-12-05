@@ -1,3 +1,4 @@
+import { CheckboxIcon } from './icons';
 import { hasRendererOverlay } from '../utils/renderer-overlay';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 
@@ -307,7 +308,7 @@ export function PickerPanel({ prompts, onSubmit, onCancel, scopeToPanel = false 
           const focused = focusedIdx === i;
           const role = currentPrompt.multiSelect ? 'checkbox' : 'radio';
           const marker = currentPrompt.multiSelect
-            ? (checked ? '☑' : '☐')
+            ? <CheckboxIcon checked={checked} />
             : (checked ? '◉' : '○');
           return (
             <button
@@ -318,7 +319,7 @@ export function PickerPanel({ prompts, onSubmit, onCancel, scopeToPanel = false 
               className={`agent-perm-option picker-option${checked ? ' selected' : ''}${focused ? ' focused' : ''}`}
               onClick={() => { setFocusedIdx(i); toggleOption(opt.value); }}
             >
-              <span className="agent-perm-indicator">{marker}</span>
+              <span className="agent-perm-indicator" aria-hidden="true">{marker}</span>
               <span className="picker-option-label">{opt.label}</span>
               {opt.description && (
                 <span className="picker-option-desc">{opt.description}</span>

@@ -27,6 +27,7 @@ test('Web toolbar and footer actions fit after narrowing the native window', asy
   const address = toolbar.getByRole('textbox');
   const footer = shell.locator('.bottom-bar');
   const controls = footer.locator('.right-tab-btn');
+  const path = footer.locator('.bottom-bar-path');
   await expect(footer.locator('.bottom-bar-memory')).toBeVisible();
   await expect(footer.locator('.bottom-bar-update-progress')).toBeVisible();
 
@@ -53,6 +54,11 @@ test('Web toolbar and footer actions fit after narrowing the native window', asy
       await expect(footer.locator('.bottom-bar-memory')).toBeInViewport({ ratio: 1 });
     }
   }
+
+  await expect.poll(() => path.evaluate(element => ({
+    ellipsis: getComputedStyle(element).textOverflow,
+    truncated: element.scrollWidth > element.clientWidth,
+  }))).toEqual({ ellipsis: 'ellipsis', truncated: true });
 
   await address.fill('https://example.test/');
   await expect(address).toBeFocused();

@@ -1,3 +1,4 @@
+import { CheckIcon, CloseIcon } from '../icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAgentTab, removeBackgroundTask } from '../../agentTabStore';
 import { debugLog } from '../../debugLog';
@@ -45,15 +46,12 @@ interface Props {
   tabId: string;
 }
 
-// Icons for SETTLED tasks only — a running task renders an animated spinner
-// instead (see render) so "alive vs done" is legible at a glance.
-const STATUS_ICON: Record<NormalizedTask['status'], string> = {
+const SETTLED_ICON = {
   pending: '○',
-  running: '◐', // unused in render (spinner shown) — kept for completeness
-  completed: '✓',
-  failed: '✗',
+  completed: <CheckIcon />,
+  failed: <CloseIcon />,
   stopped: '⊘',
-};
+} satisfies Record<Exclude<NormalizedTask['status'], 'running'>, React.ReactNode>;
 
 /**
  * Which trailing affordance a task row shows. Pure so the (done → dismiss) vs
@@ -347,7 +345,7 @@ export function BackgroundTasksPanel({ tabId }: Props) {
                     <span className="agent-task-icon" aria-hidden="true">
                       {t.status === 'running'
                         ? <span className="agent-loading-spinner agent-task-spinner" />
-                        : (STATUS_ICON[t.status] ?? '•')}
+                        : SETTLED_ICON[t.status]}
                     </span>
                     <span className="agent-task-text">
                       <span className="agent-task-label" title={t.label}>{t.label}</span>

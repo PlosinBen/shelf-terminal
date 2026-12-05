@@ -1,3 +1,4 @@
+import { KeyIcon, CheckIcon, CloseIcon } from '../icons';
 import { useEffect, useRef, useState } from 'react';
 import { tabFieldScope } from '../../utils/workspace-tab';
 import type { SSHConnection, SSHTarget } from '@shared/types';
@@ -149,7 +150,7 @@ export function SshConnectionForm({ previous, onBrowse, onDraftChange, onCancel 
               title={`${label}${server.identityFile ? ` · ${server.identityFile}` : ''} · ${online ? 'Connected' : 'Disconnected'}`}
               onClick={() => selectServer(server)}>
               <span aria-hidden="true" className={`conn-status-dot${online ? ' connected' : ''}`} />
-              {label}{server.identityFile && <span aria-label="Identity file">⚿</span>}
+              {label}{server.identityFile && <span role="img" aria-label="Identity file"><KeyIcon /></span>}
             </button>;
           })}</div>
         </div>}
@@ -180,7 +181,7 @@ export function SshConnectionForm({ previous, onBrowse, onDraftChange, onCancel 
             onClick={() => void establish(false)}>Test Connection</button>
           {result && <>
             <button type="button" className="conn-btn conn-btn-cancel" aria-expanded={showDetails}
-              onClick={() => setShowDetails(value => !value)}>{result.ok ? '✓ Connected' : '✕ Failed'}</button>
+              onClick={() => setShowDetails(value => !value)}>{result.ok ? <><CheckIcon /> Connected</> : <><CloseIcon /> Failed</>}</button>
             {showDetails && <div className="conn-test-popover" onKeyDown={event => {
               if (event.key === 'Escape') {
                 event.preventDefault();

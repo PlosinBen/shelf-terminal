@@ -1,3 +1,4 @@
+import { WarningIcon } from './icons';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { emit, Events } from '../events';
@@ -82,7 +83,7 @@ export function WorktreeScanWarning({ projectId }: { projectId: string }) {
       if (!event.currentTarget.contains(event.relatedTarget) && !event.currentTarget.matches(':hover')) scheduleClose();
     }}
     onKeyDown={moveMenuFocus} onClick={event => event.stopPropagation()} onContextMenu={event => { event.preventDefault(); event.stopPropagation(); }}>
-    <button ref={trigger} aria-label="Worktree scan failed" aria-expanded={open} aria-controls={open ? popoverId : undefined} onClick={show}>⚠</button>
+    <button ref={trigger} aria-label="Worktree scan failed" aria-expanded={open} aria-controls={open ? popoverId : undefined} onClick={show}><WarningIcon /></button>
     {open && <span ref={popover} id={popoverId} className="worktree-scan-popover" role="region" aria-label="Worktree scan error" style={position}
       onMouseEnter={cancelClose} onMouseLeave={scheduleClose}>
       <span>{scan.error}</span>

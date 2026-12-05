@@ -1,3 +1,4 @@
+import { FolderIcon } from './icons';
 import { useEffect, useRef, useState } from 'react';
 import { isMac } from '../hooks/useKeybindings';
 import { formatCombo } from '../utils/format-keybinding';
@@ -225,7 +226,7 @@ export function FolderBrowser({ connection, defaultLocalPath, onChangeConnection
               onMouseDown={event => { if (event.button === 0) event.preventDefault(); }}
               className={`folder-picker-item${name === selected ? ' selected' : ''}`}
               onClick={() => setSelected(name)} onDoubleClick={() => void openFolder(path)}>
-              <span className="folder-picker-item-icon" aria-hidden="true">📁</span>
+              <span className="folder-picker-item-icon" aria-hidden="true"><FolderIcon /></span>
               <span className="folder-picker-item-name">{index < 0 ? name : <>
                 {name.slice(0, index)}<mark>{name.slice(index, index + filter.length)}</mark>{name.slice(index + filter.length)}
               </>}</span>
@@ -243,7 +244,7 @@ export function FolderBrowser({ connection, defaultLocalPath, onChangeConnection
           <span className="fp-hint"><kbd>Esc</kbd> {query ? 'clear' : 'cancel'}</span>
         </div>
         <div className="conn-actions fp-browser-actions">
-          <span className="fp-target-path" title={target}>{displayedTarget && `📁 ${displayedTarget}`}</span>
+          <span className="fp-target-path" title={target}>{displayedTarget && <><FolderIcon /> {displayedTarget}</>}</span>
           <button type="button" className="conn-btn conn-btn-cancel" onClick={onCancel}>Cancel</button>
           <button type="button" className="conn-btn conn-btn-next" disabled={!canSelect}
             onClick={confirmTarget}>{registered ? 'Open' : 'Select'}</button>

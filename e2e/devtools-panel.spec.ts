@@ -74,12 +74,13 @@ test('only confirms clipboard success after the write resolves and allows retry'
   const copy = base64.getByTitle('Copy');
   await copy.click();
   await expect(page.locator('body')).toHaveAttribute('data-devtools-clipboard', 'U2hlbGY=');
-  expect(await copy.textContent()).toBe('📋');
+  await expect(copy.locator('svg')).toBeVisible();
+  await expect(copy).not.toHaveAccessibleDescription('Copied');
   await page.evaluate(() => document.dispatchEvent(new Event('reject-clipboard')));
   await expect(base64.getByRole('alert')).toHaveText('Could not copy result');
   await expect(base64.locator('.devtools-output')).toHaveValue('U2hlbGY=');
   await copy.click();
-  await expect(copy).toHaveText('✓');
+  await expect(copy).toHaveAccessibleDescription('Copied');
   await expect(base64.getByRole('alert')).toHaveCount(0);
 });
 
