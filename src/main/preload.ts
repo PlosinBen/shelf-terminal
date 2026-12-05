@@ -251,6 +251,8 @@ contextBridge.exposeInMainWorld('shelfApi', {
     readEditor: (name: string) => ipcRenderer.invoke(IPC.SKILLS_EDITOR_READ, name),
     saveEditor: (request: import('../shared/skill-editor').SkillEditorSaveRequest) => ipcRenderer.invoke(IPC.SKILLS_EDITOR_SAVE, request),
     create: () => ipcRenderer.invoke(IPC.SKILLS_CREATE),
+    previewGitHub: (url: string) => ipcRenderer.invoke(IPC.SKILLS_GITHUB_PREVIEW, url),
+    importGitHub: (id: string) => ipcRenderer.invoke(IPC.SKILLS_GITHUB_IMPORT, id),
     update: (name: string, content: string) =>
       ipcRenderer.invoke(IPC.SKILLS_UPDATE, { name, content }),
     delete: (name: string) => ipcRenderer.invoke(IPC.SKILLS_DELETE, name),

@@ -108,6 +108,8 @@ export const IPC = {
   SKILLS_EDITOR_READ: 'skills:editor-read',
   SKILLS_EDITOR_SAVE: 'skills:editor-save',
   SKILLS_CREATE: 'skills:create',
+  SKILLS_GITHUB_PREVIEW: 'skills:github-preview',
+  SKILLS_GITHUB_IMPORT: 'skills:github-import',
   SKILLS_UPDATE: 'skills:update',
   SKILLS_DELETE: 'skills:delete',
   SKILLS_SET_LOCKED: 'skills:set-locked',

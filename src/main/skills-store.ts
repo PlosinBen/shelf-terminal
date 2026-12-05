@@ -5,6 +5,7 @@ import { load as parseYaml, YAMLException } from 'js-yaml';
 import { log } from '@shared/logger';
 import { isSkillCommandControlPath, SKILL_PLUGIN } from '@shared/skill-commands';
 import { withSkillsMutation, invalidateSkillInvocations, type SkillMutationGuard } from './skills-mutation';
+import { SKILL_EDITOR_MAIN_FILE } from '@shared/skill-editor';
 
 /**
  * App-level Agent Skills store (see agent feature `skills-workflows`).
@@ -413,6 +414,57 @@ async function deleteSkillFileUnlocked(name: string, rel: string): Promise<Skill
 
 export function createSkill(): Promise<SkillMeta> {
   return withSkillsMutation(() => createSkillUnlocked());
+}
+
+export function assertSkillImportPath(relative: string): void {
+  const parts = relative.split('/');
+  const root = parts[0].toLowerCase();
+  const reserved = relative !== SKILL_EDITOR_MAIN_FILE && root === SKILL_EDITOR_MAIN_FILE.toLowerCase();
+  if (reserved || isSkillCommandControlPath(relative) || relative.startsWith('..') || parts.some(part =>
+    !part || part === '.' || part === '..' || part !== part.trim() || part.endsWith('.')
+    || /[\\:*?"<>|\x00-\x1f]/.test(part)
+    || /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(part)
+    || ['.git', '.locked', '.disabled'].includes(part.toLowerCase()),
+  )) throw new Error(`Invalid or reserved skill path: ${relative}`);
+}
+
+export function assertSkillImportAvailable(name: string): void {
+  if (!isValidSkillName(name)) throw new Error('Invalid skill name.');
+  if (fs.lstatSync(skillDir(name), { throwIfNoEntry: false })) {
+    throw new Error(`A skill named "${name}" already exists.`);
+  }
+}
+
+/** Publish a complete skill under the same mutation lock used by the editor and backup. */
+export function importSkillFiles(
+  name: string,
+  files: ReadonlyMap<string, { contents: Buffer; executable: boolean }>,
+  directories: string[],
+): Promise<void> {
+  return withSkillsMutation(async () => {
+    assertSkillImportAvailable(name);
+    if (!files.has(SKILL_EDITOR_MAIN_FILE)) throw new Error('Missing SKILL.md.');
+    ensureScaffold();
+    // Keep incomplete content outside the plugin tree observed by projection.
+    const staging = await fs.promises.mkdtemp(path.join(path.dirname(skillsRoot()), '.skill-import-'));
+    try {
+      for (const relative of directories) {
+        assertSkillImportPath(relative);
+        await fs.promises.mkdir(path.join(staging, relative), { recursive: true });
+      }
+      for (const [relative, { contents, executable }] of files) {
+        assertSkillImportPath(relative);
+        const destination = path.join(staging, relative);
+        await fs.promises.mkdir(path.dirname(destination), { recursive: true });
+        await fs.promises.writeFile(destination, contents, { flag: 'wx', mode: executable ? 0o755 : 0o644 });
+      }
+      assertSkillImportAvailable(name);
+      fs.renameSync(staging, skillDir(name));
+    } catch (error) {
+      await fs.promises.rm(staging, { recursive: true, force: true });
+      throw error;
+    }
+  });
 }
 
 export function updateSkill(currentName: string, content: string, beforeMutation?: SkillMutationGuard): Promise<SkillUpdateResult> {

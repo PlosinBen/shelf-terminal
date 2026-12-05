@@ -225,3 +225,11 @@ ACP multipart slash prompts can pass images while failing to expand the skill, s
 ## skills#19 — Canonical skill names and legacy aliases share native dispatch · [Decision]
 
 The runtime derives an entry from the source directory name. A persisted alias keeps its original target when it occupies another skill's derived name. This preserves existing scripts and avoids changing targets during upgrade. The editor omits metadata writes, so existing aliases survive edits, renames, and Backup/Import. In-memory derivation requires no migration and automatically reflects source changes. The provider capability controls menu exposure. Copilot combines a positively identified native duplicate with the ready canonical Shelf entry and still checks current source and payload before dispatch. See [skill command contracts](../contracts/skill-commands.md).
+
+## skills#20 — GitHub import publishes a verified directory once · [Decision]
+
+**Decision**: Main resolves an unauthenticated public GitHub link to a commit and validates the selected tree and its root `SKILL.md`. Confirmation downloads from the same commit and checks Git blob hashes. It stages the directory outside the plugin tree and publishes it under the Skills mutation lock, with a collision check before the rename.
+
+**Reason**: A remote branch can advance after preview. A complete verified snapshot keeps the local copy consistent with the confirmation and keeps partial downloads out of projection and Backup. An existing local skill retains its content even when two imports race.
+
+**Boundary**: The import admits regular files and directories with portable paths. Links, submodules, incomplete trees, conflicting paths and Shelf control paths fail the import. Each directory is limited to 256 entries and 20 MiB. Imported source content enters the usual projection and starts enabled. Shelf does not retain upstream revision tracking.

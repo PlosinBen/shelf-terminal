@@ -5,6 +5,7 @@ import { LockIcon, UnlockIcon, PowerIcon } from './icons';
 import { RightPanel } from './RightPanel';
 import { SKILL_EDITOR_MAIN_FILE } from '@shared/skill-editor';
 import { LINK_OPEN } from '@shared/link-open-intent';
+import type { GitHubSkillPreview } from '@shared/skill-github-import';
 
 interface SkillMeta {
   name: string;
@@ -24,7 +25,17 @@ interface SkillMeta {
 export function SkillsView() {
   const [skills, setSkills] = useState<SkillMeta[]>([]);
   const [activeName, setActiveName] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+  const importButton = useRef<HTMLButtonElement>(null);
+  const restoreImportFocus = useRef(false);
   const editorRef = useRef<SkillEditorHandle | null>(null);
+
+  useLayoutEffect(() => {
+    if (!importing && restoreImportFocus.current) {
+      restoreImportFocus.current = false;
+      importButton.current?.focus();
+    }
+  }, [importing]);
 
   const refreshList = useCallback(async () => {
     setSkills(await window.shelfApi.skills.list());
@@ -63,12 +74,17 @@ export function SkillsView() {
         <>
           {inEditor ? (
             <button className="notes-back" onClick={handleBack}>‹ Back</button>
+          ) : importing ? (
+            <span className="right-panel-title">Import from GitHub</span>
           ) : (
             <span className="right-panel-title">Skills</span>
           )}
           <span className="notes-header-actions">
-            {!inEditor && (
-              <button className="notes-new-btn" onClick={handleNew} title="New skill">+</button>
+            {!inEditor && !importing && (
+              <>
+                <button ref={importButton} className="notes-mode-btn" onClick={() => setImporting(true)}>Import from GitHub</button>
+                <button className="notes-new-btn" onClick={handleNew} title="New skill">+</button>
+              </>
             )}
           </span>
         </>
@@ -83,10 +99,86 @@ export function SkillsView() {
           onRenamed={(newName) => setActiveName(newName)}
           onDeleted={() => { setActiveName(null); void refreshList(); }}
         />
+      ) : importing ? (
+        <GitHubSkillImport
+          onCancel={() => {
+            restoreImportFocus.current = true;
+            setImporting(false);
+          }}
+          onImported={(name) => {
+            setImporting(false);
+            setActiveName(name);
+          }}
+        />
       ) : (
         <SkillsList skills={skills} onPick={setActiveName} />
       )}
     </RightPanel>
+  );
+}
+
+function GitHubSkillImport({ onCancel, onImported }: { onCancel: () => void; onImported: (name: string) => void }) {
+  const [url, setUrl] = useState('');
+  const [preview, setPreview] = useState<GitHubSkillPreview | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const urlInput = useRef<HTMLInputElement>(null);
+  const confirmButton = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => { urlInput.current?.focus(); }, []);
+  useLayoutEffect(() => {
+    if (preview && !busy) confirmButton.current?.focus();
+  }, [preview, busy]);
+
+  async function submit() {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      if (preview) onImported(await window.shelfApi.skills.importGitHub(preview.id));
+      else setPreview(await window.shelfApi.skills.previewGitHub(url));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="skills-github-import" onSubmit={event => { event.preventDefault(); void submit(); }}>
+      <label htmlFor="github-skill-url">Public GitHub directory URL</label>
+      <input
+        ref={urlInput}
+        id="github-skill-url"
+        type="url"
+        required
+        disabled={busy}
+        value={url}
+        onChange={event => {
+          setUrl(event.target.value);
+          setPreview(null);
+          setError('');
+        }}
+      />
+      {preview && (
+        <>
+          <strong>{preview.name}</strong>
+          {preview.description && <div>{preview.description}</div>}
+          <ul aria-label="Files to import">
+            {preview.files.map(file => <li key={file}>{file}</li>)}
+          </ul>
+        </>
+      )}
+      {busy && <div role="status">{preview ? 'Importing…' : 'Loading preview…'}</div>}
+      {error && <div className="skills-error" role="alert">{error}</div>}
+      <div className="notes-header-actions">
+        <button type="button" className="notes-mode-btn" disabled={busy} onClick={onCancel}>Cancel</button>
+        {preview ? (
+          <button ref={confirmButton} type="submit" className="notes-send-btn" disabled={busy}>Import skill</button>
+        ) : (
+          <button type="submit" className="notes-send-btn" disabled={busy || !url.trim()}>Preview</button>
+        )}
+      </div>
+    </form>
   );
 }
 

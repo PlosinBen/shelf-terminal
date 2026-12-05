@@ -149,6 +149,8 @@ interface ShelfApi {
     get: (name: string) => Promise<string | null>;
     readEditor: (name: string) => Promise<import('../shared/skill-commands').SkillCommandResult<import('../shared/skill-editor').SkillEditorState>>;
     saveEditor: (request: import('../shared/skill-editor').SkillEditorSaveRequest) => Promise<import('../shared/skill-editor').SkillEditorSaveResult>;
+    previewGitHub: (url: string) => Promise<import('../shared/skill-github-import').GitHubSkillPreview>;
+    importGitHub: (id: string) => Promise<string>;
     create: () => Promise<{ name: string; description?: string }>;
     update: (name: string, content: string) => Promise<{ ok: boolean; name?: string; error?: string }>;
     delete: (name: string) => Promise<void>;

@@ -71,6 +71,8 @@ Worktree reconciliation 的 Agent shell commands 案例核對 child cwd、stdout
 
 `e2e/mcp.spec.ts`、`e2e/worktree-settings-layout.spec.ts` 與 `e2e/skills.spec.ts` 檢查 MCP 新增與編輯、Model Catalog 新增及 Skills 附加檔案的表單操作。案例以按鈕位置及 Tab 焦點核對 Cancel 在主按鈕之前，並覆蓋鍵盤取消、提交、欄位 Enter 與各表單既有的驗證或焦點行為。
 
+`e2e/skills.spec.ts` 的 GitHub 匯入案例在 Electron main 替換 GitHub HTTP 回應，透過正式 Skills IPC 核對預覽、取消、完整落盤、編輯、投影啟停與同名拒絕。Unit 測試另覆蓋 commit 固定、下載失敗重試、不同 renderer 的預覽隔離、並行匯入和不安全的目錄內容。Fixture 不依賴 GitHub 實際服務與匿名 API 額度。
+
 `npm run test:e2e -- e2e/devtools-panel.spec.ts` 使用隔離 Electron 驗證 Dev Tools 的空結果、無效輸入提示、操作失敗及重試。測試以不完整的 UTF-16 字元觸發 URL 編碼例外，並注入 digest、UUID 與剪貼簿 API 失敗。案例核對失敗時仍可查看上一筆成功結果，以及剪貼簿寫入成功後才顯示勾號。剪貼簿 fixture 不寫入系統剪貼簿。
 
 `npm run test:e2e -- e2e/narrow-dialogs.spec.ts` 使用隔離的本機 Project 與暫存設定，透過 Electron 原生視窗調整 content width。案例請求 1000、600、400 與 320 CSS px，並以主機實際接受的寬度檢查 Settings 各分頁、Project Edit 與 Command Picker。測試核對水平溢出、操作按鈕、鍵盤焦點及垂直捲動，並保留截圖。視窗管理器的最小尺寸可能依平台而異。

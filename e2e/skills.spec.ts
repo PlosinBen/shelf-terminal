@@ -4,9 +4,78 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { IPC } from '../src/shared/ipc-channels';
+import { asset, license, skillResponses, skillUrl } from './fixtures/github-skill';
 
 // Skills tests own app-scoped data and never select the shared home projects.
 test.use({ homeProjectDirectories: false });
+
+test('skills: previews and imports a GitHub directory into the editable local store', async ({ shelfApp }) => {
+  const { app, page, userDataDir } = shelfApp;
+  await app.evaluate((_electron, responses) => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (input, init) => {
+      if (typeof input === 'string' && Object.hasOwn(responses, input)) {
+        return Promise.resolve(new Response(responses[input]));
+      }
+      return originalFetch(input, init);
+    };
+  }, skillResponses);
+
+  await page.getByRole('button', { name: 'Skills', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'Skills' });
+  const openImport = panel.getByRole('button', { name: 'Import from GitHub' });
+  const url = panel.getByRole('textbox', { name: 'Public GitHub directory URL' });
+  const preview = panel.getByRole('button', { name: 'Preview', exact: true });
+  const confirm = panel.getByRole('button', { name: 'Import skill' });
+  const source = path.join(userDataDir, 'skills', 'skills', 'frontend-design');
+
+  await openImport.click();
+  await expect(url).toBeFocused();
+  await url.fill('https://example.com/skills');
+  await preview.click();
+  await expect(panel.getByRole('alert')).toContainText('public GitHub directory URL');
+  await url.fill(skillUrl);
+  await url.press('Enter');
+  await expect(panel.getByText('frontend-design', { exact: true })).toBeVisible();
+  await expect(panel.getByText('Interface design guidance')).toBeVisible();
+  await expect(panel.getByRole('list', { name: 'Files to import' }).getByRole('listitem'))
+    .toHaveText(['LICENSE.txt', 'SKILL.md', 'assets/sample.bin']);
+  await expect(confirm).toBeFocused();
+  expect(fs.existsSync(source)).toBe(false);
+  await panel.getByRole('button', { name: 'Cancel' }).click();
+  await expect(openImport).toBeFocused();
+  expect(fs.existsSync(source)).toBe(false);
+
+  await openImport.click();
+  await url.fill(skillUrl);
+  await preview.click();
+  await confirm.click();
+  const editor = panel.locator('.notes-textarea');
+  await expect(editor).toHaveValue(/name: frontend-design/);
+  expect(fs.readFileSync(path.join(source, 'assets', 'sample.bin'))).toEqual(Buffer.from(asset));
+  await panel.getByRole('button', { name: 'LICENSE.txt', exact: true }).click();
+  await expect(editor).toHaveValue(license);
+  await editor.fill('Locally edited license');
+  await panel.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(() => fs.readFileSync(path.join(source, 'LICENSE.txt'), 'utf8')).toBe('Locally edited license');
+  const mount = panel.locator('.skills-enable-btn');
+  const appId = fs.readFileSync(path.join(userDataDir, 'app-instance-id'), 'utf8').trim();
+  const projected = path.join(os.homedir(), '.shelf', 'apps', appId, 'skills', 'skills', 'frontend-design');
+  await mount.click();
+  await expect(mount).toHaveText('Disabled');
+  await expect.poll(() => fs.existsSync(projected)).toBe(false);
+  await mount.click();
+  await expect(mount).toHaveText('Enabled');
+  await expect.poll(() => fs.existsSync(projected)).toBe(true);
+
+  await panel.getByRole('button', { name: '‹ Back' }).click();
+  await openImport.click();
+  await url.fill(skillUrl);
+  await preview.click();
+  await confirm.click();
+  await expect(panel.getByRole('alert')).toContainText('already exists');
+  expect(fs.readFileSync(path.join(source, 'LICENSE.txt'), 'utf8')).toBe('Locally edited license');
+});
 
 test('skills: opens a skill from the list by keyboard', async ({ shelfApp: { page } }) => {
   await page.getByRole('button', { name: 'Skills', exact: true }).click();

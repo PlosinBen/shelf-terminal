@@ -4,6 +4,7 @@ import { log } from '@shared/logger';
 import { SKILL_COMMAND_RESERVED_ALIASES } from '@shared/skill-commands';
 import type { SkillEditorSaveRequest } from '@shared/skill-editor';
 import { createSkillEditorService } from '../skills-editor';
+import { createGitHubSkillImporter } from '../skills-github-import';
 import { readSkillCommandFile } from '../skill-commands';
 import { withSkillsMutation } from '../skills-mutation';
 import {
@@ -19,6 +20,13 @@ import { onSkillsChanged, notifyRendererSkillsChanged } from '../skills-sync';
 
 export function registerSkillsHandlers(): void {
   const editor = createSkillEditorService(SKILL_COMMAND_RESERVED_ALIASES);
+  const github = createGitHubSkillImporter();
+  ipcMain.handle(IPC.SKILLS_GITHUB_PREVIEW, (event, url: unknown) => github.preview(event.sender, url));
+  ipcMain.handle(IPC.SKILLS_GITHUB_IMPORT, async (event, id: unknown) => {
+    const name = await github.install(event.sender, id);
+    onSkillsChanged();
+    return name;
+  });
   ipcMain.handle(IPC.SKILLS_EDITOR_READ, async (_event, name: string) => editor.read(name));
   ipcMain.handle(IPC.SKILLS_EDITOR_SAVE, async (_event, request: SkillEditorSaveRequest) => {
     const result = await editor.save(request);

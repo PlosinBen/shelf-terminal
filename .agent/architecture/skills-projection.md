@@ -14,7 +14,7 @@ This flow describes how an app-level skill edited in the UI reaches an agent tha
 ## Flow
 
 ```
-UI skill edit (create / update)
+UI skill edit (create / update / confirmed GitHub import)
         │
         ▼
    The skill store  ◄── the single source of truth, on the client
@@ -77,6 +77,8 @@ Outside this flow:
 - How the provider exposes which skills a session has loaded for display — a separate read-only concern, not part of the edit-to-live path.
 
 The user editor saves content and command settings through a coordinated mutation. Full preflight precedes writes; content changes trigger the normal projection pipeline, while command-only changes refresh the renderer. Per-step readback carries partial persistence and actual skill identity back to the draft; uncertain state blocks automatic retry.
+
+GitHub import previews one public directory at a fixed commit. Confirmation downloads and verifies that snapshot, then publishes a complete local skill through the store's mutation lock. A successful publish enters the same notification flow and opens the existing editor. Later edits use the local copy.
 
 Explicit app command submissions bind source identity and a strict digest of one skill before entering the server-owned queue. Dequeue validation returns to the main source owner over execution control, outside message serialization. The provider then checks its host's consumption projection before native invocation. Managed source generations and directory identity prevent queued work from following replacement resources; alias edits leave an existing binding's original target intact.
 

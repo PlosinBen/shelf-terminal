@@ -29,6 +29,7 @@ title: shelf-terminal — Intent → File Index
 | App command menu / submission identity | `agent/skill-command-menu.ts` + `agent/skill-invocations.ts` | Provider-neutral menu、main binding ownership 與 source revalidation |
 | Skill payload correctness digest | `../shared/skill-payload.ts` + `../shared/skill-invocation.ts` | Strict per-skill digest、typed selection／invocation／validation control |
 | Skills editor coordinated Save | `skills-editor.ts` + `../shared/skill-editor.ts` | Serialized user Save、preflight／readback、partial persistence 與 actual-name result |
+| 公開 GitHub 目錄匯入 Skills | `skills-github-import.ts` + `../shared/skill-github-import.ts` | GitHub 預覽、commit 固定、整包下載與確認契約 |
 | Skill command schema／解析 | `../shared/skill-commands.ts` | metadata validators、保留路徑與 provider-neutral prefix／lookup |
 | Skills 變更後處理（統一 pipeline） | `skills-sync.ts` | `onSkillsChanged()`：任何 skill mutation 後的單一出口（re-project + subscribers + 通知 renderer） |
 | App-tool bridge（main 端 dispatcher） | `agent/app-tool.ts` | `handleAppTool(op,args)` 把 agent-server 的 `app_tool` 請求轉成 client-owned 資源動作的純 dispatcher |

@@ -5706,6 +5706,33 @@ button.agent-perm-option {
 }
 
 /* ── Skills panel (reuses right-panel + notes-* editor classes) ── */
+.skills-github-import {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.skills-github-import input {
+  min-width: 0;
+  padding: 6px 8px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.skills-github-import ul {
+  margin: 0;
+  padding-inline-start: 24px;
+}
+
+.skills-github-import .notes-header-actions {
+  justify-content: flex-end;
+}
+
 .skills-list {
   overflow-y: auto;
   flex: 1;
