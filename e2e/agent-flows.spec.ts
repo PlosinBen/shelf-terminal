@@ -71,6 +71,106 @@ async function stubLocalFontEnumeration(page: Page) {
 }
 
 test.describe('agent flows via fake provider', () => {
+  test('workspace Tab skips Agent actions, history links, MCP headers and work tabs', async ({ shelfApp: { app, page: shell } }) => {
+    const page = await setupProject(shell);
+    await app.evaluate(({ ipcMain }, channel) => {
+      const original = (ipcMain as any)._invokeHandlers.get(channel);
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, (event, payload) => {
+        Object.assign(globalThis, { workspaceFocusTabId: payload.tabId });
+        return original(event, payload);
+      });
+    }, IPC.AGENT_INIT);
+    await openAgentTab(page);
+    await (await projectContents(app, page)).evaluate((target, { channel, label }) => {
+      const tabId = (globalThis as typeof globalThis & { workspaceFocusTabId: string }).workspaceFocusTabId;
+      target.send(channel, tabId, {
+        type: 'reply', msgId: 'focus-link', content: '[Focus fixture](mailto:agent@example.invalid)',
+      });
+      target.send(channel, tabId, {
+        type: 'fold_markdown', msgId: 'focus-mcp', label, subtitle: 'Focus MCP', body: { content: 'MCP details' },
+      });
+    }, { channel: IPC.AGENT_MESSAGE, label: MCP_TOOL_CARD_LABEL });
+
+    const pane = page.locator('.agent-view:visible');
+    const composer = pane.locator('.agent-textarea');
+    const mcp = pane.getByRole('button', { name: /Focus MCP/ });
+    const link = pane.getByRole('link', { name: 'Focus fixture' });
+    const history = pane.getByRole('region', { name: 'Agent messages' });
+    const add = page.getByRole('button', { name: 'New tab', exact: true });
+    const tabs = page.locator('.tab-bar .tab');
+    await expect(link).toBeVisible();
+    await expect(mcp).toBeVisible();
+
+    await composer.fill('text:sent with the mouse');
+    await page.keyboard.press('Tab');
+    await expect(pane.getByRole('button', { name: 'Send', exact: true })).not.toBeFocused();
+    await pane.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(pane.locator('.agent-msg-reply').last()).toContainText('sent with the mouse');
+
+    await sendAgentPrompt(page, 'delay:20000|text:must stay running after Tab and Enter');
+    const stop = pane.getByRole('button', { name: 'Stop', exact: true });
+    await expect(stop).toBeEnabled();
+    await composer.focus();
+    await page.keyboard.press('Tab');
+    await expect(stop).not.toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(stop).toBeVisible();
+
+    await add.focus();
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.locator('.tab-bar .tab:focus')).toHaveCount(0);
+    await add.focus();
+    await page.keyboard.press('Tab');
+    await expect(history).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(composer).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(history).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(add).toBeFocused();
+
+    const expanded = await mcp.getAttribute('aria-expanded');
+    await mcp.click();
+    await expect(mcp).toHaveAttribute('aria-expanded', expanded === 'true' ? 'false' : 'true');
+    await link.click();
+    const preview = page.getByRole('dialog', { name: 'Link preview' });
+    await expect(preview).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(preview).toBeHidden();
+    await stop.click();
+    await expect(pane.locator('.agent-msg-system', { hasText: 'Stopped by user' })).toBeVisible();
+    const terminalInput = await app.evaluateHandle(({ ipcMain }, channel) => {
+      const received: string[] = [];
+      ipcMain.on(channel, (_event, payload: { data: string }) => received.push(payload.data));
+      return received;
+    }, IPC.PTY_INPUT);
+    await tabs.first().click();
+    const terminal = page.locator('.xterm:visible .xterm-helper-textarea');
+    await expect(terminal).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect.poll(() => terminalInput.jsonValue()).toContain('\t');
+    await expect(terminal).toBeFocused();
+  });
+
+  test('clicking blank Agent history keeps Escape and Enter with the composer', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
+    await openAgentTab(page);
+    const pane = page.locator('.agent-view:visible');
+    const composer = pane.locator('.agent-textarea');
+    const history = pane.getByRole('region', { name: 'Agent messages' });
+    for (const message of ['composer kept this key sequence', 'composer still owns the next draft']) {
+      await composer.fill(`text:${message}`);
+      const box = (await history.boundingBox())!;
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height - 12);
+      await page.keyboard.press('Escape');
+      await expect(history).not.toBeFocused();
+      await expect(composer).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(pane.locator('.agent-msg-reply').last()).toHaveText(message);
+    }
+  });
+
   test.describe('command result reading', () => {
     test.use({ homeProjectDirectories: false });
 
@@ -1885,13 +1985,12 @@ test.describe('agent flows via fake provider', () => {
       await page.locator('.agent-textarea:visible').hover();
       await expect(tooltip).toBeHidden();
       await expect(credit).toHaveAccessibleDescription('Used / limit (percent used)');
-      const send = page.locator('.agent-view:visible').getByRole('button', { name: 'Send', exact: true });
-      await page.locator('.agent-textarea:visible').fill('draft');
-      await send.focus();
+      const composer = page.locator('.agent-textarea:visible');
+      await composer.fill('draft');
       await page.keyboard.press('Tab');
       await expect(statusBar.locator(':focus')).toHaveCount(0);
       await page.keyboard.press('Shift+Tab');
-      await expect(send).toBeFocused();
+      await expect(composer).toBeFocused();
       expect(await statusBar.locator('button, [tabindex]').evaluateAll(elements =>
         elements.filter(element => (element as HTMLElement).tabIndex >= 0 && !element.closest('dialog')).length,
       )).toBe(0);
@@ -2608,7 +2707,9 @@ test.describe('agent flows via fake provider', () => {
     expect(multiLineSend.actionRight).toBeCloseTo(singleLineSend.actionRight);
     expect(multiLineSend.actionBottom).toBeCloseTo(singleLineSend.actionBottom);
     await input.press('Tab');
-    await expect(send).toBeFocused();
+    await expect(send).not.toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(input).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(pane.locator('.agent-msg-reply').last()).toContainText('keep this draft');
     await expect(input).toHaveValue('');

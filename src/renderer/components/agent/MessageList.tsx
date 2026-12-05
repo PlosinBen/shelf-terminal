@@ -115,6 +115,10 @@ export function MessageList({ tabId, visible }: Props) {
   return (
     <AgentDisplayContext.Provider value={agentDisplay}>
       <div className="agent-messages" ref={listRef} tabIndex={0} role="region" aria-label="Agent messages"
+        onMouseDown={event => {
+          // Keep the current editing focus when pressing the history background.
+          if (event.button === 0 && event.target === event.currentTarget) event.preventDefault();
+        }}
         onScroll={event => {
           const el = event.currentTarget;
           if (!visible || el.clientHeight === 0) return;

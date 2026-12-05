@@ -255,7 +255,7 @@ export function TabBar() {
               aria-description={providerDescription}
               role="group"
               aria-label={tab.label}
-              tabIndex={isEditing ? -1 : 0}
+              tabIndex={-1}
               style={color ? { '--tab-color': color } as React.CSSProperties : undefined}
               onClick={() => { clearUnread(activeProjectIndex, i); setActiveTab(activeProjectIndex, i); }}
               onKeyDown={event => {

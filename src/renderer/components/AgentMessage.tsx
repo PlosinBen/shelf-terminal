@@ -96,18 +96,19 @@ interface FoldHeaderProps {
   isExpanded: boolean;
   onToggle: () => void;
   summary?: boolean;
+  tabIndex?: number;
 }
 
 /** Shared header for all fold_* variants: chevron + label + subtitle.
  *  Subtitle truncates via CSS (white-space + text-overflow:ellipsis); the
  *  full string lives in the `title` attribute so users get the original on
  *  hover regardless of viewport width. */
-function FoldHeader({ label, subtitle, isExpanded, onToggle, summary }: FoldHeaderProps) {
+function FoldHeader({ label, subtitle, isExpanded, onToggle, summary, tabIndex }: FoldHeaderProps) {
   const Header = summary ? 'div' : 'button';
   return (
     <Header className="fold-header" onClick={summary ? undefined : onToggle}
       style={summary ? { cursor: 'default' } : undefined}
-      {...(!summary ? { type: 'button' as const, 'aria-expanded': isExpanded } : {})}>
+      {...(!summary ? { type: 'button' as const, 'aria-expanded': isExpanded, tabIndex } : {})}>
       {summary
         ? <span className="agent-chevron-spacer" aria-hidden="true">&#9654;</span>
         : <span aria-hidden="true" className={`agent-chevron ${isExpanded ? 'expanded' : ''}`}>&#9654;</span>}
@@ -344,12 +345,16 @@ function MessageMarkdown({ content, streaming }: { content: string; streaming?: 
     dangerouslySetInnerHTML={{ __html: renderMarkdown(content) }} />, [content]);
 
   useLayoutEffect(() => {
-    if (streaming || !root.current) {
+    const contentElement = root.current;
+    if (contentElement) {
+      for (const link of contentElement.querySelectorAll<HTMLAnchorElement>('a[href]')) link.tabIndex = -1;
+    }
+    if (streaming || !contentElement) {
       setTargets([]);
       return;
     }
     const next: typeof targets = [];
-    for (const code of root.current.querySelectorAll<HTMLElement>('pre > code')) {
+    for (const code of contentElement.querySelectorAll<HTMLElement>('pre > code')) {
       if (code.closest('a, button, code code')) continue;
       const pre = code.parentElement!;
       const wrapper = document.createElement('div');
@@ -484,6 +489,7 @@ export function AgentMessage({ message, cwd: _cwd, nested }: Props) {
     }
 
     case 'fold_markdown': {
+      const isMcpTool = message.label === MCP_TOOL_CARD_LABEL;
       return (
         <div className="agent-msg agent-msg-fold">
           <FoldHeader
@@ -491,6 +497,7 @@ export function AgentMessage({ message, cwd: _cwd, nested }: Props) {
             subtitle={message.subtitle}
             isExpanded={isExpanded}
             summary={summary}
+            tabIndex={isMcpTool ? -1 : undefined}
             onToggle={toggle}
           />
           {hasError && (
@@ -498,7 +505,7 @@ export function AgentMessage({ message, cwd: _cwd, nested }: Props) {
           )}
           {isExpanded && !summary && message.body && (
             <div className="fold-body fold-body-markdown">
-              {message.label === MCP_TOOL_CARD_LABEL
+              {isMcpTool
                 ? <McpToolMarkdown content={message.body.content} />
                 : <MessageMarkdown content={message.body.content} />}
             </div>

@@ -652,6 +652,8 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef,
           className="agent-input-action"
           aria-label={showStopButton ? 'Stop' : 'Send'}
           title={showStopButton ? 'Stop' : 'Send'}
+          tabIndex={-1}
+          onMouseDown={event => event.preventDefault()}
           disabled={showStopButton ? !stopEligible : sendEligibility === 'disabled'}
           onClick={showStopButton ? handleStop : handleSend}
         >

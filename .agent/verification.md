@@ -36,6 +36,7 @@ Worktree reconciliation 的 Agent shell commands 案例核對 child cwd、stdout
 [Agent flows E2E](../e2e/agent-flows.spec.ts) 使用 fake provider，包含以下斷言。
 
 - 狀態列案例以 Tab 與 Shift+Tab 驗證巡覽略過狀態列，並驗證額度 hover、滑鼠開啟設定選單後的鍵盤操作，以及關閉後回到 composer。Clear History 案例以鍵盤取消和確認，並切換到 Terminal 驗證原 View 隱藏時不會搶回焦點。[Selection panel E2E](../e2e/selection-panel.spec.ts) 驗證切換 Agent View 時收起狀態列選單。
+- 工作區焦點案例以 Tab 與 Shift+Tab 核對 New tab、歷史區及 composer 的實際焦點。Tab 後按 Enter 不會中止正在執行的 Agent，點歷史空白後按 Esc、Enter 則由 composer 送出原草稿。滑鼠仍可送出、停止、操作 MCP 摺疊標題、開連結預覽或切分頁。切到 Terminal 後用 PTY IPC 核對 Tab 仍到達該 Terminal。
 - `composer Escape dismisses the status-bar model picker before arming stop` 從狀態列開啟清單，確認清單先取得焦點，再點回 composer。合成的 IME Escape 保留清單且不顯示停止提示。單次一般 Escape 關閉清單並保留原模型、草稿、composer 焦點及 running 狀態。下一次 Escape 才顯示提示，再按一次才停止。
 - Copilot 與 Codex 的 idle double-Esc 案例核對第一次 Esc 靜默、第二次停止晚到的 provider 工作，以及 timeline 不新增中止訊息。[Codex provider flow](../e2e/codex-provider-flow.spec.ts) 以 fake provider 核對 idle 和 busy 的自動恢復、滑鼠及 Enter 嘗試送出時的草稿保留和提示，以及恢復失敗後在同一 View 手動 Reconnect。
 - `Agent decision focus isolates …` 分別涵蓋權限與結構化問詢。可見 split Terminal 和 Agent 隱藏時的前景 Terminal 各自收到 Enter，問詢仍待處理。同一 Agent 的 composer 可用 Enter 排隊草稿，焦點移入問詢後才可提交答案。面板上的合成 IME 按鍵不改選項或提交。
@@ -81,7 +82,7 @@ Worktree reconciliation 的 Agent shell commands 案例核對 child cwd、stdout
 
 `e2e/shell-layout.spec.ts` 用隔離 Electron 視窗請求 1000、400 與 320 CSS px，檢查 Web 地址欄和 BottomBar 操作在側欄開啟時仍可使用。Footer 測試開啟記憶體顯示，並注入下載進度。`e2e/sidebar-resize.spec.ts` 另驗證 Terminal 到 BottomBar 保留 4px 邊距，並在調整視窗高度後核對 xterm 畫面邊界、列數與本機 PTY 的 `stty size`。PTY 尺寸讀回適用於 POSIX shell。
 
-`e2e/updater.spec.ts` 在請求 320 CSS px 的隔離 Electron 視窗送出 updater 狀態 IPC，用鍵盤操作檢查、重試、下載和安裝，並以替換的 IPC handler 核對操作次數與順序。`src/main/updater-exit.test.ts` 用 updater 事件替身驗證檢查結果與退出授權。這些 fixture 不連發版服務、不下載更新檔，也不安裝更新。
+`e2e/updater.spec.ts` 在請求 320 CSS px 的隔離 Electron 視窗送出 updater 狀態 IPC，驗證 Shift+Tab 略過更新按鈕。案例以滑鼠操作檢查、重試、下載和安裝，並以替換的 IPC handler 核對操作次數與順序。`src/main/updater-exit.test.ts` 用 updater 事件替身驗證檢查結果與退出授權。這些 fixture 不連發版服務、不下載更新檔，也不安裝更新。
 
 `e2e/web-tab.spec.ts` 的本機導航案例使用隔離 Electron、暫存 Project 與 loopback HTTP server。測試以 guest URL、地址欄與按鈕可用狀態核對一般頁面和 fragment 歷史，再以 HTTP 連線關閉核對 Stop、Reload 和中止後的錯誤狀態。測試也請求 320 CSS px 的視窗，核對失敗 URL 的完整文字、換行、鍵盤關閉及後續導航恢復。
 

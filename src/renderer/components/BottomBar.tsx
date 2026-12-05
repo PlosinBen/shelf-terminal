@@ -63,6 +63,8 @@ function UpdateFeedback({ status }: { status: UpdateStatus }) {
           className={`bottom-bar-update-btn${state === 'downloaded' ? ' ready' : ''}`}
           title={`${state === 'available' ? 'Download' : 'Install'} v${status.version}`}
           aria-label={`${state === 'available' ? 'Download' : 'Install'} v${status.version}`}
+          tabIndex={-1}
+          onMouseDown={event => event.preventDefault()}
           onClick={() => state === 'available' ? updater.download() : updater.install()}
         >
           {state === 'available' ? 'Download' : 'Install'}
@@ -73,6 +75,8 @@ function UpdateFeedback({ status }: { status: UpdateStatus }) {
           className="bottom-bar-update-btn"
           title={checkAction}
           aria-label={checkAction}
+          tabIndex={-1}
+          onMouseDown={event => event.preventDefault()}
           disabled={state === 'checking'}
           onClick={() => updater.check()}
         >

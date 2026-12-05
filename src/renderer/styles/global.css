@@ -4000,6 +4000,7 @@ button {
 }
 
 .agent-empty {
+  pointer-events: none;
   display: flex;
   align-items: center;
   justify-content: center;
