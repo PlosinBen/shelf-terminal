@@ -9,6 +9,42 @@ import { asset, license, skillResponses, skillUrl } from './fixtures/github-skil
 // Skills tests own app-scoped data and never select the shared home projects.
 test.use({ homeProjectDirectories: false });
 
+test('New Project keeps keyboard focus when a Skills import preview completes', async ({ shelfApp: { app, page } }) => {
+  const previewGate = await app.evaluateHandle((_electron, responses) => {
+    const originalFetch = globalThis.fetch;
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    globalThis.fetch = async (input, init) => {
+      if (typeof input === 'string' && Object.hasOwn(responses, input)) {
+        await gate;
+        return new Response(responses[input]);
+      }
+      return originalFetch(input, init);
+    };
+    return release;
+  }, skillResponses);
+
+  await page.getByRole('button', { name: 'Skills', exact: true }).click();
+  const skills = page.getByRole('complementary', { name: 'Skills' });
+  const openImport = skills.getByRole('button', { name: 'Import from GitHub' });
+  await openImport.click();
+  await skills.getByRole('textbox', { name: 'Public GitHub directory URL' }).fill(skillUrl);
+  await page.keyboard.press('Enter');
+  await expect(skills.getByRole('status')).toHaveText('Loading preview…');
+
+  await page.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+o`);
+  const dialog = page.getByRole('dialog', { name: 'New Project' });
+  const search = dialog.getByRole('textbox', { name: 'Search folders or enter a path' });
+  await expect(search).toBeFocused();
+  await previewGate.evaluate(release => release());
+  await expect(skills.getByRole('button', { name: 'Import skill' })).toBeEnabled();
+  await expect(search).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await skills.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(openImport).toBeFocused();
+});
+
 test('skills: previews and imports a GitHub directory into the editable local store', async ({ shelfApp }) => {
   const { app, page, userDataDir } = shelfApp;
   await app.evaluate((_electron, responses) => {

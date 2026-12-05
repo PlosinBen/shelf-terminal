@@ -172,3 +172,5 @@ Sidebar 專案列與已聚焦的 TabBar 分頁可用 Shift+F10 或 Context Menu 
 Tab／Shift+Tab 略過工作分頁、頁尾更新按鈕、Agent 的 Send／Stop、歷史 Markdown 連結與 MCP 摺疊標題。滑鼠仍可操作這些控制項。工作分頁沿用既有切換快捷鍵，分頁改名時仍可聚焦欄位。Composer 的 Enter 送出，執行期間依既有雙 Esc 手勢停止。
 
 Agent 歷史可用 Tab 聚焦，方便用 PageUp／End 閱讀。以滑鼠按歷史區空白背景時保留當前焦點。從 composer 點空白後按 Esc、Enter，按鍵仍由 composer 接收。文字、連結和其他內容的滑鼠操作沿用其原生行為。
+
+GitHub Skill Import 預覽完成時，若 renderer 有開啟的覆蓋層，預覽仍顯示在 Skills 面板，按鍵保留在前景。一般預覽流程會聚焦匯入按鈕。

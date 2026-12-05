@@ -1,6 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, forwardRef, useImperativeHandle } from 'react';
 import { closeRightSidebar, registerRightPanelExit } from '../store';
 import { renderMarkdown } from '../utils/markdown';
+import { hasRendererOverlay } from '../utils/renderer-overlay';
 import { LockIcon, UnlockIcon, PowerIcon } from './icons';
 import { RightPanel } from './RightPanel';
 import { SKILL_EDITOR_MAIN_FILE } from '@shared/skill-editor';
@@ -126,7 +127,7 @@ function GitHubSkillImport({ onCancel, onImported }: { onCancel: () => void; onI
   const confirmButton = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => { urlInput.current?.focus(); }, []);
   useLayoutEffect(() => {
-    if (preview && !busy) confirmButton.current?.focus();
+    if (preview && !busy && !hasRendererOverlay()) confirmButton.current?.focus();
   }, [preview, busy]);
 
   async function submit() {
