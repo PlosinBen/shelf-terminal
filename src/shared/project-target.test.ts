@@ -23,7 +23,7 @@ describe('project target identity', () => {
       host: 'example.com',
       port: 22,
       user: 'ben',
-      password: 'first',
+      identityFile: '/keys/first',
       idleShutdownMinutes: 5,
     };
     const second: Connection = {
@@ -31,7 +31,7 @@ describe('project target identity', () => {
       host: 'example.com',
       port: 22,
       user: 'ben',
-      password: 'second',
+      identityFile: '/keys/second',
       idleShutdownMinutes: 0,
     };
 

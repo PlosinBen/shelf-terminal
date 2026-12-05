@@ -1,3 +1,4 @@
+import { sshTargetKey } from './ssh-target';
 import type { Connection } from './types';
 
 export const MEMORY_WIRE_TYPE = {
@@ -145,7 +146,7 @@ export function connectionScopeKey(connection: Connection): string {
     case 'local':
       return 'local';
     case 'ssh':
-      return `ssh:${connection.host}:${connection.port}:${connection.user}`;
+      return `ssh:${sshTargetKey(connection)}`;
     case 'docker':
       return `docker:${connection.container}`;
     case 'wsl':

@@ -1,6 +1,7 @@
 export interface SshProjectFailure {
   message: string;
   retryPassword: boolean;
+  prompt?: boolean;
 }
 
 export function SshProjectConnectError({ failure, onRetry, onCancel }: {
@@ -19,7 +20,7 @@ export function SshProjectConnectError({ failure, onRetry, onCancel }: {
         onRetry(typeof password === 'string' ? password : undefined);
       }}
     >
-      <div className="conn-form-error" role="alert">{failure.message}</div>
+      <div className={failure.prompt ? undefined : "conn-form-error"} role={failure.prompt ? "status" : "alert"}>{failure.message}</div>
       {failure.retryPassword && (
         <label>
           SSH password
@@ -28,7 +29,7 @@ export function SshProjectConnectError({ failure, onRetry, onCancel }: {
       )}
       <div className="conn-actions">
         <button className="conn-btn conn-btn-cancel" type="button" onClick={onCancel}>Cancel</button>
-        <button className="conn-btn conn-btn-next" type="submit">Retry connection</button>
+        <button className="conn-btn conn-btn-next" type="submit">{failure.prompt ? 'Connect' : 'Retry connection'}</button>
       </div>
     </form>
   );

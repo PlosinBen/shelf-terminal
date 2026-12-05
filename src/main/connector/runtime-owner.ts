@@ -1,3 +1,4 @@
+import { connectionScopeKey } from '@shared/process-memory';
 import type { AppOS } from './app-os';
 import type { ConnectorConfig } from './config';
 import type { ConnectorRuntime } from './runtime';
@@ -11,7 +12,7 @@ export function connectorRuntimeKey(config: ConnectorConfig): string {
     case 'local':
       return 'local';
     case 'ssh':
-      return JSON.stringify(['ssh', config.host, config.port, config.user]);
+      return connectionScopeKey(config);
     case 'wsl':
       return JSON.stringify(['wsl', config.distro]);
     case 'docker':

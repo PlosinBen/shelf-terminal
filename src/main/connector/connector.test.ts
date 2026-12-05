@@ -210,7 +210,7 @@ describe('remote connector createShell env injection', () => {
   it('ssh emits required BROWSER after project exports', async () => {
     const pty = await import('node-pty');
     const { SSHUnixConnector } = await import('./ssh/unix');
-    new SSHUnixConnector('example.com', 22, 'tester').createShell(
+    new SSHUnixConnector({ host: 'example.com', port: 22, user: 'tester' }).createShell(
       '/work',
       { BROWSER: '/tmp/project-browser', FOO: 'bar' },
       { BROWSER: '/home/tester/.shelf/external-url/1/shelf-browser' },
@@ -306,7 +306,7 @@ describe('connector PTY launch characterization', () => {
     const pty = await import('node-pty');
     const { SSHUnixConnector } = await import('./ssh/unix');
 
-    new SSHUnixConnector('example.com', 2222, 'tester').createShell('/work tree');
+    new SSHUnixConnector({ host: 'example.com', port: 2222, user: 'tester' }).createShell('/work tree');
 
     const [executable, args] = (pty.spawn as any).mock.calls[0];
     expect(executable).toBe('ssh');

@@ -110,6 +110,10 @@ footer 重設計後，BottomBar 的 branch **顯示/dropdown UI 已移除**（�
 
 ## connector#12 — 既有 SSH 專案的密碼連線與重試
 
-側欄 Connect 使用已儲存的密碼時，先完成 SSH 認證再開啟啟動分頁。每次認證只讓 OpenSSH 提示一次密碼，讓密碼拒絕能立即回傳給 renderer。失敗原因顯示在發起連線的專案。認證失敗時可輸入替代密碼重試，輸入只用於該次嘗試。
+側欄 Connect 在啟動分頁前先確認既有連線或執行 `BatchMode=yes` 預檢。只有認證被拒時才提示輸入密碼，送出後重置表單。每次有密碼的嘗試只允許一次 OpenSSH 密碼提示，認證失敗仍可在該專案重試。Windows OpenSSH 每筆操作獨立連線，密碼預檢成功後，後續非互動操作仍需可用的 key 或 alias 認證。
 
-Host key 變更仍需使用者確認。拒絕會結束嘗試並保留原 key。接受後先刪除原 key，再嘗試連線一次。刪除或重試失敗時顯示原因。畫面與 renderer 診斷使用固定錯誤訊息，避免帶入原始 SSH 輸出或密碼。
+Host key 變更時顯示指紋，由使用者決定是否重試。接受後依 OpenSSH 的有效 hostname、port 或 HostKeyAlias 移除 Shelf known_hosts 的既有條目，再執行一次原連線。帶密碼的嘗試以 OpenSSH 的退出碼判定是否成功。PTY 輸出可能晚於退出事件。失敗時分類 PTY 錯誤，避免將終端原始輸出或密碼回傳 renderer。
+
+## connector#13 — OpenSSH owns the interpretation of SSH aliases · [Decision]
+
+Shelf stores the entered host, optional user, port and identity file. OpenSSH interprets its own configuration and applies alias defaults, including jump hosts. Terminal launch, remote exec, SCP, upload and Agent processes share the supplied connection options. Unix socket reuse checks the active master with `ssh -O check`. The socket combines the supplied target tuple with OpenSSH's effective connection hash. Connector generations and dispatcher pooling distinguish explicit identity files.

@@ -8,7 +8,7 @@ import path from 'node:path';
 const invalidPassword = 'invalid-saved-fixture-password';
 test.use({ savedSshPassword: invalidPassword });
 
-test('confirms a changed host key, corrects a saved SSH password and opens a working terminal', async ({ shelfApp: { page, userDataDir } }) => {
+test('confirms a changed host key, prompts for a password and retries authentication and opens a working terminal', async ({ shelfApp: { page, userDataDir } }) => {
   const previousKey = path.join(userDataDir, 'old-fixture-key');
   execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', previousKey]);
   const knownHosts = path.join(userDataDir, 'ssh_known_hosts');
@@ -34,7 +34,7 @@ test('confirms a changed host key, corrects a saved SSH password and opens a wor
   await expect(page.locator('.tab-bar .tab')).toHaveCount(0);
 
   await connect();
-  await expect(page.getByRole('alert')).toHaveText('SSH authentication failed', { timeout: 10_000 });
+  await expect(page.getByText('Enter SSH password to connect')).toBeVisible({ timeout: 10_000 });
   expect(await confirmations.jsonValue()).toHaveLength(2);
   expect(fs.readFileSync(knownHosts, 'utf8')).not.toBe(oldEntry);
   await expect(page.locator('.tab-bar .tab')).toHaveCount(0);
@@ -43,7 +43,7 @@ test('confirms a changed host key, corrects a saved SSH password and opens a wor
   await expect(password).toHaveAttribute('type', 'password');
   await expect(password).toHaveValue('');
   await password.fill('another-invalid-fixture-password');
-  await page.getByRole('button', { name: 'Retry connection' }).click();
+  await page.locator('.ssh-project-connect-error').getByRole('button', { name: 'Connect', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveText('SSH authentication failed', { timeout: 10_000 });
   await expect(password).toHaveValue('');
   await password.fill(SSH_TEST.password);

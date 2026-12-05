@@ -1,38 +1,49 @@
 import path from 'path';
-import os from 'os';
 import fs from 'fs';
 import crypto from 'crypto';
-import { execFileSync } from 'child_process';
+import { execFile, execFileSync } from 'child_process';
 import { app } from 'electron';
+import { sshTargetKey } from '@shared/ssh-target';
+import type { SSHTarget } from '@shared/types';
 
-// Use short dir path to avoid Unix socket 104-byte limit on macOS
-const CONTROL_DIR = path.join(os.tmpdir(), 'shelf-ssh');
+// OpenSSH appends a temporary suffix when binding a master socket.
+function controlDirectory(): string {
+  const scope = crypto.createHash('sha256').update(app.getPath('userData')).digest('hex').slice(0, 12);
+  return path.join('/tmp', `shelf-ssh-${process.getuid?.()}-${scope}`);
+}
 
-export function getControlDir(): string {
-  if (!fs.existsSync(CONTROL_DIR)) {
-    fs.mkdirSync(CONTROL_DIR, { recursive: true, mode: 0o700 });
+function getControlDir(): string {
+  const directory = controlDirectory();
+  fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const stats = fs.lstatSync(directory);
+  if (!stats.isDirectory() || stats.uid !== process.getuid?.() || (stats.mode & 0o077) !== 0) {
+    throw new Error('Invalid SSH control socket directory');
   }
-  return CONTROL_DIR;
+  return directory;
 }
 
-export function getControlPath(host: string, port: number, user: string): string {
-  // Hash to keep path short — Unix domain socket max is 104 bytes on macOS
-  const hash = crypto.createHash('sha256').update(`${user}@${host}:${port}`).digest('hex').slice(0, 16);
-  return path.join(getControlDir(), hash);
+export function getControlPath(target: SSHTarget): string {
+  // %C incorporates OpenSSH's effective connection settings, including alias resolution.
+  const hash = crypto.createHash('sha256').update(sshTargetKey(target)).digest('hex').slice(0, 12);
+  return path.join(getControlDir(), `${hash}-%C`);
 }
 
-export function checkConnection(host: string, port: number, user: string): boolean {
-  const socketPath = getControlPath(host, port, user);
-  return fs.existsSync(socketPath);
+export function checkConnection(args: string[]): Promise<boolean> {
+  return new Promise(resolve => {
+    execFile('ssh', args, { timeout: 3000 }, error => resolve(!error));
+  });
 }
 
 export function cleanupControlSockets(): void {
-  if (!fs.existsSync(CONTROL_DIR)) return;
+  if (process.platform === 'win32') return;
+  const directory = controlDirectory();
+  if (!fs.existsSync(directory)) return;
+  getControlDir();
 
   // Send `ssh -O exit` to each socket to terminate the master process,
   // otherwise ControlPersist keeps it alive in the background.
-  for (const file of fs.readdirSync(CONTROL_DIR)) {
-    const sock = path.join(CONTROL_DIR, file);
+  for (const file of fs.readdirSync(directory)) {
+    const sock = path.join(directory, file);
     try {
       execFileSync('ssh', ['-o', `ControlPath=${sock}`, '-O', 'exit', 'dummy'], {
         timeout: 2000,
@@ -42,7 +53,7 @@ export function cleanupControlSockets(): void {
       // Ignore — master may already be gone
     }
   }
-  fs.rmSync(CONTROL_DIR, { recursive: true, force: true });
+  fs.rmSync(directory, { recursive: true, force: true });
 }
 
 // ── Known hosts ──
@@ -57,15 +68,15 @@ export function getKnownHostsPath(): string {
 /**
  * Remove a host key entry from Shelf's known_hosts file.
  */
-export function removeHostKey(host: string, port: number): void {
+export function removeHostKey(args: string[]): void {
   const knownHostsPath = getKnownHostsPath();
   if (!fs.existsSync(knownHostsPath)) return;
 
-  const content = fs.readFileSync(knownHostsPath, 'utf-8');
-  const marker = port === 22 ? host : `[${host}]:${port}`;
-  const filtered = content
-    .split('\n')
-    .filter((line) => !line.startsWith(marker + ' ') && !line.startsWith(marker + '\t'))
-    .join('\n');
-  fs.writeFileSync(knownHostsPath, filtered, 'utf-8');
+  const effective = execFileSync('ssh', ['-G', ...args], { encoding: 'utf8', timeout: 5000 });
+  const host = effective.match(/^hostname (.+)$/m)?.[1];
+  const port = effective.match(/^port (\d+)$/m)?.[1];
+  const alias = effective.match(/^hostkeyalias (.+)$/m)?.[1];
+  if (!host || !port) throw new Error('Could not resolve the SSH host key target');
+  const marker = alias ?? (port === '22' ? host : `[${host}]:${port}`);
+  execFileSync('ssh-keygen', ['-R', marker, '-f', knownHostsPath], { timeout: 5000 });
 }

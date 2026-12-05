@@ -1,10 +1,10 @@
 import * as pty from 'node-pty';
 import { execFile, spawn } from 'child_process';
 import { sshConnectionOptions } from './options';
-import { SSH_CONNECT_FAILURE } from '@shared/ssh-connect-failure';
-import { sshConnectExitError } from './connect-failure';
+import { connectWithKey, connectWithPassword } from './connect';
 import os from 'os';
-import type { FolderListResult } from '@shared/types';
+import { sshDestination, sshTargetLabel } from '@shared/ssh-target';
+import type { FolderListResult, SSHTarget } from '@shared/types';
 import { log } from '@shared/logger';
 import type { Connector, Shell, ExecResult, ProcessRequest } from '../types';
 import { copyWithCommand, resolvePosixHome, remoteProcessCommand } from '../process';
@@ -22,42 +22,37 @@ import {
  */
 export class SSHWin32Connector implements Connector {
   resolveHomePath(): Promise<string> {
-    return resolvePosixHome(() => this.exec('/', 'printf "%s\\n" "$HOME"'), `SSH ${this.user}@${this.host}:${this.port}`);
+    return resolvePosixHome(() => this.exec('/', 'printf "%s\\n" "$HOME"'), `SSH ${sshTargetLabel(this.target)}`);
   }
 
   copyFile(localPath: string, targetPath: string): Promise<void> {
     return copyWithCommand('scp', [
-      ...sshConnectionOptions(this.host, this.port, this.user, false, true),
-      localPath, `${this.user}@${this.host}:${targetPath}`,
-    ], `SSH ${this.user}@${this.host}:${this.port} copyFile`);
+      ...sshConnectionOptions(this.target, false, true),
+      '--', localPath, `${sshDestination(this.target)}:${targetPath}`,
+    ], `SSH ${sshTargetLabel(this.target)} copyFile`);
   }
 
   spawnProcess(request: ProcessRequest) {
     return spawn('ssh', this.sshArgs([remoteProcessCommand(request)]), { stdio: ['pipe', 'pipe', 'pipe'] });
   }
 
-  constructor(
-    private host: string,
-    private port: number,
-    private user: string,
-  ) {}
+  constructor(private readonly target: SSHTarget) {}
 
-  private sshArgs(extraArgs: string[]): string[] {
-    return [...sshConnectionOptions(this.host, this.port, this.user, false),
-      '-o', 'ServerAliveInterval=30', `${this.user}@${this.host}`, ...extraArgs];
+  private sshArgs(extraArgs: string[], extraOptions: string[] = []): string[] {
+    return [...sshConnectionOptions(this.target, false),
+      '-o', 'ServerAliveInterval=30', ...extraOptions, '--', sshDestination(this.target), ...extraArgs];
   }
 
   private sshExecArgs(extraArgs: string[]): string[] {
-    return [...sshConnectionOptions(this.host, this.port, this.user, false),
-      '-o', 'ConnectTimeout=5', `${this.user}@${this.host}`, ...extraArgs];
+    return [...sshConnectionOptions(this.target, false),
+      '-o', 'ConnectTimeout=5', '-o', 'BatchMode=yes', '--', sshDestination(this.target), ...extraArgs];
   }
 
   createShell(cwd: string, env?: Record<string, string>, requiredEnv?: Record<string, string>): Shell {
     const args = this.sshArgs([
-      '-t',
       `${buildEnvExportPrefix(env ?? {}, requiredEnv ?? {})}cd ${shellEscape(cwd)} && exec $SHELL -l`,
-    ]);
-    log.info('connector', `ssh/win32 spawn: ${this.user}@${this.host}:${this.port} cwd=${cwd}`);
+    ], ['-t']);
+    log.info('connector', `ssh/win32 spawn: ${sshTargetLabel(this.target)} cwd=${cwd}`);
     const p = pty.spawn('ssh', args, {
       name: 'xterm-256color',
       cols: 80,
@@ -77,63 +72,14 @@ export class SSHWin32Connector implements Connector {
     });
   }
 
-  connect(password?: string): Promise<void> {
-    // Windows SSH doesn't use ControlMaster, so "connect" just verifies
-    // reachability. Password auth happens at shell spawn time.
-    if (!password) {
-      return Promise.reject(new Error('SSH password required for first connection'));
-    }
-
-    log.info('connector', `ssh/win32 establishing connection: ${this.user}@${this.host}:${this.port}`);
-
-    return new Promise((resolve, reject) => {
-      const p = pty.spawn('ssh', [
-        ...sshConnectionOptions(this.host, this.port, this.user, false),
-        '-o', 'NumberOfPasswordPrompts=1',
-        `${this.user}@${this.host}`,
-        'echo __SHELF_AUTH_OK__',
-      ], {
-        name: 'xterm-256color',
-        cols: 80,
-        rows: 24,
-      });
-
-      let output = '';
-      let passwordSent = false;
-      let settled = false;
-      const timeout = setTimeout(() => {
-        if (settled) return;
-        settled = true;
-        p.kill();
-        reject(new Error(SSH_CONNECT_FAILURE.TIMEOUT));
-      }, 15000);
-
-      p.onData((data) => {
-        output += data;
-        if (!passwordSent && /password:|passphrase/i.test(output)) {
-          passwordSent = true;
-          p.write(password + '\n');
-        }
-        if (!settled && output.includes('__SHELF_AUTH_OK__')) {
-          settled = true;
-          clearTimeout(timeout);
-          p.kill();
-          resolve();
-        }
-      });
-
-      p.onExit(() => {
-        clearTimeout(timeout);
-        if (settled) return;
-        if (output.includes('__SHELF_AUTH_OK__')) {
-          settled = true;
-          resolve();
-        } else {
-          settled = true;
-          reject(sshConnectExitError(output));
-        }
-      });
-    });
+  async connect(password?: string): Promise<void> {
+    // Windows OpenSSH opens an independent connection for each operation.
+    if (!password) return connectWithKey(this.sshExecArgs(['true']));
+    return connectWithPassword([
+      ...sshConnectionOptions(this.target, false),
+      '-o', 'ConnectTimeout=5', '-o', 'NumberOfPasswordPrompts=1',
+      '--', sshDestination(this.target), 'true',
+    ], password);
   }
 
   exec(cwd: string, cmd: string): Promise<ExecResult> {
@@ -150,9 +96,10 @@ export class SSHWin32Connector implements Connector {
   }
 
   listDir(dirPath: string): Promise<FolderListResult> {
-    log.debug('connector', `ssh/win32 listDir: ${this.user}@${this.host}:${this.port} path=${dirPath}`);
+    log.debug('connector', `ssh/win32 listDir: ${sshTargetLabel(this.target)} path=${dirPath}`);
     return new Promise((resolve) => {
-      const cmd = `ls -1 -p ${shellEscape(dirPath)} 2>/dev/null | grep '/$' | sed 's|/$||'`;
+      const directory = shellEscape(dirPath);
+      const cmd = `cd ${directory} && ls -1 -p | sed -n 's|/$||p'`;
       execFile('ssh', this.sshExecArgs([cmd]), { timeout: 10000 }, (error, stdout, stderr) => {
         if (error) {
           resolve({ path: dirPath, entries: [], error: stderr || error.message });
@@ -172,15 +119,7 @@ export class SSHWin32Connector implements Connector {
   }
 
   homePath(): Promise<string> {
-    return new Promise((resolve) => {
-      execFile('ssh', this.sshExecArgs(['echo $HOME']), { timeout: 10000 }, (error, stdout) => {
-        if (error) {
-          resolve(`/home/${this.user}`);
-          return;
-        }
-        resolve(stdout.trim() || `/home/${this.user}`);
-      });
-    });
+    return this.resolveHomePath();
   }
 
   uploadFile(cwd: string, filename: string, buffer: Buffer): Promise<string> {

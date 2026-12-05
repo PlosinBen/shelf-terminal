@@ -1,5 +1,6 @@
 import { IPC } from '@shared/ipc-channels';
 import { SSH_CONNECT_FAILURE, SSH_HOST_KEY_CHANGED } from '@shared/ssh-connect-failure';
+import { sshTargetLabel } from '@shared/ssh-target';
 import type { SSHConnection } from '@shared/types';
 
 function establishErrorMessage(error: unknown): string {
@@ -10,17 +11,19 @@ function establishErrorMessage(error: unknown): string {
 
 function connectionFailure(message: string): string {
   if (message.startsWith(SSH_HOST_KEY_CHANGED)) return SSH_CONNECT_FAILURE.HOST_KEY;
-  return Object.values(SSH_CONNECT_FAILURE).find(reason => reason === message) ?? SSH_CONNECT_FAILURE.UNKNOWN;
+  return message || SSH_CONNECT_FAILURE.UNKNOWN;
 }
 
 export async function establishProjectSsh(
   connection: SSHConnection,
-  password: string,
+  password?: string,
+  isCurrent = () => true,
 ): Promise<{ status: 'connected' | 'cancelled' } | { status: 'failed'; message: string }> {
   const connect = () => window.shelfApi.connector.connect(connection, password);
   try {
     await connect();
   } catch (error) {
+    if (!isCurrent()) return { status: 'cancelled' };
     const message = establishErrorMessage(error);
     if (!message.startsWith(SSH_HOST_KEY_CHANGED)) {
       return { status: 'failed', message: connectionFailure(message) };
@@ -28,7 +31,7 @@ export async function establishProjectSsh(
 
     const fingerprint = message.match(/fingerprint:((?:SHA256|MD5):[a-z0-9+/=:]+)$/i)?.[1] ?? 'unknown';
     const confirmed = window.confirm(
-      `Host key for ${connection.host}:${connection.port} has changed.\n\n` +
+      `Host key for ${sshTargetLabel(connection)} has changed.\n\n` +
       `New fingerprint: ${fingerprint}\n\n` +
       'This could indicate a server reinstall or a man-in-the-middle attack.\n' +
       'Trust the new key and reconnect?'
@@ -36,7 +39,7 @@ export async function establishProjectSsh(
     if (!confirmed) return { status: 'cancelled' };
 
     try {
-      await window.shelfApi.ssh.removeHostKey(connection.host, connection.port);
+      await window.shelfApi.ssh.removeHostKey(connection);
     } catch {
       return { status: 'failed', message: 'Could not remove the previous SSH host key' };
     }

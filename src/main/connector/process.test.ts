@@ -1,6 +1,8 @@
+import type { SSHTarget } from '@shared/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EventEmitter } from 'events';
 import { execFile, spawn } from 'child_process';
+import { spawn as spawnPty } from 'node-pty';
 import { SSHUnixConnector } from './ssh/unix';
 import { SSHWin32Connector } from './ssh/win32';
 import { DockerConnector } from './docker';
@@ -10,15 +12,24 @@ import { LocalWin32Connector } from './local/win32';
 
 vi.mock('node-pty', () => ({ spawn: vi.fn() }));
 vi.mock('child_process', () => ({ execFile: vi.fn(), spawn: vi.fn(), execFileSync: vi.fn() }));
-vi.mock('../ssh-control', () => ({ getControlPath: () => '/tmp/hashed-master', getKnownHostsPath: () => '/isolated/known_hosts' }));
+vi.mock('../ssh-control', () => ({
+  getControlPath: () => '/tmp/hashed-master',
+  getKnownHostsPath: () => '/isolated/known_hosts',
+  checkConnection: async () => false,
+}));
 vi.mock('./shell-env', async (importOriginal) => ({
   ...await importOriginal<typeof import('./shell-env')>(),
   getShellEnv: () => ({ PATH: '/usr/bin', MARKER: 'login-env' }),
 }));
 
+const sshFactories = [
+  ['ssh/unix', (target: SSHTarget) => new SSHUnixConnector(target)],
+  ['ssh/win32', (target: SSHTarget) => new SSHWin32Connector(target)],
+] as const;
+
 const factories = [
-  ['ssh/unix', () => new SSHUnixConnector('host', 2222, 'user')],
-  ['ssh/win32', () => new SSHWin32Connector('host', 2222, 'user')],
+  ['ssh/unix', () => new SSHUnixConnector({ host: 'host', port: 2222, user: 'user' })],
+  ['ssh/win32', () => new SSHWin32Connector({ host: 'host', port: 2222, user: 'user' })],
   ['docker', () => new DockerConnector('container')],
   ['wsl', () => new WSLConnector('Ubuntu')],
 ] as const;
@@ -76,7 +87,7 @@ describe.each(factories)('%s deployment operations', (_name, make) => {
 });
 
 it('SSH copy and process reuse the authenticated master and isolated known_hosts', async () => {
-  const connector = new SSHUnixConnector('host', 2222, 'user');
+  const connector = new SSHUnixConnector({ host: 'host', port: 2222, user: 'user' });
   await connector.copyFile('/local/file with space', '/target/file with space');
   const [bin, args] = vi.mocked(execFile).mock.calls.at(-1)!;
   expect(bin).toBe('scp');
@@ -88,9 +99,40 @@ it('SSH copy and process reuse the authenticated master and isolated known_hosts
   ]));
 });
 
+it.each(sshFactories)('%s passes optional SSH settings consistently', async (_name, make) => {
+  const target = make({ host: 'dev-alias', identityFile: '/keys/with space' });
+  const options = ['-i', '/keys/with space', '-o', 'IdentitiesOnly=yes'];
+  await target.connect();
+  expect(vi.mocked(execFile).mock.calls.at(-1)?.[1]).toEqual(expect.arrayContaining([
+    ...options, 'BatchMode=yes', 'StrictHostKeyChecking=accept-new', 'dev-alias',
+  ]));
+  await target.listDir('/target');
+  expect(vi.mocked(execFile).mock.calls.at(-1)?.[1]).toEqual(expect.arrayContaining([...options, 'dev-alias']));
+  await target.copyFile('/local/source', '/target/payload');
+  expect(vi.mocked(execFile).mock.calls.at(-1)?.[1]).toEqual(expect.arrayContaining([...options, 'dev-alias:/target/payload']));
+  target.spawnProcess({ executable: '/node', args: [] });
+  const args = vi.mocked(spawn).mock.calls.at(-1)?.[1];
+  expect(args).toEqual(expect.arrayContaining([...options, '--', 'dev-alias']));
+  expect(args).not.toContain('-p');
+  expect(JSON.stringify(args)).not.toContain('@dev-alias');
+});
+
 it('Windows SSH never requests ControlMaster', () => {
-  new SSHWin32Connector('host', 2222, 'user').spawnProcess({ executable: '/node', args: [] });
+  new SSHWin32Connector({ host: 'host', port: 2222, user: 'user' }).spawnProcess({ executable: '/node', args: [] });
   expect(JSON.stringify(vi.mocked(spawn).mock.calls)).not.toContain('ControlMaster');
+});
+
+it.each(sshFactories)('%s accepts successful SSH exit when terminal output was not drained', async (_name, make) => {
+  const terminal: Pick<ReturnType<typeof spawnPty>, 'onData' | 'onExit'> = {
+    onData: () => ({ dispose() {} }),
+    onExit: listener => {
+      queueMicrotask(() => listener({ exitCode: 0 }));
+      return { dispose() {} };
+    },
+  };
+  vi.mocked(spawnPty).mockReturnValueOnce(terminal as ReturnType<typeof spawnPty>);
+
+  await expect(make({ host: 'example.test' }).connect('fixture')).resolves.toBeUndefined();
 });
 
 it.each([LocalUnixConnector, LocalWin32Connector])('local process preserves required environment on %s', (Ctor) => {

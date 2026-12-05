@@ -8,7 +8,6 @@ const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 
 async function setup(shell: Page) {
   await shell.locator('.sidebar-btn', { hasText: '+' }).click();
-  await shell.locator('.conn-btn-next').click();
   await expect(shell.locator('.fp-browser-path')).toContainText('/');
   await shell.keyboard.press(`${modifier}+Enter`);
   await expect(shell.locator('.folder-picker-overlay')).not.toBeVisible();

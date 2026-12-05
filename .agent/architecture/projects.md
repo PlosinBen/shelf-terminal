@@ -65,7 +65,7 @@ Visual project order + runtime tab presence + transient filter mode
 
 ## Boundaries
 
-Versioned loading also migrates provider-specific saved selections into the canonical shape; provider connection consumes only that shape. Loading does not write the file, and the next durable mutation saves the current version.
+Versioned loading also migrates provider-specific saved selections into the canonical shape; provider connection consumes only that shape. Loading leaves the on-disk source intact. The next durable mutation saves the current version. SSH passwords are discarded at the codec boundary. Authentication takes a transient password separately from project creation and typed connection configuration.
 
 The persistence boundary alone understands raw bytes, legacy/current persisted shapes, schema versions, formatting, atomic replacement, and the nonempty-to-empty backup guard. Missing files produce an empty canonical collection; malformed or unsupported documents fail before a repository becomes ready.
 

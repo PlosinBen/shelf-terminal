@@ -139,6 +139,8 @@ Chromium 在視窗切回時保留聚焦元素與游標位置，涵蓋 Notes、Ag
 
 已有遮罩關閉入口的編輯器、確認窗與 picker，以直接按在遮罩上的滑鼠事件觸發關閉。從內容區拖到遮罩放開會保留對話框與草稿。Settings 透過 Cancel、關閉按鈕或 Escape 取消。Settings、Folder Picker、Command Picker 與 Quick Note 的遮罩層級高於背景右鍵選單。
 
+New Project 將焦點放在資料夾搜尋欄。Up、breadcrumb 與清單滑鼠操作會將焦點交回搜尋欄。搜尋有內容時，Escape 清除搜尋並取消反白。搜尋為空時，Escape 關閉對話框。搜尋欄將 IME 組字期間的 Enter 和 Escape 交給輸入法。Tab 和 Shift+Tab 在對話框內循環。
+
 Project Edit 的 Escape 先關閉內層色盤，表單草稿可繼續編輯。Worktree Create 在對話框內沿用 Escape 取消，建立中由既有 in-flight guard 擋住。Finish／Abandon 確認窗開啟時取得鍵盤焦點，閒置時 Escape 取消，執行中保留確認窗。確認窗仍擁有焦點時，離開會將焦點交還給原本的元素。
 
 ## keybindings-shell#12 — Terminal 搜尋的選取隨作用中分頁更新 · [Gotcha]

@@ -7,7 +7,6 @@ const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 async function createProject(page: import('@playwright/test').Page) {
   await page.locator('.sidebar-btn', { hasText: '+' }).click();
   await expect(page.locator('.folder-picker-overlay')).toBeVisible();
-  await page.locator('.conn-btn-next').click();
   await expect(page.locator('.fp-browser-path')).toContainText('/');
   await page.keyboard.press(`${modifier}+Enter`);
   await expect(page.locator('.folder-picker-overlay')).not.toBeVisible();
@@ -42,7 +41,7 @@ test('failed project save retries without crashing or publishing early', async (
   await expect(page.locator('.sidebar-item')).toHaveCount(1, { timeout: 8_000 });
   expect(await app.evaluate(() => (globalThis as any).__projectRecoveryPrompts)).toBe(1);
   const document = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-  expect(document.schemaVersion).toBe(4);
+  expect(document.schemaVersion).toBe(5);
   expect(document.projects).toHaveLength(1);
 });
 

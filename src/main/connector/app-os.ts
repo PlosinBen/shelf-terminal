@@ -1,3 +1,4 @@
+import { sshDestination, sshTargetLabel } from '@shared/ssh-target';
 import * as pty from 'node-pty';
 import fs from 'fs';
 import os from 'os';
@@ -44,7 +45,7 @@ function posixRegistry(): ConnectorAdapterRegistry {
     ssh: {
       createConnector: (config) => {
         const ssh = requireConfig(config, 'ssh');
-        return new SSHUnixConnector(ssh.host, ssh.port, ssh.user);
+        return new SSHUnixConnector(ssh);
       },
       materialize: (config, request) => materializeSSH(requireConfig(config, 'ssh'), request, true),
     },
@@ -64,7 +65,7 @@ function windowsRegistry(): ConnectorAdapterRegistry {
     ssh: {
       createConnector: (config) => {
         const ssh = requireConfig(config, 'ssh');
-        return new SSHWin32Connector(ssh.host, ssh.port, ssh.user);
+        return new SSHWin32Connector(ssh);
       },
       materialize: (config, request) => materializeSSH(requireConfig(config, 'ssh'), request, false),
     },
@@ -203,14 +204,13 @@ function materializeSSH(
     kind: request.kind,
     executable: 'ssh',
     args: [
-      ...sshConnectionOptions(config.host, config.port, config.user, controlMaster),
+      ...sshConnectionOptions(config, controlMaster),
       '-o', 'ServerAliveInterval=30',
-      `${config.user}@${config.host}`,
-      '-t', command,
+      '-t', '--', sshDestination(config), command,
     ],
     cwd: os.homedir(),
     env: controlMaster ? getShellEnv() : stringEnv(process.env),
-    logContext: `ssh/${controlMaster ? 'unix' : 'win32'} spawn: ${config.user}@${config.host}:${config.port} cwd=${request.cwd}`,
+    logContext: `ssh/${controlMaster ? 'unix' : 'win32'} spawn: ${sshTargetLabel(config)} cwd=${request.cwd}`,
   });
 }
 

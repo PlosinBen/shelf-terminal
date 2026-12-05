@@ -121,7 +121,7 @@ projectTargetKey(target: ProjectTarget): string
 sameProjectTarget(first: ProjectTarget, second: ProjectTarget): boolean
 ```
 
-The key contains normalized `cwd` plus local scope, SSH user/host/port, WSL distribution, or Docker container. SSH password and `idleShutdownMinutes` are excluded. Path normalization removes trailing `/` and `\` while preserving roots; it performs no filesystem canonicalization.
+The key contains normalized `cwd` plus local scope, SSH user/host/port, WSL distribution, or Docker container. SSH `identityFile` and `idleShutdownMinutes` are excluded. Omitted SSH user and port remain distinct from explicit values. Path normalization removes trailing `/` and `\` while preserving roots; it performs no filesystem canonicalization.
 
 ## Project operation bridge
 
@@ -226,16 +226,11 @@ Folder Picker emits `OPEN_EXISTING_PROJECT` for the first effective-target match
 
 WorktreeDialog calls `emitAddProject(input, onSettled, keepParentFocus)` and waits for persistence before starting handoff or auto-connect. App subscribes through `onAddProject`. The helpers share the renderer argument tuple on the existing `add-project` bus event. App sends `{ ok: false, error }` when creation recovery is cancelled. On success, App activates the new project unless `keepParentFocus` is true, then sends `{ ok: true, project }`.
 
-Folder Picker uses the same connection validation for Next and keyboard form submission. Local has no required fields. SSH requires Host and User after trimming whitespace, keeps the default port of 22, and accepts an optional Password. Docker requires a Container. WSL requires a Distro from its discovery result. If no distro has been chosen, the form selects the first result. It retains the chosen value across connector switches and Folder Browser Back, and asks for a new selection if that value is absent from a later list.
+New Project opens directly into Local browsing. Switching to SSH, Docker, or WSL opens a compact setup form. WSL and Docker select the first discovered target by default and require a valid target before browsing. The picker keeps non-secret setup drafts across connection switches and Change. Leaving setup discards pending discovery and test replies.
 
-WSL discovery reports loading, a completed empty list, available distros, or a rejected IPC call with its error message. Switching away from WSL or leaving the connection step discards pending discovery replies. The [connector contract](connector-interface.md#factory) defines which native results reach the empty and error states.
+SSH requires Host and accepts optional User, Port, Identity file, and transient Password. Port accepts digits and must be in 1–65535 when supplied. Test Connection stays on the form and anchors its result and copy action above the button. Form edits and recent-server selection invalidate that result. Connect & Browse validates the link before opening the folder list.
 
-In the Folder Browser, double-click opens a child folder, Up goes to the parent folder, and Back returns to connection setup with the chosen connection type. Select Current Folder uses the displayed directory path. Cmd+Enter on macOS and Ctrl+Enter on Windows and Linux still confirm the highlighted child, or the current directory when no child is highlighted. Cancel and Esc dismiss the picker. Returning to connection setup or dismissing the picker invalidates any pending browser response.
-
-When SSH password authentication fails in the Folder Picker, the picker returns to
-the SSH form with the entered values and shows the error beside the fields. Starting
-another attempt or opening a new picker clears the authentication error. Folder
-listing errors appear in the browser step.
+Folder browsing uses editable search input, clickable ancestors, and an initially unhighlighted list. Absolute paths and current-home paths entered in the search field navigate on Enter. Win32 Local also recognizes drive and UNC paths. Select/Open and platform-modified Enter confirm the highlighted child or current directory. An unmatched query has no confirmable target. Registered targets show Added in the list. The first Escape clears an active query, and the next dismisses the picker.
 
 Manual Agent creation uses the required-provider `emitNewAgentTab` / `onNewAgentTab` wrappers. The App boundary validates the value against the live registry and refuses missing or invalid input with diagnostic context; it never resolves a provider from project configuration.
 

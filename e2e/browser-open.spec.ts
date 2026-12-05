@@ -18,8 +18,6 @@ const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 async function setupProject(page: Page) {
   await page.locator('.sidebar-btn', { hasText: '+' }).click();
   await expect(page.locator('.folder-picker-overlay')).toBeVisible({ timeout: 5_000 });
-  await page.locator('.conn-btn-next').click();
-  await expect(page.locator('.fp-header')).toContainText('Open Project', { timeout: 5_000 });
   await expect(page.locator('.fp-browser-path')).toContainText('/', { timeout: 5_000 });
   await page.keyboard.press(`${modifier}+Enter`);
   await expect(page.locator('.folder-picker-overlay')).not.toBeVisible({ timeout: 3_000 });
@@ -32,7 +30,6 @@ async function setupProject(page: Page) {
 async function setupNamedProject(page: Page, name: string) {
   await page.locator('.sidebar-btn', { hasText: '+' }).click();
   await expect(page.locator('.folder-picker-overlay')).toBeVisible({ timeout: 5_000 });
-  await page.locator('.conn-btn-next').click();
   await expect(page.locator('.fp-browser-path')).toContainText('/', { timeout: 5_000 });
   await page.locator('.folder-picker-item', { hasText: name }).click();
   await page.keyboard.press(`${modifier}+Enter`);

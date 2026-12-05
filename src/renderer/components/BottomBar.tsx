@@ -1,3 +1,4 @@
+import { sshTargetLabel } from '@shared/ssh-target';
 import React from 'react';
 import { useStore, toggleProjectList, toggleRightSidebar } from '../store';
 import { tooltipWithShortcut } from '../utils/format-keybinding';
@@ -19,7 +20,7 @@ export const SWITCH_BRANCH_EVENT = 'switch-branch';
 function connectionLabel(conn: Connection): string {
   switch (conn.type) {
     case 'local': return 'local';
-    case 'ssh': return `${conn.user}@${conn.host}:${conn.port}`;
+    case 'ssh': return sshTargetLabel(conn);
     case 'wsl': return `wsl: ${conn.distro}`;
     case 'docker': return `docker: ${conn.container}`;
   }

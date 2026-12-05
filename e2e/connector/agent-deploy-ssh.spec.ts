@@ -48,14 +48,20 @@ for (const mode of ['dispatcher', 'direct'] as const) {
       fs.writeFileSync(shell, '#!/bin/sh\nif [ "$1" = "-ilc" ] && [ "$2" = "env" ]; then exec /usr/bin/env; fi\nexec /bin/sh "$@"\n', { mode: 0o755 });
       const quote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
       const trace = path.join(dir, 'ssh-argv.log');
+      const sshConfig = path.join(dir, 'ssh_config');
+      fs.writeFileSync(sshConfig, `Host shelf-fixture-alias
+  HostName 127.0.0.1
+  User ${USER}
+  Port ${port}
+`);
       for (const command of ['ssh', 'scp']) {
         fs.writeFileSync(path.join(bin, command),
-          `#!/bin/sh\nprintf '%s\\n' "$@" >> ${quote(trace)}\nexec /usr/bin/${command} -F /dev/null -o IdentityAgent=none -o PubkeyAuthentication=no -o GlobalKnownHostsFile=/dev/null "$@"\n`,
+          `#!/bin/sh\nprintf '%s\\n' "$@" >> ${quote(trace)}\nexec /usr/bin/${command} -F ${quote(sshConfig)} -o IdentityAgent=none -o PubkeyAuthentication=no -o GlobalKnownHostsFile=/dev/null "$@"\n`,
           { mode: 0o755 });
       }
       fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([{
         id: 'ssh-agent-deploy', name: 'SSH Agent Deploy', cwd, maxTabs: 4,
-        connection: { type: 'ssh', host: '127.0.0.1', port, user: USER, password: PASSWORD },
+        connection: { type: 'ssh', host: 'shelf-fixture-alias' },
       }]));
       const env: NodeJS.ProcessEnv = { ...process.env, NODE_ENV: 'test', SHELF_TEST_MODE: '1', SHELL: shell,
         SHELF_USE_DISPATCHER: mode === 'direct' ? '0' : '1',
@@ -73,7 +79,11 @@ for (const mode of ['dispatcher', 'direct'] as const) {
       }, PROJECT_MUTATION.EDIT);
       await page.reload();
       await page.waitForSelector('.app');
-      const runtime = await connectToProject(page);
+      const runtime = await connectToProject(page, async () => {
+        await page.locator('.connect-prompt').click();
+        await page.getByLabel('SSH password').fill(PASSWORD);
+        await page.locator('.ssh-project-connect-error').getByRole('button', { name: 'Connect', exact: true }).click();
+      });
       // A tab is created only after CONNECT_PROJECT's connector.connect resolves.
       await expect(runtime.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 20_000 });
       await expect(runtime.locator('.agent-view')).toHaveCount(1);

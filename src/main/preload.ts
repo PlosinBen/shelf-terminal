@@ -1,3 +1,4 @@
+import type { SSHTarget } from '@shared/types';
 import type { AutopilotSnapshot, DesktopWorkerRequest, TaskControl } from '@shared/autopilot';
 import { contextBridge, ipcRenderer } from 'electron';
 import type { WorktreeStartupOptions, WorktreeCreateProposal } from '@shared/worktree-child-config';
@@ -159,8 +160,8 @@ contextBridge.exposeInMainWorld('shelfApi', {
       ipcRenderer.invoke(IPC.WSL_LIST_DISTROS),
   },
   ssh: {
-    removeHostKey: (host: string, port: number) =>
-      ipcRenderer.invoke(IPC.SSH_REMOVE_HOST_KEY, { host, port }),
+    removeHostKey: (target: SSHTarget) =>
+      ipcRenderer.invoke(IPC.SSH_REMOVE_HOST_KEY, target),
     servers: () =>
       ipcRenderer.invoke(IPC.SSH_SERVERS),
   },

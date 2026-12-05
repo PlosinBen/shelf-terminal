@@ -248,8 +248,9 @@ export const DEFAULT_AGENT_DISPLAY: Record<AgentDisplayKey, AgentDisplayMode> = 
 // ── Connection types ──
 
 export type LocalConnection = { type: 'local' };
-export type SSHConnection = {
-  type: 'ssh'; host: string; port: number; user: string; password?: string;
+export type SSHTarget = { host: string; port?: number; user?: string; identityFile?: string };
+export type SSHConnection = SSHTarget & {
+  type: 'ssh';
   /**
    * Idle-shutdown boundary (minutes): if the remote agent-server gets no `ping`
    * for this long (app closed / laptop slept), it self-exits to free remote

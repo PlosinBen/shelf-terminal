@@ -54,9 +54,8 @@ describe('process memory contracts', () => {
       host: 'example.test',
       port: 2222,
       user: 'shelf',
-      password: 'do-not-include',
       idleShutdownMinutes: 12,
-    })).toBe('ssh:example.test:2222:shelf');
+    })).toBe('ssh:["example.test","shelf",2222,null]');
     expect(connectionScopeKey({ type: 'docker', container: 'agent-dev' })).toBe(
       'docker:agent-dev',
     );

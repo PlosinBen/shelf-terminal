@@ -1,11 +1,12 @@
 interface Props {
   container: string;
+  loading: boolean;
   containers: string[];
   onContainerChange: (v: string) => void;
   onRefresh: () => void;
 }
 
-export function DockerConnectionForm({ container, containers, onContainerChange, onRefresh }: Props) {
+export function DockerConnectionForm({ container, loading, containers, onContainerChange, onRefresh }: Props) {
   return (
     <div className="conn-field">
       <label className="conn-label">Container</label>
@@ -22,7 +23,7 @@ export function DockerConnectionForm({ container, containers, onContainerChange,
             ))}
           </select>
         ) : (
-          <span className="conn-local-hint">No running containers found.</span>
+          <span className="conn-local-hint">{loading ? "Loading containers…" : "No running containers found."}</span>
         )}
         <button
           type="button"

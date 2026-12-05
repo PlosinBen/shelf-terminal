@@ -40,16 +40,21 @@ async function connectFromSidebar(page: Page) {
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
 }
 
-test('sidebar Connect reports a saved SSH password failure on its project', async ({ shelf: { app, page } }) => {
-  await app.evaluate(({ ipcMain }, { channel, reason }) => {
+test('sidebar Connect preflights a legacy SSH project and prompts for a transient password', async ({ shelf: { app, page } }) => {
+  const attempts = await app.evaluateHandle(({ ipcMain }, { channel, reason }) => {
+    const attempts: Array<string | undefined> = [];
     ipcMain.removeHandler(channel);
-    ipcMain.handle(channel, () => { throw new Error(reason); });
+    ipcMain.handle(channel, (_event, { password }) => {
+      attempts.push(password);
+      if (!password) throw new Error(reason);
+    });
+    return attempts;
   }, { channel: IPC.CONNECTOR_ESTABLISH, reason: SSH_CONNECT_FAILURE.AUTHENTICATION });
 
   await connectFromSidebar(page);
-  const error = page.getByText(SSH_CONNECT_FAILURE.AUTHENTICATION, { exact: true });
+  const error = page.getByText('Enter SSH password to connect', { exact: true });
   await expect(error).toBeVisible({ timeout: 3000 });
-  await expect(page.getByRole('alert')).toHaveCount(1);
+  await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByText(savedPassword, { exact: true })).toHaveCount(0);
   await expect(page.getByLabel('SSH password')).toHaveValue('');
   await expect(page.locator('.tab-bar .tab')).toHaveCount(0);
@@ -62,6 +67,14 @@ test('sidebar Connect reports a saved SSH password failure on its project', asyn
   await expect(error).toHaveCount(0);
   await expect(page.locator('.connect-prompt')).toBeVisible();
   await expect(page.locator('.tab-bar .tab')).toHaveCount(0);
+  await connectFromSidebar(page);
+  const runtime = await connectToProject(page, async () => {
+    await page.getByLabel('SSH password').fill('transient-fixture-password');
+    await page.locator('.ssh-project-connect-error').getByRole('button', { name: 'Connect', exact: true }).click();
+  });
+  await expect(runtime.locator('.tab-bar .tab')).toHaveCount(1);
+  expect(await attempts.jsonValue()).toEqual([undefined, undefined, 'transient-fixture-password']);
+
 });
 
 test('declines a changed host key, then confirms and shows a failed retry once', async ({ shelf: { app, page } }) => {

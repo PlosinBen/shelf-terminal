@@ -69,8 +69,7 @@ stream EOF/backpressure and kill/stdin-close operations. It is not a raw SSH ses
 protocol consumers continue to own framing, readiness, diagnostics and shutdown.
 
 SSH terminal, command, transfer and pipe-process operations share connector connection options:
-Unix uses the same hashed ControlPath; both app OS implementations use Shelf known_hosts and
-accept-new. Windows SSH does not request ControlMaster. SCP uses `-P`, SSH uses `-p`.
+Unix uses one ControlPath per target tuple and OpenSSH effective connection. Both app OS implementations use Shelf known_hosts and accept-new. Windows SSH uses independent connections. An explicit port uses `-P` for SCP and `-p` for SSH. An explicit identity uses `-i` and `IdentitiesOnly=yes`. OpenSSH resolves omitted fields from its configuration.
 These operations do not call `connect(password)` or introduce password handling/retry; failures
 reject (or emit the native process error/exit), and the caller with Project/tab context reports them.
 A password-only Unix target requires its existing project-connect authentication before deploy.
@@ -101,7 +100,7 @@ Defined as the discriminated union `Connection` in `src/shared/types.ts`; `creat
 | `type` | Config fields | Implementation |
 |--------|---------------|----------------|
 | `local` | _(none)_ — `LocalConnection` | `local/unix.ts` / `local/win32.ts` (by platform) |
-| `ssh` | `host`, `port`, `user`, optional `password`, optional idle-shutdown minutes — `SSHConnection` | `ssh/unix.ts` / `ssh/win32.ts` (by platform) |
+| `ssh` | `host`, optional `port`, `user`, `identityFile` and idle-shutdown minutes — `SSHConnection` | `ssh/unix.ts` / `ssh/win32.ts` (by platform) |
 | `wsl` | `distro` — `WSLConnection` (Windows only) | `wsl.ts` |
 | `docker` | `container` — `DockerConnection` | `docker.ts` |
 

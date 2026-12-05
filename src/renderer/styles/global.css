@@ -1051,8 +1051,8 @@ button {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 8px;
-  width: 580px;
-  height: 70vh;
+  width: min(580px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1078,17 +1078,43 @@ button {
   position: relative;
 }
 
-.fp-browser-loading-overlay {
-  position: absolute;
-  inset: 0;
-  background: var(--bg);
-  opacity: 0.8;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1;
-  color: var(--text-muted);
-  font-size: 13px;
+.folder-picker-browsing {
+  height: 70vh;
+}
+
+.folder-picker > .conn-type-buttons {
+  align-self: flex-start;
+  margin: 10px 16px 0;
+  padding: 2px;
+  gap: 2px;
+  flex-wrap: wrap;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.folder-picker > .conn-step {
+  min-height: 0;
+  overflow: auto;
+}
+
+.folder-picker button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.fp-connection-badge, .fp-added {
+  color: var(--text);
+  background: var(--surface);
+  border-radius: 4px;
+  padding: 3px 7px;
+  font-size: 12px;
+}
+
+.fp-connection-badge {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .fp-browser-header {
@@ -1100,27 +1126,47 @@ button {
 }
 
 .fp-browser-path {
-  font-size: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  font: 12px var(--font-mono, monospace);
+}
+
+.fp-browser-path button {
   color: var(--text);
-  font-family: var(--font-mono, monospace);
-  word-break: break-all;
+  background: var(--bg-secondary);
+  border-radius: 4px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 3px 6px;
+}
+
+.fp-search {
+  display: flex;
+  gap: 4px;
+  margin: 4px 16px 8px;
 }
 
 .fp-browser-filter {
-  margin: 8px 16px;
-  padding: 4px 10px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  color: var(--text);
-  font-size: 13px;
-  line-height: 1.4;
-  flex-shrink: 0;
+  min-width: 0;
 }
 
-.fp-browser-filter-placeholder {
+.fp-match-count {
+  padding: 0 16px 6px;
+  font-size: 12px;
   color: var(--text-muted);
-  opacity: 0.5;
+}
+
+.folder-picker-item mark {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-radius: 2px;
+}
+
+.fp-added {
+  margin-left: auto;
 }
 
 .fp-browser-list {
@@ -1139,7 +1185,7 @@ button {
 
 .fp-browser-error {
   padding: 8px 16px;
-  color: #f38ba8;
+  color: var(--agent-error);
   font-size: 12px;
 }
 
@@ -1194,17 +1240,22 @@ button {
 }
 
 .fp-browser-actions {
-  flex-wrap: wrap;
-  margin-top: 8px;
+  align-items: center;
+  margin-top: 6px;
+}
+
+.fp-target-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text);
 }
 
 .fp-browser button:disabled {
   opacity: 0.5;
   cursor: default;
-}
-
-.fp-hint {
-  opacity: 0.7;
 }
 
 .fp-hint kbd {
@@ -2013,6 +2064,9 @@ button {
 }
 
 .conn-server-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 12px;
   padding: 3px 8px;
   border-radius: 4px;
@@ -2025,6 +2079,76 @@ button {
 .conn-server-item:hover {
   background: var(--accent);
   color: var(--on-accent);
+}
+
+.conn-ssh-address {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+
+.conn-ssh-address > :first-child {
+  flex: 1;
+}
+
+.conn-ssh-address .conn-input {
+  min-width: 0;
+}
+
+.conn-step .conn-field .conn-label {
+  width: auto;
+}
+
+.conn-server-item[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.conn-status-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.conn-status-dot.connected {
+  background: var(--agent-success);
+}
+
+.conn-ssh-actions {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.conn-test-controls {
+  position: relative;
+  margin-right: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.conn-test-popover {
+  position: absolute;
+  z-index: 3;
+  bottom: calc(100% + 6px);
+  left: 0;
+  width: min(320px, calc(100vw - 64px));
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-secondary);
+  color: var(--text);
+  box-shadow: 0 4px 12px #0004;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.conn-test-popover p {
+  margin: 6px 0 10px;
+  max-height: 100px;
+  overflow: auto;
+  white-space: pre-wrap;
 }
 
 .conn-docker-row {

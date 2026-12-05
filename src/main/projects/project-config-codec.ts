@@ -7,10 +7,10 @@ import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
 import type { AgentViewConfig } from '@shared/projects';
 import { WORKTREE_PREF_KEYS, readWorktreePrefsDraft } from '@shared/worktree-agent-prefs';
 
-export const PROJECTS_SCHEMA_VERSION = 4 as const;
+export const PROJECTS_SCHEMA_VERSION = 5 as const;
 
 export type ProjectConfigCodecStage = 'decode' | 'parse' | 'schema' | 'format';
-export type ProjectConfigRevision = 'legacy-v0' | 'v1' | 'v2' | 'v3' | 'v4' | 'unknown';
+export type ProjectConfigRevision = 'legacy-v0' | 'v1' | 'v2' | 'v3' | 'v4' | 'v5' | 'unknown';
 
 export interface ProjectConfigCodecError {
   readonly stage: ProjectConfigCodecStage;
@@ -97,14 +97,12 @@ function normalizeConnection(value: unknown, context: string): Connection {
       return { type: 'local' };
     case 'ssh': {
       const host = requireString(value, 'host', context);
-      const user = requireString(value, 'user', context);
+      const user = value.user === undefined ? undefined : requireString(value, 'user', context);
+      const identityFile = value.identityFile === undefined
+        ? undefined : requireString(value, 'identityFile', context);
       const port = value.port;
-      if (!Number.isInteger(port) || (port as number) <= 0 || (port as number) > 65535) {
+      if (port !== undefined && (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535)) {
         throw new SchemaIssue(`${context}.port`, 'expected valid TCP port');
-      }
-      const password = value.password;
-      if (password !== undefined && typeof password !== 'string') {
-        throw new SchemaIssue(`${context}.password`, 'expected string');
       }
       const idleShutdownMinutes = value.idleShutdownMinutes;
       if (idleShutdownMinutes !== undefined
@@ -114,9 +112,9 @@ function normalizeConnection(value: unknown, context: string): Connection {
       return {
         type: 'ssh',
         host,
-        port: port as number,
-        user,
-        ...(password === undefined ? {} : { password }),
+        ...(port === undefined ? {} : { port }),
+        ...(user === undefined ? {} : { user }),
+        ...(identityFile === undefined ? {} : { identityFile }),
         ...(idleShutdownMinutes === undefined ? {} : { idleShutdownMinutes: idleShutdownMinutes as number }),
       };
     }
@@ -248,7 +246,7 @@ function agentPrefsRecord(
 function normalizeProject(value: unknown, index: number, shape: ProjectShape): Project {
   const context = `projects[${index}]`;
   if (!isRecord(value)) throw new SchemaIssue(context, 'expected project object');
-  const current = shape === 'v4';
+  const current = shape === 'v4' || shape === 'v5';
   const typedTabs = shape === 'v2' || shape === 'v3' || current;
 
   const maxTabs = value.maxTabs;
@@ -441,9 +439,31 @@ function decode(data: string | Uint8Array): ProjectConfigLoadResult<string> {
   }
 }
 
+type LoadedProjectDocument =
+  | { readonly ok: true; readonly value: readonly Project[]; readonly sanitizedSource?: string }
+  | { readonly ok: false; readonly error: ProjectConfigCodecError };
+
+function loadSourceProjects(
+  entries: unknown[],
+  revision: ProjectShape,
+  source: unknown,
+): LoadedProjectDocument {
+  const loaded = normalizeProjects(entries, revision);
+  if (!loaded.ok) return loaded;
+  let removedPassword = false;
+  for (const entry of entries) {
+    if (isRecord(entry) && isRecord(entry.connection) && entry.connection.type === 'ssh'
+      && hasOwn(entry.connection, 'password')) {
+      delete entry.connection.password;
+      removedPassword = true;
+    }
+  }
+  return removedPassword ? { ...loaded, sanitizedSource: JSON.stringify(source, null, 2) } : loaded;
+}
+
 export function loadProjectsDocument(
   data: string | Uint8Array,
-): ProjectConfigLoadResult<readonly Project[]> {
+): LoadedProjectDocument {
   const decoded = decode(data);
   if (!decoded.ok) return decoded;
 
@@ -462,8 +482,8 @@ export function loadProjectsDocument(
     };
   }
 
-  if (Array.isArray(value)) return normalizeProjects(value, 'legacy-v0');
-  if (!isRecord(value) || (value.schemaVersion !== 1 && value.schemaVersion !== 2 && value.schemaVersion !== 3 && value.schemaVersion !== PROJECTS_SCHEMA_VERSION)) {
+  if (Array.isArray(value)) return loadSourceProjects(value, 'legacy-v0', value);
+  if (!isRecord(value) || (value.schemaVersion !== 1 && value.schemaVersion !== 2 && value.schemaVersion !== 3 && value.schemaVersion !== 4 && value.schemaVersion !== PROJECTS_SCHEMA_VERSION)) {
     return {
       ok: false,
       error: {
@@ -476,7 +496,7 @@ export function loadProjectsDocument(
       },
     };
   }
-  const revision = value.schemaVersion === 1 ? 'v1' : value.schemaVersion === 2 ? 'v2' : value.schemaVersion === 3 ? 'v3' : 'v4';
+  const revision = `v${value.schemaVersion}` as const;
   if (!Array.isArray(value.projects)) {
     return {
       ok: false,
@@ -488,11 +508,11 @@ export function loadProjectsDocument(
       },
     };
   }
-  return normalizeProjects(value.projects, revision);
+  return loadSourceProjects(value.projects, revision, value);
 }
 
 export function formatProjectsDocument(projects: readonly Project[]): ProjectConfigFormatResult {
-  const validated = normalizeProjects(projects, 'v4');
+  const validated = normalizeProjects(projects, 'v5');
   if (!validated.ok) {
     return {
       ok: false,
@@ -512,7 +532,7 @@ export function formatProjectsDocument(projects: readonly Project[]): ProjectCon
       ok: false,
       error: {
         stage: 'format',
-        revision: 'v4',
+        revision: 'v5',
         context: 'document',
         message: error instanceof Error ? error.message : String(error),
       },

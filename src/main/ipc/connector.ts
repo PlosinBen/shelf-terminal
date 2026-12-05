@@ -9,7 +9,9 @@ import {
 } from '../connector';
 import { removeHostKey } from '../ssh-control';
 import { loadSSHServers, saveSSHServer } from '../ssh-server-store';
-import type { Connection } from '@shared/types';
+import { sshTargetOptions } from '../connector/ssh/options';
+import { sshDestination } from '@shared/ssh-target';
+import type { Connection, SSHTarget } from '@shared/types';
 
 export function registerConnectorHandlers(): void {
   // ── Connector (unified) ──
@@ -42,6 +44,7 @@ export function registerConnectorHandlers(): void {
         host: payload.connection.host,
         port: payload.connection.port,
         user: payload.connection.user,
+        identityFile: payload.connection.identityFile,
       });
     }
   });
@@ -52,8 +55,8 @@ export function registerConnectorHandlers(): void {
 
   // ── Connector — type-specific ──
 
-  ipcMain.handle(IPC.SSH_REMOVE_HOST_KEY, (_event, payload: { host: string; port: number }) => {
-    removeHostKey(payload.host, payload.port);
+  ipcMain.handle(IPC.SSH_REMOVE_HOST_KEY, (_event, target: SSHTarget) => {
+    removeHostKey([...sshTargetOptions(target), '--', sshDestination(target)]);
   });
 
   ipcMain.handle(IPC.SSH_SERVERS, () => {

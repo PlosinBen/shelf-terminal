@@ -1,84 +1,250 @@
-import React from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { isMac } from '../hooks/useKeybindings';
 import { formatCombo } from '../utils/format-keybinding';
+import { getProjectViews, useStore } from '../store';
+import { emit, emitAddProject, Events } from '../events';
+import { sameProjectTarget } from '@shared/project-target';
+import { sshDestination, sshTargetLabel } from '@shared/ssh-target';
+import type { Connection, FolderListResult } from '@shared/types';
 
-interface Props {
-  currentPath: string;
-  entries: string[];
-  selectedIndex: number;
-  filter: string;
-  canGoUp: boolean;
-  loading: boolean;
-  error: string | null;
-  listRef: React.RefObject<HTMLDivElement | null>;
-  onSelectIndex: (index: number) => void;
-  onOpenEntry: (name: string) => void;
-  onGoUp: () => void;
-  onBack: () => void;
-  onCancel: () => void;
-  onSelectCurrent: () => void;
+function childPath(path: string, name: string, separator: string) {
+  return path.endsWith(separator) ? path + name : path + separator + name;
 }
 
-export function FolderBrowser({
-  currentPath, entries, selectedIndex, filter, canGoUp, loading, error,
-  listRef, onSelectIndex, onOpenEntry, onGoUp, onBack, onCancel, onSelectCurrent,
-}: Props) {
+function breadcrumbs(path: string, separator: string) {
+  if (!path) return [];
+  const root = separator === '/' ? '/'
+    : path.match(/^(?:[A-Za-z]:[\\/]|\\\\[^\\]+\\[^\\]+(?:\\|$))/)?.[0] ?? '';
+  const segments = path.slice(root.length).split(separator).filter(Boolean);
+  const crumbs = root ? [{ label: root, path: root }] : [];
+  let prefix = root;
+  for (const label of segments) {
+    prefix = prefix ? childPath(prefix, label, separator) : label;
+    crumbs.push({ label, path: prefix });
+  }
+  return crumbs;
+}
+
+function isDirectPath(value: string, separator: string) {
+  return /^(?:\/|~(?:$|[\\/]))/.test(value)
+    || (separator === '\\' && /^(?:[A-Za-z]:[\\/]|\\\\)/.test(value));
+}
+
+function badge(connection: Connection) {
+  switch (connection.type) {
+    case 'local': return 'Local';
+    case 'ssh': return `SSH · ${sshTargetLabel(connection)}`;
+    case 'docker': return `Docker · ${connection.container}`;
+    case 'wsl': return `WSL · ${connection.distro}`;
+  }
+}
+
+interface Props {
+  connection: Connection;
+  defaultLocalPath?: string | null;
+  onChangeConnection: () => void;
+  onCancel: () => void;
+}
+
+export function FolderBrowser({ connection, defaultLocalPath, onChangeConnection, onCancel }: Props) {
+  const { settings } = useStore();
+  const [folder, setFolder] = useState<FolderListResult>({ path: '', entries: [] });
+  const [home, setHome] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string>();
+  const [query, setQuery] = useState('');
+  const [selected, setSelected] = useState<string>();
+  const request = useRef(0);
+  const input = useRef<HTMLInputElement>(null);
+  const selectedRow = useRef<HTMLDivElement>(null);
+  const separator = connection.type === 'local' && navigator.platform.startsWith('Win') ? '\\' : '/';
+  const directPath = isDirectPath(query, separator);
+  const filter = directPath ? '' : query.toLowerCase();
+  const entries = folder.entries.filter(name => name.toLowerCase().includes(filter));
+  const target = selected === undefined ? folder.path : childPath(folder.path, selected, separator);
+  const projects = getProjectViews();
+  const existing = (cwd: string) => projects.find(project => sameProjectTarget(project, { cwd, connection }));
+  const registered = existing(target);
+  const crumbs = breadcrumbs(folder.path, separator);
+  const parent = crumbs.at(-2)?.path;
+  const canSelect = !loading && Boolean(target) && !directPath && !(filter && !entries.length);
+  const displayedTarget = home && (target === home || target.startsWith(home + separator))
+    ? '~' + target.slice(home.length) : target;
+
+  useEffect(() => {
+    const revision = ++request.current;
+    const connector = window.shelfApi.connector;
+    const homeRequest = connector.homePath(connection).then(path => {
+      if (request.current === revision) setHome(path);
+      return path;
+    }, () => undefined);
+    void (async () => {
+      try {
+        let result: FolderListResult | undefined;
+        if (connection.type === 'local' && defaultLocalPath) {
+          result = await connector.listDir(connection, defaultLocalPath);
+        }
+        if (!result || result.error) {
+          const path = await homeRequest;
+          if (request.current !== revision) return;
+          if (!path) throw new Error('Could not resolve the starting folder.');
+          result = await connector.listDir(connection, path);
+        }
+        if (request.current !== revision) return;
+        if (result.error) setError(result.error);
+        else setFolder(result);
+      } catch (failure) {
+        if (request.current === revision) setError(String(failure));
+      } finally {
+        if (request.current === revision) setLoading(false);
+      }
+    })();
+    return () => { request.current += 1; };
+  }, [connection, defaultLocalPath]);
+
+  useEffect(() => {
+    selectedRow.current?.scrollIntoView({ block: 'nearest' });
+  }, [selected]);
+
+  function updateQuery(value: string) {
+    setQuery(value);
+    const needle = value.toLowerCase();
+    setSelected(value && !isDirectPath(value, separator) ? folder.entries.find(name => name.toLowerCase().includes(needle)) : undefined);
+  }
+
+  async function openFolder(path: string) {
+    if (loading) return;
+    input.current?.focus();
+    if (path === folder.path) {
+      updateQuery('');
+      setError(undefined);
+      return;
+    }
+    const revision = ++request.current;
+    setLoading(true);
+    setError(undefined);
+    try {
+      const result = await window.shelfApi.connector.listDir(connection, path);
+      if (request.current !== revision) return;
+      if (result.error) setError(result.error);
+      else {
+        setFolder(result);
+        setQuery('');
+        setSelected(undefined);
+      }
+    } catch (failure) {
+      if (request.current === revision) setError(String(failure));
+    } finally {
+      if (request.current === revision) setLoading(false);
+    }
+  }
+
+  function confirmTarget() {
+    if (!canSelect) return;
+    if (registered) emit(Events.OPEN_EXISTING_PROJECT, registered.id);
+    else {
+      const folderName = target.split(separator).filter(Boolean).at(-1) || 'project';
+      const name = connection.type === 'ssh' ? `${sshDestination(connection)}:${folderName}`
+        : connection.type === 'wsl' ? `[WSL] ${folderName}` : folderName;
+      emitAddProject({ cwd: target, connection, name, maxTabs: settings.defaultMaxTabs });
+    }
+    onCancel();
+  }
+
   return (
-    <div className="fp-browser">
-      {loading && <div className="fp-browser-loading-overlay">Loading...</div>}
-
+    <div className="fp-browser" aria-busy={loading} onKeyDown={event => {
+      if (event.nativeEvent.isComposing) return;
+      if (event.key === 'Escape' && query) {
+        event.preventDefault();
+        updateQuery('');
+        setError(undefined);
+        input.current?.focus();
+      }
+      if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        confirmTarget();
+      }
+    }}>
       <div className="fp-browser-header">
-        <button type="button" className="conn-btn conn-btn-cancel" disabled={loading || !canGoUp}
-          title="Go to parent folder (←)" onClick={onGoUp}>Up</button>
-        <div className="fp-browser-path">{currentPath}</div>
+        <span className="fp-connection-badge">{badge(connection)}</span>
+        <button type="button" className="conn-btn conn-btn-cancel" onClick={onChangeConnection}>Change</button>
+      </div>
+      <div className="fp-browser-header">
+        <button type="button" className="conn-btn conn-btn-cancel" disabled={loading || !parent}
+          onClick={() => { if (parent) void openFolder(parent); }}>Up</button>
+        <nav className="fp-browser-path" aria-label="Folder path">
+          {crumbs.map(({ path, label }, index) => (
+            <button type="button" key={path} title={path} aria-current={index === crumbs.length - 1 ? 'location' : undefined}
+              onClick={() => void openFolder(path)}>{label}</button>
+          ))}
+        </nav>
       </div>
 
-      <div className="fp-browser-filter">
-        {filter || <span className="fp-browser-filter-placeholder">Type to search...</span>}
+      <div className="fp-search">
+        <input autoFocus ref={input} className="conn-input fp-browser-filter" aria-label="Search folders or enter a path"
+          placeholder="Search folders or enter a path" value={query} onChange={event => updateQuery(event.target.value)}
+          onKeyDown={event => {
+            if (event.nativeEvent.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
+            const index = selected === undefined ? -1 : entries.indexOf(selected);
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              event.preventDefault();
+              const next = event.key === 'ArrowDown' ? Math.min(entries.length - 1, index + 1) : index - 1;
+              setSelected(entries[next]);
+            }
+            if (event.key !== 'Enter') return;
+            event.preventDefault();
+            if (loading) return;
+            if (directPath) {
+              if (query.startsWith('~') && !home) {
+                setError('Could not resolve the home folder.');
+                return;
+              }
+              const path = query.startsWith('~') ? home + query.slice(1) : query;
+              void openFolder(separator === '\\' ? path.replaceAll('/', '\\') : path);
+            } else if (selected !== undefined) void openFolder(target);
+            else confirmTarget();
+          }} />
+        {query && <button type="button" className="conn-btn conn-btn-cancel" aria-label="Clear search"
+          onClick={() => { updateQuery(''); setError(undefined); input.current?.focus(); }}>×</button>}
       </div>
+      {filter && <div className="fp-match-count" role="status">{entries.length} matches</div>}
+      {error && <div className="fp-browser-error" role="alert">{error}</div>}
+      {loading && <div className="fp-browser-empty" role="status">Loading…</div>}
 
-      {error && <div className="fp-browser-error">{error}</div>}
-
-      <div className="fp-browser-list" ref={listRef}>
-        <div
-          className={`folder-picker-item${selectedIndex === -1 ? ' selected' : ''}`}
-          onClick={() => onSelectIndex(-1)}
-          onDoubleClick={onGoUp}
-        >
-          <span className="folder-picker-item-icon">{'\u2190'}</span>
-          <span className="folder-picker-item-name">..</span>
-        </div>
-
-        {entries.length === 0 ? (
-          <div className="fp-browser-empty">No subdirectories</div>
-        ) : (
-          entries.map((name, i) => (
-            <div
-              key={name}
-              className={`folder-picker-item${i === selectedIndex ? ' selected' : ''}`}
-              onClick={() => onSelectIndex(i)}
-              onDoubleClick={() => onOpenEntry(name)}
-            >
-              <span className="folder-picker-item-icon">{'\uD83D\uDCC1'}</span>
-              <span className="folder-picker-item-name">{name}</span>
+      <div className="fp-browser-list" onClick={event => {
+        if (event.target === event.currentTarget) setSelected(undefined);
+        input.current?.focus();
+      }}>
+        {!loading && !entries.length && <div className="fp-browser-empty" onClick={() => setSelected(undefined)}>{filter ? 'No matching folders' : 'No subdirectories'}</div>}
+        {entries.map(name => {
+          const path = childPath(folder.path, name, separator);
+          const index = filter ? name.toLowerCase().indexOf(filter) : -1;
+          return (
+            <div key={name} ref={name === selected ? selectedRow : undefined}
+              className={`folder-picker-item${name === selected ? ' selected' : ''}`}
+              onClick={() => setSelected(name)} onDoubleClick={() => void openFolder(path)}>
+              <span className="folder-picker-item-icon" aria-hidden="true">📁</span>
+              <span className="folder-picker-item-name">{index < 0 ? name : <>
+                {name.slice(0, index)}<mark>{name.slice(index, index + filter.length)}</mark>{name.slice(index + filter.length)}
+              </>}</span>
+              {existing(path) && <span className="fp-added">Added</span>}
             </div>
-          ))
-        )}
+          );
+        })}
       </div>
 
       <div className="fp-browser-footer">
         <div className="fp-browser-hints">
           <span className="fp-hint"><kbd>↑↓</kbd> highlight</span>
-          <span className="fp-hint"><kbd>→</kbd> / <kbd>Enter</kbd> open</span>
-          <span className="fp-hint"><kbd>←</kbd> up</span>
-          <span className="fp-hint"><kbd>{formatCombo('mod+Enter', isMac)}</kbd> select highlighted folder</span>
-          <span className="fp-hint"><kbd>Esc</kbd> cancel</span>
+          <span className="fp-hint"><kbd>Enter</kbd> open folder</span>
+          <span className="fp-hint"><kbd>{formatCombo('mod+Enter', isMac)}</kbd> confirm</span>
+          <span className="fp-hint"><kbd>Esc</kbd> {query ? 'clear' : 'cancel'}</span>
         </div>
         <div className="conn-actions fp-browser-actions">
-          <button type="button" className="conn-btn conn-btn-cancel" title="Back to connection setup" onClick={onBack}>Back</button>
+          <span className="fp-target-path" title={target}>{displayedTarget && `📁 ${displayedTarget}`}</span>
           <button type="button" className="conn-btn conn-btn-cancel" onClick={onCancel}>Cancel</button>
-          <button type="button" className="conn-btn conn-btn-next" disabled={loading || !currentPath || Boolean(error)}
-            onClick={onSelectCurrent}>Select Current Folder</button>
+          <button type="button" className="conn-btn conn-btn-next" disabled={!canSelect}
+            onClick={confirmTarget}>{registered ? 'Open' : 'Select'}</button>
         </div>
       </div>
     </div>

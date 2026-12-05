@@ -47,7 +47,37 @@ describe('project config loader', () => {
     });
   });
 
-  it('loads a current v2 envelope from Uint8Array', () => {
+  it.each([0, 1, 2, 3, 4])('reads v%i and writes v5 without a legacy SSH password', version => {
+    const { agentViews, ...base } = project();
+    const ssh = { type: 'ssh', host: 'legacy-alias', port: 2222, user: 'ben' };
+    const legacyFields = version === 4 ? { agentViews } : { agentSessionIds: {}, agentPrefs: {} };
+    const startupFields = version < 2 ? { defaultAgentProvider: null, openAgentOnConnect: false } : {};
+    const entry = { ...base, ...legacyFields, ...startupFields, connection: { ...ssh, password: 'legacy-secret' } };
+    const loaded = loadProjectsDocument(JSON.stringify(version === 0 ? [entry] : {
+      schemaVersion: version,
+      projects: [entry],
+    }));
+
+    expect(loaded).toMatchObject({ ok: true, value: [{ ...project(), connection: ssh }] });
+    if (loaded.ok) expect(loaded.sanitizedSource).not.toContain('legacy-secret');
+    if (!loaded.ok) return;
+    const saved = formatProjectsDocument(loaded.value);
+    expect(saved.ok).toBe(true);
+    if (saved.ok) expect(JSON.parse(saved.data)).toEqual({
+      schemaVersion: 5, projects: [{ ...project(), connection: ssh }],
+    });
+  });
+
+  it('round-trips an alias with an optional identity and no user or port', () => {
+    const input: Project = {
+      ...project(), connection: { type: 'ssh', host: 'dev-alias', identityFile: '/keys/dev key' },
+    };
+    const saved = formatProjectsDocument([input]);
+    expect(saved.ok).toBe(true);
+    if (saved.ok) expect(loadProjectsDocument(saved.data)).toEqual({ ok: true, value: [input] });
+  });
+
+  it('loads a current envelope from Uint8Array', () => {
     const input = project();
     const data = new TextEncoder().encode(JSON.stringify({
       schemaVersion: PROJECTS_SCHEMA_VERSION,
@@ -62,7 +92,7 @@ describe('project config loader', () => {
     ['wrong root shape', '{}', 'schema'],
     ['unsupported future version', JSON.stringify({ schemaVersion: PROJECTS_SCHEMA_VERSION + 1, projects: [] }), 'schema'],
     ['invalid connection', JSON.stringify([{
-      id: 'bad', name: 'Bad', cwd: '/bad', connection: { type: 'ssh', host: 'x' }, maxTabs: 5,
+      id: 'bad', name: 'Bad', cwd: '/bad', connection: { type: 'ssh', host: 'x', port: 65536 }, maxTabs: 5,
     }]), 'schema'],
     ['duplicate id', JSON.stringify([
       { id: 'same', name: 'A', cwd: '/a', connection: { type: 'local' }, maxTabs: 5 },
@@ -77,7 +107,15 @@ describe('project config loader', () => {
 });
 
 describe('project config formatter', () => {
-  it('writes an empty canonical collection as a v2 envelope', () => {
+  it('does not serialize an SSH password even if a caller supplies one', () => {
+    const connection = { type: 'ssh' as const, host: 'alias', user: 'ben', port: 22, password: 'fixture-secret' };
+    const result = formatProjectsDocument([{ ...project(), connection }]);
+
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.data).not.toContain('fixture-secret');
+  });
+
+  it('writes an empty canonical collection as a current envelope', () => {
     const result = formatProjectsDocument([]);
 
     expect(result.ok).toBe(true);
@@ -217,7 +255,7 @@ describe('Codex native prefs migration', () => {
       expect(loaded.value[0].agentViews['codex-session'].prefs).not.toHaveProperty('nativeMode');
       const formatted = formatProjectsDocument(loaded.value);
       if (!formatted.ok) throw new Error('format failed');
-      expect(JSON.parse(formatted.data).schemaVersion).toBe(4);
+      expect(JSON.parse(formatted.data).schemaVersion).toBe(5);
       expect(loadProjectsDocument(formatted.data)).toEqual(loaded);
     }
   });

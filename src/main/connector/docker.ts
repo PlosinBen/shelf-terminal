@@ -78,7 +78,7 @@ export class DockerConnector implements Connector {
 
   listDir(dirPath: string): Promise<FolderListResult> {
     return new Promise((resolve) => {
-      const cmd = `ls -1 -p ${shellEscape(dirPath)} 2>/dev/null | grep '/$' | sed 's|/$||'`;
+      const cmd = `cd ${shellEscape(dirPath)} && ls -1 -p | sed -n 's|/$||p'`;
       execFile('docker', ['exec', this.container, 'sh', '-c', cmd], { timeout: 10000 }, (err, stdout, stderr) => {
         if (err) {
           resolve({ path: dirPath, entries: [], error: stderr || err.message });

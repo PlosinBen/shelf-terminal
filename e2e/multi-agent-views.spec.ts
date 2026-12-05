@@ -19,7 +19,6 @@ test.afterEach(async ({ shelfApp: { userDataDir } }, info) => {
 });
 async function setup(page: Page) {
   await page.locator('.sidebar-btn', { hasText: '+' }).click();
-  await page.locator('.conn-btn-next').click();
   await expect(page.locator('.fp-browser-path')).toContainText('/');
   await page.keyboard.press(`${modifier}+Enter`);
   await expect(page.locator('.folder-picker-overlay')).not.toBeVisible();

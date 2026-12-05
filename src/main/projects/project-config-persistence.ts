@@ -54,6 +54,7 @@ export function createProjectConfigPersistence(
 ): ProjectConfigPersistence {
   const now = options.now ?? (() => new Date());
   let persistedProjectCount: number | null = null;
+  let sanitizedBackup: string | undefined;
 
   return {
     load() {
@@ -71,6 +72,7 @@ export function createProjectConfigPersistence(
       }
       if (read.state === 'missing') {
         persistedProjectCount = 0;
+        sanitizedBackup = undefined;
         return { ok: true, value: [] };
       }
 
@@ -88,7 +90,8 @@ export function createProjectConfigPersistence(
         };
       }
       persistedProjectCount = loaded.value.length;
-      return loaded;
+      sanitizedBackup = loaded.sanitizedSource;
+      return { ok: true, value: loaded.value };
     },
 
     async save(projects) {
@@ -108,7 +111,9 @@ export function createProjectConfigPersistence(
 
       if (projects.length === 0 && persistedProjectCount !== null && persistedProjectCount > 0) {
         const backupPath = `${filePath}.backup.${backupTimestamp(now())}`;
-        const backedUp = await fileIo.backup(filePath, backupPath);
+        const backedUp = sanitizedBackup === undefined
+          ? await fileIo.backup(filePath, backupPath)
+          : await fileIo.writeAtomic(backupPath, sanitizedBackup);
         if (!backedUp.ok) {
           log.error(
             'projects-persistence',
@@ -130,6 +135,7 @@ export function createProjectConfigPersistence(
         };
       }
       persistedProjectCount = projects.length;
+      sanitizedBackup = undefined;
       return { ok: true };
     },
   };

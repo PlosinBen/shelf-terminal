@@ -24,14 +24,6 @@ const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 async function setupProject(page: Page) {
   await page.locator('.sidebar-btn', { hasText: '+' }).click();
   await expect(page.locator('.folder-picker-overlay')).toBeVisible({ timeout: 5_000 });
-  await page.locator('.conn-btn-next').click();
-  await expect(page.locator('.fp-header')).toContainText('Open Project', { timeout: 5_000 });
-  // setStep('browse') is synchronous but FolderPicker.tsx then kicks off an
-  // async requestFolder → listDir. On slower hosts (Linux Electron, CI)
-  // Cmd+Enter can fire before listDir lands → currentPath is still '' →
-  // handleSelect falls back to the literal "project" name and an empty cwd →
-  // agent-server later rejects sends with "Missing prompt or cwd". Wait for
-  // the resolved path to populate before confirming.
   await expect(page.locator('.fp-browser-path')).toContainText('/', { timeout: 5_000 });
   await page.keyboard.press(`${modifier}+Enter`);
   await expect(page.locator('.folder-picker-overlay')).not.toBeVisible({ timeout: 3_000 });

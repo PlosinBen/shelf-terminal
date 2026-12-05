@@ -1,4 +1,4 @@
-import { test, expect, selectTheme } from './helpers';
+import { test, expect, selectTheme, stubLocalFonts } from './helpers';
 import { IPC } from '../src/shared/ipc-channels';
 import type { Connection } from '../src/shared/types';
 
@@ -11,12 +11,15 @@ test.beforeEach(async ({ shelfApp: { app, page } }) => {
       ipcMain.handle(channel, handler);
     };
     replace(ipc.CONNECTOR_AVAILABLE_TYPES, () => ['local', 'ssh', 'docker', 'wsl']);
-    replace(ipc.CONNECTOR_CHECK, () => false);
-    replace(ipc.CONNECTOR_ESTABLISH, (_event, { password }) => {
-      if (password !== 'fixture-password') throw new Error('Fixture authentication failure');
+    replace(ipc.SSH_SERVERS, () => [
+      { host: 'online-alias', identityFile: '/path/to/key' }, { host: 'offline-alias' },
+    ]);
+    replace(ipc.CONNECTOR_CHECK, (_event, conn) => conn.host === 'online-alias');
+    replace(ipc.CONNECTOR_ESTABLISH, (_event, { connection, password }) => {
+      if (connection.host !== 'online-alias' && password !== 'fixture-password') throw new Error('Fixture authentication failure');
     });
     replace(ipc.CONNECTOR_HOME_PATH, (_event, conn: Connection) => {
-      if (conn.type === 'ssh') return `/ssh/${conn.user}@${conn.host}:${conn.port}`;
+      if (conn.type === 'ssh') return `/ssh/${conn.host}`;
       if (conn.type === 'wsl') return `/wsl/${conn.distro}`;
       if (conn.type === 'docker') return `/docker/${conn.container}`;
       return '/local';
@@ -26,42 +29,89 @@ test.beforeEach(async ({ shelfApp: { app, page } }) => {
   await page.locator('.sidebar-btn', { hasText: '+' }).click();
 });
 
-test('SSH names missing fields for mouse and Enter, then allows authentication retry', async ({ shelfApp: { page } }) => {
-  const picker = page.locator('.folder-picker-overlay');
-  await page.keyboard.press('Escape');
-  await expect(picker).toBeHidden();
+test('Local browsing lists the configured starting folder once', async ({ shelfApp: { app, page } }) => {
+  const picker = page.getByRole('dialog');
+  await picker.getByRole('button', { name: 'Cancel' }).click();
+  const requests = await app.evaluateHandle(({ ipcMain }, channel) => {
+    const paths: string[] = [];
+    ipcMain.removeHandler(channel);
+    ipcMain.handle(channel, (_event, { path }) => {
+      paths.push(path);
+      return { path, entries: ['child'] };
+    });
+    return paths;
+  }, IPC.CONNECTOR_LIST_DIR);
+  await stubLocalFonts(page);
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const settings = page.locator('.settings-panel');
+  await settings.getByLabel('Default Local Path').fill('/starting/project');
+  await settings.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(settings).toBeHidden();
+  await requests.evaluate(paths => { paths.length = 0; });
+  await page.getByRole('button', { name: 'New project', exact: true }).click();
+  await expect(picker.locator('[aria-current="location"]')).toHaveAttribute('title', '/starting/project');
+  expect(await requests.jsonValue()).toEqual(['/starting/project']);
+});
+
+test('SSH preflight keeps failures inline, clears the password and invalidates test details on edit', async ({ shelfApp: { page } }) => {
+  const picker = page.getByRole('dialog');
+  await expect(picker.getByRole('textbox')).toBeFocused();
+  await picker.getByRole('button', { name: 'Cancel' }).click();
   await selectTheme(page, 'saffron');
   await page.getByRole('button', { name: 'New project', exact: true }).click();
-  const next = picker.getByRole('button', { name: 'Next' });
-  const host = picker.getByPlaceholder('example.com');
-  const user = picker.getByPlaceholder('root');
-  const password = picker.getByPlaceholder('optional');
-  const error = picker.getByRole('alert');
-
   await picker.getByRole('button', { name: 'SSH', exact: true }).click();
-  await next.click();
-  await expect(error).toHaveText('Enter Host and User.');
-  await expect.soft(error).toHaveCSS('color', 'rgb(129, 41, 28)');
-  await expect(host).toBeFocused();
-  await host.fill(' fixture-host ');
-  await user.fill('   ');
-  await host.press('Enter');
-  await expect(error).toHaveText('Enter User.');
-  await expect(user).toBeFocused();
-  await user.fill('fixture');
-  await picker.getByPlaceholder('22').fill('');
-  await user.press('Enter');
-  await expect(picker.locator('.fp-browser-path')).toHaveText('/ssh/fixture@fixture-host:22');
+  const host = picker.getByLabel('Host', { exact: true });
+  const port = picker.getByLabel('Port (optional)');
+  const password = picker.getByLabel('Password (optional)');
+  const testConnection = picker.getByRole('button', { name: 'Test Connection' });
 
-  await picker.getByRole('button', { name: 'Back' }).click();
-  await expect(host).toHaveValue(' fixture-host ');
+  await testConnection.click();
+  await expect(picker.getByRole('alert')).toContainText('Enter a hostname');
+  await expect(picker.getByRole('alert')).toHaveCSS('color', 'rgb(129, 41, 28)');
+  await expect(host).toBeFocused();
+  await host.fill('fixture-host');
+  await port.fill('65536');
+  await testConnection.click();
+  await expect(picker.getByRole('alert')).toContainText('1 to 65535');
+  await port.fill('');
   await password.fill('wrong');
-  await next.click();
-  await expect(error).toHaveText('SSH authentication failed');
-  await expect(user).toHaveValue('fixture');
+  await testConnection.click();
+  await expect(picker.getByRole('alert')).toContainText('Fixture authentication failure');
+  await expect(picker.getByRole('textbox', { name: 'Search folders or enter a path' })).toHaveCount(0);
+
   await password.fill('fixture-password');
-  await password.press('Enter');
-  await expect(picker.locator('.fp-browser-path')).toHaveText('/ssh/fixture@fixture-host:22');
+  await expect(picker.getByRole('button', { name: '✕ Failed' })).toHaveCount(0);
+  const before = await picker.boundingBox();
+  await testConnection.click();
+  await expect(picker.getByText('Succeeded')).toBeVisible();
+  expect((await picker.boundingBox())?.height).toBe(before?.height);
+  await expect(password).toHaveValue('');
+  await picker.getByRole('button', { name: 'Close', exact: true }).click();
+  await picker.getByRole('button', { name: '✓ Connected' }).click();
+  await expect(picker.getByText('Succeeded')).toBeVisible();
+  await picker.getByLabel('Identity file (optional)').fill('/new/key');
+  await expect(picker.getByText('Succeeded')).toHaveCount(0);
+  await expect(picker.getByRole('button', { name: 'Connect & Browse' })).toBeVisible();
+});
+
+test('SSH recent chips focus password or Browse according to the target status', async ({ shelfApp: { page } }) => {
+  const picker = page.getByRole('dialog');
+  await picker.getByRole('button', { name: 'SSH', exact: true }).click();
+  const online = picker.getByRole('button', { name: /^online-alias/ });
+  await expect(online).toHaveAttribute('title', / · Connected$/);
+  const password = picker.getByLabel('Password (optional)');
+  await password.fill('discard-me');
+  await picker.getByRole('button', { name: 'offline-alias' }).click();
+  await expect(password).toBeFocused();
+  await expect(password).toHaveValue('');
+  await online.click();
+  const browse = picker.getByRole('button', { name: 'Browse Folders →' });
+  await expect(browse).toBeFocused();
+  await expect(picker.getByLabel('Identity file (optional)')).toHaveValue('/path/to/key');
+  await expect(picker.getByLabel('Port (optional)')).toHaveValue('');
+  await expect(picker.getByLabel('User (optional)')).toHaveValue('');
+  await page.keyboard.press('Enter');
+  await expect(picker.locator('[aria-current="location"]')).toHaveAttribute('title', '/ssh/online-alias');
 });
 
 test('Docker requires a container and can continue after refreshing', async ({ shelfApp: { app, page } }) => {
@@ -75,20 +125,19 @@ test('Docker requires a container and can continue after refreshing', async ({ s
     return fixture;
   }, IPC.DOCKER_LIST_CONTAINERS);
   const picker = page.locator('.folder-picker-overlay');
-  const next = picker.getByRole('button', { name: 'Next' });
+  const next = picker.getByRole('button', { name: 'Browse Folders →' });
   await picker.getByRole('button', { name: 'Docker', exact: true }).click();
   await expect.poll(async () => (await docker.jsonValue()).calls).toBe(1);
   await expect(picker.getByText('No running containers found.')).toBeVisible();
-  await next.press('Enter');
-  await expect(picker.getByRole('alert')).toHaveText('Select a Container.');
+  await expect(next).toBeDisabled();
   await docker.evaluate(fixture => { fixture.containers = ['fixture-container']; });
   await picker.getByTitle('Refresh container list').click();
   await expect(picker.getByRole('combobox')).toHaveValue('fixture-container');
   await next.click();
-  await expect(picker.locator('.fp-browser-path')).toHaveText('/docker/fixture-container');
+  await expect(picker.locator('[aria-current="location"]')).toHaveAttribute('title', '/docker/fixture-container');
 });
 
-test('WSL distinguishes loading, empty, failure and available distros and preserves the selected distro on Back', async ({ shelfApp: { app, page } }) => {
+test('WSL distinguishes loading, empty, failure and available distros and preserves the selected distro on Change', async ({ shelfApp: { app, page } }) => {
   const requests = await app.evaluateHandle(({ ipcMain }, channel) => {
     const pending: Array<{ resolve: (list: string[]) => void; reject: (error: Error) => void }> = [];
     ipcMain.removeHandler(channel);
@@ -98,7 +147,7 @@ test('WSL distinguishes loading, empty, failure and available distros and preser
   const picker = page.locator('.folder-picker-overlay');
   const wsl = picker.getByRole('button', { name: 'WSL', exact: true });
   const local = picker.getByRole('button', { name: 'Local', exact: true });
-  const next = picker.getByRole('button', { name: 'Next' });
+  const next = picker.getByRole('button', { name: 'Browse Folders →' });
   const distro = picker.getByRole('combobox');
   const waitForRequest = async (count: number) => {
     await expect.poll(() => requests.evaluate(pending => pending.length)).toBe(count);
@@ -107,12 +156,10 @@ test('WSL distinguishes loading, empty, failure and available distros and preser
   await wsl.click();
   await waitForRequest(1);
   await expect(picker.getByText('Loading distros...')).toBeVisible();
-  await next.click();
-  await expect(picker.getByRole('alert')).toHaveText('Select a Distro.');
+  await expect(next).toBeDisabled();
   await requests.evaluate(pending => pending[0].resolve([]));
   await expect(picker.getByText('No WSL distros found.')).toBeVisible();
-  await next.press('Enter');
-  await expect(picker.getByRole('alert')).toHaveText('Select a Distro.');
+  await expect(next).toBeDisabled();
 
   await local.click();
   await expect(picker.getByRole('alert')).toHaveCount(0);
@@ -133,13 +180,13 @@ test('WSL distinguishes loading, empty, failure and available distros and preser
   await distro.selectOption('Fedora');
   await requests.evaluate(pending => pending[2].resolve(['Stale']));
   await next.press('Enter');
-  await expect(picker.locator('.fp-browser-path')).toHaveText('/wsl/Fedora');
-  await picker.getByRole('button', { name: 'Back' }).click();
+  await expect(picker.locator('[aria-current="location"]')).toHaveAttribute('title', '/wsl/Fedora');
+  await picker.getByRole('button', { name: 'Change' }).click();
   await waitForRequest(5);
   await requests.evaluate(pending => pending[4].resolve(['Debian', 'Fedora']));
   await expect(distro).toHaveValue('Fedora');
   await next.click();
-  await expect(picker.locator('.fp-browser-path')).toHaveText('/wsl/Fedora');
+  await expect(picker.locator('[aria-current="location"]')).toHaveAttribute('title', '/wsl/Fedora');
 });
 
 test('WSL empty discovery stays on the connection step', async ({ shelfApp: { app, page } }) => {
@@ -150,8 +197,8 @@ test('WSL empty discovery stays on the connection step', async ({ shelfApp: { ap
   const picker = page.locator('.folder-picker-overlay');
   await picker.getByRole('button', { name: 'WSL', exact: true }).click();
   await expect(picker.getByText('No WSL distros found.')).toBeVisible();
-  await picker.getByRole('button', { name: 'Next' }).click();
-  await expect(picker.locator('.fp-header')).toHaveText('New Project — Connection');
+  await expect(picker.getByRole('button', { name: 'Browse Folders →' })).toBeDisabled();
+  await expect(picker.locator('.fp-header')).toHaveText('New Project');
 });
 
 test('WSL process failure reaches the picker and a successful empty query remains empty', async ({ shelfApp: { app, page } }) => {

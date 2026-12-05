@@ -79,7 +79,7 @@ describe('project config persistence', () => {
     expect(await persistence.save([])).toEqual({ ok: true });
     expect(writeAtomic).toHaveBeenCalledOnce();
     expect(JSON.parse(writeAtomic.mock.calls[0][1] as string)).toEqual({
-      schemaVersion: 4,
+      schemaVersion: 5,
       projects: [],
     });
   });
@@ -155,5 +155,30 @@ describe('project config persistence', () => {
       'projects-persistence',
       expect.stringContaining('copy failed'),
     );
+  });
+
+  it('backs up the last legacy SSH project without copying its password', async () => {
+    const connection = { type: 'ssh', host: 'legacy', user: 'shelf', port: 22, password: 'fixture-secret' };
+    const backup = vi.fn<ProjectConfigFileIo['backup']>(async () => ({ ok: true }));
+    const writeAtomic = vi.fn<ProjectConfigFileIo['writeAtomic']>(async () => ({ ok: true }));
+    const persistence = createProjectConfigPersistence('/config/projects.json', io({
+      read: () => ({
+        ok: true,
+        state: 'present',
+        data: new TextEncoder().encode(JSON.stringify([{ ...project(), connection }])),
+      }),
+      backup,
+      writeAtomic,
+    }), { now: () => new Date(2026, 7, 8, 12, 34, 56) });
+
+    expect(persistence.load().ok).toBe(true);
+    expect(writeAtomic).not.toHaveBeenCalled();
+    await expect(persistence.save([])).resolves.toEqual({ ok: true });
+    expect(backup).not.toHaveBeenCalled();
+    expect(writeAtomic.mock.calls[0]).toEqual([
+      '/config/projects.json.backup.20260808-123456',
+      expect.stringContaining('"host": "legacy"'),
+    ]);
+    expect(writeAtomic.mock.calls[0][1]).not.toContain('fixture-secret');
   });
 });

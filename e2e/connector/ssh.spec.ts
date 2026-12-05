@@ -1,12 +1,30 @@
+import type { Page } from '@playwright/test';
+import { SSH_TEST } from './ssh-config';
 import { test, expect } from './ssh-helpers';
-import { connectToProject, selectedProjectPage, readActiveTerminalText } from '../helpers';
+import { projectPage, readActiveTerminalText } from '../helpers';
 
 test.setTimeout(60_000);
 
-test('SSH password auth establishes ControlMaster and runs commands', async ({ shelfApp: { page } }) => {
-  // Connect to the pre-seeded SSH project
-  const runtime = await connectToProject(page);
+async function connectSeededSshProject(page: Page) {
+  const runtime = page.context().pages().find(candidate => candidate !== page
+    && new URL(candidate.url()).searchParams.get('projectWindow') === 'ssh-test');
+  if (runtime) return runtime;
 
+  await page.locator('.sidebar-item', { hasText: 'SSH Test' }).click({ button: 'right' });
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect(page.getByText('Enter SSH password to connect')).toBeVisible();
+  await page.getByLabel('SSH password').fill(SSH_TEST.password);
+  await page.locator('.ssh-project-connect-error').getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect.poll(async () => {
+    const error = await page.locator('.ssh-project-connect-error [role="alert"]').allTextContents();
+    if (error.length) return error.join(' ');
+    return page.context().pages().some(candidate => candidate !== page) ? 'connected' : 'waiting for project';
+  }).toBe('connected');
+  return projectPage(page, 'ssh-test');
+}
+
+test('SSH password auth establishes ControlMaster and runs commands', async ({ shelfApp: { page } }) => {
+  const runtime = await connectSeededSshProject(page);
   await expect(runtime.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 15_000 });
   await page.waitForTimeout(3000);
 
@@ -29,8 +47,7 @@ test('SSH password auth establishes ControlMaster and runs commands', async ({ s
 });
 
 test('SSH ControlMaster multiplexes second session without re-auth', async ({ shelfApp: { page } }) => {
-  const runtime = await selectedProjectPage(page);
-  // First tab should already be connected from previous test
+  const runtime = await connectSeededSshProject(page);
   await expect(runtime.locator('.tab-bar .tab')).toHaveCount(1, { timeout: 5_000 });
 
   // Open second tab — should not prompt for password (ControlMaster reuse)
@@ -52,6 +69,7 @@ test('SSH ControlMaster multiplexes second session without re-auth', async ({ sh
 });
 
 test('uploadFile streams a file to the remote host via SSH ControlMaster', async ({ shelfApp: { page } }) => {
+  await connectSeededSshProject(page);
   const result = await page.evaluate(async () => {
     // Minimal valid 1x1 PNG
     const png = new Uint8Array([
@@ -80,6 +98,7 @@ test('uploadFile streams a file to the remote host via SSH ControlMaster', async
 });
 
 test('clearUploads wipes the SSH upload dir and is idempotent', async ({ shelfApp: { page } }) => {
+  await connectSeededSshProject(page);
   const ssh = { type: 'ssh' as const, host: '127.0.0.1', port: 2222, user: 'testuser' };
 
   // Push two distinct files so we have more than one entry to clean.

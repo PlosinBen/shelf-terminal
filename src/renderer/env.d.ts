@@ -90,8 +90,8 @@ interface ShelfApi {
     listDistros: () => Promise<string[]>;
   };
   ssh: {
-    removeHostKey: (host: string, port: number) => Promise<void>;
-    servers: () => Promise<Array<{ host: string; port: number; user: string }>>;
+    removeHostKey: (target: import('@shared/types').SSHTarget) => Promise<void>;
+    servers: () => Promise<import('@shared/types').SSHTarget[]>;
   };
   git: {
     branchList: (connection: import('../shared/types').Connection, cwd: string) => Promise<import('../shared/types').GitBranchInfo[]>;

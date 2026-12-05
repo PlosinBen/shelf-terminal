@@ -39,6 +39,15 @@ describe('buildThemeVars', () => {
     }
   });
 
+  it.each(themes)('$label keeps folder picker text, focus and SSH status readable', theme => {
+    const vars = buildThemeVars(theme);
+    expect(contrast(vars['--accent'], vars['--bg'])).toBeGreaterThanOrEqual(3);
+    expect(contrast(vars['--agent-success'], vars['--surface'])).toBeGreaterThanOrEqual(3);
+    expect(contrast(vars['--agent-error'], vars['--bg-secondary'])).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(vars['--text'], vars['--surface'])).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(vars['--text'], vars['--bg-secondary'])).toBeGreaterThanOrEqual(4.5);
+  });
+
   it.each(themes.filter(theme => theme.semantic))('$label keeps custom agent labels readable on panels and cards', theme => {
     const vars = buildThemeVars(theme);
     const labelTokens = {

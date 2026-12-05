@@ -62,7 +62,7 @@ title: shelf-terminal — Intent → File Index
 | Project delete cleanup | `projects/project-cleanup.ts` | Config commit 後的 session teardown、target history 與 per-project storage cleanup 聚合 |
 | 專案 env 解析 | `project-env.ts` | Canonical Project.envPlain 的驗證與共用注入出口 |
 | Settings 持久化 | `settings-store.ts` | 讀寫 `settings.json`，merge defaults |
-| SSH ControlMaster 管理 | `ssh-control.ts` | socket 路徑產生、app quit 時清理 |
+| SSH ControlMaster 管理 | `ssh-control.ts` | 產生 socket 路徑、確認活躍 master、管理 Shelf known_hosts、app quit 時清理 |
 | SSH 伺服器列表 | `ssh-server-store.ts` | 儲存已知 SSH server 列表 |
 | 檔案上傳 + 清理（paste / drag-drop） | `file-transfer.ts` | 上傳到 `<cwd>/.tmp/shelf/` + session 清理 + 檔名 prefix 解析 |
 | 自動更新 wiring | `updater.ts` | electron-updater event 接線、download/install 兩段確認 |
@@ -98,7 +98,8 @@ title: shelf-terminal — Intent → File Index
 | Target facts resolver | `target-facts.ts` | lazy generation-scoped POSIX/PowerShell probe、nonce frame validation與失敗快取 |
 | 介面定義 | `types.ts` | Connector、terminal Shell、pipe process request 與 command result 契約 |
 | 部署 / pipe process 共用工具 | `process.ts` | 嚴格 home 驗證、原生傳檔執行、process env / quoting 與 WSL 路徑轉換 |
-| SSH 共用連線選項 | `ssh/options.ts` | terminal、exec、傳檔與 pipe process 的 ControlMaster / host-key 選項 |
+| SSH 認證 | `ssh/connect.ts` | 執行非互動預檢或一次性密碼嘗試，依 OpenSSH 退出狀態判定結果 |
+| SSH 共用連線選項 | `ssh/options.ts` | terminal、exec、傳檔與 pipe process 共用 SSH 連線選項，target tuple 定義在 `src/shared/ssh-target.ts` |
 | SSH 密碼認證失敗 | `ssh/connect-failure.ts` | Unix / Windows 共用的 OpenSSH 診斷分類與 host-key fingerprint 擷取 |
 | 型別宣告傳輸 | `transport.ts` | `transportPut`（單檔，source = localPath/buffer）+ `transportPutDir`（多檔樹，解析 home 一次）→ `shelfPlacement` → worker `homePath()` → `connector.putFile`（見 `architecture/transport`） |
 | PTY wrapper | `wrap-pty.ts` | 將 node-pty 包成 `Shell` 介面 |
@@ -291,8 +292,9 @@ title: shelf-terminal — Intent → File Index
 | Agent provider icons | `components/AgentProviderIcon.tsx` + `assets/agent-providers/README.md` | Provider 本地 SVG 映射、fallback、素材來源及授權紀錄 |
 | 快速指令選擇器 | `components/CommandPicker.tsx` + `quick-command-target.ts` | ⌘P overlay，過濾 + Terminal-only target resolution/refusal + 執行 per-project 快速指令 |
 | 開發工具面板 | `components/DevToolsPanel.tsx` | ⌘D 右側 panel，Base64/JSON/URL/UUID/Timestamp/Hash 工具 |
-| 資料夾選擇器 | `components/FolderPicker.tsx` | 空工作區的 Open a project folder、側欄 New project 與開啟專案快捷鍵共用此入口。兩步驟選資料夾，依 effective target 分流為 reopen-existing 或 add intent |
-| 資料夾瀏覽器 | `components/FolderBrowser.tsx` | 純展示元件，顯示目錄清單和 keyboard hints |
+| 資料夾選擇器 | `components/FolderPicker.tsx` | 空工作區的 Open a project folder、側欄 New project 與開啟專案快捷鍵共用此入口。預設 Local 瀏覽，管理環境切換和對話框生命週期 |
+| 資料夾瀏覽器 | `components/FolderBrowser.tsx` | 管理目錄請求、搜尋、breadcrumb 及選取，依 effective target 分流為 reopen-existing 或 add intent |
+| SSH 設定與預檢 | `components/folder-picker/SshConnectionForm.tsx` + `ssh-project-connect.ts` | 行內連線結果、recent server 焦點、既有專案共用認證與 host-key 確認 |
 | 頁內搜尋 | `components/SearchBar.tsx` | terminal tab 走 xterm SearchAddon；agent/web tab 走 main findInPage（`shelfApi.find`）+ 命中計數 |
 | Settings 面板 | `components/SettingsPanel.tsx` | 左側 tab 分頁（General / Worktree / Terminal / Agent / Model Catalog / PM Agent / Web / Shortcuts）；Backup 是獨立右側 operation panel，不在 Settings |
 | Settings 表單驗證 | `components/settings/validation.ts`、`components/settings/SettingsNumberField.tsx` | 跨分頁欄位驗證與數值輸入 |

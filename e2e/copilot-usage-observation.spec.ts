@@ -6,7 +6,6 @@ test.use({ copilotUsage: true });
 
 test('Copilot displays validated context usage and keeps normal replies', async ({ shelfApp: { page: shell, userDataDir } }) => {
   await shell.locator('.sidebar-btn', { hasText: '+' }).click();
-  await shell.locator('.conn-btn-next').click();
   await expect(shell.locator('.fp-browser-path')).toContainText('/');
   await shell.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+Enter`);
 

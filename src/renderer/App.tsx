@@ -939,18 +939,19 @@ export function App() {
 
       // Establish SSH ControlMaster before spawning tabs
       const conn = proj.connection;
-      const password = !sshPrepared && conn.type === 'ssh' ? retryPassword || conn.password : undefined;
-      if (conn.type === 'ssh' && password) {
+      if (conn.type === 'ssh' && !sshPrepared) {
         if (pendingSshConnections.has(projectId)) return;
         pendingSshConnections.add(projectId);
         updateSshProjectFailure(projectId);
         try {
-          const result = await establishProjectSsh(conn, password);
+          const result = await establishProjectSsh(conn, retryPassword);
           if (result.status === 'failed') {
             debugLog('ssh-project', `projectId=${projectId} ${result.message}`);
             if (getProjectById(projectId)) {
+              const needsPassword = retryPassword === undefined && result.message === SSH_CONNECT_FAILURE.AUTHENTICATION;
               updateSshProjectFailure(projectId, {
-                message: result.message,
+                message: needsPassword ? 'Enter SSH password to connect' : result.message,
+                prompt: needsPassword,
                 retryPassword: result.message === SSH_CONNECT_FAILURE.AUTHENTICATION || retryPassword !== undefined,
               });
             }

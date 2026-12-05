@@ -69,7 +69,7 @@ An empty connected-only list offers Show all projects when there are projects to
 
 ## projects#6 — Project documents load through a versioned canonical boundary  ·  [Decision]
 
-**Decision:** Only the main project config persistence boundary sees raw `projects.json`. It distinguishes opaque file access from format conversion, loads legacy v0 arrays and v1/v2/v3 envelopes into canonical v4 `Project[]`, and formats new writes as v4. Load never performs migration writes. Provider-keyed Agent metadata becomes session-keyed View records without changing existing history keys or dropping records not referenced by startup tabs.
+**Decision:** Only the main project config persistence boundary sees raw `projects.json`. It distinguishes opaque file access from format conversion, loads legacy v0 arrays and v1–v4 envelopes into canonical v5 `Project[]`, and formats new writes as v5. Load never performs migration writes. Provider-keyed Agent metadata becomes session-keyed View records without changing existing history keys or dropping records not referenced by startup tabs.
 
 **Reason:** Central conversion prevents parsing, defaults, provider compatibility, and schema guesses from spreading across bootstrap and consumers. Version dispatch makes unsupported future formats deterministic. Delaying write-back until a real project mutation avoids changing user files merely by opening the app.
 
@@ -79,7 +79,7 @@ An empty connected-only list offers Show all projects when there are projects to
 
 - Missing file is canonical empty; an existing empty file is malformed input.
 - Unknown provider ids are compatibility data and must round-trip even when the live registry cannot execute them.
-- A nonempty persisted collection becoming empty is legal, but the original opaque file is backed up before atomic replacement.
+- A nonempty persisted collection becoming empty is legal, but the source document is backed up before atomic replacement. The codec supplies a sanitized copy when the source carries an SSH password.
 - v0/v1 startup fields are decoder-only input. Conversion materializes a non-empty ordered tab list, interprets a non-null legacy provider as an Agent startup row regardless of the old boolean, and removes both legacy fields from the canonical object.
 
 ## projects#7 — Durable mutation, refresh, and cleanup have separate recovery semantics  ·  [Decision]
@@ -99,7 +99,7 @@ An empty connected-only list offers Show all projects when there are projects to
 
 ## projects#8 — Target uniqueness applies only to new project creation  ·  [Decision]
 
-**Decision:** A new project cannot reuse an existing effective target, defined as connection identity plus a lexically normalized `cwd`. Local identity is local-machine scope; SSH identity is user, host, and port; WSL identity is distribution; Docker identity is container. SSH password and idle-shutdown policy do not affect identity. Path normalization removes trailing `/` or `\` separators while preserving roots.
+**Decision:** A new project cannot reuse an existing effective target, defined as connection identity plus a lexically normalized `cwd`. Local identity is local-machine scope; SSH identity is user, host, and port; WSL identity is distribution; Docker identity is container. SSH identity files and idle-shutdown policy do not affect project identity. Path normalization removes trailing `/` or `\` separators while preserving roots.
 
 Folder Picker treats a matching selection as reopening the first matching project in current reconciled order. It activates that project and connects it only when the project has no runtime tabs. The main repository independently rejects matching targets at `add` before persistence.
 
@@ -256,3 +256,11 @@ Ready Agent Views contribute Running or Idle according to their execution flag. 
 Slow, Unstable and Lost pair a trailing plug with a matching gradient that fades toward the left. Lost hides the rail and count until the project's connection health recovers.
 
 Each row's activity component subscribes only to its own Agent tab IDs. The snapshot contains only readiness and execution state, so streamed output can change in the Agent store without rendering the sidebar or the activity component.
+
+## projects#18 — New Project shares one folder target across mouse and keyboard · [Decision]
+
+New Project opens in Local browsing. The connection selector stays visible while Local, SSH, Docker, and WSL switch between directory browsing and the necessary setup. For a valid configured Local starting path, its first directory result supplies the initial view.
+
+Entering a folder sets the current folder as the selection target. Clicking or filtering to a child changes the target. The footer displays that path and offers one confirmation button. It reads Open when the target is already registered and Select otherwise. Platform-modified Enter confirms the same target. Ordinary Enter opens a highlighted child, navigates an entered path, or confirms the current folder. An empty match set awaits a query edit or clear.
+
+SSH setup passes a password only to the establish call and clears it after success and when leaving or replacing the target. Recent server history stores the target settings used in a successful password or key/alias attempt. Authentication and transport validation occur in the form before browsing. The connection-test result belongs to the current form entries. A connected recent server moves focus to Browse Folders, and a disconnected one moves focus to Password.

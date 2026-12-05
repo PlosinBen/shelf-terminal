@@ -97,9 +97,9 @@ Worktree reconciliation 的 Agent shell commands 案例核對 child cwd、stdout
 
 PM 與 Skills 的對比案例使用 Catppuccin Latte、Saffron 和 Catppuccin Mocha。[PM Away 案例](../e2e/pm-agent.spec.ts)核對 Away 控制項、頁尾和遮罩標籤。[PM SDK 案例](../e2e/pm-sdk-stream.spec.ts)透過本機 HTTP fixture 驗證工具完成標記及錯誤。[Skills 案例](../e2e/skills.spec.ts)核對停用控制項、驗證錯誤、檔案列與編輯器按鈕。Playwright 附件記錄前景色、疊合後的背景色與對比比值，門檻為 4.5:1。
 
-`npm run test:e2e -- e2e/project-creation.spec.ts` 在 Electron 以暫存目錄驗證 Folder Browser。滑鼠流程涵蓋雙擊進入子資料夾、Up 前往父資料夾、Back 回到連線步驟、選取目前目錄及取消。鍵盤流程涵蓋搜尋跳選、方向鍵、Enter、平台對應的確認提示、Esc 與 Tab 焦點循環。測試以儲存的專案路徑區分滑鼠選取目前目錄與快捷鍵選取反白項目。
+`npm run test:e2e -- e2e/project-creation.spec.ts` 在 Electron 以暫存目錄核對預設進入 Local、真實搜尋、無匹配時保留對話框、Up 後焦點、路徑導覽、breadcrumb、Tab 循環與既有專案 Open。案例以落盤的 cwd 核對滑鼠和鍵盤確認目標。
 
-`npm run test:e2e -- e2e/folder-picker-connection.spec.ts` 在 Electron 從側欄開啟 Folder Picker，以 main IPC fixture 驗證滑鼠／Enter 欄位提示、SSH 認證重試、Docker 重新整理和 WSL 選擇後進入 Folder Browser。WSL fixture 在非 Windows 主機也提供 WSL 選項，控制清單的延遲、空值、拒絕、成功與過時回覆，並驗證 Back 保留選擇。Windows 的 `wsl.exe` 探測、實際發行版清單及檔案瀏覽仍需在有 WSL 的 Windows 主機上驗證。
+`npm run test:e2e -- e2e/folder-picker-connection.spec.ts e2e/existing-ssh-project.spec.ts` 透過 main IPC fixture 核對 SSH 欄位、行內測試結果失效、Recent Server 焦點、既有專案預檢及密碼提示、host-key 確認、Docker 重新整理與 WSL 過時回覆。實際 Windows 的 `wsl.exe` 探測、資料夾與 SSH client 行為需在 Windows 主機驗證。Codec 和 persistence 單元測試覆蓋 v0–v4 遷移、v5 選用欄位，以及最後一筆專案刪除時的密碼備份防護。Theme 單元測試檢查搜尋、焦點、錯誤與 SSH 狀態所用的主題 token 對比。
 
 同一 spec 的 WSL process 案例保留正式的列舉 handler、connector、preload 與 renderer 路徑，只在該次呼叫模擬 Windows gate 並以可控 Node 子程序代替 `wsl.exe`。它區分非零退出、成功但無輸出、成功且回傳發行版，並在非 Windows 主機另確認正式 API 回空陣列。
 
