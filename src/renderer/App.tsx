@@ -323,9 +323,6 @@ export function App() {
   }, []);
   const { projectWindows, projects, activeProjectIndex, activeProjectId, sidebarVisible, settingsVisible, commandPickerVisible, devToolsVisible, notesVisible, skillsVisible, mcpVisible, backupVisible, editingProjectIndex, settings, pmVisible, awayMode, worktreeScans, appExitPreparing, quickNoteVisible } = useStore();
   useKeybindings();
-  useEffect(() => {
-    if (projectWindowId) window.shelfApi.projectWindow.modal(commandPickerVisible);
-  }, [commandPickerVisible]);
 
   useEffect(() => {
     let activeRequest: string | null = null;

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { ProjectWindowBounds } from '@shared/project-windows';
+import { PROJECT_ACTIONS_MENU_CLASS } from '../menu-position';
 
 export function ProjectWindowSlot({ projectId }: { projectId: string | null }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -8,7 +9,8 @@ export function ProjectWindowSlot({ projectId }: { projectId: string | null }) {
     if (!slot) return;
     let last: string | undefined;
     const sync = () => {
-      const blocked = [...document.querySelectorAll('.context-menu, [role="dialog"], .app-exit-overlay, [class$="-overlay"]')]
+      // The Project actions menu stays within the sidebar, beside the native view.
+      const blocked = [...document.querySelectorAll(`.context-menu:not(.${PROJECT_ACTIONS_MENU_CLASS}), [role="dialog"], .app-exit-overlay, [class$="-overlay"]`)]
         .some(el => !slot.contains(el) && el.getClientRects().length > 0);
       let bounds: ProjectWindowBounds | null = null;
       if (!blocked && projectId) {

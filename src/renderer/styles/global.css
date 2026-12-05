@@ -2505,6 +2505,28 @@ button {
   font-size: 13px;
 }
 
+@media (max-width: 200px) {
+  .command-picker {
+    max-width: calc(100% - 12px);
+  }
+
+  .command-picker-input,
+  .command-picker-item,
+  .command-picker-empty {
+    padding-inline: 6px;
+  }
+
+  .command-picker-item {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "label" "command" "target";
+  }
+
+  .command-picker-cmd {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 /* ── Dev Tools Panel ── */
 
 

@@ -108,10 +108,17 @@ for (const requestedWidth of [1000, 600, 400, 320]) {
     const filter = picker.getByRole('textbox');
     await expect(filter).toBeFocused();
     await expect(picker).toBeInViewport({ ratio: 1 });
-    if (await runtime.evaluate(() => innerWidth) >= 500) await expect(picker).toHaveCSS('width', '480px');
+    const workspaceWidth = await runtime.evaluate(() => innerWidth);
+    if (workspaceWidth >= 500) await expect(picker).toHaveCSS('width', '480px');
     await expectNoHorizontalOverflow(list, picker, 'Command Picker');
-    if (width <= 380) {
-      expect((await list.locator('.command-picker-cmd').first().boundingBox())!.width).toBeGreaterThanOrEqual(120);
+    if (workspaceWidth <= 380) {
+      const command = (await list.locator('.command-picker-cmd').first().boundingBox())!;
+      const availableWidth = await list.evaluate(element => element.clientWidth);
+      expect(command.width).toBeGreaterThanOrEqual(Math.min(120, availableWidth * 0.75));
+      if (workspaceWidth <= 200) {
+        expect(await list.locator('.command-picker-cmd').first().evaluate(element =>
+          element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+      }
     }
     await runtime.screenshot({ path: testInfo.outputPath('command-picker.png') });
     await filter.press('Tab');

@@ -270,7 +270,9 @@ Main binds project IPC to a registered renderer and main frame. PTY and Agent co
 
 When the shell selects a disconnected project, the hidden project window slot still sends a null layout so main hides the previous inline view. The shell tab bar starts at the top of the project area, and the Connect prompt fills the space below it.
 
-When the shell opens a linked Web page, stages a Notes draft, or forwards a worktree error, main routes the request to the owning project. A worktree error also requires an Agent tab bound to that project renderer. Skills catalog invalidation and memory summaries reach the shell and live project renderers. Delegation updates reach the participating project renderers and the shell. An inline Command Picker uses the shell's content bounds while open, then returns the view to its project slot. Shell dialogs can cover that slot while the project renderer retains its selected pane and DOM focus. Closing the dialog restores focus to the inline view.
+When the shell opens a linked Web page, stages a Notes draft, or forwards a worktree error, main routes the request to the owning project. A worktree error also requires an Agent tab bound to that project renderer. Skills catalog invalidation and memory summaries reach the shell and live project renderers. Delegation updates reach the participating project renderers and the shell.
+
+The Command Picker renders inside the project renderer at its current native bounds. The shell's Project actions menu fits inside the sidebar because the adjacent project view composites above the shell DOM. Both keep the inline project view visible in its slot. Shell dialogs can cover that slot while the project renderer retains its selected pane and DOM focus. Closing the dialog restores focus to the inline view.
 
 `maxProjectWindows` is a positive integer with a default of 3. Main counts the detached containers at creation. A save applies the new limit immediately. Decreasing the limit leaves existing containers open and blocks further pop-outs while the count meets or exceeds the new value.
 

@@ -29,7 +29,6 @@ interface Runtime {
   rendererReady: () => void;
   receivingCommands: boolean;
   visible: boolean;
-  modal: boolean;
 }
 
 const runtimes = new Map<string, Runtime>();
@@ -139,13 +138,7 @@ function placeInline(runtime: Runtime) {
   // Shell dialogs cover the native view while its selected pane retains its DOM focus.
   setRuntimeVisible(runtime, !!bounds, selected);
   if (!bounds) return;
-  const shell = runtime.modal ? getMainWindow() : null;
-  if (shell && !shell.isDestroyed()) {
-    const [width, height] = shell.getContentSize();
-    runtime.view.setBounds({ x: 0, y: 0, width, height });
-  } else {
-    runtime.view.setBounds(bounds);
-  }
+  runtime.view.setBounds(bounds);
   if (restoreFocus) focusProjectContents(runtime.view.webContents);
 }
 
@@ -214,7 +207,7 @@ async function ensureRuntime(projectId: string, preload: string, rendererUrl: st
   const listening = new Promise<void>(resolve => { rendererReady = resolve; });
   const runtime: Runtime = {
     projectId, view, detached: null, state: null, ready: Promise.resolve(),
-    rendererReady, receivingCommands: false, visible: false, modal: false,
+    rendererReady, receivingCommands: false, visible: false,
   };
   runtimes.set(projectId, runtime);
   view.webContents.once('destroyed', () => disposeRuntime(runtime));
@@ -322,13 +315,6 @@ export function registerProjectWindowHandlers(config: ProjectWindowConfig) {
     if (!projectId || !shell || shell.isDestroyed() || config.exitPending()) return;
     focusNativeWindow(shell);
     shell.webContents.send(IPC.PROJECT_WINDOW_EDIT, projectId);
-  });
-  ipcMain.on(IPC.PROJECT_WINDOW_MODAL, (event, visible: boolean) => {
-    const projectId = projectRuntimeSender(event);
-    const runtime = projectId ? runtimes.get(projectId) : undefined;
-    if (!runtime || typeof visible !== 'boolean') return;
-    runtime.modal = visible;
-    placeInline(runtime);
   });
   ipcMain.handle(IPC.PROJECT_WINDOW_STAGE_CHAT, (event, projectId: string, draft: ProjectWindowChatStage) => {
     requireShell(event);

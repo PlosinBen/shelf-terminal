@@ -20,7 +20,6 @@ window.addEventListener('keydown', (event) => {
 
 contextBridge.exposeInMainWorld('shelfApi', {
   projectWindow: {
-    modal: (visible: boolean) => ipcRenderer.send(IPC.PROJECT_WINDOW_MODAL, visible),
     edit: () => ipcRenderer.send(IPC.PROJECT_WINDOW_EDIT),
     onEdit: (callback: (id: string) => void) => {
       const listener = (_event: Electron.IpcRendererEvent, id: string) => callback(id);

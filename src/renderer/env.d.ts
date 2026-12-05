@@ -13,7 +13,6 @@ interface ImportMeta {
 
 interface ShelfApi {
   projectWindow: {
-    modal: (visible: boolean) => void;
     edit: () => void;
     onEdit: (callback: (id: string) => void) => () => void;
     stageChat: (id: string, draft: import('../shared/project-windows').ProjectWindowChatStage) => Promise<void>;

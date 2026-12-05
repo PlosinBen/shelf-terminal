@@ -1,9 +1,84 @@
 import { createServer } from 'node:http';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { connectToProject, expect, openAgentFromProject, openAgentTab, readActiveTerminalText, sendAgentPrompt, test } from './helpers';
 
 test.use({ homeProjectDirectories: false, isolatedLocalHome: true });
+
+for (const overlay of ['command picker', 'Project actions'] as const) {
+  test(`embedded workspace remains in place behind the ${overlay}`, async ({ shelfApp: { app, page, userDataDir } }, testInfo) => {
+    await page.evaluate(cwd => window.shelfApi.project.add({
+      name: 'Overlay Project', cwd, connection: { type: 'local' }, maxTabs: 5,
+    }), userDataDir);
+    await page.reload();
+    const row = page.getByRole('group', { name: 'Overlay Project', exact: true });
+    await row.click();
+    const project = await connectToProject(page);
+    await project.keyboard.press('ControlOrMeta+t');
+    await expect(project.locator('.tab-bar .tab')).toHaveCount(2);
+    const tab = project.locator('.tab-bar .tab.active');
+    const activeTab = await tab.textContent();
+    await expect(project.locator('.terminal-loading:visible')).toHaveCount(0);
+    await project.locator('.xterm:visible').click();
+    await project.keyboard.type("printf 'overlay-session\\n'");
+    await project.keyboard.press('Enter');
+    await expect.poll(async () => (await readActiveTerminalText(project)).split('\n')).toContain('overlay-session');
+
+    const shellComposition = () => app.evaluate(({ BrowserWindow, WebContentsView }, url) => {
+      const shell = BrowserWindow.getAllWindows()[0];
+      const view = shell.contentView.children.find(child =>
+        child instanceof WebContentsView && child.webContents.getURL() === url);
+      return view && { bounds: view.getBounds(), visible: view.getVisible() };
+    }, project.url());
+    await expect.poll(async () => (await shellComposition())?.visible).toBe(true);
+    const before = await shellComposition();
+    expect(before!.bounds.x).toBeGreaterThan(0);
+
+    const owner = overlay === 'command picker' ? project : page;
+    const panel = overlay === 'command picker'
+      ? project.locator('.command-picker')
+      : page.getByRole('group', { name: 'Project actions' });
+    const openProjectMenu = async () => {
+      const bounds = (await row.boundingBox())!;
+      await row.click({ button: 'right', position: { x: bounds.width - 12, y: bounds.height / 2 } });
+      await expect(panel).toBeVisible();
+      const menu = (await panel.boundingBox())!;
+      expect(menu.x + menu.width).toBeLessThanOrEqual(before!.bounds.x);
+    };
+    if (overlay === 'command picker') await project.keyboard.press('ControlOrMeta+p');
+    else await openProjectMenu();
+    await expect(panel).toBeVisible();
+    await expect.poll(shellComposition).toEqual(before);
+    const shell = await app.browserWindow(page);
+    const image = await shell.evaluate(async win => (await win.capturePage()).toPNG().toString('base64'));
+    writeFileSync(testInfo.outputPath('shell-overlay.png'), Buffer.from(image, 'base64'));
+    await project.screenshot({ path: testInfo.outputPath('workspace-overlay.png') });
+    await owner.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    await expect(tab).toHaveText(activeTab!);
+    await expect.poll(shellComposition).toEqual(before);
+    expect((await readActiveTerminalText(project)).split('\n')).toContain('overlay-session');
+
+    if (overlay === 'Project actions') {
+      await openProjectMenu();
+      await panel.getByRole('button', { name: 'Move Tabs to Project Window' }).click();
+      await expect(page.getByRole('button', { name: 'Go to Project Window' })).toBeVisible();
+      await expect.poll(shellComposition).toBeUndefined();
+      const detached = await app.evaluateHandle(({ BaseWindow }) =>
+        BaseWindow.getAllWindows().find(window => window.getTitle() === 'Overlay Project'));
+      const detachedComposition = () => detached.evaluate(window => window!.contentView.children[0].getBounds());
+      const detachedBounds = await detachedComposition();
+      expect(detachedBounds.x).toBe(0);
+      await project.keyboard.press('ControlOrMeta+p');
+      await expect(project.locator('.command-picker')).toBeVisible();
+      expect(await detachedComposition()).toEqual(detachedBounds);
+      await project.keyboard.press('Escape');
+      await detached.evaluate(window => window!.close());
+      await expect.poll(shellComposition).toEqual(before);
+      expect((await readActiveTerminalText(project)).split('\n')).toContain('overlay-session');
+    }
+  });
+}
 
 test('switching to a disconnected project fills the shell and hides the previous native view', async ({ shelfApp: { app, page, userDataDir } }) => {
   const names = ['Connected Project', 'Disconnected Project'];

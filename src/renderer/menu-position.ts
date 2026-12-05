@@ -1,3 +1,5 @@
+export const PROJECT_ACTIONS_MENU_CLASS = 'project-actions-menu';
+
 /** Keep a fixed-position menu within the viewport, with room around its edges. */
 export function clampMenuPosition(
   x: number,

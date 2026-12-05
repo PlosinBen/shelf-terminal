@@ -23,7 +23,7 @@ import { isMac } from '../hooks/useKeybindings';
 import { TOGGLE_CONNECTED_FILTER_ACTION } from '@shared/types';
 import { computeVisibleProjectIndices } from '../project-grouping';
 import { ConnectionPlugIcon, FilterIcon, PinIcon, SearchIcon } from './icons';
-import { clampMenuPosition } from '../menu-position';
+import { clampMenuPosition, PROJECT_ACTIONS_MENU_CLASS } from '../menu-position';
 import { isContextMenuKey, moveMenuFocus, useKeyboardMenuFocus } from '../utils/renderer-overlay';
 
 export type ProjectSearchKeyAction = 'up' | 'down' | 'activate' | 'close' | 'none';
@@ -69,6 +69,7 @@ export function resolveProjectSearchCandidate<T extends { id: string }>(
 const SIDEBAR_MIN_WIDTH = 160;
 const SIDEBAR_MAX_WIDTH = 480;
 const SIDEBAR_DEFAULT_WIDTH = 220;
+const PROJECT_MENU_MARGIN = 8;
 const HEALTH_FLASH_MS = 1800;
 
 function preventButtonFocus(e: React.MouseEvent<HTMLButtonElement>) {
@@ -167,6 +168,8 @@ export function Sidebar() {
   const sidebarWidth = resizeWidth ?? settings.sidebarWidth ?? SIDEBAR_DEFAULT_WIDTH;
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [contextMenu, setContextMenu] = useState<{ projectId: string; x: number; y: number; trigger?: HTMLElement } | null>(null);
+  const menuProjectWindow = contextMenu ? projectWindows.get(contextMenu.projectId) : undefined;
+  const menuBesideProjectView = !!menuProjectWindow?.runtime?.tabs.length && !menuProjectWindow.detached;
   const menuRef = useRef<HTMLDivElement>(null);
   useKeyboardMenuFocus(menuRef, contextMenu?.trigger);
   // Clamped on-screen position, measured after the menu mounts. Null until
@@ -272,10 +275,11 @@ export function Sidebar() {
       return;
     }
     const rect = menuRef.current.getBoundingClientRect();
+    const availableWidth = menuBesideProjectView ? sidebarWidth : window.innerWidth;
     setMenuPos(
-      clampMenuPosition(contextMenu.x, contextMenu.y, rect.width, rect.height, window.innerWidth, window.innerHeight),
+      clampMenuPosition(contextMenu.x, contextMenu.y, rect.width, rect.height, availableWidth, window.innerHeight, PROJECT_MENU_MARGIN),
     );
-  }, [contextMenu]);
+  }, [contextMenu, menuBesideProjectView, sidebarWidth]);
 
   // Close context menu on outside click
   useEffect(() => {
@@ -292,11 +296,14 @@ export function Sidebar() {
     };
     document.addEventListener('mousedown', handler);
     window.addEventListener('keydown', dismissOnEscape);
+    const dismissOnBlur = () => setContextMenu(null);
+    if (menuBesideProjectView) window.addEventListener('blur', dismissOnBlur);
     return () => {
       document.removeEventListener('mousedown', handler);
       window.removeEventListener('keydown', dismissOnEscape);
+      window.removeEventListener('blur', dismissOnBlur);
     };
-  }, [contextMenu]);
+  }, [contextMenu, menuBesideProjectView]);
 
   const handleContextMenu = (e: React.MouseEvent, index: number) => {
     e.preventDefault();
@@ -574,23 +581,26 @@ export function Sidebar() {
         if (proj && isWorktreeUnavailable(proj)) return null;
         const isConnected = proj && proj.tabs.length > 0;
         const isInvalid = proj?.folderInvalid;
-        const projectWindow = projectWindows.get(contextMenu.projectId);
         const usedProjectWindows = [...projectWindows.values()].filter(window => window.detached).length;
         const limit = settings.maxProjectWindows ?? DEFAULT_MAX_PROJECT_WINDOWS;
         const windowLimitReached = usedProjectWindows >= limit;
         return (
           <div
             ref={menuRef}
-            className="context-menu"
+            className={menuBesideProjectView ? `context-menu ${PROJECT_ACTIONS_MENU_CLASS}` : 'context-menu'}
             role="group"
             aria-label="Project actions"
             onKeyDown={moveMenuFocus}
             onBlur={event => {
               if (contextMenu.trigger && !event.currentTarget.contains(event.relatedTarget)) setContextMenu(null);
             }}
-            style={{ top: menuPos?.top ?? contextMenu.y, left: menuPos?.left ?? contextMenu.x }}
+            style={{
+              top: menuPos?.top ?? contextMenu.y,
+              left: menuPos?.left ?? contextMenu.x,
+              maxWidth: menuBesideProjectView ? sidebarWidth - 2 * PROJECT_MENU_MARGIN : undefined,
+            }}
           >
-            {isConnected && projectWindow && !projectWindow.detached && (
+            {isConnected && menuProjectWindow && !menuProjectWindow.detached && (
               <button className="context-menu-item" disabled={windowLimitReached}
                 title={windowLimitReached ? `Project Window limit reached (${usedProjectWindows} of ${limit})` : undefined}
                 onClick={() => {
