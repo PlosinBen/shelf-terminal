@@ -729,6 +729,11 @@ export function createRemoteBackend(
         remoteProc.sendLine({ type: 'cancel_login', provider, sid: sessionId });
       }
     },
+    submitLoginCode(attemptId, code) {
+      if (provider !== ANTIGRAVITY_PROVIDER || !remoteProc) return false;
+      remoteProc.sendLine({ type: ANTIGRAVITY.submitLoginCode, sid: sessionId, attemptId, value: code });
+      return true;
+    },
 
     resolvePicker(pickerId: string, payload: PickerResolvePayload) {
       if (!remoteProc) return;
@@ -1033,6 +1038,8 @@ export function spawnLocalNode(nodeBin: string, args: string[], cwd: string, pro
     executable: nodeBin, args, cwd, env: provider === ANTIGRAVITY_PROVIDER ? {} : projectEnv,
     requiredEnv: {
       ...localNodeExec().env, ...agentTestEnv(),
+      // The local dispatcher also needs this flag before it spawns provider execs.
+      [ANTIGRAVITY.manualLoginEnvKey]: app.isPackaged ? '0' : '1',
       ...(provider === ANTIGRAVITY_PROVIDER ? { [ANTIGRAVITY.projectEnvKey]: JSON.stringify(projectEnv) } : {}),
     },
   });
@@ -1596,6 +1603,7 @@ export function parseRemoteMessage(msg: any): AgentEvent | null {
       verificationUri: msg.verificationUri,
       userCode: msg.userCode,
       prefilledUri: typeof msg.prefilledUri === 'string' ? msg.prefilledUri : msg.verificationUri,
+      ...(typeof msg.manualAttemptId === 'string' ? { manualAttemptId: msg.manualAttemptId } : {}),
     };
   }
 

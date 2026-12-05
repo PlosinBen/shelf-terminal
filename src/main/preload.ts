@@ -497,6 +497,8 @@ contextBridge.exposeInMainWorld('shelfApi', {
       ipcRenderer.invoke(IPC.AGENT_START_LOGIN, { tabId }),
     cancelLogin: (tabId: string) =>
       ipcRenderer.invoke(IPC.AGENT_CANCEL_LOGIN, { tabId }),
+    submitLoginCode: (tabId: string, attemptId: string, code: string) =>
+      ipcRenderer.invoke(IPC.AGENT_SUBMIT_LOGIN_CODE, { tabId, attemptId, code }),
     fetchTaskOutput: (tabId: string, taskId: string) =>
       ipcRenderer.invoke(IPC.AGENT_READ_TASK_OUTPUT, { tabId, taskId }),
     stopTask: (tabId: string, taskId: string) =>

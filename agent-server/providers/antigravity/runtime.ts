@@ -27,9 +27,10 @@ export function antigravityEnv(base: NodeJS.ProcessEnv, projectEnv: EnvMap = {})
   return applyEnvMap(host, project, { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' });
 }
 
-export function antigravityArgs(root: string): string[] {
+export function antigravityArgs(root: string, login = false): string[] {
   return ['acp', '--gemini-dir', path.join(root, 'gemini'), '--app-data-dir', 'shelf',
-    '--log-file', path.join(root, 'acp.log'), '--disable-telemetry', '--process-per-session'];
+    '--log-file', login ? '/dev/null' : path.join(root, 'acp.log'), '--disable-telemetry',
+    ...(login ? [] : ['--process-per-session'])];
 }
 
 export function antigravitySkillsManifest(root: string): string {

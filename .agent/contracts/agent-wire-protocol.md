@@ -302,7 +302,7 @@ Server-owned send-queue snapshot (agent-server serializes turns and owns the que
 | `type` | `'queue'` | |
 | `items` | `AgentQueueItem[]` | each `{ clientMsgId: string; state: 'queued' \| 'running' }` (`src/shared/types.ts`) |
 
-### auth_login_prompt / auth_login_done — interactive device-flow login
+### auth_login_prompt / auth_login_done — interactive OAuth login
 
 Emitted while an interactive `copilot login` (OAuth device flow) runs. Session-level because login is triggered by an IPC command (`agent:start-login`), NOT a `send` — it runs outside any turn. Routed by the dispatcher to `onSessionEvent` → main → `IPC.AGENT_LOGIN_PROMPT` / `IPC.AGENT_LOGIN_DONE`. On `auth_login_prompt`, main submits the prefilled URL to the app-level external-URL intent gate with the owning project/tab; it never opens the browser directly. Provider-side: `agent-server/providers/copilot/login.ts`. See `context/agent-providers` agent-providers#10 and `contracts/external-url-intent`.
 
@@ -313,16 +313,19 @@ Emitted while an interactive `copilot login` (OAuth device flow) runs. Session-l
 | `verificationUri` | `string` | e.g. `https://github.com/login/device` |
 | `userCode` | `string` | e.g. `1E5E-903B` |
 | `prefilledUri` | `string` | `verificationUri` + `?user_code=` (what main opens) |
+| `manualAttemptId` | `string?` | Antigravity dev CLI waits for a browser-issued code. Both URL fields carry the same copy-only URL and `userCode` is empty. Main skips external URL mediation for this prompt. |
 
 | Field | Type | Notes |
 |-------|------|-------|
-| `type` | `'auth_login_done'` | terminal outcome; success = login process exit 0 |
+| `type` | `'auth_login_done'` | Terminal outcome. Antigravity dev also requires a successful ACP session on the same profile. |
 | `provider` | `string` | |
 | `ok` | `boolean` | |
 | `cancelled` | `boolean?` | true when killed via `agent:cancel-login` |
 | `error` | `string?` | present on `ok:false` (non-cancel) |
 
 Inbound commands: `start_login` (`{ provider, cwd, sid }`) and `cancel_login` (`{ provider, sid }`) — see `agent-server/exec.ts`.
+
+For a manual attempt, `ANTIGRAVITY.submitLoginCode` in [the shared provider contract](../../src/shared/antigravity.ts) carries `{ sid, attemptId, value }`. The exec accepts one valid code for the pending attempt. The URL and code exist only during login and are excluded from transcript and diagnostics.
 
 ### execution_started — `type: 'execution_started'`
 

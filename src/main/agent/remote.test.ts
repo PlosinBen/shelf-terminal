@@ -178,6 +178,7 @@ describe('local process.execPath spawns carry ELECTRON_RUN_AS_NODE (regression: 
     expect(bin).toBe(process.execPath);
     expect(args).toEqual(['/bundle/index.mjs']);
     expect(opts.env.ELECTRON_RUN_AS_NODE).toBe('1');
+    expect(opts.env[ANTIGRAVITY.manualLoginEnvKey]).toBe('1');
     // the flag is merged ON TOP of the login-shell env, not instead of it
     expect(opts.env.SHELL_ENV_MARKER).toBe('yes');
     expect(opts.cwd).toBe('/work');

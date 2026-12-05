@@ -343,8 +343,9 @@ Renderer → main (invoke / send):
 | `storeCredential(tabId, key)` | invoke `agent:store-credential` |
 | `clearCredential(tabId)` | invoke `agent:clear-credential` |
 | `checkAuth(tabId)` | invoke `agent:check-auth` |
-| `startLogin(tabId)` | invoke `agent:start-login` — start interactive device-flow login (Copilot). Prompt/result arrive via `onLoginPrompt`/`onLoginDone`. See `context/agent-providers` #10 |
+| `startLogin(tabId)` | invoke `agent:start-login` — start interactive OAuth login. Prompt/result arrive via `onLoginPrompt`/`onLoginDone`. See `context/agent-providers` #10 and #61 |
 | `cancelLogin(tabId)` | invoke `agent:cancel-login` — kill a running interactive login |
+| `submitLoginCode(tabId, attemptId, code)` | invoke `agent:submit-login-code` — forward the code from the owning Antigravity View to its pending CLI login. A `true` receipt confirms dispatch. `onLoginDone` reports the authentication result. |
 | `fetchTaskOutput(tabId, taskId)` | invoke `agent:read-task-output` → background task's full remote output |
 | `stopTask(tabId, taskId)` | invoke `agent:stop-task` |
 | `getMemoryUsage()` | invoke `agent:memory-usage-current` → cached `ProcessMemorySummary \| null`; hydration only, never samples or recomputes. See `contracts/process-memory`. |

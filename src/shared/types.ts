@@ -168,17 +168,18 @@ export type AgentInitStatus =
   | { state: 'failed'; reason: string; recovery?: AgentInitRecovery; phase?: typeof AGENT_STOP_RECOVERY_PHASE };
 
 /**
- * Interactive device-flow login (Copilot). `AgentLoginPrompt` is the
- * verification info surfaced while login is in progress; `AgentLoginResult` is
- * the terminal outcome. See features copilot-device-login.
+ * Transient verification details for an interactive provider login.
+ * AgentLoginResult reports the terminal outcome separately.
  */
 export interface AgentLoginPrompt {
   provider: string;
+  /** An interactive CLI is waiting for the authorization code from the browser. */
+  manualAttemptId?: string;
   /** GitHub device-activation page, e.g. `https://github.com/login/device`. */
   verificationUri: string;
   /** One-time user code, e.g. `1E5E-903B`. */
   userCode: string;
-  /** `verificationUri` with `?user_code=` appended (opened in the browser). */
+  /** Browser destination, prefilled when the provider supplies a device code. */
   prefilledUri: string;
 }
 

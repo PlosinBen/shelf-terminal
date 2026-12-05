@@ -72,6 +72,8 @@ Every session-scoped message on both boundaries carries the session id, and the 
 
 Control operations that require completion use request-correlated command/result pairs over the same opaque route. The execution tier owns the provider-native completion boundary and emits the result; the dispatcher only stamps and relays it. This lets main distinguish an accepted transport write from a confirmed provider action without moving provider semantics into the front.
 
+Unpackaged Antigravity sign-in uses the same session route outside a turn. The provider exec owns the interactive CLI and verifies the resulting credentials through ACP. The renderer initiates the clipboard write and submits the code through the owning View. The dispatcher relays the login events and code without using them as chat content or diagnostics.
+
 ## Account quota across Views
 
 The running dispatcher instance and canonical provider define the quota scope, including Views in different Projects. Each dispatcher stores the last reported credits and rate limits independently and forwards quota-only status to its matching Views, including idle Views. New sessions can reuse fields reported in the last 15 minutes without making a quota request. Each direct executor keeps its own quota and refresh cache.

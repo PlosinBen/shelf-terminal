@@ -17,7 +17,7 @@ import type { ShelfMcpEndpoint } from '@shared/shelf-mcp';
 import { createAntigravityBackend } from './index';
 import { ANTIGRAVITY } from '@shared/antigravity';
 import { antigravitySkillsManifest } from './runtime';
-import { ANTIGRAVITY_TEST_GATE as GATE, ANTIGRAVITY_TEST_MCP, ANTIGRAVITY_TEST_QUOTA } from './test-fixture';
+import { ANTIGRAVITY_TEST_GATE as GATE, ANTIGRAVITY_TEST_MCP, ANTIGRAVITY_TEST_QUOTA, ANTIGRAVITY_TEST_MANUAL_LOGIN as MANUAL } from './test-fixture';
 
 const FIXTURE_SKILL = 'my-skill';
 
@@ -31,6 +31,8 @@ async function waitForFixtureFile(cwd: string, name: string) {
 
 export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcpEndpoint | null>, projectEnv: EnvMap) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-agy-renderer-'));
+  const manual = projectEnv[MANUAL.ENV] === '1';
+  let manualSignedIn = false;
   if (projectEnv[ANTIGRAVITY_TEST_QUOTA.SIGNED_IN_ENV] === '1') {
     fs.writeFileSync(path.join(root, 'personal-sign-in.json'), JSON.stringify({ method: ANTIGRAVITY.authMethod }));
   }
@@ -83,10 +85,12 @@ export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcp
     .onRequest('initialize', ({ params }) => ({ protocolVersion: params.protocolVersion,
       authMethods: [{ id: ANTIGRAVITY.authMethod, name: 'Personal Google' }], agentCapabilities: { loadSession: true, mcpCapabilities: { http: true } } }))
     .onRequest('authenticate', ({ params }) => {
+      if (manual) throw new Error('Manual login must use cached credentials through session/new');
       if (params.methodId !== ANTIGRAVITY.authMethod) throw new Error('Unexpected auth method');
       return {};
     })
     .onRequest('session/new', async ({ client, params }) => {
+      if (manual && !manualSignedIn) throw new Error('Fixture requires manual sign-in');
       sessionCwd = params.cwd;
       captureMcp(params.mcpServers);
       if (sessionCount && !fs.existsSync(path.join(params.cwd, GATE.RELEASE_PROMPT_BEFORE_CLEAR))) {
@@ -220,6 +224,21 @@ export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcp
     });
   const backend = createAntigravityBackend({
     root: () => root, openAgent: () => ({ target: mock }), getShelfMcp, projectEnv,
+    openManualLogin: manual ? ({ onUrl, signal }) => {
+      let submit!: (code: string) => void;
+      const done = new Promise<void>((resolve, reject) => {
+        const abort = () => reject(new Error('Fixture login cancelled'));
+        signal.addEventListener('abort', abort, { once: true });
+        submit = code => {
+          signal.removeEventListener('abort', abort);
+          if (code !== MANUAL.CODE) { reject(new Error('Fixture login rejected')); return; }
+          manualSignedIn = true;
+          resolve();
+        };
+      });
+      queueMicrotask(() => onUrl(MANUAL.URL));
+      return { done, submit };
+    } : undefined,
     readUsage: async () => {
       const controlDir = projectEnv[ANTIGRAVITY_TEST_QUOTA.CONTROL_DIR_ENV];
       if (controlDir) {
@@ -235,5 +254,5 @@ export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcp
       ] } } });
     },
   });
-  return { ...backend, dispose() { backend.dispose(); fs.rmSync(root, { recursive: true, force: true }); } };
+  return { ...backend, async dispose() { await backend.dispose(); fs.rmSync(root, { recursive: true, force: true }); } };
 }

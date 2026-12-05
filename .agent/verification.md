@@ -177,6 +177,8 @@ Agent composer 的 Electron 行為由 `e2e/agent-flows.spec.ts` 覆蓋，包括 
 
 Antigravity E2E 在首個 prompt 前於狀態列確認 model／effort／mode，並以 fixture 的 prompt 序號與有效設定驗證首次送出。Adapter unit 覆蓋並行 probe 共用初始化、已保存 ID 的恢復、建立失敗重試與 dispose 後的延遲回覆。
 
+Antigravity dev 手動登入 fixture 經 Copy URL、Cancel、錯誤碼重試及同一 View 的 ACP 確認。真人驗收可用 `SHELF_DEV_USER_DATA_DIR="$HOME/Library/Application Support/shelf-terminal-agy-copy-login-dev" npm run dev`，連上本機 Project，在 Antigravity View 按 Log in 和 Copy URL，將網址貼進要使用的 Chrome profile，將 Google 顯示的授權碼貼回原 View。ACP 確認成功後應可輸入。可離開並重開同一 dev profile 核對憑證沿用。
+
 Antigravity renderer E2E 連按兩次 Escape 後延遲 fixture 的取消回覆，核對取消中仍顯示 running 並拒絕設定。確認取消後直接在狀態列切換 Mode，核對 fixture 收到原對話 ID 的 setter，確認前維持原值，再以後續 prompt 驗證同一對話及 model／effort／新 Mode。另驗證 provider 回傳 end_turn 時顯示停止錯誤且可續聊。Adapter unit 覆蓋設定前的 personal 登入失敗、恢復失敗與 reset 隔離。
 
 Antigravity 的動態設定 fixture 另限制預設 model 只有 low，model setter 回傳完整 snapshot 後才提供 high。Unit 覆蓋 new/resume/load/reconnect 與 configure 的成功／仍不支援分支；renderer 用既有設定選單驗證選項隨 model 變更，並在 load 恢復預設後重套保存的 model/high。這些測試不代表真實 CLI 模型選項已確認。

@@ -262,6 +262,7 @@ export const IPC = {
    *  See features copilot-device-login. */
   AGENT_START_LOGIN: 'agent:start-login',
   AGENT_CANCEL_LOGIN: 'agent:cancel-login',
+  AGENT_SUBMIT_LOGIN_CODE: 'agent:submit-login-code',
   /** Main → renderer: device-flow verification prompt (URL + user code) while an
    *  interactive login runs, and the terminal result. Session-level (executionId-less). */
   AGENT_LOGIN_PROMPT: 'agent:login-prompt',

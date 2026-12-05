@@ -4,9 +4,15 @@ import { AGENT_INPUT_SOURCE, type AgentInputSource } from './agent-input';
 export const ANTIGRAVITY = {
   authMethod: 'oauth-personal',
   projectEnvKey: 'SHELF_ANTIGRAVITY_PROJECT_ENV',
+  manualLoginEnvKey: 'SHELF_ANTIGRAVITY_MANUAL_LOGIN',
+  submitLoginCode: 'antigravity_submit_login_code',
   platformError: 'Antigravity currently requires local macOS on Apple Silicon or Intel.',
   inputError: 'Antigravity requires a Shelf input source.',
 } as const;
+
+export function validAntigravityLoginCode(code: unknown): code is string {
+  return typeof code === 'string' && code.length > 0 && code.length <= 2048 && /^[\x21-\x7e]+$/.test(code);
+}
 
 export interface AntigravityArtifact {
   readonly target: string;

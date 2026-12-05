@@ -717,13 +717,15 @@ Copilot CLI 1.0.114 透過 ACP 收到完整的 `/mcp show <server>` 時，只回
 
 **遠端與 headless**：SSH／Docker／WSL 的 Agent 部署使用目標端 Linux arch/libc 探測，並在對端啟動 dispatcher／exec。glibc 使用 Shelf 下發的 Node，musl 使用目標端的 Node。此部署路徑要求 POSIX 環境。Antigravity 目前在部署前擋住遠端 Connector。官方 CLI 的 1.5.21 manifest 也提供 Linux glibc／musl 與 Windows 的 x64／ARM64 artifact。Debian ARM64 容器的 CLI 能完成 ACP initialize，但全新 profile 的 stdio `authenticate` 回覆無圖形瀏覽器且未提供授權 URL。相同 CLI 的互動式 `agy acp --login` 會顯示 Google 授權 URL，等待使用者貼回授權碼。遠端開放前需在目標端完成真人 personal 登入，驗證同一 Shelf profile 的憑證儲存、獨立 ACP 程序沿用登入，以及對端 session 和 tool endpoint。憑證由 CLI 在目標端管理。[官方 SSH 登入流程](https://antigravity.google/docs/install?tab=cli)
 
-**Auth lifecycle**：未登入的 initialize 不建 session。第一次由登入頁按 Log in 才送 `authenticate({methodId:'oauth-personal'})`；未宣告此方法、失敗、取消或 timeout 都不選其他方法。成功只授權當前 connection，post-login refresh 保留它。認證後，capability probe 共用 session 初始化，優先恢復已保存的 ID，沒有 ID 才建立 session。完成後以權威設定啟用狀態列和輸入；失敗由初始化錯誤與 Retry 處理。Capability probe 不送工作 prompt。新程序依保存的選擇重新指定 personal 方法，由官方 CLI 決定沿用登入或開啟瀏覽器。恢復失敗保留既有 ID。
+**Auth lifecycle**：未登入的 initialize 不建 session。Packaged 版由登入頁的 Log in 送 `authenticate({methodId:'oauth-personal'})`。未宣告此方法、失敗、取消或 timeout 都不選其他方法。成功後的首次 refresh 保留已驗證的 connection。Capability probe 優先恢復已保存的 ID，沒有 ID 才建立 session，確認設定後啟用狀態列和輸入。Capability probe 不送工作 prompt，恢復失敗保留既有 ID。
+
+**Dev 手動登入**：unpackaged Shelf 以同一份 Gemini profile 在 PTY 執行官方 `agy acp --login`。SSH 環境選擇官方回填模式，macOS sandbox 阻擋 CLI 啟動瀏覽器。Agent View 提供 Copy URL、回填和 Cancel。URL 與授權碼只經過當次登入的記憶體和 transport，CLI log 指向 `/dev/null`。每個 profile 只允許一個手動 CLI，結束才釋放互斥目錄。若 agent-server 被強制終止後留下 `manual-login.lock`，先確認同一 profile 的登入程序已退出，再移除該空目錄。CLI 成功後由新 ACP 程序用同一 profile 建立或恢復真實對話。已有登入標記時直接走 ACP session 驗證，避免用 `authenticate` 重新開啟 OAuth。
 
 **Project env**：`agy` 啟動時，以宿主 allowlist 為基底，合併明確設定的 `Project.envPlain`，保留空值與 PATH 前置合併。Shelf 通用保留字、宿主身分與 home、profile、OAuth／API key／ADC／Cloud 設定及程序載入控制從 project map 排除。執行器按 session 保存 project map，重建 CLI 時重套。新版 Project 設定在 main 建立 agent transport 時讀取。[官方 CLI 認證](https://antigravity.google/docs/cli/install/)
 
 **Preferences**：capability 初始化保存 intent；取得 new／resume／load 的 session snapshot 後，首個 prompt 前驗證全部 saved model／effort／nativeMode，逐項套用並確認完整結果。Config option 依 setter 回傳的權威 snapshot 確認；native mode 必須有匹配的 current_mode_update，空 RPC success 不代表完成。不存在的選項／未支援 preference 明確阻擋 prompt，並提供 saved-pref recovery；失敗時可顯示可用選項，但 confirmedPrefs={} 防止 renderer 把預設值覆寫成使用者意圖。既有狀態列 config control 只在 idle 執行；未確認 mutation 由既有 queue barrier 阻擋。
 
-**Ownership and stop**：backend 綁定單一 appId，拒絕另一 appId 共用 profile。Opening 必須完成 initialize；close 使舊 opening 失效。所有 async auth／session／config 接續與事件處理核對所屬 connection，登入另核對 generation；舊操作的 timeout／cleanup 不能關閉新連線。僅尚未建立 session 的成功 post-login refresh 保留連線；既有 session 的 reconnect 退休舊連線並保留恢復 ID。Prompt 停止須回傳 cancelled，end_turn／refusal／timeout 不能當確認成功。停止後關閉舊連線、隔離遲到輸出，下一回合用同一 ID resume／load；無法恢復就失敗，不改 new。這不證明真實 CLI 的背景工具已全部停止；仍須真人驗證。
+**Ownership and stop**：backend 綁定單一 appId，拒絕另一 appId 共用 profile。Opening 必須完成 initialize；close 使舊 opening 失效。Async auth／session／config 接續與事件處理核對所屬 connection；手動回填另核對當次登入 ID。成功登入後的首次 refresh 保留驗證所用連線。其他既有 session 的 reconnect 退休舊連線並保留恢復 ID。Prompt 停止須回傳 cancelled，end_turn／refusal／timeout 都會回報停止失敗。停止後關閉舊連線、隔離遲到輸出，下一回合用同一 ID resume／load。恢復失敗時保留 ID。真實 CLI 的背景工具停止仍須真人驗證。
 
 成功取消也保留 status bar 設定所需的原對話 ID 和工作目錄。設定控制以同一 app profile 沿用 personal 登入選擇，透過 ACP resume／load 恢復對話後套用編輯與其他已保存偏好。此流程不發 prompt。認證失敗會回到 personal 登入頁。恢復失敗會拒絕設定並保留原 ID。取消尚未確認時由 queue 拒絕設定，取消失敗會顯示停止錯誤。
 

@@ -11,10 +11,61 @@ import {
 import { emitAgent } from '../../events';
 import { debugLog } from '../../debugLog';
 import { LINK_OPEN } from '@shared/link-open-intent';
+import { validAntigravityLoginCode } from '@shared/antigravity';
 
 interface Props {
   tabId: string;
   connectionBlocked: boolean;
+}
+
+function ManualLoginForm({ tabId, url, attemptId, disabled }: {
+  tabId: string; url: string; attemptId: string; disabled: boolean;
+}) {
+  const [copied, setCopied] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+    } catch {
+      setAuthError(tabId, 'Could not copy the sign-in URL. Try Copy URL again.');
+    }
+  };
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const code = String(new FormData(form).get('code') ?? '').trim();
+    if (!validAntigravityLoginCode(code)) {
+      setAuthError(tabId, 'Enter the authorization code from Google.');
+      return;
+    }
+    form.reset();
+    setAuthError(tabId, null);
+    setSubmitting(true);
+    try {
+      if (!await window.shelfApi.agent.submitLoginCode(tabId, attemptId, code)) throw new Error();
+    } catch {
+      setSubmitting(false);
+      setAuthError(tabId, 'Could not submit the authorization code. Try again.');
+    }
+  };
+  return (
+    <>
+      <div className="agent-auth-instructions">Paste the sign-in URL into your chosen browser profile and sign in with Google.</div>
+      <button className="agent-reset-btn" type="button" onClick={copy} disabled={disabled}>Copy URL</button>
+      {copied && <span role="status">URL copied</span>}
+      <form className="agent-auth-manual-form" onSubmit={submit}>
+        <label>
+          Authorization code
+          <input name="code" type="password" autoComplete="off" spellCheck={false} required maxLength={2048}
+            disabled={disabled || submitting} />
+        </label>
+        <button className="agent-reset-btn" type="submit" disabled={disabled || submitting}>
+          {submitting ? 'Verifying…' : 'Submit code'}
+        </button>
+      </form>
+    </>
+  );
 }
 
 /**
@@ -42,8 +93,8 @@ export function AuthPane({ tabId, connectionBlocked }: Props) {
 
   const providerName = authRequired.provider;
 
-  // The provider owns device login. Main mediates the verification URL,
-  // and auth_login_done settles the asynchronous provider flow.
+  // The provider owns the OAuth lifecycle. auth_login_done settles it after
+  // the device approval or manual code verification completes.
   const startLogin = async () => {
     beginLogin(tabId);
     setLoginActionPending(true);
@@ -139,7 +190,10 @@ export function AuthPane({ tabId, connectionBlocked }: Props) {
         <>
           {loginBusy ? (
             <div className="agent-auth-login-progress">
-              {loginPrompt ? (
+              {loginPrompt?.manualAttemptId ? (
+                <ManualLoginForm key={loginPrompt.manualAttemptId} tabId={tabId} url={loginPrompt.prefilledUri}
+                  attemptId={loginPrompt.manualAttemptId} disabled={connectionBlocked || loginActionPending} />
+              ) : loginPrompt ? (
                 <>
                   <div className="agent-auth-instructions">
                     Choose Copy URL or Open with default app in the link prompt. You can also open this link again:

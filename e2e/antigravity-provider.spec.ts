@@ -8,10 +8,55 @@ import { PROJECT_EDIT_FIELD, PROJECT_MUTATION } from '../src/shared/project-muta
 import { ANTIGRAVITY, antigravityArtifact } from '../src/shared/antigravity';
 import { ANTIGRAVITY_PROVIDER, CODEX_PROVIDER } from '../src/shared/agent-providers';
 import { shelfPlacement, ShelfFileTypeMcp } from '../src/shared/shelf-paths';
-import { ANTIGRAVITY_TEST_GATE as GATE, ANTIGRAVITY_TEST_MCP as CUSTOM_MCP, ANTIGRAVITY_TEST_QUOTA as QUOTA } from '../agent-server/providers/antigravity/test-fixture';
+import { ANTIGRAVITY_TEST_GATE as GATE, ANTIGRAVITY_TEST_MCP as CUSTOM_MCP, ANTIGRAVITY_TEST_QUOTA as QUOTA, ANTIGRAVITY_TEST_MANUAL_LOGIN as MANUAL } from '../agent-server/providers/antigravity/test-fixture';
 
 test.use({ homeProjectDirectories: false });
 const isolatedHomeTest = test.extend({ isolatedLocalHome: true });
+
+isolatedHomeTest('Antigravity copies the manual sign-in URL and verifies the original View after code submission', async ({ shelfApp: { app, page, userDataDir } }) => {
+  test.skip(!antigravityArtifact(process.platform, process.arch), ANTIGRAVITY.platformError);
+  const cwd = path.join(userDataDir, 'manual-login');
+  fs.mkdirSync(cwd);
+  await page.evaluate(({ cwd, env }) => window.shelfApi.project.add({
+    name: 'Antigravity manual sign-in', cwd, connection: { type: 'local' }, maxTabs: 5,
+    envPlain: { [env]: '1' },
+  }), { cwd, env: MANUAL.ENV });
+  await page.reload();
+  await page.locator('.sidebar-item', { hasText: 'Antigravity manual sign-in' }).click();
+  const runtime = await connectToProject(page);
+  await runtime.locator('.tab-add').click({ button: 'right' });
+  await runtime.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
+  await app.evaluate(({ shell }) => {
+    (globalThis as any).__manualLoginExternalRequests = 0;
+    shell.openExternal = async () => { (globalThis as any).__manualLoginExternalRequests++; };
+  });
+  const auth = runtime.locator('.agent-auth-pane:visible');
+  const logIn = auth.getByRole('button', { name: 'Log in', exact: true });
+  const copy = auth.getByRole('button', { name: 'Copy URL', exact: true });
+  const code = auth.getByLabel('Authorization code');
+  const submit = auth.getByRole('button', { name: 'Submit code', exact: true });
+  await logIn.click();
+  await copy.click();
+  await expect(auth.getByRole('status')).toHaveText('URL copied');
+  expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(MANUAL.URL);
+  await expect(page.locator('.external-url-intent-overlay')).toHaveCount(0);
+  await expect(auth.locator('a')).toHaveCount(0);
+  await expect(runtime.locator('.agent-textarea:visible')).toHaveCount(0);
+  await auth.getByRole('button', { name: 'Cancel' }).click();
+  await expect(logIn).toBeVisible();
+  await expect(code).toHaveCount(0);
+  await logIn.click();
+  await code.fill('invalid-fixture-code');
+  await submit.click();
+  await expect(auth.getByRole('alert')).toContainText('sign-in failed');
+  await logIn.click();
+  await expect(code).toHaveValue('');
+  await code.fill(MANUAL.CODE);
+  await submit.click();
+  await expect(auth).toHaveCount(0);
+  await expect(runtime.locator('.agent-textarea:visible')).toBeEnabled();
+  expect(await app.evaluate(() => (globalThis as any).__manualLoginExternalRequests)).toBe(0);
+});
 
 isolatedHomeTest('Antigravity Gemini quota loads before the first turn and reaches other Views', async ({ shelfApp: { page, userDataDir } }) => {
   test.skip(!antigravityArtifact(process.platform, process.arch), ANTIGRAVITY.platformError);

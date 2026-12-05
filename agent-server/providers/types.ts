@@ -31,7 +31,7 @@ export function formatResetCountdown(resetsAtMs: number, now = Date.now()): stri
   return `${Math.ceil(d / 60_000)}m`;
 }
 
-import type { AgentAttachment, AgentPrefs, AgentProvider, AgentQueueItem, ProviderModel, TaskEvent } from '@shared/types';
+import type { AgentAttachment, AgentLoginPrompt, AgentPrefs, AgentProvider, AgentQueueItem, ProviderModel, TaskEvent } from '@shared/types';
 import type { PermissionControlCapabilities } from '@shared/permission-controls';
 import type { ConfigEditKey } from '@shared/config-ack';
 import type { MemoryUsageReport } from '@shared/process-memory';
@@ -168,7 +168,7 @@ export type OutgoingMessage = WireEnvelope & (
   // with `?user_code=` appended so the user need not type the code.
   // `auth_login_done` reports the terminal outcome (exit 0 = ok). See
   // features copilot-device-login.
-  | { type: 'auth_login_prompt'; provider: string; verificationUri: string; userCode: string; prefilledUri: string }
+  | ({ type: 'auth_login_prompt' } & AgentLoginPrompt)
   | { type: 'auth_login_done'; provider: string; ok: boolean; cancelled?: boolean; error?: string }
   | { type: 'permission_request'; toolUseId: string; toolName: string; input: Record<string, unknown>; constraints?: PermissionPromptConstraints }
   /**
@@ -455,7 +455,7 @@ export interface ServerBackend {
   /** Present while a stop has invalidated this provider session. */
   stoppedSessionNeedsRecovery?(): boolean;
   recoverStoppedSession?(): Promise<void>;
-  dispose(): void;
+  dispose(): void | Promise<void>;
   /**
    * Post-execution account-level status refresh (optional). exec.ts fires this
    * fire-and-forget AFTER a execution ends. Providers that expose ACCOUNT-scoped usage
@@ -529,6 +529,7 @@ export interface ServerBackend {
   startLogin?(cwd: string, send: SendFn): void;
   /** Cancel a running interactive login (kills the child). No-op if none. */
   cancelLogin?(): void;
+  submitLoginCode?(attemptId: string, code: string): void;
   /**
    * Read the full output of a background task from its remote `output_file`
    * (captured at task_notification). Runs on the agent-server — i.e. ON the

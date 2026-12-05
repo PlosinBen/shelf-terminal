@@ -1,6 +1,6 @@
 import type { PermissionPromptConstraints } from '@shared/permission-controls';
 import type { SkillInvocation, SkillValidationRequest, SkillValidationResult } from '@shared/skill-invocation';
-import type { AgentMessage, AgentPrefs, AuthMethod, ProviderModel } from '@shared/types';
+import type { AgentLoginPrompt, AgentMessage, AgentPrefs, AuthMethod, ProviderModel } from '@shared/types';
 import type { AgentInputRequest } from '@shared/agent-input';
 import type { PermissionControlCapabilities } from '@shared/permission-controls';
 import { SHELF_MCP, type ShelfMcpStatus } from '@shared/shelf-mcp';
@@ -153,7 +153,7 @@ export type AgentEvent =
    * browser (essential when the agent-server runs on a remote host). `done`
    * reports the terminal outcome. See features copilot-device-login.
    */
-  | { type: 'auth_login_prompt'; provider: string; verificationUri: string; userCode: string; prefilledUri: string }
+  | ({ type: 'auth_login_prompt' } & AgentLoginPrompt)
   | { type: 'auth_login_done'; provider: string; ok: boolean; cancelled?: boolean; error?: string }
   | { type: 'error'; error: string };
 
@@ -194,6 +194,7 @@ export interface AgentBackend {
   startLogin?(cwd: string): void;
   /** Cancel a running interactive login (fire-and-forget). */
   cancelLogin?(): void;
+  submitLoginCode?(attemptId: string, code: string): boolean;
   clearContext?(): void;
   /**
    * Read a background task's full output from its remote `output_file`. The

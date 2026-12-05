@@ -18,6 +18,7 @@ Settings → General → Appearance 共用一份本機字型清單（`queryLocal
 **Decision**：`src/main/user-data-path.ts` 的 `applyUserDataIsolation()` 在 `index.ts` top-level 呼叫一次（idempotent guard）。判斷邏輯：
 - `app.isPackaged === true` → packaged 安裝版 → 保留 OS-default 路徑（prod）
 - `app.commandLine.hasSwitch('user-data-dir')` → E2E tempdir 自己指定 → 不動
+- `SHELF_DEV_USER_DATA_DIR` 指向絕對路徑 → unpackaged dev 啟動使用獨立資料目錄
 - 其他（dev、`npx electron .`、`npm run pack`）→ OS-default 路徑加 `-dev` 後綴
 
 E2E 測試在 `e2e/helpers.ts` 每個 worker `mkdtempSync` 一個 tempdir，啟動帶 `--user-data-dir=<tempdir>`，結束 `rm -rf`。**NODE_ENV 不參與 userData 決策**。

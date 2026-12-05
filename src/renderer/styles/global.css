@@ -3780,6 +3780,24 @@ button {
   max-width: 100%;
 }
 
+.agent-auth-manual-form,
+.agent-auth-manual-form label {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+
+.agent-auth-manual-form input {
+  box-sizing: border-box;
+  width: min(240px, 100%);
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
 .agent-auth-code {
   font-family: var(--font-mono, monospace);
   font-size: 22px;

@@ -300,6 +300,7 @@ interface ShelfApi {
     checkAuth: (tabId: string) => Promise<boolean>;
     startLogin: (tabId: string) => Promise<boolean>;
     cancelLogin: (tabId: string) => Promise<void>;
+    submitLoginCode: (tabId: string, attemptId: string, code: string) => Promise<boolean>;
     fetchTaskOutput: (tabId: string, taskId: string) => Promise<string>;
     stopTask: (tabId: string, taskId: string) => Promise<void>;
     onMessage: (callback: (tabId: string, msg: unknown) => void) => () => void;

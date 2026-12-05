@@ -19,6 +19,7 @@ import { formatTabLogId } from '@shared/tab-id';
 import { ANTIGRAVITY_PROVIDER, providerLabel } from '@shared/agent-providers';
 import { assertProviderInput } from './provider-input-policy';
 import { AGENT_STOP_RECOVERY_PHASE, type AgentPrefs, type Connection, type AgentProvider } from '@shared/types';
+import { validAntigravityLoginCode } from '@shared/antigravity';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage, validateAgentInputRequest, type AgentInputMessage, type AgentInputRequest } from '@shared/agent-input';
 import type { AgentSessionState, AgentEvent, PermissionResult, ProviderCapabilities } from './types';
 import { CapabilitiesTimeoutError, createRemoteBackend, syncSkillsForConnection } from './remote';
@@ -667,6 +668,11 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
     const session = sessions.get(payload.tabId);
     session?.backend.cancelLogin?.();
   });
+  ipcMain.handle(IPC.AGENT_SUBMIT_LOGIN_CODE, (event, payload) => {
+    if (!ownsProjectTab(event, payload?.tabId)) throw new Error('Agent View belongs to another renderer');
+    if (typeof payload.attemptId !== 'string' || !validAntigravityLoginCode(payload.code)) return false;
+    return sessions.get(payload.tabId)?.backend.submitLoginCode?.(payload.attemptId, payload.code) ?? false;
+  });
 
   ipcMain.handle(IPC.AGENT_READ_TASK_OUTPUT, async (event, payload) => {
     if (!ownsProjectTab(event, payload?.tabId)) throw new Error('Agent View belongs to another renderer');
@@ -1175,7 +1181,7 @@ function dispatchEvent(tabId: string, event: AgentEvent) {
       // The provider runs locally or remotely, but the user chooses whether to
       // copy the URL or hand it to the LOCAL default app. Preserve the owning
       // project/tab instead of attributing it to whichever project is active.
-      mediateAgentLoginUrl({
+      if (!event.manualAttemptId) mediateAgentLoginUrl({
         projectId: sessions.get(tabId)?.projectId,
         tabId,
         provider: event.provider,
@@ -1191,6 +1197,7 @@ function dispatchEvent(tabId: string, event: AgentEvent) {
         verificationUri: event.verificationUri,
         userCode: event.userCode,
         prefilledUri: event.prefilledUri,
+        ...(event.manualAttemptId ? { manualAttemptId: event.manualAttemptId } : {}),
       });
       break;
     case 'auth_login_done':

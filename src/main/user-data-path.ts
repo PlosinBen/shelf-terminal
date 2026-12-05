@@ -1,11 +1,12 @@
 import { app } from 'electron';
+import path from 'node:path';
 
 // Single source of truth for userData isolation. Called once, top-level
 // in src/main/index.ts — must run before app.whenReady() and before any
 // Electron internals (Cookies, Cache, Preferences) touch userData.
 //
-// Isolation is driven entirely by intrinsic signals from Electron itself,
-// no env vars, no build-time inlining:
+// Electron selects the packaged and CLI-override cases before the optional
+// dev profile and the default dev suffix:
 //
 //   - app.isPackaged = true  → real end-user install, use OS-default path
 //     (e.g. ~/Library/Application Support/shelf-terminal on macOS).
@@ -13,6 +14,8 @@ import { app } from 'electron';
 //   - --user-data-dir=<path> passed on the command line → caller is in
 //     charge of the path (E2E tests pass a fresh tempdir each run), so
 //     we stay out of the way.
+//
+//   - SHELF_DEV_USER_DATA_DIR → use the selected absolute unpackaged path.
 //
 //   - Otherwise (dev / `npx electron .` / `npm run pack` output) → append
 //     `-dev` suffix. Safe-by-default: any unpackaged launch that did not
@@ -25,7 +28,9 @@ export function applyUserDataIsolation(): void {
   applied = true;
   if (app.isPackaged) return;
   if (app.commandLine.hasSwitch('user-data-dir')) return;
-  app.setPath('userData', app.getPath('userData') + '-dev');
+  const devProfile = process.env.SHELF_DEV_USER_DATA_DIR;
+  if (devProfile && !path.isAbsolute(devProfile)) throw new Error('SHELF_DEV_USER_DATA_DIR must be an absolute path');
+  app.setPath('userData', devProfile || app.getPath('userData') + '-dev');
 }
 
 // Test-only. Production code never resets the guard.

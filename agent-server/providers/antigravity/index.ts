@@ -3,12 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { ChildProcess } from 'node:child_process';
-import { methods, type AgentApp, type Stream, type InitializeResponse, type StopReason } from '@agentclientprotocol/sdk/unstable';
+import { methods, RequestError, type AgentApp, type Stream, type InitializeResponse, type StopReason } from '@agentclientprotocol/sdk/unstable';
 import type { AgentPrefs } from '@shared/types';
 import { AgentInitializationError, savedPrefRecovery } from '@shared/agent-init-recovery';
 import type { ConfigEditKey } from '@shared/config-ack';
 import { CONFIG_CONTROL, ConfigControlRejectedError } from '@shared/agent-config-control';
-import { ANTIGRAVITY, acceptsAntigravityPromptSource } from '@shared/antigravity';
+import { ANTIGRAVITY, acceptsAntigravityPromptSource, validAntigravityLoginCode } from '@shared/antigravity';
 import { modelInputPrompt } from '../../input-prompt';
 import { ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
 import { applyEnvMap, type EnvMap } from '@shared/project-env';
@@ -27,6 +27,7 @@ import { AGENT_INPUT_SOURCE } from '@shared/agent-input';
 import { mapSessionCapabilitiesWithCurrent, configOptionIdForCategory, type AcpSessionCapabilitiesInput } from '../acp/capabilities';
 import { antigravityRoot, antigravityArgs, antigravityEnv, resolveAntigravityBinary, writeAntigravitySkillsManifest } from './runtime';
 import { createAntigravityQuotaRefresh } from './account-quota';
+import type { ManualLogin, ManualLoginOptions } from './manual-login';
 
 interface Dependencies {
   /** Protocol fixture only; production always uses the verified official binary. */
@@ -36,6 +37,7 @@ interface Dependencies {
   getShelfMcp?: () => Promise<ShelfMcpEndpoint | null>;
   projectEnv?: EnvMap;
   readUsage?: (appId: string) => Promise<string>;
+  openManualLogin?: (options: ManualLoginOptions) => ManualLogin;
 }
 
 const authMethod = {
@@ -60,6 +62,9 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
   let preferenceCacheScope: string | undefined;
   let loginPending = false;
   let loginGeneration = 0;
+  let manualAttempt: { abort: AbortController; id: string; submit?: ManualLogin['submit']; task?: Promise<void> } | undefined;
+  let savedRestoreId: string | null | undefined;
+  let postManualLoginConnection: AcpConnection | undefined;
   let session: AcpSession | undefined;
   let sessionPrefsConfirmed = false;
   let sessionState: AcpSessionCapabilitiesInput = {};
@@ -107,7 +112,9 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
         modelCache.put(JSON.stringify([preferenceCacheScope, caps.currentModel]), ANTIGRAVITY_PROVIDER, caps.effortLevels);
       }
     }
-    return { ...caps, permissionModes: [], authMethod, authRequired: !authenticated,
+    return { ...caps, permissionModes: [], authMethod: deps.openManualLogin
+      ? { ...authMethod, instructions: [{ label: 'Use your personal Google account. Copy the sign-in URL into your chosen browser profile and paste the authorization code back into Shelf.' }] }
+      : authMethod, authRequired: !authenticated,
       permissionControl: { strategy: PERMISSION_CONTROL_STRATEGIES.NATIVE,
         ...(sessionState.modes ? { mode: { label: 'Mode', currentValue: sessionState.modes.currentModeId,
           options: sessionState.modes.availableModes.map(m => ({ value: m.id, displayName: m.name })) } } : {}) } };
@@ -129,6 +136,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
     preparingSession = undefined;
     modeConfirmation?.reject(new Error('Antigravity connection closed during mode confirmation')); modeConfirmation = undefined;
     authenticated = false;
+    postManualLoginConnection = undefined;
     permission.cancelAll();
     forgetSession();
     initialized = undefined;
@@ -213,7 +221,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
     if (login !== loginGeneration) throw new Error('Antigravity sign-in was cancelled');
     authenticated = true;
   }
-  async function reusePersonalChoice(current: AcpConnection) {
+  async function reusePersonalChoice(current: AcpConnection, cwd: string, restoreId?: string | null) {
     if (authenticated || loginPending || !root) return;
     if (reusingSignIn) return reusingSignIn;
     const marker = path.join(root, 'personal-sign-in.json');
@@ -224,7 +232,9 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
     // Capability RPC has a 30s deadline. An expired saved login returns to the
     // explicit login pane rather than leaving a browser flow running behind it.
     if (selected.method !== ANTIGRAVITY.authMethod) return;
-    const pending = authenticate(current, deps.timeoutMs ?? 25_000)
+    const pending = (deps.openManualLogin
+      ? prepareSession(current, cwd, restoreId).then(() => {})
+      : authenticate(current, deps.timeoutMs ?? 25_000))
       .finally(() => { if (reusingSignIn === pending) reusingSignIn = undefined; });
     reusingSignIn = pending;
     return pending;
@@ -267,6 +277,9 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
           .catch(error => { throw new Error(`Antigravity could not create an ACP session: ${error instanceof Error ? error.message : String(error)}`, { cause: error }); });
         assertCurrent(current);
         if (revision !== sessionEpoch) { activeDriver.forget(next.sessionId); throw new Error('Antigravity session changed during creation'); }
+        // The manual flow verifies the CLI-owned credentials by opening the
+        // actual ACP session. ACP authenticate can initiate another OAuth.
+        if (deps.openManualLogin) authenticated = true;
         session = next;
         sessionState = session.newSessionResponse ?? session.resumeSessionResponse ?? session.loadSessionResponse ?? {};
         if (!ignoreRestoreContext) publishSessionId(next);
@@ -371,6 +384,67 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
       throw new Error('Antigravity did not confirm all saved preferences');
     }
   }
+  function rememberPersonalChoice() {
+    fs.writeFileSync(path.join(root!, 'personal-sign-in.json'), JSON.stringify({ method: ANTIGRAVITY.authMethod }), { mode: 0o600 });
+  }
+  function startManualSignIn(cwd: string, send: SendFn) {
+    const attempt: NonNullable<typeof manualAttempt> = { abort: new AbortController(), id: randomUUID() };
+    manualAttempt = attempt;
+    const { signal } = attempt.abort;
+    const timer = setTimeout(() => attempt.abort.abort(new Error('Antigravity sign-in timed out.')), deps.timeoutMs ?? 180_000);
+    const cancelVerification = () => close();
+    signal.addEventListener('abort', cancelVerification, { once: true });
+    attempt.task = (async () => {
+      let launchError: string | undefined;
+      try {
+        const initial = await connect(cwd, appIdentity);
+        signal.throwIfAborted();
+        await reusingSignIn?.catch(() => {});
+        assertCurrent(initial);
+        if (!authenticated) {
+          close(initial);
+          let login: ManualLogin;
+          try {
+            login = deps.openManualLogin!({ root: root!, cwd, signal, onUrl: url => {
+              attempt.submit = code => login.submit(code);
+              send({ type: 'auth_login_prompt', provider: ANTIGRAVITY_PROVIDER, manualAttemptId: attempt.id,
+                verificationUri: url, prefilledUri: url, userCode: '' });
+            } });
+          } catch (error) {
+            launchError = (error as Error).message;
+            throw error;
+          }
+          await login.done;
+          signal.throwIfAborted();
+          attempt.submit = undefined;
+          const current = await connect(cwd, appIdentity);
+          try { await prepareSession(current, cwd, savedRestoreId); }
+          catch (error) {
+            if (!authenticated || !(error instanceof AgentInitializationError)) throw error;
+            // A valid sign-in can still require saved preference recovery.
+            forgetSession();
+          }
+          signal.throwIfAborted();
+          assertCurrent(current);
+          postManualLoginConnection = current;
+        }
+        rememberPersonalChoice();
+        send({ type: 'auth_login_done', provider: ANTIGRAVITY_PROVIDER, ok: true });
+      } catch {
+        close();
+        const reason = signal.reason;
+        send({ type: 'auth_login_done', provider: ANTIGRAVITY_PROVIDER, ok: false,
+          ...(reason === 'cancelled' ? { cancelled: true } : {
+            error: reason instanceof Error ? reason.message : launchError ?? 'Personal Google sign-in failed. Log in again to retry.',
+          }) });
+      } finally {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', cancelVerification);
+        manualAttempt = undefined;
+        loginPending = false;
+      }
+    })();
+  }
   const backend: ServerBackend = {
     refreshAccountStatus: createAntigravityQuotaRefresh(deps.readUsage),
     bindSessionSend(send) { sessionSend = send; },
@@ -407,9 +481,16 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
       if (savedIntent !== undefined || requiredWorkerMode) {
         intent = { ...savedIntent, ...(requiredWorkerMode ? { nativeMode: requiredWorkerMode } : {}) };
       }
+      savedRestoreId = restoreContext?.lastSdkSessionId;
       // Persist only the user's choice, not credentials. authenticate selects the
       // same method on a new process; the official CLI may reuse its keyring.
-      try { await reusePersonalChoice(current); } catch (error) { if (conn && conn !== current) throw error; return capabilities(); }
+      try { await reusePersonalChoice(current, cwd, savedRestoreId); }
+      catch (error) {
+        const cause = error instanceof Error ? error.cause ?? error : error;
+        if (deps.openManualLogin && !(cause instanceof RequestError && cause.code === RequestError.authRequired().code)) throw error;
+        if (authenticated || (conn && conn !== current)) throw error;
+        return capabilities();
+      }
       assertCurrent(current);
       if (authenticated) {
         const active = await prepareSession(current, cwd, restoreContext?.lastSdkSessionId);
@@ -420,6 +501,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
     startLogin(cwd, send) {
       if (loginPending) return;
       loginPending = true;
+      if (deps.openManualLogin) { startManualSignIn(cwd, send); return; }
       const generation = reusingSignIn ? loginGeneration : ++loginGeneration;
       let owned: AcpConnection | undefined;
       void connect(cwd, appIdentity).then(async current => {
@@ -431,7 +513,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
       }).then(() => {
         if (generation !== loginGeneration) return;
         assertCurrent(owned!);
-        fs.writeFileSync(path.join(root!, 'personal-sign-in.json'), JSON.stringify({ method: ANTIGRAVITY.authMethod }), { mode: 0o600 });
+        rememberPersonalChoice();
         send({ type: 'auth_login_done', provider: ANTIGRAVITY_PROVIDER, ok: true });
       }).catch(() => {
         if (generation === loginGeneration) {
@@ -442,19 +524,30 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
     },
     cancelLogin() {
       if (!loginPending) return;
+      if (manualAttempt) { manualAttempt.abort.abort('cancelled'); return; }
       loginPending = false; loginGeneration++; close();
       sessionSend?.({ type: 'auth_login_done', provider: ANTIGRAVITY_PROVIDER, ok: false, cancelled: true });
     },
+    submitLoginCode(attemptId, code) {
+      const attempt = manualAttempt;
+      if (!attempt || attempt.id !== attemptId || attempt.abort.signal.aborted || !attempt.submit || !validAntigravityLoginCode(code)) return;
+      const submit = attempt.submit;
+      attempt.submit = undefined;
+      submit(code);
+    },
     // The successful authenticate applies to this live connection. Main's
     // post-login refresh must not destroy it and force a second sign-in.
-    reconnect() { if (!authenticated || session || activeTurn || modeConfirmation) close(); },
+    reconnect() {
+      if (postManualLoginConnection && postManualLoginConnection === conn) { postManualLoginConnection = undefined; return; }
+      if (!authenticated || session || activeTurn || modeConfirmation) close();
+    },
     stoppedSessionNeedsRecovery: () => stoppedSession !== undefined,
     async recoverStoppedSession() {
       const target = stoppedSession;
       if (!target) return;
       const current = await connect(target.cwd, appIdentity);
       assertCurrent(current);
-      await reusePersonalChoice(current);
+      await reusePersonalChoice(current, target.cwd, target.id);
       assertCurrent(current);
       if (!authenticated) throw new Error('Antigravity sign-in is required to restore the conversation');
       await prepareSession(current, target.cwd, target.id);
@@ -474,7 +567,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
           catch (error) { throw new ConfigControlRejectedError(`Could not reconnect to Antigravity: ${(error as Error).message}`); }
           try {
             assertCurrent(replacement);
-            await reusePersonalChoice(replacement);
+            await reusePersonalChoice(replacement, target.cwd, target.id);
             assertCurrent(replacement);
             if (!authenticated) throw new Error('Personal Google sign-in is required');
           } catch {
@@ -511,7 +604,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
         if (input.invocation) throw new Error('Antigravity ACP does not support source-bound App Skill invocations.');
         const current = await connect(input.cwd, input.appId);
         assertCurrent(current);
-        await reusePersonalChoice(current);
+        await reusePersonalChoice(current, input.cwd, input.restoreContext?.lastSdkSessionId ?? input.resume);
         assertCurrent(current);
         if (!authenticated) throw new Error('Sign in with your personal Google account before sending a prompt');
         if (input.prompt.trim() === `/${CLEAR_COMMAND.name}`
@@ -590,7 +683,13 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
       if (failure) throw failure;
     },
     resetSession() { stoppedSession = undefined; close(); lastSessionId = undefined; ignoreRestoreContext = false; },
-    dispose() { stoppedSession = undefined; loginGeneration++; loginPending = false; close(); },
+    dispose() {
+      stoppedSession = undefined; loginGeneration++; loginPending = false;
+      const task = manualAttempt?.task;
+      manualAttempt?.abort.abort('cancelled');
+      close();
+      return task;
+    },
   };
   return backend;
 }

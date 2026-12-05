@@ -19,3 +19,9 @@ export const ANTIGRAVITY_TEST_QUOTA = {
   FAIL: 'quota-fail',
   PROMPT: 'check quota fixture',
 } as const;
+
+export const ANTIGRAVITY_TEST_MANUAL_LOGIN = {
+  ENV: 'AGY_FIXTURE_MANUAL_LOGIN',
+  URL: 'https://accounts.google.com/o/oauth2/auth?state=shelf-fixture&code_challenge=fixture',
+  CODE: 'fixture-authorization-code',
+} as const;

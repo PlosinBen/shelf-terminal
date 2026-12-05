@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 const BASE_PATH = '/tmp/shelf-test-userdata';
 
@@ -26,12 +26,14 @@ vi.mock('electron', () => ({
 const { applyUserDataIsolation, __resetForTests } = await import('./user-data-path');
 
 beforeEach(() => {
+  vi.stubEnv('SHELF_DEV_USER_DATA_DIR', undefined);
   currentPath = BASE_PATH;
   isPackaged = false;
   hasUserDataDirSwitch = false;
   setPathSpy.mockClear();
   __resetForTests();
 });
+afterEach(() => vi.unstubAllEnvs());
 
 describe('applyUserDataIsolation', () => {
   it('packaged app leaves userData at OS default', () => {
@@ -48,6 +50,7 @@ describe('applyUserDataIsolation', () => {
   });
 
   it('unpackaged + --user-data-dir leaves path alone', () => {
+    vi.stubEnv('SHELF_DEV_USER_DATA_DIR', '/tmp/shelf-explicit-dev');
     hasUserDataDirSwitch = true;
     applyUserDataIsolation();
     expect(setPathSpy).not.toHaveBeenCalled();
@@ -55,11 +58,18 @@ describe('applyUserDataIsolation', () => {
   });
 
   it('packaged + --user-data-dir leaves path alone', () => {
+    vi.stubEnv('SHELF_DEV_USER_DATA_DIR', '/tmp/shelf-explicit-dev');
     isPackaged = true;
     hasUserDataDirSwitch = true;
     applyUserDataIsolation();
     expect(setPathSpy).not.toHaveBeenCalled();
     expect(currentPath).toBe(BASE_PATH);
+  });
+
+  it('selects a separate unpackaged profile for the dev launcher', () => {
+    vi.stubEnv('SHELF_DEV_USER_DATA_DIR', '/tmp/shelf-explicit-dev');
+    applyUserDataIsolation();
+    expect(currentPath).toBe('/tmp/shelf-explicit-dev');
   });
 
   it('is idempotent — second call does not re-suffix', () => {

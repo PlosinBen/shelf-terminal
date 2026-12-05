@@ -170,6 +170,7 @@ title: shelf-terminal — Intent → File Index
 | Claude 設定套用測試 | `providers/claude/config-apply.test.ts` | live SDK control、effort rebuild／resume、拒絕不回報成功與 init bypass 驗證 |
 | Copilot provider (ACP) | `providers/copilot/index.ts` | `createCopilotBackend`：spawn `copilot --acp`、管理 restore/native config/login，並以 session replacement 實作 `/clear` |
 | Antigravity ACP provider | `providers/antigravity/{index,runtime}.ts` | pinned `agy acp`、personal auth、session／permission／cancel、Shelf MCP、skills discovery manifest；local macOS Apple Silicon／Intel |
+| Antigravity dev 手動登入 | `providers/antigravity/manual-login.ts` | 官方 CLI PTY、同 profile 互斥、一次性 URL 與回填 |
 | Antigravity Gemini 帳號額度 | `providers/antigravity/account-quota.ts` | 官方 CLI 額度查詢、Gemini 窗口轉換及刷新快取 |
 | 帳號額度顯示 | `providers/quota-segment.ts` | 額度文案、提示與剩餘量警示門檻 |
 | Antigravity 協定測試 | `providers/antigravity/{index.test,test-agent}.ts` | 真實 ACP SDK fixture；renderer fixture 不連 CLI／帳號／模型 |

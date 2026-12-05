@@ -37,7 +37,12 @@ export async function performShutdown(opts: PerformShutdownOpts): Promise<void> 
   }
   for (const b of backends) {
     try {
-      b.dispose();
+      const pending = b.dispose();
+      if (pending) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([pending, new Promise<void>(resolve => { timer = setTimeout(resolve, reapTimeoutMs); })])
+          .finally(() => clearTimeout(timer));
+      }
     } catch {
       /* best-effort: one backend's dispose throwing must not block the others or exit */
     }
