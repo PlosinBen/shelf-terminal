@@ -6107,10 +6107,13 @@ button.agent-perm-option {
   margin: 6px 12px 0;
   border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
   border-radius: 4px;
-  overflow: hidden;
+  /* Leave room for the editor when the pane is short. */
+  max-height: min(12rem, 25%);
+  overflow-y: auto;
 }
 .skills-file-item {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 6px;
   padding-right: 8px;
@@ -6151,6 +6154,7 @@ button.agent-perm-option {
 }
 .skills-file-add {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 4px;
   padding: 4px 8px;
@@ -6245,6 +6249,11 @@ button.agent-perm-option {
 
 .skills-view .notes-mode-row button {
   white-space: nowrap;
+}
+
+.skills-view .notes-textarea {
+  flex: 1;
+  min-height: 0;
 }
 
 .notes-mode-spacer {

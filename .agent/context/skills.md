@@ -118,6 +118,8 @@ related:
 
 **Out of scope**：binary 檔（bridge 與 UI 都是字串/utf-8 模型，text-only）；rich code 編輯（syntax highlight/LSP，UI 維持純 textarea）；chmod/exec bit/runtime deps（使用者環境問題，寫檔 0644）。
 
+Skills 編輯器的檔案清單以面板高度比例和固定上限約束，短清單隨內容高度顯示。長清單可獨立捲動，讓正文在窄而矮的面板中仍有空間。Skills 的 textarea 隨正文區縮放並自行捲動，Markdown Preview 由正文區捲動。
+
 **Do not change casually because**：別把 SKILL.md 併進通用 file ops（會丟掉 identity/rename/YAML/lock 語意）；別把保留字檢查從 `resolveAuxPath` 搬走（無孤兒不變式靠它 + no-agent-delete 兩者共同成立）。
 
 **Related**：`skills#2`（bridge + 統一 mutation pipeline）、`skills#4`（hot-reload，aux 寫入同樣 `onSkillsChanged()`）、`contracts/app-tool-bridge`、`src/main/{skills-store,agent/app-tool,ipc/skills}.ts`、`src/renderer/components/SkillsView.tsx`、`agent-server/{app-tool-tools,providers/claude/index,providers/copilot/index}.ts`、e2e `skills.spec.ts`。

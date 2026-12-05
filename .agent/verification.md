@@ -126,6 +126,8 @@ PM 與 Skills 的對比案例使用 Catppuccin Latte、Saffron 和 Catppuccin Mo
 
 `e2e/right-panel-resize.spec.ts` 核對七個面板關閉按鈕的 accessible name、`title` 與 Enter 關閉。`e2e/notes.spec.ts` 與 `e2e/skills.spec.ts` 核對 Tab 可聚焦筆記、技能與檔案列，並以 Enter 或 Space 開啟。Skills 案例也以鍵盤驗證刪除附加檔案。
 
+`e2e/skills.spec.ts` 在 400 px 高的 Electron 內容區及 280 px 寬的 Skills 面板驗證 40 個巢狀附加檔案的清單。案例捲到末列、選取檔案、編輯並核對磁碟內容，也驗證 Markdown Preview 捲動、清單鍵盤焦點與新增檔案列可達。單一附加檔案案例核對短清單貼合內容。
+
 `e2e/right-panel-resize.spec.ts` 也以 Electron 的視窗尺寸重現窄窗開啟、拖曳及開啟多個面板後縮窗，核對右側邊界、Terminal 保留寬度、關閉按鈕與放大後恢復的偏好寬度。
 
 `e2e/mcp.spec.ts` 以 Electron 驗證新增與編輯 MCP server 時的 Env／Headers 驗證。缺少 `=` 或 key 的非空列會顯示欄位及行號、保留草稿並阻止寫入。修正後核對暫存 JSON，確認忽略空白列並保存空值及含 `=` 的值。

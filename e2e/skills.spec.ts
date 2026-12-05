@@ -336,6 +336,9 @@ test('skills: add, edit, switch and delete an aux file', async ({ shelfApp }) =>
   await page.keyboard.press('Enter');
   await expect(page.locator('.skills-files')).toBeVisible();
   await expect(page.locator('.skills-file-name')).toHaveText(['SKILL.md', 'scripts/build.sh']);
+  const shortList = page.locator('.skills-files');
+  expect(await shortList.evaluate(element => element.scrollHeight)).toBe(await shortList.evaluate(element => element.clientHeight));
+  expect((await shortList.boundingBox())!.height).toBeLessThan(100);
 
   // The new file is selected + empty → write content, Save.
   await expect(page.locator('.skills-file-item.active .skills-file-name')).toHaveText('scripts/build.sh');
@@ -367,6 +370,82 @@ test('skills: add, edit, switch and delete an aux file', async ({ shelfApp }) =>
   // It was the only aux file → the Files list auto-hides, editor falls back to SKILL.md.
   await expect(page.locator('.skills-files')).toHaveCount(0);
   await expect(ta).toHaveValue(/name: my-skill/);
+});
+
+test('Skills editor keeps the content usable with a long file list', async ({ shelfApp: { app, page, userDataDir } }, testInfo) => {
+  const skillDir = path.join(userDataDir, 'skills', 'skills', 'multi-file-skill');
+  const guide = '# Final reference\n\n' + 'Reference paragraph.\n\n'.repeat(40) + 'End of reference.\n';
+  const files = Array.from({ length: 40 }, (_, index) =>
+    `reference/components/component-${String(index + 1).padStart(2, '0')}/guide.md`);
+  fs.mkdirSync(skillDir, { recursive: true });
+  fs.writeFileSync(path.join(skillDir, 'SKILL.md'), '---\nname: multi-file-skill\ndescription: Editor layout fixture\n---\n');
+  for (const file of files) {
+    const filename = path.join(skillDir, file);
+    fs.mkdirSync(path.dirname(filename), { recursive: true });
+    fs.writeFileSync(filename, file === files.at(-1) ? guide : '# Component reference\n');
+  }
+
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(900, 400));
+  await page.getByRole('button', { name: 'Skills', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'Skills' });
+  const handle = await panel.locator('.right-panel-resize-handle').boundingBox();
+  if (!handle) throw new Error('Skills resize handle is missing');
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + 145, handle.y + 40);
+  await page.mouse.up();
+  await expect(panel).toHaveCSS('width', '280px');
+  await panel.getByRole('button', { name: /^multi-file-skill/ }).click();
+
+  const list = panel.locator('.skills-files');
+  const body = panel.locator('.notes-body');
+  const editor = panel.locator('.notes-textarea');
+  await expect(editor).toHaveValue(/name: multi-file-skill/);
+  await expect(list.locator('.skills-file-name')).toHaveCount(41);
+  await panel.screenshot({ path: testInfo.outputPath('skills-editor-long-list.png') });
+  await expect.poll(() => body.evaluate(element => element.clientHeight)).toBeGreaterThanOrEqual(160);
+  await expect(body).toBeInViewport({ ratio: 1 });
+
+  const lastPath = files[files.length - 1];
+  const lastFile = list.getByRole('button', { name: lastPath, exact: true });
+  await list.hover();
+  await page.mouse.wheel(0, 2000);
+  await expect(lastFile).toBeInViewport({ ratio: 1 });
+  await lastFile.click();
+  await expect(lastFile.locator('..')).toHaveClass(/active/);
+  await expect(editor).toHaveValue(guide);
+  await expect(editor).toBeInViewport();
+  await editor.hover();
+  await page.mouse.wheel(0, 2000);
+  await expect.poll(() => editor.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  const editedGuide = guide + '\nEdited from the Skills panel.\n';
+  await editor.fill(editedGuide);
+  await panel.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(() => fs.readFileSync(path.join(skillDir, lastPath), 'utf8')).toBe(editedGuide);
+  await panel.screenshot({ path: testInfo.outputPath('skills-editor-last-file-edit.png') });
+
+  await panel.getByRole('button', { name: 'Preview', exact: true }).click();
+  await expect(body.getByRole('heading', { name: 'Final reference' })).toBeInViewport();
+  await body.hover();
+  await page.mouse.wheel(0, 4000);
+  await expect(body.getByText('Edited from the Skills panel.', { exact: true })).toBeInViewport();
+  await panel.screenshot({ path: testInfo.outputPath('skills-editor-last-file-preview.png') });
+
+  await lastFile.press('Home');
+  const mainFile = list.getByRole('button', { name: 'SKILL.md', exact: true });
+  await expect(mainFile).toBeFocused();
+  await expect(mainFile).toBeInViewport({ ratio: 1 });
+  await mainFile.press('End');
+  const deleteLastFile = list.getByRole('button', { name: `Delete ${lastPath}`, exact: true });
+  await expect(deleteLastFile).toBeFocused();
+  await expect(deleteLastFile).toBeInViewport({ ratio: 1 });
+  await panel.getByRole('button', { name: '+ File', exact: true }).click();
+  const addInput = list.getByPlaceholder('scripts/build.sh');
+  await expect(addInput).toBeFocused();
+  await expect(addInput).toBeInViewport({ ratio: 1 });
+  await expect(body).toBeInViewport({ ratio: 1 });
+  await addInput.press('Escape');
+  await expect(addInput).toHaveCount(0);
 });
 
 test('editing a skill preserves its legacy slash alias and hides command settings', async ({ shelfApp: { page, userDataDir } }) => {
