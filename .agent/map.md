@@ -254,6 +254,10 @@ title: shelf-terminal — Intent → File Index
 
 | Intent | File | Role |
 |--------|------|------|
+| Renderer 樣式載入順序 | `main.tsx`、`styles/tokens.css`、`styles/base.css` | Token、reset、字型與捲軸 |
+| Workspace 框架與控制項樣式 | `styles/layout.css`、`styles/workspace-controls.css` | Sidebar、TabBar、Terminal、選單、命令選擇器、右側 dock shell、底部工具列、Worktree 對話框與 PM |
+| 設定、內容面板與 Agent 樣式 | `styles/settings.css`、`styles/panels.css`、`styles/agent.css` | Folder Picker、Settings、Project Edit、SSH、Notes、Skills、Web、Backup、MCP、Agent 對話與狀態列 |
+| App 級浮層與委派樣式 | `styles/overlays.css` | 權限、Worktree 掃描、退出及連結預覽浮層，共用互動動畫與 Autopilot／Delegation |
 | Root 元件 / Event handler 中樞 | `App.tsx` | Project mutation/recovery coordinator、集中 event bus side effects 與 split view rendering 中樞 |
 | 委派投影與中央副作用 | `delegationStore.ts`、`delegation-events.ts`、`components/agent/AutopilotPanel.tsx` | Parent 共用授權與 child 列、snapshots／picker state 與 App 掛載的 IPC、確認、跨 View 定位協調 |
 | Autopilot 右側欄 | `components/AutopilotSidebar.tsx`、`components/agent/AutopilotPanel.tsx`、`delegationStore.ts` | App 層按 parent View 呈現專案名稱、worker、報告及 owner 操作 |

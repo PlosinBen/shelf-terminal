@@ -1,0 +1,1844 @@
+/* ── Agent View ── */
+
+.agent-shelf-mcp-banner {
+  flex: 0 0 auto;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-secondary);
+  color: var(--agent-warning);
+  font-size: var(--text-sm);
+}
+
+.agent-view {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.tab-agent-icon {
+  display: inline-flex;
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+}
+
+.tab-agent {
+  min-width: 64px;
+}
+
+.agent-provider-mark {
+  display: block;
+  width: 14px;
+  height: 14px;
+  background-color: currentColor;
+  mask-size: contain;
+  mask-position: center;
+  mask-repeat: no-repeat;
+}
+
+.agent-provider-letter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.tab-agent .tab-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tab-agent .tab-close,
+.tab-agent .tab-muted,
+.tab-agent .tab-badge {
+  flex-shrink: 0;
+}
+
+/* ── Agent Auth ── */
+
+.agent-auth-pane {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 40px 24px;
+  max-width: 480px;
+  margin: 0 auto;
+}
+
+.agent-auth-pane-manual {
+  width: 100%;
+  max-width: 800px;
+  min-width: 0;
+}
+
+.agent-auth-title {
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.agent-auth-instructions {
+  font-size: var(--text-base);
+  text-align: center;
+}
+
+.agent-auth-instructions a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.agent-auth-list {
+  list-style: disc;
+  padding-left: 20px;
+  font-size: var(--text-base);
+  color: var(--text);
+  align-self: stretch;
+}
+
+.agent-auth-list code {
+  background: var(--bg);
+  padding: 1px 5px;
+  border-radius: var(--radius-control);
+  font-family: var(--font-mono, monospace);
+  font-size: var(--text-sm);
+}
+
+/* Secondary, muted fallback hints under the primary OAuth login button. */
+.agent-auth-hints {
+  margin-top: 10px;
+  font-size: var(--text-sm);
+  opacity: 0.75;
+}
+
+.agent-auth-error {
+  color: var(--agent-error);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+/* Interactive device-flow login (see features copilot-device-login) */
+.agent-auth-login-progress {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  align-self: stretch;
+}
+
+.agent-auth-link {
+  color: var(--accent);
+  text-decoration: underline;
+  font-size: var(--text-sm);
+  word-break: break-all;
+  text-align: center;
+  max-width: 100%;
+}
+
+.agent-auth-manual-form,
+.agent-auth-manual-form label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.agent-auth-manual-form input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.agent-auth-code {
+  font-family: var(--font-mono, monospace);
+  font-size: var(--text-display);
+  letter-spacing: 3px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--bg);
+  padding: 6px 14px;
+  border-radius: var(--radius-control);
+  user-select: all;
+}
+
+.agent-auth-waiting {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* ── Agent Status Bar ── */
+
+.agent-status-bar {
+  font-variant-numeric: tabular-nums;
+  --agent-status-column-gap: 10px;
+  display: flex;
+  align-items: center;
+  column-gap: var(--agent-status-column-gap);
+  padding: 4px 12px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.agent-status-fields {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  gap: 2px var(--agent-status-column-gap);
+}
+
+.agent-status-fields > [data-status-separator] {
+  position: relative;
+}
+
+.agent-status-fields > [data-status-separator]::after {
+  content: '|' / '';
+  position: absolute;
+  left: calc(100% + var(--agent-status-column-gap) / 2);
+  top: 50%;
+  transform: translate(-50%, -50%);
+  color: var(--text-muted);
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+.agent-status-bar > .agent-clear-history-trigger {
+  flex: 0 0 auto;
+}
+
+.agent-config-feedback {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+  flex-shrink: 0;
+}
+.agent-status-interactive[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+.agent-config-feedback[data-state="uncertain"],
+.agent-config-feedback[data-state="rejected"] { color: var(--agent-warning); }
+
+.agent-status-state {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.agent-status-label {
+  color: var(--text-muted);
+}
+
+.agent-status-seg {
+  color: var(--text-muted);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.agent-status-seg[aria-describedby] {
+  position: relative;
+}
+
+.agent-quota-tooltip {
+  visibility: hidden;
+  position: absolute;
+  z-index: var(--z-pane-overlay);
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.agent-status-seg:is(:hover, :focus) > .agent-quota-tooltip {
+  visibility: visible;
+}
+
+.agent-status-memory {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-status-seg[data-severity="info"] { color: var(--agent-info); }
+.agent-status-seg[data-severity="warning"] { color: var(--agent-warning); }
+.agent-status-seg[data-severity="critical"] { color: var(--agent-error); }
+
+.agent-status-seg-label {
+  color: var(--text-muted);
+}
+
+.agent-status-interactive {
+  background: none;
+  border: 0;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  border-radius: var(--radius-control);
+  padding: 1px 4px;
+}
+
+.agent-status-interactive:hover {
+  background: var(--surface-hover);
+}
+
+.agent-status-interactive:focus-visible,
+.agent-attachment-remove:focus-visible {
+  outline: 2px solid var(--text-muted);
+}
+
+.agent-reset-btn {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  border-radius: var(--radius-control);
+  padding: 1px 8px;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.agent-reset-btn:hover {
+  color: var(--text);
+  border-color: var(--text-muted);
+}
+
+.agent-reset-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.agent-clear-history-trigger > button:disabled {
+  pointer-events: none;
+}
+
+.agent-clear-history-dialog {
+  margin: auto;
+  padding: 0;
+  color: var(--text);
+}
+
+.agent-clear-history-dialog:not([open]) {
+  display: none;
+}
+
+.agent-clear-history-dialog::backdrop {
+  background: var(--scrim);
+}
+
+/* ── Agent Messages ── */
+
+.agent-messages {
+  flex: 1;
+  min-height: min(100px, 30%);
+  overflow-y: auto;
+  padding: 8px 8px 8px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--agent-message-gap);
+}
+
+.agent-bottom-panels {
+  min-height: 0;
+  max-height: 50%;
+  overflow: auto;
+}
+
+/* Pointer selection and Escape keep the history viewport visually stable. */
+.agent-messages:focus,
+.agent-permission[role="dialog"]:focus {
+  outline: none;
+}
+
+/* "Jump to latest" FAB. Lives inside .agent-messages so position:sticky
+   anchors it relative to the scroll viewport — appears at bottom-right of
+   the visible area whenever the user has scrolled away from the tail. */
+.agent-jump-fab {
+  position: sticky;
+  bottom: 12px;
+  align-self: flex-end;
+  margin-right: 4px;
+  /* Pull up into the previous content area so we don't push scrollHeight
+     visibly when toggling on/off. */
+  margin-top: -40px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--surface-hover);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: var(--text-lg);
+  line-height: 1;
+  cursor: pointer;
+  z-index: var(--z-pane-control);
+  box-shadow: var(--elevation-popup);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.agent-jump-fab:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.agent-empty {
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--text-muted);
+  font-size: var(--text-base);
+  opacity: 0.5;
+}
+
+/* ── Message base ── */
+
+.agent-msg {
+  /* Message boundaries are spaced by the containing list, not row margins. */
+  margin: 0;
+  padding: 1px 0;
+  font-size: var(--text-base);
+  line-height: 1.4;
+}
+
+.agent-msg-content {
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text);
+  display: inline;
+}
+
+/* ── User message ── */
+
+.agent-msg-user {
+  padding: 8px 12px;
+  background: var(--agent-user-bubble);
+}
+
+.agent-msg-source {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.agent-queued-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.agent-msg-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.agent-msg-image {
+  max-width: 240px;
+  max-height: 160px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  object-fit: contain;
+  background: var(--surface);
+}
+
+.agent-msg-file-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-msg-queued {
+  opacity: 0.5;
+  display: flex;
+  align-items: center;
+}
+
+.agent-msg-queued .agent-msg-image {
+  max-width: min(100%, 240px);
+  max-height: 64px;
+}
+
+.agent-msg-queued .agent-msg-file-chip {
+  max-width: min(100%, 240px);
+}
+
+.agent-queued-label {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.agent-queued-cancel {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: var(--text-base);
+  cursor: pointer;
+  padding: 0 4px;
+  margin-left: 4px;
+  flex-shrink: 0;
+}
+
+.agent-queued-cancel:hover {
+  color: var(--agent-error);
+}
+
+/* ── Assistant message ── */
+
+.agent-msg-reply {
+  padding: 1px 0;
+}
+
+/* ── System & error ── */
+
+.agent-msg-system {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.agent-msg-system::before,
+.agent-msg-system::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+.agent-msg-error {
+  padding: 2px 0;
+  font-size: var(--text-sm);
+}
+
+.agent-error-label {
+  font-weight: bold;
+  color: var(--agent-error);
+  margin-right: 6px;
+}
+
+/* ── Agent Cursor ── */
+
+.agent-cursor {
+  display: inline-block;
+  width: 6px;
+  height: 14px;
+  background: var(--accent);
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  animation: agent-blink 1s step-end infinite;
+}
+
+@keyframes agent-blink {
+  50% { opacity: 0; }
+}
+
+/* ── Chevron (shared) ── */
+
+.agent-chevron,
+.agent-chevron-spacer {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  transition: transform var(--motion-normal);
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.agent-chevron.expanded {
+  transform: rotate(90deg);
+}
+
+.agent-chevron-spacer {
+  visibility: hidden;
+}
+
+/* ── Fold card (shared by all fold_* variants) ── */
+
+.fold-header {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 2px 4px;
+  cursor: pointer;
+  user-select: none;
+  border-radius: var(--radius-control);
+  min-width: 0;
+}
+
+.fold-header:hover {
+  background: color-mix(in srgb, var(--surface) 50%, transparent);
+}
+
+button.fold-header {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+.fold-label {
+  font-weight: bold;
+  color: var(--agent-fold-label);
+  font-size: var(--text-sm);
+  flex-shrink: 0;
+}
+
+.fold-subtitle {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.fold-error-banner {
+  font-size: var(--text-sm);
+  color: var(--agent-error);
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+  border-left: 2px solid var(--agent-error);
+  padding: 4px 10px;
+  margin: 4px 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.fold-body {
+  margin-top: 4px;
+}
+
+/* Subagent activity nested inside its Agent/Task card — indented with a rail so
+   it reads as "inside this tool call", not the main timeline. See subagent-display. */
+.agent-subagent-nested {
+  display: flex;
+  flex-direction: column;
+  gap: var(--agent-message-gap);
+  margin: 4px 0 4px 8px;
+  padding-left: 10px;
+  border-left: 2px solid var(--border);
+}
+
+.fold-body-text {
+  padding: 6px 0 6px 18px;
+  font-size: var(--text-sm);
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.fold-body-text[data-tone="muted"] {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.fold-body-container {
+  position: relative;
+}
+
+.fold-body-container .fold-body {
+  padding-right: 40px;
+}
+
+.fold-body-container + .fold-body-container {
+  margin-top: 12px;
+}
+
+.fold-copy-button {
+  position: absolute;
+  /* Match the pre's padding and first line, independent of output height. */
+  top: calc(6px + 0.5lh);
+  transform: translateY(-50%);
+  font-size: var(--text-sm);
+  line-height: inherit;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.fold-copy-button:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.fold-reading-controls {
+  display: flex;
+  justify-content: center;
+}
+
+.fold-reading-controls button {
+  background: var(--surface);
+  color: var(--text-muted);
+  border: 0;
+  border-radius: 0 0 var(--radius-control) var(--radius-control);
+  padding: 0;
+  width: 44px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.fold-reading-controls button[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.fold-reading-controls button:hover,
+.fold-reading-controls button:focus-visible {
+  color: var(--text);
+}
+
+button.fold-header:focus-visible,
+.fold-reading-controls button:focus-visible,
+.fold-copy-button:focus-visible,
+.fold-command-text:focus-visible,
+.fold-body-code:focus-visible {
+  outline: 2px solid var(--text-muted);
+  outline-offset: 2px;
+}
+
+.fold-copy-status {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  margin-top: 4px;
+}
+
+.fold-execution {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  padding: 3px 4px;
+}
+
+.fold-execution[data-state="failed"],
+.fold-execution[data-state="declined"],
+.fold-execution[data-state="interrupted"],
+.fold-execution[data-state="unknown"] {
+  color: var(--agent-error);
+}
+
+.fold-command-text,
+.fold-body-code {
+  background: var(--surface);
+  border-radius: var(--radius-control);
+  padding: 6px 10px;
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text);
+  max-height: 400px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+.fold-body-code {
+  --scrollbar-thumb: var(--text);
+  --scrollbar-thumb-hover: var(--text);
+}
+
+.fold-body-code[data-preview="true"] {
+  max-height: none;
+  overflow: clip;
+}
+
+.fold-body-code[data-preview="true"] > span {
+  display: block;
+  overflow: clip;
+}
+
+.fold-command-text {
+  color: var(--text-muted);
+}
+
+.fold-body-markdown {
+  padding: 4px 10px;
+  font-size: var(--text-base);
+  color: var(--text);
+}
+
+.fold-body-diff {
+  margin-top: 4px;
+}
+
+.fold-reading-body[data-preview="true"],
+.reply-block-copy > pre[data-preview="true"] {
+  max-height: 300px;
+}
+
+.fold-reading-body[data-preview="true"] {
+  overflow: auto;
+}
+
+.reply-block-copy > pre[data-preview="true"] {
+  overflow-y: hidden;
+}
+
+.fold-reading-body:focus-visible {
+  outline-offset: -2px;
+}
+
+.fold-reading-content {
+  display: flow-root;
+}
+
+/* ── Note (renderer-owned ▸ marker, dim italic one-liner) ── */
+
+.agent-msg-note {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 1px 8px;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  border-left: 2px solid var(--border);
+  font-style: italic;
+}
+
+.agent-msg-note__marker {
+  color: var(--accent);
+  font-style: normal;
+  flex-shrink: 0;
+}
+
+.agent-msg-note__content {
+  flex: 1;
+  word-break: break-word;
+}
+
+/* ── Agent Markdown ── */
+
+.agent-markdown {
+  line-height: 1.4;
+  word-break: break-word;
+  white-space: normal;
+  display: block;
+}
+
+.agent-markdown p {
+  margin: 4px 0;
+  padding: 0;
+}
+
+.agent-markdown h1,
+.agent-markdown h2,
+.agent-markdown h3,
+.agent-markdown h4,
+.agent-markdown h5,
+.agent-markdown h6 {
+  font-weight: bold;
+  margin: 8px 0 4px;
+  color: var(--text);
+}
+
+.agent-markdown ul,
+.agent-markdown ol {
+  padding-left: 20px;
+  margin: 4px 0;
+}
+
+.agent-markdown li {
+  margin: 2px 0;
+}
+
+.agent-markdown code {
+  background: var(--surface);
+  padding: 1px 4px;
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
+}
+
+.agent-markdown pre {
+  background: var(--surface);
+  border-radius: var(--radius-control);
+  padding: 8px 12px;
+  margin: 6px 0;
+  overflow-x: auto;
+}
+
+.agent-markdown pre code {
+  background: none;
+  padding: 0;
+  font-size: var(--text-sm);
+}
+
+.mcp-tool-markdown pre.mcp-tool-text,
+.mcp-tool-markdown pre:has(> .language-json) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+.reply-block-copy {
+  position: relative;
+}
+
+.reply-block-copy pre {
+  padding-right: 36px;
+}
+
+.reply-block-copy pre > code {
+  display: block;
+}
+
+.reply-block-copy .fold-copy-button {
+  background: var(--surface);
+  opacity: 0;
+}
+
+.reply-block-copy:hover > button,
+.reply-block-copy:focus-within > button {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .reply-block-copy .fold-copy-button { opacity: 1; }
+}
+
+.agent-markdown a {
+  color: var(--accent);
+}
+
+.agent-markdown a:hover {
+  text-decoration: underline;
+}
+
+.agent-markdown blockquote {
+  border-left: 2px solid var(--border);
+  padding-left: 10px;
+  margin: 4px 0;
+  color: var(--text-muted);
+}
+
+.agent-markdown table {
+  border-collapse: collapse;
+  margin: 6px 0;
+  font-size: var(--text-sm);
+}
+
+.agent-markdown th,
+.agent-markdown td {
+  border: 1px solid var(--border);
+  padding: 4px 8px;
+}
+
+.agent-markdown th {
+  background: var(--surface);
+}
+
+.agent-markdown hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 8px 0;
+}
+
+/* ── Diff ── */
+
+.agent-tool-diff-inline {
+  background: var(--surface);
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
+  max-height: 400px;
+  overflow: auto;
+}
+
+.agent-diff-ln {
+  width: 32px;
+  flex-shrink: 0;
+  text-align: right;
+  padding-right: 8px;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.agent-diff-row {
+  display: flex;
+  padding: 0 6px;
+  min-height: 20px;
+  line-height: 20px;
+  font-size: var(--text-sm);
+}
+
+.agent-diff-sign {
+  width: 14px;
+  font-weight: bold;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.agent-diff-text {
+  white-space: pre;
+}
+
+.agent-diff-del {
+  background: var(--diff-del-bg);
+  color: var(--diff-del-fg);
+}
+
+.agent-diff-del :is(.agent-diff-sign, .agent-diff-ln) {
+  color: var(--diff-del-fg);
+}
+
+.agent-diff-add {
+  background: var(--diff-add-bg);
+  color: var(--diff-add-fg);
+}
+
+.agent-diff-add :is(.agent-diff-sign, .agent-diff-ln) {
+  color: var(--diff-add-fg);
+}
+
+/* ── Agent Loading ── */
+
+.agent-loading {
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.agent-loading-text {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.agent-loading-spinner {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--text-muted);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: agent-spin 0.8s linear infinite;
+}
+
+@keyframes agent-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Initialization overlay and inline dispatcher recovery. */
+.agent-connection-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-secondary);
+  color: var(--agent-warning);
+  overflow-wrap: anywhere;
+}
+
+.agent-connection-banner > strong {
+  font-size: var(--text-base);
+  font-weight: 700;
+}
+
+.agent-connection-banner > span {
+  font-size: var(--text-sm);
+}
+
+.agent-conn-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-pane-blocking);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--bg) 58%, transparent);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+.agent-conn-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 460px;
+  padding: 28px 32px;
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--elevation-dialog);
+}
+
+.agent-conn-title {
+  color: var(--text);
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+.agent-conn-reason {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  text-align: center;
+  word-break: break-word;
+}
+
+.agent-conn-btn {
+  margin-top: 4px;
+  padding: 8px 22px;
+}
+
+/* ── Agent Permission ── */
+
+.agent-permission {
+  padding: 10px 14px;
+  border-left: 3px solid var(--agent-warning);
+  background: color-mix(in srgb, var(--agent-warning) 6%, transparent);
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+  margin: 4px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.agent-permission-header {
+  font-weight: bold;
+  font-size: var(--text-base);
+  color: var(--agent-warning);
+}
+
+.agent-permission-input {
+  font-size: var(--text-sm);
+  background: var(--surface);
+  border-radius: var(--radius-control);
+  padding: 6px 10px;
+  max-height: 200px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text-muted);
+}
+
+.agent-perm-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.agent-perm-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: var(--radius-control);
+  font-size: var(--text-base);
+  cursor: pointer;
+  user-select: none;
+}
+
+.agent-perm-option:hover {
+  background: var(--surface-hover);
+}
+
+button.agent-perm-option {
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  text-align: start;
+}
+
+.agent-perm-option.selected {
+  background: var(--surface-hover);
+}
+
+.agent-perm-indicator {
+  font-size: var(--text-sm);
+  width: 14px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.agent-perm-option-label {
+  min-width: 0;
+}
+
+.agent-perm-option-description {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.agent-perm-option-allow {
+  color: var(--agent-success);
+}
+
+.agent-perm-option-deny {
+  color: var(--agent-error);
+}
+
+.agent-perm-hint {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.agent-perm-hint kbd {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  padding: 0 4px;
+  font-size: var(--text-sm);
+}
+
+/* ── Picker Panel (multi-question form) ──
+ * Reuses .agent-permission shell + .agent-perm-option base styles; the
+ * picker-* classes layer on multi-question / multi-select / free-text
+ * affordances. Visual language stays consistent with permission panel
+ * (yellow accent), distinguished by progress indicator + action buttons.
+ */
+
+.picker-panel .agent-permission-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.picker-header-chip {
+  font-size: var(--text-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  background: color-mix(in srgb, var(--agent-warning) 15%, transparent);
+  color: var(--agent-warning);
+  border: 1px solid color-mix(in srgb, var(--agent-warning) 30%, transparent);
+  border-radius: var(--radius-panel);
+  padding: 1px 8px;
+  white-space: nowrap;
+}
+
+.picker-question {
+  color: var(--text);
+  font-weight: normal;
+  font-size: var(--text-base);
+}
+
+.picker-progress {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.picker-option-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.picker-option {
+  /* Buttons by default have rendering quirks — flatten them so they look like
+   * the .agent-perm-option divs they neighbor with. `font: inherit` shorthand
+   * would reset font-size to UA default; spell out each font property so the
+   * .agent-perm-option font size stays in effect. */
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-family: inherit;
+  font-size: var(--text-base);
+  text-align: left;
+  width: 100%;
+}
+
+.picker-option.focused {
+  /* Keyboard cursor indicator — distinct from `.selected` (which marks
+   * checked options). Outline because background is already used by .selected. */
+  outline: 1px solid color-mix(in srgb, var(--agent-warning) 50%, transparent);
+  outline-offset: -1px;
+}
+
+.picker-option-label {
+  color: var(--text);
+}
+
+.picker-option-desc {
+  margin-left: auto;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.picker-input-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.picker-input-label {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.picker-other-input {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  padding: 4px 8px;
+  font-size: var(--text-sm);
+  color: var(--text);
+  font-family: inherit;
+}
+
+.picker-other-input:focus {
+  border-color: var(--agent-warning);
+}
+
+.picker-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.picker-btn {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  padding: 4px 12px;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.picker-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.picker-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.picker-btn-primary {
+  background: color-mix(in srgb, var(--agent-warning) 15%, transparent);
+  border-color: color-mix(in srgb, var(--agent-warning) 40%, transparent);
+  color: var(--agent-warning);
+}
+
+.picker-btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--agent-warning) 25%, transparent);
+}
+
+/* ── Agent Plan Panel ── */
+
+.agent-plan-panel {
+  border-top: 1px solid var(--border);
+  background: var(--bg-secondary);
+  max-height: 30vh;
+  overflow-y: auto;
+  padding: 8px 12px;
+  font-size: var(--text-sm);
+}
+
+.agent-plan-header {
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 4px;
+  font-size: var(--text-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.agent-plan-body {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: inherit;
+  color: var(--text-primary);
+  line-height: 1.4;
+}
+
+/* ── Background tasks panel ── */
+
+.agent-tasks-panel {
+  border-top: 1px solid var(--border);
+  background: var(--bg-secondary);
+  max-height: 30vh;
+  overflow-y: auto;
+  padding: 6px 12px;
+  font-size: var(--text-sm);
+}
+
+.agent-tasks-header {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-family: inherit;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+  color: var(--text-secondary);
+  font-weight: 600;
+  font-size: var(--text-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.agent-tasks-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+
+.agent-task-item {
+  padding: 1px 0;
+}
+
+.agent-task-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 0;
+  line-height: 1.4;
+}
+
+.agent-task-disclosure {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: baseline;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+/* Expanded row: stop truncating — wrap label/summary to show the full text
+   (e.g. a long command). Top-align so the × stays put as the text grows tall. */
+.agent-task-row.agent-task-expanded {
+  align-items: flex-start;
+}
+.agent-task-row.agent-task-expanded .agent-task-label,
+.agent-task-row.agent-task-expanded .agent-task-summary,
+.agent-task-row.agent-task-expanded .agent-task-error {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  word-break: break-word;
+}
+
+.agent-task-icon {
+  flex-shrink: 0;
+  width: 1em;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.agent-task-item.agent-task-running .agent-task-icon { color: var(--agent-fold-label); }
+.agent-task-item.agent-task-completed .agent-task-icon { color: var(--agent-success); }
+.agent-task-item.agent-task-failed .agent-task-icon,
+.agent-task-item.agent-task-stopped .agent-task-icon { color: var(--agent-error); }
+
+/* Middle column: the flexible, shrinkable text area (min-width:0 lets its
+   children ellipsize instead of x-scrolling the panel). Collapsed it holds just
+   the label; expanded it stacks label + summary + error vertically. */
+.agent-task-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.agent-task-label {
+  /* Collapsed → single truncated line; full text on the title hover. */
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-task-summary,
+.agent-task-error {
+  /* Only rendered when expanded (where the rule below wraps them to full text). */
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-task-error { color: var(--agent-error); }
+
+.agent-task-dismiss {
+  margin-left: auto;
+  flex-shrink: 0;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: var(--text-base);
+  line-height: 1;
+  padding: 0 2px;
+}
+.agent-task-dismiss:hover { color: var(--text-primary); }
+
+/* Running-task icon: a small spinner (instead of a static glyph) so a live job
+   reads as obviously alive vs a settled ✓/✗. */
+.agent-task-spinner {
+  width: 10px;
+  height: 10px;
+  border-width: 1.5px;
+  vertical-align: middle;
+}
+
+/* Auto-dismiss countdown bar for a cleanly-completed task: a thin track whose
+   fill shrinks to zero over AUTO_REMOVE_MS (duration set inline from the JS
+   constant). Purely cosmetic — the JS timer owns the real removal. Removed from
+   the DOM the moment the user engages the card, so the animation never lingers. */
+.agent-task-countdown {
+  height: 2px;
+  margin-top: 3px;
+  border-radius: var(--radius-detail);
+  background: var(--border);
+  overflow: hidden;
+}
+
+.agent-task-countdown > span {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: var(--agent-success);
+  opacity: 0.6;
+  transform-origin: left center;
+  animation: agent-task-countdown-shrink linear forwards;
+}
+
+@keyframes agent-task-countdown-shrink {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+/* Running-task action: a DISTINCT danger button (vs the faint × dismiss on a
+   settled task) so killing live work reads as deliberate + destructive. Two
+   states: idle "Stop" (outlined) → armed "Stop?" (filled, on first click). */
+.agent-task-stop {
+  margin-left: auto;
+  flex-shrink: 0;
+  background: none;
+  border: 1px solid var(--agent-error);
+  color: var(--agent-error);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  padding: 0 5px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+.agent-task-stop:hover,
+.agent-task-stop.armed {
+  background: var(--danger);
+  color: var(--on-danger);
+}
+.agent-task-stop.armed { font-weight: 600; }
+
+/* Transient label while a stopped task waits for the SDK to confirm it settled
+   (replaces the × until the card auto-removes). Right-aligned like the button. */
+.agent-task-stopping {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: var(--text-sm);
+  line-height: 1;
+  padding: 0 2px;
+  color: var(--status-dead);
+  font-style: italic;
+}
+
+.agent-task-output {
+  margin: 2px 0 6px 18px;
+  padding: 6px 8px;
+  background: var(--bg);
+  border-radius: var(--radius-control);
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--font-mono, monospace);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+/* ── Agent Input Area ── */
+
+.agent-input-area {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-secondary);
+}
+
+.agent-input-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.agent-prompt {
+  color: var(--agent-success);
+  font-weight: bold;
+  line-height: 24px;
+  flex-shrink: 0;
+}
+
+.agent-draft {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.agent-textarea {
+  display: block;
+  width: 100%;
+  background: transparent;
+  color: var(--text);
+  border: none;
+  padding: 0;
+  margin: 0;
+  font-family: inherit;
+  font-size: var(--text-base);
+  line-height: 24px;
+  resize: none;
+  min-height: 24px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.agent-textarea::placeholder {
+  color: var(--text-muted);
+}
+
+.agent-textarea:disabled {
+  opacity: 0.5;
+}
+
+.agent-attachment-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.agent-attachment-staging:not(:empty) {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  margin-bottom: 4px;
+}
+
+.agent-attachment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  min-width: 0;
+  max-width: min(220px, 100%);
+}
+
+.agent-attachment-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-attachment-preview {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+
+.agent-attachment-remove {
+  flex: none;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0 0 0 2px;
+  font-size: var(--text-base);
+  line-height: 1;
+}
+
+.agent-attachment-remove:hover {
+  color: var(--text);
+}
+
+.agent-input-action {
+  display: grid;
+  place-items: center;
+  align-self: flex-end;
+  flex: 0 0 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.agent-input-action:hover:not(:disabled),
+.agent-input-action:focus-visible {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.agent-input-action:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.agent-input-send-icon {
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  clip-path: polygon(50% 0, 100% 50%, 88% 62%, 58% 32%, 58% 100%, 42% 100%, 42% 32%, 12% 62%, 0 50%);
+}
+
+.agent-input-stop-icon {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-detail);
+  background: currentColor;
+}
+
+.agent-esc-hint {
+  position: absolute;
+  z-index: var(--z-pane-hint);
+  bottom: calc(100% + 13px);
+  left: 0;
+  width: max-content;
+  max-width: 100%;
+  padding: 4px 9px;
+  border: 1px solid color-mix(in srgb, var(--agent-warning) 60%, var(--surface));
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--text-sm);
+  box-shadow: var(--elevation-popup);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.agent-esc-hint kbd {
+  padding: 1px 4px;
+  border-radius: var(--radius-control);
+  background: var(--agent-warning);
+  color: var(--bg);
+  font: 600 var(--text-sm)/1.3 system-ui, sans-serif;
+}
+
+/* ── Agent Slash Command Menu ── */
+
+.agent-slash-menu {
+  border-top: 1px solid var(--border);
+  background: var(--bg-secondary);
+  max-height: 200px;
+  overflow-y: auto;
+  margin-bottom: 4px;
+}
+
+.agent-slash-item {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  width: 100%;
+  padding: 6px 12px;
+  background: none;
+  border: none;
+  color: var(--text);
+  font-size: var(--text-base);
+  cursor: pointer;
+  text-align: left;
+}
+
+.agent-slash-item:hover,
+.agent-slash-item-selected {
+  background: var(--bg);
+}
+
+.agent-slash-name {
+  color: var(--accent);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.agent-slash-desc {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
