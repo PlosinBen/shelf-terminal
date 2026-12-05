@@ -39,7 +39,7 @@ Worktree reconciliation 的 Agent shell commands 案例核對 child cwd、stdout
 - 工作區焦點案例從 Projects header、body、Agent composer 連續按正反 Tab 和 Enter，核對專案選擇、composer 焦點及動態加入的原生按鈕。歷史案例以座標點背景、段落、巢狀文字、行內和區塊程式碼及摺疊卡標題，核對 Esc 外框與 Enter 送出原草稿。切到 Terminal 後用 PTY IPC 核對 Tab 仍到達該 Terminal。[Project window E2E](../e2e/project-window.spec.ts) 在 Project 嵌入及移出後重跑 composer 路徑，[MCP E2E](../e2e/mcp.spec.ts) 驗證多欄位表單循環及略過操作按鈕。
 - 歷史外框案例分別從 composer、body 和 Projects header 開始，點擊歷史空白或巢狀文字，或拖曳選取文字。測試在滑鼠操作及兩次 Esc 後檢查容器的 computed outline，並確認拖曳後保留容器焦點與選取文字。最後一個案例的畫面保存在 Playwright test output。
 - [Notes E2E](../e2e/notes.spec.ts) 核對標題、完成狀態與內文的按鍵循環。[Web tab E2E](../e2e/web-tab.spec.ts) 驗證 Shell 網址欄留住 Tab，Web guest 的欄位則照瀏覽器規則巡覽。
-- 狀態列設定案例以滑鼠開啟 Model、Mode、Permission 和 Effort，核對選項焦點、面板外框與點回同 pane 後的 Escape。測試監看設定、送出與 Stop IPC，並檢查 Link Preview、IME、相鄰 Terminal 與真正權限問詢的隔離。關閉後再按一次 Escape 才開始停止手勢。Mode 截圖保存在 test output。
+- 狀態列設定案例以滑鼠開啟 Model、Mode、Permission 和 Effort 並按方向鍵，核對 composer 焦點、反白箭頭、目前項目的輔助技術標記，以及每顆選項按鈕和面板的 computed outline。另核對滑鼠按下選項時的焦點、長按 Enter 後只套用一次且保留草稿，以及同 pane 的 Escape。測試監看設定、送出與 Stop IPC，並檢查 Link Preview、合成 IME、相鄰 Terminal 與真正權限問詢的隔離。關閉後再按一次 Escape 才開始停止手勢。Mode 截圖保存在 test output。
 - Copilot 與 Codex 的 idle double-Esc 案例核對第一次 Esc 靜默、第二次停止晚到的 provider 工作，以及 timeline 不新增中止訊息。[Codex provider flow](../e2e/codex-provider-flow.spec.ts) 以 fake provider 核對 idle 和 busy 的自動恢復、滑鼠及 Enter 嘗試送出時的草稿保留和提示，以及恢復失敗後在同一 View 手動 Reconnect。
 - `Agent decision focus isolates …` 分別涵蓋權限與結構化問詢。可見 split Terminal 和 Agent 隱藏時的前景 Terminal 各自收到 Enter，問詢仍待處理。同一 Agent 的 composer 可用 Enter 排隊草稿，焦點移入問詢後才可提交答案。面板上的合成 IME 按鍵不改選項或提交。
 - 停止手勢案例涵蓋 split Terminal、隱藏 Agent、按住 Esc 的重複事件，以及在訊息區雙按 Esc 後保留草稿。另有案例核對 slash 選單、右鍵選單、對話框和連結預覽使用的 Esc 不會啟動或完成停止手勢。

@@ -49,15 +49,17 @@ test('DecisionPanel shows effort descriptions and resets the cursor when changin
   const effortPanel = page.getByRole('group', { name: 'Select effort' });
   const modelPanel = page.getByRole('group', { name: 'Select model' });
   const selected = '.agent-perm-option.selected';
+  const composer = page.locator('.agent-textarea:visible');
+  await composer.focus();
   await effort.click();
-  await expect(effortPanel.locator(selected)).toBeFocused();
+  await expect(composer).toBeFocused();
   await expect.soft(effortPanel.locator(selected).getByText('Balance speed and reasoning.')).toBeVisible();
   await page.keyboard.press('ArrowDown');
   await expect(effortPanel.locator(selected)).toContainText('high');
 
   await model.click();
   await expect.soft(modelPanel.locator(selected)).toContainText('fake-model');
-  await expect.soft(modelPanel.locator(selected)).toBeFocused();
+  await expect.soft(composer).toBeFocused();
   await effort.click();
   await expect.soft(effortPanel.locator(selected)).toContainText('medium');
   await page.keyboard.press('Escape');
@@ -69,11 +71,11 @@ test('DecisionPanel shows effort descriptions and resets the cursor when changin
   const tabs = page.locator('.tab-bar .tab');
   const originalTab = tabs.nth(await tabs.count() - 1);
   await openAgentTab(page);
-  const composer = page.locator('.agent-textarea:visible');
   await expect(composer).toBeEnabled();
   await originalTab.click();
   await model.click();
-  await expect(modelPanel.locator(selected)).toBeFocused();
+  await expect(modelPanel.locator(selected)).toBeVisible();
+  await expect(composer).toBeFocused();
   await tabs.last().click();
   await expect(composer).toBeFocused();
   await originalTab.click();

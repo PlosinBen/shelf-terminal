@@ -133,7 +133,7 @@ export function AgentView({ tabId, sessionId, cwd, connection, provider, project
       {!authRequired && <MessageList tabId={tabId} visible={visible} />}
       <div className="agent-bottom-panels">
         {!authRequired && <>
-          <DecisionPanel tabId={tabId} visible={visible} paneRef={rootRef} composing={composing} focusComposer={focusComposer} />
+          <DecisionPanel tabId={tabId} visible={visible} paneRef={rootRef} composerRef={inputRef} composing={composing} focusComposer={focusComposer} />
           <PlanPanel tabId={tabId} />
           <BackgroundTasksPanel tabId={tabId} />
         </>}

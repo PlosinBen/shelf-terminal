@@ -18,6 +18,7 @@ interface Props {
   tabId: string;
   visible: boolean;
   paneRef: RefObject<HTMLDivElement | null>;
+  composerRef: RefObject<HTMLTextAreaElement | null>;
   composing: RefObject<boolean>;
   focusComposer: () => void;
 }
@@ -37,7 +38,7 @@ interface Props {
  * by canUseTool which SDK serializes), so the priority gate is a
  * defence-in-depth detail rather than a likely scenario.
  */
-export function DecisionPanel({ tabId, visible, paneRef, composing, focusComposer }: Props) {
+export function DecisionPanel({ tabId, visible, paneRef, composerRef, composing, focusComposer }: Props) {
   const tab = useAgentTab(tabId);
   const pendingPermission = tab?.pendingPermission ?? null;
   const pendingPicker = tab?.pendingPicker ?? null;
@@ -139,10 +140,13 @@ export function DecisionPanel({ tabId, visible, paneRef, composing, focusCompose
       setLocalPickerStore(tabId, null);
       focusComposer();
     };
+    const fromStatusBar = localPicker.origin === CC.ORIGIN.STATUS_BAR;
     return (
       <SelectionPanel
         scopeToPanel
         settingsPane={paneRef}
+        settingsComposer={fromStatusBar ? composerRef : undefined}
+        ignoreRepeatedEnter={fromStatusBar}
         composing={composing}
         key={`config:${localPicker.origin}:${key}`}
         title={title}
@@ -152,7 +156,7 @@ export function DecisionPanel({ tabId, visible, paneRef, composing, focusCompose
         onSelect={(value) => {
           if (isAgentSendBlockedByConnection(tabId)) return;
           // Provider confirmation, never selection intent, changes displayed prefs.
-          if (localPicker.origin === CC.ORIGIN.STATUS_BAR) {
+          if (fromStatusBar) {
             emitAgent(CC.EVENT, { tabId, key, value });
           } else {
             const content = `/${localPicker.command} ${value}`;

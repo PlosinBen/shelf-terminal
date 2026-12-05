@@ -28,8 +28,10 @@ export interface SelectionOption {
 
 export interface SelectionPanelProps {
   scopeToPanel?: boolean;
-  /** Focus the selected option and allow Escape from the owning pane. */
+  /** Allow Escape from the owning pane for a local config picker. */
   settingsPane?: RefObject<HTMLElement | null>;
+  /** Route status-bar picker keys from the composer while it retains DOM focus. */
+  settingsComposer?: RefObject<HTMLTextAreaElement | null>;
   composing?: RefObject<boolean>;
   title: React.ReactNode;
   /** Optional description block shown between title and options (e.g. tool input JSON for permission). */
@@ -80,6 +82,7 @@ export function SelectionPanel({
   ignoreRepeatedEnter = false,
   scopeToPanel = false,
   settingsPane,
+  settingsComposer,
   composing,
   initialSelected = 0,
   hint,
@@ -95,8 +98,8 @@ export function SelectionPanel({
   );
 
   useLayoutEffect(() => {
-    if (settingsPane) selectedOption.current?.focus();
-  }, [settingsPane]);
+    if (settingsPane && !settingsComposer) selectedOption.current?.focus();
+  }, [settingsPane, settingsComposer]);
 
   useEffect(() => {
     if (!settingsPane) return;
@@ -118,7 +121,8 @@ export function SelectionPanel({
       // A pointer press on blank pane space leaves Chromium's focus on body.
       const escapeInPane = escape && pane && (path.includes(pane)
         || (e.target === document.body && pointerInSettingsPane.current));
-      if (scopeToPanel && !escapeInPane && !path.some(target => target === panelRef.current)) return;
+      const keyboardTarget = settingsComposer ? settingsComposer.current : panelRef.current;
+      if (scopeToPanel && !escapeInPane && !path.some(target => target === keyboardTarget)) return;
       if ((escape && e.repeat) || ((settingsPane || (escape && scopeToPanel)) && hasRendererOverlay())) return;
       const decision = decideSelectionKey(e.key, selected, options.length, cancellable, false);
       if (decision.kind === 'ignore') return;
@@ -139,7 +143,7 @@ export function SelectionPanel({
     // Capture phase so we beat xterm / global combo handlers that consume keys.
     window.addEventListener('keydown', handler, true);
     return () => window.removeEventListener('keydown', handler, true);
-  }, [options, selected, cancellable, ignoreRepeatedEnter, onSelect, onCancel, scopeToPanel, settingsPane, composing]);
+  }, [options, selected, cancellable, ignoreRepeatedEnter, onSelect, onCancel, scopeToPanel, settingsPane, settingsComposer, composing]);
 
   const defaultHint = (
     <>
@@ -167,9 +171,13 @@ export function SelectionPanel({
               key={opt.value}
               type="button"
               tabIndex={-1}
-              ref={settingsPane && selected === i ? selectedOption : undefined}
+              ref={settingsPane && !settingsComposer && selected === i ? selectedOption : undefined}
+              aria-current={settingsComposer && selected === i ? true : undefined}
               className={`agent-perm-option ${kindCls}${selCls}`}
               onFocus={() => setSelected(i)}
+              onMouseDown={settingsComposer ? event => {
+                if (event.button === 0) event.preventDefault();
+              } : undefined}
               onClick={() => onSelect(opt.value)}
             >
               <span className="agent-perm-indicator" aria-hidden="true">{selected === i ? '▶' : ' '}</span>
@@ -181,6 +189,7 @@ export function SelectionPanel({
           );
         })}
       </div>
+      {settingsComposer && <div className="sr-only" role="status">{options[selected]?.label}</div>}
       <div className="agent-perm-hint">{hint ?? defaultHint}</div>
     </div>
   );

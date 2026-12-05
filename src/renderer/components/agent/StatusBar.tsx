@@ -75,19 +75,25 @@ export function StatusBar({ tabId, provider, visible, focusComposer }: Props) {
   const rateLimits = tab?.rateLimits ?? [];
   const credits = tab?.credits ?? null;
 
+  const openSettingsPicker = useCallback((key: PermissionControlView['key'] | 'model' | 'effort') => {
+    if (tab?.pendingPermission || tab?.pendingPicker) return;
+    focusComposer();
+    setLocalPicker(tabId, { key, origin: CC.ORIGIN.STATUS_BAR });
+  }, [tabId, tab?.pendingPermission, tab?.pendingPicker, focusComposer]);
+
   const handleOpenModelPicker = useCallback(() => {
     if (controlsDisabled || !capabilities || capabilities.models.length === 0) return;
-    setLocalPicker(tabId, { key: 'model', origin: CC.ORIGIN.STATUS_BAR });
-  }, [tabId, capabilities, controlsDisabled]);
+    openSettingsPicker('model');
+  }, [capabilities, controlsDisabled, openSettingsPicker]);
 
   const handleOpenPermissionPicker = useCallback((key: PermissionControlView['key']) => {
-    if (!controlsDisabled) setLocalPicker(tabId, { key, origin: CC.ORIGIN.STATUS_BAR });
-  }, [tabId, controlsDisabled]);
+    if (!controlsDisabled) openSettingsPicker(key);
+  }, [controlsDisabled, openSettingsPicker]);
 
   const handleOpenEffortPicker = useCallback(() => {
     if (controlsDisabled || !capabilities || capabilities.effortLevels.length === 0) return;
-    setLocalPicker(tabId, { key: 'effort', origin: CC.ORIGIN.STATUS_BAR });
-  }, [tabId, capabilities, controlsDisabled]);
+    openSettingsPicker('effort');
+  }, [capabilities, controlsDisabled, openSettingsPicker]);
 
   const permissionControls = capabilities ? permissionControlViews({
     permissionModes: capabilities.permissionModes,

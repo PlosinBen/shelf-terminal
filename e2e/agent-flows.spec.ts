@@ -1097,7 +1097,7 @@ test.describe('agent flows via fake provider', () => {
         await expect(button).not.toBeFocused();
         await expect(pickerHeading).toHaveText(heading);
         const picker = page.getByRole('group', { name: heading });
-        await expect(picker.locator('.agent-perm-option.selected')).toBeFocused();
+        await expect(composer).toBeFocused();
         await expect(picker.getByRole('button').first()).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(pickerHeading).toHaveCount(0);
@@ -1327,16 +1327,30 @@ test.describe('agent flows via fake provider', () => {
       for (const { name, heading, destination } of settings) {
         const action = agent.getByRole('button', { name, exact: true });
         const menu = agent.getByRole('group', { name: heading });
-        await page.keyboard.press('Tab');
+        await composer.focus();
         await action.click();
         await expect(menu).toBeVisible();
-        await expect(menu.getByRole('button').and(menu.locator('.selected'))).toBeFocused();
+        const cursor = menu.locator('.agent-perm-option.selected');
+        const initial = await cursor.innerText();
+        await page.keyboard.press('ArrowDown');
+        await expect(cursor).not.toHaveText(initial);
+        await expect(cursor.locator('.agent-perm-indicator')).toHaveText('▶');
+        await expect(cursor).toHaveAttribute('aria-current', 'true');
+        await expect(menu.getByRole('status')).toHaveText(await cursor.locator('.agent-perm-option-label').evaluate(label => label.firstChild!.textContent!));
+        if (destination === 'history') {
+          await agent.screenshot({ path: testInfo.outputPath('mode-selection.png') });
+        }
+        await expect(composer).toBeFocused();
+        for (const option of await menu.getByRole('button').all()) {
+          await expect(option).not.toBeFocused();
+          await expect(option).toHaveCSS('outline-style', 'none');
+        }
         await expect(menu).not.toBeFocused();
         await expect(menu).toHaveCSS('outline-style', 'none');
         if (destination === 'history') {
-          await agent.screenshot({ path: testInfo.outputPath('mode-selection.png') });
           await reply.locator('p').click({ position: { x: 8, y: 6 } });
-          await expect(agent.getByRole('region', { name: 'Agent messages' })).toBeFocused();
+          await expect(composer).toBeFocused();
+          await agent.getByRole('region', { name: 'Agent messages' }).focus();
         } else if (destination === 'composer') {
           await composer.click();
           await expect(composer).toBeFocused();
@@ -1382,7 +1396,7 @@ test.describe('agent flows via fake provider', () => {
       await expect(status).toHaveText('running');
       await composer.fill('keep this draft');
       await model.click();
-      await expect(picker.locator('.agent-perm-option.selected')).toBeFocused();
+      await expect(composer).toBeFocused();
       await composer.click();
       await expect(picker).toBeVisible();
 
@@ -1444,11 +1458,18 @@ test.describe('agent flows via fake provider', () => {
       await sendAgentPrompt(page, 'delay:4000|text:original work completed');
       await expect(page.locator('.agent-status-label:visible')).toHaveText('running');
       const users = page.locator('.agent-messages:visible .agent-msg-user');
+      const composer = page.locator('.agent-textarea:visible');
       await expect(users).toHaveCount(1);
+      await composer.fill('keep this draft while changing model');
       await page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'fake-model' }).click();
-      await expect(page.getByRole('group', { name: 'Select model' }).locator('.agent-perm-option.selected')).toBeFocused();
+      await expect(composer).toBeFocused();
       await page.keyboard.press('ArrowDown');
-      await page.keyboard.press('Enter');
+      await page.keyboard.down('Enter');
+      await expect(page.getByRole('group', { name: 'Select model' })).toBeHidden();
+      await page.keyboard.down('Enter');
+      await page.keyboard.up('Enter');
+      await expect(composer).toBeFocused();
+      await expect(composer).toHaveValue('keep this draft while changing model');
       await expect(page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'fake-model-pro' })).toHaveText('fake-model-pro', { timeout: 2000 });
       await expect(page.locator('.agent-config-feedback')).toHaveCount(0);
       await expect(page.locator('.agent-status-label:visible')).toHaveText('running');
@@ -1468,8 +1489,17 @@ test.describe('agent flows via fake provider', () => {
     test('defers effort ahead of queued messages while slash picker remains ordinary input', async ({ shelfApp: { page: shell } }) => {
       const page = await setupProject(shell); await openAgentTab(page);
       await sendAgentPrompt(page, 'delay:3500|text:first work completed');
+      const composer = page.locator('.agent-textarea:visible');
       await page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'effort:' }).click();
-      await page.locator('.agent-perm-option:visible', { hasText: 'high' }).click();
+      const high = page.locator('.agent-perm-option:visible', { hasText: 'high' });
+      await high.hover();
+      await page.mouse.down();
+      try {
+        await expect(composer).toBeFocused();
+        await expect(high).toHaveCSS('outline-style', 'none');
+      } finally {
+        await page.mouse.up();
+      }
       await expect(page.locator('.agent-config-feedback')).toHaveAttribute('data-state', 'deferred');
       await expect(page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'fake-model' })).toHaveAttribute('aria-disabled', 'true');
       await expect(page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'effort:' })).toHaveText('effort: medium');

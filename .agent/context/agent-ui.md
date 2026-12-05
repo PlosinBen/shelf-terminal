@@ -329,9 +329,11 @@ Split 容器填滿工作區，為 pane 內以絕對定位呈現的 Agent View �
 
 工具核准與結構化問詢出現時保留當前焦點。用 Tab 或滑鼠把焦點移入面板後，方向鍵、Enter 與 picker 的 Space／Esc 才交給該問詢處理。問詢自填欄的 Enter 可送出答案。方向鍵離開自填欄時把焦點移回面板，後續按鍵仍作用於同一問詢。IME 組字期間由輸入法處理按鍵。
 
-Composer 和問詢同屬 Agent View。若鍵盤 capture 的範圍是整個 View，composer 的 Enter 會在送出或排隊前先被問詢處理。Agent View 使用面板範圍，使用者從狀態列或 slash 主動開啟本機設定選單時則直接聚焦該選單。共用 SelectionPanel 的全域提示使用既有鍵盤行為。
+工具問詢的鍵盤 capture 限於面板，讓同一 Agent View 的 composer 仍可用 Enter 送出或排隊。從 slash 開啟的本機設定選單聚焦目前選項並沿用面板鍵盤操作。全域提示則依各自的 overlay 接收按鍵。
 
-從狀態列開啟模型清單時，焦點移到清單。若使用者把焦點移回同一 View 的 composer，且模型清單仍可見、沒有待處理的權限或結構化問詢，單按 Esc 就會關閉清單，保留 composer 焦點、草稿、原模型及正在執行的工作。上層介面、IME 和可見的 slash 選單優先處理 Esc。用來關閉模型清單的 Esc 會重置停止手勢，接下來仍需兩次 Esc 才能停止。相關斷言見 [Agent 鍵盤操作驗證](../verification.md#agent-鍵盤操作)。
+狀態列設定選單由同一 View 的 composer 接收方向鍵與 Enter。方向鍵移動反白與箭頭，並以目前項目標記及即時狀態文字提供輔助技術資訊。主鍵點選選項時保留 composer 的 DOM 焦點。Enter 確認一次並保留草稿，長按產生的重複事件不會送出草稿。
+
+Esc 可從同一 pane 取消設定，包含點擊空白處後落在 body 的焦點。取消保留草稿、設定與正在執行的工作，並重置停止手勢。上層介面或 IME 使用按鍵期間，設定選單讓出鍵盤事件。工具權限與結構化問詢優先於設定選單。相關斷言見 [Agent 鍵盤操作驗證](../verification.md#agent-鍵盤操作)。
 
 ## agent-ui#19 — Agent 閱讀區與底部面板各自捲動 · [Decision]
 
