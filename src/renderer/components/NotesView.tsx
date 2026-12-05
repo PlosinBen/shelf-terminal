@@ -5,6 +5,7 @@ import { NoteEditor, type NoteEditorHandle } from './NoteEditor';
 import type { NoteMeta, Filter } from './notes-types';
 import { RightPanel } from './RightPanel';
 import { AgentBoard } from './AgentBoard';
+import { moveMenuFocus } from '../utils/renderer-overlay';
 
 export function NotesView() {
   const { projects, activeProjectIndex } = useStore();
@@ -100,6 +101,7 @@ export function NotesView() {
     <RightPanel
       className="notes-view"
       aria-label="Notes"
+      onKeyDown={!inActive && !boardOpen ? moveMenuFocus : undefined}
       onRequestClose={() => closeRightSidebar('notes')}
       header={(
         <>

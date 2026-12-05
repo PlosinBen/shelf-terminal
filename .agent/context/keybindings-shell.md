@@ -139,7 +139,7 @@ Chromium 在視窗切回時保留聚焦元素與游標位置，涵蓋 Notes、Ag
 
 已有遮罩關閉入口的編輯器、確認窗與 picker，以直接按在遮罩上的滑鼠事件觸發關閉。從內容區拖到遮罩放開會保留對話框與草稿。Settings 透過 Cancel、關閉按鈕或 Escape 取消。Settings、Folder Picker、Command Picker 與 Quick Note 的遮罩層級高於背景右鍵選單。
 
-New Project 將焦點放在資料夾搜尋欄。Up、breadcrumb 與清單滑鼠操作會將焦點交回搜尋欄。搜尋有內容時，Escape 清除搜尋並取消反白。搜尋為空時，Escape 關閉對話框。搜尋欄將 IME 組字期間的 Enter 和 Escape 交給輸入法。Tab 和 Shift+Tab 在對話框內循環。
+New Project 將焦點放在資料夾搜尋欄。Up、breadcrumb 與清單滑鼠操作會將焦點交回搜尋欄。搜尋有內容時，Escape 清除搜尋並取消反白。搜尋為空時，Escape 關閉對話框。搜尋欄將 IME 組字期間的 Enter 和 Escape 交給輸入法。瀏覽步驟只有一個搜尋欄，Tab 和 Shift+Tab 保留焦點。
 
 Project Edit 的 Escape 先關閉內層色盤，表單草稿可繼續編輯。Worktree Create 在對話框內沿用 Escape 取消，建立中由既有 in-flight guard 擋住。Finish／Abandon 確認窗開啟時取得鍵盤焦點，閒置時 Escape 取消，執行中保留確認窗。確認窗仍擁有焦點時，離開會將焦點交還給原本的元素。
 
@@ -155,7 +155,7 @@ Project Edit 的 Escape 先關閉內層色盤，表單草稿可繼續編輯。Wo
 
 ## keybindings-shell#13 — 對話框、Settings 分頁與選單的鍵盤範圍 · [Decision]
 
-Settings、Project Edit 與委派選擇器的 Tab 會在對話框內循環。委派選擇器初始聚焦 Cancel，Escape 送出取消，回到原焦點。Settings 以方向鍵與 Home／End 切換分頁，Tab 前往目前分頁的內容。
+Settings 和 Project Edit 的 Tab 在目前表單的可編輯欄位間循環。委派選擇器初始聚焦 Cancel，方向鍵移動選擇，Escape 送出取消並回到原焦點。Settings 以方向鍵與 Home／End 切換分頁。
 
 Sidebar 專案列與已聚焦的 TabBar 分頁可用 Shift+F10 或 Context Menu 鍵開啟操作。TabBar 的 New tab 按鈕可用 Enter 或 Space 開啟。以鍵盤開啟時，選單聚焦第一個可用操作，方向鍵與 Home／End 移動焦點，Escape 回到入口。滑鼠開啟的選單沿用既有焦點行為。
 
@@ -163,14 +163,16 @@ Sidebar 專案列與已聚焦的 TabBar 分頁可用 Shift+F10 或 Context Menu 
 
 **Decision**　資訊列與工具列的資訊和操作略過 Tab／Shift+Tab。保留原生按鈕語意及滑鼠操作，並由對應的快捷鍵或命令提供需要的鍵盤入口。Agent status bar 是第一個採用此規則的區域。它的額度說明保留 hover 與可存取描述。
 
-**Reason**　Tab 巡覽沿著主要工作區移動。選單或確認對話框開啟後接管自己的鍵盤操作。Agent 狀態列的選單與確認視窗關閉時，焦點回到仍可見的同一 Agent View composer。View 隱藏時關閉這些介面，由新 View 管理焦點。
+**Reason**　工作區預設將鍵盤保留在目前內容。選單或確認對話框開啟後接管自己的鍵盤操作。Agent 狀態列的選單與確認視窗關閉時，焦點回到仍可見的同一 Agent View composer。View 隱藏時關閉這些介面，由新 View 管理焦點。
 
 **Do not change casually because**　只調整相關控制項的 Tab 順序與滑鼠聚焦行為，保留其他鍵盤焦點提示。盤點對等命令時要核對執行路徑。Agent 的 `/model`、`/effort` 和 `/permission` 選單會送出 provider slash 並依 FIFO 排隊。狀態列選單使用獨立 session control。Clear History 清除 Shelf 本機顯示與儲存的歷史，provider `/clear` 處理 provider 對話。
 
 ## keybindings-shell#15 — 工作區巡覽與 Agent 歷史焦點 · [Decision]
 
-Tab／Shift+Tab 略過工作分頁、頁尾更新按鈕、Agent 的 Send／Stop、歷史 Markdown 連結與 MCP 摺疊標題。滑鼠仍可操作這些控制項。工作分頁沿用既有切換快捷鍵，分頁改名時仍可聚焦欄位。Composer 的 Enter 送出，執行期間依既有雙 Esc 手勢停止。
+Shelf 主視窗、嵌入 Project 與獨立 Project renderer 共用 Tab 規則。終端、編輯器與 composer 補全先接收自己的按鍵，Web guest 管理頁面內的巡覽。尚未處理的普通 Tab／Shift+Tab 取消 Chromium 循序巡覽，因此從空白處、body 或單一輸入出發時保留焦點，新加入的頁面按鈕和連結也適用。明確的多欄位表單以 `data-tab-fields` 標出範圍，焦點在可見、可編輯且啟用的欄位間循環。面板和清單沿用各自的方向鍵、Enter 與 Escape。滑鼠、快捷鍵與程式主動聚焦仍可使用。
 
-Agent 歷史可用 Tab 聚焦，方便用 PageUp／End 閱讀。以滑鼠按歷史區空白背景時保留當前焦點。從 composer 點空白後按 Esc、Enter，按鍵仍由 composer 接收。文字、連結和其他內容的滑鼠操作沿用其原生行為。
+Chromium 按下滑鼠時會聚焦可捲動的歷史區或其內容。從編輯欄位點進歷史時，普通點擊完成且文字選取為空才還原欄位焦點。這讓下一個 Esc 和 Enter 仍由原輸入處理。拖選保留瀏覽器選取與複製，滾輪、捲軸和歷史內的按鈕與連結仍由正常指標事件處理。主動聚焦歷史後的 PageUp／End 仍可閱讀。
 
-GitHub Skill Import 預覽完成時，若 renderer 有開啟的覆蓋層，預覽仍顯示在 Skills 面板，按鍵保留在前景。一般預覽流程會聚焦匯入按鈕。
+Agent 設定選單將初始焦點交給目前選項。方向鍵和 Enter 由選單內的焦點處理。Escape 可從同一 Agent pane 的歷史、composer 或剛點過的空白處取消，還原 composer 焦點，並消耗本次 Stop 手勢。若有上層覆蓋、IME、另一個 pane 或真正的權限／問詢面板，該介面沿用自身按鍵規則。
+
+GitHub Skill Import 預覽完成時，若 renderer 有開啟的覆蓋層，預覽仍顯示在 Skills 面板，按鍵保留在前景。一般預覽流程會聚焦匯入按鈕，Shift+Tab 保留該焦點，Escape 取消後還原匯入入口。

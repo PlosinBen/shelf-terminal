@@ -1,4 +1,5 @@
 import React, { useId, useRef, useState } from 'react';
+import { tabFieldScope } from '../../utils/workspace-tab';
 import type { AppSettings, ProviderModel } from '@shared/types';
 import { PM_PROVIDERS, AGENT_PROVIDER_REGISTRY } from '@shared/types';
 import { formatContextWindow } from './helpers';
@@ -100,7 +101,7 @@ function ProviderModelsSection({ provider, customModels, onChange }: {
           </div>
         ))}
         {adding ? (
-          <div className="custom-model-add-form">
+          <div className="custom-model-add-form" {...tabFieldScope}>
             <div className="custom-model-add-row">
               <input ref={idInput} className="settings-input" type="text" value={newId}
                 onChange={e => setNewId(e.target.value)} aria-label="Model ID" placeholder="model-id" style={{ flex: 1 }}

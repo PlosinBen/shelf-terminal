@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, type RefObject } from 'react';
 import { isAgentSendBlockedByConnection } from '../../agent-connection-recovery';
 import { CONFIG_CONTROL as CC } from '@shared/agent-config-control';
 import { createAgentInputMessage, AGENT_INPUT_SOURCE } from '@shared/agent-input';
@@ -17,6 +17,8 @@ import { permissionControlViews } from './permission-control-view';
 interface Props {
   tabId: string;
   visible: boolean;
+  paneRef: RefObject<HTMLDivElement | null>;
+  composing: RefObject<boolean>;
   focusComposer: () => void;
 }
 
@@ -35,7 +37,7 @@ interface Props {
  * by canUseTool which SDK serializes), so the priority gate is a
  * defence-in-depth detail rather than a likely scenario.
  */
-export function DecisionPanel({ tabId, visible, focusComposer }: Props) {
+export function DecisionPanel({ tabId, visible, paneRef, composing, focusComposer }: Props) {
   const tab = useAgentTab(tabId);
   const pendingPermission = tab?.pendingPermission ?? null;
   const pendingPicker = tab?.pendingPicker ?? null;
@@ -140,7 +142,8 @@ export function DecisionPanel({ tabId, visible, focusComposer }: Props) {
     return (
       <SelectionPanel
         scopeToPanel
-        autoFocus
+        settingsPane={paneRef}
+        composing={composing}
         key={`config:${localPicker.origin}:${key}`}
         title={title}
         options={options}

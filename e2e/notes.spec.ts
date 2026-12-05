@@ -84,7 +84,7 @@ test.describe('Notes panel', () => {
     await panel.locator('.notes-back').click();
 
     await panel.getByRole('button', { name: /^All/ }).focus();
-    await page.keyboard.press('Tab');
+    await page.keyboard.press('ArrowDown');
     await expect(panel.getByRole('button', { name: /^Keyboard note/ })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(editor).toHaveValue('Keyboard note');

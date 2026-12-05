@@ -78,8 +78,8 @@ for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
     await expectContrast(lastPath, theme);
 
     await page.keyboard.press('Shift+Tab');
-    await expect(cancel).toBeFocused();
-    await page.keyboard.press('Enter');
+    await expect(confirm).toBeFocused();
+    await page.keyboard.press('Escape');
     await expect(openImport).toBeFocused();
   });
 }
@@ -198,7 +198,7 @@ test('skills: opens a skill from the list by keyboard', async ({ shelfApp: { pag
   await panel.locator('.notes-back').click();
 
   await panel.getByRole('button', { name: 'Close Skills' }).focus();
-  await page.keyboard.press('Tab');
+  await page.keyboard.press('ArrowDown');
   await expect(panel.getByRole('button', { name: /^my-skill/ })).toBeFocused();
   await page.keyboard.press('Space');
   await expect(editor).toHaveValue(/name: my-skill/);
@@ -321,12 +321,11 @@ test('skills: add, edit, switch and delete an aux file', async ({ shelfApp }) =>
   await expect(add).toBeDisabled();
   await input.fill('discard.md');
   await page.keyboard.press('Tab');
-  await expect(cancel).toBeFocused();
+  await expect(input).toBeFocused();
   await expect.poll(async () => (await cancel.boundingBox())!.x < (await add.boundingBox())!.x).toBe(true);
-  await page.keyboard.press('Tab');
-  await expect(add).toBeFocused();
   await page.keyboard.press('Shift+Tab');
-  await page.keyboard.press('Enter');
+  await expect(input).toBeFocused();
+  await page.keyboard.press('Escape');
   await expect(fileForm).toHaveCount(0);
   await expect(page.locator('.skills-files')).toHaveCount(0);
 
@@ -345,12 +344,11 @@ test('skills: add, edit, switch and delete an aux file', async ({ shelfApp }) =>
   await expect(page.locator('.skills-view .skills-error')).toHaveCount(0);
 
   // Switch back to SKILL.md → its content shows; switch to the script → persisted.
-  await page.getByRole('button', { name: 'Delete', exact: true }).focus();
-  await page.keyboard.press('Tab');
+  await page.getByRole('button', { name: 'SKILL.md', exact: true }).focus();
   await expect(page.getByRole('button', { name: 'SKILL.md', exact: true })).toBeFocused();
   await page.keyboard.press('Space');
   await expect(ta).toHaveValue(/name: my-skill/);
-  await page.keyboard.press('Tab');
+  await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('button', { name: 'scripts/build.sh', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(ta).toHaveValue('#!/bin/sh\necho building');
@@ -361,7 +359,7 @@ test('skills: add, edit, switch and delete an aux file', async ({ shelfApp }) =>
   await app.evaluate(({ dialog }) => {
     (dialog as any).showMessageBox = async () => ({ response: 0, checkboxChecked: false });
   });
-  await page.keyboard.press('Tab');
+  await page.keyboard.press('ArrowDown');
   const deleteFile = page.getByRole('button', { name: 'Delete scripts/build.sh' });
   await expect(deleteFile).toBeFocused();
   await expect(deleteFile).toHaveCSS('opacity', '1');

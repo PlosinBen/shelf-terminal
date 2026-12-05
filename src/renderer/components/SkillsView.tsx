@@ -1,7 +1,7 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, forwardRef, useImperativeHandle } from 'react';
 import { closeRightSidebar, registerRightPanelExit } from '../store';
 import { renderMarkdown } from '../utils/markdown';
-import { hasRendererOverlay } from '../utils/renderer-overlay';
+import { dismissOnEscape, hasRendererOverlay, moveMenuFocus } from '../utils/renderer-overlay';
 import { LockIcon, UnlockIcon, PowerIcon } from './icons';
 import { RightPanel } from './RightPanel';
 import { SKILL_MAIN_FILE as SKILL_MD } from '@shared/skill-files';
@@ -70,6 +70,7 @@ export function SkillsView() {
     <RightPanel
       className="skills-view"
       aria-label="Skills"
+      onKeyDown={!inEditor && !importing ? moveMenuFocus : undefined}
       onRequestClose={() => closeRightSidebar('skills')}
       header={(
         <>
@@ -145,7 +146,8 @@ function GitHubSkillImport({ onCancel, onImported }: { onCancel: () => void; onI
   }
 
   return (
-    <form className="skills-github-import" onSubmit={event => { event.preventDefault(); void submit(); }}>
+    <form className="skills-github-import" onSubmit={event => { event.preventDefault(); void submit(); }}
+      onKeyDown={event => { if (!busy && !hasRendererOverlay()) dismissOnEscape(event, onCancel); }}>
       <div className="skills-github-import-body">
         <div className="skills-github-import-url">
           <label htmlFor="github-skill-url">Public GitHub directory URL</label>
@@ -461,7 +463,7 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
       </div>
 
       {showFilesBox && (
-        <div className="skills-files">
+        <div className="skills-files" onKeyDown={moveMenuFocus}>
           <div
             className={`skills-file-item ${activeFile === SKILL_MD ? 'active' : ''}`}
           >

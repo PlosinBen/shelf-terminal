@@ -68,6 +68,8 @@ test.describe('unified Autopilot takeover', () => {
     await expect(picker().locator('.delegation-target')).toHaveCount(1);
     await expect(picker().getByRole('button', { name: 'Cancel' })).toBeFocused();
     await page.keyboard.press('Tab');
+    await expect(picker().getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
     await expect(picker().locator('.delegation-target')).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(picker()).not.toBeVisible();
@@ -109,7 +111,7 @@ test.describe('unified Autopilot takeover', () => {
     await expect(toggle).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(count).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await expect(chevron).toHaveCSS('transform', 'none');
-    await intervene.focus();
+    await toggle.focus();
     await page.keyboard.press('Shift+Tab');
     await expect(toggle).toBeFocused();
     await expect(toggle).toHaveCSS('outline-width', '2px');
@@ -189,7 +191,7 @@ test.describe('unified Autopilot takeover', () => {
     await toggle.click();
     await expect(progress).toBeHidden();
     expect(await workerLayout(endIntervention)).toEqual(openStopBox);
-    await stop.focus();
+    await endIntervention.focus();
     await page.keyboard.press('Shift+Tab');
     await expect(endIntervention).toBeFocused();
     await expect(endIntervention).toHaveCSS('outline-width', '2px');
@@ -203,8 +205,7 @@ test.describe('unified Autopilot takeover', () => {
     await expect(progress).toBeVisible();
     expect(await workerLayout(intervene)).toEqual(closedStopBox);
     await toggle.click();
-    await stop.focus();
-    await page.keyboard.press('Shift+Tab');
+    await intervene.focus();
     await expect(intervene).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.locator('.sidebar-item.active')).toContainText('spike');

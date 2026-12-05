@@ -15,19 +15,16 @@ export type CommandPickerKeyAction = 'up' | 'down' | 'execute' | 'close' | 'none
  * defer EVERY key to the IME so the user can pick characters instead of
  * accidentally moving the selection / running a command. See GOTCHAS.
  *
- * Tab/Shift+Tab navigate the command list. The empty picker handles Tab
- * separately when it has an Edit Project button.
+ * Arrow keys navigate the command list.
  */
 export function decideCommandPickerKey(
   key: string,
   isComposing: boolean,
-  shiftKey = false,
 ): CommandPickerKeyAction {
   if (isComposing) return 'none';
   switch (key) {
     case 'ArrowDown': return 'down';
     case 'ArrowUp': return 'up';
-    case 'Tab': return shiftKey ? 'up' : 'down';
     case 'Enter': return 'execute';
     case 'Escape': return 'close';
     default: return 'none';
@@ -93,10 +90,10 @@ export function CommandPicker() {
   );
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    const action = decideCommandPickerKey(e.key, e.nativeEvent.isComposing, e.shiftKey);
+    const action = decideCommandPickerKey(e.key, e.nativeEvent.isComposing);
     if (action === 'none') return;
     const editButton = editButtonRef.current;
-    if (editButton && e.key === 'Tab') {
+    if (editButton && (action === 'up' || action === 'down')) {
       e.preventDefault();
       (e.target === editButton ? inputRef.current : editButton)?.focus();
       return;

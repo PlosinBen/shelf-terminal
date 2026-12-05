@@ -70,6 +70,7 @@ export function AgentView({ tabId, sessionId, cwd, connection, provider, project
   // captured, not just inside the textarea.
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const composing = useRef(false);
   const focusComposer = useCallback(() => {
     if (visible && !authRequired) inputRef.current?.focus();
   }, [visible, authRequired]);
@@ -132,7 +133,7 @@ export function AgentView({ tabId, sessionId, cwd, connection, provider, project
       {!authRequired && <MessageList tabId={tabId} visible={visible} />}
       <div className="agent-bottom-panels">
         {!authRequired && <>
-          <DecisionPanel tabId={tabId} visible={visible} focusComposer={focusComposer} />
+          <DecisionPanel tabId={tabId} visible={visible} paneRef={rootRef} composing={composing} focusComposer={focusComposer} />
           <PlanPanel tabId={tabId} />
           <BackgroundTasksPanel tabId={tabId} />
         </>}
@@ -148,6 +149,7 @@ export function AgentView({ tabId, sessionId, cwd, connection, provider, project
         visible={visible}
         rootRef={rootRef}
         inputRef={inputRef}
+        composing={composing}
       />
       {!authRequired && <StatusBar tabId={tabId} provider={provider} visible={visible} focusComposer={focusComposer} />}
     </div>

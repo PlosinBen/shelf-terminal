@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { tabFieldScope } from '../../utils/workspace-tab';
 import { IPC } from '@shared/ipc-channels';
 import type { Connection } from '@shared/types';
 import { SshConnectionForm } from './SshConnectionForm';
@@ -50,7 +51,7 @@ function EnvironmentForm({ type, previous, onBrowse, onDraftChange, onCancel }: 
   };
 
   return (
-    <form className="conn-step" onSubmit={event => {
+    <form className="conn-step" {...tabFieldScope} onSubmit={event => {
       event.preventDefault();
       if (!target) return;
       select(target);

@@ -192,10 +192,24 @@ test('opening an Agent from a disconnected project gives the first tab a movable
   await expect(project.evaluate(projectId => window.shelfApi.projectWindow.openTab(projectId, { kind: 'terminal' }), id))
     .rejects.toThrow('Project window command requires the Shelf window');
 
+  const composer = project.locator('.agent-textarea');
+  const replies = project.locator('.agent-msg-reply');
+  async function sendAfterTabs(message: string) {
+    await composer.fill(`text:${message}`);
+    for (const key of ['Shift+Tab', 'Shift+Tab', 'Tab', 'Tab']) {
+      await project.keyboard.press(key);
+      await expect(composer).toBeFocused();
+    }
+    await project.keyboard.press('Enter');
+    await expect(replies.last()).toHaveText(message);
+    await expect(project.locator('.tab-bar .tab')).toHaveCount(1);
+  }
+  await sendAfterTabs('started in an embedded project');
+
   await row.click({ button: 'right' });
   await page.getByRole('button', { name: 'Move Tabs to Project Window' }).click();
-  await sendAgentPrompt(project, 'text:started in a scoped project');
-  await expect(project.locator('.agent-msg-reply')).toHaveText('started in a scoped project');
+  await expect(page.getByRole('button', { name: 'Go to Project Window' })).toBeVisible();
+  await sendAfterTabs('continued in a detached project');
 });
 
 test('a connected project moves its live Web tab out and back', async ({ shelfApp: { app, page, userDataDir } }) => {

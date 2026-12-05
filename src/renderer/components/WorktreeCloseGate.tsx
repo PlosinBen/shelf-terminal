@@ -5,7 +5,8 @@ import { on, emit, Events } from '../events';
 import { debugLog } from '../debugLog';
 import type { BranchMergedInfo, GitBranchInfo, WorktreeCloseKind } from '@shared/types';
 import { prepareDelegationClose } from '../delegation-events';
-import { dismissOnBackdrop, dismissOnEscape } from '../utils/renderer-overlay';
+import { dismissOnBackdrop, dismissOnEscape, moveMenuFocus } from '../utils/renderer-overlay';
+import { tabFieldScope } from '../utils/workspace-tab';
 
 // User-committed finish/abandon popup for a worktree sub-project (#lifecycle).
 // Opened from the sidebar menu or an agent's side-effect-free proposal
@@ -58,6 +59,7 @@ export function WorktreeCloseGate() {
   const [mergeInfo, setMergeInfo] = useState<BranchMergedInfo | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const discardNotesRef = useRef<HTMLInputElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
 
   const sub = state ? projects.find((p) => p.id === state.subProjectId) : undefined;
   const parent = sub ? projects.find((p) => p.id === sub.parentProjectId) : undefined;
@@ -367,7 +369,7 @@ export function WorktreeCloseGate() {
       onMouseDown={busy ? undefined : e => dismissOnBackdrop(e, close)}
       onKeyDown={e => dismissOnEscape(e, () => { if (!busy) close(); })}
     >
-      <div className="worktree-dialog worktree-close-dialog" ref={dialogRef} tabIndex={-1}
+      <div className="worktree-dialog worktree-close-dialog" ref={dialogRef} tabIndex={-1} {...tabFieldScope}
         role="dialog" aria-label={title} aria-busy={busy}
       >
         <div className="settings-header">
@@ -438,6 +440,11 @@ export function WorktreeCloseGate() {
                   type="checkbox"
                   checked={discardNotes}
                   onChange={e => setDiscardNotes(e.target.checked)}
+                  onKeyDown={event => {
+                    if (event.key !== 'ArrowDown' || event.nativeEvent.isComposing) return;
+                    event.preventDefault();
+                    cancelRef.current?.focus();
+                  }}
                   disabled={busy}
                 />
                 <span>Discard the listed feature notes</span>
@@ -465,8 +472,8 @@ export function WorktreeCloseGate() {
             </div>
           )}
         </div>
-        <div className="project-edit-footer">
-          <button className="conn-btn conn-btn-cancel" onClick={close} disabled={busy}>Cancel</button>
+        <div className="project-edit-footer" onKeyDown={moveMenuFocus}>
+          <button ref={cancelRef} className="conn-btn conn-btn-cancel" onClick={close} disabled={busy}>Cancel</button>
           <button
             className={`conn-btn ${isAbandon ? 'conn-btn-danger' : 'conn-btn-next'}`}
             onClick={approve}

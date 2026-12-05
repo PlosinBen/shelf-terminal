@@ -89,9 +89,10 @@ for (const requestedWidth of [1000, 600, 400, 320]) {
     const editor = page.getByRole('dialog', { name: 'Edit Project' });
     const editorBody = editor.locator('.project-edit-body');
     await expectNoHorizontalOverflow(editorBody, editor, 'Project Edit');
-    await editor.getByRole('button', { name: 'Save', exact: true }).focus();
+    const save = editor.getByRole('button', { name: 'Save', exact: true });
+    await save.focus();
     await page.keyboard.press('Tab');
-    await expect(editor.getByRole('button', { name: 'Close project editor' })).toBeFocused();
+    await expect(save).toBeFocused();
     const removeCommand = editor.locator('.quick-command-row button').last();
     const commandInput = editor.locator('.quick-command-cmd').last();
     await removeCommand.scrollIntoViewIfNeeded();
@@ -122,6 +123,8 @@ for (const requestedWidth of [1000, 600, 400, 320]) {
     }
     await runtime.screenshot({ path: testInfo.outputPath('command-picker.png') });
     await filter.press('Tab');
+    await expect(list.locator('.selected')).toContainText('diagnostics 0');
+    await filter.press('ArrowDown');
     await expect(list.locator('.selected')).toContainText('diagnostics 1');
     for (let index = 0; index < 23; index++) await filter.press('ArrowDown');
     const selected = list.locator('.selected');

@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from 'react';
+import { tabFieldScope } from '../../utils/workspace-tab';
 import { DELEGATION as D, sameAgentView, type DelegationSnapshot } from '@shared/agent-delegation';
 import { AUTOPILOT as A, type AutopilotParent, type AutopilotPermissions, type TaskControl } from '@shared/autopilot';
 import { isAgentProvider, providerLabel } from '@shared/agent-providers';
@@ -142,7 +143,7 @@ export function AutopilotPanel({ owner, projectName }: { owner: AutopilotParent;
       </small>}
     </header>
     {taskErrors[key] && <div className="delegation-error" role="alert">{taskErrors[key]}</div>}
-    {!compact && <div id={editor} hidden={!draft}>{draft && <form className="autopilot-editor" onSubmit={e => { e.preventDefault(); if (!saving && !targetIssue) void control({ kind: A.CONTROL.PERMISSIONS, parent: owner.parent, grants: draft }); }}>
+    {!compact && <div id={editor} hidden={!draft}>{draft && <form className="autopilot-editor" {...tabFieldScope} onSubmit={e => { e.preventDefault(); if (!saving && !targetIssue) void control({ kind: A.CONTROL.PERMISSIONS, parent: owner.parent, grants: draft }); }}>
       <AutopilotGrants value={draft} change={changeDraft} disabled={saving} lookup={lookup} retry={loadBranches} />
       <div className="autopilot-editor-actions">
         <button type="submit" className="delegation-button" disabled={saving || !!targetIssue}>Save permissions</button>

@@ -316,6 +316,7 @@ title: shelf-terminal — Intent → File Index
 | 右側 panel 共用外框 / resize | `components/RightPanel.tsx` | 各右側 panel 共用的 aside shell、width policy、header wrapper 與 drag lifecycle |
 | 右側 sidebar toggle | `store.toggleRightSidebar(feature)` | Autopilot/PM/Notes/Skills/MCP/Backup/DevTools 各 panel 共用的 toggle action |
 | Overlay 關閉手勢與 Escape 優先序 | `utils/renderer-overlay.ts` | 判斷可見的全域選單、預覽和對話框，處理 backdrop 與對話框鍵盤事件 |
+| 工作區 Tab 焦點規則 | `utils/workspace-tab.ts` | 攔住瀏覽器循序巡覽，提供表單欄位循環 |
 | Tooltip 快捷鍵 helper | `utils/format-keybinding.ts` | 純函式 `formatCombo` / `tooltipWithShortcut` |
 | PM stream reducer | `components/pm-view-reducer.ts` | 純 reducer 管 PM streaming/streamText/streamToolCalls/error 四個 UI state |
 | Project 編輯面板 | `components/ProjectEditPanel.tsx` + `tab-default-template.ts` | 改名、init script、feature-note directory、typed startup tabs、Terminal-only quick commands、runtime tab → default template、Clear uploaded files |

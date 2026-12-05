@@ -14,6 +14,7 @@ import type { Project } from '@shared/projects';
 import { ANTIGRAVITY_PROVIDER, visibleAgentProviderEntries } from '@shared/agent-providers';
 import { WORKTREE_PREF_KEYS, unavailableWorktreePrefs, type WorktreePrefKey, type WorktreePrefsDraft, type WorktreePrefsOptions } from '@shared/worktree-agent-prefs';
 import { dismissOnBackdrop, dismissOnEscape } from '../utils/renderer-overlay';
+import { tabFieldScope } from '../utils/workspace-tab';
 
 function featureNoteFilename(path: string): string {
   return path.split('/').pop() ?? path;
@@ -463,7 +464,7 @@ export function WorktreeDialog() {
       onMouseDown={e => dismissOnBackdrop(e, dismiss)}
       onKeyDown={e => dismissOnEscape(e, dismiss)}
     >
-      <div className="worktree-dialog" aria-busy={creating}>
+      <div className="worktree-dialog" aria-busy={creating} {...tabFieldScope}>
         <div className="settings-header">
           <span>New Worktree</span>
           <button className="settings-close" onClick={dismiss} disabled={creating}>×</button>

@@ -17,24 +17,6 @@ export function useDialogFocus(initial: string) {
   return ref;
 }
 
-export function containDialogTab(event: KeyboardEvent<HTMLDivElement>): void {
-  if (event.key !== 'Tab' || event.defaultPrevented || event.nativeEvent.isComposing
-    || event.altKey || event.ctrlKey || event.metaKey) return;
-  const dialog = event.currentTarget;
-  const stops = Array.from(dialog.querySelectorAll<HTMLElement>(
-    'button, input, select, textarea, a[href], summary, [tabindex], [contenteditable="true"]',
-  )).filter(element => element.tabIndex >= 0 && !element.matches(':disabled')
-    && !element.closest('[inert]') && element.getClientRects().length > 0
-    && getComputedStyle(element).visibility === 'visible');
-  const first = stops[0];
-  const last = stops.at(-1);
-  const active = document.activeElement;
-  if (!stops.includes(active as HTMLElement) || active === (event.shiftKey ? first : last)) {
-    event.preventDefault();
-    (event.shiftKey ? last ?? dialog : first ?? dialog).focus();
-  }
-}
-
 export function isContextMenuKey(event: KeyboardEvent): boolean {
   return !event.nativeEvent.isComposing && !event.repeat
     && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'));
@@ -53,8 +35,9 @@ export function useKeyboardMenuFocus(ref: RefObject<HTMLDivElement | null>, trig
   }, [ref, trigger]);
 }
 
-export function moveMenuFocus(event: KeyboardEvent<HTMLDivElement>): void {
-  if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+export function moveMenuFocus(event: KeyboardEvent<HTMLElement>): void {
+  if (event.defaultPrevented || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.target !== event.currentTarget && !(event.target instanceof HTMLButtonElement)) return;
   const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
   if (buttons.length === 0) return;
   const index = buttons.findIndex(button => button === document.activeElement);

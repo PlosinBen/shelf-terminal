@@ -10,7 +10,8 @@ import { featureNoteDirForProjectSave } from '../feature-note-config-edit';
 import { debugLog } from '../debugLog';
 import type { Project } from '@shared/projects';
 import { PROJECT_MUTATION, projectEditValues, projectFieldEdits } from '@shared/project-mutations';
-import { containDialogTab, dismissOnBackdrop, dismissOnEscape } from '../utils/renderer-overlay';
+import { dismissOnBackdrop, dismissOnEscape } from '../utils/renderer-overlay';
+import { tabFieldScope } from '../utils/workspace-tab';
 
 interface EnvRow { key: string; value: string; }
 
@@ -319,7 +320,7 @@ export function ProjectEditPanel() {
       onKeyDown={colorPickerIndex === null ? undefined : e => dismissOnEscape(e, () => setColorPickerIndex(null))}
     >
       <div className="project-edit-panel" role="dialog" aria-modal="true" aria-label="Edit Project"
-        tabIndex={-1} onKeyDown={containDialogTab}>
+        tabIndex={-1} {...tabFieldScope}>
         <div className="settings-header">
           <span>Edit Project</span>
           <button className="settings-close" aria-label="Close project editor" title="Close project editor" onClick={handleClose} disabled={saving}>×</button>

@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { tabFieldScope } from '../utils/workspace-tab';
 import type { ConfigBackupBinding } from '@shared/config-backup';
 import {
   beginBackupConfigEdit,
@@ -211,7 +212,7 @@ function BackupConfig({ panel }: { panel: ReturnType<typeof getBackupPanelSnapsh
   const saving = panel.busy === 'save-settings';
 
   return (
-    <section className="backup-config-form">
+    <section className="backup-config-form" {...tabFieldScope}>
       <h3>Back up this machine</h3>
       <p className="web-settings-hint">
         Save a Git remote for Back up. Import can use a different URL.
@@ -344,7 +345,7 @@ function ImportPanel({ panel }: { panel: ReturnType<typeof getBackupPanelSnapsho
     && validItems.every((item) => panel.importSelectedIds.includes(item.id));
 
   return (
-    <section className="import-panel">
+    <section className="import-panel" {...tabFieldScope}>
       <div>
         <h3>Import into this machine</h3>
         <p className="web-settings-hint">

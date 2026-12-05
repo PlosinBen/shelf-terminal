@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { clearMessages, peekAgentTab, type AgentTabState } from '../../agentTabStore';
+import { moveMenuFocus } from '../../utils/renderer-overlay';
 
 type HistorySnapshot = Pick<AgentTabState, 'sessionId' | 'messages' | 'backgroundTasks'> & { tabId: string };
 
@@ -79,7 +80,7 @@ export function ClearHistoryButton({ tabId, tab, visible, focusComposer }: {
         <div>Provider conversation context and your draft will be kept.</div>
         {confirmationBlocked && <div role="status">{confirmationBlocked}</div>}
       </div>
-      <form method="dialog" className="project-edit-footer">
+      <form method="dialog" className="project-edit-footer" onKeyDown={moveMenuFocus}>
         <button className="conn-btn conn-btn-cancel" autoFocus>Cancel</button>
         <button className="conn-btn conn-btn-danger" type="button" disabled={!!confirmationBlocked}
           onClick={confirm}>Clear history</button>

@@ -1,3 +1,5 @@
+import { moveMenuFocus } from '../../utils/renderer-overlay';
+
 export type ConnType = 'local' | 'ssh' | 'wsl' | 'docker';
 
 interface Props {
@@ -8,7 +10,7 @@ interface Props {
 
 export function ConnectionTypeButtons({ connType, availableTypes, onTypeChange }: Props) {
   return (
-    <div className="conn-type-buttons" id="folder-picker-types" role="group" aria-label="Connection type">
+    <div className="conn-type-buttons" id="folder-picker-types" role="group" aria-label="Connection type" onKeyDown={moveMenuFocus}>
       {availableTypes.includes('local') && (
         <button
           type="button"

@@ -43,6 +43,7 @@ import { McpView } from './components/McpView';
 import { BackupView } from './components/BackupView';
 import { QuickNoteOverlay } from './components/QuickNoteOverlay';
 import { useKeybindings } from './hooks/useKeybindings';
+import { moveMenuFocus } from './utils/renderer-overlay';
 import { useStore, setSettings, setUpdateStatus, addTab, addTerminalTabForSource, getTabOpenBlockReason, setActiveTab, removeTab, setSplitTab, clearUnread, setInvalidProjects, setPmActive, setConnectionHealth, setActiveProjectById, getActiveProjectId, getProjectById, getProjectViews, getProjectIndexById, reconcileProjects, listStableProjectViews, showProjectNotice, validateAgentProviderForOpen, projectDisplayLabel, enqueueExternalUrlIntent, removeExternalUrlIntent, beginExternalUrlIntentResolution, setExternalUrlIntentError } from './store';
 import { isAgentConnectionDead } from './store';
 import type { ConnectionHealth } from '@shared/types';
@@ -1262,7 +1263,7 @@ export function App() {
             <div className="invalid-folder-overlay worktree-unavailable">
               <span>Worktree is unavailable</span>
               <span className="invalid-folder-path">{activeProject.cwd}</span>
-              <div className="worktree-unavailable-actions">
+              <div className="worktree-unavailable-actions" onKeyDown={moveMenuFocus}>
                 <button className="secondary-action" disabled={worktreeScans[activeProject.parentProjectId!]?.running}
                   onClick={() => emit(Events.WORKTREE_RESCAN, activeProject.id)}>Rescan project worktrees</button>
                 <button className="secondary-action" disabled={activeProject.longTermWorktree} onClick={() => emit(CONFIRM_REMOVE_EVENT, activeProject.id)}>Remove</button>

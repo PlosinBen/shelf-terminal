@@ -246,10 +246,9 @@ test('Tab in browse step does not leak focus to background', async ({ shelfApp: 
 
   const picker = page.locator('.folder-picker-overlay');
   const primary = picker.getByRole('button', { name: 'Select', exact: true });
-  const local = picker.getByRole('button', { name: 'Local', exact: true });
   await primary.focus();
   await page.keyboard.press('Tab');
-  await expect(local).toBeFocused();
+  await expect(primary).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await expect(primary).toBeFocused();
 });

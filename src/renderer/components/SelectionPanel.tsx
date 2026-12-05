@@ -1,5 +1,5 @@
 import { hasRendererOverlay } from '../utils/renderer-overlay';
-import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
 /**
  * Generic selection panel anchored above the agent input bar. Used for
@@ -28,8 +28,9 @@ export interface SelectionOption {
 
 export interface SelectionPanelProps {
   scopeToPanel?: boolean;
-  /** Focus a panel opened explicitly by the user. The owner handles focus on close. */
-  autoFocus?: boolean;
+  /** Focus the selected option and allow Escape from the owning pane. */
+  settingsPane?: RefObject<HTMLElement | null>;
+  composing?: RefObject<boolean>;
   title: React.ReactNode;
   /** Optional description block shown between title and options (e.g. tool input JSON for permission). */
   description?: React.ReactNode;
@@ -78,30 +79,48 @@ export function SelectionPanel({
   cancellable = false,
   ignoreRepeatedEnter = false,
   scopeToPanel = false,
-  autoFocus = false,
+  settingsPane,
+  composing,
   initialSelected = 0,
   hint,
   onSelect,
   onCancel,
 }: SelectionPanelProps) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const selectedOption = useRef<HTMLButtonElement>(null);
+  const pointerInSettingsPane = useRef(false);
   const titleId = useId();
   const [selected, setSelected] = useState(
     initialSelected >= 0 && initialSelected < options.length ? initialSelected : 0,
   );
 
   useLayoutEffect(() => {
-    const panel = panelRef.current;
-    if (!scopeToPanel || !autoFocus || !panel) return;
-    panel.focus();
-  }, [autoFocus, scopeToPanel]);
+    if (settingsPane) selectedOption.current?.focus();
+  }, [settingsPane]);
+
+  useEffect(() => {
+    if (!settingsPane) return;
+    const rememberPane = (event: PointerEvent) => {
+      const pane = settingsPane.current;
+      pointerInSettingsPane.current = !!pane && event.composedPath().includes(pane);
+    };
+    window.addEventListener('pointerdown', rememberPane, true);
+    return () => window.removeEventListener('pointerdown', rememberPane, true);
+  }, [settingsPane]);
 
   useEffect(() => {
     if (options.length === 0) return;
     const handler = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || (scopeToPanel && !e.composedPath().some((target) => target === panelRef.current))) return;
-      if (e.key === 'Escape' && (e.repeat || (scopeToPanel && hasRendererOverlay()))) return;
-      const decision = decideSelectionKey(e.key, selected, options.length, cancellable, e.isComposing);
+      if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || composing?.current) return;
+      const path = e.composedPath();
+      const escape = e.key === 'Escape';
+      const pane = settingsPane?.current;
+      // A pointer press on blank pane space leaves Chromium's focus on body.
+      const escapeInPane = escape && pane && (path.includes(pane)
+        || (e.target === document.body && pointerInSettingsPane.current));
+      if (scopeToPanel && !escapeInPane && !path.some(target => target === panelRef.current)) return;
+      if ((escape && e.repeat) || ((settingsPane || (escape && scopeToPanel)) && hasRendererOverlay())) return;
+      const decision = decideSelectionKey(e.key, selected, options.length, cancellable, false);
       if (decision.kind === 'ignore') return;
       e.preventDefault();
       if (decision.kind === 'select' && ignoreRepeatedEnter && e.repeat) return;
@@ -120,7 +139,7 @@ export function SelectionPanel({
     // Capture phase so we beat xterm / global combo handlers that consume keys.
     window.addEventListener('keydown', handler, true);
     return () => window.removeEventListener('keydown', handler, true);
-  }, [options, selected, cancellable, ignoreRepeatedEnter, onSelect, onCancel, scopeToPanel]);
+  }, [options, selected, cancellable, ignoreRepeatedEnter, onSelect, onCancel, scopeToPanel, settingsPane, composing]);
 
   const defaultHint = (
     <>
@@ -133,7 +152,7 @@ export function SelectionPanel({
     <div
       className="agent-permission"
       ref={panelRef}
-      tabIndex={scopeToPanel ? 0 : undefined}
+      tabIndex={scopeToPanel && !settingsPane ? -1 : undefined}
       role={scopeToPanel ? 'group' : undefined}
       aria-labelledby={scopeToPanel ? titleId : undefined}
     >
@@ -148,6 +167,7 @@ export function SelectionPanel({
               key={opt.value}
               type="button"
               tabIndex={-1}
+              ref={settingsPane && selected === i ? selectedOption : undefined}
               className={`agent-perm-option ${kindCls}${selCls}`}
               onFocus={() => setSelected(i)}
               onClick={() => onSelect(opt.value)}

@@ -1,7 +1,7 @@
 import { DELEGATION as D } from '@shared/agent-delegation';
 import { emitAgent } from '../../events';
 import { useDelegations, dismissDelegationEnded } from '../../delegationStore';
-import { containDialogTab, dismissOnEscape, useDialogFocus } from '../../utils/renderer-overlay';
+import { dismissOnEscape, moveMenuFocus, useDialogFocus } from '../../utils/renderer-overlay';
 
 export function DelegationPanel({ tabId }: { tabId: string }) {
   const { entries, busy, error, endedNotices } = useDelegations();
@@ -51,7 +51,7 @@ function DelegationTargetDialog({ request }: { request: ReturnType<typeof useDel
   const choose = (target: typeof request.caller | null) => emitAgent(D.EVENT.SELECT, { requestId: request.requestId, target });
   return <div className="web-perm-overlay"><div className="delegation-picker" role="dialog" aria-modal="true" aria-label="Select delegated Agent"
     ref={dialog} tabIndex={-1} onKeyDown={event => {
-      containDialogTab(event);
+      moveMenuFocus(event);
       dismissOnEscape(event, () => choose(null));
     }}>
     <div className="settings-header">Authorize Autopilot worker</div>

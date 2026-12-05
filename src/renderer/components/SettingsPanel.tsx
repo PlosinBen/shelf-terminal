@@ -16,7 +16,8 @@ import { ModelsSettingsTab } from './settings/ModelsSettingsTab';
 import { PmAgentSettingsTab } from './settings/PmAgentSettingsTab';
 import { ShortcutsSettingsTab } from './settings/ShortcutsSettingsTab';
 import { WebSettingsTab } from './settings/WebSettingsTab';
-import { containDialogTab, useDialogFocus } from '../utils/renderer-overlay';
+import { useDialogFocus } from '../utils/renderer-overlay';
+import { tabFieldScope } from '../utils/workspace-tab';
 
 import {
   firstSettingsIssue, SETTINGS_FIELD_ERROR_ID, SETTINGS_TABS, SettingsIssueContext,
@@ -55,7 +56,7 @@ function SettingsSession() {
   return (
     <div className="settings-overlay">
       <div className="settings-panel" role="dialog" aria-modal="true" aria-label="Settings"
-        ref={dialog} tabIndex={-1} onKeyDown={containDialogTab}>
+        ref={dialog} tabIndex={-1} {...tabFieldScope}>
         {baseline && baseline !== 'error' ? <SettingsEditor baseline={baseline} /> : <>
         <div className="settings-header">
           <span>Settings</span>

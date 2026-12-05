@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
+import { tabFieldScope } from '../utils/workspace-tab';
 import { closeRightSidebar } from '../store';
 import type { McpServerBlock, McpStdioBlock, McpHttpBlock } from '@shared/mcp';
 import { RightPanel } from './RightPanel';
@@ -177,7 +178,7 @@ export function McpView() {
         {form === null ? (
           <button className="mcp-add-btn" onClick={startAdd}>+ Add server</button>
         ) : (
-          <div className="mcp-form">
+          <div className="mcp-form" {...tabFieldScope}>
             <div className="mcp-form-row">
               <label>Name</label>
               <input value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="github" />

@@ -197,9 +197,9 @@ test.describe('abandon worktree gate', () => {
     expect(fs.existsSync(path.join(base, rel))).toBe(false);
     await page.keyboard.press('Space');
     await expect(discard).toBeChecked();
-    await page.keyboard.press('Tab');
+    await page.keyboard.press('ArrowDown');
     await expect(popup.getByRole('button', { name: 'Cancel' })).toBeFocused();
-    await page.keyboard.press('Tab');
+    await page.keyboard.press('ArrowDown');
     await expect(abandon).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(popup).not.toBeVisible({ timeout: 8_000 });

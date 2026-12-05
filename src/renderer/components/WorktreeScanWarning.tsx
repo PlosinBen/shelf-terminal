@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { emit, Events } from '../events';
+import { moveMenuFocus } from '../utils/renderer-overlay';
 
 const CLOSE_DELAY_MS = 300;
 const VIEWPORT_MARGIN = 16;
@@ -80,7 +81,7 @@ export function WorktreeScanWarning({ projectId }: { projectId: string }) {
       // Disabling Rescan blurs it; keep details open while the pointer is inside.
       if (!event.currentTarget.contains(event.relatedTarget) && !event.currentTarget.matches(':hover')) scheduleClose();
     }}
-    onClick={event => event.stopPropagation()} onContextMenu={event => { event.preventDefault(); event.stopPropagation(); }}>
+    onKeyDown={moveMenuFocus} onClick={event => event.stopPropagation()} onContextMenu={event => { event.preventDefault(); event.stopPropagation(); }}>
     <button ref={trigger} aria-label="Worktree scan failed" aria-expanded={open} aria-controls={open ? popoverId : undefined} onClick={show}>⚠</button>
     {open && <span ref={popover} id={popoverId} className="worktree-scan-popover" role="region" aria-label="Worktree scan error" style={position}
       onMouseEnter={cancelClose} onMouseLeave={scheduleClose}>

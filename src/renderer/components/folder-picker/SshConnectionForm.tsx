@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { tabFieldScope } from '../../utils/workspace-tab';
 import type { SSHConnection, SSHTarget } from '@shared/types';
 import { sshTargetKey, sshTargetLabel } from '@shared/ssh-target';
 import { establishProjectSsh } from '../../ssh-project-connect';
@@ -135,7 +136,7 @@ export function SshConnectionForm({ previous, onBrowse, onDraftChange, onCancel 
   }
 
   return (
-    <form className="conn-step" onSubmit={event => { event.preventDefault(); void establish(true); }}>
+    <form className="conn-step" {...tabFieldScope} onSubmit={event => { event.preventDefault(); void establish(true); }}>
       <div className="conn-form-body">
         {servers.length > 0 && <div className="conn-server-list">
           <div className="conn-label">Recent Servers</div>

@@ -122,6 +122,7 @@ interface Props {
    *  is captured. */
   rootRef: React.RefObject<HTMLDivElement | null>;
   inputRef: React.RefObject<HTMLTextAreaElement | null>;
+  composing: React.RefObject<boolean>;
 }
 
 /**
@@ -140,7 +141,7 @@ interface Props {
  * (/model) opens the renderer-local picker via setLocalPicker (DecisionPanel
  * renders it and emits the config-edit execution on select).
  */
-export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef, inputRef }: Props) {
+export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef, inputRef, composing }: Props) {
   const delegationLocked = isDelegationLocked(tabId, useDelegations().entries);
   const tab = useAgentTab(tabId);
   const hidden = !!tab?.authRequired;
@@ -181,7 +182,6 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef,
   const armedEscape = useRef<KeyboardEvent | null>(null);
   const escTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const composing = useRef(false);
   const mention = useFileMentions(tabId, input, visible && initReady && !hidden && !connectionBlocked && !delegationLocked && !shellDraft, inputRef, setInput);
 
   const clearEscPending = useCallback(() => {
@@ -435,7 +435,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef,
       if (e.key === 'Escape' && e.repeat && !e.isComposing) return;
       if (candidate !== armedEscape.current) clearEscPending();
       candidate = null;
-      if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229 || composing.current || !e.composedPath().includes(root) || hasRendererOverlay()) {
+      if (e.defaultPrevented || e.key !== 'Escape' || e.isComposing || e.keyCode === 229 || composing.current || !e.composedPath().includes(root) || hasRendererOverlay()) {
         clearEscPending();
         return;
       }
@@ -453,23 +453,13 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef,
         clearEscPending();
         return;
       }
-      const currentTab = peekAgentTab(tabId);
-      if (e.target === inputRef.current
-        && currentTab?.localPicker?.key === 'model'
-        && currentTab.localPicker.origin === CC.ORIGIN.STATUS_BAR
-        && !currentTab.pendingPermission && !currentTab.pendingPicker) {
-        e.preventDefault();
-        setLocalPickerStore(tabId, null);
-        clearEscPending();
-        return;
-      }
       if (!stopEligible) return;
       e.preventDefault();
       if (armedEscape.current) {
         handleStop();
       } else {
         armedEscape.current = e;
-        setEscPending(isBusy(currentTab));
+        setEscPending(isBusy(peekAgentTab(tabId)));
         escTimerRef.current = setTimeout(clearEscPending, 1500);
       }
     };
@@ -490,7 +480,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef,
       window.removeEventListener('compositionstart', clearEscPending, true);
       window.removeEventListener('blur', clearEscPending);
     };
-  }, [tabId, visible, hidden, rootRef, inputRef, showSlashMenu, filteredCommands.length, stopEligible, clearEscPending, handleStop]);
+  }, [tabId, visible, hidden, rootRef, composing, showSlashMenu, filteredCommands.length, stopEligible, clearEscPending, handleStop]);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const val = e.target.value;

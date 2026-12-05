@@ -33,10 +33,12 @@ test('empty Command Picker opens Project Edit for the active project', async ({ 
     await page.keyboard.press('Enter');
     await expect(filter).toBeFocused();
     await page.keyboard.press('Tab');
-    await expect(edit).toBeFocused();
-    await page.keyboard.press('Shift+Tab');
     await expect(filter).toBeFocused();
-    await page.keyboard.press('Tab');
+    await page.keyboard.press('ArrowDown');
+    await expect(edit).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(filter).toBeFocused();
+    await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
     await expect(picker).toBeHidden();
     await expect(name).toBeFocused();

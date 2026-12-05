@@ -76,6 +76,7 @@ export function MessageList({ tabId, visible }: Props) {
   const timeline = useMemo(() => buildMessageTimeline(messages), [messages]);
 
   const listRef = useRef<HTMLDivElement>(null);
+  const focusBeforePress = useRef<HTMLElement | null>(null);
   const lastScrollTopRef = useRef(0);
   // The ref lets input and scroll events update intent before the next chunk.
   // The button mirrors it for rendering.
@@ -114,10 +115,25 @@ export function MessageList({ tabId, visible }: Props) {
 
   return (
     <AgentDisplayContext.Provider value={agentDisplay}>
-      <div className="agent-messages" ref={listRef} tabIndex={0} role="region" aria-label="Agent messages"
+      <div className="agent-messages" ref={listRef} tabIndex={-1} role="region" aria-label="Agent messages"
         onMouseDown={event => {
-          // Keep the current editing focus when pressing the history background.
-          if (event.button === 0 && event.target === event.currentTarget) event.preventDefault();
+          const active = document.activeElement;
+          if (event.button === 0 && !event.currentTarget.contains(active)) {
+            focusBeforePress.current = active instanceof HTMLElement
+              && (active.matches('input, textarea') || active.isContentEditable) ? active : null;
+          }
+        }}
+        onClick={event => {
+          if (event.detail === 0) return;
+          const previous = focusBeforePress.current;
+          const active = document.activeElement;
+          // Wait until Chromium has resolved the pointer selection so dragging
+          // and copying history remain native. A plain click returns the keys
+          // to the prior editor, while a temporary settings choice can lose focus.
+          if (!window.getSelection()?.isCollapsed) return;
+          if (previous?.isConnected && (active === document.body || event.currentTarget.contains(active))) {
+            previous.focus({ preventScroll: true });
+          }
         }}
         onScroll={event => {
           const el = event.currentTarget;

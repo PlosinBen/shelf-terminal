@@ -102,8 +102,8 @@ test.describe('sidebar project search', () => {
     await expect(page.locator('.sidebar-item.active')).toContainText(longProjectName);
     await input.press('Tab');
     const clear = page.getByRole('button', { name: 'Clear search' });
-    await expect(clear).toBeFocused();
-    await clear.press('Enter');
+    await expect(input).toBeFocused();
+    await clear.click();
     await expect(input).toHaveValue('');
     await expect(input).toBeFocused();
     await expect(clear).toHaveCount(0);

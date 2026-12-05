@@ -329,7 +329,7 @@ test.describe('worktree reconciliation', () => {
     await expect(warning).toHaveCount(0);
     await trigger.focus();
     await expect(warning).toBeVisible();
-    await page.keyboard.press('Tab');
+    await page.keyboard.press('ArrowDown');
     await expect(warning.getByRole('button', { name: 'Rescan project worktrees' })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(warning).toHaveCount(0);
@@ -468,9 +468,9 @@ test.describe('worktree reconciliation', () => {
     git(base, 'worktree', 'add', child, 'external');
     const restoredRescan = restoredOverlay.getByRole('button', { name: 'Rescan project worktrees' });
     await restoredRescan.focus();
-    await page.keyboard.press('Tab');
+    await page.keyboard.press('ArrowDown');
     await expect(restoredOverlay.getByRole('button', { name: 'Remove', exact: true })).toBeFocused();
-    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('ArrowUp');
     await expect(restoredRescan).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.locator('.connect-prompt')).toBeVisible();
@@ -509,7 +509,7 @@ test.describe('worktree reconciliation', () => {
     await expect(remove).toBeDisabled();
     await expect(turnOff).toHaveCSS('border-radius', '5px');
     await unavailable.getByRole('button', { name: 'Rescan project worktrees' }).focus();
-    await page.keyboard.press('Tab');
+    await page.keyboard.press('ArrowDown');
     await expect(turnOff).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(remove).toBeEnabled();

@@ -49,15 +49,6 @@ function PickerDialog({ onCancel }: { onCancel: () => void }) {
             onCancel();
           }
           if (event.defaultPrevented) event.stopPropagation();
-          if (event.key !== 'Tab') return;
-          const focusable = [...event.currentTarget.querySelectorAll<HTMLElement>(
-            'button:not(:disabled), input:not(:disabled), select:not(:disabled)',
-          )];
-          const boundary = event.shiftKey ? focusable.at(0) : focusable.at(-1);
-          if (event.target === boundary || event.target === event.currentTarget) {
-            event.preventDefault();
-            (event.shiftKey ? focusable.at(-1) : focusable.at(0))?.focus();
-          }
         }}>
         <div className="fp-header" id="folder-picker-heading">New Project</div>
         <ConnectionTypeButtons connType={type} availableTypes={availableTypes} onTypeChange={next => {

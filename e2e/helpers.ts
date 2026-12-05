@@ -4,6 +4,7 @@ import path from 'path';
 import fs from 'fs';
 import os from 'os';
 import { FAKE_TEST_ENV } from '../agent-server/providers/fake/test-env';
+import { E2E_BACKGROUND_WINDOWS_SWITCH } from '../src/shared/project-windows';
 
 export async function selectTheme(page: Page, theme: string) {
   await stubLocalFonts(page);
@@ -91,14 +92,19 @@ export const test = base.extend<{
   electronActivation: ['accessory', { option: true }],
   shelfApp: async ({ homeProjectDirectories, isolatedLocalHome, capsFail, capsDelayMs, loginSuccess, postLoginCapsFail, nativePermissions, nativeApproval, copilotUsage, electronActivation }, use) => {
     const userDataDir = createTempUserDataDir();
+    const executablePath = process.env.SHELF_E2E_PACKAGED_EXECUTABLE;
     let app: ElectronApplication | undefined;
     try {
       seedProjectsData(userDataDir);
       if (homeProjectDirectories) ensureTestDirectories();
-      const isolatedEnv = isolatedLocalHome ? { HOME: path.join(userDataDir, 'home'), TMPDIR: path.join(userDataDir, 'tmp') } : {};
+      const isolatedEnv = isolatedLocalHome || executablePath ? { HOME: path.join(userDataDir, 'home'), TMPDIR: path.join(userDataDir, 'tmp') } : {};
       for (const dir of Object.values(isolatedEnv)) fs.mkdirSync(dir);
       app = await launchElectron({
-        args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
+        executablePath,
+        args: [
+          ...(executablePath ? ['--use-mock-keychain', `--${E2E_BACKGROUND_WINDOWS_SWITCH}`] : [path.join(__dirname, '..')]),
+          `--user-data-dir=${userDataDir}`,
+        ],
         // Keep the main window hidden even when Playwright is invoked directly.
         env: {
           ...process.env,
@@ -113,7 +119,12 @@ export const test = base.extend<{
           ...(nativeApproval ? { [FAKE_TEST_ENV.NATIVE_APPROVAL]: '1' } : {}),
           ...(nativePermissions ? { [FAKE_TEST_ENV.NATIVE_PERMISSIONS]: '1' } : {}),
         },
-      }, electronActivation);
+      }, executablePath ? 'native' : electronActivation);
+      if (executablePath) {
+        const profile = await app.evaluate(({ app }) => ({ packaged: app.isPackaged, userData: app.getPath('userData') }));
+        expect(profile.packaged).toBe(true);
+        expect(fs.realpathSync(profile.userData)).toBe(fs.realpathSync(userDataDir));
+      }
       const page = await app.firstWindow();
       await page.waitForSelector('.app', { timeout: 10_000 });
       await use({ app, page, userDataDir });

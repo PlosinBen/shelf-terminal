@@ -424,6 +424,7 @@ test.describe('user-initiated worktree create', () => {
       const summary = dialog.locator('summary').filter({ hasText: title });
       await expect(summary).toHaveCSS('font-size', '13px');
       await expect(summary).toHaveCSS('font-weight', '600');
+      await summary.focus();
       await page.keyboard.press('Tab');
       await expect(summary).toBeFocused();
       await expect(summary).toHaveCSS('outline-style', 'solid');
@@ -486,8 +487,7 @@ test.describe('user-initiated worktree create', () => {
       const feedback = dialog.getByText(option.reason, { exact: true });
       await expect(feedback).toBeInViewport({ ratio: 1 });
       const review = dialog.getByRole('button', { name: `Review ${option.title}` });
-      await dialog.getByRole('button', { name: 'Cancel', exact: true }).focus();
-      await page.keyboard.press('Shift+Tab');
+      await review.focus();
       await expect(review).toBeFocused();
       await page.keyboard.press('Enter');
       await expect(summary).toBeFocused();
@@ -954,7 +954,7 @@ test.describe('user-initiated worktree create', () => {
     await expect(header.getByRole('tooltip', { name: 'Pause reports' })).toBeVisible();
     await header.locator('.autopilot-heading strong').hover();
     await expect(header.getByRole('tooltip', { name: 'Pause reports' })).toBeHidden();
-    await gear.focus();
+    await pause.focus();
     await page.keyboard.press('Shift+Tab');
     await expect(pause).toBeFocused();
     await expect(header.getByRole('tooltip', { name: 'Pause reports' })).toBeVisible();
@@ -992,7 +992,7 @@ test.describe('user-initiated worktree create', () => {
     await resume.hover();
     await expect(header.getByRole('tooltip', { name: 'Resume reports' })).toBeVisible();
     await header.locator('.autopilot-heading strong').hover();
-    await gear.focus();
+    await resume.focus();
     await page.keyboard.press('Shift+Tab');
     await expect(resume).toBeFocused();
     await expect(header.getByRole('tooltip', { name: 'Resume reports' })).toBeVisible();
@@ -1092,9 +1092,11 @@ test.describe('user-initiated worktree create', () => {
     await page.screenshot({ path: testInfo.outputPath('zero-workers-resume-tooltip.png') });
     await header.locator('.autopilot-heading strong').hover();
     await resume.press('Tab');
+    await expect(resume).toBeFocused();
+    await gear.focus();
     await expect(gear).toBeFocused();
     await expectReadableTooltip(tooltip('Autopilot permissions'), 'Autopilot permissions');
-    await page.keyboard.press('Shift+Tab');
+    await resume.focus();
     await expect(resume).toBeFocused();
     await expectReadableTooltip(tooltip('Resume reports'), 'Resume reports');
     await page.keyboard.press('Enter');
@@ -1968,7 +1970,7 @@ test.describe('user-initiated worktree create', () => {
     await toggle.hover();
     await expect(a).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await heading.hover();
-    await toggle.focus();
+    await a.getByRole('button', { name: 'Intervene', exact: true }).focus();
     await page.keyboard.press('Tab');
     await expect(a.getByRole('button', { name: 'Intervene', exact: true })).toBeFocused();
     await expect(a.getByRole('button', { name: 'Intervene', exact: true })).toHaveCSS('outline-width', '2px');

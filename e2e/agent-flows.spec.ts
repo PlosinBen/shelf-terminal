@@ -96,15 +96,28 @@ test.describe('agent flows via fake provider', () => {
     const composer = pane.locator('.agent-textarea');
     const mcp = pane.getByRole('button', { name: /Focus MCP/ });
     const link = pane.getByRole('link', { name: 'Focus fixture' });
-    const history = pane.getByRole('region', { name: 'Agent messages' });
-    const add = page.getByRole('button', { name: 'New tab', exact: true });
     const tabs = page.locator('.tab-bar .tab');
     await expect(link).toBeVisible();
     await expect(mcp).toBeVisible();
 
+    // New actions can appear on either side of the composer after mount.
+    // They must obey the same policy without any focus annotation.
+    await composer.evaluate(input => {
+      for (const position of ['beforebegin', 'afterend'] as const) {
+        const action = document.createElement('button');
+        action.textContent = 'Dynamically inserted action';
+        action.addEventListener('click', () => { action.textContent = 'Unexpected activation'; });
+        input.insertAdjacentElement(position, action);
+      }
+    });
+
     await composer.fill('text:sent with the mouse');
-    await page.keyboard.press('Tab');
+    for (const key of ['Tab', 'Tab', 'Shift+Tab', 'Shift+Tab']) {
+      await page.keyboard.press(key);
+      await expect(composer).toBeFocused();
+    }
     await expect(pane.getByRole('button', { name: 'Send', exact: true })).not.toBeFocused();
+    await expect(pane.getByRole('button', { name: 'Unexpected activation' })).toHaveCount(0);
     await pane.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(pane.locator('.agent-msg-reply').last()).toContainText('sent with the mouse');
 
@@ -117,22 +130,14 @@ test.describe('agent flows via fake provider', () => {
     await page.keyboard.press('Enter');
     await expect(stop).toBeVisible();
 
-    await add.focus();
-    await page.keyboard.press('Shift+Tab');
-    await expect(page.locator('.tab-bar .tab:focus')).toHaveCount(0);
-    await add.focus();
-    await page.keyboard.press('Tab');
-    await expect(history).toBeFocused();
-    await page.keyboard.press('Tab');
-    await expect(composer).toBeFocused();
-    await page.keyboard.press('Shift+Tab');
-    await expect(history).toBeFocused();
-    await page.keyboard.press('Shift+Tab');
-    await expect(add).toBeFocused();
 
     const expanded = await mcp.getAttribute('aria-expanded');
-    await mcp.click();
+    await composer.focus();
+    await mcp.locator('.fold-subtitle').click();
     await expect(mcp).toHaveAttribute('aria-expanded', expanded === 'true' ? 'false' : 'true');
+    await page.keyboard.press('Escape');
+    await expect(composer).toBeFocused();
+    await expect(pane.locator('.agent-messages:focus-visible')).toHaveCount(0);
     await link.click();
     const preview = page.getByRole('dialog', { name: 'Link preview' });
     await expect(preview).toBeVisible();
@@ -153,22 +158,68 @@ test.describe('agent flows via fake provider', () => {
     await expect(terminal).toBeFocused();
   });
 
-  test('clicking blank Agent history keeps Escape and Enter with the composer', async ({ shelfApp: { page: shell } }) => {
+  test('clicking Agent history content keeps Escape and Enter with the composer', async ({ shelfApp: { page: shell } }) => {
     const page = await setupProject(shell);
     await openAgentTab(page);
     const pane = page.locator('.agent-view:visible');
     const composer = pane.locator('.agent-textarea');
     const history = pane.getByRole('region', { name: 'Agent messages' });
-    for (const message of ['composer kept this key sequence', 'composer still owns the next draft']) {
+    await sendAgentPrompt(page, 'text:History paragraph with **nested words** and `inline code`.\n\n```text\nTerminal sample\n```');
+    const reply = pane.locator('.agent-msg-reply').first();
+    const code = reply.locator('pre code');
+    await expect(code).toBeVisible();
+    for (const [index, target] of [history, reply.locator('p'), reply.locator('strong'), reply.locator('p code'), code].entries()) {
+      const message = `composer kept this key sequence ${index}`;
       await composer.fill(`text:${message}`);
-      const box = (await history.boundingBox())!;
-      await page.mouse.click(box.x + box.width / 2, box.y + box.height - 12);
+      await target.scrollIntoViewIfNeeded();
+      const box = (await target.boundingBox())!;
+      await page.mouse.click(box.x + (index === 0 ? box.width - 18 : 3), box.y + box.height / 2);
       await page.keyboard.press('Escape');
       await expect(history).not.toBeFocused();
+      await expect(pane.locator('.agent-messages:focus-visible')).toHaveCount(0);
       await expect(composer).toBeFocused();
       await page.keyboard.press('Enter');
       await expect(pane.locator('.agent-msg-reply').last()).toHaveText(message);
     }
+  });
+
+  test('Projects header and shell body do not start sequential focus traversal', async ({ shelfApp: { page: shell, userDataDir } }) => {
+    const projects = ['First project', 'Current project'].map(name => ({ name, cwd: path.join(userDataDir, name) }));
+    for (const { cwd } of projects) fs.mkdirSync(cwd);
+    await shell.evaluate(async projects => {
+      for (const project of projects) {
+        await window.shelfApi.project.add({ ...project, connection: { type: 'local' }, maxTabs: 5 });
+      }
+    }, projects);
+    await shell.reload();
+    await shell.getByRole('group', { name: 'Current project', exact: true }).click();
+    await expect(shell.locator('.sidebar-item')).toHaveCount(2);
+    const header = shell.locator('.sidebar-header');
+    const selected = shell.locator('.sidebar-item.active');
+    for (const clickHeader of [true, false]) {
+      await shell.evaluate(() => (document.activeElement as HTMLElement).blur());
+      if (clickHeader) await header.click({ position: { x: 40, y: 5 } });
+      for (const key of ['Tab', 'Tab', 'Enter', 'Shift+Tab', 'Shift+Tab', 'Enter']) {
+        await shell.keyboard.press(key);
+        await expect(shell.locator(':focus')).toHaveCount(0);
+        await expect(selected).toContainText('Current project');
+        await expect(shell.locator('.project-agent-tooltip:visible, .project-connection-tooltip:visible')).toHaveCount(0);
+      }
+    }
+    await header.evaluate(element => {
+      for (const position of ['beforebegin', 'afterend'] as const) {
+        const action = document.createElement('button');
+        action.textContent = 'New workspace action';
+        action.addEventListener('click', () => { action.textContent = 'Unexpected activation'; });
+        element.insertAdjacentElement(position, action);
+      }
+    });
+    await header.click({ position: { x: 40, y: 5 } });
+    for (const key of ['Tab', 'Tab', 'Enter', 'Shift+Tab', 'Shift+Tab', 'Enter']) {
+      await shell.keyboard.press(key);
+      await expect(shell.locator(':focus')).toHaveCount(0);
+    }
+    await expect(shell.getByRole('button', { name: 'Unexpected activation' })).toHaveCount(0);
   });
 
   test.describe('command result reading', () => {
@@ -319,8 +370,11 @@ test.describe('agent flows via fake provider', () => {
       await page.mouse.up();
       await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe('fix: A & B');
       const copy = reply.getByRole('button', { name: 'Copy code block', exact: true });
-      await reply.getByRole('link', { name: 'PR Title' }).focus();
+      const link = reply.getByRole('link', { name: 'PR Title' });
+      await link.focus();
       await page.keyboard.press('Tab');
+      await expect(link).toBeFocused();
+      await copy.focus();
       await expect(copy).toBeFocused();
       await expect(copy).toHaveCSS('opacity', '1');
       await page.keyboard.press('Enter');
@@ -399,7 +453,7 @@ test.describe('agent flows via fake provider', () => {
       const result = both.locator('pre').last();
       const argsToggle = toggle(both).first();
       await expect(args).toHaveCSS('overflow-y', 'hidden');
-      await both.getByRole('button', { name: 'Copy code block' }).first().focus();
+      await argsToggle.focus();
       await page.keyboard.press('Tab');
       await expect(argsToggle).toBeFocused();
       await page.keyboard.press('Enter');
@@ -986,7 +1040,7 @@ test.describe('agent flows via fake provider', () => {
         await expect(button).not.toBeFocused();
         await expect(pickerHeading).toHaveText(heading);
         const picker = page.getByRole('group', { name: heading });
-        await expect(picker).toBeFocused();
+        await expect(picker.locator('.agent-perm-option.selected')).toBeFocused();
         await expect(picker.getByRole('button').first()).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(pickerHeading).toHaveCount(0);
@@ -1181,6 +1235,82 @@ test.describe('agent flows via fake provider', () => {
       }
     });
 
+    test('status bar settings dismiss from the owning pane without an outline, config or stop', async ({ shelfApp: { app, page: shell } }, testInfo) => {
+      const page = await setupProject(shell);
+      await openAgentTab(page);
+      await sendAgentPrompt(page, 'text:History for status menu focus. [Preview](mailto:agent@example.invalid)');
+      const agent = page.locator('.agent-view:visible');
+      const composer = agent.locator('.agent-textarea');
+      const reply = agent.locator('.agent-msg-reply').first();
+      await expect(reply).toContainText('History for status menu focus');
+      await sendAgentPrompt(page, 'delay:25000|text:keep running');
+      await expect(agent.locator('.agent-status-label')).toHaveText('running');
+      await composer.fill('keep the draft');
+      const userMessages = agent.locator('.agent-msg-user');
+      await expect(userMessages).toHaveCount(2);
+      const calls = await app.evaluateHandle(({ ipcMain }, channels) => {
+        const seen: string[] = [];
+        for (const channel of channels) {
+          const original = (ipcMain as any)._invokeHandlers.get(channel);
+          ipcMain.removeHandler(channel);
+          ipcMain.handle(channel, (event, ...args) => {
+            seen.push(channel);
+            return original(event, ...args);
+          });
+        }
+        return seen;
+      }, [IPC.AGENT_CONFIGURE, IPC.AGENT_SEND, IPC.AGENT_STOP]);
+
+      const settings = [
+        { name: 'Mode: Agent', heading: 'Select Mode', destination: 'history' },
+        { name: 'Allow all: Off', heading: 'Select Allow all', destination: 'composer' },
+        { name: 'effort: medium', heading: 'Select effort', destination: 'blank' },
+        { name: 'fake-model', heading: 'Select model', destination: 'composer' },
+      ];
+      for (const { name, heading, destination } of settings) {
+        const action = agent.getByRole('button', { name, exact: true });
+        const menu = agent.getByRole('group', { name: heading });
+        await page.keyboard.press('Tab');
+        await action.click();
+        await expect(menu).toBeVisible();
+        await expect(menu.getByRole('button').and(menu.locator('.selected'))).toBeFocused();
+        await expect(menu).not.toBeFocused();
+        await expect(menu).toHaveCSS('outline-style', 'none');
+        if (destination === 'history') {
+          await agent.screenshot({ path: testInfo.outputPath('mode-selection.png') });
+          await reply.locator('p').click({ position: { x: 8, y: 6 } });
+          await expect(agent.getByRole('region', { name: 'Agent messages' })).toBeFocused();
+        } else if (destination === 'composer') {
+          await composer.click();
+          await expect(composer).toBeFocused();
+        } else {
+          await agent.locator('.agent-status-bar').click({ position: { x: 3, y: 3 } });
+          await expect(page.locator(':focus')).toHaveCount(0);
+        }
+        await expect(menu.locator(':focus')).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        await expect(menu).toBeHidden({ timeout: 1500 });
+        await expect(composer).toHaveValue('keep the draft');
+        await expect(action).toBeVisible();
+        await expect(userMessages).toHaveCount(2);
+        await expect(agent.locator('.agent-msg-queued, .agent-esc-hint')).toHaveCount(0);
+        await expect(agent.locator('.agent-status-label')).toHaveText('running');
+      }
+
+      const mode = agent.getByRole('button', { name: 'Mode: Agent', exact: true });
+      const menu = agent.getByRole('group', { name: 'Select Mode' });
+      await mode.click();
+      await reply.getByRole('link', { name: 'Preview' }).click();
+      const preview = page.getByRole('dialog', { name: 'Link preview' });
+      await expect(preview.getByRole('button', { name: 'Close' })).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(preview).toBeHidden();
+      await expect(menu).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(menu).toBeHidden();
+      expect(await calls.jsonValue()).toEqual([]);
+    });
+
     test('composer Escape dismisses the status-bar model picker before arming stop', async ({ shelfApp: { page: shell } }) => {
       const page = await setupProject(shell);
       await openAgentTab(page);
@@ -1195,13 +1325,17 @@ test.describe('agent flows via fake provider', () => {
       await expect(status).toHaveText('running');
       await composer.fill('keep this draft');
       await model.click();
-      await expect(picker).toBeFocused();
+      await expect(picker.locator('.agent-perm-option.selected')).toBeFocused();
       await composer.click();
       await expect(picker).toBeVisible();
 
       await composer.dispatchEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, cancelable: true });
       await expect(picker).toBeVisible();
       await expect(hint).toHaveCount(0);
+      await composer.dispatchEvent('compositionstart');
+      await page.keyboard.press('Escape');
+      await expect(picker).toBeVisible();
+      await composer.dispatchEvent('compositionend');
 
       await page.keyboard.press('Escape');
       await expect.soft(hint).toHaveCount(0, { timeout: 500 });
@@ -1218,6 +1352,35 @@ test.describe('agent flows via fake provider', () => {
       await expect(status).toHaveText('idle');
     });
 
+    test('status picker Escape stays separate from split terminal and tool permission', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
+      await openAgentTab(page);
+      const agentTab = page.locator('.tab-bar .tab', { hasText: 'Claude' });
+      await page.keyboard.press(`${modifier}+Shift+\\`);
+      await expect(page.locator('.agent-view')).toBeHidden();
+      await agentTab.click();
+      const agent = page.locator('.agent-view:visible');
+      const terminal = page.locator('.split-pane .xterm-helper-textarea');
+      await sendAgentPrompt(page, 'delay:4500|permission:restricted');
+      const mode = agent.getByRole('button', { name: 'Mode: Agent', exact: true });
+      const menu = agent.getByRole('group', { name: 'Select Mode' });
+      await mode.click();
+      await expect(menu).toBeVisible();
+      await terminal.focus();
+      await page.keyboard.press('Escape');
+      await expect(terminal).toBeFocused();
+      await expect(menu).toBeVisible();
+      const permission = agent.getByRole('group', { name: /Allow Write/ });
+      await expect(permission).toBeVisible();
+      await expect(menu).toBeHidden();
+      await permission.locator('.agent-permission-header').click();
+      await expect(permission).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(permission).toBeVisible();
+      await permission.getByRole('button', { name: 'Deny', exact: true }).click();
+      await expect(agent.getByRole('region', { name: 'Agent messages' })).toContainText('permission denied: Write');
+    });
+
     test('records a live model setting in the timeline without interrupting work', async ({ shelfApp: { page: shell } }) => {
       const page = await setupProject(shell); await openAgentTab(page);
       await shell.evaluate(async () => { const settings = await window.shelfApi.settings.load(); await window.shelfApi.settings.save({ ...settings, logLevel: 'debug' }); });
@@ -1226,7 +1389,7 @@ test.describe('agent flows via fake provider', () => {
       const users = page.locator('.agent-messages:visible .agent-msg-user');
       await expect(users).toHaveCount(1);
       await page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'fake-model' }).click();
-      await expect(page.getByRole('group', { name: 'Select model' })).toBeFocused();
+      await expect(page.getByRole('group', { name: 'Select model' }).locator('.agent-perm-option.selected')).toBeFocused();
       await page.keyboard.press('ArrowDown');
       await page.keyboard.press('Enter');
       await expect(page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'fake-model-pro' })).toHaveText('fake-model-pro', { timeout: 2000 });
@@ -1254,7 +1417,7 @@ test.describe('agent flows via fake provider', () => {
       await expect(page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'fake-model' })).toHaveAttribute('aria-disabled', 'true');
       await expect(page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'effort:' })).toHaveText('effort: medium');
       await sendAgentPrompt(page, '/model');
-      await expect(page.getByRole('group', { name: 'Select model' })).toBeFocused();
+      await expect(page.getByRole('group', { name: 'Select model' }).locator('.agent-perm-option.selected')).toBeFocused();
       await page.keyboard.press('ArrowDown');
       await page.keyboard.press('Enter');
       await expect(page.locator('.agent-textarea:visible')).toBeFocused();
@@ -1547,6 +1710,7 @@ test.describe('agent flows via fake provider', () => {
       const panel = page.locator('.agent-permission:visible');
       await expect(panel.locator('.agent-perm-option.selected')).toContainText('Deny');
       await expect(panel.getByText('Allow for session', { exact: true })).toHaveCount(0);
+      await panel.focus();
       await page.keyboard.press('Shift+Tab');
       await expect(panel).toBeFocused();
       await page.keyboard.press('Enter');
@@ -2170,7 +2334,7 @@ test.describe('agent flows via fake provider', () => {
     await expect(messages).toContainText('before clear');
 
     await clear.click();
-    await page.keyboard.press('Tab');
+    await page.keyboard.press('ArrowDown');
     await expect(dialog.getByRole('button', { name: 'Clear history', exact: true })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(messages.locator('.agent-msg')).toHaveCount(0);
@@ -2946,7 +3110,7 @@ test.describe('agent flows via fake provider', () => {
         await panel.locator('.picker-question').click();
         await expect(panel).toBeFocused();
       } else {
-        await page.keyboard.press('Shift+Tab');
+        await panel.focus();
         await expect(panel).toBeFocused();
       }
       for (const key of ['ArrowDown', 'Enter', 'Escape']) {

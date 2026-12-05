@@ -38,6 +38,9 @@ test('saved tab limits apply immediately to local document previews and the tab 
   await page.mouse.move(0, 150);
   await tabs.first().focus();
   await page.keyboard.press('Tab');
+  await expect(tabs.first()).toBeFocused();
+  await add.focus();
+  await page.keyboard.press('Tab');
   await expect(add).toBeFocused();
   await expect(add).toHaveAccessibleDescription(full);
   await expect(page.getByRole('tooltip', { name: full })).toBeVisible();
