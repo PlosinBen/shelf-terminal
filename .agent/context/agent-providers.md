@@ -674,7 +674,7 @@ Fresh capabilities probe 若建立 `session/new`，立刻透過 session-scoped `
 
 **Do not change casually because**：這是接受尚未處理資訊的現況，不是上游保證安全忽略、也不是已確認的上游 bug。若實際收到 hide/block、restricted 或無法解讀的 display，應重新評估受影響訊息的處理，不能以其他客戶端也未處理作為繼續忽略的充分理由。需要實作時，驗證須涵蓋串流、完成替換、歷史持久化與重新開啟；不得只修最終畫面而漏掉其他呈現路徑。
 
-**Revisit**：後續 Codex 升版或修改訊息／歷史轉換時回檢；實際收到相關 payload、使用者回報呈現問題，或上游明確第三方責任／改變契約時立即重評。待評估方案由 [改善清單 IMP-3](../improvements.md) 追蹤。
+**Revisit**：後續 Codex 升版或修改訊息／歷史轉換時回檢；實際收到相關 payload、使用者回報呈現問題，或上游明確第三方責任／改變契約時立即重評。
 
 **Sources**：[上游歷史呈現資訊](https://github.com/openai/codex/pull/60172)、[version 1 與無效指示處理](https://github.com/openai/codex/pull/60904)、[整輪通知邊界](https://github.com/openai/codex/pull/25710)、[Codex ACP adapter](https://github.com/agentclientprotocol/codex-acp/blob/ad09e0ead18511a65a0761cac832aa3087219b10/src/CodexEventHandler.ts)。
 

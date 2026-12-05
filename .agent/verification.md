@@ -302,7 +302,7 @@ Provider SDK 升級以已完成的 macOS 驗證及 Linux 隔離 fixture 為驗�
 
 Claude 真人服務 smoke 排入後續，不阻擋 SDK 升級結案。既有真實 SDK／loopback 模型的 interrupt、含歷史 resume 與完整 /clear 後恢復證據，不等於 Shelf UI 搭配真實帳號服務已通過。恢復 Claude 驗證工作、取得可用測試帳號／訂閱，或收到相關問題時，補查對話、工具／權限、停止後續聊與重啟恢復，記錄有效 model／mode／permission 與 log 範圍。
 
-Windows／WSL 不列為這輪升級的待完成驗收；日後收到平台問題時另開 issue note，使用實際平台重現與驗證。真實認證／FIPS／未測 TLS 路徑仍屬覆蓋限制，不因結案視為已通過。Alpine 與 Codex moderation/display 的既有處置見 [improvements.md](improvements.md)，Copilot MCP／usage 等上游限制見 [UPSTREAM_WATCH.md](UPSTREAM_WATCH.md)。PM 的真實服務驗證獨立於 agent provider 驗收。
+Windows／WSL 不列為這輪升級的待完成驗收；日後收到平台問題時另開 issue note，使用實際平台重現與驗證。真實認證／FIPS／未測 TLS 路徑仍屬覆蓋限制，不因結案視為已通過。Alpine 的回檢條件見 [IMP-4](improvements.md)，Codex moderation/display 的決策與回檢條件見 [agent-providers#57](context/agent-providers.md)，Copilot MCP／usage 等上游限制見 [UPSTREAM_WATCH.md](UPSTREAM_WATCH.md)。PM 的真實服務驗證獨立於 agent provider 驗收。
 
 ### App skill command 驗證界線
 
@@ -347,6 +347,8 @@ Debug tag `copilot-completion` 依序觀察原始 ACP tool identity、gate obser
 2. 在 A 執行中改變方向，確認 parent 能中止 A 當前的一輪，再從同一 worktree 保留的修改續派，B 可繼續執行。
 3. 製造無法 fast-forward 的情況，觀察 parent 是否交回該 child 修正並重驗，再依目前的 merge 與回收授權整合。解除最後一個 child 後，確認仍可在原 parent 討論並交辦新工作。
 4. 帶著有效委派重啟 Shelf，手動接續後確認原 parent 先查詢 child 現況，再決定下一步。
+
+若同一目標分支的交付順位遺失，或多個 worker 同時交付導致目標前移而重跑完整驗收，記錄受影響的測試提交與重跑原因，再重評 Shelf 是否需要保存交付順位。
 
 `src/main/agent/delegation.test.ts` 涵蓋重複 ready、送達不明、暫停、回報與派工的對應、結束後的晚到回報及舊結果槽相容收尾。`src/main/agent/app-tool.test.ts` 驗證 Shelf 在呼叫 Git 前拒絕代管中 child 的直接 merge。`autopilot.test.ts` 與 `delegation-runtime.test.ts` 驗證無 task 接管、一次性指定 worker 授權、跨專案拒絕與重新驗證。`e2e/agent-delegation.spec.ts` 涵蓋既有 worker 接管、取消、斷線接管、報告提醒與 parent pause、介入、release 後重接、重啟及關閉收尾。
 
