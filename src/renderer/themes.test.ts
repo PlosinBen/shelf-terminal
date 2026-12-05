@@ -12,6 +12,9 @@ import { themes, getTheme, buildThemeVars, SEMANTIC_TOKENS } from './themes';
 const EXPECTED_KEYS = [
   '--bg', '--bg-secondary', '--border', '--text', '--text-muted', '--accent', '--on-accent', '--surface',
   '--project-disconnected-text',
+  '--danger', '--on-danger', '--danger-hover', '--diff-add-fg', '--diff-add-bg',
+  '--diff-del-fg', '--diff-del-bg', '--delegation-accent', '--surface-hover',
+  '--surface-active', '--focus-ring', '--scrim',
   '--agent-error', '--agent-success', '--agent-warning', '--agent-info',
   '--agent-fold-label', '--agent-user-bubble',
   '--status-healthy', '--status-slow', '--status-unstable', '--status-dead',
@@ -62,6 +65,23 @@ describe('buildThemeVars', () => {
       for (const background of ['--bg', '--bg-secondary', '--surface']) {
         expect(contrast(vars[token], vars[background]), `${role} on ${background}`).toBeGreaterThanOrEqual(4.5);
       }
+    }
+  });
+
+  it.each(themes)('$label keeps destructive actions, diffs, delegation and focus distinguishable', theme => {
+    const vars = buildThemeVars(theme);
+    const pairs = [
+      ['--on-danger', '--danger'],
+      ['--on-danger', '--danger-hover'],
+      ['--diff-add-fg', '--diff-add-bg'],
+      ['--diff-del-fg', '--diff-del-bg'],
+    ];
+    for (const background of ['--bg', '--bg-secondary', '--surface']) {
+      pairs.push(['--danger', background], ['--delegation-accent', background]);
+      expect(contrast(vars['--focus-ring'], vars[background]), `focus on ${background}`).toBeGreaterThanOrEqual(3);
+    }
+    for (const [foreground, background] of pairs) {
+      expect(contrast(vars[foreground], vars[background]), `${foreground} on ${background}`).toBeGreaterThanOrEqual(4.5);
     }
   });
 

@@ -77,7 +77,6 @@ import {
   failBackupPanelRequest,
   failImportPanelRequest,
 } from './backup-panel-store';
-import './styles/global.css';
 
 const projectCoordinator = createProjectMutationCoordinator(
   createRendererProjectsRepositoryClient(),

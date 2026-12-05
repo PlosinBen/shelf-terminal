@@ -8,8 +8,8 @@
 
 :root {
   --scrollbar-size: 12px;
-  --scrollbar-thumb: var(--border, #313244);
-  --scrollbar-thumb-hover: var(--text-muted, #a6adc8);
+  --scrollbar-thumb: var(--border);
+  --scrollbar-thumb-hover: var(--text-muted);
   --scrollbar-thumb-radius: 6px;
   --scrollbar-thumb-inset: 4px;
   --bg: #1e1e2e;
@@ -334,7 +334,7 @@ button {
   border-radius: 6px;
   padding: 4px;
   min-width: 120px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--elevation-popup);
 }
 
 .context-menu-item {
@@ -364,7 +364,7 @@ button {
 }
 
 .context-menu-item-danger {
-  color: #f38ba8;
+  color: var(--danger);
 }
 
 /* Granted-origin web shortcut: a secondary, dimmer row; long origins truncate
@@ -804,7 +804,7 @@ button {
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 4px 6px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  box-shadow: var(--elevation-popup);
 }
 
 .search-input {
@@ -948,7 +948,7 @@ button {
   border-radius: 10px;
   background: color-mix(in srgb, var(--bg-secondary) 92%, var(--project-notice-color));
   color: var(--text);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  box-shadow: var(--elevation-dialog);
   font-size: 13px;
   line-height: 1.35;
 }
@@ -1029,7 +1029,7 @@ button {
   position: absolute;
   bottom: 8px;
   right: 12px;
-  color: rgba(255, 255, 255, 0.5);
+  color: var(--text-muted);
   font-size: 12px;
   pointer-events: none;
   z-index: 10;
@@ -1040,7 +1040,7 @@ button {
 .folder-picker-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.6);
+  background: var(--scrim);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1271,7 +1271,7 @@ button {
 .settings-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.6);
+  background: var(--scrim);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1738,7 +1738,7 @@ button {
   gap: 4px;
   flex-wrap: wrap;
   width: 140px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  box-shadow: var(--elevation-popup);
 }
 
 .default-tab-add-row {
@@ -1848,7 +1848,7 @@ button {
 
 .settings-copy-code {
   font-family: var(--font-mono, monospace);
-  background: var(--bg-elevated, rgba(255, 255, 255, 0.05));
+  background: var(--bg-secondary);
   padding: 1px 4px;
   border-radius: 3px;
   cursor: pointer;
@@ -1856,7 +1856,7 @@ button {
 }
 
 .settings-copy-code:hover {
-  background: var(--bg-hover, rgba(255, 255, 255, 0.1));
+  background: var(--surface-hover);
 }
 
 .settings-model-row {
@@ -1868,7 +1868,7 @@ button {
 
 .settings-icon-btn {
   background: transparent;
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.15));
+  border: 1px solid var(--border);
   color: var(--text);
   border-radius: 4px;
   width: 28px;
@@ -1882,7 +1882,7 @@ button {
 }
 
 .settings-icon-btn:hover:not(:disabled) {
-  background: var(--bg-hover, rgba(255, 255, 255, 0.08));
+  background: var(--surface-hover);
 }
 
 .settings-icon-btn:disabled {
@@ -2139,7 +2139,7 @@ button {
   border-radius: 6px;
   background: var(--bg-secondary);
   color: var(--text);
-  box-shadow: 0 4px 12px #0004;
+  box-shadow: var(--elevation-popup);
   overflow-wrap: anywhere;
   user-select: text;
 }
@@ -2313,7 +2313,7 @@ button {
 .command-picker-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--scrim);
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -2331,7 +2331,7 @@ button {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--elevation-dialog);
 }
 
 .command-picker-input {
@@ -3026,7 +3026,7 @@ button {
 }
 
 .worktree-note-list-error {
-  color: #f38ba8;
+  color: var(--danger);
 }
 
 .worktree-select {
@@ -3147,7 +3147,7 @@ button {
 
 .worktree-error {
   font-size: 12px;
-  color: #f38ba8;
+  color: var(--danger);
   padding: 0 4px;
 }
 
@@ -3244,8 +3244,8 @@ button {
 }
 
 .conn-btn-danger {
-  background: #f38ba8;
-  color: #1e1e2e;
+  background: var(--danger);
+  color: var(--on-danger);
   border: none;
   padding: 6px 16px;
   border-radius: 4px;
@@ -3254,7 +3254,7 @@ button {
 }
 
 .conn-btn-danger:hover {
-  background: #f06c93;
+  background: var(--danger-hover);
 }
 
 /* ── PM Agent ── */
@@ -3611,19 +3611,19 @@ button {
 }
 
 .pm-away-toggle.pm-away-on {
-  background: #f38ba8;
-  color: #1e1e2e;
-  border-color: #f38ba8;
+  background: var(--danger);
+  color: var(--on-danger);
+  border-color: var(--danger);
 }
 
 .pm-away-toggle.pm-away-on:hover {
-  background: #f06c93;
+  background: var(--danger-hover);
 }
 
 .away-mode-overlay {
   position: absolute;
   inset: 0;
-  background: rgba(243, 139, 168, 0.08);
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -3633,8 +3633,8 @@ button {
 }
 
 .away-mode-overlay span {
-  background: #f38ba8;
-  color: #1e1e2e;
+  background: var(--danger);
+  color: var(--on-danger);
   padding: 4px 16px;
   border-radius: 12px;
   font-size: 12px;
@@ -3763,7 +3763,7 @@ button {
 }
 
 .agent-auth-error {
-  color: var(--agent-error, #e06c75);
+  color: var(--agent-error);
   font-size: 12px;
   text-align: center;
 }
@@ -3822,7 +3822,7 @@ button {
 
 .agent-auth-waiting {
   font-size: 12px;
-  color: var(--text-muted, #888);
+  color: var(--text-muted);
   text-align: center;
 }
 
@@ -3882,7 +3882,7 @@ button {
 }
 .agent-status-interactive[aria-disabled="true"] { opacity: 0.5; cursor: default; }
 .agent-config-feedback[data-state="uncertain"],
-.agent-config-feedback[data-state="rejected"] { color: var(--agent-warning, #e5c07b); }
+.agent-config-feedback[data-state="rejected"] { color: var(--agent-warning); }
 
 .agent-status-state {
   display: flex;
@@ -3929,9 +3929,9 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
-.agent-status-seg[data-severity="info"] { color: var(--agent-info, #61afef); }
-.agent-status-seg[data-severity="warning"] { color: var(--agent-warning, #e5c07b); }
-.agent-status-seg[data-severity="critical"] { color: var(--agent-error, #e06c75); }
+.agent-status-seg[data-severity="info"] { color: var(--agent-info); }
+.agent-status-seg[data-severity="warning"] { color: var(--agent-warning); }
+.agent-status-seg[data-severity="critical"] { color: var(--agent-error); }
 
 .agent-status-seg-label {
   color: var(--text-muted);
@@ -3948,7 +3948,7 @@ button {
 }
 
 .agent-status-interactive:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--surface-hover);
 }
 
 .agent-status-interactive:focus-visible,
@@ -3991,7 +3991,7 @@ button {
 }
 
 .agent-clear-history-dialog::backdrop {
-  background: rgb(0 0 0 / .45);
+  background: var(--scrim);
 }
 
 /* ── Agent Messages ── */
@@ -4030,14 +4030,14 @@ button {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: var(--surface-hover, rgba(255,255,255,0.08));
+  background: var(--surface-hover);
   border: 1px solid var(--border);
   color: var(--text);
   font-size: 16px;
   line-height: 1;
   cursor: pointer;
   z-index: 5;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--elevation-popup);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -4045,8 +4045,8 @@ button {
 }
 
 .agent-jump-fab:hover {
-  background: var(--accent, #3b82f6);
-  color: #fff;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .agent-empty {
@@ -4081,7 +4081,7 @@ button {
 
 .agent-msg-user {
   padding: 8px 12px;
-  background: var(--agent-user-bubble, rgba(229, 192, 123, 0.15));
+  background: var(--agent-user-bubble);
 }
 
 .agent-msg-source {
@@ -4163,7 +4163,7 @@ button {
 }
 
 .agent-queued-cancel:hover {
-  color: var(--agent-error, #e06c75);
+  color: var(--agent-error);
 }
 
 /* ── Assistant message ── */
@@ -4198,7 +4198,7 @@ button {
 
 .agent-error-label {
   font-weight: bold;
-  color: var(--agent-error, #e06c75);
+  color: var(--agent-error);
   margin-right: 6px;
 }
 
@@ -4265,7 +4265,7 @@ button.fold-header {
 
 .fold-label {
   font-weight: bold;
-  color: var(--agent-fold-label, #c678dd);
+  color: var(--agent-fold-label);
   font-size: 12px;
   flex-shrink: 0;
 }
@@ -4281,9 +4281,9 @@ button.fold-header {
 
 .fold-error-banner {
   font-size: 12px;
-  color: var(--agent-error, #e06c75);
-  background: rgba(224, 108, 117, 0.08);
-  border-left: 2px solid var(--agent-error, #e06c75);
+  color: var(--agent-error);
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+  border-left: 2px solid var(--agent-error);
   padding: 4px 10px;
   margin: 4px 0;
   white-space: pre-wrap;
@@ -4302,7 +4302,7 @@ button.fold-header {
   gap: var(--agent-message-gap);
   margin: 4px 0 4px 8px;
   padding-left: 10px;
-  border-left: 2px solid var(--border, #3a3f4b);
+  border-left: 2px solid var(--border);
 }
 
 .fold-body-text {
@@ -4409,7 +4409,7 @@ button.fold-header:focus-visible,
 .fold-execution[data-state="declined"],
 .fold-execution[data-state="interrupted"],
 .fold-execution[data-state="unknown"] {
-  color: var(--agent-error, #e06c75);
+  color: var(--agent-error);
 }
 
 .fold-command-text,
@@ -4491,7 +4491,7 @@ button.fold-header:focus-visible,
 }
 
 .agent-msg-note__marker {
-  color: var(--accent, #61afef);
+  color: var(--accent);
   font-style: normal;
   flex-shrink: 0;
 }
@@ -4666,21 +4666,21 @@ button.fold-header:focus-visible,
 }
 
 .agent-diff-del {
-  background: rgba(239, 68, 68, 0.1);
-  color: #fca5a5;
+  background: var(--diff-del-bg);
+  color: var(--diff-del-fg);
 }
 
-.agent-diff-del .agent-diff-sign {
-  color: #ef4444;
+.agent-diff-del :is(.agent-diff-sign, .agent-diff-ln) {
+  color: var(--diff-del-fg);
 }
 
 .agent-diff-add {
-  background: rgba(34, 197, 94, 0.1);
-  color: #86efac;
+  background: var(--diff-add-bg);
+  color: var(--diff-add-fg);
 }
 
-.agent-diff-add .agent-diff-sign {
-  color: #22c55e;
+.agent-diff-add :is(.agent-diff-sign, .agent-diff-ln) {
+  color: var(--diff-add-fg);
 }
 
 /* ── Agent Loading ── */
@@ -4756,7 +4756,7 @@ button.fold-header:focus-visible,
   border-radius: 10px;
   background: var(--surface);
   border: 1px solid var(--border);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--elevation-dialog);
 }
 
 .agent-conn-title {
@@ -4781,8 +4781,8 @@ button.fold-header:focus-visible,
 
 .agent-permission {
   padding: 10px 14px;
-  border-left: 3px solid var(--agent-warning, #e5c07b);
-  background: rgba(229, 192, 123, 0.06);
+  border-left: 3px solid var(--agent-warning);
+  background: color-mix(in srgb, var(--agent-warning) 6%, transparent);
   border-radius: 0 4px 4px 0;
   margin: 4px 12px;
   display: flex;
@@ -4793,7 +4793,7 @@ button.fold-header:focus-visible,
 .agent-permission-header {
   font-weight: bold;
   font-size: 14px;
-  color: var(--agent-warning, #e5c07b);
+  color: var(--agent-warning);
 }
 
 .agent-permission-input {
@@ -4826,7 +4826,7 @@ button.fold-header:focus-visible,
 }
 
 .agent-perm-option:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--surface-hover);
 }
 
 button.agent-perm-option {
@@ -4837,7 +4837,7 @@ button.agent-perm-option {
 }
 
 .agent-perm-option.selected {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--surface-hover);
 }
 
 .agent-perm-indicator {
@@ -4859,11 +4859,11 @@ button.agent-perm-option {
 }
 
 .agent-perm-option-allow {
-  color: var(--agent-success, #98c379);
+  color: var(--agent-success);
 }
 
 .agent-perm-option-deny {
-  color: var(--agent-error, #e06c75);
+  color: var(--agent-error);
 }
 
 .agent-perm-hint {
@@ -4897,9 +4897,9 @@ button.agent-perm-option {
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  background: rgba(229, 192, 123, 0.15);
-  color: var(--agent-warning, #e5c07b);
-  border: 1px solid rgba(229, 192, 123, 0.3);
+  background: color-mix(in srgb, var(--agent-warning) 15%, transparent);
+  color: var(--agent-warning);
+  border: 1px solid color-mix(in srgb, var(--agent-warning) 30%, transparent);
   border-radius: 10px;
   padding: 1px 8px;
   white-space: nowrap;
@@ -4939,7 +4939,7 @@ button.agent-perm-option {
 .picker-option.focused {
   /* Keyboard cursor indicator — distinct from `.selected` (which marks
    * checked options). Outline because background is already used by .selected. */
-  outline: 1px solid rgba(229, 192, 123, 0.5);
+  outline: 1px solid color-mix(in srgb, var(--agent-warning) 50%, transparent);
   outline-offset: -1px;
 }
 
@@ -4977,7 +4977,7 @@ button.agent-perm-option {
 
 .picker-other-input:focus {
   outline: none;
-  border-color: var(--agent-warning, #e5c07b);
+  border-color: var(--agent-warning);
 }
 
 .picker-actions {
@@ -4998,7 +4998,7 @@ button.agent-perm-option {
 }
 
 .picker-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--surface-hover);
 }
 
 .picker-btn:disabled {
@@ -5007,13 +5007,13 @@ button.agent-perm-option {
 }
 
 .picker-btn-primary {
-  background: rgba(229, 192, 123, 0.15);
-  border-color: rgba(229, 192, 123, 0.4);
-  color: var(--agent-warning, #e5c07b);
+  background: color-mix(in srgb, var(--agent-warning) 15%, transparent);
+  border-color: color-mix(in srgb, var(--agent-warning) 40%, transparent);
+  color: var(--agent-warning);
 }
 
 .picker-btn-primary:hover:not(:disabled) {
-  background: rgba(229, 192, 123, 0.25);
+  background: color-mix(in srgb, var(--agent-warning) 25%, transparent);
 }
 
 /* ── Agent Plan Panel ── */
@@ -5128,10 +5128,10 @@ button.agent-perm-option {
   color: var(--text-muted);
 }
 
-.agent-task-item.agent-task-running .agent-task-icon { color: var(--agent-fold-label, #c678dd); }
-.agent-task-item.agent-task-completed .agent-task-icon { color: var(--agent-success, #98c379); }
+.agent-task-item.agent-task-running .agent-task-icon { color: var(--agent-fold-label); }
+.agent-task-item.agent-task-completed .agent-task-icon { color: var(--agent-success); }
 .agent-task-item.agent-task-failed .agent-task-icon,
-.agent-task-item.agent-task-stopped .agent-task-icon { color: var(--agent-error, #e06c75); }
+.agent-task-item.agent-task-stopped .agent-task-icon { color: var(--agent-error); }
 
 /* Middle column: the flexible, shrinkable text area (min-width:0 lets its
    children ellipsize instead of x-scrolling the panel). Collapsed it holds just
@@ -5161,7 +5161,7 @@ button.agent-perm-option {
   white-space: nowrap;
 }
 
-.agent-task-error { color: var(--agent-error, #e06c75); }
+.agent-task-error { color: var(--agent-error); }
 
 .agent-task-dismiss {
   margin-left: auto;
@@ -5193,7 +5193,7 @@ button.agent-perm-option {
   height: 2px;
   margin-top: 3px;
   border-radius: 1px;
-  background: var(--border, rgba(255, 255, 255, 0.08));
+  background: var(--border);
   overflow: hidden;
 }
 
@@ -5201,7 +5201,7 @@ button.agent-perm-option {
   display: block;
   height: 100%;
   width: 100%;
-  background: var(--agent-success, #98c379);
+  background: var(--agent-success);
   opacity: 0.6;
   transform-origin: left center;
   animation: agent-task-countdown-shrink linear forwards;
@@ -5219,8 +5219,8 @@ button.agent-perm-option {
   margin-left: auto;
   flex-shrink: 0;
   background: none;
-  border: 1px solid var(--agent-error, #e06c75);
-  color: var(--agent-error, #e06c75);
+  border: 1px solid var(--agent-error);
+  color: var(--agent-error);
   border-radius: 3px;
   cursor: pointer;
   font-size: 10px;
@@ -5231,8 +5231,8 @@ button.agent-perm-option {
 }
 .agent-task-stop:hover,
 .agent-task-stop.armed {
-  background: var(--agent-error, #e06c75);
-  color: var(--bg-primary, #1e1e2e);
+  background: var(--danger);
+  color: var(--on-danger);
 }
 .agent-task-stop.armed { font-weight: 600; }
 
@@ -5244,14 +5244,14 @@ button.agent-perm-option {
   font-size: 11px;
   line-height: 1;
   padding: 0 2px;
-  color: var(--status-dead, #f38ba8);
+  color: var(--status-dead);
   font-style: italic;
 }
 
 .agent-task-output {
   margin: 2px 0 6px 18px;
   padding: 6px 8px;
-  background: var(--bg-primary, rgba(0, 0, 0, 0.2));
+  background: var(--bg);
   border-radius: 4px;
   max-height: 240px;
   overflow: auto;
@@ -5283,7 +5283,7 @@ button.agent-perm-option {
 }
 
 .agent-prompt {
-  color: var(--agent-success, #98c379);
+  color: var(--agent-success);
   font-weight: bold;
   line-height: 24px;
   flex-shrink: 0;
@@ -5429,7 +5429,7 @@ button.agent-perm-option {
   background: var(--surface);
   color: var(--text);
   font-size: 12px;
-  box-shadow: 0 2px 7px #0004;
+  box-shadow: var(--elevation-popup);
   overflow-wrap: anywhere;
   pointer-events: none;
 }
@@ -5581,8 +5581,8 @@ button.agent-perm-option {
   position: absolute;
   top: 8px;
   right: 8px;
-  background: rgba(0, 0, 0, 0.6);
-  color: #fff;
+  background: var(--bg-secondary);
+  color: var(--text);
   border: 0;
   border-radius: 50%;
   width: 24px;
@@ -5717,16 +5717,16 @@ button.agent-perm-option {
 .agent-diff-sbs-panel-left .agent-diff-sbs-del .agent-diff-sbs-cell,
 .agent-diff-sbs-panel-left .agent-diff-sbs-change .agent-diff-sbs-ln,
 .agent-diff-sbs-panel-left .agent-diff-sbs-change .agent-diff-sbs-cell {
-  background: rgba(239, 68, 68, 0.12);
-  color: #fca5a5;
+  background: var(--diff-del-bg);
+  color: var(--diff-del-fg);
 }
 
 .agent-diff-sbs-panel-right .agent-diff-sbs-add .agent-diff-sbs-ln,
 .agent-diff-sbs-panel-right .agent-diff-sbs-add .agent-diff-sbs-cell,
 .agent-diff-sbs-panel-right .agent-diff-sbs-change .agent-diff-sbs-ln,
 .agent-diff-sbs-panel-right .agent-diff-sbs-change .agent-diff-sbs-cell {
-  background: rgba(34, 197, 94, 0.12);
-  color: #86efac;
+  background: var(--diff-add-bg);
+  color: var(--diff-add-fg);
 }
 
 /* ── Notes panel: list / editor extras ─────────────────────────── */
@@ -5839,9 +5839,9 @@ button.agent-perm-option {
 }
 
 .notes-bulk-delete:hover {
-  background: var(--danger, #c53030);
-  color: #fff;
-  border-color: var(--danger, #c53030);
+  background: var(--danger);
+  color: var(--on-danger);
+  border-color: var(--danger);
 }
 
 .notes-list {
@@ -6105,7 +6105,7 @@ button.agent-perm-option {
   flex-direction: column;
   gap: 1px;
   margin: 6px 12px 0;
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  border: 1px solid var(--border);
   border-radius: 4px;
   /* Leave room for the editor when the pane is short. */
   max-height: min(12rem, 25%);
@@ -6121,11 +6121,11 @@ button.agent-perm-option {
   color: var(--text-muted);
 }
 .skills-file-item:hover {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--surface-hover);
 }
 .skills-file-item.active {
-  background: rgba(137, 180, 250, 0.14);
-  color: var(--text, #cdd6f4);
+  background: var(--surface-active);
+  color: var(--text);
 }
 .skills-file-name {
   flex: 1;
@@ -6165,17 +6165,17 @@ button.agent-perm-option {
   font-family: var(--font-mono, monospace);
   font-size: 12px;
   padding: 3px 6px;
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.15));
+  border: 1px solid var(--border);
   border-radius: 3px;
-  background: var(--bg, #1e1e2e);
-  color: var(--text, #cdd6f4);
+  background: var(--bg);
+  color: var(--text);
 }
 .skills-file-add-ok,
 .skills-file-add-cancel {
   flex-shrink: 0;
   font-size: 11px;
   padding: 3px 8px;
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.15));
+  border: 1px solid var(--border);
   border-radius: 3px;
   background: transparent;
   color: var(--text-muted);
@@ -6312,7 +6312,7 @@ button.agent-perm-option {
 .quick-note-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--scrim);
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -6330,7 +6330,7 @@ button.agent-perm-option {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--elevation-dialog);
 }
 
 .quick-note-header {
@@ -7041,17 +7041,17 @@ button.agent-perm-option {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.45);
+  background: var(--scrim);
 }
 .web-perm-overlay .agent-permission {
   max-width: 460px;
   width: 90%;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--elevation-dialog);
   /* Inline-timeline panels use a 6%-alpha tint because an opaque chat bg sits
      right behind them. As a floating modal the only thing behind the panel is
      the page, so it needs its OWN opaque surface — keep the warm tint, but
      layer it over an opaque --bg instead of letting the page bleed through. */
-  background: linear-gradient(rgba(229, 192, 123, 0.06), rgba(229, 192, 123, 0.06)), var(--bg);
+  background: color-mix(in srgb, var(--agent-warning) 6%, var(--bg));
 }
 .web-perm-desc { display: flex; flex-direction: column; gap: 3px; }
 .project-requester { font-size: 12px; color: var(--text); font-weight: 600; margin-bottom: 3px; }
@@ -7066,13 +7066,13 @@ button.agent-perm-option {
 .external-url-intent-overlay .agent-permission { max-width: 560px; }
 .external-url-intent-reason { font-size: 12px; color: var(--text); margin-bottom: 2px; }
 .external-url-intent-url { word-break: break-all; user-select: text; }
-.external-url-intent-error { color: var(--agent-error, #e06c75); font-size: 12px; margin-top: 4px; }
+.external-url-intent-error { color: var(--agent-error); font-size: 12px; margin-top: 4px; }
 .external-url-intent-overlay.is-resolving .agent-perm-option { opacity: 0.55; pointer-events: none; }
 
 .worktree-missing .project-name { opacity: 0.55; text-decoration: line-through; }
 .worktree-scan-warning { flex: none; margin-left: 6px; }
 .worktree-scan-warning > button { color: var(--agent-warning); background: none; border: none; cursor: pointer; }
-.worktree-scan-popover { position: fixed; z-index: 100; width: min(360px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); box-sizing: border-box; padding: 12px; display: flex; flex-direction: column; gap: 8px; white-space: normal; overflow-wrap: anywhere; background: var(--bg-secondary, #292936); border: 1px solid var(--border-color, #555); border-radius: 6px; }
+.worktree-scan-popover { position: fixed; z-index: 100; width: min(360px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); box-sizing: border-box; padding: 12px; display: flex; flex-direction: column; gap: 8px; white-space: normal; overflow-wrap: anywhere; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 6px; }
 .worktree-scan-popover > span { min-height: 0; overflow-y: auto; }
 .worktree-scan-popover > button { flex-shrink: 0; }
 /* Above renderer dialogs; native main-process retry/cancel dialogs remain usable. */
@@ -7082,8 +7082,8 @@ button.agent-perm-option {
   z-index: 100000;
   display: grid;
   place-items: center;
-  background: rgba(0, 0, 0, 0.65);
-  color: #fff;
+  background: var(--bg-secondary);
+  color: var(--text);
   cursor: wait;
 }
 
@@ -7223,8 +7223,8 @@ button.agent-perm-option {
 .autopilot-worker-agent { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--text-muted); font-size: 11px; }
 .autopilot-report-count { flex: none; font-variant-numeric: tabular-nums; }
 .autopilot-worker-status { display: inline-flex; align-items: center; gap: 5px; flex: none; max-width: 40%; overflow-wrap: anywhere; text-align: right; }
-.agent-status-dot.running { color: var(--agent-warning, #e5c07b); }
-.agent-status-dot.idle { color: var(--agent-success, #98c379); }
+.agent-status-dot.running { color: var(--agent-warning); }
+.agent-status-dot.idle { color: var(--agent-success); }
 .autopilot-worker-detail {
   padding: 4px 0;
   overflow-wrap: anywhere;
@@ -7251,7 +7251,7 @@ button.agent-perm-option {
 .autopilot-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 0 12px; padding: 4px 12px; border-left: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 5%, var(--bg)); font-size: 11px; font-weight: 550; }
 .autopilot-notice button { min-height: 24px; padding: 1px 2px; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .autopilot-stop-dialog { margin: auto; width: min(360px, calc(100% - 32px)); padding: 16px; background: var(--bg-secondary); color: var(--text); border: 1px solid var(--border); border-radius: 8px; }
-.autopilot-stop-dialog::backdrop { background: rgb(0 0 0 / .45); }
+.autopilot-stop-dialog::backdrop { background: var(--scrim); }
 .autopilot-stop-dialog p { margin: 8px 0 16px; color: var(--text-muted); }
 .autopilot-stop-dialog form { text-align: right; }
 .autopilot-editor { padding: 10px 12px; border-top: 1px solid var(--border); }
@@ -7279,7 +7279,7 @@ button.agent-perm-option {
 }
 .delegation-card { border-left: 3px solid var(--delegation-color); padding: 2px 0 2px 10px; }
 .delegation-outgoing { --delegation-color: var(--accent); }
-.delegation-incoming { --delegation-color: #cba6f7; }
+.delegation-incoming { --delegation-color: var(--delegation-accent); }
 .delegation-card + .delegation-card { margin-top: 12px; }
 .delegation-heading { color: var(--delegation-color); font-weight: 600; margin-bottom: 4px; }
 .delegation-peer { overflow-wrap: anywhere; }
@@ -7293,10 +7293,10 @@ button.agent-perm-option {
 :is(.delegation-button, .secondary-action):disabled { opacity: .4; cursor: not-allowed; }
 .delegation-collect:not(:disabled) { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .delegation-collect:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 85%, var(--text)); border-color: var(--accent); }
-.delegation-stop { margin-left: 8px; color: #f38ba8; border-color: color-mix(in srgb, #f38ba8 35%, var(--border)); }
-.delegation-stop:hover:not(:disabled) { background: color-mix(in srgb, #f38ba8 12%, var(--bg)); border-color: #f38ba8; }
+.delegation-stop { margin-left: 8px; color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, var(--border)); }
+.delegation-stop:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 12%, var(--bg)); border-color: var(--danger); }
 .delegation-error { color: var(--agent-warning); margin-bottom: 6px; }
-.delegation-picker { width: min(620px, 90vw); max-height: 80vh; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); color: var(--text); font-size: 13px; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 32px rgba(0, 0, 0, .4); }
+.delegation-picker { width: min(620px, 90vw); max-height: 80vh; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); color: var(--text); font-size: 13px; border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--elevation-dialog); }
 .delegation-picker > .settings-header, .delegation-picker > .project-edit-footer { flex-shrink: 0; }
 .delegation-picker-body { padding: 16px; min-height: 0; overflow-y: auto; }
 .delegation-requester { line-height: 1.5; overflow-wrap: anywhere; }

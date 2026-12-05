@@ -1,0 +1,16 @@
+:root {
+  --text-sm: 12px;
+  --text-base: 14px;
+  --text-lg: 16px;
+  --text-display: 22px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --radius-control: 4px;
+  --radius-panel: 8px;
+  --elevation-popup: 0 2px 8px rgb(0 0 0 / 30%);
+  --elevation-dialog: 0 8px 32px rgb(0 0 0 / 40%);
+  --z-overlay: 1000;
+  --motion-fast: 120ms;
+}

@@ -42,3 +42,7 @@ related:
 ## renderer-shell#4 — Sidebar 拖曳中止後恢復已保存寬度 · [Decision]
 
 Sidebar 拖曳時即時調整寬度，主鍵放開時才保存 160–480px 範圍內的寬度。視窗失焦或 Sidebar 卸載時，中止拖曳並捨棄暫時寬度。放開、中止與卸載均移除拖曳監聽並恢復原有的全頁游標與文字選取樣式，避免遲到的滑鼠事件寫入寬度。
+
+## renderer-shell#5 — 主題色與靜態樣式 token · [Decision]
+
+Renderer 由 `buildThemeVars()` 套用平鋪的 CSS 變數。破壞性操作使用 danger 底色、hover 底色及共用前景；diff 新增與刪除各有前景和背景，行號使用同組前景。委派標題與焦點環使用各自的主題色。字級、間距、圓角、陰影、層級與動畫時間的靜態定義集中於 `src/renderer/styles/tokens.css`，在 renderer 入口先於 `global.css` 載入。

@@ -936,3 +936,25 @@ test('Notes offers creation only after a project is selected', async ({ shelfApp
   await expect(notes).toContainText('No project selected');
   await expect(notes.getByTitle('New note')).toHaveCount(0);
 });
+
+test('destructive confirmation uses the dark and light theme button pairs', async ({ shelfApp: { page } }, info) => {
+  await setupProject(page);
+  for (const [theme, foreground, background, hover] of [
+    ['catppuccin-mocha', 'rgb(30, 30, 46)', 'rgb(247, 168, 189)', 'rgb(255, 194, 209)'],
+    ['catppuccin-latte', 'rgb(255, 255, 255)', 'rgb(153, 33, 57)', 'rgb(125, 24, 47)'],
+  ]) {
+    await selectTheme(page, theme);
+    await page.locator('.sidebar-item').last().click({ button: 'right' });
+    await page.locator('.context-menu-item', { hasText: 'Remove' }).click();
+    const button = page.getByRole('button', { name: 'Remove', exact: true });
+    await expect(button).toHaveCSS('color', foreground);
+    await page.mouse.move(0, 0);
+    await expect(button).toHaveCSS('background-color', background);
+    const screenshot = info.outputPath(`${theme}-remove.png`);
+    await page.screenshot({ path: screenshot });
+    await info.attach(theme, { path: screenshot, contentType: 'image/png' });
+    await button.hover();
+    await expect(button).toHaveCSS('background-color', hover);
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  }
+});
