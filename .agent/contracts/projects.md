@@ -268,6 +268,8 @@ A detached `BaseWindow` and the main window can each host the same project view 
 
 Main binds project IPC to a registered renderer and main frame. PTY and Agent commands also check the sender against the tab owner. Output routing follows that owner across container changes. The tab identifier has the form `tab-<UUID>` so concurrent project renderers can allocate IDs independently.
 
+Project renderer startup waits up to 10 seconds for navigation to resolve and for `PROJECT_WINDOW_READY` from the registered runtime's main frame. A failed attempt emits one `[project-window] Project renderer startup failed` error summary before closing the failed view. `mainFrameLoad` records observed load state (`pending`, `finished`, or `failed`), and `ready: missing` means main accepted no matching READY for that runtime by the time the attempt failed. Optional `didFailLoad`, `preloadError`, and `renderProcessGone` fields record observed signals using error codes, a restricted preload error name, or the process exit reason and code. Full URLs, preload paths, and raw error text stay out of the summary.
+
 When the shell selects a disconnected project, the hidden project window slot still sends a null layout so main hides the previous inline view. The shell tab bar starts at the top of the project area, and the Connect prompt fills the space below it.
 
 When the shell opens a linked Web page, stages a Notes draft, or forwards a worktree error, main routes the request to the owning project. A worktree error also requires an Agent tab bound to that project renderer. Skills catalog invalidation and memory summaries reach the shell and live project renderers. Delegation updates reach the participating project renderers and the shell.

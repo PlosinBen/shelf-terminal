@@ -1,7 +1,8 @@
-import { app, BaseWindow, WebContentsView, dialog, ipcMain, type WebContents, type WebFrameMain } from 'electron';
+import { app, BaseWindow, WebContentsView, dialog, ipcMain, type Event, type RenderProcessGoneDetails, type WebContents, type WebFrameMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import { isAgentProvider } from '@shared/agent-providers';
 import { DEFAULT_MAX_PROJECT_WINDOWS } from '@shared/defaults';
+import { log } from '@shared/logger';
 import { TAB_TYPES } from '@shared/types';
 import {
   E2E_BACKGROUND_WINDOWS_SWITCH,
@@ -191,6 +192,65 @@ function disposeRuntime(runtime: Runtime) {
   publish(runtime.projectId);
 }
 
+const preloadErrorNames = new Set([
+  'Error', 'AggregateError', 'EvalError', 'RangeError', 'ReferenceError', 'SyntaxError', 'TypeError', 'URIError',
+]);
+
+async function waitForStartup(runtime: Runtime, url: string, listening: Promise<void>) {
+  const contents = runtime.view.webContents;
+  const webContentsId = contents.id;
+  const startedAt = performance.now();
+  let mainFrameLoad: 'pending' | 'finished' | 'failed' = 'pending';
+  let didFailLoad: { errorCode: number } | undefined;
+  let preloadError: { name: string } | undefined;
+  let renderProcessGone: RenderProcessGoneDetails | undefined;
+
+  const onFinishLoad = () => { mainFrameLoad = 'finished'; };
+  const onFailLoad = (_event: Event, errorCode: number, _description: string, _url: string, isMainFrame: boolean) => {
+    if (!isMainFrame) return;
+    mainFrameLoad = 'failed';
+    didFailLoad = { errorCode };
+  };
+  const onPreloadError = (_event: Event, _path: string, error: Error) => {
+    preloadError = { name: preloadErrorNames.has(error.name) ? error.name : 'unknown' };
+  };
+  const onRenderProcessGone = (_event: Event, { reason, exitCode }: RenderProcessGoneDetails) => {
+    renderProcessGone = { reason, exitCode };
+  };
+
+  contents.on('did-finish-load', onFinishLoad);
+  contents.on('did-fail-load', onFailLoad);
+  contents.on('preload-error', onPreloadError);
+  contents.on('render-process-gone', onRenderProcessGone);
+  const timeoutError = new Error('Project renderer did not become ready');
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(timeoutError), 10_000);
+  });
+  try {
+    await Promise.race([Promise.all([contents.loadURL(url), listening]), timeout]);
+  } catch (error) {
+    log.error('project-window', 'Project renderer startup failed', {
+      projectId: runtime.projectId,
+      webContentsId,
+      elapsedMs: Math.round(performance.now() - startedAt),
+      failure: error === timeoutError ? 'timeout' : 'load-rejected',
+      mainFrameLoad,
+      ready: runtime.receivingCommands ? 'matched' : 'missing',
+      didFailLoad,
+      preloadError,
+      renderProcessGone,
+    });
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    contents.off('did-finish-load', onFinishLoad);
+    contents.off('did-fail-load', onFailLoad);
+    contents.off('preload-error', onPreloadError);
+    contents.off('render-process-gone', onRenderProcessGone);
+  }
+}
+
 async function ensureRuntime(projectId: string, preload: string, rendererUrl: string, setup: (contents: WebContents) => void) {
   if (!getProjectsRepository().get(projectId)) throw new Error('Project no longer exists');
   const existing = runtimes.get(projectId);
@@ -216,14 +276,7 @@ async function ensureRuntime(projectId: string, preload: string, rendererUrl: st
   placeInline(runtime);
   const url = new URL(rendererUrl);
   url.searchParams.set('projectWindow', projectId);
-  let timer: ReturnType<typeof setTimeout>;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('Project renderer did not become ready')), 10_000);
-  });
-  runtime.ready = Promise.race([
-    Promise.all([view.webContents.loadURL(url.href), listening]).then(() => {}),
-    timeout,
-  ]).finally(() => clearTimeout(timer));
+  runtime.ready = waitForStartup(runtime, url.href, listening);
   try { await runtime.ready; }
   catch (error) {
     if (!view.webContents.isDestroyed()) view.webContents.close();

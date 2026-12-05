@@ -1,9 +1,95 @@
 import { createServer } from 'node:http';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { IPC } from '../src/shared/ipc-channels';
 import { connectToProject, expect, openAgentFromProject, openAgentTab, readActiveTerminalText, sendAgentPrompt, test } from './helpers';
 
 test.use({ homeProjectDirectories: false, isolatedLocalHome: true });
+
+for (const fault of ['navigation held', 'READY held'] as const) {
+  test(`reports one startup failure when ${fault} and stays quiet on retry`, async ({ shelfApp: { app, page, userDataDir } }, testInfo) => {
+    const { id } = await page.evaluate(cwd => window.shelfApi.project.add({
+      name: 'Startup diagnostics', cwd, connection: { type: 'local' }, maxTabs: 5,
+    }), userDataDir);
+    const fixture = await app.evaluateHandle(({ app, ipcMain }, { id, fault, readyChannel }) => {
+      let targetId: number | undefined;
+      let hold = true;
+      let heldReady = false;
+      app.on('web-contents-created', (_event, contents) => {
+        const loadURL = contents.loadURL.bind(contents);
+        contents.loadURL = (url, options) => {
+          if (!hold || new URL(url).searchParams.get('projectWindow') !== id) return loadURL(url, options);
+          targetId = contents.id;
+          if (fault === 'navigation held') {
+            return new Promise<void>((_, reject) => {
+              contents.once('destroyed', () => reject(new Error('Held navigation disposed')));
+            });
+          }
+          return loadURL(url, options);
+        };
+      });
+      const [handleReady] = ipcMain.listeners(readyChannel);
+      const onReady: typeof handleReady = (event, ...args) => {
+        if (event.sender.id === targetId && event.senderFrame === event.sender.mainFrame) {
+          heldReady = true;
+          return;
+        }
+        handleReady(event, ...args);
+      };
+      if (fault === 'READY held') {
+        ipcMain.removeListener(readyChannel, handleReady);
+        ipcMain.on(readyChannel, onReady);
+      }
+      return {
+        observed: () => ({ targetId, heldReady }),
+        release: () => {
+          hold = false;
+          if (fault === 'READY held') {
+            ipcMain.removeListener(readyChannel, onReady);
+            ipcMain.on(readyChannel, handleReady);
+          }
+        },
+      };
+    }, { id, fault, readyChannel: IPC.PROJECT_WINDOW_READY });
+
+    const connect = () => page.evaluate(projectId => window.shelfApi.projectWindow.connect(projectId, true), id);
+    await Promise.all([
+      expect(connect()).rejects.toThrow('Project renderer did not become ready'),
+      expect(connect()).rejects.toThrow('Project renderer did not become ready'),
+    ]);
+    const { targetId: webContentsId, heldReady } = await fixture.evaluate(state => state.observed());
+    expect(webContentsId).toBeDefined();
+    expect(heldReady).toBe(fault === 'READY held');
+    expect(await app.evaluate(({ webContents }, id) => webContents.fromId(id!), webContentsId)).toBeUndefined();
+
+    const summaries = () => {
+      const logs = path.join(userDataDir, 'logs');
+      return readdirSync(logs, { recursive: true, encoding: 'utf8' }).filter(file => file.endsWith('.log'))
+        .flatMap(file => readFileSync(path.join(logs, file), 'utf8').split('\n'))
+        .filter(line => line.includes('[project-window] Project renderer startup failed'));
+    };
+    const lines = summaries();
+    const logFile = testInfo.outputPath('startup-failure.log');
+    mkdirSync(path.dirname(logFile), { recursive: true });
+    writeFileSync(logFile, lines.join('\n') + '\n');
+    await testInfo.attach('startup failure log', { path: logFile, contentType: 'text/plain' });
+    expect(lines).toHaveLength(1);
+    const [summary] = JSON.parse(lines[0].slice(lines[0].indexOf(' [{') + 1));
+    expect(summary).toEqual({
+      projectId: id,
+      webContentsId,
+      elapsedMs: expect.any(Number),
+      failure: 'timeout',
+      mainFrameLoad: fault === 'navigation held' ? 'pending' : 'finished',
+      ready: 'missing',
+    });
+    expect(summary.elapsedMs).toBeGreaterThanOrEqual(9_900);
+
+    await fixture.evaluate(state => state.release());
+    await connect();
+    expect(summaries()).toEqual(lines);
+  });
+}
 
 for (const overlay of ['command picker', 'Project actions'] as const) {
   test(`embedded workspace remains in place behind the ${overlay}`, async ({ shelfApp: { app, page, userDataDir } }, testInfo) => {
