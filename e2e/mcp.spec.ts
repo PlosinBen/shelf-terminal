@@ -67,6 +67,8 @@ test('mcp: add, edit (rename), and remove a server via the MCP view', async ({ s
   await expect.poll(async () => (await cancel.boundingBox())!.x < (await save.boundingBox())!.x).toBe(true);
   await page.keyboard.press('Shift+Tab');
   await expect(env).toBeFocused();
+  await expect(env).toHaveCSS('outline-style', 'solid');
+  await expect(env).toHaveCSS('outline-width', '2px');
   await save.click();
 
   // It shows in the list with type + summary.

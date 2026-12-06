@@ -1,5 +1,5 @@
 import { FAKE_SESSION_WRITES_LOST } from '../agent-server/providers/fake/test-env';
-import { test, expect, connectToProject, projectContents, openAgentTab, readActiveTerminalText, sendAgentPrompt } from './helpers';
+import { test, expect, connectToProject, projectContents, openAgentTab, readActiveTerminalText, selectTheme, sendAgentPrompt } from './helpers';
 import type { Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -1336,6 +1336,44 @@ test.describe('agent flows via fake provider', () => {
         const logs = fs.readdirSync(root, { recursive: true }).filter(name => String(name).endsWith('.log'));
         for (const name of logs) await info.attach('main-log', { body: fs.readFileSync(path.join(root, String(name))), contentType: 'text/plain' });
       }
+    });
+
+    test('Agent composer accepts typing and Escape focus returns without an outline', async ({ shelfApp: { page: shell } }, testInfo) => {
+      await selectTheme(shell, 'catppuccin-mocha');
+      const page = await setupProject(shell);
+      await openAgentTab(page);
+      const pane = page.locator('.agent-view:visible');
+      const composer = pane.locator('.agent-textarea');
+      const history = pane.getByRole('region', { name: 'Agent messages' });
+      await sendAgentPrompt(page, 'text:History for the composer focus test');
+      const reply = pane.locator('.agent-msg-reply').last();
+      await expect(reply).toHaveText('History for the composer focus test');
+
+      await composer.click();
+      await expect(composer).toBeFocused();
+      await expect(composer, 'outline after clicking composer').toHaveCSS('outline-style', 'none');
+      await page.keyboard.type('text:composer draft');
+      await expect(composer).toHaveValue('text:composer draft');
+
+      await pane.getByRole('button', { name: 'fake-model', exact: true }).click();
+      const modelPicker = pane.getByRole('group', { name: 'Select model' });
+      await expect(modelPicker).toBeVisible();
+      await history.focus();
+      await expect(history).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(modelPicker).toBeHidden();
+      await expect(composer).toBeFocused();
+      await expect(composer, 'outline after Escape from history').toHaveCSS('outline-style', 'none');
+      await page.keyboard.press('Tab');
+      await expect(composer).toBeFocused();
+      await page.keyboard.press('End');
+      await page.keyboard.type(' continued');
+      await expect(composer).toHaveValue('text:composer draft continued');
+      const screenshot = testInfo.outputPath('composer-focus-dark.png');
+      await pane.screenshot({ path: screenshot, caret: 'initial' });
+      await testInfo.attach('Dark theme composer after Escape', { path: screenshot, contentType: 'image/png' });
+      await page.keyboard.press('Enter');
+      await expect(reply).toHaveText('composer draft continued');
     });
 
     test('status bar settings dismiss from the owning pane without an outline, config or stop', async ({ shelfApp: { app, page: shell } }, testInfo) => {

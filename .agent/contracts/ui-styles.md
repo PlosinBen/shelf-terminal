@@ -89,4 +89,5 @@ UI chrome 一律使用 [tokens.css](../../src/renderer/styles/tokens.css) 的 3 
 - **對話框與彈窗**：Modal／Prompt 一律標記 `role="dialog"`、`aria-modal="true"` 與 accessible name，並接入 `useDialogFocus` 與 `dismissOnEscape`（[renderer-overlay.ts](../../src/renderer/utils/renderer-overlay.ts)）。
 - **語意互動元素**：可點擊項目一律使用 `<button>`（或完整鍵盤語意），禁止裸 `<div onClick>`；可拖曳調寬分隔線共用 `ResizeSeparator`（支援方向鍵調整）。
 - **焦點與終端機保護**：禁止無替代地寫 `outline: none`；全域 `:focus-visible` 由 `tokens.css` 統一提供。表單容器標記 `tabFieldScope` 配合 `handleWorkspaceTab`（[workspace-tab.ts](../../src/renderer/utils/workspace-tab.ts)），工具列／狀態列維持 `tabIndex={-1}` 以避免搶走 xterm `Tab` 焦點（見 `keybindings-shell#14`）。
+- **Agent composer**：點擊輸入區，或以 Escape 關閉設定選單並返回 composer 時，Chromium 會讓已聚焦的 textarea 匹配 `:focus-visible`。`agent.css` 在 `.agent-textarea` 的焦點狀態移除整圈外框，以文字游標提示輸入位置。其他表單欄位沿用共用焦點環。
 - **右側面板**：統一使用 `RightPanel` 外框與其寬度／清理契約（見 `renderer-shell#1`–`#3`）。
