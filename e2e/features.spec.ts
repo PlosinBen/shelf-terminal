@@ -506,22 +506,50 @@ test('sidebar collapse and expand', async ({ shelfApp: { page } }) => {
 
 // ── Tab Management ──
 
-test('tab rename via double click', async ({ shelfApp: { page } }) => {
+test('tab rename via double click keeps the editor focused without a frame', async ({ shelfApp: { page } }, info) => {
+  await selectTheme(page, 'catppuccin-mocha');
   const runtime = await ensureConnected(page);
 
   const tab = runtime.locator('.tab-bar .tab').first();
+  const label = tab.locator('.tab-label');
+  const originalName = await label.innerText();
   await tab.dblclick();
 
-  const input = runtime.locator('.tab-rename-input');
+  const input = tab.getByRole('textbox', { name: 'Tab name', exact: true });
   await expect(input).toBeFocused({ timeout: 3_000 });
-  await expect(input).toHaveCSS('border-top-style', 'solid');
-  await expect(input).toHaveCSS('border-top-width', '1px');
-  await expect(input).toHaveCSS('outline-style', 'none', { timeout: 1000 });
+  await expect(input).toHaveValue(originalName);
+  expect(await input.evaluate((element: HTMLInputElement) => [
+    element.selectionStart, element.selectionEnd,
+  ])).toEqual([0, originalName.length]);
+  await runtime.locator('.tab-bar').screenshot({ path: info.outputPath('tab-rename-dark.png') });
+  await expect(input).toHaveCSS('outline-style', 'none');
+  await expect(input).toHaveCSS('box-shadow', 'none');
+  for (const side of ['top', 'right', 'bottom', 'left']) {
+    await expect(input).toHaveCSS(`border-${side}-color`, 'rgba(0, 0, 0, 0)');
+    await expect(input).toHaveCSS(`border-${side}-width`, '1px');
+  }
 
-  await input.fill('My Custom Tab');
-  await input.press('Enter');
+  const editingBounds = await tab.boundingBox();
+  const draft = 'Discard this draft';
+  await runtime.keyboard.insertText(draft);
+  await expect(input).toHaveValue(draft);
+  await runtime.keyboard.press('ArrowLeft');
+  const cursorIndex = draft.length - 1;
+  expect(await input.evaluate((element: HTMLInputElement) => [
+    element.selectionStart, element.selectionEnd,
+  ])).toEqual([cursorIndex, cursorIndex]);
+  expect(await tab.boundingBox()).toEqual(editingBounds);
+  await runtime.keyboard.press('Escape');
+  await expect(input).toHaveCount(0);
+  await expect(label).toHaveText(originalName);
 
-  await expect(runtime.locator('.tab-label').first()).toContainText('My Custom Tab');
+  await tab.dblclick();
+  await expect(input).toBeFocused();
+  await runtime.keyboard.insertText('My Custom Tab');
+  await expect(input).toHaveValue('My Custom Tab');
+  await runtime.keyboard.press('Enter');
+  await expect(input).toHaveCount(0);
+  await expect(label).toHaveText('My Custom Tab');
 });
 
 for (const entry of ['button', 'context menu'] as const) {

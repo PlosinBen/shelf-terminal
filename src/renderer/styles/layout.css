@@ -712,7 +712,7 @@
 .tab-rename-input {
   --control-focus-outline: none;
   background: var(--bg-secondary);
-  border: 1px solid var(--accent);
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
   padding: 1px 4px;
   color: var(--text);
