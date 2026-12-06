@@ -74,7 +74,7 @@ UI chrome 一律使用 [tokens.css](../../src/renderer/styles/tokens.css) 的 3 
 
 [main.tsx](../../src/renderer/main.tsx) 依固定順序載入 8 支樣式表以維持既有 cascade，新增樣式請放入對應領域檔案，不要重排載入順序：
 
-1. `styles/tokens.css` — 靜態設計 token、全域 `:focus-visible`、`prefers-reduced-motion`
+1. `styles/tokens.css` — 靜態設計 token、共用焦點樣式、`prefers-reduced-motion`
 2. `styles/base.css` — reset、全域捲軸、根字型與基底元素樣式
 3. `styles/layout.css` — App shell、Sidebar、TabBar、BottomBar、RightPanel 外框
 4. `styles/settings.css` — Folder Picker、Settings、Project Edit、SSH 連線表單
@@ -88,6 +88,6 @@ UI chrome 一律使用 [tokens.css](../../src/renderer/styles/tokens.css) 的 3 
 - **圖示**：結構與狀態圖示一律使用 [icons.tsx](../../src/renderer/components/icons.tsx) 的 24×24、`strokeWidth={2}`、`currentColor` 手繪 SVG（內含 `aria-hidden="true"`），禁止以 emoji 或 Unicode 符號取代；icon-only 按鈕須提供 `aria-label` 或 `.sr-only` 名稱，切換型按鈕須提供 `aria-pressed`。
 - **對話框與彈窗**：Modal／Prompt 一律標記 `role="dialog"`、`aria-modal="true"` 與 accessible name，並接入 `useDialogFocus` 與 `dismissOnEscape`（[renderer-overlay.ts](../../src/renderer/utils/renderer-overlay.ts)）。
 - **語意互動元素**：可點擊項目一律使用 `<button>`（或完整鍵盤語意），禁止裸 `<div onClick>`；可拖曳調寬分隔線共用 `ResizeSeparator`（支援方向鍵調整）。
-- **焦點與終端機保護**：禁止無替代地寫 `outline: none`；全域 `:focus-visible` 由 `tokens.css` 統一提供。表單容器標記 `tabFieldScope` 配合 `handleWorkspaceTab`（[workspace-tab.ts](../../src/renderer/utils/workspace-tab.ts)），工具列／狀態列維持 `tabIndex={-1}` 以避免搶走 xterm `Tab` 焦點（見 `keybindings-shell#14`）。
-- **Agent composer**：點擊輸入區，或以 Escape 關閉設定選單並返回 composer 時，Chromium 會讓已聚焦的 textarea 匹配 `:focus-visible`。`agent.css` 在 `.agent-textarea` 的焦點狀態移除整圈外框，以文字游標提示輸入位置。其他表單欄位沿用共用焦點環。
+- **鍵盤焦點與終端機**：`tokens.css` 為按鈕、連結、下拉選單、核取方塊、分隔線以及依賴外框提示焦點的表單欄位提供共用焦點環。表單容器標記 `tabFieldScope` 配合 `handleWorkspaceTab`（[workspace-tab.ts](../../src/renderer/utils/workspace-tab.ts)），工具列與狀態列維持 `tabIndex={-1}`，避免搶走 xterm 的 `Tab` 焦點（見 `keybindings-shell#14`）。
+- **編輯器、搜尋與連線提示**：正文編輯器、Agent composer 與 Command Picker 使用文字游標，Settings 與 Projects 搜尋等欄位有自己的焦點邊框，未連線的專案提示以文字變色提示焦點。Chromium 會在滑鼠點擊文字欄位或程式主動移入焦點時套用 `:focus-visible`，因此 `tokens.css` 集中列出這些目標並關閉整圈外框。MCP 等依賴外框的表單欄位沿用共用焦點環。選單的候選項反白由選單本身管理。
 - **右側面板**：統一使用 `RightPanel` 外框與其寬度／清理契約（見 `renderer-shell#1`–`#3`）。

@@ -72,6 +72,17 @@ test.describe('sidebar project search', () => {
     const input = page.getByRole('textbox', { name: 'Search projects' });
     await expect(input).toBeFocused();
     await expect(searchButton).toHaveAttribute('aria-pressed', 'true');
+    const searchBorder = await input.evaluate(element => {
+      const style = getComputedStyle(element);
+      const sample = document.createElement('span');
+      sample.style.color = 'var(--accent)';
+      element.parentElement!.append(sample);
+      const accent = getComputedStyle(sample).color;
+      sample.remove();
+      return { border: style.borderTopColor, accent };
+    });
+    expect(searchBorder.border).toBe(searchBorder.accent);
+    await expect.soft(input).toHaveCSS('outline-style', 'none', { timeout: 1000 });
 
     await input.fill('al');
     await expect(rows).toHaveCount(4);

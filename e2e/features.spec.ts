@@ -178,6 +178,11 @@ test('settings cancel discards changes', async ({ shelfApp: { page } }) => {
   // Change font size
   const fontInput = panel.locator('.settings-input[type="number"]').first();
   const originalValue = await fontInput.inputValue();
+  const idleBorder = await fontInput.evaluate(element => getComputedStyle(element).borderTopColor);
+  await fontInput.click();
+  await expect(fontInput).toBeFocused();
+  await expect(fontInput).not.toHaveCSS('border-top-color', idleBorder);
+  await expect.soft(fontInput).toHaveCSS('outline-style', 'none', { timeout: 1000 });
   await fontInput.fill('20');
 
   // Cancel
@@ -442,6 +447,11 @@ test('Quick Commands list only Terminal targets and visibly refuse the current A
   await runtime.keyboard.press(`${modifier}+p`);
   const picker = runtime.locator('.command-picker');
   await expect(picker).toBeVisible({ timeout: 3_000 });
+  const selected = picker.locator('.command-picker-item.selected', { hasText: 'Run checks' });
+  await expect(selected).toBeVisible();
+  await expect(selected).not.toBeFocused();
+  await expect(selected).toHaveCSS('outline-style', 'none');
+  await expect(selected).not.toHaveCSS('border-left-color', 'rgba(0, 0, 0, 0)');
   const now = new Date();
   await runtime.clock.install({ time: now });
   await runtime.clock.pauseAt(new Date(now.getTime() + 1000));
@@ -760,7 +770,7 @@ test('dev tools accordion expands and collapses', async ({ shelfApp: { page } })
 
 // ── Command Picker ──
 
-test('mod+P toggles command picker', async ({ shelfApp: { page } }) => {
+test('mod+P toggles command picker', async ({ shelfApp: { page } }, testInfo) => {
   const runtime = await ensureConnected(page);
 
   const picker = runtime.locator('.command-picker-overlay');
@@ -768,12 +778,18 @@ test('mod+P toggles command picker', async ({ shelfApp: { page } }) => {
 
   await runtime.keyboard.press(`${modifier}+p`);
   await expect(picker).toBeVisible({ timeout: 3_000 });
+  const filter = picker.locator('input');
+  await expect(filter).toBeFocused();
+  await runtime.keyboard.type('draft filter');
+  await expect(filter).toHaveValue('draft filter');
+  await runtime.screenshot({ path: testInfo.outputPath('command-picker-focus.png') });
+  await expect.soft(filter).toHaveCSS('outline-style', 'none', { timeout: 1000 });
 
   await runtime.keyboard.press('Escape');
   await expect(picker).not.toBeVisible();
+  await expect(runtime.locator('.xterm-helper-textarea').first()).toBeFocused();
 
   await runtime.keyboard.press(`${modifier}+p`);
-  const filter = picker.locator('input');
   await filter.fill('draft filter');
   const bounds = (await filter.boundingBox())!;
   await runtime.mouse.move(bounds.x + 20, bounds.y + bounds.height / 2);

@@ -6,7 +6,7 @@ import { launchElectron } from './launch-electron';
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 const focusControls = `${modifier}+Shift+F6`;
 
-test('workspace control shortcut reaches both separators and every toolbar toggle', async ({ shelfApp: { page, userDataDir } }) => {
+test('workspace control shortcut reaches both separators and every toolbar toggle', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
   const header = page.locator('.sidebar-header');
   await header.click({ position: { x: 40, y: 5 } });
   await page.keyboard.press('Tab');
@@ -16,7 +16,9 @@ test('workspace control shortcut reaches both separators and every toolbar toggl
   await expect(sidebar).toBeFocused();
   await expect(sidebar).toHaveAttribute('aria-orientation', 'vertical');
   await expect(sidebar).toHaveCSS('opacity', '1');
+  await expect(sidebar).toHaveCSS('outline-style', 'solid');
   await expect(sidebar).toHaveCSS('outline-width', '2px');
+  await page.screenshot({ path: testInfo.outputPath('sidebar-separator-focus.png') });
   const before = Number(await sidebar.getAttribute('aria-valuenow'));
   await page.keyboard.press('ArrowRight');
   await expect(sidebar).toHaveAttribute('aria-valuenow', String(before + 16));
@@ -32,6 +34,7 @@ test('workspace control shortcut reaches both separators and every toolbar toggl
   for (const toggle of await toggles.all()) {
     await page.keyboard.press(focusControls);
     await expect(toggle).toBeFocused();
+    await expect(toggle).toHaveCSS('outline-style', 'solid');
     await expect(toggle).toHaveAttribute('aria-pressed', /^(true|false)$/);
     await expect(toggle).toHaveAttribute('tabindex', '-1');
   }
@@ -47,7 +50,9 @@ test('workspace control shortcut reaches both separators and every toolbar toggl
   }
   await expect(pm).toBeFocused();
   await expect(pm).toHaveCSS('opacity', '1');
+  await expect(pm).toHaveCSS('outline-style', 'solid');
   await expect(pm).toHaveCSS('outline-width', '2px');
+  await page.screenshot({ path: testInfo.outputPath('panel-separator-focus.png') });
   await expect(pm).toHaveAttribute('aria-valuenow', '400');
   await page.keyboard.press('ArrowLeft');
   await expect(pm).toHaveAttribute('aria-valuenow', '416');

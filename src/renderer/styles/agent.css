@@ -1675,10 +1675,6 @@ button.agent-perm-option {
   color: var(--text-muted);
 }
 
-.agent-textarea:focus {
-  outline: none;
-}
-
 .agent-textarea:disabled {
   opacity: 0.5;
 }

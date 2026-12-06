@@ -347,6 +347,21 @@ test.describe('Notes panel', () => {
     await expect.poll(() => persistedNotes(page)).toEqual([]);
   });
 
+  for (const panelName of ['Notes', 'Skills']) {
+    test(`${panelName} body accepts pointer focus and typing without an outline`, async ({}, testInfo) => {
+      await page.getByRole('button', { name: panelName, exact: true }).click();
+      const panel = page.getByRole('complementary', { name: panelName });
+      await panel.getByTitle(panelName === 'Notes' ? 'New note' : 'New skill', { exact: true }).click();
+      const body = panel.locator('.notes-textarea');
+      await body.click();
+      await expect(body).toBeFocused();
+      await page.keyboard.insertText('Body text');
+      await expect(body).toHaveValue(/Body text/);
+      await panel.screenshot({ path: testInfo.outputPath('editor-focus.png') });
+      await expect(body).toHaveCSS('outline-style', 'none', { timeout: 1000 });
+    });
+  }
+
   // ── Quick Note overlay ──
 
   test('Quick Note keeps focus across sidebar updates', async () => {
@@ -367,7 +382,7 @@ test.describe('Notes panel', () => {
     await expect(textarea).toBeFocused();
   });
 
-  test('disconnected Project switches preserve overlay focus and restore Enter to connect', async () => {
+  test('disconnected Project switches preserve overlay focus and restore Enter to connect', async ({}, testInfo) => {
     await page.evaluate(cwd => window.shelfApi.project.add({
       name: 'Second Notes Test', cwd, connection: { type: 'local' }, maxTabs: 5,
     }), userDataDir);
@@ -383,6 +398,8 @@ test.describe('Notes panel', () => {
     const textarea = page.locator('.quick-note-textarea');
     await expect(textarea).toBeFocused();
     await page.keyboard.type('keep this draft');
+    await page.screenshot({ path: testInfo.outputPath('quick-note-focus.png') });
+    await expect.soft(textarea).toHaveCSS('outline-style', 'none', { timeout: 1000 });
     await page.keyboard.press(`${modifier}+ArrowUp`);
     await expect(page.locator('.sidebar-item.active')).toContainText('Notes Test');
     await expect(page.locator('.quick-note-project')).toHaveText('Notes Test');
@@ -392,6 +409,8 @@ test.describe('Notes panel', () => {
     await page.keyboard.press('Escape');
     await expect(page.locator('.quick-note-overlay')).not.toBeVisible();
     await expect(prompt).toBeFocused();
+    await page.screenshot({ path: testInfo.outputPath('connect-prompt-focus.png') });
+    await expect.soft(prompt).toHaveCSS('outline-style', 'none', { timeout: 1000 });
     const runtime = await connectToProject(page, () => page.keyboard.press('Enter'));
     await expect(runtime.locator('.tab-bar .tab')).toHaveCount(1);
     await expect(prompt).not.toBeVisible();
