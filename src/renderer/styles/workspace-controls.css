@@ -25,6 +25,7 @@
 }
 
 .command-picker-input {
+  --control-focus-outline: none;
   background: transparent;
   border: none;
   border-bottom: 1px solid var(--border);
@@ -329,7 +330,7 @@
 }
 
 .devtools-input:focus {
-  border-color: var(--accent);
+  --control-focus-outline: none;
 }
 
 .devtools-textarea:focus,
@@ -617,6 +618,7 @@
 }
 
 .worktree-input:focus {
+  --control-focus-outline: none;
   border-color: var(--accent);
 }
 

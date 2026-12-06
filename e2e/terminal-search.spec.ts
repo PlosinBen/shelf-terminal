@@ -41,6 +41,8 @@ const test = shelfTest.extend<{ projectPage: Page }>({
     await expect(terminalInput(page)).toBeFocused();
     await page.keyboard.press(`${mod}+f`);
     await expect(input(page)).toBeFocused();
+    await expect(input(page)).toHaveCSS('outline-style', 'solid');
+    await expect(input(page)).toHaveCSS('outline-width', '2px');
     await use(page);
   },
 });

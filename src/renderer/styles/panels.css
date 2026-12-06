@@ -947,7 +947,10 @@
   font-size: var(--text-sm);
   padding: 4px 8px;
 }
-.web-tab-address:focus { border-color: var(--accent); }
+.web-tab-address:focus {
+  --control-focus-outline: none;
+  border-color: var(--accent);
+}
 .web-tab-identity {
   color: var(--text-muted);
   font-size: var(--text-sm);

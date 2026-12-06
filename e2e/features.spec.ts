@@ -70,8 +70,13 @@ test('settings panel opens with mod+comma', async ({ shelfApp: { page } }) => {
   await expect(panel).toBeVisible({ timeout: 3_000 });
 
   await expect(panel.locator('.settings-tab.active')).toHaveText('General');
+  const theme = panel.getByRole('combobox', { name: 'Theme' });
+  const themeBorder = await theme.evaluate(element => getComputedStyle(element).borderTopColor);
   await panel.getByText('Theme', { exact: true }).click();
-  await expect(panel.getByRole('combobox', { name: 'Theme' })).toBeFocused();
+  await expect(theme).toBeFocused();
+  await expect(theme).toHaveCSS('outline-style', 'solid');
+  await expect(theme).toHaveCSS('outline-width', '2px');
+  await expect(theme).not.toHaveCSS('border-top-color', themeBorder);
 
   const path = panel.getByPlaceholder('~ (home directory)');
   await path.fill('/nonexistent-shelf-settings-test/directory');
@@ -508,7 +513,10 @@ test('tab rename via double click', async ({ shelfApp: { page } }) => {
   await tab.dblclick();
 
   const input = runtime.locator('.tab-rename-input');
-  await expect(input).toBeVisible({ timeout: 3_000 });
+  await expect(input).toBeFocused({ timeout: 3_000 });
+  await expect(input).toHaveCSS('border-top-style', 'solid');
+  await expect(input).toHaveCSS('border-top-width', '1px');
+  await expect(input).toHaveCSS('outline-style', 'none', { timeout: 1000 });
 
   await input.fill('My Custom Tab');
   await input.press('Enter');
@@ -790,6 +798,7 @@ test('mod+P toggles command picker', async ({ shelfApp: { page } }, testInfo) =>
   await expect(runtime.locator('.xterm-helper-textarea').first()).toBeFocused();
 
   await runtime.keyboard.press(`${modifier}+p`);
+  await expect(filter).toHaveValue('');
   await filter.fill('draft filter');
   const bounds = (await filter.boundingBox())!;
   await runtime.mouse.move(bounds.x + 20, bounds.y + bounds.height / 2);

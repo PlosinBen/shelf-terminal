@@ -194,7 +194,7 @@ export function McpView() {
         {form === null ? (
           <button className="mcp-add-btn" onClick={startAdd}>+ Add server</button>
         ) : (
-          <div className="mcp-form" {...tabFieldScope}>
+          <div className="mcp-form focus-ring-fields" {...tabFieldScope}>
             <div className="mcp-form-row">
               <label htmlFor={fieldId('name')}>Name</label>
               <input id={fieldId('name')} {...errorProps('name')} value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="github" />

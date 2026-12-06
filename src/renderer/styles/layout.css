@@ -100,6 +100,7 @@
 }
 
 .sidebar-project-search-input:focus {
+  --control-focus-outline: none;
   border-color: var(--accent);
 }
 
@@ -709,6 +710,7 @@
 }
 
 .tab-rename-input {
+  --control-focus-outline: none;
   background: var(--bg-secondary);
   border: 1px solid var(--accent);
   border-radius: var(--radius-control);
@@ -831,6 +833,10 @@
 .connect-prompt:hover,
 .connect-prompt:focus {
   color: var(--text);
+}
+
+.connect-prompt:focus-visible {
+  outline: none;
 }
 
 .connect-prompt strong {

@@ -89,5 +89,5 @@ UI chrome 一律使用 [tokens.css](../../src/renderer/styles/tokens.css) 的 3 
 - **對話框與彈窗**：Modal／Prompt 一律標記 `role="dialog"`、`aria-modal="true"` 與 accessible name，並接入 `useDialogFocus` 與 `dismissOnEscape`（[renderer-overlay.ts](../../src/renderer/utils/renderer-overlay.ts)）。
 - **語意互動元素**：可點擊項目一律使用 `<button>`（或完整鍵盤語意），禁止裸 `<div onClick>`；可拖曳調寬分隔線共用 `ResizeSeparator`（支援方向鍵調整）。
 - **鍵盤焦點與終端機**：`tokens.css` 為按鈕、連結、下拉選單、核取方塊、分隔線以及依賴外框提示焦點的表單欄位提供共用焦點環。表單容器標記 `tabFieldScope` 配合 `handleWorkspaceTab`（[workspace-tab.ts](../../src/renderer/utils/workspace-tab.ts)），工具列與狀態列維持 `tabIndex={-1}`，避免搶走 xterm 的 `Tab` 焦點（見 `keybindings-shell#14`）。
-- **編輯器、搜尋與連線提示**：正文編輯器、Agent composer 與 Command Picker 使用文字游標，Settings 與 Projects 搜尋等欄位有自己的焦點邊框，未連線的專案提示以文字變色提示焦點。Chromium 會在滑鼠點擊文字欄位或程式主動移入焦點時套用 `:focus-visible`，因此 `tokens.css` 集中列出這些目標並關閉整圈外框。MCP 等依賴外框的表單欄位沿用共用焦點環。選單的候選項反白由選單本身管理。
+- **文字欄位焦點**：`textarea` 預設以游標提示焦點。`tokens.css` 明確關閉 Chromium 的原生外框，所以新增正文編輯器可直接沿用此行為。MCP 等需要焦點環的表單可在容器加上 `focus-ring-fields`，讓其中的 `textarea` 套用共用環。一般 `input` 和 `select` 保有共用環。提供局部焦點提示的欄位樣式可設 `--control-focus-outline: none`，例如 Settings 文字欄位與 Projects 搜尋的焦點邊框、tab rename 的強調邊框，以及 Command Picker 的文字游標。Terminal 搜尋與 Settings 下拉選單保有焦點環。專案連線提示的焦點樣式由 `layout.css` 管理，選單候選項反白由各選單管理。
 - **右側面板**：統一使用 `RightPanel` 外框與其寬度／清理契約（見 `renderer-shell#1`–`#3`）。

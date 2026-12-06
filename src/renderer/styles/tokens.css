@@ -35,22 +35,16 @@
   --motion-normal: 160ms;
 }
 
-:where(button, input, select, textarea, summary, a, [role="separator"], [data-workspace-control]):focus-visible {
-  outline: 2px solid var(--focus-ring, var(--accent));
-  outline-offset: -2px;
+/* Textareas use the caret unless their form opts into the control focus ring.
+   State the default explicitly to suppress Chromium's native outline. */
+:where(textarea):focus-visible {
+  outline: none;
 }
 
-/* The connect prompt highlights its text. Editors and the command picker use
-   the caret, and the other fields below already highlight their border.
-   Turn off the outline explicitly to suppress Chromium's native ring too. */
-:where(
-  .connect-prompt,
-  .agent-textarea, .notes-textarea, .quick-note-textarea, .command-picker-input,
-  .sidebar-project-search-input, .settings-input, .project-edit-textarea,
-  .default-tab-name, .default-tab-cmd, .conn-input, .devtools-input,
-  .devtools-textarea, .worktree-input, .pm-input, .picker-other-input, .web-tab-address
-):focus-visible {
-  outline: none;
+:where(button, input, select, summary, a, [role="separator"], [data-workspace-control],
+  .focus-ring-fields textarea):focus-visible {
+  outline: var(--control-focus-outline, 2px solid var(--focus-ring, var(--accent)));
+  outline-offset: -2px;
 }
 
 @media (prefers-reduced-motion: reduce) {

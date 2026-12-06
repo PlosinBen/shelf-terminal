@@ -347,6 +347,21 @@ test.describe('Notes panel', () => {
     await expect.poll(() => persistedNotes(page)).toEqual([]);
   });
 
+  test('a plain body editor uses its caret without a Chromium outline', async () => {
+    await page.evaluate(() => {
+      const editor = document.createElement('textarea');
+      editor.setAttribute('aria-label', 'Plain body editor');
+      document.body.prepend(editor);
+    });
+    const editor = page.getByRole('textbox', { name: 'Plain body editor' });
+    await editor.click();
+    await expect(editor).toBeFocused();
+    await page.keyboard.type('Body text');
+    await expect(editor).toHaveValue('Body text');
+    expect(await editor.evaluate((target: HTMLTextAreaElement) => target.selectionStart)).toBe(9);
+    await expect(editor).toHaveCSS('outline-style', 'none', { timeout: 1000 });
+  });
+
   for (const panelName of ['Notes', 'Skills']) {
     test(`${panelName} body accepts pointer focus and typing without an outline`, async ({}, testInfo) => {
       await page.getByRole('button', { name: panelName, exact: true }).click();

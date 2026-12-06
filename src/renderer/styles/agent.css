@@ -1336,6 +1336,7 @@ button.agent-perm-option {
 }
 
 .picker-other-input:focus {
+  --control-focus-outline: none;
   border-color: var(--agent-warning);
 }
 

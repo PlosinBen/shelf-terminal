@@ -368,6 +368,10 @@
   flex: 1;
 }
 
+.settings-input:focus {
+  --control-focus-outline: none;
+}
+
 .settings-input:focus,
 .settings-select:focus,
 .worktree-dialog-body .autopilot-grant-target:focus {
@@ -650,6 +654,7 @@
 
 .default-tab-name:focus,
 .default-tab-cmd:focus {
+  --control-focus-outline: none;
   border-color: var(--accent);
 }
 
@@ -1012,6 +1017,7 @@
 }
 
 .conn-input:focus {
+  --control-focus-outline: none;
   border-color: var(--accent);
 }
 
