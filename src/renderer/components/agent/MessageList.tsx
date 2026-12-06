@@ -10,6 +10,7 @@ import { DEFAULT_AGENT_MESSAGE_GAP } from '@shared/defaults';
 interface Props {
   tabId: string;
   visible: boolean;
+  composerRef: React.RefObject<HTMLTextAreaElement | null>;
 }
 
 const EMPTY_MESSAGES: AgentTabState['messages'] = [];
@@ -61,7 +62,7 @@ function RunningIndicator({ since, detail }: { since: number | null; detail: str
  * Display prefs flow to `AgentMessage` children via `AgentDisplayContext`
  * (the list owns the config; messages don't reach into the global store).
  */
-export function MessageList({ tabId, visible }: Props) {
+export function MessageList({ tabId, visible, composerRef }: Props) {
   const tab = useAgentTab(tabId);
   const { settings } = useStore();
 
@@ -125,15 +126,15 @@ export function MessageList({ tabId, visible }: Props) {
         }}
         onClick={event => {
           if (event.detail === 0) return;
-          const previous = focusBeforePress.current;
           const active = document.activeElement;
-          // Wait until Chromium has resolved the pointer selection so dragging
-          // and copying history remain native. A plain click returns the keys
-          // to the prior editor, while a temporary settings choice can lose focus.
           if (!window.getSelection()?.isCollapsed) return;
-          if (previous?.isConnected && (active === document.body || event.currentTarget.contains(active))) {
-            previous.focus({ preventScroll: true });
-          }
+          if (active !== document.body && !event.currentTarget.contains(active)) return;
+
+          // Pointer toggles return to this pane's composer even when the press
+          // started outside an editor. Keyboard activation keeps its focus ring.
+          const clickedFold = event.target instanceof Element && event.target.closest('button.fold-header');
+          const destination = clickedFold ? composerRef.current : focusBeforePress.current;
+          if (destination?.isConnected) destination.focus({ preventScroll: true });
         }}
         onScroll={event => {
           const el = event.currentTarget;

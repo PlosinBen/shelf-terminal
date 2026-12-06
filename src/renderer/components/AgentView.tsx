@@ -130,7 +130,7 @@ export function AgentView({ tabId, sessionId, cwd, connection, provider, project
   return (
     <div className="agent-view" ref={rootRef} {...linkSourceAttributes(projectId, tabId)}>
       <ShelfMcpBanner tabId={tabId} />
-      {!authRequired && <MessageList tabId={tabId} visible={visible} />}
+      {!authRequired && <MessageList tabId={tabId} visible={visible} composerRef={inputRef} />}
       <div className="agent-bottom-panels">
         {!authRequired && <>
           <DecisionPanel tabId={tabId} visible={visible} paneRef={rootRef} composerRef={inputRef} composing={composing} focusComposer={focusComposer} />

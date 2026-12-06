@@ -183,7 +183,7 @@ test.describe('agent flows via fake provider', () => {
     }
   });
 
-  test('Agent history has no focus ring after pointer selection and Escape', async ({ shelfApp: { page: shell } }, testInfo) => {
+  test('Agent history has no focus ring after pointer selection and Escape', async ({ shelfApp: { app, page: shell } }, testInfo) => {
     const page = await setupProject(shell);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'text:History paragraph with **selectable words**.');
@@ -237,7 +237,95 @@ test.describe('agent flows via fake provider', () => {
         }
       }
     }
+    await page.keyboard.press(`${modifier}+c`);
+    await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe('selectable words');
     await page.screenshot({ path: testInfo.outputPath('history-selection-after-escape.png') });
+  });
+
+  test('pointer toggles of Agent history folds return Escape and Enter to the composer', async ({ shelfApp: { app, page: shell } }, testInfo) => {
+    await selectTheme(shell, 'catppuccin-mocha');
+    const page = await setupProject(shell);
+    await app.evaluate(({ ipcMain }, channel) => {
+      const original = (ipcMain as any)._invokeHandlers.get(channel);
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, (event, payload) => {
+        Object.assign(globalThis, { historyFoldTabId: payload.tabId });
+        return original(event, payload);
+      });
+    }, IPC.AGENT_INIT);
+    await openAgentTab(page);
+    const folds = [
+      { type: 'fold_markdown', label: MCP_TOOL_CARD_LABEL, subtitle: 'fixture.inspect', body: { content: '**Arguments:** fixture input' } },
+      { type: 'fold_text', label: 'Thinking', body: { content: 'Thinking details' } },
+      { type: 'fold_code', label: 'Command', body: { content: 'Command details' } },
+      { type: 'fold_diff', label: 'Edit', body: { diff: { oldString: 'Before', newString: 'After' } } },
+    ];
+    await (await projectContents(app, page)).evaluate((target, { channel, folds }) => {
+      const { historyFoldTabId } = globalThis as typeof globalThis & { historyFoldTabId: string };
+      for (const fold of folds) target.send(channel, historyFoldTabId, { ...fold, msgId: fold.type });
+    }, { channel: IPC.AGENT_MESSAGE, folds });
+
+    const pane = page.locator('.agent-view:visible');
+    const composer = pane.locator('.agent-textarea');
+    const history = pane.getByRole('region', { name: 'Agent messages' });
+    for (const { type, label, subtitle } of folds) {
+      const foldButton = page.getByRole('button', { name: subtitle ? `${label} ${subtitle}` : label, exact: true });
+      const card = history.locator('.agent-msg-fold').filter({ has: foldButton });
+      const header = card.locator('button.fold-header');
+      const body = card.locator('.fold-body');
+      for (let toggle = 0; toggle < 2; toggle++) {
+        await page.locator('.tab-bar').click({ position: { x: 300, y: 5 } });
+        await expect(composer).not.toBeFocused();
+        const expanded = await header.getAttribute('aria-expanded') === 'true';
+        await header.click();
+        await expect(header).toHaveAttribute('aria-expanded', String(!expanded));
+        if (expanded) await expect(body).toHaveCount(0);
+        else await expect(body.first()).toBeVisible();
+        const measure = () => header.evaluate(element => {
+          const describe = (target: Element) => {
+            const style = getComputedStyle(target);
+            return { className: target.className, focusVisible: target.matches(':focus-visible'), outline: style.outline };
+          };
+          return {
+            active: describe(document.activeElement!),
+            header: describe(element),
+            history: describe(element.closest('.agent-messages')!),
+          };
+        });
+        const click = await measure();
+        const dispatch = await page.evaluateHandle(() => {
+          const key: { event?: KeyboardEvent; target?: string; reachedWindowBubble: boolean } = { reachedWindowBubble: false };
+          window.addEventListener('keydown', event => {
+            key.event = event;
+            key.target = (event.target as HTMLElement).className;
+          }, { capture: true, once: true });
+          window.addEventListener('keydown', () => { key.reachedWindowBubble = true; }, { once: true });
+          return key;
+        });
+        await page.keyboard.press('Escape');
+        const escape = await measure();
+        const keydown = await dispatch.evaluate(key => ({
+          target: key.target, trusted: key.event?.isTrusted,
+          prevented: key.event?.defaultPrevented, reachedWindowBubble: key.reachedWindowBubble,
+        }));
+        await dispatch.dispose();
+        await testInfo.attach(`${type}-${toggle}-focus`, { body: JSON.stringify({ click, keydown, escape }, null, 2), contentType: 'application/json' });
+        if (type === 'fold_markdown') {
+          const screenshot = testInfo.outputPath(`mcp-${expanded ? 'collapsed' : 'expanded'}-after-escape.png`);
+          await pane.screenshot({ path: screenshot, caret: 'initial' });
+          await testInfo.attach(path.basename(screenshot), { path: screenshot, contentType: 'image/png' });
+        }
+        expect.soft(escape.active.className, JSON.stringify({ click, keydown, escape })).toBe('agent-textarea');
+        expect.soft(keydown.target).toBe('agent-textarea');
+        expect.soft(escape.header.focusVisible).toBe(false);
+        expect.soft(escape.history.focusVisible).toBe(false);
+        await expect.soft(header).toHaveCSS('outline-style', 'none', { timeout: 500 });
+        await expect(history).toHaveCSS('outline-style', 'none');
+      }
+    }
+    await page.keyboard.type('text:sent after history Escape');
+    await page.keyboard.press('Enter');
+    await expect(pane.locator('.agent-msg-reply').last()).toHaveText('sent after history Escape');
   });
 
   test('Projects header and shell body do not start sequential focus traversal', async ({ shelfApp: { page: shell, userDataDir } }) => {
@@ -674,6 +762,7 @@ test.describe('agent flows via fake provider', () => {
         await expect(header).toHaveAttribute('aria-expanded', 'false');
         await header.press('Enter');
         await expect(header).toBeFocused();
+        await expect(header).toHaveCSS('outline-width', '2px');
         await expect(body).toBeVisible();
         await header.press('Space');
         await expect(header).toBeFocused();

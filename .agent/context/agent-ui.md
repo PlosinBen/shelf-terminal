@@ -323,6 +323,8 @@ Composer 右側使用同一個按鈕。閒置時顯示 Send，沿用 Enter 的�
 
 訊息列表容器可在點擊空白或拖曳選取時保有焦點，供原生捲動、選取及複製使用。Chromium 收到 Esc 後可讓該容器符合 `:focus-visible`，即使容器已略過 Tab 巡覽。CSS 只移除容器本身的原生外框，子控制項各自的焦點提示照常顯示。
 
+共用摺疊標題的滑鼠點擊完成展收後，訊息列表在文字選取已收合時將焦點交回同一 pane 的 composer，並保留歷史捲動位置。這讓下一次 Esc 及 Enter 由 composer 收到，即使點擊前焦點在編輯器外。Chromium 若在 Esc 時仍聚焦標題按鈕，會讓按鈕符合 `:focus-visible` 並顯示 2px 外框。鍵盤啟用標題時保留原焦點和焦點提示，讓使用者繼續操作展收與閱讀控制項。
+
 Split 容器填滿工作區，為 pane 內以絕對定位呈現的 Agent View 和 Terminal 內容提供非零高度。焦點隔離的 E2E 先確認兩個 pane 實際可見，再將焦點在 Agent 訊息列表和 terminal 輸入之間切換。
 
 ## agent-ui#18 — Agent 決策面板的鍵盤焦點 · [Decision]
