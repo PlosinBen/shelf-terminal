@@ -330,7 +330,7 @@ title: shelf-terminal — Intent → File Index
 | 未引用 Agent View 回收 | `agent-view-cleanup.ts` | Default／runtime 引用保護、等待 teardown 與 history-before-metadata 清理 |
 | Canonical Agent message type | `src/shared/types.ts` (`AgentMessage`) | 9-variant 渲染原語 discriminated union（inline + fold_* 卡片類） |
 | Command execution outcome | `src/shared/agent-execution.ts` | 共用 fold_code 狀態、wire 驗證與 terminal 更新保護；provider 正規化、main/builder/store/history 共用 |
-| Inline SVG icon | `components/icons.tsx` | 手繪原創 line icon（24x24，`currentColor`），footer toggle 用 |
+| Inline SVG icon | `components/icons.tsx` | 手繪原創 line icon（24x24，`strokeWidth={2}`，`currentColor`），供 footer、面板、對話框與狀態圖示共用 |
 | 主題定義 | `themes.ts` | 內建主題的 Terminal、UI 與狀態色。強調色底上的文字用 `--on-accent`，錯誤、警告與成功文字用 `--agent-error`、`--agent-warning`、`--agent-success`。 |
 | Window API 型別 | `env.d.ts` | `window.shelfApi` TypeScript 宣告 |
 | 清除歷史 | `components/agent/ClearHistoryButton.tsx` | 清除 Agent View 歷史的操作入口 |

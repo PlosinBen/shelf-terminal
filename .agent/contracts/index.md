@@ -18,3 +18,4 @@ Exact interface specs / message formats. Point to source types rather than dupli
 | app-tool bridge 協定 | [app-tool-bridge](app-tool-bridge.md) | `app_tool` 訊息 + `op=resource.verb` registry |
 | canonical project contract | [projects](projects.md) | canonical model、main repository/IPC operations、flat renderer views、project intents與 feature-note snapshots |
 | Skill commands | [skill-commands](skill-commands.md) | sidecar、editor/menu IPC、submission binding、queue revalidation 與 native dispatch 邊界 |
+| Renderer UI 樣式與 Token | [ui-styles](ui-styles.md) | 字級階層、主題語意色、間距／圓角／陰影／z-index、動態回饋、樣式表歸屬與無障礙慣例 |

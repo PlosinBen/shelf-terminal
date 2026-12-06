@@ -2,6 +2,7 @@
 type: context
 title: Renderer Right Panel Shell
 related:
+  - contracts/ui-styles
   - context/config-backup
   - context/mcp
   - context/pm-agent

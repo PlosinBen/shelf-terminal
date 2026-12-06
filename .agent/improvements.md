@@ -49,4 +49,4 @@ title: Shelf — 待評估改善項目
 
 ## IMP-9 — 獨立視窗提示文字的 CSS 選擇器
 
-下次修改「專案已在獨立視窗開啟」提示的 [JSX](../src/renderer/App.tsx) 或[樣式](../src/renderer/styles/global.css) 時，將 `.project-window-prompt > span` 改為提示文字專用 class。現有選擇器依賴直接子元素的標籤，加一層容器會失去樣式，新增同層 span 也會套用相同字級與顏色。沿用 [project-window E2E](../e2e/project-window.spec.ts) 核對提示仍為 14px 與次要文字色。
+下次修改「專案已在獨立視窗開啟」提示的 [JSX](../src/renderer/App.tsx) 或[樣式](../src/renderer/styles/overlays.css) 時，將 `.project-window-prompt > span` 改為提示文字專用 class。現有選擇器依賴直接子元素的標籤，加一層容器會失去樣式，新增同層 span 也會套用相同字級與顏色。沿用 [project-window E2E](../e2e/project-window.spec.ts) 核對提示仍為 14px 與次要文字色。

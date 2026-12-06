@@ -1,0 +1,92 @@
+---
+type: contract
+title: Renderer UI Styles & Design Tokens
+related:
+  - context/renderer-shell
+  - context/keybindings-shell
+  - context/agent-ui
+---
+
+# Renderer UI Styles & Design Tokens
+
+定義 Renderer UI 的字級、主題語意色、空間／圓角／陰影／層級、動態回饋、樣式表歸屬與共用互動慣例。實際數值以定義檔為單一來源，本文件不重複抄寫色碼與像素值：
+
+- 靜態系統 token、共用 `:focus-visible` 與 `prefers-reduced-motion`：[tokens.css](../../src/renderer/styles/tokens.css)
+- 動態主題色與可序列化 token 映射：[themes.ts](../../src/renderer/themes.ts)（`SEMANTIC_TOKENS`、`buildThemeVars()`）
+- 樣式表載入順序：[main.tsx](../../src/renderer/main.tsx)
+- 手繪 SVG 圖示：[icons.tsx](../../src/renderer/components/icons.tsx)
+- Overlay 焦點與鍵盤關閉：[renderer-overlay.ts](../../src/renderer/utils/renderer-overlay.ts)
+- 終端機 Tab 焦點保護：[workspace-tab.ts](../../src/renderer/utils/workspace-tab.ts)
+
+## 字級階層（Type Scale）
+
+UI chrome 一律使用 [tokens.css](../../src/renderer/styles/tokens.css) 的 3 階常規字級（≥2px 級距）與 1 個顯示特例；同字級內以 `font-weight`（`400` / `500` / `600`）與顏色（`--text` / `--text-muted`）拉開層次，禁止新增 `8–11px` 或 `13px` / `15px` 等離散字級：
+
+| Token | 適用 UI 角色 |
+|---|---|
+| `--text-sm` | 輔助列與高密度資訊：StatusBar、BottomBar、Sidebar branch、badge、chip、`kbd`、表單提示（hint）、工具列次要標籤 |
+| `--text-base` | 全站主力 UI：專案名、Tab 標題、清單項、表單輸入與標籤、一般按鈕、面板內文；搭配 `font-weight: 600` 作為區塊／面板小標 |
+| `--text-lg` | Modal 主標題、空狀態標題等最高層級介面標題 |
+| `--text-display` | 單一特例：裝置登入驗證碼（`.agent-auth-code`）等需清晰抄寫的大字碼 |
+
+- **例外範圍**：Terminal（xterm）與 Agent 對話區的內容字級由使用者設定獨立控制，不套用上述 UI chrome 字級表。
+- **等寬數字**：Memory、cost、turns、context %、倒數計時等動態數值須加上 `font-variant-numeric: tabular-nums` 避免跳動。
+
+## 主題色與語意色（Theme & Semantic Colors）
+
+所有色彩透過 [themes.ts](../../src/renderer/themes.ts) 的 `buildThemeVars()` 注入為平鋪 CSS 變數（保留純可序列化契約供未來 host 共用）。禁止在樣式表寫死獨立 hex 或只適用於深色主題的 `rgb/rgba`：
+
+| 類別 | Token | 用途 |
+|---|---|---|
+| 基礎介面 | `--bg`、`--bg-secondary`、`--surface`、`--border` | 主區背景、側欄／次背景、卡片／選取面、分隔線 |
+| 文字與強調 | `--text`、`--text-muted`、`--project-disconnected-text`、`--accent`、`--on-accent` | 正文、次要文字、未連線專案、主強調色與其前景 |
+| 互動狀態層 | `--surface-hover`、`--surface-active`、`--focus-ring`、`--scrim` | 通用 hover／active 底色、鍵盤焦點環、Modal 遮罩 |
+| 破壞性操作 | `--danger`、`--on-danger`、`--danger-hover` | 刪除／重置／危險確認按鈕與警告強調 |
+| Diff 顯示 | `--diff-add-fg`、`--diff-add-bg`、`--diff-del-fg`、`--diff-del-bg` | Diff 新增與刪除的前景、背景與同組行號前景 |
+| 委派與 Agent | `--delegation-accent`、`--agent-error`、`--agent-success`、`--agent-warning`、`--agent-info`、`--agent-fold-label`、`--agent-user-bubble` | 委派標題強調、Agent 狀態／錯誤／成功／折疊卡片／使用者氣泡 |
+| 連線健康度 | `--status-healthy`、`--status-slow`、`--status-unstable`、`--status-dead` | 側欄連線狀態插頭與列提示（須搭配文字或圖示，不可僅靠顏色） |
+
+- **對比度門檻**：新增或調整主題語意色時，必須同步擴充 [themes.test.ts](../../src/renderer/themes.test.ts)，驗證所有內建主題（含 Catppuccin Latte / Saffron 等淺色主題）均符合 WCAG AA（一般文字／按鈕 ≥ 4.5:1，非文字／大字 ≥ 3:1）。
+
+## 間距、圓角與陰影（Spacing, Radius, Elevation）
+
+| 類別 | Token | 使用原則 |
+|---|---|---|
+| 間距 | `--space-1`、`--space-2`、`--space-3`、`--space-4` | 以 4px 遞增階梯統一 padding 與 gap |
+| 圓角 | `--radius-detail`、`--radius-control`、`--radius-panel`、`--radius-pill` | 微標／highlight 用 detail；按鈕／輸入框／小卡片用 control；Modal／面板用 panel；膠囊 badge 用 pill |
+| 陰影與邊框強調 | `--elevation-focus`、`--elevation-selection`、`--elevation-popup`、`--elevation-dialog` | 內嵌選取高亮用 focus／selection；選單與 popover 用 popup；Modal 對話框用 dialog |
+
+## 疊層順序（Z-Index）
+
+禁止手寫魔法數字，所有 `z-index` 一律引用 [tokens.css](../../src/renderer/styles/tokens.css) 定義的具名層級：
+
+- **面板／工作區內局部層（低→高）**：`--z-local` → `--z-raised` → `--z-pane-control` → `--z-pane-hint` → `--z-pane-overlay` → `--z-pane-blocking` → `--z-workspace-notice` → `--z-workspace-resize` → `--z-workspace-popover`
+- **全視窗覆蓋層（低→高）**：`--z-context-menu` → `--z-modal` → `--z-permission` → `--z-link-preview` → `--z-app-exit`
+
+## 動態回饋與 Reduced Motion
+
+- **短互動**：hover、active、按壓狀態的色彩／透明度過渡使用 `--motion-fast`。
+- **浮層進場**：浮層與選擇面板掛載淡入使用 `--motion-normal`；關閉沿用既有卸載與焦點歸還時機（見 `renderer-shell#5`）。
+- **例外**：PM 底列狀態即時換色，避免 Away 切換期間出現對比不足的中間色（見 `renderer-shell#5`）。
+- **效能與無障礙**：禁止對 `width` / `height` / `top` / `left` 等觸發 layout reflow 的屬性做 transition；不得覆寫 [tokens.css](../../src/renderer/styles/tokens.css) 全域 `@media (prefers-reduced-motion: reduce)` 的停用規則。
+
+## 樣式表歸屬與載入順序
+
+[main.tsx](../../src/renderer/main.tsx) 依固定順序載入 8 支樣式表以維持既有 cascade，新增樣式請放入對應領域檔案，不要重排載入順序：
+
+1. `styles/tokens.css` — 靜態設計 token、全域 `:focus-visible`、`prefers-reduced-motion`
+2. `styles/base.css` — reset、全域捲軸、根字型與基底元素樣式
+3. `styles/layout.css` — App shell、Sidebar、TabBar、BottomBar、RightPanel 外框
+4. `styles/settings.css` — Folder Picker、Settings、Project Edit、SSH 連線表單
+5. `styles/workspace-controls.css` — SearchBar、CommandPicker、QuickNote、Worktree 對話框與 PM
+6. `styles/agent.css` — AgentView、MessageList、InputZone、StatusBar、Decision／Picker／Plan
+7. `styles/panels.css` — Notes、Skills、MCP、Backup、DevTools、WebTab
+8. `styles/overlays.css` — 權限／外部連結／退出／Worktree 掃描／連結預覽浮層、共用動畫與 Autopilot／Delegation
+
+## 通用元件與無障礙慣例
+
+- **圖示**：結構與狀態圖示一律使用 [icons.tsx](../../src/renderer/components/icons.tsx) 的 24×24、`strokeWidth={2}`、`currentColor` 手繪 SVG（內含 `aria-hidden="true"`），禁止以 emoji 或 Unicode 符號取代；icon-only 按鈕須提供 `aria-label` 或 `.sr-only` 名稱，切換型按鈕須提供 `aria-pressed`。
+- **對話框與彈窗**：Modal／Prompt 一律標記 `role="dialog"`、`aria-modal="true"` 與 accessible name，並接入 `useDialogFocus` 與 `dismissOnEscape`（[renderer-overlay.ts](../../src/renderer/utils/renderer-overlay.ts)）。
+- **語意互動元素**：可點擊項目一律使用 `<button>`（或完整鍵盤語意），禁止裸 `<div onClick>`；可拖曳調寬分隔線共用 `ResizeSeparator`（支援方向鍵調整）。
+- **焦點與終端機保護**：禁止無替代地寫 `outline: none`；全域 `:focus-visible` 由 `tokens.css` 統一提供。表單容器標記 `tabFieldScope` 配合 `handleWorkspaceTab`（[workspace-tab.ts](../../src/renderer/utils/workspace-tab.ts)），工具列／狀態列維持 `tabIndex={-1}` 以避免搶走 xterm `Tab` 焦點（見 `keybindings-shell#14`）。
+- **右側面板**：統一使用 `RightPanel` 外框與其寬度／清理契約（見 `renderer-shell#1`–`#3`）。
