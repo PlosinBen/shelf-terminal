@@ -36,6 +36,7 @@ function renderPanel() {
   return renderToStaticMarkup(createElement(AutopilotPanel, {
     owner: { parent: main, parentAvailable: true, grants: developmentGrants(), reportState: AUTOPILOT.REPORT_STATE.NORMAL },
     projectName: main.projectName,
+    onConfirmStop: vi.fn(),
   }));
 }
 

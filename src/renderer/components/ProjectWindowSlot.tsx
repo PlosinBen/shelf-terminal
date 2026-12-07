@@ -10,7 +10,7 @@ export function ProjectWindowSlot({ projectId }: { projectId: string | null }) {
     let last: string | undefined;
     const sync = () => {
       // The Project actions menu stays within the sidebar, beside the native view.
-      const blocked = [...document.querySelectorAll(`.context-menu:not(.${PROJECT_ACTIONS_MENU_CLASS}), dialog:modal, [role="dialog"], .app-exit-overlay, [class$="-overlay"]`)]
+      const blocked = [...document.querySelectorAll(`.context-menu:not(.${PROJECT_ACTIONS_MENU_CLASS}), [role="dialog"], .app-exit-overlay, [class$="-overlay"]`)]
         .some(el => !slot.contains(el) && el.getClientRects().length > 0);
       let bounds: ProjectWindowBounds | null = null;
       if (!blocked && projectId) {
@@ -32,7 +32,7 @@ export function ProjectWindowSlot({ projectId }: { projectId: string | null }) {
     const resize = new ResizeObserver(sync);
     resize.observe(slot);
     const mutation = new MutationObserver(sync);
-    mutation.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'open'] });
+    mutation.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
     window.addEventListener('resize', sync);
     sync();
     return () => {

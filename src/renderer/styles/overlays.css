@@ -216,10 +216,10 @@
 .autopilot-panel .delegation-button { min-height: 25px; padding: 3px 9px; border-radius: var(--radius-control); font-size: var(--text-sm); font-weight: 550; line-height: 1.4; }
 .autopilot-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 0 12px; padding: 4px 12px; border-left: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 5%, var(--bg)); font-size: var(--text-sm); font-weight: 550; }
 .autopilot-notice button { min-height: 24px; padding: 1px 2px; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
-.autopilot-stop-dialog { margin: auto; width: min(360px, calc(100% - 32px)); padding: 16px; background: var(--bg-secondary); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-panel); }
-.autopilot-stop-dialog::backdrop { background: var(--scrim); }
-.autopilot-stop-dialog p { margin: 8px 0 16px; color: var(--text-muted); }
-.autopilot-stop-dialog form { text-align: right; }
+.autopilot-stop-confirmation { margin-block: 6px 2px; padding: 8px; border: 1px solid var(--border); border-inline-start: 2px solid var(--danger); border-radius: var(--radius-control); background: var(--bg); overflow-wrap: anywhere; }
+.autopilot-stop-confirmation p { margin-block: 4px 8px; color: var(--text-muted); font-size: var(--text-sm); }
+.autopilot-stop-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.autopilot-stop-actions .delegation-stop { margin: 0; }
 .autopilot-editor { padding: 10px 12px; border-top: 1px solid var(--border); }
 .autopilot-editor fieldset { min-width: 0; border: 0; }
 .autopilot-editor legend { margin-bottom: 4px; font-weight: 600; }

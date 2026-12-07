@@ -7,6 +7,7 @@ import {
   type ComponentPropsWithoutRef,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
+  type Ref,
 } from 'react';
 
 const RIGHT_PANEL_WIDTH = {
@@ -20,6 +21,7 @@ type RightPanelProps = Omit<ComponentPropsWithoutRef<'aside'>, 'style' | 'childr
   children: ReactNode;
   'aria-label': string;
   onRequestClose: () => void;
+  closeButtonRef?: Ref<HTMLButtonElement>;
 };
 
 function clampWidth(width: number): number {
@@ -31,6 +33,7 @@ export function RightPanel({
   children,
   className,
   onRequestClose,
+  closeButtonRef,
   ...rest
 }: RightPanelProps) {
   const [width, setWidth] = useState<number>(RIGHT_PANEL_WIDTH.initial);
@@ -96,7 +99,8 @@ export function RightPanel({
         }} />
       <div className="right-panel-header">
         <div className="right-panel-header-content">{header}</div>
-        <button type="button" className="right-panel-close notes-close" aria-label={closeLabel} title={closeLabel} onClick={onRequestClose}>×</button>
+        <button type="button" ref={closeButtonRef} className="right-panel-close notes-close" aria-label={closeLabel}
+          title={closeLabel} onClick={onRequestClose}>×</button>
       </div>
       {children}
     </aside>

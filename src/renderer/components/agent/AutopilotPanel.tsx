@@ -9,11 +9,23 @@ import { GearIcon, PauseIcon, PlayIcon } from '../icons';
 import { AutopilotGrants } from './AutopilotGrants';
 import { getProjectById } from '../../store';
 import { autopilotTargetIssue, readAutopilotBranches, type AutopilotBranches } from './autopilot-branches';
+import { dismissOnEscape } from '../../utils/renderer-overlay';
 
-function WorkerRow({ entry, busy, reportsOnly = false }: { entry: DelegationSnapshot; busy: boolean; reportsOnly?: boolean }) {
+function WorkerRow({ entry, busy, reportsOnly, confirmingStop, setConfirmingStop, onConfirmStop }: {
+  entry: DelegationSnapshot;
+  busy: boolean;
+  reportsOnly: boolean;
+  confirmingStop: boolean;
+  setConfirmingStop: (open: boolean) => void;
+  onConfirmStop: () => void;
+}) {
   const [expanded, setExpanded] = useState(false);
   const details = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
+  const confirmation = useId();
+  const confirmationTitle = useId();
+  const opener = useRef<HTMLButtonElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const stop = useRef<HTMLButtonElement>(null);
   const { spike, autopilot, delivery } = entry;
   if (!autopilot) return null;
   const name = spike.projectName;
@@ -33,6 +45,16 @@ function WorkerRow({ entry, busy, reportsOnly = false }: { entry: DelegationSnap
   const canIntervene = canControl && (spike.available || (!initError && !spike.connectionDead && (waiting || entry.intervening)));
   const title = <strong className="autopilot-worker-title">{name}</strong>;
   const count = reports.length > 0 ? reports.length + (reports.length === 1 ? ' report' : ' reports') : '';
+  function cancelStop() {
+    setConfirmingStop(false);
+    opener.current?.focus();
+  }
+  function confirmStop() {
+    if (busy) return;
+    setConfirmingStop(false);
+    onConfirmStop();
+    act(D.ACTION.STOP);
+  }
   return <section className="autopilot-worker" data-delegation-id={entry.id}>
     <div className="autopilot-worker-summary">
       {hasDetails ? <button type="button" className="autopilot-worker-line autopilot-worker-toggle"
@@ -48,9 +70,27 @@ function WorkerRow({ entry, busy, reportsOnly = false }: { entry: DelegationSnap
           onClick={() => act(entry.intervening ? D.ACTION.RESUME : D.ACTION.INTERVENE)}>{entry.intervening ? 'End intervention' : 'Intervene'}</button>}
         {!reportsOnly && <span className={'autopilot-worker-status' + (initError ? ' autopilot-worker-error' : '')}>{status === execution && <span aria-hidden="true" className={'agent-status-dot ' + (spike.running ? 'running' : 'idle')}>●</span>} {status}</span>}
       </div>
-      {canControl && <button className="autopilot-row-action autopilot-worker-stop" aria-label={'Stop delegation for ' + name} title={'Stop delegation for ' + name}
-        aria-haspopup="dialog" disabled={busy} onClick={() => dialog.current?.showModal()}>×</button>}
+      {canControl && <button type="button" ref={opener} className="autopilot-row-action autopilot-worker-stop"
+        aria-label={'Stop delegation for ' + name} title={'Stop delegation for ' + name}
+        aria-expanded={confirmingStop} aria-controls={confirmingStop ? confirmation : undefined}
+        disabled={busy} onClick={() => confirmingStop ? cancelStop() : setConfirmingStop(true)}>×</button>}
     </div>
+    {canControl && confirmingStop && <div className="autopilot-stop-confirmation" id={confirmation}
+      role="group" aria-labelledby={confirmationTitle} onKeyDown={event => {
+        dismissOnEscape(event, cancelStop);
+        if (event.key === 'Tab' && !event.nativeEvent.isComposing && !event.altKey && !event.ctrlKey && !event.metaKey) {
+          event.preventDefault();
+          (event.target === cancel.current && !busy ? stop : cancel).current?.focus();
+        }
+      }}>
+      <strong id={confirmationTitle}>Stop delegation for {name}?</strong>
+      <p>Current work will continue. Pending reports will stay available.</p>
+      <div className="autopilot-stop-actions">
+        <button type="button" className="delegation-button" ref={cancel} autoFocus onClick={cancelStop}>Cancel</button>
+        <button type="button" className="delegation-button delegation-stop" ref={stop} disabled={busy}
+          onClick={confirmStop}>Stop delegation</button>
+      </div>
+    </div>}
     {hasDetails && <div className="autopilot-worker-detail" id={details} hidden={!expanded}>
       {progress && <div className="delegation-progress">{progress}</div>}
       {!reportsOnly && delivery?.state === D.DELIVERY.UNKNOWN && <div>Work delivery unconfirmed</div>}
@@ -61,13 +101,6 @@ function WorkerRow({ entry, busy, reportsOnly = false }: { entry: DelegationSnap
         <span>{r.summary}</span><button className="delegation-button" disabled={busy} onClick={() => act(D.ACTION.SEND_REPORT, r.reportId)}>Send this report</button>
       </div>)}
     </div>}
-    {canControl && <dialog className="autopilot-stop-dialog" ref={dialog} aria-label={'Stop delegation for ' + name + '?'}>
-      <strong>Stop delegation for {name}?</strong>
-      <p>Current work will continue. Pending reports will stay available.</p>
-      <form method="dialog"><button className="delegation-button" autoFocus>Cancel</button>
-        <button className="delegation-button delegation-stop" onClick={() => act(D.ACTION.STOP)}>Stop delegation</button>
-      </form>
-    </dialog>}
   </section>;
 }
 
@@ -80,7 +113,11 @@ function workerStatus(entry: DelegationSnapshot, pilot: NonNullable<DelegationSn
   return pilot.waiting ? 'Waiting' : 'Unknown';
 }
 
-export function AutopilotPanel({ owner, projectName }: { owner: AutopilotParent; projectName: string }) {
+export function AutopilotPanel({ owner, projectName, onConfirmStop }: {
+  owner: AutopilotParent;
+  projectName: string;
+  onConfirmStop: () => void;
+}) {
   const { tasks, entries, busy, taskErrors } = useDelegations();
   const compact = !owner.parentAvailable;
   const name = projectName + ' / ' + (owner.displayName ?? 'Saved Agent View');
@@ -94,6 +131,10 @@ export function AutopilotPanel({ owner, projectName }: { owner: AutopilotParent;
   const branchesRequested = useRef(false);
   const [saving, setSaving] = useState(false);
   const [workersExpanded, setWorkersExpanded] = useState(true);
+  const [pendingStop, setPendingStop] = useState<string | null>(null);
+  if (pendingStop && (compact || !visible.some(entry => entry.id === pendingStop && !entry.autopilot?.ended))) {
+    setPendingStop(null);
+  }
   const key = JSON.stringify([owner.parent.projectId, owner.parent.agentViewId]);
   const paused = owner.reportState === A.REPORT_STATE.PAUSED;
   const reportAction = paused ? 'Resume reports' : 'Pause reports';
@@ -132,7 +173,10 @@ export function AutopilotPanel({ owner, projectName }: { owner: AutopilotParent;
     <header className="autopilot-toolbar">
       <span className="autopilot-heading">
         {visible.length > 0 && !compact ? <button type="button" className="autopilot-list-toggle" aria-controls={workers}
-          aria-expanded={workersExpanded} onClick={() => setWorkersExpanded(!workersExpanded)}>
+          aria-expanded={workersExpanded} onClick={() => {
+            setWorkersExpanded(!workersExpanded);
+            setPendingStop(null);
+          }}>
           <span className="autopilot-chevron" aria-hidden="true">›</span><strong>{name}</strong>
         </button> : <strong>{name}</strong>}
         {paused && <span>Reports paused</span>}
@@ -164,7 +208,9 @@ export function AutopilotPanel({ owner, projectName }: { owner: AutopilotParent;
     {awaiting.map(t => <div key={t.id} className="autopilot-notice">Awaiting resume · {t.goal}
       <button disabled={saving} onClick={() => void control({ kind: A.CONTROL.RESUME, taskId: t.id })}>Resume task</button></div>)}
     {visible.length > 0 && <div className="autopilot-worker-list" id={workers} hidden={!compact && !workersExpanded}>
-      {visible.map(entry => <WorkerRow key={entry.id} entry={entry} busy={busy.includes(entry.id)} reportsOnly={compact} />)}
+      {visible.map(entry => <WorkerRow key={entry.id} entry={entry} busy={busy.includes(entry.id)} reportsOnly={compact}
+        confirmingStop={pendingStop === entry.id} setConfirmingStop={open => setPendingStop(open ? entry.id : null)}
+        onConfirmStop={onConfirmStop} />)}
     </div>}
   </section>;
 }

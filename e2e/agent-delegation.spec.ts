@@ -213,10 +213,10 @@ test.describe('unified Autopilot takeover', () => {
     await main();
     await endIntervention.click();
     await stop.click();
-    const stopDialog = panel().getByRole('dialog', { name: 'Stop delegation for spike?' });
-    await expect(stopDialog).toBeVisible();
-    await stopDialog.getByRole('button', { name: 'Cancel' }).click();
-    await expect(stopDialog).toBeHidden();
+    const confirmation = panel().getByRole('group', { name: 'Stop delegation for spike?' });
+    await expect(confirmation).toBeVisible();
+    await confirmation.getByRole('button', { name: 'Cancel' }).click();
+    await expect(confirmation).toBeHidden();
     await panel().getByRole('button', { name: 'Resume reports' }).click();
     await expect(panel().getByRole('button', { name: 'Resume reports' })).toHaveCount(0);
   });
@@ -324,7 +324,7 @@ test.describe('unified Autopilot takeover', () => {
     await expect(panel().locator('.autopilot-report-count')).toHaveText('1 report');
     const worker = panel().locator('.autopilot-worker');
     await worker.getByRole('button', { name: /Stop delegation for/ }).click();
-    await worker.getByRole('dialog').getByRole('button', { name: 'Stop delegation', exact: true }).click();
+    await worker.getByRole('group', { name: /^Stop delegation for / }).getByRole('button', { name: 'Stop delegation', exact: true }).click();
     await expect(sidebar().locator('.autopilot-worker-total')).toHaveText('0 workers');
     const base = page.locator('.sidebar-item').filter({ hasText: 'Delegation Base' }).first();
     await base.click({ button: 'right' });
@@ -382,7 +382,7 @@ test.describe('unified Autopilot takeover', () => {
     const entry = await selectAndStart('slow:A');
     const row = panel().locator('.autopilot-worker');
     await row.getByRole('button', { name: 'Stop delegation for', exact: false }).click();
-    await row.getByRole('dialog').getByRole('button', { name: 'Stop delegation', exact: true }).click();
+    await row.getByRole('group', { name: /^Stop delegation for / }).getByRole('button', { name: 'Stop delegation', exact: true }).click();
     await expect(sidebar().locator('.autopilot-worker-total')).toHaveText('0 workers');
     await spike();
     await expect((await activeProject()).locator('.agent-messages:visible')).toContainText('worker submitted');
