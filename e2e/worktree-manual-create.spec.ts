@@ -168,7 +168,8 @@ test.describe('user-initiated worktree create', () => {
     seedNote(repo, '.agent/features/demo.md', '---\ntype: feature\ntitle: Demo Feature\nstatus: in-progress\n---\n\n# Demo\n');
     seedNote(repo, '.agent/features/old.md', '---\ntype: feature\ntitle: Old Feature\nstatus: cancelled\n---\n');
     const title = testInfo.titlePath.join(' ');
-    if (title.includes('Autopilot keeps') || title.includes('hides Intervene for an unavailable worker')) {
+    if (title.includes('Autopilot keeps') || title.includes('hides Intervene for an unavailable worker') ||
+        title.includes('Autopilot stop confirmation')) {
       seedNote(repo, '.agent/features/next.md', '---\ntype: feature\ntitle: Next Feature\nstatus: in-progress\n---\n');
     }
     const featureNoteDir = title.includes('without configured directory')
@@ -1762,6 +1763,80 @@ test.describe('user-initiated worktree create', () => {
     await worker.getByRole('button', intervention).click();
     await expect(worker.getByRole('button', { name: 'End intervention', exact: true })).toBeEnabled();
     await expect(other.getByRole('button', intervention)).toBeEnabled();
+  });
+
+  test('Autopilot stop confirmation covers the embedded Project and releases only the selected worker', async ({}, info) => {
+    const owner = await openAgentFromProject(page);
+    fs.writeFileSync(path.join(userDataDir, 'release-a'), '');
+    for (const [branch, note] of [
+      ['feature/stop-disconnected', 'demo.md'],
+      ['feature/stop-other', 'next.md'],
+    ]) {
+      await sendAgentPrompt(owner, `worktree_create:${branch} ${note} ${CLAUDE_PROVIDER}`);
+      const create = page.locator(NEW_WORKTREE_DIALOG);
+      await expect(create.getByRole('checkbox', { name: /Autopilot/ })).toBeChecked();
+      await create.getByRole('button', { name: 'Create', exact: true }).click();
+      await expect(create).toBeHidden({ timeout: 30_000 });
+    }
+    const child = page.locator('.sidebar-item.worktree-child', { hasText: 'feature/stop-disconnected' });
+    await child.click({ button: 'right' });
+    await page.getByText('Disconnect', { exact: true }).click();
+    await page.getByRole('group', { name: 'WT Base', exact: true }).click();
+    const worker = page.getByRole('complementary', { name: 'Autopilot' })
+      .locator('.autopilot-worker', { hasText: 'feature/stop-disconnected' });
+    await expect(worker.locator('.autopilot-worker-status')).toHaveText('Disconnected');
+    const stop = worker.getByRole('button', { name: 'Stop delegation for feature/stop-disconnected' });
+    const confirmation = worker.getByRole('dialog');
+    const cancel = confirmation.getByRole('button', { name: 'Cancel' });
+    const shell = await app.browserWindow(page);
+    const composition = () => app.evaluate(({ BrowserWindow, WebContentsView }, url) => {
+      const window = BrowserWindow.getAllWindows()[0];
+      const view = window.contentView.children.find(child =>
+        child instanceof WebContentsView && child.webContents.getURL() === url);
+      return view && { bounds: view.getBounds(), visible: view.getVisible() };
+    }, owner.url());
+    const relations = () => page.evaluate(async () => (await window.shelfApi.delegation.current())
+      .filter(entry => entry.autopilot && !entry.autopilot.ended).map(entry => entry.spike.projectName).sort());
+    const original = ['feature/stop-disconnected', 'feature/stop-other'];
+    await expect.poll(relations).toEqual(original);
+    await expect.poll(async () => (await composition())?.visible).toBe(true);
+    const composer = owner.locator('.agent-textarea:visible');
+    await composer.click();
+    const before = (await composition())!;
+    const expectRestored = async () => {
+      await expect.poll(composition).toEqual(before);
+      await expect(composer).toBeFocused();
+    };
+    await stop.click();
+    await expect(cancel).toBeFocused();
+    const rect = (await confirmation.boundingBox())!;
+    expect(rect.x).toBeGreaterThan(before.bounds.x);
+    expect(rect.x + rect.width).toBeLessThan(before.bounds.x + before.bounds.width);
+    await expect.poll(async () => (await composition())?.visible).toBe(false);
+    const image = await shell.evaluate(async win => (await win.capturePage()).toPNG().toString('base64'));
+    fs.writeFileSync(info.outputPath('shell-stop-confirmation.png'), Buffer.from(image, 'base64'));
+    await cancel.click();
+    await expect(confirmation).toBeHidden();
+    await expectRestored();
+    expect(await relations()).toEqual(original);
+
+    await stop.click();
+    await expect(cancel).toBeFocused();
+    await expect.poll(async () => (await composition())?.visible).toBe(false);
+    await page.keyboard.press('Escape');
+    await expect(confirmation).toBeHidden();
+    await expectRestored();
+    expect(await relations()).toEqual(original);
+
+    await stop.click();
+    await expect.poll(async () => (await composition())?.visible).toBe(false);
+    await confirmation.getByRole('button', { name: 'Stop delegation', exact: true }).click();
+    await expect(confirmation).toBeHidden();
+    await expect.poll(relations).toEqual(['feature/stop-other']);
+    await expectRestored();
+    await expect(child).toBeVisible();
+    expect(execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd: repo, encoding: 'utf-8' }))
+      .toContain('branch refs/heads/feature/stop-disconnected');
   });
 
   test('Autopilot sidebar across projects preserves focus, drafts and owner routing', async () => {

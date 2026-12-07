@@ -405,6 +405,8 @@ Worker model defaults are covered by `src/main/agent/worker-prefs.test.ts` for p
 
 `e2e/worktree-manual-create.spec.ts` uses the worker's model and effort failures to verify Error when collapsed, the current reason when expanded, retention during Retry, and Idle or Running after ready with historical reports still visible. The same spec checks Disconnected for a closed worker session. The saved-worker recovery cases in `e2e/antigravity-provider.spec.ts` exercise the real Shelf MCP bridge with an isolated Electron fixture and capture the worker row and tool responses.
 
+`e2e/worktree-manual-create.spec.ts` also opens Stop delegation for a disconnected worker from the Shell sidebar while the parent Project is embedded. It checks native View visibility and bounds, clicks Cancel and Stop delegation, and presses Escape. It verifies that only explicit confirmation releases the selected worker, that the checkout survives, and that the Project View and composer focus return.
+
 `npm run test:e2e -- e2e/worktree-settings-layout.spec.ts` covers the Worktree settings table, startup message layout, keyboard interaction, save and reset in Electron. Playwright captures dark and light theme screenshots at normal and narrow viewport widths. The spec bypasses host font enumeration and skips shared home project directories.
 
 The Worktree settings spec checks the Codex permission default, Full Access explanation, Save and Cancel. The project authorization cases in `e2e/worktree-manual-create.spec.ts` check the saved permission on workers created through the dialog and tool, including retention after changing App defaults. The Codex provider unit tests check the effective profile and `never` approval on thread resume using an app-server fixture.
