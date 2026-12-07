@@ -41,7 +41,7 @@ function normalizeUsage(output: string): StatusSegment[] {
     const remaining = validQuotaFraction(bucket.remaining_fraction) ? bucket.remaining_fraction : undefined;
     const resetAt = typeof bucket.reset_time === 'string' ? Date.parse(bucket.reset_time) : NaN;
     const reset = Number.isFinite(resetAt) && resetAt > 0 ? formatResetCountdown(resetAt) : null;
-    return [quotaSegment(label, { remaining, reset })];
+    return [quotaSegment(label, { remaining, reset, resetAt })];
   });
 }
 

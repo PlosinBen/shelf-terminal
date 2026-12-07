@@ -1173,7 +1173,8 @@ test.describe('agent flows via fake provider', () => {
               const rect = bounds[index];
               const next = bounds[index + 1];
               const sameRow = next && next.top < rect.bottom && rect.top < next.bottom;
-              const marker = getComputedStyle(field, '::after');
+              const markerOrigin = field.querySelector('.agent-quota-seg > span:first-child') ?? field;
+              const marker = getComputedStyle(markerOrigin, '::after');
               const hasSeparator = marker.content.startsWith('"|"');
               const centerX = rect.left + parseFloat(marker.left);
               const centerY = rect.top + parseFloat(marker.top);
@@ -2400,24 +2401,69 @@ test.describe('agent flows via fake provider', () => {
     // via backend.refreshAccountStatus and delivered executionId-less through the
     // session sink — not on the execution's status. Proves the full post-execution path
     // (fire-and-forget refresh → session-scoped status → status bar). agent-providers#26.
-    test('post-execution account credit reaches the status bar', async ({ shelfApp: { page: shell } }) => {
+    test('post-execution account credit reaches the status bar', async ({ shelfApp: { page: shell } }, testInfo) => {
       const page = await setupProject(shell);
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Taipei' });
+      await page.clock.setFixedTime(new Date('2099-12-31T15:00:00Z'));
       await openAgentTab(page);
-      await sendAgentPrompt(page, 'credit');
+      await sendAgentPrompt(page, 'usage|credit');
 
       const messages = page.locator('.agent-messages:visible');
       await expect(messages).toContainText('credit armed', { timeout: 5_000 });
 
       const statusBar = page.locator('.agent-status-bar:visible');
       const credit = statusBar.locator('.agent-status-seg').filter({ hasText: 'premium: 3/10 (30%)' });
+      const rate = statusBar.locator('.agent-status-seg').filter({ hasText: 'quota: 7%' });
       const tooltip = credit.locator('[role="tooltip"]');
       await expect(tooltip).toBeHidden();
       await credit.hover();
       await expect(tooltip).toBeVisible();
-      await expect(tooltip).toHaveText('Used / limit (percent used)');
+      const expectTooltipBounds = async (tip: typeof tooltip, screenshot: string) => {
+        const bounds = await tip.evaluate(element => {
+          const bar = element.closest('.agent-status-bar')!.getBoundingClientRect();
+          const rect = element.getBoundingClientRect();
+          const anchor = element.parentElement!.getBoundingClientRect();
+          const text = document.createRange();
+          text.selectNodeContents(element);
+          return {
+            gap: bar.top - rect.bottom,
+            left: rect.left - bar.left,
+            right: bar.right - rect.right,
+            anchorLeft: anchor.left - bar.left,
+            anchorRight: bar.right - anchor.right,
+            textFits: Array.from(text.getClientRects()).every(line => line.left >= rect.left && line.right <= rect.right),
+            lines: text.getClientRects().length,
+          };
+        });
+        expect(bounds.gap).toBeGreaterThanOrEqual(4);
+        expect(bounds.left).toBeGreaterThanOrEqual(0);
+        expect(bounds.right).toBeGreaterThanOrEqual(0);
+        expect(bounds.textFits).toBe(true);
+        await testInfo.attach(screenshot + '-bounds', { body: JSON.stringify(bounds), contentType: 'application/json' });
+        await page.screenshot({ path: testInfo.outputPath(screenshot + '.png') });
+        return bounds;
+      };
+      await expect(tooltip).toHaveText('Used / limit (percent used) · Resets 12-31 23:30');
+      const pane = page.locator('.agent-view:visible');
+      await expectTooltipBounds(tooltip, 'quota-tooltip-wide-hover');
+      await pane.evaluate(element => { element.style.width = '280px'; });
+      const state = statusBar.locator('.agent-status-state');
+      expect((await credit.boundingBox())!.y).toBeGreaterThan((await state.boundingBox())!.y);
+      await credit.hover();
+      expect((await expectTooltipBounds(tooltip, 'quota-tooltip-narrow-credit')).anchorLeft).toBeLessThanOrEqual(12);
+      const clear = statusBar.locator('.agent-clear-history-trigger');
+      await clear.evaluate(element => { element.setAttribute('hidden', ''); });
+      await rate.evaluate(element => { element.style.marginInlineStart = 'auto'; });
+      await rate.hover();
+      const rateTooltip = rate.locator('[role="tooltip"]');
+      await expect(rateTooltip).toHaveText('Percent remaining · Resets 2100-01-01 00:05');
+      expect((await expectTooltipBounds(rateTooltip, 'quota-tooltip-narrow-rate-limit')).anchorRight).toBeLessThanOrEqual(12);
+      await rate.evaluate(element => { element.style.removeProperty('margin-inline-start'); });
+      await clear.evaluate(element => { element.removeAttribute('hidden'); });
       await page.locator('.agent-textarea:visible').hover();
       await expect(tooltip).toBeHidden();
-      await expect(credit).toHaveAccessibleDescription('Used / limit (percent used)');
+      await expect(credit).toHaveAccessibleDescription('Used / limit (percent used) · Resets 12-31 23:30');
       const composer = page.locator('.agent-textarea:visible');
       await composer.fill('draft');
       await page.keyboard.press('Tab');
@@ -2427,9 +2473,15 @@ test.describe('agent flows via fake provider', () => {
       await page.keyboard.press(`${modifier}+Shift+F6`);
       await expect(credit).toBeFocused();
       await expect(tooltip).toBeVisible();
+      await expectTooltipBounds(tooltip, 'quota-tooltip-narrow-keyboard');
+      await pane.evaluate(element => { element.style.width = '180px'; });
+      expect((await expectTooltipBounds(tooltip, 'quota-tooltip-wrapped-text')).lines).toBeGreaterThan(1);
       await page.keyboard.press('Escape');
       await expect(composer).toBeFocused();
       await expect(tooltip).toBeHidden();
+      await page.clock.setFixedTime(new Date('2099-12-31T16:06:00Z'));
+      await credit.hover();
+      await expect(tooltip).toHaveText('Used / limit (percent used)');
       expect(await statusBar.locator('button, [tabindex]').evaluateAll(elements =>
         elements.filter(element => (element as HTMLElement).tabIndex >= 0 && !element.closest('dialog')).length,
       )).toBe(0);

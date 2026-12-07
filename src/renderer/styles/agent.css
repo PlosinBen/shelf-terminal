@@ -186,6 +186,7 @@
 /* ── Agent Status Bar ── */
 
 .agent-status-bar {
+  position: relative;
   font-variant-numeric: tabular-nums;
   --agent-status-column-gap: 10px;
   display: flex;
@@ -208,11 +209,13 @@
   gap: 2px var(--agent-status-column-gap);
 }
 
-.agent-status-fields > [data-status-separator] {
+.agent-status-fields > [data-status-separator]:not(.agent-quota-seg),
+.agent-quota-seg[data-status-separator] > span:first-child {
   position: relative;
 }
 
-.agent-status-fields > [data-status-separator]::after {
+.agent-status-fields > [data-status-separator]:not(.agent-quota-seg)::after,
+.agent-quota-seg[data-status-separator] > span:first-child::after {
   content: '|' / '';
   position: absolute;
   left: calc(100% + var(--agent-status-column-gap) / 2);
@@ -259,18 +262,22 @@
   overflow-wrap: anywhere;
 }
 
-.agent-status-seg[aria-describedby] {
-  position: relative;
+.agent-quota-seg > span:first-child {
+  display: block;
 }
 
 .agent-quota-tooltip {
   visibility: hidden;
   position: absolute;
   z-index: var(--z-pane-overlay);
-  bottom: 100%;
+  /* The bar's positioning box starts inside its 1px top border. */
+  bottom: calc(100% + 5px);
   left: 50%;
   transform: translateX(-50%);
   width: max-content;
+  max-width: calc(100% - 8px);
+  box-sizing: border-box;
+  pointer-events: none;
   padding: 4px 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
@@ -278,7 +285,8 @@
   color: var(--text);
 }
 
-.agent-status-seg:is(:hover, :focus) > .agent-quota-tooltip {
+.agent-quota-seg:hover > .agent-quota-tooltip,
+.agent-status-fields:not(:has(.agent-quota-seg[aria-describedby]:hover)) > .agent-quota-seg:focus > .agent-quota-tooltip {
   visibility: visible;
 }
 

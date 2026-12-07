@@ -15,7 +15,7 @@ import { QUEUE_CANCEL as C, WORK_INTERRUPT as W } from '@shared/agent-queue-canc
 import { log } from '@shared/logger';
 import { SHELF_PERMISSION_CONTROL } from '@shared/permission-controls';
 import type { AgentPrefs, Connection, AgentProvider, AgentInitPhase, AgentQueueItem, ProviderModel, TaskEvent, ConnectionHealth, ConnectionHealthState } from '@shared/types';
-import type { AgentBackend, AgentEvent, AgentQueryOptions, PickerResolvePayload, ProviderCapabilities } from './types';
+import type { AgentBackend, AgentEvent, AgentQueryOptions, PickerResolvePayload, ProviderCapabilities, StatusSegment } from './types';
 import { ConnectionHealthTracker, DEFAULT_HEALTH_THRESHOLDS } from './connection-health';
 import type { ChildProcess } from 'child_process';
 import { createConnector, type ProcessRequest } from '../connector';
@@ -38,7 +38,7 @@ import {
   COPILOT_PROVIDER,
   providerLabel,
 } from '@shared/agent-providers';
-import { ACCOUNT_QUOTA_WIRE } from '@shared/account-quota';
+import { ACCOUNT_QUOTA_WIRE, isQuotaResetAt } from '@shared/account-quota';
 import { skillsSourceRoot, listSkillFilesRel, hashSkillsTree } from '../skills-projection';
 import { syncMcpForConnection } from '../mcp-remote';
 import { transportPutDir, composeRemotePath } from '../connector/transport';
@@ -1522,6 +1522,22 @@ export function wrapProcess(
   return wrapped;
 }
 
+function parseQuotaSegment(value: unknown): StatusSegment | undefined {
+  if (!value || typeof value !== 'object' || !('text' in value) || typeof value.text !== 'string') return;
+  const segment: StatusSegment = { text: value.text };
+  if ('severity' in value) {
+    const { severity } = value;
+    if (severity === 'normal' || severity === 'info' || severity === 'warning' || severity === 'critical') {
+      segment.severity = severity;
+    }
+  }
+  if ('quotaDescription' in value && typeof value.quotaDescription === 'string') {
+    segment.quotaDescription = value.quotaDescription;
+  }
+  if ('resetAt' in value && isQuotaResetAt(value.resetAt)) segment.resetAt = value.resetAt;
+  return segment;
+}
+
 export function parseRemoteMessage(msg: any): AgentEvent | null {
   if (msg.type === SHELF_MCP.STATUS) {
     try { return { type: SHELF_MCP.STATUS, status: parseShelfMcpStatus(msg.status) }; }
@@ -1576,8 +1592,10 @@ export function parseRemoteMessage(msg: any): AgentEvent | null {
         sessionId: msg.sessionId,
         contextUsage: msg.contextUsage,
         runningDetail: msg.runningDetail,
-        rateLimits: msg.rateLimits,
-        credits: msg.credits,
+        rateLimits: Array.isArray(msg.rateLimits)
+          ? msg.rateLimits.map(parseQuotaSegment).filter((segment: StatusSegment | undefined) => segment !== undefined)
+          : undefined,
+        credits: msg.credits === null ? null : parseQuotaSegment(msg.credits),
       },
     };
   }

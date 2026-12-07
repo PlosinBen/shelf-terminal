@@ -90,6 +90,15 @@ for (const mode of ['dispatcher', 'direct'] as const) {
       await expect(runtime.locator('.terminal-container')).toHaveCount(0);
       await expect(runtime.locator('.agent-empty, .agent-conn-reason')).toBeVisible({ timeout: 120_000 });
       await expect(runtime.locator('.agent-conn-reason')).toHaveCount(0);
+      const cdp = await runtime.context().newCDPSession(runtime);
+      await cdp.send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Taipei' });
+      await runtime.clock.setFixedTime(new Date('2099-12-31T15:00:00Z'));
+      await sendAgentPrompt(runtime, 'usage|credit');
+      const quotas = runtime.locator('.agent-status-bar:visible .agent-quota-seg');
+      await expect(quotas.filter({ hasText: 'quota: 7%' }))
+        .toHaveAccessibleDescription('Percent remaining · Resets 2100-01-01 00:05');
+      await expect(quotas.filter({ hasText: 'premium: 3/10 (30%)' }))
+        .toHaveAccessibleDescription('Used / limit (percent used) · Resets 12-31 23:30');
       const remoteFilename = 'shelf-mention 遠端.txt';
       await run('docker', ['exec', '--user', USER, container, 'sh', '-c', 'printf "SSH mention contents" > "$1"', 'fixture', `${cwd}/${remoteFilename}`]);
       const composer = runtime.locator('.agent-textarea:visible');

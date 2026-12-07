@@ -171,6 +171,7 @@ describe('rateLimitInfoToSegment', () => {
       rateLimitType: 'five_hour',
     });
     expect(seg!.text).toContain('↻');
+    expect(seg!.resetAt).toBe(1778181600000);
   });
 
   it('marks rejected status as critical even without utilization', () => {

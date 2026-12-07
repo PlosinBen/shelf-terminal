@@ -81,7 +81,19 @@ describe('normalizeCredit', () => {
 
   it('retains the countdown to a valid premium reset', () => {
     const resetDate = new Date(Date.now() + 25 * 60_000 - 1000).toISOString();
-    expect(normalizeCredit(snap({ resetDate }))?.text).toBe('premium: 10327/23000 (45%) ↻25m');
+    expect(normalizeCredit(snap({ resetDate }))).toMatchObject({
+      text: 'premium: 10327/23000 (45%) ↻25m',
+      resetAt: Date.parse(resetDate),
+    });
+  });
+
+  it.each(['2099-12-31', '2099-12-31T17:00:00', 'invalid'])('omits an ambiguous or invalid instant (%s)', resetDate => {
+    expect(normalizeCredit(snap({ resetDate }))).not.toHaveProperty('resetAt');
+  });
+
+  it('omits a reset for unlimited or past snapshots', () => {
+    expect(normalizeCredit(snap({ isUnlimitedEntitlement: true, resetDate: '2099-12-31T17:00:00Z' }))).not.toHaveProperty('resetAt');
+    expect(normalizeCredit(snap({ resetDate: '2000-01-01T00:00:00Z' }))).not.toHaveProperty('resetAt');
   });
 });
 
@@ -95,13 +107,13 @@ describe('refreshCopilotCredit — cache-aside (15-min TTL)', () => {
     const fetch = vi.fn(async () => seg);
     await refreshCopilotCredit(client, (m) => sent.push(m), 'app', () => 1000, fetch);
     expect(fetch).toHaveBeenCalledOnce();
-    expect(store.get('account-credit:v2')).toEqual({ segment: seg, fetchedAt: 1000 });
+    expect(store.get('account-credit:v3')).toEqual({ segment: seg, fetchedAt: 1000 });
     expect(sent).toEqual([{ type: 'status', credits: seg, accountQuotaAt: 1000 }]);
   });
 
   it('fresh cache HIT (<15min) → send cached, NO fetch', async () => {
     const { client } = fakeCache();
-    client.put('account-credit:v2', 'copilot', { segment: seg, fetchedAt: 1000 });
+    client.put('account-credit:v3', 'copilot', { segment: seg, fetchedAt: 1000 });
     const sent: OutgoingMessage[] = [];
     const fetch = vi.fn(async () => seg);
     await refreshCopilotCredit(client, (m) => sent.push(m), 'app', () => 1000 + 5 * 60_000, fetch);
@@ -111,7 +123,7 @@ describe('refreshCopilotCredit — cache-aside (15-min TTL)', () => {
 
   it('STALE cache (>15min) → refetch', async () => {
     const { client } = fakeCache();
-    client.put('account-credit:v2', 'copilot', { segment: seg, fetchedAt: 1000 });
+    client.put('account-credit:v3', 'copilot', { segment: seg, fetchedAt: 1000 });
     const fetch = vi.fn(async () => seg);
     await refreshCopilotCredit(client, () => {}, 'app', () => 1000 + 16 * 60_000, fetch);
     expect(fetch).toHaveBeenCalledOnce();
@@ -121,7 +133,7 @@ describe('refreshCopilotCredit — cache-aside (15-min TTL)', () => {
     const { client, store } = fakeCache();
     const sent: OutgoingMessage[] = [];
     await refreshCopilotCredit(client, (m) => sent.push(m), 'app', () => 1000, async () => null);
-    expect(store.get('account-credit:v2')).toEqual({ segment: null, fetchedAt: 1000 });
+    expect(store.get('account-credit:v3')).toEqual({ segment: null, fetchedAt: 1000 });
     expect(sent).toEqual([]);
   });
 

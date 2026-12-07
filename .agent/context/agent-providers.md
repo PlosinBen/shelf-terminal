@@ -280,6 +280,8 @@ ACP execute 有有效字串 rawInput.command 時輸出 Command 與獨立 details
 
 **Reason**：credit 是 account 級，ACP session usage 不提供對等的標準 account-quota 欄位（`#25`），因此獨立使用 SDK quota RPC。啟動 Copilot CLI 有成本。Dispatcher 共用快取並合併同一帳號世代的並行初次刷新。
 
+Copilot SDK 將 `resetDate` 定義為 ISO 8601 日期。只有帶時間及明確時區的值可以提供 tooltip 的 `resetAt`。純日期及未帶時區的值沿用既有底列倒數解析。參見 [GitHub SDK quota 欄位說明](https://docs.github.com/en/copilot/how-tos/copilot-sdk/features/usage-and-billing)。
+
 **Do not change casually because**：(1) 拿掉「executionId-less status → onSessionEvent」特判,credit status 會因無對應 execution 被丟棄。(2) 把 `state?` 改回必填,credit-only status 會誤觸發 streaming 旁效。(3) cache key 加回 appId 會讓同 host 多 tab 各自 spawn,失去共用。(4) `account.getQuota` 是 `@experimental` → 一定 fail-quiet,別讓它 block execution 或 crash。
 
 **Related**：`agent-server/providers/copilot/credit.ts`、`agent-server/providers/copilot/helpers.ts`（`resolveCopilotBinary`/`copilotEnv`）、`agent-server/exec.ts`、`agent-server/providers/types.ts`（`refreshAccountStatus` hook + `credits`）、`src/main/agent/execution-dispatcher.ts`、`src/renderer/components/agent/StatusBar.tsx`、`architecture/agent-dispatch.md`（per-host cache）。

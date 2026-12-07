@@ -39,7 +39,9 @@ export function normalizeCredit(quota: unknown): StatusSegment | null {
   const fraction = typeof remainingPercentage === 'number' ? remainingPercentage / 100 : undefined;
   const remaining = validQuotaFraction(fraction) ? fraction
     : counts ? Math.max(0, counts.limit - counts.used) / counts.limit : undefined;
-  return quotaSegment('premium', { counts, remaining, reset });
+  // Date-only snapshots retain the compact countdown but do not identify an exact instant.
+  const hasExplicitTimeZone = p.resetDate && /T\d{2}:\d{2}.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(p.resetDate);
+  return quotaSegment('premium', { counts, remaining, reset, resetAt: hasExplicitTimeZone ? resetAt : undefined });
 }
 
 /**

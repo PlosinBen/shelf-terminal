@@ -752,7 +752,10 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
         type: 'status',
         state: 'streaming',
         contextUsage: { text: 'ctx: 42%', severity: 'normal' },
-        rateLimits: [{ text: 'quota: 7%', severity: 'normal' }],
+        rateLimits: [{
+          text: 'quota: 7%', severity: 'normal', quotaDescription: 'Percent remaining',
+          resetAt: Date.UTC(2099, 11, 31, 16, 5),
+        }],
       });
       return;
     }
@@ -1073,7 +1076,10 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
       emitCreditNext = false;
       send({
         type: 'status',
-        credits: { text: 'premium: 3/10 (30%)', severity: 'normal', quotaDescription: 'Used / limit (percent used)' },
+        credits: {
+          text: 'premium: 3/10 (30%)', severity: 'normal', quotaDescription: 'Used / limit (percent used)',
+          resetAt: Date.UTC(2099, 11, 31, 15, 30),
+        },
       });
     },
 

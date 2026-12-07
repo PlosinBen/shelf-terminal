@@ -48,7 +48,7 @@ export interface AgentStreamDelta {
   content: string;
 }
 
-export type StatusSegmentSeverity = 'normal' | 'warning' | 'critical';
+export type StatusSegmentSeverity = 'normal' | 'info' | 'warning' | 'critical';
 
 /**
  * A pre-formatted status bar segment. Backend decides label, format, severity.

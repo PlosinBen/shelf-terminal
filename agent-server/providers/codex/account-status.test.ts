@@ -70,8 +70,8 @@ describe('normalizeCodexAccountStatus', () => {
 
     expect(normalized).toEqual({
       rateLimits: [
-        { text: '7d: 99% ↻7d', severity: 'normal', quotaDescription: 'Percent remaining' },
-        { text: 'GPT-5.3-Codex-Spark: 18% ↻2.5h', severity: 'critical', quotaDescription: 'Percent remaining' },
+        { text: '7d: 99% ↻7d', severity: 'normal', quotaDescription: 'Percent remaining', resetAt: Date.parse('2026-08-04T00:00:00Z') },
+        { text: 'GPT-5.3-Codex-Spark: 18% ↻2.5h', severity: 'critical', quotaDescription: 'Percent remaining', resetAt: Date.parse('2026-07-28T02:30:00Z') },
       ],
       usage: null,
     });
@@ -169,13 +169,13 @@ describe('refreshCodexAccountStatus', () => {
     await refreshCodexAccountStatus(client, (m) => sent.push(m), 'app-1', () => 1000, fetch);
 
     expect(fetch).toHaveBeenCalledOnce();
-    expect(store.get('account-status:v2')).toEqual({ segments, fetchedAt: 1000 });
+    expect(store.get('account-status:v3')).toEqual({ segments, fetchedAt: 1000 });
     expect(sent).toEqual([{ type: 'status', rateLimits: segments.rateLimits, accountQuotaAt: 1000 }]);
   });
 
   it('does not replay old-format cached percentages', async () => {
     const { client } = fakeCache();
-    client.put('account-status', 'codex', { segments: { rateLimits: [{ text: '7d: 1%' }] }, fetchedAt: 1000 });
+    client.put('account-status:v2', 'codex', { segments: { rateLimits: [{ text: '7d: 1%' }] }, fetchedAt: 1000 });
     const sent: OutgoingMessage[] = [];
     const fetch = vi.fn(async () => segments);
     await refreshCodexAccountStatus(client, (m) => sent.push(m), 'app-1', () => 1001, fetch);
@@ -185,7 +185,7 @@ describe('refreshCodexAccountStatus', () => {
 
   it('fresh cache HIT → sends cached status without fetch', async () => {
     const { client } = fakeCache();
-    client.put('account-status:v2', 'codex', { segments, fetchedAt: 1000 });
+    client.put('account-status:v3', 'codex', { segments, fetchedAt: 1000 });
     const sent: OutgoingMessage[] = [];
     const fetch = vi.fn(async () => segments);
 
@@ -201,7 +201,7 @@ describe('refreshCodexAccountStatus', () => {
 
     await refreshCodexAccountStatus(client, (m) => sent.push(m), 'app-1', () => 1000, async () => null);
 
-    expect(store.get('account-status:v2')).toEqual({ segments: null, fetchedAt: 1000 });
+    expect(store.get('account-status:v3')).toEqual({ segments: null, fetchedAt: 1000 });
     expect(sent).toEqual([]);
   });
 

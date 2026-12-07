@@ -51,6 +51,7 @@ Severity 是抽象層級：`'normal' | 'info' | 'warning' | 'critical'`，map �
 
 **配套**：
 - Claude / Copilot 都自己決定 quota label（`5h` / `premium`）跟 severity 邊界（例如 Claude 的 `status: 'rejected'` 即使 utilization 50% 也算 critical）
+- 額度 tooltip 在 hover 與既有工作區控制項焦點入口顯示。以整條狀態列上緣為基準，留至少 4 CSS px，並依 pane 寬度換行。Renderer 在 App 本機時區將未來的 `resetAt` 顯示為 `MM-DD HH:mm` 或跨年 `YYYY-MM-DD HH:mm`。過期、無效、缺少時間與 unlimited 均只顯示原額度說明。底列倒數由 provider 格式化。
 - 100% 不 cap — overage 真實顯示成 `120%`（Copilot 月配額用爆會超過 100%）
 - Permission mode 顯示字也由 provider 決定（`default → ask`、`bypassPermissions` 原樣 + critical 嚴重度）
 - Renderer 完全不知道 `five_hour`、`premium_interactions`、`bypassPermissions` 等字串存在

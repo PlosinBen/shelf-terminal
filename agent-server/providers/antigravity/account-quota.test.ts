@@ -30,7 +30,7 @@ describe('Antigravity account quota', () => {
     expect(send).toHaveBeenCalledExactlyOnceWith({
       type: 'status', accountQuotaAt: Date.now(),
       rateLimits: [
-        { text: '5h: 13% ↻30m', severity: 'critical', quotaDescription: 'Percent remaining' },
+        { text: '5h: 13% ↻30m', severity: 'critical', quotaDescription: 'Percent remaining', resetAt: Date.parse('2026-12-02T08:30:00Z') },
         { text: '1w: 100%', severity: 'normal', quotaDescription: 'Percent remaining' },
       ],
     });
@@ -64,6 +64,7 @@ describe('Antigravity account quota', () => {
     const cache: ModelCacheClient = {
       async get(key, provider) {
         expect(provider).toBe(ANTIGRAVITY_PROVIDER);
+        expect(key).toBe('account-quota:v3');
         return { hit: entries.has(key), value: entries.get(key) };
       },
       put(key, provider, value) {

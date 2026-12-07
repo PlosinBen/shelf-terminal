@@ -1,5 +1,6 @@
 import { workspaceControl } from '../../utils/workspace-controls';
-import { useCallback, useId, useLayoutEffect, useRef, type MouseEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+import { isQuotaResetAt, UNLIMITED_QUOTA_DESCRIPTION } from '@shared/account-quota';
 import { CONFIG_CONTROL as CC, isConfigControlPending } from '@shared/agent-config-control';
 import { emitAgent } from '../../events';
 import type { AgentProvider } from '@shared/types';
@@ -26,19 +27,40 @@ function preserveFocusOnStatusClick(event: MouseEvent) {
   }
 }
 
+function formatQuotaDescription({ quotaDescription, resetAt }: StatusSegment, now: number): string | undefined {
+  if (!quotaDescription || quotaDescription === UNLIMITED_QUOTA_DESCRIPTION || !isQuotaResetAt(resetAt) || resetAt <= now) {
+    return quotaDescription;
+  }
+  const reset = new Date(resetAt);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  const year = reset.getFullYear() === new Date(now).getFullYear() ? '' : `${reset.getFullYear()}-`;
+  return `${quotaDescription} · Resets ${year}${pad(reset.getMonth() + 1)}-${pad(reset.getDate())} ${pad(reset.getHours())}:${pad(reset.getMinutes())}`;
+}
+
 function QuotaStatusSegment({ segment }: { segment: StatusSegment }) {
   const descriptionId = useId();
-  const { text, severity = 'normal', quotaDescription } = segment;
+  const { text, severity = 'normal', resetAt } = segment;
+  const [, setClock] = useState(Date.now);
+  const now = Date.now();
+  const description = formatQuotaDescription(segment, now);
+  useEffect(() => {
+    if (description === segment.quotaDescription || !isQuotaResetAt(resetAt)) return;
+    // Chromium timers accept a signed 32-bit delay. Recheck farther resets when the timer wakes.
+    const timer = window.setTimeout(() => setClock(Date.now()), Math.min(resetAt - now, 2_147_483_647));
+    return () => window.clearTimeout(timer);
+  }, [description, segment.quotaDescription, resetAt, now]);
   return (
     <span
-      className="agent-status-seg"
+      className="agent-status-seg agent-quota-seg"
       data-severity={severity}
-      {...(quotaDescription ? workspaceControl : {})}
-      tabIndex={quotaDescription ? -1 : undefined}
-      aria-describedby={quotaDescription ? descriptionId : undefined}
+      {...(description ? workspaceControl : {})}
+      tabIndex={description ? -1 : undefined}
+      aria-describedby={description ? descriptionId : undefined}
+      onFocus={() => setClock(Date.now())}
+      onMouseEnter={() => setClock(Date.now())}
     >
       <span>{text}</span>
-      {quotaDescription && <span className="agent-quota-tooltip" id={descriptionId} role="tooltip">{quotaDescription}</span>}
+      {description && <span className="agent-quota-tooltip" id={descriptionId} role="tooltip">{description}</span>}
     </span>
   );
 }

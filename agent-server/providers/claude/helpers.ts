@@ -34,13 +34,12 @@ export function rateLimitInfoToSegment(info: any): StatusSegment | null {
   if (!info) return null;
 
   const label = RATE_LIMIT_LABELS[info.rateLimitType] ?? info.rateLimitType ?? 'quota';
-  const reset = Number.isFinite(info.resetsAt)
-    ? formatResetCountdown(info.resetsAt * 1000)
-    : null;
+  const resetAt = Number.isFinite(info.resetsAt) ? info.resetsAt * 1000 : null;
 
   return quotaSegment(label, {
     remaining: validQuotaFraction(info.utilization) ? 1 - info.utilization : undefined,
-    reset,
+    reset: resetAt === null ? null : formatResetCountdown(resetAt),
+    resetAt,
     status: info.status === 'rejected' ? 'critical' : info.status === 'allowed_warning' ? 'warning' : undefined,
   });
 }

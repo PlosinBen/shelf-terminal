@@ -68,6 +68,15 @@ test('glibc: Copilot quota follows the dispatcher across Projects', async ({ she
   runtime = await select('c', true);
   await expect(bar()).toContainText('quota: 7%');
   await expect(bar()).toContainText('premium: 3/10 (30%)');
+  const cdp = await runtime.context().newCDPSession(runtime);
+  await cdp.send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Taipei' });
+  await runtime.clock.setFixedTime(new Date('2099-12-31T15:00:00Z'));
+  const rateLimit = bar().locator('.agent-quota-seg').filter({ hasText: 'quota: 7%' });
+  await rateLimit.hover();
+  await expect(rateLimit.getByRole('tooltip')).toHaveText('Percent remaining · Resets 2100-01-01 00:05');
+  const credit = bar().locator('.agent-quota-seg').filter({ hasText: 'premium: 3/10 (30%)' });
+  await credit.hover();
+  await expect(credit.getByRole('tooltip')).toHaveText('Used / limit (percent used) · Resets 12-31 23:30');
   await sendAgentPrompt(runtime, 'account-logout');
   await expect(bar()).not.toContainText(/quota:|premium:/);
   runtime = await select('a');

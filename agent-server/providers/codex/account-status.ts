@@ -156,8 +156,9 @@ function normalizeRateLimitBucket(id: string, raw: unknown, now: number, ordinar
     return [quotaSegment(windowName, {
       remaining: validQuotaFraction(used) ? 1 - used : undefined,
       reset: resetAt === null ? null : formatResetCountdown(resetAt, now),
+      resetAt,
       status: limited ? 'critical' : undefined,
-    })];
+    }, now)];
   });
 }
 

@@ -154,6 +154,8 @@ PM 與 Skills 的對比案例使用 Catppuccin Latte、Saffron 和 Catppuccin Mo
 
 `npm run test:agent-deploy -- e2e/connector/agent-deploy.spec.ts` 在同一 Docker dispatcher 以 fake Copilot 驗證跨專案的額度同步、idle 與 ctx 隔離、其他 provider 隔離、後開 View 快照及登出清除。Dispatcher unit tests 核對不同實例與未知路由隔離、部分更新、快照過期，以及帳號變更前的結果與快取寫入會被拒絕。
 
+Agent flows 的配額案例在 Electron 量測 tooltip 到狀態列上緣的間距及 pane 邊界，保存一般寬度、窄 pane、文字換行和鍵盤焦點的截圖。Docker dispatcher 的後開 View 與 SSH dispatcher／direct 案例，以 fake provider 傳送 `credits` 和 `rateLimits`，並在 Electron 使用 Asia/Taipei 時區查核同年與跨年的顯示。這些案例驗證遠端連線與配額 wire，真人帳號的上游回應另驗。
+
 
 delegation.test.ts 將 server send queue 的 snapshot 接到 main 的 running 投影，驗證兩個 execution 計數皆為零但仍有 queued 訊息時，經過 20 秒報告仍暫緩；移除訊息後須再等完整 10 秒。Autopilot 報告的連續 idle 計時、手動暫停優先序與關閉清理見 delegation.test.ts。agent-delegation.spec.ts 涵蓋主程序自動恢復與面板操作，也透過 fake provider 的 capabilities 更新驗證收合中的 parent 標題顯示已確認的 child model。worktree-manual-create.spec.ts 涵蓋無詳情時直接介入、長分支名稱在窄版換行、指定報告送達及最後一份詳情消失時移除展開按鈕。
 

@@ -34,7 +34,7 @@ import { parseShelfMcpStatus, type ShelfMcpStatus } from '../shared/shelf-mcp';
 
 export interface StatusSegment extends QuotaDescription {
   text: string;
-  severity?: 'normal' | 'warning' | 'critical';
+  severity?: 'normal' | 'info' | 'warning' | 'critical';
 }
 
 export interface CycleOption {

@@ -895,6 +895,31 @@ describe('direct exec memory routing', () => {
   });
 });
 
+describe('parseRemoteMessage quota segments', () => {
+  const legacy = { text: 'quota: 7%', severity: 'critical', quotaDescription: 'Percent remaining' };
+
+  it.each([undefined, null, 0, -1, 1.5, Infinity, NaN, 8.64e15 + 1, '1820000000000', 1820000000000])(
+    'validates resetAt %s for both credits and rateLimits',
+    async resetAt => {
+      const { parseRemoteMessage } = await import('./remote');
+      const segment = { ...legacy, resetAt };
+      const expected = resetAt === 1820000000000 ? segment : legacy;
+      const parsed = parseRemoteMessage({ type: 'status', credits: segment, rateLimits: [segment] });
+      if (parsed?.type !== 'status') throw new Error('Expected status');
+      expect(parsed.payload.credits).toStrictEqual(expected);
+      expect(parsed.payload.rateLimits).toStrictEqual([expected]);
+    },
+  );
+
+  it('preserves legacy segments and explicit quota clears', async () => {
+    const { parseRemoteMessage } = await import('./remote');
+    expect(parseRemoteMessage({ type: 'status', credits: legacy, rateLimits: [{ text: '5h: 90%' }] }))
+      .toMatchObject({ payload: { credits: legacy, rateLimits: [{ text: '5h: 90%' }] } });
+    expect(parseRemoteMessage({ type: 'status', credits: null, rateLimits: [] }))
+      .toMatchObject({ payload: { credits: null, rateLimits: [] } });
+  });
+});
+
 describe('parseRemoteMessage — mid-execution capabilities', () => {
   // Regression: mid-execution capabilities (from /model slash or provider model
   // promotion) were dropped because parseRemoteMessage had no 'capabilities'
