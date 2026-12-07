@@ -39,11 +39,12 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(directory, { recursive: true, force: true }));
 
-function setup(views = () => [parent, worker]) {
+function setup(views = () => [parent, worker], retryInitialization?: (view: DelegationView) => Promise<void>) {
   const deliver = vi.fn().mockResolvedValue({ state: 'received' });
   const input = vi.fn().mockResolvedValue(undefined);
-  const service = createDelegationService({ views, deliver, changed: () => {}, mintId: () => crypto.randomUUID() });
-  const runtime = createAutopilot({ views, input, service, window: () => null });
+  const service = createDelegationService({ views, deliver, changed: () => {}, mintId: () => crypto.randomUUID(),
+    requireActiveTask: (caller, target): void => runtime.requireActiveTask(caller, target) });
+  const runtime = createAutopilot({ views, input, service, window: () => null, retryInitialization });
   return { runtime, input, deliver, service };
 }
 
@@ -220,7 +221,7 @@ it('rejects cross-project takeover and requires fresh selection after release', 
   expect(runtime.list(parent).tasks[0].workers).toEqual([]);
 });
 
-it('one-worker consent joins an active task without enabling global attach; restart blocks that task', async () => {
+it('one-worker consent joins an active task without enabling global attach; restart only recovers its saved worker', async () => {
   const second = { ...worker, projectId: 'second', agentViewId: 'second-worker', tabId: 'second-tab' };
   const savedSecond = { ...child, id: second.projectId, defaultTabs: [{ kind: 'agent', sessionId: second.agentViewId }], agentViews: { [second.agentViewId]: { provider: CLAUDE_PROVIDER } } };
   mocks.get.mockImplementation(id => id === project.id ? project : id === child.id ? child : savedSecond);
@@ -234,7 +235,9 @@ it('one-worker consent joins an active task without enabling global attach; rest
   expect(runtime.list(parent).grants.attach).toBe(false);
   expect(deliver).toHaveBeenCalledTimes(1);
   const restarted = setup(() => [parent, worker, second]);
-  await expect(restarted.runtime.attach(parent, task.id, second, 'Replay', () => true)).rejects.toThrow('manual resume');
+  await expect(restarted.runtime.attach(parent, task.id, second, 'Replay', () => true))
+    .resolves.toMatchObject({ available: true, delivery: null });
+  expect(restarted.runtime.list(parent).tasks[0].active).toBe(false);
   expect(restarted.deliver).not.toHaveBeenCalled();
 });
 
@@ -393,4 +396,59 @@ it('rechecks parent grants at Git mutation and checks project creation independe
   mocks.addGit.mockImplementation(async (_request, check) => { enableCreate = false; check(); });
   await expect(runtime.create(parent, task.id, 'next', 'Continue', [], () => true)).rejects.toThrow('permission required: create');
   expect(input).not.toHaveBeenCalled();
+});
+
+it('recovers a saved worker after restart without resuming the task or dispatching', async () => {
+  const original = setup();
+  await original.runtime.handoff({ parent, childProjectId: child.id, notePaths: ['notes/A.md'], startupText: null });
+  const [task] = original.runtime.list(parent).tasks;
+  const id = task.workers[0].delegationId;
+  const target = { ...worker, running: true };
+  const { runtime, service, deliver } = setup(() => [parent, target]);
+  expect(runtime.needsConsent(parent, task.id, target)).toBe(false);
+  await expect(runtime.attach(parent, task.id, target, 'Do not send', () => true))
+    .resolves.toMatchObject({ delegationId: id, available: true, execution: 'running', delivery: null });
+  expect(runtime.list(parent).tasks[0].active).toBe(false);
+  await expect(service.send(parent, id, 'Before resume')).rejects.toThrow('manual resume');
+  expect(service.snapshots()).toHaveLength(1);
+  expect(deliver).not.toHaveBeenCalled();
+  await expect(runtime.attach({ ...parent, agentViewId: 'another' }, task.id, target, 'Do not send', () => true)).rejects.toThrow();
+  await expect(runtime.attach(parent, task.id, target, 'Do not send', () => false)).rejects.toThrow('Parent channel closed');
+});
+
+it('shares a retry of failed initialization, reports the actual failure and never dispatches the held text', async () => {
+  const target = { ...worker, available: false, initError: 'Original initialization error' };
+  const retry = vi.fn<(view: DelegationView) => Promise<void>>().mockImplementationOnce(async () => {
+    target.initError = 'Retry initialization error';
+  }).mockImplementationOnce(async () => {
+    target.available = true;
+    await service.ready(target);
+  });
+  const { runtime, service, deliver } = setup(() => [parent, target], retry);
+  service.select(parent, target);
+  const first = await runtime.attach(parent, undefined, target, 'Held assignment', () => true);
+  const [task] = runtime.list(parent).tasks;
+  await expect(runtime.attach(parent, 'other-task', target, 'Other task', () => true)).rejects.toThrow('already has a delegation');
+
+  const attach = () => runtime.attach(parent, task.id, target, 'Do not send', () => true);
+  const attempts = await Promise.allSettled([attach(), attach()]);
+  expect(attempts).toEqual(Array(2).fill({ status: 'rejected', reason: new Error('Retry initialization error') }));
+  expect(retry).toHaveBeenCalledTimes(1);
+  expect(service.snapshots()[0].autopilot?.noticeError).toBe('Retry initialization error');
+  await expect(attach()).resolves.toMatchObject({ delegationId: first.delegationId, available: true, delivery: { state: 'failed' } });
+  expect(retry).toHaveBeenCalledTimes(2);
+  expect(deliver.mock.calls.filter(([view]) => view.agentViewId === target.agentViewId)).toHaveLength(0);
+});
+
+it('preserves the outstanding work ID and uncertain delivery when recovering a connected worker', async () => {
+  const { runtime, service, deliver } = setup();
+  deliver.mockResolvedValue({ state: 'unknown', error: 'Receipt timed out' });
+  await runtime.handoff({ parent, childProjectId: child.id, notePaths: ['notes/A.md'] });
+  const [task] = runtime.list(parent).tasks;
+  const id = task.workers[0].delegationId;
+  const [status] = service.status(parent, id);
+  expect(status.activeWorkId).toBeDefined();
+  expect(status.delivery).toEqual({ state: 'unknown', error: 'Receipt timed out' });
+  await expect(runtime.attach(parent, task.id, worker, 'Do not resend', () => true)).resolves.toEqual(status);
+  expect(deliver).toHaveBeenCalledTimes(1);
 });

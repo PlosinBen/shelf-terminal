@@ -619,3 +619,88 @@ for (const selection of ['omitted', 'same', 'cross'] as const) {
     await expect(replies()).toHaveText([workerReply]);
   });
 }
+
+for (const failure of ['sign-in', 'capabilities'] as const) {
+  const capsFail = failure === 'capabilities';
+  const recoveryTest = isolatedHomeTest.extend({ capsFail });
+  recoveryTest(`Shelf MCP reports saved worker recovery failure with Autopilot evidence (${failure})`, async ({ shelfApp: { page, userDataDir } }, info) => {
+    info.setTimeout(90_000);
+    test.skip(!antigravityArtifact(process.platform, process.arch), ANTIGRAVITY.platformError);
+    await page.setViewportSize({ width: 1260, height: 900 });
+    const cwd = path.join(userDataDir, 'recovery-repository');
+    fs.mkdirSync(cwd);
+    execFileSync('git', ['init', '-b', 'main'], { cwd });
+    execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', 'commit', '--allow-empty', '-m', 'Initial'], { cwd });
+    const project = await page.evaluate(cwd => window.shelfApi.project.add({
+      name: 'MCP recovery fixture', cwd, connection: { type: 'local' }, maxTabs: 5,
+    }), cwd);
+    const grant = await page.evaluate(({ id, kind, field }) => window.shelfApi.project.update(id, {
+      kind, edits: [{ field, before: undefined, value: true }],
+    }), { id: project.id, kind: PROJECT_MUTATION.EDIT, field: PROJECT_EDIT_FIELD.AUTOPILOT_CREATE_WORKTREES });
+    expect(grant.ok).toBe(true);
+    await page.reload();
+    await page.locator('.sidebar-item', { hasText: 'MCP recovery fixture' }).click();
+    const parent = await connectToProject(page);
+    await parent.locator('.tab-add').click({ button: 'right' });
+    await parent.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
+    await parent.locator('.agent-auth-pane:visible').getByRole('button', { name: 'Log in', exact: true }).click();
+    await expect(parent.locator('.agent-textarea:visible')).toBeEditable();
+
+    const calls: { tool: string; arguments: object; reply: string | null }[] = [];
+    const call = async (tool: string, args: object, result: string) => {
+      const replies = parent.locator('.agent-msg-reply:visible').filter({ hasText: result });
+      const start = await replies.count();
+      await sendAgentPrompt(parent, `fixture-tool ${tool} ${JSON.stringify(args)}`);
+      const reply = replies.nth(start);
+      await expect(reply).toBeVisible({ timeout: 30_000 });
+      calls.push({ tool, arguments: args, reply: await reply.textContent() });
+    };
+    const reason = capsFail ? 'fake init failure (SHELF_TEST_CAPS_FAIL)' : 'Child Agent requires authentication';
+    const picker = page.getByRole('dialog', { name: 'Select delegated Agent' });
+    await call(DELEGATION.TOOL.SELECT, {}, 'No worktree Agent candidates in this project');
+    await expect(picker).toHaveCount(0);
+    const branch = 'test-worker-recovery';
+    await call(AUTOPILOT.TOOL.CREATE, { branch, content: 'Held test assignment', ...(capsFail ? { provider: CODEX_PROVIDER } : {}) }, reason);
+    const [task] = (await page.evaluate(() => window.shelfApi.autopilot.current())).tasks;
+    const [{ delegationId, projectId, agentViewId }] = task.workers;
+    await call(AUTOPILOT.TOOL.LIST, {}, delegationId);
+    await call(DELEGATION.TOOL.SELECT, {}, DELEGATION.ERROR.OCCUPIED);
+    await expect(picker).toHaveCount(0);
+    await call(AUTOPILOT.TOOL.ATTACH, { projectId, agentViewId, content: 'Different task' }, DELEGATION.ERROR.OCCUPIED);
+    await expect(picker).toHaveCount(0);
+    await call(AUTOPILOT.TOOL.ATTACH, { taskId: task.id, projectId, agentViewId, content: 'Recovery must not dispatch this' }, reason);
+    await expect(picker).toHaveCount(0);
+    await call(DELEGATION.TOOL.STATUS, { delegationId }, delegationId);
+    expect(calls.at(-1)?.reply).toContain('First assignment was not sent before worker recovery');
+
+    const sidebar = page.getByRole('complementary', { name: 'Autopilot' });
+    const row = sidebar.locator('.autopilot-worker').filter({ hasText: branch });
+    await expect(sidebar.locator('.autopilot-worker-total')).toHaveText('1 worker');
+    await expect(row).toContainText('Unknown');
+    const details = row.getByRole('button', { name: /Details for/ });
+    await expect(details).toHaveAttribute('aria-expanded', 'false');
+    await expect(sidebar.getByRole('alert').filter({ hasText: reason })).toBeHidden();
+    await expect(row.getByRole('button', { name: /Stop delegation for/ })).toBeEnabled();
+    await expect(row.getByRole('button', { name: 'Intervene' })).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath('autopilot-collapsed.png') });
+
+    await details.click();
+    await expect(row.getByRole('alert').filter({ hasText: reason })).toBeVisible();
+    await expect(row.getByRole('button', { name: 'Send this report' })).toBeEnabled();
+    await expect(parent.locator('.agent-textarea:visible')).toBeEditable();
+    await page.screenshot({ path: info.outputPath('autopilot-expanded.png') });
+    await parent.screenshot({ path: info.outputPath('parent-mcp-conversation.png') });
+    fs.writeFileSync(info.outputPath('shelf-mcp-calls.json'), JSON.stringify(calls, null, 2));
+
+    const child = page.locator('.sidebar-item.worktree-child', { hasText: branch });
+    await child.click();
+    const worker = await selectedProjectPage(page);
+    if (capsFail) {
+      await expect(worker.locator('.agent-conn-reason:visible')).toContainText(reason);
+    } else {
+      await worker.locator('.agent-auth-pane:visible').getByRole('button', { name: 'Log in', exact: true }).click();
+      await expect.poll(async () => (await page.evaluate(() => window.shelfApi.delegation.current()))[0].spike.available).toBe(true);
+    }
+    await expect(worker.locator('.agent-msg-user:visible')).toHaveCount(0);
+  });
+}

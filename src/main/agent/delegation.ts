@@ -40,6 +40,7 @@ export interface DelegationDeps {
   catalog?(): DelegationView[];
   occupied?(ref: AgentViewRef): boolean;
   activeParent?(ref: AgentViewRef): boolean;
+  requireActiveTask?(caller: AgentViewRef, worker: AgentViewRef): void;
   recordWork?(ref: AgentViewRef, delegationId: string, workId: string): void;
   closing?(ref: AgentViewRef): boolean;
   connect?(ref: AgentViewRef): Promise<void>;
@@ -238,6 +239,15 @@ export function createDelegationService(deps: DelegationDeps) {
         pilot: { ended: false, workIds: new Set(workIds), reports: [] } });
       deps.changed();
     },
+    recover(main: DelegationView, spike: DelegationView, id: string, workIds?: string[]) {
+      const entry = entries.get(id);
+      if (entry?.intervening) throw new Error(D.ERROR.INTERVENING);
+      if (entry?.pilot?.firstTask) {
+        delete entry.pilot.firstTask;
+        entry.delivery = { state: D.DELIVERY.FAILED, error: 'First assignment was not sent before worker recovery.' };
+      }
+      this.restore(main, spike, id, workIds);
+    },
     claimInitializationRetry(view: AgentViewRef) {
       const entry = incoming(view);
       if (!entry?.pilot?.firstTask || entry.intervening || entry.pilot.initializationRetried
@@ -250,9 +260,9 @@ export function createDelegationService(deps: DelegationDeps) {
     initializationRetried(view: AgentViewRef) {
       return incoming(view)?.pilot?.initializationRetried === true;
     },
-    initFailure(view: AgentViewRef, error: string) {
+    initFailure(view: AgentViewRef, error: string, delegationId?: string) {
       const entry = incoming(view);
-      if (!entry?.pilot || entry.pilot.initError === error) return;
+      if (!entry?.pilot || (delegationId && entry.id !== delegationId) || entry.pilot.initError === error) return;
       entry.pilot.initError = error;
       queueReport(entry, `Worktree Agent initialization failed in ${entry.spike.projectName}: ${error}. `
         + 'The worktree is still available in Shelf. Ask the user to open the child Agent View to resolve sign-in or retry initialization.');
@@ -351,10 +361,12 @@ export function createDelegationService(deps: DelegationDeps) {
     },
     async send(caller: AgentViewRef, id: string, content: string) {
       const entry = get(id); requireRole(entry, caller, 'main');
+      if (entry.pilot && !entry.pilot.ended) deps.requireActiveTask?.(caller, entry.spike);
       if (entry.pilot && !entry.pilot.ended && !entry.intervening && (entry.pilot.firstTask || entry.pilot.activeWork)) throw new Error(D.ERROR.BUSY);
       if (entry.pilot && !entry.pilot.ended && !entry.intervening && deps.connect && !deps.views().some(v => sameAgentView(v, entry.spike) && v.available)) {
         await deps.connect(entry.spike);
         requireRole(entry, caller, 'main');
+        if (!entry.pilot.ended) deps.requireActiveTask?.(caller, entry.spike);
       }
       return send(entry, content);
     },

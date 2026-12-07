@@ -34,7 +34,7 @@ export interface AgentViewRef { projectId: string; agentViewId: string }
 export interface DelegationView extends AgentViewRef {
   tabId: string; displayName: string; projectName: string; cwd: string; provider: string;
   currentModel?: string; currentEffort?: string;
-  worktree: boolean; available: boolean; running?: boolean; initError?: string;
+  worktree: boolean; available: boolean; running?: boolean; initError?: string; connectionDead?: boolean;
 }
 export type DeliveryReceipt = {
   state: typeof DELEGATION.DELIVERY[keyof typeof DELEGATION.DELIVERY]; error?: string;

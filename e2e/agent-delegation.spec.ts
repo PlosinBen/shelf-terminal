@@ -377,6 +377,8 @@ test.describe('unified Autopilot takeover', () => {
     expect(ended.autopilot?.reports).toHaveLength(1);
   });
   test('release retains late reports; fresh selection reattaches; restart awaits manual resume', async () => {
+    await (await activeProject()).locator('.tab-bar .tab').last().click({ button: 'right' });
+    await (await activeProject()).getByRole('button', { name: 'Save to Default', exact: true }).click();
     const entry = await selectAndStart('slow:A');
     const row = panel().locator('.autopilot-worker');
     await row.getByRole('button', { name: 'Stop delegation for', exact: false }).click();
@@ -405,6 +407,19 @@ test.describe('unified Autopilot takeover', () => {
     const tasks = (await page.evaluate(() => window.shelfApi.autopilot.current())).tasks;
     expect(tasks).toHaveLength(1);
     expect(tasks[0]).toMatchObject({ active: false, workers: [expect.objectContaining({ projectId: entry.spike.projectId })] });
+    await connectToProject(page);
+    await main();
+    const parent = await activeProject();
+    await expect(parent.locator('.agent-textarea:visible')).toBeEditable();
+    const [{ delegationId, projectId, agentViewId }] = tasks[0].workers;
+    await sendAgentPrompt(parent, 'apptool:autopilot.attach:' + JSON.stringify({
+      taskId: tasks[0].id, projectId, agentViewId, content: 'Recovery must not dispatch this',
+    }));
+    await expect(parent.locator('.agent-msg-reply:visible').filter({ hasText: delegationId })).toContainText('"available":true');
+    await expect(picker()).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Resume task' })).toHaveCount(1);
+    await sendAgentPrompt(parent, 'apptool:' + DELEGATION.OP.SEND + ':' + JSON.stringify({ delegationId, content: 'Blocked before resume' }));
+    await expect(parent.locator('.agent-msg-reply:visible').filter({ hasText: 'manual resume' })).toBeVisible();
   });
   for (const close of ['peer View', 'Finish']) {
     test(`${close} releases the worker and preserves pending reports`, async () => {

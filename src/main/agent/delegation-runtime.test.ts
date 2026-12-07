@@ -68,3 +68,30 @@ describe('delegation target picker round-trip', () => {
     expect(service.consumeSelection(main, spike)).toBe(false);
   });
 });
+
+it('preflights targeted and untargeted selection before invoking the picker', async () => {
+  const main: DelegationView = { projectId: 'main', agentViewId: 'parent', tabId: 'parent-tab', displayName: 'parent',
+    projectName: 'main', cwd: '/', provider: 'claude', worktree: false, available: true };
+  const worker = { ...main, projectId: 'worker', agentViewId: 'worker', tabId: 'worker-tab', worktree: true, running: true };
+  const other = { ...worker, projectId: 'other', agentViewId: 'other', tabId: 'other-tab', running: false };
+  let allowed = [worker];
+  const service = createDelegationService({ views: () => [main, worker, other], changed: vi.fn(), mintId: () => 'delegation',
+    occupied: ref => ref.agentViewId === worker.agentViewId && !worker.running, deliver: async () => ({ state: D.DELIVERY.RECEIVED }) });
+  const picker = vi.fn((_request: DelegationPicker | { requestId: string }) => false);
+  configureDelegationRuntime({ service, caller: () => main, picker,
+    autopilot: { candidates: () => allowed } as unknown as AutopilotRuntime });
+  await expect(selectDelegationTarget({}, { ...worker, projectId: 'outside' })).rejects.toThrow('Worker is outside this project');
+  await expect(selectDelegationTarget({}, worker)).rejects.toThrow('Agent View is running');
+  await expect(selectDelegationTarget({})).rejects.toThrow('Agent View is running');
+  worker.running = false;
+  await expect(selectDelegationTarget({}, worker)).rejects.toThrow(D.ERROR.OCCUPIED);
+  allowed = [];
+  await expect(selectDelegationTarget({})).rejects.toThrow('No worktree Agent candidates');
+  expect(picker).not.toHaveBeenCalled();
+  allowed = [worker, other];
+  await expect(selectDelegationTarget({})).resolves.toEqual({ cancelled: true });
+  expect(picker.mock.calls[0][0]).toMatchObject({ candidates: [
+    { view: worker, unavailableReason: D.ERROR.OCCUPIED },
+    { view: other, unavailableReason: null },
+  ] });
+});

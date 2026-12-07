@@ -6,7 +6,7 @@ import type { WorktreePrefsDraft } from '@shared/worktree-agent-prefs';
 import path from 'node:path';
 import { app, ipcMain, type BrowserWindow } from 'electron';
 import { AUTOPILOT as A, AUTOPILOT_WORKER_ROLE, developmentGrants, WORKTREE_STARTUP_MESSAGE, type TaskControl, type TaskWorker, type AutopilotSnapshot } from '@shared/autopilot';
-import { sameAgentView, type DelegationView, type AgentViewRef, type WorktreeHandoff } from '@shared/agent-delegation';
+import { DELEGATION as D, sameAgentView, type DelegationView, type AgentViewRef, type WorktreeHandoff } from '@shared/agent-delegation';
 import { isWorktreeUnavailable, worktreeLabel } from '@shared/worktree';
 import { WORKTREE_MERGE, WorktreeMergeFailure } from '@shared/worktree-merge';
 import { buildWorktreeChildConfig, validateWorktreeAgent, type WorktreeStartupOptions } from '@shared/worktree-child-config';
@@ -28,6 +28,7 @@ interface Dependencies {
   service: DelegationService;
   window(): BrowserWindow | null;
   input(view: DelegationView, content: string): Promise<void>;
+  retryInitialization?(view: DelegationView): Promise<void>;
 }
 
 export function createAutopilot(deps: Dependencies) {
@@ -37,6 +38,7 @@ export function createAutopilot(deps: Dependencies) {
   const repo = getProjectsRepository;
   const closing = new Set<string>();
   const disconnected = new Set<string>();
+  const recovering = new Map<string, Promise<void>>();
   const pending = new Map<string, { settle(error?: string): void }>();
   const startups = new Map<string, { text: string; error?: string; claimed?: boolean }>();
   const startupKey = (v: AgentViewRef) => JSON.stringify([v.projectId, v.agentViewId]);
@@ -98,13 +100,17 @@ export function createAutopilot(deps: Dependencies) {
       try { contents.send(channel, { ...ref, requestId }); } catch (error) { settle(String(error)); }
     });
   }
-  async function connect(ref: AgentViewRef) {
+  async function connect(ref: AgentViewRef, retryFailed = false) {
     const project = repo().get(ref.projectId);
     if (!project?.agentViews[ref.agentViewId] || isWorktreeUnavailable(project)) throw new Error('Saved worktree Agent is unavailable');
     const existing = live(ref);
     if (existing?.available) return;
-    if (existing?.initError) throw new Error(existing.initError);
-    await desktop(A.IPC.OPEN, ref);
+    if (existing && retryFailed && deps.retryInitialization && (existing.initError || existing.connectionDead)) {
+      await deps.retryInitialization(existing);
+    } else {
+      if (existing?.initError) throw new Error(existing.initError);
+      await desktop(A.IPC.OPEN, ref);
+    }
     const readyWaitMs = 45_000;
     let until = Date.now() + readyWaitMs;
     let retrySeen = false;
@@ -202,9 +208,39 @@ export function createAutopilot(deps: Dependencies) {
         displayName: view.displayName, available: view.available, unavailableReason }));
   }
   function needsConsent(caller: AgentViewRef, taskId: string | undefined, ref: AgentViewRef) {
+    const task = tasks().worker(ref);
+    if (task && taskId === task.id && sameAgentView(task.parent, caller)) return false;
     return !taskId || !tasks().permissions(caller).attach || tasks().needsSelection(ref);
   }
+  async function recover(caller: DelegationView, ref: AgentViewRef, worker: TaskWorker, active: () => boolean) {
+    const id = worker.delegationId;
+    const project = repo().get(ref.projectId);
+    if (!project?.agentViews[ref.agentViewId] || project.parentProjectId !== caller.projectId || isWorktreeUnavailable(project)) {
+      throw new Error('Saved worktree Agent is unavailable');
+    }
+    if (closing.has(ref.projectId)) throw new Error('Worktree is closing');
+    let attempt = recovering.get(id);
+    if (!attempt) {
+      const view = viewFor(project, ref.agentViewId);
+      deps.service.recover(caller, view, id, worker.workIds);
+      attempt = connect(ref, true).catch(error => {
+        deps.service.initFailure(ref, error instanceof Error ? error.message : String(error), id);
+        throw error;
+      }).finally(() => recovering.delete(id));
+      recovering.set(id, attempt);
+    }
+    await attempt;
+    if (!active()) throw new Error('Parent channel closed');
+    if (tasks().worker(ref)?.workers.find(w => sameAgentView(w, ref))?.delegationId !== id) throw new Error('Worker assignment has changed');
+    return deps.service.status(caller, id)[0];
+  }
   async function attach(caller: DelegationView, taskId: string | undefined, ref: AgentViewRef, content: string, active: () => boolean) {
+    if (!active()) throw new Error('Parent channel closed');
+    const task = tasks().worker(ref);
+    if (task) {
+      if (taskId !== task.id || !sameAgentView(task.parent, caller)) throw new Error(D.ERROR.OCCUPIED);
+      return recover(caller, ref, task.workers.find(w => sameAgentView(w, ref))!, active);
+    }
     const selected = deps.service.consumeSelection(caller, ref);
     const check = () => {
       if (!active()) throw new Error('Parent channel closed');
@@ -394,6 +430,11 @@ export function createAutopilot(deps: Dependencies) {
   }
   return { register, ready, publish, closed, suspendParent, list, catalog, candidates, connect, needsConsent, attach, create, integrate, handoff,
     activeParent: (parent: AgentViewRef): boolean => store?.list().some(t => t.active && sameAgentView(t.parent, parent)) ?? false,
+    requireActiveTask(caller: AgentViewRef, worker: AgentViewRef) {
+      const task = tasks().worker(worker);
+      if (!task) throw new Error('Worker no longer assigned');
+      tasks().require(task.id, caller);
+    },
     authorizeWorker(caller: AgentViewRef, worker: AgentViewRef, id: string) {
       const task = tasks().worker(worker);
       if (!task) throw new Error('Worker no longer assigned');

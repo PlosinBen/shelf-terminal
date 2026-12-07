@@ -109,7 +109,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_list_worktree_agents",
   },
   {
-    "description": "Attach a saved worktree Agent as an Autopilot worker and dispatch once. Omit taskId to create a task. Without attach permission, or after release, Shelf asks the user to authorize this worker only. Cancellation dispatches nothing. Never retry uncertain delivery automatically.",
+    "description": "Attach a saved worktree Agent as an Autopilot worker and dispatch once. Omit taskId to create a task. For a worker already registered to your task, pass its saved taskId, projectId and agentViewId to recover the same delegation. Recovery returns current readiness or the connection error and never dispatches content. New attachment without permission or after release asks for consent. Never retry uncertain delivery automatically.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
@@ -786,7 +786,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_list_worktree_agents",
   },
   {
-    "description": "Attach a saved worktree Agent as an Autopilot worker and dispatch once. Omit taskId to create a task. Without attach permission, or after release, Shelf asks the user to authorize this worker only. Cancellation dispatches nothing. Never retry uncertain delivery automatically.",
+    "description": "Attach a saved worktree Agent as an Autopilot worker and dispatch once. Omit taskId to create a task. For a worker already registered to your task, pass its saved taskId, projectId and agentViewId to recover the same delegation. Recovery returns current readiness or the connection error and never dispatches content. New attachment without permission or after release asks for consent. Never retry uncertain delivery automatically.",
     "execution": {
       "taskSupport": "forbidden",
     },

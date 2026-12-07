@@ -24,6 +24,17 @@ export async function selectDelegationTarget(ctx: AppToolContext, target?: Agent
   const allowed = r.autopilot.candidates(caller, taskId);
   r.service.clearSelection(caller);
   const candidates = r.service.candidates(caller).filter(c => allowed.some(a => sameAgentView(a, c.view)) && (!target || sameAgentView(target, c.view)));
+  if (target) {
+    const candidate = candidates[0];
+    if (!candidate) throw new Error('Worker is outside this project');
+    if (candidate.unavailableReason) throw new Error(candidate.unavailableReason);
+  } else {
+    if (!candidates.length) throw new Error('No worktree Agent candidates in this project');
+    if (candidates.every(candidate => candidate.unavailableReason)) {
+      const reasons = [...new Set(candidates.map(candidate => candidate.unavailableReason))];
+      throw new Error('No available worktree Agents: ' + reasons.join(', '));
+    }
+  }
   const requestId = crypto.randomUUID();
   return new Promise<Selection>(resolve => {
     const timer = setTimeout(() => resolveDelegationTarget(requestId, null), 5 * 60_000); timer.unref?.();

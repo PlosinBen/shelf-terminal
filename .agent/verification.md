@@ -379,6 +379,8 @@ Debug tag `copilot-completion` 依序觀察原始 ACP tool identity、gate obser
 
 `src/main/agent/autopilot-tasks.test.ts` 涵蓋授權寫入、重新接管與重啟後的狀態。`src/main/agent/autopilot.test.ts` 涵蓋目前無法使用的 checkout 在候選清單中的呈現、新 checkout 的 note 搬移失敗，以及獨立啟動時多份 note 的內容與送達不明後的防重送。
 
+`e2e/agent-delegation.spec.ts` 驗證重啟後以保存的 ID 接管既有 worker，並在手動接續前拒絕派工。`e2e/antigravity-provider.spec.ts` 從隔離 Electron 的 Antigravity ACP fixture 呼叫 Shelf HTTP MCP，覆蓋空清單、已占用候選與原 task 的失敗接管。兩個案例分別使用未登入與受控 capabilities 失敗，保存 MCP 呼叫及回應、收合與展開的 Autopilot 面板，以及父層對話截圖。
+
 空 task 退休由 task store unit 覆蓋 v1/v2 重啟、權限與 release 紀錄保留、多 worker、重複通知及保存失敗；runtime unit 覆蓋 close 回呼重入與部分失敗。`e2e/worktree-manual-create.spec.ts` 使用隔離 Git repo 與 fake provider，驗證完整 close 最後 worker 後持久化與重啟不再提示接續，以及歷史空 task 清除後有效 task 仍可手動 resume。這些測試不會修改真人應用的持久化資料。
 
 `project-edit-layout.spec.ts` 的 shared Settings、`project-window.spec.ts` 的視窗上限設定、`worktree-manual-create.spec.ts` 的 independent startup settings、`agent-tab-provider-icons.spec.ts` 的主題切換，以及 `agent-flows.spec.ts` 的命令輸出和訊息間距 Settings 案例將 `queryLocalFonts` 固定為空清單。macOS CoreText 枚舉可能在關閉 Settings 後繼續執行並延遲 Electron teardown。這些案例透過 fixture 隔離主機依賴，原生字型枚舉另行驗證。

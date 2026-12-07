@@ -165,7 +165,8 @@ function delegationViews(): DelegationView[] {
     return [{ projectId: project.id, agentViewId: session.sessionId, tabId: session.tabId,
       displayName: session.displayName, projectName: project.parentProjectId ? worktreeLabel(project) : project.name, cwd: project.cwd, provider: session.provider,
       worktree: !!project.parentProjectId && !isWorktreeUnavailable(project),
-      initError: session.initError, currentModel: session.capabilities?.currentModel, currentEffort: session.capabilities?.currentEffort,
+      initError: session.initError, connectionDead: session.connectionDead,
+      currentModel: session.capabilities?.currentModel, currentEffort: session.capabilities?.currentEffort,
       running: delegationRunning(session), available: session.ready && !session.connectionDead && !session.disconnecting && !isWorktreeUnavailable(project) }];
   });
 }
@@ -216,6 +217,7 @@ function publishWorkerExecution(session: SessionInstance | undefined) {
 }
 const delegations = createDelegationService({
   activeParent: ref => autopilot.activeParent(ref),
+  requireActiveTask: (caller, worker) => autopilot.requireActiveTask(caller, worker),
   closing: ref => autopilot.closing(ref), recordWork: (ref, id, work) => autopilot.recordWork(ref, id, work),
   catalog: () => autopilot.catalog(), connect: ref => autopilot.connect(ref), occupied: ref => autopilot.occupied(ref),
   views: delegationViews, mintId: () => crypto.randomUUID(), changed: publishDelegations,
@@ -239,6 +241,13 @@ const delegations = createDelegationService({
 
 const autopilot: AutopilotRuntime = createAutopilot({
   views: delegationViews, service: delegations, window: () => getWindow?.() ?? null,
+  retryInitialization: async view => {
+    const session = sessions.get(view.tabId);
+    if (!session || session.sessionId !== view.agentViewId || session.disconnecting) throw new Error('Worker Agent View changed');
+    await startSession(session.tabId, session.cwd, session.connection, session.provider, {
+      sessionId: session.sessionId, projectId: session.projectId, retry: true,
+    });
+  },
   input: async (view, content) => {
     const built = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content });
     if (!built.ok) throw new Error(built.error);
