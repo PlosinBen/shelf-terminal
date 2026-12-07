@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useCompletionMenuScroll } from './use-completion-menu-scroll';
 
 interface Props {
   files: string[];
@@ -7,28 +7,32 @@ interface Props {
 }
 
 export function FileMentionMenu({ files, selection, onSelect }: Props) {
-  const selected = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    void selected.current?.scrollIntoView({ block: 'nearest' });
-  }, [files, selection]);
+  const menu = useCompletionMenuScroll(selection, files);
 
   return (
-    <div className="agent-slash-menu" role="listbox" aria-label="Project files">
-      {files.map((file, index) => (
-        <button
-          key={file}
-          ref={index === selection ? selected : undefined}
-          type="button"
-          role="option"
-          tabIndex={-1}
-          aria-selected={index === selection}
-          className={`agent-slash-item${index === selection ? ' agent-slash-item-selected' : ''}`}
-          onMouseDown={event => event.preventDefault()}
-          onClick={() => onSelect(file)}
-        >
-          {file}
-        </button>
-      ))}
+    <div ref={menu} className="agent-slash-menu" role="listbox" aria-label="Project files">
+      {files.map((file, index) => {
+        const separator = file.lastIndexOf('/');
+        const name = file.slice(separator + 1);
+        const directory = separator < 0 ? '.' : file.slice(0, separator);
+        return (
+          <button
+            key={file}
+            type="button"
+            role="option"
+            tabIndex={-1}
+            aria-label={file}
+            aria-selected={index === selection}
+            title={file}
+            className={`agent-slash-item${index === selection ? ' agent-slash-item-selected' : ''}`}
+            onMouseDown={event => event.preventDefault()}
+            onClick={() => onSelect(file)}
+          >
+            <span className="agent-slash-name">{name}</span>
+            <span className="agent-slash-desc">{directory}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

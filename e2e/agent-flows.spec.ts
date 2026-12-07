@@ -3790,6 +3790,103 @@ test.describe('agent flows via fake provider', () => {
   });
 });
 
+for (const kind of ['slash', 'mention'] as const) {
+  test(`Agent ${kind} completion floats over history without moving it`, async ({ shelfApp: { app, page: shell, userDataDir } }, testInfo) => {
+    const page = await setupAttachmentProject(shell, userDataDir);
+    if (kind === 'mention') {
+      const workspace = path.join(userDataDir, 'attachment-workspace');
+      for (let i = 0; i < 16; i++) {
+        const area = path.join(workspace, `area-${String(i).padStart(2, '0')}`);
+        const directory = i === 0 ? area : path.join(area, 'long-nested-directory-for-the-completion-fixture');
+        fs.mkdirSync(directory, { recursive: true });
+        fs.writeFileSync(path.join(directory, 'completion.txt'), '');
+      }
+    }
+    await openAgentTab(page);
+    const pane = page.locator('.agent-view:visible');
+    const input = pane.locator('.agent-textarea');
+    const history = pane.locator('.agent-messages');
+    const menu = pane.locator('.agent-slash-menu');
+    const items = menu.locator('.agent-slash-item');
+    const trigger = kind === 'mention' ? '@' : '/';
+    const filter = kind === 'mention' ? '@area-00/' : '/review';
+    const measure = () => pane.evaluate(element => {
+      const box = (selector: string) => element.querySelector(selector)!.getBoundingClientRect().toJSON();
+      return {
+        area: box('.agent-input-area'),
+        row: box('.agent-input-row'),
+        history: box('.agent-messages'),
+        status: box('.agent-status-bar'),
+        scrollTop: element.querySelector('.agent-messages')!.scrollTop,
+      };
+    });
+
+    const reply = Array.from({ length: 45 }, (_, i) => `History line ${i + 1}`).join('\n\n');
+    await sendAgentPrompt(page, `text:${reply}`);
+    await expect(history.locator('.agent-msg-reply')).toContainText('History line 45');
+    const window = await app.browserWindow(shell);
+    for (const [width, height] of [[1000, 700], [480, 255]]) {
+      const size = await window.evaluate((win, [w, h]) => {
+        win.setContentSize(w, h);
+        return win.getContentSize();
+      }, [width, height]);
+      await expect.poll(() => shell.evaluate(() => [innerWidth, innerHeight])).toEqual(size);
+      await input.fill('draft');
+      await history.evaluate(element => { element.scrollTop = 55; });
+      const before = await measure();
+      expect(before.scrollTop).toBe(55);
+      await input.fill(trigger);
+      await expect(menu).toBeVisible();
+      expect(await measure()).toEqual(before);
+
+      const listBox = (await menu.boundingBox())!;
+      expect(listBox.x).toBeCloseTo(before.row.left);
+      expect(listBox.y).toBeGreaterThanOrEqual(before.history.top);
+      expect(listBox.y + listBox.height).toBeLessThanOrEqual(before.history.bottom);
+      expect(listBox.x + listBox.width).toBeLessThanOrEqual(before.row.right);
+      const rowHeight = (await items.first().boundingBox())!.height;
+      expect(listBox.height).toBeLessThanOrEqual(rowHeight * 5 + 10);
+      if (height === 255) expect(listBox.height).toBeLessThan(rowHeight * 5);
+      expect(await menu.evaluate(el => el.scrollWidth)).toBe(await menu.evaluate(el => el.clientWidth));
+      if (kind === 'mention') {
+        expect(await items.nth(1).locator('.agent-slash-name').evaluate(el => el.scrollWidth)).toBe(
+          await items.nth(1).locator('.agent-slash-name').evaluate(el => el.clientWidth),
+        );
+      }
+      await expect(items.first()).toBeInViewport({ ratio: 1 });
+      await pane.screenshot({ path: testInfo.outputPath(`${kind}-${width}.png`) });
+
+      const count = await items.count();
+      expect(count).toBeGreaterThan(10);
+      for (let i = 1; i < count; i++) await input.press('ArrowDown');
+      await expect(items.last()).toHaveClass(/agent-slash-item-selected/);
+      await expect(items.last()).toBeInViewport({ ratio: 1 });
+      expect(await menu.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+      expect(await measure()).toEqual(before);
+
+      await input.fill(filter);
+      await expect(items).toHaveCount(kind === 'mention' ? 1 : 2);
+      await expect(items.first()).toBeInViewport({ ratio: 1 });
+      expect(await measure()).toEqual(before);
+      await input.press('Escape');
+      await expect(menu).toBeHidden();
+      await expect(input).toHaveValue(filter);
+      await expect(input).toBeFocused();
+      expect(await measure()).toEqual(before);
+
+      await input.fill(trigger);
+      await expect(items).toHaveCount(count);
+      await items.first().click();
+      await expect(menu).toBeHidden();
+      await expect(input).toBeFocused();
+      await expect(input).toHaveValue(kind === 'mention'
+        ? '@area-00/completion.txt '
+        : /^\/\S+ $/);
+      expect(await measure()).toEqual(before);
+    }
+  });
+}
+
 test('exact native slash completion waits for a fresh Enter to send', async ({ shelfApp: { app, page: shell } }) => {
   const page = await setupProject(shell);
   await openAgentTab(page);

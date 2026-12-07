@@ -71,7 +71,10 @@ test.describe('worktree reconciliation', () => {
     await composer.fill('@obsolete');
     await expect.poll(() => app.evaluate(() => typeof Reflect.get(globalThis, 'releaseMentionSearch'))).toBe('function');
     await composer.fill('@中文');
-    await expect(options).toHaveText(['docs/中文 file.txt', 'other/中文 file.txt']);
+    await expect(options.nth(0)).toHaveAccessibleName('docs/中文 file.txt');
+    await expect(options.nth(1)).toHaveAccessibleName('other/中文 file.txt');
+    await expect(options.locator('.agent-slash-name')).toHaveText(['中文 file.txt', '中文 file.txt']);
+    await expect(options.locator('.agent-slash-desc')).toHaveText(['docs', 'other']);
     await app.evaluate(() => Reflect.get(globalThis, 'releaseMentionSearch')());
     await runtime.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await runtime.keyboard.press('ArrowDown');
@@ -84,7 +87,8 @@ test.describe('worktree reconciliation', () => {
     const status = runtime.locator('.agent-status-label:visible');
     await expect(status).toHaveText('running');
     await composer.fill('@docs/中文');
-    await expect(options).toHaveText(['docs/中文 file.txt']);
+    await expect(options).toHaveCount(1);
+    await expect(options).toHaveAccessibleName('docs/中文 file.txt');
     await composer.press('Escape');
     await expect(menu).toBeHidden();
     await expect(runtime.getByText('Press Esc again to stop')).toBeHidden();
@@ -96,14 +100,14 @@ test.describe('worktree reconciliation', () => {
     const draft = 'read-mention @docs/中文-old after';
     await composer.fill(draft);
     for (const _ of '-old after') await runtime.keyboard.press('ArrowLeft');
-    await expect(options).toHaveText(['docs/中文 file.txt']);
+    await expect(options).toHaveAccessibleName('docs/中文 file.txt');
     await composer.evaluate(element => {
       element.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
       element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true }));
     });
     await expect(composer).toHaveValue(draft);
     await composer.evaluate(element => element.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })));
-    await expect(options).toHaveText(['docs/中文 file.txt']);
+    await expect(options).toHaveAccessibleName('docs/中文 file.txt');
     await composer.press('Enter');
     await expect(composer).toHaveValue('read-mention @"docs/中文 file.txt" after');
     await expect(runtime.locator('.agent-messages:visible')).not.toContainText('selected child file contents');
@@ -125,7 +129,7 @@ test.describe('worktree reconciliation', () => {
     const sends = () => app.evaluate(() => Reflect.get(globalThis, 'composerSends'));
     await composer.fill(completed);
     for (const _ of ' after') await runtime.keyboard.press('ArrowLeft');
-    await expect(options).toHaveText(['docs/中文 file.txt']);
+    await expect(options).toHaveAccessibleName('docs/中文 file.txt');
     await runtime.keyboard.down('Enter');
     await expect(menu).toBeHidden();
     await expect(composer).toBeFocused();

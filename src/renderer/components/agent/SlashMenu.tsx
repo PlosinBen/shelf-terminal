@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
 import { isSlashCommandEnabled, slashCommandKey, type SlashCommand } from './slash-commands';
+import { useCompletionMenuScroll } from './use-completion-menu-scroll';
 
 interface Props {
   commands: SlashCommand[];
@@ -14,19 +14,15 @@ interface Props {
  *  keyboard-selected row scrolled into view (long lists — e.g. ACP's 32
  *  commands — overflow the fold). */
 export function SlashMenu({ commands, selection, onSelect, onHover }: Props) {
-  const selectedRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    selectedRef.current?.scrollIntoView({ block: 'nearest' });
-  }, [selection]);
+  const menu = useCompletionMenuScroll(selection, commands);
   return (
-    <div className="agent-slash-menu">
+    <div ref={menu} className="agent-slash-menu">
       {commands.map((cmd, i) => (
         <div
           key={slashCommandKey(cmd)}
-          ref={i === selection ? selectedRef : undefined}
           className={`agent-slash-item${i === selection ? ' agent-slash-item-selected' : ''}`}
           aria-disabled={cmd.shelf ? !isSlashCommandEnabled(cmd) : undefined}
-          title={cmd.shelf?.reason}
+          title={cmd.shelf?.reason ?? cmd.description}
           onMouseDown={(e) => { e.preventDefault(); onSelect(cmd); }}
           onMouseEnter={() => onHover(cmd)}
         >

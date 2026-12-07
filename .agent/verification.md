@@ -46,6 +46,7 @@ Worktree reconciliation 的 Agent shell commands 案例核對 child cwd、stdout
 - 停止手勢案例涵蓋 split Terminal、隱藏 Agent、按住 Esc 的重複事件，以及在訊息區雙按 Esc 後保留草稿。另有案例核對 slash 選單、右鍵選單、對話框和連結預覽使用的 Esc 不會啟動或完成停止手勢。
 - Esc 浮動提示案例在一般與窄視窗核對單行及多行草稿。測試比對提示出現、逾時及取消前後的輸入列、訊息區和狀態列位置，並透過瀏覽器命中測試確認提示下方的訊息區仍可接收滑鼠事件。
 - Slash 案例核對 `/review` 與 `/review-pr` 共存、完整匹配預選、方向鍵覆寫、Tab 後輸入參數、合成 IME 與 Shift+Enter。Slash 與 Worktree reconciliation 的 mention 案例透過送出 IPC 核對完整匹配確認與連按事件的送出次數，並驗證放開後重新按 Enter 才送出一次。Mention 案例也核對游標處的完整匹配在草稿文字相同時保持關閉。
+- 兩種補全浮層案例使用一般及窄矮視窗。歷史捲離底端後，測試開啟、方向鍵選到清單下方、篩選、Esc 與點選，核對等高草稿條件下的歷史捲動位置，以及輸入區、歷史區與狀態列幾何。測試也核對清單高度及歷史區邊界，並將 Electron 截圖存於 Playwright test output。
 
 上述 IME 斷言使用合成事件。真實中文候選視窗中的 composer Enter，以及相鄰兩個 Agent pane 的權限隔離，仍是重新評估 capture 遷移時需實測的情境。見 [IMP-7](improvements.md#imp-7--鍵盤事件的-capture-認領)。
 

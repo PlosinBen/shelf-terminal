@@ -12,6 +12,7 @@
 .agent-view {
   position: absolute;
   inset: 0;
+  anchor-scope: --agent-history;
   display: flex;
   flex-direction: column;
   background: var(--bg);
@@ -354,6 +355,7 @@
 /* ── Agent Messages ── */
 
 .agent-messages {
+  anchor-name: --agent-history;
   flex: 1;
   min-height: min(100px, 30%);
   overflow-y: auto;
@@ -1625,7 +1627,6 @@ button.agent-perm-option {
 /* ── Agent Input Area ── */
 
 .agent-input-area {
-  position: relative;
   display: flex;
   flex-direction: column;
   gap: 0;
@@ -1801,42 +1802,58 @@ button.agent-perm-option {
   font: 600 var(--text-sm)/1.3 system-ui, sans-serif;
 }
 
-/* ── Agent Slash Command Menu ── */
+/* ── Agent Completion Menus ── */
 
 .agent-slash-menu {
-  border-top: 1px solid var(--border);
+  --completion-row-height: 28px;
+  position: absolute;
+  z-index: var(--z-pane-hint);
+  bottom: calc(anchor(--agent-history bottom) + 4px);
+  left: 12px;
+  width: min(440px, calc(100% - 24px));
+  max-height: min(calc(5 * var(--completion-row-height) + 2px), max(0px, calc(anchor-size(--agent-history height) - 8px)));
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
   background: var(--bg-secondary);
-  max-height: 200px;
-  overflow-y: auto;
-  margin-bottom: 4px;
+  box-shadow: var(--elevation-popup);
 }
 
 .agent-slash-item {
   display: flex;
   gap: 8px;
-  align-items: baseline;
+  align-items: center;
   width: 100%;
-  padding: 6px 12px;
+  height: var(--completion-row-height);
+  padding: 0 8px;
   background: none;
   border: none;
   color: var(--text);
-  font-size: var(--text-base);
+  font: inherit;
+  font-size: var(--text-sm);
   cursor: pointer;
   text-align: left;
 }
 
 .agent-slash-item:hover,
 .agent-slash-item-selected {
-  background: var(--bg);
+  background: var(--surface-hover);
 }
 
 .agent-slash-name {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 65%;
   color: var(--accent);
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .agent-slash-desc {
+  min-width: 0;
   color: var(--text-muted);
   font-size: var(--text-sm);
   overflow: hidden;
