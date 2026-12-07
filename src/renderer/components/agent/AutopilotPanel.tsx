@@ -17,19 +17,20 @@ function WorkerRow({ entry, busy, reportsOnly = false }: { entry: DelegationSnap
   const { spike, autopilot, delivery } = entry;
   if (!autopilot) return null;
   const name = spike.projectName;
-  const { reports, ended, waiting, noticeError } = autopilot;
+  const { reports, ended, waiting, initError, noticeError } = autopilot;
   const model = spike.available ? spike.currentModel : undefined;
   const provider = isAgentProvider(spike.provider) ? providerLabel(spike.provider) : spike.provider;
   const agent = provider && provider !== spike.displayName ? spike.displayName + ' · ' + provider : spike.displayName;
   const progress = entry.progress.trim();
   const deliveryIssue = !reportsOnly && (delivery?.state === D.DELIVERY.UNKNOWN || delivery?.state === D.DELIVERY.FAILED);
-  const hasDetails = !!(progress || reports.length || deliveryIssue || noticeError);
+  const hasDetails = !!(progress || reports.length || deliveryIssue || initError || noticeError);
   if (!hasDetails && expanded) setExpanded(false);
   const act = (action: typeof D.ACTION[keyof typeof D.ACTION], reportId?: string) =>
     emitAgent(D.EVENT.ACTION, { id: entry.id, action, reportId });
   const execution = spike.running ? 'Running' : 'Idle';
-  const status = ended ? 'Delegation ended' : entry.intervening ? 'User intervention' : waiting ? 'Waiting' : !spike.available ? 'Unknown' : execution;
+  const status = workerStatus(entry, autopilot, execution);
   const canControl = !reportsOnly && !ended;
+  const canIntervene = canControl && (spike.available || (!initError && !spike.connectionDead && (waiting || entry.intervening)));
   const title = <strong className="autopilot-worker-title">{name}</strong>;
   const count = reports.length > 0 ? reports.length + (reports.length === 1 ? ' report' : ' reports') : '';
   return <section className="autopilot-worker" data-delegation-id={entry.id}>
@@ -43,9 +44,9 @@ function WorkerRow({ entry, busy, reportsOnly = false }: { entry: DelegationSnap
       </button> : <div className="autopilot-worker-line">{title}</div>}
       <div className="autopilot-worker-meta">
         <span className="autopilot-worker-agent">{agent}{model && ' (' + model + ')'}</span>
-        {canControl && status !== 'Unknown' && <button type="button" className="autopilot-intervention" disabled={waiting || busy}
+        {canIntervene && <button type="button" className="autopilot-intervention" disabled={waiting || busy}
           onClick={() => act(entry.intervening ? D.ACTION.RESUME : D.ACTION.INTERVENE)}>{entry.intervening ? 'End intervention' : 'Intervene'}</button>}
-        {!reportsOnly && <span className="autopilot-worker-status">{status === execution && <span aria-hidden="true" className={'agent-status-dot ' + (spike.running ? 'running' : 'idle')}>●</span>} {status}</span>}
+        {!reportsOnly && <span className={'autopilot-worker-status' + (initError ? ' autopilot-worker-error' : '')}>{status === execution && <span aria-hidden="true" className={'agent-status-dot ' + (spike.running ? 'running' : 'idle')}>●</span>} {status}</span>}
       </div>
       {canControl && <button className="autopilot-row-action autopilot-worker-stop" aria-label={'Stop delegation for ' + name} title={'Stop delegation for ' + name}
         aria-haspopup="dialog" disabled={busy} onClick={() => dialog.current?.showModal()}>×</button>}
@@ -54,6 +55,7 @@ function WorkerRow({ entry, busy, reportsOnly = false }: { entry: DelegationSnap
       {progress && <div className="delegation-progress">{progress}</div>}
       {!reportsOnly && delivery?.state === D.DELIVERY.UNKNOWN && <div>Work delivery unconfirmed</div>}
       {!reportsOnly && delivery?.state === D.DELIVERY.FAILED && <div role="alert">Work delivery failed{delivery.error && ': ' + delivery.error}</div>}
+      {initError && <div role="alert" className="autopilot-worker-error">{initError}</div>}
       {noticeError && <div role="alert">{noticeError}</div>}
       {reports.map(r => <div className="autopilot-report" key={r.reportId}>
         <span>{r.summary}</span><button className="delegation-button" disabled={busy} onClick={() => act(D.ACTION.SEND_REPORT, r.reportId)}>Send this report</button>
@@ -67,6 +69,15 @@ function WorkerRow({ entry, busy, reportsOnly = false }: { entry: DelegationSnap
       </form>
     </dialog>}
   </section>;
+}
+
+function workerStatus(entry: DelegationSnapshot, pilot: NonNullable<DelegationSnapshot['autopilot']>, execution: 'Running' | 'Idle') {
+  if (pilot.ended) return 'Delegation ended';
+  if (pilot.initError) return 'Error';
+  if (entry.spike.connectionDead) return 'Disconnected';
+  if (entry.intervening) return 'User intervention';
+  if (entry.spike.available) return execution;
+  return pilot.waiting ? 'Waiting' : 'Unknown';
 }
 
 export function AutopilotPanel({ owner, projectName }: { owner: AutopilotParent; projectName: string }) {

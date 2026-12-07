@@ -102,14 +102,21 @@ export function createDelegationService(deps: DelegationDeps) {
   };
   function currentView(saved: DelegationView): DelegationView {
     const view = deps.views().find(v => sameAgentView(v, saved));
-    return view ? { ...view } : { ...saved, available: false, running: false };
+    return view ? { ...view } : { ...saved, available: false, running: false, initError: undefined, connectionDead: true };
   }
-  const snapshot = (e: Entry): DelegationSnapshot => ({
-    id: e.id, main: currentView(e.main), spike: currentView(e.spike), intervening: e.intervening,
-    ...(e.pilot ? { autopilot: { waiting: !!e.pilot.firstTask, ended: e.pilot.ended, paused: paused.has(key(e.main)),
-      reports: e.pilot.reports.map(summary), noticeError: e.pilot.initError ?? e.pilot.noticeError } } : {}),
-    progress: e.progress, resultState: e.result?.state ?? null, delivery: e.delivery ? { ...e.delivery } : null,
-  });
+  function snapshot(e: Entry): DelegationSnapshot {
+    const spike = currentView(e.spike);
+    const pilot = e.pilot;
+    return {
+      id: e.id, main: currentView(e.main), spike, intervening: e.intervening,
+      ...(pilot ? { autopilot: {
+        waiting: !!pilot.firstTask, ended: pilot.ended, paused: paused.has(key(e.main)),
+        reports: pilot.reports.map(summary), noticeError: pilot.noticeError,
+        initError: pilot.ended || spike.available ? undefined : pilot.initError ?? spike.initError,
+      } } : {}),
+      progress: e.progress, resultState: e.result?.state ?? null, delivery: e.delivery ? { ...e.delivery } : null,
+    };
+  }
   const text = (value: string) => {
     if (typeof value !== 'string' || !value.trim()) throw new Error('Non-empty text is required');
     return value;
@@ -270,12 +277,12 @@ export function createDelegationService(deps: DelegationDeps) {
     async ready(view: DelegationView) {
       const entry = incoming(view);
       const firstTask = entry?.pilot?.firstTask;
-      if (entry?.pilot?.dispatching) return entry.pilot.dispatching;
       if (!view.available || !entry?.pilot) return;
       if (entry.pilot.initError) {
         delete entry.pilot.initError;
         deps.changed();
       }
+      if (entry.pilot.dispatching) return entry.pilot.dispatching;
       if (!firstTask) return;
       if (view.running) {
         entry.pilot.noticeError = 'Child is running. Resume dispatch after it becomes idle.';

@@ -47,7 +47,7 @@ export interface ReportSummary {
   reportId: string; delegationId: string; child: AgentViewRef; workId?: string; summary: string;
 }
 export interface DelegationSnapshot {
-  autopilot?: { waiting: boolean; paused: boolean; ended: boolean; reports: ReportSummary[]; noticeError?: string };
+  autopilot?: { waiting: boolean; paused: boolean; ended: boolean; reports: ReportSummary[]; initError?: string; noticeError?: string };
   id: string; main: DelegationView; spike: DelegationView; intervening: boolean;
   progress: string; resultState: typeof DELEGATION.RESULT[keyof typeof DELEGATION.RESULT] | null;
   delivery: DeliveryReceipt | null;

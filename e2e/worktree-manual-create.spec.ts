@@ -220,6 +220,10 @@ test.describe('user-initiated worktree create', () => {
         ...(title.includes('worktree auth') ? { [FAKE_TEST_ENV.WORKTREE_AUTH]: COPILOT_PROVIDER, [FAKE_TEST_ENV.LOGIN_SUCCESS]: '1' } : {}),
         ...(title.includes('unavailable preferences clear') ? { [FAKE_TEST_ENV.WORKTREE_AUTH]: COPILOT_PROVIDER } : {}),
         ...(title.includes('retired worker preference') ? { [FAKE_TEST_ENV.RETIRED_MODEL_CWD]: '-feature-retired' } : {}),
+        ...(title.includes('delegated initialization retry') ? {
+          [FAKE_TEST_ENV.RETIRED_MODEL_CWD]: '-feature-recover-worker',
+          [FAKE_TEST_ENV.CAPS_DELAY]: '800',
+        } : {}),
         ...(title.includes('worker capabilities timeout') ? {
           [FAKE_TEST_ENV.WORKER_CAPS_ATTEMPTS]: path.join(userDataDir, 'worker-caps-attempts'),
           [FAKE_TEST_ENV.WORKER_CAPS_TIMEOUT]: title.includes('twice') ? '2' : '1',
@@ -1661,25 +1665,49 @@ test.describe('user-initiated worktree create', () => {
     });
   }
 
-  test('delegated initialization retry keeps the worker, deduplicates its report and resumes its first task', async () => {
+  test('delegated initialization retry updates the worker error and keeps reports after recovery', async ({}, info) => {
     await openAgentFromProject(page);
     await sendAgentPrompt(await activeProject(), `worktree_create:feature/recover-worker demo.md ${CLAUDE_PROVIDER}`);
     const dialog = page.locator(NEW_WORKTREE_DIALOG);
     await expect(dialog.getByRole('checkbox', { name: /Autopilot/ })).toBeChecked();
     await dialog.getByLabel('Model', { exact: true }).selectOption({ label: FAKE_WORKTREE_MODEL.REJECTED });
+    await dialog.getByLabel('Effort', { exact: true }).selectOption({ label: 'max' });
     await dialog.getByRole('button', { name: 'Create', exact: true }).click();
     await expect(dialog).toBeHidden({ timeout: 30_000 });
     const relation = () => page.evaluate(async () => (await window.shelfApi.delegation.current())[0]);
     await expect.poll(async () => (await relation())?.autopilot?.reports.length).toBe(1);
     const id = (await relation()).id;
+    const worker = page.locator('.autopilot-worker', { hasText: 'feature/recover-worker' });
+    const status = worker.locator('.autopilot-worker-status');
+    const details = worker.getByRole('button', { name: /Details for/ });
+    const error = worker.getByRole('alert');
+    await expect(status).toHaveText('Error');
+    await expect(details).toHaveAttribute('aria-expanded', 'false');
+    await expect(error).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath('worker-error-collapsed.png') });
+    await details.click();
+    await expect(error).toHaveText('Child rejected the selected worktree model');
+    await page.screenshot({ path: info.outputPath('worker-error-expanded.png') });
     await page.locator('.sidebar-item.worktree-child', { hasText: 'recover-worker' }).click();
     const overlay = (await activeProject()).locator('.agent-conn-overlay');
     await overlay.getByRole('button', { name: 'Retry', exact: true }).click();
     await expect(overlay).toContainText('Child rejected the selected worktree model');
     expect(await relation()).toMatchObject({ id, autopilot: { waiting: true, ended: false, reports: [expect.any(Object)] } });
     await overlay.getByRole('button', { name: 'Retry with default model', exact: true }).click();
+    await expect(overlay.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
+    await expect(status).toHaveText('Error');
+    await expect(error).toHaveText('Child rejected the selected worktree model');
+    await expect(error).toHaveText('Default child model rejected max effort');
+    await expect(status).toHaveText('Error');
+    await expect(details).toContainText('2 reports');
+    await page.screenshot({ path: info.outputPath('worker-retry-error.png') });
+    await overlay.getByRole('button', { name: 'Retry with default effort', exact: true }).click();
     await expect((await activeProject()).locator('.agent-msg-reply:visible').filter({ hasText: '.agent/features/demo.md' })).toHaveCount(1);
     expect(await relation()).toMatchObject({ id, autopilot: { waiting: false, ended: false } });
+    await expect(status).toHaveText(/Running|Idle/);
+    await expect(error).toHaveCount(0);
+    await expect(details).toContainText('2 reports');
+    await page.screenshot({ path: info.outputPath('worker-recovered.png') });
   });
 
   test('independent worktree auth shows the child sign-in prompt and sends startup once after login', async () => {
@@ -1722,7 +1750,7 @@ test.describe('user-initiated worktree create', () => {
     const project = page.locator('.sidebar-item.worktree-child', { hasText: 'feature/disconnected-worker' });
     await project.click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'Disconnect' }).click();
-    await expect(worker.locator('.autopilot-worker-status')).toHaveText('Unknown');
+    await expect(worker.locator('.autopilot-worker-status')).toHaveText('Disconnected');
     await expect(worker.getByRole('button', intervention)).toHaveCount(0);
     await expect(worker.getByRole('button', { name: 'Stop delegation for feature/disconnected-worker' })).toBeEnabled();
     await expect(other.getByRole('button', intervention)).toBeEnabled();

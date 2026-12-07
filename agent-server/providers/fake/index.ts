@@ -1129,7 +1129,7 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
       const models = Object.values(FAKE_WORKTREE_MODEL).filter(value => !(retiredCwd && _context.cwd.endsWith(retiredCwd) && value === FAKE_WORKTREE_MODEL.PRO)).map(value => ({ value, displayName: value }));
       const efforts = retiredCwd && _context.cwd.endsWith(retiredCwd) && !draft.model ? ['low', 'high']
         : draft.model === FAKE_WORKTREE_MODEL.UNKNOWN_EFFORT ? []
-        : draft.model === FAKE_WORKTREE_MODEL.PRO ? ['high', 'max'] : ['low', 'medium'];
+        : draft.model === FAKE_WORKTREE_MODEL.PRO || draft.model === FAKE_WORKTREE_MODEL.REJECTED ? ['high', 'max'] : ['low', 'medium'];
       return {
         model: worktreePrefOptions(models, 'No fake models available.'),
         effort: worktreePrefOptions(efforts.map(value => ({ value, displayName: value })), 'No effort information for this model.'),

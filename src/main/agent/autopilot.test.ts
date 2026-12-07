@@ -434,7 +434,7 @@ it('shares a retry of failed initialization, reports the actual failure and neve
   const attempts = await Promise.allSettled([attach(), attach()]);
   expect(attempts).toEqual(Array(2).fill({ status: 'rejected', reason: new Error('Retry initialization error') }));
   expect(retry).toHaveBeenCalledTimes(1);
-  expect(service.snapshots()[0].autopilot?.noticeError).toBe('Retry initialization error');
+  expect(service.snapshots()[0].autopilot?.initError).toBe('Retry initialization error');
   await expect(attach()).resolves.toMatchObject({ delegationId: first.delegationId, available: true, delivery: { state: 'failed' } });
   expect(retry).toHaveBeenCalledTimes(2);
   expect(deliver.mock.calls.filter(([view]) => view.agentViewId === target.agentViewId)).toHaveLength(0);

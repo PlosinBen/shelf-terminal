@@ -676,7 +676,7 @@ for (const failure of ['sign-in', 'capabilities'] as const) {
     const sidebar = page.getByRole('complementary', { name: 'Autopilot' });
     const row = sidebar.locator('.autopilot-worker').filter({ hasText: branch });
     await expect(sidebar.locator('.autopilot-worker-total')).toHaveText('1 worker');
-    await expect(row).toContainText('Unknown');
+    await expect(row.locator('.autopilot-worker-status')).toHaveText('Error');
     const details = row.getByRole('button', { name: /Details for/ });
     await expect(details).toHaveAttribute('aria-expanded', 'false');
     await expect(sidebar.getByRole('alert').filter({ hasText: reason })).toBeHidden();
@@ -700,6 +700,10 @@ for (const failure of ['sign-in', 'capabilities'] as const) {
     } else {
       await worker.locator('.agent-auth-pane:visible').getByRole('button', { name: 'Log in', exact: true }).click();
       await expect.poll(async () => (await page.evaluate(() => window.shelfApi.delegation.current()))[0].spike.available).toBe(true);
+      await expect(row.locator('.autopilot-worker-status')).toHaveText(/Idle|Running/);
+      await expect(row.getByRole('alert').filter({ hasText: reason })).toHaveCount(0);
+      await expect(row.getByRole('button', { name: 'Send this report' })).toBeEnabled();
+      await page.screenshot({ path: info.outputPath('autopilot-recovered.png') });
     }
     await expect(worker.locator('.agent-msg-user:visible')).toHaveCount(0);
   });

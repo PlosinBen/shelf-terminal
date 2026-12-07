@@ -188,6 +188,7 @@
 .autopilot-worker-agent { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--text-muted); font-size: var(--text-sm); }
 .autopilot-report-count { flex: none; font-variant-numeric: tabular-nums; }
 .autopilot-worker-status { display: inline-flex; align-items: center; gap: 5px; flex: none; max-width: 40%; overflow-wrap: anywhere; text-align: right; }
+.autopilot-worker-error { color: var(--agent-error); }
 .agent-status-dot.running { color: var(--agent-warning); }
 .agent-status-dot.idle { color: var(--agent-success); }
 .autopilot-worker-detail {
