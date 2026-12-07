@@ -54,6 +54,8 @@ Worktree reconciliation 的 Agent shell commands 案例核對 child cwd、stdout
 
 ## 能力與入口
 
+`e2e/link-open-intent.spec.ts` 從 Agent 對話點擊暫存目錄中的 PNG，核對直接開啟隔離 Web 分頁、整圖與原始尺寸切換、兩張圖分頁共存、關閉後回到對話，以及 binary 和遺失檔案提示。可用 `SHELF_E2E_SCREENSHOT` 指定實際 PNG 截圖作為輸入。Playwright test output 保留 Electron guest 畫面。
+
 `e2e/codex-provider-flow.spec.ts` 透過 fake provider 觀察雙 Esc 後原 View 的恢復中狀態、草稿及對話。案例涵蓋清除停止前的 queue、直接送下一則、失敗後按 Reconnect 並先改 model 再送。Codex adapter unit 以 app-server 替身核對強制關閉、原 thread 恢復、已中斷 turn 不重送，以及設定回執遺失後先讀回再放行 queue。
 
 同一 Electron 案例分別暫停 stop 確認與 session 恢復。雙 Esc 和 Stop 按鈕都在確認前維持原 history，確認後在恢復中各顯示一筆 `Stopped by user`。案例核對恢復期間與 Reconnect 後的草稿，以及並行 stop 請求、恢復失敗、Reconnect 和重開 View 後的停止訊息數量。Codex、Copilot、Claude unit 另外延遲 CLI 的退出事件來核對停止確認。Antigravity ACP E2E 驗證取消失敗時維持原停止訊息數量。
@@ -379,7 +381,7 @@ Debug tag `copilot-completion` 依序觀察原始 ACP tool identity、gate obser
 
 空 task 退休由 task store unit 覆蓋 v1/v2 重啟、權限與 release 紀錄保留、多 worker、重複通知及保存失敗；runtime unit 覆蓋 close 回呼重入與部分失敗。`e2e/worktree-manual-create.spec.ts` 使用隔離 Git repo 與 fake provider，驗證完整 close 最後 worker 後持久化與重啟不再提示接續，以及歷史空 task 清除後有效 task 仍可手動 resume。這些測試不會修改真人應用的持久化資料。
 
-`project-edit-layout.spec.ts` 的 shared Settings、`worktree-manual-create.spec.ts` 的 independent startup settings、`agent-tab-provider-icons.spec.ts` 的主題切換，以及 `agent-flows.spec.ts` 的命令輸出和訊息間距 Settings 案例將 `queryLocalFonts` 固定為空清單。macOS CoreText 枚舉可能在關閉 Settings 後繼續執行並延遲 Electron teardown。這些案例透過 fixture 隔離主機依賴，原生字型枚舉另行驗證。
+`project-edit-layout.spec.ts` 的 shared Settings、`project-window.spec.ts` 的視窗上限設定、`worktree-manual-create.spec.ts` 的 independent startup settings、`agent-tab-provider-icons.spec.ts` 的主題切換，以及 `agent-flows.spec.ts` 的命令輸出和訊息間距 Settings 案例將 `queryLocalFonts` 固定為空清單。macOS CoreText 枚舉可能在關閉 Settings 後繼續執行並延遲 Electron teardown。這些案例透過 fixture 隔離主機依賴，原生字型枚舉另行驗證。
 
 General、Clear Logs、PM Agent、Web、File Diff、Backup 與記憶體顯示的 Settings 案例用 `stubLocalFonts` 隔離字型枚舉。General 字型選擇案例固定提供一個字型家族，驗證安裝字型選項和自訂字型堆疊各自保存與生效。
 

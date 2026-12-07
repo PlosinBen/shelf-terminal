@@ -4,10 +4,141 @@ import { IPC } from '../src/shared/ipc-channels';
 import { WEB_SESSION_PARTITION } from '../src/shared/web-session';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { pathToFileURL } from 'node:url';
 
 // These cases own no home-directory fixture and can run beside other checkouts.
 test.use({ homeProjectDirectories: false });
+
+test('Agent image links open isolated Web tabs directly and return to the conversation', async ({ shelfApp: { app, page: shell, userDataDir } }, testInfo) => {
+  const dir = fs.mkdtempSync(path.join(process.platform === 'win32' ? os.tmpdir() : '/tmp', 'shelf-link-images-'));
+  try {
+    const largeName = 'large screenshot.png';
+    const smallName = 'quota-tooltip-narrow-hover.png';
+    const large = path.join(dir, largeName);
+    const small = path.join(dir, smallName);
+    const smallSource = process.env.SHELF_E2E_SCREENSHOT;
+    await shell.evaluate(cwd => window.shelfApi.project.add({
+      name: 'Image links', cwd, connection: { type: 'local' }, maxTabs: 5,
+    }), userDataDir);
+    await shell.reload();
+    await shell.locator('.sidebar-item', { hasText: 'Image links' }).click();
+    const page = await connectToProject(shell);
+    await openAgentTab(page);
+    await sendAgentPrompt(page, 'text:Image comparison');
+    const agent = page.locator('.agent-view:visible');
+    await expect(agent).toContainText('Image comparison');
+    if (smallSource) fs.copyFileSync(smallSource, small);
+    else await page.screenshot({ path: small });
+    const jpegName = 'comparison.jpg';
+    const jpeg = path.join(dir, jpegName);
+    const images = await app.evaluate(({ nativeImage }, small) => {
+      const screenshot = nativeImage.createFromPath(small);
+      if (screenshot.isEmpty()) throw new Error('Could not decode screenshot fixture');
+      return {
+        png: screenshot.resize({ width: 3200 }).toPNG().toString('base64'),
+        jpeg: screenshot.resize({ width: 320 }).toJPEG(90).toString('base64'),
+      };
+    }, small);
+    fs.writeFileSync(large, Buffer.from(images.png, 'base64'));
+    fs.writeFileSync(jpeg, Buffer.from(images.jpeg, 'base64'));
+    const binary = path.join(dir, 'binary.png');
+    fs.writeFileSync(binary, Buffer.from([0, 1, 2, 3]));
+    const corrupt = path.join(dir, 'corrupt.png');
+    fs.writeFileSync(corrupt, Buffer.from(images.png, 'base64').subarray(0, 12));
+    const asLink = (name: string, filename: string) => `[${name}](${pathToFileURL(filename).href})`;
+    await sendAgentPrompt(page, `text:${[
+      asLink('Before', large), asLink('After', small), asLink('JPEG', jpeg),
+      asLink('Binary', binary), asLink('Corrupt', corrupt),
+      asLink('Missing', path.join(dir, 'missing.png')),
+    ].join(' ')}`);
+    const preview = page.getByRole('dialog', { name: 'Link preview' });
+    for (const [name, error] of [
+      ['Binary', 'Binary files cannot be previewed'], ['Corrupt', 'Binary files cannot be previewed'], ['Missing', 'ENOENT'],
+    ]) {
+      await agent.getByRole('link', { name }).click();
+      await expect(preview).toContainText(error);
+      await preview.getByRole('button', { name: 'Close' }).click();
+    }
+
+    const open = async (name: string) => {
+      await agent.getByRole('link', { name }).click();
+      await expect(page.locator('.web-tab:visible')).toBeVisible();
+      await expect(preview).toHaveCount(0);
+    };
+    const inspect = (filename: string) => app.evaluate(({ webContents }, filename) => {
+      const guest = webContents.getAllWebContents().find(item =>
+        item.getType() === 'webview' && item.getURL().endsWith('/' + encodeURIComponent(filename)));
+      return guest?.executeJavaScript(`(() => {
+        const image = document.querySelector('img');
+        if (!image?.naturalWidth) return null;
+        const { top, left, right, bottom, width, height } = image.getBoundingClientRect();
+        return {
+          naturalWidth: image.naturalWidth, naturalHeight: image.naturalHeight, width, height,
+          fits: top >= 0 && left >= 0 && right <= innerWidth && bottom <= innerHeight,
+          isolated: typeof window.shelfApi === 'undefined' && typeof window.require === 'undefined',
+        };
+      })()`);
+    }, filename);
+    const capture = async (filename: string, label: string) => {
+      const png = await app.evaluate(async ({ webContents }, filename) => {
+        const guest = webContents.getAllWebContents().find(item =>
+          item.getType() === 'webview' && item.getURL().endsWith('/' + encodeURIComponent(filename)));
+        if (!guest) throw new Error('Image guest is missing');
+        return (await guest.capturePage()).toPNG().toString('base64');
+      }, filename);
+      const file = testInfo.outputPath(label + '.png');
+      fs.writeFileSync(file, Buffer.from(png, 'base64'));
+      await testInfo.attach(label, { path: file, contentType: 'image/png' });
+    };
+    const clickImage = () => app.evaluate(({ webContents }, filename) => {
+      const guest = webContents.getAllWebContents().find(item =>
+        item.getType() === 'webview' && item.getURL().endsWith('/' + encodeURIComponent(filename)));
+      if (!guest) throw new Error('Image guest is missing');
+      return guest.executeJavaScript(`(() => {
+        const rect = document.querySelector('img').getBoundingClientRect();
+        return { x: Math.floor((rect.left + Math.min(rect.right, innerWidth)) / 2),
+          y: Math.floor((rect.top + Math.min(rect.bottom, innerHeight)) / 2) };
+      })()`).then(point => {
+        guest.sendInputEvent({ ...point, type: 'mouseDown', button: 'left', clickCount: 1 });
+        guest.sendInputEvent({ ...point, type: 'mouseUp', button: 'left', clickCount: 1 });
+      });
+    }, largeName);
+    const tab = (name: string) => page.locator('.tab-bar .tab', { hasText: name });
+    const agentTab = page.locator('.tab-bar .tab.active .tab-activate');
+    const original = (await agentTab.getAttribute('aria-label'))!;
+    await open('Before');
+    await expect(tab(largeName)).toBeVisible();
+    await expect.poll(() => inspect(largeName)).toMatchObject({ naturalWidth: 3200, fits: true, isolated: true });
+    await capture(largeName, 'large-image-fit');
+    await clickImage();
+    await expect.poll(() => inspect(largeName)).toMatchObject({ width: 3200, fits: false });
+    await capture(largeName, 'large-image-original-size');
+    await clickImage();
+    await expect.poll(() => inspect(largeName)).toMatchObject({ fits: true });
+
+    await page.getByRole('button', { name: original, exact: true }).click();
+    await open('After');
+    await expect(tab(smallName)).toBeVisible();
+    await expect(tab(largeName)).toBeVisible();
+    await expect.poll(() => inspect(smallName)).toMatchObject({ fits: true, isolated: true });
+    await capture(smallName, 'conversation-screenshot-fit');
+    await tab(largeName).locator('.tab-activate').click();
+    await expect(page.locator('.web-tab:visible .web-tab-address')).toHaveValue(/large%20screenshot\.png$/);
+    await tab(largeName).locator('.tab-close').click();
+    await expect(agent).toBeVisible();
+    await expect(tab(smallName)).toBeVisible();
+    await tab(smallName).locator('.tab-activate').click();
+    await tab(smallName).locator('.tab-close').click();
+    await expect(agent.getByRole('link', { name: 'Before' })).toBeVisible();
+    await open('JPEG');
+    await expect.poll(() => inspect(jpegName)).toMatchObject({ naturalWidth: 320, fits: true, isolated: true });
+    await tab(jpegName).locator('.tab-close').click();
+    await expect(agent).toBeVisible();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test('saved tab limits apply immediately to local document previews and the tab bar', async ({ shelfApp: { page: shell, userDataDir } }) => {
   fs.writeFileSync(path.join(userDataDir, 'limit.html'), '<h1>Tab limit demo</h1>');

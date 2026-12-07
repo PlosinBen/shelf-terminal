@@ -5,10 +5,10 @@ import { externalUrlIntentGate } from '../external-url-intent';
 import { requestExternalUrlIntent } from '../external-url-intent';
 import { LINK_OPEN, type LinkOpenInput, type LinkOpenResult } from '@shared/link-open-intent';
 import { openLink } from '../link-open-intent';
-import { readLinkFile } from '../link-file-preview';
+import { readLinkFile, resolveLinkFile } from '../link-file-preview';
 import { getProjectsRepository } from '../projects/repository-provider';
 import { createConnector } from '../connector';
-import { createLocalDocumentTab, isLocalDocument } from '../local-document-web';
+import { createLocalDocumentTab, isLocalDocument, tryCreateLocalImageTab } from '../local-document-web';
 
 export function registerExternalUrlIntentHandlers(): void {
   async function handleLink(payload: unknown, document = false): Promise<LinkOpenResult> {
@@ -26,6 +26,10 @@ export function registerExternalUrlIntentHandlers(): void {
           if (!project) throw new Error('Source project is unavailable');
           const local = project.connection.type === 'local';
           if (document && !local) unsupported();
+          if (local && !document) {
+            const image = await tryCreateLocalImageTab(project.id, resolveLinkFile(input, project).path);
+            if (image) return { kind: 'document', tab: image };
+          }
           const preview = await readLinkFile(input, project, local ? undefined : createConnector(project.connection));
           if (document) return { kind: 'document', tab: await createLocalDocumentTab(project.id, preview.path) };
           return local && isLocalDocument(preview.path) ? { ...preview, canOpenDocument: true } : preview;

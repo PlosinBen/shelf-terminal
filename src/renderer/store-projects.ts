@@ -31,6 +31,7 @@ export interface Tab {
   sessionId?: string;
   url?: string;
   documentPartition?: string;
+  returnTabId?: string;
   labelPinned?: boolean;
   activity?: ProjectWindowTab['activity'];
   health?: ConnectionHealth;
@@ -321,7 +322,7 @@ export function addTab(
   provider?: AgentProvider,
   url?: string,
   sessionId?: string,
-  documentPartition?: string,
+  document?: Pick<Tab, 'documentPartition' | 'returnTabId'>,
 ): Tab | null {
   const project = projects[projectIndex];
   if (!project || getTabOpenBlockReason(project)) return null;
@@ -347,7 +348,7 @@ export function addTab(
     provider,
     ...(sessionId ? { sessionId } : {}),
     ...(type === 'web' ? { url: url || undefined, labelPinned: !!name } : {}),
-    ...(type === 'web' && documentPartition ? { documentPartition } : {}),
+    ...(type === 'web' && document?.documentPartition ? document : {}),
   };
   updateRuntime(projectIndex, (runtime) => ({
     ...runtime,
@@ -377,12 +378,12 @@ export function addTerminalTabForSource(
 export function removeTab(projectIndex: number, tabIndex: number) {
   updateRuntime(projectIndex, (runtime) => {
     const tabs = runtime.tabs.filter((_, index) => index !== tabIndex);
+    const returnTabId = tabIndex === runtime.activeTabIndex ? runtime.tabs[tabIndex]?.returnTabId : undefined;
+    const returnIndex = returnTabId ? tabs.findIndex(tab => tab.id === returnTabId) : -1;
     return {
       ...runtime,
       tabs,
-      activeTabIndex: runtime.activeTabIndex >= tabs.length
-        ? Math.max(0, tabs.length - 1)
-        : runtime.activeTabIndex,
+      activeTabIndex: returnIndex >= 0 ? returnIndex : Math.min(runtime.activeTabIndex, Math.max(0, tabs.length - 1)),
     };
   });
 }

@@ -384,7 +384,7 @@ export function registerProjectWindowHandlers(config: ProjectWindowConfig) {
     requireShell(event);
     if (!tab || !TAB_TYPES.some(kind => kind === tab.kind)) throw new Error('Invalid project tab');
     if (tab.kind === 'agent' && !isAgentProvider(tab.provider)) throw new Error('Invalid Agent provider');
-    if (tab.kind === 'web' && [tab.url, tab.name, tab.partition].some(value => value !== undefined && typeof value !== 'string')) {
+    if (tab.kind === 'web' && [tab.url, tab.name, tab.partition, tab.returnTabId].some(value => value !== undefined && typeof value !== 'string')) {
       throw new Error('Invalid Web tab');
     }
     const contents = await openProjectContents(projectId);

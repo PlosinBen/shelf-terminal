@@ -260,7 +260,8 @@ function scanProjectWorktrees(projectId: string): Promise<void> {
 function openWebTabHere(projectId: string, tab: ProjectWindowWebTab) {
   const blocked = getTabOpenBlockReason(getProjectById(projectId));
   if (blocked) throw new Error(blocked);
-  addTab(getProjectIndexById(projectId), tab.name, undefined, undefined, 'web', undefined, tab.url, undefined, tab.partition);
+  addTab(getProjectIndexById(projectId), tab.name, undefined, undefined, 'web', undefined, tab.url, undefined,
+    { documentPartition: tab.partition, returnTabId: tab.returnTabId });
   setActiveProjectById(projectId);
 }
 
@@ -425,6 +426,9 @@ export function App() {
       void window.shelfApi.linkOpen(input).then(async result => {
         if (result.kind === 'web') {
           await openWebTab(result.projectId, { url: result.url });
+        } else if (result.kind === 'document') {
+          const { projectId, ...tab } = result.tab;
+          await openWebTab(projectId, { ...tab, returnTabId: source.kind === 'project-tab' ? source.tabId : undefined });
         } else if (result.kind === 'message' || result.kind === 'file') {
           setLinkPreview({ result, documentInput: result.kind === 'file' && result.canOpenDocument ? input : undefined });
         }

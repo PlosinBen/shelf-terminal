@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { IPC } from '../src/shared/ipc-channels';
-import { connectToProject, expect, openAgentFromProject, openAgentTab, readActiveTerminalText, sendAgentPrompt, test } from './helpers';
+import { connectToProject, expect, openAgentFromProject, openAgentTab, readActiveTerminalText, sendAgentPrompt, stubLocalFonts, test } from './helpers';
 
 test.use({ homeProjectDirectories: false, isolatedLocalHome: true });
 
@@ -400,6 +400,7 @@ test('independent windows retain their own runtime and apply the saved window li
   await expect(page.getByRole('button', { name: 'Move Tabs to Project Window (3 of 3)' })).toBeDisabled();
   await page.keyboard.press('Escape');
 
+  await stubLocalFonts(page);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   const limit = page.getByLabel('Max Project Windows');
   await limit.fill('2');

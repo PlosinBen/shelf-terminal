@@ -48,6 +48,7 @@ export interface ProjectWindowWebTab {
   url?: string;
   name?: string;
   partition?: string;
+  returnTabId?: string;
 }
 
 export type ProjectWindowTabRequest =
