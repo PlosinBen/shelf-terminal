@@ -81,6 +81,7 @@ title: shelf-terminal — Intent → File Index
 | External URL intent gate | `external-url-intent.ts` + `external-url-intent-gate.ts` | main-owned validation/FIFO lifecycle 與 Copy/Open/Cancel side effects |
 | Link Open routing / file preview | `link-open-intent.ts` + `link-file-preview.ts` + `../shared/link-open-intent.ts` | User-click destination validation、original href/source contract 與 local/remote bounded UTF-8 preview |
 | Local document Web guest | `local-document-web.ts` + `web-session-harden.ts` | Document session grants, resource serving and guest restrictions |
+| Local Markdown reading width | `markdown-reading-width.ts` | Preview layout and Shelf-owned pointer controls in an isolated guest world |
 | Remote preview byte reader | `connector/preview-read.ts` | Source-runtime worker read、bounded bytes/stderr、framing、deadline 與 generation checks |
 | External navigation adapters | `external-navigation.ts` | Electron popup/navigation intent 轉成明確 project-tab 或 app-window source |
 | Terminal browser launcher deployment | `external-url-launcher.ts` | 選 local platform asset或透過 connector 部署 POSIX launcher並回傳 Shelf-required `BROWSER` path |

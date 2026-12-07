@@ -4,7 +4,9 @@ import path from 'node:path';
 import { protocol, session, type Session, type WebContents } from 'electron';
 import { Marked } from 'marked';
 import { LOCAL_DOCUMENT_SCHEME as scheme, type LocalDocumentTab } from '@shared/link-open-intent';
+import { log } from '@shared/logger';
 import { readLocalBytes } from './link-file-preview';
+import { installMarkdownReadingWidth, markdownReadingStyle } from './markdown-reading-width';
 
 const origin = `${scheme}://preview`;
 const documents = new Map<string, string>();
@@ -33,6 +35,10 @@ function isDocumentUrl(url: string): boolean {
   return url.startsWith(`${origin}/`);
 }
 
+function resourcePath(url: string): string {
+  return decodeURIComponent(new URL(url).pathname.slice(1));
+}
+
 export function canAttachLocalDocument(partition: string, url: string): boolean {
   return !!url && documents.get(partition) === url;
 }
@@ -47,6 +53,20 @@ export function bindLocalDocumentGuest(contents: WebContents): boolean {
   });
   contents.on('will-redirect', event => {
     if (!isDocumentUrl(event.url)) event.preventDefault();
+  });
+  contents.on('dom-ready', () => {
+    const url = contents.getURL();
+    if (!isDocumentUrl(url)) return;
+    let relativePath: string;
+    try {
+      relativePath = resourcePath(url);
+    } catch {
+      return; // The protocol handler already rejected the malformed path.
+    }
+    if (!markdownTypes.has(path.extname(relativePath).toLowerCase())) return;
+    void installMarkdownReadingWidth(contents, url).catch(error => {
+      if (!contents.isDestroyed()) log.warn('local-document', 'Could not initialize Markdown resize controls', error);
+    });
   });
   return true;
 }
@@ -101,7 +121,7 @@ async function resolveResource(root: string, relativePath: string): Promise<stri
 async function serveResource(root: string, request: Request): Promise<Response> {
   if (!isDocumentUrl(request.url) || request.method !== 'GET') return new Response(null, { status: 403 });
   try {
-    const relativePath = decodeURIComponent(new URL(request.url).pathname.slice(1));
+    const relativePath = resourcePath(request.url);
     const ext = path.extname(relativePath).toLowerCase();
     const isHtml = htmlTypes.has(ext);
     const isMarkdown = markdownTypes.has(ext);
@@ -114,9 +134,7 @@ async function serveResource(root: string, request: Request): Promise<Response> 
       const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
       if (text.includes('\0')) throw new Error('Invalid document text');
       body = isHtml ? text : `<!doctype html><meta charset="utf-8"><title>Markdown preview</title>
-        <style>html{color-scheme:light;background:#fff;color:#202020}
-        body{font:1rem/1.5 system-ui;margin:2rem auto;max-width:52rem;padding:0 1rem}
-        pre{background:#8882;padding:1rem;overflow:auto}img{max-width:100%}</style>
+        <style>${markdownReadingStyle}</style>
         <main>${markdown.parse(text, { async: false })}</main>`;
     }
     return new Response(body, { headers: {

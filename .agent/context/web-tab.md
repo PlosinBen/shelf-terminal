@@ -174,6 +174,8 @@ related:
 
 Shelf 產生的 Markdown 預覽在文件根元素設定白底與深色文字，讓透明 guest 的左右留白與短文下方也有白底。本機 HTML 沿用原始文件的樣式。
 
+Markdown 閱讀把手由 main 在本機文件 guest 的 Markdown DOM 就緒後，於隔離執行環境安裝。把手只操作文件的排版，Markdown CSP 維持 `script-src 'none'`。寬度僅存在目前文件的 DOM，隱藏分頁時保留，導航、重新載入或關閉分頁時重設。
+
 **Related**：`src/main/local-document-web.ts`、[Link Open contract](../contracts/external-url-intent.md#open-a-local-document-in-a-web-tab)。
 
 ## web-tab#13 — 普通刷新依按鍵焦點路由 · [Decision]

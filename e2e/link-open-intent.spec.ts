@@ -144,6 +144,7 @@ test('local document tabs from Notes render interactive HTML and Markdown in the
   const activeWeb = runtime.locator('.web-tab:visible');
   await expect(activeWeb.locator('.web-tab-address')).toHaveValue(/\/demo%20page\.html$/);
   await expect.poll(() => runGuest(`document.querySelector('h1')?.textContent`)).toBe('Interactive demo');
+  expect(await runGuest(`document.querySelectorAll('.reading-width-handle').length`)).toBe(0);
   await expect.poll(() => runGuest(`getComputedStyle(document.querySelector('h1')).color`)).toBe('rgb(12, 34, 56)');
   await expect.poll(() => runGuest(`document.querySelector('#local').naturalWidth`)).toBe(12);
   expect(await runGuest(`document.querySelector('#alias').naturalWidth`)).toBe(0);
@@ -242,6 +243,169 @@ for (const [theme, extension] of [['catppuccin-mocha', 'md'], ['catppuccin-latte
     expect(await inspectGuest()).toMatchObject({ color: 'rgb(32, 32, 32)' });
   });
 }
+
+test('local Markdown width follows both handles and belongs to the current document', async ({ shelfApp: { app, page: shell, userDataDir } }, testInfo) => {
+  const filename = 'reading.md';
+  const cells = [
+    '以六欄表格驗證本機文件的閱讀寬度與換行行為',
+    'Long English prose wraps and aligns within its assigned column.',
+    '跨語言的內容會隨文件寬度即時重新排列',
+    'LongUnbrokenEnglishIdentifierNeedsToWrapInsideTheTableCell',
+    '[Another document](./another.markdown)',
+    '同一份文件保留閱讀位置及原始字體大小',
+  ];
+  const row = `| ${cells.join(' | ')} |`;
+  fs.writeFileSync(path.join(userDataDir, filename), [
+    '# Reading width', '', '<script>window.userDocumentRan = true</script>', '',
+    '| One | Two | Three | Four | Five | Six |', '| --- | --- | --- | --- | --- | --- |',
+    ...Array(24).fill(row),
+  ].join('\n'));
+  fs.writeFileSync(path.join(userDataDir, 'another.markdown'), '# Another document');
+  await shell.evaluate(async cwd => {
+    await window.shelfApi.project.add({ name: 'Reading width project', cwd, connection: { type: 'local' }, maxTabs: 5 });
+  }, userDataDir);
+  await shell.reload();
+  await shell.locator('.sidebar-item', { hasText: 'Reading width project' }).click();
+  const page = await connectToProject(shell);
+  const win = await app.browserWindow(page);
+  await win.evaluate(window => window.setContentSize(1500, 820));
+  const notesToggle = shell.getByRole('button', { name: 'Notes', exact: true });
+  await notesToggle.click();
+  await shell.locator('.notes-new-btn').click();
+  await shell.getByPlaceholder('Title', { exact: true }).fill('Reading fixture');
+  await shell.locator('.notes-textarea').fill(`[Reading](./${filename})`);
+  await shell.locator('.notes-mode-btn', { hasText: 'Preview' }).click();
+  const open = async () => {
+    await shell.locator('.notes-preview').getByRole('link', { name: 'Reading' }).click();
+    await shell.getByRole('button', { name: 'Open in Web tab' }).click();
+    await expect(page.locator('.web-tab:visible .web-tab-address')).toHaveValue(/\/reading\.md$/);
+    await notesToggle.click();
+  };
+  await open();
+
+  const guest = () => app.evaluateHandle(({ webContents }) => {
+    const document = webContents.getAllWebContents().find(item => item.getType() === 'webview');
+    if (!document) throw new Error('Expected Markdown guest');
+    return document;
+  });
+  let document = await guest();
+  const inspect = () => document.evaluate(contents => contents.executeJavaScript(`(() => {
+    const main = document.querySelector('main');
+    const table = main?.querySelector('table');
+    const handles = document.querySelectorAll('.reading-width-handle');
+    if (!main || handles.length !== 2) return null;
+    const { left, right, width } = main.getBoundingClientRect();
+    const viewport = document.documentElement.clientWidth;
+    return {
+      viewport, left, right, width, scrollY, scrollWidth: document.documentElement.scrollWidth,
+      font: getComputedStyle(main).fontSize, selection: getSelection()?.toString(),
+      cursor: getComputedStyle(handles[0]).cursor,
+      columns: table?.rows[0].cells.length,
+      rowHeight: table?.rows[1].getBoundingClientRect().height,
+      tableWidth: table?.getBoundingClientRect().width,
+      scripts: document.scripts.length, userDocumentRan: window.userDocumentRan === true,
+      requested: document.documentElement.style.getPropertyValue('--requested-reading-width'),
+    };
+  })()`));
+  const screenshot = async (name: string) => {
+    const output = testInfo.outputPath(`${name}.png`);
+    await page.locator('webview:visible').screenshot({ path: output });
+    await testInfo.attach(name, { path: output, contentType: 'image/png' });
+  };
+  const drag = async (side: 'left' | 'right', offsets: number[]) => {
+    const before = await inspect();
+    const point = await document.evaluate(async (contents, side) => {
+      contents.focus();
+      const point = await contents.executeJavaScript(`(() => {
+        const rect = document.querySelector('[data-side="${side}"]').getBoundingClientRect();
+        return { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2) };
+      })()`);
+      contents.sendInputEvent({ ...point, type: 'mouseMove' });
+      contents.sendInputEvent({ ...point, type: 'mouseDown', button: 'left', clickCount: 1 });
+      return point;
+    }, side);
+    for (const offset of offsets) {
+      await document.evaluate((contents, point) => {
+        contents.sendInputEvent({ ...point, type: 'mouseMove', modifiers: ['leftbuttondown'] });
+      }, { ...point, x: point.x + offset });
+      const width = Math.min(before.viewport - 24, before.width + 2 * (side === 'left' ? -offset : offset));
+      await expect.poll(inspect).toMatchObject({ width, tableWidth: width, selection: '' });
+    }
+    await document.evaluate((contents, point) => {
+      contents.sendInputEvent({ ...point, type: 'mouseUp', button: 'left', clickCount: 1 });
+    }, { ...point, x: point.x + offsets.at(-1)! });
+  };
+  const reset = (side: 'left' | 'right') => document.evaluate(async (contents, side) => {
+    const point = await contents.executeJavaScript(`(() => {
+      const rect = document.querySelector('[data-side="${side}"]').getBoundingClientRect();
+      return { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2) };
+    })()`);
+    for (const clickCount of [1, 2]) {
+      contents.sendInputEvent({ ...point, type: 'mouseDown', button: 'left', clickCount });
+      contents.sendInputEvent({ ...point, type: 'mouseUp', button: 'left', clickCount });
+    }
+  }, side);
+
+  await expect.poll(inspect).toMatchObject({ width: 832, font: '16px', cursor: 'ew-resize', columns: 6, scripts: 0, userDocumentRan: false });
+  await expect.poll(async () => (await inspect()).viewport).toBeGreaterThan(1100);
+  const initial = await inspect();
+  expect(initial.left).toBeCloseTo(initial.viewport - initial.right, 0);
+  await screenshot('markdown-default');
+  const maxWidth = initial.viewport - 24;
+  await drag('right', [40, 100, Math.ceil((maxWidth - 832) / 2)]);
+  const wide = await inspect();
+  expect(wide).toMatchObject({ font: initial.font, selection: '', tableWidth: wide.width });
+  expect(wide.left).toBeCloseTo(wide.viewport - wide.right, 0);
+  expect(wide.rowHeight).toBeLessThan(initial.rowHeight);
+  await screenshot('markdown-wide');
+  await reset('right');
+  await expect.poll(inspect).toMatchObject({ width: 832, requested: '' });
+
+  await document.evaluate(contents => contents.executeJavaScript('window.scrollTo(0, 650)'));
+  await drag('left', [-40, -90]);
+  await expect.poll(inspect).toMatchObject({ width: 1012, selection: '' });
+  expect((await inspect()).scrollY).toBeGreaterThan(0);
+  await reset('left');
+  await expect.poll(inspect).toMatchObject({ width: 832, requested: '' });
+  await drag('left', [-90]);
+  const tab = page.locator('.tab-bar .tab', { hasText: filename });
+  await page.locator('.tab-bar .tab').filter({ hasNotText: filename }).first().locator('.tab-activate').click();
+  await expect(page.locator('.web-tab:visible')).toHaveCount(0);
+  await tab.locator('.tab-activate').click();
+  await expect.poll(inspect).toMatchObject({ width: 1012 });
+
+  await win.evaluate(window => window.setContentSize(400, 700));
+  await expect.poll(async () => (await inspect()).viewport).toBeLessThan(600);
+  const narrow = await inspect();
+  expect(narrow).toMatchObject({ width: narrow.viewport - 24, scrollWidth: narrow.viewport, font: initial.font });
+  await win.evaluate(window => window.setContentSize(1500, 820));
+  await expect.poll(inspect).toMatchObject({ width: 1012 });
+  await document.evaluate(async contents => {
+    const point = await contents.executeJavaScript(`(() => {
+      const link = document.querySelector('main a');
+      link.scrollIntoView({ block: 'center' });
+      const rect = link.getClientRects()[0];
+      return { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2) };
+    })()`);
+    contents.focus();
+    contents.sendInputEvent({ ...point, type: 'mouseDown', button: 'left', clickCount: 1 });
+    contents.sendInputEvent({ ...point, type: 'mouseUp', button: 'left', clickCount: 1 });
+  });
+  await expect(page.locator('.web-tab:visible .web-tab-address')).toHaveValue(/\/another\.markdown$/);
+  await expect.poll(inspect).toMatchObject({ width: 832, requested: '' });
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect.poll(inspect).toMatchObject({ width: 832, columns: 6, requested: '' });
+  await drag('left', [-60]);
+  await tab.locator('.tab-close').click();
+  await document.dispose();
+  await notesToggle.click();
+  await shell.locator('.notes-list-item', { hasText: 'Reading fixture' }).click();
+  await shell.locator('.notes-mode-btn', { hasText: 'Preview' }).click();
+  await open();
+  document = await guest();
+  await expect.poll(inspect).toMatchObject({ width: 832, columns: 6, requested: '' });
+  await document.dispose();
+});
 
 test('document Web tab requests reject remote project paths', async ({ shelfApp: { page, userDataDir } }) => {
   fs.writeFileSync(path.join(userDataDir, 'host.html'), '<h1>Host file</h1>');

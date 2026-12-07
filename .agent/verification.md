@@ -100,6 +100,8 @@ Antigravity View 案例透過正式 skills IPC 新增 skill，核對已開啟的
 
 `e2e/link-open-intent.spec.ts` 從 Notes 與 Agent 的本機純文字預覽點擊 **Open in Web tab**。測試核對互動 HTML、Markdown 排版、相對資源、來源專案、歷史、重新整理、關閉與缺檔後重試。隔離的 Electron guest 用來檢查 Shelf preload、Node、共享瀏覽 session 和本機文件協定的生命週期。遠端專案用 IPC 驗證文件 Web tab 的拒絕路徑，無需啟動連線。
 
+同一 spec 使用含長中英文字的六欄 Markdown 表格，經 Electron guest 滑鼠輸入核對雙側即時拖曳、雙擊還原、表格重排、分頁切換、狹窄視窗、導航與重開。Playwright 保存預設及拉寬的 guest 截圖。
+
 同一 spec 透過 General Settings 保存分頁上限，核對分頁列的滑鼠與鍵盤提示、Notes 預覽額滿回饋、提高後即時開啟 HTML、降低後保留既有分頁，以及重新載入後套用已保存的值。 `e2e/browser-open.spec.ts` 核對已批准的瀏覽器開啟請求遇到額滿時的用量提示。Renderer store unit 涵蓋有舊上限欄位的專案與 worktree。
 
 同一 spec 核對 Link Preview 的檔名標題、原始連結、初始焦點與 Escape 關閉。案例用路徑文字、圖示、Enter 與 Space 觸發複製，再從 Electron 剪貼簿讀回原始值。長 file URL 案例在請求 1000 與 320 CSS px 時保留截圖，檔名記錄主機實際接受的寬度。Docker 預覽案例用 `npm run test:remote-preview` 核對遠端標題及相對路徑、file URL、絕對路徑的剪貼簿原值。

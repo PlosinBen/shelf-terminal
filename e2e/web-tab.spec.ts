@@ -92,12 +92,15 @@ test.describe('local Web navigation feedback', () => {
     await forward.click();
     await expect(address).toHaveValue(second);
 
-    await app.evaluate(({ webContents }) => {
+    const readingHandles = await app.evaluate(async ({ webContents }) => {
       const guest = webContents.getAllWebContents().find(contents => contents.getType() === 'webview');
       if (!guest) throw new Error('Expected Web tab guest');
+      const handles = await guest.executeJavaScript("document.querySelectorAll('.reading-width-handle').length");
       guest.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, x: 20, y: 15 });
       guest.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, x: 20, y: 15 });
+      return handles;
     });
+    expect(readingHandles).toBe(0);
     await expect(address).toHaveValue(`${second}#section`);
     await expect.soft(forward).toBeDisabled({ timeout: 1000 });
     await back.click();

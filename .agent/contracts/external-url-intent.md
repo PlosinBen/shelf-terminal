@@ -27,6 +27,8 @@ Local project previews of `.html`, `.htm`, `.md` and `.markdown` include `canOpe
 
 The guest loads HTML with local CSS, scripts and images. Markdown renders as HTML with embedded HTML and scripts disabled. Relative document links navigate in the same tab, with Back, Forward and Reload available. The reader serves supported document, stylesheet, script, image and font extensions up to 1 MiB per file within the initial file's directory. Hidden paths, symlink aliases, unsupported formats and missing resources fail closed. External navigation, forms, popups, downloads and device permissions are blocked. The guest has no Shelf preload, Node integration or shared login session. The URL and partition are runtime-only.
 
+Local Markdown starts at a centered 52rem, capped by the available viewport width. Dragging either outer handle resizes the document symmetrically and reflows the content. Double-clicking either handle restores the initial width. The current width survives tab switches and resets when another document loads or the file is reopened.
+
 The app-wide contract for validated external-app requests and cooperative terminal launcher frames. Authoritative types and limits live in `src/shared/external-url-intent.ts`; the terminal frame source is `src/shared/external-url-osc.ts`.
 
 ## Intent input and request
