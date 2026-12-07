@@ -1371,7 +1371,7 @@ test.describe('user-initiated worktree create', () => {
     const row = panel.locator(`[data-delegation-id="${original.workers[0].delegationId}"]`);
     await expect(row).toBeVisible();
     await expect(row.locator('.autopilot-worker-status')).toHaveText('Unknown');
-    await expect(row.getByRole('button')).toHaveCount(0);
+    await expect(row.getByRole('button', { name: /Stop delegation for/ })).toBeEnabled();
     await panel.screenshot({ path: info.outputPath('saved-worker-before-resume.png'), animations: 'disabled' });
     await expect(panel).not.toContainText('Old empty task');
     expect(JSON.parse(fs.readFileSync(taskFile, 'utf8')).tasks.map((t: { id: string }) => t.id)).toEqual([original.id]);
@@ -1398,6 +1398,79 @@ test.describe('user-initiated worktree create', () => {
       delegationId: restored.workers[0].delegationId, content: 'Check the current worktree state',
     }));
     await expect((await activeProject()).locator('.agent-messages:visible')).toContainText('"state":"received"', { timeout: 20_000 });
+  });
+
+  test('releases only the confirmed saved worker after restart', async ({}, info) => {
+    test.setTimeout(100_000);
+    await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click({ button: 'right' });
+    await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
+    const settings = page.locator('.project-edit-panel');
+    await settings.getByLabel('Allow Autopilot to create worktrees').check();
+    await settings.locator('.project-edit-footer .conn-btn-next').click();
+    await openAgentFromProject(page);
+    await sendAgentPrompt(await activeProject(), `worktree_create:feature/release-first demo.md ${CLAUDE_PROVIDER}`);
+    const create = page.locator(NEW_WORKTREE_DIALOG);
+    await create.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(create).not.toBeVisible({ timeout: 30_000 });
+    const tasks = () => page.evaluate(async () => (await window.shelfApi.autopilot.current()).tasks);
+    const [original] = await tasks();
+    await sendAgentPrompt(await activeProject(), 'apptool:autopilot.create:' + JSON.stringify({
+      taskId: original.id, branch: 'feature/release-second', content: 'Synthetic second assignment',
+    }));
+    await expect((await activeProject()).locator('.agent-messages:visible')).toContainText('apptool autopilot.create {"ok":true');
+    const [task] = await tasks();
+    const [first, second] = task.workers;
+    expect(task.workers).toHaveLength(2);
+
+    async function restart() {
+      await app.close();
+      app = await launchElectron({ args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
+        env: { ...process.env, SHELF_TEST_MODE: '1', NODE_ENV: 'test' } });
+      page = await app.firstWindow();
+      await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click();
+      await page.getByRole('button', { name: 'Autopilot', exact: true }).click();
+      await expect(page.locator('.connect-prompt')).toBeVisible();
+    }
+    const panel = () => page.getByRole('complementary', { name: 'Autopilot' });
+    const stop = (label: string) => panel().getByRole('button', { name: 'Stop delegation for ' + label, exact: true });
+    await restart();
+    await expect(panel().getByText('Unknown', { exact: true })).toHaveCount(2);
+    await stop(first.label).click();
+    const canceled = await stopDelegationDialog(page);
+    await canceled.getByRole('button', { name: 'Cancel' }).click();
+    await expect(stop(first.label)).toBeFocused();
+    await stop(first.label).click();
+    const escaped = await stopDelegationDialog(page);
+    await expect(escaped.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await escaped.page().keyboard.down('Escape').catch(error => {
+      if (!escaped.page().isClosed()) throw error;
+    });
+    await expect.poll(() => escaped.page().isClosed()).toBe(true);
+    await expect(stop(first.label)).toBeFocused();
+    await expect.poll(tasks).toMatchObject([{ id: task.id, active: false, workers: [first, second] }]);
+    await panel().screenshot({ path: info.outputPath('saved-worker-stop-button.png'), animations: 'disabled' });
+    await stop(first.label).click();
+    const confirmation = await stopDelegationDialog(page);
+    await confirmation.screenshot({ path: info.outputPath('saved-worker-stop-confirmation.png'), animations: 'disabled' });
+    await confirmation.getByRole('button', { name: 'Stop delegation', exact: true }).click();
+    await expect.poll(tasks).toMatchObject([{ id: task.id, active: false, workers: [second] }]);
+    await expect(stop(first.label)).toHaveCount(0);
+    await expect(panel().getByRole('button', { name: 'Resume task' })).toBeVisible();
+    await expect(page.locator('.connect-prompt')).toBeVisible();
+    expect(await page.evaluate(() => window.shelfApi.delegation.current())).toEqual([]);
+
+    await restart();
+    await expect(stop(first.label)).toHaveCount(0);
+    await expect(stop(second.label)).toBeEnabled();
+    await panel().screenshot({ path: info.outputPath('saved-worker-after-restart.png'), animations: 'disabled' });
+    await stop(second.label).click();
+    await (await stopDelegationDialog(page)).getByRole('button', { name: 'Stop delegation', exact: true }).click();
+    await expect(panel().getByRole('button', { name: 'Resume task' })).toHaveCount(0);
+    await restart();
+    await expect(panel().getByText(/Awaiting resume/)).toHaveCount(0);
+    expect(await tasks()).toEqual([]);
+    expect(fs.existsSync(repo + '-feature-release-first')).toBe(true);
+    expect(fs.existsSync(repo + '-feature-release-second')).toBe(true);
   });
 
   test('independent worktree startup uses the settings default and allows a one-time override', async () => {
@@ -1738,9 +1811,8 @@ test.describe('user-initiated worktree create', () => {
     expect(await page.evaluate(async () => (await window.shelfApi.autopilot.current()).tasks)).toHaveLength(0);
   });
 
-  test('Autopilot sidebar hides Intervene for an unavailable worker until it reconnects', async () => {
+  test('Autopilot sidebar hides Intervene for an unavailable worker until the parent recovers it', async () => {
     await openAgentFromProject(page);
-    fs.writeFileSync(path.join(userDataDir, 'release-a'), '');
     for (const [branch, note] of [
       ['feature/disconnected-worker', 'demo.md'],
       ['feature/connected-worker', 'next.md'],
@@ -1750,12 +1822,15 @@ test.describe('user-initiated worktree create', () => {
       await expect(dialog.getByRole('checkbox', { name: /Autopilot/ })).toBeChecked();
       await dialog.getByRole('button', { name: 'Create', exact: true }).click();
       await expect(dialog).toBeHidden({ timeout: 30_000 });
+      if (note === 'demo.md') await page.getByRole('button', { name: 'Pause reports' }).click();
     }
+    fs.writeFileSync(path.join(userDataDir, 'release-a'), '');
     const worker = page.locator('.autopilot-worker', { hasText: 'feature/disconnected-worker' });
     const other = page.locator('.autopilot-worker', { hasText: 'feature/connected-worker' });
     const intervention = { name: 'Intervene', exact: true };
     await expect(worker.getByRole('button', intervention)).toBeEnabled();
     await expect(other.getByRole('button', intervention)).toBeEnabled();
+    await expect(worker.locator('.autopilot-worker-status')).toHaveText(/Idle/);
 
     const project = page.locator('.sidebar-item.worktree-child', { hasText: 'feature/disconnected-worker' });
     await project.click({ button: 'right' });
@@ -1765,12 +1840,22 @@ test.describe('user-initiated worktree create', () => {
     await expect(worker.getByRole('button', { name: 'Stop delegation for feature/disconnected-worker' })).toBeEnabled();
     await expect(other.getByRole('button', intervention)).toBeEnabled();
 
-    await project.click();
-    await page.locator('.connect-prompt').click();
+    const task = (await page.evaluate(async () => (await window.shelfApi.autopilot.current()).tasks))
+      .find(t => t.workers[0].label === 'feature/disconnected-worker')!;
+    const { projectId, agentViewId, delegationId } = task.workers[0];
+    await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click();
+    const parent = await activeProject();
+    await sendAgentPrompt(parent, 'apptool:autopilot.attach:' + JSON.stringify({
+      taskId: task.id, projectId, agentViewId, content: 'Recovery must not dispatch this',
+    }));
+    await expect(parent.locator('.agent-msg-reply:visible').filter({ hasText: 'apptool autopilot.attach' }))
+      .toContainText('"delegationId":"' + delegationId + '"');
     await expect(worker.locator('.autopilot-worker-status')).toHaveText(/Running|Idle/);
+    expect((await page.evaluate(() => window.shelfApi.delegation.current())).find(e => e.id === delegationId)?.delivery?.state).toBe('received');
     await expect(worker.getByRole('button', intervention)).toBeEnabled();
     await worker.getByRole('button', intervention).click();
     await expect(worker.getByRole('button', { name: 'End intervention', exact: true })).toBeEnabled();
+    await expect((await activeProject()).locator('.agent-msg-user').filter({ hasText: 'Recovery must not dispatch this' })).toHaveCount(0);
     await expect(other.getByRole('button', intervention)).toBeEnabled();
   });
 
@@ -2053,7 +2138,7 @@ test.describe('user-initiated worktree create', () => {
         const row = region.locator(`[data-delegation-id="${delegationId}"]`);
         await expect(row.locator('.autopilot-worker-title')).toHaveText(label);
         await expect(row.locator('.autopilot-worker-status')).toHaveText('Unknown');
-        await expect(row.getByRole('button')).toHaveCount(0);
+        await expect(row.getByRole('button', { name: /Stop delegation for/ })).toBeEnabled();
       }
     }
     const workerToggle = restoredBase.locator('.autopilot-list-toggle');
@@ -2122,6 +2207,7 @@ test.describe('user-initiated worktree create', () => {
     fs.writeFileSync(path.join(userDataDir, 'release-a'), '');
     await expect(card).toContainText('1 report');
     await expect(card).toContainText('Delegation ended');
+    await expect(stop).toHaveCount(0);
     const [relation] = await page.evaluate(() => window.shelfApi.delegation.current());
     expect(relation.autopilot?.reports.map(report => report.workId)).toEqual([second.data.workId]);
     await panel.getByRole('button', { name: 'Resume reports' }).click();

@@ -1,71 +1,67 @@
 import { useId, useRef, useState } from 'react';
 import { tabFieldScope } from '../../utils/workspace-tab';
 import { DELEGATION as D, sameAgentView, type DelegationSnapshot } from '@shared/agent-delegation';
-import { AUTOPILOT as A, type AutopilotParent, type AutopilotPermissions, type TaskControl } from '@shared/autopilot';
+import { AUTOPILOT as A, type AutopilotParent, type AutopilotPermissions, type ReleaseWorker, type TaskControl } from '@shared/autopilot';
 import { isAgentProvider, providerLabel } from '@shared/agent-providers';
-import { useDelegations, setDelegationError, setTaskError } from '../../delegationStore';
+import { useDelegations, setTaskError } from '../../delegationStore';
 import { emitAgent } from '../../events';
 import { GearIcon, PauseIcon, PlayIcon } from '../icons';
 import { AutopilotGrants } from './AutopilotGrants';
 import { getProjectById } from '../../store';
 import { autopilotTargetIssue, readAutopilotBranches, type AutopilotBranches } from './autopilot-branches';
 
-type WorkerRowData = { id: string; savedLabel?: string; entry?: DelegationSnapshot };
+type WorkerRowData = { id: string; registration?: { label: string; release: ReleaseWorker }; entry?: DelegationSnapshot };
 
-function WorkerRow({ worker, busy, parentUnavailable, onConfirmStop }: {
+function WorkerRow({ worker, busy, parentUnavailable, onConfirmStop, onStopError }: {
   worker: WorkerRowData;
   busy: boolean;
   parentUnavailable: boolean;
   onConfirmStop: () => void;
+  onStopError: (error?: string) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const details = useId();
   const opener = useRef<HTMLButtonElement>(null);
   const confirmingStop = useRef(false);
-  const { id, savedLabel, entry } = worker;
-  if (!entry?.autopilot) return <section className="autopilot-worker" data-delegation-id={id}>
-    <div className="autopilot-worker-summary">
-      <div className="autopilot-worker-line"><strong className="autopilot-worker-title">{savedLabel}</strong></div>
-      <div className="autopilot-worker-meta"><span className="autopilot-worker-status">Unknown</span></div>
-    </div>
-  </section>;
-  const { spike, autopilot, delivery } = entry;
-  const name = spike.projectName;
-  const { reports, ended, waiting, initError, noticeError } = autopilot;
-  const reportsOnly = parentUnavailable && (savedLabel === undefined || ended);
-  const model = spike.available ? spike.currentModel : undefined;
-  const provider = isAgentProvider(spike.provider) ? providerLabel(spike.provider) : spike.provider;
-  const agent = provider && provider !== spike.displayName ? spike.displayName + ' · ' + provider : spike.displayName;
-  const progress = entry.progress.trim();
+  const { id, registration, entry } = worker;
+  const { spike, autopilot, delivery } = entry ?? {};
+  const name = spike?.projectName ?? registration?.label;
+  const { reports = [], ended, waiting, initError, noticeError } = autopilot ?? {};
+  const reportsOnly = parentUnavailable && !registration;
+  const model = spike?.available ? spike.currentModel : undefined;
+  const provider = spike && (isAgentProvider(spike.provider) ? providerLabel(spike.provider) : spike.provider);
+  const agent = provider && provider !== spike?.displayName ? spike?.displayName + ' · ' + provider : spike?.displayName;
+  const progress = entry?.progress.trim();
   const deliveryIssue = !reportsOnly && (delivery?.state === D.DELIVERY.UNKNOWN || delivery?.state === D.DELIVERY.FAILED);
   const hasDetails = !!(progress || reports.length || deliveryIssue || initError || noticeError);
   if (!hasDetails && expanded) setExpanded(false);
   const act = (action: typeof D.ACTION[keyof typeof D.ACTION], reportId?: string) =>
-    emitAgent(D.EVENT.ACTION, { id: entry.id, action, reportId });
-  const execution = spike.running ? 'Running' : 'Idle';
-  const status = workerStatus(entry, autopilot, execution);
-  const canControl = !parentUnavailable && !ended;
-  const canIntervene = canControl && (spike.available || (!initError && !spike.connectionDead && (waiting || entry.intervening)));
+    emitAgent(D.EVENT.ACTION, { id, action, reportId });
+  const execution = spike?.running ? 'Running' : 'Idle';
+  const status = entry && autopilot && !(ended && registration) ? workerStatus(entry, autopilot, execution) : 'Unknown';
+  const canIntervene = registration && !parentUnavailable && !ended && entry
+    && (entry.spike.available || (!initError && !entry.spike.connectionDead && (waiting || entry.intervening)));
   const title = <strong className="autopilot-worker-title">{name}</strong>;
   const count = reports.length > 0 ? reports.length + (reports.length === 1 ? ' report' : ' reports') : '';
   async function confirmStop() {
-    if (confirmingStop.current) return;
+    if (confirmingStop.current || !registration || !name) return;
     confirmingStop.current = true;
+    onStopError();
     try {
       if (await window.shelfApi.dialog.confirmStopDelegation(name)) {
         onConfirmStop();
-        act(D.ACTION.STOP);
+        await window.shelfApi.autopilot.control(registration.release);
       } else {
         opener.current?.focus({ preventScroll: true });
       }
     } catch (error) {
-      setDelegationError(String(error));
+      onStopError(String(error));
       opener.current?.focus({ preventScroll: true });
     } finally {
       confirmingStop.current = false;
     }
   }
-  return <section className="autopilot-worker" data-delegation-id={entry.id}>
+  return <section className="autopilot-worker" data-delegation-id={id}>
     <div className="autopilot-worker-summary">
       {hasDetails ? <button type="button" className="autopilot-worker-line autopilot-worker-toggle"
         aria-label={'Details for ' + name + (count ? ', ' + count : '')}
@@ -75,12 +71,12 @@ function WorkerRow({ worker, busy, parentUnavailable, onConfirmStop }: {
         {count && <span className="autopilot-report-count">{count}</span>}
       </button> : <div className="autopilot-worker-line">{title}</div>}
       <div className="autopilot-worker-meta">
-        <span className="autopilot-worker-agent">{agent}{model && ' (' + model + ')'}</span>
+        {spike && <span className="autopilot-worker-agent">{agent}{model && ' (' + model + ')'}</span>}
         {canIntervene && <button type="button" className="autopilot-intervention" disabled={waiting || busy}
           onClick={() => act(entry.intervening ? D.ACTION.RESUME : D.ACTION.INTERVENE)}>{entry.intervening ? 'End intervention' : 'Intervene'}</button>}
-        {!reportsOnly && <span className={'autopilot-worker-status' + (initError ? ' autopilot-worker-error' : '')}>{status === execution && <span aria-hidden="true" className={'agent-status-dot ' + (spike.running ? 'running' : 'idle')}>●</span>} {status}</span>}
+        {!reportsOnly && <span className={'autopilot-worker-status' + (status === 'Error' ? ' autopilot-worker-error' : '')}>{status === execution && <span aria-hidden="true" className={'agent-status-dot ' + (spike?.running ? 'running' : 'idle')}>●</span>} {status}</span>}
       </div>
-      {canControl && <button type="button" ref={opener} className="autopilot-row-action autopilot-worker-stop"
+      {registration && <button type="button" ref={opener} className="autopilot-row-action autopilot-worker-stop"
         aria-label={'Stop delegation for ' + name} title={'Stop delegation for ' + name}
         aria-haspopup="dialog" disabled={busy} onClick={() => void confirmStop()}>×</button>}
     </div>
@@ -117,19 +113,21 @@ export function AutopilotPanel({ owner, projectName, onConfirmStop }: {
   const owned = tasks.filter(t => sameAgentView(t.parent, owner.parent));
   const rows = new Map<string, WorkerRowData>();
   for (const task of owned) {
-    for (const worker of task.workers) rows.set(worker.delegationId, { id: worker.delegationId, savedLabel: worker.label });
+    for (const { delegationId, label } of task.workers) {
+      rows.set(delegationId, { id: delegationId, registration: {
+        label, release: { kind: A.CONTROL.RELEASE_WORKER, parent: task.parent, taskId: task.id, delegationId },
+      } });
+    }
   }
   for (const entry of entries) {
     if (!entry.autopilot || !sameAgentView(entry.main, owner.parent)) continue;
     const saved = rows.get(entry.id);
-    if (entry.autopilot.reports.length || (!entry.autopilot.ended && (saved || !compact))) {
-      rows.set(entry.id, { id: entry.id, savedLabel: saved?.savedLabel, entry });
-    } else {
-      rows.delete(entry.id);
+    if (entry.autopilot.reports.length || (saved && !entry.autopilot.ended)) {
+      rows.set(entry.id, { id: entry.id, registration: saved?.registration, entry });
     }
   }
   const visible = [...rows.values()];
-  const canCollapse = !compact || visible.some(worker => worker.savedLabel !== undefined && !worker.entry?.autopilot?.ended);
+  const canCollapse = !compact || visible.some(worker => worker.registration);
   const awaiting = owned.filter(t => !t.active && t.workers.length);
   const [draft, setDraft] = useState<AutopilotPermissions | null>(null);
   const [lookup, setLookup] = useState<AutopilotBranches>({ status: 'loading' });
@@ -208,7 +206,7 @@ export function AutopilotPanel({ owner, projectName, onConfirmStop }: {
       <button disabled={saving} onClick={() => void control({ kind: A.CONTROL.RESUME, taskId: t.id })}>Resume task</button></div>)}
     {visible.length > 0 && <div className="autopilot-worker-list" id={workers} hidden={canCollapse && !workersExpanded}>
       {visible.map(worker => <WorkerRow key={worker.id} worker={worker} busy={busy.includes(worker.id)} parentUnavailable={compact}
-        onConfirmStop={onConfirmStop} />)}
+        onConfirmStop={onConfirmStop} onStopError={error => setTaskError(key, error)} />)}
     </div>}
   </section>;
 }

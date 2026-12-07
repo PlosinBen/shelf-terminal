@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { DelegationSnapshot, DelegationView } from '@shared/agent-delegation';
 import { CLAUDE_PROVIDER } from '@shared/agent-providers';
 import { AUTOPILOT, developmentGrants } from '@shared/autopilot';
-import { setDelegations } from '../../delegationStore';
+import { setAutopilotSnapshot, setDelegations } from '../../delegationStore';
 import { AutopilotPanel } from './AutopilotPanel';
 
 vi.mock('../../delegationStore', async importOriginal => {
@@ -12,7 +12,10 @@ vi.mock('../../delegationStore', async importOriginal => {
   return { ...store, useDelegations: store.getDelegations };
 });
 
-afterEach(() => setDelegations([]));
+afterEach(() => {
+  setDelegations([]);
+  setAutopilotSnapshot({ parents: [], tasks: [] });
+});
 
 const main: DelegationView = {
   projectId: 'parent', agentViewId: 'parent-view', tabId: 'parent-tab',
@@ -32,9 +35,18 @@ function worker(id: string, available: boolean): DelegationSnapshot {
   };
 }
 
-function renderPanel() {
+function registerWorkers(...entries: DelegationSnapshot[]) {
+  setAutopilotSnapshot({ parents: [], tasks: [{
+    id: 'task', goal: 'Test worker controls', parent: main, active: true,
+    workers: entries.map(({ id, spike }) => ({
+      projectId: spike.projectId, agentViewId: spike.agentViewId, label: spike.projectName, delegationId: id,
+    })),
+  }] });
+}
+
+function renderPanel(parentAvailable = true) {
   return renderToStaticMarkup(createElement(AutopilotPanel, {
-    owner: { parent: main, parentAvailable: true, grants: developmentGrants(), reportState: AUTOPILOT.REPORT_STATE.NORMAL },
+    owner: { parent: main, parentAvailable, grants: developmentGrants(), reportState: AUTOPILOT.REPORT_STATE.NORMAL },
     projectName: main.projectName,
     onConfirmStop: vi.fn(),
   }));
@@ -49,6 +61,7 @@ function workerRow(markup: string, id: string) {
 it('hides Intervene only for the Unknown worker and restores it when the worker is available', () => {
   const disconnected = worker('disconnected', false);
   const connected = worker('connected', true);
+  registerWorkers(disconnected, connected);
   setDelegations([disconnected, connected]);
   const unavailable = renderPanel();
   expect(workerRow(unavailable, 'disconnected')).toContain('Unknown');
@@ -60,4 +73,42 @@ it('hides Intervene only for the Unknown worker and restores it when the worker 
   const recovered = renderPanel();
   expect(workerRow(recovered, 'disconnected')).toContain('>Intervene</button>');
   expect(workerRow(recovered, 'connected')).toContain('>Intervene</button>');
+});
+
+it('keeps release available for each registered status and leaves only report actions on ended history', () => {
+  const saved = worker('saved', false);
+  const disconnected = worker('disconnected', false);
+  disconnected.spike.connectionDead = true;
+  const errored = worker('errored', false);
+  errored.autopilot!.initError = 'Provider failed';
+  const waiting = worker('waiting', false);
+  waiting.autopilot!.waiting = true;
+  const idle = worker('idle', true);
+  const running = worker('running', true);
+  running.spike.running = true;
+  const intervention = worker('intervention', true);
+  intervention.intervening = true;
+  const suspended = worker('suspended', false);
+  suspended.autopilot!.ended = true;
+  const report = worker('report', false);
+  report.autopilot!.ended = true;
+  report.autopilot!.reports = [{ reportId: 'retained', delegationId: report.id, child: report.spike, summary: 'Retained report' }];
+  const observed = [disconnected, errored, waiting, idle, running, intervention, suspended];
+  registerWorkers(saved, ...observed);
+  setDelegations([...observed, report]);
+
+  const connected = renderPanel();
+  const unavailable = renderPanel(false);
+  for (const [id, status] of [
+    ['saved', 'Unknown'], ['disconnected', 'Disconnected'], ['errored', 'Error'], ['waiting', 'Waiting'],
+    ['idle', 'Idle'], ['running', 'Running'], ['intervention', 'User intervention'], ['suspended', 'Unknown'],
+  ]) {
+    expect(workerRow(unavailable, id)).toContain('> ' + status + '</span>');
+    expect(workerRow(unavailable, id)).toContain('aria-label="Stop delegation for ' + id + '"');
+    expect(workerRow(unavailable, id)).not.toContain('autopilot-intervention');
+  }
+  expect(workerRow(connected, 'waiting')).toContain('disabled="">Intervene');
+  expect(workerRow(connected, 'intervention')).toContain('>End intervention</button>');
+  expect(workerRow(unavailable, 'report')).toContain('Send this report');
+  expect(workerRow(unavailable, 'report')).not.toContain('Stop delegation');
 });

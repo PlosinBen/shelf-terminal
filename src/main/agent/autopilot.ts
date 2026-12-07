@@ -1,11 +1,11 @@
-import { notifyProjectConfigChanged, openProjectContents } from '../project-windows';
+import { isShelfSender, notifyProjectConfigChanged, openProjectContents } from '../project-windows';
 import { assertAntigravityPlatformSupport } from '@shared/antigravity';
 import { ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
 import { workerView } from './worker-prefs';
 import type { WorktreePrefsDraft } from '@shared/worktree-agent-prefs';
 import path from 'node:path';
 import { app, ipcMain, type BrowserWindow } from 'electron';
-import { AUTOPILOT as A, AUTOPILOT_WORKER_ROLE, developmentGrants, WORKTREE_STARTUP_MESSAGE, type TaskControl, type TaskWorker, type AutopilotSnapshot } from '@shared/autopilot';
+import { AUTOPILOT as A, AUTOPILOT_WORKER_ROLE, developmentGrants, releaseWorkerSchema, WORKTREE_STARTUP_MESSAGE, type TaskControl, type TaskWorker, type AutopilotSnapshot, type ReleaseWorker } from '@shared/autopilot';
 import { DELEGATION as D, sameAgentView, type DelegationView, type AgentViewRef, type WorktreeHandoff } from '@shared/agent-delegation';
 import { isWorktreeUnavailable, worktreeLabel } from '@shared/worktree';
 import { WORKTREE_MERGE, WorktreeMergeFailure } from '@shared/worktree-merge';
@@ -355,7 +355,21 @@ export function createAutopilot(deps: Dependencies) {
       return result;
     } finally { closing.delete(project.id); }
   }
-  async function control(action: TaskControl) {
+  function releaseWorker({ parent, taskId, delegationId }: ReleaseWorker) {
+    const task = tasks().get(taskId);
+    if (!sameAgentView(task.parent, parent)) throw new Error('Autopilot task owner has changed');
+    const worker = task.workers.find(w => w.delegationId === delegationId);
+    if (!worker) throw new Error('Worker assignment has changed');
+    const entry = deps.service.snapshots().find(e => e.id === delegationId);
+    if (entry && (!entry.autopilot || !sameAgentView(entry.main, parent) || !sameAgentView(entry.spike, worker))) {
+      throw new Error('Worker assignment has changed');
+    }
+    tasks().releaseWorker(task, delegationId);
+    if (!task.workers.some(w => w.delegationId !== delegationId)) disconnected.delete(taskId);
+    if (entry?.autopilot && !entry.autopilot.ended) deps.service.stop(delegationId);
+    publish();
+  }
+  async function control(action: Exclude<TaskControl, ReleaseWorker>) {
     if (action.kind === A.CONTROL.PAUSE_DELIVERY) {
       deps.service.pauseParentReports(action.parent);
       return;
@@ -417,7 +431,11 @@ export function createAutopilot(deps: Dependencies) {
   }
   function register() {
     ipcMain.handle(A.IPC.CURRENT, snapshots);
-    ipcMain.handle(A.IPC.CONTROL, (_event, action: TaskControl) => control(action));
+    ipcMain.handle(A.IPC.CONTROL, async (event, action: TaskControl) => {
+      if (action?.kind !== A.CONTROL.RELEASE_WORKER) return control(action);
+      if (!isShelfSender(event)) throw new Error('Releasing a worker requires the Shelf window');
+      releaseWorker(releaseWorkerSchema.parse(action));
+    });
     ipcMain.handle(A.IPC.SETTLE, (_event, id: string, error?: string) => pending.get(id)?.settle(error));
     ipcMain.handle(A.IPC.STARTUP, async (_event, projectId: string, instruction: string, paths: string[]) => {
       const project = repo().get(projectId);

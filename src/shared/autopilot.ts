@@ -16,7 +16,7 @@ export const AUTOPILOT = {
   },
   IPC: AUTOPILOT_IPC,
   REPORT_STATE: { NORMAL: 'normal', WAITING: 'waiting', PAUSED: 'paused' },
-  CONTROL: { PERMISSIONS: 'permissions', PAUSE_DELIVERY: 'pause-delivery', RESUME_DELIVERY: 'resume-delivery', RESUME: 'resume', END: 'end' },
+  CONTROL: { PERMISSIONS: 'permissions', PAUSE_DELIVERY: 'pause-delivery', RESUME_DELIVERY: 'resume-delivery', RESUME: 'resume', END: 'end', RELEASE_WORKER: 'release-worker' },
 } as const;
 
 export const WORKTREE_STARTUP_MESSAGE = 'Read the following working notes, review their progress and pending tasks, and continue within the scope authorized in the notes.';
@@ -35,10 +35,18 @@ export type AutopilotTask = z.infer<typeof taskSchema>;
 export type TaskView = AutopilotTask & { active: boolean; parentTabId?: string };
 export interface AutopilotParent { parent: AgentViewRef; displayName?: string; grants: AutopilotPermissions; parentTabId?: string; parentAvailable: boolean; reportState: typeof AUTOPILOT.REPORT_STATE[keyof typeof AUTOPILOT.REPORT_STATE] }
 export interface AutopilotSnapshot { parents: AutopilotParent[]; tasks: TaskView[] }
+export const releaseWorkerSchema = z.object({
+  kind: z.literal(AUTOPILOT.CONTROL.RELEASE_WORKER),
+  parent: ref,
+  taskId: taskSchema.shape.id,
+  delegationId: workerSchema.shape.delegationId,
+});
+export type ReleaseWorker = z.infer<typeof releaseWorkerSchema>;
 export type TaskControl =
   | { kind: typeof AUTOPILOT.CONTROL.PERMISSIONS; parent: AgentViewRef; grants: AutopilotPermissions }
   | { kind: typeof AUTOPILOT.CONTROL.PAUSE_DELIVERY; parent: AgentViewRef }
   | { kind: typeof AUTOPILOT.CONTROL.RESUME_DELIVERY; parent: AgentViewRef }
+  | ReleaseWorker
   | { kind: typeof AUTOPILOT.CONTROL.RESUME | typeof AUTOPILOT.CONTROL.END; taskId: string };
 export type DesktopWorkerRequest = {
   requestId: string; projectId: string; agentViewId: string;

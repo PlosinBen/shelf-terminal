@@ -93,15 +93,22 @@ export class AutopilotTasks {
     this.replace({ ...task, workers: task.workers.map(w => w === bound ? { ...w, workIds: [...(w.workIds ?? []), workId] } : w) });
   }
   detach(delegationId: string, requireSelection = false) {
-    this.removeWorker(delegationId, requireSelection, false);
+    const task = this.taskForDelegation(delegationId);
+    if (task) this.removeWorker(task, delegationId, requireSelection, false);
+  }
+  releaseWorker(task: AutopilotTask, delegationId: string) {
+    this.removeWorker(task, delegationId, true, !this.active.has(task.id));
   }
   completeClose(delegationId: string) {
-    this.removeWorker(delegationId, false, true);
+    const task = this.taskForDelegation(delegationId);
+    if (task) this.removeWorker(task, delegationId, false, true);
   }
-  private removeWorker(delegationId: string, requireSelection: boolean, retireEmpty: boolean) {
-    const task = this.tasks.find(t => t.workers.some(w => w.delegationId === delegationId));
-    if (!task) return;
-    const worker = task.workers.find(w => w.delegationId === delegationId)!;
+  private taskForDelegation(delegationId: string) {
+    return this.tasks.find(t => t.workers.some(w => w.delegationId === delegationId));
+  }
+  private removeWorker(task: AutopilotTask, delegationId: string, requireSelection: boolean, retireEmpty: boolean) {
+    const worker = task.workers.find(w => w.delegationId === delegationId);
+    if (!worker) throw new Error('Worker assignment has changed');
     const workers = task.workers.filter(w => w.delegationId !== delegationId);
     const retire = retireEmpty && !workers.length;
     this.save(this.tasks.flatMap(t => t.id !== task.id ? [t] : retire ? [] : [{ ...t, workers }]),

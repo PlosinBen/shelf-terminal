@@ -9,8 +9,13 @@ import { createDelegationService } from './delegation';
 
 const mocks = vi.hoisted(() => ({
   getPath: vi.fn(), handle: vi.fn(), get: vi.fn(), getAll: vi.fn(), add: vi.fn(), addGit: vi.fn(), migrate: vi.fn(), lifecycle: vi.fn(), merge: vi.fn(), close: vi.fn(),
+  isShelfSender: vi.fn(),
 }));
 vi.mock('electron', () => ({ app: { getPath: mocks.getPath }, ipcMain: { handle: mocks.handle } }));
+vi.mock('../project-windows', async importOriginal => ({
+  ...await importOriginal<typeof import('../project-windows')>(),
+  isShelfSender: mocks.isShelfSender,
+}));
 vi.mock('../projects/repository-provider', () => ({ getProjectsRepository: () => ({ get: mocks.get, getAll: mocks.getAll, add: mocks.add }) }));
 vi.mock('../worktree/add', () => ({ addGitWorktree: mocks.addGit }));
 vi.mock('../worktree/merge-service', () => ({ mergeWorktreeProject: mocks.merge }));
@@ -100,6 +105,55 @@ for (const action of ['release', 'end'] as const) {
     expect(runtime.list(parent).tasks).toEqual(action === 'end' ? [] : [expect.objectContaining({ active: false, workers: [] })]);
     expect(service.snapshots()[0].autopilot?.ended).toBe(true);
     expect(deliver).not.toHaveBeenCalled();
+  });
+}
+
+for (const resumeDuringConfirmation of [false, true]) {
+  it(`releases the confirmed saved binding only (resumed during confirmation=${resumeDuringConfirmation})`, async () => {
+    const beforeRestart = setup();
+    await beforeRestart.runtime.handoff({
+      parent, childProjectId: child.id, notePaths: ['notes/A.md'], startupText: null,
+      grants: { ...developmentGrants(), attach: true },
+    });
+    const [task] = beforeRestart.runtime.list(parent).tasks;
+    const [{ delegationId }] = task.workers;
+    const { runtime, service, input, deliver } = setup();
+    runtime.register();
+    const control = mocks.handle.mock.calls.find(([channel]) => channel === AUTOPILOT.IPC.CONTROL)![1];
+    const request = { kind: AUTOPILOT.CONTROL.RELEASE_WORKER, parent, taskId: task.id, delegationId } satisfies TaskControl;
+    await expect(control(null, request)).rejects.toThrow('Shelf window');
+    mocks.isShelfSender.mockReturnValue(true);
+    await expect(control(null, { ...request, parent: { ...parent, agentViewId: 'other' } })).rejects.toThrow('owner');
+    await expect(control(null, { ...request, delegationId: 'other' })).rejects.toThrow('assignment');
+    expect(runtime.list(parent).tasks[0].workers).toEqual(task.workers);
+
+    if (resumeDuringConfirmation) {
+      await control(null, { kind: AUTOPILOT.CONTROL.RESUME, taskId: task.id });
+      service.submit(worker, delegationId, 'Pending report');
+      const blockedSave = path.join(directory, 'autopilot-tasks.json.tmp');
+      fs.mkdirSync(blockedSave);
+      await expect(control(null, request)).rejects.toThrow(/EISDIR|illegal operation|directory/i);
+      expect(runtime.occupied(worker)).toBe(true);
+      expect(service.snapshots()[0].autopilot).toMatchObject({ ended: false, reports: [{ summary: 'Pending report' }] });
+      fs.rmdirSync(blockedSave);
+      input.mockClear();
+      deliver.mockClear();
+    }
+    await control(null, request);
+    expect(runtime.occupied(worker)).toBe(false);
+    expect(runtime.needsConsent(parent, task.id, worker)).toBe(true);
+    expect(input).not.toHaveBeenCalled();
+    expect(deliver).not.toHaveBeenCalled();
+    if (resumeDuringConfirmation) {
+      expect(service.snapshots()[0].autopilot).toMatchObject({ ended: true, reports: [{ summary: 'Pending report' }] });
+    } else {
+      expect(service.snapshots()).toEqual([]);
+      expect(runtime.list(parent).tasks).toEqual([]);
+    }
+    service.select(parent, worker);
+    const replacement = await runtime.attach(parent, resumeDuringConfirmation ? task.id : undefined, worker, 'New assignment', () => true);
+    await expect(control(null, request)).rejects.toThrow(/task no longer exists|assignment/);
+    expect(runtime.list(parent).tasks.find(t => t.workers.length)?.workers[0].delegationId).toBe(replacement.delegationId);
   });
 }
 

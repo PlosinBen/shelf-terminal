@@ -411,7 +411,7 @@ test.describe('unified Autopilot takeover', () => {
     const savedRow = panel().locator(`[data-delegation-id="${delegationId}"]`);
     await expect(panel().locator('.autopilot-worker')).toHaveCount(1);
     await expect(savedRow.locator('.autopilot-worker-status')).toHaveText('Unknown');
-    await expect(savedRow.getByRole('button')).toHaveCount(0);
+    await expect(savedRow.getByRole('button', { name: /Stop delegation for/ })).toBeEnabled();
     await connectToProject(page);
     await main();
     const parent = await activeProject();
@@ -423,6 +423,7 @@ test.describe('unified Autopilot takeover', () => {
     await expect(parent.locator('.agent-msg-reply:visible').filter({ hasText: delegationId })).toContainText('"available":true');
     await expect(panel().locator('.autopilot-worker')).toHaveCount(1);
     await expect(savedRow.locator('.autopilot-worker-status')).toHaveText(/^● Idle$/);
+    await expect(savedRow.getByRole('button', { name: /Stop delegation for/ })).toBeEnabled();
     expect(await page.evaluate(() => window.shelfApi.delegation.current())).toMatchObject([{ id: delegationId, delivery: null }]);
     expect((await page.evaluate(() => window.shelfApi.autopilot.current())).tasks[0].active).toBe(false);
     await expect(picker()).toHaveCount(0);
