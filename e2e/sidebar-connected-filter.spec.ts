@@ -95,6 +95,49 @@ test.describe('sidebar connected-only filter', () => {
     fs.rmSync(userDataDir, { recursive: true, force: true });
   });
 
+  for (const label of ['Alpha', 'feature/connected-child']) {
+    test(`pointer menu dismissal leaves ${label} selected without row focus`, async ({}, testInfo) => {
+      const row = page.getByRole('group', { name: label, exact: true });
+      const menu = page.getByRole('group', { name: 'Project actions' });
+      const prompt = page.locator('.connect-prompt');
+      await row.click();
+      await prompt.focus();
+
+      await row.click({ button: 'right' });
+      await expect(menu).toBeVisible();
+      await expect(row).toHaveClass(/\bactive\b/);
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0);
+      const screenshot = testInfo.outputPath('pointer-menu-after-escape.png');
+      await page.locator('.sidebar').screenshot({ path: screenshot });
+      await testInfo.attach('Projects after right-click and Escape', { path: screenshot, contentType: 'image/png' });
+      expect.soft(await row.evaluate(element => ({
+        focused: document.activeElement === element,
+        focusVisible: element.matches(':focus-visible'),
+        hovered: element.matches(':hover'),
+        outline: getComputedStyle(element).outlineStyle,
+      }))).toEqual({ focused: false, focusVisible: false, hovered: true, outline: 'none' });
+
+      await row.evaluate(element => element.addEventListener('click', () => {
+        element.setAttribute('data-test-activated', 'true');
+      }, { once: true }));
+      await page.keyboard.press('Enter');
+      await expect(row).not.toHaveAttribute('data-test-activated', 'true');
+      await expect(row).toHaveAttribute('data-open', 'false');
+      await expect(prompt.locator('strong')).toHaveText(label);
+
+      await row.focus();
+      await page.keyboard.press('Shift+F10');
+      await expect(menu.locator('button:not(:disabled)').first()).toBeFocused();
+      await page.keyboard.press('End');
+      await expect(menu.locator('button:not(:disabled)').last()).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0);
+      await expect(row).toBeFocused();
+      await expect(row).toHaveCSS('outline-style', 'solid');
+    });
+  }
+
   test('uses the selected project label and connects that project by click or Enter', async () => {
     const row = (label: string) => page.getByRole('group', { name: label, exact: true });
     const parent = row('Alpha');

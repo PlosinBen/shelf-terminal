@@ -282,9 +282,11 @@ export function Sidebar() {
     );
   }, [contextMenu, menuBesideProjectView, sidebarWidth]);
 
-  // Close context menu on outside click
   useEffect(() => {
     if (!contextMenu) return;
+    // A pointer menu owns focus without arming its first action or restoring focus to the row.
+    if (!contextMenu.trigger) menuRef.current?.focus({ preventScroll: true });
+
     const handler = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setContextMenu(null);
@@ -591,6 +593,7 @@ export function Sidebar() {
           <div
             ref={menuRef}
             className={menuBesideProjectView ? `context-menu ${PROJECT_ACTIONS_MENU_CLASS}` : 'context-menu'}
+            tabIndex={-1}
             role="group"
             aria-label="Project actions"
             onKeyDown={moveMenuFocus}

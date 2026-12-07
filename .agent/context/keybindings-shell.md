@@ -157,7 +157,9 @@ Project Edit 的 Escape 先關閉內層色盤，表單草稿可繼續編輯。Wo
 
 Settings 和 Project Edit 的 Tab 在目前表單的可編輯欄位間循環。委派選擇器初始聚焦 Cancel，方向鍵移動選擇，Escape 送出取消並回到原焦點。Settings 以方向鍵與 Home／End 切換分頁。
 
-Sidebar 專案列與已聚焦的 TabBar 分頁可用 Shift+F10 或 Context Menu 鍵開啟操作。TabBar 的 New tab 按鈕可用 Enter 或 Space 開啟。以鍵盤開啟時，選單聚焦第一個可用操作，方向鍵與 Home／End 移動焦點，Escape 回到入口。滑鼠開啟的選單沿用既有焦點行為。
+Sidebar 專案列與已聚焦的 TabBar 分頁可用 Shift+F10 或 Context Menu 鍵開啟操作。TabBar 的 New tab 按鈕可用 Enter 或 Space 開啟。以鍵盤開啟時，選單聚焦第一個可用操作，方向鍵與 Home／End 移動焦點，Escape 回到入口。
+
+滑鼠右鍵開啟 Sidebar 的 Project 或 worktree 選單時，焦點移到選單容器。Chromium 會在右鍵按下時聚焦列，若焦點留在列上，Escape 會觸發列的 `:focus-visible` 外框與焦點 tooltip，後續 Enter 也會啟用列。滑鼠選單關閉時釋放焦點，保留列的選取狀態與 hover 行為。
 
 ## keybindings-shell#14 — 桌面資訊列與工具列的鍵盤入口 · [Decision]
 
