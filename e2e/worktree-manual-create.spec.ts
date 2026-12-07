@@ -1342,7 +1342,7 @@ test.describe('user-initiated worktree create', () => {
     expect((await page.evaluate(() => window.shelfApi.autopilot.current())).tasks).toEqual([]);
   });
 
-  test('restart retains a task and opens its original parent only after manual resume', async () => {
+  test('restart retains a task and opens its original parent only after manual resume', async ({}, info) => {
     await openAgentFromProject(page);
     await sendAgentPrompt(await activeProject(), `worktree_create:feature/resume demo.md ${CLAUDE_PROVIDER}`);
     const dialog = page.locator(NEW_WORKTREE_DIALOG);
@@ -1366,6 +1366,12 @@ test.describe('user-initiated worktree create', () => {
     const panel = page.locator('.autopilot-panel:visible');
     await expect(panel).toContainText('Awaiting resume');
     await expect(panel.getByRole('button', { name: 'Resume task' })).toHaveCount(1);
+    expect(await page.evaluate(() => window.shelfApi.delegation.current())).toEqual([]);
+    const row = panel.locator(`[data-delegation-id="${original.workers[0].delegationId}"]`);
+    await expect(row).toBeVisible();
+    await expect(row.locator('.autopilot-worker-status')).toHaveText('Unknown');
+    await expect(row.getByRole('button')).toHaveCount(0);
+    await panel.screenshot({ path: info.outputPath('saved-worker-before-resume.png'), animations: 'disabled' });
     await expect(panel).not.toContainText('Old empty task');
     expect(JSON.parse(fs.readFileSync(taskFile, 'utf8')).tasks.map((t: { id: string }) => t.id)).toEqual([original.id]);
     await expect(page.locator('.connect-prompt')).toBeVisible();
@@ -1374,6 +1380,8 @@ test.describe('user-initiated worktree create', () => {
     await expect((await activeProject()).locator('.agent-messages:visible')).toContainText('Task resumed: feature/resume', { timeout: 20_000 });
     await expect(panel.getByRole('button', { name: 'Pause reports' })).toBeVisible();
     await expect(panel.getByRole('button', { name: 'Resume task' })).toHaveCount(0);
+    await expect(panel.locator('.autopilot-worker')).toHaveCount(1);
+    await expect(row.getByRole('button', { name: /Stop delegation for/ })).toBeEnabled();
     const blockedSave = path.join(userDataDir, 'autopilot-tasks.json.tmp');
     fs.mkdirSync(blockedSave);
     await panel.getByRole('button', { name: 'Autopilot permissions' }).click();
@@ -1863,7 +1871,8 @@ test.describe('user-initiated worktree create', () => {
       .toContain('branch refs/heads/' + target);
   });
 
-  test('Autopilot sidebar across projects preserves focus, drafts and owner routing', async () => {
+  test('Autopilot sidebar across projects preserves focus, drafts and owner routing', async ({}, info) => {
+    test.setTimeout(100_000);
     await page.setViewportSize({ width: 1240, height: 900 });
     const entry = page.getByRole('button', { name: 'Autopilot', exact: true });
     const sidebar = page.getByRole('complementary', { name: 'Autopilot' });
@@ -1946,6 +1955,40 @@ test.describe('user-initiated worktree create', () => {
     await expect(base.getByRole('button', { name: 'Resume reports' })).toBeVisible();
     await expect(other.locator('.autopilot-worker')).toHaveCount(1);
     await expect(page.locator('.sidebar-item.active')).toContainText('Second Parent');
+
+    const { tasks } = await snapshot();
+    await app.close();
+    app = await launchElectron({ args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
+      env: { ...process.env, SHELF_TEST_MODE: '1', NODE_ENV: 'test' } });
+    page = await app.firstWindow();
+    await page.setViewportSize({ width: 1240, height: 900 });
+    await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click();
+    await page.getByRole('button', { name: 'Autopilot', exact: true }).click();
+    const restoredSidebar = page.getByRole('complementary', { name: 'Autopilot' });
+    const restoredBase = restoredSidebar.getByRole('region', { name: /^WT Base \/ / });
+    const restoredOther = restoredSidebar.getByRole('region', { name: /^Second Parent \/ / });
+    await expect(restoredSidebar.locator('.autopilot-worker-total')).toHaveText('3 workers');
+    await expect(restoredBase.locator('.autopilot-worker')).toHaveCount(2);
+    await expect(restoredOther.locator('.autopilot-worker')).toHaveCount(1);
+    for (const task of tasks) {
+      const region = task.parent.projectId === PROJECT_ID ? restoredBase : restoredOther;
+      for (const { delegationId, label } of task.workers) {
+        const row = region.locator(`[data-delegation-id="${delegationId}"]`);
+        await expect(row.locator('.autopilot-worker-title')).toHaveText(label);
+        await expect(row.locator('.autopilot-worker-status')).toHaveText('Unknown');
+        await expect(row.getByRole('button')).toHaveCount(0);
+      }
+    }
+    const workerToggle = restoredBase.locator('.autopilot-list-toggle');
+    await workerToggle.click();
+    await expect(restoredBase.locator('.autopilot-worker:visible')).toHaveCount(0);
+    await expect(restoredOther.locator('.autopilot-worker:visible')).toHaveCount(1);
+    await workerToggle.click();
+    await expect(restoredBase.locator('.autopilot-worker:visible')).toHaveCount(2);
+    await expect(page.locator('.connect-prompt')).toBeVisible();
+    expect(await page.evaluate(() => window.shelfApi.delegation.current())).toEqual([]);
+    expect((await snapshot()).tasks).toMatchObject(tasks.map(task => ({ id: task.id, active: false, workers: task.workers })));
+    await page.screenshot({ path: info.outputPath('saved-workers-by-parent.png') });
   });
 
   test('Autopilot rejects stacked work and interrupts only the specified assignment', async () => {

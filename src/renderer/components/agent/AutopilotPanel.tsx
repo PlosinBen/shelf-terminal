@@ -11,10 +11,12 @@ import { getProjectById } from '../../store';
 import { autopilotTargetIssue, readAutopilotBranches, type AutopilotBranches } from './autopilot-branches';
 import { dismissOnEscape } from '../../utils/renderer-overlay';
 
-function WorkerRow({ entry, busy, reportsOnly, confirmingStop, setConfirmingStop, onConfirmStop }: {
-  entry: DelegationSnapshot;
+type WorkerRowData = { id: string; savedLabel?: string; entry?: DelegationSnapshot };
+
+function WorkerRow({ worker, busy, parentUnavailable, confirmingStop, setConfirmingStop, onConfirmStop }: {
+  worker: WorkerRowData;
   busy: boolean;
-  reportsOnly: boolean;
+  parentUnavailable: boolean;
   confirmingStop: boolean;
   setConfirmingStop: (open: boolean) => void;
   onConfirmStop: () => void;
@@ -26,10 +28,17 @@ function WorkerRow({ entry, busy, reportsOnly, confirmingStop, setConfirmingStop
   const opener = useRef<HTMLButtonElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const stop = useRef<HTMLButtonElement>(null);
+  const { id, savedLabel, entry } = worker;
+  if (!entry?.autopilot) return <section className="autopilot-worker" data-delegation-id={id}>
+    <div className="autopilot-worker-summary">
+      <div className="autopilot-worker-line"><strong className="autopilot-worker-title">{savedLabel}</strong></div>
+      <div className="autopilot-worker-meta"><span className="autopilot-worker-status">Unknown</span></div>
+    </div>
+  </section>;
   const { spike, autopilot, delivery } = entry;
-  if (!autopilot) return null;
   const name = spike.projectName;
   const { reports, ended, waiting, initError, noticeError } = autopilot;
+  const reportsOnly = parentUnavailable && (savedLabel === undefined || ended);
   const model = spike.available ? spike.currentModel : undefined;
   const provider = isAgentProvider(spike.provider) ? providerLabel(spike.provider) : spike.provider;
   const agent = provider && provider !== spike.displayName ? spike.displayName + ' · ' + provider : spike.displayName;
@@ -41,7 +50,7 @@ function WorkerRow({ entry, busy, reportsOnly, confirmingStop, setConfirmingStop
     emitAgent(D.EVENT.ACTION, { id: entry.id, action, reportId });
   const execution = spike.running ? 'Running' : 'Idle';
   const status = workerStatus(entry, autopilot, execution);
-  const canControl = !reportsOnly && !ended;
+  const canControl = !parentUnavailable && !ended;
   const canIntervene = canControl && (spike.available || (!initError && !spike.connectionDead && (waiting || entry.intervening)));
   const title = <strong className="autopilot-worker-title">{name}</strong>;
   const count = reports.length > 0 ? reports.length + (reports.length === 1 ? ' report' : ' reports') : '';
@@ -122,8 +131,21 @@ export function AutopilotPanel({ owner, projectName, onConfirmStop }: {
   const compact = !owner.parentAvailable;
   const name = projectName + ' / ' + (owner.displayName ?? 'Saved Agent View');
   const owned = tasks.filter(t => sameAgentView(t.parent, owner.parent));
-  const outgoing = entries.filter(e => e.autopilot && sameAgentView(e.main, owner.parent));
-  const visible = outgoing.filter(e => e.autopilot!.reports.length || (!compact && !e.autopilot!.ended));
+  const rows = new Map<string, WorkerRowData>();
+  for (const task of owned) {
+    for (const worker of task.workers) rows.set(worker.delegationId, { id: worker.delegationId, savedLabel: worker.label });
+  }
+  for (const entry of entries) {
+    if (!entry.autopilot || !sameAgentView(entry.main, owner.parent)) continue;
+    const saved = rows.get(entry.id);
+    if (entry.autopilot.reports.length || (!entry.autopilot.ended && (saved || !compact))) {
+      rows.set(entry.id, { id: entry.id, savedLabel: saved?.savedLabel, entry });
+    } else {
+      rows.delete(entry.id);
+    }
+  }
+  const visible = [...rows.values()];
+  const canCollapse = !compact || visible.some(worker => worker.savedLabel !== undefined && !worker.entry?.autopilot?.ended);
   const awaiting = owned.filter(t => !t.active && t.workers.length);
   const [draft, setDraft] = useState<AutopilotPermissions | null>(null);
   const [lookup, setLookup] = useState<AutopilotBranches>({ status: 'loading' });
@@ -132,7 +154,8 @@ export function AutopilotPanel({ owner, projectName, onConfirmStop }: {
   const [saving, setSaving] = useState(false);
   const [workersExpanded, setWorkersExpanded] = useState(true);
   const [pendingStop, setPendingStop] = useState<string | null>(null);
-  if (pendingStop && (compact || !visible.some(entry => entry.id === pendingStop && !entry.autopilot?.ended))) {
+  const pendingEntry = pendingStop ? rows.get(pendingStop)?.entry : undefined;
+  if (pendingStop && (compact || !pendingEntry || pendingEntry.autopilot?.ended)) {
     setPendingStop(null);
   }
   const key = JSON.stringify([owner.parent.projectId, owner.parent.agentViewId]);
@@ -172,7 +195,7 @@ export function AutopilotPanel({ owner, projectName, onConfirmStop }: {
   return <section className="autopilot-panel" aria-label={name}>
     <header className="autopilot-toolbar">
       <span className="autopilot-heading">
-        {visible.length > 0 && !compact ? <button type="button" className="autopilot-list-toggle" aria-controls={workers}
+        {visible.length > 0 && canCollapse ? <button type="button" className="autopilot-list-toggle" aria-controls={workers}
           aria-expanded={workersExpanded} onClick={() => {
             setWorkersExpanded(!workersExpanded);
             setPendingStop(null);
@@ -207,9 +230,9 @@ export function AutopilotPanel({ owner, projectName, onConfirmStop }: {
     </form>}</div>}
     {awaiting.map(t => <div key={t.id} className="autopilot-notice">Awaiting resume · {t.goal}
       <button disabled={saving} onClick={() => void control({ kind: A.CONTROL.RESUME, taskId: t.id })}>Resume task</button></div>)}
-    {visible.length > 0 && <div className="autopilot-worker-list" id={workers} hidden={!compact && !workersExpanded}>
-      {visible.map(entry => <WorkerRow key={entry.id} entry={entry} busy={busy.includes(entry.id)} reportsOnly={compact}
-        confirmingStop={pendingStop === entry.id} setConfirmingStop={open => setPendingStop(open ? entry.id : null)}
+    {visible.length > 0 && <div className="autopilot-worker-list" id={workers} hidden={canCollapse && !workersExpanded}>
+      {visible.map(worker => <WorkerRow key={worker.id} worker={worker} busy={busy.includes(worker.id)} parentUnavailable={compact}
+        confirmingStop={pendingStop === worker.id} setConfirmingStop={open => setPendingStop(open ? worker.id : null)}
         onConfirmStop={onConfirmStop} />)}
     </div>}
   </section>;

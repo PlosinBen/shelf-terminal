@@ -376,7 +376,7 @@ test.describe('unified Autopilot takeover', () => {
     expect(ended.autopilot?.ended).toBe(true);
     expect(ended.autopilot?.reports).toHaveLength(1);
   });
-  test('release retains late reports; fresh selection reattaches; restart awaits manual resume', async () => {
+  test('release retains late reports; fresh selection reattaches; restart awaits manual resume', async ({}, info) => {
     await (await activeProject()).locator('.tab-bar .tab').last().click({ button: 'right' });
     await (await activeProject()).getByRole('button', { name: 'Save to Default', exact: true }).click();
     const entry = await selectAndStart('slow:A');
@@ -407,17 +407,27 @@ test.describe('unified Autopilot takeover', () => {
     const tasks = (await page.evaluate(() => window.shelfApi.autopilot.current())).tasks;
     expect(tasks).toHaveLength(1);
     expect(tasks[0]).toMatchObject({ active: false, workers: [expect.objectContaining({ projectId: entry.spike.projectId })] });
+    const [{ delegationId, projectId, agentViewId }] = tasks[0].workers;
+    const savedRow = panel().locator(`[data-delegation-id="${delegationId}"]`);
+    await expect(panel().locator('.autopilot-worker')).toHaveCount(1);
+    await expect(savedRow.locator('.autopilot-worker-status')).toHaveText('Unknown');
+    await expect(savedRow.getByRole('button')).toHaveCount(0);
     await connectToProject(page);
     await main();
     const parent = await activeProject();
     await expect(parent.locator('.agent-textarea:visible')).toBeEditable();
-    const [{ delegationId, projectId, agentViewId }] = tasks[0].workers;
+    expect(await page.evaluate(() => window.shelfApi.delegation.current())).toEqual([]);
     await sendAgentPrompt(parent, 'apptool:autopilot.attach:' + JSON.stringify({
       taskId: tasks[0].id, projectId, agentViewId, content: 'Recovery must not dispatch this',
     }));
     await expect(parent.locator('.agent-msg-reply:visible').filter({ hasText: delegationId })).toContainText('"available":true');
+    await expect(panel().locator('.autopilot-worker')).toHaveCount(1);
+    await expect(savedRow.locator('.autopilot-worker-status')).toHaveText(/^● Idle$/);
+    expect(await page.evaluate(() => window.shelfApi.delegation.current())).toMatchObject([{ id: delegationId, delivery: null }]);
+    expect((await page.evaluate(() => window.shelfApi.autopilot.current())).tasks[0].active).toBe(false);
     await expect(picker()).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Resume task' })).toHaveCount(1);
+    await sidebar().screenshot({ path: info.outputPath('saved-worker-recovered-awaiting-resume.png') });
     await sendAgentPrompt(parent, 'apptool:' + DELEGATION.OP.SEND + ':' + JSON.stringify({ delegationId, content: 'Blocked before resume' }));
     await expect(parent.locator('.agent-msg-reply:visible').filter({ hasText: 'manual resume' })).toBeVisible();
   });
