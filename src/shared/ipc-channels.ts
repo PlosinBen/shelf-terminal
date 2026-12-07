@@ -38,6 +38,8 @@ export const IPC = {
   // Generic dialog from renderer
   DIALOG_WARN: 'dialog:warn',
   DIALOG_CONFIRM: 'dialog:confirm',
+  DIALOG_STOP_DELEGATION: 'dialog:stop-delegation',
+  DIALOG_STOP_DELEGATION_RESULT: 'dialog:stop-delegation-result',
 
   // Renderer → Main (send, no response)
   PTY_INPUT: 'pty:input',

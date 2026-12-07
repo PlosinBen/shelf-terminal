@@ -5,6 +5,17 @@ import fs from 'fs';
 import os from 'os';
 import { FAKE_TEST_ENV } from '../agent-server/providers/fake/test-env';
 import { E2E_BACKGROUND_WINDOWS_SWITCH } from '../src/shared/project-windows';
+import { STOP_DELEGATION_DIALOG_PARAM } from '../src/shared/stop-delegation-dialog';
+
+export async function stopDelegationDialog(shell: Page) {
+  let target: Page | undefined;
+  await expect.poll(() => {
+    target = shell.context().pages().find(page => !page.isClosed() &&
+      new URL(page.url()).searchParams.has(STOP_DELEGATION_DIALOG_PARAM));
+    return !!target;
+  }).toBe(true);
+  return target!.getByRole('dialog', { name: /^Stop delegation for / });
+}
 
 export async function selectTheme(page: Page, theme: string) {
   await stubLocalFonts(page);

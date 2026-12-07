@@ -145,6 +145,10 @@ contextBridge.exposeInMainWorld('shelfApi', {
     validateDirs: () => ipcRenderer.invoke(IPC.PROJECT_VALIDATE_DIRS),
   },
   dialog: {
+    confirmStopDelegation: (worker: string): Promise<boolean> =>
+      ipcRenderer.invoke(IPC.DIALOG_STOP_DELEGATION, worker),
+    resolveStopDelegation: (confirmed: boolean) =>
+      ipcRenderer.send(IPC.DIALOG_STOP_DELEGATION_RESULT, confirmed),
     warn: (title: string, message: string) =>
       ipcRenderer.invoke(IPC.DIALOG_WARN, { title, message }),
     confirm: (title: string, message: string, confirmLabel?: string): Promise<boolean> =>

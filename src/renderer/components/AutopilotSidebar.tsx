@@ -21,7 +21,7 @@ export function AutopilotSidebar() {
         const name = projects.find(project => project.id === projectId)?.name
           ?? entries.find(entry => entry.main.projectId === projectId)?.main.projectName ?? 'Unavailable project';
         return <AutopilotPanel key={JSON.stringify([projectId, agentViewId])} owner={owner} projectName={name}
-          onConfirmStop={() => closeButton.current?.focus()} />;
+          onConfirmStop={() => closeButton.current?.focus({ preventScroll: true })} />;
       })}
     </div>
   </RightPanel>;

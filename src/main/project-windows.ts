@@ -33,6 +33,8 @@ interface Runtime {
 }
 
 const runtimes = new Map<string, Runtime>();
+// Index 0 is the Shell renderer. Native dialogs sit above all Project views.
+const SHELL_PROJECT_LAYER = 1;
 let selectedProjectId: string | null = null;
 let inlineBounds: ProjectWindowBounds | null = null;
 
@@ -168,7 +170,7 @@ function returnToShell(runtime: Runtime, focus: boolean) {
   const window = runtime.detached;
   if (!window || !shell || shell.isDestroyed()) return;
   window.contentView.removeChildView(runtime.view);
-  try { shell.contentView.addChildView(runtime.view); }
+  try { shell.contentView.addChildView(runtime.view, SHELL_PROJECT_LAYER); }
   catch (error) {
     window.contentView.addChildView(runtime.view);
     throw error;
@@ -272,7 +274,7 @@ async function ensureRuntime(projectId: string, preload: string, rendererUrl: st
   runtimes.set(projectId, runtime);
   view.webContents.once('destroyed', () => disposeRuntime(runtime));
   setup(view.webContents);
-  shell.contentView.addChildView(view);
+  shell.contentView.addChildView(view, SHELL_PROJECT_LAYER);
   placeInline(runtime);
   const url = new URL(rendererUrl);
   url.searchParams.set('projectWindow', projectId);

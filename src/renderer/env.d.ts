@@ -79,6 +79,8 @@ interface ShelfApi {
     validateDirs: () => Promise<string[]>;
   };
   dialog: {
+    confirmStopDelegation(worker: string): Promise<boolean>;
+    resolveStopDelegation(confirmed: boolean): void;
     warn: (title: string, message: string) => Promise<void>;
     confirm: (title: string, message: string, confirmLabel?: string) => Promise<boolean>;
   };

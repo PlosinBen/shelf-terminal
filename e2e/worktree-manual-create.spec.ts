@@ -5,13 +5,14 @@ import { execFileSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
-import { connectToProject, openAgentFromProject, openAgentTab, projectPage, selectedProjectPage, sendAgentPrompt } from './helpers';
+import { connectToProject, openAgentFromProject, openAgentTab, projectPage, selectedProjectPage, sendAgentPrompt, stopDelegationDialog } from './helpers';
 import { FAKE_TEST_ENV, FAKE_WORKTREE_MODEL } from '../agent-server/providers/fake/test-env';
 import { DELEGATION } from '../src/shared/agent-delegation';
 import { AUTOPILOT, developmentGrants } from '../src/shared/autopilot';
 import { IPC } from '../src/shared/ipc-channels';
 import { LINK_OPEN } from '../src/shared/link-open-intent';
 import { CODEX_WORKER_PERMISSION } from '../src/shared/codex-worker-permission';
+import { STOP_DELEGATION_DIALOG_PARAM } from '../src/shared/stop-delegation-dialog';
 
 /**
  * User-initiated worktree create (the #entry pivot) — sidebar "New Worktree" →
@@ -184,7 +185,7 @@ test.describe('user-initiated worktree create', () => {
     }
     seedProject(userDataDir, repo, featureNoteDir, title.includes('agent proposal') || title.includes('Autopilot stop confirmation'),
       title.includes('startup selections') || title.includes('clear inherited'));
-    if (title.includes('Autopilot sidebar across projects')) {
+    if (title.includes('Autopilot sidebar across projects') || title.includes('Autopilot stop confirmation')) {
       execFileSync('git', ['branch', 'base-target'], { cwd: repo });
       const otherRepo = path.join(repo, 'other');
       fs.mkdirSync(otherRepo);
@@ -1067,7 +1068,7 @@ test.describe('user-initiated worktree create', () => {
     await expectReadableTooltip(tooltip('Pause reports'), 'Pause reports');
 
     await panel.getByRole('button', { name: 'Stop delegation for feature/toolbar-tooltips' }).click();
-    await panel.getByRole('group', { name: /^Stop delegation for / }).getByRole('button', { name: 'Stop delegation', exact: true }).click();
+    await (await stopDelegationDialog(page)).getByRole('button', { name: 'Stop delegation', exact: true }).click();
     await expect(total).toHaveText('0 workers');
     await expect(panel.locator('.autopilot-worker')).toHaveCount(0);
     const headerBox = (await header.boundingBox())!;
@@ -1290,7 +1291,7 @@ test.describe('user-initiated worktree create', () => {
     await expect(page.locator('.sidebar-item.active')).toContainText('WT Base');
     const card = panel.locator('.autopilot-worker').filter({ hasText: 'feature/second' });
     await card.getByRole('button', { name: 'Stop delegation for feature/second' }).click();
-    await card.getByRole('group', { name: /^Stop delegation for / }).getByRole('button', { name: 'Stop delegation', exact: true }).click();
+    await (await stopDelegationDialog(page)).getByRole('button', { name: 'Stop delegation', exact: true }).click();
     const second = page.locator('.sidebar-item.worktree-child', { hasText: 'feature/second' });
     await second.click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'Disconnect' }).click();
@@ -1773,7 +1774,7 @@ test.describe('user-initiated worktree create', () => {
     await expect(other.getByRole('button', intervention)).toBeEnabled();
   });
 
-  test('Autopilot stop confirmation stays with the worker across Project selection', async ({}, info) => {
+  test('Autopilot stop confirmation centers over connected Projects and keeps its worker', async ({}, info) => {
     const owner = await openAgentFromProject(page);
     fs.writeFileSync(path.join(userDataDir, 'release-a'), '');
     const target = 'feature/stop-disconnected-' + 'long-worker-name-'.repeat(5) + 'end';
@@ -1787,85 +1788,161 @@ test.describe('user-initiated worktree create', () => {
       await create.getByRole('button', { name: 'Create', exact: true }).click();
       await expect(create).toBeHidden({ timeout: 30_000 });
     }
+    const sidebar = page.getByRole('complementary', { name: 'Autopilot' });
+    const ownerPanel = sidebar.getByRole('region', { name: /^WT Base \/ / });
+    const worker = ownerPanel.locator('.autopilot-worker', { hasText: target });
+    const details = worker.getByRole('button', { name: /^Details for .*1 report/ });
+    await page.getByRole('group', { name: 'WT Base', exact: true }).click();
+    await expect(details).toBeVisible();
+    await details.click();
+    await expect(worker).toContainText('Ready for review: demo.md');
     const child = page.getByRole('group', { name: target, exact: true });
     await child.click({ button: 'right' });
     await page.getByText('Disconnect', { exact: true }).click();
     await page.getByRole('group', { name: 'WT Base', exact: true }).click();
-    const sidebar = page.getByRole('complementary', { name: 'Autopilot' });
-    const ownerPanel = sidebar.getByRole('region', { name: /^WT Base \/ / });
-    const worker = ownerPanel.locator('.autopilot-worker', { hasText: target });
     await expect(worker.locator('.autopilot-worker-status')).toHaveText('Disconnected');
-    const stop = worker.getByRole('button', { name: 'Stop delegation for ' + target });
-    const confirmation = worker.getByRole('group', { name: 'Stop delegation for ' + target + '?' });
-    const cancel = confirmation.getByRole('button', { name: 'Cancel' });
-    const confirm = confirmation.getByRole('button', { name: 'Stop delegation', exact: true });
-    const shell = await app.browserWindow(page);
-    const composition = () => app.evaluate(({ BrowserWindow, WebContentsView }, url) => {
-      const window = BrowserWindow.getAllWindows()[0];
-      const view = window.contentView.children.find(child =>
-        child instanceof WebContentsView && child.webContents.getURL() === url);
-      return view && { bounds: view.getBounds(), visible: view.getVisible() };
-    }, owner.url());
-    const relations = () => page.evaluate(async () => (await window.shelfApi.delegation.current())
-      .filter(entry => entry.autopilot && !entry.autopilot.ended).map(entry => entry.spike.projectName).sort());
-    const original = [target, 'feature/stop-other'];
-    await expect.poll(relations).toEqual(original);
     await resizeAutopilot(page, 280);
-    await expect.poll(async () => (await composition())?.visible).toBe(true);
-    const before = (await composition())!;
-    const capture = async (name: string) => {
-      const image = await shell.evaluate(async win => (await win.capturePage()).toPNG().toString('base64'));
-      fs.writeFileSync(info.outputPath(name + '.png'), Buffer.from(image, 'base64'));
+
+    const stop = worker.getByRole('button', { name: 'Stop delegation for ' + target });
+    const shell = await app.browserWindow(page);
+    const composition = (project: Page) => shell.evaluate((win, { url, dialogParam }) => {
+      const children = win.contentView.children;
+      const urls = children.map(child => (child as Electron.WebContentsView).webContents?.getURL());
+      const projectIndex = urls.indexOf(url);
+      if (projectIndex < 0) return null;
+      const project = children[projectIndex];
+      const popupIndex = urls.findIndex(value => value && new URL(value).searchParams.has(dialogParam));
+      return {
+        bounds: project.getBounds(), visible: project.getVisible(), projectIndex, popupIndex,
+        popupVisible: popupIndex >= 0 && children[popupIndex].getVisible(), layers: children.length,
+      };
+    }, { url: project.url(), dialogParam: STOP_DELEGATION_DIALOG_PARAM });
+    const relations = () => page.evaluate(async () => (await window.shelfApi.delegation.current())
+      .filter(entry => entry.autopilot && !entry.autopilot.ended)
+      .map(entry => ({ id: entry.id, name: entry.spike.projectName, owner: entry.main.projectId })));
+    const original = await relations();
+    expect(original).toEqual(expect.arrayContaining([
+      { id: await worker.getAttribute('data-delegation-id'), name: target, owner: PROJECT_ID },
+      expect.objectContaining({ name: 'feature/stop-other', owner: PROJECT_ID }),
+    ]));
+    const layout = () => sidebar.locator('.autopilot-sidebar-body').evaluate(el => ({
+      height: el.scrollHeight, scroll: el.scrollTop,
+      detailsHeight: el.querySelector('.autopilot-worker-detail')?.getBoundingClientRect().height,
+    }));
+    const capture = async (name: string, project: Page, dialog: Locator) => {
+      // The background window stays hidden. Compose the renderer captures at their native bounds.
+      const [shellPNG, projectPNG, popupPNG] = await Promise.all([
+        page.screenshot({ scale: 'css' }),
+        project.screenshot({ scale: 'css' }),
+        dialog.page().screenshot({ omitBackground: true, scale: 'css' }),
+      ]);
+      const bounds = (await composition(project))!.bounds;
+      const png = await page.evaluate(async ({ layers, bounds }) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = innerWidth;
+        canvas.height = innerHeight;
+        const ctx = canvas.getContext('2d')!;
+        const [shellImage, projectImage, popupImage] = await Promise.all(layers.map(async layer => {
+          const image = new Image();
+          image.src = 'data:image/png;base64,' + layer;
+          await image.decode();
+          return image;
+        }));
+        ctx.drawImage(shellImage, 0, 0);
+        ctx.drawImage(projectImage, bounds.x, bounds.y, bounds.width, bounds.height);
+        ctx.drawImage(popupImage, 0, 0);
+        return canvas.toDataURL().split(',')[1];
+      }, { layers: [shellPNG, projectPNG, popupPNG].map(layer => layer.toString('base64')), bounds });
+      fs.writeFileSync(info.outputPath(name + '.png'), Buffer.from(png, 'base64'));
     };
-    await stop.click();
-    await expect(page.locator('dialog:modal')).toHaveCount(0);
-    await expect.poll(composition).toEqual(before);
-    await expect(cancel).toBeFocused();
-    await expect(confirm).toBeInViewport();
-    expect(await confirmation.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-    const rect = (await confirmation.boundingBox())!;
-    const pane = (await sidebar.boundingBox())!;
-    expect(rect.x).toBeGreaterThanOrEqual(pane.x);
-    expect(rect.x + rect.width).toBeLessThanOrEqual(pane.x + pane.width);
-    await capture('shell-stop-connected');
-    const composer = owner.locator('.agent-textarea:visible');
-    await composer.fill('Draft while confirming');
-    await expect(composer).toHaveValue('Draft while confirming');
-    await expect(confirmation).toBeVisible();
-    await cancel.click();
-    await expect(confirmation).toBeHidden();
-    await expect(stop).toBeFocused();
-    expect(await relations()).toEqual(original);
+    async function assertPopup(project: Page, before: NonNullable<Awaited<ReturnType<typeof composition>>>, list: Awaited<ReturnType<typeof layout>>) {
+      const dialog = await stopDelegationDialog(page);
+      await expect(dialog).toHaveAccessibleName('Stop delegation for ' + target + '?');
+      await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+      const box = (await dialog.boundingBox())!;
+      const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+      expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThan(2);
+      expect(Math.abs(box.y + box.height / 2 - viewport.height / 2)).toBeLessThan(2);
+      expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await expect.poll(() => composition(project)).toEqual({
+        ...before, popupIndex: before.layers, popupVisible: true, layers: before.layers + 1,
+      });
+      expect(await layout()).toEqual(list);
+      expect(await relations()).toEqual(original);
+      return dialog;
+    }
 
-    const closePanel = sidebar.getByRole('button', { name: 'Close Autopilot' });
+    const before = (await composition(owner))!;
+    expect(before.visible).toBe(true);
     await stop.click();
-    await closePanel.click();
-    await page.getByRole('button', { name: 'Autopilot', exact: true }).press('Enter');
-    await expect(sidebar).toBeVisible();
-    await expect(confirmation).toBeHidden();
+    const list = await layout();
+    const dialog = await assertPopup(owner, before, list);
+    await capture('shell-stop-connected', owner, dialog);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(stop).toBeFocused();
+    expect(await composition(owner)).toEqual(before);
+    expect(await layout()).toEqual(list);
+    await expect(details).toHaveAttribute('aria-expanded', 'true');
+
+    await details.click();
+    await expect(details).toHaveAttribute('aria-expanded', 'false');
+    const contentSize = await shell.evaluate(win => win.getContentSize());
+    await shell.evaluate(win => win.setContentSize(1200, 320));
+    await expect.poll(async () => (await composition(owner))?.bounds.height).toBeLessThan(320);
+    await sidebar.locator('.autopilot-sidebar-body').evaluate(el => { el.scrollTop = 56; });
+    const collapsed = await layout();
+    expect(collapsed.scroll).toBeGreaterThan(0);
+    const shortWindow = (await composition(owner))!;
     await stop.press('Enter');
-    await expect(cancel).toBeFocused();
-    await page.keyboard.press('Tab');
+    const keyboardDialog = await assertPopup(owner, shortWindow, collapsed);
+    const cancel = keyboardDialog.getByRole('button', { name: 'Cancel' });
+    const confirm = keyboardDialog.getByRole('button', { name: 'Stop delegation', exact: true });
+    await cancel.press('Tab');
     await expect(confirm).toBeFocused();
-    await page.keyboard.press('Shift+Tab');
+    await confirm.press('Shift+Tab');
     await expect(cancel).toBeFocused();
-    await page.keyboard.press('Escape');
-    await expect(confirmation).toBeHidden();
+    await keyboardDialog.page().keyboard.down('Escape').catch(error => {
+      if (!keyboardDialog.page().isClosed()) throw error;
+    });
+    await expect.poll(() => keyboardDialog.page().isClosed()).toBe(true);
     await expect(stop).toBeFocused();
-    expect(await relations()).toEqual(original);
+    expect(await layout()).toEqual(collapsed);
+    await shell.evaluate((win, size) => win.setContentSize(size[0], size[1]), contentSize);
 
+    await page.getByRole('group', { name: 'Second Parent', exact: true }).click();
+    const other = await connectToProject(page);
+    await openAgentTab(other);
+    await sendAgentPrompt(other, 'Reply visible behind the Stop delegation popup');
+    const reply = other.locator('.agent-msg-reply:visible').last();
+    await expect(reply).toContainText('Reply visible behind');
+    await details.click();
+    await expect(worker).toContainText('Ready for review: demo.md');
+    const otherBefore = (await composition(other))!;
+    expect(otherBefore.visible).toBe(true);
+    expect((await composition(owner))?.visible).toBe(false);
+    expect(await other.evaluate(worker => window.shelfApi.dialog.confirmStopDelegation(worker), target)).toBe(false);
+    expect(await composition(other)).toEqual(otherBefore);
+    const otherList = await layout();
+    const replyBounds = await reply.boundingBox();
     await stop.click();
-    await page.getByRole('group', { name: 'Other Project', exact: true }).click();
-    await expect(page.locator('.connect-prompt')).toContainText('Other Project');
-    await expect.poll(async () => (await composition())?.visible).toBe(false);
-    await expect(confirmation).toBeVisible();
+    const crossProjectDialog = await assertPopup(other, otherBefore, otherList);
+    expect(await reply.boundingBox()).toEqual(replyBounds);
+    // Simulate a Shell selection change while the modal blocks pointer input.
+    await page.getByRole('group', { name: 'WT Base', exact: true }).evaluate(el => (el as HTMLElement).click());
+    await expect.poll(async () => (await composition(owner))?.visible).toBe(true);
+    await expect(crossProjectDialog).toHaveAccessibleName('Stop delegation for ' + target + '?');
     expect(await relations()).toEqual(original);
-    await capture('shell-stop-disconnected');
-    await confirm.press('Enter');
-    await expect(confirmation).toBeHidden();
-    await expect.poll(relations).toEqual(['feature/stop-other']);
-    await expect(closePanel).toBeFocused();
-    await expect(page.locator('.connect-prompt')).toContainText('Other Project');
+    await page.getByRole('group', { name: 'Second Parent', exact: true }).evaluate(el => (el as HTMLElement).click());
+    await expect.poll(async () => (await composition(other))?.visible).toBe(true);
+    expect(await reply.boundingBox()).toEqual(replyBounds);
+    await capture('shell-stop-cross-project-with-reply', other, crossProjectDialog);
+    await crossProjectDialog.getByRole('button', { name: 'Stop delegation', exact: true }).click();
+    await expect.poll(relations).toEqual(original.filter(relation => relation.name !== target));
+    await expect(sidebar.getByRole('button', { name: 'Close Autopilot' })).toBeFocused();
+    await expect(page.locator('.sidebar-item.active')).toContainText('Second Parent');
+    expect(await reply.boundingBox()).toEqual(replyBounds);
+    await expect(worker).toContainText('Ready for review: demo.md');
+    expect(await composition(other)).toEqual(otherBefore);
     await expect(child).toBeVisible();
     expect(execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd: repo, encoding: 'utf-8' }))
       .toContain('branch refs/heads/' + target);
@@ -2033,10 +2110,10 @@ test.describe('user-initiated worktree create', () => {
     await expect(card.locator('.autopilot-worker-status')).toHaveText(/Running/);
     const stop = card.getByRole('button', { name: 'Stop delegation for feature/interrupt' });
     await stop.click();
-    await card.getByRole('group', { name: /^Stop delegation for / }).getByRole('button', { name: 'Cancel' }).click();
+    await (await stopDelegationDialog(page)).getByRole('button', { name: 'Cancel' }).click();
     await expect(stop).toBeVisible();
     await stop.click();
-    await card.getByRole('group', { name: /^Stop delegation for / }).getByRole('button', { name: 'Stop delegation', exact: true }).click();
+    await (await stopDelegationDialog(page)).getByRole('button', { name: 'Stop delegation', exact: true }).click();
     const panel = page.locator('.autopilot-panel:visible');
     await expect(page.locator('.autopilot-worker-total')).toHaveText('0 workers');
     await expect(card).toHaveCount(0);

@@ -21,6 +21,7 @@ import { initAgentManager, disposeAllAgents } from './agent';
 import { getMainWindow, setMainWindow, setSettings, getSettings } from './app-state';
 import { setProjectsRepository } from './projects/repository-provider';
 import { registerAllIpcHandlers } from './ipc';
+import { registerStopDelegationDialog } from './stop-delegation-dialog';
 import { hardenWebSession, installWebviewHardening } from './web-session-harden';
 import { registerLocalDocumentScheme } from './local-document-web';
 import { shouldRecreateWindowOnActivate } from './window-lifecycle';
@@ -222,6 +223,7 @@ function createWindow() {
 }
 
 registerAllIpcHandlers();
+registerStopDelegationDialog(shelfPreload, rendererUrl);
 ipcMain.on(IPC.WINDOW_CONFIRM_RELOAD, event => {
   if (projectRuntimeSender(event)) confirmProjectShellReload(event.sender);
 });
