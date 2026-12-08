@@ -5,7 +5,7 @@ import { execFileSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
-import { connectToProject, openAgentFromProject, openAgentTab, projectPage, selectedProjectPage, sendAgentPrompt, stopDelegationDialog } from './helpers';
+import { shelfModalPanel, modalDismissed, stubLocalFonts, connectToProject, openAgentFromProject, openAgentTab, projectPage, selectedProjectPage, sendAgentPrompt, stopDelegationDialog } from './helpers';
 import { FAKE_TEST_ENV, FAKE_WORKTREE_MODEL } from '../agent-server/providers/fake/test-env';
 import { DELEGATION } from '../src/shared/agent-delegation';
 import { AUTOPILOT, developmentGrants } from '../src/shared/autopilot';
@@ -978,11 +978,12 @@ test.describe('user-initiated worktree create', () => {
     await expect(header.locator('.autopilot-heading')).toContainText('Reports paused');
     expect(await layout()).toEqual(position);
     await page.screenshot({ path: testInfo.outputPath('wide-panel.png') });
-    await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
+    await stubLocalFonts(page);
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    const settings = page.locator('.settings-panel');
+    const settings = await shelfModalPanel(page, 'settings', '.settings-panel');
     await settings.locator('.settings-select').first().selectOption('catppuccin-latte');
     await settings.getByRole('button', { name: 'Save', exact: true }).click();
+    await modalDismissed(settings);
     await resizeAutopilot(page, 350);
     await expect(facts).toContainText('Fast-forward merge');
     await expect(facts).toContainText('Worktree cleanup');
@@ -1136,11 +1137,11 @@ test.describe('user-initiated worktree create', () => {
     test(`project authorization routes first and later worker creation (enabled=${authorized})`, async () => {
       const saveCodexPermission = async (label: string) => {
         await page.getByRole('button', { name: 'Settings', exact: true }).click();
-        const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+        const settings = await shelfModalPanel(page, 'settings', '.settings-panel');
         await settings.getByRole('tab', { name: 'Worktree', exact: true }).click();
         await settings.getByRole('combobox', { name: 'Codex worker permission' }).selectOption({ label });
         await settings.getByRole('button', { name: 'Save', exact: true }).click();
-        await expect(settings).toBeHidden();
+        await modalDismissed(settings);
       };
       const expectCodexPermission = (branch: string, permission: string) => expect.poll(() =>
         page.evaluate(async worktreeBranch => {
@@ -1154,13 +1155,13 @@ test.describe('user-initiated worktree create', () => {
       await saveCodexPermission('Full Access');
       await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click({ button: 'right' });
       await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
-      const settings = page.locator('.project-edit-panel');
+      const settings = await shelfModalPanel(page, 'editProject', '.project-edit-panel');
       await expect(settings).toContainText('Autopilot can create its first worker and later workers');
       const grant = settings.getByLabel('Allow Autopilot to create worktrees');
       await expect(grant).not.toBeChecked();
       if (authorized) await grant.check();
       await settings.locator('.project-edit-footer .conn-btn-next').click();
-      await expect(settings).not.toBeVisible();
+      await modalDismissed(settings);
       await openAgentFromProject(page);
       await page.evaluate(dialogSelector => {
         let openings = 0;
@@ -1257,12 +1258,12 @@ test.describe('user-initiated worktree create', () => {
     fs.appendFileSync(path.join(repo, '.git/info/exclude'), '\n.agent/\n');
     await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
-    const settings = page.locator('.project-edit-panel');
+    const settings = await shelfModalPanel(page, 'editProject', '.project-edit-panel');
     const autoCreate = settings.getByLabel('Allow Autopilot to create worktrees');
     await expect(autoCreate).not.toBeChecked();
     await autoCreate.check();
     await settings.locator('.project-edit-footer .conn-btn-next').click();
-    await expect(settings).not.toBeVisible();
+    await modalDismissed(settings);
     await openAgentFromProject(page);
     await sendAgentPrompt(await activeProject(), `worktree_create:feature/pilot demo.md ${CLAUDE_PROVIDER}`);
     const dialog = page.locator(NEW_WORKTREE_DIALOG);
@@ -1411,7 +1412,7 @@ test.describe('user-initiated worktree create', () => {
     test.setTimeout(100_000);
     await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
-    const settings = page.locator('.project-edit-panel');
+    const settings = await shelfModalPanel(page, 'editProject', '.project-edit-panel');
     await settings.getByLabel('Allow Autopilot to create worktrees').check();
     await settings.locator('.project-edit-footer .conn-btn-next').click();
     await openAgentFromProject(page);
@@ -1482,9 +1483,9 @@ test.describe('user-initiated worktree create', () => {
 
   test('independent worktree startup uses the settings default and allows a one-time override', async () => {
     // Test startup settings independently of the host's asynchronous font enumeration.
-    await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
+    await stubLocalFonts(page);
     await page.keyboard.press((process.platform === 'darwin' ? 'Meta' : 'Control') + '+,');
-    const settings = page.locator('.settings-panel');
+    const settings = await shelfModalPanel(page, 'settings', '.settings-panel');
     await settings.getByRole('tab', { name: 'Worktree', exact: true }).click();
     await settings.getByLabel('Claude worker model').fill('independent-test-model');
     await settings.getByLabel('Default message').fill('Read these notes in order');
@@ -1681,10 +1682,10 @@ test.describe('user-initiated worktree create', () => {
       if (twice) {
         await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click({ button: 'right' });
         await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
-        const settings = page.locator('.project-edit-panel');
+        const settings = await shelfModalPanel(page, 'editProject', '.project-edit-panel');
         await settings.getByLabel('Allow Autopilot to create worktrees').check();
         await settings.locator('.project-edit-footer .conn-btn-next').click();
-        await expect(settings).not.toBeVisible();
+        await modalDismissed(settings);
       }
       await openAgentFromProject(page);
       if (twice) {

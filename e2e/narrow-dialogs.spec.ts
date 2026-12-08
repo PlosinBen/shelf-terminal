@@ -1,5 +1,5 @@
 import type { Locator } from '@playwright/test';
-import { connectToProject, test, expect, stubLocalFonts } from './helpers';
+import { connectToProject, modalDismissed, pressModalDismiss, shelfModalPanel, test, expect, stubLocalFonts } from './helpers';
 
 test.use({ homeProjectDirectories: false });
 
@@ -37,7 +37,7 @@ for (const requestedWidth of [1000, 600, 400, 320]) {
     await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width);
 
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    const settings = page.locator('.settings-panel');
+    const settings = await shelfModalPanel(page, 'settings', '.settings-panel');
     const settingsBody = settings.locator('.settings-body');
     await expect(settings.locator('#settings-theme')).toBeVisible();
     await expectNoHorizontalOverflow(settingsBody, settings, 'General settings');
@@ -58,7 +58,7 @@ for (const requestedWidth of [1000, 600, 400, 320]) {
       });
       expect.soft(textFits, `${label} label at ${width}px`).toEqual({ lines: 1, fits: true });
     }
-    await page.screenshot({ path: testInfo.outputPath('settings.png') });
+    await settings.page().screenshot({ path: testInfo.outputPath('settings.png') });
     for (const tab of ['Worktree', 'Terminal', 'Agent', 'Model Catalog', 'PM Agent', 'Web', 'Shortcuts']) {
       const tabButton = settings.getByRole('tab', { name: tab, exact: true });
       await tabButton.press('Enter');
@@ -79,19 +79,19 @@ for (const requestedWidth of [1000, 600, 400, 320]) {
       await expect(panel).toBeInViewport({ ratio: 1 });
       if (width === 1000) await expect(panel).toHaveCSS('width', `${normalWidth}px`);
       await expect(panel.getByRole('button', { name: 'Save', exact: true })).toBeInViewport({ ratio: 1 });
-      await panel.getByRole('button', { name: 'Cancel', exact: true }).press('Enter');
-      await expect(panel).toBeHidden();
+      await pressModalDismiss(panel.getByRole('button', { name: 'Cancel', exact: true }));
+      await modalDismissed(panel);
     };
     await closeEditor(settings, 720);
 
     await project.click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
-    const editor = page.getByRole('dialog', { name: 'Edit Project' });
+    const editor = await shelfModalPanel(page, 'editProject', '.project-edit-panel');
     const editorBody = editor.locator('.project-edit-body');
     await expectNoHorizontalOverflow(editorBody, editor, 'Project Edit');
     const save = editor.getByRole('button', { name: 'Save', exact: true });
     await save.focus();
-    await page.keyboard.press('Tab');
+    await editor.page().keyboard.press('Tab');
     await expect(save).toBeFocused();
     const removeCommand = editor.locator('.quick-command-row button').last();
     const commandInput = editor.locator('.quick-command-cmd').last();
@@ -99,7 +99,7 @@ for (const requestedWidth of [1000, 600, 400, 320]) {
     await expect(removeCommand).toBeInViewport({ ratio: 1 });
     expect((await commandInput.boundingBox())!.width).toBeGreaterThanOrEqual(80);
     expect(await editorBody.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
-    await page.screenshot({ path: testInfo.outputPath('project-edit.png') });
+    await editor.page().screenshot({ path: testInfo.outputPath('project-edit.png') });
     await closeEditor(editor, 560);
 
     await expect(runtime.locator('.xterm-helper-textarea')).toBeFocused();

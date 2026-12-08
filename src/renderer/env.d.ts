@@ -13,15 +13,18 @@ interface ImportMeta {
 
 interface ShelfApi {
   shelfModal: {
-    open: (kind: import('../shared/shelf-modal').ShelfModalKind, projectId?: string) => Promise<boolean>;
+    open: (request: import('../shared/shelf-modal').ShelfModalRequest) => Promise<boolean>;
     content: () => Promise<import('../shared/shelf-modal').ShelfModalContent>;
     ready: () => void;
     close: (selection?: import('../shared/shelf-modal').FolderSelection) => void;
+    action: (action: import('../shared/shelf-modal').ShelfModalAction) => Promise<import('../shared/shelf-modal').ShelfModalActionResult>;
+    settleAction: (id: number, result: import('../shared/shelf-modal').ShelfModalActionResult) => void;
+    onAction: (callback: (action: import('../shared/shelf-modal').ShelfModalActionRequest) => void) => () => void;
+    local: (open: boolean) => void;
+    onScrim: (callback: (open: boolean) => void) => () => void;
     onFolderSelected: (callback: (selection: import('../shared/shelf-modal').FolderSelection) => void) => () => void;
   };
   projectWindow: {
-    edit: () => void;
-    onEdit: (callback: (id: string) => void) => () => void;
     stageChat: (id: string, draft: import('../shared/project-windows').ProjectWindowChatStage) => Promise<void>;
     openTab: (id: string, tab: import('../shared/project-windows').ProjectWindowTabRequest) => Promise<void>;
     reportWorktreeError: (id: string, tabId: string, text: string) => Promise<void>;

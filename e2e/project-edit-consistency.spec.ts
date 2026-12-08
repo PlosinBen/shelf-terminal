@@ -1,4 +1,4 @@
-import { connectToProject, projectContents, test, expect } from './helpers';
+import { connectToProject, modalDismissed, projectContents, shelfModalPanel, test, expect } from './helpers';
 import type { Page } from '@playwright/test';
 import { IPC } from '../src/shared/ipc-channels';
 import { PROJECT_MUTATION } from '../src/shared/project-mutations';
@@ -15,7 +15,7 @@ async function setup(page: Page) {
 async function edit(page: Page) {
   await page.locator('.sidebar-item').first().click({ button: 'right' });
   await page.locator('.context-menu-item', { hasText: 'Edit', exact: true }).click();
-  const panel = page.locator('.project-edit-panel');
+  const panel = await shelfModalPanel(page, 'editProject', '.project-edit-panel');
   await expect(panel).toBeVisible();
   return panel;
 }
@@ -38,7 +38,7 @@ test('background unread updates preserve the Project editing draft', async ({ sh
   await expect(page.locator('.tab-bar .tab').first().locator('.tab-badge')).toHaveCount(1);
   await expect(panel.locator('.settings-input').first()).toHaveValue('keep my draft');
   await panel.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(panel).not.toBeVisible();
+  await modalDismissed(panel);
   expect((await page.evaluate(() => window.shelfApi.project.getAll()))[0].name).toBe('keep my draft');
 });
 

@@ -5,13 +5,13 @@ import { saveSettings } from '../settings-store';
 import { setLogLevel } from '@shared/logger';
 import { startTelegram, isPmActive } from '../pm';
 import { applyPmActive } from './pm';
-import { getSettings, setSettings } from '../app-state';
+import { getMainWindow, getSettings, setSettings } from '../app-state';
 import { setAgentIdleTeardownMinutes } from '../agent';
 import type { AppSettings } from '@shared/types';
 import { mergeSettingsDraft } from '@shared/settings-draft';
 import { validMaxProjectWindows } from '@shared/defaults';
 import { stopDelegationContents } from '../stop-delegation-dialog';
-import { shelfModalContents } from '../shelf-modal';
+import { isSettingsModalSender, shelfModalContents } from '../shelf-modal';
 
 export function registerSettingsHandlers(): void {
   ipcMain.handle(IPC.SETTINGS_LOAD, () => {
@@ -19,7 +19,8 @@ export function registerSettingsHandlers(): void {
   });
 
   ipcMain.handle(IPC.SETTINGS_SAVE, (event, draft: AppSettings, baseline?: AppSettings) => {
-    requireShell(event);
+    const fromModal = isSettingsModalSender(event);
+    if (!fromModal || !baseline) requireShell(event);
     const latest = getSettings();
     const settings = baseline ? mergeSettingsDraft(baseline, draft, latest) : draft;
     if (settings.maxProjectWindows !== undefined && !validMaxProjectWindows(settings.maxProjectWindows)) {
@@ -29,6 +30,8 @@ export function registerSettingsHandlers(): void {
     saveSettings(settings);
     setSettings(settings);
     for (const contents of [...liveProjectContents(), ...shelfModalContents()]) contents.send(IPC.SETTINGS_CHANGED, settings);
+    const shell = getMainWindow()?.webContents;
+    if (fromModal && shell && !shell.isDestroyed()) shell.send(IPC.SETTINGS_CHANGED, settings);
     const popup = stopDelegationContents();
     if (popup && !popup.isDestroyed()) popup.send(IPC.SETTINGS_CHANGED, settings);
     setLogLevel(settings.logLevel);

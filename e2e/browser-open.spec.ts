@@ -1,4 +1,4 @@
-import { connectToProject, test, expect, openAgentTab, sendAgentPrompt, stubLocalFonts, selectFolderFromPicker } from './helpers';
+import { shelfModalPanel, modalDismissed, connectToProject, test, expect, openAgentTab, sendAgentPrompt, stubLocalFonts, selectFolderFromPicker } from './helpers';
 import type { Page } from '@playwright/test';
 
 /**
@@ -118,10 +118,10 @@ test.describe('browser_open', () => {
     await openAgentTab(page);
     await stubLocalFonts(shell);
     await shell.getByRole('button', { name: 'Settings', exact: true }).click();
-    const settings = shell.locator('.settings-panel');
+    const settings = await shelfModalPanel(shell, 'settings', '.settings-panel');
     await settings.getByLabel('Max Tabs', { exact: true }).fill('2');
     await settings.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(settings).toBeHidden();
+    await modalDismissed(settings);
 
     await sendAgentPrompt(page, 'browser_open:https://argocd.corp.com/login');
     const popup = shell.locator('.web-perm-overlay');

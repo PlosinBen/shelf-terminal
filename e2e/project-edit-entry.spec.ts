@@ -1,6 +1,6 @@
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { connectToProject, test, expect } from './helpers';
+import { connectToProject, modalDismissed, pressModalDismiss, shelfModalPanel, test, expect } from './helpers';
 
 test.use({ homeProjectDirectories: false });
 
@@ -23,9 +23,6 @@ test('empty Command Picker opens Project Edit for the active project', async ({ 
   const picker = page.locator('.command-picker');
   const filter = picker.getByRole('textbox');
   const edit = picker.getByRole('button', { name: 'Edit Project' });
-  const editor = shell.locator('.project-edit-panel');
-  const name = editor.getByRole('textbox', { name: 'Name', exact: true });
-
   const openEditor = async () => {
     await page.keyboard.press(pickerShortcut);
     await expect(filter).toBeFocused();
@@ -41,23 +38,26 @@ test('empty Command Picker opens Project Edit for the active project', async ({ 
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
     await expect(picker).toBeHidden();
+    const editor = await shelfModalPanel(shell, 'editProject', '.project-edit-panel');
+    const name = editor.getByRole('textbox', { name: 'Name', exact: true });
     await expect(name).toBeFocused();
     await expect(name).toHaveValue('Command Setup');
+    return { editor, name };
   };
 
   await expect(terminal).toBeFocused();
-  await openEditor();
+  const { editor, name } = await openEditor();
   await name.fill('Discarded Name');
-  await editor.getByRole('button', { name: 'Cancel', exact: true }).press('Enter');
-  await expect(editor).toBeHidden();
+  await pressModalDismiss(editor.getByRole('button', { name: 'Cancel', exact: true }));
+  await modalDismissed(editor);
   await expect(terminal).toBeFocused();
 
-  await openEditor();
-  await editor.getByRole('button', { name: '+ Add Command', exact: true }).press('Enter');
-  await editor.getByPlaceholder('Label', { exact: true }).fill('Show Location');
-  await editor.getByPlaceholder('command', { exact: true }).fill('pwd');
-  await editor.getByRole('button', { name: 'Save', exact: true }).press('Enter');
-  await expect(editor).toBeHidden();
+  const reopened = (await openEditor()).editor;
+  await reopened.getByRole('button', { name: '+ Add Command', exact: true }).press('Enter');
+  await reopened.getByPlaceholder('Label', { exact: true }).fill('Show Location');
+  await reopened.getByPlaceholder('command', { exact: true }).fill('pwd');
+  await pressModalDismiss(reopened.getByRole('button', { name: 'Save', exact: true }));
+  await modalDismissed(reopened);
   await expect(terminal).toBeFocused();
 
   await page.keyboard.press(pickerShortcut);

@@ -1,5 +1,5 @@
 import { FAKE_SESSION_WRITES_LOST } from '../agent-server/providers/fake/test-env';
-import { test, expect, connectToProject, projectContents, openAgentTab, readActiveTerminalText, selectTheme, sendAgentPrompt } from './helpers';
+import { test, expect, connectToProject, projectContents, openAgentTab, readActiveTerminalText, selectTheme, sendAgentPrompt, shelfModalPage } from './helpers';
 import type { Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -3341,10 +3341,10 @@ test.describe('agent flows via fake provider', () => {
     await expect(hint).toHaveCount(0);
 
     await shell.locator('.sidebar-btn', { hasText: '+' }).click();
-    const dialog = shell.locator('.folder-picker-overlay');
-    await expect(dialog).toBeVisible();
-    await shell.keyboard.press('Escape');
-    await expect(dialog).toBeHidden();
+    const picker = await shelfModalPage(shell, 'newProject');
+    await expect(picker.locator('.folder-picker-overlay')).toBeVisible();
+    await picker.keyboard.down('Escape').catch(error => { if (!picker.isClosed()) throw error; });
+    await expect.poll(() => picker.isClosed()).toBe(true);
     await expect(hint).toHaveCount(0);
 
     await link.click();

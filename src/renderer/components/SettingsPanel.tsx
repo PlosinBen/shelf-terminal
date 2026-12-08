@@ -4,7 +4,7 @@ import { WORKTREE_PREF_KEYS } from '@shared/worktree-agent-prefs';
 import { WORKTREE_STARTUP_MESSAGE } from '@shared/autopilot';
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { flushSync } from 'react-dom';
-import { useStore, saveSettingsDraft, toggleSettings } from '../store';
+import { useStore, getUiSliceSnapshot, saveSettingsDraft, toggleSettings } from '../store';
 import { recordCombo } from '../hooks/useKeybindings';
 import type { AgentPrefs, AppSettings, KeybindingAction, ProviderModel } from '@shared/types';
 import { PM_PROVIDERS } from '@shared/types';
@@ -18,6 +18,7 @@ import { ShortcutsSettingsTab } from './settings/ShortcutsSettingsTab';
 import { WebSettingsTab } from './settings/WebSettingsTab';
 import { useDialogFocus } from '../utils/renderer-overlay';
 import { tabFieldScope } from '../utils/workspace-tab';
+import { ShelfModalSurface } from './ShelfModalSurface';
 
 import {
   firstSettingsIssue, SETTINGS_FIELD_ERROR_ID, SETTINGS_TABS, SettingsIssueContext,
@@ -26,10 +27,15 @@ import {
 
 export function SettingsPanel() {
   const { settingsVisible } = useStore();
-  return settingsVisible ? <SettingsSession /> : null;
+  return settingsVisible ? <SettingsSession close={toggleSettings} /> : null;
 }
 
-function SettingsSession() {
+function isSettingsCloseKey(event: KeyboardEvent): boolean {
+  return !event.isComposing && (event.key === 'Escape'
+    || recordCombo(event) === getUiSliceSnapshot().settings.keybindings.openSettings);
+}
+
+export function SettingsSession({ close, ready }: { close: () => void; ready?: () => void }) {
   const [baseline, setBaseline] = useState<AppSettings | 'error' | null>(null);
   const dialog = useDialogFocus('.settings-close');
   useEffect(() => {
@@ -44,23 +50,23 @@ function SettingsSession() {
   useEffect(() => {
     if (baseline && baseline !== 'error') return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (!isSettingsCloseKey(e)) return;
       e.preventDefault();
       e.stopPropagation();
-      toggleSettings();
+      close();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [baseline]);
+  }, [baseline, close]);
 
   return (
+    <ShelfModalSurface label="Settings" initialFocus=".settings-close" dismiss={() => {}} ready={ready}>
     <div className="settings-overlay">
-      <div className="settings-panel" role="dialog" aria-modal="true" aria-label="Settings"
-        ref={dialog} tabIndex={-1} {...tabFieldScope}>
-        {baseline && baseline !== 'error' ? <SettingsEditor baseline={baseline} /> : <>
+      <div className="settings-panel" ref={dialog} tabIndex={-1} {...tabFieldScope}>
+        {baseline && baseline !== 'error' ? <SettingsEditor baseline={baseline} close={close} /> : <>
         <div className="settings-header">
           <span>Settings</span>
-          <button className="settings-close" aria-label="Close settings" title="Close settings" onClick={toggleSettings}>×</button>
+          <button className="settings-close" aria-label="Close settings" title="Close settings" onClick={close}>×</button>
         </div>
         <div className="settings-body" role={baseline === 'error' ? 'alert' : 'status'}>
           {baseline === 'error' ? 'Could not load settings. Reopen Settings to retry.' : 'Loading settings…'}
@@ -68,10 +74,11 @@ function SettingsSession() {
         </>}
       </div>
     </div>
+    </ShelfModalSurface>
   );
 }
 
-function SettingsEditor({ baseline }: { baseline: AppSettings }) {
+function SettingsEditor({ baseline, close }: { baseline: AppSettings; close: () => void }) {
   const [draft, setDraft] = useState(baseline);
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -207,7 +214,7 @@ function SettingsEditor({ baseline }: { baseline: AppSettings }) {
       }
       setSavePhase('saving');
       await saveSettingsDraft(baseline, draft);
-      if (open.current) toggleSettings();
+      if (open.current) close();
     } catch {
       if (!open.current) return;
       setSavePhase(null);
@@ -218,12 +225,12 @@ function SettingsEditor({ baseline }: { baseline: AppSettings }) {
   const handleCancel = useCallback(() => {
     if (savePhase === 'saving') return;
     open.current = false;
-    toggleSettings();
-  }, [savePhase]);
+    close();
+  }, [savePhase, close]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.isComposing && !recordingAction) {
+      if (!recordingAction && isSettingsCloseKey(e)) {
         e.preventDefault();
         e.stopPropagation();
         handleCancel();

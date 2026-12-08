@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { useStore, setEditingProjectById, getProjectSliceSnapshot } from '../store';
+import { useStore, setEditingProjectById } from '../store';
 import { emitUpdateProject } from '../events';
 import type { TabTemplate, QuickCommand } from '@shared/types';
 import { visibleAgentProviderEntries } from '@shared/agent-providers';
@@ -9,16 +9,30 @@ import { validateEnvKey } from '@shared/project-env';
 import { featureNoteDirForProjectSave } from '../feature-note-config-edit';
 import { debugLog } from '../debugLog';
 import type { Project } from '@shared/projects';
-import { PROJECT_MUTATION, projectEditValues, projectFieldEdits } from '@shared/project-mutations';
+import { PROJECT_MUTATION, projectEditValues, projectFieldEdits, type ProjectFieldEdit } from '@shared/project-mutations';
+import type { ShelfModalActionResult } from '@shared/shelf-modal';
 import { dismissOnBackdrop, dismissOnEscape } from '../utils/renderer-overlay';
 import { tabFieldScope } from '../utils/workspace-tab';
+import { ShelfModalSurface } from './ShelfModalSurface';
 
 interface EnvRow { key: string; value: string; }
 
 export function ProjectEditPanel() {
   const { editingProjectId, projects } = useStore();
   const project = editingProjectId ? projects.find((p) => p.id === editingProjectId) ?? null : null;
+  if (!project) return null;
+  return <ProjectEditor key={project.id} project={project} close={() => setEditingProjectById(null)}
+    save={edits => new Promise(resolve => emitUpdateProject(project.id, { kind: PROJECT_MUTATION.EDIT, edits }, resolve))} />;
+}
 
+export function ProjectEditor({ project, close, save, reload, ready }: {
+  project: Project;
+  close: () => void;
+  save: (edits: readonly ProjectFieldEdit[]) => Promise<ShelfModalActionResult>;
+  reload?: () => Promise<Project>;
+  ready?: () => void;
+}) {
+  const editingProjectId = project.id;
   const [name, setName] = useState('');
   const [initScript, setInitScript] = useState('');
   const [defaultTabs, setDefaultTabs] = useState<TabTemplate[]>([]);
@@ -119,8 +133,6 @@ export function ProjectEditPanel() {
     refreshUploadsSize();
   }, [refreshUploadsSize]);
 
-  if (!project || !editingProjectId) return null;
-
   const envKeys = envRows.map((row) => row.key.trim());
   const envErrors = envRows.map((row, i) => {
     const key = envKeys[i];
@@ -133,7 +145,7 @@ export function ProjectEditPanel() {
     command: !isBlankCommand(cmd) && !cmd.command.trim() ? 'Command is required' : null,
   }));
 
-  const handleClose = () => { if (!saving) setEditingProjectById(null); };
+  const handleClose = () => { if (!saving) close(); };
 
   const handleSave = () => {
     if (saving) return;
@@ -185,9 +197,9 @@ export function ProjectEditPanel() {
     setSaving(true);
     setSaveError(null);
     setCanReset(false);
-    emitUpdateProject(editingProjectId, { kind: PROJECT_MUTATION.EDIT, edits },
+    void save(edits).catch((error): ShelfModalActionResult => ({ ok: false, error: String(error) })).then(
       (result) => {
-        if (generation !== editorGeneration.current || getProjectSliceSnapshot().editingProjectId !== editingProjectId) {
+        if (generation !== editorGeneration.current) {
           debugLog('project-edit', `ignored stale completion projectId=${editingProjectId} generation=${generation}`);
           return;
         }
@@ -199,7 +211,7 @@ export function ProjectEditPanel() {
             : `Could not finish saving. Your draft was kept. ${result.error}`);
           return;
         }
-        setEditingProjectById(null);
+        close();
       });
   };
 
@@ -315,11 +327,12 @@ export function ProjectEditPanel() {
       : 'Delete every file in <cwd>/.tmp/shelf/';
 
   return (
+    <ShelfModalSurface label="Edit Project" initialFocus=".project-edit-body input" dismiss={() => {}} ready={ready}>
     <div className="settings-overlay"
       onMouseDown={e => dismissOnBackdrop(e, handleClose)}
       onKeyDown={colorPickerIndex === null ? undefined : e => dismissOnEscape(e, () => setColorPickerIndex(null))}
     >
-      <div className="project-edit-panel" role="dialog" aria-modal="true" aria-label="Edit Project"
+      <div className="project-edit-panel"
         tabIndex={-1} {...tabFieldScope}>
         <div className="settings-header">
           <span>Edit Project</span>
@@ -668,11 +681,15 @@ export function ProjectEditPanel() {
         </div>
         {saveError && <div className="env-var-error project-edit-save-error" role="alert">{saveError}</div>}
         <div className="project-edit-footer">
-          {canReset && <button className="conn-btn" onClick={() => resetDraft(project)}>Reset Changes</button>}
+          {canReset && <button className="conn-btn" onClick={() => {
+            if (!reload) resetDraft(project);
+            else void reload().then(resetDraft, error => setSaveError(String(error)));
+          }}>Reset Changes</button>}
           <button className="conn-btn conn-btn-cancel" onClick={handleClose} disabled={saving}>Cancel</button>
           <button className="conn-btn conn-btn-next" onClick={handleSave} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
         </div>
       </div>
     </div>
+    </ShelfModalSurface>
   );
 }

@@ -1,4 +1,4 @@
-import { connectToProject, test, expect, readActiveTerminalText, openAgentTab, selectTheme, sendAgentPrompt } from './helpers';
+import { shelfModalPanel, modalDismissed, connectToProject, test, expect, readActiveTerminalText, openAgentTab, selectTheme, sendAgentPrompt } from './helpers';
 import type { Page } from '@playwright/test';
 import fs from 'fs';
 import path from 'path';
@@ -36,7 +36,7 @@ async function setupProject(page: Page) {
 async function addProjectEnvVar(page: Page) {
   await page.locator('.sidebar-item').first().click({ button: 'right' });
   await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
-  const panel = page.locator('.project-edit-panel');
+  const panel = await shelfModalPanel(page, 'editProject', '.project-edit-panel');
   await expect(panel).toBeVisible({ timeout: 3_000 });
 
   await panel.locator('.default-tab-add', { hasText: 'Add Variable' }).click();
@@ -47,7 +47,7 @@ async function addProjectEnvVar(page: Page) {
   await expect(panel.locator('.env-var-error')).toHaveCount(0);
 
   await panel.locator('.project-edit-footer .conn-btn-next').click();
-  await expect(panel).not.toBeVisible({ timeout: 3_000 });
+  await modalDismissed(panel);
 }
 
 test('plain env var reaches a newly-spawned terminal', async ({ shelfApp: { page: shell, userDataDir } }) => {
@@ -97,7 +97,7 @@ test('Project Edit has only plain env and leaves legacy secret files untouched',
   const page = await setupProject(shell);
   await shell.locator('.sidebar-item').first().click({ button: 'right' });
   await shell.locator('.context-menu-item', { hasText: 'Edit', exact: true }).click();
-  const panel = shell.locator('.project-edit-panel');
+  const panel = await shelfModalPanel(shell, 'editProject', '.project-edit-panel');
   await expect(panel).toBeVisible();
   await expect(panel.getByText('Secret Variables', { exact: true })).toHaveCount(0);
   await expect(panel.getByRole('button', { name: '+ Add Secret', exact: true })).toHaveCount(0);

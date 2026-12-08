@@ -90,9 +90,11 @@ UI chrome 一律使用 [tokens.css](../../src/renderer/styles/tokens.css) 的 3 
 
 ### Shelf 自繪 modal 入口
 
-`openShelfModal(kind, projectId?)` 目前接收 `newProject` 與 `quickNote`。Shell 有內嵌 Project 時，以及 Project renderer 從內嵌或分離視窗發起時，main 將全視窗透明 `WebContentsView` 放到來源原生視窗最上層。背景 view 保留 bounds 與可見性，由 modal scrim 變暗。Main 阻擋同一 owner 內的背景 WebContents 和 Web guest 的鍵鼠輸入，並在 owner 仍有焦點時將焦點還給開啟前的 contents 或發起 contents。沒有內嵌 Project 的 Shell 使用同文件的 `ShelfModalSurface` top layer。
+`openShelfModal()` 與 `presentShelfModal()` 處理 New Project、Quick Note、Settings、Edit Project、Command Picker、Link Preview 與 Agent Clear History。跨原生圖層時，main 將全視窗透明 `WebContentsView` 放到發起操作的原生視窗最上層。背景 view 保留 bounds 與可見性，由 modal scrim 變暗。Main 阻擋同一 owner 內的背景 WebContents 和 Web guest 的鍵鼠輸入，並在 owner 仍有焦點時將焦點還給開啟前的 contents 或發起 contents。
 
-Modal renderer 透過共用入口載入根樣式，完成初始聚焦後通知 main 顯示。元件維持各自的 Esc、背景點擊和提交行為。Quick Note 綁定發起時的 Project。New Project 的選擇交回 Shell 原有建立或啟用流程。入口只接受 Shell 或 Project 的主 frame，modal context、ready 與 close 只接受該 modal 主 frame。原生提示和局部非 modal 仍有各自的入口。
+沒有內嵌 Project 的 Shell 使用同文件 `ShelfModalSurface` top layer。Project 的 Command Picker、Link Preview 與 Clear History 也使用原文件的 top layer，讓指令、連結和訊息快照繼續由發起的 View 管理。內嵌 Project 開啟這些 modal 時，Shell 自己畫 scrim，且 main 阻擋該 owner 的背景輸入。分離 Project 只遮蔽自身視窗。
+
+Modal renderer 透過共用入口載入根樣式，完成初始聚焦後通知 main 顯示。元件維持各自的 Esc、背景點擊和提交行為。Quick Note 綁定發起時的 Project。New Project 的選擇交回 Shell 原有建立或啟用流程。獨立 Settings 使用現有 draft merge，Edit Project 的欄位變更和 Shell Link Preview 的文件開啟由原 renderer 執行，modal 顯示回傳的錯誤並保留草稿。入口只接受 Shell 或 Project 的主 frame，modal context、ready、action 與 close 只接受該 modal 主 frame。原生提示和局部非 modal 仍有各自的入口。
 
 - **圖示**：結構與狀態圖示一律使用 [icons.tsx](../../src/renderer/components/icons.tsx) 的 24×24、`strokeWidth={2}`、`currentColor` 手繪 SVG（內含 `aria-hidden="true"`），禁止以 emoji 或 Unicode 符號取代；icon-only 按鈕須提供 `aria-label` 或 `.sr-only` 名稱，切換型按鈕須提供 `aria-pressed`。
 - **對話框與彈窗**：Modal／Prompt 一律標記 `role="dialog"`、`aria-modal="true"` 與 accessible name，並接入 `useDialogFocus` 與 `dismissOnEscape`（[renderer-overlay.ts](../../src/renderer/utils/renderer-overlay.ts)）。

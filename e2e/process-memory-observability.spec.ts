@@ -1,4 +1,4 @@
-import { connectToProject, expect, stubLocalFonts, test } from './helpers';
+import { shelfModalPanel, modalDismissed, connectToProject, expect, stubLocalFonts, test } from './helpers';
 import type { Page } from '@playwright/test';
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
@@ -30,13 +30,14 @@ test('memory display defaults off and can be enabled and disabled for both statu
   await expect(page.locator('.agent-status-bar:visible')).toBeVisible();
   await expect(agentMemory).toHaveCount(0);
 
-  const settings = shell.locator('.settings-panel');
+  await page.keyboard.press(`${modifier}+,`);
+  const settings = await shelfModalPanel(shell, 'settings', '.settings-panel');
   const checkbox = settings.getByRole('checkbox', { name: 'Show memory usage' });
   const save = settings.getByRole('button', { name: 'Save', exact: true });
-  await page.keyboard.press(`${modifier}+,`);
   await expect(checkbox).not.toBeChecked();
   await checkbox.check();
   await save.click();
+  await modalDismissed(settings);
   await expect(footer).toBeVisible();
 
   await expect(shell.locator('.bottom-bar-memory-app')).toContainText(memoryValue, { timeout: 45_000 });
@@ -47,9 +48,12 @@ test('memory display defaults off and can be enabled and disabled for both statu
   await expect(footer).toBeVisible();
   await stubLocalFonts(shell);
   await page.keyboard.press(`${modifier}+,`);
-  await expect(checkbox).toBeChecked();
-  await checkbox.uncheck();
-  await save.click();
+  const reopened = await shelfModalPanel(shell, 'settings', '.settings-panel');
+  const reopenedCheckbox = reopened.getByRole('checkbox', { name: 'Show memory usage' });
+  await expect(reopenedCheckbox).toBeChecked();
+  await reopenedCheckbox.uncheck();
+  await reopened.getByRole('button', { name: 'Save', exact: true }).click();
+  await modalDismissed(reopened);
   await expect(footer).toHaveCount(0);
   await expect(agentMemory).toHaveCount(0);
 });

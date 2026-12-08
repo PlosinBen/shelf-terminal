@@ -18,6 +18,25 @@ export async function shelfModalPage(opener: Page, kind: ShelfModalKind): Promis
   return target!;
 }
 
+export async function shelfModalPanel(opener: Page, kind: ShelfModalKind, selector: string) {
+  let target: Page | undefined;
+  await expect.poll(async () => {
+    target = opener.context().pages().find(page => !page.isClosed() && page.url()
+      && new URL(page.url()).searchParams.get(SHELF_MODAL_PARAM) === kind);
+    if (!target && await opener.locator(selector).isVisible()) target = opener;
+    return !!target;
+  }).toBe(true);
+  return target!.locator(selector);
+}
+
+export async function modalDismissed(panel: ReturnType<Page['locator']>) {
+  await expect.poll(() => panel.page().isClosed() || panel.isHidden().catch(() => panel.page().isClosed())).toBe(true);
+}
+
+export async function pressModalDismiss(button: ReturnType<Page['locator']>, key = 'Enter') {
+  await button.press(key).catch(error => { if (!button.page().isClosed()) throw error; });
+}
+
 export async function selectFolderFromPicker(shell: Page, name?: string): Promise<void> {
   await shell.getByRole('button', { name: 'New project', exact: true }).click();
   let picker: Page | undefined;
@@ -49,10 +68,10 @@ export async function stopDelegationDialog(shell: Page) {
 export async function selectTheme(page: Page, theme: string) {
   await stubLocalFonts(page);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.locator('.settings-panel');
+  const settings = await shelfModalPanel(page, SHELF_MODAL.settings, '.settings-panel');
   await settings.getByRole('combobox', { name: 'Theme' }).selectOption(theme);
   await settings.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(settings).toBeHidden();
+  await modalDismissed(settings);
 }
 
 function createTempUserDataDir() {
@@ -179,12 +198,14 @@ export const test = base.extend<{
 export { expect } from '@playwright/test';
 
 export async function stubLocalFonts(page: Page, families: string[] = []) {
-  await page.evaluate(names => {
+  const stub = (names: string[]) => {
     Object.defineProperty(window, 'queryLocalFonts', {
       value: async () => names.map(family => ({ family })),
       configurable: true,
     });
-  }, families);
+  };
+  await page.context().addInitScript(stub, families);
+  await page.evaluate(stub, families);
 }
 
 /**

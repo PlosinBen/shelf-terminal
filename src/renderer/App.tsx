@@ -44,13 +44,13 @@ import { BackupView } from './components/BackupView';
 import { QuickNoteOverlay } from './components/QuickNoteOverlay';
 import { useKeybindings } from './hooks/useKeybindings';
 import { moveMenuFocus } from './utils/renderer-overlay';
-import { acceptFolderSelection, openShelfModal } from './shelf-modal';
-import { SHELF_MODAL } from '@shared/shelf-modal';
+import { acceptFolderSelection, openShelfModal, presentShelfModal } from './shelf-modal';
+import { SHELF_MODAL, type ShelfLinkPreview } from '@shared/shelf-modal';
 import { useStore, setUpdateStatus, addTab, addTerminalTabForSource, getTabOpenBlockReason, setActiveTab, removeTab, setSplitTab, clearUnread, setInvalidProjects, setPmActive, setConnectionHealth, setActiveProjectById, getActiveProjectId, getProjectById, getProjectViews, getProjectIndexById, reconcileProjects, listStableProjectViews, showProjectNotice, validateAgentProviderForOpen, projectDisplayLabel, enqueueExternalUrlIntent, removeExternalUrlIntent, beginExternalUrlIntentResolution, setExternalUrlIntentError } from './store';
 import { isAgentConnectionDead } from './store';
 import type { ConnectionHealth } from '@shared/types';
 import { PM_REPLY_SOURCE, SKILLS_PREVIEW_SOURCE, type ExternalUrlIntentDecision, type ExternalUrlIntentInput } from '@shared/external-url-intent';
-import { LINK_OPEN, type LinkOpenInput, type LinkPreviewResult } from '@shared/link-open-intent';
+import { LINK_OPEN, type LinkOpenInput } from '@shared/link-open-intent';
 import { LinkPreview } from './components/LinkPreview';
 import type { Project } from '@shared/projects';
 import { disposeTerminal } from './components/TerminalView';
@@ -277,6 +277,19 @@ async function openWebTab(projectId: string, tab: ProjectWindowWebTab) {
   setActiveProjectById(projectId);
 }
 
+async function openPreviewDocument(input: LinkOpenInput) {
+  if ('projectId' in input.source) {
+    const blocked = getTabOpenBlockReason(getProjectById(input.source.projectId));
+    if (blocked) throw new Error(blocked);
+  }
+  const result = await window.shelfApi.openLocalDocument(input);
+  if (result.kind !== 'document') {
+    throw new Error(result.kind === 'message' ? result.title : 'Could not open local document');
+  }
+  const { projectId, ...tab } = result.tab;
+  await openWebTab(projectId, tab);
+}
+
 function ProjectActivityPublisher({ tabs }: { tabs: ReadonlyProjectRuntime['tabs'] }) {
   const ids = useMemo(() => tabs.filter(tab => tab.type === 'agent').map(tab => tab.id), [tabs]);
   const activity = useAgentActivity(ids);
@@ -291,10 +304,24 @@ function openTabFromShelf(projectId: string, tab: ProjectWindowTabRequest) {
 }
 
 export function App() {
+  const [modalScrim, setModalScrim] = useState(false);
+  useEffect(() => projectWindowId ? undefined : window.shelfApi.shelfModal.onScrim(setModalScrim), []);
   useEffect(() => projectWindowId ? undefined : window.shelfApi.shelfModal.onFolderSelected(acceptFolderSelection), []);
   useEffect(() => {
+    const api = window.shelfApi.shelfModal;
+    return api.onAction(action => {
+      if (action.kind === SHELF_MODAL.editProject) {
+        emitUpdateProject(action.projectId, { kind: PROJECT_MUTATION.EDIT, edits: action.edits },
+          result => api.settleAction(action.id, result));
+      } else {
+        void openPreviewDocument(action.input).then(() => api.settleAction(action.id, { ok: true }),
+          error => api.settleAction(action.id, { ok: false, error: error instanceof Error ? error.message : String(error) }));
+      }
+    });
+  }, []);
+  useEffect(() => {
     const id = projectWindowId;
-    if (!id) return window.shelfApi.projectWindow.onEdit(setEditingProjectById);
+    if (!id) return;
     return window.shelfApi.projectWindow.onStageChat(draft => {
       const agentIndex = getProjectById(id)?.tabs.findIndex(tab => tab.type === 'agent') ?? -1;
       if (agentIndex < 0) return;
@@ -366,7 +393,7 @@ export function App() {
   // bus handler right after ADD_PROJECT would hit the pre-add closure instead.
   const [projectsLoaded, setProjectsLoaded] = useState(false);
   const [pendingConnectId, setPendingConnectId] = useState<string | null>(null);
-  const [linkPreview, setLinkPreview] = useState<{ result: LinkPreviewResult; documentInput?: LinkOpenInput } | null>(null);
+  const [linkPreview, setLinkPreview] = useState<ShelfLinkPreview | null>(null);
   const documentInput = linkPreview?.documentInput;
   const [sshProjectFailures, setSshProjectFailures] = useState(() => new Map<string, SshProjectFailure>());
   const updateSshProjectFailure = useCallback((projectId: string, failure?: SshProjectFailure) => {
@@ -389,6 +416,8 @@ export function App() {
   }, [projects, pendingConnectId]);
 
   useEffect(() => {
+    const showPreview = (preview: ShelfLinkPreview) =>
+      presentShelfModal({ kind: SHELF_MODAL.linkPreview, preview }, () => setLinkPreview(preview));
     const handleLinkClick = (event: MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0) return;
       const target = event.target;
@@ -427,10 +456,10 @@ export function App() {
           const { projectId, ...tab } = result.tab;
           await openWebTab(projectId, { ...tab, returnTabId: source.kind === 'project-tab' ? source.tabId : undefined });
         } else if (result.kind === 'message' || result.kind === 'file') {
-          setLinkPreview({ result, documentInput: result.kind === 'file' && result.canOpenDocument ? input : undefined });
+          void showPreview({ result, documentInput: result.kind === 'file' && result.canOpenDocument ? input : undefined });
         }
       }).catch(error => {
-        setLinkPreview({ result: { kind: 'message', title: error instanceof Error ? error.message : 'Shelf could not open this link', url: rawHref } });
+        void showPreview({ result: { kind: 'message', title: error instanceof Error ? error.message : 'Shelf could not open this link', url: rawHref } });
       });
     };
     const offRequest = on(Events.EXTERNAL_URL_INTENT_REQUEST, async (input: ExternalUrlIntentInput) => {
@@ -1368,6 +1397,7 @@ export function App() {
       </div>
       {!projectWindowId && <BottomBar />}
       <FolderPicker />
+      {modalScrim && <div className="shelf-modal-scrim" aria-hidden="true" />}
       <SettingsPanel />
       <ProjectEditPanel />
       <CommandPicker />
@@ -1383,16 +1413,7 @@ export function App() {
         result={linkPreview.result}
         close={() => setLinkPreview(null)}
         openDocument={documentInput && (async () => {
-          if ('projectId' in documentInput.source) {
-            const blocked = getTabOpenBlockReason(getProjectById(documentInput.source.projectId));
-            if (blocked) throw new Error(blocked);
-          }
-          const result = await window.shelfApi.openLocalDocument(documentInput);
-          if (result.kind !== 'document') {
-            throw new Error(result.kind === 'message' ? result.title : 'Could not open local document');
-          }
-          const { projectId, ...tab } = result.tab;
-          await openWebTab(projectId, tab);
+          await openPreviewDocument(documentInput);
           setLinkPreview(current => current === linkPreview ? null : current);
         })}
       />}

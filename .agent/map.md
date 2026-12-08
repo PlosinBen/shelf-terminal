@@ -256,7 +256,7 @@ title: shelf-terminal — Intent → File Index
 | Intent | File | Role |
 |--------|------|------|
 | Renderer 樣式載入與根元素設定 | `main.tsx`、`renderer-settings.ts`、`styles/tokens.css`、`styles/base.css` | Token、reset、根字體、主題與控制項繼承 |
-| New Project 與 Quick Note modal | `shelf-modal.ts`、`components/ShelfModalSurface.tsx`、main `shelf-modal.ts` | 原生視窗歸屬、透明上層、背景輸入阻擋與焦點交接 |
+| Shelf 自繪 modal | `shelf-modal.ts`、`components/ShelfModalSurface.tsx`、main `shelf-modal.ts` | 原生視窗歸屬、同文件 top layer、透明上層、背景輸入阻擋與焦點交接 |
 | Workspace 框架與控制項樣式 | `styles/layout.css`、`styles/workspace-controls.css` | Sidebar、TabBar、Terminal、選單、命令選擇器、右側 dock shell、底部工具列、Worktree 對話框與 PM |
 | 設定、內容面板與 Agent 樣式 | `styles/settings.css`、`styles/panels.css`、`styles/agent.css` | Folder Picker、Settings、Project Edit、SSH、Notes、Skills、Web、Backup、MCP、Agent 對話與狀態列 |
 | App 級浮層與委派樣式 | `styles/overlays.css` | 權限、Worktree 掃描、退出及連結預覽浮層，共用互動動畫與 Autopilot／Delegation |

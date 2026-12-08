@@ -1,11 +1,14 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import type { LinkPreviewResult } from '@shared/link-open-intent';
 import { CopyIcon } from './CopyIcon';
+import { ShelfModalSurface } from './ShelfModalSurface';
+import { projectWindowId } from '../project-window-role';
 
-export function LinkPreview({ result, close, openDocument }: {
+export function LinkPreview({ result, close, openDocument, ready }: {
   result: LinkPreviewResult;
   close: () => void;
   openDocument?: () => Promise<void>;
+  ready?: () => void;
 }) {
   const selected = useRef<HTMLSpanElement>(null);
   const originalId = useId();
@@ -56,7 +59,8 @@ export function LinkPreview({ result, close, openDocument }: {
     <CopyIcon />
   </button>;
 
-  return <div className="settings-overlay link-preview-overlay" role="dialog" aria-modal="true" aria-label="Link preview">
+  return <ShelfModalSurface label="Link preview" initialFocus=".link-preview-actions .conn-btn-cancel" dismiss={close} ready={ready} localProject={!!projectWindowId}>
+  <div className="settings-overlay link-preview-overlay">
     <div className="project-edit-panel link-preview-panel">
       <h2 className="settings-header link-preview-title" aria-label={titleIsOriginal ? title : undefined}>
         {titleIsOriginal ? copyButton : title}
@@ -80,5 +84,6 @@ export function LinkPreview({ result, close, openDocument }: {
           onClick={() => { void open(); }}>Open in Web tab</button>}
       </div>
     </div>
-  </div>;
+  </div>
+  </ShelfModalSurface>;
 }

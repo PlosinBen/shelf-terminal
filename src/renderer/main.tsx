@@ -9,6 +9,9 @@ import { SHELF_MODAL, SHELF_MODAL_PARAM } from '@shared/shelf-modal';
 import { ShelfModalSurface } from './components/ShelfModalSurface';
 import { FOLDER_PICKER_HEADING_ID, PickerDialog } from './components/FolderPicker';
 import { QUICK_NOTE_HEADING_ID, QuickNoteDialog } from './components/QuickNoteOverlay';
+import { SettingsSession } from './components/SettingsPanel';
+import { ProjectEditor } from './components/ProjectEditPanel';
+import { LinkPreview } from './components/LinkPreview';
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/layout.css';
@@ -35,6 +38,23 @@ async function startRenderer() {
       root.render(<ShelfModalSurface labelledBy={FOLDER_PICKER_HEADING_ID} initialFocus=".fp-browser-filter" dismiss={dismiss} ready={api.ready}>
         <PickerDialog projects={content.projects} onCancel={dismiss} onSelect={api.close} />
       </ShelfModalSurface>);
+    } else if (content.kind === SHELF_MODAL.settings) {
+      root.render(<SettingsSession close={dismiss} ready={api.ready} />);
+    } else if (content.kind === SHELF_MODAL.editProject && content.editProject) {
+      root.render(<ProjectEditor project={content.editProject} close={dismiss} ready={api.ready}
+        save={edits => api.action({ kind: SHELF_MODAL.editProject, edits })}
+        reload={async () => {
+          const refreshed = (await api.content()).editProject;
+          if (!refreshed) throw new Error('Project is unavailable');
+          return refreshed;
+        }} />);
+    } else if (content.kind === SHELF_MODAL.linkPreview && content.preview) {
+      root.render(<LinkPreview result={content.preview.result} close={dismiss} ready={api.ready}
+        openDocument={content.preview.documentInput && (async () => {
+          const result = await api.action({ kind: SHELF_MODAL.linkPreview });
+          if (!result.ok) throw new Error('error' in result ? result.error : 'Could not open local document');
+          dismiss();
+        })} />);
     } else if (content.noteProject) {
       root.render(<ShelfModalSurface labelledBy={QUICK_NOTE_HEADING_ID} initialFocus=".quick-note-textarea" dismiss={dismiss} ready={api.ready}>
         <QuickNoteDialog project={content.noteProject} close={dismiss} />

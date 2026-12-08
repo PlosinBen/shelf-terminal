@@ -410,13 +410,6 @@ export function registerProjectWindowHandlers(config: ProjectWindowConfig) {
     focusProjectContents(runtime.view.webContents);
     runtime.view.webContents.send(IPC.PROJECT_WINDOW_TAB_ACTION, action);
   });
-  ipcMain.on(IPC.PROJECT_WINDOW_EDIT, event => {
-    const projectId = projectRuntimeSender(event);
-    const shell = getMainWindow();
-    if (!projectId || !shell || shell.isDestroyed() || config.exitPending()) return;
-    focusNativeWindow(shell);
-    shell.webContents.send(IPC.PROJECT_WINDOW_EDIT, projectId);
-  });
   ipcMain.handle(IPC.PROJECT_WINDOW_STAGE_CHAT, (event, projectId: string, draft: ProjectWindowChatStage) => {
     requireShell(event);
     const runtime = runtimes.get(projectId);

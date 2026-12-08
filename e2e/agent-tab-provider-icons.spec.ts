@@ -1,4 +1,4 @@
-import { connectToProject, test, expect } from './helpers';
+import { shelfModalPanel, modalDismissed, stubLocalFonts, connectToProject, test, expect } from './helpers';
 import { agentProviderEntries, CLAUDE_PROVIDER, FAKE_PROVIDER } from '../src/shared/agent-providers';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -79,12 +79,13 @@ test('Agent tab identity survives startup, rename, reorder and reconnect in both
 
   // Theme/layout verification does not need native font enumeration, which can
   // keep macOS CoreText work running through Electron teardown.
-  await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
+  await stubLocalFonts(page);
   for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    const panel = page.locator('.settings-panel');
+    const panel = await shelfModalPanel(page, 'settings', '.settings-panel');
     await panel.locator('.settings-select').first().selectOption(theme);
     await panel.getByRole('button', { name: 'Save', exact: true }).click();
+    await modalDismissed(panel);
     for (const width of [1400, 800]) {
       await runtime.setViewportSize({ width, height: 900 });
       await firstAgent.hover();

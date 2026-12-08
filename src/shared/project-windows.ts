@@ -63,7 +63,7 @@ export type ProjectWindowCommand =
   | { kind: typeof PROJECT_WINDOW_COMMAND.reportWorktreeError; tabId: string; text: string };
 
 export const PROJECT_WINDOW_SHELL_ACTIONS = [
-  'toggleProjectList', 'openSettings', 'toggleDevTools', 'toggleNotes', 'togglePm',
+  'toggleProjectList', 'toggleDevTools', 'toggleNotes', 'togglePm',
   'toggleSkills', 'toggleMcp', 'toggleBackup', 'toggleAutopilot', FOCUS_WORKSPACE_CONTROLS_ACTION,
   'toggleConnectedFilter', 'prevProject', 'nextProject', 'removeProject',
 ] as const;

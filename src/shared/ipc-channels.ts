@@ -13,7 +13,6 @@ export const IPC = {
   PROJECT_WINDOW_RELEASE: 'project-window:release',
   PROJECT_WINDOW_SHELL_ACTION: 'project-window:shell-action',
   PROJECT_WINDOW_TAB_ACTION: 'project-window:tab-action',
-  PROJECT_WINDOW_EDIT: 'project-window:edit',
   PROJECT_WINDOW_STAGE_CHAT: 'project-window:stage-chat',
   PROJECT_WINDOW_OPEN_TAB: 'project-window:open-tab',
   PROJECT_WINDOW_REPORT_WORKTREE_ERROR: 'project-window:report-worktree-error',
@@ -45,6 +44,10 @@ export const IPC = {
   SHELF_MODAL_READY: 'shelf-modal:ready',
   SHELF_MODAL_CLOSE: 'shelf-modal:close',
   SHELF_MODAL_FOLDER_SELECTED: 'shelf-modal:folder-selected',
+  SHELF_MODAL_ACTION: 'shelf-modal:action',
+  SHELF_MODAL_ACTION_RESULT: 'shelf-modal:action-result',
+  SHELF_MODAL_LOCAL: 'shelf-modal:local',
+  SHELF_MODAL_SCRIM: 'shelf-modal:scrim',
 
   // Renderer → Main (send, no response)
   PTY_INPUT: 'pty:input',

@@ -1,6 +1,10 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { clearMessages, peekAgentTab, type AgentTabState } from '../../agentTabStore';
 import { moveMenuFocus } from '../../utils/renderer-overlay';
+import { presentShelfModal } from '../../shelf-modal';
+import { SHELF_MODAL } from '@shared/shelf-modal';
+import { projectWindowId } from '../../project-window-role';
+import { ShelfModalSurface } from '../ShelfModalSurface';
 
 type HistorySnapshot = Pick<AgentTabState, 'sessionId' | 'messages' | 'backgroundTasks'> & { tabId: string };
 
@@ -27,7 +31,6 @@ export function ClearHistoryButton({ tabId, tab, visible, focusComposer }: {
   visible: boolean;
   focusComposer: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [snapshot, setSnapshot] = useState<HistorySnapshot | null>(null);
   const label = useId();
   const description = useId();
@@ -35,24 +38,28 @@ export function ClearHistoryButton({ tabId, tab, visible, focusComposer }: {
   const confirmationBlocked = snapshot && confirmationReason(tabId, tab, snapshot, visible);
 
   useEffect(() => {
-    if (!visible) dialog.current?.close();
+    if (!visible) setSnapshot(null);
   }, [visible]);
 
   function open() {
     const current = peekAgentTab(tabId);
     if (!visible || !current || disabledReason(current)) return;
-    setSnapshot({
+    void presentShelfModal({ kind: SHELF_MODAL.clearHistory }, () => setSnapshot({
       tabId,
       sessionId: current.sessionId,
       messages: current.messages,
       backgroundTasks: current.backgroundTasks,
-    });
-    dialog.current?.showModal();
+    }));
+  }
+
+  function close() {
+    setSnapshot(null);
+    requestAnimationFrame(focusComposer);
   }
 
   function confirm() {
     if (!snapshot || confirmationReason(tabId, peekAgentTab(tabId), snapshot, visible)) return;
-    dialog.current?.close();
+    close();
     void clearMessages(snapshot.tabId);
   }
 
@@ -68,23 +75,19 @@ export function ClearHistoryButton({ tabId, tab, visible, focusComposer }: {
         onClick={open}
       >Clear History</button>
     </span>
-    <dialog className="worktree-dialog agent-clear-history-dialog" ref={dialog}
-      aria-labelledby={label} aria-describedby={description} onClose={() => {
-        if (dialog.current?.open) return;
-        setSnapshot(null);
-        focusComposer();
-      }}>
+    {snapshot && <ShelfModalSurface className="worktree-dialog agent-clear-history-dialog"
+      labelledBy={label} describedBy={description} initialFocus=".conn-btn-cancel" dismiss={close} localProject={!!projectWindowId}>
       <div className="settings-header"><span id={label}>Clear history?</span></div>
       <div className="remove-confirm-body" id={description}>
         <div>This clears the messages and background task cards shown in this Agent View, including message history saved locally in Shelf.</div>
         <div>Provider conversation context and your draft will be kept.</div>
         {confirmationBlocked && <div role="status">{confirmationBlocked}</div>}
       </div>
-      <form method="dialog" className="project-edit-footer" onKeyDown={moveMenuFocus}>
-        <button className="conn-btn conn-btn-cancel" autoFocus>Cancel</button>
+      <div className="project-edit-footer" onKeyDown={moveMenuFocus}>
+        <button className="conn-btn conn-btn-cancel" type="button" onClick={close}>Cancel</button>
         <button className="conn-btn conn-btn-danger" type="button" disabled={!!confirmationBlocked}
           onClick={confirm}>Clear history</button>
-      </form>
-    </dialog>
+      </div>
+    </ShelfModalSurface>}
   </>;
 }

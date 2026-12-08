@@ -3,7 +3,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { IPC } from '../src/shared/ipc-channels';
 import { getTheme } from '../src/renderer/themes';
-import { connectToProject, expect, openAgentFromProject, openAgentTab, readActiveTerminalText, sendAgentPrompt, stubLocalFonts, test } from './helpers';
+import { connectToProject, expect, modalDismissed, openAgentFromProject, openAgentTab, readActiveTerminalText, sendAgentPrompt, shelfModalPanel, stubLocalFonts, test } from './helpers';
 
 test.use({ homeProjectDirectories: false, isolatedLocalHome: true });
 
@@ -432,9 +432,11 @@ test('independent windows retain their own runtime and apply the saved window li
 
   await stubLocalFonts(page);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const limit = page.getByLabel('Max Project Windows');
+  const settings = await shelfModalPanel(page, 'settings', '.settings-panel');
+  const limit = settings.getByLabel('Max Project Windows');
   await limit.fill('2');
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await settings.getByRole('button', { name: 'Save', exact: true }).click();
+  await modalDismissed(settings);
   await expect.poll(detachedTitles).toEqual(['Project A', 'Project B', 'Project C']);
   await close('Project C');
   await row('Project D').click({ button: 'right' });

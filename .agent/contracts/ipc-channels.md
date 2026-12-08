@@ -126,11 +126,14 @@ See [root styles and native modal ownership](ui-styles.md#shelf-自繪-modal-入
 
 | Method | Shape |
 |--------|-------|
-| `open(kind, projectId?)` | Invoke `shelf-modal:open` from Shell or a Project main frame. Returns `false` when Shell should present in its own document. Otherwise main owns the request and resolves `true` after dismissal or when the owner already has a modal. |
+| `open(request)` | Invoke `shelf-modal:open` with a `ShelfModalRequest` from Shell or a Project main frame. Returns `false` for same-document presentation. Otherwise main owns the request and resolves `true` after dismissal or when the owner already has a modal. |
 | `content()` | Invoke `shelf-modal:content` from the new modal main frame to obtain its kind and initial project information. |
 | `ready()` | Send `shelf-modal:ready` from the owning modal after mounting and initial focus. |
 | `close(selection?)` | Send `shelf-modal:close` from the owning modal. New Project may include a `FolderSelection`. |
 | `onFolderSelected(cb(selection))` | Receive `shelf-modal:folder-selected` in Shell to run the existing project add or open flow. |
+| `action(action)` | Invoke `shelf-modal:action` for an edit mutation or the Link Preview document action. Main binds the Project or link to the modal request and forwards to the opening renderer. |
+| `onAction(cb(request))` / `settleAction(id, result)` | The opening renderer receives the action and sends its result through `shelf-modal:action-result`. Only this renderer's main frame can complete the matching action. |
+| `local(open)` / `onScrim(cb(open))` | A Project main frame reports its same-document modal state. Main blocks sibling input and tells Shell to paint a scrim for the embedded Project. |
 
 ## settings (`shelfApi.settings`)
 

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { connectToProject, selectedProjectPage, test, expect, selectTheme, stubLocalFonts, readActiveTerminalText, selectFolderFromPicker } from './helpers';
+import { connectToProject, modalDismissed, shelfModalPanel, selectedProjectPage, test, expect, selectTheme, stubLocalFonts, readActiveTerminalText, selectFolderFromPicker } from './helpers';
 import { CLAUDE_PROVIDER } from '../src/shared/agent-providers';
 import { IPC } from '../src/shared/ipc-channels';
 import { PROJECT_NOTICE_AUTO_DISMISS_MS } from '../src/renderer/project-notice';
@@ -137,39 +137,45 @@ test('General saves the default local path in the existing settings file', async
 test('General font pickers apply interface and monospace settings independently', async ({ shelfApp: { page } }) => {
   await stubLocalFonts(page, ['Courier']);
   const runtime = await ensureConnected(page);
-  const openSettings = () => page.keyboard.press(`${modifier}+,`);
-  await openSettings();
-  const ui = page.getByLabel('Interface Font', { exact: true });
+  const openSettings = async () => {
+    await page.keyboard.press(`${modifier}+,`);
+    return shelfModalPanel(page, 'settings', '.settings-panel');
+  };
+  let panel = await openSettings();
+  let ui = panel.getByLabel('Interface Font', { exact: true });
   await ui.selectOption('custom');
-  const interfaceStack = page.getByLabel('Interface Font stack', { exact: true });
+  const interfaceStack = panel.getByLabel('Interface Font stack', { exact: true });
   await interfaceStack.fill('');
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await panel.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(interfaceStack).toBeFocused();
   await expect(interfaceStack).toHaveAttribute('aria-invalid', 'true');
   await interfaceStack.fill('Georgia, serif');
-  const picker = page.getByLabel('Monospace Font', { exact: true });
+  let picker = panel.getByLabel('Monospace Font', { exact: true });
   const installed = picker.locator('optgroup option');
   await expect.poll(() => installed.count(), { timeout: 20_000 }).toBeGreaterThan(0);
   const value = await installed.first().getAttribute('value');
   await picker.selectOption(value!);
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(picker).toBeHidden();
-  await openSettings();
+  await panel.getByRole('button', { name: 'Save', exact: true }).click();
+  await modalDismissed(panel);
+  panel = await openSettings();
+  ui = panel.getByLabel('Interface Font', { exact: true });
+  picker = panel.getByLabel('Monospace Font', { exact: true });
   await expect(picker).toHaveValue(value!);
   await expect(ui).toHaveCSS('font-family', 'Georgia, serif');
   await expect(page.locator('html')).toHaveCSS('--font-interface', 'Georgia, serif');
   await expect(runtime.locator('html')).toHaveCSS('--font-interface', 'Georgia, serif');
   await picker.selectOption('custom');
-  const stack = page.getByLabel('Monospace Font stack', { exact: true });
+  const stack = panel.getByLabel('Monospace Font stack', { exact: true });
   await stack.fill('My Font, monospace');
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await panel.getByRole('button', { name: 'Save', exact: true }).click();
+  await modalDismissed(panel);
   await expect.poll(() => runtime.evaluate(() =>
     (window as any).__shelfTerminalCache__.values().next().value.term.options.fontFamily
   )).toBe('My Font, monospace');
   await expect(page.locator('html')).toHaveCSS('--font-mono', 'My Font, monospace');
   await expect(runtime.locator('html')).toHaveCSS('--font-mono', 'My Font, monospace');
-  await openSettings();
-  await expect(stack).toHaveValue('My Font, monospace');
+  panel = await openSettings();
+  await expect(panel.getByLabel('Monospace Font stack', { exact: true })).toHaveValue('My Font, monospace');
 });
 
 test('settings cancel discards changes', async ({ shelfApp: { page } }) => {
@@ -369,16 +375,16 @@ test('Save to Default preserves Terminal, Web, and Agent runtime kinds', async (
 
   await projectItem.click({ button: 'right' });
   await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
-  const panel = page.locator('.project-edit-panel');
+  const panel = await shelfModalPanel(page, 'editProject', '.project-edit-panel');
   const terminalRow = panel.locator('.default-tab-row').first();
   await terminalRow.locator('.default-tab-name').fill('Base Terminal');
   await terminalRow.locator('.default-tab-cmd').fill('printf saved-terminal');
   await panel.locator('.default-tab-add', { hasText: 'Add Web' }).click();
-  const webRow = panel.locator('.default-tab-row', { has: page.locator('.default-tab-kind-web') });
+  const webRow = panel.locator('.default-tab-row', { has: panel.page().locator('.default-tab-kind-web') });
   await webRow.locator('.default-tab-name').fill('Portal');
   await webRow.locator('.default-tab-cmd').fill('https://example.com');
   await panel.locator('.project-edit-footer .conn-btn-next').click();
-  await expect(panel).not.toBeVisible({ timeout: 3_000 });
+  await modalDismissed(panel);
 
   await projectItem.click({ button: 'right' });
   await page.locator('.context-menu-item', { hasText: 'Disconnect' }).click();
@@ -420,10 +426,10 @@ test('Quick Commands list only Terminal targets and visibly refuse the current A
   const projectItem = page.locator('.sidebar-item').first();
   await projectItem.click({ button: 'right' });
   await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
-  const panel = page.locator('.project-edit-panel');
+  const panel = await shelfModalPanel(page, 'editProject', '.project-edit-panel');
 
   await panel.locator('.default-tab-add', { hasText: 'Add Agent' }).click();
-  await panel.locator('.default-tab-row', { has: page.locator('.default-tab-kind-agent') })
+  await panel.locator('.default-tab-row', { has: panel.page().locator('.default-tab-kind-agent') })
     .locator('.default-tab-name').fill('Startup Agent');
   await panel.locator('.default-tab-add', { hasText: 'Add Web' }).click();
   await panel.locator('.default-tab-add', { hasText: 'Add Command' }).click();
@@ -435,7 +441,7 @@ test('Quick Commands list only Terminal targets and visibly refuse the current A
     'Terminal',
   ]);
   await panel.locator('.project-edit-footer .conn-btn-next').click();
-  await expect(panel).not.toBeVisible({ timeout: 3_000 });
+  await modalDismissed(panel);
 
   await runtime.locator('.tab-add').click();
   await runtime.locator('.context-menu-item', { hasText: 'Agent (Claude)' }).click();

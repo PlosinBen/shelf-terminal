@@ -219,7 +219,7 @@
 .autopilot-notice button { min-height: 24px; padding: 1px 2px; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .stop-delegation-window, .stop-delegation-window body, .stop-delegation-window #root { background: transparent; }
 .shelf-modal-window, .shelf-modal-window body, .shelf-modal-window #root { background: transparent; }
-.shelf-modal-surface {
+.shelf-modal-surface:not(.agent-clear-history-dialog) {
   position: fixed;
   inset: 0;
   width: 100%;
@@ -232,7 +232,13 @@
   color: inherit;
   font: inherit;
 }
-.shelf-modal-surface::backdrop { background: transparent; }
+.shelf-modal-surface:not(.agent-clear-history-dialog)::backdrop { background: transparent; }
+.shelf-modal-scrim {
+  position: fixed;
+  inset: 0;
+  background: var(--scrim);
+  z-index: var(--z-modal);
+}
 .autopilot-stop-dialog {
   margin: auto;
   width: min(360px, calc(100% - 32px));

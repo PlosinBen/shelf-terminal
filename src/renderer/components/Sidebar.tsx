@@ -8,8 +8,6 @@ import {
   useStore,
   projectDisplayLabel,
   setActiveProject,
-  setEditingProjectById,
-  toggleSettings,
   updateSettings,
   projectHealth,
   HEALTH_RANK,
@@ -423,7 +421,7 @@ export function Sidebar() {
       <div className="sidebar-header">
         <span>Shelf</span>
         <span className="sidebar-header-actions">
-          <button className="sidebar-btn" tabIndex={-1} onMouseDown={preventButtonFocus} onClick={toggleSettings} aria-label="Settings" title={tooltipWithShortcut('Settings', kb.openSettings, isMac)}>&#9881;</button>
+          <button className="sidebar-btn" tabIndex={-1} onMouseDown={preventButtonFocus} onClick={() => void openShelfModal(SHELF_MODAL.settings)} aria-label="Settings" title={tooltipWithShortcut('Settings', kb.openSettings, isMac)}>&#9881;</button>
           <button className="sidebar-btn" tabIndex={-1} onMouseDown={preventButtonFocus} onClick={handleNewProject} aria-label="New project" title={tooltipWithShortcut('New project', kb.newProject, isMac)}>+</button>
           <button
             ref={filterButtonRef}
@@ -646,7 +644,7 @@ export function Sidebar() {
             )}
             <button
               className="context-menu-item"
-              onClick={() => { setEditingProjectById(contextMenu.projectId); setContextMenu(null); }}
+              onClick={() => { void openShelfModal(SHELF_MODAL.editProject, contextMenu.projectId); setContextMenu(null); }}
             >
               Edit
             </button>

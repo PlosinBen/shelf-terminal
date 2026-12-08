@@ -434,11 +434,12 @@ test.describe('sidebar connected-only filter', () => {
     await expect(terminalInput).toBeFocused();
 
     await actions.nth(0).click();
-    const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+    const settingsPage = await shelfModalPage(page, 'settings');
+    const settings = settingsPage.getByRole('dialog', { name: 'Settings', exact: true });
     await expect(settings.getByRole('button', { name: 'Close settings' })).toBeFocused();
     expect(await page.evaluate(() => !!document.activeElement?.closest('.sidebar-header-actions'))).toBe(false);
-    await page.keyboard.press('Escape');
-    await expect(settings).toBeHidden();
+    await settingsPage.keyboard.down('Escape').catch(error => { if (!settingsPage.isClosed()) throw error; });
+    await expect.poll(() => settingsPage.isClosed()).toBe(true);
     await expect(terminalInput).toBeFocused();
 
     await actions.nth(1).click();

@@ -1,4 +1,4 @@
-import { test, expect, connectToProject, openAgentTab, sendAgentPrompt } from './helpers';
+import { shelfModalPanel, modalDismissed, test, expect, connectToProject, openAgentTab, sendAgentPrompt } from './helpers';
 import { type Page } from '@playwright/test';
 import { launchElectron } from './launch-electron';
 import path from 'node:path';
@@ -146,10 +146,10 @@ test('removing a Default collects a closed View but preserves a live View until 
   const removeDefault = async () => {
     await shell.locator('.sidebar-item').first().click({ button: 'right' });
     await shell.locator('.context-menu-item', { hasText: 'Edit', exact: true }).click();
-    const panel = shell.locator('.project-edit-panel');
+    const panel = await shelfModalPanel(shell, 'editProject', '.project-edit-panel');
     await panel.locator('.default-tab-row').nth(1).locator('.default-tab-remove').click();
     await panel.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(panel).not.toBeVisible();
+    await modalDismissed(panel);
   };
   await openAgentTab(page); await sendAgentPrompt(page, 'text:closed-default'); await save(page, 1);
   await page.locator('.tab-bar .tab').last().locator('.tab-close').click();
@@ -306,7 +306,7 @@ test('Project editor preserves View bindings and background preferences', async 
   expect(tabId).toBeTruthy();
   await shell.locator('.sidebar-item').first().click({ button: 'right' });
   await shell.locator('.context-menu-item', { hasText: 'Edit', exact: true }).click();
-  const panel = shell.locator('.project-edit-panel');
+  const panel = await shelfModalPanel(shell, 'editProject', '.project-edit-panel');
   await panel.locator('.settings-input').first().fill('edited multi');
   // The modal intentionally blocks picker interaction. Drive a real backend
   // config edit on A while the editor stays open, allowing its normal report
@@ -314,7 +314,7 @@ test('Project editor preserves View bindings and background preferences', async 
   await page.evaluate(tabId => window.shelfApi.agent.send(tabId, { configEdit: { key: 'effort', value: 'high' } }), tabId);
   await expect.poll(async () => (await page.evaluate(() => window.shelfApi.project.getAll()))[0].agentViews[sessionId].prefs.effort).toBe('high');
   await panel.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(panel).not.toBeVisible();
+  await modalDismissed(panel);
   const after = (await page.evaluate(() => window.shelfApi.project.getAll()))[0];
   expect(after.defaultTabs).toEqual(before.defaultTabs);
   expect(after.agentViews[sessionId].prefs.effort).toBe('high');
@@ -370,7 +370,7 @@ test('Project editor creates separate same-provider defaults and cancel allocate
   const openEditor = async () => {
     await shell.locator('.sidebar-item').first().click({ button: 'right' });
     await shell.locator('.context-menu-item', { hasText: 'Edit', exact: true }).click();
-    return shell.locator('.project-edit-panel');
+    return await shelfModalPanel(shell, 'editProject', '.project-edit-panel');
   };
   let panel = await openEditor();
   await panel.getByRole('button', { name: '+ Add Agent', exact: true }).click();
@@ -384,7 +384,7 @@ test('Project editor creates separate same-provider defaults and cancel allocate
     await row.locator('.default-tab-name').fill(name);
   }
   await panel.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(panel).not.toBeVisible();
+  await modalDismissed(panel);
   const saved = (await page.evaluate(() => window.shelfApi.project.getAll()))[0];
   const agents = saved.defaultTabs.filter(t => t.kind === 'agent');
   expect(agents.map(t => t.name)).toEqual(['Claude', 'Claude 2', 'Claude 3']);

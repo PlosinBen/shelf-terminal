@@ -1,9 +1,10 @@
 import { createServer } from 'node:http';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
-import { connectToProject, expect, readActiveTerminalText, shelfModalPage, test } from './helpers';
+import { connectToProject, expect, modalDismissed, openAgentTab, readActiveTerminalText, sendAgentPrompt, shelfModalPage, stubLocalFonts, test } from './helpers';
 import { SHELF_MODAL, SHELF_MODAL_PARAM, type ShelfModalKind } from '../src/shared/shelf-modal';
+import { LINK_OPEN } from '../src/shared/link-open-intent';
 
 test.use({ homeProjectDirectories: false, isolatedLocalHome: true });
 
@@ -50,7 +51,7 @@ async function assertLayer(app: ElectronApplication, project: Page, before: Awai
     background: { ownerId: before.ownerId, visible: true, bounds: before.bounds },
     overlay: { aboveProject: true, visible: true, fillsOwner: true },
   });
-  const shade = popup.locator('.folder-picker-overlay, .quick-note-overlay');
+  const shade = popup.locator('.folder-picker-overlay, .quick-note-overlay, .settings-overlay');
   const alpha = await shade.evaluate(element => {
     const pixel = document.createElement('canvas').getContext('2d')!;
     pixel.fillStyle = getComputedStyle(element).backgroundColor;
@@ -139,6 +140,91 @@ test('Shell modals preserve the embedded Terminal and block background input', a
   await add.getByRole('button', { name: 'Select', exact: true }).click();
   await expect.poll(() => add.isClosed()).toBe(true);
   await expect(shell.getByRole('group', { name: 'added-from-native-picker', exact: true })).toBeVisible();
+});
+
+test('ordinary dialogs retain their Project owner and Shell previews open the source document', async ({ shelfApp: { app, page: shell, userDataDir } }) => {
+  await stubLocalFonts(shell);
+  const { row, project } = await openProject(shell, userDataDir);
+  const terminal = project.locator('.xterm-helper-textarea');
+  await expect(terminal).toBeFocused();
+  const before = await layers(app, project);
+  const shellScrim = shell.locator('.shelf-modal-scrim');
+  await project.keyboard.press('ControlOrMeta+p');
+  const commands = project.getByRole('dialog', { name: 'Quick Commands' });
+  await expect(commands.getByRole('textbox')).toBeFocused();
+  await expect(shellScrim).toBeVisible();
+  expect(await backgroundBlocks(app, shell.url())).toEqual([true, true]);
+  expect(await layers(app, project)).toEqual(before);
+  await project.keyboard.press('Escape');
+  await expect(shellScrim).toBeHidden();
+  await expect(terminal).toBeFocused();
+
+  writeFileSync(path.join(userDataDir, 'preview.md'), '# Modal document');
+  const projectId = new URL(project.url()).searchParams.get('projectWindow')!;
+  await shell.evaluate(async ({ projectId, projectAttr, noteAttr }) => {
+    const note = await window.shelfApi.notes.create(projectId);
+    const container = document.createElement('div');
+    container.setAttribute(projectAttr, projectId);
+    container.setAttribute(noteAttr, note.id);
+    const link = document.createElement('a');
+    link.href = './preview.md';
+    link.textContent = 'Shelf note preview fixture';
+    container.append(link);
+    document.querySelector('.sidebar')!.append(container);
+  }, { projectId, projectAttr: LINK_OPEN.projectAttribute, noteAttr: LINK_OPEN.noteAttribute });
+  await shell.getByRole('link', { name: 'Shelf note preview fixture' }).click();
+  const preview = await shelfModalPage(shell, SHELF_MODAL.linkPreview);
+  await expect(preview.getByRole('dialog', { name: 'Link preview' })).toContainText('# Modal document');
+  await assertLayer(app, project, before, preview);
+  await preview.getByRole('button', { name: 'Open in Web tab' }).click().catch(error => { if (!preview.isClosed()) throw error; });
+  await expect.poll(() => preview.isClosed()).toBe(true);
+  await expect(project.locator('.web-tab:visible')).toBeVisible();
+
+  await row.click({ button: 'right' });
+  await shell.getByRole('button', { name: 'Move Tabs to Project Window' }).click();
+  await expect(shell.getByRole('button', { name: 'Go to Project Window' })).toBeVisible();
+  const detached = await layers(app, project);
+  expect(detached.ownerId).not.toBe(before.ownerId);
+  const address = project.locator('.web-tab-address');
+  await address.focus();
+  await project.keyboard.press('ControlOrMeta+,');
+  const settings = await shelfModalPage(project, SHELF_MODAL.settings);
+  await assertLayer(app, project, detached, settings);
+  await settings.getByRole('combobox', { name: 'Theme' }).selectOption('nord');
+  const settingsDialog = settings.getByRole('dialog', { name: 'Settings' });
+  await settingsDialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await modalDismissed(settingsDialog);
+  await expect(shell.locator('body')).toHaveCSS('background-color', 'rgb(46, 52, 64)');
+  await expect(address).toBeFocused();
+
+  await project.keyboard.press('ControlOrMeta+p');
+  await project.getByRole('button', { name: 'Edit Project' }).click();
+  const editor = await shelfModalPage(project, SHELF_MODAL.editProject);
+  await assertLayer(app, project, detached, editor);
+  const name = editor.getByRole('textbox', { name: 'Name', exact: true });
+  await expect(name).toBeFocused();
+  await name.fill('Edited from detached Project');
+  await editor.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(() => editor.isClosed()).toBe(true);
+  await expect(shell.getByRole('group', { name: 'Edited from detached Project', exact: true })).toBeVisible();
+  await expect(shellScrim).toBeHidden();
+
+  await openAgentTab(project);
+  await sendAgentPrompt(project, 'text:[unsupported](mailto:agent@example.invalid)');
+  const source = project.getByRole('link', { name: 'unsupported' });
+  await source.click();
+  const localPreview = project.getByRole('dialog', { name: 'Link preview' });
+  await expect(localPreview.getByRole('button', { name: 'Close' })).toBeFocused();
+  await project.keyboard.press('Escape');
+  await expect(localPreview).toBeHidden();
+  const composer = project.locator('.agent-textarea:visible');
+  await composer.fill('draft to preserve');
+  await project.getByRole('button', { name: 'Clear History', exact: true }).click();
+  const clear = project.getByRole('dialog', { name: 'Clear history?' });
+  await expect(clear.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await clear.getByRole('button', { name: 'Cancel' }).press('Enter');
+  await expect(composer).toBeFocused();
+  await expect(composer).toHaveValue('draft to preserve');
 });
 
 test('Project shortcuts keep native modal ownership and restore a Web tab field after detach', async ({ shelfApp: { app, page: shell, userDataDir } }) => {

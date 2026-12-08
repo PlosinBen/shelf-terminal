@@ -31,6 +31,8 @@ Renderer 根樣式由 `e2e/features.spec.ts` 的 General font pickers 檢查 She
 
 `e2e/shelf-modal.spec.ts` 在隔離背景 Electron 核對 New Project 與 Quick Note 的原生 owner、上層順序、全視窗 bounds、半透明 scrim、背景 Project 可見、Web guest 輸入阻擋，以及關閉後 Terminal 草稿與 Web 網址欄游標。背景 fixture 驗證 renderer 的焦點與 Electron 的圖層；OS 前景焦點另需桌面環境。
 
+同一 spec 的普通 modal 案例核對內嵌 Command Picker 的 Shell 遮罩、Shell Link Preview 透過原 renderer 開啟文件，以及分離 Project 的 Settings、Edit Project、Link Preview 與 Clear History。以視窗 owner、原生 bounds、設定與專案儲存、取消後的焦點及草稿為觀察點。
+
 ## Agent 鍵盤操作
 
 Worktree reconciliation 的 Agent file mentions 案例以實際 child checkout 驗證相對路徑、同名檔案、目錄篩選、方向鍵、Tab、Enter、Esc、晚到的搜尋回應與合成 IME。Fake provider 從收到的 prompt 取得路徑並以 session cwd 開檔。SSH agent deploy spec 的 dispatcher／direct 路徑以同一 fake provider 從容器內的 session cwd 開檔。真人 provider 和真實 IME 候選視窗需獨立驗證。

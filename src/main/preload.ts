@@ -8,7 +8,7 @@ import { LINK_OPEN, type LinkOpenInput } from '@shared/link-open-intent';
 import type { BoardRecord } from '@shared/agent-message-board';
 import type { WorktreePrefsQuery, WorktreePrefsDraft } from '@shared/worktree-agent-prefs';
 import { isOrdinaryReloadDomKey, WEB_ADDRESS_CLASS } from '@shared/reload-shortcut';
-import { OPEN_SHELF_MODAL_SURFACE, SHELF_MODAL_PARAM, type ShelfModalKind, type FolderSelection } from '@shared/shelf-modal';
+import { OPEN_SHELF_MODAL_SURFACE, SHELF_MODAL_PARAM, type ShelfModalRequest, type ShelfModalAction, type ShelfModalActionRequest, type ShelfModalActionResult, type FolderSelection } from '@shared/shelf-modal';
 
 // Read the current key target before Terminal or Agent handlers can consume it.
 window.addEventListener('keydown', (event) => {
@@ -22,10 +22,23 @@ window.addEventListener('keydown', (event) => {
 
 contextBridge.exposeInMainWorld('shelfApi', {
   shelfModal: {
-    open: (kind: ShelfModalKind, projectId?: string) => ipcRenderer.invoke(IPC.SHELF_MODAL_OPEN, kind, projectId),
+    open: (request: ShelfModalRequest) => ipcRenderer.invoke(IPC.SHELF_MODAL_OPEN, request),
     content: () => ipcRenderer.invoke(IPC.SHELF_MODAL_CONTENT),
     ready: () => ipcRenderer.send(IPC.SHELF_MODAL_READY),
     close: (selection?: FolderSelection) => ipcRenderer.send(IPC.SHELF_MODAL_CLOSE, selection),
+    action: (action: ShelfModalAction) => ipcRenderer.invoke(IPC.SHELF_MODAL_ACTION, action),
+    settleAction: (id: number, result: ShelfModalActionResult) => ipcRenderer.send(IPC.SHELF_MODAL_ACTION_RESULT, id, result),
+    onAction: (callback: (action: ShelfModalActionRequest) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, action: ShelfModalActionRequest) => callback(action);
+      ipcRenderer.on(IPC.SHELF_MODAL_ACTION, listener);
+      return () => ipcRenderer.removeListener(IPC.SHELF_MODAL_ACTION, listener);
+    },
+    local: (open: boolean) => ipcRenderer.send(IPC.SHELF_MODAL_LOCAL, open),
+    onScrim: (callback: (open: boolean) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, open: boolean) => callback(open);
+      ipcRenderer.on(IPC.SHELF_MODAL_SCRIM, listener);
+      return () => ipcRenderer.removeListener(IPC.SHELF_MODAL_SCRIM, listener);
+    },
     onFolderSelected: (callback: (selection: FolderSelection) => void) => {
       const listener = (_event: Electron.IpcRendererEvent, selection: FolderSelection) => callback(selection);
       ipcRenderer.on(IPC.SHELF_MODAL_FOLDER_SELECTED, listener);
@@ -33,12 +46,6 @@ contextBridge.exposeInMainWorld('shelfApi', {
     },
   },
   projectWindow: {
-    edit: () => ipcRenderer.send(IPC.PROJECT_WINDOW_EDIT),
-    onEdit: (callback: (id: string) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, id: string) => callback(id);
-      ipcRenderer.on(IPC.PROJECT_WINDOW_EDIT, listener);
-      return () => ipcRenderer.removeListener(IPC.PROJECT_WINDOW_EDIT, listener);
-    },
     stageChat: (id: string, draft: import('@shared/project-windows').ProjectWindowChatStage) =>
       ipcRenderer.invoke(IPC.PROJECT_WINDOW_STAGE_CHAT, id, draft),
     openTab: (id: string, tab: import('@shared/project-windows').ProjectWindowTabRequest) =>
