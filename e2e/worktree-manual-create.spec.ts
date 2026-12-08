@@ -1901,7 +1901,7 @@ test.describe('user-initiated worktree create', () => {
 
   test('Autopilot stop confirmation centers over connected Projects and keeps its worker', async ({}, info) => {
     const owner = await openAgentFromProject(page);
-    const target = 'feature/stop-disconnected-' + 'long-worker-name-'.repeat(5) + 'end';
+    const target = 'feature/stop-disconnected-' + 'longworkername'.repeat(7);
     for (const [branch, note] of [
       [target, 'demo.md'],
       ['feature/stop-other', 'next.md'],
@@ -1983,18 +1983,31 @@ test.describe('user-initiated worktree create', () => {
     };
     async function assertPopup(project: Page, before: NonNullable<Awaited<ReturnType<typeof composition>>>, list: Awaited<ReturnType<typeof layout>>) {
       const dialog = await stopDelegationDialog(page);
-      await expect(dialog).toHaveAccessibleName('Stop delegation for ' + target + '?');
+      await expect(dialog).toHaveAccessibleName('Stop delegation');
+      const name = dialog.locator('.worktree-gate-body > p').first();
+      await expect(name).toHaveText(target);
+      const monoFont = await page.locator('html').evaluate(el => getComputedStyle(el).getPropertyValue('--font-mono').trim());
+      expect(await name.evaluate((el, font) => {
+        const reference = document.createElement('span');
+        reference.style.fontFamily = font;
+        el.append(reference);
+        const matches = getComputedStyle(el).fontFamily === getComputedStyle(reference).fontFamily;
+        reference.remove();
+        return matches;
+      }, monoFont)).toBe(true);
       await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
       const shellFont = await page.locator('body').evaluate(el => getComputedStyle(el).fontFamily);
       expect(shellFont).toBe('Georgia, serif');
       await expect(dialog.page().locator('html')).toHaveCSS('--font-interface', '"Georgia", serif');
       await expect(dialog.page().locator('html')).toHaveCSS('--bg', getTheme('catppuccin-latte').ui.bg);
       await expect(dialog.page().locator('body')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+      await expect(dialog.getByRole('button', { name: 'Stop delegation', exact: true }))
+        .toHaveClass('conn-btn conn-btn-next');
       for (const element of [
         dialog.locator('#stop-delegation-title'),
         dialog.getByText('Current work will continue.', { exact: false }),
         dialog.getByRole('button', { name: 'Cancel' }),
-        dialog.getByRole('button', { name: 'Stop delegation' }),
+        dialog.getByRole('button', { name: 'Stop delegation', exact: true }),
       ]) {
         await expect(element).toHaveCSS('font-family', shellFont);
         await expect(element).toHaveCSS('font-size', '14px');
@@ -2024,6 +2037,19 @@ test.describe('user-initiated worktree create', () => {
     expect(await composition(owner)).toEqual(before);
     expect(await layout()).toEqual(list);
     await expect(details).toHaveAttribute('aria-expanded', 'true');
+
+    await stop.click();
+    const narrowDialog = await assertPopup(owner, before, list);
+    await narrowDialog.page().setViewportSize({ width: 280, height: 400 });
+    const narrowCard = narrowDialog.locator('.autopilot-stop-dialog');
+    const narrowName = narrowDialog.getByText(target, { exact: true });
+    expect(await narrowCard.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right < innerWidth)).toBe(true);
+    expect(await narrowName.evaluate(el => el.scrollWidth <= el.clientWidth &&
+      el.getBoundingClientRect().height > parseFloat(getComputedStyle(el).lineHeight))).toBe(true);
+    await narrowDialog.page().screenshot({ path: info.outputPath('stop-delegation-narrow.png'), scale: 'css' });
+    await narrowDialog.getByRole('button', { name: 'Close Stop delegation' }).click();
+    await expect(stop).toBeFocused();
+    expect(await relations()).toEqual(original);
 
     await details.click();
     await expect(details).toHaveAttribute('aria-expanded', 'false');
@@ -2071,7 +2097,7 @@ test.describe('user-initiated worktree create', () => {
     // Simulate a Shell selection change while the modal blocks pointer input.
     await page.getByRole('group', { name: 'WT Base', exact: true }).evaluate(el => (el as HTMLElement).click());
     await expect.poll(async () => (await composition(owner))?.visible).toBe(true);
-    await expect(crossProjectDialog).toHaveAccessibleName('Stop delegation for ' + target + '?');
+    await expect(crossProjectDialog).toHaveAccessibleName('Stop delegation');
     expect(await relations()).toEqual(original);
     await page.getByRole('group', { name: 'Second Parent', exact: true }).evaluate(el => (el as HTMLElement).click());
     await expect.poll(async () => (await composition(other))?.visible).toBe(true);

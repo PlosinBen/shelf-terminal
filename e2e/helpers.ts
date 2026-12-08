@@ -88,7 +88,7 @@ export async function selectFolderFromPicker(shell: Page, name?: string): Promis
 
 export async function stopDelegationDialog(shell: Page) {
   const target = await shelfModalPage(shell, SHELF_MODAL.stopDelegation);
-  return target.getByRole('dialog', { name: /^Stop delegation for / });
+  return target.getByRole('dialog', { name: 'Stop delegation', exact: true });
 }
 
 export async function selectTheme(page: Page, theme: string) {

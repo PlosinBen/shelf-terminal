@@ -252,6 +252,7 @@
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
+.autopilot-stop-worker { font-family: var(--font-mono, ui-monospace, monospace); }
 .autopilot-stop-dialog .project-edit-footer { flex-wrap: wrap; }
 .autopilot-editor { padding: 10px 12px; border-top: 1px solid var(--border); }
 .autopilot-editor fieldset { min-width: 0; border: 0; }
