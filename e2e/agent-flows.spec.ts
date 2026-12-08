@@ -1,5 +1,5 @@
 import { FAKE_SESSION_WRITES_LOST } from '../agent-server/providers/fake/test-env';
-import { test, expect, connectToProject, projectContents, openAgentTab, readActiveTerminalText, selectTheme, sendAgentPrompt, shelfModalPage, globalRequestPanel, modalDismissed } from './helpers';
+import { test, expect, connectToProject, projectContents, openAgentTab, readActiveTerminalText, selectTheme, sendAgentPrompt, shelfModalPage, shelfModalPanel, globalRequestPanel, modalDismissed } from './helpers';
 import type { Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -873,9 +873,10 @@ test.describe('agent flows via fake provider', () => {
       const toggle = card.getByRole('button', { name: 'Show full output (46 lines)' });
       await expect(outputBlock).toHaveText(output.split('\n').slice(0, 16).join('\n'));
       await page.keyboard.press(`${modifier}+,`);
-      await shell.getByRole('tab', { name: 'Agent', exact: true }).click();
-      const lineSetting = shell.getByLabel('Command output preview lines');
-      const save = shell.getByRole('button', { name: 'Save', exact: true });
+      const settings = await shelfModalPanel(shell, 'settings', '.settings-panel');
+      await settings.getByRole('tab', { name: 'Agent', exact: true }).click();
+      const lineSetting = settings.getByLabel('Command output preview lines');
+      const save = settings.getByRole('button', { name: 'Save', exact: true });
       await expect(lineSetting).toHaveValue('16');
       await lineSetting.fill('0');
       await save.click();
@@ -883,6 +884,7 @@ test.describe('agent flows via fake provider', () => {
       await expect(lineSetting).toHaveAttribute('aria-invalid', 'true');
       await lineSetting.fill('5');
       await save.click();
+      await modalDismissed(settings);
       await expect(outputBlock).toHaveText(output.split('\n').slice(0, 5).join('\n'));
       await expect.poll(() => page.evaluate(async () => (await window.shelfApi.settings.load()).commandPreviewLines)).toBe(5);
       await expect(toggle).toHaveText('');
@@ -2535,17 +2537,21 @@ test.describe('agent flows via fake provider', () => {
       await expect(nested).toBeVisible();
       await expect(list).toHaveCSS('row-gap', '2px');
       const openSettings = async () => {
-        await page.keyboard.press(`${modifier}+,`);
-        await shell.getByRole('tab', { name: 'Agent', exact: true }).click();
+        await shell.getByRole('button', { name: 'Settings', exact: true }).click();
+        const settings = await shelfModalPanel(shell, 'settings', '.settings-panel');
+        await settings.getByRole('tab', { name: 'Agent', exact: true }).click();
+        return {
+          settings, input: settings.getByLabel('Message spacing (px)'),
+          save: settings.getByRole('button', { name: 'Save', exact: true }),
+        };
       };
-      const input = shell.getByLabel('Message spacing (px)');
-      const save = shell.getByRole('button', { name: 'Save', exact: true });
-      await openSettings();
+      let { settings, input, save } = await openSettings();
       await expect(input).toHaveValue('2');
       await input.fill('3.5');
       await expect(list).toHaveCSS('row-gap', '2px');
-      await shell.getByRole('button', { name: 'Cancel', exact: true }).click();
-      await openSettings();
+      await settings.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await modalDismissed(settings);
+      ({ settings, input, save } = await openSettings());
       await expect(input).toHaveValue('2');
       await input.fill('-1');
       await save.click();
@@ -2556,19 +2562,21 @@ test.describe('agent flows via fake provider', () => {
       await input.fill('32.5');
       await expect(save).toBeEnabled();
       await save.click();
+      await modalDismissed(settings);
       await expect(list).toHaveCSS('row-gap', '32.5px');
       await expect(nested).toHaveCSS('row-gap', '32.5px');
       const persistedGap = () => JSON.parse(fs.readFileSync(path.join(userDataDir, 'settings.json'), 'utf8')).agentMessageGap;
       await expect.poll(persistedGap).toBe(32.5);
-      await openSettings();
+      ({ settings, input, save } = await openSettings());
       await expect(input).toHaveValue('32.5');
       await input.fill('0');
       await save.click();
+      await modalDismissed(settings);
       await expect.poll(persistedGap).toBe(0);
       await expect(page.locator('.agent-messages:visible')).toHaveCSS('row-gap', '0px');
       await shell.reload();
       await expect(shell.locator('.app')).toBeVisible();
-      await openSettings();
+      ({ input } = await openSettings());
       await expect(input).toHaveValue('0');
     });
 
