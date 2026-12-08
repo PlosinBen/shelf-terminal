@@ -276,6 +276,8 @@ When the shell opens a linked Web page, stages a Notes draft, or forwards a work
 
 The Command Picker renders inside the project renderer at its current native bounds. The shell's Project actions menu fits inside the sidebar because the adjacent project view composites above the shell DOM. Both keep the inline project view visible in its slot. Shell dialogs can cover that slot while the project renderer retains its selected pane and DOM focus. Closing the dialog restores focus to the inline view.
 
+On macOS, the main window remembers which visible inline Project WebContents had focus before deactivation. When Electron gives the Shell focus during reactivation, main restores the remembered Project if its view is still selected, visible, and available to receive input. Shell controls and modal surfaces retain their own focus. A Shelf modal reserves this focus while its renderer is loading as well as while it is visible. The Project renderer keeps the focused DOM control, including the pane and caret.
+
 Stop delegation opens a transparent native view over the initiating Shell's entire content area. Project views stay visible at their current bounds beneath it. Main passes the current theme and interface font to the popup renderer at open time. Main accepts the confirmation request from the Shell's main frame and the answer from the modal's main frame. The Shell applies the answer to the delegation ID captured from the selected worker row.
 
 `maxProjectWindows` is a positive integer with a default of 3. Main counts the detached containers at creation. A save applies the new limit immediately. Decreasing the limit leaves existing containers open and blocks further pop-outs while the count meets or exceeds the new value.

@@ -1,0 +1,114 @@
+import { EventEmitter } from 'node:events';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { IPC } from '@shared/ipc-channels';
+import * as projectWindows from './project-windows';
+
+const mocks = vi.hoisted(() => ({ shell: undefined as unknown, owner: undefined as unknown, ipc: undefined as unknown }));
+
+class Contents extends EventEmitter {
+  mainFrame = {};
+  destroyed = false;
+  isDestroyed = () => this.destroyed;
+  send = vi.fn();
+  focus = vi.fn(() => {
+    mocks.owner = this;
+    this.emit('focus');
+  });
+  loadURL = async () => {
+    (mocks.ipc as EventEmitter).emit(IPC.PROJECT_WINDOW_READY, { sender: this, senderFrame: this.mainFrame });
+  };
+  close = () => {
+    this.destroyed = true;
+    this.emit('destroyed');
+  };
+}
+
+class View {
+  webContents = new Contents();
+  visible = true;
+  getVisible = () => this.visible;
+  setVisible = (visible: boolean) => { this.visible = visible; };
+  setBounds = vi.fn();
+}
+
+vi.mock('electron', () => ({
+  app: { commandLine: { hasSwitch: () => false } },
+  get ipcMain() { return mocks.ipc; },
+  get WebContentsView() { return View; },
+  webContents: { getFocusedWebContents: () => mocks.owner },
+}));
+vi.mock('./app-state', () => ({ getMainWindow: () => mocks.shell }));
+vi.mock('./projects/repository-provider', () => ({ getProjectsRepository: () => ({ get: () => ({}) }) }));
+
+const shell = Object.assign(new EventEmitter(), {
+  webContents: new Contents(),
+  isDestroyed: () => false,
+  isEnabled: () => true,
+  getChildWindows: () => [],
+  contentView: { children: [] as View[], addChildView(view: View) { this.children.push(view); } },
+});
+const layout = (projectId: string | null) => (mocks.ipc as EventEmitter).emit(IPC.PROJECT_WINDOW_LAYOUT, {
+  sender: shell.webContents, senderFrame: shell.webContents.mainFrame,
+}, projectId, projectId ? { x: 0, y: 0, width: 600, height: 400 } : null);
+let modalOpening = false;
+
+beforeEach(() => {
+  modalOpening = false;
+  vi.stubGlobal('process', Object.create(process, { platform: { value: 'darwin' } }));
+  mocks.ipc = Object.assign(new EventEmitter(), { handle: vi.fn() });
+  mocks.shell = shell;
+  mocks.owner = shell.webContents;
+  projectWindows.registerProjectWindowHandlers({ preload: '', rendererUrl: () => 'file:///index.html', setup: () => {}, exitPending: () => false });
+  projectWindows.bindProjectWindowReactivation(shell as unknown as Electron.BrowserWindow, () => modalOpening);
+});
+
+afterEach(() => {
+  layout(null);
+  projectWindows.closeProjectWindows();
+  shell.removeAllListeners();
+  shell.webContents.removeAllListeners();
+  shell.contentView.children.length = 0;
+  vi.unstubAllGlobals();
+});
+
+async function openProject() {
+  layout('project-a');
+  await projectWindows.openProjectContents('project-a');
+  return shell.contentView.children[0].webContents;
+}
+
+function leave(owner: Contents) {
+  mocks.owner = undefined;
+  shell.webContents.emit('blur');
+  if (owner !== shell.webContents) owner.emit('blur');
+  shell.emit('blur');
+}
+
+function returnToShell() {
+  shell.webContents.focus();
+  shell.emit('focus');
+}
+
+test('restores the inline Project that owned focus before macOS activation picked the Shell', async () => {
+  const project = await openProject();
+  project.focus();
+  leave(project);
+  returnToShell();
+  expect(mocks.owner).toBe(project);
+});
+
+test.each(['shell input', 'popup', 'opening popup', 'covered', 'switched', 'destroyed'])('leaves focus alone with %s', async scenario => {
+  const project = await openProject();
+  project.focus();
+  if (scenario === 'shell input') shell.webContents.focus();
+  if (scenario === 'popup') shell.contentView.addChildView(new View());
+  if (scenario === 'opening popup') modalOpening = true;
+  leave(mocks.owner as Contents);
+  if (scenario === 'covered') {
+    (mocks.ipc as EventEmitter).emit(IPC.PROJECT_WINDOW_LAYOUT, { sender: shell.webContents, senderFrame: shell.webContents.mainFrame }, 'project-a', null);
+  }
+  if (scenario === 'switched') layout('project-b');
+  if (scenario === 'destroyed') project.close();
+  returnToShell();
+  expect(mocks.owner).toBe(shell.webContents);
+});

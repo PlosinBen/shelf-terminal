@@ -35,7 +35,7 @@ import { IPC } from '@shared/ipc-channels';
 import { APP_EXIT_DECISION } from '@shared/app-exit';
 import { createAppExitBridge, createAppExitController } from './app-exit';
 
-import { closeProjectWindows, ownerWindowForContents, projectContentsForExit, projectRuntimeSender, registerProjectWindowHandlers } from './project-windows';
+import { bindProjectWindowReactivation, closeProjectWindows, ownerWindowForContents, projectContentsForExit, projectRuntimeSender, registerProjectWindowHandlers } from './project-windows';
 
 const shelfPreload = path.join(__dirname, '../preload/preload.js');
 const rendererUrl = () => process.env.VITE_DEV_SERVER_URL ?? pathToFileURL(path.join(__dirname, '../index.html')).href;
@@ -117,6 +117,7 @@ function createWindow() {
     },
   });
   setMainWindow(win);
+  bindProjectWindowReactivation(win, () => isShelfModalBlocking(win.webContents));
   win.webContents.on('did-attach-webview', (_event, guest) => {
     guest.on('before-input-event', (event, input) => {
       if (isShelfModalBlocking(guest)) return;

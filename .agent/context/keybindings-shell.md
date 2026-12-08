@@ -131,7 +131,9 @@ Agent 權限面板、結構化問詢及本機設定選單依各自的面板範�
 
 ## keybindings-shell#10 — 視窗回焦沿用 Chromium 的輸入焦點 · [Decision]
 
-Chromium 在視窗切回時保留聚焦元素與游標位置，涵蓋 Notes、Agent composer、對話框和 split 中的 Terminal。視窗 focus listener 只從當下的 project store snapshot 讀取 active Project 和 tab，清除該 tab 的未讀 badge。Settings、Command Picker、DevTools 和 Project Edit 關閉時使用原有的 Terminal 聚焦流程。
+Chromium 在各自的 WebContents 保留聚焦元素與游標位置，涵蓋 Notes、Agent composer、對話框和 split 中的 Terminal。macOS 的 Electron `BrowserWindow` 可能先還原 Shell WebContents，再發出視窗 focus。main 由先前的 WebContents focus 事件保留 inline Project owner，因為視窗 blur 時已讀不到原 owner。符合 [Project 視窗焦點條件](../contracts/projects.md#project-windows) 時，main 把焦點還給 Project WebContents。
+
+Renderer 的視窗 focus listener 只從當下的 project store snapshot 讀取 active Project 和 tab，清除該 tab 的未讀 badge。Settings、Command Picker、DevTools 和 Project Edit 關閉時使用原有的 Terminal 聚焦流程。
 
 面板關閉的 Terminal 聚焦流程會主動聚焦第一個符合 selector 的 Terminal。視窗回焦時呼叫這個流程可能搶走其他輸入元件或相鄰 split pane 的焦點。長期註冊的 focus listener 須在事件發生時讀取 store，才能反映掛載後切換的 Project 與 tab。
 
