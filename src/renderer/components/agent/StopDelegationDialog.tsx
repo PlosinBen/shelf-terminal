@@ -1,20 +1,10 @@
 import { useLayoutEffect, useRef } from 'react';
-import { buildThemeVars, getTheme } from '../../themes';
 
-export function StopDelegationDialog({ worker, themeName, interfaceFontFamily }: {
-  worker: string;
-  themeName: string;
-  interfaceFontFamily: string;
-}) {
+export function StopDelegationDialog({ worker }: { worker: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
-    const style = document.documentElement.style;
-    style.setProperty('--font-interface', interfaceFontFamily);
-    for (const [name, value] of Object.entries(buildThemeVars(getTheme(themeName)))) {
-      style.setProperty(name, value);
-    }
     dialog.current?.showModal();
-  }, [themeName, interfaceFontFamily]);
+  }, []);
   const resolve = (confirmed: boolean) => window.shelfApi.dialog.resolveStopDelegation(confirmed);
   return <dialog ref={dialog} className="autopilot-stop-dialog" aria-labelledby="stop-delegation-title"
     onCancel={event => {

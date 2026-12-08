@@ -10,6 +10,7 @@ import { setAgentIdleTeardownMinutes } from '../agent';
 import type { AppSettings } from '@shared/types';
 import { mergeSettingsDraft } from '@shared/settings-draft';
 import { validMaxProjectWindows } from '@shared/defaults';
+import { stopDelegationContents } from '../stop-delegation-dialog';
 
 export function registerSettingsHandlers(): void {
   ipcMain.handle(IPC.SETTINGS_LOAD, () => {
@@ -27,6 +28,8 @@ export function registerSettingsHandlers(): void {
     saveSettings(settings);
     setSettings(settings);
     for (const contents of liveProjectContents()) contents.send(IPC.SETTINGS_CHANGED, settings);
+    const popup = stopDelegationContents();
+    if (popup && !popup.isDestroyed()) popup.send(IPC.SETTINGS_CHANGED, settings);
     setLogLevel(settings.logLevel);
     setAgentIdleTeardownMinutes(settings.agentIdleTeardownMinutes ?? 0);
     // The telegram listener is driven by PM Active now (not config presence).

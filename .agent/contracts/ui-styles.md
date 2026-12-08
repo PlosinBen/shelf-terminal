@@ -73,6 +73,8 @@ UI chrome 一律使用 [tokens.css](../../src/renderer/styles/tokens.css) 的 3 
 
 ## 樣式表歸屬與載入順序
 
+[共用 renderer 設定初始化](../../src/renderer/renderer-settings.ts)在 Shell、Project 和 Stop delegation 掛載前讀取目前設定，將 `--font-interface`、`--font-mono` 和 `buildThemeVars()` 寫入文件根元素。設定更新沿用來源 Shell 的 store 及 main 傳給 Project 與開啟中 Stop delegation 的設定通知。共用 base 樣式讓介面文字和表單控制項繼承文件字體，元件仍可局部覆寫。獨立 Stop delegation 文件保留透明背景，讓對話框遮罩下的工作區可見。
+
 [main.tsx](../../src/renderer/main.tsx) 依固定順序載入 8 支樣式表以維持既有 cascade，新增樣式請放入對應領域檔案，不要重排載入順序：
 
 1. `styles/tokens.css` — 靜態設計 token、共用焦點樣式、`prefers-reduced-motion`

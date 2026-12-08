@@ -3,7 +3,7 @@ import { themes, getTheme, buildThemeVars, SEMANTIC_TOKENS } from './themes';
 
 /**
  * R3 — themes.ts is the single serializable source for ALL theme tokens.
- * buildThemeVars is the one token→CSS-var derivation App.tsx feeds to
+ * buildThemeVars is the one token→CSS-var derivation renderer settings feed to
  * documentElement (and a future native/webview host reuses verbatim), so it
  * must (a) emit the full, stable key set for every theme, (b) map per-theme
  * `ui` + shared SEMANTIC_TOKENS correctly, and (c) stay plain-serializable.
