@@ -399,17 +399,24 @@ test.describe('unified Autopilot takeover', () => {
     await expect(page.locator('.autopilot-attention')).toHaveCount(0);
     await openSidebar();
     await expect(panel().locator('.autopilot-report-count')).toHaveCount(2);
-    await app.close(); await launch();
+    await app.close();
+    const taskFile = path.join(userData, 'autopilot-tasks.json');
+    const saved = JSON.parse(fs.readFileSync(taskFile, 'utf8'));
+    const offlineWorker = { delegationId: 'saved-offline', projectId: 'offline-checkout', agentViewId: 'offline-agent', label: 'offline-worker' };
+    const currentTask = saved.tasks.find((task: { workers: unknown[] }) => task.workers.length);
+    currentTask.workers.push(offlineWorker);
+    fs.writeFileSync(taskFile, JSON.stringify(saved));
+    await launch();
     await expect(sidebar()).toHaveCount(0);
     await openSidebar();
     await expect(page.getByRole('button', { name: 'Resume task' })).toHaveCount(1);
     expect(await page.evaluate(() => window.shelfApi.delegation.current())).toEqual([]);
     const tasks = (await page.evaluate(() => window.shelfApi.autopilot.current())).tasks;
     expect(tasks).toHaveLength(1);
-    expect(tasks[0]).toMatchObject({ active: false, workers: [expect.objectContaining({ projectId: entry.spike.projectId })] });
+    expect(tasks[0]).toMatchObject({ active: false, workers: [expect.objectContaining({ projectId: entry.spike.projectId }), offlineWorker] });
     const [{ delegationId, projectId, agentViewId }] = tasks[0].workers;
     const savedRow = panel().locator(`[data-delegation-id="${delegationId}"]`);
-    await expect(panel().locator('.autopilot-worker')).toHaveCount(1);
+    await expect(panel().locator('.autopilot-worker')).toHaveCount(2);
     await expect(savedRow.locator('.autopilot-worker-status')).toHaveText('Unknown');
     await expect(savedRow.getByRole('button', { name: /Stop delegation for/ })).toBeEnabled();
     await connectToProject(page);
@@ -421,7 +428,7 @@ test.describe('unified Autopilot takeover', () => {
       taskId: tasks[0].id, projectId, agentViewId, content: 'Recovery must not dispatch this',
     }));
     await expect(parent.locator('.agent-msg-reply:visible').filter({ hasText: delegationId })).toContainText('"available":true');
-    await expect(panel().locator('.autopilot-worker')).toHaveCount(1);
+    await expect(panel().locator('.autopilot-worker')).toHaveCount(2);
     await expect(savedRow.locator('.autopilot-worker-status')).toHaveText(/^● Idle$/);
     await expect(savedRow.getByRole('button', { name: /Stop delegation for/ })).toBeEnabled();
     expect(await page.evaluate(() => window.shelfApi.delegation.current())).toMatchObject([{ id: delegationId, delivery: null }]);
@@ -431,6 +438,42 @@ test.describe('unified Autopilot takeover', () => {
     await sidebar().screenshot({ path: info.outputPath('saved-worker-recovered-awaiting-resume.png') });
     await sendAgentPrompt(parent, 'apptool:' + DELEGATION.OP.SEND + ':' + JSON.stringify({ delegationId, content: 'Blocked before resume' }));
     await expect(parent.locator('.agent-msg-reply:visible').filter({ hasText: 'manual resume' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Resume task' }).click();
+    await expect(parent.locator('.agent-messages:visible')).toContainText('Task resumed');
+    // Keep the scenario separators in the worker's prompt, outside the parent's fake script parser.
+    const assignment = JSON.stringify({
+      delegationId, content: 'Measure worker status|delay:15000|text:Worker finished',
+    }).replaceAll('|', '\\u007c');
+    await sendAgentPrompt(parent, 'apptool:' + DELEGATION.OP.SEND + ':' + assignment);
+    const offlineRow = panel().locator(`[data-delegation-id="${offlineWorker.delegationId}"]`);
+    await expect(offlineRow.locator('.autopilot-worker-agent, .autopilot-intervention')).toHaveCount(0);
+    const unknown = offlineRow.locator('.autopilot-worker-status');
+    const running = savedRow.locator('.autopilot-worker-status');
+    await expect(unknown).toHaveText('Unknown');
+    await expect(running).toHaveText(/^● Running$/);
+    const checkStatusEdges = async () => {
+      for (const row of [offlineRow, savedRow]) {
+        const status = (await row.locator('.autopilot-worker-status').boundingBox())!;
+        const meta = (await row.locator('.autopilot-worker-meta').boundingBox())!;
+        const stop = (await row.getByRole('button', { name: /Stop delegation for/ }).boundingBox())!;
+        expect(Math.abs(status.x + status.width - meta.x - meta.width)).toBeLessThan(1);
+        expect(status.x + status.width).toBeLessThan(stop.x);
+      }
+      const a = (await unknown.boundingBox())!;
+      const b = (await running.boundingBox())!;
+      expect(Math.abs(a.x + a.width - b.x - b.width)).toBeLessThan(1);
+    };
+    await checkStatusEdges();
+    const handle = (await sidebar().locator('.right-panel-resize-handle').boundingBox())!;
+    const width = (await sidebar().boundingBox())!.width;
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + 25);
+    await page.mouse.down();
+    await page.mouse.move(handle.x + handle.width / 2 + width - 280, handle.y + 25);
+    await page.mouse.up();
+    await expect.poll(async () => (await sidebar().boundingBox())?.width).toBe(280);
+    await expect(running).toHaveText(/^● Running$/);
+    await checkStatusEdges();
   });
   for (const close of ['peer View', 'Finish']) {
     test(`${close} releases the worker and preserves pending reports`, async () => {

@@ -71,7 +71,7 @@ input restrictions; independent stop/config/approval controls retain their seman
 Progress/result submissions remain allowed. Main renders a list; recipient card sits
 immediately above its input.
 
-An Autopilot worker row shows the branch and its report or detail control on the first line. The second line shows the Agent View, provider, confirmed model and execution status. The model comes from `currentModel` in the delegation snapshot. Capabilities events refresh it during initialization and runtime, including while details are collapsed. An unavailable child or a child without a confirmed model has no model label.
+An Autopilot worker row shows the branch and its report or detail control on the first line. The second line shows the Agent View, provider and confirmed model on the left. Status sits at the right edge of the second line, before Stop delegation when present. A saved worker with no Agent label or intervention control uses the same status alignment. The model comes from `currentModel` in the delegation snapshot. Capabilities events refresh it during initialization and runtime, including while details are collapsed. An unavailable child or a child without a confirmed model has no model label.
 
 An active worker row shows Error when its snapshot has `autopilot.initError`. The detail shows the current reason. Retrying keeps that reason until a new failure replaces it or the worker becomes ready. The snapshot derives it from the delegation's initialization failure or the live Agent View. `autopilot.noticeError` carries a separate notice, such as a report notification failure. Retained reports keep their count and send actions after recovery.
 

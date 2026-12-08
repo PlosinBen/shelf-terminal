@@ -368,6 +368,8 @@ Debug tag `copilot-completion` 依序觀察原始 ACP tool identity、gate obser
 
 `e2e/agent-delegation.spec.ts` 在 280px Autopilot 欄位核對長模型名稱、報告與狀態的右緣，以及停止按鈕在報告收合和展開時均置中於兩排摘要。案例用鍵盤切換兩種介入狀態，並核對停止確認視窗可開啟及取消。
 
+同一 spec 的重啟案例用隔離 profile 並列保存的 Unknown worker 與執行中的 Running worker，在預設欄寬及 280px 核對兩個狀態的右緣與停止按鈕的位置。
+
 同一 spec 解除最後一個 worker 後，核對 0 workers 時容器高度與 composer 間距，並以瀏覽器命中測試檢查權限、Pause reports 與 Resume reports 提示是否遭到裁切或遮擋。寬窄案例核對 merge 與 cleanup 摘要換列，雙 worker 案例核對滑鼠懸停、鍵盤焦點、報告展開、短窗高度上限及 composer 可見性。Playwright 輸出目錄保留寬窄面板與報告截圖。
 
 `e2e/agent-delegation.spec.ts` 核對有報告時的左側箭頭、右側純文字數量、焦點外框、Enter／Space 切換及 `aria-expanded`。`e2e/worktree-manual-create.spec.ts` 核對只有進度時仍有展開箭頭，並在送出最後一份報告後核對分支位置維持對齊及展開控制消失。
