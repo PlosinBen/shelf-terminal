@@ -11,6 +11,7 @@ import type { AppSettings } from '@shared/types';
 import { mergeSettingsDraft } from '@shared/settings-draft';
 import { validMaxProjectWindows } from '@shared/defaults';
 import { stopDelegationContents } from '../stop-delegation-dialog';
+import { shelfModalContents } from '../shelf-modal';
 
 export function registerSettingsHandlers(): void {
   ipcMain.handle(IPC.SETTINGS_LOAD, () => {
@@ -27,7 +28,7 @@ export function registerSettingsHandlers(): void {
     if (settings === latest) return latest;
     saveSettings(settings);
     setSettings(settings);
-    for (const contents of liveProjectContents()) contents.send(IPC.SETTINGS_CHANGED, settings);
+    for (const contents of [...liveProjectContents(), ...shelfModalContents()]) contents.send(IPC.SETTINGS_CHANGED, settings);
     const popup = stopDelegationContents();
     if (popup && !popup.isDestroyed()) popup.send(IPC.SETTINGS_CHANGED, settings);
     setLogLevel(settings.logLevel);

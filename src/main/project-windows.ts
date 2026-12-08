@@ -145,8 +145,13 @@ function placeInline(runtime: Runtime) {
   if (restoreFocus) focusProjectContents(runtime.view.webContents);
 }
 
-function usesBackgroundWindows() {
+export function usesBackgroundWindows() {
   return process.env.NODE_ENV === 'test' && app.commandLine.hasSwitch(E2E_BACKGROUND_WINDOWS_SWITCH);
+}
+
+export function hasSelectedInlineProject(): boolean {
+  const runtime = selectedProjectId ? runtimes.get(selectedProjectId) : undefined;
+  return !!runtime && !runtime.detached;
 }
 
 function focusProjectContents(contents: WebContents) {

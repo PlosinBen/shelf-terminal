@@ -120,6 +120,18 @@ Surfaced through `shelfApi.connector` (`uploadFile` / `clearUploads` / `getUploa
 | `warn(title, message)` | invoke `dialog:warn` |
 | `confirm(title, message, confirmLabel?)` | invoke `dialog:confirm` → `boolean` |
 
+## Shelf modal (`shelfApi.shelfModal`)
+
+See [root styles and native modal ownership](ui-styles.md#shelf-自繪-modal-入口). The message types live in `src/shared/shelf-modal.ts`.
+
+| Method | Shape |
+|--------|-------|
+| `open(kind, projectId?)` | Invoke `shelf-modal:open` from Shell or a Project main frame. Returns `false` when Shell should present in its own document. Otherwise main owns the request and resolves `true` after dismissal or when the owner already has a modal. |
+| `content()` | Invoke `shelf-modal:content` from the new modal main frame to obtain its kind and initial project information. |
+| `ready()` | Send `shelf-modal:ready` from the owning modal after mounting and initial focus. |
+| `close(selection?)` | Send `shelf-modal:close` from the owning modal. New Project may include a `FolderSelection`. |
+| `onFolderSelected(cb(selection))` | Receive `shelf-modal:folder-selected` in Shell to run the existing project add or open flow. |
+
 ## settings (`shelfApi.settings`)
 
 | Method | Shape |

@@ -29,7 +29,7 @@ export interface UiSliceSnapshot {
   autopilotAttention: boolean;
   awayMode: boolean;
   pmActive: boolean;
-  quickNoteVisible: boolean;
+  quickNoteProjectId: string | null;
   chatStage: ChatStage | null;
   processMemorySummary: ProcessMemorySummary | null;
 }
@@ -51,7 +51,7 @@ let autopilotVisible = false;
 let autopilotAttention = false;
 let awayMode = false;
 let pmActive = false;
-let quickNoteVisible = false;
+let quickNoteProjectId: string | null = null;
 let chatStage: ChatStage | null = null;
 let processMemorySummary: ProcessMemorySummary | null = null;
 
@@ -78,7 +78,7 @@ export function getUiSliceSnapshot(): UiSliceSnapshot {
     autopilotAttention,
     awayMode,
     pmActive,
-    quickNoteVisible,
+    quickNoteProjectId,
     chatStage,
     processMemorySummary,
   };
@@ -222,13 +222,13 @@ function flipRightSidebar(feature: RightSidebarFeature) {
   }
 }
 
-export function openQuickNote() {
-  quickNoteVisible = true;
+export function openQuickNote(projectId: string) {
+  quickNoteProjectId = projectId;
   publishUiSlice();
 }
 
 export function closeQuickNote() {
-  quickNoteVisible = false;
+  quickNoteProjectId = null;
   publishUiSlice();
 }
 
@@ -275,7 +275,7 @@ export function resetUiStoreForTests() {
   autopilotAttention = false;
   awayMode = false;
   pmActive = false;
-  quickNoteVisible = false;
+  quickNoteProjectId = null;
   chatStage = null;
   processMemorySummary = null;
   publishUiSlice();

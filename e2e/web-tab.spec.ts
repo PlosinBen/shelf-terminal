@@ -1,4 +1,4 @@
-import { test, expect, connectToProject, selectTheme, stubLocalFonts, openAgentTab, sendAgentPrompt, stubNativeConfirmation } from './helpers';
+import { test, expect, connectToProject, selectTheme, stubLocalFonts, openAgentTab, sendAgentPrompt, stubNativeConfirmation, selectFolderFromPicker } from './helpers';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -294,12 +294,7 @@ async function setupProject(page: Page) {
 }
 
 async function setupNamedProject(page: Page, name: string) {
-  await page.locator('.sidebar-btn', { hasText: '+' }).click();
-  await expect(page.locator('.folder-picker-overlay')).toBeVisible({ timeout: 5_000 });
-  await expect(page.locator('.fp-browser-path')).toContainText('/', { timeout: 5_000 });
-  await page.locator('.folder-picker-item', { hasText: name }).click();
-  await page.keyboard.press(`${modifier}+Enter`);
-  await expect(page.locator('.folder-picker-overlay')).not.toBeVisible({ timeout: 3_000 });
+  await selectFolderFromPicker(page, name);
 
   const prompt = page.locator('.connect-prompt');
   await expect(prompt).toBeVisible({ timeout: 5_000 });

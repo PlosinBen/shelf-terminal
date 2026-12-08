@@ -8,10 +8,12 @@ import { LINK_OPEN, type LinkOpenInput } from '@shared/link-open-intent';
 import type { BoardRecord } from '@shared/agent-message-board';
 import type { WorktreePrefsQuery, WorktreePrefsDraft } from '@shared/worktree-agent-prefs';
 import { isOrdinaryReloadDomKey, WEB_ADDRESS_CLASS } from '@shared/reload-shortcut';
+import { OPEN_SHELF_MODAL_SURFACE, SHELF_MODAL_PARAM, type ShelfModalKind, type FolderSelection } from '@shared/shelf-modal';
 
 // Read the current key target before Terminal or Agent handlers can consume it.
 window.addEventListener('keydown', (event) => {
   if (!event.isTrusted || !isOrdinaryReloadDomKey(event, process.platform === 'darwin')) return;
+  if (new URLSearchParams(location.search).has(SHELF_MODAL_PARAM) || document.querySelector(OPEN_SHELF_MODAL_SURFACE)) return;
   if (event.target instanceof HTMLInputElement && event.target.classList.contains(WEB_ADDRESS_CLASS)) return;
   event.preventDefault();
   event.stopPropagation();
@@ -19,6 +21,17 @@ window.addEventListener('keydown', (event) => {
 }, true);
 
 contextBridge.exposeInMainWorld('shelfApi', {
+  shelfModal: {
+    open: (kind: ShelfModalKind, projectId?: string) => ipcRenderer.invoke(IPC.SHELF_MODAL_OPEN, kind, projectId),
+    content: () => ipcRenderer.invoke(IPC.SHELF_MODAL_CONTENT),
+    ready: () => ipcRenderer.send(IPC.SHELF_MODAL_READY),
+    close: (selection?: FolderSelection) => ipcRenderer.send(IPC.SHELF_MODAL_CLOSE, selection),
+    onFolderSelected: (callback: (selection: FolderSelection) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, selection: FolderSelection) => callback(selection);
+      ipcRenderer.on(IPC.SHELF_MODAL_FOLDER_SELECTED, listener);
+      return () => ipcRenderer.removeListener(IPC.SHELF_MODAL_FOLDER_SELECTED, listener);
+    },
+  },
   projectWindow: {
     edit: () => ipcRenderer.send(IPC.PROJECT_WINDOW_EDIT),
     onEdit: (callback: (id: string) => void) => {

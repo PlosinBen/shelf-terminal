@@ -2,11 +2,11 @@ import { FolderIcon } from './icons';
 import { useEffect, useRef, useState } from 'react';
 import { isMac } from '../hooks/useKeybindings';
 import { formatCombo } from '../utils/format-keybinding';
-import { getProjectViews, useStore } from '../store';
-import { emit, emitAddProject, Events } from '../events';
+import { useStore } from '../store';
 import { sameProjectTarget } from '@shared/project-target';
 import { sshDestination, sshTargetLabel } from '@shared/ssh-target';
 import type { Connection, FolderListResult } from '@shared/types';
+import type { FolderSelection, ShelfModalContent } from '@shared/shelf-modal';
 
 function childPath(path: string, name: string, separator: string) {
   return path.endsWith(separator) ? path + name : path + separator + name;
@@ -45,9 +45,11 @@ interface Props {
   defaultLocalPath?: string | null;
   onChangeConnection: () => void;
   onCancel: () => void;
+  projects: ShelfModalContent['projects'];
+  onSelect: (selection: FolderSelection) => void;
 }
 
-export function FolderBrowser({ connection, defaultLocalPath, onChangeConnection, onCancel }: Props) {
+export function FolderBrowser({ connection, defaultLocalPath, onChangeConnection, onCancel, projects, onSelect }: Props) {
   const { settings } = useStore();
   const [folder, setFolder] = useState<FolderListResult>({ path: '', entries: [] });
   const [home, setHome] = useState('');
@@ -63,7 +65,6 @@ export function FolderBrowser({ connection, defaultLocalPath, onChangeConnection
   const filter = directPath ? '' : query.toLowerCase();
   const entries = folder.entries.filter(name => name.toLowerCase().includes(filter));
   const target = selected === undefined ? folder.path : childPath(folder.path, selected, separator);
-  const projects = getProjectViews();
   const existing = (cwd: string) => projects.find(project => sameProjectTarget(project, { cwd, connection }));
   const registered = existing(target);
   const crumbs = breadcrumbs(folder.path, separator);
@@ -142,14 +143,13 @@ export function FolderBrowser({ connection, defaultLocalPath, onChangeConnection
 
   function confirmTarget() {
     if (!canSelect) return;
-    if (registered) emit(Events.OPEN_EXISTING_PROJECT, registered.id);
+    if (registered) onSelect({ projectId: registered.id });
     else {
       const folderName = target.split(separator).filter(Boolean).at(-1) || 'project';
       const name = connection.type === 'ssh' ? `${sshDestination(connection)}:${folderName}`
         : connection.type === 'wsl' ? `[WSL] ${folderName}` : folderName;
-      emitAddProject({ cwd: target, connection, name, maxTabs: settings.defaultMaxTabs });
+      onSelect({ cwd: target, connection, name, maxTabs: settings.defaultMaxTabs });
     }
-    onCancel();
   }
 
   return (

@@ -4,6 +4,18 @@ import { useStore, closeQuickNote } from '../store';
 import { parseDataTransfer } from '../utils/parse-data-transfer';
 import { NoteImage } from './NoteImage';
 import { dismissOnBackdrop, dismissOnEscape, useDialogFocus } from '../utils/renderer-overlay';
+import { ShelfModalSurface } from './ShelfModalSurface';
+
+export const QUICK_NOTE_HEADING_ID = 'quick-note-heading';
+
+export function QuickNoteOverlay() {
+  const { quickNoteProjectId, projects } = useStore();
+  const project = projects.find(candidate => candidate.id === quickNoteProjectId);
+  if (!project) return null;
+  return <ShelfModalSurface labelledBy={QUICK_NOTE_HEADING_ID} initialFocus=".quick-note-textarea" dismiss={closeQuickNote}>
+    <QuickNoteDialog project={project} close={closeQuickNote} />
+  </ShelfModalSurface>;
+}
 
 /**
  * Floating overlay for jotting a note without opening the Notes sidebar.
@@ -23,8 +35,7 @@ import { dismissOnBackdrop, dismissOnEscape, useDialogFocus } from '../utils/ren
  * NotesView without any format surprises. Submit is allowed whenever
  * `body` OR `images` is non-empty.
  */
-export function QuickNoteOverlay() {
-  const { quickNoteVisible, projects, activeProjectIndex } = useStore();
+export function QuickNoteDialog({ project, close }: { project: { id: string; name: string }; close: () => void }) {
   const [body, setBody] = useState('');
   const [images, setImages] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -34,21 +45,12 @@ export function QuickNoteOverlay() {
   const draftRef = useRef<{ pendingPastes: number } | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  const project = projects[activeProjectIndex];
-  const dialogRef = useDialogFocus('.quick-note-textarea', quickNoteVisible && !!project);
+  const dialogRef = useDialogFocus('.quick-note-textarea');
 
   useLayoutEffect(() => {
-    if (quickNoteVisible) {
-      draftRef.current = { pendingPastes: 0 };
-      setBody('');
-      setImages([]);
-      setSubmitting(false);
-      setSaveError(null);
-      setStagingImages(false);
-      setImageError(false);
-    }
+    draftRef.current = { pendingPastes: 0 };
     return () => { draftRef.current = null; };
-  }, [quickNoteVisible]);
+  }, []);
 
   useLayoutEffect(() => {
     if (saveError) textareaRef.current?.focus();
@@ -56,7 +58,7 @@ export function QuickNoteOverlay() {
 
   const handlePaste = useCallback(async (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const draft = draftRef.current;
-    if (!project || !draft || submitting) return;
+    if (!draft || submitting) return;
     const items = parseDataTransfer(e.clipboardData);
     const pastedImages = items.filter((i) => i.isImage);
     if (pastedImages.length === 0) return; // pure text → textarea handles
@@ -91,16 +93,12 @@ export function QuickNoteOverlay() {
   const submit = useCallback(async () => {
     const draft = draftRef.current;
     if (!draft || submitting || stagingImages || draft.pendingPastes) return;
-    if (!project) {
-      closeQuickNote();
-      return;
-    }
     const trimmed = body.trim();
     // Allow submission when either text or at least one image is present.
     // Pure-image notes are legitimate quick captures (a screenshot with no
     // commentary still has value).
     if (!trimmed && images.length === 0) {
-      closeQuickNote();
+      close();
       return;
     }
     setSaveError(null);
@@ -115,8 +113,8 @@ export function QuickNoteOverlay() {
       setSubmitting(false);
       return;
     }
-    if (draftRef.current === draft) closeQuickNote();
-  }, [body, images, project, stagingImages, submitting]);
+    if (draftRef.current === draft) close();
+  }, [body, images, project, stagingImages, submitting, close]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     // Enter submits; Shift+Enter inserts a newline (default behavior).
@@ -126,14 +124,12 @@ export function QuickNoteOverlay() {
     }
   };
 
-  if (!quickNoteVisible || !project) return null;
-
   return (
-    <div className="quick-note-overlay" onMouseDown={e => dismissOnBackdrop(e, closeQuickNote)}>
-      <div className="quick-note-panel" ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true"
-        aria-label="Quick Note" onKeyDown={event => dismissOnEscape(event, closeQuickNote)}>
+    <div className="quick-note-overlay" onMouseDown={e => dismissOnBackdrop(e, close)}>
+      <div className="quick-note-panel" ref={dialogRef} tabIndex={-1}
+        onKeyDown={event => dismissOnEscape(event, close)}>
         <div className="quick-note-header">
-          <span className="quick-note-title">Quick Note</span>
+          <span className="quick-note-title" id={QUICK_NOTE_HEADING_ID}>Quick Note</span>
           <span className="quick-note-project">{project.name}</span>
         </div>
         <textarea

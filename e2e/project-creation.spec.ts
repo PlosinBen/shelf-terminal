@@ -176,6 +176,7 @@ test('folder picker keyboard navigation works', async ({ shelfApp: { page, userD
     await search.press('Enter');
     await expect(current.locator('[aria-current="location"]')).toHaveAttribute('title', child);
     await overlay.getByRole('button', { name: 'Up', exact: true }).click();
+    await expect(current.locator('[aria-current="location"]')).toHaveAttribute('title', parent);
     await expect(search).toBeFocused();
     await search.press('ArrowDown');
     await expect(highlighted).toHaveText('child');

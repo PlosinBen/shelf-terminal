@@ -12,6 +12,13 @@ interface ImportMeta {
 }
 
 interface ShelfApi {
+  shelfModal: {
+    open: (kind: import('../shared/shelf-modal').ShelfModalKind, projectId?: string) => Promise<boolean>;
+    content: () => Promise<import('../shared/shelf-modal').ShelfModalContent>;
+    ready: () => void;
+    close: (selection?: import('../shared/shelf-modal').FolderSelection) => void;
+    onFolderSelected: (callback: (selection: import('../shared/shelf-modal').FolderSelection) => void) => () => void;
+  };
   projectWindow: {
     edit: () => void;
     onEdit: (callback: (id: string) => void) => () => void;

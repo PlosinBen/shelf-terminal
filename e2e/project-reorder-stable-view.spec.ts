@@ -3,9 +3,8 @@ import { launchElectron } from './launch-electron';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { connectToProject, openAgentTab } from './helpers';
+import { connectToProject, openAgentTab, selectFolderFromPicker } from './helpers';
 
-const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 
 function mkdir(label: string): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), `shelf-reorder-${label}-`));
@@ -170,11 +169,7 @@ test.describe('project reorder stable view order', () => {
 
     // Main owns the new opaque id. Adding the project changes the stable outer
     // project list without touching Alpha's existing subtree.
-    await page.locator('.sidebar-btn', { hasText: '+' }).click();
-    await expect(page.locator('.folder-picker-overlay')).toBeVisible({ timeout: 5_000 });
-    await expect(page.locator('.fp-browser-path')).toContainText('/', { timeout: 5_000 });
-    await page.keyboard.press(`${modifier}+Enter`);
-    await expect(page.locator('.folder-picker-overlay')).not.toBeVisible({ timeout: 3_000 });
+    await selectFolderFromPicker(page);
     await expect(page.locator('.sidebar-item')).toHaveCount(4, { timeout: 5_000 });
     await expect(page.locator('.sidebar-item.active')).not.toContainText('Alpha', { timeout: 5_000 });
 
