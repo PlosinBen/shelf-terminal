@@ -351,7 +351,7 @@ export async function projectContents(app: ElectronApplication, project: Page) {
 }
 
 export async function projectPage(shell: Page, projectId: string): Promise<Page> {
-  const matches = (page: Page) => !page.isClosed()
+  const matches = (page: Page) => !page.isClosed() && !!page.url()
     && new URL(page.url()).searchParams.get('projectWindow') === projectId;
   let target: Page | undefined;
   await expect.poll(() => {
