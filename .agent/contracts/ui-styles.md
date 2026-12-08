@@ -30,6 +30,7 @@ UI chrome 一律使用 [tokens.css](../../src/renderer/styles/tokens.css) 的 3 
 | `--text-display` | 單一特例：裝置登入驗證碼（`.agent-auth-code`）等需清晰抄寫的大字碼 |
 
 - **例外範圍**：Terminal（xterm）與 Agent 對話區的內容字級由使用者設定獨立控制，不套用上述 UI chrome 字級表。
+- **Lint**：`npm run lint` 和 `npm run check` 會檢查 `src/renderer/**/*.css` 的 `font-size` 與 `font` 簡寫。字級直接使用 `px` 會報錯，即使數值等於 token。允許使用 token 或 `inherit`，也允許 `font: var(--text-base)/21px sans-serif` 的像素行高和 `tokens.css` 的 token 定義。
 - **等寬數字**：Memory、cost、turns、context %、倒數計時等動態數值須加上 `font-variant-numeric: tabular-nums` 避免跳動。
 
 ## 主題色與語意色（Theme & Semantic Colors）
