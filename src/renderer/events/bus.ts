@@ -24,6 +24,7 @@ export function emit(event: string, ...args: any[]) {
 // AgentEventMap in ./types.ts and use onAgent/emitAgent helpers.
 export const Events = {
   CLOSE_TAB: 'close-tab',           // (projectId, tabIndex)
+  CONFIRM_REMOVE_PROJECT: 'confirm-remove-project', // (projectId)
   REMOVE_PROJECT: 'remove-project',  // (projectId, options?: { focusProjectId?: string; expectedProjectIds?: readonly string[] })
   NEW_TAB: 'new-tab',               // (projectId)
   CONNECT_PROJECT: 'connect-project',       // (projectId, retryPassword?)

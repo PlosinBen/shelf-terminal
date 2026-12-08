@@ -1,6 +1,9 @@
+import type { AgentViewRef, DelegationPicker } from '@shared/agent-delegation';
+import { log } from '@shared/logger';
 import { app, ipcMain, WebContentsView, webContents, type BaseWindow, type WebContents } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import { SHELF_MODAL, SHELF_MODAL_PARAM, type FolderSelection, type ShelfModalContent, type ShelfModalRequest, type ShelfModalAction, type ShelfModalActionRequest, type ShelfModalActionResult } from '@shared/shelf-modal';
+import { projectRemovalConfirmation } from '@shared/project-removal-confirmation';
 import { getMainWindow } from './app-state';
 import { getProjectsRepository } from './projects/repository-provider';
 import { hasSelectedInlineProject, isShelfSender, ownerWindowForContents, projectRuntimeSender, usesBackgroundWindows } from './project-windows';
@@ -12,7 +15,7 @@ interface Modal {
   opener: WebContents;
   action?: { id: number; settle: (result: ShelfModalActionResult) => void };
   ready: () => void;
-  finish: (error?: Error) => void;
+  finish: (error?: Error, confirmed?: boolean) => void;
 }
 
 const modals = new Map<number, Modal>();
@@ -54,6 +57,39 @@ export function shelfModalContents(): WebContents[] {
 }
 
 export function registerShelfModals(preload: string, rendererUrl: () => string, exitPending: () => boolean) {
+  const authorizationQueue = new Map<string, {
+    request: DelegationPicker;
+    resolve: (target: AgentViewRef | null) => void;
+  }>();
+
+  function openNextAuthorization() {
+    const owner = getMainWindow();
+    const next = authorizationQueue.values().next().value;
+    if (!next || !owner || owner.isDestroyed() || exitPending() || modals.has(owner.id) || localModals.has(owner)) return;
+    const { request, resolve } = next;
+    const cancel = () => {
+      if (authorizationQueue.has(request.requestId)) resolve(null);
+    };
+    void present(owner, owner.webContents, { kind: SHELF_MODAL.authorizeWorker, projects: [], authorization: request })
+      .then(cancel, error => {
+        log.warn('agent', 'Could not present worker authorization: ' + String(error));
+        cancel();
+      });
+  }
+
+  ipcMain.on(IPC.SHELF_MODAL_WORKER_SELECTED, (event, index: unknown) => {
+    const picker = nativeModalFor(event)?.content.authorization;
+    if (!picker) return;
+    const pending = authorizationQueue.get(picker.requestId);
+    if (!pending) return;
+    if (index === null) {
+      pending.resolve(null);
+      return;
+    }
+    const candidate = typeof index === 'number' && Number.isSafeInteger(index) ? picker.candidates[index] : undefined;
+    if (candidate && !candidate.unavailableReason) pending.resolve(candidate.view);
+  });
+
   app.on('web-contents-created', (_event, contents) => {
     const blockBackground = (event: Electron.Event) => {
       if (isShelfModalBlocking(contents)) event.preventDefault();
@@ -85,6 +121,7 @@ export function registerShelfModals(preload: string, rendererUrl: () => string, 
       owner.off('closed', close);
       owner.off('focus', focus);
       if (owner === shell && !shell.isDestroyed()) shell.webContents.send(IPC.SHELF_MODAL_SCRIM, false);
+      queueMicrotask(openNextAuthorization);
     };
     localModals.set(owner, { opener, close });
     opener.once('did-start-loading', close);
@@ -111,6 +148,13 @@ export function registerShelfModals(preload: string, rendererUrl: () => string, 
     let request: ShelfModalActionRequest;
     if (action.kind === SHELF_MODAL.editProject && modal.content.editProject && Array.isArray(action.edits)) {
       request = { id, kind: action.kind, projectId: modal.content.editProject.id, edits: action.edits };
+    } else if (action.kind === SHELF_MODAL.removeProject && modal.content.removal && typeof action.cleanWorktree === 'boolean') {
+      const confirmation = modal.content.removal;
+      const current = projectRemovalConfirmation(getProjectsRepository().getAll(), confirmation.projectId);
+      if (JSON.stringify(current) !== JSON.stringify(confirmation)) {
+        return { ok: false, error: 'Project changed. Close this dialog and review the current removal targets.' };
+      }
+      request = { id, kind: action.kind, confirmation, cleanWorktree: action.cleanWorktree };
     } else if (action.kind === SHELF_MODAL.linkPreview && modal.content.preview?.documentInput) {
       request = { id, kind: action.kind, input: modal.content.preview.documentInput };
     } else throw new Error('Invalid Shelf modal action');
@@ -140,18 +184,30 @@ export function registerShelfModals(preload: string, rendererUrl: () => string, 
     }
   });
 
+  ipcMain.on(IPC.DIALOG_STOP_DELEGATION_RESULT, (event, confirmed: unknown) => {
+    const modal = nativeModalFor(event);
+    if (modal?.content.kind === SHELF_MODAL.stopDelegation) modal.finish(undefined, confirmed === true);
+  });
+  ipcMain.handle(IPC.DIALOG_STOP_DELEGATION, (event, worker: unknown) => {
+    if (!isShelfSender(event) || exitPending() || typeof worker !== 'string' || !worker) return false;
+    const owner = ownerWindowForContents(event.sender);
+    if (!owner || owner.isDestroyed() || modals.has(owner.id) || localModals.has(owner)) return false;
+    return present(owner, event.sender, { kind: SHELF_MODAL.stopDelegation, projects: [], worker });
+  });
+
   ipcMain.handle(IPC.SHELF_MODAL_OPEN, async (event, request: ShelfModalRequest): Promise<boolean> => {
     const projectId = projectRuntimeSender(event);
     if (!projectId && !isShelfSender(event)) throw new Error('Untrusted Shelf modal opener');
     if (exitPending()) return true;
     const kind = request?.kind;
-    if (!Object.values(SHELF_MODAL).includes(kind)) throw new Error('Unknown Shelf modal');
+    if (!Object.values(SHELF_MODAL).some(value => value !== SHELF_MODAL.stopDelegation && value !== SHELF_MODAL.authorizeWorker && value === kind)) throw new Error('Unknown Shelf modal');
     const owner = ownerWindowForContents(event.sender);
     if (!owner || owner.isDestroyed()) return true;
     if (modals.has(owner.id) || localModals.has(owner)) return true;
     if (kind === SHELF_MODAL.commandPicker || kind === SHELF_MODAL.clearHistory
       || (kind === SHELF_MODAL.linkPreview && projectId)) return false;
-    if (!projectId && !hasSelectedInlineProject()) return false;
+    if (kind === SHELF_MODAL.removeProject && !isShelfSender(event)) throw new Error('Untrusted Project removal opener');
+    if (kind !== SHELF_MODAL.removeProject && !projectId && !hasSelectedInlineProject()) return false;
 
     const projects = getProjectsRepository();
     const targetId = 'projectId' in request ? request.projectId : undefined;
@@ -160,7 +216,11 @@ export function registerShelfModals(preload: string, rendererUrl: () => string, 
     const editProject = kind === SHELF_MODAL.editProject ? projects.get(targetId ?? '') : undefined;
     if (kind === SHELF_MODAL.quickNote && !project) return true;
     if (kind === SHELF_MODAL.editProject && !editProject) throw new Error('Project is unavailable');
+    const removal = kind === SHELF_MODAL.removeProject && targetId
+      ? projectRemovalConfirmation(projects.getAll(), targetId) : undefined;
+    if (kind === SHELF_MODAL.removeProject && !removal) return true;
     const content: ShelfModalContent = {
+      removal,
       kind,
       projects: kind === SHELF_MODAL.newProject
         ? projects.getAll().map(({ id, cwd, connection }) => ({ id, cwd, connection })) : [],
@@ -168,9 +228,13 @@ export function registerShelfModals(preload: string, rendererUrl: () => string, 
       editProject: editProject ?? undefined,
       preview: 'preview' in request ? request.preview : undefined,
     };
+    await present(owner, event.sender, content);
+    return true;
+  });
+
+  function present(owner: BaseWindow, sender: WebContents, content: ShelfModalContent): Promise<boolean> {
     const view = new WebContentsView({ webPreferences: { preload, contextIsolation: true, sandbox: true } });
     const contents = view.webContents;
-    const sender = event.sender;
     const focused = webContents.getFocusedWebContents();
     const restore = focused && contains(owner, focused) ? focused : sender;
     const ownerId = owner.id;
@@ -179,9 +243,9 @@ export function registerShelfModals(preload: string, rendererUrl: () => string, 
     contents.setWindowOpenHandler(() => ({ action: 'deny' }));
     contents.on('will-navigate', navigation => navigation.preventDefault());
     const url = new URL(rendererUrl());
-    url.searchParams.set(SHELF_MODAL_PARAM, kind);
+    url.searchParams.set(SHELF_MODAL_PARAM, content.kind);
 
-    await new Promise<void>((resolve, reject) => {
+    return new Promise<boolean>((resolve, reject) => {
       const resize = () => {
         const [width, height] = owner.getContentSize();
         view.setBounds({ x: 0, y: 0, width, height });
@@ -190,7 +254,7 @@ export function registerShelfModals(preload: string, rendererUrl: () => string, 
         if (view.getVisible() && owner.isFocused() && !usesBackgroundWindows()) contents.focus();
       };
       const cancel = () => finish();
-      const finish = (error?: Error) => {
+      const finish = (error?: Error, confirmed = false) => {
         const modal = modals.get(ownerId);
         if (modal?.view !== view) return;
         modals.delete(ownerId);
@@ -211,7 +275,8 @@ export function registerShelfModals(preload: string, rendererUrl: () => string, 
         }
         if (!contents.isDestroyed()) contents.close();
         if (error) reject(error);
-        else resolve();
+        else resolve(confirmed);
+        queueMicrotask(openNextAuthorization);
       };
       const timer = setTimeout(() => finish(new Error('Shelf modal did not become ready')), 10_000);
       modals.set(ownerId, { owner, view, content, opener: sender, finish, ready: () => {
@@ -236,6 +301,19 @@ export function registerShelfModals(preload: string, rendererUrl: () => string, 
         finish(new Error('Could not present Shelf modal', { cause: error }));
       }
     });
+  }
+
+  return (request: DelegationPicker | { requestId: string }, resolve: (target: AgentViewRef | null) => void): boolean => {
+    const owner = getMainWindow();
+    if (!('candidates' in request)) {
+      authorizationQueue.delete(request.requestId);
+      const modal = owner && !owner.isDestroyed() ? modals.get(owner.id) : undefined;
+      if (modal?.content.authorization?.requestId === request.requestId) modal.finish();
+      return true;
+    }
+    if (!owner || owner.isDestroyed() || exitPending()) return false;
+    authorizationQueue.set(request.requestId, { request, resolve });
+    openNextAuthorization();
     return true;
-  });
+  };
 }

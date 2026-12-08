@@ -16,7 +16,6 @@ import {
 } from '../store';
 import type { ConnectionHealth, ConnectionHealthState } from '@shared/types';
 import { emit, Events } from '../events';
-import { CONFIRM_REMOVE_EVENT } from './RemoveConfirmDialog';
 import { tooltipWithShortcut } from '../utils/format-keybinding';
 import { isMac } from '../hooks/useKeybindings';
 import { TOGGLE_CONNECTED_FILTER_ACTION } from '@shared/types';
@@ -671,7 +670,7 @@ export function Sidebar() {
             ) : (
               <button
                 className="context-menu-item context-menu-item-danger"
-                onClick={() => { emit(CONFIRM_REMOVE_EVENT, contextMenu.projectId); setContextMenu(null); }}
+                onClick={() => { emit(Events.CONFIRM_REMOVE_PROJECT, contextMenu.projectId); setContextMenu(null); }}
               >
                 Remove
               </button>

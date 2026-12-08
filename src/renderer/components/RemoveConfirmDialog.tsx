@@ -1,100 +1,84 @@
-import { projectRemovalTargets } from '@shared/projects';
-import { isWorktreeUnavailable } from '@shared/worktree';
-import React, { useState, useEffect } from 'react';
-import { useStore } from '../store';
-import { on, emit, Events } from '../events';
-import { dismissOnBackdrop, dismissOnEscape, moveMenuFocus, useDialogFocus } from '../utils/renderer-overlay';
+import { useRef, useState } from 'react';
+import { type RemoveProjectConfirmation, type ShelfModalActionResult } from '@shared/shelf-modal';
+import { projectRemovalConfirmation } from '@shared/project-removal-confirmation';
+import { getProjectViews } from '../store-projects';
+import { emit, Events } from '../events';
+import { dismissOnBackdrop, moveMenuFocus } from '../utils/renderer-overlay';
+import { ShelfModalSurface } from './ShelfModalSurface';
 
-interface PendingRemove {
-  projectId: string;
-  isWorktree: boolean;
-  projectName: string;
-  branch?: string | null;
+export async function confirmProjectRemoval(confirmation: RemoveProjectConfirmation, cleanWorktree: boolean) {
+  const { projectId, children, worktree } = confirmation;
+  const current = projectRemovalConfirmation(getProjectViews(), projectId);
+  if (JSON.stringify(current) !== JSON.stringify(confirmation)) {
+    throw new Error('Project changed. Close this dialog and review the current removal targets.');
+  }
+  if (cleanWorktree && worktree) {
+    await window.shelfApi.git.worktreeRemove(worktree.connection, worktree.parentCwd, worktree.cwd);
+  }
+  emit(Events.REMOVE_PROJECT, projectId, { expectedProjectIds: [projectId, ...children.map(child => child.id)] });
 }
 
-export const CONFIRM_REMOVE_EVENT = 'confirm-remove-project';
-
-export function RemoveConfirmDialog() {
-  const { projects } = useStore();
-  const [pending, setPending] = useState<PendingRemove | null>(null);
+export function RemoveProjectDialog({ confirmation, dismiss, ready, confirm }: {
+  confirmation: RemoveProjectConfirmation;
+  dismiss: () => void;
+  ready: () => void;
+  confirm: (cleanWorktree: boolean) => Promise<ShelfModalActionResult>;
+}) {
   const [cleanWorktree, setCleanWorktree] = useState(true);
-
-  useEffect(() => {
-    const off = on(CONFIRM_REMOVE_EVENT, (projectId: string) => {
-      const proj = projects.find((p) => p.id === projectId);
-      if (!proj || proj.longTermWorktree) return;
-      setPending({
-        projectId,
-        isWorktree: !!proj.parentProjectId && !isWorktreeUnavailable(proj),
-        projectName: proj.name,
-        branch: proj.worktreeBranch,
-      });
-      setCleanWorktree(true);
-    });
-    return () => { off(); };
-  }, [projects]);
-
-  const dialogRef = useDialogFocus('.conn-btn-cancel', !!pending);
-
-  if (!pending) return null;
-
-  const targets = projectRemovalTargets(projects, pending.projectId);
-  const children = targets.filter(project => project.id !== pending.projectId);
-
-  const handleConfirm = async () => {
-    const proj = projects.find((p) => p.id === pending.projectId);
-    if (!proj || proj.longTermWorktree) return;
-    if (pending.isWorktree && cleanWorktree && proj && !isWorktreeUnavailable(proj)) {
-      const parent = projects.find((p) => p.id === proj.parentProjectId);
-      if (parent) {
-        await window.shelfApi.git.worktreeRemove(
-          parent.connection,
-          parent.cwd,
-          proj.cwd,
-        );
-      }
+  const busy = useRef(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const cancel = () => { if (!busy.current) dismiss(); };
+  const apply = async () => {
+    if (busy.current) return;
+    busy.current = true;
+    setPending(true);
+    setError('');
+    try {
+      const result = await confirm(cleanWorktree);
+      if (!result.ok) throw new Error('error' in result ? result.error : 'Could not remove Project');
+      dismiss();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      busy.current = false;
+      setPending(false);
     }
-    emit(Events.REMOVE_PROJECT, pending.projectId, { expectedProjectIds: targets.map(project => project.id) });
-    setPending(null);
   };
-
-  const displayName = pending.branch
-    ? `${pending.projectName} (${pending.branch})`
-    : pending.projectName;
+  const { name, branch, children, worktree } = confirmation;
 
   return (
-    <div className="settings-overlay" onMouseDown={e => dismissOnBackdrop(e, () => setPending(null))}>
-      <div className="worktree-dialog" ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true"
-        aria-label="Remove Project" onKeyDown={event => dismissOnEscape(event, () => setPending(null))}>
-        <div className="settings-header">
-          <span>Remove Project</span>
-          <button className="settings-close" aria-label="Close Remove Project" onClick={() => setPending(null)}>×</button>
-        </div>
-        <div className="remove-confirm-body">
-          <p>Remove <strong>{displayName}</strong>?</p>
-          {children.length > 0 && (
-            <div>
-              <p>Also remove these child projects and their Shelf data (including notes and conversation history):</p>
-              <ul>{children.map(child => <li key={child.id}>{child.worktreeBranch ?? child.name} — {child.cwd}</li>)}</ul>
-              <p>Git worktree files and branches will be kept.</p>
-            </div>
-          )}
-          {pending.isWorktree && (
-            <label className="remove-confirm-checkbox">
-              <input
-                type="checkbox"
-                checked={cleanWorktree}
-                onChange={(e) => setCleanWorktree(e.target.checked)}
-              />
-              Also delete worktree files
-            </label>
-          )}
-        </div>
-        <div className="project-edit-footer" onKeyDown={moveMenuFocus}>
-          <button className="conn-btn conn-btn-cancel" onClick={() => setPending(null)}>Cancel</button>
-          <button className="conn-btn conn-btn-danger" onClick={handleConfirm}>Remove</button>
+    <ShelfModalSurface label="Remove Project" initialFocus=".conn-btn-cancel" dismiss={cancel} ready={ready}>
+      <div className="settings-overlay" onMouseDown={event => dismissOnBackdrop(event, cancel)}>
+        <div className="worktree-dialog" aria-busy={pending}>
+          <div className="settings-header">
+            <span>Remove Project</span>
+            <button className="settings-close" aria-label="Close Remove Project" onClick={cancel} disabled={pending}>×</button>
+          </div>
+          <div className="remove-confirm-body">
+            <p>Remove <strong>{branch ? `${name} (${branch})` : name}</strong>?</p>
+            {children.length > 0 && (
+              <div>
+                <p>Also remove these child projects and their Shelf data (including notes and conversation history):</p>
+                <ul>{children.map(child => <li key={child.id}>{child.label} — {child.cwd}</li>)}</ul>
+                <p>Git worktree files and branches will be kept.</p>
+              </div>
+            )}
+            {worktree && (
+              <label className="remove-confirm-checkbox">
+                <input type="checkbox" checked={cleanWorktree} disabled={pending}
+                  onChange={event => setCleanWorktree(event.target.checked)} />
+                Also delete worktree files
+              </label>
+            )}
+            {error && <p role="alert">{error}</p>}
+          </div>
+          <div className="project-edit-footer" onKeyDown={moveMenuFocus}>
+            <button className="conn-btn conn-btn-cancel" onClick={cancel} disabled={pending}>Cancel</button>
+            <button className="conn-btn conn-btn-danger" onClick={apply} disabled={pending}>Remove</button>
+          </div>
         </div>
       </div>
-    </div>
+    </ShelfModalSurface>
   );
 }

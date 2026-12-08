@@ -273,3 +273,40 @@ test('Project shortcuts keep native modal ownership and restore a Web tab field 
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
 });
+
+test('Remove Project keeps the embedded Project visible and rejects a changed removal group', async ({ shelfApp: { app, page: shell, userDataDir } }) => {
+  const { row, project } = await openProject(shell, userDataDir);
+  const before = await layers(app, project);
+  const rootId = await shell.evaluate(async () => (await window.shelfApi.project.getAll()).find(project => project.name === 'Modal Project')!.id);
+  const openRemove = async () => {
+    await row.click({ button: 'right' });
+    await shell.getByRole('button', { name: 'Remove', exact: true }).click();
+    return shelfModalPage(shell, SHELF_MODAL.removeProject);
+  };
+  await project.keyboard.press('ControlOrMeta+w');
+  const cancelled = await shelfModalPage(shell, SHELF_MODAL.removeProject);
+  await expect(cancelled.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await assertLayer(app, project, before, cancelled);
+  expect(await backgroundBlocks(app, shell.url())).toEqual([true, true]);
+  expect(await backgroundBlocks(app, project.url())).toEqual([true, true]);
+  await escapePopup(cancelled);
+  await expect(row).toBeVisible();
+  expect(await backgroundBlocks(app, project.url())).toEqual([false, false]);
+
+  const stale = await openRemove();
+  await expect(stale.getByRole('dialog', { name: 'Remove Project' })).toBeVisible();
+  const childCwd = path.join(userDataDir, 'late-child');
+  mkdirSync(childCwd);
+  await shell.evaluate(({ parentProjectId, cwd }) => window.shelfApi.project.add({
+    name: 'Late Child', cwd, parentProjectId, connection: { type: 'local' }, maxTabs: 5,
+  }), { parentProjectId: rootId, cwd: childCwd });
+  await stale.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(stale.getByRole('alert')).toContainText('Project changed');
+  expect(await shell.evaluate(async id => (await window.shelfApi.project.getAll()).some(project => project.id === id), rootId)).toBe(true);
+  await escapePopup(stale);
+
+  const current = await openRemove();
+  await expect(current.getByText('Late Child', { exact: false })).toBeVisible();
+  await current.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(row).toHaveCount(0);
+});

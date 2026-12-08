@@ -1,4 +1,4 @@
-import { connectToProject, openAgentTab, selectTheme, sendAgentPrompt } from './helpers';
+import { connectToProject, openAgentTab, selectTheme, sendAgentPrompt, shelfModalPage } from './helpers';
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { launchElectron } from './launch-electron';
 import { execFileSync } from 'node:child_process';
@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PROJECT_MUTATION } from '../src/shared/project-mutations';
+import { SHELF_MODAL } from '../src/shared/shelf-modal';
 import { IPC } from '../src/shared/ipc-channels';
 const env = { ...process.env, GIT_AUTHOR_NAME: 'test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_COMMITTER_NAME: 'test', GIT_COMMITTER_EMAIL: 'test@example.com' };
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, env }).toString();
@@ -522,8 +523,10 @@ test.describe('worktree reconciliation', () => {
       return project ? project.longTermWorktree === true : null;
     }, childProject!.id)).toBe(false);
     await remove.press('Enter');
-    await expect(page.getByText('Also delete worktree files')).toHaveCount(0);
-    await page.locator('.worktree-dialog:visible').getByRole('button', { name: 'Remove', exact: true }).click();
+    const popup = await shelfModalPage(page, SHELF_MODAL.removeProject);
+    await expect(popup.getByRole('dialog', { name: 'Remove Project' })).toBeVisible();
+    await expect(popup.getByText('Also delete worktree files')).toHaveCount(0);
+    await popup.getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(rows()).toHaveCount(0);
     expect(git(base, 'worktree', 'list', '--porcelain')).toBe(registration);
     await reconnectMain(); await expect(rows()).toHaveCount(0);

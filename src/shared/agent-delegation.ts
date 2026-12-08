@@ -14,10 +14,9 @@ export const DELEGATION = {
   },
   IPC: {
     CREATE: 'agent-delegation:created-worktree', CURRENT: 'agent-delegation:current', UPDATE: 'agent-delegation:update', ACTION: 'agent-delegation:action',
-    PICKER: 'agent-delegation:picker', RESOLVE: 'agent-delegation:resolve', PICKER_CLOSE: 'agent-delegation:picker-close',
     PREPARE_CLOSE: 'agent-delegation:prepare-close', RENAME: 'agent-delegation:rename',
   },
-  EVENT: { ACTION: 'agent-delegation:ui-action', SELECT: 'agent-delegation:ui-select', RENAME: 'agent-delegation:ui-rename' },
+  EVENT: { ACTION: 'agent-delegation:ui-action', RENAME: 'agent-delegation:ui-rename' },
   ACTION: { RESUME_REPORTS: 'resume-reports', SEND_REPORT: 'send-report', INTERVENE: 'intervene', RESUME: 'resume', EXTRACT: 'extract', STOP: 'stop' },
   DELIVERY: { RECEIVED: 'received', FAILED: 'failed', UNKNOWN: 'unknown' },
   RESULT: { READY: 'ready', EXTRACTING: 'extracting', UNKNOWN: 'unknown' },

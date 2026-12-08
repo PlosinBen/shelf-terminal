@@ -23,7 +23,7 @@ export async function presentShelfModal(request: ShelfModalRequest, local: () =>
   }
 }
 
-export function openShelfModal(kind: Exclude<ShelfModalKind, 'linkPreview' | 'clearHistory'>, projectId?: string): Promise<void> {
+export function openShelfModal(kind: Exclude<ShelfModalKind, 'linkPreview' | 'clearHistory' | 'stopDelegation' | 'removeProject' | 'authorizeWorker'>, projectId?: string): Promise<void> {
   if ((kind === SHELF_MODAL.quickNote || kind === SHELF_MODAL.editProject) && !projectId) return Promise.resolve();
   const request: ShelfModalRequest = (kind === SHELF_MODAL.quickNote || kind === SHELF_MODAL.editProject)
     ? { kind, projectId: projectId! } : { kind };

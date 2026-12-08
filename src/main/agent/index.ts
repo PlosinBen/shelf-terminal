@@ -46,7 +46,7 @@ import { getProjectsRepository } from '../projects/repository-provider';
 import { validateViewBinding } from './view-binding';
 import { sameProjectTarget } from '@shared/project-target';
 import { isWorktreeUnavailable, worktreeLabel } from '@shared/worktree';
-import { DELEGATION as D, type DelegationView, type DelegationUiAction, type WorktreeHandoff } from '@shared/agent-delegation';
+import { DELEGATION as D, type AgentViewRef, type DelegationPicker, type DelegationView, type DelegationUiAction, type WorktreeHandoff } from '@shared/agent-delegation';
 import { createDelegationService, delegationRunning, updateQueueActivity } from './delegation';
 import { createMessageSender } from './message-sender';
 import { SUBMISSION_ERROR as E, QUEUE_PROJECTION as P, submissionFailed, isSubmissionUncertain, type SubmissionResult } from '@shared/agent-submission';
@@ -313,7 +313,10 @@ function notifyObservers(tabId: string, event: AgentEvent): void {
 
 let getWindow: (() => BrowserWindow | null) | null = null;
 
-export function initAgentManager(windowGetter: () => BrowserWindow | null): void {
+export function initAgentManager(
+  windowGetter: () => BrowserWindow | null,
+  presentWorkerAuthorization: (request: DelegationPicker | { requestId: string }, resolve: (target: AgentViewRef | null) => void) => boolean,
+): void {
   getWindow = windowGetter;
   configureDelegationRuntime({
     service: delegations, autopilot,
@@ -325,8 +328,7 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
       return view;
     },
     picker: request => {
-      const win = getWindow?.(); if (!win || win.isDestroyed()) return false;
-      win.webContents.send('candidates' in request ? D.IPC.PICKER : D.IPC.PICKER_CLOSE, request); return true;
+      return presentWorkerAuthorization(request, target => resolveDelegationTarget(request.requestId, target));
     },
   });
   autopilot.register();
@@ -376,10 +378,6 @@ export function initAgentManager(windowGetter: () => BrowserWindow | null): void
     if (isShelfSender(event)) return snapshots;
     if (!projectRuntimeSender(event)) throw new Error('Invalid delegation sender');
     return snapshots.filter(entry => ownsProjectTab(event, entry.main.tabId) || ownsProjectTab(event, entry.spike.tabId));
-  });
-  ipcMain.handle(D.IPC.RESOLVE, (_event, payload) => {
-    try { resolveDelegationTarget(payload.requestId, payload.target ?? null); return { ok: true }; }
-    catch (error) { log.warn('agent', `delegation picker: ${String(error)}`); return { ok: false, error: String(error) }; }
   });
   ipcMain.handle(D.IPC.RENAME, (event, payload) => {
     if (!ownsProjectTab(event, payload?.tabId)) throw new Error('Agent View belongs to another renderer');

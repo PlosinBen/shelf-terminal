@@ -21,7 +21,6 @@ import { initAgentManager, disposeAllAgents } from './agent';
 import { getMainWindow, setMainWindow, setSettings, getSettings } from './app-state';
 import { setProjectsRepository } from './projects/repository-provider';
 import { registerAllIpcHandlers } from './ipc';
-import { registerStopDelegationDialog } from './stop-delegation-dialog';
 import { isShelfModalBlocking, registerShelfModals } from './shelf-modal';
 import { hardenWebSession, installWebviewHardening } from './web-session-harden';
 import { registerLocalDocumentScheme } from './local-document-web';
@@ -229,8 +228,7 @@ function createWindow() {
 }
 
 registerAllIpcHandlers();
-registerStopDelegationDialog(shelfPreload, rendererUrl);
-registerShelfModals(shelfPreload, rendererUrl, () => exitController.preparing() || exitController.committed());
+const presentWorkerAuthorization = registerShelfModals(shelfPreload, rendererUrl, () => exitController.preparing() || exitController.committed());
 ipcMain.on(IPC.WINDOW_CONFIRM_RELOAD, event => {
   if (projectRuntimeSender(event)) confirmProjectShellReload(event.sender);
 });
@@ -286,7 +284,7 @@ app.whenReady().then(async () => {
   primeShellEnv();
 
   // Agent View wiring
-  initAgentManager(() => getMainWindow());
+  initAgentManager(() => getMainWindow(), presentWorkerAuthorization);
 
   // PM wiring
   initAwayMode(getMainWindow()!);

@@ -164,6 +164,7 @@ test.describe('abandon worktree gate', () => {
 
     const popup = page.locator('.worktree-dialog', { hasText: 'Abandon Worktree' });
     await expect(popup).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByRole('dialog', { name: 'Abandon Worktree' })).toHaveClass(/\bshelf-modal-surface\b/);
     await popup.locator('.conn-btn-cancel').click();
     await expect(popup).not.toBeVisible({ timeout: 5_000 });
 

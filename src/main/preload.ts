@@ -22,6 +22,7 @@ window.addEventListener('keydown', (event) => {
 
 contextBridge.exposeInMainWorld('shelfApi', {
   shelfModal: {
+    selectWorker: (index: number | null) => ipcRenderer.send(IPC.SHELF_MODAL_WORKER_SELECTED, index),
     open: (request: ShelfModalRequest) => ipcRenderer.invoke(IPC.SHELF_MODAL_OPEN, request),
     content: () => ipcRenderer.invoke(IPC.SHELF_MODAL_CONTENT),
     ready: () => ipcRenderer.send(IPC.SHELF_MODAL_READY),
@@ -461,20 +462,11 @@ contextBridge.exposeInMainWorld('shelfApi', {
     handoff: (request: import('../shared/agent-delegation').WorktreeHandoff) => ipcRenderer.invoke(DELEGATION.IPC.CREATE, request),
     current: () => ipcRenderer.invoke(DELEGATION.IPC.CURRENT),
     action: (payload: import('../shared/agent-delegation').DelegationUiAction) => ipcRenderer.invoke(DELEGATION.IPC.ACTION, payload),
-    resolve: (requestId: string, target: import('../shared/agent-delegation').AgentViewRef | null) => ipcRenderer.invoke(DELEGATION.IPC.RESOLVE, { requestId, target }),
     prepareClose: (tabIds: string[], discard = false, disconnect = false) => ipcRenderer.invoke(DELEGATION.IPC.PREPARE_CLOSE, { tabIds, discard, disconnect }),
     rename: (tabId: string, displayName: string) => ipcRenderer.invoke(DELEGATION.IPC.RENAME, { tabId, displayName }),
     onUpdate: (callback: (value: import('../shared/agent-delegation').DelegationSnapshot[]) => void) => {
       const listener = (_event: Electron.IpcRendererEvent, value: import('../shared/agent-delegation').DelegationSnapshot[]) => callback(value);
       ipcRenderer.on(DELEGATION.IPC.UPDATE, listener); return () => ipcRenderer.removeListener(DELEGATION.IPC.UPDATE, listener);
-    },
-    onPicker: (callback: (value: import('../shared/agent-delegation').DelegationPicker) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, value: import('../shared/agent-delegation').DelegationPicker) => callback(value);
-      ipcRenderer.on(DELEGATION.IPC.PICKER, listener); return () => ipcRenderer.removeListener(DELEGATION.IPC.PICKER, listener);
-    },
-    onPickerClose: (callback: (value: { requestId: string }) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, value: { requestId: string }) => callback(value);
-      ipcRenderer.on(DELEGATION.IPC.PICKER_CLOSE, listener); return () => ipcRenderer.removeListener(DELEGATION.IPC.PICKER_CLOSE, listener);
     },
   },
   agent: {

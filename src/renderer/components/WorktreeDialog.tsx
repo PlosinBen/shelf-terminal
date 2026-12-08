@@ -13,7 +13,8 @@ import type { AgentProvider, FeatureNoteInfo } from '@shared/types';
 import type { Project } from '@shared/projects';
 import { ANTIGRAVITY_PROVIDER, visibleAgentProviderEntries } from '@shared/agent-providers';
 import { WORKTREE_PREF_KEYS, unavailableWorktreePrefs, type WorktreePrefKey, type WorktreePrefsDraft, type WorktreePrefsOptions } from '@shared/worktree-agent-prefs';
-import { dismissOnBackdrop, dismissOnEscape, useDialogFocus } from '../utils/renderer-overlay';
+import { ShelfModalSurface } from './ShelfModalSurface';
+import { dismissOnBackdrop } from '../utils/renderer-overlay';
 import { tabFieldScope } from '../utils/workspace-tab';
 
 function featureNoteFilename(path: string): string {
@@ -200,8 +201,6 @@ export function WorktreeDialog() {
     });
     return () => { off(); };
   }, [projects, defaultMessage, settings.worktreeStartupEnabled, loadBranches]);
-
-  const dialogRef = useDialogFocus('.worktree-input', open);
 
   useEffect(() => {
     if (!open || creating) return;
@@ -452,12 +451,9 @@ export function WorktreeDialog() {
   };
 
   return (
-    <div className="settings-overlay"
-      onMouseDown={e => dismissOnBackdrop(e, dismiss)}
-      onKeyDown={e => dismissOnEscape(e, dismiss)}
-    >
-      <div className="worktree-dialog" ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true"
-        aria-label="New Worktree" aria-busy={creating} {...tabFieldScope}>
+    <ShelfModalSurface label="New Worktree" initialFocus=".worktree-input" dismiss={dismiss}>
+    <div className="settings-overlay" onMouseDown={e => dismissOnBackdrop(e, dismiss)}>
+      <div className="worktree-dialog" aria-busy={creating} {...tabFieldScope}>
         <div className="settings-header">
           <span>New Worktree</span>
           <button className="settings-close" aria-label="Close New Worktree" onClick={dismiss} disabled={creating}>×</button>
@@ -683,5 +679,6 @@ export function WorktreeDialog() {
         </div>
       </div>
     </div>
+    </ShelfModalSurface>
   );
 }

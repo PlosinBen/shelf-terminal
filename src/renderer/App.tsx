@@ -9,7 +9,7 @@ import { setAutopilotSnapshot, setDelegationError } from './delegationStore';
 import { orphanCleanupScope, orphanProjects, projectRemovalTargets } from '@shared/projects';
 import { isWorktreeUnavailable, WorktreeScanOutcome } from '@shared/worktree';
 import { clearValidatedWorktreeDirectories, setWorktreeScan, getProjectSliceSnapshot, setEditingProjectById } from './store';
-import { CONFIRM_REMOVE_EVENT } from './components/RemoveConfirmDialog';
+import { confirmProjectRemoval } from './components/RemoveConfirmDialog';
 import { debugLog } from './debugLog';
 import { createPrefRecovery } from './agent-model-recovery';
 import { PROJECT_EDIT_FIELD, PROJECT_MUTATION } from '@shared/project-mutations';
@@ -33,7 +33,6 @@ import { ProjectNoticeBanner } from './components/ProjectNoticeBanner';
 import { SshProjectConnectError, type SshProjectFailure } from './components/SshProjectConnectError';
 import { establishProjectSsh } from './ssh-project-connect';
 import { SSH_CONNECT_FAILURE } from '@shared/ssh-connect-failure';
-import { RemoveConfirmDialog } from './components/RemoveConfirmDialog';
 import { BottomBar, SWITCH_BRANCH_EVENT } from './components/BottomBar';
 import { DevToolsPanel } from './components/DevToolsPanel';
 import { PmView } from './components/PmView';
@@ -59,7 +58,6 @@ import { on, emit, Events, onAgent, emitAgent, onBackup, onAddProject, onCloseTa
 import { bindAgentIPCGroup } from './events';
 import { bindAgentStoreSubscriptions } from './agentTabSubscriptions';
 import { bindDelegationEvents, prepareDelegationClose } from './delegation-events';
-import { DelegationTargetPicker } from './components/agent/DelegationPanel';
 import { enqueuePendingSend, setAuthError, setInMemoryMax, setSaveThrottleMs, peekAgentTab, setInitStatus, setCapabilities, flushAgentHistoryForExit, useAgentActivity } from './agentTabStore';
 import { isAgentSendBlockedByConnection } from './agent-connection-recovery';
 import { revealFirstAutopilotAssignment, setAppExitPreparing, setAwayMode, setChatStage } from './store-ui';
@@ -313,6 +311,10 @@ export function App() {
       if (action.kind === SHELF_MODAL.editProject) {
         emitUpdateProject(action.projectId, { kind: PROJECT_MUTATION.EDIT, edits: action.edits },
           result => api.settleAction(action.id, result));
+      } else if (action.kind === SHELF_MODAL.removeProject) {
+        void projectCoordinator.refresh().then(() => confirmProjectRemoval(action.confirmation, action.cleanWorktree)).then(() => {
+          api.settleAction(action.id, { ok: true });
+        }, error => api.settleAction(action.id, { ok: false, error: error instanceof Error ? error.message : String(error) }));
       } else {
         void openPreviewDocument(action.input).then(() => api.settleAction(action.id, { ok: true }),
           error => api.settleAction(action.id, { ok: false, error: error instanceof Error ? error.message : String(error) }));
@@ -810,6 +812,9 @@ export function App() {
       };
       await withChildren(0);
     });
+    const offConfirmRemove = on(Events.CONFIRM_REMOVE_PROJECT, (projectId: string) => {
+      void presentShelfModal({ kind: SHELF_MODAL.removeProject, projectId }, () => {});
+    });
     const offRemoveProject = on(Events.REMOVE_PROJECT, removeProject);
 
     const offWorktreeFinishCompleted = on(Events.WORKTREE_FINISH_COMPLETED, (payload: {
@@ -1194,7 +1199,7 @@ export function App() {
       }
     });
 
-    return () => { offWindowCommand(); offOpenWorker(); offRemoveWorker(); offRetryInit(); offRecoverPref(); offRescan(); offCloseTab(); offRemoveProject(); offWorktreeFinishCompleted(); offNewTab(); offNewAgentTab(); offNewWebTab(); offOpenAuthTerminal(); offOpenWebTab(); offProposeWorktreeCreate(); offProposeWorktreeFinish(); offConnectProject(); offOpenExistingProject(); offAutoConnect(); offDisconnectProject(); offAddProject(); offUpdateProject(); offReorderProjects(); offToggleSplit(); offSwitchBranch(); };
+    return () => { offWindowCommand(); offOpenWorker(); offRemoveWorker(); offRetryInit(); offRecoverPref(); offRescan(); offCloseTab(); offConfirmRemove(); offRemoveProject(); offWorktreeFinishCompleted(); offNewTab(); offNewAgentTab(); offNewWebTab(); offOpenAuthTerminal(); offOpenWebTab(); offProposeWorktreeCreate(); offProposeWorktreeFinish(); offConnectProject(); offOpenExistingProject(); offAutoConnect(); offDisconnectProject(); offAddProject(); offUpdateProject(); offReorderProjects(); offToggleSplit(); offSwitchBranch(); };
   }, [projectWindows, updateSshProjectFailure]);
 
   useEffect(() => {
@@ -1280,7 +1285,7 @@ export function App() {
               <div className="worktree-unavailable-actions" onKeyDown={moveMenuFocus}>
                 <button className="secondary-action" disabled={worktreeScans[activeProject.parentProjectId!]?.running}
                   onClick={() => emit(Events.WORKTREE_RESCAN, activeProject.id)}>Rescan project worktrees</button>
-                <button className="secondary-action" disabled={activeProject.longTermWorktree} onClick={() => emit(CONFIRM_REMOVE_EVENT, activeProject.id)}>Remove</button>
+                <button className="secondary-action" disabled={activeProject.longTermWorktree} onClick={() => emit(Events.CONFIRM_REMOVE_PROJECT, activeProject.id)}>Remove</button>
                 {activeProject.longTermWorktree && <button className="secondary-action" onClick={() => emitUpdateProject(activeProject.id, {
                   kind: PROJECT_MUTATION.EDIT,
                   edits: [{ field: PROJECT_EDIT_FIELD.LONG_TERM_WORKTREE, before: true, value: false }],
@@ -1404,10 +1409,8 @@ export function App() {
       <QuickNoteOverlay />
       <WorktreeDialog />
       <WorktreeCloseGate />
-      <RemoveConfirmDialog />
       <WebPermissionPrompt />
       <BrowserOpenPrompt />
-      <DelegationTargetPicker />
       <ExternalUrlIntentPrompt />
       {linkPreview && <LinkPreview
         result={linkPreview.result}

@@ -38,6 +38,7 @@ export const IPC = {
   DIALOG_WARN: 'dialog:warn',
   DIALOG_CONFIRM: 'dialog:confirm',
   DIALOG_STOP_DELEGATION: 'dialog:stop-delegation',
+  SHELF_MODAL_WORKER_SELECTED: 'shelf-modal:worker-selected',
   DIALOG_STOP_DELEGATION_RESULT: 'dialog:stop-delegation-result',
   SHELF_MODAL_OPEN: 'shelf-modal:open',
   SHELF_MODAL_CONTENT: 'shelf-modal:content',

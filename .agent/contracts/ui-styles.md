@@ -73,7 +73,7 @@ UI chrome 一律使用 [tokens.css](../../src/renderer/styles/tokens.css) 的 3 
 
 ## 樣式表歸屬與載入順序
 
-[共用 renderer 設定初始化](../../src/renderer/renderer-settings.ts)在 Shell、Project 和 Stop delegation 掛載前讀取目前設定，將 `--font-interface`、`--font-mono` 和 `buildThemeVars()` 寫入文件根元素。設定更新沿用來源 Shell 的 store 及 main 傳給 Project 與開啟中 Stop delegation 的設定通知。共用 base 樣式讓介面文字和表單控制項繼承文件字體，元件仍可局部覆寫。獨立 Stop delegation 文件保留透明背景，讓對話框遮罩下的工作區可見。
+[共用 renderer 設定初始化](../../src/renderer/renderer-settings.ts)在 Shell、Project 和獨立 modal renderer 掛載前讀取目前設定，將 `--font-interface`、`--font-mono` 和 `buildThemeVars()` 寫入文件根元素。設定更新沿用來源 Shell 的 store 及 main 傳給 Project 與開啟中 modal renderer 的設定通知。共用 base 樣式讓介面文字和表單控制項繼承文件字體，元件仍可局部覆寫。獨立 modal 文件保留透明背景，讓對話框遮罩下的工作區可見。
 
 [main.tsx](../../src/renderer/main.tsx) 依固定順序載入 8 支樣式表以維持既有 cascade，新增樣式請放入對應領域檔案，不要重排載入順序：
 
@@ -96,8 +96,10 @@ UI chrome 一律使用 [tokens.css](../../src/renderer/styles/tokens.css) 的 3 
 
 Modal renderer 透過共用入口載入根樣式，完成初始聚焦後通知 main 顯示。元件維持各自的 Esc、背景點擊和提交行為。Quick Note 綁定發起時的 Project。New Project 的選擇交回 Shell 原有建立或啟用流程。獨立 Settings 使用現有 draft merge，Edit Project 的欄位變更和 Shell Link Preview 的文件開啟由原 renderer 執行，modal 顯示回傳的錯誤並保留草稿。入口只接受 Shell 或 Project 的主 frame，modal context、ready、action 與 close 只接受該 modal 主 frame。原生提示和局部非 modal 仍有各自的入口。
 
+Remove Project、Autopilot worker 授權與 Stop delegation 使用 Shell owner 的獨立 modal renderer。Remove Project 由來源 Shell 執行，並重驗確認畫面列出的 Project、子專案與 worktree 清理目標。授權候選和撤回由 main 管理，Stop 同意後由既有 release 流程重驗。New Worktree、Finish 與 Abandon 使用 Shell 同文件的 `ShelfModalSurface`，沿用現有 Project slot 遮擋規則及 Shell store 的生命週期操作。
+
 - **圖示**：結構與狀態圖示一律使用 [icons.tsx](../../src/renderer/components/icons.tsx) 的 24×24、`strokeWidth={2}`、`currentColor` 手繪 SVG（內含 `aria-hidden="true"`），禁止以 emoji 或 Unicode 符號取代；icon-only 按鈕須提供 `aria-label` 或 `.sr-only` 名稱，切換型按鈕須提供 `aria-pressed`。
-- **對話框與彈窗**：Modal／Prompt 一律標記 `role="dialog"`、`aria-modal="true"` 與 accessible name，並接入 `useDialogFocus` 與 `dismissOnEscape`（[renderer-overlay.ts](../../src/renderer/utils/renderer-overlay.ts)）。
+- **對話框與彈窗**：Modal／Prompt 一律標記 `role="dialog"`、`aria-modal="true"` 與 accessible name，透過 `ShelfModalSurface` 或既有的 `useDialogFocus` 與 `dismissOnEscape` 管理焦點與取消（[renderer-overlay.ts](../../src/renderer/utils/renderer-overlay.ts)）。
 - **語意互動元素**：可點擊項目一律使用 `<button>`（或完整鍵盤語意），禁止裸 `<div onClick>`；可拖曳調寬分隔線共用 `ResizeSeparator`（支援方向鍵調整）。
 - **鍵盤焦點與終端機**：`tokens.css` 為按鈕、連結、下拉選單、核取方塊、分隔線以及依賴外框提示焦點的表單欄位提供共用焦點環。表單容器標記 `tabFieldScope` 配合 `handleWorkspaceTab`（[workspace-tab.ts](../../src/renderer/utils/workspace-tab.ts)），工具列與狀態列維持 `tabIndex={-1}`，避免搶走 xterm 的 `Tab` 焦點（見 `keybindings-shell#14`）。
 - **文字欄位焦點**：`textarea` 預設以游標提示焦點。`tokens.css` 明確關閉 Chromium 的原生外框，所以新增正文編輯器可直接沿用此行為。MCP 等需要焦點環的表單可在容器加上 `focus-ring-fields`，讓其中的 `textarea` 套用共用環。一般 `input` 和 `select` 保有共用環。提供局部焦點提示的欄位樣式可設 `--control-focus-outline: none`，例如 Settings 文字欄位與 Projects 搜尋的焦點邊框，以及 Command Picker 的文字游標。分頁重新命名以選取反白和游標提示編輯狀態，並用 1px 透明邊框維持輸入框尺寸。Terminal 搜尋與 Settings 下拉選單保有焦點環。專案連線提示的焦點樣式由 `layout.css` 管理，選單候選項反白由各選單管理。

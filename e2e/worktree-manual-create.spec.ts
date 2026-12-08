@@ -5,14 +5,14 @@ import { execFileSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
-import { shelfModalPanel, modalDismissed, stubLocalFonts, connectToProject, openAgentFromProject, openAgentTab, projectPage, selectedProjectPage, sendAgentPrompt, stopDelegationDialog } from './helpers';
+import { shelfModalPanel, modalDismissed, stubLocalFonts, connectToProject, openAgentFromProject, openAgentTab, projectPage, selectedProjectPage, sendAgentPrompt, stopDelegationDialog, shelfModalPage } from './helpers';
 import { FAKE_TEST_ENV, FAKE_WORKTREE_MODEL } from '../agent-server/providers/fake/test-env';
 import { DELEGATION } from '../src/shared/agent-delegation';
 import { AUTOPILOT, developmentGrants } from '../src/shared/autopilot';
 import { IPC } from '../src/shared/ipc-channels';
 import { LINK_OPEN } from '../src/shared/link-open-intent';
 import { CODEX_WORKER_PERMISSION } from '../src/shared/codex-worker-permission';
-import { STOP_DELEGATION_DIALOG_PARAM } from '../src/shared/stop-delegation-dialog';
+import { SHELF_MODAL, SHELF_MODAL_PARAM } from '../src/shared/shelf-modal';
 import { getTheme } from '../src/renderer/themes';
 
 /**
@@ -1306,9 +1306,10 @@ test.describe('user-initiated worktree create', () => {
     await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click();
     await call('candidates', {}, '"available":false');
     await sendAgentPrompt(await activeProject(), 'apptool:autopilot.attach:' + JSON.stringify({ taskId: task.id, projectId: child.projectId, agentViewId: child.agentViewId, content: 'Continue second fix' }));
-    const picker = page.getByRole('dialog', { name: 'Select delegated Agent' });
+    const popup = await shelfModalPage(page, SHELF_MODAL.authorizeWorker);
+    const picker = popup.getByRole('dialog', { name: 'Select delegated Agent' });
     await picker.locator('.delegation-target', { hasText: 'feature/second' }).click();
-    await expect(picker).not.toBeVisible();
+    await expect.poll(() => popup.isClosed()).toBe(true);
     await expect((await activeProject()).locator('.agent-messages:visible')).toContainText('apptool autopilot.attach {"ok":true');
     const worker = (await page.evaluate(async () => (await window.shelfApi.autopilot.current()).tasks))[0].workers.find(w => w.projectId === child.projectId)!;
     expect(worker.delegationId).not.toBe(child.delegationId);
@@ -1899,18 +1900,18 @@ test.describe('user-initiated worktree create', () => {
 
     const stop = worker.getByRole('button', { name: 'Stop delegation for ' + target });
     const shell = await app.browserWindow(page);
-    const composition = (project: Page) => shell.evaluate((win, { url, dialogParam }) => {
+    const composition = (project: Page) => shell.evaluate((win, { url, modalParam, kind }) => {
       const children = win.contentView.children;
       const urls = children.map(child => (child as Electron.WebContentsView).webContents?.getURL());
       const projectIndex = urls.indexOf(url);
       if (projectIndex < 0) return null;
       const project = children[projectIndex];
-      const popupIndex = urls.findIndex(value => value && new URL(value).searchParams.has(dialogParam));
+      const popupIndex = urls.findIndex(value => value && new URL(value).searchParams.get(modalParam) === kind);
       return {
         bounds: project.getBounds(), visible: project.getVisible(), projectIndex, popupIndex,
         popupVisible: popupIndex >= 0 && children[popupIndex].getVisible(), layers: children.length,
       };
-    }, { url: project.url(), dialogParam: STOP_DELEGATION_DIALOG_PARAM });
+    }, { url: project.url(), modalParam: SHELF_MODAL_PARAM, kind: SHELF_MODAL.stopDelegation });
     const relations = () => page.evaluate(async () => (await window.shelfApi.delegation.current())
       .filter(entry => entry.autopilot && !entry.autopilot.ended)
       .map(entry => ({ id: entry.id, name: entry.spike.projectName, owner: entry.main.projectId })));
@@ -1968,7 +1969,7 @@ test.describe('user-initiated worktree create', () => {
         await expect(element).toHaveCSS('font-size', '14px');
         await expect(element).toHaveCSS('line-height', '21px');
       }
-      const box = (await dialog.boundingBox())!;
+      const box = (await dialog.locator('.autopilot-stop-dialog').boundingBox())!;
       const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
       expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThan(2);
       expect(Math.abs(box.y + box.height / 2 - viewport.height / 2)).toBeLessThan(2);
@@ -2434,6 +2435,7 @@ test.describe('user-initiated worktree create', () => {
 
     const dialog = page.locator(NEW_WORKTREE_DIALOG);
     await expect(dialog).toBeVisible({ timeout: 8_000 });
+    await expect(page.getByRole('dialog', { name: 'New Worktree' })).toHaveClass(/\bshelf-modal-surface\b/);
     await expect(baseProject).toHaveClass(/active/);
     await expect(dialog.locator('.project-requester')).toHaveText('Requested by: WT Base');
     await expect(dialog.locator('.worktree-input')).toHaveValue('feature/proposed');

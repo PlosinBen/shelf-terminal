@@ -10,9 +10,8 @@ afterEach(() => { cleanup?.(); cleanup = undefined; __resetBusForTests(); setDel
 function setup() {
   const api = {
     current: vi.fn(async () => [] as DelegationSnapshot[]), action: vi.fn(async () => ({ ok: true })),
-    resolve: vi.fn(), rename: vi.fn(), prepareClose: vi.fn(async () => true),
+    rename: vi.fn(), prepareClose: vi.fn(async () => true),
     onUpdate: vi.fn((_callback: (value: DelegationSnapshot[]) => void) => vi.fn()),
-    onPicker: vi.fn(() => vi.fn()), onPickerClose: vi.fn(() => vi.fn()),
   };
   const confirm = vi.fn(async () => false);
   (globalThis as any).window = { shelfApi: { delegation: api, dialog: { confirm } } };

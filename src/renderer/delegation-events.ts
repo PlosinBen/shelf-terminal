@@ -2,7 +2,7 @@ import { DELEGATION as D, type DelegationView } from '@shared/agent-delegation';
 import { onAgent } from './events';
 import { getProjectById, getProjectIndexById, setActiveProjectById, setActiveTab } from './store';
 import {
-  getDelegations, setDelegations, enqueueDelegationPicker, removeDelegationPicker,
+  getDelegations, setDelegations,
   setDelegationBusy, setDelegationError, notifyDelegationEnded,
 } from './delegationStore';
 
@@ -19,16 +19,7 @@ export function bindDelegationEvents() {
     if (value.some(entry => !getDelegations().entries.some(old => old.id === entry.id))) setDelegationError(null);
     setDelegations(value);
   });
-  const offPicker = api.onPicker(enqueueDelegationPicker);
-  const offClose = api.onPickerClose(({ requestId }) => removeDelegationPicker(requestId));
   void api.current().then(value => { if (active && !changed) setDelegations(value); }).catch(report);
-  const offSelect = onAgent(D.EVENT.SELECT, payload => {
-    setDelegationError(null);
-    void api.resolve(payload.requestId, payload.target).then(result => {
-      if (!result.ok) throw new Error(result.error);
-      removeDelegationPicker(payload.requestId);
-    }).catch(report);
-  });
   const offAction = onAgent(D.EVENT.ACTION, ({ confirmStop, ...payload }) => {
     if (getDelegations().busy.includes(payload.id)) return;
     setDelegationError(null);
@@ -58,7 +49,7 @@ export function bindDelegationEvents() {
     })();
   });
   const offRename = onAgent(D.EVENT.RENAME, ({ tabId, displayName }) => { void api.rename(tabId, displayName).catch(report); });
-  return () => { active = false; offUpdate(); offPicker(); offClose(); offSelect(); offAction(); offRename(); };
+  return () => { active = false; offUpdate(); offAction(); offRename(); };
 }
 function report(error: unknown) {
   console.error('[delegation]', error); setDelegationError(String(error));

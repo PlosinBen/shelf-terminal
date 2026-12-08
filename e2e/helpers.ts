@@ -5,7 +5,6 @@ import fs from 'fs';
 import os from 'os';
 import { FAKE_TEST_ENV } from '../agent-server/providers/fake/test-env';
 import { E2E_BACKGROUND_WINDOWS_SWITCH } from '../src/shared/project-windows';
-import { STOP_DELEGATION_DIALOG_PARAM } from '../src/shared/stop-delegation-dialog';
 import { SHELF_MODAL, SHELF_MODAL_PARAM, type ShelfModalKind } from '../src/shared/shelf-modal';
 
 export async function shelfModalPage(opener: Page, kind: ShelfModalKind): Promise<Page> {
@@ -56,13 +55,8 @@ export async function selectFolderFromPicker(shell: Page, name?: string): Promis
 }
 
 export async function stopDelegationDialog(shell: Page) {
-  let target: Page | undefined;
-  await expect.poll(() => {
-    target = shell.context().pages().find(page => !page.isClosed() &&
-      new URL(page.url()).searchParams.has(STOP_DELEGATION_DIALOG_PARAM));
-    return !!target;
-  }).toBe(true);
-  return target!.getByRole('dialog', { name: /^Stop delegation for / });
+  const target = await shelfModalPage(shell, SHELF_MODAL.stopDelegation);
+  return target.getByRole('dialog', { name: /^Stop delegation for / });
 }
 
 export async function selectTheme(page: Page, theme: string) {

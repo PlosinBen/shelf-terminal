@@ -263,7 +263,7 @@ title: shelf-terminal — Intent → File Index
 | Root 元件 / Event handler 中樞 | `App.tsx` | Project mutation/recovery coordinator、集中 event bus side effects 與 split view rendering 中樞 |
 | 委派投影與中央副作用 | `delegationStore.ts`、`delegation-events.ts`、`components/agent/AutopilotPanel.tsx` | Parent 共用授權與 child 列、snapshots／picker state 與 App 掛載的 IPC、確認、跨 View 定位協調 |
 | Autopilot 右側欄 | `components/AutopilotSidebar.tsx`、`components/agent/AutopilotPanel.tsx`、`delegationStore.ts` | App 層按 parent View 呈現專案名稱、worker、報告及 owner 操作 |
-| Stop delegation 確認 | `main/stop-delegation-dialog.ts`、`renderer/components/agent/StopDelegationDialog.tsx` | Shell 上方的原生疊層與居中確認 |
+| Stop delegation 確認 | `main/shelf-modal.ts`、`renderer/components/agent/StopDelegationDialog.tsx` | Shell 上方的原生疊層與居中確認 |
 | 委派雙端 UI／選擇器 | `components/agent/DelegationPanel.tsx` | main 列表、輸入區上方承接狀態及 worktree View 選擇 |
 | Store facade | `store.ts` + `store-core.ts` | `useSyncExternalStore` facade、跨 project/UI slice publish/subscription 核心 |
 | Terminal lifecycle state | `store-terminal-lifecycle.ts` | per-tab initialization presentation phase 與 dispose cleanup actions |
@@ -338,7 +338,7 @@ title: shelf-terminal — Intent → File Index
 | 主題定義 | `themes.ts` | 內建主題的 Terminal、UI 與狀態色。強調色底上的文字用 `--on-accent`，錯誤、警告與成功文字用 `--agent-error`、`--agent-warning`、`--agent-success`。 |
 | Window API 型別 | `env.d.ts` | `window.shelfApi` TypeScript 宣告 |
 | 清除歷史 | `components/agent/ClearHistoryButton.tsx` | 清除 Agent View 歷史的操作入口 |
-| React entry | `main.tsx` | Shell、Project 與 Stop delegation 在初始化文件根樣式後掛載 |
+| React entry | `main.tsx` | Shell、Project 與獨立 modal renderer 在初始化文件根樣式後掛載 |
 
 ## Shared (src/shared/)
 

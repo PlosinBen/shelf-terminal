@@ -13,6 +13,7 @@ interface ImportMeta {
 
 interface ShelfApi {
   shelfModal: {
+    selectWorker(index: number | null): void;
     open: (request: import('../shared/shelf-modal').ShelfModalRequest) => Promise<boolean>;
     content: () => Promise<import('../shared/shelf-modal').ShelfModalContent>;
     ready: () => void;
@@ -278,12 +279,9 @@ interface ShelfApi {
     handoff(request: import('../shared/agent-delegation').WorktreeHandoff): Promise<void>;
     current(): Promise<import('../shared/agent-delegation').DelegationSnapshot[]>;
     action(payload: import('../shared/agent-delegation').DelegationUiAction): Promise<{ ok: boolean; error?: string; data?: unknown }>;
-    resolve(requestId: string, target: import('../shared/agent-delegation').AgentViewRef | null): Promise<{ ok: boolean; error?: string }>;
     prepareClose(tabIds: string[], discard?: boolean, disconnect?: boolean): Promise<boolean>;
     rename(tabId: string, displayName: string): Promise<void>;
     onUpdate(callback: (value: import('../shared/agent-delegation').DelegationSnapshot[]) => void): () => void;
-    onPicker(callback: (value: import('../shared/agent-delegation').DelegationPicker) => void): () => void;
-    onPickerClose(callback: (value: { requestId: string }) => void): () => void;
   };
   agent: {
     skillCommands: (tabId: string) => Promise<import('../shared/skill-invocation').SkillCommandMenu>;

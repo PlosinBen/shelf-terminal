@@ -2,7 +2,7 @@ import type { AgentInitStatus, AgentLoginPrompt, AgentLoginResult, AgentQueueIte
 import { on, emit } from './bus';
 import { CONFIG_CONTROL as CC } from '../../shared/agent-config-control';
 import { SHELF_MCP, type ShelfMcpStatus } from '../../shared/shelf-mcp';
-import { DELEGATION, type DelegationUiAction, type AgentViewRef } from '../../shared/agent-delegation';
+import { DELEGATION, type DelegationUiAction } from '../../shared/agent-delegation';
 
 // Typed agent event vocabulary. Names prefixed 'agent:' to coexist with
 // the untyped legacy events on the same bus.
@@ -20,7 +20,6 @@ import { DELEGATION, type DelegationUiAction, type AgentViewRef } from '../../sh
 export interface AgentEventMap {
   [CC.EVENT]: { tabId: string; key: import('../../shared/config-ack').ConfigEditKey; value: string };
   [DELEGATION.EVENT.ACTION]: DelegationUiAction & { confirmStop?: true };
-  [DELEGATION.EVENT.SELECT]: { requestId: string; target: AgentViewRef | null };
   [DELEGATION.EVENT.RENAME]: { tabId: string; displayName: string };
   [SHELF_MCP.STATUS_EVENT]: { tabId: string; status: ShelfMcpStatus };
   // -------- Inbound (IPC → bus) --------

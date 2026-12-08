@@ -123,7 +123,7 @@ export function useKeybindings() {
         case 'newProject':     return () => void openShelfModal(SHELF_MODAL.newProject);
         case 'prevProject':    return navigateVisibleProject(-1);
         case 'nextProject':    return navigateVisibleProject(1);
-        case 'removeProject':   return activeProject && activeProjectId ? () => emit('confirm-remove-project', activeProjectId) : null;
+        case 'removeProject':   return activeProject && activeProjectId ? () => emit(Events.CONFIRM_REMOVE_PROJECT, activeProjectId) : null;
         case 'newTab':         return activeProject && activeProjectId ? () => emit(Events.NEW_TAB, activeProjectId) : null;
         case 'toggleSplitRight': return activeProject && activeProjectId ? () => emit(Events.TOGGLE_SPLIT, activeProjectId) : null;
         case 'prevTab':        return activeProject ? () => setActiveTab(activeProjectIndex, Math.max(0, activeProject.activeTabIndex - 1)) : null;

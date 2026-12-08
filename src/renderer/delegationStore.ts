@@ -1,10 +1,10 @@
 import type { AutopilotSnapshot } from '@shared/autopilot';
 import { useSyncExternalStore } from 'react';
-import type { DelegationSnapshot, DelegationPicker } from '@shared/agent-delegation';
+import type { DelegationSnapshot } from '@shared/agent-delegation';
 
 export interface DelegationEndedNotice { delegationId: string }
-interface State extends AutopilotSnapshot { taskErrors: Record<string, string>; endedNotices: Record<string, DelegationEndedNotice>; entries: DelegationSnapshot[]; pickers: DelegationPicker[]; busy: string[]; error: string | null }
-let state: State = { tasks: [], parents: [], taskErrors: {}, endedNotices: {}, entries: [], pickers: [], busy: [], error: null };
+interface State extends AutopilotSnapshot { taskErrors: Record<string, string>; endedNotices: Record<string, DelegationEndedNotice>; entries: DelegationSnapshot[]; busy: string[]; error: string | null }
+let state: State = { tasks: [], parents: [], taskErrors: {}, endedNotices: {}, entries: [], busy: [], error: null };
 const listeners = new Set<() => void>();
 const get = () => state;
 function update(patch: Partial<State>) { state = { ...state, ...patch }; for (const listener of listeners) listener(); }
@@ -13,11 +13,6 @@ export function useDelegations() {
   return useSyncExternalStore(listener => { listeners.add(listener); return () => listeners.delete(listener); }, get);
 }
 export function setDelegations(entries: DelegationSnapshot[]) { update({ entries }); }
-export function enqueueDelegationPicker(request: DelegationPicker) {
-  if (state.pickers.some(p => p.requestId === request.requestId)) return;
-  update({ pickers: [...state.pickers, request] });
-}
-export function removeDelegationPicker(requestId: string) { update({ pickers: state.pickers.filter(p => p.requestId !== requestId) }); }
 export function setDelegationBusy(id: string, busy: boolean) {
   update({ busy: busy ? [...new Set([...state.busy, id])] : state.busy.filter(value => value !== id) });
 }

@@ -26,7 +26,7 @@ it('returns unavailable for Antigravity without opening a provider executor', as
   mocks.getProject.mockReturnValue({
     id: 'parent', parentProjectId: null, cwd: '/fixture/project', connection: { type: 'local' },
   });
-  initAgentManager(() => null);
+  initAgentManager(() => null, () => false);
   const [, lookup] = mocks.handle.mock.calls.find(([channel]) => channel === IPC.WORKTREE_PREFS_QUERY)!;
   const options = await lookup({ sender: new EventEmitter() }, {
     requestId: 'preview', projectId: 'parent', provider: ANTIGRAVITY_PROVIDER, draft: {},

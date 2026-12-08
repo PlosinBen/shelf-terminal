@@ -5,7 +5,8 @@ import { on, emit, Events } from '../events';
 import { debugLog } from '../debugLog';
 import type { BranchMergedInfo, GitBranchInfo, WorktreeCloseKind } from '@shared/types';
 import { prepareDelegationClose } from '../delegation-events';
-import { dismissOnBackdrop, dismissOnEscape, moveMenuFocus, useDialogFocus } from '../utils/renderer-overlay';
+import { ShelfModalSurface } from './ShelfModalSurface';
+import { dismissOnBackdrop, moveMenuFocus } from '../utils/renderer-overlay';
 import { tabFieldScope } from '../utils/workspace-tab';
 
 // User-committed finish/abandon popup for a worktree sub-project (#lifecycle).
@@ -63,8 +64,6 @@ export function WorktreeCloseGate() {
   const sub = state ? projects.find((p) => p.id === state.subProjectId) : undefined;
   const parent = sub ? projects.find((p) => p.id === sub.parentProjectId) : undefined;
   const visible = !!sub && !(state?.kind === 'abandon' && sub.longTermWorktree);
-
-  const dialogRef = useDialogFocus(':scope', visible);
 
   useLayoutEffect(() => {
     const checkbox = discardNotesRef.current;
@@ -354,13 +353,9 @@ export function WorktreeCloseGate() {
   const title = isAbandon ? 'Abandon Worktree' : 'Finish Worktree';
 
   return (
-    <div className="settings-overlay"
-      onMouseDown={busy ? undefined : e => dismissOnBackdrop(e, close)}
-      onKeyDown={e => dismissOnEscape(e, () => { if (!busy) close(); })}
-    >
-      <div className="worktree-dialog worktree-close-dialog" ref={dialogRef} tabIndex={-1} {...tabFieldScope}
-        role="dialog" aria-modal="true" aria-label={title} aria-busy={busy}
-      >
+    <ShelfModalSurface label={title} initialFocus=".worktree-close-dialog" dismiss={() => { if (!busy) close(); }}>
+    <div className="settings-overlay" onMouseDown={busy ? undefined : e => dismissOnBackdrop(e, close)}>
+      <div className="worktree-dialog worktree-close-dialog" tabIndex={-1} aria-busy={busy} {...tabFieldScope}>
         <div className="settings-header">
           <span>{title}</span>
           <button className="settings-close" aria-label={`Close ${title}`} onClick={close} disabled={busy}>×</button>
@@ -473,5 +468,6 @@ export function WorktreeCloseGate() {
         </div>
       </div>
     </div>
+    </ShelfModalSurface>
   );
 }
