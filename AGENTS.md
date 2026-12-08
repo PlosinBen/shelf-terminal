@@ -10,7 +10,7 @@ Begin every user-facing final reply in natural language with `Ben,`. If the requ
 |---|---|
 | 找功能或模組的位置 | [.agent/map.md](.agent/map.md) |
 | 理解架構、資料流或系統邊界 | [.agent/architecture/index.md](.agent/architecture/index.md) |
-| 查介面、訊息格式或路由 | [.agent/contracts/index.md](.agent/contracts/index.md) |
+| 查介面、訊息格式、路由、持久化格式或 UI 樣式規範 | [.agent/contracts/index.md](.agent/contracts/index.md) |
 | 查設計理由、既有約束或已知問題 | [.agent/context/index.md](.agent/context/index.md) |
 | 評估需求是否符合產品定位 | [.agent/PRODUCT.md](.agent/PRODUCT.md) |
 | 選擇驗證方式、查前提或覆蓋範圍 | [.agent/verification.md](.agent/verification.md) |
