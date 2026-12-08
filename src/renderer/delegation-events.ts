@@ -3,7 +3,7 @@ import { onAgent } from './events';
 import { getProjectById, getProjectIndexById, setActiveProjectById, setActiveTab } from './store';
 import {
   getDelegations, setDelegations,
-  setDelegationBusy, setDelegationError, notifyDelegationEnded,
+  setDelegationBusy, setDelegationError, setWorkerError, notifyDelegationEnded,
 } from './delegationStore';
 
 /** Called by App's central coordinator, never from a UI trigger. */
@@ -21,12 +21,15 @@ export function bindDelegationEvents() {
   });
   void api.current().then(value => { if (active && !changed) setDelegations(value); }).catch(report);
   const offAction = onAgent(D.EVENT.ACTION, ({ confirmStop, ...payload }) => {
-    if (getDelegations().busy.includes(payload.id)) return;
-    setDelegationError(null);
+    const { busy, entries, tasks } = getDelegations();
+    if (busy.includes(payload.id)) return;
+    const entry = entries.find(e => e.id === payload.id);
+    const workerAction = !!entry?.autopilot || tasks.some(task => task.workers.some(worker => worker.delegationId === payload.id));
+    if (workerAction) setWorkerError(payload.id);
+    else setDelegationError(null);
     setDelegationBusy(payload.id, true);
     void (async () => {
       try {
-        const entry = getDelegations().entries.find(e => e.id === payload.id);
         if (!entry) throw new Error(D.ERROR.MISSING);
         let discard = false;
         if (payload.action === D.ACTION.STOP && entry.resultState) {
@@ -44,7 +47,12 @@ export function bindDelegationEvents() {
         if (payload.action === D.ACTION.INTERVENE) focusView(result.data as DelegationView);
         const data = result.data as { state?: string; error?: string } | undefined;
         if (payload.action === D.ACTION.EXTRACT && data?.state !== D.DELIVERY.RECEIVED) throw new Error(data?.error ?? 'Result delivery is not confirmed; no automatic resend');
-      } catch (error) { report(error); }
+      } catch (error) {
+        if (workerAction) {
+          console.error('[delegation]', error);
+          setWorkerError(payload.id, String(error));
+        } else report(error);
+      }
       finally { setDelegationBusy(payload.id, false); }
     })();
   });

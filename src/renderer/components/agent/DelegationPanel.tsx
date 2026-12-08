@@ -5,7 +5,7 @@ import { ShelfModalSurface } from '../ShelfModalSurface';
 import { moveMenuFocus } from '../../utils/renderer-overlay';
 
 export function DelegationPanel({ tabId }: { tabId: string }) {
-  const { entries, busy, error, endedNotices } = useDelegations();
+  const { entries, busy, error, endedNotices, workerErrors } = useDelegations();
   const relevant = entries.filter(e => !e.autopilot?.ended && (e.spike.tabId === tabId || (!e.autopilot && e.main.tabId === tabId)));
   const notice = endedNotices[tabId];
   if (!relevant.length && !error && !notice) return null;
@@ -30,6 +30,7 @@ export function DelegationPanel({ tabId }: { tabId: string }) {
           {entry.delivery?.state === D.DELIVERY.FAILED && <span> · Work delivery failed{entry.delivery.error && `: ${entry.delivery.error}`}</span>}
         </div>
         {entry.progress && <div className="delegation-progress">{entry.progress}</div>}
+        {workerErrors[entry.id] && <div className="delegation-error" role="alert">{workerErrors[entry.id]}</div>}
         {!pilot?.ended && <div className="delegation-actions">
           <button className="delegation-button" disabled={pilot?.waiting || busy.includes(entry.id)} onClick={() => act(entry.intervening ? D.ACTION.RESUME : D.ACTION.INTERVENE)}>{entry.intervening ? 'End intervention' : 'Intervene'}</button>
           {!recipient && !pilot && <button className="delegation-button delegation-collect" disabled={busy.includes(entry.id) || entry.resultState !== D.RESULT.READY} onClick={() => act(D.ACTION.EXTRACT)}>Collect result</button>}

@@ -3,21 +3,25 @@ import { tabFieldScope } from '../../utils/workspace-tab';
 import { DELEGATION as D, sameAgentView, type DelegationSnapshot } from '@shared/agent-delegation';
 import { AUTOPILOT as A, type AutopilotParent, type AutopilotPermissions, type ReleaseWorker, type TaskControl } from '@shared/autopilot';
 import { isAgentProvider, providerLabel } from '@shared/agent-providers';
-import { useDelegations, setTaskError } from '../../delegationStore';
+import { useDelegations, setTaskError, setWorkerError } from '../../delegationStore';
 import { emitAgent } from '../../events';
 import { GearIcon, PauseIcon, PlayIcon } from '../icons';
 import { AutopilotGrants } from './AutopilotGrants';
 import { getProjectById } from '../../store';
 import { autopilotTargetIssue, readAutopilotBranches, type AutopilotBranches } from './autopilot-branches';
 
-type WorkerRowData = { id: string; registration?: { label: string; release: ReleaseWorker }; entry?: DelegationSnapshot };
+type WorkerRowData = {
+  id: string;
+  registration?: { label: string; release: ReleaseWorker; awaitingGoal?: string };
+  entry?: DelegationSnapshot;
+};
 
-function WorkerRow({ worker, busy, parentUnavailable, onConfirmStop, onStopError }: {
+function WorkerRow({ worker, busy, parentUnavailable, onConfirmStop, operationError }: {
   worker: WorkerRowData;
   busy: boolean;
   parentUnavailable: boolean;
   onConfirmStop: () => void;
-  onStopError: (error?: string) => void;
+  operationError?: string;
 }) {
   const [expanded, setExpanded] = useState(false);
   const details = useId();
@@ -26,6 +30,7 @@ function WorkerRow({ worker, busy, parentUnavailable, onConfirmStop, onStopError
   const { id, registration, entry } = worker;
   const { spike, autopilot, delivery } = entry ?? {};
   const name = spike?.projectName ?? registration?.label;
+  const awaitingGoal = registration?.awaitingGoal;
   const { reports = [], ended, waiting, initError, noticeError } = autopilot ?? {};
   const reportsOnly = parentUnavailable && !registration;
   const model = spike?.available ? spike.currentModel : undefined;
@@ -33,7 +38,7 @@ function WorkerRow({ worker, busy, parentUnavailable, onConfirmStop, onStopError
   const agent = provider && provider !== spike?.displayName ? spike?.displayName + ' · ' + provider : spike?.displayName;
   const progress = entry?.progress.trim();
   const deliveryIssue = !reportsOnly && (delivery?.state === D.DELIVERY.UNKNOWN || delivery?.state === D.DELIVERY.FAILED);
-  const hasDetails = !!(progress || reports.length || deliveryIssue || initError || noticeError);
+  const hasDetails = awaitingGoal !== undefined || !!(progress || reports.length || deliveryIssue || initError || noticeError);
   if (!hasDetails && expanded) setExpanded(false);
   const act = (action: typeof D.ACTION[keyof typeof D.ACTION], reportId?: string) =>
     emitAgent(D.EVENT.ACTION, { id, action, reportId });
@@ -46,7 +51,7 @@ function WorkerRow({ worker, busy, parentUnavailable, onConfirmStop, onStopError
   async function confirmStop() {
     if (confirmingStop.current || !registration || !name) return;
     confirmingStop.current = true;
-    onStopError();
+    setWorkerError(id);
     try {
       if (await window.shelfApi.dialog.confirmStopDelegation(name)) {
         onConfirmStop();
@@ -55,7 +60,7 @@ function WorkerRow({ worker, busy, parentUnavailable, onConfirmStop, onStopError
         opener.current?.focus({ preventScroll: true });
       }
     } catch (error) {
-      onStopError(String(error));
+      setWorkerError(id, String(error));
       opener.current?.focus({ preventScroll: true });
     } finally {
       confirmingStop.current = false;
@@ -80,7 +85,9 @@ function WorkerRow({ worker, busy, parentUnavailable, onConfirmStop, onStopError
         aria-label={'Stop delegation for ' + name} title={'Stop delegation for ' + name}
         aria-haspopup="dialog" disabled={busy} onClick={() => void confirmStop()}>×</button>}
     </div>
+    {operationError && <div className="autopilot-worker-detail autopilot-worker-error" role="alert">{operationError}</div>}
     {hasDetails && <div className="autopilot-worker-detail" id={details} hidden={!expanded}>
+      {awaitingGoal !== undefined && <div>Awaiting resume · {awaitingGoal}</div>}
       {progress && <div className="delegation-progress">{progress}</div>}
       {!reportsOnly && delivery?.state === D.DELIVERY.UNKNOWN && <div>Work delivery unconfirmed</div>}
       {!reportsOnly && delivery?.state === D.DELIVERY.FAILED && <div role="alert">Work delivery failed{delivery.error && ': ' + delivery.error}</div>}
@@ -107,7 +114,7 @@ export function AutopilotPanel({ owner, projectName, onConfirmStop }: {
   projectName: string;
   onConfirmStop: () => void;
 }) {
-  const { tasks, entries, busy, taskErrors } = useDelegations();
+  const { tasks, entries, busy, taskErrors, workerErrors } = useDelegations();
   const compact = !owner.parentAvailable;
   const name = projectName + ' / ' + (owner.displayName ?? 'Saved Agent View');
   const owned = tasks.filter(t => sameAgentView(t.parent, owner.parent));
@@ -115,7 +122,8 @@ export function AutopilotPanel({ owner, projectName, onConfirmStop }: {
   for (const task of owned) {
     for (const { delegationId, label } of task.workers) {
       rows.set(delegationId, { id: delegationId, registration: {
-        label, release: { kind: A.CONTROL.RELEASE_WORKER, parent: task.parent, taskId: task.id, delegationId },
+        label, awaitingGoal: task.active ? undefined : task.goal,
+        release: { kind: A.CONTROL.RELEASE_WORKER, parent: task.parent, taskId: task.id, delegationId },
       } });
     }
   }
@@ -202,11 +210,17 @@ export function AutopilotPanel({ owner, projectName, onConfirmStop }: {
         <button type="button" className="delegation-button" disabled={saving} onClick={() => { setTaskError(key); close(); }}>Cancel</button>
       </div>
     </form>}</div>}
-    {awaiting.map(t => <div key={t.id} className="autopilot-notice">Awaiting resume · {t.goal}
-      <button disabled={saving} onClick={() => void control({ kind: A.CONTROL.RESUME, taskId: t.id })}>Resume task</button></div>)}
+    {awaiting.length > 0 && <details className="autopilot-task-actions">
+      <summary>Task actions</summary>
+      {awaiting.map(t => <div key={t.id} className="autopilot-task-action" role="group" aria-label={t.goal}>
+        <span>{t.goal}</span>
+        <button type="button" className="delegation-button" disabled={saving}
+          onClick={() => void control({ kind: A.CONTROL.RESUME, taskId: t.id })}>Resume task</button>
+      </div>)}
+    </details>}
     {visible.length > 0 && <div className="autopilot-worker-list" id={workers} hidden={canCollapse && !workersExpanded}>
       {visible.map(worker => <WorkerRow key={worker.id} worker={worker} busy={busy.includes(worker.id)} parentUnavailable={compact}
-        onConfirmStop={onConfirmStop} onStopError={error => setTaskError(key, error)} />)}
+        onConfirmStop={onConfirmStop} operationError={workerErrors[worker.id]} />)}
     </div>}
   </section>;
 }

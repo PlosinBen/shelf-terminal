@@ -415,7 +415,7 @@ test.describe('unified Autopilot takeover', () => {
     await launch();
     await expect(sidebar()).toHaveCount(0);
     await openSidebar();
-    await expect(page.getByRole('button', { name: 'Resume task' })).toHaveCount(1);
+    await expect(panel().getByRole('button', { name: 'Resume task' })).toHaveCount(0);
     expect(await page.evaluate(() => window.shelfApi.delegation.current())).toEqual([]);
     const tasks = (await page.evaluate(() => window.shelfApi.autopilot.current())).tasks;
     expect(tasks).toHaveLength(1);
@@ -440,19 +440,51 @@ test.describe('unified Autopilot takeover', () => {
     expect(await page.evaluate(() => window.shelfApi.delegation.current())).toMatchObject([{ id: delegationId, delivery: null }]);
     expect((await page.evaluate(() => window.shelfApi.autopilot.current())).tasks[0].active).toBe(false);
     expect(page.context().pages().some(p => new URL(p.url()).searchParams.get(SHELF_MODAL_PARAM) === SHELF_MODAL.authorizeWorker)).toBe(false);
-    await expect(page.getByRole('button', { name: 'Resume task' })).toHaveCount(1);
+    await expect(panel().getByRole('button', { name: 'Resume task' })).toHaveCount(0);
     await sidebar().screenshot({ path: info.outputPath('saved-worker-recovered-awaiting-resume.png') });
     await sendAgentPrompt(parent, 'apptool:' + DELEGATION.OP.SEND + ':' + JSON.stringify({ delegationId, content: 'Blocked before resume' }));
     await expect(parent.locator('.agent-msg-reply:visible').filter({ hasText: 'manual resume' })).toBeVisible();
 
-    await page.getByRole('button', { name: 'Resume task' }).click();
+    await panel().getByText('Task actions', { exact: true }).click();
+    await panel().getByRole('button', { name: 'Resume task' }).click();
     await expect(parent.locator('.agent-messages:visible')).toContainText('Task resumed');
+    await expect(panel().getByText('Task actions', { exact: true })).toHaveCount(0);
+    await expect(savedRow.getByText(/Awaiting resume/)).toHaveCount(0);
+    const offlineRow = panel().locator(`[data-delegation-id="${offlineWorker.delegationId}"]`);
+    const probe = await app.evaluateHandle(({ ipcMain }, channel) => {
+      const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...args: unknown[]) => unknown> })._invokeHandlers;
+      const original = handlers.get(channel)!;
+      const state = { failure: '' };
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, (event, payload) => state.failure
+        ? { ok: false, error: state.failure }
+        : original(event, payload));
+      return state;
+    }, DELEGATION.IPC.ACTION);
+    const rejectAction = (failure: string) => probe.evaluate((state, reason) => { state.failure = reason; }, failure);
+    await rejectAction('Intervention rejected by fixture');
+    await savedRow.getByRole('button', { name: 'Intervene', exact: true }).click();
+    await expect(savedRow.getByRole('alert')).toHaveText('Error: Intervention rejected by fixture');
+    await expect(offlineRow.getByRole('alert')).toHaveCount(0);
+    await expect(panel().getByRole('alert')).toHaveCount(1);
+    await rejectAction('');
+    await savedRow.getByRole('button', { name: 'Intervene', exact: true }).click();
+    await expect(savedRow.locator('.autopilot-worker-status')).toHaveText('User intervention');
+    await expect(savedRow.getByRole('alert').filter({ hasText: 'Intervention rejected by fixture' })).toHaveCount(0);
+    await rejectAction('End intervention rejected by fixture');
+    await savedRow.getByRole('button', { name: 'End intervention' }).click();
+    await expect(savedRow.getByRole('alert')).toHaveText('Error: End intervention rejected by fixture');
+    await expect(offlineRow.getByRole('alert')).toHaveCount(0);
+    await rejectAction('');
+    await savedRow.getByRole('button', { name: 'End intervention' }).click();
+    await expect(savedRow.locator('.autopilot-worker-status')).toHaveText(/^● Idle$/);
+    await expect(savedRow.getByRole('alert')).toHaveCount(0);
+    await main();
     // Keep the scenario separators in the worker's prompt, outside the parent's fake script parser.
     const assignment = JSON.stringify({
       delegationId, content: 'Measure worker status|delay:15000|text:Worker finished',
     }).replaceAll('|', '\\u007c');
     await sendAgentPrompt(parent, 'apptool:' + DELEGATION.OP.SEND + ':' + assignment);
-    const offlineRow = panel().locator(`[data-delegation-id="${offlineWorker.delegationId}"]`);
     await expect(offlineRow.locator('.autopilot-worker-agent, .autopilot-intervention')).toHaveCount(0);
     const unknown = offlineRow.locator('.autopilot-worker-status');
     const running = savedRow.locator('.autopilot-worker-status');

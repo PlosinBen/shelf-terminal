@@ -1379,18 +1379,22 @@ test.describe('user-initiated worktree create', () => {
     await expect(page.getByRole('complementary', { name: 'Autopilot' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Autopilot', exact: true }).click();
     const panel = page.locator('.autopilot-panel:visible');
-    await expect(panel).toContainText('Awaiting resume');
-    await expect(panel.getByRole('button', { name: 'Resume task' })).toHaveCount(1);
+    await expect(panel.locator('.autopilot-notice')).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: 'Resume task' })).toHaveCount(0);
     expect(await page.evaluate(() => window.shelfApi.delegation.current())).toEqual([]);
     const row = panel.locator(`[data-delegation-id="${original.workers[0].delegationId}"]`);
     await expect(row).toBeVisible();
     await expect(row.locator('.autopilot-worker-status')).toHaveText('Unknown');
+    await expect(row.getByText('Awaiting resume · ' + original.goal, { exact: true })).toBeHidden();
+    await row.getByRole('button', { name: /Details for/ }).click();
+    await expect(row.getByText('Awaiting resume · ' + original.goal, { exact: true })).toBeVisible();
     await expect(row.getByRole('button', { name: /Stop delegation for/ })).toBeEnabled();
     await panel.screenshot({ path: info.outputPath('saved-worker-before-resume.png'), animations: 'disabled' });
     await expect(panel).not.toContainText('Old empty task');
     expect(JSON.parse(fs.readFileSync(taskFile, 'utf8')).tasks.map((t: { id: string }) => t.id)).toEqual([original.id]);
     await expect(page.locator('.connect-prompt')).toBeVisible();
     await expect(panel.getByRole('button', { name: /Pause reports|Autopilot permissions/ })).toHaveCount(0);
+    await panel.getByText('Task actions', { exact: true }).click();
     await panel.getByRole('button', { name: 'Resume task' }).click();
     await expect((await activeProject()).locator('.agent-messages:visible')).toContainText('Task resumed: feature/resume', { timeout: 20_000 });
     await expect(panel.getByRole('button', { name: 'Pause reports' })).toBeVisible();
@@ -1449,6 +1453,14 @@ test.describe('user-initiated worktree create', () => {
     const stop = (label: string) => panel().getByRole('button', { name: 'Stop delegation for ' + label, exact: true });
     await restart();
     await expect(panel().getByText('Unknown', { exact: true })).toHaveCount(2);
+    const firstRow = panel().locator(`[data-delegation-id="${first.delegationId}"]`);
+    const secondRow = panel().locator(`[data-delegation-id="${second.delegationId}"]`);
+    for (const row of [firstRow, secondRow]) {
+      await row.getByRole('button', { name: /Details for/ }).click();
+      await expect(row.getByText('Awaiting resume · ' + task.goal, { exact: true })).toBeVisible();
+    }
+    await expect(panel().locator('.autopilot-notice')).toHaveCount(0);
+    await expect(panel().getByRole('button', { name: 'Resume task' })).toHaveCount(0);
     await stop(first.label).click();
     const canceled = await stopDelegationDialog(page);
     await canceled.getByRole('button', { name: 'Cancel' }).click();
@@ -1462,6 +1474,18 @@ test.describe('user-initiated worktree create', () => {
     await expect.poll(() => escaped.page().isClosed()).toBe(true);
     await expect(stop(first.label)).toBeFocused();
     await expect.poll(tasks).toMatchObject([{ id: task.id, active: false, workers: [first, second] }]);
+    const blockedSave = path.join(userDataDir, 'autopilot-tasks.json.tmp');
+    fs.mkdirSync(blockedSave);
+    try {
+      await stop(first.label).click();
+      await (await stopDelegationDialog(page)).getByRole('button', { name: 'Stop delegation', exact: true }).click();
+      await expect(firstRow.getByRole('alert')).toContainText(/EISDIR|illegal operation|directory/i);
+      await expect(secondRow.getByRole('alert')).toHaveCount(0);
+      await expect(panel().getByRole('alert')).toHaveCount(1);
+      await expect.poll(tasks).toMatchObject([{ id: task.id, active: false, workers: [first, second] }]);
+    } finally {
+      fs.rmdirSync(blockedSave);
+    }
     await panel().screenshot({ path: info.outputPath('saved-worker-stop-button.png'), animations: 'disabled' });
     await stop(first.label).click();
     const confirmation = await stopDelegationDialog(page);
@@ -1469,6 +1493,7 @@ test.describe('user-initiated worktree create', () => {
     await confirmation.getByRole('button', { name: 'Stop delegation', exact: true }).click();
     await expect.poll(tasks).toMatchObject([{ id: task.id, active: false, workers: [second] }]);
     await expect(stop(first.label)).toHaveCount(0);
+    await panel().getByText('Task actions', { exact: true }).click();
     await expect(panel().getByRole('button', { name: 'Resume task' })).toBeVisible();
     await expect(page.locator('.connect-prompt')).toBeVisible();
     expect(await page.evaluate(() => window.shelfApi.delegation.current())).toEqual([]);
