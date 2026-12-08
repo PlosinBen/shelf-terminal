@@ -30,6 +30,81 @@ test.beforeEach(async ({ shelfApp: { app, page } }) => {
   await page.locator('.sidebar-btn', { hasText: '+' }).click();
 });
 
+test('New Project keeps connection segments joined in a narrow window', async ({ shelfApp: { app, page } }, testInfo) => {
+  const picker = page.getByRole('dialog', { name: 'New Project' });
+  const group = picker.getByRole('group', { name: 'Connection type' });
+  const buttons = group.getByRole('button');
+  const checkSegments = async (labels: string[], selected: string) => {
+    await expect(buttons).toHaveText(labels);
+    await expect(group.getByRole('button', { pressed: true })).toHaveText(selected);
+    await expect(group).toHaveCSS('border-width', '1px');
+    await expect(group).not.toHaveCSS('border-top-left-radius', '0px');
+    const geometry = await group.evaluate(element => {
+      const { left, right, top, bottom } = element.getBoundingClientRect();
+      return {
+        left, right, top, bottom,
+        viewport: window.innerWidth,
+        segments: Array.from(element.querySelectorAll('button'), button => {
+          const rect = button.getBoundingClientRect();
+          return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+        }),
+      };
+    });
+    expect(geometry.left).toBeGreaterThanOrEqual(0);
+    expect(geometry.right).toBeLessThanOrEqual(geometry.viewport);
+    let edge = geometry.left + 1;
+    for (const [index, segment] of geometry.segments.entries()) {
+      expect(segment.left).toBeCloseTo(edge);
+      expect(segment.top).toBeCloseTo(geometry.top + 1);
+      expect(segment.bottom).toBeCloseTo(geometry.bottom - 1);
+      await expect(buttons.nth(index)).toHaveCSS('border-width', index === 0 ? '0px' : '0px 0px 0px 1px');
+      await expect(buttons.nth(index)).toHaveCSS('border-radius', '0px');
+      edge = segment.right;
+    }
+    expect(edge).toBeCloseTo(geometry.right - 1);
+    const active = group.getByRole('button', { pressed: true });
+    const accent = await active.evaluate(element => {
+      const color = getComputedStyle(element).getPropertyValue('--accent');
+      const probe = document.createElement('span');
+      probe.style.color = color;
+      element.append(probe);
+      const resolved = getComputedStyle(probe).color;
+      probe.remove();
+      return resolved;
+    });
+    await expect(active).toHaveCSS('background-color', accent);
+  };
+
+  await page.setViewportSize({ width: 300, height: 640 });
+  await checkSegments(['Local', 'SSH', 'Docker', 'WSL'], 'Local');
+  const local = group.getByRole('button', { name: 'Local' });
+  const ssh = group.getByRole('button', { name: 'SSH' });
+  const wsl = group.getByRole('button', { name: 'WSL' });
+  await local.focus();
+  await page.keyboard.press('End');
+  await expect(wsl).toBeFocused();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowDown');
+  await expect(ssh).toBeFocused();
+  await expect(ssh).toHaveCSS('outline-style', 'solid');
+  await page.keyboard.press('Enter');
+  await expect(picker.getByLabel('Host', { exact: true })).toBeFocused();
+  await checkSegments(['Local', 'SSH', 'Docker', 'WSL'], 'SSH');
+  await page.screenshot({ path: testInfo.outputPath('new-project-four-narrow.png') });
+  await local.click();
+  await expect(picker.getByRole('textbox', { name: 'Search folders or enter a path' })).toBeFocused();
+  await picker.getByRole('button', { name: 'Cancel' }).click();
+
+  await app.evaluate(({ ipcMain }, channel) => {
+    ipcMain.removeHandler(channel);
+    ipcMain.handle(channel, () => ['local', 'ssh', 'docker']);
+  }, IPC.CONNECTOR_AVAILABLE_TYPES);
+  await page.setViewportSize({ width: 800, height: 640 });
+  await page.getByRole('button', { name: 'New project', exact: true }).click();
+  await checkSegments(['Local', 'SSH', 'Docker'], 'Local');
+  await page.screenshot({ path: testInfo.outputPath('new-project-three.png') });
+});
+
 test('Local browsing lists the configured starting folder once', async ({ shelfApp: { app, page } }) => {
   const picker = page.getByRole('dialog');
   await picker.getByRole('button', { name: 'Cancel' }).click();

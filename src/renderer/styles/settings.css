@@ -45,17 +45,6 @@
   height: 70vh;
 }
 
-.folder-picker > .conn-type-buttons {
-  align-self: flex-start;
-  margin: 10px 16px 0;
-  padding: 2px;
-  gap: 2px;
-  flex-wrap: wrap;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
-}
-
 .folder-picker > .conn-step {
   min-height: 0;
   overflow: auto;
@@ -950,19 +939,30 @@
   gap: 16px;
 }
 
-.conn-type-buttons {
+.folder-picker > .conn-type-buttons {
   display: flex;
-  gap: 8px;
+  align-self: flex-start;
+  flex-shrink: 0;
+  max-width: calc(100% - 32px);
+  margin: 10px 16px 0;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  overflow: hidden;
 }
 
 .conn-type-btn {
-  padding: 6px 16px;
-  border-radius: var(--radius-control);
+  padding: 6px clamp(4px, 3vw, 16px);
+  border: 0;
+  border-radius: 0;
   font-size: var(--text-base);
   background: var(--bg-secondary);
-  border: 1px solid var(--border);
   color: var(--text-muted);
   transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+
+.conn-type-btn + .conn-type-btn {
+  border-inline-start: 1px solid var(--border);
 }
 
 .conn-type-btn:hover {
@@ -973,7 +973,14 @@
 .conn-type-btn.active {
   background: var(--accent);
   color: var(--on-accent);
-  border-color: var(--accent);
+}
+
+.folder-picker .conn-type-btn:focus-visible {
+  outline-offset: -4px;
+}
+
+.folder-picker .conn-type-btn.active:focus-visible {
+  outline-color: var(--on-accent);
 }
 
 .conn-form-body {

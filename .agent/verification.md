@@ -31,6 +31,8 @@ Renderer 根樣式由 `e2e/features.spec.ts` 的 General font pickers 檢查 She
 
 `e2e/shelf-modal.spec.ts` 在隔離背景 Electron 核對 New Project 與 Quick Note 的原生 owner、上層順序、全視窗 bounds、半透明 scrim、背景 Project 可見、Web guest 輸入阻擋，以及關閉後 Terminal 草稿與 Web 網址欄游標。背景 fixture 驗證 renderer 的焦點與 Electron 的圖層；OS 前景焦點另需桌面環境。
 
+`e2e/folder-picker-connection.spec.ts` 使用 IPC fixture 提供三個或四個連線選項，在一般與 300px 寬的 viewport 核對 New Project 選擇器的外框、相鄰分隔線、分段位置、主題選取色與鍵盤焦點。截圖保存在 Playwright test output。
+
 同一 spec 的普通 modal 案例核對內嵌 Command Picker 的 Shell 遮罩、Shell Link Preview 透過原 renderer 開啟文件，以及分離 Project 的 Settings、Edit Project、Link Preview 與 Clear History。以視窗 owner、原生 bounds、設定與專案儲存、取消後的焦點及草稿為觀察點。
 
 Remove Project 案例驗證背景 Project 的可見性、遮罩和鍵鼠阻擋，並在確認前加入子專案，核對舊同意失效及重開後可移除。Autopilot worker 授權與 Stop 由 `e2e/agent-delegation.spec.ts`、`e2e/worktree-manual-create.spec.ts` 核對選擇、取消、目標綁定和回焦。Worktree 案例核對內嵌及分離 Project 的原生圖層、背景輸入隔離、取消與回焦。從 Shell 發起 Abandon 時，分離 Project 維持獨立。各 Worktree spec 繼續核對確認、快捷鍵、Git 與筆記操作。
