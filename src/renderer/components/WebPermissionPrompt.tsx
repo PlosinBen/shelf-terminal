@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { SelectionPanel } from './SelectionPanel';
+import { GlobalRequestSurface } from './GlobalRequestSurface';
 import type { WebPermissionMeta } from '@shared/web-session';
-import { getProjectById, projectDisplayLabel, setActiveProjectById } from '../store';
+import { getProjectById, projectDisplayLabel } from '../store';
 
 // App-global popup for web.fetch authorization. Driven by the main-side
 // web-permission channel (WEB_PERMISSION_REQUEST), NOT the agent tool-permission
@@ -10,7 +10,7 @@ import { getProjectById, projectDisplayLabel, setActiveProjectById } from '../st
 
 type PendingReq = WebPermissionMeta & { requestId: string; projectName: string };
 
-export function WebPermissionPrompt() {
+export function useWebPermissionQueue() {
   const [queue, setQueue] = useState<PendingReq[]>([]);
 
   useEffect(() => {
@@ -21,7 +21,6 @@ export function WebPermissionPrompt() {
         window.shelfApi.web.resolvePermission(req.requestId, 'deny');
         return;
       }
-      setActiveProjectById(req.projectId);
       setQueue((q) => [...q, { ...req, projectName: projectDisplayLabel(project) }]);
     });
     // Resolved elsewhere (Telegram while Away, or timed out) → drop it locally.
@@ -31,22 +30,22 @@ export function WebPermissionPrompt() {
     return () => { offReq(); offClose(); };
   }, []);
 
-  const current = queue[0];
-  if (!current) return null;
-
-  const resolve = (decision: 'once' | 'always' | 'deny') => {
-    window.shelfApi.web.resolvePermission(current.requestId, decision);
-    setQueue((q) => q.slice(1));
+  const resolve = (requestId: string, decision: 'once' | 'always' | 'deny') => {
+    void window.shelfApi.web.resolvePermission(requestId, decision);
+    setQueue(q => q.filter(item => item.requestId !== requestId));
   };
+  return { current: queue[0], resolve };
+}
 
+export function WebPermissionPrompt({ current, resolve }: {
+  current: PendingReq;
+  resolve: (requestId: string, decision: 'once' | 'always' | 'deny') => void;
+}) {
   return (
-    <div className="web-perm-overlay">
-      <SelectionPanel
-        modal
-        key={current.requestId}
+      <GlobalRequestSurface projectId={current.projectId} requestId={current.requestId}
         ignoreRepeatedEnter
         cancellable
-        onCancel={() => resolve('deny')}
+        onCancel={() => resolve(current.requestId, 'deny')}
         title={<>Let the agent use <strong>your logged-in browser session</strong>?</>}
         description={
           <div className="web-perm-desc">
@@ -67,8 +66,7 @@ export function WebPermissionPrompt() {
           { value: 'always', label: 'Always allow this origin', kind: 'allow' },
           { value: 'deny',   label: 'Deny',                     kind: 'deny'  },
         ]}
-        onSelect={(value) => resolve(value as 'once' | 'always' | 'deny')}
+        onSelect={(value) => resolve(current.requestId, value as 'once' | 'always' | 'deny')}
       />
-    </div>
   );
 }

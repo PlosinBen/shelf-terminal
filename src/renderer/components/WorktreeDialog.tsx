@@ -13,7 +13,8 @@ import type { AgentProvider, FeatureNoteInfo } from '@shared/types';
 import type { Project } from '@shared/projects';
 import { ANTIGRAVITY_PROVIDER, visibleAgentProviderEntries } from '@shared/agent-providers';
 import { WORKTREE_PREF_KEYS, unavailableWorktreePrefs, type WorktreePrefKey, type WorktreePrefsDraft, type WorktreePrefsOptions } from '@shared/worktree-agent-prefs';
-import { WorktreeModalSurface } from './WorktreeModalSurface';
+import { SHELL_PORTAL } from '@shared/shelf-modal';
+import { ShellModalSurface } from './ShellModalSurface';
 import { dismissOnBackdrop } from '../utils/renderer-overlay';
 import { tabFieldScope } from '../utils/workspace-tab';
 
@@ -453,7 +454,7 @@ export function WorktreeDialog() {
   };
 
   return (
-    <WorktreeModalSurface label="New Worktree" initialFocus=".worktree-input" dismiss={dismiss} originProjectId={originProjectId}>
+    <ShellModalSurface kind={SHELL_PORTAL.worktree} label="New Worktree" initialFocus=".worktree-input" dismiss={dismiss} originProjectId={originProjectId}>
     <div className="settings-overlay" onMouseDown={e => dismissOnBackdrop(e, dismiss)}>
       <div className="worktree-dialog" aria-busy={creating} {...tabFieldScope}>
         <div className="settings-header">
@@ -681,6 +682,6 @@ export function WorktreeDialog() {
         </div>
       </div>
     </div>
-    </WorktreeModalSurface>
+    </ShellModalSurface>
   );
 }

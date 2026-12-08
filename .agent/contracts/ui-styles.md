@@ -100,6 +100,8 @@ Remove Project、Autopilot worker 授權與 Stop delegation 使用 Shell owner �
 
 New Worktree、Finish 與 Abandon 的表單及生命週期繼續由 Shell 的 React 控制器持有。跨原生圖層時，Shell 使用 React portal 將表單掛入同來源的空白文件，main 將該文件的原生 view 放在發起視窗上方。Project Agent 的提案以該 Project 的視窗為 owner，Sidebar 操作以 Shell 為 owner。Shell 沒有內嵌 Project 時，Sidebar 操作使用同文件對話框。開啟期間由共用 host 阻擋背景鍵鼠，表單的工作區快捷鍵交回 Shell。
 
+web.fetch、browser_open 與 External URL intent 使用相同的 Shell portal 呈現。Shell 保留每類請求的佇列和既有決策入口。Project 請求可在分離視窗呈現，Shell 發起的請求留在 Shell。External URL intent 的原始來源用於歸屬與顯示，main 另外提供可信的視窗歸屬供呈現使用。Busy owner 延後呈現，逾時與外部結案仍由原請求處理。
+
 - **圖示**：結構與狀態圖示一律使用 [icons.tsx](../../src/renderer/components/icons.tsx) 的 24×24、`strokeWidth={2}`、`currentColor` 手繪 SVG（內含 `aria-hidden="true"`），禁止以 emoji 或 Unicode 符號取代；icon-only 按鈕須提供 `aria-label` 或 `.sr-only` 名稱，切換型按鈕須提供 `aria-pressed`。
 - **對話框與彈窗**：Modal／Prompt 一律標記 `role="dialog"`、`aria-modal="true"` 與 accessible name，透過 `ShelfModalSurface` 或既有的 `useDialogFocus` 與 `dismissOnEscape` 管理焦點與取消（[renderer-overlay.ts](../../src/renderer/utils/renderer-overlay.ts)）。
 - **語意互動元素**：可點擊項目一律使用 `<button>`（或完整鍵盤語意），禁止裸 `<div onClick>`；可拖曳調寬分隔線共用 `ResizeSeparator`（支援方向鍵調整）。

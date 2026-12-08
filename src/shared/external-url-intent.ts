@@ -44,6 +44,7 @@ export interface ValidatedExternalUrlIntent extends ExternalUrlIntentInput {
 
 export interface ExternalUrlIntentRequest extends ValidatedExternalUrlIntent {
   requestId: string;
+  presentationProjectId?: string | null;
 }
 
 export type ExternalUrlIntentFailureCode =

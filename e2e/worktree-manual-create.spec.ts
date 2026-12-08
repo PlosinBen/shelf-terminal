@@ -5,7 +5,7 @@ import { execFileSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
-import { shelfModalPanel, modalDismissed, stubLocalFonts, connectToProject, openAgentFromProject, openAgentTab, projectPage, selectedProjectPage, sendAgentPrompt, stopDelegationDialog, shelfModalPage, worktreePanel } from './helpers';
+import { shelfModalPanel, modalDismissed, stubLocalFonts, connectToProject, openAgentFromProject, openAgentTab, projectPage, selectedProjectPage, sendAgentPrompt, stopDelegationDialog, shelfModalPage, worktreePanel, globalRequestPanel } from './helpers';
 import { FAKE_TEST_ENV, FAKE_WORKTREE_MODEL } from '../agent-server/providers/fake/test-env';
 import { DELEGATION } from '../src/shared/agent-delegation';
 import { AUTOPILOT, developmentGrants } from '../src/shared/autopilot';
@@ -124,10 +124,10 @@ function seedProject(
 const NEW_WORKTREE_DIALOG = '.worktree-dialog:has(.worktree-dialog-body)';
 
 async function dismissFixtureLoginPrompt(shell: Page) {
-  const prompt = shell.locator('.external-url-intent-overlay');
+  const prompt = await globalRequestPanel(shell, '.external-url-intent-overlay');
   await expect(prompt).toBeVisible();
   await prompt.locator('.agent-perm-option', { hasText: 'Cancel' }).click();
-  await expect(prompt).toBeHidden();
+  await modalDismissed(prompt);
 }
 
 async function openNewWorktreeDialog(page: Page): Promise<ReturnType<Page['locator']>> {
@@ -1179,7 +1179,7 @@ test.describe('user-initiated worktree create', () => {
           return original(...args);
         });
         return state;
-      }, IPC.WORKTREE_MODAL_RESERVE);
+      }, IPC.SHELL_MODAL_RESERVE);
       const openings = (count: number) => expect.poll(() => openCount.evaluate(state => state.count)).toBe(count);
       const tasks = () => page.evaluate(async () => (await window.shelfApi.autopilot.current()).tasks);
       const assignments = () => page.evaluate(async () => (await window.shelfApi.delegation.current()).filter(entry => entry.delivery).length);

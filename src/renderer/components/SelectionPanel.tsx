@@ -133,7 +133,7 @@ export function SelectionPanel({
       if (decision.kind === 'select' && ignoreRepeatedEnter && e.repeat) return;
       if (decision.kind === 'move') {
         setSelected(decision.index);
-        if (e.target instanceof Element && e.target.closest('button.agent-perm-option')) {
+        if ((e.target as Element | null)?.closest?.('button.agent-perm-option')) {
           panelRef.current?.querySelectorAll<HTMLButtonElement>('button.agent-perm-option')[decision.index]?.focus();
         }
       }
@@ -144,8 +144,9 @@ export function SelectionPanel({
       }
     };
     // Capture phase so we beat xterm / global combo handlers that consume keys.
-    window.addEventListener('keydown', handler, true);
-    return () => window.removeEventListener('keydown', handler, true);
+    const ownerWindow = panelRef.current?.ownerDocument.defaultView ?? window;
+    ownerWindow.addEventListener('keydown', handler, true);
+    return () => ownerWindow.removeEventListener('keydown', handler, true);
   }, [options, selected, cancellable, ignoreRepeatedEnter, onSelect, onCancel, scopeToPanel, settingsPane, settingsComposer, composing, modal, panelRef]);
 
   const defaultHint = (

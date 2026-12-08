@@ -1,4 +1,4 @@
-import { expect, test, connectToProject, modalDismissed, openAgentTab, projectPage, selectTheme, sendAgentPrompt, shelfModalPanel, stubLocalFonts } from './helpers';
+import { expect, test, connectToProject, modalDismissed, openAgentTab, projectPage, selectTheme, sendAgentPrompt, shelfModalPanel, stubLocalFonts, globalRequestPanel, findGlobalRequestPanel } from './helpers';
 import { LINK_OPEN, LOCAL_DOCUMENT_SCHEME } from '../src/shared/link-open-intent';
 import { IPC } from '../src/shared/ipc-channels';
 import { WEB_SESSION_PARTITION } from '../src/shared/web-session';
@@ -578,7 +578,7 @@ test('PM replies without an active project show a copyable missing-destination e
   await preview.getByRole('button', { name: 'Copy link', exact: true }).click();
   await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe('https://example.invalid/pm?original=%2f');
   expect(await page.evaluate(() => window.shelfApi.project.getAll())).toEqual([]);
-  await expect(page.locator('.external-url-intent-overlay')).toHaveCount(0);
+  await expect.poll(async () => !!await findGlobalRequestPanel(page, '.external-url-intent-overlay')).toBe(false);
 });
 
 test('PM replies keep PM source and the click-time destination across project switches', async ({ shelfApp: { app, page, userDataDir } }) => {
@@ -637,7 +637,7 @@ test('Skills Preview without an active project shows a copyable missing-destinat
   await preview.getByRole('button', { name: 'Copy link', exact: true }).click();
   await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe('https://example.invalid/skill?original=%2f');
   expect(await page.evaluate(() => window.shelfApi.project.getAll())).toEqual([]);
-  await expect(page.locator('.external-url-intent-overlay')).toHaveCount(0);
+  await expect.poll(async () => !!await findGlobalRequestPanel(page, '.external-url-intent-overlay')).toBe(false);
 });
 
 test('Skills Preview keeps Skills source and fixes destination at click time across a project switch', async ({ shelfApp: { app, page, userDataDir } }) => {
@@ -748,7 +748,7 @@ test('mailto is copy-only and explicit external mailto retains the decision gate
   await expect(preview.getByRole('alert')).toHaveCount(0);
   await close.click();
   await page.locator('#external-mail').click();
-  const external = page.locator('.external-url-intent-overlay');
+  const external = await globalRequestPanel(page, '.external-url-intent-overlay');
   await expect(external).toBeVisible();
   await expect(external.locator('.external-url-intent-url')).toHaveText(url);
   await external.locator('.agent-perm-option', { hasText: 'Cancel' }).click();
@@ -838,13 +838,13 @@ test('project links preview inert text and open web tabs without external fallba
   await page.locator('#project-web').click();
   const runtime = await projectPage(page, project.id);
   await expect(runtime.locator('.web-tab:visible .web-tab-address')).toHaveValue('https://example.invalid/');
-  await expect(page.locator('.external-url-intent-overlay')).toHaveCount(0);
+  await expect.poll(async () => !!await findGlobalRequestPanel(page, '.external-url-intent-overlay')).toBe(false);
   for (const id of ['bad', 'missing']) {
     await page.locator(`#project-${id}`).click();
     const errorPreview = await shelfModalPanel(page, 'linkPreview', '.link-preview-panel');
     await expect(errorPreview).toBeVisible();
     await expect(errorPreview.locator('.link-preview-content')).toHaveCount(0);
-    await expect(page.locator('.external-url-intent-overlay')).toHaveCount(0);
+    await expect.poll(async () => !!await findGlobalRequestPanel(page, '.external-url-intent-overlay')).toBe(false);
     await errorPreview.getByRole('button', { name: 'Close' }).click();
     await modalDismissed(errorPreview);
   }
@@ -872,22 +872,24 @@ test('project links preview inert text and open web tabs without external fallba
   await page.locator('.right-tab-btn', { hasText: 'Notes' }).click();
   const before = await runtime.locator('.tab-bar .tab').count();
   await sendAgentPrompt(runtime, 'browser_open:https://example.invalid/approval');
-  const browserPrompt = page.locator('.web-perm-overlay');
+  const browserPrompt = await globalRequestPanel(page);
   await expect(browserPrompt.locator('.browser-open-url')).toHaveText('https://example.invalid/approval');
   await expect(runtime.locator('.tab-bar .tab')).toHaveCount(before);
   await browserPrompt.locator('.agent-perm-option', { hasText: 'Deny' }).click();
-  await expect(browserPrompt).toHaveCount(0);
+  await modalDismissed(browserPrompt);
   await expect(runtime.locator('.tab-bar .tab')).toHaveCount(before);
   await expect(runtime.locator('.agent-status-label:visible')).toHaveText('idle');
   await sendAgentPrompt(runtime, 'auth_required');
   const auth = runtime.locator('.agent-auth-pane:visible');
   await auth.locator('.agent-reset-btn', { hasText: 'Log in' }).click();
-  const external = page.locator('.external-url-intent-overlay');
+  const external = await globalRequestPanel(page, '.external-url-intent-overlay');
   await expect(external).toBeVisible();
   await external.locator('.agent-perm-option', { hasText: 'Cancel' }).click();
+  await modalDismissed(external);
   await auth.locator('a.agent-auth-link').click();
-  await expect(external).toBeVisible();
-  await expect(external.locator('.external-url-intent-url')).toHaveText('https://github.com/login/device?user_code=FAKE-CODE');
-  await external.locator('.agent-perm-option', { hasText: 'Cancel' }).click();
+  const manual = await globalRequestPanel(page, '.external-url-intent-overlay');
+  await expect(manual.locator('.external-url-intent-url')).toHaveText('https://github.com/login/device?user_code=FAKE-CODE');
+  await manual.locator('.agent-perm-option', { hasText: 'Cancel' }).click();
+  await modalDismissed(manual);
   await expect(runtime.locator('.tab-bar .tab')).toHaveCount(before);
 });

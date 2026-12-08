@@ -1,5 +1,5 @@
 import { FAKE_SESSION_WRITES_LOST } from '../agent-server/providers/fake/test-env';
-import { test, expect, connectToProject, projectContents, openAgentTab, readActiveTerminalText, selectTheme, sendAgentPrompt, shelfModalPage } from './helpers';
+import { test, expect, connectToProject, projectContents, openAgentTab, readActiveTerminalText, selectTheme, sendAgentPrompt, shelfModalPage, globalRequestPanel, modalDismissed } from './helpers';
 import type { Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -2825,15 +2825,15 @@ test.describe('agent flows via fake provider', () => {
     await loginBtn.click();
 
     const loginUrl = 'https://github.com/login/device?user_code=FAKE-CODE';
-    const urlPopup = shell.locator('.external-url-intent-overlay');
+    let urlPopup = await globalRequestPanel(shell, '.external-url-intent-overlay');
     await expect(urlPopup).toBeVisible({ timeout: 5_000 });
     await expect(urlPopup.locator('.external-url-intent-url')).toHaveText(loginUrl);
     await expect(urlPopup.locator('.external-url-intent-source')).toContainText(' / Claude');
 
     // The automatic provider prompt defaults to Copy URL; it does not launch a
     // browser before the user chooses.
-    await shell.keyboard.press('Enter');
-    await expect(urlPopup).not.toBeVisible();
+    await urlPopup.page().keyboard.press('Enter').catch(error => { if (!urlPopup.page().isClosed()) throw error; });
+    await modalDismissed(urlPopup);
     expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(loginUrl);
     expect(await app.evaluate(() => (
       (globalThis as typeof globalThis & { __copilotOpenedUrls?: string[] }).__copilotOpenedUrls
@@ -2848,14 +2848,16 @@ test.describe('agent flows via fake provider', () => {
     // Reopening the visible fallback link uses the same gate. Cancel performs no
     // action; a later explicit Open hands the exact URL to the default-app seam.
     await authLink.click();
+    urlPopup = await globalRequestPanel(shell, '.external-url-intent-overlay');
     await expect(urlPopup).toBeVisible();
     await urlPopup.locator('.agent-perm-option', { hasText: 'Cancel' }).click();
-    await expect(urlPopup).not.toBeVisible();
+    await modalDismissed(urlPopup);
 
     await authLink.click();
+    urlPopup = await globalRequestPanel(shell, '.external-url-intent-overlay');
     await expect(urlPopup).toBeVisible();
     await urlPopup.locator('.agent-perm-option', { hasText: 'Open with default app' }).click();
-    await expect(urlPopup).not.toBeVisible();
+    await modalDismissed(urlPopup);
     expect(await app.evaluate(() => (
       (globalThis as typeof globalThis & { __copilotOpenedUrls?: string[] }).__copilotOpenedUrls
     ))).toEqual([loginUrl]);
@@ -2896,9 +2898,10 @@ test.describe('agent flows via fake provider', () => {
         await expect(pane.getByRole('button', { name: 'Retry', exact: true })).toBeEnabled();
       }
       await login.click();
-      const gate = shell.locator('.external-url-intent-overlay');
+      const gate = await globalRequestPanel(shell, '.external-url-intent-overlay');
       await expect(gate).toBeVisible();
-      await shell.keyboard.press('Escape');
+      await gate.page().keyboard.press('Escape').catch(error => { if (!gate.page().isClosed()) throw error; });
+      await modalDismissed(gate);
       await expect(pane.locator('.agent-auth-code')).toHaveText('FAKE-CODE');
 
       if (action.name === 'cancel') {
@@ -2927,19 +2930,20 @@ test.describe('agent flows via fake provider', () => {
     const pane = page.locator('.agent-auth-pane:visible');
     await expect(pane).toContainText('Fake Harness API key missing');
     const link = pane.getByRole('link', { name: setupUrl });
-    const gate = shell.locator('.external-url-intent-overlay');
     const openedUrls = () => app.evaluate(() => (globalThis as typeof globalThis & { openedUrls: string[] }).openedUrls);
     await expect(link).toBeVisible();
     await link.click();
+    let gate = await globalRequestPanel(shell, '.external-url-intent-overlay');
     await expect(gate.locator('.external-url-intent-url')).toHaveText(setupUrl);
     await expect(gate.locator('.external-url-intent-source')).toContainText(' / Claude');
     expect(await openedUrls()).toEqual([]);
     await gate.locator('.agent-perm-option', { hasText: 'Cancel' }).click();
-    await expect(gate).toBeHidden();
+    await modalDismissed(gate);
     expect(await openedUrls()).toEqual([]);
     await link.click();
+    gate = await globalRequestPanel(shell, '.external-url-intent-overlay');
     await gate.locator('.agent-perm-option', { hasText: 'Open with default app' }).click();
-    await expect(gate).toBeHidden();
+    await modalDismissed(gate);
     expect(await openedUrls()).toEqual([setupUrl]);
   });
 
@@ -2957,10 +2961,10 @@ test.describe('agent flows via fake provider', () => {
 
       // The fixture completes device login independently of the external URL
       // decision. Dismiss that overlay before sending another composer input.
-      const urlPrompt = shell.locator('.external-url-intent-overlay');
+      const urlPrompt = await globalRequestPanel(shell, '.external-url-intent-overlay');
       await expect(urlPrompt).toBeVisible();
-      await shell.keyboard.press('Escape');
-      await expect(urlPrompt).toBeHidden();
+      await urlPrompt.page().keyboard.press('Escape').catch(error => { if (!urlPrompt.page().isClosed()) throw error; });
+      await modalDismissed(urlPrompt);
 
       await expect(page.locator('.agent-auth-pane:visible')).toHaveCount(0, { timeout: 5_000 });
       await expect(page.locator('.agent-conn-overlay')).toHaveCount(0, { timeout: 5_000 });

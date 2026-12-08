@@ -35,6 +35,8 @@ Renderer 根樣式由 `e2e/features.spec.ts` 的 General font pickers 檢查 She
 
 Remove Project 案例驗證背景 Project 的可見性、遮罩和鍵鼠阻擋，並在確認前加入子專案，核對舊同意失效及重開後可移除。Autopilot worker 授權與 Stop 由 `e2e/agent-delegation.spec.ts`、`e2e/worktree-manual-create.spec.ts` 核對選擇、取消、目標綁定和回焦。Worktree 案例核對內嵌及分離 Project 的原生圖層、背景輸入隔離、取消與回焦。從 Shell 發起 Abandon 時，分離 Project 維持獨立。各 Worktree spec 繼續核對確認、快捷鍵、Git 與筆記操作。
 
+全域請求案例使用隔離 fixture 觀察 web.fetch、browser_open 和 External URL intent 的 owner、原生圖層、鍵鼠阻擋及 composer 草稿與游標。保護性導覽從 Project 發起時在該 Project 視窗呈現，Shell 的筆記連結保持 Shell 為 owner。原授權、FIFO、逾時、按鍵重複及預設 app 錯誤的證據來自各請求的 unit 與 E2E。
+
 ## Agent 鍵盤操作
 
 Worktree reconciliation 的 Agent file mentions 案例以實際 child checkout 驗證相對路徑、同名檔案、目錄篩選、方向鍵、Tab、Enter、Esc、晚到的搜尋回應與合成 IME。Fake provider 從收到的 prompt 取得路徑並以 session cwd 開檔。SSH agent deploy spec 的 dispatcher／direct 路徑以同一 fake provider 從容器內的 session cwd 開檔。真人 provider 和真實 IME 候選視窗需獨立驗證。

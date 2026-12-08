@@ -1,7 +1,7 @@
 import { FAKE_RETIRED_MODEL } from '../agent-server/providers/fake/test-env';
 import { PROJECT_MUTATION } from '../src/shared/project-mutations';
 import { IPC } from '../src/shared/ipc-channels';
-import { test, expect, connectToProject, openAgentTab, sendAgentPrompt } from './helpers';
+import { test, expect, connectToProject, openAgentTab, sendAgentPrompt, globalRequestPanel, modalDismissed } from './helpers';
 import type { Page } from '@playwright/test';
 
 /**
@@ -51,8 +51,9 @@ test.describe('agent init-readiness gate', () => {
       const auth = view.locator('.agent-auth-pane');
       const login = auth.getByRole('button', { name: 'Log in', exact: true });
       await login.click();
-      await expect(shell.locator('.external-url-intent-overlay')).toBeVisible();
-      await shell.keyboard.press('Escape');
+      const gate = await globalRequestPanel(shell, '.external-url-intent-overlay');
+      await gate.page().keyboard.press('Escape').catch(error => { if (!gate.page().isClosed()) throw error; });
+      await modalDismissed(gate);
       await expect(auth.locator('.agent-auth-code')).toHaveText('FAKE-CODE');
 
       await app.evaluate(() => {
@@ -349,10 +350,10 @@ test.describe('agent init-readiness gate', () => {
       const pane = page.locator('.agent-auth-pane:visible');
       await expect(pane).toBeVisible({ timeout: 5_000 });
       await pane.locator('.agent-reset-btn', { hasText: 'Log in' }).click();
-      const linkPrompt = shell.locator('.external-url-intent-overlay');
+      const linkPrompt = await globalRequestPanel(shell, '.external-url-intent-overlay');
       await expect(linkPrompt).toBeVisible();
-      await shell.keyboard.press('Escape');
-      await expect(linkPrompt).toBeHidden();
+      await linkPrompt.page().keyboard.press('Escape').catch(error => { if (!linkPrompt.page().isClosed()) throw error; });
+      await modalDismissed(linkPrompt);
 
       const overlay = page.locator('.agent-conn-overlay');
       await expect(overlay).toBeVisible({ timeout: 5_000 });

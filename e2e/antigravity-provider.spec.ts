@@ -1,4 +1,4 @@
-import { connectToProject, selectedProjectPage, test, expect, sendAgentPrompt, worktreePanel, modalDismissed } from './helpers';
+import { connectToProject, selectedProjectPage, test, expect, sendAgentPrompt, worktreePanel, modalDismissed, findGlobalRequestPanel } from './helpers';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
@@ -40,7 +40,7 @@ isolatedHomeTest('Antigravity copies the manual sign-in URL and verifies the ori
   await copy.click();
   await expect(auth.getByRole('status')).toHaveText('URL copied');
   expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(MANUAL.URL);
-  await expect(page.locator('.external-url-intent-overlay')).toHaveCount(0);
+  await expect.poll(async () => !!await findGlobalRequestPanel(page, '.external-url-intent-overlay')).toBe(false);
   await expect(auth.locator('a')).toHaveCount(0);
   await expect(runtime.locator('.agent-textarea:visible')).toHaveCount(0);
   await expect(code).toHaveAttribute('type', 'password');

@@ -1,4 +1,4 @@
-import { connectToProject, expect, readActiveTerminalText, test } from './helpers';
+import { connectToProject, expect, readActiveTerminalText, test, globalRequestPanel, modalDismissed } from './helpers';
 import type { ElectronApplication } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -58,42 +58,42 @@ for (const firstDecision of ['open', 'copy', 'cancel'] as const) {
     await requestIntent(app, { url: firstUrl, reason: 'First in queue', source: { kind: 'app-window' } });
     await requestIntent(app, { url: nextUrl, reason: 'Next in queue', source: { kind: 'app-window' } });
 
-    const popup = page.locator('.external-url-intent-overlay');
+    const popup = await globalRequestPanel(page, '.external-url-intent-overlay');
     const url = popup.locator('.external-url-intent-url');
     const copy = popup.locator('.agent-perm-option', { hasText: 'Copy URL' });
     await expect(url).toHaveText(firstUrl);
     const dialog = popup.getByRole('dialog', { name: 'External link requested' });
     await expect(dialog).toBeFocused();
     const clickPoint = (await copy.boundingBox())!;
-    if (firstDecision === 'open') await page.keyboard.press('ArrowDown');
+    if (firstDecision === 'open') await popup.page().keyboard.press('ArrowDown');
     if (firstDecision === 'cancel') {
       await popup.locator('.agent-perm-option', { hasText: 'Cancel' }).click();
     }
 
-    await page.keyboard.down('Enter');
-    await page.keyboard.down('Space');
+    await popup.page().keyboard.down('Enter');
+    await popup.page().keyboard.down('Space');
     try {
       await expect(popup).toHaveClass(/is-resolving/);
       await expect.poll(async () => (await submissions()).map(entry => entry.decision)).toEqual([firstDecision]);
-      await page.keyboard.down('Enter');
-      await page.keyboard.down('Space');
-      await page.mouse.click(clickPoint.x + clickPoint.width / 2, clickPoint.y + clickPoint.height / 2);
+      await popup.page().keyboard.down('Enter');
+      await popup.page().keyboard.down('Space');
+      await popup.page().mouse.click(clickPoint.x + clickPoint.width / 2, clickPoint.y + clickPoint.height / 2);
       await expect(url).toHaveText(firstUrl);
       expect(await submissions()).toHaveLength(1);
       await app.evaluate(() => (globalThis as ResolveProbeGlobal).externalUrlResolveProbe.release!());
       await expect(url).toHaveText(nextUrl);
       await expect(copy).toHaveClass(/selected/);
       await expect(dialog).toBeFocused();
-      await page.keyboard.down('Space');
-      await page.keyboard.down('Enter');
+      await popup.page().keyboard.down('Space');
+      await popup.page().keyboard.down('Enter');
     } finally {
-      await page.keyboard.up('Space');
-      await page.keyboard.up('Enter');
+      await popup.page().keyboard.up('Space');
+      await popup.page().keyboard.up('Enter');
     }
     await expect(url).toHaveText(nextUrl);
     expect(await submissions()).toHaveLength(1);
-    await page.keyboard.press('Enter');
-    await expect(popup).toBeHidden();
+    await popup.page().keyboard.press('Enter');
+    await modalDismissed(popup);
     const resolutions = await submissions();
     expect(resolutions.map(entry => entry.decision)).toEqual([firstDecision, 'copy']);
     expect(resolutions[0].requestId).not.toBe(resolutions[1].requestId);
@@ -112,24 +112,24 @@ test('a fresh confirmation retries an external URL after an open error', async (
   const queuedUrl = 'https://queued.example.invalid/';
   await requestIntent(app, { url: firstUrl, reason: 'Retry this request', source: { kind: 'app-window' } });
   await requestIntent(app, { url: queuedUrl, reason: 'Wait for the retry', source: { kind: 'app-window' } });
-  const popup = page.locator('.external-url-intent-overlay');
+  const popup = await globalRequestPanel(page, '.external-url-intent-overlay');
   const url = popup.locator('.external-url-intent-url');
   await expect(url).toHaveText(firstUrl);
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.down('Enter');
+  await popup.page().keyboard.press('ArrowDown');
+  await popup.page().keyboard.down('Enter');
   try {
     await expect(popup.locator('.external-url-intent-error')).toContainText('Test default app unavailable');
     await expect(popup).not.toHaveClass(/is-resolving/);
     await expect(popup.locator('.agent-perm-option.selected')).toContainText('Open with default app');
-    await page.keyboard.down('Enter');
+    await popup.page().keyboard.down('Enter');
   } finally {
-    await page.keyboard.up('Enter');
+    await popup.page().keyboard.up('Enter');
   }
   await expect(url).toHaveText(firstUrl);
-  await page.keyboard.press('Enter');
+  await popup.page().keyboard.press('Enter');
   await expect(url).toHaveText(queuedUrl);
-  await page.keyboard.press('Escape');
-  await expect(popup).toBeHidden();
+  await popup.page().keyboard.press('Escape');
+  await modalDismissed(popup);
 });
 
 test('external URL popup defaults to copy and supports cancel/open decisions', async ({ shelfApp: { app, page, userDataDir } }) => {
@@ -145,7 +145,7 @@ test('external URL popup defaults to copy and supports cancel/open decisions', a
   const copyUrl = 'https://login.example.com/oauth/authorize?state=exact-private-state';
   await requestIntent(app, { url: copyUrl, reason: 'Sign in to Example', source: { kind: 'app-window' } });
 
-  const popup = page.locator('.external-url-intent-overlay');
+  let popup = await globalRequestPanel(page, '.external-url-intent-overlay');
   await expect(popup).toBeVisible();
   await expect(popup.locator('.external-url-intent-source')).toHaveText('Requested by: Shelf app window');
   await expect(popup.locator('.external-url-intent-destination')).toHaveText('https://login.example.com');
@@ -157,7 +157,7 @@ test('external URL popup defaults to copy and supports cancel/open decisions', a
   await expect(popup.locator('.agent-perm-option').nth(2)).toContainText('Cancel');
 
   await page.keyboard.press('Enter');
-  await expect(popup).not.toBeVisible();
+  await modalDismissed(popup);
   expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(copyUrl);
 
   await requestIntent(app, {
@@ -165,16 +165,17 @@ test('external URL popup defaults to copy and supports cancel/open decisions', a
     reason: 'Contact support',
     source: { kind: 'app-window' },
   });
-  await expect(popup).toBeVisible();
+  popup = await globalRequestPanel(page, '.external-url-intent-overlay');
   await expect(popup.locator('.external-url-intent-destination')).toHaveText('support@example.com');
   await page.keyboard.press('Escape');
-  await expect(popup).not.toBeVisible();
+  await modalDismissed(popup);
 
   const openUrl = 'https://docs.example.com/start?token=exact-private-token';
   await requestIntent(app, { url: openUrl, reason: 'Open documentation', source: { kind: 'app-window' } });
+  popup = await globalRequestPanel(page, '.external-url-intent-overlay');
   await expect(popup).toBeVisible();
   await popup.locator('.agent-perm-option', { hasText: 'Open with default app' }).click();
-  await expect(popup).not.toBeVisible();
+  await modalDismissed(popup);
 
   await expect.poll(() => app.evaluate(() => (
     (globalThis as typeof globalThis & { __shelfTestExternalUrlResults?: string[] })
@@ -204,22 +205,23 @@ test('external URL popup defaults to copy and supports cancel/open decisions', a
     document.body.appendChild(anchor);
   }, { url: rendererLink, attr: LINK_OPEN.destinationAttribute });
   await page.locator('#external-url-e2e-link').click();
+  popup = await globalRequestPanel(page, '.external-url-intent-overlay');
 
   await expect(popup).toBeVisible();
   await expect(popup.locator('.external-url-intent-source')).toContainText('Requested by: Shelf app window');
   await expect(popup.locator('.external-url-intent-url')).toHaveText(rendererLink);
   await popup.locator('.agent-perm-option', { hasText: 'Cancel' }).click();
-  await expect(popup).not.toBeVisible();
+  await modalDismissed(popup);
 
   const terminalUrl = 'https://terminal.example.com/oauth?state=exact-terminal-state';
   await project.locator('.terminal-container:visible .xterm-screen').click({ force: true });
   await project.keyboard.type(`"$BROWSER" '${terminalUrl}'\n`);
 
-  await expect(popup).toBeVisible();
+  popup = await globalRequestPanel(page, '.external-url-intent-overlay');
   await expect(popup.locator('.external-url-intent-source')).toContainText('Requested by: URL Terminal /');
   await expect(popup.locator('.external-url-intent-url')).toHaveText(terminalUrl);
-  await page.keyboard.press('Enter');
-  await expect(popup).not.toBeVisible();
+  await popup.page().keyboard.press('Enter').catch(error => { if (!popup.page().isClosed()) throw error; });
+  await modalDismissed(popup);
   expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe(terminalUrl);
   await expect.poll(async () => readActiveTerminalText(project)).not.toContain('6973;external-url;1;');
 });

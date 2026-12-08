@@ -5,7 +5,8 @@ import { on, emit, Events } from '../events';
 import { debugLog } from '../debugLog';
 import type { BranchMergedInfo, GitBranchInfo, WorktreeCloseKind } from '@shared/types';
 import { prepareDelegationClose } from '../delegation-events';
-import { WorktreeModalSurface } from './WorktreeModalSurface';
+import { SHELL_PORTAL } from '@shared/shelf-modal';
+import { ShellModalSurface } from './ShellModalSurface';
 import { dismissOnBackdrop, moveMenuFocus } from '../utils/renderer-overlay';
 import { tabFieldScope } from '../utils/workspace-tab';
 
@@ -354,7 +355,7 @@ export function WorktreeCloseGate() {
   const title = isAbandon ? 'Abandon Worktree' : 'Finish Worktree';
 
   return (
-    <WorktreeModalSurface label={title} initialFocus=".worktree-close-dialog" dismiss={() => { if (!busy) close(); }} originProjectId={state.originProjectId}>
+    <ShellModalSurface kind={SHELL_PORTAL.worktree} label={title} initialFocus=".worktree-close-dialog" dismiss={() => { if (!busy) close(); }} originProjectId={state.originProjectId}>
     <div className="settings-overlay" onMouseDown={busy ? undefined : e => dismissOnBackdrop(e, close)}>
       <div className="worktree-dialog worktree-close-dialog" tabIndex={-1} aria-busy={busy} {...tabFieldScope}>
         <div className="settings-header">
@@ -469,6 +470,6 @@ export function WorktreeCloseGate() {
         </div>
       </div>
     </div>
-    </WorktreeModalSurface>
+    </ShellModalSurface>
   );
 }

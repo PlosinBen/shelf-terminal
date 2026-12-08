@@ -1,4 +1,4 @@
-import { shelfModalPanel, modalDismissed, connectToProject, test, expect, projectContents, stubLocalFonts, sendAgentPrompt } from './helpers';
+import { shelfModalPanel, modalDismissed, connectToProject, test, expect, projectContents, stubLocalFonts, sendAgentPrompt, globalRequestPanel } from './helpers';
 import { CODEX_PROVIDER } from '../src/shared/agent-providers';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '../src/shared/agent-input';
 import { LINK_OPEN } from '../src/shared/link-open-intent';
@@ -343,10 +343,10 @@ test.describe('Canonical Codex provider renderer flow', () => {
     await expect(pane).toBeVisible({ timeout: 5_000 });
     await pane.locator('.agent-reset-btn', { hasText: 'Log in' }).click();
     await expect(pane.locator('.agent-auth-code')).toHaveText('FAKE-CODE', { timeout: 5_000 });
-    const urlPopup = shell.locator('.external-url-intent-overlay');
+    const urlPopup = await globalRequestPanel(shell, '.external-url-intent-overlay');
     await expect(urlPopup).toBeVisible({ timeout: 5_000 });
     await urlPopup.locator('.agent-perm-option', { hasText: 'Cancel' }).click();
-    await expect(urlPopup).not.toBeVisible();
+    await modalDismissed(urlPopup);
     await pane.locator('.agent-reset-btn', { hasText: 'Cancel' }).click();
     await expect(pane.locator('.agent-reset-btn', { hasText: 'Log in' })).toBeVisible({ timeout: 5_000 });
 

@@ -4,12 +4,14 @@ export function useDialogFocus(initial: string, enabled = true) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const dialog = ref.current;
-    const previous = document.activeElement;
     if (!enabled || !dialog) return;
+    const doc = dialog.ownerDocument;
+    const previous = doc.activeElement;
+    const HTMLElementClass = doc.defaultView?.HTMLElement ?? HTMLElement;
     (dialog.querySelector<HTMLElement>(initial) ?? dialog).focus();
     return () => {
-      const active = document.activeElement;
-      if ((active === document.body || dialog.contains(active)) && previous instanceof HTMLElement && previous.isConnected) {
+      const active = doc.activeElement;
+      if ((active === doc.body || dialog.contains(active)) && previous instanceof HTMLElementClass && previous.isConnected) {
         previous.focus();
       }
     };

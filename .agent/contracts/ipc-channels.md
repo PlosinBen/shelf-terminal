@@ -135,7 +135,7 @@ See [root styles and native modal ownership](ui-styles.md#shelf-自繪-modal-入
 | `action(action)` | Invoke `shelf-modal:action` for an edit mutation, the Link Preview document action or a Remove Project confirmation. Main binds the operation to the modal request and forwards it to the opening renderer. Remove Project rechecks the displayed targets before forwarding. |
 | `onAction(cb(request))` / `settleAction(id, result)` | The opening renderer receives the action and sends its result through `shelf-modal:action-result`. Only this renderer's main frame can complete the matching action. |
 | `local(open)` / `onScrim(cb(open))` | A Project main frame reports its same-document modal state. Main blocks sibling input and tells Shell to paint a scrim for the embedded Project. |
-| `reserveWorktree(projectId?)` / `readyWorktree(token)` | The Shell main frame reserves a one-use native layer for a Worktree form. A Project ID identifies an Agent proposal's originating window. Without a Project ID, Shell owns the dialog and may present it in its own document. Main accepts only the reserved empty child window, and Shell signals readiness after mounting the form there. |
+| `reserveShell(kind, projectId?)` / `readyShell(token)` | The Shell main frame reserves a one-use native layer for a Worktree form or global request. A Project ID identifies the originating Project window. Without a Project ID, Shell owns the dialog and may present it in its own document. Main accepts only the reserved empty child window. Shell signals readiness after mounting the dialog. Global requests can retry presentation while an owner is busy. |
 
 ## settings (`shelfApi.settings`)
 

@@ -3,7 +3,7 @@ import type { AgentViewRef, DelegationPicker } from '@shared/agent-delegation';
 import { log } from '@shared/logger';
 import { app, ipcMain, WebContentsView, webContents, type BaseWindow, type WebContents } from 'electron';
 import { IPC } from '@shared/ipc-channels';
-import { SHELF_MODAL, SHELF_MODAL_PARAM, WORKTREE_MODAL_FRAME_PREFIX, type WorktreeModalReservation, type FolderSelection, type ShelfModalContent, type ShelfModalRequest, type ShelfModalAction, type ShelfModalActionRequest, type ShelfModalActionResult } from '@shared/shelf-modal';
+import { SHELF_MODAL, SHELF_MODAL_PARAM, SHELL_MODAL_FRAME_PREFIX, SHELL_PORTAL, type ShellModalReservation, type FolderSelection, type ShelfModalContent, type ShelfModalRequest, type ShelfModalAction, type ShelfModalActionRequest, type ShelfModalActionResult } from '@shared/shelf-modal';
 import { projectRemovalConfirmation } from '@shared/project-removal-confirmation';
 import { getMainWindow } from './app-state';
 import { getProjectsRepository } from './projects/repository-provider';
@@ -13,7 +13,7 @@ interface Modal {
   owner: BaseWindow;
   view: WebContentsView;
   content?: ShelfModalContent;
-  worktreeToken?: string;
+  shellModalToken?: string;
   opener: WebContents;
   action?: { id: number; settle: (result: ShelfModalActionResult) => void };
   ready: () => void;
@@ -24,18 +24,18 @@ const modals = new Map<number, Modal>();
 const localModals = new Map<BaseWindow, { opener: WebContents; close: () => void }>();
 let nextActionId = 0;
 
-const reservedWorktreeWindows = new WeakMap<WebContents, {
+const reservedShellWindows = new WeakMap<WebContents, {
   token: string;
   expires: number;
   open: (options: Electron.BrowserWindowConstructorOptions) => WebContents;
 }>();
 
-export function openReservedWorktreeWindow(sender: WebContents, details: Electron.HandlerDetails): Electron.WindowOpenHandlerResponse | undefined {
-  if (!details.frameName.startsWith(WORKTREE_MODAL_FRAME_PREFIX)) return undefined;
-  const reservation = reservedWorktreeWindows.get(sender);
+export function openReservedShellWindow(sender: WebContents, details: Electron.HandlerDetails): Electron.WindowOpenHandlerResponse | undefined {
+  if (!details.frameName.startsWith(SHELL_MODAL_FRAME_PREFIX)) return undefined;
+  const reservation = reservedShellWindows.get(sender);
   if (!reservation || details.url !== 'about:blank' || reservation.expires < Date.now()
-    || details.frameName !== WORKTREE_MODAL_FRAME_PREFIX + reservation.token) return { action: 'deny' };
-  reservedWorktreeWindows.delete(sender);
+    || details.frameName !== SHELL_MODAL_FRAME_PREFIX + reservation.token) return { action: 'deny' };
+  reservedShellWindows.delete(sender);
   return {
     action: 'allow',
     overrideBrowserWindowOptions: { webPreferences: { contextIsolation: true, sandbox: true, webviewTag: false } },
@@ -205,16 +205,16 @@ export function registerShelfModals(preload: string, rendererUrl: () => string, 
     }
   });
 
-  ipcMain.handle(IPC.WORKTREE_MODAL_RESERVE, (event, projectId: unknown): WorktreeModalReservation => {
-    if (!isShelfSender(event) || exitPending()) return 'busy';
+  ipcMain.handle(IPC.SHELL_MODAL_RESERVE, (event, kind: unknown, projectId: unknown): ShellModalReservation => {
+    if (!isShelfSender(event) || exitPending() || (kind !== SHELL_PORTAL.worktree && kind !== SHELL_PORTAL.globalRequest)) return 'unavailable';
     const opener = event.sender;
     const origin = typeof projectId === 'string' ? contentsForProject(projectId) : undefined;
-    if (typeof projectId === 'string' && !origin) return 'busy';
+    if (kind === SHELL_PORTAL.worktree && typeof projectId === 'string' && !origin) return 'unavailable';
     const owner = ownerWindowForContents(origin ?? opener);
     if (!owner || owner.isDestroyed() || modals.has(owner.id) || localModals.has(owner)) return 'busy';
     if (!origin && !hasSelectedInlineProject()) return 'local';
     const token = randomUUID();
-    reservedWorktreeWindows.set(opener, {
+    reservedShellWindows.set(opener, {
       token, expires: Date.now() + 5_000,
       open: options => {
         const pending = (options as Electron.BrowserWindowConstructorOptions & { webContents?: WebContents }).webContents;
@@ -224,17 +224,17 @@ export function registerShelfModals(preload: string, rendererUrl: () => string, 
           queueMicrotask(() => { if (!view.webContents.isDestroyed()) view.webContents.close(); });
           return view.webContents;
         }
-        void mount(owner, opener, view, { worktreeToken: token, origin }).catch(error => {
-          log.warn('app', 'Could not present Worktree modal: ' + String(error));
+        void mount(owner, opener, view, { shellModalToken: token, origin }).catch(error => {
+          log.warn('app', 'Could not present reserved Shelf modal: ' + String(error));
         });
         return view.webContents;
       },
     });
     return { token };
   });
-  ipcMain.on(IPC.WORKTREE_MODAL_READY, (event, token: unknown) => {
+  ipcMain.on(IPC.SHELL_MODAL_READY, (event, token: unknown) => {
     if (!isShelfSender(event) || typeof token !== 'string') return;
-    const modal = [...modals.values()].find(candidate => candidate.opener === event.sender && candidate.worktreeToken === token);
+    const modal = [...modals.values()].find(candidate => candidate.opener === event.sender && candidate.shellModalToken === token);
     modal?.ready();
   });
 
@@ -295,11 +295,11 @@ export function registerShelfModals(preload: string, rendererUrl: () => string, 
 
   function mount(owner: BaseWindow, sender: WebContents, view: WebContentsView, options: {
     content?: ShelfModalContent;
-    worktreeToken?: string;
+    shellModalToken?: string;
     url?: string;
     origin?: WebContents;
   }): Promise<boolean> {
-    const { content, worktreeToken, url, origin } = options;
+    const { content, shellModalToken, url, origin } = options;
     const contents = view.webContents;
     const focused = webContents.getFocusedWebContents();
     const restore = origin ?? (focused && contains(owner, focused) ? focused : sender);
@@ -336,7 +336,7 @@ export function registerShelfModals(preload: string, rendererUrl: () => string, 
         if (!owner.isDestroyed()) {
           owner.contentView.removeChildView(view);
           if (owner.isFocused() && !usesBackgroundWindows()) {
-            const restoreVisible = !worktreeToken || restore === sender
+            const restoreVisible = !shellModalToken || restore === sender
               || owner.contentView.children.some(child => (child as WebContentsView).webContents === restore && child.getVisible());
             if (restoreVisible && contains(owner, restore)) restore.focus();
             else if (contains(owner, sender)) sender.focus();
@@ -348,7 +348,7 @@ export function registerShelfModals(preload: string, rendererUrl: () => string, 
         queueMicrotask(openNextAuthorization);
       };
       const timer = setTimeout(() => finish(new Error('Shelf modal did not become ready')), 10_000);
-      modals.set(ownerId, { owner, view, content, worktreeToken, opener: sender, finish, ready: () => {
+      modals.set(ownerId, { owner, view, content, shellModalToken, opener: sender, finish, ready: () => {
         if (!contains(owner, origin ?? sender)) { finish(); return; }
         clearTimeout(timer);
         view.setVisible(true);

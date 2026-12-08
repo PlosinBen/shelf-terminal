@@ -28,6 +28,23 @@ export async function shelfModalPanel(opener: Page, kind: ShelfModalKind, select
   return target!.locator(selector);
 }
 
+export async function findGlobalRequestPanel(opener: Page, selector = '.web-perm-overlay') {
+  for (const candidate of opener.context().pages()) {
+    const overlay = candidate.locator(selector);
+    if (!candidate.isClosed() && await overlay.isVisible().catch(() => false)) return overlay;
+  }
+  return undefined;
+}
+
+export async function globalRequestPanel(opener: Page, selector?: string) {
+  let panel: ReturnType<Page['locator']> | undefined;
+  await expect.poll(async () => {
+    panel = await findGlobalRequestPanel(opener, selector);
+    return !!panel;
+  }).toBe(true);
+  return panel!;
+}
+
 export async function worktreePanel(opener: Page, selector = '.worktree-dialog') {
   let target: Page | undefined;
   await expect.poll(async () => {

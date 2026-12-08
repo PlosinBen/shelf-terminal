@@ -3,8 +3,10 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
-import { connectToProject, expect, modalDismissed, openAgentTab, readActiveTerminalText, sendAgentPrompt, shelfModalPage, worktreePanel, stubLocalFonts, test } from './helpers';
+import { connectToProject, expect, modalDismissed, openAgentTab, readActiveTerminalText, sendAgentPrompt, shelfModalPage, worktreePanel, globalRequestPanel, stubLocalFonts, test } from './helpers';
 import { SHELF_MODAL, SHELF_MODAL_PARAM, type ShelfModalKind } from '../src/shared/shelf-modal';
+import { IPC } from '../src/shared/ipc-channels';
+import type { ExternalUrlIntentInput } from '../src/shared/external-url-intent';
 import { LINK_OPEN } from '../src/shared/link-open-intent';
 
 test.use({ homeProjectDirectories: false, isolatedLocalHome: true });
@@ -52,7 +54,7 @@ async function assertLayer(app: ElectronApplication, project: Page, before: Awai
     background: { ownerId: before.ownerId, visible: true, bounds: before.bounds },
     overlay: { aboveProject: true, visible: true, fillsOwner: true },
   });
-  const shade = popup.locator('.folder-picker-overlay, .quick-note-overlay, .settings-overlay');
+  const shade = popup.locator('.folder-picker-overlay, .quick-note-overlay, .settings-overlay, .web-perm-overlay');
   const alpha = await shade.evaluate(element => {
     const pixel = document.createElement('canvas').getContext('2d')!;
     pixel.fillStyle = getComputedStyle(element).backgroundColor;
@@ -407,3 +409,86 @@ test('Finish and Abandon preserve the live Worktree in their initiating window',
   await expect(abandon).toBeHidden();
   expect(git('worktree', 'list', '--porcelain').toString()).toContain(childCwd);
 });
+
+for (const detached of [false, true]) {
+  test(`global requests preserve their ${detached ? 'detached' : 'embedded'} owner and restore input`, async ({ shelfApp: { app, page: shell, userDataDir } }) => {
+    const { row, project } = await openProject(shell, userDataDir);
+    await openAgentTab(project);
+    const composer = project.locator('.agent-textarea:visible');
+    await composer.fill('draft remains here');
+    if (detached) {
+      await row.click({ button: 'right' });
+      await shell.getByRole('button', { name: 'Move Tabs to Project Window' }).click();
+      await expect(shell.getByRole('button', { name: 'Go to Project Window' })).toBeVisible();
+    }
+    const projectId = new URL(project.url()).searchParams.get('projectWindow')!;
+    const before = await layers(app, project);
+    await app.evaluate(({ ipcMain }, channels) => {
+      const fixture = { resolutions: [] as string[] };
+      Object.assign(globalThis, { globalModalFixture: fixture });
+      for (const channel of channels) {
+        ipcMain.removeHandler(channel);
+        ipcMain.handle(channel, (_event, payload: { decision: string }) => fixture.resolutions.push(payload.decision));
+      }
+    }, [IPC.WEB_PERMISSION_RESOLVE, IPC.WEB_BROWSER_OPEN_RESOLVE]);
+
+    for (const channel of [IPC.WEB_PERMISSION_REQUEST, IPC.WEB_BROWSER_OPEN_REQUEST, IPC.EXTERNAL_URL_INTENT_REQUEST]) {
+      await composer.focus();
+      await composer.evaluate((input: HTMLTextAreaElement) => input.setSelectionRange(5, 5));
+      await app.evaluate(({ BrowserWindow }, { shellUrl, projectId, channel, external }) => {
+        const shell = BrowserWindow.getAllWindows().find(win => win.webContents.getURL() === shellUrl)!.webContents;
+        const url = 'https://permission.example.invalid/login';
+        if (channel === external) {
+          const hooks = globalThis as typeof globalThis & {
+            __shelfTestRequestExternalUrlIntent: (input: ExternalUrlIntentInput) => Promise<string>;
+            globalModalFixture: { resolutions: string[] };
+          };
+          void hooks.__shelfTestRequestExternalUrlIntent({
+            url, reason: 'Isolated example', source: { kind: 'project-note', projectId, noteId: 'sample' },
+          }).then(decision => hooks.globalModalFixture.resolutions.push(decision));
+        } else {
+          shell.send(channel, {
+            projectId, requestId: channel, url, origin: new URL(url).origin, method: 'GET', registrableDomain: null,
+          });
+        }
+      }, { shellUrl: shell.url(), projectId, channel, external: IPC.EXTERNAL_URL_INTENT_REQUEST });
+      const panel = await globalRequestPanel(shell);
+      await expect(panel.getByRole('dialog')).toBeFocused();
+      await assertLayer(app, project, before, panel.page());
+      expect(await backgroundBlocks(app, project.url())).toEqual([true, true]);
+      expect(await backgroundBlocks(app, shell.url())).toEqual(detached ? [false, false] : [true, true]);
+      await panel.page().keyboard.press('Escape').catch(error => { if (!panel.page().isClosed()) throw error; });
+      await modalDismissed(panel);
+      expect(await backgroundBlocks(app, project.url())).toEqual([false, false]);
+      await expect(composer).toBeFocused();
+      await expect(composer).toHaveValue('draft remains here');
+      expect(await composer.evaluate((input: HTMLTextAreaElement) => input.selectionStart)).toBe(5);
+    }
+    await expect.poll(() => app.evaluate(() => (globalThis as typeof globalThis & {
+      globalModalFixture: { resolutions: string[] };
+    }).globalModalFixture.resolutions)).toEqual(['deny', 'deny', 'cancel']);
+
+    await project.evaluate(() => { window.open('https://protected.example.invalid/'); });
+    const protective = await globalRequestPanel(shell, '.external-url-intent-overlay');
+    await expect(protective.locator('.external-url-intent-source')).toHaveText('Requested by: Shelf app window');
+    await assertLayer(app, project, before, protective.page());
+    await protective.getByRole('button', { name: 'Cancel' }).click();
+    await modalDismissed(protective);
+
+    if (detached) {
+      await shell.evaluate(({ projectId, destination }) => {
+        void window.shelfApi.linkOpen({
+          url: 'https://note.example.invalid/', reason: 'Link from a Shell note', destination,
+          source: { kind: 'project-note', projectId, noteId: 'shell-note' },
+        });
+      }, { projectId, destination: LINK_OPEN.external });
+      const note = await globalRequestPanel(shell, '.external-url-intent-overlay');
+      expect(note.page()).toBe(shell);
+      await expect(note.locator('.external-url-intent-source')).toContainText('Note shell-note');
+      expect(await layers(app, project)).toEqual(before);
+      expect(await backgroundBlocks(app, project.url())).toEqual([false, false]);
+      await note.getByRole('button', { name: 'Cancel' }).click();
+      await modalDismissed(note);
+    }
+  });
+}

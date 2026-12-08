@@ -1,12 +1,12 @@
-import { SelectionPanel } from './SelectionPanel';
+import { GlobalRequestSurface } from './GlobalRequestSurface';
 import { emit, Events } from '../events';
-import { useStore } from '../store';
+import type { ExternalUrlIntentUiItem } from '../store-external-url-intent';
 import type { ExternalUrlIntentDecision } from '@shared/external-url-intent';
 
-export function ExternalUrlIntentPrompt() {
-  const { externalUrlIntents } = useStore();
-  const current = externalUrlIntents[0];
-  if (!current) return null;
+export function ExternalUrlIntentPrompt({ current }: { current: ExternalUrlIntentUiItem }) {
+  const source = current.source;
+  const sourceProjectId = 'projectId' in source ? source.projectId : undefined;
+  const projectId = current.presentationProjectId === undefined ? sourceProjectId : current.presentationProjectId ?? undefined;
 
   const decide = (decision: ExternalUrlIntentDecision) => {
     emit(Events.EXTERNAL_URL_INTENT_DECIDE, current.requestId, decision);
@@ -16,10 +16,8 @@ export function ExternalUrlIntentPrompt() {
     : current.destination.address;
 
   return (
-    <div className={`web-perm-overlay external-url-intent-overlay${current.resolving ? ' is-resolving' : ''}`}>
-      <SelectionPanel
-        modal
-        key={current.requestId}
+      <GlobalRequestSurface projectId={projectId} requestId={current.requestId} activateProjectId={sourceProjectId ?? null}
+        overlayClass={`external-url-intent-overlay${current.resolving ? ' is-resolving' : ''}`}
         title="External link requested"
         description={
           <div className="web-perm-desc external-url-intent-desc">
@@ -48,6 +46,5 @@ export function ExternalUrlIntentPrompt() {
         onSelect={(value) => decide(value as ExternalUrlIntentDecision)}
         onCancel={() => decide('cancel')}
       />
-    </div>
   );
 }

@@ -1,4 +1,4 @@
-import { shelfModalPanel, modalDismissed, connectToProject, test, expect, openAgentTab, sendAgentPrompt, stubLocalFonts, selectFolderFromPicker } from './helpers';
+import { shelfModalPanel, modalDismissed, connectToProject, test, expect, openAgentTab, sendAgentPrompt, stubLocalFonts, selectFolderFromPicker, globalRequestPanel } from './helpers';
 import type { Page } from '@playwright/test';
 
 /**
@@ -47,7 +47,7 @@ test.describe('browser_open', () => {
     await projects.nth(0).click();
     await expect(projects.nth(0)).toHaveClass(/active/);
 
-    const popup = shell.locator('.web-perm-overlay');
+    const popup = await globalRequestPanel(shell);
     await expect(popup).toBeVisible({ timeout: 5_000 });
     await expect(projects.nth(1)).toHaveClass(/active/);
     await expect(popup.locator('.project-requester')).toHaveText('Requested by: shelf-test-b');
@@ -64,7 +64,7 @@ test.describe('browser_open', () => {
 
     await sendAgentPrompt(page, 'browser_open:https://kibana.corp.com/login log in to read the deploy dashboard');
 
-    const popup = shell.locator('.web-perm-overlay');
+    const popup = await globalRequestPanel(shell);
     await expect(popup).toBeVisible({ timeout: 5_000 });
     // Anti-spoof: the authoritatively-parsed origin is highlighted; the full URL is shown.
     await expect(popup.locator('.web-perm-origin')).toContainText('https://kibana.corp.com');
@@ -80,7 +80,7 @@ test.describe('browser_open', () => {
     await expect(popup.locator('.agent-perm-option', { hasText: /Always|session/i })).toHaveCount(0);
 
     await popup.locator('.agent-perm-option', { hasText: 'Open' }).click();
-    await expect(popup).not.toBeVisible({ timeout: 5_000 });
+    await modalDismissed(popup);
 
     // A Web tab was opened, navigated to the login URL, and auto-activated.
     await expect(page.locator('.tab-bar .tab')).toHaveCount(3, { timeout: 5_000 });
@@ -95,17 +95,17 @@ test.describe('browser_open', () => {
 
     await sendAgentPrompt(page, 'browser_open:https://argocd.corp.com/login');
 
-    const popup = shell.getByRole('dialog', { name: /Let the agent open a Web tab/ });
+    const popup = (await globalRequestPanel(shell)).getByRole('dialog', { name: /Let the agent open a Web tab/ });
     await expect(popup).toBeFocused();
     await expect(popup).toHaveAttribute('aria-modal', 'true');
-    await shell.keyboard.press('ArrowDown');
+    await popup.page().keyboard.press('ArrowDown');
     const deny = popup.getByRole('button', { name: 'Deny' });
     await expect(deny).toHaveAttribute('aria-current', 'true');
     await expect(deny).toHaveCSS('outline-style', 'none');
-    await shell.keyboard.press('Tab');
+    await popup.page().keyboard.press('Tab');
     await expect(popup).toBeFocused();
-    await shell.keyboard.press('Escape');
-    await expect(popup).toBeHidden();
+    await popup.page().keyboard.press('Escape').catch(error => { if (!popup.page().isClosed()) throw error; });
+    await modalDismissed(popup);
 
     // No Web tab created — still just terminal + agent.
     await expect(page.locator('.tab-bar .tab')).toHaveCount(2);
@@ -124,9 +124,9 @@ test.describe('browser_open', () => {
     await modalDismissed(settings);
 
     await sendAgentPrompt(page, 'browser_open:https://argocd.corp.com/login');
-    const popup = shell.locator('.web-perm-overlay');
+    const popup = await globalRequestPanel(shell);
     await popup.getByRole('button', { name: 'Open', exact: true }).click();
-    await expect(popup).toBeHidden();
+    await modalDismissed(popup);
     await expect(page.locator('.project-notice-banner')).toHaveText(/Tab limit reached \(2 of 2 tabs\)/);
     await expect(page.locator('.tab-bar .tab')).toHaveCount(2);
   });

@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { SSH_TEST } from './ssh-config';
 import { test, expect } from './ssh-helpers';
-import { projectPage, readActiveTerminalText } from '../helpers';
+import { projectPage, readActiveTerminalText, globalRequestPanel, modalDismissed } from '../helpers';
 
 test.setTimeout(60_000);
 
@@ -37,12 +37,12 @@ test('SSH password auth establishes ControlMaster and runs commands', async ({ s
 
   const url = 'https://ssh.example.com/oauth?state=exact-ssh-state';
   await runtime.keyboard.type(`"$BROWSER" '${url}'\n`);
-  const popup = page.locator('.external-url-intent-overlay');
+  const popup = await globalRequestPanel(page, '.external-url-intent-overlay');
   await expect(popup).toBeVisible({ timeout: 10_000 });
   await expect(popup.locator('.external-url-intent-url')).toHaveText(url);
   await expect(popup.locator('.external-url-intent-source')).toContainText('Requested by:');
-  await page.keyboard.press('Escape');
-  await expect(popup).not.toBeVisible();
+  await popup.page().keyboard.press('Escape').catch(error => { if (!popup.page().isClosed()) throw error; });
+  await modalDismissed(popup);
   await expect.poll(async () => readActiveTerminalText(runtime)).not.toContain('6973;external-url;1;');
 });
 

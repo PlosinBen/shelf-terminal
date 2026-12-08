@@ -8,7 +8,7 @@ import { LINK_OPEN, type LinkOpenInput } from '@shared/link-open-intent';
 import type { BoardRecord } from '@shared/agent-message-board';
 import type { WorktreePrefsQuery, WorktreePrefsDraft } from '@shared/worktree-agent-prefs';
 import { isOrdinaryReloadDomKey, WEB_ADDRESS_CLASS } from '@shared/reload-shortcut';
-import { OPEN_SHELF_MODAL_SURFACE, SHELF_MODAL_PARAM, type ShelfModalRequest, type ShelfModalAction, type ShelfModalActionRequest, type ShelfModalActionResult, type FolderSelection } from '@shared/shelf-modal';
+import { OPEN_SHELF_MODAL_SURFACE, SHELF_MODAL_PARAM, type ShellPortalKind, type ShelfModalRequest, type ShelfModalAction, type ShelfModalActionRequest, type ShelfModalActionResult, type FolderSelection } from '@shared/shelf-modal';
 
 // Read the current key target before Terminal or Agent handlers can consume it.
 window.addEventListener('keydown', (event) => {
@@ -22,8 +22,8 @@ window.addEventListener('keydown', (event) => {
 
 contextBridge.exposeInMainWorld('shelfApi', {
   shelfModal: {
-    reserveWorktree: (projectId?: string) => ipcRenderer.invoke(IPC.WORKTREE_MODAL_RESERVE, projectId),
-    readyWorktree: (token: string) => ipcRenderer.send(IPC.WORKTREE_MODAL_READY, token),
+    reserveShell: (kind: ShellPortalKind, projectId?: string) => ipcRenderer.invoke(IPC.SHELL_MODAL_RESERVE, kind, projectId),
+    readyShell: (token: string) => ipcRenderer.send(IPC.SHELL_MODAL_READY, token),
     selectWorker: (index: number | null) => ipcRenderer.send(IPC.SHELF_MODAL_WORKER_SELECTED, index),
     open: (request: ShelfModalRequest) => ipcRenderer.invoke(IPC.SHELF_MODAL_OPEN, request),
     content: () => ipcRenderer.invoke(IPC.SHELF_MODAL_CONTENT),

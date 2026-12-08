@@ -19,9 +19,7 @@ import { TabBar } from './components/TabBar';
 import { TerminalView } from './components/TerminalView';
 import { AgentView } from './components/AgentView';
 import { WebTabView } from './components/WebTabView';
-import { WebPermissionPrompt } from './components/WebPermissionPrompt';
-import { BrowserOpenPrompt } from './components/BrowserOpenPrompt';
-import { ExternalUrlIntentPrompt } from './components/ExternalUrlIntentPrompt';
+import { GlobalRequestPrompts } from './components/GlobalRequestPrompts';
 import { FolderPicker } from './components/FolderPicker';
 import { SettingsPanel } from './components/SettingsPanel';
 import { SearchBar } from './components/SearchBar';
@@ -560,7 +558,6 @@ export function App() {
           cancelUnattributed(request.requestId, `unknown tab ${source.tabId} in project ${source.projectId}`);
           return;
         }
-        setActiveProjectById(source.projectId);
         sourceLabel = `${projectDisplayLabel(project)} / ${tab.label}`;
       } else if (request.source.kind === 'project-note') {
         const project = getProjectById(request.source.projectId);
@@ -568,7 +565,6 @@ export function App() {
           cancelUnattributed(request.requestId, 'unknown note project');
           return;
         }
-        setActiveProjectById(project.id);
         sourceLabel = `${projectDisplayLabel(project)} / Note ${request.source.noteId}`;
       } else if (request.source.kind === SKILLS_PREVIEW_SOURCE) {
         sourceLabel = `Skills / ${request.source.skillName} / ${request.source.filePath}`;
@@ -1409,9 +1405,7 @@ export function App() {
       <QuickNoteOverlay />
       <WorktreeDialog />
       <WorktreeCloseGate />
-      <WebPermissionPrompt />
-      <BrowserOpenPrompt />
-      <ExternalUrlIntentPrompt />
+      {!projectWindowId && <GlobalRequestPrompts />}
       {linkPreview && <LinkPreview
         result={linkPreview.result}
         close={() => setLinkPreview(null)}

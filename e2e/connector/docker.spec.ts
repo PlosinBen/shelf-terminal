@@ -1,5 +1,5 @@
 import { test, expect } from './docker-helpers';
-import { connectToProject, readActiveTerminalText } from '../helpers';
+import { connectToProject, readActiveTerminalText, globalRequestPanel, modalDismissed } from '../helpers';
 
 test.setTimeout(30_000);
 
@@ -18,12 +18,12 @@ test('Docker exec spawns terminal and runs commands', async ({ shelfApp: { page 
 
   const url = 'https://docker.example.com/oauth?state=exact-docker-state';
   await runtime.keyboard.type(`"$BROWSER" '${url}'\n`);
-  const popup = page.locator('.external-url-intent-overlay');
+  const popup = await globalRequestPanel(page, '.external-url-intent-overlay');
   await expect(popup).toBeVisible({ timeout: 10_000 });
   await expect(popup.locator('.external-url-intent-url')).toHaveText(url);
   await expect(popup.locator('.external-url-intent-source')).toContainText('Requested by:');
-  await page.keyboard.press('Escape');
-  await expect(popup).not.toBeVisible();
+  await popup.page().keyboard.press('Escape').catch(error => { if (!popup.page().isClosed()) throw error; });
+  await modalDismissed(popup);
   await expect.poll(async () => readActiveTerminalText(runtime)).not.toContain('6973;external-url;1;');
 });
 

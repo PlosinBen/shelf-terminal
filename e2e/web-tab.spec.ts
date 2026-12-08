@@ -1,4 +1,4 @@
-import { test, expect, connectToProject, selectTheme, stubLocalFonts, openAgentTab, sendAgentPrompt, stubNativeConfirmation, selectFolderFromPicker } from './helpers';
+import { shelfModalPanel, test, expect, connectToProject, selectTheme, stubLocalFonts, openAgentTab, sendAgentPrompt, stubNativeConfirmation, selectFolderFromPicker, globalRequestPanel, modalDismissed } from './helpers';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -334,7 +334,7 @@ test.describe('web tab', () => {
     await projects.nth(0).click();
     await expect(projects.nth(0)).toHaveClass(/active/);
 
-    const popup = page.locator('.web-perm-overlay');
+    const popup = await globalRequestPanel(page);
     await expect(popup).toBeVisible({ timeout: 5_000 });
     await expect(projects.nth(1)).toHaveClass(/active/);
     await expect(popup.locator('.project-requester')).toHaveText('Requested by: shelf-test-b');
@@ -493,7 +493,7 @@ test.describe('web tab', () => {
 
     // The gate is provider-agnostic (main handleAppTool) and surfaces a
     // dedicated app-global popup, NOT the agent timeline's permission panel.
-    const popup = shell.locator('.web-perm-overlay');
+    const popup = await globalRequestPanel(shell);
     await expect(popup).toBeVisible({ timeout: 5_000 });
     // Anti-spoof: the authoritatively-parsed origin is shown.
     await expect(popup.locator('.web-perm-origin')).toContainText('https://kibana.corp.com');
@@ -513,8 +513,8 @@ test.describe('web tab', () => {
     });
     expect(backgroundAlpha).toBe(255);
 
-    await shell.keyboard.press('Enter');
-    await expect(popup).not.toBeVisible({ timeout: 5_000 });
+    await popup.page().keyboard.press('Enter').catch(error => { if (!popup.page().isClosed()) throw error; });
+    await modalDismissed(popup);
   });
 
   test('allow always persists a per-project grant shown in Settings → Web', async ({ shelfApp: { page: shell } }) => {
@@ -522,16 +522,16 @@ test.describe('web tab', () => {
     await openAgentTab(page);
     await sendAgentPrompt(page, 'webfetch:https://argocd.corp.com/api/v1/applications');
 
-    const popup = shell.locator('.web-perm-overlay');
+    const popup = await globalRequestPanel(shell);
     await expect(popup).toBeVisible({ timeout: 5_000 });
     await popup.locator('.agent-perm-option', { hasText: 'Always allow this origin' }).click();
-    await expect(popup).not.toBeVisible({ timeout: 5_000 });
+    await modalDismissed(popup);
 
     // Grant persisted (key = origin) and surfaced in the whitelist UI.
     await stubLocalFonts(shell);
     await page.keyboard.press(`${modifier}+,`);
-    await expect(shell.locator('.settings-overlay')).toBeVisible({ timeout: 5_000 });
-    await shell.locator('.settings-tab', { hasText: 'Web' }).click();
-    await expect(shell.locator('.web-settings')).toContainText('https://argocd.corp.com', { timeout: 5_000 });
+    const settings = await shelfModalPanel(shell, 'settings', '.settings-panel');
+    await settings.locator('.settings-tab', { hasText: 'Web' }).click();
+    await expect(settings.locator('.web-settings')).toContainText('https://argocd.corp.com', { timeout: 5_000 });
   });
 });

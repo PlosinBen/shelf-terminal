@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { IPC } from '../src/shared/ipc-channels';
-import { connectToProject, projectContents, test, expect, openAgentTab } from './helpers';
+import { connectToProject, projectContents, test, expect, openAgentTab, globalRequestPanel, modalDismissed } from './helpers';
 
 test.use({ homeProjectDirectories: false });
 
@@ -115,7 +115,7 @@ for (const { name, requestChannel, resolveChannel, defaultLabel, defaultDecision
     const submissions = () => app.evaluate(() => (globalThis as typeof globalThis & {
       selectionFixtureSubmissions: { requestId: string; decision: string }[];
     }).selectionFixtureSubmissions);
-    const popup = page.locator('.web-perm-overlay');
+    const popup = await globalRequestPanel(page);
     const selected = popup.locator('.agent-perm-option.selected');
     await expect(popup).toContainText('https://first.example.invalid');
     await expect(selected).toHaveText(`▶${defaultLabel}`);
@@ -134,7 +134,7 @@ for (const { name, requestChannel, resolveChannel, defaultLabel, defaultDecision
       await page.keyboard.up('Enter');
     }
     await page.keyboard.press('Enter');
-    await expect(popup).toBeHidden();
+    await modalDismissed(popup);
     await expect.poll(submissions).toEqual([
       { requestId: 'first', decision: 'deny' },
       { requestId: 'next', decision: defaultDecision },

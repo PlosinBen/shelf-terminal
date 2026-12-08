@@ -1,4 +1,4 @@
-import { test, expect } from '../helpers';
+import { test, expect, findGlobalRequestPanel } from '../helpers';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
@@ -36,7 +36,7 @@ test('SSH preview uses an explicitly authenticated source connector and preserve
     const preview = page.getByRole('dialog', { name: 'Link preview' });
     await expect(preview.locator('.link-preview-selected')).toContainText('SSH remote second');
     await expect(preview.locator('.link-preview-original')).toHaveText('./source.txt#L2');
-    await expect(page.locator('.external-url-intent-overlay')).toHaveCount(0);
+    await expect.poll(async () => !!await findGlobalRequestPanel(page, '.external-url-intent-overlay')).toBe(false);
   } finally {
     docker('rm', '-f', container);
   }
@@ -86,7 +86,7 @@ test('remote Docker preview reads only source-worker bytes and fails explicitly 
       await open(url);
       await expect(preview).toContainText(reason);
       await expect(preview.locator('.link-preview-content')).toHaveCount(0);
-      await expect(page.locator('.external-url-intent-overlay')).toHaveCount(0);
+      await expect.poll(async () => !!await findGlobalRequestPanel(page, '.external-url-intent-overlay')).toBe(false);
       await preview.getByRole('button', { name: 'Close' }).click();
     }
     docker('stop', '-t', '0', container);

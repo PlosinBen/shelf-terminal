@@ -95,6 +95,10 @@ export function requireProjectOrShell(event: FrameSender, projectId: string): vo
   }
 }
 
+export function projectIdForContents(contents: WebContents): string | undefined {
+  return [...runtimes.values()].find(runtime => runtime.view.webContents === contents)?.projectId;
+}
+
 export function contentsForProject(projectId: string | undefined): WebContents | undefined {
   return projectId ? runtimes.get(projectId)?.view.webContents : undefined;
 }

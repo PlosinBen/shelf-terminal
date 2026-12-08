@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { SelectionPanel } from './SelectionPanel';
+import { GlobalRequestSurface } from './GlobalRequestSurface';
 import type { BrowserOpenMeta } from '@shared/web-session';
-import { getProjectById, projectDisplayLabel, setActiveProjectById } from '../store';
+import { getProjectById, projectDisplayLabel } from '../store';
 
 // App-global popup for the browser_open tool (agent asks to open a visible Web
 // tab so the user can log in). Sibling of WebPermissionPrompt, but STRICTER:
@@ -12,7 +12,7 @@ import { getProjectById, projectDisplayLabel, setActiveProjectById } from '../st
 
 type PendingReq = BrowserOpenMeta & { requestId: string; projectName: string };
 
-export function BrowserOpenPrompt() {
+export function useBrowserOpenQueue() {
   const [queue, setQueue] = useState<PendingReq[]>([]);
 
   useEffect(() => {
@@ -23,7 +23,6 @@ export function BrowserOpenPrompt() {
         window.shelfApi.web.resolveBrowserOpen(req.requestId, 'deny');
         return;
       }
-      setActiveProjectById(req.projectId);
       setQueue((q) => [...q, { ...req, projectName: projectDisplayLabel(project) }]);
     });
     // Resolved elsewhere (timed out) → drop it locally.
@@ -33,22 +32,22 @@ export function BrowserOpenPrompt() {
     return () => { offReq(); offClose(); };
   }, []);
 
-  const current = queue[0];
-  if (!current) return null;
-
-  const resolve = (decision: 'open' | 'deny') => {
-    window.shelfApi.web.resolveBrowserOpen(current.requestId, decision);
-    setQueue((q) => q.slice(1));
+  const resolve = (requestId: string, decision: 'open' | 'deny') => {
+    void window.shelfApi.web.resolveBrowserOpen(requestId, decision);
+    setQueue(q => q.filter(item => item.requestId !== requestId));
   };
+  return { current: queue[0], resolve };
+}
 
+export function BrowserOpenPrompt({ current, resolve }: {
+  current: PendingReq;
+  resolve: (requestId: string, decision: 'open' | 'deny') => void;
+}) {
   return (
-    <div className="web-perm-overlay">
-      <SelectionPanel
-        modal
-        key={current.requestId}
+      <GlobalRequestSurface projectId={current.projectId} requestId={current.requestId}
         ignoreRepeatedEnter
         cancellable
-        onCancel={() => resolve('deny')}
+        onCancel={() => resolve(current.requestId, 'deny')}
         title={<>Let the agent open a <strong>Web tab</strong> for you to log in?</>}
         description={
           <div className="web-perm-desc">
@@ -72,8 +71,7 @@ export function BrowserOpenPrompt() {
           { value: 'open', label: 'Open', kind: 'allow' },
           { value: 'deny', label: 'Deny', kind: 'deny' },
         ]}
-        onSelect={(value) => resolve(value as 'open' | 'deny')}
+        onSelect={(value) => resolve(current.requestId, value as 'open' | 'deny')}
       />
-    </div>
   );
 }

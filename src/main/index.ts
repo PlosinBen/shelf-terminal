@@ -21,7 +21,7 @@ import { initAgentManager, disposeAllAgents } from './agent';
 import { getMainWindow, setMainWindow, setSettings, getSettings } from './app-state';
 import { setProjectsRepository } from './projects/repository-provider';
 import { registerAllIpcHandlers } from './ipc';
-import { isShelfModalBlocking, openReservedWorktreeWindow, registerShelfModals } from './shelf-modal';
+import { isShelfModalBlocking, openReservedShellWindow, registerShelfModals } from './shelf-modal';
 import { hardenWebSession, installWebviewHardening } from './web-session-harden';
 import { registerLocalDocumentScheme } from './local-document-web';
 import { shouldRecreateWindowOnActivate } from './window-lifecycle';
@@ -34,7 +34,7 @@ import { IPC } from '@shared/ipc-channels';
 import { APP_EXIT_DECISION } from '@shared/app-exit';
 import { createAppExitBridge, createAppExitController } from './app-exit';
 
-import { bindProjectWindowReactivation, closeProjectWindows, ownerWindowForContents, projectContentsForExit, projectRuntimeSender, registerProjectWindowHandlers } from './project-windows';
+import { bindProjectWindowReactivation, closeProjectWindows, ownerWindowForContents, projectIdForContents, projectContentsForExit, projectRuntimeSender, registerProjectWindowHandlers } from './project-windows';
 
 const shelfPreload = path.join(__dirname, '../preload/preload.js');
 const rendererUrl = () => process.env.VITE_DEV_SERVER_URL ?? pathToFileURL(path.join(__dirname, '../index.html')).href;
@@ -77,7 +77,7 @@ function bindProjectWebContents(contents: WebContents) {
     });
   });
   const navigation = {
-    request: requestExternalUrlIntent,
+    request: (input: Parameters<typeof requestExternalUrlIntent>[0]) => requestExternalUrlIntent(input, projectIdForContents(contents)),
     reportFailure: (message: string) => {
       const owner = ownerWindowForContents(contents);
       if (owner && !owner.isDestroyed()) void dialog.showMessageBox(owner, { type: 'warning', message });
@@ -159,7 +159,7 @@ function createWindow() {
   };
 
   const openExternal = createExternalWindowOpenHandler(externalNavigation);
-  win.webContents.setWindowOpenHandler(details => openReservedWorktreeWindow(win.webContents, details) ?? openExternal(details));
+  win.webContents.setWindowOpenHandler(details => openReservedShellWindow(win.webContents, details) ?? openExternal(details));
 
   // Defense-in-depth: if anything tries to navigate the renderer frame away
   // from Shelf (markdown link missing target=_blank, stray window.location,

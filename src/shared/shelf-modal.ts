@@ -5,9 +5,10 @@ import type { LinkOpenInput, LinkPreviewResult } from './link-open-intent';
 import type { ProjectFieldEdit, ProjectMutationResult } from './project-mutations';
 
 export const SHELF_MODAL_PARAM = 'shelfModal';
-export const WORKTREE_MODAL_FRAME_PREFIX = 'shelf-worktree-modal:';
-export const WORKTREE_MODAL_KIND = 'worktree';
-export type WorktreeModalReservation = 'local' | 'busy' | { token: string };
+export const SHELL_MODAL_FRAME_PREFIX = 'shelf-modal-portal:';
+export const SHELL_PORTAL = { worktree: 'worktree', globalRequest: 'globalRequest' } as const;
+export type ShellPortalKind = typeof SHELL_PORTAL[keyof typeof SHELL_PORTAL];
+export type ShellModalReservation = 'local' | 'busy' | 'unavailable' | { token: string };
 export const SHELF_MODAL_SURFACE_CLASS = 'shelf-modal-surface';
 export const OPEN_SHELF_MODAL_SURFACE = `.${SHELF_MODAL_SURFACE_CLASS}[open]`;
 export const SHELF_MODAL = {
