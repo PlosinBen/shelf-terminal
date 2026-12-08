@@ -13,6 +13,7 @@ import { IPC } from '../src/shared/ipc-channels';
 import { LINK_OPEN } from '../src/shared/link-open-intent';
 import { CODEX_WORKER_PERMISSION } from '../src/shared/codex-worker-permission';
 import { STOP_DELEGATION_DIALOG_PARAM } from '../src/shared/stop-delegation-dialog';
+import { getTheme } from '../src/renderer/themes';
 
 /**
  * User-initiated worktree create (the #entry pivot) — sidebar "New Worktree" →
@@ -213,6 +214,7 @@ test.describe('user-initiated worktree create', () => {
     if (title.includes('Autopilot stop confirmation')) {
       fs.writeFileSync(path.join(userDataDir, 'settings.json'), JSON.stringify({
         interfaceFontFamily: '"Georgia", serif',
+        themeName: 'catppuccin-latte',
       }));
     }
     const forceCreateFailure = title.includes('migration rollback failure');
@@ -1952,6 +1954,9 @@ test.describe('user-initiated worktree create', () => {
       await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
       const shellFont = await page.locator('body').evaluate(el => getComputedStyle(el).fontFamily);
       expect(shellFont).toBe('Georgia, serif');
+      await expect(dialog.page().locator('html')).toHaveCSS('--font-interface', '"Georgia", serif');
+      await expect(dialog.page().locator('html')).toHaveCSS('--bg', getTheme('catppuccin-latte').ui.bg);
+      await expect(dialog.page().locator('body')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
       for (const element of [
         dialog.locator('#stop-delegation-title'),
         dialog.getByText('Current work will continue.', { exact: false }),
@@ -2039,6 +2044,14 @@ test.describe('user-initiated worktree create', () => {
     await expect.poll(async () => (await composition(other))?.visible).toBe(true);
     expect(await reply.boundingBox()).toEqual(replyBounds);
     await capture('shell-stop-cross-project-with-reply', other, crossProjectDialog);
+    await crossProjectDialog.evaluate(el => (el as HTMLElement).style.fontFamily = 'Verdana, sans-serif');
+    await page.evaluate(async () => {
+      const settings = await window.shelfApi.settings.load();
+      await window.shelfApi.settings.save({ ...settings, interfaceFontFamily: 'Courier, monospace', themeName: 'nord' });
+    });
+    await expect(crossProjectDialog.page().locator('html')).toHaveCSS('--bg', getTheme('nord').ui.bg);
+    await expect(crossProjectDialog.page().locator('body')).toHaveCSS('font-family', 'Courier, monospace');
+    await expect(crossProjectDialog.getByRole('button', { name: 'Cancel' })).toHaveCSS('font-family', 'Verdana, sans-serif');
     await crossProjectDialog.getByRole('button', { name: 'Stop delegation', exact: true }).click();
     await expect.poll(relations).toEqual(original.filter(relation => relation.name !== target));
     await expect(sidebar.getByRole('button', { name: 'Close Autopilot' })).toBeFocused();

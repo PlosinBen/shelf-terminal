@@ -27,6 +27,8 @@ title: Shelf — 驗證能力與執行入口
 - **驗證失敗**：先停下依賴該結果的步驟，用最小測試定位並逐一修正。修完重跑受修正影響的收尾檢查，已通過且證據仍適用的檢查可沿用。
 - **人工驗證**：必須由使用者重建或操作真實環境時，先完成可自行執行的檢查。將同一批需要重建的改動（例如 agent-server bundle 的相關改動）集中交付，列出操作步驟、預期結果及仍待人工驗證的行為。
 
+Renderer 根樣式由 `e2e/features.spec.ts` 的 General font pickers 檢查 Shell 與 Project 的字體設定更新，`e2e/project-window.spec.ts` 檢查 Project 啟動與分離後的主題及字體，`e2e/worktree-manual-create.spec.ts` 的 Autopilot Stop 案例核對獨立文件的主題、透明背景、控制項繼承及設定更新後的局部覆寫。
+
 ## Agent 鍵盤操作
 
 Worktree reconciliation 的 Agent file mentions 案例以實際 child checkout 驗證相對路徑、同名檔案、目錄篩選、方向鍵、Tab、Enter、Esc、晚到的搜尋回應與合成 IME。Fake provider 從收到的 prompt 取得路徑並以 session cwd 開檔。SSH agent deploy spec 的 dispatcher／direct 路徑以同一 fake provider 從容器內的 session cwd 開檔。真人 provider 和真實 IME 候選視窗需獨立驗證。

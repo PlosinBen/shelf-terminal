@@ -44,7 +44,7 @@ import { BackupView } from './components/BackupView';
 import { QuickNoteOverlay } from './components/QuickNoteOverlay';
 import { useKeybindings } from './hooks/useKeybindings';
 import { moveMenuFocus } from './utils/renderer-overlay';
-import { useStore, setSettings, setUpdateStatus, addTab, addTerminalTabForSource, getTabOpenBlockReason, setActiveTab, removeTab, setSplitTab, clearUnread, setInvalidProjects, setPmActive, setConnectionHealth, setActiveProjectById, getActiveProjectId, getProjectById, getProjectViews, getProjectIndexById, reconcileProjects, listStableProjectViews, showProjectNotice, validateAgentProviderForOpen, projectDisplayLabel, enqueueExternalUrlIntent, removeExternalUrlIntent, beginExternalUrlIntentResolution, setExternalUrlIntentError } from './store';
+import { useStore, setUpdateStatus, addTab, addTerminalTabForSource, getTabOpenBlockReason, setActiveTab, removeTab, setSplitTab, clearUnread, setInvalidProjects, setPmActive, setConnectionHealth, setActiveProjectById, getActiveProjectId, getProjectById, getProjectViews, getProjectIndexById, reconcileProjects, listStableProjectViews, showProjectNotice, validateAgentProviderForOpen, projectDisplayLabel, enqueueExternalUrlIntent, removeExternalUrlIntent, beginExternalUrlIntentResolution, setExternalUrlIntentError } from './store';
 import { isAgentConnectionDead } from './store';
 import type { ConnectionHealth } from '@shared/types';
 import { PM_REPLY_SOURCE, SKILLS_PREVIEW_SOURCE, type ExternalUrlIntentDecision, type ExternalUrlIntentInput } from '@shared/external-url-intent';
@@ -61,7 +61,6 @@ import { DelegationTargetPicker } from './components/agent/DelegationPanel';
 import { enqueuePendingSend, setAuthError, setInMemoryMax, setSaveThrottleMs, peekAgentTab, setInitStatus, setCapabilities, flushAgentHistoryForExit, useAgentActivity } from './agentTabStore';
 import { isAgentSendBlockedByConnection } from './agent-connection-recovery';
 import { revealFirstAutopilotAssignment, setAppExitPreparing, setAwayMode, setChatStage } from './store-ui';
-import { getTheme, buildThemeVars } from './themes';
 import { clearAgentSession, completeAgentHistoryCleanup, queueAgentHistoryCleanup, loadAgentHistoryCleanup, cancelAgentHistoryCleanup } from './storage/agent-history';
 import { collectUnusedAgentViews } from './agent-view-cleanup';
 import { bindProcessMemorySummary } from './process-memory-sync';
@@ -385,11 +384,6 @@ export function App() {
     // Defer until the current store-driven render has committed.
     queueMicrotask(() => emit(Events.CONNECT_PROJECT, pendingConnectId));
   }, [projects, pendingConnectId]);
-
-  useEffect(() => {
-    window.shelfApi.settings.load().then(setSettings);
-    return window.shelfApi.settings.onChanged(setSettings);
-  }, []);
 
   useEffect(() => {
     const handleLinkClick = (event: MouseEvent) => {
@@ -1217,21 +1211,6 @@ export function App() {
       });
     }
   }, [settingsVisible, commandPickerVisible, devToolsVisible, editingProjectIndex]);
-
-  const theme = getTheme(settings.themeName);
-
-  useEffect(() => {
-    const style = document.documentElement.style;
-    style.setProperty('--font-interface', settings.interfaceFontFamily);
-    style.setProperty('--font-mono', settings.fontFamily);
-  }, [settings.interfaceFontFamily, settings.fontFamily]);
-
-  useEffect(() => {
-    const root = document.documentElement;
-    for (const [name, value] of Object.entries(buildThemeVars(theme))) {
-      root.style.setProperty(name, value);
-    }
-  }, [theme]);
 
   const activeProject = projects[activeProjectIndex] ?? null;
   const sshProjectFailure = activeProject && sshProjectFailures.get(activeProject.id);

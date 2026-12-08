@@ -255,7 +255,7 @@ title: shelf-terminal — Intent → File Index
 
 | Intent | File | Role |
 |--------|------|------|
-| Renderer 樣式載入順序 | `main.tsx`、`styles/tokens.css`、`styles/base.css` | Token、reset、字型與捲軸 |
+| Renderer 樣式載入與根元素設定 | `main.tsx`、`renderer-settings.ts`、`styles/tokens.css`、`styles/base.css` | Token、reset、根字體、主題與控制項繼承 |
 | Workspace 框架與控制項樣式 | `styles/layout.css`、`styles/workspace-controls.css` | Sidebar、TabBar、Terminal、選單、命令選擇器、右側 dock shell、底部工具列、Worktree 對話框與 PM |
 | 設定、內容面板與 Agent 樣式 | `styles/settings.css`、`styles/panels.css`、`styles/agent.css` | Folder Picker、Settings、Project Edit、SSH、Notes、Skills、Web、Backup、MCP、Agent 對話與狀態列 |
 | App 級浮層與委派樣式 | `styles/overlays.css` | 權限、Worktree 掃描、退出及連結預覽浮層，共用互動動畫與 Autopilot／Delegation |
@@ -337,7 +337,7 @@ title: shelf-terminal — Intent → File Index
 | 主題定義 | `themes.ts` | 內建主題的 Terminal、UI 與狀態色。強調色底上的文字用 `--on-accent`，錯誤、警告與成功文字用 `--agent-error`、`--agent-warning`、`--agent-success`。 |
 | Window API 型別 | `env.d.ts` | `window.shelfApi` TypeScript 宣告 |
 | 清除歷史 | `components/agent/ClearHistoryButton.tsx` | 清除 Agent View 歷史的操作入口 |
-| React entry | `main.tsx` | `createRoot` + `<App />` |
+| React entry | `main.tsx` | Shell、Project 與 Stop delegation 在初始化文件根樣式後掛載 |
 
 ## Shared (src/shared/)
 

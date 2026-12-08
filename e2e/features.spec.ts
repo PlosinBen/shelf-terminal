@@ -162,6 +162,8 @@ test('General font pickers apply interface and monospace settings independently'
   await openSettings();
   await expect(picker).toHaveValue(value!);
   await expect(ui).toHaveCSS('font-family', 'Georgia, serif');
+  await expect(page.locator('html')).toHaveCSS('--font-interface', 'Georgia, serif');
+  await expect(runtime.locator('html')).toHaveCSS('--font-interface', 'Georgia, serif');
   await picker.selectOption('custom');
   const stack = page.getByLabel('Monospace Font stack', { exact: true });
   await stack.fill('My Font, monospace');
@@ -169,6 +171,8 @@ test('General font pickers apply interface and monospace settings independently'
   await expect.poll(() => runtime.evaluate(() =>
     (window as any).__shelfTerminalCache__.values().next().value.term.options.fontFamily
   )).toBe('My Font, monospace');
+  await expect(page.locator('html')).toHaveCSS('--font-mono', 'My Font, monospace');
+  await expect(runtime.locator('html')).toHaveCSS('--font-mono', 'My Font, monospace');
   await openSettings();
   await expect(stack).toHaveValue('My Font, monospace');
 });

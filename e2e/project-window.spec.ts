@@ -2,9 +2,39 @@ import { createServer } from 'node:http';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { IPC } from '../src/shared/ipc-channels';
+import { getTheme } from '../src/renderer/themes';
 import { connectToProject, expect, openAgentFromProject, openAgentTab, readActiveTerminalText, sendAgentPrompt, stubLocalFonts, test } from './helpers';
 
 test.use({ homeProjectDirectories: false, isolatedLocalHome: true });
+
+test('Project root styles use saved settings on startup and update after detaching', async ({ shelfApp: { page, userDataDir } }) => {
+  const initialTheme = 'catppuccin-latte';
+  const changedTheme = 'nord';
+  const saveAppearance = (themeName: string, interfaceFontFamily: string) =>
+    page.evaluate(async ({ themeName, interfaceFontFamily }) => {
+      const settings = await window.shelfApi.settings.load();
+      await window.shelfApi.settings.save({ ...settings, themeName, interfaceFontFamily });
+    }, { themeName, interfaceFontFamily });
+  await saveAppearance(initialTheme, 'Georgia, serif');
+  await page.evaluate(cwd => window.shelfApi.project.add({
+    name: 'Styled Project', cwd, connection: { type: 'local' }, maxTabs: 5,
+  }), userDataDir);
+  await page.reload();
+  await expect(page.locator('html')).toHaveCSS('--bg', getTheme(initialTheme).ui.bg);
+  await expect(page.locator('body')).toHaveCSS('font-family', 'Georgia, serif');
+  const row = page.getByRole('group', { name: 'Styled Project', exact: true });
+  await row.click();
+  const project = await connectToProject(page);
+  await expect(project.locator('html')).toHaveCSS('--bg', getTheme(initialTheme).ui.bg);
+  await expect(project.locator('body')).toHaveCSS('font-family', 'Georgia, serif');
+
+  await row.click({ button: 'right' });
+  await page.getByRole('button', { name: 'Move Tabs to Project Window' }).click();
+  await expect(page.getByRole('button', { name: 'Go to Project Window' })).toBeVisible();
+  await saveAppearance(changedTheme, 'Courier, monospace');
+  await expect(project.locator('html')).toHaveCSS('--bg', getTheme(changedTheme).ui.bg);
+  await expect(project.locator('body')).toHaveCSS('font-family', 'Courier, monospace');
+});
 
 for (const fault of ['navigation held', 'READY held'] as const) {
   test(`reports one startup failure when ${fault} and stays quiet on retry`, async ({ shelfApp: { app, page, userDataDir } }, testInfo) => {
