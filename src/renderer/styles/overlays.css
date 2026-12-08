@@ -122,22 +122,23 @@
 .autopilot-worker-list { margin-block-start: 6px; }
 .autopilot-worker {
   --row-gap: 8px;
+  --worker-guide-inset: 18px;
   --worker-guide-width: 10px;
   --worker-disclosure-inset: 14px;
   --guide-elbow: 20px;
   position: relative;
-  margin-inline: 18px var(--row-inset);
-  padding: 8px 0 6px calc(var(--worker-guide-width) + var(--worker-disclosure-inset));
+  padding-block: 8px 6px;
+  padding-inline: calc(var(--worker-guide-inset) + var(--worker-guide-width) + var(--worker-disclosure-inset)) var(--row-inset);
 }
 .autopilot-worker::before, .autopilot-worker::after {
   content: '';
   position: absolute;
-  left: 0;
+  inset-inline-start: var(--worker-guide-inset);
 }
 .autopilot-worker::before {
   top: 0;
   bottom: 0;
-  border-left: 1px solid var(--border);
+  border-inline-start: 1px solid var(--border);
 }
 .autopilot-worker:last-child::before {
   bottom: auto;
@@ -217,11 +218,20 @@
 .autopilot-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 0 12px; padding: 4px 12px; border-left: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 5%, var(--bg)); font-size: var(--text-sm); font-weight: 550; }
 .autopilot-notice button { min-height: 24px; padding: 1px 2px; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .stop-delegation-window, .stop-delegation-window body, .stop-delegation-window #root { background: transparent; }
-.autopilot-stop-dialog { margin: auto; width: min(360px, calc(100% - 32px)); padding: 16px; background: var(--bg-secondary); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-panel); overflow-wrap: anywhere; }
+.autopilot-stop-dialog {
+  margin: auto;
+  width: min(360px, calc(100% - 32px));
+  background: var(--bg-secondary);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--elevation-dialog);
+  font-size: var(--text-base);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
 .autopilot-stop-dialog::backdrop { background: var(--scrim); }
-.autopilot-stop-dialog p { margin: 8px 0 16px; color: var(--text-muted); }
-.autopilot-stop-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
-.autopilot-stop-actions .delegation-stop { margin: 0; }
+.autopilot-stop-dialog .project-edit-footer { flex-wrap: wrap; }
 .autopilot-editor { padding: 10px 12px; border-top: 1px solid var(--border); }
 .autopilot-editor fieldset { min-width: 0; border: 0; }
 .autopilot-editor legend { margin-bottom: 4px; font-weight: 600; }

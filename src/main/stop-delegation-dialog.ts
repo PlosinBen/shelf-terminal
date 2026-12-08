@@ -1,7 +1,7 @@
 import { ipcMain, WebContentsView, type WebContents } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import { log } from '@shared/logger';
-import { STOP_DELEGATION_DIALOG_PARAM, STOP_DELEGATION_THEME_PARAM } from '@shared/stop-delegation-dialog';
+import { STOP_DELEGATION_DIALOG_PARAM, STOP_DELEGATION_INTERFACE_FONT_PARAM, STOP_DELEGATION_THEME_PARAM } from '@shared/stop-delegation-dialog';
 import { getMainWindow, getSettings } from './app-state';
 import { isShelfSender } from './project-windows';
 
@@ -24,8 +24,10 @@ export function registerStopDelegationDialog(preload: string, rendererUrl: () =>
     const contents = view.webContents;
     const sender = event.sender;
     const url = new URL(rendererUrl());
+    const { themeName, interfaceFontFamily } = getSettings();
     url.searchParams.set(STOP_DELEGATION_DIALOG_PARAM, worker);
-    url.searchParams.set(STOP_DELEGATION_THEME_PARAM, getSettings().themeName);
+    url.searchParams.set(STOP_DELEGATION_THEME_PARAM, themeName);
+    url.searchParams.set(STOP_DELEGATION_INTERFACE_FONT_PARAM, interfaceFontFamily);
     view.setBackgroundColor('#00000000');
     view.setVisible(false);
     contents.setWindowOpenHandler(() => ({ action: 'deny' }));

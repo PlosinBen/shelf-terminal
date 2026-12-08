@@ -210,7 +210,12 @@ test.describe('user-initiated worktree create', () => {
         workerDefaults: { [title.includes('confirmed only after child sign-in') ? COPILOT_PROVIDER : CLAUDE_PROVIDER]: { model: FAKE_WORKTREE_MODEL.PRO, effort: 'max' } },
       }));
     }
-    const forceCreateFailure = testInfo.titlePath.join(' ').includes('migration rollback failure');
+    if (title.includes('Autopilot stop confirmation')) {
+      fs.writeFileSync(path.join(userDataDir, 'settings.json'), JSON.stringify({
+        interfaceFontFamily: '"Georgia", serif',
+      }));
+    }
+    const forceCreateFailure = title.includes('migration rollback failure');
     app = await launchElectron({
       args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
       env: {
@@ -1861,7 +1866,6 @@ test.describe('user-initiated worktree create', () => {
 
   test('Autopilot stop confirmation centers over connected Projects and keeps its worker', async ({}, info) => {
     const owner = await openAgentFromProject(page);
-    fs.writeFileSync(path.join(userDataDir, 'release-a'), '');
     const target = 'feature/stop-disconnected-' + 'long-worker-name-'.repeat(5) + 'end';
     for (const [branch, note] of [
       [target, 'demo.md'],
@@ -1872,7 +1876,9 @@ test.describe('user-initiated worktree create', () => {
       await expect(create.getByRole('checkbox', { name: /Autopilot/ })).toBeChecked();
       await create.getByRole('button', { name: 'Create', exact: true }).click();
       await expect(create).toBeHidden({ timeout: 30_000 });
+      if (note === 'demo.md') await page.getByRole('button', { name: 'Pause reports' }).click();
     }
+    fs.writeFileSync(path.join(userDataDir, 'release-a'), '');
     const sidebar = page.getByRole('complementary', { name: 'Autopilot' });
     const ownerPanel = sidebar.getByRole('region', { name: /^WT Base \/ / });
     const worker = ownerPanel.locator('.autopilot-worker', { hasText: target });
@@ -1944,6 +1950,18 @@ test.describe('user-initiated worktree create', () => {
       const dialog = await stopDelegationDialog(page);
       await expect(dialog).toHaveAccessibleName('Stop delegation for ' + target + '?');
       await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+      const shellFont = await page.locator('body').evaluate(el => getComputedStyle(el).fontFamily);
+      expect(shellFont).toBe('Georgia, serif');
+      for (const element of [
+        dialog.locator('#stop-delegation-title'),
+        dialog.getByText('Current work will continue.', { exact: false }),
+        dialog.getByRole('button', { name: 'Cancel' }),
+        dialog.getByRole('button', { name: 'Stop delegation' }),
+      ]) {
+        await expect(element).toHaveCSS('font-family', shellFont);
+        await expect(element).toHaveCSS('font-size', '14px');
+        await expect(element).toHaveCSS('line-height', '21px');
+      }
       const box = (await dialog.boundingBox())!;
       const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
       expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThan(2);
@@ -2305,6 +2323,20 @@ test.describe('user-initiated worktree create', () => {
     await expect(a).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await toggle.hover();
     await expect(a).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    const panelBounds = (await panel.boundingBox())!;
+    const resizeBounds = (await page.getByRole('separator', { name: 'Resize Autopilot' }).boundingBox())!;
+    const workerBounds = (await a.boundingBox())!;
+    const siblingBounds = (await b.boundingBox())!;
+    for (const x of [resizeBounds.x + resizeBounds.width + 1, panelBounds.x + panelBounds.width - 2]) {
+      for (const [row, adjacent, bounds] of [[a, b, workerBounds], [b, a, siblingBounds]] as const) {
+        const y = bounds.y + bounds.height / 2;
+        await page.mouse.move(x, y);
+        await expect(row).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+        await expect(adjacent).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+        expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('button') === null, { x, y })).toBe(true);
+      }
+    }
+    expect(await branch.evaluate(el => getComputedStyle(el).fontFamily)).toContain('monospace');
     await heading.hover();
     await a.getByRole('button', { name: 'Intervene', exact: true }).focus();
     await page.keyboard.press('Tab');
