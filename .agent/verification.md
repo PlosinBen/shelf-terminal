@@ -150,6 +150,8 @@ PM 與 Skills 的對比案例使用 Catppuccin Latte、Saffron 和 Catppuccin Mo
 
 `e2e/window-focus.spec.ts` 選用原生啟動模式並停用 Playwright 的 focus emulation，透過 Electron 原生視窗的 hide/show 驗證失焦與回焦。案例觀察下一次鍵盤輸入、游標插入位置、對話框操作及 split 的 PTY input 收件 tab。未讀案例透過 PTY output IPC 建立兩個 badge，再於視窗隱藏時切換 active tab，核對回焦只清除該 tab。此 spec 會顯示測試視窗，且使用獨立的暫存 Project。macOS 預設略過。安排可切換前景的時段，再執行 `SHELF_E2E_NATIVE_FOCUS=1 npm run test:e2e -- e2e/window-focus.spec.ts`。
 
+`e2e/project-reactivation.spec.ts` 在 macOS 背景視窗重播 Project 失焦、視窗失焦、Shell 先回焦、視窗回焦的 Electron 事件順序。測試攔截原生 `WebContents.focus()`，先斷言還原後的 owner，再以 Playwright 送鍵核對兩個 Terminal pane 的 PTY 收件和 Agent composer 的草稿、插入點。實際 Cmd+Tab 與 OS 第一鍵的路由需在 macOS 桌面驗證。
+
 `e2e/agent-flows.spec.ts` 的 Clear History 案例驗證空對話、回覆中與 idle 但尚有 pending send 的停用提示，也驗證取消、確認、草稿保留，以及開窗後收到新回合時的確認失效。Codex 閒置且支援停止晚到工作時，案例驗證原生確認窗關閉所用的 Escape 會中斷已開始的停止手勢。`e2e/multi-agent-views.spec.ts` 驗證切換 View 關閉確認視窗，重新開啟並確認後，只有目標 View 的本機歷史在重連後清空。
 
 `npm run test:e2e -- e2e/agent-init-gate.spec.ts` 在 Electron 中終止測試 app 的本機 dispatcher，透過實際 health 事件觀察原 pane 的重連提示、焦點、游標及帶附件草稿。測試延遲 fake provider 的 capability probe，確認斷線及重連期間沒有 send IPC，恢復後手動送出一次。此 spec 也驗證首次初始化的 status 與輸入鎖定，以及初始化失敗的重試行為。

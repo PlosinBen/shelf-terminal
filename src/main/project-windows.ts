@@ -1,4 +1,4 @@
-import { app, BaseWindow, WebContentsView, dialog, ipcMain, type Event, type RenderProcessGoneDetails, type WebContents, type WebFrameMain } from 'electron';
+import { app, BaseWindow, WebContentsView, dialog, ipcMain, webContents, type BrowserWindow, type Event, type RenderProcessGoneDetails, type WebContents, type WebFrameMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import { isAgentProvider } from '@shared/agent-providers';
 import { DEFAULT_MAX_PROJECT_WINDOWS } from '@shared/defaults';
@@ -37,6 +37,43 @@ const runtimes = new Map<string, Runtime>();
 const SHELL_PROJECT_LAYER = 1;
 let selectedProjectId: string | null = null;
 let inlineBounds: ProjectWindowBounds | null = null;
+
+interface ReactivationFocus {
+  project: Runtime | null;
+  inactive: boolean;
+}
+
+const reactivationFocus = new WeakMap<BrowserWindow, ReactivationFocus>();
+
+function canRestoreProjectFocus(shell: BrowserWindow, runtime: Runtime) {
+  return runtime.projectId === selectedProjectId && !runtime.detached && runtime.view.getVisible()
+    && !runtime.view.webContents.isDestroyed() && shell.isEnabled()
+    && !shell.getChildWindows().some(child => child.isModal() && child.isVisible())
+    && !shell.contentView.children.some(view => view instanceof WebContentsView && view.getVisible()
+      && view.webContents !== shell.webContents && view !== runtime.view);
+}
+
+export function bindProjectWindowReactivation(shell: BrowserWindow) {
+  if (process.platform !== 'darwin') return;
+  const focus: ReactivationFocus = { project: null, inactive: false };
+  reactivationFocus.set(shell, focus);
+  shell.webContents.on('focus', () => {
+    if (!focus.inactive) focus.project = null;
+  });
+  shell.on('blur', () => { focus.inactive = true; });
+  shell.on('focus', () => {
+    if (!focus.inactive) return;
+    focus.inactive = false;
+    const project = focus.project;
+    focus.project = null;
+    // On macOS BrowserWindow restores its primary contents before emitting focus.
+    // The previous WebContents is already unavailable when the window blurs.
+    const owner = webContents.getFocusedWebContents();
+    if (!project || !canRestoreProjectFocus(shell, project)) return;
+    if (owner === shell.webContents) project.view.webContents.focus();
+    if (owner === project.view.webContents) focus.project = project;
+  });
+}
 
 type FrameSender = { sender: WebContents; senderFrame: WebFrameMain | null };
 
@@ -272,6 +309,10 @@ async function ensureRuntime(projectId: string, preload: string, rendererUrl: st
     rendererReady, receivingCommands: false, visible: false,
   };
   runtimes.set(projectId, runtime);
+  const focus = reactivationFocus.get(shell);
+  if (focus) view.webContents.on('focus', () => {
+    if (!focus.inactive && !runtime.detached && view.getVisible()) focus.project = runtime;
+  });
   view.webContents.once('destroyed', () => disposeRuntime(runtime));
   setup(view.webContents);
   shell.contentView.addChildView(view, SHELL_PROJECT_LAYER);
@@ -447,8 +488,11 @@ export function registerProjectWindowHandlers(config: ProjectWindowConfig) {
     focusProjectWindow(runtime, runtime.detached);
   });
   ipcMain.on(IPC.PROJECT_WINDOW_LAYOUT, (event, projectId: string | null, bounds: ProjectWindowBounds | null) => {
-    if (!isMainFrame(event, getMainWindow()?.webContents)) return;
+    const shell = getMainWindow();
+    if (!shell || !isMainFrame(event, shell.webContents)) return;
     if (bounds && (!Object.values(bounds).every(Number.isSafeInteger) || bounds.width < 0 || bounds.height < 0)) return;
+    const focus = reactivationFocus.get(shell);
+    if (focus?.project && (focus.project.projectId !== projectId || !bounds)) focus.project = null;
     selectedProjectId = projectId;
     inlineBounds = bounds;
     for (const runtime of runtimes.values()) placeInline(runtime);
