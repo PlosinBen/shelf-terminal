@@ -53,7 +53,7 @@ function canRestoreProjectFocus(shell: BrowserWindow, runtime: Runtime) {
       && view.webContents !== shell.webContents && view !== runtime.view);
 }
 
-export function bindProjectWindowReactivation(shell: BrowserWindow) {
+export function bindProjectWindowReactivation(shell: BrowserWindow, hasBlockingShelfModal: () => boolean) {
   if (process.platform !== 'darwin') return;
   const focus: ReactivationFocus = { project: null, inactive: false };
   reactivationFocus.set(shell, focus);
@@ -69,7 +69,7 @@ export function bindProjectWindowReactivation(shell: BrowserWindow) {
     // On macOS BrowserWindow restores its primary contents before emitting focus.
     // The previous WebContents is already unavailable when the window blurs.
     const owner = webContents.getFocusedWebContents();
-    if (!project || !canRestoreProjectFocus(shell, project)) return;
+    if (!project || hasBlockingShelfModal() || !canRestoreProjectFocus(shell, project)) return;
     if (owner === shell.webContents) project.view.webContents.focus();
     if (owner === project.view.webContents) focus.project = project;
   });
@@ -182,8 +182,13 @@ function placeInline(runtime: Runtime) {
   if (restoreFocus) focusProjectContents(runtime.view.webContents);
 }
 
-function usesBackgroundWindows() {
+export function usesBackgroundWindows() {
   return process.env.NODE_ENV === 'test' && app.commandLine.hasSwitch(E2E_BACKGROUND_WINDOWS_SWITCH);
+}
+
+export function hasSelectedInlineProject(): boolean {
+  const runtime = selectedProjectId ? runtimes.get(selectedProjectId) : undefined;
+  return !!runtime && !runtime.detached;
 }
 
 function focusProjectContents(contents: WebContents) {

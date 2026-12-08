@@ -65,7 +65,7 @@ export type ProjectWindowCommand =
 export const PROJECT_WINDOW_SHELL_ACTIONS = [
   'toggleProjectList', 'openSettings', 'toggleDevTools', 'toggleNotes', 'togglePm',
   'toggleSkills', 'toggleMcp', 'toggleBackup', 'toggleAutopilot', FOCUS_WORKSPACE_CONTROLS_ACTION,
-  'quickNote', 'toggleConnectedFilter', 'newProject', 'prevProject', 'nextProject', 'removeProject',
+  'toggleConnectedFilter', 'prevProject', 'nextProject', 'removeProject',
 ] as const;
 export type ProjectWindowShellAction = typeof PROJECT_WINDOW_SHELL_ACTIONS[number];
 

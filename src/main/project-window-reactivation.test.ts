@@ -50,14 +50,16 @@ const shell = Object.assign(new EventEmitter(), {
 const layout = (projectId: string | null) => (mocks.ipc as EventEmitter).emit(IPC.PROJECT_WINDOW_LAYOUT, {
   sender: shell.webContents, senderFrame: shell.webContents.mainFrame,
 }, projectId, projectId ? { x: 0, y: 0, width: 600, height: 400 } : null);
+let modalOpening = false;
 
 beforeEach(() => {
+  modalOpening = false;
   vi.stubGlobal('process', Object.create(process, { platform: { value: 'darwin' } }));
   mocks.ipc = Object.assign(new EventEmitter(), { handle: vi.fn() });
   mocks.shell = shell;
   mocks.owner = shell.webContents;
   projectWindows.registerProjectWindowHandlers({ preload: '', rendererUrl: () => 'file:///index.html', setup: () => {}, exitPending: () => false });
-  projectWindows.bindProjectWindowReactivation(shell as unknown as Electron.BrowserWindow);
+  projectWindows.bindProjectWindowReactivation(shell as unknown as Electron.BrowserWindow, () => modalOpening);
 });
 
 afterEach(() => {
@@ -95,11 +97,12 @@ test('restores the inline Project that owned focus before macOS activation picke
   expect(mocks.owner).toBe(project);
 });
 
-test.each(['shell input', 'popup', 'covered', 'switched', 'destroyed'])('leaves focus alone with %s', async scenario => {
+test.each(['shell input', 'popup', 'opening popup', 'covered', 'switched', 'destroyed'])('leaves focus alone with %s', async scenario => {
   const project = await openProject();
   project.focus();
   if (scenario === 'shell input') shell.webContents.focus();
   if (scenario === 'popup') shell.contentView.addChildView(new View());
+  if (scenario === 'opening popup') modalOpening = true;
   leave(mocks.owner as Contents);
   if (scenario === 'covered') {
     (mocks.ipc as EventEmitter).emit(IPC.PROJECT_WINDOW_LAYOUT, { sender: shell.webContents, senderFrame: shell.webContents.mainFrame }, 'project-a', null);

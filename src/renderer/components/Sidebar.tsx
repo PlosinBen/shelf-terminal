@@ -26,6 +26,8 @@ import { computeVisibleProjectIndices } from '../project-grouping';
 import { ConnectionPlugIcon, FilterIcon, PinIcon, SearchIcon } from './icons';
 import { clampMenuPosition, PROJECT_ACTIONS_MENU_CLASS } from '../menu-position';
 import { isContextMenuKey, moveMenuFocus, useKeyboardMenuFocus } from '../utils/renderer-overlay';
+import { openShelfModal } from '../shelf-modal';
+import { SHELF_MODAL } from '@shared/shelf-modal';
 
 export type ProjectSearchKeyAction = 'up' | 'down' | 'activate' | 'close' | 'none';
 
@@ -316,7 +318,7 @@ export function Sidebar() {
   };
 
   const handleNewProject = () => {
-    emit(Events.OPEN_FOLDER_PICKER);
+    void openShelfModal(SHELF_MODAL.newProject);
   };
 
   const handleProjectSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {

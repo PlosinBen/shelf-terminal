@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { connectToProject, selectedProjectPage, test, expect, selectTheme, stubLocalFonts, readActiveTerminalText } from './helpers';
+import { connectToProject, selectedProjectPage, test, expect, selectTheme, stubLocalFonts, readActiveTerminalText, selectFolderFromPicker } from './helpers';
 import { CLAUDE_PROVIDER } from '../src/shared/agent-providers';
 import { IPC } from '../src/shared/ipc-channels';
 import { PROJECT_NOTICE_AUTO_DISMISS_MS } from '../src/renderer/project-notice';
@@ -14,12 +14,7 @@ async function setupProject(page: Page) {
   const projectName = ['shelf-test-a', 'shelf-test-b', 'shelf-test-c'][projectIndex];
   if (!projectName) throw new Error(`No test directory available for project ${projectIndex + 1}`);
 
-  await page.locator('.sidebar-btn', { hasText: '+' }).click();
-  await expect(page.locator('.folder-picker-overlay')).toBeVisible({ timeout: 5_000 });
-  await expect(page.locator('.fp-browser-path')).toContainText('/', { timeout: 5_000 });
-  await page.locator('.folder-picker-item', { hasText: projectName }).click();
-  await page.keyboard.press(`${modifier}+Enter`);
-  await expect(page.locator('.folder-picker-overlay')).not.toBeVisible({ timeout: 3_000 });
+  await selectFolderFromPicker(page, projectName);
 
   const prompt = page.locator('.connect-prompt');
   await expect(prompt).toBeVisible({ timeout: 5_000 });

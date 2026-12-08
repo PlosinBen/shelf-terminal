@@ -88,6 +88,12 @@ UI chrome 一律使用 [tokens.css](../../src/renderer/styles/tokens.css) 的 3 
 
 ## 通用元件與無障礙慣例
 
+### Shelf 自繪 modal 入口
+
+`openShelfModal(kind, projectId?)` 目前接收 `newProject` 與 `quickNote`。Shell 有內嵌 Project 時，以及 Project renderer 從內嵌或分離視窗發起時，main 將全視窗透明 `WebContentsView` 放到來源原生視窗最上層。背景 view 保留 bounds 與可見性，由 modal scrim 變暗。Main 阻擋同一 owner 內的背景 WebContents 和 Web guest 的鍵鼠輸入，並在 owner 仍有焦點時將焦點還給開啟前的 contents 或發起 contents。沒有內嵌 Project 的 Shell 使用同文件的 `ShelfModalSurface` top layer。
+
+Modal renderer 透過共用入口載入根樣式，完成初始聚焦後通知 main 顯示。元件維持各自的 Esc、背景點擊和提交行為。Quick Note 綁定發起時的 Project。New Project 的選擇交回 Shell 原有建立或啟用流程。入口只接受 Shell 或 Project 的主 frame，modal context、ready 與 close 只接受該 modal 主 frame。原生提示和局部非 modal 仍有各自的入口。
+
 - **圖示**：結構與狀態圖示一律使用 [icons.tsx](../../src/renderer/components/icons.tsx) 的 24×24、`strokeWidth={2}`、`currentColor` 手繪 SVG（內含 `aria-hidden="true"`），禁止以 emoji 或 Unicode 符號取代；icon-only 按鈕須提供 `aria-label` 或 `.sr-only` 名稱，切換型按鈕須提供 `aria-pressed`。
 - **對話框與彈窗**：Modal／Prompt 一律標記 `role="dialog"`、`aria-modal="true"` 與 accessible name，並接入 `useDialogFocus` 與 `dismissOnEscape`（[renderer-overlay.ts](../../src/renderer/utils/renderer-overlay.ts)）。
 - **語意互動元素**：可點擊項目一律使用 `<button>`（或完整鍵盤語意），禁止裸 `<div onClick>`；可拖曳調寬分隔線共用 `ResizeSeparator`（支援方向鍵調整）。

@@ -44,6 +44,8 @@ import { BackupView } from './components/BackupView';
 import { QuickNoteOverlay } from './components/QuickNoteOverlay';
 import { useKeybindings } from './hooks/useKeybindings';
 import { moveMenuFocus } from './utils/renderer-overlay';
+import { acceptFolderSelection, openShelfModal } from './shelf-modal';
+import { SHELF_MODAL } from '@shared/shelf-modal';
 import { useStore, setUpdateStatus, addTab, addTerminalTabForSource, getTabOpenBlockReason, setActiveTab, removeTab, setSplitTab, clearUnread, setInvalidProjects, setPmActive, setConnectionHealth, setActiveProjectById, getActiveProjectId, getProjectById, getProjectViews, getProjectIndexById, reconcileProjects, listStableProjectViews, showProjectNotice, validateAgentProviderForOpen, projectDisplayLabel, enqueueExternalUrlIntent, removeExternalUrlIntent, beginExternalUrlIntentResolution, setExternalUrlIntentError } from './store';
 import { isAgentConnectionDead } from './store';
 import type { ConnectionHealth } from '@shared/types';
@@ -289,6 +291,7 @@ function openTabFromShelf(projectId: string, tab: ProjectWindowTabRequest) {
 }
 
 export function App() {
+  useEffect(() => projectWindowId ? undefined : window.shelfApi.shelfModal.onFolderSelected(acceptFolderSelection), []);
   useEffect(() => {
     const id = projectWindowId;
     if (!id) return window.shelfApi.projectWindow.onEdit(setEditingProjectById);
@@ -321,7 +324,7 @@ export function App() {
     }, error => console.error('Could not read Project Windows', error));
     return () => { alive = false; off(); };
   }, []);
-  const { projectWindows, projects, activeProjectIndex, activeProjectId, sidebarVisible, settingsVisible, commandPickerVisible, devToolsVisible, notesVisible, skillsVisible, mcpVisible, backupVisible, editingProjectIndex, settings, pmVisible, awayMode, worktreeScans, appExitPreparing, quickNoteVisible } = useStore();
+  const { projectWindows, projects, activeProjectIndex, activeProjectId, sidebarVisible, settingsVisible, commandPickerVisible, devToolsVisible, notesVisible, skillsVisible, mcpVisible, backupVisible, editingProjectIndex, settings, pmVisible, awayMode, worktreeScans, appExitPreparing, quickNoteProjectId } = useStore();
   useKeybindings();
 
   useEffect(() => {
@@ -1216,7 +1219,7 @@ export function App() {
   const sshProjectFailure = activeProject && sshProjectFailures.get(activeProject.id);
   const remote = activeProject && !isWorktreeUnavailable(activeProject) && projectWindows.get(activeProject.id);
   const stableProjectViews = listStableProjectViews().filter(project => !projectWindows.has(project.id));
-  const connectPromptFocusBlocked = quickNoteVisible || settingsVisible || commandPickerVisible
+  const connectPromptFocusBlocked = projects.some(project => project.id === quickNoteProjectId) || settingsVisible || commandPickerVisible
     || editingProjectIndex !== null || appExitPreparing;
   // Stable across unrelated store updates; reattach only when overlay ownership
   // changes or the keyed Project prompt mounts. See keybindings-shell#8.
@@ -1289,7 +1292,7 @@ export function App() {
           <div className={activeProject?.splitTabId ? 'split-view' : 'terminal-fill'}>
             {projectsLoaded && projects.length === 0 && (
               <div className="empty-project-action">
-                <button className="conn-btn primary-action" onClick={() => emit(Events.OPEN_FOLDER_PICKER)}>
+                <button className="conn-btn primary-action" onClick={() => void openShelfModal(SHELF_MODAL.newProject)}>
                   Open a project folder
                 </button>
               </div>

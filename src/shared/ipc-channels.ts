@@ -40,6 +40,11 @@ export const IPC = {
   DIALOG_CONFIRM: 'dialog:confirm',
   DIALOG_STOP_DELEGATION: 'dialog:stop-delegation',
   DIALOG_STOP_DELEGATION_RESULT: 'dialog:stop-delegation-result',
+  SHELF_MODAL_OPEN: 'shelf-modal:open',
+  SHELF_MODAL_CONTENT: 'shelf-modal:content',
+  SHELF_MODAL_READY: 'shelf-modal:ready',
+  SHELF_MODAL_CLOSE: 'shelf-modal:close',
+  SHELF_MODAL_FOLDER_SELECTED: 'shelf-modal:folder-selected',
 
   // Renderer → Main (send, no response)
   PTY_INPUT: 'pty:input',

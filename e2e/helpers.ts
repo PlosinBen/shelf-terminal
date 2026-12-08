@@ -6,6 +6,35 @@ import os from 'os';
 import { FAKE_TEST_ENV } from '../agent-server/providers/fake/test-env';
 import { E2E_BACKGROUND_WINDOWS_SWITCH } from '../src/shared/project-windows';
 import { STOP_DELEGATION_DIALOG_PARAM } from '../src/shared/stop-delegation-dialog';
+import { SHELF_MODAL, SHELF_MODAL_PARAM, type ShelfModalKind } from '../src/shared/shelf-modal';
+
+export async function shelfModalPage(opener: Page, kind: ShelfModalKind): Promise<Page> {
+  let target: Page | undefined;
+  await expect.poll(() => {
+    target = opener.context().pages().find(page => !page.isClosed() && page.url() &&
+      new URL(page.url()).searchParams.get(SHELF_MODAL_PARAM) === kind);
+    return !!target;
+  }).toBe(true);
+  return target!;
+}
+
+export async function selectFolderFromPicker(shell: Page, name?: string): Promise<void> {
+  await shell.getByRole('button', { name: 'New project', exact: true }).click();
+  let picker: Page | undefined;
+  await expect.poll(async () => {
+    picker = shell.context().pages().find(page => !page.isClosed() && page.url()
+      && new URL(page.url()).searchParams.get(SHELF_MODAL_PARAM) === SHELF_MODAL.newProject);
+    if (!picker && await shell.locator('.folder-picker-overlay').isVisible()) picker = shell;
+    return !!picker;
+  }).toBe(true);
+  const target = picker!;
+  await expect(target.locator('.fp-browser-path')).toContainText('/');
+  if (name) await target.locator('.folder-picker-item', { hasText: name }).click();
+  await target.getByRole('button', { name: /^(Select|Open)$/ }).click().catch(error => {
+    if (!target.isClosed()) throw error;
+  });
+  await expect.poll(() => target.isClosed() || target.locator('.folder-picker-overlay').isHidden()).toBe(true);
+}
 
 export async function stopDelegationDialog(shell: Page) {
   let target: Page | undefined;

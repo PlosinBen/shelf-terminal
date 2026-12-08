@@ -56,6 +56,7 @@ test('Local browsing lists the configured starting folder once', async ({ shelfA
 
 test('SSH preflight keeps failures inline, clears the password and invalidates test details on edit', async ({ shelfApp: { page } }) => {
   const picker = page.getByRole('dialog');
+  await expect(picker).toHaveCount(1);
   await expect(picker.getByRole('textbox')).toBeFocused();
   await picker.getByRole('button', { name: 'Cancel' }).click();
   await selectTheme(page, 'saffron');
@@ -87,10 +88,11 @@ test('SSH preflight keeps failures inline, clears the password and invalidates t
 
   await password.fill('fixture-password');
   await expect(picker.getByRole('button', { name: 'Failed', exact: true })).toHaveCount(0);
-  const before = await picker.boundingBox();
+  const panel = picker.locator('.folder-picker');
+  const before = await panel.boundingBox();
   await testConnection.click();
   await expect(picker.getByText('Succeeded')).toBeVisible();
-  expect((await picker.boundingBox())?.height).toBe(before?.height);
+  expect((await panel.boundingBox())?.height).toBe(before?.height);
   await expect(password).toHaveValue('');
   await picker.getByRole('button', { name: 'Close', exact: true }).click();
   await picker.getByRole('button', { name: 'Connected', exact: true }).click();

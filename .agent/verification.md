@@ -29,6 +29,8 @@ title: Shelf — 驗證能力與執行入口
 
 Renderer 根樣式由 `e2e/features.spec.ts` 的 General font pickers 檢查 Shell 與 Project 的字體設定更新，`e2e/project-window.spec.ts` 檢查 Project 啟動與分離後的主題及字體，`e2e/worktree-manual-create.spec.ts` 的 Autopilot Stop 案例核對獨立文件的主題、透明背景、控制項繼承及設定更新後的局部覆寫。
 
+`e2e/shelf-modal.spec.ts` 在隔離背景 Electron 核對 New Project 與 Quick Note 的原生 owner、上層順序、全視窗 bounds、半透明 scrim、背景 Project 可見、Web guest 輸入阻擋，以及關閉後 Terminal 草稿與 Web 網址欄游標。背景 fixture 驗證 renderer 的焦點與 Electron 的圖層；OS 前景焦點另需桌面環境。
+
 ## Agent 鍵盤操作
 
 Worktree reconciliation 的 Agent file mentions 案例以實際 child checkout 驗證相對路徑、同名檔案、目錄篩選、方向鍵、Tab、Enter、Esc、晚到的搜尋回應與合成 IME。Fake provider 從收到的 prompt 取得路徑並以 session cwd 開檔。SSH agent deploy spec 的 dispatcher／direct 路徑以同一 fake provider 從容器內的 session cwd 開檔。真人 provider 和真實 IME 候選視窗需獨立驗證。
@@ -152,7 +154,7 @@ PM 與 Skills 的對比案例使用 Catppuccin Latte、Saffron 和 Catppuccin Mo
 
 `e2e/window-focus.spec.ts` 選用原生啟動模式並停用 Playwright 的 focus emulation，透過 Electron 原生視窗的 hide/show 驗證失焦與回焦。案例觀察下一次鍵盤輸入、游標插入位置、對話框操作及 split 的 PTY input 收件 tab。未讀案例透過 PTY output IPC 建立兩個 badge，再於視窗隱藏時切換 active tab，核對回焦只清除該 tab。此 spec 會顯示測試視窗，且使用獨立的暫存 Project。macOS 預設略過。安排可切換前景的時段，再執行 `SHELF_E2E_NATIVE_FOCUS=1 npm run test:e2e -- e2e/window-focus.spec.ts`。
 
-`e2e/project-reactivation.spec.ts` 在 macOS 背景視窗重播 Project 失焦、視窗失焦、Shell 先回焦、視窗回焦的 Electron 事件順序。測試攔截原生 `WebContents.focus()`，先斷言還原後的 owner，再以 Playwright 送鍵核對兩個 Terminal pane 的 PTY 收件和 Agent composer 的草稿、插入點。實際 Cmd+Tab 與 OS 第一鍵的路由需在 macOS 桌面驗證。
+`e2e/project-reactivation.spec.ts` 在 macOS 背景視窗重播 Project 失焦、視窗失焦、Shell 先回焦、視窗回焦的 Electron 事件順序。測試攔截原生 `WebContents.focus()`，先斷言還原後的 owner，再以 Playwright 送鍵核對兩個 Terminal pane 的 PTY 收件和 Agent composer 的草稿、插入點。Quick Note 顯示期間重播回焦，核對 Project 不會搶回輸入。關閉後核對 composer 及插入點。Unit 測試涵蓋 modal 尚未顯示的載入期間。實際 Cmd+Tab 與 OS 第一鍵的路由需在 macOS 桌面驗證。
 
 `e2e/agent-flows.spec.ts` 的 Clear History 案例驗證空對話、回覆中與 idle 但尚有 pending send 的停用提示，也驗證取消、確認、草稿保留，以及開窗後收到新回合時的確認失效。Codex 閒置且支援停止晚到工作時，案例驗證原生確認窗關閉所用的 Escape 會中斷已開始的停止手勢。`e2e/multi-agent-views.spec.ts` 驗證切換 View 關閉確認視窗，重新開啟並確認後，只有目標 View 的本機歷史在重連後清空。
 

@@ -1,5 +1,6 @@
 import { IPC } from '../src/shared/ipc-channels';
-import { connectToProject, expect, openAgentTab, projectContents, test } from './helpers';
+import { SHELF_MODAL } from '../src/shared/shelf-modal';
+import { connectToProject, expect, openAgentTab, projectContents, shelfModalPage, test } from './helpers';
 
 test.use({ homeProjectDirectories: false, isolatedLocalHome: true });
 test.skip(process.platform !== 'darwin', 'Replays the macOS Electron focus event order');
@@ -71,5 +72,19 @@ test('reactivation returns input to the original Project pane and composer caret
   await expect(composer).toBeFocused();
   await project.keyboard.type('!');
   await expect(composer).toHaveValue('stay her!e');
+  expect(await composer.evaluate((element: HTMLTextAreaElement) => element.selectionStart)).toBe(9);
+
+  await project.keyboard.press('Meta+n');
+  const modal = await shelfModalPage(project, SHELF_MODAL.quickNote);
+  const note = modal.getByRole('textbox');
+  await expect(note).toBeFocused();
+  const shellId = await (await app.browserWindow(shell)).evaluate(window => window.webContents.id);
+  expect(await simulateActivation()).toEqual({ owner: shellId, visible: false });
+  await note.press('x');
+  await expect(note).toHaveValue('x');
+  await modal.keyboard.down('Escape').catch(error => { if (!modal.isClosed()) throw error; });
+  await expect.poll(() => modal.isClosed()).toBe(true);
+  expect(await simulateActivation()).toEqual({ owner: projectId, visible: false });
+  await expect(composer).toBeFocused();
   expect(await composer.evaluate((element: HTMLTextAreaElement) => element.selectionStart)).toBe(9);
 });

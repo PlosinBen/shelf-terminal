@@ -22,6 +22,7 @@ import { getMainWindow, setMainWindow, setSettings, getSettings } from './app-st
 import { setProjectsRepository } from './projects/repository-provider';
 import { registerAllIpcHandlers } from './ipc';
 import { registerStopDelegationDialog } from './stop-delegation-dialog';
+import { isShelfModalBlocking, registerShelfModals } from './shelf-modal';
 import { hardenWebSession, installWebviewHardening } from './web-session-harden';
 import { registerLocalDocumentScheme } from './local-document-web';
 import { shouldRecreateWindowOnActivate } from './window-lifecycle';
@@ -64,6 +65,7 @@ function bindProjectWebContents(contents: WebContents) {
   const isMac = process.platform === 'darwin';
   contents.on('did-attach-webview', (_event, guest) => {
     guest.on('before-input-event', (event, input) => {
+      if (isShelfModalBlocking(guest)) return;
       if (input.type === 'keyDown' && isOrdinaryReloadKey(input, isMac)) {
         event.preventDefault();
         if (!input.isAutoRepeat && !exitController.preparing()) guest.reload();
@@ -85,6 +87,7 @@ function bindProjectWebContents(contents: WebContents) {
   contents.setWindowOpenHandler(createExternalWindowOpenHandler(navigation));
   contents.on('will-navigate', (event, url) => handleExternalWillNavigate(event, url, contents.getURL(), navigation));
   contents.on('before-input-event', (event, input) => {
+    if (isShelfModalBlocking(contents)) return;
     if (isDevToolsKeyEvent(input)) {
       event.preventDefault();
       contents.toggleDevTools();
@@ -114,9 +117,10 @@ function createWindow() {
     },
   });
   setMainWindow(win);
-  bindProjectWindowReactivation(win);
+  bindProjectWindowReactivation(win, () => isShelfModalBlocking(win.webContents));
   win.webContents.on('did-attach-webview', (_event, guest) => {
     guest.on('before-input-event', (event, input) => {
+      if (isShelfModalBlocking(guest)) return;
       if (input.type === 'keyDown' && isOrdinaryReloadKey(input, isMac)) {
         event.preventDefault();
         if (!input.isAutoRepeat && !exitController.preparing()) guest.reload();
@@ -196,6 +200,7 @@ function createWindow() {
   // Ordinary reload reaches the host DOM so the address input can claim it.
   // The application menu deliberately has no reload accelerator.
   win.webContents.on('before-input-event', (event, input) => {
+    if (isShelfModalBlocking(win.webContents)) return;
     // Keep the DevTools escape hatch in main in case the renderer is broken.
     if (isDevToolsKeyEvent(input)) {
       event.preventDefault();
@@ -225,6 +230,7 @@ function createWindow() {
 
 registerAllIpcHandlers();
 registerStopDelegationDialog(shelfPreload, rendererUrl);
+registerShelfModals(shelfPreload, rendererUrl, () => exitController.preparing() || exitController.committed());
 ipcMain.on(IPC.WINDOW_CONFIRM_RELOAD, event => {
   if (projectRuntimeSender(event)) confirmProjectShellReload(event.sender);
 });

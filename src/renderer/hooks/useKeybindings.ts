@@ -7,7 +7,6 @@ import {
   toggleSearch,
   toggleCommandPicker,
   toggleRightSidebar,
-  openQuickNote,
   setActiveProject,
   setActiveTab,
   toggleHideDisconnected,
@@ -17,6 +16,8 @@ import {
 import { emit, Events } from '../events';
 import { FOCUS_WORKSPACE_CONTROLS_ACTION, TOGGLE_CONNECTED_FILTER_ACTION, type KeybindingAction } from '@shared/types';
 import { hasRendererOverlay } from '../utils/renderer-overlay';
+import { openShelfModal } from '../shelf-modal';
+import { OPEN_SHELF_MODAL_SURFACE, SHELF_MODAL } from '@shared/shelf-modal';
 import { WORKSPACE_CONTROL_SELECTOR } from '../utils/workspace-controls';
 import { formatCombo } from '../utils/format-keybinding';
 import {
@@ -118,9 +119,9 @@ export function useKeybindings() {
         case 'toggleBackup':     return () => toggleRightSidebar('backup');
         case 'toggleAutopilot':  return () => toggleRightSidebar('autopilot');
         case FOCUS_WORKSPACE_CONTROLS_ACTION: return hasRendererOverlay() ? null : focusWorkspaceControls;
-        case 'quickNote':        return activeProject ? openQuickNote : null;
+        case 'quickNote':        return activeProjectId ? () => void openShelfModal(SHELF_MODAL.quickNote, activeProjectId) : null;
         case TOGGLE_CONNECTED_FILTER_ACTION: return toggleHideDisconnected;
-        case 'newProject':     return () => emit(Events.OPEN_FOLDER_PICKER);
+        case 'newProject':     return () => void openShelfModal(SHELF_MODAL.newProject);
         case 'prevProject':    return navigateVisibleProject(-1);
         case 'nextProject':    return navigateVisibleProject(1);
         case 'removeProject':   return activeProject && activeProjectId ? () => emit('confirm-remove-project', activeProjectId) : null;
@@ -142,6 +143,7 @@ export function useKeybindings() {
         return;
       }
       if (document.activeElement?.matches('.keybinding-btn.recording')) return;
+      if (document.querySelector(OPEN_SHELF_MODAL_SURFACE)) return;
       const raw = comboToAction.get(eventToCombo(e));
       if (!raw) return;
       const remote = activeProjectId ? projectWindows.get(activeProjectId) : undefined;

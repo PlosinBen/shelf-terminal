@@ -6,17 +6,32 @@ import { ConnectionTypeButtons } from './folder-picker/ConnectionTypeButtons';
 import { on, Events } from '../events';
 import { dismissOnBackdrop, dismissOnEscape, useDialogFocus } from '../utils/renderer-overlay';
 import type { Connection } from '@shared/types';
+import type { ShelfModalContent, FolderSelection } from '@shared/shelf-modal';
+import { ShelfModalSurface } from './ShelfModalSurface';
+import { acceptFolderSelection } from '../shelf-modal';
+
+export const FOLDER_PICKER_HEADING_ID = 'folder-picker-heading';
 
 export function FolderPicker() {
+  const { projects } = useStore();
   const [session, setSession] = useState<number | null>(null);
   useEffect(() => {
     const unsubscribe = on(Events.OPEN_FOLDER_PICKER, () => setSession(session => (session ?? 0) + 1));
     return () => { unsubscribe(); };
   }, []);
-  return session === null ? null : <PickerDialog key={session} onCancel={() => setSession(null)} />;
+  if (session === null) return null;
+  const dismiss = () => setSession(null);
+  return <ShelfModalSurface key={session} labelledBy={FOLDER_PICKER_HEADING_ID} initialFocus=".fp-browser-filter" dismiss={dismiss}>
+    <PickerDialog projects={projects} onCancel={dismiss}
+      onSelect={selection => { acceptFolderSelection(selection); dismiss(); }} />
+  </ShelfModalSurface>;
 }
 
-function PickerDialog({ onCancel }: { onCancel: () => void }) {
+export function PickerDialog({ onCancel, projects, onSelect }: {
+  onCancel: () => void;
+  projects: ShelfModalContent['projects'];
+  onSelect: (selection: FolderSelection) => void;
+}) {
   const { settings } = useStore();
   const [type, setType] = useState<Connection['type']>('local');
   const [connection, setConnection] = useState<Connection>({ type: 'local' });
@@ -41,14 +56,13 @@ function PickerDialog({ onCancel }: { onCancel: () => void }) {
 
   return (
     <div className="folder-picker-overlay" onMouseDown={event => dismissOnBackdrop(event, onCancel)}>
-      <div className={`folder-picker${browsing ? ' folder-picker-browsing' : ''}`} role="dialog"
-        aria-modal="true" aria-labelledby="folder-picker-heading" ref={dialog} tabIndex={-1}
+      <div className={`folder-picker${browsing ? ' folder-picker-browsing' : ''}`} ref={dialog} tabIndex={-1}
         onKeyDown={event => {
           if (event.nativeEvent.isComposing) return;
           dismissOnEscape(event, onCancel);
           if (event.defaultPrevented) event.stopPropagation();
         }}>
-        <div className="fp-header" id="folder-picker-heading">New Project</div>
+        <div className="fp-header" id={FOLDER_PICKER_HEADING_ID}>New Project</div>
         <ConnectionTypeButtons connType={type} availableTypes={availableTypes} onTypeChange={next => {
           if (next === type) return;
           setType(next);
@@ -57,7 +71,7 @@ function PickerDialog({ onCancel }: { onCancel: () => void }) {
         }} />
         {discoveryError && <div className="conn-form-error" role="alert">Could not list connection types.</div>}
         {browsing ? (
-          <FolderBrowser connection={connection} defaultLocalPath={settings.defaultLocalPath}
+          <FolderBrowser connection={connection} defaultLocalPath={settings.defaultLocalPath} projects={projects} onSelect={onSelect}
             onChangeConnection={() => {
               if (type !== 'local') setBrowsing(false);
               else document.getElementById('folder-picker-types')?.querySelector<HTMLButtonElement>('button:not([aria-pressed="true"])')?.focus();

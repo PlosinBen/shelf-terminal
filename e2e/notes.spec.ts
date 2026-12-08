@@ -379,25 +379,20 @@ test.describe('Notes panel', () => {
 
   // ── Quick Note overlay ──
 
-  test('Quick Note keeps focus across sidebar updates', async () => {
+  test('Quick Note keeps focus and blocks the background sidebar shortcut', async () => {
     await page.keyboard.press(`${modifier}+n`);
     const textarea = page.locator('.quick-note-textarea');
     await expect(textarea).toBeFocused();
     await page.keyboard.type('before');
 
-    // App/store updates must not let the disconnected Project's prompt take
-    // focus from an open overlay; typing must continue into the same draft.
-    await page.keyboard.press(`${modifier}+Shift+b`);
-    await expect(page.locator('.sidebar')).not.toBeVisible();
-    await expect(textarea).toBeFocused();
-    await page.keyboard.type(' after');
-    await expect(textarea).toHaveValue('before after');
     await page.keyboard.press(`${modifier}+Shift+b`);
     await expect(page.locator('.sidebar')).toBeVisible();
     await expect(textarea).toBeFocused();
+    await page.keyboard.type(' after');
+    await expect(textarea).toHaveValue('before after');
   });
 
-  test('disconnected Project switches preserve overlay focus and restore Enter to connect', async ({}, testInfo) => {
+  test('Quick Note blocks disconnected Project switching and restores Enter to connect', async ({}, testInfo) => {
     await page.evaluate(cwd => window.shelfApi.project.add({
       name: 'Second Notes Test', cwd, connection: { type: 'local' }, maxTabs: 5,
     }), userDataDir);
@@ -416,8 +411,8 @@ test.describe('Notes panel', () => {
     await page.screenshot({ path: testInfo.outputPath('quick-note-focus.png') });
     await expect.soft(textarea).toHaveCSS('outline-style', 'none', { timeout: 1000 });
     await page.keyboard.press(`${modifier}+ArrowUp`);
-    await expect(page.locator('.sidebar-item.active')).toContainText('Notes Test');
-    await expect(page.locator('.quick-note-project')).toHaveText('Notes Test');
+    await expect(page.locator('.sidebar-item.active')).toContainText('Second Notes Test');
+    await expect(page.locator('.quick-note-project')).toHaveText('Second Notes Test');
     await expect(textarea).toBeFocused();
     await expect(textarea).toHaveValue('keep this draft');
 
