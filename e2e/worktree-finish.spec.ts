@@ -188,6 +188,7 @@ test.describe('finish worktree gate', () => {
     await expect(popup.getByLabel('Only merge')).toBeChecked();
     await expect(popup.getByLabel('Only merge')).toBeDisabled();
     await popup.getByRole('button', { name: 'Finish', exact: true }).click();
+    await expect(popup).toBeHidden({ timeout: 8_000 });
     await expect(page.locator('.project-notice-banner')).toContainText('Merged feature → main');
     expect(git(base, ['rev-parse', 'main'])).toBe(git(feature, ['rev-parse', 'HEAD']));
     await expect(page.evaluate(id => window.shelfApi.project.delete(id), SUB_ID)).rejects.toThrow(/Long-term worktree/);
@@ -471,6 +472,7 @@ test.describe('finish worktree gate', () => {
     await expect(runtime.locator('.agent-msg-reply:visible')).toContainText('Only merge locked on');
     expect(git(base, ['rev-parse', 'main'])).toBe(targetBefore);
     await gate.getByRole('button', { name: 'Finish', exact: true }).click();
+    await expect(gate).toBeHidden({ timeout: 8_000 });
     await expect(page.locator('.project-notice-banner')).toContainText('Merged feature → main');
     expect(git(base, ['rev-parse', 'main'])).toBe(source);
     expect(git(feature, ['branch', '--show-current']).trim()).toBe('feature');

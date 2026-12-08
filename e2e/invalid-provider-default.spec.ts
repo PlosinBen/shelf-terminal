@@ -1,5 +1,6 @@
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
-import { connectToProject } from './helpers';
+import { connectToProject, modalDismissed, shelfModalPanel } from './helpers';
+import { SHELF_MODAL } from '../src/shared/shelf-modal';
 import { launchElectron } from './launch-electron';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -48,13 +49,14 @@ test.describe('unavailable persisted startup provider', () => {
 
     await page.locator('.sidebar-item').click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
-    const edit = page.locator('.project-edit-panel');
-    const agentRow = edit.locator('.default-tab-row', { has: page.locator('.default-tab-kind-agent') });
+    const edit = await shelfModalPanel(page, SHELF_MODAL.editProject, '.project-edit-panel');
+    const agentRow = edit.locator('.default-tab-row', { has: edit.page().locator('.default-tab-kind-agent') });
     const provider = agentRow.locator('.default-tab-provider');
     await expect(provider).toHaveValue(STALE_PROVIDER);
     await expect(provider.locator(`option[value="${STALE_PROVIDER}"]`)).toContainText('unavailable');
     await edit.locator('.settings-input').first().fill('Renamed Project');
     await edit.locator('.project-edit-footer .conn-btn-next').click();
+    await modalDismissed(edit);
 
     await expect.poll(() => {
       const document = JSON.parse(fs.readFileSync(path.join(userDataDir, 'projects.json'), 'utf-8'));

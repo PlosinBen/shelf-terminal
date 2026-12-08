@@ -242,19 +242,21 @@ test.describe('worktree reconciliation', () => {
     const remove = async () => {
       await page.locator('.sidebar-item').filter({ hasText: 'Scan Base' }).first().click({ button: 'right' });
       await page.locator('.context-menu-item', { hasText: /^Remove$/ }).click();
+      const popup = await shelfModalPage(page, SHELF_MODAL.removeProject);
+      return popup.getByRole('dialog', { name: 'Remove Project' });
     };
-    await remove();
-    const dialog = page.locator('.worktree-dialog:visible');
+    const dialog = await remove();
     await expect(dialog).toContainText('external');
     await expect(dialog).toContainText(registeredChild.cwd);
     await expect(dialog).toContainText('conversation history');
     await expect(dialog).toContainText('Git worktree files and branches will be kept');
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect.poll(() => dialog.page().isClosed()).toBe(true);
     expect(await page.evaluate(() => window.shelfApi.project.getAll())).toHaveLength(2);
     expect(fs.existsSync(childStorage)).toBe(true);
     expect(await historyCount()).toBeGreaterThan(0);
-    await remove();
-    await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
+    const confirmed = await remove();
+    await confirmed.getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(page.locator('.sidebar-item')).toHaveCount(0);
     await expect.poll(() => fs.existsSync(childStorage)).toBe(false);
     await expect.poll(historyCount).toBe(0);

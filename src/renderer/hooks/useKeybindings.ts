@@ -150,7 +150,8 @@ export function useKeybindings() {
         toggleCommandPicker();
         return;
       }
-      if (modal && !(modal.classList.contains('agent-clear-history-dialog') && /^switchTab_[1-9]$/.test(raw))) return;
+      if (modal && !modal.hasAttribute('data-workspace-shortcuts')
+        && !(modal.classList.contains('agent-clear-history-dialog') && /^switchTab_[1-9]$/.test(raw))) return;
       const remote = activeProjectId ? projectWindows.get(activeProjectId) : undefined;
       let fn: (() => void) | null;
       if (projectWindowId && raw !== FOCUS_WORKSPACE_CONTROLS_ACTION && PROJECT_WINDOW_SHELL_ACTIONS.some(action => action === raw)) {

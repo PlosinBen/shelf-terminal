@@ -562,10 +562,12 @@ test.describe('user-initiated worktree create', () => {
 
     await items.nth(1).click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
-    const featureDirField = page.locator('.project-edit-field', { hasText: 'Feature Note Directory' });
+    const editor = await shelfModalPanel(page, SHELF_MODAL.editProject, '.project-edit-panel');
+    const featureDirField = editor.locator('.project-edit-field', { hasText: 'Feature Note Directory' });
     await expect(featureDirField.locator('input')).toHaveValue('.agent/features');
     await expect(featureDirField.locator('input')).toBeDisabled();
-    await page.locator('.project-edit-panel .settings-close').click();
+    await editor.locator('.settings-close').click();
+    await modalDismissed(editor);
 
     // Notes migrated: now in the worktree, gone from the base (copy-then-delete).
     expect(fs.existsSync(path.join(`${repo}-feature-m`, '.agent/features/demo.md'))).toBe(true);
