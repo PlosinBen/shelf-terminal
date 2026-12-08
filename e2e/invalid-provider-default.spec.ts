@@ -1,5 +1,5 @@
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
-import { connectToProject, modalDismissed, shelfModalPanel } from './helpers';
+import { connectToProject, modalDismissed, shelfModalPanel, worktreePanel } from './helpers';
 import { SHELF_MODAL } from '../src/shared/shelf-modal';
 import { launchElectron } from './launch-electron';
 import fs from 'node:fs';
@@ -70,7 +70,7 @@ test.describe('unavailable persisted startup provider', () => {
 
     await page.locator('.sidebar-item').click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'New Worktree' }).click();
-    const worktree = page.locator('.worktree-dialog');
+    const worktree = await worktreePanel(page);
     await expect(worktree.locator('.worktree-startup-tabs-override')).toHaveValue('');
     await worktree.locator('input').first().fill('provider-proof');
     await expect(worktree.locator('.project-edit-footer .conn-btn-next')).toBeEnabled();

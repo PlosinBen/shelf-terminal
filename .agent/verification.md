@@ -33,7 +33,7 @@ Renderer 根樣式由 `e2e/features.spec.ts` 的 General font pickers 檢查 She
 
 同一 spec 的普通 modal 案例核對內嵌 Command Picker 的 Shell 遮罩、Shell Link Preview 透過原 renderer 開啟文件，以及分離 Project 的 Settings、Edit Project、Link Preview 與 Clear History。以視窗 owner、原生 bounds、設定與專案儲存、取消後的焦點及草稿為觀察點。
 
-Remove Project 案例驗證背景 Project 的可見性、遮罩和鍵鼠阻擋，並在確認前加入子專案，核對舊同意失效及重開後可移除。Autopilot worker 授權與 Stop 由 `e2e/agent-delegation.spec.ts`、`e2e/worktree-manual-create.spec.ts` 核對選擇、取消、目標綁定和回焦。Worktree Create、Finish 與 Abandon 的 spec 驗證共用同文件對話框及原有確認操作。
+Remove Project 案例驗證背景 Project 的可見性、遮罩和鍵鼠阻擋，並在確認前加入子專案，核對舊同意失效及重開後可移除。Autopilot worker 授權與 Stop 由 `e2e/agent-delegation.spec.ts`、`e2e/worktree-manual-create.spec.ts` 核對選擇、取消、目標綁定和回焦。Worktree 案例核對內嵌及分離 Project 的原生圖層、背景輸入隔離、取消與回焦。從 Shell 發起 Abandon 時，分離 Project 維持獨立。各 Worktree spec 繼續核對確認、快捷鍵、Git 與筆記操作。
 
 ## Agent 鍵盤操作
 

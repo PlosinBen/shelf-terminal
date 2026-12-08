@@ -21,7 +21,7 @@ import { initAgentManager, disposeAllAgents } from './agent';
 import { getMainWindow, setMainWindow, setSettings, getSettings } from './app-state';
 import { setProjectsRepository } from './projects/repository-provider';
 import { registerAllIpcHandlers } from './ipc';
-import { isShelfModalBlocking, registerShelfModals } from './shelf-modal';
+import { isShelfModalBlocking, openReservedWorktreeWindow, registerShelfModals } from './shelf-modal';
 import { hardenWebSession, installWebviewHardening } from './web-session-harden';
 import { registerLocalDocumentScheme } from './local-document-web';
 import { shouldRecreateWindowOnActivate } from './window-lifecycle';
@@ -158,7 +158,8 @@ function createWindow() {
     reportFailure: reportExternalUrlFailure,
   };
 
-  win.webContents.setWindowOpenHandler(createExternalWindowOpenHandler(externalNavigation));
+  const openExternal = createExternalWindowOpenHandler(externalNavigation);
+  win.webContents.setWindowOpenHandler(details => openReservedWorktreeWindow(win.webContents, details) ?? openExternal(details));
 
   // Defense-in-depth: if anything tries to navigate the renderer frame away
   // from Shelf (markdown link missing target=_blank, stray window.location,

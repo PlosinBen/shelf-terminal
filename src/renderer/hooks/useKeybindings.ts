@@ -1,3 +1,4 @@
+import { WORKTREE_MODAL_KEY_EVENT } from '../utils/workspace-tab';
 import { PROJECT_WINDOW_SHELL_ACTIONS, PROJECT_WINDOW_TAB_ACTIONS, type ProjectWindowShellAction, type ProjectWindowTabAction } from '@shared/project-windows';
 import { projectWindowId } from '../project-window-role';
 import { useEffect, useRef } from 'react';
@@ -167,11 +168,14 @@ export function useKeybindings() {
       }
     };
 
+    const handleWorktreeKey = (event: Event) => handler((event as CustomEvent<KeyboardEvent>).detail);
+    window.addEventListener(WORKTREE_MODAL_KEY_EVENT, handleWorktreeKey);
     window.addEventListener('keydown', handler, true);
     window.addEventListener('keydown', leaveWorkspaceControls);
     return () => {
       unsubscribe();
       offKeyAction();
+      window.removeEventListener(WORKTREE_MODAL_KEY_EVENT, handleWorktreeKey);
       window.removeEventListener('keydown', handler, true);
       window.removeEventListener('keydown', leaveWorkspaceControls);
     };

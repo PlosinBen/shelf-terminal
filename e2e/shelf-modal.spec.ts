@@ -1,8 +1,9 @@
 import { createServer } from 'node:http';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
-import { connectToProject, expect, modalDismissed, openAgentTab, readActiveTerminalText, sendAgentPrompt, shelfModalPage, stubLocalFonts, test } from './helpers';
+import { connectToProject, expect, modalDismissed, openAgentTab, readActiveTerminalText, sendAgentPrompt, shelfModalPage, worktreePanel, stubLocalFonts, test } from './helpers';
 import { SHELF_MODAL, SHELF_MODAL_PARAM, type ShelfModalKind } from '../src/shared/shelf-modal';
 import { LINK_OPEN } from '../src/shared/link-open-intent';
 
@@ -25,7 +26,7 @@ function layers(app: ElectronApplication, project: Page) {
       const urls = children.map(view => (view as Electron.WebContentsView).webContents?.getURL());
       const index = urls.indexOf(url);
       if (index < 0) continue;
-      const overlay = urls.findLastIndex(value => value && new URL(value).searchParams.has(modalParam));
+      const overlay = urls.findLastIndex(value => value && (new URL(value).searchParams.has(modalParam) || new URLSearchParams(new URL(value).hash.slice(1)).has(modalParam)));
       return {
         ownerId: owner.id, visible: children[index].getVisible(), bounds: children[index].getBounds(),
         overlay: overlay < 0 ? null : {
@@ -309,4 +310,100 @@ test('Remove Project keeps the embedded Project visible and rejects a changed re
   await expect(current.getByText('Late Child', { exact: false })).toBeVisible();
   await current.getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(row).toHaveCount(0);
+});
+
+for (const detached of [false, true]) {
+  test(`Worktree Create keeps its ${detached ? 'detached' : 'embedded'} Project visible and blocks background input`, async ({ shelfApp: { app, page: shell, userDataDir } }) => {
+    const cwd = path.join(userDataDir, 'modal-repository');
+    mkdirSync(cwd);
+    execFileSync('git', ['init', '-b', 'main', cwd]);
+    execFileSync('git', ['-C', cwd, '-c', 'user.name=E2E', '-c', 'user.email=e2e@example.test', 'commit', '--allow-empty', '-m', 'initial']);
+    const { row, project } = await openProject(shell, cwd);
+    await openAgentTab(project);
+    if (detached) {
+      await row.click({ button: 'right' });
+      await shell.getByRole('button', { name: 'Move Tabs to Project Window' }).click();
+      await expect(shell.getByRole('button', { name: 'Go to Project Window' })).toBeVisible();
+    }
+    const before = await layers(app, project);
+    await sendAgentPrompt(project, 'worktree_create:feature/modal-review');
+    let dialog = shell.getByRole('dialog', { name: 'New Worktree' });
+    await expect.poll(async () => {
+      for (const page of project.context().pages()) {
+        const candidate = page.getByRole('dialog', { name: 'New Worktree' });
+        if (await candidate.isVisible()) {
+          dialog = candidate;
+          return true;
+        }
+      }
+      return false;
+    }).toBe(true);
+    await assertLayer(app, project, before, dialog.page());
+    expect(await backgroundBlocks(app, project.url())).toEqual([true, true]);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await modalDismissed(dialog);
+    expect(await backgroundBlocks(app, project.url())).toEqual([false, false]);
+    await expect(project.locator('.agent-textarea:visible')).toBeFocused();
+  });
+}
+
+test('Finish and Abandon preserve the live Worktree in their initiating window', async ({ shelfApp: { app, page: shell, userDataDir } }) => {
+  const cwd = path.join(userDataDir, 'base');
+  const childCwd = path.join(userDataDir, 'feature');
+  mkdirSync(cwd);
+  const git = (...args: string[]) => execFileSync('git', ['-C', cwd, ...args]);
+  git('init', '-b', 'main');
+  git('-c', 'user.name=E2E', '-c', 'user.email=e2e@example.test', 'commit', '--allow-empty', '-m', 'initial');
+  git('worktree', 'add', '-b', 'feature', childCwd);
+  await shell.evaluate(async ({ cwd, childCwd }) => {
+    const base = await window.shelfApi.project.add({ name: 'Main', cwd, connection: { type: 'local' }, maxTabs: 5 });
+    await window.shelfApi.project.add({
+      name: 'Feature', cwd: childCwd, connection: { type: 'local' }, maxTabs: 5,
+      parentProjectId: base.id, baseBranch: 'main', worktreeBranch: 'feature',
+    });
+  }, { cwd, childCwd });
+  await shell.reload();
+  const row = shell.getByRole('group', { name: 'feature', exact: true });
+  await row.click();
+  const project = await connectToProject(shell);
+  await openAgentTab(project);
+  const before = await layers(app, project);
+  const openFromShell = async (verb: 'Finish' | 'Abandon') => {
+    await row.click({ button: 'right' });
+    await shell.getByRole('button', { name: verb, exact: true }).click();
+  };
+  for (const verb of ['Finish', 'Abandon'] as const) {
+    await openFromShell(verb);
+    const panel = await worktreePanel(shell);
+    await expect(panel.page().getByRole('dialog', { name: `${verb} Worktree` })).toBeVisible();
+    await assertLayer(app, project, before, panel.page());
+    expect(await backgroundBlocks(app, shell.url())).toEqual([true, true]);
+    expect(await backgroundBlocks(app, project.url())).toEqual([true, true]);
+    await panel.getByRole('button', { name: 'Cancel' }).click();
+    await modalDismissed(panel);
+    expect(await backgroundBlocks(app, project.url())).toEqual([false, false]);
+  }
+
+  await row.click({ button: 'right' });
+  await shell.getByRole('button', { name: 'Move Tabs to Project Window' }).click();
+  const detached = await layers(app, project);
+  expect(detached.ownerId).not.toBe(before.ownerId);
+  await sendAgentPrompt(project, 'worktree_finish');
+  const finish = await worktreePanel(shell);
+  await expect(finish.page().getByRole('dialog', { name: 'Finish Worktree' })).toBeVisible();
+  await assertLayer(app, project, detached, finish.page());
+  expect(await backgroundBlocks(app, shell.url())).toEqual([false, false]);
+  expect(await backgroundBlocks(app, project.url())).toEqual([true, true]);
+  await finish.getByRole('button', { name: 'Cancel' }).click();
+  await modalDismissed(finish);
+  await expect(project.locator('.agent-textarea:visible')).toBeFocused();
+
+  await openFromShell('Abandon');
+  const abandon = shell.getByRole('dialog', { name: 'Abandon Worktree' });
+  await expect(abandon).toBeVisible();
+  expect(await layers(app, project)).toEqual(detached);
+  expect(await backgroundBlocks(app, project.url())).toEqual([false, false]);
+  await abandon.getByRole('button', { name: 'Cancel' }).click();
+  await expect(abandon).toBeHidden();
+  expect(git('worktree', 'list', '--porcelain').toString()).toContain(childCwd);
 });

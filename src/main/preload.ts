@@ -22,6 +22,8 @@ window.addEventListener('keydown', (event) => {
 
 contextBridge.exposeInMainWorld('shelfApi', {
   shelfModal: {
+    reserveWorktree: (projectId?: string) => ipcRenderer.invoke(IPC.WORKTREE_MODAL_RESERVE, projectId),
+    readyWorktree: (token: string) => ipcRenderer.send(IPC.WORKTREE_MODAL_READY, token),
     selectWorker: (index: number | null) => ipcRenderer.send(IPC.SHELF_MODAL_WORKER_SELECTED, index),
     open: (request: ShelfModalRequest) => ipcRenderer.invoke(IPC.SHELF_MODAL_OPEN, request),
     content: () => ipcRenderer.invoke(IPC.SHELF_MODAL_CONTENT),

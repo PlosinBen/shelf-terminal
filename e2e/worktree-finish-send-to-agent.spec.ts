@@ -1,6 +1,6 @@
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { launchElectron } from './launch-electron';
-import { connectToProject, openAgentTab } from './helpers';
+import { connectToProject, openAgentTab, worktreePanel, modalDismissed } from './helpers';
 import { execFileSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
@@ -120,7 +120,7 @@ test.describe('finish failure → Send to agent', () => {
     await page.locator('.context-menu').waitFor({ state: 'visible', timeout: 5_000 });
     await page.locator('.context-menu-item', { hasText: 'Finish' }).click();
 
-    const popup = page.locator('.worktree-dialog', { hasText: 'Finish Worktree' });
+    const popup = await worktreePanel(page);
     await expect(popup).toBeVisible({ timeout: 5_000 });
     await popup.locator('.conn-btn-next').click();
 
@@ -143,7 +143,7 @@ test.describe('finish failure → Send to agent', () => {
 
     // Send to agent → popup closes and the error lands as a queued user message.
     await err.locator('button', { hasText: 'Send to agent' }).click();
-    await expect(popup).not.toBeVisible({ timeout: 5_000 });
+    await modalDismissed(popup, 5_000);
 
     const userMsg = runtime.locator('.agent-msg-user .agent-msg-content');
     await expect(userMsg.first()).toContainText('finish failed', { timeout: 8_000 });
@@ -162,12 +162,12 @@ test.describe('finish failure → Send to agent', () => {
     const runtime = await openAgentInSub(page);
     await page.locator('.sidebar-item.worktree-child', { hasText: 'feature' }).click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'Finish' }).click();
-    const popup = page.locator('.worktree-dialog');
+    const popup = await worktreePanel(page);
     await popup.getByRole('button', { name: 'Finish', exact: true }).click();
     await expect(popup.locator('.worktree-error')).toContainText(rel);
     await expect.poll(() => readLogText(userDataDir)).toContain('"failedStep":"featureNotes"');
     await popup.getByRole('button', { name: 'Send to agent' }).click();
-    await expect(popup).not.toBeVisible();
+    await modalDismissed(popup);
     const message = runtime.locator('.agent-msg-user .agent-msg-content').first();
     await expect(message).toContainText(rel);
     await expect(message).toContainText('No merge or cleanup has been performed');

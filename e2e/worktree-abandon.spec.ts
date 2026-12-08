@@ -1,3 +1,4 @@
+import { worktreePanel, modalDismissed } from './helpers';
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { launchElectron } from './launch-electron';
 import { execFileSync } from 'child_process';
@@ -122,13 +123,13 @@ test.describe('abandon worktree gate', () => {
 
     await openCloseMenu(page, 'Abandon');
 
-    const popup = page.locator('.worktree-dialog', { hasText: 'Abandon Worktree' });
+    const popup = await worktreePanel(page);
     await expect(popup).toBeVisible({ timeout: 5_000 });
     // Unmerged feature commit + delete-branch checked → the loss warning shows.
     await expect(popup).toContainText('permanently discards');
     await expect(popup).toContainText('No notes will be moved to the parent project.');
     await popup.locator('.conn-btn-danger').click();
-    await expect(popup).not.toBeVisible({ timeout: 8_000 });
+    await modalDismissed(popup, 8_000);
 
     // Sub-project gone; base untouched; worktree + branch removed.
     await expect(page.locator('.sidebar-item.worktree-child', { hasText: 'feature' })).toHaveCount(0, { timeout: 8_000 });
@@ -145,14 +146,14 @@ test.describe('abandon worktree gate', () => {
 
     await openCloseMenu(page, 'Abandon');
 
-    const popup = page.locator('.worktree-dialog', { hasText: 'Abandon Worktree' });
+    const popup = await worktreePanel(page);
     await expect(popup).toBeVisible({ timeout: 5_000 });
     // Adaptive: merged → reassuring "already merged", NOT the discard warning.
     await expect(popup).toContainText('already merged');
     await expect(popup).toContainText('No notes will be moved to the parent project.');
     await expect(popup).not.toContainText('permanently discards');
     await popup.locator('.conn-btn-danger').click();
-    await expect(popup).not.toBeVisible({ timeout: 8_000 });
+    await modalDismissed(popup, 8_000);
 
     await expect(page.locator('.sidebar-item.worktree-child', { hasText: 'feature' })).toHaveCount(0, { timeout: 8_000 });
     expect(fs.existsSync(feature)).toBe(false);
@@ -162,11 +163,11 @@ test.describe('abandon worktree gate', () => {
   test('cancel keeps everything', async () => {
     await openCloseMenu(page, 'Abandon');
 
-    const popup = page.locator('.worktree-dialog', { hasText: 'Abandon Worktree' });
+    const popup = await worktreePanel(page);
     await expect(popup).toBeVisible({ timeout: 5_000 });
-    await expect(page.getByRole('dialog', { name: 'Abandon Worktree' })).toHaveClass(/\bshelf-modal-surface\b/);
+    await expect(popup.page().getByRole('dialog', { name: 'Abandon Worktree' })).toHaveClass(/\bshelf-modal-surface\b/);
     await popup.locator('.conn-btn-cancel').click();
-    await expect(popup).not.toBeVisible({ timeout: 5_000 });
+    await modalDismissed(popup, 5_000);
 
     expect(fs.existsSync(feature)).toBe(true);
     expect(git(base, ['branch', '--list', 'feature']).trim()).toContain('feature');
@@ -185,7 +186,7 @@ test.describe('abandon worktree gate', () => {
     }
     await page.setViewportSize({ width: 420, height: 380 });
     await openCloseMenu(page, 'Abandon');
-    const popup = page.locator('.worktree-dialog');
+    const popup = await worktreePanel(page);
     const abandon = popup.getByRole('button', { name: 'Abandon', exact: true });
     const discard = popup.getByLabel('Discard the listed feature notes');
     await abandon.press('Enter');
@@ -196,14 +197,14 @@ test.describe('abandon worktree gate', () => {
     await expect(popup).toContainText(rel);
     expect(fs.existsSync(feature)).toBe(true);
     expect(fs.existsSync(path.join(base, rel))).toBe(false);
-    await page.keyboard.press('Space');
+    await popup.page().keyboard.press('Space');
     await expect(discard).toBeChecked();
-    await page.keyboard.press('ArrowDown');
+    await popup.page().keyboard.press('ArrowDown');
     await expect(popup.getByRole('button', { name: 'Cancel' })).toBeFocused();
-    await page.keyboard.press('ArrowDown');
+    await popup.page().keyboard.press('ArrowDown');
     await expect(abandon).toBeFocused();
-    await page.keyboard.press('Enter');
-    await expect(popup).not.toBeVisible({ timeout: 8_000 });
+    await popup.page().keyboard.press('Enter');
+    await modalDismissed(popup, 8_000);
     expect(fs.existsSync(feature)).toBe(false);
     expect(fs.existsSync(path.join(base, rel))).toBe(false);
   });
@@ -217,10 +218,10 @@ test.describe('abandon worktree gate', () => {
 
     await openCloseMenu(page, 'Abandon');
 
-    const popup = page.locator('.worktree-dialog', { hasText: 'Abandon Worktree' });
+    const popup = await worktreePanel(page);
     await expect(popup).not.toContainText('feature notes will be restored');
     await popup.locator('.conn-btn-danger').click();
-    await expect(popup).not.toBeVisible({ timeout: 8_000 });
+    await modalDismissed(popup, 8_000);
 
     expect(fs.existsSync(feature)).toBe(false);
     expect(fs.existsSync(path.join(base, rel))).toBe(false);
@@ -234,11 +235,11 @@ test.describe('abandon worktree gate', () => {
     writeFeatureNote(base, rel, 'base note');
     writeFeatureNote(feature, rel, 'worktree note');
     await openCloseMenu(page, 'Abandon');
-    const popup = page.locator('.worktree-dialog');
+    const popup = await worktreePanel(page);
     await popup.getByRole('button', { name: 'Abandon', exact: true }).click();
     await popup.getByLabel('Discard the listed feature notes').check();
     await popup.getByRole('button', { name: 'Abandon', exact: true }).click();
-    await expect(popup).not.toBeVisible({ timeout: 8_000 });
+    await modalDismissed(popup, 8_000);
     expect(fs.existsSync(feature)).toBe(false);
     expect(fs.readFileSync(path.join(base, rel), 'utf-8')).toBe('base note');
   });
@@ -248,7 +249,7 @@ test.describe('abandon worktree gate', () => {
     fs.mkdirSync(path.join(feature, '.agent'));
     fs.writeFileSync(path.join(feature, '.agent/features'), 'not a directory');
     await openCloseMenu(page, 'Abandon');
-    const popup = page.locator('.worktree-dialog');
+    const popup = await worktreePanel(page);
     await popup.getByRole('button', { name: 'Abandon', exact: true }).click();
     await expect(popup.locator('.worktree-error')).toContainText('Unable to check feature notes');
     await expect(page.locator('.sidebar-item.worktree-child', { hasText: 'feature' })).toHaveClass(/active/);
@@ -263,16 +264,18 @@ test.describe('abandon worktree gate', () => {
     const rel = '.agent/features/cancel.md';
     writeFeatureNote(feature, rel, 'keep me');
     await openCloseMenu(page, 'Abandon');
-    const popup = page.locator('.worktree-dialog');
+    const popup = await worktreePanel(page);
     await popup.getByRole('button', { name: 'Abandon', exact: true }).click();
     await popup.getByLabel('Discard the listed feature notes').check();
     await popup.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await modalDismissed(popup);
     expect(fs.readFileSync(path.join(feature, rel), 'utf8')).toBe('keep me');
     expect(fs.existsSync(path.join(base, rel))).toBe(false);
     await openCloseMenu(page, 'Abandon');
-    await popup.getByRole('button', { name: 'Abandon', exact: true }).click();
-    await expect(popup.getByLabel('Discard the listed feature notes')).not.toBeChecked();
-    await expect(popup.getByRole('button', { name: 'Abandon', exact: true })).toBeDisabled();
+    const reopened = await worktreePanel(page);
+    await reopened.getByRole('button', { name: 'Abandon', exact: true }).click();
+    await expect(reopened.getByLabel('Discard the listed feature notes')).not.toBeChecked();
+    await expect(reopened.getByRole('button', { name: 'Abandon', exact: true })).toBeDisabled();
   });
 
   test('new notes invalidate consent and failed removal keeps child notes', async () => {
@@ -281,7 +284,7 @@ test.describe('abandon worktree gate', () => {
     // Untracked non-ignored notes also exercise Git's non-force removal guard.
     writeFeatureNote(feature, first, 'first');
     await openCloseMenu(page, 'Abandon');
-    const popup = page.locator('.worktree-dialog');
+    const popup = await worktreePanel(page);
     await popup.getByRole('button', { name: 'Abandon', exact: true }).click();
     await popup.getByLabel('Discard the listed feature notes').check();
     writeFeatureNote(feature, second, 'second');
@@ -304,12 +307,12 @@ test.describe('abandon worktree gate', () => {
     writeFeatureNote(feature, rel, 'keep context');
     const before = git(base, ['rev-parse', 'main']).trim();
     await openCloseMenu(page, 'Abandon');
-    const popup = page.locator('.worktree-dialog');
+    const popup = await worktreePanel(page);
     await popup.locator('.worktree-checkbox input').uncheck();
     await popup.getByRole('button', { name: 'Abandon', exact: true }).click();
     await popup.getByLabel('Discard the listed feature notes').check();
     await popup.getByRole('button', { name: 'Abandon', exact: true }).click();
-    await expect(popup).not.toBeVisible({ timeout: 8_000 });
+    await modalDismissed(popup, 8_000);
     expect(git(base, ['rev-parse', 'main']).trim()).toBe(before);
     expect(git(base, ['branch', '--list', 'feature']).trim()).toContain('feature');
     expect(fs.existsSync(feature)).toBe(false);

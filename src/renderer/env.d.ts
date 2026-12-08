@@ -13,6 +13,8 @@ interface ImportMeta {
 
 interface ShelfApi {
   shelfModal: {
+    reserveWorktree(projectId?: string): Promise<import('../shared/shelf-modal').WorktreeModalReservation>;
+    readyWorktree(token: string): void;
     selectWorker(index: number | null): void;
     open: (request: import('../shared/shelf-modal').ShelfModalRequest) => Promise<boolean>;
     content: () => Promise<import('../shared/shelf-modal').ShelfModalContent>;

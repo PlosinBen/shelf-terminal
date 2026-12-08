@@ -1,4 +1,4 @@
-import { connectToProject, shelfModalPage } from './helpers';
+import { connectToProject, shelfModalPage, worktreePanel, modalDismissed } from './helpers';
 import { SHELF_MODAL } from '../src/shared/shelf-modal';
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { launchElectron } from './launch-electron';
@@ -109,22 +109,23 @@ test.describe('finish worktree gate', () => {
   test('Escape cancels an idle finish gate without merging or removing the worktree', async () => {
     const baseTip = git(base, ['rev-parse', 'HEAD']).trim();
     await openCloseMenu(page, 'Finish');
-    const gate = page.locator('.worktree-close-dialog');
+    let gate = await worktreePanel(page, '.worktree-close-dialog');
     await expect(gate).toBeVisible();
-    await expect(page.getByRole('dialog', { name: 'Finish Worktree' })).toHaveClass(/\bshelf-modal-surface\b/);
-    await page.keyboard.press('Escape');
-    await expect(gate).toBeHidden();
+    await expect(gate.page().getByRole('dialog', { name: 'Finish Worktree' })).toHaveClass(/\bshelf-modal-surface\b/);
+    await gate.page().keyboard.press('Escape').catch(error => { if (!gate.page().isClosed()) throw error; });
+    await modalDismissed(gate);
 
     await openCloseMenu(page, 'Finish');
+    gate = await worktreePanel(page, '.worktree-close-dialog');
     await expect(gate).toBeFocused();
     const bounds = (await gate.locator('.project-requester').boundingBox())!;
-    await page.mouse.move(bounds.x + 20, bounds.y + bounds.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(2, 2, { steps: 5 });
-    await page.mouse.up();
+    await gate.page().mouse.move(bounds.x + 20, bounds.y + bounds.height / 2);
+    await gate.page().mouse.down();
+    await gate.page().mouse.move(2, 2, { steps: 5 });
+    await gate.page().mouse.up();
     await expect(gate).toBeVisible();
-    await page.mouse.click(2, 2);
-    await expect(gate).toBeHidden();
+    await gate.page().mouse.click(2, 2).catch(error => { if (!gate.page().isClosed()) throw error; });
+    await modalDismissed(gate);
 
     expect(git(base, ['rev-parse', 'HEAD']).trim()).toBe(baseTip);
     expect(fs.existsSync(feature)).toBe(true);
@@ -136,12 +137,12 @@ test.describe('finish worktree gate', () => {
 
     await openCloseMenu(page, 'Finish');
 
-    const popup = page.locator('.worktree-dialog', { hasText: 'Finish Worktree' });
+    const popup = await worktreePanel(page);
     await expect(popup).toBeVisible({ timeout: 5_000 });
     await expect(popup).toContainText('feature');
     await expect(popup.getByLabel('Only merge')).not.toBeChecked();
     await popup.locator('.conn-btn-next').click();
-    await expect(popup).not.toBeVisible({ timeout: 8_000 });
+    await modalDismissed(popup, 8_000);
 
     // The worktree sub-project disappeared (success = disappearance).
     await expect(page.locator('.sidebar-item.worktree-child', { hasText: 'feature' })).toHaveCount(0, { timeout: 8_000 });
@@ -184,11 +185,11 @@ test.describe('finish worktree gate', () => {
     await child.click({ button: 'right' });
     await expect(page.getByRole('button', { name: 'Abandon' })).toBeDisabled();
     await page.getByRole('button', { name: 'Finish', exact: true }).click();
-    const popup = page.locator('.worktree-dialog');
+    const popup = await worktreePanel(page);
     await expect(popup.getByLabel('Only merge')).toBeChecked();
     await expect(popup.getByLabel('Only merge')).toBeDisabled();
     await popup.getByRole('button', { name: 'Finish', exact: true }).click();
-    await expect(popup).toBeHidden({ timeout: 8_000 });
+    await modalDismissed(popup, 8_000);
     await expect(page.locator('.project-notice-banner')).toContainText('Merged feature → main');
     expect(git(base, ['rev-parse', 'main'])).toBe(git(feature, ['rev-parse', 'HEAD']));
     await expect(page.evaluate(id => window.shelfApi.project.delete(id), SUB_ID)).rejects.toThrow(/Long-term worktree/);
@@ -228,11 +229,11 @@ test.describe('finish worktree gate', () => {
 
     await openCloseMenu(page, 'Finish');
 
-    const popup = page.locator('.worktree-dialog', { hasText: 'Finish Worktree' });
+    const popup = await worktreePanel(page);
     await expect(popup).toBeVisible({ timeout: 5_000 });
     await popup.locator('.worktree-checkbox input[type="checkbox"]').check();
     await popup.locator('.conn-btn-next').click();
-    await expect(popup).not.toBeVisible({ timeout: 8_000 });
+    await modalDismissed(popup, 8_000);
 
     await expect(child).toHaveClass(/active/);
     await expect(page.locator('.project-notice-banner > span')).toHaveText('Merged feature → main');
@@ -256,15 +257,15 @@ test.describe('finish worktree gate', () => {
     const baseProject = page.locator('.sidebar-item', { hasText: 'Finish Base' }).first();
     await baseProject.click();
     await openCloseMenu(page, 'Finish');
-    const popup = page.locator('.worktree-dialog', { hasText: 'Finish Worktree' });
+    const popup = await worktreePanel(page);
     await expect(popup).toBeVisible();
     // Opening a sidebar context menu focuses its owner. Switch project using
     // the existing keyboard shortcut while the gate remains open.
-    await page.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+ArrowUp`);
+    await popup.page().keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+ArrowUp`);
     await expect(baseProject).toHaveClass(/active/);
     await popup.locator('.worktree-checkbox input[type="checkbox"]').check();
     await popup.locator('.conn-btn-next').click();
-    await expect(popup).not.toBeVisible({ timeout: 8_000 });
+    await modalDismissed(popup, 8_000);
     await expect(baseProject).toHaveClass(/active/);
     await expect(page.locator('.sidebar-item.worktree-child', { hasText: 'feature' })).toHaveCount(1);
     expect(git(base, ['rev-parse', 'main']).trim()).toBe(featureTip);
@@ -285,7 +286,7 @@ test.describe('finish worktree gate', () => {
       const tip = git(feature, ['rev-parse', 'HEAD']).trim();
       expect(git(feature, ['status', '--porcelain']).trim()).toBe('');
       await openCloseMenu(page, 'Finish');
-      const popup = page.locator('.worktree-dialog');
+      const popup = await worktreePanel(page);
       await popup.getByRole('button', { name: 'Finish', exact: true }).click();
       await expect(popup.locator('.worktree-error')).toContainText(rel);
       await expect(popup.locator('.worktree-error')).toContainText('No merge or cleanup');
@@ -302,7 +303,7 @@ test.describe('finish worktree gate', () => {
         fs.unlinkSync(path.join(feature, rel));
       }
       await popup.getByRole('button', { name: 'Finish', exact: true }).click();
-      await expect(popup).not.toBeVisible({ timeout: 8_000 });
+      await modalDismissed(popup, 8_000);
       expect(git(base, ['rev-parse', 'main']).trim()).toBe(tip);
       expect(fs.existsSync(feature)).toBe(retry === 'merge-only');
     });
@@ -316,14 +317,14 @@ test.describe('finish worktree gate', () => {
     fs.writeFileSync(path.join(feature, '.agent/features'), 'not a directory');
     const before = git(base, ['rev-parse', 'main']).trim();
     await openCloseMenu(page, 'Finish');
-    const popup = page.locator('.worktree-dialog');
+    const popup = await worktreePanel(page);
     await popup.getByRole('button', { name: 'Finish', exact: true }).click();
     await expect(popup.locator('.worktree-error')).toContainText('Unable to access configured feature note directory');
     expect(git(base, ['rev-parse', 'main']).trim()).toBe(before);
     expect(fs.existsSync(feature)).toBe(true);
     await popup.getByLabel('Only merge').check();
     await popup.getByRole('button', { name: 'Finish', exact: true }).click();
-    await expect(popup).not.toBeVisible({ timeout: 8_000 });
+    await modalDismissed(popup, 8_000);
     expect(git(base, ['rev-parse', 'main']).trim()).toBe(git(feature, ['rev-parse', 'HEAD']).trim());
   });
 
@@ -334,9 +335,9 @@ test.describe('finish worktree gate', () => {
       git(feature, ['commit', '-m', 'ignore notes']);
       writeFeatureNote(feature, `.agent/features/${variant === 'index-only' ? 'index' : 'outside-scope'}.md`, 'context');
       await openCloseMenu(page, 'Finish');
-      const popup = page.locator('.worktree-dialog');
+      const popup = await worktreePanel(page);
       await popup.getByRole('button', { name: 'Finish', exact: true }).click();
-      await expect(popup).not.toBeVisible({ timeout: 8_000 });
+      await modalDismissed(popup, 8_000);
       expect(fs.existsSync(feature)).toBe(false);
     });
   }
@@ -347,7 +348,7 @@ test.describe('finish worktree gate', () => {
       fs.writeFileSync(path.join(feature, `untracked-${String(i).padStart(3, '0')}-${'x'.repeat(120)}.txt`), 'keep');
     }
     await openCloseMenu(page, 'Finish');
-    const popup = page.locator('.worktree-dialog', { hasText: 'Finish Worktree' });
+    const popup = await worktreePanel(page);
     await popup.getByLabel('Only merge').check();
     await popup.locator('.project-edit-footer').getByRole('button', { name: 'Finish', exact: true }).click();
     await expect(popup.locator('.worktree-error')).toContainText('untracked-069', { timeout: 8000 });
@@ -370,10 +371,10 @@ test.describe('finish worktree gate', () => {
 
     await openCloseMenu(page, 'Finish');
 
-    const popup = page.locator('.worktree-dialog', { hasText: 'Finish Worktree' });
+    const popup = await worktreePanel(page);
     await expect(popup).toBeVisible({ timeout: 5_000 });
     await popup.locator('.conn-btn-cancel').click();
-    await expect(popup).not.toBeVisible({ timeout: 5_000 });
+    await modalDismissed(popup, 5_000);
 
     // Nothing merged/removed.
     expect(git(base, ['rev-parse', 'main']).trim()).toBe(mainBefore);
@@ -388,7 +389,7 @@ test.describe('finish worktree gate', () => {
 
       await openCloseMenu(page, 'Finish');
 
-      const popup = page.locator('.worktree-dialog', { hasText: 'Finish Worktree' });
+      const popup = await worktreePanel(page);
       await expect(popup).toBeVisible({ timeout: 5_000 });
       if (onlyMerge) await popup.getByLabel('Only merge').check();
       await popup.locator('.conn-btn-next').click();
@@ -409,7 +410,7 @@ test.describe('finish worktree gate', () => {
 
       await openCloseMenu(page, 'Finish');
 
-      const popup = page.locator('.worktree-dialog', { hasText: 'Finish Worktree' });
+      const popup = await worktreePanel(page);
       await expect(popup).toBeVisible({ timeout: 5_000 });
       if (onlyMerge) await popup.getByLabel('Only merge').check();
       await popup.locator('.conn-btn-next').click();
@@ -441,7 +442,7 @@ test.describe('finish worktree gate', () => {
     await baseProject.click();
     await expect(baseProject).toHaveClass(/active/);
 
-    const popup = page.locator('.worktree-dialog', { hasText: 'Finish Worktree' });
+    const popup = await worktreePanel(page);
     await expect(popup).toBeVisible({ timeout: 8_000 });
     await expect(childProject).toHaveClass(/active/);
     await expect(popup.locator('.project-requester')).toHaveText('Requested by: feature');
@@ -466,13 +467,13 @@ test.describe('finish worktree gate', () => {
     const source = git(feature, ['rev-parse', 'HEAD']);
     await input.fill('worktree_finish');
     await input.press('Enter');
-    const gate = page.locator('.worktree-dialog');
+    const gate = await worktreePanel(page);
     await expect(gate.getByLabel('Only merge')).toBeChecked();
     await expect(gate.getByLabel('Only merge')).toBeDisabled();
     await expect(runtime.locator('.agent-msg-reply:visible')).toContainText('Only merge locked on');
     expect(git(base, ['rev-parse', 'main'])).toBe(targetBefore);
     await gate.getByRole('button', { name: 'Finish', exact: true }).click();
-    await expect(gate).toBeHidden({ timeout: 8_000 });
+    await modalDismissed(gate, 8_000);
     await expect(page.locator('.project-notice-banner')).toContainText('Merged feature → main');
     expect(git(base, ['rev-parse', 'main'])).toBe(source);
     expect(git(feature, ['branch', '--show-current']).trim()).toBe('feature');

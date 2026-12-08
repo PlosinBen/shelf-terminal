@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { connectToProject, projectPage, selectedProjectPage, openAgentTab, sendAgentPrompt, stubNativeConfirmation, stopDelegationDialog, shelfModalPage } from './helpers';
+import { connectToProject, projectPage, selectedProjectPage, openAgentTab, sendAgentPrompt, stubNativeConfirmation, stopDelegationDialog, shelfModalPage, worktreePanel } from './helpers';
 import { FAKE_TEST_ENV } from '../agent-server/providers/fake/test-env';
 import { SHELF_MODAL, SHELF_MODAL_PARAM } from '../src/shared/shelf-modal';
 import { DELEGATION } from '../src/shared/agent-delegation';
@@ -491,7 +491,7 @@ test.describe('unified Autopilot takeover', () => {
       else {
         await page.locator('.sidebar-item.worktree-child').click({ button: 'right' });
         await page.locator('.context-menu-item', { hasText: 'Finish' }).click();
-        await page.locator('.worktree-dialog').locator('.conn-btn-next').click();
+        await (await worktreePanel(page)).locator('.conn-btn-next').click();
         await expect(page.locator('.sidebar-item.worktree-child')).toHaveCount(0);
       }
       await main();

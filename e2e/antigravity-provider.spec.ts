@@ -1,4 +1,4 @@
-import { connectToProject, selectedProjectPage, test, expect, sendAgentPrompt } from './helpers';
+import { connectToProject, selectedProjectPage, test, expect, sendAgentPrompt, worktreePanel, modalDismissed } from './helpers';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
@@ -447,19 +447,19 @@ test('Antigravity Worktree Create previews cached choices and confirms them in t
   await runtime.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
   const auth = () => runtime.locator('.agent-auth-pane:visible');
   await expect(auth()).toBeVisible();
-  const dialog = page.locator('.worktree-dialog:has(.worktree-dialog-body)');
   const openCreate = async () => {
     await parent.click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'New Worktree' }).click();
+    const dialog = await worktreePanel(page);
     await dialog.locator('.worktree-startup-tabs-override').selectOption(ANTIGRAVITY_PROVIDER);
+    return dialog;
   };
-  const model = dialog.getByLabel('Model', { exact: true });
-  const effort = dialog.getByLabel('Effort', { exact: true });
-  await openCreate();
-  await expect(dialog).toContainText('No cached options are available');
-  await expect(model.locator('option:checked')).toHaveText('Use provider default');
-  await expect(effort.locator('option:checked')).toHaveText('Use provider default');
-  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  const preview = await openCreate();
+  await expect(preview).toContainText('No cached options are available');
+  await expect(preview.getByLabel('Model', { exact: true }).locator('option:checked')).toHaveText('Use provider default');
+  await expect(preview.getByLabel('Effort', { exact: true }).locator('option:checked')).toHaveText('Use provider default');
+  await preview.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await modalDismissed(preview);
   await expect(auth()).toBeVisible();
   await auth().getByRole('button', { name: 'Log in', exact: true }).click();
   await expect(runtime.locator('.agent-textarea:visible')).toBeEnabled();
@@ -472,7 +472,9 @@ test('Antigravity Worktree Create previews cached choices and confirms them in t
     return Object.values(project.agentViews).find(view => view.provider === 'antigravity')?.prefs;
   })).toMatchObject({ model: 'fixture-chosen', effort: 'high' });
 
-  await openCreate();
+  const dialog = await openCreate();
+  const model = dialog.getByLabel('Model', { exact: true });
+  const effort = dialog.getByLabel('Effort', { exact: true });
   await expect(model.locator('option:checked')).toHaveText('Inherit fixture-chosen');
   await expect(effort.locator('option:checked')).toHaveText('Inherit high');
   await model.selectOption({ label: 'Fixture default' });
@@ -483,7 +485,7 @@ test('Antigravity Worktree Create previews cached choices and confirms them in t
   const branch = 'feature/ag-create-prefs';
   await dialog.locator('.worktree-input').fill(branch);
   await dialog.getByRole('button', { name: 'Create', exact: true }).click();
-  await expect(dialog).toBeHidden({ timeout: 30_000 });
+  await modalDismissed(dialog, 30_000);
   const child = page.locator('.sidebar-item.worktree-child', { hasText: branch });
   await child.click();
   runtime = await selectedProjectPage(page);

@@ -28,8 +28,23 @@ export async function shelfModalPanel(opener: Page, kind: ShelfModalKind, select
   return target!.locator(selector);
 }
 
-export async function modalDismissed(panel: ReturnType<Page['locator']>) {
-  await expect.poll(() => panel.page().isClosed() || panel.isHidden().catch(() => panel.page().isClosed())).toBe(true);
+export async function worktreePanel(opener: Page, selector = '.worktree-dialog') {
+  let target: Page | undefined;
+  await expect.poll(async () => {
+    for (const candidate of opener.context().pages()) {
+      const dialog = candidate.getByRole('dialog', { name: /^(New|Finish|Abandon) Worktree$/ });
+      if (!candidate.isClosed() && await dialog.isVisible().catch(() => false)) {
+        target = candidate;
+        return true;
+      }
+    }
+    return false;
+  }).toBe(true);
+  return target!.locator(selector);
+}
+
+export async function modalDismissed(panel: ReturnType<Page['locator']>, timeout?: number) {
+  await expect.poll(() => panel.page().isClosed() || panel.isHidden().catch(() => panel.page().isClosed()), { timeout }).toBe(true);
 }
 
 export async function pressModalDismiss(button: ReturnType<Page['locator']>, key = 'Enter') {

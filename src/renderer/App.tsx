@@ -930,7 +930,7 @@ export function App() {
         return;
       }
       setActiveProjectById(projectId);
-      emit(Events.CREATE_WORKTREE, projectId, { branch, notePaths, agent, sourceAgentSessionId });
+      emit(Events.CREATE_WORKTREE, projectId, { branch, notePaths, agent, sourceAgentSessionId }, true);
     });
 
     const offProposeWorktreeFinish = window.shelfApi.worktree.onProposeFinish(({ projectId }) => {
@@ -940,7 +940,7 @@ export function App() {
         return;
       }
       setActiveProjectById(projectId);
-      emit(Events.WORKTREE_CLOSE, projectId, 'finish');
+      emit(Events.WORKTREE_CLOSE, projectId, 'finish', true);
     });
 
     const recoverPref = createPrefRecovery({

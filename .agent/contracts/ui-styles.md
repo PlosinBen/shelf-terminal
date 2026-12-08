@@ -96,7 +96,9 @@ UI chrome 一律使用 [tokens.css](../../src/renderer/styles/tokens.css) 的 3 
 
 Modal renderer 透過共用入口載入根樣式，完成初始聚焦後通知 main 顯示。元件維持各自的 Esc、背景點擊和提交行為。Quick Note 綁定發起時的 Project。New Project 的選擇交回 Shell 原有建立或啟用流程。獨立 Settings 使用現有 draft merge，Edit Project 的欄位變更和 Shell Link Preview 的文件開啟由原 renderer 執行，modal 顯示回傳的錯誤並保留草稿。入口只接受 Shell 或 Project 的主 frame，modal context、ready、action 與 close 只接受該 modal 主 frame。原生提示和局部非 modal 仍有各自的入口。
 
-Remove Project、Autopilot worker 授權與 Stop delegation 使用 Shell owner 的獨立 modal renderer。Remove Project 由來源 Shell 執行，並重驗確認畫面列出的 Project、子專案與 worktree 清理目標。授權候選和撤回由 main 管理，Stop 同意後由既有 release 流程重驗。New Worktree、Finish 與 Abandon 使用 Shell 同文件的 `ShelfModalSurface`，沿用現有 Project slot 遮擋規則及 Shell store 的生命週期操作。
+Remove Project、Autopilot worker 授權與 Stop delegation 使用 Shell owner 的獨立 modal renderer。Remove Project 由來源 Shell 執行，並重驗確認畫面列出的 Project、子專案與 worktree 清理目標。授權候選和撤回由 main 管理，Stop 同意後由既有 release 流程重驗。
+
+New Worktree、Finish 與 Abandon 的表單及生命週期繼續由 Shell 的 React 控制器持有。跨原生圖層時，Shell 使用 React portal 將表單掛入同來源的空白文件，main 將該文件的原生 view 放在發起視窗上方。Project Agent 的提案以該 Project 的視窗為 owner，Sidebar 操作以 Shell 為 owner。Shell 沒有內嵌 Project 時，Sidebar 操作使用同文件對話框。開啟期間由共用 host 阻擋背景鍵鼠，表單的工作區快捷鍵交回 Shell。
 
 - **圖示**：結構與狀態圖示一律使用 [icons.tsx](../../src/renderer/components/icons.tsx) 的 24×24、`strokeWidth={2}`、`currentColor` 手繪 SVG（內含 `aria-hidden="true"`），禁止以 emoji 或 Unicode 符號取代；icon-only 按鈕須提供 `aria-label` 或 `.sr-only` 名稱，切換型按鈕須提供 `aria-pressed`。
 - **對話框與彈窗**：Modal／Prompt 一律標記 `role="dialog"`、`aria-modal="true"` 與 accessible name，透過 `ShelfModalSurface` 或既有的 `useDialogFocus` 與 `dismissOnEscape` 管理焦點與取消（[renderer-overlay.ts](../../src/renderer/utils/renderer-overlay.ts)）。

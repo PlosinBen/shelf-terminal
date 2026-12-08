@@ -1,3 +1,4 @@
+import { worktreePanel, modalDismissed } from './helpers';
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { launchElectron } from './launch-electron';
 import { execFileSync } from 'child_process';
@@ -93,13 +94,13 @@ test.describe('finish target selector', () => {
 
     await openCloseMenu(page, 'Finish');
 
-    const popup = page.locator('.worktree-dialog', { hasText: 'Finish Worktree' });
+    const popup = await worktreePanel(page);
     await expect(popup).toBeVisible({ timeout: 5_000 });
     // The target selector lists the parent's branches (default = baseBranch main);
     // pick develop.
     await popup.locator('.worktree-select').selectOption('develop');
     await popup.locator('.conn-btn-next').click();
-    await expect(popup).not.toBeVisible({ timeout: 8_000 });
+    await modalDismissed(popup, 8_000);
 
     // Worktree gone; develop fast-forwarded to the feature tip; main untouched.
     await expect(page.locator('.sidebar-item.worktree-child', { hasText: 'feature' })).toHaveCount(0, { timeout: 8_000 });
@@ -114,10 +115,10 @@ test.describe('finish target selector', () => {
       const source = git(feature, ['rev-parse', 'HEAD']).trim();
       const branchBefore = git(base, ['rev-parse', 'feature']).trim();
       await openCloseMenu(page, 'Finish');
-      const popup = page.locator('.worktree-dialog', { hasText: 'Finish Worktree' });
+      const popup = await worktreePanel(page);
       await popup.getByLabel('Only merge').setChecked(!cleanup);
       await popup.locator('.conn-btn-next').click();
-      await expect(popup).not.toBeVisible({ timeout: 8000 });
+      await modalDismissed(popup, 8000);
       expect(git(base, ['rev-parse', 'main']).trim()).toBe(source);
       expect(git(base, ['rev-parse', 'feature']).trim()).toBe(branchBefore);
       expect(fs.existsSync(feature)).toBe(!cleanup);

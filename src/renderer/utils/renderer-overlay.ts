@@ -37,10 +37,10 @@ export function useKeyboardMenuFocus(ref: RefObject<HTMLDivElement | null>, trig
 
 export function moveMenuFocus(event: KeyboardEvent<HTMLElement>): void {
   if (event.defaultPrevented || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
-  if (event.target !== event.currentTarget && !(event.target instanceof HTMLButtonElement)) return;
+  if (event.target !== event.currentTarget && !(event.target as Element | null)?.matches?.('button')) return;
   const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
   if (buttons.length === 0) return;
-  const index = buttons.findIndex(button => button === document.activeElement);
+  const index = buttons.findIndex(button => button === event.currentTarget.ownerDocument.activeElement);
   let next: number;
   switch (event.key) {
     case 'ArrowDown': next = (index + 1) % buttons.length; break;
