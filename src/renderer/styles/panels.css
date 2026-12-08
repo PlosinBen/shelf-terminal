@@ -244,42 +244,78 @@
 /* ── Notes panel: list / editor extras ─────────────────────────── */
 
 .agent-board {
-  padding: 12px;
-  overflow: auto;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
 }
 
 .agent-board-controls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border);
 }
 
-.agent-board-controls input {
+.agent-board-controls :is(input, select, button) {
+  min-height: 26px;
+}
+
+.agent-board-controls :is(input, select) {
   min-width: 0;
-  flex: 1;
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg-secondary);
+  color: var(--text);
+  font-size: var(--text-sm);
 }
 
 .agent-board-controls select {
-  min-width: 0;
+  justify-self: start;
+  max-width: 100%;
 }
 
-.agent-board-list {
-  list-style: none;
-  padding: 0;
+.agent-board-controls button:disabled {
+  opacity: .4;
+  cursor: not-allowed;
+  background: transparent;
+  color: var(--text-muted);
 }
 
-.agent-board-list button {
-  display: grid;
-  gap: 4px;
-  width: 100%;
-  padding: 8px;
-  text-align: start;
+.agent-board-list .notes-list-item {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1);
 }
 
-.agent-board-detail pre {
+.agent-board-title {
+  color: var(--text);
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+.agent-board-detail,
+.agent-board-status {
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--text-base);
+  line-height: 1.6;
+}
+
+.agent-board-detail .notes-back {
+  margin-inline-start: -6px;
+}
+
+.agent-board-detail .agent-board-title {
+  margin: var(--space-2) 0 var(--space-1);
+}
+
+.agent-board-detail .notes-list-time {
+  margin: 0;
+}
+
+.agent-board-message {
+  margin-top: var(--space-3);
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .notes-back {

@@ -115,11 +115,16 @@ test.describe('Notes panel', () => {
     await expect(editor).toHaveValue('Keyboard note');
   });
 
-  test('Agent Board uses themed controls and supports opening an ID by keyboard', async () => {
+  test('Agent Board fits the Notes sidebar and preserves message actions', async ({}, testInfo) => {
     await app.evaluate(({ ipcMain }, { list, get, projectScope }) => {
-      const record = { id: 'a1b2c3', title: 'Fixture record', category: 'test', createdAt: '2026-01-01T00:00:00Z', scope: projectScope };
+      const record = { id: 'a1b2c3', title: `Fixture record ${'LongTitle'.repeat(8)}`, category: 'test', createdAt: '2026-01-01T00:00:00Z', scope: projectScope };
+      let projectReads = 0;
       ipcMain.removeHandler(list);
-      ipcMain.handle(list, (_event, _projectId, scope) => scope === projectScope ? [record] : []);
+      ipcMain.handle(list, (_event, _projectId, scope) => {
+        if (scope !== projectScope) return [];
+        if (++projectReads === 2) throw new Error('Fixture list error');
+        return [record];
+      });
       ipcMain.removeHandler(get);
       ipcMain.handle(get, (_event, _projectId, id) => {
         if (id !== record.id) throw new Error('Unknown fixture record');
@@ -132,17 +137,54 @@ test.describe('Notes panel', () => {
     const board = page.getByRole('region', { name: 'Agent message board' });
     const id = board.getByRole('textbox', { name: 'Message ID' });
     const open = board.getByRole('button', { name: 'Open ID' });
+    const scope = board.getByRole('combobox', { name: 'Message scope' });
+    const refresh = board.getByRole('button', { name: 'Refresh' });
     const entry = board.getByRole('button', { name: /Fixture record/ });
+    const panel = page.getByRole('complementary', { name: 'Notes' });
+    const separator = page.getByRole('separator', { name: 'Resize Notes' });
+    await expect(entry).toBeVisible();
+    await panel.screenshot({ path: testInfo.outputPath('normal-list.png') });
+    const normalWidth = Number(await separator.getAttribute('aria-valuenow'));
+    await separator.press('Home');
+    await expect.poll(async () => Number(await separator.getAttribute('aria-valuenow'))).toBeLessThan(normalWidth);
+    await panel.screenshot({ path: testInfo.outputPath('narrow-list.png') });
     await expect(open).toBeDisabled();
-    for (const control of [id, board.getByRole('combobox'), open, board.getByRole('button', { name: 'Refresh' }), entry]) {
-      await expect.soft(control).toHaveCSS('background-color', 'rgb(235, 199, 131)', { timeout: 1000 });
+    await id.fill('   ');
+    await expect(open).toBeDisabled();
+    for (const control of [id, scope, open, refresh]) {
+      await expect.soft(control).toHaveCSS('height', '26px', { timeout: 1000 });
     }
-    await id.fill('a1b2c3');
-    await id.press('Enter');
+    await expect.soft(entry).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)', { timeout: 1000 });
+    await expect.soft(entry).toHaveCSS('padding-left', '16px', { timeout: 1000 });
+    expect.soft(await entry.evaluate(node => node.offsetWidth)).toBe(await board.evaluate(node => node.clientWidth));
+    expect.soft(await board.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+    const title = entry.getByText(/^Fixture record/);
+    expect.soft(await title.evaluate(node => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return range.getClientRects().length;
+    })).toBeGreaterThan(1);
+    await entry.press('Enter');
     await expect(board.getByText('Fixture message body')).toBeVisible();
     const back = board.getByRole('button', { name: 'Back to messages' });
-    await expect.soft(back).toHaveCSS('background-color', 'rgb(235, 199, 131)', { timeout: 1000 });
+    await panel.screenshot({ path: testInfo.outputPath('narrow-detail.png') });
     await back.press('Enter');
+    await expect(entry).toBeVisible();
+    await refresh.click();
+    await expect(board.getByRole('alert')).toContainText('Fixture list error');
+    await refresh.click();
+    await expect(entry).toBeVisible();
+    await scope.selectOption(BOARD_SCOPE.APP);
+    await expect(board.getByText('No messages.')).toBeVisible();
+    await id.fill('unknown');
+    await open.click();
+    await expect(board.getByRole('alert')).toContainText('Unknown fixture record');
+    await id.fill(' a1b2c3 ');
+    await id.press('Enter');
+    await expect(board.getByText('Fixture message body')).toBeVisible();
+    await back.click();
+    await expect(board.getByText('No messages.')).toBeVisible();
+    await scope.selectOption(BOARD_SCOPE.PROJECT);
     await expect(entry).toBeVisible();
   });
 

@@ -37,8 +37,8 @@ export function AgentBoard({ projectId }: { projectId: string }) {
 
   return (
     <section className="agent-board" aria-label="Agent message board">
-      <div className="agent-board-controls">
-        <select className="settings-select" aria-label="Message scope" value={scope} onChange={event => {
+      <form className="agent-board-controls" onSubmit={event => { event.preventDefault(); setSelected(lookup.trim()); }}>
+        <select aria-label="Message scope" value={scope} onChange={event => {
           setScope(event.target.value === BOARD_SCOPE.APP ? BOARD_SCOPE.APP : BOARD_SCOPE.PROJECT);
           setMessages(null);
           setSelected(null);
@@ -46,31 +46,29 @@ export function AgentBoard({ projectId }: { projectId: string }) {
           <option value={BOARD_SCOPE.PROJECT}>Project</option>
           <option value={BOARD_SCOPE.APP}>App</option>
         </select>
-        <button className="secondary-action" type="button" onClick={() => refresh(n => n + 1)}>Refresh</button>
-      </div>
-      <form className="agent-board-controls" onSubmit={event => { event.preventDefault(); setSelected(lookup.trim()); }}>
-        <input className="settings-input" aria-label="Message ID" value={lookup} onChange={event => setLookup(event.target.value)} />
-        <button className="secondary-action" type="submit" disabled={!lookup.trim()}>Open ID</button>
+        <button className="notes-filter-tab" type="button" onClick={() => refresh(n => n + 1)}>Refresh</button>
+        <input aria-label="Message ID" placeholder="Message ID" value={lookup} onChange={event => setLookup(event.target.value)} />
+        <button className="notes-filter-tab" type="submit" disabled={!lookup.trim()}>Open ID</button>
       </form>
       {selected ? (
         <div className="agent-board-detail">
-          <button className="secondary-action" type="button" onClick={() => setSelected(null)}>Back to messages</button>
+          <button className="notes-back" type="button" onClick={() => setSelected(null)}>Back to messages</button>
           {detailError ? <p role="alert">{detailError}</p> : record?.id === selected ? (
             <>
-              <h3>{record.title}</h3>
-              <p><code>{record.id}</code> · {record.category} · {record.scope} · {new Date(record.createdAt).toLocaleString()}</p>
-              <pre>{record.body}</pre>
+              <h3 className="agent-board-title">{record.title}</h3>
+              <p className="notes-list-time">{record.id} · {record.category} · {record.scope} · {new Date(record.createdAt).toLocaleString()}</p>
+              <div className="agent-board-message">{record.body}</div>
             </>
           ) : <p>Loading message…</p>}
         </div>
-      ) : listError ? <p role="alert">{listError}</p> : messages === null ? <p>Loading messages…</p> :
-        messages.length === 0 ? <p>No messages.</p> : (
-          <ul className="agent-board-list">
+      ) : listError ? <p className="agent-board-status" role="alert">{listError}</p> : messages === null ? <p className="notes-empty">Loading messages…</p> :
+        messages.length === 0 ? <p className="notes-empty">No messages.</p> : (
+          <ul className="notes-list agent-board-list">
             {messages.map(message => (
               <li key={message.id}>
-                <button className="secondary-action" type="button" onClick={() => setSelected(message.id)}>
-                  <span>{message.title}</span>
-                  <small>{message.id} · {message.category} · {new Date(message.createdAt).toLocaleString()}</small>
+                <button className="notes-list-item" type="button" onClick={() => setSelected(message.id)}>
+                  <span className="agent-board-title">{message.title}</span>
+                  <span className="notes-list-time">{message.id} · {message.category} · {new Date(message.createdAt).toLocaleString()}</span>
                 </button>
               </li>
             ))}
