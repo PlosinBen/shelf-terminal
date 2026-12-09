@@ -223,6 +223,13 @@ export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcp
         if (sessionCount > 1) response += ` [${sessionId}]`;
         if (delegated && text.endsWith('Report fixture work')) {
           if (mode !== 'auto') throw new Error('Fixture worker received work before ACP Auto mode confirmation');
+          const permission = await client.request('session/request_permission', { sessionId: params.sessionId,
+            toolCall: { toolCallId: 'worker-execute', title: 'Execute fixture', name: 'run_command', kind: 'execute',
+              rawInput: { CommandLine: 'fixture execution', BypassSandbox: true } },
+            options: [{ optionId: 'once', name: 'Allow', kind: 'allow_once' }] });
+          if (permission.outcome.outcome !== 'selected' || permission.outcome.optionId !== 'once') {
+            throw new Error('Fixture worker did not receive a one-time ACP grant');
+          }
           const artifact = path.join(sessionCwd, 'worker-fixture.txt');
           fs.writeFileSync(artifact, 'autopilot worker\n');
           execFileSync(process.execPath, ['-e', "if (require('node:fs').readFileSync(process.argv[1], 'utf8') !== 'autopilot worker\\n') process.exit(1)", artifact],

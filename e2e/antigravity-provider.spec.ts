@@ -426,6 +426,14 @@ test('Antigravity manual View streams, restores Shelf MCP, discovers native skil
   fs.unlinkSync(failure);
   await sendAgentPrompt(runtime, 'after failed clear');
   await expect(reply).toHaveText('Antigravity protocol fixture reply 13 (fixture-chosen/high/execute) [antigravity-renderer-session-3]');
+  await mode.click();
+  await runtime.locator('.agent-perm-option:visible', { hasText: 'Auto' }).click();
+  await expect(mode).toContainText('Auto');
+  await sendAgentPrompt(runtime, 'permission');
+  await expect(reply).toContainText('Permission outcome: yes');
+  await expect(reply).toContainText('Current project MCP marker');
+  await expect(reply).not.toContainText('Other project MCP marker');
+  await expect(runtime.locator('.agent-permission:visible')).toHaveCount(0);
 });
 
 

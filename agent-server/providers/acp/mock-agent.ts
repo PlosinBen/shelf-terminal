@@ -16,6 +16,7 @@ import {
   type StopReason,
   type PermissionOption,
   type RequestPermissionResponse,
+  type RequestPermissionRequest,
   type SessionModeState,
   type SessionConfigOption,
   type AvailableCommand,
@@ -83,7 +84,7 @@ export interface MockAgentScript {
    * When set, the prompt handler first calls `session/request_permission` with
    * these options and reports the client's outcome via `onPermissionOutcome`.
    */
-  requestPermissionOnPrompt?: { toolCallId: string; title: string; options: PermissionOption[] };
+  requestPermissionOnPrompt?: RequestPermissionRequest['toolCall'] & { options: PermissionOption[]; sessionId?: string };
   onPermissionOutcome?: (outcome: RequestPermissionResponse['outcome']) => void;
 }
 
@@ -178,10 +179,10 @@ export function createMockAcpAgent(script: MockAgentScript = {}): AgentApp {
         await new Promise<void>((resolve) => { releaseCancelledPrompt = resolve; });
       }
       if (script.requestPermissionOnPrompt) {
-        const { toolCallId, title, options } = script.requestPermissionOnPrompt;
+        const { sessionId: requestedSessionId = sessionId, options, ...toolCall } = script.requestPermissionOnPrompt;
         const res = await client.request(methods.client.session.requestPermission, {
-          sessionId,
-          toolCall: { toolCallId, title },
+          sessionId: requestedSessionId,
+          toolCall,
           options,
         });
         script.onPermissionOutcome?.(res.outcome);

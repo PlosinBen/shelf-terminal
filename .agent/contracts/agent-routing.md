@@ -288,6 +288,10 @@ Provider asks the renderer to show a multi-question interactive form (Claude `As
 
 ## resolve_permission (tool-use permission)
 
+Antigravity uses the provider-confirmed native mode for each live ACP prompt. In `auto`, the adapter selects the first exact `allow_once` option for any permission request on the current connection, session, and turn, including non-MCP requests and requests to run outside the terminal sandbox. This applies to manually selected Auto and worker Auto. Other modes and Auto requests without an exact one-time option use the existing UI. Stale and stopping requests receive `cancelled`. Separate Shelf main-process tool authorization still applies.
+
+The adapter emits an info-level `permission_decision` event through `serverLog` for each request. Its message includes a JSON object with the decision, reason, bounded mode/kind/tool labels, and type or absence for selected fields. Tool labels are diagnostic only. The event excludes raw parameters, option IDs, commands, titles, output, and session identifiers.
+
 **Direction**: round-trip. Request agent-server → renderer; answer renderer → main → agent-server.
 
 Separate from picker (`agent-ui#3` — the "Allow/Deny/Allow and remember" strings are app-owned, the resolve shape differs).

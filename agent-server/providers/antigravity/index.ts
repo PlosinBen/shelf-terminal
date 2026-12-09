@@ -18,7 +18,7 @@ import { SHELF_MCP_SERVER_NAME } from '@shared/mcp';
 import type { ShelfMcpEndpoint } from '@shared/shelf-mcp';
 import type { ModelCacheClient, ProviderCapabilities, ServerBackend, SendFn, SkillsReloadOutcome } from '../types';
 import { ANTIGRAVITY_WORKTREE_PREFS_UNAVAILABLE, unavailableWorktreePrefs, worktreePrefOptions } from '@shared/worktree-agent-prefs';
-import { openAcpConnection, spawnAgentStdio, type AcpConnection } from '../acp/connection';
+import { openAcpConnection, spawnAgentStdio, type AcpConnection, type PermissionHandler } from '../acp/connection';
 import { createSessionDriver, type AcpSession, type StartSessionOptions } from '../acp/client';
 import { createPermissionBridge } from '../acp/permission';
 import { toAcpMcpServers } from '../acp/mcp';
@@ -45,8 +45,37 @@ const authMethod = {
   kind: 'oauth',
   instructions: [{ label: 'Antigravity requires local macOS on Apple Silicon or Intel. Use your personal Google account. The official CLI may reuse its saved sign-in or open your browser. Confirm the account and plan before sending a prompt.' }],
 };
-const WORKER_MODE = 'auto';
+const AUTO_MODE = 'auto';
 const CLEAR_COMMAND = { name: 'clear', description: 'Start a fresh conversation and keep this View’s history' };
+const PERMISSION_LOG_EVENT = 'permission_decision';
+const LOGGED_MODES = new Set(['auto', 'default', 'ask', 'accept-edits', 'plan', 'execute']);
+const LOGGED_TOOL_KINDS = new Set(['read', 'edit', 'delete', 'move', 'search', 'execute', 'think', 'fetch', 'switch_mode', 'other']);
+const LOGGED_TOOLS = new Set(['call_mcp_tool', 'run_command', 'read_file', 'write_file', 'edit_file']);
+
+function fieldType(value: unknown): string {
+  if (value === undefined) return 'absent';
+  if (value === null) return 'null';
+  return Array.isArray(value) ? 'array' : typeof value;
+}
+
+function logPermissionDecision(tool: Parameters<PermissionHandler>[0]['params']['toolCall'],
+  mode: string | undefined, decision: 'auto_allow' | 'ui' | 'cancelled',
+  reason: 'auto_mode' | 'non_auto_mode' | 'no_allow_once' | 'inactive_connection' | 'inactive_session' | 'inactive_turn') {
+  const input = tool.rawInput && typeof tool.rawInput === 'object' && !Array.isArray(tool.rawInput)
+    ? tool.rawInput as Record<string, unknown> : undefined;
+  serverLog('info', ANTIGRAVITY_PROVIDER, PERMISSION_LOG_EVENT, {
+    decision, reason,
+    mode: mode === undefined ? 'absent' : LOGGED_MODES.has(mode) ? mode : 'other',
+    kind: tool.kind == null ? 'absent' : LOGGED_TOOL_KINDS.has(tool.kind) ? tool.kind : 'unknown',
+    tool: typeof tool.name !== 'string' ? fieldType(tool.name)
+      : LOGGED_TOOLS.has(tool.name) ? tool.name : tool.name.startsWith('mcp_') ? 'mcp_name_shape' : 'other',
+    fields: {
+      rawInput: fieldType(tool.rawInput), rawOutput: fieldType(tool.rawOutput), metadata: fieldType(tool._meta),
+      commandLine: fieldType(input?.CommandLine), bypassSandbox: fieldType(input?.BypassSandbox),
+      serverName: fieldType(input?.ServerName), toolName: fieldType(input?.ToolName), arguments: fieldType(input?.Arguments),
+    },
+  });
+}
 
 /** Interactive personal OAuth adapter. Credentials remain owned by the CLI. */
 export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend {
@@ -73,17 +102,34 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
   let sessionPrefsConfirmed = false;
   let sessionState: AcpSessionCapabilitiesInput = {};
   let sessionSend: SendFn | undefined;
-  let turnSend: SendFn | null = null;
   let intent: AgentPrefs = {};
-  let requiredWorkerMode: typeof WORKER_MODE | undefined;
+  let requiredWorkerMode: typeof AUTO_MODE | undefined;
   let epoch = 0;
   let sessionEpoch = 0;
   let lastSessionId: string | undefined;
   let ignoreRestoreContext = false;
-  let activeTurn: { cwd: string; stopping: boolean; completion?: Promise<StopReason> } | undefined;
+  let activeTurn: { cwd: string; stopping: boolean; completion?: Promise<StopReason>; permissionSend?: SendFn } | undefined;
   let stoppedSession: { cwd: string; id: string } | undefined;
   let modeConfirmation: { target: string; resolve: () => void; reject: (error: Error) => void } | undefined;
-  const permission = createPermissionBridge(() => turnSend);
+  const permission = createPermissionBridge(() => activeTurn?.permissionSend ?? null);
+  function handlePermission(current: AcpConnection, request: Parameters<PermissionHandler>[0]): ReturnType<PermissionHandler> {
+    const { sessionId, toolCall, options } = request.params;
+    const mode = sessionState.modes?.currentModeId;
+    const stale = conn !== current || current.signal.aborted ? 'inactive_connection'
+      : session?.sessionId !== sessionId ? 'inactive_session'
+      : !activeTurn?.permissionSend || activeTurn.stopping ? 'inactive_turn' : undefined;
+    if (stale) {
+      logPermissionDecision(toolCall, mode, 'cancelled', stale);
+      return { outcome: { outcome: 'cancelled' } };
+    }
+    const once = options.find(option => option.kind === 'allow_once');
+    if (mode === AUTO_MODE && once) {
+      logPermissionDecision(toolCall, mode, 'auto_allow', 'auto_mode');
+      return { outcome: { outcome: 'selected', optionId: once.optionId } };
+    }
+    logPermissionDecision(toolCall, mode, 'ui', mode === AUTO_MODE ? 'no_allow_once' : 'non_auto_mode');
+    return permission.onRequestPermission(request);
+  }
   const createDriver = (current?: AcpConnection) => createSessionDriver({ onStateChange: (id, change) => {
     if (conn !== current || current?.signal.aborted || session?.sessionId !== id) return;
     if (change.kind === 'config_options') sessionState.configOptions = change.configOptions;
@@ -192,9 +238,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
       })();
       child = opened.child;
       const current = openAcpConnection(opened.target, { name: 'shelf',
-        onRequestPermission: request => conn === current && !current.signal.aborted && session?.sessionId === request.params.sessionId
-          ? permission.onRequestPermission(request)
-          : { outcome: { outcome: 'cancelled' } },
+        onRequestPermission: request => handlePermission(current, request),
         onSessionUpdate: notification => {
           if (conn !== current || current.signal.aborted) return;
           activeDriver.onSessionUpdate(notification);
@@ -538,7 +582,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
       modelCache = cache;
       const current = await connect(cwd, appId);
       assertCurrent(current);
-      requiredWorkerMode = role === AUTOPILOT_WORKER_ROLE ? WORKER_MODE : undefined;
+      requiredWorkerMode = role === AUTOPILOT_WORKER_ROLE ? AUTO_MODE : undefined;
       if (savedIntent !== undefined || requiredWorkerMode) {
         intent = { ...savedIntent, ...(requiredWorkerMode ? { nativeMode: requiredWorkerMode } : {}) };
       }
@@ -696,12 +740,12 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
         if (epoch !== generation || activeTurn !== turn || turn.stopping) throw new Error('Antigravity turn was cancelled before dispatch');
         sessionSend?.({ type: 'capabilities', ...capabilities(true) });
         const activeDriver = driver;
-        turnSend = deliver;
         send({ type: 'context_patch', patch: { lastSdkSessionId: active.sessionId } });
         send({ type: 'status', state: 'streaming', sessionId: active.sessionId });
         turn.completion = activeDriver.drivePromptTurn(current.agent, active, modelInputPrompt(input, input.prompt), deliver, input.images, input.attachments, () => {
           assertSession(current, active);
           if (activeTurn !== turn || turn.stopping) throw new Error('Antigravity turn was cancelled before prompt');
+          turn.permissionSend = deliver;
         });
         await turn.completion;
       } catch (error) {
@@ -714,7 +758,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
         }
       }
       finally {
-        if (activeTurn === turn) { activeTurn = undefined; turnSend = null; permission.cancelAll(); send({ type: 'status', state: 'idle' }); }
+        if (activeTurn === turn) { activeTurn = undefined; permission.cancelAll(); send({ type: 'status', state: 'idle' }); }
       }
     },
     async stop() {

@@ -761,7 +761,7 @@ Model 可決定 effort 選項：new／restore 與 configure 共用 model → eff
 
 macOS ARM64 的固定版 agy 1.5.21 以 personal OAuth 和 `--process-per-session` 執行 ACP 時，經隔離 profile 與 `--settings` 提供 `permissions.allow: ["mcp(*)"]`，Shelf progress、final、查詢和獨立 HTTP MCP 工具仍觸發 `session/request_permission`。取消核准後，兩個 MCP 端點均未收到工具呼叫。這項結果適用於該版及 ACP 注入的 HTTP MCP。CLI 文件描述該規則，但 ACP 未提供可回讀的 MCP 有效權限。[Antigravity CLI 權限](https://antigravity.google/docs/cli-permissions)
 
-ACP 的 `name` 是工具識別用的資訊欄位，`kind` 是顯示分類。實測 MCP request 與事前 tool update 只有扁平名稱、`kind: "other"` 和呼叫參數等資訊，缺少 MCP 專屬種類及 server 身分。既有探測也發現不同 server／tool 名稱組合可以產生相同的扁平名稱。Shelf 能確認 request 屬於當前 ACP session，這項檢查無法證明工具類別。自動建立的 worker 沿用現有 ACP 核准橋接，等待上游提供可驗證的 MCP 專用授權。[`session/request_permission` 與工具欄位](https://agentclientprotocol.com/protocol/v1/tool-calls) · [Upstream Watch](../UPSTREAM_WATCH.md)
+ACP 的 `name` 是工具識別用的資訊欄位，`kind` 是顯示分類。實測 MCP request 與事前 tool update 只有扁平名稱、`kind: "other"` 和呼叫參數等資訊，缺少 MCP 專屬種類及 server 身分。既有探測也發現不同 server／tool 名稱組合可以產生相同的扁平名稱。Shelf 能確認 request 屬於當前 ACP session，這項檢查無法證明工具類別。Shelf 的 Auto 核准採用 View 的原生模式契約，見 [agent-providers#65](#agent-providers65)。[`session/request_permission` 與工具欄位](https://agentclientprotocol.com/protocol/v1/tool-calls) · [Upstream Watch](../UPSTREAM_WATCH.md)
 
 同一固定版的對照也涵蓋只允許 Shelf progress 與 final 的精確工具規則，以及 `mcp(shelf/*)`。兩者仍要求互動核准。在已認證的 Shelf bridge 手動核准一次後，原 parent 能讀回 progress 和一筆 final。這組探測使用真實 agy 與 delegation service，由 harness 取代 Electron main IPC。全程無人值守的跨 provider 驗收條件見 [Upstream Watch](../UPSTREAM_WATCH.md)。
 
@@ -770,3 +770,14 @@ ACP 的 `name` 是工具識別用的資訊欄位，`kind` 是顯示分類。實�
 2026-10-20 兩次無文字的回合在 Codex rollout 的 `task_complete` 都帶有 HTTP 429。舊版 Shelf 忽略 `turn/completed` 的錯誤並回到 idle。`f2b49243` 已修正失敗事件的傳遞，後續同一 thread 的 429 已在 renderer 收件紀錄中確認。現有額度快照有時缺少 `rateLimitReachedType`，單憑用量百分比無法辨識觸發限制的額度桶。
 
 若新版再出現靜默結束，保留實際 runtime 版本、同一 thread／turn 的 rollout 終止紀錄、Shelf debug log 與結束後畫面。依序比對 provider 的 terminal error、wire error、execution idle 與 renderer 的 agent-rx／DROP；renderer 收到 error 只證明事件已送達，畫面或 DOM 才能核對顯示。2026-12-03 兩筆 workspace routing discovery timeout 也有 renderer 收件紀錄，終止錯誤與前述 429 不同。
+
+
+<a id="agent-providers65"></a>
+
+## agent-providers#65 — Antigravity native Auto 的單次 ACP 核准 · [Decision]
+
+**行為**：手動切換 Auto 的一般 View 和 Autopilot worker 均採用相同規則。當前連線、session 與已派送且未停止的 turn，依原生確認的 `auto` 模式選擇精確的 `allow_once`。適用範圍包含 MCP、非 MCP 與要求離開 terminal sandbox 的操作。缺少單次選項或處於其他模式時由原有 UI 橋接，失效請求回覆取消。Shelf main 仍依原有規則處理各工具的授權。
+
+**原因**：固定版未提供可用的 MCP 專屬核准途徑。原生 Auto 是 View 採用此廣泛單次核准行為的依據，工具名稱和欄位形狀僅供診斷。
+
+**觀測**：每個請求在 info 級別記錄 `permission_decision`。事件涵蓋核准、轉交 UI 或取消及其原因。模式、工具類別和名稱分類使用固定標籤。關鍵欄位只記存在與型別，包括 bypass 欄位。詳見 [權限路由契約](../contracts/agent-routing.md#resolve_permission-tool-use-permission)。

@@ -18,6 +18,7 @@ import type { ChildProcess } from 'node:child_process';
 import { antigravityEnv, antigravityArgs, antigravityRoot } from './runtime';
 import * as runtime from './runtime';
 import * as acpConnection from '../acp/connection';
+import * as serverLogger from '../../server-logger';
 import type { ShelfMcpEndpoint } from '@shared/shelf-mcp';
 import type { EnvMap } from '@shared/project-env';
 import { shelfPlacement, ShelfFileTypeMcp } from '@shared/shelf-paths';
@@ -637,6 +638,57 @@ describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () 
     await f.backend.query(input(), m => { f.send(m); if (m.type === 'permission_request') f.backend.resolvePermission!('tool', allow); });
     expect(outcome).toHaveBeenCalledWith({ outcome: 'selected', optionId: allow ? 'yes' : 'no' });
   });
+  it.each(['view', 'worker', 'no-once', 'stale-session', 'stopping'] as const)(
+    'uses the current native Auto mode and exact one-time grant (%s)', async scenario => {
+      const log = vi.spyOn(serverLogger, 'serverLog').mockImplementation(() => {});
+      cleanup.push(() => log.mockRestore());
+      const outcome = vi.fn();
+      const secret = 'SECRET-fixture-text';
+      const f = fixture({
+        modes: { currentModeId: 'auto', availableModes: [{ id: 'auto', name: 'Auto' }] },
+        waitForCancelOnPrompt: scenario === 'stopping',
+        stopReason: scenario === 'stopping' ? 'cancelled' : 'end_turn',
+        requestPermissionOnPrompt: {
+          toolCallId: secret, title: secret, name: 'run_command', kind: 'execute',
+          rawInput: { CommandLine: secret, BypassSandbox: true, ServerName: secret, Arguments: [secret] },
+          rawOutput: secret, _meta: { private: secret },
+          ...(scenario === 'stale-session' ? { sessionId: 'expired' } : {}),
+          options: [
+            { optionId: secret, name: secret, kind: 'allow_always' },
+            ...(scenario === 'no-once' ? [] : [{ optionId: 'once', name: secret, kind: 'allow_once' as const }]),
+            { optionId: 'deny', name: secret, kind: 'reject_once' },
+          ],
+        },
+        onPermissionOutcome: outcome,
+      });
+      const worker = scenario === 'worker';
+      await f.caps(undefined, 'test-app', undefined, undefined, worker ? AUTOPILOT_WORKER_ROLE : undefined);
+      await login(f);
+      const query = f.backend.query(input(worker ? AGENT_INPUT_SOURCE.AGENT : AGENT_INPUT_SOURCE.AGENT_VIEW), message => {
+        f.send(message);
+        if (message.type === 'permission_request') f.backend.resolvePermission!(message.toolUseId, false);
+      });
+      if (scenario === 'stopping') {
+        await vi.waitFor(() => expect(f.prompt).toHaveBeenCalled());
+        await f.backend.stop();
+      }
+      await query;
+      const cancelled = scenario === 'stale-session' || scenario === 'stopping';
+      expect(outcome).toHaveBeenCalledExactlyOnceWith(cancelled ? { outcome: 'cancelled' }
+        : { outcome: 'selected', optionId: scenario === 'no-once' ? 'deny' : 'once' });
+      expect(f.messages.filter(message => message.type === 'permission_request')).toHaveLength(scenario === 'no-once' ? 1 : 0);
+      const records = log.mock.calls.filter(call => call[2] === 'permission_decision');
+      expect(records).toHaveLength(1);
+      expect(records[0]).toEqual(['info', 'antigravity', 'permission_decision', {
+        decision: cancelled ? 'cancelled' : scenario === 'no-once' ? 'ui' : 'auto_allow',
+        reason: scenario === 'stale-session' ? 'inactive_session' : scenario === 'stopping' ? 'inactive_turn'
+          : scenario === 'no-once' ? 'no_allow_once' : 'auto_mode',
+        mode: 'auto', kind: 'execute', tool: 'run_command',
+        fields: { rawInput: 'object', rawOutput: 'string', metadata: 'object', commandLine: 'string',
+          bypassSandbox: 'boolean', serverName: 'string', toolName: 'absent', arguments: 'array' },
+      }]);
+      expect(JSON.stringify(records)).not.toContain(secret);
+    });
   it('settles a running prompt on cancel', async () => {
     const cancel = vi.fn(); const f = fixture({ waitForCancelOnPrompt: true, stopReason: 'cancelled', onCancel: cancel });
     await f.caps(); await login(f);

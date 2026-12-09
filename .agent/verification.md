@@ -227,6 +227,8 @@ App Skill 回歸測試在 ACP 公布同名 workspace 命令時，核對來源綁
 
 Antigravity MCP unit 檢查認證後的 new／resume／load HTTP entry、未宣告 HTTP 或端點不可用時的降級。Renderer fixture 在新建和恢復 View 中經真實 authenticated HTTP MCP server 呼叫 `list_board_messages`，檢查目前 Project 的 marker、其他 Project 的隔離及使用者拒絕。Skill fixture 讀取實際產生的 manifest，模擬 CLI 的 workspace 優先順序，分別驗證命令描述、讀取路徑與內容 marker。Personal profile 的 skill 公布與同名解析仍待真人驗收。
 
+Antigravity Auto 的 adapter unit 驗證一般 View、worker、精確的單次選項、UI 回退、過期 session、停止中的 turn 和日誌去敏。Renderer fixture 驗證一般 View 切換 Auto 後無核准面板即可取得 Project MCP 結果，以及 worker 收到單次非 MCP 執行核准後回報 parent。官方 CLI 的實際權限與 sandbox 行為須使用隔離的真人驗收環境。
+
 1.5.21 的 Linux glibc／musl 及 Windows x64／ARM64 artifact 也符合各自的 manifest SHA-512。Linux 的四份 binary 都在 Docker 回傳 1.5.21，x64 經相容執行層。Windows 只確認 PE 格式與目標架構。主機 Connector 的支援範圍及遠端 personal OAuth 復驗條件見 [Antigravity provider](context/agent-providers.md#agent-providers61)。
 
 2026-11-29 的 dev 人工驗收中，Antigravity 回覆列出 Shelf MCP 工具與 `bridge-smoke-test-v2`，名稱與 Shelf Skills 面板一致。畫面涵蓋當次對話的可見性；未包含工具結果卡或原生 skill 的來源紀錄。Packaged build 待用原有 personal profile 接續以下驗收：
