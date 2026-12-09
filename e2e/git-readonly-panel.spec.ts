@@ -168,6 +168,41 @@ test('Changes compares HEAD to disk and Commits reviews first-parent and initial
   await expect(panel.getByRole('status')).toHaveText('This project is outside a Git worktree.');
 });
 
+test('Commits uses Skills spacing and full-width dividers at 400px', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
+  const cwd = join(userDataDir, 'commit-layout-repo');
+  const git = fixture(cwd);
+  const subject = 'docs(ui): require screenshot review before merging visual fixes';
+  git('commit', '--only', '--allow-empty', '-m', 'fix(git): align right panel with Notes styles');
+  git('commit', '--only', '--allow-empty', '-m', 'feat(git): show on-demand commit details in the right panel');
+  git('commit', '--only', '--allow-empty', '-m', subject);
+  await addProject(page, 'Commit layout repository', cwd);
+  await page.reload();
+  await select(page, 'Commit layout repository');
+  await page.getByRole('button', { name: 'Git', exact: true }).click();
+  const panel = panelOf(page);
+  await panel.getByRole('button', { name: 'Commits' }).click();
+  expect((await panel.boundingBox())!.width).toBe(400);
+
+  const list = panel.getByRole('list');
+  const rows = list.getByRole('button');
+  await expect(rows).toHaveCount(6);
+  const listBox = (await list.boundingBox())!;
+  const dividerColor = await panel.evaluate(el => getComputedStyle(el).borderLeftColor);
+  for (const row of await rows.all()) {
+    await expect(row).toHaveCSS('padding', '10px 16px');
+    await expect(row).toHaveCSS('row-gap', '2px');
+    await expect(row).toHaveCSS('border-bottom', `1px solid ${dividerColor}`);
+    expect(await row.boundingBox()).toMatchObject({ x: listBox.x, width: listBox.width });
+  }
+  const title = rows.first().locator('.git-commit-subject');
+  await expect(title).toHaveText(subject);
+  expect(await title.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+  const lastRowBox = (await rows.last().boundingBox())!;
+  const panelBox = (await panel.boundingBox())!;
+  expect(lastRowBox.y + lastRowBox.height).toBeLessThan(panelBox.y + panelBox.height);
+  await panel.screenshot({ path: testInfo.outputPath('git-commits-400px.png'), animations: 'disabled', scale: 'css' });
+});
+
 test('Commits reveals clipped subjects and opens on-demand details with keyboard return', async ({ shelfApp: { app, page, userDataDir } }, testInfo) => {
   const cwd = join(userDataDir, 'commit-detail-repo');
   const git = fixture(cwd);
