@@ -274,6 +274,7 @@ test('local document tabs from Notes render interactive HTML and Markdown in the
   await expect(preview).toHaveCount(0);
   const runtime = await projectPage(page, id);
   const activeWeb = runtime.locator('.web-tab:visible');
+  await expect(activeWeb.locator('.web-tab-identity')).toHaveCount(0);
   await expect(activeWeb.locator('.web-tab-address')).toHaveValue(/\/demo%20page\.html$/);
   await expect.poll(() => runGuest(`document.querySelector('h1')?.textContent`)).toBe('Interactive demo');
   expect(await runGuest(`document.querySelectorAll('.reading-width-handle').length`)).toBe(0);
@@ -545,7 +546,7 @@ test('local Markdown width follows both handles and belongs to the current docum
   await document.dispose();
 });
 
-test('document Web tab requests reject remote project paths', async ({ shelfApp: { page, userDataDir } }) => {
+test('disconnected remote document requests never read the matching host file', async ({ shelfApp: { page, userDataDir } }) => {
   fs.writeFileSync(path.join(userDataDir, 'host.html'), '<h1>Host file</h1>');
   const result = await page.evaluate(async cwd => {
     const remote = await window.shelfApi.project.add({
@@ -556,7 +557,36 @@ test('document Web tab requests reject remote project paths', async ({ shelfApp:
       source: { kind: 'project-note', projectId: remote.id, noteId: 'test-note' },
     });
   }, userDataDir);
-  expect(result).toMatchObject({ kind: 'message', title: 'Only local HTML and Markdown can open in a document Web tab' });
+  expect(result).toMatchObject({ kind: 'message', title: 'Remote connection is disconnected' });
+});
+
+test('a host document tab in a remote project shows the Local marker', async ({ shelfApp: { page, userDataDir } }) => {
+  fs.writeFileSync(path.join(userDataDir, 'host.html'), '<h1>Host file</h1>');
+  const ids = await page.evaluate(async cwd => {
+    const local = await window.shelfApi.project.add({
+      name: 'Local document source', cwd, maxTabs: 5, connection: { type: 'local' },
+    });
+    const remote = await window.shelfApi.project.add({
+      name: 'Remote tab destination', cwd: '/tmp', maxTabs: 5,
+      connection: { type: 'ssh', host: 'example.invalid', port: 22, user: 'fixture' },
+    });
+    return { local: local.id, remote: remote.id };
+  }, userDataDir);
+  await page.reload();
+  await page.locator('.sidebar-item', { hasText: 'Remote tab destination' }).click();
+  await page.evaluate(async ({ local, remote }) => {
+    const result = await window.shelfApi.openLocalDocument({
+      url: './host.html', reason: 'Open a host document',
+      source: { kind: 'project-note', projectId: local, noteId: 'test-note' },
+    });
+    if (result.kind !== 'document') throw new Error('Expected host document tab');
+    await window.shelfApi.projectWindow.openTab(remote, { kind: 'web', ...result.tab });
+  }, ids);
+  const runtime = await projectPage(page, ids.remote);
+  const web = runtime.locator('.web-tab:visible');
+  await expect(web.locator('.web-tab-address')).toHaveValue(/host\.html$/);
+  await expect(web.locator('.web-tab-identity')).toHaveText('Local');
+  await expect(web.locator('.web-tab-identity')).toHaveAttribute('title', /stored on your machine/);
 });
 
 async function openPmReply(app: import('@playwright/test').ElectronApplication, page: import('@playwright/test').Page) {

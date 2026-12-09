@@ -8,11 +8,11 @@ import { openLink } from '../link-open-intent';
 import { readLinkFile, resolveLinkFile } from '../link-file-preview';
 import { getProjectsRepository } from '../projects/repository-provider';
 import { createConnector } from '../connector';
-import { createLocalDocumentTab, isLocalDocument, tryCreateLocalImageTab } from '../local-document-web';
+import { createDocumentTab, isWebDocument, tryCreateImageTab } from '../local-document-web';
 
 export function registerExternalUrlIntentHandlers(): void {
   async function handleLink(payload: unknown, document: boolean, presentationProjectId: string | null): Promise<LinkOpenResult> {
-    const unsupported = () => { throw new Error('Only local HTML and Markdown can open in a document Web tab'); };
+    const unsupported = () => { throw new Error('Only HTML and Markdown can open in a document Web tab'); };
     try {
       return await openLink(payload, {
         external: document ? unsupported : input => requestExternalUrlIntent(input, presentationProjectId),
@@ -24,15 +24,13 @@ export function registerExternalUrlIntentHandlers(): void {
           if (!('projectId' in input.source)) throw new Error('Source project is required');
           const project = getProjectsRepository().get(input.source.projectId);
           if (!project) throw new Error('Source project is unavailable');
-          const local = project.connection.type === 'local';
-          if (document && !local) unsupported();
-          if (local && !document) {
-            const image = await tryCreateLocalImageTab(project.id, resolveLinkFile(input, project).path);
-            if (image) return { kind: 'document', tab: image };
-          }
-          const preview = await readLinkFile(input, project, local ? undefined : createConnector(project.connection));
-          if (document) return { kind: 'document', tab: await createLocalDocumentTab(project.id, preview.path) };
-          return local && isLocalDocument(preview.path) ? { ...preview, canOpenDocument: true } : preview;
+          const { path } = resolveLinkFile(input, project);
+          const runtime = project.connection.type === 'local' ? undefined : createConnector(project.connection);
+          if (document) return { kind: 'document', tab: await createDocumentTab(project.id, path, runtime) };
+          const image = await tryCreateImageTab(project.id, path, runtime);
+          if (image) return { kind: 'document', tab: image };
+          const preview = await readLinkFile(input, project, runtime);
+          return isWebDocument(path) ? { ...preview, canOpenDocument: true } : preview;
         },
       });
     } catch (error) {

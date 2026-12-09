@@ -1,6 +1,8 @@
 import type { ExternalUrlIntentSource, ExternalUrlIntentDecision } from './external-url-intent';
 
 export const LOCAL_DOCUMENT_SCHEME = 'shelf-document';
+export const DOCUMENT_SOURCE = { local: 'local', remote: 'remote' } as const;
+export type DocumentSource = typeof DOCUMENT_SOURCE[keyof typeof DOCUMENT_SOURCE];
 
 export const LINK_OPEN = {
   submit: 'link-open:submit',
@@ -32,15 +34,16 @@ export interface LinkOpenInput {
 export type LinkOpenResult =
   | { kind: 'opened'; decision?: ExternalUrlIntentDecision }
   | { kind: 'web'; projectId: string; url: string }
-  | { kind: 'document'; tab: LocalDocumentTab }
+  | { kind: 'document'; tab: DocumentTab }
   | { kind: 'message'; title: string; url: string }
   | { kind: 'file'; url: string; path: string; content: string; line?: number; canOpenDocument?: boolean };
 
 export type LinkPreviewResult = Extract<LinkOpenResult, { kind: 'message' | 'file' }>;
 
-export interface LocalDocumentTab {
+export interface DocumentTab {
   projectId: string;
   url: string;
   partition: string;
   name: string;
+  documentSource: DocumentSource;
 }

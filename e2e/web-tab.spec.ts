@@ -358,13 +358,13 @@ test.describe('web tab', () => {
     await expect(page.locator('.tab-bar .tab')).toHaveCount(2, { timeout: 5_000 });
   });
 
-  test('opens a web tab with toolbar, address bar, scoped webview, and identity chip', async ({ shelfApp: { page: shell } }) => {
+  test('opens a local Web tab with a scoped webview and no source marker', async ({ shelfApp: { page: shell } }) => {
     const page = await setupProject(shell);
     await openWebTab(page);
 
     await expect(page.locator('.web-tab-toolbar:visible')).toBeVisible({ timeout: 5_000 });
     await expect(page.locator('.web-tab-address:visible')).toBeVisible();
-    await expect(page.locator('.web-tab-identity:visible')).toContainText('Local');
+    await expect(page.locator('.web-tab-identity')).toHaveCount(0);
 
     // The webview must use the shared persist:web partition (same store the
     // agent's web.fetch rides). 'persist:web' is the canonical partition name.

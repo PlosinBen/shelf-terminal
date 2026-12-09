@@ -7,9 +7,26 @@ export const REMOTE_PREVIEW_LIMITS = { timeoutMs: 15_000, stderrBytes: 8192 } as
 
 // Paths are positional parameters, never shell source. head reads at most one
 // byte beyond the accepted limit; byte decoding remains the caller's job.
-const READ_SCRIPT = 'test -f "$1" || exit 44; printf "%s" "$3"; head -c "$2" "$1" || exit 45; printf "%s" "$4"';
+// The marker preserves trailing newlines when the shell captures realpath output.
+const READ_SCRIPT = `
+test -f "$1" || exit 44
+if [ "$5" = canonical ]; then
+  resolved=$(realpath "$1" && printf '.') || exit 46
+  [ "$resolved" = "$(printf '%s\\n.' "$1")" ] || exit 46
+fi
+printf '%s' "$3"
+head -c "$2" "$1" || exit 45
+printf '%s' "$4"
+`;
 
-export async function readRemotePreviewBytes(runtime: PreviewRuntime, file: string, timeoutMs: number = REMOTE_PREVIEW_LIMITS.timeoutMs): Promise<Buffer> {
+interface ReadOptions {
+  timeoutMs?: number;
+  maxFileBytes?: number;
+  requireCanonicalPath?: boolean;
+}
+
+export async function readRemotePreviewBytes(runtime: PreviewRuntime, file: string, options: ReadOptions = {}): Promise<Buffer> {
+  const { timeoutMs = REMOTE_PREVIEW_LIMITS.timeoutMs, maxFileBytes = LINK_OPEN.maxFileBytes, requireCanonicalPath } = options;
   const deadline = Date.now() + timeoutMs;
   if (!runtime.isCurrentGeneration()) throw new Error('Remote connection changed');
   const connected = await new Promise<boolean>((resolve, reject) => {
@@ -23,8 +40,11 @@ export async function readRemotePreviewBytes(runtime: PreviewRuntime, file: stri
   const nonce = randomBytes(16).toString('hex');
   const prefix = Buffer.from(`SHELF_PREVIEW_${nonce}_START\n`);
   const suffix = Buffer.from(`\nSHELF_PREVIEW_${nonce}_END`);
-  const outputLimit = LINK_OPEN.maxFileBytes + 1 + prefix.length + suffix.length;
-  const child = runtime.spawnProcess({ executable: 'sh', args: ['-c', READ_SCRIPT, 'shelf-preview', file, String(LINK_OPEN.maxFileBytes + 1), prefix.toString(), suffix.toString()] });
+  const outputLimit = maxFileBytes + 1 + prefix.length + suffix.length;
+  const child = runtime.spawnProcess({
+    executable: 'sh',
+    args: ['-c', READ_SCRIPT, 'shelf-preview', file, String(maxFileBytes + 1), prefix.toString(), suffix.toString(), requireCanonicalPath ? 'canonical' : ''],
+  });
   return new Promise<Buffer>((resolve, reject) => {
     const chunks: Buffer[] = [];
     let bytes = 0, stderrBytes = 0, settled = false;
@@ -55,11 +75,12 @@ export async function readRemotePreviewBytes(runtime: PreviewRuntime, file: stri
       if (settled) return;
       if (!runtime.isCurrentGeneration()) return fail('Remote connection changed');
       if (code === 44) return fail('Remote preview requires an existing regular file');
+      if (code === 46) return fail('Remote document path could not be verified with realpath; check the file and directory aliases');
       if (code !== 0 || signal) return fail('Remote file read failed; check permissions and worker sh/head availability');
       const output = Buffer.concat(chunks, bytes);
       if (!output.subarray(0, prefix.length).equals(prefix) || !output.subarray(-suffix.length).equals(suffix)) return fail('Remote file reader returned invalid framing');
       const content = output.subarray(prefix.length, output.length - suffix.length);
-      if (content.length > LINK_OPEN.maxFileBytes) return fail('File preview is limited to 1 MiB');
+      if (content.length > maxFileBytes) return fail(`File preview is limited to ${maxFileBytes / (1024 * 1024)} MiB`);
       settled = true;
       clearTimeout(timer);
       resolve(content);

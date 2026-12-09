@@ -3,6 +3,7 @@ import { IPC } from '@shared/ipc-channels';
 import { isAgentProvider } from '@shared/agent-providers';
 import { DEFAULT_MAX_PROJECT_WINDOWS } from '@shared/defaults';
 import { log } from '@shared/logger';
+import { DOCUMENT_SOURCE } from '@shared/link-open-intent';
 import { TAB_TYPES } from '@shared/types';
 import {
   E2E_BACKGROUND_WINDOWS_SWITCH,
@@ -433,8 +434,10 @@ export function registerProjectWindowHandlers(config: ProjectWindowConfig) {
     requireShell(event);
     if (!tab || !TAB_TYPES.some(kind => kind === tab.kind)) throw new Error('Invalid project tab');
     if (tab.kind === 'agent' && !isAgentProvider(tab.provider)) throw new Error('Invalid Agent provider');
-    if (tab.kind === 'web' && [tab.url, tab.name, tab.partition, tab.returnTabId].some(value => value !== undefined && typeof value !== 'string')) {
-      throw new Error('Invalid Web tab');
+    if (tab.kind === 'web') {
+      const invalidString = [tab.url, tab.name, tab.partition, tab.returnTabId].some(value => value !== undefined && typeof value !== 'string');
+      const invalidSource = tab.documentSource !== undefined && (!tab.partition || !Object.values(DOCUMENT_SOURCE).includes(tab.documentSource));
+      if (invalidString || invalidSource) throw new Error('Invalid Web tab');
     }
     const contents = await openProjectContents(projectId);
     if (!contents) throw new Error('Project runtime is unavailable');

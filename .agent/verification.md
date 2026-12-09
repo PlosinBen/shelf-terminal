@@ -113,7 +113,7 @@ Antigravity View 案例透過正式 skills IPC 新增 skill，核對已開啟的
 
 同一 spec 的普通刷新案例核對兩個 Web guest 的 HTTP 請求次數、網址列刷新目標，以及 Terminal、Agent 和 Shelf 的 Shift 刷新與 F5 確認。Host 與 guest 按鍵使用 Electron `sendInputEvent`，原生確認使用 dialog fixture。按鍵修飾鍵矩陣由 `src/main/reload-guard.test.ts` 涵蓋。
 
-`e2e/link-open-intent.spec.ts` 從 Notes 與 Agent 的本機純文字預覽點擊 **Open in Web tab**。測試核對互動 HTML、Markdown 排版、相對資源、來源專案、歷史、重新整理、關閉與缺檔後重試。隔離的 Electron guest 用來檢查 Shelf preload、Node、共享瀏覽 session 和本機文件協定的生命週期。遠端專案用 IPC 驗證文件 Web tab 的拒絕路徑，無需啟動連線。
+`e2e/link-open-intent.spec.ts` 從 Notes 與 Agent 的本機純文字預覽點擊 **Open in Web tab**。測試核對互動 HTML、Markdown 排版、相對資源、來源專案、歷史、重新整理、關閉與缺檔後重試。隔離的 Electron guest 用來檢查 Shelf preload、Node、共享瀏覽 session 和文件協定的生命週期。此 spec 也透過 IPC 核對 SSH 未連線時同名主機檔隔離，以及遠端專案承載本機文件時顯示 `Local`。
 
 同一 spec 使用含長中英文字的六欄 Markdown 表格，經 Electron guest 滑鼠輸入核對雙側即時拖曳、雙擊還原、表格重排、分頁切換、狹窄視窗、導航與重開。Playwright 保存預設及拉寬的 guest 截圖。
 
@@ -260,7 +260,7 @@ Shelf 內建 HTTP MCP 的工具探索可從 main debug log 的 `[shelf-mcp] Disc
 | 主機程序記憶體取得 | `npm run test:memory-host` | [host integration test](../src/shared/process-memory-sampler.integration.test.ts) 使用真實平台 adapter；依主機支援判斷執行，不證明其他平台 |
 | Renderer／IPC／main／agent wire | `npm run test:e2e`；單一 spec 如 `npm run test:e2e -- e2e/skills.spec.ts` | [共用 fixture](../e2e/helpers.ts) 啟動實際 Electron，但 backend 換 fake provider；不能據此宣稱真實 SDK／登入／模型服務已驗證 |
 | Docker connector | `npm run test:docker` | 真實 Docker fixture；需 Docker daemon、可取得 image，檢查 [docker spec](../e2e/connector/docker.spec.ts) 的具體行為與前提 |
-| Remote file preview | `npm run test:remote-preview` | [獨立 remote-preview spec](../e2e/connector/remote-preview.spec.ts) 使用真實 Docker/SSH worker、私有容器名稱及動態 SSH port，驗證遠端內容/行號、raw href、quoted paths、權限/size/binary/missing/disconnected 與 no-host-fallback；需 Docker daemon、alpine:3.19 及 linuxserver/openssh-server:latest image。Unix SSH fixture 明確認證後才讀；Windows skip 該密碼 fixture，不能據此宣稱 WSL／Windows SSH 已實測 |
+| Remote file and Web document preview | `npm run test:remote-preview` | [獨立 remote-preview spec](../e2e/connector/remote-preview.spec.ts) 驗證純文字行號與錯誤、Markdown／HTML／PNG、相對 CSS／JS／圖片、越界阻擋、同名主機檔隔離、文件 session 與遠端專案的一般網頁 `Local` 標記。Docker／SSH 案例需 POSIX 主機、Docker daemon 與 alpine:3.19／linuxserver/openssh-server:latest；SSH fixture 先明確認證。WSL 案例需 Windows 的 `wsl.exe` 與已安裝的 distro（`SHELF_WSL_TEST_DISTRO`，預設 Ubuntu）。平台條件不符時各自 skip |
 | SSH connector | `npm run test:ssh` | script 啟動與 Agent deploy 共用的 Debian password-only sshd fixture，使用隔離容器的 host key。LinuxServer OpenSSH 10 預設 PerSourcePenalties 會累計同來源的預期錯誤憑證，並在認證前拒絕後續測試連線。[SSH spec](../e2e/connector/ssh.spec.ts) 驗證既有專案連線與 ControlMaster。[既有專案 SSH spec](../e2e/connector/existing-project-ssh.spec.ts) 用 `ssh-keygen` 建立舊 host key，從側欄驗證拒絕與確認的結果、錯誤密碼重試及遠端命令。[Folder Picker spec](../e2e/connector/folder-picker-ssh.spec.ts) 驗證新專案選取遠端資料夾時的密碼重試。 |
 | 遠端 agent 部署、binary／runtime | `npm run test:agent-deploy -- <spec>` | 需 Docker、網路與所選 spec 的前提；[部署 fixture](../e2e/connector/agent-deploy-helpers.ts) 預設 fake，可選真實 backend probe；需讀 spec 區分下載、啟動、未登入偵測與真正已登入操作 |
 | SSH 密碼認證與 agent 部署 | `npm run test:agent-deploy-ssh` | [SSH 部署 spec](../e2e/connector/agent-deploy-ssh.spec.ts) 需 Docker 與 Unix SSH／SCP，Windows skip；測試自建容器並使用動態 port，以 fake provider 驗 dispatcher／direct 兩條部署路徑、app command 遠端投影與排隊後停用重驗，不證明真實模型登入或對話 |
@@ -277,7 +277,7 @@ PM SDK 串接可使用 `npm run test:unit -- src/main/pm/llm-client-stream.test.
 - 正式安裝版使用 Electron 的預設 userData 路徑。未打包且未指定路徑時使用 `-dev` 後綴，詳見 [settings-config#1](context/settings-config.md)。
 - 共用 fixture 預設還會建立及清理主機 home 下固定的 `shelf-test-a`／`shelf-test-b`／`shelf-test-c` 目錄；userData 隔離不代表所有主機資源都隔離。執行前確認不與其他測試或使用者資料衝突。 不使用這些具名專案目錄的測試可在 describe 範圍設定 `test.use({ homeProjectDirectories: false })`，同時略過建立與清理；此選項不隔離產品本身的 home 寫入。
 - Docker／SSH scripts 使用固定 `shelf-test-container` 名稱與 host port 2222；部署 script 也使用固定容器名。先確認可用性，不移除他人的容器以取得空位，不同 runs 避免併發使用這些資源。
-- `test:remote-preview` 自管 UUID 容器／動態 SSH port，停用共用 homeProjectDirectories，只清理自己建立的容器；不使用既有 Docker／SSH scripts 的固定名稱。預設 `npm test` 不包含此獨立入口。
+- `test:remote-preview` 自管 UUID 容器、動態 SSH port、WSL 暫存目錄與本機 loopback HTTP server，停用共用 homeProjectDirectories。預設 `npm test` 不包含此獨立入口。
 - 部署 fixture 使用跨 run 重用的 runtime cache；驗證首次部署時，必須辨認 cache 對主張的影響。
 - 持久化功能除了 DOM 結果，也應按相應 spec 檢查該次 userData 或目標檔案／資料；不要只以畫面完成狀態推論寫入成功。
 

@@ -11,12 +11,12 @@ const runtime = (script: string) => ({
 describe('bounded remote preview transport', () => {
   it('times out and terminates a reader that never closes', async () => {
     const remote = runtime('setInterval(() => {}, 1000)');
-    await expect(readRemotePreviewBytes(remote, '/file', 100)).rejects.toThrow('timed out');
+    await expect(readRemotePreviewBytes(remote, '/file', { timeoutMs: 100 })).rejects.toThrow('timed out');
     expect(remote.spawnProcess.mock.results[0].value.killed).toBe(true);
   });
   it('bounds connection probes without starting a reader', async () => {
     const remote = { ...runtime(''), isConnected: () => new Promise<boolean>(() => {}) };
-    await expect(readRemotePreviewBytes(remote, '/file', 20)).rejects.toThrow('timed out');
+    await expect(readRemotePreviewBytes(remote, '/file', { timeoutMs: 20 })).rejects.toThrow('timed out');
     expect(remote.spawnProcess).not.toHaveBeenCalled();
   });
   it.each([

@@ -47,7 +47,7 @@ import { useStore, setUpdateStatus, addTab, addTerminalTabForSource, getTabOpenB
 import { isAgentConnectionDead } from './store';
 import type { ConnectionHealth } from '@shared/types';
 import { PM_REPLY_SOURCE, SKILLS_PREVIEW_SOURCE, type ExternalUrlIntentDecision, type ExternalUrlIntentInput } from '@shared/external-url-intent';
-import { LINK_OPEN, type LinkOpenInput } from '@shared/link-open-intent';
+import { DOCUMENT_SOURCE, LINK_OPEN, type LinkOpenInput } from '@shared/link-open-intent';
 import { LinkPreview } from './components/LinkPreview';
 import type { Project } from '@shared/projects';
 import { disposeTerminal } from './components/TerminalView';
@@ -258,7 +258,7 @@ function openWebTabHere(projectId: string, tab: ProjectWindowWebTab) {
   const blocked = getTabOpenBlockReason(getProjectById(projectId));
   if (blocked) throw new Error(blocked);
   addTab(getProjectIndexById(projectId), tab.name, undefined, undefined, 'web', undefined, tab.url, undefined,
-    { documentPartition: tab.partition, returnTabId: tab.returnTabId });
+    { documentPartition: tab.partition, documentSource: tab.documentSource, returnTabId: tab.returnTabId });
   setActiveProjectById(projectId);
 }
 
@@ -280,7 +280,7 @@ async function openPreviewDocument(input: LinkOpenInput) {
   }
   const result = await window.shelfApi.openLocalDocument(input);
   if (result.kind !== 'document') {
-    throw new Error(result.kind === 'message' ? result.title : 'Could not open local document');
+    throw new Error(result.kind === 'message' ? result.title : 'Could not open document');
   }
   const { projectId, ...tab } = result.tab;
   await openWebTab(projectId, tab);
@@ -1353,6 +1353,7 @@ export function App() {
                               tabId={tab.id}
                               initialUrl={tab.url}
                               documentPartition={tab.documentPartition}
+                              showLocalSource={proj.connection.type !== 'local' && tab.documentSource !== DOCUMENT_SOURCE.remote}
                               visible={visible}
                             />
                           ) : tab.type === 'agent' && tab.provider && tab.sessionId ? (

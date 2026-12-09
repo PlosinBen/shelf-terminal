@@ -50,7 +50,6 @@ test('Web toolbar and footer actions fit after narrowing the native window', asy
       await expect.soft(control).toBeInViewport({ ratio: 1, timeout: 1000 });
     }
     if (requestedWidth === 1000) {
-      await expect(toolbar.locator('.web-tab-identity')).toBeInViewport({ ratio: 1 });
       await expect(footer.locator('.bottom-bar-memory')).toBeInViewport({ ratio: 1 });
     }
   }

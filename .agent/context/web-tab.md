@@ -69,7 +69,7 @@ related:
 **Decision**（`src/main/web-session-harden.ts`,startup 經 `app.on('web-contents-created')` 單一全域 hook,涵蓋所有視窗含 macOS reactivate）：
 - **強制安全 webPreferences**（`will-attach-webview`）：刪 `preload`、`nodeIntegration:false`、`contextIsolation:true`、`sandbox:true`——即使 `<webview>` 屬性被誤設也覆寫。web 內容絕不能拿到 `shelfApi` preload 或 Node。
 - **彈窗/新視窗全 deny**（`setWindowOpenHandler`）。popup-OAuth 之後要再對已知 IdP origin 加白名單;v1 全擋。
-- **一般 Web guest 導航限 HTTP(S)**（`will-navigate`/`will-redirect` + `parseHttpOrigin`）。首次掛載另接受 `about:blank`。本機文件另依 `web-tab#12` 核發 session。
+- **一般 Web guest 導航限 HTTP(S)**（`will-navigate`/`will-redirect` + `parseHttpOrigin`）。首次掛載另接受 `about:blank`。文件另依 `web-tab#12` 核發 session。
 - **裝置權限全 deny**（`setPermissionRequestHandler` + `setPermissionCheckHandler`）、**下載全擋**（`will-download`）。
 - **不削弱既有防線**：憑證保持預設拒絕無效（**不加** `certificate-error` handler）、`webSecurity` on。
 
@@ -168,15 +168,15 @@ related:
 
 **Related**：`web-tab#2`、`web-tab#8`、`contracts/ipc-channels` 的 web request metadata。
 
-## web-tab#12 — 本機文件使用獨立 session · [Decision]
+## web-tab#12 — 文件使用獨立 session · [Decision]
 
-本機 HTML 需要執行自己的 JavaScript，也需要保留相對資源的位置。Main 以一次性 partition grant 掛載文件 guest，並只在該 session 登記文件協定。直接使用 `file:` 會跳過讀取範圍，將文件協定加入 `persist:web` 則會把本機資源 handler 暴露在登入 session。文件 guest 關閉時撤銷協定與清理 storage，未掛載的 grant 在 30 秒後失效。
+HTML 需要執行自己的 JavaScript，也需要保留相對資源的位置。Main 以一次性 partition grant 掛載文件 guest，並只在該 session 登記文件協定。文件 guest 關閉時撤銷協定與清理 storage，未掛載的 grant 在 30 秒後失效。遠端資源維持與主文件相同的來源 connector，每個文件 session 最多同時讀取四筆，以保留 SSH channel 容量。
 
-Shelf 產生的 Markdown 預覽在文件根元素設定白底與深色文字，讓透明 guest 的左右留白與短文下方也有白底。本機 HTML 沿用原始文件的樣式。
+Shelf 產生的 Markdown 預覽在文件根元素設定白底與深色文字，讓透明 guest 的左右留白與短文下方也有白底。HTML 沿用原始文件的樣式。
 
-Markdown 閱讀把手由 main 在本機文件 guest 的 Markdown DOM 就緒後，於隔離執行環境安裝。把手只操作文件的排版，Markdown CSP 維持 `script-src 'none'`。寬度僅存在目前文件的 DOM，隱藏分頁時保留，導航、重新載入或關閉分頁時重設。
+Markdown 閱讀把手由 main 在文件 guest 的 Markdown DOM 就緒後，於隔離執行環境安裝。把手只操作文件的排版，Markdown CSP 維持 `script-src 'none'`。寬度僅存在目前文件的 DOM，隱藏分頁時保留，導航、重新載入或關閉分頁時重設。
 
-**Related**：`src/main/local-document-web.ts`、[Link Open contract](../contracts/external-url-intent.md#open-a-local-document-in-a-web-tab)。
+**Related**：`src/main/local-document-web.ts`、[Link Open contract](../contracts/external-url-intent.md#open-a-document-in-a-web-tab)。
 
 ## web-tab#13 — 普通刷新依按鍵焦點路由 · [Decision]
 
@@ -187,3 +187,7 @@ Shelf host 將普通刷新交給 DOM 派送。Preload 在 capture 階段讀取�
 App menu 不定義 reload 或 forceReload accelerator，讓上述事件路徑負責刷新與確認。
 
 **Related**：`src/main/index.ts`、`src/main/preload.ts`、`src/renderer/components/WebTabView.tsx`、[Reload confirmation IPC](../contracts/ipc-channels.md#reload-confirmation)。
+
+## web-tab#14 — 遠端專案的本機 Web 分頁顯示 Local · [Decision]
+
+專案的 View 預設與專案同環境。一般 HTTP(S) 分頁與 `browser_fetch` 使用 Shelf 主機網路和 `persist:web` 登入態。從遠端專案開啟一般網頁時，網址列旁顯示 `Local` 並說明本機網路與登入態。遠端專案內若承載本機文件分頁，`Local` 的提示文字說明文件存於本機。同環境的 Web 分頁與純文字浮層省略來源標記。

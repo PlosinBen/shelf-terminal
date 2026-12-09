@@ -1,4 +1,5 @@
 import type { ProjectWindowState, ProjectWindowTab } from '@shared/project-windows';
+import type { DocumentSource } from '@shared/link-open-intent';
 import { projectWindowId } from './project-window-role';
 import { isWorktreeUnavailable, worktreeLabel, WorktreeAvailability } from '@shared/worktree';
 import type {
@@ -31,6 +32,7 @@ export interface Tab {
   sessionId?: string;
   url?: string;
   documentPartition?: string;
+  documentSource?: DocumentSource;
   returnTabId?: string;
   labelPinned?: boolean;
   activity?: ProjectWindowTab['activity'];
@@ -322,7 +324,7 @@ export function addTab(
   provider?: AgentProvider,
   url?: string,
   sessionId?: string,
-  document?: Pick<Tab, 'documentPartition' | 'returnTabId'>,
+  document?: Pick<Tab, 'documentPartition' | 'documentSource' | 'returnTabId'>,
 ): Tab | null {
   const project = projects[projectIndex];
   if (!project || getTabOpenBlockReason(project)) return null;

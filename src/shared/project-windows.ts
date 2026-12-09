@@ -1,4 +1,5 @@
 import type { ProjectId } from './projects';
+import type { DocumentSource } from './link-open-intent';
 import { FOCUS_WORKSPACE_CONTROLS_ACTION, type AgentProvider, type ConnectionHealth, type TabType } from './types';
 
 export const E2E_BACKGROUND_WINDOWS_SWITCH = 'shelf-e2e-background-windows';
@@ -48,6 +49,7 @@ export interface ProjectWindowWebTab {
   url?: string;
   name?: string;
   partition?: string;
+  documentSource?: DocumentSource;
   returnTabId?: string;
 }
 

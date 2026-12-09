@@ -26,6 +26,7 @@ interface Props {
   tabId: string;
   initialUrl?: string;
   documentPartition?: string;
+  showLocalSource: boolean;
   visible: boolean;
 }
 
@@ -36,7 +37,7 @@ function normalizeUrl(input: string): string | null {
   return `https://${trimmed}`;
 }
 
-export function WebTabView({ tabId, initialUrl, documentPartition, visible }: Props) {
+export function WebTabView({ tabId, initialUrl, documentPartition, showLocalSource, visible }: Props) {
   const webviewRef = useRef<WebviewEl | null>(null);
   const addressRef = useRef<HTMLInputElement | null>(null);
   const [address, setAddress] = useState(initialUrl ?? '');
@@ -166,9 +167,11 @@ export function WebTabView({ tabId, initialUrl, documentPartition, visible }: Pr
             } else if (e.key === 'Enter') go();
           }}
         />
-        <span className="web-tab-identity" title={documentPartition ? 'Isolated local document' : 'This page loads from your machine, with your logged-in browser identity'}>
-          {documentPartition ? 'Local document' : '⌂ Local · your login'}
-        </span>
+        {showLocalSource && (
+          <span className="web-tab-identity" title={documentPartition ? 'This document is stored on your machine' : 'This page uses your local network and browser sign-in'}>
+            Local
+          </span>
+        )}
       </div>
       {loadError && (
         <div className="web-tab-error">

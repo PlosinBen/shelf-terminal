@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import { nativeImage, protocol, session, type Session, type WebContents } from 'electron';
 import { Marked } from 'marked';
-import { LOCAL_DOCUMENT_SCHEME as scheme, type LocalDocumentTab } from '@shared/link-open-intent';
+import { DOCUMENT_SOURCE, LOCAL_DOCUMENT_SCHEME as scheme, type DocumentSource, type DocumentTab } from '@shared/link-open-intent';
 import { log } from '@shared/logger';
-import { readLocalBytes } from './link-file-preview';
+import type { PreviewRuntime } from './connector/preview-read';
+import { createLocalDocumentReader, createRemoteDocumentReader, type DocumentReader } from './document-preview-source';
 import { installMarkdownReadingWidth, markdownReadingStyle } from './markdown-reading-width';
 
 const origin = `${scheme}://preview`;
@@ -34,7 +34,7 @@ export function registerLocalDocumentScheme(): void {
   protocol.registerSchemesAsPrivileged([{ scheme, privileges: { standard: true, secure: true } }]);
 }
 
-export function isLocalDocument(pathname: string): boolean {
+export function isWebDocument(pathname: string): boolean {
   const ext = path.extname(pathname).toLowerCase();
   return htmlTypes.has(ext) || markdownTypes.has(ext);
 }
@@ -79,27 +79,31 @@ export function bindLocalDocumentGuest(contents: WebContents): boolean {
   return true;
 }
 
-export async function createLocalDocumentTab(projectId: string, filename: string): Promise<LocalDocumentTab> {
-  if (!isLocalDocument(filename)) throw new Error('Only HTML and Markdown can open in a Web tab');
-  const root = await fs.realpath(path.dirname(filename));
-  const name = path.basename(filename);
-  await resolveResource(root, name);
-  return createDocumentGuest(projectId, name, request => serveResource(root, request));
+export async function createDocumentTab(projectId: string, filename: string, runtime?: PreviewRuntime): Promise<DocumentTab> {
+  if (!isWebDocument(filename)) throw new Error('Only HTML and Markdown can open in a document Web tab');
+  const name = (runtime ? path.posix : path).basename(filename);
+  const read = runtime ? createRemoteDocumentReader(filename, runtime) : await createLocalDocumentReader(filename);
+  decodeDocumentText(await read(name));
+  const source = runtime ? DOCUMENT_SOURCE.remote : DOCUMENT_SOURCE.local;
+  return createDocumentGuest(projectId, name, source, request => serveResource(read, request, source));
 }
 
-export async function tryCreateLocalImageTab(projectId: string, filename: string): Promise<LocalDocumentTab | undefined> {
+export async function tryCreateImageTab(projectId: string, filename: string, runtime?: PreviewRuntime): Promise<DocumentTab | undefined> {
   const type = rasterTypes.get(path.extname(filename).toLowerCase());
   if (!type) return;
-  const name = path.basename(filename);
-  const root = await fs.realpath(path.dirname(filename));
-  const target = await resolveResource(root, name);
-  const bytes = await readLocalBytes(target, true, maxImageBytes);
+  const name = (runtime ? path.posix : path).basename(filename);
+  const read = runtime ? createRemoteDocumentReader(filename, runtime) : await createLocalDocumentReader(filename);
+  const bytes = await read(name, maxImageBytes);
   const signature = type === 'image/png' ? rasterSignatures.png : rasterSignatures.jpeg;
-  if (!bytes.subarray(0, signature.length).equals(signature) || nativeImage.createFromBuffer(bytes).isEmpty()) return;
+  if (!bytes.subarray(0, signature.length).equals(signature) || nativeImage.createFromBuffer(bytes).isEmpty()) {
+    if (runtime) throw new Error('Image content does not match its format or could not be decoded');
+    return;
+  }
 
   const url = documentUrl(name);
   const image = Uint8Array.from(bytes);
-  return createDocumentGuest(projectId, name, request => {
+  const source = runtime ? DOCUMENT_SOURCE.remote : DOCUMENT_SOURCE.local;
+  return createDocumentGuest(projectId, name, source, request => {
     if (request.method !== 'GET') return new Response(null, { status: 403 });
     if (request.url === `${url}?image`) {
       return new Response(image, { headers: {
@@ -131,13 +135,18 @@ const imageViewer = `<!doctype html><html lang="en"><meta charset="utf-8">
   input:checked + label img { max-width: none; max-height: none; }
 </style>
 <main><input type="checkbox" id="original-size" aria-label="Show image at original size">
-<label for="original-size"><img src="?image" alt="Local image" draggable="false"></label></main>`;
+<label for="original-size"><img src="?image" alt="Image preview" draggable="false"></label></main>`;
 
 function documentUrl(name: string): string {
   return `${origin}/${encodeURIComponent(name)}`;
 }
 
-function createDocumentGuest(projectId: string, name: string, serve: (request: Request) => Response | Promise<Response>): LocalDocumentTab {
+function createDocumentGuest(
+  projectId: string,
+  name: string,
+  documentSource: DocumentSource,
+  serve: (request: Request) => Response | Promise<Response>,
+): DocumentTab {
   const url = documentUrl(name);
   const partition = `${scheme}-${randomUUID()}`;
   const isolated = session.fromPartition(partition, { cache: false });
@@ -165,22 +174,16 @@ function createDocumentGuest(projectId: string, name: string, serve: (request: R
     },
     release,
   });
-  return { projectId, url, partition, name };
+  return { projectId, url, partition, name, documentSource };
 }
 
-async function resolveResource(root: string, relativePath: string): Promise<string> {
-  const segments = relativePath.split('/');
-  if (segments.some(segment => !segment || segment.startsWith('.') || /[\\:\0]/.test(segment))) {
-    throw new Error('Invalid document resource path');
-  }
-  const target = path.join(root, ...segments);
-  // The root is canonical. Any change during realpath indicates an alias,
-  // including directory symlinks. Never follow one out of the document tree.
-  if (await fs.realpath(target) !== target) throw new Error('Document resource aliases are unsupported');
-  return target;
+function decodeDocumentText(bytes: Buffer): string {
+  if (bytes.includes(0)) throw new Error('Binary files cannot be previewed');
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+  catch { throw new Error('Document preview requires UTF-8 text'); }
 }
 
-async function serveResource(root: string, request: Request): Promise<Response> {
+async function serveResource(read: DocumentReader, request: Request, source: DocumentSource): Promise<Response> {
   if (!isDocumentUrl(request.url) || request.method !== 'GET') return new Response(null, { status: 403 });
   try {
     const relativePath = resourcePath(request.url);
@@ -189,12 +192,10 @@ async function serveResource(root: string, request: Request): Promise<Response> 
     const isMarkdown = markdownTypes.has(ext);
     const type = isHtml || isMarkdown ? 'text/html; charset=utf-8' : assets.get(ext);
     if (!type) throw new Error('Unsupported document resource type');
-    const target = await resolveResource(root, relativePath);
-    const bytes = await readLocalBytes(target, true);
+    const bytes = await read(relativePath);
     let body: BodyInit = Uint8Array.from(bytes);
     if (isHtml || isMarkdown) {
-      const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-      if (text.includes('\0')) throw new Error('Invalid document text');
+      const text = decodeDocumentText(bytes);
       body = isHtml ? text : `<!doctype html><meta charset="utf-8"><title>Markdown preview</title>
         <style>${markdownReadingStyle}</style>
         <main>${markdown.parse(text, { async: false })}</main>`;
@@ -205,8 +206,11 @@ async function serveResource(root: string, request: Request): Promise<Response> 
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': `default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; script-src ${isHtml ? "'self' 'unsafe-inline'" : "'none'"}`,
     } });
-  } catch {
-    return new Response('Could not load local document resource.', {
+  } catch (error) {
+    const message = source === DOCUMENT_SOURCE.remote
+      ? `Could not load remote document resource. ${error instanceof Error ? error.message : ''}`.trimEnd()
+      : 'Could not load local document resource.';
+    return new Response(message, {
       status: 404,
       headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
     });
