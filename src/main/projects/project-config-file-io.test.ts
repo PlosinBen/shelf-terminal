@@ -2,10 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import {
-  createProjectConfigFileIo,
-  type ProjectConfigFileOperations,
-} from './project-config-file-io';
+import { createProjectConfigFileIo } from './project-config-file-io';
 
 let tempDir: string;
 
@@ -31,7 +28,7 @@ describe('project config file I/O', () => {
   });
 
   it('atomically creates and replaces opaque data', async () => {
-    const io = createProjectConfigFileIo({ createTempToken: () => 'test-token' });
+    const io = createProjectConfigFileIo();
     const filePath = path.join(tempDir, 'nested', 'projects.json');
 
     expect(await io.writeAtomic(filePath, 'first')).toEqual({ ok: true });
@@ -50,38 +47,5 @@ describe('project config file I/O', () => {
 
     expect(await io.backup(filePath, backupPath)).toEqual({ ok: true });
     expect(await fs.readFile(backupPath)).toEqual(Buffer.from([0, 255, 1]));
-  });
-
-  it('keeps the target and removes the temp file when replace fails', async () => {
-    const files = new Map<string, string>([['/config/projects.json', 'original']]);
-    const operations: ProjectConfigFileOperations = {
-      readFile(filePath) {
-        const value = files.get(filePath);
-        if (value === undefined) throw Object.assign(new Error('missing'), { code: 'ENOENT' });
-        return new TextEncoder().encode(value);
-      },
-      async mkdir() {},
-      async copyFile(sourcePath, targetPath) {
-        const value = files.get(sourcePath);
-        if (value === undefined) throw Object.assign(new Error('missing'), { code: 'ENOENT' });
-        files.set(targetPath, value);
-      },
-      async writeFile(filePath, data) {
-        files.set(filePath, typeof data === 'string' ? data : new TextDecoder().decode(data));
-      },
-      async rename() {
-        throw Object.assign(new Error('replace failed'), { code: 'EIO' });
-      },
-      async unlink(filePath) {
-        files.delete(filePath);
-      },
-    };
-    const io = createProjectConfigFileIo({ operations, createTempToken: () => 'failed' });
-
-    const result = await io.writeAtomic('/config/projects.json', 'candidate');
-
-    expect(result).toMatchObject({ ok: false, error: { operation: 'replace' } });
-    expect(files.get('/config/projects.json')).toBe('original');
-    expect([...files.keys()]).toEqual(['/config/projects.json']);
   });
 });

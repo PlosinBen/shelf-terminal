@@ -17,10 +17,14 @@ The on-disk artifacts Shelf persists and their layout. Two roots: `<userData>` (
 - `<userData>/autopilot-tasks.json` stores Autopilot task records managed by main’s Autopilot service.
 - `<userData>/projects/<projectId>/web-grants.json` stores a JSON array of allowed origins for that project. The Web session may be shared, but grants are evaluated per project.
 
+## Versioned JSON files
+
+Projects and Record share `src/main/storage/versioned-file.ts` for JSON envelope handling and physical file I/O. The envelope is `{ "schemaVersion": N, "<payloadKey>": ... }`. Domain codecs validate the document and migrate supported older formats in memory. Reads distinguish a missing file from permission, other I/O, and invalid-document failures. Reading never rewrites the source. Writes stage a temporary file in the target directory, then publish it by atomic rename for replacement or by hard link for creation without overwrite. The writer cleans up its temporary file after publication or failure.
+
 ## `<userData>/projects.json`
 
 - **Path**: `<userData>/projects.json`
-- **Current format**: pretty-printed versioned envelope. Authoritative persisted DTO and validation live only in `src/main/projects/project-config-codec.ts`.
+- **Current format**: versioned envelope with two-space indentation. Authoritative persisted DTO and validation live only in `src/main/projects/project-config-codec.ts`.
 
   ```json
   {
@@ -93,7 +97,7 @@ The on-disk artifacts Shelf persists and their layout. Two roots: `<userData>` (
 
 ## `<userData>/agent-message-board/` — Shared record repository
 
-New Notes and Agent Board entries share an App-wide short-ID namespace and a versioned record format. The only disk schema and version dispatcher live in `src/main/records/record-codec.ts` and its legacy Note codec. The repository resolves both current short IDs and existing UUIDs to the canonical model. Reading an existing file never rewrites it. Unversioned Board records remain readable. Unsupported versions fail without rewriting the file. Project cleanup removes its private records. App records remain with the Shelf instance and are outside the configuration backup payload.
+New Notes and Agent Board entries share an App-wide short-ID namespace and a versioned record format. Each JSON file is a single-line v1 envelope `{ "schemaVersion": 1, "record": … }`. The codec in `src/main/records/record-codec.ts` validates the full envelope and rejects extra fields. It checks that the content ID matches the filename for both unversioned Board records and v1. New records are published without overwrite from a temporary file with mode `0600`. If the target exists, the repository preserves it and allocates another ID. Legacy Markdown notes retain their codec, IDs and Markdown format on update. Project cleanup removes its private records. App records remain with the Shelf instance and are outside the configuration backup payload.
 
 ## `<userData>/skills/` — Agent Skills plugin tree
 

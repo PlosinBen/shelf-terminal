@@ -32,8 +32,32 @@ describe('message board', () => {
     expect(fs.readFileSync(file, 'utf8')).toBe(raw);
     expect(fs.readFileSync(oldPostPath, 'utf8')).toBe(JSON.stringify(oldPost));
     await repo.updateUser('project-a', uuid, { body: 'Edited in place' });
-    expect(fs.readFileSync(file, 'utf8')).toContain('Edited in place');
+    expect(fs.readFileSync(file, 'utf8')).toMatch(/^---\n[\s\S]*\n---\nEdited in place/);
     expect(fs.readdirSync(legacyDir('project-a'))).toEqual([`${uuid}.md`]);
+  });
+
+  it.each([0, 1])('rejects a v%i record whose ID differs from its filename', async version => {
+    const legacy = { ...fields, id: 'abcdef00', scope: 'project', source, createdAt: '2026-11-26T00:00:00.000Z' };
+    const raw = JSON.stringify(version === 0 ? legacy : {
+      schemaVersion: 1, record: { ...legacy, origin: 'agent', updatedAt: legacy.createdAt },
+    });
+    const file = path.join(directory, 'abcdef01.json');
+    fs.writeFileSync(file, raw);
+    const repo = createRecordRepository(directory, legacyDir);
+    await expect(repo.get({ id: 'abcdef01' }, source.projectId)).rejects.toThrow('Invalid stored record');
+    expect(fs.readFileSync(file, 'utf8')).toBe(raw);
+  });
+
+  it('rejects extra fields in the v1 envelope', async () => {
+    const repo = createRecordRepository(directory, legacyDir);
+    const post = await repo.post(fields, source);
+    const file = path.join(directory, `${post.id}.json`);
+    const stored = fs.readFileSync(file, 'utf8');
+    expect(stored).not.toContain('\n');
+    const invalid = JSON.stringify({ ...JSON.parse(stored), extra: true });
+    fs.writeFileSync(file, invalid);
+    await expect(repo.get(post, source.projectId)).rejects.toThrow('Invalid stored record');
+    expect(fs.readFileSync(file, 'utf8')).toBe(invalid);
   });
 
   it('uses one persisted version for both origins and refuses unknown versions', async () => {

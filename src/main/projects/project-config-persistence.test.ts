@@ -1,7 +1,10 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { log } from '@shared/logger';
 import type { Project } from '@shared/projects';
-import type { ProjectConfigFileIo } from './project-config-file-io';
+import { createProjectConfigFileIo, type ProjectConfigFileIo } from './project-config-file-io';
 import { createProjectConfigPersistence } from './project-config-persistence';
 
 function project(): Project {
@@ -157,28 +160,36 @@ describe('project config persistence', () => {
     );
   });
 
-  it('backs up the last legacy SSH project without copying its password', async () => {
-    const connection = { type: 'ssh', host: 'legacy', user: 'shelf', port: 22, password: 'fixture-secret' };
-    const backup = vi.fn<ProjectConfigFileIo['backup']>(async () => ({ ok: true }));
-    const writeAtomic = vi.fn<ProjectConfigFileIo['writeAtomic']>(async () => ({ ok: true }));
-    const persistence = createProjectConfigPersistence('/config/projects.json', io({
-      read: () => ({
-        ok: true,
-        state: 'present',
-        data: new TextEncoder().encode(JSON.stringify([{ ...project(), connection }])),
-      }),
-      backup,
-      writeAtomic,
-    }), { now: () => new Date(2026, 7, 8, 12, 34, 56) });
+  it.each([0, 1, 2, 3, 4, 5])('loads v%i without touching disk and sanitizes the backup on clear', async version => {
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'shelf-project-backup-'));
+    try {
+      const filePath = path.join(directory, 'projects.json');
+      const { agentViews, ...base } = project();
+      const connection = { type: 'ssh', host: 'legacy', user: 'shelf', port: 22 };
+      const entry = {
+        ...base,
+        ...(version < 4 ? { agentSessionIds: {}, agentPrefs: {} } : { agentViews }),
+        ...(version < 2 ? { defaultAgentProvider: null, openAgentOnConnect: false } : {}),
+        connection: { ...connection, password: 'fixture-secret' },
+      };
+      const source = version === 0 ? [entry] : { schemaVersion: version, projects: [entry] };
+      const raw = JSON.stringify(source);
+      await fs.writeFile(filePath, raw);
+      const persistence = createProjectConfigPersistence(filePath, createProjectConfigFileIo(), {
+        now: () => new Date(2026, 7, 8, 12, 34, 56),
+      });
 
-    expect(persistence.load().ok).toBe(true);
-    expect(writeAtomic).not.toHaveBeenCalled();
-    await expect(persistence.save([])).resolves.toEqual({ ok: true });
-    expect(backup).not.toHaveBeenCalled();
-    expect(writeAtomic.mock.calls[0]).toEqual([
-      '/config/projects.json.backup.20260808-123456',
-      expect.stringContaining('"host": "legacy"'),
-    ]);
-    expect(writeAtomic.mock.calls[0][1]).not.toContain('fixture-secret');
+      expect(persistence.load()).toEqual({ ok: true, value: [{ ...project(), connection }] });
+      expect(await fs.readFile(filePath, 'utf8')).toBe(raw);
+      expect(await fs.readdir(directory)).toEqual(['projects.json']);
+
+      await expect(persistence.save([])).resolves.toEqual({ ok: true });
+      const backup = await fs.readFile(`${filePath}.backup.20260808-123456`, 'utf8');
+      const sanitized = { ...entry, connection };
+      expect(JSON.parse(backup)).toEqual(version === 0 ? [sanitized] : { schemaVersion: version, projects: [sanitized] });
+      expect(await fs.readFile(filePath, 'utf8')).toBe(JSON.stringify({ schemaVersion: 5, projects: [] }, null, 2));
+    } finally {
+      await fs.rm(directory, { recursive: true, force: true });
+    }
   });
 });

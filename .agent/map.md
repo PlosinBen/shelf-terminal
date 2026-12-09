@@ -58,7 +58,8 @@ title: shelf-terminal — Intent → File Index
 | Project typed mutation application | `projects/project-mutation.ts` | Latest-base intent merge、editor field conflicts、Agent binding/report 與 default-tab append |
 | Agent View config allocation | `projects/agent-view-config.ts` | Main-owned stable session allocation與 startup draft materialization |
 | Agent View mount validation | `agent/view-binding.ts` | Project／provider／session ownership與 exclusive runtime mount 驗證 |
-| Project config persistence | `projects/project-config-file-io.ts` + `projects/project-config-codec.ts` + `projects/project-config-persistence.ts` | opaque atomic File I/O、v0/v1/v2 legacy + v3 current loader/formatter 與 `projects.json` facade |
+| Versioned file storage | `storage/versioned-file.ts` | 版本封套、唯讀載入、結構化錯誤和原子發布，供 Projects 與 Record 共用 |
+| Project config persistence | `projects/project-config-file-io.ts` + `projects/project-config-codec.ts` + `projects/project-config-persistence.ts` | `projects.json` 的 v0–v4 相容載入、v5 寫入及清空前備份 |
 | Project delete cleanup | `projects/project-cleanup.ts` | Config commit 後的 session teardown、target history 與 per-project storage cleanup 聚合 |
 | 專案 env 解析 | `project-env.ts` | Canonical Project.envPlain 的驗證與共用注入出口 |
 | Settings 持久化 | `settings-store.ts` | 讀寫 `settings.json`，merge defaults |

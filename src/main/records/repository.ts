@@ -1,18 +1,18 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { app } from 'electron';
-import { log } from '@shared/logger';
 import { projectDir } from '../project-storage';
 import {
   BOARD_SCOPE, RECORD_ORIGIN, type AgentRecord, type BoardRecord, type BoardSource, type BoardSummary, type UserRecord,
 } from '@shared/agent-message-board';
 import { boardGetSchema, boardListSchema, boardPostSchema, recordIdSchema } from '@shared/agent-message-board-schema';
 import { decodeLegacyNote, encodeLegacyNote } from './legacy-note-codec';
-import { decodeStoredRecord, encodeStoredRecord, shortRecordIdSchema } from './record-codec';
+import { recordFile, shortRecordIdSchema } from './record-codec';
+import { readFile, writeAtomic } from '../storage/versioned-file';
 
 const isMissing = (error: unknown) => (error as NodeJS.ErrnoException).code === 'ENOENT';
-const isCollision = (error: unknown) => (error as NodeJS.ErrnoException).code === 'EEXIST';
+const recordWriteOptions = { mode: 0o600, directoryMode: 0o700 };
 type Origin = BoardRecord['origin'];
 type UserFields = Pick<UserRecord, 'title' | 'body' | 'images' | 'isDone'>;
 type Located = { record: BoardRecord; file: string; encoding: 'stored' | 'legacy-note' };
@@ -47,9 +47,10 @@ export function createRecordRepository(
     record.scope === BOARD_SCOPE.APP || record.source.projectId === projectId;
 
   async function readStored(id: string): Promise<BoardRecord | undefined> {
-    const raw = await read(storedPath(id));
-    if (raw === undefined) return undefined;
-    try { return decodeStoredRecord(raw, id); }
+    const result = await readFile(storedPath(id));
+    if (!result.ok) throw result.error.cause;
+    if (result.state === 'missing') return undefined;
+    try { return recordFile.decode(Buffer.from(result.data).toString('utf8'), id); }
     catch (error) { throw new Error(`Invalid stored record ${id}`, { cause: error }); }
   }
 
@@ -66,31 +67,14 @@ export function createRecordRepository(
     return record && visible(record, projectId) ? { record, file: storedPath(id), encoding: 'stored' } : undefined;
   }
 
-  // Write before publishing. A failed write cannot replace an earlier successful record.
-  async function write(file: string, content: string, replace: boolean): Promise<void> {
-    const temporary = path.join(path.dirname(file), `.${randomUUID()}.tmp`);
-    try {
-      await fs.writeFile(temporary, content, { flag: 'wx', mode: 0o600 });
-      if (replace) await fs.rename(temporary, file);
-      else await fs.link(temporary, file);
-    } finally {
-      await fs.rm(temporary, { force: true }).catch(error =>
-        log.warn('record-repository', `Failed to remove temporary record ${path.basename(temporary)}`, error));
-    }
-  }
-
   async function publish<T extends BoardRecord>(create: (id: string, timestamp: string) => T): Promise<T> {
-    await fs.mkdir(directory, { recursive: true, mode: 0o700 });
     for (let attempt = 0; attempt < 8; attempt++) {
       const id = shortRecordIdSchema.parse(makeId());
       const record = create(id, new Date().toISOString());
       if (await read(legacyPath(record.source.projectId, id)) !== undefined) continue;
-      try {
-        await write(storedPath(id), encodeStoredRecord(record), false);
-        return record;
-      } catch (error) {
-        if (!isCollision(error)) throw error;
-      }
+      const written = await writeAtomic(storedPath(id), recordFile.encode(record), 'create', recordWriteOptions);
+      if (written.ok) return record;
+      if ('error' in written) throw written.error.cause;
     }
     throw new Error('Could not allocate a unique record ID');
   }
@@ -157,8 +141,9 @@ export function createRecordRepository(
       const located = await locateUser(projectId, id);
       if (!located) return null;
       const next = { ...located.record, ...patch, updatedAt: new Date().toISOString() };
-      const encoded = located.encoding === 'legacy-note' ? encodeLegacyNote(next) : encodeStoredRecord(next);
-      await write(located.file, encoded, true);
+      const encoded = located.encoding === 'legacy-note' ? encodeLegacyNote(next) : recordFile.encode(next);
+      const written = await writeAtomic(located.file, encoded, 'replace', recordWriteOptions);
+      if (!written.ok) throw written.error.cause;
       return next;
     },
     async deleteUser(projectId: string, id: string): Promise<boolean> {

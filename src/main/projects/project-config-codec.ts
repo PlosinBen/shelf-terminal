@@ -1,3 +1,4 @@
+import { VersionedDocumentError, VersionedFile } from '../storage/versioned-file';
 import { WorktreeAvailability, type WorktreeState } from '@shared/worktree';
 import type { AgentPrefs, Connection, QuickCommand, TabTemplate } from '@shared/types';
 import type { Project } from '@shared/projects';
@@ -422,23 +423,6 @@ function normalizeProjects(
   }
 }
 
-function decode(data: string | Uint8Array): ProjectConfigLoadResult<string> {
-  if (typeof data === 'string') return { ok: true, value: data };
-  try {
-    return { ok: true, value: new TextDecoder('utf-8', { fatal: true }).decode(data) };
-  } catch (error) {
-    return {
-      ok: false,
-      error: {
-        stage: 'decode',
-        revision: 'unknown',
-        context: 'document',
-        message: error instanceof Error ? error.message : String(error),
-      },
-    };
-  }
-}
-
 type LoadedProjectDocument =
   | { readonly ok: true; readonly value: readonly Project[]; readonly sanitizedSource?: string }
   | { readonly ok: false; readonly error: ProjectConfigCodecError };
@@ -461,81 +445,54 @@ function loadSourceProjects(
   return removedPassword ? { ...loaded, sanitizedSource: JSON.stringify(source, null, 2) } : loaded;
 }
 
-export function loadProjectsDocument(
-  data: string | Uint8Array,
-): LoadedProjectDocument {
-  const decoded = decode(data);
-  if (!decoded.ok) return decoded;
+const projectsFile = new VersionedFile<readonly Project[], LoadedProjectDocument>({
+  version: PROJECTS_SCHEMA_VERSION,
+  payloadKey: 'projects',
+  indentation: 2,
+  legacyVersions: [1, 2, 3, 4],
+  migrateUnversioned(value) {
+    if (Array.isArray(value)) return loadSourceProjects(value, 'legacy-v0', value);
+    throw new VersionedDocumentError('schema', 'expected legacy project array or versioned project document');
+  },
+  decode(envelope, version) {
+    const revision = `v${version}` as ProjectShape;
+    if (!Array.isArray(envelope.projects)) {
+      return {
+        ok: false,
+        error: { stage: 'schema', revision, context: 'projects', message: 'expected array' },
+      };
+    }
+    return loadSourceProjects(envelope.projects, revision, envelope);
+  },
+  encode(projects) {
+    const validated = normalizeProjects(projects, 'v5');
+    if (!validated.ok) {
+      throw new VersionedDocumentError('format', validated.error.message, validated.error.context);
+    }
+    return validated.value;
+  },
+});
 
-  let value: unknown;
+export function loadProjectsDocument(data: string | Uint8Array): LoadedProjectDocument {
   try {
-    value = JSON.parse(decoded.value) as unknown;
+    return projectsFile.decode(data);
   } catch (error) {
+    if (!(error instanceof VersionedDocumentError)) throw error;
     return {
       ok: false,
-      error: {
-        stage: 'parse',
-        revision: 'unknown',
-        context: 'document',
-        message: error instanceof Error ? error.message : String(error),
-      },
+      error: { stage: error.stage, revision: 'unknown', context: error.context, message: error.message },
     };
   }
-
-  if (Array.isArray(value)) return loadSourceProjects(value, 'legacy-v0', value);
-  if (!isRecord(value) || (value.schemaVersion !== 1 && value.schemaVersion !== 2 && value.schemaVersion !== 3 && value.schemaVersion !== 4 && value.schemaVersion !== PROJECTS_SCHEMA_VERSION)) {
-    return {
-      ok: false,
-      error: {
-        stage: 'schema',
-        revision: 'unknown',
-        context: isRecord(value) && hasOwn(value, 'schemaVersion') ? 'schemaVersion' : 'document',
-        message: isRecord(value) && hasOwn(value, 'schemaVersion')
-          ? `unsupported schema version ${String(value.schemaVersion)}`
-          : 'expected legacy project array or versioned project document',
-      },
-    };
-  }
-  const revision = `v${value.schemaVersion}` as const;
-  if (!Array.isArray(value.projects)) {
-    return {
-      ok: false,
-      error: {
-        stage: 'schema',
-        revision,
-        context: 'projects',
-        message: 'expected array',
-      },
-    };
-  }
-  return loadSourceProjects(value.projects, revision, value);
 }
 
 export function formatProjectsDocument(projects: readonly Project[]): ProjectConfigFormatResult {
-  const validated = normalizeProjects(projects, 'v5');
-  if (!validated.ok) {
-    return {
-      ok: false,
-      error: { ...validated.error, stage: 'format' },
-    };
-  }
   try {
-    return {
-      ok: true,
-      data: JSON.stringify({
-        schemaVersion: PROJECTS_SCHEMA_VERSION,
-        projects: validated.value,
-      }, null, 2),
-    };
+    return { ok: true, data: projectsFile.encode(projects) };
   } catch (error) {
+    if (!(error instanceof VersionedDocumentError)) throw error;
     return {
       ok: false,
-      error: {
-        stage: 'format',
-        revision: 'v5',
-        context: 'document',
-        message: error instanceof Error ? error.message : String(error),
-      },
+      error: { stage: error.stage, revision: 'v5', context: error.context, message: error.message },
     };
   }
 }
