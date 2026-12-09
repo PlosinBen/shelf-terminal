@@ -45,7 +45,7 @@ related:
 
 **Decision**：`gatherCapabilities(cwd, sessionId, customModels?)` 簽名統一加 `customModels?: ProviderModel[]`。Claude 用 pure `mergeClaudeModels()` 把 SDK 動態 list 跟 user 自訂 entry 合併（同 id 以 user 覆寫）；Copilot 簽名收下但函式內忽略 + 註解。
 
-`AppSettings.providerModels` key 從 `PmProviderType` 廣化成 `PmProviderType | 'claude'`。Settings UI 用 `AGENT_PROVIDER_REGISTRY`（目前只有 Claude）多渲染一個 section，行為跟 PM provider section 一致。Main 在 `startSession` 時 `loadSettings()`，把 `providerModels[provider]` 透過 `getCapabilities` → IPC → agent-server 傳到 backend，session 內 closure cache（user 改 settings 要重開 agent tab 才生效，不做 hot reload）。
+`AppSettings.providerModels` 使用 `AGENT_CUSTOM_MODEL_PROVIDERS` 支援的 provider，目前是 Claude。Settings Model Catalog 使用 `AGENT_PROVIDER_REGISTRY` 顯示自訂模型。Main 在 `startSession` 時 `loadSettings()`，把 `providerModels[provider]` 透過 `getCapabilities` → IPC → agent-server 傳到 backend，session 內 closure cache（user 改 settings 要重開 agent tab 才生效，不做 hot reload）。
 
 **Reason**：
 - Claude SDK `supportedModels()` 只回 4 個 alias，抓不到舊版 full ID（如 `claude-opus-4-6`）。User 要舊版又不想我們寫死預設 list（會跟 SDK drift）
@@ -707,7 +707,7 @@ Copilot CLI 1.0.114 透過 ACP 收到完整的 `/mcp show <server>` 時，只回
 
 ## agent-providers#61 — Antigravity 的 Shelf Autopilot 與 personal OAuth · [Decision]
 
-**Decision**：獨立 `antigravity` provider 共用 ACP connection、session、translation、permission，保有自己的 completion 與額度查詢路徑。Agent View、worktree startup、經 Shelf 授權的 delegation prompt 與既有 Telegram bridge 輸入共用同一 ACP session。Telegram 沿用 chat 與 View 授權、personal OAuth 及共用的精簡純文字回覆要求。Autopilot parent／worker 沿用共用 grant、View 身分、準備狀態、指派與回報。
+**Decision**：獨立 `antigravity` provider 共用 ACP connection、session、translation、permission，保有自己的 completion 與額度查詢路徑。Agent View、worktree startup、經 Shelf 授權的 delegation prompt共用同一 ACP session，並沿用 personal OAuth。Autopilot parent／worker 沿用共用 grant、View 身分、準備狀態、指派與回報。
 
 **MCP**：認證後，adapter 在 new／resume／load（含 `/clear` 建立的替代 session）讀取該 App 的自訂 MCP 投影。Shelf 在 exec 內以宿主環境和當前 Project 的變數解析設定，Project 值優先。無效項目與缺少變數的項目會記錄警告並略過。Stdio 使用 ACP 基本格式。HTTP 需要 CLI 宣告支援，沿用 `--process-per-session`。內建 authenticated bridge 保有 `shelf` 名稱，端點不可用時沿用共用 MCP 降級狀態。Main 依既有 Project 和 Agent View context 處理工具權限與資料範圍，adapter 只接受當前 ACP session 的 permission request。[Antigravity ACP 文件](https://antigravity.google/docs/ide/extensions/acp/)
 

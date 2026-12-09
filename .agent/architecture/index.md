@@ -10,7 +10,6 @@ Abstract data flow at the system level (component names, no filenames).
 | Agent execution / content | [agent-execution](agent-execution.md) | send queue → execution control；session content → CLI 式線性 timeline |
 | Agent dispatch | [agent-dispatch](agent-dispatch.md) | main → per-host dispatcher → per-session exec → CLI；sid demux、two-map hosting、two-tier health、reconnect、cache |
 | Process memory observability | [process-memory-observability](process-memory-observability.md) | source-owned acquisition → main latest-value registry → retained detail + 30s summary → footer/status bar |
-| PM 控制迴圈 | [pm-control](pm-control.md) | 訊息 → PM turn → 寫入 terminal → 觀察回饋 |
 | Skills 投影 | [skills-projection](skills-projection.md) | UI 編輯 → 投影 → provider 載入 → live hot-reload |
 | MCP config sync | [mcp-sync](mcp-sync.md) | UI 編輯 → 獨立投影管線 → provider 設定與 reconnect 通知 |
 | 型別宣告檔案傳輸 | [transport](transport.md) | client 宣告 type、worker 組路徑;byte-mover 與 deploy-plane extras 分層 |

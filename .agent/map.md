@@ -17,10 +17,10 @@ title: shelf-terminal — Intent → File Index
 | Worktree 新增 | `worktree/add.ts` | 在專案的 connector 上建立 checkout 並記錄來源分支 |
 | Project Tabs 視窗與 IPC ownership | `project-windows.ts` | 專案 renderer、inline slot、獨立容器、sender/frame 與 tab routing |
 | 主視窗生命週期 | `window-lifecycle.ts` | 決定 macOS activate 時是否需要重建視窗 |
-| App lifecycle, IPC wiring | `index.ts` | app/window 啟動、`registerAllIpcHandlers()` 一次註冊、PM/Agent/updater 接線與 quit cleanup 的中樞 |
+| App lifecycle, IPC wiring | `index.ts` | app/window 啟動、`registerAllIpcHandlers()` 一次註冊、Agent/updater 接線與 quit cleanup 的中樞 |
 | Agent history 退出 gate | `app-exit.ts` + `../shared/app-exit.ts` | main 退出 controller、correlated bridge、timeout／Retry／Cancel／Force 與共享 payload |
 | 共享 app 狀態 | `app-state.ts` | `mainWindow` / `cachedSettings` 的 getter/setter，index 與 ipc 共用單一來源 |
-| IPC handler（按領域分檔） | `ipc/` (`index.ts` + `pty`/`project`/`connector`/`git`/`file-transfer`/`dialog`/`settings`/`logs`/`web`/`notes`/`skills`/`mcp`/`config-backup`/`updater`/`pm`/`process-memory`/`agent-board`/`external-url-intent`/`find`) | 各檔 export `registerXxxHandlers()`，`ipc/index.ts` 匯總註冊 |
+| IPC handler（按領域分檔） | `ipc/` (`index.ts` + `pty`/`project`/`connector`/`git`/`file-transfer`/`dialog`/`settings`/`logs`/`web`/`notes`/`skills`/`mcp`/`config-backup`/`updater`/`process-memory`/`agent-board`/`external-url-intent`/`find`) | 各檔 export `registerXxxHandlers()`，`ipc/index.ts` 匯總註冊 |
 | Process memory current state + summary clock | `process-memory-manager.ts` | 註冊 App/dispatcher/exec sources、接收 latest reports、計算 freshness rollups、記錄並發布 summary |
 | Electron process memory attribution | `app-memory.ts` | 將 app process metrics 映射成 App role rows |
 | Named retained channel logs | `channel-log.ts` | 依 channel/day append log 並執行 retention policy cleanup |
@@ -71,14 +71,13 @@ title: shelf-terminal — Intent → File Index
 | App 啟動 / config 載入 | `bootstrap.ts` | 預先載入 projects/settings，遇錯顯示 blocking dialog |
 | userData 路徑隔離 | `user-data-path.ts` | `applyUserDataIsolation()`，依 packaged / switch 加 `-dev` 後綴 |
 | Per-project storage 共用層 | `project-storage.ts` | `projectDir`/`ensureProjectDir`/`removeProjectStorage` — per-project 檔案統一在 `<userData>/projects/<id>/` |
-| 啟動 migration | `migrations/migrate-pm-notes.ts` | 啟動時 idempotent 把舊 `pm-notes/<id>.md` 搬到 `projects/<id>/pm-note.md` |
 | Notes 存取 | `notes-store.ts` | 使用者筆記操作與圖片存檔／GC |
 | Notes 圖片讀取 | `ipc/notes.ts` + `notes-store.ts` | 透過 `notes:read-image` 讀取指定 project 的圖片 bytes |
 | Web session（cookie jar + agent web.fetch） | `web-session.ts` | `getWebSession()`（`persist:web` 單例）+ `webFetch()`（騎 cookie 回原始回應）+ `listSessions`/`deleteSession` |
 | Web session 純 helper | `web-session-helpers.ts` | `parseHttpOrigin()`：`new URL()` 防偽解析 origin + tldts 取 registrable domain（grant key / 提示顯示） |
 | Web.fetch grant 持久化 | `web-grants.ts` | per-`(projectId, origin)` grant CRUD（`projects/<id>/web-grants.json`）+ `listAllGrants` |
-| Web.fetch permission channel | `web-permission.ts` | `requestWebPermission()`：app 層全域 popup + away→Telegram + first-wins + timeout backstop |
-| browser_open gate + 開分頁 | `browser-open.ts` | `requestBrowserOpen()`：Open/Deny popup（不記住、無 Telegram、timeout backstop）+ `openWebTab()` 送 `web:open-tab`（agent 開登入分頁的 `web.open` op 用） |
+| Web.fetch permission channel | `web-permission.ts` | `requestWebPermission()`：app 層全域 popup、使用者回覆與 timeout |
+| browser_open gate + 開分頁 | `browser-open.ts` | `requestBrowserOpen()`：Open/Deny popup（不記住、timeout backstop）+ `openWebTab()` 送 `web:open-tab`（agent 開登入分頁的 `web.open` op 用） |
 | External URL intent gate | `external-url-intent.ts` + `external-url-intent-gate.ts` | main-owned validation/FIFO lifecycle 與 Copy/Open/Cancel side effects |
 | Link Open routing / file preview | `link-open-intent.ts` + `link-file-preview.ts` + `../shared/link-open-intent.ts` | User-click destination validation、original href/source contract 與 local/remote bounded UTF-8 preview |
 | Document Web guest | `local-document-web.ts` + `web-session-harden.ts` | Document session grants, resource serving and guest restrictions |
@@ -229,37 +228,13 @@ title: shelf-terminal — Intent → File Index
 | Model-cache 單元測試 | `model-cache.test.ts` | TTL hit/miss/expiry evict |
 | Session-registry 單元測試 | `session-registry.test.ts` | open/get/close + runtimeKey 共享/隔離 |
 
-## PM Agent (src/main/pm/)
-
-| Intent | File | Role |
-|--------|------|------|
-| Barrel export | `index.ts` | 統一匯出 PM 模組所有公開 API |
-| LLM 對話循環 | `agent-loop.ts` | 結構化 system prompt + tool use loop + streaming + sliding window + auto-retry |
-| Sliding window helper | `history-window.ts` | `trimHistoryForLLM` 切到 user boundary，避免裸切 function_call |
-| LLM streaming client | `llm-client.ts` | AI SDK chat completions、工具 schema／history 轉換、串流錯誤與取消傳遞 |
-| LLM SDK 契約驗證 | `llm-client-stream.test.ts` | 真實 SDK 搭配替代 fetch，檢查 wire schema／history／error／abort |
-| Tool 定義 + 執行 | `tools.ts` | tool schemas + `executeTool` dispatcher + `inferTabState` + Away Mode 過濾 |
-| Scrollback ring buffer | `scrollback-buffer.ts` | Per-tab 100KB ring buffer、ANSI strip、lastNLines 讀取 |
-| Note 儲存 | `note-store.ts` | PM 單筆 note + global note 讀寫 |
-| 對話持久化 | `history-store.ts` | `pm-history.json` 讀寫、boot 載入、每 turn 存檔 |
-| Away Mode 狀態 | `away-mode.ts` | 全域 boolean + 同步到 renderer |
-| PM Active 狀態 | `pm-active.ts` | telegram listener master 開關的純 state holder + renderer 同步 |
-| 硬紅線檢查 | `redline.ts` | scrollback pattern match（rm -rf、git push --force、DROP TABLE 等） |
-| Tab 狀態監控 | `tab-watcher.ts` | scrollback 狀態轉換偵測，觸發 PM 自動事件 + `snapshotTabs()` |
-| PTY → PM bridge | `pty-bridge.ts` | pty-manager `PtyObserver` 的注入目標（scrollback append + tab-watcher） |
-| PTY bridge 單元測試 | `pty-bridge.test.ts` | 三種訊號路由 + append-before-checkTab 順序契約 |
-| Telegram bridge | `telegram.ts` | Bot API long polling、inline button、slash commands，由 PM Active 驅動 start/stop |
-| 單元測試 | `scrollback-buffer.test.ts` | Ring buffer + ANSI strip 測試 |
-| 單元測試 | `tools.test.ts` | inferTabState heuristic 測試 |
-| 單元測試 | `redline.test.ts` | 硬紅線 pattern match 測試 |
-
 ## Renderer (src/renderer/)
 
 | Intent | File | Role |
 |--------|------|------|
 | Renderer 樣式載入與根元素設定 | `main.tsx`、`renderer-settings.ts`、`styles/tokens.css`、`styles/base.css` | Token、reset、根字體、主題與控制項繼承 |
 | Shelf 自繪 modal | `shelf-modal.ts`、`components/ShelfModalSurface.tsx`、main `shelf-modal.ts` | 原生視窗歸屬、同文件 top layer、透明上層、背景輸入阻擋與焦點交接 |
-| Workspace 框架與控制項樣式 | `styles/layout.css`、`styles/workspace-controls.css` | Sidebar、TabBar、Terminal、選單、命令選擇器、右側 dock shell、底部工具列、Worktree 對話框與 PM |
+| Workspace 框架與控制項樣式 | `styles/layout.css`、`styles/workspace-controls.css` | Sidebar、TabBar、Terminal、選單、命令選擇器、右側 dock shell、底部工具列、Worktree 對話框 |
 | 設定、內容面板與 Agent 樣式 | `styles/settings.css`、`styles/panels.css`、`styles/agent.css` | Folder Picker、Settings、Project Edit、SSH、Notes、Skills、Web、Backup、MCP、Agent 對話與狀態列 |
 | App 級浮層與委派樣式 | `styles/overlays.css` | 權限、Worktree 掃描、退出及連結預覽浮層，共用互動動畫與 Autopilot／Delegation |
 | Root 元件 / Event handler 中樞 | `App.tsx` | Project mutation/recovery coordinator、集中 event bus side effects 與 split view rendering 中樞 |
@@ -282,7 +257,7 @@ title: shelf-terminal — Intent → File Index
 | Agent 初始化設定欄位恢復 | `../shared/agent-init-recovery.ts` + `agent-model-recovery.ts` | 結構化恢復 metadata、保存指定 Prefs 刪除後重試的中央交易 |
 | Shelf 工具啟動失敗警告 | `components/agent/ShelfMcpBanner.tsx` | 依 per-tab startup status 顯示不可關閉警告 |
 | Agent 對話 UI | `components/AgentView.tsx` + `components/agent/{MessageList,InputZone,StatusBar,DecisionPanel,PlanPanel,AuthPane,ConnectionOverlay}.tsx` + `components/agent/permission-control-view.ts` + `agentTabStore.ts` + `agentTabSubscriptions.ts` + `agent-message-builder.ts` + `tab-teardown.ts` | AgentView 是 layout coordinator；permission UI 只依 capability strategy/descriptor 選 canonical 或 native controls，不依 provider identity；有效設定與 explicit Prefs 分開。domain state 在 per-tab store，真正 teardown 才清 state |
-| Agent 輸入來源標示 | `components/agent/AgentInputSourceHeader.tsx` | 共用 timeline／pending chip 的 Telegram 與 Agent 發送時名稱標籤 |
+| Agent 輸入來源標示 | `components/agent/AgentInputSourceHeader.tsx` | 共用 timeline／pending chip 的歷史 Telegram 標籤與 Agent 發送時名稱 |
 | Agent 補全浮層 | `components/agent/{InputZone,FileMentionMenu,SlashMenu}.tsx` + `components/agent/use-completion-menu-scroll.ts` + `styles/agent.css` | Composer 管理補全狀態，@ 與 / 共用歷史區定位及清單內捲動 |
 | Web tab（登入 surface + 瀏覽） | `components/WebTabView.tsx` | `<webview partition=persist:web>` + 網址列 + identity chip；人在這登入內網服務 |
 | Web.fetch 授權 popup | `components/WebPermissionPrompt.tsx` | app 層全域 popup，防偽 origin 顯示 + allow once/always/deny（由 `web:permission-request` 驅動） |
@@ -299,7 +274,7 @@ title: shelf-terminal — Intent → File Index
 | Memory rollup formatting | `components/MemoryDisplay.tsx` | footer/per-tab summary selection primitives 與 MiB/GiB display formatting |
 | Worktree scan feedback | `components/WorktreeScanWarning.tsx`, `App.tsx`, `store-projects.ts` | Main warning/Rescan, missing-child state page, central scan application and runtime status |
 | Sidebar | `components/Sidebar.tsx`、`agentTabStore.ts` | Project 列表、connected-only filter、displayed-label search/navigation、拖曳排序、右鍵選單、worktree branch、Agent 狀態圓點與連線異常插頭 |
-| Tab bar | `components/TabBar.tsx` | 可水平捲動的分頁、色彩、排序、重命名、未讀、+ 與 PM Active badge |
+| Tab bar | `components/TabBar.tsx` | 可水平捲動的分頁、色彩、排序、重命名、未讀與 + |
 | 選單邊界 | `menu-position.ts` | 側欄與 TabBar 選單共用的視窗座標計算 |
 | Agent provider icons | `components/AgentProviderIcon.tsx` + `assets/agent-providers/README.md` | Provider 本地 SVG 映射、fallback、素材來源及授權紀錄 |
 | 快速指令選擇器 | `components/CommandPicker.tsx` + `quick-command-target.ts` | ⌘P overlay，過濾 + Terminal-only target resolution/refusal + 執行 per-project 快速指令 |
@@ -308,7 +283,7 @@ title: shelf-terminal — Intent → File Index
 | 資料夾瀏覽器 | `components/FolderBrowser.tsx` | 管理目錄請求、搜尋、breadcrumb 及選取，依 effective target 分流為 reopen-existing 或 add intent |
 | SSH 設定與預檢 | `components/folder-picker/SshConnectionForm.tsx` + `ssh-project-connect.ts` | 行內連線結果、recent server 焦點、既有專案共用認證與 host-key 確認 |
 | 頁內搜尋 | `components/SearchBar.tsx` | terminal tab 走 xterm SearchAddon；agent/web tab 走 main findInPage（`shelfApi.find`）+ 命中計數 |
-| Settings 面板 | `components/SettingsPanel.tsx` | 左側 tab 分頁（General / Worktree / Terminal / Agent / Model Catalog / PM Agent / Web / Shortcuts）；Backup 是獨立右側 operation panel，不在 Settings |
+| Settings 面板 | `components/SettingsPanel.tsx` | 左側 tab 分頁（General / Worktree / Terminal / Agent / Model Catalog / Web / Shortcuts）；Backup 是獨立右側 operation panel，不在 Settings |
 | Settings 表單驗證 | `components/settings/validation.ts`、`components/settings/SettingsNumberField.tsx` | 跨分頁欄位驗證與數值輸入 |
 | Settings 草稿合併 | `src/shared/settings-draft.ts` | 將草稿欄位變更套到最新設定 |
 | Worktree 建立 | `components/WorktreeDialog.tsx` + `../shared/worktree-child-config.ts` | 顯示 target 與 configured note 狀態、接收 branch/note/agent prefill；共用 startup options、provider/非空驗證，依獨立 Agent/Terminal 選擇建立 fresh sub-project |
@@ -318,7 +293,6 @@ title: shelf-terminal — Intent → File Index
 | Project-level notice banner | `components/ProjectNoticeBanner.tsx` + `project-notice.ts` | Project success and warning notices with latest-wins, dismiss, and pauseable expiry |
 | Saved SSH project connection | `App.tsx`, `ssh-project-connect.ts`, `components/SshProjectConnectError.tsx` | Sidebar connect, host-key confirmation, and project-scoped password retry |
 | 刪除確認 | `components/RemoveConfirmDialog.tsx` | Remove project 確認 modal，可勾選清理 worktree files |
-| PM 狀態面板（read-only） | `components/PmView.tsx` | 右側可拖拉 panel，read-only 訊息列表 + markdown，header 含 PM Active/Away/Clear toggle |
 | Notes 面板 | `components/NotesView.tsx` | ⌘N 右側 panel，per-project markdown scratch pad（preview/edit、貼圖、auto-save） |
 | Agent Board 檢視 | `components/AgentBoard.tsx` | 從 Notes 開啟，切換 Project／App 留言並用短 ID 查單筆 |
 | Skills 面板 | `components/SkillsView.tsx` | 右側 panel，app 層 Agent Skills 管理（master-detail md 編輯器 + lock toggle + enable/disable mount toggle） |
@@ -326,11 +300,10 @@ title: shelf-terminal — Intent → File Index
 | Note 圖片縮圖 | `components/NoteImage.tsx` | 共用縮圖元件，透過 `notes.readImage` IPC 載 Blob URL |
 | Clipboard / drop 解析 | `utils/parse-data-transfer.ts` | 純 parser，`DataTransfer → PastedItem[]`（paste/drop 共用） |
 | 右側 panel 共用外框 / resize | `components/RightPanel.tsx`、`components/ResizeSeparator.tsx` | 各右側 panel 共用的 aside shell、width policy、header 與 drag lifecycle，分隔線與 Sidebar 共用鍵盤調寬 |
-| 右側 sidebar toggle | `store.toggleRightSidebar(feature)` | Autopilot/PM/Notes/Skills/MCP/Backup/DevTools 各 panel 共用的 toggle action |
+| 右側 sidebar toggle | `store.toggleRightSidebar(feature)` | Autopilot/Notes/Skills/MCP/Backup/DevTools 各 panel 共用的 toggle action |
 | Overlay 關閉手勢與 Escape 優先序 | `utils/renderer-overlay.ts` | 判斷可見的全域選單、預覽和對話框，處理 backdrop 與對話框鍵盤事件 |
 | 工作區 Tab 焦點規則 | `utils/workspace-tab.ts` | 攔住瀏覽器循序巡覽，提供表單欄位循環 |
 | Tooltip 快捷鍵 helper | `utils/format-keybinding.ts` | 純函式 `formatCombo` / `tooltipWithShortcut` |
-| PM stream reducer | `components/pm-view-reducer.ts` | 純 reducer 管 PM streaming/streamText/streamToolCalls/error 四個 UI state |
 | Project 編輯面板 | `components/ProjectEditPanel.tsx` + `tab-default-template.ts` | 改名、init script、feature-note directory、typed startup tabs、Terminal-only quick commands、runtime tab → default template、Clear uploaded files |
 | Agent UI 訊息持久化 | `storage/agent-history.ts` | IndexedDB session/message upsert、Project 刪除清理待辦與原子完成 |
 | 未引用 Agent View 回收 | `agent-view-cleanup.ts` | Default／runtime 引用保護、等待 teardown 與 history-before-metadata 清理 |
@@ -349,7 +322,7 @@ title: shelf-terminal — Intent → File Index
 | Provider 與 worker 型別 | `antigravity.ts`、`autopilot.ts`、`codex-worker-permission.ts` | 平台識別、工作角色與 Codex worker 權限 |
 | 額度與恢復 | `account-quota.ts`、`agent-stop-recovery.ts` | 帳號額度傳輸與停止復原訊號 |
 | SSH 失敗分類 | `ssh-connect-failure.ts` | 連線失敗分類與提示 |
-| 通用型別 | `types.ts` | Connection / AppSettings / PM types 與非 project-domain shared payloads |
+| 通用型別 | `types.ts` | Connection / AppSettings 與非 project-domain shared payloads |
 | File Diff body | `agent-diff.ts` | Legacy 字串／多 hunk 契約與跨 main、renderer 共用的完整 body 驗證 |
 | 共通 Agent 輸入 | `agent-input.ts` | Message／source／replyRequirement、factory 與跨 process 純驗證 |
 | Skill 檔名與控制標記 | `skill-files.ts` | Skill 主檔名、鎖定與停用標記 |
@@ -430,7 +403,6 @@ title: shelf-terminal — Intent → File Index
 | E2E 測試 | `e2e/config-bootstrap.spec.ts` | Config 損毀 bootstrap dialog（quit / backup & continue） |
 | Agent history 退出驗證 | `e2e/app-exit.spec.ts` | Quit／關窗重啟恢復、partial 中斷、保存失敗取消／重試與無回應明確退出 |
 | E2E 測試 | `e2e/config-backup.spec.ts` | Backup operation panel 的 config gating、tab/session state、Backup checklist 與 Import source/selection/apply flow |
-| E2E 測試 | `e2e/pm-agent.spec.ts` | PM sidebar、PmView toggle、provider settings、Away Mode、Telegram |
 | E2E 測試 | `e2e/init-script.spec.ts` | Init script 不重複顯示 |
 | Connector 測試 | `e2e/connector/ssh.spec.ts` | SSH connect/multiplex/file upload + clearUploads |
 | Connector 測試 | `e2e/connector/docker.spec.ts` | Docker exec spawn / file upload / clearUploads |

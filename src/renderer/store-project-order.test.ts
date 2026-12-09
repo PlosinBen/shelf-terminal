@@ -34,7 +34,6 @@ function project(id: string, changes: Partial<Project> = {}): Project {
 
 describe('store project reconciliation', () => {
   beforeEach(() => {
-    vi.stubGlobal('window', { shelfApi: { pm: { syncState: vi.fn() } } });
     __resetStoreForTests();
   });
 

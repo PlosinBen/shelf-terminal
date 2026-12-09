@@ -317,15 +317,9 @@ Setup 或恢復期間未送達的 composer 請求會還原文字、附件與圖�
 Sender 只協調檢查、目標查找與執行服務，不依來源拼 prompt、不封裝 provider 協定。
 訊息不帶 target／cwd／session／execution／provider prefs；configEdit 是互斥控制輸入。
 
-**Reason**：各入口共用訊息契約，避免 renderer 的 optimistic message 與 Telegram 的
-原文／模型提示各自組裝而分散身分規則。replyRequirement 與 content 分開，共通指示
-由 provider 在模型輸入邊界使用；slash 保留原始語法，不能先附加提示而產生虛構參數。
-附件保留必要 metadata 與未知格式 MIME fallback，不因結構收斂順帶限縮支援範圍。
+**Reason**：各入口共用訊息契約，保留原文、附件 metadata 與來源身分。Provider 維持原生 slash 語法。歷史的 `replyRequirement` 隨 v5 資料讀回。
 
-**Do not change casually because**：msgId 不證明來源／權限，也不等於去重保證。
-既有 queue snapshot 仍使用 clientMsgId（共通 Sender 將 factory ID 映射過去），Telegram
-保留直接 user-message mirror，省略 optimistic projection。optional history inputMessage
-metadata 不要求舊資料遷移。訊息本身不承擔執行／交付狀態；共通 Sender 的 queue
+**Do not change casually because**：msgId 不證明來源或權限。Queue snapshot 以 clientMsgId 對應 factory ID。委派輸入直接投影至 timeline。歷史的 optional inputMessage 保留原始內容與來源。共通 Sender 的 queue
 確認、具型別錯誤與晚到對帳見 `agent-core#13`。不因此加入重送或 queue／UI 重構。
 具體型別見 `contracts/agent-routing`。
 

@@ -197,19 +197,17 @@ describe('pty-manager idle notification (terminal-pty#4)', () => {
 });
 
 describe('pty-manager external URL frames', () => {
-  it('strips a frame from observer/renderer output and preserves PTY source identity', async () => {
-    const onData = vi.fn();
+  it('strips a frame from renderer output and preserves PTY source identity', async () => {
     const onExternalUrl = vi.fn();
     const onProtocolAnomaly = vi.fn();
     const win = makeWin(false);
-    setPtyObserver({ onData, onExternalUrl, onProtocolAnomaly });
+    setPtyObserver({ onExternalUrl, onProtocolAnomaly });
     await spawnPty('project-1', 'tab-1', '/cwd', conn, win);
     const url = 'https://terminal.example/oauth?state=exact-private';
 
     emit(`before${encodeExternalUrlOscFrame(url)}after`);
 
     expect(onExternalUrl).toHaveBeenCalledWith('project-1', 'tab-1', url);
-    expect(onData).toHaveBeenCalledWith('tab-1', 'beforeafter');
     expect(onProtocolAnomaly).not.toHaveBeenCalled();
     expect(win.webContents.send).toHaveBeenCalledWith('pty:data', {
       tabId: 'tab-1',
@@ -219,18 +217,17 @@ describe('pty-manager external URL frames', () => {
   });
 
   it('strips malformed frames and reports a bounded anomaly without payload data', async () => {
-    const onData = vi.fn();
     const onExternalUrl = vi.fn();
     const onProtocolAnomaly = vi.fn();
     const win = makeWin(false);
-    setPtyObserver({ onData, onExternalUrl, onProtocolAnomaly });
+    setPtyObserver({ onExternalUrl, onProtocolAnomaly });
     await spawnPty('project-1', 'tab-1', '/cwd', conn, win);
 
     emit(`left${EXTERNAL_URL_OSC_PREFIX}private+payload\x07right`);
 
     expect(onExternalUrl).not.toHaveBeenCalled();
     expect(onProtocolAnomaly).toHaveBeenCalledWith('project-1', 'tab-1', 'invalid-payload');
-    expect(onData).toHaveBeenCalledWith('tab-1', 'leftright');
+    expect(win.webContents.send).toHaveBeenCalledWith('pty:data', { tabId: 'tab-1', data: 'leftright' });
     expect(JSON.stringify(onProtocolAnomaly.mock.calls)).not.toContain('private+payload');
   });
 });

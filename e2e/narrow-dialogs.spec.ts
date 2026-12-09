@@ -59,7 +59,7 @@ for (const requestedWidth of [1000, 600, 400, 320]) {
       expect.soft(textFits, `${label} label at ${width}px`).toEqual({ lines: 1, fits: true });
     }
     await settings.page().screenshot({ path: testInfo.outputPath('settings.png') });
-    for (const tab of ['Worktree', 'Terminal', 'Agent', 'Model Catalog', 'PM Agent', 'Web', 'Shortcuts']) {
+    for (const tab of ['Worktree', 'Terminal', 'Agent', 'Model Catalog', 'Web', 'Shortcuts']) {
       const tabButton = settings.getByRole('tab', { name: tab, exact: true });
       await tabButton.press('Enter');
       await expect(tabButton).toHaveClass(/\bactive\b/);

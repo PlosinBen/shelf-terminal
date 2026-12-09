@@ -7,7 +7,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { CODEX_PROVIDER } from '@shared/agent-providers';
 import { CODEX_PLAN_UPDATED } from './app-server-translate';
-import { AGENT_INPUT_SOURCE, AGENT_REPLY_REQUIREMENT, createAgentInputMessage } from '@shared/agent-input';
+import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '@shared/agent-input';
 import { CODEX_AUTH_DISPLAY_NAME } from '../codex-shared/auth';
 import { CODEX_PLAN_LOG_TAG, createCodexBackend } from './index';
 import { createSendQueue } from '../../send-queue';
@@ -368,14 +368,14 @@ describe('Codex official app-server backend lifecycle', () => {
       expect(client.calls.some(call => call.method === 'turn/start')).toBe(false);
     } finally { backend.dispose(); }
   });
-  it('uses common reply requirements at turn/start without modifying the message', async () => {
+  it('forwards canonical input unchanged to turn/start', async () => {
     const app = new FakeAppServer();
     const backend = createCodexBackend({ createAppServer: () => app });
-    const built = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.TELEGRAM }, content: 'original', replyRequirement: AGENT_REPLY_REQUIREMENT.BRIEF_PLAIN_TEXT });
+    const built = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content: 'original' });
     if (!built.ok) throw new Error(built.error);
     try {
       await backend.query({ prompt: built.message.content, inputMessage: built.message, cwd: '/repo' }, () => {});
-      expect(app.calls.find(call => call.method === 'turn/start')?.params).toMatchObject({ input: [expect.objectContaining({ type: 'text', text: expect.stringContaining('original\n\n[System note:') })] });
+      expect(app.calls.find(call => call.method === 'turn/start')?.params).toMatchObject({ input: [expect.objectContaining({ type: 'text', text: 'original' })] });
       expect(built.message.content).toBe('original');
     } finally { backend.dispose(); }
   });
@@ -1787,7 +1787,7 @@ describe('native app skill invocation', () => {
     const { invocation, file } = selected(); invocation.args = args;
     const app = new FakeAppServer({ 'skills/list': () => ({ data: [{ cwd: '/repo', skills: [{ name: nativeName, path: file, enabled: true }] }] }) });
     const backend = createCodexBackend({ createAppServer: () => app });
-    const built = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.TELEGRAM }, content: '/dev-flow task', replyRequirement: AGENT_REPLY_REQUIREMENT.BRIEF_PLAIN_TEXT });
+    const built = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content: '/dev-flow task' });
     if (!built.ok) throw Error(built.error);
     try {
       await backend.query({ prompt: built.message.content, inputMessage: built.message, invocation, cwd: '/repo', appId: 'fixture', attachments: [{ kind: 'image', path: '/fixture/image.png', displayPath: '/fixture/image.png', name: 'image.png' }] }, () => {});

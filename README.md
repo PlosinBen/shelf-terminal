@@ -41,7 +41,6 @@ Where each surface fits in:
 | Terminal | All the time | Main stage |
 | Agent View | Always open (per connected project) | Vibing |
 | Notes | As needed | Quick capture of gotchas / thoughts mid-work |
-| PM Agent | Occasionally at home | Not suitable in work environments (corporate assets / security policy) |
 | DevTools | Handy during debug | Base64 / JSON / URL / Hash — replaces external apps and online tools |
 
 ## Where Shelf Shines
@@ -51,6 +50,10 @@ Where each surface fits in:
 2. **Prompts are easier to edit in Agent View** — I can draft a multi-line prompt, go back to revise an earlier paragraph, and send it when it reads the way I want. That makes a difference when I do it dozens of times a day.
 
 3. **Work in the project’s environment** — Terminal commands and the agent run where the project is connected: on your machine, on the SSH host, inside the Docker container, or in the selected WSL distribution. The agent reads and writes the project files visible in that environment.
+
+## Enterprise security boundary
+
+Shelf is designed to support IT and security review in managed environments. Workspaces use local pipes, SSH, Docker, or WSL within the environment’s existing identity, network, and permission controls. Shelf opens no externally reachable listener or remote relay for workspace control. Design review covers data flow, authorization, and connectivity before new capabilities ship.
 
 ## Features
 
@@ -79,7 +82,6 @@ Where each surface fits in:
 - **Logging** — date-based log files, configurable level (off/error/info/debug), `LOG_LEVEL` env override
 - **Auto-updater** — checks GitHub Releases, user confirms before downloading
 - **Skills** — app-level skills the agents can use, edited in-app and projected to both local and remote (SSH) agents
-- **PM Agent** — AI assistant that observes terminal tabs and can interact with CLI agents (Claude Code, Copilot, etc.). Supports Away Mode for autonomous operation, Telegram bridge for remote monitoring, and per-project notes
 
 ## Tech Stack
 
@@ -142,34 +144,6 @@ For example, while discussing a new feature in Agent View, ask the agent to dele
 #### Antigravity worker approvals
 
 With agy 1.5.21, an Antigravity worker can edit files and run tests in its worktree. Even in Auto mode, sending progress or a final result through Shelf MCP prompts for approval. The parent receives the report only after you approve the call, so plan for someone to be present during these assignments.
-
-### PM Agent
-
-An AI assistant that observes all terminal tabs and helps manage CLI agents running in them.
-
-**Setup**: Settings → PM Agent tab → choose a provider (OpenAI-compatible) and enter API key + model name.
-
-**Features**:
-- **Read-only by default** — scans terminal output, infers tab state (running, error, waiting for permission, done)
-- **Away Mode** — enables `write_to_pty` so PM can send prompts, approve permissions, or interrupt stuck processes. Toggle via the PM panel header button or Telegram `/away`
-- **Safety** — dangerous commands (`rm -rf /`, `git push --force`, etc.) are blocked by redline rules and escalated to the user
-- **Notes** — per-project rolling summaries and a global note for cross-project context
-- **Telegram bridge** — monitor and control terminals remotely (see below)
-
-#### Telegram Bot Setup
-
-1. Open Telegram, search for **@BotFather**, send `/newbot` and follow the prompts to get a **Bot Token**
-2. Send any message to your new bot, then visit `https://api.telegram.org/bot<YOUR_TOKEN>/getUpdates` — find `"chat":{"id":123456}` in the response, that number is your **Chat ID**
-3. In Shelf: Settings → PM Agent → enter Bot Token and Chat ID
-4. PM responses will be forwarded to Telegram. You can reply to PM with plain text, approve/deny escalations via inline buttons, or use slash commands:
-   - `/help` — list commands
-   - `/away` — toggle Away Mode
-   - `/status` / `/tabs` — show project / tab states
-   - `/stop` — cancel current PM generation
-
-Shelf registers these commands with Telegram automatically, so typing `/` in chat shows autocomplete.
-
-**Multi-device note**: if you run Shelf on more than one machine (home + work), create a separate bot for each. Telegram's long-polling API only allows one active poller per bot token, so sharing a token between machines causes messages to be routed randomly.
 
 ### Background Notification
 

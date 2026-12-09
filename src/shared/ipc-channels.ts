@@ -178,7 +178,7 @@ export const IPC = {
   // web.fetch per-origin permission popup (main→renderer request, renderer→main resolve)
   WEB_PERMISSION_REQUEST: 'web:permission-request',
   WEB_PERMISSION_RESOLVE: 'web:permission-resolve',
-  // main→renderer: a pending web-permission was resolved elsewhere (Telegram /
+  // main→renderer: a pending web-permission was resolved (response /
   // timeout) → dismiss the local popup.
   WEB_PERMISSION_CLOSE: 'web:permission-close',
   // browser_open per-call confirm popup (Open/Deny only — never remembered).
@@ -239,28 +239,11 @@ export const IPC = {
   /** Renderer hydration getter for the latest cached process-memory summary. */
   AGENT_MEMORY_USAGE_CURRENT: 'agent:memory-usage-current',
 
-  // PM Agent
-  PM_SEND: 'pm:send',
-  PM_STOP: 'pm:stop',
-  PM_HISTORY: 'pm:history',
-  PM_CLEAR: 'pm:clear',
-  PM_COMPACT: 'pm:compact',
-  PM_SYNC_STATE: 'pm:sync-state',
-  PM_AWAY_MODE: 'pm:away-mode',
-  PM_AWAY_MODE_GET: 'pm:away-mode-get',
-  PM_ACTIVE: 'pm:active',
-  PM_SET_ACTIVE: 'pm:set-active',
-  PM_ACTIVE_GET: 'pm:active-get',
-  PM_ACTIVE_ERROR: 'pm:active-error',
-  PM_ESCALATION_RESPOND: 'pm:escalation-respond',
-  PM_LIST_MODELS: 'pm:list-models',
-
   // Main → Renderer (send)
   PTY_DATA: 'pty:data',
   PTY_EXIT: 'pty:exit',
   PTY_INIT_SENT: 'pty:init-sent',
   PTY_INIT_PHASE: 'pty:init-phase',
-  PM_STREAM: 'pm:stream',
 
   // Agent (Main → Renderer)
   AGENT_MESSAGE: 'agent:message',

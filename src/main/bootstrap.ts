@@ -150,7 +150,7 @@ function handleLoadError<T>(
     app.exit(0);
     throw new Error('app exiting');
   }
-  // 'read'
+  // Read failures and unsupported versions leave the original file in place.
   showReadDialog(label, result.path, result.message);
   app.exit(0);
   throw new Error('app exiting');

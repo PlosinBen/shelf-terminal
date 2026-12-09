@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { CLAUDE_PROVIDER } from '@shared/agent-providers';
 import { buildAgentMsg } from './agent-message-builder';
 import type { AgentMsg } from './components/AgentMessage';
-import { AGENT_INPUT_SOURCE, AGENT_REPLY_REQUIREMENT, createAgentInputMessage } from '@shared/agent-input';
+import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '@shared/agent-input';
 
 describe('buildAgentMsg', () => {
   it.each(['mkdir "a b"', ''])('preserves separate details %j', details => {
@@ -17,8 +17,8 @@ describe('buildAgentMsg', () => {
       .toMatchObject({ execution: { state: 'unknown' }, body: { content: 'partial' } });
     expect(buildAgentMsg(base, CLAUDE_PROVIDER)).not.toHaveProperty('execution');
   });
-  it('preserves mirrored Telegram original text and canonical metadata without changing old history', () => {
-    const built = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.TELEGRAM }, content: 'original', replyRequirement: AGENT_REPLY_REQUIREMENT.BRIEF_PLAIN_TEXT });
+  it('preserves delegated input metadata and supports older messages without source', () => {
+    const built = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT, agentViewId: 'sender-view', displayName: 'Research' }, content: 'original' });
     if (!built.ok) throw new Error(built.error);
     expect(buildAgentMsg({ type: 'user', msgId: built.message.msgId, content: 'original', inputMessage: built.message }, CLAUDE_PROVIDER)).toMatchObject({ content: 'original', inputMessage: built.message });
     expect(buildAgentMsg({ type: 'user', msgId: 'legacy', content: 'old' }, CLAUDE_PROVIDER)).toMatchObject({ id: 'legacy', content: 'old' });
@@ -56,24 +56,16 @@ describe('buildAgentMsg', () => {
     expect(out.startsTurn).toBeUndefined();
   });
 
-  /**
-   * Regression: Telegram bridge → agent view used to silently swallow the
-   * user's message (the renderer's history showed only the agent reply, not
-   * the question that was asked). Fix mirrors the prompt as a wire-emitted
-   * `{type:'user',...}` AgentMessage so buildAgentMsg must turn it into a
-   * user bubble — without this case, the upsert in agentTabSubscriptions
-   * gets null and drops the message.
-   */
-  describe('user variant (bridge mirror regression)', () => {
+  describe('mirrored user messages', () => {
     it('maps user wire payload to a user bubble', () => {
       const out = buildAgentMsg(
-        { type: 'user', msgId: 'bridge-user-1', content: 'hello from telegram' },
+        { type: 'user', msgId: 'mirrored-user-1', content: 'hello' },
         CLAUDE_PROVIDER,
       );
       expect(out).toMatchObject({
-        id: 'bridge-user-1',
+        id: 'mirrored-user-1',
         type: 'user',
-        content: 'hello from telegram',
+        content: 'hello',
       });
     });
 

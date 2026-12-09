@@ -80,7 +80,6 @@ let connectionHealth: Record<string, ConnectionHealth> = {};
 let projectAgentActivity: ReadonlyMap<string, ProjectWindowTab['activity']> = new Map();
 let projectNotice: ProjectNotice | null = null;
 let projectNoticeCounter = 0;
-let syncTimer: ReturnType<typeof setTimeout> | null = null;
 
 function emptyRuntime(): ProjectRuntimeState {
   return { tabs: [], activeTabIndex: 0, splitTabId: null, folderInvalid: false };
@@ -125,26 +124,6 @@ function reconcileActiveProject(preferredIndex = 0) {
     ?? null;
 }
 
-function syncToMain() {
-  if (typeof window === 'undefined' || !window.shelfApi?.pm?.syncState) return;
-  if (syncTimer) return;
-  syncTimer = setTimeout(() => {
-    syncTimer = null;
-    window.shelfApi.pm.syncState(projects.map((project) => ({
-      id: project.id,
-      name: project.name,
-      cwd: project.cwd,
-      connectionType: project.connection.type,
-      active: project.id === activeProjectId,
-      tabs: project.tabs.map((tab, tabIndex) => ({
-        id: tab.id,
-        label: tab.label,
-        active: tabIndex === project.activeTabIndex,
-      })),
-    })));
-  }, 200);
-}
-
 function publishProjectSlice() {
   emitStoreChange();
   if (projectWindowId) {
@@ -158,7 +137,7 @@ function publishProjectSlice() {
         splitTabId: runtime.splitTabId,
       });
     }
-  } else syncToMain();
+  }
 }
 
 export function publishProjectAgentActivity(ids: readonly string[], activity: string) {
@@ -550,7 +529,5 @@ export function resetProjectStoreForTests() {
   projectAgentActivity = new Map();
   projectNotice = null;
   projectNoticeCounter = 0;
-  if (syncTimer) clearTimeout(syncTimer);
-  syncTimer = null;
   publishProjectSlice();
 }

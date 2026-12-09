@@ -279,10 +279,10 @@ Agent View 的 Clear History 在回覆中、尚有 pending sends 或沒有訊息
 ## agent-ui#13 — 輸入來源只呈現已保存的發送時 metadata  ·  [Decision]
 
 **Decision:** user timeline 與帶 canonical metadata 的 pending chip 共用來源標示。
-Telegram 顯示 Telegram，Agent 顯示 From 加發送時 displayName；一般 Agent View
+舊 Telegram 訊息顯示 Telegram，Agent 顯示 From 加發送時 displayName；一般 Agent View
 輸入及沒有來源 metadata 的舊 history 不加標籤。標籤是文字，與正文及回覆要求分開。
 
-**Reason:** 同一 View 可接收人工、Telegram 與委派輸入，需要看出來源而不修改
+**Reason:** 同一 View 可顯示人工、委派和舊 Telegram 輸入，需要看出來源而不修改
 訊息內容或路由。發送時名稱快照能在來源 View 改名、關閉或 history 恢復後維持
 原有語意；從正文、目前 View／provider 猜測來源則會誤標或改寫歷史。
 
@@ -346,7 +346,7 @@ Esc 可從同一 pane 取消設定，包含點擊空白處後落在 body 的焦�
 
 `@` 檔案補全與 `/` 命令共用非 modal 選單。選單左緣對齊 composer 輸入列，透過各 Agent View 的 CSS anchor scope 貼住本 pane 的歷史區底緣，最多顯示五列。底部面板壓縮歷史區時，清單上限隨可用高度縮小。選單脫離排版流，保留歷史區與輸入區幾何。選取列移出可見範圍時只調整清單自身的 `scrollTop`，避免瀏覽器連帶捲動祖先。檔案列以檔名為主、目錄為輔，補全與可存取名稱使用完整相對路徑。
 
-Autopilot 使用 app 共用右側欄。底列入口位於 PM 與 Notes 之間。每個 parent 以「專案 / Agent View」為標題，列間以細線分隔，worker 在所屬 parent 下縮排。標頭顯示 worker 總數，各 parent 列顯示各自的操作、授權摘要與狀態。Worker 摘要上排由左至右排列展開箭頭、分支及純文字報告數量。有報告、進度或錯誤時，整個上排是原生按鈕，支援 Enter、Space 及 `aria-expanded`。展開後箭頭朝下。沒有報告時省略數量。沒有細節時，上排只顯示分支文字。分支及下排的 provider／模型貼近樹狀引線並共用左緣，展開箭頭位於引線末端與文字之間。下排顯示 provider、模型與狀態；worker 狀態為 Unknown 時隱藏 Intervene。停止委派置於摘要右側，展開報告時維持在摘要兩排的垂直中心。切換專案或分頁時依 parent View 身分保留 worker 清單及報告的展開狀態。面板獨立捲動，窄欄允許長標題、分支、模型與授權摘要換行。權限與回報提示以視窗為定位範圍，避免被捲動區裁切。
+Autopilot 使用 app 共用右側欄。底列入口位於 Notes 左側。每個 parent 以「專案 / Agent View」為標題，列間以細線分隔，worker 在所屬 parent 下縮排。標頭顯示 worker 總數，各 parent 列顯示各自的操作、授權摘要與狀態。Worker 摘要上排由左至右排列展開箭頭、分支及純文字報告數量。有報告、進度或錯誤時，整個上排是原生按鈕，支援 Enter、Space 及 `aria-expanded`。展開後箭頭朝下。沒有報告時省略數量。沒有細節時，上排只顯示分支文字。分支及下排的 provider／模型貼近樹狀引線並共用左緣，展開箭頭位於引線末端與文字之間。下排顯示 provider、模型與狀態；worker 狀態為 Unknown 時隱藏 Intervene。停止委派置於摘要右側，展開報告時維持在摘要兩排的垂直中心。切換專案或分頁時依 parent View 身分保留 worker 清單及報告的展開狀態。面板獨立捲動，窄欄允許長標題、分支、模型與授權摘要換行。權限與回報提示以視窗為定位範圍，避免被捲動區裁切。
 
 已登記 worker 的 × 開啟獨立居中的 Stop delegation 確認。Shell DOM 的 modal top layer 仍在原生 Project View 下方，因此確認使用 Shell 的最上層原生 View。Shell 開窗時捕捉該列的 parent View、task ID 與 delegation ID，確認後由主程序核對同一筆登記。開啟時聚焦 Cancel，取消或按 Escape 後回到 worker 的 ×，確認後聚焦側欄的關閉按鈕。確認保留 worker 的報告與 worktree。
 

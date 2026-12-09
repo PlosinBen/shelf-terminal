@@ -23,7 +23,7 @@ export function useWebPermissionQueue() {
       }
       setQueue((q) => [...q, { ...req, projectName: projectDisplayLabel(project) }]);
     });
-    // Resolved elsewhere (Telegram while Away, or timed out) → drop it locally.
+    // Remove the prompt when Main settles the request.
     const offClose = window.shelfApi.web.onPermissionClose((requestId) => {
       setQueue((q) => q.filter((r) => r.requestId !== requestId));
     });

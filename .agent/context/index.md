@@ -14,7 +14,6 @@ Decisions + gotchas grouped by topic. Cited from code as `<topic>#N`.
 | 右側 panel 外框 / Sidebar 寬度 / 樣式 token 決策 | [renderer-shell](renderer-shell.md) | 共用 panel shell、Sidebar／panel 寬度與 resize、主題與靜態樣式 token、浮層層級 |
 | per-project 檔案儲存、notes | [storage](storage.md) | `projects/<id>/`、notes file storage + GC |
 | 打包 / CI / 簽章 | [build-packaging](build-packaging.md) | electron-builder、code signing、E2E build |
-| PM agent | [pm-agent](pm-agent.md) | Telegram 遙控、away/active、雙層 prompt、rolling note |
 | agent 核心架構 | [agent-core](agent-core.md) | provider SDK、tab state、持久化、send queue |
 | agent 事件不靜默丟棄 | [agent-observability](agent-observability.md) | 每個事件都要留痕(renderer/logger)、default/else 守門、orphan tool card 兩方向 fail-loud |
 | Claude/Copilot/Codex/Antigravity provider 差異 | [agent-providers](agent-providers.md) | 行為差異封裝、登入、model registry、permission、Antigravity Autopilot 與 personal auth 邊界 |

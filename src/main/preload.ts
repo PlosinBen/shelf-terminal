@@ -409,42 +409,6 @@ contextBridge.exposeInMainWorld('shelfApi', {
       return () => ipcRenderer.removeListener(IPC.EXTERNAL_URL_INTENT_CLOSE, listener);
     },
   },
-  pm: {
-    send: (message: string) => ipcRenderer.invoke(IPC.PM_SEND, message),
-    stop: () => ipcRenderer.invoke(IPC.PM_STOP),
-    history: () => ipcRenderer.invoke(IPC.PM_HISTORY),
-    clear: () => ipcRenderer.invoke(IPC.PM_CLEAR),
-    compact: () => ipcRenderer.invoke(IPC.PM_COMPACT) as Promise<{ kept: number; removed: number }>,
-    syncState: (state: any) => ipcRenderer.send(IPC.PM_SYNC_STATE, state),
-    setAwayMode: (on: boolean) => ipcRenderer.invoke(IPC.PM_AWAY_MODE, on),
-    getAwayMode: () => ipcRenderer.invoke(IPC.PM_AWAY_MODE_GET) as Promise<boolean>,
-    listModels: (baseURL: string) =>
-      ipcRenderer.invoke(IPC.PM_LIST_MODELS, baseURL) as Promise<import('../shared/types').PmListModelsResult>,
-    onAwayMode: (callback: (on: boolean) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, on: boolean) => callback(on);
-      ipcRenderer.on(IPC.PM_AWAY_MODE, listener);
-      return () => ipcRenderer.removeListener(IPC.PM_AWAY_MODE, listener);
-    },
-    setActive: (on: boolean) => ipcRenderer.invoke(IPC.PM_SET_ACTIVE, on),
-    getActive: () => ipcRenderer.invoke(IPC.PM_ACTIVE_GET) as Promise<boolean>,
-    onActive: (callback: (on: boolean) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, on: boolean) => callback(on);
-      ipcRenderer.on(IPC.PM_ACTIVE, listener);
-      return () => ipcRenderer.removeListener(IPC.PM_ACTIVE, listener);
-    },
-    onActiveError: (callback: (reason: string) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, reason: string) => callback(reason);
-      ipcRenderer.on(IPC.PM_ACTIVE_ERROR, listener);
-      return () => ipcRenderer.removeListener(IPC.PM_ACTIVE_ERROR, listener);
-    },
-    onStream: (callback: (chunk: import('../shared/types').PmStreamChunk) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, chunk: import('../shared/types').PmStreamChunk) => {
-        callback(chunk);
-      };
-      ipcRenderer.on(IPC.PM_STREAM, listener);
-      return () => ipcRenderer.removeListener(IPC.PM_STREAM, listener);
-    },
-  },
   autopilot: {
     current: () => ipcRenderer.invoke(AUTOPILOT_IPC.CURRENT),
     control: (action: TaskControl) => ipcRenderer.invoke(AUTOPILOT_IPC.CONTROL, action),

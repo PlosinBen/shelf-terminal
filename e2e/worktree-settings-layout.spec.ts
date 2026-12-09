@@ -59,7 +59,9 @@ test('Worktree settings show all product providers and save Antigravity preferen
   await panel.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(panel).toBeHidden();
 
-  const persisted = JSON.parse(await readFile(join(userDataDir, 'settings.json'), 'utf8'));
+  const savedFile = JSON.parse(await readFile(join(userDataDir, 'settings.json'), 'utf8'));
+  expect(savedFile.schemaVersion).toBe(1);
+  const persisted = savedFile.settings;
   expect(persisted.workerDefaults).toMatchObject({
     [ANTIGRAVITY_PROVIDER]: { model: 'antigravity-model', effort: 'high' },
     codex: { model: 'codex-model', nativePermission: CODEX_WORKER_PERMISSION.FULL_ACCESS },
@@ -241,7 +243,9 @@ test('Settings saves only submitted fields against updates received during valid
   await app.evaluate(() => (globalThis as ProbeGlobal).releaseSettingsPath?.());
   await expect(panel).toBeHidden();
 
-  const persisted = JSON.parse(await readFile(join(userDataDir, 'settings.json'), 'utf8'));
+  const savedFile = JSON.parse(await readFile(join(userDataDir, 'settings.json'), 'utf8'));
+  expect(savedFile.schemaVersion).toBe(1);
+  const persisted = savedFile.settings;
   expect(persisted).toMatchObject({
     defaultMaxTabs: 17,
     defaultLocalPath: userDataDir,
@@ -294,42 +298,37 @@ test('Settings brings invalid fields on other tabs into focus without saving', a
   await expect.poll(() => page.evaluate(async () => (await window.shelfApi.settings.load()).fontSize)).toBe(15);
 });
 
-test('Model Catalog exposes existing overrides and rejects new built-in ID collisions', async ({ shelfApp: { page } }) => {
+test('Model Catalog keeps Claude custom models editable after removal of PM providers', async ({ shelfApp: { page } }) => {
   await page.evaluate(async () => {
     Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true });
     const settings = await window.shelfApi.settings.load();
     await window.shelfApi.settings.save({
       ...settings,
-      providerModels: { ...settings.providerModels, openai: [{ id: 'gpt-4o', contextWindow: 42000 }] },
+      providerModels: { ...settings.providerModels, claude: [{ id: 'existing-model', contextWindow: 42000 }] },
     });
   });
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   const panel = page.locator('.settings-panel');
   await panel.getByRole('tab', { name: 'Model Catalog' }).click();
-  const openai = panel.locator('.settings-group').filter({ hasText: /^OpenAI/ });
-  await expect(openai.getByText('Custom override')).toBeVisible();
-  await openai.getByRole('button', { name: '+ Add Model' }).click();
-  const id = openai.getByLabel('Model ID', { exact: true });
-  const context = openai.getByLabel('Context window', { exact: true });
-  const add = openai.getByRole('button', { name: 'Add', exact: true });
-  const cancel = openai.getByRole('button', { name: 'Cancel', exact: true });
-  await id.fill('gpt-4o');
+  const claude = panel.locator('.settings-group').filter({ hasText: /^Claude/ });
+  await expect(claude.getByText('existing-model', { exact: true })).toBeVisible();
+  await claude.getByRole('button', { name: '+ Add Model' }).click();
+  const id = claude.getByLabel('Model ID', { exact: true });
+  const context = claude.getByLabel('Context window', { exact: true });
+  const add = claude.getByRole('button', { name: 'Add', exact: true });
+  const cancel = claude.getByRole('button', { name: 'Cancel', exact: true });
+  await id.fill('existing-model');
   await id.press('Enter');
   await expect(id).toBeFocused();
-  await expect(openai.getByRole('alert')).toHaveCount(0);
-  await openai.getByRole('checkbox', { name: 'Reasoning' }).press('Tab');
+  await expect(claude.getByRole('alert')).toHaveCount(0);
+  await claude.getByRole('checkbox', { name: 'Reasoning' }).press('Tab');
   await expect(id).toBeFocused();
   await expect.poll(async () => (await cancel.boundingBox())!.x < (await add.boundingBox())!.x).toBe(true);
   await page.keyboard.press('Tab');
   await expect(context).toBeFocused();
-  await add.click();
-  await expect(id).toBeFocused();
-  await expect(openai.getByRole('alert')).toContainText('built in');
   await cancel.press('Enter');
   await expect(id).toHaveCount(0);
-  await expect(panel).toBeVisible();
-  await openai.getByRole('button', { name: '+ Add Model' }).click();
-  await expect(openai.getByRole('alert')).toHaveCount(0);
+  await claude.getByRole('button', { name: '+ Add Model' }).click();
   await id.fill('my-model');
   await context.fill('');
   await add.click();
@@ -341,50 +340,8 @@ test('Model Catalog exposes existing overrides and rejects new built-in ID colli
   await add.click();
   await panel.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(panel).toHaveCount(0);
-  await expect.poll(() => page.evaluate(async () => (await window.shelfApi.settings.load()).providerModels?.openai)).toEqual([
-    { id: 'gpt-4o', contextWindow: 42000 },
+  await expect.poll(() => page.evaluate(async () => (await window.shelfApi.settings.load()).providerModels?.claude)).toEqual([
+    { id: 'existing-model', contextWindow: 42000 },
     { id: 'my-model', contextWindow: 64000 },
   ]);
-});
-
-
-test('Settings validates edited PM configuration while allowing a local provider without a key', async ({ shelfApp: { page } }) => {
-  await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const panel = page.locator('.settings-panel');
-  const tab = (name: string) => panel.getByRole('tab', { name, exact: true });
-  const save = panel.getByRole('button', { name: 'Save', exact: true });
-  const provider = panel.getByLabel('Provider', { exact: true });
-  const url = panel.getByLabel('Base URL');
-  const key = panel.getByLabel('API Key');
-  const model = panel.getByLabel('Model', { exact: true });
-  const token = panel.getByLabel('Bot Token');
-  const chat = panel.getByLabel('Chat ID');
-
-  await tab('PM Agent').click();
-  await provider.selectOption('openai');
-  await save.click();
-  await expect(key).toBeFocused();
-
-  await provider.selectOption('ollama');
-  await url.fill('not a URL');
-  await tab('General').click();
-  await save.click();
-  await expect(url).toBeFocused();
-  await expect(panel.getByRole('alert')).toContainText('PM Agent · Base URL');
-  await url.fill('');
-  await model.selectOption('');
-  await save.click();
-  await expect(model).toBeFocused();
-  await model.selectOption('qwen3:8b');
-
-  await token.fill('test-token');
-  await save.click();
-  await expect(chat).toBeFocused();
-  await token.fill('');
-  await save.click();
-  await expect(panel).toHaveCount(0);
-  await expect.poll(() => page.evaluate(async () => (await window.shelfApi.settings.load()).pmProvider)).toEqual({
-    provider: 'ollama', apiKey: '', model: 'qwen3:8b',
-  });
 });

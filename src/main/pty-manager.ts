@@ -18,26 +18,11 @@ import { createTerminalInitTokens } from '@shared/terminal-init-osc';
 import { getAppInstanceId } from './app-instance-id';
 import { randomBytes } from 'crypto';
 
-/**
- * Terminal-infra → feature decoupling (architecture-health P1-1).
- *
- * pty-manager owns PTY lifecycle and reports raw signals to an injected
- * observer; feature modules that care about terminal output (pm/ scrollback +
- * tab-watcher) provide the observer, wired by the composition root (index.ts).
- * pty-manager MUST NOT import pm/ — the dependency points feature→infra only,
- * never the reverse. Same injection pattern as pm's setWritePtyFn.
- */
 export interface PtyObserver {
-  /** Every visible PTY output chunk, before it's forwarded to the renderer. */
-  onData?(tabId: string, data: string): void;
   /** A validated external URL frame with its immutable PTY source identity. */
   onExternalUrl?(projectId: string, tabId: string, url: string): void;
   /** A bounded protocol error that never includes the frame payload. */
   onProtocolAnomaly?(projectId: string, tabId: string, anomaly: string): void;
-  /** A single tab was killed (killPty). */
-  onRemove?(tabId: string): void;
-  /** All tabs were killed (killAllPtys). */
-  onClear?(): void;
 }
 
 let observer: PtyObserver = {};
@@ -121,7 +106,6 @@ export async function spawnPty(
       receivedVisibleData = true;
       trace(`first-visible-data bytes=${Buffer.byteLength(data, 'utf8')} windowAlive=${!win.isDestroyed()}`);
     }
-    observer.onData?.(tabId, data);
 
     if (!win.isDestroyed()) {
       win.webContents.send(IPC.PTY_DATA, { tabId, data });
@@ -357,7 +341,6 @@ export function killPty(tabId: string) {
   if (s) {
     s.kill();
     clearActivity(tabId);
-    observer.onRemove?.(tabId);
     shells.delete(tabId);
   } else if (pending) {
     removeProjectTab(tabId);
@@ -406,7 +389,6 @@ export function killAllPtys() {
     s.kill();
     shells.delete(tabId);
   }
-  observer.onClear?.();
 }
 
 function removeProjectTab(tabId: string): void {

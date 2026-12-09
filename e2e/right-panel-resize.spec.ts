@@ -20,7 +20,7 @@ async function dispatchDrag(
 }
 
 test('all right panels open at 400px and reset to 400px after resizing', async ({ shelfApp: { page } }) => {
-  for (const name of ['Notes', 'Skills', 'MCP', 'Backup', 'PM', 'Dev Tools', 'Autopilot']) {
+  for (const name of ['Notes', 'Skills', 'MCP', 'Backup', 'Dev Tools', 'Autopilot']) {
     const toggle = page.getByRole('button', { name, exact: true });
     const panel = page.getByRole('complementary', { name, exact: true });
     await test.step(name, async () => {

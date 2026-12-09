@@ -4,7 +4,7 @@ import { PassThrough } from 'node:stream';
 import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
 import type { OutgoingMessage } from '../types';
 import type { ModelInfo } from '@anthropic-ai/claude-agent-sdk';
-import { AGENT_INPUT_SOURCE, AGENT_REPLY_REQUIREMENT, createAgentInputMessage } from '@shared/agent-input';
+import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '@shared/agent-input';
 const modelInputs: any[] = [];
 const sdkMessages: any[] = [];
 let sdkModels: ModelInfo[] = [];
@@ -171,11 +171,11 @@ it('reads the applied model alias and effort in the real child cwd before enteri
   expect(modelInputs).toHaveLength(0);
 });
 
-it('applies common reply guidance only to the model input, not config slashes', async () => {
-  const built = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.TELEGRAM }, content: 'original', replyRequirement: AGENT_REPLY_REQUIREMENT.BRIEF_PLAIN_TEXT });
+it('routes ordinary input and config slashes to their respective SDK entry points', async () => {
+  const built = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content: 'original' });
   if (!built.ok) throw new Error(built.error);
   await backend.query({ prompt: built.message.content, inputMessage: built.message, cwd: '/tmp' }, () => {});
-  expect(modelInputs.at(-1).message.content).toContain('original\n\n[System note:');
+  expect(modelInputs.at(-1).message.content).toBe('original');
   expect(built.message.content).toBe('original');
   const count = modelInputs.length;
   await backend.query({ prompt: '  /model new  ', inputMessage: { ...built.message, content: '  /model new  ' }, cwd: '/tmp' }, () => {});

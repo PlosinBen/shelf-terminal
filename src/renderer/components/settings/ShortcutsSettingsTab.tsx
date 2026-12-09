@@ -24,7 +24,6 @@ const ACTION_LABELS: Record<KeybindingAction, string> = {
   openCommandPicker: 'Quick Commands',
   toggleDevTools: 'Dev Tools',
   toggleNotes: 'Notes',
-  togglePm: 'PM Agent',
   toggleSkills: 'Skills',
   toggleMcp: 'MCP',
   toggleBackup: 'Backup',

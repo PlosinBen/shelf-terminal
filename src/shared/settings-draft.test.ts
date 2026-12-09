@@ -32,11 +32,4 @@ describe('mergeSettingsDraft', () => {
     expect(mergeSettingsDraft(baseline, draft, defaults).workerDefaults).toEqual({ claude: { model: 'chosen' } });
   });
 
-  it('keeps optional provider configurations complete when a draft edits a deleted configuration', () => {
-    const baseline = { ...defaults, pmProvider: { provider: 'openai' as const, apiKey: 'opening', model: 'opening' } };
-    const draft = { ...baseline, pmProvider: { ...baseline.pmProvider, apiKey: '' } };
-    expect(mergeSettingsDraft(baseline, draft, defaults).pmProvider).toEqual({
-      provider: 'openai', apiKey: '', model: 'opening',
-    });
-  });
 });

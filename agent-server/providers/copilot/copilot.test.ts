@@ -2,7 +2,7 @@ import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
 import { describe, it, expect, vi } from 'vitest';
 import type { ChildProcess } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { AGENT_INPUT_SOURCE, AGENT_REPLY_REQUIREMENT, createAgentInputMessage } from '@shared/agent-input';
+import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '@shared/agent-input';
 import * as serverLogger from '../../server-logger';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -107,15 +107,15 @@ it('marks a no-plan prompt interval and traces tool metadata without tool payloa
   } finally { backend.dispose(); log.mockRestore(); }
 });
 
-it('applies common reply requirements to ACP prompts and leaves native slashes intact', async () => {
+it('forwards ordinary prompts and native slashes to ACP', async () => {
   const prompts: any[] = [];
   const mock = createMockAcpAgent({ onPrompt: params => prompts.push(params) });
   const backend = createCopilotBackend({ openAgent: () => ({ target: mock }), getShelfMcp: async () => null });
-  const built = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.TELEGRAM }, content: 'original', replyRequirement: AGENT_REPLY_REQUIREMENT.BRIEF_PLAIN_TEXT });
+  const built = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content: 'original' });
   if (!built.ok) throw new Error(built.error);
   try {
     await backend.query({ prompt: 'original', inputMessage: built.message, cwd: '/repo' }, () => {});
-    expect(prompts[0].prompt).toContainEqual({ type: 'text', text: expect.stringContaining('original\n\n[System note:') });
+    expect(prompts[0].prompt).toContainEqual({ type: 'text', text: 'original' });
     await backend.query({ prompt: '/mcp', inputMessage: { ...built.message, content: '/mcp' }, cwd: '/repo' }, () => {});
     expect(prompts[1].prompt).toContainEqual({ type: 'text', text: '/mcp' });
     expect(built.message.content).toBe('original');

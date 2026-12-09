@@ -87,16 +87,6 @@ export function SearchIcon({ size }: IconProps) {
   );
 }
 
-// Paper plane — PM agent (Telegram-driven remote control / watcher).
-export function PaperPlaneIcon({ size }: IconProps) {
-  return (
-    <Svg size={size}>
-      <path d="M22 2 11 13" />
-      <path d="M22 2 15 22 11 13 2 9z" />
-    </Svg>
-  );
-}
-
 // Pencil — Notes (user-authored scratch; paired with the Skills "book" the
 // agent reads, the pencil reads as "what I write").
 export function NoteIcon({ size }: IconProps) {

@@ -129,7 +129,7 @@ test('General saves the default local path in the existing settings file', async
   await panel.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(panel).not.toBeVisible();
   const settingsFile = path.join(userDataDir, 'settings.json');
-  await expect.poll(() => fs.existsSync(settingsFile) && JSON.parse(fs.readFileSync(settingsFile, 'utf8')).defaultLocalPath).toBe(userDataDir);
+  await expect.poll(() => fs.existsSync(settingsFile) && JSON.parse(fs.readFileSync(settingsFile, 'utf8')).settings.defaultLocalPath).toBe(userDataDir);
   await page.keyboard.press(`${modifier}+,`);
   await expect(localPath).toHaveValue(userDataDir);
 });
@@ -956,7 +956,7 @@ test('close project via context menu removes it', async ({ shelfApp: { page } })
 // ── BottomBar grouping ──
 
 // The right cluster is split into three divider-separated groups —
-// version | left sidebar (Projects) | right sidebar (PM/Autopilot/Notes/Skills/MCP/Backup/DevTools).
+// version | left sidebar (Projects) | right sidebar (Autopilot/Notes/Skills/MCP/Backup/DevTools).
 // No project needed: the bottom bar is always mounted.
 test('bottom bar groups the right cluster with dividers', async ({ shelfApp: { page } }) => {
   const groups = page.locator('.bottom-bar-right > .bottom-bar-group');
@@ -970,7 +970,7 @@ test('bottom bar groups the right cluster with dividers', async ({ shelfApp: { p
   await expect(leftGroup.locator('.sr-only', { hasText: 'Projects' })).toHaveCount(1);
 
   const rightButtons = groups.nth(2).getByRole('button');
-  const expected = ['PM', 'Autopilot', 'Notes', 'Skills', 'MCP', 'Backup', 'Dev Tools'];
+  const expected = ['Autopilot', 'Notes', 'Skills', 'MCP', 'Backup', 'Dev Tools'];
   await expect(rightButtons).toHaveCount(expected.length);
   for (const [index, name] of expected.entries()) {
     await expect(rightButtons.nth(index)).toHaveAccessibleName(name);

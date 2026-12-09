@@ -67,8 +67,10 @@ Projects and Record share `src/main/storage/versioned-file.ts` for JSON envelope
 ## `<userData>/settings.json`
 
 - **Path**: `<userData>/settings.json`
-- **Format**: JSON object, pretty-printed (2-space). Shape is `AppSettings` (`src/shared/types.ts`) — `fontSize`, `fontFamily`, `themeName`, `scrollback`, `keybindings: KeybindingConfig`, `logLevel`, `pmProvider`, `telegram`, `pmActive`, etc.
-- **Source of truth**: `src/main/settings-store.ts`. On load it is **shallow-merged over `DEFAULT_SETTINGS`** (`src/shared/defaults.ts`), with `keybindings` additionally deep-merged, so a stored file may omit keys added in newer versions. Missing file → defaults (see `context/settings-config` settings-config#2).
+- **Format**: Two-space JSON with envelope `{ "schemaVersion": 1, "settings": { ... } }`. The payload follows `AppSettings` in `src/shared/types.ts`.
+- **Migration**: Startup reads unversioned settings, retains supported fields and Agent custom models, and fills defaults. The next save atomically replaces the file with v1. Unsupported versions leave the original file in place and stop startup. Malformed JSON follows the corrupt-file backup flow.
+- **Owner**: `src/main/settings-store.ts`.
+- **Retired data**: The upgrade leaves former PM note and history files in place. Shelf stops loading and migrating them. Agent history stays at IndexedDB v5 and still reads historical Telegram source and attachment metadata.
 
 ## `<userData>/logs/{mem,mem-summary}/YYYYMMDD.log` — retained memory diagnostics
 
@@ -86,12 +88,10 @@ Projects and Record share `src/main/storage/versioned-file.ts` for JSON envelope
 
   ```
   projects/<projectId>/
-  ├── pm-note.md            ← PM agent per-project note (plain markdown)
   ├── notes/<noteId>.md     ← existing Markdown user notes (compatibility format)
   └── images/<uuid>.<ext>   ← note image attachments (png/jpg/jpeg/gif/webp/bmp)
   ```
 
-  - `pm-note.md`: opaque plain-markdown string. Source: `src/main/pm/note-store.ts` (`readNote` / `writeNote`).
   - `notes/<noteId>.md`: legacy user notes retain their Markdown files and IDs. The record repository decodes them as Project-scoped user records and preserves the existing file format on edit.
   - `images/<uuid>.<ext>`: note attachment bytes. Cleanup uses the attachment lists of all records visible in Notes, including legacy notes.
 
@@ -128,8 +128,6 @@ New Notes and Agent Board entries share an App-wide short-ID namespace and a ver
 
 ## Other `<userData>` app-global files
 
-- `pm-history.json` — JSON `{ chat: ChatMessage[], display: PmMessage[] }`. Source: `src/main/pm/history-store.ts`.
-- `pm-global-note.md` — plain markdown (global PM note). Source: `src/main/pm/note-store.ts` (`readGlobalNote` / `writeGlobalNote`).
 - `runtime-cache/<targetId>/…` — host-side cache of extracted Node + CLI binaries per arch×libc target. Source: `src/main/agent/deploy-layout.ts` (`cacheDir` / `cachedNodeBin` / `cachedClaudeBin` / `cachedCopilotBin`).
 - `mcp-servers.json` — app-level MCP servers. **Keyed object** `Record<name, McpServerBlock>` (NOT an array, NOT wrapped in `mcpServers`): `{ "<name>": {type:'stdio',command,args?,env?} | {type:'http',url,headers?} }`. Name is the key. Stored opaque — `env`/`headers` may hold literal tokens or `${VAR}` refs (resolved later on the worker). Types + validators: `src/shared/mcp.ts`. CRUD: `src/main/mcp-store.ts`. See `context/mcp` (mcp#3).
   Shelf authoring reserves the exact lowercase name `shelf`: add, rename into that name, and Backup Import reject it. Import listings retain the item with `valid:false` and an explanation. Schema reads still accept legacy entries for display, same-name editing, rename-away, removal, and preservation when importing other items; provider loading is unchanged. Prefixes such as `shelf-tools` remain allowed. See `context/mcp` (mcp#11).

@@ -5,14 +5,13 @@ related:
   - contracts/ui-styles
   - context/config-backup
   - context/mcp
-  - context/pm-agent
 ---
 
 # Renderer Right Panel Shell
 
 ## renderer-shell#1 — 右側 panels 共用單一 shell 與 width policy  ·  [Decision]
 
-**Decision:** Autopilot、PM、Notes、Skills、MCP、Backup 與 Dev Tools 都以 `RightPanel` 作為外框。Shell 固定使用 `<aside>` root，負責 resize handle、header wrapper、共用 × 與 accessible name、component-local width state 與 drag cleanup。Feature panel 提供穩定 root class、accessible label、header 內容、body 及 `onRequestClose`，並擁有自己的離開流程。
+**Decision:** Autopilot、Notes、Skills、MCP、Backup 與 Dev Tools 都以 `RightPanel` 作為外框。Shell 固定使用 `<aside>` root，負責 resize handle、header wrapper、共用 × 與 accessible name、component-local width state 與 drag cleanup。Feature panel 提供穩定 root class、accessible label、header 內容、body 及 `onRequestClose`，並擁有自己的離開流程。
 
 各面板的偏好寬度由 `RightPanel` 管理，預設為 400px，拖曳可設定 280–700px。切換或關閉後再開會重新使用預設值。CSS flex 以左側欄佔位後的主區寬度分配空間，為 Terminal 區保留 120px 或主區的一半（取較小者）。空間不足時，開啟的右側面板按偏好寬度縮小，顯示寬度可以低於 280px。視窗縮放只影響顯示寬度。拖曳以當時的顯示寬度為起點，從已受限的起點向外拖曳會保留原偏好。
 
@@ -48,6 +47,6 @@ Sidebar 拖曳時即時調整寬度，主鍵放開時才保存 160–480px 範�
 
 Renderer 由 `buildThemeVars()` 套用平鋪的 CSS 變數。破壞性操作使用 danger 底色、hover 底色及共用前景；diff 新增與刪除各有前景和背景，行號使用同組前景。委派標題與焦點環使用各自的主題色。字級、間距、圓角、陰影、層級與動畫時間的靜態定義集中於 `src/renderer/styles/tokens.css`，由 renderer 入口先載入 token，再依原始 cascade 順序載入各領域樣式。跨模組的共同規則依入口順序覆寫。見 [UI 樣式與 Token 契約](../contracts/ui-styles.md) 與 [Renderer 樣式位置](../map.md#renderer-srcrenderer)。
 
-短按與 hover 的色彩過渡用 `--motion-fast`。浮層和選擇面板掛載時以 `--motion-normal` 淡入。關閉沿用既有的卸載、焦點與鍵盤處理時機。Reduced motion 在 token 樣式中停用動畫與過渡。PM 的底列狀態即時換色，避免 Away 切換期間出現對比不足的中間色。視窗級浮層依序排列為 context menu、modal、權限提示、連結預覽與退出確認。
+短按與 hover 的色彩過渡用 `--motion-fast`。浮層和選擇面板掛載時以 `--motion-normal` 淡入。關閉沿用既有的卸載、焦點與鍵盤處理時機。Reduced motion 在 token 樣式中停用動畫與過渡。視窗級浮層依序排列為 context menu、modal、權限提示、連結預覽與退出確認。
 
 命令選擇器在寬工作區也受自身寬度上限約束。長標籤在列內換行，命令文字依可用空間截斷，保留目標欄。

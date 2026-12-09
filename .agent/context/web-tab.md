@@ -5,7 +5,6 @@ related:
   - contracts/app-tool-bridge
   - contracts/ipc-channels
   - context/agent-providers
-  - context/pm-agent
 ---
 
 # Web Tab
@@ -77,19 +76,11 @@ related:
 
 **Related**：`src/main/{web-session-harden,index}.ts`（`webviewTag:true` + wiring）、`WebTabView.tsx`。
 
-## web-tab#5 — web-permission 的 away 路由 + timeout backstop · [Decision]
+## web-tab#5 — web-permission 的本機授權與逾時 · [Decision]
 
-**Problem**：`web.fetch` 的 permission popup 是阻塞的（bridge tool await）。使用者不在時若無人答 → agent turn 永久 hang。原則:所有 popup 在 away 都該轉 Telegram。
+`web.fetch` 向本機 Shelf 視窗顯示授權提示並等待使用者決定。主程序在決定或逾時後透過 `WEB_PERMISSION_CLOSE` 關閉提示。無視窗時立即拒絕，五分鐘未回答時記錄逾時並拒絕。
 
-**Decision**（`src/main/web-permission.ts`）：delivery 是 **pending request 的屬性,不是出生時 one-shot**。
-- 永遠開桌面 popup;**Away 時同時送 Telegram inline button**;**Away 中途開啟也補送**（訂閱 `onAwayModeChange`,`src/main/pm/away-mode.ts`）。
-- **single resolver, first-answer-wins**：任一 channel 先答即贏,另一邊撤回（桌面發 `WEB_PERMISSION_CLOSE` 關 popup、Telegram editMessageReplyMarkup 清空）。
-- **timeout backstop**：5 分鐘無人答 → fail-closed deny（loud log），不永久 wedge。
-- Telegram 端用**通用 `sendInteractivePrompt(text, options, onAnswer)` + `cancelInteractivePrompt`**（`src/main/pm/telegram.ts`,callback_data `ip:<promptId>:<value>`）——非 web 專屬,為未來 agent permission/picker 共用同一 transport 鋪路。
-
-**Open**：完整共用 prompt 路由層（把既有 agent permission/picker 也接上 `sendInteractivePrompt`）尚未做——目前只 web-permission 用,agent permission 仍是 telegram notify-only fallback（見 `pm-agent`）。transport 已備妥,只差接過去。
-
-**Related**：`src/main/{web-permission,pm/telegram,pm/away-mode}.ts`、`WebPermissionPrompt.tsx`。
+**Related**：`src/main/web-permission.ts`、`WebPermissionPrompt.tsx`。
 
 ## web-tab#6 — cookie jar：必 `useSessionCookies`，但不主動延長 session 壽命 · [Decision + Gotcha]
 
@@ -122,13 +113,12 @@ related:
 **Decision**：新增 shelf 內建 MCP 工具 **`browser_open`**（`mcp__shelf__browser_open`，`browser_fetch` 的姊妹，同一 in-process `shelf` server；bridge op `web.open`）。agent 撞登入牆時 call `browser_open(url)` → 彈確認 → 核可後開一個**可見 web 分頁**導到 `url` 讓使用者當場登入 → 使用者登入完，agent retry `browser_fetch`。cookie 共用（`persist:web`）本來就是自動的，這工具**只補「agent 主動開分頁」這一步**。
 - **權限 = 每次確認、阻塞、絕不記住**（使用者硬需求「每次都問、不可能背景開 N 個窗」）：**不**重用既有兩個 prompt——tool-perm 有「Allow for session」、web-perm 有「Always allow this origin」+ 寫 `web-grants.json`，兩者都讓「核可一次」之後能**背景**開。所以 `browser_open` 有**自己的 popup（`BrowserOpenPrompt.tsx`），只有 Open / Deny**，無記住選項、無持久化 grant。阻塞 + 每次要人點 → agent 到不了第 2 個 `browser_open` 直到第 1 個 resolve → 「一次爆開 N 窗」結構上不可能，不需額外 rate-limit。
 - **沿用 `browser_fetch` 的自帶 gate 模式**（web-tab#2）：claude `canUseTool` 對 `isBrowserOpenTool` 直接 allow 跳過 tool 提示；copilot（ACP）的 `browser_open` 由 L1 HTTP MCP 暴露、走通用 ACP permission bridge（無 per-tool skip flag，原 native SDK `skipPermission:true` 已刪），ACP 路徑是否雙重提示待 field-test。真 gate 在 main `handleAppTool('web.open')` → `requestBrowserOpen`（`src/main/browser-open.ts`，自有 `web:browser-open-request/-resolve/-close` IPC，跟 agent timeline 脫鉤）。bypass 模式照樣 gate（tool 仍執行到 handleAppTool）。
-- **無 Telegram / away 路由**（跟 web-permission 的 web-tab#5 不同）：登入必須人在鍵盤前，away 使用者無法登入。桌面 popup only + 5 分鐘 timeout → fail-closed deny（backstop）。
 - **optional `reason` 顯示在 popup**：popup **蓋住 agent view**，agent 在 chat 裡解釋「為什麼要開這頁」使用者當下看不到 → 在資訊缺失下做決定。所以 `browser_open(url, reason?)` 把 agent 的說明帶進 popup 顯示（引號標示是 agent 的話）。`reason` 是**非權威**字串（跟 raw URL 一樣，main 端 trim + 截 300 字），只當 context，**不取代**防偽解析的 origin 顯示。
 - **deny 要 fail-loud**：tool 回錯（`browser_open denied by user for <origin>`），agent 才知道別 retry。
 - **開在 agent 的 project**（`ctx.projectId`，跟 web.fetch grant key 同源）：核可後 main 送 `web:open-tab` → `App.tsx` 用 `projectId` 解出 projectIndex → `addTab('web', url)`（`addTab` 自動 activate，登入頁直接在眼前）。
 - **不做**：登入完成偵測（agent 只叫使用者登入、等下一則訊息再 retry）、複用既有 web 分頁（每次核可開新分頁，反正有人為 gate 擋著）、通用瀏覽器控制。都是 YAGNI，等真痛點再說。
 
-**Do not change casually because**：別給 `browser_open` 加「記住/always」選項或複用 web-perm/tool-perm 的 prompt——那正是使用者要避免的「核可一次就能背景開」。別加 Telegram 路由（登入本質要人在場）。
+**Do not change casually because**：別給 `browser_open` 加「記住/always」選項或複用 web-perm/tool-perm 的 prompt——那正是使用者要避免的「核可一次就能背景開」。登入者須在本機視窗完成互動。
 
 **Related**：`web-tab#2`、`src/main/browser-open.ts`、`src/main/agent/app-tool.ts`（`web.open`）、`src/renderer/components/BrowserOpenPrompt.tsx`、`src/renderer/App.tsx`（`onOpenTab`）、`agent-server/{app-tool-tools.ts,providers/{claude,copilot,fake}/index.ts}`、`contracts/app-tool-bridge`（`web.open`）。
 

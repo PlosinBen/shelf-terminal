@@ -5,7 +5,6 @@ import { log } from '@shared/logger';
 
 // Per-project storage layout:
 //   <userData>/projects/<projectId>/
-//     pm-note.md        — PM agent project note
 //     notes.md          — user-facing markdown scratch pad
 //     images/<uuid>.png — pasted images for notes
 //

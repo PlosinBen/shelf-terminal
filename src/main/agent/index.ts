@@ -282,35 +282,6 @@ export function setAgentIdleTeardownMinutes(minutes: number): void {
   idleTracker.setTimeoutMinutes(minutes);
 }
 
-// ── Internal output observers (for Telegram bridge etc.) ──
-// Lets in-process modules (PM telegram bridge) tee EVERY tab's outgoing agent
-// events without going through renderer IPC. Observers are global — there is
-// no per-tab subscription; the bridge listens to everything and filters by
-// `(mode active && tabId matches)` inside its own handler.
-//
-// Rationale: dispatchEvent is a pure transport layer. It MUST NOT know which
-// consumers care about which tabs, or which buffering / display strategy each
-// consumer uses (renderer streams chunk-by-chunk, telegram batches + flushes
-// on idle). Pushing tabId filtering and lifecycle into the consumer keeps
-// dispatch O(1) and lets the bridge be a permanent listener registered once
-// at app boot — no register/unregister coupled to mode switches.
-//
-// See pm-agent#12 (Architecture: Global Observer).
-type GlobalObserver = (tabId: string, event: AgentEvent) => void;
-const globalObservers = new Set<GlobalObserver>();
-
-function notifyObservers(tabId: string, event: AgentEvent): void {
-  if (globalObservers.size === 0) return;
-  // Snapshot in case an observer unsubscribes during iteration.
-  for (const obs of Array.from(globalObservers)) {
-    try {
-      obs(tabId, event);
-    } catch (e: any) {
-      log.error('agent', `observer error tab=${formatTabLogId(tabId)}: ${e?.message ?? e}`);
-    }
-  }
-}
-
 let getWindow: (() => BrowserWindow | null) | null = null;
 
 export function initAgentManager(
@@ -571,7 +542,7 @@ export function initAgentManager(
     if (!isShelfSender(event) && !projectRuntimeSender(event)) {
       return submissionFailed(E.FORBIDDEN, 'Agent input requires a trusted renderer');
     }
-    // Renderer can submit user input, never claim Telegram/Agent provenance.
+    // Renderer can submit user input, never claim delegated Agent provenance.
     const checked = validateAgentInputRequest(payload, AGENT_INPUT_SOURCE.AGENT_VIEW);
     if (!checked.ok) {
       log.error('agent', `input rejected tabId=${payload?.tabId} msgId=${payload?.inputMessage?.msgId}: ${checked.error}`);
@@ -992,11 +963,9 @@ async function executeMessage(tabId: string, session: SessionInstance, input: Ag
   publishWorkerExecution(session);
   session.state = 'streaming';
   send(IPC.AGENT_STATUS, tabId, { state: 'streaming' });
-  notifyObservers(tabId, { type: 'status', payload: { state: 'streaming' } });
 
   const canUseTool = async (toolUseId: string, toolName: string, input: Record<string, unknown>, constraints?: PermissionPromptConstraints) => {
     send(IPC.AGENT_PERMISSION_REQUEST, tabId, { toolUseId, toolName, input, constraints });
-    notifyObservers(tabId, { type: 'permission_request', toolUseId, toolName, input, constraints });
     return new Promise<PermissionResult>((resolve) => {
       session.pendingPermissions.set(toolUseId, resolve);
     });
@@ -1020,9 +989,8 @@ async function executeMessage(tabId: string, session: SessionInstance, input: Ag
       // forward its cost/usage metrics (idempotent, must not be lost — a real
       // execution's terminal idle carries them) but strip `state`, and emit the
       // session-level idle exclusively from `finally` (post-decrement → race-free
-      // vs. multiple idles arriving together). Observers still see the raw event.
+      // vs. multiple idles arriving together).
       if (event.type === 'status') {
-        notifyObservers(tabId, event);
         const turnState = (event.payload as { state?: string }).state;
         if (turnState === 'idle' || turnState === 'done') {
           // Terminal per-execution idle: relay its metrics but STRIP `state`, so a
@@ -1044,7 +1012,6 @@ async function executeMessage(tabId: string, session: SessionInstance, input: Ag
   } catch (err: any) {
     log.error('agent', `${tag} query error: ${err.message}`);
     send(IPC.AGENT_MESSAGE, tabId, { type: 'error', content: err.message });
-    notifyObservers(tabId, { type: 'error', error: err.message });
   } finally {
     // Only the LAST in-flight execution flips the session back to idle — earlier
     // executions finishing while later queued executions still drain must keep it
@@ -1061,9 +1028,6 @@ async function executeMessage(tabId: string, session: SessionInstance, input: Ag
     if (sessionIdle && !session.stopping) {
       session.state = 'idle';
       dispatchWorktreeHandoff(tabId);
-      // Renderer-only: observers already saw the raw per-execution idle in the loop
-      // above (unchanged telegram-bridge behavior); this is the session-level
-      // idle the renderer's tab-wide streaming flag consumes.
       send(IPC.AGENT_STATUS, tabId, { state: 'idle' });
       // Tab is idle → arm idle-teardown (no-op if disabled / already busy again).
       idleTracker.arm(tabId);
@@ -1141,10 +1105,6 @@ function applyPostAuthResult(
 }
 
 function dispatchEvent(tabId: string, event: AgentEvent) {
-  // Tee everything backend.query yields to internal observers (e.g. Telegram
-  // bridge mirror agent output). Observer fires before IPC dispatch so a
-  // crash in observer won't block renderer updates.
-  notifyObservers(tabId, event);
   switch (event.type) {
     case 'message':
       send(IPC.AGENT_MESSAGE, tabId, event.payload);
@@ -1323,37 +1283,6 @@ function resolvePermission(tabId: string, toolUseId: string, allow: boolean, sco
   return true;
 }
 
-export function getAgentState(tabId: string): AgentSessionState | null {
-  return sessions.get(tabId)?.state ?? null;
-}
-
-export function isAgentTab(tabId: string): boolean {
-  return sessions.has(tabId);
-}
-
-/**
- * In-process equivalent of the AGENT_SEND IPC handler. Routes a message to an
- * existing agent session without going through renderer. Used by the Telegram
- * bridge in agent mode (see pm-agent#12).
- *
- * Returns queue confirmation or a typed submission error, never model completion.
- *
- * Mirrors a user-message bubble into the renderer's history before kicking
- * off the execution. The IPC path doesn't need this because InputZone records
- * its user bubble via the existing optimistic queue projection — internal callers (the
- * Telegram bridge) bypass that, so without this mirror the renderer would
- * only see the agent reply with no record of what was asked. The bridge IS
- * just a forwarder, so the agent view should look identical to a direct send.
- */
-export async function sendFromInternal(
-  tabId: string,
-  message: AgentInputMessage,
-): Promise<SubmissionResult> {
-  try { delegations.assertUserInput(tabId); delegations.pauseReports(tabId); }
-  catch (error) { log.warn('agent', `internal input rejected tabId=${tabId}: ${String(error)}`); return submissionFailed(E.FORBIDDEN, String(error)); }
-  return messageSender.submit(tabId, message, { projection: P.MIRRORED, onDispatch: () => mirrorInput(tabId, message) });
-}
-
 function mirrorInput(tabId: string, message: AgentInputMessage): void {
   send(IPC.AGENT_MESSAGE, tabId, {
     type: 'user',
@@ -1402,45 +1331,6 @@ async function submitShellCommand(tabId: string, message: AgentInputMessage, com
     });
   }
   return { ok: true };
-}
-
-/** In-process equivalent of the AGENT_STOP IPC handler. */
-export async function stopFromInternal(tabId: string): Promise<boolean> {
-  return stopSession(tabId);
-}
-
-/**
- * Subscribe to ALL tabs' agent output events. Mirrors every AgentEvent
- * flowing through dispatchEvent + the direct sends in executeMessage (status
- * streaming, permission_request, error). Observer receives `(tabId, event)`
- * and is responsible for filtering to the tabs it cares about.
- *
- * Returns an unsubscribe function — typically unused in practice since the
- * single consumer (telegram bridge) registers once at boot and lives the
- * whole process. Observer exceptions are logged and swallowed so a bridge
- * crash can't break the agent event stream feeding the renderer.
- */
-export function registerOutputObserver(observer: GlobalObserver): () => void {
-  globalObservers.add(observer);
-  return () => {
-    globalObservers.delete(observer);
-  };
-}
-
-/**
- * Snapshot which tabs currently have agent sessions. Used by telegram bridge
- * /projects listing to know which projects have an agent open.
- */
-export function listAgentTabs(): string[] {
-  return Array.from(sessions.keys());
-}
-
-/**
- * Get provider type for an agent tab. Used by telegram bridge to display
- * "shelf_terminal/claude" style mode confirmation.
- */
-export function getAgentProvider(tabId: string): AgentProvider | null {
-  return sessions.get(tabId)?.provider ?? null;
 }
 
 export function disposeAllAgents(): void {

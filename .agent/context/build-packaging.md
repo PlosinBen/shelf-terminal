@@ -2,7 +2,6 @@
 type: context
 title: Build & Packaging
 related:
-  - context/pm-agent
   - context/deployment
 ---
 
@@ -49,7 +48,7 @@ related:
 
 ## build-packaging#5 — E2E 測試需要先 build（npm run build）  ·  [Gotcha]
 
-**Symptom**：E2E 測試找不到 PM 相關的 DOM 元素。
+**Symptom**：E2E 測試找不到 剛修改的 DOM 元素。
 
 **Root cause**：E2E 透過 Playwright 啟動 Electron，載入的是 `dist/` 的 static build，不是 vite dev server。如果 `dist/` 裡是舊 build，看不到新加的 UI。
 

@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 import { DEFAULT_SETTINGS, validCommandPreviewLines } from '@shared/defaults';
-import { PM_PROVIDERS, type AppSettings } from '@shared/types';
+import { type AppSettings } from '@shared/types';
 
 export const SETTINGS_TABS = {
   general: 'General',
@@ -8,7 +8,6 @@ export const SETTINGS_TABS = {
   terminal: 'Terminal',
   agent: 'Agent',
   models: 'Model Catalog',
-  pm: 'PM Agent',
   web: 'Web',
   shortcuts: 'Shortcuts',
 };
@@ -54,15 +53,6 @@ export const FONT_FIELDS = {
 };
 
 export const WORKTREE_MESSAGE_ID = 'worktree-default-message';
-export const PM_FIELDS = {
-  provider: 'pm-provider',
-  baseURL: 'pm-base-url',
-  apiKey: 'pm-api-key',
-  model: 'pm-model',
-  botToken: 'pm-bot-token',
-  chatId: 'pm-chat-id',
-};
-
 export const SettingsIssueContext = createContext<FieldIssue | undefined>(undefined);
 export const SETTINGS_FIELD_ERROR_ID = 'settings-field-error';
 
@@ -71,11 +61,6 @@ export function useSettingsFieldErrors() {
   return (id: string) => issue?.id === id
     ? { 'aria-invalid': true as const, 'aria-describedby': SETTINGS_FIELD_ERROR_ID }
     : {};
-}
-
-export function validPmBaseURL(value: string): boolean {
-  const url = URL.parse(value);
-  return url?.protocol === 'https:' || url?.protocol === 'http:';
 }
 
 export function firstSettingsIssue(draft: AppSettings, baseline: AppSettings): FieldIssue | undefined {
@@ -107,31 +92,6 @@ export function firstSettingsIssue(draft: AppSettings, baseline: AppSettings): F
     return { tab: 'worktree', id: WORKTREE_MESSAGE_ID, label: 'Default message', message: 'Enter a message or reset to the built-in message.' };
   }
   if (numericIssues.length) return numericIssues[0];
-
-  const pm = draft.pmProvider;
-  if (pm && pm !== baseline.pmProvider) {
-    const provider = PM_PROVIDERS.find(item => item.id === pm.provider);
-    if (!provider) return { tab: 'pm', id: PM_FIELDS.provider, label: 'Provider', message: 'Select a provider.' };
-    if (pm.baseURL && !validPmBaseURL(pm.baseURL)) {
-      return { tab: 'pm', id: PM_FIELDS.baseURL, label: 'Base URL', message: 'Enter an HTTP or HTTPS URL, or clear the override.' };
-    }
-    if (!provider.dynamicModelList && !pm.baseURL && !pm.apiKey.trim()) {
-      return { tab: 'pm', id: PM_FIELDS.apiKey, label: 'API Key', message: 'Enter an API key for this provider.' };
-    }
-    if (!pm.model.trim()) return { tab: 'pm', id: PM_FIELDS.model, label: 'Model', message: 'Select a model.' };
-  }
-
-  const telegram = draft.telegram;
-  if (telegram && telegram !== baseline.telegram) {
-    if (telegram.botToken && !telegram.botToken.trim()) {
-      return { tab: 'pm', id: PM_FIELDS.botToken, label: 'Bot Token', message: 'Enter a Bot Token or clear the field.' };
-    }
-    if (telegram.chatId && !telegram.chatId.trim()) {
-      return { tab: 'pm', id: PM_FIELDS.chatId, label: 'Chat ID', message: 'Enter a Chat ID or clear the field.' };
-    }
-    if (telegram.botToken && !telegram.chatId) return { tab: 'pm', id: PM_FIELDS.chatId, label: 'Chat ID', message: 'Enter a Chat ID or clear both Telegram fields.' };
-    if (telegram.chatId && !telegram.botToken) return { tab: 'pm', id: PM_FIELDS.botToken, label: 'Bot Token', message: 'Enter a Bot Token or clear both Telegram fields.' };
-  }
 }
 
 export function settingsNumberValue(key: NumberFieldKey, draft: AppSettings) {

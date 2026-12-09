@@ -60,7 +60,7 @@ Antigravity's Worktree preference query accepts the selected parent View's `sour
 
 Antigravity keeps saved model/effort/nativeMode as desired state until a session exists. Before prompt dispatch it validates advertised choices and confirms setters against config snapshots or a matching native-mode notification. Unsupported saved choices block dispatch and carry the existing saved-pref recovery metadata on the next capability probe; a failure's option list uses empty confirmedPrefs so it cannot overwrite saved intent. Stop requires the pending ACP prompt to return cancelled; other reasons and timeouts reject the stop RPC. The retired connection cannot deliver later output, and its saved session ID is restored without creating a replacement conversation.
 
-Renderer `AGENT_SEND` accepts only the Agent View source. Main constructs the delegation source when delivering authorized assignments and reports. The Telegram bridge constructs Telegram input after its chat authorization and submits through Main's internal sender, which applies the existing View authorization. Antigravity sends these prompts after personal OAuth and applies the shared brief plain-text reply requirement. The adapter rejects source-bound App Skill invocations. See [provider boundary](../context/agent-providers.md#agent-providers61).
+Renderer `AGENT_SEND` accepts only the Agent View source. Main constructs the delegation source when delivering authorized assignments and reports. Antigravity sends these prompts after personal OAuth. The adapter rejects source-bound App Skill invocations. See [provider boundary](../context/agent-providers.md#agent-providers61).
 
 After auth, Antigravity passes an ACP `mcpServers` HTTP entry with name `shelf`, the View's loopback URL and an Authorization header to `session/new`, `session/resume`, and `session/load` if the agent advertises HTTP MCP and the bridge is available. The header is issued by the existing Shelf bridge bootstrap. Provider-native slash commands arrive through `available_commands_update` and use the manual prompt path, including skills discovered through the Antigravity profile manifest.
 
@@ -95,11 +95,7 @@ agent.send(tabId, {
   not add provider metadata, authorization or automatic reply routing.
 - `content` preserves original whitespace. Whitespace-only text without attachments is invalid;
   attachment-only messages are valid. Attachment metadata is retained, not format-restricted.
-- `replyRequirement` is `none` or `brief-plain-text`. Unknown values are rejected. Telegram
-  selects the latter explicitly; Sender never infers it from source. Shared execution guidance
-  is applied at each provider's model-input boundary, without mutating the message or appending
-  invented arguments to slash commands. Telegram plain-text output and chunking remain enforced
-  separately; model compliance is not guaranteed.
+- New messages use `replyRequirement: "none"`. Existing v5 rows can retain `brief-plain-text`, and historical Telegram source labels read the saved input metadata.
 - Target `tabId`, cwd, connection, session/execution identities and provider prefs are not message
   fields. Config edits use `{configEdit:{key,value}}` instead of `inputMessage`, never both.
 - Existing queue snapshots remain `{clientMsgId,state}`. Renderer submissions project the factory
@@ -128,7 +124,7 @@ session content remains independently deliverable, including after execution idl
 
 Error codes are `invalid_input`, `target_missing`, `forbidden`, `duplicate_submission`,
 `not_sent`, `unconfirmed` and `confirmation_timeout`. Callers handle errors and presentation;
-Sender does not emit a UI alert, Telegram notification or delegation state change.
+Sender does not emit a UI alert or delegation state change.
 `unconfirmed` means the execution ended after write without a queue receipt. The ten-second
 confirmation window starts at write and expires with `confirmation_timeout`. These errors may mean delivery occurred, so they
 must not authorize automatic resend or deletion of a possibly accepted optimistic input.

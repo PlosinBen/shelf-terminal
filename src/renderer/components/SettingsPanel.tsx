@@ -6,14 +6,11 @@ import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react
 import { flushSync } from 'react-dom';
 import { useStore, getUiSliceSnapshot, saveSettingsDraft, toggleSettings } from '../store';
 import { recordCombo } from '../hooks/useKeybindings';
-import type { AgentPrefs, AppSettings, KeybindingAction, ProviderModel } from '@shared/types';
-import { PM_PROVIDERS } from '@shared/types';
-import { type ListStatus, type ListError } from './settings/helpers';
+import type { AgentPrefs, AppSettings, KeybindingAction } from '@shared/types';
 import { GeneralSettingsTab } from './settings/GeneralSettingsTab';
 import { TerminalSettingsTab } from './settings/TerminalSettingsTab';
 import { AgentSettingsTab } from './settings/AgentSettingsTab';
 import { ModelsSettingsTab } from './settings/ModelsSettingsTab';
-import { PmAgentSettingsTab } from './settings/PmAgentSettingsTab';
 import { ShortcutsSettingsTab } from './settings/ShortcutsSettingsTab';
 import { WebSettingsTab } from './settings/WebSettingsTab';
 import { useDialogFocus } from '../utils/renderer-overlay';
@@ -22,7 +19,7 @@ import { ShelfModalSurface } from './ShelfModalSurface';
 
 import {
   firstSettingsIssue, SETTINGS_FIELD_ERROR_ID, SETTINGS_TABS, SettingsIssueContext,
-  validPmBaseURL, WORKTREE_MESSAGE_ID, type SettingsTab,
+  WORKTREE_MESSAGE_ID, type SettingsTab,
 } from './settings/validation';
 
 export function SettingsPanel() {
@@ -99,14 +96,6 @@ function SettingsEditor({ baseline, close }: { baseline: AppSettings; close: () 
   const [logsPath, setLogsPath] = useState<string>('');
   const [logsSize, setLogsSize] = useState<{ totalBytes: number; fileCount: number } | null>(null);
 
-  // Dynamic model discovery for providers with `dynamicModelList` (e.g. ollama).
-  // Hits GET <baseURL>/models via main-process `pm.listModels` IPC; result is
-  // merged with user-defined custom entries from `providerModels`. See
-  // pm-agent#10.
-  const [detectedModels, setDetectedModels] = useState<ProviderModel[]>([]);
-  const [listStatus, setListStatus] = useState<ListStatus>('idle');
-  const [listError, setListError] = useState<ListError>(null);
-
   const refreshLogsSize = useCallback(() => {
     setLogsSize(null);
     window.shelfApi.logs.size().then(setLogsSize).catch(() => setLogsSize({ totalBytes: 0, fileCount: 0 }));
@@ -147,40 +136,6 @@ function SettingsEditor({ baseline, close }: { baseline: AppSettings; close: () 
     window.addEventListener('keydown', handleRecord, true);
     return () => window.removeEventListener('keydown', handleRecord, true);
   }, [recordingAction, handleRecord]);
-
-  // Effective baseURL for current draft (user override > provider default).
-  const pmProvider = draft.pmProvider?.provider;
-  const pmMeta = pmProvider ? PM_PROVIDERS.find((p) => p.id === pmProvider) : undefined;
-  const pmBaseURL = draft.pmProvider?.baseURL || pmMeta?.baseURL || '';
-  const pmDynamic = !!pmMeta?.dynamicModelList;
-
-  const refreshModelList = useCallback(async (baseURL: string) => {
-    setListStatus('loading');
-    setListError(null);
-    const res = await window.shelfApi.pm.listModels(baseURL);
-    if (res.ok) {
-      setDetectedModels(res.models);
-      setListStatus(res.models.length === 0 ? 'empty' : 'success');
-    } else {
-      setDetectedModels([]);
-      setListStatus('error');
-      setListError(res.error);
-    }
-  }, []);
-
-  // Debounced auto-fetch on provider/baseURL change.
-  useEffect(() => {
-    if (!pmDynamic || !validPmBaseURL(pmBaseURL)) {
-      setDetectedModels([]);
-      setListStatus('idle');
-      setListError(null);
-      return;
-    }
-    const handle = setTimeout(() => {
-      refreshModelList(pmBaseURL);
-    }, 500);
-    return () => clearTimeout(handle);
-  }, [pmDynamic, pmBaseURL, refreshModelList]);
 
   const fieldIssue = showFieldIssue ? firstSettingsIssue(draft, baseline) : undefined;
 
@@ -380,17 +335,6 @@ function SettingsEditor({ baseline, close }: { baseline: AppSettings; close: () 
 
               {activeTab === 'models' && (
                 <ModelsSettingsTab draft={draft} updateDraft={updateDraft} />
-              )}
-
-              {activeTab === 'pm' && (
-                <PmAgentSettingsTab
-                  draft={draft}
-                  updateDraft={updateDraft}
-                  detectedModels={detectedModels}
-                  listStatus={listStatus}
-                  listError={listError}
-                  refreshModelList={refreshModelList}
-                />
               )}
 
               {activeTab === 'web' && <WebSettingsTab />}

@@ -185,8 +185,6 @@ dirty snapshots，失敗的 clear 在後續保存或退出前先重試，再確�
 - `state==='idle'`：轉發 metrics 但剝 `state`（不讓被取消的排隊 turn 之 idle 翻動 tab streaming flag）；session-level idle **只**在 `finally` 裡 `activeExecutions` 歸零時發（post-decrement → 對「多個 idle 同批抵達」race-safe，dispatch 當下用 `activeExecutions>1` 判斷不可靠：兩個 idle 可能在任一 finally decrement 前都先 dispatch）。
 - `state==='streaming'` 仍需轉發，turn 中的 context usage 可隨 status 更新。Copilot 由 ACP usage_update 提供 context 使用量；帳號額度另走共享 quota 更新。
 
-observers（telegram bridge）仍收原始 per-execution idle（維持逐 execution flush 語意）。
-
 **Do not change casually because**：別把 per-execution `status` event 直接轉回 renderer（會重蹈 idle 翻 tab 的 bug）；但也**別反向把 streaming status 一起濾掉**（會吞掉 mid-execution quota）。要剝的**只有 terminal idle 的 `state` 欄位**，metrics 與 streaming status 一律留。renderer 是 session 層級狀態的純消費者；execution reader 是 main↔agent-server 內部帳。provider-initiated execution（auto-resume）路徑是另一條且不進 `activeExecutions`，別把兩條路徑的 status 處理混為一談。
 
 **Related**：`agent-core#7`（server-owned queue + `activeExecutions`）、`agent-core#8`（每個 send 必須以 idle 收尾）、`architecture/agent-execution`（executionId stays internal 邊界）、`src/main/agent/index.ts`（`executeMessage`/`dispatchEvent`）、`agent-server/providers/copilot/index.ts`（mid-execution usage on streaming status）、`src/renderer/agentTabSubscriptions.ts`、`e2e/agent-flows.spec.ts`（cancelling a queued send leaves the running execution streaming／mid-execution streaming usage 到 status bar）。
