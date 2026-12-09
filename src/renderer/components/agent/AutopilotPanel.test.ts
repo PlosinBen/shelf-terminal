@@ -35,9 +35,9 @@ function worker(id: string, available: boolean): DelegationSnapshot {
   };
 }
 
-function registerWorkers(...entries: DelegationSnapshot[]) {
+function registerWorkers(active: boolean, ...entries: DelegationSnapshot[]) {
   setAutopilotSnapshot({ parents: [], tasks: [{
-    id: 'task', goal: 'Test worker controls', parent: main, active: true,
+    id: 'task', goal: 'Test worker controls', parent: main, active,
     workers: entries.map(({ id, spike }) => ({
       projectId: spike.projectId, agentViewId: spike.agentViewId, label: spike.projectName, delegationId: id,
     })),
@@ -61,7 +61,7 @@ function workerRow(markup: string, id: string) {
 it('hides Intervene only for the Unknown worker and restores it when the worker is available', () => {
   const disconnected = worker('disconnected', false);
   const connected = worker('connected', true);
-  registerWorkers(disconnected, connected);
+  registerWorkers(true, disconnected, connected);
   setDelegations([disconnected, connected]);
   const unavailable = renderPanel();
   expect(workerRow(unavailable, 'disconnected')).toContain('Unknown');
@@ -94,7 +94,7 @@ it('keeps release available for each registered status and leaves only report ac
   report.autopilot!.ended = true;
   report.autopilot!.reports = [{ reportId: 'retained', delegationId: report.id, child: report.spike, summary: 'Retained report' }];
   const observed = [disconnected, errored, waiting, idle, running, intervention, suspended];
-  registerWorkers(saved, ...observed);
+  registerWorkers(true, saved, ...observed);
   setDelegations([...observed, report]);
 
   const connected = renderPanel();
@@ -111,4 +111,19 @@ it('keeps release available for each registered status and leaves only report ac
   expect(workerRow(connected, 'intervention')).toContain('>End intervention</button>');
   expect(workerRow(unavailable, 'report')).toContain('Send this report');
   expect(workerRow(unavailable, 'report')).not.toContain('Stop delegation');
+});
+
+it('shows saved coordination and execution status in the worker row', () => {
+  const connected = worker('connected', true);
+  const saved = worker('saved', false);
+  registerWorkers(false, connected, saved);
+  setDelegations([connected]);
+
+  const markup = renderPanel(false);
+  expect(markup).not.toContain('Task actions');
+  expect(markup.match(/Test worker controls/g)).toHaveLength(2);
+  expect(workerRow(markup, 'connected')).toContain('> Awaiting resume</span>');
+  expect(workerRow(markup, 'connected')).toContain('Execution status: Idle');
+  expect(workerRow(markup, 'saved')).not.toContain('Execution status');
+  expect(workerRow(markup, 'saved')).toContain('Resume coordination for 2 workers');
 });

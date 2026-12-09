@@ -5,7 +5,7 @@ import { applyProjectWindowState, publishProjectAgentActivity, type ReadonlyProj
 import { ProjectWindowSlot } from './components/ProjectWindowSlot';
 import { AutopilotSidebar } from './components/AutopilotSidebar';
 import type { DesktopWorkerRequest } from '@shared/autopilot';
-import { setAutopilotSnapshot, setDelegationError } from './delegationStore';
+import { setAutopilotSnapshot, setAutopilotError } from './delegationStore';
 import { orphanCleanupScope, orphanProjects, projectRemovalTargets } from '@shared/projects';
 import { isWorktreeUnavailable, WorktreeScanOutcome } from '@shared/worktree';
 import { clearValidatedWorktreeDirectories, setWorktreeScan, getProjectSliceSnapshot, setEditingProjectById } from './store';
@@ -532,7 +532,8 @@ export function App() {
       revealFirstAutopilotAssignment(getActiveProjectId() === assignment.projectId
         && tab?.type === 'agent' && tab.sessionId === assignment.agentViewId);
     });
-    void window.shelfApi.autopilot.current().then(snapshot => { if (current) setAutopilotSnapshot(snapshot); }).catch(e => setDelegationError(String(e)));
+    void window.shelfApi.autopilot.current().then(snapshot => { if (current) setAutopilotSnapshot(snapshot); })
+      .catch(error => { if (current) setAutopilotError(String(error)); });
     return () => { current = false; off(); };
   }, []);
 

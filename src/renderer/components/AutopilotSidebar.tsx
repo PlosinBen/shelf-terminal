@@ -6,7 +6,7 @@ import { RightPanel } from './RightPanel';
 
 export function AutopilotSidebar() {
   const { autopilotVisible, projects } = useStore();
-  const { parents, tasks, entries } = useDelegations();
+  const { parents, tasks, entries, autopilotError } = useDelegations();
   const closeButton = useRef<HTMLButtonElement>(null);
   if (!autopilotVisible) return null;
   const count = tasks.reduce((total, task) => total + task.workers.length, 0);
@@ -15,7 +15,8 @@ export function AutopilotSidebar() {
     <span className="autopilot-worker-total">{count} {count === 1 ? 'worker' : 'workers'}</span>
   </>}>
     <div className="autopilot-sidebar-body">
-      {!parents.length && <p className="notes-empty">No Autopilot workers yet.</p>}
+      {autopilotError && <div className="delegation-error" role="alert">Could not load Autopilot: {autopilotError}</div>}
+      {!autopilotError && !parents.length && <p className="notes-empty">No Autopilot workers yet.</p>}
       {parents.map(owner => {
         const { projectId, agentViewId } = owner.parent;
         const name = projects.find(project => project.id === projectId)?.name

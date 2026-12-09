@@ -3,8 +3,8 @@ import { useSyncExternalStore } from 'react';
 import type { DelegationSnapshot } from '@shared/agent-delegation';
 
 export interface DelegationEndedNotice { delegationId: string }
-interface State extends AutopilotSnapshot { taskErrors: Record<string, string>; workerErrors: Record<string, string>; endedNotices: Record<string, DelegationEndedNotice>; entries: DelegationSnapshot[]; busy: string[]; error: string | null }
-let state: State = { tasks: [], parents: [], taskErrors: {}, workerErrors: {}, endedNotices: {}, entries: [], busy: [], error: null };
+interface State extends AutopilotSnapshot { autopilotError: string | null; workerErrors: Record<string, string>; endedNotices: Record<string, DelegationEndedNotice>; entries: DelegationSnapshot[]; busy: string[]; error: string | null }
+let state: State = { tasks: [], parents: [], autopilotError: null, workerErrors: {}, endedNotices: {}, entries: [], busy: [], error: null };
 const listeners = new Set<() => void>();
 const get = () => state;
 function update(patch: Partial<State>) { state = { ...state, ...patch }; for (const listener of listeners) listener(); }
@@ -29,18 +29,12 @@ export function dismissDelegationEnded(tabId: string, notice: DelegationEndedNot
   update({ endedNotices });
 }
 
-export function setAutopilotSnapshot(snapshot: AutopilotSnapshot) { update(snapshot); }
+export function setAutopilotSnapshot(snapshot: AutopilotSnapshot) { update({ ...snapshot, autopilotError: null }); }
+export function setAutopilotError(autopilotError: string) { update({ autopilotError }); }
 export function setWorkerError(delegationId: string, error?: string) {
   if (state.workerErrors[delegationId] === error) return;
   const workerErrors = { ...state.workerErrors };
   if (error) workerErrors[delegationId] = error;
   else delete workerErrors[delegationId];
   update({ workerErrors });
-}
-
-export function setTaskError(id: string, error?: string) {
-  const taskErrors = { ...state.taskErrors };
-  if (error) taskErrors[id] = error;
-  else delete taskErrors[id];
-  update({ taskErrors });
 }

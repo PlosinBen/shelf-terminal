@@ -215,9 +215,6 @@
 .autopilot-report { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px 10px; padding: 3px 0; }
 .autopilot-report > span { min-width: 0; overflow-wrap: anywhere; line-height: 1.55; }
 .autopilot-panel .delegation-button { min-height: 25px; padding: 3px 9px; border-radius: var(--radius-control); font-size: var(--text-sm); font-weight: 550; line-height: 1.4; }
-.autopilot-task-actions { padding: 4px var(--row-inset); font-size: var(--text-sm); }
-.autopilot-task-actions > summary { width: fit-content; cursor: pointer; }
-.autopilot-task-action { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-block-start: 4px; overflow-wrap: anywhere; }
 .shelf-modal-window, .shelf-modal-window body, .shelf-modal-window #root { background: transparent; }
 .shelf-modal-surface:not(.agent-clear-history-dialog) {
   position: fixed;
