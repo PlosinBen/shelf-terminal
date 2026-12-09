@@ -72,6 +72,10 @@ Type-specific connector helpers are surfaced as their own namespaces:
 | `shelfApi.wsl.listDistros()` | invoke `wsl:list-distros` |
 | `shelfApi.docker.listContainers()` | invoke `docker:list-containers` |
 
+## Git review (`shelfApi.gitReview`)
+
+`gitReview(projectId, request)` invokes `git:review`. The Shell can query persisted Projects. A Project renderer can query its own Project. Main validates the request and resolves the connection and cwd from the saved project. The discriminated request kinds are `changes`, `commits`, `files` (full commit ID), and `diff` (literal file path, optional previous path and commit ID). Each success response has the matching kind. A `notice` response carries a displayable empty, skipped, or failed-query message.
+
 ## git (`shelfApi.git`)
 
 | Method | Shape |

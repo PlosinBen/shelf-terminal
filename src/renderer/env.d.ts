@@ -107,6 +107,7 @@ interface ShelfApi {
     removeHostKey: (target: import('@shared/types').SSHTarget) => Promise<void>;
     servers: () => Promise<import('@shared/types').SSHTarget[]>;
   };
+  gitReview: (projectId: string, request: import('@shared/git-review').GitReviewRequest) => Promise<import('@shared/git-review').GitReviewResult>;
   git: {
     branchList: (connection: import('../shared/types').Connection, cwd: string) => Promise<import('../shared/types').GitBranchInfo[]>;
     checkDirty: (connection: import('../shared/types').Connection, cwd: string) => Promise<boolean>;

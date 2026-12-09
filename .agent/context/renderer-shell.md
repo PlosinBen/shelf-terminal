@@ -11,7 +11,7 @@ related:
 
 ## renderer-shell#1 — 右側 panels 共用單一 shell 與 width policy  ·  [Decision]
 
-**Decision:** Autopilot、Notes、Skills、MCP、Backup 與 Dev Tools 都以 `RightPanel` 作為外框。Shell 固定使用 `<aside>` root，負責 resize handle、header wrapper、共用 × 與 accessible name、component-local width state 與 drag cleanup。Feature panel 提供穩定 root class、accessible label、header 內容、body 及 `onRequestClose`，並擁有自己的離開流程。
+**Decision:** Autopilot、Notes、Git、Skills、MCP、Backup 與 Dev Tools 都以 `RightPanel` 作為外框。Shell 固定使用 `<aside>` root，負責 resize handle、header wrapper、共用 × 與 accessible name、component-local width state 與 drag cleanup。Feature panel 提供穩定 root class、accessible label、header 內容、body 及 `onRequestClose`，並擁有自己的離開流程。
 
 各面板的偏好寬度由 `RightPanel` 管理，預設為 400px，拖曳可設定 280–700px。切換或關閉後再開會重新使用預設值。CSS flex 以左側欄佔位後的主區寬度分配空間，為 Terminal 區保留 120px 或主區的一半（取較小者）。空間不足時，開啟的右側面板按偏好寬度縮小，顯示寬度可以低於 280px。視窗縮放只影響顯示寬度。拖曳以當時的顯示寬度為起點，從已受限的起點向外拖曳會保留原偏好。
 
@@ -50,3 +50,9 @@ Renderer 由 `buildThemeVars()` 套用平鋪的 CSS 變數。破壞性操作使�
 短按與 hover 的色彩過渡用 `--motion-fast`。浮層和選擇面板掛載時以 `--motion-normal` 淡入。關閉沿用既有的卸載、焦點與鍵盤處理時機。Reduced motion 在 token 樣式中停用動畫與過渡。視窗級浮層依序排列為 context menu、modal、權限提示、連結預覽與退出確認。
 
 命令選擇器在寬工作區也受自身寬度上限約束。長標籤在列內換行，命令文字依可用空間截斷，保留目標欄。
+
+## Git RightPanel
+
+BottomBar 的 Git 開關使用共用 RightPanel。開啟、切換目前專案或檢視，以及手動 Refresh 時查詢狀態或目前 HEAD 的 30 筆提交。提交展開時查變更檔案，選取檔案時查單檔 diff。Changes 依序顯示 Staged、Conflicts、Unstaged、Untracked，保留 Git 區內順序及跨區重複項目。Tracked 檔案比較 HEAD 與磁碟，未追蹤檔案比較空白與磁碟。提交清單中的檔案與 diff 共用第一個 parent，初始提交使用空樹。
+
+Git diff 使用 React modal，提供 Unified、Split、檔案巡覽及複製 `path:line`。載入期間可用 Escape 關閉並返回觸發列。請求結果與目前選取綁定，切換或關閉後捨棄延遲結果。二進位、常見 lockfile、超出 256 KiB 或 4,000 行的 diff 顯示提示。

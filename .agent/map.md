@@ -111,6 +111,7 @@ title: shelf-terminal — Intent → File Index
 | Local (Win32) | `local/win32.ts` | Windows 本機 connector |
 | SSH (Unix) | `ssh/unix.ts` | macOS/Linux SSH connector（ControlMaster） |
 | SSH (Win32) | `ssh/win32.ts` | Windows SSH connector |
+| 唯讀 Git Review | `git-review.ts` | 目標 Git 狀態、提交與有上限的單檔 diff。由 `src/main/ipc/git-review.ts` 設定 IPC 作用域，`src/renderer/components/GitRightPanel.tsx` 管理查詢與 modal |
 | WSL | `wsl.ts` | Windows WSL connector |
 | Docker | `docker.ts` | Docker exec connector |
 | 單元測試 | `connector.test.ts` | available() / buildSpawnConfig() 等測試 |

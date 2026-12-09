@@ -96,6 +96,7 @@ export function BottomBar() {
     autopilotVisible,
     autopilotAttention,
     notesVisible,
+    gitVisible,
     skillsVisible,
     mcpVisible,
     backupVisible,
@@ -175,6 +176,20 @@ export function BottomBar() {
           >
             <NoteIcon />
             <span className="sr-only">Notes</span>
+          </button>
+          <button
+            className={`right-tab-btn${gitVisible ? ' active' : ''}`}
+            {...workspaceControl}
+            aria-pressed={gitVisible}
+            tabIndex={-1}
+            onClick={() => toggleRightSidebar('git')}
+            title="Git"
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.25" aria-hidden="true">
+              <path d="M4 5.5v5m8-5v1A2.5 2.5 0 0 1 9.5 9H4" />
+              <circle cx="4" cy="4" r="1.5" /><circle cx="4" cy="12" r="1.5" /><circle cx="12" cy="4" r="1.5" />
+            </svg>
+            <span className="sr-only">Git</span>
           </button>
           <button
             className={`right-tab-btn${skillsVisible ? ' active' : ''}`}

@@ -33,6 +33,7 @@ import { establishProjectSsh } from './ssh-project-connect';
 import { SSH_CONNECT_FAILURE } from '@shared/ssh-connect-failure';
 import { BottomBar, SWITCH_BRANCH_EVENT } from './components/BottomBar';
 import { DevToolsPanel } from './components/DevToolsPanel';
+import { GitRightPanel } from './components/GitRightPanel';
 import { NotesView } from './components/NotesView';
 import { SkillsView } from './components/SkillsView';
 import { McpView } from './components/McpView';
@@ -350,7 +351,7 @@ export function App() {
     }, error => console.error('Could not read Project Windows', error));
     return () => { alive = false; off(); };
   }, []);
-  const { projectWindows, projects, activeProjectIndex, activeProjectId, sidebarVisible, settingsVisible, commandPickerVisible, devToolsVisible, notesVisible, skillsVisible, mcpVisible, backupVisible, editingProjectIndex, settings, worktreeScans, appExitPreparing, quickNoteProjectId } = useStore();
+  const { projectWindows, projects, activeProjectIndex, activeProjectId, sidebarVisible, settingsVisible, commandPickerVisible, devToolsVisible, notesVisible, gitVisible, skillsVisible, mcpVisible, backupVisible, editingProjectIndex, settings, worktreeScans, appExitPreparing, quickNoteProjectId } = useStore();
   useKeybindings();
 
   useEffect(() => {
@@ -1362,6 +1363,7 @@ export function App() {
         </div>
         <AutopilotSidebar />
         {notesVisible && <NotesView />}
+        {gitVisible && <GitRightPanel key={activeProject && JSON.stringify([activeProject.id, activeProject.cwd, activeProject.connection])} projectId={activeProject?.id} />}
         {skillsVisible && <SkillsView />}
         {mcpVisible && <McpView />}
         {backupVisible && <BackupView />}

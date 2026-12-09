@@ -191,6 +191,8 @@ contextBridge.exposeInMainWorld('shelfApi', {
     servers: () =>
       ipcRenderer.invoke(IPC.SSH_SERVERS),
   },
+  gitReview: (projectId: string, request: import('@shared/git-review').GitReviewRequest) =>
+    ipcRenderer.invoke(IPC.GIT_REVIEW, projectId, request),
   git: {
     branchList: (connection: any, cwd: string) =>
       ipcRenderer.invoke(IPC.GIT_BRANCH_LIST, { connection, cwd }),

@@ -76,6 +76,7 @@ export const IPC = {
   DOCKER_LIST_CONTAINERS: 'docker:list-containers',
 
   // Git
+  GIT_REVIEW: 'git:review',
   GIT_BRANCH_LIST: 'git:branch-list',
   GIT_CHECK_DIRTY: 'git:check-dirty',
   GIT_CHECKOUT: 'git:checkout',

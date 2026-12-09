@@ -30,7 +30,7 @@ test('workspace control shortcut reaches both separators and every toolbar toggl
   await expect(sidebar).toBeFocused();
 
   const toggles = page.locator('.bottom-bar .right-tab-btn');
-  await expect(toggles).toHaveCount(7);
+  await expect(toggles).toHaveCount(8);
   for (const toggle of await toggles.all()) {
     await page.keyboard.press(focusControls);
     await expect(toggle).toBeFocused();

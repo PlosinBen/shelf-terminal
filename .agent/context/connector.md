@@ -117,3 +117,9 @@ Host key 變更時顯示指紋，由使用者決定是否重試。接受後依 O
 ## connector#13 — OpenSSH owns the interpretation of SSH aliases · [Decision]
 
 Shelf stores the entered host, optional user, port and identity file. OpenSSH interprets its own configuration and applies alias defaults, including jump hosts. Terminal launch, remote exec, SCP, upload and Agent processes share the supplied connection options. Unix socket reuse checks the active master with `ssh -O check`. The socket combines the supplied target tuple with OpenSSH's effective connection hash. Connector generations and dispatcher pooling distinguish explicit identity files.
+
+## 唯讀 Git Review
+
+Git RightPanel 從 Main 保存的 project ID 取 connector 與 cwd，在目標的 Git worktree 根目錄執行查詢。沿用 connector 的 pipe process 傳輸及 argv quoting，可直接檢查退出碼並在讀取時限制 stdout、stderr 與時間。SSH、Docker、WSL 的 POSIX wrapper 在目標端以 `head -c` 限制 stdout，附上結束標記和 Git 退出碼。未收到完整標記、逾時或超出上限時顯示提示。Local 直接啟動 Git 程序。查詢依賴 target 上的 Git，以及遠端的 `sh` 與 `head -c`。
+
+Git 查詢停用 optional locks、fsmonitor、external diff 與 textconv。Changes 使用 NUL 分隔的 porcelain 狀態，diff 查詢將路徑視為 literal。已暫存刪除且原路徑重新建立時，Git 的 tree-to-worktree diff 會略過磁碟上的新內容。這種情況以有上限的 HEAD blob 與目前內容比較，暫存檔存於 Shelf 主機的系統暫存目錄並於比較後清除。

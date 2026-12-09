@@ -448,4 +448,9 @@ If the parent WebContents blurs during the isolated native case, compare the tes
 
 The project-window spec also holds navigation or holds READY at the main listener until the production startup deadline. Both cases read the actual error log and check for a single summary. Held navigation yields `mainFrameLoad: pending`, while held READY yields `mainFrameLoad: finished` with `ready: missing`. A normal retry on the same project must succeed without adding a summary. The fixtures verify classification of controlled failures. Diagnosing an unmodified session requires that session's own logs.
 
-`e2e/workspace-controls.spec.ts` 驗證一般 Tab 保留焦點、快捷鍵可到達七個底部切換鈕、兩側分隔線可用方向鍵調整，以及 Projects 寬度落盤。Shortcuts 案例以鍵盤指定、實際觸發及清除面板綁定，同時切換 reduced motion，核對錄製按鈕動畫停用。Agent flows 另驗證額度說明的焦點入口以及狀態選單從同 pane 還原 composer 焦點。Electron 的深淺色移除確認流程測試儲存兩張截圖，並核對一般和 hover 狀態的按鈕底色與文字色。
+`e2e/workspace-controls.spec.ts` 驗證一般 Tab 保留焦點、快捷鍵可到達八個底部切換鈕、兩側分隔線可用方向鍵調整，以及 Projects 寬度落盤。Shortcuts 案例以鍵盤指定、實際觸發及清除面板綁定，同時切換 reduced motion，核對錄製按鈕動畫停用。Agent flows 另驗證額度說明的焦點入口以及狀態選單從同 pane 還原 composer 焦點。Electron 的深淺色移除確認流程測試儲存兩張截圖，並核對一般和 hover 狀態的按鈕底色與文字色。
+
+
+## Git RightPanel
+
+`npm run test:e2e -- e2e/git-readonly-panel.spec.ts e2e/workspace-controls.spec.ts e2e/notes.spec.ts e2e/project-window.spec.ts` 核對 Changes 的分區與 HEAD 到磁碟比較、初始和 merge commit、手動刷新、窄窗、Escape 回焦與延遲回應。加入 `SHELF_E2E_GIT_DOCKER=1` 可在 Docker 目標 checkout 驗證讀取、提交與過大 diff 提示，需要 Docker daemon 與可取得 `golang:1.26-bookworm`。加入 `SHELF_E2E_GIT_SSH=1` 可透過 Docker 內的 OpenSSH Server 核對未連線、認證後刷新及遠端路徑，需 Unix host、Docker、OpenSSH 及可在容器安裝 Git。`src/main/connector/git-review.test.ts` 使用隔離 Git worktree，另核對目標端的 stdout 上限及 transport 逾時。

@@ -19,6 +19,7 @@ export interface UiSliceSnapshot {
   commandPickerVisible: boolean;
   devToolsVisible: boolean;
   notesVisible: boolean;
+  gitVisible: boolean;
   skillsVisible: boolean;
   mcpVisible: boolean;
   backupVisible: boolean;
@@ -38,6 +39,7 @@ let searchVisible = false;
 let commandPickerVisible = false;
 let devToolsVisible = false;
 let notesVisible = false;
+let gitVisible = false;
 let skillsVisible = false;
 let mcpVisible = false;
 let backupVisible = false;
@@ -62,6 +64,7 @@ export function getUiSliceSnapshot(): UiSliceSnapshot {
     commandPickerVisible,
     devToolsVisible,
     notesVisible,
+    gitVisible,
     skillsVisible,
     mcpVisible,
     backupVisible,
@@ -139,7 +142,7 @@ export function closeCommandPicker() {
   publishUiSlice();
 }
 
-export type RightSidebarFeature = 'autopilot' | 'notes' | 'devtools' | 'skills' | 'mcp' | 'backup';
+export type RightSidebarFeature = 'autopilot' | 'notes' | 'git' | 'devtools' | 'skills' | 'mcp' | 'backup';
 
 type EditorPanel = 'notes' | 'skills';
 const panelExitHandlers = new Map<EditorPanel, () => Promise<boolean>>();
@@ -154,7 +157,7 @@ export function registerRightPanelExit(feature: EditorPanel, canLeave: () => Pro
 
 function rightSidebarVisibility(): Record<RightSidebarFeature, boolean> {
   return {
-    autopilot: autopilotVisible, notes: notesVisible, devtools: devToolsVisible,
+    autopilot: autopilotVisible, notes: notesVisible, git: gitVisible, devtools: devToolsVisible,
     skills: skillsVisible, mcp: mcpVisible, backup: backupVisible,
   };
 }
@@ -196,6 +199,9 @@ function flipRightSidebar(feature: RightSidebarFeature) {
     case 'autopilot':
       autopilotVisible = !autopilotVisible;
       if (autopilotVisible) autopilotAttention = false;
+      break;
+    case 'git':
+      gitVisible = !gitVisible;
       break;
     case 'notes':
       notesVisible = !notesVisible;
@@ -250,6 +256,7 @@ export function resetUiStoreForTests() {
   commandPickerVisible = false;
   devToolsVisible = false;
   notesVisible = false;
+  gitVisible = false;
   skillsVisible = false;
   mcpVisible = false;
   backupVisible = false;

@@ -1,6 +1,7 @@
 import { registerPtyHandlers } from './pty';
 import { registerProjectHandlers } from './project';
 import { registerConnectorHandlers } from './connector';
+import { registerGitReviewHandlers } from './git-review';
 import { registerGitHandlers } from './git';
 import { registerFileTransferHandlers } from './file-transfer';
 import { registerDialogHandlers } from './dialog';
@@ -26,6 +27,7 @@ export function registerAllIpcHandlers(): void {
   registerPtyHandlers();
   registerProjectHandlers();
   registerConnectorHandlers();
+  registerGitReviewHandlers();
   registerGitHandlers();
   registerFileTransferHandlers();
   registerDialogHandlers();
