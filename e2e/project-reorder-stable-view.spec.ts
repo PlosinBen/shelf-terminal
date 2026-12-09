@@ -3,7 +3,8 @@ import { launchElectron } from './launch-electron';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { connectToProject, openAgentTab, selectFolderFromPicker } from './helpers';
+import { connectToProject, openAgentTab, selectFolderFromPicker, shelfModalPage } from './helpers';
+import { SHELF_MODAL } from '../src/shared/shelf-modal';
 
 
 function mkdir(label: string): string {
@@ -183,7 +184,8 @@ test.describe('project reorder stable view order', () => {
     // existing agent subtree as well.
     await page.locator('.sidebar-item.active').click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'Remove' }).click();
-    await page.locator('.conn-btn-danger', { hasText: 'Remove' }).click();
+    const confirmation = await shelfModalPage(page, SHELF_MODAL.removeProject);
+    await confirmation.getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(page.locator('.sidebar-item')).toHaveCount(3, { timeout: 5_000 });
 
     await expect(alpha.locator('[data-insertion-agent-wrapper="1"]')).toHaveCount(1);

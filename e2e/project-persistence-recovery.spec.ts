@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, test } from './helpers';
+import { expect, shelfModalPage, test } from './helpers';
+import { SHELF_MODAL } from '../src/shared/shelf-modal';
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 
@@ -15,7 +16,8 @@ async function createProject(page: import('@playwright/test').Page) {
 async function removeActiveProject(page: import('@playwright/test').Page) {
   await page.locator('.sidebar-item.active').click({ button: 'right' });
   await page.locator('.context-menu-item', { hasText: 'Remove' }).click();
-  await page.locator('.conn-btn-danger', { hasText: 'Remove' }).click();
+  const confirmation = await shelfModalPage(page, SHELF_MODAL.removeProject);
+  await confirmation.getByRole('button', { name: 'Remove', exact: true }).click();
 }
 
 test('failed project save retries without crashing or publishing early', async ({ shelfApp: { app, page, userDataDir } }) => {
