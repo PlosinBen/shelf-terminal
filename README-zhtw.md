@@ -63,10 +63,11 @@ Shelf 的設計須經得起企業 IT、資安及程式碼審查。工作環境�
 - **Terminal tabs** — per-project tab，底層是真實 pty process（node-pty + xterm.js）
 - **Agent tabs** — 在獨立分頁跑 Claude Code、Copilot CLI、Codex 或 Antigravity。輸入框支援多行編輯、貼上長 prompt、`@` 檔案路徑補全與 `!` shell 指令。
 - **Autopilot** — 讓 agent 把任務委派給另一個 agent（worker）。每個 worker 在獨立的 Git worktree 工作，你可以在 Autopilot 側欄集中查看進度與回報。
-- **Web tabs** — 在分頁裡開網頁，跟 terminal 並列
+- **Web tabs** — 在分頁裡開網頁與 terminal 並列（在遠端專案顯示 `Local` 標記以區分本機網路與瀏覽器登入態），並支援於隔離分頁預覽本機與遠端的 Markdown、HTML 與圖片
+- **Git 變更檢視面板** — 唯讀右側面板，跨本機、SSH、Docker 與 WSL 查看未提交變更、近期 commit 與按需單檔 diff
 - **專案獨立視窗** — 可將一個專案的整組分頁移到獨立視窗，方便在不同螢幕並排工作。移出或收回主視窗時，終端機工作與 Agent 對話都能接續。
 - **Split pane** — project 內可左右分割
-- **SSH / WSL** — 透過 SSH 連遠端（ControlMaster multiplex、密碼驗證）或 WSL（distro 下拉選單）
+- **SSH / Docker / WSL** — 透過 SSH 連遠端（ControlMaster multiplex、密碼驗證）、Docker 容器或 WSL（distro 下拉選單）
 - **主題** — 8 個內建主題（Catppuccin Mocha/Latte、Dracula、Nord、Tokyo Night、Fern、Saffron、Orchid）
 - **Terminal 搜尋** — 搜尋 scrollback buffer
 - **Project 搜尋** — 使用 Sidebar 放大鏡反白並導覽目前可見的符合專案，不會篩減或重新排列清單
@@ -82,7 +83,7 @@ Shelf 的設計須經得起企業 IT、資安及程式碼審查。工作環境�
 - **Settings** — 字型、主題、scrollback、快捷鍵、log level，持久化到 `settings.json`
 - **Logging** — 日期分檔的 log，可設定 level（off/error/info/debug），可用 `LOG_LEVEL` env 覆寫
 - **自動更新** — 檢查 GitHub Releases，使用者確認後下載
-- **Skills** — app-level skills 供 agent 使用，可在 app 內編輯，並投射給 local 與 remote（SSH）agent
+- **Skills** — app-level skills 供 agent 使用，可在 app 內編輯，並投射給本機、SSH、Docker 與 WSL agent
 
 ## 技術 Stack
 
@@ -142,9 +143,9 @@ Shelf 會將專案設定的 `PATH` 路徑加在原有路徑前面。`SHELF_*` �
 
 例如，你正在 Agent View 討論新功能，手上還有一個互不影響的 bug 要修。你可以請 agent 把修正委派給 worker，繼續原本的設計討論。Worker 會在自己的 worktree 實作與測試，你可以隨時從 Autopilot 側欄查看進度。收到回報後，負責派工的 agent 可依你授予的權限合併已驗證的變更並回收 worktree。
 
-#### Antigravity worker 的回報核准
+#### Antigravity Auto 模式的自動核准
 
-使用 agy 1.5.21 時，Antigravity worker 可在 worktree 內自行寫檔、執行測試，但透過 Shelf MCP 回報進度或提交結果時，即使在 Auto 模式也會等待人工核准。核准該次呼叫後，parent 才會收到回報。需要全程無人值守的任務，目前不適合指派給 Antigravity。
+在 Antigravity 原生 Auto 模式下（含 Autopilot worker），Shelf 會針對有效回合內的 ACP 權限請求（包含 Shelf MCP 回報進度／提交結果、外部 MCP 呼叫與其他要求核准的操作）自動選擇單次核准（`allow_once`）。非 Auto 模式或缺少單次核准選項時仍會由 UI 詢問，且 Shelf 自身的獨立確認閘門（例如 Web 權限與 Worktree 建立／完成確認）照常維持。
 
 ### 背景通知
 

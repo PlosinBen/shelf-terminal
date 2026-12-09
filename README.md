@@ -62,10 +62,11 @@ Shelf is designed to support IT and security review in managed environments. Wor
 - **Terminal tabs** — per-project tabs backed by real pty processes (node-pty + xterm.js)
 - **Agent tabs** — run Claude Code, Copilot CLI, Codex, or Antigravity in a dedicated tab. The input supports multi-line editing, long prompts, `@` file path completion, and `!` shell commands.
 - **Autopilot** — ask an agent to delegate a task to another agent (a worker) in its own Git worktree. Follow worker progress and reports in the Autopilot sidebar.
-- **Web tabs** — open web pages in a tab alongside your terminals
+- **Web tabs** — open web pages alongside your terminals (labeled `Local` in remote projects to indicate local network and browser session), and preview local or remote Markdown, HTML, and images in isolated tabs
+- **Git review panel** — read-only right sidebar for uncommitted changes, recent commits, and on-demand single-file diffs across local, SSH, Docker, and WSL projects
 - **Project windows** — move all of a project’s tabs into a separate window to work across monitors. Terminal sessions and agent conversations carry on when you move the tabs out or bring them back.
 - **Split pane** — left/right split within a project
-- **SSH / WSL** — connect to remote hosts via SSH (ControlMaster multiplexing, password auth) or WSL (distro dropdown)
+- **SSH / Docker / WSL** — connect to remote hosts via SSH (ControlMaster multiplexing, password auth), Docker containers, or WSL (distro dropdown)
 - **Themes** — 8 built-in themes (Catppuccin Mocha/Latte, Dracula, Nord, Tokyo Night, Fern, Saffron, Orchid)
 - **Terminal search** — search scrollback buffer
 - **Project search** — use the Sidebar magnifying glass to highlight and navigate matching visible projects without filtering or reordering the list
@@ -81,7 +82,7 @@ Shelf is designed to support IT and security review in managed environments. Wor
 - **Settings** — font, theme, scrollback, keybindings, log level, persisted to `settings.json`
 - **Logging** — date-based log files, configurable level (off/error/info/debug), `LOG_LEVEL` env override
 - **Auto-updater** — checks GitHub Releases, user confirms before downloading
-- **Skills** — app-level skills the agents can use, edited in-app and projected to both local and remote (SSH) agents
+- **Skills** — app-level skills the agents can use, edited in-app and projected to local, SSH, Docker, and WSL agents
 
 ## Tech Stack
 
@@ -141,9 +142,9 @@ Paste or drag any file (image, PDF, archive, log, …) into the terminal. Shelf 
 
 For example, while discussing a new feature in Agent View, ask the agent to delegate an unrelated bug fix to a worker. You can continue the design discussion while the worker implements and tests the fix in its own worktree. Open the Autopilot sidebar to check progress. Once the worker reports back, the assigning agent can merge the verified changes and remove the worktree if you have granted those permissions.
 
-#### Antigravity worker approvals
+#### Antigravity Auto approvals
 
-With agy 1.5.21, an Antigravity worker can edit files and run tests in its worktree. Even in Auto mode, sending progress or a final result through Shelf MCP prompts for approval. The parent receives the report only after you approve the call, so plan for someone to be present during these assignments.
+In Antigravity's native Auto mode (including Autopilot workers), Shelf automatically selects the one-time ACP approval (`allow_once`) for active tool requests such as Shelf MCP progress/result reports, external MCP calls, and other prompted operations. Requests without a one-time option or outside Auto mode still prompt in the UI, and Shelf's own confirmation gates (such as Web permissions and Worktree Create/Finish dialogs) remain enforced.
 
 ### Background Notification
 
