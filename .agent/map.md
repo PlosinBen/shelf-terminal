@@ -259,7 +259,7 @@ title: shelf-terminal — Intent → File Index
 | Agent 對話 UI | `components/AgentView.tsx` + `components/agent/{MessageList,InputZone,StatusBar,DecisionPanel,PlanPanel,AuthPane,ConnectionOverlay}.tsx` + `components/agent/permission-control-view.ts` + `agentTabStore.ts` + `agentTabSubscriptions.ts` + `agent-message-builder.ts` + `tab-teardown.ts` | AgentView 是 layout coordinator；permission UI 只依 capability strategy/descriptor 選 canonical 或 native controls，不依 provider identity；有效設定與 explicit Prefs 分開。domain state 在 per-tab store，真正 teardown 才清 state |
 | Agent 輸入來源標示 | `components/agent/AgentInputSourceHeader.tsx` | 共用 timeline／pending chip 的歷史 Telegram 標籤與 Agent 發送時名稱 |
 | Agent 補全浮層 | `components/agent/{InputZone,FileMentionMenu,SlashMenu}.tsx` + `components/agent/use-completion-menu-scroll.ts` + `styles/agent.css` | Composer 管理補全狀態，@ 與 / 共用歷史區定位及清單內捲動 |
-| Web tab（登入 surface + 瀏覽） | `components/WebTabView.tsx` | `<webview partition=persist:web>` + 網址列 + identity chip；人在這登入內網服務 |
+| Web tab（登入、瀏覽與文件預覽） | `components/WebTabView.tsx` | 網址列、Web guest 與遠端專案的本機來源標記 |
 | Web.fetch 授權 popup | `components/WebPermissionPrompt.tsx` | app 層全域 popup，防偽 origin 顯示 + allow once/always/deny（由 `web:permission-request` 驅動） |
 | browser_open 確認 popup | `components/BrowserOpenPrompt.tsx` | app 層全域 popup，只有 Open/Deny（不記住），由 `web:browser-open-request` 驅動；核可後 `web:open-tab` 由 `App.tsx` 開分頁 |
 | External URL intent popup/state | `components/ExternalUrlIntentPrompt.tsx` + `store-external-url-intent.ts` | app-global FIFO presentation，Copy 預選，回傳 Copy/Open/Cancel 並顯示精確來源/目的地/URL |

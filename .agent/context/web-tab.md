@@ -162,6 +162,8 @@ related:
 
 HTML 需要執行自己的 JavaScript，也需要保留相對資源的位置。Main 以一次性 partition grant 掛載文件 guest，並只在該 session 登記文件協定。文件 guest 關閉時撤銷協定與清理 storage，未掛載的 grant 在 30 秒後失效。遠端資源維持與主文件相同的來源 connector，每個文件 session 最多同時讀取四筆，以保留 SSH channel 容量。
 
+文件協定的 handler 負責限制資源讀取範圍。`file:` 會跳過這個 handler，`persist:web` 則是帶有本機瀏覽器登入態的 session。將文件協定限定在隔離 session，可避免將專案檔案的讀取能力暴露給登入中的網站。
+
 Shelf 產生的 Markdown 預覽在文件根元素設定白底與深色文字，讓透明 guest 的左右留白與短文下方也有白底。HTML 沿用原始文件的樣式。
 
 Markdown 閱讀把手由 main 在文件 guest 的 Markdown DOM 就緒後，於隔離執行環境安裝。把手只操作文件的排版，Markdown CSP 維持 `script-src 'none'`。寬度僅存在目前文件的 DOM，隱藏分頁時保留，導航、重新載入或關閉分頁時重設。
