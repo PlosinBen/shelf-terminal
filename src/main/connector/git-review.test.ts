@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { queryGitReview } from './git-review';
-import type { GitReviewRequest } from '@shared/git-review';
+import { GIT_COMMIT_DETAIL, type GitReviewRequest } from '@shared/git-review';
 import type { ProcessRequest } from './types';
 
 let cwd: string;
@@ -59,7 +59,8 @@ describe('Git review', () => {
     git('init', '-b', 'main');
     write('root.txt', 'root\n');
     git('add', '.');
-    git('commit', '-m', 'root');
+    const rootMessage = 'root\n\nFirst paragraph\ncontinues here.\n\nSecond paragraph.\n\nSigned-off-by: Shelf <shelf@example.invalid>\n';
+    git('commit', '--cleanup=verbatim', '-m', rootMessage);
     const root = git('rev-parse', 'HEAD');
     git('switch', '-c', 'side');
     write('side.txt', 'from side\n');
@@ -77,9 +78,17 @@ describe('Git review', () => {
     expect(await query({ kind: 'commits' })).toMatchObject({ commits: expect.arrayContaining([
       expect.objectContaining({ hash: merge, subject: 'merge', refs: expect.stringMatching(/HEAD.*main.*merged/) }),
     ]) });
-    expect(await query({ kind: 'files', commit: root })).toEqual({ kind: 'files', files: [{ path: 'root.txt', status: 'A' }] });
+    const list = await query({ kind: 'commits' });
+    expect(list.kind === 'commits' && list.commits.find(commit => commit.hash === root)).toEqual({
+      hash: root, shortHash: git('rev-parse', '--short', root), refs: '', subject: 'root',
+    });
+    expect(await query({ kind: GIT_COMMIT_DETAIL, commit: root })).toEqual({
+      kind: GIT_COMMIT_DETAIL, message: rootMessage, files: [{ path: 'root.txt', status: 'A' }],
+    });
     expect(await diff('root.txt', { commit: root })).toMatchObject({ patch: expect.stringContaining('+root') });
-    expect(await query({ kind: 'files', commit: merge })).toEqual({ kind: 'files', files: [{ path: 'side.txt', status: 'A' }] });
+    expect(await query({ kind: GIT_COMMIT_DETAIL, commit: merge })).toEqual({
+      kind: GIT_COMMIT_DETAIL, message: 'merge\n', files: [{ path: 'side.txt', status: 'A' }],
+    });
     expect(await diff('side.txt', { commit: merge })).toMatchObject({ patch: expect.stringContaining('+from side') });
     expect(await diff('main.txt', { commit: merge })).toMatchObject({ kind: 'notice' });
     git('switch', 'side');
@@ -101,6 +110,15 @@ describe('Git review', () => {
     expect(await diff('empty.txt', { untracked: true })).toEqual({ kind: 'notice', message: 'New empty file.' });
     expect(await diff('binary', { untracked: true })).toMatchObject({ message: expect.stringContaining('Binary') });
     expect(await diff('yarn.lock')).toMatchObject({ message: expect.stringContaining('lockfiles') });
+  });
+
+  it('keeps commit summaries available when the full message exceeds the query limit', async () => {
+    git('init', '-b', 'main');
+    write('message', `Short subject\n\n${'x'.repeat(512 * 1024)}\n`);
+    git('commit', '--allow-empty', '-F', 'message');
+    const commit = git('rev-parse', 'HEAD');
+    expect(await query({ kind: 'commits' })).toMatchObject({ commits: [{ hash: commit, subject: 'Short subject' }] });
+    expect(await query({ kind: GIT_COMMIT_DETAIL, commit })).toMatchObject({ kind: 'notice', message: expect.stringContaining('limit') });
   });
 
   it('keeps unresolved conflicts in their own section and compares them to HEAD', async () => {

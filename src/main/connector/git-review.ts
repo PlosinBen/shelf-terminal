@@ -1,4 +1,4 @@
-import { GIT_CHANGE_SECTIONS, type GitReviewRequest, type GitReviewResult, type GitReviewFile } from '@shared/git-review';
+import { GIT_CHANGE_SECTIONS, GIT_COMMIT_DETAIL, type GitReviewRequest, type GitReviewResult, type GitReviewFile } from '@shared/git-review';
 import type { ConnectorRuntime } from './runtime';
 import { randomBytes } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -187,21 +187,28 @@ export async function queryGitReview(runtime: GitRuntime, cwd: string, request: 
     const commit = request.commit;
     const emptyTree = async () => (await git(['hash-object', '-t', 'tree', '--stdin'])).trim();
     let commitBase: string | undefined;
+    let message = '';
     if (commit !== undefined) {
       if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit)) throw new Error('Invalid Git commit.');
       // Reading the commit header preserves the real parent at a shallow
       // boundary. Git then reports an unavailable object instead of a root diff.
-      const header = (await git(['cat-file', 'commit', commit])).split('\n\n', 1)[0];
-      commitBase = /^parent ([a-f0-9]+)$/m.exec(header)?.[1] ?? await emptyTree();
+      const object = await git(['cat-file', 'commit', commit]);
+      const headerEnd = object.indexOf('\n\n');
+      if (headerEnd === -1) throw new Error('Invalid Git commit object.');
+      commitBase = /^parent ([a-f0-9]+)$/m.exec(object.slice(0, headerEnd))?.[1] ?? await emptyTree();
+      if (request.kind === GIT_COMMIT_DETAIL) {
+        // Match the log's UTF-8 conversion while retaining paragraph and trailer formatting.
+        message = await git(['show', '-s', '--no-notes', '--no-show-signature', '--encoding=UTF-8', '--format=format:%B', commit, '--']);
+      }
     }
     const commitDiff = ['diff', '--no-renames', ...PATCH_OPTIONS];
-    if (request.kind === 'files' && commitBase) {
+    if (request.kind === GIT_COMMIT_DETAIL && commitBase) {
       const fields = (await git([...commitDiff, '--name-status', '-z', commitBase, request.commit, '--'])).split('\0');
       const files = [];
       for (let i = 0; i + 1 < fields.length && fields[i]; i += 2) {
         files.push({ status: fields[i], path: fields[i + 1] });
       }
-      return { kind: 'files', files };
+      return { kind: GIT_COMMIT_DETAIL, message, files };
     }
 
     if (request.kind !== 'diff') throw new Error('Invalid Git review request.');

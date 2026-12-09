@@ -1,4 +1,5 @@
 export const GIT_CHANGE_SECTIONS = ['Staged', 'Conflicts', 'Unstaged', 'Untracked'] as const;
+export const GIT_COMMIT_DETAIL = 'commit' as const;
 
 export interface GitReviewFile {
   path: string;
@@ -18,12 +19,12 @@ export interface GitReviewCommit {
 export type GitReviewRequest =
   | { kind: 'changes' }
   | { kind: 'commits' }
-  | { kind: 'files'; commit: string }
+  | { kind: typeof GIT_COMMIT_DETAIL; commit: string }
   | { kind: 'diff'; commit?: string; file: GitReviewFile; untracked?: boolean };
 
 export type GitReviewResult =
   | { kind: 'changes'; sections: Record<GitChangeSection, GitReviewFile[]> }
   | { kind: 'commits'; commits: GitReviewCommit[] }
-  | { kind: 'files'; files: GitReviewFile[] }
+  | { kind: typeof GIT_COMMIT_DETAIL; message: string; files: GitReviewFile[] }
   | { kind: 'diff'; patch: string }
   | { kind: 'notice'; message: string };

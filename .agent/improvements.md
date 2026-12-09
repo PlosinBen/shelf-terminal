@@ -50,7 +50,3 @@ title: Shelf — 待評估改善項目
 ## IMP-9 — 獨立視窗提示文字的 CSS 選擇器
 
 下次修改「專案已在獨立視窗開啟」提示的 [JSX](../src/renderer/App.tsx) 或[樣式](../src/renderer/styles/overlays.css) 時，將 `.project-window-prompt > span` 改為提示文字專用 class。現有選擇器依賴直接子元素的標籤，加一層容器會失去樣式，新增同層 span 也會套用相同字級與顏色。沿用 [project-window E2E](../e2e/project-window.spec.ts) 核對提示仍為 14px 與次要文字色。
-
-## IMP-10 — 同類控制項的樣式沿用與驗收
-
-待評估。Git 面板在 99e89658 已使用 RightPanel 並通過功能 E2E，但標題、工具列動作與空狀態仍和既有面板不同。[UI 契約](contracts/ui-styles.md) 與 [面板契約](context/renderer-shell.md) 說明 token 和外框，未指明如何找到同角色控制項的參考實作。於 Git 面板樣式修正交付時對照 Notes 與 Agent Board，將已驗證可沿用的樣式及參考位置納入 UI 契約，並在受影響 E2E 比對具體的視覺屬性。

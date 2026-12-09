@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { connectToProject, expect, test } from './helpers';
 import { IPC } from '../src/shared/ipc-channels';
-import type { GitReviewRequest } from '../src/shared/git-review';
+import { GIT_COMMIT_DETAIL, type GitReviewRequest } from '../src/shared/git-review';
 import type { Connection } from '../src/shared/types';
 
 test.use({ homeProjectDirectories: false });
@@ -64,6 +64,11 @@ test('Git uses the same compact header, filters and empty state as Notes', async
     const { color, fontSize, padding, textAlign } = getComputedStyle(el);
     return { color, fontSize, padding, textAlign };
   });
+  await notes.getByRole('button', { name: 'Agent Board' }).click();
+  const board = notes.getByRole('region', { name: 'Agent message board' });
+  await expect(board.getByRole('button', { name: 'Refresh' })).toHaveCSS('font-size', filterStyle.fontSize);
+  await expect(board.getByText('No messages.')).toHaveCSS('color', emptyStyle.color);
+  await notes.getByRole('button', { name: /‹ Notes/ }).click();
 
   await page.getByRole('button', { name: 'Git', exact: true }).click();
   const panel = panelOf(page);
@@ -136,10 +141,15 @@ test('Changes compares HEAD to disk and Commits reviews first-parent and initial
   await panel.getByRole('button', { name: 'topic.txt A' }).click();
   await expect(dialog.locator('.git-diff-add code')).toHaveText('topic-only line');
   await page.keyboard.press('Escape');
+  await expect(panel.getByRole('button', { name: 'topic.txt A' })).toBeFocused();
+  await panel.getByRole('button', { name: /Back/ }).click();
   await panel.getByRole('button', { name: /Initial checkout/ }).click();
+  await expect(panel.getByRole('heading', { name: 'Initial checkout' })).toBeVisible();
+  await expect(panel.locator('.git-commit-message p')).toHaveCount(0);
   await panel.getByRole('button', { name: 'tracked.txt A' }).click();
   await expect(dialog.locator('.git-diff-add code')).toHaveText('baseline');
   await page.keyboard.press('Escape');
+  await panel.getByRole('button', { name: /Back/ }).click();
   git('switch', 'topic');
   await panel.getByRole('button', { name: 'Refresh Git' }).click();
   await expect(panel.getByRole('button', { name: /HEAD -> topic/ })).toBeVisible();
@@ -156,6 +166,110 @@ test('Changes compares HEAD to disk and Commits reviews first-parent and initial
   await page.setViewportSize({ width: 1200, height: 760 });
   await select(page, 'Plain directory');
   await expect(panel.getByRole('status')).toHaveText('This project is outside a Git worktree.');
+});
+
+test('Commits reveals clipped subjects and opens on-demand details with keyboard return', async ({ shelfApp: { app, page, userDataDir } }, testInfo) => {
+  const cwd = join(userDataDir, 'commit-detail-repo');
+  const git = fixture(cwd);
+  const subject = 'Preserve the complete commit subject when the Git panel becomes narrow';
+  const body = 'First paragraph with a long line that wraps within the narrow Git detail panel.\nContinuation on the next line.\n\nSecond paragraph.\n\nReviewed-by: Shelf <shelf@example.invalid>';
+  for (let i = 0; i < 7; i++) {
+    git('commit', '--only', '--allow-empty', '-m', `Older fixture ${i + 1}`);
+  }
+  mkdirSync(join(cwd, 'docs'));
+  writeFileSync(join(cwd, 'docs', 'detail.txt'), 'detail contents\n');
+  git('add', 'docs/detail.txt');
+  git('commit', '--cleanup=verbatim', '-m', `${subject}\n\n${body}\n`);
+  git('tag', 'detail-anchor');
+  const shortSubject = 'Short title';
+  for (let i = 0; i < 22; i++) {
+    git('commit', '--allow-empty', '-m', i === 6 ? shortSubject : `Fixture commit ${i + 1}`);
+  }
+  const slowHash = git('rev-parse', 'HEAD').toString().trim();
+  await addProject(page, 'Commit detail repository', cwd);
+  await app.evaluate(({ ipcMain }, { channel, detailKind, slowHash }) => {
+    const handlers = Reflect.get(ipcMain, '_invokeHandlers') as Map<string, Parameters<typeof ipcMain.handle>[1]>;
+    const original = handlers.get(channel)!;
+    const details = { seen: 0, release: undefined as (() => void) | undefined, completed: false };
+    Reflect.set(ipcMain, 'commitDetailFixture', details);
+    ipcMain.removeHandler(channel);
+    ipcMain.handle(channel, async (event, projectId: string, request: GitReviewRequest) => {
+      if (request.kind !== detailKind) return original(event, projectId, request);
+      details.seen++;
+      const result = await original(event, projectId, request);
+      if (request.commit === slowHash) {
+        await new Promise<void>(resolve => { details.release = resolve; });
+        details.completed = true;
+      }
+      return result;
+    });
+  }, { channel: IPC.GIT_REVIEW, detailKind: GIT_COMMIT_DETAIL, slowHash });
+  await page.reload();
+  await select(page, 'Commit detail repository');
+  await page.getByRole('button', { name: 'Git', exact: true }).click();
+  const panel = panelOf(page);
+  const list = panel.locator('.git-panel-body').first();
+  await panel.getByRole('button', { name: 'Commits' }).click();
+  await expect(list.getByRole('listitem')).toHaveCount(30);
+  expect(await app.evaluate(({ ipcMain }) => Reflect.get(ipcMain, 'commitDetailFixture').seen)).toBe(0);
+  const resize = panel.getByRole('separator', { name: /^Resize Git/ });
+  await resize.press('Home');
+  await page.setViewportSize({ width: 600, height: 460 });
+  const short = list.getByRole('button', { name: new RegExp(shortSubject) });
+  await short.hover();
+  await expect(page.locator('.git-commit-tooltip')).toHaveCount(0);
+  await short.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(short).toBeFocused();
+  await expect(page.locator('.git-commit-tooltip')).toHaveCount(0);
+
+  const detail = list.getByRole('button', { name: new RegExp(subject) });
+  await detail.evaluate(el => el.scrollIntoView({ block: 'center' }));
+  await detail.hover();
+  await expect(page.locator('.git-commit-tooltip')).toHaveText(subject);
+  await expect(detail.locator('.git-commit-subject')).toHaveCSS('text-overflow', 'ellipsis');
+  await expect(detail.locator('.git-commit-subject')).toHaveCSS('white-space', 'nowrap');
+  await page.mouse.move(10, 20);
+  await expect(page.locator('.git-commit-tooltip')).toHaveCount(0);
+  await detail.focus();
+  await expect(detail).toBeFocused();
+  await expect(page.locator('.git-commit-tooltip')).toHaveText(subject);
+  await detail.blur();
+  await panel.screenshot({ path: testInfo.outputPath('git-commit-list.png'), animations: 'disabled' });
+  const scroll = await list.evaluate(el => el.scrollTop);
+  expect(scroll).toBeGreaterThan(0);
+
+  await detail.press('Enter');
+  const back = panel.getByRole('button', { name: /Back/ });
+  await expect(back).toBeFocused();
+  await expect(list).toBeHidden();
+  await expect(panel.getByRole('heading', { name: subject })).toBeVisible();
+  const message = panel.locator('.git-commit-message p');
+  expect(await message.textContent()).toBe(body);
+  await expect(message).toHaveCSS('white-space', 'pre-wrap');
+  await expect(panel.getByRole('heading', { name: '2 changed files' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'tracked.txt M' })).toBeVisible();
+  const file = panel.getByRole('button', { name: 'detail.txt docs A' });
+  await expect(file).toBeVisible();
+  await panel.screenshot({ path: testInfo.outputPath('git-commit-detail.png'), animations: 'disabled' });
+  await file.press('Enter');
+  await expect(dialogOf(page).locator('.git-diff-add code')).toHaveText('detail contents');
+  await page.keyboard.press('Escape');
+  await expect(file).toBeFocused();
+  await back.press('Enter');
+  await expect(detail).toBeFocused();
+  expect(await list.evaluate(el => el.scrollTop)).toBe(scroll);
+
+  await list.getByRole('button', { name: /Fixture commit 22/ }).click();
+  await expect(panel.getByRole('status')).toHaveText('Loading…');
+  await expect.poll(() => app.evaluate(({ ipcMain }) => Boolean(Reflect.get(ipcMain, 'commitDetailFixture').release))).toBe(true);
+  await back.click();
+  await short.click();
+  await expect(panel.getByRole('heading', { name: shortSubject })).toBeVisible();
+  await app.evaluate(({ ipcMain }) => Reflect.get(ipcMain, 'commitDetailFixture').release());
+  await expect.poll(() => app.evaluate(({ ipcMain }) => Reflect.get(ipcMain, 'commitDetailFixture').completed)).toBe(true);
+  await expect(panel.getByRole('heading', { name: shortSubject })).toBeVisible();
+  await expect(panel.getByRole('heading', { name: '0 changed files' })).toBeVisible();
 });
 
 test('loading diff dismisses with Escape and stale file and project responses stay out of the selection', async ({ shelfApp: { app, page, userDataDir } }) => {
@@ -226,6 +340,7 @@ test('Docker project reads its own checkout and bounds the diff before transfer'
     await page.keyboard.press('Escape');
     await panel.getByRole('button', { name: 'Commits' }).click();
     await panel.getByRole('button', { name: /Docker root/ }).click();
+    await expect(panel.getByRole('heading', { name: 'Docker root' })).toBeVisible();
     await panel.getByRole('button', { name: 'remote.txt A' }).click();
     await expect(dialog.locator('.git-diff-add code')).toHaveText('Docker base');
   } finally {
@@ -262,6 +377,12 @@ test('SSH project shows disconnected state and reads over the authenticated conn
     const dialog = dialogOf(page);
     await expect(dialog.locator('.git-diff-delete code')).toHaveText('SSH base');
     await expect(dialog.locator('.git-diff-add code')).toHaveText('SSH working');
+    await page.keyboard.press('Escape');
+    await panel.getByRole('button', { name: 'Commits' }).click();
+    await panel.getByRole('button', { name: /SSH root/ }).click();
+    await expect(panel.getByRole('heading', { name: 'SSH root' })).toBeVisible();
+    await panel.getByRole('button', { name: 'remote quote.txt A' }).click();
+    await expect(dialog.locator('.git-diff-add code')).toHaveText('SSH base');
   } finally {
     docker('stop', '-t', '0', container);
   }

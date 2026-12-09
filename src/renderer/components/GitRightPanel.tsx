@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
-import { GIT_CHANGE_SECTIONS, type GitReviewFile, type GitReviewRequest, type GitReviewResult } from '@shared/git-review';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { GIT_CHANGE_SECTIONS, GIT_COMMIT_DETAIL, type GitReviewCommit, type GitReviewFile, type GitReviewRequest, type GitReviewResult } from '@shared/git-review';
 import { closeRightSidebar } from '../store';
 import { dismissOnEscape, useDialogFocus } from '../utils/renderer-overlay';
 import { RightPanel } from './RightPanel';
@@ -28,29 +29,103 @@ function ReviewNotice({ result, empty, className = 'notes-empty' }: { result?: G
   return <div className={className} role="status">{result?.kind === 'notice' ? result.message : result ? empty : 'Loading…'}</div>;
 }
 
-function FileList({ files, open }: { files: GitReviewFile[]; open: (index: number) => void }) {
-  return <ul className="git-file-list">{files.map((file, index) => (
-    <li key={file.path}>
+function FileList({ files, open, commit = false }: { files: GitReviewFile[]; open: (index: number) => void; commit?: boolean }) {
+  return <ul className="git-file-list">{files.map((file, index) => {
+    const slash = commit ? file.path.lastIndexOf('/') : -1;
+    return <li key={file.path}>
       <button type="button" className="git-file-row" title={file.previousPath ? `${file.previousPath} → ${file.path}` : file.path} onClick={() => open(index)}>
-        <span className="git-file-name">{file.path}</span>
+        <span className="git-file-name">{file.path.slice(slash + 1)}
+          {slash !== -1 && <span className="git-file-directory">{file.path.slice(0, slash)}</span>}
+        </span>
         <span className="git-file-status">{file.status}</span>
       </button>
-    </li>
-  ))}</ul>;
+    </li>;
+  })}</ul>;
 }
 
-function CommitFiles({ projectId, commit, open }: { projectId: string; commit: string; open: OpenFile }) {
-  const request = useMemo(() => ({ kind: 'files', commit }) as const, [commit]);
+function CommitDetail({ projectId, commit, open }: { projectId: string; commit: GitReviewCommit; open: OpenFile }) {
+  const request = useMemo(() => ({ kind: GIT_COMMIT_DETAIL, commit: commit.hash }) as const, [commit.hash]);
   const result = useGitReview(projectId, request);
-  return result?.kind === 'files' && result.files.length
-    ? <FileList files={result.files} open={index => open({ entries: result.files.map(file => ({ file })), index, commit })} />
-    : <ReviewNotice result={result} empty="No changed files." />;
+  if (result?.kind !== GIT_COMMIT_DETAIL) return <ReviewNotice result={result} empty="Commit details are unavailable." />;
+  const message = result.message.replace(/\n$/, '');
+  const bodyStart = message.indexOf('\n\n');
+  const subject = bodyStart === -1 ? message : message.slice(0, bodyStart);
+  const body = bodyStart === -1 ? '' : message.slice(bodyStart + 2);
+  const entries = result.files.map(file => ({ file }));
+  return <>
+    <div className="git-commit-message">
+      <h2>{subject || '(No subject)'}</h2>
+      <CommitMetadata commit={commit} />
+      {body && <p>{body}</p>}
+    </div>
+    <h3>{entries.length} changed {entries.length === 1 ? 'file' : 'files'}</h3>
+    <FileList files={result.files} commit open={index => open({ entries, index, commit: commit.hash })} />
+  </>;
 }
 
-function GitReviewList({ projectId, kind, open }: { projectId: string; kind: 'changes' | 'commits'; open: OpenFile }) {
+function CommitMetadata({ commit }: { commit: GitReviewCommit }) {
+  return <span className="git-commit-meta">
+    <span className="git-commit-hash">{commit.shortHash}</span>
+    {commit.refs && <span>{commit.refs}</span>}
+  </span>;
+}
+
+function CommitRow({ commit, select }: { commit: GitReviewCommit; select: (commit: GitReviewCommit, row: HTMLButtonElement) => void }) {
+  const subject = commit.subject || '(No subject)';
+  const label = useRef<HTMLSpanElement>(null);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [anchor, setAnchor] = useState<DOMRect>();
+  const active = hovered || focused;
+  useLayoutEffect(() => {
+    const node = label.current;
+    if (!active || !node) return;
+    const scroller = node.closest('.git-panel-body');
+    const update = () => {
+      const bounds = node.getBoundingClientRect();
+      const viewport = scroller?.getBoundingClientRect();
+      const visible = viewport && bounds.bottom > viewport.top && bounds.top < viewport.bottom;
+      setAnchor(visible && node.scrollWidth > node.clientWidth ? bounds : undefined);
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    window.addEventListener('scroll', update, true);
+    window.addEventListener('resize', update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('scroll', update, true);
+      window.removeEventListener('resize', update);
+    };
+  }, [active, subject]);
+  const above = anchor && anchor.bottom > window.innerHeight / 2;
+  return <li>
+    <button type="button" className="git-commit-row" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
+      onFocus={event => setFocused(event.currentTarget.matches(':focus-visible'))} onBlur={() => setFocused(false)}
+      onClick={event => {
+        setHovered(false);
+        setFocused(false);
+        select(commit, event.currentTarget);
+      }}>
+      <span ref={label} className="git-commit-subject">{subject}</span>
+      <CommitMetadata commit={commit} />
+    </button>
+    {active && anchor && createPortal(
+      <span className="git-commit-tooltip" role="tooltip" style={{
+        left: anchor.left, width: anchor.width,
+        ...(above ? { bottom: window.innerHeight - anchor.top } : { top: anchor.bottom }),
+      }}>{subject}</span>, document.body)}
+  </li>;
+}
+
+function GitReviewList({ projectId, kind, open, selectCommit }: {
+  projectId: string;
+  kind: 'changes' | 'commits';
+  open: OpenFile;
+  selectCommit: (commit: GitReviewCommit, row: HTMLButtonElement) => void;
+}) {
   const request = useMemo(() => ({ kind }), [kind]);
   const result = useGitReview(projectId, request);
-  const [expanded, setExpanded] = useState<string>();
   if (result?.kind === 'changes') {
     const sections = GIT_CHANGE_SECTIONS.filter(section => result.sections[section].length);
     const entries = sections.flatMap(section => result.sections[section].map(file => ({ file, untracked: section === 'Untracked' })));
@@ -67,15 +142,9 @@ function GitReviewList({ projectId, kind, open }: { projectId: string; kind: 'ch
     });
   }
   if (result?.kind === 'commits' && result.commits.length) {
-    return <ul className="git-file-list">{result.commits.map(commit => <li key={commit.hash}>
-      <button type="button" className="git-commit-row" aria-expanded={expanded === commit.hash}
-        onClick={() => setExpanded(expanded === commit.hash ? undefined : commit.hash)}>
-        <span className="git-commit-hash">{commit.shortHash}</span>
-        <span>{commit.subject || '(No subject)'}</span>
-        {commit.refs && <span className="git-commit-refs">{commit.refs}</span>}
-      </button>
-      {expanded === commit.hash && <CommitFiles projectId={projectId} commit={commit.hash} open={open} />}
-    </li>)}</ul>;
+    return <ul className="git-file-list">{result.commits.map(commit => (
+      <CommitRow key={commit.hash} commit={commit} select={selectCommit} />
+    ))}</ul>;
   }
   return <ReviewNotice result={result} empty="No commits on this checkout." />;
 }
@@ -191,20 +260,41 @@ export function GitRightPanel({ projectId }: { projectId?: string }) {
   const [kind, setKind] = useState<'changes' | 'commits'>('changes');
   const [revision, setRevision] = useState(0);
   const [selection, setSelection] = useState<ReviewSelection>();
+  const [commit, setCommit] = useState<GitReviewCommit>();
+  const list = useRef<HTMLDivElement>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  const origin = useRef<{ row: HTMLButtonElement; scrollTop: number }>(null);
+  useLayoutEffect(() => {
+    if (commit) {
+      back.current?.focus();
+    } else if (origin.current && list.current) {
+      list.current.scrollTop = origin.current.scrollTop;
+      origin.current.row.focus({ preventScroll: true });
+      origin.current = null;
+    }
+  }, [commit]);
   return <RightPanel aria-label="Git" onRequestClose={() => closeRightSidebar('git')}
-    header={<><span className="right-panel-title">Git</span>
+    header={commit ? <button ref={back} type="button" className="notes-back" onClick={() => setCommit(undefined)}>‹ Back</button>
+      : <><span className="right-panel-title">Git</span>
       <button type="button" className="notes-new-btn" aria-label="Refresh Git" title="Refresh Git"
         disabled={!projectId} onClick={() => setRevision(revision + 1)}><RefreshIcon size={14} /></button></>}>
-    <nav className="notes-filter-row" aria-label="Git views">
+    {!commit && <nav className="notes-filter-row" aria-label="Git views">
       <button type="button" className={`notes-filter-tab${kind === 'changes' ? ' active' : ''}`}
         aria-pressed={kind === 'changes'} onClick={() => setKind('changes')}>Changes</button>
       <button type="button" className={`notes-filter-tab${kind === 'commits' ? ' active' : ''}`}
         aria-pressed={kind === 'commits'} onClick={() => setKind('commits')}>Commits</button>
-    </nav>
-    <div className="git-panel-body">
-      {projectId ? <GitReviewList key={`${kind}:${revision}`} projectId={projectId} kind={kind} open={setSelection} />
+    </nav>}
+    <div className="git-panel-body" ref={list} hidden={Boolean(commit)}>
+      {projectId ? <GitReviewList key={`${kind}:${revision}`} projectId={projectId} kind={kind} open={setSelection}
+        selectCommit={(selected, row) => {
+          origin.current = { row, scrollTop: list.current?.scrollTop ?? 0 };
+          setCommit(selected);
+        }} />
         : <div className="notes-empty">Select a project to view Git.</div>}
     </div>
+    {projectId && commit && <div className="git-panel-body">
+      <CommitDetail key={commit.hash} projectId={projectId} commit={commit} open={setSelection} />
+    </div>}
     {projectId && selection && <GitDiffReview projectId={projectId} selection={selection} select={setSelection} dismiss={() => setSelection(undefined)} />}
   </RightPanel>;
 }

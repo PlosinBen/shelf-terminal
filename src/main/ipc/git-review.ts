@@ -1,7 +1,7 @@
 import { ipcMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import { z } from 'zod';
-import type { GitReviewResult } from '@shared/git-review';
+import { GIT_COMMIT_DETAIL, type GitReviewResult } from '@shared/git-review';
 import { createConnector } from '../connector';
 import { queryGitReview } from '../connector/git-review';
 import { requireProjectOrShell } from '../project-windows';
@@ -12,7 +12,7 @@ const path = z.string().min(1).max(32_768);
 const requestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('changes') }),
   z.object({ kind: z.literal('commits') }),
-  z.object({ kind: z.literal('files'), commit: hash }),
+  z.object({ kind: z.literal(GIT_COMMIT_DETAIL), commit: hash }),
   z.object({
     kind: z.literal('diff'),
     commit: hash.optional(),
