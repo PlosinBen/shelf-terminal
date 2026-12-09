@@ -178,12 +178,12 @@ function placeInline(runtime: Runtime) {
   if (runtime.detached) return;
   const selected = selectedProjectId === runtime.projectId;
   const bounds = selected ? inlineBounds : null;
-  const restoreFocus = !!bounds && runtime.visible && !runtime.view.getVisible();
+  const shouldFocus = runtime.visible ? !runtime.view.getVisible() : getMainWindow()?.isFocused();
   // Shell dialogs cover the native view while its selected pane retains its DOM focus.
   setRuntimeVisible(runtime, !!bounds, selected);
   if (!bounds) return;
   runtime.view.setBounds(bounds);
-  if (restoreFocus) focusProjectContents(runtime.view.webContents);
+  if (shouldFocus) focusProjectContents(runtime.view.webContents);
 }
 
 export function usesBackgroundWindows() {
@@ -309,7 +309,11 @@ async function ensureRuntime(projectId: string, preload: string, rendererUrl: st
   const shell = getMainWindow();
   if (!shell || shell.isDestroyed()) throw new Error('Shelf window is unavailable');
   const view = new WebContentsView({
-    webPreferences: { preload, webviewTag: true, contextIsolation: true, nodeIntegration: false, sandbox: true },
+    webPreferences: {
+      preload, webviewTag: true, contextIsolation: true, nodeIntegration: false, sandbox: true,
+      // Inline presentation owns focus. Background renderer startup also navigates.
+      focusOnNavigation: false,
+    },
   });
   let rendererReady = () => {};
   const listening = new Promise<void>(resolve => { rendererReady = resolve; });

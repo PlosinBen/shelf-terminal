@@ -104,12 +104,18 @@ editor drafts are outside the guarantee; never describe this as saving all app d
 - `quitAndInstall` must run inside the approved commit callback, not before the gate or merely after an
   install-confirmation dialog. Shutdown is idempotent because lifecycle events can converge.
 
-## keybindings-shell#8 — Connect-prompt autofocus must preserve overlay focus  ·  [Decision]
+## keybindings-shell#8 — Connect-prompt autofocus follows foreground visibility  ·  [Decision]
 
 **Decision:** A disconnected Project's connect prompt uses a stable callback ref and a Project
 identity key. Autofocus runs on prompt mount/Project switch or when a blocking overlay closes;
 Quick Note, Settings, Command Picker, Project Edit and exit preparation suppress it while open.
+A hidden Project renderer also suppresses the prompt's autofocus until it becomes visible.
 Unrelated store updates must preserve the current input focus and draft.
+
+Project WebContents disable Electron's navigation autofocus. Background worker creation
+loads a renderer in the active Shelf window, where navigation can move native focus even
+if the view is hidden. The selected inline Project receives native focus when its view
+becomes visible in the focused Shelf window. The renderer then manages pane focus.
 
 **Reason:** An inline callback ref is replaced on each App render. React reattaches it, so an
 unconditional `.focus()` steals focus from Quick Note after sidebar or background state updates.

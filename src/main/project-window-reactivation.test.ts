@@ -44,6 +44,7 @@ const shell = Object.assign(new EventEmitter(), {
   webContents: new Contents(),
   isDestroyed: () => false,
   isEnabled: () => true,
+  isFocused: () => mocks.owner !== undefined,
   getChildWindows: () => [],
   contentView: { children: [] as View[], addChildView(view: View) { this.children.push(view); } },
 });

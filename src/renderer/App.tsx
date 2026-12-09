@@ -1250,8 +1250,8 @@ export function App() {
   const sshProjectFailure = activeProject && sshProjectFailures.get(activeProject.id);
   const remote = activeProject && !isWorktreeUnavailable(activeProject) && projectWindows.get(activeProject.id);
   const stableProjectViews = listStableProjectViews().filter(project => !projectWindows.has(project.id));
-  const connectPromptFocusBlocked = projects.some(project => project.id === quickNoteProjectId) || settingsVisible || commandPickerVisible
-    || editingProjectIndex !== null || appExitPreparing;
+  const connectPromptFocusBlocked = !runtimeVisible || projects.some(project => project.id === quickNoteProjectId)
+    || settingsVisible || commandPickerVisible || editingProjectIndex !== null || appExitPreparing;
   // Stable across unrelated store updates; reattach only when overlay ownership
   // changes or the keyed Project prompt mounts. See keybindings-shell#8.
   const focusConnectPrompt = useCallback((element: HTMLDivElement | null) => {

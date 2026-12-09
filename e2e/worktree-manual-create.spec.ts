@@ -30,6 +30,7 @@ import { getTheme } from '../src/renderer/themes';
 
 const PROJECT_ID = 'wt-base-project';
 const BASE_BRANCH = 'main';
+const BACKGROUND_FOCUS_CASE = 'background worker creation preserves the parent composer focus';
 
 async function expectReadableTooltip(tooltip: Locator, label: string) {
   await expect(tooltip).toHaveText(label);
@@ -186,6 +187,11 @@ test.describe('user-initiated worktree create', () => {
     }
     seedProject(userDataDir, repo, featureNoteDir, title.includes('agent proposal') || title.includes('Autopilot stop confirmation'),
       title.includes('startup selections') || title.includes('clear inherited'));
+    if (testInfo.title === BACKGROUND_FOCUS_CASE) {
+      const projectsPath = path.join(userDataDir, 'projects.json');
+      const [parent] = JSON.parse(fs.readFileSync(projectsPath, 'utf8'));
+      fs.writeFileSync(projectsPath, JSON.stringify([{ ...parent, autopilotCreateWorktrees: true }]));
+    }
     if (title.includes('Autopilot sidebar across projects') || title.includes('Autopilot stop confirmation')) {
       execFileSync('git', ['branch', 'base-target'], { cwd: repo });
       const otherRepo = path.join(repo, 'other');
@@ -249,7 +255,7 @@ test.describe('user-initiated worktree create', () => {
             }
           : {}),
       } as Record<string, string>,
-    });
+    }, testInfo.title === BACKGROUND_FOCUS_CASE ? 'native' : undefined);
     page = await app.firstWindow();
     await page.waitForSelector('.app', { timeout: 10_000 });
   });
@@ -1137,6 +1143,69 @@ test.describe('user-initiated worktree create', () => {
     await editor.getByRole('button', { name: 'Cancel' }).click();
     await expect(gear).toBeFocused();
     await expect(textarea).toHaveValue('composer draft');
+  });
+
+  const nativeFocusTest = process.platform === 'darwin' && process.env.SHELF_E2E_NATIVE_FOCUS !== '1' ? test.skip : test;
+  nativeFocusTest(BACKGROUND_FOCUS_CASE, async () => {
+    await app.evaluate(({ app, BrowserWindow }) => {
+      const shell = BrowserWindow.getAllWindows()[0];
+      shell.show();
+      shell.focus();
+      if (process.platform === 'darwin') app.focus({ steal: true });
+    });
+    await openAgentFromProject(page);
+    const parent = await activeProject();
+    const composer = parent.locator('.agent-textarea:visible');
+    const trace = await app.evaluateHandle(({ webContents }, url) => {
+      const contents = webContents.getAllWebContents().find(item => item.getURL() === url)!;
+      const state = { parentId: contents.id, blurs: 0 };
+      contents.on('blur', () => { state.blurs++; });
+      return state;
+    }, parent.url());
+    const parentId = await trace.evaluate(state => state.parentId);
+    const focused = () => app.evaluate(({ webContents }) => webContents.getFocusedWebContents()?.id);
+    const type = (keyCode: string) => app.evaluate(({ webContents }, key) => {
+      webContents.getFocusedWebContents()?.sendInputEvent({ type: 'char', keyCode: key });
+    }, keyCode);
+    let taskId: string | undefined;
+    for (const branch of ['focus-first', 'focus-second']) {
+      await expect(parent.locator('.agent-status-label:visible')).toHaveText('idle');
+      const replies = parent.locator('.agent-msg-reply').filter({ hasText: 'apptool autopilot.create ' });
+      const count = await replies.count();
+      await sendAgentPrompt(parent, `delay:1000|apptool:autopilot.create:${JSON.stringify({
+        taskId, branch: `feature/${branch}`, content: branch, provider: CODEX_PROVIDER,
+      })}`);
+      await expect(composer).toHaveValue('');
+      await composer.fill('draft');
+      await expect.poll(focused).toBe(parentId);
+      await trace.evaluate(state => { state.blurs = 0; });
+      await type('a');
+      await expect(composer).toHaveValue('drafta');
+      await expect(page.locator('.sidebar-item.worktree-child', { hasText: branch })).toBeVisible();
+      await type('b');
+      await expect(replies).toHaveCount(count + 1, { timeout: 20_000 });
+      const reply = await replies.last().innerText();
+      const result = JSON.parse(reply.slice(reply.indexOf('{')));
+      expect(result).toMatchObject({ ok: true, data: { taskId: expect.any(String), delivery: { state: 'received' } } });
+      taskId = result.data.taskId;
+      await type('c');
+      expect(await trace.evaluate(state => state.blurs), branch + ' changed native focus').toBe(0);
+      await expect.poll(focused).toBe(parentId);
+      await expect(page.locator('.sidebar-item.active')).toHaveAttribute('data-project-id', PROJECT_ID);
+      await expect(composer).toBeFocused();
+      await expect(composer).toHaveValue('draftabc');
+    }
+    await page.locator('.sidebar-item.worktree-child', { hasText: 'focus-second' }).click();
+    const worker = await activeProject();
+    await expect(worker.locator('.agent-textarea:visible')).toBeFocused();
+    const workerId = await app.evaluate(({ webContents }, url) =>
+      webContents.getAllWebContents().find(item => item.getURL() === url)?.id, worker.url());
+    expect(workerId).toBeDefined();
+    await expect.poll(focused).toBe(workerId);
+    await page.locator(`[data-project-id="${PROJECT_ID}"]`).click();
+    await expect.poll(focused).toBe(parentId);
+    await expect(composer).toBeFocused();
+    await expect(composer).toHaveValue('draftabc');
   });
 
   for (const authorized of [true, false]) {

@@ -441,6 +441,8 @@ The Worktree settings spec checks the Codex permission default, Full Access expl
 
 With `SHELF_E2E_NATIVE_FOCUS=1`, the project-window spec also shows the native windows and verifies that mouse and keyboard selection remain in the shell until the user presses Go to Project Window. Run in a desktop session where a test window may take foreground focus.
 
+The same opt-in enables the native focus regression in `e2e/worktree-manual-create.spec.ts`. It creates the first and second Autopilot workers through the Agent tool bridge while the parent has a draft, checks the selected Project and native WebContents, and routes characters to the focused contents. It then selects the worker and returns to the parent's draft.
+
 The project-window spec also holds navigation or holds READY at the main listener until the production startup deadline. Both cases read the actual error log and check for a single summary. Held navigation yields `mainFrameLoad: pending`, while held READY yields `mainFrameLoad: finished` with `ready: missing`. A normal retry on the same project must succeed without adding a summary. The fixtures verify classification of controlled failures. Diagnosing an unmodified session requires that session's own logs.
 
 `e2e/workspace-controls.spec.ts` 驗證一般 Tab 保留焦點、快捷鍵可到達八個底部切換鈕、兩側分隔線可用方向鍵調整，以及 Projects 寬度落盤。Shortcuts 案例以鍵盤指定、實際觸發及清除面板綁定，同時切換 reduced motion，核對錄製按鈕動畫停用。Agent flows 另驗證額度說明的焦點入口以及狀態選單從同 pane 還原 composer 焦點。Electron 的深淺色移除確認流程測試儲存兩張截圖，並核對一般和 hover 狀態的按鈕底色與文字色。
