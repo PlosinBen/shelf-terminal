@@ -24,8 +24,8 @@ function useGitReview(projectId: string, request: GitReviewRequest) {
   return response?.request === request ? response.result : undefined;
 }
 
-function ReviewNotice({ result, empty }: { result?: GitReviewResult; empty: string }) {
-  return <p className="git-review-notice" role="status">{result?.kind === 'notice' ? result.message : result ? empty : 'Loading…'}</p>;
+function ReviewNotice({ result, empty, className = 'notes-empty' }: { result?: GitReviewResult; empty: string; className?: string }) {
+  return <div className={className} role="status">{result?.kind === 'notice' ? result.message : result ? empty : 'Loading…'}</div>;
 }
 
 function FileList({ files, open }: { files: GitReviewFile[]; open: (index: number) => void }) {
@@ -181,7 +181,7 @@ function GitDiffReview({ projectId, selection, select, dismiss }: {
       </div>
       <div className="git-review-body" key={index}>
         {result?.kind === 'diff' ? <PatchBody patch={result.patch} split={split} copy={copy} />
-          : <ReviewNotice result={result} empty="No file differences." />}
+          : <ReviewNotice result={result} empty="No file differences." className="git-review-notice" />}
       </div>
     </div>
   </ShelfModalSurface>;
@@ -191,16 +191,19 @@ export function GitRightPanel({ projectId }: { projectId?: string }) {
   const [kind, setKind] = useState<'changes' | 'commits'>('changes');
   const [revision, setRevision] = useState(0);
   const [selection, setSelection] = useState<ReviewSelection>();
-  return <RightPanel aria-label="Git" className="git-right-panel" onRequestClose={() => closeRightSidebar('git')}
-    header={<><span>Git</span><button type="button" className="secondary-action" aria-label="Refresh Git"
-      title="Refresh Git" disabled={!projectId} onClick={() => setRevision(revision + 1)}><RefreshIcon /></button></>}>
-    <nav className="git-panel-tabs" aria-label="Git views">
-      <button type="button" className="secondary-action" aria-pressed={kind === 'changes'} onClick={() => setKind('changes')}>Changes</button>
-      <button type="button" className="secondary-action" aria-pressed={kind === 'commits'} onClick={() => setKind('commits')}>Commits</button>
+  return <RightPanel aria-label="Git" onRequestClose={() => closeRightSidebar('git')}
+    header={<><span className="right-panel-title">Git</span>
+      <button type="button" className="notes-new-btn" aria-label="Refresh Git" title="Refresh Git"
+        disabled={!projectId} onClick={() => setRevision(revision + 1)}><RefreshIcon size={14} /></button></>}>
+    <nav className="notes-filter-row" aria-label="Git views">
+      <button type="button" className={`notes-filter-tab${kind === 'changes' ? ' active' : ''}`}
+        aria-pressed={kind === 'changes'} onClick={() => setKind('changes')}>Changes</button>
+      <button type="button" className={`notes-filter-tab${kind === 'commits' ? ' active' : ''}`}
+        aria-pressed={kind === 'commits'} onClick={() => setKind('commits')}>Commits</button>
     </nav>
     <div className="git-panel-body">
       {projectId ? <GitReviewList key={`${kind}:${revision}`} projectId={projectId} kind={kind} open={setSelection} />
-        : <p className="git-review-notice">Select a project to view Git.</p>}
+        : <div className="notes-empty">Select a project to view Git.</div>}
     </div>
     {projectId && selection && <GitDiffReview projectId={projectId} selection={selection} select={setSelection} dismiss={() => setSelection(undefined)} />}
   </RightPanel>;

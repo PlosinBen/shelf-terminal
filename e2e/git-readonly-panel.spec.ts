@@ -37,6 +37,65 @@ const select = (page: Page, name: string) => page.getByRole('group', { name, exa
 const panelOf = (page: Page) => page.getByRole('complementary', { name: 'Git', exact: true });
 const dialogOf = (page: Page) => page.getByRole('dialog', { name: 'Git diff' });
 
+test('Git uses the same compact header, filters and empty state as Notes', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
+  const cwd = join(userDataDir, 'clean-repo');
+  fixture(cwd)('reset', '--hard', 'HEAD');
+  execFileSync('git', ['clean', '-fd'], { cwd });
+  await addProject(page, 'Clean repository', cwd);
+  await page.reload();
+  await select(page, 'Clean repository');
+
+  await page.getByRole('button', { name: 'Notes', exact: true }).click();
+  const notes = page.getByRole('complementary', { name: 'Notes', exact: true });
+  const notesEmpty = notes.getByText('No notes yet');
+  await expect(notesEmpty).toBeVisible();
+  const notesFilter = notes.getByRole('button', { name: /^Active\b/ });
+  await notes.screenshot({ path: testInfo.outputPath('notes-panel.png') });
+  const titleStyle = await notes.getByText('Notes', { exact: true }).evaluate(el => {
+    const { fontSize, fontWeight } = getComputedStyle(el);
+    return { fontSize, fontWeight };
+  });
+  const headerHeight = (await notes.locator('.right-panel-header').boundingBox())!.height;
+  const filterStyle = await notesFilter.evaluate(el => {
+    const { backgroundColor, borderColor, color, fontSize, padding } = getComputedStyle(el);
+    return { backgroundColor, borderColor, color, fontSize, padding };
+  });
+  const emptyStyle = await notesEmpty.evaluate(el => {
+    const { color, fontSize, padding, textAlign } = getComputedStyle(el);
+    return { color, fontSize, padding, textAlign };
+  });
+
+  await page.getByRole('button', { name: 'Git', exact: true }).click();
+  const panel = panelOf(page);
+  const empty = panel.getByRole('status');
+  const changes = panel.getByRole('button', { name: 'Changes' });
+  const commits = panel.getByRole('button', { name: 'Commits' });
+  await expect(empty).toHaveText('Working tree is clean.');
+  await panel.screenshot({ path: testInfo.outputPath('git-panel.png') });
+  await expect(panel.getByText('Git', { exact: true })).toHaveCSS('font-size', titleStyle.fontSize);
+  await expect(panel.getByText('Git', { exact: true })).toHaveCSS('font-weight', titleStyle.fontWeight);
+  expect((await panel.locator('.right-panel-header').boundingBox())!.height).toBe(headerHeight);
+  await expect(changes).toHaveAttribute('aria-pressed', 'true');
+  await expect(changes).toHaveCSS('font-size', filterStyle.fontSize);
+  await expect(changes).toHaveCSS('padding', filterStyle.padding);
+  await expect(changes).toHaveCSS('background-color', filterStyle.backgroundColor);
+  await expect(changes).toHaveCSS('border-color', filterStyle.borderColor);
+  await expect(changes).toHaveCSS('color', filterStyle.color);
+  await expect(empty).toHaveCSS('color', emptyStyle.color);
+  await expect(empty).toHaveCSS('font-size', emptyStyle.fontSize);
+  await expect(empty).toHaveCSS('padding', emptyStyle.padding);
+  await expect(empty).toHaveCSS('text-align', emptyStyle.textAlign);
+
+  await panel.getByRole('button', { name: 'Refresh Git' }).press('Enter');
+  await expect(empty).toHaveText('Working tree is clean.');
+  await commits.press('Space');
+  await expect(commits).toHaveAttribute('aria-pressed', 'true');
+  await expect(panel.getByRole('button', { name: /Initial checkout/ })).toBeVisible();
+  await changes.press('Enter');
+  await expect(changes).toBeFocused();
+  await expect(empty).toHaveText('Working tree is clean.');
+});
+
 test('Changes compares HEAD to disk and Commits reviews first-parent and initial diffs', async ({ shelfApp: { app, page, userDataDir } }) => {
   const cwd = join(userDataDir, 'review-repo');
   const git = fixture(cwd);

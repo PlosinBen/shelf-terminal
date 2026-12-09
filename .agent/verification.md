@@ -453,4 +453,6 @@ The project-window spec also holds navigation or holds READY at the main listene
 
 ## Git RightPanel
 
+`e2e/git-readonly-panel.spec.ts` 在同一 Electron 視窗比對 Git 與 Notes 的標題字級、面板標頭高度、所選分頁與空狀態樣式，並驗證鍵盤刷新及切換 Changes／Commits。兩個面板的截圖存於 Playwright test output。
+
 `npm run test:e2e -- e2e/git-readonly-panel.spec.ts e2e/workspace-controls.spec.ts e2e/notes.spec.ts e2e/project-window.spec.ts` 核對 Changes 的分區與 HEAD 到磁碟比較、初始和 merge commit、手動刷新、窄窗、Escape 回焦與延遲回應。加入 `SHELF_E2E_GIT_DOCKER=1` 可在 Docker 目標 checkout 驗證讀取、提交與過大 diff 提示，需要 Docker daemon 與可取得 `golang:1.26-bookworm`。加入 `SHELF_E2E_GIT_SSH=1` 可透過 Docker 內的 OpenSSH Server 核對未連線、認證後刷新及遠端路徑，需 Unix host、Docker、OpenSSH 及可在容器安裝 Git。`src/main/connector/git-review.test.ts` 使用隔離 Git worktree，另核對目標端的 stdout 上限及 transport 逾時。

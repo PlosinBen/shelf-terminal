@@ -1584,14 +1584,6 @@
   margin: 8px 0 4px;
 }
 
-.git-right-panel .right-panel-header-content {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.git-panel-tabs,
 .git-review-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -1600,7 +1592,6 @@
   padding: 8px 12px;
 }
 
-.git-panel-tabs [aria-pressed="true"],
 .git-review-toolbar [aria-pressed="true"] {
   background: var(--surface-hover);
   color: var(--accent);
@@ -1610,6 +1601,10 @@
 .git-review-body {
   min-height: 0;
   overflow: auto;
+}
+
+.git-panel-body .notes-empty {
+  overflow-wrap: anywhere;
 }
 
 .git-panel-body h3,
