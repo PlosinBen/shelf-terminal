@@ -7,7 +7,7 @@ import { RightPanel } from './RightPanel';
 import { ShelfModalSurface } from './ShelfModalSurface';
 import { CloseIcon, RefreshIcon } from './icons';
 
-type ReviewSelection = { entries: { file: GitReviewFile; untracked?: boolean }[]; index: number; commit?: string };
+type ReviewSelection = { file: GitReviewFile; untracked?: boolean; commit?: string };
 type OpenFile = (selection: ReviewSelection) => void;
 
 function useGitReview(projectId: string, request: GitReviewRequest) {
@@ -29,11 +29,11 @@ function ReviewNotice({ result, empty, className = 'notes-empty' }: { result?: G
   return <div className={className} role="status">{result?.kind === 'notice' ? result.message : result ? empty : 'Loading…'}</div>;
 }
 
-function FileList({ files, open, commit = false }: { files: GitReviewFile[]; open: (index: number) => void; commit?: boolean }) {
-  return <ul className="git-file-list">{files.map((file, index) => {
+function FileList({ files, open, commit = false }: { files: GitReviewFile[]; open: (file: GitReviewFile) => void; commit?: boolean }) {
+  return <ul className="git-file-list">{files.map(file => {
     const slash = commit ? file.path.lastIndexOf('/') : -1;
     return <li key={file.path}>
-      <button type="button" className="git-file-row" title={file.previousPath ? `${file.previousPath} → ${file.path}` : file.path} onClick={() => open(index)}>
+      <button type="button" className="git-file-row" title={file.previousPath ? `${file.previousPath} → ${file.path}` : file.path} onClick={() => open(file)}>
         <span className="git-file-name">{file.path.slice(slash + 1)}
           {slash !== -1 && <span className="git-file-directory">{file.path.slice(0, slash)}</span>}
         </span>
@@ -51,15 +51,15 @@ function CommitDetail({ projectId, commit, open }: { projectId: string; commit: 
   const bodyStart = message.indexOf('\n\n');
   const subject = bodyStart === -1 ? message : message.slice(0, bodyStart);
   const body = bodyStart === -1 ? '' : message.slice(bodyStart + 2);
-  const entries = result.files.map(file => ({ file }));
+  const files = result.files;
   return <>
     <div className="git-commit-message">
       <h2>{subject || '(No subject)'}</h2>
       <CommitMetadata commit={commit} />
       {body && <p>{body}</p>}
     </div>
-    <h3>{entries.length} changed {entries.length === 1 ? 'file' : 'files'}</h3>
-    <FileList files={result.files} commit open={index => open({ entries, index, commit: commit.hash })} />
+    <h3>{files.length} changed {files.length === 1 ? 'file' : 'files'}</h3>
+    <FileList files={files} commit open={file => open({ file, commit: commit.hash })} />
   </>;
 }
 
@@ -128,18 +128,11 @@ function GitReviewList({ projectId, kind, open, selectCommit }: {
   const result = useGitReview(projectId, request);
   if (result?.kind === 'changes') {
     const sections = GIT_CHANGE_SECTIONS.filter(section => result.sections[section].length);
-    const entries = sections.flatMap(section => result.sections[section].map(file => ({ file, untracked: section === 'Untracked' })));
-    if (!entries.length) return <ReviewNotice result={result} empty="Working tree is clean." />;
-    let offset = 0;
-    return sections.map(section => {
-      const files = result.sections[section];
-      const start = offset;
-      offset += files.length;
-      return <section key={section}>
-        <h3>{section}</h3>
-        <FileList files={files} open={index => open({ entries, index: start + index })} />
-      </section>;
-    });
+    if (!sections.length) return <ReviewNotice result={result} empty="Working tree is clean." />;
+    return sections.map(section => <section key={section}>
+      <h3>{section}</h3>
+      <FileList files={result.sections[section]} open={file => open({ file, untracked: section === 'Untracked' })} />
+    </section>);
   }
   if (result?.kind === 'commits' && result.commits.length) {
     return <ul className="git-file-list">{result.commits.map(commit => (
@@ -215,28 +208,29 @@ function PatchBody({ patch, split, copy }: { patch: string; split: boolean; copy
     : <div className="git-diff-pair" key={i}>{cell(left, left?.oldLine, 'old')}{cell(right, right?.newLine, 'new')}</div>)}</div>;
 }
 
-function GitDiffReview({ projectId, selection, select, dismiss }: {
+function GitDiffReview({ projectId, selection: { file, commit, untracked }, dismiss }: {
   projectId: string;
   selection: ReviewSelection;
-  select: (selection: ReviewSelection) => void;
   dismiss: () => void;
 }) {
-  const { entries, index, commit } = selection;
-  const { file, untracked } = entries[index];
   const request = useMemo(() => ({ kind: 'diff', file, commit, untracked }) as const, [file, commit, untracked]);
   const result = useGitReview(projectId, request);
   const focus = useDialogFocus('.git-review-close');
   const [split, setSplit] = useState(false);
-  const [copyStatus, setCopyStatus] = useState<{ request: GitReviewRequest; text: string }>();
+  const [copyStatus, setCopyStatus] = useState('');
   function copy(line: number) {
     void navigator.clipboard.writeText(`${file.path}:${line}`).then(
-      () => setCopyStatus({ request, text: 'Copied' }),
-      () => setCopyStatus({ request, text: 'Could not copy' }),
+      () => setCopyStatus('Copied'),
+      () => setCopyStatus('Could not copy'),
     );
   }
   return <ShelfModalSurface innerDialog className="git-review-surface" initialFocus=".git-review-close" dismiss={dismiss}>
     <div ref={focus} className="git-review-dialog" role="dialog" aria-modal="true" aria-label="Git diff"
-      onKeyDown={event => dismissOnEscape(event, dismiss)}>
+      onKeyDown={event => {
+        // Let the native dialog handle Tab before the workspace's field-only handler.
+        if (event.key === 'Tab') event.stopPropagation();
+        dismissOnEscape(event, dismiss);
+      }}>
       <header className="settings-header git-review-header">
         <span title={file.path}>{file.path}</span>
         <button type="button" className="settings-close git-review-close" aria-label="Close Git diff" onClick={dismiss}><CloseIcon size={16} /></button>
@@ -244,13 +238,9 @@ function GitDiffReview({ projectId, selection, select, dismiss }: {
       <div className="notes-filter-row git-review-toolbar">
         <button type="button" className={`notes-filter-tab${split ? '' : ' active'}`} aria-pressed={!split} onClick={() => setSplit(false)}>Unified</button>
         <button type="button" className={`notes-filter-tab${split ? ' active' : ''}`} aria-pressed={split} onClick={() => setSplit(true)}>Split</button>
-        <div className="git-review-navigation">
-          <button type="button" className="notes-new-btn" aria-label="Previous file" disabled={index === 0} onClick={() => select({ ...selection, index: index - 1 })}>←</button>
-          <button type="button" className="notes-new-btn" aria-label="Next file" disabled={index === entries.length - 1} onClick={() => select({ ...selection, index: index + 1 })}>→</button>
-        </div>
-        <span role="status">{copyStatus?.request === request ? copyStatus.text : ''}</span>
+        <span role="status">{copyStatus}</span>
       </div>
-      <div className="git-review-body" key={index}>
+      <div className="git-review-body">
         {result?.kind === 'diff' ? <PatchBody patch={result.patch} split={split} copy={copy} />
           : <ReviewNotice result={result} empty="No file differences." className="git-review-notice" />}
       </div>
@@ -297,6 +287,6 @@ export function GitRightPanel({ projectId }: { projectId?: string }) {
     {projectId && commit && <div className="git-panel-body">
       <CommitDetail key={commit.hash} projectId={projectId} commit={commit} open={setSelection} />
     </div>}
-    {projectId && selection && <GitDiffReview projectId={projectId} selection={selection} select={setSelection} dismiss={() => setSelection(undefined)} />}
+    {projectId && selection && <GitDiffReview projectId={projectId} selection={selection} dismiss={() => setSelection(undefined)} />}
   </RightPanel>;
 }

@@ -55,4 +55,4 @@ Renderer 由 `buildThemeVars()` 套用平鋪的 CSS 變數。破壞性操作使�
 
 BottomBar 的 Git 開關使用共用 RightPanel。開啟、切換目前專案或檢視，以及手動 Refresh 時查詢狀態或目前 HEAD 的最近 30 筆提交摘要。Commits 以單行 subject 為主，截斷時可用滑鼠或鍵盤焦點查看完整標題。選取提交後在同一面板載入完整訊息及變更檔案，返回時還原原列焦點和清單捲動位置。選取檔案時查單檔 diff。Changes 依序顯示 Staged、Conflicts、Unstaged、Untracked，保留 Git 區內順序及跨區重複項目。Tracked 檔案比較 HEAD 與磁碟，未追蹤檔案比較空白與磁碟。提交詳情中的檔案與 diff 共用第一個 parent，初始提交使用空樹。
 
-Git diff 使用 React modal，提供 Unified、Split、檔案巡覽及複製 `path:line`。載入期間可用 Escape 關閉並返回觸發列。請求結果與目前選取綁定，切換或關閉後捨棄延遲結果。二進位、常見 lockfile、超出 256 KiB 或 4,000 行的 diff 顯示提示。
+Git diff 使用 React modal 顯示單檔，提供 Unified、Split 及複製 `path:line`。原生 dialog 負責 Tab 巡覽，Git diff 攔截 Tab 的冒泡以避開工作區的表單欄位巡覽。Changes 和提交詳情都可用 Escape 或關閉鈕回到觸發列，再從清單選取其他檔案。載入期間也可關閉，關閉後捨棄延遲結果。二進位、常見 lockfile、超出 256 KiB 或 4,000 行的 diff 顯示提示。
