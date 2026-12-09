@@ -3326,6 +3326,43 @@ test.describe('agent flows via fake provider', () => {
     await expect(input).toHaveValue('draft in original pane');
   });
 
+  test('Agent Markdown file preview restores link focus with the opening input modality', async ({ shelfApp: { page: shell, userDataDir } }) => {
+    const page = await setupAttachmentProject(shell, userDataDir);
+    fs.writeFileSync(path.join(userDataDir, 'attachment-workspace', 'preview.md'), '# Preview fixture');
+    await openAgentTab(page);
+    await sendAgentPrompt(page, 'text:[Preview file](./preview.md)');
+    const link = page.locator('.agent-markdown').getByRole('link', { name: 'Preview file' });
+    const preview = page.getByRole('dialog', { name: 'Link preview' });
+    const close = preview.getByRole('button', { name: 'Close' });
+
+    await link.click();
+    await expect(preview).toContainText('Preview fixture');
+    await close.click();
+    await expect(preview).toHaveCount(0);
+    await expect(link).toBeFocused();
+    await expect(link).toHaveCSS('outline-style', 'none');
+
+    await link.click();
+    await expect(preview).toContainText('Preview fixture');
+    await page.keyboard.press('Escape');
+    await expect(preview).toHaveCount(0);
+    await expect(link).toBeFocused();
+    await expect(link).toHaveCSS('outline-style', 'none');
+
+    // Ordinary Tab keeps focus in the workspace while switching to keyboard input.
+    await page.keyboard.press('Tab');
+    await expect(link).toBeFocused();
+    await expect(link).toHaveCSS('outline-style', 'solid');
+    await expect(link).toHaveCSS('outline-width', '2px');
+    await page.keyboard.press('Enter');
+    await expect(preview).toContainText('Preview fixture');
+    await page.keyboard.press('Escape');
+    await expect(preview).toHaveCount(0);
+    await expect(link).toBeFocused();
+    await expect(link).toHaveCSS('outline-style', 'solid');
+    await expect(link).toHaveCSS('outline-width', '2px');
+  });
+
   test('closing menus, a dialog, or a link preview does not arm or complete Stop', async ({ shelfApp: { page: shell } }) => {
     const page = await setupProject(shell);
     await openAgentTab(page);

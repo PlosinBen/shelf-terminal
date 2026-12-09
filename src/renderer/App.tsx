@@ -393,7 +393,7 @@ export function App() {
   // bus handler right after ADD_PROJECT would hit the pre-add closure instead.
   const [projectsLoaded, setProjectsLoaded] = useState(false);
   const [pendingConnectId, setPendingConnectId] = useState<string | null>(null);
-  const [linkPreview, setLinkPreview] = useState<ShelfLinkPreview | null>(null);
+  const [linkPreview, setLinkPreview] = useState<(ShelfLinkPreview & { pointerOrigin?: HTMLAnchorElement }) | null>(null);
   const documentInput = linkPreview?.documentInput;
   const [sshProjectFailures, setSshProjectFailures] = useState(() => new Map<string, SshProjectFailure>());
   const updateSshProjectFailure = useCallback((projectId: string, failure?: SshProjectFailure) => {
@@ -416,8 +416,8 @@ export function App() {
   }, [projects, pendingConnectId]);
 
   useEffect(() => {
-    const showPreview = (preview: ShelfLinkPreview) =>
-      presentShelfModal({ kind: SHELF_MODAL.linkPreview, preview }, () => setLinkPreview(preview));
+    const showPreview = (preview: ShelfLinkPreview, pointerOrigin?: HTMLAnchorElement) =>
+      presentShelfModal({ kind: SHELF_MODAL.linkPreview, preview }, () => setLinkPreview({ ...preview, pointerOrigin }));
     const handleLinkClick = (event: MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0) return;
       const target = event.target;
@@ -449,6 +449,8 @@ export function App() {
         ...(source.kind === SKILLS_PREVIEW_SOURCE || source.kind === PM_REPLY_SOURCE ? { destinationProjectId: getActiveProjectId() ?? undefined } : {}),
         destination: anchor.getAttribute(LINK_OPEN.destinationAttribute) === LINK_OPEN.external ? LINK_OPEN.external : undefined,
       };
+      const pointerOrigin = event.detail > 0 && source.kind === 'project-tab' && anchor.closest('.agent-markdown')
+        ? anchor : undefined;
       void window.shelfApi.linkOpen(input).then(async result => {
         if (result.kind === 'web') {
           await openWebTab(result.projectId, { url: result.url });
@@ -456,7 +458,8 @@ export function App() {
           const { projectId, ...tab } = result.tab;
           await openWebTab(projectId, { ...tab, returnTabId: source.kind === 'project-tab' ? source.tabId : undefined });
         } else if (result.kind === 'message' || result.kind === 'file') {
-          void showPreview({ result, documentInput: result.kind === 'file' && result.canOpenDocument ? input : undefined });
+          void showPreview({ result, documentInput: result.kind === 'file' && result.canOpenDocument ? input : undefined },
+            result.kind === 'file' ? pointerOrigin : undefined);
         }
       }).catch(error => {
         void showPreview({ result: { kind: 'message', title: error instanceof Error ? error.message : 'Shelf could not open this link', url: rawHref } });
@@ -1409,6 +1412,7 @@ export function App() {
       {!projectWindowId && <GlobalRequestPrompts />}
       {linkPreview && <LinkPreview
         result={linkPreview.result}
+        pointerOrigin={linkPreview.pointerOrigin}
         close={() => setLinkPreview(null)}
         openDocument={documentInput && (async () => {
           await openPreviewDocument(documentInput);

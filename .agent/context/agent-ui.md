@@ -365,3 +365,11 @@ Worker 引線沿用左側 subproject 的樹形規則。前方 worker 的垂直�
 Agent View 自當前回合開始或最後一次輸出滿 30 秒後，在原 running 指示顯示 `Waiting for output · m:ss`，並保留雙 Esc 停止提示。Provider 明確回報的 `runningDetail` 優先顯示。清除該欄位後，指示依實際無輸出時間恢復。
 
 各 View 使用自己的單調時鐘時間戳，切換分頁保留已經過的時間。連線心跳、usage、排隊提示、使用者訊息與獨立背景工作事件都不刷新時間。串流與工具卡片更新沿用現有內容路徑。計時器只更新可見的 running 指示，避免定時重繪歷史或重新執行列表的捲動跟隨。
+
+## agent-ui#21 — Agent 檔案預覽關閉後的連結外框 · [Gotcha]
+
+**Symptom**　用滑鼠開啟 Agent Markdown 的檔案預覽再按 Esc，原連結會出現鍵盤焦點外框。
+
+**Root cause**　Chromium 的 `dialog.close()` 會將焦點還給原本的連結。Esc 讓恢復焦點的連結符合 `:focus-visible`。
+
+**Fix**　保留瀏覽器的回焦行為。從滑鼠開啟的預覽按 Esc 時，暫時隱藏原連結的外框，直到連結失焦或收到下一次鍵盤或指標輸入。滑鼠按 Close 與鍵盤啟用連結沿用原生焦點指示。

@@ -4,11 +4,27 @@ import { CopyIcon } from './CopyIcon';
 import { ShelfModalSurface } from './ShelfModalSurface';
 import { projectWindowId } from '../project-window-role';
 
-export function LinkPreview({ result, close, openDocument, ready }: {
+function suppressPointerReturnOutline(anchor: HTMLAnchorElement) {
+  const listeners = new AbortController();
+  const clear = () => {
+    anchor.classList.remove('link-preview-pointer-return');
+    listeners.abort();
+  };
+  anchor.classList.add('link-preview-pointer-return');
+  anchor.addEventListener('blur', clear, { signal: listeners.signal });
+  // Escape has already passed window capture. The next interaction can show
+  // the regular focus indicator without moving focus off the restored anchor.
+  const options = { capture: true, signal: listeners.signal };
+  window.addEventListener('keydown', clear, options);
+  window.addEventListener('pointerdown', clear, options);
+}
+
+export function LinkPreview({ result, close, openDocument, ready, pointerOrigin }: {
   result: LinkPreviewResult;
   close: () => void;
   openDocument?: () => Promise<void>;
   ready?: () => void;
+  pointerOrigin?: HTMLAnchorElement;
 }) {
   const selected = useRef<HTMLSpanElement>(null);
   const originalId = useId();
@@ -45,10 +61,17 @@ export function LinkPreview({ result, close, openDocument, ready }: {
     }
   }, [result]);
   useEffect(() => {
-    const key = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); close(); } };
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      // Chromium restores the anchor on dialog.close() with Escape's keyboard modality.
+      if (pointerOrigin?.isConnected) suppressPointerReturnOutline(pointerOrigin);
+      close();
+    };
     document.addEventListener('keydown', key, true);
     return () => document.removeEventListener('keydown', key, true);
-  }, [close]);
+  }, [close, pointerOrigin]);
   // Worker paths are POSIX even on Windows. Local Windows paths are drive-rooted or UNC.
   const title = result.kind === 'message' ? result.title
     : result.path.slice(result.path.lastIndexOf(result.path.startsWith('/') ? '/' : '\\') + 1);

@@ -963,6 +963,9 @@ button.fold-header:focus-visible,
   color: var(--accent);
 }
 
+.agent-markdown a.link-preview-pointer-return:focus-visible {
+  outline: none;
+}
 .agent-markdown a:hover {
   text-decoration: underline;
 }
