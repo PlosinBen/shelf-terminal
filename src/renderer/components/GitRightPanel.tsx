@@ -5,7 +5,7 @@ import { closeRightSidebar } from '../store';
 import { dismissOnEscape, useDialogFocus } from '../utils/renderer-overlay';
 import { RightPanel } from './RightPanel';
 import { ShelfModalSurface } from './ShelfModalSurface';
-import { RefreshIcon } from './icons';
+import { CloseIcon, RefreshIcon } from './icons';
 
 type ReviewSelection = { entries: { file: GitReviewFile; untracked?: boolean }[]; index: number; commit?: string };
 type OpenFile = (selection: ReviewSelection) => void;
@@ -206,7 +206,7 @@ function PatchBody({ patch, split, copy }: { patch: string; split: boolean; copy
     return <div key={key} className={`git-diff-cell git-diff-${line?.type ?? 'blank'}`}>
       {number === undefined ? <span className="git-line-number" /> :
         <button type="button" className="git-line-number" aria-label={`Copy path:${number}`} title={`Copy path:${number}`} onClick={() => copy(number)}>{number}</button>}
-      <span aria-hidden="true">{sign}</span><code>{line?.text}</code>
+      <span className="git-diff-sign" aria-hidden="true">{sign}</span><code>{line?.text}</code>
     </div>;
   }
   if (!split) return <div className="git-patch">{lines.map((line, i) => cell(line, line.newLine ?? line.oldLine, String(i)))}</div>;
@@ -237,15 +237,17 @@ function GitDiffReview({ projectId, selection, select, dismiss }: {
   return <ShelfModalSurface innerDialog className="git-review-surface" initialFocus=".git-review-close" dismiss={dismiss}>
     <div ref={focus} className="git-review-dialog" role="dialog" aria-modal="true" aria-label="Git diff"
       onKeyDown={event => dismissOnEscape(event, dismiss)}>
-      <header className="git-review-header">
-        <strong title={file.path}>{file.path}</strong>
-        <button type="button" className="git-review-close secondary-action" aria-label="Close Git diff" onClick={dismiss}>×</button>
+      <header className="settings-header git-review-header">
+        <span title={file.path}>{file.path}</span>
+        <button type="button" className="settings-close git-review-close" aria-label="Close Git diff" onClick={dismiss}><CloseIcon size={16} /></button>
       </header>
-      <div className="git-review-toolbar">
-        <button type="button" className="secondary-action" aria-pressed={!split} onClick={() => setSplit(false)}>Unified</button>
-        <button type="button" className="secondary-action" aria-pressed={split} onClick={() => setSplit(true)}>Split</button>
-        <button type="button" className="secondary-action" aria-label="Previous file" disabled={index === 0} onClick={() => select({ ...selection, index: index - 1 })}>←</button>
-        <button type="button" className="secondary-action" aria-label="Next file" disabled={index === entries.length - 1} onClick={() => select({ ...selection, index: index + 1 })}>→</button>
+      <div className="notes-filter-row git-review-toolbar">
+        <button type="button" className={`notes-filter-tab${split ? '' : ' active'}`} aria-pressed={!split} onClick={() => setSplit(false)}>Unified</button>
+        <button type="button" className={`notes-filter-tab${split ? ' active' : ''}`} aria-pressed={split} onClick={() => setSplit(true)}>Split</button>
+        <div className="git-review-navigation">
+          <button type="button" className="notes-new-btn" aria-label="Previous file" disabled={index === 0} onClick={() => select({ ...selection, index: index - 1 })}>←</button>
+          <button type="button" className="notes-new-btn" aria-label="Next file" disabled={index === entries.length - 1} onClick={() => select({ ...selection, index: index + 1 })}>→</button>
+        </div>
         <span role="status">{copyStatus?.request === request ? copyStatus.text : ''}</span>
       </div>
       <div className="git-review-body" key={index}>

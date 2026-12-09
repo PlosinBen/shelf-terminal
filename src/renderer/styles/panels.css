@@ -1585,16 +1585,28 @@
 }
 
 .git-review-toolbar {
-  display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
+  padding-inline: var(--space-4);
 }
 
-.git-review-toolbar [aria-pressed="true"] {
-  background: var(--surface-hover);
-  color: var(--accent);
+.git-review-navigation {
+  display: flex;
+  gap: var(--space-1);
+  padding-inline-start: var(--space-1);
+  border-inline-start: 1px solid var(--border);
+}
+
+.git-review-navigation button:disabled {
+  opacity: 0.4;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.git-review-toolbar [role="status"] {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
 }
 
 .git-panel-body,
@@ -1736,33 +1748,34 @@
   background: var(--bg);
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  font-size: var(--text-base);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--elevation-dialog);
 }
 
 .git-review-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  gap: var(--space-2);
 }
 
-.git-review-header strong {
+.git-review-header span {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.git-review-close {
+  flex-shrink: 0;
 }
 
 .git-patch {
   font-family: var(--font-mono);
   font-size: var(--text-sm);
+  line-height: 1.5;
 }
 
 .git-diff-cell {
   display: grid;
   grid-template-columns: 5ch 2ch minmax(0, 1fr);
-  min-height: 1lh;
+  padding-inline: var(--space-2) var(--space-3);
 }
 
 .git-diff-cell code {
@@ -1776,10 +1789,23 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: inherit;
+  color: var(--text-muted);
   font: inherit;
   text-align: end;
   align-self: start;
+}
+
+button.git-line-number:hover {
+  text-decoration: underline;
+}
+
+.git-diff-sign {
+  text-align: center;
+}
+
+.git-diff-meta {
+  color: var(--text-muted);
+  background: var(--bg-secondary);
 }
 
 .git-diff-pair {
@@ -1799,4 +1825,9 @@
 .git-diff-delete {
   background: var(--diff-del-bg);
   color: var(--diff-del-fg);
+}
+
+.git-diff-add .git-line-number,
+.git-diff-delete .git-line-number {
+  color: inherit;
 }

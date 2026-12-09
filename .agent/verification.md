@@ -470,4 +470,6 @@ The project-window spec also holds navigation or holds READY at the main listene
 
 400px 欄寬案例核對六筆提交列的內距、標題與提交資訊的間距、主題色全寬底線（含末列）及長標題截斷。實際面板截圖 `git-commits-400px.png` 存於 Playwright test output。
 
+Changes 案例在同一 renderer 比對 Unified 與 Git 面板 Changes 的選取樣式，核對關閉鈕的初始焦點、metadata 與新增行號色，並用鍵盤切換 Split 及前後檔案。Playwright test output 包含 Git 面板參照、Unified、Split 和窄版 overlay 的截圖。
+
 `npm run test:e2e -- e2e/git-readonly-panel.spec.ts e2e/workspace-controls.spec.ts e2e/notes.spec.ts e2e/project-window.spec.ts` 核對 Changes 的分區與 HEAD 到磁碟比較、初始和 merge commit、手動刷新、窄窗、Escape 回焦與延遲回應。加入 `SHELF_E2E_GIT_DOCKER=1` 可在 Docker 目標 checkout 驗證讀取、提交與過大 diff 提示，需要 Docker daemon 與可取得 `golang:1.26-bookworm`。加入 `SHELF_E2E_GIT_SSH=1` 可透過 Docker 內的 OpenSSH Server 核對未連線、認證後刷新及遠端路徑，需 Unix host、Docker、OpenSSH 及可在容器安裝 Git。`src/main/connector/git-review.test.ts` 使用隔離 Git worktree，另核對目標端的 stdout 上限及 transport 逾時。

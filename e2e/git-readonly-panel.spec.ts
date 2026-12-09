@@ -101,7 +101,7 @@ test('Git uses the same compact header, filters and empty state as Notes', async
   await expect(empty).toHaveText('Working tree is clean.');
 });
 
-test('Changes compares HEAD to disk and Commits reviews first-parent and initial diffs', async ({ shelfApp: { app, page, userDataDir } }) => {
+test('Changes compares HEAD to disk and Commits reviews first-parent and initial diffs', async ({ shelfApp: { app, page, userDataDir } }, testInfo) => {
   const cwd = join(userDataDir, 'review-repo');
   const git = fixture(cwd);
   await addProject(page, 'Review repository', cwd);
@@ -115,6 +115,32 @@ test('Changes compares HEAD to disk and Commits reviews first-parent and initial
   await expect(panel.getByRole('heading')).toHaveText(['Staged', 'Unstaged', 'Untracked']);
   const tracked = panel.getByRole('button', { name: 'tracked.txt M', exact: true });
   await expect(tracked).toHaveCount(2);
+  const changes = panel.getByRole('button', { name: 'Changes' });
+  const filterStyle = await changes.evaluate(el => {
+    const { backgroundColor, borderColor, color, fontSize, padding } = getComputedStyle(el);
+    return { backgroundColor, borderColor, color, fontSize, padding };
+  });
+  await panel.screenshot({ path: testInfo.outputPath('git-changes-reference.png') });
+  await tracked.first().click();
+  await expect(dialog.locator('.git-diff-add code')).toHaveText('working value');
+  await dialog.screenshot({ path: testInfo.outputPath('git-diff-unified.png'), animations: 'disabled' });
+  const unified = dialog.getByRole('button', { name: 'Unified' });
+  await expect(unified).toHaveAttribute('aria-pressed', 'true');
+  await expect(unified).toHaveCSS('padding', filterStyle.padding);
+  await expect(unified).toHaveCSS('font-size', filterStyle.fontSize);
+  await expect(unified).toHaveCSS('background-color', filterStyle.backgroundColor);
+  await expect(unified).toHaveCSS('border-color', filterStyle.borderColor);
+  await expect(unified).toHaveCSS('color', filterStyle.color);
+  const close = dialog.getByRole('button', { name: 'Close Git diff' });
+  await expect(close).toBeFocused();
+  await expect(close).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  const mutedColor = await dialog.getByRole('status').evaluate(el => getComputedStyle(el).color);
+  await expect(dialog.locator('.git-diff-meta code').first()).toHaveCSS('color', mutedColor);
+  const addition = dialog.locator('.git-diff-add');
+  const additionColor = await addition.locator('code').evaluate(el => getComputedStyle(el).color);
+  await expect(addition.getByRole('button', { name: 'Copy path:1' })).toHaveCSS('color', additionColor);
+  await page.keyboard.press('Escape');
+  await expect(tracked.first()).toBeFocused();
   for (const row of await tracked.all()) {
     await row.click();
     await expect(dialog.locator('.git-diff-delete code')).toHaveText('baseline');
@@ -126,9 +152,14 @@ test('Changes compares HEAD to disk and Commits reviews first-parent and initial
 
   await tracked.last().click();
   await dialog.getByRole('button', { name: 'Next file' }).click();
-  await dialog.getByRole('button', { name: 'Split' }).click();
+  await dialog.getByRole('button', { name: 'Split' }).press('Space');
   await expect(dialog.locator('.git-diff-pair .git-diff-blank')).toHaveCount(1);
   await expect(dialog.locator('.git-diff-add code')).toHaveText('new working file');
+  await dialog.getByRole('button', { name: 'Previous file' }).press('Enter');
+  await expect(dialog.locator('.git-diff-delete code')).toHaveText('baseline');
+  await expect(dialog.getByRole('button', { name: 'Split' })).toHaveAttribute('aria-pressed', 'true');
+  await dialog.screenshot({ path: testInfo.outputPath('git-diff-split.png'), animations: 'disabled' });
+  await dialog.getByRole('button', { name: 'Next file' }).press('Enter');
   await dialog.getByRole('button', { name: 'Copy path:1' }).click();
   await expect(dialog.getByRole('status')).toHaveText('Copied');
   const filename = 'untracked-file-with-a-long-name.txt';
@@ -162,6 +193,8 @@ test('Changes compares HEAD to disk and Commits reviews first-parent and initial
   const bounds = (await dialog.boundingBox())!;
   expect(bounds.x).toBeGreaterThanOrEqual(0);
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(425);
+  await expect(dialog.locator('.git-diff-add code')).toHaveText('new working file');
+  await dialog.screenshot({ path: testInfo.outputPath('git-diff-narrow.png'), animations: 'disabled' });
   await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 1200, height: 760 });
   await select(page, 'Plain directory');
