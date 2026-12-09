@@ -31,6 +31,7 @@ Begin every user-facing final reply in natural language with `Ben,`. If the requ
 - Bug fix 依 **systematic-debugging**，須先用迴歸測試重現問題，再修正。
 - **開發中，每次修正跑能驗證該行為的最小測試。Feature 或 bug fix 收尾前，在最終版本跑 `npm run check`（lint 與型別檢查）、完整 unit suite，以及涵蓋變更與受影響既有流程的 E2E。**
 - **Renderer 行為變更須同批新增或更新對應的 E2E，並執行受影響的 spec。** 所需環境不可用時，完成其餘可獨立執行的檢查，並回報未驗證的行為與具體阻礙。沒有可供 E2E 驗證的 core／非 UI 邏輯以 unit test 為主。
+- **派工修正可見 UI 時，由 parent 在合併前看圖驗收。** 派工條件、worker 截圖交付與退回方式見 [UI 修正的截圖驗收](.agent/verification.md#ui-修正的截圖驗收)。
 - 不要直接啟動 dev server 或 Electron。驗證使用專案的 npm scripts，執行方式與環境前提見 [.agent/verification.md](.agent/verification.md)。
 - `.agent/features/` 是暫時開發 context（gitignored、不跨機器同步）— **程式碼 / 測試 / 永久 doc 絕對禁止引用它**
 - 採用足以滿足當前需求的最簡單設計，改動限於本次任務所需。

@@ -39,6 +39,12 @@ Remove Project 案例驗證背景 Project 的可見性、遮罩和鍵鼠阻擋�
 
 全域請求案例使用隔離 fixture 觀察 web.fetch、browser_open 和 External URL intent 的 owner、原生圖層、鍵鼠阻擋及 composer 草稿與游標。保護性導覽從 Project 發起時在該 Project 視窗呈現，Shell 的筆記連結保持 Shell 為 owner。原授權、FIFO、逾時、按鍵重複及預設 app 錯誤的證據來自各請求的 unit 與 E2E。
 
+## UI 修正的截圖驗收
+
+1. 派工時，parent 指定要看的畫面、操作狀態及預期結果。若要與既有元件一致，點名參考元件；若問題只在窄欄或聚焦時出現，指定對應欄寬或焦點狀態。
+2. Worker 在受測 commit 擷取能判斷該問題的畫面。需對照時，讓兩張圖使用相同主題、尺寸及相關資料條件。交付報告附 commit、畫面狀態與 parent 可開啟的截圖路徑。焦點還原、捲動位置等互動另附對應 E2E 結果。
+3. 合併前，parent 實際開啟截圖，逐項核對派工時約定的預期。畫面缺少指定狀態時請 worker 補圖；結果不符時交回同一 worker 修正，再審受影響的畫面。符合預期後才放行；仍有設計取捨需要決定時，再請使用者判斷。
+
 ## Agent 鍵盤操作
 
 Worktree reconciliation 的 Agent file mentions 案例以實際 child checkout 驗證相對路徑、同名檔案、目錄篩選、方向鍵、Tab、Enter、Esc、晚到的搜尋回應與合成 IME。Fake provider 從收到的 prompt 取得路徑並以 session cwd 開檔。SSH agent deploy spec 的 dispatcher／direct 路徑以同一 fake provider 從容器內的 session cwd 開檔。真人 provider 和真實 IME 候選視窗需獨立驗證。
