@@ -379,7 +379,6 @@ export type KeybindingAction =
   | 'openCommandPicker'
   | 'toggleDevTools'
   | 'toggleNotes'
-  | 'togglePm'
   | 'toggleSkills'
   | 'toggleMcp'
   | 'toggleBackup'
@@ -411,12 +410,6 @@ export interface AppSettings {
   maxUploadSizeMB: number;
   defaultLocalPath?: string;
   unicode11?: boolean;
-  pmProvider?: PmProviderConfig;
-  telegram?: TelegramConfig;
-  /** Persisted PM Active (telegram listener) on/off intent. Restored at launch
-   *  (start if true + telegram configured). Toggled via PM_SET_ACTIVE, and
-   *  auto-set false when the listener stops on a fatal/conflict error. */
-  pmActive?: boolean;
   agentDisplay?: Partial<Record<AgentDisplayKey, AgentDisplayMode>>;
   commandPreviewLines?: number;
   /** Space between agent messages in CSS pixels, including nested messages. */
@@ -437,7 +430,7 @@ export interface AppSettings {
   worktreeStartupEnabled?: boolean;
   worktreeStartupText?: string;
   agentIdleTeardownMinutes: number;
-  providerModels?: Partial<Record<PmProviderType | AgentCustomModelProvider, ProviderModel[]>>;
+  providerModels?: Partial<Record<AgentCustomModelProvider, ProviderModel[]>>;
   /** Persisted width (px) of the left project sidebar. Restored at launch;
    *  clamped to a usable range when applied. */
   sidebarWidth?: number;
@@ -535,14 +528,8 @@ export type FeatureNoteListResult =
   | { ok: true; notes: FeatureNoteInfo[] }
   | { ok: false; error: string };
 
-// ── PM Agent ──
-
-export type PmProviderType = 'openai' | 'gemini' | 'ollama';
-
 export interface ProviderModel {
   id: string;
-  /** Optional — dynamically-discovered models (e.g. ollama) don't carry this.
-   *  Renderer should render `(<N>K)` only when present. */
   contextWindow?: number;
   reasoning?: boolean;
 }
@@ -604,45 +591,6 @@ export interface AgentQueueItem {
   state: 'queued' | 'running';
 }
 
-export interface PmProviderMeta {
-  id: PmProviderType;
-  label: string;
-  baseURL?: string;
-  defaultModel: string;
-  models: ProviderModel[];
-  /** When true, SettingsPanel calls `pm.listModels(baseURL)` and merges the
-   *  result with user-defined custom entries. See pm-agent#10. */
-  dynamicModelList?: boolean;
-}
-
-export const PM_PROVIDERS: PmProviderMeta[] = [
-  {
-    id: 'openai', label: 'OpenAI', defaultModel: 'gpt-4o',
-    models: [
-      { id: 'gpt-4o', contextWindow: 128000 },
-      { id: 'gpt-4o-mini', contextWindow: 128000 },
-      { id: 'gpt-4.1', contextWindow: 1047576 },
-      { id: 'gpt-4.1-mini', contextWindow: 1047576 },
-      { id: 'gpt-4.1-nano', contextWindow: 1047576 },
-      { id: 'o3', contextWindow: 200000, reasoning: true },
-      { id: 'o4-mini', contextWindow: 200000, reasoning: true },
-    ],
-  },
-  {
-    id: 'gemini', label: 'Gemini', baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai', defaultModel: 'gemini-2.5-flash',
-    models: [
-      { id: 'gemini-2.5-flash', contextWindow: 1048576, reasoning: true },
-      { id: 'gemini-2.5-pro', contextWindow: 1048576, reasoning: true },
-      { id: 'gemini-2.0-flash', contextWindow: 1048576 },
-    ],
-  },
-  {
-    id: 'ollama', label: 'Ollama (local)', baseURL: 'http://localhost:11434/v1', defaultModel: 'qwen3:8b',
-    models: [],
-    dynamicModelList: true,
-  },
-];
-
 /**
  * Agent providers that accept user-defined custom models. Copilot is excluded —
  * its SDK validates model IDs against GitHub's API and would reject custom entries.
@@ -657,91 +605,6 @@ export const AGENT_PROVIDER_REGISTRY: {
   label: AGENT_PROVIDERS[id].label,
   models: [],
 }));
-
-export function getModelsForProvider(providerType: PmProviderType, custom?: Partial<Record<PmProviderType, ProviderModel[]>>): ProviderModel[] {
-  const defaults = PM_PROVIDERS.find((p) => p.id === providerType)?.models ?? [];
-  const overrides = custom?.[providerType];
-  if (!overrides || overrides.length === 0) return defaults;
-  const merged = [...defaults];
-  for (const o of overrides) {
-    const idx = merged.findIndex((m) => m.id === o.id);
-    if (idx >= 0) merged[idx] = o;
-    else merged.push(o);
-  }
-  return merged;
-}
-
-export interface PmProviderConfig {
-  provider: PmProviderType;
-  apiKey: string;
-  model: string;
-  /** Optional override of the provider's default baseURL. Used by ollama
-   *  (remote server) and any self-hosted OpenAI-compatible endpoint.
-   *  See pm-agent#10. */
-  baseURL?: string;
-}
-
-/** IPC `pm:listModels` response. `unreachable` = connection refused / DNS fail;
- *  `timeout` = server didn't respond in time; `parse_error` = response shape
- *  not OpenAI-compatible (e.g. wrong URL pointed at a non-OpenAI server). */
-export type PmListModelsResult =
-  | { ok: true; models: ProviderModel[] }
-  | { ok: false; error: 'unreachable' | 'timeout' | 'parse_error' };
-
-export type TabInferredState =
-  | 'idle_shell'
-  | 'cli_running'
-  | 'cli_waiting_input'
-  | 'cli_waiting_permission'
-  | 'cli_error'
-  | 'cli_done';
-
-export interface TabScanResult {
-  projectId: string;
-  projectName: string;
-  tabId: string;
-  tabName: string;
-  lastLines: string;
-  inferredState: TabInferredState;
-}
-
-export interface PmToolCall {
-  id: string;
-  name: string;
-  args: Record<string, unknown>;
-  result?: string;
-}
-
-export interface PmMessage {
-  role: 'user' | 'assistant' | 'error';
-  content: string;
-  toolCalls?: PmToolCall[];
-  timestamp: number;
-}
-
-export interface PmStreamChunk {
-  type: 'text' | 'tool_start' | 'tool_result' | 'done' | 'error' | 'escalation';
-  text?: string;
-  toolCall?: PmToolCall;
-  error?: string;
-  escalation?: PmEscalation;
-}
-
-export interface PmEscalation {
-  tabId: string;
-  projectName: string;
-  tabName: string;
-  reason: string;
-  scrollbackSnippet: string;
-  action: 'approve' | 'deny' | 'dismiss';
-}
-
-// ── Telegram ──
-
-export interface TelegramConfig {
-  botToken: string;
-  chatId: string;
-}
 
 // ── Auto-updater ──
 

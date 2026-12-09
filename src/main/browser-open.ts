@@ -10,7 +10,7 @@ import type { BrowserOpenMeta, BrowserOpenDecision } from '@shared/web-session';
 // SIMPLER and STRICTER:
 //   - Open/Deny ONLY — no "remember"/grant, so a single approval can never
 //     enable later BACKGROUND opens (the user's hard requirement).
-//   - Desktop popup only — NO Telegram/Away routing: logging in requires the
+//   - The desktop popup requests approval because logging in requires the
 //     user physically at the keyboard, so an Away user can't act on it anyway.
 //   - A timeout is the last backstop so a never-answered prompt can't wedge the
 //     agent turn forever (fail-closed → deny).

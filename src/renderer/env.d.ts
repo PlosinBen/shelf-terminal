@@ -252,23 +252,6 @@ interface ShelfApi {
     ) => () => void;
     onClose: (callback: (requestId: string) => void) => () => void;
   };
-  pm: {
-    send: (message: string) => Promise<void>;
-    stop: () => Promise<void>;
-    history: () => Promise<import('../shared/types').PmMessage[]>;
-    clear: () => Promise<void>;
-    compact: () => Promise<{ kept: number; removed: number }>;
-    syncState: (state: any) => void;
-    setAwayMode: (on: boolean) => Promise<void>;
-    getAwayMode: () => Promise<boolean>;
-    listModels: (baseURL: string) => Promise<import('../shared/types').PmListModelsResult>;
-    onAwayMode: (callback: (on: boolean) => void) => () => void;
-    setActive: (on: boolean) => Promise<void>;
-    getActive: () => Promise<boolean>;
-    onActive: (callback: (on: boolean) => void) => () => void;
-    onActiveError: (callback: (reason: string) => void) => () => void;
-    onStream: (callback: (chunk: import('../shared/types').PmStreamChunk) => void) => () => void;
-  };
   autopilot: {
     current(): Promise<import('../shared/autopilot').AutopilotSnapshot>;
     control(action: import('../shared/autopilot').TaskControl): Promise<void>;

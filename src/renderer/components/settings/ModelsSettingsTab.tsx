@@ -1,7 +1,7 @@
 import React, { useId, useRef, useState } from 'react';
 import { tabFieldScope } from '../../utils/workspace-tab';
 import type { AppSettings, ProviderModel } from '@shared/types';
-import { PM_PROVIDERS, AGENT_PROVIDER_REGISTRY } from '@shared/types';
+import { AGENT_PROVIDER_REGISTRY } from '@shared/types';
 import { formatContextWindow } from './helpers';
 
 interface Props {
@@ -13,8 +13,8 @@ export function ModelsSettingsTab({ draft, updateDraft }: Props) {
   return (
     <>
       <div className="settings-section-title">Model Catalog</div>
-      <div className="project-edit-hint">Custom entries appear in PM Agent and Claude pickers. Built-in entries are listed for reference.</div>
-      {[...PM_PROVIDERS, ...AGENT_PROVIDER_REGISTRY].map((p) => (
+      <div className="project-edit-hint">Custom entries appear in supported Agent model pickers.</div>
+      {AGENT_PROVIDER_REGISTRY.map((p) => (
         <ProviderModelsSection
           key={p.id}
           provider={p}

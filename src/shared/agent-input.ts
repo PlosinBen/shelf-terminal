@@ -4,6 +4,7 @@ import { CONFIG_EDIT_KEYS, type ConfigEditKey } from './config-ack';
 
 export const AGENT_INPUT_SOURCE = {
   AGENT_VIEW: 'agent-view',
+  // Source stored in v5 history by earlier releases.
   TELEGRAM: 'telegram',
   AGENT: 'agent',
 } as const;

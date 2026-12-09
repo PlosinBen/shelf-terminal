@@ -1,15 +1,50 @@
-import fs from 'fs';
-import path from 'path';
+import path from 'node:path';
 import { app } from 'electron';
+import { AGENT_CUSTOM_MODEL_PROVIDERS } from '@shared/agent-providers';
 import { DEFAULT_MAX_PROJECT_WINDOWS, DEFAULT_SETTINGS, validMaxProjectWindows } from '@shared/defaults';
 import { log } from '@shared/logger';
 import { FOCUS_WORKSPACE_CONTROLS_ACTION, type AppSettings } from '@shared/types';
+import { readFileSync, VersionedDocumentError, VersionedFile, writeAtomic } from './storage/versioned-file';
 
-export type LoadError = 'parse' | 'permission' | 'read';
+export type LoadError = 'parse' | 'permission' | 'read' | 'schema';
 
 export type LoadResult<T> =
   | { ok: true; value: T }
   | { ok: false; error: LoadError; path: string; message: string };
+
+const optionalSettings = [
+  'workerDefaults', 'defaultLocalPath', 'unicode11', 'agentDisplay',
+  'worktreeStartupEnabled', 'worktreeStartupText', 'providerModels',
+] as const satisfies readonly (keyof AppSettings)[];
+const settingsKeys = [...Object.keys(DEFAULT_SETTINGS), ...optionalSettings];
+
+function pickFields(value: object, keys: readonly string[]): Record<string, unknown> {
+  return Object.fromEntries(keys.filter(key => Object.hasOwn(value, key))
+    .map(key => [key, (value as Record<string, unknown>)[key]]));
+}
+
+function pickSettings(value: unknown): Partial<AppSettings> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new VersionedDocumentError('parse', 'Settings must be an object');
+  }
+  const settings = pickFields(value, settingsKeys) as Partial<AppSettings>;
+  if (settings.keybindings) {
+    settings.keybindings = pickFields(settings.keybindings, Object.keys(DEFAULT_SETTINGS.keybindings)) as AppSettings['keybindings'];
+  }
+  if (settings.providerModels) {
+    settings.providerModels = pickFields(settings.providerModels, AGENT_CUSTOM_MODEL_PROVIDERS);
+  }
+  return settings;
+}
+
+const settingsFile = new VersionedFile<AppSettings, Partial<AppSettings>>({
+  version: 1,
+  payloadKey: 'settings',
+  indentation: 2,
+  decode: envelope => pickSettings(envelope.settings),
+  migrateUnversioned: pickSettings,
+  encode: pickSettings,
+});
 
 function getSettingsPath(): string {
   return path.join(app.getPath('userData'), 'settings.json');
@@ -17,47 +52,38 @@ function getSettingsPath(): string {
 
 export function loadSettings(): LoadResult<AppSettings> {
   const filePath = getSettingsPath();
-  let raw: string;
-  try {
-    raw = fs.readFileSync(filePath, 'utf-8');
-  } catch (err: any) {
-    if (err?.code === 'ENOENT') {
-      log.info('settings-store', `no settings.json at ${filePath}, using defaults`);
-      return { ok: true, value: { ...DEFAULT_SETTINGS } };
-    }
-    if (err?.code === 'EACCES' || err?.code === 'EPERM') {
-      log.error('settings-store', `permission denied reading ${filePath}: ${err?.message ?? err}`);
-      return { ok: false, error: 'permission', path: filePath, message: err?.message ?? String(err) };
-    }
-    log.error('settings-store', `failed to read ${filePath}: ${err?.message ?? err}`);
-    return { ok: false, error: 'read', path: filePath, message: err?.message ?? String(err) };
+  const file = readFileSync(filePath);
+  if (!file.ok) {
+    log.error('settings-store', `failed to read ${filePath}: ${file.error.message}`);
+    return { ok: false, error: file.error.kind === 'permission' ? 'permission' : 'read', path: filePath, message: file.error.message };
   }
+  if (file.state === 'missing') return { ok: true, value: { ...DEFAULT_SETTINGS } };
+
+  let saved: Partial<AppSettings>;
   try {
-    const saved = JSON.parse(raw) as Partial<AppSettings>;
-    const merged = { ...DEFAULT_SETTINGS, ...saved };
-    if (!validMaxProjectWindows(merged.maxProjectWindows)) merged.maxProjectWindows = DEFAULT_MAX_PROJECT_WINDOWS;
-    // Deep-merge keybindings so new defaults are preserved when user config is older
-    if (saved.keybindings) {
-      const previous = saved.keybindings;
-      merged.keybindings = { ...DEFAULT_SETTINGS.keybindings, ...previous };
-      const defaultFocusCombo = DEFAULT_SETTINGS.keybindings[FOCUS_WORKSPACE_CONTROLS_ACTION];
-      // A new default must not take a key already assigned in an older profile.
-      if (!Object.hasOwn(previous, FOCUS_WORKSPACE_CONTROLS_ACTION) && Object.values(previous).includes(defaultFocusCombo)) {
-        merged.keybindings[FOCUS_WORKSPACE_CONTROLS_ACTION] = '';
-      }
-    }
-    return { ok: true, value: merged };
-  } catch (err: any) {
-    log.error('settings-store', `failed to parse ${filePath}: ${err?.message ?? err}`);
-    return { ok: false, error: 'parse', path: filePath, message: err?.message ?? String(err) };
+    saved = settingsFile.decode(file.data, undefined);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    log.error('settings-store', `failed to load ${filePath}: ${message}`);
+    return { ok: false, error: error instanceof VersionedDocumentError && error.stage === 'schema' ? 'schema' : 'parse', path: filePath, message };
   }
+  const merged = { ...DEFAULT_SETTINGS, ...saved };
+  if (!validMaxProjectWindows(merged.maxProjectWindows)) merged.maxProjectWindows = DEFAULT_MAX_PROJECT_WINDOWS;
+  if (saved.keybindings) {
+    const previous = saved.keybindings;
+    merged.keybindings = { ...DEFAULT_SETTINGS.keybindings, ...previous };
+    const defaultFocusCombo = DEFAULT_SETTINGS.keybindings[FOCUS_WORKSPACE_CONTROLS_ACTION];
+    // A new default must not take a key already assigned in an older profile.
+    if (!Object.hasOwn(previous, FOCUS_WORKSPACE_CONTROLS_ACTION) && Object.values(previous).includes(defaultFocusCombo)) {
+      merged.keybindings[FOCUS_WORKSPACE_CONTROLS_ACTION] = '';
+    }
+  }
+  return { ok: true, value: merged };
 }
 
-export function saveSettings(settings: AppSettings): void {
-  const filePath = getSettingsPath();
-  const dir = path.dirname(filePath);
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+export async function saveSettings(settings: AppSettings): Promise<void> {
+  const result = await writeAtomic(getSettingsPath(), settingsFile.encode(settings), 'replace', { mode: 0o600 });
+  if (!result.ok) {
+    throw new Error(`Could not save ${result.error.path}: ${result.error.message}`, { cause: result.error.cause });
   }
-  fs.writeFileSync(filePath, JSON.stringify(settings, null, 2), 'utf-8');
 }

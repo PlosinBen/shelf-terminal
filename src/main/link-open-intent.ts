@@ -1,4 +1,4 @@
-import { PM_REPLY_SOURCE, SKILLS_PREVIEW_SOURCE, EXTERNAL_URL_INTENT_LIMITS, validateExternalUrlIntent, type ExternalUrlIntentInput, type ExternalUrlIntentDecision } from '@shared/external-url-intent';
+import { SKILLS_PREVIEW_SOURCE, EXTERNAL_URL_INTENT_LIMITS, validateExternalUrlIntent, type ExternalUrlIntentInput, type ExternalUrlIntentDecision } from '@shared/external-url-intent';
 import { LINK_OPEN, type LinkOpenInput, type LinkOpenResult } from '@shared/link-open-intent';
 
 interface Dependencies {
@@ -21,7 +21,7 @@ export async function openLink(value: unknown, dependencies: Dependencies): Prom
   });
   if (!envelope.ok) throw new Error(`Invalid link request: ${envelope.code}`);
   const source = envelope.intent.source;
-  const appScoped = source.kind === SKILLS_PREVIEW_SOURCE || source.kind === PM_REPLY_SOURCE;
+  const appScoped = source.kind === SKILLS_PREVIEW_SOURCE;
   if (input.destinationProjectId !== undefined && (!appScoped
     || typeof input.destinationProjectId !== 'string' || !input.destinationProjectId
     || input.destinationProjectId.trim() !== input.destinationProjectId

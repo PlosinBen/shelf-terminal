@@ -322,8 +322,7 @@ export interface QueryInput {
   /**
    * Factory message ID projected into the existing queue correlation key.
    * Echoed back in the queue snapshot + used by the orchestrator to track
-   * this send through its queue. Optional — internal callers (telegram bridge)
-   * may omit it. See message-queue-ownership design.
+   * this send through its queue. See message-queue-ownership design.
    */
   clientMsgId?: string;
   /**

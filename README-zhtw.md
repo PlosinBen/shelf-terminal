@@ -42,7 +42,6 @@ Shelf 不是針對某個角色設計（前端 / 後端 / SRE 都可能），而�
 | Terminal | 全時間 | 主舞台 |
 | Agent View | 常駐（connected 專案都開著） | vibing |
 | Notes | 需要時 | 過程踩雷 / 想法順手記下來 |
-| PM Agent | 家裡偶爾 | 公司環境不合適（涉及公司非個人資產、可能違反 security policy） |
 | DevTools | debug 時順手 | Base64 / JSON / URL / Hash 等開發小工具，以前要另外裝 app 或開線上版，內建之後 debug 時直接 ⌘D 就能用 |
 
 ## Shelf 比較有感的時刻
@@ -52,6 +51,10 @@ Shelf 不是針對某個角色設計（前端 / 後端 / SRE 都可能），而�
 2. **Agent View 的輸入更順手** — 可以先寫多行 prompt、回頭修改前面的段落，再一次送出。每天反覆做這些操作，輸入框順不順手就有差。
 
 3. **直接在專案環境中工作** — Terminal 指令和 Agent 都在專案連線所指定的環境執行：本機、SSH 遠端主機、Docker 容器或選定的 WSL 發行版。Agent 讀寫的是該環境中可見的專案檔案。
+
+## 企業資安邊界
+
+Shelf 的設計須經得起企業 IT、資安及程式碼審查。工作環境沿用本機 pipe、SSH、Docker 或 WSL 的既有認證、網路隔離及權限控管。Shelf 不提供對外監聽或獨立遠端中繼。新增功能時須審視資料流、授權範圍及連線方式。
 
 ## 功能列表
 
@@ -80,7 +83,6 @@ Shelf 不是針對某個角色設計（前端 / 後端 / SRE 都可能），而�
 - **Logging** — 日期分檔的 log，可設定 level（off/error/info/debug），可用 `LOG_LEVEL` env 覆寫
 - **自動更新** — 檢查 GitHub Releases，使用者確認後下載
 - **Skills** — app-level skills 供 agent 使用，可在 app 內編輯，並投射給 local 與 remote（SSH）agent
-- **PM Agent** — AI 助手，觀察 terminal tab 並可操作 CLI agent（Claude Code、Copilot 等）。支援 Away Mode 自主操作、Telegram bridge 遠端監控、per-project notes
 
 ## 技術 Stack
 
@@ -143,34 +145,6 @@ Shelf 會將專案設定的 `PATH` 路徑加在原有路徑前面。`SHELF_*` �
 #### Antigravity worker 的回報核准
 
 使用 agy 1.5.21 時，Antigravity worker 可在 worktree 內自行寫檔、執行測試，但透過 Shelf MCP 回報進度或提交結果時，即使在 Auto 模式也會等待人工核准。核准該次呼叫後，parent 才會收到回報。需要全程無人值守的任務，目前不適合指派給 Antigravity。
-
-### PM Agent
-
-一個 AI 助手，觀察所有 terminal tab 並協助管理在裡面跑的 CLI agent。
-
-**設定**：Settings → PM Agent tab → 選 provider（OpenAI-compatible），輸入 API key + model name。
-
-**功能**：
-- **預設唯讀** — 掃描 terminal 輸出，推斷 tab state（running、error、等待 permission、done）
-- **Away Mode** — 啟用 `write_to_pty`，讓 PM 可送 prompt、批准 permission、中斷卡住的 process。可從 PM panel header button 或 Telegram `/away` 切換
-- **安全機制** — 危險指令（`rm -rf /`、`git push --force` 等）會被 redline rule 擋下並升級給使用者確認
-- **Notes** — per-project 滾動摘要 + 跨專案 global note
-- **Telegram bridge** — 遠端監控 / 操作 terminal（見下方）
-
-#### Telegram Bot 設定
-
-1. 開啟 Telegram，搜尋 **@BotFather**，發送 `/newbot` 並照提示拿到 **Bot Token**
-2. 對你的新 bot 發任何訊息，然後開 `https://api.telegram.org/bot<YOUR_TOKEN>/getUpdates` — 找到 `"chat":{"id":123456}`，那個數字就是 **Chat ID**
-3. Shelf 裡：Settings → PM Agent → 填入 Bot Token 跟 Chat ID
-4. PM 回應會 forward 到 Telegram。可以用純文字回覆 PM、透過 inline button 批准 / 拒絕 escalation，或用 slash command：
-   - `/help` — 列出指令
-   - `/away` — 切換 Away Mode
-   - `/status` / `/tabs` — 顯示 project / tab 狀態
-   - `/stop` — 取消當前 PM 生成
-
-Shelf 會自動向 Telegram 註冊這些 command，所以在 chat 裡輸入 `/` 會出現自動完成。
-
-**多裝置注意**：如果你在多台機器跑 Shelf（家裡 + 公司），請各自建獨立 bot。Telegram long-polling API 同一個 token 同時只能有一個 active poller，共用 token 會讓訊息隨機派發。
 
 ### 背景通知
 

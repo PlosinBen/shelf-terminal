@@ -47,9 +47,9 @@ Direct anchor clicks enter Link Open with the original href and declared surface
 
 The file preview renders text instead of executing file content. It accepts regular UTF-8 files up to 1 MiB. Remote reads compose the connector's existing byte-process boundary rather than duplicating SSH/Docker/WSL clients or adding a file-read method to every adapter. Paths are POSIX worker paths supplied as quoted positional arguments; they are never shell source or host filesystem paths. The reader checks connectivity/generation, bounds byte output and diagnostics, enforces a deadline, and rejects unexpected framing so shell startup output cannot silently corrupt file contents. Read never authenticates automatically; capability, connection or permission failures remain visible errors.
 
-## external-url-intent#5 — Skills Preview and PM destination are captured independently of source · [Decision]
+## external-url-intent#5 — The Skills Preview destination is captured independently of source · [Decision]
 
-Skills and PM are app-scoped. Skills Preview and PM reply HTTP(S) links open in the project active at click time, carried as an immutable destinationProjectId; source remains the skill name/current preview file or PM reply identity. Do not manufacture project ownership for either surface or resolve destination against the active project after an asynchronous response. Without an active project, retain the original link in an explicit copyable error. This supplies no project filesystem base for relative Skills/PM links.
+Skills Preview HTTP(S) links open in the project active at click time, carried as an immutable destinationProjectId; source remains the skill name and current preview file. Do not manufacture project ownership for Skills Preview or resolve destination against the active project after an asynchronous response. Without an active project, retain the original link in an explicit copyable error. This supplies no project filesystem base for relative Skills Preview links.
 
 ## external-url-intent#6 — Terminal clickable links and BROWSER launchers are distinct · [Gotcha]
 

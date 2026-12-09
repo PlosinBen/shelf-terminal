@@ -13,7 +13,6 @@ import { registerSkillsHandlers } from './skills';
 import { registerMcpHandlers } from './mcp';
 import { registerConfigBackupHandlers } from './config-backup';
 import { registerUpdaterHandlers } from './updater';
-import { registerPmHandlers } from './pm';
 import { registerFindHandlers } from './find';
 import { registerProcessMemoryHandlers } from './process-memory';
 import { registerExternalUrlIntentHandlers } from './external-url-intent';
@@ -39,7 +38,6 @@ export function registerAllIpcHandlers(): void {
   registerMcpHandlers();
   registerConfigBackupHandlers();
   registerUpdaterHandlers();
-  registerPmHandlers();
   registerFindHandlers();
   registerProcessMemoryHandlers();
   registerExternalUrlIntentHandlers();

@@ -113,7 +113,6 @@ export function useKeybindings() {
         case 'openCommandPicker': return activeProject ? () => void openShelfModal(SHELF_MODAL.commandPicker) : null;
         case 'toggleDevTools':   return () => toggleRightSidebar('devtools');
         case 'toggleNotes':      return activeProject ? () => toggleRightSidebar('notes') : null;
-        case 'togglePm':         return () => toggleRightSidebar('pm');
         case 'toggleSkills':     return () => toggleRightSidebar('skills');
         case 'toggleMcp':        return () => toggleRightSidebar('mcp');
         case 'toggleBackup':     return () => toggleRightSidebar('backup');

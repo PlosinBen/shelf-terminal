@@ -979,31 +979,40 @@ test.describe('agent flows via fake provider', () => {
       await expect(emptyCard.getByRole('button', { name: 'Copy output', exact: true })).toHaveCount(0);
     });
   });
-  // Seed historical internal inputs through the actual main→renderer bridge;
-  // this verifies rendering/storage, not live Telegram routing or authorization.
-  test('shows saved input sources after reconnect without inferring legacy or human sources', async ({ shelfApp: { app, page: shell } }) => {
+  test('restores saved v5 input sources and attachments after reconnect', async ({ shelfApp: { page: shell } }) => {
     let page = await setupProject(shell);
-    await app.evaluate(({ ipcMain }, channel) => {
-      const original = (ipcMain as any)._invokeHandlers.get(channel);
-      ipcMain.removeHandler(channel);
-      ipcMain.handle(channel, (event, payload) => {
-        (globalThis as any).__sourceViewTabId = payload.tabId;
-        return original(event, payload);
-      });
-    }, IPC.AGENT_INIT);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'text:ordinary human input');
-    await (await projectContents(app, page)).evaluate((target, channel) => {
-      const tabId = (globalThis as any).__sourceViewTabId;
-      for (const [id, content, source] of [
-        ['legacy-source', 'Legacy from Telegram without metadata', null],
-        ['telegram-source', 'saved Telegram input', { kind: 'telegram' }],
-        ['agent-source', 'saved collaborator input', { kind: 'agent', agentViewId: 'historical-view', displayName: 'Research at send time' }],
-      ] as const) {
-        target.send(channel, tabId, { type: 'user', msgId: id, content,
-          ...(source ? { inputMessage: { msgId: id, source, content, attachments: [], replyRequirement: 'none' } } : {}) });
-      }
-    }, IPC.AGENT_MESSAGE);
+    const ordinary = () => storedAgentMessages(page).then(rows => rows.find(row => row.content === 'text:ordinary human input'));
+    await expect.poll(ordinary, { timeout: 15000 }).toBeDefined();
+    const { sessionId, timestamp } = await ordinary();
+    const attachment = { kind: 'file', name: 'notes.txt', path: '/fixture/notes.txt', displayPath: 'notes.txt', size: 42 };
+    await page.evaluate(async ({ sessionId, timestamp, attachment }) => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open('shelf-agent-history', 5);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const transaction = db.transaction('messages', 'readwrite');
+          transaction.oncomplete = () => resolve();
+          transaction.onabort = () => reject(transaction.error);
+          const store = transaction.objectStore('messages');
+          for (const [offset, id, content, source] of [
+            [1, 'legacy-source', 'Legacy from Telegram without metadata', null],
+            [2, 'telegram-source', 'saved Telegram input', { kind: 'telegram' }],
+            [3, 'agent-source', 'saved collaborator input', { kind: 'agent', agentViewId: 'historical-view', displayName: 'Research at send time' }],
+          ] as const) {
+            store.add({ sessionId, timestamp: timestamp + offset, id, type: 'user', content,
+              ...(source ? { inputMessage: {
+                msgId: id, source, content, attachments: id === 'telegram-source' ? [attachment] : [],
+                replyRequirement: id === 'telegram-source' ? 'brief-plain-text' : 'none',
+              } } : {}) });
+          }
+        });
+      } finally { db.close(); }
+    }, { sessionId, timestamp, attachment });
     const assertSources = async () => {
       const users = page.locator('.agent-msg-user:visible');
       await expect(users.filter({ hasText: 'ordinary human input' }).locator('.agent-msg-source')).toHaveCount(0);
@@ -1011,8 +1020,6 @@ test.describe('agent flows via fake provider', () => {
       await expect(users.filter({ hasText: 'saved Telegram input' }).locator('.agent-msg-source')).toHaveText('Telegram');
       await expect(users.filter({ hasText: 'saved collaborator input' }).locator('.agent-msg-source')).toHaveText('From Research at send time');
     };
-    await assertSources();
-    await expect.poll(async () => (await storedAgentMessages(page)).filter(m => ['telegram-source', 'agent-source'].includes(m.id)).length, { timeout: 15000 }).toBe(2);
     await page.locator('.tab-bar .tab.active').click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'Save to Default', exact: true }).click();
     await expect.poll(async () => (await page.evaluate(() => window.shelfApi.project.getAll()))[0].defaultTabs.some(t => t.kind === 'agent')).toBe(true);
@@ -1022,6 +1029,7 @@ test.describe('agent flows via fake provider', () => {
     page = await connectToProject(shell);
     await page.locator('.tab-bar .tab').last().click();
     await assertSources();
+    expect((await storedAgentMessages(page)).find(row => row.id === 'telegram-source').inputMessage.attachments).toEqual([attachment]);
   });
 
   // The actual IPC must settle on queue receipt while the model is still working.
@@ -2565,7 +2573,7 @@ test.describe('agent flows via fake provider', () => {
       await modalDismissed(settings);
       await expect(list).toHaveCSS('row-gap', '32.5px');
       await expect(nested).toHaveCSS('row-gap', '32.5px');
-      const persistedGap = () => JSON.parse(fs.readFileSync(path.join(userDataDir, 'settings.json'), 'utf8')).agentMessageGap;
+      const persistedGap = () => JSON.parse(fs.readFileSync(path.join(userDataDir, 'settings.json'), 'utf8')).settings.agentMessageGap;
       await expect.poll(persistedGap).toBe(32.5);
       ({ settings, input, save } = await openSettings());
       await expect(input).toHaveValue('32.5');

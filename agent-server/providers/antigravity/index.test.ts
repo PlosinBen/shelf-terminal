@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createAntigravityBackend } from './index';
 import { createMockAcpAgent, type MockAgentScript } from '../acp/mock-agent';
-import { createAgentInputMessage, AGENT_INPUT_SOURCE, AGENT_REPLY_REQUIREMENT } from '@shared/agent-input';
+import { createAgentInputMessage, AGENT_INPUT_SOURCE } from '@shared/agent-input';
 import { SKILL_INVOCATION } from '@shared/skill-invocation';
 import { AUTOPILOT_WORKER_ROLE, type AutopilotWorkerRole } from '@shared/autopilot';
 import { ANTIGRAVITY } from '@shared/antigravity';
@@ -45,9 +45,8 @@ async function login(f: ReturnType<typeof fixture>) {
   f.backend.startLogin!('/', f.send);
   await vi.waitFor(() => expect(f.messages).toContainEqual(expect.objectContaining({ type: 'auth_login_done', ok: true })));
 }
-function input(source: typeof AGENT_INPUT_SOURCE[keyof typeof AGENT_INPUT_SOURCE] = AGENT_INPUT_SOURCE.AGENT_VIEW) {
-  const built = createAgentInputMessage({ content: 'hello', source: source === 'agent' ? { kind: source, agentViewId: 'worker', displayName: 'worker' } : { kind: source },
-    replyRequirement: source === AGENT_INPUT_SOURCE.TELEGRAM ? AGENT_REPLY_REQUIREMENT.BRIEF_PLAIN_TEXT : AGENT_REPLY_REQUIREMENT.NONE });
+function input(source: 'agent-view' | 'agent' = AGENT_INPUT_SOURCE.AGENT_VIEW) {
+  const built = createAgentInputMessage({ content: 'hello', source: source === 'agent' ? { kind: source, agentViewId: 'worker', displayName: 'worker' } : { kind: source } });
   if (!built.ok) throw new Error(built.error);
   return { cwd: '/', appId: 'test-app', prompt: 'hello', inputMessage: built.message };
 }
@@ -560,18 +559,6 @@ describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () 
     await login(f);
     await f.backend.query(input('agent'), f.send);
     expect(f.prompt).toHaveBeenCalledTimes(1);
-  });
-  it('delivers Telegram prompts to ACP only after personal sign-in', async () => {
-    const f = fixture(); await f.caps();
-    await f.backend.query(input('telegram'), f.send);
-    expect(f.start).not.toHaveBeenCalled(); expect(f.prompt).not.toHaveBeenCalled();
-    expect(f.messages).toContainEqual({ type: 'error', error: 'Sign in with your personal Google account before sending a prompt' });
-    await login(f);
-    await f.backend.query(input('telegram'), f.send);
-    expect(f.start).toHaveBeenCalledTimes(1);
-    expect(f.prompt).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      prompt: [{ type: 'text', text: expect.stringMatching(/^hello\n\n\[System note:.*compact plain-text chat/) }],
-    }));
   });
   it('rejects a source-bound App Skill even when ACP advertises its name', async () => {
     const f = fixture({ updatesAfterPrompt: [{ sessionUpdate: 'available_commands_update',

@@ -16,7 +16,6 @@ export const DEFAULT_KEYBINDINGS: KeybindingConfig = {
   openCommandPicker: 'mod+p',
   toggleDevTools: 'mod+shift+d',
   toggleNotes: 'mod+shift+n',
-  togglePm: 'mod+shift+m',
   toggleSkills: '',
   toggleMcp: '',
   toggleBackup: '',

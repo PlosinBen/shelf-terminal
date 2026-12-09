@@ -17,7 +17,7 @@ const content = (name: string, body = 'instructions') => `---\nname: ${name}\nde
 const seed = (name: string) => { fs.mkdirSync(skillDirPath(name), { recursive: true }); fs.writeFileSync(path.join(skillDirPath(name), 'SKILL.md'), content(name)); };
 const store = () => createSkillCommandStore({ collectionDirectory: collection, reservedAliases: new Set() });
 function message(text = '/dev-flow task') {
-  const result = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.TELEGRAM }, content: text });
+  const result = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content: text });
   if (!result.ok) throw Error(result.error); return result.message;
 }
 async function bind() {

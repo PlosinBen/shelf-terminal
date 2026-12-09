@@ -3,7 +3,6 @@ type: context
 title: Storage
 related:
   - contracts/persistence-formats
-  - context/pm-agent
   - context/projects
 ---
 
@@ -13,24 +12,22 @@ related:
 
 ## storage#1 — Per-project storage 統一在 `<userData>/projects/<id>/`  ·  [Decision]
 
-**Decision**：以 Project 為單位的檔案產物（PM note、既有 Markdown 筆記、筆記附件等）放在 `<userData>/projects/<projectId>/`。共用紀錄使用 App 內唯一短 ID，因此新 Notes 和 Agent Board 由同一個 App 層 repository 保存。Project cleanup 同時清理該 Project 的私有紀錄和目錄。
+**Decision**：以 Project 為單位的檔案產物（既有 Markdown 筆記、筆記附件等）放在 `<userData>/projects/<projectId>/`。共用紀錄使用 App 內唯一短 ID，因此新 Notes 和 Agent Board 由同一個 App 層 repository 保存。Project cleanup 同時清理該 Project 的私有紀錄和目錄。
 
 **Reason**：
-- 之前 PM note 自己一個 top-level `pm-notes/<id>.md` 目錄，且 project 移除時根本沒清——orphan 檔案累積
 - 新功能（Notes, 之後可能有更多）每個都自選位置 = 每加一個就要記得改 removeProject 邏輯，必然會漏
 - 改成統一目錄後，新加 per-project feature 只要寫進 `projectDir(id)`，移除是免費的
 - ProjectId 不會跨 instance 共用，加上層 `projects/` 資料夾不會跟 sessionId-keyed 的東西（agent context）混
 
 **Mechanism**：
 - `src/main/project-storage.ts` 提供 `projectDir(id)` / `ensureProjectDir(id)` / `removeProjectStorage(id)`
-- `src/main/migrations/migrate-pm-notes.ts` 啟動時 idempotent 搬家：copy → verify → unlink，partial run 安全 resume
 - Main project repository 在 config delete durable commit 後呼叫 project-level cleanup；cleanup adapter
   先 teardown sessions 與清理 target history，再嘗試清理私有紀錄與 removeProjectStorage(id)；失敗回報
   pending，供 caller 透過 retryCleanup(id) 重試。
 
 **Out of scope**：
 - Agent context（`~/.shelf/agent-context/{sessionId}.json`）跟 IndexedDB agent UI history 是 sessionId-keyed 不是 projectId-keyed，多 session 共用一個 project，硬塞進來反而扭曲關係——維持現狀
-- App-global 檔案（settings、pm-history、pm-global-note、ssh-servers、logs）不要動
+- App-global 檔案（settings、ssh-servers、logs）不要動
 
 **Do not change casually because**：
 - 不要在新 per-project feature 自己 `<userData>/foo-<id>.md`，直接用 `projectDir(id)`

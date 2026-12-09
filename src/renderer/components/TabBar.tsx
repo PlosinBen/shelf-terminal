@@ -10,11 +10,9 @@ import {
   clearUnread,
   toggleMuted,
   setTabColor,
-  toggleRightSidebar,
 } from '../store';
 import { emit, emitCloseTab, emitNewAgentTab, emitUpdateProject, Events } from '../events';
 import { isAgentProvider, providerLabel, visibleAgentProviderEntries } from '@shared/agent-providers';
-import { PaperPlaneIcon } from './icons';
 import { AgentProviderIcon } from './AgentProviderIcon';
 import { runtimeTabToTemplate } from '../tab-default-template';
 import { clampMenuPosition } from '../menu-position';
@@ -43,22 +41,6 @@ function useMenuPosition(anchor: { x: number; y: number } | null) {
   return ref;
 }
 
-// PM Active (telegram listener) live badge — shown in the tab bar's top-right
-// only while active. Click opens the PM panel. Global, so it renders even with
-// no project open.
-function PmActiveBadge() {
-  return (
-    <button
-      className="tab-pm-badge"
-      tabIndex={-1}
-      onClick={() => projectWindowId ? window.shelfApi.projectWindow.shellAction('togglePm') : toggleRightSidebar('pm')}
-      title="PM Active — telegram listener running"
-    >
-      <PaperPlaneIcon size={13} />
-    </button>
-  );
-}
-
 const TAB_COLORS = [
   { name: 'Red', hex: '#f38ba8' },
   { name: 'Orange', hex: '#fab387' },
@@ -73,7 +55,7 @@ const TAB_COLORS = [
 export { TAB_COLORS };
 
 export function TabBar() {
-  const { projects, activeProjectIndex, pmActive } = useStore();
+  const { projects, activeProjectIndex } = useStore();
   const project = projects[activeProjectIndex];
   const projectId = project?.id ?? null;
   const activeTabId = project?.tabs[project.activeTabIndex]?.id;
@@ -180,7 +162,6 @@ export function TabBar() {
   if (!project) {
     return (
       <div className="tab-bar">
-        {pmActive && <PmActiveBadge />}
       </div>
     );
   }
@@ -334,7 +315,6 @@ export function TabBar() {
         {addDisabledReason}
       </span>}
 
-      {pmActive && <PmActiveBadge />}
 
       {contextMenu && (() => {
         const tab = project.tabs[contextMenu.index];

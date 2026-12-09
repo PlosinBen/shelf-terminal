@@ -14,7 +14,7 @@
 | 層級 | 功能 | 定位 |
 |------|------|------|
 | **核心** | Project-based tab/session 管理、跨環境 terminal (local/SSH/Docker/WSL) | Shelf 的存在理由 |
-| **附加** | Agent view (Claude / Copilot / Codex / Antigravity)、PM Agent、Notes、DevTools、Worktree、Telegram bridge | 順手加上去的工作流增強 |
+| **附加** | Agent view (Claude / Copilot / Codex / Antigravity)、Notes、DevTools、Worktree | 順手加上去的工作流增強 |
 
 判斷某個新 feature 該不該做時，先問「這是在加強 terminal 集中管理嗎？
 還是在偏離核心？」

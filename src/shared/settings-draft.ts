@@ -38,13 +38,5 @@ function mergeValue(base: unknown, draft: unknown, latest: unknown): unknown {
 }
 
 export function mergeSettingsDraft(base: AppSettings, draft: AppSettings, latest: AppSettings): AppSettings {
-  const merged = mergeValue(base, draft, latest) as AppSettings;
-  // These optional configurations have required fields if the user recreates
-  // one that another writer removed while the draft was open.
-  const pmProvider = !latest.pmProvider && merged.pmProvider && draft.pmProvider
-    ? { ...draft.pmProvider, ...merged.pmProvider } : merged.pmProvider;
-  const telegram = !latest.telegram && merged.telegram && draft.telegram
-    ? { ...draft.telegram, ...merged.telegram } : merged.telegram;
-  return pmProvider === merged.pmProvider && telegram === merged.telegram
-    ? merged : { ...merged, pmProvider, telegram };
+  return mergeValue(base, draft, latest) as AppSettings;
 }

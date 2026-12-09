@@ -33,7 +33,6 @@ import { establishProjectSsh } from './ssh-project-connect';
 import { SSH_CONNECT_FAILURE } from '@shared/ssh-connect-failure';
 import { BottomBar, SWITCH_BRANCH_EVENT } from './components/BottomBar';
 import { DevToolsPanel } from './components/DevToolsPanel';
-import { PmView } from './components/PmView';
 import { NotesView } from './components/NotesView';
 import { SkillsView } from './components/SkillsView';
 import { McpView } from './components/McpView';
@@ -43,10 +42,10 @@ import { useKeybindings } from './hooks/useKeybindings';
 import { moveMenuFocus } from './utils/renderer-overlay';
 import { acceptFolderSelection, openShelfModal, presentShelfModal } from './shelf-modal';
 import { SHELF_MODAL, type ShelfLinkPreview } from '@shared/shelf-modal';
-import { useStore, setUpdateStatus, addTab, addTerminalTabForSource, getTabOpenBlockReason, setActiveTab, removeTab, setSplitTab, clearUnread, setInvalidProjects, setPmActive, setConnectionHealth, setActiveProjectById, getActiveProjectId, getProjectById, getProjectViews, getProjectIndexById, reconcileProjects, listStableProjectViews, showProjectNotice, validateAgentProviderForOpen, projectDisplayLabel, enqueueExternalUrlIntent, removeExternalUrlIntent, beginExternalUrlIntentResolution, setExternalUrlIntentError } from './store';
+import { useStore, setUpdateStatus, addTab, addTerminalTabForSource, getTabOpenBlockReason, setActiveTab, removeTab, setSplitTab, clearUnread, setInvalidProjects, setConnectionHealth, setActiveProjectById, getActiveProjectId, getProjectById, getProjectViews, getProjectIndexById, reconcileProjects, listStableProjectViews, showProjectNotice, validateAgentProviderForOpen, projectDisplayLabel, enqueueExternalUrlIntent, removeExternalUrlIntent, beginExternalUrlIntentResolution, setExternalUrlIntentError } from './store';
 import { isAgentConnectionDead } from './store';
 import type { ConnectionHealth } from '@shared/types';
-import { PM_REPLY_SOURCE, SKILLS_PREVIEW_SOURCE, type ExternalUrlIntentDecision, type ExternalUrlIntentInput } from '@shared/external-url-intent';
+import { SKILLS_PREVIEW_SOURCE, type ExternalUrlIntentDecision, type ExternalUrlIntentInput } from '@shared/external-url-intent';
 import { LINK_OPEN, type LinkOpenInput } from '@shared/link-open-intent';
 import { LinkPreview } from './components/LinkPreview';
 import type { Project } from '@shared/projects';
@@ -58,7 +57,7 @@ import { bindAgentStoreSubscriptions } from './agentTabSubscriptions';
 import { bindDelegationEvents, prepareDelegationClose } from './delegation-events';
 import { enqueuePendingSend, setAuthError, setInMemoryMax, setSaveThrottleMs, peekAgentTab, setInitStatus, setCapabilities, flushAgentHistoryForExit, useAgentActivity } from './agentTabStore';
 import { isAgentSendBlockedByConnection } from './agent-connection-recovery';
-import { revealFirstAutopilotAssignment, setAppExitPreparing, setAwayMode, setChatStage } from './store-ui';
+import { revealFirstAutopilotAssignment, setAppExitPreparing, setChatStage } from './store-ui';
 import { clearAgentSession, completeAgentHistoryCleanup, queueAgentHistoryCleanup, loadAgentHistoryCleanup, cancelAgentHistoryCleanup } from './storage/agent-history';
 import { collectUnusedAgentViews } from './agent-view-cleanup';
 import { bindProcessMemorySummary } from './process-memory-sync';
@@ -351,7 +350,7 @@ export function App() {
     }, error => console.error('Could not read Project Windows', error));
     return () => { alive = false; off(); };
   }, []);
-  const { projectWindows, projects, activeProjectIndex, activeProjectId, sidebarVisible, settingsVisible, commandPickerVisible, devToolsVisible, notesVisible, skillsVisible, mcpVisible, backupVisible, editingProjectIndex, settings, pmVisible, awayMode, worktreeScans, appExitPreparing, quickNoteProjectId } = useStore();
+  const { projectWindows, projects, activeProjectIndex, activeProjectId, sidebarVisible, settingsVisible, commandPickerVisible, devToolsVisible, notesVisible, skillsVisible, mcpVisible, backupVisible, editingProjectIndex, settings, worktreeScans, appExitPreparing, quickNoteProjectId } = useStore();
   useKeybindings();
 
   useEffect(() => {
@@ -439,14 +438,14 @@ export function App() {
       const filePath = skillOwner?.getAttribute(LINK_OPEN.skillFileAttribute);
       const source: LinkOpenInput['source'] = skillName && filePath
         ? { kind: SKILLS_PREVIEW_SOURCE, skillName, filePath }
-        : anchor.closest(`[${LINK_OPEN.pmAttribute}]`) ? { kind: PM_REPLY_SOURCE } : projectId && viewId
+        : projectId && viewId
         ? { kind: 'project-tab', projectId, tabId: viewId }
         : projectId && noteId ? { kind: 'project-note', projectId, noteId } : { kind: 'app-window' };
       const input: LinkOpenInput = {
         url: rawHref,
         reason: 'Open a link from Shelf',
         source,
-        ...(source.kind === SKILLS_PREVIEW_SOURCE || source.kind === PM_REPLY_SOURCE ? { destinationProjectId: getActiveProjectId() ?? undefined } : {}),
+        ...(source.kind === SKILLS_PREVIEW_SOURCE ? { destinationProjectId: getActiveProjectId() ?? undefined } : {}),
         destination: anchor.getAttribute(LINK_OPEN.destinationAttribute) === LINK_OPEN.external ? LINK_OPEN.external : undefined,
       };
       const pointerOrigin = event.detail > 0 && source.kind === 'project-tab' && anchor.closest('.agent-markdown')
@@ -485,30 +484,6 @@ export function App() {
 
   useEffect(() => {
     return window.shelfApi.updater.onStatus(setUpdateStatus);
-  }, []);
-
-  useEffect(() => {
-    window.shelfApi.pm.getAwayMode().then(setAwayMode);
-    return window.shelfApi.pm.onAwayMode(setAwayMode);
-  }, []);
-
-  // PM Active (telegram listener) status — synced app-wide so the tab-bar badge
-  // reflects it whether or not the PM panel is open.
-  useEffect(() => {
-    window.shelfApi.pm.getActive().then(setPmActive);
-    const offActive = window.shelfApi.pm.onActive(setPmActive);
-    const offErr = window.shelfApi.pm.onActiveError((reason) => {
-      // 'taken-over' (409) is expected when grabbing control on another machine
-      // — the badge just disappears, no dialog. Only surface config errors.
-      if (reason === 'taken-over') return;
-      const msg = reason === 'bad-token'
-        ? 'PM Active stopped: invalid Telegram bot token.'
-        : reason === 'bad-chat-id'
-        ? 'PM Active stopped: invalid Telegram chat id.'
-        : 'PM Active stopped.';
-      window.shelfApi.dialog.confirm('PM Active', msg, 'OK').catch(() => {});
-    });
-    return () => { offActive(); offErr(); };
   }, []);
 
   // Wire the typed agent event layer once at app lifetime. IPC ↔ bus
@@ -572,8 +547,6 @@ export function App() {
         sourceLabel = `${projectDisplayLabel(project)} / Note ${request.source.noteId}`;
       } else if (request.source.kind === SKILLS_PREVIEW_SOURCE) {
         sourceLabel = `Skills / ${request.source.skillName} / ${request.source.filePath}`;
-      } else if (request.source.kind === PM_REPLY_SOURCE) {
-        sourceLabel = 'PM reply';
       } else {
         sourceLabel = 'Shelf app window';
       }
@@ -1385,13 +1358,7 @@ export function App() {
           </div>
         </div>
         </>}
-        {awayMode && (
-          <div className="away-mode-overlay">
-            <span>Away Mode — PM is in control</span>
-          </div>
-        )}
         </div>
-        {pmVisible && <PmView />}
         <AutopilotSidebar />
         {notesVisible && <NotesView />}
         {skillsVisible && <SkillsView />}

@@ -69,3 +69,57 @@ describe('project repository bootstrap', () => {
     expect(fs.readFileSync(filePath, 'utf8')).toBe('{');
   });
 });
+
+describe('settings bootstrap', () => {
+  const settingsPath = () => path.join(tempDir, 'settings.json');
+
+  it('loads unversioned settings and writes only supported fields on the next save', async () => {
+    const { DEFAULT_SETTINGS } = await import('@shared/defaults');
+    const { saveSettings } = await import('./settings-store');
+    const { FOCUS_WORKSPACE_CONTROLS_ACTION } = await import('@shared/types');
+    const legacy = {
+      themeName: 'tokyo-night', maxProjectWindows: 0, sidebarWidth: 320,
+      pmActive: true, pmProvider: { provider: 'openai' }, telegram: { botToken: 'legacy' },
+      providerModels: { claude: [{ id: 'custom' }], ollama: [{ id: 'old' }] },
+      keybindings: { search: DEFAULT_SETTINGS.keybindings[FOCUS_WORKSPACE_CONTROLS_ACTION], togglePm: 'mod+shift+m' },
+    };
+    fs.writeFileSync(settingsPath(), JSON.stringify(legacy));
+    const { settings } = bootstrap();
+    expect(settings).toEqual({
+      ...DEFAULT_SETTINGS,
+      themeName: 'tokyo-night',
+      sidebarWidth: 320,
+      providerModels: { claude: [{ id: 'custom' }] },
+      keybindings: {
+        ...DEFAULT_SETTINGS.keybindings,
+        search: DEFAULT_SETTINGS.keybindings[FOCUS_WORKSPACE_CONTROLS_ACTION],
+        [FOCUS_WORKSPACE_CONTROLS_ACTION]: '',
+      },
+    });
+    expect(JSON.parse(fs.readFileSync(settingsPath(), 'utf8'))).toEqual(legacy);
+    await saveSettings(settings);
+    expect(JSON.parse(fs.readFileSync(settingsPath(), 'utf8'))).toEqual({ schemaVersion: 1, settings });
+    expect(bootstrap().settings).toEqual(settings);
+  });
+
+  it('backs up malformed settings before continuing with defaults', async () => {
+    const { DEFAULT_SETTINGS } = await import('@shared/defaults');
+    fs.writeFileSync(settingsPath(), '{');
+    process.env.SHELF_BOOTSTRAP_DIALOG_RESPONSE = 'continue';
+    expect(bootstrap().settings).toEqual(DEFAULT_SETTINGS);
+    const [backup] = fs.readdirSync(tempDir).filter(name => name.startsWith('settings.json.corrupt.'));
+    expect(backup).toBeDefined();
+    expect(fs.readFileSync(path.join(tempDir, backup), 'utf8')).toBe('{');
+    expect(fs.existsSync(settingsPath())).toBe(false);
+  });
+
+  it('preserves files with unsupported versions even when corrupt-file recovery would continue', () => {
+    const document = '{"schemaVersion":2,"settings":{}}';
+    fs.writeFileSync(settingsPath(), document);
+    process.env.SHELF_BOOTSTRAP_DIALOG_RESPONSE = 'continue';
+    expect(() => bootstrap()).toThrow('app exiting');
+    expect(exit).toHaveBeenCalledWith(0);
+    expect(fs.readFileSync(settingsPath(), 'utf8')).toBe(document);
+    expect(fs.readdirSync(tempDir)).toEqual(['settings.json']);
+  });
+});

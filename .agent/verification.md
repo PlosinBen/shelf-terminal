@@ -91,7 +91,7 @@ Antigravity View 案例透過正式 skills IPC 新增 skill，核對已開啟的
 
 同一 spec 以受控 `/usage` fixture 核對 Gemini 5h／1w 額度在首筆 prompt 前出現、並行 View 合併查詢、新 View 重播，以及查詢延遲或登入後查詢失敗時仍可操作輸入框。送出測試訊息後，ctx 只出現在來源 View。Dispatcher unit tests 核對空值與過期快照、登入世代與替換 exec 後的刷新。Provider unit tests 覆蓋額度格式、缺值、子程序逾時及快取原始時間。正式 CLI 與真人帳號需另行驗證。
 
-`e2e/web-tab.spec.ts`、`e2e/notes.spec.ts`、`e2e/mcp.spec.ts`、`e2e/pm-sdk-stream.spec.ts` 與 `e2e/agent-delegation.spec.ts` 透過共用測試 helper 回應原生確認視窗。案例在隔離的 Electron 使用者資料中，驗證取消與確認對 cookie、Note、MCP 設定、PM 歷史與 worker 委派的影響。Web Settings 案例也核對立即撤回授權與取消 Settings 後的結果。原生視窗外觀與桌面焦點需另行觀察。
+`e2e/web-tab.spec.ts`、`e2e/notes.spec.ts`、`e2e/mcp.spec.ts` 與 `e2e/agent-delegation.spec.ts` 透過共用測試 helper 回應原生確認視窗。案例在隔離的 Electron 使用者資料中，驗證取消與確認對 cookie、Note、MCP 設定與 worker 委派的影響。Web Settings 案例也核對立即撤回授權與取消 Settings 後的結果。原生視窗外觀與桌面焦點需另行觀察。
 
 `e2e/mcp.spec.ts`、`e2e/worktree-settings-layout.spec.ts` 與 `e2e/skills.spec.ts` 檢查 MCP 新增與編輯、Model Catalog 新增及 Skills 附加檔案的表單操作。案例以按鈕位置及 Tab 焦點核對 Cancel 在主按鈕之前，並覆蓋鍵盤取消、提交、欄位 Enter 與各表單既有的驗證或焦點行為。
 
@@ -123,7 +123,7 @@ Antigravity View 案例透過正式 skills IPC 新增 skill，核對已開啟的
 
 主題對比回歸以 Electron 實際操作後的 computed style 為準。`e2e/mcp.spec.ts` 驗證 Catppuccin Mocha、Dracula、Nord、Catppuccin Latte 和 Saffron 的表單錯誤色。`e2e/worktree-reconciliation.spec.ts` 在 Catppuccin Mocha、Catppuccin Latte 和 Saffron 核對無效資料夾的背景、訊息與路徑顏色，也驗證遺失 checkout 的遮罩與復原流程。淺色主題下的連線錯誤、環境變數驗證、Shelf MCP 警告、Web 錯誤、備份狀態及下載完成提示分別由 `e2e/folder-picker-connection.spec.ts`、`e2e/project-env.spec.ts`、`e2e/shelf-mcp-availability.spec.ts`、`e2e/web-tab.spec.ts`、`e2e/config-backup.spec.ts` 及 `e2e/features.spec.ts` 核對。下載完成案例透過 IPC 注入既有狀態。
 
-PM 與 Skills 的對比案例使用 Catppuccin Latte、Saffron 和 Catppuccin Mocha。[PM Away 案例](../e2e/pm-agent.spec.ts)核對 Away 控制項、頁尾和遮罩標籤。[PM SDK 案例](../e2e/pm-sdk-stream.spec.ts)透過本機 HTTP fixture 驗證工具完成標記及錯誤。[Skills 案例](../e2e/skills.spec.ts)核對停用控制項、驗證錯誤、檔案列與編輯器按鈕。Playwright 附件記錄前景色、疊合後的背景色與對比比值，門檻為 4.5:1。
+Skills 的對比案例使用 Catppuccin Latte、Saffron 和 Catppuccin Mocha。[Skills 案例](../e2e/skills.spec.ts)核對停用控制項、驗證錯誤、檔案列與編輯器按鈕。Playwright 附件記錄前景色、疊合後的背景色與對比比值，門檻為 4.5:1。
 
 `npm run test:e2e -- e2e/project-creation.spec.ts` 在 Electron 以暫存目錄核對預設進入 Local、真實搜尋、無匹配時保留對話框、Up 後焦點、路徑導覽、breadcrumb、Tab 循環與既有專案 Open。案例以落盤的 cwd 核對滑鼠和鍵盤確認目標。
 
@@ -200,7 +200,7 @@ Agent composer 的 Electron 行為由 `e2e/agent-flows.spec.ts` 覆蓋，包括 
 
 `npm run test:e2e -- e2e/agent-tab-provider-icons.spec.ts` 使用 fake backend，驗證 Copilot/Codex/Antigravity 的不同本地 SVG mask 可解碼且 path 符合各 provider 素材、Claude 普通文字 C、internal provider fallback、tab 提示、同名與改名後的 canonical 身分、重連、拖曳、關閉、靜音及 Terminal/Web 不新增 icon。深淺主題與正常／窄版 tab bar 截圖保存在 test output；不驗證真實 provider 連線或推定商標使用許可。`AgentProviderIcon.test.ts` 補充 Claude 文字與缺失／未知 provider 的裝飾性 fallback。
 
-`npm run test:e2e -- e2e/tab-bar-layout.spec.ts` 在窄版 Electron viewport 開啟多個本機 Terminal。分頁可水平捲動，長名稱截斷並以 hover 提供全名，+ 與 PM Active 保持可點擊。案例核對選單邊界、分頁切換、用滑鼠開啟 + 及以 Escape 關閉時的 Terminal 輸入焦點，以及達到分頁上限的停用提示。PM Active 透過測試 IPC 顯示，點擊走正式 PM 面板入口。`e2e/worktree-reconciliation.spec.ts` 檢查 checkout 遺失時的停用提示。`e2e/agent-tab-provider-icons.spec.ts` 核對標準深淺主題下著色分頁的文字與底色對比至少為 4.5:1。
+`npm run test:e2e -- e2e/tab-bar-layout.spec.ts` 在窄版 Electron viewport 開啟多個本機 Terminal。分頁可水平捲動，長名稱截斷並以 hover 提供全名，+ 保持可點擊。案例核對選單邊界、分頁切換、用滑鼠開啟 + 及以 Escape 關閉時的 Terminal 輸入焦點，以及達到分頁上限的停用提示。`e2e/worktree-reconciliation.spec.ts` 檢查 checkout 遺失時的停用提示。`e2e/agent-tab-provider-icons.spec.ts` 核對標準深淺主題下著色分頁的文字與底色對比至少為 4.5:1。
 
 `npm run test:e2e -- e2e/terminal-search.spec.ts` 在 Electron 使用兩個本機 Terminal 的 xterm buffer，驗證分頁切換後的搜尋關鍵字及選取、搜尋導航、零命中、三種關閉方式與 split pane 焦點。IME 案例透過合成 composition 和 keydown 事件核對組字期間的行為及組字結束後的搜尋。作業系統的原生候選窗需要以實際輸入法驗證。Agent 的 Chromium 搜尋 IPC 與命中計數由 `e2e/agent-flows.spec.ts` 的 in-page search 案例覆蓋。
 
@@ -216,7 +216,7 @@ Antigravity review 回歸另涵蓋 delayed initialize/auth/session ownership、a
 
 Antigravity：`agent-server/providers/antigravity/index.test.ts` 驗證 initialize-only、personal-only authenticate、取消／重試、恢復與工具授權；`src/main/agent/{antigravity-runtime,provider-input-policy}.test.ts` 驗證完整性及可信入口。`npm run test:e2e -- e2e/antigravity-provider.spec.ts` 經實際 adapter／ACP SDK fixture 驗證登入 gate、人工串流、停止及工具允許／拒絕，不啟動官方 CLI 或模型。Runtime 支援 local macOS Apple Silicon／Intel。兩份 1.5.21 官方 archive 的 SHA-512 符合 manifest，解出的 binary 通過 macOS code-signature 驗證、`--version` 和隔離 ACP initialize。Apple Silicon 為原生執行，Intel 在 Apple Silicon 上以 Rosetta 驗證。Debian ARM64 Docker 的 glibc artifact 通過 manifest checksum、`--version` 和隔離 ACP initialize，personal ACP authenticate 在 headless profile 回覆缺少瀏覽器，互動 `agy acp --login` 到達授權碼輸入。仍欠真人 Google OAuth、目標 keyring 沿用、真實新／舊 session、帳號與計費、Intel 實機、Linux desktop、Windows、WSL、SSH 實機。
 
-Telegram 回歸測試核對 Main 允許 bridge 來源，並在 ACP fixture 核對 personal OAuth 前無 prompt、登入後單次送出含純文字回覆要求的 prompt。App Skill 回歸測試在 ACP 公布同名 workspace 命令時，核對來源綁定的 invocation 未送出。Renderer fixture 核對自訂 App alias 未出現在選單，原生命令依 fixture 模擬的優先順序讀到 App 或同名 workspace 的檔案。真實 Telegram bot 與官方 CLI 的同名解析需另行驗證。
+App Skill 回歸測試在 ACP 公布同名 workspace 命令時，核對來源綁定的 invocation 未送出。Renderer fixture 核對自訂 App alias 未出現在選單，原生命令依 fixture 模擬的優先順序讀到 App 或同名 workspace 的檔案。真實 CLI 的同名解析需另行驗證。
 
 Antigravity MCP unit 檢查認證後的 new／resume／load HTTP entry、未宣告 HTTP 或端點不可用時的降級。Renderer fixture 在新建和恢復 View 中經真實 authenticated HTTP MCP server 呼叫 `list_board_messages`，檢查目前 Project 的 marker、其他 Project 的隔離及使用者拒絕。Skill fixture 讀取實際產生的 manifest，模擬 CLI 的 workspace 優先順序，分別驗證命令描述、讀取路徑與內容 marker。Personal profile 的 skill 公布與同名解析仍待真人驗收。
 
@@ -270,10 +270,8 @@ Shelf 內建 HTTP MCP 的工具探索可從 main debug log 的 `[shelf-mcp] Disc
 
 ## 環境隔離與副作用
 
-PM SDK 串接可使用 `npm run test:unit -- src/main/pm/llm-client-stream.test.ts` 驗證真實 SDK 的請求 schema、tool history、錯誤與取消；fetch 為 fixture，不打外部服務。`npm run test:e2e -- e2e/pm-sdk-stream.spec.ts` 使用獨立 loopback HTTP server 與實際 main bundle／PM IPC，驗證工具迴圈、面板回覆與錯誤、history 檔案及取消；不啟用 Telegram，也不需要帳號憑證。此測試不代表真實服務／模型工具能力已通過。
-
 - 一般 E2E 每個 test 建立 `shelf-e2e-*` 暫存 userData，以 `--user-data-dir` 指定路徑，並以 `NODE_ENV=test` 啟動隱藏視窗、等待 `.app`。設定使用一個 worker，但不同 checkout 的獨立測試程序仍可能互相影響。
-- `e2e/link-open-intent.spec.ts` 與 `e2e/external-url-intent.spec.ts` 停用 homeProjectDirectories，專案與檔案放在各 test 的 userData 暫存目錄；可驗證 direct-click capture、Agent/Notes 預覽、Skills Preview／PM reply 的獨立來源和點擊時目的 project、無 project 的可複製錯誤、mailto、Web-tab approval 與外部 launcher，不建立或清理共用 home 專案目錄。Skills／PM 切換 project 的競態案例只延遲 IPC 回應，核心 main routing 另由 unit 覆蓋；正常點擊另走實際 handler。PM reply 由 history IPC fixture 提供，既有 PM SDK stream spec 另驗證實際 loopback 回覆。Fake-provider 路徑不代表真實認證／遠端預覽通過。
+- `e2e/link-open-intent.spec.ts` 與 `e2e/external-url-intent.spec.ts` 停用 homeProjectDirectories，專案與檔案放在各 test 的 userData 暫存目錄；可驗證 direct-click capture、Agent/Notes 預覽、Skills Preview 的獨立來源和點擊時目的 project、無 project 的可複製錯誤、mailto、Web-tab approval 與外部 launcher，不建立或清理共用 home 專案目錄。Skills 切換 project 的競態案例只延遲 IPC 回應，核心 main routing 另由 unit 覆蓋；正常點擊另走實際 handler。Fake-provider 路徑不代表真實認證／遠端預覽通過。
 - 正式安裝版使用 Electron 的預設 userData 路徑。未打包且未指定路徑時使用 `-dev` 後綴，詳見 [settings-config#1](context/settings-config.md)。
 - 共用 fixture 預設還會建立及清理主機 home 下固定的 `shelf-test-a`／`shelf-test-b`／`shelf-test-c` 目錄；userData 隔離不代表所有主機資源都隔離。執行前確認不與其他測試或使用者資料衝突。 不使用這些具名專案目錄的測試可在 describe 範圍設定 `test.use({ homeProjectDirectories: false })`，同時略過建立與清理；此選項不隔離產品本身的 home 寫入。
 - Docker／SSH scripts 使用固定 `shelf-test-container` 名稱與 host port 2222；部署 script 也使用固定容器名。先確認可用性，不移除他人的容器以取得空位，不同 runs 避免併發使用這些資源。
@@ -342,7 +340,7 @@ Provider SDK 升級以已完成的 macOS 驗證及 Linux 隔離 fixture 為驗�
 
 Claude 真人服務 smoke 排入後續，不阻擋 SDK 升級結案。既有真實 SDK／loopback 模型的 interrupt、含歷史 resume 與完整 /clear 後恢復證據，不等於 Shelf UI 搭配真實帳號服務已通過。恢復 Claude 驗證工作、取得可用測試帳號／訂閱，或收到相關問題時，補查對話、工具／權限、停止後續聊與重啟恢復，記錄有效 model／mode／permission 與 log 範圍。
 
-Windows／WSL 不列為這輪升級的待完成驗收；日後收到平台問題時另開 issue note，使用實際平台重現與驗證。真實認證／FIPS／未測 TLS 路徑仍屬覆蓋限制，不因結案視為已通過。Alpine 的回檢條件見 [IMP-4](improvements.md)，Codex moderation/display 的決策與回檢條件見 [agent-providers#57](context/agent-providers.md)，Copilot MCP／usage 等上游限制見 [UPSTREAM_WATCH.md](UPSTREAM_WATCH.md)。PM 的真實服務驗證獨立於 agent provider 驗收。
+Windows／WSL 不列為這輪升級的待完成驗收；日後收到平台問題時另開 issue note，使用實際平台重現與驗證。真實認證／FIPS／未測 TLS 路徑仍屬覆蓋限制，不因結案視為已通過。Alpine 的回檢條件見 [IMP-4](improvements.md)，Codex moderation/display 的決策與回檢條件見 [agent-providers#57](context/agent-providers.md)，Copilot MCP／usage 等上游限制見 [UPSTREAM_WATCH.md](UPSTREAM_WATCH.md)。
 
 ### App skill command 驗證界線
 
@@ -402,7 +400,7 @@ Debug tag `copilot-completion` 依序觀察原始 ACP tool identity、gate obser
 
 `project-edit-layout.spec.ts` 的 shared Settings、`project-window.spec.ts` 的視窗上限設定、`worktree-manual-create.spec.ts` 的 independent startup settings、`agent-tab-provider-icons.spec.ts` 的主題切換，以及 `agent-flows.spec.ts` 的命令輸出和訊息間距 Settings 案例將 `queryLocalFonts` 固定為空清單。macOS CoreText 枚舉可能在關閉 Settings 後繼續執行並延遲 Electron teardown。這些案例透過 fixture 隔離主機依賴，原生字型枚舉另行驗證。
 
-General、Clear Logs、PM Agent、Web、File Diff、Backup 與記憶體顯示的 Settings 案例用 `stubLocalFonts` 隔離字型枚舉。General 字型選擇案例固定提供一個字型家族，驗證安裝字型選項和自訂字型堆疊各自保存與生效。
+General、Clear Logs、Web、File Diff、Backup 與記憶體顯示的 Settings 案例用 `stubLocalFonts` 隔離字型枚舉。General 字型選擇案例固定提供一個字型家族，驗證安裝字型選項和自訂字型堆疊各自保存與生效。
 
 同一個 child 的派工上限以 `src/main/agent/delegation.test.ts` 驗證，涵蓋同時派工、回執不明及另一個 child 仍可接案。`agent-server/send-queue.test.ts` 驗證中止只作用於指定訊息、保留其他輸入，以及 provider 未確認中止時的逾時處理。三個 provider 的單元測試覆蓋各自的原生中止路徑。worktree Create 的 E2E 從 parent 查出首次派工的 work ID，驗證使用者介入時拒絕中止、恢復後可中止與續派，並確認晚到的舊 ID 不影響新工作。
 
@@ -432,7 +430,9 @@ The Worktree settings spec checks the Codex permission default, Full Access expl
 
 同一 spec 在 Settings 開啟時完成側欄 resize，確認 Worktree 分頁、草稿和焦點保留，再從 Cancel 重開確認背景已保存值。另一案例暫停路徑驗證 IPC，寫入衝突與非衝突設定後才放行，核對快捷鍵、worker 偏好與清除欄位的磁碟結果和重開畫面。
 
-同一 Settings spec 驗證清空數值、分頁切換後定位欄位、PM Agent 必填與本機免 key、Model Catalog 內建 ID 衝突及既有覆寫保留。`e2e/features.spec.ts` 的字型案例另驗證清空自訂字型後聚焦並可修正。
+同一 Settings spec 驗證清空數值、分頁切換後定位欄位與 Model Catalog 自訂模型的編輯。`e2e/features.spec.ts` 的字型案例另驗證清空自訂字型後聚焦並可修正。
+
+`src/main/bootstrap.test.ts` 核對舊設定載入及首次原子寫入 v1、損壞檔備份與未知版號原檔保留。`src/main/ipc/settings.test.ts` 核對並行提交的合併，以及寫入失敗後保留主程序設定並繼續處理下一次提交。`e2e/workspace-controls.spec.ts` 從 v0 啟動，透過 Settings 儲存後核對實際 v1 檔案與快捷鍵衝突處理。
 
 `e2e/worktree-manual-create.spec.ts` checks that errors in collapsed startup and permission settings stay in view and that the keyboard can reopen the affected section. `e2e/worktree-abandon.spec.ts` checks that the discard confirmation is visible and focused after listing notes in a short viewport, requires keyboard consent before removal, and regains focus with consent cleared if the paths change.
 
@@ -448,4 +448,4 @@ If the parent WebContents blurs during the isolated native case, compare the tes
 
 The project-window spec also holds navigation or holds READY at the main listener until the production startup deadline. Both cases read the actual error log and check for a single summary. Held navigation yields `mainFrameLoad: pending`, while held READY yields `mainFrameLoad: finished` with `ready: missing`. A normal retry on the same project must succeed without adding a summary. The fixtures verify classification of controlled failures. Diagnosing an unmodified session requires that session's own logs.
 
-`e2e/workspace-controls.spec.ts` 驗證一般 Tab 保留焦點、快捷鍵可到達八個底部切換鈕、兩側分隔線可用方向鍵調整，以及 Projects 寬度落盤。Shortcuts 案例以鍵盤指定、實際觸發及清除面板綁定，同時切換 reduced motion，核對錄製按鈕動畫停用。Agent flows 另驗證額度說明的焦點入口以及狀態選單從同 pane 還原 composer 焦點。Electron 的深淺色移除確認流程測試儲存兩張截圖，並核對一般和 hover 狀態的按鈕底色與文字色。
+`e2e/workspace-controls.spec.ts` 驗證一般 Tab 保留焦點、快捷鍵可到達七個底部切換鈕、兩側分隔線可用方向鍵調整，以及 Projects 寬度落盤。Shortcuts 案例以鍵盤指定、實際觸發及清除面板綁定，同時切換 reduced motion，核對錄製按鈕動畫停用。Agent flows 另驗證額度說明的焦點入口以及狀態選單從同 pane 還原 composer 焦點。Electron 的深淺色移除確認流程測試儲存兩張截圖，並核對一般和 hover 狀態的按鈕底色與文字色。

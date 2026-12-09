@@ -24,11 +24,8 @@ export interface UiSliceSnapshot {
   backupVisible: boolean;
   settings: AppSettings;
   updateStatus: UpdateStatus;
-  pmVisible: boolean;
   autopilotVisible: boolean;
   autopilotAttention: boolean;
-  awayMode: boolean;
-  pmActive: boolean;
   quickNoteProjectId: string | null;
   chatStage: ChatStage | null;
   processMemorySummary: ProcessMemorySummary | null;
@@ -46,11 +43,8 @@ let mcpVisible = false;
 let backupVisible = false;
 let settings: AppSettings = { ...DEFAULT_SETTINGS };
 let updateStatus: UpdateStatus = { state: 'idle' };
-let pmVisible = false;
 let autopilotVisible = false;
 let autopilotAttention = false;
-let awayMode = false;
-let pmActive = false;
 let quickNoteProjectId: string | null = null;
 let chatStage: ChatStage | null = null;
 let processMemorySummary: ProcessMemorySummary | null = null;
@@ -73,11 +67,8 @@ export function getUiSliceSnapshot(): UiSliceSnapshot {
     backupVisible,
     settings,
     updateStatus,
-    pmVisible,
     autopilotVisible,
     autopilotAttention,
-    awayMode,
-    pmActive,
     quickNoteProjectId,
     chatStage,
     processMemorySummary,
@@ -101,9 +92,16 @@ export function setSettings(nextSettings: AppSettings) {
 
 export function updateSettings(partial: Partial<AppSettings>) {
   const baseline = settings;
-  settings = { ...settings, ...partial };
-  publishUiSlice();
-  window.shelfApi.settings.save(settings, baseline);
+  const draft = { ...settings, ...partial };
+  setSettings(draft);
+  void window.shelfApi.settings.save(draft, baseline).then(saved => {
+    if (settings === draft) setSettings(saved);
+  }).catch(async (error: unknown) => {
+    console.error('Could not save settings', error);
+    if (settings !== draft) return;
+    const saved = await window.shelfApi.settings.load().catch(() => baseline);
+    if (settings === draft) setSettings(saved);
+  });
 }
 
 export async function saveSettingsDraft(baseline: AppSettings, draft: AppSettings) {
@@ -141,7 +139,7 @@ export function closeCommandPicker() {
   publishUiSlice();
 }
 
-export type RightSidebarFeature = 'pm' | 'autopilot' | 'notes' | 'devtools' | 'skills' | 'mcp' | 'backup';
+export type RightSidebarFeature = 'autopilot' | 'notes' | 'devtools' | 'skills' | 'mcp' | 'backup';
 
 type EditorPanel = 'notes' | 'skills';
 const panelExitHandlers = new Map<EditorPanel, () => Promise<boolean>>();
@@ -156,7 +154,7 @@ export function registerRightPanelExit(feature: EditorPanel, canLeave: () => Pro
 
 function rightSidebarVisibility(): Record<RightSidebarFeature, boolean> {
   return {
-    pm: pmVisible, autopilot: autopilotVisible, notes: notesVisible, devtools: devToolsVisible,
+    autopilot: autopilotVisible, notes: notesVisible, devtools: devToolsVisible,
     skills: skillsVisible, mcp: mcpVisible, backup: backupVisible,
   };
 }
@@ -195,9 +193,6 @@ export function toggleRightSidebar(feature: RightSidebarFeature) {
 
 function flipRightSidebar(feature: RightSidebarFeature) {
   switch (feature) {
-    case 'pm':
-      pmVisible = !pmVisible;
-      break;
     case 'autopilot':
       autopilotVisible = !autopilotVisible;
       if (autopilotVisible) autopilotAttention = false;
@@ -232,16 +227,6 @@ export function closeQuickNote() {
   publishUiSlice();
 }
 
-export function setAwayMode(on: boolean) {
-  awayMode = on;
-  publishUiSlice();
-}
-
-export function setPmActive(on: boolean) {
-  pmActive = on;
-  publishUiSlice();
-}
-
 export function setProcessMemorySummary(summary: ProcessMemorySummary) {
   processMemorySummary = summary;
   publishUiSlice();
@@ -270,11 +255,8 @@ export function resetUiStoreForTests() {
   backupVisible = false;
   settings = { ...DEFAULT_SETTINGS };
   updateStatus = { state: 'idle' };
-  pmVisible = false;
   autopilotVisible = false;
   autopilotAttention = false;
-  awayMode = false;
-  pmActive = false;
   quickNoteProjectId = null;
   chatStage = null;
   processMemorySummary = null;

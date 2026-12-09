@@ -102,8 +102,7 @@ reconnect 由 `e2e/features.spec.ts` 覆蓋；multi-View 案例失敗時同樣�
 
 `src/renderer/components/agent/AgentInputSourceHeader.test.ts` 驗來源標籤映射、無 metadata 的舊資料
 及名稱文字 escaping；`e2e/agent-flows.spec.ts` 的 saved input sources 案例以受控
-main→renderer 內部 user payload 驗 UI／IndexedDB／Default View reconnect，並不驗
-live Telegram。D1 的真 app-tool／內部 Sender 路徑由 `agent-delegation.spec.ts` 驗
+IndexedDB v5 fixture 驗證來源、附件及 Default View reconnect。D1 的真 app-tool／內部 Sender 路徑由 `agent-delegation.spec.ts` 驗
 派工作與人工提取結果的雙端來源標示。
 
 Queued cancellation 的 server 結果由 `agent-server/send-queue.test.ts` 驗，remote RPC
@@ -117,10 +116,9 @@ reconcile 測試保護取消中內容、snapshot 先於結果及 running promoti
 分離、queued／running 確認、typed error、timeout／晚到確認、投影隔離與 close cleanup。
 `e2e/agent-flows.spec.ts` 的 submission 案例走實際 IPC／exec queue、fake provider，
 驗執行尚未完成時 running／queued 均已返回成功，以及 Caller 顯示 typed rejection。
-Telegram unit mock agent sender／API，驗 Caller 組裝及錯誤通知，不證明 live Telegram。
 
 `src/shared/agent-input.test.ts` 驗 factory 身分、原文／附件 metadata 與入口來源限制；
-`agent-server/input-prompt.test.ts` 驗共通回覆指示與 slash 語法保留。
+`agent-server/input-prompt.test.ts` 驗shell 結果與 slash 語法保留。
 Claude `config-apply.test.ts`、Copilot `copilot.test.ts` 與 Codex `index.test.ts` 以 mock
 SDK／協定對口檢查真正 provider 的模型輸入轉換，不呼叫 live 模型。
 `e2e/agent-flows.spec.ts` 使用 fake provider，涵蓋實際輸入→main→agent-server queue→

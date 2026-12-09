@@ -3,7 +3,7 @@ import type { AgentMsg } from '../AgentMessage';
 /**
  * Decide whether the timeline should force-re-engage bottom-follow.
  *
- * A locally-sent (or Telegram-bridge-mirrored) prompt appends a `user` message
+ * A submitted prompt appends a `user` message
  * at the tail — that's the user acting in this view, so snap back to the bottom
  * even if they'd scrolled up to read history. Agent / stream messages must NOT
  * force-follow (respect a deliberate scroll-up while the agent runs).

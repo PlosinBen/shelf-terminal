@@ -2,7 +2,7 @@ import { app, BrowserWindow, dialog, Menu, ipcMain, type WebContents } from 'ele
 import path from 'path';
 import { pathToFileURL } from 'node:url';
 import fs from 'fs';
-import { writePty, killAllPtys, setPtyObserver } from './pty-manager';
+import { killAllPtys, setPtyObserver } from './pty-manager';
 import { bootstrap } from './bootstrap';
 import { initAutoUpdater, stopAutoUpdater, manualCheckForUpdate } from './updater';
 import { buildAppMenu } from './app-menu';
@@ -14,11 +14,8 @@ import { cleanupConnectors } from './connector';
 import { log, setLogLevel, setFileWriter } from '@shared/logger';
 import { initializeChannelLog } from './channel-log';
 import { applyUserDataIsolation } from './user-data-path';
-import { migratePmNotes } from './migrations/migrate-pm-notes';
-import { handlePmSend, handleTabEvent, stopGeneration, setWritePtyFn, initAwayMode, initPmActive, initTelegramBridge, setProjectsProvider, setStateChangeCallback, stopTelegram, setMessageCallback, setCallbackQueryHandler, setStopCallback, handlePtyData, handlePtyRemove, handlePtyClear } from './pm';
-import { applyPmActive } from './ipc/pm';
 import { initAgentManager, disposeAllAgents } from './agent';
-import { getMainWindow, setMainWindow, setSettings, getSettings } from './app-state';
+import { getMainWindow, setMainWindow, setSettings } from './app-state';
 import { setProjectsRepository } from './projects/repository-provider';
 import { registerAllIpcHandlers } from './ipc';
 import { isShelfModalBlocking, openReservedShellWindow, registerShelfModals } from './shelf-modal';
@@ -272,7 +269,6 @@ app.whenReady().then(async () => {
 
   log.info('app', `starting, logLevel=${settings.logLevel}, userData=${app.getPath('userData')}`);
 
-  await migratePmNotes();
 
   hardenWebSession();
   installWebviewHardening();
@@ -287,25 +283,7 @@ app.whenReady().then(async () => {
   // Agent View wiring
   initAgentManager(() => getMainWindow(), presentWorkerAuthorization);
 
-  // PM wiring
-  initAwayMode(getMainWindow()!);
-  initPmActive(getMainWindow()!);
-  // Telegram bridge's permanent global agent-event observer. Registered once
-  // here so it lives the process lifetime, regardless of PM Active on/off.
-  // The handler's mode-gate decides whether to forward events to Telegram —
-  // PM Active off → `mode = pm` → everything dropped on the floor.
-  initTelegramBridge();
-  setProjectsProvider(() => projectsRepository.getAll().map((project) => ({
-    name: project.name,
-    connectionType: project.connection.type,
-  })));
-  setWritePtyFn(writePty);
-  // Feed PTY output/lifecycle into PM scrollback + tab-watcher (P1-1: the
-  // dependency now points pm→infra via this injection, not pty-manager→pm).
   setPtyObserver({
-    onData: handlePtyData,
-    onRemove: handlePtyRemove,
-    onClear: handlePtyClear,
     onExternalUrl: (projectId, tabId, url) => {
       void requestExternalUrlIntent({
         url,
@@ -326,40 +304,6 @@ app.whenReady().then(async () => {
       );
     },
   });
-  setStateChangeCallback((tabId, tabName, projectName, oldState, newState) => {
-    const win = getMainWindow();
-    const pmProvider = getSettings().pmProvider;
-    if (win && pmProvider) {
-      handleTabEvent(tabId, tabName, projectName, oldState, newState, pmProvider, win);
-    }
-  });
-  setMessageCallback(async (text, _chatId) => {
-    const win = getMainWindow();
-    const pmProvider = getSettings().pmProvider;
-    if (win && pmProvider) {
-      // If Away Mode is OFF and user sends a command (not just a question),
-      // PM will respond read-only. The user can use /away to toggle.
-      handlePmSend(`[from Telegram] ${text}`, pmProvider, win);
-    }
-  });
-  setCallbackQueryHandler((action, tabId) => {
-    const win = getMainWindow();
-    const pmProvider = getSettings().pmProvider;
-    if (win && pmProvider) {
-      const verb = action === 'allow' ? 'approved' : 'denied';
-      handlePmSend(`[from Telegram] User ${verb} the permission request for tab ${tabId}. Send the appropriate keystroke.`, pmProvider, win);
-    }
-  });
-  setStopCallback(() => {
-    stopGeneration();
-  });
-  // Restore persisted PM Active intent: start the listener if it was on AND
-  // telegram is configured. A bad token / taken-over on first fetch will then
-  // auto-stop via the listener-stopped path (handleListenerStopped).
-  if (settings.pmActive && settings.telegram?.botToken && settings.telegram?.chatId) {
-    applyPmActive(true);
-  }
-
   if (process.env.NODE_ENV !== 'test' && app.isPackaged) {
     initAutoUpdater(getMainWindow()!, requestQuit);
   }
@@ -374,7 +318,6 @@ function shutdown() {
   killAllPtys();
   disposeAllAgents();
   stopAutoUpdater();
-  stopTelegram();
   cleanupConnectors();
 }
 

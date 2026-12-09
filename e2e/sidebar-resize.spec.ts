@@ -27,7 +27,7 @@ function seedProject(userDataDir: string) {
 function readSidebarWidth(userDataDir: string): number | undefined {
   const p = path.join(userDataDir, 'settings.json');
   if (!fs.existsSync(p)) return undefined;
-  return JSON.parse(fs.readFileSync(p, 'utf-8')).sidebarWidth;
+  return JSON.parse(fs.readFileSync(p, 'utf-8')).settings.sidebarWidth;
 }
 
 async function launch(userDataDir: string) {

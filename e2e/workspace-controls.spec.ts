@@ -24,13 +24,13 @@ test('workspace control shortcut reaches both separators and every toolbar toggl
   await expect(sidebar).toHaveAttribute('aria-valuenow', String(before + 16));
   await expect(page.locator('.sidebar')).toHaveCSS('width', `${before + 16}px`);
   await expect.poll(async () => {
-    return JSON.parse(await fs.readFile(path.join(userDataDir, 'settings.json'), 'utf8')).sidebarWidth;
+    return JSON.parse(await fs.readFile(path.join(userDataDir, 'settings.json'), 'utf8')).settings.sidebarWidth;
   }).toBe(before + 16);
   await page.keyboard.press('Tab');
   await expect(sidebar).toBeFocused();
 
   const toggles = page.locator('.bottom-bar .right-tab-btn');
-  await expect(toggles).toHaveCount(8);
+  await expect(toggles).toHaveCount(7);
   for (const toggle of await toggles.all()) {
     await page.keyboard.press(focusControls);
     await expect(toggle).toBeFocused();
@@ -41,23 +41,23 @@ test('workspace control shortcut reaches both separators and every toolbar toggl
   await page.keyboard.press('Escape');
   await expect(page.locator(':focus')).toHaveCount(0);
 
-  await page.keyboard.press(`${modifier}+Shift+m`);
-  const pm = page.getByRole('separator', { name: /^Resize PM/ });
-  await expect(pm).toBeVisible();
+  await page.getByRole('button', { name: 'Notes', exact: true }).press('Enter');
+  const notes = page.getByRole('separator', { name: /^Resize Notes/ });
+  await expect(notes).toBeVisible();
   // The right-side separator appears in workspace order before the footer.
-  for (let i = 0; i < 12 && !(await pm.evaluate(node => node === document.activeElement)); i++) {
+  for (let i = 0; i < 12 && !(await notes.evaluate(node => node === document.activeElement)); i++) {
     await page.keyboard.press(focusControls);
   }
-  await expect(pm).toBeFocused();
-  await expect(pm).toHaveCSS('opacity', '1');
-  await expect(pm).toHaveCSS('outline-style', 'solid');
-  await expect(pm).toHaveCSS('outline-width', '2px');
+  await expect(notes).toBeFocused();
+  await expect(notes).toHaveCSS('opacity', '1');
+  await expect(notes).toHaveCSS('outline-style', 'solid');
+  await expect(notes).toHaveCSS('outline-width', '2px');
   await page.screenshot({ path: testInfo.outputPath('panel-separator-focus.png') });
-  await expect(pm).toHaveAttribute('aria-valuenow', '400');
+  await expect(notes).toHaveAttribute('aria-valuenow', '400');
   await page.keyboard.press('ArrowLeft');
-  await expect(pm).toHaveAttribute('aria-valuenow', '416');
+  await expect(notes).toHaveAttribute('aria-valuenow', '416');
   await page.keyboard.press('Home');
-  await expect(pm).toHaveAttribute('aria-valuenow', '280');
+  await expect(notes).toHaveAttribute('aria-valuenow', '280');
 });
 
 test('blank panel shortcuts can be assigned and cleared with the keyboard', async ({ shelfApp: { page } }) => {
@@ -124,10 +124,13 @@ test('terminal keyboard can reach shell controls across the project renderer bou
   await expect(page.getByRole('separator', { name: 'Resize Projects' })).toBeFocused();
 });
 
-test('the default workspace-control shortcut preserves an existing custom binding', async ({ shelfApp: { app, userDataDir } }) => {
+test('v0 settings retain custom bindings and upgrade to v1 on save', async ({ shelfApp: { app, userDataDir } }) => {
   await app.close();
   await fs.writeFile(path.join(userDataDir, 'settings.json'), JSON.stringify({
-    keybindings: { toggleDevTools: 'mod+shift+F6' },
+    keybindings: { toggleDevTools: 'mod+shift+F6', togglePm: 'mod+shift+m' },
+    pmActive: true,
+    telegram: { botToken: 'retired-fixture', chatId: '1' },
+    providerModels: { claude: [{ id: 'custom' }], openai: [{ id: 'retired-model' }] },
   }));
   const restarted = await launchElectron({
     args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
@@ -140,6 +143,22 @@ test('the default workspace-control shortcut preserves an existing custom bindin
     await page.locator('.sidebar-header').click({ position: { x: 40, y: 5 } });
     await page.keyboard.press(focusControls);
     await expect(devTools).toHaveAttribute('aria-pressed', 'true');
+    await stubLocalFonts(page);
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    await expect(settings.getByRole('tab', { name: 'Model Catalog' })).toBeVisible();
+    await expect(settings.getByRole('tab', { name: 'PM Agent' })).toHaveCount(0);
+    await settings.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(settings).toHaveCount(0);
+    const stored = JSON.parse(await fs.readFile(path.join(userDataDir, 'settings.json'), 'utf8'));
+    expect(stored).toMatchObject({
+      schemaVersion: 1,
+      settings: { keybindings: { toggleDevTools: 'mod+shift+F6', focusWorkspaceControls: '' }, providerModels: { claude: [{ id: 'custom' }] } },
+    });
+    expect(stored.settings).not.toHaveProperty('pmActive');
+    expect(stored.settings).not.toHaveProperty('telegram');
+    expect(stored.settings.keybindings).not.toHaveProperty('togglePm');
+    expect(stored.settings.providerModels).not.toHaveProperty('openai');
   } finally {
     await restarted.close();
   }

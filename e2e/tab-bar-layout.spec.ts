@@ -1,6 +1,5 @@
 import type { Page } from '@playwright/test';
-import { connectToProject, projectContents, test, expect } from './helpers';
-import { IPC } from '../src/shared/ipc-channels';
+import { connectToProject, test, expect } from './helpers';
 
 test.use({ homeProjectDirectories: false });
 
@@ -23,14 +22,11 @@ test.beforeEach(async ({ shelfApp: { page, userDataDir } }) => {
   await expect(runtime.locator('.tab-bar .tab')).toHaveCount(8);
 });
 
-test('narrow tab strip keeps controls reachable and preserves terminal focus', async ({ shelfApp: { app, page: shell } }) => {
+test('narrow tab strip keeps controls reachable and preserves terminal focus', async ({ shelfApp: { page: shell } }) => {
   const page = runtimes.get(shell)!;
   await page.setViewportSize({ width: 520, height: 420 });
-  await (await projectContents(app, page)).evaluate((contents, channel) => contents.send(channel, true), IPC.PM_ACTIVE);
   const add = page.locator('.tab-add');
-  const pm = page.locator('.tab-pm-badge');
   await expect(add).toBeInViewport({ ratio: 1 });
-  await expect(pm).toBeInViewport({ ratio: 1 });
   const label = page.locator('.tab-label').first();
   await expect(label).toHaveAttribute('title', longName);
   expect(await label.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
@@ -48,8 +44,6 @@ test('narrow tab strip keeps controls reachable and preserves terminal focus', a
   await expect(terminalInput).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(terminalInput).toBeFocused();
-  await pm.click();
-  await expect(shell.locator('.pm-panel')).toBeVisible();
 });
 
 test('tab and add menus stay inside the Electron viewport', async ({ shelfApp: { page: shell } }) => {

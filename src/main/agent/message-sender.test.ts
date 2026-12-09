@@ -10,7 +10,7 @@ function message() {
 }
 
 // Submission promises acknowledge queue ownership, never provider completion.
-// Changing this contract also requires reviewing IPC, Telegram and D1 callers.
+// Changing this contract also requires reviewing renderer IPC and delegated callers.
 describe('common message sender', () => {
   function setup() {
     let finish!: () => void;

@@ -68,7 +68,6 @@ UI chrome 一律使用 [tokens.css](../../src/renderer/styles/tokens.css) 的 3 
 
 - **短互動**：hover、active、按壓狀態的色彩／透明度過渡使用 `--motion-fast`。
 - **浮層進場**：浮層與選擇面板掛載淡入使用 `--motion-normal`；關閉沿用既有卸載與焦點歸還時機（見 `renderer-shell#5`）。
-- **例外**：PM 底列狀態即時換色，避免 Away 切換期間出現對比不足的中間色（見 `renderer-shell#5`）。
 - **效能與無障礙**：禁止對 `width` / `height` / `top` / `left` 等觸發 layout reflow 的屬性做 transition；不得覆寫 [tokens.css](../../src/renderer/styles/tokens.css) 全域 `@media (prefers-reduced-motion: reduce)` 的停用規則。
 
 ## 樣式表歸屬與載入順序
@@ -81,7 +80,7 @@ UI chrome 一律使用 [tokens.css](../../src/renderer/styles/tokens.css) 的 3 
 2. `styles/base.css` — reset、全域捲軸、根字型與基底元素樣式
 3. `styles/layout.css` — App shell、Sidebar、TabBar、BottomBar、RightPanel 外框
 4. `styles/settings.css` — Folder Picker、Settings、Project Edit、SSH 連線表單
-5. `styles/workspace-controls.css` — SearchBar、CommandPicker、QuickNote、Worktree 對話框與 PM
+5. `styles/workspace-controls.css` — SearchBar、CommandPicker、QuickNote、Worktree 對話框與右側面板控制項
 6. `styles/agent.css` — AgentView、MessageList、InputZone、StatusBar、Decision／Picker／Plan
 7. `styles/panels.css` — Notes、Skills、MCP、Backup、DevTools、WebTab
 8. `styles/overlays.css` — 權限／外部連結／退出／Worktree 掃描／連結預覽浮層、共用動畫與 Autopilot／Delegation

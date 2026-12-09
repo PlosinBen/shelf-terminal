@@ -1668,7 +1668,7 @@ test.describe('user-initiated worktree create', () => {
     await expect((await activeProject()).locator('.agent-messages:visible')).toContainText('Read this note first', { timeout: 12_000 });
     await expect((await activeProject()).locator('.agent-messages:visible')).toContainText('.agent/features/demo.md');
     expect(await page.evaluate(async () => (await window.shelfApi.autopilot.current()).tasks)).toHaveLength(0);
-    expect(JSON.parse(fs.readFileSync(path.join(userDataDir, 'settings.json'), 'utf8')).worktreeStartupText).toBe('Read these notes in order');
+    expect(JSON.parse(fs.readFileSync(path.join(userDataDir, 'settings.json'), 'utf8')).settings.worktreeStartupText).toBe('Read these notes in order');
   });
 
   test('Create preferences update by model and persist only after the child confirms them', async () => {

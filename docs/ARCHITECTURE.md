@@ -6,13 +6,12 @@
 
 Shelf is a **project-based terminal manager**: open many terminals across many
 projects and environments without paying a housekeeping tax. Everything below
-hangs off that one idea — the terminal is the core; the agent view and the PM
-supervisor are comfortable add-ons layered on top.
+builds on the terminal. Agent View is an optional layer for interactive provider sessions.
 
 **Colour legend** (used throughout):
 
-| 🟩 Terminal / core | 🟪 Agent | 🟨 PM supervisor | ⬜ Plumbing | 🟦 You / environments |
-|---|---|---|---|---|
+| 🟩 Terminal / core | 🟪 Agent | ⬜ Plumbing | 🟦 You / environments |
+|---|---|---|---|
 
 ---
 
@@ -189,41 +188,12 @@ Three ideas keep this robust:
 
 ---
 
-## 5. The PM supervisor (optional)
-
-The PM agent is a background supervisor. It's reactive — it wakes on a message,
-reasons once, and its **only lever on the world is typing into a terminal**.
-Everything it accomplishes is done by the CLI agent already living in that
-terminal; the PM never runs commands or touches files itself.
-
-```mermaid
-flowchart TD
-    In["📥 Message<br/>(Telegram or in-app)"]:::pm --> Thread["🧵 One shared thread<br/>(both surfaces are views of it)"]:::pm
-    Thread --> Turn["🧠 PM turn<br/>reasons over history + project context"]:::pm
-    Turn --> Gate{"Away or active?"}:::pm
-    Gate -->|"active — you're driving"| Obs["👀 Observe only<br/>(channel withheld)"]:::pm
-    Gate -->|"away"| Type["⌨️ Type into a project's terminal"]:::pm
-    Type --> CLI["🤖 The CLI agent does the real work"]:::agent
-    CLI --> Out["📤 Terminal output"]:::core
-    Out -.->|"observed as plain text"| Turn
-
-    classDef pm fill:#fef3c7,stroke:#f59e0b,color:#78350f;
-    classDef agent fill:#ede9fe,stroke:#8b5cf6,color:#4c1d95;
-    classDef core fill:#d1fae5,stroke:#10b981,color:#064e3b;
-```
-
-A single global **away / active** switch gates authority: *active* means you're
-at the keyboard and the PM only watches; *away* hands it the terminal channel.
-The gate is enforced by physically withholding the channel, not by instruction.
-
----
-
 ## Design principles
 
 The whole system is shaped by a few non-negotiables:
 
 1. **Core stable, extras swappable.** Project-based terminal management is the
-   reason Shelf exists. Agent view, PM, notes, dev tools — all bonuses that can
+   reason Shelf exists. Agent view, notes, dev tools — all bonuses that can
    grow, shrink, or change without holding the core hostage.
 2. **Every environment is first-class.** Local, SSH, Docker, and WSL are treated
    identically; remote execution is the normal case, not an edge case.

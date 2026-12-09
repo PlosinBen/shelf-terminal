@@ -64,23 +64,21 @@ describe('store facade slice behavior', () => {
   it('publishes a new facade snapshot without rebuilding projects for UI-only changes', () => {
     const before = __getSnapshotForTests();
 
-    toggleRightSidebar('pm');
+    toggleRightSidebar('notes');
 
     const after = __getSnapshotForTests();
     expect(after).not.toBe(before);
     expect(after.projects).toBe(before.projects);
-    expect(after.pmVisible).toBe(true);
+    expect(after.notesVisible).toBe(true);
   });
 
   it('keeps right-sidebar features independent', () => {
-    toggleRightSidebar('pm');
     toggleRightSidebar('notes');
     toggleRightSidebar('skills');
     toggleRightSidebar('mcp');
     toggleRightSidebar('autopilot');
 
     expect(__getSnapshotForTests()).toMatchObject({
-      pmVisible: true,
       notesVisible: true,
       skillsVisible: true,
       mcpVisible: true,
@@ -89,37 +87,13 @@ describe('store facade slice behavior', () => {
       devToolsVisible: false,
     });
 
-    toggleRightSidebar('pm');
     toggleRightSidebar('skills');
 
     expect(__getSnapshotForTests()).toMatchObject({
-      pmVisible: false,
       notesVisible: true,
       skillsVisible: false,
       mcpVisible: true,
       autopilotVisible: true,
     });
-  });
-
-  it('syncs PM project state only for project-slice changes', () => {
-    vi.useFakeTimers();
-    const syncState = vi.fn();
-    vi.stubGlobal('window', {
-      shelfApi: {
-        pm: { syncState },
-      },
-    });
-
-    setProjects([config('A')]);
-    vi.advanceTimersByTime(200);
-    syncState.mockClear();
-
-    toggleRightSidebar('pm');
-    vi.advanceTimersByTime(200);
-    expect(syncState).not.toHaveBeenCalled();
-
-    setActiveProjectById('A');
-    vi.advanceTimersByTime(200);
-    expect(syncState).toHaveBeenCalledTimes(1);
   });
 });

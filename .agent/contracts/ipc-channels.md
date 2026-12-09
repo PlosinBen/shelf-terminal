@@ -253,7 +253,7 @@ Manage the shared web session and the app-global `web.fetch` permission popup. R
 | `revokeGrant(projectId, origin)` | invoke `web:revoke-grant` |
 | `onPermissionRequest(cb(req))` | recv `web:permission-request` → unsubscribe fn. `req`: `WebPermissionMeta & { requestId }` (`{ requestId, projectId, origin, registrableDomain, method }`) |
 | `resolvePermission(requestId, decision: 'once'|'always'|'deny')` | invoke `web:permission-resolve` |
-| `onPermissionClose(cb(requestId))` | recv `web:permission-close` → unsubscribe fn (resolved elsewhere — Telegram / timeout — dismiss the local popup) |
+| `onPermissionClose(cb(requestId))` | recv `web:permission-close` → unsubscribe fn (settled by response or timeout; dismiss the popup) |
 | `onBrowserOpenRequest(cb(req))` | recv `web:browser-open-request` → unsubscribe fn. `req`: `BrowserOpenMeta & { requestId }` (`{ requestId, projectId, url, origin, registrableDomain, reason? }`) |
 | `resolveBrowserOpen(requestId, decision: 'open'|'deny')` | invoke `web:browser-open-resolve` |
 | `onBrowserOpenClose(cb(requestId))` | recv `web:browser-open-close` → unsubscribe fn (resolved elsewhere — timeout — dismiss the local popup) |
@@ -288,30 +288,6 @@ Only renderer-owned producers use `request`; main-owned renderer navigation, pro
 主程序接受檢查時送出 `checking`。`electron-updater` 的 `update-not-available`、`update-available` 和 `error` 事件分別結束為 `latest`、`available` 和 `check-failed`。檢查呼叫若沒有事件結果就結束，也會送出 `check-failed`。BottomBar 顯示手動與背景檢查結果。檢查中、下載中或已下載時，重複檢查維持目前的流程。
 
 使用者選擇 Download 後送出 `downloading`，再由 `download-progress` 更新百分比。下載失敗回到 `available` 供重試，`update-downloaded` 送出 `downloaded`。Install 仍須經原生確認和退出準備後才安裝。
-
-## pm (`shelfApi.pm`)
-
-PM Agent control + read-only stream mirror.
-
-| Method | Shape |
-|--------|-------|
-| `send(message)` | invoke `pm:send` |
-| `stop()` | invoke `pm:stop` |
-| `history()` | invoke `pm:history` → `PmMessage[]` (see `src/shared/types.ts`) |
-| `clear()` | invoke `pm:clear` |
-| `compact()` | invoke `pm:compact` → `{ kept: number, removed: number }` |
-| `syncState(state)` | send `pm:sync-state` (renderer → main state mirror) |
-| `setAwayMode(on: boolean)` | invoke `pm:away-mode` |
-| `getAwayMode()` | invoke `pm:away-mode-get` → `boolean` |
-| `setActive(on: boolean)` | invoke `pm:set-active` |
-| `getActive()` | invoke `pm:active-get` → `boolean` |
-| `listModels(baseURL)` | invoke `pm:list-models` → `PmListModelsResult` (see `src/shared/types.ts`) |
-| `onAwayMode(cb(on: boolean))` | recv `pm:away-mode` → unsubscribe fn |
-| `onActive(cb(on: boolean))` | recv `pm:active` → unsubscribe fn |
-| `onActiveError(cb(reason: string))` | recv `pm:active-error` → unsubscribe fn |
-| `onStream(cb(chunk: PmStreamChunk))` | recv `pm:stream` → unsubscribe fn. `PmStreamChunk` see `src/shared/types.ts` |
-
-> `pm:escalation-respond` is a declared constant in `IPC` but is not currently exposed in preload nor handled in main (vestigial).
 
 ## Autopilot (`shelfApi.autopilot`)
 

@@ -397,7 +397,7 @@
 
 /* Paint-only affordances keep layout and focus timing independent of motion. */
 :where(.tab, .sidebar-item, .folder-picker-item, .context-menu-item, .web-list-item,
-       .right-tab-btn:not(.pm-panel-toggle), .settings-tab, .settings-close, .conn-btn, .mcp-form-save,
+       .right-tab-btn, .settings-tab, .settings-close, .conn-btn, .mcp-form-save,
        .mcp-form-cancel, .agent-status-interactive, .agent-perm-option, .agent-input-action) {
   transition:
     color var(--motion-fast) ease-out,

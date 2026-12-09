@@ -4,7 +4,7 @@ import React from 'react';
 import { useStore, toggleProjectList, toggleRightSidebar } from '../store';
 import { tooltipWithShortcut } from '../utils/format-keybinding';
 import { isMac } from '../hooks/useKeybindings';
-import { AgentIcon, PanelLeftIcon, PaperPlaneIcon, NoteIcon, CodeIcon, SkillIcon, McpIcon, BackupIcon, RefreshIcon } from './icons';
+import { AgentIcon, PanelLeftIcon, NoteIcon, CodeIcon, SkillIcon, McpIcon, BackupIcon, RefreshIcon } from './icons';
 import type { Connection, UpdateStatus } from '@shared/types';
 import { connectionScopeKey } from '@shared/process-memory';
 import { FooterMemory } from './MemoryDisplay';
@@ -93,7 +93,6 @@ export function BottomBar() {
     projects,
     activeProjectIndex,
     sidebarVisible,
-    pmVisible,
     autopilotVisible,
     autopilotAttention,
     notesVisible,
@@ -101,7 +100,6 @@ export function BottomBar() {
     mcpVisible,
     backupVisible,
     devToolsVisible,
-    awayMode,
     updateStatus,
     settings,
     processMemorySummary,
@@ -154,17 +152,6 @@ export function BottomBar() {
 
         {/* Group 3 — right sidebar features */}
         <span className="bottom-bar-group">
-          <button
-            className={`right-tab-btn pm-panel-toggle${pmVisible ? ' active' : ''}${awayMode ? ' pm-away' : ''}`}
-            {...workspaceControl}
-            aria-pressed={pmVisible}
-            tabIndex={-1}
-            onClick={() => toggleRightSidebar('pm')}
-            title={tooltipWithShortcut('PM Agent', kb.togglePm, isMac)}
-          >
-            <PaperPlaneIcon />
-            <span className="sr-only">PM</span>
-          </button>
           <button
             className={`right-tab-btn autopilot-entry${autopilotVisible ? ' active' : ''}`}
             {...workspaceControl}

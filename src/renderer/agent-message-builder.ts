@@ -49,9 +49,7 @@ function buildAgentMsgInner(msg: any, provider: string): AgentMsg | null {
     case 'error':
       return { id, type: 'error', content: msg.content ?? 'Unknown error', provider, timestamp: ts };
     case 'user':
-      // Wire-emitted user bubble. Providers never emit this — but main can
-      // (e.g. the Telegram bridge mirrors forwarded prompts so the agent view
-      // history shows the message that was sent on the user's behalf).
+      // Main mirrors delegated input and shell commands into the timeline.
       const checked = msg.inputMessage === undefined ? undefined : validateAgentInputMessage(msg.inputMessage);
       if (checked && (!checked.ok || checked.message.msgId !== id || checked.message.content !== msg.content)) {
         console.error('Invalid mirrored Agent input metadata', { msgId: id, error: checked.ok ? 'Message identity/content mismatch' : checked.error });

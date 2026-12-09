@@ -52,6 +52,5 @@ export function assertAntigravityPlatformSupport(connector: string, platform: st
 
 export function acceptsAntigravityPromptSource(source: AgentInputSource | undefined): boolean {
   return source?.kind === AGENT_INPUT_SOURCE.AGENT_VIEW
-    || source?.kind === AGENT_INPUT_SOURCE.AGENT
-    || source?.kind === AGENT_INPUT_SOURCE.TELEGRAM;
+    || source?.kind === AGENT_INPUT_SOURCE.AGENT;
 }
