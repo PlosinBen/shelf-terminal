@@ -2031,6 +2031,10 @@ test.describe('user-initiated worktree create', () => {
   });
 
   test('Autopilot stop confirmation centers over connected Projects and keeps its worker', async ({}, info) => {
+    await page.evaluate(async () => {
+      const settings = await window.shelfApi.settings.load();
+      await window.shelfApi.settings.save({ ...settings, themeName: 'catppuccin-mocha' });
+    });
     const owner = await openAgentFromProject(page);
     const target = 'feature/stop-disconnected-' + 'longworkername'.repeat(7);
     for (const [branch, note] of [
@@ -2126,11 +2130,13 @@ test.describe('user-initiated worktree create', () => {
         reference.remove();
         return matches;
       }, monoFont)).toBe(true);
-      await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+      const cancel = dialog.getByRole('button', { name: 'Cancel' });
+      await expect(cancel).toBeFocused();
+      await expect(cancel).toHaveCSS('outline-style', 'none');
       const shellFont = await page.locator('body').evaluate(el => getComputedStyle(el).fontFamily);
       expect(shellFont).toBe('Georgia, serif');
       await expect(dialog.page().locator('html')).toHaveCSS('--font-interface', '"Georgia", serif');
-      await expect(dialog.page().locator('html')).toHaveCSS('--bg', getTheme('catppuccin-latte').ui.bg);
+      await expect(dialog.page().locator('html')).toHaveCSS('--bg', getTheme('catppuccin-mocha').ui.bg);
       await expect(dialog.page().locator('body')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
       await expect(dialog.getByRole('button', { name: 'Stop delegation', exact: true }))
         .toHaveClass('conn-btn conn-btn-next');
@@ -2163,6 +2169,17 @@ test.describe('user-initiated worktree create', () => {
     const list = await layout();
     const dialog = await assertPopup(owner, before, list);
     await capture('shell-stop-connected', owner, dialog);
+    const focusOrder = [
+      ['confirm', dialog.getByRole('button', { name: 'Stop delegation', exact: true })],
+      ['close', dialog.getByRole('button', { name: 'Close Stop delegation' })],
+      ['cancel', dialog.getByRole('button', { name: 'Cancel' })],
+    ] as const;
+    for (const [name, button] of focusOrder) {
+      await dialog.page().keyboard.press('Tab');
+      await expect(button).toBeFocused();
+      await expect(button).toHaveCSS('outline-style', 'none');
+      await capture(`shell-stop-tab-${name}`, owner, dialog);
+    }
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(stop).toBeFocused();
     expect(await composition(owner)).toEqual(before);
@@ -2193,12 +2210,15 @@ test.describe('user-initiated worktree create', () => {
     const shortWindow = (await composition(owner))!;
     await stop.press('Enter');
     const keyboardDialog = await assertPopup(owner, shortWindow, collapsed);
-    const cancel = keyboardDialog.getByRole('button', { name: 'Cancel' });
-    const confirm = keyboardDialog.getByRole('button', { name: 'Stop delegation', exact: true });
-    await cancel.press('Tab');
-    await expect(confirm).toBeFocused();
-    await confirm.press('Shift+Tab');
-    await expect(cancel).toBeFocused();
+    for (const button of [
+      keyboardDialog.getByRole('button', { name: 'Close Stop delegation' }),
+      keyboardDialog.getByRole('button', { name: 'Stop delegation', exact: true }),
+      keyboardDialog.getByRole('button', { name: 'Cancel' }),
+    ]) {
+      await keyboardDialog.page().keyboard.press('Shift+Tab');
+      await expect(button).toBeFocused();
+      await expect(button).toHaveCSS('outline-style', 'none');
+    }
     await keyboardDialog.page().keyboard.down('Escape').catch(error => {
       if (!keyboardDialog.page().isClosed()) throw error;
     });

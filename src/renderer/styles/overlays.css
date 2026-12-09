@@ -238,6 +238,7 @@
 }
 .shelf-modal-surface.autopilot-stop-surface[open] { display: grid; place-items: center; background: var(--scrim); }
 .autopilot-stop-dialog {
+  --control-focus-outline: none;
   margin: auto;
   width: min(360px, calc(100% - 32px));
   background: var(--bg-secondary);
