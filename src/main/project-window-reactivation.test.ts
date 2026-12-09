@@ -6,6 +6,8 @@ import * as projectWindows from './project-windows';
 const mocks = vi.hoisted(() => ({ shell: undefined as unknown, owner: undefined as unknown, ipc: undefined as unknown }));
 
 class Contents extends EventEmitter {
+  constructor(private readonly focusOnNavigation = false) { super(); }
+
   mainFrame = {};
   destroyed = false;
   isDestroyed = () => this.destroyed;
@@ -15,6 +17,7 @@ class Contents extends EventEmitter {
     this.emit('focus');
   });
   loadURL = async () => {
+    if (this.focusOnNavigation) this.focus();
     (mocks.ipc as EventEmitter).emit(IPC.PROJECT_WINDOW_READY, { sender: this, senderFrame: this.mainFrame });
   };
   close = () => {
@@ -24,7 +27,11 @@ class Contents extends EventEmitter {
 }
 
 class View {
-  webContents = new Contents();
+  webContents: Contents;
+  constructor(options?: Electron.WebContentsViewConstructorOptions) {
+    this.webContents = new Contents(options?.webPreferences?.focusOnNavigation ?? true);
+  }
+
   visible = true;
   getVisible = () => this.visible;
   setVisible = (visible: boolean) => { this.visible = visible; };
@@ -96,6 +103,18 @@ test('restores the inline Project that owned focus before macOS activation picke
   leave(project);
   returnToShell();
   expect(mocks.owner).toBe(project);
+});
+
+test('opening a background Project keeps the selected Project focused until selection changes', async () => {
+  const parent = await openProject();
+  expect(mocks.owner).toBe(parent);
+
+  const worker = await projectWindows.openProjectContents('project-b');
+  expect(worker?.focus).not.toHaveBeenCalled();
+  expect(mocks.owner).toBe(parent);
+
+  layout('project-b');
+  expect(mocks.owner).toBe(worker);
 });
 
 test.each(['shell input', 'popup', 'opening popup', 'covered', 'switched', 'destroyed'])('leaves focus alone with %s', async scenario => {

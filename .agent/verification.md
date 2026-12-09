@@ -441,7 +441,9 @@ The Worktree settings spec checks the Codex permission default, Full Access expl
 
 With `SHELF_E2E_NATIVE_FOCUS=1`, the project-window spec also shows the native windows and verifies that mouse and keyboard selection remain in the shell until the user presses Go to Project Window. Run in a desktop session where a test window may take foreground focus.
 
-The same opt-in enables the native focus regression in `e2e/worktree-manual-create.spec.ts`. It creates the first and second Autopilot workers through the Agent tool bridge while the parent has a draft, checks the selected Project and native WebContents, and routes characters to the focused contents. It then selects the worker and returns to the parent's draft.
+The macOS background case in `e2e/worktree-manual-create.spec.ts` creates and dispatches the first and second Autopilot workers through the Agent tool bridge. It intercepts Electron activation requests, checks that the worker view stays hidden and its connect prompt does not take DOM focus, and sends Chromium keyboard input through the parent renderer. A separate opt-in case checks the native WebContents owner and sends characters to the focused contents on an isolated desktop.
+
+If the parent WebContents blurs during the isolated native case, compare the test timeline with WindowServer's frontmost process changes to distinguish a desktop app switch from a focus transfer inside Shelf.
 
 The project-window spec also holds navigation or holds READY at the main listener until the production startup deadline. Both cases read the actual error log and check for a single summary. Held navigation yields `mainFrameLoad: pending`, while held READY yields `mainFrameLoad: finished` with `ready: missing`. A normal retry on the same project must succeed without adding a summary. The fixtures verify classification of controlled failures. Diagnosing an unmodified session requires that session's own logs.
 
