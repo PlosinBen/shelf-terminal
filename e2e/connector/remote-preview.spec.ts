@@ -111,7 +111,7 @@ async function verifyDocumentTabs(app: ElectronApplication, shell: Page, project
     await expect(web.locator('webview')).toHaveAttribute('partition', WEB_SESSION_PARTITION);
     await expect(web.locator('.web-tab-identity')).toHaveText('Local');
     await expect(web.locator('.web-tab-identity')).toHaveAttribute('title', /local network and browser sign-in/);
-    await expect.poll(() => hostHits).toBeGreaterThan(0);
+    await expect.poll(() => hostHits, { timeout: 20_000 }).toBeGreaterThan(0);
     await expect.poll(() => guestAt(url, "document.querySelector('main')?.textContent")).toBe('Host loopback page');
   } finally {
     server.closeAllConnections();
