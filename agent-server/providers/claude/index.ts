@@ -1,3 +1,4 @@
+import { CONSULTANT_ROLE, CONSULTATION_TOOL, type AgentSessionRole } from '@shared/agent-consultation';
 import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
 import { SKILL_PLUGIN } from '@shared/skill-commands';
 import { EXECUTION_STATE as ES } from '@shared/agent-execution';
@@ -245,18 +246,18 @@ const CLAUDE_QUERY_DEFAULTS = {
   // mode) or project skills / CLAUDE.md silently stop loading.
 } as const satisfies Partial<Options>;
 
-// In-process MCP server exposing the app-level capability bridge tools (read
-// ops). Built once (handlers are stateless → callMain). Merged into a session's
-// `options.mcpServers`. The model sees `mcp__shelf__list_app_skills` etc.
-let shelfMcpServer: ReturnType<typeof createShelfSdkServer> | null = null;
-function getShelfMcpServer() {
-  if (!shelfMcpServer) {
-    shelfMcpServer = createShelfSdkServer();
-  }
-  return shelfMcpServer;
+const consultantReadTools = ['Read', 'Glob', 'Grep', 'LS'];
+const consultantSubmitTool = `mcp__${SHELF_MCP_SERVER_NAME}__${CONSULTATION_TOOL.SUBMIT}`;
+const consultantToolDenied = 'This tool is unavailable in a read-only consultation.';
+
+function isConsultantToolAllowed(name: string): boolean {
+  return consultantReadTools.includes(name) || name === consultantSubmitTool;
 }
 
 export function createClaudeBackend(): ServerBackend {
+  let isConsultant = false;
+  let shelfMcpServer: ReturnType<typeof createShelfSdkServer> | undefined;
+  const getShelfMcpServer = () => shelfMcpServer ??= createShelfSdkServer(isConsultant ? CONSULTANT_ROLE : undefined);
   // `/mcp` `/skills` hold RAW SDK results (not a normalized cross-provider type);
   // the card markdown is composed on read by formatClaude*Card. `undefined` =
   // not loaded yet.
@@ -408,6 +409,9 @@ export function createClaudeBackend(): ServerBackend {
   const activeSend = (): SendFn | null => (activeFrame?.send ?? lastTurnSend);
 
   const canUseTool: CanUseTool = (async (toolName, input, canUseOpts) => {
+    if (isConsultant) return isConsultantToolAllowed(toolName)
+      ? { behavior: 'allow', updatedInput: input }
+      : { behavior: 'deny', message: consultantToolDenied };
     const toolUseId = (canUseOpts as any)?.toolUseID ?? `sdk-${Date.now()}`;
 
     // AskUserQuestion: SDK 0.2.126 has no `onAskUserQuestion` callback, but
@@ -595,6 +599,8 @@ export function createClaudeBackend(): ServerBackend {
         options: {
           cwd,
           permissionMode: 'plan',
+          ...consultantOptions(),
+          ...(isConsultant && { canUseTool }),
           abortController: warmupAbort,
           pathToClaudeCodeExecutable: CLAUDE_BINARY_PATH,
         },
@@ -692,6 +698,9 @@ export function createClaudeBackend(): ServerBackend {
 
   /** agent-config-flow#14: init and explicit edits share actual SDK application. */
   async function applyPreference(key: ConfigEditKey, value: string): Promise<boolean> {
+    if (isConsultant && key === CONFIG_EDIT_KEYS.PERMISSION_MODE && value !== 'plan') {
+      throw new ConfigControlRejectedError('Claude consultant permissions are locked');
+    }
     if (key === CONFIG_EDIT_KEYS.MODEL) {
       if (currentModel === value) return false;
       modelRevision++;
@@ -727,6 +736,24 @@ export function createClaudeBackend(): ServerBackend {
     send({ type: 'status', state: 'idle' });
   }
 
+  function consultantOptions(): Partial<Options> {
+    if (!isConsultant) return {};
+    return {
+      permissionMode: 'plan',
+      persistSession: false,
+      strictMcpConfig: true,
+      tools: consultantReadTools,
+      allowedTools: [consultantSubmitTool],
+      // Rules in the user's settings can resolve a tool without canUseTool.
+      hooks: { PreToolUse: [{ hooks: [async input => {
+        if (input.hook_event_name !== 'PreToolUse' || isConsultantToolAllowed(input.tool_name)) return {};
+        return { hookSpecificOutput: {
+          hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: consultantToolDenied,
+        } };
+      }] }] },
+    };
+  }
+
   // ── Persistent-session machinery ────────────────────────────────────────
 
   /** Create the single long-lived streaming-input query + its consumer loop.
@@ -750,6 +777,7 @@ export function createClaudeBackend(): ServerBackend {
       cwd,
       permissionMode: currentBypassMode ? 'default' : ((currentPermissionMode as Options['permissionMode']) ?? 'default'),
       canUseTool,
+      ...consultantOptions(),
       spawnClaudeCodeProcess: ({ command, args, cwd, env, signal }) => {
         const child = spawn(command, args, { cwd, env, signal, stdio: 'pipe', windowsHide: true });
         child.stderr.on('data', (data: Buffer) => options.stderr?.(data.toString()));
@@ -768,7 +796,7 @@ export function createClaudeBackend(): ServerBackend {
     // in-process `shelf` bridge is added LAST so a user-named "shelf" can't clobber
     // it. Native MCP is NOT in this map — the SDK loads it independently via
     // settingSources-omitted (raw-CLI parity, PRODUCT.md #5); app-level is additive.
-    const userMcp = loadProjectedMcpServers(appId);
+    const userMcp = isConsultant ? { servers: {}, errors: [] } : loadProjectedMcpServers(appId);
     for (const e of userMcp.errors) serverLog('warn', 'claude', `MCP config: ${e}`);
     (options as any).mcpServers = { ...userMcp.servers, shelf: getShelfMcpServer() };
 
@@ -873,13 +901,14 @@ export function createClaudeBackend(): ServerBackend {
           cwd,
           // Read-only probe — aborted at init before any turn runs.
           permissionMode: 'plan',
+          ...consultantOptions(),
           abortController: abort,
         };
         const skillsPluginRoot = resolveSkillsPluginRoot(appId);
         if (skillsPluginRoot) (options as any).plugins = [{ type: 'local', path: skillsPluginRoot }];
         // Same merge as createSession so the cold-start /mcp card lists user
         // servers too (shelf last, can't be clobbered).
-        (options as any).mcpServers = { ...loadProjectedMcpServers(appId).servers, shelf: getShelfMcpServer() };
+        (options as any).mcpServers = { ...(isConsultant ? {} : loadProjectedMcpServers(appId).servers), shelf: getShelfMcpServer() };
         const gen = sdkQuery({ prompt: ' ', options }) as Query;
         for await (const msg of gen) {
           if (msg.type === 'system' && (msg as any).subtype === 'init') {
@@ -1325,11 +1354,13 @@ export function createClaudeBackend(): ServerBackend {
       appId?: string,
       restoreContext?: import('../../context-store').PersistedContext,
       worktreePrefs?: import('@shared/worktree-agent-prefs').WorktreePrefs,
-      role?: import('@shared/autopilot').AutopilotWorkerRole,
+      role?: AgentSessionRole,
       restoreConversation = false,
     ): Promise<ProviderCapabilities> {
       const worker = role === AUTOPILOT_WORKER_ROLE;
-      if (worker) intent = { ...intent, permissionMode: 'acceptEdits' };
+      isConsultant = role === CONSULTANT_ROLE;
+      if (isConsultant) intent = { ...intent, permissionMode: 'plan' };
+      else if (worker) intent = { ...intent, permissionMode: 'acceptEdits' };
       if (worker || worktreePrefs?.model || worktreePrefs?.effort) {
         const auth = await probeClaudeCliAuth(CLAUDE_BINARY_PATH);
         if (auth.outcome === CLAUDE_CLI_AUTH_OUTCOME.UNAUTHENTICATED) {

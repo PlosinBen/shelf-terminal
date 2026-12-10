@@ -1,3 +1,4 @@
+import { CONSULTANT_ROLE, type AgentSessionRole } from '@shared/agent-consultation';
 import { SKILL_RELOAD } from '@shared/skill-reload';
 import { STOP_RECOVERY } from '@shared/agent-stop-recovery';
 import { SKILL_INVOCATION as SI, validSkillInvocation, type SkillInvocation } from '@shared/skill-invocation';
@@ -56,8 +57,7 @@ import { MEMORY_WIRE_TYPE } from '@shared/process-memory';
 import { ACCOUNT_QUOTA_WIRE, type AccountQuotaEnvelope } from '@shared/account-quota';
 import { sampleMemoryUsage, scheduleInitialMemoryReport } from './memory-report';
 
-// Reuse the shared registry-derived union — no separate list to keep in sync.
-import { AUTOPILOT_WORKER_ROLE, type AutopilotWorkerRole } from '@shared/autopilot';
+import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
 
 type Provider = AgentProvider;
 
@@ -128,7 +128,7 @@ interface IncomingMessage extends AccountQuotaEnvelope {
    */
   intent?: AgentPrefs;
   worktreePrefs?: WorktreePrefs;
-  role?: AutopilotWorkerRole;
+  role?: AgentSessionRole;
 }
 
 // Session id assigned by the dispatcher at spawn (`--sid=<sid>`); undefined when
@@ -345,11 +345,17 @@ function ensureConfigHome(backend: ServerBackend, appId: string | undefined): vo
 
 // Backend factory per provider. `Record<Provider, …>` makes this EXHAUSTIVE —
 // adding a provider to the shared registry is a compile error until wired here.
-const shelfMcpLifecycle = createShelfMcpLifecycle({
-  start: getSharedShelfMcp,
+const shelfMcpLifecycle = (role?: AgentSessionRole) => createShelfMcpLifecycle({
+  start: () => getSharedShelfMcp(role),
   report: status => send({ type: SHELF_MCP.STATUS, status }),
   log: message => serverLog('error', 'shelf-mcp', message),
 });
+
+const normalShelfMcp = shelfMcpLifecycle();
+const consultantShelfMcp = shelfMcpLifecycle(CONSULTANT_ROLE);
+const getShelfMcp = (role?: AgentSessionRole) => (
+  role === CONSULTANT_ROLE ? consultantShelfMcp : normalShelfMcp
+).getEndpoint();
 
 const antigravityProjectEnv = process.env[ANTIGRAVITY.projectEnvKey];
 delete process.env[ANTIGRAVITY.projectEnvKey];
@@ -365,13 +371,13 @@ function readAntigravityProjectEnv() {
 
 const BACKEND_FACTORIES = {
   [ANTIGRAVITY_PROVIDER]: () => createAntigravityBackend({
-    getShelfMcp: shelfMcpLifecycle.getEndpoint,
+    getShelfMcp,
     projectEnv: readAntigravityProjectEnv(),
     openManualLogin: process.env[ANTIGRAVITY.manualLoginEnvKey] === '1' ? openManualLogin : undefined,
   }),
   [CLAUDE_PROVIDER]: createClaudeBackend,
-  [COPILOT_PROVIDER]: () => createCopilotBackend({ getShelfMcp: shelfMcpLifecycle.getEndpoint }),
-  [CODEX_PROVIDER]: () => createCodexBackend({ getShelfMcp: shelfMcpLifecycle.getEndpoint }),
+  [COPILOT_PROVIDER]: () => createCopilotBackend({ getShelfMcp }),
+  [CODEX_PROVIDER]: () => createCodexBackend({ getShelfMcp }),
   [FAKE_PROVIDER]: () => createFakeBackend(FAKE_PROVIDER),
 } satisfies Record<Provider, BackendFactory>;
 
@@ -380,9 +386,19 @@ const backendRegistry = createBackendRegistry(
   TEST_MODE,
   (provider) => provider === COPILOT_PROVIDER && process.env[FAKE_TEST_ENV.COPILOT_USAGE] === '1'
     ? createCopilotUsageTestBackend()
-    : provider === ANTIGRAVITY_PROVIDER ? createAntigravityTestBackend(shelfMcpLifecycle.getEndpoint, readAntigravityProjectEnv()) : createFakeBackend(provider),
+    : provider === ANTIGRAVITY_PROVIDER ? createAntigravityTestBackend(getShelfMcp, readAntigravityProjectEnv()) : createFakeBackend(provider),
 );
 const worktreePreparation = new AbortController();
+// One exec serves one Shelf session. Keep the consultant boundary through
+// account refreshes and prohibit switching an initialized View into that role.
+let consultantProvider: Provider | undefined;
+let normalSessionStarted = false;
+
+function sessionContextSend(provider: Provider, sessionId: string | undefined, output: SendFn): SendFn {
+  if (consultantProvider) return event => { if (event.type !== 'context_patch') output(event); };
+  return wrapSendForContext(provider, sessionId, output);
+}
+
 let worktreePreferenceLookup: Promise<void> | undefined;
 let pendingWorktreeContext: { requestId: string; accept(): void } | undefined;
 
@@ -439,6 +455,9 @@ async function handleSend(msg: IncomingMessage, bindWorkInterrupt: NonNullable<Q
   const provider = msg.provider ?? CLAUDE_PROVIDER;
   let backend: ServerBackend;
   try {
+    if (consultantProvider && (provider !== consultantProvider || !activeBackend)) {
+      throw new Error('Consultant session is not initialized for this provider');
+    }
     backend = getAccountBackend(provider, msg.accountGeneration);
   } catch (err: any) {
     executionSend({ type: 'error', error: err.message });
@@ -446,6 +465,7 @@ async function handleSend(msg: IncomingMessage, bindWorkInterrupt: NonNullable<Q
     return;
   }
   activeBackend = backend;
+  if (!consultantProvider) normalSessionStarted = true;
   // Create the config-home + project app skills to the provider's scan path BEFORE
   // the execution spawns/uses the CLI, so session/new finds them and the CLI's config-home
   // exists. Central (agent-server owns the fs).
@@ -454,10 +474,10 @@ async function handleSend(msg: IncomingMessage, bindWorkInterrupt: NonNullable<Q
 
   // Hydrate persisted context once per execution — providers read fields they care
   // about (e.g. `lastSdkSessionId`) without touching disk themselves.
-  const restoreContext = loadRestoreContextFor(provider, msg.sessionId);
+  const restoreContext = consultantProvider ? undefined : loadRestoreContextFor(provider, msg.sessionId);
   const accountSend = accountOutput(provider, msg.accountGeneration, send);
   const cache = backend.refreshAccountStatus ? accountCache(provider, msg.accountGeneration) : undefined;
-  backend.bindSessionSend?.(wrapSendForContext(provider, msg.sessionId, accountSend));
+  backend.bindSessionSend?.(sessionContextSend(provider, msg.sessionId, accountSend));
 
   const input: QueryInput = {
     bindWorkInterrupt,
@@ -466,7 +486,7 @@ async function handleSend(msg: IncomingMessage, bindWorkInterrupt: NonNullable<Q
     shellResults: msg.shellResults,
     invocation: msg.invocation,
     cwd: msg.cwd!,
-    resume: msg.resume,
+    resume: consultantProvider ? undefined : msg.resume,
     attachments: message?.attachments,
     sessionId: msg.sessionId,
     configEdit: msg.configEdit,
@@ -475,7 +495,7 @@ async function handleSend(msg: IncomingMessage, bindWorkInterrupt: NonNullable<Q
     restoreContext,
   };
 
-  const contextAware = wrapSendForContext(provider, msg.sessionId, accountOutput(provider, msg.accountGeneration, executionSend));
+  const contextAware = sessionContextSend(provider, msg.sessionId, accountOutput(provider, msg.accountGeneration, executionSend));
   await backend.query(input, contextAware);
 
   // Post-execution: refresh account-level status (e.g. copilot credit) via the per-host
@@ -704,6 +724,13 @@ rl.on('line', (line) => {
       capabilityAccounts.set(provider, account);
       (async () => {
         try {
+          if (msg.role === CONSULTANT_ROLE) {
+            if (normalSessionStarted) throw new Error('Cannot switch an Agent View to consultant mode');
+            consultantProvider ??= provider;
+          } else if (!consultantProvider) {
+            normalSessionStarted = true;
+          }
+          if (consultantProvider && consultantProvider !== provider) throw new Error('Cannot switch consultant provider');
           const backend = getAccountBackend(provider, msg.accountGeneration);
           if (msg.appId) lastAppId = msg.appId;
           // Create the config-home + project skills before caps — the CLI spawns
@@ -711,8 +738,8 @@ rl.on('line', (line) => {
           // by then (codex errors if CODEX_HOME is absent → misreported as auth).
           ensureConfigHome(backend, msg.appId);
           ensureSkillsProjected(backend, msg.appId);
-          const restoreContext = loadRestoreContextFor(provider, msg.sessionId);
-          const contextSend = wrapSendForContext(provider, msg.sessionId, accountOutput(provider, msg.accountGeneration, send));
+          const restoreContext = consultantProvider ? undefined : loadRestoreContextFor(provider, msg.sessionId);
+          const contextSend = sessionContextSend(provider, msg.sessionId, accountOutput(provider, msg.accountGeneration, send));
           if ((msg.worktreePrefs || msg.role === AUTOPILOT_WORKER_ROLE) && msg.requestId) {
             const deferred: OutgoingMessage[] = [];
             let accepted = false;
@@ -736,8 +763,8 @@ rl.on('line', (line) => {
             msg.appId,
             restoreContext,
             msg.worktreePrefs,
-            msg.role,
-            msg.restoreConversation === true,
+            consultantProvider ? CONSULTANT_ROLE : msg.role,
+            !consultantProvider && msg.restoreConversation === true,
           );
           activeBackend = backend;
           account.signedIn = !!caps && !caps.authRequired;

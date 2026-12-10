@@ -1,3 +1,4 @@
+import { CONSULTANT_ROLE, CONSULTATION_OP } from '@shared/agent-consultation';
 import { CODEX_PROVIDER } from '@shared/agent-providers';
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
 import { runBridgeTool } from '../../app-tool-tools';
@@ -189,6 +190,7 @@ export function pickerComboPrompts(): FakePrompt[] {
 }
 
 export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PROVIDER): ServerBackend {
+  let isConsultant = false;
   let delegationTarget: AgentViewRef | null = null;
   let delegationId: string | null = null;
   const pendingPickers = new Map<string, PendingPicker>();
@@ -805,6 +807,10 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
           return;
         }
       }
+      if (op === CONSULTATION_OP.SUBMIT && !isConsultant) {
+        send({ type: 'error', error: 'Consultation submission requires a consultant session' });
+        return;
+      }
       const res = await callMain(op, args);
       send({ type: 'message', msgId: mintId('m'), msgType: 'reply', content: `apptool ${op} ${JSON.stringify(res)}` });
       return;
@@ -952,6 +958,23 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
       input.bindWorkInterrupt?.(async () => controller.abort());
       const signal = controller.signal;
       lastSend = send;
+
+      if (isConsultant) {
+        send({ type: 'status', state: 'streaming', sessionId: input.sessionId });
+        try {
+          const id = /^Consultation ID: ([\w-]+)$/mi.exec(input.prompt)?.[1];
+          if (id && !input.prompt.includes('fake_consultation_no_submit')) {
+            const result = await callMain(CONSULTATION_OP.SUBMIT, { consultationId: id, content: 'Fake consultation conclusion' });
+            if (!result.ok) send({ type: 'error', error: result.error ?? 'Consultation submission failed' });
+          } else {
+            send({ type: 'message', msgId: mintId('m'), msgType: 'reply', content: 'Fake read-only consultation' });
+          }
+        } finally {
+          send({ type: 'status', state: 'idle' });
+          abortController = null;
+        }
+        return;
+      }
 
       if (input.invocation) {
         if (_representedProvider === COPILOT_PROVIDER) {
@@ -1145,9 +1168,10 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
       _appId?,
       restoreContext?,
       worktreePrefs?,
-      _role?,
+      role?,
       restoreConversation?,
     ): Promise<ProviderCapabilities> {
+      isConsultant = role === CONSULTANT_ROLE;
       if (restoreConversation && restoreContext?.lastSdkSessionId === 'fake-missing-conversation') {
         throw new Error('Fake original conversation is unavailable');
       }

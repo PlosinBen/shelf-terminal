@@ -1,3 +1,4 @@
+import type { AgentSessionRole } from '@shared/agent-consultation';
 // SHELF_TEST_MODE only: real adapter and ACP SDK, no CLI or account access.
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -29,7 +30,7 @@ async function waitForFixtureFile(cwd: string, name: string) {
   }
 }
 
-export function createAntigravityTestBackend(getShelfMcp: () => Promise<ShelfMcpEndpoint | null>, projectEnv: EnvMap) {
+export function createAntigravityTestBackend(getShelfMcp: (role?: AgentSessionRole) => Promise<ShelfMcpEndpoint | null>, projectEnv: EnvMap) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-agy-renderer-'));
   const manual = projectEnv[MANUAL.ENV] === '1';
   let manualSignedIn = false;

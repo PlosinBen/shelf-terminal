@@ -1,3 +1,4 @@
+import { CONSULTANT_ROLE, type AgentSessionRole } from '@shared/agent-consultation';
 // Shelf's built-in bridge, hosted as an in-process HTTP MCP server (official
 // @modelcontextprotocol/sdk, stateless StreamableHTTP). Copilot ACP and Codex
 // app-server consume this shared host through their own config adapters.
@@ -15,7 +16,7 @@ import { randomUUID } from 'node:crypto';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { isJSONRPCResultResponse } from '@modelcontextprotocol/sdk/types.js';
-import { runBridgeTool, SHELF_BRIDGE_TOOLS, bridgeToolArgs } from './app-tool-tools';
+import { runBridgeTool, shelfBridgeTools, bridgeToolArgs } from './app-tool-tools';
 import { SHELF_MCP, SHELF_MCP_FAILURE, type ShelfMcpEndpoint } from '@shared/shelf-mcp';
 import { ShelfMcpStartupError } from './shelf-mcp-lifecycle';
 import { requestShelfMcpAuthentication, type ShelfMcpAuthentication } from './shelf-mcp-auth';
@@ -44,10 +45,10 @@ function toToolResult(r: { text: string; isError: boolean }) {
  * HTTP MCP adapter for Shelf's shared tool contracts. It owns MCP registration
  * and result envelopes; tool semantics and main dispatch stay provider-neutral.
  */
-function buildShelfMcpServer(): McpServer {
+function buildShelfMcpServer(role?: AgentSessionRole): McpServer {
   const server = new McpServer({ name: 'shelf', version: '1.0.0' }, { maxToolInputElements: MAX_TOOL_INPUT_ELEMENTS });
 
-  for (const definition of SHELF_BRIDGE_TOOLS) {
+  for (const definition of shelfBridgeTools(role)) {
     // Preserve the existing no-argument HTTP schema. Claude's SDK instead takes
     // an empty shape; that adaptation belongs in its own provider.
     const config = {
@@ -69,6 +70,7 @@ function rejectRequest(res: ServerResponse, status: number, message: string, hea
 /** Start the in-process shelf MCP HTTP server on an ephemeral localhost port. */
 export async function startShelfMcpServer(
   authorize: (endpointId: string) => Promise<ShelfMcpAuthentication> = requestShelfMcpAuthentication,
+  role?: AgentSessionRole,
 ): Promise<ShelfMcpHandle> {
   // Bootstrap before binding: a failed authorization cannot expose a listener.
   const endpointId = randomUUID();
@@ -131,7 +133,7 @@ export async function startShelfMcpServer(
         parsed = undefined;
       }
       // Fresh server + transport per request (stateless — avoids cross-request state).
-      const server = buildShelfMcpServer();
+      const server = buildShelfMcpServer(role);
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
       const method = parsed && typeof parsed === 'object' && 'method' in parsed ? parsed.method : undefined;
       if (method === 'initialize' || method === 'tools/list') {
@@ -190,18 +192,23 @@ export async function startShelfMcpServer(
 
 // Shared singleton: one shelf MCP server per agent-server process (all tabs point
 // at the same url). Lazily started on first use.
-let shared: Promise<ShelfMcpHandle> | null = null;
+const shared = new Map<boolean, Promise<ShelfMcpHandle>>();
 let sharedClosed = false;
-export function getSharedShelfMcp(): Promise<ShelfMcpHandle> {
+export function getSharedShelfMcp(role?: AgentSessionRole): Promise<ShelfMcpHandle> {
   if (sharedClosed) return Promise.reject(new Error('Shelf MCP is shutting down'));
-  if (!shared) shared = startShelfMcpServer();
-  return shared;
+  const consultant = role === CONSULTANT_ROLE;
+  let endpoint = shared.get(consultant);
+  if (!endpoint) {
+    endpoint = startShelfMcpServer(undefined, role);
+    shared.set(consultant, endpoint);
+  }
+  return endpoint;
 }
 
 /** Immediately revoke the endpoint even while detached tasks are being reaped. */
 export function closeSharedShelfMcp(): void {
   sharedClosed = true;
-  if (shared) void shared.then(handle => handle.close(), error => {
+  for (const endpoint of shared.values()) void endpoint.then(handle => handle.close(), error => {
     serverLog('debug', 'shelf-mcp', `No endpoint to close after startup failure: ${error.message}`);
   });
 }

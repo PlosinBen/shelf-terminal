@@ -1,3 +1,4 @@
+import { CONSULTANT_ROLE, CONSULTATION_TOOL, type AgentSessionRole } from '@shared/agent-consultation';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -6,7 +7,7 @@ import { createAntigravityBackend } from './index';
 import { createMockAcpAgent, type MockAgentScript } from '../acp/mock-agent';
 import { createAgentInputMessage, AGENT_INPUT_SOURCE } from '@shared/agent-input';
 import { SKILL_INVOCATION } from '@shared/skill-invocation';
-import { AUTOPILOT_WORKER_ROLE, type AutopilotWorkerRole } from '@shared/autopilot';
+import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
 import { ANTIGRAVITY } from '@shared/antigravity';
 import { ConfigControlRejectedError } from '@shared/agent-config-control';
 import type { ModelCacheClient, OutgoingMessage } from '../types';
@@ -38,7 +39,7 @@ function fixture(script: MockAgentScript = {}, timeoutMs = 1000, child?: ChildPr
   const messages: OutgoingMessage[] = [];
   const send = (m: OutgoingMessage) => messages.push(m);
   backend.bindSessionSend!(send);
-  const caps = (intent?: AgentPrefs, appId = 'test-app', restoreId?: string, cache?: ModelCacheClient, role?: AutopilotWorkerRole) => backend.gatherCapabilities!('/', undefined, undefined, intent, cache, appId,
+  const caps = (intent?: AgentPrefs, appId = 'test-app', restoreId?: string, cache?: ModelCacheClient, role?: AgentSessionRole) => backend.gatherCapabilities!('/', undefined, undefined, intent, cache, appId,
     restoreId ? { sessionId: 'shelf-tab', provider: 'antigravity', updatedAt: 0, lastSdkSessionId: restoreId } : undefined, undefined, role);
   return { backend, messages, send, caps, auth, start, prompt, root };
 }
@@ -629,6 +630,39 @@ describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () 
     expect(f.start).toHaveBeenCalledTimes(1);
     expect(load).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'mock-session' }));
   });
+  it.each([
+    { kind: 'read', name: 'read_file', allowed: true },
+    { kind: 'search', name: 'grep_search', allowed: true },
+    { kind: 'other', name: `mcp_shelf_${CONSULTATION_TOOL.SUBMIT}`, allowed: true },
+    { kind: 'edit', name: 'write_file', allowed: false },
+    { kind: 'delete', name: 'delete_file', allowed: false },
+    { kind: 'move', name: 'move_file', allowed: false },
+    { kind: 'execute', name: 'git diff', allowed: false },
+    { kind: 'switch_mode', name: 'switch_mode', allowed: false },
+    { kind: 'other', name: CONSULTATION_TOOL.CONSULT, allowed: false },
+  ] as const)('decides $name without prompting in a consultant session', async ({ kind, name, allowed }) => {
+    const outcome = vi.fn();
+    const endpoint = vi.fn(async () => ({ url: 'http://127.0.0.1:8765/mcp', headers: {} }));
+    const f = fixture({
+      agentCapabilities: { mcpCapabilities: { http: true } },
+      modes: { currentModeId: 'auto', availableModes: [{ id: 'auto', name: 'Auto' }, { id: 'plan', name: 'Plan' }] },
+      updatesOnSetMode: [{ sessionUpdate: 'current_mode_update', currentModeId: 'plan' }],
+      requestPermissionOnPrompt: { toolCallId: 'consult-tool', name, kind, options: [
+        { optionId: 'yes', name: 'Allow', kind: 'allow_once' }, { optionId: 'no', name: 'Deny', kind: 'reject_once' },
+      ] },
+      onPermissionOutcome: outcome,
+    }, 1000, undefined, endpoint);
+    await f.caps({ nativeMode: 'auto' }, 'test-app', undefined, undefined, CONSULTANT_ROLE);
+    await login(f);
+    expect((await f.caps({}, 'test-app', undefined, undefined, CONSULTANT_ROLE)).permissionControl).toMatchObject({
+      mode: { currentValue: 'plan' },
+    });
+    await f.backend.query(input(), f.send);
+    expect(endpoint).toHaveBeenCalledExactlyOnceWith(CONSULTANT_ROLE);
+    expect(outcome).toHaveBeenCalledExactlyOnceWith({ outcome: 'selected', optionId: allowed ? 'yes' : 'no' });
+    expect(f.messages).not.toContainEqual(expect.objectContaining({ type: 'permission_request' }));
+  });
+
   it.each([true, false])('bridges tool approval allow=%s', async allow => {
     const outcome = vi.fn();
     const f = fixture({ requestPermissionOnPrompt: { toolCallId: 'tool', title: 'Read', options: [

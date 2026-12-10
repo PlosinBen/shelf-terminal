@@ -1,4 +1,5 @@
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
+import { CONSULTANT_ROLE } from '@shared/agent-consultation';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { createShelfMcpAuthority } from '../src/main/agent/shelf-mcp-authority';
 import { SHELF_MCP, SHELF_MCP_FAILURE } from '@shared/shelf-mcp';
@@ -30,6 +31,27 @@ vi.mock('./app-tool-tools', async (importOriginal) => ({
 describe('shelf MCP bridge server', () => {
   let handle: ShelfMcpHandle | undefined;
   afterEach(() => { handle?.close(); handle = undefined; });
+
+  it('authenticates a consultant against its own submit-only HTTP endpoint', async () => {
+    handle = await startShelfMcpServer();
+    const consultant = await startShelfMcpServer(undefined, CONSULTANT_ROLE);
+    const client = new Client({ name: 'consultant', version: '1' });
+    try {
+      const response = await fetch(handle.url, {
+        method: 'POST',
+        headers: { ...consultant.headers, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+      });
+      await response.text();
+      expect(response.status).toBe(401);
+
+      await client.connect(new StreamableHTTPClientTransport(new URL(consultant.url), { requestInit: { headers: consultant.headers } }));
+      expect((await client.listTools()).tools.map(tool => tool.name)).toEqual(['shelf_submit_consultation']);
+    } finally {
+      await client.close();
+      consultant.close();
+    }
+  });
 
   it('rejects unauthenticated calls before tool dispatch', async () => {
     handle = await startShelfMcpServer();
@@ -135,6 +157,10 @@ describe('shelf MCP bridge server', () => {
       'propose_worktree_finish',
       'read_app_skill_file',
       ...Object.values(AUTOPILOT.TOOL),
+      'shelf_list_consultants',
+      'shelf_consult_agent',
+      'shelf_get_consultation',
+      'shelf_stop_consultation',
       DELEGATION.TOOL.CONSUME,
       DELEGATION.TOOL.CANCEL,
       DELEGATION.TOOL.STATUS,

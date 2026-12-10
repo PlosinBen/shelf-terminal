@@ -1,3 +1,4 @@
+import { CONSULTATION_TOOL } from '@shared/agent-consultation';
 import { DELEGATION } from '@shared/agent-delegation';
 import type { McpServerBlock, McpServersFile } from '@shared/mcp';
 import { SHELF_MCP_SERVER_NAME } from '@shared/mcp';
@@ -6,6 +7,7 @@ import type { ShelfMcpEndpoint } from '@shared/shelf-mcp';
 interface CodexConfigObject {
   tools: { update_plan: { enabled: boolean } };
   mcp_servers?: Record<string, CodexMcpServerConfig>;
+  features?: { apps: false; plugins: false; skill_mcp_dependency_install: false };
 }
 
 interface BuildConfigInput {
@@ -13,10 +15,12 @@ interface BuildConfigInput {
   mcpServers?: McpServersFile;
   shelfMcp?: ShelfMcpEndpoint;
   isAutopilotWorker?: boolean;
+  disabledMcpServers?: readonly string[];
   baseEnv?: Record<string, string | undefined>;
 }
 
 type CodexMcpServerConfig =
+  | { enabled: false }
   | {
       command: string;
       args?: string[];
@@ -39,7 +43,10 @@ export interface CodexSdkRuntimeConfigResult {
 export function buildCodexRuntimeConfig(input: BuildConfigInput): CodexSdkRuntimeConfigResult {
   const errors: string[] = [];
   const env = compactEnv(input.baseEnv ?? {});
-  const mcpServers: Record<string, CodexMcpServerConfig> = {};
+  const consultant = input.disabledMcpServers !== undefined;
+  const mcpServers: Record<string, CodexMcpServerConfig> = Object.fromEntries(
+    (input.disabledMcpServers ?? []).map(name => [name, { enabled: false }]),
+  );
   const stdioEnvOwners = new Map<string, { value: string; serverName: string }>();
   if (input.shelfMcp) {
     const mapped = mapMcpServer(SHELF_MCP_SERVER_NAME, {
@@ -49,6 +56,9 @@ export function buildCodexRuntimeConfig(input: BuildConfigInput): CodexSdkRuntim
       mcpServers[SHELF_MCP_SERVER_NAME] = {
         ...mapped,
         required: true,
+        ...(consultant && { tools: {
+          [CONSULTATION_TOOL.SUBMIT]: { approval_mode: 'approve' },
+        } }),
         ...(input.isAutopilotWorker && { tools: {
           [DELEGATION.TOOL.PROGRESS]: { approval_mode: 'approve' },
           [DELEGATION.TOOL.RESULT]: { approval_mode: 'approve' },
@@ -68,6 +78,7 @@ export function buildCodexRuntimeConfig(input: BuildConfigInput): CodexSdkRuntim
 
   // Codex defaults this tool off; Shelf's task panel needs native plan updates (agent-ui#1).
   const config: CodexConfigObject = { tools: { update_plan: { enabled: true } } };
+  if (consultant) config.features = { apps: false, plugins: false, skill_mcp_dependency_install: false };
   if (Object.keys(mcpServers).length > 0) {
     config.mcp_servers = mcpServers;
   }

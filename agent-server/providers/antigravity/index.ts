@@ -1,3 +1,5 @@
+import { CONSULTANT_ROLE, type AgentSessionRole } from '@shared/agent-consultation';
+import { consultantPlanMode, decideConsultantPermission } from '../acp/consultant';
 import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,7 +9,7 @@ import { stopProcess } from '../stop-process';
 import { methods, RequestError, type AgentApp, type Stream, type InitializeResponse, type StopReason } from '@agentclientprotocol/sdk/unstable';
 import type { AgentPrefs } from '@shared/types';
 import { AgentInitializationError, savedPrefRecovery } from '@shared/agent-init-recovery';
-import type { ConfigEditKey } from '@shared/config-ack';
+import { CONFIG_EDIT_KEYS, type ConfigEditKey } from '@shared/config-ack';
 import { CONFIG_CONTROL, ConfigControlRejectedError } from '@shared/agent-config-control';
 import { ANTIGRAVITY, acceptsAntigravityPromptSource, validAntigravityLoginCode } from '@shared/antigravity';
 import { modelInputPrompt } from '../../input-prompt';
@@ -35,7 +37,7 @@ interface Dependencies {
   openAgent?: () => { target: AgentApp | Stream; child?: ChildProcess };
   root?: (appId: string) => string;
   timeoutMs?: number;
-  getShelfMcp?: () => Promise<ShelfMcpEndpoint | null>;
+  getShelfMcp?: (role?: AgentSessionRole) => Promise<ShelfMcpEndpoint | null>;
   projectEnv?: EnvMap;
   readUsage?: (appId: string) => Promise<string>;
   openManualLogin?: (options: ManualLoginOptions) => ManualLogin;
@@ -103,6 +105,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
   let sessionState: AcpSessionCapabilitiesInput = {};
   let sessionSend: SendFn | undefined;
   let intent: AgentPrefs = {};
+  let isConsultant = false;
   let requiredWorkerMode: typeof AUTO_MODE | undefined;
   let epoch = 0;
   let sessionEpoch = 0;
@@ -122,6 +125,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
       logPermissionDecision(toolCall, mode, 'cancelled', stale);
       return { outcome: { outcome: 'cancelled' } };
     }
+    if (isConsultant) return decideConsultantPermission(request.params);
     const once = options.find(option => option.kind === 'allow_once');
     if (mode === AUTO_MODE && once) {
       logPermissionDecision(toolCall, mode, 'auto_allow', 'auto_mode');
@@ -299,11 +303,12 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
         const resumeId = lastSessionId ??= ignoreRestoreContext ? undefined : restoreId ?? undefined;
         const supportsHttp = initialized?.agentCapabilities?.mcpCapabilities?.http === true;
         const endpoint = supportsHttp && deps.getShelfMcp
-          ? await bounded(deps.getShelfMcp(), 'Shelf MCP setup', current)
+          ? await bounded(deps.getShelfMcp(isConsultant ? CONSULTANT_ROLE : undefined), 'Shelf MCP setup', current)
           : undefined;
         assertCurrent(current);
         const warn = (message: string) => serverLog('warn', ANTIGRAVITY_PROVIDER, `MCP config: ${message}`);
-        const projected = loadProjectedMcpServers(appIdentity, applyEnvMap(process.env, deps.projectEnv ?? {}));
+        const projected = isConsultant ? { servers: {}, errors: [] }
+          : loadProjectedMcpServers(appIdentity, applyEnvMap(process.env, deps.projectEnv ?? {}));
         projected.errors.forEach(warn);
         const custom = withoutBuiltinShelfMcp(projected.servers, warn);
         for (const [name, server] of Object.entries(custom)) {
@@ -422,8 +427,11 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
       throw new AgentInitializationError(`Antigravity does not support saved preference ${key}=${value}. Select an advertised value or reconnect to remove this saved preference before sending a prompt.`, savedPrefRecovery(key as ConfigEditKey, value));
     }
   }
-  async function reconcilePreferences(current: AcpConnection, active: AcpSession, prefs: AgentPrefs, configuring = false) {
+  async function reconcilePreferences(current: AcpConnection, active: AcpSession, requested: AgentPrefs, configuring = false) {
     assertSession(current, active);
+    const prefs = isConsultant
+      ? { model: requested.model, effort: requested.effort, nativeMode: consultantPlanMode(sessionState.modes ?? undefined) }
+      : requested;
     let mutationAttempted = false;
     const validate = (selection: AgentPrefs) => {
       try { validatePreferences(selection); }
@@ -579,11 +587,12 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
     },
     async gatherCapabilities(cwd, _id, _models, savedIntent, cache, appId, restoreContext, _worktreePrefs, role) {
       await refreshingSkills;
+      isConsultant = role === CONSULTANT_ROLE;
       modelCache = cache;
       const current = await connect(cwd, appId);
       assertCurrent(current);
       requiredWorkerMode = role === AUTOPILOT_WORKER_ROLE ? AUTO_MODE : undefined;
-      if (savedIntent !== undefined || requiredWorkerMode) {
+      if (savedIntent !== undefined || requiredWorkerMode || isConsultant) {
         intent = { ...savedIntent, ...(requiredWorkerMode ? { nativeMode: requiredWorkerMode } : {}) };
       }
       savedRestoreId = restoreContext?.lastSdkSessionId;
@@ -658,6 +667,9 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
       await prepareSession(current, target.cwd, target.id);
     },
     async configure(edit, send) {
+      if (isConsultant && edit.key !== CONFIG_EDIT_KEYS.MODEL && edit.key !== CONFIG_EDIT_KEYS.EFFORT) {
+        throw new ConfigControlRejectedError('Antigravity consultant permissions are locked');
+      }
       if (preparingSession) throw new ConfigControlRejectedError('Antigravity session is still being prepared');
       const next = { ...intent, [edit.key]: edit.value };
       const target = stoppedSession;

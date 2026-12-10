@@ -1,3 +1,6 @@
+import { CONSULTANT_ROLE } from '@shared/agent-consultation';
+import { createShelfMcpAuthentication } from './shelf-mcp-auth';
+import { createShelfSdkServer } from './providers/claude/shelf-tools';
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk';
@@ -18,6 +21,10 @@ import { createClaudeBackend } from './providers/claude';
 // Independent expectations: changing a shared definition must not silently change
 // both adapters and make parity alone pass.
 const cases = [
+  { name: 'shelf_list_consultants', op: 'consultation.list', args: {} },
+  { name: 'shelf_consult_agent', op: 'consultation.consult', args: { provider: CODEX_PROVIDER, prompt: 'review', model: 'model', effort: 'low', consultationId: undefined } },
+  { name: 'shelf_get_consultation', op: 'consultation.get', args: { consultationId: 'consult-1' } },
+  { name: 'shelf_stop_consultation', op: 'consultation.stop', args: { consultationId: 'consult-1' } },
   { name: 'post_board_message', op: 'board.post', args: { category: 'feedback', title: 'Improve flow', body: 'Suggestion', scope: 'app' } },
   { name: 'list_board_messages', op: 'board.list', args: { scope: 'project', category: 'feedback', limit: 5 } },
   { name: 'get_board_message', op: 'board.get', args: { id: '0123abcd' } },
@@ -108,6 +115,12 @@ describe('Shelf tool contracts across Claude SDK and HTTP MCP', () => {
         expect(callMainMock).toHaveBeenCalledExactlyOnceWith(op, args);
       });
 
+      it('only accepts submission from a consultant', async () => {
+        const args = { consultationId: 'consult-1', content: 'finding' };
+        await expect(invoke('shelf_submit_consultation', args)).resolves.toMatchObject({ isError: true });
+        expect(callMainMock).not.toHaveBeenCalled();
+      });
+
       it('preserves a structured merge failure and marks it as an MCP error', async () => {
         const data = { outcome: 'non-ff', targetBranch: 'main', error: 'Git rejected non-fast-forward' };
         callMainMock.mockResolvedValue({ ok: false, error: data.error, data });
@@ -175,4 +188,41 @@ describe('Shelf tool contracts across Claude SDK and HTTP MCP', () => {
       .toMatchObject({ isError: true });
     expect(callMainMock).not.toHaveBeenCalled();
   });
+});
+
+it.each(['Claude', 'HTTP'])('%s consultant only advertises and dispatches submission', async adapter => {
+  const client = new Client({ name: 'consultant-contract-test', version: '1' });
+  const authority = createShelfMcpAuthority();
+  const host = adapter === 'HTTP'
+    ? await startShelfMcpServer(async endpointId => createShelfMcpAuthentication(authority.authorize('p', 'consultant', endpointId), endpointId), CONSULTANT_ROLE)
+    : undefined;
+  const sdk = host ? undefined : createShelfSdkServer(CONSULTANT_ROLE);
+  try {
+    if (host) {
+      await client.connect(new StreamableHTTPClientTransport(new URL(host.url), { requestInit: { headers: host.headers } }));
+    } else {
+      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+      await sdk!.instance.connect(serverTransport);
+      await client.connect(clientTransport);
+    }
+    expect((await client.listTools()).tools.map(tool => tool.name)).toEqual(['shelf_submit_consultation']);
+    callMainMock.mockReset();
+    for (const { name, args } of cases) {
+      await expect(client.callTool({ name, arguments: args })).resolves.toMatchObject({ isError: true });
+    }
+    await expect(client.callTool({
+      name: 'shelf_submit_consultation', arguments: { consultationId: 'consult-1', content: '' },
+    })).resolves.toMatchObject({ isError: true });
+    expect(callMainMock).not.toHaveBeenCalled();
+    const args = { consultationId: 'consult-1', content: 'finding' };
+    callMainMock.mockResolvedValue({ ok: true, data: 'submitted' });
+    await expect(client.callTool({
+      name: 'shelf_submit_consultation', arguments: { ...args, extra: true },
+    })).resolves.toEqual({ content: [{ type: 'text', text: 'submitted' }] });
+    expect(callMainMock).toHaveBeenCalledExactlyOnceWith('consultation.submit', args);
+  } finally {
+    await client.close();
+    await sdk?.instance.close();
+    host?.close();
+  }
 });

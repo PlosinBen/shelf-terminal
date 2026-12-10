@@ -1,3 +1,4 @@
+import { CONSULTANT_ROLE, CONSULTATION_TOOL } from '@shared/agent-consultation';
 import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
 import { describe, it, expect, vi } from 'vitest';
 import type { ChildProcess } from 'node:child_process';
@@ -2066,6 +2067,42 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
       }),
     }));
     backend.dispose();
+  });
+
+  it.each([
+    { kind: 'read', name: 'read_file', allowed: true },
+    { kind: 'search', name: 'search', allowed: true },
+    { kind: 'other', name: CONSULTATION_TOOL.SUBMIT, allowed: true },
+    { kind: 'edit', name: 'write_file', allowed: false },
+    { kind: 'delete', name: 'delete_file', allowed: false },
+    { kind: 'move', name: 'move_file', allowed: false },
+    { kind: 'execute', name: 'git diff', allowed: false },
+    { kind: 'other', name: CONSULTATION_TOOL.CONSULT, allowed: false },
+  ] as const)('decides $name without prompting in a consultant session', async ({ kind, name, allowed }) => {
+    const outcome = vi.fn();
+    const getShelfMcp = vi.fn(async () => null);
+    const mock = createMockAcpAgent({
+      modes: COPILOT_MODES,
+      configOptions: withConfigSelection(COPILOT_CONFIG, 'allow_all', 'on'),
+      configOptionsOnSetConfigOption: COPILOT_CONFIG,
+      updatesOnSetMode: [{ sessionUpdate: 'current_mode_update', currentModeId: COPILOT_PLAN_MODE_ID }],
+      requestPermissionOnPrompt: { toolCallId: 'call', name, kind, options: PERMISSION_OPTIONS },
+      onPermissionOutcome: outcome,
+    });
+    const backend = createCopilotBackend({ openAgent: () => ({ target: mock }), getShelfMcp });
+    try {
+      const caps = await backend.gatherCapabilities!('/tmp/project', undefined, undefined,
+        { nativeMode: COPILOT_AUTOPILOT_MODE_ID, nativePermission: 'on' },
+        undefined, undefined, undefined, undefined, CONSULTANT_ROLE);
+      expect(caps.permissionControl).toMatchObject({
+        mode: { currentValue: COPILOT_PLAN_MODE_ID }, permission: { currentValue: 'off' },
+      });
+      expect(getShelfMcp).toHaveBeenCalledExactlyOnceWith(CONSULTANT_ROLE);
+      const messages: OutgoingMessage[] = [];
+      await backend.query({ cwd: '/tmp/project', prompt: 'Review this project' }, message => messages.push(message));
+      expect(outcome).toHaveBeenCalledExactlyOnceWith({ outcome: 'selected', optionId: allowed ? 'allow-once' : 'reject-once' });
+      expect(messages).not.toContainEqual(expect.objectContaining({ type: 'permission_request' }));
+    } finally { backend.dispose(); }
   });
 
   it('always bridges ACP permission requests instead of auto-approving from Shelf prefs', async () => {

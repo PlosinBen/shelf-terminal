@@ -1,12 +1,13 @@
+import type { AgentSessionRole } from '@shared/agent-consultation';
 import type { McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { bridgeToolArgs, runBridgeTool, SHELF_BRIDGE_TOOLS } from '../../app-tool-tools';
+import { bridgeToolArgs, runBridgeTool, shelfBridgeTools } from '../../app-tool-tools';
 
 // Use the project's MCP/Zod pair: Claude's bundled converter loses constraints
 // from newer Zod schemas. See agent-providers#55.
-export function createShelfSdkServer(): McpSdkServerConfigWithInstance {
+export function createShelfSdkServer(role?: AgentSessionRole): McpSdkServerConfigWithInstance {
   const instance = new McpServer({ name: 'shelf', version: '1.0.0' });
-  for (const definition of SHELF_BRIDGE_TOOLS) {
+  for (const definition of shelfBridgeTools(role)) {
     instance.registerTool(definition.name, {
       description: definition.description,
       inputSchema: definition.inputSchema,

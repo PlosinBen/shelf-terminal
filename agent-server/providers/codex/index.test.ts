@@ -1,3 +1,4 @@
+import { CONSULTANT_ROLE, CONSULTATION_TOOL } from '@shared/agent-consultation';
 import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
 import * as fs from 'node:fs';
 import { skillPayloadDigest } from '@shared/skill-payload';
@@ -1676,6 +1677,51 @@ describe('Codex official app-server backend lifecycle', () => {
     expect(JSON.stringify(threadStart.params)).not.toContain('secret-token');
     expect(JSON.stringify(threadStart.params)).not.toContain('endpoint-token');
     expect(out.find((m) => m.type === 'error')).toBeUndefined();
+  });
+
+  it('locks consultant permissions, preapproves submission and declines unsolicited escalation', async () => {
+    let requests: Promise<unknown[]> | undefined;
+    const app = new FakeAppServer({
+      'config/read': () => ({ config: { mcp_servers: { example: { command: 'node' } } } }),
+      'turn/start': () => {
+        app.fire('turn/started', { threadId: 'thread-1', turn: { id: 'turn-1' } });
+        requests = Promise.all([
+          app.serverRequest('item/commandExecution/requestApproval', { command: 'git diff' }),
+          app.serverRequest('item/fileChange/requestApproval', {}),
+          app.serverRequest('item/permissions/requestApproval', { permissions: { fileSystem: { write: ['/repo'] } } }),
+        ]);
+        app.fire('turn/completed', turnCompleted('turn-1'));
+        return { turn: { id: 'turn-1' } };
+      },
+    });
+    const getShelfMcp = vi.fn(async () => ({ url: 'http://127.0.0.1:9/mcp', headers: {} }));
+    const loadMcpServers = vi.fn(() => ({ servers: {}, errors: [] }));
+    const backend = createCodexBackend({ createAppServer: () => app, getShelfMcp, loadMcpServers });
+    const out: OutgoingMessage[] = [];
+    try {
+      await backend.gatherCapabilities!('/repo', undefined, undefined,
+        { nativePermission: ':danger-full-access', nativeApproval: 'on-request' },
+        undefined, undefined, undefined, undefined, CONSULTANT_ROLE);
+      expect(app.calls.find(call => call.method === 'thread/start')?.params).toMatchObject({
+        permissions: ':read-only', approvalPolicy: 'never',
+        config: {
+          features: { apps: false, plugins: false, skill_mcp_dependency_install: false },
+          mcp_servers: {
+            example: { enabled: false },
+            shelf: { tools: { [CONSULTATION_TOOL.SUBMIT]: { approval_mode: 'approve' } } },
+          },
+        },
+      });
+      expect(getShelfMcp).toHaveBeenCalledExactlyOnceWith(CONSULTANT_ROLE);
+      expect(loadMcpServers).not.toHaveBeenCalled();
+      await expect(backend.configure!({ key: 'nativePermission', value: ':danger-full-access' }, () => {})).rejects.toThrow('locked');
+      await backend.query({ prompt: 'review', cwd: '/repo' }, message => out.push(message));
+      await expect(requests).resolves.toEqual([
+        { decision: 'decline' }, { decision: 'decline' },
+        { permissions: {}, scope: 'turn', strictAutoReview: true },
+      ]);
+      expect(out).not.toContainEqual(expect.objectContaining({ type: 'permission_request' }));
+    } finally { backend.dispose(); }
   });
 
   it('uses native profile and approval on init and does not overwrite them on turns', async () => {

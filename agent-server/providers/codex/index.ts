@@ -1,3 +1,5 @@
+import { SHELF_MCP_SERVER_NAME } from '@shared/mcp';
+import { CONSULTANT_ROLE, type AgentSessionRole } from '@shared/agent-consultation';
 import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
 import { codexWorkerPermission } from '@shared/codex-worker-permission';
 import { SKILL_PLUGIN } from '@shared/skill-commands';
@@ -141,7 +143,7 @@ const CODEX_AUTH_METHOD = {
 export interface CodexBackendDeps {
   spawnLoginRpc?: (env: NodeJS.ProcessEnv) => { rpc: LoginRpc };
   createAppServer?: (env: NodeJS.ProcessEnv) => CodexAppServerLike;
-  getShelfMcp?: () => Promise<ShelfMcpEndpoint | null>;
+  getShelfMcp?: (role?: AgentSessionRole) => Promise<ShelfMcpEndpoint | null>;
   loadMcpServers?: (appId: string | undefined, env?: Record<string, string | undefined>) => ParsedMcpConfig;
   listBundledModels?: () => ProviderCapabilities['models'];
   refreshAccountStatus?: (
@@ -174,6 +176,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
   let nativeCatalogLoaded = false;
   let models: ProviderCapabilities['models'] = [];
   let isAutopilotWorker = false;
+  let isConsultant = false;
   let explicitPrefs: import('@shared/types').AgentPrefs = {};
   let lastAppId: string | undefined;
   let loginHandle: LoginHandle | null = null;
@@ -199,7 +202,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
   const createAppServer = deps.createAppServer ?? ((env: NodeJS.ProcessEnv) => spawnCodexAppServerClient(env).client);
   const getShelfMcp = deps.getShelfMcp ?? getSharedShelfMcp;
   let shelfMcpPromise: Promise<ShelfMcpEndpoint | null> | undefined;
-  const resolveShelfMcp = () => shelfMcpPromise ??= getShelfMcp();
+  const resolveShelfMcp = () => shelfMcpPromise ??= getShelfMcp(isConsultant ? CONSULTANT_ROLE : undefined);
   const loadMcpServers = deps.loadMcpServers ?? loadProjectedMcpServers;
   const listBundledModels = deps.listBundledModels ?? listCodexBundledModels;
   const refreshAccount = deps.refreshAccountStatus ?? refreshCodexAccountStatus;
@@ -587,6 +590,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
   }
 
   function requestPermission(toolUseId: string, toolName: string, input: Record<string, unknown>): Promise<ApprovalResolution> {
+    if (isConsultant) return Promise.resolve({ allow: false });
     if (!activeSend) {
       serverLog('warn', 'codex-app-server', `approval requested without active turn: ${toolName} ${toolUseId}`);
       return Promise.resolve({ allow: false, cancelled: true });
@@ -635,6 +639,9 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
   }
 
   async function applyConfigEdit(key: ConfigEditKey, value: string, send: SendFn, acknowledge = true): Promise<void> {
+    if (isConsultant && key !== CONFIG_EDIT_KEYS.MODEL && key !== CONFIG_EDIT_KEYS.EFFORT) {
+      throw new ConfigControlRejectedError('Codex consultant permissions are locked');
+    }
     if (!appServer || !nativeReady) throw new Error('Codex settings are not initialized');
     const changed = await nativeControls.apply(appServer, key, value);
     if (!changed) { if (!acknowledge) send({ type: 'capabilities', ...buildCapabilities() }); return; }
@@ -691,6 +698,10 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
           const key: ConfigEditKey = slash.cmd === 'permission' ? CONFIG_EDIT_KEYS.NATIVE_PERMISSION : slash.cmd;
           await applyConfigEdit(key, slash.args, send);
           return;
+        }
+
+        if (isConsultant && (slash?.cmd === 'logout' || slash?.cmd === 'goal')) {
+          throw new Error(`/${slash.cmd} is unavailable in a read-only consultation`);
         }
 
         if (slash && CODEX_APP_SERVER_SLASH_COMMAND_NAMES.has(slash.cmd)) {
@@ -895,11 +906,12 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
       if (appId) lastAppId = appId;
       if (intent?.model) currentModel = intent.model;
       if (intent?.effort) currentEffort = intent.effort;
+      isConsultant = role === CONSULTANT_ROLE;
       isAutopilotWorker = role === AUTOPILOT_WORKER_ROLE;
-      const workerPrefs = isAutopilotWorker
+      const enforcedPrefs = isConsultant ? { nativePermission: ':read-only', nativeApproval: 'never' } : isAutopilotWorker
         ? { nativePermission: codexWorkerPermission(intent?.nativePermission), nativeApproval: 'never' }
         : undefined;
-      explicitPrefs = { ...intent, ...workerPrefs };
+      explicitPrefs = { ...intent, ...enforcedPrefs };
       const baseEnv = codexEnv(appId);
       const sdkHome = codexHome(appId);
       if (sdkHome) baseEnv.HOME = sdkHome;
@@ -918,9 +930,9 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
         };
       }
       if (nativeReady) {
-        if (workerPrefs) {
-          await nativeControls.apply(client, CONFIG_EDIT_KEYS.NATIVE_PERMISSION, workerPrefs.nativePermission);
-          await nativeControls.apply(client, CONFIG_EDIT_KEYS.NATIVE_APPROVAL, workerPrefs.nativeApproval);
+        if (enforcedPrefs) {
+          await nativeControls.apply(client, CONFIG_EDIT_KEYS.NATIVE_PERMISSION, enforcedPrefs.nativePermission);
+          await nativeControls.apply(client, CONFIG_EDIT_KEYS.NATIVE_APPROVAL, enforcedPrefs.nativeApproval);
         }
         return buildCapabilities();
       }
@@ -1118,7 +1130,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
           nativeControls.assertUsable();
           return activeThreadId;
         }
-        const mcp = loadMcpServers(input.appId, baseEnv);
+        const mcp = isConsultant ? { servers: {}, errors: [] } : loadMcpServers(input.appId, baseEnv);
         if (mcp.errors.length) {
           throw new Error(mcp.errors.join('; '));
         }
@@ -1129,6 +1141,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
           mcpServers: withoutBuiltinShelfMcp(mcp.servers, message => serverLog('warn', 'codex', message)),
           shelfMcp: shelfMcp ?? undefined,
           isAutopilotWorker,
+          disabledMcpServers: isConsultant ? await readConsultantMcpOverrides(client, input.cwd) : undefined,
         });
         if (!mapped.ok) {
           throw new Error(mapped.errors.join('; '));
@@ -1138,7 +1151,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
         const unconfirmed = recovery?.unconfirmed;
         const config = { ...mapped.codexOptions.config, ...(initialEffort ? { model_reasoning_effort: initialEffort } : {}) };
         const params = {
-          ...(unconfirmed ? { cwd: input.cwd } : threadOverrides(input)),
+          ...(unconfirmed && !isConsultant ? { cwd: input.cwd } : threadOverrides(input)),
           config: Object.keys(config).length ? config : undefined,
         };
         let response: unknown;
@@ -1244,6 +1257,18 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
     }
     await client.request('thread/goal/set', { threadId, objective: trimmed });
     sendSlashMessage(send, 'system', `Set Codex goal: ${redactCodexAccountText(trimmed)}`);
+  }
+
+  async function readConsultantMcpOverrides(client: CodexAppServerLike, cwd: string): Promise<string[]> {
+    // The app-server merges native MCP entries into the thread's config.
+    // Explicitly disable those entries before starting the consultant thread.
+    const config = asRecord(asRecord(await client.request('config/read', { cwd, includeLayers: false }))?.config);
+    if (!config) throw new Error('Codex did not return the configuration needed to restrict consultant MCP tools');
+    const names = Object.keys(asRecord(config.mcp_servers) ?? {});
+    if (names.includes(SHELF_MCP_SERVER_NAME)) {
+      throw new Error('The native Codex MCP config uses the reserved Shelf server name');
+    }
+    return names;
   }
 
   function threadOverrides(input: Parameters<ServerBackend['query']>[0]): Record<string, unknown> {

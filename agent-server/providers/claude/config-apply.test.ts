@@ -1,3 +1,4 @@
+import { CONSULTANT_ROLE, CONSULTATION_TOOL } from '@shared/agent-consultation';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
@@ -262,4 +263,26 @@ it('retains session approval when the SDK does not forbid it', async () => {
   await expect(answer).resolves.toMatchObject({ behavior: 'allow', updatedPermissions: [
     { type: 'addRules', destination: 'session', behavior: 'allow', rules: [{ toolName: 'Write' }] },
   ] });
+});
+
+it('locks Claude consultant tools and resolves all permission requests without prompting', async () => {
+  const out: OutgoingMessage[] = [];
+  await backend.gatherCapabilities!('/tmp', undefined, undefined, { permissionMode: 'bypassPermissions' },
+    undefined, undefined, undefined, undefined, CONSULTANT_ROLE);
+  await backend.query({ cwd: '/tmp', prompt: 'review' }, message => out.push(message));
+  const { options } = sessions[0];
+  expect(options).toMatchObject({
+    permissionMode: 'plan', strictMcpConfig: true, persistSession: false, tools: ['Read', 'Glob', 'Grep', 'LS'],
+  });
+  for (const tool of ['Read', 'Glob', 'Grep', `mcp__shelf__${CONSULTATION_TOOL.SUBMIT}`]) {
+    await expect(options.canUseTool(tool, {}, {})).resolves.toMatchObject({ behavior: 'allow' });
+  }
+  for (const tool of ['Bash', 'Write', 'Edit', 'ExitPlanMode', 'AskUserQuestion', 'mcp__shelf__browser_open']) {
+    await expect(options.canUseTool(tool, {}, {})).resolves.toMatchObject({ behavior: 'deny' });
+    await expect(options.hooks.PreToolUse[0].hooks[0]({ hook_event_name: 'PreToolUse', tool_name: tool }))
+      .resolves.toMatchObject({ hookSpecificOutput: { permissionDecision: 'deny' } });
+  }
+  await expect(backend.configure!({ key: 'permissionMode', value: 'default' }, () => {})).rejects.toThrow('locked');
+  expect(out).not.toContainEqual(expect.objectContaining({ type: 'permission_request' }));
+  expect(out).not.toContainEqual(expect.objectContaining({ type: 'picker_request' }));
 });

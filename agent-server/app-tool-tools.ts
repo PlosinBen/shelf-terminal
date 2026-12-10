@@ -1,3 +1,4 @@
+import { CONSULTANT_ROLE, CONSULTATION_OP, CONSULTATION_TOOL, type AgentSessionRole } from '@shared/agent-consultation';
 import { AUTOPILOT as A, taskToolArgs } from '@shared/autopilot';
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
 /**
@@ -95,7 +96,25 @@ export interface BridgeToolSpec {
   inputSchema: z.ZodRawShape;
   operation: string;
 }
+const consultationId = z.string().min(1);
+const consultantTools: BridgeToolSpec[] = [
+  { name: CONSULTATION_TOOL.SUBMIT, operation: CONSULTATION_OP.SUBMIT,
+    description: 'Submit the final conclusions to the initiating Agent for this consultation.',
+    inputSchema: { consultationId, content: z.string().min(1) } },
+];
+
 export const SHELF_BRIDGE_TOOLS: BridgeToolSpec[] = [
+  { name: CONSULTATION_TOOL.LIST, operation: CONSULTATION_OP.LIST,
+    description: 'List eligible read-only consultants, their defaults and active consultations.', inputSchema: {} },
+  { name: CONSULTATION_TOOL.CONSULT, operation: CONSULTATION_OP.CONSULT,
+    description: 'Start a read-only consultation with provider and prompt, optionally model and effort. To follow up, pass consultationId and prompt. Returns immediately.',
+    inputSchema: { provider: z.string().min(1).optional(), consultationId: consultationId.optional(),
+      prompt: z.string().min(1), model: z.string().min(1).optional(), effort: z.string().min(1).optional() } },
+  { name: CONSULTATION_TOOL.GET, operation: CONSULTATION_OP.GET,
+    description: 'Read consultation status and submitted conclusions. Omit consultationId to list consultations.',
+    inputSchema: { consultationId: consultationId.optional() } },
+  { name: CONSULTATION_TOOL.STOP, operation: CONSULTATION_OP.STOP,
+    description: 'Interrupt a running consultation while retaining the consultant session.', inputSchema: { consultationId } },
   { name: BOARD_TOOL.POST, operation: BOARD_OP.POST, inputSchema: boardPostSchema.shape,
     description: 'Save a durable observation outside the conversation. Defaults to the current Project; choose app for observations intentionally shared across Projects. Returns a short ID.' },
   { name: BOARD_TOOL.LIST, operation: BOARD_OP.LIST, inputSchema: boardListSchema.shape,
@@ -202,6 +221,10 @@ export const SHELF_BRIDGE_TOOLS: BridgeToolSpec[] = [
     inputSchema: { targetBranch: z.string().min(1).describe('existing local target branch; required, never inferred') } },
   { name: 'propose_worktree_finish', description: PROPOSE_WORKTREE_FINISH_DESC, inputSchema: {}, operation: 'worktree.propose_finish' },
 ];
+
+export function shelfBridgeTools(role?: AgentSessionRole): readonly BridgeToolSpec[] {
+  return role === CONSULTANT_ROLE ? consultantTools : SHELF_BRIDGE_TOOLS;
+}
 
 /** These tools map declared input fields directly to the same main-op fields.
  * Select only schema keys (including omitted optional values), matching the old

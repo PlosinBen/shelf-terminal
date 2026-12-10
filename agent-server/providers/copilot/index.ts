@@ -1,3 +1,5 @@
+import { CONSULTANT_ROLE, type AgentSessionRole } from '@shared/agent-consultation';
+import { consultantPlanMode, decideConsultantPermission } from '../acp/consultant';
 import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
 import { assertCopilotSkillInput, readCopilotSkillCatalog, snapshotCopilotSkills, loadedCopilotSkills, verifiedCopilotSkillName, resolveCopilotSkillCommand, type CopilotNativeSkill, type CopilotSkillSnapshot } from './skill-invocation';
 import { resolveSkillsPluginRoot } from '../shared';
@@ -128,7 +130,7 @@ export interface CopilotDeps {
   openAgent?: (cwd: string, appId?: string) => CopilotAgentTarget;
   /** Resolve the in-process Shelf MCP bridge (level 1). Default: the shared HTTP
    *  server. Return null to omit it (tests skip starting a real HTTP server). */
-  getShelfMcp?: () => Promise<ShelfMcpEndpoint | null>;
+  getShelfMcp?: (role?: AgentSessionRole) => Promise<ShelfMcpEndpoint | null>;
   /** Test seam for the provider-local native-mode confirmation bound. */
   modeConfirmationTimeoutMs?: number;
   readSkillCatalog?: (cwd: string, appId?: string) => Promise<CopilotNativeSkill[]>;
@@ -208,6 +210,7 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
   let activeAutopilotCompletion: AutopilotCompletionGate | null = null;
   let nativeModeConfirmation: NativeModeConfirmationGate | null = null;
   let loginRunner: LoginRunner | null = null;
+  let isConsultant = false;
   const permissions = createPermissionBridge(() => activeExecutionSend);
   let sessionSend: SendFn | null = null;
 
@@ -223,8 +226,6 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
   // the renderer's saved perf intent has been sent through the SDK once. This is
   // lifecycle state, not a provider-side prefs cache. agent-config-flow#10
   let pendingInitialPerfSessionId: string | null = null;
-
-  const onRequestPermission: PermissionHandler = (context) => permissions.onRequestPermission(context);
 
   function createAutopilotCompletionGate(sessionId: string): AutopilotCompletionGate {
     let resolvePromise!: (outcome: AutopilotCompletionOutcome) => void;
@@ -525,7 +526,18 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
     };
   }
 
+  async function reconcileConsultantPermissions(): Promise<void> {
+    if (!isConsultant) return;
+    if (sessionConfigOptions?.some(option => option.id === COPILOT_PERMISSION_OPTION_ID)) {
+      await applyNativePermission('off');
+      if (currentNativePermission() !== 'off') throw new Error('Copilot did not disable automatic approval for this consultant');
+    }
+    const plan = consultantPlanMode(sessionModes);
+    if (plan) await applyNativeMode(plan);
+  }
+
   async function reconcileSavedIntent(intent: AgentPrefs | undefined, force = false): Promise<void> {
+    if (isConsultant) intent = { model: intent?.model, effort: intent?.effort };
     if (!intent) return;
 
     const modelOption = sessionConfigOptions?.find((option) => option.category === MODEL_CATEGORY);
@@ -590,6 +602,9 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
   /** Apply a config-edit turn (picker / status-bar): imperative apply + updated
    *  capabilities + an ack divider. No-op guard skips a re-pick of the live value. */
   async function applyConfigEdit(key: ConfigEditKey, value: string, send: SendFn, acknowledge = true): Promise<void> {
+    if (isConsultant && key !== CONFIG_EDIT_KEYS.MODEL && key !== CONFIG_EDIT_KEYS.EFFORT) {
+      throw new ConfigControlRejectedError('Copilot consultant permissions are locked');
+    }
     const controls = nativePermissionControl();
     const cur = key === CONFIG_EDIT_KEYS.MODEL
       ? currentModel
@@ -631,7 +646,12 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
     connAppId = appId;
     conn = openAcpConnection(opened.target, {
       name: 'shelf-copilot',
-      onRequestPermission,
+      onRequestPermission(request): ReturnType<PermissionHandler> {
+        if (!isConsultant) return permissions.onRequestPermission(request);
+        if (conn !== thisConn || thisConn.signal.aborted || !activeExecutionSend
+          || request.params.sessionId !== session?.sessionId) return { outcome: { outcome: 'cancelled' } };
+        return decideConsultantPermission(request.params);
+      },
       onSessionUpdate(notification) {
         // Observe before any provider/driver filtering, including session hydration.
         // Exclude high-volume text chunks; never copy content or tool payloads.
@@ -754,12 +774,12 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
     if (input.resumeId && !supportsResume && !supportsLoad) {
       throw new Error('Copilot ACP does not advertise session restore support');
     }
-    const mcp = loadProjectedMcpServers(appId);
+    const mcp = isConsultant ? { servers: {}, errors: [] } : loadProjectedMcpServers(appId);
     // Fail-loud: a bad/incomplete MCP entry is logged, not silently dropped.
     for (const e of mcp.errors) serverLog('warn', 'copilot', `MCP config: ${e}`);
     // Level 1 (Shelf built-in bridge) + level 2 (user MCP) coexist as mcpServers
     // entries. The shelf bridge is an in-process HTTP MCP server (see shelf-mcp.ts).
-    const shelf = await getShelfMcp();
+    const shelf = await getShelfMcp(isConsultant ? CONSULTANT_ROLE : undefined);
     const opts = {
       cwd: input.cwd,
       mcpServers: [
@@ -931,6 +951,7 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
             send,
           );
         }
+        await reconcileConsultantPermissions();
         if (input.invocation) {
           const root = resolveSkillsPluginRoot(input.appId ?? lastAppId);
           const current = root ? snapshotCopilotSkills(await readSkillCatalog(input.cwd, input.appId ?? lastAppId), root) : [];
@@ -1094,13 +1115,14 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
       appId?: string,
       restoreContext?: import('../../context-store').PersistedContext,
       _worktreePrefs?: import('@shared/worktree-agent-prefs').WorktreePrefs,
-      role?: import('@shared/autopilot').AutopilotWorkerRole,
+      role?: AgentSessionRole,
       restoreConversation = false,
     ): Promise<ProviderCapabilities> {
       // appId now rides caps → the CLI spawn below already gets the per-app
       // COPILOT_HOME (config-home isolation), and login (which follows caps) can
       // reuse it via lastAppId.
       if (appId) lastAppId = appId;
+      isConsultant = role === CONSULTANT_ROLE;
       reconcilingCapabilities = true;
       try {
         let s: AcpSession;
@@ -1127,6 +1149,7 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
         hydrateCurrentSelections();
         const isInitialPerfApply = pendingInitialPerfSessionId === s.sessionId;
         await reconcileSavedIntent(role === AUTOPILOT_WORKER_ROLE ? { ...intent, nativePermission: 'on' } : intent, isInitialPerfApply);
+        await reconcileConsultantPermissions();
         if (isInitialPerfApply && pendingInitialPerfSessionId === s.sessionId) {
           pendingInitialPerfSessionId = null;
         }

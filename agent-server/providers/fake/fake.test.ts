@@ -1,7 +1,11 @@
-import { describe, it, expect } from 'vitest';
+import { CONSULTANT_ROLE, CONSULTATION_OP } from '@shared/agent-consultation';
+import { callMain } from '../../app-tool-client';
+import { describe, it, expect, vi } from 'vitest';
 import { createFakeBackend, parseChain, pickerSinglePrompts, pickerMultiPrompts } from './index';
 import { FAKE_TEST_ENV } from './test-env';
 import type { OutgoingMessage, QueryInput } from '../types';
+
+vi.mock('../../app-tool-client', () => ({ callMain: vi.fn(async () => ({ ok: true })) }));
 
 /**
  * Fake provider unit tests — verify each scenario emits a well-formed
@@ -432,4 +436,20 @@ describe('canned prompt shapes', () => {
     expect(p[1].options.some((o) => o.description)).toBe(true);
     expect(p[2].inputType).toBe('text');
   });
+});
+
+it('submits a deterministic consultant result without running ordinary fake scenarios', async () => {
+  const backend = createFakeBackend();
+  const { send, msgs } = collect();
+  await backend.gatherCapabilities!('/tmp', undefined, undefined, undefined, undefined, undefined, undefined, undefined, CONSULTANT_ROLE);
+  vi.mocked(callMain).mockClear();
+  await backend.query(makeInput(`Consultation ID: consult-1\npermission|apptool:${CONSULTATION_OP.CONSULT}`), send);
+  expect(callMain).toHaveBeenCalledExactlyOnceWith(CONSULTATION_OP.SUBMIT, {
+    consultationId: 'consult-1', content: 'Fake consultation conclusion',
+  });
+  expect(msgs).toMatchObject([{ type: 'status', state: 'streaming' }, { type: 'status', state: 'idle' }]);
+  vi.mocked(callMain).mockClear();
+  await backend.query(makeInput('Consultation ID: consult-1\nfake_consultation_no_submit'), send);
+  expect(callMain).not.toHaveBeenCalled();
+  expect(msgs).toContainEqual(expect.objectContaining({ type: 'message', content: 'Fake read-only consultation' }));
 });
