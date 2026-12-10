@@ -31,7 +31,7 @@
   border-bottom: 1px solid var(--border);
   color: var(--text);
   font-size: var(--text-base);
-  padding: 12px 16px;
+  padding: var(--space-3) var(--space-4);
 }
 
 .command-picker-input::placeholder {
@@ -53,8 +53,8 @@
   font-family: inherit;
   text-align: start;
   align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
   /* Transparent by default so the selected state's accent bar doesn't shift the
      row's content horizontally. */
   border-left: 2px solid transparent;
@@ -107,13 +107,13 @@
   .settings-tabs {
     width: auto;
     flex-flow: row wrap;
-    padding: 4px;
+    padding: var(--space-1);
     border-right: 0;
     border-bottom: 1px solid var(--border);
   }
 
   .settings-tab {
-    padding: 6px 8px;
+    padding: var(--space-2) var(--space-2);
   }
 
   .settings-panel .settings-input-wide,
@@ -130,7 +130,7 @@
   .settings-panel .settings-group {
     flex-direction: column;
     align-items: flex-start;
-    gap: 6px;
+    gap: var(--space-2);
   }
 
   .settings-panel .settings-sub-hint {
@@ -165,7 +165,7 @@
     display: grid;
     grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
     grid-template-areas: "label target" "command command";
-    row-gap: 4px;
+    row-gap: var(--space-1);
   }
 
   .command-picker-label {
@@ -186,8 +186,8 @@
 .command-picker-empty {
   display: grid;
   justify-items: center;
-  gap: 8px;
-  padding: 16px;
+  gap: var(--space-2);
+  padding: var(--space-4);
   color: var(--text-muted);
   text-align: center;
   font-size: var(--text-base);
@@ -201,7 +201,7 @@
   .command-picker-input,
   .command-picker-item,
   .command-picker-empty {
-    padding-inline: 6px;
+    padding-inline: var(--space-2);
   }
 
   .command-picker-item {
@@ -247,10 +247,10 @@
 }
 
 .right-panel-header {
-  padding: 8px 16px;
+  padding: var(--space-2) var(--space-4);
   border-bottom: 1px solid var(--border);
   display: flex;
-  gap: 6px;
+  gap: var(--space-2);
   align-items: center;
   flex-shrink: 0;
 }
@@ -271,7 +271,7 @@
 .devtools-body {
   flex: 1;
   overflow-y: auto;
-  padding: 4px 0;
+  padding: var(--space-1) 0;
 }
 
 .devtools-section {
@@ -281,9 +281,9 @@
 .devtools-section-header {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   width: 100%;
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   font-size: var(--text-base);
   font-weight: 600;
   text-align: left;
@@ -303,7 +303,7 @@
 }
 
 .devtools-section-body {
-  padding: 8px 12px 12px;
+  padding: var(--space-2) var(--space-3) var(--space-3);
 }
 
 .devtools-textarea {
@@ -312,7 +312,7 @@
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
-  padding: 8px;
+  padding: var(--space-2);
   font-family: var(--font-mono, monospace);
   font-size: var(--text-base);
   resize: vertical;
@@ -324,7 +324,7 @@
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
-  padding: 6px 8px;
+  padding: var(--space-2) var(--space-2);
   font-family: var(--font-mono, monospace);
   font-size: var(--text-base);
 }
@@ -348,13 +348,13 @@
 
 .devtools-actions {
   display: flex;
-  gap: 6px;
-  margin: 8px 0;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
   flex-wrap: wrap;
 }
 
 .devtools-btn {
-  padding: 4px 10px;
+  padding: var(--space-1) var(--space-2);
   font-size: var(--text-sm);
   border-radius: var(--radius-control);
   background: var(--surface);
@@ -374,7 +374,7 @@
 }
 
 .devtools-feedback {
-  margin: 4px 0;
+  margin: var(--space-1) 0;
   font-size: var(--text-sm);
   color: var(--text-muted);
 }
@@ -387,7 +387,7 @@
   position: absolute;
   top: 4px;
   right: 4px;
-  padding: 2px 6px;
+  padding: 2px var(--space-2);
   font-size: var(--text-sm);
   border-radius: var(--radius-control);
   background: var(--surface);
@@ -409,7 +409,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 10px;
+  padding: 0 var(--space-2);
   font-size: var(--text-sm);
   flex-shrink: 0;
 }
@@ -417,7 +417,7 @@
 .bottom-bar-left {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
   overflow: hidden;
 }
@@ -451,7 +451,7 @@
 }
 
 .bottom-bar-memory > span + span {
-  margin-inline-start: 6px;
+  margin-inline-start: var(--space-2);
 }
 
 .bottom-bar-memory-separator {
@@ -461,21 +461,21 @@
 .bottom-bar-right {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   flex-shrink: 0;
 }
 
 .bottom-bar-version {
   color: var(--text-muted);
   font-size: var(--text-sm);
-  margin-right: 4px;
+  margin-right: var(--space-1);
 }
 
 .bottom-bar-update,
 .bottom-bar-update-download {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   white-space: nowrap;
 }
 
@@ -492,7 +492,7 @@
   line-height: 1;
   background: none;
   border: none;
-  padding: 3px 2px;
+  padding: var(--space-1) 2px;
 }
 
 .bottom-bar-update-btn:enabled:hover {
@@ -544,15 +544,15 @@
 
 @media (max-width: 420px) {
   .bottom-bar {
-    padding-inline: 4px;
+    padding-inline: var(--space-1);
   }
 
   .bottom-bar-right {
-    gap: 3px;
+    gap: var(--space-1);
   }
 
   .bottom-bar-right .right-tab-btn {
-    padding-inline: 4px;
+    padding-inline: var(--space-1);
   }
 
   .bottom-bar-update-progress {
@@ -579,18 +579,18 @@
 }
 
 .worktree-dialog-body {
-  padding: 12px;
+  padding: var(--space-3);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
   overflow-y: auto;
 }
 
 .worktree-validation {
   flex-shrink: 0;
   display: grid;
-  gap: 6px;
-  padding: 8px 16px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
   color: var(--agent-error);
   font-size: var(--text-sm);
 }
@@ -599,7 +599,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .worktree-target {
@@ -609,7 +609,7 @@
 
 .worktree-input {
   width: 100%;
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-2);
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
@@ -625,13 +625,13 @@
 .worktree-note-picker {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .worktree-startup-terminal-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .worktree-dialog-body > .worktree-startup-terminal-row {
@@ -645,12 +645,12 @@
 .worktree-dialog-body > .worktree-startup-terminal-row input,
 .worktree-dialog-body details input[type=checkbox] {
   flex: none;
-  margin-top: 3px;
+  margin-top: var(--space-1);
   accent-color: var(--accent);
 }
 
 .worktree-dialog-body > details {
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-2);
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
@@ -665,7 +665,7 @@
 }
 
 .worktree-dialog-body > details[open] > summary {
-  margin-bottom: 8px;
+  margin-bottom: var(--space-2);
 }
 
 .worktree-dialog-body > .worktree-startup-terminal-row input:focus-visible,
@@ -677,7 +677,7 @@
 
 .worktree-dialog-body details label {
   display: block;
-  margin: 4px 0;
+  margin: var(--space-1) 0;
 }
 
 .worktree-dialog-body details fieldset {
@@ -694,14 +694,14 @@
 }
 
 .worktree-note-dir {
-  margin-left: 4px;
+  margin-left: var(--space-1);
   font: inherit;
   color: var(--text);
 }
 
 .worktree-note-empty,
 .worktree-note-list-error {
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-2);
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
@@ -718,7 +718,7 @@
 
 .worktree-select {
   width: 100%;
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-2);
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
@@ -742,8 +742,8 @@
   min-height: 44px;
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 8px 10px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2);
   color: var(--text);
   font-size: var(--text-base);
   cursor: pointer;
@@ -770,14 +770,14 @@
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--space-1);
 }
 
 .worktree-note-heading {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .worktree-note-filename,
@@ -801,7 +801,7 @@
 
 .worktree-note-status {
   flex: 0 0 auto;
-  padding: 1px 5px;
+  padding: 1px var(--space-1);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   color: var(--text-muted);
@@ -815,7 +815,7 @@
 }
 
 .worktree-branch-item {
-  padding: 6px 10px;
+  padding: var(--space-2) var(--space-2);
   font-size: var(--text-base);
   cursor: pointer;
   border-radius: var(--radius-control);
@@ -834,7 +834,7 @@
 .worktree-error {
   font-size: var(--text-sm);
   color: var(--danger);
-  padding: 0 4px;
+  padding: 0 var(--space-1);
 }
 
 .worktree-error-text {
@@ -846,13 +846,13 @@
 }
 
 .worktree-error-actions {
-  margin-top: 8px;
+  margin-top: var(--space-2);
 }
 
 .worktree-checkbox {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   font-size: var(--text-base);
   color: var(--text);
 }
@@ -862,7 +862,7 @@
 .worktree-creating {
   font-size: var(--text-sm);
   color: var(--text-muted);
-  padding: 8px 4px;
+  padding: var(--space-2) var(--space-1);
   text-align: center;
 }
 
@@ -883,13 +883,13 @@
   min-height: 0;
   overflow-y: auto;
   overflow-wrap: anywhere;
-  padding: 16px;
+  padding: var(--space-4);
   font-size: var(--text-base);
   line-height: 1.5;
   color: var(--text);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-2);
 }
 
 .worktree-gate-body > * {
@@ -908,18 +908,18 @@
 /* ── Remove Confirm Dialog ── */
 
 .remove-confirm-body {
-  padding: 16px 16px 8px;
+  padding: var(--space-4) var(--space-4) var(--space-2);
   font-size: var(--text-base);
   color: var(--text);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .remove-confirm-checkbox {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   font-size: var(--text-base);
   color: var(--text-muted);
   cursor: pointer;
@@ -933,7 +933,7 @@
   background: var(--danger);
   color: var(--on-danger);
   border: none;
-  padding: 6px 16px;
+  padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-control);
   cursor: pointer;
   font-size: var(--text-base);
@@ -954,10 +954,10 @@
 .right-tab-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   cursor: pointer;
   height: 100%;
-  padding: 0 7px;
+  padding: 0 var(--space-2);
   background: none;
   border: none;
   color: var(--text-muted);
