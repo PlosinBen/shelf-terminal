@@ -1876,10 +1876,13 @@ button.agent-perm-option {
 .agent-workspace {
   position: absolute;
   inset: 0;
+}
+
+.agent-workspace:has(> .agent-consultation-inspect) {
   display: flex;
 }
 
-.agent-workspace > .agent-view {
+.agent-workspace:has(> .agent-consultation-inspect) > .agent-view {
   position: relative;
   flex: 1;
   min-width: 0;
