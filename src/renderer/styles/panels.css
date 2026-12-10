@@ -1323,10 +1323,12 @@
   position: fixed;
   z-index: var(--z-workspace-popover);
   box-sizing: border-box;
+  margin-block: var(--space-1);
   padding: var(--space-2) var(--space-2);
-  border: 1px solid var(--border);
+  border: 1px solid color-mix(in srgb, var(--text-muted) 35%, var(--border));
   border-radius: var(--radius-control);
-  background: var(--surface);
+  background: var(--bg);
+  box-shadow: var(--elevation-popup);
   color: var(--text);
   font-size: var(--text-sm);
   overflow-wrap: anywhere;

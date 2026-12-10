@@ -41,7 +41,9 @@ const dialogOf = (page: Page) => page.getByRole('dialog', { name: 'Git diff' });
 for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
   test(`Renderer typography at the default panel width in ${theme}`, async ({ shelfApp: { page, userDataDir } }, testInfo) => {
     const cwd = join(userDataDir, 'typography-repo');
-    fixture(cwd);
+    const gitFixture = fixture(cwd);
+    const subject = 'docs(ui): preserve the full commit subject when it exceeds the width of the Git panel';
+    gitFixture('commit', '--only', '--allow-empty', '-m', subject);
     writeFileSync(join(userDataDir, 'mcp-servers.json'), JSON.stringify({
       'workspace-tools': { type: 'stdio', command: 'node', args: ['workspace-tools.mjs'] },
       'documentation': { type: 'http', url: 'https://docs.example.invalid/mcp' },
@@ -105,6 +107,14 @@ for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
     await expect(git.locator('.git-commit-subject').first()).toHaveCSS('font-size', '14px');
     await expect(git.locator('.git-commit-meta').first()).toHaveCSS('font-size', '12px');
     await git.screenshot({ path: testInfo.outputPath('git-commits.png'), scale: 'css' });
+    const row = git.locator('.git-commit-row').filter({ hasText: subject });
+    await row.hover();
+    const tooltip = page.getByRole('tooltip').filter({ hasText: subject });
+    await expect(tooltip).toBeVisible();
+    const rowBounds = (await row.boundingBox())!;
+    const tooltipBounds = (await tooltip.boundingBox())!;
+    expect(tooltipBounds.y - (rowBounds.y + rowBounds.height)).toBeCloseTo(4);
+    await git.screenshot({ path: testInfo.outputPath('git-commit-tooltip.png'), scale: 'css' });
     await git.getByRole('button', { name: 'Close Git', exact: true }).click();
 
     const mcp = await capture('MCP', async panel => {
@@ -427,9 +437,13 @@ test('Commits reveals clipped subjects and opens on-demand details with keyboard
   await expect(page.locator('.git-commit-tooltip')).toHaveCount(0);
 
   const detail = list.getByRole('button', { name: new RegExp(subject) });
-  await detail.evaluate(el => el.scrollIntoView({ block: 'center' }));
+  await detail.evaluate(el => el.scrollIntoView({ block: 'end' }));
   await detail.hover();
-  await expect(page.locator('.git-commit-tooltip')).toHaveText(subject);
+  const tooltip = page.getByRole('tooltip').filter({ hasText: subject });
+  await expect(tooltip).toBeVisible();
+  const detailBounds = (await detail.boundingBox())!;
+  const tooltipBounds = (await tooltip.boundingBox())!;
+  expect(detailBounds.y - (tooltipBounds.y + tooltipBounds.height)).toBeCloseTo(4);
   await expect(detail.locator('.git-commit-subject')).toHaveCSS('text-overflow', 'ellipsis');
   await expect(detail.locator('.git-commit-subject')).toHaveCSS('white-space', 'nowrap');
   await page.mouse.move(10, 20);

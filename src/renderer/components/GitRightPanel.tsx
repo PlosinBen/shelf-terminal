@@ -80,21 +80,26 @@ function CommitRow({ commit, select }: { commit: GitReviewCommit; select: (commi
   const label = useRef<HTMLSpanElement>(null);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const [anchor, setAnchor] = useState<DOMRect>();
+  const [anchor, setAnchor] = useState<{ subjectBounds: DOMRect; rowBounds: DOMRect }>();
   const active = hovered || focused;
   useLayoutEffect(() => {
     const node = label.current;
     if (!active || !node) return;
-    const scroller = node.closest('.git-panel-body');
+    const row = node.closest('.git-commit-row');
+    const scroller = row?.closest('.git-panel-body');
+    if (!row || !scroller) return;
     const update = () => {
-      const bounds = node.getBoundingClientRect();
-      const viewport = scroller?.getBoundingClientRect();
-      const visible = viewport && bounds.bottom > viewport.top && bounds.top < viewport.bottom;
-      setAnchor(visible && node.scrollWidth > node.clientWidth ? bounds : undefined);
+      const subjectBounds = node.getBoundingClientRect();
+      const viewport = scroller.getBoundingClientRect();
+      const visible = subjectBounds.bottom > viewport.top && subjectBounds.top < viewport.bottom;
+      setAnchor(visible && node.scrollWidth > node.clientWidth
+        ? { subjectBounds, rowBounds: row.getBoundingClientRect() }
+        : undefined);
     };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(node);
+    observer.observe(row);
     window.addEventListener('scroll', update, true);
     window.addEventListener('resize', update);
     return () => {
@@ -103,7 +108,7 @@ function CommitRow({ commit, select }: { commit: GitReviewCommit; select: (commi
       window.removeEventListener('resize', update);
     };
   }, [active, subject]);
-  const above = anchor && anchor.bottom > window.innerHeight / 2;
+  const above = anchor && anchor.rowBounds.bottom > window.innerHeight / 2;
   return <li>
     <PanelListRow
       className="git-commit-row"
@@ -123,8 +128,8 @@ function CommitRow({ commit, select }: { commit: GitReviewCommit; select: (commi
     />
     {active && anchor && createPortal(
       <span className="git-commit-tooltip" role="tooltip" style={{
-        left: anchor.left, width: anchor.width,
-        ...(above ? { bottom: window.innerHeight - anchor.top } : { top: anchor.bottom }),
+        left: anchor.subjectBounds.left, width: anchor.subjectBounds.width,
+        ...(above ? { bottom: window.innerHeight - anchor.rowBounds.top } : { top: anchor.rowBounds.bottom }),
       }}>{subject}</span>, document.body)}
   </li>;
 }
