@@ -133,8 +133,15 @@ function preserveAppLogs(userDataDir: string, testInfo: TestInfo) {
 }
 
 async function closeTestApp(app: ElectronApplication) {
-  const child = app.process();
-  if (child.exitCode !== null || child.signalCode !== null) return;
+  let child: ReturnType<ElectronApplication['process']> | undefined;
+  try {
+    child = app.process?.();
+  } catch (error) {
+    // Playwright can throw after disposing the Electron dispatcher on exit.
+    if (!(error instanceof TypeError)) throw error;
+    console.debug('Electron test process handle is unavailable during teardown', error.message);
+  }
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
 
   let onExit!: () => void;
   const exited = new Promise<void>(resolve => {
