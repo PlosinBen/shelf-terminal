@@ -3,6 +3,7 @@ import { app } from 'electron';
 import { AGENT_CUSTOM_MODEL_PROVIDERS } from '@shared/agent-providers';
 import { DEFAULT_MAX_PROJECT_WINDOWS, DEFAULT_SETTINGS, validMaxProjectWindows } from '@shared/defaults';
 import { log } from '@shared/logger';
+import { normalizeConsultationDefaults } from '@shared/settings-draft';
 import { FOCUS_WORKSPACE_CONTROLS_ACTION, type AppSettings } from '@shared/types';
 import { readFileSync, VersionedDocumentError, VersionedFile, writeAtomic } from './storage/versioned-file';
 
@@ -13,7 +14,7 @@ export type LoadResult<T> =
   | { ok: false; error: LoadError; path: string; message: string };
 
 const optionalSettings = [
-  'workerDefaults', 'defaultLocalPath', 'unicode11', 'agentDisplay',
+  'workerDefaults', 'consultationDefaults', 'defaultLocalPath', 'unicode11', 'agentDisplay',
   'worktreeStartupEnabled', 'worktreeStartupText', 'providerModels',
 ] as const satisfies readonly (keyof AppSettings)[];
 const settingsKeys = [...Object.keys(DEFAULT_SETTINGS), ...optionalSettings];
@@ -34,7 +35,7 @@ function pickSettings(value: unknown): Partial<AppSettings> {
   if (settings.providerModels) {
     settings.providerModels = pickFields(settings.providerModels, AGENT_CUSTOM_MODEL_PROVIDERS);
   }
-  return settings;
+  return normalizeConsultationDefaults(settings);
 }
 
 const settingsFile = new VersionedFile<AppSettings, Partial<AppSettings>>({

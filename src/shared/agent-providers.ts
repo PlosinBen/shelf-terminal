@@ -77,6 +77,18 @@ export function isAgentProvider(value: unknown): value is AgentProvider {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(AGENT_PROVIDERS, value);
 }
 
+/** Validate an optional allowlist as a whole before granting any of its entries. */
+export function readConsultationProviders(value: unknown): AgentProvider[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) throw new Error('Expected an array of consultation providers');
+  const providers = new Set<AgentProvider>();
+  for (const provider of value) {
+    if (!isAgentProvider(provider)) throw new Error('Unknown consultation provider');
+    providers.add(provider);
+  }
+  return [...providers];
+}
+
 /** Every registered provider, including internal providers. */
 export function agentProviderEntries(): AgentProviderEntry[] {
   return Object.entries(AGENT_PROVIDERS) as AgentProviderEntry[];

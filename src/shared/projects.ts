@@ -1,4 +1,5 @@
 import type { WorktreeState } from './worktree';
+import type { AgentProvider } from './agent-providers';
 import type { WorktreePrefs, WorktreePrefKey } from './worktree-agent-prefs';
 import type {
   AgentPrefs,
@@ -38,6 +39,7 @@ export interface Project {
   readonly featureNoteDir: string | null;
   readonly longTermWorktree?: boolean;
   readonly autopilotCreateWorktrees?: boolean;
+  readonly consultationProviders?: readonly AgentProvider[];
   readonly parentProjectId: ProjectId | null;
   readonly worktreeBranch: string | null;
   readonly worktreeState?: WorktreeState | null;

@@ -6,7 +6,7 @@ import { setLogLevel } from '@shared/logger';
 import { getMainWindow, getSettings, setSettings } from '../app-state';
 import { setAgentIdleTeardownMinutes } from '../agent';
 import type { AppSettings } from '@shared/types';
-import { mergeSettingsDraft } from '@shared/settings-draft';
+import { mergeSettingsDraft, normalizeConsultationDefaults } from '@shared/settings-draft';
 import { detachedWindowContents } from '../detached-project-windows';
 import { validMaxProjectWindows } from '@shared/defaults';
 
@@ -21,7 +21,7 @@ export function registerSettingsHandlers(): void {
     requireMainWindowFrame(event);
     const saved = pendingSave.then(async () => {
       const latest = getSettings();
-      const settings = baseline ? mergeSettingsDraft(baseline, draft, latest) : draft;
+      const settings = baseline ? mergeSettingsDraft(baseline, draft, latest) : normalizeConsultationDefaults(draft);
       if (settings.maxProjectWindows !== undefined && !validMaxProjectWindows(settings.maxProjectWindows)) {
         throw new Error('Max Project Windows must be a positive whole number');
       }

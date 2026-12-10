@@ -2,6 +2,8 @@ import { connectToProject, modalDismissed, projectContents, shelfModalPanel, tes
 import type { Page } from '@playwright/test';
 import { IPC } from '../src/shared/ipc-channels';
 import { PROJECT_MUTATION } from '../src/shared/project-mutations';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 async function setup(page: Page) {
@@ -19,6 +21,39 @@ async function edit(page: Page) {
   await expect(panel).toBeVisible();
   return panel;
 }
+
+test('Project Edit persists and revokes read-only consultation grants', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
+  const project = await setup(page);
+  const panel = await edit(page);
+  const group = panel.getByRole('group', { name: 'Read-only consultation' });
+  const codex = group.getByRole('checkbox', { name: 'Codex', exact: true });
+  const claude = group.getByRole('checkbox', { name: 'Claude', exact: true });
+  const save = panel.getByRole('button', { name: 'Save', exact: true });
+  const persisted = async () => {
+    const doc = JSON.parse(await readFile(join(userDataDir, 'projects.json'), 'utf8'));
+    return doc.projects.find((entry: { id: string }) => entry.id === project.id).consultationProviders;
+  };
+  await expect(group.getByRole('checkbox', { checked: true })).toHaveCount(0);
+  expect(await persisted()).toBeUndefined();
+  await codex.check();
+  await claude.check();
+  await group.scrollIntoViewIfNeeded();
+  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('project-consultation.png') });
+  await save.click();
+  await modalDismissed(panel);
+  expect(await persisted()).toEqual(['codex', 'claude']);
+
+  await edit(page);
+  await expect(codex).toBeChecked();
+  await expect(claude).toBeChecked();
+  await codex.uncheck();
+  await claude.uncheck();
+  await save.click();
+  await modalDismissed(panel);
+  expect(await persisted()).toEqual([]);
+  await edit(page);
+  await expect(group.getByRole('checkbox', { checked: true })).toHaveCount(0);
+});
 
 test('background unread updates preserve the Project editing draft', async ({ shelfApp: { app, page: shell } }) => {
   await setup(shell);

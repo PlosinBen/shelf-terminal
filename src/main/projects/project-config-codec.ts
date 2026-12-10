@@ -2,7 +2,7 @@ import { VersionedDocumentError, VersionedFile } from '../storage/versioned-file
 import { WorktreeAvailability, type WorktreeState } from '@shared/worktree';
 import type { AgentPrefs, Connection, QuickCommand, TabTemplate } from '@shared/types';
 import type { Project } from '@shared/projects';
-import { CODEX_PROVIDER, isAgentProvider, providerLabel } from '@shared/agent-providers';
+import { CODEX_PROVIDER, isAgentProvider, providerLabel, readConsultationProviders } from '@shared/agent-providers';
 import { createHash } from 'node:crypto';
 import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
 import type { AgentViewConfig } from '@shared/projects';
@@ -336,6 +336,13 @@ function normalizeProject(value: unknown, index: number, shape: ProjectShape): P
     canonicalTabs = defaultTabs.map(tab => tab.kind === 'agent' ? { ...tab, sessionId: providerSessions.get(tab.provider)! } : tab);
   }
   const seenSessions = new Set<string>();
+  const consultationProviders = (() => {
+    try {
+      return readConsultationProviders(value.consultationProviders);
+    } catch (error) {
+      throw new SchemaIssue(`${context}.consultationProviders`, (error as Error).message);
+    }
+  })();
   if (value.autopilotCreateWorktrees !== undefined && (typeof value.autopilotCreateWorktrees !== 'boolean' || value.parentProjectId)) {
     throw new SchemaIssue(`${context}.autopilotCreateWorktrees`, 'expected a main project and a boolean');
   }
@@ -364,6 +371,7 @@ function normalizeProject(value: unknown, index: number, shape: ProjectShape): P
     parentProjectId: nullableString(value, 'parentProjectId', context, shape),
     ...(value.longTermWorktree === true ? { longTermWorktree: true } : {}),
     ...(value.autopilotCreateWorktrees === true ? { autopilotCreateWorktrees: true } : {}),
+    ...(consultationProviders !== undefined ? { consultationProviders } : {}),
     worktreeBranch: nullableString(value, 'worktreeBranch', context, shape),
     ...(value.worktreeState !== undefined ? { worktreeState: worktreeState(value.worktreeState) } : {}),
     baseBranch: nullableString(value, 'baseBranch', context, shape),

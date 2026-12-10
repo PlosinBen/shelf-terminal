@@ -73,6 +73,25 @@ describe('project repository bootstrap', () => {
 describe('settings bootstrap', () => {
   const settingsPath = () => path.join(tempDir, 'settings.json');
 
+  it.each([false, true])('round-trips consultation preferences (versioned input: %s)', async versioned => {
+    const { loadSettings, saveSettings } = await import('./settings-store');
+    const input = {
+      consultationDefaults: {
+        codex: { model: ' custom-model ', effort: ' ', nativePermission: ':danger-full-access' },
+        claude: { effort: 'high' },
+        unregistered: { model: 'ignored' },
+      },
+    };
+    fs.writeFileSync(settingsPath(), JSON.stringify(versioned ? { schemaVersion: 1, settings: input } : input));
+    const expected = { codex: { model: 'custom-model' }, claude: { effort: 'high' } };
+    const loaded = loadSettings();
+    if (!loaded.ok) throw new Error(loaded.message);
+    expect(loaded.value.consultationDefaults).toEqual(expected);
+    await saveSettings({ ...loaded.value, ...input });
+    expect(JSON.parse(fs.readFileSync(settingsPath(), 'utf8'))).toMatchObject({ schemaVersion: 1 });
+    expect(JSON.parse(fs.readFileSync(settingsPath(), 'utf8')).settings.consultationDefaults).toEqual(expected);
+  });
+
   it.each([0, 7])('loads unversioned settings with maxProjectWindows=%i and writes supported fields on save', async (maxProjectWindows) => {
     const { DEFAULT_SETTINGS } = await import('@shared/defaults');
     const { saveSettings } = await import('./settings-store');

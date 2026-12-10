@@ -26,6 +26,23 @@ function project(id = 'project-a'): Project {
 }
 
 describe('project config loader', () => {
+  it('loads projects without consultation authorization and round-trips a deduplicated allowlist', () => {
+    const input = [project(), { ...project('enabled'), consultationProviders: ['codex', 'claude', 'codex'] as const }];
+    const saved = formatProjectsDocument(input);
+    if (!saved.ok) throw new Error(saved.error.message);
+    expect(loadProjectsDocument(saved.data)).toEqual({
+      ok: true, value: [project(), { ...project('enabled'), consultationProviders: ['codex', 'claude'] }],
+    });
+  });
+
+  it.each([['unknown'], ['codex', 'constructor'], 'codex', null].map(consultationProviders => ({ consultationProviders })))('rejects an invalid consultation allowlist (%j)', ({ consultationProviders }) => {
+    const result = loadProjectsDocument(JSON.stringify({
+      schemaVersion: PROJECTS_SCHEMA_VERSION,
+      projects: [{ ...project(), consultationProviders }],
+    }));
+    expect(result).toMatchObject({ ok: false, error: { stage: 'schema', context: 'projects[0].consultationProviders' } });
+  });
+
   it('normalizes a legacy v0 root array into canonical projects', () => {
     const result = loadProjectsDocument(JSON.stringify([{
       id: 'legacy',

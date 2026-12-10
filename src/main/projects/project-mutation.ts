@@ -1,4 +1,5 @@
 import { WORKTREE_PREF_KEYS } from '@shared/worktree-agent-prefs';
+import { readConsultationProviders } from '@shared/agent-providers';
 import { CONFIG_EDIT_KEYS, type ConfigEditKey } from '@shared/config-ack';
 import { PROJECT_EDIT_FIELD, PROJECT_EDIT_FIELDS, PROJECT_MUTATION, sameProjectValue, type ProjectMutation, type ProjectMutationResult } from '@shared/project-mutations';
 import type { Project } from '@shared/projects';
@@ -32,7 +33,7 @@ export function applyProjectMutation(current: Project, mutation: ProjectMutation
     case PROJECT_MUTATION.EDIT: {
       if (!Array.isArray(mutation.edits as unknown)) throw new Error('Project edits must be an array');
       const seen = new Set<string>();
-      for (const edit of mutation.edits) {
+      const edits = mutation.edits.map(edit => {
         if (!edit || !PROJECT_EDIT_FIELDS.includes(edit.field) || seen.has(edit.field)
           || !Object.hasOwn(edit, 'before') || !Object.hasOwn(edit, 'value')) {
           throw new Error('Invalid or duplicate project edit field');
@@ -44,8 +45,12 @@ export function applyProjectMutation(current: Project, mutation: ProjectMutation
         if (edit.field === PROJECT_EDIT_FIELD.LONG_TERM_WORKTREE && (!current.parentProjectId || typeof edit.value !== 'boolean')) {
           throw new Error('Long-term worktree requires a child project and a boolean setting');
         }
-      }
-      const conflicts = mutation.edits.filter(edit =>
+        if (edit.field === PROJECT_EDIT_FIELD.CONSULTATION_PROVIDERS) {
+          return { ...edit, before: readConsultationProviders(edit.before), value: readConsultationProviders(edit.value) };
+        }
+        return edit;
+      });
+      const conflicts = edits.filter(edit =>
         !sameProjectValue(current[edit.field], edit.before)
         && !sameProjectValue(current[edit.field], edit.value)).map(edit => edit.field);
       if (conflicts.length) return { ok: false, conflicts };
@@ -53,7 +58,7 @@ export function applyProjectMutation(current: Project, mutation: ProjectMutation
         edit.field === PROJECT_EDIT_FIELD.FEATURE_NOTE_DIR && !sameProjectValue(edit.value, current.featureNoteDir))) {
         throw new Error('A worktree feature-note directory is read-only');
       }
-      const candidate = { ...current, ...Object.fromEntries(mutation.edits.map(edit => [edit.field, edit.value])) };
+      const candidate = { ...current, ...Object.fromEntries(edits.map(edit => [edit.field, edit.value])) };
       const layoutChanged = mutation.edits.some(edit => edit.field === PROJECT_EDIT_FIELD.DEFAULT_TABS);
       return { ok: true, project: layoutChanged
         ? { ...candidate, ...materializeAgentDefaults(candidate.defaultTabs, current.agentViews, mutation.openTabNames) } : candidate };

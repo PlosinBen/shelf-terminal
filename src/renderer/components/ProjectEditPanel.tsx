@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useStore, setEditingProjectById } from '../store';
 import { emitUpdateProject, type UpdateProjectResult } from '../events';
 import type { TabTemplate, QuickCommand } from '@shared/types';
-import { visibleAgentProviderEntries } from '@shared/agent-providers';
+import { visibleAgentProviderEntries, type AgentProvider } from '@shared/agent-providers';
 import { TAB_COLORS } from './TabBar';
 import { formatBytes } from '../utils/format-bytes';
 import { validateEnvKey } from '@shared/project-env';
@@ -46,6 +46,7 @@ function ProjectEditor({ project, close, save }: {
   const [featureNoteDir, setFeatureNoteDir] = useState('');
   const [longTermWorktree, setLongTermWorktree] = useState(false);
   const [autopilotCreateWorktrees, setAutopilotCreateWorktrees] = useState(false);
+  const [consultationProviders, setConsultationProviders] = useState<readonly AgentProvider[]>([]);
   const [featureNoteDirError, setFeatureNoteDirError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -71,6 +72,7 @@ function ProjectEditor({ project, close, save }: {
     setFeatureNoteDir(source.featureNoteDir ?? '');
     setLongTermWorktree(source.longTermWorktree === true);
     setAutopilotCreateWorktrees(source.autopilotCreateWorktrees === true);
+    setConsultationProviders(source.consultationProviders ?? []);
     setFeatureNoteDirError(null);
   };
 
@@ -187,6 +189,7 @@ function ProjectEditor({ project, close, save }: {
       featureNoteDir: savedFeatureNoteDir,
       ...(!project.parentProjectId && (autopilotCreateWorktrees || original.autopilotCreateWorktrees !== undefined) ? { autopilotCreateWorktrees } : {}),
       ...(project.parentProjectId && (longTermWorktree || original.longTermWorktree !== undefined) ? { longTermWorktree } : {}),
+      ...(consultationProviders.length || original.consultationProviders !== undefined ? { consultationProviders } : {}),
       envPlain,
     };
     const edits = projectFieldEdits(projectEditValues(original), value);
@@ -378,6 +381,20 @@ function ProjectEditor({ project, close, save }: {
             </label>
             <div className="project-edit-hint">Finish only merges. Removing the parent also removes this Shelf project.</div>
           </div>}
+          <div className="project-edit-field" role="group" aria-labelledby="project-consultation-title"
+            aria-describedby="project-consultation-hint">
+            <h3 className="settings-section-title" id="project-consultation-title">Read-only consultation</h3>
+            <div className="project-edit-hint" id="project-consultation-hint">Choose which providers agents may consult in this project.</div>
+            {visibleAgentProviderEntries(import.meta.env.DEV).map(([provider, { label }]) => (
+              <label className="settings-label settings-checkbox" key={provider}>
+                <input type="checkbox" checked={consultationProviders.includes(provider)} onChange={e => {
+                  const checked = e.target.checked;
+                  setConsultationProviders(current => checked ? [...current, provider] : current.filter(id => id !== provider));
+                }} />
+                {label}
+              </label>
+            ))}
+          </div>
           <div className="project-edit-field">
             <label className="settings-label" htmlFor="project-feature-note-dir">Feature Note Directory</label>
             <div className="project-edit-hint" id="project-feature-note-dir-hint">

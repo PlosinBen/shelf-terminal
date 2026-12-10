@@ -398,6 +398,7 @@ export type KeybindingConfig = Record<KeybindingAction, string>;
 export type LogLevel = 'off' | 'error' | 'warn' | 'info' | 'debug';
 
 export interface AppSettings {
+  consultationDefaults?: Partial<Record<AgentProvider, Pick<AgentPrefs, "model" | "effort">>>;
   workerDefaults?: Partial<Record<AgentProvider, Pick<AgentPrefs, "model" | "effort">>> & {
     codex?: Pick<AgentPrefs, "model" | "effort"> & {
       nativePermission?: ReturnType<typeof import('./codex-worker-permission').codexWorkerPermission>;

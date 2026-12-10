@@ -1,4 +1,7 @@
 import type { AppSettings } from './types';
+import { isAgentProvider } from './agent-providers';
+
+export const CONSULTATION_DEFAULT_KEYS = ['model', 'effort'] as const;
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
@@ -38,5 +41,26 @@ function mergeValue(base: unknown, draft: unknown, latest: unknown): unknown {
 }
 
 export function mergeSettingsDraft(base: AppSettings, draft: AppSettings, latest: AppSettings): AppSettings {
-  return mergeValue(base, draft, latest) as AppSettings;
+  const merged = mergeValue(normalizeConsultationDefaults(base), normalizeConsultationDefaults(draft), latest) as AppSettings;
+  return normalizeConsultationDefaults(merged);
+}
+
+export function normalizeConsultationDefaults(settings: AppSettings): AppSettings;
+export function normalizeConsultationDefaults(settings: Partial<AppSettings>): Partial<AppSettings>;
+export function normalizeConsultationDefaults(settings: Partial<AppSettings>): Partial<AppSettings> {
+  if (!Object.hasOwn(settings, 'consultationDefaults')) return settings;
+  const { consultationDefaults, ...otherSettings } = settings;
+  const defaults: NonNullable<AppSettings['consultationDefaults']> = {};
+  for (const [provider, entry] of Object.entries(asRecord(consultationDefaults) ?? {})) {
+    const source = asRecord(entry);
+    if (!isAgentProvider(provider) || !source) continue;
+    const prefs: NonNullable<typeof defaults[typeof provider]> = {};
+    for (const key of CONSULTATION_DEFAULT_KEYS) {
+      const value = source[key];
+      if (typeof value === 'string' && value.trim()) prefs[key] = value.trim();
+    }
+    if (Object.keys(prefs).length) defaults[provider] = prefs;
+  }
+  if (equal(defaults, consultationDefaults) && Object.keys(defaults).length) return settings;
+  return { ...otherSettings, ...(Object.keys(defaults).length ? { consultationDefaults: defaults } : {}) };
 }

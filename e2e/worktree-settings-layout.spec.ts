@@ -8,6 +8,45 @@ import { test, expect } from './helpers';
 
 test.use({ homeProjectDirectories: false });
 
+test('Agent settings save and clear per-provider consultation defaults', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
+  await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
+  const panel = page.getByRole('dialog', { name: 'Settings', exact: true });
+  const openAgentSettings = async () => {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await panel.getByRole('tab', { name: 'Agent', exact: true }).click();
+  };
+  const table = panel.getByRole('table', { name: 'Read-only consultation defaults' });
+  const codex = table.getByRole('textbox', { name: 'Codex consultation model' });
+  const effort = table.getByRole('textbox', { name: 'Codex consultation effort' });
+  const claude = table.getByRole('textbox', { name: 'Claude consultation model' });
+  const save = panel.getByRole('button', { name: 'Save', exact: true });
+  const persisted = async () => JSON.parse(await readFile(join(userDataDir, 'settings.json'), 'utf8')).settings.consultationDefaults;
+  await openAgentSettings();
+  await expect(codex).toHaveValue('');
+  await expect(effort).toHaveValue('');
+  await codex.fill('custom-codex');
+  await effort.fill('high');
+  await claude.fill('custom-claude');
+  await table.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('consultation-defaults.png') });
+  await save.click();
+  await expect(panel).toBeHidden();
+  expect(await persisted()).toEqual({ codex: { model: 'custom-codex', effort: 'high' }, claude: { model: 'custom-claude' } });
+
+  await openAgentSettings();
+  await expect(codex).toHaveValue('custom-codex');
+  await expect(effort).toHaveValue('high');
+  await expect(claude).toHaveValue('custom-claude');
+  await codex.clear();
+  await effort.fill(' ');
+  await save.click();
+  await expect(panel).toBeHidden();
+  expect(await persisted()).toEqual({ claude: { model: 'custom-claude' } });
+  await openAgentSettings();
+  await expect(codex).toHaveValue('');
+  await expect(effort).toHaveValue('');
+});
+
 test('Settings confines Tab and supports keyboard tab selection', async ({ shelfApp: { page } }) => {
   await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
