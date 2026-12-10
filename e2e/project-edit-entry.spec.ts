@@ -38,7 +38,7 @@ test('empty Command Picker opens Project Edit for the active project', async ({ 
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
     await expect(picker).toBeHidden();
-    const editor = await shelfModalPanel(shell, 'editProject', '.project-edit-panel');
+    const editor = await shelfModalPanel(shell, '.project-edit-panel');
     const name = editor.getByRole('textbox', { name: 'Name', exact: true });
     await expect(name).toBeFocused();
     await expect(name).toHaveValue('Command Setup');

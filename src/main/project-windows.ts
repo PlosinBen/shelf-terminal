@@ -37,7 +37,7 @@ interface Runtime {
 }
 
 const runtimes = new Map<string, Runtime>();
-// Index 0 is the Shell renderer. Native dialogs sit above all Project views.
+// Index 0 is the Shell renderer.
 const SHELL_PROJECT_LAYER = 1;
 let selectedProjectId: string | null = null;
 let inlineBounds: ProjectWindowBounds | null = null;
@@ -57,7 +57,7 @@ function canRestoreProjectFocus(shell: BrowserWindow, runtime: Runtime) {
       && view.webContents !== shell.webContents && view !== runtime.view);
 }
 
-export function bindProjectWindowReactivation(shell: BrowserWindow, hasBlockingShelfModal: () => boolean) {
+export function bindProjectWindowReactivation(shell: BrowserWindow) {
   if (process.platform !== 'darwin') return;
   const focus: ReactivationFocus = { project: null, inactive: false };
   reactivationFocus.set(shell, focus);
@@ -73,7 +73,7 @@ export function bindProjectWindowReactivation(shell: BrowserWindow, hasBlockingS
     // On macOS BrowserWindow restores its primary contents before emitting focus.
     // The previous WebContents is already unavailable when the window blurs.
     const owner = webContents.getFocusedWebContents();
-    if (!project || hasBlockingShelfModal() || !canRestoreProjectFocus(shell, project)) return;
+    if (!project || !canRestoreProjectFocus(shell, project)) return;
     if (owner === shell.webContents) project.view.webContents.focus();
     if (owner === project.view.webContents) focus.project = project;
   });
@@ -183,7 +183,6 @@ function placeInline(runtime: Runtime) {
   const selected = selectedProjectId === runtime.projectId;
   const bounds = selected ? inlineBounds : null;
   const shouldFocus = runtime.visible ? !runtime.view.getVisible() : getMainWindow()?.isFocused();
-  // Shell dialogs cover the native view while its selected pane retains its DOM focus.
   setRuntimeVisible(runtime, !!bounds, selected);
   if (!bounds) return;
   runtime.view.setBounds(bounds);
@@ -192,11 +191,6 @@ function placeInline(runtime: Runtime) {
 
 export function usesBackgroundWindows() {
   return process.env.NODE_ENV === 'test' && app.commandLine.hasSwitch(E2E_BACKGROUND_WINDOWS_SWITCH);
-}
-
-export function hasSelectedInlineProject(): boolean {
-  const runtime = selectedProjectId ? runtimes.get(selectedProjectId) : undefined;
-  return !!runtime && !runtime.detached;
 }
 
 function focusProjectContents(contents: WebContents) {

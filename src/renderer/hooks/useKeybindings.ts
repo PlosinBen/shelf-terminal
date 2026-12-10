@@ -1,4 +1,3 @@
-import { WORKTREE_MODAL_KEY_EVENT } from '../utils/workspace-tab';
 import { PROJECT_WINDOW_SHELL_ACTIONS, type ProjectWindowShellAction } from '@shared/project-windows';
 import { projectWindowId } from '../project-window-role';
 import { useEffect, useRef } from 'react';
@@ -6,6 +5,8 @@ import {
   toggleProjectList,
   toggleSearch,
   toggleCommandPicker,
+  toggleSettings,
+  openQuickNote,
   toggleRightSidebar,
   setActiveProject,
   setActiveTab,
@@ -16,8 +17,7 @@ import {
 import { emit, Events } from '../events';
 import { FOCUS_WORKSPACE_CONTROLS_ACTION, TOGGLE_CONNECTED_FILTER_ACTION, type KeybindingAction } from '@shared/types';
 import { hasRendererOverlay } from '../utils/renderer-overlay';
-import { openShelfModal } from '../shelf-modal';
-import { OPEN_SHELF_MODAL_SURFACE, SHELF_MODAL } from '@shared/shelf-modal';
+import { OPEN_SHELF_MODAL_SURFACE } from '@shared/shelf-modal';
 import { WORKSPACE_CONTROL_SELECTOR } from '../utils/workspace-controls';
 import { formatCombo } from '../utils/format-keybinding';
 import {
@@ -108,9 +108,9 @@ export function useKeybindings() {
       const activeProject = projects[activeProjectIndex];
       switch (action) {
         case 'toggleProjectList': return toggleProjectList;
-        case 'openSettings':   return () => void openShelfModal(SHELF_MODAL.settings);
+        case 'openSettings':   return () => toggleSettings();
         case 'search':         return toggleSearch;
-        case 'openCommandPicker': return activeProject ? () => void openShelfModal(SHELF_MODAL.commandPicker) : null;
+        case 'openCommandPicker': return activeProject ? () => toggleCommandPicker() : null;
         case 'toggleDevTools':   return () => toggleRightSidebar('devtools');
         case 'toggleNotes':      return activeProject ? () => toggleRightSidebar('notes') : null;
         case 'toggleSkills':     return () => toggleRightSidebar('skills');
@@ -118,9 +118,9 @@ export function useKeybindings() {
         case 'toggleBackup':     return () => toggleRightSidebar('backup');
         case 'toggleAutopilot':  return () => toggleRightSidebar('autopilot');
         case FOCUS_WORKSPACE_CONTROLS_ACTION: return hasRendererOverlay() ? null : focusWorkspaceControls;
-        case 'quickNote':        return activeProjectId ? () => void openShelfModal(SHELF_MODAL.quickNote, activeProjectId) : null;
+        case 'quickNote':        return activeProjectId ? () => openQuickNote(activeProjectId) : null;
         case TOGGLE_CONNECTED_FILTER_ACTION: return toggleHideDisconnected;
-        case 'newProject':     return () => void openShelfModal(SHELF_MODAL.newProject);
+        case 'newProject':     return () => emit(Events.OPEN_FOLDER_PICKER);
         case 'prevProject':    return navigateVisibleProject(-1);
         case 'nextProject':    return navigateVisibleProject(1);
         case 'removeProject':   return activeProject && activeProjectId ? () => emit(Events.CONFIRM_REMOVE_PROJECT, activeProjectId) : null;
@@ -164,14 +164,11 @@ export function useKeybindings() {
       }
     };
 
-    const handleWorktreeKey = (event: Event) => handler((event as CustomEvent<KeyboardEvent>).detail);
-    window.addEventListener(WORKTREE_MODAL_KEY_EVENT, handleWorktreeKey);
     window.addEventListener('keydown', handler, true);
     window.addEventListener('keydown', leaveWorkspaceControls);
     return () => {
       unsubscribe();
       offKeyAction();
-      window.removeEventListener(WORKTREE_MODAL_KEY_EVENT, handleWorktreeKey);
       window.removeEventListener('keydown', handler, true);
       window.removeEventListener('keydown', leaveWorkspaceControls);
     };

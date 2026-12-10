@@ -270,7 +270,7 @@ Main accepts project-scoped operations from the Shell main frame or the register
 
 Autopilot sends worker open and remove requests to the Shell and accepts settlement from its main frame. The Shell refreshes the saved worker configuration, mounts the Agent if needed, and keeps the selected project and pane in place. The Agent connects and receives its assignment while hidden. The Shell also opens linked Web tabs, stages Notes drafts and forwards worktree errors to the Agent tab in the same document.
 
-Project actions and Command Picker overlay the Shell workspace. On macOS the Terminal pane and composer caret belong to the Shell document across app activation. The existing native Shelf modal path continues to serve dialogs such as Remove Project and Stop delegation. Local modal surfaces preserve focus and text selection when they close.
+Project actions and Command Picker overlay the Shell workspace. On macOS the Terminal pane and composer caret belong to the Shell document across app activation. Remove Project, Stop delegation and other Shelf dialogs use the Shell document’s top layer. Closing a dialog restores the previous focus and preserves text selection.
 
 ### Legacy Project WebContentsView
 

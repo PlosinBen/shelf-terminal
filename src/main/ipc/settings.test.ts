@@ -21,7 +21,6 @@ vi.mock('../app-state', () => ({
 vi.mock('../settings-store', () => ({ saveSettings }));
 vi.mock('../agent', () => ({ setAgentIdleTeardownMinutes: vi.fn() }));
 vi.mock('../project-windows', () => ({ requireShell, recordProjectSettingsLoad, liveProjectContents: () => [{ send }] }));
-vi.mock('../shelf-modal', () => ({ isSettingsModalSender: () => false, shelfModalContents: () => [] }));
 
 const { registerSettingsHandlers } = await import('./settings');
 

@@ -35,22 +35,11 @@ export const IPC = {
   FILE_UPLOADS_SIZE: 'file:uploads-size',
 
   // Generic dialog from renderer
+  WORKER_AUTHORIZATION_SUBSCRIBE: 'worker-authorization:subscribe',
+  WORKER_AUTHORIZATION_REQUEST: 'worker-authorization:request',
+  WORKER_AUTHORIZATION_RESULT: 'worker-authorization:result',
   DIALOG_WARN: 'dialog:warn',
   DIALOG_CONFIRM: 'dialog:confirm',
-  DIALOG_STOP_DELEGATION: 'dialog:stop-delegation',
-  SHELF_MODAL_WORKER_SELECTED: 'shelf-modal:worker-selected',
-  DIALOG_STOP_DELEGATION_RESULT: 'dialog:stop-delegation-result',
-  SHELF_MODAL_OPEN: 'shelf-modal:open',
-  SHELF_MODAL_CONTENT: 'shelf-modal:content',
-  SHELL_MODAL_RESERVE: 'shell-modal:reserve',
-  SHELL_MODAL_READY: 'shell-modal:portal-ready',
-  SHELF_MODAL_READY: 'shelf-modal:ready',
-  SHELF_MODAL_CLOSE: 'shelf-modal:close',
-  SHELF_MODAL_FOLDER_SELECTED: 'shelf-modal:folder-selected',
-  SHELF_MODAL_ACTION: 'shelf-modal:action',
-  SHELF_MODAL_ACTION_RESULT: 'shelf-modal:action-result',
-  SHELF_MODAL_LOCAL: 'shelf-modal:local',
-  SHELF_MODAL_SCRIM: 'shelf-modal:scrim',
 
   // Renderer → Main (send, no response)
   PTY_INPUT: 'pty:input',

@@ -47,7 +47,7 @@ async function openAgentTab(page: Page, menuLabel: string) {
 async function openProjectEdit(page: Page) {
   await page.locator('.sidebar-item').first().click({ button: 'right' });
   await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
-  const panel = await shelfModalPanel(page, 'editProject', '.project-edit-panel');
+  const panel = await shelfModalPanel(page, '.project-edit-panel');
   await expect(panel).toBeVisible({ timeout: 3_000 });
   return panel;
 }
@@ -402,7 +402,7 @@ test.describe('Canonical Codex provider renderer flow', () => {
 async function setDiffDisplay(page: Page, mode: 'collapsed' | 'expanded') {
   await stubLocalFonts(page);
   await page.keyboard.press(`${modifier}+,`);
-  const settings = await shelfModalPanel(page, 'settings', '.settings-panel');
+  const settings = await shelfModalPanel(page, '.settings-panel');
   await expect(settings).toBeVisible();
   await settings.getByRole('tab', { name: 'Agent', exact: true }).click();
   await settings.locator('.settings-group').filter({ has: settings.page().locator('.settings-label', { hasText: /^Markdown$/ }) }).locator('select').selectOption('expanded');

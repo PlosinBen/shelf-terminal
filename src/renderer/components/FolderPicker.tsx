@@ -1,16 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from '../store';
-import { FolderBrowser } from './FolderBrowser';
+import { FolderBrowser, type FolderSelection } from './FolderBrowser';
 import { ConnectionStep } from './folder-picker/ConnectionStep';
 import { ConnectionTypeButtons } from './folder-picker/ConnectionTypeButtons';
-import { on, Events } from '../events';
+import { emit, emitAddProject, on, Events } from '../events';
 import { dismissOnBackdrop, dismissOnEscape, useDialogFocus } from '../utils/renderer-overlay';
 import type { Connection } from '@shared/types';
-import type { ShelfModalContent, FolderSelection } from '@shared/shelf-modal';
 import { ShelfModalSurface } from './ShelfModalSurface';
-import { acceptFolderSelection } from '../shelf-modal';
 
-export const FOLDER_PICKER_HEADING_ID = 'folder-picker-heading';
+const FOLDER_PICKER_HEADING_ID = 'folder-picker-heading';
 
 export function FolderPicker() {
   const { projects } = useStore();
@@ -23,13 +21,17 @@ export function FolderPicker() {
   const dismiss = () => setSession(null);
   return <ShelfModalSurface key={session} labelledBy={FOLDER_PICKER_HEADING_ID} initialFocus=".fp-browser-filter" dismiss={dismiss}>
     <PickerDialog projects={projects} onCancel={dismiss}
-      onSelect={selection => { acceptFolderSelection(selection); dismiss(); }} />
+      onSelect={selection => {
+        if ('projectId' in selection) emit(Events.OPEN_EXISTING_PROJECT, selection.projectId);
+        else emitAddProject(selection);
+        dismiss();
+      }} />
   </ShelfModalSurface>;
 }
 
 export function PickerDialog({ onCancel, projects, onSelect }: {
   onCancel: () => void;
-  projects: ShelfModalContent['projects'];
+  projects: readonly { id: string; cwd: string; connection: Connection }[];
   onSelect: (selection: FolderSelection) => void;
 }) {
   const { settings } = useStore();

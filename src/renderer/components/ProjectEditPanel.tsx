@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useStore, setEditingProjectById } from '../store';
-import { emitUpdateProject } from '../events';
+import { emitUpdateProject, type UpdateProjectResult } from '../events';
 import type { TabTemplate, QuickCommand } from '@shared/types';
 import { visibleAgentProviderEntries } from '@shared/agent-providers';
 import { TAB_COLORS } from './TabBar';
@@ -10,7 +10,6 @@ import { featureNoteDirForProjectSave } from '../feature-note-config-edit';
 import { debugLog } from '../debugLog';
 import type { Project } from '@shared/projects';
 import { PROJECT_MUTATION, projectEditValues, projectFieldEdits, type ProjectFieldEdit } from '@shared/project-mutations';
-import type { ShelfModalActionResult } from '@shared/shelf-modal';
 import { dismissOnBackdrop, dismissOnEscape } from '../utils/renderer-overlay';
 import { tabFieldScope } from '../utils/workspace-tab';
 import { ShelfModalSurface } from './ShelfModalSurface';
@@ -25,12 +24,10 @@ export function ProjectEditPanel() {
     save={edits => new Promise(resolve => emitUpdateProject(project.id, { kind: PROJECT_MUTATION.EDIT, edits }, resolve))} />;
 }
 
-export function ProjectEditor({ project, close, save, reload, ready }: {
+function ProjectEditor({ project, close, save }: {
   project: Project;
   close: () => void;
-  save: (edits: readonly ProjectFieldEdit[]) => Promise<ShelfModalActionResult>;
-  reload?: () => Promise<Project>;
-  ready?: () => void;
+  save: (edits: readonly ProjectFieldEdit[]) => Promise<UpdateProjectResult>;
 }) {
   const editingProjectId = project.id;
   const [name, setName] = useState('');
@@ -197,7 +194,7 @@ export function ProjectEditor({ project, close, save, reload, ready }: {
     setSaving(true);
     setSaveError(null);
     setCanReset(false);
-    void save(edits).catch((error): ShelfModalActionResult => ({ ok: false, error: String(error) })).then(
+    void save(edits).catch((error): UpdateProjectResult => ({ ok: false, error: String(error) })).then(
       (result) => {
         if (generation !== editorGeneration.current) {
           debugLog('project-edit', `ignored stale completion projectId=${editingProjectId} generation=${generation}`);
@@ -327,7 +324,7 @@ export function ProjectEditor({ project, close, save, reload, ready }: {
       : 'Delete every file in <cwd>/.tmp/shelf/';
 
   return (
-    <ShelfModalSurface label="Edit Project" initialFocus=".project-edit-body input" dismiss={() => {}} ready={ready}>
+    <ShelfModalSurface label="Edit Project" initialFocus=".project-edit-body input" dismiss={() => {}}>
     <div className="settings-overlay"
       onMouseDown={e => dismissOnBackdrop(e, handleClose)}
       onKeyDown={colorPickerIndex === null ? undefined : e => dismissOnEscape(e, () => setColorPickerIndex(null))}
@@ -682,8 +679,7 @@ export function ProjectEditor({ project, close, save, reload, ready }: {
         {saveError && <div className="env-var-error project-edit-save-error" role="alert">{saveError}</div>}
         <div className="project-edit-footer">
           {canReset && <button className="conn-btn" onClick={() => {
-            if (!reload) resetDraft(project);
-            else void reload().then(resetDraft, error => setSaveError(String(error)));
+            resetDraft(project);
           }}>Reset Changes</button>}
           <button className="conn-btn conn-btn-cancel" onClick={handleClose} disabled={saving}>Cancel</button>
           <button className="conn-btn conn-btn-next" onClick={handleSave} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>

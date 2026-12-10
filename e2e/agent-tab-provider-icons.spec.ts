@@ -82,7 +82,7 @@ test('Agent tab identity survives startup, rename, reorder and reconnect in both
   await stubLocalFonts(page);
   for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    const panel = await shelfModalPanel(page, 'settings', '.settings-panel');
+    const panel = await shelfModalPanel(page, '.settings-panel');
     await panel.locator('.settings-select').first().selectOption(theme);
     await panel.getByRole('button', { name: 'Save', exact: true }).click();
     await modalDismissed(panel);

@@ -109,6 +109,64 @@ test.describe('local Web navigation feedback', () => {
     await expect(address).toHaveValue(`${second}#section`);
   });
 
+  test('Settings blocks guest input and restores its draft and caret', async ({ shelfApp: { app, page: shell } }) => {
+    const page = pages.get(shell)!;
+    const url = baseUrl + '/tab-focus';
+    await enterUrl(page, url);
+    await expect.poll(() => guestUrl(app)).toBe(url);
+    const guest = await app.evaluateHandle(({ webContents }, url) => {
+      const contents = webContents.getAllWebContents().find(wc => wc.getType() === 'webview' && wc.getURL() === url);
+      if (!contents) throw new Error('Expected Web tab guest');
+      return contents;
+    }, url);
+    const webview = (await page.locator('webview:visible').boundingBox())!;
+    const field = await guest.evaluate(contents => contents.executeJavaScript(`(() => {
+      const field = document.querySelector('#first');
+      field.value = 'guest draft';
+      const { x, y, width, height } = field.getBoundingClientRect();
+      return { x: x + width / 2, y: y + height / 2 };
+    })()`));
+    const x = webview.x + field.x;
+    const y = webview.y + field.y;
+    await page.mouse.click(x, y);
+    await expect.poll(() => guest.evaluate(contents => contents.executeJavaScript('document.hasFocus() && document.activeElement.id'))).toBe('first');
+    await guest.evaluate(contents => contents.executeJavaScript(`(() => {
+      document.querySelector('#first').setSelectionRange(3, 3);
+      window.backgroundInput = [];
+      for (const type of ['keydown', 'keyup', 'beforeinput', 'input', 'mousemove', 'mousedown', 'mouseup', 'click']) {
+        document.addEventListener(type, event => {
+          if (event.isTrusted) window.backgroundInput.push(type);
+        }, true);
+      }
+    })()`));
+
+    await shell.getByRole('button', { name: 'Settings', exact: true }).click();
+    const settings = shell.getByRole('dialog', { name: 'Settings' });
+    await expect(settings.getByRole('combobox', { name: 'Theme' })).toBeVisible();
+    await shell.keyboard.press('X');
+    await page.mouse.click(x, y);
+    await shell.keyboard.press('X');
+    await expect(settings).toBeVisible();
+    expect(await guest.evaluate(contents => contents.executeJavaScript('window.backgroundInput'))).toEqual([]);
+
+    await shell.keyboard.press('Escape');
+    await expect(settings).toBeHidden();
+    await expect.poll(() => guest.evaluate(contents => contents.executeJavaScript(`(() => {
+      const field = document.querySelector('#first');
+      return { focused: document.hasFocus() && document.activeElement === field, value: field.value,
+        start: field.selectionStart, end: field.selectionEnd };
+    })()`))).toEqual({ focused: true, value: 'guest draft', start: 3, end: 3 });
+    // Playwright's Page keyboard targets the host renderer. Send the positive
+    // control to the guest that just regained DOM focus.
+    await guest.evaluate(contents => {
+      contents.sendInputEvent({ type: 'keyDown', keyCode: 'X' });
+      contents.sendInputEvent({ type: 'char', keyCode: 'x' });
+      contents.sendInputEvent({ type: 'keyUp', keyCode: 'X' });
+    });
+    await expect.poll(() => guest.evaluate(contents => contents.executeJavaScript("document.querySelector('#first').value"))).toBe('guexst draft');
+    await guest.dispose();
+  });
+
   test('Tab traverses fields inside the Web guest and stays in the Shelf address field', async ({ shelfApp: { app, page: shell } }) => {
     const page = pages.get(shell)!;
     const url = `${baseUrl}/tab-focus`;
@@ -530,7 +588,7 @@ test.describe('web tab', () => {
     // Grant persisted (key = origin) and surfaced in the whitelist UI.
     await stubLocalFonts(shell);
     await page.keyboard.press(`${modifier}+,`);
-    const settings = await shelfModalPanel(shell, 'settings', '.settings-panel');
+    const settings = await shelfModalPanel(shell, '.settings-panel');
     await settings.locator('.settings-tab', { hasText: 'Web' }).click();
     await expect(settings.locator('.web-settings')).toContainText('https://argocd.corp.com', { timeout: 5_000 });
   });

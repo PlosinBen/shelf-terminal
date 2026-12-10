@@ -1,4 +1,6 @@
+import { flushSync } from 'react-dom';
 import { useId, useRef, useState } from 'react';
+import { StopDelegationDialog } from './StopDelegationDialog';
 import { tabFieldScope } from '../../utils/workspace-tab';
 import { DELEGATION as D, sameAgentView, type DelegationSnapshot } from '@shared/agent-delegation';
 import { AUTOPILOT as A, type AutopilotParent, type AutopilotPermissions, type ReleaseWorker, type TaskControl } from '@shared/autopilot';
@@ -29,7 +31,7 @@ function WorkerRow({ worker, busy, parentUnavailable, onConfirmStop, onResume, r
   const [expanded, setExpanded] = useState(false);
   const details = useId();
   const opener = useRef<HTMLButtonElement>(null);
-  const confirmingStop = useRef(false);
+  const [stopWorker, setStopWorker] = useState<{ name: string; release: ReleaseWorker } | null>(null);
   const { id, registration, entry } = worker;
   const { spike, autopilot, delivery } = entry ?? {};
   const name = spike?.projectName ?? registration?.label;
@@ -52,25 +54,24 @@ function WorkerRow({ worker, busy, parentUnavailable, onConfirmStop, onResume, r
     && (entry.spike.available || (!initError && !entry.spike.connectionDead && (waiting || entry.intervening)));
   const title = <strong className="autopilot-worker-title">{name}</strong>;
   const count = reports.length > 0 ? reports.length + (reports.length === 1 ? ' report' : ' reports') : '';
-  async function confirmStop() {
-    if (confirmingStop.current || !registration || !name) return;
-    confirmingStop.current = true;
+  async function resolveStop(confirmed: boolean) {
+    flushSync(() => setStopWorker(null));
+    if (!stopWorker) return;
     setWorkerError(id);
     try {
-      if (await window.shelfApi.dialog.confirmStopDelegation(name)) {
+      if (confirmed) {
         onConfirmStop();
-        await window.shelfApi.autopilot.control(registration.release);
+        await window.shelfApi.autopilot.control(stopWorker.release);
       } else {
         opener.current?.focus({ preventScroll: true });
       }
     } catch (error) {
       setWorkerError(id, String(error));
       opener.current?.focus({ preventScroll: true });
-    } finally {
-      confirmingStop.current = false;
     }
   }
   return <section className="autopilot-worker" data-delegation-id={id}>
+    {stopWorker && <StopDelegationDialog worker={stopWorker.name} resolve={resolveStop} />}
     <div className="autopilot-worker-summary">
       {hasDetails ? <button type="button" className="autopilot-worker-line autopilot-worker-toggle"
         aria-label={'Details for ' + name + (count ? ', ' + count : '')}
@@ -87,7 +88,7 @@ function WorkerRow({ worker, busy, parentUnavailable, onConfirmStop, onResume, r
       </div>
       {registration && <button type="button" ref={opener} className="autopilot-row-action autopilot-worker-stop"
         aria-label={'Stop delegation for ' + name} title={'Stop delegation for ' + name}
-        aria-haspopup="dialog" disabled={busy} onClick={() => void confirmStop()}>×</button>}
+        aria-haspopup="dialog" disabled={busy} onClick={() => name && setStopWorker({ name, release: registration.release })}>×</button>}
     </div>
     {operationError && <div className="autopilot-worker-detail autopilot-worker-error" role="alert">{operationError}</div>}
     {resumeError && <div className="autopilot-worker-detail autopilot-worker-error" role="alert">{resumeError}</div>}

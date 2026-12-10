@@ -1,9 +1,6 @@
-import { projectWindowId } from '../project-window-role';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { useStore, closeCommandPicker, showProjectNotice } from '../store';
+import { useStore, setEditingProjectById, closeCommandPicker, showProjectNotice } from '../store';
 import { flushSync } from 'react-dom';
-import { SHELF_MODAL } from '@shared/shelf-modal';
-import { openShelfModal } from '../shelf-modal';
 import { ShelfModalSurface } from './ShelfModalSurface';
 import type { QuickCommand } from '@shared/types';
 import { isWorktreeUnavailable } from '@shared/worktree';
@@ -120,7 +117,7 @@ export function CommandPicker() {
   if (!commandPickerVisible || !project) return null;
 
   return (
-    <ShelfModalSurface label="Quick Commands" initialFocus=".command-picker-input" dismiss={closeCommandPicker} localProject={!!projectWindowId}>
+    <ShelfModalSurface label="Quick Commands" initialFocus=".command-picker-input" dismiss={closeCommandPicker}>
     <div className="command-picker-overlay" onMouseDown={e => dismissOnBackdrop(e, closeCommandPicker)}>
       <div className="command-picker" ref={dialogRef} tabIndex={-1} onKeyDown={handleKeyDown}>
         <input
@@ -142,7 +139,7 @@ export function CommandPicker() {
                   type="button"
                   onClick={() => {
                     flushSync(closeCommandPicker);
-                    void openShelfModal(SHELF_MODAL.editProject, project.id);
+                    setEditingProjectById(project.id);
                   }}
                 >
                   Edit Project

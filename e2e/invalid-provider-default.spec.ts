@@ -1,6 +1,5 @@
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { connectToProject, modalDismissed, shelfModalPanel, worktreePanel } from './helpers';
-import { SHELF_MODAL } from '../src/shared/shelf-modal';
 import { launchElectron } from './launch-electron';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -49,7 +48,7 @@ test.describe('unavailable persisted startup provider', () => {
 
     await page.locator('.sidebar-item').click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
-    const edit = await shelfModalPanel(page, SHELF_MODAL.editProject, '.project-edit-panel');
+    const edit = await shelfModalPanel(page, '.project-edit-panel');
     const agentRow = edit.locator('.default-tab-row', { has: edit.page().locator('.default-tab-kind-agent') });
     const provider = agentRow.locator('.default-tab-provider');
     await expect(provider).toHaveValue(STALE_PROVIDER);

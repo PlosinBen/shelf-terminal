@@ -32,7 +32,7 @@ function isSettingsCloseKey(event: KeyboardEvent): boolean {
     || recordCombo(event) === getUiSliceSnapshot().settings.keybindings.openSettings);
 }
 
-export function SettingsSession({ close, ready }: { close: () => void; ready?: () => void }) {
+function SettingsSession({ close }: { close: () => void }) {
   const [baseline, setBaseline] = useState<AppSettings | 'error' | null>(null);
   const dialog = useDialogFocus('.settings-close');
   useEffect(() => {
@@ -57,7 +57,7 @@ export function SettingsSession({ close, ready }: { close: () => void; ready?: (
   }, [baseline, close]);
 
   return (
-    <ShelfModalSurface label="Settings" initialFocus=".settings-close" dismiss={() => {}} ready={ready}>
+    <ShelfModalSurface label="Settings" initialFocus=".settings-close" dismiss={() => {}}>
     <div className="settings-overlay">
       <div className="settings-panel" ref={dialog} tabIndex={-1} {...tabFieldScope}>
         {baseline && baseline !== 'error' ? <SettingsEditor baseline={baseline} close={close} /> : <>

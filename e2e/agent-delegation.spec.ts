@@ -4,9 +4,8 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { connectToProject, projectPage, selectedProjectPage, openAgentTab, sendAgentPrompt, stubNativeConfirmation, stopDelegationDialog, shelfModalPage, worktreePanel } from './helpers';
+import { connectToProject, projectPage, selectedProjectPage, openAgentTab, sendAgentPrompt, stubNativeConfirmation, stopDelegationDialog, worktreePanel } from './helpers';
 import { FAKE_TEST_ENV } from '../agent-server/providers/fake/test-env';
-import { SHELF_MODAL, SHELF_MODAL_PARAM } from '../src/shared/shelf-modal';
 import { DELEGATION } from '../src/shared/agent-delegation';
 import { AUTOPILOT } from '../src/shared/autopilot';
 import { LOCAL_DOCUMENT_SCHEME } from '../src/shared/link-open-intent';
@@ -33,8 +32,7 @@ test.describe('unified Autopilot takeover', () => {
   const sidebar = () => page.getByRole('complementary', { name: 'Autopilot' });
   const panel = () => sidebar().locator('.autopilot-panel');
   const openSidebar = () => page.getByRole('button', { name: 'Autopilot', exact: true }).click();
-  const picker = async () => (await shelfModalPage(page, SHELF_MODAL.authorizeWorker))
-    .getByRole('dialog', { name: 'Select delegated Agent' });
+  const picker = () => page.getByRole('dialog', { name: 'Select delegated Agent' });
   test.beforeEach(async () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-delegation-'));
     const repo = path.join(root, 'repo'), child = path.join(root, 'spike'); userData = path.join(root, 'data');
@@ -67,7 +65,7 @@ test.describe('unified Autopilot takeover', () => {
   });
   async function selectAndStart(phase = 'A') {
     await sendAgentPrompt(await activeProject(), 'delegation_select');
-    const authorization = await picker();
+    const authorization = picker();
     const popup = authorization.page();
     await expect(authorization.locator('.settings-header')).toHaveText('Authorize Autopilot worker');
     await expect(authorization.locator('.delegation-target')).toHaveCount(1);
@@ -77,7 +75,7 @@ test.describe('unified Autopilot takeover', () => {
     await popup.keyboard.press('ArrowDown');
     await expect(authorization.locator('.delegation-target')).toBeFocused();
     await popup.keyboard.press('Enter').catch(error => { if (!popup.isClosed()) throw error; });
-    await expect.poll(() => popup.isClosed()).toBe(true);
+    await expect(authorization).toBeHidden();
     await expect((await activeProject()).locator('.agent-messages:visible')).toContainText('delegation selection');
     await sendAgentPrompt(await activeProject(), 'delegation_start:' + phase);
     await expect(panel().locator('.autopilot-worker')).toHaveCount(1);
@@ -221,7 +219,7 @@ test.describe('unified Autopilot takeover', () => {
     const confirmation = await stopDelegationDialog(page);
     await expect(confirmation).toBeVisible();
     await confirmation.getByRole('button', { name: 'Cancel' }).click();
-    await expect.poll(() => confirmation.page().isClosed()).toBe(true);
+    await expect(confirmation).toBeHidden();
     await panel().getByRole('button', { name: 'Resume reports' }).click();
     await expect(panel().getByRole('button', { name: 'Resume reports' })).toHaveCount(0);
   });
@@ -271,21 +269,21 @@ test.describe('unified Autopilot takeover', () => {
     await main();
     await sendAgentPrompt(await activeProject(), 'apptool:' + AUTOPILOT.OP.ATTACH + ':' + JSON.stringify(target));
     await expect((await activeProject()).locator('.agent-messages:visible')).toContainText('Non-empty content is required for a new worktree attachment');
-    expect(page.context().pages().some(p => new URL(p.url()).searchParams.get(SHELF_MODAL_PARAM) === SHELF_MODAL.authorizeWorker)).toBe(false);
+    expect(await page.getByRole('dialog', { name: 'Select delegated Agent' }).isVisible()).toBe(false);
     const command = 'apptool:' + AUTOPILOT.OP.ATTACH + ':' + JSON.stringify({ ...target, content: 'delegation_auto:direct' });
     await sendAgentPrompt(await activeProject(), command);
-    const cancel = (await picker()).getByRole('button', { name: 'Cancel', exact: true });
+    const cancel = picker().getByRole('button', { name: 'Cancel', exact: true });
     await expect(cancel).toBeFocused();
-    await page.evaluate(() => window.shelfApi.shelfModal.selectWorker(0));
+    await page.evaluate(() => window.shelfApi.workerAuthorization.choose('stale-request', 0));
     await expect(cancel).toBeFocused();
     await cancel.page().keyboard.press('Escape').catch(error => { if (!cancel.page().isClosed()) throw error; });
-    await expect.poll(() => cancel.page().isClosed()).toBe(true);
+    await expect(cancel).toBeHidden();
     await expect((await activeProject()).locator('.agent-messages:visible')).toContainText('"cancelled":true');
     expect((await page.evaluate(() => window.shelfApi.autopilot.current())).tasks).toEqual([]);
     await page.locator('.sidebar-item.worktree-child').click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'Disconnect' }).click();
     await main(); await sendAgentPrompt(await activeProject(), command);
-    await (await picker()).locator('.delegation-target').click();
+    await picker().locator('.delegation-target').click();
     await expect(panel().locator('.autopilot-report-count')).toHaveText('1 report');
     expect((await page.evaluate(() => window.shelfApi.autopilot.current())).parents[0].grants.attach).toBe(false);
     await spike();
@@ -403,7 +401,7 @@ test.describe('unified Autopilot takeover', () => {
     expect(ended.autopilot?.reports).toHaveLength(1);
     await sidebar().getByRole('button', { name: 'Close Autopilot' }).click();
     await sendAgentPrompt(await activeProject(), 'delegation_select');
-    await (await picker()).locator('.delegation-target').click();
+    await picker().locator('.delegation-target').click();
     await sendAgentPrompt(await activeProject(), 'delegation_start:B');
     await expect.poll(async () => (await page.evaluate(() => window.shelfApi.delegation.current())).length).toBe(2);
     await expect(sidebar()).toHaveCount(0);
@@ -447,7 +445,7 @@ test.describe('unified Autopilot takeover', () => {
     await expect(savedRow.getByRole('button', { name: /Stop delegation for/ })).toBeEnabled();
     expect(await page.evaluate(() => window.shelfApi.delegation.current())).toMatchObject([{ id: delegationId, delivery: null }]);
     expect((await page.evaluate(() => window.shelfApi.autopilot.current())).tasks[0].active).toBe(false);
-    expect(page.context().pages().some(p => new URL(p.url()).searchParams.get(SHELF_MODAL_PARAM) === SHELF_MODAL.authorizeWorker)).toBe(false);
+    expect(await page.getByRole('dialog', { name: 'Select delegated Agent' }).isVisible()).toBe(false);
     await expect(panel().getByRole('button', { name: /Resume coordination/ })).toHaveCount(0);
     await sidebar().screenshot({ path: info.outputPath('saved-worker-recovered-awaiting-resume.png') });
     await sendAgentPrompt(parent, 'apptool:' + DELEGATION.OP.SEND + ':' + JSON.stringify({ delegationId, content: 'Blocked before resume' }));

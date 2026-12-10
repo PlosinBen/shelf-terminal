@@ -1,11 +1,10 @@
 import { dialog, ipcMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import { ownerWindowForContents } from '../project-windows';
-import { shelfModalOwner } from '../shelf-modal';
 
 export function registerDialogHandlers(): void {
   ipcMain.handle(IPC.DIALOG_WARN, async (event, payload: { title: string; message: string }) => {
-    const mainWindow = shelfModalOwner(event.sender) ?? ownerWindowForContents(event.sender);
+    const mainWindow = ownerWindowForContents(event.sender);
     if (!mainWindow || mainWindow.isDestroyed()) return;
     await dialog.showMessageBox(mainWindow, {
       type: 'warning',
@@ -20,7 +19,7 @@ export function registerDialogHandlers(): void {
   ipcMain.handle(
     IPC.DIALOG_CONFIRM,
     async (event, payload: { title: string; message: string; confirmLabel?: string }): Promise<boolean> => {
-      const mainWindow = shelfModalOwner(event.sender) ?? ownerWindowForContents(event.sender);
+      const mainWindow = ownerWindowForContents(event.sender);
       if (!mainWindow || mainWindow.isDestroyed()) return false;
       const result = await dialog.showMessageBox(mainWindow, {
         type: 'question',

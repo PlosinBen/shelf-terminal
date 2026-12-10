@@ -3,17 +3,17 @@ import type { AutopilotSnapshot, DesktopWorkerRequest, TaskControl } from '@shar
 import { contextBridge, ipcRenderer } from 'electron';
 import type { WorktreeStartupOptions, WorktreeCreateProposal } from '@shared/worktree-child-config';
 import { IPC } from '@shared/ipc-channels';
-import { AUTOPILOT_IPC, DELEGATION } from '@shared/agent-delegation';
+import { AUTOPILOT_IPC, DELEGATION, type DelegationPicker } from '@shared/agent-delegation';
 import { LINK_OPEN, type LinkOpenInput } from '@shared/link-open-intent';
 import type { BoardRecord } from '@shared/agent-message-board';
 import type { WorktreePrefsQuery, WorktreePrefsDraft } from '@shared/worktree-agent-prefs';
 import { isOrdinaryReloadDomKey, WEB_ADDRESS_CLASS } from '@shared/reload-shortcut';
-import { OPEN_SHELF_MODAL_SURFACE, SHELF_MODAL_PARAM, type ShellPortalKind, type ShelfModalRequest, type ShelfModalAction, type ShelfModalActionRequest, type ShelfModalActionResult, type FolderSelection } from '@shared/shelf-modal';
+import { OPEN_SHELF_MODAL_SURFACE } from '@shared/shelf-modal';
 
 // Read the current key target before Terminal or Agent handlers can consume it.
 window.addEventListener('keydown', (event) => {
   if (!event.isTrusted || !isOrdinaryReloadDomKey(event, process.platform === 'darwin')) return;
-  if (new URLSearchParams(location.search).has(SHELF_MODAL_PARAM) || document.querySelector(OPEN_SHELF_MODAL_SURFACE)) return;
+  if (document.querySelector(OPEN_SHELF_MODAL_SURFACE)) return;
   if (event.target instanceof HTMLInputElement && event.target.classList.contains(WEB_ADDRESS_CLASS)) return;
   event.preventDefault();
   event.stopPropagation();
@@ -21,32 +21,14 @@ window.addEventListener('keydown', (event) => {
 }, true);
 
 contextBridge.exposeInMainWorld('shelfApi', {
-  shelfModal: {
-    reserveShell: (kind: ShellPortalKind, projectId?: string) => ipcRenderer.invoke(IPC.SHELL_MODAL_RESERVE, kind, projectId),
-    readyShell: (token: string) => ipcRenderer.send(IPC.SHELL_MODAL_READY, token),
-    selectWorker: (index: number | null) => ipcRenderer.send(IPC.SHELF_MODAL_WORKER_SELECTED, index),
-    open: (request: ShelfModalRequest) => ipcRenderer.invoke(IPC.SHELF_MODAL_OPEN, request),
-    content: () => ipcRenderer.invoke(IPC.SHELF_MODAL_CONTENT),
-    ready: () => ipcRenderer.send(IPC.SHELF_MODAL_READY),
-    close: (selection?: FolderSelection) => ipcRenderer.send(IPC.SHELF_MODAL_CLOSE, selection),
-    action: (action: ShelfModalAction) => ipcRenderer.invoke(IPC.SHELF_MODAL_ACTION, action),
-    settleAction: (id: number, result: ShelfModalActionResult) => ipcRenderer.send(IPC.SHELF_MODAL_ACTION_RESULT, id, result),
-    onAction: (callback: (action: ShelfModalActionRequest) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, action: ShelfModalActionRequest) => callback(action);
-      ipcRenderer.on(IPC.SHELF_MODAL_ACTION, listener);
-      return () => ipcRenderer.removeListener(IPC.SHELF_MODAL_ACTION, listener);
+  workerAuthorization: {
+    subscribe: (callback: (request: DelegationPicker | null) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, request: DelegationPicker | null) => callback(request);
+      ipcRenderer.on(IPC.WORKER_AUTHORIZATION_REQUEST, listener);
+      ipcRenderer.send(IPC.WORKER_AUTHORIZATION_SUBSCRIBE);
+      return () => ipcRenderer.removeListener(IPC.WORKER_AUTHORIZATION_REQUEST, listener);
     },
-    local: (open: boolean) => ipcRenderer.send(IPC.SHELF_MODAL_LOCAL, open),
-    onScrim: (callback: (open: boolean) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, open: boolean) => callback(open);
-      ipcRenderer.on(IPC.SHELF_MODAL_SCRIM, listener);
-      return () => ipcRenderer.removeListener(IPC.SHELF_MODAL_SCRIM, listener);
-    },
-    onFolderSelected: (callback: (selection: FolderSelection) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, selection: FolderSelection) => callback(selection);
-      ipcRenderer.on(IPC.SHELF_MODAL_FOLDER_SELECTED, listener);
-      return () => ipcRenderer.removeListener(IPC.SHELF_MODAL_FOLDER_SELECTED, listener);
-    },
+    choose: (requestId: string, index: number | null) => ipcRenderer.send(IPC.WORKER_AUTHORIZATION_RESULT, requestId, index),
   },
   projectWindow: {
     stageChat: (id: string, draft: import('@shared/project-windows').ProjectWindowChatStage) =>
@@ -168,10 +150,6 @@ contextBridge.exposeInMainWorld('shelfApi', {
     validateDirs: () => ipcRenderer.invoke(IPC.PROJECT_VALIDATE_DIRS),
   },
   dialog: {
-    confirmStopDelegation: (worker: string): Promise<boolean> =>
-      ipcRenderer.invoke(IPC.DIALOG_STOP_DELEGATION, worker),
-    resolveStopDelegation: (confirmed: boolean) =>
-      ipcRenderer.send(IPC.DIALOG_STOP_DELEGATION_RESULT, confirmed),
     warn: (title: string, message: string) =>
       ipcRenderer.invoke(IPC.DIALOG_WARN, { title, message }),
     confirm: (title: string, message: string, confirmLabel?: string): Promise<boolean> =>

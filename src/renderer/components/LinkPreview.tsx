@@ -2,7 +2,6 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import type { LinkPreviewResult } from '@shared/link-open-intent';
 import { CopyIcon } from './CopyIcon';
 import { ShelfModalSurface } from './ShelfModalSurface';
-import { projectWindowId } from '../project-window-role';
 
 function suppressPointerReturnOutline(anchor: HTMLAnchorElement) {
   const listeners = new AbortController();
@@ -19,11 +18,10 @@ function suppressPointerReturnOutline(anchor: HTMLAnchorElement) {
   window.addEventListener('pointerdown', clear, options);
 }
 
-export function LinkPreview({ result, close, openDocument, ready, pointerOrigin }: {
+export function LinkPreview({ result, close, openDocument, pointerOrigin }: {
   result: LinkPreviewResult;
   close: () => void;
   openDocument?: () => Promise<void>;
-  ready?: () => void;
   pointerOrigin?: HTMLAnchorElement;
 }) {
   const selected = useRef<HTMLSpanElement>(null);
@@ -82,7 +80,7 @@ export function LinkPreview({ result, close, openDocument, ready, pointerOrigin 
     <CopyIcon />
   </button>;
 
-  return <ShelfModalSurface label="Link preview" initialFocus=".link-preview-actions .conn-btn-cancel" dismiss={close} ready={ready} localProject={!!projectWindowId}>
+  return <ShelfModalSurface label="Link preview" initialFocus=".link-preview-actions .conn-btn-cancel" dismiss={close}>
   <div className="settings-overlay link-preview-overlay">
     <div className="project-edit-panel link-preview-panel">
       <h2 className="settings-header link-preview-title" aria-label={titleIsOriginal ? title : undefined}>

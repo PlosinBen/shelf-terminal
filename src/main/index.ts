@@ -18,7 +18,6 @@ import { initAgentManager, disposeAllAgents } from './agent';
 import { getMainWindow, setMainWindow, setSettings } from './app-state';
 import { setProjectsRepository } from './projects/repository-provider';
 import { registerAllIpcHandlers } from './ipc';
-import { isShelfModalBlocking, openReservedShellWindow, registerShelfModals } from './shelf-modal';
 import { hardenWebSession, installWebviewHardening } from './web-session-harden';
 import { registerLocalDocumentScheme } from './local-document-web';
 import { shouldRecreateWindowOnActivate } from './window-lifecycle';
@@ -27,6 +26,7 @@ import { disposeProcessMemory, initProcessMemory } from './process-memory-manage
 import { requestExternalUrlIntent } from './external-url-intent';
 import { createExternalWindowOpenHandler, handleExternalWillNavigate } from './external-navigation';
 import { formatTabLogId } from '@shared/tab-id';
+import { registerWorkerAuthorization } from './worker-authorization';
 import { IPC } from '@shared/ipc-channels';
 import { APP_EXIT_DECISION } from '@shared/app-exit';
 import { createAppExitBridge, createAppExitController } from './app-exit';
@@ -61,7 +61,6 @@ function bindProjectWebContents(contents: WebContents) {
   const isMac = process.platform === 'darwin';
   contents.on('did-attach-webview', (_event, guest) => {
     guest.on('before-input-event', (event, input) => {
-      if (isShelfModalBlocking(guest)) return;
       if (input.type === 'keyDown' && isOrdinaryReloadKey(input, isMac)) {
         event.preventDefault();
         if (!input.isAutoRepeat && !exitController.preparing()) guest.reload();
@@ -83,7 +82,6 @@ function bindProjectWebContents(contents: WebContents) {
   contents.setWindowOpenHandler(createExternalWindowOpenHandler(navigation));
   contents.on('will-navigate', (event, url) => handleExternalWillNavigate(event, url, contents.getURL(), navigation));
   contents.on('before-input-event', (event, input) => {
-    if (isShelfModalBlocking(contents)) return;
     if (isDevToolsKeyEvent(input)) {
       event.preventDefault();
       contents.toggleDevTools();
@@ -113,10 +111,9 @@ function createWindow() {
     },
   });
   setMainWindow(win);
-  bindProjectWindowReactivation(win, () => isShelfModalBlocking(win.webContents));
+  bindProjectWindowReactivation(win);
   win.webContents.on('did-attach-webview', (_event, guest) => {
     guest.on('before-input-event', (event, input) => {
-      if (isShelfModalBlocking(guest)) return;
       if (input.type === 'keyDown' && isOrdinaryReloadKey(input, isMac)) {
         event.preventDefault();
         if (!input.isAutoRepeat && !exitController.preparing()) guest.reload();
@@ -156,7 +153,7 @@ function createWindow() {
   };
 
   const openExternal = createExternalWindowOpenHandler(externalNavigation);
-  win.webContents.setWindowOpenHandler(details => openReservedShellWindow(win.webContents, details) ?? openExternal(details));
+  win.webContents.setWindowOpenHandler(openExternal);
 
   // Defense-in-depth: if anything tries to navigate the renderer frame away
   // from Shelf (markdown link missing target=_blank, stray window.location,
@@ -197,7 +194,6 @@ function createWindow() {
   // Ordinary reload reaches the host DOM so the address input can claim it.
   // The application menu deliberately has no reload accelerator.
   win.webContents.on('before-input-event', (event, input) => {
-    if (isShelfModalBlocking(win.webContents)) return;
     // Keep the DevTools escape hatch in main in case the renderer is broken.
     if (isDevToolsKeyEvent(input)) {
       event.preventDefault();
@@ -226,7 +222,7 @@ function createWindow() {
 }
 
 registerAllIpcHandlers();
-const presentWorkerAuthorization = registerShelfModals(shelfPreload, rendererUrl, () => exitController.preparing() || exitController.committed());
+const presentWorkerAuthorization = registerWorkerAuthorization(() => exitController.preparing() || exitController.committed());
 ipcMain.on(IPC.WINDOW_CONFIRM_RELOAD, event => {
   if (projectRuntimeSender(event)) confirmProjectShellReload(event.sender);
 });

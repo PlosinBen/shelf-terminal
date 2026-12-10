@@ -118,7 +118,7 @@ test.describe('browser_open', () => {
     await openAgentTab(page);
     await stubLocalFonts(shell);
     await shell.getByRole('button', { name: 'Settings', exact: true }).click();
-    const settings = await shelfModalPanel(shell, 'settings', '.settings-panel');
+    const settings = await shelfModalPanel(shell, '.settings-panel');
     await settings.getByLabel('Max Tabs', { exact: true }).fill('2');
     await settings.getByRole('button', { name: 'Save', exact: true }).click();
     await modalDismissed(settings);

@@ -1,3 +1,4 @@
+import { WorkerAuthorizationPrompt } from './components/WorkerAuthorizationPrompt';
 import { PROJECT_WINDOW_COMMAND, type ProjectWindowWebTab } from '@shared/project-windows';
 import { reportWorktreeError } from './worktree-agent-input';
 import { projectWindowId } from './project-window-role';
@@ -8,7 +9,8 @@ import { setAutopilotSnapshot, setAutopilotError } from './delegationStore';
 import { orphanCleanupScope, orphanProjects, projectRemovalTargets } from '@shared/projects';
 import { isWorktreeUnavailable, WorktreeScanOutcome } from '@shared/worktree';
 import { clearValidatedWorktreeDirectories, setWorktreeScan, getProjectSliceSnapshot, setEditingProjectById } from './store';
-import { confirmProjectRemoval } from './components/RemoveConfirmDialog';
+import { projectRemovalConfirmation } from '@shared/project-removal-confirmation';
+import { confirmProjectRemoval, RemoveProjectDialog } from './components/RemoveConfirmDialog';
 import { debugLog } from './debugLog';
 import { createPrefRecovery } from './agent-model-recovery';
 import { PROJECT_EDIT_FIELD, PROJECT_MUTATION } from '@shared/project-mutations';
@@ -40,8 +42,7 @@ import { BackupView } from './components/BackupView';
 import { QuickNoteOverlay } from './components/QuickNoteOverlay';
 import { useKeybindings } from './hooks/useKeybindings';
 import { moveMenuFocus } from './utils/renderer-overlay';
-import { acceptFolderSelection, openShelfModal, presentShelfModal } from './shelf-modal';
-import { SHELF_MODAL, type ShelfLinkPreview } from '@shared/shelf-modal';
+import { OPEN_SHELF_MODAL_SURFACE, type RemoveProjectConfirmation, type ShelfLinkPreview } from '@shared/shelf-modal';
 import { useStore, setUpdateStatus, addTab, addTerminalTabForSource, getTabOpenBlockReason, setActiveTab, removeTab, setSplitTab, clearUnread, setInvalidProjects, setConnectionHealth, setActiveProjectById, getActiveProjectId, getProjectById, getProjectViews, getProjectIndexById, reconcileProjects, listStableProjectViews, showProjectNotice, validateAgentProviderForOpen, projectDisplayLabel, enqueueExternalUrlIntent, removeExternalUrlIntent, beginExternalUrlIntentResolution, setExternalUrlIntentError } from './store';
 import { isAgentConnectionDead } from './store';
 import type { ConnectionHealth } from '@shared/types';
@@ -280,25 +281,7 @@ function ProjectActivityPublisher({ tabs }: { tabs: ReadonlyProjectRuntime['tabs
 }
 
 export function App() {
-  const [modalScrim, setModalScrim] = useState(false);
-  useEffect(() => projectWindowId ? undefined : window.shelfApi.shelfModal.onScrim(setModalScrim), []);
-  useEffect(() => projectWindowId ? undefined : window.shelfApi.shelfModal.onFolderSelected(acceptFolderSelection), []);
-  useEffect(() => {
-    const api = window.shelfApi.shelfModal;
-    return api.onAction(action => {
-      if (action.kind === SHELF_MODAL.editProject) {
-        emitUpdateProject(action.projectId, { kind: PROJECT_MUTATION.EDIT, edits: action.edits },
-          result => api.settleAction(action.id, result));
-      } else if (action.kind === SHELF_MODAL.removeProject) {
-        void projectCoordinator.refresh().then(() => confirmProjectRemoval(action.confirmation, action.cleanWorktree)).then(() => {
-          api.settleAction(action.id, { ok: true });
-        }, error => api.settleAction(action.id, { ok: false, error: error instanceof Error ? error.message : String(error) }));
-      } else {
-        void openPreviewDocument(action.input).then(() => api.settleAction(action.id, { ok: true }),
-          error => api.settleAction(action.id, { ok: false, error: error instanceof Error ? error.message : String(error) }));
-      }
-    });
-  }, []);
+  const [removal, setRemoval] = useState<RemoveProjectConfirmation | null>(null);
   useEffect(() => {
     const id = projectWindowId;
     if (!id) return;
@@ -387,8 +370,9 @@ export function App() {
   }, [projects, pendingConnectId]);
 
   useEffect(() => {
-    const showPreview = (preview: ShelfLinkPreview, pointerOrigin?: HTMLAnchorElement) =>
-      presentShelfModal({ kind: SHELF_MODAL.linkPreview, preview }, () => setLinkPreview({ ...preview, pointerOrigin }));
+    const showPreview = (preview: ShelfLinkPreview, pointerOrigin?: HTMLAnchorElement) => {
+      if (!document.querySelector(OPEN_SHELF_MODAL_SURFACE)) setLinkPreview({ ...preview, pointerOrigin });
+    };
     const handleLinkClick = (event: MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0) return;
       const target = event.target;
@@ -757,7 +741,9 @@ export function App() {
       await withChildren(0);
     });
     const offConfirmRemove = on(Events.CONFIRM_REMOVE_PROJECT, (projectId: string) => {
-      void presentShelfModal({ kind: SHELF_MODAL.removeProject, projectId }, () => {});
+      if (!document.querySelector(OPEN_SHELF_MODAL_SURFACE)) {
+        setRemoval(projectRemovalConfirmation(getProjectViews(), projectId) ?? null);
+      }
     });
     const offRemoveProject = on(Events.REMOVE_PROJECT, removeProject);
 
@@ -875,7 +861,7 @@ export function App() {
         return;
       }
       setActiveProjectById(projectId);
-      emit(Events.CREATE_WORKTREE, projectId, { branch, notePaths, agent, sourceAgentSessionId }, true);
+      emit(Events.CREATE_WORKTREE, projectId, { branch, notePaths, agent, sourceAgentSessionId });
     });
 
     const offProposeWorktreeFinish = window.shelfApi.worktree.onProposeFinish(({ projectId }) => {
@@ -885,7 +871,7 @@ export function App() {
         return;
       }
       setActiveProjectById(projectId);
-      emit(Events.WORKTREE_CLOSE, projectId, 'finish', true);
+      emit(Events.WORKTREE_CLOSE, projectId, 'finish');
     });
 
     const recoverPref = createPrefRecovery({
@@ -1260,7 +1246,7 @@ export function App() {
           <div className={activeProject?.splitTabId ? 'split-view' : 'terminal-fill'}>
             {projectsLoaded && projects.length === 0 && (
               <div className="empty-project-action">
-                <button className="conn-btn primary-action" onClick={() => void openShelfModal(SHELF_MODAL.newProject)}>
+                <button className="conn-btn primary-action" onClick={() => emit(Events.OPEN_FOLDER_PICKER)}>
                   Open a project folder
                 </button>
               </div>
@@ -1332,14 +1318,18 @@ export function App() {
       </div>
       {!projectWindowId && <BottomBar />}
       <FolderPicker />
-      {modalScrim && <div className="shelf-modal-scrim" aria-hidden="true" />}
+      {removal && <RemoveProjectDialog confirmation={removal} dismiss={() => setRemoval(null)}
+        confirm={async cleanWorktree => {
+          await projectCoordinator.refresh();
+          await confirmProjectRemoval(removal, cleanWorktree);
+        }} />}
       <SettingsPanel />
       <ProjectEditPanel />
       <CommandPicker />
       <QuickNoteOverlay />
       <WorktreeDialog />
       <WorktreeCloseGate />
-      {!projectWindowId && <GlobalRequestPrompts />}
+      {!projectWindowId && <><GlobalRequestPrompts /><WorkerAuthorizationPrompt /></>}
       {linkPreview && <LinkPreview
         result={linkPreview.result}
         pointerOrigin={linkPreview.pointerOrigin}

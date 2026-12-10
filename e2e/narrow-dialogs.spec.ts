@@ -37,7 +37,7 @@ for (const requestedWidth of [1000, 600, 400, 320]) {
     await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width);
 
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    const settings = await shelfModalPanel(page, 'settings', '.settings-panel');
+    const settings = await shelfModalPanel(page, '.settings-panel');
     const settingsBody = settings.locator('.settings-body');
     await expect(settings.locator('#settings-theme')).toBeVisible();
     await expectNoHorizontalOverflow(settingsBody, settings, 'General settings');
@@ -86,7 +86,7 @@ for (const requestedWidth of [1000, 600, 400, 320]) {
 
     await project.click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
-    const editor = await shelfModalPanel(page, 'editProject', '.project-edit-panel');
+    const editor = await shelfModalPanel(page, '.project-edit-panel');
     const editorBody = editor.locator('.project-edit-body');
     await expectNoHorizontalOverflow(editorBody, editor, 'Project Edit');
     const save = editor.getByRole('button', { name: 'Save', exact: true });

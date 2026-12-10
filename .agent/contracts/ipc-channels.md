@@ -124,26 +124,14 @@ Surfaced through `shelfApi.connector` (`uploadFile` / `clearUploads` / `getUploa
 | `warn(title, message)` | invoke `dialog:warn` |
 | `confirm(title, message, confirmLabel?)` | invoke `dialog:confirm` → `boolean` |
 
-## Shelf modal (`shelfApi.shelfModal`)
-
-See [root styles and native modal ownership](ui-styles.md#shelf-自繪-modal-入口). The message types live in `src/shared/shelf-modal.ts`.
+## Worker authorization (`shelfApi.workerAuthorization`)
 
 | Method | Shape |
 |--------|-------|
-| `open(request)` | Invoke `shelf-modal:open` with a `ShelfModalRequest` from Shell or a Project main frame. Remove Project is Shell-only. Returns `false` for same-document presentation. Otherwise main owns the request and resolves `true` after dismissal or when the owner already has a modal. |
-| `content()` | Invoke `shelf-modal:content` from the new modal main frame to obtain its kind and initial project information. |
-| `ready()` | Send `shelf-modal:ready` from the owning modal after mounting and initial focus. |
-| `close(selection?)` | Send `shelf-modal:close` from the owning modal. New Project may include a `FolderSelection`. |
-| `onFolderSelected(cb(selection))` | Receive `shelf-modal:folder-selected` in Shell to run the existing project add or open flow. |
-| `selectWorker(index)` | Send `shelf-modal:worker-selected` from the worker authorization modal. Main maps the index to an enabled candidate in that pending request. Null cancels it. |
-| `action(action)` | Invoke `shelf-modal:action` for an edit mutation, the Link Preview document action or a Remove Project confirmation. Main binds the operation to the modal request and forwards it to the opening renderer. Remove Project rechecks the displayed targets before forwarding. |
-| `onAction(cb(request))` / `settleAction(id, result)` | The opening renderer receives the action and sends its result through `shelf-modal:action-result`. Only this renderer's main frame can complete the matching action. |
-| `local(open)` / `onScrim(cb(open))` | A Project main frame reports its same-document modal state. Main blocks sibling input and tells Shell to paint a scrim for the embedded Project. |
-| `reserveShell(kind, projectId?)` / `readyShell(token)` | The Shell main frame reserves a one-use native layer for a Worktree form or global request. A Project ID identifies the originating Project window. Without a Project ID, Shell owns the dialog and may present it in its own document. Main accepts only the reserved empty child window. Shell signals readiness after mounting the dialog. Global requests can retry presentation while an owner is busy. |
+| `subscribe(callback)` | Listen for `worker-authorization:request` and send `worker-authorization:subscribe` from the Shell main frame. Main publishes the FIFO head as a `DelegationPicker` or `null`. Returns the listener cleanup. |
+| `choose(requestId, index)` | Send `worker-authorization:result` from the subscribed Shell main frame. Main requires the current request ID and maps a safe integer index to an enabled candidate. Null cancels the current request. |
 
-Native modal views start hidden with Chromium background throttling disabled so the renderer can reach its readiness IPC. Main restores throttling and removes startup listeners on readiness or teardown. Readiness has a 30-second deadline. In `NODE_ENV=test`, `SHELF_E2E_MODAL_STARTUP_TIMEOUT_MS` can shorten it to a positive whole number of milliseconds.
-
-The `shelf-modal` log records one error on startup failure or one warning when readiness takes at least five seconds. Both include the modal kind, WebContents ID, elapsed time, observed loading milestones, one-minute load average, and up to five startup console warnings or errors. Main redacts console lines that could contain a URL or path and limits each message to 160 characters. Failure diagnostics also capture the main-frame load error code, allowlisted preload error name, and renderer exit reason and code when observed. The first authorized `content()` call supplies `contentLoadedMs` for renderer-backed modals. Shell portals signal readiness through `readyShell(token)` and have no content-load milestone.
+The worker authorization runtime revalidates the selected candidate and releases expired or withdrawn requests. Main cancels outstanding authorizations when the subscribed renderer reloads, exits, or is destroyed. Stop delegation confirmation is local to React. Approval calls the existing Autopilot release IPC with the captured worker identity.
 
 ## settings (`shelfApi.settings`)
 

@@ -154,7 +154,7 @@ test('saved tab limits apply immediately to local document previews and the tab 
   const add = page.getByRole('button', { name: 'New tab' });
   const saveLimit = async (value: string) => {
     await shell.getByRole('button', { name: 'Settings', exact: true }).click();
-    const panel = await shelfModalPanel(shell, 'settings', '.settings-panel');
+    const panel = await shelfModalPanel(shell, '.settings-panel');
     await panel.getByLabel('Max Tabs', { exact: true }).fill(value);
     await panel.getByRole('button', { name: 'Save', exact: true }).click();
     await modalDismissed(panel);
@@ -185,7 +185,7 @@ test('saved tab limits apply immediately to local document previews and the tab 
   await shell.locator('.notes-mode-btn', { hasText: 'Preview' }).click();
   const demo = shell.locator('.notes-preview').getByRole('link', { name: 'Demo' });
   await demo.click();
-  const preview = await shelfModalPanel(shell, 'linkPreview', '.link-preview-panel');
+  const preview = await shelfModalPanel(shell, '.link-preview-panel');
   await preview.getByRole('button', { name: 'Open in Web tab' }).press('Enter');
   await expect(preview.getByRole('alert')).toHaveText(full);
   await expect(tabs).toHaveCount(1);
@@ -195,7 +195,7 @@ test('saved tab limits apply immediately to local document previews and the tab 
   await saveLimit('2');
   await expect(add).toBeEnabled();
   await demo.click();
-  const reopened = await shelfModalPanel(shell, 'linkPreview', '.link-preview-panel');
+  const reopened = await shelfModalPanel(shell, '.link-preview-panel');
   await reopened.getByRole('button', { name: 'Open in Web tab' }).click();
   await modalDismissed(reopened);
   await expect(page.locator('.web-tab:visible .web-tab-address')).toHaveValue(/\/limit\.html$/);
@@ -321,7 +321,7 @@ test('local document tabs from Notes render interactive HTML and Markdown in the
   await page.getByRole('button', { name: /\(untitled\)/ }).click();
   await page.locator('.notes-mode-btn', { hasText: 'Preview' }).click();
   await notes.getByRole('link', { name: 'Markdown' }).click();
-  const markdownPreview = await shelfModalPanel(page, 'linkPreview', '.link-preview-panel');
+  const markdownPreview = await shelfModalPanel(page, '.link-preview-panel');
   const openMarkdown = markdownPreview.getByRole('button', { name: 'Open in Web tab' });
   fs.unlinkSync(path.join(cwd, 'intro.md'));
   await openMarkdown.click();
@@ -349,7 +349,7 @@ for (const [theme, extension] of [['catppuccin-mocha', 'md'], ['catppuccin-latte
     await shell.locator('.notes-textarea').fill(`[Markdown](./${filename})`);
     await shell.locator('.notes-mode-btn', { hasText: 'Preview' }).click();
     await shell.locator('.notes-preview').getByRole('link', { name: 'Markdown' }).click();
-    const preview = await shelfModalPanel(shell, 'linkPreview', '.link-preview-panel');
+    const preview = await shelfModalPanel(shell, '.link-preview-panel');
     await preview.getByRole('button', { name: 'Open in Web tab' }).click();
     await modalDismissed(preview);
     await expect(page.locator('.web-tab:visible .web-tab-address')).toHaveValue(new RegExp(`/${filename}$`));
@@ -415,7 +415,7 @@ test('local Markdown width follows both handles and belongs to the current docum
   await shell.locator('.notes-mode-btn', { hasText: 'Preview' }).click();
   const open = async () => {
     await shell.locator('.notes-preview').getByRole('link', { name: 'Reading' }).click();
-    const preview = await shelfModalPanel(shell, 'linkPreview', '.link-preview-panel');
+    const preview = await shelfModalPanel(shell, '.link-preview-panel');
     await preview.getByRole('button', { name: 'Open in Web tab' }).click();
     await modalDismissed(preview);
     await expect(page.locator('.web-tab:visible .web-tab-address')).toHaveValue(/\/reading\.md$/);
@@ -825,7 +825,7 @@ test('project links preview inert text and open web tabs without external fallba
   await expect.poll(async () => !!await findGlobalRequestPanel(page, '.external-url-intent-overlay')).toBe(false);
   for (const id of ['bad', 'missing']) {
     await page.locator(`#project-${id}`).click();
-    const errorPreview = await shelfModalPanel(page, 'linkPreview', '.link-preview-panel');
+    const errorPreview = await shelfModalPanel(page, '.link-preview-panel');
     await expect(errorPreview).toBeVisible();
     await expect(errorPreview.locator('.link-preview-content')).toHaveCount(0);
     await expect.poll(async () => !!await findGlobalRequestPanel(page, '.external-url-intent-overlay')).toBe(false);
@@ -849,7 +849,7 @@ test('project links preview inert text and open web tabs without external fallba
   await page.locator('.notes-textarea').fill('[Note source](./source.html#L2)');
   await page.locator('.notes-mode-btn', { hasText: 'Preview' }).click();
   await page.locator('.notes-preview a', { hasText: 'Note source' }).click();
-  const notePreview = await shelfModalPanel(page, 'linkPreview', '.link-preview-panel');
+  const notePreview = await shelfModalPanel(page, '.link-preview-panel');
   await expect(notePreview.locator('.link-preview-selected')).toContainText('second line');
   await notePreview.getByRole('button', { name: 'Close' }).click();
   await modalDismissed(notePreview);

@@ -146,7 +146,7 @@ test('removing a Default collects a closed View but preserves a live View until 
   const removeDefault = async () => {
     await shell.locator('.sidebar-item').first().click({ button: 'right' });
     await shell.locator('.context-menu-item', { hasText: 'Edit', exact: true }).click();
-    const panel = await shelfModalPanel(shell, 'editProject', '.project-edit-panel');
+    const panel = await shelfModalPanel(shell, '.project-edit-panel');
     await panel.locator('.default-tab-row').nth(1).locator('.default-tab-remove').click();
     await panel.getByRole('button', { name: 'Save', exact: true }).click();
     await modalDismissed(panel);
@@ -306,7 +306,7 @@ test('Project editor preserves View bindings and background preferences', async 
   expect(tabId).toBeTruthy();
   await shell.locator('.sidebar-item').first().click({ button: 'right' });
   await shell.locator('.context-menu-item', { hasText: 'Edit', exact: true }).click();
-  const panel = await shelfModalPanel(shell, 'editProject', '.project-edit-panel');
+  const panel = await shelfModalPanel(shell, '.project-edit-panel');
   await panel.locator('.settings-input').first().fill('edited multi');
   // The modal intentionally blocks picker interaction. Drive a real backend
   // config edit on A while the editor stays open, allowing its normal report
@@ -370,7 +370,7 @@ test('Project editor creates separate same-provider defaults and cancel allocate
   const openEditor = async () => {
     await shell.locator('.sidebar-item').first().click({ button: 'right' });
     await shell.locator('.context-menu-item', { hasText: 'Edit', exact: true }).click();
-    return await shelfModalPanel(shell, 'editProject', '.project-edit-panel');
+    return await shelfModalPanel(shell, '.project-edit-panel');
   };
   let panel = await openEditor();
   await panel.getByRole('button', { name: '+ Add Agent', exact: true }).click();

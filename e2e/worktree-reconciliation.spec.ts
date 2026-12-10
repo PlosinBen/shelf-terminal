@@ -1,4 +1,4 @@
-import { connectToProject, openAgentTab, selectTheme, sendAgentPrompt, shelfModalPage } from './helpers';
+import { connectToProject, openAgentTab, selectTheme, sendAgentPrompt } from './helpers';
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { launchElectron } from './launch-electron';
 import { execFileSync } from 'node:child_process';
@@ -6,7 +6,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PROJECT_MUTATION } from '../src/shared/project-mutations';
-import { SHELF_MODAL } from '../src/shared/shelf-modal';
 import { IPC } from '../src/shared/ipc-channels';
 const env = { ...process.env, GIT_AUTHOR_NAME: 'test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_COMMITTER_NAME: 'test', GIT_COMMITTER_EMAIL: 'test@example.com' };
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, env }).toString();
@@ -242,8 +241,8 @@ test.describe('worktree reconciliation', () => {
     const remove = async () => {
       await page.locator('.sidebar-item').filter({ hasText: 'Scan Base' }).first().click({ button: 'right' });
       await page.locator('.context-menu-item', { hasText: /^Remove$/ }).click();
-      const popup = await shelfModalPage(page, SHELF_MODAL.removeProject);
-      return popup.getByRole('dialog', { name: 'Remove Project' });
+      const popup = page.getByRole('dialog', { name: 'Remove Project' });
+      return popup;
     };
     const dialog = await remove();
     await expect(dialog).toContainText('external');
@@ -251,7 +250,7 @@ test.describe('worktree reconciliation', () => {
     await expect(dialog).toContainText('conversation history');
     await expect(dialog).toContainText('Git worktree files and branches will be kept');
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await expect.poll(() => dialog.page().isClosed()).toBe(true);
+    await expect(dialog).toBeHidden();
     expect(await page.evaluate(() => window.shelfApi.project.getAll())).toHaveLength(2);
     expect(fs.existsSync(childStorage)).toBe(true);
     expect(await historyCount()).toBeGreaterThan(0);
@@ -525,8 +524,8 @@ test.describe('worktree reconciliation', () => {
       return project ? project.longTermWorktree === true : null;
     }, childProject!.id)).toBe(false);
     await remove.press('Enter');
-    const popup = await shelfModalPage(page, SHELF_MODAL.removeProject);
-    await expect(popup.getByRole('dialog', { name: 'Remove Project' })).toBeVisible();
+    const popup = page.getByRole('dialog', { name: 'Remove Project' });
+    await expect(popup).toBeVisible();
     await expect(popup.getByText('Also delete worktree files')).toHaveCount(0);
     await popup.getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(rows()).toHaveCount(0);

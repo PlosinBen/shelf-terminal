@@ -1,9 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import type { ElectronApplication, Page } from '@playwright/test';
-import { connectToProject, expect, modalDismissed, openAgentTab, readActiveTerminalText, sendAgentPrompt, shelfModalPage, worktreePanel, globalRequestPanel, stubLocalFonts, test } from './helpers';
-import { SHELF_MODAL, SHELF_MODAL_PARAM } from '../src/shared/shelf-modal';
+import type { Locator, Page } from '@playwright/test';
+import { connectToProject, expect, modalDismissed, openAgentTab, readActiveTerminalText, selectTheme, sendAgentPrompt, worktreePanel, globalRequestPanel, stubLocalFonts, test } from './helpers';
 import { IPC } from '../src/shared/ipc-channels';
 import type { ExternalUrlIntentInput } from '../src/shared/external-url-intent';
 import { LINK_OPEN } from '../src/shared/link-open-intent';
@@ -20,53 +19,9 @@ async function openProject(shell: Page, cwd: string) {
   return { row, project: await connectToProject(shell) };
 }
 
-async function assertNativeRemoveLayer(app: ElectronApplication, shell: Page, popup: Page) {
-  await expect.poll(() => app.evaluate(({ BrowserWindow, WebContentsView }, { url, modalParam, kind }) => {
-    const owner = BrowserWindow.getAllWindows().find(win => win.webContents.getURL() === url);
-    const modal = owner?.contentView.children.find(view => view instanceof WebContentsView
-      && new URL(view.webContents.getURL() || 'about:blank').searchParams.get(modalParam) === kind);
-    if (!(modal instanceof WebContentsView) || !owner) return null;
-    const [width, height] = owner.getContentSize();
-    const bounds = modal.getBounds();
-    return {
-      visible: modal.getVisible(),
-      fillsOwner: bounds.x === 0 && bounds.y === 0 && bounds.width === width && bounds.height === height,
-      backgroundThrottling: modal.webContents.getBackgroundThrottling(),
-    };
-  }, { url: shell.url(), modalParam: SHELF_MODAL_PARAM, kind: SHELF_MODAL.removeProject })).toEqual({
-    visible: true, fillsOwner: true, backgroundThrottling: true,
-  });
-  await expect(shell.locator('.terminal-container:visible')).toBeVisible();
-  const shade = popup.locator('.settings-overlay');
-  const alpha = await shade.evaluate(element => {
-    const pixel = document.createElement('canvas').getContext('2d')!;
-    pixel.fillStyle = getComputedStyle(element).backgroundColor;
-    pixel.fillRect(0, 0, 1, 1);
-    return pixel.getImageData(0, 0, 1, 1).data[3];
-  });
-  expect(alpha).toBeGreaterThan(0);
-  expect(alpha).toBeLessThan(255);
-}
-
-async function escapePopup(popup: Page) {
-  await popup.keyboard.down('Escape').catch(error => { if (!popup.isClosed()) throw error; });
-  await expect.poll(() => popup.isClosed()).toBe(true);
-}
-
-function backgroundBlocks(app: ElectronApplication, target: number | string) {
-  return app.evaluate(({ webContents }, target) => {
-    const contents = typeof target === 'number' ? webContents.fromId(target)
-      : webContents.getAllWebContents().find(contents => contents.getURL() === target);
-    if (!contents) throw new Error('Missing background WebContents');
-    return [
-      ['before-input-event', { type: 'keyDown', key: 'x' }],
-      ['before-mouse-event', { type: 'mouseDown', x: 5, y: 5, button: 'left' }],
-    ].map(([type, input]) => {
-      let prevented = false;
-      contents.emit(type as string, { preventDefault: () => { prevented = true; } }, input);
-      return prevented;
-    });
-  }, target);
+async function escapeDialog(dialog: Locator) {
+  await dialog.page().keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
 }
 
 test('Shell dialogs preserve the Terminal pane and draft input', async ({ shelfApp: { page, userDataDir } }) => {
@@ -170,23 +125,25 @@ test('Shell preview opens the source document and project dialogs preserve the p
 
 test('Remove Project keeps the Shell Terminal visible and rejects a changed removal group', async ({ shelfApp: { app, page: shell, userDataDir } }) => {
   const { row, project } = await openProject(shell, userDataDir);
+  const window = await app.browserWindow(shell);
+  const layerCount = await window.evaluate(win => win.contentView.children.length);
   const rootId = await shell.evaluate(async () => (await window.shelfApi.project.getAll()).find(project => project.name === 'Modal Project')!.id);
   const openRemove = async () => {
     await row.click({ button: 'right' });
     await shell.getByRole('button', { name: 'Remove', exact: true }).click();
-    return shelfModalPage(shell, SHELF_MODAL.removeProject);
+    return shell.getByRole('dialog', { name: 'Remove Project' });
   };
   await project.keyboard.press('ControlOrMeta+w');
-  const cancelled = await shelfModalPage(shell, SHELF_MODAL.removeProject);
+  const cancelled = shell.getByRole('dialog', { name: 'Remove Project' });
   await expect(cancelled.getByRole('button', { name: 'Cancel' })).toBeFocused();
-  await assertNativeRemoveLayer(app, shell, cancelled);
-  expect(await backgroundBlocks(app, project.url())).toEqual([true, true]);
-  await escapePopup(cancelled);
+  await expect(cancelled).toHaveJSProperty('open', true);
+  await expect(shell.locator('.terminal-container:visible')).toBeVisible();
+  expect(await window.evaluate(win => win.contentView.children.length)).toBe(layerCount);
+  await escapeDialog(cancelled);
   await expect(row).toBeVisible();
-  expect(await backgroundBlocks(app, project.url())).toEqual([false, false]);
 
   const stale = await openRemove();
-  await expect(stale.getByRole('dialog', { name: 'Remove Project' })).toBeVisible();
+  await expect(stale).toBeVisible();
   const childCwd = path.join(userDataDir, 'late-child');
   mkdirSync(childCwd);
   await shell.evaluate(({ parentProjectId, cwd }) => window.shelfApi.project.add({
@@ -195,7 +152,7 @@ test('Remove Project keeps the Shell Terminal visible and rejects a changed remo
   await stale.getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(stale.getByRole('alert')).toContainText('Project changed');
   expect(await shell.evaluate(async id => (await window.shelfApi.project.getAll()).some(project => project.id === id), rootId)).toBe(true);
-  await escapePopup(stale);
+  await escapeDialog(stale);
 
   const current = await openRemove();
   await expect(current.getByText('Late Child', { exact: false })).toBeVisible();
@@ -266,6 +223,7 @@ test('Finish and Abandon preserve the live Worktree in the Shell', async ({ shel
 });
 
 test('global requests preserve the Shell composer and restore input', async ({ shelfApp: { app, page: shell, userDataDir } }) => {
+  await stubLocalFonts(shell);
   const { project } = await openProject(shell, userDataDir);
   await openAgentTab(project);
   const composer = project.locator('.agent-textarea:visible');
@@ -283,6 +241,11 @@ test('global requests preserve the Shell composer and restore input', async ({ s
   for (const channel of [IPC.WEB_PERMISSION_REQUEST, IPC.WEB_BROWSER_OPEN_REQUEST, IPC.EXTERNAL_URL_INTENT_REQUEST]) {
     await composer.focus();
     await composer.evaluate((input: HTMLTextAreaElement) => input.setSelectionRange(5, 5));
+    const settings = shell.getByRole('dialog', { name: 'Settings', exact: true });
+    if (channel === IPC.WEB_PERMISSION_REQUEST) {
+      await shell.getByRole('button', { name: 'Settings', exact: true }).click();
+      await expect(settings.getByRole('combobox', { name: 'Theme' })).toBeVisible();
+    }
     await app.evaluate(({ BrowserWindow }, { shellUrl, projectId, channel, external }) => {
       const shell = BrowserWindow.getAllWindows().find(win => win.webContents.getURL() === shellUrl)!.webContents;
       const url = 'https://permission.example.invalid/login';
@@ -300,6 +263,10 @@ test('global requests preserve the Shell composer and restore input', async ({ s
         });
       }
     }, { shellUrl: shell.url(), projectId, channel, external: IPC.EXTERNAL_URL_INTENT_REQUEST });
+    if (channel === IPC.WEB_PERMISSION_REQUEST) {
+      await expect(shell.locator('dialog:modal')).toHaveCount(1);
+      await escapeDialog(settings);
+    }
     const panel = await globalRequestPanel(shell);
     await expect(panel.getByRole('dialog')).toBeFocused();
     expect(panel.page()).toBe(shell);
@@ -320,4 +287,84 @@ test('global requests preserve the Shell composer and restore input', async ({ s
   await protective.getByRole('button', { name: 'Cancel' }).click();
   await modalDismissed(protective);
 
+});
+
+test('Settings first frame under Terminal and Agent load, with both themes', async ({ shelfApp: { page, userDataDir } }, info) => {
+  await selectTheme(page, 'catppuccin-mocha');
+  for (const name of ['Background Load', 'Foreground Input']) mkdirSync(path.join(userDataDir, name));
+  await page.evaluate(async cwd => {
+    for (const name of ['Background Load', 'Foreground Input']) {
+      await window.shelfApi.project.add({ name, cwd: cwd + '/' + name, connection: { type: 'local' }, maxTabs: 5 });
+    }
+  }, userDataDir);
+  await page.reload();
+  const backgroundRow = page.getByRole('group', { name: 'Background Load', exact: true });
+  const row = page.getByRole('group', { name: 'Foreground Input', exact: true });
+  await backgroundRow.click();
+  const background = await connectToProject(page);
+  await background.locator('.xterm-helper-textarea:visible').pressSequentially('while true; do printf "benchmark output\\n"; sleep 0.01; done');
+  await background.keyboard.press('Enter');
+  await expect.poll(() => readActiveTerminalText(background)).toMatch(/^benchmark output$/m);
+  await openAgentTab(background);
+  await expect(background.locator('.agent-textarea:visible')).toBeEditable();
+  await row.click();
+  const foreground = await connectToProject(page);
+  await openAgentTab(foreground);
+  await expect(foreground.locator('.agent-textarea:visible')).toBeEditable();
+  await backgroundRow.click();
+  await sendAgentPrompt(background, Array.from({ length: 160 }, (_, i) => 'text:benchmark-stream-' + i + '|delay:25').join('|'));
+  await expect(background.locator('.agent-messages:visible')).toContainText('benchmark-stream-0');
+  await row.click();
+  const settingsButton = page.getByRole('button', { name: 'Settings', exact: true });
+  const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
+  const samples: { mountedMs: number; frameMs: number; nextFrameMs: number }[] = [];
+  for (let i = 0; i < 7; i++) {
+    await settingsButton.evaluate(button => {
+      button.addEventListener('click', () => {
+        const start = performance.now();
+        let mountedMs: number | undefined;
+        const frame = () => {
+          const overlay = document.querySelector('dialog:modal[aria-label="Settings"] .settings-overlay');
+          if (overlay) mountedMs ??= performance.now() - start;
+          if (!overlay || Number(getComputedStyle(overlay).opacity) === 0) {
+            requestAnimationFrame(frame);
+            return;
+          }
+          const frameMs = performance.now() - start;
+          requestAnimationFrame(() => button.setAttribute('data-settings-frame-sample',
+            JSON.stringify({ mountedMs, frameMs, nextFrameMs: performance.now() - start })));
+        };
+        requestAnimationFrame(frame);
+      }, { capture: true, once: true });
+      button.removeAttribute('data-settings-frame-sample');
+    });
+    await settingsButton.click();
+    await expect(settingsButton).toHaveAttribute('data-settings-frame-sample', /\d/);
+    samples.push(JSON.parse((await settingsButton.getAttribute('data-settings-frame-sample'))!));
+    await expect(settings.getByRole('combobox', { name: 'Theme' })).toBeVisible();
+    await escapeDialog(settings);
+  }
+  console.log('Settings click to dialog frame (ms):', JSON.stringify(samples));
+  await expect(page.locator('.agent-msg-reply', { hasText: 'benchmark-stream-0' })).toHaveCount(1);
+  await expect(page.locator('.agent-msg-reply', { hasText: 'benchmark-stream-159' })).toHaveCount(0);
+  await settingsButton.click();
+  await expect(settings.getByRole('combobox', { name: 'Theme' })).toHaveValue('catppuccin-mocha');
+  await settings.screenshot({ path: info.outputPath('mocha-settings.png'), animations: 'disabled', scale: 'css' });
+  await escapeDialog(settings);
+
+  const captureRemove = async (theme: string) => {
+    await row.click({ button: 'right' });
+    await page.getByRole('button', { name: 'Remove', exact: true }).click();
+    const removal = page.getByRole('dialog', { name: 'Remove Project', exact: true });
+    await expect(removal).toBeVisible();
+    await removal.screenshot({ path: info.outputPath(`${theme}-remove-project.png`), animations: 'disabled', scale: 'css' });
+    await escapeDialog(removal);
+  };
+  await captureRemove('mocha');
+  await selectTheme(page, 'catppuccin-latte');
+  await settingsButton.click();
+  await expect(settings.getByRole('combobox', { name: 'Theme' })).toHaveValue('catppuccin-latte');
+  await settings.screenshot({ path: info.outputPath('latte-settings.png'), animations: 'disabled', scale: 'css' });
+  await escapeDialog(settings);
+  await captureRemove('latte');
 });

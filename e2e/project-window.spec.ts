@@ -518,7 +518,7 @@ test('independent windows retain their own runtime and apply the saved window li
 
   await stubLocalFonts(page);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = await shelfModalPanel(page, 'settings', '.settings-panel');
+  const settings = await shelfModalPanel(page, '.settings-panel');
   const limit = settings.getByLabel('Max Project Windows');
   await limit.fill('2');
   await settings.getByRole('button', { name: 'Save', exact: true }).click();

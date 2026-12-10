@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { AUTOPILOT, AUTOPILOT_WORKER_ROLE } from '../src/shared/autopilot';
-import { SHELF_MODAL, SHELF_MODAL_PARAM } from '../src/shared/shelf-modal';
 import { DELEGATION } from '../src/shared/agent-delegation';
 import { PROJECT_EDIT_FIELD, PROJECT_MUTATION } from '../src/shared/project-mutations';
 import { ANTIGRAVITY, antigravityArtifact } from '../src/shared/antigravity';
@@ -667,9 +666,9 @@ for (const failure of ['sign-in', 'capabilities'] as const) {
       calls.push({ tool, arguments: args, reply: await reply.textContent() });
     };
     const reason = capsFail ? 'fake init failure (SHELF_TEST_CAPS_FAIL)' : 'Child Agent requires authentication';
-    const pickerOpen = () => page.context().pages().some(p => new URL(p.url()).searchParams.get(SHELF_MODAL_PARAM) === SHELF_MODAL.authorizeWorker);
+    const pickerOpen = () => page.getByRole('dialog', { name: 'Select delegated Agent' }).isVisible();
     await call(DELEGATION.TOOL.SELECT, {}, 'No worktree Agent candidates in this project');
-    expect(pickerOpen()).toBe(false);
+    expect(await pickerOpen()).toBe(false);
     const branch = 'test-worker-recovery';
     await call(AUTOPILOT.TOOL.CREATE, { branch, content: 'Held test assignment', ...(capsFail ? { provider: CODEX_PROVIDER } : {}) }, reason);
     const [task] = (await page.evaluate(() => window.shelfApi.autopilot.current())).tasks;
@@ -679,11 +678,11 @@ for (const failure of ['sign-in', 'capabilities'] as const) {
     expect(listing).toContain('"hasDispatchedWork":false');
     expect(listing).toContain(`"initError":"${reason}"`);
     await call(DELEGATION.TOOL.SELECT, {}, DELEGATION.ERROR.OCCUPIED);
-    expect(pickerOpen()).toBe(false);
+    expect(await pickerOpen()).toBe(false);
     await call(AUTOPILOT.TOOL.ATTACH, { projectId, agentViewId, content: 'Different task' }, DELEGATION.ERROR.OCCUPIED);
-    expect(pickerOpen()).toBe(false);
+    expect(await pickerOpen()).toBe(false);
     await call(AUTOPILOT.TOOL.ATTACH, { taskId: task.id, projectId, agentViewId }, reason);
-    expect(pickerOpen()).toBe(false);
+    expect(await pickerOpen()).toBe(false);
     await call(DELEGATION.TOOL.STATUS, { delegationId }, delegationId);
     expect(calls.at(-1)?.reply?.replaceAll('\\"', '"')).toContain('"delivery":null');
 

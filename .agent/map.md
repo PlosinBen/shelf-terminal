@@ -234,14 +234,15 @@ title: shelf-terminal — Intent → File Index
 | Intent | File | Role |
 |--------|------|------|
 | Renderer 樣式載入與根元素設定 | `main.tsx`、`renderer-settings.ts`、`styles/tokens.css`、`styles/base.css` | Token、reset、根字體、主題與控制項繼承 |
-| Shelf 自繪 modal | `shelf-modal.ts`、`components/ShelfModalSurface.tsx`、main `shelf-modal.ts` | 原生視窗歸屬、同文件 top layer、透明上層、背景輸入阻擋與焦點交接 |
+| Shelf 自繪 modal | `components/ShelfModalSurface.tsx` | 同文件 top layer 與焦點還原 |
+| Worker 授權 | `main/worker-authorization.ts`、`components/WorkerAuthorizationPrompt.tsx` | 授權請求佇列與 Shell 呈現 |
 | Workspace 框架與控制項樣式 | `styles/layout.css`、`styles/workspace-controls.css` | Sidebar、TabBar、Terminal、選單、命令選擇器、右側 dock shell、底部工具列、Worktree 對話框 |
 | 設定、內容面板與 Agent 樣式 | `styles/settings.css`、`styles/panels.css`、`styles/agent.css` | Folder Picker、Settings、Project Edit、SSH、Notes、Skills、Web、Backup、MCP、Agent 對話與狀態列 |
 | App 級浮層與委派樣式 | `styles/overlays.css` | 權限、Worktree 掃描、退出及連結預覽浮層，共用互動動畫與 Autopilot／Delegation |
 | Root 元件 / Event handler 中樞 | `App.tsx` | Project mutation/recovery coordinator、集中 event bus side effects 與 split view rendering 中樞 |
 | 委派投影與中央副作用 | `delegationStore.ts`、`delegation-events.ts`、`components/agent/AutopilotPanel.tsx` | Parent 共用授權與 child 列、snapshots／picker state 與 App 掛載的 IPC、確認、跨 View 定位協調 |
 | Autopilot 右側欄 | `components/AutopilotSidebar.tsx`、`components/agent/AutopilotPanel.tsx`、`delegationStore.ts` | App 層按 parent View 呈現專案名稱、worker、報告及 owner 操作 |
-| Stop delegation 確認 | `main/shelf-modal.ts`、`renderer/components/agent/StopDelegationDialog.tsx` | Shell 上方的原生疊層與居中確認 |
+| Stop delegation 確認 | `renderer/components/agent/StopDelegationDialog.tsx` | Shell 居中確認 |
 | 委派雙端 UI／選擇器 | `components/agent/DelegationPanel.tsx` | main 列表、輸入區上方承接狀態及 worktree View 選擇 |
 | Store facade | `store.ts` + `store-core.ts` | `useSyncExternalStore` facade、跨 project/UI slice publish/subscription 核心 |
 | Terminal lifecycle state | `store-terminal-lifecycle.ts` | per-tab initialization presentation phase 與 dispose cleanup actions |

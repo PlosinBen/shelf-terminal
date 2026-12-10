@@ -1,5 +1,4 @@
-import { connectToProject, shelfModalPage, worktreePanel, modalDismissed } from './helpers';
-import { SHELF_MODAL } from '../src/shared/shelf-modal';
+import { connectToProject, worktreePanel, modalDismissed } from './helpers';
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { launchElectron } from './launch-electron';
 import { execFileSync } from 'child_process';
@@ -197,7 +196,7 @@ test.describe('finish worktree gate', () => {
     expect(remove.ok).toBe(false);
     await page.locator('.sidebar-item:not(.worktree-child)', { hasText: 'Finish Base' }).click({ button: 'right' });
     await page.locator('.context-menu').getByRole('button', { name: 'Remove', exact: true }).click();
-    const removeDialog = await shelfModalPage(page, SHELF_MODAL.removeProject);
+    const removeDialog = page.getByRole('dialog', { name: 'Remove Project' });
     await removeDialog.getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(child).toHaveCount(0);
     expect(await page.evaluate(() => window.shelfApi.project.getAll())).toHaveLength(0);

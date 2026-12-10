@@ -14,8 +14,7 @@ import type { AgentProvider, FeatureNoteInfo } from '@shared/types';
 import type { Project } from '@shared/projects';
 import { ANTIGRAVITY_PROVIDER, visibleAgentProviderEntries } from '@shared/agent-providers';
 import { WORKTREE_PREF_KEYS, unavailableWorktreePrefs, type WorktreePrefKey, type WorktreePrefsDraft, type WorktreePrefsOptions } from '@shared/worktree-agent-prefs';
-import { SHELL_PORTAL } from '@shared/shelf-modal';
-import { ShellModalSurface } from './ShellModalSurface';
+import { ShelfModalSurface } from './ShelfModalSurface';
 import { dismissOnBackdrop } from '../utils/renderer-overlay';
 import { tabFieldScope } from '../utils/workspace-tab';
 
@@ -80,7 +79,6 @@ export function WorktreeDialog() {
   const [taskGoal, setTaskGoal] = useState('');
   const [grants, setGrants] = useState(() => developmentGrants());
   const [open, setOpen] = useState(false);
-  const [originProjectId, setOriginProjectId] = useState<string>();
   const [projectId, setProjectId] = useState<string | null>(null);
   const [input, setInput] = useState('');
   const [creating, setCreating] = useState(false);
@@ -140,7 +138,7 @@ export function WorktreeDialog() {
   }, []);
 
   useEffect(() => {
-    const off = on(Events.CREATE_WORKTREE, (targetProjectId: string, prefill?: WorktreeCreatePrefill, fromProject?: boolean) => {
+    const off = on(Events.CREATE_WORKTREE, (targetProjectId: string, prefill?: WorktreeCreatePrefill) => {
       if (createInFlight.current) return;
       const requestGeneration = ++requestGenerationRef.current;
       const prefilledNotePaths = normalizeWorktreePrefillNotePaths(prefill?.notePaths);
@@ -150,7 +148,6 @@ export function WorktreeDialog() {
       setSendStartup(settings.worktreeStartupEnabled ?? true);
       setTaskGoal('');
       setGrants(developmentGrants());
-      setOriginProjectId(fromProject ? targetProjectId : undefined);
       setOpen(true);
       setInput(prefill?.branch ?? '');
       setError(null);
@@ -455,7 +452,7 @@ export function WorktreeDialog() {
   };
 
   return (
-    <ShellModalSurface kind={SHELL_PORTAL.worktree} label="New Worktree" initialFocus=".worktree-input" dismiss={dismiss} originProjectId={originProjectId}>
+    <ShelfModalSurface workspaceShortcuts label="New Worktree" initialFocus=".worktree-input" dismiss={dismiss}>
     <div className="settings-overlay" onMouseDown={e => dismissOnBackdrop(e, dismiss)}>
       <div className="worktree-dialog" aria-busy={creating} {...tabFieldScope}>
         <div className="settings-header">
@@ -683,6 +680,6 @@ export function WorktreeDialog() {
         </div>
       </div>
     </div>
-    </ShellModalSurface>
+    </ShelfModalSurface>
   );
 }

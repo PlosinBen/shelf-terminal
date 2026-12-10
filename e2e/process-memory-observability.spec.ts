@@ -31,7 +31,7 @@ test('memory display defaults off and can be enabled and disabled for both statu
   await expect(agentMemory).toHaveCount(0);
 
   await page.keyboard.press(`${modifier}+,`);
-  const settings = await shelfModalPanel(shell, 'settings', '.settings-panel');
+  const settings = await shelfModalPanel(shell, '.settings-panel');
   const checkbox = settings.getByRole('checkbox', { name: 'Show memory usage' });
   const save = settings.getByRole('button', { name: 'Save', exact: true });
   await expect(checkbox).not.toBeChecked();
@@ -48,7 +48,7 @@ test('memory display defaults off and can be enabled and disabled for both statu
   await expect(footer).toBeVisible();
   await stubLocalFonts(shell);
   await page.keyboard.press(`${modifier}+,`);
-  const reopened = await shelfModalPanel(shell, 'settings', '.settings-panel');
+  const reopened = await shelfModalPanel(shell, '.settings-panel');
   const reopenedCheckbox = reopened.getByRole('checkbox', { name: 'Show memory usage' });
   await expect(reopenedCheckbox).toBeChecked();
   await reopenedCheckbox.uncheck();

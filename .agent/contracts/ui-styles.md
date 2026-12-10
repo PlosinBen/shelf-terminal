@@ -110,17 +110,11 @@ Git diff overlay 的標頭和關閉鈕沿用 Remove Project 對話框的 `settin
 
 ### Shelf 自繪 modal 入口
 
-`openShelfModal()` 與 `presentShelfModal()` 根據主程序回傳的 owner 與圖層狀態使用同文件 dialog 或原生 Shelf modal。主視窗的專案分頁和一般對話框共用 Shell DOM。需要原生隔離的操作仍由 main 在 owner 上放置全視窗透明 `WebContentsView`，阻擋背景 WebContents 與 Web guest 的鍵鼠輸入，並在 owner 仍有焦點時將焦點還給原 contents。
+主視窗的 Shelf 對話框使用同一 React 樹內的 `ShelfModalSurface`。`showModal()` 將 `<dialog>` 放入 Chromium top layer，使背景失去鍵鼠互動，並在關閉時回焦。Surface 另保留純 DOM 文字欄位的選取範圍。各表單維持原有 Escape、背景點擊與提交行為。
 
-沒有內嵌 Project 的 Shell 使用同文件 `ShelfModalSurface` top layer。Project 的 Command Picker、Link Preview 與 Clear History 也使用原文件的 top layer，讓指令、連結和訊息快照繼續由發起的 View 管理。內嵌 Project 開啟這些 modal 時，Shell 自己畫 scrim，且 main 阻擋該 owner 的背景輸入。分離 Project 只遮蔽自身視窗。
+Settings 使用 draft merge。Edit Project 的欄位變更與 Link Preview 的文件開啟走既有操作。Quick Note 綁定發起時的 Project，New Project 的選擇直接交給工作區建立或啟用。Remove Project 在確認後重新讀取專案並重驗畫面列出的 Project、子專案與 worktree 清理目標。
 
-Modal renderer 透過共用入口載入根樣式，完成初始聚焦後通知 main 顯示。元件維持各自的 Esc、背景點擊和提交行為。Quick Note 綁定發起時的 Project。New Project 的選擇交回 Shell 原有建立或啟用流程。獨立 Settings 使用現有 draft merge，Edit Project 的欄位變更和 Shell Link Preview 的文件開啟由原 renderer 執行，modal 顯示回傳的錯誤並保留草稿。入口只接受 Shell 或 Project 的主 frame，modal context、ready、action 與 close 只接受該 modal 主 frame。原生提示和局部非 modal 仍有各自的入口。
-
-Remove Project、Autopilot worker 授權與 Stop delegation 使用 Shell owner 的獨立 modal renderer。Remove Project 由來源 Shell 執行，並重驗確認畫面列出的 Project、子專案與 worktree 清理目標。授權候選和撤回由 main 管理，Stop 同意後由既有 release 流程重驗。
-
-New Worktree、Finish 與 Abandon 的表單及生命週期繼續由 Shell 的 React 控制器持有。跨原生圖層時，Shell 使用 React portal 將表單掛入同來源的空白文件，main 將該文件的原生 view 放在發起視窗上方。Project Agent 的提案以該 Project 的視窗為 owner，Sidebar 操作以 Shell 為 owner。Shell 沒有內嵌 Project 時，Sidebar 操作使用同文件對話框。開啟期間由共用 host 阻擋背景鍵鼠，表單的工作區快捷鍵交回 Shell。
-
-web.fetch、browser_open 與 External URL intent 使用相同的 Shell portal 呈現。Shell 保留每類請求的佇列和既有決策入口。Project 請求可在分離視窗呈現，Shell 發起的請求留在 Shell。External URL intent 的原始來源用於歸屬與顯示，main 另外提供可信的視窗歸屬供呈現使用。Busy owner 延後呈現，逾時與外部結案仍由原請求處理。
+New Worktree、Finish 及 Abandon 的表單由主視窗 React 控制器持有。Autopilot worker 授權和全域請求等候已開啟的 Shelf 對話框，並保留各自的排隊與決策入口。Main 持有 worker 授權候選與撤回。Stop delegation 在 React 中確認後，以原本選取的 worker 走既有 release 流程。web.fetch、browser_open 與 External URL intent 保留原始來源、授權與逾時契約。
 
 - **圖示**：結構與狀態圖示一律使用 [icons.tsx](../../src/renderer/components/icons.tsx) 的 24×24、`strokeWidth={2}`、`currentColor` 手繪 SVG（內含 `aria-hidden="true"`），禁止以 emoji 或 Unicode 符號取代；icon-only 按鈕須提供 `aria-label` 或 `.sr-only` 名稱，切換型按鈕須提供 `aria-pressed`。
 - **對話框與彈窗**：Modal／Prompt 一律標記 `role="dialog"`、`aria-modal="true"` 與 accessible name，透過 `ShelfModalSurface` 或既有的 `useDialogFocus` 與 `dismissOnEscape` 管理焦點與取消（[renderer-overlay.ts](../../src/renderer/utils/renderer-overlay.ts)）。

@@ -79,7 +79,7 @@ export function emitAddProject(...args: AddProjectArgs) {
 }
 
 const UPDATE_PROJECT = 'update-project';
-type UpdateProjectResult = ProjectMutationResult | { ok: false; error: string };
+export type UpdateProjectResult = ProjectMutationResult | { ok: false; error: string };
 type UpdateProjectArgs = [
   projectId: ProjectId,
   mutation: ProjectMutation,

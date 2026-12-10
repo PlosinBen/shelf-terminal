@@ -12,20 +12,9 @@ interface ImportMeta {
 }
 
 interface ShelfApi {
-  shelfModal: {
-    reserveShell(kind: import('../shared/shelf-modal').ShellPortalKind, projectId?: string): Promise<import('../shared/shelf-modal').ShellModalReservation>;
-    readyShell(token: string): void;
-    selectWorker(index: number | null): void;
-    open: (request: import('../shared/shelf-modal').ShelfModalRequest) => Promise<boolean>;
-    content: () => Promise<import('../shared/shelf-modal').ShelfModalContent>;
-    ready: () => void;
-    close: (selection?: import('../shared/shelf-modal').FolderSelection) => void;
-    action: (action: import('../shared/shelf-modal').ShelfModalAction) => Promise<import('../shared/shelf-modal').ShelfModalActionResult>;
-    settleAction: (id: number, result: import('../shared/shelf-modal').ShelfModalActionResult) => void;
-    onAction: (callback: (action: import('../shared/shelf-modal').ShelfModalActionRequest) => void) => () => void;
-    local: (open: boolean) => void;
-    onScrim: (callback: (open: boolean) => void) => () => void;
-    onFolderSelected: (callback: (selection: import('../shared/shelf-modal').FolderSelection) => void) => () => void;
+  workerAuthorization: {
+    subscribe(callback: (request: import('../shared/agent-delegation').DelegationPicker | null) => void): () => void;
+    choose(requestId: string, index: number | null): void;
   };
   projectWindow: {
     stageChat: (id: string, draft: import('../shared/project-windows').ProjectWindowChatStage) => Promise<void>;
@@ -92,8 +81,6 @@ interface ShelfApi {
     validateDirs: () => Promise<string[]>;
   };
   dialog: {
-    confirmStopDelegation(worker: string): Promise<boolean>;
-    resolveStopDelegation(confirmed: boolean): void;
     warn: (title: string, message: string) => Promise<void>;
     confirm: (title: string, message: string, confirmLabel?: string) => Promise<boolean>;
   };

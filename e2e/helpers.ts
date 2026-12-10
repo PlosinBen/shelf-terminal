@@ -5,96 +5,56 @@ import fs from 'fs';
 import os from 'os';
 import { FAKE_TEST_ENV } from '../agent-server/providers/fake/test-env';
 import { E2E_BACKGROUND_WINDOWS_SWITCH } from '../src/shared/project-windows';
-import { SHELF_MODAL, SHELF_MODAL_PARAM, type ShelfModalKind } from '../src/shared/shelf-modal';
-
-export async function shelfModalPage(opener: Page, kind: ShelfModalKind): Promise<Page> {
-  let target: Page | undefined;
-  await expect.poll(() => {
-    target = opener.context().pages().find(page => !page.isClosed() && page.url() &&
-      new URL(page.url()).searchParams.get(SHELF_MODAL_PARAM) === kind);
-    return !!target;
-  }).toBe(true);
-  return target!;
-}
-
-export async function shelfModalPanel(opener: Page, kind: ShelfModalKind, selector: string) {
-  let target: Page | undefined;
-  await expect.poll(async () => {
-    target = opener.context().pages().find(page => !page.isClosed() && page.url()
-      && new URL(page.url()).searchParams.get(SHELF_MODAL_PARAM) === kind);
-    if (!target && await opener.locator(selector).isVisible()) target = opener;
-    return !!target;
-  }).toBe(true);
-  return target!.locator(selector);
+import { GLOBAL_REQUEST_SURFACE_CLASS } from '../src/shared/shelf-modal';
+export async function shelfModalPanel(opener: Page, selector: string) {
+  const panel = opener.locator('dialog:modal').locator(selector);
+  await expect(panel).toBeVisible();
+  return panel;
 }
 
 export async function findGlobalRequestPanel(opener: Page, selector = '.web-perm-overlay') {
-  for (const candidate of opener.context().pages()) {
-    const overlay = candidate.locator(selector);
-    if (!candidate.isClosed() && await overlay.isVisible().catch(() => false)) return overlay;
-  }
-  return undefined;
+  const panel = opener.locator(`dialog:modal.${GLOBAL_REQUEST_SURFACE_CLASS}`).locator(selector);
+  return await panel.isVisible() ? panel : undefined;
 }
 
-export async function globalRequestPanel(opener: Page, selector?: string) {
-  let panel: ReturnType<Page['locator']> | undefined;
-  await expect.poll(async () => {
-    panel = await findGlobalRequestPanel(opener, selector);
-    return !!panel;
-  }).toBe(true);
-  return panel!;
+export async function globalRequestPanel(opener: Page, selector = '.web-perm-overlay') {
+  const panel = opener.locator(`dialog:modal.${GLOBAL_REQUEST_SURFACE_CLASS}`).locator(selector);
+  await expect(panel).toBeVisible();
+  return panel;
 }
 
 export async function worktreePanel(opener: Page, selector = '.worktree-dialog') {
-  let target: Page | undefined;
-  await expect.poll(async () => {
-    for (const candidate of opener.context().pages()) {
-      const dialog = candidate.getByRole('dialog', { name: /^(New|Finish|Abandon) Worktree$/ });
-      if (!candidate.isClosed() && await dialog.isVisible().catch(() => false)) {
-        target = candidate;
-        return true;
-      }
-    }
-    return false;
-  }).toBe(true);
-  return target!.locator(selector);
+  const dialog = opener.getByRole('dialog', { name: /^(New|Finish|Abandon) Worktree$/ });
+  const panel = dialog.locator(selector);
+  await expect(panel).toBeVisible();
+  return panel;
 }
 
 export async function modalDismissed(panel: ReturnType<Page['locator']>, timeout?: number) {
-  await expect.poll(() => panel.page().isClosed() || panel.isHidden().catch(() => panel.page().isClosed()), { timeout }).toBe(true);
+  await expect(panel).toBeHidden({ timeout });
 }
 
 export async function pressModalDismiss(button: ReturnType<Page['locator']>, key = 'Enter') {
-  await button.press(key).catch(error => { if (!button.page().isClosed()) throw error; });
+  await button.press(key);
 }
 
 export async function selectFolderFromPicker(shell: Page, name?: string): Promise<void> {
   await shell.getByRole('button', { name: 'New project', exact: true }).click();
-  let picker: Page | undefined;
-  await expect.poll(async () => {
-    picker = shell.context().pages().find(page => !page.isClosed() && page.url()
-      && new URL(page.url()).searchParams.get(SHELF_MODAL_PARAM) === SHELF_MODAL.newProject);
-    if (!picker && await shell.locator('.folder-picker-overlay').isVisible()) picker = shell;
-    return !!picker;
-  }).toBe(true);
-  const target = picker!;
-  await expect(target.locator('.fp-browser-path')).toContainText('/');
-  if (name) await target.locator('.folder-picker-item', { hasText: name }).click();
-  await target.getByRole('button', { name: /^(Select|Open)$/ }).click().catch(error => {
-    if (!target.isClosed()) throw error;
-  });
-  await expect.poll(() => target.isClosed() || target.locator('.folder-picker-overlay').isHidden()).toBe(true);
+  const picker = shell.getByRole('dialog', { name: 'New Project' });
+  await expect(picker.locator('.fp-browser-path')).toContainText('/');
+  if (name) await picker.locator('.folder-picker-item', { hasText: name }).click();
+  await picker.getByRole('button', { name: /^(Select|Open)$/ }).click();
+  await expect(picker).toBeHidden();
 }
 
 export async function stopDelegationDialog(shell: Page) {
-  const target = await shelfModalPage(shell, SHELF_MODAL.stopDelegation);
-  return target.getByRole('dialog', { name: 'Stop delegation', exact: true });
+  return shell.getByRole('dialog', { name: 'Stop delegation', exact: true });
 }
 
 export async function selectTheme(page: Page, theme: string) {
   await stubLocalFonts(page);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = await shelfModalPanel(page, SHELF_MODAL.settings, '.settings-panel');
+  const settings = await shelfModalPanel(page, '.settings-panel');
   await settings.getByRole('combobox', { name: 'Theme' }).selectOption(theme);
   await settings.getByRole('button', { name: 'Save', exact: true }).click();
   await modalDismissed(settings);

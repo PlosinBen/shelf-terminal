@@ -6,8 +6,7 @@ import { on, emit, Events } from '../events';
 import { debugLog } from '../debugLog';
 import type { BranchMergedInfo, GitBranchInfo, WorktreeCloseKind } from '@shared/types';
 import { prepareDelegationClose } from '../delegation-events';
-import { SHELL_PORTAL } from '@shared/shelf-modal';
-import { ShellModalSurface } from './ShellModalSurface';
+import { ShelfModalSurface } from './ShelfModalSurface';
 import { dismissOnBackdrop, moveMenuFocus } from '../utils/renderer-overlay';
 import { tabFieldScope } from '../utils/workspace-tab';
 
@@ -28,7 +27,6 @@ import { tabFieldScope } from '../utils/workspace-tab';
 interface CloseState {
   subProjectId: string;
   kind: WorktreeCloseKind;
-  originProjectId?: string;
 }
 
 function logCloseFailure(input: {
@@ -76,11 +74,11 @@ export function WorktreeCloseGate() {
   }, [abandonNotePaths]);
 
   useEffect(() => {
-    const off = on(Events.WORKTREE_CLOSE, (projectId: string, kind: WorktreeCloseKind, fromProject?: boolean) => {
+    const off = on(Events.WORKTREE_CLOSE, (projectId: string, kind: WorktreeCloseKind) => {
       const proj = projects.find((p) => p.id === projectId);
       if (!proj || isWorktreeUnavailable(proj) || !proj.parentProjectId) return; // guard: children only
       if (kind === 'abandon' && proj.longTermWorktree) return;
-      setState({ subProjectId: proj.id, kind, originProjectId: fromProject ? projectId : undefined });
+      setState({ subProjectId: proj.id, kind });
       setBusy(false);
       setError(null);
       setDeleteBranch(true);
@@ -356,7 +354,7 @@ export function WorktreeCloseGate() {
   const title = isAbandon ? 'Abandon Worktree' : 'Finish Worktree';
 
   return (
-    <ShellModalSurface kind={SHELL_PORTAL.worktree} label={title} initialFocus=".worktree-close-dialog" dismiss={() => { if (!busy) close(); }} originProjectId={state.originProjectId}>
+    <ShelfModalSurface workspaceShortcuts label={title} initialFocus=".worktree-close-dialog" dismiss={() => { if (!busy) close(); }}>
     <div className="settings-overlay" onMouseDown={busy ? undefined : e => dismissOnBackdrop(e, close)}>
       <div className="worktree-dialog worktree-close-dialog" tabIndex={-1} aria-busy={busy} {...tabFieldScope}>
         <div className="settings-header">
@@ -471,6 +469,6 @@ export function WorktreeCloseGate() {
         </div>
       </div>
     </div>
-    </ShellModalSurface>
+    </ShelfModalSurface>
   );
 }

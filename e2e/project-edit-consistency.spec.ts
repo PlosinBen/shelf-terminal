@@ -15,7 +15,7 @@ async function setup(page: Page) {
 async function edit(page: Page) {
   await page.locator('.sidebar-item').first().click({ button: 'right' });
   await page.locator('.context-menu-item', { hasText: 'Edit', exact: true }).click();
-  const panel = await shelfModalPanel(page, 'editProject', '.project-edit-panel');
+  const panel = await shelfModalPanel(page, '.project-edit-panel');
   await expect(panel).toBeVisible();
   return panel;
 }
@@ -129,6 +129,9 @@ test('post-commit refresh retry does not resend the mutation', async ({ shelfApp
 test('same-field conflict keeps the draft and rejects the whole edit', async ({ shelfApp: { page } }, testInfo) => {
   const project = await setup(page);
   const panel = await edit(page);
+  const fieldGap = () => panel.locator('fieldset').evaluate(node =>
+    node.children[1].getBoundingClientRect().top - node.children[0].getBoundingClientRect().bottom);
+  const initialFieldGap = await fieldGap();
   await panel.locator('.settings-input').first().fill('my draft');
   await panel.locator('.project-edit-textarea').first().fill('must not partially save');
   expect(await page.evaluate(({ id, kind, before }) => window.shelfApi.project.update(id, {
@@ -137,9 +140,7 @@ test('same-field conflict keeps the draft and rejects the whole edit', async ({ 
   await panel.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(panel.getByRole('alert')).toContainText('changed');
   await expect(panel.getByRole('alert')).toBeVisible();
-  const fieldGap = await panel.locator('fieldset').evaluate(node =>
-    node.children[1].getBoundingClientRect().top - node.children[0].getBoundingClientRect().bottom);
-  expect(fieldGap).toBeGreaterThanOrEqual(13);
+  expect(await fieldGap()).toBeCloseTo(initialFieldGap);
   const alertBox = await panel.getByRole('alert').boundingBox();
   const footerBox = await panel.locator('.project-edit-footer').boundingBox();
   const panelBox = await panel.boundingBox();

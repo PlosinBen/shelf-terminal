@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { type RemoveProjectConfirmation, type ShelfModalActionResult } from '@shared/shelf-modal';
+import { type RemoveProjectConfirmation } from '@shared/shelf-modal';
 import { projectRemovalConfirmation } from '@shared/project-removal-confirmation';
 import { getProjectViews } from '../store-projects';
 import { emit, Events } from '../events';
@@ -18,11 +18,10 @@ export async function confirmProjectRemoval(confirmation: RemoveProjectConfirmat
   emit(Events.REMOVE_PROJECT, projectId, { expectedProjectIds: [projectId, ...children.map(child => child.id)] });
 }
 
-export function RemoveProjectDialog({ confirmation, dismiss, ready, confirm }: {
+export function RemoveProjectDialog({ confirmation, dismiss, confirm }: {
   confirmation: RemoveProjectConfirmation;
   dismiss: () => void;
-  ready: () => void;
-  confirm: (cleanWorktree: boolean) => Promise<ShelfModalActionResult>;
+  confirm: (cleanWorktree: boolean) => Promise<void>;
 }) {
   const [cleanWorktree, setCleanWorktree] = useState(true);
   const busy = useRef(false);
@@ -35,8 +34,7 @@ export function RemoveProjectDialog({ confirmation, dismiss, ready, confirm }: {
     setPending(true);
     setError('');
     try {
-      const result = await confirm(cleanWorktree);
-      if (!result.ok) throw new Error('error' in result ? result.error : 'Could not remove Project');
+      await confirm(cleanWorktree);
       dismiss();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -48,7 +46,7 @@ export function RemoveProjectDialog({ confirmation, dismiss, ready, confirm }: {
   const { name, branch, children, worktree } = confirmation;
 
   return (
-    <ShelfModalSurface label="Remove Project" initialFocus=".conn-btn-cancel" dismiss={cancel} ready={ready}>
+    <ShelfModalSurface label="Remove Project" initialFocus=".conn-btn-cancel" dismiss={cancel}>
       <div className="settings-overlay" onMouseDown={event => dismissOnBackdrop(event, cancel)}>
         <div className="worktree-dialog" aria-busy={pending}>
           <div className="settings-header">

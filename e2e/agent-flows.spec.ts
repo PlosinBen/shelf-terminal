@@ -896,7 +896,7 @@ test.describe('agent flows via fake provider', () => {
       const toggle = card.getByRole('button', { name: 'Show full output (46 lines)' });
       await expect(outputBlock).toHaveText(output.split('\n').slice(0, 16).join('\n'));
       await page.keyboard.press(`${modifier}+,`);
-      const settings = await shelfModalPanel(shell, 'settings', '.settings-panel');
+      const settings = await shelfModalPanel(shell, '.settings-panel');
       await settings.getByRole('tab', { name: 'Agent', exact: true }).click();
       const lineSetting = settings.getByLabel('Command output preview lines');
       const save = settings.getByRole('button', { name: 'Save', exact: true });
@@ -2504,6 +2504,8 @@ test.describe('agent flows via fake provider', () => {
       await page.keyboard.press('Shift+Tab');
       await expect(composer).toBeFocused();
       await page.keyboard.press(`${modifier}+Shift+F6`);
+      await expect(page.getByRole('separator', { name: 'Resize Projects' })).toBeFocused();
+      await page.keyboard.press(`${modifier}+Shift+F6`);
       await expect(credit).toBeFocused();
       await expect(tooltip).toBeVisible();
       await expectTooltipBounds(tooltip, 'quota-tooltip-narrow-keyboard');
@@ -2569,7 +2571,7 @@ test.describe('agent flows via fake provider', () => {
       await expect(list).toHaveCSS('row-gap', '2px');
       const openSettings = async () => {
         await shell.getByRole('button', { name: 'Settings', exact: true }).click();
-        const settings = await shelfModalPanel(shell, 'settings', '.settings-panel');
+        const settings = await shelfModalPanel(shell, '.settings-panel');
         await settings.getByRole('tab', { name: 'Agent', exact: true }).click();
         return {
           settings, input: settings.getByLabel('Message spacing (px)'),

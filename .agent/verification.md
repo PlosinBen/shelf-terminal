@@ -28,17 +28,15 @@ title: Shelf — 驗證能力與執行入口
 - **驗證失敗**：先停下依賴該結果的步驟，用最小測試定位並逐一修正。修完重跑受修正影響的收尾檢查，已通過且證據仍適用的檢查可沿用。
 - **人工驗證**：必須由使用者重建或操作真實環境時，先完成可自行執行的檢查。將同一批需要重建的改動（例如 agent-server bundle 的相關改動）集中交付，列出操作步驟、預期結果及仍待人工驗證的行為。
 
-Renderer 根樣式由 `e2e/features.spec.ts` 的 General font pickers 檢查 Shell 的介面和 Terminal 字體設定更新，`e2e/worktree-manual-create.spec.ts` 的 Autopilot Stop 案例核對獨立文件的主題、透明背景、控制項繼承及設定更新後的局部覆寫。
+Renderer 根樣式由 `e2e/features.spec.ts` 的 General font pickers 檢查 Shell 的介面和 Terminal 字體設定更新。`e2e/worktree-manual-create.spec.ts` 的 Autopilot Stop 案例核對相同文件的主題、控制項繼承、同一原生圖層數量及回焦。
 
-`e2e/shelf-modal.spec.ts` 核對同文件表面開關後的輸入與焦點、預覽開啟 Web tab，以及原生 Remove Project 視窗的 bounds 和背景輸入阻擋。背景 fixture 使用合成 Chromium 輸入。
+`e2e/shelf-modal.spec.ts` 核對同文件的 Terminal、Agent composer 與對話框鍵盤操作。Remove Project 保持背景 Terminal 可見，在確認前新增子專案時要求重新確認。全域請求使用隔離 fixture 觀察 web.fetch、browser_open 和 External URL intent 的取消、composer 草稿與游標。負載案例沿用持續輸出的 local Terminal 和背景 fake Agent 串流，記錄 Settings 點擊到 dialog 進入 top layer、淡入後首個可見 frame 與下一個 frame 的時間。Mocha 和 Latte 下的 Settings、Remove Project 截圖保存在 Playwright test output。
+
+`e2e/web-tab.spec.ts` 從實際 Web guest 聚焦內容欄位，記錄背景鍵鼠事件，核對 Settings 開啟期間零事件，以及 Escape 後的 guest 焦點、草稿和游標。
 
 `e2e/folder-picker-connection.spec.ts` 使用 IPC fixture 提供三個或四個連線選項，在一般與 300px 寬的 viewport 核對 New Project 選擇器的外框、相鄰分隔線、分段位置、主題選取色與鍵盤焦點。截圖保存在 Playwright test output。
 
-同一 spec 的普通 modal 案例核對內嵌 Command Picker 的 Shell 遮罩、Shell Link Preview 透過原 renderer 開啟文件，以及分離 Project 的 Settings、Edit Project、Link Preview 與 Clear History。以視窗 owner、原生 bounds、設定與專案儲存、取消後的焦點及草稿為觀察點。
-
-Remove Project 案例驗證背景 Project 的可見性、遮罩和鍵鼠阻擋，並在確認前加入子專案，核對舊同意失效及重開後可移除。Autopilot worker 授權與 Stop 由 `e2e/agent-delegation.spec.ts`、`e2e/worktree-manual-create.spec.ts` 核對選擇、取消、目標綁定和回焦。Worktree 案例核對內嵌及分離 Project 的原生圖層、背景輸入隔離、取消與回焦。從 Shell 發起 Abandon 時，分離 Project 維持獨立。各 Worktree spec 繼續核對確認、快捷鍵、Git 與筆記操作。
-
-全域請求案例使用隔離 fixture 觀察 web.fetch、browser_open 和 External URL intent 的 owner、原生圖層、鍵鼠阻擋及 composer 草稿與游標。保護性導覽從 Project 發起時在該 Project 視窗呈現，Shell 的筆記連結保持 Shell 為 owner。原授權、FIFO、逾時、按鍵重複及預設 app 錯誤的證據來自各請求的 unit 與 E2E。
+Autopilot worker 授權由 `e2e/agent-delegation.spec.ts` 核對選擇、取消與目標綁定，由 worker authorization unit 核對主 frame、FIFO 及過期回覆。Worktree E2E 核對確認、快捷鍵、Git 與筆記操作。
 
 ## UI 修正的截圖驗收
 
@@ -171,7 +169,7 @@ Skills 的對比案例使用 Catppuccin Latte、Saffron 和 Catppuccin Mocha。[
 
 `e2e/window-focus.spec.ts` 選用原生啟動模式並停用 Playwright 的 focus emulation，透過 Electron 原生視窗的 hide/show 驗證失焦與回焦。案例觀察下一次鍵盤輸入、游標插入位置、對話框操作及 split 的 PTY input 收件 tab。未讀案例透過 PTY output IPC 建立兩個 badge，再於視窗隱藏時切換 active tab，核對回焦只清除該 tab。此 spec 會顯示測試視窗，且使用獨立的暫存 Project。macOS 預設略過。安排可切換前景的時段，再執行 `SHELF_E2E_NATIVE_FOCUS=1 npm run test:e2e -- e2e/window-focus.spec.ts`。
 
-`e2e/project-reactivation.spec.ts` 在 macOS 背景視窗重播 Project 失焦、視窗失焦、Shell 先回焦、視窗回焦的 Electron 事件順序。測試攔截原生 `WebContents.focus()`，先斷言還原後的 owner，再以 Playwright 送鍵核對兩個 Terminal pane 的 PTY 收件和 Agent composer 的草稿、插入點。Quick Note 顯示期間重播回焦，核對 Project 不會搶回輸入。關閉後核對 composer 及插入點。Unit 測試涵蓋 modal 尚未顯示的載入期間。實際 Cmd+Tab 與 OS 第一鍵的路由需在 macOS 桌面驗證。
+`e2e/project-reactivation.spec.ts` 在 macOS 背景視窗重播 Project 失焦、視窗失焦、Shell 先回焦、視窗回焦的 Electron 事件順序。測試攔截原生 `WebContents.focus()`，先斷言還原後的 owner，再以 Playwright 送鍵核對兩個 Terminal pane 的 PTY 收件和 Agent composer 的草稿、插入點。Quick Note 顯示期間重播回焦，核對 Project 不會搶回輸入。關閉後核對 composer 及插入點。實際 Cmd+Tab 與 OS 第一鍵的路由需在 macOS 桌面驗證。
 
 `e2e/agent-flows.spec.ts` 的 Clear History 案例驗證空對話、回覆中與 idle 但尚有 pending send 的停用提示，也驗證取消、確認、草稿保留，以及開窗後收到新回合時的確認失效。Codex 閒置且支援停止晚到工作時，案例驗證原生確認窗關閉所用的 Escape 會中斷已開始的停止手勢。`e2e/multi-agent-views.spec.ts` 驗證切換 View 關閉確認視窗，重新開啟並確認後，只有目標 View 的本機歷史在重連後清空。
 
@@ -431,7 +429,7 @@ Worker model defaults are covered by `src/main/agent/worker-prefs.test.ts` for p
 
 `e2e/worktree-manual-create.spec.ts` uses the worker's model and effort failures to verify Error when collapsed, the current reason when expanded, retention during Retry, and Idle or Running after ready with historical reports still visible. The same spec checks Disconnected for a closed worker session. The saved-worker recovery cases in `e2e/antigravity-provider.spec.ts` exercise the real Shelf MCP bridge with an isolated Electron fixture and capture the worker row and tool responses.
 
-`e2e/worktree-manual-create.spec.ts` opens Stop delegation for a disconnected worker in a narrow Autopilot sidebar over the connected owner Project and over another connected Project with a reply. It checks center placement, native layer order, Project visibility and bounds, worker details and sidebar scroll geometry. The popup title, message and footer buttons use the Shell's custom interface font and the dialog text size and line height. The case checks the fixed accessible title, the worker name in the configured monospace font, wrapping at 280px, and the standard confirmation button. It exercises the header close button, Cancel, Escape, explicit confirmation and focus restoration. The selected delegation ends and retains its checkout and report. The test composes full-content screenshots from the isolated Shell, Project and popup renderers using their native bounds. The two-worker case moves the Chromium pointer into both edge gutters of each row and checks that only the hovered row changes background and the gutters contain no button hit targets.
+`e2e/worktree-manual-create.spec.ts` opens Stop delegation for a disconnected worker in a narrow Autopilot sidebar over the connected owner Project and over another connected Project with a reply. It checks center placement, the unchanged native layer count, Project visibility and bounds, worker details and sidebar scroll geometry. The popup title, message and footer buttons use the Shell's custom interface font and the dialog text size and line height. The case checks the fixed accessible title, the worker name in the configured monospace font, wrapping at 280px, and the standard confirmation button. It exercises the header close button, Cancel, Escape, explicit confirmation and focus restoration. The selected delegation ends and retains its checkout and report. The test captures full-content screenshots from the Shell document. The two-worker case moves the Chromium pointer into both edge gutters of each row and checks that only the hovered row changes background and the gutters contain no button hit targets.
 
 The Stop confirmation case checks actual focus and computed `outline-style: none` on initial Cancel and during Tab and Shift+Tab navigation. The dark-theme screenshots in Playwright output capture initial Cancel, Tab to Stop delegation, Tab to the header close button and Tab back to Cancel.
 

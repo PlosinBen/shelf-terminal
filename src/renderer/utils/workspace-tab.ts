@@ -1,5 +1,4 @@
 const FIELD_SCOPE_ATTRIBUTE = 'data-tab-fields';
-export const WORKTREE_MODAL_KEY_EVENT = 'worktree-modal-keydown';
 const FIELD_SCOPE = `[${FIELD_SCOPE_ATTRIBUTE}]`;
 export const tabFieldScope = { [FIELD_SCOPE_ATTRIBUTE]: true };
 const EDITABLE_FIELD = 'input:not([type=button], [type=submit], [type=reset], [type=image], [type=hidden]), select, textarea';

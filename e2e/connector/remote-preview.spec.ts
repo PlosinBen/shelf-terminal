@@ -8,7 +8,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { LINK_OPEN, LOCAL_DOCUMENT_SCHEME } from '../../src/shared/link-open-intent';
 import { WEB_SESSION_PARTITION } from '../../src/shared/web-session';
-import { SHELF_MODAL } from '../../src/shared/shelf-modal';
 
 test.use({ homeProjectDirectories: false });
 test.setTimeout(60_000);
@@ -45,7 +44,7 @@ async function verifyDocumentTabs(app: ElectronApplication, shell: Page, project
     await anchor.evaluate((element, href) => element.setAttribute('href', href), url);
     await anchor.click();
   };
-  const previewPanel = () => shelfModalPanel(shell, SHELF_MODAL.linkPreview, '.link-preview-panel');
+  const previewPanel = () => shelfModalPanel(shell, '.link-preview-panel');
   const open = async (name: string) => {
     await clickLink('./' + name);
     const preview = await previewPanel();

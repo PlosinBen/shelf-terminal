@@ -6,7 +6,9 @@ import { useStore } from '../store';
 import { sameProjectTarget } from '@shared/project-target';
 import { sshDestination, sshTargetLabel } from '@shared/ssh-target';
 import type { Connection, FolderListResult } from '@shared/types';
-import type { FolderSelection, ShelfModalContent } from '@shared/shelf-modal';
+import type { Project } from '@shared/projects';
+
+export type FolderSelection = { projectId: string } | { cwd: string; name: string; connection: Connection; maxTabs: number };
 
 function childPath(path: string, name: string, separator: string) {
   return path.endsWith(separator) ? path + name : path + separator + name;
@@ -45,7 +47,7 @@ interface Props {
   defaultLocalPath?: string | null;
   onChangeConnection: () => void;
   onCancel: () => void;
-  projects: ShelfModalContent['projects'];
+  projects: readonly Pick<Project, 'id' | 'cwd' | 'connection'>[];
   onSelect: (selection: FolderSelection) => void;
 }
 

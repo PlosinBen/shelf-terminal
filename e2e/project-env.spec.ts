@@ -36,7 +36,7 @@ async function setupProject(page: Page) {
 async function addProjectEnvVar(page: Page) {
   await page.locator('.sidebar-item').first().click({ button: 'right' });
   await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
-  const panel = await shelfModalPanel(page, 'editProject', '.project-edit-panel');
+  const panel = await shelfModalPanel(page, '.project-edit-panel');
   await expect(panel).toBeVisible({ timeout: 3_000 });
 
   await panel.locator('.default-tab-add', { hasText: 'Add Variable' }).click();
@@ -97,7 +97,7 @@ test('Project Edit has only plain env and leaves legacy secret files untouched',
   const page = await setupProject(shell);
   await shell.locator('.sidebar-item').first().click({ button: 'right' });
   await shell.locator('.context-menu-item', { hasText: 'Edit', exact: true }).click();
-  const panel = await shelfModalPanel(shell, 'editProject', '.project-edit-panel');
+  const panel = await shelfModalPanel(shell, '.project-edit-panel');
   await expect(panel).toBeVisible();
   await expect(panel.getByText('Secret Variables', { exact: true })).toHaveCount(0);
   await expect(panel.getByRole('button', { name: '+ Add Secret', exact: true })).toHaveCount(0);

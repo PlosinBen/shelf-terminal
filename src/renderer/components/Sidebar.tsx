@@ -5,6 +5,8 @@ import { WorktreeScanWarning } from './WorktreeScanWarning';
 import React, { useState, useEffect, useId, useLayoutEffect, useMemo, useRef } from 'react';
 import {
   useStore,
+  toggleSettings,
+  setEditingProjectById,
   projectDisplayLabel,
   setActiveProject,
   updateSettings,
@@ -22,9 +24,7 @@ import { computeVisibleProjectIndices } from '../project-grouping';
 import { ConnectionPlugIcon, FilterIcon, PinIcon, SearchIcon } from './icons';
 import { clampMenuPosition } from '../menu-position';
 import { isContextMenuKey, moveMenuFocus, useKeyboardMenuFocus } from '../utils/renderer-overlay';
-import { openShelfModal } from '../shelf-modal';
 import { AGENT_ACTIVITY, useAgentActivity } from '../agentTabStore';
-import { SHELF_MODAL } from '@shared/shelf-modal';
 
 export type ProjectSearchKeyAction = 'up' | 'down' | 'activate' | 'close' | 'none';
 
@@ -310,7 +310,7 @@ export function Sidebar() {
   };
 
   const handleNewProject = () => {
-    void openShelfModal(SHELF_MODAL.newProject);
+    emit(Events.OPEN_FOLDER_PICKER);
   };
 
   const handleProjectSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -415,7 +415,7 @@ export function Sidebar() {
       <div className="sidebar-header">
         <span>Shelf</span>
         <span className="sidebar-header-actions">
-          <button className="sidebar-btn" tabIndex={-1} onMouseDown={preventButtonFocus} onClick={() => void openShelfModal(SHELF_MODAL.settings)} aria-label="Settings" title={tooltipWithShortcut('Settings', kb.openSettings, isMac)}>&#9881;</button>
+          <button className="sidebar-btn" tabIndex={-1} onMouseDown={preventButtonFocus} onClick={() => toggleSettings()} aria-label="Settings" title={tooltipWithShortcut('Settings', kb.openSettings, isMac)}>&#9881;</button>
           <button className="sidebar-btn" tabIndex={-1} onMouseDown={preventButtonFocus} onClick={handleNewProject} aria-label="New project" title={tooltipWithShortcut('New project', kb.newProject, isMac)}>+</button>
           <button
             ref={filterButtonRef}
@@ -623,7 +623,7 @@ export function Sidebar() {
             )}
             <button
               className="context-menu-item"
-              onClick={() => { void openShelfModal(SHELF_MODAL.editProject, contextMenu.projectId); setContextMenu(null); }}
+              onClick={() => { setEditingProjectById(contextMenu.projectId); setContextMenu(null); }}
             >
               Edit
             </button>
