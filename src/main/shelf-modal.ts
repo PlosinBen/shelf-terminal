@@ -1,13 +1,96 @@
 import { randomUUID } from 'node:crypto';
+import { loadavg } from 'node:os';
 import type { AgentViewRef, DelegationPicker } from '@shared/agent-delegation';
 import { log } from '@shared/logger';
 import { app, ipcMain, WebContentsView, webContents, type BaseWindow, type WebContents } from 'electron';
 import { IPC } from '@shared/ipc-channels';
-import { SHELF_MODAL, SHELF_MODAL_PARAM, SHELL_MODAL_FRAME_PREFIX, SHELL_PORTAL, type ShellModalReservation, type FolderSelection, type ShelfModalContent, type ShelfModalRequest, type ShelfModalAction, type ShelfModalActionRequest, type ShelfModalActionResult } from '@shared/shelf-modal';
+import { E2E_SHELF_MODAL_STARTUP_TIMEOUT_VAR, SHELF_MODAL, SHELF_MODAL_PARAM, SHELL_MODAL_FRAME_PREFIX, SHELL_PORTAL, type ShellPortalKind, type ShellModalReservation, type FolderSelection, type ShelfModalContent, type ShelfModalRequest, type ShelfModalAction, type ShelfModalActionRequest, type ShelfModalActionResult } from '@shared/shelf-modal';
 import { projectRemovalConfirmation } from '@shared/project-removal-confirmation';
 import { getMainWindow } from './app-state';
 import { getProjectsRepository } from './projects/repository-provider';
 import { contentsForProject, hasSelectedInlineProject, isShelfSender, ownerWindowForContents, projectRuntimeSender, usesBackgroundWindows } from './project-windows';
+import { STARTUP_CONSOLE_SIGNAL_LIMIT, summarizeStartupConsoleMessage, summarizeStartupPreloadError } from './startup-diagnostics';
+
+const STARTUP_TIMEOUT_MS = 30_000;
+const STARTUP_SLOW_MS = 5_000;
+
+function startupTimeoutMs(): number {
+  if (process.env.NODE_ENV === 'test') {
+    const override = Number(process.env[E2E_SHELF_MODAL_STARTUP_TIMEOUT_VAR]);
+    if (Number.isInteger(override) && override > 0 && override <= STARTUP_TIMEOUT_MS) return override;
+  }
+  return STARTUP_TIMEOUT_MS;
+}
+
+type StartupFailure = 'timeout' | 'load-rejected' | 'render-process-gone' | 'presentation-failed';
+
+function observeStartup(contents: WebContents, kind: ShelfModalContent['kind'] | ShellPortalKind, fail: (failure: StartupFailure, error: Error) => void) {
+  const webContentsId = contents.id;
+  const startedAt = performance.now();
+  const elapsed = () => Math.round(performance.now() - startedAt);
+  const milestones: Partial<Record<'didStartLoadingMs' | 'domReadyMs' | 'didFinishLoadMs' | 'contentLoadedMs' | 'readyMs', number>> = {};
+  const mark = (milestone: keyof typeof milestones) => { milestones[milestone] ??= elapsed(); };
+  const consoleSignals: { level: 'warning' | 'error'; line: number; message: string }[] = [];
+  let didFailLoad: { errorCode: number } | undefined;
+  let preloadError: { name: string } | undefined;
+  let renderProcessGone: Electron.RenderProcessGoneDetails | undefined;
+
+  const onStart = () => mark('didStartLoadingMs');
+  const onDomReady = () => mark('domReadyMs');
+  const onFinish = () => mark('didFinishLoadMs');
+  const onFail = (_event: Electron.Event, errorCode: number, _description: string, _url: string, isMainFrame: boolean) => {
+    if (!isMainFrame) return;
+    didFailLoad = { errorCode };
+    fail('load-rejected', new Error('Could not load Shelf modal'));
+  };
+  const onPreloadError = (_event: Electron.Event, _path: string, error: Error) => {
+    preloadError = summarizeStartupPreloadError(error);
+  };
+  const onGone = (_event: Electron.Event, { reason, exitCode }: Electron.RenderProcessGoneDetails) => {
+    renderProcessGone = { reason, exitCode };
+    fail('render-process-gone', new Error('Shelf modal renderer exited during startup'));
+  };
+  const onConsole = ({ level, lineNumber, message }: Electron.Event<Electron.WebContentsConsoleMessageEventParams>) => {
+    if (consoleSignals.length >= STARTUP_CONSOLE_SIGNAL_LIMIT || (level !== 'warning' && level !== 'error')) return;
+    consoleSignals.push({ level, line: lineNumber, message: summarizeStartupConsoleMessage(message) });
+  };
+
+  contents.on('did-start-loading', onStart);
+  contents.on('dom-ready', onDomReady);
+  contents.on('did-finish-load', onFinish);
+  contents.on('did-fail-load', onFail);
+  contents.on('preload-error', onPreloadError);
+  contents.on('render-process-gone', onGone);
+  contents.on('console-message', onConsole);
+
+  return {
+    contentLoaded: () => mark('contentLoadedMs'),
+    stop(outcome: 'ready' | StartupFailure | undefined) {
+      contents.off('did-start-loading', onStart);
+      contents.off('dom-ready', onDomReady);
+      contents.off('did-finish-load', onFinish);
+      contents.off('did-fail-load', onFail);
+      contents.off('preload-error', onPreloadError);
+      contents.off('render-process-gone', onGone);
+      contents.off('console-message', onConsole);
+      if (!contents.isDestroyed()) contents.setBackgroundThrottling(true);
+      if (!outcome) return;
+      const elapsedMs = elapsed();
+      if (outcome === 'ready') milestones.readyMs = elapsedMs;
+      const summary = {
+        kind, webContentsId, elapsedMs, ...milestones,
+        loadAvg1m: Math.round(loadavg()[0] * 100) / 100, consoleSignals,
+      };
+      if (outcome !== 'ready') {
+        log.error('shelf-modal', 'Shelf modal startup failed', {
+          ...summary, failure: outcome, didFailLoad, preloadError, renderProcessGone,
+        });
+      } else if (elapsedMs >= STARTUP_SLOW_MS) {
+        log.warn('shelf-modal', 'Shelf modal startup slow', summary);
+      }
+    },
+  };
+}
 
 interface Modal {
   owner: BaseWindow;
@@ -16,6 +99,7 @@ interface Modal {
   shellModalToken?: string;
   opener: WebContents;
   action?: { id: number; settle: (result: ShelfModalActionResult) => void };
+  contentLoaded: () => void;
   ready: () => void;
   finish: (error?: Error, confirmed?: boolean) => void;
 }
@@ -155,6 +239,7 @@ export function registerShelfModals(preload: string, rendererUrl: () => string, 
   ipcMain.handle(IPC.SHELF_MODAL_CONTENT, event => {
     const modal = nativeModalFor(event);
     if (!modal?.content) throw new Error('Shelf modal is unavailable');
+    modal.contentLoaded();
     if (modal.content.editProject) {
       const project = getProjectsRepository().get(modal.content.editProject.id);
       if (!project) throw new Error('Project is unavailable');
@@ -224,7 +309,7 @@ export function registerShelfModals(preload: string, rendererUrl: () => string, 
           queueMicrotask(() => { if (!view.webContents.isDestroyed()) view.webContents.close(); });
           return view.webContents;
         }
-        void mount(owner, opener, view, { shellModalToken: token, origin }).catch(error => {
+        void mount(owner, opener, view, { kind, shellModalToken: token, origin }).catch(error => {
           log.warn('app', 'Could not present reserved Shelf modal: ' + String(error));
         });
         return view.webContents;
@@ -290,10 +375,11 @@ export function registerShelfModals(preload: string, rendererUrl: () => string, 
     const view = new WebContentsView({ webPreferences: { preload, contextIsolation: true, sandbox: true } });
     const url = new URL(rendererUrl());
     url.searchParams.set(SHELF_MODAL_PARAM, content.kind);
-    return mount(owner, sender, view, { content, url: url.href });
+    return mount(owner, sender, view, { kind: content.kind, content, url: url.href });
   }
 
   function mount(owner: BaseWindow, sender: WebContents, view: WebContentsView, options: {
+    kind: ShelfModalContent['kind'] | ShellPortalKind;
     content?: ShelfModalContent;
     shellModalToken?: string;
     url?: string;
@@ -307,7 +393,8 @@ export function registerShelfModals(preload: string, rendererUrl: () => string, 
     view.setBackgroundColor('#00000000');
     view.setVisible(false);
     contents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    contents.on('will-navigate', navigation => navigation.preventDefault());
+    const preventNavigation = (navigation: Electron.Event) => navigation.preventDefault();
+    contents.on('will-navigate', preventNavigation);
 
     return new Promise<boolean>((resolve, reject) => {
       const resize = () => {
@@ -318,12 +405,12 @@ export function registerShelfModals(preload: string, rendererUrl: () => string, 
         if (view.getVisible() && owner.isFocused() && !usesBackgroundWindows()) contents.focus();
       };
       const cancel = () => finish();
-      const finish = (error?: Error, confirmed = false) => {
+      const finish = (error?: Error, confirmed = false, failure?: StartupFailure) => {
         const modal = modals.get(ownerId);
         if (modal?.view !== view) return;
         modals.delete(ownerId);
         modal.action?.settle({ ok: false, error: 'Shelf modal closed' });
-        clearTimeout(timer);
+        stopStartup(failure);
         owner.off('resize', resize);
         owner.off('focus', focusModal);
         owner.off('closed', cancel);
@@ -333,6 +420,9 @@ export function registerShelfModals(preload: string, rendererUrl: () => string, 
         origin?.off('did-start-loading', cancel);
         origin?.off('destroyed', cancel);
         origin?.off('render-process-gone', cancel);
+        contents.off('destroyed', cancel);
+        contents.off('render-process-gone', cancel);
+        contents.off('will-navigate', preventNavigation);
         if (!owner.isDestroyed()) {
           owner.contentView.removeChildView(view);
           if (owner.isFocused() && !usesBackgroundWindows()) {
@@ -347,10 +437,21 @@ export function registerShelfModals(preload: string, rendererUrl: () => string, 
         else resolve(confirmed);
         queueMicrotask(openNextAuthorization);
       };
-      const timer = setTimeout(() => finish(new Error('Shelf modal did not become ready')), 10_000);
-      modals.set(ownerId, { owner, view, content, shellModalToken, opener: sender, finish, ready: () => {
-        if (!contains(owner, origin ?? sender)) { finish(); return; }
+      const fail = (failure: StartupFailure, error: Error) => {
+        if (startup) finish(error, false, failure);
+      };
+      let startup: ReturnType<typeof observeStartup> | undefined = observeStartup(contents, options.kind, fail);
+      const timer = setTimeout(() => fail('timeout', new Error('Shelf modal did not become ready')), startupTimeoutMs());
+      const stopStartup = (outcome: 'ready' | StartupFailure | undefined) => {
         clearTimeout(timer);
+        const active = startup;
+        startup = undefined;
+        active?.stop(outcome);
+      };
+      modals.set(ownerId, { owner, view, content, shellModalToken, opener: sender, finish, contentLoaded: () => startup?.contentLoaded(), ready: () => {
+        if (!startup) return;
+        if (!contains(owner, origin ?? sender)) { finish(); return; }
+        stopStartup('ready');
         view.setVisible(true);
         focusModal();
       } });
@@ -366,11 +467,12 @@ export function registerShelfModals(preload: string, rendererUrl: () => string, 
       contents.once('destroyed', cancel);
       contents.once('render-process-gone', cancel);
       try {
+        if (!contents.isDestroyed()) contents.setBackgroundThrottling(false);
         owner.contentView.addChildView(view);
         resize();
-        if (url) void contents.loadURL(url).catch(error => finish(new Error('Could not load Shelf modal', { cause: error })));
+        if (url) void contents.loadURL(url).catch(error => fail('load-rejected', new Error('Could not load Shelf modal', { cause: error })));
       } catch (error) {
-        finish(new Error('Could not present Shelf modal', { cause: error }));
+        fail('presentation-failed', new Error('Could not present Shelf modal', { cause: error }));
       }
     });
   }

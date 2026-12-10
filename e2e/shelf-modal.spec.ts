@@ -33,6 +33,7 @@ function layers(app: ElectronApplication, project: Page) {
         ownerId: owner.id, visible: children[index].getVisible(), bounds: children[index].getBounds(),
         overlay: overlay < 0 ? null : {
           aboveProject: overlay > index, visible: children[overlay].getVisible(), bounds: children[overlay].getBounds(),
+          backgroundThrottling: (children[overlay] as Electron.WebContentsView).webContents.getBackgroundThrottling(),
           contentSize: owner.getContentSize(),
         },
       };
@@ -52,7 +53,7 @@ async function assertLayer(app: ElectronApplication, project: Page, before: Awai
     };
   }).toMatchObject({
     background: { ownerId: before.ownerId, visible: true, bounds: before.bounds },
-    overlay: { aboveProject: true, visible: true, fillsOwner: true },
+    overlay: { aboveProject: true, visible: true, fillsOwner: true, backgroundThrottling: true },
   });
   const shade = popup.locator('.folder-picker-overlay, .quick-note-overlay, .settings-overlay, .web-perm-overlay');
   const alpha = await shade.evaluate(element => {

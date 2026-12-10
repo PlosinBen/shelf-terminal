@@ -141,6 +141,10 @@ See [root styles and native modal ownership](ui-styles.md#shelf-自繪-modal-入
 | `local(open)` / `onScrim(cb(open))` | A Project main frame reports its same-document modal state. Main blocks sibling input and tells Shell to paint a scrim for the embedded Project. |
 | `reserveShell(kind, projectId?)` / `readyShell(token)` | The Shell main frame reserves a one-use native layer for a Worktree form or global request. A Project ID identifies the originating Project window. Without a Project ID, Shell owns the dialog and may present it in its own document. Main accepts only the reserved empty child window. Shell signals readiness after mounting the dialog. Global requests can retry presentation while an owner is busy. |
 
+Native modal views start hidden with Chromium background throttling disabled so the renderer can reach its readiness IPC. Main restores throttling and removes startup listeners on readiness or teardown. Readiness has a 30-second deadline. In `NODE_ENV=test`, `SHELF_E2E_MODAL_STARTUP_TIMEOUT_MS` can shorten it to a positive whole number of milliseconds.
+
+The `shelf-modal` log records one error on startup failure or one warning when readiness takes at least five seconds. Both include the modal kind, WebContents ID, elapsed time, observed loading milestones, one-minute load average, and up to five startup console warnings or errors. Main redacts console lines that could contain a URL or path and limits each message to 160 characters. Failure diagnostics also capture the main-frame load error code, allowlisted preload error name, and renderer exit reason and code when observed. The first authorized `content()` call supplies `contentLoadedMs` for renderer-backed modals. Shell portals signal readiness through `readyShell(token)` and have no content-load milestone.
+
 ## settings (`shelfApi.settings`)
 
 | Method | Shape |

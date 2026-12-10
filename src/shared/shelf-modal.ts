@@ -5,6 +5,7 @@ import type { LinkOpenInput, LinkPreviewResult } from './link-open-intent';
 import type { ProjectFieldEdit, ProjectMutationResult } from './project-mutations';
 
 export const SHELF_MODAL_PARAM = 'shelfModal';
+export const E2E_SHELF_MODAL_STARTUP_TIMEOUT_VAR = 'SHELF_E2E_MODAL_STARTUP_TIMEOUT_MS';
 export const SHELL_MODAL_FRAME_PREFIX = 'shelf-modal-portal:';
 export const SHELL_PORTAL = { worktree: 'worktree', globalRequest: 'globalRequest' } as const;
 export type ShellPortalKind = typeof SHELL_PORTAL[keyof typeof SHELL_PORTAL];

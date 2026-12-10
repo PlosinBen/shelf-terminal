@@ -23,6 +23,7 @@ import {
 } from '@shared/project-windows';
 import { getMainWindow, getSettings } from './app-state';
 import { getProjectsRepository } from './projects/repository-provider';
+import { STARTUP_CONSOLE_SIGNAL_LIMIT, summarizeStartupConsoleMessage, summarizeStartupPreloadError } from './startup-diagnostics';
 
 interface Runtime {
   projectId: string;
@@ -243,15 +244,8 @@ function disposeRuntime(runtime: Runtime) {
   publish(runtime.projectId);
 }
 
-const preloadErrorNames = new Set([
-  'Error', 'AggregateError', 'EvalError', 'RangeError', 'ReferenceError', 'SyntaxError', 'TypeError', 'URIError',
-]);
-
 const PROJECT_STARTUP_TIMEOUT_MS = 30_000;
 const PROJECT_STARTUP_SLOW_MS = 5_000;
-const STARTUP_CONSOLE_SIGNAL_LIMIT = 5;
-const STARTUP_CONSOLE_MESSAGE_LIMIT = 160;
-
 interface StartupMilestones {
   didStartLoadingMs?: number;
   domReadyMs?: number;
@@ -272,14 +266,6 @@ export function recordProjectSettingsLoad(event: FrameSender) {
   if (startupDiagnostics.has(contents.id) && isMainFrame(event, contents)) {
     markStartupMilestone(contents.id, 'settingsLoadedMs');
   }
-}
-
-function summarizeStartupConsoleMessage(message: string): string {
-  const [firstLine] = message.split(/\r\n|[\r\n\u2028\u2029]/, 1);
-  // Redact the whole line when a path or URL may contain spaces.
-  if (/[\\/]|%2f|%5c|\b[a-z][a-z\d+.-]*:[^\s]/i.test(firstLine)) return '[redacted]';
-  if (firstLine.length === message.length && firstLine.length <= STARTUP_CONSOLE_MESSAGE_LIMIT) return firstLine;
-  return firstLine.slice(0, STARTUP_CONSOLE_MESSAGE_LIMIT - 1) + '…';
 }
 
 function projectStartupTimeoutMs(): number {
@@ -317,7 +303,7 @@ async function waitForStartup(runtime: Runtime, url: string, listening: Promise<
     didFailLoad = { errorCode };
   };
   const onPreloadError = (_event: Event, _path: string, error: Error) => {
-    preloadError = { name: preloadErrorNames.has(error.name) ? error.name : 'unknown' };
+    preloadError = summarizeStartupPreloadError(error);
   };
   const onRenderProcessGone = (_event: Event, { reason, exitCode }: RenderProcessGoneDetails) => {
     renderProcessGone = { reason, exitCode };
