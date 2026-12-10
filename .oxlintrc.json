@@ -35,6 +35,24 @@
       "rules": {
         "no-restricted-properties": ["error", { "property": "only", "message": "Remove focused Playwright tests before committing." }]
       }
+    },
+    {
+      "files": ["e2e/**/*"],
+      "excludeFiles": ["e2e/launch-electron.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@playwright/test", "playwright", "playwright-core"],
+                "importNames": ["_electron"],
+                "message": "Import launchElectron from e2e/launch-electron.ts or use the shared Electron fixture."
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

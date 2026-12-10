@@ -6,6 +6,6 @@ import { alias } from './aliases';
 export default defineConfig({
   resolve: { alias },
   test: {
-    include: ['src/**/*.test.ts', 'agent-server/**/*.test.ts', 'e2e/launch-electron.test.ts', 'scripts/lint-renderer-*.test.mjs'],
+    include: ['src/**/*.test.ts', 'agent-server/**/*.test.ts', 'e2e/launch-electron.test.ts', 'scripts/lint-*.test.mjs'],
   },
 });

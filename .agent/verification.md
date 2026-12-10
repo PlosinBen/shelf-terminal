@@ -14,6 +14,7 @@ title: Shelf — 驗證能力與執行入口
 - 優先使用 `package.json` 定義的 npm scripts，避免直接組 `tsc --noEmit`、`vitest run` 等底層指令，以減少額外審閱。UI 行為走既有 E2E fixture，避免直接用 `npm run dev` 或 `npx electron` 啟動產品。
 - E2E 包含 build、耗時較長。用當前工具提供的背景執行方式啟動 `npm run test:e2e -- <spec>`（例如 Bash 工具的 `run_in_background`），保留輸出並追蹤完成。無背景工具時如實指出限制。
 - Electron E2E 透過 [共用 launcher](../e2e/launch-electron.ts) 啟動。macOS 預設以 Electron `-r` 在 app 入口載入前套用 `accessory` activation policy，並讓隔離的 Chromium profile 使用測試 keychain。只隱藏 BrowserWindow 仍可能在啟動時切換 macOS 前景或 Space。共用 fixture、個別 spec 的直接啟動及 connector fixture 都使用此入口。
+- `npm run lint` 透過 Oxlint 限制 `e2e/` 下的 Playwright `_electron` 匯入（含別名）。只有 `e2e/launch-electron.ts` 可以直接匯入，其他檔案請使用 `launchElectron` 或共用 Electron fixture。一般 `test`、`expect` 匯入可照常使用，Playwright 的 `.only` 仍會觸發 lint 錯誤。
 - macOS 預設 launcher 另傳入 `--shelf-e2e-background-windows`。在 `NODE_ENV=test` 下，Project Window 略過 `BaseWindow.show()`、`BaseWindow.focus()` 和會聚焦承載窗的 `WebContents.focus()`。Tabs 的搬移與 Chromium 輸入照常執行。`e2e/project-window.spec.ts` 攔截上述 Electron API，核對彈出、「前往」及收回未呼叫這些 API，並核對兩個視窗的可見與焦點狀態。明確選用原生模式的 fixture 不傳入此參數。
 - 若 macOS worker 的 Electron 在測試斷言前以 `SIGABRT` 停在 `_RegisterApplication`，請依 PID 對照系統 sandbox log。若 WindowServer 或 LaunchServices 的 Mach lookup 遭拒，停止在該環境重試 GUI 案例。由可啟動 GUI 的 parent 或測試環境，在同一 worktree 與同一份變更上先跑一個受影響案例，確認啟動成功後再完成受影響的 specs；交付時記錄實際測試版本與結果。
 - `npm run test:unit` 執行 `e2e/launch-electron.test.ts`，驗證 macOS 預設與原生模式及 Linux／Windows 的 launch 參數，無需啟動 Electron。`e2e/app-startup.spec.ts` 在 macOS 啟動 Electron，核對共用 fixture 的 preload 成功在 ready 前執行。前景與 Space 是否切換需在 macOS 桌面觀察。
@@ -265,7 +266,7 @@ Shelf 內建 HTTP MCP 的工具探索可從 main debug log 的 `[shelf-mcp] Disc
 |---|---|---|
 | 程式碼、測試與 renderer CSS lint | `npm run lint` | Oxlint 掃描 src、agent-server、e2e、scripts 和根目錄 TypeScript，隨後執行 [renderer CSS 字級檢查](../scripts/lint-renderer-font-size.mjs)與[間距檢查](../scripts/lint-renderer-spacing.mjs)。error 阻擋 npm test 與發版，warning 供人工判讀。規則見 [.oxlintrc.json](../.oxlintrc.json) 和 [字級階層](contracts/ui-styles.md#字級階層type-scale)。 |
 | TypeScript 靜態相容性 | `npm run typecheck` | 型別檢查；不能證明 runtime／UI 行為 |
-| 模組、provider 與工具邏輯 | `npm run test:unit`；篩選時 `npm run test:unit -- <test-file>` | 收集 `src/**/*.test.ts`、`agent-server/**/*.test.ts`、`e2e/launch-electron.test.ts` 與 `scripts/lint-renderer-*.test.mjs`。CSS lint 測試以暫存 CSS 檔執行 lint 腳本，驗證退出碼和診斷。 |
+| 模組、provider 與工具邏輯 | `npm run test:unit`；篩選時 `npm run test:unit -- <test-file>` | 收集 `src/**/*.test.ts`、`agent-server/**/*.test.ts`、`e2e/launch-electron.test.ts` 與 `scripts/lint-*.test.mjs`。CSS lint 測試以暫存 CSS 檔執行 lint 腳本。[E2E lint 測試](../scripts/lint-e2e-electron.test.mjs) 用專案的 Oxlint 設定檢查暫存 TypeScript 檔。兩者皆核對退出碼及診斷。 |
 | 主機程序記憶體取得 | `npm run test:memory-host` | [host integration test](../src/shared/process-memory-sampler.integration.test.ts) 使用真實平台 adapter；依主機支援判斷執行，不證明其他平台 |
 | Renderer／IPC／main／agent wire | `npm run test:e2e`；單一 spec 如 `npm run test:e2e -- e2e/skills.spec.ts` | [共用 fixture](../e2e/helpers.ts) 啟動實際 Electron，但 backend 換 fake provider；不能據此宣稱真實 SDK／登入／模型服務已驗證 |
 | Docker connector | `npm run test:docker` | 真實 Docker fixture；需 Docker daemon、可取得 image，檢查 [docker spec](../e2e/connector/docker.spec.ts) 的具體行為與前提 |
