@@ -1,4 +1,5 @@
 import { app, BaseWindow, WebContentsView, dialog, ipcMain, webContents, type BrowserWindow, type Event, type RenderProcessGoneDetails, type WebContents, type WebFrameMain } from 'electron';
+import { loadavg } from 'node:os';
 import { IPC } from '@shared/ipc-channels';
 import { isAgentProvider } from '@shared/agent-providers';
 import { DEFAULT_MAX_PROJECT_WINDOWS } from '@shared/defaults';
@@ -247,6 +248,39 @@ const preloadErrorNames = new Set([
 ]);
 
 const PROJECT_STARTUP_TIMEOUT_MS = 30_000;
+const PROJECT_STARTUP_SLOW_MS = 5_000;
+const STARTUP_CONSOLE_SIGNAL_LIMIT = 5;
+const STARTUP_CONSOLE_MESSAGE_LIMIT = 160;
+
+interface StartupMilestones {
+  didStartLoadingMs?: number;
+  domReadyMs?: number;
+  didFinishLoadMs?: number;
+  settingsLoadedMs?: number;
+  readyMs?: number;
+}
+
+const startupDiagnostics = new Map<number, { startedAt: number; milestones: StartupMilestones }>();
+
+function markStartupMilestone(webContentsId: number, milestone: keyof StartupMilestones) {
+  const startup = startupDiagnostics.get(webContentsId);
+  if (startup) startup.milestones[milestone] ??= Math.round(performance.now() - startup.startedAt);
+}
+
+export function recordProjectSettingsLoad(event: FrameSender) {
+  const contents = event.sender;
+  if (startupDiagnostics.has(contents.id) && isMainFrame(event, contents)) {
+    markStartupMilestone(contents.id, 'settingsLoadedMs');
+  }
+}
+
+function summarizeStartupConsoleMessage(message: string): string {
+  const [firstLine] = message.split(/\r\n|[\r\n\u2028\u2029]/, 1);
+  // Redact the whole line when a path or URL may contain spaces.
+  if (/[\\/]|%2f|%5c|\b[a-z][a-z\d+.-]*:[^\s]/i.test(firstLine)) return '[redacted]';
+  if (firstLine.length === message.length && firstLine.length <= STARTUP_CONSOLE_MESSAGE_LIMIT) return firstLine;
+  return firstLine.slice(0, STARTUP_CONSOLE_MESSAGE_LIMIT - 1) + '…';
+}
 
 function projectStartupTimeoutMs(): number {
   if (process.env.NODE_ENV === 'test') {
@@ -260,12 +294,23 @@ async function waitForStartup(runtime: Runtime, url: string, listening: Promise<
   const contents = runtime.view.webContents;
   const webContentsId = contents.id;
   const startedAt = performance.now();
+  const milestones: StartupMilestones = {};
+  const consoleSignals: { level: 'warning' | 'error'; line: number; message: string }[] = [];
   let mainFrameLoad: 'pending' | 'finished' | 'failed' = 'pending';
   let didFailLoad: { errorCode: number } | undefined;
   let preloadError: { name: string } | undefined;
   let renderProcessGone: RenderProcessGoneDetails | undefined;
 
-  const onFinishLoad = () => { mainFrameLoad = 'finished'; };
+  const onStartLoading = () => markStartupMilestone(webContentsId, 'didStartLoadingMs');
+  const onDomReady = () => markStartupMilestone(webContentsId, 'domReadyMs');
+  const onFinishLoad = () => {
+    markStartupMilestone(webContentsId, 'didFinishLoadMs');
+    mainFrameLoad = 'finished';
+  };
+  const onConsoleMessage = ({ level, lineNumber, message }: Event<Electron.WebContentsConsoleMessageEventParams>) => {
+    if (consoleSignals.length >= STARTUP_CONSOLE_SIGNAL_LIMIT || (level !== 'warning' && level !== 'error')) return;
+    consoleSignals.push({ level, line: lineNumber, message: summarizeStartupConsoleMessage(message) });
+  };
   const onFailLoad = (_event: Event, errorCode: number, _description: string, _url: string, isMainFrame: boolean) => {
     if (!isMainFrame) return;
     mainFrameLoad = 'failed';
@@ -278,7 +323,22 @@ async function waitForStartup(runtime: Runtime, url: string, listening: Promise<
     renderProcessGone = { reason, exitCode };
   };
 
+  const summary = (elapsedMs: number) => ({
+    projectId: runtime.projectId,
+    webContentsId,
+    elapsedMs,
+    ...milestones,
+    visible: runtime.visible,
+    liveRuntimes: runtimes.size,
+    loadAvg1m: Math.round(loadavg()[0] * 100) / 100,
+    ...(consoleSignals.length ? { consoleSignals } : {}),
+  });
+
+  startupDiagnostics.set(webContentsId, { startedAt, milestones });
+  contents.on('did-start-loading', onStartLoading);
+  contents.on('dom-ready', onDomReady);
   contents.on('did-finish-load', onFinishLoad);
+  contents.on('console-message', onConsoleMessage);
   contents.on('did-fail-load', onFailLoad);
   contents.on('preload-error', onPreloadError);
   contents.on('render-process-gone', onRenderProcessGone);
@@ -290,11 +350,13 @@ async function waitForStartup(runtime: Runtime, url: string, listening: Promise<
   try {
     contents.setBackgroundThrottling(false);
     await Promise.race([Promise.all([contents.loadURL(url), listening]), timeout]);
+    const elapsedMs = Math.round(performance.now() - startedAt);
+    if (elapsedMs >= PROJECT_STARTUP_SLOW_MS) {
+      log.warn('project-window', 'Project renderer startup slow', summary(elapsedMs));
+    }
   } catch (error) {
     log.error('project-window', 'Project renderer startup failed', {
-      projectId: runtime.projectId,
-      webContentsId,
-      elapsedMs: Math.round(performance.now() - startedAt),
+      ...summary(Math.round(performance.now() - startedAt)),
       failure: error === timeoutError ? 'timeout' : 'load-rejected',
       mainFrameLoad,
       ready: runtime.receivingCommands ? 'matched' : 'missing',
@@ -305,7 +367,11 @@ async function waitForStartup(runtime: Runtime, url: string, listening: Promise<
     throw error;
   } finally {
     clearTimeout(timer);
+    startupDiagnostics.delete(webContentsId);
+    contents.off('did-start-loading', onStartLoading);
+    contents.off('dom-ready', onDomReady);
     contents.off('did-finish-load', onFinishLoad);
+    contents.off('console-message', onConsoleMessage);
     contents.off('did-fail-load', onFailLoad);
     contents.off('preload-error', onPreloadError);
     contents.off('render-process-gone', onRenderProcessGone);
@@ -477,6 +543,7 @@ export function registerProjectWindowHandlers(config: ProjectWindowConfig) {
     const projectId = projectRuntimeSender(event);
     const runtime = projectId ? runtimes.get(projectId) : undefined;
     if (runtime) {
+      markStartupMilestone(event.sender.id, 'readyMs');
       runtime.receivingCommands = true;
       runtime.rendererReady();
       runtime.view.webContents.send(IPC.PROJECT_WINDOW_VISIBILITY, runtime.visible);

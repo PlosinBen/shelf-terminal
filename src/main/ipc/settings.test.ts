@@ -3,11 +3,12 @@ import { DEFAULT_SETTINGS } from '@shared/defaults';
 import { IPC } from '@shared/ipc-channels';
 import type { AppSettings } from '@shared/types';
 
-const { handle, saveSettings, send, requireShell } = vi.hoisted(() => ({
+const { handle, saveSettings, send, requireShell, recordProjectSettingsLoad } = vi.hoisted(() => ({
   handle: vi.fn(),
   saveSettings: vi.fn<(settings: AppSettings) => Promise<void>>(),
   send: vi.fn(),
   requireShell: vi.fn(),
+  recordProjectSettingsLoad: vi.fn(),
 }));
 let latest: AppSettings;
 
@@ -19,7 +20,7 @@ vi.mock('../app-state', () => ({
 }));
 vi.mock('../settings-store', () => ({ saveSettings }));
 vi.mock('../agent', () => ({ setAgentIdleTeardownMinutes: vi.fn() }));
-vi.mock('../project-windows', () => ({ requireShell, liveProjectContents: () => [{ send }] }));
+vi.mock('../project-windows', () => ({ requireShell, recordProjectSettingsLoad, liveProjectContents: () => [{ send }] }));
 vi.mock('../shelf-modal', () => ({ isSettingsModalSender: () => false, shelfModalContents: () => [] }));
 
 const { registerSettingsHandlers } = await import('./settings');
@@ -34,6 +35,14 @@ function saveHandler(): (event: object, draft: AppSettings, baseline: AppSetting
   registerSettingsHandlers();
   return handle.mock.calls.find(([channel]) => channel === IPC.SETTINGS_SAVE)![1];
 }
+
+it('records the settings load sender and returns current settings', () => {
+  registerSettingsHandlers();
+  const load = handle.mock.calls.find(([channel]) => channel === IPC.SETTINGS_LOAD)![1];
+  const event = { sender: { id: 42 } };
+  expect(load(event)).toBe(latest);
+  expect(recordProjectSettingsLoad).toHaveBeenCalledExactlyOnceWith(event);
+});
 
 it('serializes writes and merges each draft against the last successful save', async () => {
   let finishFirst!: () => void;

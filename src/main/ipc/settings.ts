@@ -1,4 +1,4 @@
-import { liveProjectContents, requireShell } from '../project-windows';
+import { liveProjectContents, recordProjectSettingsLoad, requireShell } from '../project-windows';
 import { ipcMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import { saveSettings } from '../settings-store';
@@ -12,7 +12,8 @@ import { isSettingsModalSender, shelfModalContents } from '../shelf-modal';
 
 export function registerSettingsHandlers(): void {
   let pendingSave = Promise.resolve();
-  ipcMain.handle(IPC.SETTINGS_LOAD, () => {
+  ipcMain.handle(IPC.SETTINGS_LOAD, event => {
+    recordProjectSettingsLoad(event);
     return getSettings();
   });
 

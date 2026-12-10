@@ -130,6 +130,7 @@ for (const fault of ['navigation held', 'READY held'] as const) {
       const onReady: typeof handleReady = (event, ...args) => {
         if (event.sender.id === targetId && event.senderFrame === event.sender.mainFrame) {
           heldReady = true;
+          void event.sender.executeJavaScript('console.warn("Startup diagnostics fixture")');
           return;
         }
         handleReady(event, ...args);
@@ -174,14 +175,34 @@ for (const fault of ['navigation held', 'READY held'] as const) {
     await testInfo.attach('startup failure log', { path: logFile, contentType: 'text/plain' });
     expect(lines).toHaveLength(1);
     const [summary] = JSON.parse(lines[0].slice(lines[0].indexOf(' [{') + 1));
-    expect(summary).toEqual({
+    expect(summary).toMatchObject({
       projectId: id,
       webContentsId,
       elapsedMs: expect.any(Number),
       failure: 'timeout',
       mainFrameLoad: fault === 'navigation held' ? 'pending' : 'finished',
       ready: 'missing',
+      visible: expect.any(Boolean),
+      liveRuntimes: 1,
+      loadAvg1m: expect.any(Number),
     });
+    expect(summary).not.toHaveProperty('readyMs');
+    if (fault === 'READY held') {
+      expect(summary.consoleSignals).toContainEqual({
+        level: 'warning', line: expect.any(Number), message: 'Startup diagnostics fixture',
+      });
+    } else {
+      expect(summary).not.toHaveProperty('consoleSignals');
+    }
+    for (const milestone of ['didStartLoadingMs', 'domReadyMs', 'didFinishLoadMs', 'settingsLoadedMs']) {
+      if (fault === 'navigation held') {
+        expect(summary).not.toHaveProperty(milestone);
+      } else {
+        expect(Number.isInteger(summary[milestone])).toBe(true);
+        expect(summary[milestone]).toBeGreaterThanOrEqual(0);
+        expect(summary[milestone]).toBeLessThanOrEqual(summary.elapsedMs);
+      }
+    }
     expect(summary.elapsedMs).toBeGreaterThanOrEqual(2_450);
     expect(summary.elapsedMs).toBeLessThan(8_000);
 
