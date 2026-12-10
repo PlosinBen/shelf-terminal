@@ -122,6 +122,11 @@ for (const requestedWidth of [1000, 600, 400, 320]) {
       }
     }
     await runtime.screenshot({ path: testInfo.outputPath('command-picker.png') });
+    // Keep the pointer over the list while keyboard navigation scrolls rows beneath it.
+    const items = list.locator('.command-picker-item');
+    await items.nth(1).hover();
+    await expect(items.nth(1)).toHaveAttribute('aria-current', 'true');
+    await items.first().hover();
     await filter.press('Tab');
     await expect(list.locator('.selected')).toContainText('diagnostics 0');
     await filter.press('ArrowDown');

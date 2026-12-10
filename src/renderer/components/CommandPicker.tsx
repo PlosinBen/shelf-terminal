@@ -156,7 +156,10 @@ export function CommandPicker() {
               key={`${cmd.label}-${cmd.command}-${i}`}
               className={`command-picker-item ${i === selectedIndex ? 'selected' : ''}`}
               onClick={() => executeCommand(cmd)}
-              onMouseEnter={() => setSelectedIndex(i)}
+              onMouseMove={event => {
+                // Scrolling a new row under a stationary pointer must preserve keyboard selection.
+                if (event.movementX || event.movementY) setSelectedIndex(i);
+              }}
             >
               <span className="command-picker-label">{cmd.label}</span>
               <span className="command-picker-cmd">{cmd.command}</span>

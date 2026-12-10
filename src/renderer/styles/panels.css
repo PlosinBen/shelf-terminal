@@ -485,8 +485,8 @@
   margin: var(--space-2) var(--space-3) 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
-  /* Leave room for the editor when the pane is short. */
-  max-height: min(192px, 25%);
+  /* Whole CSS pixels keep the last row fully visible at the maximum scroll offset. */
+  max-height: min(192px, round(down, 25%, 1px));
   overflow-y: auto;
 }
 .skills-file-item {

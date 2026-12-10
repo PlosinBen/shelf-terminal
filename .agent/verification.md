@@ -112,7 +112,7 @@ Antigravity View 案例透過正式 skills IPC 新增 skill，核對已開啟的
 
 `npm run test:e2e -- e2e/devtools-panel.spec.ts` 使用隔離 Electron 驗證 Dev Tools 的空結果、無效輸入提示、操作失敗及重試。測試以不完整的 UTF-16 字元觸發 URL 編碼例外，並注入 digest、UUID 與剪貼簿 API 失敗。案例核對失敗時仍可查看上一筆成功結果，以及剪貼簿寫入成功後才顯示勾號。剪貼簿 fixture 不寫入系統剪貼簿。
 
-`npm run test:e2e -- e2e/narrow-dialogs.spec.ts` 使用隔離的本機 Project 與暫存設定，透過 Electron 原生視窗調整 content width。案例請求 1000、600、400 與 320 CSS px，並以主機實際接受的寬度檢查 Settings 各分頁、Project Edit 與 Command Picker。測試核對水平溢出、操作按鈕、鍵盤焦點及垂直捲動，並保留截圖。視窗管理器的最小尺寸可能依平台而異。
+`npm run test:e2e -- e2e/narrow-dialogs.spec.ts` 使用隔離的本機 Project 與暫存設定，透過 Electron 原生視窗調整 content width。案例請求 1000、600、400 與 320 CSS px，並以主機實際接受的寬度檢查 Settings 各分頁、Project Edit 與 Command Picker。測試核對水平溢出、操作按鈕、鍵盤焦點及垂直捲動，並保留截圖。Command Picker 另核對滑鼠移動能選取指令，以及游標停在清單上時，方向鍵能一路選到可見的最後一列。視窗管理器的最小尺寸可能依平台而異。
 
 `npm run test:e2e -- e2e/project-edit-entry.spec.ts` 使用隔離 Electron 核對無效本機目錄的路徑提示與連線限制、Command Picker 的兩種空狀態，以及缺失 worktree 的編輯限制。案例透過鍵盤開啟作用中專案的 Project Edit，核對取消、保存及返回 Terminal 的焦點。
 

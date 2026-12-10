@@ -410,6 +410,7 @@ test('Skills editor keeps the content usable with a long file list', async ({ sh
   const lastFile = list.getByRole('button', { name: lastPath, exact: true });
   await list.hover();
   await page.mouse.wheel(0, 2000);
+  await expect.poll(() => list.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
   await expect(lastFile).toBeInViewport({ ratio: 1 });
   await lastFile.click();
   await expect(lastFile.locator('..')).toHaveClass(/active/);
