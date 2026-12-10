@@ -132,7 +132,7 @@ function preserveAppLogs(userDataDir: string, testInfo: TestInfo) {
   }
 }
 
-async function closeTestApp(app: ElectronApplication) {
+export async function closeTestApp(app: ElectronApplication) {
   let child: ReturnType<ElectronApplication['process']> | undefined;
   try {
     child = app.process?.();
@@ -393,40 +393,31 @@ export async function stubNativeConfirmation(app: ElectronApplication, accept: b
     (dialog as typeof dialog & { lastConfirmation: Electron.MessageBoxOptions | null }).lastConfirmation);
 }
 
-/** Resolve the native project renderer created by the shell's Connect entry. */
+/** Connect the selected project and wait for one of its tabs in the shell. */
 export async function connectToProject(shell: Page, connect = () => shell.locator('.connect-prompt').click()): Promise<Page> {
-  const [project] = await Promise.all([
-    shell.context().waitForEvent('page', { predicate: page => page !== shell }),
-    connect(),
-  ]);
-  await project.waitForURL(url => url.searchParams.has('projectWindow'));
-  await expect(project.locator('.tab-bar .tab').first()).toBeVisible();
-  return project;
+  await connect();
+  return selectedProjectPage(shell);
 }
 
-/** Look up the exact project target for main-to-renderer test events. */
+/** Look up the shell target for main-to-renderer test events. */
 export async function projectContents(app: ElectronApplication, project: Page) {
-  await project.waitForURL(url => url.searchParams.has('projectWindow'));
-  return app.evaluateHandle(({ webContents }, url) => {
-    const contents = webContents.getAllWebContents().find(candidate => candidate.getURL() === url);
-    if (!contents) throw new Error('Project renderer WebContents is unavailable');
+  return app.evaluateHandle(({ BrowserWindow }, url) => {
+    const contents = BrowserWindow.getAllWindows().find(window => window.webContents.getURL() === url)?.webContents;
+    if (!contents) throw new Error('Shelf window WebContents is unavailable');
     return contents;
   }, project.url());
 }
 
+/** Wait for a project to mount, including when it is running in the background. */
 export async function projectPage(shell: Page, projectId: string): Promise<Page> {
-  const matches = (page: Page) => !page.isClosed() && !!page.url()
-    && new URL(page.url()).searchParams.get('projectWindow') === projectId;
-  let target: Page | undefined;
-  await expect.poll(() => {
-    target = shell.context().pages().find(matches);
-    return !!target;
-  }).toBe(true);
-  return target!;
+  await expect(shell.locator(`[data-view-project-id=${JSON.stringify(projectId)}]`).first()).toBeAttached();
+  return shell;
 }
 
 export async function selectedProjectPage(shell: Page): Promise<Page> {
-  const projectId = await shell.locator('.sidebar-item.active').getAttribute('data-project-id');
+  const projectId = await shell.locator('.terminal-section').getAttribute('data-active-project-id');
   if (!projectId) throw new Error('Expected a selected project in the Shelf window');
-  return projectPage(shell, projectId);
+  await expect(shell.locator(`[data-view-project-id=${JSON.stringify(projectId)}] > :visible`).first()).toBeVisible();
+  await expect(shell.locator('.tab-bar .tab').first()).toBeVisible();
+  return shell;
 }

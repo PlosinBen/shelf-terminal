@@ -3,7 +3,7 @@ import { TERMINAL_STARTUP_LOG_TAG } from '../terminal-init-session';
 import { log } from '@shared/logger';
 import { IPC } from '@shared/ipc-channels';
 import { trackPtySize, spawnPty, writePty, resizePty, killPty, setMuted } from '../pty-manager';
-import { claimProjectTab, forgetProjectTab, ownerWindowForContents, ownsProjectTab, projectRuntimeSender } from '../project-windows';
+import { claimProjectTab, forgetProjectTab, ownerWindowForContents, ownsProjectTab } from '../project-windows';
 import { getProjectsRepository } from '../projects/repository-provider';
 import { resolveProjectEnv } from '../project-env';
 import type { PtySpawnPayload, PtyInputPayload, PtyResizePayload, PtyKillPayload } from '@shared/types';
@@ -12,14 +12,12 @@ import { ensureExternalUrlLauncher } from '../external-url-launcher';
 
 export function registerPtyHandlers(): void {
   ipcMain.handle(IPC.PTY_SPAWN, async (event, payload: PtySpawnPayload) => {
-    if (!claimProjectTab(event, payload.projectId, payload.tabId)) throw new Error('Terminal belongs to another renderer');
-    if (projectRuntimeSender(event)) {
-      const project = getProjectsRepository().get(payload.projectId);
-      if (!project) throw new Error('Project no longer exists');
-      payload = { ...payload, cwd: project.cwd, connection: project.connection, initScript: project.initScript ?? undefined };
-    }
+    const project = getProjectsRepository().get(payload.projectId);
+    if (!project) throw new Error('Project no longer exists');
+    if (!claimProjectTab(event, project.id, payload.tabId)) throw new Error('Terminal belongs to another renderer');
+    const { cwd, connection, initScript } = project;
     const started = Date.now();
-    const context = `project=${payload.projectId} tab=${payload.tabId} connection=${payload.connection.type}`;
+    const context = `project=${payload.projectId} tab=${payload.tabId} connection=${connection.type}`;
     let stage = 'request';
     const trace = (next: string) => {
       stage = next;
@@ -41,8 +39,8 @@ export function registerPtyHandlers(): void {
         trace('environment:complete');
         trace('launcher:start');
         const launcher = await ensureExternalUrlLauncher(
-          createConnector(payload.connection),
-          payload.connection,
+          createConnector(connection),
+          connection,
           undefined,
           (step) => trace(`launcher:${step}`),
         );
@@ -51,10 +49,10 @@ export function registerPtyHandlers(): void {
         await spawnPty(
           payload.projectId,
           payload.tabId,
-          payload.cwd,
-          payload.connection,
+          cwd,
+          connection,
           mainWindow,
-          payload.initScript,
+          initScript ?? undefined,
           payload.tabCmd,
           env,
           { BROWSER: launcher },

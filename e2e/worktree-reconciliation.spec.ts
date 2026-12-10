@@ -221,7 +221,7 @@ test.describe('worktree reconciliation', () => {
     const gitBefore = git(base, 'worktree', 'list', '--porcelain');
     await rows().first().click({ button: 'right' });
     const runtime = await connectToProject(page, () => page.locator('.context-menu-item', { hasText: /^Connect$/ }).click());
-    await expect(runtime).toHaveURL(url => url.searchParams.get('projectWindow') === registeredChild.id);
+    await expect(runtime.locator('.terminal-section')).toHaveAttribute('data-active-project-id', registeredChild.id);
     await openAgentTab(runtime);
     await sendAgentPrompt(runtime, 'hello');
     const historyCount = () => page.evaluate(async () => {

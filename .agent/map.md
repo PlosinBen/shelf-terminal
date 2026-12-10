@@ -15,7 +15,7 @@ title: shelf-terminal — Intent → File Index
 | Runtime 目標與工具稽核 | `agent/runtime-target.ts`、`agent/app-tool-audit.ts` | 判別遠端架構與 libc、記錄工具呼叫 |
 | Worker 偏好與輸入政策 | `agent/worker-prefs.ts`、`agent/provider-input-policy.ts` | 解析 worker 啟動偏好與 provider 可接受的輸入 |
 | Worktree 新增 | `worktree/add.ts` | 在專案的 connector 上建立 checkout 並記錄來源分支 |
-| Project Tabs 視窗與 IPC ownership | `project-windows.ts` | 專案 renderer、inline slot、獨立容器、sender/frame 與 tab routing |
+| Project IPC ownership | `project-windows.ts` | Shell 與舊版專案 renderer 的 sender/frame 驗證、tab routing，以及待清理的 inline 與獨立容器 |
 | 主視窗生命週期 | `window-lifecycle.ts` | 決定 macOS activate 時是否需要重建視窗 |
 | App lifecycle, IPC wiring | `index.ts` | app/window 啟動、`registerAllIpcHandlers()` 一次註冊、Agent/updater 接線與 quit cleanup 的中樞 |
 | Agent history 退出 gate | `app-exit.ts` + `../shared/app-exit.ts` | main 退出 controller、correlated bridge、timeout／Retry／Cancel／Force 與共享 payload |

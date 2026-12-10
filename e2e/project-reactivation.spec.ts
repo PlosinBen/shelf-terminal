@@ -1,6 +1,5 @@
 import { IPC } from '../src/shared/ipc-channels';
-import { SHELF_MODAL } from '../src/shared/shelf-modal';
-import { connectToProject, expect, openAgentTab, projectContents, shelfModalPage, test } from './helpers';
+import { connectToProject, expect, openAgentTab, projectContents, test } from './helpers';
 
 test.use({ homeProjectDirectories: false, isolatedLocalHome: true });
 test.skip(process.platform !== 'darwin', 'Replays the macOS Electron focus event order');
@@ -12,34 +11,24 @@ test('reactivation returns input to the original Project pane and composer caret
   await shell.reload();
   await shell.locator('.sidebar-item').click();
   const project = await connectToProject(shell);
-  const projectId = await (await projectContents(app, project)).evaluate(contents => contents.id);
+  expect(project).toBe(shell);
+  const contents = await projectContents(app, project);
+  const contentsId = await contents.evaluate(contents => contents.id);
   const simulateActivation = () => app.evaluate(({ BrowserWindow, webContents }, id) => {
-    const shellWindow = BrowserWindow.getAllWindows()[0];
-    const projectContents = webContents.fromId(id)!;
-    const shellContents = shellWindow.webContents;
-    let owner: Electron.WebContents | undefined = projectContents;
+    const shellWindow = BrowserWindow.fromWebContents(webContents.fromId(id)!)!;
+    const contents = shellWindow.webContents;
     const getFocused = webContents.getFocusedWebContents;
-    const focusProject = projectContents.focus;
-    webContents.getFocusedWebContents = () => owner ?? null;
-    projectContents.focus = () => {
-      owner = projectContents;
-      projectContents.emit('focus');
-    };
     try {
-      projectContents.emit('focus');
-      owner = undefined;
-      shellContents.emit('blur');
-      projectContents.emit('blur');
+      webContents.getFocusedWebContents = () => null;
+      contents.emit('blur');
       shellWindow.emit('blur');
-      owner = shellContents;
-      shellContents.emit('focus');
+      webContents.getFocusedWebContents = () => contents;
+      contents.emit('focus');
       shellWindow.emit('focus');
-      return { owner: owner.id, visible: shellWindow.isVisible() };
     } finally {
       webContents.getFocusedWebContents = getFocused;
-      projectContents.focus = focusProject;
     }
-  }, projectId);
+  }, contentsId);
 
   const inputs = await app.evaluateHandle(({ ipcMain }, channel) => {
     const received: { tabId: string; data: string }[] = [];
@@ -57,7 +46,7 @@ test('reactivation returns input to the original Project pane and composer caret
     await terminal.focus();
     await project.keyboard.type(before);
     await expect.poll(() => recipients(before)).toHaveLength(1);
-    expect(await simulateActivation()).toEqual({ owner: projectId, visible: false });
+    await simulateActivation();
     await expect(terminal).toBeFocused();
     await project.keyboard.type(after);
     await expect.poll(() => recipients(after)).toEqual(await recipients(before));
@@ -68,23 +57,22 @@ test('reactivation returns input to the original Project pane and composer caret
   const composer = project.locator('.agent-textarea:visible');
   await composer.fill('stay here');
   await composer.evaluate((element: HTMLTextAreaElement) => element.setSelectionRange(8, 8));
-  expect(await simulateActivation()).toEqual({ owner: projectId, visible: false });
+  await simulateActivation();
   await expect(composer).toBeFocused();
   await project.keyboard.type('!');
   await expect(composer).toHaveValue('stay her!e');
   expect(await composer.evaluate((element: HTMLTextAreaElement) => element.selectionStart)).toBe(9);
 
   await project.keyboard.press('Meta+n');
-  const modal = await shelfModalPage(project, SHELF_MODAL.quickNote);
+  const modal = project.locator('.quick-note-overlay');
   const note = modal.getByRole('textbox');
   await expect(note).toBeFocused();
-  const shellId = await (await app.browserWindow(shell)).evaluate(window => window.webContents.id);
-  expect(await simulateActivation()).toEqual({ owner: shellId, visible: false });
+  await simulateActivation();
   await note.press('x');
   await expect(note).toHaveValue('x');
-  await modal.keyboard.down('Escape').catch(error => { if (!modal.isClosed()) throw error; });
-  await expect.poll(() => modal.isClosed()).toBe(true);
-  expect(await simulateActivation()).toEqual({ owner: projectId, visible: false });
+  await project.keyboard.press('Escape');
+  await expect(modal).toBeHidden();
+  await simulateActivation();
   await expect(composer).toBeFocused();
   expect(await composer.evaluate((element: HTMLTextAreaElement) => element.selectionStart)).toBe(9);
 });

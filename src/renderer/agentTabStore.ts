@@ -237,6 +237,8 @@ export function useAgentTab(tabId: string): AgentTabState | undefined {
   );
 }
 
+export const AGENT_ACTIVITY = { running: 'R', idle: 'I', unavailable: '-' } as const;
+
 // One character per View. React compares this primitive snapshot by value,
 // so streaming changes to the full tab state do not render the project row.
 export function useAgentActivity(tabIds: readonly string[]): string {
@@ -246,8 +248,8 @@ export function useAgentActivity(tabIds: readonly string[]): string {
   }, [tabIds]);
   const getActivity = useCallback(() => tabIds.map(id => {
     const tab = peekAgentTab(id);
-    if (tab?.initStatus !== 'ready' || tab.authRequired || tab.recoveringConnection) return '-';
-    return tab.isExecutionActive ? 'R' : 'I';
+    if (tab?.initStatus !== 'ready' || tab.authRequired || tab.recoveringConnection) return AGENT_ACTIVITY.unavailable;
+    return tab.isExecutionActive ? AGENT_ACTIVITY.running : AGENT_ACTIVITY.idle;
   }).join(''), [tabIds]);
   return useSyncExternalStore(subscribeToTabs, getActivity);
 }

@@ -210,6 +210,7 @@ test('saved tab limits apply immediately to local document previews and the tab 
 
   await shell.reload();
   await project.click();
+  await connectToProject(shell);
   await expect(tabs).toHaveCount(1);
   await expect(add).toHaveAccessibleDescription(full);
 });
@@ -560,7 +561,7 @@ test('disconnected remote document requests never read the matching host file', 
   expect(result).toMatchObject({ kind: 'message', title: 'Remote connection is disconnected' });
 });
 
-test('a host document tab in a remote project shows the Local marker', async ({ shelfApp: { page, userDataDir } }) => {
+test('a host document tab in a remote project shows the Local marker', async ({ shelfApp: { app, page, userDataDir } }) => {
   fs.writeFileSync(path.join(userDataDir, 'host.html'), '<h1>Host file</h1>');
   const ids = await page.evaluate(async cwd => {
     const local = await window.shelfApi.project.add({
@@ -573,15 +574,28 @@ test('a host document tab in a remote project shows the Local marker', async ({ 
     return { local: local.id, remote: remote.id };
   }, userDataDir);
   await page.reload();
-  await page.locator('.sidebar-item', { hasText: 'Remote tab destination' }).click();
-  await page.evaluate(async ({ local, remote }) => {
-    const result = await window.shelfApi.openLocalDocument({
-      url: './host.html', reason: 'Open a host document',
-      source: { kind: 'project-note', projectId: local, noteId: 'test-note' },
+  await app.evaluate(({ ipcMain }, { channel, remote }) => {
+    const original = (ipcMain as any)._invokeHandlers.get(channel);
+    ipcMain.removeHandler(channel);
+    ipcMain.handle(channel, async (event, input) => {
+      const result = await original(event, input);
+      if (result.kind !== 'document') return result;
+      return { ...result, tab: { ...result.tab, projectId: remote } };
     });
-    if (result.kind !== 'document') throw new Error('Expected host document tab');
-    await window.shelfApi.projectWindow.openTab(remote, { kind: 'web', ...result.tab });
-  }, ids);
+  }, { channel: LINK_OPEN.openDocument, remote: ids.remote });
+  await page.getByRole('group', { name: 'Local document source' }).click();
+  await page.evaluate(({ id, projectAttr, noteAttr }) => {
+    const container = document.createElement('div');
+    container.setAttribute(projectAttr, id);
+    container.setAttribute(noteAttr, 'test-note');
+    const link = document.createElement('a');
+    link.href = './host.html';
+    link.textContent = 'Open host document';
+    container.append(link);
+    document.querySelector('.sidebar')!.append(container);
+  }, { id: ids.local, projectAttr: LINK_OPEN.projectAttribute, noteAttr: LINK_OPEN.noteAttribute });
+  await page.getByRole('link', { name: 'Open host document' }).click();
+  await page.getByRole('button', { name: 'Open in Web tab' }).click();
   const runtime = await projectPage(page, ids.remote);
   const web = runtime.locator('.web-tab:visible');
   await expect(web.locator('.web-tab-address')).toHaveValue(/host\.html$/);

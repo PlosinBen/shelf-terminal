@@ -262,11 +262,19 @@ The optional child-only boolean `longTermWorktree` defaults to off when absent. 
 
 ## Project windows
 
-A connected project owns one live renderer hosted by a main-process `WebContentsView`. Opening the first tab from the disconnected project's Add Tab menu also starts this runtime with just the requested tab. The main window owns sidebar selection, canonical project mutations, and app-level overlays. Its runtime projection carries tab IDs, labels, kinds, unread flags, selected index, split identity, Agent activity, and connection health. The projection supports the sidebar. The project renderer owns the live tab components and their data subscriptions.
+The main window owns project selection, workspace shortcuts, the canonical project mutation client, and live Terminal, Agent and Web tab components. The renderer mounts tabs under `stableProjectViews` in project-ID order. Reordering the sidebar and switching projects preserve mounted tab identity. Tabs outside the selected pane or split are hidden with `display: none`.
 
-A detached `BaseWindow` and the main window can each host the same project view at different times. Moving the view changes its parent and bounds without loading the project renderer again. Closing a detached window returns the view before the empty container closes. Disconnect uses the existing Agent close gate and project teardown. App exit waits for the shell and project renderers that are ready to receive commands to acknowledge the same history-save request. A project still loading has received no tab-opening command. Commands awaiting its readiness stop if exit starts first.
+Connect opens the saved startup tabs in the Shell store. Opening the first tab from Add Tab creates just that tab. Disconnect uses the Agent close gate and tears down the project's tabs. A single pending connection per project drives the Connecting status through SSH preflight and tab creation and clears it on settlement.
 
-Main binds project IPC to a registered renderer and main frame. PTY and Agent commands also check the sender against the tab owner. Output routing follows that owner across container changes. The tab identifier has the form `tab-<UUID>` so concurrent project renderers can allocate IDs independently.
+Main accepts project-scoped operations from the Shell main frame or the registered legacy Project main frame. Agent and PTY IPC also checks tab ownership, and startup resolves the project target from the repository. Output routes to the owning contents by tab ID. The tab identifier has the form `tab-<UUID>`. The Shell exit acknowledgment covers Agent histories across its mounted projects.
+
+Autopilot sends worker open and remove requests to the Shell and accepts settlement from its main frame. The Shell refreshes the saved worker configuration, mounts the Agent if needed, and keeps the selected project and pane in place. The Agent connects and receives its assignment while hidden. The Shell also opens linked Web tabs, stages Notes drafts and forwards worktree errors to the Agent tab in the same document.
+
+Project actions and Command Picker overlay the Shell workspace. On macOS the Terminal pane and composer caret belong to the Shell document across app activation. The existing native Shelf modal path continues to serve dialogs such as Remove Project and Stop delegation. Local modal surfaces preserve focus and text selection when they close.
+
+### Legacy Project WebContentsView
+
+The former inline project view and Sidebar Detach action are inactive in the main-window flow. The legacy startup diagnostics and IPC below remain available for cleanup in a later phase.
 
 Project renderer startup waits up to 30 seconds for navigation to resolve and for `PROJECT_WINDOW_READY` from the registered runtime's main frame. Main disables background throttling during that wait so a hidden worker can start, then restores throttling if the renderer still exists. Test runs can shorten the wait with `SHELF_E2E_PROJECT_STARTUP_TIMEOUT_MS`. A failed attempt emits one `[project-window] Project renderer startup failed` error summary, removes the failed view from the shell, closes its contents, and disposes its runtime so a retry can start with a fresh view. `mainFrameLoad` records observed load state (`pending`, `finished`, or `failed`), and `ready: missing` means main accepted no matching READY for that runtime by the time the attempt failed. Optional `didFailLoad`, `preloadError`, and `renderProcessGone` fields record observed signals using error codes, a restricted preload error name, or the process exit reason and code. Full URLs, preload paths, and raw error text stay out of the summary.
 
@@ -276,16 +284,6 @@ Milestones record the first observation in integer milliseconds since the startu
 
 Optional `consoleSignals` contains the first five startup console warnings or errors, each with `level`, `line`, and a `message` summary of at most 160 characters. The summary uses the first line and replaces it with `[redacted]` if it contains a possible path or URL. It omits the console source URL, remaining lines, and raw error details.
 
-When the shell selects a disconnected project, the hidden project window slot still sends a null layout so main hides the previous inline view. The shell tab bar starts at the top of the project area, and the Connect prompt fills the space below it. A connect request replaces that prompt with a Connecting status during SSH preflight and renderer startup. The shell suppresses duplicate connect requests for the same project and clears the status when connected tabs arrive or the attempt settles.
+The settings format retains `maxProjectWindows`, a positive integer with a default of 3. The limit applies to the legacy detached container implementation.
 
-When the shell opens a linked Web page, stages a Notes draft, or forwards a worktree error, main routes the request to the owning project. A worktree error also requires an Agent tab bound to that project renderer. Skills catalog invalidation and memory summaries reach the shell and live project renderers. Delegation updates reach the participating project renderers and the shell.
-
-The Command Picker renders inside the project renderer at its current native bounds. The shell's Project actions menu fits inside the sidebar because the adjacent project view composites above the shell DOM. Both keep the inline project view visible in its slot. Shell dialogs can cover that slot while the project renderer retains its selected pane and DOM focus. Closing the dialog restores focus to the inline view.
-
-On macOS, the main window remembers which visible inline Project WebContents had focus before deactivation. When Electron gives the Shell focus during reactivation, main restores the remembered Project if its view is still selected, visible, and available to receive input. Shell controls and modal surfaces retain their own focus. A Shelf modal reserves this focus while its renderer is loading as well as while it is visible. The Project renderer keeps the focused DOM control, including the pane and caret.
-
-Stop delegation uses the shared modal's transparent native view over the Shell's entire content area. Project views stay visible at their current bounds beneath it. Main passes the current theme and interface font to the popup renderer at open time. Main accepts the confirmation request from the Shell's main frame and the answer from the modal's main frame. The Shell applies the answer to the delegation ID captured from the selected worker row.
-
-`maxProjectWindows` is a positive integer with a default of 3. Main counts the detached containers at creation. A save applies the new limit immediately. Decreasing the limit leaves existing containers open and blocks further pop-outs while the count meets or exceeds the new value.
-
-The production regression entry is [project-window.spec.ts](../../e2e/project-window.spec.ts). It uses isolated Electron profiles, loopback Web content, a local shell and the fake Agent backend. Native window behavior on Windows and Linux requires verification on those desktops.
+[project-window.spec.ts](../../e2e/project-window.spec.ts) covers same-document startup and project switching. Its skipped legacy cases retain the inline and Detach behavior for later phases.

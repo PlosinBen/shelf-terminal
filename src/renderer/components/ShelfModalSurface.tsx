@@ -17,12 +17,21 @@ export function ShelfModalSurface({ children, labelledBy, label, describedBy, in
   const ref = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
     const dialog = ref.current!;
+    const previous = dialog.ownerDocument.activeElement;
+    const field = previous instanceof HTMLInputElement || previous instanceof HTMLTextAreaElement ? previous : null;
+    const selection = field && field.selectionStart !== null && field.selectionEnd !== null
+      ? { start: field.selectionStart, end: field.selectionEnd, direction: field.selectionDirection, value: field.value }
+      : null;
     dialog.showModal();
     if (localProject) window.shelfApi.shelfModal.local(true);
     dialog.querySelector<HTMLElement>(initialFocus)?.focus();
     ready?.();
     return () => {
       dialog.close();
+      // Chromium can restore the field with its caret at the start.
+      if (field && selection && dialog.ownerDocument.activeElement === field && field.value === selection.value) {
+        field.setSelectionRange(selection.start, selection.end, selection.direction ?? undefined);
+      }
       if (localProject) window.shelfApi.shelfModal.local(false);
     };
   }, [initialFocus, localProject, ready]);

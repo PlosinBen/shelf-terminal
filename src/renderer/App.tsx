@@ -1,8 +1,7 @@
-import { PROJECT_WINDOW_COMMAND, type ProjectWindowTabRequest, type ProjectWindowWebTab } from '@shared/project-windows';
-import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '@shared/agent-input';
+import { PROJECT_WINDOW_COMMAND, type ProjectWindowWebTab } from '@shared/project-windows';
+import { reportWorktreeError } from './worktree-agent-input';
 import { projectWindowId } from './project-window-role';
-import { applyProjectWindowState, publishProjectAgentActivity, type ReadonlyProjectRuntime } from './store-projects';
-import { ProjectWindowSlot } from './components/ProjectWindowSlot';
+import { publishProjectAgentActivity, type ReadonlyProjectRuntime } from './store-projects';
 import { AutopilotSidebar } from './components/AutopilotSidebar';
 import type { DesktopWorkerRequest } from '@shared/autopilot';
 import { setAutopilotSnapshot, setAutopilotError } from './delegationStore';
@@ -56,8 +55,7 @@ import { on, emit, Events, onAgent, emitAgent, onBackup, onAddProject, onCloseTa
 import { bindAgentIPCGroup } from './events';
 import { bindAgentStoreSubscriptions } from './agentTabSubscriptions';
 import { bindDelegationEvents, prepareDelegationClose } from './delegation-events';
-import { enqueuePendingSend, setAuthError, setInMemoryMax, setSaveThrottleMs, peekAgentTab, setInitStatus, setCapabilities, flushAgentHistoryForExit, useAgentActivity } from './agentTabStore';
-import { isAgentSendBlockedByConnection } from './agent-connection-recovery';
+import { setAuthError, setInMemoryMax, setSaveThrottleMs, peekAgentTab, setInitStatus, setCapabilities, flushAgentHistoryForExit, useAgentActivity } from './agentTabStore';
 import { revealFirstAutopilotAssignment, setAppExitPreparing, setChatStage } from './store-ui';
 import { clearAgentSession, completeAgentHistoryCleanup, queueAgentHistoryCleanup, loadAgentHistoryCleanup, cancelAgentHistoryCleanup } from './storage/agent-history';
 import { collectUnusedAgentViews } from './agent-view-cleanup';
@@ -172,10 +170,6 @@ function scanProjectWorktrees(projectId: string): Promise<void> {
   const applyAvailability = async () => {
     for (const child of getProjectViews()) {
       if (!isWorktreeUnavailable(child)) continue;
-      if (getProjectSliceSnapshot().projectWindows.has(child.id)) {
-        await window.shelfApi.projectWindow.disconnect(child.id);
-        continue;
-      }
       if (!await prepareDelegationClose(child.tabs.filter(tab => tab.type === 'agent').map(tab => tab.id))) continue;
       if (getProjectSliceSnapshot().editingProjectId === child.id) setEditingProjectById(null);
       const settled = Promise.all(child.tabs.map(teardownTab)).then(() => {});
@@ -255,22 +249,14 @@ function scanProjectWorktrees(projectId: string): Promise<void> {
 }
 
 function openWebTabHere(projectId: string, tab: ProjectWindowWebTab) {
-  const blocked = getTabOpenBlockReason(getProjectById(projectId));
+  const project = getProjectById(projectId);
+  const blocked = getTabOpenBlockReason(project);
   if (blocked) throw new Error(blocked);
-  addTab(getProjectIndexById(projectId), tab.name, undefined, undefined, 'web', undefined, tab.url, undefined,
+  const opened = addTab(getProjectIndexById(projectId), tab.name, undefined, undefined, 'web', undefined, tab.url, undefined,
     { documentPartition: tab.partition, documentSource: tab.documentSource, returnTabId: tab.returnTabId });
+  if (!opened) throw new Error('Could not open Web tab');
   setActiveProjectById(projectId);
-}
-
-async function openWebTab(projectId: string, tab: ProjectWindowWebTab) {
-  if (projectWindowId) {
-    openWebTabHere(projectId, tab);
-    return;
-  }
-  const blocked = getTabOpenBlockReason(getProjectById(projectId));
-  if (blocked) throw new Error(blocked);
-  await window.shelfApi.projectWindow.openTab(projectId, { kind: 'web', ...tab });
-  setActiveProjectById(projectId);
+  if (!project?.tabs.length) void scanProjectWorktrees(projectId);
 }
 
 async function openPreviewDocument(input: LinkOpenInput) {
@@ -283,7 +269,7 @@ async function openPreviewDocument(input: LinkOpenInput) {
     throw new Error(result.kind === 'message' ? result.title : 'Could not open document');
   }
   const { projectId, ...tab } = result.tab;
-  await openWebTab(projectId, tab);
+  openWebTabHere(projectId, tab);
 }
 
 function ProjectActivityPublisher({ tabs }: { tabs: ReadonlyProjectRuntime['tabs'] }) {
@@ -291,12 +277,6 @@ function ProjectActivityPublisher({ tabs }: { tabs: ReadonlyProjectRuntime['tabs
   const activity = useAgentActivity(ids);
   useEffect(() => publishProjectAgentActivity(ids, activity), [ids, activity]);
   return null;
-}
-
-function openTabFromShelf(projectId: string, tab: ProjectWindowTabRequest) {
-  void window.shelfApi.projectWindow.openTab(projectId, tab).catch(error => {
-    void window.shelfApi.dialog.warn('Could not open project tab', String(error));
-  });
 }
 
 export function App() {
@@ -334,7 +314,7 @@ export function App() {
   useEffect(() => window.shelfApi.projectWindow.onConfigChanged(() => {
     void projectCoordinator.refresh().catch(error => reportProjectMutationError('refresh', error));
   }), []);
-  const pendingConnections = useRef(new Set<string>());
+  const pendingConnections = useRef(new Map<string, Promise<void>>());
   const [connectingProjects, setConnectingProjects] = useState(() => new Set<string>());
   const clearConnecting = useCallback((projectId: string) => {
     setConnectingProjects(current => {
@@ -344,27 +324,7 @@ export function App() {
       return next;
     });
   }, []);
-  useEffect(() => {
-    if (projectWindowId) return;
-    let alive = true;
-    const updated = new Set<string>();
-    const off = window.shelfApi.projectWindow.onState(state => {
-      updated.add(state.projectId);
-      const wasConnected = !!getProjectById(state.projectId)?.tabs.length;
-      applyProjectWindowState(state);
-      if (state.runtime?.tabs.length) {
-        clearConnecting(state.projectId);
-        if (!wasConnected) void scanProjectWorktrees(state.projectId);
-      }
-    });
-    void window.shelfApi.projectWindow.list().then(states => {
-      if (alive) for (const state of states) {
-        if (!updated.has(state.projectId)) applyProjectWindowState(state);
-      }
-    }, error => console.error('Could not read Project Windows', error));
-    return () => { alive = false; off(); };
-  }, [clearConnecting]);
-  const { projectWindows, projects, activeProjectIndex, activeProjectId, sidebarVisible, settingsVisible, commandPickerVisible, devToolsVisible, notesVisible, gitVisible, skillsVisible, mcpVisible, backupVisible, editingProjectIndex, settings, worktreeScans, appExitPreparing, quickNoteProjectId } = useStore();
+  const { projects, activeProjectIndex, activeProjectId, sidebarVisible, settingsVisible, commandPickerVisible, devToolsVisible, notesVisible, gitVisible, skillsVisible, mcpVisible, backupVisible, editingProjectIndex, settings, worktreeScans, appExitPreparing, quickNoteProjectId } = useStore();
   useKeybindings();
 
   useEffect(() => {
@@ -380,9 +340,7 @@ export function App() {
         try {
           await queueProjectUpdate.settle();
           if (activeRequest !== requestId) return;
-          const sessions = getProjectViews()
-            .filter(project => projectWindowId || !projectWindows.has(project.id))
-            .flatMap(project => Object.keys(project.agentViews));
+          const sessions = getProjectViews().flatMap(project => Object.keys(project.agentViews));
           await flushAgentHistoryForExit(sessions, () => activeRequest !== requestId,
             sessionId => getProjectViews().some(project => Object.hasOwn(project.agentViews, sessionId)));
           if (activeRequest === requestId) window.shelfApi.app.exitPrepared({ requestId, ok: true });
@@ -398,7 +356,7 @@ export function App() {
       setAppExitPreparing(false);
     });
     return () => { activeRequest = null; offPrepare(); offCancel(); setAppExitPreparing(false); };
-  }, [projectWindows]);
+  }, []);
 
   // Auto-connect a just-added project (e.g. a fresh worktree) once it lands in the
   // store. Driven off `projects` (fresh) so the CONNECT_PROJECT handler — which
@@ -466,10 +424,10 @@ export function App() {
         ? anchor : undefined;
       void window.shelfApi.linkOpen(input).then(async result => {
         if (result.kind === 'web') {
-          await openWebTab(result.projectId, { url: result.url });
+          openWebTabHere(result.projectId, { url: result.url });
         } else if (result.kind === 'document') {
           const { projectId, ...tab } = result.tab;
-          await openWebTab(projectId, { ...tab, returnTabId: source.kind === 'project-tab' ? source.tabId : undefined });
+          openWebTabHere(projectId, { ...tab, returnTabId: source.kind === 'project-tab' ? source.tabId : undefined });
         } else if (result.kind === 'message' || result.kind === 'file') {
           void showPreview({ result, documentInput: result.kind === 'file' && result.canOpenDocument ? input : undefined },
             result.kind === 'file' ? pointerOrigin : undefined);
@@ -777,7 +735,6 @@ export function App() {
           for (const project of current) await queueAgentHistoryCleanup(project.id, Object.keys(project.agentViews));
         });
         if (staged.status === 'cancelled') return;
-        const owned = current.filter(project => !projectWindows.has(project.id));
         const deleted = await runProjectOperation('delete', () => projectCoordinator.delete(projectId, expectedIds));
         if (deleted.status === 'cancelled') return;
         if (options?.focusProjectId) {
@@ -787,7 +744,7 @@ export function App() {
             console.warn('[project-delete] focus target missing', { projectId, focusProjectId: options.focusProjectId });
           }
         }
-        const settled = Promise.all(owned.flatMap(project => project.tabs.map(teardownTab)));
+        const settled = Promise.all(current.flatMap(project => project.tabs.map(teardownTab)));
         // Teardown flushes idle pending history. Clear only after those writes
         // settle, for every member of the durably removed group.
         const history = await runProjectOperation('clear deleted Agent history', async () => {
@@ -831,11 +788,10 @@ export function App() {
     });
 
     const offNewTab = on(Events.NEW_TAB, (projectId: string) => {
-      if (!projectWindowId) { openTabFromShelf(projectId, { kind: 'terminal' }); return; }
       const projectIndex = getProjectIndexById(projectId);
       const proj = getProjectById(projectId);
       if (!proj || projectIndex === -1) return;
-      addTab(projectIndex);
+      if (addTab(projectIndex) && !proj.tabs.length) void scanProjectWorktrees(projectId);
     });
 
     const offNewAgentTab = onNewAgentTab(async (projectId, provider) => {
@@ -845,7 +801,6 @@ export function App() {
       const resolvedProvider = validateAgentProviderForOpen(projectId, provider);
       if (!resolvedProvider) return;
       if (getTabOpenBlockReason(proj)) return;
-      if (!projectWindowId) { openTabFromShelf(projectId, { kind: 'agent', provider: resolvedProvider }); return; }
       await queueProjectUpdate(projectId, async () => {
         const current = getProjectById(projectId);
         if (!current || getTabOpenBlockReason(current)) return;
@@ -867,18 +822,21 @@ export function App() {
         if (!addTab(nextIndex, undefined, undefined, undefined, 'agent', resolvedProvider, undefined, sessionId)) {
           window.shelfApi.app.debugLog('agent-view', `created View not mounted after runtime changed projectId=${projectId} sessionId=${sessionId}`);
           void cleanupAgentViews(projectId, [sessionId]);
+        } else if (!latestProject.tabs.length) {
+          void scanProjectWorktrees(projectId);
         }
       });
     });
 
     const offNewWebTab = on(Events.NEW_WEB_TAB, (projectId: string, url?: string) => {
-      if (!projectWindowId) { openTabFromShelf(projectId, { kind: 'web', url }); return; }
       const projectIndex = getProjectIndexById(projectId);
       const proj = getProjectById(projectId);
       if (!proj || projectIndex === -1) return;
       // `url` (from the + menu's granted-origin shortcuts) pre-navigates the tab;
       // absent = a blank web tab. Unnamed either way → label follows the host.
-      addTab(projectIndex, undefined, undefined, undefined, 'web', undefined, url);
+      if (addTab(projectIndex, undefined, undefined, undefined, 'web', undefined, url) && !proj.tabs.length) {
+        void scanProjectWorktrees(projectId);
+      }
     });
 
     const offOpenAuthTerminal = onAgent('agent:openAuthTerminal', ({ tabId, provider, command }) => {
@@ -951,14 +909,14 @@ export function App() {
     const offRecoverPref = onAgent('agent:recoverPref', ({ tabId }) => { void recoverPref(tabId); });
     const offRetryInit = onAgent('agent:retryInit', ({ tabId }) => { void recoverPref(tabId, false); });
 
-    const connectProject = async (projectId: string, retryPassword?: string, prepared?: { webOnly?: boolean }) => {
+    const connectProject = async (projectId: string, retryPassword?: string, prepared?: { webOnly?: boolean }, background = false): Promise<void> => {
+      const pending = pendingConnections.current.get(projectId);
+      if (pending) return pending;
       const project = getProjectById(projectId);
-      if (!project || isWorktreeUnavailable(project) || project.tabs.length > 0
-        || pendingConnections.current.has(projectId)) return;
+      if (!project || getTabOpenBlockReason(project) || project.tabs.length > 0) return;
 
-      pendingConnections.current.add(projectId);
-      if (!projectWindowId) setConnectingProjects(current => new Set(current).add(projectId));
-      try {
+      if (!background && !projectWindowId) setConnectingProjects(current => new Set(current).add(projectId));
+      const attempt = (async () => {
         let webOnly = prepared?.webOnly ?? false;
         // Check SSH readiness before spawning remote tabs.
         const conn = project.connection;
@@ -981,15 +939,14 @@ export function App() {
             return;
           }
           if (result.status === 'cancelled') return;
+        } else if (!background && !projectWindowId && runtimeVisible) {
+          // Give the Connecting status a paint before mounting local startup tabs.
+          await new Promise<void>(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
         }
 
         const latest = getProjectById(projectId);
         const projectIndex = getProjectIndexById(projectId);
-        if (!latest || projectIndex === -1 || isWorktreeUnavailable(latest) || latest.tabs.length > 0) return;
-        if (!projectWindowId) {
-          await window.shelfApi.projectWindow.connect(projectId, webOnly);
-          return;
-        }
+        if (!latest || projectIndex === -1 || getTabOpenBlockReason(latest) || latest.tabs.length > 0) return;
         const templates = webOnly ? latest.defaultTabs.filter(template => template.kind === 'web') : latest.defaultTabs;
         if (webOnly && templates.length < latest.defaultTabs.length) {
           showProjectNotice({
@@ -1010,10 +967,13 @@ export function App() {
           addTab(projectIndex, template.name, template.cmd, template.color);
         });
         setActiveTab(projectIndex, 0);
-      } finally {
+        if (!background && getProjectById(projectId)?.tabs.length) void scanProjectWorktrees(projectId);
+      })().finally(() => {
         pendingConnections.current.delete(projectId);
-        if (!projectWindowId) clearConnecting(projectId);
-      }
+        if (!background && !projectWindowId) clearConnecting(projectId);
+      });
+      pendingConnections.current.set(projectId, attempt);
+      return attempt;
     };
     const offConnectProject = on(Events.CONNECT_PROJECT, (projectId, password) => {
       void connectProject(projectId, password).catch(error => window.shelfApi.dialog.warn('Could not connect project', String(error)));
@@ -1025,18 +985,11 @@ export function App() {
       } else if (command.kind === PROJECT_WINDOW_COMMAND.disconnect) {
         emit(Events.DISCONNECT_PROJECT, scopedProjectId);
       } else if (command.kind === PROJECT_WINDOW_COMMAND.reportWorktreeError) {
-        const { tabId, text } = command;
-        if (isAgentSendBlockedByConnection(tabId)) {
-          void window.shelfApi.dialog.warn('Cannot send message', 'Reconnect the Agent View and try again.');
-          return;
+        try {
+          reportWorktreeError(scopedProjectId, command.tabId, command.text);
+        } catch (error) {
+          void window.shelfApi.dialog.warn('Cannot send message', String(error));
         }
-        const built = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content: text });
-        if (!built.ok) {
-          void window.shelfApi.dialog.warn('Cannot send message', String(built.error));
-          return;
-        }
-        enqueuePendingSend(tabId, built.message.msgId, text, undefined, undefined, built.message);
-        emitAgent('agent:send', { tabId, inputMessage: built.message });
       } else if (command.kind === PROJECT_WINDOW_COMMAND.openTab) {
         const tab = command.tab;
         void projectCoordinator.refresh().then(() => {
@@ -1048,7 +1001,7 @@ export function App() {
         });
       }
     }) : () => {};
-    const workerRequest = (kind: 'open' | 'remove') => window.shelfApi.autopilot.onWorker(kind, async (request: DesktopWorkerRequest) => {
+    const workerRequest = (kind: 'open' | 'remove') => projectWindowId ? () => {} : window.shelfApi.autopilot.onWorker(kind, async (request: DesktopWorkerRequest) => {
       let error: string | undefined;
       try {
         await projectCoordinator.refresh();
@@ -1058,7 +1011,7 @@ export function App() {
           await removeProject(project.id, { expectedProjectIds: [project.id] });
           if (getProjectById(project.id)) throw new Error('Worktree removed but Shelf project cleanup is incomplete');
         } else {
-          if (!project.tabs.length) await connectProject(project.id);
+          if (!project.tabs.length) await connectProject(project.id, undefined, undefined, true);
           project = getProjectById(request.projectId);
           if (!project?.tabs.length || isWorktreeUnavailable(project)) throw new Error('Worktree could not connect');
           if (!project.tabs.some(t => t.sessionId === request.agentViewId)) {
@@ -1085,10 +1038,6 @@ export function App() {
     });
 
     const offDisconnectProject = on(Events.DISCONNECT_PROJECT, async (projectId: string) => {
-      if (!projectWindowId && projectWindows.has(projectId)) {
-        await window.shelfApi.projectWindow.disconnect(projectId);
-        return;
-      }
       let proj = getProjectById(projectId);
       if (!proj || proj.tabs.length === 0) return;
       if (!await prepareDelegationClose(proj.tabs.filter(tab => tab.type === 'agent').map(tab => tab.id), true)) return;
@@ -1187,7 +1136,7 @@ export function App() {
     });
 
     return () => { offWindowCommand(); offOpenWorker(); offRemoveWorker(); offRetryInit(); offRecoverPref(); offRescan(); offCloseTab(); offConfirmRemove(); offRemoveProject(); offWorktreeFinishCompleted(); offNewTab(); offNewAgentTab(); offNewWebTab(); offOpenAuthTerminal(); offOpenWebTab(); offProposeWorktreeCreate(); offProposeWorktreeFinish(); offConnectProject(); offOpenExistingProject(); offAutoConnect(); offDisconnectProject(); offAddProject(); offUpdateProject(); offReorderProjects(); offToggleSplit(); offSwitchBranch(); };
-  }, [projectWindows, updateSshProjectFailure, clearConnecting]);
+  }, [updateSshProjectFailure, clearConnecting, runtimeVisible]);
 
   useEffect(() => {
     projectCoordinator.initialize()
@@ -1238,8 +1187,7 @@ export function App() {
 
   const activeProject = projects[activeProjectIndex] ?? null;
   const sshProjectFailure = activeProject && sshProjectFailures.get(activeProject.id);
-  const remote = activeProject && !isWorktreeUnavailable(activeProject) && projectWindows.get(activeProject.id);
-  const stableProjectViews = listStableProjectViews().filter(project => !projectWindows.has(project.id));
+  const stableProjectViews = listStableProjectViews();
   const connectPromptFocusBlocked = !runtimeVisible || projects.some(project => project.id === quickNoteProjectId)
     || settingsVisible || commandPickerVisible || editingProjectIndex !== null || appExitPreparing;
   // Stable across unrelated store updates; reattach only when overlay ownership
@@ -1254,14 +1202,8 @@ export function App() {
       <div className="content">
       {!projectWindowId && sidebarVisible && <Sidebar />}
       <main className="main-area">
-        <div className="terminal-section">
-        {remote && <div className="project-window-notice"><ProjectNoticeBanner /></div>}
-        {remote ? (
-          remote.detached ? <div className="project-window-prompt">
-            <span>{projectDisplayLabel(activeProject!)} is open in a separate window</span>
-            <button className="secondary-action" onClick={() => void window.shelfApi.projectWindow.focus(activeProject!.id)}>Go to Project Window</button>
-          </div> : <ProjectWindowSlot projectId={activeProject!.id} />
-        ) : <>{!projectWindowId && <ProjectWindowSlot projectId={null} />}<TabBar />
+        <div className="terminal-section" data-active-project-id={activeProjectId ?? undefined}>
+        <TabBar />
         <div className="terminal-view">
           <ProjectNoticeBanner />
           <SearchBar />
@@ -1337,6 +1279,7 @@ export function App() {
                       return (
                         <div
                           key={tab.id}
+                          data-view-project-id={proj.id}
                           className={isSplit && visible ? 'split-pane' : undefined}
                           style={!visible ? { display: 'none' } : undefined}
                         >
@@ -1377,7 +1320,6 @@ export function App() {
               })}
           </div>
         </div>
-        </>}
         </div>
         <AutopilotSidebar />
         {notesVisible && <NotesView />}

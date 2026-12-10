@@ -13,7 +13,7 @@ export function QuickNoteOverlay() {
   const project = projects.find(candidate => candidate.id === quickNoteProjectId);
   if (!project) return null;
   return <ShelfModalSurface labelledBy={QUICK_NOTE_HEADING_ID} initialFocus=".quick-note-textarea" dismiss={closeQuickNote}>
-    <QuickNoteDialog project={project} close={closeQuickNote} />
+    <QuickNoteDialog project={project} close={closeQuickNote} focusOnMount={false} />
   </ShelfModalSurface>;
 }
 
@@ -35,7 +35,9 @@ export function QuickNoteOverlay() {
  * NotesView without any format surprises. Submit is allowed whenever
  * `body` OR `images` is non-empty.
  */
-export function QuickNoteDialog({ project, close }: { project: { id: string; name: string }; close: () => void }) {
+export function QuickNoteDialog({ project, close, focusOnMount = true }: {
+  project: { id: string; name: string }; close: () => void; focusOnMount?: boolean;
+}) {
   const [body, setBody] = useState('');
   const [images, setImages] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -45,7 +47,7 @@ export function QuickNoteDialog({ project, close }: { project: { id: string; nam
   const draftRef = useRef<{ pendingPastes: number } | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  const dialogRef = useDialogFocus('.quick-note-textarea');
+  const dialogRef = useDialogFocus('.quick-note-textarea', focusOnMount);
 
   useLayoutEffect(() => {
     draftRef.current = { pendingPastes: 0 };

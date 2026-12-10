@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { SSH_CONNECT_FAILURE } from '../src/shared/ssh-connect-failure';
 import { IPC } from '../src/shared/ipc-channels';
 import { E2E_PROJECT_STARTUP_TIMEOUT_VAR } from '../src/shared/project-windows';
 import { getTheme } from '../src/renderer/themes';
@@ -13,32 +14,28 @@ for (const { trigger, theme, fail } of [
   { trigger: 'Enter', theme: 'catppuccin-latte', fail: true },
 ] as const) {
   test(`shows Connecting immediately on ${trigger} and clears it after ${fail ? 'failure' : 'success'}`, async ({ shelfApp: { app, page, userDataDir } }, testInfo) => {
-    const name = 'Local Workspace';
+    const name = 'SSH Workspace';
     await page.evaluate(async ({ cwd, name, theme }) => {
       const settings = await window.shelfApi.settings.load();
       await window.shelfApi.settings.save({ ...settings, themeName: theme });
-      await window.shelfApi.project.add({ name, cwd, connection: { type: 'local' }, maxTabs: 5 });
+      await window.shelfApi.project.add({ name, cwd, connection: { type: 'ssh', host: 'localhost', port: 22, user: 'fixture' },
+        maxTabs: 5, defaultTabs: [{ name: 'Startup', kind: 'web' }] });
     }, { cwd: userDataDir, name, theme });
     await page.reload();
     await expect(page.locator('html')).toHaveCSS('--bg', getTheme(theme).ui.bg);
 
-    const fixture = await app.evaluateHandle(({ ipcMain }, { connect, warn, fail }) => {
-      const original = (ipcMain as any)._invokeHandlers.get(connect);
+    const fixture = await app.evaluateHandle(({ ipcMain }, { connect, reason, fail }) => {
       let calls = 0;
-      let warning = '';
       let release = () => {};
       const waiting = new Promise<void>(resolve => { release = resolve; });
       ipcMain.removeHandler(connect);
-      ipcMain.handle(connect, async (event, ...args) => {
+      ipcMain.handle(connect, async () => {
         calls++;
         await waiting;
-        if (fail && calls === 1) throw new Error('Connection fixture rejected');
-        return original(event, ...args);
+        if (fail && calls === 1) throw new Error(reason);
       });
-      ipcMain.removeHandler(warn);
-      ipcMain.handle(warn, (_event, payload: { title: string }) => { warning = payload.title; });
-      return { release, observed: () => ({ calls, warning }) };
-    }, { connect: IPC.PROJECT_WINDOW_CONNECT, warn: IPC.DIALOG_WARN, fail });
+      return { release, calls: () => calls };
+    }, { connect: IPC.CONNECTOR_ESTABLISH, reason: SSH_CONNECT_FAILURE.AUTHENTICATION, fail });
 
     const row = page.getByRole('group', { name, exact: true });
     await row.click();
@@ -55,25 +52,68 @@ for (const { trigger, theme, fail } of [
     await page.screenshot({ path: testInfo.outputPath(`connecting-${theme}.png`) });
     await row.click({ button: 'right' });
     await page.getByRole('button', { name: 'Connect', exact: true }).click();
-    expect(await fixture.evaluate(state => state.observed())).toEqual({ calls: 1, warning: '' });
+    expect(await fixture.evaluate(state => state.calls())).toBe(1);
 
     await fixture.evaluate(state => state.release());
     await expect(status).toBeHidden();
     if (fail) {
-      await expect.poll(() => fixture.evaluate(state => state.observed())).toEqual({
-        calls: 1, warning: 'Could not connect project',
-      });
-      await prompt.press('Enter');
+      await expect(page.getByLabel('SSH password')).toBeVisible();
+      await page.getByLabel('SSH password').fill('fixture');
+      await page.locator('.ssh-project-connect-error').getByRole('button', { name: 'Connect' }).click();
     }
-    await expect.poll(() => page.evaluate(() => window.shelfApi.projectWindow.list()).then(states =>
-      states.some(state => !!state.runtime?.tabs.length),
-    )).toBe(true);
+    await expect(page.locator('.tab-bar .tab')).toHaveCount(1);
     await expect(status).toBeHidden();
     await expect(prompt).toBeHidden();
-    expect((await fixture.evaluate(state => state.observed())).calls).toBe(fail ? 2 : 1);
+    expect(await fixture.evaluate(state => state.calls())).toBe(fail ? 2 : 1);
+    expect(page.context().pages().some(page => new URL(page.url()).searchParams.has('projectWindow'))).toBe(false);
   });
 }
 
+test('switching to a disconnected project fills the shell and hides the previous tab in the same document', async ({ shelfApp: { app, page, userDataDir } }) => {
+  const names = ['Connected Project', 'Disconnected Project'];
+  const projects = names.map(name => ({ name, cwd: path.join(userDataDir, name) }));
+  for (const project of projects) mkdirSync(project.cwd);
+  await page.evaluate(async projects => {
+    for (const project of projects) {
+      await window.shelfApi.project.add({ ...project, connection: { type: 'local' }, maxTabs: 5 });
+    }
+  }, projects);
+  await page.reload();
+  const connected = page.getByRole('group', { name: names[0], exact: true });
+  await connected.click();
+  const project = await connectToProject(page);
+  expect(project).toBe(page);
+  const terminal = page.locator('.terminal-container');
+  await expect(terminal).toBeVisible();
+  const projectWindows = () => app.evaluate(({ webContents }) => webContents.getAllWebContents()
+    .filter(contents => new URL(contents.getURL() || 'about:blank').searchParams.has('projectWindow')).length);
+
+  await page.getByRole('group', { name: names[1], exact: true }).click();
+  await expect(terminal).toBeHidden();
+  await expect(page.locator('.tab-add')).toBeVisible();
+  await expect(page.locator('.connect-prompt strong')).toHaveText(names[1]);
+  const geometry = await page.locator('.terminal-section').evaluate(section => {
+    const bounds = section.getBoundingClientRect();
+    const tabs = section.querySelector('.tab-bar')!.getBoundingClientRect();
+    const prompt = section.querySelector('.connect-prompt')!.getBoundingClientRect();
+    const promptText = section.querySelector('.connect-prompt strong')!.getBoundingClientRect();
+    return {
+      tabTopGap: Math.round(tabs.top - bounds.top),
+      promptTopGap: Math.round(prompt.top - tabs.bottom),
+      promptBottomGap: Math.round(bounds.bottom - prompt.bottom),
+      promptTextCenterOffset: Math.round((promptText.top + promptText.bottom - tabs.bottom - bounds.bottom) / 2),
+    };
+  });
+  expect(geometry).toEqual({ tabTopGap: 0, promptTopGap: 0, promptBottomGap: 0, promptTextCenterOffset: 0 });
+
+  await connected.click();
+  await expect(terminal).toBeVisible();
+  expect(await projectWindows()).toBe(0);
+  await expect(project.locator('.tab-bar .tab.active')).toBeVisible();
+});
+
+// Legacy inline and Detach scenarios are retained as Phase 3/4 migration references.
+test.describe.skip('legacy Project WebContentsView', () => {
 test('Project root styles use saved settings on startup and update after detaching', async ({ shelfApp: { page, userDataDir } }) => {
   const initialTheme = 'catppuccin-latte';
   const changedTheme = 'nord';
@@ -286,51 +326,6 @@ for (const overlay of ['command picker', 'Project actions'] as const) {
     }
   });
 }
-
-test('switching to a disconnected project fills the shell and hides the previous native view', async ({ shelfApp: { app, page, userDataDir } }) => {
-  const names = ['Connected Project', 'Disconnected Project'];
-  const projects = names.map(name => ({ name, cwd: path.join(userDataDir, name) }));
-  for (const project of projects) mkdirSync(project.cwd);
-  await page.evaluate(async projects => {
-    for (const project of projects) {
-      await window.shelfApi.project.add({ ...project, connection: { type: 'local' }, maxTabs: 5 });
-    }
-  }, projects);
-  await page.reload();
-  const connected = page.getByRole('group', { name: names[0], exact: true });
-  await connected.click();
-  const project = await connectToProject(page);
-  const nativeView = await app.evaluateHandle(({ BrowserWindow, WebContentsView }, url) => {
-    const view = BrowserWindow.getAllWindows()[0].contentView.children.find(child =>
-      child instanceof WebContentsView && child.webContents.getURL() === url);
-    if (!view) throw new Error('Expected the connected project view in the shell');
-    return view;
-  }, project.url());
-  const isNativeViewVisible = () => nativeView.evaluate(view => view.getVisible());
-  await expect.poll(isNativeViewVisible).toBe(true);
-
-  await page.getByRole('group', { name: names[1], exact: true }).click();
-  await expect.poll(isNativeViewVisible).toBe(false);
-  await expect(page.locator('.tab-add')).toBeVisible();
-  await expect(page.locator('.connect-prompt strong')).toHaveText(names[1]);
-  const geometry = await page.locator('.terminal-section').evaluate(section => {
-    const bounds = section.getBoundingClientRect();
-    const tabs = section.querySelector('.tab-bar')!.getBoundingClientRect();
-    const prompt = section.querySelector('.connect-prompt')!.getBoundingClientRect();
-    const promptText = section.querySelector('.connect-prompt strong')!.getBoundingClientRect();
-    return {
-      tabTopGap: Math.round(tabs.top - bounds.top),
-      promptTopGap: Math.round(prompt.top - tabs.bottom),
-      promptBottomGap: Math.round(bounds.bottom - prompt.bottom),
-      promptTextCenterOffset: Math.round((promptText.top + promptText.bottom - tabs.bottom - bounds.bottom) / 2),
-    };
-  });
-  expect(geometry).toEqual({ tabTopGap: 0, promptTopGap: 0, promptBottomGap: 0, promptTextCenterOffset: 0 });
-
-  await connected.click();
-  await expect.poll(isNativeViewVisible).toBe(true);
-  await expect(project.locator('.tab-bar .tab.active')).toBeVisible();
-});
 
 test('default macOS E2E detaches, opens, and returns Project Tabs without activating a native window', async ({ shelfApp: { app, page, userDataDir } }) => {
   test.skip(process.platform !== 'darwin', 'Checks the macOS background launcher');
@@ -628,4 +623,6 @@ test.describe('native Project Window focus', () => {
     await expect.poll(focused).toBe(windowId);
     await expect(project.locator('.tab-bar .tab.active')).toHaveCount(1);
   });
+});
+
 });

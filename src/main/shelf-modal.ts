@@ -294,7 +294,8 @@ export function registerShelfModals(preload: string, rendererUrl: () => string, 
     if (!isShelfSender(event) || exitPending() || (kind !== SHELL_PORTAL.worktree && kind !== SHELL_PORTAL.globalRequest)) return 'unavailable';
     const opener = event.sender;
     const origin = typeof projectId === 'string' ? contentsForProject(projectId) : undefined;
-    if (kind === SHELL_PORTAL.worktree && typeof projectId === 'string' && !origin) return 'unavailable';
+    if (kind === SHELL_PORTAL.worktree && typeof projectId === 'string' && !origin
+      && !getProjectsRepository().get(projectId)) return 'unavailable';
     const owner = ownerWindowForContents(origin ?? opener);
     if (!owner || owner.isDestroyed() || modals.has(owner.id) || localModals.has(owner)) return 'busy';
     if (!origin && !hasSelectedInlineProject()) return 'local';

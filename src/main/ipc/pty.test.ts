@@ -17,7 +17,10 @@ vi.mock('../pty-manager', () => ({
   spawnPty: h.spawn, writePty: vi.fn(), resizePty: vi.fn(), killPty: vi.fn(), setMuted: vi.fn(),
 }));
 vi.mock('../app-state', () => ({ getMainWindow: () => ({}) }));
-vi.mock('../project-windows', () => ({ claimProjectTab: () => true, projectRuntimeSender: () => undefined }));
+vi.mock('../project-windows', () => ({ claimProjectTab: () => true }));
+vi.mock('../projects/repository-provider', () => ({ getProjectsRepository: () => ({
+  get: (id: string) => id === 'p' ? { id: 'p', cwd: '/private-path', connection: { type: 'wsl', distro: 'Ubuntu' } } : undefined,
+}) }));
 vi.mock('../project-env', () => ({ resolveProjectEnv: () => ({ SECRET: 'private-env' }) }));
 vi.mock('../connector', () => ({ createConnector: () => ({}) }));
 vi.mock('../external-url-launcher', () => ({ ensureExternalUrlLauncher: h.launcher }));
@@ -35,7 +38,7 @@ it('logs the failed preparation boundary and preserves rejection without logging
   });
   try {
     await expect(h.handlers.get(IPC.PTY_SPAWN)!({ sender: {} }, {
-      projectId: 'p', tabId: 't', cwd: '/private-path', connection: { type: 'wsl', distro: 'Ubuntu' },
+      projectId: 'p', tabId: 't', cwd: '/noncanonical', connection: { type: 'local' },
     })).rejects.toBe(failure);
     expect(h.spawn).not.toHaveBeenCalled();
     expect(error).toHaveBeenCalledWith('terminal-startup', expect.stringContaining('stage=launcher:upload:start failed'));

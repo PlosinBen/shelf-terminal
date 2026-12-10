@@ -1,6 +1,5 @@
 import { ResizeSeparator } from './ResizeSeparator';
 import { canReorderProject } from '@shared/projects';
-import { DEFAULT_MAX_PROJECT_WINDOWS } from '@shared/defaults';
 import { isWorktreeUnavailable } from '@shared/worktree';
 import { WorktreeScanWarning } from './WorktreeScanWarning';
 import React, { useState, useEffect, useId, useLayoutEffect, useMemo, useRef } from 'react';
@@ -21,9 +20,10 @@ import { isMac } from '../hooks/useKeybindings';
 import { TOGGLE_CONNECTED_FILTER_ACTION } from '@shared/types';
 import { computeVisibleProjectIndices } from '../project-grouping';
 import { ConnectionPlugIcon, FilterIcon, PinIcon, SearchIcon } from './icons';
-import { clampMenuPosition, PROJECT_ACTIONS_MENU_CLASS } from '../menu-position';
+import { clampMenuPosition } from '../menu-position';
 import { isContextMenuKey, moveMenuFocus, useKeyboardMenuFocus } from '../utils/renderer-overlay';
 import { openShelfModal } from '../shelf-modal';
+import { AGENT_ACTIVITY, useAgentActivity } from '../agentTabStore';
 import { SHELF_MODAL } from '@shared/shelf-modal';
 
 export type ProjectSearchKeyAction = 'up' | 'down' | 'activate' | 'close' | 'none';
@@ -84,8 +84,10 @@ const ProjectAgentActivity = React.memo(function ProjectAgentActivity({
   descriptionId: string;
 }) {
   const agents = useMemo(() => lost ? [] : tabs.filter(tab => tab.type === 'agent'), [tabs, lost]);
-  const running = agents.filter(tab => tab.activity === 'running').length;
-  const idle = agents.filter(tab => tab.activity === 'idle').length;
+  const ids = useMemo(() => agents.map(tab => tab.id), [agents]);
+  const activity = useAgentActivity(ids);
+  const running = [...activity].filter(state => state === AGENT_ACTIVITY.running).length;
+  const idle = [...activity].filter(state => state === AGENT_ACTIVITY.idle).length;
   const total = running + idle;
   const status = running ? (idle ? 'mixed' : 'running') : 'idle';
 
@@ -93,8 +95,8 @@ const ProjectAgentActivity = React.memo(function ProjectAgentActivity({
     <>
       {total > 0 && <span className="project-agent-rail" data-activity={status} aria-hidden="true" />}
       <span className="project-status-tooltip project-agent-tooltip" id={descriptionId} role="tooltip">
-        {agents.map(tab => tab.activity && (
-          <span key={tab.id}>{tab.label} · {tab.activity === 'running' ? 'Running' : 'Idle'}</span>
+        {agents.map((tab, index) => activity[index] !== AGENT_ACTIVITY.unavailable && (
+          <span key={tab.id}>{tab.label} · {activity[index] === AGENT_ACTIVITY.running ? 'Running' : 'Idle'}</span>
         ))}
       </span>
       {total > 1 && (
@@ -122,7 +124,6 @@ function ProjectConnection({ health, descriptionId }: { health: ConnectionHealth
 export function Sidebar() {
   const {
     projects,
-    projectWindows,
     activeProjectIndex,
     hideDisconnected,
     settings,
@@ -168,8 +169,6 @@ export function Sidebar() {
   const sidebarWidth = resizeWidth ?? settings.sidebarWidth ?? SIDEBAR_DEFAULT_WIDTH;
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [contextMenu, setContextMenu] = useState<{ projectId: string; x: number; y: number; trigger?: HTMLElement } | null>(null);
-  const menuProjectWindow = contextMenu ? projectWindows.get(contextMenu.projectId) : undefined;
-  const menuBesideProjectView = !!menuProjectWindow?.runtime?.tabs.length && !menuProjectWindow.detached;
   const menuRef = useRef<HTMLDivElement>(null);
   useKeyboardMenuFocus(menuRef, contextMenu?.trigger);
   // Clamped on-screen position, measured after the menu mounts. Null until
@@ -275,11 +274,10 @@ export function Sidebar() {
       return;
     }
     const rect = menuRef.current.getBoundingClientRect();
-    const availableWidth = menuBesideProjectView ? sidebarWidth : window.innerWidth;
     setMenuPos(
-      clampMenuPosition(contextMenu.x, contextMenu.y, rect.width, rect.height, availableWidth, window.innerHeight, PROJECT_MENU_MARGIN),
+      clampMenuPosition(contextMenu.x, contextMenu.y, rect.width, rect.height, window.innerWidth, window.innerHeight, PROJECT_MENU_MARGIN),
     );
-  }, [contextMenu, menuBesideProjectView, sidebarWidth]);
+  }, [contextMenu]);
 
   useEffect(() => {
     if (!contextMenu) return;
@@ -298,14 +296,11 @@ export function Sidebar() {
     };
     document.addEventListener('mousedown', handler);
     window.addEventListener('keydown', dismissOnEscape);
-    const dismissOnBlur = () => setContextMenu(null);
-    if (menuBesideProjectView) window.addEventListener('blur', dismissOnBlur);
     return () => {
       document.removeEventListener('mousedown', handler);
       window.removeEventListener('keydown', dismissOnEscape);
-      window.removeEventListener('blur', dismissOnBlur);
     };
-  }, [contextMenu, menuBesideProjectView]);
+  }, [contextMenu]);
 
   const handleContextMenu = (e: React.MouseEvent, index: number) => {
     e.preventDefault();
@@ -585,13 +580,10 @@ export function Sidebar() {
         if (proj && isWorktreeUnavailable(proj)) return null;
         const isConnected = proj && proj.tabs.length > 0;
         const isInvalid = proj?.folderInvalid;
-        const usedProjectWindows = [...projectWindows.values()].filter(window => window.detached).length;
-        const limit = settings.maxProjectWindows ?? DEFAULT_MAX_PROJECT_WINDOWS;
-        const windowLimitReached = usedProjectWindows >= limit;
         return (
           <div
             ref={menuRef}
-            className={menuBesideProjectView ? `context-menu ${PROJECT_ACTIONS_MENU_CLASS}` : 'context-menu'}
+            className="context-menu"
             tabIndex={-1}
             role="group"
             aria-label="Project actions"
@@ -602,20 +594,8 @@ export function Sidebar() {
             style={{
               top: menuPos?.top ?? contextMenu.y,
               left: menuPos?.left ?? contextMenu.x,
-              maxWidth: menuBesideProjectView ? sidebarWidth - 2 * PROJECT_MENU_MARGIN : undefined,
             }}
           >
-            {isConnected && menuProjectWindow && !menuProjectWindow.detached && (
-              <button className="context-menu-item" disabled={windowLimitReached}
-                title={windowLimitReached ? `Project Window limit reached (${usedProjectWindows} of ${limit})` : undefined}
-                onClick={() => {
-                  setContextMenu(null);
-                  void window.shelfApi.projectWindow.detach(contextMenu.projectId)
-                    .catch(error => window.shelfApi.dialog.warn('Could not open Project Window', String(error)));
-                }}>
-                Move Tabs to Project Window{windowLimitReached ? ` (${usedProjectWindows} of ${limit})` : ''}
-              </button>
-            )}
             {isConnected ? (
               <button
                 className="context-menu-item"

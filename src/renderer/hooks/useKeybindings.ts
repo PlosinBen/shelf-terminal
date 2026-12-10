@@ -1,5 +1,5 @@
 import { WORKTREE_MODAL_KEY_EVENT } from '../utils/workspace-tab';
-import { PROJECT_WINDOW_SHELL_ACTIONS, PROJECT_WINDOW_TAB_ACTIONS, type ProjectWindowShellAction, type ProjectWindowTabAction } from '@shared/project-windows';
+import { PROJECT_WINDOW_SHELL_ACTIONS, type ProjectWindowShellAction } from '@shared/project-windows';
 import { projectWindowId } from '../project-window-role';
 import { useEffect, useRef } from 'react';
 import {
@@ -45,7 +45,7 @@ function eventToCombo(e: KeyboardEvent): string {
 }
 
 export function useKeybindings() {
-  const { projectWindows, projects, activeProjectIndex, activeProjectId, hideDisconnected, settings } = useStore();
+  const { projects, activeProjectIndex, activeProjectId, hideDisconnected, settings } = useStore();
   const bindings = settings.keybindings;
   const previousControlFocus = useRef<HTMLElement | null>(null);
 
@@ -152,12 +152,9 @@ export function useKeybindings() {
       }
       if (modal && !modal.hasAttribute('data-workspace-shortcuts')
         && !(modal.classList.contains('agent-clear-history-dialog') && /^switchTab_[1-9]$/.test(raw))) return;
-      const remote = activeProjectId ? projectWindows.get(activeProjectId) : undefined;
       let fn: (() => void) | null;
       if (projectWindowId && raw !== FOCUS_WORKSPACE_CONTROLS_ACTION && PROJECT_WINDOW_SHELL_ACTIONS.some(action => action === raw)) {
         fn = () => window.shelfApi.projectWindow.shellAction(raw as ProjectWindowShellAction);
-      } else if (remote && activeProjectId && (PROJECT_WINDOW_TAB_ACTIONS.some(action => action === raw) || /^switchTab_[1-9]$/.test(raw))) {
-        fn = remote.detached ? null : () => window.shelfApi.projectWindow.tabAction(activeProjectId, raw as ProjectWindowTabAction);
       } else fn = resolveAction(raw);
 
       if (fn) {
@@ -178,7 +175,7 @@ export function useKeybindings() {
       window.removeEventListener('keydown', handler, true);
       window.removeEventListener('keydown', leaveWorkspaceControls);
     };
-  }, [projects, activeProjectIndex, activeProjectId, hideDisconnected, bindings, projectWindows]);
+  }, [projects, activeProjectIndex, activeProjectId, hideDisconnected, bindings]);
 }
 
 // Utility: convert a combo string to display label

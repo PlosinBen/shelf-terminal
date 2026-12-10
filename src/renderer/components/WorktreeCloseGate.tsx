@@ -1,3 +1,4 @@
+import { reportWorktreeError } from '../worktree-agent-input';
 import { isWorktreeUnavailable } from '@shared/worktree';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { projectDisplayLabel, useStore } from '../store';
@@ -131,12 +132,12 @@ export function WorktreeCloseGate() {
     setError(null);
   };
 
-  const sendToAgent = async () => {
+  const sendToAgent = () => {
     if (!agentTabId || !error) return;
     const verb = isAbandon ? 'abandon' : 'finish';
     const text = `The worktree ${verb} failed with this error:\n\n${error}\n\nPlease resolve it here in this worktree, then I'll try again.`;
     try {
-      await window.shelfApi.projectWindow.reportWorktreeError(sub.id, agentTabId, text);
+      reportWorktreeError(sub.id, agentTabId, text);
       close();
     } catch (cause) {
       void window.shelfApi.dialog.warn('Cannot send message', String(cause));

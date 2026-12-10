@@ -5,7 +5,7 @@ import {
   type Page,
 } from '@playwright/test';
 import { launchElectron } from './launch-electron';
-import { connectToProject, projectContents, openAgentTab, shelfModalPage, stubLocalFonts } from './helpers';
+import { connectToProject, projectContents, openAgentTab, modalDismissed, stubLocalFonts } from './helpers';
 import { IPC } from '../src/shared/ipc-channels';
 import fs from 'fs';
 import os from 'os';
@@ -434,21 +434,19 @@ test.describe('sidebar connected-only filter', () => {
     await expect(terminalInput).toBeFocused();
 
     await actions.nth(0).click();
-    const settingsPage = await shelfModalPage(page, 'settings');
-    const settings = settingsPage.getByRole('dialog', { name: 'Settings', exact: true });
+    const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
     await expect(settings.getByRole('button', { name: 'Close settings' })).toBeFocused();
     expect(await page.evaluate(() => !!document.activeElement?.closest('.sidebar-header-actions'))).toBe(false);
-    await settingsPage.keyboard.down('Escape').catch(error => { if (!settingsPage.isClosed()) throw error; });
-    await expect.poll(() => settingsPage.isClosed()).toBe(true);
+    await page.keyboard.press('Escape');
+    await modalDismissed(settings);
     await expect(terminalInput).toBeFocused();
 
     await actions.nth(1).click();
-    const pickerPage = await shelfModalPage(page, 'newProject');
-    const picker = pickerPage.getByRole('dialog', { name: 'New Project', exact: true });
+    const picker = page.getByRole('dialog', { name: 'New Project', exact: true });
     await expect(picker.getByRole('textbox', { name: 'Search folders or enter a path' })).toBeFocused();
     expect(await page.evaluate(() => !!document.activeElement?.closest('.sidebar-header-actions'))).toBe(false);
     await picker.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await expect.poll(() => pickerPage.isClosed()).toBe(true);
+    await modalDismissed(picker);
     await expect(terminalInput).toBeFocused();
 
     await actions.nth(2).click();

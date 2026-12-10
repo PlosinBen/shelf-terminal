@@ -1121,10 +1121,14 @@ test.describe('user-initiated worktree create', () => {
     const panelBox = (await panel.boundingBox())!;
     const composerBox = (await composer.boundingBox())!;
     const messagesBox = (await (await activeProject()).locator('.agent-messages:visible').boundingBox())!;
-    const slotBox = (await page.locator('.project-window-slot').boundingBox())!;
-    expect(panelBox.height - headerBox.height).toBeCloseTo(18);
+    const panelInsets = await panel.evaluate(element => {
+      const style = getComputedStyle(element);
+      return [style.paddingTop, style.paddingBottom, style.borderTopWidth, style.borderBottomWidth]
+        .reduce((sum, value) => sum + parseFloat(value), 0);
+    });
+    expect(panelBox.height - headerBox.height).toBeCloseTo(panelInsets);
     expect(composerBox.y).toBeGreaterThan(messagesBox.y);
-    expect(panelBox.x).toBeGreaterThan(slotBox.x + composerBox.x + composerBox.width);
+    expect(panelBox.x).toBeGreaterThan(composerBox.x + composerBox.width);
     await expect(header.locator('.autopilot-list-toggle')).toHaveCount(0);
 
     await gear.hover();
@@ -1134,7 +1138,7 @@ test.describe('user-initiated worktree create', () => {
     await expectReadableTooltip(tooltip('Pause reports'), 'Pause reports');
     await pause.click();
     await expectReadableTooltip(tooltip('Resume reports'), 'Resume reports');
-    await page.mouse.move(slotBox.x + composerBox.x + 10, slotBox.y + composerBox.y + 10);
+    await page.mouse.move(composerBox.x + 10, composerBox.y + 10);
     await textarea.click();
     await textarea.pressSequentially('composer draft');
     await expect(textarea).toHaveValue('composer draft');
@@ -1174,7 +1178,7 @@ test.describe('user-initiated worktree create', () => {
   const nativeFocusTest = process.env.SHELF_E2E_NATIVE_FOCUS === '1' ? test : test.skip;
   const testWorkerFocus = async (native: boolean) => {
     const background = native ? undefined : await app.evaluateHandle(({ app, BaseWindow, BrowserWindow, webContents }) => {
-      const state = { requests: [] as string[] };
+      const state = { requests: [] as string[], projectLoads: [] as string[] };
       for (const prototype of [BaseWindow.prototype, BrowserWindow.prototype]) {
         for (const method of ['show', 'showInactive', 'focus'] as const) {
           prototype[method] = () => { state.requests.push(method); };
@@ -1183,12 +1187,18 @@ test.describe('user-initiated worktree create', () => {
       app.focus = () => { state.requests.push('app.focus'); };
       const observe = (contents: Electron.WebContents) => {
         contents.focus = () => { state.requests.push(`WebContents.focus (${contents.id})`); };
+        const load = contents.loadURL.bind(contents);
+        contents.loadURL = (url, options) => {
+          const projectId = new URL(url).searchParams.get('projectWindow');
+          if (projectId) state.projectLoads.push(projectId);
+          return load(url, options);
+        };
       };
       webContents.getAllWebContents().forEach(observe);
       app.on('web-contents-created', (_event, contents) => observe(contents));
       return state;
     });
-    if (background) await page.context().addInitScript(() => {
+    if (background) await page.evaluate(() => {
       document.addEventListener('focusin', event => {
         if (event.target instanceof HTMLElement && event.target.matches('.connect-prompt')) {
           document.documentElement.dataset.connectPromptFocused = 'true';
@@ -1245,15 +1255,14 @@ test.describe('user-initiated worktree create', () => {
         await expect.poll(focused).toBe(parentId);
       }
       if (background) {
-        const child = await projectPage(page, result.data.worker.projectId);
-        await expect(child.locator('html')).not.toHaveAttribute('data-connect-prompt-focused', 'true');
-        expect(await app.evaluate(({ BrowserWindow, WebContentsView }, url) => {
-          const child = BrowserWindow.getAllWindows()[0].contentView.children.find(
-            view => view instanceof WebContentsView && view.webContents.getURL() === url,
-          );
-          return child instanceof WebContentsView ? child.getVisible() : undefined;
-        }, child.url())).toBe(false);
-        expect(await background.evaluate(state => state.requests)).toEqual([]);
+        await projectPage(page, result.data.worker.projectId);
+        const backgroundAgent = page.locator(`[data-view-project-id=${JSON.stringify(result.data.worker.projectId)}] .agent-view`);
+        await expect(backgroundAgent).toBeAttached();
+        await expect(backgroundAgent).toBeHidden();
+        await expect(page.locator('html')).not.toHaveAttribute('data-connect-prompt-focused', 'true');
+        expect(await app.evaluate(({ webContents }) => webContents.getAllWebContents()
+          .some(contents => new URL(contents.getURL() || 'about:blank').searchParams.has('projectWindow')))).toBe(false);
+        expect(await background.evaluate(state => state)).toEqual({ requests: [], projectLoads: [] });
       }
       await expect(page.locator('.sidebar-item.active')).toHaveAttribute('data-project-id', PROJECT_ID);
       await expect(composer).toBeFocused();
@@ -1261,6 +1270,7 @@ test.describe('user-initiated worktree create', () => {
     }
     await page.locator('.sidebar-item.worktree-child', { hasText: 'focus-second' }).click();
     const worker = await activeProject();
+    await expect(worker.locator('.agent-messages:visible')).toContainText('focus-second');
     const workerComposer = worker.locator('.agent-textarea:visible');
     await expect(workerComposer).toBeFocused();
     await expect(workerComposer).toHaveValue('');
@@ -1275,7 +1285,7 @@ test.describe('user-initiated worktree create', () => {
     await expect(composer).toBeFocused();
     await expect(composer).toHaveValue('draftabc');
     if (background) {
-      expect(await background.evaluate(state => state.requests)).toEqual([]);
+      expect(await background.evaluate(state => state)).toEqual({ requests: [], projectLoads: [] });
       expect(await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().map(window => ({
         visible: window.isVisible(), focused: window.isFocused(),
       })))).toEqual([{ visible: false, focused: false }]);
@@ -2095,18 +2105,15 @@ test.describe('user-initiated worktree create', () => {
 
     const stop = worker.getByRole('button', { name: 'Stop delegation for ' + target });
     const shell = await app.browserWindow(page);
-    const composition = (project: Page) => shell.evaluate((win, { url, modalParam, kind }) => {
+    const composition = () => shell.evaluate((win, { modalParam, kind }) => {
       const children = win.contentView.children;
       const urls = children.map(child => (child as Electron.WebContentsView).webContents?.getURL());
-      const projectIndex = urls.indexOf(url);
-      if (projectIndex < 0) return null;
-      const project = children[projectIndex];
       const popupIndex = urls.findIndex(value => value && new URL(value).searchParams.get(modalParam) === kind);
       return {
-        bounds: project.getBounds(), visible: project.getVisible(), projectIndex, popupIndex,
+        popupIndex,
         popupVisible: popupIndex >= 0 && children[popupIndex].getVisible(), layers: children.length,
       };
-    }, { url: project.url(), modalParam: SHELF_MODAL_PARAM, kind: SHELF_MODAL.stopDelegation });
+    }, { modalParam: SHELF_MODAL_PARAM, kind: SHELF_MODAL.stopDelegation });
     const relations = () => page.evaluate(async () => (await window.shelfApi.delegation.current())
       .filter(entry => entry.autopilot && !entry.autopilot.ended)
       .map(entry => ({ id: entry.id, name: entry.spike.projectName, owner: entry.main.projectId })));
@@ -2119,33 +2126,27 @@ test.describe('user-initiated worktree create', () => {
       height: el.scrollHeight, scroll: el.scrollTop,
       detailsHeight: el.querySelector('.autopilot-worker-detail')?.getBoundingClientRect().height,
     }));
-    const capture = async (name: string, project: Page, dialog: Locator) => {
-      // The background window stays hidden. Compose the renderer captures at their native bounds.
-      const [shellPNG, projectPNG, popupPNG] = await Promise.all([
+    const capture = async (name: string, dialog: Locator) => {
+      const [shellPNG, popupPNG] = await Promise.all([
         page.screenshot({ scale: 'css' }),
-        project.screenshot({ scale: 'css' }),
         dialog.page().screenshot({ omitBackground: true, scale: 'css' }),
       ]);
-      const bounds = (await composition(project))!.bounds;
-      const png = await page.evaluate(async ({ layers, bounds }) => {
+      const png = await page.evaluate(async layers => {
         const canvas = document.createElement('canvas');
         canvas.width = innerWidth;
         canvas.height = innerHeight;
         const ctx = canvas.getContext('2d')!;
-        const [shellImage, projectImage, popupImage] = await Promise.all(layers.map(async layer => {
+        for (const layer of layers) {
           const image = new Image();
           image.src = 'data:image/png;base64,' + layer;
           await image.decode();
-          return image;
-        }));
-        ctx.drawImage(shellImage, 0, 0);
-        ctx.drawImage(projectImage, bounds.x, bounds.y, bounds.width, bounds.height);
-        ctx.drawImage(popupImage, 0, 0);
+          ctx.drawImage(image, 0, 0);
+        }
         return canvas.toDataURL().split(',')[1];
-      }, { layers: [shellPNG, projectPNG, popupPNG].map(layer => layer.toString('base64')), bounds });
+      }, [shellPNG, popupPNG].map(layer => layer.toString('base64')));
       fs.writeFileSync(info.outputPath(name + '.png'), Buffer.from(png, 'base64'));
     };
-    async function assertPopup(project: Page, before: NonNullable<Awaited<ReturnType<typeof composition>>>, list: Awaited<ReturnType<typeof layout>>) {
+    async function assertPopup(before: Awaited<ReturnType<typeof composition>>, list: Awaited<ReturnType<typeof layout>>) {
       const dialog = await stopDelegationDialog(page);
       await expect(dialog).toHaveAccessibleName('Stop delegation');
       const name = dialog.locator('.worktree-gate-body > p').first();
@@ -2187,7 +2188,7 @@ test.describe('user-initiated worktree create', () => {
       expect(Math.abs(box.x + box.width / 2 - viewport.width / 2)).toBeLessThan(2);
       expect(Math.abs(box.y + box.height / 2 - viewport.height / 2)).toBeLessThan(2);
       expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-      await expect.poll(() => composition(project)).toEqual({
+      await expect.poll(() => composition()).toEqual({
         ...before, popupIndex: before.layers, popupVisible: true, layers: before.layers + 1,
       });
       expect(await layout()).toEqual(list);
@@ -2195,12 +2196,12 @@ test.describe('user-initiated worktree create', () => {
       return dialog;
     }
 
-    const before = (await composition(owner))!;
-    expect(before.visible).toBe(true);
+    const before = (await composition())!;
+    await expect(owner.locator('.agent-textarea:visible')).toBeVisible();
     await stop.click();
     const list = await layout();
-    const dialog = await assertPopup(owner, before, list);
-    await capture('shell-stop-connected', owner, dialog);
+    const dialog = await assertPopup(before, list);
+    await capture('shell-stop-connected', dialog);
     const focusOrder = [
       ['confirm', dialog.getByRole('button', { name: 'Stop delegation', exact: true })],
       ['close', dialog.getByRole('button', { name: 'Close Stop delegation' })],
@@ -2210,16 +2211,16 @@ test.describe('user-initiated worktree create', () => {
       await dialog.page().keyboard.press('Tab');
       await expect(button).toBeFocused();
       await expect(button).toHaveCSS('outline-style', 'none');
-      await capture(`shell-stop-tab-${name}`, owner, dialog);
+      await capture(`shell-stop-tab-${name}`, dialog);
     }
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(stop).toBeFocused();
-    expect(await composition(owner)).toEqual(before);
+    expect(await composition()).toEqual(before);
     expect(await layout()).toEqual(list);
     await expect(details).toHaveAttribute('aria-expanded', 'true');
 
     await stop.click();
-    const narrowDialog = await assertPopup(owner, before, list);
+    const narrowDialog = await assertPopup(before, list);
     await narrowDialog.page().setViewportSize({ width: 280, height: 400 });
     const narrowCard = narrowDialog.locator('.autopilot-stop-dialog');
     const narrowName = narrowDialog.getByText(target, { exact: true });
@@ -2235,13 +2236,13 @@ test.describe('user-initiated worktree create', () => {
     await expect(details).toHaveAttribute('aria-expanded', 'false');
     const contentSize = await shell.evaluate(win => win.getContentSize());
     await shell.evaluate(win => win.setContentSize(1200, 320));
-    await expect.poll(async () => (await composition(owner))?.bounds.height).toBeLessThan(320);
+    await expect.poll(async () => (await page.locator('.terminal-section').boundingBox())?.height).toBeLessThan(320);
     await sidebar.locator('.autopilot-sidebar-body').evaluate(el => { el.scrollTop = 56; });
     const collapsed = await layout();
     expect(collapsed.scroll).toBeGreaterThan(0);
-    const shortWindow = (await composition(owner))!;
+    const shortWindow = (await composition())!;
     await stop.press('Enter');
-    const keyboardDialog = await assertPopup(owner, shortWindow, collapsed);
+    const keyboardDialog = await assertPopup(shortWindow, collapsed);
     for (const button of [
       keyboardDialog.getByRole('button', { name: 'Close Stop delegation' }),
       keyboardDialog.getByRole('button', { name: 'Stop delegation', exact: true }),
@@ -2267,25 +2268,22 @@ test.describe('user-initiated worktree create', () => {
     await expect(reply).toContainText('Reply visible behind');
     await details.click();
     await expect(worker).toContainText('Ready for review: demo.md');
-    const otherBefore = (await composition(other))!;
-    expect(otherBefore.visible).toBe(true);
-    expect((await composition(owner))?.visible).toBe(false);
-    expect(await other.evaluate(worker => window.shelfApi.dialog.confirmStopDelegation(worker), target)).toBe(false);
-    expect(await composition(other)).toEqual(otherBefore);
+    const otherBefore = (await composition())!;
+    await expect(page.locator('.sidebar-item.active')).toContainText('Second Parent');
     const otherList = await layout();
     const replyBounds = await reply.boundingBox();
     await stop.click();
-    const crossProjectDialog = await assertPopup(other, otherBefore, otherList);
+    const crossProjectDialog = await assertPopup(otherBefore, otherList);
     expect(await reply.boundingBox()).toEqual(replyBounds);
     // Simulate a Shell selection change while the modal blocks pointer input.
     await page.getByRole('group', { name: 'WT Base', exact: true }).evaluate(el => (el as HTMLElement).click());
-    await expect.poll(async () => (await composition(owner))?.visible).toBe(true);
+    await expect(page.locator('.sidebar-item.active')).toContainText('WT Base');
     await expect(crossProjectDialog).toHaveAccessibleName('Stop delegation');
     expect(await relations()).toEqual(original);
     await page.getByRole('group', { name: 'Second Parent', exact: true }).evaluate(el => (el as HTMLElement).click());
-    await expect.poll(async () => (await composition(other))?.visible).toBe(true);
+    await expect(page.locator('.sidebar-item.active')).toContainText('Second Parent');
     expect(await reply.boundingBox()).toEqual(replyBounds);
-    await capture('shell-stop-cross-project-with-reply', other, crossProjectDialog);
+    await capture('shell-stop-cross-project-with-reply', crossProjectDialog);
     await crossProjectDialog.evaluate(el => (el as HTMLElement).style.fontFamily = 'Verdana, sans-serif');
     await page.evaluate(async () => {
       const settings = await window.shelfApi.settings.load();
@@ -2300,7 +2298,7 @@ test.describe('user-initiated worktree create', () => {
     await expect(page.locator('.sidebar-item.active')).toContainText('Second Parent');
     expect(await reply.boundingBox()).toEqual(replyBounds);
     await expect(worker).toContainText('Ready for review: demo.md');
-    expect(await composition(other)).toEqual(otherBefore);
+    expect(await composition()).toEqual(otherBefore);
     await expect(child).toBeVisible();
     expect(execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd: repo, encoding: 'utf-8' }))
       .toContain('branch refs/heads/' + target);

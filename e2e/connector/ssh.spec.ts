@@ -6,9 +6,7 @@ import { projectPage, readActiveTerminalText, globalRequestPanel, modalDismissed
 test.setTimeout(60_000);
 
 async function connectSeededSshProject(page: Page) {
-  const runtime = page.context().pages().find(candidate => candidate !== page
-    && new URL(candidate.url()).searchParams.get('projectWindow') === 'ssh-test');
-  if (runtime) return runtime;
+  if (await page.locator('[data-view-project-id="ssh-test"]').count()) return page;
 
   await page.locator('.sidebar-item', { hasText: 'SSH Test' }).click({ button: 'right' });
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
@@ -18,7 +16,7 @@ async function connectSeededSshProject(page: Page) {
   await expect.poll(async () => {
     const error = await page.locator('.ssh-project-connect-error [role="alert"]').allTextContents();
     if (error.length) return error.join(' ');
-    return page.context().pages().some(candidate => candidate !== page) ? 'connected' : 'waiting for project';
+    return await page.locator('[data-view-project-id="ssh-test"]').count() ? 'connected' : 'waiting for project';
   }).toBe('connected');
   return projectPage(page, 'ssh-test');
 }

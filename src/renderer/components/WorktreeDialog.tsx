@@ -1,3 +1,4 @@
+import { reportWorktreeError } from '../worktree-agent-input';
 import { AutopilotGrants } from './agent/AutopilotGrants';
 import { autopilotTargetIssue, readAutopilotBranches, type AutopilotBranches } from './agent/autopilot-branches';
 import { developmentGrants, WORKTREE_STARTUP_MESSAGE } from '@shared/autopilot';
@@ -443,10 +444,10 @@ export function WorktreeDialog() {
 
   const agentTabId = project?.tabs.find((t) => t.type === 'agent')?.id;
 
-  const sendFailureToAgent = async () => {
+  const sendFailureToAgent = () => {
     if (createInFlight.current || !projectId || !agentTabId || !failurePrompt) return;
     try {
-      await window.shelfApi.projectWindow.reportWorktreeError(projectId, agentTabId, failurePrompt);
+      reportWorktreeError(projectId, agentTabId, failurePrompt);
       dismiss();
     } catch (cause) {
       void window.shelfApi.dialog.warn('Cannot send message', String(cause));

@@ -112,7 +112,7 @@ test('New Project keeps Tab in its input and restores the opener on Escape', asy
   await expect(trigger).toBeFocused();
 });
 
-test('terminal keyboard can reach shell controls across the project renderer boundary', async ({ shelfApp: { page, userDataDir } }) => {
+test('terminal keyboard can reach workspace controls in the shell', async ({ shelfApp: { page, userDataDir } }) => {
   await page.evaluate(cwd => window.shelfApi.project.add({
     name: 'Workspace controls', cwd, connection: { type: 'local' }, maxTabs: 5,
   }), userDataDir);

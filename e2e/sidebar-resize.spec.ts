@@ -197,7 +197,6 @@ test.describe('sidebar resize', () => {
   test('first local terminal input sees the fitted PTY size', async () => {
     test.skip(process.platform === 'win32', 'Reads POSIX PTY size with stty');
     await page.context().addInitScript(ready => {
-      if (!new URL(location.href).searchParams.has('projectWindow')) return;
       window.addEventListener('DOMContentLoaded', () => {
       document.body.dataset.firstTerminalSize = '';
       // The loading cover also disappears during init scripts. Wait for the
@@ -216,6 +215,7 @@ test.describe('sidebar resize', () => {
       });
       }, { once: true });
     }, PTY_INIT_PRESENTATION_PHASE.ready);
+    await page.reload();
     const runtime = await connectToProject(page);
 
     await expect(runtime.locator('body')).toHaveAttribute('data-first-terminal-size', /\S/);
@@ -280,14 +280,13 @@ test.describe('sidebar resize', () => {
       await expect.poll(() => page.evaluate(() => innerHeight)).toBe(actualHeight);
       const bounds = (await terminal.boundingBox())!;
       const footerTop = (await footer.boundingBox())!.y;
-      const slotTop = (await page.locator('.project-window-slot').boundingBox())!.y;
-      expect.soft(footerTop - (slotTop + bounds.y + bounds.height)).toBeCloseTo(4, 0);
+      expect.soft(footerTop - (bounds.y + bounds.height)).toBeCloseTo(4, 0);
       const [active] = await terminalDimensions(runtime);
       const fit = await proposedTerminalDimensions(runtime, active.id);
       await expect.poll(async () => (await terminalDimensions(runtime))[0]).toMatchObject(fit);
       await expect.poll(async () => {
         const screen = (await terminal.locator('.xterm-screen').boundingBox())!;
-        return slotTop + screen.y + screen.height;
+        return screen.y + screen.height;
       }).toBeLessThanOrEqual(footerTop);
       expect(fit.rows).toBeGreaterThan(previousRows);
       previousRows = fit.rows;

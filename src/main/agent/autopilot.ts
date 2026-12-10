@@ -1,4 +1,4 @@
-import { isShelfSender, notifyProjectConfigChanged, openProjectContents } from '../project-windows';
+import { isShelfSender, notifyProjectConfigChanged } from '../project-windows';
 import { assertAntigravityPlatformSupport } from '@shared/antigravity';
 import { ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
 import { workerView } from './worker-prefs';
@@ -89,9 +89,6 @@ export function createAutopilot(deps: Dependencies) {
   async function desktop(channel: string, ref: AgentViewRef) {
     const win = deps.window();
     if (!win || win.isDestroyed()) throw new Error('Shelf desktop is unavailable');
-    const contents = channel === A.IPC.OPEN
-      ? await openProjectContents(ref.projectId) ?? win.webContents
-      : win.webContents;
     const requestId = crypto.randomUUID();
     return new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => settle('Desktop operation unconfirmed. Inspect current state before retrying.'), 60_000);
@@ -100,7 +97,7 @@ export function createAutopilot(deps: Dependencies) {
         if (error) reject(new Error(error)); else resolve();
       }
       pending.set(requestId, { settle });
-      try { contents.send(channel, { ...ref, requestId }); } catch (error) { settle(String(error)); }
+      try { win.webContents.send(channel, { ...ref, requestId }); } catch (error) { settle(String(error)); }
     });
   }
   async function connect(ref: AgentViewRef, retryFailed = false) {
@@ -450,7 +447,10 @@ export function createAutopilot(deps: Dependencies) {
       if (!isShelfSender(event)) throw new Error('Releasing a worker requires the Shelf window');
       releaseWorker(releaseWorkerSchema.parse(action));
     });
-    ipcMain.handle(A.IPC.SETTLE, (_event, id: string, error?: string) => pending.get(id)?.settle(error));
+    ipcMain.handle(A.IPC.SETTLE, (event, id: string, error?: string) => {
+      if (!isShelfSender(event)) throw new Error('Settling a worker request requires the Shelf window');
+      pending.get(id)?.settle(error);
+    });
     ipcMain.handle(A.IPC.STARTUP, async (_event, projectId: string, instruction: string, paths: string[]) => {
       const project = repo().get(projectId);
       const id = project?.defaultTabs.find(t => t.kind === 'agent')?.sessionId;

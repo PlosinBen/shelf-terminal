@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { connectToProject, modalDismissed, shelfModalPage, shelfModalPanel, selectedProjectPage, test as shelfTest, expect, selectTheme, stubLocalFonts, readActiveTerminalText, selectFolderFromPicker } from './helpers';
+import { connectToProject, modalDismissed, openAgentTab, shelfModalPage, shelfModalPanel, selectedProjectPage, test as shelfTest, expect, selectTheme, stubLocalFonts, readActiveTerminalText, selectFolderFromPicker } from './helpers';
 import { CLAUDE_PROVIDER } from '../src/shared/agent-providers';
 import { IPC } from '../src/shared/ipc-channels';
 import { SHELF_MODAL } from '../src/shared/shelf-modal';
@@ -1023,6 +1023,21 @@ test('Notes offers creation only after a project is selected', async ({ shelfApp
   const notes = page.locator('.notes-view');
   await expect(notes).toContainText('No project selected');
   await expect(notes.getByTitle('New note')).toHaveCount(0);
+});
+
+test('Notes stages a draft in the first Agent tab in the same project', async ({ shelfApp: { page } }) => {
+  await setupProject(page);
+  await openAgentTab(page);
+  await page.locator('.tab-bar .tab').first().click();
+  await page.getByRole('button', { name: 'Notes', exact: true }).click();
+  const notes = page.getByRole('complementary', { name: 'Notes' });
+  await notes.getByRole('button', { name: 'New note' }).click();
+  await notes.locator('.notes-textarea').fill('Review the local project changes');
+  await notes.getByTitle('Send note to agent chat').click();
+  await expect(page.locator('.tab-bar .tab.active')).toContainText('Claude');
+  await expect(page.locator('.agent-textarea:visible')).toHaveValue('Review the local project changes');
+  await expect(page.locator('.agent-msg-user:visible')).toHaveCount(0);
+  await expect(notes).toBeHidden();
 });
 
 test('destructive confirmation uses the dark and light theme button pairs', async ({ shelfApp: { page } }, info) => {

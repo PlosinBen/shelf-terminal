@@ -1,6 +1,7 @@
 import type { ProjectWindowState, ProjectWindowTab } from '@shared/project-windows';
 import type { DocumentSource } from '@shared/link-open-intent';
 import { projectWindowId } from './project-window-role';
+import { AGENT_ACTIVITY } from './agentTabStore';
 import { isWorktreeUnavailable, worktreeLabel, WorktreeAvailability } from '@shared/worktree';
 import type {
   AgentProvider,
@@ -142,7 +143,7 @@ function publishProjectSlice() {
 
 export function publishProjectAgentActivity(ids: readonly string[], activity: string) {
   projectAgentActivity = new Map(ids.map((id, index) => [
-    id, activity[index] === 'R' ? 'running' : activity[index] === 'I' ? 'idle' : undefined,
+    id, activity[index] === AGENT_ACTIVITY.running ? 'running' : activity[index] === AGENT_ACTIVITY.idle ? 'idle' : undefined,
   ]));
   publishProjectSlice();
 }

@@ -95,4 +95,6 @@ The renderer project store owns runtime/reactive state: tabs, active tab, split 
 
 Sidebar visibility is a projection over authoritative visual order, not a second project collection. Project Search operates only on that projection and its displayed row labels; it does not remove or reorder rows, and its transient candidate does not become the active project until explicit activation. Stable mounted-view order is deterministic by project identity so reorder, insertion, or deletion cannot remount unaffected terminal, agent, or web subtrees.
 
-The Shell owns Autopilot actions across Projects. The worker row retains the delegation identity while the main process hosts its confirmation above the Shell and the embedded Project. The confirmation renderer returns the user's choice to the initiating Shell.
+The Shell mounts all main-window project sessions in one DOM. Stable project and tab keys preserve live terminals, Web guests and Agent sessions across selection and sidebar reordering. The active project and pane determine which mounted views are visible. Sidebar rows subscribe to the Agent activity for their own tabs so background execution updates the rail and tooltip.
+
+Main sends Autopilot worker open and remove requests to the Shell. It waits for the worker session to become available before delivering the assignment. A worker can receive and process the assignment in a hidden Agent view while the active project keeps input focus. The native Stop delegation confirmation returns the user's selection to the initiating Shell.

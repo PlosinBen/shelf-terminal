@@ -484,16 +484,12 @@ export function initAgentManager(
   });
 
   ipcMain.handle(IPC.AGENT_INIT, async (event, payload) => {
-    const { tabId, cwd, connection, provider, sessionId, ...opts } = payload;
+    const { tabId, cwd: _cwd, connection: _connection, provider, sessionId, ...opts } = payload;
     if (!claimProjectTab(event, opts.projectId, tabId)) throw new Error('Agent View belongs to another renderer');
     try {
-      const scope = projectRuntimeSender(event);
-      if (scope) {
-        const project = getProjectsRepository().get(scope);
-        if (!project) throw new Error('Project no longer exists');
-        return await startSession(tabId, project.cwd, project.connection, provider, { ...opts, sessionId });
-      }
-      return await startSession(tabId, cwd, connection, provider, { ...opts, sessionId });
+      const project = getProjectsRepository().get(opts.projectId);
+      if (!project) throw new Error('Project no longer exists');
+      return await startSession(tabId, project.cwd, project.connection, provider, { ...opts, sessionId });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       log.error('agent', `init rejected tabId=${tabId} sessionId=${sessionId}: ${reason}`);

@@ -1,6 +1,6 @@
 import { PanelActionBar, PanelButton, PanelEmptyState } from './PanelContent';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, forwardRef, useImperativeHandle } from 'react';
-import { useStore, closeRightSidebar, setChatStage, setActiveTab } from '../store';
+import { useStore, closeRightSidebar, setChatStage, setActiveTab, getProjectById, getProjectIndexById } from '../store';
 import { renderMarkdown } from '../utils/markdown';
 import { parseDataTransfer } from '../utils/parse-data-transfer';
 import { NoteImage } from './NoteImage';
@@ -26,8 +26,8 @@ interface NoteEditorProps {
 export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function NoteEditor({
   projectId, noteId, onAfterSave, onDelete, onRequestBack,
 }, ref) {
-  const { projects, activeProjectIndex, projectWindows } = useStore();
-  const project = projects[activeProjectIndex];
+  const { projects } = useStore();
+  const project = projects.find(project => project.id === projectId);
   // Send to Chat is only enabled when this project has at least one agent
   // tab to consume the staged payload.
   const hasAgentTab = !!project && project.tabs.some((t) => t.type === 'agent');
@@ -222,26 +222,21 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
         });
       }));
       const cleanImages = dataUris.filter((u): u is string => typeof u === 'string');
-      if (projectWindows.has(projectId)) {
-        await window.shelfApi.projectWindow.stageChat(projectId, { text: body, images: cleanImages });
-        closeRightSidebar('notes');
-        return;
-      }
+      const index = getProjectIndexById(projectId);
+      const agentIndex = getProjectById(projectId)?.tabs.findIndex(tab => tab.type === 'agent') ?? -1;
+      if (agentIndex < 0) throw new Error('Project Agent is unavailable');
       setChatStage({ projectId, text: body, images: cleanImages });
       // Switch to the agent tab in this project so the consumer effect fires
       // immediately. If multiple agent tabs, we go to the first — the staged
       // payload is single-slot so this is unambiguous.
-      const agentIndex = project?.tabs.findIndex((t) => t.type === 'agent') ?? -1;
-      if (agentIndex >= 0) {
-        setActiveTab(activeProjectIndex, agentIndex);
-        closeRightSidebar('notes');
-      }
+      setActiveTab(index, agentIndex);
+      closeRightSidebar('notes');
     } catch (error) {
       setSaveError(String(error));
     } finally {
       setSending(false);
     }
-  }, [sending, images, projectId, body, project, activeProjectIndex, projectWindows]);
+  }, [sending, images, projectId, body]);
 
   const html = useMemo(() => {
     if (!projectId) return '';

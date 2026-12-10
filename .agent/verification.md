@@ -28,9 +28,9 @@ title: Shelf — 驗證能力與執行入口
 - **驗證失敗**：先停下依賴該結果的步驟，用最小測試定位並逐一修正。修完重跑受修正影響的收尾檢查，已通過且證據仍適用的檢查可沿用。
 - **人工驗證**：必須由使用者重建或操作真實環境時，先完成可自行執行的檢查。將同一批需要重建的改動（例如 agent-server bundle 的相關改動）集中交付，列出操作步驟、預期結果及仍待人工驗證的行為。
 
-Renderer 根樣式由 `e2e/features.spec.ts` 的 General font pickers 檢查 Shell 與 Project 的字體設定更新，`e2e/project-window.spec.ts` 檢查 Project 啟動與分離後的主題及字體，`e2e/worktree-manual-create.spec.ts` 的 Autopilot Stop 案例核對獨立文件的主題、透明背景、控制項繼承及設定更新後的局部覆寫。
+Renderer 根樣式由 `e2e/features.spec.ts` 的 General font pickers 檢查 Shell 的介面和 Terminal 字體設定更新，`e2e/worktree-manual-create.spec.ts` 的 Autopilot Stop 案例核對獨立文件的主題、透明背景、控制項繼承及設定更新後的局部覆寫。
 
-`e2e/shelf-modal.spec.ts` 在隔離背景 Electron 核對 New Project 與 Quick Note 的原生 owner、上層順序、全視窗 bounds、半透明 scrim、背景 Project 可見、Web guest 輸入阻擋，以及關閉後 Terminal 草稿與 Web 網址欄游標。背景 fixture 驗證 renderer 的焦點與 Electron 的圖層；OS 前景焦點另需桌面環境。
+`e2e/shelf-modal.spec.ts` 核對同文件表面開關後的輸入與焦點、預覽開啟 Web tab，以及原生 Remove Project 視窗的 bounds 和背景輸入阻擋。背景 fixture 使用合成 Chromium 輸入。
 
 `e2e/folder-picker-connection.spec.ts` 使用 IPC fixture 提供三個或四個連線選項，在一般與 300px 寬的 viewport 核對 New Project 選擇器的外框、相鄰分隔線、分段位置、主題選取色與鍵盤焦點。截圖保存在 Playwright test output。
 
@@ -451,15 +451,13 @@ The Worktree settings spec checks the Codex permission default, Full Access expl
 
 ### Project windows
 
-`npm run test:e2e -- e2e/project-window.spec.ts e2e/app-exit.spec.ts` exercises the sidebar actions, the first tab opened from a disconnected project, reparenting of a live Web guest, the window limit, scoped IPC rejection, Agent draft/approval/stream continuity, PTY output and split, and exit history preparation. Playwright addresses the main shell and each project renderer as separate pages. Use `connectToProject` for the shell Connect prompt, `projectPage` or `selectedProjectPage` for an existing project renderer, and `projectContents` for test events destined for a specific renderer. Send application-level test events to the shell. Test keyboard input travels through Electron/Chromium automation. Verify desktop focus and OS input separately on each platform.
+`e2e/project-window.spec.ts` 在主視窗核對 SSH 預檢期間的 Connecting、失敗重試、已連線專案的 Terminal 在切換時隱藏，以及沒有 Project WebContentsView。舊版 native Startup、inline 與 Detach 案例暫停。 `e2e/app-exit.spec.ts` 核對同文件 Agent 歷史的離開保存、取消和重試。
 
-With `SHELF_E2E_NATIVE_FOCUS=1`, the project-window spec also shows the native windows and verifies that mouse and keyboard selection remain in the shell until the user presses Go to Project Window. Run in a desktop session where a test window may take foreground focus.
+`connectToProject` 和 `selectedProjectPage` 等待主視窗中選定專案的可見分頁。 `projectPage` 也可等待未選取專案掛載。三者皆回傳主視窗 Page。 `projectContents` 將測試事件送至 Shell WebContents。
 
-The macOS background case in `e2e/worktree-manual-create.spec.ts` creates and dispatches the first and second Autopilot workers through the Agent tool bridge. It intercepts Electron activation requests, checks that the worker view stays hidden and its connect prompt does not take DOM focus, and sends Chromium keyboard input through the parent renderer. A separate opt-in case checks the native WebContents owner and sends characters to the focused contents on an isolated desktop.
+`e2e/project-reactivation.spec.ts` 模擬 macOS Electron 的 blur/focus 順序並核對原 pane 的 PTY 輸入、Agent composer 游標，以及 Quick Note 關閉後還原。真實桌面啟用和 OS 輸入需另外觀察。
 
-If the parent WebContents blurs during the isolated native case, compare the test timeline with WindowServer's frontmost process changes to distinguish a desktop app switch from a focus transfer inside Shelf.
-
-The project-window spec also holds navigation or holds READY at the main listener until the production startup deadline. Both cases read the actual error log and check for a single summary. Held navigation yields `mainFrameLoad: pending`, while held READY yields `mainFrameLoad: finished` with `ready: missing`. A normal retry on the same project must succeed without adding a summary. The fixtures verify classification of controlled failures. Diagnosing an unmodified session requires that session's own logs.
+`e2e/worktree-manual-create.spec.ts` 的背景 worker 案例透過 Agent 工具派送第一份任務，核對 worker 的 Agent 在主視窗隱藏、沒有建立 Project WebContentsView，且 parent 的專案選取、composer 草稿和鍵盤焦點保留。原生 focus 案例需以 `SHELF_E2E_NATIVE_FOCUS=1` 在獨立桌面執行。
 
 `e2e/workspace-controls.spec.ts` 驗證一般 Tab 保留焦點、快捷鍵可到達八個底部切換鈕、兩側分隔線可用方向鍵調整，以及 Projects 寬度落盤。Shortcuts 案例以鍵盤指定、實際觸發及清除面板綁定，同時切換 reduced motion，核對錄製按鈕動畫停用。Agent flows 另驗證額度說明的焦點入口以及狀態選單從同 pane 還原 composer 焦點。Electron 的深淺色移除確認流程測試儲存兩張截圖，並核對一般和 hover 狀態的按鈕底色與文字色。
 
