@@ -13,7 +13,7 @@ import { confirmProjectRemoval } from './components/RemoveConfirmDialog';
 import { debugLog } from './debugLog';
 import { createPrefRecovery } from './agent-model-recovery';
 import { PROJECT_EDIT_FIELD, PROJECT_MUTATION } from '@shared/project-mutations';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { TabBar } from './components/TabBar';
 import { TerminalView } from './components/TerminalView';
@@ -334,6 +334,16 @@ export function App() {
   useEffect(() => window.shelfApi.projectWindow.onConfigChanged(() => {
     void projectCoordinator.refresh().catch(error => reportProjectMutationError('refresh', error));
   }), []);
+  const pendingConnections = useRef(new Set<string>());
+  const [connectingProjects, setConnectingProjects] = useState(() => new Set<string>());
+  const clearConnecting = useCallback((projectId: string) => {
+    setConnectingProjects(current => {
+      if (!current.has(projectId)) return current;
+      const next = new Set(current);
+      next.delete(projectId);
+      return next;
+    });
+  }, []);
   useEffect(() => {
     if (projectWindowId) return;
     let alive = true;
@@ -342,7 +352,10 @@ export function App() {
       updated.add(state.projectId);
       const wasConnected = !!getProjectById(state.projectId)?.tabs.length;
       applyProjectWindowState(state);
-      if (!wasConnected && state.runtime?.tabs.length) void scanProjectWorktrees(state.projectId);
+      if (state.runtime?.tabs.length) {
+        clearConnecting(state.projectId);
+        if (!wasConnected) void scanProjectWorktrees(state.projectId);
+      }
     });
     void window.shelfApi.projectWindow.list().then(states => {
       if (alive) for (const state of states) {
@@ -350,7 +363,7 @@ export function App() {
       }
     }, error => console.error('Could not read Project Windows', error));
     return () => { alive = false; off(); };
-  }, []);
+  }, [clearConnecting]);
   const { projectWindows, projects, activeProjectIndex, activeProjectId, sidebarVisible, settingsVisible, commandPickerVisible, devToolsVisible, notesVisible, gitVisible, skillsVisible, mcpVisible, backupVisible, editingProjectIndex, settings, worktreeScans, appExitPreparing, quickNoteProjectId } = useStore();
   useKeybindings();
 
@@ -938,22 +951,22 @@ export function App() {
     const offRecoverPref = onAgent('agent:recoverPref', ({ tabId }) => { void recoverPref(tabId); });
     const offRetryInit = onAgent('agent:retryInit', ({ tabId }) => { void recoverPref(tabId, false); });
 
-    const pendingSshConnections = new Set<string>();
     const connectProject = async (projectId: string, retryPassword?: string, prepared?: { webOnly?: boolean }) => {
-      let proj = getProjectById(projectId);
-      if (!proj || isWorktreeUnavailable(proj) || proj.tabs.length > 0) return;
+      const project = getProjectById(projectId);
+      if (!project || isWorktreeUnavailable(project) || project.tabs.length > 0
+        || pendingConnections.current.has(projectId)) return;
 
-      let webOnly = prepared?.webOnly ?? false;
-      // Check SSH readiness before spawning remote tabs.
-      const conn = proj.connection;
-      if (conn.type === 'ssh' && !prepared) {
-        if (pendingSshConnections.has(projectId)) return;
-        pendingSshConnections.add(projectId);
-        updateSshProjectFailure(projectId);
-        try {
+      pendingConnections.current.add(projectId);
+      if (!projectWindowId) setConnectingProjects(current => new Set(current).add(projectId));
+      try {
+        let webOnly = prepared?.webOnly ?? false;
+        // Check SSH readiness before spawning remote tabs.
+        const conn = project.connection;
+        if (conn.type === 'ssh' && !prepared) {
+          updateSshProjectFailure(projectId);
           const result = await establishProjectSsh(conn, retryPassword);
           if (result.status === 'failed' && result.message === SSH_CONNECT_FAILURE.WINDOWS_NONINTERACTIVE_AUTH
-            && proj.defaultTabs.some(tab => tab.kind === 'web')) {
+            && project.defaultTabs.some(tab => tab.kind === 'web')) {
             webOnly = true;
           } else if (result.status === 'failed') {
             debugLog('ssh-project', `projectId=${projectId} ${result.message}`);
@@ -968,39 +981,39 @@ export function App() {
             return;
           }
           if (result.status === 'cancelled') return;
-        } finally {
-          pendingSshConnections.delete(projectId);
         }
-      }
 
-      proj = getProjectById(projectId);
-      const projectIndex = getProjectIndexById(projectId);
-      if (!proj || projectIndex === -1) return;
-      if (isWorktreeUnavailable(proj) || proj.tabs.length > 0) return;
-      if (!projectWindowId) {
-        await window.shelfApi.projectWindow.connect(projectId, webOnly);
-        return;
-      }
-      const templates = webOnly ? proj.defaultTabs.filter(template => template.kind === 'web') : proj.defaultTabs;
-      if (webOnly && templates.length < proj.defaultTabs.length) {
-        showProjectNotice({
-          projectId, severity: 'warning',
-          message: 'Windows SSH needs noninteractive authentication to open Terminal and Agent startup tabs.',
+        const latest = getProjectById(projectId);
+        const projectIndex = getProjectIndexById(projectId);
+        if (!latest || projectIndex === -1 || isWorktreeUnavailable(latest) || latest.tabs.length > 0) return;
+        if (!projectWindowId) {
+          await window.shelfApi.projectWindow.connect(projectId, webOnly);
+          return;
+        }
+        const templates = webOnly ? latest.defaultTabs.filter(template => template.kind === 'web') : latest.defaultTabs;
+        if (webOnly && templates.length < latest.defaultTabs.length) {
+          showProjectNotice({
+            projectId, severity: 'warning',
+            message: 'Windows SSH needs noninteractive authentication to open Terminal and Agent startup tabs.',
+          });
+        }
+        templates.forEach((template) => {
+          if (template.kind === 'web') {
+            addTab(projectIndex, template.name, undefined, template.color, 'web', undefined, template.url);
+            return;
+          }
+          if (template.kind === 'agent') {
+            const provider = validateAgentProviderForOpen(projectId, template.provider);
+            if (provider) addTab(projectIndex, template.name, undefined, template.color, 'agent', provider, undefined, template.sessionId);
+            return;
+          }
+          addTab(projectIndex, template.name, template.cmd, template.color);
         });
+        setActiveTab(projectIndex, 0);
+      } finally {
+        pendingConnections.current.delete(projectId);
+        if (!projectWindowId) clearConnecting(projectId);
       }
-      templates.forEach((template) => {
-        if (template.kind === 'web') {
-          addTab(projectIndex, template.name, undefined, template.color, 'web', undefined, template.url);
-          return;
-        }
-        if (template.kind === 'agent') {
-          const provider = validateAgentProviderForOpen(projectId, template.provider);
-          if (provider) addTab(projectIndex, template.name, undefined, template.color, 'agent', provider, undefined, template.sessionId);
-          return;
-        }
-        addTab(projectIndex, template.name, template.cmd, template.color);
-      });
-      setActiveTab(projectIndex, 0);
     };
     const offConnectProject = on(Events.CONNECT_PROJECT, (projectId, password) => {
       void connectProject(projectId, password).catch(error => window.shelfApi.dialog.warn('Could not connect project', String(error)));
@@ -1174,7 +1187,7 @@ export function App() {
     });
 
     return () => { offWindowCommand(); offOpenWorker(); offRemoveWorker(); offRetryInit(); offRecoverPref(); offRescan(); offCloseTab(); offConfirmRemove(); offRemoveProject(); offWorktreeFinishCompleted(); offNewTab(); offNewAgentTab(); offNewWebTab(); offOpenAuthTerminal(); offOpenWebTab(); offProposeWorktreeCreate(); offProposeWorktreeFinish(); offConnectProject(); offOpenExistingProject(); offAutoConnect(); offDisconnectProject(); offAddProject(); offUpdateProject(); offReorderProjects(); offToggleSplit(); offSwitchBranch(); };
-  }, [projectWindows, updateSshProjectFailure]);
+  }, [projectWindows, updateSshProjectFailure, clearConnecting]);
 
   useEffect(() => {
     projectCoordinator.initialize()
@@ -1274,7 +1287,12 @@ export function App() {
             </div>
           )}
           {activeProject && !isWorktreeUnavailable(activeProject) && !activeProject.folderInvalid && activeProject.tabs.length === 0 && (
-            sshProjectFailure ? (
+            connectingProjects.has(activeProject.id) ? (
+              <div className="connect-status" role="status" aria-live="polite">
+                <span className="connect-spinner" aria-hidden="true" />
+                <span>Connecting to {projectDisplayLabel(activeProject)}...</span>
+              </div>
+            ) : sshProjectFailure ? (
               <SshProjectConnectError
                 key={activeProject.id}
                 failure={sshProjectFailure}

@@ -11,6 +11,7 @@ class Contents extends EventEmitter {
   mainFrame = {};
   destroyed = false;
   isDestroyed = () => this.destroyed;
+  setBackgroundThrottling = vi.fn();
   send = vi.fn();
   focus = vi.fn(() => {
     mocks.owner = this;
@@ -53,7 +54,11 @@ const shell = Object.assign(new EventEmitter(), {
   isEnabled: () => true,
   isFocused: () => mocks.owner !== undefined,
   getChildWindows: () => [],
-  contentView: { children: [] as View[], addChildView(view: View) { this.children.push(view); } },
+  contentView: {
+    children: [] as View[],
+    addChildView(view: View) { this.children.push(view); },
+    removeChildView(view: View) { this.children = this.children.filter(child => child !== view); },
+  },
 });
 const layout = (projectId: string | null) => (mocks.ipc as EventEmitter).emit(IPC.PROJECT_WINDOW_LAYOUT, {
   sender: shell.webContents, senderFrame: shell.webContents.mainFrame,
@@ -110,11 +115,41 @@ test('opening a background Project keeps the selected Project focused until sele
   expect(mocks.owner).toBe(parent);
 
   const worker = await projectWindows.openProjectContents('project-b');
+  expect(worker?.setBackgroundThrottling).toHaveBeenNthCalledWith(1, false);
+  expect(worker?.setBackgroundThrottling).toHaveBeenNthCalledWith(2, true);
   expect(worker?.focus).not.toHaveBeenCalled();
   expect(mocks.owner).toBe(parent);
 
   layout('project-b');
   expect(mocks.owner).toBe(worker);
+});
+
+test('waits 30 seconds for startup and removes the failed child view before retry', async () => {
+  vi.useFakeTimers();
+  const failure = new Error('Project renderer did not become ready');
+  try {
+    // Discard READY while navigation succeeds.
+    const ipc = mocks.ipc as EventEmitter;
+    const [ready] = ipc.listeners(IPC.PROJECT_WINDOW_READY);
+    ipc.removeAllListeners(IPC.PROJECT_WINDOW_READY);
+    const startup = projectWindows.openProjectContents('project-a');
+    const outcome = startup.catch(error => error);
+    const [view] = shell.contentView.children;
+    expect(view.webContents.setBackgroundThrottling).toHaveBeenCalledExactlyOnceWith(false);
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(view.webContents.isDestroyed()).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await outcome).toEqual(failure);
+    expect(view.webContents.setBackgroundThrottling).toHaveBeenNthCalledWith(2, true);
+    expect(view.webContents.isDestroyed()).toBe(true);
+    expect(shell.contentView.children).toEqual([]);
+
+    ipc.on(IPC.PROJECT_WINDOW_READY, ready as () => void);
+    expect(await projectWindows.openProjectContents('project-a')).not.toBe(view.webContents);
+    expect(shell.contentView.children).toHaveLength(1);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test.each(['shell input', 'popup', 'opening popup', 'covered', 'switched', 'destroyed'])('leaves focus alone with %s', async scenario => {

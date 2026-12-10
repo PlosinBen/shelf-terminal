@@ -7,6 +7,7 @@ import { DOCUMENT_SOURCE } from '@shared/link-open-intent';
 import { TAB_TYPES } from '@shared/types';
 import {
   E2E_BACKGROUND_WINDOWS_SWITCH,
+  E2E_PROJECT_STARTUP_TIMEOUT_VAR,
   PROJECT_WINDOW_COMMAND,
   PROJECT_WINDOW_SHELL_ACTIONS,
   PROJECT_WINDOW_TAB_ACTIONS,
@@ -245,6 +246,16 @@ const preloadErrorNames = new Set([
   'Error', 'AggregateError', 'EvalError', 'RangeError', 'ReferenceError', 'SyntaxError', 'TypeError', 'URIError',
 ]);
 
+const PROJECT_STARTUP_TIMEOUT_MS = 30_000;
+
+function projectStartupTimeoutMs(): number {
+  if (process.env.NODE_ENV === 'test') {
+    const override = Number(process.env[E2E_PROJECT_STARTUP_TIMEOUT_VAR]);
+    if (Number.isInteger(override) && override > 0 && override <= PROJECT_STARTUP_TIMEOUT_MS) return override;
+  }
+  return PROJECT_STARTUP_TIMEOUT_MS;
+}
+
 async function waitForStartup(runtime: Runtime, url: string, listening: Promise<void>) {
   const contents = runtime.view.webContents;
   const webContentsId = contents.id;
@@ -274,9 +285,10 @@ async function waitForStartup(runtime: Runtime, url: string, listening: Promise<
   const timeoutError = new Error('Project renderer did not become ready');
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(timeoutError), 10_000);
+    timer = setTimeout(() => reject(timeoutError), projectStartupTimeoutMs());
   });
   try {
+    contents.setBackgroundThrottling(false);
     await Promise.race([Promise.all([contents.loadURL(url), listening]), timeout]);
   } catch (error) {
     log.error('project-window', 'Project renderer startup failed', {
@@ -297,6 +309,7 @@ async function waitForStartup(runtime: Runtime, url: string, listening: Promise<
     contents.off('did-fail-load', onFailLoad);
     contents.off('preload-error', onPreloadError);
     contents.off('render-process-gone', onRenderProcessGone);
+    if (!contents.isDestroyed()) contents.setBackgroundThrottling(true);
   }
 }
 
@@ -336,6 +349,10 @@ async function ensureRuntime(projectId: string, preload: string, rendererUrl: st
   runtime.ready = waitForStartup(runtime, url.href, listening);
   try { await runtime.ready; }
   catch (error) {
+    if (!shell.isDestroyed()) {
+      try { shell.contentView.removeChildView(view); }
+      catch { /* The native view may already have been removed during window teardown. */ }
+    }
     if (!view.webContents.isDestroyed()) view.webContents.close();
     disposeRuntime(runtime);
     throw error;

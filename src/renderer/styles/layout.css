@@ -793,7 +793,8 @@
 
 /* ── Connect Prompt ── */
 
-.connect-prompt {
+.connect-prompt,
+.connect-status {
   position: absolute;
   inset: 0;
   z-index: var(--z-pane-control);
@@ -802,7 +803,29 @@
   justify-content: center;
   color: var(--text-muted);
   font-size: var(--text-base);
+}
+
+.connect-prompt {
   cursor: pointer;
+}
+
+.connect-status {
+  gap: var(--space-2);
+  color: var(--text);
+}
+
+.connect-spinner {
+  flex: 0 0 auto;
+  width: var(--space-3);
+  height: var(--space-3);
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: connect-spin 0.8s linear infinite;
+}
+
+@keyframes connect-spin {
+  to { transform: rotate(360deg); }
 }
 
 .connect-prompt:hover,
