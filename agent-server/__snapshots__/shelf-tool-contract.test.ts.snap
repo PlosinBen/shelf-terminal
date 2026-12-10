@@ -21,11 +21,9 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
           "type": "string",
         },
         "effort": {
-          "minLength": 1,
           "type": "string",
         },
         "model": {
-          "minLength": 1,
           "type": "string",
         },
         "prompt": {
@@ -45,7 +43,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_consult_agent",
   },
   {
-    "description": "Read consultation status and submitted conclusions. Omit consultationId to list consultations.",
+    "description": "Read consultation status and submitted conclusions. Omit consultationId to read the latest consultation.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
@@ -760,11 +758,9 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
           "type": "string",
         },
         "effort": {
-          "minLength": 1,
           "type": "string",
         },
         "model": {
-          "minLength": 1,
           "type": "string",
         },
         "prompt": {
@@ -784,7 +780,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_consult_agent",
   },
   {
-    "description": "Read consultation status and submitted conclusions. Omit consultationId to list consultations.",
+    "description": "Read consultation status and submitted conclusions. Omit consultationId to read the latest consultation.",
     "execution": {
       "taskSupport": "forbidden",
     },
