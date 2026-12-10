@@ -86,7 +86,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "get_board_message",
   },
   {
-    "description": "Read top-level grants, projectAutoCreate, and tasks with their workers and execution states. For a new worker, use shelf_create_task_worktree when projectAutoCreate is true, even when tasks is empty. Otherwise use propose_worktree_create for user confirmation. Check task activity after manual resume.",
+    "description": "Read top-level grants, projectAutoCreate, and tasks with worker availability, execution, hasDispatchedWork, deliveryState and any initError. For a new worker, use shelf_create_task_worktree when projectAutoCreate is true, even when tasks is empty. Otherwise use propose_worktree_create for user confirmation. Check task activity after manual resume.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {},
@@ -109,7 +109,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_list_worktree_agents",
   },
   {
-    "description": "Attach a saved worktree Agent as an Autopilot worker and dispatch once. Omit taskId to create a task. For a worker already registered to your task, pass its saved taskId, projectId and agentViewId to recover the same delegation. Recovery returns current readiness or the connection error and never dispatches content. New attachment without permission or after release asks for consent. Never retry uncertain delivery automatically.",
+    "description": "Attach a saved worktree Agent and dispatch non-empty content once. Omit taskId to create a task. To recover a registered worker, pass its saved taskId, projectId and agentViewId and omit content. Recovery never dispatches and returns recovered: true with needsDispatch indicating whether work has never been dispatched, or returns the connection error. Review task activity and grants before deciding whether to send work or close the worker. New attachment without permission or after release asks for consent. Never retry uncertain delivery automatically.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
@@ -118,7 +118,6 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
           "type": "string",
         },
         "content": {
-          "minLength": 1,
           "type": "string",
         },
         "projectId": {
@@ -133,7 +132,6 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
       "required": [
         "projectId",
         "agentViewId",
-        "content",
       ],
       "type": "object",
     },
@@ -758,7 +756,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "get_board_message",
   },
   {
-    "description": "Read top-level grants, projectAutoCreate, and tasks with their workers and execution states. For a new worker, use shelf_create_task_worktree when projectAutoCreate is true, even when tasks is empty. Otherwise use propose_worktree_create for user confirmation. Check task activity after manual resume.",
+    "description": "Read top-level grants, projectAutoCreate, and tasks with worker availability, execution, hasDispatchedWork, deliveryState and any initError. For a new worker, use shelf_create_task_worktree when projectAutoCreate is true, even when tasks is empty. Otherwise use propose_worktree_create for user confirmation. Check task activity after manual resume.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -786,7 +784,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_list_worktree_agents",
   },
   {
-    "description": "Attach a saved worktree Agent as an Autopilot worker and dispatch once. Omit taskId to create a task. For a worker already registered to your task, pass its saved taskId, projectId and agentViewId to recover the same delegation. Recovery returns current readiness or the connection error and never dispatches content. New attachment without permission or after release asks for consent. Never retry uncertain delivery automatically.",
+    "description": "Attach a saved worktree Agent and dispatch non-empty content once. Omit taskId to create a task. To recover a registered worker, pass its saved taskId, projectId and agentViewId and omit content. Recovery never dispatches and returns recovered: true with needsDispatch indicating whether work has never been dispatched, or returns the connection error. Review task activity and grants before deciding whether to send work or close the worker. New attachment without permission or after release asks for consent. Never retry uncertain delivery automatically.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -798,7 +796,6 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
           "type": "string",
         },
         "content": {
-          "minLength": 1,
           "type": "string",
         },
         "projectId": {
@@ -813,7 +810,6 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
       "required": [
         "projectId",
         "agentViewId",
-        "content",
       ],
       "type": "object",
     },

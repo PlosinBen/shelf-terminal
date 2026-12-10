@@ -267,9 +267,12 @@ test.describe('unified Autopilot takeover', () => {
     await expect.poll(async () => (await page.evaluate(() => window.shelfApi.project.getAll()))
       .find(p => p.parentProjectId === 'base')?.defaultTabs.some(t => t.kind === 'agent')).toBe(true);
     const child = (await page.evaluate(() => window.shelfApi.project.getAll())).find(p => p.parentProjectId === 'base')!;
-    const target = { projectId: child.id, agentViewId: child.defaultTabs.find(t => t.kind === 'agent')!.sessionId!, content: 'delegation_auto:direct' };
+    const target = { projectId: child.id, agentViewId: child.defaultTabs.find(t => t.kind === 'agent')!.sessionId! };
     await main();
-    const command = 'apptool:autopilot.attach:' + JSON.stringify(target);
+    await sendAgentPrompt(await activeProject(), 'apptool:' + AUTOPILOT.OP.ATTACH + ':' + JSON.stringify(target));
+    await expect((await activeProject()).locator('.agent-messages:visible')).toContainText('Non-empty content is required for a new worktree attachment');
+    expect(page.context().pages().some(p => new URL(p.url()).searchParams.get(SHELF_MODAL_PARAM) === SHELF_MODAL.authorizeWorker)).toBe(false);
+    const command = 'apptool:' + AUTOPILOT.OP.ATTACH + ':' + JSON.stringify({ ...target, content: 'delegation_auto:direct' });
     await sendAgentPrompt(await activeProject(), command);
     const cancel = (await picker()).getByRole('button', { name: 'Cancel', exact: true });
     await expect(cancel).toBeFocused();
@@ -432,10 +435,13 @@ test.describe('unified Autopilot takeover', () => {
     const parent = await activeProject();
     await expect(parent.locator('.agent-textarea:visible')).toBeEditable();
     expect(await page.evaluate(() => window.shelfApi.delegation.current())).toEqual([]);
-    await sendAgentPrompt(parent, 'apptool:autopilot.attach:' + JSON.stringify({
-      taskId: tasks[0].id, projectId, agentViewId, content: 'Recovery must not dispatch this',
+    await sendAgentPrompt(parent, 'apptool:' + AUTOPILOT.OP.ATTACH + ':' + JSON.stringify({
+      taskId: tasks[0].id, projectId, agentViewId,
     }));
-    await expect(parent.locator('.agent-msg-reply:visible').filter({ hasText: delegationId })).toContainText('"available":true');
+    const recovery = parent.locator('.agent-msg-reply:visible')
+      .filter({ hasText: delegationId }).filter({ hasText: '"recovered":true' });
+    await expect(recovery).toContainText('"available":true');
+    await expect(recovery).toContainText('"needsDispatch":false');
     await expect(panel().locator('.autopilot-worker')).toHaveCount(2);
     await expect(savedRow.locator('.autopilot-worker-status')).toHaveText('Awaiting resume');
     await expect(savedRow.getByRole('button', { name: /Stop delegation for/ })).toBeEnabled();

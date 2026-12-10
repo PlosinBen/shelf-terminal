@@ -249,10 +249,7 @@ export function createDelegationService(deps: DelegationDeps) {
     recover(main: DelegationView, spike: DelegationView, id: string, workIds?: string[]) {
       const entry = entries.get(id);
       if (entry?.intervening) throw new Error(D.ERROR.INTERVENING);
-      if (entry?.pilot?.firstTask) {
-        delete entry.pilot.firstTask;
-        entry.delivery = { state: D.DELIVERY.FAILED, error: 'First assignment was not sent before worker recovery.' };
-      }
+      if (entry?.pilot) delete entry.pilot.firstTask;
       this.restore(main, spike, id, workIds);
     },
     claimInitializationRetry(view: AgentViewRef) {

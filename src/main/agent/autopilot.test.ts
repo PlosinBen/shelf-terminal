@@ -48,6 +48,7 @@ function setup(views = () => [parent, worker], retryInitialization?: (view: Dele
   const deliver = vi.fn().mockResolvedValue({ state: 'received' });
   const input = vi.fn().mockResolvedValue(undefined);
   const service = createDelegationService({ views, deliver, changed: () => {}, mintId: () => crypto.randomUUID(),
+    recordWork: (ref, id, workId): void => runtime.recordWork(ref, id, workId),
     requireActiveTask: (caller, target): void => runtime.requireActiveTask(caller, target) });
   const runtime = createAutopilot({ views, input, service, window: () => null, retryInitialization });
   return { runtime, input, deliver, service };
@@ -292,7 +293,7 @@ it('one-worker consent joins an active task without enabling global attach; rest
   expect(deliver).toHaveBeenCalledTimes(1);
   const restarted = setup(() => [parent, worker, second]);
   await expect(restarted.runtime.attach(parent, task.id, second, 'Replay', () => true))
-    .resolves.toMatchObject({ available: true, delivery: null });
+    .resolves.toMatchObject({ available: true, delivery: null, recovered: true, needsDispatch: false });
   expect(restarted.runtime.list(parent).tasks[0].active).toBe(false);
   expect(restarted.deliver).not.toHaveBeenCalled();
 });
@@ -383,6 +384,21 @@ it.each(workerPreferenceCases)('prepares an isolated worker snapshot for provide
   }), { provider: target.provider, role: AUTOPILOT_WORKER_ROLE, prefs: {}, pendingWorktreePrefs: { model: 'dispatch-model' } });
 });
 
+it('lists a connection error from automatic creation before the worker opens, without retrying', async () => {
+  const retry = vi.fn();
+  const { runtime, deliver } = setup(() => [parent], retry);
+  mocks.get.mockImplementation(id => id === project.id ? { ...project, autopilotCreateWorktrees: true } : child);
+  mocks.addGit.mockResolvedValue({ ok: true, path: child.cwd, baseBranch: 'main' });
+  mocks.add.mockResolvedValue(child);
+  await expect(runtime.create(parent, undefined, 'first', 'Read B', [], () => true)).rejects.toThrow('Shelf desktop is unavailable');
+  expect(runtime.list(parent).tasks[0].workers[0]).toMatchObject({
+    available: false, hasDispatchedWork: false, deliveryState: null, initError: 'Shelf desktop is unavailable',
+  });
+  expect(retry).not.toHaveBeenCalled();
+  expect(mocks.addGit).toHaveBeenCalledTimes(1);
+  expect(deliver.mock.calls.some(([view]) => view.projectId === child.id)).toBe(false);
+});
+
 it.each([
   ['unknown-provider', 'Invalid worktree agent provider'],
   [ANTIGRAVITY_PROVIDER, 'requires local macOS'],
@@ -454,6 +470,16 @@ it('rechecks parent grants at Git mutation and checks project creation independe
   expect(input).not.toHaveBeenCalled();
 });
 
+it.each([undefined, '', '   '])('rejects new attachment with missing or blank content (%j)', async content => {
+  mocks.getAll.mockReturnValue([project, child]);
+  const { runtime, service } = setup();
+  service.select(parent, worker);
+  await expect(runtime.attach(parent, undefined, worker, content, () => true))
+    .rejects.toThrow('Non-empty content is required for a new worktree attachment');
+  expect(runtime.list(parent).tasks).toEqual([]);
+  await expect(runtime.attach(parent, undefined, worker, 'Explicit assignment', () => true)).resolves.toMatchObject({ available: true });
+});
+
 it('recovers a saved worker after restart without resuming the task or dispatching', async () => {
   const original = setup();
   await original.runtime.handoff({ parent, childProjectId: child.id, notePaths: ['notes/A.md'], startupText: null });
@@ -462,8 +488,8 @@ it('recovers a saved worker after restart without resuming the task or dispatchi
   const target = { ...worker, running: true };
   const { runtime, service, deliver } = setup(() => [parent, target]);
   expect(runtime.needsConsent(parent, task.id, target)).toBe(false);
-  await expect(runtime.attach(parent, task.id, target, 'Do not send', () => true))
-    .resolves.toMatchObject({ delegationId: id, available: true, execution: 'running', delivery: null });
+  await expect(runtime.attach(parent, task.id, target, undefined, () => true))
+    .resolves.toMatchObject({ delegationId: id, available: true, execution: 'running', delivery: null, recovered: true, needsDispatch: true });
   expect(runtime.list(parent).tasks[0].active).toBe(false);
   await expect(service.send(parent, id, 'Before resume')).rejects.toThrow('manual resume');
   expect(service.snapshots()).toHaveLength(1);
@@ -484,20 +510,25 @@ it('shares a retry of failed initialization, reports the actual failure and neve
   service.select(parent, target);
   const first = await runtime.attach(parent, undefined, target, 'Held assignment', () => true);
   const [task] = runtime.list(parent).tasks;
+  expect(task.workers[0]).toMatchObject({ available: false, hasDispatchedWork: false, deliveryState: null, initError: 'Original initialization error' });
   await expect(runtime.attach(parent, 'other-task', target, 'Other task', () => true)).rejects.toThrow('already has a delegation');
 
   const attach = () => runtime.attach(parent, task.id, target, 'Do not send', () => true);
   const attempts = await Promise.allSettled([attach(), attach()]);
   expect(attempts).toEqual(Array(2).fill({ status: 'rejected', reason: new Error('Retry initialization error') }));
   expect(retry).toHaveBeenCalledTimes(1);
-  expect(service.snapshots()[0].autopilot?.initError).toBe('Retry initialization error');
-  await expect(attach()).resolves.toMatchObject({ delegationId: first.delegationId, available: true, delivery: { state: 'failed' } });
+  expect(runtime.list(parent).tasks[0].workers[0].initError).toBe('Retry initialization error');
+  await expect(attach()).resolves.toMatchObject({ delegationId: first.delegationId, available: true, delivery: null, recovered: true, needsDispatch: true });
+  const recoveredWorker = runtime.list(parent).tasks[0].workers[0];
+  expect(recoveredWorker).toMatchObject({ available: true, hasDispatchedWork: false });
+  expect(recoveredWorker.initError).toBeUndefined();
   expect(retry).toHaveBeenCalledTimes(2);
   expect(deliver.mock.calls.filter(([view]) => view.agentViewId === target.agentViewId)).toHaveLength(0);
 });
 
 it('preserves the outstanding work ID and uncertain delivery when recovering a connected worker', async () => {
-  const { runtime, service, deliver } = setup();
+  const target = { ...worker };
+  const { runtime, service, deliver } = setup(() => [parent, target]);
   deliver.mockResolvedValue({ state: 'unknown', error: 'Receipt timed out' });
   await runtime.handoff({ parent, childProjectId: child.id, notePaths: ['notes/A.md'] });
   const [task] = runtime.list(parent).tasks;
@@ -505,6 +536,11 @@ it('preserves the outstanding work ID and uncertain delivery when recovering a c
   const [status] = service.status(parent, id);
   expect(status.activeWorkId).toBeDefined();
   expect(status.delivery).toEqual({ state: 'unknown', error: 'Receipt timed out' });
-  await expect(runtime.attach(parent, task.id, worker, 'Do not resend', () => true)).resolves.toEqual(status);
+  expect(task.workers[0]).toMatchObject({ hasDispatchedWork: true, deliveryState: 'unknown' });
+  target.available = false;
+  expect(runtime.list(parent).tasks[0].workers[0]).toMatchObject({ available: false, execution: 'unknown', hasDispatchedWork: true, deliveryState: 'unknown' });
+  target.available = true;
+  await expect(runtime.attach(parent, task.id, worker, 'Do not resend', () => true))
+    .resolves.toEqual({ ...status, recovered: true, needsDispatch: false });
   expect(deliver).toHaveBeenCalledTimes(1);
 });

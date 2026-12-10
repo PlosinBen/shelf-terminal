@@ -187,7 +187,7 @@ const REGISTRY: Record<string, AppToolDef> = {
   [A.OP.ATTACH]: { safe: false, run: async (args, ctx) => {
     const input = taskToolArgs.ATTACH.strict().parse(args);
     const { api, caller, active } = taskCaller(ctx);
-    if (api.needsConsent(caller, input.taskId, input)) {
+    if (input.content && api.needsConsent(caller, input.taskId, input)) {
       const selection = await selectDelegationTarget(ctx, input, input.taskId);
       if (selection.cancelled) return selection;
     }

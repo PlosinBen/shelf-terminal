@@ -675,14 +675,17 @@ for (const failure of ['sign-in', 'capabilities'] as const) {
     const [task] = (await page.evaluate(() => window.shelfApi.autopilot.current())).tasks;
     const [{ delegationId, projectId, agentViewId }] = task.workers;
     await call(AUTOPILOT.TOOL.LIST, {}, delegationId);
+    const listing = calls.at(-1)?.reply?.replaceAll('\\"', '"');
+    expect(listing).toContain('"hasDispatchedWork":false');
+    expect(listing).toContain(`"initError":"${reason}"`);
     await call(DELEGATION.TOOL.SELECT, {}, DELEGATION.ERROR.OCCUPIED);
     expect(pickerOpen()).toBe(false);
     await call(AUTOPILOT.TOOL.ATTACH, { projectId, agentViewId, content: 'Different task' }, DELEGATION.ERROR.OCCUPIED);
     expect(pickerOpen()).toBe(false);
-    await call(AUTOPILOT.TOOL.ATTACH, { taskId: task.id, projectId, agentViewId, content: 'Recovery must not dispatch this' }, reason);
+    await call(AUTOPILOT.TOOL.ATTACH, { taskId: task.id, projectId, agentViewId }, reason);
     expect(pickerOpen()).toBe(false);
     await call(DELEGATION.TOOL.STATUS, { delegationId }, delegationId);
-    expect(calls.at(-1)?.reply).toContain('First assignment was not sent before worker recovery');
+    expect(calls.at(-1)?.reply?.replaceAll('\\"', '"')).toContain('"delivery":null');
 
     const sidebar = page.getByRole('complementary', { name: 'Autopilot' });
     const row = sidebar.locator('.autopilot-worker').filter({ hasText: branch });

@@ -304,6 +304,19 @@ describe('Autopilot worktree handoff', () => {
     expect(service.status(main)[0]).toMatchObject({ delivery: { state: 'unknown' } });
   });
 
+  it('drops the held assignment on recovery without recording a delivery or sending it on readiness', async () => {
+    const { main, spike, service, deliver } = setup();
+    spike.available = false;
+    service.reserve(main, spike, 'Held assignment', 'a');
+    service.recover(main, spike, 'a');
+    spike.available = true;
+    await service.ready(spike);
+    expect(service.status(main, 'a')[0].delivery).toBeNull();
+    expect(deliver).not.toHaveBeenCalled();
+    await service.send(main, 'a', 'Explicit assignment');
+    expect(deliver).toHaveBeenCalledTimes(1);
+  });
+
   it('tracks initialization errors through retries independently of report notification', async () => {
     const { main, spike, service, deliver, setViews } = setup();
     service.reserve(main, spike, undefined, 'a');

@@ -139,6 +139,16 @@ describe('Shelf tool contracts across Claude SDK and HTTP MCP', () => {
         callMainMock.mockResolvedValue({ ok: true, data: listing });
         await expect(invoke('shelf_list_autopilots', {})).resolves.toEqual({ content: [{ type: 'text', text: JSON.stringify(listing) }] });
       });
+
+      it('forwards recovery without content and preserves the recovery response', async () => {
+        const args = { taskId: 'task', projectId: 'child', agentViewId: 'worker' };
+        const data = { available: true, recovered: true, needsDispatch: true };
+        callMainMock.mockResolvedValue({ ok: true, data });
+        await expect(invoke('shelf_attach_worktree', args)).resolves.toEqual({
+          content: [{ type: 'text', text: JSON.stringify(data) }],
+        });
+        expect(callMainMock).toHaveBeenCalledExactlyOnceWith('autopilot.attach', args);
+      });
     });
   }
 
