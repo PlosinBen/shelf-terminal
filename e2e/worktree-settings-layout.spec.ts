@@ -15,7 +15,7 @@ test('Agent settings save and clear per-provider consultation defaults', async (
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await panel.getByRole('tab', { name: 'Agent', exact: true }).click();
   };
-  const table = panel.getByRole('table', { name: 'Read-only consultation defaults' });
+  const table = panel.getByRole('table', { name: 'Read-only Consultation Defaults' });
   const codex = table.getByRole('textbox', { name: 'Codex consultation model' });
   const effort = table.getByRole('textbox', { name: 'Codex consultation effort' });
   const claude = table.getByRole('textbox', { name: 'Claude consultation model' });
@@ -27,8 +27,26 @@ test('Agent settings save and clear per-provider consultation defaults', async (
   await codex.fill('custom-codex');
   await effort.fill('high');
   await claude.fill('custom-claude');
+  const worker = panel.getByRole('table', { name: 'Autopilot Worker Defaults' });
+  const workerEffort = worker.getByRole('textbox', { name: 'Codex worker effort' });
+  const display = panel.getByText('Display', { exact: true });
+  const titleColor = await display.evaluate(el => getComputedStyle(el).color);
+  const labelColor = await panel.locator('.settings-label').first().evaluate(el => getComputedStyle(el).color);
+  await expect(display).toHaveCSS('font-size', '14px');
+  await expect(display).toHaveCSS('font-weight', '600');
+  await expect(display).toHaveCSS('text-transform', 'none');
+  await panel.screenshot({ path: testInfo.outputPath('settings-agent-display.png') });
+  for (const [name, providers] of [['Autopilot Worker Defaults', worker], ['Read-only Consultation Defaults', table]] as const) {
+    await expect(providers.getByRole('rowheader').first()).toHaveCSS('font-weight', '400');
+    await expect(providers.getByRole('rowheader').first()).toHaveCSS('font-size', '14px');
+    await expect(providers.getByRole('rowheader').first()).toHaveCSS('color', labelColor);
+    await expect(providers.getByRole('columnheader').first()).toHaveCSS('font-weight', '500');
+    await expect(providers.getByRole('columnheader').first()).toHaveCSS('font-size', '12px');
+    await expect(panel.getByRole('heading', { name })).toHaveCSS('color', titleColor);
+  }
+  await workerEffort.fill('low');
   await table.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: testInfo.outputPath('consultation-defaults.png') });
+  await panel.screenshot({ path: testInfo.outputPath('settings-agent-defaults.png') });
   await save.click();
   await expect(panel).toBeHidden();
   expect(await persisted()).toEqual({ codex: { model: 'custom-codex', effort: 'high' }, claude: { model: 'custom-claude' } });
@@ -36,6 +54,7 @@ test('Agent settings save and clear per-provider consultation defaults', async (
   await openAgentSettings();
   await expect(codex).toHaveValue('custom-codex');
   await expect(effort).toHaveValue('high');
+  await expect(workerEffort).toHaveValue('low');
   await expect(claude).toHaveValue('custom-claude');
   await codex.clear();
   await effort.fill(' ');
@@ -68,15 +87,15 @@ test('Settings confines Tab and supports keyboard tab selection', async ({ shelf
   await expect(dialog.getByRole('button', { name: 'Toggle Project List' })).toBeVisible();
 });
 
-test('Worktree settings show all product providers and save Antigravity preferences', async ({ shelfApp: { page, userDataDir } }) => {
+test('Agent settings show all product providers and save Antigravity preferences', async ({ shelfApp: { page, userDataDir } }) => {
   await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
   const panel = page.locator('.settings-panel');
-  const openWorktreeSettings = async () => {
+  const openAgentSettings = async () => {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await panel.getByRole('tab', { name: 'Worktree', exact: true }).click();
+    await panel.getByRole('tab', { name: 'Agent', exact: true }).click();
   };
-  await openWorktreeSettings();
-  const table = panel.getByRole('table', { name: 'New Autopilot worker defaults' });
+  await openAgentSettings();
+  const table = panel.getByRole('table', { name: 'Autopilot Worker Defaults' });
   // The Electron test build enables Vite's internal provider visibility.
   const providers = visibleAgentProviderEntries(true);
   await expect(table.getByRole('rowheader')).toHaveCount(providers.length);
@@ -106,7 +125,7 @@ test('Worktree settings show all product providers and save Antigravity preferen
     codex: { model: 'codex-model', nativePermission: CODEX_WORKER_PERMISSION.FULL_ACCESS },
   });
 
-  await openWorktreeSettings();
+  await openAgentSettings();
   await expect(model).toHaveValue('antigravity-model');
   await expect(effort).toHaveValue('high');
   await expect(codexModel).toHaveValue('codex-model');
@@ -115,16 +134,17 @@ test('Worktree settings show all product providers and save Antigravity preferen
   await model.fill('discard-model');
   await effort.clear();
   await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await openWorktreeSettings();
+  await openAgentSettings();
   await expect(permission).toHaveValue(CODEX_WORKER_PERMISSION.FULL_ACCESS);
   await expect(model).toHaveValue('antigravity-model');
   await expect(effort).toHaveValue('high');
 });
 
-test('Worktree settings use themed controls and fit at normal and narrow widths', async ({ shelfApp: { page } }, testInfo) => {
+test('Agent and Worktree settings use themed controls and fit at normal and narrow widths', async ({ shelfApp: { page } }, testInfo) => {
   await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
   const openSettings = () => page.getByRole('button', { name: 'Settings', exact: true }).click();
   const panel = page.locator('.settings-panel');
+  const agent = panel.getByRole('tab', { name: 'Agent', exact: true });
   const worktree = panel.getByRole('tab', { name: 'Worktree', exact: true });
   const enabled = panel.getByRole('checkbox', { name: 'Send automatically when the Agent is ready' });
   const message = panel.getByRole('textbox', { name: 'Default message' });
@@ -140,39 +160,47 @@ test('Worktree settings use themed controls and fit at normal and narrow widths'
     await save.click();
     await openSettings();
     const background = await panel.locator('.settings-select').first().evaluate(el => getComputedStyle(el).backgroundColor);
-    await worktree.click();
+    await agent.click();
+    await model.scrollIntoViewIfNeeded();
     await panel.screenshot({ path: testInfo.outputPath(`${theme}-normal.png`) });
     await expect(model).toHaveCSS('background-color', background);
     await expect(effort).toHaveCSS('background-color', background);
-    await expect(message).toHaveCSS('background-color', background);
     for (const header of ['Provider', 'Model ID', 'Effort', 'Permission']) {
-      await expect(panel.getByRole('columnheader', { name: header, exact: true })).toBeVisible();
+      await expect(panel.getByRole('table', { name: 'Autopilot Worker Defaults' }).getByRole('columnheader', { name: header, exact: true })).toBeVisible();
     }
 
     for (const width of [1000, 420]) {
       await page.setViewportSize({ width, height: 900 });
       const body = panel.locator('.settings-body');
-      const [modelBox, effortBox, checkboxBox, messageBox, resetBox, bodyBox] = await Promise.all(
-        [model, effort, enabled, message, reset, body].map(async locator => (await locator.boundingBox())!),
+      const [modelBox, effortBox, bodyBox] = await Promise.all(
+        [model, effort, body].map(async locator => (await locator.boundingBox())!),
       );
       expect(modelBox.y).toBe(effortBox.y);
       expect(modelBox.x + modelBox.width).toBeLessThan(effortBox.x);
       expect(effortBox.x + effortBox.width).toBeLessThanOrEqual(bodyBox.x + bodyBox.width);
-      expect(checkboxBox.y + checkboxBox.height).toBeLessThan(messageBox.y);
-      expect(messageBox.width).toBeGreaterThan(bodyBox.width - 50);
-      expect(messageBox.y + messageBox.height).toBeLessThan(resetBox.y);
       expect(await body.evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(await body.evaluate(el => el.clientWidth));
     }
     await panel.screenshot({ path: testInfo.outputPath(`${theme}-narrow.png`) });
+
+    await worktree.click();
+    await expect(panel.getByRole('table', { name: 'Autopilot Worker Defaults' })).toHaveCount(0);
+    await expect(message).toHaveCSS('background-color', background);
+    const [checkboxBox, messageBox, resetBox, bodyBox] = await Promise.all(
+      [enabled, message, reset, panel.locator('.settings-body')].map(async locator => (await locator.boundingBox())!),
+    );
+    expect(checkboxBox.y + checkboxBox.height).toBeLessThan(messageBox.y);
+    expect(messageBox.width).toBeGreaterThan(bodyBox.width - 50);
+    expect(messageBox.y + messageBox.height).toBeLessThan(resetBox.y);
     await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
   }
 
   await openSettings();
-  await worktree.click();
+  await agent.click();
   await model.fill('test-model');
   await page.keyboard.press('Tab');
   await expect(effort).toBeFocused();
   await effort.fill('high');
+  await worktree.click();
   await enabled.focus();
   await page.keyboard.press('Space');
   await expect(enabled).not.toBeChecked();
@@ -182,9 +210,10 @@ test('Worktree settings use themed controls and fit at normal and narrow widths'
   await save.click();
 
   await openSettings();
-  await worktree.click();
+  await agent.click();
   await expect(model).toHaveValue('test-model');
   await expect(effort).toHaveValue('high');
+  await worktree.click();
   await expect(enabled).not.toBeChecked();
   await expect(message).toHaveValue('Custom startup instructions');
   await reset.focus();
@@ -200,17 +229,17 @@ test('background sidebar save preserves the open Settings draft and tab', async 
   await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
   const open = page.getByRole('button', { name: 'Settings', exact: true });
   const panel = page.locator('.settings-panel');
-  const worktree = panel.getByRole('tab', { name: 'Worktree', exact: true });
+  const agent = panel.getByRole('tab', { name: 'Agent', exact: true });
   const model = panel.getByRole('textbox', { name: 'Claude worker model', exact: true });
   await open.click();
-  await worktree.click();
+  await agent.click();
   await model.fill('draft-model');
 
   // Complete a sidebar resize through its document listeners while Settings is open.
   await page.locator('.sidebar-resize-handle').dispatchEvent('mousedown');
   await page.locator('body').dispatchEvent('mouseup', { clientX: 310 });
   await expect.poll(() => page.evaluate(async () => (await window.shelfApi.settings.load()).sidebarWidth)).toBe(310);
-  await expect(worktree).toHaveClass(/active/);
+  await expect(agent).toHaveClass(/active/);
   await expect(model).toHaveValue('draft-model');
   await expect(model).toBeFocused();
 
@@ -220,7 +249,7 @@ test('background sidebar save preserves the open Settings draft and tab', async 
   });
   await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
   await open.click();
-  await worktree.click();
+  await agent.click();
   await expect(model).toHaveValue('saved-in-background');
   await expect.poll(() => page.evaluate(async () => (await window.shelfApi.settings.load()).sidebarWidth)).toBe(310);
 });
@@ -248,6 +277,7 @@ test('Settings saves only submitted fields against updates received during valid
 
   const open = page.getByRole('button', { name: 'Settings', exact: true });
   const panel = page.locator('.settings-panel');
+  const agent = panel.getByRole('tab', { name: 'Agent', exact: true });
   const worktree = panel.getByRole('tab', { name: 'Worktree', exact: true });
   const model = panel.getByRole('textbox', { name: 'Claude worker model', exact: true });
   const effort = panel.getByRole('textbox', { name: 'Claude worker effort', exact: true });
@@ -255,10 +285,11 @@ test('Settings saves only submitted fields against updates received during valid
 
   await open.click();
   await panel.getByLabel('Default Local Path').fill(userDataDir);
-  await worktree.click();
+  await agent.click();
   await expect(model).toHaveValue('original-model');
   await model.fill('submitted-model');
   await effort.clear();
+  await worktree.click();
   await panel.getByRole('button', { name: 'Reset to built-in' }).click();
   await panel.getByRole('tab', { name: 'Shortcuts', exact: true }).click();
   await panel.locator('.settings-group').filter({ hasText: 'Quick Note' }).getByRole('button').click();
@@ -296,9 +327,10 @@ test('Settings saves only submitted fields against updates received during valid
 
   await open.click();
   await expect(panel.getByLabel('Max Tabs', { exact: true })).toHaveValue('17');
-  await worktree.click();
+  await agent.click();
   await expect(model).toHaveValue('submitted-model');
   await expect(effort).toHaveValue('');
+  await worktree.click();
   await expect(panel.getByRole('textbox', { name: 'Default message' })).toHaveValue(WORKTREE_STARTUP_MESSAGE);
 });
 
@@ -383,4 +415,39 @@ test('Model Catalog keeps Claude custom models editable after removal of PM prov
     { id: 'existing-model', contextWindow: 42000 },
     { id: 'my-model', contextWindow: 64000 },
   ]);
+});
+
+test('Shortcuts leaves space between rows and keeps the Connected Filter label on one line', async ({ shelfApp: { page } }, testInfo) => {
+  await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const panel = page.getByRole('dialog', { name: 'Settings', exact: true });
+  await panel.getByRole('tab', { name: 'Shortcuts' }).click();
+  const rows = panel.locator('.settings-group');
+  const [first, second] = await Promise.all([rows.nth(0).boundingBox(), rows.nth(1).boundingBox()]);
+  expect(second!.y - (first!.y + first!.height)).toBe(8);
+  const label = panel.locator('label').filter({ hasText: /^Toggle Connected Filter$/ });
+  expect(await label.evaluate(el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return range.getClientRects().length;
+  })).toBe(1);
+  await label.scrollIntoViewIfNeeded();
+  await panel.screenshot({ path: testInfo.outputPath('settings-shortcuts.png') });
+});
+
+test('Web uses the shared Settings section title and hint styles', async ({ shelfApp: { page } }, testInfo) => {
+  await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const panel = page.getByRole('dialog', { name: 'Settings', exact: true });
+  const appearanceColor = await panel.getByText('Appearance', { exact: true }).evaluate(el => getComputedStyle(el).color);
+  await panel.getByRole('tab', { name: 'Web', exact: true }).click();
+  for (const name of ['Logged-in sessions', 'Agent web access']) {
+    const title = panel.getByRole('heading', { name });
+    await expect(title).toHaveClass('settings-section-title');
+    await expect(title).toHaveCSS('font-size', '14px');
+    await expect(title).toHaveCSS('font-weight', '600');
+    await expect(title).toHaveCSS('color', appearanceColor);
+  }
+  await expect(panel.getByText('Deleting sessions and revoking access take effect immediately.')).toHaveCSS('font-size', '12px');
+  await panel.screenshot({ path: testInfo.outputPath('settings-web.png') });
 });

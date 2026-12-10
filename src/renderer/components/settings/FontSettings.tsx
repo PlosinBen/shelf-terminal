@@ -72,7 +72,7 @@ export function FontSettings({ draft, updateDraft }: {
     <FontPicker {...FONT_FIELDS.fontFamily} families={families} fallback="monospace"
       value={draft.fontFamily} defaultValue={DEFAULT_SETTINGS.fontFamily}
       onChange={fontFamily => updateDraft({ fontFamily })} />
-      {fontStatus !== 'ready' && <div className="settings-sub-hint" role="status">
+      {fontStatus !== 'ready' && <div className="settings-hint settings-field-hint" role="status">
         {fontStatus === 'loading' ? 'Loading installed fonts…' : 'Installed fonts are unavailable. You can enter a custom font stack.'}
       </div>}
   </>;

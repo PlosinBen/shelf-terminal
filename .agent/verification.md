@@ -395,7 +395,7 @@ Debug tag `copilot-completion` 依序觀察原始 ACP tool identity、gate obser
 
 `e2e/worktree-manual-create.spec.ts` 的 Autopilot 案例經過實際 Create、note 搬移、背景連線與 MCP 橋接。使用 fake provider 驗證 parent 留在原對話、分別收到 A 與 B 的回報、暫停時單送 B，以及恢復派送後對 A 續派第二輪。案例也量測首列前的留白，確認單一及最後一列的垂直引線止於橫線，並核對報告展開前後的引線連接。另有同一 spec 的零 worker 案例核對面板高度。 案例在一般寬度與 300px 側欄量測分支、provider／模型及引線末端的位置，並在送出最後一份報告後再次核對文字對齊和箭頭消失。
 
-**真實模型的 A／B 流程仍待人工驗收。** 使用支援 `shelf_list_autopilots` 與 `shelf_cancel_delegation_work` 的 Shelf 版本開啟新的 parent session。核對 `shelf-worktree-handoff` 指引，確認 parent 從清單回應的最外層讀取 `grants` 和 `projectAutoCreate`。授權範圍見[委派契約](contracts/agent-delegation.md)。
+**真實模型的 A／B 流程仍待人工驗收。** 使用支援 `shelf_list_autopilots` 與 `shelf_cancel_delegation_work` 的 Shelf 版本開啟新的 parent session。核對 `shelf-worktree-handoff` 指引，確認 parent 從清單回應的最外層讀取 `grants`、`projectAutoCreate` 與 `projectAutoCreateProviders`。授權範圍見[委派契約](contracts/agent-delegation.md)。
 
 1. 派 A 到獨立 worktree，留在 parent 討論並交辦 B。讓 A 提問，在 parent 作答，確認答案送回 A，並觀察 parent 如何依兩份 note 分別驗收。
 2. 在 A 執行中改變方向，確認 parent 能中止 A 當前的一輪，再從同一 worktree 保留的修改續派，B 可繼續執行。
@@ -420,7 +420,7 @@ General、Clear Logs、Web、File Diff、Backup 與記憶體顯示的 Settings �
 
 `e2e/worktree-manual-create.spec.ts` 以暫存 Git repository 與 fake provider 驗證任務內直接建立第二個 worker、結束後由使用者重新確認接管、重連既有 View、拒絕 non-ff、修正後整合，以及取得獨立授權後回收。重啟案例驗證任務面板能呈現授權保存錯誤，手動接續原 parent 後由 parent 主動向 child 派送新訊息。獨立建立案例涵蓋 Settings 的啟動預設與單次 Create 覆寫。
 
-同一 spec 的 `project authorization routes` 案例從 parent 的 app-tool bridge 讀取 `projectAutoCreate`，涵蓋空 task 清單、首個 worker 與既有 task 的授權分支，以及手動 Create 和取消。案例觀察 New Worktree 開窗次數、真實 Git checkout 數量與 fake provider 的首次派送。 `agent-server/shelf-tool-contract.test.ts` 另驗證 Claude SDK 與 HTTP MCP 的工具描述、可省略的 `taskId` 和空 task 清單的頂層授權欄位。真人模型如何依工具描述選擇入口需用新版 Shelf 的 parent session 驗收。
+同一 spec 的 `project authorization routes` 案例從 parent 的 app-tool bridge 讀取 `projectAutoCreate` 與 `projectAutoCreateProviders`，涵蓋空 task 清單、首個 worker 與既有 task 的授權分支，以及手動 Create 和取消。案例觀察 New Worktree 開窗次數、真實 Git checkout 數量與 fake provider 的首次派送。 `agent-server/shelf-tool-contract.test.ts` 另驗證 Claude SDK 與 HTTP MCP 的工具描述、可省略的 `taskId` 和空 task 清單的頂層授權欄位。真人模型如何依工具描述選擇入口需用新版 Shelf 的 parent session 驗收。
 
 同一 spec 的 Create prefs 案例涵蓋 model/effort 相依、部分欄位查詢失敗、provider 在 child cwd 確認後才收到 startup、套用拒絕後由使用者清除選項，以及 Autopilot 未登入回報與登入後首任務放行。可與 `e2e/agent-init-gate.spec.ts`、`e2e/agent-delegation.spec.ts` 一起執行。三個入口都略過共用 home project fixture。Provider adapter 單元測試驗證 Codex app-server 分頁與初始化、Claude 設定讀回及 Copilot ACP 相依選項。真人帳號的 catalog、服務授權和遠端平台需用各自 connector 與使用者登入驗證。
 
@@ -440,9 +440,9 @@ The Stop confirmation case checks actual focus and computed `outline-style: none
 
 The same spec restarts isolated profiles to check **Awaiting resume**, a single goal in each expanded worker row, and independent disclosure for tasks under the same parent. It verifies single-worker resume from an offline parent and the change from a two-worker resume label after release. It cancels release with the button and Escape, then blocks the task file write to check that the failure appears only on the selected worker and both bindings survive. With the parent offline it retries release, restarts to check the surviving worker, releases that worker and verifies both checkouts and removal of the resume action. It captures the saved row, confirmation and surviving row. `e2e/agent-delegation.spec.ts` checks that a recovered worker shows execution status in its details, resumes both workers by task ID without dispatching an assignment, and can retry injected resume and intervention errors from the initiating row. Autopilot runtime unit tests cover a task resuming while confirmation is open, preservation of queued reports, owner and ID validation, stale requests and fresh takeover consent.
 
-`npm run test:e2e -- e2e/worktree-settings-layout.spec.ts` covers the Worktree settings table, startup message layout, keyboard interaction, save and reset in Electron. Playwright captures dark and light theme screenshots at normal and narrow viewport widths. The spec bypasses host font enumeration and skips shared home project directories.
+`npm run test:e2e -- e2e/worktree-settings-layout.spec.ts` covers the provider defaults in Agent, the Worktree startup message, Web section typography, Shortcuts spacing, keyboard interaction, save and reset in Electron. Playwright captures dark and light theme screenshots at normal and narrow viewport widths. The spec bypasses host font enumeration and skips shared home project directories.
 
-The Worktree settings spec checks the Codex permission default, Full Access explanation, Save and Cancel. The project authorization cases in `e2e/worktree-manual-create.spec.ts` check the saved permission on workers created through the dialog and tool, including retention after changing App defaults. The Codex provider unit tests check the effective profile and `never` approval on thread resume using an app-server fixture.
+The Settings layout spec checks the Agent tab’s Codex worker permission default, Full Access explanation, Save and Cancel. The project authorization cases in `e2e/worktree-manual-create.spec.ts` check the saved permission on workers created through the dialog and tool, including retention after changing App defaults. The Codex provider unit tests check the effective profile and `never` approval on thread resume using an app-server fixture.
 
 同一 spec 在 Settings 開啟時完成側欄 resize，確認 Worktree 分頁、草稿和焦點保留，再從 Cancel 重開確認背景已保存值。另一案例暫停路徑驗證 IPC，寫入衝突與非衝突設定後才放行，核對快捷鍵、worker 偏好與清除欄位的磁碟結果和重開畫面。
 

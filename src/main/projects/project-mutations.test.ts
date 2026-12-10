@@ -21,31 +21,31 @@ function prefs(repo: Awaited<ReturnType<typeof ready>>['repo']) {
 }
 
 describe('queued project mutation intents', () => {
-  it('defaults consultation off, deduplicates grants and supports revocation', async () => {
+  it.each(['consultationProviders', 'autopilotProviders'] as const)('defaults %s off, deduplicates grants and supports revocation', async field => {
     const { repo } = await ready();
-    expect(repo.get('p')?.consultationProviders).toBeUndefined();
+    expect(repo.get('p')?.[field]).toBeUndefined();
     expect(await repo.mutate('p', { kind: M.EDIT, edits: [
-      { field: 'consultationProviders', before: undefined, value: ['codex', 'codex', 'claude'] },
+      { field, before: undefined, value: ['codex', 'codex', 'claude'] },
     ] })).toEqual({ ok: true });
-    expect(repo.get('p')?.consultationProviders).toEqual(['codex', 'claude']);
+    expect(repo.get('p')?.[field]).toEqual(['codex', 'claude']);
     expect(await repo.mutate('p', { kind: M.EDIT, edits: [
-      { field: 'consultationProviders', before: undefined, value: [] },
-    ] })).toEqual({ ok: false, conflicts: ['consultationProviders'] });
+      { field, before: undefined, value: [] },
+    ] })).toEqual({ ok: false, conflicts: [field] });
     await repo.mutate('p', { kind: M.EDIT, edits: [
-      { field: 'consultationProviders', before: ['codex', 'claude'], value: [] },
+      { field, before: ['codex', 'claude'], value: [] },
     ] });
-    expect(repo.get('p')?.consultationProviders).toEqual([]);
+    expect(repo.get('p')?.[field]).toEqual([]);
   });
 
-  it('rejects an invalid consultation grant before saving any part of the edit', async () => {
+  it.each(['consultationProviders', 'autopilotProviders'] as const)('rejects an invalid %s entry before saving any part of the edit', async field => {
     const { repo, save } = await ready();
     await expect(repo.mutate('p', { kind: M.EDIT, edits: [
       { field: 'name', before: 'original', value: 'edited' },
-      { field: 'consultationProviders', before: undefined, value: ['codex', 'unknown' as never] },
-    ] })).rejects.toThrow('Unknown consultation provider');
+      { field, before: undefined, value: ['codex', 'unknown' as never] },
+    ] })).rejects.toThrow(/Unknown .* provider/);
     expect(save).not.toHaveBeenCalled();
     expect(repo.get('p')?.name).toBe('original');
-    expect(repo.get('p')?.consultationProviders).toBeUndefined();
+    expect(repo.get('p')?.[field]).toBeUndefined();
   });
 
   it('merges disjoint editor fields and background reports from the latest canonical state', async () => {

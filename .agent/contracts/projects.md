@@ -28,6 +28,7 @@ interface Project {
   readonly featureNoteDir: string | null;
   readonly longTermWorktree?: boolean;
   readonly autopilotCreateWorktrees?: boolean;
+  readonly autopilotProviders?: readonly AgentProvider[];
   readonly consultationProviders?: readonly AgentProvider[];
   readonly parentProjectId: ProjectId | null;
   readonly worktreeBranch: string | null;
@@ -255,7 +256,7 @@ Canonical field: `Project.featureNoteDir`.
 
 ## Automatic worktree creation
 
-The main project's `autopilotCreateWorktrees` setting is editable in Project Edit before or during Autopilot. Absence means off. All eligible parent Agent Views in that project use the current value when creating a first or later worker checkout through Autopilot. Worktree children do not inherit this setting.
+Project Edit controls automatic worker checkout creation for a main project. When `autopilotCreateWorktrees` is enabled, Project Edit shows the subordinate `autopilotProviders` allowlist. Eligible parent Agent Views use both current settings for first and later worker checkouts. An omitted toggle disables automatic creation. An omitted or empty allowlist authorizes zero providers. Disabling the toggle preserves the saved list. Worktree children receive neither setting from the parent. Manual worktree creation uses dialog consent.
 
 Project Edit controls the project's `consultationProviders` allowlist for read-only consultation. New projects, including worktree children, start with no allowed providers. An omitted or empty list grants no access. The list contains distinct registry keys and carries no priority. App consultation defaults supply optional model and effort preferences independently of the project's authorization.
 

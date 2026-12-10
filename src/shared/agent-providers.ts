@@ -78,12 +78,12 @@ export function isAgentProvider(value: unknown): value is AgentProvider {
 }
 
 /** Validate an optional allowlist as a whole before granting any of its entries. */
-export function readConsultationProviders(value: unknown): AgentProvider[] | undefined {
+export function readProviderAllowlist(value: unknown, kind: 'consultation' | 'Autopilot worker'): AgentProvider[] | undefined {
   if (value === undefined) return undefined;
-  if (!Array.isArray(value)) throw new Error('Expected an array of consultation providers');
+  if (!Array.isArray(value)) throw new Error(`Expected an array of ${kind} providers`);
   const providers = new Set<AgentProvider>();
   for (const provider of value) {
-    if (!isAgentProvider(provider)) throw new Error('Unknown consultation provider');
+    if (!isAgentProvider(provider)) throw new Error(`Unknown ${kind} provider`);
     providers.add(provider);
   }
   return [...providers];

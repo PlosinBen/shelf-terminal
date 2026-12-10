@@ -213,7 +213,7 @@ test.describe('user-initiated worktree create', () => {
     if (testInfo.title.startsWith(WORKER_FOCUS_CASE)) {
       const projectsPath = path.join(userDataDir, 'projects.json');
       const [parent] = JSON.parse(fs.readFileSync(projectsPath, 'utf8'));
-      fs.writeFileSync(projectsPath, JSON.stringify([{ ...parent, autopilotCreateWorktrees: true }]));
+      fs.writeFileSync(projectsPath, JSON.stringify([{ ...parent, autopilotCreateWorktrees: true, autopilotProviders: [CODEX_PROVIDER] }]));
     }
     if (title.includes('Autopilot sidebar across projects') || title.includes('Autopilot stop confirmation')) {
       execFileSync('git', ['branch', 'base-target'], { cwd: repo });
@@ -223,8 +223,8 @@ test.describe('user-initiated worktree create', () => {
       const projectsPath = path.join(userDataDir, 'projects.json');
       const [base] = JSON.parse(fs.readFileSync(projectsPath, 'utf8'));
       fs.writeFileSync(projectsPath, JSON.stringify([
-        { ...base, autopilotCreateWorktrees: true },
-        { ...base, id: 'second-parent', name: 'Second Parent', cwd: otherRepo, autopilotCreateWorktrees: true },
+        { ...base, autopilotCreateWorktrees: true, autopilotProviders: [CLAUDE_PROVIDER] },
+        { ...base, id: 'second-parent', name: 'Second Parent', cwd: otherRepo, autopilotCreateWorktrees: true, autopilotProviders: [CLAUDE_PROVIDER] },
       ]));
     }
     if (title.includes('unavailable preferences clear')) {
@@ -1296,7 +1296,7 @@ test.describe('user-initiated worktree create', () => {
       const saveCodexPermission = async (label: string) => {
         await page.getByRole('button', { name: 'Settings', exact: true }).click();
         const settings = await shelfModalPanel(page, '.settings-panel');
-        await settings.getByRole('tab', { name: 'Worktree', exact: true }).click();
+        await settings.getByRole('tab', { name: 'Agent', exact: true }).click();
         await settings.getByRole('combobox', { name: 'Codex worker permission' }).selectOption({ label });
         await settings.getByRole('button', { name: 'Save', exact: true }).click();
         await modalDismissed(settings);
@@ -1317,7 +1317,10 @@ test.describe('user-initiated worktree create', () => {
       await expect(settings).toContainText('Autopilot can create its first worker and later workers');
       const grant = settings.getByLabel('Allow Autopilot to create worktrees');
       await expect(grant).not.toBeChecked();
-      if (authorized) await grant.check();
+      if (authorized) {
+        await grant.check();
+        await settings.getByRole('group', { name: 'Allowed Autopilot worker providers' }).getByRole('checkbox', { name: 'Codex' }).check();
+      }
       await settings.locator('.project-edit-footer .conn-btn-next').click();
       await modalDismissed(settings);
       await openAgentFromProject(page);
@@ -1349,7 +1352,7 @@ test.describe('user-initiated worktree create', () => {
         const reply = await replies.last().innerText();
         return JSON.parse(reply.slice(reply.indexOf('{')));
       };
-      expect(await call('autopilot.list', {})).toMatchObject({ ok: true, data: { projectAutoCreate: authorized, tasks: [] } });
+      expect(await call('autopilot.list', {})).toMatchObject({ ok: true, data: { projectAutoCreate: authorized, projectAutoCreateProviders: authorized ? [CODEX_PROVIDER] : [], tasks: [] } });
       let dialog!: Locator;
       const cancel = () => dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
       const propose = async (branch: string, note = 'demo.md') => {
@@ -1420,6 +1423,7 @@ test.describe('user-initiated worktree create', () => {
     const autoCreate = settings.getByLabel('Allow Autopilot to create worktrees');
     await expect(autoCreate).not.toBeChecked();
     await autoCreate.check();
+    await settings.getByRole('group', { name: 'Allowed Autopilot worker providers' }).getByRole('checkbox', { name: 'Claude' }).check();
     await settings.locator('.project-edit-footer .conn-btn-next').click();
     await modalDismissed(settings);
     await openAgentFromProject(page);
@@ -1588,6 +1592,7 @@ test.describe('user-initiated worktree create', () => {
     await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
     const settings = await shelfModalPanel(page, '.project-edit-panel');
     await settings.getByLabel('Allow Autopilot to create worktrees').check();
+    await settings.getByRole('group', { name: 'Allowed Autopilot worker providers' }).getByRole('checkbox', { name: 'Claude' }).check();
     await settings.locator('.project-edit-footer .conn-btn-next').click();
     await openAgentFromProject(page);
     await sendAgentPrompt(await activeProject(), `worktree_create:feature/release-first demo.md ${CLAUDE_PROVIDER}`);
@@ -1681,8 +1686,9 @@ test.describe('user-initiated worktree create', () => {
     await stubLocalFonts(page);
     await page.keyboard.press((process.platform === 'darwin' ? 'Meta' : 'Control') + '+,');
     const settings = await shelfModalPanel(page, '.settings-panel');
-    await settings.getByRole('tab', { name: 'Worktree', exact: true }).click();
+    await settings.getByRole('tab', { name: 'Agent', exact: true }).click();
     await settings.getByLabel('Claude worker model').fill('independent-test-model');
+    await settings.getByRole('tab', { name: 'Worktree', exact: true }).click();
     await settings.getByLabel('Default message').fill('Read these notes in order');
     await settings.getByRole('button', { name: 'Save', exact: true }).click();
     const dialog = await openNewWorktreeDialog(page);
@@ -1879,6 +1885,7 @@ test.describe('user-initiated worktree create', () => {
         await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
         const settings = await shelfModalPanel(page, '.project-edit-panel');
         await settings.getByLabel('Allow Autopilot to create worktrees').check();
+        await settings.getByRole('group', { name: 'Allowed Autopilot worker providers' }).getByRole('checkbox', { name: 'Claude' }).check();
         await settings.locator('.project-edit-footer .conn-btn-next').click();
         await modalDismissed(settings);
       }

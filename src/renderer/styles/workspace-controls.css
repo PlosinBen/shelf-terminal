@@ -133,7 +133,7 @@
     gap: var(--space-2);
   }
 
-  .settings-panel .settings-sub-hint {
+  .settings-panel .settings-field-hint {
     margin-left: 0;
     margin-top: 0;
   }

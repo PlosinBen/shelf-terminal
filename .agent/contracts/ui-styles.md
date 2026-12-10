@@ -35,6 +35,8 @@ UI chrome 一律使用 [tokens.css](../../src/renderer/styles/tokens.css) 的 3 
 - **Lint**：`npm run lint` 和 `npm run check` 會檢查 `src/renderer/**/*.css` 的 `font-size` 與 `font` 簡寫。字級直接使用 `px` 會報錯，即使數值等於 token。允許使用 token 或 `inherit`，也允許 `font: var(--text-base)/21px sans-serif` 的像素行高和 `tokens.css` 的 token 定義。
 - **等寬數字**：Memory、cost、turns、context %、倒數計時等動態數值須加上 `font-variant-numeric: tabular-nums` 避免跳動。
 
+Settings 分頁共用 `.settings-section-title`（`--text-base`、600、`--text`，保留原文大小寫）。欄位標籤與 provider 資料列標頭使用 `--text-base`、400、`--text-muted`。Provider 表格欄標使用 `--text-sm`、500、`--text-muted`，提示共用 `.settings-hint` 的 `--text-sm` 與 `--text-muted`。
+
 ## 主題色與語意色（Theme & Semantic Colors）
 
 所有色彩透過 [themes.ts](../../src/renderer/themes.ts) 的 `buildThemeVars()` 注入為平鋪 CSS 變數（保留純可序列化契約供未來 host 共用）。禁止在樣式表寫死獨立 hex 或只適用於深色主題的 `rgb/rgba`：

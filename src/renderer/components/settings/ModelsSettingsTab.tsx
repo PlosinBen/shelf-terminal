@@ -13,7 +13,7 @@ export function ModelsSettingsTab({ draft, updateDraft }: Props) {
   return (
     <>
       <div className="settings-section-title">Model Catalog</div>
-      <div className="project-edit-hint">Custom entries appear in supported Agent model pickers.</div>
+      <div className="settings-hint">Custom entries appear in supported Agent model pickers.</div>
       {AGENT_PROVIDER_REGISTRY.map((p) => (
         <ProviderModelsSection
           key={p.id}

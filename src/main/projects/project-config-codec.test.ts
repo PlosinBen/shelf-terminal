@@ -26,21 +26,23 @@ function project(id = 'project-a'): Project {
 }
 
 describe('project config loader', () => {
-  it('loads projects without consultation authorization and round-trips a deduplicated allowlist', () => {
-    const input = [project(), { ...project('enabled'), consultationProviders: ['codex', 'claude', 'codex'] as const }];
+  it.each(['consultationProviders', 'autopilotProviders'] as const)('round-trips omitted, empty and deduplicated %s lists', field => {
+    const input = [project(), { ...project('empty'), [field]: [] }, { ...project('enabled'), [field]: ['codex', 'claude', 'codex'] }];
     const saved = formatProjectsDocument(input);
     if (!saved.ok) throw new Error(saved.error.message);
     expect(loadProjectsDocument(saved.data)).toEqual({
-      ok: true, value: [project(), { ...project('enabled'), consultationProviders: ['codex', 'claude'] }],
+      ok: true, value: [input[0], input[1], { ...project('enabled'), [field]: ['codex', 'claude'] }],
     });
   });
 
-  it.each([['unknown'], ['codex', 'constructor'], 'codex', null].map(consultationProviders => ({ consultationProviders })))('rejects an invalid consultation allowlist (%j)', ({ consultationProviders }) => {
+  it.each(['consultationProviders', 'autopilotProviders'].flatMap(field =>
+    [['unknown'], ['codex', 'constructor'], 'codex', null].map(value => ({ field, value })),
+  ))('rejects invalid $field entries ($value)', ({ field, value }) => {
     const result = loadProjectsDocument(JSON.stringify({
       schemaVersion: PROJECTS_SCHEMA_VERSION,
-      projects: [{ ...project(), consultationProviders }],
+      projects: [{ ...project(), [field]: value }],
     }));
-    expect(result).toMatchObject({ ok: false, error: { stage: 'schema', context: 'projects[0].consultationProviders' } });
+    expect(result).toMatchObject({ ok: false, error: { stage: 'schema', context: `projects[0].${field}` } });
   });
 
   it('normalizes a legacy v0 root array into canonical projects', () => {

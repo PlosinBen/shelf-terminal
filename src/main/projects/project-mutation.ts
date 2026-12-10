@@ -1,5 +1,5 @@
 import { WORKTREE_PREF_KEYS } from '@shared/worktree-agent-prefs';
-import { readConsultationProviders } from '@shared/agent-providers';
+import { readProviderAllowlist } from '@shared/agent-providers';
 import { CONFIG_EDIT_KEYS, type ConfigEditKey } from '@shared/config-ack';
 import { PROJECT_EDIT_FIELD, PROJECT_EDIT_FIELDS, PROJECT_MUTATION, sameProjectValue, type ProjectMutation, type ProjectMutationResult } from '@shared/project-mutations';
 import type { Project } from '@shared/projects';
@@ -45,8 +45,9 @@ export function applyProjectMutation(current: Project, mutation: ProjectMutation
         if (edit.field === PROJECT_EDIT_FIELD.LONG_TERM_WORKTREE && (!current.parentProjectId || typeof edit.value !== 'boolean')) {
           throw new Error('Long-term worktree requires a child project and a boolean setting');
         }
-        if (edit.field === PROJECT_EDIT_FIELD.CONSULTATION_PROVIDERS) {
-          return { ...edit, before: readConsultationProviders(edit.before), value: readConsultationProviders(edit.value) };
+        if (edit.field === PROJECT_EDIT_FIELD.CONSULTATION_PROVIDERS || edit.field === PROJECT_EDIT_FIELD.AUTOPILOT_PROVIDERS) {
+          const kind = edit.field === PROJECT_EDIT_FIELD.CONSULTATION_PROVIDERS ? 'consultation' : 'Autopilot worker';
+          return { ...edit, before: readProviderAllowlist(edit.before, kind), value: readProviderAllowlist(edit.value, kind) };
         }
         return edit;
       });

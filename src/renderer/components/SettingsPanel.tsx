@@ -1,12 +1,9 @@
-import { CODEX_PROVIDER, visibleAgentProviderEntries } from '@shared/agent-providers';
-import { CODEX_WORKER_PERMISSION, codexWorkerPermission } from '@shared/codex-worker-permission';
-import { WORKTREE_PREF_KEYS } from '@shared/worktree-agent-prefs';
 import { WORKTREE_STARTUP_MESSAGE } from '@shared/autopilot';
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { useStore, getUiSliceSnapshot, saveSettingsDraft, toggleSettings } from '../store';
 import { recordCombo } from '../hooks/useKeybindings';
-import type { AgentPrefs, AppSettings, KeybindingAction } from '@shared/types';
+import type { AppSettings, KeybindingAction } from '@shared/types';
 import { GeneralSettingsTab } from './settings/GeneralSettingsTab';
 import { TerminalSettingsTab } from './settings/TerminalSettingsTab';
 import { AgentSettingsTab } from './settings/AgentSettingsTab';
@@ -254,58 +251,6 @@ function SettingsEditor({ baseline, close }: { baseline: AppSettings; close: () 
               )}
 
               {activeTab === 'worktree' && <>
-                <section className="settings-worktree-section">
-                  <h3 className="settings-section-title" id="worker-defaults-title">New Autopilot worker defaults</h3>
-                  <table className="settings-worker-defaults" aria-labelledby="worker-defaults-title">
-                    <thead>
-                      <tr>
-                        <th scope="col">Provider</th>
-                        <th scope="col">Model ID</th>
-                        <th scope="col">Effort</th>
-                        <th scope="col">Permission</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {visibleAgentProviderEntries(import.meta.env.DEV).map(([id, meta]) => (
-                          <tr key={id}>
-                            <th scope="row" aria-label={meta.label}>
-                              {meta.label}
-                            </th>
-                            {WORKTREE_PREF_KEYS.map(key => (
-                              <td key={key}>
-                                <input className="settings-input settings-input-wide" aria-label={meta.label + ' worker ' + key}
-                                  placeholder="Provider default" value={draft.workerDefaults?.[id]?.[key] ?? ''} maxLength={512}
-                                  onChange={e => {
-                                    const prefs: Pick<AgentPrefs, 'model' | 'effort'> = { ...draft.workerDefaults?.[id] };
-                                    const value = e.target.value.trim();
-                                    if (value) prefs[key] = value;
-                                    else delete prefs[key];
-                                    updateDraft({ workerDefaults: { ...draft.workerDefaults, [id]: prefs } });
-                                  }} />
-                              </td>
-                            ))}
-                            <td>{id === CODEX_PROVIDER ? (
-                              <select className="settings-select settings-input-wide" aria-label="Codex worker permission"
-                                aria-describedby={draft.workerDefaults?.codex?.nativePermission === CODEX_WORKER_PERMISSION.FULL_ACCESS ? 'codex-worker-permission-help' : undefined}
-                                value={codexWorkerPermission(draft.workerDefaults?.codex?.nativePermission)}
-                                onChange={e => updateDraft({ workerDefaults: {
-                                  ...draft.workerDefaults,
-                                  codex: { ...draft.workerDefaults?.codex, nativePermission: codexWorkerPermission(e.target.value) },
-                                } })}>
-                                <option value={CODEX_WORKER_PERMISSION.WORKSPACE}>Workspace</option>
-                                <option value={CODEX_WORKER_PERMISSION.FULL_ACCESS}>Full Access</option>
-                              </select>
-                            ) : '—'}</td>
-                          </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  {draft.workerDefaults?.codex?.nativePermission === CODEX_WORKER_PERMISSION.FULL_ACCESS && (
-                    <p id="codex-worker-permission-help" className="settings-hint">
-                      Full Access applies to newly created Codex workers across this Shelf app and allows access outside the workspace and to local services.
-                    </p>
-                  )}
-                </section>
                 <section className="settings-worktree-section">
                   <h3 className="settings-section-title">Agent startup message</h3>
                   <label className="settings-checkbox">

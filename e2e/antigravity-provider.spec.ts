@@ -554,9 +554,10 @@ for (const selection of ['omitted', 'same', 'cross'] as const) {
     await create();
     await expect(replies().last()).toContainText('permission required: create');
     await expect(page.locator('.sidebar-item.worktree-child')).toHaveCount(0);
-    const mutation = await page.evaluate(({ projectId, kind, field }) => window.shelfApi.project.update(projectId, {
-      kind, edits: [{ field, before: undefined, value: true }],
-    }), { projectId, kind: PROJECT_MUTATION.EDIT, field: PROJECT_EDIT_FIELD.AUTOPILOT_CREATE_WORKTREES });
+    const mutation = await page.evaluate(({ projectId, kind, toggle, allowlist, provider }) => window.shelfApi.project.update(projectId, {
+      kind, edits: [{ field: toggle, before: undefined, value: true }, { field: allowlist, before: undefined, value: [provider] }],
+    }), { projectId, kind: PROJECT_MUTATION.EDIT, toggle: PROJECT_EDIT_FIELD.AUTOPILOT_CREATE_WORKTREES,
+      allowlist: PROJECT_EDIT_FIELD.AUTOPILOT_PROVIDERS, provider: ANTIGRAVITY_PROVIDER });
     expect(mutation.ok).toBe(true);
     await create();
     await expect(replies().filter({ hasText: 'Child Agent requires authentication' })).toHaveCount(1);
@@ -644,9 +645,10 @@ for (const failure of ['sign-in', 'capabilities'] as const) {
     const project = await page.evaluate(cwd => window.shelfApi.project.add({
       name: 'MCP recovery fixture', cwd, connection: { type: 'local' }, maxTabs: 5,
     }), cwd);
-    const grant = await page.evaluate(({ id, kind, field }) => window.shelfApi.project.update(id, {
-      kind, edits: [{ field, before: undefined, value: true }],
-    }), { id: project.id, kind: PROJECT_MUTATION.EDIT, field: PROJECT_EDIT_FIELD.AUTOPILOT_CREATE_WORKTREES });
+    const grant = await page.evaluate(({ id, kind, toggle, allowlist, provider }) => window.shelfApi.project.update(id, {
+      kind, edits: [{ field: toggle, before: undefined, value: true }, { field: allowlist, before: undefined, value: [provider] }],
+    }), { id: project.id, kind: PROJECT_MUTATION.EDIT, toggle: PROJECT_EDIT_FIELD.AUTOPILOT_CREATE_WORKTREES,
+      allowlist: PROJECT_EDIT_FIELD.AUTOPILOT_PROVIDERS, provider: capsFail ? CODEX_PROVIDER : ANTIGRAVITY_PROVIDER });
     expect(grant.ok).toBe(true);
     await page.reload();
     await page.locator('.sidebar-item', { hasText: 'MCP recovery fixture' }).click();

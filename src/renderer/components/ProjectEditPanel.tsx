@@ -46,6 +46,7 @@ function ProjectEditor({ project, close, save }: {
   const [featureNoteDir, setFeatureNoteDir] = useState('');
   const [longTermWorktree, setLongTermWorktree] = useState(false);
   const [autopilotCreateWorktrees, setAutopilotCreateWorktrees] = useState(false);
+  const [autopilotProviders, setAutopilotProviders] = useState<readonly AgentProvider[]>([]);
   const [consultationProviders, setConsultationProviders] = useState<readonly AgentProvider[]>([]);
   const [featureNoteDirError, setFeatureNoteDirError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -72,6 +73,7 @@ function ProjectEditor({ project, close, save }: {
     setFeatureNoteDir(source.featureNoteDir ?? '');
     setLongTermWorktree(source.longTermWorktree === true);
     setAutopilotCreateWorktrees(source.autopilotCreateWorktrees === true);
+    setAutopilotProviders(source.autopilotProviders ?? []);
     setConsultationProviders(source.consultationProviders ?? []);
     setFeatureNoteDirError(null);
   };
@@ -189,6 +191,7 @@ function ProjectEditor({ project, close, save }: {
       featureNoteDir: savedFeatureNoteDir,
       ...(!project.parentProjectId && (autopilotCreateWorktrees || original.autopilotCreateWorktrees !== undefined) ? { autopilotCreateWorktrees } : {}),
       ...(project.parentProjectId && (longTermWorktree || original.longTermWorktree !== undefined) ? { longTermWorktree } : {}),
+      ...(!project.parentProjectId && (autopilotProviders.length || original.autopilotProviders !== undefined) ? { autopilotProviders } : {}),
       ...(consultationProviders.length || original.consultationProviders !== undefined ? { consultationProviders } : {}),
       envPlain,
     };
@@ -373,6 +376,20 @@ function ProjectEditor({ project, close, save }: {
               Allow Autopilot to create worktrees
             </label>
             <div className="project-edit-hint">Autopilot can create its first worker and later workers in this project without opening the Create dialog.</div>
+            {autopilotCreateWorktrees && (
+              <div className="project-edit-autopilot-providers" role="group" aria-labelledby="project-autopilot-providers-title">
+                <div className="project-edit-hint" id="project-autopilot-providers-title">Allowed Autopilot worker providers</div>
+                {providers.map(([provider, { label }]) => (
+                  <label className="settings-label settings-checkbox" key={provider}>
+                    <input type="checkbox" checked={autopilotProviders.includes(provider)} onChange={e => {
+                      const checked = e.target.checked;
+                      setAutopilotProviders(current => checked ? [...current, provider] : current.filter(id => id !== provider));
+                    }} />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            )}
           </div>}
           {project.parentProjectId && <div className="project-edit-field">
             <label className="settings-label settings-checkbox">
@@ -385,7 +402,7 @@ function ProjectEditor({ project, close, save }: {
             aria-describedby="project-consultation-hint">
             <h3 className="settings-section-title" id="project-consultation-title">Read-only consultation</h3>
             <div className="project-edit-hint" id="project-consultation-hint">Choose which providers agents may consult in this project.</div>
-            {visibleAgentProviderEntries(import.meta.env.DEV).map(([provider, { label }]) => (
+            {providers.map(([provider, { label }]) => (
               <label className="settings-label settings-checkbox" key={provider}>
                 <input type="checkbox" checked={consultationProviders.includes(provider)} onChange={e => {
                   const checked = e.target.checked;

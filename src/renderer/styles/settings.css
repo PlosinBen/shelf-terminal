@@ -327,11 +327,26 @@
   gap: var(--space-3);
 }
 
-.settings-label {
+.settings-label,
+.settings-worker-defaults tbody th {
   font-size: var(--text-base);
+  font-weight: 400;
   color: var(--text-muted);
+}
+
+.settings-label {
   width: 140px;
   flex-shrink: 0;
+}
+
+.settings-shortcuts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.settings-shortcuts .settings-label {
+  width: 176px;
 }
 
 .settings-input,
@@ -413,9 +428,7 @@
 .settings-section-title {
   font-size: var(--text-base);
   font-weight: 600;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+  color: var(--text);
 }
 
 .settings-section-subtitle {
@@ -425,7 +438,8 @@
   margin-bottom: var(--space-1);
 }
 
-.settings-worktree-section {
+.settings-worktree-section,
+.settings-provider-section {
   display: grid;
   gap: var(--space-2);
   overflow-wrap: anywhere;
@@ -452,7 +466,9 @@
   width: 28%;
 }
 
-.settings-worker-defaults thead {
+.settings-worker-defaults thead th {
+  font-size: var(--text-sm);
+  font-weight: 500;
   color: var(--text-muted);
 }
 
@@ -549,6 +565,12 @@
   margin: 0;
   padding: 0;
   min-width: 0;
+}
+
+.project-edit-autopilot-providers {
+  display: grid;
+  gap: var(--space-2);
+  padding-left: var(--space-4);
 }
 
 .project-edit-hint {
@@ -762,11 +784,17 @@
   color: var(--text-muted);
 }
 
-.settings-sub-hint {
+.web-settings > .settings-section-title {
+  margin: var(--space-4) 0 var(--space-1);
+}
+
+.web-settings > .settings-hint {
+  margin-bottom: var(--space-2);
+}
+
+.settings-field-hint {
   margin-left: calc(var(--space-4) * 9 + var(--space-2));
   margin-top: calc(var(--space-2) * -1);
-  font-size: var(--text-sm);
-  color: var(--text-muted);
 }
 
 .settings-logs {
@@ -797,17 +825,13 @@
   font-variant-numeric: tabular-nums;
 }
 
-.settings-sub-hint a {
+.settings-hint a {
   color: var(--accent);
   text-decoration: none;
 }
 
-.settings-sub-hint a:hover {
+.settings-hint a:hover {
   text-decoration: underline;
-}
-
-.settings-sub-hint-warn {
-  color: var(--agent-error);
 }
 
 .settings-copy-code {

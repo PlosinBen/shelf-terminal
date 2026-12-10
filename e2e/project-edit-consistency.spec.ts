@@ -283,3 +283,51 @@ test('incomplete quick commands block Save and preserve existing commands and dr
     { label: 'New', command: ' echo new ', target: 'current' },
   ]);
 });
+
+test('Project Edit saves worker authorization independently of consultation', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
+  await page.setViewportSize({ width: 1100, height: 950 });
+  const project = await setup(page);
+  const panel = await edit(page);
+  const toggle = panel.getByRole('checkbox', { name: 'Allow Autopilot to create worktrees' });
+  const workers = panel.getByRole('group', { name: 'Allowed Autopilot worker providers' });
+  const consultation = panel.getByRole('group', { name: 'Read-only consultation' });
+  const workerCodex = workers.getByRole('checkbox', { name: 'Codex', exact: true });
+  const consultClaude = consultation.getByRole('checkbox', { name: 'Claude', exact: true });
+  const save = panel.getByRole('button', { name: 'Save', exact: true });
+  await expect(workers).toBeHidden();
+  await toggle.check();
+  await expect(workers.getByRole('checkbox', { checked: true })).toHaveCount(0);
+  await workerCodex.check();
+  await consultClaude.check();
+  await expect(consultation.getByRole('checkbox', { name: 'Codex', exact: true })).not.toBeChecked();
+  await consultation.scrollIntoViewIfNeeded();
+  await panel.screenshot({ path: testInfo.outputPath('project-autopilot-providers.png') });
+  await save.click();
+  await modalDismissed(panel);
+  const stored = async () => {
+    const { projects } = JSON.parse(await readFile(join(userDataDir, 'projects.json'), 'utf8'));
+    return projects.find((entry: { id: string }) => entry.id === project.id);
+  };
+  expect(await stored()).toMatchObject({
+    autopilotCreateWorktrees: true, autopilotProviders: ['codex'], consultationProviders: ['claude'],
+  });
+
+  await edit(page);
+  await expect(workerCodex).toBeChecked();
+  await expect(consultClaude).toBeChecked();
+  await toggle.uncheck();
+  await expect(workers).toBeHidden();
+  await save.click();
+  await modalDismissed(panel);
+
+  await edit(page);
+  await expect(workers).toBeHidden();
+  await toggle.check();
+  await expect(workerCodex).toBeChecked();
+  await workerCodex.uncheck();
+  await save.click();
+  await modalDismissed(panel);
+  expect(await stored()).toMatchObject({
+    autopilotCreateWorktrees: true, autopilotProviders: [], consultationProviders: ['claude'],
+  });
+});

@@ -41,15 +41,15 @@ export function WebSettingsTab() {
 
   return (
     <div className="web-settings">
-      <p className="web-settings-hint">Deleting sessions and revoking access take effect immediately.</p>
-      <h3 className="web-settings-title">Logged-in sessions</h3>
-      <p className="web-settings-hint">
+      <p className="settings-hint">Deleting sessions and revoking access take effect immediately.</p>
+      <h3 className="settings-section-title">Logged-in sessions</h3>
+      <p className="settings-hint">
         Sites you've logged into in Web tabs (one shared session across all projects). Deleting logs you out.
       </p>
       {sessions === null ? (
-        <p className="web-settings-hint">Loading…</p>
+        <p className="settings-hint">Loading…</p>
       ) : sessions.length === 0 ? (
-        <p className="web-settings-hint">No logged-in sessions.</p>
+        <p className="settings-hint">No logged-in sessions.</p>
       ) : (
         <ul className="web-list">
           {sessions.map((s) => (
@@ -62,14 +62,14 @@ export function WebSettingsTab() {
         </ul>
       )}
 
-      <h3 className="web-settings-title">Agent web access</h3>
-      <p className="web-settings-hint">
+      <h3 className="settings-section-title">Agent web access</h3>
+      <p className="settings-hint">
         Origins each project's agent may call with your logged-in session. Granted via the permission prompt; revoke any here.
       </p>
       {grants === null ? (
-        <p className="web-settings-hint">Loading…</p>
+        <p className="settings-hint">Loading…</p>
       ) : grantEntries.length === 0 ? (
-        <p className="web-settings-hint">No grants yet.</p>
+        <p className="settings-hint">No grants yet.</p>
       ) : (
         <div className="web-grants">
           {grantEntries.map(([projectId, origins]) => (

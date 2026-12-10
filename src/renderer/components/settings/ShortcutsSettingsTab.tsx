@@ -42,7 +42,7 @@ interface Props {
 
 export function ShortcutsSettingsTab({ draft, recordingAction, setRecordingAction, onSave, onExit }: Props) {
   return (
-    <div onKeyDown={event => {
+    <div className="settings-shortcuts" onKeyDown={event => {
       if (recordingAction || event.nativeEvent.isComposing) return;
       if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();

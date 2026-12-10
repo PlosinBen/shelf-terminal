@@ -148,7 +148,7 @@ describe('Shelf tool contracts across Claude SDK and HTTP MCP', () => {
       });
 
       it('exposes project authorization when there is no task', async () => {
-        const listing = { grants: { attach: false, target: '', merge: false, close: false }, projectAutoCreate: true, tasks: [] };
+        const listing = { grants: { attach: false, target: '', merge: false, close: false }, projectAutoCreate: true, projectAutoCreateProviders: ['codex'], tasks: [] };
         callMainMock.mockResolvedValue({ ok: true, data: listing });
         await expect(invoke('shelf_list_autopilots', {})).resolves.toEqual({ content: [{ type: 'text', text: JSON.stringify(listing) }] });
       });

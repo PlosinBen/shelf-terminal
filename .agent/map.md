@@ -290,6 +290,7 @@ title: shelf-terminal — Intent → File Index
 | SSH 設定與預檢 | `components/folder-picker/SshConnectionForm.tsx` + `ssh-project-connect.ts` | 行內連線結果、recent server 焦點、既有專案共用認證與 host-key 確認 |
 | 頁內搜尋 | `components/SearchBar.tsx` | terminal tab 走 xterm SearchAddon；agent/web tab 走 main findInPage（`shelfApi.find`）+ 命中計數 |
 | Settings 面板 | `components/SettingsPanel.tsx` | 左側 tab 分頁（General / Worktree / Terminal / Agent / Model Catalog / Web / Shortcuts）；Backup 是獨立右側 operation panel，不在 Settings |
+| Agent 預設值 | `components/settings/AgentSettingsTab.tsx` | Settings → Agent 分別編輯 Autopilot Worker Defaults 與 Read-only Consultation Defaults |
 | Settings 表單驗證 | `components/settings/validation.ts`、`components/settings/SettingsNumberField.tsx` | 跨分頁欄位驗證與數值輸入 |
 | Settings 草稿合併 | `src/shared/settings-draft.ts` | 將草稿欄位變更套到最新設定 |
 | Worktree 建立 | `components/WorktreeDialog.tsx` + `../shared/worktree-child-config.ts` | 顯示 target 與 configured note 狀態、接收 branch/note/agent prefill；共用 startup options、provider/非空驗證，依獨立 Agent/Terminal 選擇建立 fresh sub-project |

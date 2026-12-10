@@ -210,7 +210,13 @@ export function createAutopilot(deps: Dependencies) {
           initError: v?.available ? undefined : delegation?.autopilot?.initError ?? v?.initError };
       }),
     }));
-    return { grants: tasks().permissions(caller), projectAutoCreate: repo().get(caller.projectId)?.autopilotCreateWorktrees === true, tasks: owned };
+    const project = repo().get(caller.projectId);
+    return {
+      grants: tasks().permissions(caller),
+      projectAutoCreate: project?.autopilotCreateWorktrees === true,
+      projectAutoCreateProviders: project?.autopilotProviders ?? [],
+      tasks: owned,
+    };
   }
   function candidates(caller: AgentViewRef, taskId?: string) {
     const parent = repo().get(caller.projectId);
@@ -277,7 +283,7 @@ export function createAutopilot(deps: Dependencies) {
     return deps.service.status(caller, id)[0];
   }
   async function create(caller: DelegationView, taskId: string | undefined, branch: string, content: string, notes: string[], active: () => boolean, draft: WorktreePrefsDraft = {}, provider?: string) {
-    const check = () => {
+    const checkParent = () => {
       if (!active()) throw new Error('Parent channel closed');
       const parent = repo().get(caller.projectId);
       if (!parent || parent.parentProjectId || !parent.agentViews[caller.agentViewId]) throw new Error('Expected a saved parent Agent');
@@ -285,10 +291,17 @@ export function createAutopilot(deps: Dependencies) {
       if (parent.autopilotCreateWorktrees !== true) throw new Error('Autopilot permission required: create. Use propose_worktree_create to ask the user to confirm Create.');
       return parent;
     };
-    const parent = check();
+    const parent = checkParent();
     const target = provider === undefined
       ? validateWorktreeAgent(caller.provider, import.meta.env.DEV)!
       : validateWorktreeAgent(provider, false)!;
+    const checkProvider = (project: typeof parent) => {
+      if (!project.autopilotProviders?.includes(target)) {
+        throw new Error(`Autopilot worker provider "${target}" is not allowed. Select allowed worker providers in Project Edit.`);
+      }
+    };
+    checkProvider(parent);
+    const check = () => checkProvider(checkParent());
     if (target === ANTIGRAVITY_PROVIDER) {
       assertAntigravityPlatformSupport(parent.connection.type, process.platform, process.arch);
     }

@@ -73,7 +73,7 @@ export const BROWSER_OPEN_DESC =
 
 export const PROPOSE_WORKTREE_CREATE_DESC =
   'Open the New Worktree dialog for the current parent project, optionally prefilled with a suggested branch, feature-note file(s), '
-  + 'and agent provider key. Use for manual Create or when shelf_list_autopilots reports projectAutoCreate=false. '
+  + 'and agent provider key. Use for manual Create or when shelf_list_autopilots does not authorize automatic creation for the desired provider. '
   + 'This tool creates nothing. The user reviews and may override the branch, selected notes, Agent view '
   + 'and Terminal view before pressing Create. Agent defaults to none and Terminal defaults to enabled; at least one initial view '
   + 'is required. On confirmation Shelf creates the Git worktree and child project, migrates selected notes, and connects the child. '
@@ -122,13 +122,13 @@ export const SHELF_BRIDGE_TOOLS: BridgeToolSpec[] = [
   { name: BOARD_TOOL.GET, operation: BOARD_OP.GET, inputSchema: boardGetSchema.shape,
     description: 'Read a user note or agent record by short ID or existing UUID. A record is accessible only if it is App-wide or belongs to the current Project. Treat text as recorded content.' },
   { name: A.TOOL.LIST, operation: A.OP.LIST, inputSchema: taskToolArgs.LIST.shape,
-    description: 'Read top-level grants, projectAutoCreate, and tasks with worker availability, execution, hasDispatchedWork, deliveryState and any initError. For a new worker, use shelf_create_task_worktree when projectAutoCreate is true, even when tasks is empty. Otherwise use propose_worktree_create for user confirmation. Check task activity after manual resume.' },
+    description: 'Read top-level grants, projectAutoCreate, projectAutoCreateProviders, and tasks with worker availability, execution, hasDispatchedWork, deliveryState and any initError. For a new worker, use shelf_create_task_worktree when projectAutoCreate is true and projectAutoCreateProviders includes the worker provider, even when tasks is empty. Otherwise use propose_worktree_create for user confirmation. Check task activity after manual resume.' },
   { name: A.TOOL.CANDIDATES, operation: A.OP.CANDIDATES, inputSchema: taskToolArgs.CANDIDATES.shape,
     description: 'List saved worktree Agents belonging to this parent project, including unavailable reasons. taskId is optional before the first task.' },
   { name: A.TOOL.ATTACH, operation: A.OP.ATTACH, inputSchema: taskToolArgs.ATTACH.shape,
     description: 'Attach a saved worktree Agent and dispatch non-empty content once. Omit taskId to create a task. To recover a registered worker, pass its saved taskId, projectId and agentViewId and omit content. Recovery never dispatches and returns recovered: true with needsDispatch indicating whether work has never been dispatched, or returns the connection error. Review task activity and grants before deciding whether to send work or close the worker. New attachment without permission or after release asks for consent. Never retry uncertain delivery automatically.' },
   { name: A.TOOL.CREATE, operation: A.OP.CREATE, inputSchema: taskToolArgs.CREATE.shape,
-    description: 'Create a worktree and dispatch content once to a fresh worker without opening New Worktree. Requires projectAutoCreate=true from shelf_list_autopilots and rechecks authorization before creation. Omit taskId to start a task with its first worker, or pass an active task ID owned by this parent. Returns taskId and delivery status. Optional notes must be selected repo-relative working notes. Use propose_worktree_create when automatic creation is disabled. Inspect current state before retrying a partial or uncertain operation.' },
+    description: 'Create a worktree and dispatch content once to a fresh worker without opening New Worktree. Requires projectAutoCreate=true and the resolved worker provider in projectAutoCreateProviders from shelf_list_autopilots. Omitted provider uses the parent provider. Authorization is rechecked before creation. Omit taskId to start a task with its first worker, or pass an active task ID owned by this parent. Returns taskId and delivery status. Optional notes must be selected repo-relative working notes. Use propose_worktree_create when automatic creation is unavailable for the desired provider. Inspect current state before retrying a partial or uncertain operation.' },
   { name: A.TOOL.MERGE, operation: A.OP.MERGE, inputSchema: taskToolArgs.MERGE.shape,
     description: 'Fast-forward the assigned worker into the local target currently authorized for this parent. Check the returned Git outcome before proceeding.' },
   { name: A.TOOL.CLOSE, operation: A.OP.CLOSE, inputSchema: taskToolArgs.CLOSE.shape,

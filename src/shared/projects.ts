@@ -39,6 +39,7 @@ export interface Project {
   readonly featureNoteDir: string | null;
   readonly longTermWorktree?: boolean;
   readonly autopilotCreateWorktrees?: boolean;
+  readonly autopilotProviders?: readonly AgentProvider[];
   readonly consultationProviders?: readonly AgentProvider[];
   readonly parentProjectId: ProjectId | null;
   readonly worktreeBranch: string | null;

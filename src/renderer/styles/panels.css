@@ -820,12 +820,6 @@
 }
 
 /* ── Web settings tab ── */
-.web-settings-title {
-  font-size: var(--text-base);
-  font-weight: 600;
-  margin: var(--space-4) 0 var(--space-1);
-}
-.web-settings-title:first-child { margin-top: 0; }
 .web-settings-hint {
   color: var(--text-muted);
   font-size: var(--text-sm);
