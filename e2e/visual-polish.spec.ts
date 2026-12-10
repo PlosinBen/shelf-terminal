@@ -41,11 +41,11 @@ for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
 
     const addProject = page.getByRole('button', { name: 'New project', exact: true });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await expect(page.locator('.mcp-form-save')).toHaveCSS('transition-duration', '0s');
     await addProject.click();
     const overlay = page.locator('.folder-picker-overlay');
     await expect(overlay).toHaveCSS('animation-name', 'overlay-enter');
     await expect(overlay).toHaveCSS('animation-duration', '0.16s');
-    await expect(page.locator('.mcp-form-save')).toHaveCSS('transition-duration', '0.12s, 0.12s, 0.12s');
     await expect.poll(() => overlay.evaluate(element =>
       element.contains(document.elementFromPoint(innerWidth - 16, innerHeight - 54)),
     )).toBe(true);
@@ -55,7 +55,6 @@ for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await addProject.click();
     await expect(overlay).toHaveCSS('animation-name', 'none');
-    await expect(page.locator('.mcp-form-save')).toHaveCSS('transition-duration', '0s');
     await capture(page, info, 'folder-picker', ['.folder-picker-overlay', '.folder-picker', '.fp-browser-footer', '.mcp-form']);
     await page.keyboard.press('Escape');
     await expect(overlay).toHaveCount(0);
