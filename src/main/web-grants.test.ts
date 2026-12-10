@@ -16,6 +16,7 @@ const { isGranted, grant, revoke, listGrants, listAllGrants } = await import('./
 
 const KIBANA = 'https://kibana.corp.com';
 const ARGOCD = 'https://argocd.corp.com';
+const grantsPath = () => path.join(tmpDir, 'projects', 'p1', 'web-grants.json');
 
 beforeEach(() => {
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-web-grants-'));
@@ -81,10 +82,31 @@ describe('web-grants', () => {
     expect(listAllGrants()).toEqual({});
   });
 
-  it('treats a corrupt grants file as no grants', () => {
-    fs.mkdirSync(path.join(tmpDir, 'projects', 'p1'), { recursive: true });
-    fs.writeFileSync(path.join(tmpDir, 'projects', 'p1', 'web-grants.json'), 'not json', 'utf-8');
+  it('reads an unversioned grant list and wraps the updated list on save', () => {
+    fs.mkdirSync(path.dirname(grantsPath()), { recursive: true });
+    const before = JSON.stringify([KIBANA], null, 2);
+    fs.writeFileSync(grantsPath(), before);
+    expect(listGrants('p1')).toEqual([KIBANA]);
+    expect(fs.readFileSync(grantsPath(), 'utf8')).toBe(before);
+
+    grant('p1', ARGOCD);
+    expect(JSON.parse(fs.readFileSync(grantsPath(), 'utf8'))).toEqual({
+      schemaVersion: 1, origins: [ARGOCD, KIBANA],
+    });
+    expect(listGrants('p1')).toEqual([ARGOCD, KIBANA]);
+    expect(fs.readdirSync(path.dirname(grantsPath()))).toEqual(['web-grants.json']);
+  });
+
+  it.each([
+    ['future schema', '{"schemaVersion":42,"origins":[]}', /unsupported schema version 42/],
+    ['malformed JSON', 'not json', /JSON|token/i],
+  ] as const)('fails closed and preserves the file with %s', (_label, before, error) => {
+    fs.mkdirSync(path.dirname(grantsPath()), { recursive: true });
+    fs.writeFileSync(grantsPath(), before);
     expect(isGranted('p1', KIBANA)).toBe(false);
     expect(listGrants('p1')).toEqual([]);
+    expect(() => grant('p1', KIBANA)).toThrow(error);
+    expect(() => revoke('p1', KIBANA)).toThrow(error);
+    expect(fs.readFileSync(grantsPath(), 'utf8')).toBe(before);
   });
 });

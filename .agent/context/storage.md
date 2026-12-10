@@ -42,12 +42,13 @@ related:
 
 **Mechanism**：Notes 更新或刪除後，`garbageCollectImages` 從 repository 查閱該 Project 的使用者紀錄，包括既有 Markdown 筆記，刪除未被引用的圖片。掃描失敗時停止 GC，避免把讀不到的引用當成不存在。Renderer 貼圖先經 `notes:save-image` 儲存，隨後把檔名寫入筆記。
 
-## storage#3 — Projects 與 Record 共用 VersionedFile · [Decision]
+## storage#3 — Shelf JSON stores 共用 VersionedFile · [Decision]
 
-**Decision**：由 `src/main/storage/versioned-file.ts` 統一讀取錯誤分類、JSON 版本封套與原子寫入。Projects 與 Record 各自提供 codec，驗證資料並在記憶體中轉換舊格式。各 repository 繼續管理領域規則與寫入時機。
+**Decision**：由 `src/main/storage/versioned-file.ts` 統一讀取錯誤分類、JSON 版本封套與原子寫入。各 store 提供 codec，在記憶體中驗證資料並轉換舊格式。各 store 管理領域規則與寫入時機。
 
 **Mechanism**：
 
 - Projects 載入後保留供備份使用的去密碼來源文件。清空非空集合時由 persistence 層備份來源，再寫入空集合。
 - Record 以硬連結原子建立新檔。目標已存在時由 repository 換 ID 重試。更新使用 rename，舊 Markdown 筆記則沿用既有 codec 和原檔格式。
+- Autopilot、Web grants、Backup binding 與 Backup intent 使用同步原子替換。呼叫端在寫入成功後才繼續處理，Autopilot 也在這時才發布新的權限與任務狀態。
 - VersionedFile 的讀取不會修改磁碟。成功寫入時才發布目前版本。完整格式見 [persistence-formats](../contracts/persistence-formats.md#versioned-json-files)。

@@ -3,6 +3,7 @@ import fs from 'fs';
 import { projectDir, projectsRoot } from './project-storage';
 import { log } from '@shared/logger';
 import type { WebGrantsByProject } from '@shared/web-session';
+import { VersionedDocumentError, VersionedFile, writeAtomic } from './storage/versioned-file';
 
 // Per-project agent `web.fetch` grants: which origins the agent in THIS project
 // may hit with the user's logged-in web session. Key = (projectId, origin).
@@ -20,27 +21,33 @@ function grantsPath(projectId: string): string {
   return path.join(projectDir(projectId), 'web-grants.json');
 }
 
-function readGrants(projectId: string): string[] {
-  try {
-    const parsed = JSON.parse(fs.readFileSync(grantsPath(projectId), 'utf-8'));
-    if (Array.isArray(parsed)) {
-      return parsed.filter((x): x is string => typeof x === 'string');
-    }
-    log.error('web-grants', `grants file for ${projectId} is not an array — ignoring`);
-  } catch (err) {
-    // Missing file is the normal "no grants yet" case; only log real corruption.
-    if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') {
-      log.error('web-grants', `failed to read grants for ${projectId}`, err);
-    }
-  }
-  return [];
+function decodeOrigins(value: unknown): string[] {
+  if (!Array.isArray(value)) throw new VersionedDocumentError('schema', 'expected an array of allowed origins');
+  return value.filter((origin): origin is string => typeof origin === 'string');
 }
 
-function writeGrants(projectId: string, origins: string[]): void {
-  const dir = projectDir(projectId);
-  fs.mkdirSync(dir, { recursive: true });
-  const deduped = [...new Set(origins)].sort();
-  fs.writeFileSync(grantsPath(projectId), JSON.stringify(deduped, null, 2), 'utf-8');
+const payloadKey = 'origins';
+const grantsFile = new VersionedFile<string[], string[]>({
+  version: 1,
+  payloadKey,
+  indentation: 2,
+  decode: envelope => decodeOrigins(envelope[payloadKey]),
+  migrateUnversioned: decodeOrigins,
+  encode: origins => [...new Set(origins)].sort(),
+});
+
+function readGrants(projectId: string): string[] {
+  try {
+    return grantsFile.readSync(grantsPath(projectId)) ?? [];
+  } catch (error) {
+    log.error('web-grants', `failed to read grants for ${projectId}`, error);
+    return [];
+  }
+}
+
+function writeGrants(filePath: string, origins: string[]): void {
+  const written = writeAtomic(filePath, grantsFile.encode(origins), 'replace', { sync: true });
+  if (!written.ok) throw written.error.cause;
 }
 
 export function isGranted(projectId: string, origin: string): boolean {
@@ -48,12 +55,15 @@ export function isGranted(projectId: string, origin: string): boolean {
 }
 
 export function grant(projectId: string, origin: string): void {
-  const current = readGrants(projectId);
-  if (!current.includes(origin)) writeGrants(projectId, [...current, origin]);
+  const filePath = grantsPath(projectId);
+  const current = grantsFile.readSync(filePath) ?? [];
+  if (!current.includes(origin)) writeGrants(filePath, [...current, origin]);
 }
 
 export function revoke(projectId: string, origin: string): void {
-  writeGrants(projectId, readGrants(projectId).filter((o) => o !== origin));
+  const filePath = grantsPath(projectId);
+  const current = grantsFile.readSync(filePath) ?? [];
+  writeGrants(filePath, current.filter(o => o !== origin));
 }
 
 export function listGrants(projectId: string): string[] {

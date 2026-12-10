@@ -1,8 +1,7 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { z } from 'zod';
 import { developmentGrants, grantsSchema, taskSchema, type AutopilotTask, type AutopilotPermissions, type TaskWorker } from '@shared/autopilot';
 import { sameAgentView, type AgentViewRef } from '@shared/agent-delegation';
+import { VersionedFile, writeAtomic } from '../storage/versioned-file';
 
 const parentSchema = z.object({ parent: taskSchema.shape.parent, grants: grantsSchema });
 const document = z.object({ version: z.literal(2), parents: z.array(parentSchema), tasks: z.array(taskSchema), released: z.array(taskSchema.shape.parent) });
@@ -10,6 +9,27 @@ const legacyDocument = z.object({
   version: z.literal(1), tasks: z.array(taskSchema.extend({ grants: grantsSchema.safeExtend({ create: z.boolean() }) })),
   released: z.array(taskSchema.shape.parent).default([]),
 });
+type TaskState = z.infer<typeof document>;
+const payloadKey = 'state';
+const tasksFile = new VersionedFile<TaskState, TaskState>({
+  version: 1,
+  payloadKey,
+  decode: envelope => document.parse(envelope[payloadKey]),
+  migrateUnversioned(raw) {
+    if (typeof raw !== 'object' || raw === null || !('version' in raw) || raw.version !== 1) {
+      return document.parse(raw);
+    }
+    const legacy = legacyDocument.parse(raw);
+    // A task grant never constituted consent for future tasks or other workers.
+    const parents: TaskState['parents'] = [];
+    for (const { parent } of legacy.tasks) {
+      if (!parents.some(p => sameAgentView(p.parent, parent))) parents.push({ parent, grants: developmentGrants() });
+    }
+    return document.parse({ version: 2, tasks: legacy.tasks, released: legacy.released, parents });
+  },
+  encode: state => state,
+});
+
 /** Persist before publishing new authority. Active consent to resume is process-local. */
 export class AutopilotTasks {
   private tasks: AutopilotTask[] = [];
@@ -17,38 +37,19 @@ export class AutopilotTasks {
   private released: AgentViewRef[] = [];
   private active = new Set<string>();
   constructor(private file: string) {
-    let contents: string;
-    try {
-      contents = fs.readFileSync(file, 'utf8');
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
-      throw error;
-    }
-    const raw = JSON.parse(contents);
-    if (raw?.version === 1) {
-      const legacy = legacyDocument.parse(raw);
-      // A task grant never constituted consent for future tasks or other workers.
-      const parents: z.infer<typeof parentSchema>[] = [];
-      for (const { parent } of legacy.tasks) {
-        if (!parents.some(p => sameAgentView(p.parent, parent))) parents.push({ parent, grants: developmentGrants() });
-      }
-      this.save(legacy.tasks.filter(t => t.workers.length).map(t => taskSchema.parse(t)), legacy.released, parents);
-      return;
-    }
-    const saved = document.parse(raw);
+    const saved = tasksFile.readSync(file);
+    if (!saved) return;
     this.parents = saved.parents;
-    this.tasks = saved.tasks;
     this.released = saved.released;
     // Empty historical tasks have no workers to restore, regardless of why they emptied.
     // Parent grants and fresh-takeover requirements survive their retirement.
-    if (saved.tasks.some(t => !t.workers.length)) this.save(saved.tasks.filter(t => t.workers.length));
+    this.tasks = saved.tasks.filter(t => t.workers.length);
   }
   private save(tasks: AutopilotTask[], released = this.released, parents = this.parents) {
     const value = document.parse({ version: 2, tasks, released, parents });
-    const temp = this.file + '.tmp';
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    fs.writeFileSync(temp, JSON.stringify(value), { mode: 0o600 });
-    fs.renameSync(temp, this.file);
+    tasksFile.readSync(this.file);
+    const written = writeAtomic(this.file, tasksFile.encode(value), 'replace', { sync: true, mode: 0o600 });
+    if (!written.ok) throw written.error.cause;
     this.tasks = value.tasks;
     this.parents = value.parents;
     this.released = value.released;

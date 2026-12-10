@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { developmentGrants } from '@shared/autopilot';
 import { AutopilotTasks } from './autopilot-tasks';
 
@@ -15,7 +15,45 @@ describe('Autopilot task authority', () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-task-'));
     file = path.join(dir, 'tasks.json');
   });
-  afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }); });
+  afterEach(() => { vi.restoreAllMocks(); fs.rmSync(dir, { recursive: true, force: true }); });
+
+  it('starts empty without creating a missing file', () => {
+    expect(new AutopilotTasks(file).list()).toEqual([]);
+    expect(fs.existsSync(file)).toBe(false);
+  });
+
+  it('reads an unversioned task state and wraps it only on the next save', () => {
+    const grants = developmentGrants();
+    const state = {
+      version: 2,
+      parents: [{ parent, grants }],
+      tasks: [{ id: 'a', goal: 'A', parent, workers: [worker] }],
+      released: [other],
+    };
+    const before = JSON.stringify(state, null, 2);
+    fs.writeFileSync(file, before);
+    const store = new AutopilotTasks(file);
+    expect(store.get('a')).toEqual(state.tasks[0]);
+    expect(fs.readFileSync(file, 'utf8')).toBe(before);
+
+    store.edit(parent, grants);
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual({ schemaVersion: 1, state });
+    expect(new AutopilotTasks(file).list()).toEqual(store.list());
+    expect(fs.readdirSync(dir)).toEqual([path.basename(file)]);
+  });
+
+  it.each([
+    ['future schema', '{"schemaVersion":42,"state":{}}', /unsupported schema version 42/],
+    ['malformed JSON', '{', /JSON|property name/i],
+  ] as const)('preserves the file on read and write failure for %s', (_label, before, error) => {
+    const store = new AutopilotTasks(file);
+    const id = store.create(parent, 'A', developmentGrants(), worker);
+    fs.writeFileSync(file, before);
+    expect(() => new AutopilotTasks(file)).toThrow(error);
+    expect(() => store.end(id)).toThrow(error);
+    expect(store.get(id).workers).toEqual([worker]);
+    expect(fs.readFileSync(file, 'utf8')).toBe(before);
+  });
 
   it('keeps grants bound to the parent and requires manual resume on every restart', () => {
     const store = new AutopilotTasks(file);
@@ -57,7 +95,9 @@ describe('Autopilot task authority', () => {
       { id: 'a', goal: 'original', parent, grants, workers: [{ ...worker, workIds: ['work'] }] },
       { id: 'b', goal: 'another', parent, grants: { ...grants, close: true }, workers: [] },
     ] }));
+    const before = fs.readFileSync(file, 'utf8');
     const store = new AutopilotTasks(file);
+    expect(fs.readFileSync(file, 'utf8')).toBe(before);
     expect(store.list().map(t => [t.id, t.active])).toEqual([['a', false]]);
     expect(store.get('a').workers[0].workIds).toEqual(['work']);
     expect(store.needsSelection(other)).toBe(true);
@@ -86,13 +126,14 @@ describe('Autopilot task authority', () => {
     expect(restarted.list().map(t => [t.id, t.active])).toEqual([[retained, false]]);
     expect(restarted.permissions(parent)).toEqual(grants);
     expect(restarted.needsSelection(worker)).toBe(true);
-    expect(JSON.parse(fs.readFileSync(file, 'utf8')).tasks.map((t: { id: string }) => t.id)).toEqual([retained]);
+    restarted.edit(parent, grants);
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).state.tasks.map((t: { id: string }) => t.id)).toEqual([retained]);
   });
   it('rejects malformed authority and never publishes a permission change that failed to save', () => {
     const store = new AutopilotTasks(file);
     const id = store.create(parent, 'A', developmentGrants(), worker);
     expect(() => store.edit(parent, { ...developmentGrants(), merge: true })).toThrow();
-    fs.mkdirSync(file + '.tmp');
+    vi.spyOn(fs, 'renameSync').mockImplementationOnce(() => { throw new Error('test rename failure'); });
     expect(() => store.edit(parent, { ...developmentGrants('main'), merge: true })).toThrow();
     expect(() => store.require(id, parent, 'merge')).toThrow('permission');
     fs.writeFileSync(file, '{}');
@@ -105,22 +146,23 @@ describe('Autopilot task authority', () => {
     store.completeClose(worker.delegationId);
     store.completeClose(worker.delegationId);
     expect(store.require(id, parent).workers.map(w => w.delegationId)).toEqual(['second']);
-    fs.mkdirSync(file + '.tmp');
+    const failure = vi.spyOn(fs, 'renameSync').mockImplementationOnce(() => { throw new Error('test rename failure'); });
     expect(() => store.completeClose('second')).toThrow();
     expect(store.require(id, parent).workers).toHaveLength(1);
-    fs.rmdirSync(file + '.tmp');
+    expect(failure).toHaveBeenCalledOnce();
     store.completeClose('second');
     store.completeClose('second');
     expect(store.list()).toEqual([]);
     expect(new AutopilotTasks(file).list()).toEqual([]);
   });
-  it('fails visibly when startup cannot persist empty-task retirement', () => {
+  it('retires empty tasks in memory on restart without writing', () => {
     const store = new AutopilotTasks(file);
     store.create(parent, 'Released', developmentGrants(), worker);
     store.detach(worker.delegationId, true);
     const before = fs.readFileSync(file, 'utf8');
-    fs.mkdirSync(file + '.tmp');
-    expect(() => new AutopilotTasks(file)).toThrow();
+    const rename = vi.spyOn(fs, 'renameSync');
+    expect(new AutopilotTasks(file).list()).toEqual([]);
+    expect(rename).not.toHaveBeenCalled();
     expect(fs.readFileSync(file, 'utf8')).toBe(before);
   });
 });

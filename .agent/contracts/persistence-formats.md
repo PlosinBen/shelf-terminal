@@ -12,14 +12,15 @@ related:
 
 The on-disk artifacts Shelf persists and their layout. Two roots: `<userData>` (Electron per-install dir — the client's source of truth; `-dev` suffix when unpackaged, see `context/settings-config`) and `~/.shelf/` (per-machine server data, addressed via `os.homedir()` so agent-server resolves it identically local or remote, see `context/deployment`). For authoritative shapes this names the source file + TypeScript type rather than duplicating field lists.
 
-## Autopilot tasks and Web grants
-
-- `<userData>/autopilot-tasks.json` stores Autopilot task records managed by main’s Autopilot service.
-- `<userData>/projects/<projectId>/web-grants.json` stores a JSON array of allowed origins for that project. The Web session may be shared, but grants are evaluated per project.
-
 ## Versioned JSON files
 
-Projects and Record share `src/main/storage/versioned-file.ts` for JSON envelope handling and physical file I/O. The envelope is `{ "schemaVersion": N, "<payloadKey>": ... }`. Domain codecs validate the document and migrate supported older formats in memory. Reads distinguish a missing file from permission, other I/O, and invalid-document failures. Reading never rewrites the source. Writes stage a temporary file in the target directory, then publish it by atomic rename for replacement or by hard link for creation without overwrite. The writer cleans up its temporary file after publication or failure.
+Shelf stores with versioned JSON formats share `src/main/storage/versioned-file.ts` for JSON envelope handling and physical file I/O. The envelope is `{ "schemaVersion": N, "<payloadKey>": ... }`. Domain codecs validate the document and migrate supported older formats in memory. Reads distinguish a missing file from permission, other I/O, and invalid-document failures. Reading never rewrites the source. Writes stage a temporary file in the target directory, then publish it by atomic rename for replacement or by hard link for creation without overwrite. The writer cleans up its temporary file after publication or failure.
+
+## Autopilot tasks and Web grants
+
+- `<userData>/autopilot-tasks.json` uses `{ "schemaVersion": 1, "state": { "version": 2, "parents": [], "tasks": [], "released": [] } }`. The nested `version` is the existing Autopilot payload version. Unversioned task state with payload version 1 or 2 loads in memory using the existing domain migration. Startup retires empty tasks in memory. The next successful mutation saves the envelope. The authoritative schemas are in `src/main/agent/autopilot-tasks.ts`.
+- `<userData>/projects/<projectId>/web-grants.json` uses `{ "schemaVersion": 1, "origins": ["https://example.com"] }`. An unversioned origin array loads in memory. The next successful write saves the sorted, deduplicated origin array in the envelope. Grants are evaluated per project even when the Web session is shared.
+- These two stores and both config-backup stores below preserve the file on an invalid document or unsupported envelope version. Web grant and config-backup reads log the failure and use their empty or unbound defaults. Writes reject the invalid document.
 
 ## `<userData>/projects.json`
 
@@ -135,12 +136,12 @@ New Notes and Agent Board entries share an App-wide short-ID namespace and a ver
 ## `<userData>/config-backup.json` — config-backup binding
 
 - **Path**: `<userData>/config-backup.json`
-- **Format**: JSON object `{ remoteUrl: string, machineLabel: string }` (`ConfigBackupBinding`, `src/shared/config-backup.ts`). `remoteUrl` 是使用者的 git remote（https 或 ssh，Shelf 不解析也不認證 —— 交給機器的 git 憑證）；`machineLabel` 是這台機器分支的顯示名。
+- **Format**: `{ "schemaVersion": 1, "binding": { "remoteUrl": "https://example.com/backup.git", "machineLabel": "work-mac" } }`. An unversioned `ConfigBackupBinding` object loads in memory and the next successful save wraps it. Git handles authentication for `remoteUrl`. The `machineLabel` is the display name for this machine's branch.
 - **Source of truth**: `src/main/config-backup/binding-store.ts`。**機器本地、永不進任何備份 payload**（描述「本機備份去哪」，是機器特定的，備份它會循環且洩漏 remote URL）。缺檔 = 未綁定。見 `context/config-backup` config-backup#1/#3。
 
 ## `<userData>/config-backup-intent.json` — Backup checklist intent
 
-- **Format**：JSON string array，內容是上一次成功 Backup 的 selected item ids（`skill:<name>` / `mcp:<name>`）。
+- **Format**：`{ "schemaVersion": 1, "ids": ["skill:example"] }`，記錄上一次成功 Backup 選取的 item ids（`skill:<name>` / `mcp:<name>`）。無版本的字串陣列可直接載入，下次成功寫入時才加上封套。
 - **Source of truth**：`src/main/config-backup/intent-store.ts`。只用來預勾下次 checklist；它不是 remote inventory，也不讓未勾選項目產生刪除語意。沒有 saved Backup binding 時 `list()` 不回傳 intent。
 - **Scope**：機器本地、永不進 payload。只有 Backup 成功（包含內容已相同、無需 push）後才更新。
 

@@ -48,9 +48,28 @@ describe('config-backup binding store', () => {
     expect(fs.existsSync(bindingFile())).toBe(false);
   });
 
-  it('corrupt JSON is treated as unbound, not a crash', () => {
-    fs.writeFileSync(bindingFile(), '{ not json', 'utf-8');
+  it('reads the unversioned payload and wraps it on the next save', () => {
+    const payload = { remoteUrl: 'git@github.com:me/backups.git', machineLabel: 'work-mac' };
+    const before = JSON.stringify(payload, null, 2);
+    fs.writeFileSync(bindingFile(), before);
+    expect(loadBinding()).toEqual(payload);
+    expect(fs.readFileSync(bindingFile(), 'utf8')).toBe(before);
+
+    saveBinding(payload);
+    expect(JSON.parse(fs.readFileSync(bindingFile(), 'utf8'))).toEqual({ schemaVersion: 1, binding: payload });
+    expect(loadBinding()).toEqual(payload);
+    expect(fs.readdirSync(path.dirname(bindingFile()))).toEqual([path.basename(bindingFile())]);
+  });
+
+  it.each([
+    ['future schema', '{"schemaVersion":42,"binding":null}', /unsupported schema version 42/],
+    ['malformed JSON', 'not json', /JSON|token/i],
+  ] as const)('preserves the file with %s', (_label, before, error) => {
+    fs.writeFileSync(bindingFile(), before);
     expect(loadBinding()).toBeNull();
+    expect(() => saveBinding({ remoteUrl: 'git@github.com:me/backups.git', machineLabel: 'work-mac' })).toThrow(error);
+    expect(() => clearBinding()).toThrow(error);
+    expect(fs.readFileSync(bindingFile(), 'utf8')).toBe(before);
   });
 
   it('wrong-shape JSON is treated as unbound', () => {

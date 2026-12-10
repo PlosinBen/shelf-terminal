@@ -1,7 +1,7 @@
 import path from 'path';
-import fs from 'fs';
 import { app } from 'electron';
 import { log } from '@shared/logger';
+import { VersionedDocumentError, VersionedFile, writeAtomic } from '../storage/versioned-file';
 import { CONFIG_BACKUP_INTENT_FILE } from '@shared/config-backup';
 
 /**
@@ -21,34 +21,36 @@ function intentPath(): string {
   return path.join(app.getPath('userData'), CONFIG_BACKUP_INTENT_FILE);
 }
 
-/** The last-chosen backup item ids, or [] if never backed up / unreadable.
- *  A corrupt file is logged loud and treated as empty (fail-loud, don't crash). */
+function decodeIds(value: unknown): string[] {
+  if (Array.isArray(value) && value.every(id => typeof id === 'string')) return value;
+  throw new VersionedDocumentError('schema', 'expected an array of backup item IDs');
+}
+
+const payloadKey = 'ids';
+const intentFile = new VersionedFile<string[], string[]>({
+  version: 1,
+  payloadKey,
+  indentation: 2,
+  decode: envelope => decodeIds(envelope[payloadKey]),
+  migrateUnversioned: decodeIds,
+  encode: ids => [...new Set(ids)].sort(),
+});
+
+/** The last-chosen backup item ids, or [] if missing or unreadable. */
 export function loadIntent(): string[] {
-  let raw: string;
+  const filePath = intentPath();
   try {
-    raw = fs.readFileSync(intentPath(), 'utf-8');
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') {
-      log.error('config-backup', `failed to read ${intentPath()}`, err);
-    }
-    return [];
-  }
-  try {
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.every((x) => typeof x === 'string')) {
-      return parsed;
-    }
-    log.error('config-backup', 'config-backup-intent.json has an unexpected shape — treating as empty');
-    return [];
-  } catch (err) {
-    log.error('config-backup', 'config-backup-intent.json is not valid JSON — treating as empty', err);
+    return intentFile.readSync(filePath) ?? [];
+  } catch (error) {
+    log.error('config-backup', `failed to read ${filePath}`, error);
     return [];
   }
 }
 
 /** Persist the chosen backup item ids (sorted for a stable file). */
 export function saveIntent(ids: string[]): void {
-  const out = [...new Set(ids)].sort();
-  fs.mkdirSync(path.dirname(intentPath()), { recursive: true });
-  fs.writeFileSync(intentPath(), JSON.stringify(out, null, 2) + '\n', 'utf-8');
+  const filePath = intentPath();
+  intentFile.readSync(filePath);
+  const written = writeAtomic(filePath, intentFile.encode(ids) + '\n', 'replace', { sync: true });
+  if (!written.ok) throw written.error.cause;
 }

@@ -54,6 +54,12 @@ interface VersionedFileCodec<Input, Output, Context> {
 export class VersionedFile<Input, Output, Context = void> {
   constructor(private readonly codec: VersionedFileCodec<Input, Output, Context>) {}
 
+  readSync(filePath: string, context: Context): Output | undefined {
+    const result = readFileSync(filePath);
+    if (!result.ok) throw result.error.cause;
+    if (result.state === 'present') return this.decode(result.data, context);
+  }
+
   decode(data: string | Uint8Array, context: Context): Output {
     let raw: string;
     try {
@@ -139,13 +145,54 @@ interface AtomicWriteOptions {
 }
 
 export function writeAtomic(
+  filePath: string, data: string | Uint8Array, publish: 'replace', options: { readonly sync: true; readonly mode?: number },
+): FileWriteResult;
+export function writeAtomic(
   filePath: string, data: string | Uint8Array, publish: 'replace', options?: AtomicWriteOptions,
 ): Promise<FileWriteResult>;
 export function writeAtomic(
   filePath: string, data: string | Uint8Array, publish: 'create', options?: AtomicWriteOptions,
 ): Promise<AtomicWriteResult>;
-export async function writeAtomic(
-  filePath: string, data: string | Uint8Array, publish: 'replace' | 'create', options: AtomicWriteOptions = {},
+export function writeAtomic(
+  filePath: string, data: string | Uint8Array, publish: 'replace' | 'create',
+  options: AtomicWriteOptions & { readonly sync?: true } = {},
+): Promise<AtomicWriteResult> | FileWriteResult {
+  if (options.sync) return replaceSync(filePath, data, options.mode);
+  return writeAtomicAsync(filePath, data, publish, options);
+}
+
+function replaceSync(filePath: string, data: string | Uint8Array, mode?: number): FileWriteResult {
+  const directory = path.dirname(filePath);
+  const temporary = path.join(directory, `.${randomUUID()}.tmp`);
+  let operation: FileOperation = 'prepare-directory';
+  let ownsTemporary = false;
+  try {
+    fsSync.mkdirSync(directory, { recursive: true });
+    operation = 'write-temp';
+    ownsTemporary = true;
+    fsSync.writeFileSync(temporary, data, { flag: 'wx', mode });
+    operation = 'replace';
+    fsSync.renameSync(temporary, filePath);
+    ownsTemporary = false;
+    return { ok: true };
+  } catch (error) {
+    if (operation === 'write-temp' && errorCode(error) === 'EEXIST') ownsTemporary = false;
+    return { ok: false, error: fileFailure(operation, filePath, error) };
+  } finally {
+    if (ownsTemporary) {
+      try {
+        fsSync.unlinkSync(temporary);
+      } catch (error) {
+        if (errorCode(error) !== 'ENOENT') {
+          log.warn('versioned-file', `Failed to remove temporary file ${temporary}`, error);
+        }
+      }
+    }
+  }
+}
+
+async function writeAtomicAsync(
+  filePath: string, data: string | Uint8Array, publish: 'replace' | 'create', options: AtomicWriteOptions,
 ): Promise<AtomicWriteResult> {
   const operations = options.operations ?? {
     mkdir: async directory => { await fs.mkdir(directory, { recursive: true, mode: options.directoryMode }); },

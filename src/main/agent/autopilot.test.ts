@@ -130,12 +130,14 @@ for (const resumeDuringConfirmation of [false, true]) {
     if (resumeDuringConfirmation) {
       await control(null, { kind: AUTOPILOT.CONTROL.RESUME, taskId: task.id });
       service.submit(worker, delegationId, 'Pending report');
-      const blockedSave = path.join(directory, 'autopilot-tasks.json.tmp');
-      fs.mkdirSync(blockedSave);
-      await expect(control(null, request)).rejects.toThrow(/EISDIR|illegal operation|directory/i);
+      const rename = vi.spyOn(fs, 'renameSync').mockImplementationOnce(() => { throw new Error('test rename failure'); });
+      try {
+        await expect(control(null, request)).rejects.toThrow('test rename failure');
+      } finally {
+        rename.mockRestore();
+      }
       expect(runtime.occupied(worker)).toBe(true);
       expect(service.snapshots()[0].autopilot).toMatchObject({ ended: false, reports: [{ summary: 'Pending report' }] });
-      fs.rmdirSync(blockedSave);
       input.mockClear();
       deliver.mockClear();
     }

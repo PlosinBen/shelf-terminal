@@ -2,6 +2,7 @@ import path from 'path';
 import fs from 'fs';
 import { app } from 'electron';
 import { log } from '@shared/logger';
+import { VersionedDocumentError, VersionedFile, writeAtomic } from '../storage/versioned-file';
 import { getAppInstanceId } from '../app-instance-id';
 import { CONFIG_BACKUP_FILE, backupBranchRef, type ConfigBackupBinding } from '@shared/config-backup';
 
@@ -19,36 +20,36 @@ function bindingPath(): string {
   return path.join(app.getPath('userData'), CONFIG_BACKUP_FILE);
 }
 
-/** Read the binding, or null if this machine has not been bound to a remote yet.
- *  A corrupt file is logged loud and treated as unbound (fail-loud, don't crash). */
-export function loadBinding(): ConfigBackupBinding | null {
-  let raw: string;
-  try {
-    raw = fs.readFileSync(bindingPath(), 'utf-8');
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') {
-      log.error('config-backup', `failed to read ${bindingPath()}`, err);
-    }
-    return null;
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch (err) {
-    log.error('config-backup', 'config-backup.json is not valid JSON — treating as unbound', err);
-    return null;
-  }
+function decodeBinding(value: unknown): ConfigBackupBinding {
   if (
-    !parsed ||
-    typeof parsed !== 'object' ||
-    typeof (parsed as any).remoteUrl !== 'string' ||
-    typeof (parsed as any).machineLabel !== 'string'
+    typeof value !== 'object' || value === null ||
+    !('remoteUrl' in value) || typeof value.remoteUrl !== 'string' ||
+    !('machineLabel' in value) || typeof value.machineLabel !== 'string'
   ) {
-    log.error('config-backup', 'config-backup.json has an unexpected shape — treating as unbound');
+    throw new VersionedDocumentError('schema', 'expected remoteUrl and machineLabel strings');
+  }
+  return { remoteUrl: value.remoteUrl, machineLabel: value.machineLabel };
+}
+
+const payloadKey = 'binding';
+const bindingFile = new VersionedFile<ConfigBackupBinding, ConfigBackupBinding>({
+  version: 1,
+  payloadKey,
+  indentation: 2,
+  decode: envelope => decodeBinding(envelope[payloadKey]),
+  migrateUnversioned: decodeBinding,
+  encode: binding => binding,
+});
+
+/** Read the binding, or null if missing or unreadable. */
+export function loadBinding(): ConfigBackupBinding | null {
+  const filePath = bindingPath();
+  try {
+    return bindingFile.readSync(filePath) ?? null;
+  } catch (error) {
+    log.error('config-backup', `failed to read ${filePath}`, error);
     return null;
   }
-  const { remoteUrl, machineLabel } = parsed as ConfigBackupBinding;
-  return { remoteUrl, machineLabel };
 }
 
 /**
@@ -64,15 +65,18 @@ export function saveBinding(binding: ConfigBackupBinding): void {
     clearBinding();
     return;
   }
-  const out: ConfigBackupBinding = { remoteUrl, machineLabel };
-  fs.mkdirSync(path.dirname(bindingPath()), { recursive: true });
-  fs.writeFileSync(bindingPath(), JSON.stringify(out, null, 2) + '\n', 'utf-8');
+  const filePath = bindingPath();
+  bindingFile.readSync(filePath);
+  const written = writeAtomic(filePath, bindingFile.encode({ remoteUrl, machineLabel }) + '\n', 'replace', { sync: true });
+  if (!written.ok) throw written.error.cause;
 }
 
 /** Remove the binding (unbind this machine from its remote). Missing = no-op. */
 export function clearBinding(): void {
+  const filePath = bindingPath();
+  if (!bindingFile.readSync(filePath)) return;
   try {
-    fs.rmSync(bindingPath());
+    fs.rmSync(filePath);
   } catch (err) {
     if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') {
       log.error('config-backup', `failed to remove ${bindingPath()}`, err);
