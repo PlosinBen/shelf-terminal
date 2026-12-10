@@ -1,7 +1,4 @@
-import type { ProjectWindowState, ProjectWindowTab } from '@shared/project-windows';
 import type { DocumentSource } from '@shared/link-open-intent';
-import { projectWindowId } from './project-window-role';
-import { AGENT_ACTIVITY } from './agentTabStore';
 import { isWorktreeUnavailable, worktreeLabel, WorktreeAvailability } from '@shared/worktree';
 import type {
   AgentProvider,
@@ -36,8 +33,6 @@ export interface Tab {
   documentSource?: DocumentSource;
   returnTabId?: string;
   labelPinned?: boolean;
-  activity?: ProjectWindowTab['activity'];
-  health?: ConnectionHealth;
 }
 
 export interface ProjectRuntimeState {
@@ -52,7 +47,6 @@ export type ProjectRuntime = ProjectView;
 export type ReadonlyProjectRuntime = ReadonlyDeep<ProjectView>;
 
 export interface ProjectSliceSnapshot {
-  projectWindows: ReadonlyMap<ProjectId, ProjectWindowState>;
   worktreeScans: Record<string, { running: boolean; error: string | null }>;
   projects: readonly ReadonlyProjectRuntime[];
   activeProjectIndex: number;
@@ -70,7 +64,6 @@ export function setWorktreeScan(id: string, value: { running: boolean; error: st
   emitStoreChange();
 }
 
-const projectWindows = new Map<ProjectId, ProjectWindowState>();
 let canonicalProjects: readonly Project[] = [];
 let runtimeByProjectId = new Map<ProjectId, ProjectRuntimeState>();
 let projects: ProjectView[] = [];
@@ -78,7 +71,6 @@ let activeProjectId: ProjectId | null = null;
 let hideDisconnected = false;
 let editingProjectId: ProjectId | null = null;
 let connectionHealth: Record<string, ConnectionHealth> = {};
-let projectAgentActivity: ReadonlyMap<string, ProjectWindowTab['activity']> = new Map();
 let projectNotice: ProjectNotice | null = null;
 let projectNoticeCounter = 0;
 
@@ -90,24 +82,7 @@ function rebuildProjectViews() {
   projects = canonicalProjects.map((project) => ({
     ...project,
     ...(runtimeByProjectId.get(project.id) ?? emptyRuntime()),
-    ...projectedRuntime(project.id),
   }));
-}
-
-function projectedRuntime(projectId: ProjectId): Partial<ProjectRuntimeState> {
-  const remote = projectWindows.get(projectId)?.runtime;
-  return remote ? {
-    activeTabIndex: remote.activeTabIndex,
-    splitTabId: remote.splitTabId,
-    tabs: remote.tabs.map(tab => ({ ...tab, muted: false })),
-  } : {};
-}
-
-export function applyProjectWindowState(state: ProjectWindowState) {
-  if (!state.runtime) projectWindows.delete(state.projectId);
-  else projectWindows.set(state.projectId, state);
-  rebuildProjectViews();
-  publishProjectSlice();
 }
 
 function projectIndexById(projectId: ProjectId | null): number {
@@ -125,29 +100,6 @@ function reconcileActiveProject(preferredIndex = 0) {
     ?? null;
 }
 
-function publishProjectSlice() {
-  emitStoreChange();
-  if (projectWindowId) {
-    const runtime = runtimeByProjectId.get(projectWindowId);
-    if (runtime && typeof window !== 'undefined') {
-      window.shelfApi.projectWindow.publish({
-        tabs: runtime.tabs.map(({ id, label, type, hasUnread, sessionId }) => ({
-          id, label, type, hasUnread, sessionId, health: connectionHealth[id], activity: projectAgentActivity.get(id),
-        })),
-        activeTabIndex: runtime.activeTabIndex,
-        splitTabId: runtime.splitTabId,
-      });
-    }
-  }
-}
-
-export function publishProjectAgentActivity(ids: readonly string[], activity: string) {
-  projectAgentActivity = new Map(ids.map((id, index) => [
-    id, activity[index] === AGENT_ACTIVITY.running ? 'running' : activity[index] === AGENT_ACTIVITY.idle ? 'idle' : undefined,
-  ]));
-  publishProjectSlice();
-}
-
 function updateRuntime(projectIndex: number, update: (runtime: ProjectRuntimeState) => ProjectRuntimeState): boolean {
   const project = projects[projectIndex];
   if (!project) return false;
@@ -155,7 +107,7 @@ function updateRuntime(projectIndex: number, update: (runtime: ProjectRuntimeSta
   if (!runtime) return false;
   runtimeByProjectId.set(project.id, update(runtime));
   rebuildProjectViews();
-  publishProjectSlice();
+  emitStoreChange();
   return true;
 }
 
@@ -170,7 +122,6 @@ export function getProjectSliceSnapshot(): ProjectSliceSnapshot {
     editingProjectIndex: editingProjectIndex === -1 ? null : editingProjectIndex,
     editingProjectId,
     connectionHealth,
-    projectWindows,
     worktreeScans,
     projectNotice,
   };
@@ -190,7 +141,7 @@ export function reconcileProjects(nextProjects: readonly Project[]) {
   rebuildProjectViews();
   reconcileActiveProject();
   if (editingProjectId && !nextRuntime.has(editingProjectId)) editingProjectId = null;
-  publishProjectSlice();
+  emitStoreChange();
 }
 
 export const setProjects = reconcileProjects;
@@ -202,7 +153,7 @@ export function clearValidatedWorktreeDirectories(mainProjectId: string) {
     if (runtime?.folderInvalid) runtimeByProjectId.set(project.id, { ...runtime, folderInvalid: false });
   }
   rebuildProjectViews();
-  publishProjectSlice();
+  emitStoreChange();
 }
 
 export function setInvalidProjects(invalidIds: readonly string[]) {
@@ -212,7 +163,7 @@ export function setInvalidProjects(invalidIds: readonly string[]) {
     runtimeByProjectId.set(project.id, { ...runtime, folderInvalid: invalid.has(project.id) });
   }
   rebuildProjectViews();
-  publishProjectSlice();
+  emitStoreChange();
 }
 
 export function setActiveProject(index: number) {
@@ -223,7 +174,7 @@ export function setActiveProject(index: number) {
 export function setActiveProjectById(projectId: ProjectId) {
   if (!canonicalProjects.some((project) => project.id === projectId)) return;
   activeProjectId = projectId;
-  publishProjectSlice();
+  emitStoreChange();
 }
 
 export function getActiveProjectId() {
@@ -232,7 +183,7 @@ export function getActiveProjectId() {
 
 export function toggleHideDisconnected() {
   hideDisconnected = !hideDisconnected;
-  publishProjectSlice();
+  emitStoreChange();
 }
 
 export function getProjectIndexById(projectId: ProjectId) {
@@ -272,7 +223,7 @@ export function showProjectNotice(input: ProjectNoticeInput): ProjectNotice {
     projectNotice,
     createProjectNotice(input, `project-notice-${Date.now()}-${projectNoticeCounter}`),
   );
-  publishProjectSlice();
+  emitStoreChange();
   return projectNotice;
 }
 
@@ -280,7 +231,7 @@ export function dismissProjectNotice(id?: string) {
   const next = dismissProjectNoticeState(projectNotice, id);
   if (next === projectNotice) return;
   projectNotice = next;
-  publishProjectSlice();
+  emitStoreChange();
 }
 
 export function expireProjectNotice(id: string) {
@@ -443,7 +394,7 @@ export function markUnread(tabId: string) {
 export function setEditingProject(index: number | null) {
   if (index !== null && projects[index] && isWorktreeUnavailable(projects[index])) return;
   editingProjectId = index === null ? null : projectIdAtIndex(index);
-  publishProjectSlice();
+  emitStoreChange();
 }
 
 export function setEditingProjectById(projectId: ProjectId | null) {
@@ -452,7 +403,7 @@ export function setEditingProjectById(projectId: ProjectId | null) {
   editingProjectId = projectId && canonicalProjects.some((project) => project.id === projectId)
     ? projectId
     : null;
-  publishProjectSlice();
+  emitStoreChange();
 }
 
 export function setSplitTab(projectIndex: number, tabId: string | null) {
@@ -485,7 +436,7 @@ export function isAgentConnectionDead(tabId: string): boolean {
 export function setConnectionHealth(tabId: string, health: ConnectionHealth) {
   if (connectionHealth[tabId]?.state === health.state && connectionHealth[tabId]?.rttMs === health.rttMs) return;
   connectionHealth = { ...connectionHealth, [tabId]: health };
-  publishProjectSlice();
+  emitStoreChange();
 }
 
 export function clearConnectionHealth(tabId: string) {
@@ -493,7 +444,7 @@ export function clearConnectionHealth(tabId: string) {
   const next = { ...connectionHealth };
   delete next[tabId];
   connectionHealth = next;
-  publishProjectSlice();
+  emitStoreChange();
 }
 
 export const HEALTH_RANK: Record<ConnectionHealthState, number> = { healthy: 0, slow: 1, unstable: 2, dead: 3 };
@@ -504,7 +455,7 @@ export function projectHealth(
 ): ConnectionHealth | null {
   let worst: ConnectionHealth | null = null;
   for (const tab of project.tabs) {
-    const current = tab.health ?? health[tab.id];
+    const current = health[tab.id];
     if (current && (!worst || HEALTH_RANK[current.state] > HEALTH_RANK[worst.state])) worst = current;
   }
   return worst;
@@ -527,8 +478,7 @@ export function resetProjectStoreForTests() {
   hideDisconnected = false;
   editingProjectId = null;
   connectionHealth = {};
-  projectAgentActivity = new Map();
   projectNotice = null;
   projectNoticeCounter = 0;
-  publishProjectSlice();
+  emitStoreChange();
 }

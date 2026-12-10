@@ -2,7 +2,7 @@ import { ipcMain, type WebContents } from 'electron';
 import type { AgentViewRef, DelegationPicker } from '@shared/agent-delegation';
 import { IPC } from '@shared/ipc-channels';
 import { getMainWindow } from './app-state';
-import { isShelfSender } from './project-windows';
+import { isMainWindowFrame } from './ipc/main-frame';
 
 export function registerWorkerAuthorization(exitPending: () => boolean) {
   const pending = new Map<string, {
@@ -18,7 +18,7 @@ export function registerWorkerAuthorization(exitPending: () => boolean) {
   };
 
   ipcMain.on(IPC.WORKER_AUTHORIZATION_SUBSCRIBE, event => {
-    if (!isShelfSender(event)) return;
+    if (!isMainWindowFrame(event)) return;
     const sender = event.sender;
     if (renderer !== sender) {
       renderer = sender;
@@ -38,7 +38,7 @@ export function registerWorkerAuthorization(exitPending: () => boolean) {
   });
 
   ipcMain.on(IPC.WORKER_AUTHORIZATION_RESULT, (event, requestId: unknown, index: unknown) => {
-    if (!isShelfSender(event) || renderer !== event.sender || exitPending()) return;
+    if (!isMainWindowFrame(event) || renderer !== event.sender || exitPending()) return;
     const entry = head();
     if (!entry || entry.request.requestId !== requestId) return;
     if (index === null) {

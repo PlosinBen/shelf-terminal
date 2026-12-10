@@ -16,27 +16,6 @@ interface ShelfApi {
     subscribe(callback: (request: import('../shared/agent-delegation').DelegationPicker | null) => void): () => void;
     choose(requestId: string, index: number | null): void;
   };
-  projectWindow: {
-    stageChat: (id: string, draft: import('../shared/project-windows').ProjectWindowChatStage) => Promise<void>;
-    openTab: (id: string, tab: import('../shared/project-windows').ProjectWindowTabRequest) => Promise<void>;
-    reportWorktreeError: (id: string, tabId: string, text: string) => Promise<void>;
-    onStageChat: (callback: (draft: import('../shared/project-windows').ProjectWindowChatStage) => void) => () => void;
-    list: () => Promise<import('../shared/project-windows').ProjectWindowState[]>;
-    onConfigChanged: (callback: () => void) => () => void;
-    onVisibility: (callback: (visible: boolean) => void) => () => void;
-    shellAction: (action: import('../shared/project-windows').ProjectWindowShellAction) => void;
-    tabAction: (id: string, action: import('../shared/project-windows').ProjectWindowTabAction) => void;
-    onKeyAction: (project: boolean, callback: (action: string) => void) => () => void;
-    connect: (id: string, webOnly?: boolean) => Promise<void>;
-    disconnect: (id: string) => Promise<void>;
-    detach: (id: string) => Promise<void>;
-    focus: (id: string) => Promise<void>;
-    layout: (id: string | null, bounds: import('../shared/project-windows').ProjectWindowBounds | null) => void;
-    publish: (state: import('../shared/project-windows').ProjectWindowRuntime) => void;
-    release: () => void;
-    onState: (callback: (state: import('../shared/project-windows').ProjectWindowState) => void) => () => void;
-    onCommand: (callback: (command: import('../shared/project-windows').ProjectWindowCommand) => void) => () => void;
-  };
   linkOpen: (input: import('../shared/link-open-intent').LinkOpenInput) => Promise<import('../shared/link-open-intent').LinkOpenResult>;
   openLocalDocument: (input: import('../shared/link-open-intent').LinkOpenInput) => Promise<import('../shared/link-open-intent').LinkOpenResult>;
   pty: {
@@ -72,6 +51,7 @@ interface ShelfApi {
     ) => Promise<{ totalBytes: number; fileCount: number }>;
   };
   project: {
+    onChanged: (callback: () => void) => () => void;
     getAll: () => Promise<readonly import('../shared/projects').Project[]>;
     add: (input: import('../shared/projects').ProjectCreateInput) => Promise<import('../shared/projects').Project>;
     update: (projectId: string, mutation: import('../shared/project-mutations').ProjectMutation) => Promise<import('../shared/project-mutations').ProjectMutationResult>;

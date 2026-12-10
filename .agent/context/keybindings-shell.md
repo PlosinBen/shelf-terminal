@@ -109,13 +109,9 @@ editor drafts are outside the guarantee; never describe this as saving all app d
 **Decision:** A disconnected Project's connect prompt uses a stable callback ref and a Project
 identity key. Autofocus runs on prompt mount/Project switch or when a blocking overlay closes;
 Quick Note, Settings, Command Picker, Project Edit and exit preparation suppress it while open.
-A hidden Project renderer also suppresses the prompt's autofocus until it becomes visible.
 Unrelated store updates must preserve the current input focus and draft.
 
-Project WebContents disable Electron's navigation autofocus. Background worker creation
-loads a renderer in the active Shelf window, where navigation can move native focus even
-if the view is hidden. The selected inline Project receives native focus when its view
-becomes visible in the focused Shelf window. The renderer then manages pane focus.
+Background Autopilot workers mount their tabs hidden in the Shell document and preserve the selected Project and input focus.
 
 **Reason:** An inline callback ref is replaced on each App render. React reattaches it, so an
 unconditional `.focus()` steals focus from Quick Note after sidebar or background state updates.
@@ -137,9 +133,7 @@ Agent 權限面板、結構化問詢及本機設定選單依各自的面板範�
 
 ## keybindings-shell#10 — 視窗回焦沿用 Chromium 的輸入焦點 · [Decision]
 
-Chromium 在各自的 WebContents 保留聚焦元素與游標位置，涵蓋 Notes、Agent composer、對話框和 split 中的 Terminal。macOS 的 Electron `BrowserWindow` 可能先還原 Shell WebContents，再發出視窗 focus。main 由先前的 WebContents focus 事件保留 inline Project owner，因為視窗 blur 時已讀不到原 owner。符合 [Project 視窗焦點條件](../contracts/projects.md#project-windows) 時，main 把焦點還給 Project WebContents。
-
-Renderer 的視窗 focus listener 只從當下的 project store snapshot 讀取 active Project 和 tab，清除該 tab 的未讀 badge。同文件的 Settings、Command Picker、DevTools 和 Project Edit 關閉時使用原有的 Terminal 聚焦流程。獨立 modal 則由 main 把焦點交還發起視窗的 WebContents，保留原 pane 的 DOM 焦點。
+Chromium 在主視窗文件保留聚焦元素與游標位置，涵蓋 Notes、Agent composer、對話框和 split 中的 Terminal。視窗回焦時，renderer 讀取目前專案與分頁的 store snapshot，並清除該分頁的未讀標記。Shelf 對話框透過同文件的 `ShelfModalSurface` 管理焦點還原。
 
 面板關閉的 Terminal 聚焦流程會主動聚焦第一個符合 selector 的 Terminal。視窗回焦時呼叫這個流程可能搶走其他輸入元件或相鄰 split pane 的焦點。長期註冊的 focus listener 須在事件發生時讀取 store，才能反映掛載後切換的 Project 與 tab。
 
@@ -179,7 +173,7 @@ Sidebar 專案列與已聚焦的 TabBar 分頁可用 Shift+F10 或 Context Menu 
 
 ## keybindings-shell#15 — 工作區巡覽與 Agent 歷史焦點 · [Decision]
 
-Shelf 主視窗、嵌入 Project 與獨立 Project renderer 共用 Tab 規則。終端、編輯器與 composer 補全先接收自己的按鍵，Web guest 管理頁面內的巡覽。尚未處理的普通 Tab／Shift+Tab 取消 Chromium 循序巡覽，因此從空白處、body 或單一輸入出發時保留焦點，新加入的頁面按鈕和連結也適用。明確的多欄位表單以 `data-tab-fields` 標出範圍，焦點在可見、可編輯且啟用的欄位間循環。面板和清單沿用各自的方向鍵、Enter 與 Escape。滑鼠、快捷鍵與程式主動聚焦仍可使用。
+Shelf 主視窗內所有專案沿用同一套 Tab 規則。終端、編輯器與 composer 補全先接收自己的按鍵，Web guest 管理頁面內的巡覽。尚未處理的普通 Tab／Shift+Tab 取消 Chromium 循序巡覽，因此從空白處、body 或單一輸入出發時保留焦點，新加入的頁面按鈕和連結也適用。明確的多欄位表單以 `data-tab-fields` 標出範圍，焦點在可見、可編輯且啟用的欄位間循環。面板和清單沿用各自的方向鍵、Enter 與 Escape。滑鼠、快捷鍵與程式主動聚焦仍可使用。
 
 Chromium 按下滑鼠時會聚焦可捲動的歷史區或其內容。從編輯欄位點進歷史時，普通點擊完成且文字選取為空才還原欄位焦點。這讓下一個 Esc 和 Enter 仍由原輸入處理。拖選保留瀏覽器選取與複製，滾輪、捲軸和歷史內的按鈕與連結仍由正常指標事件處理。主動聚焦歷史後的 PageUp／End 仍可閱讀。
 
@@ -189,7 +183,7 @@ GitHub Skill Import 預覽完成時，若 renderer 有開啟的覆蓋層，預�
 
 ## keybindings-shell#16 — 從快捷鍵進入工作區控制項 · [Decision]
 
-**Focus workspace controls** 預設為 macOS 的 ⌘⇧F6，其他平台為 Ctrl+Shift+F6。若舊設定已將這組按鍵指派給既有動作，載入時保留原指派，將新增動作留為未綁定。重複按下會依畫面順序聚焦可用的控制項，包括 Projects 和右側面板的調寬分隔線、底部工具列與 Agent 額度。Project renderer 走完本地控制項後，透過 Project Window 的 shell action 進入主視窗。分隔線沿拖曳方向調整，每次 16 px，Home／End 調至設定範圍端點。額度在有焦點時顯示與 hover 相同的說明。Escape 離開控制項，若同 renderer 的原焦點仍可用則交還焦點。一般 Tab 沿用工作區規則。
+**Focus workspace controls** 預設為 macOS 的 ⌘⇧F6，其他平台為 Ctrl+Shift+F6。若舊設定已將這組按鍵指派給既有動作，載入時保留原指派，將新增動作留為未綁定。重複按下會依畫面順序聚焦可用的控制項，包括 Projects 和右側面板的調寬分隔線、底部工具列與 Agent 額度。分隔線沿拖曳方向調整，每次 16 px，Home／End 調至設定範圍端點。額度在有焦點時顯示與 hover 相同的說明。Escape 離開控制項，若同 renderer 的原焦點仍可用則交還焦點。一般 Tab 沿用工作區規則。
 
 Skills、MCP、Backup、Autopilot 各有可設定的切換動作，預設未綁定。從 Settings 的關閉按鈕按向下鍵可進入分頁列。在 Shortcuts 分頁按 Enter 進入清單，以方向鍵選擇、Enter 開始錄製、Backspace 或 Delete 清除、Esc 取消錄製。錄製完成後可用平台修飾鍵加 Enter 儲存。
 

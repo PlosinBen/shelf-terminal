@@ -13,11 +13,6 @@ vi.mock('electron', () => ({ get ipcMain() { return fixtures.ipc; } }));
 vi.mock('./app-state', () => ({
   getMainWindow: () => ({ webContents: fixtures.contents, isDestroyed: () => false }),
 }));
-vi.mock('./project-windows', () => ({
-  isShelfSender: (event: { sender: unknown; senderFrame: unknown }) =>
-    event.sender === fixtures.contents && event.senderFrame === mainFrame,
-}));
-
 const mainFrame = {};
 const view: AgentViewRef = { projectId: 'worker', agentViewId: 'agent' };
 const caller = { ...view, provider: 'claude', cwd: '/fixture', projectName: 'Project', displayName: 'Agent', tabId: 'tab', worktree: true, available: true };
@@ -38,7 +33,7 @@ function dispatch(channel: string, senderFrame: unknown, ...args: unknown[]) {
 
 beforeEach(() => {
   fixtures.ipc = new EventEmitter();
-  fixtures.contents = Object.assign(new EventEmitter(), { isDestroyed: () => false, send: vi.fn() });
+  fixtures.contents = Object.assign(new EventEmitter(), { isDestroyed: () => false, send: vi.fn(), mainFrame });
 });
 
 test('only the Shell main frame can answer the current enabled candidate in FIFO order', () => {

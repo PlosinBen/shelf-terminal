@@ -3,24 +3,23 @@ import { DEFAULT_SETTINGS } from '@shared/defaults';
 import { IPC } from '@shared/ipc-channels';
 import type { AppSettings } from '@shared/types';
 
-const { handle, saveSettings, send, requireShell, recordProjectSettingsLoad } = vi.hoisted(() => ({
+const { handle, saveSettings, send } = vi.hoisted(() => ({
   handle: vi.fn(),
   saveSettings: vi.fn<(settings: AppSettings) => Promise<void>>(),
   send: vi.fn(),
-  requireShell: vi.fn(),
-  recordProjectSettingsLoad: vi.fn(),
 }));
 let latest: AppSettings;
+const contents = { send, isDestroyed: () => false, mainFrame: {} };
+const mainEvent = { sender: contents, senderFrame: contents.mainFrame };
 
 vi.mock('electron', () => ({ ipcMain: { handle } }));
 vi.mock('../app-state', () => ({
   getSettings: () => latest,
   setSettings: (settings: AppSettings) => { latest = settings; },
-  getMainWindow: () => null,
+  getMainWindow: () => ({ webContents: contents }),
 }));
 vi.mock('../settings-store', () => ({ saveSettings }));
 vi.mock('../agent', () => ({ setAgentIdleTeardownMinutes: vi.fn() }));
-vi.mock('../project-windows', () => ({ requireShell, recordProjectSettingsLoad, liveProjectContents: () => [{ send }] }));
 
 const { registerSettingsHandlers } = await import('./settings');
 
@@ -35,12 +34,11 @@ function saveHandler(): (event: object, draft: AppSettings, baseline: AppSetting
   return handle.mock.calls.find(([channel]) => channel === IPC.SETTINGS_SAVE)![1];
 }
 
-it('records the settings load sender and returns current settings', () => {
+it('loads settings only for the Shelf main frame', () => {
   registerSettingsHandlers();
   const load = handle.mock.calls.find(([channel]) => channel === IPC.SETTINGS_LOAD)![1];
-  const event = { sender: { id: 42 } };
-  expect(load(event)).toBe(latest);
-  expect(recordProjectSettingsLoad).toHaveBeenCalledExactlyOnceWith(event);
+  expect(load(mainEvent)).toBe(latest);
+  expect(() => load({ ...mainEvent, senderFrame: {} })).toThrow('Shelf main frame');
 });
 
 it('serializes writes and merges each draft against the last successful save', async () => {
@@ -48,8 +46,8 @@ it('serializes writes and merges each draft against the last successful save', a
   saveSettings.mockImplementationOnce(() => new Promise<void>(resolve => { finishFirst = resolve; }));
   const save = saveHandler();
   const baseline = latest;
-  const first = save({}, { ...baseline, fontSize: 16 }, baseline);
-  const second = save({}, { ...baseline, sidebarWidth: 320 }, baseline);
+  const first = save(mainEvent, { ...baseline, fontSize: 16 }, baseline);
+  const second = save(mainEvent, { ...baseline, sidebarWidth: 320 }, baseline);
 
   await vi.waitFor(() => expect(saveSettings).toHaveBeenCalledTimes(1));
   expect(latest).toBe(baseline);
@@ -69,8 +67,8 @@ it('leaves memory and broadcasts unchanged on failure and processes the next sav
   saveSettings.mockRejectedValueOnce(new Error('write failed'));
   const save = saveHandler();
   const baseline = latest;
-  const first = save({}, { ...baseline, fontSize: 16 }, baseline);
-  const second = save({}, { ...baseline, sidebarWidth: 320 }, baseline);
+  const first = save(mainEvent, { ...baseline, fontSize: 16 }, baseline);
+  const second = save(mainEvent, { ...baseline, sidebarWidth: 320 }, baseline);
 
   await expect(first).rejects.toThrow('write failed');
   await expect(second).resolves.toEqual({ ...baseline, sidebarWidth: 320 });

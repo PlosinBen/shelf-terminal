@@ -43,7 +43,7 @@ export class ExternalUrlIntentGate {
 
   constructor(private readonly dependencies: ExternalUrlIntentGateDependencies) {}
 
-  request(input: ExternalUrlIntentInput | unknown, presentationProjectId?: string | null): Promise<ExternalUrlIntentDecision> {
+  request(input: ExternalUrlIntentInput | unknown): Promise<ExternalUrlIntentDecision> {
     const validation = validateExternalUrlIntent(input);
     if (!validation.ok) {
       this.dependencies.logError(`Rejected external URL intent: ${validation.code}`);
@@ -54,7 +54,6 @@ export class ExternalUrlIntentGate {
     const request: ExternalUrlIntentRequest = {
       requestId: `external-url-${this.sequence}`,
       ...validation.intent,
-      ...(presentationProjectId !== undefined ? { presentationProjectId } : {}),
     };
 
     return new Promise<ExternalUrlIntentDecision>((settle) => {

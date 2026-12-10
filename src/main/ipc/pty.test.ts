@@ -16,8 +16,9 @@ vi.mock('../pty-manager', () => ({
   trackPtySize: () => vi.fn(),
   spawnPty: h.spawn, writePty: vi.fn(), resizePty: vi.fn(), killPty: vi.fn(), setMuted: vi.fn(),
 }));
-vi.mock('../app-state', () => ({ getMainWindow: () => ({}) }));
-vi.mock('../project-windows', () => ({ claimProjectTab: () => true }));
+const contents = { isDestroyed: () => false, mainFrame: {} };
+const mainEvent = { sender: contents, senderFrame: contents.mainFrame };
+vi.mock('../app-state', () => ({ getMainWindow: () => ({ webContents: contents }) }));
 vi.mock('../projects/repository-provider', () => ({ getProjectsRepository: () => ({
   get: (id: string) => id === 'p' ? { id: 'p', cwd: '/private-path', connection: { type: 'wsl', distro: 'Ubuntu' } } : undefined,
 }) }));
@@ -37,7 +38,7 @@ it('logs the failed preparation boundary and preserves rejection without logging
     throw failure;
   });
   try {
-    await expect(h.handlers.get(IPC.PTY_SPAWN)!({ sender: {} }, {
+    await expect(h.handlers.get(IPC.PTY_SPAWN)!(mainEvent, {
       projectId: 'p', tabId: 't', cwd: '/noncanonical', connection: { type: 'local' },
     })).rejects.toBe(failure);
     expect(h.spawn).not.toHaveBeenCalled();

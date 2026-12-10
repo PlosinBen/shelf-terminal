@@ -223,7 +223,7 @@ test.describe('local Web navigation feedback', () => {
     const sendHostKey = (keyCode: string, modifiers: Electron.KeyboardInputEvent['modifiers'] = []) =>
       app.evaluate(({ webContents }, { url, input }) => {
         const contents = webContents.getAllWebContents().find(contents => contents.getURL() === url);
-        if (!contents) throw new Error('Project renderer missing');
+        if (!contents) throw new Error('Shelf main renderer missing');
         contents.sendInputEvent({ ...input, type: 'keyDown' });
         contents.sendInputEvent({ ...input, type: 'keyUp' });
       }, { url: page.url(), input: { keyCode, modifiers } });

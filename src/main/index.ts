@@ -1,6 +1,5 @@
-import { app, BrowserWindow, dialog, Menu, ipcMain, type WebContents } from 'electron';
+import { app, BrowserWindow, dialog, Menu, ipcMain } from 'electron';
 import path from 'path';
-import { pathToFileURL } from 'node:url';
 import fs from 'fs';
 import { killAllPtys, setPtyObserver } from './pty-manager';
 import { bootstrap } from './bootstrap';
@@ -28,69 +27,12 @@ import { createExternalWindowOpenHandler, handleExternalWillNavigate } from './e
 import { formatTabLogId } from '@shared/tab-id';
 import { registerWorkerAuthorization } from './worker-authorization';
 import { IPC } from '@shared/ipc-channels';
+import { isMainWindowFrame } from './ipc/main-frame';
 import { APP_EXIT_DECISION } from '@shared/app-exit';
 import { createAppExitBridge, createAppExitController } from './app-exit';
 
-import { bindProjectWindowReactivation, closeProjectWindows, ownerWindowForContents, projectIdForContents, projectContentsForExit, projectRuntimeSender, registerProjectWindowHandlers } from './project-windows';
-
-const shelfPreload = path.join(__dirname, '../preload/preload.js');
-const rendererUrl = () => process.env.VITE_DEV_SERVER_URL ?? pathToFileURL(path.join(__dirname, '../index.html')).href;
-
 applyUserDataIsolation();
 registerLocalDocumentScheme();
-
-function confirmProjectShellReload(contents: WebContents) {
-  const shell = getMainWindow();
-  const owner = ownerWindowForContents(contents);
-  if (exitController.preparing() || !shell || shell.isDestroyed() || !owner || owner.isDestroyed()) return;
-  void dialog.showMessageBox(owner, {
-    type: 'question',
-    title: 'Reload Shelf?',
-    message: 'Reload the main Shelf interface?',
-    detail: 'Live project tabs remain open.',
-    buttons: ['Cancel', 'Reload'],
-    defaultId: 0,
-    cancelId: 0,
-    noLink: true,
-  }).then(result => {
-    if (result.response === 1 && !shell.isDestroyed()) shell.webContents.reload();
-  });
-}
-
-function bindProjectWebContents(contents: WebContents) {
-  const isMac = process.platform === 'darwin';
-  contents.on('did-attach-webview', (_event, guest) => {
-    guest.on('before-input-event', (event, input) => {
-      if (input.type === 'keyDown' && isOrdinaryReloadKey(input, isMac)) {
-        event.preventDefault();
-        if (!input.isAutoRepeat && !exitController.preparing()) guest.reload();
-        return;
-      }
-      const modOnly = isMac ? input.meta && !input.control : input.control && !input.meta;
-      if (input.type !== 'keyDown' || !modOnly || input.shift || input.alt || !/^[1-9]$/.test(input.key)) return;
-      event.preventDefault();
-      if (!contents.isDestroyed()) contents.send(IPC.WEB_SWITCH_TAB, Number(input.key));
-    });
-  });
-  const navigation = {
-    request: (input: Parameters<typeof requestExternalUrlIntent>[0]) => requestExternalUrlIntent(input, projectIdForContents(contents)),
-    reportFailure: (message: string) => {
-      const owner = ownerWindowForContents(contents);
-      if (owner && !owner.isDestroyed()) void dialog.showMessageBox(owner, { type: 'warning', message });
-    },
-  };
-  contents.setWindowOpenHandler(createExternalWindowOpenHandler(navigation));
-  contents.on('will-navigate', (event, url) => handleExternalWillNavigate(event, url, contents.getURL(), navigation));
-  contents.on('before-input-event', (event, input) => {
-    if (isDevToolsKeyEvent(input)) {
-      event.preventDefault();
-      contents.toggleDevTools();
-    } else if (isReloadKeyEvent(input) && !isOrdinaryReloadKey(input, isMac)) {
-      event.preventDefault();
-      confirmProjectShellReload(contents);
-    }
-  });
-}
 
 function createWindow() {
   const isMac = process.platform === 'darwin';
@@ -111,7 +53,6 @@ function createWindow() {
     },
   });
   setMainWindow(win);
-  bindProjectWindowReactivation(win);
   win.webContents.on('did-attach-webview', (_event, guest) => {
     guest.on('before-input-event', (event, input) => {
       if (input.type === 'keyDown' && isOrdinaryReloadKey(input, isMac)) {
@@ -223,16 +164,6 @@ function createWindow() {
 
 registerAllIpcHandlers();
 const presentWorkerAuthorization = registerWorkerAuthorization(() => exitController.preparing() || exitController.committed());
-ipcMain.on(IPC.WINDOW_CONFIRM_RELOAD, event => {
-  if (projectRuntimeSender(event)) confirmProjectShellReload(event.sender);
-});
-registerProjectWindowHandlers({
-  preload: shelfPreload,
-  rendererUrl,
-  setup: bindProjectWebContents,
-  exitPending: () => exitController.preparing() || exitController.committed(),
-});
-
 // ── App lifecycle ──
 
 app.whenReady().then(async () => {
@@ -264,7 +195,6 @@ app.whenReady().then(async () => {
   if (!envLogLevel) setLogLevel(settings.logLevel);
 
   log.info('app', `starting, logLevel=${settings.logLevel}, userData=${app.getPath('userData')}`);
-
 
   hardenWebSession();
   installWebviewHardening();
@@ -309,7 +239,6 @@ let shutdownStarted = false;
 function shutdown() {
   if (shutdownStarted) return;
   shutdownStarted = true;
-  closeProjectWindows();
   disposeProcessMemory();
   killAllPtys();
   disposeAllAgents();
@@ -317,35 +246,31 @@ function shutdown() {
   cleanupConnectors();
 }
 
-const exitBridges = new Map<WebContents, ReturnType<typeof createAppExitBridge>>();
+let exitBridge: ReturnType<typeof createAppExitBridge> | undefined;
 function prepareExit(requestId: string) {
-  const shell = getMainWindow();
-  if (!shell || shell.isDestroyed()) throw new Error('Shelf renderer is unavailable');
-  exitBridges.clear();
-  return Promise.all([shell.webContents, ...projectContentsForExit()].map(contents => {
-    const bridge = createAppExitBridge({
-      send: (request, cancelled) => {
-        if (contents.isDestroyed()) {
-          if (cancelled) return;
-          throw new Error('Shelf renderer is unavailable');
-        }
-        contents.send(cancelled ? IPC.APP_EXIT_CANCEL : IPC.APP_EXIT_PREPARE, request);
-      },
-      isCurrentSender: sender => sender === contents,
-      warn: message => log.warn('app-exit', message),
-    });
-    exitBridges.set(contents, bridge);
-    return bridge.prepare(requestId);
-  })).then(() => {});
+  const contents = getMainWindow()?.webContents;
+  if (!contents || contents.isDestroyed()) throw new Error('Shelf renderer is unavailable');
+  exitBridge = createAppExitBridge({
+    send: (request, cancelled) => {
+      if (contents.isDestroyed()) {
+        if (cancelled) return;
+        throw new Error('Shelf renderer is unavailable');
+      }
+      contents.send(cancelled ? IPC.APP_EXIT_CANCEL : IPC.APP_EXIT_PREPARE, request);
+    },
+    isCurrentSender: sender => sender === contents,
+    warn: message => log.warn('app-exit', message),
+  });
+  return exitBridge.prepare(requestId);
 }
+
 function cancelExit(requestId: string) {
-  for (const bridge of exitBridges.values()) bridge.cancel(requestId);
-  exitBridges.clear();
+  exitBridge?.cancel(requestId);
+  exitBridge = undefined;
 }
+
 ipcMain.on(IPC.APP_EXIT_RESULT, (event, result) => {
-  if (!event.sender.isDestroyed() && event.senderFrame === event.sender.mainFrame) {
-    exitBridges.get(event.sender)?.accept(event.sender, result);
-  }
+  if (isMainWindowFrame(event)) exitBridge?.accept(event.sender, result);
 });
 
 const exitController = createAppExitController({

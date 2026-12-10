@@ -54,7 +54,6 @@ export function GeneralSettingsTab({ draft, updateDraft, pathInputRef, pathError
       </div>
 
       <SettingsNumberField field="defaultMaxTabs" draft={draft} updateDraft={updateDraft} />
-      <SettingsNumberField field="maxProjectWindows" draft={draft} updateDraft={updateDraft} />
 
       <div className="settings-divider" />
       <div className="settings-section-title">File Uploads</div>

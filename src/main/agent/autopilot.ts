@@ -1,4 +1,5 @@
-import { isShelfSender, notifyProjectConfigChanged } from '../project-windows';
+import { isMainWindowFrame } from '../ipc/main-frame';
+import { IPC } from '@shared/ipc-channels';
 import { assertAntigravityPlatformSupport } from '@shared/antigravity';
 import { ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
 import { workerView } from './worker-prefs';
@@ -311,7 +312,8 @@ export function createAutopilot(deps: Dependencies) {
       createdPath = added.path;
       const project = await repo().add(buildWorktreeChildConfig(parent, { ...startup, cwd: added.path, worktreeBranch: branch,
         baseBranch: added.baseBranch, agentSnapshotId: crypto.randomUUID() }), snapshot);
-      notifyProjectConfigChanged(project.id);
+      const win = deps.window();
+      if (win && !win.isDestroyed()) win.webContents.send(IPC.PROJECT_CHANGED);
       if (notes.length) await migrateFeatureNotes(git, parent.cwd, project.cwd, notes);
       check();
       worker = viewFor(project, Object.keys(project.agentViews)[0]);
@@ -444,11 +446,11 @@ export function createAutopilot(deps: Dependencies) {
     ipcMain.handle(A.IPC.CURRENT, snapshots);
     ipcMain.handle(A.IPC.CONTROL, async (event, action: TaskControl) => {
       if (action?.kind !== A.CONTROL.RELEASE_WORKER) return control(action);
-      if (!isShelfSender(event)) throw new Error('Releasing a worker requires the Shelf window');
+      if (!isMainWindowFrame(event)) throw new Error('Releasing a worker requires the Shelf window');
       releaseWorker(releaseWorkerSchema.parse(action));
     });
     ipcMain.handle(A.IPC.SETTLE, (event, id: string, error?: string) => {
-      if (!isShelfSender(event)) throw new Error('Settling a worker request requires the Shelf window');
+      if (!isMainWindowFrame(event)) throw new Error('Settling a worker request requires the Shelf window');
       pending.get(id)?.settle(error);
     });
     ipcMain.handle(A.IPC.STARTUP, async (_event, projectId: string, instruction: string, paths: string[]) => {

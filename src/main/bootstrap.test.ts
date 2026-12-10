@@ -73,12 +73,12 @@ describe('project repository bootstrap', () => {
 describe('settings bootstrap', () => {
   const settingsPath = () => path.join(tempDir, 'settings.json');
 
-  it('loads unversioned settings and writes only supported fields on the next save', async () => {
+  it.each([0, 7])('loads unversioned settings with maxProjectWindows=%i and writes supported fields on save', async (maxProjectWindows) => {
     const { DEFAULT_SETTINGS } = await import('@shared/defaults');
     const { saveSettings } = await import('./settings-store');
     const { FOCUS_WORKSPACE_CONTROLS_ACTION } = await import('@shared/types');
     const legacy = {
-      themeName: 'tokyo-night', maxProjectWindows: 0, sidebarWidth: 320,
+      themeName: 'tokyo-night', maxProjectWindows, sidebarWidth: 320,
       pmActive: true, pmProvider: { provider: 'openai' }, telegram: { botToken: 'legacy' },
       providerModels: { claude: [{ id: 'custom' }], ollama: [{ id: 'old' }] },
       keybindings: { search: DEFAULT_SETTINGS.keybindings[FOCUS_WORKSPACE_CONTROLS_ACTION], togglePm: 'mod+shift+m' },
@@ -88,6 +88,7 @@ describe('settings bootstrap', () => {
     expect(settings).toEqual({
       ...DEFAULT_SETTINGS,
       themeName: 'tokyo-night',
+      maxProjectWindows: maxProjectWindows || DEFAULT_SETTINGS.maxProjectWindows,
       sidebarWidth: 320,
       providerModels: { claude: [{ id: 'custom' }] },
       keybindings: {

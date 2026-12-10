@@ -15,7 +15,6 @@ title: Shelf — 驗證能力與執行入口
 - E2E 包含 build、耗時較長。用當前工具提供的背景執行方式啟動 `npm run test:e2e -- <spec>`（例如 Bash 工具的 `run_in_background`），保留輸出並追蹤完成。無背景工具時如實指出限制。
 - Electron E2E 透過 [共用 launcher](../e2e/launch-electron.ts) 啟動。macOS 預設以 Electron `-r` 在 app 入口載入前套用 `accessory` activation policy，並讓隔離的 Chromium profile 使用測試 keychain。只隱藏 BrowserWindow 仍可能在啟動時切換 macOS 前景或 Space。共用 fixture、個別 spec 的直接啟動及 connector fixture 都使用此入口。
 - `npm run lint` 透過 Oxlint 限制 `e2e/` 下的 Playwright `_electron` 匯入（含別名）。只有 `e2e/launch-electron.ts` 可以直接匯入，其他檔案請使用 `launchElectron` 或共用 Electron fixture。一般 `test`、`expect` 匯入可照常使用，Playwright 的 `.only` 仍會觸發 lint 錯誤。
-- macOS 預設 launcher 另傳入 `--shelf-e2e-background-windows`。在 `NODE_ENV=test` 下，Project Window 略過 `BaseWindow.show()`、`BaseWindow.focus()` 和會聚焦承載窗的 `WebContents.focus()`。Tabs 的搬移與 Chromium 輸入照常執行。`e2e/project-window.spec.ts` 攔截上述 Electron API，核對彈出、「前往」及收回未呼叫這些 API，並核對兩個視窗的可見與焦點狀態。明確選用原生模式的 fixture 不傳入此參數。
 - 若 macOS worker 的 Electron 在測試斷言前以 `SIGABRT` 停在 `_RegisterApplication`，請依 PID 對照系統 sandbox log。若 WindowServer 或 LaunchServices 的 Mach lookup 遭拒，停止在該環境重試 GUI 案例。由可啟動 GUI 的 parent 或測試環境，在同一 worktree 與同一份變更上先跑一個受影響案例，確認啟動成功後再完成受影響的 specs；交付時記錄實際測試版本與結果。
 - `npm run test:unit` 執行 `e2e/launch-electron.test.ts`，驗證 macOS 預設與原生模式及 Linux／Windows 的 launch 參數，無需啟動 Electron。`e2e/app-startup.spec.ts` 在 macOS 啟動 Electron，核對共用 fixture 的 preload 成功在 ready 前執行。前景與 Space 是否切換需在 macOS 桌面觀察。
 - Renderer 行為的 E2E 驗證以受影響 spec 的實際執行結果為準。若環境前提不足而無法執行，完成其餘可獨立執行的檢查，回報已完成的檢查、未驗證的行為，以及執行 E2E 還缺的具體前提。
@@ -54,7 +53,7 @@ Worktree reconciliation 的 Agent shell commands 案例核對 child cwd、stdout
 [Agent flows E2E](../e2e/agent-flows.spec.ts) 使用 fake provider，包含以下斷言。
 
 - 狀態列案例以 Tab 與 Shift+Tab 驗證巡覽略過狀態列，並驗證額度 hover、滑鼠開啟設定選單後的鍵盤操作，以及關閉後回到 composer。Clear History 案例以鍵盤取消和確認，並切換到 Terminal 驗證原 View 隱藏時不會搶回焦點。[Selection panel E2E](../e2e/selection-panel.spec.ts) 驗證切換 Agent View 時收起狀態列選單。
-- 工作區焦點案例從 Projects header、body、Agent composer 連續按正反 Tab 和 Enter，核對專案選擇、composer 焦點及動態加入的原生按鈕。歷史案例以座標點背景、段落、巢狀文字、行內和區塊程式碼及摺疊卡標題，核對 Esc 外框與 Enter 送出原草稿。切到 Terminal 後用 PTY IPC 核對 Tab 仍到達該 Terminal。[Project window E2E](../e2e/project-window.spec.ts) 在 Project 嵌入及移出後重跑 composer 路徑，[MCP E2E](../e2e/mcp.spec.ts) 驗證多欄位表單循環及略過操作按鈕。
+- 工作區焦點案例從 Projects header、body、Agent composer 連續按正反 Tab 和 Enter，核對專案選擇、composer 焦點及動態加入的原生按鈕。歷史案例以座標點背景、段落、巢狀文字、行內和區塊程式碼及摺疊卡標題，核對 Esc 外框與 Enter 送出原草稿。切到 Terminal 後用 PTY IPC 核對 Tab 仍到達該 Terminal。[MCP E2E](../e2e/mcp.spec.ts) 驗證多欄位表單循環及略過操作按鈕。
 - 歷史外框案例分別從 composer、body 和 Projects header 開始，點擊歷史空白或巢狀文字，或拖曳選取文字。測試在滑鼠操作及兩次 Esc 後檢查容器的 computed outline，並確認拖曳後保留容器焦點與選取文字。最後一個案例的畫面保存在 Playwright test output。
 - Agent Markdown 檔案預覽案例檢查滑鼠開啟後用 Close 或 Esc 關閉，焦點回到原連結且外框隱藏。接著按 Tab 驗證原連結恢復可見外框，再以 Enter 開啟及 Esc 關閉，核對焦點與 2px 外框。
 - 歷史摺疊標題案例從 composer 外開始，以滑鼠展開及收合 MCP、Thinking、Command 和 Edit，記錄點擊與 Esc 前後的焦點、`:focus-visible`、computed outline 及 Esc 的事件目標。案例核對後續輸入與 Enter 能送出訊息，並將 MCP 展開與收合的畫面保存在 Playwright test output。鍵盤啟用標題的案例核對焦點與 2px 外框。
@@ -407,7 +406,7 @@ Debug tag `copilot-completion` 依序觀察原始 ACP tool identity、gate obser
 
 空 task 退休由 task store unit 覆蓋 v1/v2 重啟、權限與 release 紀錄保留、多 worker、重複通知及保存失敗；runtime unit 覆蓋 close 回呼重入與部分失敗。`e2e/worktree-manual-create.spec.ts` 使用隔離 Git repo 與 fake provider，驗證完整 close 最後 worker 後持久化與重啟不再提示接續，以及歷史空 task 清除後有效 task 仍可手動 resume。這些測試不會修改真人應用的持久化資料。
 
-`project-edit-layout.spec.ts` 的 shared Settings、`project-window.spec.ts` 的視窗上限設定、`worktree-manual-create.spec.ts` 的 independent startup settings、`agent-tab-provider-icons.spec.ts` 的主題切換，以及 `agent-flows.spec.ts` 的命令輸出和訊息間距 Settings 案例將 `queryLocalFonts` 固定為空清單。macOS CoreText 枚舉可能在關閉 Settings 後繼續執行並延遲 Electron teardown。這些案例透過 fixture 隔離主機依賴，原生字型枚舉另行驗證。
+`project-edit-layout.spec.ts` 的 shared Settings、`worktree-manual-create.spec.ts` 的 independent startup settings、`agent-tab-provider-icons.spec.ts` 的主題切換，以及 `agent-flows.spec.ts` 的命令輸出和訊息間距 Settings 案例將 `queryLocalFonts` 固定為空清單。macOS CoreText 枚舉可能在關閉 Settings 後繼續執行並延遲 Electron teardown。這些案例透過 fixture 隔離主機依賴，原生字型枚舉另行驗證。
 
 General、Clear Logs、Web、File Diff、Backup 與記憶體顯示的 Settings 案例用 `stubLocalFonts` 隔離字型枚舉。General 字型選擇案例固定提供一個字型家族，驗證安裝字型選項和自訂字型堆疊各自保存與生效。
 
@@ -447,15 +446,15 @@ The Worktree settings spec checks the Codex permission default, Full Access expl
 
 `e2e/worktree-manual-create.spec.ts` checks that errors in collapsed startup and permission settings stay in view and that the keyboard can reopen the affected section. `e2e/worktree-abandon.spec.ts` checks that the discard confirmation is visible and focused after listing notes in a short viewport, requires keyboard consent before removal, and regains focus with consent cleared if the paths change.
 
-### Project windows
+### 主視窗專案與回焦
 
-`e2e/project-window.spec.ts` 在主視窗核對 SSH 預檢期間的 Connecting、失敗重試、已連線專案的 Terminal 在切換時隱藏，以及沒有 Project WebContentsView。舊版 native Startup、inline 與 Detach 案例暫停。 `e2e/app-exit.spec.ts` 核對同文件 Agent 歷史的離開保存、取消和重試。
+`e2e/project-reactivation.spec.ts` 核對點擊與 Enter 連線時立即顯示 Connecting、預檢期間防止重複連線、失敗後清除狀態並重試，以及切換專案後還原同文件的 Terminal。案例比對操作前後的原生視窗及內容圖層數量。 `e2e/app-exit.spec.ts` 核對同文件 Agent 歷史的離開保存、取消和重試。
 
 `connectToProject` 和 `selectedProjectPage` 等待主視窗中選定專案的可見分頁。 `projectPage` 也可等待未選取專案掛載。三者皆回傳主視窗 Page。 `projectContents` 將測試事件送至 Shell WebContents。
 
 `e2e/project-reactivation.spec.ts` 模擬 macOS Electron 的 blur/focus 順序並核對原 pane 的 PTY 輸入、Agent composer 游標，以及 Quick Note 關閉後還原。真實桌面啟用和 OS 輸入需另外觀察。
 
-`e2e/worktree-manual-create.spec.ts` 的背景 worker 案例透過 Agent 工具派送第一份任務，核對 worker 的 Agent 在主視窗隱藏、沒有建立 Project WebContentsView，且 parent 的專案選取、composer 草稿和鍵盤焦點保留。原生 focus 案例需以 `SHELF_E2E_NATIVE_FOCUS=1` 在獨立桌面執行。
+`e2e/worktree-manual-create.spec.ts` 的背景 worker 案例透過 Agent 工具派送第一份任務，核對 worker 的 Agent 在主視窗隱藏、沒有新增 WebContents，且 parent 的專案選取、composer 草稿和鍵盤焦點保留。原生 focus 案例需以 `SHELF_E2E_NATIVE_FOCUS=1` 在獨立桌面執行。
 
 `e2e/workspace-controls.spec.ts` 驗證一般 Tab 保留焦點、快捷鍵可到達八個底部切換鈕、兩側分隔線可用方向鍵調整，以及 Projects 寬度落盤。Shortcuts 案例以鍵盤指定、實際觸發及清除面板綁定，同時切換 reduced motion，核對錄製按鈕動畫停用。Agent flows 另驗證額度說明的焦點入口以及狀態選單從同 pane 還原 composer 焦點。Electron 的深淺色移除確認流程測試儲存兩張截圖，並核對一般和 hover 狀態的按鈕底色與文字色。
 
@@ -472,4 +471,4 @@ Mocha 和 Latte 的 400px 欄寬案例核對 subject 提示向下展開時與整
 
 Changes 案例在同一 renderer 比對 Unified 與 Git 面板 Changes 的選取樣式，核對外框、按鈕邊線、分隔線、metadata 與新增行號色，並核對滑鼠和 Tab 聚焦時的外框差異。Changes 和提交詳情都覆蓋 Escape 與關閉鈕回到原列，再開啟另一檔案。Playwright test output 包含 Git 面板參照、Unified、帶鍵盤焦點的 Split 和窄版 overlay 的截圖。
 
-`npm run test:e2e -- e2e/git-readonly-panel.spec.ts e2e/workspace-controls.spec.ts e2e/notes.spec.ts e2e/project-window.spec.ts` 核對 Changes 的分區與 HEAD 到磁碟比較、初始和 merge commit、手動刷新、窄窗、Escape 回焦與延遲回應。加入 `SHELF_E2E_GIT_DOCKER=1` 可在 Docker 目標 checkout 驗證讀取、提交與過大 diff 提示，需要 Docker daemon 與可取得 `golang:1.26-bookworm`。加入 `SHELF_E2E_GIT_SSH=1` 可透過 Docker 內的 OpenSSH Server 核對未連線、認證後刷新及遠端路徑，需 Unix host、Docker、OpenSSH 及可在容器安裝 Git。`src/main/connector/git-review.test.ts` 使用隔離 Git worktree，另核對目標端的 stdout 上限及 transport 逾時。
+`npm run test:e2e -- e2e/git-readonly-panel.spec.ts e2e/workspace-controls.spec.ts e2e/notes.spec.ts` 核對 Changes 的分區與 HEAD 到磁碟比較、初始和 merge commit、手動刷新、窄窗、Escape 回焦與延遲回應。加入 `SHELF_E2E_GIT_DOCKER=1` 可在 Docker 目標 checkout 驗證讀取、提交與過大 diff 提示，需要 Docker daemon 與可取得 `golang:1.26-bookworm`。加入 `SHELF_E2E_GIT_SSH=1` 可透過 Docker 內的 OpenSSH Server 核對未連線、認證後刷新及遠端路徑，需 Unix host、Docker、OpenSSH 及可在容器安裝 Git。`src/main/connector/git-review.test.ts` 使用隔離 Git worktree，另核對目標端的 stdout 上限及 transport 逾時。

@@ -1,4 +1,3 @@
-import { projectWindowId } from '../project-window-role';
 import { PROJECT_MUTATION } from '@shared/project-mutations';
 import React, { useState, useRef, useEffect, useLayoutEffect, useId } from 'react';
 import {

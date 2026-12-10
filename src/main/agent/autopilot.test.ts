@@ -9,13 +9,10 @@ import { createDelegationService } from './delegation';
 
 const mocks = vi.hoisted(() => ({
   getPath: vi.fn(), handle: vi.fn(), get: vi.fn(), getAll: vi.fn(), add: vi.fn(), addGit: vi.fn(), migrate: vi.fn(), lifecycle: vi.fn(), merge: vi.fn(), close: vi.fn(),
-  isShelfSender: vi.fn(),
+  isMainWindowFrame: vi.fn(),
 }));
 vi.mock('electron', () => ({ app: { getPath: mocks.getPath }, ipcMain: { handle: mocks.handle } }));
-vi.mock('../project-windows', async importOriginal => ({
-  ...await importOriginal<typeof import('../project-windows')>(),
-  isShelfSender: mocks.isShelfSender,
-}));
+vi.mock('../ipc/main-frame', () => ({ isMainWindowFrame: mocks.isMainWindowFrame }));
 vi.mock('../projects/repository-provider', () => ({ getProjectsRepository: () => ({ get: mocks.get, getAll: mocks.getAll, add: mocks.add }) }));
 vi.mock('../worktree/add', () => ({ addGitWorktree: mocks.addGit }));
 vi.mock('../worktree/merge-service', () => ({ mergeWorktreeProject: mocks.merge }));
@@ -123,7 +120,7 @@ for (const resumeDuringConfirmation of [false, true]) {
     const control = mocks.handle.mock.calls.find(([channel]) => channel === AUTOPILOT.IPC.CONTROL)![1];
     const request = { kind: AUTOPILOT.CONTROL.RELEASE_WORKER, parent, taskId: task.id, delegationId } satisfies TaskControl;
     await expect(control(null, request)).rejects.toThrow('Shelf window');
-    mocks.isShelfSender.mockReturnValue(true);
+    mocks.isMainWindowFrame.mockReturnValue(true);
     await expect(control(null, { ...request, parent: { ...parent, agentViewId: 'other' } })).rejects.toThrow('owner');
     await expect(control(null, { ...request, delegationId: 'other' })).rejects.toThrow('assignment');
     expect(runtime.list(parent).tasks[0].workers).toEqual(task.workers);

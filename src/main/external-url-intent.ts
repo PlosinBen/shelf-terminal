@@ -27,12 +27,12 @@ export const externalUrlIntentGate = new ExternalUrlIntentGate({
   logError: (message) => log.error('external-url-intent', message),
 });
 
-export async function requestExternalUrlIntent(input: ExternalUrlIntentInput | unknown, presentationProjectId?: string | null) {
+export async function requestExternalUrlIntent(input: ExternalUrlIntentInput | unknown) {
   // Compatibility adapter: login, BROWSER and protective navigation callers
   // explicitly retain their OS destination through the unified router.
-  if (!input || typeof input !== 'object') return externalUrlIntentGate.request(input, presentationProjectId);
+  if (!input || typeof input !== 'object') return externalUrlIntentGate.request(input);
   const result = await openLink({ ...input, destination: LINK_OPEN.external }, {
-    external: value => externalUrlIntentGate.request(value, presentationProjectId),
+    external: value => externalUrlIntentGate.request(value),
     web: () => { throw new Error('External request cannot open a Web tab'); },
     file: async () => { throw new Error('External request cannot preview a file'); },
   });

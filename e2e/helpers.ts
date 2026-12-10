@@ -4,7 +4,6 @@ import path from 'path';
 import fs from 'fs';
 import os from 'os';
 import { FAKE_TEST_ENV } from '../agent-server/providers/fake/test-env';
-import { E2E_BACKGROUND_WINDOWS_SWITCH } from '../src/shared/project-windows';
 import { GLOBAL_REQUEST_SURFACE_CLASS } from '../src/shared/shelf-modal';
 export async function shelfModalPanel(opener: Page, selector: string) {
   const panel = opener.locator('dialog:modal').locator(selector);
@@ -201,7 +200,7 @@ export const test = base.extend<{
       app = await launchElectron({
         executablePath,
         args: [
-          ...(executablePath ? ['--use-mock-keychain', `--${E2E_BACKGROUND_WINDOWS_SWITCH}`] : [path.join(__dirname, '..')]),
+          ...(executablePath ? ['--use-mock-keychain'] : [path.join(__dirname, '..')]),
           `--user-data-dir=${userDataDir}`,
         ],
         // Keep the main window hidden even when Playwright is invoked directly.

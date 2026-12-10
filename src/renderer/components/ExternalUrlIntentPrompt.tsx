@@ -6,7 +6,6 @@ import type { ExternalUrlIntentDecision } from '@shared/external-url-intent';
 export function ExternalUrlIntentPrompt({ current }: { current: ExternalUrlIntentUiItem }) {
   const source = current.source;
   const sourceProjectId = 'projectId' in source ? source.projectId : undefined;
-  const projectId = current.presentationProjectId === undefined ? sourceProjectId : current.presentationProjectId ?? undefined;
 
   const decide = (decision: ExternalUrlIntentDecision) => {
     emit(Events.EXTERNAL_URL_INTENT_DECIDE, current.requestId, decision);
@@ -16,7 +15,7 @@ export function ExternalUrlIntentPrompt({ current }: { current: ExternalUrlInten
     : current.destination.address;
 
   return (
-      <GlobalRequestSurface projectId={projectId} requestId={current.requestId} activateProjectId={sourceProjectId ?? null}
+      <GlobalRequestSurface projectId={sourceProjectId} requestId={current.requestId} activateProjectId={sourceProjectId ?? null}
         overlayClass={`external-url-intent-overlay${current.resolving ? ' is-resolving' : ''}`}
         title="External link requested"
         description={

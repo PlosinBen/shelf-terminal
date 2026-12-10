@@ -1,5 +1,3 @@
-import { PROJECT_WINDOW_SHELL_ACTIONS, type ProjectWindowShellAction } from '@shared/project-windows';
-import { projectWindowId } from '../project-window-role';
 import { useEffect, useRef } from 'react';
 import {
   toggleProjectList,
@@ -83,10 +81,6 @@ export function useKeybindings() {
           && !control.matches(':disabled') && getComputedStyle(control).visibility === 'visible');
       const active = document.activeElement;
       const current = controls.findIndex(control => control === active);
-      if (projectWindowId && current + 1 >= controls.length) {
-        window.shelfApi.projectWindow.shellAction(FOCUS_WORKSPACE_CONTROLS_ACTION);
-        return;
-      }
       if (controls.length === 0) return;
       if (current === -1) previousControlFocus.current = active instanceof HTMLElement ? active : null;
       controls[(current + 1) % controls.length]?.focus();
@@ -132,9 +126,6 @@ export function useKeybindings() {
         default: return null;
       }
     }
-    const offKeyAction = window.shelfApi.projectWindow.onKeyAction(!!projectWindowId, action => {
-      if (!getUiSliceSnapshot().appExitPreparing) resolveAction(action)?.();
-    });
     const handler = (e: KeyboardEvent) => {
       if (getUiSliceSnapshot().appExitPreparing) {
         e.preventDefault();
@@ -152,10 +143,7 @@ export function useKeybindings() {
       }
       if (modal && !modal.hasAttribute('data-workspace-shortcuts')
         && !(modal.classList.contains('agent-clear-history-dialog') && /^switchTab_[1-9]$/.test(raw))) return;
-      let fn: (() => void) | null;
-      if (projectWindowId && raw !== FOCUS_WORKSPACE_CONTROLS_ACTION && PROJECT_WINDOW_SHELL_ACTIONS.some(action => action === raw)) {
-        fn = () => window.shelfApi.projectWindow.shellAction(raw as ProjectWindowShellAction);
-      } else fn = resolveAction(raw);
+      const fn = resolveAction(raw);
 
       if (fn) {
         e.preventDefault();
@@ -168,7 +156,6 @@ export function useKeybindings() {
     window.addEventListener('keydown', leaveWorkspaceControls);
     return () => {
       unsubscribe();
-      offKeyAction();
       window.removeEventListener('keydown', handler, true);
       window.removeEventListener('keydown', leaveWorkspaceControls);
     };

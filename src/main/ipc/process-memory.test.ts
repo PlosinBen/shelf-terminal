@@ -7,11 +7,10 @@ vi.mock('electron', () => ({
 }));
 
 const send = vi.fn();
-const sendProject = vi.fn();
-vi.mock('../project-windows', () => ({ liveProjectContents: () => [{ send: sendProject }] }));
 const isDestroyed = vi.fn(() => false);
+const contents = { send, isDestroyed, mainFrame: {} };
 vi.mock('../app-state', () => ({
-  getMainWindow: () => ({ isDestroyed, webContents: { send } }),
+  getMainWindow: () => ({ isDestroyed, webContents: contents }),
 }));
 
 let sink: ((summary: ProcessMemorySummary) => void) | undefined;
@@ -35,7 +34,6 @@ const summary: ProcessMemorySummary = {
 beforeEach(() => {
   handlers.clear();
   send.mockReset();
-  sendProject.mockReset();
   isDestroyed.mockReset().mockReturnValue(false);
   current.mockReset().mockReturnValue(summary);
   sink = undefined;
@@ -44,18 +42,13 @@ beforeEach(() => {
 
 describe('process memory IPC', () => {
   it('hydrates from the exact cached summary without resampling', () => {
-    expect(handlers.get(IPC.AGENT_MEMORY_USAGE_CURRENT)?.()).toBe(summary);
+    expect(handlers.get(IPC.AGENT_MEMORY_USAGE_CURRENT)?.({ sender: contents, senderFrame: contents.mainFrame })).toBe(summary);
     expect(current).toHaveBeenCalledOnce();
   });
 
   it('publishes the exact summary snapshot to a live renderer', () => {
     sink?.(summary);
     expect(send).toHaveBeenCalledWith(IPC.AGENT_MEMORY_USAGE, summary);
-  });
-
-  it('updates the Agent memory status in a project renderer', () => {
-    sink?.(summary);
-    expect(sendProject).toHaveBeenCalledWith(IPC.AGENT_MEMORY_USAGE, summary);
   });
 
   it('does not publish after the window is destroyed', () => {

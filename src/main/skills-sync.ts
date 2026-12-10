@@ -17,7 +17,6 @@
 import { projectSkillsLocal } from './skills-projection';
 import { getAppInstanceId } from './app-instance-id';
 import { getMainWindow } from './app-state';
-import { liveProjectContents } from './project-windows';
 import { IPC } from '@shared/ipc-channels';
 import { log } from '@shared/logger';
 
@@ -41,13 +40,8 @@ export function subscribeSkillsChanged(fn: SkillsChangedSubscriber): void {
  * Content mutations call the full onSkillsChanged() (which ends here too).
  */
 export function notifyRendererSkillsChanged(): void {
-  for (const contents of [getMainWindow()?.webContents, ...liveProjectContents()]) {
-    try {
-      contents?.send(IPC.SKILLS_CHANGED);
-    } catch {
-      /* renderer may be gone — nothing to refresh */
-    }
-  }
+  const contents = getMainWindow()?.webContents;
+  if (contents && !contents.isDestroyed()) contents.send(IPC.SKILLS_CHANGED);
 }
 
 export function onSkillsChanged(): void {

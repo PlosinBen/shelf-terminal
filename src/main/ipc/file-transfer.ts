@@ -1,5 +1,4 @@
-import { isShelfSender, projectRuntimeSender } from '../project-windows';
-import { getProjectsRepository } from '../projects/repository-provider';
+import { requireMainWindowFrame } from './main-frame';
 import { ipcMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import { uploadFile, clearUploads, getUploadsSize } from '../file-transfer';
@@ -10,13 +9,11 @@ export function registerFileTransferHandlers(): void {
   ipcMain.handle(
     IPC.FILE_UPLOAD,
     async (event, payload: { connection: Connection; cwd: string; filename: string; buffer: ArrayBuffer }): Promise<FileUploadResult> => {
+      requireMainWindowFrame(event);
       try {
-        const scope = projectRuntimeSender(event);
-        const project = scope ? getProjectsRepository().get(scope) : undefined;
-        if (!isShelfSender(event) && !project) throw new Error('Project renderer is unavailable');
         const remotePath = await uploadFile(
-          project?.connection ?? payload.connection,
-          project?.cwd ?? payload.cwd,
+          payload.connection,
+          payload.cwd,
           payload.filename,
           Buffer.from(payload.buffer),
         );
@@ -31,7 +28,8 @@ export function registerFileTransferHandlers(): void {
 
   ipcMain.handle(
     IPC.FILE_CLEAR_UPLOADS,
-    async (_event, payload: { connection: Connection; cwd: string }): Promise<FileClearResult> => {
+    async (event, payload: { connection: Connection; cwd: string }): Promise<FileClearResult> => {
+      requireMainWindowFrame(event);
       try {
         const removed = await clearUploads(payload.connection, payload.cwd);
         return { ok: true, removed };
@@ -53,7 +51,8 @@ export function registerFileTransferHandlers(): void {
    */
   ipcMain.handle(
     IPC.FILE_UPLOADS_SIZE,
-    async (_event, payload: { connection: Connection; cwd: string }): Promise<{ totalBytes: number; fileCount: number }> => {
+    async (event, payload: { connection: Connection; cwd: string }): Promise<{ totalBytes: number; fileCount: number }> => {
+      requireMainWindowFrame(event);
       try {
         return await getUploadsSize(payload.connection, payload.cwd);
       } catch (err: any) {

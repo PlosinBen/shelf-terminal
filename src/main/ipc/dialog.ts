@@ -1,10 +1,12 @@
 import { dialog, ipcMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
-import { ownerWindowForContents } from '../project-windows';
+import { requireMainWindowFrame } from './main-frame';
+import { getMainWindow } from '../app-state';
 
 export function registerDialogHandlers(): void {
   ipcMain.handle(IPC.DIALOG_WARN, async (event, payload: { title: string; message: string }) => {
-    const mainWindow = ownerWindowForContents(event.sender);
+    requireMainWindowFrame(event);
+    const mainWindow = getMainWindow();
     if (!mainWindow || mainWindow.isDestroyed()) return;
     await dialog.showMessageBox(mainWindow, {
       type: 'warning',
@@ -19,7 +21,8 @@ export function registerDialogHandlers(): void {
   ipcMain.handle(
     IPC.DIALOG_CONFIRM,
     async (event, payload: { title: string; message: string; confirmLabel?: string }): Promise<boolean> => {
-      const mainWindow = ownerWindowForContents(event.sender);
+      requireMainWindowFrame(event);
+      const mainWindow = getMainWindow();
       if (!mainWindow || mainWindow.isDestroyed()) return false;
       const result = await dialog.showMessageBox(mainWindow, {
         type: 'question',

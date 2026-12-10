@@ -1177,7 +1177,7 @@ test.describe('user-initiated worktree create', () => {
   const nativeFocusTest = process.env.SHELF_E2E_NATIVE_FOCUS === '1' ? test : test.skip;
   const testWorkerFocus = async (native: boolean) => {
     const background = native ? undefined : await app.evaluateHandle(({ app, BaseWindow, BrowserWindow, webContents }) => {
-      const state = { requests: [] as string[], projectLoads: [] as string[] };
+      const state = { requests: [] as string[], createdContents: 0 };
       for (const prototype of [BaseWindow.prototype, BrowserWindow.prototype]) {
         for (const method of ['show', 'showInactive', 'focus'] as const) {
           prototype[method] = () => { state.requests.push(method); };
@@ -1186,15 +1186,12 @@ test.describe('user-initiated worktree create', () => {
       app.focus = () => { state.requests.push('app.focus'); };
       const observe = (contents: Electron.WebContents) => {
         contents.focus = () => { state.requests.push(`WebContents.focus (${contents.id})`); };
-        const load = contents.loadURL.bind(contents);
-        contents.loadURL = (url, options) => {
-          const projectId = new URL(url).searchParams.get('projectWindow');
-          if (projectId) state.projectLoads.push(projectId);
-          return load(url, options);
-        };
       };
       webContents.getAllWebContents().forEach(observe);
-      app.on('web-contents-created', (_event, contents) => observe(contents));
+      app.on('web-contents-created', (_event, contents) => {
+        state.createdContents++;
+        observe(contents);
+      });
       return state;
     });
     if (background) await page.evaluate(() => {
@@ -1259,9 +1256,7 @@ test.describe('user-initiated worktree create', () => {
         await expect(backgroundAgent).toBeAttached();
         await expect(backgroundAgent).toBeHidden();
         await expect(page.locator('html')).not.toHaveAttribute('data-connect-prompt-focused', 'true');
-        expect(await app.evaluate(({ webContents }) => webContents.getAllWebContents()
-          .some(contents => new URL(contents.getURL() || 'about:blank').searchParams.has('projectWindow')))).toBe(false);
-        expect(await background.evaluate(state => state)).toEqual({ requests: [], projectLoads: [] });
+        expect(await background.evaluate(state => state)).toEqual({ requests: [], createdContents: 0 });
       }
       await expect(page.locator('.sidebar-item.active')).toHaveAttribute('data-project-id', PROJECT_ID);
       await expect(composer).toBeFocused();
@@ -1284,7 +1279,7 @@ test.describe('user-initiated worktree create', () => {
     await expect(composer).toBeFocused();
     await expect(composer).toHaveValue('draftabc');
     if (background) {
-      expect(await background.evaluate(state => state)).toEqual({ requests: [], projectLoads: [] });
+      expect(await background.evaluate(state => state)).toEqual({ requests: [], createdContents: 0 });
       expect(await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().map(window => ({
         visible: window.isVisible(), focused: window.isFocused(),
       })))).toEqual([{ visible: false, focused: false }]);

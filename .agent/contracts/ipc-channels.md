@@ -12,6 +12,8 @@ related:
 
 The renderer↔main bridge surface — `window.shelfApi.*` methods (RPC over `ipcRenderer.invoke`/`.send`) plus the main→renderer push channels they subscribe to. Channel name constants live in `src/shared/ipc-channels.ts` (`IPC`); the exposed surface is `src/main/preload.ts`; payload types referenced below live in `src/shared/types.ts`. `on*` methods register a listener and return an unsubscribe function.
 
+Project, PTY, settings, Git review, dialog, link and worker authorization handlers validate the current Shelf main frame. Terminal and Agent operations address registered tab IDs. Main sends events to the main window.
+
 ## Reload confirmation
 
 `window:confirm-reload` is a payload-free send from the Shelf main-frame preload when a trusted ordinary reload key targets Shelf chrome, Terminal, or Agent. Main validates the sender and displays the existing Reload Shelf confirmation.
@@ -37,6 +39,8 @@ The renderer↔main bridge surface — `window.shelfApi.*` methods (RPC over `ip
 | `onInitPhase(cb(tabId, phase))` | recv `pty:init-phase`; phase is `'initializing' \| 'init-script' \| 'ready' \| 'failed'` → unsubscribe fn. See `contracts/terminal-control`. |
 
 ## project (`shelfApi.project`)
+
+`onChanged(callback)` subscribes to `project:changed` and returns an unsubscribe function. Main emits this event after creating an Autopilot worker project so the renderer refreshes its canonical project collection.
 
 | Method | Shape |
 |--------|-------|
@@ -74,7 +78,7 @@ Type-specific connector helpers are surfaced as their own namespaces:
 
 ## Git review (`shelfApi.gitReview`)
 
-`gitReview(projectId, request)` invokes `git:review`. The Shell can query persisted Projects. A Project renderer can query its own Project. Main validates the request and resolves the connection and cwd from the saved project. The discriminated request kinds are `changes`, `commits`, `commit` (full commit ID), and `diff` (literal file path, optional previous path and commit ID). Each success response has the matching kind. `commits` returns up to 30 subjects with IDs and refs. `commit` returns the full UTF-8 message and files changed against the first parent or empty tree. A `notice` response carries a displayable empty, skipped, or failed-query message.
+`gitReview(projectId, request)` invokes `git:review`. The Shell main frame can query persisted Projects. Main validates the request and resolves the connection and cwd from the saved project. The discriminated request kinds are `changes`, `commits`, `commit` (full commit ID), and `diff` (literal file path, optional previous path and commit ID). Each success response has the matching kind. `commits` returns up to 30 subjects with IDs and refs. `commit` returns the full UTF-8 message and files changed against the first parent or empty tree. A `notice` response carries a displayable empty, skipped, or failed-query message.
 
 ## git (`shelfApi.git`)
 

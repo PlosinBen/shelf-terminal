@@ -70,10 +70,11 @@ describe('ExternalUrlIntentGate', () => {
     expect(closed).toEqual([requests[0].requestId]);
   });
 
-  it('keeps the trusted presentation owner separate from the validated source', async () => {
+  it('omits caller-supplied presentation metadata', async () => {
     const gate = createGate();
-    const result = gate.request({ ...SECOND, presentationProjectId: 'untrusted' }, 'detached-project');
-    expect(requests[0]).toMatchObject({ source: SECOND.source, presentationProjectId: 'detached-project' });
+    const result = gate.request({ ...SECOND, presentationProjectId: 'untrusted' });
+    expect(requests[0]).toMatchObject({ source: SECOND.source });
+    expect(requests[0]).not.toHaveProperty('presentationProjectId');
     await gate.resolve(requests[0].requestId, 'cancel');
     await expect(result).resolves.toBe('cancel');
   });

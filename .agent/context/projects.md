@@ -267,8 +267,8 @@ SSH setup passes a password only to the establish call and clears it after succe
 
 ## projects#19 — 主視窗維持單一 HTML Renderer，不再使用多 WebContentsView 疊層  ·  [Decision]
 
-**Decision:** Shelf 主視窗的目標架構為單一 HTML／React renderer。禁止再在主視窗內新增或擴充多層 `WebContentsView`（包含專案區與原生 Modal 浮層）；專案分頁及各 Shelf 對話框共用主視窗 DOM。現存的 `project-windows` 管線保留給後續清理。若需要獨立專案視窗（Detach），採用獨立頂層 `BrowserWindow` 搭配共用 Main PTY／`agent-server` 後端重新渲染（接受終端機歷史清空與 Web Tab 重載提示），不再在主視窗內疊放可搬移的原生 `WebContentsView`。
+**Decision:** Shelf 主視窗以單一 HTML／React renderer 呈現所有專案分頁與 Shelf 對話框。禁止再在主視窗內新增或擴充多層 `WebContentsView`（包含專案區與原生 Modal 浮層）；Web Tab 內的外部內容仍由隔離的 Web guest 承載。若需要獨立專案視窗（Detach），採用獨立頂層 `BrowserWindow` 搭配共用 Main PTY／`agent-server` 後端重新渲染（接受終端機歷史清空與 Web Tab 重載提示），不再在主視窗內疊放可搬移的原生 `WebContentsView`。
 
-**Reason:** 在主視窗疊放原生 `WebContentsView` 會迫使 OS 合成層壓過 Shell DOM，連帶讓所有 Modal、焦點還原、scrim 與快捷鍵都必須跨程序同步；同時每次連線新專案、啟動背景 Autopilot worker 或點擊 Settings／Edit Project 都要冷啟動新的沙盒 Chromium Renderer 程序並重載 `app.asar`，在主機高負載或企業防毒即時掃描下容易撞上啟動超時（`did not become ready`）。單一 HTML 主視窗能保持所有 UI 與 Modal 即時回應，並省去超過兩千行的跨視圖基礎設施稅。
+**Reason:** 在主視窗疊放原生 `WebContentsView` 會迫使 OS 合成層壓過 Shell DOM，連帶讓所有 Modal、焦點還原、scrim 與快捷鍵都必須跨程序同步；同時每次連線新專案、啟動背景 Autopilot worker 或點擊 Settings／Edit Project 都要冷啟動新的沙盒 Chromium Renderer 程序並重載 `app.asar`，在主機高負載或企業防毒即時掃描下容易撞上啟動超時（`did not become ready`）。單一 HTML 主視窗能保持所有 UI 與 Modal 即時回應，也省去跨視圖焦點與事件轉送。
 
 **Do not change casually because:** 為了追求少數情境下的「無縫搬移零重繪 Detach」而重新引入多 `WebContentsView`，會再次把主視窗所有彈窗、焦點與點擊即時性綁上原生合成層限制與冷啟動風險。任何多視窗需求都應維持頂層 `BrowserWindow` 邊界，不得污染主視窗的單一 DOM。

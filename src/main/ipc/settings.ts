@@ -1,9 +1,9 @@
-import { liveProjectContents, recordProjectSettingsLoad, requireShell } from '../project-windows';
+import { requireMainWindowFrame } from './main-frame';
 import { ipcMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import { saveSettings } from '../settings-store';
 import { setLogLevel } from '@shared/logger';
-import { getSettings, setSettings } from '../app-state';
+import { getMainWindow, getSettings, setSettings } from '../app-state';
 import { setAgentIdleTeardownMinutes } from '../agent';
 import type { AppSettings } from '@shared/types';
 import { mergeSettingsDraft } from '@shared/settings-draft';
@@ -12,12 +12,12 @@ import { validMaxProjectWindows } from '@shared/defaults';
 export function registerSettingsHandlers(): void {
   let pendingSave = Promise.resolve();
   ipcMain.handle(IPC.SETTINGS_LOAD, event => {
-    recordProjectSettingsLoad(event);
+    requireMainWindowFrame(event);
     return getSettings();
   });
 
   ipcMain.handle(IPC.SETTINGS_SAVE, (event, draft: AppSettings, baseline?: AppSettings) => {
-    requireShell(event);
+    requireMainWindowFrame(event);
     const saved = pendingSave.then(async () => {
       const latest = getSettings();
       const settings = baseline ? mergeSettingsDraft(baseline, draft, latest) : draft;
@@ -27,7 +27,8 @@ export function registerSettingsHandlers(): void {
       await saveSettings(settings);
       if (settings === latest) return latest;
       setSettings(settings);
-      for (const contents of liveProjectContents()) contents.send(IPC.SETTINGS_CHANGED, settings);
+      const contents = getMainWindow()?.webContents;
+      if (contents && !contents.isDestroyed()) contents.send(IPC.SETTINGS_CHANGED, settings);
       setLogLevel(settings.logLevel);
       setAgentIdleTeardownMinutes(settings.agentIdleTeardownMinutes ?? 0);
       return settings;

@@ -260,30 +260,18 @@ The main project's `autopilotCreateWorktrees` setting is editable in Project Edi
 
 The optional child-only boolean `longTermWorktree` defaults to off when absent. A protected child can be merged through Finish. Direct removal requires clearing the flag, including when the checkout is missing. Parent removal still includes every registered descendant in its Shelf cleanup.
 
-## Project windows
+## Projects in the main window
 
 The main window owns project selection, workspace shortcuts, the canonical project mutation client, and live Terminal, Agent and Web tab components. The renderer mounts tabs under `stableProjectViews` in project-ID order. Reordering the sidebar and switching projects preserve mounted tab identity. Tabs outside the selected pane or split are hidden with `display: none`.
 
 Connect opens the saved startup tabs in the Shell store. Opening the first tab from Add Tab creates just that tab. Disconnect uses the Agent close gate and tears down the project's tabs. A single pending connection per project drives the Connecting status through SSH preflight and tab creation and clears it on settlement.
 
-Main accepts project-scoped operations from the Shell main frame or the registered legacy Project main frame. Agent and PTY IPC also checks tab ownership, and startup resolves the project target from the repository. Output routes to the owning contents by tab ID. The tab identifier has the form `tab-<UUID>`. The Shell exit acknowledgment covers Agent histories across its mounted projects.
+Main accepts project-scoped operations from the Shell main frame. Agent and PTY IPC also checks registered tab ownership, and startup resolves the project target from the repository. Main sends output to the Shell with its tab ID. The tab identifier has the form `tab-<UUID>`. The Shell exit acknowledgment covers Agent histories across its mounted projects.
 
-Autopilot sends worker open and remove requests to the Shell and accepts settlement from its main frame. The Shell refreshes the saved worker configuration, mounts the Agent if needed, and keeps the selected project and pane in place. The Agent connects and receives its assignment while hidden. The Shell also opens linked Web tabs, stages Notes drafts and forwards worktree errors to the Agent tab in the same document.
+Autopilot sends worker open and remove requests to the Shell and accepts settlement from its main frame. Main signals the Shell when it creates a worker project. The Shell refreshes the saved worker configuration, mounts the Agent if needed, and keeps the selected project and pane in place. The Agent connects and receives its assignment while hidden. The Shell also opens linked Web tabs, stages Notes drafts and forwards worktree errors to the Agent tab in the same document.
 
 Project actions and Command Picker overlay the Shell workspace. On macOS the Terminal pane and composer caret belong to the Shell document across app activation. Remove Project, Stop delegation and other Shelf dialogs use the Shell document’s top layer. Closing a dialog restores the previous focus and preserves text selection.
 
-### Legacy Project WebContentsView
+The settings format retains `maxProjectWindows` as a positive integer with a default of 3 for compatibility with existing settings files. The Shell has no window limit control.
 
-The former inline project view and Sidebar Detach action are inactive in the main-window flow. The legacy startup diagnostics and IPC below remain available for cleanup in a later phase.
-
-Project renderer startup waits up to 30 seconds for navigation to resolve and for `PROJECT_WINDOW_READY` from the registered runtime's main frame. Main disables background throttling during that wait so a hidden worker can start, then restores throttling if the renderer still exists. Test runs can shorten the wait with `SHELF_E2E_PROJECT_STARTUP_TIMEOUT_MS`. A failed attempt emits one `[project-window] Project renderer startup failed` error summary, removes the failed view from the shell, closes its contents, and disposes its runtime so a retry can start with a fresh view. `mainFrameLoad` records observed load state (`pending`, `finished`, or `failed`), and `ready: missing` means main accepted no matching READY for that runtime by the time the attempt failed. Optional `didFailLoad`, `preloadError`, and `renderProcessGone` fields record observed signals using error codes, a restricted preload error name, or the process exit reason and code. Full URLs, preload paths, and raw error text stay out of the summary.
-
-A successful attempt emits one `[WARN][project-window] Project renderer startup slow` summary when `elapsedMs` reaches 5,000. Both summaries include `projectId`, `webContentsId`, `elapsedMs`, the runtime's `visible` flag, the `liveRuntimes` count, and the one-minute host load average `loadAvg1m` rounded to two decimal places. Context is sampled when the attempt finishes. The failure summary also reports `failure` as `timeout` or `load-rejected`.
-
-Milestones record the first observation in integer milliseconds since the startup wait began. `didStartLoadingMs`, `domReadyMs`, and `didFinishLoadMs` track Chromium navigation. `settingsLoadedMs` marks the main process receiving the first `SETTINGS_LOAD` request from the Project main frame, which shows renderer settings initialization reached IPC. `readyMs` marks the first accepted `PROJECT_WINDOW_READY` from the Project main frame after the renderer mounts. Unobserved milestones are omitted.
-
-Optional `consoleSignals` contains the first five startup console warnings or errors, each with `level`, `line`, and a `message` summary of at most 160 characters. The summary uses the first line and replaces it with `[redacted]` if it contains a possible path or URL. It omits the console source URL, remaining lines, and raw error details.
-
-The settings format retains `maxProjectWindows`, a positive integer with a default of 3. The limit applies to the legacy detached container implementation.
-
-[project-window.spec.ts](../../e2e/project-window.spec.ts) covers same-document startup and project switching. Its skipped legacy cases retain the inline and Detach behavior for later phases.
+[Project reactivation E2E](../../e2e/project-reactivation.spec.ts) covers same-document startup, project switching and macOS reactivation.

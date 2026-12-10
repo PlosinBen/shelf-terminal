@@ -886,17 +886,6 @@
 .project-notice-banner[data-severity="success"] { --project-notice-color: var(--agent-success); }
 .project-notice-banner[data-severity="warning"] { --project-notice-color: var(--agent-warning); }
 
-.project-window-notice {
-  display: grid;
-  justify-items: center;
-}
-
-.project-window-notice > .project-notice-banner {
-  position: static;
-  transform: none;
-  margin: var(--space-2) 0;
-}
-
 .project-notice-dismiss {
   width: 22px;
   height: 22px;

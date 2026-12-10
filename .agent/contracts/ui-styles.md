@@ -20,7 +20,7 @@ related:
 
 ## 字級階層（Type Scale）
 
-[base.css](../../src/renderer/styles/base.css) 在 `html, body, #root` 設定 `font-size: var(--text-base)`，作為 Shell、Project 與使用共用根樣式的 modal 字級基準。清單主標、commit 標題、表單與面板內文用 `--text-base`。同列的描述、路徑、時間與狀態用 `--text-sm`。
+[base.css](../../src/renderer/styles/base.css) 在 `html, body, #root` 設定 `font-size: var(--text-base)`，作為主視窗內專案與對話框的字級基準。清單主標、commit 標題、表單與面板內文用 `--text-base`。同列的描述、路徑、時間與狀態用 `--text-sm`。
 
 UI chrome 一律使用 [tokens.css](../../src/renderer/styles/tokens.css) 的 3 階常規字級（≥2px 級距）與 1 個顯示特例；同字級內以 `font-weight`（`400` / `500` / `600`）與顏色（`--text` / `--text-muted`）拉開層次，禁止新增 `8–11px` 或 `13px` / `15px` 等離散字級：
 
@@ -76,7 +76,7 @@ Renderer 樣式表的 `padding*`、`margin*` 和 `*gap` 使用這四階 token。
 
 ## 樣式表歸屬與載入順序
 
-[共用 renderer 設定初始化](../../src/renderer/renderer-settings.ts)在 Shell、Project 和獨立 modal renderer 掛載前讀取目前設定，將 `--font-interface`、`--font-mono` 和 `buildThemeVars()` 寫入文件根元素。設定更新沿用來源 Shell 的 store 及 main 傳給 Project 與開啟中 modal renderer 的設定通知。共用 base 樣式讓介面文字和表單控制項繼承文件字體，元件仍可局部覆寫。獨立 modal 文件保留透明背景，讓對話框遮罩下的工作區可見。
+[共用 renderer 設定初始化](../../src/renderer/renderer-settings.ts)在主視窗 renderer 掛載前讀取目前設定，將 `--font-interface`、`--font-mono` 和 `buildThemeVars()` 寫入文件根元素。設定儲存後，Main 通知主視窗更新 store 和文件根樣式。共用 base 樣式讓介面文字和表單控制項繼承文件字體，元件仍可局部覆寫。對話框的遮罩由同一份文件繪製，背景工作區維持可見。
 
 [main.tsx](../../src/renderer/main.tsx) 依固定順序載入 9 支樣式表以維持既有 cascade，新增樣式請放入對應領域檔案，不要重排載入順序：
 

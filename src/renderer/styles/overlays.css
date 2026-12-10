@@ -366,25 +366,6 @@
 
 .worktree-dialog-body textarea, .settings-body textarea { max-width: 100%; }
 
-.project-window-slot {
-  flex: 1;
-  min-height: 0;
-}
-
-.project-window-prompt {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-3);
-}
-
-.project-window-prompt > span {
-  color: var(--text-muted);
-  font-size: var(--text-base);
-}
-
 /* Paint-only affordances keep layout and focus timing independent of motion. */
 :where(.tab, .sidebar-item, .folder-picker-item, .context-menu-item, .web-list-item,
        .right-tab-btn, .settings-tab, .settings-close, .conn-btn,

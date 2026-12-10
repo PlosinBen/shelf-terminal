@@ -1,9 +1,9 @@
-import { isShelfSender, projectRuntimeSender, requireProjectOrShell } from '../project-windows';
+import { requireMainWindowFrame } from './main-frame';
 import { ipcMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import { externalUrlIntentGate } from '../external-url-intent';
 import { requestExternalUrlIntent } from '../external-url-intent';
-import { LINK_OPEN, type LinkOpenInput, type LinkOpenResult } from '@shared/link-open-intent';
+import { LINK_OPEN, type LinkOpenResult } from '@shared/link-open-intent';
 import { openLink } from '../link-open-intent';
 import { readLinkFile, resolveLinkFile } from '../link-file-preview';
 import { getProjectsRepository } from '../projects/repository-provider';
@@ -11,11 +11,11 @@ import { createConnector } from '../connector';
 import { createDocumentTab, isWebDocument, tryCreateImageTab } from '../local-document-web';
 
 export function registerExternalUrlIntentHandlers(): void {
-  async function handleLink(payload: unknown, document: boolean, presentationProjectId: string | null): Promise<LinkOpenResult> {
+  async function handleLink(payload: unknown, document: boolean): Promise<LinkOpenResult> {
     const unsupported = () => { throw new Error('Only HTML and Markdown can open in a document Web tab'); };
     try {
       return await openLink(payload, {
-        external: document ? unsupported : input => requestExternalUrlIntent(input, presentationProjectId),
+        external: document ? unsupported : input => requestExternalUrlIntent(input),
         web: projectId => {
           if (document) unsupported();
           if (!getProjectsRepository().get(projectId)) throw new Error('Source project is unavailable');
@@ -40,22 +40,17 @@ export function registerExternalUrlIntentHandlers(): void {
     }
   }
   const handleRendererLink = (event: Electron.IpcMainInvokeEvent, payload: unknown, document = false) => {
-    const fromShell = isShelfSender(event);
-    const projectId = projectRuntimeSender(event);
-    if (!fromShell) {
-      const input = payload as Partial<LinkOpenInput> | null;
-      const source = input?.source;
-      if (!projectId || source?.kind !== 'project-tab') throw new Error('Project link requires a tab source');
-      requireProjectOrShell(event, source.projectId);
-    }
-    return handleLink(payload, document, projectId ?? null);
+    requireMainWindowFrame(event);
+    return handleLink(payload, document);
   };
   ipcMain.handle(LINK_OPEN.submit, (event, payload: unknown) => handleRendererLink(event, payload));
   ipcMain.handle(LINK_OPEN.openDocument, (event, payload: unknown) => handleRendererLink(event, payload, true));
-  ipcMain.handle(IPC.EXTERNAL_URL_INTENT_SUBMIT, (event, payload: unknown) => (
-    requestExternalUrlIntent(payload, projectRuntimeSender(event) ?? null)
-  ));
-  ipcMain.handle(IPC.EXTERNAL_URL_INTENT_RESOLVE, async (_event, payload: unknown) => {
+  ipcMain.handle(IPC.EXTERNAL_URL_INTENT_SUBMIT, (event, payload: unknown) => {
+    requireMainWindowFrame(event);
+    return requestExternalUrlIntent(payload);
+  });
+  ipcMain.handle(IPC.EXTERNAL_URL_INTENT_RESOLVE, async (event, payload: unknown) => {
+    requireMainWindowFrame(event);
     if (!payload || typeof payload !== 'object') {
       throw new Error('Invalid external URL decision payload');
     }

@@ -140,6 +140,6 @@ for (const { name, requestChannel, resolveChannel, defaultLabel, defaultDecision
       { requestId: 'next', decision: defaultDecision },
     ]);
     await expect(page.locator('.connect-prompt')).toBeVisible();
-    await expect.poll(() => page.evaluate(() => window.shelfApi.projectWindow.list())).toEqual([]);
+    await expect(page.locator('.tab-bar .tab')).toHaveCount(0);
   });
 }

@@ -40,39 +40,6 @@ async function restored(userDataDir: string, verify: (page: Page) => Promise<voi
   } finally { await closeTestApp(app); }
 }
 
-test.skip('Quit can finish while a new project renderer is still loading', async ({ shelfApp: { app, page: shell, userDataDir } }) => {
-  await shell.evaluate(cwd => window.shelfApi.project.add({
-    name: 'Starting project', cwd, connection: { type: 'local' }, maxTabs: 5,
-  }), userDataDir);
-  await shell.reload();
-  await shell.getByRole('group', { name: 'Starting project', exact: true }).click();
-  await app.evaluate(({ app }) => {
-    const testState = globalThis as typeof globalThis & { releaseProjectLoad?: () => void };
-    app.on('web-contents-created', (_event, contents) => {
-      const load = contents.loadURL.bind(contents);
-      contents.loadURL = (url, options) => {
-        if (!new URL(url).searchParams.has('projectWindow')) return load(url, options);
-        return new Promise<void>((resolve, reject) => {
-          testState.releaseProjectLoad = () => { void load(url, options).then(resolve, reject); };
-        });
-      };
-    });
-  });
-  await shell.locator('.connect-prompt').click();
-  await expect.poll(() => app.evaluate(() => (
-    typeof (globalThis as typeof globalThis & { releaseProjectLoad?: () => void }).releaseProjectLoad
-  ))).toBe('function');
-  try {
-    await Promise.all([
-      app.waitForEvent('close', { timeout: 5_000 }),
-      app.evaluate(({ app }) => app.quit()),
-    ]);
-  } catch (error) {
-    await app.evaluate(() => (globalThis as typeof globalThis & { releaseProjectLoad?: () => void }).releaseProjectLoad?.());
-    throw error;
-  }
-});
-
 test('Quit persists recent messages without waiting for the history throttle', async ({ shelfApp: { app, page: shell, userDataDir } }) => {
   const page = await setup(shell);
   await sendAgentPrompt(page, 'text:immediate-quit-history');

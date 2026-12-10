@@ -3827,7 +3827,7 @@ test.describe('agent flows via fake provider', () => {
   // main forwarder → window:find-result → counter render.
   //
   // The search input binds the main forwarder. Repeat the same find on the
-  // project WebContents to get Chromium's result with the native window hidden.
+  // main window WebContents to get Chromium's result with the native window hidden.
   test.describe('in-page search', () => {
     const emit = async (app: import('@playwright/test').ElectronApplication, page: Page, text: string) => {
       await (await projectContents(app, page)).evaluate((contents, query) => contents.findInPage(query), text);
