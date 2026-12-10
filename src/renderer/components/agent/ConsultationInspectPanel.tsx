@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ConsultationSnapshot } from '@shared/agent-consultation';
+import { linkSourceAttributes } from '@shared/link-open-intent';
 import type { ConsultationStore } from '../../consultationStore';
 import { AgentMessage } from '../AgentMessage';
 import { PanelButton, StatusBadge } from '../PanelContent';
@@ -33,7 +34,8 @@ export function ConsultationInspectPanel({ row, store, onClose }: {
 
   const title = consultationTitle(row);
   return (
-    <aside className="agent-consultation-inspect" aria-label="Consultation transcript">
+    <aside className="agent-consultation-inspect" aria-label="Consultation transcript"
+      {...linkSourceAttributes(row.projectId, row.ownerTabId)}>
       <header className="agent-consultation-header">
         <strong className="agent-consultation-provider" title={title}>{title}</strong>
         <StatusBadge>Read-only</StatusBadge>
