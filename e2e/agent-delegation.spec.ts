@@ -318,7 +318,8 @@ test.describe('unified Autopilot takeover', () => {
     await app.close();
     const taskFile = path.join(userData, 'autopilot-tasks.json');
     const saved = JSON.parse(fs.readFileSync(taskFile, 'utf8'));
-    saved.tasks = [];
+    expect(saved.schemaVersion).toBe(1);
+    saved.state.tasks = [];
     fs.writeFileSync(taskFile, JSON.stringify(saved));
     await launch();
     await expect(page.locator('.connect-prompt')).toContainText('Delegation Base');
@@ -410,7 +411,7 @@ test.describe('unified Autopilot takeover', () => {
     const taskFile = path.join(userData, 'autopilot-tasks.json');
     const saved = JSON.parse(fs.readFileSync(taskFile, 'utf8'));
     const offlineWorker = { delegationId: 'saved-offline', projectId: 'offline-checkout', agentViewId: 'offline-agent', label: 'offline-worker' };
-    const currentTask = saved.tasks.find((task: { workers: unknown[] }) => task.workers.length);
+    const currentTask = saved.state.tasks.find((task: { workers: unknown[] }) => task.workers.length);
     currentTask.workers.push(offlineWorker);
     fs.writeFileSync(taskFile, JSON.stringify(saved));
     await launch();

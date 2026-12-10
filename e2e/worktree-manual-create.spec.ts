@@ -33,6 +33,29 @@ const BASE_BRANCH = 'main';
 const WORKER_FOCUS_CASE = 'background worker creation preserves the parent composer focus';
 const NATIVE_WORKER_FOCUS_CASE = WORKER_FOCUS_CASE + ' in a native window';
 
+async function blockAutopilotReplacement(app: ElectronApplication) {
+  const restore = await app.evaluateHandle(({ app }) => {
+    const mainRequire = process.getBuiltinModule('node:module')!.createRequire(app.getAppPath() + '/package.json');
+    const mainFs: typeof import('node:fs') = mainRequire('node:fs');
+    const mainPath: typeof import('node:path') = mainRequire('node:path');
+    const filePath = mainPath.join(app.getPath('userData'), 'autopilot-tasks.json');
+    const rename = mainFs.renameSync;
+    mainFs.renameSync = (source, destination) => {
+      if (destination === filePath) throw new Error('Injected Autopilot atomic replacement failure');
+      rename(source, destination);
+    };
+    return () => { mainFs.renameSync = rename; };
+  });
+
+  return async () => {
+    try {
+      await restore.evaluate(unblock => unblock());
+    } finally {
+      await restore.dispose();
+    }
+  };
+}
+
 async function expectReadableTooltip(tooltip: Locator, label: string) {
   await expect(tooltip).toHaveText(label);
   await expect(tooltip).toBeVisible();
@@ -1470,8 +1493,9 @@ test.describe('user-initiated worktree create', () => {
     await call('close', { delegationId: last.delegationId }, '"closed":true');
     await expect.poll(async () => (await page.evaluate(() => window.shelfApi.autopilot.current())).tasks).toEqual([]);
     const saved = JSON.parse(fs.readFileSync(path.join(userDataDir, 'autopilot-tasks.json'), 'utf8'));
-    expect(saved.tasks).toEqual([]);
-    expect(saved.parents[0].grants.close).toBe(true);
+    expect(saved.schemaVersion).toBe(1);
+    expect(saved.state.tasks).toEqual([]);
+    expect(saved.state.parents[0].grants.close).toBe(true);
     await app.close();
     app = await launchElectron({ args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
       env: { ...process.env, SHELF_TEST_MODE: '1', NODE_ENV: 'test' } });
@@ -1495,8 +1519,9 @@ test.describe('user-initiated worktree create', () => {
     // Seed only this test's isolated persisted data with a historical empty task.
     const taskFile = path.join(userDataDir, 'autopilot-tasks.json');
     const saved = JSON.parse(fs.readFileSync(taskFile, 'utf8'));
-    saved.tasks.push({ ...saved.tasks[0], id: 'historical-empty', goal: 'Old empty task', workers: [] });
-    fs.writeFileSync(taskFile, JSON.stringify(saved));
+    saved.state.tasks.push({ ...saved.state.tasks[0], id: 'historical-empty', goal: 'Old empty task', workers: [] });
+    const seededState = JSON.stringify(saved);
+    fs.writeFileSync(taskFile, seededState);
     app = await launchElectron({ args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
       env: { ...process.env, SHELF_TEST_MODE: '1', NODE_ENV: 'test' } });
     page = await app.firstWindow();
@@ -1524,7 +1549,7 @@ test.describe('user-initiated worktree create', () => {
     await expect(row.getByRole('button', { name: /Stop delegation for/ })).toBeEnabled();
     await panel.screenshot({ path: info.outputPath('saved-worker-before-resume.png'), animations: 'disabled' });
     await expect(panel).not.toContainText('Old empty task');
-    expect(JSON.parse(fs.readFileSync(taskFile, 'utf8')).tasks.map((t: { id: string }) => t.id)).toEqual([original.id]);
+    expect(fs.readFileSync(taskFile, 'utf8')).toBe(seededState);
     await expect(page.locator('.connect-prompt')).toBeVisible();
     await expect(panel.getByRole('button', { name: /Pause reports|Autopilot permissions/ })).toHaveCount(0);
     await row.getByRole('button', { name: 'Resume coordination', exact: true }).click();
@@ -1533,13 +1558,16 @@ test.describe('user-initiated worktree create', () => {
     await expect(panel.getByRole('button', { name: 'Resume coordination' })).toHaveCount(0);
     await expect(panel.locator('.autopilot-worker')).toHaveCount(1);
     await expect(row.getByRole('button', { name: /Stop delegation for/ })).toBeEnabled();
-    const blockedSave = path.join(userDataDir, 'autopilot-tasks.json.tmp');
-    fs.mkdirSync(blockedSave);
-    await panel.getByRole('button', { name: 'Autopilot permissions' }).click();
-    await panel.getByLabel('Assign existing worktree Agents').check();
-    await panel.getByRole('button', { name: 'Save permissions' }).click();
-    await expect(panel.locator('.autopilot-editor').getByRole('alert')).toContainText(/EISDIR|illegal operation|directory/i);
-    fs.rmdirSync(blockedSave);
+    const unblock = await blockAutopilotReplacement(app);
+    try {
+      await panel.getByRole('button', { name: 'Autopilot permissions' }).click();
+      await panel.getByLabel('Assign existing worktree Agents').check();
+      await panel.getByRole('button', { name: 'Save permissions' }).click();
+      await expect(panel.locator('.autopilot-editor').getByRole('alert')).toContainText('Injected Autopilot atomic replacement failure');
+      expect(fs.readFileSync(taskFile, 'utf8')).toBe(seededState);
+    } finally {
+      await unblock();
+    }
     await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
     const [restored] = await page.evaluate(async () => (await window.shelfApi.autopilot.current()).tasks);
     expect(restored).toMatchObject({ id: original.id, active: true, parent: original.parent, workers: original.workers });
@@ -1608,17 +1636,16 @@ test.describe('user-initiated worktree create', () => {
     await expect.poll(() => escaped.page().isClosed()).toBe(true);
     await expect(stop(first.label)).toBeFocused();
     await expect.poll(tasks).toMatchObject([{ id: task.id, active: false, workers: [first, second] }]);
-    const blockedSave = path.join(userDataDir, 'autopilot-tasks.json.tmp');
-    fs.mkdirSync(blockedSave);
+    const unblock = await blockAutopilotReplacement(app);
     try {
       await stop(first.label).click();
       await (await stopDelegationDialog(page)).getByRole('button', { name: 'Stop delegation', exact: true }).click();
-      await expect(firstRow.getByRole('alert')).toContainText(/EISDIR|illegal operation|directory/i);
+      await expect(firstRow.getByRole('alert')).toContainText('Injected Autopilot atomic replacement failure');
       await expect(secondRow.getByRole('alert')).toHaveCount(0);
       await expect(panel().getByRole('alert')).toHaveCount(1);
       await expect.poll(tasks).toMatchObject([{ id: task.id, active: false, workers: [first, second] }]);
     } finally {
-      fs.rmdirSync(blockedSave);
+      await unblock();
     }
     await panel().screenshot({ path: info.outputPath('saved-worker-stop-button.png'), animations: 'disabled' });
     await stop(first.label).click();

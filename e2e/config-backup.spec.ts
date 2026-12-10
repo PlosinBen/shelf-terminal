@@ -82,8 +82,8 @@ test('Back up config saves, cancels edits, and clears through its single form', 
   await expect(form).toBeVisible();
   await expect(panel.locator('.backup-config-summary')).toHaveCount(0);
   expect(JSON.parse(fs.readFileSync(bindingPath, 'utf-8'))).toEqual({
-    remoteUrl: '',
-    machineLabel: 'partial-machine',
+    schemaVersion: 1,
+    binding: { remoteUrl: '', machineLabel: 'partial-machine' },
   });
 
   await remoteInput.fill('/tmp/shelf-backup.git');
@@ -92,8 +92,8 @@ test('Back up config saves, cancels edits, and clears through its single form', 
   await expect(summary).toBeVisible();
   await expect(summary).toContainText('/tmp/shelf-backup.git');
   expect(JSON.parse(fs.readFileSync(bindingPath, 'utf-8'))).toEqual({
-    remoteUrl: '/tmp/shelf-backup.git',
-    machineLabel: 'partial-machine',
+    schemaVersion: 1,
+    binding: { remoteUrl: '/tmp/shelf-backup.git', machineLabel: 'partial-machine' },
   });
 
   // Cancel restores the saved values without touching persistence.
@@ -104,8 +104,8 @@ test('Back up config saves, cancels edits, and clears through its single form', 
   await expect(summary).toContainText('/tmp/shelf-backup.git');
   await expect(summary).toContainText('partial-machine');
   expect(JSON.parse(fs.readFileSync(bindingPath, 'utf-8'))).toEqual({
-    remoteUrl: '/tmp/shelf-backup.git',
-    machineLabel: 'partial-machine',
+    schemaVersion: 1,
+    binding: { remoteUrl: '/tmp/shelf-backup.git', machineLabel: 'partial-machine' },
   });
 
   // Clear uses the same Save boundary; there is no independent Unbind action.
@@ -202,7 +202,7 @@ test('Back up preselects intent, blocks invalid Skills, and preserves unselected
   expect(await git.raw(['show', `${branch}:skills/alpha/version.txt`])).toBe('alpha-one');
   expect(await git.raw(['show', `${branch}:skills/beta/version.txt`])).toBe('beta-one');
   expect(JSON.parse(fs.readFileSync(path.join(userDataDir, 'config-backup-intent.json'), 'utf-8')))
-    .toEqual(['skill:beta']);
+    .toEqual({ schemaVersion: 1, ids: ['skill:beta'] });
 
   await panel.getByRole('button', { name: 'Close Backup' }).click();
   await page.locator('.right-tab-btn[title="Backup"]').click();
