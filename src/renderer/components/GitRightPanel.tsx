@@ -1,3 +1,4 @@
+import { PanelButton, PanelEmptyState, PanelFilterBar, PanelList, PanelListRow, StatusBadge } from './PanelContent';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { GIT_CHANGE_SECTIONS, GIT_COMMIT_DETAIL, type GitReviewCommit, type GitReviewFile, type GitReviewRequest, type GitReviewResult } from '@shared/git-review';
@@ -25,22 +26,26 @@ function useGitReview(projectId: string, request: GitReviewRequest) {
   return response?.request === request ? response.result : undefined;
 }
 
-function ReviewNotice({ result, empty, className = 'notes-empty' }: { result?: GitReviewResult; empty: string; className?: string }) {
-  return <div className={className} role="status">{result?.kind === 'notice' ? result.message : result ? empty : 'Loading…'}</div>;
+function ReviewNotice({ result, empty, className }: { result?: GitReviewResult; empty: string; className?: string }) {
+  return <PanelEmptyState className={className} role="status">{result?.kind === 'notice' ? result.message : result ? empty : 'Loading…'}</PanelEmptyState>;
 }
 
 function FileList({ files, open, commit = false }: { files: GitReviewFile[]; open: (file: GitReviewFile) => void; commit?: boolean }) {
-  return <ul className="git-file-list">{files.map(file => {
+  return <PanelList>{files.map(file => {
     const slash = commit ? file.path.lastIndexOf('/') : -1;
     return <li key={file.path}>
-      <button type="button" className="git-file-row" title={file.previousPath ? `${file.previousPath} → ${file.path}` : file.path} onClick={() => open(file)}>
-        <span className="git-file-name">{file.path.slice(slash + 1)}
-          {slash !== -1 && <span className="git-file-directory">{file.path.slice(0, slash)}</span>}
-        </span>
-        <span className="git-file-status">{file.status}</span>
-      </button>
+      <PanelListRow
+        className="git-file-row"
+        title={<span className="git-file-name">{file.path.slice(slash + 1)}</span>}
+        subtitle={slash !== -1 ? <span className="git-file-directory">{file.path.slice(0, slash)}</span> : undefined}
+        meta={<StatusBadge className="git-file-status" tone="accent">{file.status}</StatusBadge>}
+        button={{
+          title: file.previousPath ? `${file.previousPath} → ${file.path}` : file.path,
+          onClick: () => open(file),
+        }}
+      />
     </li>;
-  })}</ul>;
+  })}</PanelList>;
 }
 
 function CommitDetail({ projectId, commit, open }: { projectId: string; commit: GitReviewCommit; open: OpenFile }) {
@@ -100,16 +105,22 @@ function CommitRow({ commit, select }: { commit: GitReviewCommit; select: (commi
   }, [active, subject]);
   const above = anchor && anchor.bottom > window.innerHeight / 2;
   return <li>
-    <button type="button" className="git-commit-row" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
-      onFocus={event => setFocused(event.currentTarget.matches(':focus-visible'))} onBlur={() => setFocused(false)}
-      onClick={event => {
-        setHovered(false);
-        setFocused(false);
-        select(commit, event.currentTarget);
-      }}>
-      <span ref={label} className="git-commit-subject">{subject}</span>
-      <CommitMetadata commit={commit} />
-    </button>
+    <PanelListRow
+      className="git-commit-row"
+      title={<span ref={label} className="git-commit-subject">{subject}</span>}
+      subtitle={<CommitMetadata commit={commit} />}
+      button={{
+        onMouseEnter: () => setHovered(true),
+        onMouseLeave: () => setHovered(false),
+        onFocus: event => setFocused(event.currentTarget.matches(':focus-visible')),
+        onBlur: () => setFocused(false),
+        onClick: event => {
+          setHovered(false);
+          setFocused(false);
+          select(commit, event.currentTarget);
+        },
+      }}
+    />
     {active && anchor && createPortal(
       <span className="git-commit-tooltip" role="tooltip" style={{
         left: anchor.left, width: anchor.width,
@@ -135,9 +146,9 @@ function GitReviewList({ projectId, kind, open, selectCommit }: {
     </section>);
   }
   if (result?.kind === 'commits' && result.commits.length) {
-    return <ul className="git-file-list">{result.commits.map(commit => (
+    return <PanelList>{result.commits.map(commit => (
       <CommitRow key={commit.hash} commit={commit} select={selectCommit} />
-    ))}</ul>;
+    ))}</PanelList>;
   }
   return <ReviewNotice result={result} empty="No commits on this checkout." />;
 }
@@ -235,11 +246,11 @@ function GitDiffReview({ projectId, selection: { file, commit, untracked }, dism
         <span title={file.path}>{file.path}</span>
         <button type="button" className="settings-close git-review-close" aria-label="Close Git diff" onClick={dismiss}><CloseIcon size={16} /></button>
       </header>
-      <div className="notes-filter-row git-review-toolbar">
-        <button type="button" className={`notes-filter-tab${split ? '' : ' active'}`} aria-pressed={!split} onClick={() => setSplit(false)}>Unified</button>
-        <button type="button" className={`notes-filter-tab${split ? ' active' : ''}`} aria-pressed={split} onClick={() => setSplit(true)}>Split</button>
+      <PanelFilterBar className="git-review-toolbar">
+        <PanelButton type="button" aria-pressed={!split} onClick={() => setSplit(false)}>Unified</PanelButton>
+        <PanelButton type="button" aria-pressed={split} onClick={() => setSplit(true)}>Split</PanelButton>
         <span role="status">{copyStatus}</span>
-      </div>
+      </PanelFilterBar>
       <div className="git-review-body">
         {result?.kind === 'diff' ? <PatchBody patch={result.patch} split={split} copy={copy} />
           : <ReviewNotice result={result} empty="No file differences." className="git-review-notice" />}
@@ -266,23 +277,23 @@ export function GitRightPanel({ projectId }: { projectId?: string }) {
     }
   }, [commit]);
   return <RightPanel aria-label="Git" onRequestClose={() => closeRightSidebar('git')}
-    header={commit ? <button ref={back} type="button" className="notes-back" onClick={() => setCommit(undefined)}>‹ Back</button>
+    header={commit ? <PanelButton ref={back} type="button" onClick={() => setCommit(undefined)}>‹ Back</PanelButton>
       : <><span className="right-panel-title">Git</span>
-      <button type="button" className="notes-new-btn" aria-label="Refresh Git" title="Refresh Git"
-        disabled={!projectId} onClick={() => setRevision(revision + 1)}><RefreshIcon size={14} /></button></>}>
-    {!commit && <nav className="notes-filter-row" aria-label="Git views">
-      <button type="button" className={`notes-filter-tab${kind === 'changes' ? ' active' : ''}`}
-        aria-pressed={kind === 'changes'} onClick={() => setKind('changes')}>Changes</button>
-      <button type="button" className={`notes-filter-tab${kind === 'commits' ? ' active' : ''}`}
-        aria-pressed={kind === 'commits'} onClick={() => setKind('commits')}>Commits</button>
-    </nav>}
+      <PanelButton variant="icon" type="button" aria-label="Refresh Git" title="Refresh Git"
+        disabled={!projectId} onClick={() => setRevision(revision + 1)}><RefreshIcon size={14} /></PanelButton></>}>
+    {!commit && <PanelFilterBar as="nav" aria-label="Git views">
+      <PanelButton type="button"
+        aria-pressed={kind === 'changes'} onClick={() => setKind('changes')}>Changes</PanelButton>
+      <PanelButton type="button"
+        aria-pressed={kind === 'commits'} onClick={() => setKind('commits')}>Commits</PanelButton>
+    </PanelFilterBar>}
     <div className="git-panel-body" ref={list} hidden={Boolean(commit)}>
       {projectId ? <GitReviewList key={`${kind}:${revision}`} projectId={projectId} kind={kind} open={setSelection}
         selectCommit={(selected, row) => {
           origin.current = { row, scrollTop: list.current?.scrollTop ?? 0 };
           setCommit(selected);
         }} />
-        : <div className="notes-empty">Select a project to view Git.</div>}
+        : <PanelEmptyState>Select a project to view Git.</PanelEmptyState>}
     </div>
     {projectId && commit && <div className="git-panel-body">
       <CommitDetail key={commit.hash} projectId={projectId} commit={commit} open={setSelection} />

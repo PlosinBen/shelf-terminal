@@ -76,7 +76,7 @@ UI chrome 一律使用 [tokens.css](../../src/renderer/styles/tokens.css) 的 3 
 
 [共用 renderer 設定初始化](../../src/renderer/renderer-settings.ts)在 Shell、Project 和獨立 modal renderer 掛載前讀取目前設定，將 `--font-interface`、`--font-mono` 和 `buildThemeVars()` 寫入文件根元素。設定更新沿用來源 Shell 的 store 及 main 傳給 Project 與開啟中 modal renderer 的設定通知。共用 base 樣式讓介面文字和表單控制項繼承文件字體，元件仍可局部覆寫。獨立 modal 文件保留透明背景，讓對話框遮罩下的工作區可見。
 
-[main.tsx](../../src/renderer/main.tsx) 依固定順序載入 8 支樣式表以維持既有 cascade，新增樣式請放入對應領域檔案，不要重排載入順序：
+[main.tsx](../../src/renderer/main.tsx) 依固定順序載入 9 支樣式表以維持既有 cascade，新增樣式請放入對應領域檔案，不要重排載入順序：
 
 1. `styles/tokens.css` — 靜態設計 token、共用焦點樣式、`prefers-reduced-motion`
 2. `styles/base.css` — reset、全域捲軸、根字型與基底元素樣式
@@ -84,8 +84,21 @@ UI chrome 一律使用 [tokens.css](../../src/renderer/styles/tokens.css) 的 3 
 4. `styles/settings.css` — Folder Picker、Settings、Project Edit、SSH 連線表單
 5. `styles/workspace-controls.css` — SearchBar、CommandPicker、QuickNote、Worktree 對話框與右側面板控制項
 6. `styles/agent.css` — AgentView、MessageList、InputZone、StatusBar、Decision／Picker／Plan
-7. `styles/panels.css` — Notes、Skills、MCP、Backup、DevTools、WebTab
-8. `styles/overlays.css` — 權限／外部連結／退出／Worktree 掃描／連結預覽浮層、共用動畫與 Autopilot／Delegation
+7. `styles/panel-content.css` — 面板共用內容元件的字級、間距、色彩與互動狀態
+8. `styles/panels.css` — Notes、Skills、Git、MCP、Backup、DevTools、WebTab 的領域佈局與樣式
+9. `styles/overlays.css` — 權限／外部連結／退出／Worktree 掃描／連結預覽浮層、共用動畫與 Autopilot／Delegation
+
+## 右側面板共用內容
+
+[PanelContent](../../src/renderer/components/PanelContent.tsx) 提供 Notes、Skills、Git、MCP、Backup 與 Autopilot 使用的內容元件。樣式由 [panel-content.css](../../src/renderer/styles/panel-content.css) 統一維護，優先使用 `--space-1` 到 `--space-4`。
+
+- `PanelEmptyState` 提供 14px 主文和次要文字色。
+- `PanelActionBar` 排列動作。原生 `PanelButton` 提供 12px 字級及 default、primary、danger、icon 四種樣式，接受原生按鈕屬性與 ref。
+- `PanelFilterBar` 提供篩選列的間距與分隔線。呼叫端為 `PanelButton` 設定 `aria-pressed` 或 `aria-selected`，同時控制選取樣式。
+- `PanelList` 提供原生清單。每個 `li` 內的 `PanelListRow` 共用內距、hover 與焦點樣式，主標為 14px，副標和元資料為 12px。可操作的列用原生按鈕，有獨立動作時讓主按鈕與動作按鈕並列。
+- `StatusBadge` 提供 12px、等寬數字與 neutral、accent、warning、danger、success 語意色。
+
+使用 `className` 保留功能 selector 或套用領域佈局。空狀態、清單列與工具列的共用規則集中在原語樣式表。功能樣式表負責表單、編輯器、截斷與分區等領域需求。
 
 ## Git diff
 
@@ -112,5 +125,5 @@ web.fetch、browser_open 與 External URL intent 使用相同的 Shell portal �
 - **語意互動元素**：可點擊項目一律使用 `<button>`（或完整鍵盤語意），禁止裸 `<div onClick>`；可拖曳調寬分隔線共用 `ResizeSeparator`（支援方向鍵調整）。
 - **鍵盤焦點與終端機**：`tokens.css` 為按鈕、連結、下拉選單、核取方塊、分隔線以及依賴外框提示焦點的表單欄位提供共用焦點環。表單容器標記 `tabFieldScope` 配合 `handleWorkspaceTab`（[workspace-tab.ts](../../src/renderer/utils/workspace-tab.ts)），工具列與狀態列維持 `tabIndex={-1}`，避免搶走 xterm 的 `Tab` 焦點（見 `keybindings-shell#14`）。
 - **文字欄位焦點**：`textarea` 預設以游標提示焦點。`tokens.css` 明確關閉 Chromium 的原生外框，所以新增正文編輯器可直接沿用此行為。MCP 等需要焦點環的表單可在容器加上 `focus-ring-fields`，讓其中的 `textarea` 套用共用環。一般 `input` 和 `select` 保有共用環。提供局部焦點提示的欄位樣式可設 `--control-focus-outline: none`，例如 Settings 文字欄位與 Projects 搜尋的焦點邊框，以及 Command Picker 的文字游標。分頁重新命名以選取反白和游標提示編輯狀態，並用 1px 透明邊框維持輸入框尺寸。Terminal 搜尋與 Settings 下拉選單保有焦點環。專案連線提示的焦點樣式由 `layout.css` 管理，選單候選項反白由各選單管理。
-- **右側面板**使用 `RightPanel` 外框與寬度／清理契約（見 `renderer-shell#1`–`#3`）。標題、精簡標頭動作與返回控制以 [Notes](../../src/renderer/components/NotesView.tsx) 和 [Skills](../../src/renderer/components/SkillsView.tsx) 為參考。分頁見 [NotesList](../../src/renderer/components/NotesList.tsx)，緊湊工具列動作、標題與次要資訊的層級及空狀態見 [Agent Board](../../src/renderer/components/AgentBoard.tsx)。沿用 [panels.css](../../src/renderer/styles/panels.css) 的既有樣式，在同一渲染環境核對同角色控制項的字級、顏色、背景、間距及選取狀態，驗收入口見 [Git RightPanel](../verification.md#git-rightpanel)。
+- **右側面板**使用 `RightPanel` 外框與寬度／清理契約（見 `renderer-shell#1`–`#3`）。標題、精簡標頭動作與返回控制以 [Notes](../../src/renderer/components/NotesView.tsx) 和 [Skills](../../src/renderer/components/SkillsView.tsx) 為參考。分頁見 [NotesList](../../src/renderer/components/NotesList.tsx)，緊湊工具列動作、標題與次要資訊的層級及空狀態見 [Agent Board](../../src/renderer/components/AgentBoard.tsx)。使用上節的共用內容元件，在同一渲染環境核對同角色控制項的字級、顏色、背景、間距及選取狀態，驗收入口見 [Git RightPanel](../verification.md#git-rightpanel)。
   Git Commits 清單沿用 Skills 列的上下 10px、左右 16px 內距。標題與提交資訊間隔 2px。每列底部（含末列）都有 1px 的 `--border` 全寬分隔線。

@@ -1,3 +1,4 @@
+import { PanelActionBar, PanelButton, PanelEmptyState, PanelList, PanelListRow, StatusBadge } from './PanelContent';
 import { useEffect, useState, useCallback, useId } from 'react';
 import { tabFieldScope } from '../utils/workspace-tab';
 import { closeRightSidebar } from '../store';
@@ -154,9 +155,9 @@ export function McpView() {
       header={(
         <>
           <span className="right-panel-title">MCP</span>
-          <span className="notes-header-actions">
-            <button className="mcp-help-btn" onClick={() => setShowHelp((v) => !v)} title="What is this?">?</button>
-          </span>
+          <PanelActionBar>
+            <PanelButton variant="icon" className="mcp-help-btn" onClick={() => setShowHelp((v) => !v)} title="What is this?">?</PanelButton>
+          </PanelActionBar>
         </>
       )}
     >
@@ -174,25 +175,29 @@ export function McpView() {
         )}
 
         {servers === null ? (
-          <p className="web-settings-hint">Loading…</p>
+          <PanelEmptyState>Loading…</PanelEmptyState>
         ) : entries.length === 0 ? (
-          <p className="web-settings-hint">No MCP servers configured.</p>
+          <PanelEmptyState>No MCP servers configured.</PanelEmptyState>
         ) : (
-          <ul className="web-list">
+          <PanelList>
             {entries.map(([name, block]) => (
-              <li key={name} className="web-list-item">
-                <span className="web-list-main">{name}</span>
-                <span className="mcp-list-type">{block.type}</span>
-                <span className="web-list-sub mcp-list-summary">{summary(block)}</span>
-                <button className="web-list-action" onClick={() => startEdit(name, block)}>Edit</button>
-                <button className="web-list-action" onClick={() => void remove(name)}>Remove</button>
+              <li key={name} className="mcp-list-item">
+                <PanelListRow
+                  title={<span className="mcp-list-name">{name}</span>}
+                  subtitle={<span className="mcp-list-summary">{summary(block)}</span>}
+                  meta={<StatusBadge>{block.type}</StatusBadge>}
+                  actions={<>
+                    <PanelButton onClick={() => startEdit(name, block)}>Edit</PanelButton>
+                    <PanelButton variant="danger" onClick={() => void remove(name)}>Remove</PanelButton>
+                  </>}
+                />
               </li>
             ))}
-          </ul>
+          </PanelList>
         )}
 
         {form === null ? (
-          <button className="mcp-add-btn" onClick={startAdd}>+ Add server</button>
+          <PanelButton className="mcp-add-btn" onClick={startAdd}>+ Add server</PanelButton>
         ) : (
           <div className="mcp-form focus-ring-fields" {...tabFieldScope}>
             <div className="mcp-form-row">
@@ -242,10 +247,10 @@ export function McpView() {
               </>
             )}
             {error && !error.field && <p className="mcp-form-error" role="alert">{error.message}</p>}
-            <div className="mcp-form-actions">
-              <button className="mcp-form-cancel" onClick={cancel}>Cancel</button>
-              <button className="mcp-form-save" onClick={() => void save()}>Save</button>
-            </div>
+            <PanelActionBar className="mcp-form-actions">
+              <PanelButton className="mcp-form-cancel" onClick={cancel}>Cancel</PanelButton>
+              <PanelButton variant="primary" className="mcp-form-save" onClick={() => void save()}>Save</PanelButton>
+            </PanelActionBar>
           </div>
         )}
       </div>

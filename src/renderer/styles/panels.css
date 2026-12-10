@@ -1,31 +1,5 @@
 /* ── Notes panel ─────────────────────────────────────────── */
 
-.notes-header-actions {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-}
-
-.notes-mode-btn {
-  font-size: var(--text-sm);
-  color: var(--text-muted);
-  padding: 2px 8px;
-  border-radius: var(--radius-control);
-  background: transparent;
-  border: 1px solid transparent;
-}
-
-.notes-mode-btn:hover {
-  background: var(--surface);
-  color: var(--text);
-}
-
-.notes-mode-btn.active {
-  background: var(--surface);
-  color: var(--text);
-  border-color: var(--border);
-}
-
 .right-panel-close {
   flex-shrink: 0;
   font-size: var(--text-lg);
@@ -46,13 +20,6 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-}
-
-.notes-empty {
-  padding: 24px 16px;
-  color: var(--text-muted);
-  font-size: var(--text-lg);
-  text-align: center;
 }
 
 .notes-textarea {
@@ -282,12 +249,6 @@
   color: var(--text-muted);
 }
 
-.agent-board-list .notes-list-item {
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--space-1);
-}
-
 .agent-board-title {
   color: var(--text);
   font-size: var(--text-base);
@@ -301,8 +262,8 @@
   line-height: 1.6;
 }
 
-.agent-board-detail .notes-back {
-  margin-inline-start: -6px;
+.agent-board-back {
+  margin-inline-start: calc(-1 * var(--space-2));
 }
 
 .agent-board-detail .agent-board-title {
@@ -311,62 +272,13 @@
 
 .agent-board-detail .notes-list-time {
   margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
 }
 
 .agent-board-message {
   margin-top: var(--space-3);
   white-space: pre-wrap;
-}
-
-.notes-back {
-  font-size: var(--text-base);
-  color: var(--text-muted);
-  background: transparent;
-  padding: 0 6px;
-  border-radius: var(--radius-control);
-}
-
-.notes-back:hover {
-  background: var(--surface);
-  color: var(--text);
-}
-
-.notes-header-actions .notes-back {
-  font-size: var(--text-sm);
-}
-
-.notes-filter-row {
-  display: flex;
-  gap: 4px;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
-}
-
-.notes-filter-tab {
-  font-size: var(--text-sm);
-  padding: 3px 10px;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--text-muted);
-  border: 1px solid transparent;
-}
-
-.notes-filter-tab:hover {
-  background: var(--surface);
-  color: var(--text);
-}
-
-.notes-filter-tab.active {
-  background: var(--surface);
-  color: var(--text);
-  border-color: var(--border);
-}
-
-.notes-filter-count {
-  margin-left: 4px;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
 }
 
 /* Bulk-action row appears below the filter row when the "Done" filter is
@@ -381,56 +293,20 @@
   flex-shrink: 0;
 }
 
-.notes-bulk-delete {
-  font-size: var(--text-sm);
-  padding: 3px 10px;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--text-muted);
-  border: 1px solid var(--border);
-}
-
-.notes-bulk-delete:hover {
-  background: var(--danger);
-  color: var(--on-danger);
-  border-color: var(--danger);
-}
-
-.notes-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
 .notes-list-item {
-  display: flex;
-  width: 100%;
-  text-align: start;
-  justify-content: space-between;
-  align-items: center;
-  padding: 10px 16px;
   border-bottom: 1px solid var(--border);
-  cursor: pointer;
-  font-size: var(--text-base);
-  gap: 8px;
 }
 
-.notes-list-item:hover {
-  background: var(--surface);
-}
-
-:is(.notes-list-item, .skills-list-main, .skills-file-name):focus-visible {
+.skills-file-name:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 
 .notes-list-title {
-  line-height: 1.4;
-  flex: 1;
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--text);
 }
 
 /* ── Skills panel (reuses right-panel + notes-* editor classes) ── */
@@ -470,6 +346,10 @@
   font: inherit;
 }
 
+.skills-github-import-body strong {
+  font-size: var(--text-base);
+}
+
 .skills-github-import-description {
   margin: 2px 0 0;
 }
@@ -497,7 +377,7 @@
   color: var(--text-muted);
 }
 
-.skills-github-import .notes-header-actions {
+.skills-github-import .panel-action-bar {
   justify-content: flex-end;
   flex-wrap: wrap;
   padding: 8px 12px;
@@ -510,42 +390,16 @@
 }
 
 .skills-list-item {
-  padding-right: 16px;
   border-bottom: 1px solid var(--border);
-  display: flex;
-  align-items: center;
-  gap: 8px;
 }
 
 .skills-list-main {
-  flex: 1;
   align-self: stretch;
-  min-width: 0;
-  padding: 10px 0 10px 16px;
-  text-align: start;
-}
-
-.skills-list-main > span {
-  display: block;
-}
-
-.skills-list-item:hover {
-  background: var(--surface);
 }
 
 /* Lock toggle sits at the row's edge. Unlocked is faded until row-hover so it
    reads as a quiet affordance; locked stays visible as a status. */
 .skills-lock-toggle {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 4px;
-  border-radius: var(--radius-control);
-  color: var(--text-muted);
   opacity: 0;
 }
 
@@ -558,18 +412,7 @@
   color: var(--text);
 }
 
-.skills-lock-toggle:hover {
-  background: var(--border);
-  color: var(--text);
-}
-
 /* Editor lock button: icon + label inline. */
-.skills-lock-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
 /* Disabled skill: the whole row dims to read as "not mounted", but its controls
    stay usable so it can be re-enabled. */
 .skills-list-item.disabled .skills-list-main {
@@ -580,16 +423,6 @@
    affordance); disabled stays visible + accented as a status. Mirrors the lock
    toggle's edge placement. */
 .skills-enable-toggle {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: none;
-  border: none;
-  padding: 4px;
-  border-radius: var(--radius-control);
-  cursor: pointer;
-  color: var(--text-muted);
   opacity: 0.55;
 }
 
@@ -602,37 +435,27 @@
   color: var(--agent-error);
 }
 
-.skills-enable-toggle:hover {
-  background: var(--border);
-  color: var(--text);
-}
-
 /* Editor enable button: icon + label inline (mirrors skills-lock-btn). */
-.skills-enable-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
 .skills-enable-btn.disabled {
   color: var(--agent-error);
 }
 
 .skills-list-name {
-  font-size: var(--text-base);
-  line-height: 1.4;
   color: var(--text);
   font-weight: 600;
 }
 
-.skills-list-desc,
+.skills-github-import-body strong {
+  font-size: var(--text-base);
+}
+
 .skills-github-import-description {
   font-size: var(--text-sm);
   color: var(--text-muted);
 }
 
 .skills-list-desc {
-  margin-top: 2px;
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -739,9 +562,7 @@
 .skills-file-add-ok:disabled { opacity: 0.4; cursor: default; }
 
 .notes-list-time {
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .notes-list-item-done .notes-list-title {
@@ -788,21 +609,16 @@
   cursor: pointer;
 }
 
-.notes-mode-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
+.notes-view .notes-mode-row,
+.skills-editor-actions {
+  padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
 
-.skills-view .notes-mode-row {
+.skills-editor-actions {
   flex-wrap: wrap;
-}
-
-.skills-view .notes-mode-row button {
-  white-space: nowrap;
+  padding-block: var(--space-1);
 }
 
 .skills-view .notes-textarea {
@@ -810,55 +626,14 @@
   min-height: 0;
 }
 
-.notes-mode-spacer {
+:is(.notes-mode-spacer, .skills-editor-action-spacer) {
   flex: 1;
 }
 
-.notes-delete-btn {
-  font-size: var(--text-sm);
-  color: var(--text-muted);
-  background: transparent;
-  padding: 2px 8px;
-  border-radius: var(--radius-control);
-}
-
-.notes-delete-btn:hover {
-  background: color-mix(in srgb, var(--agent-error) 8%, transparent);
-  color: var(--agent-error);
-}
-
-.notes-send-btn {
-  font-size: var(--text-sm);
-  color: var(--text);
-  background: transparent;
-  padding: 2px 8px;
-  border-radius: var(--radius-control);
-  margin-right: 4px;
-}
-
-.notes-send-btn:hover:not(:disabled) {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-.notes-send-btn:disabled {
-  color: var(--text-muted);
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.notes-new-btn {
+.notes-view .notes-new-btn,
+.skills-view [title="New skill"] {
   font-size: var(--text-lg);
   line-height: 1;
-  color: var(--text-muted);
-  background: transparent;
-  padding: 2px 8px;
-  border-radius: var(--radius-control);
-}
-
-.notes-new-btn:hover {
-  background: var(--surface);
-  color: var(--text);
 }
 
 /* ── Quick Note overlay ── */
@@ -1137,12 +912,12 @@
   flex: 1;
   min-width: 0;
 }
-.backup-check-text .web-list-main { word-break: break-word; }
-.backup-check-text .web-list-sub { white-space: normal; }
+.backup-check-title { font-size: var(--text-base); overflow-wrap: anywhere; }
+.backup-check-detail { color: var(--text-muted); font-size: var(--text-sm); }
+.backup-check-title .panel-status-badge { margin-inline-start: var(--space-2); }
 .backup-actions {
-  display: flex;
   justify-content: flex-end;
-  margin-top: 12px;
+  margin-top: var(--space-3);
 }
 .backup-status {
   font-size: var(--text-sm);
@@ -1150,53 +925,20 @@
 }
 .backup-status-ok { color: var(--agent-success); }
 .backup-status-err { color: var(--agent-error); }
-.backup-mode-toggle {
-  display: flex;
-  gap: 4px;
-  margin-bottom: 12px;
-  margin-top: 16px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-}
-.backup-actions .backup-status { margin: 0; align-self: center; }
-.backup-mode-btn {
-  background: none;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
-  color: var(--text-muted);
-  cursor: pointer;
-  font-size: var(--text-sm);
-  padding: 4px 12px;
-}
-.backup-mode-btn.active {
-  background: var(--surface);
-  color: var(--text);
-  border-color: var(--accent, var(--text-muted));
-}
-.backup-actions { gap: 8px; }
 
 /* ── Backup operation panel ── */
 
 .backup-panel-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  padding: 10px 12px 0;
-  border-bottom: 1px solid var(--border);
 }
 
 .backup-panel-tab {
-  padding: 8px 10px;
-  color: var(--text-muted);
   border-bottom: 2px solid transparent;
-  font-size: var(--text-sm);
+  border-radius: 0;
 }
 
-.backup-panel-tab:hover {
-  color: var(--text);
-}
-
-.backup-panel-tab.active {
-  color: var(--accent);
+.backup-panel-tab[aria-selected="true"] {
   border-bottom-color: var(--accent);
 }
 
@@ -1321,23 +1063,6 @@
   cursor: not-allowed;
 }
 
-.backup-item-badge {
-  display: inline-block;
-  margin-left: 7px;
-  padding: 1px 5px;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
-  color: var(--accent);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  text-transform: uppercase;
-}
-
-.backup-item-badge.invalid {
-  background: color-mix(in srgb, var(--agent-error) 8%, var(--bg-secondary));
-  color: var(--agent-error);
-}
-
 .import-panel {
   display: flex;
   flex-direction: column;
@@ -1358,26 +1083,6 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-}
-
-.import-impact {
-  display: inline-block;
-  margin-left: 7px;
-  padding: 1px 5px;
-  border-radius: var(--radius-pill);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  text-transform: uppercase;
-}
-
-.import-impact.new {
-  background: color-mix(in srgb, var(--agent-success) 8%, var(--bg-secondary));
-  color: var(--agent-success);
-}
-
-.import-impact.replace-local {
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
-  color: var(--accent);
 }
 
 .import-category-issue {
@@ -1492,9 +1197,6 @@
 }
 
 /* ── MCP (right-sidebar view) ── */
-/* The panel shell is shared (.right-panel); this is the scrollable body that
-   hosts the MCP list + add/edit form (the inner .web-list / .mcp-form styles
-   below are reused as-is from when MCP lived in Settings). */
 .mcp-view-body {
   flex: 1;
   overflow-y: auto;
@@ -1503,46 +1205,20 @@
 }
 
 /* ── MCP settings ── */
-.mcp-help-btn {
-  margin-left: 8px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  border: 1px solid var(--border);
-  background: none;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  line-height: 1;
-  cursor: pointer;
-  vertical-align: middle;
-}
-.mcp-help-btn:hover { background: var(--surface); color: var(--text); }
 .mcp-help { border-left: 2px solid var(--accent); padding-left: 10px; }
 .mcp-help code { font-family: var(--font-mono, monospace); }
-.mcp-list-type {
-  font-size: var(--text-sm);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--accent);
-  flex-shrink: 0;
-}
 .mcp-list-summary {
-  flex: 1;
+  display: block;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   font-family: var(--font-mono, monospace);
 }
 .mcp-add-btn {
-  margin-top: 12px;
-  background: none;
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-panel);
-  color: var(--text-muted);
-  cursor: pointer;
-  font-size: var(--text-sm);
-  padding: 8px 12px;
+  margin-top: var(--space-2);
+  border-color: var(--border);
 }
-.mcp-add-btn:hover { border-color: var(--accent); color: var(--text); }
+
 .mcp-form {
   margin-top: 12px;
   border: 1px solid var(--border);
@@ -1571,19 +1247,6 @@
 .conn-input[aria-invalid="true"] { border-color: var(--agent-error); }
 
 .mcp-form-error { color: var(--agent-error); font-size: var(--text-sm); margin: 0; }
-.mcp-form-actions { display: flex; gap: 8px; }
-.mcp-form-save,
-.mcp-form-cancel {
-  border-radius: var(--radius-control);
-  cursor: pointer;
-  font-size: var(--text-base);
-  padding: 6px 14px;
-  border: 1px solid var(--border);
-}
-.mcp-form-save { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-.mcp-form-cancel { background: none; color: var(--text-muted); }
-.mcp-form-cancel:hover { color: var(--text); }
-
 .web-grants-project {
   font-size: var(--text-sm);
   font-weight: 600;
@@ -1608,7 +1271,7 @@
   overflow: auto;
 }
 
-.git-panel-body .notes-empty {
+.git-panel-body .panel-empty-state {
   overflow-wrap: anywhere;
 }
 
@@ -1630,71 +1293,23 @@
   font-size: var(--text-sm);
 }
 
-.git-file-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-
-.git-file-row,
 .git-commit-row {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  width: 100%;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  border: 0;
-  font-size: var(--text-sm);
-}
-
-.git-file-row:hover,
-.git-commit-row:hover {
-  background: var(--surface-hover);
-}
-
-.git-file-row {
-  padding: 8px 16px;
-}
-
-.git-file-name {
-  font-size: var(--text-base);
-  line-height: 1.4;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  flex: 1;
-}
-
-.git-commit-row {
-  display: grid;
-  gap: 2px;
-  grid-template-columns: minmax(0, 1fr);
-  padding: 10px 16px;
   border-bottom: 1px solid var(--border);
-}
-
-.git-file-status {
-  color: var(--accent);
-  font-size: var(--text-sm);
 }
 
 .git-commit-subject,
 .git-commit-row .git-commit-meta {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .git-commit-subject {
-  font-size: var(--text-base);
-  line-height: 1.4;
   font-weight: 600;
 }
 
-.git-commit-meta,
-.git-file-directory {
-  display: block;
+.git-commit-meta {
   color: var(--text-muted);
   font-size: var(--text-sm);
 }

@@ -69,10 +69,6 @@
   min-height: 0;
   overflow: auto;
 }
-.autopilot-worker-total {
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-}
 .autopilot-panel {
   container-type: inline-size;
   --end-action-width: 28px;
@@ -398,16 +394,15 @@
 
 /* Paint-only affordances keep layout and focus timing independent of motion. */
 :where(.tab, .sidebar-item, .folder-picker-item, .context-menu-item, .web-list-item,
-       .right-tab-btn, .settings-tab, .settings-close, .conn-btn, .mcp-form-save,
-       .mcp-form-cancel, .agent-status-interactive, .agent-perm-option, .agent-input-action) {
+       .right-tab-btn, .settings-tab, .settings-close, .conn-btn,
+       .agent-status-interactive, .agent-perm-option, .agent-input-action) {
   transition:
     color var(--motion-fast) ease-out,
     background-color var(--motion-fast) ease-out,
     border-color var(--motion-fast) ease-out;
 }
 
-:where(.tab-activate, .right-tab-btn, .conn-btn, .mcp-form-save, .mcp-form-cancel,
-       .agent-input-action):active:enabled:not([aria-disabled="true"]) {
+:where(.tab-activate, .right-tab-btn, .conn-btn, .agent-input-action):active:enabled:not([aria-disabled="true"]) {
   transform: translateY(1px);
 }
 

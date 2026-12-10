@@ -1,3 +1,4 @@
+import { PanelActionBar, PanelButton, PanelEmptyState, PanelFilterBar, StatusBadge } from './PanelContent';
 import { useEffect } from 'react';
 import { tabFieldScope } from '../utils/workspace-tab';
 import type { ConfigBackupBinding } from '@shared/config-backup';
@@ -86,8 +87,8 @@ export function BackupView() {
       onRequestClose={() => closeRightSidebar('backup')}
       header={<span className="right-panel-title">Backup</span>}
     >
-      <div className="backup-panel-tabs" role="tablist" aria-label="Backup operations">
-        <button
+      <PanelFilterBar className="backup-panel-tabs" role="tablist" aria-label="Backup operations">
+        <PanelButton
           className={`backup-panel-tab${panel.activeTab === 'backup' ? ' active' : ''}`}
           role="tab"
           aria-selected={panel.activeTab === 'backup'}
@@ -95,8 +96,8 @@ export function BackupView() {
           onClick={() => setBackupActiveTab('backup')}
         >
           Back up
-        </button>
-        <button
+        </PanelButton>
+        <PanelButton
           className={`backup-panel-tab${panel.activeTab === 'import' ? ' active' : ''}`}
           role="tab"
           aria-selected={panel.activeTab === 'import'}
@@ -104,8 +105,8 @@ export function BackupView() {
           onClick={() => setBackupActiveTab('import')}
         >
           Import
-        </button>
-      </div>
+        </PanelButton>
+      </PanelFilterBar>
 
       <div className="backup-panel-body" role="tabpanel">
         {panel.activeTab === 'backup' ? (
@@ -137,7 +138,7 @@ function BackupConfig({ panel }: { panel: ReturnType<typeof getBackupPanelSnapsh
             <h3>Back up this machine</h3>
             <p className="web-settings-hint">Uses this machine's Git credentials.</p>
           </div>
-          <button className="web-list-action" disabled={running} onClick={beginBackupConfigEdit}>Edit</button>
+          <PanelButton disabled={running} onClick={beginBackupConfigEdit}>Edit</PanelButton>
         </div>
         <dl className="backup-config-details">
           <dt>Remote</dt>
@@ -153,22 +154,20 @@ function BackupConfig({ panel }: { panel: ReturnType<typeof getBackupPanelSnapsh
             </div>
             {panel.selectionExpanded ? (
               panel.selectedIds.length > 0 && (
-                <button
-                  className="web-list-action"
+                <PanelButton
                   disabled={running}
                   onClick={() => setBackupSelectionExpanded(false)}
                 >
                   Done
-                </button>
+                </PanelButton>
               )
             ) : (
-              <button
-                className="web-list-action"
+              <PanelButton
                 disabled={running}
                 onClick={() => setBackupSelectionExpanded(true)}
               >
                 Change selection
-              </button>
+              </PanelButton>
             )}
           </div>
 
@@ -195,15 +194,14 @@ function BackupConfig({ panel }: { panel: ReturnType<typeof getBackupPanelSnapsh
         </section>
         {panel.status && <p className="backup-status backup-status-ok">{panel.status}</p>}
         {panel.error && <p className="backup-status backup-status-err">{panel.error}</p>}
-        <div className="backup-actions">
-          <button
-            className="conn-btn conn-btn-next"
+        <PanelActionBar className="backup-actions">
+          <PanelButton variant="primary"
             disabled={running || panel.selectedIds.length === 0}
             onClick={() => requestBackupRun(getBackupPanelSnapshot().selectedIds)}
           >
             {running ? 'Backing up…' : 'Back up now'}
-          </button>
-        </div>
+          </PanelButton>
+        </PanelActionBar>
       </section>
     );
   }
@@ -239,20 +237,19 @@ function BackupConfig({ panel }: { panel: ReturnType<typeof getBackupPanelSnapsh
         <span className="backup-field-hint">Display name shown when importing.</span>
       </label>
       {panel.error && <p className="backup-status backup-status-err">{panel.error}</p>}
-      <div className="backup-actions">
+      <PanelActionBar className="backup-actions">
         {panel.configEditing && (
-          <button className="conn-btn conn-btn-cancel" disabled={saving} onClick={cancelBackupConfigEdit}>
+          <PanelButton disabled={saving} onClick={cancelBackupConfigEdit}>
             Cancel
-          </button>
+          </PanelButton>
         )}
-        <button
-          className="conn-btn conn-btn-next"
+        <PanelButton variant="primary"
           disabled={saving || !dirty}
           onClick={() => requestBackupSettingsSave(getBackupPanelSnapshot().configDraft)}
         >
           {saving ? 'Saving…' : 'Save settings'}
-        </button>
-      </div>
+        </PanelButton>
+      </PanelActionBar>
     </section>
   );
 }
@@ -319,12 +316,12 @@ function BackupSelectionGroup({
             onChange={() => toggleBackupItemSelection(item.id)}
           />
           <span className="backup-check-text">
-            <span className="web-list-main">
+            <span className="backup-check-title">
               {item.name}
-              {item.valid && !intent.has(item.id) && <span className="backup-item-badge">New</span>}
-              {!item.valid && <span className="backup-item-badge invalid">Invalid</span>}
+              {item.valid && !intent.has(item.id) && <StatusBadge tone="accent">New</StatusBadge>}
+              {!item.valid && <StatusBadge className="backup-item-badge invalid" tone="danger">Invalid</StatusBadge>}
             </span>
-            <span className="web-list-sub">
+            <span className="backup-check-detail">
               {item.valid ? (item.detail ?? item.kind) : item.invalidReason}
             </span>
           </span>
@@ -363,18 +360,17 @@ function ImportPanel({ panel }: { panel: ReturnType<typeof getBackupPanelSnapsho
           onChange={(event) => updateImportUrl(event.target.value)}
         />
       </label>
-      <div className="backup-actions">
-        <button
-          className="conn-btn conn-btn-next"
+      <PanelActionBar className="backup-actions">
+        <PanelButton variant="primary"
           disabled={finding || applying || !panel.importUrl.trim()}
           onClick={requestImportSourceDiscovery}
         >
           {finding ? 'Finding…' : 'Find backups'}
-        </button>
-      </div>
+        </PanelButton>
+      </PanelActionBar>
 
       {panel.importSources && panel.importSources.length === 0 && (
-        <p className="web-settings-hint">No Shelf backups found at this remote.</p>
+        <PanelEmptyState>No Shelf backups found at this remote.</PanelEmptyState>
       )}
 
       {panel.importSources && panel.importSources.length > 0 && (
@@ -405,13 +401,12 @@ function ImportPanel({ panel }: { panel: ReturnType<typeof getBackupPanelSnapsho
               <h3>Items to import</h3>
               <p className="web-settings-hint">Selected items will replace the same local item.</p>
             </div>
-            <button
-              className="web-list-action"
+            <PanelButton
               disabled={applying || validItems.length === 0 || allValidSelected}
               onClick={selectAllValidImportItems}
             >
               Select all
-            </button>
+            </PanelButton>
           </div>
           <div className="backup-selection-groups">
             <ImportSelectionGroup
@@ -431,17 +426,16 @@ function ImportPanel({ panel }: { panel: ReturnType<typeof getBackupPanelSnapsho
           <p className="import-selection-count">
             {panel.importSelectedIds.length} selected
           </p>
-          <div className="backup-actions">
-            <button
-              className="conn-btn conn-btn-next"
+          <PanelActionBar className="backup-actions">
+            <PanelButton variant="primary"
               disabled={applying || panel.importSelectedIds.length === 0}
               onClick={requestImportApply}
             >
               {applying
                 ? 'Importing…'
                 : `Import ${panel.importSelectedIds.length} item${panel.importSelectedIds.length === 1 ? '' : 's'}`}
-            </button>
-          </div>
+            </PanelButton>
+          </PanelActionBar>
         </section>
       )}
 
@@ -481,17 +475,17 @@ function ImportSelectionGroup({
             onChange={() => toggleImportItemSelection(item.id)}
           />
           <span className="backup-check-text">
-            <span className="web-list-main">
+            <span className="backup-check-title">
               {item.name}
               {item.valid ? (
-                <span className={`import-impact ${item.impact}`}>
+                <StatusBadge tone={item.impact === 'new' ? 'success' : 'warning'}>
                   {item.impact === 'new' ? 'New' : 'Replace local'}
-                </span>
+                </StatusBadge>
               ) : (
-                <span className="backup-item-badge invalid">Invalid</span>
+                <StatusBadge className="backup-item-badge invalid" tone="danger">Invalid</StatusBadge>
               )}
             </span>
-            <span className="web-list-sub">
+            <span className="backup-check-detail">
               {item.valid ? (item.detail ?? item.kind) : item.invalidReason}
             </span>
           </span>

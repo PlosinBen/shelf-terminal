@@ -1,3 +1,4 @@
+import { PanelButton, PanelEmptyState, PanelList, PanelListRow } from './PanelContent';
 import { useEffect, useState } from 'react';
 import { BOARD_SCOPE, type BoardRecord, type BoardSummary } from '@shared/agent-message-board';
 
@@ -46,13 +47,13 @@ export function AgentBoard({ projectId }: { projectId: string }) {
           <option value={BOARD_SCOPE.PROJECT}>Project</option>
           <option value={BOARD_SCOPE.APP}>App</option>
         </select>
-        <button className="notes-filter-tab" type="button" onClick={() => refresh(n => n + 1)}>Refresh</button>
+        <PanelButton onClick={() => refresh(n => n + 1)}>Refresh</PanelButton>
         <input aria-label="Message ID" placeholder="Message ID" value={lookup} onChange={event => setLookup(event.target.value)} />
-        <button className="notes-filter-tab" type="submit" disabled={!lookup.trim()}>Open ID</button>
+        <PanelButton type="submit" disabled={!lookup.trim()}>Open ID</PanelButton>
       </form>
       {selected ? (
         <div className="agent-board-detail">
-          <button className="notes-back" type="button" onClick={() => setSelected(null)}>Back to messages</button>
+          <PanelButton className="agent-board-back" onClick={() => setSelected(null)}>Back to messages</PanelButton>
           {detailError ? <p role="alert">{detailError}</p> : record?.id === selected ? (
             <>
               <h3 className="agent-board-title">{record.title}</h3>
@@ -61,18 +62,20 @@ export function AgentBoard({ projectId }: { projectId: string }) {
             </>
           ) : <p>Loading message…</p>}
         </div>
-      ) : listError ? <p className="agent-board-status" role="alert">{listError}</p> : messages === null ? <p className="notes-empty">Loading messages…</p> :
-        messages.length === 0 ? <p className="notes-empty">No messages.</p> : (
-          <ul className="notes-list agent-board-list">
+      ) : listError ? <p className="agent-board-status" role="alert">{listError}</p> : messages === null ? <PanelEmptyState className="notes-empty">Loading messages…</PanelEmptyState> :
+        messages.length === 0 ? <PanelEmptyState className="notes-empty">No messages.</PanelEmptyState> : (
+          <PanelList>
             {messages.map(message => (
               <li key={message.id}>
-                <button className="notes-list-item" type="button" onClick={() => setSelected(message.id)}>
-                  <span className="agent-board-title">{message.title}</span>
-                  <span className="notes-list-time">{message.id} · {message.category} · {new Date(message.createdAt).toLocaleString()}</span>
-                </button>
+                <PanelListRow
+                  className="notes-list-item"
+                  title={<span className="agent-board-title">{message.title}</span>}
+                  subtitle={<span className="notes-list-time">{message.id} · {message.category} · {new Date(message.createdAt).toLocaleString()}</span>}
+                  button={{ onClick: () => setSelected(message.id) }}
+                />
               </li>
             ))}
-          </ul>
+          </PanelList>
         )}
     </section>
   );

@@ -42,6 +42,14 @@ for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
   test(`Renderer typography at the default panel width in ${theme}`, async ({ shelfApp: { page, userDataDir } }, testInfo) => {
     const cwd = join(userDataDir, 'typography-repo');
     fixture(cwd);
+    writeFileSync(join(userDataDir, 'mcp-servers.json'), JSON.stringify({
+      'workspace-tools': { type: 'stdio', command: 'node', args: ['workspace-tools.mjs'] },
+      'documentation': { type: 'http', url: 'https://docs.example.invalid/mcp' },
+    }));
+    writeFileSync(join(userDataDir, 'config-backup.json'), JSON.stringify({
+      remoteUrl: 'https://git.example.invalid/shelf-backup.git',
+      machineLabel: 'Review workstation',
+    }));
     await page.evaluate(async ({ folder, themeName }) => {
       const settings = await window.shelfApi.settings.load();
       await window.shelfApi.settings.save({ ...settings, themeName });
@@ -65,13 +73,13 @@ for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
     await expect(page.locator('.bottom-bar')).toHaveCSS('font-size', '12px');
     await sidebar.screenshot({ path: testInfo.outputPath('sidebar.png'), scale: 'css' });
 
-    const capture = async (name: string, check: (panel: Locator) => Promise<void>) => {
+    const capture = async (name: string, check: (panel: Locator) => Promise<void>, file = name.toLowerCase()) => {
       await page.getByRole('button', { name, exact: true }).click();
       const panel = page.getByRole('complementary', { name, exact: true });
       await expect(panel).toHaveCSS('width', '400px');
       await expect(panel.locator('.right-panel-title')).toHaveCSS('font-size', '16px');
       await check(panel);
-      await panel.screenshot({ path: testInfo.outputPath(`${name.toLowerCase()}.png`), animations: 'disabled', scale: 'css' });
+      await panel.screenshot({ path: testInfo.outputPath(`${file}.png`), animations: 'disabled', scale: 'css' });
       return panel;
     };
 
@@ -92,11 +100,31 @@ for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
       await expect(panel.locator('.git-file-name').first()).toHaveCSS('font-size', '14px');
       await expect(panel.locator('.git-file-status').first()).toHaveCSS('font-size', '12px');
       await expect(panel.getByRole('button', { name: 'Changes' })).toHaveCSS('font-size', '12px');
-    });
+    }, 'git-changes');
     await git.getByRole('button', { name: 'Commits' }).click();
     await expect(git.locator('.git-commit-subject').first()).toHaveCSS('font-size', '14px');
     await expect(git.locator('.git-commit-meta').first()).toHaveCSS('font-size', '12px');
     await git.screenshot({ path: testInfo.outputPath('git-commits.png'), scale: 'css' });
+    await git.getByRole('button', { name: 'Close Git', exact: true }).click();
+
+    const mcp = await capture('MCP', async panel => {
+      const server = panel.locator('.panel-row').filter({ hasText: 'workspace-tools' });
+      await expect(server.locator('.panel-row-title')).toHaveCSS('font-size', '14px');
+      await expect(server.locator('.panel-row-subtitle')).toHaveCSS('font-size', '12px');
+      await expect(server.locator('.panel-status-badge')).toHaveCSS('font-variant-numeric', 'tabular-nums');
+      await expect(server.getByRole('button', { name: 'Edit' })).toHaveCSS('font-size', '12px');
+      const summary = panel.locator('.panel-row').filter({ hasText: 'documentation' }).locator('.mcp-list-summary');
+      await expect(summary).toHaveCSS('text-overflow', 'ellipsis');
+      expect(await summary.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+    });
+    await mcp.getByRole('button', { name: 'Close MCP', exact: true }).click();
+
+    await capture('Backup', async panel => {
+      await expect(panel.getByRole('tab', { name: 'Back up' })).toHaveCSS('font-size', '12px');
+      await expect(panel.getByText('Review workstation', { exact: true })).toBeVisible();
+      await expect(panel.getByRole('checkbox', { name: /renderer-review/ })).toBeVisible();
+      await expect(panel.locator('.backup-check-title').first()).toHaveCSS('font-size', '14px');
+    });
   });
 }
 
@@ -311,7 +339,7 @@ test('Changes compares HEAD to disk and Commits reviews first-parent and initial
 test('Commits uses Skills spacing and full-width dividers at 400px', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
   const cwd = join(userDataDir, 'commit-layout-repo');
   const git = fixture(cwd);
-  const subject = 'docs(ui): require screenshot review before merging visual fixes';
+  const subject = 'docs(ui): require screenshot review before merging visual fixes and preserve the final product screenshots';
   git('commit', '--only', '--allow-empty', '-m', 'fix(git): align right panel with Notes styles');
   git('commit', '--only', '--allow-empty', '-m', 'feat(git): show on-demand commit details in the right panel');
   git('commit', '--only', '--allow-empty', '-m', subject);
@@ -329,8 +357,8 @@ test('Commits uses Skills spacing and full-width dividers at 400px', async ({ sh
   const listBox = (await list.boundingBox())!;
   const dividerColor = await panel.evaluate(el => getComputedStyle(el).borderLeftColor);
   for (const row of await rows.all()) {
-    await expect(row).toHaveCSS('padding', '10px 16px');
-    await expect(row).toHaveCSS('row-gap', '2px');
+    await expect(row).toHaveCSS('padding', '8px 16px');
+    await expect(row.locator('.panel-row-copy')).toHaveCSS('row-gap', '4px');
     await expect(row).toHaveCSS('border-bottom', `1px solid ${dividerColor}`);
     expect(await row.boundingBox()).toMatchObject({ x: listBox.x, width: listBox.width });
   }

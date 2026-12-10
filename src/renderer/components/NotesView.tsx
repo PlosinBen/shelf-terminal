@@ -1,3 +1,4 @@
+import { PanelActionBar, PanelButton, PanelEmptyState } from './PanelContent';
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { useStore, closeRightSidebar, registerRightPanelExit } from '../store';
 import { NotesList } from './NotesList';
@@ -108,25 +109,25 @@ export function NotesView() {
       header={(
         <>
           {boardOpen ? (
-            <button className="notes-back" onClick={() => setBoardOpen(false)}>‹ Notes</button>
+            <PanelButton className="notes-back" onClick={() => setBoardOpen(false)}>‹ Notes</PanelButton>
           ) : inActive ? (
-            <button className="notes-back" onClick={handleBack}>‹ Back</button>
+            <PanelButton className="notes-back" onClick={handleBack}>‹ Back</PanelButton>
           ) : (
             <span className="right-panel-title notes-title">Notes</span>
           )}
-          <span className="notes-header-actions">
+          <PanelActionBar>
             {projectId && !inActive && !boardOpen && (
-              <button className="notes-back" onClick={() => setBoardOpen(true)}>Agent Board</button>
+              <PanelButton className="notes-back" onClick={() => setBoardOpen(true)}>Agent Board</PanelButton>
             )}
             {projectId && !inActive && !boardOpen && (
-              <button className="notes-new-btn" onClick={handleNew} aria-label="New note" title="New note">+</button>
+              <PanelButton variant="icon" className="notes-new-btn" onClick={handleNew} aria-label="New note" title="New note">+</PanelButton>
             )}
-          </span>
+          </PanelActionBar>
         </>
       )}
     >
       {!projectId ? (
-        <div className="notes-empty">No project selected.</div>
+        <PanelEmptyState className="notes-empty">No project selected.</PanelEmptyState>
       ) : boardOpen ? (
         <AgentBoard key={projectId} projectId={projectId} />
       ) : inActive ? (

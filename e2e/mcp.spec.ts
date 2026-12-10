@@ -23,7 +23,7 @@ async function addMcpServerViaView(page: Page, name: string) {
   await page.locator('.mcp-form-row', { hasText: 'Name' }).locator('input').fill(name);
   await page.locator('.mcp-form-row', { hasText: 'Command' }).locator('input').fill('npx');
   await page.locator('.mcp-form-save').click();
-  await expect(page.locator('.web-list-item', { hasText: name })).toBeVisible();
+  await expect(page.locator('.mcp-list-item', { hasText: name })).toBeVisible();
   // Close the panel (toggle off) so it doesn't sit over the agent view assertions.
   await page.locator('.mcp-view .notes-close').click();
 }
@@ -34,7 +34,7 @@ async function addMcpServerViaView(page: Page, name: string) {
 // (writes the test userDataDir's mcp-servers.json).
 //
 // Server names are kept distinct from the args summary (and from each other) so
-// `.web-list-item` hasText filters match on the NAME, not the command string.
+// `.mcp-list-item` hasText filters match on the NAME, not the command string.
 
 test('mcp: add, edit (rename), and remove a server via the MCP view', async ({ shelfApp }) => {
   const { page, app } = shelfApp;
@@ -43,7 +43,7 @@ test('mcp: add, edit (rename), and remove a server via the MCP view', async ({ s
   await page.locator('.right-tab-btn', { hasText: 'MCP' }).click();
   await expect(page.locator('.mcp-view')).toBeVisible();
   await expect(page.locator('.mcp-view .right-panel-title', { hasText: 'MCP' })).toBeVisible();
-  await expect(page.locator('.mcp-view .web-settings-hint', { hasText: 'No MCP servers configured' })).toBeVisible();
+  await expect(page.locator('.mcp-view').getByText('No MCP servers configured.', { exact: true })).toBeVisible();
 
   // Add a stdio server named "alpha".
   await page.locator('.mcp-add-btn').click();
@@ -72,13 +72,13 @@ test('mcp: add, edit (rename), and remove a server via the MCP view', async ({ s
   await save.click();
 
   // It shows in the list with type + summary.
-  const alpha = page.locator('.web-list-item', { hasText: 'alpha' });
+  const alpha = page.locator('.mcp-list-item', { hasText: 'alpha' });
   await expect(alpha).toBeVisible();
-  await expect(alpha.locator('.mcp-list-type')).toHaveText('stdio');
+  await expect(alpha.locator('.panel-status-badge')).toHaveText('stdio');
   await expect(alpha.locator('.mcp-list-summary')).toContainText('npx -y @modelcontextprotocol/server-everything');
 
   // Edit → rename to "beta" (uses nextName under the hood).
-  await alpha.locator('.web-list-action', { hasText: 'Edit' }).click();
+  await alpha.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(nameInput).toHaveValue('alpha');
   await nameInput.fill('beta');
   await nameInput.press('Enter');
@@ -90,8 +90,8 @@ test('mcp: add, edit (rename), and remove a server via the MCP view', async ({ s
   await expect(nameInput).toHaveValue('alpha');
   await nameInput.fill('beta');
   await page.locator('.mcp-form-save').click();
-  await expect(page.locator('.web-list-item', { hasText: 'beta' })).toBeVisible();
-  await expect(page.locator('.web-list-item', { hasText: 'alpha' })).toHaveCount(0);
+  await expect(page.locator('.mcp-list-item', { hasText: 'beta' })).toBeVisible();
+  await expect(page.locator('.mcp-list-item', { hasText: 'alpha' })).toHaveCount(0);
 
   // Validation surfaces inline: a stdio server with no command can't be saved.
   await page.locator('.mcp-add-btn').click();
@@ -105,7 +105,7 @@ test('mcp: add, edit (rename), and remove a server via the MCP view', async ({ s
   await expect(page.locator('.mcp-form-error')).toHaveCount(0);
   await page.locator('.mcp-form-cancel').click();
 
-  const beta = page.locator('.web-list-item', { hasText: 'beta' });
+  const beta = page.locator('.mcp-list-item', { hasText: 'beta' });
   const remove = beta.getByRole('button', { name: 'Remove' });
   const confirmation = await stubNativeConfirmation(app, false);
   await remove.click();
@@ -115,7 +115,7 @@ test('mcp: add, edit (rename), and remove a server via the MCP view', async ({ s
 
   await stubNativeConfirmation(app, true);
   await remove.click();
-  await expect(page.locator('.web-settings-hint', { hasText: 'No MCP servers configured' })).toBeVisible();
+  await expect(panel.getByText('No MCP servers configured.', { exact: true })).toBeVisible();
 });
 
 for (const { transport, field, configKey, requiredField, requiredValue } of [
@@ -140,12 +140,12 @@ for (const { transport, field, configKey, requiredField, requiredValue } of [
     await expect(view.locator('.mcp-form-error')).toContainText(`${field} line 3`);
     await expect(values).toHaveValue(invalidAdd);
     await expect(name).toHaveValue('draft-server');
-    await expect(view.locator('.web-list-item')).toHaveCount(0);
+    await expect(view.locator('.mcp-list-item')).toHaveCount(0);
     expect(fs.existsSync(configFile)).toBe(false);
 
     await values.fill('TOKEN=abc==\n  \nEMPTY=');
     await save.click();
-    const row = view.locator('.web-list-item', { hasText: 'draft-server' });
+    const row = view.locator('.mcp-list-item', { hasText: 'draft-server' });
     await expect(row).toBeVisible();
     const before = fs.readFileSync(configFile, 'utf-8');
     expect(JSON.parse(before)['draft-server'][configKey]).toEqual({ TOKEN: 'abc==', EMPTY: '' });
@@ -163,7 +163,7 @@ for (const { transport, field, configKey, requiredField, requiredValue } of [
 
     await values.fill('TOKEN=def==');
     await save.click();
-    await expect(view.locator('.web-list-main')).toHaveText('renamed-server');
+    await expect(view.locator('.mcp-list-name')).toHaveText('renamed-server');
     const saved = JSON.parse(fs.readFileSync(configFile, 'utf-8'));
     expect(Object.keys(saved)).toEqual(['renamed-server']);
     expect(saved['renamed-server'][configKey]).toEqual({ TOKEN: 'def==' });
@@ -199,15 +199,15 @@ test('mcp: blocks the exact shelf name on add and rename while allowing shelf-to
   await view.locator('.mcp-form-row', { hasText: 'Command' }).locator('input').fill('node');
   await view.locator('.mcp-form-save').click();
   await expect(view.locator('.mcp-form-error')).toContainText('reserved by Shelf');
-  await expect(view.locator('.web-list-item')).toHaveCount(0);
+  await expect(view.locator('.mcp-list-item')).toHaveCount(0);
 
   await name.fill('shelf-tools');
   await view.locator('.mcp-form-save').click();
-  const row = view.locator('.web-list-item', { hasText: 'shelf-tools' });
+  const row = view.locator('.mcp-list-item', { hasText: 'shelf-tools' });
   await expect(row).toBeVisible();
   const configFile = path.join(userDataDir, 'mcp-servers.json');
   const before = fs.readFileSync(configFile, 'utf-8');
-  await row.locator('.web-list-action', { hasText: 'Edit' }).click();
+  await row.getByRole('button', { name: 'Edit', exact: true }).click();
   await name.fill('shelf');
   await view.locator('.mcp-form-save').click();
   await expect(view.locator('.mcp-form-error')).toContainText('reserved by Shelf');
@@ -215,7 +215,7 @@ test('mcp: blocks the exact shelf name on add and rename while allowing shelf-to
 
   await name.fill('Shelf');
   await view.locator('.mcp-form-save').click();
-  await expect(view.locator('.web-list-main')).toHaveText('Shelf');
+  await expect(view.locator('.mcp-list-name')).toHaveText('Shelf');
   expect(Object.keys(JSON.parse(fs.readFileSync(configFile, 'utf-8')))).toEqual(['Shelf']);
 });
 
@@ -226,17 +226,17 @@ for (const action of ['rename', 'remove'] as const) {
     }));
     await page.locator('.right-tab-btn', { hasText: 'MCP' }).click();
     const view = page.locator('.mcp-view');
-    const row = view.locator('.web-list-item', { hasText: 'shelf' });
+    const row = view.locator('.mcp-list-item', { hasText: 'shelf' });
     await expect(row).toBeVisible();
     if (action === 'remove') {
       await stubNativeConfirmation(app, true);
-      await row.locator('.web-list-action', { hasText: 'Remove' }).click();
-      await expect(view.locator('.web-list-item')).toHaveCount(0);
+      await row.getByRole('button', { name: 'Remove', exact: true }).click();
+      await expect(view.locator('.mcp-list-item')).toHaveCount(0);
     } else {
-      await row.locator('.web-list-action', { hasText: 'Edit' }).click();
+      await row.getByRole('button', { name: 'Edit', exact: true }).click();
       await view.locator('.mcp-form-row', { hasText: 'Name' }).locator('input').fill('my-shelf');
       await view.locator('.mcp-form-save').click();
-      await expect(view.locator('.web-list-main')).toHaveText('my-shelf');
+      await expect(view.locator('.mcp-list-name')).toHaveText('my-shelf');
     }
     const saved = JSON.parse(fs.readFileSync(path.join(userDataDir, 'mcp-servers.json'), 'utf-8'));
     expect(saved).not.toHaveProperty('shelf');

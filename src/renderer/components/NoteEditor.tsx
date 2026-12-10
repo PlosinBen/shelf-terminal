@@ -1,3 +1,4 @@
+import { PanelActionBar, PanelButton, PanelEmptyState } from './PanelContent';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, forwardRef, useImperativeHandle } from 'react';
 import { useStore, closeRightSidebar, setChatStage, setActiveTab } from '../store';
 import { renderMarkdown } from '../utils/markdown';
@@ -250,7 +251,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   if (!note) {
     return saveError
       ? <div className="notes-save-error" role="alert">{saveError}</div>
-      : <div className="notes-empty">Loading…</div>;
+      : <PanelEmptyState className="notes-empty">Loading…</PanelEmptyState>;
   }
 
   return (
@@ -271,30 +272,30 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
           Done
         </label>
       </div>
-      <div className="notes-mode-row" inert={closing}>
-        <button
+      <PanelActionBar className="notes-mode-row" inert={closing}>
+        <PanelButton
           className={`notes-mode-btn ${mode === 'preview' ? 'active' : ''}`}
           onClick={() => switchMode('preview')}
         >
           Preview
-        </button>
-        <button
+        </PanelButton>
+        <PanelButton
           className={`notes-mode-btn ${mode === 'edit' ? 'active' : ''}`}
           onClick={() => switchMode('edit')}
         >
           Edit
-        </button>
+        </PanelButton>
         <span className="notes-mode-spacer" />
-        <button
+        <PanelButton variant="primary"
           className="notes-send-btn"
           onClick={handleSendToChat}
           disabled={!hasAgentTab || sending || stagingImages || (body.trim() === '' && images.length === 0)}
           title={hasAgentTab ? 'Send note to agent chat' : 'Open an agent tab in this project first'}
         >
           {sending ? 'Sending…' : 'Send to Chat'}
-        </button>
-        <button className="notes-delete-btn" onClick={onDelete} title="Delete note">Delete</button>
-      </div>
+        </PanelButton>
+        <PanelButton variant="danger" className="notes-delete-btn" onClick={onDelete} title="Delete note">Delete</PanelButton>
+      </PanelActionBar>
       {saveError && <div className="notes-save-error" role="alert">{saveError}</div>}
       {stagingImages && <div className="notes-image-staging" role="status">Adding images…</div>}
       <div className="notes-body" inert={closing}>
@@ -309,7 +310,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
             spellCheck={false}
           />
         ) : body.trim() === '' && images.length === 0 ? (
-          <div className="notes-empty">(empty)</div>
+          <PanelEmptyState className="notes-empty">(empty)</PanelEmptyState>
         ) : (
           <div className="notes-preview" {...linkSourceAttributes(projectId, noteId, true)} dangerouslySetInnerHTML={{ __html: html }} />
         )}

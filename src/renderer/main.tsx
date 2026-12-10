@@ -19,6 +19,7 @@ import './styles/layout.css';
 import './styles/settings.css';
 import './styles/workspace-controls.css';
 import './styles/agent.css';
+import './styles/panel-content.css';
 import './styles/panels.css';
 import './styles/overlays.css';
 

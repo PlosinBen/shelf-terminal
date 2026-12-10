@@ -1,3 +1,4 @@
+import { PanelActionBar, PanelButton, PanelEmptyState, PanelList, PanelListRow } from './PanelContent';
 import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, forwardRef, useImperativeHandle } from 'react';
 import { closeRightSidebar, registerRightPanelExit } from '../store';
 import { renderMarkdown } from '../utils/markdown';
@@ -75,20 +76,20 @@ export function SkillsView() {
       header={(
         <>
           {inEditor ? (
-            <button className="notes-back" onClick={handleBack}>‹ Back</button>
+            <PanelButton className="notes-back" onClick={handleBack}>‹ Back</PanelButton>
           ) : importing ? (
             <span className="right-panel-title">Import from GitHub</span>
           ) : (
             <span className="right-panel-title">Skills</span>
           )}
-          <span className="notes-header-actions">
+          <PanelActionBar>
             {!inEditor && !importing && (
               <>
-                <button ref={importButton} className="notes-mode-btn" onClick={() => setImporting(true)}>Import from GitHub</button>
-                <button className="notes-new-btn" onClick={handleNew} title="New skill">+</button>
+                <PanelButton ref={importButton} onClick={() => setImporting(true)}>Import from GitHub</PanelButton>
+                <PanelButton variant="icon" className="notes-new-btn" onClick={handleNew} title="New skill">+</PanelButton>
               </>
             )}
-          </span>
+          </PanelActionBar>
         </>
       )}
     >
@@ -179,51 +180,54 @@ function GitHubSkillImport({ onCancel, onImported }: { onCancel: () => void; onI
       </div>
       {busy && <div role="status">{preview ? 'Importing…' : 'Loading preview…'}</div>}
       {error && <div className="skills-error" role="alert">{error}</div>}
-      <div className="notes-header-actions">
-        <button type="button" className="notes-mode-btn" disabled={busy} onClick={onCancel}>Cancel</button>
+      <PanelActionBar>
+        <PanelButton type="button" disabled={busy} onClick={onCancel}>Cancel</PanelButton>
         {preview ? (
-          <button ref={confirmButton} type="submit" className="notes-send-btn" disabled={busy}>Import skill</button>
+          <PanelButton variant="primary" ref={confirmButton} type="submit" disabled={busy}>Import skill</PanelButton>
         ) : (
-          <button type="submit" className="notes-send-btn" disabled={busy || !url.trim()}>Preview</button>
+          <PanelButton variant="primary" type="submit" disabled={busy || !url.trim()}>Preview</PanelButton>
         )}
-      </div>
+      </PanelActionBar>
     </form>
   );
 }
 
 function SkillsList({ skills, onPick }: { skills: SkillMeta[]; onPick: (name: string) => void }) {
   if (skills.length === 0) {
-    return <div className="notes-empty">No skills yet. Click + to create one.</div>;
+    return <PanelEmptyState className="notes-empty">No skills yet. Click + to create one.</PanelEmptyState>;
   }
   return (
-    <div className="skills-list">
+    <PanelList className="skills-list">
       {skills.map((s) => (
-        <div
-          key={s.name}
-          className={`skills-list-item ${s.disabled ? 'disabled' : ''}`}
-        >
-          <button type="button" className="skills-list-main" onClick={() => onPick(s.name)}>
-            <span className="skills-list-name">{s.name}</span>
-            {s.commandError && <span className="skills-error">{s.commandError}</span>}
-            {s.description && <span className="skills-list-desc">{s.description}</span>}
-          </button>
-          <button
-            className={`skills-enable-toggle ${s.disabled ? 'disabled' : ''}`}
-            title={s.disabled ? 'Disabled — not loaded by agents. Click to enable' : 'Enabled — click to disable (removes it from agent context)'}
-            onClick={() => void window.shelfApi.skills.setDisabled(s.name, !s.disabled)}
-          >
-            <PowerIcon size={14} />
-          </button>
-          <button
-            className={`skills-lock-toggle ${s.locked ? 'locked' : ''}`}
-            title={s.locked ? 'Locked against agent edits — click to unlock' : 'Lock against agent edits'}
-            onClick={() => void window.shelfApi.skills.setLocked(s.name, !s.locked)}
-          >
-            {s.locked ? <LockIcon size={14} /> : <UnlockIcon size={14} />}
-          </button>
-        </div>
+        <li key={s.name}>
+          <PanelListRow
+            className={`skills-list-item ${s.disabled ? 'disabled' : ''}`}
+            title={<span className="skills-list-name">{s.name}</span>}
+            subtitle={s.commandError || s.description ? <>
+              {s.commandError && <span className="skills-error">{s.commandError}</span>}
+              {s.description && <span className="skills-list-desc">{s.description}</span>}
+            </> : undefined}
+            button={{ className: 'skills-list-main', onClick: () => onPick(s.name) }}
+            actions={<>
+              <PanelButton variant="icon"
+                className={`skills-enable-toggle ${s.disabled ? 'disabled' : ''}`}
+                title={s.disabled ? 'Disabled — not loaded by agents. Click to enable' : 'Enabled — click to disable (removes it from agent context)'}
+                onClick={() => void window.shelfApi.skills.setDisabled(s.name, !s.disabled)}
+              >
+                <PowerIcon size={14} />
+              </PanelButton>
+              <PanelButton variant="icon"
+                className={`skills-lock-toggle ${s.locked ? 'locked' : ''}`}
+                title={s.locked ? 'Locked against agent edits — click to unlock' : 'Lock against agent edits'}
+                onClick={() => void window.shelfApi.skills.setLocked(s.name, !s.locked)}
+              >
+                {s.locked ? <LockIcon size={14} /> : <UnlockIcon size={14} />}
+              </PanelButton>
+            </>}
+          />
+        </li>
       ))}
-    </div>
+    </PanelList>
   );
 }
 
@@ -424,43 +428,44 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
 
   return (
     <>
-      <div className="notes-mode-row">
-        <button className={`notes-mode-btn ${mode === 'edit' ? 'active' : ''}`} onClick={() => setMode('edit')}>Edit</button>
+      <PanelActionBar className="skills-editor-actions notes-mode-row">
+        <PanelButton className="notes-mode-btn" aria-pressed={mode === 'edit'} onClick={() => setMode('edit')}>Edit</PanelButton>
         {canPreview && (
-          <button className={`notes-mode-btn ${mode === 'preview' ? 'active' : ''}`} onClick={() => setMode('preview')}>Preview</button>
+          <PanelButton className="notes-mode-btn" aria-pressed={mode === 'preview'} onClick={() => setMode('preview')}>Preview</PanelButton>
         )}
-        <button
-          className="notes-mode-btn skills-addfile-btn"
+        <PanelButton
+          className="skills-addfile-btn"
           onClick={() => { setAdding(true); setNewPath(''); }}
           title="Add a file (script / reference) to this skill"
-        >+ File</button>
-        <span className="notes-mode-spacer" />
-        <button
+        >+ File</PanelButton>
+        <span className="skills-editor-action-spacer" />
+        <PanelButton
+          variant="primary"
           className="notes-send-btn"
           onClick={() => void save()}
           disabled={saving || (!dirty && !error)}
           title={activeFile === SKILL_MD ? 'Save (renames the folder if the frontmatter name changed)' : `Save ${activeFile}`}
         >
           {saving ? 'Saving…' : 'Save'}
-        </button>
-        <button
-          className={`notes-mode-btn skills-enable-btn ${disabled ? 'disabled' : ''}`}
+        </PanelButton>
+        <PanelButton
+          className={`skills-enable-btn ${disabled ? 'disabled' : ''}`}
           onClick={() => void toggleDisabled()}
           title={disabled ? 'Disabled — not loaded by agents. Click to enable' : 'Enabled — click to disable (removes it from agent context)'}
         >
           <PowerIcon size={13} />
           {disabled ? 'Disabled' : 'Enabled'}
-        </button>
-        <button
-          className="notes-mode-btn skills-lock-btn"
+        </PanelButton>
+        <PanelButton
+          className="skills-lock-btn"
           onClick={() => void toggleLock()}
           title={locked ? 'Locked against agent edits — click to unlock' : 'Lock against agent edits'}
         >
           {locked ? <LockIcon size={13} /> : <UnlockIcon size={13} />}
           {locked ? 'Locked' : 'Lock'}
-        </button>
-        <button className="notes-delete-btn" onClick={handleDelete} title="Delete this skill">Delete</button>
-      </div>
+        </PanelButton>
+        <PanelButton variant="danger" onClick={handleDelete} title="Delete this skill">Delete</PanelButton>
+      </PanelActionBar>
 
       {showFilesBox && (
         <div className="skills-files" onKeyDown={moveMenuFocus}>
@@ -512,7 +517,7 @@ const SkillEditor = forwardRef<SkillEditorHandle, {
       {error && <div className="skills-error" role="alert">{error}</div>}
       <div className="notes-body">
         {content === null ? (
-          <div className="notes-empty">Loading…</div>
+          <PanelEmptyState>Loading…</PanelEmptyState>
         ) : mode === 'edit' || !canPreview ? (
           <textarea
             className="notes-textarea"

@@ -1,3 +1,4 @@
+import { PanelActionBar, PanelButton, PanelEmptyState, PanelFilterBar, PanelList, PanelListRow, StatusBadge } from './PanelContent';
 import type { NoteMeta, Filter } from './notes-types';
 
 export function NotesList({
@@ -15,34 +16,32 @@ export function NotesList({
   const showBulkRow = filter === 'done' && counts.done > 0;
   return (
     <>
-      <div className="notes-filter-row">
+      <PanelFilterBar>
         <FilterTab label="Active" count={counts.active} active={filter === 'active'} onClick={() => onFilterChange('active')} />
         <FilterTab label="Done" count={counts.done} active={filter === 'done'} onClick={() => onFilterChange('done')} />
         <FilterTab label="All" count={counts.all} active={filter === 'all'} onClick={() => onFilterChange('all')} />
-      </div>
+      </PanelFilterBar>
       {showBulkRow && (
-        <div className="notes-bulk-row">
-          <button className="notes-bulk-delete" onClick={onDeleteAllDone}>Delete all</button>
-        </div>
+        <PanelActionBar className="notes-bulk-row">
+          <PanelButton variant="danger" className="notes-bulk-delete" onClick={onDeleteAllDone}>Delete all</PanelButton>
+        </PanelActionBar>
       )}
       <div className="notes-body">
         {notes.length === 0 ? (
-          <div className="notes-empty">{counts.all === 0 ? 'No notes yet' : 'No notes match this filter'}</div>
+          <PanelEmptyState className="notes-empty">{counts.all === 0 ? 'No notes yet' : 'No notes match this filter'}</PanelEmptyState>
         ) : (
-          <ul className="notes-list">
+          <PanelList className="notes-list">
             {notes.map((n) => (
               <li key={n.id}>
-                <button
-                  type="button"
+                <PanelListRow
                   className={`notes-list-item ${n.isDone ? 'notes-list-item-done' : ''}`}
-                  onClick={() => onPick(n.id)}
-                >
-                  <span className="notes-list-title">{n.title || '(untitled)'}</span>
-                  <span className="notes-list-time">{relativeTime(n.updated)}</span>
-                </button>
+                  title={<span className="notes-list-title">{n.title || '(untitled)'}</span>}
+                  meta={<span className="notes-list-time">{relativeTime(n.updated)}</span>}
+                  button={{ onClick: () => onPick(n.id) }}
+                />
               </li>
             ))}
-          </ul>
+          </PanelList>
         )}
       </div>
     </>
@@ -53,12 +52,13 @@ function FilterTab({
   label, count, active, onClick,
 }: { label: string; count: number; active: boolean; onClick: () => void }) {
   return (
-    <button
+    <PanelButton
       className={`notes-filter-tab ${active ? 'active' : ''}`}
+      aria-pressed={active}
       onClick={onClick}
     >
-      {label} <span className="notes-filter-count">{count}</span>
-    </button>
+      {label} <StatusBadge className="notes-filter-count">{count}</StatusBadge>
+    </PanelButton>
   );
 }
 

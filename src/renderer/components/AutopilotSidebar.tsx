@@ -1,3 +1,4 @@
+import { PanelEmptyState, StatusBadge } from './PanelContent';
 import { useRef } from 'react';
 import { useDelegations } from '../delegationStore';
 import { closeRightSidebar, useStore } from '../store';
@@ -12,11 +13,11 @@ export function AutopilotSidebar() {
   const count = tasks.reduce((total, task) => total + task.workers.length, 0);
   return <RightPanel aria-label="Autopilot" closeButtonRef={closeButton} onRequestClose={() => closeRightSidebar('autopilot')} header={<>
     <span className="right-panel-title">Autopilot</span>
-    <span className="autopilot-worker-total">{count} {count === 1 ? 'worker' : 'workers'}</span>
+    <StatusBadge className="autopilot-worker-total">{count} {count === 1 ? 'worker' : 'workers'}</StatusBadge>
   </>}>
     <div className="autopilot-sidebar-body">
       {autopilotError && <div className="delegation-error" role="alert">Could not load Autopilot: {autopilotError}</div>}
-      {!autopilotError && !parents.length && <p className="notes-empty">No Autopilot workers yet.</p>}
+      {!autopilotError && !parents.length && <PanelEmptyState>No Autopilot workers yet.</PanelEmptyState>}
       {parents.map(owner => {
         const { projectId, agentViewId } = owner.parent;
         const name = projects.find(project => project.id === projectId)?.name

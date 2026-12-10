@@ -1091,6 +1091,8 @@ test.describe('user-initiated worktree create', () => {
     await panel.getByRole('button', { name: 'Stop delegation for feature/toolbar-tooltips' }).click();
     await (await stopDelegationDialog(page)).getByRole('button', { name: 'Stop delegation', exact: true }).click();
     await expect(total).toHaveText('0 workers');
+    await expect(total).toHaveCSS('font-size', '12px');
+    await expect(total).toHaveCSS('font-variant-numeric', 'tabular-nums');
     await expect(panel.locator('.autopilot-worker')).toHaveCount(0);
     const headerBox = (await header.boundingBox())!;
     const panelBox = (await panel.boundingBox())!;
@@ -2140,8 +2142,11 @@ test.describe('user-initiated worktree create', () => {
       await expect(dialog.page().locator('body')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
       await expect(dialog.getByRole('button', { name: 'Stop delegation', exact: true }))
         .toHaveClass('conn-btn conn-btn-next');
+      const dialogTitle = dialog.locator('#stop-delegation-title');
+      await expect(dialogTitle).toHaveCSS('font-family', shellFont);
+      await expect(dialogTitle).toHaveCSS('font-size', '16px');
+      await expect(dialogTitle).toHaveCSS('line-height', '24px');
       for (const element of [
-        dialog.locator('#stop-delegation-title'),
         dialog.getByText('Current work will continue.', { exact: false }),
         dialog.getByRole('button', { name: 'Cancel' }),
         dialog.getByRole('button', { name: 'Stop delegation', exact: true }),
