@@ -1,17 +1,30 @@
 import type { Page } from '@playwright/test';
-import { connectToProject, modalDismissed, shelfModalPanel, selectedProjectPage, test, expect, selectTheme, stubLocalFonts, readActiveTerminalText, selectFolderFromPicker } from './helpers';
+import { connectToProject, modalDismissed, shelfModalPage, shelfModalPanel, selectedProjectPage, test as shelfTest, expect, selectTheme, stubLocalFonts, readActiveTerminalText, selectFolderFromPicker } from './helpers';
 import { CLAUDE_PROVIDER } from '../src/shared/agent-providers';
 import { IPC } from '../src/shared/ipc-channels';
+import { SHELF_MODAL } from '../src/shared/shelf-modal';
 import { PROJECT_NOTICE_AUTO_DISMISS_MS } from '../src/renderer/project-notice';
 import fs from 'fs';
 import path from 'path';
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
+const projectNames = ['shelf-test-a', 'shelf-test-b', 'shelf-test-c'];
+
+const test = shelfTest.extend({
+  shelfApp: async ({ shelfApp }, use) => {
+    for (const name of projectNames) {
+      fs.mkdirSync(path.join(shelfApp.userDataDir, 'home', name));
+    }
+    await use(shelfApp);
+  },
+});
+
+test.use({ homeProjectDirectories: false, isolatedLocalHome: true });
 
 // Helper: create a project and connect (opens a terminal tab)
 async function setupProject(page: Page) {
   const projectIndex = await page.locator('.sidebar-item').count();
-  const projectName = ['shelf-test-a', 'shelf-test-b', 'shelf-test-c'][projectIndex];
+  const projectName = projectNames[projectIndex];
   if (!projectName) throw new Error(`No test directory available for project ${projectIndex + 1}`);
 
   await selectFolderFromPicker(page, projectName);
@@ -222,7 +235,7 @@ test('project edit panel opens from context menu', async ({ shelfApp: { page } }
 
   await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
 
-  const editPanel = page.locator('.project-edit-panel');
+  const editPanel = await shelfModalPanel(page, SHELF_MODAL.editProject, '.project-edit-panel');
   await expect(editPanel).toBeVisible({ timeout: 3_000 });
 
   await editPanel.getByText('Init Script', { exact: true }).click();
@@ -237,10 +250,10 @@ test('project edit panel opens from context menu', async ({ shelfApp: { page } }
   await expect(featureDirectory).not.toHaveAttribute('aria-invalid');
 
   // Has default tabs section (auto-wait for React effect to populate)
-  await expect(page.locator('.default-tab-row').first()).toBeVisible({ timeout: 3_000 });
+  await expect(editPanel.locator('.default-tab-row').first()).toBeVisible({ timeout: 3_000 });
 
   await editPanel.getByRole('button', { name: 'Close project editor' }).click();
-  await expect(editPanel).not.toBeVisible();
+  await modalDismissed(editPanel);
 });
 
 test('project edit default tabs can add and remove', async ({ shelfApp: { page } }) => {
@@ -250,23 +263,25 @@ test('project edit default tabs can add and remove', async ({ shelfApp: { page }
   await item.click({ button: 'right' });
   await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
 
-  const editPanel = page.locator('.project-edit-panel');
+  const editPanel = await shelfModalPanel(page, SHELF_MODAL.editProject, '.project-edit-panel');
   await expect(editPanel).toBeVisible({ timeout: 3_000 });
 
   // Wait for default tabs to populate (React effect race)
-  await expect(page.locator('.default-tab-row').first()).toBeVisible({ timeout: 3_000 });
-  const initialCount = await page.locator('.default-tab-row').count();
+  const rows = editPanel.locator('.default-tab-row');
+  await expect(rows.first()).toBeVisible({ timeout: 3_000 });
+  const initialCount = await rows.count();
 
   // Add tab
-  await page.locator('.default-tab-add', { hasText: 'Add Terminal' }).click();
-  await expect(page.locator('.default-tab-row')).toHaveCount(initialCount + 1);
+  await editPanel.locator('.default-tab-add', { hasText: 'Add Terminal' }).click();
+  await expect(rows).toHaveCount(initialCount + 1);
 
   // Remove last tab
-  const removeButtons = page.locator('.default-tab-remove');
+  const removeButtons = editPanel.locator('.default-tab-remove');
   await removeButtons.last().click();
-  await expect(page.locator('.default-tab-row')).toHaveCount(initialCount);
+  await expect(rows).toHaveCount(initialCount);
 
-  await page.locator('.settings-close').click();
+  await editPanel.getByRole('button', { name: 'Close project editor' }).click();
+  await modalDismissed(editPanel);
 });
 
 test('project edit adds Agent startup rows with separate same-provider bindings across reconnect', async ({ shelfApp: { page, userDataDir } }) => {
@@ -275,14 +290,14 @@ test('project edit adds Agent startup rows with separate same-provider bindings 
   const item = page.locator('.sidebar-item').first();
   await item.click({ button: 'right' });
   await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
-  const editPanel = page.locator('.project-edit-panel');
+  const editPanel = await shelfModalPanel(page, SHELF_MODAL.editProject, '.project-edit-panel');
   await expect(editPanel).toBeVisible({ timeout: 3_000 });
 
   const addAgent = editPanel.locator('.default-tab-add', { hasText: 'Add Agent' });
   await addAgent.click();
   await addAgent.click();
   const agentRows = editPanel.locator('.default-tab-row', {
-    has: page.locator('.default-tab-kind-agent'),
+    has: editPanel.page().locator('.default-tab-kind-agent'),
   });
   await expect(agentRows).toHaveCount(2);
   const names = ['Startup Implementer', 'Startup Reviewer'];
@@ -291,7 +306,7 @@ test('project edit adds Agent startup rows with separate same-provider bindings 
     await agentRows.nth(index).locator('.default-tab-name').fill(name);
   }
   await editPanel.locator('.project-edit-footer .conn-btn-next').click();
-  await expect(editPanel).not.toBeVisible({ timeout: 3_000 });
+  await modalDismissed(editPanel, 3_000);
 
   // Same-provider startup Views own separate stable sessions. Review the Project
   // and persistence contracts if this changes: visible tabs alone cannot prove
@@ -333,27 +348,31 @@ test('project edit: a web default tab is added, persists, and opens as a web tab
   await item.click({ button: 'right' });
   await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
 
-  const editPanel = page.locator('.project-edit-panel');
+  const editPanel = await shelfModalPanel(page, SHELF_MODAL.editProject, '.project-edit-panel');
   await expect(editPanel).toBeVisible({ timeout: 3_000 });
-  await expect(page.locator('.default-tab-row').first()).toBeVisible({ timeout: 3_000 });
+  await expect(editPanel.locator('.default-tab-row').first()).toBeVisible({ timeout: 3_000 });
 
   // Add a Web default tab via the dedicated button → a row tagged "web".
-  await page.locator('.default-tab-add', { hasText: 'Add Web' }).click();
-  const webRow = page.locator('.default-tab-row', { has: page.locator('.default-tab-kind-web') });
+  await editPanel.locator('.default-tab-add', { hasText: 'Add Web' }).click();
+  const webRow = editPanel.locator('.default-tab-row', { has: editPanel.page().locator('.default-tab-kind-web') });
   await expect(webRow).toHaveCount(1);
   // Its second field is a URL input (not a command) — set a starting URL.
   await webRow.locator('.default-tab-cmd').fill('https://example.com');
-  await page.locator('.project-edit-footer .conn-btn-next').click();
-  await expect(editPanel).not.toBeVisible({ timeout: 3_000 });
+  await editPanel.locator('.project-edit-footer .conn-btn-next').click();
+  await modalDismissed(editPanel, 3_000);
 
   // Reopen → the web row + its URL round-tripped through persistence.
   await item.click({ button: 'right' });
   await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
-  await expect(editPanel).toBeVisible({ timeout: 3_000 });
-  const reopenedWebRow = page.locator('.default-tab-row', { has: page.locator('.default-tab-kind-web') });
+  const reopenedPanel = await shelfModalPanel(page, SHELF_MODAL.editProject, '.project-edit-panel');
+  await expect(reopenedPanel).toBeVisible({ timeout: 3_000 });
+  const reopenedWebRow = reopenedPanel.locator('.default-tab-row', {
+    has: reopenedPanel.page().locator('.default-tab-kind-web'),
+  });
   await expect(reopenedWebRow).toHaveCount(1);
   await expect(reopenedWebRow.locator('.default-tab-cmd')).toHaveValue('https://example.com');
-  await page.locator('.settings-close').click();
+  await reopenedPanel.getByRole('button', { name: 'Close project editor' }).click();
+  await modalDismissed(reopenedPanel);
 
   // Disconnect + reconnect → the web default tab opens alongside the terminal.
   await item.click({ button: 'right' });
@@ -918,8 +937,8 @@ test('mod+W closes active project', async ({ shelfApp: { page } }) => {
   const before = await items.count();
 
   await page.keyboard.press(`${modifier}+w`);
-  // mod+W opens a confirmation dialog (see RemoveConfirmDialog); confirm it.
-  await page.locator('.conn-btn-danger', { hasText: 'Remove' }).click();
+  const modal = await shelfModalPage(page, SHELF_MODAL.removeProject);
+  await modal.getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(items).toHaveCount(before - 1, { timeout: 5_000 });
 });
 
@@ -932,23 +951,26 @@ test('close project via context menu removes it', async ({ shelfApp: { page } })
   const items = page.locator('.sidebar-item');
   const before = await items.count();
 
-  await items.last().click({ button: 'right' });
-  await page.locator('.context-menu-item', { hasText: 'Remove' }).click();
-  const confirm = page.locator('.conn-btn-danger', { hasText: 'Remove' });
-  const bounds = (await confirm.boundingBox())!;
-  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(2, 2, { steps: 5 });
-  await page.mouse.up();
+  const openRemove = async () => {
+    await items.last().click({ button: 'right' });
+    await page.locator('.context-menu-item', { hasText: 'Remove' }).click();
+    return shelfModalPage(page, SHELF_MODAL.removeProject);
+  };
+  const modal = await openRemove();
+  const confirm = modal.getByRole('button', { name: 'Remove', exact: true });
   await expect(confirm).toBeVisible();
-  await page.mouse.click(2, 2);
-  await expect(confirm).toBeHidden();
+  const bounds = (await confirm.boundingBox())!;
+  await modal.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  await modal.mouse.down();
+  await modal.mouse.move(2, 2, { steps: 5 });
+  await modal.mouse.up();
+  await expect(confirm).toBeVisible();
+  await modal.mouse.click(2, 2);
+  await modalDismissed(confirm);
   await expect(items).toHaveCount(before);
 
-  await items.last().click({ button: 'right' });
-  await page.locator('.context-menu-item', { hasText: 'Remove' }).click();
-  // "Remove" opens the confirmation dialog; click through to actually delete.
-  await confirm.click();
+  const reopenedModal = await openRemove();
+  await reopenedModal.getByRole('button', { name: 'Remove', exact: true }).click();
 
   await expect(items).toHaveCount(before - 1, { timeout: 5_000 });
 });
@@ -956,7 +978,7 @@ test('close project via context menu removes it', async ({ shelfApp: { page } })
 // ── BottomBar grouping ──
 
 // The right cluster is split into three divider-separated groups —
-// version | left sidebar (Projects) | right sidebar (Autopilot/Notes/Skills/MCP/Backup/DevTools).
+// version | left sidebar (Projects) | right sidebar controls.
 // No project needed: the bottom bar is always mounted.
 test('bottom bar groups the right cluster with dividers', async ({ shelfApp: { page } }) => {
   const groups = page.locator('.bottom-bar-right > .bottom-bar-group');
@@ -970,7 +992,7 @@ test('bottom bar groups the right cluster with dividers', async ({ shelfApp: { p
   await expect(leftGroup.locator('.sr-only', { hasText: 'Projects' })).toHaveCount(1);
 
   const rightButtons = groups.nth(2).getByRole('button');
-  const expected = ['Autopilot', 'Notes', 'Skills', 'MCP', 'Backup', 'Dev Tools'];
+  const expected = ['Autopilot', 'Notes', 'Git', 'Skills', 'MCP', 'Backup', 'Dev Tools'];
   await expect(rightButtons).toHaveCount(expected.length);
   for (const [index, name] of expected.entries()) {
     await expect(rightButtons.nth(index)).toHaveAccessibleName(name);
@@ -1012,15 +1034,17 @@ test('destructive confirmation uses the dark and light theme button pairs', asyn
     await selectTheme(page, theme);
     await page.locator('.sidebar-item').last().click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'Remove' }).click();
-    const button = page.getByRole('button', { name: 'Remove', exact: true });
+    const modal = await shelfModalPage(page, SHELF_MODAL.removeProject);
+    const button = modal.getByRole('button', { name: 'Remove', exact: true });
     await expect(button).toHaveCSS('color', foreground);
-    await page.mouse.move(0, 0);
+    await modal.mouse.move(0, 0);
     await expect(button).toHaveCSS('background-color', background);
     const screenshot = info.outputPath(`${theme}-remove.png`);
-    await page.screenshot({ path: screenshot });
+    await modal.screenshot({ path: screenshot });
     await info.attach(theme, { path: screenshot, contentType: 'image/png' });
     await button.hover();
     await expect(button).toHaveCSS('background-color', hover);
-    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await modalDismissed(button);
   }
 });
