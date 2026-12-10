@@ -1,3 +1,6 @@
+import { CONSULTATION_OP } from '@shared/agent-consultation';
+import type { AgentProvider } from '@shared/types';
+import type { ConsultationManager } from './consultation';
 import { AUTOPILOT as A, taskToolArgs } from '@shared/autopilot';
 import { WORKTREE_MERGE as M, WorktreeMergeFailure } from '@shared/worktree-merge';
 import { BOARD_OP } from '@shared/agent-message-board';
@@ -51,6 +54,8 @@ export interface AppToolContext {
   /** Main-bound logical View and runtime tab; never read from tool args. */
   agentViewId?: string;
   agentTabId?: string;
+  provider?: AgentProvider;
+  consultationId?: string;
 }
 
 export interface AppToolResult {
@@ -164,7 +169,22 @@ function requireBoardProject(ctx: AppToolContext): string {
   return ctx.projectId;
 }
 
+let consultations: ConsultationManager | undefined;
+export function configureConsultationTools(manager: ConsultationManager) {
+  consultations = manager;
+}
+
+function consultationTools(): ConsultationManager {
+  if (!consultations) throw new Error('Consultation runtime is unavailable');
+  return consultations;
+}
+
 const REGISTRY: Record<string, AppToolDef> = {
+  [CONSULTATION_OP.LIST]: { safe: true, run: async (_args, ctx) => consultationTools().list(ctx) },
+  [CONSULTATION_OP.CONSULT]: { safe: false, run: async (args, ctx) => consultationTools().consult(args, ctx) },
+  [CONSULTATION_OP.GET]: { safe: true, run: async (args, ctx) => consultationTools().get(args, ctx) },
+  [CONSULTATION_OP.STOP]: { safe: false, run: async (args, ctx) => consultationTools().stop(args, ctx) },
+  [CONSULTATION_OP.SUBMIT]: { safe: false, run: async (args, ctx) => consultationTools().submit(args, ctx) },
   [BOARD_OP.POST]: { safe: false, run: async (args, ctx) => {
     const projectId = requireBoardProject(ctx);
     if (!ctx.agentSessionId) throw new Error('Posting to the message board requires an Agent session');
@@ -528,6 +548,9 @@ export function isKnownAppToolOp(op: string): boolean {
 
 /** Run an app-tool op. Never throws — failures come back as `{ ok:false, error }`. */
 export async function handleAppTool(op: string, args: Record<string, unknown> = {}, ctx: AppToolContext = {}): Promise<AppToolResult> {
+  if (ctx.consultationId && op !== CONSULTATION_OP.SUBMIT && op !== SHELF_MCP.AUTHORIZE) {
+    return { ok: false, error: 'Consultant sessions can only submit their conclusions' };
+  }
   const def = REGISTRY[op];
   if (!def) return { ok: false, error: `unknown app_tool op: ${op}` };
   try {

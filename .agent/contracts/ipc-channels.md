@@ -316,6 +316,18 @@ only. See [delegation contract](agent-delegation.md).
 | `onUpdate(cb)` | receive `DelegationSnapshot[]` → unsubscribe |
 | `onPicker(cb)` / `onPickerClose(cb)` | receive selection request / close by requestId → unsubscribe |
 
+## consultation (`shelfApi.consultation`)
+
+The [consultation API types](../../src/shared/agent-consultation.ts) define the snapshot and history event envelopes. Main validates each invoke against the registered owner tab and its current renderer. Main sends updates and raw events to the window presenting that tab, including detached project windows.
+
+| Method | Effect |
+|---|---|
+| `list(tabId)` | Read snapshots for consultations still visible under the owner tab. |
+| `getHistory(tabId, consultationId)` | Read the consultant's in-memory event history while its row is visible. |
+| `dismiss(tabId, consultationId)` | Dispose the consultant and release its raw history. The owner can still retrieve an already submitted conclusion through MCP. |
+| `onUpdate(cb(tabId, snapshot))` | Subscribe to snapshot changes, including dismissal. |
+| `onRawEvent(cb(tabId, event))` | Subscribe to raw consultant events. |
+
 ## agent (`shelfApi.agent`)
 
 Renderer↔backend session bridge. Wire payloads crossing these channels are render primitives, not provider vocabulary — see `contracts/agent-wire-protocol`. Most push channels carry `(tabId, payload)`.

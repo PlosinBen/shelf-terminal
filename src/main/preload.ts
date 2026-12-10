@@ -1,3 +1,4 @@
+import type { ConsultationApi } from '@shared/agent-consultation';
 import { PROJECT_WINDOW_PRELOAD_ARGUMENT, type ProjectWindowSnapshot } from '@shared/project-window';
 import type { SSHTarget } from '@shared/types';
 import type { AutopilotSnapshot, DesktopWorkerRequest, TaskControl } from '@shared/autopilot';
@@ -16,6 +17,7 @@ const projectWindowInvokes = new Set<string>([
   IPC.PROJECT_WINDOW_BOOT, IPC.PROJECT_WINDOW_CAPTURED, IPC.PROJECT_WINDOW_READY, IPC.PROJECT_WINDOW_RETURN,
   IPC.PROJECT_GET_ALL, IPC.PROJECT_UPDATE, IPC.SETTINGS_LOAD,
   IPC.PTY_SPAWN, IPC.PTY_ATTACH, IPC.PTY_KILL,
+  IPC.CONSULTATION_LIST, IPC.CONSULTATION_HISTORY, IPC.CONSULTATION_DISMISS,
   IPC.AGENT_INIT, IPC.AGENT_SKILL_COMMANDS, IPC.AGENT_SEARCH_MENTION_FILES, IPC.AGENT_SEND,
   IPC.AGENT_STOP, IPC.AGENT_DESTROY, IPC.AGENT_RESOLVE_PERMISSION, IPC.AGENT_RESOLVE_PICKER,
   IPC.AGENT_READ_TASK_OUTPUT, IPC.AGENT_STOP_TASK, IPC.AGENT_CANCEL_QUEUED, IPC.AGENT_CONFIGURE,
@@ -415,6 +417,13 @@ contextBridge.exposeInMainWorld('shelfApi', {
       ipcRenderer.on(DELEGATION.IPC.UPDATE, listener); return () => ipcRenderer.removeListener(DELEGATION.IPC.UPDATE, listener);
     },
   },
+  consultation: {
+    list: (tabId) => ipcRenderer.invoke(IPC.CONSULTATION_LIST, tabId),
+    getHistory: (tabId, consultationId) => ipcRenderer.invoke(IPC.CONSULTATION_HISTORY, tabId, consultationId),
+    dismiss: (tabId, consultationId) => ipcRenderer.invoke(IPC.CONSULTATION_DISMISS, tabId, consultationId),
+    onUpdate: (callback) => onProjectWindowEvent(IPC.CONSULTATION_UPDATE, callback),
+    onRawEvent: (callback) => onProjectWindowEvent(IPC.CONSULTATION_RAW_EVENT, callback),
+  } satisfies ConsultationApi,
   agent: {
     skillCommands: (tabId: string) => ipcRenderer.invoke(IPC.AGENT_SKILL_COMMANDS, tabId),
     searchMentionFiles: (tabId: string, query: string) => ipcRenderer.invoke(IPC.AGENT_SEARCH_MENTION_FILES, tabId, query),

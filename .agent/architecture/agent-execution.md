@@ -153,6 +153,12 @@ Main tracks disconnect suspension in process memory and uses the durable task re
 
 Main reserves one outstanding Autopilot assignment per child before calling the sender. The reservation survives queue receipt, receipt timeout and report submission until execution settles. A scoped interrupt resolves the work ID to its original message ID. The exec send queue matches that ID against its running item before invoking the provider's interrupt for that prompt. Existing queued input and pending controls keep their places. After the prompt finishes, the queue waits for any in-flight interrupt acknowledgement up to its deadline before dispatching the next prompt.
 
+## Read-only consultation
+
+An Agent View can start an ephemeral consultant on its project connection and working directory with the same provider authentication, project environment and App skills projection. The role selects the provider's read-only controls and limits Shelf tool access to submitting conclusions. Main authorizes each new or follow-up prompt against the project's provider allowlist. The App defaults supply model and effort preferences. A model override clears the default effort unless the caller also supplies effort. Provider initialization must confirm the requested preferences.
+
+Main retains raw events and snapshots in memory. On submission the owner View receives a Markdown fold through its ordinary timeline persistence path. Main sends an internal provider input if the user has sent no newer prompt since the consultation turn began. A newer prompt defers delivery and marks the result ready for review. When a turn ends without submission, the owner receives an explicit notice and can follow up in the same session. Closing the owner View or disconnecting the project disposes its consultants and releases their in-memory records. See [consultation tool contracts](../contracts/app-tool-bridge.md#read-only-consultation).
+
 ## Boundaries
 
 - **Configuration is not part of ordinary input.** Each new execution process completes initialization from current durable project selections before delivering input. Concurrent callers share the pending initialization, not a settings cache. Idle wake, authentication reconnect, and automatic process replacement invalidate the old initialization identity. Explicit edits retain the same ordered execution queue; protocol-specific application and confirmation stay inside the provider.

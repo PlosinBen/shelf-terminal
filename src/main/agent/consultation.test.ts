@@ -1,0 +1,258 @@
+import { describe, expect, it, vi } from 'vitest';
+import { CONSULTATION_TOOL } from '@shared/agent-consultation';
+import type { WorktreePrefs } from '@shared/worktree-agent-prefs';
+import type { AgentProvider, AppSettings } from '@shared/types';
+import type { AppToolContext } from './app-tool';
+import { createConsultationManager } from './consultation';
+import type { AgentEvent } from './types';
+
+const caller = { projectId: 'project-a', agentTabId: 'tab-a', agentViewId: 'view-a', provider: 'codex' } as const;
+const secondCaller = { projectId: 'project-a', agentTabId: 'tab-b', agentViewId: 'view-b', provider: 'codex' } as const;
+const thirdCaller = { projectId: 'project-b', agentTabId: 'tab-c', agentViewId: 'view-c', provider: 'codex' } as const;
+const consultantContext = (id: string) => ({ projectId: caller.projectId, provider: 'claude', consultationId: id } as const);
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(accept => { resolve = accept; });
+  return { promise, resolve };
+}
+
+function fixture(allowed?: AgentProvider[]) {
+  let providers = allowed;
+  const defaults: AppSettings['consultationDefaults'] = { claude: { model: 'configured', effort: 'high' } };
+  const sessions: ReturnType<typeof fakeSession>[] = [];
+  const wake = vi.fn<Parameters<typeof createConsultationManager>[0]['wake']>().mockResolvedValue(undefined);
+  const init = vi.fn<() => Promise<{ currentModel?: string; authRequired?: boolean }>>().mockResolvedValue({ currentModel: 'confirmed' });
+
+  function fakeSession() {
+    let finish: (() => void) | undefined;
+    const query = vi.fn(async function* (_prompt: string): AsyncIterable<AgentEvent> {
+      const pending = new Promise<void>(resolve => { finish = resolve; });
+      yield { type: 'message', payload: { type: 'reply', msgId: 'reply', content: 'Unsubmitted text' } };
+      await pending;
+      yield { type: 'status', payload: { state: 'idle' } };
+    });
+    return {
+      initialize: init, query,
+      end: () => finish?.(),
+      stop: vi.fn(async () => { finish?.(); }),
+      dispose: vi.fn(() => { finish?.(); }),
+    };
+  }
+
+  const create = vi.fn<Parameters<typeof createConsultationManager>[0]['create']>((_owner, _provider, _id, _prefs, sinks) => {
+    sinks.phase('checking-auth');
+    const session = fakeSession();
+    sessions.push(session);
+    return session;
+  });
+  const deps = {
+    owner: (ctx: AppToolContext) => {
+      const match = [caller, secondCaller, thirdCaller].find(view =>
+        view.agentTabId === ctx.agentTabId && view.agentViewId === ctx.agentViewId
+        && view.projectId === ctx.projectId && view.provider === ctx.provider);
+      if (match) return { tabId: match.agentTabId, sessionId: match.agentViewId, projectId: match.projectId, provider: match.provider };
+    },
+    providers: () => providers,
+    defaults: () => defaults,
+    create, init, wake, update: vi.fn(), raw: vi.fn(), fold: vi.fn(), report: vi.fn(),
+  };
+  const manager = createConsultationManager(deps);
+
+  function start(extra = {}, ctx: AppToolContext = caller) {
+    return manager.consult({ provider: 'claude', prompt: 'Review the diff', ...extra }, ctx).consultationId;
+  }
+
+  async function running(id: string, ctx: typeof caller | typeof secondCaller | typeof thirdCaller = caller) {
+    await vi.waitFor(() => expect(manager.get({ consultationId: id }, ctx)?.state).toBe('running'));
+    await vi.waitFor(() => expect(manager.history(ctx.agentTabId, id)).toHaveLength(2));
+  }
+
+  return {
+    ...deps, manager, sessions, start, running,
+    setProviders(value: AgentProvider[]) { providers = value; },
+  };
+}
+
+describe('consultation manager', () => {
+  it('derives identity from the bound caller and fails closed on missing or empty project access', () => {
+    const f = fixture();
+    expect(f.manager.list(caller)).toEqual({ enabled: false, callerProvider: 'codex', providers: [], activeConsultations: [] });
+    expect(() => f.start({ projectId: 'project-b', agentViewId: 'other' })).toThrow('Project Edit');
+    f.setProviders([]);
+    expect(() => f.start()).toThrow('Project Edit');
+    expect(() => f.manager.list({ ...caller, provider: 'claude' })).toThrow('trusted Agent View binding');
+    expect(() => f.manager.list({ ...caller, isActive: () => false })).toThrow('trusted Agent View binding');
+    expect(f.create).not.toHaveBeenCalled();
+    f.setProviders(['claude']);
+    expect(f.manager.list(caller)).toMatchObject({
+      enabled: true, providers: [{ provider: 'claude', defaultModel: 'configured', defaultEffort: 'high' }],
+    });
+  });
+
+  it.each([
+    [{}, { model: 'configured', effort: 'high' }],
+    [{ model: 'custom' }, { model: 'custom' }],
+    [{ model: ' ', effort: '' }, {}],
+    [{ effort: 'max' }, { model: 'configured', effort: 'max' }],
+    [{ model: 'custom', effort: 'max' }, { model: 'custom', effort: 'max' }],
+  ])('resolves preference overrides %j', async (args, prefs: WorktreePrefs) => {
+    const f = fixture(['claude']);
+    const id = f.start(args);
+    expect(f.manager.get({}, caller)).toMatchObject({ consultationId: id, state: 'starting' });
+    await f.running(id);
+    expect(f.create).toHaveBeenCalledWith(expect.objectContaining({ projectId: caller.projectId }), 'claude', id, prefs, expect.anything());
+    expect(f.manager.get({}, caller)?.requestedModel).toBe(prefs.model);
+    expect(f.sessions[0].query).toHaveBeenCalledWith(expect.stringContaining(`Consultation ID: ${id}\n`));
+    expect(f.sessions[0].query).toHaveBeenCalledWith(expect.stringContaining(CONSULTATION_TOOL.SUBMIT));
+    f.manager.dispose();
+  });
+
+  it('accepts one authoritative submission, persists a fold through the owner sink and auto-wakes the same topic', async () => {
+    const f = fixture(['claude']);
+    const id = f.start();
+    await f.running(id);
+    expect(() => f.manager.submit({ consultationId: id, content: 'Spoofed' }, caller)).toThrow('consultation_not_found');
+    expect(() => f.manager.submit({ consultationId: id, content: 'Spoofed' }, { ...consultantContext(id), isActive: () => false })).toThrow('consultation_not_found');
+    expect(() => f.manager.get({ consultationId: id }, secondCaller)).toThrow('consultation_not_found');
+    expect(f.manager.submit({ consultationId: id, content: 'Confirmed finding' }, consultantContext(id))).toEqual({ consultationId: id, state: 'completed' });
+    expect(() => f.manager.submit({ consultationId: id, content: 'Duplicate' }, consultantContext(id))).toThrow('consultation_not_running');
+    expect(f.fold).toHaveBeenCalledExactlyOnceWith(caller.agentTabId, {
+      type: 'fold_markdown', msgId: expect.any(String), label: 'Consult', subtitle: expect.stringMatching(/Claude.*confirmed.*s$/),
+      body: { content: 'Confirmed finding' },
+    });
+    expect(f.wake).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ consultationId: id }), expect.stringContaining('Confirmed finding'), expect.any(Function));
+    expect(f.manager.list(caller).activeConsultations[0]).toMatchObject({ state: 'completed', confirmedModel: 'confirmed', readyForReview: false });
+    expect(f.manager.dismiss(secondCaller.agentTabId, id)).toBe(false);
+    expect(f.manager.dismiss(caller.agentTabId, id)).toBe(true);
+    expect(f.sessions[0].dispose).toHaveBeenCalledTimes(1);
+    expect(f.manager.listForTab(caller.agentTabId)).toEqual([]);
+    expect(f.manager.history(caller.agentTabId, id)).toEqual([]);
+    expect(f.manager.get({}, caller)).toMatchObject({ dismissed: true, state: 'completed', conclusion: 'Confirmed finding' });
+    expect(f.manager.get({ consultationId: id }, caller)?.conclusion).toBe('Confirmed finding');
+    expect(() => f.start({ consultationId: id })).toThrow('consultation_closed');
+  });
+
+  it('defers the wakeup after a new user prompt on the owner tab', async () => {
+    const f = fixture(['claude']);
+    const id = f.start();
+    await f.running(id);
+    f.manager.userPrompt(caller.agentTabId);
+    f.manager.submit({ consultationId: id, content: 'Review later' }, consultantContext(id));
+    expect(f.fold).toHaveBeenCalledTimes(1);
+    expect(f.wake).not.toHaveBeenCalled();
+    expect(f.manager.get({}, caller)).toMatchObject({ readyForReview: true, conclusion: 'Review later' });
+    f.manager.dispose();
+  });
+
+  it('checks again before dispatching an internal wake queued behind owner preparation', async () => {
+    const f = fixture(['claude']);
+    const { promise, resolve } = deferred<void>();
+    f.wake.mockImplementation(async (_snapshot, _content, stillCurrent) => {
+      await promise;
+      if (!stillCurrent()) throw new Error('Wakeup deferred');
+    });
+    const id = f.start();
+    await f.running(id);
+    f.manager.userPrompt(secondCaller.agentTabId);
+    f.manager.submit({ consultationId: id, content: 'Review later' }, consultantContext(id));
+    expect(f.wake).toHaveBeenCalledTimes(1);
+    f.manager.userPrompt(caller.agentTabId);
+    resolve();
+    await vi.waitFor(() => expect(f.manager.get({}, caller)?.readyForReview).toBe(true));
+    f.manager.dispose();
+  });
+
+  it('interrupts a running turn without disposing it and reuses the session on follow-up', async () => {
+    const f = fixture(['claude']);
+    const id = f.start();
+    expect(() => f.start({ consultationId: id })).toThrow('busy');
+    await f.running(id);
+    await expect(f.manager.stop({ consultationId: id }, secondCaller)).rejects.toThrow('consultation_not_found');
+    await expect(f.manager.stop({ consultationId: id }, caller)).resolves.toEqual({ status: 'interrupt_requested' });
+    expect(f.manager.get({}, caller)?.state).toBe('idle');
+    await expect(f.manager.stop({ consultationId: id }, caller)).resolves.toEqual({ status: 'not_running' });
+    expect(f.sessions[0].stop).toHaveBeenCalledTimes(1);
+    expect(f.sessions[0].dispose).not.toHaveBeenCalled();
+    expect(f.wake).not.toHaveBeenCalled();
+    f.setProviders([]);
+    expect(() => f.start({ consultationId: id })).toThrow('Project Edit');
+    f.setProviders(['claude']);
+    await vi.waitFor(() => expect(f.manager.consult({ consultationId: id, prompt: 'Follow up' }, caller)).toEqual({ consultationId: id, state: 'running' }));
+    await vi.waitFor(() => expect(f.sessions[0].query).toHaveBeenCalledTimes(2));
+    expect(f.create).toHaveBeenCalledTimes(1);
+    expect(f.sessions[0].query).toHaveBeenLastCalledWith(expect.stringContaining('Follow up'));
+    expect(f.manager.dismiss(caller.agentTabId, id)).toBe(true);
+    expect(f.sessions[0].dispose).toHaveBeenCalledTimes(1);
+    expect(f.manager.get({}, caller)).toBeNull();
+  });
+
+  it('keeps an unsubmitted reply inspectable and sends a no-submit notice', async () => {
+    const f = fixture(['claude']);
+    const id = f.start();
+    await f.running(id);
+    f.sessions[0].end();
+    await vi.waitFor(() => expect(f.manager.get({}, caller)).toMatchObject({ state: 'idle', error: expect.stringContaining('without submitting') }));
+    expect(f.manager.get({}, caller)?.conclusion).toBeUndefined();
+    expect(f.manager.history(secondCaller.agentTabId, id)).toEqual([]);
+    expect(f.manager.history(caller.agentTabId, id)).toContainEqual({
+      consultationId: id, event: { type: 'message', payload: { type: 'reply', msgId: 'reply', content: 'Unsubmitted text' } },
+    });
+    expect(f.raw).toHaveBeenLastCalledWith(caller.agentTabId, expect.objectContaining({ consultationId: id }));
+    expect(f.fold).not.toHaveBeenCalled();
+    expect(f.wake).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.stringContaining('without submitting'), expect.any(Function));
+    f.manager.dispose();
+  });
+
+  it.each(['auth_required', 'invalid effort', 'connector failed'])('reports startup failure %s', async reason => {
+    const f = fixture(['claude']);
+    if (reason === 'auth_required') f.init.mockResolvedValueOnce({ authRequired: true });
+    else f.init.mockRejectedValueOnce(new Error(reason));
+    const id = f.start();
+    await vi.waitFor(() => expect(f.manager.get({ consultationId: id }, caller)).toMatchObject({ state: 'failed', error: expect.stringContaining(reason) }));
+    expect(f.sessions[0].query).not.toHaveBeenCalled();
+    expect(f.sessions[0].dispose).toHaveBeenCalledTimes(1);
+    expect(f.fold).toHaveBeenCalledExactlyOnceWith(caller.agentTabId, expect.objectContaining({ type: 'fold_markdown', body: { content: expect.stringContaining(reason) } }));
+    expect(f.wake).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.stringContaining(reason), expect.any(Function));
+    expect(f.manager.listForTab(caller.agentTabId)).toHaveLength(1);
+  });
+
+  it('closes a lost consultant transport instead of following up in a fresh session', async () => {
+    const f = fixture(['claude']);
+    const id = f.start();
+    await f.running(id);
+    f.manager.submit({ consultationId: id, content: 'Keep this conclusion' }, consultantContext(id));
+    f.create.mock.calls[0][4].disconnected('Consultation connection lost');
+    expect(f.sessions[0].dispose).toHaveBeenCalledTimes(1);
+    expect(f.manager.get({}, caller)).toMatchObject({
+      state: 'failed', error: 'Consultation connection lost', conclusion: 'Keep this conclusion',
+    });
+    expect(() => f.start({ consultationId: id })).toThrow('consultation_closed');
+    expect(f.wake).toHaveBeenCalledTimes(1);
+  });
+
+  it('disposes only matching sessions on View close and project disconnect, including pending initialization', async () => {
+    const f = fixture(['claude']);
+    const { promise, resolve } = deferred<{ currentModel: string }>();
+    f.init.mockReturnValueOnce(promise);
+    const starting = f.start();
+    const live = f.start({}, secondCaller);
+    const otherProject = f.start({}, thirdCaller);
+    await f.running(live, secondCaller);
+    await f.running(otherProject, thirdCaller);
+    f.manager.closeTab(caller.agentTabId);
+    expect(f.sessions[0].dispose).toHaveBeenCalledTimes(1);
+    expect(f.sessions[1].dispose).not.toHaveBeenCalled();
+    expect(() => f.manager.get({ consultationId: starting }, caller)).toThrow('consultation_not_found');
+    resolve({ currentModel: 'late model' });
+    f.manager.closeProject(caller.projectId);
+    expect(f.sessions[1].dispose).toHaveBeenCalledTimes(1);
+    expect(f.sessions[2].dispose).not.toHaveBeenCalled();
+    expect(f.manager.listForTab(secondCaller.agentTabId)).toEqual([]);
+    expect(f.manager.listForTab(thirdCaller.agentTabId)).toHaveLength(1);
+    await promise;
+    expect(f.sessions[0].query).not.toHaveBeenCalled();
+    expect(f.wake).not.toHaveBeenCalled();
+    f.manager.dispose();
+  });
+});

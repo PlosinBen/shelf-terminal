@@ -17,6 +17,20 @@ retains its transport nonce/sid. See [delegation contract](agent-delegation.md).
 
 The bridge lets a local or remote agent call operations owned by main, including app skills, board messages, Autopilot, delegation, Shelf MCP authorization, Web access and worktrees. A provider sends an `app_tool` request through `callMain(op,args)`. Main checks the operation’s caller and grant requirements, invokes its handler and returns `app_tool_result` with the same request ID.
 
+## Read-only consultation
+
+Main binds the caller's project, View, tab and provider to its transport and checks the current View for the four owner operations. The consultant transport has its own consultation identity and can submit only to that consultation. The endpoint authorization handshake remains available to the consultant transport.
+
+| Operation | Contract |
+|---|---|
+| `consultation.list` | Return the project's allowed providers, App model and effort defaults, caller provider and current visible consultations. Missing project authorization yields an empty provider list. |
+| `consultation.consult` | Return immediately with a new consultation ID in `starting` state. Follow-up by ID requires the same owner, a live session and a drained previous turn. |
+| `consultation.get` | Read a snapshot by ID or the latest active consultation or submitted result. A submitted conclusion remains readable after dismissal until the owner closes. |
+| `consultation.stop` | Confirm interruption of a running turn and retain the session for follow-up. |
+| `consultation.submit` | Accept the bound consultant's conclusion once per turn and emit a `Consult` Markdown fold to the owner timeline. |
+
+The [shared consultation contract](../../src/shared/agent-consultation.ts) defines tool names and snapshots. See [consultation IPC](ipc-channels.md#consultation-shelfapiconsultation) for user-side inspection and dismissal.
+
 ## Wire messages
 
 Two single-line JSON frames, correlated by `requestId` (modelled on the permission/picker round-trip). Authoritative shapes: `WireToHost`'s `app_tool` variant in `agent-server/providers/types.ts`; `IncomingMessage`'s `app_tool_result` in `agent-server/exec.ts`; the matching emit/reply in `src/main/agent/remote.ts` (remote) and the local path's stdin/stdout.

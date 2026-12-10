@@ -1,7 +1,7 @@
 import { SKILL_RELOAD } from '@shared/skill-reload';
 import { STOP_RECOVERY } from '@shared/agent-stop-recovery';
 import { BOARD_OP } from '@shared/agent-message-board';
-import type { AutopilotWorkerRole } from '@shared/autopilot';
+import { isConsultationOperation, type AgentSessionRole } from '@shared/agent-consultation';
 import { ANTIGRAVITY, assertAntigravityPlatformSupport } from '@shared/antigravity';
 import { antigravityRoot } from '../../../agent-server/providers/antigravity/runtime';
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
@@ -43,7 +43,7 @@ import { skillsSourceRoot, listSkillFilesRel, hashSkillsTree } from '../skills-p
 import { syncMcpForConnection } from '../mcp-remote';
 import { transportPutDir, composeRemotePath } from '../connector/transport';
 import { shelfPlacement, ShelfFileTypeSkill } from '@shared/shelf-paths';
-import { handleAppTool } from './app-tool';
+import { handleAppTool, type AppToolContext } from './app-tool';
 import { isDelegationOperation, isTaskOperation } from './delegation-runtime';
 import { SHELF_MCP, parseShelfMcpStatus } from '@shared/shelf-mcp';
 import { buildWorktreeAppToolAuditEvent } from './app-tool-audit';
@@ -175,26 +175,29 @@ export function createRemoteBackend(
     hostStopped?: () => void;
   },
   initializationSource?: {
-    read(): { role?: AutopilotWorkerRole; intent?: AgentPrefs; customModels?: ProviderModel[]; worktreePrefs?: WorktreePrefs; appPreferenceKeys?: readonly WorktreePrefKey[] };
+    read(): { role?: AgentSessionRole; intent?: AgentPrefs; customModels?: ProviderModel[]; worktreePrefs?: WorktreePrefs; appPreferenceKeys?: readonly WorktreePrefKey[] };
     confirmWorktreePrefs?(prefs: WorktreePrefs, applied?: WorktreePrefs, fallback?: string): Promise<void>;
     onFailure(error: unknown): void;
     onReady?(): void;
   },
-  viewContext?: { agentViewId: string; agentTabId: string },
+  viewContext?: Pick<AppToolContext, 'agentViewId' | 'agentTabId' | 'consultationId' | 'provider'>,
 ): AgentBackend & {
   wake(cwd: string): Promise<void>;
   queryPreferenceOptions(cwd: string, draft: WorktreePrefs, signal: AbortSignal): Promise<WorktreePrefsOptions>;
 } {
   let remoteProc: RemoteProcess | null = null;
+  let startingProc: RemoteProcess | null = null;
   let initializedProc: RemoteProcess | null = null;
   let initializationEpoch = 0;
   let cancelControl: (() => void) | undefined;
   let controlUncertain = false;
+  let cancelCapabilities: (() => void) | undefined;
   let initializing: { proc: RemoteProcess; epoch: number; promise: Promise<ProviderCapabilities> } | null = null;
   let waking: Promise<RemoteProcess> | undefined;
   let restoreConversation = false;
   function invalidateInitialization(): void {
     cancelControl?.();
+    cancelCapabilities?.();
     initializationEpoch++;
     initializedProc = null;
     initializing = null;
@@ -247,14 +250,23 @@ export function createRemoteBackend(
           proc = await spawnAgentServer(connection, cwd, deployResult!, provider, initScript, projectEnv, onTaskEvent, onServerExecution, onHealth, onQueue, onSkillsReloaded, onSessionEvent, projectId, memorySinks?.session, viewContext, onExecDown);
         }
         if (!proc) return null;
+        if (initializationEpoch !== epoch) {
+          proc.kill();
+          return null;
+        }
         if (signal?.aborted) {
           proc.kill();
           throw signal.reason;
         }
         const cancel = () => proc.kill();
         signal?.addEventListener('abort', cancel, { once: true });
-        const ready = await proc.awaitReady();
-        signal?.removeEventListener('abort', cancel);
+        startingProc = proc;
+        let ready: boolean;
+        try { ready = await proc.awaitReady(); }
+        finally {
+          if (startingProc === proc) startingProc = null;
+          signal?.removeEventListener('abort', cancel);
+        }
         signal?.throwIfAborted();
         if (!ready || initializationEpoch !== epoch) {
           proc.kill();
@@ -286,6 +298,7 @@ export function createRemoteBackend(
     // 失敗時 throw 而非回空 capabilities — 讓 lifecycle owner 能區分
     // 「真的沒能力」跟「啟動失敗」，並送出正確的 terminal UI state。
     if (!proc) throw new Error(lastInitError ?? 'Failed to start agent-server');
+    if (remoteProc !== proc) throw new Error('Agent initialization superseded by session replacement');
     const epoch = initializationEpoch;
     if (initializing?.proc === proc && initializing.epoch === epoch) return initializing.promise;
     const latest = initializationSource?.read();
@@ -319,11 +332,11 @@ export function createRemoteBackend(
         // (executions dead too), because ensureClient is shared. REJECT instead of
         // resolving empty caps so the owning surface stays blocked honestly.
         log.warn('agent-remote', `getCapabilities RPC timed out after ${CAPABILITIES_TIMEOUT_MS / 1000}s (${provider}) reqId=${requestId} — rejecting probe (SDK link unhealthy)`);
-        off();
+        cleanup();
         reject(new CapabilitiesTimeoutError());
       }, CAPABILITIES_TIMEOUT_MS);
       const off = proc.onResponse(requestId, 'capabilities', (payload) => {
-        clearTimeout(timeout);
+        cleanup();
         if ((payload as any).error) {
           log.warn('agent-remote', `getCapabilities RPC returned error (${provider}) reqId=${requestId}: ${(payload as any).error} — rejecting probe`);
           reject(new AgentInitializationError((payload as any).error, readInitRecovery((payload as any).recovery)));
@@ -344,10 +357,25 @@ export function createRemoteBackend(
           authRequired: payload.authRequired,
         });
       });
+      function cleanup() {
+        clearTimeout(timeout);
+        off();
+        if (cancelCapabilities === cancel) cancelCapabilities = undefined;
+      }
+      const cancel = () => {
+        cleanup();
+        reject(new Error('Agent initialization superseded by session replacement'));
+      };
+      cancelCapabilities = cancel;
       if (reportPhase) onPhase?.('checking-auth');
-      proc.sendLine({ type: 'get_capabilities', provider, cwd, sessionId, customModels, intent, requestId,
-        appId: getAppInstanceId(), role: latest?.role, worktreePrefs: applied,
-        ...(restoreConversation ? { restoreConversation: true } : {}) });
+      try {
+        proc.sendLine({ type: 'get_capabilities', provider, cwd, sessionId, customModels, intent, requestId,
+          appId: getAppInstanceId(), role: latest?.role, worktreePrefs: applied,
+          ...(restoreConversation ? { restoreConversation: true } : {}) });
+      } catch (error) {
+        cleanup();
+        reject(error);
+      }
     });
     const promise = initialize().then(async caps => {
       if (needsLogin) caps.authRequired = true;
@@ -699,6 +727,8 @@ export function createRemoteBackend(
       restoreConversation ||= initializedProc !== null;
       waking = undefined;
       invalidateInitialization();
+      startingProc?.kill();
+      startingProc = null;
       if (remoteProc) {
         remoteProc.kill();
         remoteProc = null;
@@ -1104,7 +1134,7 @@ async function spawnAgentServer(
   onSessionEvent?: (event: AgentEvent) => void,
   projectId?: string,
   onMemoryUsage?: (report: MemoryUsageReport) => void,
-  viewContext?: { agentViewId: string; agentTabId: string },
+  viewContext?: Pick<AppToolContext, 'agentViewId' | 'agentTabId' | 'consultationId' | 'provider'>,
   onDown?: () => void,
 ): Promise<RemoteProcess | null> {
   const proc = spawnDeployedProcess(connection, cwd, deploy, false, initScript, projectEnv, provider);
@@ -1272,7 +1302,7 @@ export function wrapProcess(
   onSessionEvent?: (event: AgentEvent) => void,
   projectId?: string,
   onMemoryUsage?: (report: MemoryUsageReport) => void,
-  viewContext?: { agentViewId: string; agentTabId: string },
+  viewContext?: Pick<AppToolContext, 'agentViewId' | 'agentTabId' | 'consultationId' | 'provider'>,
   onDown?: () => void,
 ): RemoteProcess {
   const dispatcher = createExecutionDispatcher(parseRemoteMessage, onTaskEvent, onServerExecution, onQueue, onSkillsReloaded, onSessionEvent);
@@ -1438,7 +1468,8 @@ export function wrapProcess(
         if (auditStarted) onSessionEvent?.(auditStarted);
         const resultPromise = !active && (isDelegationOperation(op) || op === M.OP || Object.values(BOARD_OP).some(value => value === op))
           ? Promise.resolve({ ok: false, error: 'Inactive Agent channel' })
-          : handleAppTool(op, args, { projectId, agentSessionId, ...viewContext, ...(op === M.OP || isTaskOperation(op) ? { isActive: () => active } : {}) });
+          : handleAppTool(op, args, { projectId, agentSessionId, ...viewContext,
+            ...(isConsultationOperation(op) || op === M.OP || isTaskOperation(op) ? { isActive: () => active } : {}) });
         void resultPromise.then((result) => {
           if (typeof requestId === 'string') {
             const auditCompleted = buildWorktreeAppToolAuditEvent({ requestId, op, args, result });
@@ -1465,7 +1496,10 @@ export function wrapProcess(
   let wrapped: RemoteProcess;
 
   proc.on('exit', (code, signal) => {
-    if (active) onDown?.();
+    if (active) {
+      onDown?.();
+      if (viewContext?.consultationId) dispatcher.failAllExecutions('Consultation process exited');
+    }
     active = false;
     directProcesses.delete(wrapped);
     // Transport is gone. Nothing auto-recovers this — the session stays wedged
@@ -1512,6 +1546,7 @@ export function wrapProcess(
       clearInterval(heartbeatTimer);
       active = false;
       directProcesses.delete(wrapped);
+      if (viewContext?.consultationId) dispatcher.failAllExecutions('Consultation session closed');
       proc.stdin?.end();
       const forceKill = setTimeout(() => { try { proc.kill(); } catch { /* already exited */ } }, SHUTDOWN_GRACE_MS);
       forceKill.unref();

@@ -37,6 +37,8 @@ Renderer 根樣式由 `e2e/features.spec.ts` 的 General font pickers 檢查 She
 
 Autopilot worker 授權由 `e2e/agent-delegation.spec.ts` 核對選擇、取消與目標綁定，由 worker authorization unit 核對主 frame、FIFO 及過期回覆。Worktree E2E 核對確認、快捷鍵、Git 與筆記操作。
 
+Consultation runtime unit tests cover the owner and consultant bindings, an empty provider allowlist, model and effort precedence, follow-up after stop, turn settlement, wakeup suppression, dismissal and teardown. IPC unit tests verify owner-tab authorization. The dispatcher fixture checks that closing a consultant channel releases an in-flight event reader.
+
 ## UI 修正的截圖驗收
 
 1. **對齊目標。** 當版面或互動有多種合理做法，且看畫面有助選擇時，parent 製作可直接開啟的 HTML 樣稿，以接近產品的主題、尺寸與代表性資料呈現選項。比較時只改動正在討論的項目。已有明確參考元件、截圖或可重現的顯示錯誤時，可直接指定該畫面與預期結果。

@@ -1,3 +1,7 @@
+import { CONSULTANT_ROLE } from '@shared/agent-consultation';
+import { configureConsultationTools } from './app-tool';
+import { createConsultationManager } from './consultation';
+import { registerConsultationIpc } from './consultation-ipc';
 import { sendProjectAgentEvent } from '../detached-project-windows';
 import { detachedProjectForFrame, hasRegisteredTab, isMainWindowFrame, registerTab, registeredTabProject, requireMainWindowFrame, unregisterTab } from '../ipc/main-frame';
 import { createAutopilot, type AutopilotRuntime } from './autopilot';
@@ -25,6 +29,7 @@ import { AGENT_INPUT_SOURCE, createAgentInputMessage, validateAgentInputRequest,
 import type { AgentSessionState, AgentEvent, PermissionResult, ProviderCapabilities } from './types';
 import { CapabilitiesTimeoutError, createRemoteBackend, syncSkillsForConnection } from './remote';
 import { loadSettings } from '../settings-store';
+import { getSettings } from '../app-state';
 import { createIdleTracker } from './idle-tracker';
 import { projectSkillsLocal } from '../skills-projection';
 import { projectMcpLocal } from '../mcp-projection';
@@ -123,7 +128,7 @@ async function prepareProviderRequest(session: SessionInstance) {
 
 const messageSender = createMessageSender({
   target: (tabId) => sessions.get(tabId),
-  execute: async (session, message, written, selection) => {
+  execute: async (session, message, written, selection, beforeExecute) => {
     assertProviderInput(session.provider, message.source);
     await prepareProviderRequest(session);
     const native = session.capabilities?.slashCommands ?? [];
@@ -144,6 +149,7 @@ const messageSender = createMessageSender({
         shellResults = session.shellResults;
         session.shellResults = undefined;
       }
+      beforeExecute?.();
       const result = await executeMessage(session.tabId, session, { inputMessage: message, invocation, shellResults }, message.msgId, () => { submitted = true; written(); });
       if (!submitted && invocation) preserveRejectedInput();
       return result;
@@ -159,6 +165,70 @@ const messageSender = createMessageSender({
   },
   report: (context, error) => log.warn('agent', `message submission ${context}: ${error instanceof Error ? error.message : JSON.stringify(error)}`),
 });
+const consultations = createConsultationManager({
+  owner: ctx => {
+    const session = ctx.agentTabId ? sessions.get(ctx.agentTabId) : undefined;
+    if (!session?.projectId || !session.ready || session.disconnecting || session.connectionDead
+      || session.projectId !== ctx.projectId || session.sessionId !== ctx.agentViewId || session.provider !== ctx.provider) return;
+    const project = getProjectsRepository().get(session.projectId);
+    if (project?.agentViews[session.sessionId]?.provider !== ctx.provider) return;
+    return { tabId: session.tabId, sessionId: session.sessionId, projectId: session.projectId, provider: session.provider };
+  },
+  providers: projectId => getProjectsRepository().get(projectId)?.consultationProviders,
+  defaults: () => getSettings().consultationDefaults,
+  create: (owner, provider, id, prefs, sinks) => {
+    const session = sessions.get(owner.tabId);
+    if (!session || session.disconnecting || session.sessionId !== owner.sessionId) throw new Error('Consultation owner changed before startup');
+    const { connection, cwd } = session;
+    projectAgentResources(connection);
+    const backend = createRemoteBackend(
+      connection, undefined, provider, id, sinks.phase, undefined, undefined,
+      health => { if (health.state === 'dead') sinks.disconnected('Consultation connection lost'); },
+      (_queue, execDown) => { if (execDown) sinks.disconnected('Consultation process exited'); },
+      undefined, sinks.event, owner.projectId, undefined,
+      {
+        read: () => ({
+          role: CONSULTANT_ROLE, intent: prefs, customModels: providerCustomModels(provider),
+          worktreePrefs: Object.keys(prefs).length ? prefs : undefined,
+        }),
+        onFailure: error => log.warn('consultation', String(error)),
+      },
+      { consultationId: id, provider },
+    );
+    return {
+      initialize: () => backend.getCapabilities!(cwd),
+      query: prompt => {
+        const built = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content: prompt });
+        if (!built.ok) throw new Error(built.error);
+        return backend.query({ inputMessage: built.message }, cwd, {
+          clientMsgId: built.message.msgId,
+          canUseTool: async () => ({ behavior: 'deny', message: 'Consultants cannot request interactive approval' }),
+        });
+      },
+      stop: () => backend.stop(),
+      dispose: () => backend.dispose(),
+    };
+  },
+  update: snapshot => send(IPC.CONSULTATION_UPDATE, snapshot.ownerTabId, snapshot),
+  raw: (tabId, event) => send(IPC.CONSULTATION_RAW_EVENT, tabId, event),
+  fold: (tabId, message) => send(IPC.AGENT_MESSAGE, tabId, message),
+  wake: async (snapshot, content, stillCurrent) => {
+    const built = createAgentInputMessage({
+      source: { kind: AGENT_INPUT_SOURCE.AGENT, agentViewId: snapshot.consultationId, displayName: 'Consult' },
+      content,
+    });
+    if (!built.ok) throw new Error(built.error);
+    const result = await messageSender.submit(snapshot.ownerTabId, built.message, {
+      projection: P.MIRRORED,
+      beforeExecute: () => {
+        if (!stillCurrent()) throw new Error('Consultation wakeup deferred');
+      },
+    });
+    if (!result.ok) throw new Error(result.error.message);
+  },
+  report: error => log.warn('consultation', String(error)),
+});
+
 function delegationViews(): DelegationView[] {
   return [...sessions.values()].flatMap(session => {
     const project = session.projectId ? getProjectsRepository().get(session.projectId) : null;
@@ -182,6 +252,7 @@ function prepareClose(tabIds: string[], discard = false, disconnect = false): bo
   if (!delegations.prepareClose(tabIds, discard, disconnect)) return false;
   if (disconnect) {
     for (const id of tabIds) {
+      consultations.closeTab(id);
       const session = sessions.get(id);
       if (session) {
         session.disconnecting = true;
@@ -286,6 +357,8 @@ export function initAgentManager(
   presentWorkerAuthorization: (request: DelegationPicker | { requestId: string }, resolve: (target: AgentViewRef | null) => void) => boolean,
 ): void {
   getWindow = windowGetter;
+  configureConsultationTools(consultations);
+  registerConsultationIpc(ipcMain, consultations);
   configureDelegationRuntime({
     service: delegations, autopilot,
     caller: ctx => {
@@ -542,6 +615,7 @@ export function initAgentManager(
       const command = agentShellCommand(message.content);
       if (command !== null) return submitShellCommand(payload.tabId, message, command);
       if (sessions.get(payload.tabId)?.shellRun) return submissionFailed(E.NOT_SENT, 'Wait for the shell command to finish');
+      consultations.userPrompt(payload.tabId);
       return messageSender.submit(payload.tabId, message, { commandSelection: checked.message.commandSelection });
     }
     // Config control is not a message submission: preserve its existing FIFO
@@ -692,6 +766,13 @@ function send(channel: string, tabId: string, ...args: unknown[]) {
   if (contents && !contents.isDestroyed()) contents.send(channel, tabId, ...args);
 }
 
+function projectAgentResources(connection: Connection) {
+  if (connection.type === 'local') {
+    projectSkillsLocal(getAppInstanceId());
+    projectMcpLocal(getAppInstanceId());
+  }
+}
+
 async function startSession(
   tabId: string,
   cwd: string,
@@ -728,10 +809,7 @@ async function startSession(
   // the (local) agent-server's provider can load them. Remote machines get the
   // skills via deploy-time sync (L3); this local projection covers local agents.
   // See deployment#1 / feature §5.4.
-  if (connection.type === 'local') {
-    projectSkillsLocal(getAppInstanceId());
-    projectMcpLocal(getAppInstanceId());
-  }
+  projectAgentResources(connection);
 
   const backend = createRemoteBackend(
     connection,
@@ -857,7 +935,7 @@ async function startSession(
         dispatchWorktreeHandoff(tabId);
       },
     },
-    { agentViewId: sessionId, agentTabId: tabId },
+    { agentViewId: sessionId, agentTabId: tabId, provider },
   );
 
   const session: SessionInstance = {
@@ -1239,6 +1317,7 @@ function destroySession(tabId: string, retry = false): boolean {
   const session = sessions.get(tabId);
   if (!session) return false;
   if (!retry && !session.disconnecting && !delegations.prepareClose([tabId])) throw new Error(D.ERROR.DISCARD);
+  if (!retry) consultations.closeTab(tabId);
   cancelDelegationPickers([tabId]);
   session.shellRun?.abort();
   idleTracker.forget(tabId);
@@ -1254,6 +1333,7 @@ function destroySession(tabId: string, retry = false): boolean {
 
 /** Main-owned project teardown used by durable project removal orchestration. */
 export async function destroyProjectAgentSessions(projectId: string): Promise<number> {
+  consultations.closeProject(projectId);
   const tabIds = [...sessions.values()]
     .filter((session) => session.projectId === projectId)
     .map((session) => session.tabId);
@@ -1322,6 +1402,7 @@ async function submitShellCommand(tabId: string, message: AgentInputMessage, com
 }
 
 export function disposeAllAgents(): void {
+  consultations.dispose();
   const tabIds = [...sessions.keys()];
   cancelDelegationPickers(tabIds);
   delegations.prepareClose(tabIds, true);

@@ -18,3 +18,38 @@ export const CONSULTATION_OP = {
   STOP: 'consultation.stop',
   SUBMIT: 'consultation.submit',
 } as const;
+
+export function isConsultationOperation(op: string): boolean {
+  return Object.values<string>(CONSULTATION_OP).includes(op);
+}
+
+export interface ConsultationSnapshot {
+  consultationId: string;
+  ownerTabId: string;
+  ownerAgentViewId: string;
+  projectId: string;
+  provider: import('./types').AgentProvider;
+  requestedModel?: string;
+  confirmedModel?: string;
+  state: 'starting' | 'running' | 'idle' | 'completed' | 'failed';
+  activity?: string;
+  startedAt: number;
+  settledAt?: number;
+  conclusion?: string;
+  error?: string;
+  readyForReview?: boolean;
+  dismissed: boolean;
+}
+
+export interface ConsultationRawEvent {
+  consultationId: string;
+  event: { type: string; [field: string]: unknown };
+}
+
+export interface ConsultationApi {
+  list(tabId: string): Promise<ConsultationSnapshot[]>;
+  getHistory(tabId: string, consultationId: string): Promise<ConsultationRawEvent[]>;
+  dismiss(tabId: string, consultationId: string): Promise<boolean>;
+  onUpdate(callback: (tabId: string, snapshot: ConsultationSnapshot) => void): () => void;
+  onRawEvent(callback: (tabId: string, event: ConsultationRawEvent) => void): () => void;
+}

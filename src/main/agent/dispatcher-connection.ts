@@ -19,6 +19,7 @@ import { createExecutionDispatcher, type PermissionHandler } from './execution-d
 import { buildWorktreeAppToolAuditEvent } from './app-tool-audit';
 import type { AppToolContext, AppToolResult } from './app-tool';
 import { SHELF_MCP } from '@shared/shelf-mcp';
+import { isConsultationOperation } from '@shared/agent-consultation';
 import { isDelegationOperation, isTaskOperation } from './delegation-runtime';
 import {
   MEMORY_WIRE_TYPE,
@@ -38,6 +39,8 @@ export interface DispatcherProc {
 export interface SessionSinks {
   agentViewId?: string;
   agentTabId?: string;
+  provider?: AgentProvider;
+  consultationId?: string;
   onTaskEvent?: (ev: any) => void;
   onServerExecution?: (executionId: string, events: AsyncGenerator<AgentEvent>) => void;
   onHealth?: (health: ConnectionHealth) => void;
@@ -234,7 +237,8 @@ export function createDispatcherConnection(deps: DispatcherConnectionDeps): Disp
         ? Promise.resolve({ ok: false, error: 'Inactive Agent channel' })
         : deps.handleAppTool(op, args, { projectId: ch.sinks.projectId, agentSessionId: sid,
           agentViewId: ch.sinks.agentViewId, agentTabId: ch.sinks.agentTabId,
-          ...(op === M.OP || isTaskOperation(op) ? { isActive: () => active && channels.has(sid) } : {}) });
+          provider: ch.sinks.provider, consultationId: ch.sinks.consultationId,
+          ...(isConsultationOperation(op) || op === M.OP || isTaskOperation(op) ? { isActive: () => active && channels.get(sid) === ch } : {}) });
       void resultPromise.then((result) => {
         if (typeof requestId === 'string') {
           const auditCompleted = buildWorktreeAppToolAuditEvent({ requestId, op, args, result });
@@ -273,6 +277,7 @@ export function createDispatcherConnection(deps: DispatcherConnectionDeps): Disp
     for (const ch of channels.values()) {
       ch.sinks.onExecDown?.();
       ch.sinks.onHealth?.({ state: 'dead' } as ConnectionHealth);
+      if (ch.sinks.consultationId) ch.dispatcher.failAllExecutions('Consultation dispatcher disconnected');
     }
     channels.clear();
     deps.onDown?.(); // owner evicts this dead conn → next connect spawns fresh
@@ -322,6 +327,7 @@ export function createDispatcherConnection(deps: DispatcherConnectionDeps): Disp
         // session's exec.
         if (channels.get(sid) !== state) return;
         channels.delete(sid);
+        if (sinks.consultationId) dispatcher.failAllExecutions('Consultation session closed');
         writeToProc({ type: 'close_session', sid });
         if (channels.size === 0) deps.onEmpty?.();
       },

@@ -198,6 +198,11 @@ export const IPC = {
   UPDATE_STATUS: 'update:status',
 
   // Agent (Renderer → Main)
+  CONSULTATION_LIST: 'consultation:list',
+  CONSULTATION_HISTORY: 'consultation:history',
+  CONSULTATION_DISMISS: 'consultation:dismiss',
+  CONSULTATION_UPDATE: 'consultation:update',
+  CONSULTATION_RAW_EVENT: 'consultation:raw-event',
   AGENT_INIT: 'agent:init',
   AGENT_SEND: 'agent:send',
   AGENT_SKILL_COMMANDS: 'agent:skill-commands',

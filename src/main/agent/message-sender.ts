@@ -9,12 +9,13 @@ interface SubmitOptions {
   onReceived?: () => void;
   onSettled?: () => void;
   onDispatch?: () => void;
+  beforeExecute?: () => void;
 }
 
 /** agent-core#13: owns submission confirmation, never provider completion or Caller presentation. */
 export function createMessageSender<T>(deps: {
   target: (tabId: string) => T | undefined;
-  execute: (target: T, message: AgentInputMessage, written: () => void, selection?: SkillCommandSelection) => Promise<unknown>;
+  execute: (target: T, message: AgentInputMessage, written: () => void, selection?: SkillCommandSelection, beforeExecute?: () => void) => Promise<unknown>;
   report: (context: string, error: unknown) => void;
   timeoutMs?: number;
 }) {
@@ -60,7 +61,7 @@ export function createMessageSender<T>(deps: {
       // Register before starting: even an immediate running snapshot must match.
       try {
         options.onDispatch?.();
-        void deps.execute(target, message, written, options.commandSelection)
+        void deps.execute(target, message, written, options.commandSelection, options.beforeExecute)
           .catch(error => {
             report(tabId, message.msgId, error);
             finish(tabId, message.msgId, p, error instanceof Error ? error.message : String(error));

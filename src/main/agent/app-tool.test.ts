@@ -1,3 +1,5 @@
+import { CONSULTATION_OP } from '@shared/agent-consultation';
+import { createConsultationManager } from './consultation';
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Project } from '@shared/projects';
@@ -80,6 +82,7 @@ vi.mock('../worktree/feature-notes', () => ({
 }));
 
 import {
+  configureConsultationTools,
   handleAppTool,
   isSafeAppToolOp,
   isKnownAppToolOp,
@@ -676,5 +679,45 @@ describe('direct worktree merge tool', () => {
   it('is registered as a mutation rather than a read-only proposal', () => {
     expect(isKnownAppToolOp(M.OP)).toBe(true);
     expect(isSafeAppToolOp(M.OP)).toBe(false);
+  });
+});
+
+describe('consultation app tools', () => {
+  it('routes the five operations with trusted context and restricts the consultant bridge', async () => {
+    const owner = { tabId: 'tab-a', sessionId: 'view-a', projectId: 'project-a', provider: CODEX_PROVIDER } as const;
+    const caller = { agentTabId: owner.tabId, agentViewId: owner.sessionId, projectId: owner.projectId, provider: owner.provider };
+    let resolve!: () => void;
+    const promise = new Promise<void>(accept => { resolve = accept; });
+    const manager = createConsultationManager({
+      owner: ctx => ctx.agentTabId === owner.tabId && ctx.agentViewId === owner.sessionId
+        && ctx.projectId === owner.projectId && ctx.provider === owner.provider ? owner : undefined,
+      providers: () => [FAKE_PROVIDER], defaults: () => undefined,
+      create: () => ({
+        initialize: async () => ({ currentModel: 'fake-model' }),
+        async *query() {
+          await promise;
+          yield { type: 'status', payload: { state: 'idle' } };
+        },
+        stop: async () => resolve(), dispose: resolve,
+      }),
+      update: vi.fn(), raw: vi.fn(), fold: vi.fn(), wake: vi.fn().mockResolvedValue(undefined), report: vi.fn(),
+    });
+    configureConsultationTools(manager);
+    expect(await handleAppTool(CONSULTATION_OP.LIST, caller)).toMatchObject({ ok: false });
+    expect(await handleAppTool(CONSULTATION_OP.LIST, { projectId: 'forged', provider: 'forged' }, caller)).toMatchObject({
+      ok: true, data: { callerProvider: CODEX_PROVIDER, providers: [{ provider: FAKE_PROVIDER }] },
+    });
+    const started = await handleAppTool(CONSULTATION_OP.CONSULT, { provider: FAKE_PROVIDER, prompt: 'Review the diff' }, caller);
+    expect(started).toMatchObject({ ok: true, data: { consultationId: expect.any(String), state: 'starting' } });
+    const { consultationId } = started.data as { consultationId: string };
+    const args = { consultationId, content: 'Review' };
+    const consultant = { consultationId, projectId: owner.projectId, provider: FAKE_PROVIDER } as const;
+    expect(await handleAppTool(CONSULTATION_OP.GET, {}, caller)).toMatchObject({ ok: true, data: { consultationId, confirmedModel: 'fake-model' } });
+    expect(await handleAppTool(CONSULTATION_OP.LIST, {}, consultant)).toMatchObject({ ok: false });
+    expect(await handleAppTool('app_skill.list', {}, consultant)).toMatchObject({ ok: false });
+    expect(await handleAppTool(CONSULTATION_OP.SUBMIT, args, caller)).toMatchObject({ ok: false });
+    expect(await handleAppTool(CONSULTATION_OP.SUBMIT, args, consultant)).toMatchObject({ ok: true, data: { state: 'completed' } });
+    expect(await handleAppTool(CONSULTATION_OP.STOP, args, caller)).toMatchObject({ ok: true, data: { status: 'not_running' } });
+    manager.dispose();
   });
 });

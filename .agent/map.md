@@ -13,6 +13,7 @@ title: shelf-terminal — Intent → File Index
 |--------|------|------|
 | 閒置追蹤與登入 URL | `agent/idle-tracker.ts`、`agent/login-url-intent.ts` | 追蹤 tab 閒置期限、路由 provider 登入連結 |
 | Runtime 目標與工具稽核 | `agent/runtime-target.ts`、`agent/app-tool-audit.ts` | 判別遠端架構與 libc、記錄工具呼叫 |
+| 按需唯讀諮詢 | `agent/consultation.ts`、`agent/consultation-ipc.ts` | 管理顧問回合、結論與記憶體紀錄，驗證諮詢 IPC 的 tab 歸屬 |
 | Worker 偏好與輸入政策 | `agent/worker-prefs.ts`、`agent/provider-input-policy.ts` | 解析 worker 啟動偏好與 provider 可接受的輸入 |
 | Worktree 新增 | `worktree/add.ts` | 在專案的 connector 上建立 checkout 並記錄來源分支 |
 | 主視窗 IPC 與分頁歸屬 | `ipc/main-frame.ts` | 驗證主視窗 main frame，記錄 Terminal／Agent tab 與專案的歸屬 |

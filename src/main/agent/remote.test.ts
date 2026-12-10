@@ -1,3 +1,4 @@
+import { CONSULTANT_ROLE } from '@shared/agent-consultation';
 import { STOP_RECOVERY } from '@shared/agent-stop-recovery';
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
 import { ANTIGRAVITY } from '@shared/antigravity';
@@ -717,6 +718,29 @@ describe('remote backend', () => {
       nativePermission: 'on',
     });
     backend.dispose();
+  });
+
+  it('sends consultant role and preferences, then cancels a pending startup probe when disposed', async () => {
+    const { child, writes } = capabilitiesChild({}, undefined, false);
+    vi.mocked(spawn).mockImplementationOnce(() => {
+      setTimeout(() => child.stdout.emit('data', Buffer.from('{"type":"ready"}\n')), 0);
+      return child;
+    });
+    const { createRemoteBackend } = await import('./remote');
+    const prefs = { model: 'requested', effort: 'high' };
+    const backend = createRemoteBackend({ type: 'local' }, undefined, 'fake', 'consult-1', undefined, undefined,
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      { read: () => ({ role: CONSULTANT_ROLE, intent: prefs, worktreePrefs: prefs }), onFailure: vi.fn() },
+      { consultationId: 'consult-1', provider: 'fake' });
+    const pending = backend.getCapabilities!('/project');
+    void pending.catch(() => {});
+    await vi.waitFor(() => expect(writes).toContainEqual(expect.objectContaining({
+      type: 'get_capabilities', role: CONSULTANT_ROLE, provider: 'fake', sessionId: 'consult-1', cwd: '/project',
+      intent: prefs, worktreePrefs: prefs,
+    })));
+    backend.dispose();
+    await expect(pending).rejects.toThrow('superseded');
+    expect(child.stdin.end).toHaveBeenCalledOnce();
   });
 
   it('dispose does not throw when no process exists', async () => {
