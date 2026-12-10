@@ -1,4 +1,4 @@
-import { test as base, type ElectronApplication, type Page, expect } from '@playwright/test';
+import { test as base, type ElectronApplication, type Page, type TestInfo, expect } from '@playwright/test';
 import { launchElectron, type ElectronActivation } from './launch-electron';
 import path from 'path';
 import fs from 'fs';
@@ -108,6 +108,53 @@ function seedProjectsData(userDataDir: string) {
   fs.writeFileSync(path.join(userDataDir, 'projects.json'), '[]', 'utf-8');
 }
 
+async function captureFailureScreenshots(app: ElectronApplication, testInfo: TestInfo) {
+  await Promise.all(app.windows().filter(page => !page.isClosed()).map(async (page, index) => {
+    const name = `electron-window-${index + 1}`;
+    try {
+      const screenshotPath = testInfo.outputPath(`${name}.png`);
+      await page.screenshot({ path: screenshotPath, timeout: 3_000 });
+      await testInfo.attach(name, { path: screenshotPath, contentType: 'image/png' });
+    } catch (error) {
+      console.warn(`Could not capture ${name}`, error);
+    }
+  }));
+}
+
+function preserveAppLogs(userDataDir: string, testInfo: TestInfo) {
+  const logsDir = path.join(userDataDir, 'logs');
+  try {
+    if (fs.existsSync(logsDir)) {
+      fs.cpSync(logsDir, testInfo.outputPath('logs'), { recursive: true });
+    }
+  } catch (error) {
+    console.warn('Could not preserve Electron app logs', error);
+  }
+}
+
+async function closeTestApp(app: ElectronApplication) {
+  const child = app.process();
+  if (child.exitCode !== null || child.signalCode !== null) return;
+
+  let onExit!: () => void;
+  const exited = new Promise<void>(resolve => {
+    onExit = resolve;
+    child.once('exit', onExit);
+  });
+  const deadline = setTimeout(() => {
+    console.warn('Electron test process did not close within 5 seconds. Terminating it to clean up userData.');
+    child.kill('SIGKILL');
+  }, 5_000);
+  try {
+    const closed = app.close().catch(() => exited);
+    // Playwright's close can remain pending when the Electron process exits.
+    await Promise.race([closed, exited]);
+  } finally {
+    clearTimeout(deadline);
+    child.off('exit', onExit);
+  }
+}
+
 /** Ensure home directory has enough subdirectories for folder picker tests */
 function ensureTestDirectories() {
   const home = os.homedir();
@@ -175,7 +222,7 @@ export const test = base.extend<{
   nativePermissions: [false, { option: true }],
   copilotUsage: [false, { option: true }],
   electronActivation: ['accessory', { option: true }],
-  shelfApp: async ({ homeProjectDirectories, isolatedLocalHome, capsFail, capsDelayMs, loginSuccess, postLoginCapsFail, nativePermissions, nativeApproval, copilotUsage, electronActivation }, use) => {
+  shelfApp: async ({ homeProjectDirectories, isolatedLocalHome, capsFail, capsDelayMs, loginSuccess, postLoginCapsFail, nativePermissions, nativeApproval, copilotUsage, electronActivation }, use, testInfo) => {
     const userDataDir = createTempUserDataDir();
     const executablePath = process.env.SHELF_E2E_PACKAGED_EXECUTABLE;
     let app: ElectronApplication | undefined;
@@ -214,9 +261,19 @@ export const test = base.extend<{
       await page.waitForSelector('.app', { timeout: 10_000 });
       await use({ app, page, userDataDir });
     } finally {
-      await app?.close().catch(() => {});
-      if (homeProjectDirectories) cleanupTestDirectories();
-      fs.rmSync(userDataDir, { recursive: true, force: true });
+      try {
+        if (testInfo.status !== testInfo.expectedStatus) {
+          preserveAppLogs(userDataDir, testInfo);
+          if (app) await captureFailureScreenshots(app, testInfo);
+        }
+      } finally {
+        if (app) await closeTestApp(app);
+        try {
+          if (homeProjectDirectories) cleanupTestDirectories();
+        } finally {
+          fs.rmSync(userDataDir, { recursive: true, force: true });
+        }
+      }
     }
   },
 });

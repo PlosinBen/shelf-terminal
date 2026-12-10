@@ -5,7 +5,6 @@ export default defineConfig({
   retries: 0,
   workers: 1,
   use: {
-    trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },
   projects: [
@@ -19,6 +18,7 @@ export default defineConfig({
       testDir: './e2e',
       testMatch: '**/*.spec.ts',
       testIgnore: '**/connector/**',
+      use: { screenshot: 'off' }, // The shelfApp fixture captures Electron windows before closing them.
     },
     {
       name: 'docker',

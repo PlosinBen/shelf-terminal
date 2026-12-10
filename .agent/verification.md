@@ -295,10 +295,10 @@ Shelf 內建 HTTP MCP 的工具探索可從 main debug log 的 `[shelf-mcp] Disc
 | 命令結果 | 保留 script／spec、版本或工作樹狀態、環境、輸出與結果；skip／未執行另外列出 |
 | App log | [main 初始化](../src/main/index.ts) 寫入 `<該次 userData>/logs/<YYYYMM>/<MMDD>.log`；[logger](../src/shared/logger.ts) 與 settings 控制 level，`LOG_LEVEL` 可覆寫。低於目前 level 的訊息不會落檔 |
 | Renderer 診斷 | `debugLog` 經 [logs IPC](../src/main/ipc/logs.ts) 以 info 記入 main log；確認該次 level 有包含 info |
-| Playwright artifacts | 設定為 `screenshot: 'only-on-failure'`、`trace: 'on-first-retry'`，但 `retries: 0` 不會因 retry 啟動 trace。fixture 自行 `electron.launch`／取得 page，不能僅憑設定保證自動截圖；實際確認 reporter 輸出的路徑與內容。`test-results/` 已 gitignored，但存在不代表證據完整 |
+| Playwright artifacts | `e2e` 專案由 [共用 Electron fixture](../e2e/helpers.ts) 收集失敗證據。各案例預設輸出到 `test-results/<案例目錄>/`。Connector 專案使用 Playwright 的 `screenshot: 'only-on-failure'`。預設不重試、不錄製 trace |
 | 真實 provider／部署 | 記錄所選 spec、是否 fake、登入與平台前提；成功下載或未登入狀態辨識，不等於已驗證真實已登入對話 |
 
-`test:docker`／`test:ssh` scripts 在測試後以分號接 `docker rm -f`，最後清理成功可能掩蓋前段失敗 exit code。檢查完整 Playwright 結果與前置錯誤，不單憑 wrapper 回傳 0 宣告通過；本檔記錄限制，未修正 scripts。
+`test:docker` 嘗試移除測試容器後，回傳啟動容器、建置及 Playwright 測試命令鏈的原始退出碼。`test:ssh` 透過 `set -eu` 與 `EXIT` trap 停止 sshd 容器並保留原退出碼。
 
 ### Claude／Copilot 檔案工具診斷
 
@@ -331,7 +331,8 @@ Renderer 共用 `setPlan` 透過 `debugLog` 記錄 `agent-plan` tag（main 以 I
 
 ## 清理與證據保留
 
-- 一般 fixture 在測試結束關閉自己啟動的 Electron、清理固定測試目錄並刪除該次 userData。需要 log 或持久化檔案時，必須在 teardown 前保留到該次 artifact 位置；不能等結束才假設暫存資料仍在。
+- 共用 `shelfApp` fixture 在結果與預期不符時，於關閉 Electron 前保存證據。若該次 userData 有 `logs/`，fixture 會複製到案例輸出目錄下的 `logs/`，保留原有目錄結構。仍開啟的頁面會逐一擷取為 `electron-window-<N>.png`，並附加至 Playwright 報告。
+- 截圖及 log 複製失敗會在測試輸出留下警告。fixture 清理該次 userData 和所用的固定測試目錄。若關閉該次 Electron 超過 5 秒，fixture 會記錄警告並終止測試程序，再清理目錄。結果符合預期的案例略過此截圖與 log 複製流程。
 - 部署 fixture 同樣清除 userData，其 runtime cache 有意保留供後續重用。依實際 fixture／script 確認本次建立的資源。
 - 只清理本次擁有的程序、目錄與容器，保留證據，不操作既有使用者 instance 或清除全域資料。
 - 需要改 fixture／script 才能收集證據時，依 repo worktree 與測試規則進行；不能把尚未實作的收集方式寫成已有能力。
