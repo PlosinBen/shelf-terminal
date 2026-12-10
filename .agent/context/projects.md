@@ -264,3 +264,11 @@ New Project opens in Local browsing. The connection selector stays visible while
 Entering a folder sets the current folder as the selection target. Clicking or filtering to a child changes the target. The footer displays that path and offers one confirmation button. It reads Open when the target is already registered and Select otherwise. Platform-modified Enter confirms the same target. Ordinary Enter opens a highlighted child, navigates an entered path, or confirms the current folder. An empty match set awaits a query edit or clear.
 
 SSH setup passes a password only to the establish call and clears it after success and when leaving or replacing the target. Recent server history stores the target settings used in a successful password or key/alias attempt. Authentication and transport validation occur in the form before browsing. The connection-test result belongs to the current form entries. A connected recent server moves focus to Browse Folders, and a disconnected one moves focus to Password.
+
+## projects#19 — 主視窗維持單一 HTML Renderer，不再使用多 WebContentsView 疊層  ·  [Decision]
+
+**Decision:** Shelf 主視窗的目標架構為單一 HTML／React renderer。禁止再在主視窗內新增或擴充多層 `WebContentsView`（包含專案區與原生 Modal 浮層）；現存的 `project-windows` 與原生 `shelf-modal` `WebContentsView` 管線為過渡實作，後續依序收回至主視窗單一 DOM。若需要獨立專案視窗（Detach），採用獨立頂層 `BrowserWindow` 搭配共用 Main PTY／`agent-server` 後端重新渲染（接受終端機歷史清空與 Web Tab 重載提示），不再在主視窗內疊放可搬移的原生 `WebContentsView`。
+
+**Reason:** 在主視窗疊放原生 `WebContentsView` 會迫使 OS 合成層壓過 Shell DOM，連帶讓所有 Modal、焦點還原、scrim 與快捷鍵都必須跨程序同步；同時每次連線新專案、啟動背景 Autopilot worker 或點擊 Settings／Edit Project 都要冷啟動新的沙盒 Chromium Renderer 程序並重載 `app.asar`，在主機高負載或企業防毒即時掃描下容易撞上啟動超時（`did not become ready`）。單一 HTML 主視窗能保持所有 UI 與 Modal 即時回應，並省去超過兩千行的跨視圖基礎設施稅。
+
+**Do not change casually because:** 為了追求少數情境下的「無縫搬移零重繪 Detach」而重新引入多 `WebContentsView`，會再次把主視窗所有彈窗、焦點與點擊即時性綁上原生合成層限制與冷啟動風險。任何多視窗需求都應維持頂層 `BrowserWindow` 邊界，不得污染主視窗的單一 DOM。
