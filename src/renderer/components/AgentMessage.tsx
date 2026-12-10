@@ -3,6 +3,7 @@ import { EXECUTION_STATE as ES, EXECUTION_LABEL } from '@shared/agent-execution'
 import React, { useState, useMemo, useContext, useRef, useLayoutEffect, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import type { AgentInputMessage } from '@shared/agent-input';
+import { CONSULTATION_FOLD_LABEL } from '@shared/agent-consultation';
 import { AGENT_EXIT_INTERRUPTED_LABEL } from '@shared/app-exit';
 import { MCP_TOOL_CARD_LABEL } from '@shared/mcp';
 import { AgentDisplayContext } from './agent/AgentDisplayContext';
@@ -337,7 +338,11 @@ function McpToolMarkdown({ content }: { content: string }) {
   </div>;
 }
 
-function MessageMarkdown({ content, streaming }: { content: string; streaming?: boolean }) {
+function MessageMarkdown({ content, streaming, codeControls = true }: {
+  content: string;
+  streaming?: boolean;
+  codeControls?: boolean;
+}) {
   const root = useRef<HTMLDivElement>(null);
   const [targets, setTargets] = useState<Array<{ wrapper: HTMLElement; code: HTMLElement }>>([]);
   const [failed, setFailed] = useState(false);
@@ -349,7 +354,7 @@ function MessageMarkdown({ content, streaming }: { content: string; streaming?: 
     if (contentElement) {
       for (const link of contentElement.querySelectorAll<HTMLAnchorElement>('a[href]')) link.tabIndex = -1;
     }
-    if (streaming || !contentElement) {
+    if (streaming || !codeControls || !contentElement) {
       setTargets([]);
       return;
     }
@@ -367,7 +372,7 @@ function MessageMarkdown({ content, streaming }: { content: string; streaming?: 
     return () => {
       for (const { wrapper } of next) wrapper.replaceWith(wrapper.firstChild!);
     };
-  }, [content, streaming]);
+  }, [content, streaming, codeControls]);
 
   return <>{body}{targets.map(({ wrapper, code }, index) => createPortal(
     <><CopyButton target="code block" onCopy={async () => {
@@ -507,7 +512,7 @@ export function AgentMessage({ message, cwd: _cwd, nested }: Props) {
             <div className="fold-body fold-body-markdown">
               {isMcpTool
                 ? <McpToolMarkdown content={message.body.content} />
-                : <MessageMarkdown content={message.body.content} />}
+                : <MessageMarkdown content={message.body.content} codeControls={message.label !== CONSULTATION_FOLD_LABEL} />}
             </div>
           )}
         </div>

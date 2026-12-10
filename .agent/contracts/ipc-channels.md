@@ -320,6 +320,8 @@ only. See [delegation contract](agent-delegation.md).
 
 The [consultation API types](../../src/shared/agent-consultation.ts) define the snapshot and history event envelopes. Main validates each invoke against the registered owner tab and its current renderer. Main sends updates and raw events to the window presenting that tab, including detached project windows.
 
+Each raw event carries its zero-based `offset` within the consultation history. The same offset identifies the event in the live feed and replay, including stream chunks whose message IDs repeat.
+
 | Method | Effect |
 |---|---|
 | `list(tabId)` | Read snapshots for consultations still visible under the owner tab. |

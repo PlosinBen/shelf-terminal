@@ -373,3 +373,13 @@ Agent View 自當前回合開始或最後一次輸出滿 30 秒後，在原 runn
 **Root cause**　Chromium 的 `dialog.close()` 會將焦點還給原本的連結。Esc 讓恢復焦點的連結符合 `:focus-visible`。
 
 **Fix**　保留瀏覽器的回焦行為。從滑鼠開啟的預覽按 Esc 時，暫時隱藏原連結的外框，直到連結失焦或收到下一次鍵盤或指標輸入。滑鼠按 Close 與鍵盤啟用連結沿用原生焦點指示。
+
+## agent-ui#22 — 唯讀諮詢列與並排 transcript · [Decision]
+
+Agent 工作區在底部面板中提供獨立的 Consult 列，每筆諮詢各自顯示狀態、provider、model 與動作。完成後保留列供使用者回顧。仍在啟動或執行的列須在三秒內第二次按下結束，已完成、失敗及閒置的列可以直接移除。
+
+View 在原工作區右側開啟唯讀 transcript。關閉 transcript 只收起畫面，移除列會關閉同一筆 transcript 並釋放其記憶體歷史。失敗的列提供錯誤摘要和移除動作。
+
+Renderer 的諮詢 store 由 owner tab 持有，隨 Agent View 卸載解除訂閱並清除。開啟 transcript 時載入歷史並以事件 offset 接合即時串流。顧問 transcript 與列只存在記憶體，owner timeline 的 Consult 結論和錯誤則沿用可折疊 Markdown 與正常歷史儲存。
+
+Consult 卡片唯一的按鈕是卡片收合標題。卡片內的 fenced code 直接顯示內容，保留一般 Markdown 的程式碼樣式。

@@ -964,7 +964,10 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
         try {
           const id = /^Consultation ID: ([\w-]+)$/mi.exec(input.prompt)?.[1];
           if (id && !input.prompt.includes('fake_consultation_no_submit')) {
-            const result = await callMain(CONSULTATION_OP.SUBMIT, { consultationId: id, content: 'Fake consultation conclusion' });
+            const content = input.prompt.includes('fake_consultation_code_block')
+              ? 'Fake consultation conclusion\n\n```text\nRead-only evidence\n```'
+              : 'Fake consultation conclusion';
+            const result = await callMain(CONSULTATION_OP.SUBMIT, { consultationId: id, content });
             if (!result.ok) send({ type: 'error', error: result.error ?? 'Consultation submission failed' });
           } else {
             send({ type: 'message', msgId: mintId('m'), msgType: 'reply', content: 'Fake read-only consultation' });

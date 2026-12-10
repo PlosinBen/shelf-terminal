@@ -262,6 +262,7 @@ title: shelf-terminal — Intent → File Index
 | Agent 初始化設定欄位恢復 | `../shared/agent-init-recovery.ts` + `agent-model-recovery.ts` | 結構化恢復 metadata、保存指定 Prefs 刪除後重試的中央交易 |
 | Shelf 工具啟動失敗警告 | `components/agent/ShelfMcpBanner.tsx` | 依 per-tab startup status 顯示不可關閉警告 |
 | Agent 對話 UI | `components/AgentView.tsx` + `components/agent/{MessageList,InputZone,StatusBar,DecisionPanel,PlanPanel,AuthPane,ConnectionOverlay}.tsx` + `components/agent/permission-control-view.ts` + `agentTabStore.ts` + `agentTabSubscriptions.ts` + `agent-message-builder.ts` + `tab-teardown.ts` | AgentView 是 layout coordinator；permission UI 只依 capability strategy/descriptor 選 canonical 或 native controls，不依 provider identity；有效設定與 explicit Prefs 分開。domain state 在 per-tab store，真正 teardown 才清 state |
+| Agent 唯讀諮詢 UI | `consultationStore.ts`、`components/agent/{ConsultationBar,ConsultationInspectPanel}.tsx` | 依 owner tab 訂閱諮詢列與 transcript，合併歷史與即時事件，並在 Agent 工作區內顯示唯讀檢視 |
 | Agent 輸入來源標示 | `components/agent/AgentInputSourceHeader.tsx` | 共用 timeline／pending chip 的歷史 Telegram 標籤與 Agent 發送時名稱 |
 | Agent 補全浮層 | `components/agent/{InputZone,FileMentionMenu,SlashMenu}.tsx` + `components/agent/use-completion-menu-scroll.ts` + `styles/agent.css` | Composer 管理補全狀態，@ 與 / 共用歷史區定位及清單內捲動 |
 | Web tab（登入、瀏覽與文件預覽） | `components/WebTabView.tsx` | 網址列、Web guest 與遠端專案的本機來源標記 |

@@ -195,9 +195,9 @@ describe('consultation manager', () => {
     await vi.waitFor(() => expect(f.manager.get({}, caller)).toMatchObject({ state: 'idle', error: expect.stringContaining('without submitting') }));
     expect(f.manager.get({}, caller)?.conclusion).toBeUndefined();
     expect(f.manager.history(secondCaller.agentTabId, id)).toEqual([]);
-    expect(f.manager.history(caller.agentTabId, id)).toContainEqual({
+    expect(f.manager.history(caller.agentTabId, id)).toContainEqual(expect.objectContaining({
       consultationId: id, event: { type: 'message', payload: { type: 'reply', msgId: 'reply', content: 'Unsubmitted text' } },
-    });
+    }));
     expect(f.raw).toHaveBeenLastCalledWith(caller.agentTabId, expect.objectContaining({ consultationId: id }));
     expect(f.fold).not.toHaveBeenCalled();
     expect(f.wake).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.stringContaining('without submitting'), expect.any(Function));

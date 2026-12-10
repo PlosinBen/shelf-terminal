@@ -1,5 +1,5 @@
 import { transferredAgentTabs } from '../project-window-state';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import type { AgentProvider, Connection } from '@shared/types';
 import { PROJECT_MUTATION } from '@shared/project-mutations';
 import { MessageList } from './agent/MessageList';
@@ -8,6 +8,9 @@ import { StatusBar } from './agent/StatusBar';
 import { DecisionPanel } from './agent/DecisionPanel';
 import { PlanPanel } from './agent/PlanPanel';
 import { BackgroundTasksPanel } from './agent/BackgroundTasksPanel';
+import { ConsultationBar } from './agent/ConsultationBar';
+import { ConsultationInspectPanel } from './agent/ConsultationInspectPanel';
+import { createConsultationStore, type ConsultationStore } from '../consultationStore';
 import { ConnectionOverlay } from './agent/ConnectionOverlay';
 import { AuthPane } from './agent/AuthPane';
 import { ShelfMcpBanner } from './agent/ShelfMcpBanner';
@@ -65,6 +68,15 @@ export function AgentView({ tabId, sessionId, cwd, connection, provider, project
   const tabState = useAgentTab(tabId);
   const authRequired = tabState?.authRequired ?? null;
   const connectionBlocked = !!tabState?.recoveringConnection || connectionHealth[tabId]?.state === 'dead';
+  const [consultations, setConsultations] = useState<ConsultationStore>();
+  const [consultationId, setConsultationId] = useState<string | null>(null);
+  const [, refreshConsultations] = useReducer((revision: number) => revision + 1, 0);
+  const consultationRows = consultations?.rows() ?? [];
+  const inspected = consultationRows.find(row => row.consultationId === consultationId && row.state !== 'failed');
+  const inspectionOpen = !!inspected;
+  useEffect(() => {
+    if (!inspectionOpen) setConsultationId(null);
+  }, [inspectionOpen]);
 
   // rootRef is the paste/drop target — InputZone's useAttachmentPaste
   // attaches to it so paste anywhere inside the agent area is
@@ -90,6 +102,14 @@ export function AgentView({ tabId, sessionId, cwd, connection, provider, project
     // reconnect, overwriting the warm-started actual* in agentTabStore.
     emitAgent('agent:init', { tabId, cwd, connection, provider, sessionId, opts: { intent: savedPrefs, projectId, displayName } });
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tabId]);
+  // Main registers the owner tab when it receives the init above. Transferred
+  // tabs already have a renderer binding when they mount.
+  useEffect(() => {
+    const store = createConsultationStore(window.shelfApi.consultation, tabId, refreshConsultations);
+    setConsultations(store);
+    setConsultationId(null);
+    return () => store.dispose();
   }, [tabId]);
   useEffect(() => {
     if (tabState?.initStatus === 'ready') emitAgent(DELEGATION.EVENT.RENAME, { tabId, displayName });
@@ -130,30 +150,38 @@ export function AgentView({ tabId, sessionId, cwd, connection, provider, project
   }, [tabId]);
 
   return (
-    <div className="agent-view" ref={rootRef} {...linkSourceAttributes(projectId, tabId)}>
-      <ShelfMcpBanner tabId={tabId} />
-      {!authRequired && <MessageList tabId={tabId} visible={visible} composerRef={inputRef} />}
-      <div className="agent-bottom-panels">
-        {!authRequired && <>
-          <DecisionPanel tabId={tabId} visible={visible} paneRef={rootRef} composerRef={inputRef} composing={composing} focusComposer={focusComposer} />
-          <PlanPanel tabId={tabId} />
-          <BackgroundTasksPanel tabId={tabId} />
-        </>}
-        <DelegationPanel tabId={tabId} />
+    <div className="agent-workspace" {...linkSourceAttributes(projectId, tabId)}>
+      <div className="agent-view" ref={rootRef}>
+        <ShelfMcpBanner tabId={tabId} />
+        {!authRequired && <MessageList tabId={tabId} visible={visible} composerRef={inputRef} />}
+        <div className="agent-bottom-panels">
+          {!authRequired && <>
+            <DecisionPanel tabId={tabId} visible={visible} paneRef={rootRef} composerRef={inputRef} composing={composing} focusComposer={focusComposer} />
+            <PlanPanel tabId={tabId} />
+            <BackgroundTasksPanel tabId={tabId} />
+          </>}
+          <DelegationPanel tabId={tabId} />
+          {consultations && <ConsultationBar rows={consultationRows} listError={consultations.listError()}
+            selectedId={consultationId}
+            onView={id => setConsultationId(current => current === id ? null : id)}
+            onDismiss={id => consultations.dismiss(id)} />}
+        </div>
+        {(!authRequired || connectionBlocked) && <ConnectionOverlay tabId={tabId} onRetry={handleRetryInit} />}
+        {authRequired && <AuthPane tabId={tabId} connectionBlocked={connectionBlocked} />}
+        <InputZone
+          tabId={tabId}
+          projectId={projectId}
+          cwd={cwd}
+          connection={connection}
+          visible={visible}
+          rootRef={rootRef}
+          inputRef={inputRef}
+          composing={composing}
+        />
+        {!authRequired && <StatusBar tabId={tabId} provider={provider} visible={visible} focusComposer={focusComposer} />}
       </div>
-      {(!authRequired || connectionBlocked) && <ConnectionOverlay tabId={tabId} onRetry={handleRetryInit} />}
-      {authRequired && <AuthPane tabId={tabId} connectionBlocked={connectionBlocked} />}
-      <InputZone
-        tabId={tabId}
-        projectId={projectId}
-        cwd={cwd}
-        connection={connection}
-        visible={visible}
-        rootRef={rootRef}
-        inputRef={inputRef}
-        composing={composing}
-      />
-      {!authRequired && <StatusBar tabId={tabId} provider={provider} visible={visible} focusComposer={focusComposer} />}
+      {consultations && inspected && <ConsultationInspectPanel key={inspected.consultationId}
+        row={inspected} store={consultations} onClose={() => setConsultationId(null)} />}
     </div>
   );
 }

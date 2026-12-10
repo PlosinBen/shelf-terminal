@@ -1,6 +1,7 @@
 import type { AutopilotWorkerRole } from './autopilot';
 
 export const CONSULTANT_ROLE = 'consultant';
+export const CONSULTATION_FOLD_LABEL = 'Consult';
 export type AgentSessionRole = AutopilotWorkerRole | typeof CONSULTANT_ROLE;
 
 export const CONSULTATION_TOOL = {
@@ -43,6 +44,8 @@ export interface ConsultationSnapshot {
 
 export interface ConsultationRawEvent {
   consultationId: string;
+  /** Zero-based offset in this consultation's in-memory history. */
+  offset: number;
   event: { type: string; [field: string]: unknown };
 }
 
