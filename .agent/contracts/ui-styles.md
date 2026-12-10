@@ -20,13 +20,15 @@ related:
 
 ## 字級階層（Type Scale）
 
+[base.css](../../src/renderer/styles/base.css) 在 `html, body, #root` 設定 `font-size: var(--text-base)`，作為 Shell、Project 與使用共用根樣式的 modal 字級基準。清單主標、commit 標題、表單與面板內文用 `--text-base`。同列的描述、路徑、時間與狀態用 `--text-sm`。
+
 UI chrome 一律使用 [tokens.css](../../src/renderer/styles/tokens.css) 的 3 階常規字級（≥2px 級距）與 1 個顯示特例；同字級內以 `font-weight`（`400` / `500` / `600`）與顏色（`--text` / `--text-muted`）拉開層次，禁止新增 `8–11px` 或 `13px` / `15px` 等離散字級：
 
 | Token | 適用 UI 角色 |
 |---|---|
 | `--text-sm` | 輔助列與高密度資訊：StatusBar、BottomBar、Sidebar branch、badge、chip、`kbd`、表單提示（hint）、工具列次要標籤 |
 | `--text-base` | 全站主力 UI：專案名、Tab 標題、清單項、表單輸入與標籤、一般按鈕、面板內文；搭配 `font-weight: 600` 作為區塊／面板小標 |
-| `--text-lg` | Modal 主標題、空狀態標題等最高層級介面標題 |
+| `--text-lg` | Modal 主標題、RightPanel 頂層標題、空狀態標題 |
 | `--text-display` | 單一特例：裝置登入驗證碼（`.agent-auth-code`）等需清晰抄寫的大字碼 |
 
 - **例外範圍**：Terminal（xterm）與 Agent 對話區的內容字級由使用者設定獨立控制，不套用上述 UI chrome 字級表。

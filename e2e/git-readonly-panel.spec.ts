@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { connectToProject, expect, test } from './helpers';
 import { IPC } from '../src/shared/ipc-channels';
 import { GIT_COMMIT_DETAIL, type GitReviewRequest } from '../src/shared/git-review';
@@ -37,6 +37,68 @@ async function addProject(page: Page, name: string, cwd: string, connection: Con
 const select = (page: Page, name: string) => page.getByRole('group', { name, exact: true }).click();
 const panelOf = (page: Page) => page.getByRole('complementary', { name: 'Git', exact: true });
 const dialogOf = (page: Page) => page.getByRole('dialog', { name: 'Git diff' });
+
+for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
+  test(`Renderer typography at the default panel width in ${theme}`, async ({ shelfApp: { page, userDataDir } }, testInfo) => {
+    const cwd = join(userDataDir, 'typography-repo');
+    fixture(cwd);
+    await page.evaluate(async ({ folder, themeName }) => {
+      const settings = await window.shelfApi.settings.load();
+      await window.shelfApi.settings.save({ ...settings, themeName });
+      const project = await window.shelfApi.project.add({
+        name: 'Renderer typography', cwd: folder, connection: { type: 'local' }, maxTabs: 5,
+      });
+      await window.shelfApi.notes.quickCreate(project.id, 'Review typography at the default panel width');
+      await window.shelfApi.notes.quickCreate(project.id, 'Check dark and light themes');
+      const skill = await window.shelfApi.skills.create();
+      await window.shelfApi.skills.update(skill.name, '---\nname: renderer-review\ndescription: Review panel typography, spacing, and layout in both themes.\n---\nReview the rendered product.');
+    }, { folder: cwd, themeName: theme });
+    await page.reload();
+    await select(page, 'Renderer typography');
+
+    for (const selector of ['html', 'body', '#root']) {
+      await expect(page.locator(selector)).toHaveCSS('font-size', '14px');
+    }
+    const sidebar = page.locator('.sidebar');
+    await expect(sidebar.locator('.project-name')).toHaveCSS('font-size', '14px');
+    await expect(sidebar.locator('.sidebar-header')).toHaveCSS('font-size', '16px');
+    await expect(page.locator('.bottom-bar')).toHaveCSS('font-size', '12px');
+    await sidebar.screenshot({ path: testInfo.outputPath('sidebar.png'), scale: 'css' });
+
+    const capture = async (name: string, check: (panel: Locator) => Promise<void>) => {
+      await page.getByRole('button', { name, exact: true }).click();
+      const panel = page.getByRole('complementary', { name, exact: true });
+      await expect(panel).toHaveCSS('width', '400px');
+      await expect(panel.locator('.right-panel-title')).toHaveCSS('font-size', '16px');
+      await check(panel);
+      await panel.screenshot({ path: testInfo.outputPath(`${name.toLowerCase()}.png`), animations: 'disabled', scale: 'css' });
+      return panel;
+    };
+
+    const notes = await capture('Notes', async panel => {
+      await expect(panel.locator('.notes-list-title').first()).toHaveCSS('font-size', '14px');
+      await expect(panel.locator('.notes-list-time').first()).toHaveCSS('font-size', '12px');
+      await expect(panel.getByRole('button', { name: /^Active\b/ })).toHaveCSS('font-size', '12px');
+      await expect(panel.getByRole('button', { name: 'Agent Board', exact: true })).toHaveCSS('font-size', '12px');
+    });
+    await notes.getByRole('button', { name: 'Close Notes', exact: true }).click();
+    const skills = await capture('Skills', async panel => {
+      const skill = panel.locator('.skills-list-item').filter({ hasText: 'renderer-review' });
+      await expect(skill.locator('.skills-list-name')).toHaveCSS('font-size', '14px');
+      await expect(skill.locator('.skills-list-desc')).toHaveCSS('font-size', '12px');
+    });
+    await skills.getByRole('button', { name: 'Close Skills', exact: true }).click();
+    const git = await capture('Git', async panel => {
+      await expect(panel.locator('.git-file-name').first()).toHaveCSS('font-size', '14px');
+      await expect(panel.locator('.git-file-status').first()).toHaveCSS('font-size', '12px');
+      await expect(panel.getByRole('button', { name: 'Changes' })).toHaveCSS('font-size', '12px');
+    });
+    await git.getByRole('button', { name: 'Commits' }).click();
+    await expect(git.locator('.git-commit-subject').first()).toHaveCSS('font-size', '14px');
+    await expect(git.locator('.git-commit-meta').first()).toHaveCSS('font-size', '12px');
+    await git.screenshot({ path: testInfo.outputPath('git-commits.png'), scale: 'css' });
+  });
+}
 
 test('Git uses the same compact header, filters and empty state as Notes', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
   const cwd = join(userDataDir, 'clean-repo');

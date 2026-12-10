@@ -27,9 +27,9 @@
 /* browser_open popup: full target URL under the highlighted origin. */
 .browser-open-url { word-break: break-all; }
 /* browser_open popup: the agent's (non-authoritative) reason, shown first. */
-.browser-open-reason { font-size: var(--text-sm); color: var(--text); font-style: italic; margin-bottom: 2px; }
+.browser-open-reason { font-size: var(--text-base); color: var(--text); font-style: italic; margin-bottom: 2px; }
 .external-url-intent-overlay .agent-permission { max-width: 560px; }
-.external-url-intent-reason { font-size: var(--text-sm); color: var(--text); margin-bottom: 2px; }
+.external-url-intent-reason { font-size: var(--text-base); color: var(--text); margin-bottom: 2px; }
 .external-url-intent-url { word-break: break-all; user-select: text; }
 .external-url-intent-error { color: var(--agent-error); font-size: var(--text-sm); margin-top: 4px; }
 .external-url-intent-overlay.is-resolving .agent-perm-option { opacity: 0.55; pointer-events: none; }

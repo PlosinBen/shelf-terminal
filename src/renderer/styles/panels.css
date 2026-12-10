@@ -51,7 +51,7 @@
 .notes-empty {
   padding: 24px 16px;
   color: var(--text-muted);
-  font-size: var(--text-base);
+  font-size: var(--text-lg);
   text-align: center;
 }
 
@@ -331,6 +331,10 @@
   color: var(--text);
 }
 
+.notes-header-actions .notes-back {
+  font-size: var(--text-sm);
+}
+
 .notes-filter-row {
   display: flex;
   gap: 4px;
@@ -421,6 +425,7 @@
 }
 
 .notes-list-title {
+  line-height: 1.4;
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -452,6 +457,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  font-size: var(--text-base);
 }
 
 .skills-github-import input {
@@ -614,6 +620,7 @@
 
 .skills-list-name {
   font-size: var(--text-base);
+  line-height: 1.4;
   color: var(--text);
   font-weight: 600;
 }
@@ -656,7 +663,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   /* Leave room for the editor when the pane is short. */
-  max-height: min(12rem, 25%);
+  max-height: min(192px, 25%);
   overflow-y: auto;
 }
 .skills-file-item {
@@ -711,7 +718,7 @@
   flex: 1;
   min-width: 0;
   font-family: var(--font-mono, monospace);
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   padding: 3px 6px;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
@@ -890,7 +897,7 @@
 }
 
 .quick-note-title {
-  font-size: var(--text-sm);
+  font-size: var(--text-lg);
   font-weight: 600;
   color: var(--text);
   letter-spacing: 0.5px;
@@ -980,7 +987,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-panel);
   color: var(--text);
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   padding: 4px 8px;
 }
 .web-tab-address:focus {
@@ -1065,7 +1072,7 @@
 }
 .web-list-main {
   flex: 1;
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   color: var(--text);
   word-break: break-all;
 }
@@ -1092,7 +1099,7 @@
 }
 .backup-field-label {
   display: block;
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   color: var(--text-muted);
   margin-bottom: 4px;
 }
@@ -1103,7 +1110,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-panel);
   color: var(--text);
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   padding: 6px 8px;
 }
 .backup-field-hint {
@@ -1231,7 +1238,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-panel);
   background: var(--surface);
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
 }
 
 .backup-config-details dt {
@@ -1269,7 +1276,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-panel);
   background: var(--surface);
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
 }
 
 .backup-selection-summary-row {
@@ -1298,7 +1305,7 @@
 .backup-selection-group h4 {
   margin: 0;
   color: var(--text-muted);
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   font-weight: 600;
   text-transform: uppercase;
 }
@@ -1443,7 +1450,7 @@
   padding: 0;
 }
 .import-entry {
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   padding: 3px 0;
 }
 .import-entry-path { font-family: var(--font-mono, monospace); }
@@ -1546,7 +1553,7 @@
   gap: 10px;
 }
 .mcp-form-row { display: flex; flex-direction: column; gap: 4px; }
-.mcp-form-row label { font-size: var(--text-sm); color: var(--text); }
+.mcp-form-row label { font-size: var(--text-base); color: var(--text); }
 .mcp-form-hint { color: var(--text-muted); font-weight: 400; font-size: var(--text-sm); }
 .mcp-form-row input,
 .mcp-form-row select,
@@ -1555,7 +1562,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   color: var(--text);
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   padding: 6px 8px;
   font-family: inherit;
 }
@@ -1569,7 +1576,7 @@
 .mcp-form-cancel {
   border-radius: var(--radius-control);
   cursor: pointer;
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   padding: 6px 14px;
   border: 1px solid var(--border);
 }
@@ -1612,8 +1619,15 @@
 .git-panel-body h3,
 .git-review-notice {
   margin: 8px 12px;
-  font-size: var(--text-sm);
   overflow-wrap: anywhere;
+}
+
+.git-panel-body h3 {
+  font-size: var(--text-base);
+}
+
+.git-review-notice {
+  font-size: var(--text-sm);
 }
 
 .git-file-list {
@@ -1628,7 +1642,6 @@
   align-items: baseline;
   gap: 8px;
   width: 100%;
-  padding: 5px 12px;
   background: transparent;
   color: inherit;
   text-align: left;
@@ -1641,7 +1654,13 @@
   background: var(--surface-hover);
 }
 
+.git-file-row {
+  padding: 8px 16px;
+}
+
 .git-file-name {
+  font-size: var(--text-base);
+  line-height: 1.4;
   min-width: 0;
   overflow-wrap: anywhere;
   flex: 1;
@@ -1657,6 +1676,7 @@
 
 .git-file-status {
   color: var(--accent);
+  font-size: var(--text-sm);
 }
 
 .git-commit-subject,
@@ -1668,6 +1688,7 @@
 
 .git-commit-subject {
   font-size: var(--text-base);
+  line-height: 1.4;
   font-weight: 600;
 }
 
@@ -1715,7 +1736,7 @@
 
 .git-commit-message p {
   margin-top: 12px;
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
 }
 
 .shelf-modal-surface.git-review-surface[open] {

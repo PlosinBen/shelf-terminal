@@ -1170,7 +1170,7 @@ button.fold-header:focus-visible,
 }
 
 .agent-permission-input {
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   background: var(--surface);
   border-radius: var(--radius-control);
   padding: 6px 10px;
@@ -1334,7 +1334,7 @@ button.agent-perm-option {
 }
 
 .picker-input-label {
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   color: var(--text-muted);
 }
 
@@ -1343,7 +1343,7 @@ button.agent-perm-option {
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   padding: 4px 8px;
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   color: var(--text);
   font-family: inherit;
 }
@@ -1364,7 +1364,7 @@ button.agent-perm-option {
   border: 1px solid var(--border);
   color: var(--text);
   font: inherit;
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   padding: 4px 12px;
   border-radius: var(--radius-control);
   cursor: pointer;
@@ -1397,14 +1397,14 @@ button.agent-perm-option {
   max-height: 30vh;
   overflow-y: auto;
   padding: 8px 12px;
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
 }
 
 .agent-plan-header {
   font-weight: 600;
   color: var(--text-secondary);
   margin-bottom: 4px;
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
@@ -1426,7 +1426,7 @@ button.agent-perm-option {
   max-height: 30vh;
   overflow-y: auto;
   padding: 6px 12px;
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
 }
 
 .agent-tasks-header {
@@ -1442,7 +1442,7 @@ button.agent-perm-option {
   user-select: none;
   color: var(--text-secondary);
   font-weight: 600;
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
@@ -1842,7 +1842,7 @@ button.agent-perm-option {
   border: none;
   color: var(--text);
   font: inherit;
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   cursor: pointer;
   text-align: left;
 }
