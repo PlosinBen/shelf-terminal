@@ -1,4 +1,4 @@
-import { test, expect } from './helpers';
+import { modalDismissed, test, expect } from './helpers';
 
 test.use({ homeProjectDirectories: false });
 
@@ -87,9 +87,52 @@ test('project editor retains the draft when a drag ends on its backdrop', async 
   await expect(colors).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(colors).toBeHidden();
-  await page.keyboard.press('Escape');
   await expect(name).toHaveValue('Unsaved Project');
-  await page.mouse.click(2, 2);
+  await page.keyboard.press('Escape');
   await expect(panel).toBeHidden();
   await expect(page.locator('.sidebar-item').last()).toContainText('Original Project');
+});
+
+test('clicking the Project Edit backdrop keeps the editor and its draft open', async ({ shelfApp: { page, userDataDir } }) => {
+  await page.evaluate(cwd => window.shelfApi.project.add({
+    name: 'Backdrop Project', cwd, connection: { type: 'local' }, maxTabs: 5,
+  }), userDataDir);
+  await page.reload();
+  await page.getByRole('group', { name: 'Backdrop Project', exact: true }).click({ button: 'right' });
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: 'Edit Project', exact: true });
+  const name = editor.getByRole('textbox', { name: 'Name', exact: true });
+  await name.fill('Unsaved draft');
+  await page.mouse.click(2, 2);
+  await expect(editor).toBeVisible();
+  await expect(name).toHaveValue('Unsaved draft');
+  await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await modalDismissed(editor);
+});
+
+test('Edit Worktree shows a locked branch name and saves other fields without renaming', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
+  const id = await page.evaluate(async cwd => {
+    const parent = await window.shelfApi.project.add({ name: 'Parent', cwd, connection: { type: 'local' }, maxTabs: 5 });
+    const child = await window.shelfApi.project.add({
+      name: 'Stored Child Name', cwd: `${cwd}/child`, connection: { type: 'local' }, maxTabs: 5,
+      parentProjectId: parent.id, worktreeBranch: 'feature/locked-name', baseBranch: 'main',
+    });
+    return child.id;
+  }, userDataDir);
+  await page.reload();
+  await page.locator('.sidebar-item.worktree-child').click({ button: 'right' });
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: 'Edit Worktree', exact: true });
+  const initScript = editor.getByRole('textbox', { name: 'Init Script', exact: true });
+  const name = editor.getByRole('textbox', { name: 'Name', exact: true });
+  await expect(editor.getByText('Edit Worktree', { exact: true })).toBeVisible();
+  await expect(initScript).toBeFocused();
+  await expect(name).toHaveValue('feature/locked-name');
+  await expect(name).toBeDisabled();
+  await editor.locator('.project-edit-panel').screenshot({ path: testInfo.outputPath('edit-worktree.png') });
+  await initScript.fill('echo ready');
+  await editor.getByRole('button', { name: 'Save', exact: true }).click();
+  await modalDismissed(editor);
+  const saved = await page.evaluate(async id => (await window.shelfApi.project.getAll()).find(project => project.id === id), id);
+  expect(saved).toMatchObject({ name: 'Stored Child Name', worktreeBranch: 'feature/locked-name', initScript: 'echo ready' });
 });

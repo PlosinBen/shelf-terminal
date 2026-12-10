@@ -120,6 +120,8 @@ test('a cancelled pre-commit failure keeps the draft and permits retry', async (
   await expect(panel.locator('.settings-close')).toBeDisabled();
   await expect(panel.locator('fieldset')).toHaveAttribute('inert', '');
   await expect.poll(() => app.evaluate(() => typeof (globalThis as any).__releaseEditFailure)).toBe('function');
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeVisible();
   await app.evaluate(() => (globalThis as any).__releaseEditFailure());
   await expect(panel.getByRole('alert')).toContainText('draft was kept');
   await expect(panel.getByRole('alert')).toContainText('simulated pre-commit failure');

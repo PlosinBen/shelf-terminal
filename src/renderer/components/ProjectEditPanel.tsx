@@ -10,7 +10,7 @@ import { featureNoteDirForProjectSave } from '../feature-note-config-edit';
 import { debugLog } from '../debugLog';
 import type { Project } from '@shared/projects';
 import { PROJECT_MUTATION, projectEditValues, projectFieldEdits, type ProjectFieldEdit } from '@shared/project-mutations';
-import { dismissOnBackdrop, dismissOnEscape } from '../utils/renderer-overlay';
+import { dismissOnEscape } from '../utils/renderer-overlay';
 import { tabFieldScope } from '../utils/workspace-tab';
 import { ShelfModalSurface } from './ShelfModalSurface';
 
@@ -30,6 +30,8 @@ function ProjectEditor({ project, close, save }: {
   save: (edits: readonly ProjectFieldEdit[]) => Promise<UpdateProjectResult>;
 }) {
   const editingProjectId = project.id;
+  const isWorktreeChild = !!project.parentProjectId;
+  const title = isWorktreeChild ? 'Edit Worktree' : 'Edit Project';
   const [name, setName] = useState('');
   const [initScript, setInitScript] = useState('');
   const [defaultTabs, setDefaultTabs] = useState<TabTemplate[]>([]);
@@ -147,6 +149,10 @@ function ProjectEditor({ project, close, save }: {
   }));
 
   const handleClose = () => { if (!saving) close(); };
+  const handleDismiss = () => {
+    if (colorPickerIndex !== null) setColorPickerIndex(null);
+    else handleClose();
+  };
 
   const handleSave = () => {
     if (saving) return;
@@ -184,7 +190,7 @@ function ProjectEditor({ project, close, save }: {
       envKeys[i] ? [[envKeys[i], row.value]] : []));
     const original = baseline.current;
     const value = {
-      name: name.trim() || original.name,
+      name: isWorktreeChild ? original.name : name.trim() || original.name,
       initScript: initScript.trim() || null,
       defaultTabs: tabs,
       quickCommands: cmds,
@@ -330,15 +336,12 @@ function ProjectEditor({ project, close, save }: {
       : 'Delete every file in <cwd>/.tmp/shelf/';
 
   return (
-    <ShelfModalSurface label="Edit Project" initialFocus=".project-edit-body input" dismiss={() => {}}>
-    <div className="settings-overlay"
-      onMouseDown={e => dismissOnBackdrop(e, handleClose)}
-      onKeyDown={colorPickerIndex === null ? undefined : e => dismissOnEscape(e, () => setColorPickerIndex(null))}
-    >
+    <ShelfModalSurface label={title} initialFocus={isWorktreeChild ? '#project-init-script' : '#project-edit-name'} dismiss={handleDismiss}>
+    <div className="settings-overlay" onKeyDown={e => dismissOnEscape(e, handleDismiss)}>
       <div className="project-edit-panel"
         tabIndex={-1} {...tabFieldScope}>
         <div className="settings-header">
-          <span>Edit Project</span>
+          <span>{title}</span>
           <button className="settings-close" aria-label="Close project editor" title="Close project editor" onClick={handleClose} disabled={saving}>×</button>
         </div>
         <div className="project-edit-body">
@@ -349,8 +352,8 @@ function ProjectEditor({ project, close, save }: {
               id="project-edit-name"
               className="settings-input settings-input-wide"
               type="text"
-              value={name}
-              autoFocus
+              value={isWorktreeChild ? project.worktreeBranch || project.name : name}
+              disabled={isWorktreeChild}
               onChange={(e) => setName(e.target.value)}
             />
           </div>

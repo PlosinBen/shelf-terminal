@@ -513,7 +513,11 @@ export function Sidebar() {
                 else projectRowRefs.current.delete(proj.id);
               }}
               className={`sidebar-item ${i === activeProjectIndex ? 'active' : ''} ${isDragging ? 'dragging' : ''} ${isDragOver ? 'drag-over' : ''}${isFlashing ? ' health-flash' : ''}${isWorktreeChild ? ' worktree-child' : ''}${isWorktreeUnavailable(proj) ? ' worktree-missing' : ''}${hasSiblingBelow ? ' has-sibling-below' : ''}${isSearchMatch ? ' project-search-match' : ''}${isSearchCandidate ? ' project-search-candidate' : ''}`}
-              onClick={() => { setActiveProject(i); if (projectSearchOpen) closeProjectSearch(false); }}
+              onClick={event => {
+                setActiveProject(i);
+                if (projectSearchOpen) closeProjectSearch(false);
+                if (event.detail > 0) event.currentTarget.blur();
+              }}
               tabIndex={0}
               role="group"
               aria-label={label}

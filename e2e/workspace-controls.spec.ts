@@ -163,3 +163,23 @@ test('v0 settings retain custom bindings and upgrade to v1 on save', async ({ sh
     await restarted.close();
   }
 });
+
+test('sidebar pointer activation clears row focus while keyboard activation retains it', async ({ shelfApp: { page, userDataDir } }) => {
+  await page.evaluate(cwd => window.shelfApi.project.add({
+    name: 'Focus Project', cwd, connection: { type: 'local' }, maxTabs: 5,
+  }), userDataDir);
+  await page.reload();
+  const row = page.getByRole('group', { name: 'Focus Project', exact: true });
+  await row.click();
+  await expect(row).toHaveClass(/\bactive\b/);
+  await page.keyboard.press('Escape');
+  await expect(row).not.toBeFocused();
+  await expect(row).toHaveCSS('outline-style', 'none');
+
+  await row.focus();
+  await page.keyboard.press('Enter');
+  await expect(row).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(row).toBeFocused();
+  await expect(row).toHaveCSS('outline-style', 'solid');
+});

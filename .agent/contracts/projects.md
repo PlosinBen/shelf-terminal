@@ -163,7 +163,11 @@ Project Edit captures a baseline on opening and submits only changed fields. Bac
 do not reset its draft. Save freezes the form until completion, closes only after mutation and refresh
 succeed, and preserves the draft on error/conflict. A conflict refreshes saved values before offering
 explicit Reset Changes; no automatic overwrite or draft replacement occurs. Child feature-note bindings
-remain read-only at both editor and main boundaries. There is no edit-lifetime config lock.
+remain read-only at both editor and main boundaries. The child editor is titled Edit Worktree,
+shows its branch (or its saved project name when the branch is absent) in the disabled Name input,
+and omits name edits. Edit Project initially focuses Name. Edit Worktree initially focuses Init Script.
+A backdrop click leaves either editor open. Escape closes an open tab color picker first. With the
+picker closed, Escape dismisses the editor unless a save is pending. There is no edit-lifetime config lock.
 
 Save validates Environment Variables and Quick Commands before submitting any edits. An invalid
 field keeps the whole draft open, shows a field-specific reason, and moves focus to the first
@@ -244,7 +248,7 @@ Manual Agent creation persists a fresh empty-prefs record, refreshes, and then m
 
 Quick Command named targets are offered only from Terminal templates. Execution resolves `Current tab` or the first matching named runtime tab and sends PTY input only when that tab is Terminal. Agent, Web, missing, and stale targets are refused before IPC with a project-visible explanation and diagnostic context; stored stale targets remain intact for explicit user repair.
 
-When the active project is editable and has no Quick Commands, the picker offers Edit Project and opens the editor for that project's ID. Tab and Shift+Tab move between the filter and Edit Project. An unavailable worktree shows the empty message without the edit action. If configured commands do not match the filter, the picker shows No matching commands. Project Edit initially focuses Name.
+When the active project is editable and has no Quick Commands, the picker offers Edit Project and opens the editor for that project's ID. Tab and Shift+Tab move between the filter and Edit Project. An unavailable worktree shows the empty message without the edit action. If configured commands do not match the filter, the picker shows No matching commands.
 
 The latest project notice replaces the previous one. Worktree merge completion uses success styling. Quick Command refusal and incomplete Agent history cleanup use warning styling. The notice expires after six seconds. Hover and keyboard focus within the visible banner pause the countdown, which resumes with the remaining time after both leave. The dismiss button clears it immediately.
 

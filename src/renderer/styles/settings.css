@@ -376,6 +376,10 @@
   --control-focus-outline: none;
 }
 
+#project-edit-name:disabled {
+  color: var(--text-muted);
+}
+
 .settings-input:focus,
 .settings-select:focus,
 .worktree-dialog-body .autopilot-grant-target:focus {

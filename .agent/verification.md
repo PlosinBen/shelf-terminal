@@ -116,6 +116,8 @@ Antigravity View 案例透過正式 skills IPC 新增 skill，核對已開啟的
 
 `npm run test:e2e -- e2e/project-edit-entry.spec.ts` 使用隔離 Electron 核對無效本機目錄的路徑提示與連線限制、Command Picker 的兩種空狀態，以及缺失 worktree 的編輯限制。案例透過鍵盤開啟作用中專案的 Project Edit，核對取消、保存及返回 Terminal 的焦點。
 
+`e2e/project-edit-layout.spec.ts` 核對 Edit Worktree 的標題、唯讀分支名稱、初始焦點與儲存後的專案名，並截圖留存。案例也核對點擊背景保留草稿，以及 Escape 依序關閉色彩選單和編輯器。`e2e/project-edit-consistency.spec.ts` 驗證儲存期間 Escape 保留編輯器。`e2e/workspace-controls.spec.ts` 驗證滑鼠點擊 Projects 專案列後按 Escape 不會顯示焦點外框，Enter 和 Space 仍保留焦點。
+
 `e2e/shell-layout.spec.ts` 用隔離 Electron 視窗請求 1000、400 與 320 CSS px，檢查 Web 地址欄和 BottomBar 操作在側欄開啟時仍可使用。Footer 測試開啟記憶體顯示，並注入下載進度。`e2e/sidebar-resize.spec.ts` 另驗證 Terminal 到 BottomBar 保留 4px 邊距，並在調整視窗高度後核對 xterm 畫面邊界、列數與本機 PTY 的 `stty size`。PTY 尺寸讀回適用於 POSIX shell。
 
 `e2e/updater.spec.ts` 在請求 320 CSS px 的隔離 Electron 視窗送出 updater 狀態 IPC，驗證 Shift+Tab 略過更新按鈕。案例以滑鼠操作檢查、重試、下載和安裝，並以替換的 IPC handler 核對操作次數與順序。`src/main/updater-exit.test.ts` 用 updater 事件替身驗證檢查結果與退出授權。這些 fixture 不連發版服務、不下載更新檔，也不安裝更新。
