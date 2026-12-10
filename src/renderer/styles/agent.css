@@ -2,7 +2,7 @@
 
 .agent-shelf-mcp-banner {
   flex: 0 0 auto;
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--border);
   background: var(--bg-secondary);
   color: var(--agent-warning);
@@ -69,8 +69,8 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
-  padding: 40px 24px;
+  gap: var(--space-3);
+  padding: calc(var(--space-4) * 2 + var(--space-2)) calc(var(--space-4) + var(--space-2));
   max-width: 480px;
   margin: 0 auto;
 }
@@ -98,7 +98,7 @@
 
 .agent-auth-list {
   list-style: disc;
-  padding-left: 20px;
+  padding-left: calc(var(--space-4) + var(--space-1));
   font-size: var(--text-base);
   color: var(--text);
   align-self: stretch;
@@ -106,7 +106,7 @@
 
 .agent-auth-list code {
   background: var(--bg);
-  padding: 1px 5px;
+  padding: 1px calc(var(--space-1) + 1px);
   border-radius: var(--radius-control);
   font-family: var(--font-mono, monospace);
   font-size: var(--text-sm);
@@ -114,7 +114,7 @@
 
 /* Secondary, muted fallback hints under the primary OAuth login button. */
 .agent-auth-hints {
-  margin-top: 10px;
+  margin-top: calc(var(--space-2) + 2px);
   font-size: var(--text-sm);
   opacity: 0.75;
 }
@@ -130,7 +130,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: calc(var(--space-2) + 2px);
   align-self: stretch;
 }
 
@@ -148,7 +148,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   justify-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   width: 100%;
   min-width: 0;
 }
@@ -157,7 +157,7 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  padding: 6px 8px;
+  padding: calc(var(--space-2) - 2px) var(--space-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   background: var(--bg);
@@ -172,7 +172,7 @@
   font-weight: 600;
   color: var(--accent);
   background: var(--bg);
-  padding: 6px 14px;
+  padding: calc(var(--space-2) - 2px) calc(var(--space-3) + 2px);
   border-radius: var(--radius-control);
   user-select: all;
 }
@@ -188,11 +188,11 @@
 .agent-status-bar {
   position: relative;
   font-variant-numeric: tabular-nums;
-  --agent-status-column-gap: 10px;
+  --agent-status-column-gap: calc(var(--space-2) + 2px);
   display: flex;
   align-items: center;
   column-gap: var(--agent-status-column-gap);
-  padding: 4px 12px;
+  padding: var(--space-1) var(--space-3);
   background: var(--surface);
   border-top: 1px solid var(--border);
   font-size: var(--text-sm);
@@ -233,8 +233,8 @@
 .agent-config-feedback {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 12px;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
   font-size: var(--text-sm);
   color: var(--text-muted);
   border-top: 1px solid var(--border);
@@ -248,7 +248,7 @@
 .agent-status-state {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   white-space: nowrap;
 }
 
@@ -278,7 +278,7 @@
   max-width: calc(100% - 8px);
   box-sizing: border-box;
   pointer-events: none;
-  padding: 4px 8px;
+  padding: var(--space-1) var(--space-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   background: var(--surface);
@@ -310,7 +310,7 @@
   text-align: start;
   cursor: pointer;
   border-radius: var(--radius-control);
-  padding: 1px 4px;
+  padding: 1px var(--space-1);
 }
 
 .agent-status-interactive:hover {
@@ -327,7 +327,7 @@
   border: 1px solid var(--border);
   color: var(--text-muted);
   border-radius: var(--radius-control);
-  padding: 1px 8px;
+  padding: 1px var(--space-2);
   font-size: var(--text-sm);
   cursor: pointer;
 }
@@ -367,7 +367,7 @@
   flex: 1;
   min-height: min(100px, 30%);
   overflow-y: auto;
-  padding: 8px 8px 8px 16px;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
   display: flex;
   flex-direction: column;
   gap: var(--agent-message-gap);
@@ -392,10 +392,10 @@
   position: sticky;
   bottom: 12px;
   align-self: flex-end;
-  margin-right: 4px;
+  margin-right: var(--space-1);
   /* Pull up into the previous content area so we don't push scrollHeight
      visibly when toggling on/off. */
-  margin-top: -40px;
+  margin-top: calc(var(--space-4) * -2 - var(--space-2));
   width: 32px;
   height: 32px;
   border-radius: 50%;
@@ -449,13 +449,13 @@
 /* ── User message ── */
 
 .agent-msg-user {
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   background: var(--agent-user-bubble);
 }
 
 .agent-msg-source {
   display: block;
-  margin-bottom: 4px;
+  margin-bottom: var(--space-1);
   color: var(--text-muted);
   font-size: var(--text-sm);
   line-height: 1.4;
@@ -470,8 +470,8 @@
 .agent-msg-attachments {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 6px;
+  gap: calc(var(--space-2) - 2px);
+  margin-top: calc(var(--space-2) - 2px);
 }
 
 .agent-msg-image {
@@ -486,7 +486,7 @@
 .agent-msg-file-chip {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
+  padding: 2px var(--space-2);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
@@ -526,8 +526,8 @@
   color: var(--text-muted);
   font-size: var(--text-base);
   cursor: pointer;
-  padding: 0 4px;
-  margin-left: 4px;
+  padding: 0 var(--space-1);
+  margin-left: var(--space-1);
   flex-shrink: 0;
 }
 
@@ -546,7 +546,7 @@
 .agent-msg-system {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: calc(var(--space-2) + 2px);
   padding: 2px 0;
   color: var(--text-muted);
   font-size: var(--text-sm);
@@ -568,7 +568,7 @@
 .agent-error-label {
   font-weight: bold;
   color: var(--agent-error);
-  margin-right: 6px;
+  margin-right: calc(var(--space-2) - 2px);
 }
 
 /* ── Agent Cursor ── */
@@ -610,9 +610,9 @@
 
 .fold-header {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: center;
-  padding: 2px 4px;
+  padding: 2px var(--space-1);
   cursor: pointer;
   user-select: none;
   border-radius: var(--radius-control);
@@ -653,14 +653,14 @@ button.fold-header {
   color: var(--agent-error);
   background: color-mix(in srgb, var(--danger) 8%, transparent);
   border-left: 2px solid var(--agent-error);
-  padding: 4px 10px;
-  margin: 4px 0;
+  padding: var(--space-1) calc(var(--space-2) + 2px);
+  margin: var(--space-1) 0;
   white-space: pre-wrap;
   word-break: break-word;
 }
 
 .fold-body {
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 /* Subagent activity nested inside its Agent/Task card — indented with a rail so
@@ -669,13 +669,13 @@ button.fold-header {
   display: flex;
   flex-direction: column;
   gap: var(--agent-message-gap);
-  margin: 4px 0 4px 8px;
-  padding-left: 10px;
+  margin: var(--space-1) 0 var(--space-1) var(--space-2);
+  padding-left: calc(var(--space-2) + 2px);
   border-left: 2px solid var(--border);
 }
 
 .fold-body-text {
-  padding: 6px 0 6px 18px;
+  padding: calc(var(--space-2) - 2px) 0 calc(var(--space-2) - 2px) calc(var(--space-4) + 2px);
   font-size: var(--text-sm);
   color: var(--text);
   white-space: pre-wrap;
@@ -694,11 +694,11 @@ button.fold-header {
 }
 
 .fold-body-container .fold-body {
-  padding-right: 40px;
+  padding-right: calc(var(--space-4) * 2 + var(--space-2));
 }
 
 .fold-body-container + .fold-body-container {
-  margin-top: 12px;
+  margin-top: var(--space-3);
 }
 
 .fold-copy-button {
@@ -765,13 +765,13 @@ button.fold-header:focus-visible,
 .fold-copy-status {
   color: var(--text-muted);
   font-size: var(--text-sm);
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 .fold-execution {
   font-size: var(--text-sm);
   color: var(--text-muted);
-  padding: 3px 4px;
+  padding: calc(var(--space-1) - 1px) var(--space-1);
 }
 
 .fold-execution[data-state="failed"],
@@ -785,7 +785,7 @@ button.fold-header:focus-visible,
 .fold-body-code {
   background: var(--surface);
   border-radius: var(--radius-control);
-  padding: 6px 10px;
+  padding: calc(var(--space-2) - 2px) calc(var(--space-2) + 2px);
   font-size: var(--text-sm);
   white-space: pre-wrap;
   word-break: break-word;
@@ -816,13 +816,13 @@ button.fold-header:focus-visible,
 }
 
 .fold-body-markdown {
-  padding: 4px 10px;
+  padding: var(--space-1) calc(var(--space-2) + 2px);
   font-size: var(--text-base);
   color: var(--text);
 }
 
 .fold-body-diff {
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 .fold-reading-body[data-preview="true"],
@@ -851,8 +851,8 @@ button.fold-header:focus-visible,
 .agent-msg-note {
   display: flex;
   align-items: baseline;
-  gap: 6px;
-  padding: 1px 8px;
+  gap: calc(var(--space-2) - 2px);
+  padding: 1px var(--space-2);
   font-size: var(--text-sm);
   color: var(--text-muted);
   border-left: 2px solid var(--border);
@@ -880,7 +880,7 @@ button.fold-header:focus-visible,
 }
 
 .agent-markdown p {
-  margin: 4px 0;
+  margin: var(--space-1) 0;
   padding: 0;
 }
 
@@ -891,14 +891,14 @@ button.fold-header:focus-visible,
 .agent-markdown h5,
 .agent-markdown h6 {
   font-weight: bold;
-  margin: 8px 0 4px;
+  margin: var(--space-2) 0 var(--space-1);
   color: var(--text);
 }
 
 .agent-markdown ul,
 .agent-markdown ol {
-  padding-left: 20px;
-  margin: 4px 0;
+  padding-left: calc(var(--space-4) + var(--space-1));
+  margin: var(--space-1) 0;
 }
 
 .agent-markdown li {
@@ -907,7 +907,7 @@ button.fold-header:focus-visible,
 
 .agent-markdown code {
   background: var(--surface);
-  padding: 1px 4px;
+  padding: 1px var(--space-1);
   border-radius: var(--radius-control);
   font-size: var(--text-sm);
 }
@@ -915,8 +915,8 @@ button.fold-header:focus-visible,
 .agent-markdown pre {
   background: var(--surface);
   border-radius: var(--radius-control);
-  padding: 8px 12px;
-  margin: 6px 0;
+  padding: var(--space-2) var(--space-3);
+  margin: calc(var(--space-2) - 2px) 0;
   overflow-x: auto;
 }
 
@@ -938,7 +938,7 @@ button.fold-header:focus-visible,
 }
 
 .reply-block-copy pre {
-  padding-right: 36px;
+  padding-right: calc(var(--space-4) * 2 + var(--space-1));
 }
 
 .reply-block-copy pre > code {
@@ -972,21 +972,21 @@ button.fold-header:focus-visible,
 
 .agent-markdown blockquote {
   border-left: 2px solid var(--border);
-  padding-left: 10px;
-  margin: 4px 0;
+  padding-left: calc(var(--space-2) + 2px);
+  margin: var(--space-1) 0;
   color: var(--text-muted);
 }
 
 .agent-markdown table {
   border-collapse: collapse;
-  margin: 6px 0;
+  margin: calc(var(--space-2) - 2px) 0;
   font-size: var(--text-sm);
 }
 
 .agent-markdown th,
 .agent-markdown td {
   border: 1px solid var(--border);
-  padding: 4px 8px;
+  padding: var(--space-1) var(--space-2);
 }
 
 .agent-markdown th {
@@ -996,7 +996,7 @@ button.fold-header:focus-visible,
 .agent-markdown hr {
   border: none;
   border-top: 1px solid var(--border);
-  margin: 8px 0;
+  margin: var(--space-2) 0;
 }
 
 /* ── Diff ── */
@@ -1013,14 +1013,14 @@ button.fold-header:focus-visible,
   width: 32px;
   flex-shrink: 0;
   text-align: right;
-  padding-right: 8px;
+  padding-right: var(--space-2);
   color: var(--text-muted);
   user-select: none;
 }
 
 .agent-diff-row {
   display: flex;
-  padding: 0 6px;
+  padding: 0 calc(var(--space-2) - 2px);
   min-height: 20px;
   line-height: 20px;
   font-size: var(--text-sm);
@@ -1058,10 +1058,10 @@ button.fold-header:focus-visible,
 /* ── Agent Loading ── */
 
 .agent-loading {
-  padding: 8px 16px;
+  padding: var(--space-2) var(--space-4);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .agent-loading-text {
@@ -1089,8 +1089,8 @@ button.fold-header:focus-visible,
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 6px 12px;
+  gap: var(--space-2);
+  padding: calc(var(--space-2) - 2px) var(--space-3);
   border-top: 1px solid var(--border);
   background: var(--bg-secondary);
   color: var(--agent-warning);
@@ -1113,7 +1113,7 @@ button.fold-header:focus-visible,
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: calc(var(--space-4) + var(--space-2));
   background: color-mix(in srgb, var(--bg) 58%, transparent);
   backdrop-filter: blur(3px);
   -webkit-backdrop-filter: blur(3px);
@@ -1123,9 +1123,9 @@ button.fold-header:focus-visible,
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   max-width: 460px;
-  padding: 28px 32px;
+  padding: calc(var(--space-4) + var(--space-3)) calc(var(--space-4) * 2);
   border-radius: var(--radius-panel);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -1146,21 +1146,21 @@ button.fold-header:focus-visible,
 }
 
 .agent-conn-btn {
-  margin-top: 4px;
-  padding: 8px 22px;
+  margin-top: var(--space-1);
+  padding: var(--space-2) calc(var(--space-4) + var(--space-2) - 2px);
 }
 
 /* ── Agent Permission ── */
 
 .agent-permission {
-  padding: 10px 14px;
+  padding: calc(var(--space-2) + 2px) calc(var(--space-3) + 2px);
   border-left: 3px solid var(--agent-warning);
   background: color-mix(in srgb, var(--agent-warning) 6%, transparent);
   border-radius: 0 var(--radius-control) var(--radius-control) 0;
-  margin: 4px 12px;
+  margin: var(--space-1) var(--space-3);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .agent-permission-header {
@@ -1173,7 +1173,7 @@ button.fold-header:focus-visible,
   font-size: var(--text-base);
   background: var(--surface);
   border-radius: var(--radius-control);
-  padding: 6px 10px;
+  padding: calc(var(--space-2) - 2px) calc(var(--space-2) + 2px);
   max-height: 200px;
   overflow-y: auto;
   white-space: pre-wrap;
@@ -1190,8 +1190,8 @@ button.fold-header:focus-visible,
 .agent-perm-option {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-control);
   font-size: var(--text-base);
   cursor: pointer;
@@ -1248,7 +1248,7 @@ button.agent-perm-option {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
-  padding: 0 4px;
+  padding: 0 var(--space-1);
   font-size: var(--text-sm);
 }
 
@@ -1262,7 +1262,7 @@ button.agent-perm-option {
 .picker-panel .agent-permission-header {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: center;
 }
 
@@ -1274,7 +1274,7 @@ button.agent-perm-option {
   color: var(--agent-warning);
   border: 1px solid color-mix(in srgb, var(--agent-warning) 30%, transparent);
   border-radius: var(--radius-panel);
-  padding: 1px 8px;
+  padding: 1px var(--space-2);
   white-space: nowrap;
 }
 
@@ -1292,7 +1292,7 @@ button.agent-perm-option {
 .picker-option-row {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .picker-option {
@@ -1329,8 +1329,8 @@ button.agent-perm-option {
 .picker-input-row {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin-top: 4px;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
 }
 
 .picker-input-label {
@@ -1342,7 +1342,7 @@ button.agent-perm-option {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
-  padding: 4px 8px;
+  padding: var(--space-1) var(--space-2);
   font-size: var(--text-base);
   color: var(--text);
   font-family: inherit;
@@ -1355,7 +1355,7 @@ button.agent-perm-option {
 
 .picker-actions {
   display: flex;
-  gap: 6px;
+  gap: calc(var(--space-2) - 2px);
   justify-content: flex-end;
 }
 
@@ -1365,7 +1365,7 @@ button.agent-perm-option {
   color: var(--text);
   font: inherit;
   font-size: var(--text-base);
-  padding: 4px 12px;
+  padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-control);
   cursor: pointer;
 }
@@ -1396,14 +1396,14 @@ button.agent-perm-option {
   background: var(--bg-secondary);
   max-height: 30vh;
   overflow-y: auto;
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   font-size: var(--text-base);
 }
 
 .agent-plan-header {
   font-weight: 600;
   color: var(--text-secondary);
-  margin-bottom: 4px;
+  margin-bottom: var(--space-1);
   font-size: var(--text-base);
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -1425,7 +1425,7 @@ button.agent-perm-option {
   background: var(--bg-secondary);
   max-height: 30vh;
   overflow-y: auto;
-  padding: 6px 12px;
+  padding: calc(var(--space-2) - 2px) var(--space-3);
   font-size: var(--text-base);
 }
 
@@ -1437,7 +1437,7 @@ button.agent-perm-option {
   font-family: inherit;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: calc(var(--space-2) - 2px);
   cursor: pointer;
   user-select: none;
   color: var(--text-secondary);
@@ -1449,7 +1449,7 @@ button.agent-perm-option {
 
 .agent-tasks-list {
   list-style: none;
-  margin: 4px 0 0;
+  margin: var(--space-1) 0 0;
   padding: 0;
 }
 
@@ -1460,7 +1460,7 @@ button.agent-perm-option {
 .agent-task-row {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: calc(var(--space-2) - 2px);
   padding: 2px 0;
   line-height: 1.4;
 }
@@ -1470,7 +1470,7 @@ button.agent-perm-option {
   flex: 1 1 auto;
   min-width: 0;
   align-items: baseline;
-  gap: 6px;
+  gap: calc(var(--space-2) - 2px);
   padding: 0;
   border: 0;
   background: transparent;
@@ -1564,7 +1564,7 @@ button.agent-perm-option {
    the DOM the moment the user engages the card, so the animation never lingers. */
 .agent-task-countdown {
   height: 2px;
-  margin-top: 3px;
+  margin-top: calc(var(--space-1) - 1px);
   border-radius: var(--radius-detail);
   background: var(--border);
   overflow: hidden;
@@ -1598,7 +1598,7 @@ button.agent-perm-option {
   cursor: pointer;
   font-size: var(--text-sm);
   line-height: 1.5;
-  padding: 0 5px;
+  padding: 0 calc(var(--space-1) + 1px);
   text-transform: uppercase;
   letter-spacing: 0.3px;
 }
@@ -1622,8 +1622,8 @@ button.agent-perm-option {
 }
 
 .agent-task-output {
-  margin: 2px 0 6px 18px;
-  padding: 6px 8px;
+  margin: 2px 0 calc(var(--space-2) - 2px) calc(var(--space-4) + 2px);
+  padding: calc(var(--space-2) - 2px) var(--space-2);
   background: var(--bg);
   border-radius: var(--radius-control);
   max-height: 240px;
@@ -1641,7 +1641,7 @@ button.agent-perm-option {
   display: flex;
   flex-direction: column;
   gap: 0;
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   border-top: 1px solid var(--border);
   background: var(--bg-secondary);
 }
@@ -1649,7 +1649,7 @@ button.agent-perm-option {
 .agent-input-row {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: var(--space-2);
   flex: 1;
   min-width: 0;
 }
@@ -1695,21 +1695,21 @@ button.agent-perm-option {
 .agent-attachment-row {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin-bottom: 4px;
+  gap: var(--space-1);
+  margin-bottom: var(--space-1);
 }
 
 .agent-attachment-staging:not(:empty) {
   color: var(--text-muted);
   font-size: var(--text-sm);
-  margin-bottom: 4px;
+  margin-bottom: var(--space-1);
 }
 
 .agent-attachment-chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
@@ -1794,7 +1794,7 @@ button.agent-perm-option {
   left: 0;
   width: max-content;
   max-width: 100%;
-  padding: 4px 9px;
+  padding: var(--space-1) calc(var(--space-2) + 1px);
   border: 1px solid color-mix(in srgb, var(--agent-warning) 60%, var(--surface));
   border-radius: var(--radius-control);
   background: var(--surface);
@@ -1806,7 +1806,7 @@ button.agent-perm-option {
 }
 
 .agent-esc-hint kbd {
-  padding: 1px 4px;
+  padding: 1px var(--space-1);
   border-radius: var(--radius-control);
   background: var(--agent-warning);
   color: var(--bg);
@@ -1833,11 +1833,11 @@ button.agent-perm-option {
 
 .agent-slash-item {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: center;
   width: 100%;
   height: var(--completion-row-height);
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   background: none;
   border: none;
   color: var(--text);

@@ -263,9 +263,9 @@ Shelf 內建 HTTP MCP 的工具探索可從 main debug log 的 `[shelf-mcp] Disc
 
 | 行為／範圍 | 入口 | 能證明與限制 |
 |---|---|---|
-| 程式碼、測試與 renderer CSS lint | `npm run lint` | Oxlint 掃描 src、agent-server、e2e、scripts 和根目錄 TypeScript，隨後執行 [renderer CSS 字級檢查](../scripts/lint-renderer-font-size.mjs)。error 阻擋 npm test 與發版，warning 供人工判讀。規則見 [.oxlintrc.json](../.oxlintrc.json) 和 [字級階層](contracts/ui-styles.md#字級階層type-scale)。 |
+| 程式碼、測試與 renderer CSS lint | `npm run lint` | Oxlint 掃描 src、agent-server、e2e、scripts 和根目錄 TypeScript，隨後執行 [renderer CSS 字級檢查](../scripts/lint-renderer-font-size.mjs)與[間距檢查](../scripts/lint-renderer-spacing.mjs)。error 阻擋 npm test 與發版，warning 供人工判讀。規則見 [.oxlintrc.json](../.oxlintrc.json) 和 [字級階層](contracts/ui-styles.md#字級階層type-scale)。 |
 | TypeScript 靜態相容性 | `npm run typecheck` | 型別檢查；不能證明 runtime／UI 行為 |
-| 模組、provider 與工具邏輯 | `npm run test:unit`；篩選時 `npm run test:unit -- <test-file>` | 收集 `src/**/*.test.ts`、`agent-server/**/*.test.ts`、`e2e/launch-electron.test.ts` 與 `scripts/lint-renderer-font-size.test.mjs`。字級檢查測試以暫存 CSS 檔執行 lint 腳本，驗證退出碼和診斷。 |
+| 模組、provider 與工具邏輯 | `npm run test:unit`；篩選時 `npm run test:unit -- <test-file>` | 收集 `src/**/*.test.ts`、`agent-server/**/*.test.ts`、`e2e/launch-electron.test.ts` 與 `scripts/lint-renderer-*.test.mjs`。CSS lint 測試以暫存 CSS 檔執行 lint 腳本，驗證退出碼和診斷。 |
 | 主機程序記憶體取得 | `npm run test:memory-host` | [host integration test](../src/shared/process-memory-sampler.integration.test.ts) 使用真實平台 adapter；依主機支援判斷執行，不證明其他平台 |
 | Renderer／IPC／main／agent wire | `npm run test:e2e`；單一 spec 如 `npm run test:e2e -- e2e/skills.spec.ts` | [共用 fixture](../e2e/helpers.ts) 啟動實際 Electron，但 backend 換 fake provider；不能據此宣稱真實 SDK／登入／模型服務已驗證 |
 | Docker connector | `npm run test:docker` | 真實 Docker fixture；需 Docker daemon、可取得 image，檢查 [docker spec](../e2e/connector/docker.spec.ts) 的具體行為與前提 |
@@ -275,7 +275,7 @@ Shelf 內建 HTTP MCP 的工具探索可從 main debug log 的 `[shelf-mcp] Disc
 | SSH 密碼認證與 agent 部署 | `npm run test:agent-deploy-ssh` | [SSH 部署 spec](../e2e/connector/agent-deploy-ssh.spec.ts) 需 Docker 與 Unix SSH／SCP，Windows skip；測試自建容器並使用動態 port，以 fake provider 驗 dispatcher／direct 兩條部署路徑、app command 遠端投影與排隊後停用重驗，不證明真實模型登入或對話 |
 | WSL upload／部署 | `npm run test:wsl`、`npm run test:agent-deploy-wsl` | Windows 主機與可用 distro；[WSL spec](../e2e/connector/wsl.spec.ts) 在非 Windows skip，不把 macOS／Linux 執行當作 WSL 通過 |
 
-從受影響模組的既有測試或 `e2e/` 對應 spec 選起。`npm run check` 先執行 lint，通過後執行 typecheck。`npm test` 先執行 check，再依序執行 unit、一般 E2E、Docker、SSH，未包含所有 WSL／agent-deploy 專案。依變更範圍選擇環境與 spec。
+從受影響模組的既有測試或 `e2e/` 對應 spec 選起。`npm run check` 先執行 lint（含 renderer CSS 字級與間距檢查），通過後執行 typecheck。`npm test` 先執行 check，再依序執行 unit、一般 E2E、Docker、SSH，未包含所有 WSL／agent-deploy 專案。依變更範圍選擇環境與 spec。
 
 ## 環境隔離與副作用
 

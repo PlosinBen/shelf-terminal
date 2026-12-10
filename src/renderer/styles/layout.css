@@ -839,7 +839,7 @@
 
 .connect-prompt strong {
   color: var(--accent);
-  margin-left: 4px;
+  margin-left: var(--space-1);
 }
 
 .ssh-project-connect-error {

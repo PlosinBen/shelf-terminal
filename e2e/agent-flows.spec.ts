@@ -71,6 +71,29 @@ async function stubLocalFontEnumeration(page: Page) {
 }
 
 test.describe('agent flows via fake provider', () => {
+  for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
+    test(`keeps Agent conversation and controls visible in ${theme}`, async ({ shelfApp: { page: shell } }, info) => {
+      await selectTheme(shell, theme);
+      const page = await setupProject(shell);
+      await openAgentTab(page);
+
+      const pane = page.locator('.agent-view:visible');
+      const composer = pane.locator('.agent-textarea');
+      const status = pane.locator('.agent-status-bar');
+      await sendAgentPrompt(page, 'text:Workspace review complete. The changes are ready to inspect.');
+      await expect(pane.locator('.agent-msg-user')).toBeInViewport();
+      await expect(pane.locator('.agent-msg-reply')).toContainText('Workspace review complete.');
+      await expect(pane.locator('.agent-msg-reply')).toBeInViewport();
+      await expect(status.locator('.agent-status-label')).toHaveText('idle');
+      await expect(status.getByRole('button', { name: 'Clear History' })).toBeInViewport();
+      await composer.fill('Summarize the changes by file.');
+      await expect(composer).toBeInViewport();
+      await expect(pane.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
+
+      await pane.screenshot({ path: info.outputPath(`agent-view-${theme}.png`), animations: 'disabled' });
+    });
+  }
+
   test('workspace Tab skips Agent actions, history links, MCP headers and work tabs', async ({ shelfApp: { app, page: shell } }) => {
     const page = await setupProject(shell);
     await app.evaluate(({ ipcMain }, channel) => {

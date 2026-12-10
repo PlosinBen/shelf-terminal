@@ -55,9 +55,11 @@ UI chrome 一律使用 [tokens.css](../../src/renderer/styles/tokens.css) 的 3 
 
 | 類別 | Token | 使用原則 |
 |---|---|---|
-| 間距 | `--space-1`、`--space-2`、`--space-3`、`--space-4` | 以 4px 遞增階梯統一 padding 與 gap |
+| 間距 | `--space-1`、`--space-2`、`--space-3`、`--space-4` | 以 4px 遞增階梯統一 padding、margin 與 gap |
 | 圓角 | `--radius-detail`、`--radius-control`、`--radius-panel`、`--radius-pill` | 微標／highlight 用 detail；按鈕／輸入框／小卡片用 control；Modal／面板用 panel；膠囊 badge 用 pill |
 | 陰影與邊框強調 | `--elevation-focus`、`--elevation-selection`、`--elevation-popup`、`--elevation-dialog` | 內嵌選取高亮用 focus／selection；選單與 popover 用 popup；Modal 對話框用 dialog |
+
+Renderer 樣式表的 `padding*`、`margin*` 和 `*gap` 使用這四階 token。較大的容器留白可用 `calc()` 組合 token。允許 `0`、`±1px`、`±2px` 微調及非 px 值。[間距檢查](../../scripts/lint-renderer-spacing.mjs) 由 `npm run lint` 和 `npm run check` 執行，會檢查 `src/renderer/styles/*.css` 宣告值內的裸 px，包含 `calc()` 及 `var()` fallback。CSS 註解與 custom property 定義不在檢查範圍。
 
 ## 疊層順序（Z-Index）
 

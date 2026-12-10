@@ -7,7 +7,7 @@
     "dev": "vite build && node agent-server/build.mjs && NODE_ENV=development vite",
     "build": "vite build && node agent-server/build.mjs",
     "postinstall": "electron-rebuild && node scripts/ensure-node-pty-helper-mode.cjs",
-    "lint": "oxlint src agent-server e2e scripts aliases.ts playwright.config.ts vite.config.ts vitest.config.ts && node scripts/lint-renderer-font-size.mjs",
+    "lint": "oxlint src agent-server e2e scripts aliases.ts playwright.config.ts vite.config.ts vitest.config.ts && node scripts/lint-renderer-font-size.mjs && node scripts/lint-renderer-spacing.mjs",
     "typecheck": "tsc --noEmit",
     "check": "npm run lint && npm run typecheck",
     "test": "npm run check && npm run test:unit && npm run test:e2e && npm run test:docker && npm run test:ssh",
