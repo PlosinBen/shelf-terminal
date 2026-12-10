@@ -472,3 +472,9 @@ Mocha 和 Latte 的 400px 欄寬案例核對 subject 提示向下展開時與整
 Changes 案例在同一 renderer 比對 Unified 與 Git 面板 Changes 的選取樣式，核對外框、按鈕邊線、分隔線、metadata 與新增行號色，並核對滑鼠和 Tab 聚焦時的外框差異。Changes 和提交詳情都覆蓋 Escape 與關閉鈕回到原列，再開啟另一檔案。Playwright test output 包含 Git 面板參照、Unified、帶鍵盤焦點的 Split 和窄版 overlay 的截圖。
 
 `npm run test:e2e -- e2e/git-readonly-panel.spec.ts e2e/workspace-controls.spec.ts e2e/notes.spec.ts` 核對 Changes 的分區與 HEAD 到磁碟比較、初始和 merge commit、手動刷新、窄窗、Escape 回焦與延遲回應。加入 `SHELF_E2E_GIT_DOCKER=1` 可在 Docker 目標 checkout 驗證讀取、提交與過大 diff 提示，需要 Docker daemon 與可取得 `golang:1.26-bookworm`。加入 `SHELF_E2E_GIT_SSH=1` 可透過 Docker 內的 OpenSSH Server 核對未連線、認證後刷新及遠端路徑，需 Unix host、Docker、OpenSSH 及可在容器安裝 Git。`src/main/connector/git-review.test.ts` 使用隔離 Git worktree，另核對目標端的 stdout 上限及 transport 逾時。
+
+## Detached project windows
+
+`npm run test:e2e -- e2e/detached-project-window.spec.ts` uses the background Electron fixture to check top-level windows, scoped project IPC, bidirectional PTY replay, appearance, Agent drafts and permission handoff, and window limits. It emits Mocha and Latte Electron screenshots under the Playwright output directory. Native foreground focus requires an explicit native-focus run.
+
+`npm run test:unit -- src/main/pty-replay-buffer.test.ts src/main/pty-manager.test.ts src/main/ipc/main-frame.test.ts` checks the 128 KiB byte cap, safe replay boundaries, termination and sender ownership during handoff.

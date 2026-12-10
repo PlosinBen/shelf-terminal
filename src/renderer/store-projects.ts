@@ -482,3 +482,9 @@ export function resetProjectStoreForTests() {
   projectNoticeCounter = 0;
   emitStoreChange();
 }
+
+export function restoreProjectRuntime(projectId: string, runtime: ProjectRuntimeState) {
+  const index = getProjectIndexById(projectId);
+  if (index < 0) return;
+  updateRuntime(index, () => runtime);
+}

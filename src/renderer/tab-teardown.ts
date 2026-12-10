@@ -1,3 +1,4 @@
+import { composerDrafts } from './project-window-state';
 import type { TabType } from '@shared/types';
 import { disposeTerminal } from './components/TerminalView';
 import { removeTab as removeAgentTabState } from './agentTabStore';
@@ -31,6 +32,7 @@ export function waitForAgentViewTeardown(sessionId: string): Promise<void> {
  */
 export function teardownTab(tab: TeardownTab): Promise<void> {
   if (tab.type === 'agent') {
+    composerDrafts.delete(tab.id);
     const settled = Promise.all([
       window.shelfApi.agent.destroy(tab.id),
       removeAgentTabState(tab.id),

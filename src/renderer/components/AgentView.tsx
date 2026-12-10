@@ -1,3 +1,4 @@
+import { transferredAgentTabs } from '../project-window-state';
 import { useCallback, useEffect, useRef } from 'react';
 import type { AgentProvider, Connection } from '@shared/types';
 import { PROJECT_MUTATION } from '@shared/project-mutations';
@@ -80,6 +81,7 @@ export function AgentView({ tabId, sessionId, cwd, connection, provider, project
   // connection / provider / sessionId never change for a mounted
   // AgentView (they come from the tab's identity).
   useEffect(() => {
+    if (transferredAgentTabs.delete(tabId)) return;
     initTabStore(tabId, { sessionId, provider, intent: savedPrefs });
     // `opts.intent` flows main-side through AGENT_INIT → getCapabilities so
     // session-stateful providers (Copilot) can seed their closures BEFORE

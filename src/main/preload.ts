@@ -1,6 +1,7 @@
+import { PROJECT_WINDOW_PRELOAD_ARGUMENT, type ProjectWindowSnapshot } from '@shared/project-window';
 import type { SSHTarget } from '@shared/types';
 import type { AutopilotSnapshot, DesktopWorkerRequest, TaskControl } from '@shared/autopilot';
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer as electronIpcRenderer } from 'electron';
 import type { WorktreeStartupOptions, WorktreeCreateProposal } from '@shared/worktree-child-config';
 import { IPC } from '@shared/ipc-channels';
 import { AUTOPILOT_IPC, DELEGATION, type DelegationPicker } from '@shared/agent-delegation';
@@ -9,6 +10,38 @@ import type { BoardRecord } from '@shared/agent-message-board';
 import type { WorktreePrefsQuery, WorktreePrefsDraft } from '@shared/worktree-agent-prefs';
 import { isOrdinaryReloadDomKey, WEB_ADDRESS_CLASS } from '@shared/reload-shortcut';
 import { OPEN_SHELF_MODAL_SURFACE } from '@shared/shelf-modal';
+
+const detached = process.argv.includes(PROJECT_WINDOW_PRELOAD_ARGUMENT);
+const projectWindowInvokes = new Set<string>([
+  IPC.PROJECT_WINDOW_BOOT, IPC.PROJECT_WINDOW_CAPTURED, IPC.PROJECT_WINDOW_READY, IPC.PROJECT_WINDOW_RETURN,
+  IPC.PROJECT_GET_ALL, IPC.PROJECT_UPDATE, IPC.SETTINGS_LOAD,
+  IPC.PTY_SPAWN, IPC.PTY_ATTACH, IPC.PTY_KILL,
+  IPC.AGENT_INIT, IPC.AGENT_SKILL_COMMANDS, IPC.AGENT_SEARCH_MENTION_FILES, IPC.AGENT_SEND,
+  IPC.AGENT_STOP, IPC.AGENT_DESTROY, IPC.AGENT_RESOLVE_PERMISSION, IPC.AGENT_RESOLVE_PICKER,
+  IPC.AGENT_READ_TASK_OUTPUT, IPC.AGENT_STOP_TASK, IPC.AGENT_CANCEL_QUEUED, IPC.AGENT_CONFIGURE,
+  DELEGATION.IPC.RENAME, DELEGATION.IPC.PREPARE_CLOSE,
+]);
+const projectWindowSends = new Set<string>([
+  IPC.PTY_INPUT, IPC.PTY_RESIZE, IPC.PTY_MUTE, IPC.APP_EXIT_RESULT, IPC.APP_DEBUG_LOG,
+]);
+
+const ipcRenderer = {
+  invoke(channel: string, ...args: unknown[]) {
+    if (detached && !projectWindowInvokes.has(channel)) return Promise.reject(new Error('IPC is unavailable in a project window'));
+    return electronIpcRenderer.invoke(channel, ...args);
+  },
+  send(channel: string, ...args: unknown[]): void {
+    if (!detached || projectWindowSends.has(channel)) electronIpcRenderer.send(channel, ...args);
+  },
+  on: electronIpcRenderer.on.bind(electronIpcRenderer),
+  removeListener: electronIpcRenderer.removeListener.bind(electronIpcRenderer),
+};
+
+function onProjectWindowEvent<T extends unknown[]>(channel: string, callback: (...args: T) => void) {
+  const listener = (_event: Electron.IpcRendererEvent, ...args: T) => callback(...args);
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+}
 
 // Read the current key target before Terminal or Agent handlers can consume it.
 window.addEventListener('keydown', (event) => {
@@ -21,6 +54,17 @@ window.addEventListener('keydown', (event) => {
 }, true);
 
 contextBridge.exposeInMainWorld('shelfApi', {
+  projectWindow: {
+    boot: () => ipcRenderer.invoke(IPC.PROJECT_WINDOW_BOOT),
+    open: (projectId: string) => ipcRenderer.invoke(IPC.PROJECT_WINDOW_OPEN, projectId),
+    focus: (projectId: string) => ipcRenderer.invoke(IPC.PROJECT_WINDOW_FOCUS, projectId),
+    returnToMain: (projectId: string) => ipcRenderer.invoke(IPC.PROJECT_WINDOW_RETURN, projectId),
+    captured: (projectId: string, snapshot: ProjectWindowSnapshot) => ipcRenderer.invoke(IPC.PROJECT_WINDOW_CAPTURED, projectId, snapshot),
+    ready: (projectId: string) => ipcRenderer.invoke(IPC.PROJECT_WINDOW_READY, projectId),
+    onCapture: (callback: (projectId: string) => void) => onProjectWindowEvent(IPC.PROJECT_WINDOW_CAPTURE, callback),
+    onRestore: (callback: (projectId: string, snapshot: ProjectWindowSnapshot) => void) => onProjectWindowEvent(IPC.PROJECT_WINDOW_RESTORE, callback),
+    onChanged: (callback: (projectIds: string[]) => void) => onProjectWindowEvent(IPC.PROJECT_WINDOW_CHANGED, callback),
+  },
   workerAuthorization: {
     subscribe: (callback: (request: DelegationPicker | null) => void) => {
       const listener = (_event: Electron.IpcRendererEvent, request: DelegationPicker | null) => callback(request);
@@ -33,6 +77,7 @@ contextBridge.exposeInMainWorld('shelfApi', {
   linkOpen: (input: LinkOpenInput) => ipcRenderer.invoke(LINK_OPEN.submit, input),
   openLocalDocument: (input: LinkOpenInput) => ipcRenderer.invoke(LINK_OPEN.openDocument, input),
   pty: {
+    attach: (payload: import('@shared/types').PtyAttachPayload) => ipcRenderer.invoke(IPC.PTY_ATTACH, payload),
     spawn: (payload: import('@shared/types').PtySpawnPayload) =>
       ipcRenderer.invoke(IPC.PTY_SPAWN, payload),
     input: (tabId: string, data: string) =>

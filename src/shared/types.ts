@@ -303,6 +303,12 @@ export interface QuickCommand {
 
 // ── IPC payloads: Renderer → Main ──
 
+export interface PtyAttachPayload {
+  projectId: string;
+  tabId: string;
+  size: PtyDimensions;
+}
+
 export interface PtySpawnPayload {
   projectId: string;
   tabId: string;

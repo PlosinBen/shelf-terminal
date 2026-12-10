@@ -146,6 +146,24 @@ test('General saves the default local path in the existing settings file', async
   await expect(localPath).toHaveValue(userDataDir);
 });
 
+test('General validates and persists Max Project Windows', async ({ shelfApp: { page } }) => {
+  await stubLocalFonts(page);
+  await page.keyboard.press(`${modifier}+,`);
+  const panel = await shelfModalPanel(page, '.settings-panel');
+  const limit = panel.getByLabel('Max Project Windows', { exact: true });
+  const save = panel.getByRole('button', { name: 'Save', exact: true });
+  await limit.fill('0');
+  await save.click();
+  await expect(limit).toHaveAttribute('aria-invalid', 'true');
+  await limit.fill('2');
+  await save.click();
+  await modalDismissed(panel);
+
+  await page.keyboard.press(`${modifier}+,`);
+  await expect(limit).toHaveValue('2');
+  expect(await page.evaluate(async () => (await window.shelfApi.settings.load()).maxProjectWindows)).toBe(2);
+});
+
 test('General font pickers apply interface and monospace settings independently', async ({ shelfApp: { page } }) => {
   await stubLocalFonts(page, ['Courier']);
   const runtime = await ensureConnected(page);

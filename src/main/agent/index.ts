@@ -1,4 +1,5 @@
-import { hasRegisteredTab, isMainWindowFrame, registerTab, requireMainWindowFrame, unregisterTab } from '../ipc/main-frame';
+import { sendProjectAgentEvent } from '../detached-project-windows';
+import { detachedProjectForFrame, hasRegisteredTab, isMainWindowFrame, registerTab, registeredTabProject, requireMainWindowFrame, unregisterTab } from '../ipc/main-frame';
 import { createAutopilot, type AutopilotRuntime } from './autopilot';
 import type { PermissionPromptConstraints } from '@shared/permission-controls';
 import { buildSkillCommandMenu } from './skill-command-menu';
@@ -352,7 +353,7 @@ export function initAgentManager(
   });
   ipcMain.handle(D.IPC.PREPARE_CLOSE, (event, payload) => {
     if (!Array.isArray(payload?.tabIds) || !payload.tabIds.every((id: unknown) => typeof id === 'string')) throw new Error('Invalid View closure request');
-    requireMainWindowFrame(event);
+    if (!payload.tabIds.every((id: string) => hasRegisteredTab(event, id))) requireMainWindowFrame(event);
     return prepareClose(payload.tabIds, payload.discard === true, payload.disconnect === true);
   });
   ipcMain.handle(D.IPC.ACTION, async (event, payload: DelegationUiAction) => {
@@ -522,7 +523,7 @@ export function initAgentManager(
   });
 
   ipcMain.handle(IPC.AGENT_SEND, async (event, payload) => {
-    if (!isMainWindowFrame(event)) {
+    if (!isMainWindowFrame(event) && !detachedProjectForFrame(event)) {
       return submissionFailed(E.FORBIDDEN, 'Agent input requires a trusted renderer');
     }
     // Renderer can submit user input, never claim delegated Agent provenance.
@@ -681,7 +682,12 @@ export function initAgentManager(
 
 }
 
+export function hasPendingProjectPermission(projectId: string): boolean {
+  return [...sessions.values()].some(session => session.projectId === projectId && session.pendingPermissions.size > 0);
+}
+
 function send(channel: string, tabId: string, ...args: unknown[]) {
+  if (sendProjectAgentEvent(sessions.get(tabId)?.projectId ?? registeredTabProject(tabId), channel, [tabId, ...args])) return;
   const contents = getWindow?.()?.webContents;
   if (contents && !contents.isDestroyed()) contents.send(channel, tabId, ...args);
 }

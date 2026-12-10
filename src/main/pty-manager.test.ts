@@ -1,3 +1,4 @@
+import { IPC } from '@shared/ipc-channels';
 import { log } from '@shared/logger';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
@@ -67,7 +68,7 @@ vi.mock('./terminal-runner/runners', () => ({
 vi.mock('./app-instance-id', () => ({ getAppInstanceId: () => 'test-app' }));
 vi.mock('./file-transfer', () => ({ maybeScheduleCleanup: () => {} }));
 
-import { spawnPty, trackPtySize, resizePty, writePty, setMuted, setPtyObserver, teardownProjectPtys } from './pty-manager';
+import { attachPtyPresentation, suspendPtyPresentation, spawnPty, trackPtySize, resizePty, writePty, setMuted, setPtyObserver, teardownProjectPtys } from './pty-manager';
 import { encodeExternalUrlOscFrame, EXTERNAL_URL_OSC_PREFIX } from '@shared/external-url-osc';
 
 const conn = {} as any;
@@ -270,4 +271,48 @@ it('records probe failure details and keeps compatibility terminal input/output 
   writePty('wsl-tab', 'pwd\n');
   expect(h.write).toHaveBeenCalledWith('pwd\n');
   error.mockRestore();
+});
+
+describe('PTY presentation handoff', () => {
+  it('replays output in each direction, then sends live output to the attached window', async () => {
+    const main = makeWin();
+    const detached = makeWin();
+    const tabId = 'round-trip';
+    await spawnPty('project', tabId, '/cwd', conn, main);
+    emit('before\r\n');
+    expect(suspendPtyPresentation('project', tabId)).toBe(true);
+    main.webContents.send.mockClear();
+    emit('during\r\n');
+    expect(main.webContents.send).not.toHaveBeenCalled();
+    expect(attachPtyPresentation('other', tabId, detached, { cols: 90, rows: 30 })).toBe(false);
+    expect(attachPtyPresentation('project', tabId, detached, { cols: 90, rows: 30 })).toBe(true);
+    expect(detached.webContents.send).toHaveBeenCalledWith(IPC.PTY_DATA, { tabId, data: 'before\r\nduring\r\n' });
+    expect(h.resize).toHaveBeenLastCalledWith(90, 30);
+    emit('detached\r\n');
+    expect(main.webContents.send).not.toHaveBeenCalled();
+    expect(suspendPtyPresentation('project', tabId)).toBe(true);
+    expect(attachPtyPresentation('project', tabId, main, { cols: 120, rows: 40 })).toBe(true);
+    expect(main.webContents.send).toHaveBeenCalledWith(IPC.PTY_DATA, { tabId, data: 'before\r\nduring\r\ndetached\r\n' });
+    expect(h.resize).toHaveBeenLastCalledWith(120, 40);
+    expect(h.spawnCount).toBe(1);
+  });
+
+  it('replays output followed by an exit recorded while no renderer is attached', async () => {
+    const main = makeWin();
+    const detached = makeWin();
+    const tabId = 'handoff-exit';
+    await spawnPty('project', tabId, '/cwd', conn, main);
+    suspendPtyPresentation('project', tabId);
+    main.webContents.send.mockClear();
+    emit('final\r\n');
+    h.exitCbs[0](7);
+    expect(main.webContents.send).not.toHaveBeenCalled();
+    expect(attachPtyPresentation('project', tabId, detached, { cols: 90, rows: 30 })).toBe(true);
+    expect(detached.webContents.send.mock.calls.slice(-2)).toEqual([
+      [IPC.PTY_DATA, { tabId, data: 'final\r\n' }],
+      [IPC.PTY_EXIT, { tabId, exitCode: 7 }],
+    ]);
+    expect(attachPtyPresentation('project', tabId, detached, { cols: 90, rows: 30 })).toBe(false);
+    expect(h.resize).not.toHaveBeenCalled();
+  });
 });

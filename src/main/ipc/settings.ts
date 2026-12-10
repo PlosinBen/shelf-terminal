@@ -1,4 +1,4 @@
-import { requireMainWindowFrame } from './main-frame';
+import { detachedProjectForFrame, requireMainWindowFrame } from './main-frame';
 import { ipcMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import { saveSettings } from '../settings-store';
@@ -7,12 +7,13 @@ import { getMainWindow, getSettings, setSettings } from '../app-state';
 import { setAgentIdleTeardownMinutes } from '../agent';
 import type { AppSettings } from '@shared/types';
 import { mergeSettingsDraft } from '@shared/settings-draft';
+import { detachedWindowContents } from '../detached-project-windows';
 import { validMaxProjectWindows } from '@shared/defaults';
 
 export function registerSettingsHandlers(): void {
   let pendingSave = Promise.resolve();
   ipcMain.handle(IPC.SETTINGS_LOAD, event => {
-    requireMainWindowFrame(event);
+    if (!detachedProjectForFrame(event)) requireMainWindowFrame(event);
     return getSettings();
   });
 
@@ -29,6 +30,7 @@ export function registerSettingsHandlers(): void {
       setSettings(settings);
       const contents = getMainWindow()?.webContents;
       if (contents && !contents.isDestroyed()) contents.send(IPC.SETTINGS_CHANGED, settings);
+      for (const detached of detachedWindowContents()) detached.send(IPC.SETTINGS_CHANGED, settings);
       setLogLevel(settings.logLevel);
       setAgentIdleTeardownMinutes(settings.agentIdleTeardownMinutes ?? 0);
       return settings;

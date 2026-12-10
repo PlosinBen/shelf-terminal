@@ -1,3 +1,4 @@
+import { composerDrafts, emptyComposerDraft, updateComposerDraft } from '../../project-window-state';
 import { selectSkillCommand, reconcileSkillCommandSelection } from '../../agentTabStore';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgentAttachment, Connection } from '@shared/types';
@@ -167,15 +168,22 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef,
   // current value in localPicker selection. Input never replays prefs.
   const statusModel = tab?.actualModel ?? null;
 
-  const [input, setInput] = useState('');
+  const [{ input, files: pendingFiles, images: pendingImages }, setDraft] = useState(() => composerDrafts.get(tabId) ?? emptyComposerDraft);
+  const setInput = useCallback((next: React.SetStateAction<string>) => {
+    setDraft(updateComposerDraft(tabId, 'input', next));
+  }, [tabId]);
+  const setPendingFiles = useCallback((next: React.SetStateAction<AgentAttachment[]>) => {
+    setDraft(updateComposerDraft(tabId, 'files', next));
+  }, [tabId]);
+  const setPendingImages = useCallback((next: React.SetStateAction<PendingImageAttachment[]>) => {
+    setDraft(updateComposerDraft(tabId, 'images', next));
+  }, [tabId]);
   const [runningShell, setRunningShell] = useState(false);
   const shellRunning = useRef(false);
   const shellDraft = agentShellCommand(input) !== null;
   useEffect(() => reconcileSkillCommandSelection(tabId, input), [tabId, input]);
   const [showSlashMenu, setShowSlashMenu] = useState(false);
   const [highlightedSlashKey, setHighlightedSlashKey] = useState<string | null>(null);
-  const [pendingFiles, setPendingFiles] = useState<AgentAttachment[]>([]);
-  const [pendingImages, setPendingImages] = useState<PendingImageAttachment[]>([]);
   const [stagingImages, setStagingImages] = useState(false);
   const [escPending, setEscPending] = useState(false);
   const [showPreparingNotice, setShowPreparingNotice] = useState(false);
@@ -258,7 +266,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef,
     }
     setChatStage(null);
     requestAnimationFrame(() => inputRef.current?.focus());
-  }, [visible, hidden, chatStage, projectId, connection, cwd, inputRef]);
+  }, [visible, hidden, chatStage, projectId, connection, cwd, inputRef, setInput, setPendingImages]);
 
   useEffect(() => () => {
     if (escTimerRef.current) clearTimeout(escTimerRef.current);
@@ -330,7 +338,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef,
       shellRunning.current = false;
       setRunningShell(false);
     });
-  }, [tabId, pendingFiles, pendingImages]);
+  }, [tabId, pendingFiles, pendingImages, setInput]);
 
   const handleSend = useCallback(() => {
     const currentTab = peekAgentTab(tabId);
@@ -409,7 +417,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef,
       },
       ...(commandSelection ? { commandSelection } : {}),
     });
-  }, [tabId, input, pendingFiles, pendingImages, draftReady, runShellCommand]);
+  }, [tabId, input, pendingFiles, pendingImages, draftReady, runShellCommand, setInput, setPendingFiles, setPendingImages]);
 
   const handleStop = useCallback(() => {
     if (!stopEligible || isAgentSendBlockedByConnection(tabId)) return;

@@ -1,3 +1,4 @@
+import { detachedWindowContents, registerProjectWindowHandlers } from './detached-project-windows';
 import { app, BrowserWindow, dialog, Menu, ipcMain } from 'electron';
 import path from 'path';
 import fs from 'fs';
@@ -13,7 +14,7 @@ import { cleanupConnectors } from './connector';
 import { log, setLogLevel, setFileWriter } from '@shared/logger';
 import { initializeChannelLog } from './channel-log';
 import { applyUserDataIsolation } from './user-data-path';
-import { initAgentManager, disposeAllAgents } from './agent';
+import { initAgentManager, disposeAllAgents, hasPendingProjectPermission } from './agent';
 import { getMainWindow, setMainWindow, setSettings } from './app-state';
 import { setProjectsRepository } from './projects/repository-provider';
 import { registerAllIpcHandlers } from './ipc';
@@ -27,7 +28,6 @@ import { createExternalWindowOpenHandler, handleExternalWillNavigate } from './e
 import { formatTabLogId } from '@shared/tab-id';
 import { registerWorkerAuthorization } from './worker-authorization';
 import { IPC } from '@shared/ipc-channels';
-import { isMainWindowFrame } from './ipc/main-frame';
 import { APP_EXIT_DECISION } from '@shared/app-exit';
 import { createAppExitBridge, createAppExitController } from './app-exit';
 
@@ -163,6 +163,7 @@ function createWindow() {
 }
 
 registerAllIpcHandlers();
+registerProjectWindowHandlers(hasPendingProjectPermission, () => exitController.committed());
 const presentWorkerAuthorization = registerWorkerAuthorization(() => exitController.preparing() || exitController.committed());
 // ── App lifecycle ──
 
@@ -246,31 +247,34 @@ function shutdown() {
   cleanupConnectors();
 }
 
-let exitBridge: ReturnType<typeof createAppExitBridge> | undefined;
+const exitBridges = new Map<Electron.WebContents, ReturnType<typeof createAppExitBridge>>();
 function prepareExit(requestId: string) {
   const contents = getMainWindow()?.webContents;
   if (!contents || contents.isDestroyed()) throw new Error('Shelf renderer is unavailable');
-  exitBridge = createAppExitBridge({
-    send: (request, cancelled) => {
-      if (contents.isDestroyed()) {
-        if (cancelled) return;
-        throw new Error('Shelf renderer is unavailable');
-      }
-      contents.send(cancelled ? IPC.APP_EXIT_CANCEL : IPC.APP_EXIT_PREPARE, request);
-    },
-    isCurrentSender: sender => sender === contents,
-    warn: message => log.warn('app-exit', message),
-  });
-  return exitBridge.prepare(requestId);
+  return Promise.all([contents, ...detachedWindowContents()].map(renderer => {
+    const bridge = createAppExitBridge({
+      send: (request, cancelled) => {
+        if (renderer.isDestroyed()) {
+          if (cancelled) return;
+          throw new Error('Shelf renderer is unavailable');
+        }
+        renderer.send(cancelled ? IPC.APP_EXIT_CANCEL : IPC.APP_EXIT_PREPARE, request);
+      },
+      isCurrentSender: sender => sender === renderer,
+      warn: message => log.warn('app-exit', message),
+    });
+    exitBridges.set(renderer, bridge);
+    return bridge.prepare(requestId);
+  })).then(() => {});
 }
 
 function cancelExit(requestId: string) {
-  exitBridge?.cancel(requestId);
-  exitBridge = undefined;
+  for (const bridge of exitBridges.values()) bridge.cancel(requestId);
+  exitBridges.clear();
 }
 
 ipcMain.on(IPC.APP_EXIT_RESULT, (event, result) => {
-  if (isMainWindowFrame(event)) exitBridge?.accept(event.sender, result);
+  if (event.senderFrame === event.sender.mainFrame) exitBridges.get(event.sender)?.accept(event.sender, result);
 });
 
 const exitController = createAppExitController({

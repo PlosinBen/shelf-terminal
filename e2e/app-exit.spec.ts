@@ -67,7 +67,7 @@ test('window close snapshots an active stream as interrupted without waiting for
 test('cancel after save failure keeps the same View usable and retains retry data', async ({ shelfApp: { app, page: shell } }) => {
   const page = await setup(shell);
   await sendAgentPrompt(page, 'chunk:before-cancel|delay:2500|text:continued-after-cancel');
-  await expect(page.locator('.agent-msg:visible').last()).toContainText('before-cancel');
+  await expect(page.locator('.agent-msg-reply:visible', { hasText: 'before-cancel' })).toBeVisible();
   await app.evaluate(({ dialog }) => {
     (globalThis as any).__exitPrompts = 0;
     (dialog as any).showMessageBox = async (options: { title?: string; defaultId?: number }) => {
@@ -140,4 +140,19 @@ test('missing renderer acknowledgement defaults to Cancel and requires explicit 
   await expect(page.locator('.app-exit-overlay')).toHaveCount(0);
   await expect(page.locator('.agent-view:visible')).toBeVisible();
   await quit(app);
+});
+
+test('Quit flushes Agent history from an active detached project', async ({ shelfApp: { app, page: shell, userDataDir } }) => {
+  await setup(shell);
+  const opening = app.waitForEvent('window');
+  await shell.locator('.sidebar-item.active').click({ button: 'right' });
+  await shell.getByRole('button', { name: 'Open in Project Window' }).click();
+  const detached = await opening;
+  await expect(detached.locator('.agent-textarea:visible')).toBeEnabled();
+  await sendAgentPrompt(detached, 'chunk:detached-exit-history|delay:60000');
+  await expect(detached.locator('.agent-msg-reply:visible', { hasText: 'detached-exit-history' })).toBeVisible();
+  await quit(app);
+  await restored(userDataDir, async next => {
+    await expect(next.locator('.agent-msg-reply:visible', { hasText: 'detached-exit-history' })).toContainText('Interrupted when Shelf exited');
+  });
 });

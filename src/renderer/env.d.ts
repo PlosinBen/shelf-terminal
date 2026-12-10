@@ -18,7 +18,19 @@ interface ShelfApi {
   };
   linkOpen: (input: import('../shared/link-open-intent').LinkOpenInput) => Promise<import('../shared/link-open-intent').LinkOpenResult>;
   openLocalDocument: (input: import('../shared/link-open-intent').LinkOpenInput) => Promise<import('../shared/link-open-intent').LinkOpenResult>;
+  projectWindow: {
+    boot(): Promise<boolean>;
+    open(projectId: string): Promise<void>;
+    focus(projectId: string): Promise<void>;
+    returnToMain(projectId: string): Promise<void>;
+    captured(projectId: string, snapshot: import('@shared/project-window').ProjectWindowSnapshot): Promise<void>;
+    ready(projectId: string): Promise<void>;
+    onCapture(callback: (projectId: string) => void): () => void;
+    onRestore(callback: (projectId: string, snapshot: import('@shared/project-window').ProjectWindowSnapshot) => void): () => void;
+    onChanged(callback: (projectIds: string[]) => void): () => void;
+  };
   pty: {
+    attach: (payload: import('../shared/types').PtyAttachPayload) => Promise<void>;
     spawn: (payload: import('../shared/types').PtySpawnPayload) => Promise<void>;
     input: (tabId: string, data: string) => void;
     resize: (tabId: string, cols: number, rows: number) => void;

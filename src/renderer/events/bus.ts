@@ -23,6 +23,7 @@ export function emit(event: string, ...args: any[]) {
 // existed before the typed agent group. New events should go through
 // AgentEventMap in ./types.ts and use onAgent/emitAgent helpers.
 export const Events = {
+  OPEN_PROJECT_WINDOW: 'open-project-window', // (projectId)
   CLOSE_TAB: 'close-tab',           // (projectId, tabIndex)
   CONFIRM_REMOVE_PROJECT: 'confirm-remove-project', // (projectId)
   REMOVE_PROJECT: 'remove-project',  // (projectId, options?: { focusProjectId?: string; expectedProjectIds?: readonly string[] })

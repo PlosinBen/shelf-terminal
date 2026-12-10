@@ -266,12 +266,14 @@ The main window owns project selection, workspace shortcuts, the canonical proje
 
 Connect opens the saved startup tabs in the Shell store. Opening the first tab from Add Tab creates just that tab. Disconnect uses the Agent close gate and tears down the project's tabs. A single pending connection per project drives the Connecting status through SSH preflight and tab creation and clears it on settlement.
 
-Main accepts project-scoped operations from the Shell main frame. Agent and PTY IPC also checks registered tab ownership, and startup resolves the project target from the repository. Main sends output to the Shell with its tab ID. The tab identifier has the form `tab-<UUID>`. The Shell exit acknowledgment covers Agent histories across its mounted projects.
+Main accepts project-scoped operations from the presentation owner’s top frame. Agent and PTY IPC also checks registered tab ownership, and startup resolves the project target from the repository. Main routes Agent and PTY output to the owning renderer by tab ID. The tab identifier has the form `tab-<UUID>`. Each Shelf renderer acknowledges exit after flushing the Agent histories it owns.
 
 Autopilot sends worker open and remove requests to the Shell and accepts settlement from its main frame. Main signals the Shell when it creates a worker project. The Shell refreshes the saved worker configuration, mounts the Agent if needed, and keeps the selected project and pane in place. The Agent connects and receives its assignment while hidden. The Shell also opens linked Web tabs, stages Notes drafts and forwards worktree errors to the Agent tab in the same document.
 
 Project actions and Command Picker overlay the Shell workspace. On macOS the Terminal pane and composer caret belong to the Shell document across app activation. Remove Project, Stop delegation and other Shelf dialogs use the Shell document’s top layer. Closing a dialog restores the previous focus and preserves text selection.
 
-The settings format retains `maxProjectWindows` as a positive integer with a default of 3 for compatibility with existing settings files. The Shell has no window limit control.
+Settings → General exposes `Max Project Windows` as a positive integer with a default of 3. Main applies the latest saved limit when reserving a project window. Lowering the limit preserves open windows. Returning or disconnecting the project releases its reservation.
+
+A detached project renders in a separate top-level `BrowserWindow` at `index.html?detachedProject=<projectId>`. The main window shows the detached notice and the Go to Window and Return to Main Window actions when that project is selected. Only Go to Window requests focus. The presentation snapshot carries tab order, active tab, split tab and Agent composer text. Terminals attach to the existing PTY. Agent tabs retain the existing backend session. Web guests reload after the user confirms the same-document dialog.
 
 [Project reactivation E2E](../../e2e/project-reactivation.spec.ts) covers same-document startup, project switching and macOS reactivation.

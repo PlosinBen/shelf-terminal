@@ -372,7 +372,15 @@ function doSaveCallback(tabId: string, closing = false) {
 /** Non-destructive prepare phase: snapshot the received stream, never stop a
  * provider or pretend runtime execution finished. The caller supplies current
  * canonical ownership so deleted/collected sessions cannot be resurrected. */
-export async function flushAgentHistoryForExit(sessionIds: readonly string[], cancelled = () => false, stillOwned = (id: string) => sessionIds.includes(id)): Promise<void> {
+export function flushAgentHistoryForExit(sessionIds: readonly string[], cancelled = () => false, stillOwned = (id: string) => sessionIds.includes(id)): Promise<void> {
+  return flushAgentHistory(sessionIds, cancelled, stillOwned, true);
+}
+
+export function flushAgentHistoryForHandoff(sessionIds: readonly string[]): Promise<void> {
+  return flushAgentHistory(sessionIds, () => false, id => sessionIds.includes(id), false);
+}
+
+async function flushAgentHistory(sessionIds: readonly string[], cancelled: () => boolean, stillOwned: (id: string) => boolean, exiting: boolean): Promise<void> {
   await Promise.allSettled([...historyWrites.values()].flatMap(writes => [...writes]));
   const owned = new Set(sessionIds);
   for (const sessionId of pendingHistoryClears) {
@@ -393,6 +401,7 @@ export async function flushAgentHistoryForExit(sessionIds: readonly string[], ca
     const messages = new Map(dirty.map(message => [message.id, message]));
     for (const message of tabs.get(tabId)?.messages ?? []) messages.set(message.id, message);
     const snapshot = [...messages.values()].map(message => {
+      if (!exiting) return message;
       if (message.type === 'fold_code' && message.execution) {
         return isExecutionPending(message.execution) ? { ...message, execution: { state: ES.UNKNOWN } } : message;
       }
@@ -1309,4 +1318,41 @@ export function selectSkillCommand(tabId: string, entry?: SkillCommandMenuEntry)
 export function reconcileSkillCommandSelection(tabId: string, input: string) {
   const selected = tabs.get(tabId)?.selectedSkillCommand;
   if (selected && parseShelfCommandPrefix(input)?.alias !== selected.name) selectSkillCommand(tabId);
+}
+
+type AgentTabSnapshot = Omit<AgentTabState, 'dismissedTaskIds' | 'promotedClientMsgIds'> & {
+  dismissedTaskIds: string[];
+  promotedClientMsgIds: string[];
+};
+
+export function snapshotAgentTab(tabId: string): AgentTabSnapshot | undefined {
+  flushChunkBuffer(tabId);
+  const state = tabs.get(tabId);
+  if (!state) return;
+  return {
+    ...state,
+    dismissedTaskIds: [...state.dismissedTaskIds],
+    promotedClientMsgIds: [...state.promotedClientMsgIds],
+  };
+}
+
+export function restoreAgentTab(tabId: string, state: AgentTabSnapshot): void {
+  tabs.set(tabId, {
+    ...state,
+    dismissedTaskIds: new Set(state.dismissedTaskIds),
+    promotedClientMsgIds: new Set(state.promotedClientMsgIds),
+    outputActivityAt: state.outputActivityAt === null ? null : performance.now(),
+  });
+  notify(tabId);
+}
+
+export function releaseTransferredAgentTab(tabId: string): void {
+  historyLoadTokens.delete(tabId);
+  const pending = pendingSaves.get(tabId);
+  if (pending) clearTimeout(pending.timer);
+  pendingSaves.delete(tabId);
+  clearChunkBuffer(tabId);
+  tabs.delete(tabId);
+  unsavedHistory.delete(tabId);
+  notify(tabId);
 }

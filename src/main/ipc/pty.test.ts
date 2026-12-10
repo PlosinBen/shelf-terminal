@@ -5,16 +5,22 @@ import { log } from '@shared/logger';
 
 const h = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown, payload: PtySpawnPayload) => Promise<void>>(),
+  listeners: new Map<string, (event: unknown, payload: unknown) => void>(),
+  attach: vi.fn(),
+  isPresented: vi.fn(),
+  write: vi.fn(),
+  resize: vi.fn(),
   launcher: vi.fn(),
   spawn: vi.fn(),
 }));
-vi.mock('electron', () => ({ ipcMain: {
+vi.mock('electron', () => ({ BrowserWindow: { fromWebContents: (webContents: unknown) => ({ webContents }) }, ipcMain: {
   handle: (channel: string, handler: (event: unknown, payload: PtySpawnPayload) => Promise<void>) => h.handlers.set(channel, handler),
-  on: vi.fn(),
+  on: (channel: string, handler: (event: unknown, payload: unknown) => void) => h.listeners.set(channel, handler),
 } }));
 vi.mock('../pty-manager', () => ({
   trackPtySize: () => vi.fn(),
-  spawnPty: h.spawn, writePty: vi.fn(), resizePty: vi.fn(), killPty: vi.fn(), setMuted: vi.fn(),
+  attachPtyPresentation: h.attach, isPtyPresentedTo: h.isPresented,
+  spawnPty: h.spawn, writePty: h.write, resizePty: h.resize, killPty: vi.fn(), setMuted: vi.fn(),
 }));
 const contents = { isDestroyed: () => false, mainFrame: {} };
 const mainEvent = { sender: contents, senderFrame: contents.mainFrame };
@@ -47,4 +53,42 @@ it('logs the failed preparation boundary and preserves rejection without logging
     expect(messages).toContain('project=p tab=t connection=wsl');
     expect(messages).not.toContain('private');
   } finally { info.mockRestore(); error.mockRestore(); }
+});
+
+it('rejects input and resize from the old owner and waits for the new owner to attach', async () => {
+  const { bindDetachedProjectFrame, registerTab, releaseDetachedProjectFrame, setProjectTabOwner } = await import('./main-frame');
+  const main = mainEvent as unknown as Parameters<typeof registerTab>[0];
+  const detached = { ...contents } as unknown as Electron.WebContents;
+  const destination = { sender: detached, senderFrame: detached.mainFrame };
+  const tabId = 'moving-tab';
+  expect(registerTab(main, 'p', tabId)).toBe(true);
+  bindDetachedProjectFrame('p', detached);
+  const input = h.listeners.get(IPC.PTY_INPUT)!;
+  const resize = h.listeners.get(IPC.PTY_RESIZE)!;
+  const size = { cols: 120, rows: 40 };
+  const payload = { tabId, data: 'pwd' };
+  try {
+    h.isPresented.mockReturnValue(false);
+    setProjectTabOwner('p', detached);
+    input(main, payload);
+    input(destination, payload);
+    resize(destination, { tabId, ...size });
+    expect(h.write).not.toHaveBeenCalled();
+    expect(h.resize).not.toHaveBeenCalled();
+
+    h.attach.mockImplementation(() => {
+      h.isPresented.mockImplementation((_tabId, sender) => sender === detached);
+      return true;
+    });
+    const attach = h.handlers.get(IPC.PTY_ATTACH)! as unknown as (event: unknown, payload: unknown) => void;
+    expect(() => attach(main, { projectId: 'p', tabId, size })).toThrow('Terminal belongs to another renderer');
+    attach(destination, { projectId: 'p', tabId, size });
+    input(main, payload);
+    input(destination, payload);
+    resize(destination, { tabId, ...size });
+    expect(h.write).toHaveBeenCalledExactlyOnceWith(tabId, 'pwd');
+    expect(h.resize).toHaveBeenCalledExactlyOnceWith(tabId, 120, 40);
+  } finally {
+    releaseDetachedProjectFrame('p', detached);
+  }
 });

@@ -1,15 +1,20 @@
-import { ipcMain } from 'electron';
+import { BrowserWindow, ipcMain } from 'electron';
 import { TERMINAL_STARTUP_LOG_TAG } from '../terminal-init-session';
 import { log } from '@shared/logger';
 import { IPC } from '@shared/ipc-channels';
-import { trackPtySize, spawnPty, writePty, resizePty, killPty, setMuted } from '../pty-manager';
+import { isPtyPresentedTo, attachPtyPresentation, trackPtySize, spawnPty, writePty, resizePty, killPty, setMuted } from '../pty-manager';
 import { getMainWindow } from '../app-state';
-import { hasRegisteredTab, registerTab, unregisterTab } from './main-frame';
+import { canAccessProjectFrame, hasRegisteredTab, registerTab, unregisterTab } from './main-frame';
 import { getProjectsRepository } from '../projects/repository-provider';
 import { resolveProjectEnv } from '../project-env';
-import type { PtySpawnPayload, PtyInputPayload, PtyResizePayload, PtyKillPayload } from '@shared/types';
+import type { PtyAttachPayload, PtySpawnPayload, PtyInputPayload, PtyResizePayload, PtyKillPayload } from '@shared/types';
 import { createConnector } from '../connector';
 import { ensureExternalUrlLauncher } from '../external-url-launcher';
+
+function senderWindow(contents: Electron.WebContents) {
+  const main = getMainWindow();
+  return contents === main?.webContents ? main : BrowserWindow.fromWebContents(contents);
+}
 
 export function registerPtyHandlers(): void {
   ipcMain.handle(IPC.PTY_SPAWN, async (event, payload: PtySpawnPayload) => {
@@ -25,7 +30,8 @@ export function registerPtyHandlers(): void {
       log.info(TERMINAL_STARTUP_LOG_TAG, `${context} stage=${stage} elapsedMs=${Date.now() - started}`);
     };
     trace(stage);
-    const mainWindow = getMainWindow()!;
+    const window = senderWindow(event.sender);
+    if (!window) throw new Error('Terminal renderer is no longer available');
     const stopTrackingSize = trackPtySize(payload.tabId, payload.size);
     try {
       trace('environment:start');
@@ -40,13 +46,14 @@ export function registerPtyHandlers(): void {
         (step) => trace(`launcher:${step}`),
       );
       trace('launcher:complete');
+      if (!hasRegisteredTab(event, payload.tabId)) throw new Error('Terminal ownership changed during startup');
       trace('spawn:start');
       await spawnPty(
         payload.projectId,
         payload.tabId,
         cwd,
         connection,
-        mainWindow,
+        window,
         initScript ?? undefined,
         payload.tabCmd,
         env,
@@ -61,6 +68,19 @@ export function registerPtyHandlers(): void {
     }
   });
 
+  ipcMain.handle(IPC.PTY_ATTACH, (event, { projectId, tabId, size }: PtyAttachPayload) => {
+    if (!hasRegisteredTab(event, tabId) || !canAccessProjectFrame(event, projectId)) {
+      throw new Error('Terminal belongs to another renderer');
+    }
+    if (!Number.isSafeInteger(size?.cols) || size.cols < 1 || !Number.isSafeInteger(size.rows) || size.rows < 1) {
+      throw new Error('Invalid terminal dimensions');
+    }
+    const window = senderWindow(event.sender);
+    if (!window || !attachPtyPresentation(projectId, tabId, window, size)) {
+      throw new Error('Terminal is unavailable for attach');
+    }
+  });
+
   ipcMain.handle(IPC.PTY_KILL, (event, payload: PtyKillPayload) => {
     if (!hasRegisteredTab(event, payload.tabId)) throw new Error('Terminal belongs to another renderer');
     killPty(payload.tabId);
@@ -69,11 +89,11 @@ export function registerPtyHandlers(): void {
 
   // Renderer → Main (send, fire-and-forget)
   ipcMain.on(IPC.PTY_INPUT, (event, payload: PtyInputPayload) => {
-    if (hasRegisteredTab(event, payload.tabId)) writePty(payload.tabId, payload.data);
+    if (hasRegisteredTab(event, payload.tabId) && isPtyPresentedTo(payload.tabId, event.sender)) writePty(payload.tabId, payload.data);
   });
 
   ipcMain.on(IPC.PTY_RESIZE, (event, payload: PtyResizePayload) => {
-    if (hasRegisteredTab(event, payload.tabId)) resizePty(payload.tabId, payload.cols, payload.rows);
+    if (hasRegisteredTab(event, payload.tabId) && isPtyPresentedTo(payload.tabId, event.sender)) resizePty(payload.tabId, payload.cols, payload.rows);
   });
 
   ipcMain.on(IPC.PTY_MUTE, (event, payload: { tabId: string; muted: boolean }) => {

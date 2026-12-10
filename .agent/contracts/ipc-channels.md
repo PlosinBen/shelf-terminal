@@ -369,3 +369,17 @@ Main → renderer (push; all return an unsubscribe fn):
 `window.shelfApi.agent.skillCommands(tabId)` invokes `agent:skill-commands` for the session's provider-neutral menu snapshot. Skills changes and capabilities/init updates refresh the snapshot through the central renderer IPC binder. `agent.send` accepts an optional `commandSelection` sibling of `inputMessage`; it never accepts a renderer-owned invocation. Shapes, stale selection and execution control are specified in [skill commands](skill-commands.md).
 
 The Finish merge-back IPC and direct worktree MCP mutation share the main merge service and repo lock. Both validate that the target ref is legal and already exists before advancing it. Direct MCP merge does not invoke renderer Finish or cleanup.
+
+## Detached project presentation
+
+| Channel | Direction | Contract |
+|---|---|---|
+| `project-window:open`, `project-window:focus` | Main renderer → Main | Project ID. Reserve a hidden top-level window or explicitly focus an attached window. |
+| `project-window:boot` | Detached renderer → Main | Acknowledge the bound renderer has installed its listeners. |
+| `project-window:capture`, `project-window:captured` | Main ↔ source renderer | Project ID and presentation snapshot. Main buffers Agent events during capture and restore. |
+| `project-window:restore`, `project-window:ready` | Main ↔ destination renderer | Restore the snapshot and acknowledge the renderer can receive queued Agent events. |
+| `project-window:return` | Owning renderer or main renderer → Main | Request a snapshot and return the project to the main window. |
+| `project-window:changed` | Main → main renderer | Current detached project IDs. |
+| `pty:attach` | Owning renderer → Main | Project ID, registered tab ID and dimensions. Rebind delivery and replay a bounded output suffix and any recorded exit. |
+
+Project tab operations require the current owner's top frame. Settings loads use the saved global appearance and settings updates go to both renderers. The detached preload exposes IPC only for the project-window workflow, scoped project operations and app exit acknowledgement.

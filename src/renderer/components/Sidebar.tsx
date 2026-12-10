@@ -1,3 +1,5 @@
+import { DEFAULT_MAX_PROJECT_WINDOWS } from '@shared/defaults';
+import { getDetachedProjects } from '../project-window-state';
 import { ResizeSeparator } from './ResizeSeparator';
 import { canReorderProject } from '@shared/projects';
 import { isWorktreeUnavailable } from '@shared/worktree';
@@ -596,19 +598,26 @@ export function Sidebar() {
               left: menuPos?.left ?? contextMenu.x,
             }}
           >
-            {isConnected ? (
-              <button
-                className="context-menu-item"
-                onClick={() => { emit(Events.DISCONNECT_PROJECT, contextMenu.projectId); setContextMenu(null); }}
-              >
-                Disconnect
+            {getDetachedProjects().includes(contextMenu.projectId) ? (
+              <button className="context-menu-item"
+                onClick={() => { void window.shelfApi.projectWindow.returnToMain(contextMenu.projectId); setContextMenu(null); }}>
+                Return to Main Window
               </button>
+            ) : isConnected ? (
+              <>
+                <button className="context-menu-item"
+                  onClick={() => { emit(Events.DISCONNECT_PROJECT, contextMenu.projectId); setContextMenu(null); }}>
+                  Disconnect
+                </button>
+                <button className="context-menu-item"
+                  disabled={getDetachedProjects().length >= (settings.maxProjectWindows ?? DEFAULT_MAX_PROJECT_WINDOWS)}
+                  onClick={() => { emit(Events.OPEN_PROJECT_WINDOW, contextMenu.projectId); setContextMenu(null); }}>
+                  Open in Project Window
+                </button>
+              </>
             ) : (
-              <button
-                className="context-menu-item"
-                disabled={isInvalid}
-                onClick={() => { emit(Events.CONNECT_PROJECT, contextMenu.projectId); setContextMenu(null); }}
-              >
+              <button className="context-menu-item" disabled={isInvalid}
+                onClick={() => { emit(Events.CONNECT_PROJECT, contextMenu.projectId); setContextMenu(null); }}>
                 Connect
               </button>
             )}

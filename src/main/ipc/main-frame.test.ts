@@ -1,6 +1,6 @@
 import type { WebContents, WebFrameMain } from 'electron';
 import { expect, it, vi } from 'vitest';
-import { hasRegisteredTab, registerTab, requireMainWindowFrame, unregisterTab } from './main-frame';
+import { bindDetachedProjectFrame, releaseDetachedProjectFrame, setProjectTabOwner, hasRegisteredTab, registerTab, requireMainWindowFrame, unregisterTab } from './main-frame';
 
 function createContents() {
   const frame = {} as WebFrameMain;
@@ -46,4 +46,31 @@ it('drops tab ownership when the main window is replaced', () => {
   mainContents = createContents();
   expect(hasRegisteredTab(old, 'tab')).toBe(false);
   expect(hasRegisteredTab(mainEvent(), 'tab')).toBe(false);
+});
+
+it('hands off only the bound project and denies both senders while its presentation is suspended', () => {
+  const main = mainEvent();
+  const detached = createContents();
+  const detachedEvent = { sender: detached, senderFrame: detached.mainFrame };
+  expect(registerTab(main, 'first', 'first-tab')).toBe(true);
+  expect(registerTab(main, 'second', 'second-tab')).toBe(true);
+  bindDetachedProjectFrame('first', detached);
+  try {
+    setProjectTabOwner('first', null);
+    expect(hasRegisteredTab(main, 'first-tab')).toBe(false);
+    expect(hasRegisteredTab(detachedEvent, 'first-tab')).toBe(false);
+    expect(hasRegisteredTab(main, 'second-tab')).toBe(true);
+    setProjectTabOwner('first', detached);
+    expect(hasRegisteredTab(detachedEvent, 'first-tab')).toBe(true);
+    expect(hasRegisteredTab(main, 'first-tab')).toBe(false);
+    expect(registerTab(detachedEvent, 'second', 'new-tab')).toBe(false);
+    expect(hasRegisteredTab(detachedEvent, 'second-tab')).toBe(false);
+    unregisterTab(main, 'first-tab');
+    expect(hasRegisteredTab(detachedEvent, 'first-tab')).toBe(true);
+    setProjectTabOwner('first', main.sender);
+    expect(hasRegisteredTab(main, 'first-tab')).toBe(true);
+    expect(hasRegisteredTab(detachedEvent, 'first-tab')).toBe(false);
+  } finally {
+    releaseDetachedProjectFrame('first', detached);
+  }
 });

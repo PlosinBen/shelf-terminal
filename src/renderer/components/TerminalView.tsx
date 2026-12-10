@@ -1,3 +1,4 @@
+import { attachTerminalTabs, terminalSetups } from '../project-window-state';
 import React, { useRef, useEffect } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
@@ -165,9 +166,16 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
 
     // Subscribe before spawn so even a local NativeRunner cannot publish its
     // ready phase before TerminalView is listening.
-    void window.shelfApi.pty.spawn({
-      projectId, tabId, cwd, connection, initScript, tabCmd,
-      size: { cols: term.cols, rows: term.rows },
+    const size = { cols: term.cols, rows: term.rows };
+    const setup = attachTerminalTabs.delete(tabId)
+      ? window.shelfApi.pty.attach({ projectId, tabId, size })
+      : window.shelfApi.pty.spawn({ projectId, tabId, cwd, connection, initScript, tabCmd, size });
+    terminalSetups.set(tabId, setup);
+    void setup.catch(error => term.write(`\r\n${String(error)}\r\n`)).finally(() => {
+      if (terminalSetups.get(tabId) === setup) terminalSetups.delete(tabId);
+    });
+    const removeExitListener = window.shelfApi.pty.onExit((id, exitCode) => {
+      if (id === tabId) term.write(`\r\n[Process exited with code ${exitCode}]\r\n`);
     });
 
     // Resize handling
@@ -186,6 +194,7 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
       onDataDispose.dispose();
       onResizeDispose.dispose();
       removeDataListener();
+      removeExitListener();
       removeInitSentListener();
       removeInitPhaseListener();
       resizeObserver.disconnect();

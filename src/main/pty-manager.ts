@@ -17,6 +17,7 @@ import { TerminalInitSession, TERMINAL_SESSION_PHASE, TERMINAL_STARTUP_LOG_TAG }
 import { createTerminalInitTokens } from '@shared/terminal-init-osc';
 import { getAppInstanceId } from './app-instance-id';
 import { randomBytes } from 'crypto';
+import { PtyReplayBuffer } from './pty-replay-buffer';
 
 export interface PtyObserver {
   /** A validated external URL frame with its immutable PTY source identity. */
@@ -39,6 +40,51 @@ const targetFactsResolver = new TargetFactsResolver();
 const projectTabs = new Map<string, Set<string>>();
 const tabProjects = new Map<string, string>();
 const exitWaiters = new Map<string, Set<() => void>>();
+
+type PtyWindow = {
+  isDestroyed: () => boolean;
+  isFocused: () => boolean;
+  webContents: Pick<WebContents, 'send'>;
+};
+
+interface PtyPresentation {
+  projectId: string;
+  window: PtyWindow | null;
+  replay: PtyReplayBuffer;
+  phase: PtyInitPresentationPhase;
+  exitCode?: number;
+  disposed?: boolean;
+}
+
+const presentations = new Map<string, PtyPresentation>();
+
+/** Pause delivery before the old renderer unmounts its terminal. */
+export function suspendPtyPresentation(projectId: string, tabId: string): boolean {
+  const presentation = presentations.get(tabId);
+  if (!presentation || presentation.projectId !== projectId) return false;
+  presentation.window = null;
+  return true;
+}
+
+export function isPtyPresentedTo(tabId: string, contents: Pick<WebContents, 'send'>): boolean {
+  const presentation = presentations.get(tabId);
+  return !presentation || presentation.window?.webContents === contents;
+}
+
+/** The receiver must subscribe to PTY events before attaching. */
+export function attachPtyPresentation(projectId: string, tabId: string, window: PtyWindow, size: PtyDimensions): boolean {
+  const presentation = presentations.get(tabId);
+  if (!presentation || presentation.projectId !== projectId || presentation.window || window.isDestroyed()) return false;
+  if (presentation.exitCode === undefined) resizePty(tabId, size.cols, size.rows);
+  presentation.window = window;
+  window.webContents.send(IPC.PTY_INIT_PHASE, { tabId, phase: presentation.phase });
+  const data = presentation.replay.snapshot();
+  if (data) window.webContents.send(IPC.PTY_DATA, { tabId, data });
+  if (presentation.exitCode !== undefined) {
+    window.webContents.send(IPC.PTY_EXIT, { tabId, exitCode: presentation.exitCode });
+  }
+  return true;
+}
 
 // ── Idle detection for notifications ──
 const IDLE_THRESHOLD_MS = 3000;    // 3s no output → idle
@@ -72,7 +118,7 @@ export async function spawnPty(
   tabId: string,
   cwd: string,
   connection: Connection,
-  win: { isDestroyed: () => boolean; isFocused: () => boolean; webContents: Pick<WebContents, 'send'> },
+  win: PtyWindow,
   initScript?: string,
   tabCmd?: string,
   env?: Record<string, string>,
@@ -95,8 +141,25 @@ export async function spawnPty(
   }
   tabs.add(tabId);
 
+  const presentation: PtyPresentation = {
+    projectId, window: win, replay: new PtyReplayBuffer(), phase: PTY_INIT_PRESENTATION_PHASE.initializing,
+  };
+  presentations.set(tabId, presentation);
+
+  const send = (channel: string, payload: object) => {
+    const target = presentation.window;
+    if (target && !target.isDestroyed()) target.webContents.send(channel, payload);
+  };
+  const sendExit = (exitCode: number) => {
+    if (presentations.get(tabId) !== presentation) return;
+    presentation.exitCode = exitCode;
+    if (!presentation.window) return;
+    send(IPC.PTY_EXIT, { tabId, exitCode });
+    if (presentation.disposed) presentations.delete(tabId);
+  };
   const sendPresentationPhase = (phase: PtyInitPresentationPhase) => {
-    if (!win.isDestroyed()) win.webContents.send(IPC.PTY_INIT_PHASE, { tabId, phase });
+    presentation.phase = phase;
+    send(IPC.PTY_INIT_PHASE, { tabId, phase });
   };
   sendPresentationPhase(PTY_INIT_PRESENTATION_PHASE.initializing);
 
@@ -107,9 +170,8 @@ export async function spawnPty(
       trace(`first-visible-data bytes=${Buffer.byteLength(data, 'utf8')} windowAlive=${!win.isDestroyed()}`);
     }
 
-    if (!win.isDestroyed()) {
-      win.webContents.send(IPC.PTY_DATA, { tabId, data });
-    }
+    presentation.replay.append(data);
+    send(IPC.PTY_DATA, { tabId, data });
 
     const now = Date.now();
     let state = activity.get(tabId);
@@ -122,7 +184,8 @@ export async function spawnPty(
     if (state.idleTimer) clearTimeout(state.idleTimer);
     state.idleTimer = setTimeout(() => {
       const duration = state!.lastDataTime - state!.firstDataTime;
-      if (duration >= MIN_ACTIVE_MS && state!.userInput && !mutedTabs.has(tabId) && !win.isDestroyed() && !win.isFocused()) {
+      const target = presentation.window;
+      if (duration >= MIN_ACTIVE_MS && state!.userInput && !mutedTabs.has(tabId) && target && !target.isDestroyed() && !target.isFocused()) {
         new Notification({
           title: 'Shelf Terminal',
           body: 'Command finished',
@@ -213,7 +276,7 @@ export async function spawnPty(
             sendPresentationPhase(PTY_INIT_PRESENTATION_PHASE.initScript);
           } else if (phase === TERMINAL_SESSION_PHASE.ready) {
             sendPresentationPhase(PTY_INIT_PRESENTATION_PHASE.ready);
-            if (!win.isDestroyed()) win.webContents.send(IPC.PTY_INIT_SENT, { tabId });
+            send(IPC.PTY_INIT_SENT, { tabId });
           } else if (phase === TERMINAL_SESSION_PHASE.failed) {
             sendPresentationPhase(PTY_INIT_PRESENTATION_PHASE.failed);
           }
@@ -265,7 +328,7 @@ export async function spawnPty(
             if (ptySizes.get(tabId) === trackedSize) ptySizes.delete(tabId);
             removeProjectTab(tabId);
             resolveExitWaiters(tabId);
-            if (!win.isDestroyed()) win.webContents.send(IPC.PTY_EXIT, { tabId, exitCode });
+            sendExit(exitCode);
           }
           return;
         }
@@ -281,7 +344,7 @@ export async function spawnPty(
         if (ptySizes.get(tabId) === trackedSize) ptySizes.delete(tabId);
         removeProjectTab(tabId);
         resolveExitWaiters(tabId);
-        if (!win.isDestroyed()) win.webContents.send(IPC.PTY_EXIT, { tabId, exitCode });
+        sendExit(exitCode);
       });
       session.start();
     };
@@ -295,7 +358,7 @@ export async function spawnPty(
     log.error('pty', `startup failed: tabId=${tabId} ${reason}`);
     sendPresentationPhase(PTY_INIT_PRESENTATION_PHASE.failed);
     forwardVisibleData(`\r\n[Terminal startup failed: ${reason}]\r\n`);
-    if (!win.isDestroyed()) win.webContents.send(IPC.PTY_EXIT, { tabId, exitCode: 1 });
+    sendExit(1);
     removeProjectTab(tabId);
     resolveExitWaiters(tabId);
   } finally {
@@ -331,6 +394,11 @@ export function resizePty(tabId: string, cols: number, rows: number) {
 }
 
 export function killPty(tabId: string) {
+  const presentation = presentations.get(tabId);
+  if (presentation) presentation.disposed = true;
+  if (presentation && (!presentation.window || presentation.exitCode !== undefined || pendingSpawns.has(tabId))) {
+    presentations.delete(tabId);
+  }
   ptySizes.delete(tabId);
   const pending = pendingSpawns.get(tabId);
   pending?.abort();
@@ -353,6 +421,9 @@ export async function teardownProjectPtys(
   timeoutMs = 3000,
 ): Promise<{ confirmed: boolean; unconfirmedTabIds: string[] }> {
   const tabIds = [...(projectTabs.get(projectId) ?? [])];
+  for (const [tabId, presentation] of presentations) {
+    if (presentation.projectId === projectId && presentation.exitCode !== undefined) presentations.delete(tabId);
+  }
   if (tabIds.length === 0) return { confirmed: true, unconfirmedTabIds: [] };
 
   const pending = new Set(tabIds);
@@ -379,6 +450,7 @@ export async function teardownProjectPtys(
 }
 
 export function killAllPtys() {
+  presentations.clear();
   ptySizes.clear();
   for (const controller of pendingSpawns.values()) controller.abort();
   pendingSpawns.clear();

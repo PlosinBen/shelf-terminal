@@ -1,4 +1,4 @@
-import { requireMainWindowFrame } from './main-frame';
+import { canAccessProjectFrame, detachedProjectForFrame, requireMainWindowFrame } from './main-frame';
 import { workerView } from "../agent/worker-prefs";
 import { inspectWorktreeSource, reconcileWorktrees, setWorktreeLifecycle } from '../worktree/reconcile';
 import { ipcMain } from 'electron';
@@ -54,6 +54,8 @@ export function registerProjectHandlers(): void {
     return id;
   });
   ipcMain.handle(IPC.PROJECT_GET_ALL, event => {
+    const detached = detachedProjectForFrame(event);
+    if (detached) return getProjectsRepository().getAll().filter(project => project.id === detached);
     requireMainWindowFrame(event);
     return getProjectsRepository().getAll();
   });
@@ -76,7 +78,7 @@ export function registerProjectHandlers(): void {
     }
   });
   ipcMain.handle(IPC.PROJECT_UPDATE, (event, projectId: string, mutation: ProjectMutation) => {
-    requireMainWindowFrame(event);
+    if (!canAccessProjectFrame(event, projectId)) throw new Error('Project belongs to another renderer');
     if (mutation?.kind === PROJECT_MUTATION.CONFIRM_WORKTREE_PREFS) throw new Error('Worktree preferences require provider confirmation');
     return getProjectsRepository().mutate(projectId, mutation);
   });
