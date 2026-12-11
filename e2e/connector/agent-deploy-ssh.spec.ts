@@ -136,6 +136,30 @@ for (const mode of ['dispatcher', 'direct'] as const) {
       const projected = await run('docker', ['exec', container, 'cat', `${remoteSkill}/SKILL.md`]);
       expect(projected.stdout).toBe(instructions);
       await run('docker', ['exec', container, 'test', '!', '-e', `${remoteSkill}/.shelf-command.json`]);
+      const asAgent = (...args: string[]) => run('docker', ['exec', '--user', USER, container, ...args]);
+      const expectReadOnly = async (file: string) => {
+        for (const operation of [
+          'printf accidental > "$1"',
+          'printf replacement > "$1.tmp" && mv "$1.tmp" "$1"',
+          'printf replacement > /tmp/skill-replacement && mv /tmp/skill-replacement "$1"',
+        ]) {
+          await expect.soft(asAgent('sh', '-c', operation, 'sh', file)).rejects.toMatchObject({ stderr: expect.stringMatching(/Permission denied/i) });
+        }
+      };
+      await expectReadOnly(`${remoteSkill}/SKILL.md`);
+      expect((await asAgent('cat', `${remoteSkill}/SKILL.md`)).stdout).toBe(instructions);
+
+      const rel = 'references/nested/guide.md';
+      const sourceSkill = path.join(dir, 'skills', 'skills', 'remote-flow');
+      fs.writeFileSync(path.join(sourceSkill, 'run.sh'), '#!/bin/sh\nprintf script-ok\n', { mode: 0o755 });
+      await sendAgentPrompt(runtime, `apptool:app_skill.write_file:${JSON.stringify({ name: 'remote-flow', path: rel, content: 'remote guide' })}`);
+      await expect(runtime.locator('.agent-messages:visible')).toContainText(/apptool app_skill\.write_file .*"ok":true/);
+      await expect.poll(async () => (await asAgent('cat', `${remoteSkill}/${rel}`).catch(() => ({ stdout: '' }))).stdout)
+        .toBe('remote guide');
+      await expectReadOnly(`${remoteSkill}/${rel}`);
+      expect((await asAgent('cat', `${remoteSkill}/${rel}`)).stdout).toBe('remote guide');
+      expect((await asAgent(`${remoteSkill}/run.sh`)).stdout).toBe('script-ok');
+
       await sendAgentPrompt(runtime, 'delay:5000|text:remote-blocker');
       await expect(runtime.locator('.agent-loading')).toBeVisible();
       await sendAgentPrompt(runtime, '/remote-flow queued');
@@ -149,6 +173,14 @@ for (const mode of ['dispatcher', 'direct'] as const) {
       await expect(runtime.locator('.agent-messages:visible')).toContainText('remote-after-rejection');
       await expect(runtime.locator('.agent-messages:visible')).not.toContainText('App skill remote-flow: queued');
       await expect(runtime.locator('.agent-msg-queued')).toHaveCount(0);
+      await expect.poll(async () => {
+        try {
+          await asAgent('test', '!', '-e', remoteSkill);
+          return true;
+        } catch {
+          return false;
+        }
+      }).toBe(true);
       await sendAgentPrompt(runtime, 'picker_single');
       await expect(runtime.locator('.picker-panel:visible')).toBeVisible({ timeout: 120_000 });
       await expect(runtime.locator('.picker-option')).toHaveCount(3);

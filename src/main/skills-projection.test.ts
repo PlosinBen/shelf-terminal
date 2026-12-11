@@ -1,8 +1,10 @@
 import { SKILL_COMMAND_FILE, SKILL_COMMAND_TEMP_PREFIX } from '@shared/skill-commands';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'fs';
+import { execFileSync } from 'child_process';
 import os from 'os';
 import path from 'path';
+import { SKILL_PROJECTION_STAGING_SUFFIX } from '@shared/skill-projection-fs';
 
 let userDataDir: string;
 let homeDir: string;
@@ -16,6 +18,8 @@ vi.mock('os', async (importOriginal) => {
 });
 
 const { projectSkillsLocal, localSkillsTarget, listSkillFilesRel, hashSkillsTree, skillsSourceRoot } = await import('./skills-projection');
+const { projectAppSkills } = await import('../../agent-server/providers/shared');
+const { runCleanupSweep } = await import('../../agent-server/cleanup');
 const { getAppInstanceId } = await import('./app-instance-id');
 
 beforeEach(() => {
@@ -23,6 +27,7 @@ beforeEach(() => {
   homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-skproj-home-'));
 });
 afterEach(() => {
+  runCleanupSweep('3.0.1', undefined, Date.now() + 2 * 86400_000);
   for (const d of [userDataDir, homeDir]) if (fs.existsSync(d)) fs.rmSync(d, { recursive: true, force: true });
 });
 
@@ -63,6 +68,72 @@ describe('projectSkillsLocal', () => {
     // Touches the app lease so the startup sweep doesn't reclaim the just-
     // projected dir before the first heartbeat (cleanup.ts interaction).
     expect(fs.existsSync(path.join(homeDir, '.shelf', 'apps', 'app-123', '.heartbeat'))).toBe(true);
+  });
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0).each(['direct write', 'rename replacement'] as const)('blocks %s through projected paths', (operation) => {
+    seedSourceSkill('a', 'original');
+    const source = path.join(skillsSourceRoot(), 'skills', 'a');
+    fs.mkdirSync(path.join(source, 'references', 'nested'), { recursive: true });
+    fs.writeFileSync(path.join(source, 'references', 'nested', 'guide.md'), 'guide');
+    expect(projectSkillsLocal('app-1')).toBe(true);
+    const projected = path.join(localSkillsTarget('app-1'), 'skills', 'a');
+    for (const rel of ['SKILL.md', 'references/nested/guide.md']) {
+      const file = path.join(projected, rel);
+      const original = fs.readFileSync(file, 'utf8');
+      const tmp = path.join(homeDir, 'replacement');
+      fs.writeFileSync(tmp, 'accidental edit');
+      const edit = operation === 'direct write'
+        ? () => fs.writeFileSync(file, 'accidental edit')
+        : () => fs.renameSync(tmp, file);
+      expect(edit).toThrow();
+      expect(fs.readFileSync(file, 'utf8')).toBe(original);
+    }
+  });
+
+  it.skipIf(process.platform === 'win32')('upgrades old copies, preserves script execution and reclaims expired leases', () => {
+    seedSourceSkill('a', 'updated');
+    const source = path.join(skillsSourceRoot(), 'skills', 'a');
+    const script = path.join(source, 'run.sh');
+    fs.writeFileSync(script, '#!/bin/sh\nprintf script-ok\n');
+    const beforeModeChange = hashSkillsTree(skillsSourceRoot());
+    fs.chmodSync(script, 0o755);
+    expect(hashSkillsTree(skillsSourceRoot())).not.toBe(beforeModeChange);
+
+    const outside = path.join(homeDir, 'outside');
+    fs.writeFileSync(outside, 'external');
+    const externalMode = fs.statSync(outside).mode;
+    fs.symlinkSync(outside, path.join(source, 'external.md'));
+    const projected = localSkillsTarget('app-1');
+    fs.mkdirSync(projected, { recursive: true });
+    fs.symlinkSync(outside, path.join(projected, 'legacy-link'));
+    fs.linkSync(outside, path.join(projected, 'legacy-hard-link'));
+    const staging = projected + SKILL_PROJECTION_STAGING_SUFFIX;
+    fs.symlinkSync(path.dirname(outside), staging);
+
+    expect(projectSkillsLocal('app-1')).toBe(true);
+    const providerPath = path.join(homeDir, 'copilot', 'skills');
+    expect(projectAppSkills('app-1', providerPath)).toBeNull();
+    expect(execFileSync(path.join(providerPath, 'a', 'run.sh'), { encoding: 'utf8' })).toBe('script-ok');
+    expect(fs.existsSync(path.join(providerPath, 'a', 'external.md'))).toBe(false);
+    expect(fs.statSync(script).mode & 0o777).toBe(0o755);
+    expect(fs.statSync(outside).mode).toBe(externalMode);
+
+    const updates = path.join(source, 'SKILL.md');
+    fs.writeFileSync(updates, 'next update');
+    expect(projectSkillsLocal('app-1')).toBe(true);
+    expect(fs.readFileSync(path.join(providerPath, 'a', 'SKILL.md'), 'utf8')).toBe('next update');
+    expect(fs.statSync(path.join(providerPath, 'a', 'SKILL.md')).mode & 0o222).toBe(0);
+
+    const now = Date.now();
+    runCleanupSweep('3.0.1', undefined, now);
+    expect(fs.existsSync(projected)).toBe(true);
+    fs.mkdirSync(staging);
+    fs.writeFileSync(path.join(staging, 'partial'), '');
+    fs.chmodSync(staging, 0o555);
+    runCleanupSweep('3.0.1', undefined, now + 2 * 86400_000);
+    expect(fs.existsSync(path.dirname(projected))).toBe(false);
+    expect(fs.readFileSync(outside, 'utf8')).toBe('external');
+    expect(fs.statSync(outside).mode).toBe(externalMode);
   });
 
   it('is a mirror: deletes vanish from the target on re-projection', () => {

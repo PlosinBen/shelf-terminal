@@ -491,3 +491,11 @@ Changes 案例在同一 renderer 比對 Unified 與 Git 面板 Changes 的選取
 `npm run test:e2e -- e2e/detached-project-window.spec.ts` uses the background Electron fixture to check top-level windows, scoped project IPC, bidirectional PTY replay, appearance, Agent drafts and permission handoff, and window limits. It emits Mocha and Latte Electron screenshots under the Playwright output directory. Native foreground focus requires an explicit native-focus run.
 
 `npm run test:unit -- src/main/pty-replay-buffer.test.ts src/main/pty-manager.test.ts src/main/ipc/main-frame.test.ts` checks the 128 KiB byte cap, safe replay boundaries, termination and sender ownership during handoff.
+
+## App skill 投影的唯讀行為
+
+`src/main/skills-projection.test.ts` 在暫存 HOME 下以目前的非 root POSIX 使用者驗證直接寫入、rename 替換、透過 provider 掛載執行腳本、既有可寫投影升級、後續替換、連結外部目標與 lease 回收。
+
+`npm run test:e2e -- e2e/app-tool.spec.ts e2e/skills.spec.ts` 涵蓋 Electron 內的管理與 hot-reload。App-tool spec 的隔離 HOME 案例經 agent-server／main bridge 寫入與刪除巢狀附屬檔，更新 SKILL.md，再讀回投影並執行實際檔案操作確認拒絕。
+
+`npm run test:agent-deploy-ssh` 在 Debian 容器以登入 agent 的非 root 帳號驗證 dispatcher 與 direct，也檢查投影的直接寫入、暫存檔與 rename、app-level 附屬檔更新、直接執行腳本，以及停用後移除。Provider 使用 fixture。這些檢查的權限證據限於測試的檔案系統與使用者身分。原生 Windows、WSL 掛載模式與其他遠端檔案系統需各自驗證。

@@ -39,6 +39,7 @@ vi.mock('../skills-projection', () => ({
   skillsSourceRoot: () => '/src/skills',
   listSkillFilesRel: () => ['SKILL.md', 'scripts/run.sh'],
   hashSkillsTree: () => 'hash-1',
+  isExecutableSkillFile: () => false,
 }));
 
 // Decouple the byte plane: capture transportPutDir, reimplement composeRemotePath.
@@ -89,4 +90,19 @@ describe('syncSkillsForConnection (ssh) — absolute home, no tilde', () => {
       { rel: 'scripts/run.sh', localPath: '/src/skills/scripts/run.sh' },
     ]);
   });
+  it('propagates a transfer failure and retries without publishing an incomplete tree', async () => {
+    const { syncSkillsForConnection } = await import('./remote');
+    const connection = { type: 'ssh', host: 'h', port: 22, user: 'testuser' } as const;
+    transportPutDir.mockRejectedValueOnce(new Error('transfer interrupted'));
+
+    const interrupted = syncSkillsForConnection(connection);
+    const retry = syncSkillsForConnection(connection);
+    await expect(interrupted).rejects.toThrow('transfer interrupted');
+    await retry;
+
+    expect(transportPutDir).toHaveBeenCalledTimes(2);
+    expect(execCalls.filter((cmd) => cmd.includes('printf') && cmd.includes('.synced'))).toHaveLength(1);
+    expect(execCalls.filter((cmd) => cmd.includes(' && mv '))).toHaveLength(1);
+  });
+
 });

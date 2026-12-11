@@ -21,7 +21,7 @@ vi.mock('../connector/transport', () => ({
   transportPutDir: mock.transport,
   composeRemotePath: (home: string, rel: string) => `${home}/${rel}`,
 }));
-vi.mock('../skills-projection', () => ({ skillsSourceRoot: () => '/skills', listSkillFilesRel: mock.files, hashSkillsTree: mock.hash }));
+vi.mock('../skills-projection', () => ({ skillsSourceRoot: () => '/skills', listSkillFilesRel: mock.files, hashSkillsTree: mock.hash, isExecutableSkillFile: () => false }));
 vi.mock('../mcp-remote', () => ({ syncMcpForConnection: vi.fn() }));
 vi.mock('../app-instance-id', () => ({ getAppInstanceId: () => 'app-id' }));
 vi.mock('../project-env', () => ({ resolveProjectEnv: () => ({ PROJECT_MARKER: 'session' }) }));
@@ -124,7 +124,7 @@ describe.each(connections)('$type deploy through connector', (connection) => {
     await syncSkillsForConnection(connection);
     expect(mock.home).toHaveBeenCalled();
     expect(mock.transport).toHaveBeenCalledWith(connection, expect.objectContaining({ files: [{ rel: 'skill/SKILL.md', localPath: '/skills/skill/SKILL.md' }] }));
-    expect(mock.exec.mock.calls.at(-1)![1]).toContain('.synced');
+    expect(mock.exec.mock.calls.some(([, cmd]) => cmd.includes('printf') && cmd.includes('.synced'))).toBe(true);
     expect(mock.copy).not.toHaveBeenCalled();
   });
 

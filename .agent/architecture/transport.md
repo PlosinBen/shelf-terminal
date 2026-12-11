@@ -34,7 +34,7 @@ transportPutDir(connection, { type, context, files })          // 多檔(一棵�
 
 落點解析走 **single source of truth**(`@shared/shelf-paths` 的 `shelfPlacement`):`type → { base: 'home'|'cwd', rel }`。**placement 端(transport)與消費端(agent-server 讀檔)共用同一條規則**,不可漂移。`$HOME` 在 **worker 端**解析(connector `homePath()` / shell 展開),client 不碰 remote 的 homedir。
 
-**`transportPutDir`(多檔)**:skills 是一棵樹。它**解析 home 一次**(一個 `homePath()` round-trip),再對每個檔 `putFile`;**caller 傳已過濾的清單**(skills 端先 `listSkillFilesRel` 排除鎖定、停用與命令控制檔)—— transport 不走訪 source tree,type-specific 過濾留在 caller。沒做 tar 打包(YAGNI;檔少,per-file `putFile` 即可)。
+**`transportPutDir`(多檔)**:skills 是一棵樹。它**解析 home 一次**(一個 `homePath()` round-trip),再對每個檔 `putFile`;**caller 傳已過濾的清單**(skills 端先 `listSkillFilesRel` 排除鎖定、停用與命令控制檔)—— transport 不走訪 source tree,type-specific 過濾留在 caller。Skills 同步使用 staging 目的地，caller 負責權限、發布與 lease。沒做 tar 打包(YAGNI;檔少,per-file `putFile` 即可)。
 
 **目的位置**：MCP 設定與 skills 分別投影到主機上依 app 隔離的設定檔與目錄；上傳檔案則放在專案工作目錄的暫存區。列出、統計與清除上傳檔案共用相同的位置規則。
 

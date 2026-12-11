@@ -39,7 +39,8 @@ import {
   providerLabel,
 } from '@shared/agent-providers';
 import { ACCOUNT_QUOTA_WIRE, isQuotaResetAt } from '@shared/account-quota';
-import { skillsSourceRoot, listSkillFilesRel, hashSkillsTree } from '../skills-projection';
+import { skillsSourceRoot, listSkillFilesRel, hashSkillsTree, isExecutableSkillFile } from '../skills-projection';
+import { SKILL_PROJECTION_STAGING_SUFFIX } from '@shared/skill-projection-fs';
 import { syncMcpForConnection } from '../mcp-remote';
 import { transportPutDir, composeRemotePath } from '../connector/transport';
 import { shelfPlacement, ShelfFileTypeSkill } from '@shared/shelf-paths';
@@ -978,57 +979,66 @@ async function deploySelfContained(
   return result;
 }
 
-/**
- * Mirror the app-level skills source onto the remote at
- * `<base>/.shelf/apps/<appId>/skills` (the path the remote agent-server
- * self-resolves via os.homedir() — see #70/§5.7). Whole-tree replace, gated by a
- * content-hash `.synced` sentinel so unchanged skills skip the transfer. Small
- * text files copied one-by-one (a few per skill); best-effort — never fails the
- * deploy. Re-runs each time a remote agent tab opens (deploy is per-backend), so
- * reopening the tab picks up skill edits.
- */
-async function syncSkillsToRemote(connection: Connection, ops: RemoteOps, appId: string): Promise<void> {
-  try {
-    const src = skillsSourceRoot();
-    if (!fs.existsSync(src)) return;
-    const files = listSkillFilesRel(src);
-    if (files.length === 0) return;
-    const hash = hashSkillsTree(src);
-    // Path layout comes from the single source of truth (shelfPlacement), not a
-    // hardcoded literal. ops.base is resolved strictly by the connector, so it agrees
-    // with the connector's homePath() that the transport resolves.
-    const target = composeRemotePath(ops.base, shelfPlacement(ShelfFileTypeSkill, { appId }).rel);
-    const synced = (await ops.exec(`cat "${target}/.synced" 2>/dev/null || true`)).trim();
-    if (synced === hash) return; // up to date
+const skillSyncs = new Map<string, Promise<void>>();
 
-    // Mirror semantics: wipe then re-place. Per-file parent mkdir is handled by
-    // the transport's putFile, so no subdir pre-creation is needed here.
-    await ops.exec(`rm -rf "${target}"; mkdir -p "${target}"`);
-    // BYTES go through the type-declared transport (one homePath round-trip, then
-    // putFile per file) — NOT ops.copyIn. The deploy-plane extras below (.synced
-    // hash-gate, .heartbeat lease) stay on ops.exec, layered on top of the put.
-    await transportPutDir(connection, {
-      type: ShelfFileTypeSkill,
-      context: { appId },
-      files: files.map((f) => ({ rel: f, localPath: path.join(src, f) })),
-    });
-    // `.synced` = content-hash gate; `.heartbeat` = freshness lease so the
-    // remote agent-server's startup sweep doesn't reclaim this just-synced dir
-    // before the first heartbeat (cleanup.ts / §5.9). appDir = parent of skills.
-    const appDir = composeRemotePath(ops.base, `.shelf/apps/${appId}`);
-    await ops.exec(`printf %s '${hash}' > "${target}/.synced"; touch "${appDir}/.heartbeat"`);
-    log.info('agent-remote', `Synced ${files.length} skill file(s) to ${target}`);
-  } catch (err: any) {
-    log.info('agent-remote', `skills sync skipped: ${err?.message ?? err}`);
+function removeRemoteSkillProjection(quotedDir: string): string {
+  // find does not follow symlinks. Only directories need write permission for
+  // removal, so file modes (including any external hard links) stay untouched.
+  return `([ ! -d ${quotedDir} ] || [ -L ${quotedDir} ] || find ${quotedDir} -type d -exec chmod u+w {} +) && rm -rf ${quotedDir}`;
+}
+
+/** Serialize deploy and live refresh on the same target's staging directory. */
+async function syncSkillsToRemote(connection: Connection, ops: RemoteOps, appId: string): Promise<void> {
+  const key = JSON.stringify([connectionScopeKey(connection), ops.base, appId]);
+  const prior = skillSyncs.get(key);
+  const ready = prior?.catch(() => {}) ?? Promise.resolve();
+  const sync = ready.then(() => publishRemoteSkillProjection(connection, ops, appId));
+  skillSyncs.set(key, sync);
+  try {
+    await sync;
+  } finally {
+    if (skillSyncs.get(key) === sync) skillSyncs.delete(key);
   }
+}
+
+async function publishRemoteSkillProjection(connection: Connection, ops: RemoteOps, appId: string): Promise<void> {
+  const src = skillsSourceRoot();
+  if (!fs.existsSync(src)) return;
+  const files = listSkillFilesRel(src);
+  const hash = hashSkillsTree(src);
+  const target = composeRemotePath(ops.base, shelfPlacement(ShelfFileTypeSkill, { appId }).rel);
+  const targetArg = shellSingleQuote(target);
+  const synced = (await ops.exec(`find ${targetArg} -prune -type d ! -perm -0200 ! -perm -0020 ! -perm -0002 `
+    + `-exec cat ${shellSingleQuote(`${target}/.synced`)} \\; 2>/dev/null || true`)).trim();
+  if (synced === hash) return;
+
+  const staging = target + SKILL_PROJECTION_STAGING_SUFFIX;
+  const stagingArg = shellSingleQuote(staging);
+  const heartbeat = shellSingleQuote(`${path.posix.dirname(target)}/.heartbeat`);
+  await ops.exec(`${removeRemoteSkillProjection(stagingArg)} && mkdir -p ${stagingArg} && touch ${heartbeat}`);
+  await transportPutDir(connection, {
+    type: ShelfFileTypeSkill,
+    context: { appId },
+    staging: true,
+    files: files.map((rel) => ({ rel, localPath: path.join(src, rel) })),
+  });
+  const executableFiles = files.filter((rel) => isExecutableSkillFile(path.join(src, rel)));
+  for (const rel of executableFiles) {
+    await ops.exec(`chmod u+x ${shellSingleQuote(`${staging}/${rel}`)}`);
+  }
+  if (hashSkillsTree(src) !== hash) throw new Error('skill source changed during transfer');
+  await ops.exec(`printf %s '${hash}' > ${shellSingleQuote(`${staging}/.synced`)} && `
+    + `find ${stagingArg} -mindepth 1 \\( -type d -o -type f \\) -exec chmod a-w {} +`);
+  await ops.exec(`${removeRemoteSkillProjection(targetArg)} && mv ${stagingArg} ${targetArg} && chmod a-w ${targetArg} && touch ${heartbeat}`);
+  log.info('agent-remote', `Synced ${files.length} skill file(s) to ${target}`);
 }
 
 /**
  * Re-mirror the app-level skills onto one already-connected remote, out of band
  * from a tab open (which is when the deploy path normally syncs). Called by the
  * skills-changed pipeline (agent/index.ts subscriber) so an edit reaches live
- * remote agents without reopening the tab. Hash-gated + best-effort inside
- * syncSkillsToRemote; local is a no-op (it re-projects via projectSkillsLocal).
+ * remote agents without reopening the tab. A failure rejects so the caller
+ * can skip reload. Local projects synchronously through projectSkillsLocal.
  */
 export async function syncSkillsForConnection(connection: Connection): Promise<void> {
   if (connection.type === 'local') return;
@@ -1107,7 +1117,11 @@ async function deployAgentServer(connection: Connection, provider: AgentProvider
   // an MCP-only app would otherwise lose its just-placed config to the sweep).
   const appDir = `${ops.base}/.shelf/apps/${getAppInstanceId()}`;
   try { await ops.exec(`mkdir -p "${appDir}"; touch "${appDir}/.heartbeat"`); } catch (error) { log.warn('agent-remote', `app lease update failed: ${error instanceof Error ? error.message : String(error)}`); }
-  await syncSkillsToRemote(connection, ops, getAppInstanceId());
+  try {
+    await syncSkillsToRemote(connection, ops, getAppInstanceId());
+  } catch (error) {
+    log.warn('agent-remote', `skills sync failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
   // Place the app-level MCP config too (new type-declared transport, not RemoteOps).
   // The link is established here, so the transport's ssh calls reuse the
   // ControlMaster. Best-effort — never fails the deploy.

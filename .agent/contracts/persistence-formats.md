@@ -169,8 +169,8 @@ New Notes and Agent Board entries share an App-wide short-ID namespace and a ver
 ## `~/.shelf/apps/<appId>/skills/` — per-app skills projection
 
 - **Path**: `os.homedir()/.shelf/apps/<appId>/skills/` (`<appId>` = `app-instance-id`)
-- **Format**: a **whole-tree mirror** of `<userData>/skills/` (same plugin layout above). Projection is wipe-and-copy (covers deletes/renames for free); the projection is disposable, the `<userData>` source is the only truth. A sibling `~/.shelf/apps/<appId>/.heartbeat` lease file is touched on projection so the agent-server cleanup sweep doesn't reclaim a just-projected dir.
-- **Source of truth**: `src/main/skills-projection.ts` (`localSkillsTarget` / `projectSkillsLocal`). This is the L2 (local) transport; L3 swaps the fs copy for scp/docker cp/wsl, with a content-hash `.synced` sentinel gating remote re-sync (`hashSkillsTree`). The agent-server always reads this path with zero local/remote branching (see `context/deployment` deployment#1).
+- **Format**: a **whole-tree mirror** of `<userData>/skills/` (same plugin layout above). Shelf stages the replacement in sibling `skills.staging/` and publishes the new tree at `skills/`. POSIX projections remove write bits from files and directories. The `<userData>` source remains authoritative. A sibling `~/.shelf/apps/<appId>/.heartbeat` lease file is touched on projection so the agent-server cleanup sweep doesn't reclaim a just-projected dir.
+- **Source of truth**: `src/main/skills-projection.ts` (`localSkillsTarget` / `projectSkillsLocal`). This is the L2 (local) transport; L3 swaps the fs copy for scp/docker cp/wsl, with a versioned content-and-executable-status `.synced` sentinel gating remote re-sync (`hashSkillsTree`). The agent-server always reads this path with zero local/remote branching (see `context/deployment` deployment#1).
 
 ## `~/.shelf/apps/<appId>/mcp-servers.json` — per-app MCP config projection
 

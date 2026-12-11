@@ -235,3 +235,13 @@ The runtime derives an entry from the source directory name. A persisted alias k
 **Reason**: A remote branch can advance after preview. A complete verified snapshot keeps the local copy consistent with the confirmation and keeps partial downloads out of projection and Backup. An existing local skill retains its content even when two imports race.
 
 **Boundary**: The import admits regular files and directories with portable paths. Links, submodules, incomplete trees, conflicting paths and Shelf control paths fail the import. Each directory is limited to 256 entries and 20 MiB. Imported source content enters the usual projection and starts enabled. Shelf does not retain upstream revision tracking.
+
+## skills#21 — App skill 投影的檔案權限  ·  [Decision]
+
+**Decision**：本機與 POSIX 遠端都在發布投影時移除檔案與目錄的寫入權限。目錄保留讀取、搜尋所需權限。投影保留本機 owner 可執行的腳本在目標帳號下直接執行的能力。Claude、Codex、Copilot 與 Antigravity 經 plugin 或 discovery 路徑讀取同一棵樹。App-level MCP 的寫入仍由正式來源的 lock 與工具授權控制。
+
+**Reason**：檔案唯讀能擋住直接改寫。暫存檔加 rename 取決於目的目錄的寫入權限，須一併保護目錄。macOS 要求被 rename 的目錄可寫，因此 Shelf 先保護內容，再搬移根目錄，最後移除根目錄寫入權限。更新與 lease 清理只對待刪投影的實體目錄恢復 owner 寫入權限。投影略過來源連結，清理略過連結所指向的內容。
+
+**Boundary**：POSIX 主機須由檔案系統落實 mode bits。同 UID 擁有者仍可主動 chmod，也可經可寫的上層目錄更動整個掛載路徑。root 或被授權略過檔案權限的程序可繞過。原生 Windows 使用檔案唯讀屬性，目錄仍可寫，檔案替換取決於 Windows API 與 ACL。這些權限用於避免一般檔案操作誤寫。對 app skill 的授權仍在正式來源。
+
+**Related**：`architecture/skills-projection`、`contracts/persistence-formats`、`src/shared/skill-projection-fs.ts`、`agent-server/cleanup.ts`。

@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { SKILL_PROJECTION_STAGING_SUFFIX } from '@shared/skill-projection-fs';
 import type { Connection } from '@shared/types';
 import { shelfPlacement, type ShelfFileType, type ShelfPathContext } from '@shared/shelf-paths';
 import { createConnector } from './index';
@@ -38,6 +39,7 @@ export interface TransportPutDirArgs {
   type: ShelfFileType;
   context: ShelfPathContext;
   files: TransportDirFile[];
+  staging?: boolean;
 }
 
 /** Resolve the absolute destination on the target for a placement + base. POSIX
@@ -85,7 +87,8 @@ export async function transportPutDir(connection: Connection, args: TransportPut
   const placement = shelfPlacement(args.type, args.context);
   const connector = createConnector(connection);
   const base = await resolveBase(connector, args.type, placement.base, args.context);
-  const dir = composeRemotePath(base, placement.rel);
+  const rel = args.staging ? placement.rel + SKILL_PROJECTION_STAGING_SUFFIX : placement.rel;
+  const dir = composeRemotePath(base, rel);
   for (const file of args.files) {
     const dest = composeRemotePath(dir, file.rel);
     await connector.putFile(dest, await fs.promises.readFile(file.localPath));

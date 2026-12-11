@@ -42,7 +42,8 @@ title: shelf-terminal — Intent → File Index
 | Autopilot 任務與授權 | `agent/autopilot.ts`、`agent/autopilot-tasks.ts`、`worktree/autopilot-close.ts` | 綁定、授權與跨重啟保存、背景啟動及已整合 worktree 回收 |
 | 委派共享契約 | `../shared/agent-delegation.ts` | 工具／operation／IPC／action 常數與 View、snapshot、receipt 型別 |
 | Shelf MCP signing authority | `agent/shelf-mcp-authority.ts` | App runtime 內的 per-Project Ed25519 key ownership 與 per-session／endpoint grant 簽發 |
-| Skills 投影（local + hash） | `skills-projection.ts` | `projectSkillsLocal` mirror skills 到 `~/.shelf/apps/<appId>/skills` + hash helper |
+| Skills 投影（local + hash） | `skills-projection.ts` | `projectSkillsLocal` 發布唯讀投影到 `~/.shelf/apps/<appId>/skills`，並提供遠端同步用的 hash |
+| Skills 投影權限與清理 | `src/shared/skill-projection-fs.ts` | 本機發布時移除寫入位元，讓本機同步與 agent-server lease 清理可移除唯讀投影 |
 | App 層 MCP config store | `mcp-store.ts` | `<userData>/mcp-servers.json`（keyed object）的同步 CRUD + 驗證（web-grants 風格，opaque 不碰 secret） |
 | MCP 變更後處理（sibling pipeline） | `mcp-sync.ts` | `onMcpChanged()`：re-project + subscribers + `MCP_CHANGED`；**不**呼叫 `onSkillsChanged()` |
 | Config 備份/複製（App-Level Config Backup & Copy） | `config-backup/` (`binding-store`/`intent-store`/`side-car`/`enumerate`/`validation`/`operation-lock`/`source-revisions`/`backup`/`import`) | backup+copy 非 sync；Backup 以 selected whole-item scope 更新自己的 fetched branch head、未選 remote 不動；Import 將 transient remote 的 fetched commit pin 成 opaque revision，再 isolated export + prepare/swap/rollback 寫 live；兩者共用 side-car operation lock。見 `context/config-backup` |

@@ -4,6 +4,7 @@ import path from 'path';
 import fs from 'fs';
 import os from 'os';
 import { FAKE_TEST_ENV } from '../agent-server/providers/fake/test-env';
+import { removeSkillProjection, SKILL_PROJECTION_STAGING_SUFFIX } from '../src/shared/skill-projection-fs';
 import { GLOBAL_REQUEST_SURFACE_CLASS } from '../src/shared/shelf-modal';
 export async function shelfModalPanel(opener: Page, selector: string) {
   const panel = opener.locator('dialog:modal').locator(selector);
@@ -237,6 +238,17 @@ export const test = base.extend<{
         try {
           if (homeProjectDirectories) cleanupTestDirectories();
         } finally {
+          if (isolatedLocalHome || executablePath) {
+            const apps = path.join(userDataDir, 'home', '.shelf', 'apps');
+            if (fs.existsSync(apps)) {
+              for (const entry of fs.readdirSync(apps, { withFileTypes: true })) {
+                if (!entry.isDirectory()) continue;
+                const projection = path.join(apps, entry.name, 'skills');
+                removeSkillProjection(projection);
+                removeSkillProjection(projection + SKILL_PROJECTION_STAGING_SUFFIX);
+              }
+            }
+          }
           fs.rmSync(userDataDir, { recursive: true, force: true });
         }
       }

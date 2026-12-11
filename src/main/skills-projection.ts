@@ -5,6 +5,7 @@ import os from 'os';
 import crypto from 'crypto';
 import { app } from 'electron';
 import { log } from '@shared/logger';
+import { protectSkillProjectionContents, READ_ONLY_MODE_MASK, removeSkillProjection, SKILL_PROJECTION_STAGING_SUFFIX } from '@shared/skill-projection-fs';
 import { isSkillCommandProjectionPath } from '@shared/skill-commands';
 
 /**
@@ -87,17 +88,24 @@ export function listSkillFilesRel(root: string): string[] {
  *  remote `.synced` incremental gate — re-sync only when this changes. */
 export function hashSkillsTree(root: string): string {
   const h = crypto.createHash('sha256');
+  h.update('read-only-v1\0');
   for (const rel of listSkillFilesRel(root)) {
     h.update(rel);
     h.update('\0');
     try {
-      h.update(fs.readFileSync(path.join(root, rel)));
+      const file = path.join(root, rel);
+      h.update(isExecutableSkillFile(file) ? 'x' : '-');
+      h.update(fs.readFileSync(file));
     } catch {
       /* unreadable file — relpath alone still perturbs the hash */
     }
     h.update('\0');
   }
   return h.digest('hex');
+}
+
+export function isExecutableSkillFile(file: string): boolean {
+  return process.platform !== 'win32' && Boolean(fs.lstatSync(file).mode & 0o100);
 }
 
 /** The local consumption path (Claude plugin root) for this app instance. */
@@ -113,24 +121,36 @@ export function localSkillsTarget(appId: string): string {
 export function projectSkillsLocal(appId: string): boolean {
   const src = skillsSourceRoot();
   const dst = localSkillsTarget(appId);
+  const staging = dst + SKILL_PROJECTION_STAGING_SUFFIX;
   try {
     if (!fs.existsSync(src)) return true;
-    fs.rmSync(dst, { recursive: true, force: true });
+    removeSkillProjection(staging);
     fs.mkdirSync(path.dirname(dst), { recursive: true });
     // Exclude main-only control markers (`.locked` / `.disabled`) AND the entire
     // folder of any DISABLED skill. cpSync does not recurse into a dir the filter
     // rejects, so returning false for `skills/<name>` skips its whole subtree.
     const disabledDirs = disabledSkillDirs(src);
-    fs.cpSync(src, dst, {
+    fs.cpSync(src, staging, {
       recursive: true,
       filter: (s) => {
         const base = path.basename(s);
         if (isSkillCommandProjectionPath(path.relative(src, s).split(path.sep).join('/'))) return false;
         if (base === SKILL_LOCK_MARKER || base === SKILL_DISABLED_MARKER) return false;
         if (disabledDirs.has(s)) return false;
-        return true;
+        const stat = fs.lstatSync(s);
+        return stat.isDirectory() || stat.isFile();
       },
     });
+    protectSkillProjectionContents(staging);
+    removeSkillProjection(dst);
+    fs.renameSync(staging, dst);
+    // Darwin requires a writable directory at the moment it is renamed.
+    try {
+      if (process.platform !== 'win32') fs.chmodSync(dst, fs.lstatSync(dst).mode & READ_ONLY_MODE_MASK);
+    } catch (error) {
+      removeSkillProjection(dst);
+      throw error;
+    }
     // Touch the app's lease so the agent-server startup sweep (which may run
     // before the first heartbeat) doesn't reclaim a just-projected dir as an
     // orphan. The projection IS a liveness signal. See cleanup.ts / §5.9.

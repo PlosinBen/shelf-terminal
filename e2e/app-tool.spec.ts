@@ -97,6 +97,41 @@ test.describe('app-tool bridge via fake provider', () => {
   });
 });
 
+test.describe('isolated local skill projection', () => {
+  test.use({ isolatedLocalHome: true, homeProjectDirectories: false });
+  test.skip(process.platform === 'win32' || process.getuid?.() === 0, 'Requires a non-root POSIX user');
+
+  test('app tool updates and deletes files through the source while the projection rejects edits', async ({ shelfApp: { page: shell, userDataDir } }) => {
+    const page = await setupProject(shell);
+    await openAgentTab(page);
+    const name = 'projection-fixture';
+    const rel = 'references/nested/guide.md';
+    const instructions = `---\nname: ${name}\ndescription: Projection fixture\n---\nBody`;
+    const invoke = async (op: string, args: Record<string, string>) => {
+      await sendAgentPrompt(page, `apptool:app_skill.${op}:${JSON.stringify(args)}`);
+      await expect(page.locator('.agent-messages').getByText(`apptool app_skill.${op}`).last()).toContainText('"ok":true');
+    };
+    await invoke('create', { content: instructions });
+    const appId = (await fs.readFile(path.join(userDataDir, 'app-instance-id'), 'utf8')).trim();
+    const projection = path.join(userDataDir, 'home', '.shelf', 'apps', appId, 'skills', 'skills', name);
+    const guide = path.join(projection, rel);
+
+    await invoke('write_file', { name, path: rel, content: 'original guide' });
+    expect(await fs.readFile(guide, 'utf8')).toBe('original guide');
+    await expect(fs.writeFile(guide, 'accidental edit')).rejects.toMatchObject({ code: 'EACCES' });
+    const replacement = path.join(userDataDir, 'replacement');
+    await fs.writeFile(replacement, 'accidental replacement');
+    await expect(fs.rename(replacement, guide)).rejects.toMatchObject({ code: 'EACCES' });
+
+    await invoke('update', { name, content: instructions + ' updated' });
+    expect(await fs.readFile(path.join(projection, 'SKILL.md'), 'utf8')).toBe(instructions + ' updated');
+    await expect(fs.writeFile(path.join(projection, 'SKILL.md'), 'accidental edit')).rejects.toMatchObject({ code: 'EACCES' });
+
+    await invoke('delete_file', { name, path: rel });
+    await expect(fs.access(guide)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+});
+
 /**
  * Skill reload feedback — end-to-end over the fake provider. A skill change on a
  * LIVE agent session re-scans the provider (`reload_skills`), which emits a
