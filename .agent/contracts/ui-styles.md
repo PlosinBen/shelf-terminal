@@ -37,6 +37,8 @@ UI chrome 一律使用 [tokens.css](../../src/renderer/styles/tokens.css) 的 3 
 
 Settings 分頁共用 `.settings-section-title`（`--text-base`、600、`--text`，保留原文大小寫）。欄位標籤與 provider 資料列標頭使用 `--text-base`、400、`--text-muted`。Provider 表格欄標使用 `--text-sm`、500、`--text-muted`，提示共用 `.settings-hint` 的 `--text-sm` 與 `--text-muted`。
 
+Project Edit 維持單頁，區段沿用 `.settings-section-title`、`.settings-divider` 與 `.settings-hint`。水平 `.settings-group` 的標籤欄預設為 140px，垂直區段的標題和 `.settings-checkbox` 隨容器寬度換行。環境變數及 Quick Commands 的控制項聚焦時使用 `--accent` 邊框，Quick Commands 的目標選單維持共用焦點環。Clear uploaded files 與 Settings 的 Clear Logs 使用相同的次要按鈕邊框。
+
 ## 主題色與語意色（Theme & Semantic Colors）
 
 所有色彩透過 [themes.ts](../../src/renderer/themes.ts) 的 `buildThemeVars()` 注入為平鋪 CSS 變數（保留純可序列化契約供未來 host 共用）。禁止在樣式表寫死獨立 hex 或只適用於深色主題的 `rgb/rgba`：

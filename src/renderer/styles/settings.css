@@ -334,7 +334,8 @@
   color: var(--text-muted);
 }
 
-.settings-label {
+.settings-group > .settings-label,
+.worktree-dialog-body > .settings-label {
   width: 140px;
   flex-shrink: 0;
 }
@@ -557,10 +558,6 @@
   gap: var(--space-2);
 }
 
-.project-edit-field > .settings-checkbox {
-  width: auto;
-}
-
 .project-edit-body > fieldset {
   display: flex;
   flex-direction: column;
@@ -575,12 +572,6 @@
   display: grid;
   gap: var(--space-2);
   padding-left: var(--space-4);
-}
-
-.project-edit-hint {
-  font-size: var(--text-sm);
-  color: var(--text-muted);
-  opacity: 0.7;
 }
 
 .project-edit-uploads-row {
@@ -820,6 +811,10 @@
 
 .settings-log-details button {
   justify-self: start;
+}
+
+.settings-log-details button,
+.project-edit-uploads-row button {
   border: 1px solid var(--border);
 }
 
@@ -1257,7 +1252,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   color: var(--text);
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   padding: var(--space-1) var(--space-2);
 }
 
@@ -1295,6 +1290,18 @@
   font-size: var(--text-base);
   font-family: var(--font-mono, monospace);
   padding: var(--space-1) var(--space-2);
+}
+
+.env-var-key:focus,
+.env-var-value:focus,
+.quick-command-label:focus,
+.quick-command-cmd:focus {
+  --control-focus-outline: none;
+  border-color: var(--accent);
+}
+
+.quick-command-target:focus {
+  border-color: var(--accent);
 }
 
 .env-var-key[aria-invalid="true"],

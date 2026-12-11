@@ -49,6 +49,8 @@ Consultation runtime unit tests cover the owner and consultant bindings, an empt
 3. **交付產品截圖。** Worker 從受測 commit 的實際產品擷取畫面，對齊基準的主題、欄寬、代表資料及操作狀態。交付報告附 commit、各圖狀態與 parent 可開啟的路徑。截圖數量以能判斷約定的差異為準；hover、鍵盤焦點還原、返回後的捲動位置等互動另附產品 E2E 結果。
 4. **合併前比對。** Parent 實際開啟 HTML 至定案狀態，或開啟指定的參考畫面，與交付截圖並排逐項核對。缺少指定狀態時請 worker 補圖；畫面偏離定案時交回同一 worker 修正，再審受影響的畫面。視覺與互動驗收均符合本次預期後才合併。仍有設計取捨時，再請使用者決定。
 
+[Project Edit 版面 E2E](../e2e/project-edit-layout.spec.ts) 核對共用區段標題、分隔線、水平標籤欄寬、核取方塊的文字色與可用寬度、提示透明度、次要按鈕邊框，以及環境變數和 Quick Commands 控制項的焦點邊框。案例另核對 260px viewport 下的核取方塊換行，並將 Autopilot 展開的上半部、填有範例欄位的下半部與窄版畫面存到 Playwright test output。
+
 ## 唯讀諮詢
 
 `npm run test:e2e -- e2e/agent-consultation.spec.ts` 使用 Electron 與 fake provider，從 Project Edit 開啟授權，核對 transcript 歷史、即時事件、關閉、完成後保留、啟動失敗及行內結束確認。案例保存並排 transcript 和展開 Consult 卡片兩張截圖至 Playwright test output，並確認 IndexedDB 留存 owner 結論而未寫入顧問回覆。Renderer 單元測試涵蓋 owner tab 隔離、重播與串流重疊、teardown 與確認期限。

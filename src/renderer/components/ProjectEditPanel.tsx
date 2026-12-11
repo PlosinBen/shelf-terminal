@@ -358,9 +358,10 @@ function ProjectEditor({ project, close, save }: {
             />
           </div>
 
+          <div className="settings-divider" />
           <div className="project-edit-field">
-            <label className="settings-label" htmlFor="project-init-script">Init Script</label>
-            <div className="project-edit-hint">
+            <label className="settings-section-title" htmlFor="project-init-script">Init Script</label>
+            <div className="settings-hint">
               Runs on every tab (environment setup)
             </div>
             <textarea
@@ -373,17 +374,18 @@ function ProjectEditor({ project, close, save }: {
             />
           </div>
 
+          <div className="settings-divider" />
           {!project.parentProjectId && <div className="project-edit-field">
-            <label className="settings-label settings-checkbox">
+            <label className="settings-checkbox">
               <input type="checkbox" checked={autopilotCreateWorktrees} onChange={e => setAutopilotCreateWorktrees(e.target.checked)} />
               Allow Autopilot to create worktrees
             </label>
-            <div className="project-edit-hint">Autopilot can create its first worker and later workers in this project without opening the Create dialog.</div>
+            <div className="settings-hint">Autopilot can create its first worker and later workers in this project without opening the Create dialog.</div>
             {autopilotCreateWorktrees && (
               <div className="project-edit-autopilot-providers" role="group" aria-labelledby="project-autopilot-providers-title">
-                <div className="project-edit-hint" id="project-autopilot-providers-title">Allowed Autopilot worker providers</div>
+                <div className="settings-hint" id="project-autopilot-providers-title">Allowed Autopilot worker providers</div>
                 {providers.map(([provider, { label }]) => (
-                  <label className="settings-label settings-checkbox" key={provider}>
+                  <label className="settings-checkbox" key={provider}>
                     <input type="checkbox" checked={autopilotProviders.includes(provider)} onChange={e => {
                       const checked = e.target.checked;
                       setAutopilotProviders(current => checked ? [...current, provider] : current.filter(id => id !== provider));
@@ -395,18 +397,19 @@ function ProjectEditor({ project, close, save }: {
             )}
           </div>}
           {project.parentProjectId && <div className="project-edit-field">
-            <label className="settings-label settings-checkbox">
+            <label className="settings-checkbox">
               <input type="checkbox" checked={longTermWorktree} onChange={e => setLongTermWorktree(e.target.checked)} />
               Long-term worktree
             </label>
-            <div className="project-edit-hint">Finish only merges. Removing the parent also removes this Shelf project.</div>
+            <div className="settings-hint">Finish only merges. Removing the parent also removes this Shelf project.</div>
           </div>}
+          <div className="settings-divider" />
           <div className="project-edit-field" role="group" aria-labelledby="project-consultation-title"
             aria-describedby="project-consultation-hint">
             <h3 className="settings-section-title" id="project-consultation-title">Read-only consultation</h3>
-            <div className="project-edit-hint" id="project-consultation-hint">Choose which providers agents may consult in this project.</div>
+            <div className="settings-hint" id="project-consultation-hint">Choose which providers agents may consult in this project.</div>
             {providers.map(([provider, { label }]) => (
-              <label className="settings-label settings-checkbox" key={provider}>
+              <label className="settings-checkbox" key={provider}>
                 <input type="checkbox" checked={consultationProviders.includes(provider)} onChange={e => {
                   const checked = e.target.checked;
                   setConsultationProviders(current => checked ? [...current, provider] : current.filter(id => id !== provider));
@@ -415,9 +418,10 @@ function ProjectEditor({ project, close, save }: {
               </label>
             ))}
           </div>
+          <div className="settings-divider" />
           <div className="project-edit-field">
-            <label className="settings-label" htmlFor="project-feature-note-dir">Feature Note Directory</label>
-            <div className="project-edit-hint" id="project-feature-note-dir-hint">
+            <label className="settings-section-title" htmlFor="project-feature-note-dir">Feature Note Directory</label>
+            <div className="settings-hint" id="project-feature-note-dir-hint">
               {project.parentProjectId
                 ? 'Captured from the main project when this worktree was created.'
                 : 'Optional repo-relative directory used to hand feature notes into worktrees.'}
@@ -442,9 +446,10 @@ function ProjectEditor({ project, close, save }: {
             {featureNoteDirError && <div id="project-feature-note-dir-error" className="env-var-error" role="alert">{featureNoteDirError}</div>}
           </div>
 
+          <div className="settings-divider" />
           <div className="project-edit-field">
-            <label className="settings-label">Environment Variables</label>
-            <div className="project-edit-hint">
+            <h3 className="settings-section-title">Environment Variables</h3>
+            <div className="settings-hint">
               Provided to all of this project's connections — the agent and every
               terminal (readable via <code>env</code> in an interactive shell).
               <code>PATH</code> is merged, not replaced.
@@ -494,9 +499,10 @@ function ProjectEditor({ project, close, save }: {
             <button className="default-tab-add" onClick={addEnvRow}>+ Add Variable</button>
           </div>
 
+          <div className="settings-divider" />
           <div className="project-edit-field">
-            <label className="settings-label">Tabs on Connect</label>
-            <div className="project-edit-hint">
+            <h3 className="settings-section-title">Tabs on Connect</h3>
+            <div className="settings-hint">
               Ordered tabs to open whenever this project connects.
             </div>
             {tabError && <div className="env-var-error default-tabs-error">{tabError}</div>}
@@ -601,9 +607,10 @@ function ProjectEditor({ project, close, save }: {
             </div>
           </div>
 
+          <div className="settings-divider" />
           <div className="project-edit-field">
-            <label className="settings-label">Quick Commands</label>
-            <div className="project-edit-hint">
+            <h3 className="settings-section-title">Quick Commands</h3>
+            <div className="settings-hint">
               Commands available via {navigator.platform.toUpperCase().includes('MAC') ? '⌘P' : 'Ctrl+P'}. Target a specific tab by name or use current tab.
             </div>
             <div className="quick-commands-list">
@@ -685,9 +692,10 @@ function ProjectEditor({ project, close, save }: {
             </button>
           </div>
 
+          <div className="settings-divider" />
           <div className="project-edit-field">
-            <label className="settings-label">Uploaded Files</label>
-            <div className="project-edit-hint">
+            <h3 className="settings-section-title">Uploaded Files</h3>
+            <div className="settings-hint">
               Files dropped or pasted into the terminal land in <code>.tmp/shelf/</code>.
               Leftovers from previous sessions are auto-cleaned a few seconds after the
               project's first tab opens.

@@ -16,6 +16,7 @@ for (const child of [false, true]) {
     const checkbox = panel.getByRole('checkbox', { name: child ? 'Long-term worktree' : 'Allow Autopilot to create worktrees' });
     const label = checkbox.locator('..');
     await expect(checkbox).toBeVisible();
+    await expect(label).toHaveCSS('color', await panel.evaluate(el => getComputedStyle(el).color));
     const measure = () => label.evaluate(el => {
       const bounds = el.getBoundingClientRect();
       const field = el.parentElement!;
@@ -47,6 +48,88 @@ for (const child of [false, true]) {
     await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
   });
 }
+
+test('project edit uses shared section and control styles', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
+  await page.evaluate(cwd => window.shelfApi.project.add({
+    name: 'Layout Project', cwd, connection: { type: 'local' }, maxTabs: 5,
+  }), userDataDir);
+  await page.reload();
+  await page.setViewportSize({ width: 1000, height: 1250 });
+  await page.locator('.sidebar-item').last().click({ button: 'right' });
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  const panel = page.locator('.project-edit-panel');
+  const body = panel.locator('.project-edit-body');
+  await panel.getByRole('checkbox', { name: 'Allow Autopilot to create worktrees' }).check();
+
+  const theme = await panel.evaluate(el => {
+    const probe = document.createElement('span');
+    probe.style.cssText = 'color: var(--text); background-color: var(--border); border-color: var(--accent); font-size: var(--text-base)';
+    el.append(probe);
+    const style = getComputedStyle(probe);
+    const values = { text: style.color, border: style.backgroundColor, accent: style.borderTopColor, base: style.fontSize };
+    probe.remove();
+    return values;
+  });
+  await expect(panel.locator('.settings-section-title')).toHaveText([
+    'Init Script', 'Read-only consultation', 'Feature Note Directory', 'Environment Variables',
+    'Tabs on Connect', 'Quick Commands', 'Uploaded Files',
+  ]);
+  for (const title of await panel.locator('.settings-section-title').all()) {
+    await expect(title).toHaveCSS('color', theme.text);
+    await expect(title).toHaveCSS('font-size', theme.base);
+    await expect(title).toHaveCSS('font-weight', '600');
+  }
+  await expect(panel.locator('label[for="project-edit-name"]')).toHaveCSS('width', '140px');
+  const featureTitle = panel.getByText('Feature Note Directory', { exact: true });
+  const featureTitleLayout = await featureTitle.evaluate(el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return { width: el.clientWidth, lines: range.getClientRects().length };
+  });
+  expect(featureTitleLayout.width).toBeGreaterThan(140);
+  expect(featureTitleLayout.lines).toBe(1);
+  const dividers = panel.locator('.settings-divider');
+  await expect(dividers).toHaveCount(8);
+  await expect(dividers.first()).toHaveCSS('background-color', theme.border);
+  await expect(dividers.first()).toHaveCSS('height', '1px');
+  const providerGroups = ['Allowed Autopilot worker providers', 'Read-only consultation'];
+  for (const name of providerGroups) {
+    const group = panel.getByRole('group', { name, exact: true });
+    const label = group.getByRole('checkbox').first().locator('..');
+    await expect(label).toHaveCSS('color', theme.text);
+    expect(await label.evaluate(el => el.clientWidth)).toBe(await group.evaluate(el => {
+      const style = getComputedStyle(el);
+      return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    }));
+  }
+  await expect(panel.getByText('Runs on every tab (environment setup)')).toHaveCSS('opacity', '1');
+  const clear = panel.getByRole('button', { name: 'Clear uploaded files' });
+  await expect(clear).toHaveCSS('border-top-width', '1px');
+  await expect(clear).toHaveCSS('border-top-color', theme.border);
+  await expect(panel.getByRole('button', { name: 'Cancel', exact: true })).toHaveCSS('border-top-width', '0px');
+  await body.evaluate(el => { el.scrollTop = 0; });
+  await expect(panel.getByRole('textbox', { name: 'Feature Note Directory' })).toBeInViewport({ ratio: 1 });
+  await panel.screenshot({ path: testInfo.outputPath('project-edit-top.png') });
+
+  await panel.getByRole('button', { name: '+ Add Variable', exact: true }).click();
+  await panel.getByRole('button', { name: '+ Add Command', exact: true }).click();
+  await panel.locator('.env-var-key').fill('PROJECT_MODE');
+  await panel.locator('.env-var-value').fill('development');
+  await panel.locator('.quick-command-label').fill('Check status');
+  await panel.locator('.quick-command-cmd').fill('git status');
+  for (const selector of ['.env-var-key', '.env-var-value', '.quick-command-label', '.quick-command-cmd', '.quick-command-target']) {
+    const field = panel.locator(selector);
+    await field.focus();
+    await expect(field).toHaveCSS('border-top-color', theme.accent);
+    await expect(field).toHaveCSS('font-size', theme.base);
+  }
+  await panel.locator('.quick-command-target').blur();
+  await body.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await expect(panel.getByText('Environment Variables', { exact: true })).toBeInViewport();
+  await expect(clear).toBeInViewport();
+  await panel.screenshot({ path: testInfo.outputPath('project-edit-bottom.png') });
+  await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
+});
 
 test('shared settings retains form columns and checkbox interaction', async ({ shelfApp: { page } }) => {
   // Font enumeration is outside this layout test and can hold macOS shutdown open.
