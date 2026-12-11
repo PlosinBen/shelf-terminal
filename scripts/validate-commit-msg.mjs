@@ -5,9 +5,10 @@ const bypassSubject = /^(?:v\d+\.\d+\.\d+|Merge |Revert |(?:fixup|squash|amend)!
 const conventionalSubject = /^([a-z]+)(\([a-z0-9][a-z0-9._/-]*\))?: [a-z0-9]/;
 const typesRequiringBody = new Set(['feat', 'fix', 'refactor', 'perf']);
 const gitTrailer = /^[A-Za-z][A-Za-z0-9-]*:\s+\S/;
+const coAuthorTrailer = /^Co-Authored-By:\s+.+\s+<[^>]+>$/;
 const subjectLimit = 100;
 
-export function validateCommitMessage(message) {
+export function validateCommitMessage(message, env = process.env) {
   const lines = message.split(/\r?\n/);
   const scissorsIndex = lines.indexOf(scissorsLine);
   const messageLines = (scissorsIndex === -1 ? lines : lines.slice(0, scissorsIndex))
@@ -33,11 +34,15 @@ export function validateCommitMessage(message) {
   if (typesRequiringBody.has(type) && !body.some((line) => line.trim() && !gitTrailer.test(line))) {
     errors.push(`${type} commits require at least one non-empty body line other than a Git trailer.`);
   }
+  const isAgent = Boolean(env.SHELF_SESSION || env.CLAUDECODE || env.CODEX_THREAD_ID);
+  if (isAgent && !messageLines.some((line) => coAuthorTrailer.test(line))) {
+    errors.push('Agent commits require a Co-Authored-By: Name <email> trailer.');
+  }
   return errors;
 }
 
-export function checkCommitMessageFile(path) {
-  const errors = validateCommitMessage(readFileSync(path, 'utf8'));
+export function checkCommitMessageFile(path, env) {
+  const errors = validateCommitMessage(readFileSync(path, 'utf8'), env);
   if (!errors.length) return 0;
 
   console.error([
@@ -47,6 +52,8 @@ export function checkCommitMessageFile(path) {
     'fix(parser): handle empty input',
     '',
     'Return an empty result when the input has no records.',
+    '',
+    'Co-Authored-By: Example Agent <agent@example.com>',
   ].join('\n'));
   return 1;
 }

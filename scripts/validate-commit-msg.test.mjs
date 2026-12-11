@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { validateCommitMessage } from './validate-commit-msg.mjs';
+import { validateCommitMessage as validateMessage } from './validate-commit-msg.mjs';
+
+const validateCommitMessage = (message, env = {}) => validateMessage(message, env);
 
 describe('validateCommitMessage', () => {
   it.each([
@@ -33,7 +35,7 @@ describe('validateCommitMessage', () => {
   it.each(['v3.0.1', 'v3.0.1-rc.2', 'Merge branch main', 'Revert "change"', 'fixup! change', 'squash! change', 'amend! change'])(
     'bypasses all checks for %j',
     (subject) => {
-      expect(validateCommitMessage(`${subject}\nNo separator.`)).toEqual([]);
+      expect(validateCommitMessage(`${subject}\nNo separator.`, { SHELF_SESSION: 'session' })).toEqual([]);
     },
   );
 
@@ -61,6 +63,38 @@ describe('validateCommitMessage', () => {
       expect.stringContaining('Subject must use a lowercase type'),
       expect.stringContaining('Subject must not end with a period'),
       expect.stringContaining('Line 2 must be empty'),
+    ]);
+  });
+});
+
+describe('agent co-author trailer', () => {
+  const subject = 'chore: tidy scripts';
+  const trailer = 'Co-Authored-By: Example Agent <agent@example.com>';
+  const missingTrailer = expect.stringContaining('Agent commits require a Co-Authored-By: Name <email> trailer');
+
+  it.each(['SHELF_SESSION', 'CLAUDECODE', 'CODEX_THREAD_ID'])('enforces the trailer when %s is set', (key) => {
+    const env = { [key]: '1' };
+    expect(validateCommitMessage(subject, env)).toEqual([missingTrailer]);
+    expect(validateCommitMessage(`${subject}\n\n${trailer}`, env)).toEqual([]);
+  });
+
+  it.each([
+    'Co-Authored-By: agent@example.com',
+    'Co-Authored-By: <agent@example.com>',
+    'Co-Authored-By: Example Agent <>',
+    `# ${trailer}`,
+    `# ------------------------ >8 ------------------------\n${trailer}`,
+  ])('rejects malformed or stripped trailer %j', (line) => {
+    expect(validateCommitMessage(`${subject}\n\n${line}`, { SHELF_SESSION: 'session' })).toEqual([missingTrailer]);
+  });
+
+  it('allows omission when all agent markers are empty', () => {
+    expect(validateCommitMessage(subject, { SHELF_SESSION: '', CLAUDECODE: '', CODEX_THREAD_ID: '' })).toEqual([]);
+  });
+
+  it('requires prose even when a valid co-author trailer is present', () => {
+    expect(validateCommitMessage(`fix: handle empty input\n\n${trailer}`, { CODEX_THREAD_ID: 'thread' })).toEqual([
+      expect.stringContaining('fix commits require at least one non-empty body line'),
     ]);
   });
 });
