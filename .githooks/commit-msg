@@ -1,0 +1,10 @@
+#!/usr/bin/env node
+
+import('../scripts/validate-commit-msg.mjs')
+  .then(({ checkCommitMessageFile }) => {
+    process.exitCode = checkCommitMessageFile(process.argv[2]);
+  })
+  .catch((error) => {
+    console.error(`commit-msg: ${error.message}`);
+    process.exitCode = 1;
+  });

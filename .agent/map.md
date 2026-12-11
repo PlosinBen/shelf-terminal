@@ -375,6 +375,7 @@ title: shelf-terminal — Intent → File Index
 | External URL launcher assets | `resources/external-url-launcher/` | bundled POSIX、PowerShell 與 Windows command-wrapper launchers |
 | 單元測試設定 | `vitest.config.ts` | 獨立 vitest config（不繼承 vite.config.ts） |
 | 套件 / 打包設定 | `package.json` | electron-builder config、scripts、dependencies |
+| Git 提交訊息 | [commit-msg](../.githooks/commit-msg)、[驗證模組](../scripts/validate-commit-msg.mjs) | npm `prepare` 設定 repo 的 `core.hooksPath` 為 `.githooks`，提交時檢查標題、空行與內文 |
 | CI/CD | `.github/workflows/build.yml` | Tag push → 三平台 build → GitHub Release |
 
 ### npm scripts
