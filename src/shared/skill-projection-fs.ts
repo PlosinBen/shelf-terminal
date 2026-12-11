@@ -3,6 +3,7 @@ import path from 'path';
 
 export const READ_ONLY_MODE_MASK = 0o7777 & ~0o222;
 export const SKILL_PROJECTION_STAGING_SUFFIX = '.staging';
+export const SKILL_PROJECTION_BACKUP_SUFFIX = '.previous';
 
 /** Walk only real directories and regular files. Links can be unlinked by rm. */
 function visitProjection(
@@ -40,4 +41,10 @@ export function removeSkillProjection(target: string): void {
     });
   }
   fs.rmSync(target, { recursive: true, force: true });
+}
+
+export function removeAppSkillProjections(target: string): void {
+  removeSkillProjection(target);
+  removeSkillProjection(target + SKILL_PROJECTION_STAGING_SUFFIX);
+  removeSkillProjection(target + SKILL_PROJECTION_BACKUP_SUFFIX);
 }

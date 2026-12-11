@@ -40,7 +40,7 @@ import {
 } from '@shared/agent-providers';
 import { ACCOUNT_QUOTA_WIRE, isQuotaResetAt } from '@shared/account-quota';
 import { skillsSourceRoot, listSkillFilesRel, hashSkillsTree, isExecutableSkillFile } from '../skills-projection';
-import { SKILL_PROJECTION_STAGING_SUFFIX } from '@shared/skill-projection-fs';
+import { SKILL_PROJECTION_BACKUP_SUFFIX, SKILL_PROJECTION_STAGING_SUFFIX } from '@shared/skill-projection-fs';
 import { syncMcpForConnection } from '../mcp-remote';
 import { transportPutDir, composeRemotePath } from '../connector/transport';
 import { shelfPlacement, ShelfFileTypeSkill } from '@shared/shelf-paths';
@@ -987,6 +987,41 @@ function removeRemoteSkillProjection(quotedDir: string): string {
   return `([ ! -d ${quotedDir} ] || [ -L ${quotedDir} ] || find ${quotedDir} -type d -exec chmod u+w {} +) && rm -rf ${quotedDir}`;
 }
 
+function changeRemoteProjectionRoot(quotedDir: string, mode: 'u+w' | 'a-w'): string {
+  return `if [ -d ${quotedDir} ] && [ ! -L ${quotedDir} ]; then chmod ${mode} ${quotedDir}; fi`;
+}
+
+function restoreRemoteSkillProjection(target: string, previous: string): string {
+  return [
+    `${removeRemoteSkillProjection(target)} && if [ -e ${previous} ] || [ -L ${previous} ]; then`,
+    `  if mv ${previous} ${target}; then`,
+    `    ${changeRemoteProjectionRoot(target, 'a-w')} || { mv ${target} ${previous}; exit 1; }`,
+    '  else',
+    '    exit 1',
+    '  fi',
+    'fi',
+  ].join('\n');
+}
+
+function replaceRemoteSkillProjection(target: string, staging: string, previous: string): string {
+  return [
+    `if [ -e ${target} ] || [ -L ${target} ]; then`,
+    `  if ! { ${changeRemoteProjectionRoot(target, 'u+w')} && mv ${target} ${previous}; }; then`,
+    `    ${changeRemoteProjectionRoot(target, 'a-w')}`,
+    "    printf '%s\\n' 'could not retain previous skill projection' >&2",
+    '    exit 1',
+    '  fi',
+    'fi',
+    `if ! { mv ${staging} ${target} && chmod a-w ${target}; }; then`,
+    `  if ! { ${restoreRemoteSkillProjection(target, previous)}; }; then`,
+    "    printf '%s\\n' 'could not restore previous skill projection' >&2",
+    '  fi',
+    "  printf '%s\\n' 'could not publish staged skill projection' >&2",
+    '  exit 1',
+    'fi',
+  ].join('\n');
+}
+
 /** Serialize deploy and live refresh on the same target's staging directory. */
 async function syncSkillsToRemote(connection: Connection, ops: RemoteOps, appId: string): Promise<void> {
   const key = JSON.stringify([connectionScopeKey(connection), ops.base, appId]);
@@ -1010,6 +1045,14 @@ async function publishRemoteSkillProjection(connection: Connection, ops: RemoteO
   const targetArg = shellSingleQuote(target);
   const synced = (await ops.exec(`find ${targetArg} -prune -type d ! -perm -0200 ! -perm -0020 ! -perm -0002 `
     + `-exec cat ${shellSingleQuote(`${target}/.synced`)} \\; 2>/dev/null || true`)).trim();
+  const previousArg = shellSingleQuote(target + SKILL_PROJECTION_BACKUP_SUFFIX);
+  if (synced) {
+    // The marker is accepted only after the root is protected. Any previous
+    // tree left behind at this point belongs to a completed publication.
+    await ops.exec(removeRemoteSkillProjection(previousArg));
+  } else {
+    await ops.exec(`if [ -e ${previousArg} ] || [ -L ${previousArg} ]; then ${restoreRemoteSkillProjection(targetArg, previousArg)}; fi`);
+  }
   if (synced === hash) return;
 
   const staging = target + SKILL_PROJECTION_STAGING_SUFFIX;
@@ -1029,7 +1072,12 @@ async function publishRemoteSkillProjection(connection: Connection, ops: RemoteO
   if (hashSkillsTree(src) !== hash) throw new Error('skill source changed during transfer');
   await ops.exec(`printf %s '${hash}' > ${shellSingleQuote(`${staging}/.synced`)} && `
     + `find ${stagingArg} -mindepth 1 \\( -type d -o -type f \\) -exec chmod a-w {} +`);
-  await ops.exec(`${removeRemoteSkillProjection(targetArg)} && mv ${stagingArg} ${targetArg} && chmod a-w ${targetArg} && touch ${heartbeat}`);
+  await ops.exec(replaceRemoteSkillProjection(targetArg, stagingArg, previousArg));
+  try {
+    await ops.exec(removeRemoteSkillProjection(previousArg));
+  } catch (error) {
+    log.warn('agent-remote', `skills projection cleanup failed: ${error}`);
+  }
   log.info('agent-remote', `Synced ${files.length} skill file(s) to ${target}`);
 }
 

@@ -494,7 +494,9 @@ Changes 案例在同一 renderer 比對 Unified 與 Git 面板 Changes 的選取
 
 ## App skill 投影的唯讀行為
 
-`src/main/skills-projection.test.ts` 在暫存 HOME 下以目前的非 root POSIX 使用者驗證直接寫入、rename 替換、透過 provider 掛載執行腳本、既有可寫投影升級、後續替換、連結外部目標與 lease 回收。
+`src/main/skills-projection.test.ts` 在暫存 HOME 下以目前的非 root POSIX 使用者驗證直接寫入、rename 替換、透過 provider 掛載執行腳本、既有可寫投影升級、後續替換、連結外部目標與 lease 回收。它也對本機發布的 rename 與根目錄 chmod 注入一次失敗，核對前版仍可讀、唯讀且重試可完成。
+
+`src/main/agent/skills-sync.test.ts` 透過 SSH connector fixture 執行真實 POSIX shell 命令，對遠端發布的 mv 與根目錄 chmod 注入失敗，核對前版內容、唯讀權限和 `.synced` 恢復。另模擬發布中斷後留下的可寫根目錄與新 marker，核對下一次同步先復原。故障注入使用測試主機的檔案系統。
 
 `npm run test:e2e -- e2e/app-tool.spec.ts e2e/skills.spec.ts` 涵蓋 Electron 內的管理與 hot-reload。App-tool spec 的隔離 HOME 案例經 agent-server／main bridge 寫入與刪除巢狀附屬檔，更新 SKILL.md，再讀回投影並執行實際檔案操作確認拒絕。
 

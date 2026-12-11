@@ -133,10 +133,14 @@ for (const mode of ['dispatcher', 'direct'] as const) {
       await expect(runtime.locator('.agent-messages:visible')).toContainText('App skill remote-flow: task', { timeout: 20000 });
       const appId = fs.readFileSync(path.join(dir, 'app-instance-id'), 'utf8').trim();
       const remoteSkill = `/home/${USER}/.shelf/apps/${appId}/skills/skills/remote-flow`;
-      const projected = await run('docker', ['exec', container, 'cat', `${remoteSkill}/SKILL.md`]);
-      expect(projected.stdout).toBe(instructions);
-      await run('docker', ['exec', container, 'test', '!', '-e', `${remoteSkill}/.shelf-command.json`]);
       const asAgent = (...args: string[]) => run('docker', ['exec', '--user', USER, container, ...args]);
+      // The fake command reply can precede the asynchronous remote publication.
+      const projectionRoot = `/home/${USER}/.shelf/apps/${appId}/skills`;
+      const readProjected = async (rel: string) =>
+        (await asAgent('sh', '-c', 'test ! -w "$1" && cat "$2"', 'sh', projectionRoot, `${remoteSkill}/${rel}`)
+          .catch(() => ({ stdout: '' }))).stdout;
+      await expect.poll(() => readProjected('SKILL.md')).toBe(instructions);
+      await asAgent('test', '!', '-e', `${remoteSkill}/.shelf-command.json`);
       const expectReadOnly = async (file: string) => {
         for (const operation of [
           'printf accidental > "$1"',
@@ -154,8 +158,7 @@ for (const mode of ['dispatcher', 'direct'] as const) {
       fs.writeFileSync(path.join(sourceSkill, 'run.sh'), '#!/bin/sh\nprintf script-ok\n', { mode: 0o755 });
       await sendAgentPrompt(runtime, `apptool:app_skill.write_file:${JSON.stringify({ name: 'remote-flow', path: rel, content: 'remote guide' })}`);
       await expect(runtime.locator('.agent-messages:visible')).toContainText(/apptool app_skill\.write_file .*"ok":true/);
-      await expect.poll(async () => (await asAgent('cat', `${remoteSkill}/${rel}`).catch(() => ({ stdout: '' }))).stdout)
-        .toBe('remote guide');
+      await expect.poll(() => readProjected(rel)).toBe('remote guide');
       await expectReadOnly(`${remoteSkill}/${rel}`);
       expect((await asAgent('cat', `${remoteSkill}/${rel}`)).stdout).toBe('remote guide');
       expect((await asAgent(`${remoteSkill}/run.sh`)).stdout).toBe('script-ok');

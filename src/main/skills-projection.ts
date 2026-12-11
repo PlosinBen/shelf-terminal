@@ -5,7 +5,7 @@ import os from 'os';
 import crypto from 'crypto';
 import { app } from 'electron';
 import { log } from '@shared/logger';
-import { protectSkillProjectionContents, READ_ONLY_MODE_MASK, removeSkillProjection, SKILL_PROJECTION_STAGING_SUFFIX } from '@shared/skill-projection-fs';
+import { protectSkillProjectionContents, READ_ONLY_MODE_MASK, removeSkillProjection, SKILL_PROJECTION_BACKUP_SUFFIX, SKILL_PROJECTION_STAGING_SUFFIX } from '@shared/skill-projection-fs';
 import { isSkillCommandProjectionPath } from '@shared/skill-commands';
 
 /**
@@ -113,6 +113,61 @@ export function localSkillsTarget(appId: string): string {
   return path.join(os.homedir(), '.shelf', 'apps', appId, 'skills');
 }
 
+function protectProjectionRoot(target: string): void {
+  const stat = fs.lstatSync(target);
+  if (process.platform !== 'win32' && stat.isDirectory()) fs.chmodSync(target, stat.mode & READ_ONLY_MODE_MASK);
+}
+
+function restoreProjection(target: string, previous: string): void {
+  removeSkillProjection(target);
+  if (!fs.lstatSync(previous, { throwIfNoEntry: false })) return;
+  fs.renameSync(previous, target);
+  try {
+    protectProjectionRoot(target);
+  } catch (error) {
+    // Leave the recoverable tree off the provider path if it cannot be sealed.
+    fs.renameSync(target, previous);
+    throw error;
+  }
+}
+
+function recoverProjection(target: string, previous: string): void {
+  if (!fs.lstatSync(previous, { throwIfNoEntry: false })) return;
+  const stat = fs.lstatSync(target, { throwIfNoEntry: false });
+  if (stat?.isDirectory() && (process.platform === 'win32' || !(stat.mode & 0o222))) {
+    removeSkillProjection(previous);
+  } else {
+    restoreProjection(target, previous);
+  }
+}
+
+function publishProjection(target: string, staging: string, previous: string): void {
+  const stat = fs.lstatSync(target, { throwIfNoEntry: false });
+  if (stat) {
+    // Darwin requires a writable directory at the moment it is renamed.
+    const openRoot = process.platform !== 'win32' && stat.isDirectory();
+    if (openRoot) fs.chmodSync(target, (stat.mode & 0o7777) | 0o200);
+    try {
+      fs.renameSync(target, previous);
+    } catch (error) {
+      if (openRoot) fs.chmodSync(target, stat.mode & 0o7777);
+      throw error;
+    }
+  }
+
+  try {
+    fs.renameSync(staging, target);
+    protectProjectionRoot(target);
+  } catch (error) {
+    try {
+      restoreProjection(target, previous);
+    } catch (rollbackError) {
+      throw new AggregateError([error, rollbackError], `publish and rollback failed: ${error}; ${rollbackError}`);
+    }
+    throw error;
+  }
+}
+
 /**
  * Project the skills source onto `~/.shelf/apps/<appId>/skills` on THIS machine.
  * No-op when there's no source yet (user has created no skills). Best-effort —
@@ -122,7 +177,9 @@ export function projectSkillsLocal(appId: string): boolean {
   const src = skillsSourceRoot();
   const dst = localSkillsTarget(appId);
   const staging = dst + SKILL_PROJECTION_STAGING_SUFFIX;
+  const previous = dst + SKILL_PROJECTION_BACKUP_SUFFIX;
   try {
+    recoverProjection(dst, previous);
     if (!fs.existsSync(src)) return true;
     removeSkillProjection(staging);
     fs.mkdirSync(path.dirname(dst), { recursive: true });
@@ -142,19 +199,14 @@ export function projectSkillsLocal(appId: string): boolean {
       },
     });
     protectSkillProjectionContents(staging);
-    removeSkillProjection(dst);
-    fs.renameSync(staging, dst);
-    // Darwin requires a writable directory at the moment it is renamed.
-    try {
-      if (process.platform !== 'win32') fs.chmodSync(dst, fs.lstatSync(dst).mode & READ_ONLY_MODE_MASK);
-    } catch (error) {
-      removeSkillProjection(dst);
-      throw error;
-    }
-    // Touch the app's lease so the agent-server startup sweep (which may run
-    // before the first heartbeat) doesn't reclaim a just-projected dir as an
-    // orphan. The projection IS a liveness signal. See cleanup.ts / §5.9.
+    // Renew the lease before moving the current tree out of the way.
     fs.writeFileSync(path.join(path.dirname(dst), '.heartbeat'), '');
+    publishProjection(dst, staging, previous);
+    try {
+      removeSkillProjection(previous);
+    } catch (error) {
+      log.warn('skills', `local projection cleanup failed for app ${appId.slice(0, 8)}: ${error}`);
+    }
     return true;
   } catch (err: any) {
     log.error('skills', `local projection failed for app ${appId.slice(0, 8)}: ${err?.message ?? err}`);

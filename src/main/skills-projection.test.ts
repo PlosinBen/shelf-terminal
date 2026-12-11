@@ -4,7 +4,7 @@ import fs from 'fs';
 import { execFileSync } from 'child_process';
 import os from 'os';
 import path from 'path';
-import { SKILL_PROJECTION_STAGING_SUFFIX } from '@shared/skill-projection-fs';
+import { SKILL_PROJECTION_BACKUP_SUFFIX, SKILL_PROJECTION_STAGING_SUFFIX } from '@shared/skill-projection-fs';
 
 let userDataDir: string;
 let homeDir: string;
@@ -130,11 +130,57 @@ describe('projectSkillsLocal', () => {
     fs.mkdirSync(staging);
     fs.writeFileSync(path.join(staging, 'partial'), '');
     fs.chmodSync(staging, 0o555);
+    const previous = projected + SKILL_PROJECTION_BACKUP_SUFFIX;
+    fs.mkdirSync(previous);
+    fs.writeFileSync(path.join(previous, 'SKILL.md'), 'abandoned previous copy', { mode: 0o444 });
+    fs.chmodSync(previous, 0o555);
     runCleanupSweep('3.0.1', undefined, now + 2 * 86400_000);
     expect(fs.existsSync(path.dirname(projected))).toBe(false);
     expect(fs.readFileSync(outside, 'utf8')).toBe('external');
     expect(fs.statSync(outside).mode).toBe(externalMode);
   });
+
+  it.skipIf(process.platform === 'win32').each(['rename', 'chmod'] as const)(
+    'restores the read-only projection after a publish %s fails',
+    (operation) => {
+      seedSourceSkill('a', 'previous');
+      expect(projectSkillsLocal('app-1')).toBe(true);
+      const target = localSkillsTarget('app-1');
+      const rel = path.join('skills', 'a', 'SKILL.md');
+      seedSourceSkill('a', 'next');
+
+      const rename = fs.renameSync;
+      const chmod = fs.chmodSync;
+      let injected = false;
+      const failOnce = () => {
+        if (injected) return;
+        injected = true;
+        throw new Error('injected publish failure');
+      };
+      const renameSpy = vi.spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+        if (operation === 'rename' && from === target + SKILL_PROJECTION_STAGING_SUFFIX && to === target) failOnce();
+        rename(from, to);
+      });
+      const chmodSpy = vi.spyOn(fs, 'chmodSync').mockImplementation((entry, mode) => {
+        if (operation === 'chmod' && entry === target && !(Number(mode) & 0o222)) failOnce();
+        chmod(entry, mode);
+      });
+      try {
+        expect(projectSkillsLocal('app-1')).toBe(false);
+        expect(injected).toBe(true);
+        expect(fs.readFileSync(path.join(target, rel), 'utf8')).toBe('previous');
+        expect(fs.statSync(target).mode & 0o222).toBe(0);
+        expect(fs.statSync(path.join(target, rel)).mode & 0o222).toBe(0);
+        expect(projectSkillsLocal('app-1')).toBe(true);
+        expect(fs.readFileSync(path.join(target, rel), 'utf8')).toBe('next');
+        expect(fs.existsSync(target + SKILL_PROJECTION_BACKUP_SUFFIX)).toBe(false);
+        expect(fs.statSync(target).mode & 0o222).toBe(0);
+      } finally {
+        renameSpy.mockRestore();
+        chmodSpy.mockRestore();
+      }
+    },
+  );
 
   it('is a mirror: deletes vanish from the target on re-projection', () => {
     seedSourceSkill('a', 'A');

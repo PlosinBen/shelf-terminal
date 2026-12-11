@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { removeSkillProjection, SKILL_PROJECTION_STAGING_SUFFIX } from '@shared/skill-projection-fs';
+import { removeAppSkillProjections } from '@shared/skill-projection-fs';
 
 /**
  * Heartbeat-lease cleanup of ~/.shelf (deployment#1 / feature section 5.9).
@@ -104,9 +104,7 @@ export function runCleanupSweep(currentVersion: string, currentAppId: string | u
     }));
     for (const id of planAppsSweep(apps, currentAppId, now)) {
       const appDir = path.join(appsDir, id);
-      const skills = path.join(appDir, 'skills');
-      removeSkillProjection(skills);
-      removeSkillProjection(skills + SKILL_PROJECTION_STAGING_SUFFIX);
+      removeAppSkillProjections(path.join(appDir, 'skills'));
       fs.rmSync(appDir, { recursive: true, force: true });
     }
   } catch { /* best-effort */ }
