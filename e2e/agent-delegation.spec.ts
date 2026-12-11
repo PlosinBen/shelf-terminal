@@ -328,7 +328,7 @@ test.describe('unified Autopilot takeover', () => {
       .toMatchObject({ projectId: entry.main.projectId, agentViewId: entry.main.agentViewId });
     await expect(page.locator('.autopilot-panel')).toHaveCount(0);
   });
-  test('a disconnected parent can send a retained report without resuming a task', async () => {
+  test('a reconnected parent can send a retained report without resuming a task', async () => {
     await selectAndStart();
     await expect(panel().locator('.autopilot-report-count')).toHaveText('1 report');
     const worker = panel().locator('.autopilot-worker');
@@ -341,16 +341,17 @@ test.describe('unified Autopilot takeover', () => {
     await expect(page.locator('.connect-prompt')).toBeVisible();
 
     const inbox = panel();
+    await expect(inbox).toHaveCount(0);
+    await spike();
+    await expect(inbox).toHaveCount(0);
+    await base.click();
+    await connectToProject(page);
     await expect(inbox.getByText('Parent unavailable', { exact: true })).toBeVisible();
     await expect(inbox.locator('.autopilot-report-count')).toHaveText('1 report');
     await expect(inbox.getByRole('button', { name: /Pause reports|Autopilot permissions|Resume coordination|Intervene|Stop delegation/ })).toHaveCount(0);
     await expect(inbox.locator('.autopilot-worker-status')).toHaveCount(0);
-    await spike();
-    await expect(inbox).toBeVisible();
-    await base.click();
     await inbox.locator('.autopilot-worker-toggle').click();
     await expect(inbox).toContainText('EXPERIMENT RESULT A');
-    await expect(page.locator('.connect-prompt')).toBeVisible();
     await inbox.getByRole('button', { name: 'Send this report' }).click();
     await expect(panel().getByRole('button', { name: 'Pause reports' })).toBeVisible();
     await expect((await activeProject()).locator('.agent-messages:visible')).toContainText('Read only report');
@@ -418,6 +419,7 @@ test.describe('unified Autopilot takeover', () => {
     await launch();
     await expect(sidebar()).toHaveCount(0);
     await openSidebar();
+    await expect(panel()).toHaveCount(0);
     await expect(panel().getByRole('button', { name: /Resume coordination/ })).toHaveCount(0);
     expect(await page.evaluate(() => window.shelfApi.delegation.current())).toEqual([]);
     const tasks = (await page.evaluate(() => window.shelfApi.autopilot.current())).tasks;
@@ -425,10 +427,10 @@ test.describe('unified Autopilot takeover', () => {
     expect(tasks[0]).toMatchObject({ active: false, workers: [expect.objectContaining({ projectId: entry.spike.projectId }), offlineWorker] });
     const [{ delegationId, projectId, agentViewId }] = tasks[0].workers;
     const savedRow = panel().locator(`[data-delegation-id="${delegationId}"]`);
+    await connectToProject(page);
     await expect(panel().locator('.autopilot-worker')).toHaveCount(2);
     await expect(savedRow.locator('.autopilot-worker-status')).toHaveText('Awaiting resume');
     await expect(savedRow.getByRole('button', { name: /Stop delegation for/ })).toBeEnabled();
-    await connectToProject(page);
     await main();
     const parent = await activeProject();
     await expect(parent.locator('.agent-textarea:visible')).toBeEditable();

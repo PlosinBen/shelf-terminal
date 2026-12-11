@@ -348,6 +348,8 @@ Esc 可從同一 pane 取消設定，包含點擊空白處後落在 body 的焦�
 
 Autopilot 使用 app 共用右側欄。底列入口位於 Notes 左側。每個 parent 以「專案 / Agent View」為標題，列間以細線分隔，worker 在所屬 parent 下縮排。標頭顯示 worker 總數，各 parent 列顯示各自的操作、授權摘要與狀態。Worker 摘要上排由左至右排列展開箭頭、分支及純文字報告數量。有報告、進度或錯誤時，整個上排是原生按鈕，支援 Enter、Space 及 `aria-expanded`。展開後箭頭朝下。沒有報告時省略數量。沒有細節時，上排只顯示分支文字。分支及下排的 provider／模型貼近樹狀引線並共用左緣，展開箭頭位於引線末端與文字之間。下排顯示 provider、模型與狀態；worker 狀態為 Unknown 時隱藏 Intervene。停止委派置於摘要右側，展開報告時維持在摘要兩排的垂直中心。切換專案或分頁時依 parent View 身分保留 worker 清單及報告的展開狀態。面板獨立捲動，窄欄允許長標題、分支、模型與授權摘要換行。權限與回報提示以視窗為定位範圍，避免被捲動區裁切。
 
+Autopilot 側欄只列出已連線 Project 的 parent 群組，標頭只計算這些群組登記的 worker。Renderer 以 parent 所屬 Project 有 runtime tabs 判定連線，Agent View 暫時不可用時仍顯示 Parent unavailable。已連線 Project 的零 worker 群組以及 worker 已斷線的群組仍可見。Project 斷線會隱藏整組，重連後由現有快照顯示原有委派與授權。
+
 已登記 worker 的 × 開啟獨立居中的 Stop delegation 確認。Shell DOM 的 modal top layer 仍在原生 Project View 下方，因此確認使用 Shell 的最上層原生 View。Shell 開窗時捕捉該列的 parent View、task ID 與 delegation ID，確認後由主程序核對同一筆登記。開啟時聚焦 Cancel，取消或按 Escape 後回到 worker 的 ×，確認後聚焦側欄的關閉按鈕。確認保留 worker 的報告與 worktree。
 
 主程序首次成功保存某個 parent View 的 worker 綁定後，只有當該 View 是前景分頁且共用右側欄皆未開啟時，renderer 才自動開啟 Autopilot 並保留現有焦點。背景或其他側欄使用中時，底列入口顯示提示點，直到開啟側欄。重啟後的初始快照及接續只刷新清單。

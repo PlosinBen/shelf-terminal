@@ -210,12 +210,19 @@ test.describe('user-initiated worktree create', () => {
     }
     seedProject(userDataDir, repo, featureNoteDir, title.includes('agent proposal') || title.includes('Autopilot stop confirmation'),
       title.includes('startup selections') || title.includes('clear inherited'));
+    if (title.includes('same-project Autopilot parents') || title.includes('Autopilot sidebar across projects') ||
+        title.includes('restart retains a task') || title.includes('releases only the confirmed saved worker')) {
+      const projectsPath = path.join(userDataDir, 'projects.json');
+      const [parent] = JSON.parse(fs.readFileSync(projectsPath, 'utf8'));
+      fs.writeFileSync(projectsPath, JSON.stringify([{ ...parent, defaultAgentProvider: undefined, defaultTabs: [{ name: 'Terminal' }] }]));
+    }
     if (testInfo.title.startsWith(WORKER_FOCUS_CASE)) {
       const projectsPath = path.join(userDataDir, 'projects.json');
       const [parent] = JSON.parse(fs.readFileSync(projectsPath, 'utf8'));
       fs.writeFileSync(projectsPath, JSON.stringify([{ ...parent, autopilotCreateWorktrees: true, autopilotProviders: [CODEX_PROVIDER] }]));
     }
-    if (title.includes('Autopilot sidebar across projects') || title.includes('Autopilot stop confirmation')) {
+    if (title.includes('Autopilot sidebar across projects') || title.includes('Autopilot stop confirmation') ||
+        title.includes('same-project Autopilot parents')) {
       execFileSync('git', ['branch', 'base-target'], { cwd: repo });
       const otherRepo = path.join(repo, 'other');
       fs.mkdirSync(otherRepo);
@@ -224,7 +231,8 @@ test.describe('user-initiated worktree create', () => {
       const [base] = JSON.parse(fs.readFileSync(projectsPath, 'utf8'));
       fs.writeFileSync(projectsPath, JSON.stringify([
         { ...base, autopilotCreateWorktrees: true, autopilotProviders: [CLAUDE_PROVIDER] },
-        { ...base, id: 'second-parent', name: 'Second Parent', cwd: otherRepo, autopilotCreateWorktrees: true, autopilotProviders: [CLAUDE_PROVIDER] },
+        { ...base, id: 'second-parent', name: title.includes('same-project Autopilot parents') ? 'market-backend-go' : 'Second Parent',
+          cwd: otherRepo, autopilotCreateWorktrees: true, autopilotProviders: [CLAUDE_PROVIDER] },
       ]));
     }
     if (title.includes('unavailable preferences clear')) {
@@ -1052,12 +1060,16 @@ test.describe('user-initiated worktree create', () => {
     expect(await layout()).toEqual(narrowPosition);
   });
 
-  test('same-project Autopilot parents occupy separate rows with zero workers', async () => {
+  test('same-project Autopilot parents occupy separate rows with zero workers', async ({}, info) => {
     await page.setViewportSize({ width: 1000, height: 800 });
+    await connectToProject(page);
+    await page.getByRole('button', { name: 'Autopilot', exact: true }).click();
+    await resizeAutopilot(page, 300);
     const longName = 'LongParentViewName'.repeat(5);
-    await app.evaluate(({ BrowserWindow }, { channel, snapshot }) => {
-      BrowserWindow.getAllWindows()[0].webContents.send(channel, snapshot);
+    await app.evaluate(({ BrowserWindow }, { url, channel, snapshot }) => {
+      BrowserWindow.getAllWindows().find(window => window.webContents.getURL() === url)!.webContents.send(channel, snapshot);
     }, {
+      url: page.url(),
       channel: AUTOPILOT.IPC.UPDATE,
       snapshot: {
         parents: [
@@ -1065,15 +1077,18 @@ test.describe('user-initiated worktree create', () => {
             parentAvailable: true, grants: { ...developmentGrants('main'), merge: true }, reportState: AUTOPILOT.REPORT_STATE.NORMAL },
           { parent: { projectId: PROJECT_ID, agentViewId: 'second' }, displayName: 'Offline View',
             parentAvailable: false, grants: developmentGrants(), reportState: AUTOPILOT.REPORT_STATE.NORMAL },
+          { parent: { projectId: 'second-parent', agentViewId: 'copilot' }, displayName: 'Copilot',
+            parentAvailable: false, grants: developmentGrants(), reportState: AUTOPILOT.REPORT_STATE.NORMAL },
         ],
         tasks: [],
       },
     });
-    await page.getByRole('button', { name: 'Autopilot', exact: true }).click();
-    await resizeAutopilot(page, 300);
     const sidebar = page.getByRole('complementary', { name: 'Autopilot' });
     const active = sidebar.getByRole('region', { name: 'WT Base / ' + longName, exact: true });
     const offline = sidebar.getByRole('region', { name: 'WT Base / Offline View', exact: true });
+    await expect(active).toBeVisible();
+    await expect(page.locator('.sidebar-item', { hasText: 'market-backend-go' })).toBeVisible();
+    await expect(sidebar.getByRole('region', { name: 'market-backend-go / Copilot' })).toHaveCount(0);
     await expect(sidebar.locator('.autopilot-sidebar-body > section')).toHaveCount(2);
     await expect(sidebar.getByText('0 workers', { exact: true })).toHaveCount(1);
     await expect(sidebar.locator('.autopilot-worker')).toHaveCount(0);
@@ -1087,6 +1102,7 @@ test.describe('user-initiated worktree create', () => {
     await expect(offline.getByRole('button')).toHaveCount(0);
     await expect(offline.locator('.autopilot-facts')).toHaveCount(0);
     expect(await active.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.screenshot({ path: info.outputPath('zero-workers-connected-projects.png') });
   });
 
   test('parent Autopilot toolbar stays compact and accessible with zero workers', async ({}, testInfo) => {
@@ -1537,6 +1553,8 @@ test.describe('user-initiated worktree create', () => {
     await expect(page.getByRole('complementary', { name: 'Autopilot' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Autopilot', exact: true }).click();
     const panel = page.locator('.autopilot-panel:visible');
+    await expect(panel).toHaveCount(0);
+    await connectToProject(page);
     await expect(panel.locator('.autopilot-notice')).toHaveCount(0);
     await expect(panel.getByRole('button', { name: 'Resume coordination' })).toHaveCount(0);
     expect(await page.evaluate(() => window.shelfApi.delegation.current())).toEqual([]);
@@ -1558,7 +1576,6 @@ test.describe('user-initiated worktree create', () => {
     await panel.screenshot({ path: info.outputPath('saved-worker-before-resume.png'), animations: 'disabled' });
     await expect(panel).not.toContainText('Old empty task');
     expect(fs.readFileSync(taskFile, 'utf8')).toBe(seededState);
-    await expect(page.locator('.connect-prompt')).toBeVisible();
     await expect(panel.getByRole('button', { name: /Pause reports|Autopilot permissions/ })).toHaveCount(0);
     await row.getByRole('button', { name: 'Resume coordination', exact: true }).click();
     await expect((await activeProject()).locator('.agent-messages:visible')).toContainText('Task resumed: feature/resume', { timeout: 20_000 });
@@ -1617,6 +1634,8 @@ test.describe('user-initiated worktree create', () => {
       await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click();
       await page.getByRole('button', { name: 'Autopilot', exact: true }).click();
       await expect(page.locator('.connect-prompt')).toBeVisible();
+      await expect(page.locator('.autopilot-panel')).toHaveCount(0);
+      await connectToProject(page);
     }
     const panel = () => page.getByRole('complementary', { name: 'Autopilot' });
     const stop = (label: string) => panel().getByRole('button', { name: 'Stop delegation for ' + label, exact: true });
@@ -1664,7 +1683,6 @@ test.describe('user-initiated worktree create', () => {
     await expect.poll(tasks).toMatchObject([{ id: task.id, active: false, workers: [second] }]);
     await expect(stop(first.label)).toHaveCount(0);
     await expect(secondRow.getByRole('button', { name: 'Resume coordination', exact: true })).toBeVisible();
-    await expect(page.locator('.connect-prompt')).toBeVisible();
     expect(await page.evaluate(() => window.shelfApi.delegation.current())).toEqual([]);
 
     await restart();
@@ -2362,6 +2380,29 @@ test.describe('user-initiated worktree create', () => {
     await expect(other.locator('.autopilot-worker')).toHaveCount(1);
     await expect(page.locator('.sidebar-item.active')).toContainText('Second Parent');
 
+    const total = sidebar.locator('.autopilot-worker-total');
+    const baseProject = page.locator('.sidebar-item', { hasText: 'WT Base' }).first();
+    const baseSettings = (await snapshot()).parents.find(owner => owner.parent.projectId === PROJECT_ID)?.grants;
+    const baseWorkers = (await snapshot()).tasks.filter(task => task.parent.projectId === PROJECT_ID)
+      .map(task => ({ id: task.id, workers: task.workers }));
+    await expect(total).toHaveText('3 workers');
+    await baseProject.click({ button: 'right' });
+    await page.locator('.context-menu-item', { hasText: 'Disconnect' }).click();
+    await expect(base).toHaveCount(0);
+    await expect(other.locator('.autopilot-worker')).toHaveCount(1);
+    await expect(total).toHaveText('1 worker');
+    await page.screenshot({ path: info.outputPath('parent-disconnected.png') });
+
+    await baseProject.click();
+    await connectToProject(page);
+    await expect(base.locator('.autopilot-worker')).toHaveCount(2);
+    await expect(other.locator('.autopilot-worker')).toHaveCount(1);
+    await expect(total).toHaveText('3 workers');
+    const reconnected = await snapshot();
+    expect(reconnected.parents.find(owner => owner.parent.projectId === PROJECT_ID)?.grants).toEqual(baseSettings);
+    expect(reconnected.tasks.filter(task => task.parent.projectId === PROJECT_ID)).toMatchObject(baseWorkers);
+    await page.screenshot({ path: info.outputPath('parent-reconnected.png') });
+
     const { tasks } = await snapshot();
     await app.close();
     app = await launchElectron({ args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
@@ -2373,6 +2414,12 @@ test.describe('user-initiated worktree create', () => {
     const restoredSidebar = page.getByRole('complementary', { name: 'Autopilot' });
     const restoredBase = restoredSidebar.getByRole('region', { name: /^WT Base \/ / });
     const restoredOther = restoredSidebar.getByRole('region', { name: /^Second Parent \/ / });
+    await expect(restoredSidebar.locator('.autopilot-worker-total')).toHaveText('0 workers');
+    await page.locator('.sidebar-item', { hasText: 'Second Parent' }).click();
+    await connectToProject(page);
+    await expect(restoredSidebar.locator('.autopilot-worker-total')).toHaveText('1 worker');
+    await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click();
+    await connectToProject(page);
     await expect(restoredSidebar.locator('.autopilot-worker-total')).toHaveText('3 workers');
     await expect(restoredBase.locator('.autopilot-worker')).toHaveCount(2);
     await expect(restoredOther.locator('.autopilot-worker')).toHaveCount(1);
@@ -2394,7 +2441,6 @@ test.describe('user-initiated worktree create', () => {
     await expect(restoredOther.locator('.autopilot-worker:visible')).toHaveCount(1);
     await workerToggle.click();
     await expect(restoredBase.locator('.autopilot-worker:visible')).toHaveCount(2);
-    await expect(page.locator('.connect-prompt')).toBeVisible();
     expect(await page.evaluate(() => window.shelfApi.delegation.current())).toEqual([]);
     expect((await snapshot()).tasks).toMatchObject(tasks.map(task => ({ id: task.id, active: false, workers: task.workers })));
     await page.screenshot({ path: info.outputPath('saved-workers-by-parent.png') });
