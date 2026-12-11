@@ -18,7 +18,7 @@ import { getTheme } from '../themes';
 import { useAttachmentPaste } from '../hooks/useAttachmentPaste';
 import '@xterm/xterm/css/xterm.css';
 
-import { PTY_INIT_PRESENTATION_PHASE, type Connection } from '@shared/types';
+import { PTY_INIT_PRESENTATION_PHASE, type Connection, type PtyInitPresentationPhase } from '@shared/types';
 
 interface Props {
   tabId: string;
@@ -31,7 +31,47 @@ interface Props {
 }
 
 // Cache xterm instances so they survive re-renders and remounts
-const terminalCache = new Map<string, { term: Terminal; fitAddon: FitAddon; searchAddon: SearchAddon; opened: boolean }>();
+interface CachedTerminal {
+  term: Terminal;
+  fitAddon: FitAddon;
+  searchAddon: SearchAddon;
+  opened: boolean;
+  webgl?: WebglAddon;
+  webglRetry?: ReturnType<typeof setTimeout>;
+}
+
+const terminalCache = new Map<string, CachedTerminal>();
+
+interface TerminalHandlers {
+  data(data: string): void;
+  exit(code: number): void;
+  initSent(): void;
+  initPhase(phase: PtyInitPresentationPhase): void;
+}
+
+const ptyHandlers = new Map<string, TerminalHandlers>();
+let unsubscribePty: (() => void)[] = [];
+
+function subscribePty(tabId: string, handlers: TerminalHandlers) {
+  ptyHandlers.set(tabId, handlers);
+  if (unsubscribePty.length === 0) {
+    const pty = window.shelfApi.pty;
+    unsubscribePty = [
+      pty.onData((id, data) => ptyHandlers.get(id)?.data(data)),
+      pty.onExit((id, code) => ptyHandlers.get(id)?.exit(code)),
+      pty.onInitSent(id => ptyHandlers.get(id)?.initSent()),
+      pty.onInitPhase((id, phase) => ptyHandlers.get(id)?.initPhase(phase)),
+    ];
+  }
+  return () => {
+    if (ptyHandlers.get(tabId) !== handlers) return;
+    ptyHandlers.delete(tabId);
+    if (ptyHandlers.size === 0) {
+      for (const unsubscribe of unsubscribePty) unsubscribe();
+      unsubscribePty = [];
+    }
+  };
+}
 
 // Expose the cache to E2E tests — the WebGL renderer paints to canvas so
 // `.xterm-rows` is empty in the DOM; tests read the xterm buffer directly
@@ -57,22 +97,37 @@ export function fitTerminal(tabId: string): void {
   terminalCache.get(tabId)?.fitAddon.fit();
 }
 
-function loadWebgl(term: Terminal) {
+function disposeWebgl(cached: CachedTerminal) {
+  clearTimeout(cached.webglRetry);
+  cached.webglRetry = undefined;
+  const webgl = cached.webgl;
+  cached.webgl = undefined;
+  webgl?.dispose();
+}
+
+function loadWebgl(cached: CachedTerminal, isVisible: () => boolean) {
+  if (!isVisible() || cached.webgl || cached.webglRetry !== undefined) return;
   try {
     const webgl = new WebglAddon();
+    cached.webgl = webgl;
     webgl.onContextLoss(() => {
-      webgl.dispose();
-      setTimeout(() => loadWebgl(term), 100);
+      if (cached.webgl !== webgl) return;
+      disposeWebgl(cached);
+      if (!isVisible()) return;
+      cached.webglRetry = setTimeout(() => {
+        cached.webglRetry = undefined;
+        loadWebgl(cached, isVisible);
+      }, 100);
     });
-    term.loadAddon(webgl);
+    cached.term.loadAddon(webgl);
   } catch {
+    disposeWebgl(cached);
     // WebGL2 not available — DOM renderer is fine
   }
 }
 
 export function TerminalView({ tabId, projectId, cwd, connection, initScript, tabCmd, visible }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const initializedRef = useRef(false);
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
   const { settings } = useStore();
@@ -92,14 +147,13 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
 
   useEffect(() => {
     const container = containerRef.current;
-    if (!container || initializedRef.current) return;
-    initializedRef.current = true;
+    if (!container) return;
     initializeTerminalLifecycle(tabId);
 
     let cached = terminalCache.get(tabId);
     if (!cached) {
       const term = new Terminal({
-        cursorBlink: true,
+        cursorBlink: visibleRef.current,
         fontSize: settings.fontSize,
         fontFamily: settings.fontFamily,
         scrollback: settings.scrollback,
@@ -125,11 +179,9 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
       if (term.element) {
         container.appendChild(term.element);
       }
-      loadWebgl(term);
     } else {
       cached.opened = true;
       term.open(container);
-      loadWebgl(term);
     }
 
     // Windows/Linux: let browser handle Ctrl+V (paste) and Ctrl+C (copy when selected)
@@ -149,20 +201,20 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
       window.shelfApi.pty.input(tabId, data);
     });
 
-    // Pty output → terminal
-    const removeDataListener = window.shelfApi.pty.onData((id, data) => {
-      if (id === tabId) {
+    const removePtyHandlers = subscribePty(tabId, {
+      data(data) {
         term.write(data);
         if (!visibleRef.current) markUnread(tabId);
-      }
-    });
-
-    // Init script sent → hide loading
-    const removeInitSentListener = window.shelfApi.pty.onInitSent((id) => {
-      if (id === tabId) setTerminalInitPhase(tabId, PTY_INIT_PRESENTATION_PHASE.ready);
-    });
-    const removeInitPhaseListener = window.shelfApi.pty.onInitPhase((id, phase) => {
-      if (id === tabId) setTerminalInitPhase(tabId, phase);
+      },
+      exit(code) {
+        term.write(`\r\n[Process exited with code ${code}]\r\n`);
+      },
+      initSent() {
+        setTerminalInitPhase(tabId, PTY_INIT_PRESENTATION_PHASE.ready);
+      },
+      initPhase(phase) {
+        setTerminalInitPhase(tabId, phase);
+      },
     });
 
     // Subscribe before spawn so even a local NativeRunner cannot publish its
@@ -174,9 +226,6 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
     terminalSetups.set(tabId, setup);
     void setup.catch(error => term.write(`\r\n${String(error)}\r\n`)).finally(() => {
       if (terminalSetups.get(tabId) === setup) terminalSetups.delete(tabId);
-    });
-    const removeExitListener = window.shelfApi.pty.onExit((id, exitCode) => {
-      if (id === tabId) term.write(`\r\n[Process exited with code ${exitCode}]\r\n`);
     });
 
     // Resize handling
@@ -194,10 +243,7 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
     return () => {
       onDataDispose.dispose();
       onResizeDispose.dispose();
-      removeDataListener();
-      removeExitListener();
-      removeInitSentListener();
-      removeInitPhaseListener();
+      removePtyHandlers();
       resizeObserver.disconnect();
     };
   }, [tabId]);
@@ -211,24 +257,39 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
       cached.term.options.fontFamily = settings.fontFamily;
       cached.term.options.scrollback = settings.scrollback;
       cached.term.unicode.activeVersion = settings.unicode11 ? '11' : '6';
-      requestAnimationFrame(() => cached.fitAddon.fit());
+      if (visibleRef.current) {
+        const frame = requestAnimationFrame(() => {
+          if (visibleRef.current && terminalCache.get(tabId) === cached) cached.fitAddon.fit();
+        });
+        return () => cancelAnimationFrame(frame);
+      }
     }
   }, [settings.themeName, settings.fontSize, settings.fontFamily, settings.scrollback, settings.unicode11, tabId]);
 
   // Re-fit when visibility changes (double rAF to ensure DOM layout is complete)
   useEffect(() => {
-    if (visible) {
-      const cached = terminalCache.get(tabId);
-      if (cached) {
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            cached.fitAddon.fit();
-            cached.term.refresh(0, cached.term.rows - 1);
-            cached.term.focus();
-          });
-        });
+    const cached = terminalCache.get(tabId);
+    if (!cached) return;
+    cached.term.options.cursorBlink = visible;
+    if (!visible) return;
+
+    const isVisible = () => visibleRef.current && terminalCache.get(tabId) === cached;
+    loadWebgl(cached, isVisible);
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        if (!isVisible()) return;
+        cached.fitAddon.fit();
+        cached.term.refresh(0, cached.term.rows - 1);
+        cached.term.focus();
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      if (terminalCache.get(tabId) === cached) {
+        cached.term.options.cursorBlink = false;
+        disposeWebgl(cached);
       }
-    }
+    };
   }, [visible, tabId]);
 
   return (
@@ -250,9 +311,10 @@ export function disposeTerminal(tabId: string) {
   clearTerminalLifecycle(tabId);
   const cached = terminalCache.get(tabId);
   if (cached) {
+    terminalCache.delete(tabId);
+    disposeWebgl(cached);
     cached.searchAddon.dispose();
     cached.fitAddon.dispose();
     cached.term.dispose();
-    terminalCache.delete(tabId);
   }
 }

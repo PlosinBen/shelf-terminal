@@ -6,7 +6,7 @@ const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
 const tabs = (page: Page) => page.locator('.tab-bar .tab');
 const input = (page: Page) => page.locator('.search-input');
 const terminalInput = (page: Page) => page.locator('.xterm-helper-textarea:visible');
-type TerminalCacheWindow = Window & { __shelfTerminalCache__: Map<string, { term: Terminal }> };
+type TerminalCacheWindow = Window & { __shelfTerminalCache__: Map<string, { term: Terminal; webgl?: unknown }> };
 
 const selection = (page: Page, index: number) => page.evaluate(tabIndex => {
   const cache = (window as unknown as TerminalCacheWindow).__shelfTerminalCache__;
@@ -47,6 +47,29 @@ const test = shelfTest.extend<{ projectPage: Page }>({
   },
 });
 test.use({ homeProjectDirectories: false });
+
+test('pauses background terminal rendering and restores focus when switching back', async ({ projectPage: page }) => {
+  await page.keyboard.press('Escape');
+  const rendering = () => page.evaluate(() => {
+    const cache = (window as unknown as TerminalCacheWindow).__shelfTerminalCache__;
+    return [...cache.values()].map(({ term, webgl }) => ({
+      cursorBlink: term.options.cursorBlink,
+      webgl: Boolean(webgl),
+    }));
+  });
+
+  const [first] = await rendering();
+  expect(first.cursorBlink).toBe(true);
+  await expect.poll(rendering).toEqual([first, { cursorBlink: false, webgl: false }]);
+
+  await tabs(page).nth(1).click();
+  await expect(terminalInput(page)).toBeFocused();
+  await expect.poll(rendering).toEqual([{ cursorBlink: false, webgl: false }, { cursorBlink: true, webgl: first.webgl }]);
+
+  await tabs(page).first().click();
+  await expect(terminalInput(page)).toBeFocused();
+  await expect.poll(rendering).toEqual([first, { cursorBlink: false, webgl: false }]);
+});
 
 test('reapplies the current query to the selected terminal and clears the previous highlight', async ({ projectPage: page }) => {
   await page.evaluate(() => {
