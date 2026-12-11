@@ -200,6 +200,8 @@ delegation.test.ts 將 server send queue 的 snapshot 接到 main 的 running �
 
 Agent composer 的 Electron 行為由 `e2e/agent-flows.spec.ts` 覆蓋，包括 Send／Stop 滑鼠及鍵盤操作、Enter 排隊、Shift+Enter 換行、保留草稿、訊息列表焦點、split／隱藏 pane 隔離、重複 Escape，以及選單、對話框與預覽的 Escape 優先序。`e2e/agent-init-gate.spec.ts` 另驗證初始化期間訊息列表的 Esc 不會進入停止手勢、斷線及重連期間 Send 停用、恢復後只有附件即可啟用 Send，以及從按鈕送出保留的草稿和附件。
 
+`e2e/agent-flows.spec.ts` 核對 composer 空白與單行皆為 24px，Shift+Enter 增為兩行，長草稿達 200px 後在輸入框內捲動，清空後回到單行，且輸入不寫入 inline height。同一 spec 量測補全選單及 Esc 提示相對於歷史區與 composer 的幾何，並操作歷史圖片預覽和 Jump to latest。
+
 `e2e/agent-flows.spec.ts` 的無輸出提示案例以 Playwright 控制 renderer 時間，透過 fake provider 啟動及停止實際回合，並用 IPC 控制串流、工具卡片、usage 和 retry 回報的時點。案例核對 30 秒門檻、各 View 時間、分頁切換、焦點保留、明確 retry 的優先序，以及輸出、停止與新回合的重置。`src/renderer/agentTabStore.test.ts` 另核對 session 持續 streaming 時的伺服器佇列交接。
 
 Renderer 串流回歸由 `src/renderer/agentTabStore.test.ts` 的假計時器驗證 50 ms 批次、非 delta 事件同步發布、finalize 去重及移除 tab 後取消 timer。`src/renderer/components/agent/MessageList.test.ts` 使用 React DOM 與 jsdom，核對 sibling 串流、nested array 重建、diff alignment 重用、記憶體摘要發布和隱藏 View 的 running spinner。上述 Agent flows E2E 暫停 renderer 時鐘後注入兩段 delta 及工具卡片，核對文字立即合併並先於工具卡片呈現，也核對執行中的隱藏 View 已移除 spinner。CPU、GPU 與 energy impact 仍需在實際桌面負載下量測。

@@ -364,6 +364,7 @@
 
 .agent-messages {
   anchor-name: --agent-history;
+  contain: layout style;
   flex: 1;
   min-height: min(100px, 30%);
   overflow-y: auto;
@@ -1712,6 +1713,7 @@ button.agent-perm-option {
 .agent-textarea {
   display: block;
   width: 100%;
+  field-sizing: content;
   background: transparent;
   color: var(--text);
   border: none;

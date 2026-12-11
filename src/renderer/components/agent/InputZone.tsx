@@ -279,16 +279,6 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef,
     clearEscPending();
   }, [stopEligible, clearEscPending]);
 
-  // Textarea auto-resize. Cap at 200px so a multi-screen paste
-  // doesn't push the timeline out of view.
-  useEffect(() => {
-    const el = inputRef.current;
-    if (el) {
-      el.style.height = 'auto';
-      el.style.height = Math.min(el.scrollHeight, 200) + 'px';
-    }
-  }, [input, inputRef]);
-
   const slashFilter = showSlashMenu ? input.slice(1).toLowerCase() : '';
   const filteredCommands = useSlashCommands(capabilities, slashFilter, tab?.skillCommandMenu?.entries);
   const highlightedIndex = filteredCommands.findIndex(command =>

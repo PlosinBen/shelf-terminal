@@ -3245,6 +3245,31 @@ test.describe('agent flows via fake provider', () => {
     await expect(err).toContainText('something broke');
   });
 
+  test('composer grows within its scroll cap without writing an inline height', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
+    await openAgentTab(page);
+    const input = page.locator('.agent-textarea:visible');
+    await expect(input).toBeEnabled();
+    await expect(input).toHaveAttribute('placeholder', 'Ask something...');
+    await expect(input).toHaveCSS('height', '24px');
+
+    await input.pressSequentially('draft');
+    await expect(input).toHaveCSS('height', '24px');
+    await input.press('Shift+Enter');
+    await expect(input).toHaveValue('draft\n');
+    await expect(input).toHaveCSS('height', '48px');
+
+    await input.fill(Array.from({ length: 12 }, (_, index) => `Draft line ${index + 1}`).join('\n'));
+    await expect(input).toHaveCSS('height', '200px');
+    expect(await input.evaluate(textarea => textarea.scrollHeight)).toBeGreaterThan(200);
+    await input.press('End');
+    await expect.poll(() => input.evaluate(textarea => textarea.scrollTop)).toBeGreaterThan(0);
+
+    await input.fill('');
+    await expect(input).toHaveCSS('height', '24px');
+    expect(await input.evaluate(textarea => textarea.style.height)).toBe('');
+  });
+
   test('composer sends by mouse, queues with Enter and stops by mouse without clearing the draft', async ({ shelfApp: { page: shell } }) => {
     const page = await setupProject(shell);
     await openAgentTab(page);
