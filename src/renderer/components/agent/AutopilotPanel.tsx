@@ -91,7 +91,7 @@ function WorkerRow({ worker, busy, parentUnavailable, onConfirmStop, onResume, r
         aria-haspopup="dialog" disabled={busy} onClick={() => name && setStopWorker({ name, release: registration.release })}>×</button>}
     </div>
     {operationError && <div className="autopilot-worker-detail autopilot-worker-error" role="alert">{operationError}</div>}
-    {resumeError && <div className="autopilot-worker-detail autopilot-worker-error" role="alert">{resumeError}</div>}
+    {awaiting && resumeError && <div className="autopilot-worker-detail autopilot-worker-error" role="alert">{resumeError}</div>}
     {hasDetails && <div className="autopilot-worker-detail" id={details} hidden={!expanded}>
       {awaiting && <div>{awaiting.goal}</div>}
       {awaiting && liveStatus !== 'Unknown' && <div>Execution status: {liveStatus}</div>}

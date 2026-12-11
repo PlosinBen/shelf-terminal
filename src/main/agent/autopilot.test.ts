@@ -275,7 +275,7 @@ it('rejects cross-project takeover and requires fresh selection after release', 
   expect(runtime.list(parent).tasks[0].workers).toEqual([]);
 });
 
-it('one-worker consent joins an active task without enabling global attach; restart only recovers its saved worker', async () => {
+it('one-worker consent joins an active task without enabling global attach; recovery restores the task without expanding grants', async () => {
   const second = { ...worker, projectId: 'second', agentViewId: 'second-worker', tabId: 'second-tab' };
   const savedSecond = { ...child, id: second.projectId, defaultTabs: [{ kind: 'agent', sessionId: second.agentViewId }], agentViews: { [second.agentViewId]: { provider: CLAUDE_PROVIDER } } };
   mocks.get.mockImplementation(id => id === project.id ? project : id === child.id ? child : savedSecond);
@@ -291,7 +291,8 @@ it('one-worker consent joins an active task without enabling global attach; rest
   const restarted = setup(() => [parent, worker, second]);
   await expect(restarted.runtime.attach(parent, task.id, second, 'Replay', () => true))
     .resolves.toMatchObject({ available: true, delivery: null, recovered: true, needsDispatch: false });
-  expect(restarted.runtime.list(parent).tasks[0].active).toBe(false);
+  expect(restarted.runtime.list(parent).tasks[0].active).toBe(true);
+  expect(restarted.runtime.list(parent).grants.attach).toBe(false);
   expect(restarted.deliver).not.toHaveBeenCalled();
 });
 
@@ -507,7 +508,7 @@ it.each([undefined, '', '   '])('rejects new attachment with missing or blank co
   await expect(runtime.attach(parent, undefined, worker, 'Explicit assignment', () => true)).resolves.toMatchObject({ available: true });
 });
 
-it('recovers a saved worker after restart without resuming the task or dispatching', async () => {
+it('recovers coordination after restart and dispatches the first work only on explicit send', async () => {
   const original = setup();
   await original.runtime.handoff({ parent, childProjectId: child.id, notePaths: ['notes/A.md'], startupText: null });
   const [task] = original.runtime.list(parent).tasks;
@@ -517,12 +518,27 @@ it('recovers a saved worker after restart without resuming the task or dispatchi
   expect(runtime.needsConsent(parent, task.id, target)).toBe(false);
   await expect(runtime.attach(parent, task.id, target, undefined, () => true))
     .resolves.toMatchObject({ delegationId: id, available: true, execution: 'running', delivery: null, recovered: true, needsDispatch: true });
-  expect(runtime.list(parent).tasks[0].active).toBe(false);
-  await expect(service.send(parent, id, 'Before resume')).rejects.toThrow('manual resume');
+  expect(runtime.list(parent).tasks[0].active).toBe(true);
+  await expect(service.send(parent, id, 'While running')).rejects.toThrow('busy');
   expect(service.snapshots()).toHaveLength(1);
   expect(deliver).not.toHaveBeenCalled();
   await expect(runtime.attach({ ...parent, agentViewId: 'another' }, task.id, target, 'Do not send', () => true)).rejects.toThrow();
   await expect(runtime.attach(parent, task.id, target, 'Do not send', () => false)).rejects.toThrow('Parent channel closed');
+  target.running = false;
+  const receipt = await service.send(parent, id, 'First assignment');
+  expect(receipt).toMatchObject({ state: 'received', workId: expect.any(String) });
+  await expect(runtime.attach(parent, task.id, target, undefined, () => true))
+    .resolves.toMatchObject({ activeWorkId: receipt.workId, recovered: true, needsDispatch: false });
+  await expect(service.send(parent, id, 'Duplicate assignment')).rejects.toThrow('busy');
+  expect(deliver).toHaveBeenCalledTimes(1);
+  service.intervene(id, true);
+  await expect(runtime.attach(parent, task.id, target, undefined, () => true)).rejects.toThrow('User intervention');
+  await expect(service.send(parent, id, 'During intervention')).rejects.toThrow('User intervention');
+  service.intervene(id, false);
+  runtime.detach(id);
+  service.stop(id);
+  await expect(runtime.attach(parent, task.id, target, undefined, () => true)).rejects.toThrow('Non-empty content');
+  expect(deliver).toHaveBeenCalledTimes(1);
 });
 
 it('shares a retry of failed initialization, reports the actual failure and never dispatches the held text', async () => {
@@ -551,6 +567,8 @@ it('shares a retry of failed initialization, reports the actual failure and neve
   expect(recoveredWorker.initError).toBeUndefined();
   expect(retry).toHaveBeenCalledTimes(2);
   expect(deliver.mock.calls.filter(([view]) => view.agentViewId === target.agentViewId)).toHaveLength(0);
+  await expect(service.send(parent, first.delegationId, 'Explicit first assignment')).resolves.toMatchObject({ state: 'received' });
+  expect(deliver.mock.calls.filter(([view]) => view.agentViewId === target.agentViewId)).toHaveLength(1);
 });
 
 it('preserves the outstanding work ID and uncertain delivery when recovering a connected worker', async () => {

@@ -38,6 +38,8 @@ Renderer 根樣式由 `e2e/features.spec.ts` 的 General font pickers 檢查 She
 
 Autopilot worker 授權由 `e2e/agent-delegation.spec.ts` 核對選擇、取消與目標綁定，由 worker authorization unit 核對主 frame、FIFO 及過期回覆。Worktree E2E 核對確認、快捷鍵、Git 與筆記操作。
 
+Autopilot MCP 接管由 `e2e/agent-delegation.spec.ts` 驗證重開後原 parent 可恢復協調、側欄更新及後續派送。 `e2e/worktree-manual-create.spec.ts` 的 capabilities timeout 案例透過 fake provider 驗證同一執行期間的接管與首次顯式派送。 `src/main/agent/autopilot.test.ts` 核對重連錯誤、並行重試、派送歷史、執行中的派工與介入和解除委派。
+
 Consultation runtime unit tests cover the owner and consultant bindings, an empty provider allowlist, model and effort precedence, follow-up after stop, turn settlement, wakeup suppression, dismissal and teardown. IPC unit tests verify owner-tab authorization. The dispatcher fixture checks that closing a consultant channel releases an in-flight event reader.
 
 ## UI 修正的截圖驗收

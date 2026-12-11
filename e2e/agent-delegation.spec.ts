@@ -385,7 +385,7 @@ test.describe('unified Autopilot takeover', () => {
     expect(ended.autopilot?.ended).toBe(true);
     expect(ended.autopilot?.reports).toHaveLength(1);
   });
-  test('release retains late reports; fresh selection reattaches; restart awaits manual resume', async ({}, info) => {
+  test('release retains late reports; fresh selection reattaches; MCP recovery resumes coordination after restart', async ({}, info) => {
     await (await activeProject()).locator('.tab-bar .tab').last().click({ button: 'right' });
     await (await activeProject()).getByRole('button', { name: 'Save to Default', exact: true }).click();
     const entry = await selectAndStart('slow:A');
@@ -433,6 +433,25 @@ test.describe('unified Autopilot takeover', () => {
     const parent = await activeProject();
     await expect(parent.locator('.agent-textarea:visible')).toBeEditable();
     expect(await page.evaluate(() => window.shelfApi.delegation.current())).toEqual([]);
+    const offlineRow = panel().locator(`[data-delegation-id="${offlineWorker.delegationId}"]`);
+    await offlineRow.getByRole('button', { name: /Details for/ }).click();
+    await savedRow.getByRole('button', { name: /Details for/ }).click();
+    const resume = savedRow.getByRole('button', { name: 'Resume coordination for 2 workers', exact: true });
+    await expect(offlineRow.getByRole('button', { name: 'Resume coordination for 2 workers', exact: true })).toBeVisible();
+    await app.evaluate(({ ipcMain }, { channel, resumeKind }) => {
+      const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...args: unknown[]) => unknown> })._invokeHandlers;
+      const original = handlers.get(channel)!;
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, (event, payload) => {
+        if (payload.kind === resumeKind) throw new Error('Coordination rejected by fixture');
+        return original(event, payload);
+      });
+    }, { channel: AUTOPILOT.IPC.CONTROL, resumeKind: AUTOPILOT.CONTROL.RESUME });
+    await resume.click();
+    await expect(savedRow.getByRole('alert')).toContainText('Coordination rejected by fixture');
+    await expect(offlineRow.getByRole('alert')).toHaveCount(0);
+    expect((await page.evaluate(() => window.shelfApi.autopilot.current())).tasks[0].active).toBe(false);
+
     await sendAgentPrompt(parent, 'apptool:' + AUTOPILOT.OP.ATTACH + ':' + JSON.stringify({
       taskId: tasks[0].id, projectId, agentViewId,
     }));
@@ -441,48 +460,16 @@ test.describe('unified Autopilot takeover', () => {
     await expect(recovery).toContainText('"available":true');
     await expect(recovery).toContainText('"needsDispatch":false');
     await expect(panel().locator('.autopilot-worker')).toHaveCount(2);
-    await expect(savedRow.locator('.autopilot-worker-status')).toHaveText('Awaiting resume');
+    await expect(savedRow.locator('.autopilot-worker-status')).toHaveText(/^● Idle$/);
     await expect(savedRow.getByRole('button', { name: /Stop delegation for/ })).toBeEnabled();
     expect(await page.evaluate(() => window.shelfApi.delegation.current())).toMatchObject([{ id: delegationId, delivery: null }]);
-    expect((await page.evaluate(() => window.shelfApi.autopilot.current())).tasks[0].active).toBe(false);
+    expect((await page.evaluate(() => window.shelfApi.autopilot.current())).tasks[0].active).toBe(true);
     expect(await page.getByRole('dialog', { name: 'Select delegated Agent' }).isVisible()).toBe(false);
     await expect(panel().getByRole('button', { name: /Resume coordination/ })).toHaveCount(0);
-    await sidebar().screenshot({ path: info.outputPath('saved-worker-recovered-awaiting-resume.png') });
-    await sendAgentPrompt(parent, 'apptool:' + DELEGATION.OP.SEND + ':' + JSON.stringify({ delegationId, content: 'Blocked before resume' }));
-    await expect(parent.locator('.agent-msg-reply:visible').filter({ hasText: 'manual resume' })).toBeVisible();
-
-    const offlineRow = panel().locator(`[data-delegation-id="${offlineWorker.delegationId}"]`);
-    await offlineRow.getByRole('button', { name: /Details for/ }).click();
-    await savedRow.getByRole('button', { name: /Details for/ }).click();
-    await expect(savedRow.getByText('Execution status: Idle')).toBeVisible();
-    await expect(offlineRow.getByText(/Execution status/)).toHaveCount(0);
-    const resume = savedRow.getByRole('button', { name: 'Resume coordination for 2 workers', exact: true });
-    const resumeFromOfflineWorker = offlineRow.getByRole('button', { name: 'Resume coordination for 2 workers', exact: true });
-    await expect(resumeFromOfflineWorker).toBeVisible();
-    const resumeProbe = await app.evaluateHandle(({ ipcMain }, { channel, resumeKind }) => {
-      const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...args: unknown[]) => unknown> })._invokeHandlers;
-      const original = handlers.get(channel)!;
-      const state = { reject: true };
-      ipcMain.removeHandler(channel);
-      ipcMain.handle(channel, (event, payload) => {
-        if (state.reject && payload.kind === resumeKind) throw new Error('Coordination rejected by fixture');
-        return original(event, payload);
-      });
-      return state;
-    }, { channel: AUTOPILOT.IPC.CONTROL, resumeKind: AUTOPILOT.CONTROL.RESUME });
-    await resume.click();
-    await expect(savedRow.getByRole('alert')).toContainText('Coordination rejected by fixture');
-    await expect(offlineRow.getByRole('alert')).toHaveCount(0);
-    await expect(sidebar().getByRole('alert')).toHaveCount(1);
-    expect((await page.evaluate(() => window.shelfApi.autopilot.current())).tasks[0].active).toBe(false);
-    await resumeProbe.evaluate(state => { state.reject = false; });
-    await resumeFromOfflineWorker.click();
-    await expect(parent.locator('.agent-messages:visible')).toContainText('Task resumed');
     await expect(panel().getByText('Task actions', { exact: true })).toHaveCount(0);
-    await expect(savedRow.getByText(/Awaiting resume/)).toHaveCount(0);
-    await expect(offlineRow.getByText(/Awaiting resume/)).toHaveCount(0);
+    await expect(offlineRow.locator('.autopilot-worker-status')).toHaveText('Unknown');
     await expect(sidebar().getByRole('alert')).toHaveCount(0);
-    expect(await page.evaluate(() => window.shelfApi.delegation.current())).toMatchObject([{ id: delegationId, delivery: null }]);
+    await sidebar().screenshot({ path: info.outputPath('saved-worker-recovered-active.png') });
     const probe = await app.evaluateHandle(({ ipcMain }, channel) => {
       const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...args: unknown[]) => unknown> })._invokeHandlers;
       const original = handlers.get(channel)!;

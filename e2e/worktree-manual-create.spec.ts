@@ -1931,19 +1931,26 @@ test.describe('user-initiated worktree create', () => {
         await expect(createReply).toContainText('getCapabilities timed out', { timeout: 38_000 });
         await expect(createReply).not.toContainText('Agent did not become ready');
       }
-      await page.locator('.sidebar-item.worktree-child', { hasText: 'init-timeout' }).click();
-      const firstTask = (await activeProject()).locator('.agent-msg-reply:visible').filter({ hasText: '.agent/features/demo.md' });
       if (twice) {
-        const overlay = (await activeProject()).locator('.agent-conn-overlay');
-        await expect(overlay).toContainText('getCapabilities timed out');
         expect(await relation()).toMatchObject({
           id: original.id, spike: { agentViewId: original.spike.agentViewId },
           autopilot: { waiting: true, ended: false, reports: [expect.objectContaining({ summary: expect.stringContaining('getCapabilities timed out') })] },
         });
-        await expect(firstTask).toHaveCount(0);
         expect(attempts()).toBe(2);
-        await overlay.getByRole('button', { name: 'Retry', exact: true }).click();
+        const [task] = (await page.evaluate(() => window.shelfApi.autopilot.current())).tasks;
+        const [{ projectId, agentViewId, delegationId }] = task.workers;
+        const parent = await activeProject();
+        await sendAgentPrompt(parent, 'apptool:' + AUTOPILOT.OP.ATTACH + ':' + JSON.stringify({ taskId: task.id, projectId, agentViewId }));
+        const recovery = parent.locator('.agent-msg-reply:visible').filter({ hasText: '"recovered":true' });
+        await expect(recovery).toContainText('"needsDispatch":true');
+        expect((await relation()).delivery).toBeNull();
+        await sendAgentPrompt(parent, 'apptool:' + DELEGATION.OP.SEND + ':' + JSON.stringify({
+          delegationId, content: 'Inspect .agent/features/demo.md after MCP recovery',
+        }));
+        await expect(parent.locator('.agent-msg-reply:visible').filter({ hasText: '"state":"received"' })).toBeVisible();
       }
+      await page.locator('.sidebar-item.worktree-child', { hasText: 'init-timeout' }).click();
+      const firstTask = (await activeProject()).locator('.agent-msg-reply:visible').filter({ hasText: '.agent/features/demo.md' });
       await expect(firstTask).toHaveCount(1);
       if (manual) {
         const retiredError = `ignored stale init error tabId=${original.spike.tabId} sessionId=${original.spike.agentViewId}`;

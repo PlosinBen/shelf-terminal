@@ -30,7 +30,7 @@ const tasksFile = new VersionedFile<TaskState, TaskState>({
   encode: state => state,
 });
 
-/** Persist before publishing new authority. Active consent to resume is process-local. */
+/** Persist before publishing new authority. Task activity is process-local. */
 export class AutopilotTasks {
   private tasks: AutopilotTask[] = [];
   private parents: z.infer<typeof parentSchema>[] = [];
@@ -65,7 +65,8 @@ export class AutopilotTasks {
   worker(ref: AgentViewRef) { return this.tasks.find(t => t.workers.some(w => sameAgentView(w, ref))); }
   require(id: string, caller: AgentViewRef, permission?: 'attach' | 'merge' | 'close') {
     const task = this.get(id);
-    if (!sameAgentView(task.parent, caller) || !this.active.has(id)) throw new Error('Autopilot requires its active parent and manual resume after restart');
+    if (!sameAgentView(task.parent, caller)) throw new Error('Autopilot requires its active parent');
+    if (!this.isActive(id)) throw new Error('Autopilot requires its active parent. Recover a registered worker or resume coordination in Shelf.');
     if (permission && !this.permissions(caller)[permission]) throw new Error('Autopilot permission required: ' + permission);
     return task;
   }
@@ -121,6 +122,7 @@ export class AutopilotTasks {
     if (!this.parents.some(p => sameAgentView(p.parent, parent))) throw new Error('Unknown Autopilot parent');
     this.save(this.tasks, this.released, this.parents.map(p => sameAgentView(p.parent, parent) ? { parent, grants } : p));
   }
+  isActive(id: string) { return this.active.has(id); }
   pause(id: string) { this.active.delete(id); }
   resume(id: string) { this.get(id); this.active.add(id); }
   end(id: string) {

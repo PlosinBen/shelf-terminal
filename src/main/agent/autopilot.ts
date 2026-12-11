@@ -231,7 +231,7 @@ export function createAutopilot(deps: Dependencies) {
     if (task && taskId === task.id && sameAgentView(task.parent, caller)) return false;
     return !taskId || !tasks().permissions(caller).attach || tasks().needsSelection(ref);
   }
-  async function recover(caller: DelegationView, ref: AgentViewRef, worker: TaskWorker, active: () => boolean) {
+  async function recover(caller: DelegationView, taskId: string, ref: AgentViewRef, worker: TaskWorker, active: () => boolean) {
     const id = worker.delegationId;
     const project = repo().get(ref.projectId);
     if (!project?.agentViews[ref.agentViewId] || project.parentProjectId !== caller.projectId || isWorktreeUnavailable(project)) {
@@ -247,16 +247,30 @@ export function createAutopilot(deps: Dependencies) {
     }
     await attempt;
     if (!active()) throw new Error('Parent channel closed');
-    const current = tasks().worker(ref)?.workers.find(w => sameAgentView(w, ref));
-    if (current?.delegationId !== id) throw new Error('Worker assignment has changed');
-    return { ...deps.service.status(caller, id)[0], recovered: true as const, needsDispatch: !hasDispatchedWork(current) };
+    const task = tasks().worker(ref);
+    const current = task?.workers.find(w => sameAgentView(w, ref));
+    if (!task || task.id !== taskId || !sameAgentView(task.parent, caller) || current?.delegationId !== id) {
+      throw new Error('Worker assignment has changed');
+    }
+    const [status] = deps.service.status(caller, id);
+    if (status.intervening) throw new Error(D.ERROR.INTERVENING);
+    if (closing.has(ref.projectId)) throw new Error('Worktree is closing');
+    namedWorker(task, id);
+    if (!status.available) throw new Error('Agent View is not available');
+    if (!tasks().isActive(task.id)) {
+      restoreWorkers(task, caller);
+      disconnected.delete(task.id);
+      tasks().resume(task.id);
+      publish();
+    }
+    return { ...status, recovered: true as const, needsDispatch: !hasDispatchedWork(current) };
   }
   async function attach(caller: DelegationView, taskId: string | undefined, ref: AgentViewRef, content: string | undefined, active: () => boolean) {
     if (!active()) throw new Error('Parent channel closed');
     const task = tasks().worker(ref);
     if (task) {
       if (taskId !== task.id || !sameAgentView(task.parent, caller)) throw new Error(D.ERROR.OCCUPIED);
-      return recover(caller, ref, task.workers.find(w => sameAgentView(w, ref))!, active);
+      return recover(caller, task.id, ref, task.workers.find(w => sameAgentView(w, ref))!, active);
     }
     if (!content?.trim()) throw new Error('Non-empty content is required for a new worktree attachment');
     const selected = deps.service.consumeSelection(caller, ref);
