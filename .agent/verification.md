@@ -55,7 +55,7 @@ Consultation runtime unit tests cover the owner and consultant bindings, an empt
 
 ## 唯讀諮詢
 
-`npm run test:e2e -- e2e/agent-consultation.spec.ts` 使用 Electron 與 fake provider，從 Project Edit 開啟授權，核對 transcript 歷史、即時事件、關閉、完成後保留、啟動失敗及行內結束確認。案例保存並排 transcript 和展開 Consult 卡片兩張截圖至 Playwright test output，並確認 IndexedDB 留存 owner 結論而未寫入顧問回覆。Renderer 單元測試涵蓋 owner tab 隔離、重播與串流重疊、teardown 與確認期限。
+`npm run test:e2e -- e2e/agent-consultation.spec.ts` 使用 Electron 與 fake provider，從 Project Edit 開啟授權，核對 transcript 歷史、即時事件、關閉、完成後保留、啟動失敗及行內結束確認。窄窗格案例核對 Read-only consultant 標籤可見，以及關閉按鈕置於標頭右側並與顧問標題上緣對齊。Playwright test output 保存窄版與一般寬度的並排 transcript，以及展開的 Consult 卡片。案例確認 IndexedDB 留存 owner 結論而未寫入顧問回覆。Renderer 單元測試涵蓋 owner tab 隔離、重播與串流重疊、teardown 與確認期限。
 
 ## Agent 鍵盤操作
 

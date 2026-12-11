@@ -37,9 +37,13 @@ export function ConsultationInspectPanel({ row, store, onClose }: {
     <aside className="agent-consultation-inspect" aria-label="Consultation transcript"
       {...linkSourceAttributes(row.projectId, row.ownerTabId)}>
       <header className="agent-consultation-header">
-        <strong className="agent-consultation-provider" title={title}>{title}</strong>
-        <StatusBadge>Read-only</StatusBadge>
-        <StatusBadge role="status" tone={row.state === 'completed' ? 'success' : 'neutral'}>{row.state}</StatusBadge>
+        <div className="agent-consultation-header-content">
+          <strong className="agent-consultation-provider" title={title}>{title}</strong>
+          <div className="agent-consultation-header-badges">
+            <StatusBadge>Read-only consultant</StatusBadge>
+            <StatusBadge role="status" tone={row.state === 'completed' ? 'success' : 'neutral'}>{row.state}</StatusBadge>
+          </div>
+        </div>
         <PanelButton variant="icon" aria-label="Close consultation transcript" onClick={onClose}>
           <CloseIcon size={14} />
         </PanelButton>

@@ -4,7 +4,7 @@ import { connectToProject, expect, modalDismissed, openAgentTab, sendAgentPrompt
 
 test.use({ homeProjectDirectories: false, capsDelayMs: 3_000 });
 
-test('inspects, completes and dismisses read-only consultations', async ({ shelfApp: { page, userDataDir } }, info) => {
+test('inspects, completes and dismisses read-only consultations', async ({ shelfApp: { app, page, userDataDir } }, info) => {
   await page.evaluate(cwd => window.shelfApi.project.add({
     name: 'Consultation fixture', cwd, connection: { type: 'local' }, maxTabs: 5,
   }), userDataDir);
@@ -38,10 +38,32 @@ test('inspects, completes and dismisses read-only consultations', async ({ shelf
   const view = row.getByRole('button', { name: 'View' });
   await view.click();
   await expect(view).toHaveAttribute('aria-pressed', 'true');
-  await expect(inspect.getByText('Read-only', { exact: true })).toBeVisible();
+  const close = inspect.getByRole('button', { name: 'Close consultation transcript' });
+  const header = inspect.locator('.agent-consultation-header');
+  const provider = header.locator('.agent-consultation-provider');
+  const windowHandle = await app.browserWindow(page);
+  const [originalWidth, originalHeight] = await windowHandle.evaluate(win => win.getContentSize());
+  const narrowWidth = await windowHandle.evaluate(win => {
+    win.setContentSize(720, win.getContentSize()[1]);
+    return win.getContentSize()[0];
+  });
+  await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(narrowWidth);
+
+  await expect(close).toBeVisible();
+  const closeBounds = (await close.boundingBox())!;
+  const providerBounds = (await provider.boundingBox())!;
+  const headerBounds = (await header.boundingBox())!;
+  const rightPadding = await header.evaluate(element => parseFloat(getComputedStyle(element).paddingRight));
+  expect.soft(Math.abs(closeBounds.y - providerBounds.y), 'close button aligns with the provider title').toBeLessThanOrEqual(1);
+  expect(Math.abs(headerBounds.x + headerBounds.width - closeBounds.x - closeBounds.width - rightPadding))
+    .toBeLessThanOrEqual(1);
+  await expect(inspect.getByText('Read-only consultant', { exact: true })).toBeVisible();
+  await workspace.screenshot({ path: info.outputPath('consultation-inspect-narrow.png'), animations: 'disabled' });
+  await windowHandle.evaluate((win, [width, height]) => win.setContentSize(width, height), [originalWidth, originalHeight]);
+  await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(originalWidth);
   await expect(inspect.locator('.agent-msg-reply')).toHaveText('Fake read-only consultation');
   await expect(inspect.getByRole('textbox')).toHaveCount(0);
-  await inspect.getByRole('button', { name: 'Close consultation transcript' }).click();
+  await close.click();
   await expect(inspect).toHaveCount(0);
   await expect(row).toBeVisible();
   await view.click();
