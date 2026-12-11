@@ -10,6 +10,7 @@ import { AgentDisplayContext } from './agent/AgentDisplayContext';
 import { AgentInputSourceHeader } from './agent/AgentInputSourceHeader';
 import { HistoryImage } from './agent/HistoryImage';
 import { CopyIcon } from './CopyIcon';
+import { observeMessageResize } from './agent-message-resize';
 import { renderMarkdown } from '../utils/markdown';
 import { alignLineDiff, type DiffRow } from '../utils/line-diff';
 import type { AgentDisplayMode, AgentDisplayKey, AgentFile, FoldBase } from '@shared/types';
@@ -172,10 +173,7 @@ function FoldReadingToggle({ expanded, label, onToggle }: { expanded: boolean; l
 function observeReadingOverflow(viewport: HTMLElement, content: Element, setOverflows: (value: boolean) => void) {
   const measure = () => setOverflows(viewport.scrollHeight > viewport.clientHeight);
   measure();
-  const observer = new ResizeObserver(measure);
-  observer.observe(viewport);
-  observer.observe(content);
-  return () => observer.disconnect();
+  return observeMessageResize(measure, viewport, content);
 }
 
 function FoldReadingBody({ children }: { children: React.ReactNode }) {
@@ -243,9 +241,7 @@ function CodeFold({ message, settingMode, nested }: {
     if (!el || preview.remaining) return;
     const measure = () => setWrapsPastPreview(el.scrollHeight > el.clientHeight);
     measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
+    return observeMessageResize(measure, el);
   }, [isExpanded, fullOutput, preview]);
   const toggleLabel = fullOutput ? 'Show preview' : preview.remaining
     ? `Show full output (${preview.lines.length + preview.remaining} lines)` : 'Show full output';

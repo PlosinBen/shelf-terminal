@@ -27,6 +27,7 @@ beforeEach(() => {
   // jsdom provides DOM APIs without a layout engine.
   vi.stubGlobal('ResizeObserver', class {
     observe() {}
+    unobserve() {}
     disconnect() {}
   });
   Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() });

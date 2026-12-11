@@ -846,6 +846,18 @@ test.describe('agent flows via fake provider', () => {
       await card.getByRole('button', { name: 'Show full output', exact: true }).click();
       await expect(outputBlock).toHaveText(wrapped.trim());
       await card.getByRole('button', { name: 'Show preview' }).click();
+      const setOutputWidth = (width: string) => outputBlock.evaluate((el, value) => { el.style.width = value; }, width);
+      const showFullOutput = card.getByRole('button', { name: 'Show full output', exact: true });
+      await setOutputWidth('600px');
+      const resizeOutput = 'wrapped output '.repeat(40).trim();
+      await sendCard(false, resizeOutput);
+      await expect(outputBlock).toHaveText(resizeOutput);
+      await expect(showFullOutput).toHaveCount(0);
+      await setOutputWidth('120px');
+      await expect(showFullOutput).toBeVisible();
+      await setOutputWidth('600px');
+      await expect(showFullOutput).toHaveCount(0);
+      await setOutputWidth('');
       await sendCard(false, 'alpha');
       await expect(card.locator('.fold-reading-controls button')).toHaveCount(0);
       await header.hover();
