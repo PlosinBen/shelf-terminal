@@ -72,7 +72,7 @@ describe('agent co-author trailer', () => {
   const trailer = 'Co-Authored-By: Example Agent <agent@example.com>';
   const missingTrailer = expect.stringContaining('Agent commits require a Co-Authored-By: Name <email> trailer');
 
-  it.each(['SHELF_SESSION', 'CLAUDECODE', 'CODEX_THREAD_ID'])('enforces the trailer when %s is set', (key) => {
+  it.each(['SHELF_SESSION', 'CLAUDECODE', 'CODEX_THREAD_ID', 'ANTIGRAVITY_AGENT'])('enforces the trailer when %s is set', (key) => {
     const env = { [key]: '1' };
     expect(validateCommitMessage(subject, env)).toEqual([missingTrailer]);
     expect(validateCommitMessage(`${subject}\n\n${trailer}`, env)).toEqual([]);
@@ -89,7 +89,7 @@ describe('agent co-author trailer', () => {
   });
 
   it('allows omission when all agent markers are empty', () => {
-    expect(validateCommitMessage(subject, { SHELF_SESSION: '', CLAUDECODE: '', CODEX_THREAD_ID: '' })).toEqual([]);
+    expect(validateCommitMessage(subject, { SHELF_SESSION: '', CLAUDECODE: '', CODEX_THREAD_ID: '', ANTIGRAVITY_AGENT: '' })).toEqual([]);
   });
 
   it('requires prose even when a valid co-author trailer is present', () => {

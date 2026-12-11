@@ -34,7 +34,7 @@ export function validateCommitMessage(message, env = process.env) {
   if (typesRequiringBody.has(type) && !body.some((line) => line.trim() && !gitTrailer.test(line))) {
     errors.push(`${type} commits require at least one non-empty body line other than a Git trailer.`);
   }
-  const isAgent = Boolean(env.SHELF_SESSION || env.CLAUDECODE || env.CODEX_THREAD_ID);
+  const isAgent = Boolean(env.SHELF_SESSION || env.CLAUDECODE || env.CODEX_THREAD_ID || env.ANTIGRAVITY_AGENT);
   if (isAgent && !messageLines.some((line) => coAuthorTrailer.test(line))) {
     errors.push('Agent commits require a Co-Authored-By: Name <email> trailer.');
   }
