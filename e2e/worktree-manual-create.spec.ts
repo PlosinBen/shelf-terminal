@@ -1753,6 +1753,7 @@ test.describe('user-initiated worktree create', () => {
     await dialog.getByRole('button', { name: 'Reset to default' }).click();
     await instruction.fill('Read this note first');
     await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+    await modalDismissed(dialog, 30_000);
     await expect(page.locator('.sidebar-item.active.worktree-child')).toContainText('feature/independent');
     await expect((await activeProject()).locator('.agent-messages:visible')).toContainText('Read this note first', { timeout: 12_000 });
     await expect((await activeProject()).locator('.agent-messages:visible')).toContainText('.agent/features/demo.md');
