@@ -63,6 +63,7 @@ Shelf 的設計須經得起企業 IT、資安及程式碼審查。工作環境�
 - **Terminal tabs** — per-project tab，底層是真實 pty process（node-pty + xterm.js）
 - **Agent tabs** — 在獨立分頁跑 Claude Code、Copilot CLI、Codex 或 Antigravity。輸入框支援多行編輯、貼上長 prompt、`@` 檔案路徑補全與 `!` shell 指令。
 - **Autopilot** — 讓 agent 把任務委派給另一個 agent（worker）。每個 worker 在獨立的 Git worktree 工作，你可以在 Autopilot 側欄集中查看進度與回報。
+- **唯讀顧問** — 請另一個 agent 在同一個專案審查設計或尚未提交的變更，直接在原對話查看顧問的意見。
 - **Web tabs** — 在分頁裡開網頁與 terminal 並列（在遠端專案顯示 `Local` 標記以區分本機網路與瀏覽器登入態），並支援於隔離分頁預覽本機與遠端的 Markdown、HTML 與圖片
 - **Git 變更檢視面板** — 唯讀右側面板，跨本機、SSH、Docker 與 WSL 查看未提交變更、近期 commit 與按需單檔 diff
 - **專案獨立視窗** — 可將一個專案的整組分頁移到獨立視窗，方便在不同螢幕並排工作。移出或收回主視窗時，終端機工作與 Agent 對話都能接續。
@@ -138,6 +139,12 @@ Shelf 會將專案設定的 `PATH` 路徑加在原有路徑前面。`SHELF_*` �
 - 超過 Settings 中 **Max Upload Size (MB)**（預設 50）的檔案會跳過並彈窗通知，其餘正常上傳
 - 第一次上傳時會自動建 `.tmp/.gitignore`（內容 `*`），避免污染 git
 - **自動清理**：project 第一個 tab 開啟後幾秒，會在背景刪除前次 Shelf session 留下的 upload 檔。當下 session 建立的檔案不會被動到（cutoff 從檔名的 timestamp prefix 解出來）。可在 **Edit Project → Clear uploaded files** 手動清理 — remote 未連線時按鈕會 disabled 並顯示提示
+
+### 唯讀顧問
+
+在 **Edit Project → Read-only consultation** 勾選這個專案可使用的顧問 provider。新專案預設都未勾選。接著就可以在 Agent View 說：「請 Codex 看一下我還沒提交的變更，有哪些測試漏了？」顧問會唯讀檢視目前的工作目錄，所以提交前就能請它審查。
+
+顧問工作時，你可以在原對話旁開啟顧問的對話紀錄。顧問提交的結論會保存在原對話歷史的 **Consult** 區塊。完整的顧問對話只保存在記憶體中，關閉該次諮詢、關閉 Agent View 或中斷專案連線時就會清除。
 
 ### Autopilot
 

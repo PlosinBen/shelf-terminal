@@ -62,6 +62,7 @@ Shelf is designed to support IT and security review in managed environments. Wor
 - **Terminal tabs** — per-project tabs backed by real pty processes (node-pty + xterm.js)
 - **Agent tabs** — run Claude Code, Copilot CLI, Codex, or Antigravity in a dedicated tab. The input supports multi-line editing, long prompts, `@` file path completion, and `!` shell commands.
 - **Autopilot** — ask an agent to delegate a task to another agent (a worker) in its own Git worktree. Follow worker progress and reports in the Autopilot sidebar.
+- **Read-only consultation** — ask another agent to review a design or uncommitted changes in the same project and bring its findings back to your conversation.
 - **Web tabs** — open web pages alongside your terminals (labeled `Local` in remote projects to indicate local network and browser session), and preview local or remote Markdown, HTML, and images in isolated tabs
 - **Git review panel** — read-only right sidebar for uncommitted changes, recent commits, and on-demand single-file diffs across local, SSH, Docker, and WSL projects
 - **Project windows** — move all of a project’s tabs into a separate window to work across monitors. Terminal sessions and agent conversations carry on when you move the tabs out or bring them back.
@@ -137,6 +138,12 @@ Paste or drag any file (image, PDF, archive, log, …) into the terminal. Shelf 
 - Files exceeding **Max Upload Size (MB)** in Settings (default 50) are skipped and reported via a popup; the rest still go through.
 - A `.tmp/.gitignore` (`*`) is dropped on first upload so the directory stays out of git.
 - **Auto-cleanup**: a few seconds after a project's first tab opens, leftover uploads from previous Shelf sessions are deleted in the background. Files created in the current session are never touched (the cutoff is decoded from each file's own timestamp prefix). Use **Edit Project → Clear uploaded files** for a manual purge — the button is disabled with a hint when the remote is not currently connected.
+
+### Read-only consultation
+
+In **Edit Project → Read-only consultation**, select the providers this project can consult. New projects start with none selected. Then ask in Agent View, for example, “Ask Codex to review my uncommitted changes for missing tests.” The consultant reads the current working directory, so it can review changes before you commit them.
+
+You can open the consultant’s transcript alongside the conversation while it works. Its submitted findings stay in the conversation history under **Consult**. The full transcript is kept in memory until you dismiss the consultation, close the Agent View, or disconnect the project.
 
 ### Autopilot
 
