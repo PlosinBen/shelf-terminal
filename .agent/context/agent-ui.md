@@ -360,6 +360,8 @@ Worker 引線沿用左側 subproject 的樹形規則。前方 worker 的垂直�
 
 已排隊與已開始執行的使用者訊息共用附件呈現。排隊時使用本機已備妥的縮圖與檔案顯示名稱，使純附件訊息等候期間也有可辨識的內容。
 
+歷史訊息的縮圖從該筆訊息保存的 `images` data URL 開啟 Shelf modal。標題優先使用對應圖片檔名，沒有附件 metadata 的歷史使用 `Image 1` 等標題。預覽先按比例顯示完整圖片，點圖可在原始尺寸捲動檢視，再點一次回到整圖。Close、Escape 和點背景都會關閉預覽並保留歷史列表的捲動位置。排隊中的縮圖維持靜態顯示。
+
 ## agent-ui#20 — Agent 執行中的無輸出計時 · [Decision]
 
 Agent View 自當前回合開始或最後一次輸出滿 30 秒後，在原 running 指示顯示 `Waiting for output · m:ss`，並保留雙 Esc 停止提示。Provider 明確回報的 `runningDetail` 優先顯示。清除該欄位後，指示依實際無輸出時間恢復。

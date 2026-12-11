@@ -238,6 +238,7 @@ title: shelf-terminal — Intent → File Index
 |--------|------|------|
 | Renderer 樣式載入與根元素設定 | `main.tsx`、`renderer-settings.ts`、`styles/tokens.css`、`styles/base.css` | Token、reset、根字體、主題與控制項繼承 |
 | Shelf 自繪 modal | `components/ShelfModalSurface.tsx` | 同文件 top layer 與焦點還原 |
+| Agent 歷史圖片預覽 | `components/agent/HistoryImage.tsx` | 歷史縮圖、整圖與原始尺寸預覽 |
 | Worker 授權 | `main/worker-authorization.ts`、`components/WorkerAuthorizationPrompt.tsx` | 授權請求佇列與 Shell 呈現 |
 | Workspace 框架與控制項樣式 | `styles/layout.css`、`styles/workspace-controls.css` | Sidebar、TabBar、Terminal、選單、命令選擇器、右側 dock shell、底部工具列、Worktree 對話框 |
 | 設定、內容面板與 Agent 樣式 | `styles/settings.css`、`styles/panels.css`、`styles/agent.css` | Folder Picker、Settings、Project Edit、SSH、Notes、Skills、Web、Backup、MCP、Agent 對話與狀態列 |

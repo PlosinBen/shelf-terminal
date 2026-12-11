@@ -1028,6 +1028,7 @@ test.describe('agent flows via fake provider', () => {
             [3, 'agent-source', 'saved collaborator input', { kind: 'agent', agentViewId: 'historical-view', displayName: 'Research at send time' }],
           ] as const) {
             store.add({ sessionId, timestamp: timestamp + offset, id, type: 'user', content,
+              ...(id === 'legacy-source' ? { images: ['data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='] } : {}),
               ...(source ? { inputMessage: {
                 msgId: id, source, content, attachments: id === 'telegram-source' ? [attachment] : [],
                 replyRequirement: id === 'telegram-source' ? 'brief-plain-text' : 'none',
@@ -1052,6 +1053,11 @@ test.describe('agent flows via fake provider', () => {
     page = await connectToProject(shell);
     await page.locator('.tab-bar .tab').last().click();
     await assertSources();
+    await page.getByRole('button', { name: 'Preview Image 1', exact: true }).click();
+    const legacyPreview = page.getByRole('dialog', { name: 'Image 1', exact: true });
+    await expect(legacyPreview.getByRole('img', { name: 'Image 1' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(legacyPreview).toHaveCount(0);
     expect((await storedAgentMessages(page)).find(row => row.id === 'telegram-source').inputMessage.attachments).toEqual([attachment]);
   });
 
@@ -1378,16 +1384,22 @@ test.describe('agent flows via fake provider', () => {
     ]);
   });
 
-  test('sends attachment-only input with uploaded metadata and local history preview', async ({ shelfApp: { page: shell, userDataDir } }) => {
+  test('sends attachment-only input and previews its screenshot from Agent history', async ({ shelfApp: { page: shell, userDataDir } }, info) => {
     const page = await setupAttachmentProject(shell, userDataDir);
     await openAgentTab(page);
-    await page.locator('.agent-textarea:visible').evaluate(target => {
-      const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
+    await sendAgentPrompt(page, 'text:Workspace review complete. The changes are ready to inspect.');
+    await expect(page.locator('.agent-msg-reply')).toContainText('Workspace review complete.');
+    const screenshot = (await page.screenshot({ scale: 'css' })).toString('base64');
+    const details = Array.from({ length: 28 }, (_, index) => `Reviewed file ${index + 1}.`).join('\n');
+    await sendAgentPrompt(page, `text:${details}`);
+    await expect(page.locator('.agent-msg-reply').last()).toContainText('Reviewed file 28.');
+    await page.locator('.agent-textarea:visible').evaluate((target, screenshot) => {
+      const bytes = Uint8Array.from(atob(screenshot), c => c.charCodeAt(0));
       const transfer = new DataTransfer();
       transfer.items.add(new File([bytes], 'shot.png', { type: 'image/png' }));
       transfer.items.add(new File(['hello-file'], 'note.txt', { type: 'text/plain' }));
       target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
-    });
+    }, screenshot);
     await expect(page.locator('.agent-attachment-chip')).toHaveCount(2);
     // Use the normal driver (click/fill/Enter), including for an empty body.
     await sendAgentPrompt(page, '');
@@ -1403,6 +1415,48 @@ test.describe('agent flows via fake provider', () => {
     expect(row.images).toEqual([expect.stringMatching(/^data:image\/png;base64,/)]);
     expect(fs.readFileSync(row.inputMessage.attachments.find((a: any) => a.kind === 'file').path, 'utf8')).toBe('hello-file');
     await expect(page.locator('.agent-msg-queued')).toHaveCount(0);
+
+    const history = page.getByRole('region', { name: 'Agent messages' });
+    const thumbnail = history.getByRole('button', { name: 'Preview shot.png', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'shot.png', exact: true });
+    const image = dialog.getByRole('img', { name: 'shot.png', exact: true });
+    const viewport = dialog.locator('.agent-history-image-body');
+    await thumbnail.focus();
+    await history.evaluate(element => { element.scrollTop -= 30; });
+    const scrollTop = await history.evaluate(element => element.scrollTop);
+    expect(scrollTop).toBeGreaterThan(0);
+    expect(scrollTop).toBeLessThan(await history.evaluate(element => element.scrollHeight - element.clientHeight));
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
+    const dimensions = () => image.evaluate((element: HTMLImageElement) => ({
+      width: element.width, height: element.height, originalWidth: element.naturalWidth, originalHeight: element.naturalHeight,
+    }));
+    const fitted = await dimensions();
+    expect(fitted.width).toBeLessThan(fitted.originalWidth);
+    expect(fitted.height).toBeLessThan(fitted.originalHeight);
+    expect(fitted.width / fitted.height).toBeCloseTo(fitted.originalWidth / fitted.originalHeight, 2);
+    expect(await viewport.evaluate(element =>
+      element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight)).toBe(true);
+    await page.screenshot({ path: info.outputPath('agent-history-image-fit.png'), animations: 'disabled' });
+    await dialog.getByRole('button', { name: 'Show original size' }).click();
+    expect(await dimensions()).toEqual({
+      ...fitted, width: fitted.originalWidth, height: fitted.originalHeight,
+    });
+    await viewport.evaluate(element => element.scrollTo(120, 120));
+    await expect.poll(() => viewport.evaluate(element => [element.scrollLeft, element.scrollTop])).toEqual([120, 120]);
+    await page.screenshot({ path: info.outputPath('agent-history-image-original.png'), animations: 'disabled' });
+    await dialog.getByRole('button', { name: 'Fit image' }).click();
+    expect(await dimensions()).toEqual(fitted);
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(thumbnail).toBeFocused();
+    expect(await history.evaluate(element => element.scrollTop)).toBe(scrollTop);
+    const thumbnailBounds = (await thumbnail.boundingBox())!;
+    await page.mouse.click(thumbnailBounds.x + thumbnailBounds.width / 2, thumbnailBounds.y + thumbnailBounds.height / 2);
+    await dialog.locator('.link-preview-overlay').click({ position: { x: 4, y: 4 } });
+    await expect(dialog).toHaveCount(0);
+    expect(await history.evaluate(element => element.scrollTop)).toBe(scrollTop);
+
     await sendAgentPrompt(page, 'text:usable after attachments');
     await expect(page.locator('.agent-messages:visible')).toContainText('usable after attachments');
   });

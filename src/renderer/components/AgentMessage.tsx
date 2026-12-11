@@ -8,6 +8,7 @@ import { AGENT_EXIT_INTERRUPTED_LABEL } from '@shared/app-exit';
 import { MCP_TOOL_CARD_LABEL } from '@shared/mcp';
 import { AgentDisplayContext } from './agent/AgentDisplayContext';
 import { AgentInputSourceHeader } from './agent/AgentInputSourceHeader';
+import { HistoryImage } from './agent/HistoryImage';
 import { CopyIcon } from './CopyIcon';
 import { renderMarkdown } from '../utils/markdown';
 import { alignLineDiff, type DiffRow } from '../utils/line-diff';
@@ -389,18 +390,19 @@ function MessageMarkdown({ content, streaming, codeControls = true }: {
   </>;
 }
 
-export function UserMessageContent({ content, inputMessage, images, files }: Pick<
+export function UserMessageContent({ content, inputMessage, images, files, previewImages }: Pick<
   Extract<AgentMsg, { type: 'user' }>, 'content' | 'inputMessage' | 'images' | 'files'
->) {
+> & { previewImages?: boolean }) {
   const hasAttachments = !!(images?.length || files?.length);
+  const imageAttachments = previewImages ? inputMessage?.attachments.filter(attachment => attachment.kind === 'image') : undefined;
   return <>
     <AgentInputSourceHeader source={inputMessage?.source} />
     {content && <div className="agent-msg-content">{content}</div>}
     {hasAttachments && (
       <div className="agent-msg-attachments">
-        {images?.map((url, i) => (
-          <img key={`img-${i}`} src={url} className="agent-msg-image" alt={`attachment ${i + 1}`} />
-        ))}
+        {images?.map((url, i) => previewImages
+          ? <HistoryImage key={i} url={url} title={imageAttachments?.[i]?.name || `Image ${i + 1}`} />
+          : <img key={i} src={url} className="agent-msg-image" alt={`attachment ${i + 1}`} />)}
         {files?.map((file) => (
           <span key={file.path} className="agent-msg-file-chip" title={file.path}>{file.displayPath}</span>
         ))}
@@ -554,7 +556,7 @@ export function AgentMessage({ message, cwd: _cwd, nested }: Props) {
     case 'user': {
       return (
         <div className="agent-msg agent-msg-user">
-          <UserMessageContent {...message} />
+          <UserMessageContent {...message} previewImages />
         </div>
       );
     }
