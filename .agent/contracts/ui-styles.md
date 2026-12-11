@@ -39,7 +39,7 @@ Settings 分頁共用 `.settings-section-title`（`--text-base`、600、`--text`
 
 Settings → Agent 的 Agent Profiles 使用可整列點擊的摘要列，顯示 provider 圖示、等寬名稱、模型與 effort、角色標籤及選用描述。摘要列 hover 使用 `--surface`。展開表單佔滿可用寬度，Remove 在左下並使用 `--danger`，Done 在右下。Worker Permissions 獨立呈現，Codex sandbox 沿用 140px 標籤欄。
 
-Project Edit 維持單頁，區段沿用 `.settings-section-title`、`.settings-divider` 與 `.settings-hint`。水平 `.settings-group` 的標籤欄預設為 140px，垂直區段的標題和 `.settings-checkbox` 隨容器寬度換行。環境變數及 Quick Commands 的控制項聚焦時使用 `--accent` 邊框，Quick Commands 的目標選單維持共用焦點環。Clear uploaded files 與 Settings 的 Clear Logs 使用相同的次要按鈕邊框。
+Project Edit 維持單頁，區段沿用 `.settings-section-title`、`.settings-divider` 與 `.settings-hint`。垂直欄位的間距沿用 Settings 的 12px，標題或核取方塊與緊接的提示相距 4px。Allowed Agent Providers 的核取方塊橫向排列，空間不足時換列，並以共用分隔線與角色開關分開。角色開關的標籤佔滿可用寬度，文字可隨容器換行。水平 `.settings-group` 的標籤欄預設為 140px。環境變數及 Quick Commands 的控制項聚焦時使用 `--accent` 邊框，Quick Commands 的目標選單維持共用焦點環。Clear uploaded files 與 Settings 的 Clear Logs 使用相同的次要按鈕邊框。
 
 ## 主題色與語意色（Theme & Semantic Colors）
 

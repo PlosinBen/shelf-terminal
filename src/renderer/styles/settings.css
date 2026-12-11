@@ -526,7 +526,18 @@
 .project-edit-field {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-3);
+}
+
+.project-edit-field > .settings-section-title + .settings-hint,
+.project-edit-field > .settings-checkbox + .settings-hint {
+  margin-top: calc(var(--space-2) * -1);
+}
+
+.project-edit-provider-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
 }
 
 .project-edit-body > fieldset {

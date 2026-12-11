@@ -89,19 +89,39 @@ test('project edit uses shared section and control styles', async ({ shelfApp: {
   expect(featureTitleLayout.width).toBeGreaterThan(140);
   expect(featureTitleLayout.lines).toBe(1);
   const dividers = panel.locator('.settings-divider');
-  await expect(dividers).toHaveCount(7);
+  const initScript = panel.getByRole('textbox', { name: 'Init Script', exact: true });
+  const initField = initScript.locator('..');
+  const initHint = initField.locator('.settings-hint');
+  const autopilot = panel.getByRole('checkbox', { name: 'Allow Autopilot to create worktrees' });
+  await expect(initField).toHaveCSS('row-gap', '12px');
+  await expect(initHint).toHaveCSS('margin-top', '-8px');
+  await expect(autopilot.locator('..').locator('+ .settings-hint')).toHaveCSS('margin-top', '-8px');
+  const initSpacing = await initHint.evaluate(hint => {
+    const bounds = hint.getBoundingClientRect();
+    return {
+      afterTitle: bounds.top - hint.previousElementSibling!.getBoundingClientRect().bottom,
+      beforeInput: hint.nextElementSibling!.getBoundingClientRect().top - bounds.bottom,
+    };
+  });
+  expect(initSpacing).toEqual({ afterTitle: 4, beforeInput: 12 });
+  await expect(dividers).toHaveCount(8);
   await expect(dividers.first()).toHaveCSS('background-color', theme.border);
   await expect(dividers.first()).toHaveCSS('height', '1px');
-  const providerGroups = ['Allowed Agent Providers'];
-  for (const name of providerGroups) {
-    const group = panel.getByRole('group', { name, exact: true });
-    const label = group.getByRole('checkbox').first().locator('..');
-    await expect(label).toHaveCSS('color', theme.text);
-    expect(await label.evaluate(el => el.clientWidth)).toBe(await group.evaluate(el => {
-      const style = getComputedStyle(el);
-      return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-    }));
-  }
+  const providerGroup = panel.getByRole('group', { name: 'Allowed Agent Providers', exact: true });
+  await expect(providerGroup.locator('label')).toHaveText(['Claude', 'Copilot', 'Codex', 'Antigravity']);
+  const providerList = providerGroup.locator('.project-edit-provider-list');
+  await expect(providerList).toHaveCSS('gap', '8px 16px');
+  await expect(providerList.locator('label').first()).toHaveCSS('color', theme.text);
+  await expect(providerGroup.locator('+ .settings-divider + .project-edit-field').getByRole('checkbox')).toBeVisible();
+  const measureProviderRows = () => providerList.evaluate(list => {
+    const bounds = list.getBoundingClientRect();
+    const labels = Array.from(list.children, label => label.getBoundingClientRect());
+    return {
+      rows: new Set(labels.map(label => label.top)).size,
+      fits: labels.every(label => label.left >= bounds.left && label.right <= bounds.right),
+    };
+  });
+  expect(await measureProviderRows()).toEqual({ rows: 1, fits: true });
   await expect(panel.getByText('Runs on every tab (environment setup)')).toHaveCSS('opacity', '1');
   const clear = panel.getByRole('button', { name: 'Clear uploaded files' });
   await expect(clear).toHaveCSS('border-top-width', '1px');
@@ -110,6 +130,16 @@ test('project edit uses shared section and control styles', async ({ shelfApp: {
   await body.evaluate(el => { el.scrollTop = 0; });
   await expect(panel.getByRole('textbox', { name: 'Feature Note Directory' })).toBeInViewport({ ratio: 1 });
   await panel.screenshot({ path: testInfo.outputPath('project-edit-top.png') });
+
+  await page.setViewportSize({ width: 260, height: 1250 });
+  const narrowProviders = await measureProviderRows();
+  expect(narrowProviders.rows).toBeGreaterThan(1);
+  expect(narrowProviders.rows).toBeLessThan(4);
+  expect(narrowProviders.fits).toBe(true);
+  await body.evaluate(el => { el.scrollTop = 0; });
+  await expect(autopilot).toBeInViewport({ ratio: 1 });
+  await panel.screenshot({ path: testInfo.outputPath('project-edit-260px.png') });
+  await page.setViewportSize({ width: 1000, height: 1250 });
 
   await panel.getByRole('button', { name: '+ Add Variable', exact: true }).click();
   await panel.getByRole('button', { name: '+ Add Command', exact: true }).click();

@@ -379,22 +379,25 @@ function ProjectEditor({ project, close, save }: {
           <div className="settings-divider" />
           <div className="project-edit-field" role="group" aria-labelledby="project-agent-providers-title">
             <h3 className="settings-section-title" id="project-agent-providers-title">Allowed Agent Providers</h3>
-            {visibleProviders.map(([provider, { label }]) => {
-              const inherited = !inheritedAgentProviders || inheritedAgentProviders.includes(provider);
-              return <label className="settings-checkbox" key={provider}>
-                <input type="checkbox" disabled={!inherited}
-                  checked={inherited && (!allowedAgentProviders || allowedAgentProviders.includes(provider))}
-                  onChange={e => {
-                    const checked = e.target.checked;
-                    setAllowedAgentProviders(current => {
-                      const selected = current ?? visibleProviders.map(([id]) => id);
-                      return checked ? [...selected, provider] : selected.filter(id => id !== provider);
-                    });
-                  }} />
-                {label}
-              </label>;
-            })}
+            <div className="project-edit-provider-list">
+              {visibleProviders.map(([provider, { label }]) => {
+                const inherited = !inheritedAgentProviders || inheritedAgentProviders.includes(provider);
+                return <label className="settings-checkbox" key={provider}>
+                  <input type="checkbox" disabled={!inherited}
+                    checked={inherited && (!allowedAgentProviders || allowedAgentProviders.includes(provider))}
+                    onChange={e => {
+                      const checked = e.target.checked;
+                      setAllowedAgentProviders(current => {
+                        const selected = current ?? visibleProviders.map(([id]) => id);
+                        return checked ? [...selected, provider] : selected.filter(id => id !== provider);
+                      });
+                    }} />
+                  {label}
+                </label>;
+              })}
+            </div>
           </div>
+          <div className="settings-divider" />
           {!project.parentProjectId && <div className="project-edit-field">
             <label className="settings-checkbox">
               <input type="checkbox" checked={autopilotCreateWorktrees} onChange={e => setAutopilotCreateWorktrees(e.target.checked)} />
