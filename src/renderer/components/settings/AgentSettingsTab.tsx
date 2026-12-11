@@ -2,9 +2,7 @@ import { CODEX_PROVIDER, visibleAgentProviderEntries } from '@shared/agent-provi
 import { CODEX_WORKER_PERMISSION, codexWorkerPermission } from '@shared/codex-worker-permission';
 import { WORKTREE_PREF_KEYS } from '@shared/worktree-agent-prefs';
 import { SettingsNumberField } from './SettingsNumberField';
-import React from 'react';
-import type { AppSettings, AgentDisplayMode, AgentPrefs } from '@shared/types';
-import { AGENT_DISPLAY_KEYS, DEFAULT_AGENT_DISPLAY } from '@shared/types';
+import type { AppSettings, AgentPrefs } from '@shared/types';
 import { CONSULTATION_DEFAULT_KEYS } from '@shared/settings-draft';
 
 interface Props {
@@ -15,31 +13,6 @@ interface Props {
 export function AgentSettingsTab({ draft, updateDraft }: Props) {
   return (
     <>
-      <div className="settings-section-title">Display</div>
-      <SettingsNumberField field="commandPreviewLines" draft={draft} updateDraft={updateDraft} />
-      <SettingsNumberField field="agentMessageGap" draft={draft} updateDraft={updateDraft} />
-      <div className="settings-hint settings-field-hint">Space between messages, including nested messages. Enter a finite number of 0 or more.</div>
-      {AGENT_DISPLAY_KEYS.map(({ key, label, hint }) => (
-        <React.Fragment key={key}>
-          <div className="settings-group">
-            <label className="settings-label" htmlFor={`agent-display-${key}`}>{label}</label>
-            <select
-              id={`agent-display-${key}`}
-              className="settings-select"
-              value={draft.agentDisplay?.[key] ?? DEFAULT_AGENT_DISPLAY[key]}
-              onChange={(e) => updateDraft({
-                agentDisplay: { ...draft.agentDisplay, [key]: e.target.value as AgentDisplayMode },
-              })}
-            >
-              <option value="collapsed">Collapsed</option>
-              <option value="expanded">Expanded</option>
-            </select>
-          </div>
-          {hint && <div className="settings-hint settings-field-hint">{hint}</div>}
-        </React.Fragment>
-      ))}
-
-      <div className="settings-divider" />
       <div className="settings-section-title">History</div>
       <SettingsNumberField field="agentInMemoryMaxMessages" draft={draft} updateDraft={updateDraft} />
       <div className="settings-hint settings-field-hint">How many messages stay rendered. Higher values use more memory and slow input typing. Disk history is unbounded — older messages stay in IDB and (in future) can be loaded back on demand.</div>

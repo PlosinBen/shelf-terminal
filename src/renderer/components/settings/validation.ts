@@ -4,9 +4,9 @@ import { type AppSettings } from '@shared/types';
 
 export const SETTINGS_TABS = {
   general: 'General',
-  worktree: 'Worktree',
-  terminal: 'Terminal',
+  appearance: 'Appearance',
   agent: 'Agent',
+  worktree: 'Worktree',
   models: 'Model Catalog',
   web: 'Web',
   shortcuts: 'Shortcuts',
@@ -34,10 +34,10 @@ export const NUMBER_FIELDS = {
   defaultMaxTabs: { tab: 'general', id: 'default-max-tabs', label: 'Max Tabs', min: 1, max: 20 },
   maxProjectWindows: { tab: 'general', id: 'max-project-windows', label: 'Max Project Windows', min: 1 },
   maxUploadSizeMB: { tab: 'general', id: 'max-upload-size', label: 'Max Upload Size (MB)', min: 1, max: 2048 },
-  fontSize: { tab: 'terminal', id: 'terminal-font-size', label: 'Font Size', min: 8, max: 32 },
-  scrollback: { tab: 'terminal', id: 'scrollback-lines', label: 'Scrollback Lines', min: 100, max: 100000 },
-  commandPreviewLines: { tab: 'agent', id: 'command-preview-lines', label: 'Command output preview lines', min: 1 },
-  agentMessageGap: { tab: 'agent', id: 'agent-message-gap', label: 'Message spacing (px)', min: 0, fractional: true },
+  fontSize: { tab: 'appearance', id: 'terminal-font-size', label: 'Font Size', min: 8, max: 32 },
+  scrollback: { tab: 'appearance', id: 'scrollback-lines', label: 'Scrollback Lines', min: 100, max: 100000 },
+  commandPreviewLines: { tab: 'appearance', id: 'command-preview-lines', label: 'Command output preview lines', min: 1 },
+  agentMessageGap: { tab: 'appearance', id: 'agent-message-gap', label: 'Message spacing (px)', min: 0, fractional: true },
   agentInMemoryMaxMessages: { tab: 'agent', id: 'in-memory-messages', label: 'In-Memory Messages', min: 50, max: 10000 },
   agentHistorySaveThrottleMs: { tab: 'agent', id: 'save-throttle', label: 'Save Throttle (ms)', min: 0, max: 60000 },
   agentIdleTeardownMinutes: { tab: 'agent', id: 'idle-teardown', label: 'Idle Teardown (min)', min: 0, max: 180 },
@@ -67,7 +67,7 @@ export function firstSettingsIssue(draft: AppSettings, baseline: AppSettings): F
   for (const key of ['interfaceFontFamily', 'fontFamily'] as const) {
     if (draft[key] !== baseline[key] && !CSS.supports('font-family', draft[key])) {
       const { id, label } = FONT_FIELDS[key];
-      return { tab: 'general', id: id + '-stack', label: label + ' stack', message: 'Enter a valid CSS font stack or select Default.' };
+      return { tab: 'appearance', id: id + '-stack', label: label + ' stack', message: 'Enter a valid CSS font stack or select Default.' };
     }
   }
 

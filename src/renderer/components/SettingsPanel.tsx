@@ -5,7 +5,7 @@ import { useStore, getUiSliceSnapshot, saveSettingsDraft, toggleSettings } from 
 import { recordCombo } from '../hooks/useKeybindings';
 import type { AppSettings, KeybindingAction } from '@shared/types';
 import { GeneralSettingsTab } from './settings/GeneralSettingsTab';
-import { TerminalSettingsTab } from './settings/TerminalSettingsTab';
+import { AppearanceSettingsTab } from './settings/AppearanceSettingsTab';
 import { AgentSettingsTab } from './settings/AgentSettingsTab';
 import { ModelsSettingsTab } from './settings/ModelsSettingsTab';
 import { ShortcutsSettingsTab } from './settings/ShortcutsSettingsTab';
@@ -250,6 +250,12 @@ function SettingsEditor({ baseline, close }: { baseline: AppSettings; close: () 
                 />
               )}
 
+              {activeTab === 'appearance' && <AppearanceSettingsTab draft={draft} updateDraft={updateDraft} />}
+
+              {activeTab === 'agent' && (
+                <AgentSettingsTab draft={draft} updateDraft={updateDraft} />
+              )}
+
               {activeTab === 'worktree' && <>
                 <section className="settings-worktree-section">
                   <h3 className="settings-section-title">Agent startup message</h3>
@@ -271,12 +277,6 @@ function SettingsEditor({ baseline, close }: { baseline: AppSettings; close: () 
                   </button>
                 </section>
               </>}
-
-              {activeTab === 'terminal' && <TerminalSettingsTab draft={draft} updateDraft={updateDraft} />}
-
-              {activeTab === 'agent' && (
-                <AgentSettingsTab draft={draft} updateDraft={updateDraft} />
-              )}
 
               {activeTab === 'models' && (
                 <ModelsSettingsTab draft={draft} updateDraft={updateDraft} />

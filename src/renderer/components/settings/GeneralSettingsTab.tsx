@@ -1,7 +1,5 @@
 import { SettingsNumberField } from './SettingsNumberField';
 import React from 'react';
-import { themes } from '../../themes';
-import { FontSettings } from './FontSettings';
 import type { AppSettings, LogLevel } from '@shared/types';
 import { formatBytes } from '../../utils/format-bytes';
 
@@ -19,23 +17,6 @@ interface Props {
 export function GeneralSettingsTab({ draft, updateDraft, pathInputRef, pathError, setPathError, logsPath, logsSize, refreshLogsSize }: Props) {
   return (
     <>
-      <div className="settings-section-title">Appearance</div>
-      <div className="settings-group">
-        <label className="settings-label" htmlFor="settings-theme">Theme</label>
-        <select
-          id="settings-theme"
-          className="settings-select"
-          value={draft.themeName}
-          onChange={(e) => updateDraft({ themeName: e.target.value })}
-        >
-          {themes.map((t) => (
-            <option key={t.name} value={t.name}>{t.label}</option>
-          ))}
-        </select>
-      </div>
-
-      <FontSettings draft={draft} updateDraft={updateDraft} />
-      <div className="settings-divider" />
       <div className="settings-section-title">Project Defaults</div>
       <div className="settings-group">
         <label className="settings-label" htmlFor="default-local-path">Default Local Path</label>

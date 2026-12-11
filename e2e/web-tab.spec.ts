@@ -142,7 +142,7 @@ test.describe('local Web navigation feedback', () => {
 
     await shell.getByRole('button', { name: 'Settings', exact: true }).click();
     const settings = shell.getByRole('dialog', { name: 'Settings' });
-    await expect(settings.getByRole('combobox', { name: 'Theme' })).toBeVisible();
+    await expect(settings.getByLabel('Default Local Path')).toBeVisible();
     await shell.keyboard.press('X');
     await page.mouse.click(x, y);
     await shell.keyboard.press('X');

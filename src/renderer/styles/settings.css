@@ -400,6 +400,10 @@
   margin: var(--space-1) 0;
 }
 
+.settings-appearance-divider {
+  flex-shrink: 0;
+}
+
 .settings-docker-row {
   display: flex;
   gap: var(--space-2);

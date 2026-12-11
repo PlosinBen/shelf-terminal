@@ -897,7 +897,7 @@ test.describe('agent flows via fake provider', () => {
       await expect(outputBlock).toHaveText(output.split('\n').slice(0, 16).join('\n'));
       await page.keyboard.press(`${modifier}+,`);
       const settings = await shelfModalPanel(shell, '.settings-panel');
-      await settings.getByRole('tab', { name: 'Agent', exact: true }).click();
+      await settings.getByRole('tab', { name: 'Appearance', exact: true }).click();
       const lineSetting = settings.getByLabel('Command output preview lines');
       const save = settings.getByRole('button', { name: 'Save', exact: true });
       await expect(lineSetting).toHaveValue('16');
@@ -2626,7 +2626,7 @@ test.describe('agent flows via fake provider', () => {
       const openSettings = async () => {
         await shell.getByRole('button', { name: 'Settings', exact: true }).click();
         const settings = await shelfModalPanel(shell, '.settings-panel');
-        await settings.getByRole('tab', { name: 'Agent', exact: true }).click();
+        await settings.getByRole('tab', { name: 'Appearance', exact: true }).click();
         return {
           settings, input: settings.getByLabel('Message spacing (px)'),
           save: settings.getByRole('button', { name: 'Save', exact: true }),

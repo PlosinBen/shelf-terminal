@@ -98,6 +98,7 @@ test('Shell preview opens the source document and project dialogs preserve the p
   await address.focus();
   await project.keyboard.press('ControlOrMeta+,');
   const settings = page.getByRole('dialog', { name: 'Settings' });
+  await settings.getByRole('tab', { name: 'Appearance', exact: true }).click();
   await settings.getByRole('combobox', { name: 'Theme' }).selectOption('nord');
   await settings.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(settings).toBeHidden();
@@ -244,7 +245,7 @@ test('global requests preserve the Shell composer and restore input', async ({ s
     const settings = shell.getByRole('dialog', { name: 'Settings', exact: true });
     if (channel === IPC.WEB_PERMISSION_REQUEST) {
       await shell.getByRole('button', { name: 'Settings', exact: true }).click();
-      await expect(settings.getByRole('combobox', { name: 'Theme' })).toBeVisible();
+      await expect(settings.getByLabel('Default Local Path')).toBeVisible();
     }
     await app.evaluate(({ BrowserWindow }, { shellUrl, projectId, channel, external }) => {
       const shell = BrowserWindow.getAllWindows().find(win => win.webContents.getURL() === shellUrl)!.webContents;
@@ -341,13 +342,14 @@ test('Settings first frame under Terminal and Agent load, with both themes', asy
     await settingsButton.click();
     await expect(settingsButton).toHaveAttribute('data-settings-frame-sample', /\d/);
     samples.push(JSON.parse((await settingsButton.getAttribute('data-settings-frame-sample'))!));
-    await expect(settings.getByRole('combobox', { name: 'Theme' })).toBeVisible();
+    await expect(settings.getByLabel('Default Local Path')).toBeVisible();
     await escapeDialog(settings);
   }
   console.log('Settings click to dialog frame (ms):', JSON.stringify(samples));
   await expect(page.locator('.agent-msg-reply', { hasText: 'benchmark-stream-0' })).toHaveCount(1);
   await expect(page.locator('.agent-msg-reply', { hasText: 'benchmark-stream-159' })).toHaveCount(0);
   await settingsButton.click();
+  await settings.getByRole('tab', { name: 'Appearance', exact: true }).click();
   await expect(settings.getByRole('combobox', { name: 'Theme' })).toHaveValue('catppuccin-mocha');
   await settings.screenshot({ path: info.outputPath('mocha-settings.png'), animations: 'disabled', scale: 'css' });
   await escapeDialog(settings);
@@ -363,6 +365,7 @@ test('Settings first frame under Terminal and Agent load, with both themes', asy
   await captureRemove('mocha');
   await selectTheme(page, 'catppuccin-latte');
   await settingsButton.click();
+  await settings.getByRole('tab', { name: 'Appearance', exact: true }).click();
   await expect(settings.getByRole('combobox', { name: 'Theme' })).toHaveValue('catppuccin-latte');
   await settings.screenshot({ path: info.outputPath('latte-settings.png'), animations: 'disabled', scale: 'css' });
   await escapeDialog(settings);

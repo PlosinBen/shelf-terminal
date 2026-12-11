@@ -136,8 +136,10 @@ test('shared settings retains form columns and checkbox interaction', async ({ s
   await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   const panel = page.locator('.settings-panel');
+  await panel.getByRole('tab', { name: 'Appearance', exact: true }).click();
   const theme = panel.locator('label', { hasText: 'Theme' });
   await expect(theme).toHaveCSS('width', '140px');
+  await panel.getByRole('tab', { name: 'General', exact: true }).click();
   const checkbox = panel.getByRole('checkbox', { name: 'Show memory usage' });
   await checkbox.check();
   await expect(checkbox).toBeChecked();

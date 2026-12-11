@@ -83,7 +83,8 @@ test('Agent tab identity survives startup, rename, reorder and reconnect in both
   for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     const panel = await shelfModalPanel(page, '.settings-panel');
-    await panel.locator('.settings-select').first().selectOption(theme);
+    await panel.getByRole('tab', { name: 'Appearance', exact: true }).click();
+    await panel.getByRole('combobox', { name: 'Theme' }).selectOption(theme);
     await panel.getByRole('button', { name: 'Save', exact: true }).click();
     await modalDismissed(panel);
     for (const width of [1400, 800]) {

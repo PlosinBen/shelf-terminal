@@ -1024,7 +1024,8 @@ test.describe('user-initiated worktree create', () => {
     await stubLocalFonts(page);
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     const settings = await shelfModalPanel(page, '.settings-panel');
-    await settings.locator('.settings-select').first().selectOption('catppuccin-latte');
+    await settings.getByRole('tab', { name: 'Appearance', exact: true }).click();
+    await settings.getByRole('combobox', { name: 'Theme' }).selectOption('catppuccin-latte');
     await settings.getByRole('button', { name: 'Save', exact: true }).click();
     await modalDismissed(settings);
     await resizeAutopilot(page, 350);

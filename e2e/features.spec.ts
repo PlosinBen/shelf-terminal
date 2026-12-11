@@ -77,6 +77,7 @@ test('settings panel opens with mod+comma', async ({ shelfApp: { page } }) => {
   await expect(panel).toBeVisible({ timeout: 3_000 });
 
   await expect(panel.locator('.settings-tab.active')).toHaveText('General');
+  await panel.getByRole('tab', { name: 'Appearance', exact: true }).click();
   const theme = panel.getByRole('combobox', { name: 'Theme' });
   const themeBorder = await theme.evaluate(element => getComputedStyle(element).borderTopColor);
   await panel.getByText('Theme', { exact: true }).click();
@@ -85,6 +86,7 @@ test('settings panel opens with mod+comma', async ({ shelfApp: { page } }) => {
   await expect(theme).toHaveCSS('outline-width', '2px');
   await expect(theme).not.toHaveCSS('border-top-color', themeBorder);
 
+  await panel.getByRole('tab', { name: 'General', exact: true }).click();
   const path = panel.getByPlaceholder('~ (home directory)');
   await path.fill('/nonexistent-shelf-settings-test/directory');
   await panel.getByRole('tab', { name: 'Model Catalog' }).click();
@@ -96,7 +98,7 @@ test('settings panel opens with mod+comma', async ({ shelfApp: { page } }) => {
   await expect(path).toHaveAccessibleDescription(await panel.locator('.settings-path-error').innerText());
   await panel.getByRole('tab', { name: 'Agent', exact: true }).click();
   await expect(panel.locator('.settings-section-title')).toHaveText([
-    'Display', 'History', 'Idle Sessions', 'Autopilot Worker Defaults', 'Read-only Consultation Defaults',
+    'History', 'Idle Sessions', 'Autopilot Worker Defaults', 'Read-only Consultation Defaults',
   ]);
 
   // Keybindings are on Shortcuts tab
@@ -114,6 +116,8 @@ test('saved themes apply button, label and validation colors in Settings', async
   const panel = page.locator('.settings-panel');
   const save = panel.getByRole('button', { name: 'Save', exact: true });
   await expect(save).toHaveCSS('color', 'rgb(30, 30, 46)');
+  const appearance = panel.getByRole('tab', { name: 'Appearance', exact: true });
+  await appearance.click();
   for (const [theme, ink, muted] of [
     ['nord', 'rgb(32, 37, 46)', 'rgb(164, 176, 194)'],
     ['fern', 'rgb(48, 35, 13)', 'rgb(184, 207, 168)'],
@@ -121,13 +125,15 @@ test('saved themes apply button, label and validation colors in Settings', async
     ['orchid', 'rgb(16, 54, 44)', 'rgb(216, 175, 208)'],
     ['catppuccin-latte', 'rgb(255, 255, 255)', 'rgb(83, 87, 108)'],
   ]) {
-    await panel.locator('.settings-select').first().selectOption(theme);
+    await panel.getByRole('combobox', { name: 'Theme' }).selectOption(theme);
     await save.click();
     await expect(panel).not.toBeVisible();
     await page.keyboard.press(`${modifier}+,`);
     await expect(save).toHaveCSS('color', ink);
+    await appearance.click();
     await expect(panel.getByText('Theme', { exact: true })).toHaveCSS('color', muted);
   }
+  await panel.getByRole('tab', { name: 'General', exact: true }).click();
   await panel.getByPlaceholder('~ (home directory)').fill('/nonexistent-shelf-test/dir');
   await save.click();
   await expect(panel.locator('.settings-path-error')).toHaveCSS('color', 'rgb(153, 33, 57)');
@@ -139,7 +145,7 @@ test('General saves the default local path in the existing settings file', async
   const panel = page.locator('.settings-panel');
   const localPath = panel.getByPlaceholder('~ (home directory)');
   await localPath.fill(userDataDir);
-  await panel.getByRole('tab', { name: 'Terminal', exact: true }).click();
+  await panel.getByRole('tab', { name: 'Appearance', exact: true }).click();
   await panel.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(panel).not.toBeVisible();
   const settingsFile = path.join(userDataDir, 'settings.json');
@@ -166,18 +172,21 @@ test('General validates and persists Max Project Windows', async ({ shelfApp: { 
   expect(await page.evaluate(async () => (await window.shelfApi.settings.load()).maxProjectWindows)).toBe(2);
 });
 
-test('General font pickers apply interface and monospace settings independently', async ({ shelfApp: { page } }) => {
+test('Appearance font pickers apply interface and monospace settings independently', async ({ shelfApp: { page } }) => {
   await stubLocalFonts(page, ['Courier']);
   const runtime = await ensureConnected(page);
   const openSettings = async () => {
     await page.keyboard.press(`${modifier}+,`);
-    return shelfModalPanel(page, '.settings-panel');
+    const settings = await shelfModalPanel(page, '.settings-panel');
+    await settings.getByRole('tab', { name: 'Appearance', exact: true }).click();
+    return settings;
   };
   let panel = await openSettings();
   let ui = panel.getByLabel('Interface Font', { exact: true });
   await ui.selectOption('custom');
   const interfaceStack = panel.getByLabel('Interface Font stack', { exact: true });
   await interfaceStack.fill('');
+  await panel.getByRole('tab', { name: 'General', exact: true }).click();
   await panel.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(interfaceStack).toBeFocused();
   await expect(interfaceStack).toHaveAttribute('aria-invalid', 'true');
@@ -216,9 +225,9 @@ test('settings cancel discards changes', async ({ shelfApp: { page } }) => {
   const panel = page.locator('.settings-panel');
   await expect(panel).toBeVisible({ timeout: 3_000 });
 
-  await panel.getByRole('tab', { name: 'Terminal', exact: true }).click();
+  await panel.getByRole('tab', { name: 'Appearance', exact: true }).click();
   // Change font size
-  const fontInput = panel.locator('.settings-input[type="number"]').first();
+  const fontInput = panel.getByLabel('Font Size');
   const originalValue = await fontInput.inputValue();
   const idleBorder = await fontInput.evaluate(element => getComputedStyle(element).borderTopColor);
   await fontInput.click();
@@ -234,8 +243,8 @@ test('settings cancel discards changes', async ({ shelfApp: { page } }) => {
   // Reopen and check value is unchanged
   await page.keyboard.press(`${modifier}+,`);
   await expect(panel).toBeVisible({ timeout: 3_000 });
-  await panel.getByRole('tab', { name: 'Terminal', exact: true }).click();
-  const currentValue = await panel.locator('.settings-input[type="number"]').first().inputValue();
+  await panel.getByRole('tab', { name: 'Appearance', exact: true }).click();
+  const currentValue = await panel.getByLabel('Font Size').inputValue();
   expect(currentValue).toBe(originalValue);
 
   await page.locator('.settings-close').click();

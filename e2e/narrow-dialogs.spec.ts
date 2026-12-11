@@ -39,7 +39,7 @@ for (const requestedWidth of [1000, 600, 400, 320]) {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     const settings = await shelfModalPanel(page, '.settings-panel');
     const settingsBody = settings.locator('.settings-body');
-    await expect(settings.locator('#settings-theme')).toBeVisible();
+    await expect(settings.getByLabel('Default Local Path')).toBeVisible();
     await expectNoHorizontalOverflow(settingsBody, settings, 'General settings');
     const settingsTabs = settings.getByRole('tablist', { name: 'Settings sections' });
     await expectNoHorizontalOverflow(settingsTabs, settings, 'Settings sections');
@@ -59,12 +59,17 @@ for (const requestedWidth of [1000, 600, 400, 320]) {
       expect.soft(textFits, `${label} label at ${width}px`).toEqual({ lines: 1, fits: true });
     }
     await settings.page().screenshot({ path: testInfo.outputPath('settings.png') });
-    for (const tab of ['Worktree', 'Terminal', 'Agent', 'Model Catalog', 'Web', 'Shortcuts']) {
+    for (const tab of ['Appearance', 'Agent', 'Worktree', 'Model Catalog', 'Web', 'Shortcuts']) {
       const tabButton = settings.getByRole('tab', { name: tab, exact: true });
       await tabButton.press('Enter');
       await expect(tabButton).toHaveClass(/\bactive\b/);
       await expectNoHorizontalOverflow(settingsBody, settings, tab);
     }
+    await settingsTabs.getByRole('tab', { name: 'Appearance', exact: true }).click();
+    const fileDiff = settings.getByLabel('File Diff', { exact: true });
+    await fileDiff.scrollIntoViewIfNeeded();
+    await expect(fileDiff).toBeInViewport({ ratio: 1 });
+    expect(await settingsBody.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
     await settingsTabs.getByRole('tab', { name: 'Shortcuts', exact: true }).press('Home');
     const generalTab = settingsTabs.getByRole('tab', { name: 'General', exact: true });
     await expect(generalTab).toBeFocused();
@@ -73,7 +78,6 @@ for (const requestedWidth of [1000, 600, 400, 320]) {
     const clearLogs = settings.getByRole('button', { name: 'Clear Logs' });
     await clearLogs.scrollIntoViewIfNeeded();
     await expect(clearLogs).toBeInViewport({ ratio: 1 });
-    expect(await settingsBody.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
 
     const closeEditor = async (panel: Locator, normalWidth: number) => {
       await expect(panel).toBeInViewport({ ratio: 1 });

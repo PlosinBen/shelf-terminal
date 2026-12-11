@@ -457,7 +457,7 @@ The Settings layout spec checks the Agent tab’s Codex worker permission defaul
 
 同一 spec 在 Settings 開啟時完成側欄 resize，確認 Worktree 分頁、草稿和焦點保留，再從 Cancel 重開確認背景已保存值。另一案例暫停路徑驗證 IPC，寫入衝突與非衝突設定後才放行，核對快捷鍵、worker 偏好與清除欄位的磁碟結果和重開畫面。
 
-同一 Settings spec 驗證清空數值、分頁切換後定位欄位與 Model Catalog 自訂模型的編輯。`e2e/features.spec.ts` 的字型案例另驗證清空自訂字型後聚焦並可修正。
+同一 Settings spec 驗證七個分頁的順序、General／Appearance／Agent 的區段、清空數值、跨分頁將焦點移到無效的 Appearance 欄位，以及 Model Catalog 自訂模型的編輯。Playwright 輸出保存 General、Appearance 上下段與 Agent 的 Electron 截圖。`e2e/features.spec.ts` 的字型案例另驗證從 General 跳回 Appearance 的無效自訂字型欄位，並在修正後儲存。
 
 `src/main/bootstrap.test.ts` 核對舊設定載入及首次原子寫入 v1、損壞檔備份與未知版號原檔保留。`src/main/ipc/settings.test.ts` 核對並行提交的合併，以及寫入失敗後保留主程序設定並繼續處理下一次提交。`e2e/workspace-controls.spec.ts` 從 v0 啟動，透過 Settings 儲存後核對實際 v1 檔案與快捷鍵衝突處理。
 
