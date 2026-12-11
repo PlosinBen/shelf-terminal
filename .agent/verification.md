@@ -202,6 +202,9 @@ Agent composer 的 Electron 行為由 `e2e/agent-flows.spec.ts` 覆蓋，包括 
 
 `e2e/agent-flows.spec.ts` 的無輸出提示案例以 Playwright 控制 renderer 時間，透過 fake provider 啟動及停止實際回合，並用 IPC 控制串流、工具卡片、usage 和 retry 回報的時點。案例核對 30 秒門檻、各 View 時間、分頁切換、焦點保留、明確 retry 的優先序，以及輸出、停止與新回合的重置。`src/renderer/agentTabStore.test.ts` 另核對 session 持續 streaming 時的伺服器佇列交接。
 
+Renderer 串流回歸由 `src/renderer/agentTabStore.test.ts` 的假計時器驗證 50 ms 批次、非 delta 事件同步發布、finalize 去重及移除 tab 後取消 timer。`src/renderer/components/agent/MessageList.test.ts` 使用 React DOM 與 jsdom，核對 sibling 串流、nested array 重建、diff alignment 重用、記憶體摘要發布和隱藏 View 的 running spinner。上述 Agent flows E2E 暫停 renderer 時鐘後注入兩段 delta 及工具卡片，核對文字立即合併並先於工具卡片呈現，也核對執行中的隱藏 View 已移除 spinner。CPU、GPU 與 energy impact 仍需在實際桌面負載下量測。
+
+
 `e2e/agent-flows.spec.ts` 延遲 Notes 的 Send to Chat 圖片上傳，核對 composer 進度、Send 停用、縮圖及送出後保存的附件。附件案例驗證圖片解碼、長路徑移除鍵的可及名稱及滑鼠和鍵盤操作。這些案例使用獨立專案路徑，避免其他 Electron 例項的上傳檔清理影響附件驗證。
 
 `npm run test:e2e -- e2e/antigravity-provider.spec.ts -g 'reads the uploaded file'` 在隔離 HOME 與 Project 中貼上文字檔，核對 composer chip，以及 ACP SDK fixture 依資源 URI 讀回檔名和內容標記。ACP unit 涵蓋附件單獨送出、混合圖片與文字、URI 編碼、遺失檔案與越界路徑拒絕。Copilot unit 核對一般對話送出資源連結及原生 slash 指令拒絕附件。官方 CLI 或模型服務如何讀取連結需另行驗證。

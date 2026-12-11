@@ -2431,6 +2431,7 @@ test.describe('agent flows via fake provider', () => {
       await sendAgentPrompt(page, 'delay:120000');
       await expect(messages.locator('.agent-msg-user')).toContainText('delay:120000');
       await expect(running).toHaveText(normal);
+      await expect(page.locator('.agent-loading-spinner')).toHaveCount(1);
       await publish(1, IPC.AGENT_MESSAGE, { type: 'reply', content: 'Second View output' });
       await expect(page.locator('.agent-msg-reply:visible')).toContainText('Second View output');
       await page.clock.fastForward(30_000);
@@ -2454,7 +2455,14 @@ test.describe('agent flows via fake provider', () => {
       await page.clock.fastForward(30_000);
       await expect(running).toHaveText(waiting('0:30'));
 
+      // The renderer clock is paused. The tool event must publish earlier deltas
+      // in timeline order without waiting for the batch timer.
+      await publish(0, IPC.AGENT_STREAM, { type: 'text', msgId: 'before-tool', content: 'Before the ' });
+      await publish(0, IPC.AGENT_STREAM, { type: 'text', msgId: 'before-tool', content: 'tool card' });
       await publish(0, IPC.AGENT_MESSAGE, { type: 'fold_code', msgId: 'wait-tool', label: 'Reading files' });
+      await expect(messages.locator('.agent-msg-reply, .agent-msg-fold')).toHaveText([
+        /First View partial/, /Before the tool card/, /Reading files/,
+      ]);
       await expect(page.locator('.agent-msg-fold:visible')).toContainText('Reading files');
       await expect(running).toHaveText(normal);
       await page.clock.fastForward(30_000);

@@ -3,7 +3,7 @@ import { AgentMessage, UserMessageContent } from '../AgentMessage';
 import { AgentDisplayContext } from './AgentDisplayContext';
 import { buildMessageTimeline, useAgentTab, type AgentTabState } from '../../agentTabStore';
 import { emitAgent } from '../../events';
-import { useStore } from '../../store';
+import { useStoreSelector } from '../../store';
 import { nextForceFollow } from './scroll-follow';
 import { DEFAULT_AGENT_MESSAGE_GAP } from '@shared/defaults';
 
@@ -62,17 +62,17 @@ function RunningIndicator({ since, detail }: { since: number | null; detail: str
  * Display prefs flow to `AgentMessage` children via `AgentDisplayContext`
  * (the list owns the config; messages don't reach into the global store).
  */
-export function MessageList({ tabId, visible, composerRef }: Props) {
+export const MessageList = React.memo(function MessageList({ tabId, visible, composerRef }: Props) {
   const tab = useAgentTab(tabId);
-  const { settings } = useStore();
+  const display = useStoreSelector(state => state.settings.agentDisplay);
+  const commandPreviewLines = useStoreSelector(state => state.settings.commandPreviewLines);
+  const messageGap = useStoreSelector(state => state.settings.agentMessageGap) ?? DEFAULT_AGENT_MESSAGE_GAP;
 
   const messages = tab?.messages ?? EMPTY_MESSAGES;
   const isExecutionActive = tab?.isExecutionActive ?? false;
   const pendingSends = tab?.pendingSends ?? EMPTY_PENDING_SENDS;
   const initStatus = tab?.initStatus ?? 'starting';
-  const agentDisplay = useMemo(() => ({ ...settings.agentDisplay, commandPreviewLines: settings.commandPreviewLines }),
-    [settings.agentDisplay, settings.commandPreviewLines]);
-  const messageGap = settings.agentMessageGap ?? DEFAULT_AGENT_MESSAGE_GAP;
+  const agentDisplay = useMemo(() => ({ ...display, commandPreviewLines }), [display, commandPreviewLines]);
 
   const timeline = useMemo(() => buildMessageTimeline(messages), [messages]);
 
@@ -167,9 +167,9 @@ export function MessageList({ tabId, visible, composerRef }: Props) {
           <AgentMessage key={msg.id} message={msg} nested={timeline.children[msg.id]} />
         ))}
 
-        {showSpinner && (
+        {visible && showSpinner && (
           <RunningIndicator
-            since={visible && isExecutionActive ? tab?.outputActivityAt ?? null : null}
+            since={isExecutionActive ? tab?.outputActivityAt ?? null : null}
             detail={tab?.runningDetail ?? null}
           />
         )}
@@ -204,4 +204,4 @@ export function MessageList({ tabId, visible, composerRef }: Props) {
       </div>
     </AgentDisplayContext.Provider>
   );
-}
+});

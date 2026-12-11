@@ -182,8 +182,7 @@ export function setShelfMcpStatus(tabId: string, value: ShelfMcpStatus): void {
     console.error('[shelf-mcp] invalid startup status', { tabId });
     return;
   }
-  tabs.set(tabId, { ...tab, shelfMcpStatus: status });
-  notify(tabId);
+  update(tabId, prev => ({ ...prev, shelfMcpStatus: status }));
 }
 
 export function setInMemoryMax(n: number) {
@@ -395,7 +394,7 @@ async function flushAgentHistory(sessionIds: readonly string[], cancelled: () =>
     const tab = tabs.get(tabId);
     const sessionId = tab?.sessionId ?? unsavedHistory.get(tabId)?.sessionId;
     if (!sessionId || !owned.has(sessionId) || !stillOwned(sessionId)) continue;
-    if (tab) flushChunkBuffer(tabId);
+    if (tab) flushAgentChunks(tabId);
     const pending = unsavedHistory.get(tabId);
     const dirty = [...(pending?.messages.values() ?? [])];
     const messages = new Map(dirty.map(message => [message.id, message]));
@@ -446,6 +445,7 @@ function trimMessagesInMemory(tabId: string) {
 // ── State updaters ──
 
 function update(tabId: string, mutator: (prev: AgentTabState) => AgentTabState) {
+  flushAgentChunks(tabId);
   const prev = tabs.get(tabId);
   if (!prev) return;
   const next = mutator(prev);
@@ -543,6 +543,8 @@ export function initTab(tabId: string, opts: InitTabOpts) {
   loadAgentMessagesLatest(opts.sessionId, inMemoryMax).then((loaded) => {
     if (historyLoadTokens.get(tabId) !== historyLoadToken) return;
     if (loaded.length === 0) return;
+    flushAgentChunks(tabId);
+    if (historyLoadTokens.get(tabId) !== historyLoadToken) return;
     const current = tabs.get(tabId);
     if (!current) return;  // tab removed during load
     const currentIds = new Set(current.messages.map((m) => m.id));
@@ -556,13 +558,13 @@ export function initTab(tabId: string, opts: InitTabOpts) {
 }
 
 export function removeTab(tabId: string) {
+  flushAgentChunks(tabId);
   historyLoadTokens.delete(tabId);
   const entry = pendingSaves.get(tabId);
   if (entry) {
     clearTimeout(entry.timer);
     doSaveCallback(tabId, true);
   }
-  clearChunkBuffer(tabId);
   tabs.delete(tabId);
   listeners.delete(tabId);
   const settled = Promise.all([...(historyWrites.get(tabId) ?? [])]).then(() => {});
@@ -580,12 +582,8 @@ export function upsertMessage(tabId: string, msg: AgentMsg) {
   // (provider 的 finalize content 是完整文字、已含所有 stream chunks)，
   // buffer 裡尚未 flush 的 delta 是 stale；不清會被下次 flush 追加到已
   // finalize 的 content 後面，導致結尾重複（例如「...可以開工。工。」）。
-  // Race window: finalize 在 33ms flush timer 觸發前抵達。
   const buffer = pendingChunks.get(tabId);
-  if (buffer?.has(msg.id)) {
-    buffer.delete(msg.id);
-    if (buffer.size === 0) clearChunkBuffer(tabId);
-  }
+  buffer?.delete(msg.id);
   update(tabId, (prev) => ({
     ...prev,
     messages: upsertById(prev.messages, msg),
@@ -603,48 +601,33 @@ export function upsertMessage(tabId: string, msg: AgentMsg) {
 
 // ── Stream chunk batching ──
 //
-// Raw incoming chunks (one per IPC 'agent:onStream' event) come in
-// fast — 30-60/sec for Claude — and naively writing to the store
-// per chunk would re-render MessageList just as often. We buffer
-// deltas per (tabId, msgId) and flush at most ~30 Hz (33ms timer).
-// Visual streaming looks identical at 30 Hz vs 60 Hz for text; we
-// halve the React work for free.
-//
-// Buffer shape: `pendingChunks[tabId][msgId] = { type, delta }`.
-// Concurrent msgIds in the same tab are rare in practice (provider
-// finalizes one before starting the next) but the nested map keeps
-// them independent if it ever happens.
+// A per-tab 50 ms window combines text and thinking deltas into one
+// publication. Non-delta mutations flush before reading or replacing messages
+// so content arrives in event order and a cancelled timer cannot publish later.
 
-interface ChunkBuffer { type: 'text' | 'thinking'; delta: string }
+interface ChunkBuffer { type: 'text' | 'thinking'; delta: string; timestamp: number }
 const pendingChunks = new Map<string, Map<string, ChunkBuffer>>();
 const chunkTimers = new Map<string, ReturnType<typeof setTimeout>>();
-const CHUNK_FLUSH_INTERVAL_MS = 33;
+const CHUNK_FLUSH_INTERVAL_MS = 50;
 
 function scheduleChunkFlush(tabId: string) {
-  if (chunkTimers.has(tabId)) return;  // already scheduled
-  const t = setTimeout(() => {
+  if (chunkTimers.has(tabId)) return;
+  chunkTimers.set(tabId, setTimeout(() => flushAgentChunks(tabId), CHUNK_FLUSH_INTERVAL_MS));
+}
+
+export function flushAgentChunks(tabId: string) {
+  const timer = chunkTimers.get(tabId);
+  if (timer !== undefined) {
+    clearTimeout(timer);
     chunkTimers.delete(tabId);
-    flushChunkBuffer(tabId);
-  }, CHUNK_FLUSH_INTERVAL_MS);
-  chunkTimers.set(tabId, t);
-}
-
-function clearChunkBuffer(tabId: string) {
-  const t = chunkTimers.get(tabId);
-  if (t) { clearTimeout(t); chunkTimers.delete(tabId); }
-  pendingChunks.delete(tabId);
-}
-
-function flushChunkBuffer(tabId: string) {
+  }
   const buffer = pendingChunks.get(tabId);
-  if (!buffer || buffer.size === 0) return;
   pendingChunks.delete(tabId);
+  if (!buffer?.size) return;
   const tab = tabs.get(tabId);
   if (!tab) return;  // tab gone — drop buffer
 
-  // Apply every buffered (msgId, delta) to a single new messages
-  // array. One reducer pass, one notify — even if 200 chunks landed
-  // in the 33 ms window for the same msgId, MessageList commits once.
+  // Publish all buffered messages in a single store snapshot.
   let messages = tab.messages;
   const touchedIds = new Set<string>();
   // The msgId that received the most recent chunk in this flush — the single
@@ -652,7 +635,7 @@ function flushChunkBuffer(tabId: string) {
   // segment (boundary-split mints a fresh message per tool boundary), so it is
   // settled below. Buffer is insertion-ordered → last key = most recent.
   let activeMsgId: string | undefined;
-  for (const [msgId, { type, delta }] of buffer) {
+  for (const [msgId, { type, delta, timestamp }] of buffer) {
     activeMsgId = msgId;
     let found = false;
     // Wire streamType ('text' | 'thinking') maps to renderer-side variants:
@@ -691,7 +674,7 @@ function flushChunkBuffer(tabId: string) {
             content: delta,
             streaming: tab.isExecutionActive,
             provider: tab.provider,
-            timestamp: Date.now(),
+            timestamp,
           } as AgentMsg,
         ];
       } else {
@@ -706,7 +689,7 @@ function flushChunkBuffer(tabId: string) {
             body: { content: delta, tone: 'muted' as const },
             streaming: tab.isExecutionActive,
             provider: tab.provider,
-            timestamp: Date.now(),
+            timestamp,
           } as AgentMsg,
         ];
       }
@@ -770,7 +753,7 @@ export function appendChunk(
     // happen.
     existing.delta += delta;
   } else {
-    buffer.set(chunkMsgId, { type, delta });
+    buffer.set(chunkMsgId, { type, delta, timestamp: Date.now() });
   }
   scheduleChunkFlush(tabId);
   // Persistence is decided at flush time from the current execution status:
@@ -903,6 +886,7 @@ export function clearPendingSends(tabId: string) {
 }
 
 export async function clearMessages(tabId: string) {
+  flushAgentChunks(tabId);
   const tab = tabs.get(tabId);
   if (!tab) return;
   // Invalidate the init-time IndexedDB read before changing either memory or
@@ -910,9 +894,6 @@ export async function clearMessages(tabId: string) {
   // snapshot, but its epoch check will now discard that result.
   historyLoadTokens.delete(tabId);
   unsavedHistory.delete(tabId);
-  // Drop deltas waiting for the 33ms renderer throttle. Otherwise their timer
-  // can append a stale reply immediately after messages becomes empty.
-  clearChunkBuffer(tabId);
   // Drop any queued dirty snapshots outright — don't flushSave, because
   // if the tab is streaming flushSave just re-arms the timer, then a
   // later fire would re-write pre-clear msgs back to IDB after we wipe
@@ -937,24 +918,12 @@ export async function clearMessages(tabId: string) {
 // ── Status actions (dumb setters — backend authoritative) ──
 
 export function setExecutionActive(tabId: string, value: boolean) {
-  const tab = tabs.get(tabId);
-  if (!tab) return;
-  const wasStreaming = tab.isExecutionActive;
-  if (wasStreaming === value) return;
-
-  // streaming → idle: flush any pending chunks **first** so the
-  // last partial deltas land in messages before we clear the
-  // `streaming: true` flag below. Otherwise the final chunks would
-  // be either dropped (clearChunkBuffer) or appear without the
-  // cursor having been visible (race between timer + finalize msg).
-  if (wasStreaming && !value) {
-    flushChunkBuffer(tabId);
-  }
-
-  // Re-read tab — flushChunkBuffer may have written new messages.
-  // Using `tab` (pre-flush snapshot) here would clobber those writes.
+  // Apply the last deltas under the prior execution state before settling
+  // streaming flags, or starting a new execution.
+  flushAgentChunks(tabId);
   const cur = tabs.get(tabId);
-  if (!cur) return;
+  if (!cur || cur.isExecutionActive === value) return;
+  const wasStreaming = cur.isExecutionActive;
   let nextMessages = cur.messages;
   let mutated = false;
   // Streaming → idle: clear `streaming` flag on any text/thinking that
@@ -1326,7 +1295,7 @@ type AgentTabSnapshot = Omit<AgentTabState, 'dismissedTaskIds' | 'promotedClient
 };
 
 export function snapshotAgentTab(tabId: string): AgentTabSnapshot | undefined {
-  flushChunkBuffer(tabId);
+  flushAgentChunks(tabId);
   const state = tabs.get(tabId);
   if (!state) return;
   return {
@@ -1337,6 +1306,7 @@ export function snapshotAgentTab(tabId: string): AgentTabSnapshot | undefined {
 }
 
 export function restoreAgentTab(tabId: string, state: AgentTabSnapshot): void {
+  flushAgentChunks(tabId);
   tabs.set(tabId, {
     ...state,
     dismissedTaskIds: new Set(state.dismissedTaskIds),
@@ -1347,11 +1317,11 @@ export function restoreAgentTab(tabId: string, state: AgentTabSnapshot): void {
 }
 
 export function releaseTransferredAgentTab(tabId: string): void {
+  flushAgentChunks(tabId);
   historyLoadTokens.delete(tabId);
   const pending = pendingSaves.get(tabId);
   if (pending) clearTimeout(pending.timer);
   pendingSaves.delete(tabId);
-  clearChunkBuffer(tabId);
   tabs.delete(tabId);
   unsavedHistory.delete(tabId);
   notify(tabId);

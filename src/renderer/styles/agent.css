@@ -1119,6 +1119,7 @@ button.fold-header:focus-visible,
   border-top-color: var(--accent);
   border-radius: 50%;
   animation: agent-spin 0.8s linear infinite;
+  will-change: transform;
 }
 
 @keyframes agent-spin {

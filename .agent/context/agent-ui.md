@@ -248,9 +248,9 @@ Device login 的開始 IPC 拒絕或回傳 false 時，以 alert 顯示原因並
 
 **Symptom**：Clear History 已把 timeline 清空後，舊的 tool / reply 卡片又出現；IndexedDB 本身可能已經刪除，但 renderer memory 被舊 snapshot 回填。
 
-**Root cause**：Agent tab 初始化會非同步讀取 IndexedDB，而 clear 不會自動取消已開始的 read transaction；若舊 load 在 clear 後才 resolve，就會把 pre-clear snapshot merge 回當前 store。同時，33ms renderer throttle 中尚未 flush 的 stream chunk 也能在 clear 後 append 回 timeline。
+**Root cause**：Agent tab 初始化會非同步讀取 IndexedDB，而 clear 不會自動取消已開始的 read transaction；若舊 load 在 clear 後才 resolve，就會把 pre-clear snapshot merge 回當前 store。同時，renderer 的串流批次 中尚未 flush 的 stream chunk 也能在 clear 後 append 回 timeline。
 
-**Fix / note**：Per-tab history load 使用 per-init identity token；init 捕捉 token，clear 與 remove 先 invalidate，load resolve 時只有 token 仍一致才可 merge。Clear 也必須取消 chunk timer 並丟棄 pending buffer。這只使 renderer-owned pre-clear work 失效，不改變 session-scoped content 可在 execution idle 後抵達的契約（`agent-ui#9`）。
+**Fix / note**：Per-tab history load 使用 per-init identity token；init 捕捉 token，clear 與 remove 先 invalidate，load resolve 時只有 token 仍一致才可 merge。Clear 先同步發布 pending chunk 並取消 timer，再清除已發布的訊息及待儲存快照。這只使 renderer-owned pre-clear work 失效，不改變 session-scoped content 可在 execution idle 後抵達的契約（`agent-ui#9`）。
 
 Agent View 的 Clear History 在回覆中、尚有 pending sends 或沒有訊息及背景任務卡片時停用。確認視窗會說明清除該 View 的訊息、本機儲存的訊息歷史及背景任務卡片，並保留草稿與 provider 對話脈絡。切換 View 會關閉確認視窗。原生確認視窗優先使用 Escape 關閉，取消 pane 中待確認的停止手勢。確認前以最新 store state 比對原 tab/session、回覆與排隊狀態，以及開窗時的訊息和任務卡片快照。若期間有新回合或歷史更新，原確認失效。
 
@@ -368,7 +368,7 @@ Worker 引線沿用左側 subproject 的樹形規則。前方 worker 的垂直�
 
 Agent View 自當前回合開始或最後一次輸出滿 30 秒後，在原 running 指示顯示 `Waiting for output · m:ss`，並保留雙 Esc 停止提示。Provider 明確回報的 `runningDetail` 優先顯示。清除該欄位後，指示依實際無輸出時間恢復。
 
-各 View 使用自己的單調時鐘時間戳，切換分頁保留已經過的時間。連線心跳、usage、排隊提示、使用者訊息與獨立背景工作事件都不刷新時間。串流與工具卡片更新沿用現有內容路徑。計時器只更新可見的 running 指示，避免定時重繪歷史或重新執行列表的捲動跟隨。
+各 View 使用自己的單調時鐘時間戳，切換分頁保留已經過的時間。連線心跳、usage、排隊提示、使用者訊息與獨立背景工作事件都不刷新時間。串流與工具卡片更新沿用現有內容路徑。只有可見的 View 掛載 running 指示、計時器與 spinner。回到 View 時，指示從原時間戳計算等待時間。
 
 ## agent-ui#21 — Agent 檔案預覽關閉後的連結外框 · [Gotcha]
 
@@ -387,3 +387,10 @@ View 在原工作區右側開啟唯讀 transcript。關閉 transcript 只收起�
 Renderer 的諮詢 store 由 owner tab 持有，隨 Agent View 卸載解除訂閱並清除。開啟 transcript 時載入歷史並以事件 offset 接合即時串流。顧問 transcript 與列只存在記憶體，owner timeline 的 Consult 結論和錯誤則沿用可折疊 Markdown 與正常歷史儲存。
 
 Consult 卡片唯一的按鈕是卡片收合標題。卡片內的 fenced code 直接顯示內容，保留一般 Markdown 的程式碼樣式。
+
+
+## agent-ui#23 — 串流批次與歷史卡片的渲染邊界 · [Decision]
+
+文字與 thinking delta 在每個 Agent tab 內累積 50 ms 後一次發布。工具卡片、狀態、決策、送出與其他非 delta 更新先同步發布待處理的 delta，並取消原 timer。Finalize 帶有同一訊息的完整內容時取代該訊息尚未發布的 delta。Tab 關閉或 View 卸載時也同步發布待處理的 delta。
+
+MessageList 另外訂閱三個全域設定欄位：Agent 顯示模式、命令預覽行數、訊息間距。Timeline 重建時會重新分組 nested array，未變更的訊息物件及 nested 成員讓 React 略過舊卡片。已展開的 Diff 卡片依 diff 物件重用行對齊結果。

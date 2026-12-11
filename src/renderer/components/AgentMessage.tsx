@@ -92,6 +92,26 @@ function SideBySideDiff({ rows, oldStart = 1, newStart = 1 }: { rows: DiffRow[];
   );
 }
 
+function DiffBody({ diff }: { diff: AgentDiff }) {
+  const content = useMemo(() => {
+    if (!('hunks' in diff)) {
+      const rows = alignLineDiff(diff.oldString.split('\n'), diff.newString.split('\n'));
+      return <SideBySideDiff rows={rows} />;
+    }
+
+    return diff.hunks.map((hunk, index) => (
+      <div className="agent-diff-hunk" key={index}>
+        <div className="agent-diff-hunk-range">
+          {`@@ -${hunk.oldStart},${hunk.oldLines.length} +${hunk.newStart},${hunk.newLines.length} @@`}
+        </div>
+        <SideBySideDiff rows={alignLineDiff(hunk.oldLines, hunk.newLines)} oldStart={hunk.oldStart} newStart={hunk.newStart} />
+      </div>
+    ));
+  }, [diff]);
+
+  return <FoldReadingBody>{content}</FoldReadingBody>;
+}
+
 interface FoldHeaderProps {
   label: string;
   subtitle?: string;
@@ -411,7 +431,7 @@ export function UserMessageContent({ content, inputMessage, images, files, previ
   </>;
 }
 
-export function AgentMessage({ message, cwd: _cwd, nested }: Props) {
+export const AgentMessage = React.memo(function AgentMessage({ message, nested }: Props) {
   const agentDisplay = useContext(AgentDisplayContext);
 
   const resolveDisplayMode = (key: AgentDisplayKey): AgentDisplayMode => {
@@ -534,21 +554,7 @@ export function AgentMessage({ message, cwd: _cwd, nested }: Props) {
           {hasError && (
             <div className="fold-error-banner">{message.errorMessage}</div>
           )}
-          {isExpanded && message.body?.diff && (() => {
-            const diff = message.body.diff;
-            return (
-              <FoldReadingBody>
-                {'hunks' in diff ? diff.hunks.map((hunk, index) => (
-                  <div className="agent-diff-hunk" key={index}>
-                    <div className="agent-diff-hunk-range">
-                      {`@@ -${hunk.oldStart},${hunk.oldLines.length} +${hunk.newStart},${hunk.newLines.length} @@`}
-                    </div>
-                    <SideBySideDiff rows={alignLineDiff(hunk.oldLines, hunk.newLines)} oldStart={hunk.oldStart} newStart={hunk.newStart} />
-                  </div>
-                )) : <SideBySideDiff rows={alignLineDiff(diff.oldString.split('\n'), diff.newString.split('\n'))} />}
-              </FoldReadingBody>
-            );
-          })()}
+          {isExpanded && message.body?.diff && <DiffBody diff={message.body.diff} />}
         </div>
       );
     }
@@ -568,4 +574,11 @@ export function AgentMessage({ message, cwd: _cwd, nested }: Props) {
       return null;
     }
   }
-}
+}, (prev, next) => {
+  if (prev.message !== next.message) return false;
+  if (prev.nested === next.nested) return true;
+  // Timeline rebuilding allocates new arrays while preserving unchanged messages.
+  return prev.nested !== undefined && next.nested !== undefined
+    && prev.nested.length === next.nested.length
+    && prev.nested.every((child, index) => child === next.nested?.[index]);
+});

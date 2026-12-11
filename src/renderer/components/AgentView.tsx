@@ -16,6 +16,7 @@ import { AuthPane } from './agent/AuthPane';
 import { ShelfMcpBanner } from './agent/ShelfMcpBanner';
 import {
   initTab as initTabStore,
+  flushAgentChunks,
   useAgentTab,
 } from '../agentTabStore';
 import { emitAgent, emitUpdateProject } from '../events';
@@ -103,6 +104,9 @@ export function AgentView({ tabId, sessionId, cwd, connection, provider, project
     emitAgent('agent:init', { tabId, cwd, connection, provider, sessionId, opts: { intent: savedPrefs, projectId, displayName } });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabId]);
+  // Flush the current batch on unmount even when the store survives the View.
+  useEffect(() => () => flushAgentChunks(tabId), [tabId]);
+
   // Main registers the owner tab when it receives the init above. Transferred
   // tabs already have a renderer binding when they mount.
   useEffect(() => {

@@ -445,7 +445,7 @@ describe('agentTabStore — message actions', () => {
     expect(dirty.find((m) => m.id === 'm1')!.timestamp).toBe(1000);
   });
 
-  it('appendChunk buffers deltas and flushes after the 33ms window', () => {
+  it('appendChunk buffers deltas and flushes after the 50ms window', () => {
     setExecutionActive(TAB, true);
     appendChunk(TAB, 'chunk-1', 'Hello ', 'text');
     appendChunk(TAB, 'chunk-1', 'world', 'text');
@@ -453,7 +453,7 @@ describe('agentTabStore — message actions', () => {
     // in the chunk buffer, not in the store slice.
     expect(__getTabForTests(TAB)!.messages.length).toBe(0);
 
-    vi.advanceTimersByTime(33);
+    vi.advanceTimersByTime(50);
 
     const msgs = __getTabForTests(TAB)!.messages;
     expect(msgs.length).toBe(1);
@@ -466,7 +466,9 @@ describe('agentTabStore — message actions', () => {
     const unsub = __subscribeForTests(TAB, () => { notifyCount += 1; });
     for (let i = 0; i < 10; i++) appendChunk(TAB, 'chunk-1', 'x', 'text');
     expect(notifyCount).toBe(0);  // nothing flushed yet
-    vi.advanceTimersByTime(33);
+    vi.advanceTimersByTime(49);
+    expect(notifyCount).toBe(0);
+    vi.advanceTimersByTime(1);
     expect(notifyCount).toBe(1);  // ten chunks → one re-render
     unsub();
   });
@@ -474,7 +476,7 @@ describe('agentTabStore — message actions', () => {
   it('appendChunk for separate msgIds in same window merges into one flush', () => {
     appendChunk(TAB, 'm1', 'A', 'text');
     appendChunk(TAB, 'm2', 'B', 'thinking');
-    vi.advanceTimersByTime(33);
+    vi.advanceTimersByTime(50);
     const msgs = __getTabForTests(TAB)!.messages;
     expect(msgs.length).toBe(2);
     expect(msgs.find((m) => m.id === 'm1')).toBeDefined();
@@ -489,12 +491,12 @@ describe('agentTabStore — message actions', () => {
     // linger with a blinking caret until execution-end idle.
     setExecutionActive(TAB, true);
     appendChunk(TAB, 'segA', 'first answer', 'text');
-    vi.advanceTimersByTime(33);
+    vi.advanceTimersByTime(50);
     expect((__getTabForTests(TAB)!.messages.find((m) => m.id === 'segA') as any).streaming).toBe(true);
 
     // Tool boundary passes; a later window brings segment B's first chunk.
     appendChunk(TAB, 'segB', 'second answer', 'text');
-    vi.advanceTimersByTime(33);
+    vi.advanceTimersByTime(50);
     const msgs = __getTabForTests(TAB)!.messages;
     expect((msgs.find((m) => m.id === 'segA') as any).streaming).toBe(false); // settled
     expect((msgs.find((m) => m.id === 'segB') as any).streaming).toBe(true);  // live
@@ -505,7 +507,7 @@ describe('agentTabStore — message actions', () => {
   it('appendChunk does NOT requestSave (skips during streaming)', () => {
     setExecutionActive(TAB, true);
     appendChunk(TAB, 'chunk-1', 'hi', 'text');
-    vi.advanceTimersByTime(33);
+    vi.advanceTimersByTime(50);
     expect(__getPendingSaveForTests(TAB)).toBeUndefined();
   });
 
@@ -513,7 +515,7 @@ describe('agentTabStore — message actions', () => {
     setExecutionActive(TAB, true);
     setExecutionActive(TAB, false);
     appendChunk(TAB, 'late', 'tail content', 'text');
-    vi.advanceTimersByTime(33);
+    vi.advanceTimersByTime(50);
 
     const tab = __getTabForTests(TAB)!;
     expect(tab.isExecutionActive).toBe(false);
@@ -545,7 +547,7 @@ describe('agentTabStore — message actions', () => {
   });
 
   it('upsertMessage clears pending chunks for same msgId — fixes stream-finalize race (no trailing duplicate)', () => {
-    // 模擬 race：finalize message 在 33ms timer 觸發前抵達。
+    // 模擬 race：finalize message 在 50ms timer 觸發前抵達。
     // Buffer 內未 flush 的 delta 已經包含在 finalize content 內，不該再追加。
     appendChunk(TAB, 'm1', '可以開', 'text');
     appendChunk(TAB, 'm1', '工。', 'text');
@@ -556,7 +558,7 @@ describe('agentTabStore — message actions', () => {
     upsertMessage(TAB, textMsg('m1', '確認後寫進 plan 文件，五個 Q 全部完成可以開工。'));
 
     // 推進 timer — buffer 應該已被 upsertMessage 清掉，不該追加重複文字
-    vi.advanceTimersByTime(33);
+    vi.advanceTimersByTime(50);
 
     const msgs = __getTabForTests(TAB)!.messages;
     expect(msgs.length).toBe(1);
@@ -569,7 +571,7 @@ describe('agentTabStore — message actions', () => {
     appendChunk(TAB, 'm2', 'bar', 'text');
     // 只 finalize m1
     upsertMessage(TAB, textMsg('m1', 'final-m1'));
-    vi.advanceTimersByTime(33);
+    vi.advanceTimersByTime(50);
 
     const msgs = __getTabForTests(TAB)!.messages;
     expect(msgs.length).toBe(2);
@@ -578,14 +580,46 @@ describe('agentTabStore — message actions', () => {
     expect((msgs.find((m) => m.id === 'm2') as any).content).toBe('bar');
   });
 
-  it('removeTab clears pending chunk buffer + timer', () => {
-    appendChunk(TAB, 'chunk-1', 'lost', 'text');
+  it.each([
+    ['tool card', () => upsertMessage(TAB, { id: 'tool', type: 'fold_code', timestamp: 1, label: 'Read' })],
+    ['status', () => setStatus(TAB, { runningDetail: 'Retry' })],
+    ['permission', () => setPendingPermission(TAB, { toolUseId: 'tool', toolName: 'Read', input: {} })],
+    ['picker', () => setPendingPicker(TAB, { id: 'picker', prompts: [] })],
+    ['user send', () => enqueuePendingSend(TAB, 'send', 'Question')],
+    ['disconnect', () => setInitStatus(TAB, 'starting', null, null, undefined, true)],
+  ] as const)('flushes text and thinking synchronously before %s', (_event, transition) => {
+    setExecutionActive(TAB, true);
+    appendChunk(TAB, 'reply', 'answer', 'text');
+    appendChunk(TAB, 'thought', 'thinking', 'thinking');
+    const notify = vi.fn(() => __getTabForTests(TAB)?.messages.map(message => message.id));
+    __subscribeForTests(TAB, notify);
+
+    transition();
+
+    expect(notify.mock.results[0]?.value).toEqual(['reply', 'thought']);
+    const notifications = notify.mock.calls.length;
+    vi.advanceTimersByTime(50);
+    expect(notify).toHaveBeenCalledTimes(notifications);
+  });
+
+  it('removeTab flushes pending chunks and cancels the timer before tab reuse', () => {
+    appendChunk(TAB, 'chunk-1', 'last chunk', 'text');
+    vi.advanceTimersByTime(20);
+    const notify = vi.fn();
+    __subscribeForTests(TAB, notify);
+
     removeTab(TAB);
-    // Tab gone — re-adding shouldn't see any zombie content from
-    // the previous buffer.
+
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(mockedStorage.saveAgentMessagesDelta).toHaveBeenCalledWith(
+      SESSION, [expect.objectContaining({ content: 'last chunk' })], expect.any(Set),
+    );
     initTab(TAB, { sessionId: SESSION, provider: 'claude' });
-    vi.advanceTimersByTime(33);
-    expect(__getTabForTests(TAB)!.messages.length).toBe(0);
+    appendChunk(TAB, 'new-reply', 'new content', 'text');
+    vi.advanceTimersByTime(49);
+    expect(__getTabForTests(TAB)?.messages).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(__getTabForTests(TAB)?.messages).toMatchObject([{ id: 'new-reply', content: 'new content' }]);
   });
 
   it('pending sends: optimistic chip → snapshot promotes to timeline', () => {
@@ -655,11 +689,14 @@ describe('agentTabStore — message actions', () => {
     expect(mockedStorage.clearAgentSession).toHaveBeenCalledWith(SESSION);
   });
 
-  it('clearMessages drops stream chunks waiting for the render throttle', async () => {
+  it('clearMessages flushes the stream and cancels its timer before clearing', async () => {
     appendChunk(TAB, 'chunk-1', 'stale tail', 'text');
+    const notify = vi.fn(() => __getTabForTests(TAB)?.messages.length);
+    __subscribeForTests(TAB, notify);
 
     await clearMessages(TAB);
-    vi.advanceTimersByTime(33);
+    expect(notify.mock.results.map(result => result.value)).toEqual([1, 0]);
+    vi.advanceTimersByTime(50);
 
     expect(__getTabForTests(TAB)!.messages).toEqual([]);
     expect(__getPendingSaveForTests(TAB)).toBeUndefined();

@@ -50,6 +50,11 @@ export function useStore() {
   return useSyncExternalStore(subscribeStore, getSnapshot);
 }
 
+/** Select a primitive or an existing reference so unchanged snapshots compare equal. */
+export function useStoreSelector<T>(selector: (snapshot: StoreSnapshot) => T): T {
+  return useSyncExternalStore(subscribeStore, () => selector(getSnapshot()));
+}
+
 export function __resetStoreForTests() {
   resetProjectStoreForTests();
   resetUiStoreForTests();

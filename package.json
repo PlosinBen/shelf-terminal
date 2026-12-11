@@ -117,6 +117,7 @@
     "electron": "44.11.5",
     "electron-builder": "26.15.3",
     "esbuild": "^0.28.0",
+    "jsdom": "26.1.0",
     "oxlint": "1.95.0",
     "postcss": "^8.5.25",
     "postcss-value-parser": "^4.2.0",
