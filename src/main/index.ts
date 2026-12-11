@@ -191,7 +191,7 @@ app.whenReady().then(async () => {
   const { projectsRepository, settings } = bootstrap();
   setProjectsRepository(projectsRepository);
   setSettings(settings);
-  initProcessMemory();
+  initProcessMemory(settings.showMemoryUsage);
 
   if (!envLogLevel) setLogLevel(settings.logLevel);
 

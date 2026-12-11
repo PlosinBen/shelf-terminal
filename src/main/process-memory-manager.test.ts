@@ -108,6 +108,37 @@ describe('process memory acquisition runtime', () => {
     runtime.stop();
   });
 
+  it('gates renderer publication while keeping diagnostic rounds active', async () => {
+    vi.useFakeTimers();
+    const requestAgents = vi.fn();
+    const recordSummary = vi.fn();
+    const publishSummary = vi.fn();
+    const runtime = createProcessMemoryRuntime({
+      getAppMetrics: () => [], requestAgents, recordSummary, publishSummary,
+    });
+    try {
+      runtime.start(false);
+      await vi.advanceTimersByTimeAsync(300_000);
+      expect(requestAgents).toHaveBeenCalledTimes(1);
+      expect(recordSummary).toHaveBeenCalled();
+      expect(publishSummary).not.toHaveBeenCalled();
+
+      runtime.setPublishingEnabled(true);
+      expect(publishSummary).toHaveBeenCalledTimes(1);
+      expect(publishSummary).toHaveBeenLastCalledWith(runtime.getLatestSummary());
+      runtime.setPublishingEnabled(true);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(publishSummary).toHaveBeenCalledTimes(2);
+
+      runtime.setPublishingEnabled(false);
+      await vi.advanceTimersByTimeAsync(300_000);
+      expect(publishSummary).toHaveBeenCalledTimes(2);
+      expect(requestAgents).toHaveBeenCalledTimes(2);
+    } finally {
+      runtime.stop();
+    }
+  });
+
   it('records and publishes the exact same summary object', () => {
     vi.useFakeTimers();
     const recorded: any[] = [];
@@ -120,8 +151,8 @@ describe('process memory acquisition runtime', () => {
       recordSummary: (summary) => recorded.push(summary),
       publishSummary: (summary) => published.push(summary),
     });
-    runtime.start();
-    const summary = runtime.runSummary();
+    runtime.start(true);
+    const summary = runtime.getLatestSummary();
     expect(recorded[0]).toBe(summary);
     expect(published[0]).toBe(summary);
     expect(runtime.getLatestSummary()).toBe(summary);

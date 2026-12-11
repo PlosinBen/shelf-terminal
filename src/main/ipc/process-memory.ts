@@ -2,7 +2,7 @@ import { ipcMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import type { ProcessMemorySummary } from '@shared/process-memory';
 import { requireMainWindowFrame } from './main-frame';
-import { getMainWindow } from '../app-state';
+import { getMainWindow, getSettings } from '../app-state';
 import {
   getCurrentProcessMemorySummary,
   setProcessMemorySummarySink,
@@ -13,12 +13,13 @@ export function registerProcessMemoryHandlers(): void {
     IPC.AGENT_MEMORY_USAGE_CURRENT,
     (event): ProcessMemorySummary | null => {
       requireMainWindowFrame(event);
-      return getCurrentProcessMemorySummary();
+      return getSettings().showMemoryUsage ? getCurrentProcessMemorySummary() : null;
     },
   );
 
   setProcessMemorySummarySink((summary) => {
+    if (!getSettings().showMemoryUsage) return;
     const win = getMainWindow();
-    if (win && !win.isDestroyed()) win.webContents.send(IPC.AGENT_MEMORY_USAGE, summary);
+    if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send(IPC.AGENT_MEMORY_USAGE, summary);
   });
 }

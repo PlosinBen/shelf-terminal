@@ -5,9 +5,10 @@ import { useStore, toggleProjectList, toggleRightSidebar } from '../store';
 import { tooltipWithShortcut } from '../utils/format-keybinding';
 import { isMac } from '../hooks/useKeybindings';
 import { AgentIcon, PanelLeftIcon, NoteIcon, CodeIcon, SkillIcon, McpIcon, BackupIcon, RefreshIcon } from './icons';
-import type { Connection, UpdateStatus } from '@shared/types';
+import type { Connection } from '@shared/types';
 import { connectionScopeKey } from '@shared/process-memory';
 import { FooterMemory } from './MemoryDisplay';
+import { useUpdateStatus } from '../store-update-status';
 
 const version = __APP_VERSION__;
 
@@ -27,7 +28,8 @@ function connectionLabel(conn: Connection): string {
   }
 }
 
-function UpdateFeedback({ status }: { status: UpdateStatus }) {
+function UpdateFeedback() {
+  const status = useUpdateStatus();
   const updater = window.shelfApi.updater;
   const { state } = status;
   const feedback = state === 'checking' ? 'Checking…'
@@ -101,9 +103,7 @@ export function BottomBar() {
     mcpVisible,
     backupVisible,
     devToolsVisible,
-    updateStatus,
     settings,
-    processMemorySummary,
   } = useStore();
   const kb = settings.keybindings;
   const proj = projects[activeProjectIndex] ?? null;
@@ -121,7 +121,6 @@ export function BottomBar() {
       </div>
       {settings.showMemoryUsage && (
         <FooterMemory
-          summary={processMemorySummary}
           selectedConnectionScopeKey={proj ? connectionScopeKey(proj.connection) : undefined}
         />
       )}
@@ -129,7 +128,7 @@ export function BottomBar() {
         {/* Group 1 — version + updater */}
         <span className="bottom-bar-group">
           <span className="bottom-bar-version">v{version}</span>
-          <UpdateFeedback status={updateStatus} />
+          <UpdateFeedback />
         </span>
 
         <span className="bottom-bar-vsep" aria-hidden="true" />

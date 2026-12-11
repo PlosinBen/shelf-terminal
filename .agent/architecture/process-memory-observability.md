@@ -25,11 +25,11 @@ Main acquisition clock ──5m─────┘              │
                                                │
                             ┌──────────────────┴──────────────────┐
                             ▼                                     ▼
-                    Per-source retained log             30s summary clock
+                    Per-source retained log             Summary computation
                                                                   │
                                             ┌─────────────────────┴──────────────┐
                                             ▼                                    ▼
-                                  Retained summary log                 Renderer snapshot
+                                  Retained summary log                 Renderer snapshot (enabled)
                                                                                  │
                                                              ┌───────────────────┴─────────────┐
                                                              ▼                                 ▼
@@ -43,6 +43,6 @@ Each dispatcher reports only itself. Each session execution unit reports itself 
 - Acquisition ownership follows the process: main measures app processes, while dispatcher and session runtimes measure their own host-local processes. Remote transport changes routing, not sampling semantics.
 - Memory freshness is based on main receive time. Source clocks are retained for diagnosis but do not control eligibility.
 - Memory availability is not liveness. Heartbeat and child-exit handling remain responsible for process health; missing memory reports only age out of rollups.
-- Settings → General → Diagnostics → Show memory usage controls both the footer and per-tab status display. It defaults to off. Sampling and diagnostic logging continue independently of display visibility.
+- Settings → General → Diagnostics → Show memory usage controls both the footer and per-tab status display. It defaults to off. Sampling and source logging continue in both settings. The display setting controls renderer publication and the diagnostic summary cadence.
 - User surfaces receive complete summaries, never per-process rows. Detailed rows remain in main current state and retained source logs.
 - Terminal shells and detached processes without a supported identity signal are outside the measured fleet.

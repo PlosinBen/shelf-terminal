@@ -1,7 +1,8 @@
-import React from 'react';
+import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ProcessMemorySummary } from '@shared/process-memory';
+import { setProcessMemorySummary } from '../store-process-memory';
 import { AgentMemory, FooterMemory, formatMemoryKiB } from './MemoryDisplay';
 
 const available = (memoryKiB: number) => ({
@@ -45,9 +46,12 @@ describe('formatMemoryKiB', () => {
 });
 
 describe('memory display components', () => {
+  beforeEach(() => setProcessMemorySummary(summary));
+  afterEach(() => setProcessMemorySummary(null));
+
   it('keeps App visible but leaves connection rollups unavailable without a selection', () => {
     const html = renderToStaticMarkup(
-      <FooterMemory summary={summary} />,
+      createElement(FooterMemory, {}),
     );
     expect(html).toContain('App 420 MiB');
     expect(html).toContain('Runtime —');
@@ -56,16 +60,16 @@ describe('memory display components', () => {
 
   it('selects one connection and preserves a valid empty rollup as numeric zero', () => {
     const html = renderToStaticMarkup(
-      <FooterMemory summary={summary} selectedConnectionScopeKey="empty" />,
+      createElement(FooterMemory, { selectedConnectionScopeKey: 'empty' }),
     );
     expect(html).toContain('Runtime 0 MiB');
     expect(html).toContain('Agents(0) 0 MiB');
   });
 
   it('renders only the selected tab rollup in the Agent status segment', () => {
-    expect(renderToStaticMarkup(<AgentMemory rollup={summary.tabs.tab1} />))
+    expect(renderToStaticMarkup(createElement(AgentMemory, { tabId: 'tab1' })))
       .toContain('Memory 64 MiB');
-    expect(renderToStaticMarkup(<AgentMemory rollup={unavailable} />))
+    expect(renderToStaticMarkup(createElement(AgentMemory, { tabId: 'missing' })))
       .toContain('Memory —');
   });
 });

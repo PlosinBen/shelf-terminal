@@ -27,7 +27,7 @@ related:
 
 ## process-memory-observability#3 — Latest-value summaries are cadence-decoupled from source reports and liveness  ·  [Decision]
 
-**Decision:** Main records each source attempt immediately, retains only the latest successful source value for aggregation, and unconditionally computes one complete summary every 30 seconds for both summary logging and renderer publication. Freshness uses main receive time and expires after two sample intervals plus one publication interval. Heartbeat state does not mutate memory state. Request and report failures are isolated per route and logged at the boundary that observes them.
+**Decision:** Main records each source attempt immediately, retains only the latest successful source value for aggregation, and records a complete summary at App warm-up and on each acquisition round when the display is disabled. Enabling the display produces an immediate summary and starts the 30-second cadence for both summary logging and renderer publication. Freshness uses main receive time and expires after two sample intervals plus one publication interval. Heartbeat state does not mutate memory state. Request and report failures are isolated per route and logged at the boundary that observes them.
 
 **Reason:** Independent source arrival avoids an all-sources barrier and makes a dispatcher burst harmless. One summary object feeding log and UI prevents drift, while the fixed publication cadence is simpler than dirty/debounce coordination. Local receive time avoids clock-skew logic; source timestamps remain diagnostic context.
 

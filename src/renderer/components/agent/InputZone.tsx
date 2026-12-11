@@ -5,7 +5,7 @@ import type { AgentAttachment, Connection } from '@shared/types';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '@shared/agent-input';
 import { CODEX_PROVIDER, COPILOT_PROVIDER } from '@shared/agent-providers';
 import { parseSlashPrefix } from '@shared/slash-prefix';
-import { useStore, setChatStage } from '../../store';
+import { useTabConnectionHealth, useStore, setChatStage } from '../../store';
 import {
   clearPendingSends,
   enqueuePendingSend,
@@ -146,7 +146,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef,
   const delegationLocked = isDelegationLocked(tabId, useDelegations().entries);
   const tab = useAgentTab(tabId);
   const hidden = !!tab?.authRequired;
-  const { settings, chatStage, connectionHealth } = useStore();
+  const { settings, chatStage } = useStore();
 
   // "Busy" = a execution is running OR sends are still queued. Used for ESC-to-stop
   // and the streaming→idle reset so ESC keeps working across the brief inter-execution
@@ -157,7 +157,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef,
   // Copilot ACP and Codex app-server can keep provider-side work alive after the
   // display correctly returns to idle. Keep double-Esc available so their
   // backends can force-close the provider process when no active turn remains.
-  const connectionDead = connectionHealth[tabId]?.state === 'dead';
+  const connectionDead = useTabConnectionHealth(tabId)?.state === 'dead';
   const connectionBlocked = !!tab?.recoveringConnection || connectionDead;
   const preparingConnection = isAutomaticStopRecovery(tab) && !connectionDead;
   const stopEligible = visible && initReady && !hidden && !connectionBlocked

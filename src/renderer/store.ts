@@ -15,19 +15,19 @@ import {
   resetExternalUrlIntentStoreForTests,
   type ExternalUrlIntentSliceSnapshot,
 } from './store-external-url-intent';
-import {
-  getTerminalLifecycleSliceSnapshot,
-  resetTerminalLifecycleStoreForTests,
-  type TerminalLifecycleSliceSnapshot,
-} from './store-terminal-lifecycle';
+import { resetTerminalLifecycleStoreForTests } from './store-terminal-lifecycle';
+import { setProcessMemorySummary } from './store-process-memory';
+import { resetUpdateStatusForTests } from './store-update-status';
 
 export * from './store-projects';
 export * from './store-ui';
 export * from './store-external-url-intent';
 export * from './store-terminal-lifecycle';
+export { useConnectionHealth, useTabConnectionHealth } from './store-connection-health';
+export { setProcessMemorySummary } from './store-process-memory';
+export { setUpdateStatus } from './store-update-status';
 
-type StoreSnapshot = ProjectSliceSnapshot & UiSliceSnapshot & ExternalUrlIntentSliceSnapshot
-  & TerminalLifecycleSliceSnapshot;
+type StoreSnapshot = ProjectSliceSnapshot & UiSliceSnapshot & ExternalUrlIntentSliceSnapshot;
 
 let snapshotVersion = -1;
 let snapshotRef: StoreSnapshot;
@@ -40,7 +40,6 @@ function getSnapshot(): StoreSnapshot {
       ...getProjectSliceSnapshot(),
       ...getUiSliceSnapshot(),
       ...getExternalUrlIntentSliceSnapshot(),
-      ...getTerminalLifecycleSliceSnapshot(),
     };
   }
   return snapshotRef;
@@ -60,6 +59,8 @@ export function __resetStoreForTests() {
   resetUiStoreForTests();
   resetExternalUrlIntentStoreForTests();
   resetTerminalLifecycleStoreForTests();
+  setProcessMemorySummary(null);
+  resetUpdateStatusForTests();
 }
 
 export function __getSnapshotForTests() {

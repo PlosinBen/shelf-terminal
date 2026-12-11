@@ -7,6 +7,7 @@ import { WorktreeScanWarning } from './WorktreeScanWarning';
 import React, { useState, useEffect, useId, useLayoutEffect, useMemo, useRef } from 'react';
 import {
   useStore,
+  useConnectionHealth,
   toggleSettings,
   setEditingProjectById,
   projectDisplayLabel,
@@ -129,8 +130,8 @@ export function Sidebar() {
     activeProjectIndex,
     hideDisconnected,
     settings,
-    connectionHealth,
   } = useStore();
+  const connectionHealth = useConnectionHealth();
   const descriptionPrefix = useId();
   const kb = settings.keybindings;
   const visibleProjectIndices = useMemo(

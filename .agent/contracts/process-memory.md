@@ -100,8 +100,16 @@ Fresh sources contribute to partial subtotals. Relevant sources with no fresh su
 | Constant | Value | Behavior |
 |---|---:|---|
 | `MEM_INITIAL_SAMPLE_DELAY_MS` | 10 seconds | One source-local warm-up report after source activation. |
-| `MEM_SAMPLE_INTERVAL_MS` | 5 minutes | Main acquisition round; no response barrier. |
-| `MEM_RENDERER_PUBLISH_INTERVAL_MS` | 30 seconds | Unconditional summary recompute, log, cache, and renderer push. |
+| `MEM_SAMPLE_INTERVAL_MS` | 5 minutes | Main acquisition round with no response barrier. Records a diagnostic summary if renderer publication is disabled. |
+| `MEM_RENDERER_PUBLISH_INTERVAL_MS` | 30 seconds | Recompute, log, cache, and push to the main renderer while Show memory usage is enabled. |
 | `MEM_SOURCE_STALE_AFTER_MS` | 10 minutes 30 seconds | Successful source value stops contributing after this age. |
 
 Renderer stores the complete summary without re-aggregation. Values below 1 GiB display as whole MiB, values at or above 1 GiB as one-decimal GiB, available zero as `0 MiB`, and unavailable as `—`.
+
+Main also records a diagnostic summary at App warm-up when renderer publication is disabled. Source attempts are logged on receipt regardless of the display setting.
+
+## Renderer hydration
+
+Enabling Show memory usage starts the publication clock and immediately recomputes and publishes a complete summary. Disabling it stops the clock. The main-window hydration getter returns the latest cached summary when enabled and null when disabled. It does not initiate acquisition.
+
+The renderer binds its listener before requesting the cached summary. A push during hydration wins over the getter response. Turning the setting off unbinds the listener, clears the renderer snapshot, and invalidates any pending hydration response. Only the mounted memory display components subscribe to that snapshot.

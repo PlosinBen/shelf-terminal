@@ -4,12 +4,12 @@ import { expect, it, vi } from 'vitest';
 import { AGENT_STOP_RECOVERY_PHASE } from '@shared/types';
 import { ConnectionOverlay } from './ConnectionOverlay';
 
-const { useAgentTab, useStore } = vi.hoisted(() => ({
+const { useAgentTab, useTabConnectionHealth } = vi.hoisted(() => ({
   useAgentTab: vi.fn(),
-  useStore: vi.fn(() => ({ connectionHealth: {} })),
+  useTabConnectionHealth: vi.fn(),
 }));
 vi.mock('../../agentTabStore', () => ({ useAgentTab }));
-vi.mock('../../store', () => ({ useStore }));
+vi.mock('../../store', () => ({ useTabConnectionHealth }));
 vi.mock('../../events', () => ({ emitAgent: vi.fn() }));
 
 function renderOverlay() {

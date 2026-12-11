@@ -8,6 +8,7 @@ import { WebglAddon } from '@xterm/addon-webgl';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import {
   useStore,
+  useTerminalInitPhase,
   markUnread,
   initializeTerminalLifecycle,
   setTerminalInitPhase,
@@ -74,8 +75,8 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
   const initializedRef = useRef(false);
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
-  const { settings, terminalInitPhases } = useStore();
-  const initPhase = terminalInitPhases[tabId] ?? PTY_INIT_PRESENTATION_PHASE.initializing;
+  const { settings } = useStore();
+  const initPhase = useTerminalInitPhase(tabId);
   const theme = getTheme(settings.themeName);
 
   useAttachmentPaste(containerRef, {

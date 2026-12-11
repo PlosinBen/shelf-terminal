@@ -82,7 +82,7 @@ export function StatusBar({ tabId, provider, visible, focusComposer }: Props) {
   const tab = useAgentTab(tabId);
   const control = tab?.configControl;
   const controlsDisabled = tab?.initStatus !== 'ready' || !!(control && (isConfigControlPending(control.state) || control.state === CC.STATE.UNCERTAIN));
-  const { settings, processMemorySummary } = useStore();
+  const { settings } = useStore();
   const isExecutionActive = tab?.initStatus === 'ready' && tab.isExecutionActive;
   const statusLabel = tab?.recoveringConnection && !isAutomaticStopRecovery(tab)
     ? (tab.initStatus === 'failed' ? 'unavailable' : 'recovering')
@@ -241,7 +241,7 @@ export function StatusBar({ tabId, provider, visible, focusComposer }: Props) {
           <QuotaStatusSegment key={`rl-${i}`} segment={seg} />
         ))}
         {settings.showMemoryUsage && (
-          <AgentMemory rollup={processMemorySummary?.tabs[tabId]} />
+          <AgentMemory tabId={tabId} />
         )}
       </div>
       <ClearHistoryButton tabId={tabId} tab={tab} visible={visible} focusComposer={focusComposer} />

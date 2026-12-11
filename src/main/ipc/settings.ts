@@ -8,6 +8,7 @@ import { setAgentIdleTeardownMinutes } from '../agent';
 import type { AppSettings } from '@shared/types';
 import { mergeSettingsDraft } from '@shared/settings-draft';
 import { detachedWindowContents } from '../detached-project-windows';
+import { setProcessMemoryPublishingEnabled } from '../process-memory-manager';
 import { validMaxProjectWindows } from '@shared/defaults';
 
 export function registerSettingsHandlers(): void {
@@ -31,6 +32,9 @@ export function registerSettingsHandlers(): void {
       const contents = getMainWindow()?.webContents;
       if (contents && !contents.isDestroyed()) contents.send(IPC.SETTINGS_CHANGED, settings);
       for (const detached of detachedWindowContents()) detached.send(IPC.SETTINGS_CHANGED, settings);
+      if (settings.showMemoryUsage !== latest.showMemoryUsage) {
+        setProcessMemoryPublishingEnabled(settings.showMemoryUsage);
+      }
       setLogLevel(settings.logLevel);
       setAgentIdleTeardownMinutes(settings.agentIdleTeardownMinutes ?? 0);
       return settings;

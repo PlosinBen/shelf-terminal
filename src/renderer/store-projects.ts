@@ -1,3 +1,4 @@
+import { resetConnectionHealthForTests } from './store-connection-health';
 import type { DocumentSource } from '@shared/link-open-intent';
 import { isWorktreeUnavailable, worktreeLabel, WorktreeAvailability } from '@shared/worktree';
 import type {
@@ -54,7 +55,6 @@ export interface ProjectSliceSnapshot {
   hideDisconnected: boolean;
   editingProjectIndex: number | null;
   editingProjectId: ProjectId | null;
-  connectionHealth: Record<string, ConnectionHealth>;
   projectNotice: ProjectNotice | null;
 }
 
@@ -70,7 +70,6 @@ let projects: ProjectView[] = [];
 let activeProjectId: ProjectId | null = null;
 let hideDisconnected = false;
 let editingProjectId: ProjectId | null = null;
-let connectionHealth: Record<string, ConnectionHealth> = {};
 let projectNotice: ProjectNotice | null = null;
 let projectNoticeCounter = 0;
 
@@ -121,7 +120,6 @@ export function getProjectSliceSnapshot(): ProjectSliceSnapshot {
     hideDisconnected,
     editingProjectIndex: editingProjectIndex === -1 ? null : editingProjectIndex,
     editingProjectId,
-    connectionHealth,
     worktreeScans,
     projectNotice,
   };
@@ -433,29 +431,13 @@ export function setTabColor(projectIndex: number, tabIndex: number, color: strin
   }));
 }
 
-export function isAgentConnectionDead(tabId: string): boolean {
-  return connectionHealth[tabId]?.state === 'dead';
-}
-
-export function setConnectionHealth(tabId: string, health: ConnectionHealth) {
-  if (connectionHealth[tabId]?.state === health.state && connectionHealth[tabId]?.rttMs === health.rttMs) return;
-  connectionHealth = { ...connectionHealth, [tabId]: health };
-  emitStoreChange();
-}
-
-export function clearConnectionHealth(tabId: string) {
-  if (!(tabId in connectionHealth)) return;
-  const next = { ...connectionHealth };
-  delete next[tabId];
-  connectionHealth = next;
-  emitStoreChange();
-}
+export { isAgentConnectionDead, setConnectionHealth, clearConnectionHealth } from './store-connection-health';
 
 export const HEALTH_RANK: Record<ConnectionHealthState, number> = { healthy: 0, slow: 1, unstable: 2, dead: 3 };
 
 export function projectHealth(
   project: ReadonlyProjectRuntime,
-  health: Record<string, ConnectionHealth>,
+  health: Readonly<Record<string, ConnectionHealth>>,
 ): ConnectionHealth | null {
   let worst: ConnectionHealth | null = null;
   for (const tab of project.tabs) {
@@ -481,7 +463,7 @@ export function resetProjectStoreForTests() {
   activeProjectId = null;
   hideDisconnected = false;
   editingProjectId = null;
-  connectionHealth = {};
+  resetConnectionHealthForTests();
   projectNotice = null;
   projectNoticeCounter = 0;
   emitStoreChange();

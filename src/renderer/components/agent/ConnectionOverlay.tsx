@@ -3,7 +3,7 @@ import { AGENT_STOP_RECOVERY_PHASE } from '@shared/types';
 import { emitAgent } from '../../events';
 import React from 'react';
 import { useAgentTab } from '../../agentTabStore';
-import { useStore } from '../../store';
+import { useTabConnectionHealth } from '../../store';
 import { isAutomaticStopRecovery } from '../../agent-connection-recovery';
 import { initPhaseLabel } from './init-phase';
 
@@ -14,10 +14,9 @@ interface Props {
 
 export function ConnectionOverlay({ tabId, onRetry }: Props) {
   const tab = useAgentTab(tabId);
-  const { connectionHealth } = useStore();
   const initStatus = tab?.initStatus ?? 'starting';
   const starting = initStatus === 'starting';
-  const dead = connectionHealth[tabId]?.state === 'dead';
+  const dead = useTabConnectionHealth(tabId)?.state === 'dead';
   const automaticStopRecovery = isAutomaticStopRecovery(tab);
   const recovery = recoverySelection(tab?.initRecovery);
   const retryDefault = recovery && (

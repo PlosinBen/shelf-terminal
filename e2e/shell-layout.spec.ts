@@ -65,3 +65,29 @@ test('Web toolbar and footer actions fit after narrowing the native window', asy
   await controls.filter({ hasText: 'Dev Tools' }).click();
   await expect(controls.filter({ hasText: 'Dev Tools' })).toHaveClass(/active/);
 });
+
+test('memory display follows saved settings and hydrates after reload', async ({ shelfApp: { page } }) => {
+  const appMemory = page.locator('.bottom-bar-memory-app');
+  const numericMemory = /App \d+(?:\.\d+)? (?:MiB|GiB)/;
+  const setMemoryVisibility = (showMemoryUsage: boolean) => page.evaluate(async enabled => {
+    const settings = await window.shelfApi.settings.load();
+    await window.shelfApi.settings.save({ ...settings, showMemoryUsage: enabled });
+  }, showMemoryUsage);
+
+  await setMemoryVisibility(false);
+  await expect(appMemory).toHaveCount(0);
+  expect(await page.evaluate(() => window.shelfApi.agent.getMemoryUsage())).toBeNull();
+
+  await setMemoryVisibility(true);
+  await expect(appMemory).toHaveText(numericMemory, { timeout: 5000 });
+
+  await page.reload();
+  await expect(appMemory).toHaveText(numericMemory, { timeout: 5000 });
+
+  await setMemoryVisibility(false);
+  await expect(appMemory).toHaveCount(0);
+  expect(await page.evaluate(() => window.shelfApi.agent.getMemoryUsage())).toBeNull();
+
+  await setMemoryVisibility(true);
+  await expect(appMemory).toHaveText(numericMemory, { timeout: 5000 });
+});

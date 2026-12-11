@@ -20,7 +20,7 @@ import {
   useAgentTab,
 } from '../agentTabStore';
 import { emitAgent, emitUpdateProject } from '../events';
-import { useStore } from '../store';
+import { useTabConnectionHealth, useStore } from '../store';
 import { DELEGATION } from '@shared/agent-delegation';
 import { DelegationPanel } from './agent/DelegationPanel';
 import { linkSourceAttributes } from '@shared/link-open-intent';
@@ -57,7 +57,7 @@ interface Props {
  * preserves local text and attachments.
  */
 export function AgentView({ tabId, sessionId, cwd, connection, provider, projectId, visible }: Props) {
-  const { projects, connectionHealth } = useStore();
+  const { projects } = useStore();
   // Derive index from stable id every render — projectIndex (array
   // position) shifts when user reorders projects via drag, which
   // would otherwise point this AgentView at the wrong project's
@@ -68,7 +68,8 @@ export function AgentView({ tabId, sessionId, cwd, connection, provider, project
 
   const tabState = useAgentTab(tabId);
   const authRequired = tabState?.authRequired ?? null;
-  const connectionBlocked = !!tabState?.recoveringConnection || connectionHealth[tabId]?.state === 'dead';
+  const connectionDead = useTabConnectionHealth(tabId)?.state === 'dead';
+  const connectionBlocked = !!tabState?.recoveringConnection || connectionDead;
   const [consultations, setConsultations] = useState<ConsultationStore>();
   const [consultationId, setConsultationId] = useState<string | null>(null);
   const [, refreshConsultations] = useReducer((revision: number) => revision + 1, 0);

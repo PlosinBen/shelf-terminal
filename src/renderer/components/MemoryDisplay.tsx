@@ -1,5 +1,6 @@
 import React from 'react';
-import { MEMORY_AVAILABILITY, type MemoryRollup, type ProcessMemorySummary } from '@shared/process-memory';
+import { MEMORY_AVAILABILITY, type MemoryRollup } from '@shared/process-memory';
+import { useProcessMemorySummary } from '../store-process-memory';
 
 const KIB_PER_MIB = 1024;
 const KIB_PER_GIB = 1024 * KIB_PER_MIB;
@@ -15,12 +16,11 @@ export function formatMemoryKiB(rollup: MemoryRollup | null | undefined): string
 }
 
 export function FooterMemory({
-  summary,
   selectedConnectionScopeKey,
 }: {
-  summary: ProcessMemorySummary | null;
   selectedConnectionScopeKey?: string;
 }) {
+  const summary = useProcessMemorySummary();
   const connection = selectedConnectionScopeKey
     ? summary?.connections[selectedConnectionScopeKey]
     : undefined;
@@ -39,6 +39,7 @@ export function FooterMemory({
   );
 }
 
-export function AgentMemory({ rollup }: { rollup: MemoryRollup | null | undefined }) {
+export function AgentMemory({ tabId }: { tabId: string }) {
+  const rollup = useProcessMemorySummary()?.tabs[tabId];
   return <span className="agent-status-seg agent-status-memory">Memory {formatMemoryKiB(rollup)}</span>;
 }

@@ -513,3 +513,7 @@ Changes 案例在同一 renderer 比對 Unified 與 Git 面板 Changes 的選取
 
 
 Agent Profiles 的單元測試核對設定遷移、明確空清單、穩定 ID 合併、重名衝突、角色選擇與授權撤回。`e2e/project-edit-consistency.spec.ts` 核對共用 provider 清單、兩個角色開關、TabBar 選單以及 Connect 保留受限的啟動分頁與 session ID。`e2e/worktree-manual-create.spec.ts` 核對對話框過濾和 main 拒絕受限 provider 的預填查詢、snapshot 與 Git 操作。Detached Project Window spec 核對修改 parent 設定後更新已開啟的 child 選單。`e2e/worktree-settings-layout.spec.ts` 保存 Catppuccin Mocha 1000×900 的收合和展開畫面。Project Edit 與 TabBar 的同尺寸截圖由 Project Edit consistency spec 保存。
+
+## Renderer stores 與記憶體發布
+
+[訂閱隔離測試](../src/renderer/store-subscriptions.test.ts) 核對四個 leaf store 的更新皆不通知全域 store。[記憶體 runtime 測試](../src/main/process-memory-manager.test.ts) 用假計時器核對每五分鐘的診斷取樣，以及停用、啟用、立即發布與再次停用。[記憶體 IPC 測試](../src/main/ipc/process-memory.test.ts) 核對停用時不派送與不提供 hydration 摘要。[Shell layout E2E](../e2e/shell-layout.spec.ts) 經 Electron 設定 IPC 核對即時顯示、停用後隱藏及重載後的摘要 hydration。Updater、Agent init gate、Sidebar connected filter 與 Features spec 涵蓋更新提示、重連、側欄及 Terminal。

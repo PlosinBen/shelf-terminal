@@ -24,7 +24,7 @@ title: shelf-terminal — Intent → File Index
 | IPC handler（按領域分檔） | `ipc/` (`index.ts` + `pty`/`project`/`connector`/`git`/`file-transfer`/`dialog`/`settings`/`logs`/`web`/`notes`/`skills`/`mcp`/`config-backup`/`updater`/`process-memory`/`agent-board`/`external-url-intent`/`find`) | 各檔 export `registerXxxHandlers()`，`ipc/index.ts` 匯總註冊 |
 | Detached project presentation | `detached-project-windows.ts`, `ipc/main-frame.ts` | 頂層 Project window、交接與 sender scope |
 | PTY 重播 | `pty-manager.ts`、`pty-replay-buffer.ts` | PTY 呈現視窗、退出補發與行對齊輸出緩衝 |
-| Process memory current state + summary clock | `process-memory-manager.ts` | 註冊 App/dispatcher/exec sources、接收 latest reports、計算 freshness rollups、記錄並發布 summary |
+| Process memory current state + summary clock | `process-memory-manager.ts` | 註冊 App/dispatcher/exec sources、接收 latest reports、計算 freshness rollups、記錄診斷摘要，依顯示設定啟停 renderer 發布 |
 | Electron process memory attribution | `app-memory.ts` | 將 app process metrics 映射成 App role rows |
 | Named retained channel logs | `channel-log.ts` | 依 channel/day append log 並執行 retention policy cleanup |
 | App 層 Agent Skills（CRUD + lock + disable） | `skills-store.ts` | `<userData>/skills/` 下 app 層 skill 的檔案 CRUD + frontmatter 驗證 + `.locked`（agent 編輯鎖）+ `.disabled`（mount 開關）marker |
@@ -253,7 +253,8 @@ title: shelf-terminal — Intent → File Index
 | Terminal lifecycle state | `store-terminal-lifecycle.ts` | per-tab initialization presentation phase 與 dispose cleanup actions |
 | Project reactive state | `store-projects.ts` | Canonical projects + runtime-by-id reconcile 成 flat readonly `ProjectView`，並管理 tabs/selection/health/notices |
 | UI/settings state | `store-ui.ts` | Settings 與 renderer panel/overlay visibility state |
-| Process memory renderer sync | `process-memory-sync.ts` | listener-first hydration 並以完整 summary snapshot 更新全域 store |
+| Process memory renderer sync | `process-memory-sync.ts` | 依顯示設定啟停 listener-first hydration，將完整摘要寫入獨立 store |
+| Renderer leaf stores | `store-process-memory.ts`, `store-update-status.ts`, `store-connection-health.ts`, `store-terminal-lifecycle.ts` | 分別訂閱記憶體摘要、更新狀態、連線健康與個別 Terminal 初始化狀態，不發布全域 store 版本 |
 | Renderer project operation adapter | `projects-repository-client.ts` + `project-mutation-coordinator.ts` | App-private stateless IPC client與 durable mutation→authoritative refresh orchestration |
 | Project mutation recovery | `project-mutation-recovery.ts` | Pre-commit Retry 與 post-commit refresh-only Retry/Cancel 分流 |
 | Event bus | `events/` (`bus.ts` / `types.ts` / `ipc-agent.ts` / `index.ts`) | pub/sub + 類型化 `agent:*` vocabulary + IPC↔bus 適配層 |

@@ -355,7 +355,7 @@ Renderer → main (invoke / send):
 | `submitLoginCode(tabId, attemptId, code)` | invoke `agent:submit-login-code` — forward the code from the owning Antigravity View to its pending CLI login. A `true` receipt confirms dispatch. `onLoginDone` reports the authentication result. |
 | `fetchTaskOutput(tabId, taskId)` | invoke `agent:read-task-output` → background task's full remote output |
 | `stopTask(tabId, taskId)` | invoke `agent:stop-task` |
-| `getMemoryUsage()` | invoke `agent:memory-usage-current` → cached `ProcessMemorySummary \| null`; hydration only, never samples or recomputes. See `contracts/process-memory`. |
+| `getMemoryUsage()` | invoke `agent:memory-usage-current` → cached `ProcessMemorySummary \| null`; returns null while Show memory usage is disabled. Hydration never samples or recomputes. See `contracts/process-memory`. |
 
 Main → renderer (push; all return an unsubscribe fn):
 
@@ -376,7 +376,7 @@ Main → renderer (push; all return an unsubscribe fn):
 | `onLoginPrompt(cb(tabId, prompt))` | `agent:login-prompt` — device-flow `{ provider, verificationUri, userCode, prefilledUri }` (session-level). Main also opens the URL locally |
 | `onLoginDone(cb(tabId, result))` | `agent:login-done` — `{ provider, ok, cancelled?, error? }` |
 | `onInitStatus(cb(tabId, status))` | `agent:init-status` |
-| `onMemoryUsage(cb(summary))` | `agent:memory-usage` — complete app-wide `ProcessMemorySummary`, unconditionally published every 30 seconds. See `contracts/process-memory`. |
+| `onMemoryUsage(cb(summary))` | `agent:memory-usage` — complete app-wide `ProcessMemorySummary`, published on enable and every 30 seconds while Show memory usage is enabled. See `contracts/process-memory`. |
 
 ### App skill commands
 

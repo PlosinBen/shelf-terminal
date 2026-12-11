@@ -1,5 +1,5 @@
 import type { ProcessMemorySummary } from '@shared/process-memory';
-import { setProcessMemorySummary } from './store';
+import { setProcessMemorySummary } from './store-process-memory';
 
 /**
  * Bind the app-wide memory stream before hydrating its cached value. A push
@@ -11,6 +11,7 @@ export function bindProcessMemorySummary(): () => void {
   let receivedPush = false;
 
   const off = window.shelfApi.agent.onMemoryUsage((summary: ProcessMemorySummary) => {
+    if (disposed) return;
     receivedPush = true;
     setProcessMemorySummary(summary);
   });
@@ -20,6 +21,7 @@ export function bindProcessMemorySummary(): () => void {
       if (!disposed && !receivedPush && summary) setProcessMemorySummary(summary);
     })
     .catch((error: unknown) => {
+      if (disposed) return;
       window.shelfApi.app.debugLog(
         'process-memory',
         `failed to hydrate memory summary: ${error instanceof Error ? error.message : String(error)}`,
@@ -29,5 +31,6 @@ export function bindProcessMemorySummary(): () => void {
   return () => {
     disposed = true;
     off();
+    setProcessMemorySummary(null);
   };
 }

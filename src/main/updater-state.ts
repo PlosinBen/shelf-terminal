@@ -27,18 +27,24 @@ export function reduceUpdaterStatus(state: UpdateStatus, event: UpdaterEvent): U
       return state.state === 'checking' ? { state: 'check-failed' } : state;
 
     case 'available':
+      if (state.state === 'available' && state.version === event.version) return state;
       return { state: 'available', version: event.version };
 
     case 'not-available':
       if (state.state === 'checking') return { state: 'latest' };
       // Don't override mid-flow: if a download is in progress or completed,
       // a stray "not available" event from a re-check should not throw it away.
-      if (state.state === 'idle' || state.state === 'available') {
+      if (state.state === 'available') {
         return { state: 'idle' };
       }
       return state;
 
     case 'download-progress': {
+      if (state.state === 'downloading'
+        && state.percent === event.percent
+        && state.transferred === event.transferred
+        && state.total === event.total) return state;
+
       // Preserve the version we already know; fall back to 'unknown' only
       // if a progress event somehow arrived before we ever saw `available`.
       const version =
@@ -55,6 +61,7 @@ export function reduceUpdaterStatus(state: UpdateStatus, event: UpdaterEvent): U
     }
 
     case 'downloaded':
+      if (state.state === 'downloaded' && state.version === event.version) return state;
       return { state: 'downloaded', version: event.version };
 
     case 'error':

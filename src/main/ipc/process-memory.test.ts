@@ -7,9 +7,11 @@ vi.mock('electron', () => ({
 }));
 
 const send = vi.fn();
+const getSettings = vi.fn(() => ({ showMemoryUsage: true }));
 const isDestroyed = vi.fn(() => false);
 const contents = { send, isDestroyed, mainFrame: {} };
 vi.mock('../app-state', () => ({
+  getSettings,
   getMainWindow: () => ({ isDestroyed, webContents: contents }),
 }));
 
@@ -34,6 +36,7 @@ const summary: ProcessMemorySummary = {
 beforeEach(() => {
   handlers.clear();
   send.mockReset();
+  getSettings.mockReset().mockReturnValue({ showMemoryUsage: true });
   isDestroyed.mockReset().mockReturnValue(false);
   current.mockReset().mockReturnValue(summary);
   sink = undefined;
@@ -56,4 +59,12 @@ describe('process memory IPC', () => {
     sink?.(summary);
     expect(send).not.toHaveBeenCalled();
   });
+});
+
+it('withholds hydration and pushes when renderer memory display is disabled', () => {
+  getSettings.mockReturnValue({ showMemoryUsage: false });
+  expect(handlers.get(IPC.AGENT_MEMORY_USAGE_CURRENT)?.({ sender: contents, senderFrame: contents.mainFrame })).toBeNull();
+  sink?.(summary);
+  expect(current).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
 });

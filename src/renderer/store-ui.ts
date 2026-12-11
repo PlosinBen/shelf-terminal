@@ -1,7 +1,6 @@
-import type { AppSettings, UpdateStatus } from '@shared/types';
+import type { AppSettings } from '@shared/types';
 import { DEFAULT_SETTINGS } from '@shared/defaults';
 import { mergeSettingsDraft } from '@shared/settings-draft';
-import type { ProcessMemorySummary } from '@shared/process-memory';
 import { closeBackupPanelSession, openBackupPanelSession } from './backup-panel-store';
 import { emitStoreChange } from './store-core';
 
@@ -24,12 +23,10 @@ export interface UiSliceSnapshot {
   mcpVisible: boolean;
   backupVisible: boolean;
   settings: AppSettings;
-  updateStatus: UpdateStatus;
   autopilotVisible: boolean;
   autopilotAttention: boolean;
   quickNoteProjectId: string | null;
   chatStage: ChatStage | null;
-  processMemorySummary: ProcessMemorySummary | null;
 }
 
 let sidebarVisible = true;
@@ -44,12 +41,10 @@ let skillsVisible = false;
 let mcpVisible = false;
 let backupVisible = false;
 let settings: AppSettings = { ...DEFAULT_SETTINGS };
-let updateStatus: UpdateStatus = { state: 'idle' };
 let autopilotVisible = false;
 let autopilotAttention = false;
 let quickNoteProjectId: string | null = null;
 let chatStage: ChatStage | null = null;
-let processMemorySummary: ProcessMemorySummary | null = null;
 
 function publishUiSlice() {
   emitStoreChange();
@@ -69,12 +64,10 @@ export function getUiSliceSnapshot(): UiSliceSnapshot {
     mcpVisible,
     backupVisible,
     settings,
-    updateStatus,
     autopilotVisible,
     autopilotAttention,
     quickNoteProjectId,
     chatStage,
-    processMemorySummary,
   };
 }
 
@@ -233,16 +226,6 @@ export function closeQuickNote() {
   publishUiSlice();
 }
 
-export function setProcessMemorySummary(summary: ProcessMemorySummary) {
-  processMemorySummary = summary;
-  publishUiSlice();
-}
-
-export function setUpdateStatus(status: UpdateStatus) {
-  updateStatus = status;
-  publishUiSlice();
-}
-
 export function setChatStage(stage: ChatStage | null) {
   chatStage = stage;
   publishUiSlice();
@@ -261,11 +244,9 @@ export function resetUiStoreForTests() {
   mcpVisible = false;
   backupVisible = false;
   settings = { ...DEFAULT_SETTINGS };
-  updateStatus = { state: 'idle' };
   autopilotVisible = false;
   autopilotAttention = false;
   quickNoteProjectId = null;
   chatStage = null;
-  processMemorySummary = null;
   publishUiSlice();
 }

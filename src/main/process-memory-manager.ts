@@ -273,7 +273,7 @@ interface ProcessMemoryRuntimeDeps {
 export function createProcessMemoryRuntime(deps: ProcessMemoryRuntimeDeps) {
   let initialTimer: NodeJS.Timeout | undefined;
   let sampleTimer: NodeJS.Timeout | undefined;
-  let summaryTimer: NodeJS.Timeout | undefined;
+  let publishTimer: NodeJS.Timeout | undefined;
   let latestSummary: ProcessMemorySummary | null = null;
   const now = deps.now ?? (() => new Date());
 
@@ -301,9 +301,10 @@ export function createProcessMemoryRuntime(deps: ProcessMemoryRuntimeDeps) {
   function runRound(): void {
     sampleApp();
     deps.requestAgents();
+    if (!publishTimer) recordSummary();
   }
 
-  function runSummary(): ProcessMemorySummary {
+  function recordSummary(): ProcessMemorySummary {
     const summary = computeProcessMemorySummary({
       sources: registry.snapshot(),
       connectionScopeKeys: deps.getConnectionScopeKeys?.() ?? [],
@@ -312,33 +313,53 @@ export function createProcessMemoryRuntime(deps: ProcessMemoryRuntimeDeps) {
     });
     latestSummary = summary;
     deps.recordSummary?.(summary);
-    deps.publishSummary?.(summary);
     return summary;
   }
 
-  function start(): void {
+  function publishSummary(): void {
+    const summary = recordSummary();
+    deps.publishSummary?.(summary);
+  }
+
+  function setPublishingEnabled(enabled: boolean): void {
+    if (enabled === Boolean(publishTimer)) return;
+    if (!enabled) {
+      clearInterval(publishTimer);
+      publishTimer = undefined;
+      return;
+    }
+    if (!sampleTimer) return;
+    publishTimer = setInterval(publishSummary, MEM_RENDERER_PUBLISH_INTERVAL_MS);
+    publishTimer.unref?.();
+    if (!latestSummary) sampleApp();
+    publishSummary();
+  }
+
+  function start(publishingEnabled = false): void {
+    if (sampleTimer) return;
     registry.register({ id: 'app', kind: 'app' });
-    initialTimer = setTimeout(sampleApp, MEM_INITIAL_SAMPLE_DELAY_MS);
+    initialTimer = setTimeout(() => {
+      sampleApp();
+      if (!publishTimer) recordSummary();
+    }, MEM_INITIAL_SAMPLE_DELAY_MS);
     initialTimer.unref?.();
     sampleTimer = setInterval(runRound, MEM_SAMPLE_INTERVAL_MS);
     sampleTimer.unref?.();
-    summaryTimer = setInterval(runSummary, MEM_RENDERER_PUBLISH_INTERVAL_MS);
-    summaryTimer.unref?.();
+    setPublishingEnabled(publishingEnabled);
   }
 
   function stop(): void {
     if (initialTimer) clearTimeout(initialTimer);
     if (sampleTimer) clearInterval(sampleTimer);
-    if (summaryTimer) clearInterval(summaryTimer);
+    setPublishingEnabled(false);
     initialTimer = undefined;
     sampleTimer = undefined;
-    summaryTimer = undefined;
     registry.clear();
     knownTabScopes.clear();
     latestSummary = null;
   }
 
-  return { start, stop, sampleApp, runRound, runSummary, getLatestSummary: () => latestSummary };
+  return { start, stop, setPublishingEnabled, getLatestSummary: () => latestSummary };
 }
 
 let summarySink: ((summary: ProcessMemorySummary) => void) | undefined;
@@ -365,8 +386,12 @@ export function getCurrentProcessMemorySummary(): ProcessMemorySummary | null {
   return processMemoryRuntime.getLatestSummary();
 }
 
-export function initProcessMemory(): void {
-  processMemoryRuntime.start();
+export function setProcessMemoryPublishingEnabled(enabled: boolean): void {
+  processMemoryRuntime.setPublishingEnabled(enabled);
+}
+
+export function initProcessMemory(publishingEnabled: boolean): void {
+  processMemoryRuntime.start(publishingEnabled);
 }
 
 export function disposeProcessMemory(): void {

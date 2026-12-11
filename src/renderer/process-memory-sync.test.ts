@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProcessMemorySummary } from '@shared/process-memory';
 import { bindProcessMemorySummary } from './process-memory-sync';
-import { __getSnapshotForTests, __resetStoreForTests } from './store';
+import { getProcessMemorySummary, setProcessMemorySummary } from './store-process-memory';
 
 function makeSummary(label: string, connection: string): ProcessMemorySummary {
   return {
@@ -20,7 +20,7 @@ function makeSummary(label: string, connection: string): ProcessMemorySummary {
 }
 
 beforeEach(() => {
-  __resetStoreForTests();
+  setProcessMemorySummary(null);
 });
 
 afterEach(() => {
@@ -45,7 +45,7 @@ describe('bindProcessMemorySummary', () => {
     await Promise.resolve();
 
     expect(calls).toEqual(['listen', 'get']);
-    expect(__getSnapshotForTests().processMemorySummary).toBe(hydrated);
+    expect(getProcessMemorySummary()).toBe(hydrated);
     off();
   });
 
@@ -69,9 +69,32 @@ describe('bindProcessMemorySummary', () => {
     resolveHydration(older);
     await Promise.resolve();
 
-    expect(__getSnapshotForTests().processMemorySummary).toBe(pushed);
-    expect(__getSnapshotForTests().processMemorySummary?.connections).toEqual(pushed.connections);
-    expect(__getSnapshotForTests().processMemorySummary?.connections).not.toHaveProperty('local');
+    expect(getProcessMemorySummary()).toBe(pushed);
+    expect(getProcessMemorySummary()?.connections).toEqual(pushed.connections);
+    expect(getProcessMemorySummary()?.connections).not.toHaveProperty('local');
     off();
   });
+});
+
+it('clears the snapshot and ignores pending hydration when display is disabled', async () => {
+  let resolveHydration!: (summary: ProcessMemorySummary) => void;
+  const unsubscribe = vi.fn();
+  (globalThis as any).window = {
+    shelfApi: {
+      agent: {
+        onMemoryUsage: () => unsubscribe,
+        getMemoryUsage: () => new Promise<ProcessMemorySummary>((resolve) => { resolveHydration = resolve; }),
+      },
+      app: { debugLog: vi.fn() },
+    },
+  };
+
+  const off = bindProcessMemorySummary();
+  setProcessMemorySummary(makeSummary('current', 'local'));
+  off();
+  resolveHydration(makeSummary('late', 'local'));
+  await Promise.resolve();
+
+  expect(unsubscribe).toHaveBeenCalledOnce();
+  expect(getProcessMemorySummary()).toBeNull();
 });

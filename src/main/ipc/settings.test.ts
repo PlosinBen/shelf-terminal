@@ -3,10 +3,11 @@ import { DEFAULT_SETTINGS } from '@shared/defaults';
 import { IPC } from '@shared/ipc-channels';
 import type { AppSettings } from '@shared/types';
 
-const { handle, saveSettings, send } = vi.hoisted(() => ({
+const { handle, saveSettings, send, setProcessMemoryPublishingEnabled } = vi.hoisted(() => ({
   handle: vi.fn(),
   saveSettings: vi.fn<(settings: AppSettings) => Promise<void>>(),
   send: vi.fn(),
+  setProcessMemoryPublishingEnabled: vi.fn(),
 }));
 let latest: AppSettings;
 const contents = { send, isDestroyed: () => false, mainFrame: {} };
@@ -18,6 +19,7 @@ vi.mock('../app-state', () => ({
   setSettings: (settings: AppSettings) => { latest = settings; },
   getMainWindow: () => ({ webContents: contents }),
 }));
+vi.mock('../process-memory-manager', () => ({ setProcessMemoryPublishingEnabled }));
 vi.mock('../settings-store', () => ({ saveSettings }));
 vi.mock('../agent', () => ({ setAgentIdleTeardownMinutes: vi.fn() }));
 
@@ -73,4 +75,17 @@ it('leaves memory and broadcasts unchanged on failure and processes the next sav
   await expect(first).rejects.toThrow('write failed');
   await expect(second).resolves.toEqual({ ...baseline, sidebarWidth: 320 });
   expect(send).toHaveBeenCalledExactlyOnceWith(IPC.SETTINGS_CHANGED, { ...baseline, sidebarWidth: 320 });
+});
+
+it('changes memory publication only after persisting a visibility toggle', async () => {
+  const save = saveHandler();
+  const disabled = latest;
+  saveSettings.mockRejectedValueOnce(new Error('write failed'));
+  await expect(save(mainEvent, { ...disabled, showMemoryUsage: true }, disabled)).rejects.toThrow('write failed');
+  expect(setProcessMemoryPublishingEnabled).not.toHaveBeenCalled();
+
+  const enabled = await save(mainEvent, { ...disabled, showMemoryUsage: true }, disabled);
+  await save(mainEvent, { ...enabled, fontSize: enabled.fontSize + 1 }, enabled);
+  await save(mainEvent, { ...latest, showMemoryUsage: false }, latest);
+  expect(setProcessMemoryPublishingEnabled.mock.calls).toEqual([[true], [false]]);
 });

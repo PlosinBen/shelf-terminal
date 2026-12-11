@@ -201,3 +201,12 @@ describe('reduceUpdaterStatus', () => {
     });
   });
 });
+
+it.each([
+  [idle, { type: 'not-available' }],
+  [available(), { type: 'available', version: '0.3.0' }],
+  [downloading(), { type: 'download-progress', percent: 42, transferred: 1000, total: 5000 }],
+  [downloaded(), { type: 'downloaded', version: '0.3.0' }],
+] satisfies [UpdateStatus, UpdaterEvent][])('returns the same snapshot for an unchanged updater event', (status, event) => {
+  expect(reduceUpdaterStatus(status, event)).toBe(status);
+});

@@ -521,7 +521,9 @@ export function App() {
     return () => { offIPC(); offStore(); };
   }, []);
 
-  useEffect(() => detachedProjectId ? undefined : bindProcessMemorySummary(), []);
+  useEffect(() => {
+    if (!detachedProjectId && settings.showMemoryUsage) return bindProcessMemorySummary();
+  }, [settings.showMemoryUsage]);
   useEffect(() => detachedProjectId ? undefined : bindDelegationEvents(), []);
   useEffect(() => {
     if (detachedProjectId) return;
@@ -734,10 +736,7 @@ export function App() {
     };
   }, []);
 
-  // Connection health (heartbeat) → main store, keyed by tabId. Bound directly
-  // (not via the agent typed-event river) because it's connection
-  // infrastructure, not agent-conversation domain state — the Sidebar reads it
-  // off `store` to color the project status dot. See §5.9.
+  // Connection health lives in a tab-keyed store shared by the sidebar and Agent views.
   useEffect(() => {
     return window.shelfApi.agent.onConnectionHealth((tabId: string, health: ConnectionHealth) => {
       setConnectionHealth(tabId, health);
