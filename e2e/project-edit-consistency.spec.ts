@@ -22,39 +22,6 @@ async function edit(page: Page) {
   return panel;
 }
 
-test('Project Edit persists and revokes read-only consultation grants', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
-  const project = await setup(page);
-  const panel = await edit(page);
-  const group = panel.getByRole('group', { name: 'Read-only consultation' });
-  const codex = group.getByRole('checkbox', { name: 'Codex', exact: true });
-  const claude = group.getByRole('checkbox', { name: 'Claude', exact: true });
-  const save = panel.getByRole('button', { name: 'Save', exact: true });
-  const persisted = async () => {
-    const doc = JSON.parse(await readFile(join(userDataDir, 'projects.json'), 'utf8'));
-    return doc.projects.find((entry: { id: string }) => entry.id === project.id).consultationProviders;
-  };
-  await expect(group.getByRole('checkbox', { checked: true })).toHaveCount(0);
-  expect(await persisted()).toBeUndefined();
-  await codex.check();
-  await claude.check();
-  await group.scrollIntoViewIfNeeded();
-  await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('project-consultation.png') });
-  await save.click();
-  await modalDismissed(panel);
-  expect(await persisted()).toEqual(['codex', 'claude']);
-
-  await edit(page);
-  await expect(codex).toBeChecked();
-  await expect(claude).toBeChecked();
-  await codex.uncheck();
-  await claude.uncheck();
-  await save.click();
-  await modalDismissed(panel);
-  expect(await persisted()).toEqual([]);
-  await edit(page);
-  await expect(group.getByRole('checkbox', { checked: true })).toHaveCount(0);
-});
-
 test('background unread updates preserve the Project editing draft', async ({ shelfApp: { app, page: shell } }) => {
   await setup(shell);
   const page = await connectToProject(shell);
@@ -286,24 +253,36 @@ test('incomplete quick commands block Save and preserve existing commands and dr
   ]);
 });
 
-test('Project Edit saves worker authorization independently of consultation', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
-  await page.setViewportSize({ width: 1100, height: 950 });
-  const project = await setup(page);
+test('Project Edit persists shared provider restrictions and filters the new tab menu', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await page.evaluate(async () => {
+    const settings = await window.shelfApi.settings.load();
+    await window.shelfApi.settings.save({ ...settings, themeName: 'catppuccin-mocha' });
+  });
+  const project = await page.evaluate(cwd => window.shelfApi.project.add({
+    name: 'Agent Profiles Demo', cwd, connection: { type: 'local' }, maxTabs: 5,
+  }), userDataDir);
+  await page.reload();
+  await page.locator('.sidebar-item', { hasText: 'Agent Profiles Demo' }).click();
   const panel = await edit(page);
-  const toggle = panel.getByRole('checkbox', { name: 'Allow Autopilot to create worktrees' });
-  const workers = panel.getByRole('group', { name: 'Allowed Autopilot worker providers' });
-  const consultation = panel.getByRole('group', { name: 'Read-only consultation' });
-  const workerCodex = workers.getByRole('checkbox', { name: 'Codex', exact: true });
-  const consultClaude = consultation.getByRole('checkbox', { name: 'Claude', exact: true });
+  const providers = panel.getByRole('group', { name: 'Allowed Agent Providers' });
+  const autopilot = panel.getByRole('checkbox', { name: 'Allow Autopilot to create worktrees' });
+  const consultation = panel.getByRole('checkbox', { name: 'Allow read-only consultation' });
   const save = panel.getByRole('button', { name: 'Save', exact: true });
-  await expect(workers).toBeHidden();
-  await toggle.check();
-  await expect(workers.getByRole('checkbox', { checked: true })).toHaveCount(0);
-  await workerCodex.check();
-  await consultClaude.check();
-  await expect(consultation.getByRole('checkbox', { name: 'Codex', exact: true })).not.toBeChecked();
+  await expect(providers.getByRole('checkbox')).toHaveCount(4);
+  await expect(autopilot).not.toBeChecked();
+  await expect(consultation).not.toBeChecked();
+  for (const name of ['Claude', 'Codex']) {
+    await expect(providers.getByRole('checkbox', { name, exact: true })).toBeChecked();
+  }
+  for (const checkbox of await providers.getByRole('checkbox').all()) {
+    const name = (await checkbox.locator('..').innerText()).trim();
+    if (name !== 'Claude' && name !== 'Codex') await checkbox.uncheck();
+  }
+  await autopilot.check();
+  await consultation.check();
   await consultation.scrollIntoViewIfNeeded();
-  await panel.screenshot({ path: testInfo.outputPath('project-autopilot-providers.png') });
+  await page.screenshot({ path: testInfo.outputPath('project-agent-providers.png'), animations: 'disabled' });
   await save.click();
   await modalDismissed(panel);
   const stored = async () => {
@@ -311,25 +290,59 @@ test('Project Edit saves worker authorization independently of consultation', as
     return projects.find((entry: { id: string }) => entry.id === project.id);
   };
   expect(await stored()).toMatchObject({
-    autopilotCreateWorktrees: true, autopilotProviders: ['codex'], consultationProviders: ['claude'],
+    allowedAgentProviders: ['claude', 'codex'], autopilotCreateWorktrees: true, allowConsultation: true,
   });
 
-  await edit(page);
-  await expect(workerCodex).toBeChecked();
-  await expect(consultClaude).toBeChecked();
-  await toggle.uncheck();
-  await expect(workers).toBeHidden();
-  await save.click();
-  await modalDismissed(panel);
+  const runtime = await connectToProject(page);
+  await runtime.setViewportSize({ width: 1000, height: 900 });
+  await runtime.locator('.tab-add').click({ button: 'right' });
+  const menu = runtime.getByRole('group', { name: 'New tab types' });
+  await expect(menu.getByRole('button', { name: /^Agent/ })).toHaveText(['Agent (Claude)', 'Agent (Codex)']);
+  await runtime.screenshot({ path: testInfo.outputPath('tab-add-filtered-providers.png'), animations: 'disabled' });
+  await runtime.keyboard.press('Escape');
 
   await edit(page);
-  await expect(workers).toBeHidden();
-  await toggle.check();
-  await expect(workerCodex).toBeChecked();
-  await workerCodex.uncheck();
+  await consultation.uncheck();
+  for (const name of ['Claude', 'Codex']) await providers.getByRole('checkbox', { name, exact: true }).uncheck();
   await save.click();
   await modalDismissed(panel);
   expect(await stored()).toMatchObject({
-    autopilotCreateWorktrees: true, autopilotProviders: [], consultationProviders: ['claude'],
+    allowedAgentProviders: [], autopilotCreateWorktrees: true, allowConsultation: false,
   });
+  await edit(page);
+  await expect(providers.getByRole('checkbox', { checked: true })).toHaveCount(0);
+  await expect(autopilot).toBeChecked();
+  await expect(consultation).not.toBeChecked();
+});
+
+test('Connect skips blocked startup templates and reuses their saved Agent Views once allowed', async ({ shelfApp: { page, userDataDir } }) => {
+  const saved = await page.evaluate(async ({ cwd, kind }) => {
+    const project = await window.shelfApi.project.add({
+      name: 'Restricted startup', cwd, connection: { type: 'local' }, maxTabs: 5,
+      defaultTabs: [{ name: 'Saved Claude View', kind: 'agent', provider: 'claude' }],
+    });
+    await window.shelfApi.project.update(project.id, { kind, edits: [
+      { field: 'allowedAgentProviders', before: undefined, value: [] },
+    ] });
+    return project;
+  }, { cwd: userDataDir, kind: PROJECT_MUTATION.EDIT });
+  await page.reload();
+  await page.locator('.sidebar-item', { hasText: 'Restricted startup' }).click();
+  await page.locator('.connect-prompt').click();
+  await expect(page.locator('.project-notice-banner')).toContainText(/Startup tabs skipped.*Saved Claude View/);
+  await expect(page.locator('.agent-view')).toHaveCount(0);
+
+  const editor = await edit(page);
+  const startup = editor.locator('.default-tab-provider');
+  await expect(startup).toHaveValue('claude');
+  await expect(startup.locator('option:checked')).toHaveText(/unavailable/);
+  await expect(startup.locator('option:checked')).toBeDisabled();
+  await editor.getByRole('group', { name: 'Allowed Agent Providers' }).getByRole('checkbox', { name: 'Claude', exact: true }).check();
+  await editor.getByRole('button', { name: 'Save', exact: true }).click();
+  await modalDismissed(editor);
+  const runtime = await connectToProject(page);
+  await expect(runtime.locator('.agent-view:visible')).toBeVisible();
+  const reopened = await page.evaluate(async id => (await window.shelfApi.project.getAll()).find(project => project.id === id), saved.id);
+  expect(reopened?.defaultTabs).toEqual(saved.defaultTabs);
+  expect(Object.keys(reopened?.agentViews ?? {})).toEqual(Object.keys(saved.agentViews));
 });

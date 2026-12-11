@@ -1,3 +1,5 @@
+import { discoverAgentProfiles, selectAgentProfile } from '@shared/agent-profiles';
+import { isAgentProvider } from '@shared/agent-providers';
 import { randomUUID } from 'node:crypto';
 import { CONSULTATION_FOLD_LABEL, CONSULTATION_TOOL, type ConsultationRawEvent, type ConsultationSnapshot } from '@shared/agent-consultation';
 import { providerLabel } from '@shared/agent-providers';
@@ -46,7 +48,7 @@ interface ConsultantSinks {
 interface Dependencies {
   owner(ctx: AppToolContext): ConsultationOwner | undefined;
   providers(projectId: string): readonly AgentProvider[] | undefined;
-  defaults(): AppSettings['consultationDefaults'];
+  profiles(): AppSettings['agentProfiles'];
   create(owner: ConsultationOwner, provider: AgentProvider, id: string, prefs: WorktreePrefs, sinks: ConsultantSinks): Consultant;
   update(snapshot: ConsultationSnapshot): void;
   raw(tabId: string, event: ConsultationRawEvent): void;
@@ -204,12 +206,14 @@ export function createConsultationManager(deps: Dependencies) {
     list(ctx: AppToolContext) {
       const view = owner(ctx);
       const allowed = deps.providers(view.projectId) ?? [];
-      const defaults = deps.defaults();
+      const profiles = deps.profiles();
       return {
         enabled: allowed.length > 0, callerProvider: view.provider,
-        providers: allowed.map(provider => ({
-          provider, defaultModel: defaults?.[provider]?.model, defaultEffort: defaults?.[provider]?.effort,
-        })),
+        profiles: discoverAgentProfiles(profiles, 'consultant', allowed),
+        providers: allowed.map(provider => {
+          const profile = selectAgentProfile(profiles, 'consultant', provider);
+          return { provider, defaultModel: profile?.model, defaultEffort: profile?.effort };
+        }),
         activeConsultations: owned(view).filter(live).map(({ snapshot }) => ({ ...snapshot })),
       };
     },
@@ -217,6 +221,7 @@ export function createConsultationManager(deps: Dependencies) {
       const view = owner(ctx);
       const prompt = text(args.prompt, 'prompt');
       if (args.consultationId !== undefined) {
+        if (args.profile !== undefined) throw new Error('Profile is only supported when starting a consultation');
         const entry = find(view, text(args.consultationId, 'consultationId'));
         if (entry.snapshot.dismissed || entry.snapshot.state === 'failed') throw new Error('consultation_closed');
         if (!entry.turn?.drained || entry.turn.stopping) throw new Error('busy');
@@ -226,9 +231,13 @@ export function createConsultationManager(deps: Dependencies) {
         const { consultationId } = dispatch(entry, prompt, false);
         return { consultationId, state: 'running' as const };
       }
-      const provider = (deps.providers(view.projectId) ?? []).find(candidate => candidate === args.provider);
+      if (args.provider !== undefined && !isAgentProvider(args.provider)) throw new Error('Invalid consultation provider');
+      const defaults = selectAgentProfile(deps.profiles(), 'consultant', args.provider,
+        args.profile === undefined ? undefined : text(args.profile, 'profile'));
+      const target = defaults?.provider ?? args.provider;
+      const provider = (deps.providers(view.projectId) ?? []).find(candidate => candidate === target);
       if (!provider) throw new Error('Consultation provider is disabled. Enable it in Project Edit.');
-      const defaults = deps.defaults()?.[provider];
+
       const model = preference(args.model, defaults?.model);
       const effort = preference(args.effort, args.model === undefined ? defaults?.effort : undefined);
       const prefs = { ...(model ? { model } : {}), ...(effort ? { effort } : {}) };

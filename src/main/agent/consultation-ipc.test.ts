@@ -75,7 +75,7 @@ it('wires the owner, ephemeral backend, timeline fold, internal sender and disco
   const project = {
     id: projectId, cwd: '/project', name: 'Fixture', connection, parentProjectId: null,
     agentViews: { [sessionId]: { provider: 'codex', prefs: {} } },
-    consultationProviders: ['fake'],
+    allowConsultation: true, allowedAgentProviders: ['codex', 'fake'],
   };
   const owner = { projectId, agentTabId: tabId, agentViewId: sessionId, provider: 'codex' } as const;
   mocks.getProject.mockImplementation(id => id === projectId ? project : null);

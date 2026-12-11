@@ -1,3 +1,6 @@
+import { getMainWindow } from '../app-state';
+import { detachedWindowContents } from '../detached-project-windows';
+import { requireProjectAgentProvider } from '@shared/agent-providers';
 import { canAccessProjectFrame, detachedProjectForFrame, requireMainWindowFrame } from './main-frame';
 import { workerView } from "../agent/worker-prefs";
 import { inspectWorktreeSource, reconcileWorktrees, setWorktreeLifecycle } from '../worktree/reconcile';
@@ -33,6 +36,7 @@ export function registerProjectHandlers(): void {
     const parent = getProjectsRepository().get(projectId);
     const provider = validateWorktreeAgent(providerValue, import.meta.env.DEV);
     if (!parent || parent.parentProjectId || !provider) throw new Error(WORKTREE_AGENT_SOURCE_INVALID);
+    requireProjectAgentProvider(parent, provider, import.meta.env.DEV);
     const source = sourceId && parent.agentViews[sourceId];
     if (sourceId !== undefined && (!source || source.provider !== provider)) throw new Error(WORKTREE_AGENT_SOURCE_INVALID);
     if (!source && Object.values(parent.agentViews).some(view => view.provider === provider)) {
@@ -77,10 +81,18 @@ export function registerProjectHandlers(): void {
       snapshot.saving = false;
     }
   });
-  ipcMain.handle(IPC.PROJECT_UPDATE, (event, projectId: string, mutation: ProjectMutation) => {
+  ipcMain.handle(IPC.PROJECT_UPDATE, async (event, projectId: string, mutation: ProjectMutation) => {
     if (!canAccessProjectFrame(event, projectId)) throw new Error('Project belongs to another renderer');
     if (mutation?.kind === PROJECT_MUTATION.CONFIRM_WORKTREE_PREFS) throw new Error('Worktree preferences require provider confirmation');
-    return getProjectsRepository().mutate(projectId, mutation);
+    const result = await getProjectsRepository().mutate(projectId, mutation);
+    if (result.ok && mutation.kind === PROJECT_MUTATION.EDIT) {
+      const main = getMainWindow()?.webContents;
+      if (main && main !== event.sender && !main.isDestroyed()) main.send(IPC.PROJECT_CHANGED);
+      for (const contents of detachedWindowContents()) {
+        if (contents !== event.sender) contents.send(IPC.PROJECT_CHANGED);
+      }
+    }
+    return result;
   });
   ipcMain.handle(IPC.PROJECT_DELETE, (event, projectId: string, expectedProjectIds?: readonly string[]) => {
     requireMainWindowFrame(event);

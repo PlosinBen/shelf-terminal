@@ -40,72 +40,71 @@ test('Settings organizes display controls under Appearance', async ({ shelfApp: 
 
   await panel.getByRole('tab', { name: 'Agent', exact: true }).click();
   await expect(sections).toHaveText([
-    'History', 'Idle Sessions', 'Autopilot Worker Defaults', 'Read-only Consultation Defaults',
+    'History', 'Idle Sessions', 'Agent Profiles', 'Worker Permissions',
   ]);
   await panel.getByRole('tabpanel', { name: 'Agent' }).evaluate(el => { el.scrollTop = 0; });
   await expect(panel.getByText('History', { exact: true })).toBeInViewport();
   await capture('settings-agent.png');
-  const consultationDefaults = panel.getByRole('table', { name: 'Read-only Consultation Defaults' });
-  await consultationDefaults.scrollIntoViewIfNeeded();
+  await panel.getByLabel('Codex sandbox').scrollIntoViewIfNeeded();
   await capture('settings-agent-bottom.png');
 });
 
-test('Agent settings save and clear per-provider consultation defaults', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
-  await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
+test('Agent Profiles edit, collapse, persist and remove shared profiles', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
+  await stubLocalFonts(page, []);
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await page.evaluate(async () => {
+    const settings = await window.shelfApi.settings.load();
+    await window.shelfApi.settings.save({
+      ...settings, themeName: 'catppuccin-mocha',
+      agentProfiles: [
+        { id: 'neon', name: 'gemini-neon', provider: 'antigravity', model: 'gemini-3.1-pro', effort: 'high', description: 'Complex implementation and architecture reviews', worker: true, consultant: true },
+        { id: 'codex', name: 'codex-review', provider: 'codex', model: 'gpt-5.4', effort: 'medium', description: 'Review correctness and test coverage', worker: false, consultant: true },
+        { id: 'copilot', name: 'copilot-fast', provider: 'copilot', description: 'Small changes and targeted tests', worker: true, consultant: false },
+      ],
+    });
+  });
   const panel = page.getByRole('dialog', { name: 'Settings', exact: true });
-  const openAgentSettings = async () => {
+  const open = async () => {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await panel.getByRole('tab', { name: 'Agent', exact: true }).click();
   };
-  const table = panel.getByRole('table', { name: 'Read-only Consultation Defaults' });
-  const codex = table.getByRole('textbox', { name: 'Codex consultation model' });
-  const effort = table.getByRole('textbox', { name: 'Codex consultation effort' });
-  const claude = table.getByRole('textbox', { name: 'Claude consultation model' });
-  const save = panel.getByRole('button', { name: 'Save', exact: true });
-  const persisted = async () => JSON.parse(await readFile(join(userDataDir, 'settings.json'), 'utf8')).settings.consultationDefaults;
-  await openAgentSettings();
-  await expect(codex).toHaveValue('');
-  await expect(effort).toHaveValue('');
-  await codex.fill('custom-codex');
-  await effort.fill('high');
-  await claude.fill('custom-claude');
-  const worker = panel.getByRole('table', { name: 'Autopilot Worker Defaults' });
-  const workerEffort = worker.getByRole('textbox', { name: 'Codex worker effort' });
-  const history = panel.getByText('History', { exact: true });
-  const titleColor = await history.evaluate(el => getComputedStyle(el).color);
-  const labelColor = await panel.locator('.settings-label').first().evaluate(el => getComputedStyle(el).color);
-  await expect(history).toHaveCSS('font-size', '14px');
-  await expect(history).toHaveCSS('font-weight', '600');
-  await expect(history).toHaveCSS('text-transform', 'none');
-  await panel.screenshot({ path: testInfo.outputPath('settings-agent-history.png') });
-  for (const [name, providers] of [['Autopilot Worker Defaults', worker], ['Read-only Consultation Defaults', table]] as const) {
-    await expect(providers.getByRole('rowheader').first()).toHaveCSS('font-weight', '400');
-    await expect(providers.getByRole('rowheader').first()).toHaveCSS('font-size', '14px');
-    await expect(providers.getByRole('rowheader').first()).toHaveCSS('color', labelColor);
-    await expect(providers.getByRole('columnheader').first()).toHaveCSS('font-weight', '500');
-    await expect(providers.getByRole('columnheader').first()).toHaveCSS('font-size', '12px');
-    await expect(panel.getByRole('heading', { name })).toHaveCSS('color', titleColor);
-  }
-  await workerEffort.fill('low');
-  await table.scrollIntoViewIfNeeded();
-  await panel.screenshot({ path: testInfo.outputPath('settings-agent-defaults.png') });
-  await save.click();
+  const persisted = async () => JSON.parse(await readFile(join(userDataDir, 'settings.json'), 'utf8')).settings;
+  await open();
+  const neon = panel.getByRole('button', { name: /gemini-neon/ });
+  await expect(neon).toHaveAttribute('aria-expanded', 'false');
+  await panel.getByLabel('Codex sandbox').scrollIntoViewIfNeeded();
+  await expect(neon).toBeInViewport();
+  await page.screenshot({ path: testInfo.outputPath('agent-profiles-collapsed.png'), animations: 'disabled' });
+  await neon.click();
+  await expect(panel.getByLabel('Model ID', { exact: true })).toHaveValue('gemini-3.1-pro');
+  await expect(panel.getByRole('checkbox', { name: 'Read-only Consultant' })).toBeChecked();
+  await panel.getByRole('button', { name: 'Done', exact: true }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('agent-profile-expanded.png'), animations: 'disabled' });
+  await panel.getByLabel('Profile name').fill(' codex-review ');
+  await expect(panel.getByRole('button', { name: 'Done', exact: true })).toBeDisabled();
+  await panel.getByLabel('Profile name').fill(' gemini-review ');
+  await panel.getByRole('button', { name: 'Done', exact: true }).click();
+  await panel.getByLabel('Codex sandbox').selectOption(CODEX_WORKER_PERMISSION.FULL_ACCESS);
+  await panel.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(panel).toBeHidden();
-  expect(await persisted()).toEqual({ codex: { model: 'custom-codex', effort: 'high' }, claude: { model: 'custom-claude' } });
+  expect(await persisted()).toMatchObject({
+    codexWorkerPermission: CODEX_WORKER_PERMISSION.FULL_ACCESS,
+    agentProfiles: expect.arrayContaining([expect.objectContaining({ id: 'neon', name: 'gemini-review' })]),
+  });
 
-  await openAgentSettings();
-  await expect(codex).toHaveValue('custom-codex');
-  await expect(effort).toHaveValue('high');
-  await expect(workerEffort).toHaveValue('low');
-  await expect(claude).toHaveValue('custom-claude');
-  await codex.clear();
-  await effort.fill(' ');
-  await save.click();
+  await open();
+  await panel.getByRole('button', { name: /gemini-review/ }).click();
+  await panel.getByRole('button', { name: 'Remove', exact: true }).click();
+  await panel.getByRole('button', { name: '+ Add Agent Profile', exact: true }).click();
+  const provider = panel.getByRole('combobox', { name: 'Provider', exact: true });
+  await expect(provider.locator('option')).toHaveText(visibleAgentProviderEntries(true).map(([, meta]) => meta.label));
+  await provider.selectOption(ANTIGRAVITY_PROVIDER);
+  await panel.getByLabel('Model ID', { exact: true }).fill('new-model');
+  await panel.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(panel).toBeHidden();
-  expect(await persisted()).toEqual({ claude: { model: 'custom-claude' } });
-  await openAgentSettings();
-  await expect(codex).toHaveValue('');
-  await expect(effort).toHaveValue('');
+  const saved = await persisted();
+  expect(saved.agentProfiles).not.toContainEqual(expect.objectContaining({ id: 'neon' }));
+  expect(saved.agentProfiles).toContainEqual(expect.objectContaining({ provider: ANTIGRAVITY_PROVIDER, model: 'new-model' }));
 });
 
 test('Settings confines Tab and supports keyboard tab selection', async ({ shelfApp: { page } }) => {
@@ -129,59 +128,6 @@ test('Settings confines Tab and supports keyboard tab selection', async ({ shelf
   await expect(dialog.getByRole('button', { name: 'Toggle Project List' })).toBeVisible();
 });
 
-test('Agent settings show all product providers and save Antigravity preferences', async ({ shelfApp: { page, userDataDir } }) => {
-  await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
-  const panel = page.locator('.settings-panel');
-  const openAgentSettings = async () => {
-    await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await panel.getByRole('tab', { name: 'Agent', exact: true }).click();
-  };
-  await openAgentSettings();
-  const table = panel.getByRole('table', { name: 'Autopilot Worker Defaults' });
-  // The Electron test build enables Vite's internal provider visibility.
-  const providers = visibleAgentProviderEntries(true);
-  await expect(table.getByRole('rowheader')).toHaveCount(providers.length);
-  for (const [, { label }] of providers) {
-    await expect(table.getByRole('rowheader', { name: label, exact: true })).toBeVisible();
-  }
-  const row = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'Antigravity', exact: true }) });
-  const model = row.getByRole('textbox', { name: 'Antigravity worker model' });
-  const effort = row.getByRole('textbox', { name: 'Antigravity worker effort' });
-  const codexModel = table.getByRole('textbox', { name: 'Codex worker model' });
-  const permission = table.getByRole('combobox', { name: 'Codex worker permission' });
-  await expect(table.getByRole('cell', { name: '—', exact: true })).toHaveCount(providers.length - 1);
-  await expect(permission).toHaveValue(CODEX_WORKER_PERMISSION.WORKSPACE);
-  await permission.selectOption({ label: 'Full Access' });
-  await expect(permission).toHaveAccessibleDescription(/newly created Codex workers across this Shelf app.*outside the workspace and to local services/);
-  await model.fill('antigravity-model');
-  await effort.fill('high');
-  await codexModel.fill('codex-model');
-  await panel.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(panel).toBeHidden();
-
-  const savedFile = JSON.parse(await readFile(join(userDataDir, 'settings.json'), 'utf8'));
-  expect(savedFile.schemaVersion).toBe(1);
-  const persisted = savedFile.settings;
-  expect(persisted.workerDefaults).toMatchObject({
-    [ANTIGRAVITY_PROVIDER]: { model: 'antigravity-model', effort: 'high' },
-    codex: { model: 'codex-model', nativePermission: CODEX_WORKER_PERMISSION.FULL_ACCESS },
-  });
-
-  await openAgentSettings();
-  await expect(model).toHaveValue('antigravity-model');
-  await expect(effort).toHaveValue('high');
-  await expect(codexModel).toHaveValue('codex-model');
-  await expect(permission).toHaveValue(CODEX_WORKER_PERMISSION.FULL_ACCESS);
-  await permission.selectOption({ label: 'Workspace' });
-  await model.fill('discard-model');
-  await effort.clear();
-  await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await openAgentSettings();
-  await expect(permission).toHaveValue(CODEX_WORKER_PERMISSION.FULL_ACCESS);
-  await expect(model).toHaveValue('antigravity-model');
-  await expect(effort).toHaveValue('high');
-});
-
 test('Agent and Worktree settings use themed controls and fit at normal and narrow widths', async ({ shelfApp: { page } }, testInfo) => {
   await page.evaluate(() => Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true }));
   const openSettings = () => page.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -192,8 +138,8 @@ test('Agent and Worktree settings use themed controls and fit at normal and narr
   const message = panel.getByRole('textbox', { name: 'Default message' });
   const reset = panel.getByRole('button', { name: 'Reset to built-in' });
   const save = panel.getByRole('button', { name: 'Save', exact: true });
-  const model = panel.getByRole('textbox', { name: 'Claude worker model', exact: true });
-  const effort = panel.getByRole('textbox', { name: 'Claude worker effort', exact: true });
+  const model = panel.getByRole('textbox', { name: 'Model ID', exact: true });
+  const effort = panel.getByRole('textbox', { name: 'Effort', exact: true });
 
   for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
     await page.setViewportSize({ width: 1000, height: 900 });
@@ -205,13 +151,11 @@ test('Agent and Worktree settings use themed controls and fit at normal and narr
     await panel.getByRole('tab', { name: 'Appearance', exact: true }).click();
     const background = await panel.getByRole('combobox', { name: 'Theme' }).evaluate(el => getComputedStyle(el).backgroundColor);
     await agent.click();
+    await panel.getByRole('button', { name: '+ Add Agent Profile', exact: true }).click();
     await model.scrollIntoViewIfNeeded();
     await panel.screenshot({ path: testInfo.outputPath(`${theme}-normal.png`) });
     await expect(model).toHaveCSS('background-color', background);
     await expect(effort).toHaveCSS('background-color', background);
-    for (const header of ['Provider', 'Model ID', 'Effort', 'Permission']) {
-      await expect(panel.getByRole('table', { name: 'Autopilot Worker Defaults' }).getByRole('columnheader', { name: header, exact: true })).toBeVisible();
-    }
 
     for (const width of [1000, 420]) {
       await page.setViewportSize({ width, height: 900 });
@@ -219,15 +163,14 @@ test('Agent and Worktree settings use themed controls and fit at normal and narr
       const [modelBox, effortBox, bodyBox] = await Promise.all(
         [model, effort, body].map(async locator => (await locator.boundingBox())!),
       );
-      expect(modelBox.y).toBe(effortBox.y);
-      expect(modelBox.x + modelBox.width).toBeLessThan(effortBox.x);
+      expect(modelBox.x + modelBox.width).toBeLessThanOrEqual(bodyBox.x + bodyBox.width);
       expect(effortBox.x + effortBox.width).toBeLessThanOrEqual(bodyBox.x + bodyBox.width);
       expect(await body.evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(await body.evaluate(el => el.clientWidth));
     }
     await panel.screenshot({ path: testInfo.outputPath(`${theme}-narrow.png`) });
 
     await worktree.click();
-    await expect(panel.getByRole('table', { name: 'Autopilot Worker Defaults' })).toHaveCount(0);
+    await expect(panel.getByRole('heading', { name: 'Agent Profiles' })).toHaveCount(0);
     await expect(message).toHaveCSS('background-color', background);
     const [checkboxBox, messageBox, resetBox, bodyBox] = await Promise.all(
       [enabled, message, reset, panel.locator('.settings-body')].map(async locator => (await locator.boundingBox())!),
@@ -240,6 +183,7 @@ test('Agent and Worktree settings use themed controls and fit at normal and narr
 
   await openSettings();
   await agent.click();
+  await panel.getByRole('button', { name: '+ Add Agent Profile', exact: true }).click();
   await model.fill('test-model');
   await page.keyboard.press('Tab');
   await expect(effort).toBeFocused();
@@ -255,6 +199,7 @@ test('Agent and Worktree settings use themed controls and fit at normal and narr
 
   await openSettings();
   await agent.click();
+  await panel.getByRole('button', { name: /^new-profile/ }).click();
   await expect(model).toHaveValue('test-model');
   await expect(effort).toHaveValue('high');
   await worktree.click();
@@ -274,9 +219,10 @@ test('background sidebar save preserves the open Settings draft and tab', async 
   const open = page.getByRole('button', { name: 'Settings', exact: true });
   const panel = page.locator('.settings-panel');
   const agent = panel.getByRole('tab', { name: 'Agent', exact: true });
-  const model = panel.getByRole('textbox', { name: 'Claude worker model', exact: true });
+  const model = panel.getByRole('textbox', { name: 'Model ID', exact: true });
   await open.click();
   await agent.click();
+  await panel.getByRole('button', { name: '+ Add Agent Profile', exact: true }).click();
   await model.fill('draft-model');
 
   // Complete a sidebar resize through its document listeners while Settings is open.
@@ -289,11 +235,12 @@ test('background sidebar save preserves the open Settings draft and tab', async 
 
   await page.evaluate(async () => {
     const settings = await window.shelfApi.settings.load();
-    await window.shelfApi.settings.save({ ...settings, workerDefaults: { claude: { model: 'saved-in-background' } } });
+    await window.shelfApi.settings.save({ ...settings, agentProfiles: [{ id: 'saved', name: 'Saved', provider: 'claude', model: 'saved-in-background', worker: true, consultant: false }] });
   });
   await panel.getByRole('button', { name: 'Cancel', exact: true }).click();
   await open.click();
   await agent.click();
+  await panel.getByRole('button', { name: /^Saved/ }).click();
   await expect(model).toHaveValue('saved-in-background');
   await expect.poll(() => page.evaluate(async () => (await window.shelfApi.settings.load()).sidebarWidth)).toBe(310);
 });
@@ -304,7 +251,7 @@ test('Settings saves only submitted fields against updates received during valid
     const settings = await window.shelfApi.settings.load();
     await window.shelfApi.settings.save({
       ...settings,
-      workerDefaults: { claude: { model: 'original-model', effort: 'high' } },
+      agentProfiles: [{ id: 'claude', name: 'Claude Worker', provider: 'claude', model: 'original-model', effort: 'high', worker: true, consultant: false }],
       worktreeStartupText: 'Original startup instructions',
     });
   });
@@ -323,13 +270,14 @@ test('Settings saves only submitted fields against updates received during valid
   const panel = page.locator('.settings-panel');
   const agent = panel.getByRole('tab', { name: 'Agent', exact: true });
   const worktree = panel.getByRole('tab', { name: 'Worktree', exact: true });
-  const model = panel.getByRole('textbox', { name: 'Claude worker model', exact: true });
-  const effort = panel.getByRole('textbox', { name: 'Claude worker effort', exact: true });
+  const model = panel.getByRole('textbox', { name: 'Model ID', exact: true });
+  const effort = panel.getByRole('textbox', { name: 'Effort', exact: true });
   const save = panel.getByRole('button', { name: 'Save', exact: true });
 
   await open.click();
   await panel.getByLabel('Default Local Path').fill(userDataDir);
   await agent.click();
+  await panel.getByRole('button', { name: /^Claude Worker/ }).click();
   await expect(model).toHaveValue('original-model');
   await model.fill('submitted-model');
   await effort.clear();
@@ -347,10 +295,10 @@ test('Settings saves only submitted fields against updates received during valid
       ...settings,
       defaultMaxTabs: 17,
       keybindings: { ...settings.keybindings, search: 'shift+F9', quickNote: 'shift+F7' },
-      workerDefaults: {
-        claude: { model: 'background-model', effort: 'low' },
-        codex: { model: 'background-codex' },
-      },
+      agentProfiles: [
+        { id: 'claude', name: 'Claude Worker', provider: 'claude', model: 'background-model', effort: 'low', worker: true, consultant: false },
+        { id: 'codex', name: 'Codex Worker', provider: 'codex', model: 'background-codex', worker: true, consultant: false },
+      ],
       worktreeStartupText: 'Background startup instructions',
     });
   });
@@ -364,14 +312,15 @@ test('Settings saves only submitted fields against updates received during valid
     defaultMaxTabs: 17,
     defaultLocalPath: userDataDir,
     keybindings: { search: 'shift+F9', quickNote: 'shift+F8' },
-    workerDefaults: { claude: { model: 'submitted-model' }, codex: { model: 'background-codex' } },
+    agentProfiles: [expect.objectContaining({ id: 'claude', model: 'submitted-model' }), expect.objectContaining({ id: 'codex', model: 'background-codex' })],
   });
-  expect(persisted.workerDefaults.claude).not.toHaveProperty('effort');
+  expect(persisted.agentProfiles[0]).not.toHaveProperty('effort');
   expect(persisted).not.toHaveProperty('worktreeStartupText');
 
   await open.click();
   await expect(panel.getByLabel('Max Tabs', { exact: true })).toHaveValue('17');
   await agent.click();
+  await panel.getByRole('button', { name: /^Claude Worker/ }).click();
   await expect(model).toHaveValue('submitted-model');
   await expect(effort).toHaveValue('');
   await worktree.click();

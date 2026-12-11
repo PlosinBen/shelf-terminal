@@ -21,7 +21,7 @@ function prefs(repo: Awaited<ReturnType<typeof ready>>['repo']) {
 }
 
 describe('queued project mutation intents', () => {
-  it.each(['consultationProviders', 'autopilotProviders'] as const)('defaults %s off, deduplicates grants and supports revocation', async field => {
+  it.each(['allowedAgentProviders'] as const)('defaults %s off, deduplicates grants and supports revocation', async field => {
     const { repo } = await ready();
     expect(repo.get('p')?.[field]).toBeUndefined();
     expect(await repo.mutate('p', { kind: M.EDIT, edits: [
@@ -37,7 +37,7 @@ describe('queued project mutation intents', () => {
     expect(repo.get('p')?.[field]).toEqual([]);
   });
 
-  it.each(['consultationProviders', 'autopilotProviders'] as const)('rejects an invalid %s entry before saving any part of the edit', async field => {
+  it.each(['allowedAgentProviders'] as const)('rejects an invalid %s entry before saving any part of the edit', async field => {
     const { repo, save } = await ready();
     await expect(repo.mutate('p', { kind: M.EDIT, edits: [
       { field: 'name', before: 'original', value: 'edited' },

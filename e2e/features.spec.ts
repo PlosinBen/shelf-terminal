@@ -98,7 +98,7 @@ test('settings panel opens with mod+comma', async ({ shelfApp: { page } }) => {
   await expect(path).toHaveAccessibleDescription(await panel.locator('.settings-path-error').innerText());
   await panel.getByRole('tab', { name: 'Agent', exact: true }).click();
   await expect(panel.locator('.settings-section-title')).toHaveText([
-    'History', 'Idle Sessions', 'Autopilot Worker Defaults', 'Read-only Consultation Defaults',
+    'History', 'Idle Sessions', 'Agent Profiles', 'Worker Permissions',
   ]);
 
   // Keybindings are on Shortcuts tab

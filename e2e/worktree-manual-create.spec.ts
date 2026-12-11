@@ -219,7 +219,7 @@ test.describe('user-initiated worktree create', () => {
     if (testInfo.title.startsWith(WORKER_FOCUS_CASE)) {
       const projectsPath = path.join(userDataDir, 'projects.json');
       const [parent] = JSON.parse(fs.readFileSync(projectsPath, 'utf8'));
-      fs.writeFileSync(projectsPath, JSON.stringify([{ ...parent, autopilotCreateWorktrees: true, autopilotProviders: [CODEX_PROVIDER] }]));
+      fs.writeFileSync(projectsPath, JSON.stringify([{ ...parent, autopilotCreateWorktrees: true, autopilotProviders: [CLAUDE_PROVIDER, CODEX_PROVIDER] }]));
     }
     if (title.includes('Autopilot sidebar across projects') || title.includes('Autopilot stop confirmation') ||
         title.includes('same-project Autopilot parents')) {
@@ -594,7 +594,7 @@ test.describe('user-initiated worktree create', () => {
       schemaVersion: number;
       projects: Array<{ parentProjectId?: string; featureNoteDir?: string; defaultTabs?: unknown[] }>;
     };
-    expect(document.schemaVersion).toBe(5);
+    expect(document.schemaVersion).toBe(6);
     const child = document.projects.find((project) => project.parentProjectId === PROJECT_ID);
     expect(child?.featureNoteDir).toBe('.agent/features');
     expect(child?.defaultTabs).toEqual([
@@ -814,6 +814,33 @@ test.describe('user-initiated worktree create', () => {
     expect(fs.existsSync(path.join(repo, '.agent/features/demo.md'))).toBe(true);
     await expect(page.locator('.sidebar-item.worktree-child')).toHaveCount(0);
     expect(fs.readFileSync(path.join(userDataDir, 'projects.json'), 'utf8')).toBe(savedProjects);
+  });
+
+  test('New Worktree filters providers and main rejects blocked preference lookups, snapshots and Git creation', async () => {
+    const base = page.locator('.sidebar-item', { hasText: 'WT Base' }).first();
+    await base.click({ button: 'right' });
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const editor = await shelfModalPanel(page, '.project-edit-panel');
+    const checklist = editor.getByRole('group', { name: 'Allowed Agent Providers' });
+    await checklist.getByRole('checkbox', { name: 'Codex', exact: true }).uncheck();
+    await editor.getByRole('button', { name: 'Save', exact: true }).click();
+    await modalDismissed(editor);
+
+    const dialog = await openNewWorktreeDialog(page);
+    const providers = dialog.getByRole('combobox', { name: 'Agent view', exact: true });
+    await expect(providers.locator('option')).toHaveText(['None', 'Claude', 'Copilot', 'Antigravity']);
+    await expect(page.evaluate(({ projectId, provider }) => window.shelfApi.worktree.queryPrefs({
+      requestId: 'blocked-preference-lookup', projectId, provider, draft: {},
+    }), { projectId: PROJECT_ID, provider: CODEX_PROVIDER })).rejects.toThrow('Allowed Agent Providers');
+    await expect(page.evaluate(({ projectId, provider }) => window.shelfApi.worktree.snapshotPrefs(
+      projectId, provider, undefined, {}, false,
+    ), { projectId: PROJECT_ID, provider: CODEX_PROVIDER })).rejects.toThrow('Allowed Agent Providers');
+    const result = await page.evaluate(({ cwd, projectId, provider }) => window.shelfApi.git.worktreeAdd(
+      { type: 'local' }, cwd, 'feature/blocked-provider', true, { startupAgentProvider: provider }, projectId,
+    ), { cwd: repo, projectId: PROJECT_ID, provider: CODEX_PROVIDER });
+    expect(result).toMatchObject({ ok: false, error: expect.stringContaining('Allowed Agent Providers') });
+    expect(fs.existsSync(`${repo}-feature-blocked-provider`)).toBe(false);
+    expect(execFileSync('git', ['branch', '--list', 'feature/blocked-provider'], { cwd: repo, encoding: 'utf8' }).trim()).toBe('');
   });
 
   for (const agent of ['', CLAUDE_PROVIDER]) {
@@ -1314,7 +1341,7 @@ test.describe('user-initiated worktree create', () => {
         await page.getByRole('button', { name: 'Settings', exact: true }).click();
         const settings = await shelfModalPanel(page, '.settings-panel');
         await settings.getByRole('tab', { name: 'Agent', exact: true }).click();
-        await settings.getByRole('combobox', { name: 'Codex worker permission' }).selectOption({ label });
+        await settings.getByRole('combobox', { name: 'Codex sandbox' }).selectOption({ label });
         await settings.getByRole('button', { name: 'Save', exact: true }).click();
         await modalDismissed(settings);
       };
@@ -1331,12 +1358,14 @@ test.describe('user-initiated worktree create', () => {
       await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click({ button: 'right' });
       await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
       const settings = await shelfModalPanel(page, '.project-edit-panel');
-      await expect(settings).toContainText('Autopilot can create its first worker and later workers');
+      await expect(settings).toContainText('Autopilot can create workers');
       const grant = settings.getByLabel('Allow Autopilot to create worktrees');
       await expect(grant).not.toBeChecked();
       if (authorized) {
         await grant.check();
-        await settings.getByRole('group', { name: 'Allowed Autopilot worker providers' }).getByRole('checkbox', { name: 'Codex' }).check();
+        const providers = settings.getByRole('group', { name: 'Allowed Agent Providers' });
+        await providers.getByRole('checkbox', { name: 'Copilot' }).uncheck();
+        await providers.getByRole('checkbox', { name: 'Antigravity' }).uncheck();
       }
       await settings.locator('.project-edit-footer .conn-btn-next').click();
       await modalDismissed(settings);
@@ -1369,7 +1398,7 @@ test.describe('user-initiated worktree create', () => {
         const reply = await replies.last().innerText();
         return JSON.parse(reply.slice(reply.indexOf('{')));
       };
-      expect(await call('autopilot.list', {})).toMatchObject({ ok: true, data: { projectAutoCreate: authorized, projectAutoCreateProviders: authorized ? [CODEX_PROVIDER] : [], tasks: [] } });
+      expect(await call('autopilot.list', {})).toMatchObject({ ok: true, data: { projectAutoCreate: authorized, projectAutoCreateProviders: authorized ? [CLAUDE_PROVIDER, CODEX_PROVIDER] : [], tasks: [] } });
       let dialog!: Locator;
       const cancel = () => dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
       const propose = async (branch: string, note = 'demo.md') => {
@@ -1440,7 +1469,7 @@ test.describe('user-initiated worktree create', () => {
     const autoCreate = settings.getByLabel('Allow Autopilot to create worktrees');
     await expect(autoCreate).not.toBeChecked();
     await autoCreate.check();
-    await settings.getByRole('group', { name: 'Allowed Autopilot worker providers' }).getByRole('checkbox', { name: 'Claude' }).check();
+    await settings.getByRole('group', { name: 'Allowed Agent Providers' }).getByRole('checkbox', { name: 'Claude' }).check();
     await settings.locator('.project-edit-footer .conn-btn-next').click();
     await modalDismissed(settings);
     await openAgentFromProject(page);
@@ -1610,7 +1639,7 @@ test.describe('user-initiated worktree create', () => {
     await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
     const settings = await shelfModalPanel(page, '.project-edit-panel');
     await settings.getByLabel('Allow Autopilot to create worktrees').check();
-    await settings.getByRole('group', { name: 'Allowed Autopilot worker providers' }).getByRole('checkbox', { name: 'Claude' }).check();
+    await settings.getByRole('group', { name: 'Allowed Agent Providers' }).getByRole('checkbox', { name: 'Claude' }).check();
     await settings.locator('.project-edit-footer .conn-btn-next').click();
     await openAgentFromProject(page);
     await sendAgentPrompt(await activeProject(), `worktree_create:feature/release-first demo.md ${CLAUDE_PROVIDER}`);
@@ -1706,7 +1735,9 @@ test.describe('user-initiated worktree create', () => {
     await page.keyboard.press((process.platform === 'darwin' ? 'Meta' : 'Control') + '+,');
     const settings = await shelfModalPanel(page, '.settings-panel');
     await settings.getByRole('tab', { name: 'Agent', exact: true }).click();
-    await settings.getByLabel('Claude worker model').fill('independent-test-model');
+    await settings.getByRole('button', { name: '+ Add Agent Profile', exact: true }).click();
+    await settings.getByRole('combobox', { name: 'Provider', exact: true }).selectOption(CLAUDE_PROVIDER);
+    await settings.getByLabel('Model ID', { exact: true }).fill('independent-test-model');
     await settings.getByRole('tab', { name: 'Worktree', exact: true }).click();
     await settings.getByLabel('Default message').fill('Read these notes in order');
     await settings.getByRole('button', { name: 'Save', exact: true }).click();
@@ -1904,7 +1935,7 @@ test.describe('user-initiated worktree create', () => {
         await page.locator('.context-menu-item', { hasText: 'Edit' }).click();
         const settings = await shelfModalPanel(page, '.project-edit-panel');
         await settings.getByLabel('Allow Autopilot to create worktrees').check();
-        await settings.getByRole('group', { name: 'Allowed Autopilot worker providers' }).getByRole('checkbox', { name: 'Claude' }).check();
+        await settings.getByRole('group', { name: 'Allowed Agent Providers' }).getByRole('checkbox', { name: 'Claude' }).check();
         await settings.locator('.project-edit-footer .conn-btn-next').click();
         await modalDismissed(settings);
       }

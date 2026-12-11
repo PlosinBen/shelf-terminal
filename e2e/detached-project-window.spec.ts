@@ -1,3 +1,6 @@
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { PROJECT_EDIT_FIELD, PROJECT_MUTATION } from '../src/shared/project-mutations';
 import { IPC } from '../src/shared/ipc-channels';
 import type { Page } from '@playwright/test';
 import { connectToProject, expect, openAgentTab, readActiveTerminalText, sendAgentPrompt, selectFolderFromPicker, selectTheme, test } from './helpers';
@@ -266,4 +269,40 @@ test('keeps the original presentation when the project window fails to load', as
   await sendToTerminal(page, "printf 'after-load-%s\\n' failure");
   await expect.poll(() => readActiveTerminalText(page)).toContain('after-load-failure');
   expect(await readActiveTerminalText(page)).toContain('before-load-failure');
+});
+
+test('detached worktree tabs follow the current parent provider ceiling', async ({ shelfApp: { app, page, userDataDir } }) => {
+  const cwd = join(userDataDir, 'child-checkout');
+  await mkdir(cwd);
+  const { parent, child } = await page.evaluate(async ({ parentCwd, childCwd }) => {
+    const parent = await window.shelfApi.project.add({
+      name: 'Provider ceiling', cwd: parentCwd, connection: { type: 'local' }, maxTabs: 5,
+    });
+    const child = await window.shelfApi.project.add({
+      name: parent.name, cwd: childCwd, connection: parent.connection, maxTabs: 5,
+      parentProjectId: parent.id, worktreeBranch: 'provider-ceiling', baseBranch: 'main',
+    });
+    return { parent, child };
+  }, { parentCwd: userDataDir, childCwd: cwd });
+  const restrict = (before: typeof parent.allowedAgentProviders, value: typeof parent.allowedAgentProviders) =>
+    page.evaluate(({ id, kind, field, before, value }) => window.shelfApi.project.update(id, {
+      kind, edits: [{ field, before, value }],
+    }), { id: parent.id, kind: PROJECT_MUTATION.EDIT, field: PROJECT_EDIT_FIELD.ALLOWED_AGENT_PROVIDERS, before, value });
+  expect(await restrict(undefined, ['claude', 'codex'])).toMatchObject({ ok: true });
+  await page.reload();
+  const row = page.locator(`[data-project-id="${child.id}"]`);
+  await row.click();
+  await connectToProject(page);
+  const opening = app.waitForEvent('window');
+  await row.click({ button: 'right' });
+  await page.getByRole('button', { name: 'Open in Project Window' }).click();
+  const detached = await opening;
+  await expect(detached).toHaveURL(new RegExp(`detachedProject=${child.id}`));
+  expect(await detached.evaluate(async () => (await window.shelfApi.project.getAll())[0].inheritedAgentProviders))
+    .toEqual(['claude', 'codex']);
+  const providers = detached.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: /^Agent/ });
+  await detached.locator('.tab-add').click({ button: 'right' });
+  await expect(providers).toHaveText(['Agent (Claude)', 'Agent (Codex)']);
+  expect(await restrict(['claude', 'codex'], ['codex'])).toMatchObject({ ok: true });
+  await expect(providers).toHaveText(['Agent (Codex)']);
 });

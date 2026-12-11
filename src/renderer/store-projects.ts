@@ -7,7 +7,7 @@ import type {
   TabType,
 } from '@shared/types';
 import type { Project, ProjectId, ReadonlyDeep } from '@shared/projects';
-import { isAgentProvider, providerLabel } from '@shared/agent-providers';
+import { isAgentProvider, projectAgentProviderEntries, providerLabel } from '@shared/agent-providers';
 import {
   createProjectNotice,
   dismissProjectNoticeState,
@@ -208,7 +208,11 @@ export function validateAgentProviderForOpen(projectId: ProjectId, candidate: un
     console.warn(`[agent-provider] cannot resolve provider for unknown project ${projectId}`);
     return null;
   }
-  if (isAgentProvider(candidate)) return candidate;
+  if (isAgentProvider(candidate)) {
+    if (projectAgentProviderEntries(project, import.meta.env.DEV).some(([id]) => id === candidate)) return candidate;
+    showProjectNotice({ projectId, severity: 'warning', message: `Agent tab skipped. ${providerLabel(candidate)} is unavailable under Allowed Agent Providers.` });
+    return null;
+  }
   console.warn(
     `[agent-provider] refusing agent open for project ${projectId}: ${
       candidate === undefined ? 'missing provider' : `invalid provider ${candidate}`

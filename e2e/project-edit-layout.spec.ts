@@ -71,7 +71,7 @@ test('project edit uses shared section and control styles', async ({ shelfApp: {
     return values;
   });
   await expect(panel.locator('.settings-section-title')).toHaveText([
-    'Init Script', 'Read-only consultation', 'Feature Note Directory', 'Environment Variables',
+    'Init Script', 'Allowed Agent Providers', 'Feature Note Directory', 'Environment Variables',
     'Tabs on Connect', 'Quick Commands', 'Uploaded Files',
   ]);
   for (const title of await panel.locator('.settings-section-title').all()) {
@@ -89,10 +89,10 @@ test('project edit uses shared section and control styles', async ({ shelfApp: {
   expect(featureTitleLayout.width).toBeGreaterThan(140);
   expect(featureTitleLayout.lines).toBe(1);
   const dividers = panel.locator('.settings-divider');
-  await expect(dividers).toHaveCount(8);
+  await expect(dividers).toHaveCount(7);
   await expect(dividers.first()).toHaveCSS('background-color', theme.border);
   await expect(dividers.first()).toHaveCSS('height', '1px');
-  const providerGroups = ['Allowed Autopilot worker providers', 'Read-only consultation'];
+  const providerGroups = ['Allowed Agent Providers'];
   for (const name of providerGroups) {
     const group = panel.getByRole('group', { name, exact: true });
     const label = group.getByRole('checkbox').first().locator('..');

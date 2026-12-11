@@ -1,3 +1,4 @@
+import { selectAgentProfile } from '@shared/agent-profiles';
 import { reportWorktreeError } from '../worktree-agent-input';
 import { AutopilotGrants } from './agent/AutopilotGrants';
 import { autopilotTargetIssue, readAutopilotBranches, type AutopilotBranches } from './agent/autopilot-branches';
@@ -12,7 +13,7 @@ import { normalizeWorktreeStartup, resolveWorktreeAgentSource, WORKTREE_AGENT_SO
 import { normalizeWorktreePrefillNotePaths } from '../worktree-prefill';
 import type { AgentProvider, FeatureNoteInfo } from '@shared/types';
 import type { Project } from '@shared/projects';
-import { ANTIGRAVITY_PROVIDER, visibleAgentProviderEntries } from '@shared/agent-providers';
+import { ANTIGRAVITY_PROVIDER, projectAgentProviderEntries } from '@shared/agent-providers';
 import { WORKTREE_PREF_KEYS, unavailableWorktreePrefs, type WorktreePrefKey, type WorktreePrefsDraft, type WorktreePrefsOptions } from '@shared/worktree-agent-prefs';
 import { ShelfModalSurface } from './ShelfModalSurface';
 import { dismissOnBackdrop } from '../utils/renderer-overlay';
@@ -102,13 +103,14 @@ export function WorktreeDialog() {
   const [prefsDraft, setPrefsDraft] = useState<WorktreePrefsDraft>({});
   const [prefsLookup, setPrefsLookup] = useState<{ scope: string; key: string; options: WorktreePrefsOptions }>();
   const project = projectId === null ? undefined : projects.find((p) => p.id === projectId);
+  const providerUnavailable = !!startupAgentProvider && !projectAgentProviderEntries(project, import.meta.env.DEV).some(([id]) => id === startupAgentProvider);
   const useHandoff = !!parentViewId && !!startupAgentProvider && selectedNotes.size > 0 && autopilot;
   const owner = useDelegations().parents.find(p => p.parent.projectId === projectId && p.parent.agentViewId === parentViewId);
   const startupApplies = !!startupAgentProvider && selectedNotes.size > 0;
   const invalidMessage = startupApplies && sendStartup && !startupText.trim();
   const invalidGrants = useHandoff && !owner && !!autopilotTargetIssue(grants, lookup);
   const sources = Object.entries(project?.agentViews ?? {}).filter(([, view]) => view.provider === startupAgentProvider);
-  const sourcePrefs = useHandoff && startupAgentProvider ? settings.workerDefaults?.[startupAgentProvider] : sourceAgentSessionId ? project?.agentViews[sourceAgentSessionId]?.prefs : undefined;
+  const sourcePrefs = useHandoff && startupAgentProvider ? selectAgentProfile(settings.agentProfiles, 'worker', startupAgentProvider) : sourceAgentSessionId ? project?.agentViews[sourceAgentSessionId]?.prefs : undefined;
   const sourceModel = sourcePrefs?.model;
   const sourceEffort = useHandoff && prefsDraft.model !== undefined ? undefined : sourcePrefs?.effort;
   const draftModel = prefsDraft.model === undefined ? sourceModel : prefsDraft.model;
@@ -119,7 +121,9 @@ export function WorktreeDialog() {
   const sourceError = startupAgentProvider && (sourceAgentSessionId
     ? !sources.some(([id]) => id === sourceAgentSessionId) : sources.length > 0)
     ? WORKTREE_AGENT_SOURCE_REQUIRED : null;
-  const startupSelectionError = !startupAgentProvider && !startupTerminal ? WORKTREE_STARTUP_REQUIRED : null;
+  const startupSelectionError = providerUnavailable
+    ? 'This Agent provider is unavailable under Allowed Agent Providers.'
+    : !startupAgentProvider && !startupTerminal ? WORKTREE_STARTUP_REQUIRED : null;
   const inputRef = useRef<HTMLInputElement>(null);
   const permissionsRef = useRef<HTMLDetailsElement>(null);
   const startupMessageRef = useRef<HTMLDetailsElement>(null);
@@ -210,7 +214,7 @@ export function WorktreeDialog() {
   }, [open, creating]);
 
   useEffect(() => {
-    if (!open || !projectId || !startupAgentProvider) return;
+    if (!open || !projectId || !startupAgentProvider || providerUnavailable) return;
     const requestId = crypto.randomUUID();
     let active = true;
     const setOptions = (options: WorktreePrefsOptions) => {
@@ -223,14 +227,14 @@ export function WorktreeDialog() {
       active = false;
       void window.shelfApi.worktree.cancelPrefs(requestId).catch(() => {});
     };
-  }, [open, projectId, startupAgentProvider, cacheSourceId, draftModel, prefsScope, prefsKey]);
+  }, [open, projectId, startupAgentProvider, cacheSourceId, draftModel, prefsScope, prefsKey, providerUnavailable]);
 
   const currentOptions = prefsLookup?.key === prefsKey ? prefsLookup.options : undefined;
   const waitingForCachedPrefs = cachedOnly && !currentOptions;
 
   const handleCreate = useCallback(async () => {
     const branch = input.trim();
-    if (!branch || projectId === null || createInFlight.current || createRequiresRecovery || sourceError || invalidMessage || invalidGrants || waitingForCachedPrefs) return;
+    if (!branch || projectId === null || createInFlight.current || createRequiresRecovery || sourceError || invalidMessage || invalidGrants || waitingForCachedPrefs || providerUnavailable) return;
 
     const proj = projects.find((p) => p.id === projectId);
     if (!proj) return;
@@ -278,7 +282,7 @@ export function WorktreeDialog() {
     // 1. Create the worktree (captures the parent's baseBranch atomically).
     failedStep = 'worktreeAdd';
     checkoutMayExist = true;
-    const result = await window.shelfApi.git.worktreeAdd(connection, cwd, branch, true, startup);
+    const result = await window.shelfApi.git.worktreeAdd(connection, cwd, branch, true, startup, proj.id);
     worktreePath = result.path;
     if (!result.ok || !result.path) {
       checkoutMayExist = result.ok || !!worktreePath;
@@ -420,7 +424,7 @@ export function WorktreeDialog() {
       setCreating(false);
     }
 
-  }, [input, projectId, projects, startupApplies, sendStartup, startupText, taskGoal, grants, owner, invalidGrants, invalidMessage, useHandoff, parentViewId, createRequiresRecovery, selectedNotes, startupAgentProvider, startupTerminal, sourceAgentSessionId, sourceError, prefsDraft, currentOptions, cachedOnly, waitingForCachedPrefs, sourceModel, sourceEffort]);
+  }, [input, projectId, projects, startupApplies, sendStartup, startupText, taskGoal, grants, owner, invalidGrants, invalidMessage, useHandoff, parentViewId, createRequiresRecovery, selectedNotes, startupAgentProvider, startupTerminal, sourceAgentSessionId, sourceError, prefsDraft, currentOptions, cachedOnly, waitingForCachedPrefs, sourceModel, sourceEffort, providerUnavailable]);
 
   const toggleSelectedNote = useCallback((path: string) => {
     setSelectedNotes((current) => {
@@ -537,7 +541,8 @@ export function WorktreeDialog() {
               disabled={creating}
             >
               <option value="">None</option>
-              {visibleAgentProviderEntries(import.meta.env.DEV).map(([id, meta]) => (
+              {providerUnavailable && <option value={startupAgentProvider} disabled>{startupAgentProvider} (unavailable)</option>}
+              {projectAgentProviderEntries(project, import.meta.env.DEV).map(([id, meta]) => (
                 <option key={id} value={id}>{meta.label}</option>
               ))}
             </select>

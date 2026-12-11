@@ -1,13 +1,14 @@
-import type { AgentProvider, AgentPrefs } from '@shared/types';
+import { selectAgentProfile } from '@shared/agent-profiles';
+import type { AgentProvider, AgentPrefs, AgentProfile } from '@shared/types';
 import type { AgentViewConfig } from '@shared/projects';
 import { WORKTREE_PREF_KEYS, type WorktreePrefsDraft, type WorktreePrefs, readWorktreePrefsDraft } from '@shared/worktree-agent-prefs';
 import { getSettings } from '../app-state';
 import { CODEX_PROVIDER } from '@shared/agent-providers';
 import { codexWorkerPermission } from '@shared/codex-worker-permission';
 
-export function workerView(provider: AgentProvider, source: AgentPrefs | undefined, draft: WorktreePrefsDraft): AgentViewConfig {
-  const workerDefaults = getSettings().workerDefaults;
-  const { model: defaultModel, effort: defaultEffort } = workerDefaults?.[provider] ?? {};
+export function workerView(provider: AgentProvider, source: AgentPrefs | undefined, draft: WorktreePrefsDraft, profile?: AgentProfile): AgentViewConfig {
+  const settings = getSettings();
+  const { model: defaultModel, effort: defaultEffort } = profile ?? selectAgentProfile(settings.agentProfiles, 'worker', provider) ?? {};
   const defaults = readWorktreePrefsDraft({
     ...(defaultModel === undefined ? {} : { model: defaultModel }),
     ...(defaultEffort === undefined ? {} : { effort: defaultEffort }),
@@ -19,7 +20,7 @@ export function workerView(provider: AgentProvider, source: AgentPrefs | undefin
   delete prefs.model;
   delete prefs.effort;
   if (provider === CODEX_PROVIDER) {
-    prefs.nativePermission = codexWorkerPermission(workerDefaults?.codex?.nativePermission);
+    prefs.nativePermission = codexWorkerPermission(settings.codexWorkerPermission);
     prefs.nativeApproval = 'never';
   }
   if (model) pending.model = model;

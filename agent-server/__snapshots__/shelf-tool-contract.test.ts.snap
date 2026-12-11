@@ -12,7 +12,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_list_consultants",
   },
   {
-    "description": "Start a read-only consultation with provider and prompt, optionally model and effort. To follow up, pass consultationId and prompt. Returns immediately.",
+    "description": "Start a read-only consultation with a provider or named profile and a prompt, optionally overriding model and effort. To follow up, pass consultationId and prompt. Returns immediately.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
@@ -24,6 +24,10 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
           "type": "string",
         },
         "model": {
+          "type": "string",
+        },
+        "profile": {
+          "minLength": 1,
           "type": "string",
         },
         "prompt": {
@@ -209,7 +213,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_attach_worktree",
   },
   {
-    "description": "Create a worktree and dispatch content once to a fresh worker without opening New Worktree. Requires projectAutoCreate=true and the resolved worker provider in projectAutoCreateProviders from shelf_list_autopilots. Omitted provider uses the parent provider. Authorization is rechecked before creation. Omit taskId to start a task with its first worker, or pass an active task ID owned by this parent. Returns taskId and delivery status. Optional notes must be selected repo-relative working notes. Use propose_worktree_create when automatic creation is unavailable for the desired provider. Inspect current state before retrying a partial or uncertain operation.",
+    "description": "Create a worktree and dispatch content once to a fresh worker without opening New Worktree. Requires projectAutoCreate=true and the resolved worker provider in projectAutoCreateProviders from shelf_list_autopilots. Use profiles from discovery to select a named configuration. Without a profile or provider, the parent provider is used. Authorization is rechecked before creation. Omit taskId to start a task with its first worker, or pass an active task ID owned by this parent. Returns taskId and delivery status. Optional notes must be selected repo-relative working notes. Use propose_worktree_create when automatic creation is unavailable for the desired provider. Inspect current state before retrying a partial or uncertain operation.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
@@ -237,6 +241,10 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
             "type": "string",
           },
           "type": "array",
+        },
+        "profile": {
+          "minLength": 1,
+          "type": "string",
         },
         "provider": {
           "description": "Worker provider. Omit to use the parent provider.",
@@ -746,7 +754,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_list_consultants",
   },
   {
-    "description": "Start a read-only consultation with provider and prompt, optionally model and effort. To follow up, pass consultationId and prompt. Returns immediately.",
+    "description": "Start a read-only consultation with a provider or named profile and a prompt, optionally overriding model and effort. To follow up, pass consultationId and prompt. Returns immediately.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -761,6 +769,10 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
           "type": "string",
         },
         "model": {
+          "type": "string",
+        },
+        "profile": {
+          "minLength": 1,
           "type": "string",
         },
         "prompt": {
@@ -969,7 +981,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_attach_worktree",
   },
   {
-    "description": "Create a worktree and dispatch content once to a fresh worker without opening New Worktree. Requires projectAutoCreate=true and the resolved worker provider in projectAutoCreateProviders from shelf_list_autopilots. Omitted provider uses the parent provider. Authorization is rechecked before creation. Omit taskId to start a task with its first worker, or pass an active task ID owned by this parent. Returns taskId and delivery status. Optional notes must be selected repo-relative working notes. Use propose_worktree_create when automatic creation is unavailable for the desired provider. Inspect current state before retrying a partial or uncertain operation.",
+    "description": "Create a worktree and dispatch content once to a fresh worker without opening New Worktree. Requires projectAutoCreate=true and the resolved worker provider in projectAutoCreateProviders from shelf_list_autopilots. Use profiles from discovery to select a named configuration. Without a profile or provider, the parent provider is used. Authorization is rechecked before creation. Omit taskId to start a task with its first worker, or pass an active task ID owned by this parent. Returns taskId and delivery status. Optional notes must be selected repo-relative working notes. Use propose_worktree_create when automatic creation is unavailable for the desired provider. Inspect current state before retrying a partial or uncertain operation.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -1000,6 +1012,10 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
             "type": "string",
           },
           "type": "array",
+        },
+        "profile": {
+          "minLength": 1,
+          "type": "string",
         },
         "provider": {
           "description": "Worker provider. Omit to use the parent provider.",

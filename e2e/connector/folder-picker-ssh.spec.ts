@@ -46,7 +46,7 @@ test('Folder Picker shows SSH authentication failure and accepts corrected crede
   await expect(picker).toBeHidden();
   await expect(page.locator('.sidebar-item')).toContainText(`${SSH_TEST.user}@${SSH_TEST.host}:`);
   const document = fs.readFileSync(path.join(userDataDir, 'projects.json'), 'utf-8');
-  expect(JSON.parse(document).schemaVersion).toBe(5);
+  expect(JSON.parse(document).schemaVersion).toBe(6);
   expect(document).not.toContain('"password"');
   expect(fs.readFileSync(path.join(userDataDir, 'ssh-servers.json'), 'utf-8')).not.toContain('"password"');
 

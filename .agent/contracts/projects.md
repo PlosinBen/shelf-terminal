@@ -28,8 +28,9 @@ interface Project {
   readonly featureNoteDir: string | null;
   readonly longTermWorktree?: boolean;
   readonly autopilotCreateWorktrees?: boolean;
-  readonly autopilotProviders?: readonly AgentProvider[];
-  readonly consultationProviders?: readonly AgentProvider[];
+  readonly allowedAgentProviders?: readonly AgentProvider[];
+  readonly allowConsultation?: boolean;
+  readonly inheritedAgentProviders?: readonly AgentProvider[];
   readonly parentProjectId: ProjectId | null;
   readonly worktreeBranch: string | null;
   readonly baseBranch: string | null;
@@ -260,9 +261,9 @@ Canonical field: `Project.featureNoteDir`.
 
 ## Automatic worktree creation
 
-Project Edit controls automatic worker checkout creation for a main project. When `autopilotCreateWorktrees` is enabled, Project Edit shows the subordinate `autopilotProviders` allowlist. Eligible parent Agent Views use both current settings for first and later worker checkouts. An omitted toggle disables automatic creation. An omitted or empty allowlist authorizes zero providers. Disabling the toggle preserves the saved list. Worktree children receive neither setting from the parent. Manual worktree creation uses dialog consent.
+Project Edit exposes one **Allowed Agent Providers** checklist. Omitting `allowedAgentProviders` permits all providers visible in the environment. Saving an empty list permits none. The independent `autopilotCreateWorktrees` and `allowConsultation` toggles default off. Automatic checkout creation is available only on main projects. A child can opt into consultation and narrow the current parent allowlist. Main computes the ceiling on read and includes it as `inheritedAgentProviders` in child records sent to the renderer, including detached windows. Parent edits take effect for existing and scan-discovered children.
 
-Project Edit controls the project's `consultationProviders` allowlist for read-only consultation. New projects, including worktree children, start with no allowed providers. An omitted or empty list grants no access. The list contains distinct registry keys and carries no priority. App consultation defaults supply optional model and effort preferences independently of the project's authorization.
+The provider policy applies to new Agent Views and startup tabs, preference lookups, worktree snapshots and Git creation, worker attachment and recovery, and consultation dispatch. Open Agent Views remain usable. Connect skips blocked startup templates and displays their names. Their persisted templates and session IDs survive revocation and can open again after the provider is allowed.
 
 ## Long-term worktrees
 

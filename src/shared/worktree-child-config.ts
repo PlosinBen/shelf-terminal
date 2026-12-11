@@ -1,6 +1,6 @@
 import type { AgentProvider } from './types';
 import type { Project, ProjectCreateInput } from './projects';
-import { isAgentProvider, providerLabel, visibleAgentProviderEntries } from './agent-providers';
+import { isAgentProvider, providerLabel, requireProjectAgentProvider, visibleAgentProviderEntries } from './agent-providers';
 
 export interface WorktreeStartupOptions {
   startupAgentProvider?: AgentProvider;
@@ -73,6 +73,7 @@ export function buildWorktreeChildConfig(
   } & WorktreeStartupOptions,
 ): ProjectCreateInput {
   const startup = normalizeWorktreeStartup(opts, true);
+  if (startup.startupAgentProvider) requireProjectAgentProvider(parent, startup.startupAgentProvider, true);
   if (opts.sourceAgentSessionId && (!startup.startupAgentProvider
     || parent.agentViews[opts.sourceAgentSessionId]?.provider !== startup.startupAgentProvider)) {
     throw new Error(WORKTREE_AGENT_SOURCE_INVALID);

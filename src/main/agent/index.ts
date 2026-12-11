@@ -21,7 +21,7 @@ import { IPC } from '@shared/ipc-channels';
 import { SHELF_MCP } from '@shared/shelf-mcp';
 import { log } from '@shared/logger';
 import { formatTabLogId } from '@shared/tab-id';
-import { ANTIGRAVITY_PROVIDER, providerLabel } from '@shared/agent-providers';
+import { ANTIGRAVITY_PROVIDER, projectAgentProviderEntries, providerLabel, requireProjectAgentProvider } from '@shared/agent-providers';
 import { assertProviderInput } from './provider-input-policy';
 import { AGENT_STOP_RECOVERY_PHASE, type AgentPrefs, type Connection, type AgentProvider } from '@shared/types';
 import { validAntigravityLoginCode } from '@shared/antigravity';
@@ -174,8 +174,11 @@ const consultations = createConsultationManager({
     if (project?.agentViews[session.sessionId]?.provider !== ctx.provider) return;
     return { tabId: session.tabId, sessionId: session.sessionId, projectId: session.projectId, provider: session.provider };
   },
-  providers: projectId => getProjectsRepository().get(projectId)?.consultationProviders,
-  defaults: () => getSettings().consultationDefaults,
+  providers: projectId => {
+    const project = getProjectsRepository().get(projectId);
+    return project?.allowConsultation ? projectAgentProviderEntries(project, import.meta.env.DEV).map(([provider]) => provider) : [];
+  },
+  profiles: () => getSettings().agentProfiles,
   create: (owner, provider, id, prefs, sinks) => {
     const session = sessions.get(owner.tabId);
     if (!session || session.disconnecting || session.sessionId !== owner.sessionId) throw new Error('Consultation owner changed before startup');
@@ -378,6 +381,7 @@ export function initAgentManager(
     const project = getProjectsRepository().get(request.projectId);
     const provider = validateWorktreeAgent(request.provider, import.meta.env.DEV);
     if (!project || project.parentProjectId || !provider || typeof request.requestId !== 'string') throw new Error('Invalid worktree preference query');
+    requireProjectAgentProvider(project, provider, import.meta.env.DEV);
     const draft = readWorktreePrefsDraft(request.draft);
     const abort = new AbortController();
     preferenceQueries.get(sender)?.abort.abort();
@@ -550,6 +554,10 @@ export function initAgentManager(
     try {
       const project = getProjectsRepository().get(opts.projectId);
       if (!project) throw new Error('Project no longer exists');
+      const existing = sessions.get(tabId);
+      if (existing?.projectId !== project.id || existing.sessionId !== sessionId || existing.provider !== provider) {
+        requireProjectAgentProvider(project, provider, import.meta.env.DEV);
+      }
       return await startSession(tabId, project.cwd, project.connection, provider, { ...opts, sessionId });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);

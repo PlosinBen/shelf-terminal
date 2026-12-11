@@ -1,5 +1,5 @@
 import { WORKTREE_PREF_KEYS } from '@shared/worktree-agent-prefs';
-import { readProviderAllowlist } from '@shared/agent-providers';
+import { readProviderAllowlist, requireProjectAgentProvider } from '@shared/agent-providers';
 import { CONFIG_EDIT_KEYS, type ConfigEditKey } from '@shared/config-ack';
 import { PROJECT_EDIT_FIELD, PROJECT_EDIT_FIELDS, PROJECT_MUTATION, sameProjectValue, type ProjectMutation, type ProjectMutationResult } from '@shared/project-mutations';
 import type { Project } from '@shared/projects';
@@ -11,7 +11,7 @@ function nonempty(value: unknown, label: string): asserts value is string {
 }
 
 /** Called only inside the repository's serialized latest-canonical boundary (projects#13). */
-export function applyProjectMutation(current: Project, mutation: ProjectMutation):
+export function applyProjectMutation(current: Project, mutation: ProjectMutation, inheritedAgentProviders = current.inheritedAgentProviders):
   | { ok: true; project: Project; sessionId?: string }
   | Extract<ProjectMutationResult, { ok: false }> {
   if (!mutation || typeof mutation !== 'object') throw new Error('Invalid project mutation');
@@ -45,8 +45,11 @@ export function applyProjectMutation(current: Project, mutation: ProjectMutation
         if (edit.field === PROJECT_EDIT_FIELD.LONG_TERM_WORKTREE && (!current.parentProjectId || typeof edit.value !== 'boolean')) {
           throw new Error('Long-term worktree requires a child project and a boolean setting');
         }
-        if (edit.field === PROJECT_EDIT_FIELD.CONSULTATION_PROVIDERS || edit.field === PROJECT_EDIT_FIELD.AUTOPILOT_PROVIDERS) {
-          const kind = edit.field === PROJECT_EDIT_FIELD.CONSULTATION_PROVIDERS ? 'consultation' : 'Autopilot worker';
+        if (edit.field === PROJECT_EDIT_FIELD.ALLOW_CONSULTATION && typeof edit.value !== 'boolean') {
+          throw new Error('Allow consultation must be a boolean');
+        }
+        if (edit.field === PROJECT_EDIT_FIELD.ALLOWED_AGENT_PROVIDERS) {
+          const kind = 'agent';
           return { ...edit, before: readProviderAllowlist(edit.before, kind), value: readProviderAllowlist(edit.value, kind) };
         }
         return edit;
@@ -61,6 +64,14 @@ export function applyProjectMutation(current: Project, mutation: ProjectMutation
       }
       const candidate = { ...current, ...Object.fromEntries(edits.map(edit => [edit.field, edit.value])) };
       const layoutChanged = mutation.edits.some(edit => edit.field === PROJECT_EDIT_FIELD.DEFAULT_TABS);
+      if (layoutChanged) {
+        for (const tab of candidate.defaultTabs) {
+          if (tab.kind === 'agent' && !current.defaultTabs.some(saved =>
+            saved.kind === 'agent' && saved.sessionId === tab.sessionId && saved.provider === tab.provider && !!tab.sessionId)) {
+            requireProjectAgentProvider({ ...candidate, inheritedAgentProviders }, tab.provider, import.meta.env.DEV);
+          }
+        }
+      }
       return { ok: true, project: layoutChanged
         ? { ...candidate, ...materializeAgentDefaults(candidate.defaultTabs, current.agentViews, mutation.openTabNames) } : candidate };
     }
@@ -81,6 +92,7 @@ export function applyProjectMutation(current: Project, mutation: ProjectMutation
       } } };
     }
     case PROJECT_MUTATION.CREATE_AGENT_VIEW: {
+      requireProjectAgentProvider({ ...current, inheritedAgentProviders }, mutation.provider, import.meta.env.DEV);
       const names = occupiedViewNames(current.agentViews, current.defaultTabs, mutation.openTabNames);
       const created = newAgentView(current.agentViews, mutation.provider, names);
       return { ok: true, sessionId: created.sessionId, project: { ...current, agentViews: created.views } };
@@ -94,6 +106,7 @@ export function applyProjectMutation(current: Project, mutation: ProjectMutation
           return { ok: true, project: current };
         }
       }
+      if (tab.kind === 'agent') requireProjectAgentProvider({ ...current, inheritedAgentProviders }, tab.provider, import.meta.env.DEV);
       return { ok: true, project: { ...current, defaultTabs: [...current.defaultTabs, tab] } };
     }
     case PROJECT_MUTATION.CLEAR_AGENT_PREF: {

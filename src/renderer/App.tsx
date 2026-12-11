@@ -1,3 +1,4 @@
+import { projectAgentProviderEntries } from '@shared/agent-providers';
 import { ShelfModalSurface } from './components/ShelfModalSurface';
 import { attachTerminalTabs, composerDrafts, detachedProjectId, getDetachedProjects, setDetachedProjects, terminalSetups, transferredAgentTabs, type ComposerDraft } from './project-window-state';
 import { flushAgentHistoryForHandoff, releaseTransferredAgentTab, restoreAgentTab, snapshotAgentTab } from './agentTabStore';
@@ -1012,17 +1013,27 @@ export function App() {
             message: 'Windows SSH needs noninteractive authentication to open Terminal and Agent startup tabs.',
           });
         }
+        const allowed = new Set<string>(projectAgentProviderEntries(latest, import.meta.env.DEV).map(([provider]) => provider));
+        const skipped: string[] = [];
         templates.forEach((template) => {
           if (template.kind === 'web') {
             addTab(projectIndex, template.name, undefined, template.color, 'web', undefined, template.url);
             return;
           }
           if (template.kind === 'agent') {
+            if (!allowed.has(template.provider)) {
+              skipped.push(template.name || template.provider);
+              return;
+            }
             const provider = validateAgentProviderForOpen(projectId, template.provider);
             if (provider) addTab(projectIndex, template.name, undefined, template.color, 'agent', provider, undefined, template.sessionId);
             return;
           }
           addTab(projectIndex, template.name, template.cmd, template.color);
+        });
+        if (skipped.length) showProjectNotice({
+          projectId, severity: 'warning',
+          message: `Startup tabs skipped because their Agent providers are unavailable under Allowed Agent Providers: ${skipped.join(', ')}.`,
         });
         setActiveTab(projectIndex, 0);
         if (!background && getProjectById(projectId)?.tabs.length) void scanProjectWorktrees(projectId);

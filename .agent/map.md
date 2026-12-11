@@ -63,7 +63,7 @@ title: shelf-terminal — Intent → File Index
 | Agent View config allocation | `projects/agent-view-config.ts` | Main-owned stable session allocation與 startup draft materialization |
 | Agent View mount validation | `agent/view-binding.ts` | Project／provider／session ownership與 exclusive runtime mount 驗證 |
 | Versioned file storage | `storage/versioned-file.ts` | 版本封套、唯讀載入、結構化錯誤和原子發布，供 Projects 與 Record 共用 |
-| Project config persistence | `projects/project-config-file-io.ts` + `projects/project-config-codec.ts` + `projects/project-config-persistence.ts` | `projects.json` 的 v0–v4 相容載入、v5 寫入及清空前備份 |
+| Project config persistence | `projects/project-config-file-io.ts` + `projects/project-config-codec.ts` + `projects/project-config-persistence.ts` | `projects.json` 的 v0–v5 相容載入、v6 寫入及清空前備份 |
 | Project delete cleanup | `projects/project-cleanup.ts` | Config commit 後的 session teardown、target history 與 per-project storage cleanup 聚合 |
 | 專案 env 解析 | `project-env.ts` | Canonical Project.envPlain 的驗證與共用注入出口 |
 | Settings 持久化 | `settings-store.ts` | 讀寫 `settings.json`，merge defaults |
@@ -293,9 +293,9 @@ title: shelf-terminal — Intent → File Index
 | 頁內搜尋 | `components/SearchBar.tsx` | terminal tab 走 xterm SearchAddon；agent/web tab 走 main findInPage（`shelfApi.find`）+ 命中計數 |
 | Settings 面板 | `components/SettingsPanel.tsx` | 左側 tab 分頁（General / Appearance / Agent / Worktree / Model Catalog / Web / Shortcuts）；Backup 是獨立右側 operation panel，不在 Settings |
 | 顯示設定 | `components/settings/AppearanceSettingsTab.tsx`、`components/settings/FontSettings.tsx` | Settings → Appearance 集中管理主題、字型、Terminal 與 Agent Chat 顯示設定 |
-| Agent 預設值 | `components/settings/AgentSettingsTab.tsx` | Settings → Agent 分別編輯 Autopilot Worker Defaults 與 Read-only Consultation Defaults |
+| Agent Profiles | `components/settings/AgentSettingsTab.tsx`、`src/shared/agent-profiles.ts` | 共用 Worker 與 Consultant 的設定、名稱驗證、遷移及角色解析 |
 | Settings 表單驗證 | `components/settings/validation.ts`、`components/settings/SettingsNumberField.tsx` | 跨分頁欄位驗證與數值輸入 |
-| Settings 草稿合併 | `src/shared/settings-draft.ts` | 將草稿欄位變更套到最新設定 |
+| Settings 草稿合併 | `src/shared/settings-draft.ts` | 將草稿欄位變更套到最新設定，Agent Profiles 依穩定 ID 合併 |
 | Worktree 建立 | `components/WorktreeDialog.tsx` + `../shared/worktree-child-config.ts` | 顯示 target 與 configured note 狀態、接收 branch/note/agent prefill；共用 startup options、provider/非空驗證，依獨立 Agent/Terminal 選擇建立 fresh sub-project |
 | Worktree proposal prefill helper | `worktree-prefill.ts` | 純函式正規化 New Worktree proposal 帶入的多 note path prefill |
 | Feature-note config edit rule | `feature-note-config-edit.ts` | main config canonicalization 與 child snapshot read-only save rule |

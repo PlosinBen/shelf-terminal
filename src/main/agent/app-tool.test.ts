@@ -691,7 +691,7 @@ describe('consultation app tools', () => {
     const manager = createConsultationManager({
       owner: ctx => ctx.agentTabId === owner.tabId && ctx.agentViewId === owner.sessionId
         && ctx.projectId === owner.projectId && ctx.provider === owner.provider ? owner : undefined,
-      providers: () => [FAKE_PROVIDER], defaults: () => undefined,
+      providers: () => [FAKE_PROVIDER], profiles: () => undefined,
       create: () => ({
         initialize: async () => ({ currentModel: 'fake-model' }),
         async *query() {

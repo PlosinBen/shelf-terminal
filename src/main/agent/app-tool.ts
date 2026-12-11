@@ -216,7 +216,7 @@ const REGISTRY: Record<string, AppToolDef> = {
   [A.OP.CREATE]: { safe: false, run: async (args, ctx) => {
     const input = taskToolArgs.CREATE.strict().parse(args);
     const { api, caller, active } = taskCaller(ctx);
-    return api.create(caller, input.taskId, input.branch, input.content, input.notes ?? [], active, { model: input.model, effort: input.effort }, input.provider);
+    return api.create(caller, input.taskId, input.branch, input.content, input.notes ?? [], active, { model: input.model, effort: input.effort }, input.provider, input.profile);
   } },
   [A.OP.MERGE]: { safe: false, run: async (args, ctx) => {
     const { taskId, delegationId } = taskToolArgs.MERGE.strict().parse(args);

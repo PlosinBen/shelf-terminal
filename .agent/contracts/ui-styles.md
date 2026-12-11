@@ -35,7 +35,9 @@ UI chrome 一律使用 [tokens.css](../../src/renderer/styles/tokens.css) 的 3 
 - **Lint**：`npm run lint` 和 `npm run check` 會檢查 `src/renderer/**/*.css` 的 `font-size` 與 `font` 簡寫。字級直接使用 `px` 會報錯，即使數值等於 token。允許使用 token 或 `inherit`，也允許 `font: var(--text-base)/21px sans-serif` 的像素行高和 `tokens.css` 的 token 定義。
 - **等寬數字**：Memory、cost、turns、context %、倒數計時等動態數值須加上 `font-variant-numeric: tabular-nums` 避免跳動。
 
-Settings 分頁共用 `.settings-section-title`（`--text-base`、600、`--text`，保留原文大小寫）。欄位標籤與 provider 資料列標頭使用 `--text-base`、400、`--text-muted`。Provider 表格欄標使用 `--text-sm`、500、`--text-muted`，提示共用 `.settings-hint` 的 `--text-sm` 與 `--text-muted`。
+Settings 分頁共用 `.settings-section-title`（`--text-base`、600、`--text`，保留原文大小寫）。欄位標籤使用 `--text-base`、400、`--text-muted`。提示共用 `.settings-hint` 的 `--text-sm` 與 `--text-muted`。
+
+Settings → Agent 的 Agent Profiles 使用可整列點擊的摘要列，顯示 provider 圖示、等寬名稱、模型與 effort、角色標籤及選用描述。摘要列 hover 使用 `--surface`。展開表單佔滿可用寬度，Remove 在左下並使用 `--danger`，Done 在右下。Worker Permissions 獨立呈現，Codex sandbox 沿用 140px 標籤欄。
 
 Project Edit 維持單頁，區段沿用 `.settings-section-title`、`.settings-divider` 與 `.settings-hint`。水平 `.settings-group` 的標籤欄預設為 140px，垂直區段的標題和 `.settings-checkbox` 隨容器寬度換行。環境變數及 Quick Commands 的控制項聚焦時使用 `--accent` 邊框，Quick Commands 的目標選單維持共用焦點環。Clear uploaded files 與 Settings 的 Clear Logs 使用相同的次要按鈕邊框。
 

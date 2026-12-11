@@ -1,3 +1,5 @@
+import { requireProjectAgentProvider } from '@shared/agent-providers';
+import { canAccessProjectFrame } from './main-frame';
 import { ipcMain } from 'electron';
 import { sameProjectTarget } from '@shared/project-target';
 import { getProjectsRepository } from '../projects/repository-provider';
@@ -68,7 +70,26 @@ export function registerGitHandlers(): void {
     }
   });
 
-  ipcMain.handle(IPC.GIT_WORKTREE_ADD, (_event, payload: Parameters<typeof addGitWorktree>[0]) => addGitWorktree(payload));
+  ipcMain.handle(IPC.GIT_WORKTREE_ADD, (event, payload: Parameters<typeof addGitWorktree>[0] & { projectId?: string }) => {
+    const provider = payload.startup?.startupAgentProvider;
+    if (!provider) return addGitWorktree(payload);
+    const projectId = payload.projectId;
+    const project = projectId && getProjectsRepository().get(projectId);
+    if (!project || project.parentProjectId || !canAccessProjectFrame(event, project.id)) {
+      return { ok: false, error: 'Worktree Agent requires a registered main project' };
+    }
+    const check = () => {
+      const latest = getProjectsRepository().get(project.id);
+      if (!latest || latest.parentProjectId) throw new Error('Worktree parent no longer exists');
+      requireProjectAgentProvider(latest, provider, import.meta.env.DEV);
+    };
+    try {
+      check();
+    } catch (error) {
+      return { ok: false, error: String(error) };
+    }
+    return addGitWorktree({ ...payload, cwd: project.cwd, connection: project.connection }, check);
+  });
 
   ipcMain.handle(
     IPC.GIT_WORKTREE_REMOVE,

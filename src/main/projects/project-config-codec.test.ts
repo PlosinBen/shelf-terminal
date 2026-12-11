@@ -26,8 +26,8 @@ function project(id = 'project-a'): Project {
 }
 
 describe('project config loader', () => {
-  it.each(['consultationProviders', 'autopilotProviders'] as const)('round-trips omitted, empty and deduplicated %s lists', field => {
-    const input = [project(), { ...project('empty'), [field]: [] }, { ...project('enabled'), [field]: ['codex', 'claude', 'codex'] }];
+  it.each(['allowedAgentProviders'] as const)('round-trips omitted, empty and deduplicated %s lists', field => {
+    const input: Project[] = [project(), { ...project('empty'), [field]: [] }, { ...project('enabled'), [field]: ['codex', 'claude', 'codex'] }];
     const saved = formatProjectsDocument(input);
     if (!saved.ok) throw new Error(saved.error.message);
     expect(loadProjectsDocument(saved.data)).toEqual({
@@ -35,7 +35,7 @@ describe('project config loader', () => {
     });
   });
 
-  it.each(['consultationProviders', 'autopilotProviders'].flatMap(field =>
+  it.each(['allowedAgentProviders'].flatMap(field =>
     [['unknown'], ['codex', 'constructor'], 'codex', null].map(value => ({ field, value })),
   ))('rejects invalid $field entries ($value)', ({ field, value }) => {
     const result = loadProjectsDocument(JSON.stringify({
@@ -43,6 +43,25 @@ describe('project config loader', () => {
       projects: [{ ...project(), [field]: value }],
     }));
     expect(result).toMatchObject({ ok: false, error: { stage: 'schema', context: `projects[0].${field}` } });
+  });
+
+  it.each([
+    { worker: ['codex'], consultant: ['codex'], expectedWorker: true, expectedConsultant: true },
+    { worker: ['codex'], consultant: ['claude'], expectedWorker: false, expectedConsultant: false },
+    { worker: undefined, consultant: ['claude'], expectedWorker: false, expectedConsultant: true },
+    { worker: [], consultant: undefined, expectedWorker: false, expectedConsultant: undefined },
+    { worker: undefined, consultant: undefined, expectedWorker: false, expectedConsultant: undefined },
+  ])('migrates legacy role grants without expanding either role ($worker, $consultant)', ({
+    worker, consultant, expectedWorker, expectedConsultant,
+  }) => {
+    const loaded = loadProjectsDocument(JSON.stringify({ schemaVersion: 5, projects: [{
+      ...project(), autopilotCreateWorktrees: true, autopilotProviders: worker, consultationProviders: consultant,
+    }] }));
+    if (!loaded.ok) throw new Error(loaded.error.message);
+    const [migrated] = loaded.value;
+    expect(migrated.allowedAgentProviders).toEqual(worker || consultant ? [...new Set([...(worker ?? []), ...(consultant ?? [])])] : undefined);
+    expect(migrated.autopilotCreateWorktrees).toBe(expectedWorker);
+    expect(migrated.allowConsultation).toBe(expectedConsultant);
   });
 
   it('normalizes a legacy v0 root array into canonical projects', () => {
@@ -66,7 +85,7 @@ describe('project config loader', () => {
     });
   });
 
-  it.each([0, 1, 2, 3, 4])('reads v%i and writes v5 without a legacy SSH password', version => {
+  it.each([0, 1, 2, 3, 4])('reads v%i and writes v6 without a legacy SSH password', version => {
     const { agentViews, ...base } = project();
     const ssh = { type: 'ssh', host: 'legacy-alias', port: 2222, user: 'ben' };
     const legacyFields = version === 4 ? { agentViews } : { agentSessionIds: {}, agentPrefs: {} };
@@ -83,7 +102,7 @@ describe('project config loader', () => {
     const saved = formatProjectsDocument(loaded.value);
     expect(saved.ok).toBe(true);
     if (saved.ok) expect(JSON.parse(saved.data)).toEqual({
-      schemaVersion: 5, projects: [{ ...project(), connection: ssh }],
+      schemaVersion: 6, projects: [{ ...project(), connection: ssh }],
     });
   });
 
@@ -274,7 +293,7 @@ describe('Codex native prefs migration', () => {
       expect(loaded.value[0].agentViews['codex-session'].prefs).not.toHaveProperty('nativeMode');
       const formatted = formatProjectsDocument(loaded.value);
       if (!formatted.ok) throw new Error('format failed');
-      expect(JSON.parse(formatted.data).schemaVersion).toBe(5);
+      expect(JSON.parse(formatted.data).schemaVersion).toBe(6);
       expect(loadProjectsDocument(formatted.data)).toEqual(loaded);
     }
   });

@@ -1,7 +1,9 @@
+import { discoverAgentProfiles, selectAgentProfile } from '@shared/agent-profiles';
+import { getSettings } from '../app-state';
 import { isMainWindowFrame } from '../ipc/main-frame';
 import { IPC } from '@shared/ipc-channels';
 import { assertAntigravityPlatformSupport } from '@shared/antigravity';
-import { ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
+import { ANTIGRAVITY_PROVIDER, projectAgentProviderEntries, requireProjectAgentProvider } from '@shared/agent-providers';
 import { workerView } from './worker-prefs';
 import type { WorktreePrefsDraft } from '@shared/worktree-agent-prefs';
 import path from 'node:path';
@@ -160,6 +162,7 @@ export function createAutopilot(deps: Dependencies) {
     if (!parent || !project || !id || !project.agentViews[id] || project.parentProjectId !== parent.projectId || isWorktreeUnavailable(project)) {
       throw new Error('Invalid worktree handoff target');
     }
+    requireProjectAgentProvider(project, project.agentViews[id].provider, import.meta.env.DEV);
     if (!Array.isArray(request.notePaths) || !request.notePaths.length || request.notePaths.some(p => typeof p !== 'string' || !p.trim())) throw new Error('Select working notes');
     const instruction = request.startupText === undefined ? WORKTREE_STARTUP_MESSAGE : request.startupText;
     const content = instruction === null ? undefined : compose(instruction, request.notePaths);
@@ -193,7 +196,9 @@ export function createAutopilot(deps: Dependencies) {
     let restored = false;
     for (const w of task.workers) {
       const project = repo().get(w.projectId);
-      if (!project?.agentViews[w.agentViewId] || project.parentProjectId !== parent.projectId) continue;
+      const view = project?.agentViews[w.agentViewId];
+      if (!project || !view || project.parentProjectId !== parent.projectId
+        || !projectAgentProviderEntries(project, import.meta.env.DEV).some(([provider]) => provider === view.provider)) continue;
       deps.service.restore(parent, viewFor(project, w.agentViewId), w.delegationId, w.workIds);
       restored = true;
     }
@@ -211,10 +216,13 @@ export function createAutopilot(deps: Dependencies) {
       }),
     }));
     const project = repo().get(caller.projectId);
+    const allowed = project ? projectAgentProviderEntries(project, import.meta.env.DEV).map(([provider]) => provider) : [];
+    const enabled = !!project && !project.parentProjectId && project.autopilotCreateWorktrees === true;
     return {
       grants: tasks().permissions(caller),
-      projectAutoCreate: project?.autopilotCreateWorktrees === true,
-      projectAutoCreateProviders: project?.autopilotProviders ?? [],
+      projectAutoCreate: enabled,
+      projectAutoCreateProviders: enabled ? allowed : [],
+      profiles: enabled ? discoverAgentProfiles(getSettings().agentProfiles, 'worker', allowed) : [],
       tasks: owned,
     };
   }
@@ -222,9 +230,16 @@ export function createAutopilot(deps: Dependencies) {
     const parent = repo().get(caller.projectId);
     if (!parent || parent.parentProjectId || !parent.agentViews[caller.agentViewId]) throw new Error('Expected a saved parent Agent');
     if (taskId) tasks().require(taskId, caller);
-    return deps.service.candidates(caller).filter(c => repo().get(c.view.projectId)?.parentProjectId === caller.projectId)
-      .map(({ view, unavailableReason }) => ({ projectId: view.projectId, agentViewId: view.agentViewId, name: view.projectName,
-        displayName: view.displayName, available: view.available, unavailableReason }));
+    return deps.service.candidates(caller).flatMap(({ view, unavailableReason }) => {
+      const child = repo().get(view.projectId);
+      if (child?.parentProjectId !== caller.projectId) return [];
+      const permitted = projectAgentProviderEntries(child, import.meta.env.DEV).some(([id]) => id === view.provider);
+      return [{
+        projectId: view.projectId, agentViewId: view.agentViewId, name: view.projectName, displayName: view.displayName,
+        available: view.available && permitted,
+        unavailableReason: permitted ? unavailableReason : 'Agent provider unavailable under Allowed Agent Providers',
+      }];
+    });
   }
   function needsConsent(caller: AgentViewRef, taskId: string | undefined, ref: AgentViewRef) {
     const task = tasks().worker(ref);
@@ -237,6 +252,7 @@ export function createAutopilot(deps: Dependencies) {
     if (!project?.agentViews[ref.agentViewId] || project.parentProjectId !== caller.projectId || isWorktreeUnavailable(project)) {
       throw new Error('Saved worktree Agent is unavailable');
     }
+    requireProjectAgentProvider(project, project.agentViews[ref.agentViewId].provider, import.meta.env.DEV);
     if (closing.has(ref.projectId)) throw new Error('Worktree is closing');
     let attempt = recovering.get(id);
     if (!attempt) {
@@ -252,6 +268,10 @@ export function createAutopilot(deps: Dependencies) {
     if (!task || task.id !== taskId || !sameAgentView(task.parent, caller) || current?.delegationId !== id) {
       throw new Error('Worker assignment has changed');
     }
+    const latest = repo().get(ref.projectId);
+    const saved = latest?.agentViews[ref.agentViewId];
+    if (!latest || !saved) throw new Error('Saved worktree Agent is unavailable');
+    requireProjectAgentProvider(latest, saved.provider, import.meta.env.DEV);
     const [status] = deps.service.status(caller, id);
     if (status.intervening) throw new Error(D.ERROR.INTERVENING);
     if (closing.has(ref.projectId)) throw new Error('Worktree is closing');
@@ -273,11 +293,17 @@ export function createAutopilot(deps: Dependencies) {
       return recover(caller, task.id, ref, task.workers.find(w => sameAgentView(w, ref))!, active);
     }
     if (!content?.trim()) throw new Error('Non-empty content is required for a new worktree attachment');
+    const original = repo().get(ref.projectId);
+    const originalView = original?.agentViews[ref.agentViewId];
+    if (original && originalView) requireProjectAgentProvider(original, originalView.provider, import.meta.env.DEV);
     const selected = deps.service.consumeSelection(caller, ref);
     const check = () => {
       if (!active()) throw new Error('Parent channel closed');
       if (taskId) tasks().require(taskId, caller);
       if (needsConsent(caller, taskId, ref) && !selected) throw new Error('Select this worker in Shelf to authorize this Autopilot takeover');
+      const project = repo().get(ref.projectId);
+      const view = project?.agentViews[ref.agentViewId];
+      if (project && view) requireProjectAgentProvider(project, view.provider, import.meta.env.DEV);
       const candidate = candidates(caller, taskId).find(c => sameAgentView(c, ref));
       if (!candidate || candidate.unavailableReason) throw new Error(candidate?.unavailableReason ?? 'Worker is outside this project');
     };
@@ -296,7 +322,7 @@ export function createAutopilot(deps: Dependencies) {
     }
     return deps.service.status(caller, id)[0];
   }
-  async function create(caller: DelegationView, taskId: string | undefined, branch: string, content: string, notes: string[], active: () => boolean, draft: WorktreePrefsDraft = {}, provider?: string) {
+  async function create(caller: DelegationView, taskId: string | undefined, branch: string, content: string, notes: string[], active: () => boolean, draft: WorktreePrefsDraft = {}, provider?: string, profileName?: string) {
     const checkParent = () => {
       if (!active()) throw new Error('Parent channel closed');
       const parent = repo().get(caller.projectId);
@@ -306,16 +332,17 @@ export function createAutopilot(deps: Dependencies) {
       return parent;
     };
     const parent = checkParent();
-    const target = provider === undefined
-      ? validateWorktreeAgent(caller.provider, import.meta.env.DEV)!
-      : validateWorktreeAgent(provider, false)!;
-    const checkProvider = (project: typeof parent) => {
-      if (!project.autopilotProviders?.includes(target)) {
-        throw new Error(`Autopilot worker provider "${target}" is not allowed. Select allowed worker providers in Project Edit.`);
+    const explicit = validateWorktreeAgent(provider, import.meta.env.DEV);
+    const resolveProfile = () => selectAgentProfile(getSettings().agentProfiles, 'worker', explicit, profileName);
+    const profile = profileName === undefined ? undefined : resolveProfile();
+    const target = profile?.provider ?? explicit ?? validateWorktreeAgent(caller.provider, import.meta.env.DEV)!;
+    const check = () => {
+      requireProjectAgentProvider(checkParent(), target, import.meta.env.DEV);
+      if (profile && JSON.stringify(profile) !== JSON.stringify(resolveProfile())) {
+        throw new Error('Agent profile changed during worktree creation. Retry with the current profile.');
       }
     };
-    checkProvider(parent);
-    const check = () => checkProvider(checkParent());
+    check();
     if (target === ANTIGRAVITY_PROVIDER) {
       assertAntigravityPlatformSupport(parent.connection.type, process.platform, process.arch);
     }
@@ -333,7 +360,7 @@ export function createAutopilot(deps: Dependencies) {
         if (!listed.ok) throw new Error(listed.error);
         if (notes.some(p => !listed.notes.some(n => n.path === p))) throw new Error('Select notes in the parent working note directory');
       }
-      const snapshot: AgentViewConfig = { ...workerView(target, undefined, draft), role: AUTOPILOT_WORKER_ROLE };
+      const snapshot: AgentViewConfig = { ...workerView(target, undefined, draft, profile), role: AUTOPILOT_WORKER_ROLE };
       const added = await addGitWorktree({ connection: parent.connection, cwd: parent.cwd, branch, newBranch: true, startup }, check);
       if (!added.ok || !added.path) throw new Error(added.error ?? 'Worktree creation failed');
       createdPath = added.path;

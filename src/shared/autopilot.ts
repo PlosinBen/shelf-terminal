@@ -59,7 +59,7 @@ export const taskToolArgs = {
   ATTACH: z.object({ taskId: text.optional(), projectId: text, agentViewId: text, content: z.string().trim().optional() }),
   CREATE: z.object({ taskId: text.optional().describe('Active task owned by this parent. Omit to create a task with its first worker.'), branch: text, content: text,
     provider: z.enum(visibleAgentProviderEntries(false).map(([id]) => id)).optional().describe('Worker provider. Omit to use the parent provider.'),
-    model: text.max(512).optional(), effort: text.max(512).optional(), notes: z.array(text).optional() }),
+    profile: text.optional(), model: text.max(512).optional(), effort: text.max(512).optional(), notes: z.array(text).optional() }),
   MERGE: z.object({ taskId: text, delegationId: text }),
   CLOSE: z.object({ taskId: text, delegationId: text }),
 };

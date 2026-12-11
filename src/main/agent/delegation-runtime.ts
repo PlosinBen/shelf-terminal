@@ -23,7 +23,11 @@ export async function selectDelegationTarget(ctx: AppToolContext, target?: Agent
   if (!r.autopilot) throw new Error('Autopilot is unavailable');
   const allowed = r.autopilot.candidates(caller, taskId);
   r.service.clearSelection(caller);
-  const candidates = r.service.candidates(caller).filter(c => allowed.some(a => sameAgentView(a, c.view)) && (!target || sameAgentView(target, c.view)));
+  const candidates = r.service.candidates(caller).flatMap(candidate => {
+    const policy = allowed.find(view => sameAgentView(view, candidate.view));
+    if (!policy || (target && !sameAgentView(target, candidate.view))) return [];
+    return [{ ...candidate, unavailableReason: policy.unavailableReason ?? candidate.unavailableReason }];
+  });
   if (target) {
     const candidate = candidates[0];
     if (!candidate) throw new Error('Worker is outside this project');
@@ -49,7 +53,9 @@ export function resolveDelegationTarget(requestId: string, target: AgentViewRef 
   const r = requireDelegationRuntime(); r.picker({ requestId });
   if (!target) { p.resolve({ cancelled: true }); return; }
   try {
-    if (!p.candidates.some(c => sameAgentView(c, target)) || !r.autopilot?.candidates(p.caller).some(c => sameAgentView(c, target))) throw new Error('Worker is outside this selection');
+    const current = r.autopilot?.candidates(p.caller).find(candidate => sameAgentView(candidate, target));
+    if (!p.candidates.some(candidate => sameAgentView(candidate, target)) || !current) throw new Error('Worker is outside this selection');
+    if (current.unavailableReason) throw new Error(current.unavailableReason);
     const selected = r.service.select(p.caller, target);
     p.resolve({ cancelled: false, target: { projectId: selected.projectId, agentViewId: selected.agentViewId,
       displayName: selected.displayName, projectName: selected.projectName } });

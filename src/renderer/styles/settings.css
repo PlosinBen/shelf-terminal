@@ -327,8 +327,7 @@
   gap: var(--space-3);
 }
 
-.settings-label,
-.settings-worker-defaults tbody th {
+.settings-label {
   font-size: var(--text-base);
   font-weight: 400;
   color: var(--text-muted);
@@ -447,42 +446,10 @@
   margin-bottom: var(--space-1);
 }
 
-.settings-worktree-section,
-.settings-provider-section {
+.settings-worktree-section {
   display: grid;
   gap: var(--space-2);
   overflow-wrap: anywhere;
-}
-
-.settings-worker-defaults {
-  width: 100%;
-  table-layout: fixed;
-  border-collapse: collapse;
-  font-size: var(--text-base);
-  text-align: left;
-}
-
-.settings-worker-defaults th,
-.settings-worker-defaults td {
-  padding: var(--space-1) 0;
-}
-
-.settings-worker-defaults tr > :not(:last-child) {
-  padding-right: var(--space-2);
-}
-
-.settings-worker-defaults th:first-child {
-  width: 28%;
-}
-
-.settings-worker-defaults thead th {
-  font-size: var(--text-sm);
-  font-weight: 500;
-  color: var(--text-muted);
-}
-
-.settings-worker-defaults .settings-select {
-  min-width: 0;
 }
 
 .settings-worktree-section .settings-checkbox input {
@@ -570,12 +537,6 @@
   margin: 0;
   padding: 0;
   min-width: 0;
-}
-
-.project-edit-autopilot-providers {
-  display: grid;
-  gap: var(--space-2);
-  padding-left: var(--space-4);
 }
 
 .project-edit-uploads-row {
@@ -1322,4 +1283,169 @@
   color: var(--agent-error);
   font-size: var(--text-sm);
   padding: 2px 0 2px var(--space-1);
+}
+
+.agent-profile-list {
+  border-top: 1px solid var(--border);
+}
+
+.agent-profile-row {
+  border-bottom: 1px solid var(--border);
+}
+
+.agent-profile-summary {
+  display: block;
+  width: 100%;
+  padding: var(--space-2);
+  text-align: left;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.agent-profile-summary:hover,
+.agent-profile-summary[aria-expanded="true"] {
+  background: var(--surface);
+}
+
+.agent-profile-summary-line,
+.agent-profile-roles,
+.agent-profile-role-options,
+.agent-profile-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.agent-profile-summary-line {
+  flex-wrap: wrap;
+}
+
+.agent-profile-name,
+.agent-profile-meta,
+.agent-profile-description {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.agent-profile-name {
+  font-family: var(--font-mono, monospace);
+  font-weight: 600;
+}
+
+.agent-profile-meta,
+.agent-profile-description {
+  color: var(--text-muted);
+}
+
+.agent-profile-description {
+  display: block;
+  margin-block-start: var(--space-1);
+  padding-inline-start: calc(var(--space-4) + var(--space-2));
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+
+.agent-profile-meta code {
+  font-family: var(--font-mono, monospace);
+}
+
+.agent-profile-roles {
+  margin-inline-start: auto;
+}
+
+.agent-profile-chip {
+  border-radius: var(--radius-pill);
+  padding: 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--text-muted);
+  background: var(--surface);
+}
+
+.agent-profile-chip.worker {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.agent-profile-chip.consultant {
+  color: var(--agent-success);
+  background: color-mix(in srgb, var(--agent-success) 14%, transparent);
+}
+
+.agent-profile-chevron {
+  width: var(--space-2);
+  height: var(--space-2);
+  border-bottom: 1px solid;
+  border-right: 1px solid;
+  transform: rotate(45deg);
+}
+
+.agent-profile-summary[aria-expanded="true"] .agent-profile-chevron {
+  transform: rotate(225deg);
+}
+
+.agent-profile-form,
+.agent-profile-fields,
+.agent-profile-form label:not(.settings-checkbox) {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.agent-profile-form {
+  margin-block: var(--space-1) var(--space-2);
+  padding: var(--space-3);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+
+.agent-profile-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 600px) {
+  .agent-profile-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.agent-profile-form .settings-input,
+.agent-profile-form .settings-select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.agent-profile-role-options {
+  flex-wrap: wrap;
+}
+
+.agent-profile-actions {
+  justify-content: space-between;
+}
+
+.agent-profile-add,
+.agent-profile-remove {
+  border: 0;
+  background: none;
+  padding: var(--space-1);
+  cursor: pointer;
+}
+
+.agent-profile-add {
+  align-self: flex-start;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.agent-profile-add:hover {
+  color: var(--accent);
+}
+
+.agent-profile-remove {
+  color: var(--danger);
 }

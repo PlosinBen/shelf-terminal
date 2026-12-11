@@ -149,7 +149,7 @@ Skills 的對比案例使用 Catppuccin Latte、Saffron 和 Catppuccin Mocha。[
 
 `npm run test:e2e -- e2e/project-creation.spec.ts` 在 Electron 以暫存目錄核對預設進入 Local、真實搜尋、無匹配時保留對話框、Up 後焦點、路徑導覽、breadcrumb、Tab 循環與既有專案 Open。案例以落盤的 cwd 核對滑鼠和鍵盤確認目標。
 
-`npm run test:e2e -- e2e/folder-picker-connection.spec.ts e2e/existing-ssh-project.spec.ts` 透過 main IPC fixture 核對 SSH 欄位、行內測試結果失效、Recent Server 焦點、既有專案預檢及密碼提示、host-key 確認、Docker 重新整理與 WSL 過時回覆。Windows SSH 的 mock unit 重現單次密碼成功、下一個程序認證失敗的對照。Electron 透過 IPC fixture 核對瀏覽保留在表單與既有專案僅開 Web 啟動分頁。實際 Windows 的 `wsl.exe` 探測、資料夾與 SSH client 行為需在 Windows 主機驗證。Codec 和 persistence 單元測試覆蓋 v0–v4 遷移、v5 選用欄位，以及最後一筆專案刪除時的密碼備份防護。Theme 單元測試檢查搜尋、焦點、錯誤與 SSH 狀態所用的主題 token 對比。
+`npm run test:e2e -- e2e/folder-picker-connection.spec.ts e2e/existing-ssh-project.spec.ts` 透過 main IPC fixture 核對 SSH 欄位、行內測試結果失效、Recent Server 焦點、既有專案預檢及密碼提示、host-key 確認、Docker 重新整理與 WSL 過時回覆。Windows SSH 的 mock unit 重現單次密碼成功、下一個程序認證失敗的對照。Electron 透過 IPC fixture 核對瀏覽保留在表單與既有專案僅開 Web 啟動分頁。實際 Windows 的 `wsl.exe` 探測、資料夾與 SSH client 行為需在 Windows 主機驗證。Codec 和 persistence 單元測試覆蓋 v0–v5 遷移、v6 選用欄位，以及最後一筆專案刪除時的密碼備份防護。Theme 單元測試檢查搜尋、焦點、錯誤與 SSH 狀態所用的主題 token 對比。
 
 同一 spec 的 WSL process 案例保留正式的列舉 handler、connector、preload 與 renderer 路徑，只在該次呼叫模擬 Windows gate 並以可控 Node 子程序代替 `wsl.exe`。它區分非零退出、成功但無輸出、成功且回傳發行版，並在非 Windows 主機另確認正式 API 回空陣列。
 
@@ -451,9 +451,9 @@ The Stop confirmation case checks actual focus and computed `outline-style: none
 
 The same spec restarts isolated profiles and connects the parent Project to check **Awaiting resume**, a single goal in each expanded worker row, and independent disclosure for tasks under the same parent. It verifies single-worker resume from an unavailable parent View and the change from a two-worker resume label after release. It cancels release with the button and Escape, then blocks the task file write to check that the failure appears only on the selected worker and both bindings survive. It retries release, restarts and reconnects the Project to check the surviving worker, then releases that worker and verifies both checkouts and removal of the resume action. It captures the saved row, confirmation and surviving row. `e2e/agent-delegation.spec.ts` checks that a recovered worker shows execution status in its details, resumes both workers by task ID without dispatching an assignment, and can retry injected resume and intervention errors from the initiating row. Autopilot runtime unit tests cover a task resuming while confirmation is open, preservation of queued reports, owner and ID validation, stale requests and fresh takeover consent.
 
-`npm run test:e2e -- e2e/worktree-settings-layout.spec.ts` covers the provider defaults in Agent, the Worktree startup message, Web section typography, Shortcuts spacing, keyboard interaction, save and reset in Electron. Playwright captures dark and light theme screenshots at normal and narrow viewport widths. The spec bypasses host font enumeration and skips shared home project directories.
+`npm run test:e2e -- e2e/worktree-settings-layout.spec.ts` covers Agent Profile editing and role selection, the Worktree startup message, Web section typography, Shortcuts spacing, keyboard interaction, save and reset in Electron. Playwright captures dark and light theme screenshots at normal and narrow viewport widths. The spec bypasses host font enumeration and skips shared home project directories.
 
-The Settings layout spec checks the Agent tab’s Codex worker permission default, Full Access explanation, Save and Cancel. The project authorization cases in `e2e/worktree-manual-create.spec.ts` check the saved permission on workers created through the dialog and tool, including retention after changing App defaults. The Codex provider unit tests check the effective profile and `never` approval on thread resume using an app-server fixture.
+The Settings layout spec checks the Agent tab’s separate Worker Permissions control and saved Codex sandbox. The project authorization cases in `e2e/worktree-manual-create.spec.ts` check the saved permission on workers created through the dialog and tool, including retention after changing App defaults. The Codex provider unit tests check the effective profile and `never` approval on thread resume using an app-server fixture.
 
 同一 spec 在 Settings 開啟時完成側欄 resize，確認 Worktree 分頁、草稿和焦點保留，再從 Cancel 重開確認背景已保存值。另一案例暫停路徑驗證 IPC，寫入衝突與非衝突設定後才放行，核對快捷鍵、worker 偏好與清除欄位的磁碟結果和重開畫面。
 
@@ -505,3 +505,6 @@ Changes 案例在同一 renderer 比對 Unified 與 Git 面板 Changes 的選取
 `npm run test:e2e -- e2e/app-tool.spec.ts e2e/skills.spec.ts` 涵蓋 Electron 內的管理與 hot-reload。App-tool spec 的隔離 HOME 案例經 agent-server／main bridge 寫入與刪除巢狀附屬檔，更新 SKILL.md，再讀回投影並執行實際檔案操作確認拒絕。
 
 `npm run test:agent-deploy-ssh` 在 Debian 容器以登入 agent 的非 root 帳號驗證 dispatcher 與 direct，也檢查投影的直接寫入、暫存檔與 rename、app-level 附屬檔更新、直接執行腳本，以及停用後移除。Provider 使用 fixture。這些檢查的權限證據限於測試的檔案系統與使用者身分。原生 Windows、WSL 掛載模式與其他遠端檔案系統需各自驗證。
+
+
+Agent Profiles 的單元測試核對設定遷移、明確空清單、穩定 ID 合併、重名衝突、角色選擇與授權撤回。`e2e/project-edit-consistency.spec.ts` 核對共用 provider 清單、兩個角色開關、TabBar 選單以及 Connect 保留受限的啟動分頁與 session ID。`e2e/worktree-manual-create.spec.ts` 核對對話框過濾和 main 拒絕受限 provider 的預填查詢、snapshot 與 Git 操作。Detached Project Window spec 核對修改 parent 設定後更新已開啟的 child 選單。`e2e/worktree-settings-layout.spec.ts` 保存 Catppuccin Mocha 1000×900 的收合和展開畫面。Project Edit 與 TabBar 的同尺寸截圖由 Project Edit consistency spec 保存。

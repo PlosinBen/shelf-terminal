@@ -29,7 +29,7 @@ Shelf stores with versioned JSON formats share `src/main/storage/versioned-file.
 
   ```json
   {
-    "schemaVersion": 5,
+    "schemaVersion": 6,
     "projects": [
       {
         "id": "opaque-id",
@@ -46,8 +46,8 @@ Shelf stores with versioned JSON formats share `src/main/storage/versioned-file.
         ],
         "quickCommands": [],
         "autopilotCreateWorktrees": true,
-        "autopilotProviders": ["claude"],
-        "consultationProviders": ["codex"],
+        "allowedAgentProviders": ["claude", "codex"],
+        "allowConsultation": true,
         "featureNoteDir": null,
         "parentProjectId": null,
         "worktreeBranch": null,
@@ -58,24 +58,24 @@ Shelf stores with versioned JSON formats share `src/main/storage/versioned-file.
   }
   ```
 
-- **Compatibility**: unversioned v0 arrays and v1–v4 envelopes load into canonical v5. Load is read-only and the next successful mutation writes v5. Legacy absent/empty tab lists become one Terminal. A non-null legacy `defaultAgentProvider` becomes the first Agent template regardless of `openAgentOnConnect`; without a provider, that boolean produces no Agent. Legacy Agent defaults, provider session keys and prefs keys all contribute session-keyed records, including unknown/unreferenced providers. Existing session keys are retained; missing keys receive deterministic migration identities. Duplicate owners, malformed data and unsupported versions fail all-or-nothing, preserving the original file.
+- **Compatibility**: unversioned v0 arrays and v1–v5 envelopes load into canonical v6. Load is read-only and the next successful mutation writes v6. Legacy absent/empty tab lists become one Terminal. A non-null legacy `defaultAgentProvider` becomes the first Agent template regardless of `openAgentOnConnect`; without a provider, that boolean produces no Agent. Legacy Agent defaults, provider session keys and prefs keys all contribute session-keyed records, including unknown/unreferenced providers. Existing session keys are retained; missing keys receive deterministic migration identities. Duplicate owners, malformed data and unsupported versions fail all-or-nothing, preserving the original file.
 - **Source of truth**: `src/main/projects/project-config-{file-io,codec,persistence}.ts`. Missing file → canonical `[]`; an existing zero-byte file is malformed, not missing. Writes use same-directory temp + atomic replace. Before a nonempty persisted collection is replaced by canonical empty, the source document is saved to `projects.json.backup.<timestamp>`. The codec removes SSH passwords from that backup if present in the source.
 - **SSH connection**: Host is required. User, port, local identity file and idle-shutdown minutes are optional. The codec discards SSH passwords from any supported document and omits them when formatting.
-- **Automatic worker creation authorization**. Optional `autopilotProviders` uses the same registry validation and deduplication as `consultationProviders`. The field is independent of consultation authorization. Missing and empty lists grant no automatic creation access, including when `autopilotCreateWorktrees` is true.
-- **Consultation authorization**: Optional `consultationProviders` contains registered Agent provider keys. The codec deduplicates entries and rejects the document if any entry is invalid. Missing and empty lists disable consultation.
+- **Agent provider policy**. Optional `allowedAgentProviders` contains distinct registry keys. Omission allows all visible providers and an empty array allows none. Independent optional booleans `autopilotCreateWorktrees` and `allowConsultation` default off. Only main projects can enable automatic checkout creation. A child's saved allowlist narrows its parent's current policy. The inherited ceiling is computed at runtime.
+- **Policy migration**. The v6 codec unions legacy worker and consultation lists. It disables an enabled role if the new list would expand that role's grants. It also disables automatic creation when its old worker list was absent or empty. Without either legacy list or any prior grant, omission remains unrestricted for ordinary Agent Views and both role toggles remain off.
 - **Startup tabs**: `defaultTabs` is non-empty. Agent rows require provider plus a stable sessionId matching `agentViews[sessionId].provider`. Multiple same-provider rows are valid; duplicate session references and dangling/mismatched references reject. Unknown provider ids are preserved but refused at runtime if unavailable. Only this list determines connect-time opening.
-- **Agent records**: `agentViews[sessionId]` contains `{ provider, prefs, name? }`. New records store their assigned name. Older records may omit it and retain their existing startup or provider label. A fresh worktree Agent may also carry `pendingWorktreePrefs` with explicit model or effort selections awaiting provider confirmation. After confirmation, main writes the values to `prefs` and removes the pending field in the same save. View references retain metadata and history. Unused View collection clears owned history and then forgets metadata. Current v5 preserves unreferenced legacy metadata and rejects legacy provider maps.
+- **Agent records**: `agentViews[sessionId]` contains `{ provider, prefs, name? }`. New records store their assigned name. Older records may omit it and retain their existing startup or provider label. A fresh worktree Agent may also carry `pendingWorktreePrefs` with explicit model or effort selections awaiting provider confirmation. After confirmation, main writes the values to `prefs` and removes the pending field in the same save. View references retain metadata and history. Unused View collection clears owned history and then forgets metadata. Current v6 preserves unreferenced legacy metadata and rejects legacy provider maps.
 - **Agent preference values**: each record's `prefs` is `AgentPrefs` from `src/shared/types.ts`: `{ model?, effort?, permissionMode?, nativeMode?, nativePermission?, nativeApproval? }`, with string values. Provider-specific initialization stays in the provider; reports update only the addressed stable session. Missing controls do not implicitly delete saved values.
 
-- **Codex preference migration**: v0/v1/v2 `permissionMode` converts to profile/approval: `default` → `:workspace` / `on-request`, `plan` → `:read-only` / `never`, `bypassPermissions` → `:danger-full-access` / `never`. Existing native values win, then the legacy field is removed; no `nativeMode` is inferred. Unknown legacy values reject; v3–v5 reject legacy Codex permission fields. Conversion occurs at versioned load before record migration; other providers remain unchanged.
+- **Codex preference migration**: v0/v1/v2 `permissionMode` converts to profile/approval: `default` → `:workspace` / `on-request`, `plan` → `:read-only` / `never`, `bypassPermissions` → `:danger-full-access` / `never`. Existing native values win, then the legacy field is removed; no `nativeMode` is inferred. Unknown legacy values reject; v3–v6 reject legacy Codex permission fields. Conversion occurs at versioned load before record migration; other providers remain unchanged.
 - **Explicit intent**: Codex capabilities carry `confirmedPrefs`; only that patch persists. An empty patch displays effective defaults without pinning them. Profiles and approval remain independent; structured granular approval is runtime-only, never serialized into a string preference.
 
 ## `<userData>/settings.json`
 
 - **Path**: `<userData>/settings.json`
 - **Format**: Two-space JSON with envelope `{ "schemaVersion": 1, "settings": { ... } }`. The payload follows `AppSettings` in `src/shared/types.ts`.
-- **Consultation preferences**: Optional `consultationDefaults` maps registered providers to `{ model?, effort? }`. Blank or omitted fields use provider defaults. Persistence retains only nonblank model and effort strings. Project allowlists control authorization.
-- **Migration**: Startup reads unversioned settings, retains supported fields and Agent custom models, and fills defaults. The next save atomically replaces the file with v1. Unsupported versions leave the original file in place and stop startup. Malformed JSON follows the corrupt-file backup flow.
+- **Agent Profiles**. `agentProfiles` contains records with stable `id`, globally unique trimmed case-insensitive `name`, registry `provider`, `worker` and `consultant` booleans and optional nonblank `model`, `effort` and `description`. `codexWorkerPermission` independently sets the sandbox for new Codex workers.
+- **Migration**. Both unversioned settings and v1 migrate old provider defaults before field filtering. Matching trimmed model and effort pairs produce one shared profile. Differing pairs produce separate role profiles. A permission-only Codex entry sets the sandbox without creating a profile. An explicit `agentProfiles: []` is authoritative. The next successful save atomically writes canonical v1 fields. Unsupported versions preserve the original and stop startup. Malformed JSON follows the corrupt-file backup flow.
 - **Owner**: `src/main/settings-store.ts`.
 - **Retired data**: The upgrade leaves former PM note and history files in place. Shelf stops loading and migrating them. Agent history stays at IndexedDB v5 and still reads historical Telegram source and attachment metadata.
 

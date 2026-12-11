@@ -1,9 +1,10 @@
 import { CODEX_PROVIDER, visibleAgentProviderEntries } from '@shared/agent-providers';
 import { CODEX_WORKER_PERMISSION, codexWorkerPermission } from '@shared/codex-worker-permission';
-import { WORKTREE_PREF_KEYS } from '@shared/worktree-agent-prefs';
+import { useState } from 'react';
+import { profileNameKey } from '@shared/agent-profiles';
+import { AgentProviderIcon } from '../AgentProviderIcon';
 import { SettingsNumberField } from './SettingsNumberField';
-import type { AppSettings, AgentPrefs } from '@shared/types';
-import { CONSULTATION_DEFAULT_KEYS } from '@shared/settings-draft';
+import type { AppSettings, AgentProfile } from '@shared/types';
 
 interface Props {
   draft: AppSettings;
@@ -11,6 +12,21 @@ interface Props {
 }
 
 export function AgentSettingsTab({ draft, updateDraft }: Props) {
+  const [expandedId, setExpandedId] = useState<string>();
+  const profiles = draft.agentProfiles ?? [];
+  const providers = visibleAgentProviderEntries(import.meta.env.DEV);
+  const updateProfile = (id: string, patch: Partial<AgentProfile>) => {
+    updateDraft({ agentProfiles: profiles.map(profile => profile.id === id ? { ...profile, ...patch } : profile) });
+  };
+  const addProfile = () => {
+    const id = crypto.randomUUID();
+    const names = new Set(profiles.map(profile => profileNameKey(profile.name)));
+    let name = 'new-profile';
+    for (let suffix = 2; names.has(name); suffix++) name = `new-profile-${suffix}`;
+    updateDraft({ agentProfiles: [...profiles, { id, name, provider: CODEX_PROVIDER, worker: true, consultant: false }] });
+    setExpandedId(id);
+  };
+  const permission = codexWorkerPermission(draft.codexWorkerPermission);
   return (
     <>
       <div className="settings-section-title">History</div>
@@ -26,91 +42,102 @@ export function AgentSettingsTab({ draft, updateDraft }: Props) {
       <div className="settings-hint settings-field-hint">Free memory by shutting down an agent tab's process after it sits idle this many minutes; the next message reconnects and resumes the same conversation (~2s). 0 = never (off). Applies to local/docker/wsl agents.</div>
 
       <div className="settings-divider" />
-      <section className="settings-provider-section">
-        <h3 className="settings-section-title" id="worker-defaults-title">Autopilot Worker Defaults</h3>
-        <table className="settings-worker-defaults" aria-labelledby="worker-defaults-title">
-          <thead>
-            <tr>
-              <th scope="col">Provider</th>
-              <th scope="col">Model ID</th>
-              <th scope="col">Effort</th>
-              <th scope="col">Permission</th>
-            </tr>
-          </thead>
-          <tbody>
-            {visibleAgentProviderEntries(import.meta.env.DEV).map(([id, meta]) => (
-              <tr key={id}>
-                <th scope="row" aria-label={meta.label}>
-                  {meta.label}
-                </th>
-                {WORKTREE_PREF_KEYS.map(key => (
-                  <td key={key}>
-                    <input className="settings-input settings-input-wide" aria-label={meta.label + ' worker ' + key}
-                      placeholder="Provider default" value={draft.workerDefaults?.[id]?.[key] ?? ''} maxLength={512}
-                      onChange={e => {
-                        const prefs: Pick<AgentPrefs, 'model' | 'effort'> = { ...draft.workerDefaults?.[id] };
-                        const value = e.target.value.trim();
-                        if (value) prefs[key] = value;
-                        else delete prefs[key];
-                        updateDraft({ workerDefaults: { ...draft.workerDefaults, [id]: prefs } });
-                      }} />
-                  </td>
-                ))}
-                <td>{id === CODEX_PROVIDER ? (
-                  <select className="settings-select settings-input-wide" aria-label="Codex worker permission"
-                    aria-describedby={draft.workerDefaults?.codex?.nativePermission === CODEX_WORKER_PERMISSION.FULL_ACCESS ? 'codex-worker-permission-help' : undefined}
-                    value={codexWorkerPermission(draft.workerDefaults?.codex?.nativePermission)}
-                    onChange={e => updateDraft({ workerDefaults: {
-                      ...draft.workerDefaults,
-                      codex: { ...draft.workerDefaults?.codex, nativePermission: codexWorkerPermission(e.target.value) },
-                    } })}>
-                    <option value={CODEX_WORKER_PERMISSION.WORKSPACE}>Workspace</option>
-                    <option value={CODEX_WORKER_PERMISSION.FULL_ACCESS}>Full Access</option>
+      <h3 className="settings-section-title">Agent Profiles</h3>
+      <p className="settings-hint">Shared model profiles for Autopilot workers and read-only consultations. Each project controls which providers are allowed.</p>
+      <div className="agent-profile-list">
+        {profiles.map(profile => {
+          const expanded = profile.id === expandedId;
+          const invalidName = !profile.name.trim() || profiles.some(other =>
+            other.id !== profile.id && profileNameKey(other.name) === profileNameKey(profile.name));
+          return <div className="agent-profile-row" key={profile.id}>
+            <button type="button" className="agent-profile-summary" aria-expanded={expanded}
+              onClick={() => setExpandedId(expanded ? undefined : profile.id)}>
+              <span className="agent-profile-summary-line">
+                <AgentProviderIcon provider={profile.provider} />
+                <span className="agent-profile-name">{profile.name || '(unnamed)'}</span>
+                <span className="agent-profile-meta">
+                  {profile.model ? <code>{profile.model}</code> : 'Provider default'}
+                  {profile.effort && ` · ${profile.effort}`}
+                </span>
+                <span className="agent-profile-roles">
+                  {profile.worker && <span className="agent-profile-chip worker">Worker</span>}
+                  {profile.consultant && <span className="agent-profile-chip consultant">Consultant</span>}
+                  {!profile.worker && !profile.consultant && <span className="agent-profile-chip">Disabled</span>}
+                  <span className="agent-profile-chevron" aria-hidden="true" />
+                </span>
+              </span>
+              {!expanded && profile.description && <span className="agent-profile-description">{profile.description}</span>}
+            </button>
+            {expanded && <div className="agent-profile-form">
+              <div className="agent-profile-fields">
+                <label>Profile name
+                  <input className="settings-input" value={profile.name} aria-invalid={invalidName}
+                    onChange={event => updateProfile(profile.id, { name: event.target.value })} />
+                </label>
+                <label>Provider
+                  <select className="settings-select" value={profile.provider}
+                    onChange={event => {
+                      const provider = providers.find(([id]) => id === event.target.value)?.[0];
+                      if (provider) updateProfile(profile.id, { provider });
+                    }}>
+                    {!providers.some(([id]) => id === profile.provider) && <option value={profile.provider} disabled>{profile.provider} (unavailable)</option>}
+                    {providers.map(([id, { label }]) => <option key={id} value={id}>{label}</option>)}
                   </select>
-                ) : '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {draft.workerDefaults?.codex?.nativePermission === CODEX_WORKER_PERMISSION.FULL_ACCESS && (
-          <p id="codex-worker-permission-help" className="settings-hint">
-            Full Access applies to newly created Codex workers across this Shelf app and allows access outside the workspace and to local services.
-          </p>
-        )}
-      </section>
+                </label>
+                <label>Model ID
+                  <input className="settings-input" placeholder="Provider default" maxLength={512} value={profile.model ?? ''}
+                    onChange={event => updateProfile(profile.id, { model: event.target.value })} />
+                </label>
+                <label>Effort
+                  <input className="settings-input" placeholder="Provider default" maxLength={512} value={profile.effort ?? ''}
+                    onChange={event => updateProfile(profile.id, { effort: event.target.value })} />
+                </label>
+              </div>
+              <div role="group" aria-label="Available for">
+                <div>Available for</div>
+                <div className="agent-profile-role-options">
+                  <label className="settings-checkbox">
+                    <input type="checkbox" checked={profile.worker} onChange={event => updateProfile(profile.id, { worker: event.target.checked })} />
+                    Autopilot Worker
+                  </label>
+                  <label className="settings-checkbox">
+                    <input type="checkbox" checked={profile.consultant} onChange={event => updateProfile(profile.id, { consultant: event.target.checked })} />
+                    Read-only Consultant
+                  </label>
+                </div>
+              </div>
+              <label>When to use (shown to parent agent)
+                <input className="settings-input" placeholder="Short routing hint for the parent agent" value={profile.description ?? ''}
+                  onChange={event => updateProfile(profile.id, { description: event.target.value })} />
+              </label>
+              {invalidName && <div role="alert">Enter a unique profile name.</div>}
+              <div className="agent-profile-actions">
+                <button type="button" className="agent-profile-remove" onClick={() => {
+                  updateDraft({ agentProfiles: profiles.filter(item => item.id !== profile.id) });
+                  setExpandedId(undefined);
+                }}>Remove</button>
+                <button type="button" className="conn-btn conn-btn-next" disabled={invalidName} onClick={() => setExpandedId(undefined)}>Done</button>
+              </div>
+            </div>}
+          </div>;
+        })}
+      </div>
+      <button type="button" className="agent-profile-add" onClick={addProfile}>+ Add Agent Profile</button>
       <div className="settings-divider" />
-      <section className="settings-provider-section">
-        <h3 className="settings-section-title" id="consultation-defaults-title">Read-only Consultation Defaults</h3>
-        <table className="settings-worker-defaults" aria-labelledby="consultation-defaults-title">
-          <thead>
-            <tr>
-              <th scope="col">Provider</th>
-              <th scope="col">Model ID</th>
-              <th scope="col">Effort</th>
-            </tr>
-          </thead>
-          <tbody>
-            {visibleAgentProviderEntries(import.meta.env.DEV).map(([provider, { label }]) => (
-              <tr key={provider}>
-                <th scope="row">{label}</th>
-                {CONSULTATION_DEFAULT_KEYS.map(key => (
-                  <td key={key}>
-                    <input className="settings-input settings-input-wide" aria-label={`${label} consultation ${key}`}
-                      placeholder="Provider default" maxLength={512}
-                      value={draft.consultationDefaults?.[provider]?.[key] ?? ''}
-                      onChange={e => updateDraft({
-                        consultationDefaults: {
-                          ...draft.consultationDefaults,
-                          [provider]: { ...draft.consultationDefaults?.[provider], [key]: e.target.value },
-                        },
-                      })} />
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
+      <h3 className="settings-section-title">Worker Permissions</h3>
+      <div className="settings-group">
+        <label className="settings-label" htmlFor="codex-worker-permission">Codex sandbox</label>
+        <select id="codex-worker-permission" className="settings-select" aria-describedby="codex-worker-permission-help" value={permission}
+          onChange={event => updateDraft({ codexWorkerPermission: codexWorkerPermission(event.target.value) })}>
+          <option value={CODEX_WORKER_PERMISSION.WORKSPACE}>Workspace</option>
+          <option value={CODEX_WORKER_PERMISSION.FULL_ACCESS}>Full Access</option>
+        </select>
+      </div>
+      <p id="codex-worker-permission-help" className="settings-hint settings-field-hint">
+        {permission === CODEX_WORKER_PERMISSION.FULL_ACCESS
+          ? 'New Codex Autopilot workers can access files outside the workspace and connect to local services.'
+          : 'Sandbox level for newly created Codex Autopilot workers.'} Consultations remain read-only.
+      </p>
     </>
   );
 }

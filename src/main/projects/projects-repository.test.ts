@@ -1,3 +1,4 @@
+import { PROJECT_MUTATION } from '@shared/project-mutations';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { log } from '@shared/logger';
 import type { Project, ProjectCreateInput } from '@shared/projects';
@@ -100,6 +101,24 @@ describe('main projects repository', () => {
     expect(repository.getAll()).toEqual([project('generated-id')]);
     expect(Object.isFrozen(repository.getAll())).toBe(true);
     expect(Object.isFrozen(repository.get('generated-id')?.connection)).toBe(true);
+  });
+
+  it('applies live parent ceilings to saved children without persisting the computed policy', async () => {
+    const parent = { ...project('parent'), allowedAgentProviders: ['codex', 'claude'] as const };
+    const child = { ...project('child', parent.id), allowedAgentProviders: ['claude', 'copilot'] as const, allowConsultation: true };
+    const config = persistence([parent, child]);
+    const repo = readyRepository(config.value, () => 'unused');
+    expect(repo.get(child.id)?.inheritedAgentProviders).toEqual(parent.allowedAgentProviders);
+    await expect(repo.mutate(child.id, { kind: PROJECT_MUTATION.CREATE_AGENT_VIEW, provider: 'copilot' })).rejects.toThrow('Allowed Agent Providers');
+    await expect(repo.mutate(child.id, { kind: PROJECT_MUTATION.CREATE_AGENT_VIEW, provider: 'claude' })).resolves.toMatchObject({ ok: true });
+    await repo.mutate(parent.id, { kind: PROJECT_MUTATION.EDIT, edits: [
+      { field: 'allowedAgentProviders', before: parent.allowedAgentProviders, value: [] },
+    ] });
+    expect(repo.getAll().find(entry => entry.id === child.id)).toMatchObject({
+      inheritedAgentProviders: [], allowedAgentProviders: child.allowedAgentProviders, allowConsultation: true,
+    });
+    expect(config.save.mock.lastCall?.[0].find(entry => entry.id === child.id)).not.toHaveProperty('inheritedAgentProviders');
+    await expect(repo.mutate(child.id, { kind: PROJECT_MUTATION.CREATE_AGENT_VIEW, provider: 'claude' })).rejects.toThrow('Allowed Agent Providers');
   });
 
   it('keeps authoritative state unchanged when add persistence fails', async () => {
@@ -257,7 +276,7 @@ describe('main projects repository', () => {
     await expect(repo.reconcileWorktrees(repo.getAll(), [], [], () => true, [{ id: orphan.id, sessionIds: [] }]))
       .rejects.toThrow('Agent sessions changed');
     expect(config.save).not.toHaveBeenCalled();
-    expect(repo.get(orphan.id)).toEqual(orphan);
+    expect(repo.get(orphan.id)).toEqual({ ...orphan, inheritedAgentProviders: [] });
   });
 
   it('saves all staged orphan removals and discoveries together before any cleanup', async () => {

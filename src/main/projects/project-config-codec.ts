@@ -8,10 +8,10 @@ import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
 import type { AgentViewConfig } from '@shared/projects';
 import { WORKTREE_PREF_KEYS, readWorktreePrefsDraft } from '@shared/worktree-agent-prefs';
 
-export const PROJECTS_SCHEMA_VERSION = 5 as const;
+export const PROJECTS_SCHEMA_VERSION = 6 as const;
 
 export type ProjectConfigCodecStage = 'decode' | 'parse' | 'schema' | 'format';
-export type ProjectConfigRevision = 'legacy-v0' | 'v1' | 'v2' | 'v3' | 'v4' | 'v5' | 'unknown';
+export type ProjectConfigRevision = 'legacy-v0' | 'v1' | 'v2' | 'v3' | 'v4' | 'v5' | 'v6' | 'unknown';
 
 export interface ProjectConfigCodecError {
   readonly stage: ProjectConfigCodecStage;
@@ -247,7 +247,7 @@ function agentPrefsRecord(
 function normalizeProject(value: unknown, index: number, shape: ProjectShape): Project {
   const context = `projects[${index}]`;
   if (!isRecord(value)) throw new SchemaIssue(context, 'expected project object');
-  const current = shape === 'v4' || shape === 'v5';
+  const current = shape === 'v4' || shape === 'v5' || shape === 'v6';
   const typedTabs = shape === 'v2' || shape === 'v3' || current;
 
   const maxTabs = value.maxTabs;
@@ -336,15 +336,28 @@ function normalizeProject(value: unknown, index: number, shape: ProjectShape): P
     canonicalTabs = defaultTabs.map(tab => tab.kind === 'agent' ? { ...tab, sessionId: providerSessions.get(tab.provider)! } : tab);
   }
   const seenSessions = new Set<string>();
-  const readProviders = (field: 'consultationProviders' | 'autopilotProviders', kind: 'consultation' | 'Autopilot worker') => {
+  const readProviders = (field: string) => {
     try {
-      return readProviderAllowlist(value[field], kind);
+      return readProviderAllowlist(value[field], field);
     } catch (error) {
       throw new SchemaIssue(`${context}.${field}`, (error as Error).message);
     }
   };
-  const consultationProviders = readProviders('consultationProviders', 'consultation');
-  const autopilotProviders = readProviders('autopilotProviders', 'Autopilot worker');
+  let allowedAgentProviders = shape === 'v6' ? readProviders('allowedAgentProviders') : undefined;
+  let autopilotCreateWorktrees = value.autopilotCreateWorktrees;
+  let allowConsultation = shape === 'v6' ? value.allowConsultation : undefined;
+  if (allowConsultation !== undefined && typeof allowConsultation !== 'boolean') {
+    throw new SchemaIssue(`${context}.allowConsultation`, 'expected boolean');
+  }
+  if (shape !== 'v6') {
+    const consultation = readProviders('consultationProviders');
+    const autopilot = readProviders('autopilotProviders');
+    allowedAgentProviders = consultation || autopilot ? [...new Set([...(autopilot ?? []), ...(consultation ?? [])])] : undefined;
+    const expands = (previous: typeof autopilot) => !allowedAgentProviders
+      || allowedAgentProviders.some(provider => !previous?.includes(provider));
+    if (autopilotCreateWorktrees === true && (!autopilot?.length || expands(autopilot))) autopilotCreateWorktrees = false;
+    if (consultation?.length) allowConsultation = !expands(consultation);
+  }
   if (value.autopilotCreateWorktrees !== undefined && (typeof value.autopilotCreateWorktrees !== 'boolean' || value.parentProjectId)) {
     throw new SchemaIssue(`${context}.autopilotCreateWorktrees`, 'expected a main project and a boolean');
   }
@@ -372,9 +385,9 @@ function normalizeProject(value: unknown, index: number, shape: ProjectShape): P
     featureNoteDir: nullableString(value, 'featureNoteDir', context, shape),
     parentProjectId: nullableString(value, 'parentProjectId', context, shape),
     ...(value.longTermWorktree === true ? { longTermWorktree: true } : {}),
-    ...(value.autopilotCreateWorktrees === true ? { autopilotCreateWorktrees: true } : {}),
-    ...(autopilotProviders !== undefined ? { autopilotProviders } : {}),
-    ...(consultationProviders !== undefined ? { consultationProviders } : {}),
+    ...(typeof autopilotCreateWorktrees === 'boolean' ? { autopilotCreateWorktrees } : {}),
+    ...(allowedAgentProviders !== undefined ? { allowedAgentProviders } : {}),
+    ...(typeof allowConsultation === 'boolean' ? { allowConsultation } : {}),
     worktreeBranch: nullableString(value, 'worktreeBranch', context, shape),
     ...(value.worktreeState !== undefined ? { worktreeState: worktreeState(value.worktreeState) } : {}),
     baseBranch: nullableString(value, 'baseBranch', context, shape),
@@ -460,7 +473,7 @@ const projectsFile = new VersionedFile<readonly Project[], LoadedProjectDocument
   version: PROJECTS_SCHEMA_VERSION,
   payloadKey: 'projects',
   indentation: 2,
-  legacyVersions: [1, 2, 3, 4],
+  legacyVersions: [1, 2, 3, 4, 5],
   migrateUnversioned(value) {
     if (Array.isArray(value)) return loadSourceProjects(value, 'legacy-v0', value);
     throw new VersionedDocumentError('schema', 'expected legacy project array or versioned project document');
@@ -476,7 +489,7 @@ const projectsFile = new VersionedFile<readonly Project[], LoadedProjectDocument
     return loadSourceProjects(envelope.projects, revision, envelope);
   },
   encode(projects) {
-    const validated = normalizeProjects(projects, 'v5');
+    const validated = normalizeProjects(projects, 'v6');
     if (!validated.ok) {
       throw new VersionedDocumentError('format', validated.error.message, validated.error.context);
     }
@@ -503,7 +516,7 @@ export function formatProjectsDocument(projects: readonly Project[]): ProjectCon
     if (!(error instanceof VersionedDocumentError)) throw error;
     return {
       ok: false,
-      error: { stage: error.stage, revision: 'v5', context: error.context, message: error.message },
+      error: { stage: error.stage, revision: 'v6', context: error.context, message: error.message },
     };
   }
 }

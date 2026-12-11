@@ -19,7 +19,7 @@ function deferred<T>() {
 
 function fixture(allowed?: AgentProvider[]) {
   let providers = allowed;
-  const defaults: AppSettings['consultationDefaults'] = { claude: { model: 'configured', effort: 'high' } };
+  const defaults: AppSettings['agentProfiles'] = [{ id: 'review', name: 'Review', provider: 'claude', model: 'configured', effort: 'high', worker: false, consultant: true }];
   const sessions: ReturnType<typeof fakeSession>[] = [];
   const wake = vi.fn<Parameters<typeof createConsultationManager>[0]['wake']>().mockResolvedValue(undefined);
   const init = vi.fn<() => Promise<{ currentModel?: string; authRequired?: boolean }>>().mockResolvedValue({ currentModel: 'confirmed' });
@@ -54,7 +54,7 @@ function fixture(allowed?: AgentProvider[]) {
       if (match) return { tabId: match.agentTabId, sessionId: match.agentViewId, projectId: match.projectId, provider: match.provider };
     },
     providers: () => providers,
-    defaults: () => defaults,
+    profiles: () => defaults,
     create, init, wake, update: vi.fn(), raw: vi.fn(), fold: vi.fn(), report: vi.fn(),
   };
   const manager = createConsultationManager(deps);
@@ -75,9 +75,22 @@ function fixture(allowed?: AgentProvider[]) {
 }
 
 describe('consultation manager', () => {
+  it('discovers and dispatches eligible named profiles and rejects profile changes on follow-up', async () => {
+    const f = fixture(['claude']);
+    expect(f.manager.list(caller).profiles).toEqual([
+      { name: 'Review', provider: 'claude', model: 'configured', effort: 'high' },
+    ]);
+    expect(() => f.manager.consult({ profile: 'missing', prompt: 'Review' }, caller)).toThrow('Unknown agent profile');
+    expect(() => f.manager.consult({ profile: 'Review', provider: 'codex', prompt: 'Review' }, caller)).toThrow('provider does not match');
+    const result = f.manager.consult({ profile: ' review ', prompt: 'Review', model: 'override' }, caller);
+    await vi.waitFor(() => expect(f.create).toHaveBeenCalledWith(expect.anything(), 'claude', result.consultationId, { model: 'override' }, expect.anything()));
+    expect(() => f.manager.consult({ consultationId: result.consultationId, profile: 'Review', prompt: 'Again' }, caller)).toThrow('only supported when starting');
+    f.manager.closeTab(caller.agentTabId);
+  });
+
   it('derives identity from the bound caller and fails closed on missing or empty project access', () => {
     const f = fixture();
-    expect(f.manager.list(caller)).toEqual({ enabled: false, callerProvider: 'codex', providers: [], activeConsultations: [] });
+    expect(f.manager.list(caller)).toEqual({ enabled: false, callerProvider: 'codex', providers: [], profiles: [], activeConsultations: [] });
     expect(() => f.start({ projectId: 'project-b', agentViewId: 'other' })).toThrow('Project Edit');
     f.setProviders([]);
     expect(() => f.start()).toThrow('Project Edit');

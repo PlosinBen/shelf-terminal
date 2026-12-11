@@ -180,8 +180,8 @@ contextBridge.exposeInMainWorld('shelfApi', {
       ipcRenderer.invoke(IPC.GIT_CHECK_DIRTY, { connection, cwd }),
     checkout: (connection: any, cwd: string, branch: string): Promise<void> =>
       ipcRenderer.invoke(IPC.GIT_CHECKOUT, { connection, cwd, branch }),
-    worktreeAdd: (connection: any, cwd: string, branch: string, newBranch: boolean, startup?: WorktreeStartupOptions) =>
-      ipcRenderer.invoke(IPC.GIT_WORKTREE_ADD, { connection, cwd, branch, newBranch, startup }),
+    worktreeAdd: (connection: any, cwd: string, branch: string, newBranch: boolean, startup?: WorktreeStartupOptions, projectId?: string) =>
+      ipcRenderer.invoke(IPC.GIT_WORKTREE_ADD, { connection, cwd, branch, newBranch, startup, projectId }),
     worktreeRemove: (connection: any, cwd: string, worktreePath: string) =>
       ipcRenderer.invoke(IPC.GIT_WORKTREE_REMOVE, { connection, cwd, worktreePath }),
     migrateNote: (connection: any, baseCwd: string, worktreeCwd: string, notePaths: string[]) =>

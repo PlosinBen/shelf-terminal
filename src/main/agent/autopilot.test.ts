@@ -322,7 +322,7 @@ it('identifies a created checkout after migration fails and keeps its worker una
   const [task] = runtime.list(parent).tasks;
   await expect(runtime.create(parent, task.id, 'second', 'Read B', [], () => true)).rejects.toThrow('permission required: create');
   expect(mocks.addGit).not.toHaveBeenCalled();
-  mocks.get.mockImplementation(id => id === project.id ? { ...project, autopilotCreateWorktrees: true, autopilotProviders: [CLAUDE_PROVIDER, ANTIGRAVITY_PROVIDER] } : child);
+  mocks.get.mockImplementation(id => id === project.id ? { ...project, autopilotCreateWorktrees: true, allowedAgentProviders: [CLAUDE_PROVIDER, ANTIGRAVITY_PROVIDER] } : child);
   mocks.addGit.mockResolvedValue({ ok: true, path: '/base-second', baseBranch: 'main' });
   mocks.add.mockResolvedValue({ ...child, id: 'second', cwd: '/base-second' });
   mocks.migrate.mockRejectedValue(new Error('note copy failed'));
@@ -336,7 +336,7 @@ it('identifies a created checkout after migration fails and keeps its worker una
 it('rejects a missing or foreign explicit task without creating a checkout or falling back to a new task', async () => {
   const other = { ...parent, agentViewId: 'other' };
   mocks.get.mockImplementation(id => id === project.id
-    ? { ...project, autopilotCreateWorktrees: true, autopilotProviders: [CLAUDE_PROVIDER, ANTIGRAVITY_PROVIDER], agentViews: { ...project.agentViews, other: { provider: CLAUDE_PROVIDER } } }
+    ? { ...project, autopilotCreateWorktrees: true, allowedAgentProviders: [CLAUDE_PROVIDER, ANTIGRAVITY_PROVIDER], agentViews: { ...project.agentViews, other: { provider: CLAUDE_PROVIDER } } }
     : child);
   const { runtime, deliver } = setup(() => [parent, other, worker]);
   await runtime.handoff({ parent, childProjectId: child.id, notePaths: ['notes/A.md'], startupText: null });
@@ -350,7 +350,7 @@ it('rejects a missing or foreign explicit task without creating a checkout or fa
 
 it('does not persist an empty task when the first checkout cannot migrate its notes', async () => {
   const { runtime, deliver } = setup();
-  mocks.get.mockImplementation(id => id === project.id ? { ...project, autopilotCreateWorktrees: true, autopilotProviders: [CLAUDE_PROVIDER, ANTIGRAVITY_PROVIDER] } : child);
+  mocks.get.mockImplementation(id => id === project.id ? { ...project, autopilotCreateWorktrees: true, allowedAgentProviders: [CLAUDE_PROVIDER, ANTIGRAVITY_PROVIDER] } : child);
   mocks.addGit.mockResolvedValue({ ok: true, path: '/base-new', baseBranch: 'main' });
   mocks.add.mockResolvedValue({ ...child, id: 'new', cwd: '/base-new' });
   mocks.migrate.mockRejectedValue(new Error('note copy failed'));
@@ -367,7 +367,7 @@ it.each(workerPreferenceCases)('prepares an isolated worker snapshot for provide
   const target = { ...worker, provider: provider ?? CLAUDE_PROVIDER };
   const { runtime } = setup(() => [parent, target]);
   mocks.get.mockImplementation(id => id === project.id ? {
-    ...project, connection: { type: 'local' }, autopilotCreateWorktrees: true, autopilotProviders: [CLAUDE_PROVIDER, ANTIGRAVITY_PROVIDER],
+    ...project, connection: { type: 'local' }, autopilotCreateWorktrees: true, allowedAgentProviders: [CLAUDE_PROVIDER, ANTIGRAVITY_PROVIDER],
     agentViews: {
       parent: { provider: CLAUDE_PROVIDER, prefs: { model: `parent-${source}`, effort: source === 'initial' ? 'low' : 'high', permissionMode: source === 'initial' ? 'plan' : 'default' } },
       other: { provider: target.provider, prefs: { model: `other-${source}`, effort: source === 'initial' ? 'max' : 'low', nativeMode: source === 'initial' ? 'plan' : 'ask' } },
@@ -385,7 +385,7 @@ it.each(workerPreferenceCases)('prepares an isolated worker snapshot for provide
 it('lists a connection error from automatic creation before the worker opens, without retrying', async () => {
   const retry = vi.fn();
   const { runtime, deliver } = setup(() => [parent], retry);
-  mocks.get.mockImplementation(id => id === project.id ? { ...project, autopilotCreateWorktrees: true, autopilotProviders: [CLAUDE_PROVIDER, ANTIGRAVITY_PROVIDER] } : child);
+  mocks.get.mockImplementation(id => id === project.id ? { ...project, autopilotCreateWorktrees: true, allowedAgentProviders: [CLAUDE_PROVIDER, ANTIGRAVITY_PROVIDER] } : child);
   mocks.addGit.mockResolvedValue({ ok: true, path: child.cwd, baseBranch: 'main' });
   mocks.add.mockResolvedValue(child);
   await expect(runtime.create(parent, undefined, 'first', 'Read B', [], () => true)).rejects.toThrow('Shelf desktop is unavailable');
@@ -403,7 +403,7 @@ it.each([
 ])('rejects %s before mutating Git or the project repository', async (provider, reason) => {
   const { runtime, deliver } = setup();
   mocks.get.mockReturnValue({
-    ...project, connection: { type: 'ssh' }, autopilotCreateWorktrees: true, autopilotProviders: [CLAUDE_PROVIDER, ANTIGRAVITY_PROVIDER],
+    ...project, connection: { type: 'ssh' }, autopilotCreateWorktrees: true, allowedAgentProviders: [CLAUDE_PROVIDER, ANTIGRAVITY_PROVIDER],
   });
   await expect(runtime.create(parent, undefined, 'first', 'Read B', [], () => true, {}, provider)).rejects.toThrow(reason);
   expect(mocks.lifecycle).not.toHaveBeenCalled();
@@ -414,7 +414,7 @@ it.each([
 
 it('retains the new task and exposes uncertain first delivery without sending again on readiness', async () => {
   const { runtime, service, deliver } = setup();
-  mocks.get.mockImplementation(id => id === project.id ? { ...project, autopilotCreateWorktrees: true, autopilotProviders: [CLAUDE_PROVIDER, ANTIGRAVITY_PROVIDER] } : child);
+  mocks.get.mockImplementation(id => id === project.id ? { ...project, autopilotCreateWorktrees: true, allowedAgentProviders: [CLAUDE_PROVIDER, ANTIGRAVITY_PROVIDER] } : child);
   mocks.addGit.mockResolvedValue({ ok: true, path: child.cwd, baseBranch: 'main' });
   mocks.add.mockResolvedValue(child);
   deliver.mockResolvedValue({ state: 'unknown' });
@@ -440,36 +440,35 @@ it.each([CLAUDE_PROVIDER, ANTIGRAVITY_PROVIDER])('sends %s standalone startup on
   target.available = true;
   await Promise.all([runtime.ready(target), runtime.ready(target)]);
   expect(input).toHaveBeenCalledExactlyOnceWith(target, 'Read notes\nnotes/A.md\nnotes/B.md');
-  expect(runtime.list(parent)).toEqual({ grants: developmentGrants(), projectAutoCreate: false, projectAutoCreateProviders: [], tasks: [] });
+  expect(runtime.list(parent)).toEqual({ grants: developmentGrants(), projectAutoCreate: false, projectAutoCreateProviders: [], profiles: [], tasks: [] });
 });
 
 it.each([
-  { provider: ANTIGRAVITY_PROVIDER, autopilotProviders: [CLAUDE_PROVIDER] },
-  { provider: undefined, autopilotProviders: [ANTIGRAVITY_PROVIDER] },
-  { provider: undefined, autopilotProviders: undefined },
-  { provider: undefined, autopilotProviders: [] },
-])('blocks automatic creation for provider $provider with allowlist $autopilotProviders', async ({ provider, autopilotProviders }) => {
+  { provider: ANTIGRAVITY_PROVIDER, allowedAgentProviders: [CLAUDE_PROVIDER] },
+  { provider: undefined, allowedAgentProviders: [ANTIGRAVITY_PROVIDER] },
+  { provider: undefined, allowedAgentProviders: [] },
+])('blocks automatic creation for provider $provider with allowlist $allowedAgentProviders', async ({ provider, allowedAgentProviders }) => {
   const { runtime } = setup();
   mocks.get.mockReturnValue({
-    ...project, autopilotCreateWorktrees: true, autopilotProviders, consultationProviders: [CLAUDE_PROVIDER, ANTIGRAVITY_PROVIDER],
+    ...project, autopilotCreateWorktrees: true, allowedAgentProviders,
   });
-  expect(runtime.list(parent)).toMatchObject({ projectAutoCreate: true, projectAutoCreateProviders: autopilotProviders ?? [] });
+  expect(runtime.list(parent)).toMatchObject({ projectAutoCreate: true, projectAutoCreateProviders: allowedAgentProviders ?? [] });
   await expect(runtime.create(parent, undefined, 'blocked', 'Continue', [], () => true, {}, provider))
-    .rejects.toThrow('Select allowed worker providers in Project Edit');
+    .rejects.toThrow('Allowed Agent Providers');
   expect(mocks.addGit).not.toHaveBeenCalled();
   expect(mocks.add).not.toHaveBeenCalled();
 });
 
 it('rechecks the provider allowlist immediately before Git creation', async () => {
   const { runtime } = setup();
-  let autopilotProviders = [CLAUDE_PROVIDER];
-  mocks.get.mockImplementation(id => id === project.id ? { ...project, autopilotCreateWorktrees: true, autopilotProviders } : child);
+  let allowedAgentProviders = [CLAUDE_PROVIDER];
+  mocks.get.mockImplementation(id => id === project.id ? { ...project, autopilotCreateWorktrees: true, allowedAgentProviders } : child);
   mocks.addGit.mockImplementation(async (_request, check) => {
-    autopilotProviders = [];
+    allowedAgentProviders = [];
     check();
   });
   await expect(runtime.create(parent, undefined, 'blocked', 'Continue', [], () => true))
-    .rejects.toThrow('Select allowed worker providers in Project Edit');
+    .rejects.toThrow('Allowed Agent Providers');
   expect(mocks.add).not.toHaveBeenCalled();
 });
 
@@ -479,9 +478,9 @@ it('rechecks parent grants at Git mutation and checks project creation independe
   const update = mocks.handle.mock.calls.find(([channel]) => channel === AUTOPILOT.IPC.CONTROL)![1];
   const grants = { ...developmentGrants('main'), merge: true };
   let enableCreate = true;
-  mocks.get.mockImplementation(id => id === project.id ? { ...project, autopilotCreateWorktrees: enableCreate, autopilotProviders: [CLAUDE_PROVIDER] } : child);
+  mocks.get.mockImplementation(id => id === project.id ? { ...project, autopilotCreateWorktrees: enableCreate, allowedAgentProviders: [CLAUDE_PROVIDER] } : child);
   const other = { ...parent, agentViewId: 'another' };
-  expect(runtime.list(other)).toEqual({ tasks: [], grants: developmentGrants(), projectAutoCreate: true, projectAutoCreateProviders: [CLAUDE_PROVIDER] });
+  expect(runtime.list(other)).toEqual({ tasks: [], grants: developmentGrants(), projectAutoCreate: true, projectAutoCreateProviders: [CLAUDE_PROVIDER], profiles: [] });
   await runtime.handoff({ parent, childProjectId: child.id, notePaths: ['notes/A.md'], startupText: null, grants });
   const listed = runtime.list(parent);
   const [task] = listed.tasks;
@@ -588,4 +587,37 @@ it('preserves the outstanding work ID and uncertain delivery when recovering a c
   await expect(runtime.attach(parent, task.id, worker, 'Do not resend', () => true))
     .resolves.toEqual({ ...status, recovered: true, needsDispatch: false });
   expect(deliver).toHaveBeenCalledTimes(1);
+});
+
+it('discovers worker profiles and resolves a named profile before creating a worktree', async () => {
+  const { getSettings, setSettings } = await import('../app-state');
+  const settings = getSettings();
+  const profiles: NonNullable<ReturnType<typeof getSettings>['agentProfiles']> = [
+    { id: 'worker', name: 'Implement', provider: CLAUDE_PROVIDER, model: 'profile-model', effort: 'high', worker: true, consultant: false },
+    { id: 'review', name: 'Review', provider: CLAUDE_PROVIDER, worker: false, consultant: true },
+    { id: 'other', name: 'Other', provider: ANTIGRAVITY_PROVIDER, worker: true, consultant: false },
+  ];
+  let enabled = false;
+  mocks.get.mockImplementation(id => id === project.id ? {
+    ...project, connection: { type: 'local' }, autopilotCreateWorktrees: enabled, allowedAgentProviders: [CLAUDE_PROVIDER],
+  } : child);
+  const { runtime } = setup();
+  setSettings({ ...settings, agentProfiles: profiles });
+  try {
+    expect(runtime.list(parent).profiles).toEqual([]);
+    enabled = true;
+    expect(runtime.list(parent).profiles).toEqual([
+      { name: 'Implement', provider: CLAUDE_PROVIDER, model: 'profile-model', effort: 'high' },
+    ]);
+    await expect(runtime.create(parent, undefined, 'first', 'Implement', [], () => true, {}, undefined, 'Review')).rejects.toThrow('worker role');
+    await expect(runtime.create(parent, undefined, 'first', 'Implement', [], () => true, {}, ANTIGRAVITY_PROVIDER, 'Implement')).rejects.toThrow('provider does not match');
+    await expect(runtime.create(parent, undefined, 'first', 'Implement', [], () => true, {}, undefined, 'Other')).rejects.toThrow('Allowed Agent Providers');
+    expect(mocks.addGit).not.toHaveBeenCalled();
+    mocks.addGit.mockResolvedValue({ ok: true, path: child.cwd, baseBranch: 'main' });
+    mocks.add.mockResolvedValue(child);
+    await runtime.create(parent, undefined, 'first', 'Implement', [], () => true, { model: 'override' }, undefined, ' implement ');
+    expect(mocks.add).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ pendingWorktreePrefs: { model: 'override' } }));
+  } finally {
+    setSettings(settings);
+  }
 });

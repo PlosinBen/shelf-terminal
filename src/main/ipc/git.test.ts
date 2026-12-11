@@ -5,8 +5,9 @@ import type { Connection } from '@shared/types';
 // Capture the handlers registered via ipcMain.handle so we can invoke them.
 const handlers = new Map<string, (...a: any[]) => any>();
 vi.mock('../projects/repository-provider', () => ({
-  getProjectsRepository: () => ({ getAll: () => [] }),
+  getProjectsRepository: () => ({ getAll: () => [], get: () => ({ id: 'p', cwd: '/repo', connection, allowedAgentProviders }) }),
 }));
+vi.mock('./main-frame', () => ({ canAccessProjectFrame: () => true }));
 vi.mock('electron', () => ({
   ipcMain: { handle: (ch: string, fn: (...a: any[]) => any) => handlers.set(ch, fn) },
 }));
@@ -27,12 +28,14 @@ const { createConnector } = await import('../connector');
 const { registerGitHandlers } = await import('./git');
 const { IPC } = await import('@shared/ipc-channels');
 
+let allowedAgentProviders: readonly import('@shared/agent-providers').AgentProvider[] | undefined;
 const connection = { type: 'local' } as unknown as Connection;
 
 beforeEach(() => {
   delete process.env.SHELF_TEST_MODE;
   delete process.env.SHELF_TEST_GIT_MIGRATE_NOTE_ERROR;
   delete process.env.SHELF_TEST_GIT_WORKTREE_REMOVE_ERROR;
+  allowedAgentProviders = undefined;
   handlers.clear();
   execCalls.length = 0;
   vi.mocked(createConnector).mockClear();
@@ -112,7 +115,7 @@ describe('GIT_WORKTREE_ADD startup selection', () => {
     null,
   ])('rejects invalid startup %j before invoking Git', async (startup) => {
     const result = await handlers.get(IPC.GIT_WORKTREE_ADD)!({}, {
-      connection, cwd: '/repo', branch: 'feature/startup', newBranch: true, startup,
+      connection, cwd: '/repo', projectId: 'p', branch: 'feature/startup', newBranch: true, startup,
     });
     expect(result).toMatchObject({ ok: false, error: expect.any(String) });
     expect(execCalls).toEqual([]);
@@ -125,16 +128,30 @@ describe('GIT_WORKTREE_ADD startup selection', () => {
     { startupAgentProvider: CODEX_PROVIDER, startupTerminal: false },
   ])('accepts compatible startup %j', async (startup) => {
     const result = await handlers.get(IPC.GIT_WORKTREE_ADD)!({}, {
-      connection, cwd: '/repo', branch: 'feature/startup', newBranch: true, startup,
+      connection, cwd: '/repo', projectId: 'p', branch: 'feature/startup', newBranch: true, startup,
     });
     expect(result.ok).toBe(true);
     expect(execCalls.some(({ cmd }) => cmd.includes('git worktree add'))).toBe(true);
   });
 
+  it('rechecks the registered project policy before the Git mutation', async () => {
+    execImpl = async () => {
+      allowedAgentProviders = [];
+      return { stdout: 'main', stderr: '' };
+    };
+    const result = await handlers.get(IPC.GIT_WORKTREE_ADD)!({}, {
+      connection, cwd: '/repo', projectId: 'p', branch: 'feature/revoked', newBranch: true,
+      startup: { startupAgentProvider: CODEX_PROVIDER },
+    });
+    expect(result).toMatchObject({ ok: false, error: expect.stringContaining('Allowed Agent Providers') });
+    expect(execCalls).toHaveLength(1);
+    expect(execCalls[0].cmd).toContain('rev-parse');
+  });
+
   it('allows internal providers only in a development build', async () => {
     vi.stubEnv('DEV', true);
     const result = await handlers.get(IPC.GIT_WORKTREE_ADD)!({}, {
-      connection, cwd: '/repo', branch: 'feature/dev', newBranch: true,
+      connection, cwd: '/repo', projectId: 'p', branch: 'feature/dev', newBranch: true,
       startup: { startupAgentProvider: FAKE_PROVIDER, startupTerminal: false },
     });
     expect(result.ok).toBe(true);

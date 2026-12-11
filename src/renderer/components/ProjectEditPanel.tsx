@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useStore, setEditingProjectById } from '../store';
 import { emitUpdateProject, type UpdateProjectResult } from '../events';
 import type { TabTemplate, QuickCommand } from '@shared/types';
-import { visibleAgentProviderEntries, type AgentProvider } from '@shared/agent-providers';
+import { projectAgentProviderEntries, visibleAgentProviderEntries, type AgentProvider } from '@shared/agent-providers';
 import { TAB_COLORS } from './TabBar';
 import { formatBytes } from '../utils/format-bytes';
 import { validateEnvKey } from '@shared/project-env';
@@ -48,8 +48,8 @@ function ProjectEditor({ project, close, save }: {
   const [featureNoteDir, setFeatureNoteDir] = useState('');
   const [longTermWorktree, setLongTermWorktree] = useState(false);
   const [autopilotCreateWorktrees, setAutopilotCreateWorktrees] = useState(false);
-  const [autopilotProviders, setAutopilotProviders] = useState<readonly AgentProvider[]>([]);
-  const [consultationProviders, setConsultationProviders] = useState<readonly AgentProvider[]>([]);
+  const [allowedAgentProviders, setAllowedAgentProviders] = useState<readonly AgentProvider[]>();
+  const [allowConsultation, setAllowConsultation] = useState(false);
   const [featureNoteDirError, setFeatureNoteDirError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -75,8 +75,8 @@ function ProjectEditor({ project, close, save }: {
     setFeatureNoteDir(source.featureNoteDir ?? '');
     setLongTermWorktree(source.longTermWorktree === true);
     setAutopilotCreateWorktrees(source.autopilotCreateWorktrees === true);
-    setAutopilotProviders(source.autopilotProviders ?? []);
-    setConsultationProviders(source.consultationProviders ?? []);
+    setAllowedAgentProviders(source.allowedAgentProviders);
+    setAllowConsultation(source.allowConsultation === true);
     setFeatureNoteDirError(null);
   };
 
@@ -197,8 +197,8 @@ function ProjectEditor({ project, close, save }: {
       featureNoteDir: savedFeatureNoteDir,
       ...(!project.parentProjectId && (autopilotCreateWorktrees || original.autopilotCreateWorktrees !== undefined) ? { autopilotCreateWorktrees } : {}),
       ...(project.parentProjectId && (longTermWorktree || original.longTermWorktree !== undefined) ? { longTermWorktree } : {}),
-      ...(!project.parentProjectId && (autopilotProviders.length || original.autopilotProviders !== undefined) ? { autopilotProviders } : {}),
-      ...(consultationProviders.length || original.consultationProviders !== undefined ? { consultationProviders } : {}),
+      allowedAgentProviders,
+      ...(allowConsultation || original.allowConsultation !== undefined ? { allowConsultation } : {}),
       envPlain,
     };
     const edits = projectFieldEdits(projectEditValues(original), value);
@@ -244,7 +244,9 @@ function ProjectEditor({ project, close, save }: {
     setDefaultTabs((tabs) => [...tabs, { name: 'Web', kind: 'web' }]);
   };
 
-  const providers = visibleAgentProviderEntries(import.meta.env.DEV);
+  const visibleProviders = visibleAgentProviderEntries(false);
+  const inheritedAgentProviders = project?.inheritedAgentProviders;
+  const providers = projectAgentProviderEntries({ allowedAgentProviders, inheritedAgentProviders }, import.meta.env.DEV);
   const addAgentTab = () => {
     const first = providers[0];
     if (!first) return;
@@ -375,27 +377,37 @@ function ProjectEditor({ project, close, save }: {
           </div>
 
           <div className="settings-divider" />
+          <div className="project-edit-field" role="group" aria-labelledby="project-agent-providers-title">
+            <h3 className="settings-section-title" id="project-agent-providers-title">Allowed Agent Providers</h3>
+            {visibleProviders.map(([provider, { label }]) => {
+              const inherited = !inheritedAgentProviders || inheritedAgentProviders.includes(provider);
+              return <label className="settings-checkbox" key={provider}>
+                <input type="checkbox" disabled={!inherited}
+                  checked={inherited && (!allowedAgentProviders || allowedAgentProviders.includes(provider))}
+                  onChange={e => {
+                    const checked = e.target.checked;
+                    setAllowedAgentProviders(current => {
+                      const selected = current ?? visibleProviders.map(([id]) => id);
+                      return checked ? [...selected, provider] : selected.filter(id => id !== provider);
+                    });
+                  }} />
+                {label}
+              </label>;
+            })}
+          </div>
           {!project.parentProjectId && <div className="project-edit-field">
             <label className="settings-checkbox">
               <input type="checkbox" checked={autopilotCreateWorktrees} onChange={e => setAutopilotCreateWorktrees(e.target.checked)} />
               Allow Autopilot to create worktrees
             </label>
-            <div className="settings-hint">Autopilot can create its first worker and later workers in this project without opening the Create dialog.</div>
-            {autopilotCreateWorktrees && (
-              <div className="project-edit-autopilot-providers" role="group" aria-labelledby="project-autopilot-providers-title">
-                <div className="settings-hint" id="project-autopilot-providers-title">Allowed Autopilot worker providers</div>
-                {providers.map(([provider, { label }]) => (
-                  <label className="settings-checkbox" key={provider}>
-                    <input type="checkbox" checked={autopilotProviders.includes(provider)} onChange={e => {
-                      const checked = e.target.checked;
-                      setAutopilotProviders(current => checked ? [...current, provider] : current.filter(id => id !== provider));
-                    }} />
-                    {label}
-                  </label>
-                ))}
-              </div>
-            )}
+            <div className="settings-hint">Autopilot can create workers in this project without opening the Create dialog.</div>
           </div>}
+          <div className="project-edit-field">
+            <label className="settings-checkbox">
+              <input type="checkbox" checked={allowConsultation} onChange={e => setAllowConsultation(e.target.checked)} />
+              Allow read-only consultation
+            </label>
+          </div>
           {project.parentProjectId && <div className="project-edit-field">
             <label className="settings-checkbox">
               <input type="checkbox" checked={longTermWorktree} onChange={e => setLongTermWorktree(e.target.checked)} />
@@ -403,21 +415,6 @@ function ProjectEditor({ project, close, save }: {
             </label>
             <div className="settings-hint">Finish only merges. Removing the parent also removes this Shelf project.</div>
           </div>}
-          <div className="settings-divider" />
-          <div className="project-edit-field" role="group" aria-labelledby="project-consultation-title"
-            aria-describedby="project-consultation-hint">
-            <h3 className="settings-section-title" id="project-consultation-title">Read-only consultation</h3>
-            <div className="settings-hint" id="project-consultation-hint">Choose which providers agents may consult in this project.</div>
-            {providers.map(([provider, { label }]) => (
-              <label className="settings-checkbox" key={provider}>
-                <input type="checkbox" checked={consultationProviders.includes(provider)} onChange={e => {
-                  const checked = e.target.checked;
-                  setConsultationProviders(current => checked ? [...current, provider] : current.filter(id => id !== provider));
-                }} />
-                {label}
-              </label>
-            ))}
-          </div>
           <div className="settings-divider" />
           <div className="project-edit-field">
             <label className="settings-section-title" htmlFor="project-feature-note-dir">Feature Note Directory</label>
@@ -574,7 +571,7 @@ function ProjectEditor({ project, close, save }: {
                       onChange={(e) => updateTab(i, 'provider', e.target.value)}
                     >
                       {!providers.some(([id]) => id === tab.provider) && (
-                        <option value={tab.provider}>{tab.provider} (unavailable)</option>
+                        <option value={tab.provider} disabled>{tab.provider} (unavailable)</option>
                       )}
                       {providers.map(([id, meta]) => (
                         <option key={id} value={id}>{meta.label}</option>

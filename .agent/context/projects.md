@@ -69,7 +69,7 @@ An empty connected-only list offers Show all projects when there are projects to
 
 ## projects#6 — Project documents load through a versioned canonical boundary  ·  [Decision]
 
-**Decision:** Only the main project config persistence boundary sees raw `projects.json`. It distinguishes opaque file access from format conversion, loads legacy v0 arrays and v1–v4 envelopes into canonical v5 `Project[]`, and formats new writes as v5. Load never performs migration writes. Provider-keyed Agent metadata becomes session-keyed View records without changing existing history keys or dropping records not referenced by startup tabs.
+**Decision:** Only the main project config persistence boundary sees raw `projects.json`. It distinguishes opaque file access from format conversion, loads legacy v0 arrays and v1–v5 envelopes into canonical v6 `Project[]`, and formats new writes as v6. Load never performs migration writes. Provider-keyed Agent metadata becomes session-keyed View records without changing existing history keys or dropping records not referenced by startup tabs.
 
 **Reason:** Central conversion prevents parsing, defaults, provider compatibility, and schema guesses from spreading across bootstrap and consumers. Version dispatch makes unsupported future formats deterministic. Delaying write-back until a real project mutation avoids changing user files merely by opening the app.
 

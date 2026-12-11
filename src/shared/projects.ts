@@ -39,8 +39,10 @@ export interface Project {
   readonly featureNoteDir: string | null;
   readonly longTermWorktree?: boolean;
   readonly autopilotCreateWorktrees?: boolean;
-  readonly autopilotProviders?: readonly AgentProvider[];
-  readonly consultationProviders?: readonly AgentProvider[];
+  readonly allowedAgentProviders?: readonly AgentProvider[];
+  readonly allowConsultation?: boolean;
+  /** Computed parent ceiling, supplied to renderer even in detached windows. */
+  readonly inheritedAgentProviders?: readonly AgentProvider[];
   readonly parentProjectId: ProjectId | null;
   readonly worktreeBranch: string | null;
   readonly worktreeState?: WorktreeState | null;
@@ -119,4 +121,19 @@ export function orphanCleanupScope(projects: readonly Project[]): StagedOrphan[]
   return orphanProjects(projects).map(project => ({
     id: project.id, sessionIds: Object.keys(project.agentViews).sort(),
   })).sort((left, right) => left.id.localeCompare(right.id));
+}
+
+export function effectiveAgentProviders(project: Project, projects: readonly Project[]): readonly AgentProvider[] | undefined {
+  let allowed = project.allowedAgentProviders;
+  const visited = new Set([project.id]);
+  let parentId = project.parentProjectId;
+  while (parentId) {
+    const parent = projects.find(candidate => candidate.id === parentId);
+    if (!parent || visited.has(parentId)) return [];
+    visited.add(parentId);
+    const ceiling = parent.allowedAgentProviders;
+    if (ceiling) allowed = allowed ? allowed.filter(provider => ceiling.includes(provider)) : ceiling;
+    parentId = parent.parentProjectId;
+  }
+  return allowed;
 }

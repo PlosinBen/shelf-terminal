@@ -513,7 +513,7 @@ test('Antigravity Worktree Create previews cached choices and confirms them in t
   await expect(runtime.locator('.agent-msg-reply:visible')).toHaveText('Antigravity protocol fixture reply 1 (fixture-chosen/high/ask)');
 });
 
-for (const selection of ['omitted', 'same', 'cross'] as const) {
+for (const selection of ['omitted', 'same', 'cross', 'profile'] as const) {
   test(`automatic Antigravity worker waits for sign-in, runs and reports once (provider ${selection})`, async ({ shelfApp: { page, userDataDir } }) => {
     test.skip(!antigravityArtifact(process.platform, process.arch), ANTIGRAVITY.platformError);
     const cwd = path.join(userDataDir, 'repository');
@@ -523,7 +523,7 @@ for (const selection of ['omitted', 'same', 'cross'] as const) {
     const projectId = await page.evaluate(async ({ cwd, provider }) => {
       const project = await window.shelfApi.project.add({ name: 'Antigravity Autopilot fixture', cwd, connection: { type: 'local' }, maxTabs: 5 });
       const settings = await window.shelfApi.settings.load();
-      await window.shelfApi.settings.save({ ...settings, workerDefaults: { [provider]: { model: 'fixture-chosen', effort: 'high' } } });
+      await window.shelfApi.settings.save({ ...settings, agentProfiles: [{ id: 'fixture', name: 'Fixture', provider, model: 'fixture-chosen', effort: 'high', worker: true, consultant: false }] });
       return project.id;
     }, { cwd, provider: ANTIGRAVITY_PROVIDER });
     await page.reload();
@@ -547,20 +547,20 @@ for (const selection of ['omitted', 'same', 'cross'] as const) {
     }
     const branch = 'feature/ag-worker';
     const createArgs = JSON.stringify({ branch, content: 'Report fixture work',
-      ...(selection === 'omitted' ? {} : { provider: ANTIGRAVITY_PROVIDER }) });
+      ...(selection === 'profile' ? { profile: ' Fixture ' } : selection === 'omitted' ? {} : { provider: ANTIGRAVITY_PROVIDER }) });
     const create = () => sendAgentPrompt(runtime, cross ? `apptool:${AUTOPILOT.OP.CREATE}:${createArgs}`
       : `fixture-tool ${AUTOPILOT.TOOL.CREATE} ${createArgs}`);
     const replies = () => runtime.locator('.agent-msg-reply:visible');
     await create();
     await expect(replies().last()).toContainText('permission required: create');
     await expect(page.locator('.sidebar-item.worktree-child')).toHaveCount(0);
-    const mutation = await page.evaluate(({ projectId, kind, toggle, allowlist, provider }) => window.shelfApi.project.update(projectId, {
-      kind, edits: [{ field: toggle, before: undefined, value: true }, { field: allowlist, before: undefined, value: [provider] }],
+    const mutation = await page.evaluate(({ projectId, kind, toggle, allowlist, providers }) => window.shelfApi.project.update(projectId, {
+      kind, edits: [{ field: toggle, before: undefined, value: true }, { field: allowlist, before: undefined, value: providers }],
     }), { projectId, kind: PROJECT_MUTATION.EDIT, toggle: PROJECT_EDIT_FIELD.AUTOPILOT_CREATE_WORKTREES,
-      allowlist: PROJECT_EDIT_FIELD.AUTOPILOT_PROVIDERS, provider: ANTIGRAVITY_PROVIDER });
+      allowlist: PROJECT_EDIT_FIELD.ALLOWED_AGENT_PROVIDERS, providers: cross ? [CODEX_PROVIDER, ANTIGRAVITY_PROVIDER] : [ANTIGRAVITY_PROVIDER] });
     expect(mutation.ok).toBe(true);
     await create();
-    await expect(replies().filter({ hasText: 'Child Agent requires authentication' })).toHaveCount(1);
+    await expect(replies().filter({ hasText: 'Child Agent requires authentication' })).toHaveCount(1, { timeout: 20_000 });
     const child = page.locator('.sidebar-item.worktree-child', { hasText: branch });
     await expect(child).toHaveCount(1);
     const assignment = async () => (await page.evaluate(() => window.shelfApi.delegation.current()))[0];
@@ -645,10 +645,10 @@ for (const failure of ['sign-in', 'capabilities'] as const) {
     const project = await page.evaluate(cwd => window.shelfApi.project.add({
       name: 'MCP recovery fixture', cwd, connection: { type: 'local' }, maxTabs: 5,
     }), cwd);
-    const grant = await page.evaluate(({ id, kind, toggle, allowlist, provider }) => window.shelfApi.project.update(id, {
-      kind, edits: [{ field: toggle, before: undefined, value: true }, { field: allowlist, before: undefined, value: [provider] }],
+    const grant = await page.evaluate(({ id, kind, toggle, allowlist, providers }) => window.shelfApi.project.update(id, {
+      kind, edits: [{ field: toggle, before: undefined, value: true }, { field: allowlist, before: undefined, value: providers }],
     }), { id: project.id, kind: PROJECT_MUTATION.EDIT, toggle: PROJECT_EDIT_FIELD.AUTOPILOT_CREATE_WORKTREES,
-      allowlist: PROJECT_EDIT_FIELD.AUTOPILOT_PROVIDERS, provider: capsFail ? CODEX_PROVIDER : ANTIGRAVITY_PROVIDER });
+      allowlist: PROJECT_EDIT_FIELD.ALLOWED_AGENT_PROVIDERS, providers: capsFail ? [ANTIGRAVITY_PROVIDER, CODEX_PROVIDER] : [ANTIGRAVITY_PROVIDER] });
     expect(grant.ok).toBe(true);
     await page.reload();
     await page.locator('.sidebar-item', { hasText: 'MCP recovery fixture' }).click();

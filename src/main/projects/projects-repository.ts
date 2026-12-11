@@ -1,4 +1,5 @@
-import { canReorderProject, orphanCleanupScope, type StagedOrphan, projectRemovalTargets } from '@shared/projects';
+import { requireProjectAgentProvider } from '@shared/agent-providers';
+import { canReorderProject, effectiveAgentProviders, orphanCleanupScope, type StagedOrphan, projectRemovalTargets } from '@shared/projects';
 import { buildWorktreeChildConfig, WORKTREE_AGENT_SOURCE_INVALID } from '@shared/worktree-child-config';
 import { isDeepStrictEqual } from 'node:util';
 import { log } from '@shared/logger';
@@ -269,13 +270,21 @@ export function createMainProjectsRepository(
     return { cleanupPending: failures.length > 0, ...(leftover ? { leftover } : {}) };
   }
 
+  function withProviderCeiling(project: Project): Project {
+    if (!project.parentProjectId) return project;
+    const parent = projects.find(candidate => candidate.id === project.parentProjectId);
+    const ceiling = parent ? effectiveAgentProviders(parent, projects) : [];
+    return ceiling ? deepFreeze({ ...project, inheritedAgentProviders: ceiling }) : project;
+  }
+
   const repository: MainProjectsRepository = {
     getAll() {
-      return projects;
+      return Object.freeze(projects.map(withProviderCeiling));
     },
 
     get(projectId) {
-      return projects.find(({ id }) => id === projectId) ?? null;
+      const project = projects.find(({ id }) => id === projectId);
+      return project ? withProviderCeiling(project) : null;
     },
 
     async reconcileWorktrees(baseline, updates, additions, isCurrent = () => true, stagedOrphans) {
@@ -329,6 +338,11 @@ export function createMainProjectsRepository(
 
     async add(input, snapshot) {
       const parent = projects.find(project => project.id === input.parentProjectId);
+      for (const tab of input.defaultTabs ?? []) {
+        if (tab.kind !== 'agent') continue;
+        if (input.parentProjectId && !parent) throw new ProjectRepositoryError('add', 'Worktree parent not found');
+        requireProjectAgentProvider(parent ? withProviderCeiling(parent) : {}, tab.provider, import.meta.env.DEV);
+      }
       const project = createProject(createProjectId(), input, parent, snapshot);
       if (projects.some(({ id }) => id === project.id) || pendingCleanup.has(project.id)) {
         throw new ProjectRepositoryError('add', `generated duplicate project id ${project.id}`);
@@ -354,7 +368,7 @@ export function createMainProjectsRepository(
           throw new ProjectRepositoryError('save', 'Worktree is unavailable; rescan before editing');
         }
       }
-      const result = applyProjectMutation(current, mutation);
+      const result = applyProjectMutation(current, mutation, withProviderCeiling(current).inheritedAgentProviders);
       if (!result.ok) return result;
       if (!isDeepStrictEqual(current, result.project)) {
         const candidate = readyCollection(projects.map(project => project.id === projectId ? result.project : project), 'save');

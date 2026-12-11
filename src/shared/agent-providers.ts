@@ -78,7 +78,7 @@ export function isAgentProvider(value: unknown): value is AgentProvider {
 }
 
 /** Validate an optional allowlist as a whole before granting any of its entries. */
-export function readProviderAllowlist(value: unknown, kind: 'consultation' | 'Autopilot worker'): AgentProvider[] | undefined {
+export function readProviderAllowlist(value: unknown, kind: string): AgentProvider[] | undefined {
   if (value === undefined) return undefined;
   if (!Array.isArray(value)) throw new Error(`Expected an array of ${kind} providers`);
   const providers = new Set<AgentProvider>();
@@ -102,4 +102,21 @@ export function visibleAgentProviderEntries(includeInternal: boolean): AgentProv
 
 export function providerLabel(provider: AgentProvider): string {
   return AGENT_PROVIDERS[provider].label;
+}
+
+export function projectAgentProviderEntries(
+  project: { allowedAgentProviders?: readonly AgentProvider[]; inheritedAgentProviders?: readonly AgentProvider[] } | undefined,
+  includeInternal: boolean,
+) {
+  return visibleAgentProviderEntries(includeInternal).filter(([provider]) =>
+    (!project?.allowedAgentProviders || project.allowedAgentProviders.includes(provider))
+    && (!project?.inheritedAgentProviders || project.inheritedAgentProviders.includes(provider)));
+}
+
+export function requireProjectAgentProvider(
+  project: NonNullable<Parameters<typeof projectAgentProviderEntries>[0]>, provider: string, includeInternal: boolean,
+): void {
+  if (!projectAgentProviderEntries(project, includeInternal).some(([id]) => id === provider)) {
+    throw new Error(`Agent provider "${provider}" is unavailable for this project. Check Allowed Agent Providers in Project Edit.`);
+  }
 }

@@ -17,8 +17,8 @@ export const PROJECT_MUTATION = {
 export const PROJECT_EDIT_FIELD = {
   LONG_TERM_WORKTREE: 'longTermWorktree',
   AUTOPILOT_CREATE_WORKTREES: 'autopilotCreateWorktrees',
-  AUTOPILOT_PROVIDERS: 'autopilotProviders',
-  CONSULTATION_PROVIDERS: 'consultationProviders',
+  ALLOWED_AGENT_PROVIDERS: 'allowedAgentProviders',
+  ALLOW_CONSULTATION: 'allowConsultation',
   NAME: 'name', INIT_SCRIPT: 'initScript', DEFAULT_TABS: 'defaultTabs',
   QUICK_COMMANDS: 'quickCommands', ENV_PLAIN: 'envPlain', FEATURE_NOTE_DIR: 'featureNoteDir',
 } as const satisfies Record<string, keyof Project>;

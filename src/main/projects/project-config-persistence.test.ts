@@ -82,7 +82,7 @@ describe('project config persistence', () => {
     expect(await persistence.save([])).toEqual({ ok: true });
     expect(writeAtomic).toHaveBeenCalledOnce();
     expect(JSON.parse(writeAtomic.mock.calls[0][1] as string)).toEqual({
-      schemaVersion: 5,
+      schemaVersion: 6,
       projects: [],
     });
   });
@@ -187,7 +187,7 @@ describe('project config persistence', () => {
       const backup = await fs.readFile(`${filePath}.backup.20260808-123456`, 'utf8');
       const sanitized = { ...entry, connection };
       expect(JSON.parse(backup)).toEqual(version === 0 ? [sanitized] : { schemaVersion: version, projects: [sanitized] });
-      expect(await fs.readFile(filePath, 'utf8')).toBe(JSON.stringify({ schemaVersion: 5, projects: [] }, null, 2));
+      expect(await fs.readFile(filePath, 'utf8')).toBe(JSON.stringify({ schemaVersion: 6, projects: [] }, null, 2));
     } finally {
       await fs.rm(directory, { recursive: true, force: true });
     }

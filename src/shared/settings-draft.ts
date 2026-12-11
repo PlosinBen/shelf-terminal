@@ -1,7 +1,5 @@
 import type { AppSettings } from './types';
-import { isAgentProvider } from './agent-providers';
-
-export const CONSULTATION_DEFAULT_KEYS = ['model', 'effort'] as const;
+import { normalizeAgentProfiles, profileNameKey } from './agent-profiles';
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
@@ -41,26 +39,26 @@ function mergeValue(base: unknown, draft: unknown, latest: unknown): unknown {
 }
 
 export function mergeSettingsDraft(base: AppSettings, draft: AppSettings, latest: AppSettings): AppSettings {
-  const merged = mergeValue(normalizeConsultationDefaults(base), normalizeConsultationDefaults(draft), latest) as AppSettings;
-  return normalizeConsultationDefaults(merged);
-}
-
-export function normalizeConsultationDefaults(settings: AppSettings): AppSettings;
-export function normalizeConsultationDefaults(settings: Partial<AppSettings>): Partial<AppSettings>;
-export function normalizeConsultationDefaults(settings: Partial<AppSettings>): Partial<AppSettings> {
-  if (!Object.hasOwn(settings, 'consultationDefaults')) return settings;
-  const { consultationDefaults, ...otherSettings } = settings;
-  const defaults: NonNullable<AppSettings['consultationDefaults']> = {};
-  for (const [provider, entry] of Object.entries(asRecord(consultationDefaults) ?? {})) {
-    const source = asRecord(entry);
-    if (!isAgentProvider(provider) || !source) continue;
-    const prefs: NonNullable<typeof defaults[typeof provider]> = {};
-    for (const key of CONSULTATION_DEFAULT_KEYS) {
-      const value = source[key];
-      if (typeof value === 'string' && value.trim()) prefs[key] = value.trim();
-    }
-    if (Object.keys(prefs).length) defaults[provider] = prefs;
+  const merged = mergeValue(base, draft, latest) as AppSettings;
+  if (base.agentProfiles === undefined && draft.agentProfiles === undefined && latest.agentProfiles === undefined) return merged;
+  const before = new Map(normalizeAgentProfiles(base.agentProfiles).map(profile => [profile.id, profile]));
+  const edited = new Map(normalizeAgentProfiles(draft.agentProfiles, true).map(profile => [profile.id, profile]));
+  const current = new Map(normalizeAgentProfiles(latest.agentProfiles).map(profile => [profile.id, profile]));
+  const profiles = [];
+  const names = new Set<string>();
+  for (const id of new Set([...current.keys(), ...edited.keys()])) {
+    const original = before.get(id);
+    const change = edited.get(id);
+    const saved = current.get(id);
+    if (original && (!change || !saved)) continue;
+    const profile = change && saved
+      ? mergeValue(original, change, saved) as typeof change
+      : equal(original, change) ? saved : change;
+    if (!profile) continue;
+    const name = profileNameKey(profile.name);
+    if (names.has(name)) throw new Error(`An agent profile named "${profile.name}" already exists.`);
+    names.add(name);
+    profiles.push(profile);
   }
-  if (equal(defaults, consultationDefaults) && Object.keys(defaults).length) return settings;
-  return { ...otherSettings, ...(Object.keys(defaults).length ? { consultationDefaults: defaults } : {}) };
+  return equal(profiles, merged.agentProfiles) ? merged : { ...merged, agentProfiles: profiles };
 }

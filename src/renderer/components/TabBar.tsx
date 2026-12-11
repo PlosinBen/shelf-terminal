@@ -11,7 +11,7 @@ import {
   setTabColor,
 } from '../store';
 import { emit, emitCloseTab, emitNewAgentTab, emitUpdateProject, Events } from '../events';
-import { isAgentProvider, providerLabel, visibleAgentProviderEntries } from '@shared/agent-providers';
+import { isAgentProvider, providerLabel, projectAgentProviderEntries } from '@shared/agent-providers';
 import { AgentProviderIcon } from './AgentProviderIcon';
 import { runtimeTabToTemplate } from '../tab-default-template';
 import { clampMenuPosition } from '../menu-position';
@@ -423,7 +423,7 @@ export function TabBar() {
           <div className="context-menu-divider" />
           {/* One button per provider, from the single-source registry.
               Add a provider = one registry entry. */}
-          {visibleAgentProviderEntries(import.meta.env.DEV).map(([id, meta]) => (
+          {projectAgentProviderEntries(project, import.meta.env.DEV).map(([id, meta]) => (
             <button
               key={id}
               className="context-menu-item"

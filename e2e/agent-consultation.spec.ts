@@ -8,6 +8,12 @@ test('inspects, completes and dismisses read-only consultations', async ({ shelf
   await page.evaluate(cwd => window.shelfApi.project.add({
     name: 'Consultation fixture', cwd, connection: { type: 'local' }, maxTabs: 5,
   }), userDataDir);
+  await page.evaluate(async () => {
+    const settings = await window.shelfApi.settings.load();
+    await window.shelfApi.settings.save({ ...settings, agentProfiles: [
+      { id: 'review', name: 'Review', provider: 'claude', model: 'fake-model', worker: false, consultant: true },
+    ] });
+  });
   await page.reload();
   const project = page.locator('.sidebar-item', { hasText: 'Consultation fixture' });
   await project.click();
@@ -15,7 +21,7 @@ test('inspects, completes and dismisses read-only consultations', async ({ shelf
   await page.locator('.context-menu').getByRole('button', { name: 'Edit', exact: true }).click();
   const editor = await shelfModalPanel(page, '.project-edit-panel');
   // Test mode substitutes the fake backend for the product-facing Claude provider.
-  const optIn = editor.getByRole('group', { name: 'Read-only consultation' }).getByRole('checkbox', { name: 'Claude' });
+  const optIn = editor.getByRole('checkbox', { name: 'Allow read-only consultation' });
   await expect(optIn).not.toBeChecked();
   await optIn.check();
   await editor.getByRole('button', { name: 'Save', exact: true }).click();
@@ -32,7 +38,7 @@ test('inspects, completes and dismisses read-only consultations', async ({ shelf
     sendAgentPrompt(page, `apptool:${CONSULTATION_OP.CONSULT}:${JSON.stringify(args)}`);
 
   await expect(bar).toHaveCount(0);
-  await sendConsultation({ provider: 'claude', model: 'fake-model', prompt: 'fake_consultation_no_submit' });
+  await sendConsultation({ profile: ' Review ', prompt: 'fake_consultation_no_submit' });
   const row = rows.first();
   await expect(row.getByRole('img', { name: 'idle' })).toBeVisible();
   const view = row.getByRole('button', { name: 'View' });

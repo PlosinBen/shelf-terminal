@@ -83,13 +83,48 @@ describe('settings bootstrap', () => {
       },
     };
     fs.writeFileSync(settingsPath(), JSON.stringify(versioned ? { schemaVersion: 1, settings: input } : input));
-    const expected = { codex: { model: 'custom-model' }, claude: { effort: 'high' } };
+    const expected = [
+      expect.objectContaining({ provider: 'codex', model: 'custom-model', worker: false, consultant: true }),
+      expect.objectContaining({ provider: 'claude', effort: 'high', worker: false, consultant: true }),
+    ];
     const loaded = loadSettings();
     if (!loaded.ok) throw new Error(loaded.message);
-    expect(loaded.value.consultationDefaults).toEqual(expected);
+    expect(loaded.value.agentProfiles).toEqual(expected);
     await saveSettings({ ...loaded.value, ...input });
     expect(JSON.parse(fs.readFileSync(settingsPath(), 'utf8'))).toMatchObject({ schemaVersion: 1 });
-    expect(JSON.parse(fs.readFileSync(settingsPath(), 'utf8')).settings.consultationDefaults).toEqual(expected);
+    expect(JSON.parse(fs.readFileSync(settingsPath(), 'utf8')).settings.agentProfiles).toEqual(expected);
+  });
+
+  it.each([false, true])('merges matching legacy profiles and honors an explicitly empty profile list (versioned: %s)', async versioned => {
+    const { loadSettings, saveSettings } = await import('./settings-store');
+    const input = {
+      workerDefaults: {
+        claude: { model: ' shared ', effort: ' high ' },
+        codex: { nativePermission: ':danger-full-access' },
+        copilot: { model: 'worker' },
+      },
+      consultationDefaults: { claude: { model: 'shared', effort: 'high' }, copilot: { model: 'consult' } },
+    };
+    const write = (settings: object) => fs.writeFileSync(settingsPath(), JSON.stringify(
+      versioned ? { schemaVersion: 1, settings } : settings,
+    ));
+    write(input);
+    const loaded = loadSettings();
+    if (!loaded.ok) throw new Error(loaded.message);
+    expect(loaded.value.codexWorkerPermission).toBe(':danger-full-access');
+    expect(loaded.value.agentProfiles).toEqual([
+      expect.objectContaining({ provider: 'claude', model: 'shared', effort: 'high', worker: true, consultant: true }),
+      expect.objectContaining({ provider: 'copilot', model: 'worker', worker: true, consultant: false }),
+      expect.objectContaining({ provider: 'copilot', model: 'consult', worker: false, consultant: true }),
+    ]);
+    await saveSettings(loaded.value);
+    const saved = JSON.parse(fs.readFileSync(settingsPath(), 'utf8')).settings;
+    expect(saved).not.toHaveProperty('workerDefaults');
+    expect(saved).not.toHaveProperty('consultationDefaults');
+    expect(saved.agentProfiles).toEqual(loaded.value.agentProfiles);
+
+    write({ ...input, agentProfiles: [] });
+    expect(loadSettings()).toMatchObject({ ok: true, value: { agentProfiles: [] } });
   });
 
   it.each([0, 7])('loads unversioned settings with maxProjectWindows=%i and writes supported fields on save', async (maxProjectWindows) => {
