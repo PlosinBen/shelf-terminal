@@ -5,7 +5,7 @@
 import type { StatusSegment, SendFn } from '../types';
 import { formatResetCountdown } from '../types';
 import { quotaSegment, validQuotaFraction } from '../quota-segment';
-import type { ProviderModel, NormalizedTask, TaskEventKind } from '@shared/types';
+import type { NormalizedTask, TaskEventKind } from '@shared/types';
 import { displayFilePath } from '../display-path';
 import { mdTable, cell } from '../md-table';
 
@@ -167,28 +167,14 @@ export function shouldAdoptResolvedModel(
   return true;
 }
 
-export function mergeClaudeModels(
+export function toClaudeCapabilityModels(
   sdkModels: { value: string; displayName: string }[],
-  customs?: ProviderModel[],
 ): { value: string; displayName: string; vision: boolean }[] {
-  const result: { value: string; displayName: string; vision: boolean }[] = sdkModels.map((m) => ({
+  return sdkModels.map((m) => ({
     value: m.value,
     displayName: m.displayName,
     vision: true,
   }));
-  if (!customs || customs.length === 0) return result;
-  const indexById = new Map(result.map((m, i) => [m.value, i]));
-  for (const c of customs) {
-    const entry = { value: c.id, displayName: c.id, vision: true };
-    const existing = indexById.get(c.id);
-    if (existing != null) {
-      result[existing] = entry;
-    } else {
-      indexById.set(c.id, result.length);
-      result.push(entry);
-    }
-  }
-  return result;
 }
 
 /**

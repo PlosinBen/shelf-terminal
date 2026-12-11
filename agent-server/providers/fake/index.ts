@@ -1165,7 +1165,6 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
     async gatherCapabilities(
       _cwd: string,
       _sessionId?: string,
-      _customModels?: unknown,
       intent?: AgentPrefs,
       _cache?,
       _appId?,

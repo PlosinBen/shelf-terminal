@@ -1109,7 +1109,6 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
     async gatherCapabilities(
       cwd: string,
       _sessionId?: string,
-      _customModels?: unknown,
       intent?: AgentPrefs,
       _cache?: unknown,
       appId?: string,

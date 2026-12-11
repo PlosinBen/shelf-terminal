@@ -325,8 +325,7 @@ describe('createFakeBackend — scenarios', () => {
     try {
       const b = createFakeBackend();
       const caps = await b.gatherCapabilities!(
-        '/tmp', undefined, undefined,
-        { model: 'fake-model-pro', effort: 'high', nativeMode: 'plan', nativePermission: 'on' },
+        '/tmp', undefined, { model: 'fake-model-pro', effort: 'high', nativeMode: 'plan', nativePermission: 'on' },
       );
 
       expect(caps).toMatchObject({
@@ -441,7 +440,7 @@ describe('canned prompt shapes', () => {
 it('submits a deterministic consultant result without running ordinary fake scenarios', async () => {
   const backend = createFakeBackend();
   const { send, msgs } = collect();
-  await backend.gatherCapabilities!('/tmp', undefined, undefined, undefined, undefined, undefined, undefined, undefined, CONSULTANT_ROLE);
+  await backend.gatherCapabilities!('/tmp', undefined, undefined, undefined, undefined, undefined, undefined, CONSULTANT_ROLE);
   vi.mocked(callMain).mockClear();
   await backend.query(makeInput(`Consultation ID: consult-1\npermission|apptool:${CONSULTATION_OP.CONSULT}`), send);
   expect(callMain).toHaveBeenCalledExactlyOnceWith(CONSULTATION_OP.SUBMIT, {

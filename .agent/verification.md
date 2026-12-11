@@ -113,7 +113,7 @@ Antigravity View 案例透過正式 skills IPC 新增 skill，核對已開啟的
 
 `e2e/web-tab.spec.ts`、`e2e/notes.spec.ts`、`e2e/mcp.spec.ts` 與 `e2e/agent-delegation.spec.ts` 透過共用測試 helper 回應原生確認視窗。案例在隔離的 Electron 使用者資料中，驗證取消與確認對 cookie、Note、MCP 設定與 worker 委派的影響。Web Settings 案例也核對立即撤回授權與取消 Settings 後的結果。原生視窗外觀與桌面焦點需另行觀察。
 
-`e2e/mcp.spec.ts`、`e2e/worktree-settings-layout.spec.ts` 與 `e2e/skills.spec.ts` 檢查 MCP 新增與編輯、Model Catalog 新增及 Skills 附加檔案的表單操作。案例以按鈕位置及 Tab 焦點核對 Cancel 在主按鈕之前，並覆蓋鍵盤取消、提交、欄位 Enter 與各表單既有的驗證或焦點行為。
+`e2e/mcp.spec.ts` 與 `e2e/skills.spec.ts` 檢查 MCP 新增與編輯及 Skills 附加檔案的表單操作。案例以按鈕位置及 Tab 焦點核對 Cancel 在主按鈕之前，並覆蓋鍵盤取消、提交、欄位 Enter 與各表單既有的驗證或焦點行為。
 
 `e2e/skills.spec.ts` 的 GitHub 匯入案例在 Electron main 替換 GitHub HTTP 回應，透過正式 Skills IPC 核對預覽、取消、完整落盤、編輯、投影啟停與同名拒絕。Unit 測試另覆蓋 commit 固定、下載失敗重試、不同 renderer 的預覽隔離、並行匯入和不安全的目錄內容。Fixture 不依賴 GitHub 實際服務與匿名 API 額度。
 
@@ -457,7 +457,7 @@ The Settings layout spec checks the Agent tab’s separate Worker Permissions co
 
 同一 spec 在 Settings 開啟時完成側欄 resize，確認 Worktree 分頁、草稿和焦點保留，再從 Cancel 重開確認背景已保存值。另一案例暫停路徑驗證 IPC，寫入衝突與非衝突設定後才放行，核對快捷鍵、worker 偏好與清除欄位的磁碟結果和重開畫面。
 
-同一 Settings spec 驗證七個分頁的順序、General／Appearance／Agent 的區段、清空數值、跨分頁將焦點移到無效的 Appearance 欄位，以及 Model Catalog 自訂模型的編輯。Playwright 輸出保存 General、Appearance 上下段與 Agent 的 Electron 截圖。`e2e/features.spec.ts` 的字型案例另驗證從 General 跳回 Appearance 的無效自訂字型欄位，並在修正後儲存。
+同一 Settings spec 驗證六個分頁的順序、General／Appearance／Agent 的區段、清空數值，以及跨分頁將焦點移到無效的 Appearance 欄位。Playwright 輸出保存 General、Appearance 上下段與 Agent 的 Electron 截圖。`e2e/features.spec.ts` 的字型案例另驗證從 General 跳回 Appearance 的無效自訂字型欄位，並在修正後儲存。
 
 `src/main/bootstrap.test.ts` 核對舊設定載入及首次原子寫入 v1、損壞檔備份與未知版號原檔保留。`src/main/ipc/settings.test.ts` 核對並行提交的合併，以及寫入失敗後保留主程序設定並繼續處理下一次提交。`e2e/workspace-controls.spec.ts` 從 v0 啟動，透過 Settings 儲存後核對實際 v1 檔案與快捷鍵衝突處理。
 

@@ -1,6 +1,6 @@
 import type { PermissionPromptConstraints } from '@shared/permission-controls';
 import type { SkillInvocation, SkillValidationRequest, SkillValidationResult } from '@shared/skill-invocation';
-import type { AgentLoginPrompt, AgentMessage, AgentPrefs, AuthMethod, ProviderModel } from '@shared/types';
+import type { AgentLoginPrompt, AgentMessage, AgentPrefs, AuthMethod } from '@shared/types';
 import type { AgentInputRequest } from '@shared/agent-input';
 import type { PermissionControlCapabilities } from '@shared/permission-controls';
 import { SHELF_MCP, type ShelfMcpStatus } from '@shared/shelf-mcp';
@@ -171,7 +171,7 @@ export interface AgentBackend {
    * `null` means the probe itself failed. This query owns its authBusy/authError
    * surface and therefore must not emit init lifecycle phases.
    */
-  checkAuth(cwd: string, customModels?: ProviderModel[]): Promise<ProviderCapabilities | null>;
+  checkAuth(cwd: string): Promise<ProviderCapabilities | null>;
   /**
    * `intent` carries renderer's saved prefs from canonical
    * `Project.agentViews[sessionId].prefs` (`Project` is defined by `@shared/projects`).
@@ -180,7 +180,6 @@ export interface AgentBackend {
    */
   getCapabilities?(
     cwd: string,
-    customModels?: ProviderModel[],
     intent?: AgentPrefs,
   ): Promise<ProviderCapabilities>;
   refreshAccountQuota?(): void;

@@ -277,7 +277,7 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
         .resolves.toMatchObject({ effort: { state: 'available', options: [{ value: 'high' }, { value: 'max' }] } });
       expect(preview.onNewSession).toHaveBeenCalledWith(expect.objectContaining({ cwd: '/parent', mcpServers: [] }));
       expect(preview.onCloseSession).toHaveBeenCalledExactlyOnceWith({ sessionId: 'mock-session' });
-      const caps = await backend.gatherCapabilities!('/child', undefined, undefined, prefs, undefined, undefined, undefined, prefs);
+      const caps = await backend.gatherCapabilities!('/child', undefined, prefs, undefined, undefined, undefined, prefs);
       expect(caps).toMatchObject({ currentModel: prefs.model, currentEffort: prefs.effort });
       expect(child.onNewSession).toHaveBeenCalledWith(expect.objectContaining({ cwd: '/child' }));
       expect(child.onSetConfigOption.mock.calls.map(([params]) => params)).toEqual([
@@ -368,7 +368,7 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     ] });
     const backend = createCopilotBackend({ openAgent: () => ({ target: mock }), getShelfMcp: async () => null });
     try {
-      await backend.gatherCapabilities!('/tmp/project', undefined, undefined, undefined, undefined, undefined, {
+      await backend.gatherCapabilities!('/tmp/project', undefined, undefined, undefined, undefined, {
         sessionId: 'shelf-session', provider: 'copilot', updatedAt: 1, lastSdkSessionId: 'saved-session',
       });
       expect(log.mock.calls).toContainEqual([
@@ -392,7 +392,7 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     const backend = createCopilotBackend({ openAgent: () => ({ target: mock }), getShelfMcp: async () => null });
     const out: OutgoingMessage[] = [];
     try {
-      await backend.gatherCapabilities!('/tmp/project', undefined, undefined, undefined, undefined, undefined, {
+      await backend.gatherCapabilities!('/tmp/project', undefined, undefined, undefined, undefined, {
         sessionId: 'shelf-session', provider: 'copilot', updatedAt: 1, lastSdkSessionId: 'saved-session',
       });
       backend.bindSessionSend!(m => out.push(m));
@@ -998,7 +998,7 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     };
 
     const caps = await backend.gatherCapabilities!(
-      '/tmp/project', 'shelf-session', undefined, undefined, undefined, 'app-1', restoreContext,
+      '/tmp/project', 'shelf-session', undefined, undefined, 'app-1', restoreContext,
     );
     const out: OutgoingMessage[] = [];
     await backend.query({
@@ -1158,9 +1158,9 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     const mock = createMockAcpAgent({ onNewSession: () => { newSessions += 1; } });
     const backend = createCopilotBackend({ openAgent: () => ({ target: mock }), getShelfMcp: async () => null });
 
-    // appId now rides caps (6th arg) → the caps-time spawn already has the right
-    // COPILOT_HOME, so a same-appId turn reuses the session (no wasteful recreate).
-    await backend.gatherCapabilities!('/tmp/project', undefined, undefined, undefined, undefined, 'app-1');
+    // Capabilities initialization selects COPILOT_HOME from appId, so the
+    // following turn reuses the session for the same appId.
+    await backend.gatherCapabilities!('/tmp/project', undefined, undefined, undefined, 'app-1');
     expect(newSessions).toBe(1);
     await backend.query({ prompt: 'hi', cwd: '/tmp/project', appId: 'app-1' }, () => {});
     expect(newSessions).toBe(1);
@@ -1187,7 +1187,6 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     const caps = await backend.gatherCapabilities!(
       '/tmp/project',
       'shelf-session',
-      undefined,
       { permissionMode: 'bypassPermissions' },
       undefined,
       'app-1',
@@ -1244,7 +1243,7 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     const sessionOut: OutgoingMessage[] = [];
     backend.bindSessionSend!((message) => sessionOut.push(message));
 
-    await backend.gatherCapabilities!('/tmp/project', 'shelf-session', undefined, undefined, undefined, 'app-1');
+    await backend.gatherCapabilities!('/tmp/project', 'shelf-session', undefined, undefined, 'app-1');
     await backend.query({ prompt: 'first prompt', cwd: '/tmp/project', appId: 'app-1' }, () => {});
 
     expect(newSessions).toBe(1);
@@ -1268,7 +1267,6 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     await expect(backend.gatherCapabilities!(
       '/tmp/project',
       'shelf-session',
-      undefined,
       undefined,
       undefined,
       'app-1',
@@ -1297,7 +1295,6 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     const caps = backend.gatherCapabilities!(
       '/tmp/project',
       'shelf-session',
-      undefined,
       undefined,
       undefined,
       'app-1',
@@ -1354,7 +1351,6 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     const caps = await backend.gatherCapabilities!(
       '/tmp/project',
       'shelf-session',
-      undefined,
       { model: 'gpt-5.4', effort: 'high', nativePermission: 'on' },
       undefined,
       'app-1',
@@ -1411,7 +1407,6 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     const caps = await backend.gatherCapabilities!(
       '/tmp/project',
       'shelf-session',
-      undefined,
       { model: 'gpt-5.4', effort: 'high', nativePermission: 'on' },
       undefined,
       'app-1',
@@ -1469,10 +1464,10 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     };
 
     const first = await backend.gatherCapabilities!(
-      '/tmp/project', 'shelf-session', undefined, intent, undefined, 'app-1', restoreContext,
+      '/tmp/project', 'shelf-session', intent, undefined, 'app-1', restoreContext,
     );
     const second = await backend.gatherCapabilities!(
-      '/tmp/project', 'shelf-session', undefined, intent, undefined, 'app-1', restoreContext,
+      '/tmp/project', 'shelf-session', intent, undefined, 'app-1', restoreContext,
     );
 
     expect(setModes).toEqual([
@@ -1506,9 +1501,9 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     const backend = createCopilotBackend({ openAgent: () => ({ target: mock }), getShelfMcp: async () => null });
     const intent = { nativePermission: 'off' };
 
-    await backend.gatherCapabilities!('/tmp/project-a', undefined, undefined, intent, undefined, 'app-1');
-    await backend.gatherCapabilities!('/tmp/project-a', undefined, undefined, intent, undefined, 'app-1');
-    await backend.gatherCapabilities!('/tmp/project-b', undefined, undefined, intent, undefined, 'app-1');
+    await backend.gatherCapabilities!('/tmp/project-a', undefined, intent, undefined, 'app-1');
+    await backend.gatherCapabilities!('/tmp/project-a', undefined, intent, undefined, 'app-1');
+    await backend.gatherCapabilities!('/tmp/project-b', undefined, intent, undefined, 'app-1');
 
     expect(setConfigs.map(({ configId, value }) => ({ configId, value }))).toEqual([
       { configId: 'allow_all', value: 'off' },
@@ -1534,10 +1529,10 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     const intent = { nativePermission: 'off' };
 
     await expect(backend.gatherCapabilities!(
-      '/tmp/project', undefined, undefined, intent,
+      '/tmp/project', undefined, intent,
     )).rejects.toThrow();
     await expect(backend.gatherCapabilities!(
-      '/tmp/project', undefined, undefined, intent,
+      '/tmp/project', undefined, intent,
     )).resolves.toMatchObject({
       permissionControl: { permission: { currentValue: 'off' } },
     });
@@ -1558,7 +1553,7 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     backend.bindSessionSend!((message) => sessionOut.push(message));
 
     await expect(backend.gatherCapabilities!(
-      '/tmp/project', undefined, undefined, { model: 'retired-model' },
+      '/tmp/project', undefined, { model: 'retired-model' },
     )).rejects.toMatchObject({
       message: 'Copilot did not advertise saved model value \"retired-model\"',
       recovery: { kind: 'clear_saved_pref', key: 'model', savedValue: 'retired-model', label: 'model' },
@@ -1580,10 +1575,10 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     const backend = createCopilotBackend({ openAgent: () => ({ target: mock }), getShelfMcp: async () => null });
     const restore = { sessionId: 'shelf-session', provider: 'copilot' as const, updatedAt: 1, lastSdkSessionId: 'persisted-acp-session' };
     await expect(backend.gatherCapabilities!(
-      '/tmp/project', 'shelf-session', undefined, { model: 'retired-model' }, undefined, 'app-1', restore,
+      '/tmp/project', 'shelf-session', { model: 'retired-model' }, undefined, 'app-1', restore,
     )).rejects.toMatchObject({ recovery: { key: 'model', savedValue: 'retired-model' } });
     const caps = await backend.gatherCapabilities!(
-      '/tmp/project', 'shelf-session', undefined, {}, undefined, 'app-1', restore,
+      '/tmp/project', 'shelf-session', {}, undefined, 'app-1', restore,
     );
     expect(caps.currentModel).toBe('claude-sonnet-5');
     expect(calls).toEqual([]);
@@ -1594,7 +1589,7 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     const mock = createMockAcpAgent({ modes: COPILOT_MODES, configOptions: COPILOT_CONFIG });
     const backend = createCopilotBackend({ openAgent: () => ({ target: mock }), getShelfMcp: async () => null });
     await expect(backend.gatherCapabilities!(
-      '/tmp/project', undefined, undefined, { effort: 'retired-effort' },
+      '/tmp/project', undefined, { effort: 'retired-effort' },
     )).rejects.toMatchObject({ recovery: { kind: 'clear_saved_pref', key: 'effort', savedValue: 'retired-effort' } });
     backend.dispose();
   });
@@ -1604,9 +1599,9 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     const mock = createMockAcpAgent({ modes: COPILOT_MODES, configOptions: COPILOT_CONFIG,
       onSetConfigOption: params => calls.push(params) });
     const backend = createCopilotBackend({ openAgent: () => ({ target: mock }), getShelfMcp: async () => null });
-    await expect(backend.gatherCapabilities!('/tmp/project', undefined, undefined, { [key]: 'retired' }))
+    await expect(backend.gatherCapabilities!('/tmp/project', undefined, { [key]: 'retired' }))
       .rejects.toMatchObject({ recovery: { kind: 'clear_saved_pref', key, savedValue: 'retired' } });
-    await expect(backend.gatherCapabilities!('/tmp/project', undefined, undefined, {})).resolves.toBeDefined();
+    await expect(backend.gatherCapabilities!('/tmp/project', undefined, {})).resolves.toBeDefined();
     expect(calls).toEqual([]);
     backend.dispose();
   });
@@ -1622,7 +1617,7 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     backend.bindSessionSend!((message) => sessionOut.push(message));
 
     await expect(backend.gatherCapabilities!(
-      '/tmp/project', undefined, undefined, { model: 'gpt-5.4' },
+      '/tmp/project', undefined, { model: 'gpt-5.4' },
     )).rejects.toThrow();
 
     expect(sessionOut).not.toContainEqual(expect.objectContaining({ type: 'capabilities' }));
@@ -1641,7 +1636,7 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     backend.bindSessionSend!((message) => sessionOut.push(message));
 
     await expect(backend.gatherCapabilities!(
-      '/tmp/project', undefined, undefined, { effort: 'high' },
+      '/tmp/project', undefined, { effort: 'high' },
     )).rejects.toThrow('confirmed effort "medium" instead of "high"');
 
     expect(sessionOut).not.toContainEqual(expect.objectContaining({ type: 'capabilities' }));
@@ -1679,7 +1674,7 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     };
 
     const caps = await backend.gatherCapabilities!(
-      '/tmp/project', 'shelf-session', undefined, undefined, undefined, 'app-1', restoreContext,
+      '/tmp/project', 'shelf-session', undefined, undefined, 'app-1', restoreContext,
     );
     await backend.query({
       prompt: 'continue after load', cwd: '/tmp/project', appId: 'app-1', restoreContext,
@@ -1715,7 +1710,6 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     await expect(backend.gatherCapabilities!(
       '/tmp/project',
       'shelf-session',
-      undefined,
       undefined,
       undefined,
       'app-1',
@@ -1810,7 +1804,7 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     });
     const backend = createCopilotBackend({ openAgent: () => ({ target: mock }), getShelfMcp: async () => null });
     try {
-      const caps = backend.gatherCapabilities!('/tmp/project', undefined, undefined, { nativePermission: 'off' },
+      const caps = backend.gatherCapabilities!('/tmp/project', undefined, { nativePermission: 'off' },
         undefined, undefined, undefined, undefined, AUTOPILOT_WORKER_ROLE);
       if (confirmed) await expect(caps).resolves.toMatchObject({ permissionControl: { permission: { currentValue: 'on' } } });
       else await expect(caps).rejects.toThrow('did not confirm');
@@ -1916,7 +1910,7 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     const backend = createCopilotBackend({ openAgent: () => ({ target: mock }), getShelfMcp: async () => null });
 
     const caps = await backend.gatherCapabilities!(
-      '/tmp/project', undefined, undefined, { nativeMode: COPILOT_AUTOPILOT_MODE_ID },
+      '/tmp/project', undefined, { nativeMode: COPILOT_AUTOPILOT_MODE_ID },
     );
 
     expect(caps.permissionControl).toMatchObject({
@@ -1940,7 +1934,7 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     const backend = createCopilotBackend({ openAgent: () => ({ target: mock }), getShelfMcp: async () => null });
 
     const caps = await backend.gatherCapabilities!(
-      '/tmp/project', undefined, undefined, { nativeMode: COPILOT_PLAN_MODE_ID },
+      '/tmp/project', undefined, { nativeMode: COPILOT_PLAN_MODE_ID },
     );
 
     expect(caps.permissionControl).toMatchObject({
@@ -1962,7 +1956,7 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     const backend = createCopilotBackend({ openAgent: () => ({ target: mock }), getShelfMcp: async () => null });
 
     await expect(backend.gatherCapabilities!(
-      '/tmp/project', undefined, undefined, { nativeMode: COPILOT_AUTOPILOT_MODE_ID },
+      '/tmp/project', undefined, { nativeMode: COPILOT_AUTOPILOT_MODE_ID },
     )).rejects.toThrow(/native mode/);
     backend.dispose();
   });
@@ -1973,7 +1967,7 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     let settled = false;
 
     const gathering = backend.gatherCapabilities!(
-      '/tmp/project', undefined, undefined, { nativeMode: COPILOT_AUTOPILOT_MODE_ID },
+      '/tmp/project', undefined, { nativeMode: COPILOT_AUTOPILOT_MODE_ID },
     ).finally(() => { settled = true; });
     const rejection = expect(gathering).rejects.toThrow(/session.*closed|connection.*closed/i);
     await new Promise<void>((resolve) => setImmediate(resolve));
@@ -1993,7 +1987,7 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     });
 
     await expect(backend.gatherCapabilities!(
-      '/tmp/project', undefined, undefined, { nativeMode: COPILOT_AUTOPILOT_MODE_ID },
+      '/tmp/project', undefined, { nativeMode: COPILOT_AUTOPILOT_MODE_ID },
     )).rejects.toThrow(/within 10ms/);
     backend.dispose();
   });
@@ -2091,8 +2085,7 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     });
     const backend = createCopilotBackend({ openAgent: () => ({ target: mock }), getShelfMcp });
     try {
-      const caps = await backend.gatherCapabilities!('/tmp/project', undefined, undefined,
-        { nativeMode: COPILOT_AUTOPILOT_MODE_ID, nativePermission: 'on' },
+      const caps = await backend.gatherCapabilities!('/tmp/project', undefined, { nativeMode: COPILOT_AUTOPILOT_MODE_ID, nativePermission: 'on' },
         undefined, undefined, undefined, undefined, CONSULTANT_ROLE);
       expect(caps.permissionControl).toMatchObject({
         mode: { currentValue: COPILOT_PLAN_MODE_ID }, permission: { currentValue: 'off' },
@@ -2121,7 +2114,6 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
 
     await backend.gatherCapabilities!(
       '/tmp/project',
-      undefined,
       undefined,
       { permissionMode: 'bypassPermissions' },
     );

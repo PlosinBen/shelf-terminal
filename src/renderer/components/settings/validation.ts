@@ -7,7 +7,6 @@ export const SETTINGS_TABS = {
   appearance: 'Appearance',
   agent: 'Agent',
   worktree: 'Worktree',
-  models: 'Model Catalog',
   web: 'Web',
   shortcuts: 'Shortcuts',
 };

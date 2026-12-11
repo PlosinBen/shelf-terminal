@@ -46,7 +46,7 @@ import { ANTIGRAVITY_WORKTREE_PREFS_UNAVAILABLE, WORKTREE_PREFS_RPC, unavailable
 import { projectAppSkills } from './providers/shared';
 import type { AgentPrefs } from '@shared/types';
 import type { OutgoingMessage, QueryInput, ServerBackend, PickerResolvePayload, ModelCacheClient, SendFn } from './providers/types';
-import type { ProviderModel, AgentProvider } from '@shared/types';
+import type { AgentProvider } from '@shared/types';
 import {
   CLAUDE_PROVIDER,
   CODEX_PROVIDER,
@@ -117,7 +117,6 @@ interface IncomingMessage extends AccountQuotaEnvelope {
   data?: unknown;
   error?: string;
   key?: string;
-  customModels?: ProviderModel[];
   scope?: 'once' | 'session';
   /** For `type: 'read_task_output'`: which background task's remote output_file to read. */
   taskId?: string;
@@ -757,7 +756,6 @@ rl.on('line', (line) => {
           const caps = await backend.gatherCapabilities?.(
             msg.cwd ?? process.cwd(),
             msg.sessionId,
-            msg.customModels,
             msg.intent,
             modelCacheClient,
             msg.appId,

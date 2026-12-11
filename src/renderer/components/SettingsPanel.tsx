@@ -7,7 +7,6 @@ import type { AppSettings, KeybindingAction } from '@shared/types';
 import { GeneralSettingsTab } from './settings/GeneralSettingsTab';
 import { AppearanceSettingsTab } from './settings/AppearanceSettingsTab';
 import { AgentSettingsTab } from './settings/AgentSettingsTab';
-import { ModelsSettingsTab } from './settings/ModelsSettingsTab';
 import { ShortcutsSettingsTab } from './settings/ShortcutsSettingsTab';
 import { WebSettingsTab } from './settings/WebSettingsTab';
 import { useDialogFocus } from '../utils/renderer-overlay';
@@ -278,9 +277,6 @@ function SettingsEditor({ baseline, close }: { baseline: AppSettings; close: () 
                 </section>
               </>}
 
-              {activeTab === 'models' && (
-                <ModelsSettingsTab draft={draft} updateDraft={updateDraft} />
-              )}
 
               {activeTab === 'web' && <WebSettingsTab />}
 

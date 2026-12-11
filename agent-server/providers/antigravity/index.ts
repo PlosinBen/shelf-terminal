@@ -585,7 +585,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
           : ANTIGRAVITY_WORKTREE_PREFS_UNAVAILABLE),
       };
     },
-    async gatherCapabilities(cwd, _id, _models, savedIntent, cache, appId, restoreContext, _worktreePrefs, role) {
+    async gatherCapabilities(cwd, _id, savedIntent, cache, appId, restoreContext, _worktreePrefs, role) {
       await refreshingSkills;
       isConsultant = role === CONSULTANT_ROLE;
       modelCache = cache;

@@ -39,7 +39,7 @@ function fixture(script: MockAgentScript = {}, timeoutMs = 1000, child?: ChildPr
   const messages: OutgoingMessage[] = [];
   const send = (m: OutgoingMessage) => messages.push(m);
   backend.bindSessionSend!(send);
-  const caps = (intent?: AgentPrefs, appId = 'test-app', restoreId?: string, cache?: ModelCacheClient, role?: AgentSessionRole) => backend.gatherCapabilities!('/', undefined, undefined, intent, cache, appId,
+  const caps = (intent?: AgentPrefs, appId = 'test-app', restoreId?: string, cache?: ModelCacheClient, role?: AgentSessionRole) => backend.gatherCapabilities!('/', undefined, intent, cache, appId,
     restoreId ? { sessionId: 'shelf-tab', provider: 'antigravity', updatedAt: 0, lastSdkSessionId: restoreId } : undefined, undefined, role);
   return { backend, messages, send, caps, auth, start, prompt, root };
 }
@@ -750,7 +750,7 @@ describe('Antigravity runtime boundary', () => {
     const backend = createAntigravityBackend({ root: () => root, projectEnv: { PROJECT_MARKER: 'fixture', AGY_ADC_AUTH: 'true' } });
     cleanup.push(() => fs.rmSync(root, { recursive: true, force: true }), () => resolveBinary.mockRestore(),
       () => spawn.mockRestore(), () => backend.dispose());
-    await expect(backend.gatherCapabilities!('/workspace', undefined, undefined, undefined, undefined, 'test-app'))
+    await expect(backend.gatherCapabilities!('/workspace', undefined, undefined, undefined, 'test-app'))
       .rejects.toThrow('fixture stopped at spawn');
     expect(spawn).toHaveBeenCalledExactlyOnceWith('/pinned/agy', antigravityArgs(root), {
       cwd: '/workspace', env: { ...antigravityEnv(process.env), PROJECT_MARKER: 'fixture' },

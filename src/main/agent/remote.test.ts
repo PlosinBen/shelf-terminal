@@ -665,12 +665,12 @@ describe('remote backend', () => {
       onPhase,
     );
 
-    const result = await backend.checkAuth('/tmp', [{ id: 'custom-model' }]);
+    const result = await backend.checkAuth('/tmp');
 
     expect(result).toMatchObject(freshCaps);
     expect(onPhase).not.toHaveBeenCalled();
     expect(writes.find((message) => message.type === 'get_capabilities')).toMatchObject({
-      customModels: [{ id: 'custom-model' }],
+      cwd: '/tmp',
     });
     backend.dispose();
   });
@@ -704,7 +704,7 @@ describe('remote backend', () => {
     const { createRemoteBackend } = await import('./remote');
     const backend = createRemoteBackend({ type: 'local' } as any);
 
-    await backend.getCapabilities!('/tmp', undefined, {
+    await backend.getCapabilities!('/tmp', {
       model: 'gpt-5.4',
       effort: 'high',
       nativeMode: 'autopilot',

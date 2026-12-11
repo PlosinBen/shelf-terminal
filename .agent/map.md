@@ -291,7 +291,7 @@ title: shelf-terminal — Intent → File Index
 | 資料夾瀏覽器 | `components/FolderBrowser.tsx` | 管理目錄請求、搜尋、breadcrumb 及選取，依 effective target 分流為 reopen-existing 或 add intent |
 | SSH 設定與預檢 | `components/folder-picker/SshConnectionForm.tsx` + `ssh-project-connect.ts` | 行內連線結果、recent server 焦點、既有專案共用認證與 host-key 確認 |
 | 頁內搜尋 | `components/SearchBar.tsx` | terminal tab 走 xterm SearchAddon；agent/web tab 走 main findInPage（`shelfApi.find`）+ 命中計數 |
-| Settings 面板 | `components/SettingsPanel.tsx` | 左側 tab 分頁（General / Appearance / Agent / Worktree / Model Catalog / Web / Shortcuts）；Backup 是獨立右側 operation panel，不在 Settings |
+| Settings 面板 | `components/SettingsPanel.tsx` | 左側 tab 分頁（General / Appearance / Agent / Worktree / Web / Shortcuts）；Backup 是獨立右側 operation panel，不在 Settings |
 | 顯示設定 | `components/settings/AppearanceSettingsTab.tsx`、`components/settings/FontSettings.tsx` | Settings → Appearance 集中管理主題、字型、Terminal 與 Agent Chat 顯示設定 |
 | Agent Profiles | `components/settings/AgentSettingsTab.tsx`、`src/shared/agent-profiles.ts` | 共用 Worker 與 Consultant 的設定、名稱驗證、遷移及角色解析 |
 | Settings 表單驗證 | `components/settings/validation.ts`、`components/settings/SettingsNumberField.tsx` | 跨分頁欄位驗證與數值輸入 |

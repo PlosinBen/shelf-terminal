@@ -146,19 +146,19 @@ test('v0 settings retain custom bindings and upgrade to v1 on save', async ({ sh
     await stubLocalFonts(page);
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     const settings = page.getByRole('dialog', { name: 'Settings' });
-    await expect(settings.getByRole('tab', { name: 'Model Catalog' })).toBeVisible();
+    await expect(settings.getByRole('tab', { name: 'Model Catalog' })).toHaveCount(0);
     await expect(settings.getByRole('tab', { name: 'PM Agent' })).toHaveCount(0);
     await settings.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(settings).toHaveCount(0);
     const stored = JSON.parse(await fs.readFile(path.join(userDataDir, 'settings.json'), 'utf8'));
     expect(stored).toMatchObject({
       schemaVersion: 1,
-      settings: { keybindings: { toggleDevTools: 'mod+shift+F6', focusWorkspaceControls: '' }, providerModels: { claude: [{ id: 'custom' }] } },
+      settings: { keybindings: { toggleDevTools: 'mod+shift+F6', focusWorkspaceControls: '' } },
     });
     expect(stored.settings).not.toHaveProperty('pmActive');
     expect(stored.settings).not.toHaveProperty('telegram');
     expect(stored.settings.keybindings).not.toHaveProperty('togglePm');
-    expect(stored.settings.providerModels).not.toHaveProperty('openai');
+    expect(stored.settings).not.toHaveProperty('providerModels');
   } finally {
     await restarted.close();
   }

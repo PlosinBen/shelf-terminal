@@ -32,7 +32,7 @@ export function formatResetCountdown(resetsAtMs: number, now = Date.now()): stri
   return `${Math.ceil(d / 60_000)}m`;
 }
 
-import type { AgentAttachment, AgentLoginPrompt, AgentPrefs, AgentProvider, AgentQueueItem, ProviderModel, TaskEvent } from '@shared/types';
+import type { AgentAttachment, AgentLoginPrompt, AgentPrefs, AgentProvider, AgentQueueItem, TaskEvent } from '@shared/types';
 import type { PermissionControlCapabilities } from '@shared/permission-controls';
 import type { ConfigEditKey } from '@shared/config-ack';
 import type { MemoryUsageReport } from '@shared/process-memory';
@@ -480,7 +480,6 @@ export interface ServerBackend {
   gatherCapabilities?(
     cwd: string,
     sessionId?: string,
-    customModels?: ProviderModel[],
     intent?: AgentPrefs,
     /**
      * Per-host model cache (dispatch-layering group E). A provider whose caps

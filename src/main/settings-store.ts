@@ -1,6 +1,5 @@
 import path from 'node:path';
 import { app } from 'electron';
-import { AGENT_CUSTOM_MODEL_PROVIDERS } from '@shared/agent-providers';
 import { DEFAULT_MAX_PROJECT_WINDOWS, DEFAULT_SETTINGS, validMaxProjectWindows } from '@shared/defaults';
 import { log } from '@shared/logger';
 import { migrateAgentSettings } from '@shared/agent-profiles';
@@ -15,7 +14,7 @@ export type LoadResult<T> =
 
 const optionalSettings = [
   'agentProfiles', 'codexWorkerPermission', 'defaultLocalPath', 'unicode11', 'agentDisplay',
-  'worktreeStartupEnabled', 'worktreeStartupText', 'providerModels',
+  'worktreeStartupEnabled', 'worktreeStartupText',
 ] as const satisfies readonly (keyof AppSettings)[];
 const settingsKeys = [...Object.keys(DEFAULT_SETTINGS), ...optionalSettings];
 
@@ -32,9 +31,6 @@ function pickSettings(value: unknown): Partial<AppSettings> {
   const settings = pickFields(value, settingsKeys) as Partial<AppSettings>;
   if (settings.keybindings) {
     settings.keybindings = pickFields(settings.keybindings, Object.keys(DEFAULT_SETTINGS.keybindings)) as AppSettings['keybindings'];
-  }
-  if (settings.providerModels) {
-    settings.providerModels = pickFields(settings.providerModels, AGENT_CUSTOM_MODEL_PROVIDERS);
   }
   return { ...settings, ...agentSettings };
 }

@@ -70,12 +70,12 @@ beforeEach(() => {
 afterEach(() => backend.dispose());
 
 async function warm() {
-  await backend.gatherCapabilities!('/tmp', undefined, undefined, { model: 'old', effort: 'low', permissionMode: 'default' });
+  await backend.gatherCapabilities!('/tmp', undefined, { model: 'old', effort: 'low', permissionMode: 'default' });
   await backend.query({ prompt: 'first', cwd: '/tmp' }, () => {});
 }
 
 it('applies the worker edit mode to the restored SDK query before reporting readiness', async () => {
-  await expect(backend.gatherCapabilities!('/tmp', undefined, undefined, { permissionMode: 'plan' },
+  await expect(backend.gatherCapabilities!('/tmp', undefined, { permissionMode: 'plan' },
     undefined, undefined, { sessionId: 'view', provider: 'claude', updatedAt: 0, lastSdkSessionId: 'saved' },
     undefined, AUTOPILOT_WORKER_ROLE)).resolves.toMatchObject({ authRequired: false, currentPermissionMode: 'acceptEdits' });
   expect(sessions[0].options).toMatchObject({ permissionMode: 'acceptEdits', resume: 'saved' });
@@ -85,7 +85,7 @@ it('applies the worker edit mode to the restored SDK query before reporting read
 
 it.each([false, true])('restores the original session before a config-first wake (resume failure: %s)', async fails => {
   if (fails) resumeError = new Error('Original Claude session unavailable');
-  const wake = backend.gatherCapabilities!('/tmp', undefined, undefined, undefined, undefined, undefined,
+  const wake = backend.gatherCapabilities!('/tmp', undefined, undefined, undefined, undefined,
     { sessionId: 'view', provider: 'claude', updatedAt: 0, lastSdkSessionId: 'saved' }, undefined, undefined, true);
   if (fails) {
     await expect(wake).rejects.toThrow('Original Claude session unavailable');
@@ -144,7 +144,7 @@ it('does not interrupt running background tasks for effort, but permits it after
 
 it('does not let a running response model overwrite a newer direct selection', async () => {
   sdkModels = [{ value: 'recommended', displayName: 'Recommended', description: '' }];
-  await backend.gatherCapabilities!('/tmp', undefined, undefined, { model: 'old-custom' });
+  await backend.gatherCapabilities!('/tmp', undefined, { model: 'old-custom' });
   let release!: (message: any) => void;
   sdkMessages.push(new Promise(resolve => { release = resolve; }));
   const out: OutgoingMessage[] = [];
@@ -163,7 +163,7 @@ it('reads the applied model alias and effort in the real child cwd before enteri
   expect(options.effort).toMatchObject({ state: 'available', options: [{ value: 'low' }, { value: 'high' }] });
   expect(sessions[0].options).toMatchObject({ cwd: '/parent', persistSession: false, settingSources: [] });
   expect(sessions[0].close).toHaveBeenCalledOnce();
-  const init = () => backend.gatherCapabilities!('/child', undefined, undefined, prefs, undefined, undefined, undefined, prefs);
+  const init = () => backend.gatherCapabilities!('/child', undefined, prefs, undefined, undefined, undefined, prefs);
   effortCap = 'low';
   await expect(init()).rejects.toMatchObject({ recovery: { key: 'effort', savedValue: 'high' } });
   effortCap = undefined;
@@ -226,7 +226,7 @@ it('applies live permission edits and seeds bypass behavior without per-message 
 });
 
 it('initializes bypass before creating the first SDK session', async () => {
-  await backend.gatherCapabilities!('/tmp', undefined, undefined, { permissionMode: 'bypassPermissions' });
+  await backend.gatherCapabilities!('/tmp', undefined, { permissionMode: 'bypassPermissions' });
   await backend.query({ prompt: 'first', cwd: '/tmp' }, () => {});
   expect(sessions[0].options.permissionMode).toBe('default');
   await expect(sessions[0].options.canUseTool('Read', {}, { toolUseID: 'read' })).resolves.toMatchObject({ behavior: 'allow' });
@@ -267,7 +267,7 @@ it('retains session approval when the SDK does not forbid it', async () => {
 
 it('locks Claude consultant tools and resolves all permission requests without prompting', async () => {
   const out: OutgoingMessage[] = [];
-  await backend.gatherCapabilities!('/tmp', undefined, undefined, { permissionMode: 'bypassPermissions' },
+  await backend.gatherCapabilities!('/tmp', undefined, { permissionMode: 'bypassPermissions' },
     undefined, undefined, undefined, undefined, CONSULTANT_ROLE);
   await backend.query({ cwd: '/tmp', prompt: 'review' }, message => out.push(message));
   const { options } = sessions[0];

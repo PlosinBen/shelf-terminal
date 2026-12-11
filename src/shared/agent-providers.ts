@@ -70,9 +70,6 @@ export const AGENT_PROVIDERS = {
 export type AgentProvider = keyof typeof AGENT_PROVIDERS;
 export type AgentProviderEntry = [AgentProvider, AgentProviderMeta];
 
-export const AGENT_CUSTOM_MODEL_PROVIDERS = [CLAUDE_PROVIDER] as const;
-export type AgentCustomModelProvider = (typeof AGENT_CUSTOM_MODEL_PROVIDERS)[number];
-
 export function isAgentProvider(value: unknown): value is AgentProvider {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(AGENT_PROVIDERS, value);
 }

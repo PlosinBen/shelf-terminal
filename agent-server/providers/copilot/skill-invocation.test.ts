@@ -27,7 +27,7 @@ beforeEach(() => {
   backend = createCopilotBackend({ openAgent: () => ({ target: agent }), getShelfMcp: async () => null, readSkillCatalog: readCatalog });
 });
 afterEach(() => { backend.dispose(); fs.rmSync(fixture.root, { recursive: true, force: true }); });
-async function warm(restoreContext?: any) { return backend.gatherCapabilities!(fixture.root, undefined, undefined, undefined, undefined, 'app', restoreContext); }
+async function warm(restoreContext?: any) { return backend.gatherCapabilities!(fixture.root, undefined, undefined, undefined, 'app', restoreContext); }
 async function invoke(extra: Record<string, unknown> = {}) {
   const out: any[] = [];
   await backend.query({ prompt: '/dev-flow task', cwd: fixture.root, appId: 'app', invocation, ...extra }, m => out.push(m));

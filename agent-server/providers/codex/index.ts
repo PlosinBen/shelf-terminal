@@ -893,7 +893,6 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
     async gatherCapabilities(
       _cwd,
       _sessionId,
-      customModels,
       intent,
       cache,
       appId,
@@ -951,9 +950,6 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
       catch (err) {
         serverLog('warn', 'codex-app-server', `model/list failed; using bundled fallback: ${String(err)}`);
         models = listBundledModels();
-      }
-      for (const model of customModels ?? []) {
-        if (!models.some(item => item.value === model.id)) models.push({ value: model.id, displayName: model.id });
       }
       await nativeControls.load(client, _cwd, models);
       nativeCatalogLoaded = true;

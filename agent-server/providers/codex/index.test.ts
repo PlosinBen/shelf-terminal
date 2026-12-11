@@ -44,6 +44,17 @@ function turnCompleted(
   };
 }
 
+function selectableModels(...alternates: string[]) {
+  return {
+    'model/list': () => ({
+      data: ['gpt-5.6-sol', ...alternates].map((model, index) => ({
+        id: model, model, displayName: model, isDefault: index === 0,
+      })),
+      nextCursor: null,
+    }),
+  };
+}
+
 class FakeAppServer {
   calls: RequestCall[] = [];
   closed = false;
@@ -223,13 +234,13 @@ describe('Codex official app-server backend lifecycle', () => {
     const child = createCodexBackend({ createAppServer: () => childClient });
     const prefs = { model: 'gpt-5.6-sol', effort: 'ultra' };
     try {
-      await parent.gatherCapabilities!('/parent', undefined, [{ id: 'custom' }], undefined, cache);
+      await parent.gatherCapabilities!('/parent', undefined, undefined, cache);
       await expect(preparation.queryPreferenceOptions!({ cwd: '/parent', signal: new AbortController().signal }, prefs, cache))
         .resolves.toMatchObject({
           model: { options: [{ value: prefs.model }] },
           effort: { options: [{ value: 'low' }, { value: 'ultra' }] },
         });
-      await expect(child.gatherCapabilities!('/child', undefined, undefined, prefs, cache, undefined, undefined, prefs))
+      await expect(child.gatherCapabilities!('/child', undefined, prefs, cache, undefined, undefined, prefs))
         .resolves.toMatchObject({ currentModel: prefs.model, currentEffort: prefs.effort });
       await child.query({ cwd: '/child', prompt: 'first task' }, () => {});
       expect(parentClient.calls.filter(call => call.method === 'model/list')).toEqual([
@@ -361,7 +372,7 @@ describe('Codex official app-server backend lifecycle', () => {
     const backend = createCodexBackend({ createAppServer: () => client });
     const prefs = { model: 'gpt-5.6-sol', effort: 'ultra' };
     try {
-      const caps = await backend.gatherCapabilities!('/child', undefined, undefined, prefs, undefined, undefined, undefined, prefs);
+      const caps = await backend.gatherCapabilities!('/child', undefined, prefs, undefined, undefined, undefined, prefs);
       expect(caps).toMatchObject({ currentModel: prefs.model, currentEffort: prefs.effort });
       expect(client.calls).toContainEqual({ method: 'thread/start', params: expect.objectContaining({
         cwd: '/child', model: prefs.model, config: expect.objectContaining({ model_reasoning_effort: prefs.effort }),
@@ -729,7 +740,7 @@ describe('Codex official app-server backend lifecycle', () => {
     const out: OutgoingMessage[] = [];
     backend.bindSessionSend!(message => out.push(message));
     try {
-      await expect(backend.gatherCapabilities!('/repo', undefined, undefined, undefined, undefined, undefined,
+      await expect(backend.gatherCapabilities!('/repo', undefined, undefined, undefined, undefined,
         restoreContext('thread-missing'), undefined, undefined, true)).rejects.toThrow('no rollout found');
       expect(app.calls.map(call => call.method)).toContain('thread/resume');
       expect(app.calls.map(call => call.method)).not.toContain('thread/start');
@@ -823,11 +834,11 @@ describe('Codex official app-server backend lifecycle', () => {
   });
 
   it('confirms config-edit through app-server settings without starting a turn', async () => {
-    const app = new FakeAppServer();
+    const app = new FakeAppServer(selectableModels('gpt-5-codex'));
     const backend = createCodexBackend({ createAppServer: () => app });
     const out: OutgoingMessage[] = [];
 
-    await backend.gatherCapabilities!('/repo', undefined, [{ id: 'gpt-5-codex' }]);
+    await backend.gatherCapabilities!('/repo');
     app.calls = [];
     await backend.query({ prompt: '', cwd: '/repo', configEdit: { key: 'model', value: 'gpt-5-codex' } }, (m) => out.push(m));
 
@@ -838,10 +849,10 @@ describe('Codex official app-server backend lifecycle', () => {
   });
 
   it('confirms direct settings without execution or timeline events', async () => {
-    const app = new FakeAppServer();
+    const app = new FakeAppServer(selectableModels('gpt-5-codex'));
     const backend = createCodexBackend({ createAppServer: () => app });
     try {
-      await backend.gatherCapabilities!('/repo', undefined, [{ id: 'gpt-5-codex' }]);
+      await backend.gatherCapabilities!('/repo');
       app.calls = [];
       const out: OutgoingMessage[] = [];
       expect(backend.configRequiresIdle!('model')).toBe(true);
@@ -967,6 +978,7 @@ describe('Codex official app-server backend lifecycle', () => {
 
   it('keeps the stopped Codex View available for a setting change and its next prompt', async () => {
     const app = new FakeAppServer({
+      ...selectableModels('next-model'),
       'turn/start': () => {
         app.fire('turn/started', { threadId: 'thread-1', turn: { id: 'turn-1' } });
         return { turn: { id: 'turn-1' } };
@@ -975,7 +987,7 @@ describe('Codex official app-server backend lifecycle', () => {
     const resumed = new FakeAppServer();
     let starts = 0;
     const backend = createCodexBackend({ createAppServer: () => starts++ === 0 ? app : resumed });
-    await backend.gatherCapabilities!('/repo', undefined, [{ id: 'next-model' }]);
+    await backend.gatherCapabilities!('/repo');
     const updates: ConfigControlUpdate[] = [];
     const replies: OutgoingMessage[] = [];
     const queue = createSendQueue({
@@ -1289,8 +1301,7 @@ describe('Codex official app-server backend lifecycle', () => {
   ])('confirms worker profile %s as %s with never-ask on recovery', async (saved, effective) => {
     const app = new FakeAppServer();
     const backend = createCodexBackend({ createAppServer: () => app, getShelfMcp: async () => ({ url: 'http://localhost:9/mcp' }) });
-    const caps = await backend.gatherCapabilities!('/repo', undefined, undefined,
-      { nativeApproval: 'on-request', nativePermission: saved }, undefined, 'app-1',
+    const caps = await backend.gatherCapabilities!('/repo', undefined, { nativeApproval: 'on-request', nativePermission: saved }, undefined, 'app-1',
       { sessionId: 'view', provider: 'codex', updatedAt: 0, lastSdkSessionId: 'thread-1' },
       undefined, AUTOPILOT_WORKER_ROLE);
     expect(caps.permissionControl).toMatchObject({ permission: { currentValue: effective }, approval: { currentValue: 'never' } });
@@ -1312,14 +1323,13 @@ describe('Codex official app-server backend lifecycle', () => {
     const caps = await backend.gatherCapabilities!(
       '/repo',
       undefined,
-      [{ id: 'custom-model' }],
       { model: 'gpt-5.6-sol', effort: 'ultra', nativePermission: ':read-only', nativeApproval: 'never' },
       undefined,
       'app-1',
     );
 
     expect(app.calls.map((call) => call.method)).toEqual(expect.arrayContaining(['initialize', 'account/read', 'model/list', 'permissionProfile/list', 'thread/start']));
-    expect(caps.models.map((m) => m.value)).toEqual(['gpt-5.6-sol', 'custom-model']);
+    expect(caps.models.map((m) => m.value)).toEqual(['gpt-5.6-sol']);
     expect(caps.models[0].effortLevels?.map((e) => e.value)).toEqual(['low', 'ultra']);
     expect((caps as unknown as Record<string, unknown>).currentModel).toBe('gpt-5.6-sol');
     expect((caps as unknown as Record<string, unknown>).currentEffort).toBe('ultra');
@@ -1350,7 +1360,7 @@ describe('Codex official app-server backend lifecycle', () => {
     const backend = createCodexBackend({ createAppServer: () => app });
     const out: OutgoingMessage[] = [];
     backend.bindSessionSend!((message) => out.push(message));
-    await backend.gatherCapabilities!('/repo', 'session', undefined, {}, undefined, undefined, restoreContext('saved-thread'));
+    await backend.gatherCapabilities!('/repo', 'session', {}, undefined, undefined, restoreContext('saved-thread'));
     const resume = app.calls.find(call => call.method === 'thread/resume')!.params as Record<string, unknown>;
     expect(resume).toMatchObject({ threadId: 'saved-thread', cwd: '/repo' });
     for (const key of ['model', 'effort', 'permissions', 'approvalPolicy', 'sandbox']) expect(resume).not.toHaveProperty(key);
@@ -1363,7 +1373,7 @@ describe('Codex official app-server backend lifecycle', () => {
   it('does not silently replace an invalid saved model with the first catalog entry', async () => {
     const app = new FakeAppServer();
     const backend = createCodexBackend({ createAppServer: () => app });
-    await expect(backend.gatherCapabilities!('/repo', undefined, undefined, { model: 'retired' })).rejects.toThrow('saved model');
+    await expect(backend.gatherCapabilities!('/repo', undefined, { model: 'retired' })).rejects.toThrow('saved model');
     expect(app.calls.some(call => call.method === 'thread/start')).toBe(false);
   });
 
@@ -1371,11 +1381,11 @@ describe('Codex official app-server backend lifecycle', () => {
     const app = new FakeAppServer();
     const backend = createCodexBackend({ createAppServer: () => app });
     const intent = { [key]: 'retired' };
-    await expect(backend.gatherCapabilities!('/repo', undefined, undefined, intent))
+    await expect(backend.gatherCapabilities!('/repo', undefined, intent))
       .rejects.toMatchObject({ recovery: { kind: 'clear_saved_pref', key, savedValue: 'retired' } });
     backend.reconnect!();
     app.calls = [];
-    await expect(backend.gatherCapabilities!('/repo', undefined, undefined, {}, undefined, undefined, restoreContext('same-thread'))).resolves.toBeDefined();
+    await expect(backend.gatherCapabilities!('/repo', undefined, {}, undefined, undefined, restoreContext('same-thread'))).resolves.toBeDefined();
     const resume = app.calls.find(call => call.method === 'thread/resume')!.params as Record<string, unknown>;
     expect(resume.threadId).toBe('same-thread');
     for (const field of ['model', 'effort', 'permissions', 'approvalPolicy']) expect(resume).not.toHaveProperty(field);
@@ -1388,7 +1398,7 @@ describe('Codex official app-server backend lifecycle', () => {
     });
     const backend = createCodexBackend({ createAppServer: () => app });
 
-    const caps = await backend.gatherCapabilities!('/repo', undefined, undefined, undefined, undefined, 'app-1');
+    const caps = await backend.gatherCapabilities!('/repo', undefined, undefined, undefined, 'app-1');
 
     expect(app.calls.map((call) => call.method)).toEqual(['initialize', 'account/read']);
     expect(caps).toMatchObject({
@@ -1406,7 +1416,7 @@ describe('Codex official app-server backend lifecycle', () => {
     });
     const backend = createCodexBackend({ createAppServer: () => app });
 
-    const caps = await backend.gatherCapabilities!('/repo', undefined, undefined, undefined, undefined, 'app-1');
+    const caps = await backend.gatherCapabilities!('/repo', undefined, undefined, undefined, 'app-1');
 
     expect(app.calls.map((call) => call.method)).toEqual(expect.arrayContaining(['initialize', 'account/read', 'model/list', 'permissionProfile/list', 'thread/start']));
     expect(caps.authRequired).not.toBe(true);
@@ -1418,7 +1428,7 @@ describe('Codex official app-server backend lifecycle', () => {
     });
     const backend = createCodexBackend({ createAppServer: () => app });
 
-    await expect(backend.gatherCapabilities!('/repo', undefined, undefined, undefined, undefined, 'app-1'))
+    await expect(backend.gatherCapabilities!('/repo', undefined, undefined, undefined, 'app-1'))
       .rejects.toThrow('account/read returned an invalid auth state');
   });
 
@@ -1432,10 +1442,10 @@ describe('Codex official app-server backend lifecycle', () => {
       .mockReturnValueOnce(afterLogin);
     const backend = createCodexBackend({ createAppServer });
 
-    await expect(backend.gatherCapabilities!('/repo', undefined, undefined, undefined, undefined, 'app-1'))
+    await expect(backend.gatherCapabilities!('/repo', undefined, undefined, undefined, 'app-1'))
       .resolves.toMatchObject({ authRequired: true });
     backend.reconnect!();
-    const caps = await backend.gatherCapabilities!('/repo', undefined, undefined, undefined, undefined, 'app-1');
+    const caps = await backend.gatherCapabilities!('/repo', undefined, undefined, undefined, 'app-1');
 
     expect(beforeLogin.closed).toBe(true);
     expect(createAppServer).toHaveBeenCalledTimes(2);
@@ -1443,11 +1453,11 @@ describe('Codex official app-server backend lifecycle', () => {
   });
 
   it('confirms typed config slashes through the same native settings route', async () => {
-    const app = new FakeAppServer();
+    const app = new FakeAppServer(selectableModels('gpt-5-codex'));
     const backend = createCodexBackend({ createAppServer: () => app });
     const out: OutgoingMessage[] = [];
 
-    await backend.gatherCapabilities!('/repo', undefined, [{ id: 'gpt-5-codex' }]);
+    await backend.gatherCapabilities!('/repo');
     app.calls = [];
     await backend.query({ prompt: '/model gpt-5-codex', cwd: '/repo' }, (m) => out.push(m));
 
@@ -1475,7 +1485,7 @@ describe('Codex official app-server backend lifecycle', () => {
     const backend = createCodexBackend({ createAppServer: () => app });
     const out: OutgoingMessage[] = [];
 
-    await backend.gatherCapabilities!('/repo', undefined, undefined, { model: 'gpt-5.6-sol' });
+    await backend.gatherCapabilities!('/repo', undefined, { model: 'gpt-5.6-sol' });
     app.calls.length = 0;
     await backend.query({ prompt: '/status', cwd: '/repo' }, (m) => out.push(m));
 
@@ -1699,8 +1709,7 @@ describe('Codex official app-server backend lifecycle', () => {
     const backend = createCodexBackend({ createAppServer: () => app, getShelfMcp, loadMcpServers });
     const out: OutgoingMessage[] = [];
     try {
-      await backend.gatherCapabilities!('/repo', undefined, undefined,
-        { nativePermission: ':danger-full-access', nativeApproval: 'on-request' },
+      await backend.gatherCapabilities!('/repo', undefined, { nativePermission: ':danger-full-access', nativeApproval: 'on-request' },
         undefined, undefined, undefined, undefined, CONSULTANT_ROLE);
       expect(app.calls.find(call => call.method === 'thread/start')?.params).toMatchObject({
         permissions: ':read-only', approvalPolicy: 'never',
@@ -1728,7 +1737,7 @@ describe('Codex official app-server backend lifecycle', () => {
     const app = new FakeAppServer();
     const backend = createCodexBackend({ createAppServer: () => app });
 
-    await backend.gatherCapabilities!('/repo', undefined, undefined, { nativePermission: ':read-only', nativeApproval: 'never' });
+    await backend.gatherCapabilities!('/repo', undefined, { nativePermission: ':read-only', nativeApproval: 'never' });
     await backend.query({ prompt: 'hi', cwd: '/repo' }, () => {});
 
     const threadStart = app.calls.find((call) => call.method === 'thread/start')?.params as Record<string, unknown>;

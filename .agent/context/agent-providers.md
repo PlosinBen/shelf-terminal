@@ -41,20 +41,9 @@ related:
 
 **Do not change casually because**：別以為 copilot 還有 `gh auth token`/`useLoggedInUser` 這條 —— 那是已刪的 SDK 路徑。現行 auth 看 `agent-providers#10`/#12/#15。
 
-## agent-providers#3 — Agent provider custom model registry — Claude merge SDK + user，Copilot 簽名對稱但忽略  ·  [Decision]
+## agent-providers#3 — 模型選項由 provider 回報 · [Decision]
 
-**Decision**：`gatherCapabilities(cwd, sessionId, customModels?)` 簽名統一加 `customModels?: ProviderModel[]`。Claude 用 pure `mergeClaudeModels()` 把 SDK 動態 list 跟 user 自訂 entry 合併（同 id 以 user 覆寫）；Copilot 簽名收下但函式內忽略 + 註解。
-
-`AppSettings.providerModels` 使用 `AGENT_CUSTOM_MODEL_PROVIDERS` 支援的 provider，目前是 Claude。Settings Model Catalog 使用 `AGENT_PROVIDER_REGISTRY` 顯示自訂模型。Main 在 `startSession` 時 `loadSettings()`，把 `providerModels[provider]` 透過 `getCapabilities` → IPC → agent-server 傳到 backend，session 內 closure cache（user 改 settings 要重開 agent tab 才生效，不做 hot reload）。
-
-**Reason**：
-- Claude SDK `supportedModels()` 只回 4 個 alias，抓不到舊版 full ID（如 `claude-opus-4-6`）。User 要舊版又不想我們寫死預設 list（會跟 SDK drift）
-- Copilot SDK server-side 驗證 model 名稱，custom 會被拒；介面對稱但忽略比 throw 更乾淨，未來 API 改了拿掉 `_` 前綴即可
-
-**Do not change casually because**：
-- 不要在 Settings UI 列 SDK 預設 model — 會 drift；Models tab 只列 user 自訂 entry
-- 不要把 Copilot 塞進 `AGENT_PROVIDER_REGISTRY` — SDK 會拒，UI 給 user 設了沒效果只會誤導
-- 不要在 renderer 直接讀 settings — 走 main 的 `loadSettings`，避免 renderer 感知 main 的 storage layout
+Claude 使用 SDK 清單，Codex 使用 app-server `model/list` 或隨附清單，Copilot 與 Antigravity 使用 ACP session 選項。各 provider 仍依自己的規則套用已儲存的模型偏好。
 
 ## agent-providers#4 — 各 provider 管理工具核准與 session 權限 · [Decision]
 

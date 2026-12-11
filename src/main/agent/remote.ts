@@ -14,7 +14,7 @@ import { CONFIG_CONTROL as CC, validConfigControl, isConfigControlPending, type 
 import { QUEUE_CANCEL as C, WORK_INTERRUPT as W } from '@shared/agent-queue-cancel';
 import { log } from '@shared/logger';
 import { SHELF_PERMISSION_CONTROL } from '@shared/permission-controls';
-import type { AgentPrefs, Connection, AgentProvider, AgentInitPhase, AgentQueueItem, ProviderModel, TaskEvent, ConnectionHealth, ConnectionHealthState } from '@shared/types';
+import type { AgentPrefs, Connection, AgentProvider, AgentInitPhase, AgentQueueItem, TaskEvent, ConnectionHealth, ConnectionHealthState } from '@shared/types';
 import type { AgentBackend, AgentEvent, AgentQueryOptions, PickerResolvePayload, ProviderCapabilities, StatusSegment } from './types';
 import { ConnectionHealthTracker, DEFAULT_HEALTH_THRESHOLDS } from './connection-health';
 import type { ChildProcess } from 'child_process';
@@ -176,7 +176,7 @@ export function createRemoteBackend(
     hostStopped?: () => void;
   },
   initializationSource?: {
-    read(): { role?: AgentSessionRole; intent?: AgentPrefs; customModels?: ProviderModel[]; worktreePrefs?: WorktreePrefs; appPreferenceKeys?: readonly WorktreePrefKey[] };
+    read(): { role?: AgentSessionRole; intent?: AgentPrefs; worktreePrefs?: WorktreePrefs; appPreferenceKeys?: readonly WorktreePrefKey[] };
     confirmWorktreePrefs?(prefs: WorktreePrefs, applied?: WorktreePrefs, fallback?: string): Promise<void>;
     onFailure(error: unknown): void;
     onReady?(): void;
@@ -291,7 +291,6 @@ export function createRemoteBackend(
 
   async function probeCapabilities(
     cwd: string,
-    customModels?: ProviderModel[],
     intent?: AgentPrefs,
     reportPhase = true,
   ): Promise<import('./types').ProviderCapabilities> {
@@ -303,7 +302,7 @@ export function createRemoteBackend(
     const epoch = initializationEpoch;
     if (initializing?.proc === proc && initializing.epoch === epoch) return initializing.promise;
     const latest = initializationSource?.read();
-    if (latest) { intent = latest.intent; customModels = latest.customModels; }
+    if (latest) intent = latest.intent;
     const requestId = `cap-${randomUUID()}`;
     let applied = latest?.worktreePrefs;
     let fallback: string | undefined;
@@ -370,7 +369,7 @@ export function createRemoteBackend(
       cancelCapabilities = cancel;
       if (reportPhase) onPhase?.('checking-auth');
       try {
-        proc.sendLine({ type: 'get_capabilities', provider, cwd, sessionId, customModels, intent, requestId,
+        proc.sendLine({ type: 'get_capabilities', provider, cwd, sessionId, intent, requestId,
           appId: getAppInstanceId(), role: latest?.role, worktreePrefs: applied,
           ...(restoreConversation ? { restoreConversation: true } : {}) });
       } catch (error) {
@@ -503,7 +502,7 @@ export function createRemoteBackend(
         backend.dispose();
       }
     },
-    async checkAuth(cwd: string, customModels?: ProviderModel[]) {
+    async checkAuth(cwd: string) {
       // Claude's ensureInit re-runs here because a failed probe isn't cached, so
       // credentials added out-of-app can become visible without restarting Shelf.
       //
@@ -514,7 +513,7 @@ export function createRemoteBackend(
       // Fire-and-forget; ordered before get_capabilities on the FIFO stdin stream.
       backend.reconnect?.();
       try {
-        return await probeCapabilities(cwd, customModels, undefined, false);
+        return await probeCapabilities(cwd, undefined, false);
       } catch (err: any) {
         log.warn('agent-remote', `checkAuth capabilities probe failed (${provider}): ${err?.message ?? String(err)}`);
         if (err instanceof AgentInitializationError) initializationSource?.onFailure(err);
@@ -775,10 +774,9 @@ export function createRemoteBackend(
 
     async getCapabilities(
       cwd: string,
-      customModels?: ProviderModel[],
       intent?: AgentPrefs,
     ) {
-      return probeCapabilities(cwd, customModels, intent, true);
+      return probeCapabilities(cwd, intent, true);
     },
 
     refreshAccountQuota() {

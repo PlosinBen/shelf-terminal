@@ -89,8 +89,8 @@ test('settings panel opens with mod+comma', async ({ shelfApp: { page } }) => {
   await panel.getByRole('tab', { name: 'General', exact: true }).click();
   const path = panel.getByPlaceholder('~ (home directory)');
   await path.fill('/nonexistent-shelf-settings-test/directory');
-  await panel.getByRole('tab', { name: 'Model Catalog' }).click();
-  await expect(panel.locator('.settings-section-title')).toHaveText('Model Catalog');
+  await panel.getByRole('tab', { name: 'Worktree' }).click();
+  await expect(panel.getByRole('tabpanel', { name: 'Worktree' })).toBeVisible();
   await panel.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(panel.locator('.settings-tab.active')).toHaveText('General');
   await expect(panel.locator('.settings-path-error')).toContainText(await path.inputValue());

@@ -17,7 +17,7 @@ test('Settings organizes display controls under Appearance', async ({ shelfApp: 
   const capture = (name: string) => panel.screenshot({ path: testInfo.outputPath(name), animations: 'disabled' });
 
   await expect(panel.getByRole('tab')).toHaveText([
-    'General', 'Appearance', 'Agent', 'Worktree', 'Model Catalog', 'Web', 'Shortcuts',
+    'General', 'Appearance', 'Agent', 'Worktree', 'Web', 'Shortcuts',
   ]);
   await expect(sections).toHaveText(['Project Defaults', 'File Uploads', 'Diagnostics']);
   await capture('settings-general.png');
@@ -362,54 +362,6 @@ test('Settings brings invalid fields on other tabs into focus without saving', a
   await save.click();
   await expect(panel).toHaveCount(0);
   await expect.poll(() => page.evaluate(async () => (await window.shelfApi.settings.load()).fontSize)).toBe(15);
-});
-
-test('Model Catalog keeps Claude custom models editable after removal of PM providers', async ({ shelfApp: { page } }) => {
-  await page.evaluate(async () => {
-    Object.defineProperty(window, 'queryLocalFonts', { value: async () => [], configurable: true });
-    const settings = await window.shelfApi.settings.load();
-    await window.shelfApi.settings.save({
-      ...settings,
-      providerModels: { ...settings.providerModels, claude: [{ id: 'existing-model', contextWindow: 42000 }] },
-    });
-  });
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const panel = page.locator('.settings-panel');
-  await panel.getByRole('tab', { name: 'Model Catalog' }).click();
-  const claude = panel.locator('.settings-group').filter({ hasText: /^Claude/ });
-  await expect(claude.getByText('existing-model', { exact: true })).toBeVisible();
-  await claude.getByRole('button', { name: '+ Add Model' }).click();
-  const id = claude.getByLabel('Model ID', { exact: true });
-  const context = claude.getByLabel('Context window', { exact: true });
-  const add = claude.getByRole('button', { name: 'Add', exact: true });
-  const cancel = claude.getByRole('button', { name: 'Cancel', exact: true });
-  await id.fill('existing-model');
-  await id.press('Enter');
-  await expect(id).toBeFocused();
-  await expect(claude.getByRole('alert')).toHaveCount(0);
-  await claude.getByRole('checkbox', { name: 'Reasoning' }).press('Tab');
-  await expect(id).toBeFocused();
-  await expect.poll(async () => (await cancel.boundingBox())!.x < (await add.boundingBox())!.x).toBe(true);
-  await page.keyboard.press('Tab');
-  await expect(context).toBeFocused();
-  await cancel.press('Enter');
-  await expect(id).toHaveCount(0);
-  await claude.getByRole('button', { name: '+ Add Model' }).click();
-  await id.fill('my-model');
-  await context.fill('');
-  await add.click();
-  await expect(context).toBeFocused();
-  await context.fill('10.5');
-  await add.click();
-  await expect(context).toHaveAttribute('aria-invalid', 'true');
-  await context.fill('64000');
-  await add.click();
-  await panel.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(panel).toHaveCount(0);
-  await expect.poll(() => page.evaluate(async () => (await window.shelfApi.settings.load()).providerModels?.claude)).toEqual([
-    { id: 'existing-model', contextWindow: 42000 },
-    { id: 'my-model', contextWindow: 64000 },
-  ]);
 });
 
 test('Shortcuts leaves space between rows and keeps the Connected Filter label on one line', async ({ shelfApp: { page } }, testInfo) => {

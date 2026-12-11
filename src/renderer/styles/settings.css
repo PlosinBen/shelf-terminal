@@ -873,61 +873,6 @@
   font-size: var(--text-sm);
 }
 
-/* ── Custom Models Editor ── */
-
-.custom-models-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.custom-model-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-1) 0;
-  font-size: var(--text-base);
-}
-
-.custom-model-id {
-  flex: 1;
-  color: var(--text);
-}
-
-.custom-model-ctx {
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  min-width: 40px;
-  text-align: right;
-}
-
-.custom-model-dot {
-  color: var(--accent);
-  font-size: var(--text-sm);
-}
-
-.custom-model-reasoning {
-  font-size: var(--text-sm);
-  padding: 1px var(--space-1);
-  border-radius: var(--radius-control);
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-  margin-left: var(--space-2);
-}
-
-.custom-model-add-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin-top: var(--space-2);
-}
-
-.custom-model-add-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
 /* ── Connection Step ── */
 
 .conn-step {

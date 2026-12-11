@@ -133,7 +133,7 @@ InputZone parseSlashPrefix
 
 **Do not change casually because**：
 - `setStatus` 不要再加 model 欄位 — 顯示走 capabilities，避免 per-turn 覆蓋
-- 不要在 renderer 判斷 alias vs 具體 id — provider 有 `cache.models`（SDK 清單）才是權威，renderer 的 `capabilities.models` 含 custom models 會誤判
+- 不要在 renderer 判斷 alias vs 具體 id。由 provider 依 `cache.models`（SDK 清單）判斷。
 - 不要為了「想看 default 實際跑哪版」把解析值 persist 進 `agentPrefs.model` — 那會 pin 死 alias；要顯示就走 annotation（另開 `resolvedModel` 欄位，未實作）
 
 **Related**：`agent-server/providers/claude/helpers.ts:shouldAdoptResolvedModel` + query loop promotion；SDK `init.model` 是解析後具體 id（帶 `[1m]`）不是 alias。
@@ -282,7 +282,7 @@ Provider 以 capability strategy 選一條路：
 
 **Decision：** 一般 send 僅帶內容、附件及 queue correlation；slash 與相容 configEdit
 仍以 FIFO 執行，status-bar 設定走獨立 control（agent-config-flow#16）。main 提供按需讀取 canonical Project
-explicit prefs 與 custom models 的入口；remote 只持有初始化 promise／proc identity／
+explicit prefs 的入口；remote 只持有初始化 promise／proc identity／
 epoch，不 cache prefs。並行 capabilities probe 與輸入等待同一屏障；初始化成功才送
 prompt，失敗呈現 init failed 與 recovery metadata，不把失敗當成可送訊息的狀態。
 

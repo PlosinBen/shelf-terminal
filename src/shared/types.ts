@@ -7,12 +7,7 @@ import type { AgentInputAttachmentKind, AgentInputMessage } from './agent-input'
 // AgentProvider is DERIVED from the single-source provider registry (label + deploy
 // binary per provider). Re-exported here so the many `@shared/types` importers keep
 // working. To add a provider: edit shared/agent-providers.ts (+ its backend factory).
-import {
-  AGENT_CUSTOM_MODEL_PROVIDERS,
-  AGENT_PROVIDERS,
-  type AgentCustomModelProvider,
-  type AgentProvider,
-} from './agent-providers';
+import type { AgentProvider } from './agent-providers';
 export type { AgentProvider };
 export const TAB_TYPES = ['terminal', 'agent', 'web'] as const;
 export type TabType = typeof TAB_TYPES[number];
@@ -444,7 +439,6 @@ export interface AppSettings {
   worktreeStartupEnabled?: boolean;
   worktreeStartupText?: string;
   agentIdleTeardownMinutes: number;
-  providerModels?: Partial<Record<AgentCustomModelProvider, ProviderModel[]>>;
   /** Persisted width (px) of the left project sidebar. Restored at launch;
    *  clamped to a usable range when applied. */
   sidebarWidth?: number;
@@ -542,12 +536,6 @@ export type FeatureNoteListResult =
   | { ok: true; notes: FeatureNoteInfo[] }
   | { ok: false; error: string };
 
-export interface ProviderModel {
-  id: string;
-  contextWindow?: number;
-  reasoning?: boolean;
-}
-
 /**
  * Background task render primitive. Provider-agnostic by design — claude maps
  * its SDK task_* system messages into this, copilot maps its TaskInfo into the
@@ -604,21 +592,6 @@ export interface AgentQueueItem {
   clientMsgId: string;
   state: 'queued' | 'running';
 }
-
-/**
- * Agent providers that accept user-defined custom models. Copilot is excluded —
- * its SDK validates model IDs against GitHub's API and would reject custom entries.
- * See agent-server/providers/copilot.ts gatherCapabilities.
- */
-export const AGENT_PROVIDER_REGISTRY: {
-  id: AgentCustomModelProvider;
-  label: string;
-  models: ProviderModel[];
-}[] = AGENT_CUSTOM_MODEL_PROVIDERS.map((id) => ({
-  id,
-  label: AGENT_PROVIDERS[id].label,
-  models: [],
-}));
 
 // ── Auto-updater ──
 

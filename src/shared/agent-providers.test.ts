@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  AGENT_CUSTOM_MODEL_PROVIDERS,
   ANTIGRAVITY_PROVIDER,
   AGENT_PROVIDERS,
   AGENT_PROVIDER_VISIBILITY,
@@ -16,7 +15,6 @@ import {
   providerLabel,
   visibleAgentProviderEntries,
 } from './agent-providers';
-import { AGENT_PROVIDER_REGISTRY } from './types';
 
 // Locks the single-source provider registry: every consumer (AgentProvider type,
 // agent-server backend dispatch, New-tab menu, project-config select, remote deploy
@@ -62,13 +60,6 @@ describe('AGENT_PROVIDERS registry', () => {
     // Codex is a deployed runtime tree, never a fallback to another provider.
     expect(AGENT_PROVIDERS[CODEX_PROVIDER].bin).toBe(AGENT_RUNTIME_KIND.CODEX);
     expect(AGENT_PROVIDERS[FAKE_PROVIDER].bin).toBeNull();
-  });
-
-  it('derives the Claude-only custom-model subset from shared identity', () => {
-    expect(AGENT_CUSTOM_MODEL_PROVIDERS).toEqual([CLAUDE_PROVIDER]);
-    expect(AGENT_PROVIDER_REGISTRY).toEqual([
-      { id: CLAUDE_PROVIDER, label: CLAUDE_PROVIDER_LABEL, models: [] },
-    ]);
   });
 
   it('requires every registered key to have a same-name backend entrypoint', () => {

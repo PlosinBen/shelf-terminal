@@ -29,7 +29,7 @@ import type { QueryInput, SendFn, ServerBackend, ProviderCapabilities, StatusSeg
 import { severityFromUtilization, pickPermissionModes, pickEffortLevels } from '../types';
 import { parseSlashPrefix } from '@shared/slash-prefix';
 import { CONFIG_EDIT_KEYS, formatConfigAck, type ConfigEditKey } from '@shared/config-ack';
-import type { AgentPrefs, ProviderModel, NormalizedTask } from '@shared/types';
+import type { AgentPrefs, NormalizedTask } from '@shared/types';
 import { SHELF_PERMISSION_CONTROL } from '@shared/permission-controls';
 import { resolveSkillsPluginRoot, readUploadedImageAttachments } from '../shared';
 import { inputPromptForDispatch, modelInputPrompt } from '../../input-prompt';
@@ -43,7 +43,7 @@ import {
   askUserQuestionToPrompts,
   buildAskUserQuestionAnswerJson,
   shouldAdoptResolvedModel,
-  mergeClaudeModels,
+  toClaudeCapabilityModels,
   extractToolResultText,
   stripToolErrorWrapper,
   parseTaskCreateOutput,
@@ -676,10 +676,10 @@ export function createClaudeBackend(): ServerBackend {
     return p;
   }
 
-  function buildCapabilities(customModels?: ProviderModel[]): ProviderCapabilities {
+  function buildCapabilities(): ProviderCapabilities {
     return {
       appSkillCommands: { available: true },
-      models: mergeClaudeModels(cache.models ?? [], customModels),
+      models: toClaudeCapabilityModels(cache.models ?? []),
       permissionModes: pickPermissionModes(['default', 'acceptEdits', 'bypassPermissions', 'plan']),
       permissionControl: SHELF_PERMISSION_CONTROL,
       effortLevels: pickEffortLevels(['low', 'medium', 'high', 'xhigh', 'max']),
@@ -1318,7 +1318,7 @@ export function createClaudeBackend(): ServerBackend {
           if (outcome === 'auth-failed') return unavailableWorktreePrefs('Sign in to Claude to see options.', 'auth-required');
           if (outcome !== 'authed') return unavailableWorktreePrefs('Claude authentication could not be checked.');
           const models = await query.supportedModels();
-          const catalog = mergeClaudeModels(models);
+          const catalog = toClaudeCapabilityModels(models);
           const resolved = draft.model && models.find(model => model.resolvedModel === draft.model);
           if (resolved && draft.model && !catalog.some(model => model.value === draft.model)) {
             catalog.push({ value: draft.model, displayName: resolved.displayName, vision: true });
@@ -1348,7 +1348,6 @@ export function createClaudeBackend(): ServerBackend {
     async gatherCapabilities(
       cwd: string,
       _sessionId?: string,
-      customModels?: ProviderModel[],
       intent?: AgentPrefs,
       _cache?: unknown,
       appId?: string,
@@ -1364,7 +1363,7 @@ export function createClaudeBackend(): ServerBackend {
       if (worker || worktreePrefs?.model || worktreePrefs?.effort) {
         const auth = await probeClaudeCliAuth(CLAUDE_BINARY_PATH);
         if (auth.outcome === CLAUDE_CLI_AUTH_OUTCOME.UNAUTHENTICATED) {
-          return { ...buildCapabilities(customModels), authRequired: true };
+          return { ...buildCapabilities(), authRequired: true };
         }
         if (intent?.permissionMode) await applyPreference(CONFIG_EDIT_KEYS.PERMISSION_MODE, intent.permissionMode);
         // Start the actual child query with no user messages. Use its control
@@ -1376,7 +1375,7 @@ export function createClaudeBackend(): ServerBackend {
           if (outcome === 'auth-failed') {
             active.closeInput();
             active.query.close();
-            return { ...buildCapabilities(customModels), authRequired: true };
+            return { ...buildCapabilities(), authRequired: true };
           }
           if (outcome !== 'authed') throw new Error('Claude authentication could not be confirmed');
           const init = await active.query.initializationResult();
@@ -1402,7 +1401,7 @@ export function createClaudeBackend(): ServerBackend {
           if (intent?.model) { currentModel = intent.model; modelRevision++; }
           cache.models = init.models;
           cache.commands = init.commands;
-          return { ...buildCapabilities(customModels), authRequired: false, confirmedPrefs: worktreePrefs };
+          return { ...buildCapabilities(), authRequired: false, confirmedPrefs: worktreePrefs };
         } catch (error) {
           active.closeInput();
           active.query.close();
@@ -1422,7 +1421,7 @@ export function createClaudeBackend(): ServerBackend {
       }
       // authRequired ONLY on a definitive auth-failure. 'error' (timeout /
       // unknown) leaves it false so a slow remote isn't mistaken for logged-out.
-      return { ...buildCapabilities(customModels), authRequired: outcome === 'auth-failed' };
+      return { ...buildCapabilities(), authRequired: outcome === 'auth-failed' };
     },
 
     async query(input: QueryInput, send: SendFn) {

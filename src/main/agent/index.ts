@@ -191,7 +191,7 @@ const consultations = createConsultationManager({
       undefined, sinks.event, owner.projectId, undefined,
       {
         read: () => ({
-          role: CONSULTANT_ROLE, intent: prefs, customModels: providerCustomModels(provider),
+          role: CONSULTANT_ROLE, intent: prefs,
           worktreePrefs: Object.keys(prefs).length ? prefs : undefined,
         }),
         onFailure: error => log.warn('consultation', String(error)),
@@ -692,7 +692,7 @@ export function initAgentManager(
     if (!session) return false;
     session.initializationIntervened = true;
     skillInvocations.close(session);
-    const caps = await session.backend.checkAuth(session.cwd, providerCustomModels(session.provider));
+    const caps = await session.backend.checkAuth(session.cwd);
     if (!caps) return false;
     return applyPostAuthResult(payload.tabId, session, caps);
   });
@@ -905,12 +905,11 @@ async function startSession(
     },
     {
       read: () => {
-        if (!projectId) return { customModels: providerCustomModels(provider) };
+        if (!projectId) return {};
         const project = getProjectsRepository().get(projectId);
         if (!project) throw new Error(`Agent initialization Project no longer exists: ${projectId}`);
         const view = validateViewBinding(project, sessionId, provider, tabId, sessions.values());
-        return { role: project.parentProjectId ? view.role : undefined, intent: { ...view.prefs, ...view.pendingWorktreePrefs }, worktreePrefs: view.pendingWorktreePrefs, appPreferenceKeys: view.appPreferenceKeys,
-          customModels: providerCustomModels(provider) };
+        return { role: project.parentProjectId ? view.role : undefined, intent: { ...view.prefs, ...view.pendingWorktreePrefs }, worktreePrefs: view.pendingWorktreePrefs, appPreferenceKeys: view.appPreferenceKeys };
       },
       async confirmWorktreePrefs(prefs, applied, fallback) {
         if (!projectId || sessions.get(tabId)?.backend !== backend) throw new Error('Child Agent View changed during initialization');
@@ -970,7 +969,6 @@ async function startSession(
   send(IPC.AGENT_INIT_STATUS, tabId, { state: 'starting' });
 
   if (backend.getCapabilities) {
-    const customModels = providerCustomModels(provider);
     // `intent` originates in canonical `Project.agentViews[sessionId].prefs`
     // (`Project` is defined by `@shared/projects`),
     // carried through agent:init's opts → preload spread into AGENT_INIT
@@ -978,7 +976,7 @@ async function startSession(
     // capabilities event so renderer's status bar reflects saved prefs after
     // reconnect instead of the provider's hardcoded default ("ask" etc.).
     const intent = (opts as { intent?: AgentPrefs } | undefined)?.intent;
-    backend.getCapabilities(cwd, customModels, intent).then((caps) => {
+    backend.getCapabilities(cwd, intent).then((caps) => {
       if (sessions.get(tabId) !== session) { log.debug('agent', `ignored stale capabilities tabId=${tabId} sessionId=${sessionId}`); return; }
       // Capabilities first so AuthPane can read caps.authMethod for its
       // instructions; then flip auth (reusing the existing auth_required
@@ -1131,11 +1129,10 @@ async function reinitAfterLogin(tabId: string): Promise<void> {
   if (!session?.backend.getCapabilities) return;
   const tag = `[agent:${formatTabLogId(tabId)}]`;
   const provider = session.provider;
-  const customModels = providerCustomModels(provider);
   skillInvocations.close(session);
   session.backend.reconnect?.();
   try {
-    const caps = await session.backend.getCapabilities(session.cwd, customModels);
+    const caps = await session.backend.getCapabilities(session.cwd);
     if (sessions.get(tabId) !== session) return;
     const authenticated = applyPostAuthResult(tabId, session, caps);
     if (!authenticated) {
@@ -1152,13 +1149,6 @@ async function reinitAfterLogin(tabId: string): Promise<void> {
     publishDelegations();
     send(IPC.AGENT_INIT_STATUS, tabId, { state: 'failed', reason, recovery: recoveryFromError(err) });
   }
-}
-
-function providerCustomModels(provider: AgentProvider) {
-  const settings = loadSettings();
-  return settings.ok
-    ? settings.value.providerModels?.[provider as keyof NonNullable<typeof settings.value.providerModels>]
-    : undefined;
 }
 
 function applyPostAuthResult(

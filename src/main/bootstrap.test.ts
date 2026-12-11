@@ -144,7 +144,6 @@ describe('settings bootstrap', () => {
       themeName: 'tokyo-night',
       maxProjectWindows: maxProjectWindows || DEFAULT_SETTINGS.maxProjectWindows,
       sidebarWidth: 320,
-      providerModels: { claude: [{ id: 'custom' }] },
       keybindings: {
         ...DEFAULT_SETTINGS.keybindings,
         search: DEFAULT_SETTINGS.keybindings[FOCUS_WORKSPACE_CONTROLS_ACTION],
@@ -155,6 +154,22 @@ describe('settings bootstrap', () => {
     await saveSettings(settings);
     expect(JSON.parse(fs.readFileSync(settingsPath(), 'utf8'))).toEqual({ schemaVersion: 1, settings });
     expect(bootstrap().settings).toEqual(settings);
+  });
+
+  it('drops legacy providerModels when loading and saving versioned settings', async () => {
+    const { loadSettings, saveSettings } = await import('./settings-store');
+    const legacy = { fontSize: 17, providerModels: { claude: [{ id: 'legacy-model' }] } };
+    fs.writeFileSync(settingsPath(), JSON.stringify({ schemaVersion: 1, settings: legacy }));
+
+    const loaded = loadSettings();
+    if (!loaded.ok) throw new Error(loaded.message);
+    expect(loaded.value.fontSize).toBe(17);
+    expect(loaded.value).not.toHaveProperty('providerModels');
+
+    await saveSettings({ ...loaded.value, ...legacy });
+    const saved = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
+    expect(saved.settings.fontSize).toBe(17);
+    expect(saved.settings).not.toHaveProperty('providerModels');
   });
 
   it('backs up malformed settings before continuing with defaults', async () => {

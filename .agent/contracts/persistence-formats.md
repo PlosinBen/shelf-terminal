@@ -76,6 +76,7 @@ Shelf stores with versioned JSON formats share `src/main/storage/versioned-file.
 - **Format**: Two-space JSON with envelope `{ "schemaVersion": 1, "settings": { ... } }`. The payload follows `AppSettings` in `src/shared/types.ts`.
 - **Agent Profiles**. `agentProfiles` contains records with stable `id`, globally unique trimmed case-insensitive `name`, registry `provider`, `worker` and `consultant` booleans and optional nonblank `model`, `effort` and `description`. `codexWorkerPermission` independently sets the sandbox for new Codex workers.
 - **Migration**. Both unversioned settings and v1 migrate old provider defaults before field filtering. Matching trimmed model and effort pairs produce one shared profile. Differing pairs produce separate role profiles. A permission-only Codex entry sets the sandbox without creating a profile. An explicit `agentProfiles: []` is authoritative. The next successful save atomically writes canonical v1 fields. Unsupported versions preserve the original and stop startup. Malformed JSON follows the corrupt-file backup flow.
+- **Legacy model settings**. Loading either format ignores `providerModels`. The next successful save omits the retired field.
 - **Owner**: `src/main/settings-store.ts`.
 - **Retired data**: The upgrade leaves former PM note and history files in place. Shelf stops loading and migrating them. Agent history stays at IndexedDB v5 and still reads historical Telegram source and attachment metadata.
 

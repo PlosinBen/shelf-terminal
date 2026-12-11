@@ -26,19 +26,10 @@ describe('mergeSettingsDraft', () => {
     expect(() => mergeSettingsDraft(defaults, draft, latest)).toThrow('already exists');
   });
 
-  it('preserves the latest snapshot for an unchanged draft, including equivalent catalog arrays', () => {
-    const baseline = { ...defaults, providerModels: { claude: [{ id: 'opening' }] } };
-    const draft = { ...baseline, providerModels: { claude: [{ id: 'opening' }] } };
-    const latest = { ...baseline, pmActive: false, providerModels: { claude: [{ id: 'background' }] } };
+  it('preserves the latest snapshot for an unchanged draft', () => {
+    const baseline = { ...defaults, agentProfiles: [profile] };
+    const draft = { ...baseline, agentProfiles: [{ ...profile }] };
+    const latest = { ...baseline, agentProfiles: [{ ...profile, effort: 'high' }] };
     expect(mergeSettingsDraft(baseline, draft, latest)).toBe(latest);
   });
-
-  it('clears the last opening provider catalog while preserving a concurrently added provider', () => {
-    const baseline = { ...defaults, providerModels: { claude: [{ id: 'remove-me' }] } };
-    const draft = { ...baseline, providerModels: undefined };
-    const latest = { ...baseline, providerModels: { claude: [{ id: 'conflict' }], openai: [{ id: 'keep-me' }] } };
-    expect(mergeSettingsDraft(baseline, draft, latest).providerModels).toEqual({ openai: [{ id: 'keep-me' }] });
-    expect(mergeSettingsDraft(baseline, draft, baseline)).not.toHaveProperty('providerModels');
-  });
-
 });
