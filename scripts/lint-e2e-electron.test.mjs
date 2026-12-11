@@ -17,7 +17,8 @@ function lintFixture(path, source) {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, source);
 
-    const result = spawnSync(process.execPath, [oxlint, path], { cwd, encoding: 'utf8' });
+    // GitHub Actions annotations omit the custom help text asserted by these tests.
+    const result = spawnSync(process.execPath, [oxlint, '--format', 'default', path], { cwd, encoding: 'utf8' });
     if (result.error) throw result.error;
     return result;
   } finally {

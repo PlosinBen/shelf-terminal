@@ -15,6 +15,7 @@ title: Shelf — 驗證能力與執行入口
 - E2E 包含 build、耗時較長。用當前工具提供的背景執行方式啟動 `npm run test:e2e -- <spec>`（例如 Bash 工具的 `run_in_background`），保留輸出並追蹤完成。無背景工具時如實指出限制。
 - Electron E2E 透過 [共用 launcher](../e2e/launch-electron.ts) 啟動。macOS 預設以 Electron `-r` 在 app 入口載入前套用 `accessory` activation policy，並讓隔離的 Chromium profile 使用測試 keychain。只隱藏 BrowserWindow 仍可能在啟動時切換 macOS 前景或 Space。共用 fixture、個別 spec 的直接啟動及 connector fixture 都使用此入口。
 - `npm run lint` 透過 Oxlint 限制 `e2e/` 下的 Playwright `_electron` 匯入（含別名）。只有 `e2e/launch-electron.ts` 可以直接匯入，其他檔案請使用 `launchElectron` 或共用 Electron fixture。一般 `test`、`expect` 匯入可照常使用，Playwright 的 `.only` 仍會觸發 lint 錯誤。
+- Oxlint 的 GitHub Actions annotations 省略規則的自訂 `help` 文字。[E2E lint 測試](../scripts/lint-e2e-electron.test.mjs) 的 fixture 明確指定 `--format default`，讓測試在各環境都能核對退出碼與自訂提示。`npm run lint` 由 Oxlint 自動選擇格式，GitHub Actions 可照常取得 annotations。
 - 若 macOS worker 的 Electron 在測試斷言前以 `SIGABRT` 停在 `_RegisterApplication`，請依 PID 對照系統 sandbox log。若 WindowServer 或 LaunchServices 的 Mach lookup 遭拒，停止在該環境重試 GUI 案例。由可啟動 GUI 的 parent 或測試環境，在同一 worktree 與同一份變更上先跑一個受影響案例，確認啟動成功後再完成受影響的 specs；交付時記錄實際測試版本與結果。
 - `npm run test:unit` 執行 `e2e/launch-electron.test.ts`，驗證 macOS 預設與原生模式及 Linux／Windows 的 launch 參數，無需啟動 Electron。`e2e/app-startup.spec.ts` 在 macOS 啟動 Electron，核對共用 fixture 的 preload 成功在 ready 前執行。前景與 Space 是否切換需在 macOS 桌面觀察。
 - Renderer 行為的 E2E 驗證以受影響 spec 的實際執行結果為準。若環境前提不足而無法執行，完成其餘可獨立執行的檢查，回報已完成的檢查、未驗證的行為，以及執行 E2E 還缺的具體前提。
