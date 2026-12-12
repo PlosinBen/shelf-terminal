@@ -47,8 +47,15 @@ Existing manual relationships remain usable for their current process lifetime; 
 - `unknown`: write occurred without a receipt, or the ten-second receipt wait expired.
   Retain the result and prohibit automatic resend; a late receipt reconciles it.
 
-Internal D1 sends use the common message Sender, mirror user history and use existing clientMsgId
-correlation. Main filters those ids out of renderer optimistic projection. Execution drains
+Internal sends use the common message Sender and existing clientMsgId correlation.
+Worker assignments and standalone worktree startup prompts mirror into worker user history.
+On queue receipt, the parent timeline records a Markdown fold for each Autopilot report
+reminder, direct worker report, legacy result collection, or task resume. The fold label
+identifies the sender as `Autopilot` or `Worker (<worktree label>)`. The subtitle
+shows the ready report count and worker labels, the first non-empty result line, or the
+resumed goal. The fold body shows the ready report summaries, the full direct report or
+result, or the resumed goal. Main filters the submitted
+ids out of renderer optimistic projection. Execution drains
 independently after tool receipt. The delegation adapter maps common success to `received`,
 uncertain submission errors to `unknown`, and other errors to `failed`, preserving this MCP
 contract. Late receipt callbacks still reconcile the result slot. Ordinary UI optimistic queue

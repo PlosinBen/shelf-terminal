@@ -3,7 +3,7 @@ import { EXECUTION_STATE as ES, EXECUTION_LABEL } from '@shared/agent-execution'
 import React, { useState, useMemo, useContext, useRef, useLayoutEffect, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import type { AgentInputMessage } from '@shared/agent-input';
-import { CONSULTATION_FOLD_LABEL } from '@shared/agent-consultation';
+import { isConsultationFoldLabel } from '@shared/agent-consultation';
 import { AGENT_EXIT_INTERRUPTED_LABEL } from '@shared/app-exit';
 import { MCP_TOOL_CARD_LABEL } from '@shared/mcp';
 import { AgentDisplayContext } from './agent/AgentDisplayContext';
@@ -135,7 +135,7 @@ function FoldHeader({ label, subtitle, isExpanded, onToggle, summary, tabIndex }
       {summary
         ? <span className="agent-chevron-spacer" aria-hidden="true">&#9654;</span>
         : <span aria-hidden="true" className={`agent-chevron ${isExpanded ? 'expanded' : ''}`}>&#9654;</span>}
-      <span className="fold-label">{label}</span>
+      <span className="fold-label" title={label}>{label}</span>
       {subtitle && (
         <span className="fold-subtitle" title={subtitle}>{subtitle}</span>
       )}
@@ -530,7 +530,7 @@ export const AgentMessage = React.memo(function AgentMessage({ message, nested }
             <div className="fold-body fold-body-markdown">
               {isMcpTool
                 ? <McpToolMarkdown content={message.body.content} />
-                : <MessageMarkdown content={message.body.content} codeControls={message.label !== CONSULTATION_FOLD_LABEL} />}
+                : <MessageMarkdown content={message.body.content} codeControls={!isConsultationFoldLabel(message.label)} />}
             </div>
           )}
         </div>

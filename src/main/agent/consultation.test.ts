@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CONSULTATION_TOOL } from '@shared/agent-consultation';
+import { consultationFoldLabel, CONSULTATION_TOOL, isConsultationFoldLabel } from '@shared/agent-consultation';
 import type { WorktreePrefs } from '@shared/worktree-agent-prefs';
 import type { AgentProvider, AppSettings } from '@shared/types';
 import type { AppToolContext } from './app-tool';
@@ -131,7 +131,7 @@ describe('consultation manager', () => {
     expect(f.manager.submit({ consultationId: id, content: 'Confirmed finding' }, consultantContext(id))).toEqual({ consultationId: id, state: 'completed' });
     expect(() => f.manager.submit({ consultationId: id, content: 'Duplicate' }, consultantContext(id))).toThrow('consultation_not_running');
     expect(f.fold).toHaveBeenCalledExactlyOnceWith(caller.agentTabId, {
-      type: 'fold_markdown', msgId: expect.any(String), label: 'Consult', subtitle: expect.stringMatching(/Claude.*confirmed.*s$/),
+      type: 'fold_markdown', msgId: expect.any(String), label: 'Consult (Claude)', subtitle: expect.stringMatching(/^confirmed · \d+\.\ds — Confirmed finding$/),
       body: { content: 'Confirmed finding' },
     });
     expect(f.wake).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ consultationId: id }), expect.stringContaining('Confirmed finding'), expect.any(Function));
@@ -268,4 +268,11 @@ describe('consultation manager', () => {
     expect(f.wake).not.toHaveBeenCalled();
     f.manager.dispose();
   });
+});
+it('recognizes current and persisted legacy consultation folds', () => {
+  expect(consultationFoldLabel('codex')).toBe('Consult (Codex)');
+  expect(isConsultationFoldLabel('Consult (Codex)')).toBe(true);
+  expect(isConsultationFoldLabel('Consult')).toBe(true);
+  expect(isConsultationFoldLabel('Consult ()')).toBe(false);
+  expect(isConsultationFoldLabel('Worker (Consult)')).toBe(false);
 });

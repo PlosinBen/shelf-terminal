@@ -52,7 +52,7 @@ import { getProjectsRepository } from '../projects/repository-provider';
 import { validateViewBinding } from './view-binding';
 import { sameProjectTarget } from '@shared/project-target';
 import { isWorktreeUnavailable, worktreeLabel } from '@shared/worktree';
-import { DELEGATION as D, type AgentViewRef, type DelegationPicker, type DelegationView, type DelegationUiAction, type WorktreeHandoff } from '@shared/agent-delegation';
+import { DELEGATION as D, type AgentViewRef, type DelegationPicker, type DelegationView, type DelegationUiAction, type HandoffFold, type WorktreeHandoff } from '@shared/agent-delegation';
 import { createDelegationService, delegationRunning, updateQueueActivity } from './delegation';
 import { createMessageSender } from './message-sender';
 import { SUBMISSION_ERROR as E, QUEUE_PROJECTION as P, submissionFailed, isSubmissionUncertain, type SubmissionResult } from '@shared/agent-submission';
@@ -286,6 +286,17 @@ function publishWorkerExecution(session: SessionInstance | undefined) {
   if (!delegations.hasIncoming(ref)) return;
   sendDelegationSnapshots();
 }
+function submitHandoff(tabId: string, message: AgentInputMessage, fold?: HandoffFold, received?: () => void, settled?: () => void) {
+  return messageSender.submit(tabId, message, {
+    projection: P.MIRRORED,
+    onDispatch: fold ? undefined : () => mirrorInput(tabId, message),
+    onReceived: () => {
+      received?.();
+      if (fold) send(IPC.AGENT_MESSAGE, tabId, { type: 'fold_markdown', msgId: message.msgId, ...fold });
+    },
+    onSettled: settled,
+  });
+}
 const delegations = createDelegationService({
   activeParent: ref => autopilot.activeParent(ref),
   requireActiveTask: (caller, worker) => autopilot.requireActiveTask(caller, worker),
@@ -298,13 +309,10 @@ const delegations = createDelegationService({
     if (session?.sessionId !== worker.agentViewId || !session.backend.interruptWork) throw new Error('Child execution is unavailable');
     return session.backend.interruptWork(msgId);
   },
-  deliver: async (target, message, accepted, settled) => {
+  deliver: async (target, message, accepted, settled, fold) => {
     const session = sessions.get(target.tabId);
     if (!session || session.sessionId !== target.agentViewId) return { state: D.DELIVERY.FAILED, error: 'Target View closed' };
-    const result = await messageSender.submit(target.tabId, message, {
-      projection: P.MIRRORED, onReceived: accepted, onSettled: settled,
-      onDispatch: () => mirrorInput(target.tabId, message),
-    });
+    const result = await submitHandoff(target.tabId, message, fold, accepted, settled);
     return result.ok ? { state: D.DELIVERY.RECEIVED }
       : { state: isSubmissionUncertain(result.error) ? D.DELIVERY.UNKNOWN : D.DELIVERY.FAILED, error: result.error.message };
   },
@@ -319,12 +327,10 @@ const autopilot: AutopilotRuntime = createAutopilot({
       sessionId: session.sessionId, projectId: session.projectId, retry: true,
     });
   },
-  input: async (view, content) => {
+  input: async (view, content, fold) => {
     const built = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content });
     if (!built.ok) throw new Error(built.error);
-    const result = await messageSender.submit(view.tabId, built.message, {
-      projection: P.MIRRORED, onDispatch: () => mirrorInput(view.tabId, built.message),
-    });
+    const result = await submitHandoff(view.tabId, built.message, fold);
     if (!result.ok) {
       send(IPC.AGENT_MESSAGE, view.tabId, { type: 'error', content: result.error.message });
       throw new Error(result.error.message);

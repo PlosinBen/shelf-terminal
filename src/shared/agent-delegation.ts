@@ -1,3 +1,15 @@
+export const AUTOPILOT_FOLD_LABEL = 'Autopilot';
+
+export function workerFoldLabel(workerLabel: string): string {
+  return `Worker (${workerLabel})`;
+}
+
+export interface HandoffFold {
+  label: string;
+  subtitle: string;
+  body: { content: string };
+}
+
 /** Shelf delegation is independent of provider turns and native background tasks. */
 export const DELEGATION = {
   OP: {

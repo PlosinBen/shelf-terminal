@@ -1,9 +1,10 @@
 import { AGENT_INPUT_SOURCE, createAgentInputMessage, type AgentInputMessage } from '@shared/agent-input';
 import { WORK_INTERRUPT, type WorkInterruptResult } from '@shared/agent-queue-cancel';
 import {
-  DELEGATION as D, sameAgentView, type AgentViewRef, type DelegationView,
-  type ReportSummary, type DelegationSnapshot, type DeliveryReceipt,
+  AUTOPILOT_FOLD_LABEL, DELEGATION as D, sameAgentView, workerFoldLabel, type AgentViewRef, type DelegationView,
+  type ReportSummary, type DelegationSnapshot, type DeliveryReceipt, type HandoffFold,
 } from '@shared/agent-delegation';
+import { firstNonEmptyLine } from '@shared/first-non-empty-line';
 
 import { AUTOPILOT as A, type AutopilotParent } from '@shared/autopilot';
 
@@ -31,9 +32,14 @@ interface Autopilot {
 interface Entry extends Omit<DelegationSnapshot, 'resultState' | 'autopilot'> {
   result: ResultSlot | null; pilot?: Autopilot; latestMessageId?: string;
 }
+
+function workerReportFold(worker: DelegationView, content: string): HandoffFold {
+  return { label: workerFoldLabel(worker.projectName), subtitle: firstNonEmptyLine(content), body: { content } };
+}
+
 export interface DelegationDeps {
   views(): DelegationView[];
-  deliver(target: DelegationView, message: AgentInputMessage, received: () => void, settled?: () => void): Promise<DeliveryReceipt>;
+  deliver(target: DelegationView, message: AgentInputMessage, received: () => void, settled?: () => void, fold?: HandoffFold): Promise<DeliveryReceipt>;
   interrupt?(caller: AgentViewRef, worker: DelegationView, delegationId: string, msgId: string): Promise<WorkInterruptResult>;
   changed(): void;
   mintId(): string;
@@ -145,6 +151,18 @@ export function createDelegationService(deps: DelegationDeps) {
     if (!report) throw new Error('Report is unavailable for this parent');
     return report;
   }
+  function queueReminderFold(reports: Report[]): HandoffFold {
+    const items = reports.map(report => ({
+      worker: currentView(get(report.delegationId).spike).projectName,
+      summary: firstNonEmptyLine(report.content),
+    }));
+    const count = items.length;
+    return {
+      label: AUTOPILOT_FOLD_LABEL,
+      subtitle: `${count} ${count === 1 ? 'report' : 'reports'} ready · ${items.map(item => item.worker).join(', ')}`,
+      body: { content: items.map(item => `- ${item.worker} — ${item.summary}`).join('\n') },
+    };
+  }
   async function notify(entry: Entry, reports: Report[], single = false, connectParent?: (parent: AgentViewRef) => Promise<void>) {
     if (!reports.length) return;
     const parentKey = key(entry.main);
@@ -156,8 +174,11 @@ export function createDelegationService(deps: DelegationDeps) {
     try {
       if (connectParent && !currentView(entry.main).available) await connectParent(entry.main);
       if (single && !entry.pilot?.reports.includes(reports[0])) throw new Error('Report no longer available');
-      const receipt = await deps.deliver(live(entry.main), message(entry.spike,
-        `[Shelf Autopilot] ${instruction} Use ${D.TOOL.CONSUME} when handled. Review the task and send follow-up work with ${D.TOOL.SEND} if needed.`), () => {});
+      const parent = live(entry.main);
+      const fold = single ? workerReportFold(currentView(entry.spike), reports[0].content)
+        : queueReminderFold(ownedReports(parent, true));
+      const receipt = await deps.deliver(parent, message(entry.spike,
+        `[Shelf Autopilot] ${instruction} Use ${D.TOOL.CONSUME} when handled. Review the task and send follow-up work with ${D.TOOL.SEND} if needed.`), () => {}, undefined, fold);
       if (receipt.state !== D.DELIVERY.RECEIVED) error = receipt.error ?? receipt.state;
     } catch (cause) { error = String(cause); }
     // Keep an uncertain notification claimed. A user can explicitly send the report again.
@@ -443,13 +464,14 @@ export function createDelegationService(deps: DelegationDeps) {
       if (!slot || slot.state !== D.RESULT.READY) throw new Error('No result is ready for extraction');
       const main = live(entry.main);
       if (!main.available) throw new Error('Main Agent View is not available');
-      const input = message(live(entry.spike), `[Shelf delegation ${entry.id} result]\n\n${slot.content}`);
+      const worker = live(entry.spike);
+      const input = message(worker, `[Shelf delegation ${entry.id} result]\n\n${slot.content}`);
       slot.state = D.RESULT.EXTRACTING; deps.changed();
       const received = () => {
         if (entries.get(id) === entry && entry.result === slot) { entry.result = null; deps.changed(); }
       };
       let receipt: DeliveryReceipt;
-      try { receipt = await deps.deliver(main, input, received); }
+      try { receipt = await deps.deliver(main, input, received, undefined, workerReportFold(worker, slot.content)); }
       catch (error) { receipt = { state: D.DELIVERY.UNKNOWN, error: String(error) }; }
       if (receipt.state === D.DELIVERY.RECEIVED) received();
       else if (entries.get(id) === entry && entry.result === slot) {

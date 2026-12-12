@@ -1,8 +1,8 @@
 import { discoverAgentProfiles, selectAgentProfile } from '@shared/agent-profiles';
 import { isAgentProvider } from '@shared/agent-providers';
 import { randomUUID } from 'node:crypto';
-import { CONSULTATION_FOLD_LABEL, CONSULTATION_TOOL, type ConsultationRawEvent, type ConsultationSnapshot } from '@shared/agent-consultation';
-import { providerLabel } from '@shared/agent-providers';
+import { consultationFoldLabel, CONSULTATION_TOOL, type ConsultationRawEvent, type ConsultationSnapshot } from '@shared/agent-consultation';
+import { firstNonEmptyLine } from '@shared/first-non-empty-line';
 import { WORK_INTERRUPT } from '@shared/agent-queue-cancel';
 import type { AgentMessage, AgentProvider, AppSettings } from '@shared/types';
 import type { WorktreePrefs } from '@shared/worktree-agent-prefs';
@@ -119,9 +119,11 @@ export function createConsultationManager(deps: Dependencies) {
     if (state !== 'idle') {
       const model = confirmedModel ?? requestedModel;
       const duration = ((settledAt - turn.startedAt) / 1000).toFixed(1);
+      const metadata = [model, `${duration}s`].filter(Boolean).join(' · ');
+      const summary = firstNonEmptyLine(content);
       deps.fold(ownerTabId, {
-        type: 'fold_markdown', msgId: randomUUID(), label: CONSULTATION_FOLD_LABEL,
-        subtitle: [providerLabel(provider), model, `${duration}s`].filter(Boolean).join(' · '),
+        type: 'fold_markdown', msgId: randomUUID(), label: consultationFoldLabel(provider),
+        subtitle: summary ? `${metadata} — ${summary}` : metadata,
         body: { content },
       });
     }

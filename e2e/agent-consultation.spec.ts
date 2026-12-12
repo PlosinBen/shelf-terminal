@@ -86,8 +86,9 @@ test('inspects, completes and dismisses read-only consultations', async ({ shelf
   await expect(bar.getByRole('status')).toHaveCount(0);
   await workspace.screenshot({ path: info.outputPath('consultation-inspect.png'), animations: 'disabled' });
 
-  const consultCards = owner.locator('.agent-msg-fold').filter({ has: page.getByText('Consult', { exact: true }) });
+  const consultCards = owner.locator('.agent-msg-fold').filter({ has: page.getByText('Consult (Claude)', { exact: true }) });
   const resultCard = consultCards.first();
+  await expect(resultCard.locator('.fold-subtitle')).toHaveText(/^fake-model · \d+\.\ds — Fake consultation conclusion/);
   const toggle = resultCard.getByRole('button');
   await expect(toggle).toHaveCount(1);
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
@@ -141,7 +142,7 @@ test('inspects, completes and dismisses read-only consultations', async ({ shelf
         const request = db.transaction('messages').objectStore('messages').getAll();
         request.onsuccess = () => resolve({
           ownerFold: request.result.some(message => message.type === 'fold_markdown'
-            && message.label === 'Consult' && message.body?.content.includes('Fake consultation conclusion')),
+            && message.label === 'Consult (Claude)' && message.body?.content.includes('Fake consultation conclusion')),
           consultantReply: request.result.some(message => message.type === 'reply'
             && message.content === 'Fake read-only consultation'),
         });

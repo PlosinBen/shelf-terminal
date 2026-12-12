@@ -9,7 +9,7 @@ import type { WorktreePrefsDraft } from '@shared/worktree-agent-prefs';
 import path from 'node:path';
 import { app, ipcMain, type BrowserWindow } from 'electron';
 import { AUTOPILOT as A, AUTOPILOT_WORKER_ROLE, developmentGrants, releaseWorkerSchema, WORKTREE_STARTUP_MESSAGE, type TaskControl, type TaskWorker, type AutopilotSnapshot, type ReleaseWorker } from '@shared/autopilot';
-import { DELEGATION as D, sameAgentView, type DelegationView, type AgentViewRef, type WorktreeHandoff } from '@shared/agent-delegation';
+import { AUTOPILOT_FOLD_LABEL, DELEGATION as D, sameAgentView, type DelegationView, type AgentViewRef, type HandoffFold, type WorktreeHandoff } from '@shared/agent-delegation';
 import { isWorktreeUnavailable, worktreeLabel } from '@shared/worktree';
 import { WORKTREE_MERGE, WorktreeMergeFailure } from '@shared/worktree-merge';
 import { buildWorktreeChildConfig, validateWorktreeAgent, type WorktreeStartupOptions } from '@shared/worktree-child-config';
@@ -30,7 +30,7 @@ interface Dependencies {
   views(): DelegationView[];
   service: DelegationService;
   window(): BrowserWindow | null;
-  input(view: DelegationView, content: string): Promise<void>;
+  input(view: DelegationView, content: string, fold?: HandoffFold): Promise<void>;
   retryInitialization?(view: DelegationView): Promise<void>;
 }
 
@@ -465,7 +465,11 @@ export function createAutopilot(deps: Dependencies) {
       disconnected.delete(task.id);
       tasks().resume(task.id);
       publish();
-      await deps.input(parent, '[Shelf Autopilot] Task resumed: ' + task.goal + '. Use ' + A.TOOL.LIST + ' to check current worker states and decide the next step.');
+      await deps.input(parent, '[Shelf Autopilot] Task resumed: ' + task.goal + '. Use ' + A.TOOL.LIST + ' to check current worker states and decide the next step.', {
+        label: AUTOPILOT_FOLD_LABEL,
+        subtitle: `Task resumed — ${task.goal}`,
+        body: { content: task.goal },
+      });
     } else throw new Error('Unknown task control');
     publish();
   }

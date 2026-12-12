@@ -86,7 +86,13 @@ test.describe('unified Autopilot takeover', () => {
     const entry = await selectAndStart();
     expect(entry.autopilot).toBeDefined();
     await expect(panel().locator('.autopilot-report-count')).toHaveText('1 report');
-    await expect((await activeProject()).locator('.agent-messages:visible')).toContainText('[Shelf Autopilot]');
+    const messages = (await activeProject()).locator('.agent-messages:visible');
+    const reminder = messages.locator('.agent-msg-fold').filter({ has: page.locator('.fold-label', { hasText: /^Autopilot$/ }) });
+    await expect(reminder.locator('.fold-subtitle')).toHaveText('1 report ready · spike');
+    await expect(reminder.locator('.fold-body')).toContainText('EXPERIMENT RESULT A');
+    await expect(messages.locator('.agent-msg-reply', { hasText: 'list reports ready for automatic delivery' })).toBeVisible();
+    await expect(messages.locator('.agent-msg-user', { hasText: '[Shelf Autopilot]' })).toHaveCount(0);
+    await reminder.screenshot({ path: testInfo.outputPath('autopilot-report-fold.png'), animations: 'disabled' });
     await expect(panel().getByRole('button', { name: 'Collect result' })).toHaveCount(0);
     const state = await page.evaluate(() => window.shelfApi.autopilot.current());
     expect(state.parents[0].grants).toEqual({ attach: false, target: '', merge: false, close: false });
@@ -101,6 +107,7 @@ test.describe('unified Autopilot takeover', () => {
     await expect(modelLabel).toContainText(entry.spike.displayName);
     const model = 'fake-runtime-worker-model-' + 'long-unbroken-model-'.repeat(5) + 'end';
     const workerPage = await projectPage(page, entry.spike.projectId);
+    await expect(workerPage.locator('.agent-msg-user', { hasText: '[Shelf delegation' })).toHaveCount(1);
     await workerPage.evaluate(({ tabId, model }) => window.shelfApi.agent.configure(tabId, {
       requestId: 'worker-model-change', key: 'model', value: model,
     }), { tabId: entry.spike.tabId, model });
@@ -328,7 +335,7 @@ test.describe('unified Autopilot takeover', () => {
       .toMatchObject({ projectId: entry.main.projectId, agentViewId: entry.main.agentViewId });
     await expect(page.locator('.autopilot-panel')).toHaveCount(0);
   });
-  test('a reconnected parent can send a retained report without resuming a task', async () => {
+  test('a reconnected parent can send a retained report without resuming a task', async ({}, info) => {
     await selectAndStart();
     await expect(panel().locator('.autopilot-report-count')).toHaveText('1 report');
     const worker = panel().locator('.autopilot-worker');
@@ -354,7 +361,18 @@ test.describe('unified Autopilot takeover', () => {
     await expect(inbox).toContainText('EXPERIMENT RESULT A');
     await inbox.getByRole('button', { name: 'Send this report' }).click();
     await expect(panel().getByRole('button', { name: 'Pause reports' })).toBeVisible();
-    await expect((await activeProject()).locator('.agent-messages:visible')).toContainText('Read only report');
+    const messages = (await activeProject()).locator('.agent-messages:visible');
+    const workerLabel = page.locator('.fold-label', { hasText: /^Worker \(spike\)$/ });
+    const report = messages.locator('.agent-msg-fold').filter({ has: workerLabel });
+    const label = report.locator('.fold-label');
+    await expect(label).toHaveAttribute('title', 'Worker (spike)');
+    await expect(label).toHaveCSS('max-width', '280px');
+    await expect(label).toHaveCSS('text-overflow', 'ellipsis');
+    await expect(report.locator('.fold-subtitle')).toHaveText('EXPERIMENT RESULT A');
+    await expect(report.locator('.fold-body')).toContainText('EXPERIMENT RESULT A');
+    await expect(messages.locator('.agent-msg-reply', { hasText: 'Read only report' })).toBeVisible();
+    await expect(messages.locator('.agent-msg-user', { hasText: 'Read only report' })).toHaveCount(0);
+    await report.screenshot({ path: info.outputPath('worker-report-fold.png'), animations: 'disabled' });
     expect((await page.evaluate(() => window.shelfApi.autopilot.current())).tasks.every(task => !task.active)).toBe(true);
     await (await activeProject()).locator('.tab-bar .tab').first().click();
     await expect(inbox).toBeVisible();

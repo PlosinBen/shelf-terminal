@@ -243,7 +243,9 @@ it('resumes a saved Antigravity parent and worker without replaying the assignme
   await control(null, { kind: AUTOPILOT.CONTROL.RESUME, taskId: task.id } satisfies TaskControl);
   expect(runtime.list(caller).tasks[0].active).toBe(true);
   expect(service.snapshots()[0]).toMatchObject({ main: caller, spike: target });
-  expect(input).toHaveBeenCalledExactlyOnceWith(caller, expect.stringContaining('Task resumed'));
+  expect(input).toHaveBeenCalledExactlyOnceWith(caller, expect.stringContaining('Task resumed'), {
+    label: 'Autopilot', subtitle: `Task resumed — ${task.goal}`, body: { content: task.goal },
+  });
   expect(deliver).not.toHaveBeenCalled();
 });
 

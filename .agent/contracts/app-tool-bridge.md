@@ -27,7 +27,7 @@ Main binds the caller's project, View, tab and provider to its transport and che
 | `consultation.consult` | Returns immediately with a new consultation ID in `starting` state. Startup accepts a provider or named profile. Follow-up by ID requires the same owner, a live session, a drained previous turn and current project authorization. Follow-up rejects a supplied profile. |
 | `consultation.get` | Read a snapshot by ID or the latest active consultation or submitted result. A submitted conclusion remains readable after dismissal until the owner closes. |
 | `consultation.stop` | Confirm interruption of a running turn and retain the session for follow-up. |
-| `consultation.submit` | Accept the bound consultant's conclusion once per turn and emit a `Consult` Markdown fold to the owner timeline. |
+| `consultation.submit` | Accept the bound consultant's conclusion once per turn and emit a `Consult (<provider>)` Markdown fold to the owner timeline. The subtitle shows the model when available, elapsed time and first non-empty line. Legacy `Consult` folds retain their read-only Markdown rendering. |
 
 The [shared consultation contract](../../src/shared/agent-consultation.ts) defines tool names and snapshots. See [consultation IPC](ipc-channels.md#consultation-shelfapiconsultation) for user-side inspection and dismissal.
 

@@ -1,7 +1,20 @@
 import type { AutopilotWorkerRole } from './autopilot';
+import { providerLabel } from './agent-providers';
+import type { AgentProvider } from './types';
 
 export const CONSULTANT_ROLE = 'consultant';
 export const CONSULTATION_FOLD_LABEL = 'Consult';
+const CONSULTATION_FOLD_PREFIX = `${CONSULTATION_FOLD_LABEL} (`;
+
+export function consultationFoldLabel(provider: AgentProvider): string {
+  return `${CONSULTATION_FOLD_PREFIX}${providerLabel(provider)})`;
+}
+
+export function isConsultationFoldLabel(label: string): boolean {
+  return label === CONSULTATION_FOLD_LABEL
+    || (label.startsWith(CONSULTATION_FOLD_PREFIX) && label.endsWith(')')
+      && label.length > CONSULTATION_FOLD_PREFIX.length + 1);
+}
 export type AgentSessionRole = AutopilotWorkerRole | typeof CONSULTANT_ROLE;
 
 export const CONSULTATION_TOOL = {

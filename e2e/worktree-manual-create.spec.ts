@@ -1608,7 +1608,13 @@ test.describe('user-initiated worktree create', () => {
     expect(fs.readFileSync(taskFile, 'utf8')).toBe(seededState);
     await expect(panel.getByRole('button', { name: /Pause reports|Autopilot permissions/ })).toHaveCount(0);
     await row.getByRole('button', { name: 'Resume coordination', exact: true }).click();
-    await expect((await activeProject()).locator('.agent-messages:visible')).toContainText('Task resumed: feature/resume', { timeout: 20_000 });
+    const messages = (await activeProject()).locator('.agent-messages:visible');
+    const resumed = messages.locator('.agent-msg-fold').filter({ hasText: 'Task resumed — feature/resume' });
+    await expect(resumed.locator('.fold-label')).toHaveText('Autopilot', { timeout: 20_000 });
+    await expect(resumed.locator('.fold-body')).toHaveText('feature/resume');
+    await expect(messages.locator('.agent-msg-reply', { hasText: 'Task resumed: feature/resume' })).toBeVisible();
+    await expect(messages.locator('.agent-msg-user', { hasText: 'Task resumed: feature/resume' })).toHaveCount(0);
+    await resumed.screenshot({ path: info.outputPath('autopilot-resumed-fold.png'), animations: 'disabled' });
     await expect(panel.getByRole('button', { name: 'Pause reports' })).toBeVisible();
     await expect(panel.getByRole('button', { name: 'Resume coordination' })).toHaveCount(0);
     await expect(panel.locator('.autopilot-worker')).toHaveCount(1);

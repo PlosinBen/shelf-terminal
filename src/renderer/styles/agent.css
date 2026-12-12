@@ -675,6 +675,10 @@ button.fold-header {
 }
 
 .fold-label {
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: bold;
   color: var(--agent-fold-label);
   font-size: var(--text-sm);

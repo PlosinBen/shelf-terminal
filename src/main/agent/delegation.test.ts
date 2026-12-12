@@ -145,11 +145,15 @@ describe('Shelf delegation', () => {
   });
   it('keeps one result and relation across extraction and subsequent phases; state never leaks result', async () => {
     const { service, main, spike, deliver, start } = setup(); const id = await start();
-    service.progress(spike, id, 'progress secret'); service.submit(spike, id, 'result secret');
+    service.progress(spike, id, 'progress secret'); service.submit(spike, id, '\n  result secret\n\nFull details');
     expect(() => service.submit(spike, id, 'overwrite')).toThrow(D.ERROR.RESULT_EXISTS);
     expect(JSON.stringify(service.status(main, id))).not.toMatch(/secret/);
     expect(JSON.stringify(service.snapshots())).not.toContain('result secret');
     await service.extract(id);
+    expect(deliver.mock.calls[0][4]).toBeUndefined();
+    expect(deliver.mock.calls[1][4]).toEqual({
+      label: 'Worker (spike)', subtitle: 'result secret', body: { content: '\n  result secret\n\nFull details' },
+    });
     expect(service.snapshots()[0].resultState).toBeNull();
     await service.send(main, id, 'verify B');
     service.submit(spike, id, 'B result');
@@ -365,6 +369,9 @@ describe('Autopilot worktree handoff', () => {
     expect(() => service.submit(other, b, 'wrong assignment', work.workId)).toThrow('Unknown work ID');
     await service.sendReport(a, reportId);
     expect(deliver.mock.calls[0][1].content).toContain(reportId);
+    expect(deliver.mock.calls[0][4]).toEqual({
+      label: 'Worker (spike)', subtitle: 'A verified', body: { content: 'A verified' },
+    });
     expect(service.getReport(main, reportId)).toEqual(service.getReport(main, reportId));
     expect(service.getReport(main, reportId)).toMatchObject({ workId: work.workId, content: 'A verified' });
     expect(service.consumeReport(main, reportId)).toEqual({ remaining: 1 });
@@ -375,8 +382,25 @@ describe('Autopilot worktree handoff', () => {
     expect(deliver).toHaveBeenCalledTimes(1);
     await service.resumeReports(b);
     expect(deliver).toHaveBeenCalledTimes(2);
+    expect(deliver.mock.calls[1][4]).toEqual({
+      label: 'Autopilot', subtitle: '1 report ready · other', body: { content: '- other — B finished' },
+    });
     expect(service.listReports(main, true).reports.map(r => r.summary)).toEqual(['B finished']);
     expect(service.listReports(main).count).toBe(2);
     await expect(service.send(main, a, 'again')).rejects.toThrow('no longer exists');
+  });
+  it('summarizes all ready reports in arrival order when resuming their delivery', async () => {
+    const { main, spike, other, service, deliver } = setup();
+    service.reserve(main, spike, undefined, 'a');
+    service.reserve(main, other, undefined, 'b');
+    service.pauseParentReports(main);
+    service.submit(other, 'b', 'B finished');
+    service.submit(spike, 'a', 'A verified');
+    await service.resumeReports('a');
+    expect(deliver).toHaveBeenCalledTimes(1);
+    expect(deliver.mock.calls[0][4]).toEqual({
+      label: 'Autopilot', subtitle: '2 reports ready · other, spike',
+      body: { content: '- other — B finished\n- spike — A verified' },
+    });
   });
 });
