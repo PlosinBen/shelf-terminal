@@ -18,6 +18,10 @@ Project, PTY, settings, Git review, dialog, link and worker authorization handle
 
 `window:confirm-reload` is a payload-free send from the Shelf main-frame preload when a trusted ordinary reload key targets Shelf chrome, Terminal, or Agent. Main validates the sender and displays the existing Reload Shelf confirmation.
 
+## System resume
+
+`shelfApi.onSystemResume(callback)` subscribes to the payload-free `window:system-resumed` notification. Main sends it to the main window on Electron's power resume event. The Attention Queue recomputes from its current local sources and continues to observe health updates as they arrive.
+
 ## linkOpen (`shelfApi.linkOpen`)
 
 `linkOpen(input: LinkOpenInput): Promise<LinkOpenResult>` invokes `LINK_OPEN.submit` (`link-open:submit`). Types and channel/source-attribute constants live in `src/shared/link-open-intent.ts`. See [Link Open / external URL intent](external-url-intent.md) for destinations, validation and preview limits.

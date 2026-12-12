@@ -1,5 +1,5 @@
 import { detachedWindowContents, registerProjectWindowHandlers } from './detached-project-windows';
-import { app, BrowserWindow, dialog, Menu, ipcMain } from 'electron';
+import { app, BrowserWindow, dialog, Menu, ipcMain, powerMonitor } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import { killAllPtys, setPtyObserver } from './pty-manager';
@@ -149,6 +149,10 @@ function createWindow() {
     if (event.sender === win.webContents && event.senderFrame === win.webContents.mainFrame) confirmReload();
   };
   ipcMain.on(IPC.WINDOW_CONFIRM_RELOAD, onConfirmReload);
+  const onResume = () => {
+    if (!win.isDestroyed()) win.webContents.send(IPC.WINDOW_SYSTEM_RESUMED);
+  };
+  powerMonitor.on('resume', onResume);
 
   if (process.env.VITE_DEV_SERVER_URL) {
     win.loadURL(process.env.VITE_DEV_SERVER_URL);
@@ -157,6 +161,7 @@ function createWindow() {
   }
 
   win.on('closed', () => {
+    powerMonitor.removeListener('resume', onResume);
     ipcMain.removeListener(IPC.WINDOW_CONFIRM_RELOAD, onConfirmReload);
     setMainWindow(null);
   });

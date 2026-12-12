@@ -16,6 +16,8 @@ import { emit, Events } from '../events';
 import { FOCUS_WORKSPACE_CONTROLS_ACTION, TOGGLE_CONNECTED_FILTER_ACTION, type KeybindingAction } from '@shared/types';
 import { hasRendererOverlay } from '../utils/renderer-overlay';
 import { OPEN_SHELF_MODAL_SURFACE } from '@shared/shelf-modal';
+import { ATTENTION_SURFACE, TOGGLE_ATTENTION_EVENT, attentionShortcutAction } from '../attention-navigation';
+import { detachedProjectId } from '../project-window-state';
 import { WORKSPACE_CONTROL_SELECTOR } from '../utils/workspace-controls';
 import { formatCombo } from '../utils/format-keybinding';
 import {
@@ -136,6 +138,19 @@ export function useKeybindings() {
       const raw = comboToAction.get(eventToCombo(e));
       if (!raw) return;
       const modal = document.querySelector(OPEN_SHELF_MODAL_SURFACE);
+      if (raw === 'toggleAttentionQueue') {
+        if (detachedProjectId) return;
+        const ownModal = modal?.classList.contains(ATTENTION_SURFACE);
+        const blocked = ownModal
+          ? document.querySelectorAll(OPEN_SHELF_MODAL_SURFACE).length > 1
+          : hasRendererOverlay();
+        const action = attentionShortcutAction(e, blocked);
+        if (action === 'pass') return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (action === 'toggle') window.dispatchEvent(new Event(TOGGLE_ATTENTION_EVENT));
+        return;
+      }
       if (modal?.querySelector('.command-picker') && raw === 'openCommandPicker') {
         e.preventDefault();
         toggleCommandPicker();

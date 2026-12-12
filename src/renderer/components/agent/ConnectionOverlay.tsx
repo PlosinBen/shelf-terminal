@@ -4,7 +4,7 @@ import { emitAgent } from '../../events';
 import React from 'react';
 import { useAgentTab } from '../../agentTabStore';
 import { useTabConnectionHealth } from '../../store';
-import { isAutomaticStopRecovery } from '../../agent-connection-recovery';
+import { agentReconnectPresentation } from '../../agent-connection-recovery';
 import { initPhaseLabel } from './init-phase';
 
 interface Props {
@@ -17,7 +17,7 @@ export function ConnectionOverlay({ tabId, onRetry }: Props) {
   const initStatus = tab?.initStatus ?? 'starting';
   const starting = initStatus === 'starting';
   const dead = useTabConnectionHealth(tabId)?.state === 'dead';
-  const automaticStopRecovery = isAutomaticStopRecovery(tab);
+  const presentation = agentReconnectPresentation(tab, dead);
   const recovery = recoverySelection(tab?.initRecovery);
   const retryDefault = recovery && (
     <button className="conn-btn conn-btn-next" onClick={() => emitAgent('agent:recoverPref', { tabId })}>
@@ -25,8 +25,8 @@ export function ConnectionOverlay({ tabId, onRetry }: Props) {
     </button>
   );
 
-  if (automaticStopRecovery && !dead) return null;
-  if (tab?.recoveringConnection && starting && !automaticStopRecovery) {
+  if (presentation === 'hidden') return null;
+  if (presentation === 'reconnecting') {
     return (
       <div className="agent-loading" role="status">
         <span className="agent-loading-spinner" aria-hidden="true" />
@@ -34,12 +34,12 @@ export function ConnectionOverlay({ tabId, onRetry }: Props) {
       </div>
     );
   }
-  if (tab?.recoveringConnection || (initStatus === 'ready' && dead)) {
+  if (presentation === 'manual') {
     return (
       <div className="agent-connection-banner" role="alert">
         <strong>{!dead && tab?.initPhase === AGENT_STOP_RECOVERY_PHASE ? 'Could not restore agent connection' : 'Connection lost'}</strong>
         {tab?.initError && <span>{tab.initError}</span>}
-        <button className="conn-btn conn-btn-next" onClick={onRetry}>Reconnect</button>
+        <button className="conn-btn conn-btn-next agent-reconnect-action" onClick={onRetry}>Reconnect</button>
         {retryDefault}
       </div>
     );

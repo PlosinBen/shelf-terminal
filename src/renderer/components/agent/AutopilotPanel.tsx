@@ -10,6 +10,7 @@ import { emitAgent } from '../../events';
 import { GearIcon, PauseIcon, PlayIcon } from '../icons';
 import { AutopilotGrants } from './AutopilotGrants';
 import { getProjectById } from '../../store';
+import { AUTOPILOT_OWNER_ATTRIBUTES } from '../../attention-navigation';
 import { autopilotTargetIssue, readAutopilotBranches, type AutopilotBranches } from './autopilot-branches';
 
 type WorkerRowData = {
@@ -204,7 +205,8 @@ export function AutopilotPanel({ owner, projectName, onConfirmStop }: {
     catch (error) { setResumeErrors(errors => ({ ...errors, [taskId]: { delegationId, message: String(error) } })); }
     finally { setResuming(false); }
   }
-  return <section className="autopilot-panel" aria-label={name}>
+  return <section className="autopilot-panel" aria-label={name}
+    {...{ [AUTOPILOT_OWNER_ATTRIBUTES.project]: owner.parent.projectId, [AUTOPILOT_OWNER_ATTRIBUTES.view]: owner.parent.agentViewId }}>
     <header className="autopilot-toolbar">
       <span className="autopilot-heading">
         {visible.length > 0 && canCollapse ? <button type="button" className="autopilot-list-toggle" aria-controls={workers}

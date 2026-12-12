@@ -976,6 +976,26 @@ describe('agentTabStore — decisions / auth / init', () => {
     expect(__getTabForTests(TAB)!.localPicker?.key).toBe('model');
   });
 
+  it.each([false, true])('settles permission on idle (previously active: %s)', active => {
+    setExecutionActive(TAB, active);
+    setPendingPermission(TAB, { toolUseId: 'old-turn', toolName: 'Bash', input: {} });
+    setExecutionActive(TAB, false);
+    expect(__getTabForTests(TAB)!.pendingPermission).toBeNull();
+  });
+
+  it.each(['starting', 'failed'] as const)('settles permission when initialization becomes %s', status => {
+    setPendingPermission(TAB, { toolUseId: 'old-dispatcher', toolName: 'Bash', input: {} });
+    setInitStatus(TAB, status);
+    expect(__getTabForTests(TAB)!.pendingPermission).toBeNull();
+  });
+
+  it('discards requests when login replaces the dispatcher', () => {
+    setAuthRequired(TAB, { provider: 'claude' });
+    setPendingPermission(TAB, { toolUseId: 'old-dispatcher', toolName: 'Bash', input: {} });
+    finishLogin(TAB, { provider: 'claude', ok: true });
+    expect(__getTabForTests(TAB)!.pendingPermission).toBeNull();
+  });
+
   it('clears recovery on a new attempt or ordinary failure', () => {
     const recovery = { kind: AgentInitRecoveryKind.CLEAR_SAVED_MODEL, model: 'retired' };
     setInitStatus(TAB, 'failed', 'unavailable', null, recovery);

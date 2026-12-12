@@ -299,6 +299,7 @@ Separate from picker (`agent-ui#3` — the "Allow/Deny/Allow and remember" strin
 - request: `OutgoingMessage` `{ type: 'permission_request', toolUseId, toolName, input, constraints? }` → `AgentEvent` of the same shape → `IPC.AGENT_PERMISSION_REQUEST`.
 - Optional per-request constraints are forwarded through the execution handler, permission callback and IPC without changing scope. See `contracts/agent-wire-protocol` permission_request for selection and provider enforcement rules.
 - answer: `IPC.AGENT_RESOLVE_PERMISSION` `{ tabId, toolUseId, allow, scope? }`. Note the wire form is richer than the IPC form: in `remote.ts` the `canUseTool` callback result becomes `sendLine({ type: 'resolve_permission', toolUseId, allow: behavior === 'allow', message: deny ? message : undefined, scope: allow ? scope : undefined })`. `scope` is `'once' | 'session'`.
+- settlement: main resolves any unanswered permissions that belong to the finishing execution. `IPC.AGENT_STATUS` carries `AgentPermissionSettlement` for those IDs, so the renderer clears the matching request even while another execution keeps the tab busy. Session idle also clears pending decisions, including repeated idle signals. Reinitialization, successful login and tab teardown clear decisions from the replaced dispatcher.
 
 ## app_tool (app-tool bridge)
 

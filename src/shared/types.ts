@@ -162,6 +162,11 @@ export type AgentInitStatus =
   | { state: 'ready' }
   | { state: 'failed'; reason: string; recovery?: AgentInitRecovery; phase?: typeof AGENT_STOP_RECOVERY_PHASE };
 
+/** Execution-scoped permission settlement delivered through AGENT_STATUS. */
+export interface AgentPermissionSettlement {
+  settledPermissionIds: readonly string[];
+}
+
 /**
  * Transient verification details for an interactive provider login.
  * AgentLoginResult reports the terminal outcome separately.
@@ -384,6 +389,7 @@ export type KeybindingAction =
   | 'toggleMcp'
   | 'toggleBackup'
   | 'toggleAutopilot'
+  | 'toggleAttentionQueue'
   | typeof FOCUS_WORKSPACE_CONTROLS_ACTION
   | 'quickNote'
   | typeof TOGGLE_CONNECTED_FILTER_ACTION;

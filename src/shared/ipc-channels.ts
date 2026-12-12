@@ -10,6 +10,7 @@ export const IPC = {
   PROJECT_WINDOW_CHANGED: 'project-window:changed',
   PROJECT_CHANGED: 'project:changed',
   WINDOW_CONFIRM_RELOAD: 'window:confirm-reload',
+  WINDOW_SYSTEM_RESUMED: 'window:system-resumed',
   WEB_SWITCH_TAB: 'web:switch-tab',
   // Renderer → Main (invoke)
   PTY_SPAWN: 'pty:spawn',

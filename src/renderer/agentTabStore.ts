@@ -158,6 +158,7 @@ export interface AgentTabState {
 type Listener = () => void;
 const tabs = new Map<string, AgentTabState>();
 const listeners = new Map<string, Set<Listener>>();
+const attentionListeners = new Map<string, Set<Listener>>();
 // Per-init identity token for async history hydration. Clear/remove invalidates
 // any IndexedDB read that started earlier so its stale snapshot cannot merge
 // back into a newly-cleared or recreated tab. See agent-ui#10.
@@ -195,22 +196,37 @@ export function setSaveThrottleMs(ms: number) {
 // ── Listener bookkeeping ──
 
 function notify(tabId: string) {
-  const set = listeners.get(tabId);
-  if (!set) return;
-  set.forEach((l) => l());
+  listeners.get(tabId)?.forEach(listener => listener());
+  attentionListeners.get(tabId)?.forEach(listener => listener());
 }
 
-function subscribe(tabId: string, listener: Listener): () => void {
-  let set = listeners.get(tabId);
+function subscribe(tabId: string, listener: Listener, subscriptions = listeners): () => void {
+  let set = subscriptions.get(tabId);
   if (!set) {
     set = new Set();
-    listeners.set(tabId, set);
+    subscriptions.set(tabId, set);
   }
   set.add(listener);
   return () => {
     set!.delete(listener);
-    if (set!.size === 0) listeners.delete(tabId);
+    if (set!.size === 0 && subscriptions.get(tabId) === set) subscriptions.delete(tabId);
   };
+}
+
+export function subscribeAgentAttention(tabId: string, listener: Listener): () => void {
+  let previous = tabs.get(tabId);
+  return subscribe(tabId, () => {
+    const current = tabs.get(tabId);
+    const changed = current?.pendingPermission !== previous?.pendingPermission
+      || current?.pendingPicker !== previous?.pendingPicker
+      || current?.authRequired !== previous?.authRequired
+      || current?.initStatus !== previous?.initStatus
+      || current?.initPhase !== previous?.initPhase
+      || current?.initError !== previous?.initError
+      || current?.recoveringConnection !== previous?.recoveringConnection;
+    previous = current;
+    if (changed) listener();
+  }, attentionListeners);
 }
 
 function getSnapshot(tabId: string): AgentTabState | undefined {
@@ -567,6 +583,7 @@ export function removeTab(tabId: string) {
   }
   tabs.delete(tabId);
   listeners.delete(tabId);
+  attentionListeners.get(tabId)?.forEach(listener => listener());
   const settled = Promise.all([...(historyWrites.get(tabId) ?? [])]).then(() => {});
   // Legacy teardown callers do not await; still report failure without an
   // unhandled rejection. Cleanup callers await the original rejecting promise.
@@ -922,7 +939,13 @@ export function setExecutionActive(tabId: string, value: boolean) {
   // streaming flags, or starting a new execution.
   flushAgentChunks(tabId);
   const cur = tabs.get(tabId);
-  if (!cur || cur.isExecutionActive === value) return;
+  if (!cur) return;
+  if (cur.isExecutionActive === value) {
+    if (!value && (cur.pendingPermission || cur.pendingPicker)) {
+      update(tabId, prev => ({ ...prev, pendingPermission: null, pendingPicker: null }));
+    }
+    return;
+  }
   const wasStreaming = cur.isExecutionActive;
   let nextMessages = cur.messages;
   let mutated = false;
@@ -960,7 +983,8 @@ export function setExecutionActive(tabId: string, value: boolean) {
     // Auto-dismiss any in-flight picker at execution end — provider's abort
     // path already resolved its pending Promise, so leaving the UI up
     // would be a ghost panel.
-    pendingPicker: wasStreaming && !value ? null : cur.pendingPicker,
+    pendingPicker: value ? cur.pendingPicker : null,
+    pendingPermission: value ? cur.pendingPermission : null,
   });
   notify(tabId);
 
@@ -1106,6 +1130,11 @@ export function setPendingPermission(tabId: string, perm: PendingPermission | nu
   update(tabId, (prev) => ({ ...prev, pendingPermission: perm }));
 }
 
+export function settlePendingPermissions(tabId: string, ids: readonly string[]) {
+  update(tabId, prev => prev.pendingPermission && ids.includes(prev.pendingPermission.toolUseId)
+    ? { ...prev, pendingPermission: null } : prev);
+}
+
 export function setPendingPicker(tabId: string, picker: PendingPicker | null) {
   update(tabId, (prev) => ({ ...prev, pendingPicker: picker }));
 }
@@ -1175,6 +1204,7 @@ export function finishLogin(tabId: string, result: AgentLoginResult) {
     loginBusy: false,
     loginPrompt: null,
     authRequired: result.ok ? null : prev.authRequired,
+    ...(result.ok ? { pendingPermission: null, pendingPicker: null } : {}),
     authError: result.ok || result.cancelled ? null : (result.error ?? 'Login failed.'),
   }));
 }
@@ -1191,7 +1221,9 @@ export function setInitStatus(
     recoveringConnection: status !== 'ready' && (prev.recoveringConnection || reconnect),
     // The old dispatcher owned the device login and can no longer finish it.
     ...(reconnect ? { loginBusy: false, loginPrompt: null } : {}),
-    ...(status !== 'ready' ? { configControl: undefined, localPicker: null } : {}),
+    ...(status !== 'ready' ? {
+      configControl: undefined, localPicker: null, pendingPermission: null, pendingPicker: null,
+    } : {}),
   }));
 }
 
@@ -1249,6 +1281,7 @@ export function __resetStoreForTests() {
   pendingChunks.clear();
   tabs.clear();
   listeners.clear();
+  attentionListeners.clear();
   historyLoadTokens.clear();
   saveThrottleMs = DEFAULT_THROTTLE_MS;
   inMemoryMax = DEFAULT_IN_MEMORY_MAX;

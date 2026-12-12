@@ -9,6 +9,7 @@ import type { Connection } from '@shared/types';
 import { connectionScopeKey } from '@shared/process-memory';
 import { FooterMemory } from './MemoryDisplay';
 import { useUpdateStatus } from '../store-update-status';
+import { AttentionQueue } from './AttentionQueue';
 
 const version = __APP_VERSION__;
 
@@ -127,6 +128,7 @@ export function BottomBar() {
       <div className="bottom-bar-right">
         {/* Group 1 — version + updater */}
         <span className="bottom-bar-group">
+          <AttentionQueue isMac={isMac} />
           <span className="bottom-bar-version">v{version}</span>
           <UpdateFeedback />
         </span>

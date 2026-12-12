@@ -188,3 +188,9 @@ GitHub Skill Import 預覽完成時，若 renderer 有開啟的覆蓋層，預�
 Skills、MCP、Backup、Autopilot 各有可設定的切換動作，預設未綁定。從 Settings 的關閉按鈕按向下鍵可進入分頁列。在 Shortcuts 分頁按 Enter 進入清單，以方向鍵選擇、Enter 開始錄製、Backspace 或 Delete 清除、Esc 取消錄製。錄製完成後可用平台修飾鍵加 Enter 儲存。
 
 Web 權限、Browser Open 和 External Link 提示在各自的對話框接收方向鍵、Enter 與 Escape。方向鍵更新選項反白，DOM 焦點留在對話框。Escape 等同 Deny 或 Cancel。佇列切換時新對話框接收焦點，仍按住的 Enter 交由重複按鍵防護處理。Agent status bar 開啟的選單保留 composer 焦點和同 pane 的 Escape 優先序。
+
+## keybindings-shell#17 — 待處理清單的導覽與焦點
+
+Settings 的「開關待處理清單」預設未綁定，只有主視窗受理。輸入法組字時略過動作，長按快捷鍵只切換一次。其他 modal 擁有鍵盤時略過動作。底欄入口也可經 Focus workspace controls 抵達。
+
+浮層開啟時預選第一列。方向鍵重新選取，Enter 只執行導覽。切換工作區前接管導覽用的 Enter，放開前攔截重複鍵，讓原介面的核准與提問維持各自的操作。目標可見且既有分頁自動聚焦完成後，再核對阻塞仍存在並聚焦原控制項。Escape 交由模態對話框復原開啟前的焦點與文字游標，數量歸零後仍可關閉浮層。

@@ -23,7 +23,7 @@ import { log } from '@shared/logger';
 import { formatTabLogId } from '@shared/tab-id';
 import { ANTIGRAVITY_PROVIDER, projectAgentProviderEntries, providerLabel, requireProjectAgentProvider } from '@shared/agent-providers';
 import { assertProviderInput } from './provider-input-policy';
-import { AGENT_STOP_RECOVERY_PHASE, type AgentPrefs, type Connection, type AgentProvider } from '@shared/types';
+import { AGENT_STOP_RECOVERY_PHASE, type AgentPermissionSettlement, type AgentPrefs, type Connection, type AgentProvider } from '@shared/types';
 import { validAntigravityLoginCode } from '@shared/antigravity';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage, validateAgentInputRequest, type AgentInputMessage, type AgentInputRequest } from '@shared/agent-input';
 import type { AgentSessionState, AgentEvent, PermissionResult, ProviderCapabilities } from './types';
@@ -1042,10 +1042,12 @@ async function executeMessage(tabId: string, session: SessionInstance, input: Ag
   session.state = 'streaming';
   send(IPC.AGENT_STATUS, tabId, { state: 'streaming' });
 
+  const executionPermissions = new Map<string, (result: PermissionResult) => void>();
   const canUseTool = async (toolUseId: string, toolName: string, input: Record<string, unknown>, constraints?: PermissionPromptConstraints) => {
     send(IPC.AGENT_PERMISSION_REQUEST, tabId, { toolUseId, toolName, input, constraints });
     return new Promise<PermissionResult>((resolve) => {
       session.pendingPermissions.set(toolUseId, resolve);
+      executionPermissions.set(toolUseId, resolve);
     });
   };
 
@@ -1098,22 +1100,29 @@ async function executeMessage(tabId: string, session: SessionInstance, input: Ag
     // leaves other executions running) never emits it.
     session.activeExecutions = Math.max(0, session.activeExecutions - 1);
     publishWorkerExecution(session);
+    const settledPermissionIds: string[] = [];
+    for (const [id, resolve] of executionPermissions) {
+      if (session.pendingPermissions.get(id) !== resolve) continue;
+      session.pendingPermissions.delete(id);
+      resolve({ behavior: 'deny', message: 'Execution ended' });
+      settledPermissionIds.push(id);
+    }
+    const currentSession = sessions.get(tabId) === session;
+    if (currentSession && settledPermissionIds.length) {
+      send(IPC.AGENT_STATUS, tabId, { settledPermissionIds } satisfies AgentPermissionSettlement);
+    }
     const sessionIdle = session.activeExecutions === 0;
     // Execution-end trace (debug). Shows whether a execution's generator actually ended
     // (vs. wedged mid-execution after a stall, leaving activeExecutions > 0 forever) and
     // whether this was the transition that released the renderer spinner.
     log.debug('agent', `${tag} execution end activeExecutions=${session.activeExecutions} sessionIdle=${sessionIdle}`);
-    if (sessionIdle && !session.stopping) {
+    if (currentSession && sessionIdle && !session.stopping) {
       session.state = 'idle';
       dispatchWorktreeHandoff(tabId);
       send(IPC.AGENT_STATUS, tabId, { state: 'idle' });
       // Tab is idle → arm idle-teardown (no-op if disabled / already busy again).
       idleTracker.arm(tabId);
     }
-    for (const resolve of session.pendingPermissions.values()) {
-      resolve({ behavior: 'deny', message: 'Execution ended' });
-    }
-    session.pendingPermissions.clear();
   }
 
   return true;

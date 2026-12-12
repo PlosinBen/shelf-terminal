@@ -51,6 +51,14 @@ Renderer 由 `buildThemeVars()` 套用平鋪的 CSS 變數。破壞性操作使�
 
 命令選擇器在寬工作區也受自身寬度上限約束。長標籤在列內換行，命令文字依可用空間截斷，保留目標欄。
 
+## renderer-shell#6 — 主視窗待處理清單
+
+底欄在版本號左側顯示本視窗的即時阻塞數量。歸零時隱藏按鈕。浮層沿用 Command Picker 的版型和原生模態對話框。每列跳轉至原介面處理。來源解除後立即退列。
+
+投影依序顯示 Agent 權限或提問、Autopilot worker 初始化失敗、可手動重連的 Agent 分頁。同分頁的權限優先於提問，登入畫面遮擋時兩者都退列。重連判斷與 Agent 的連線提示共用。已移交 detached 的專案退列。Worker 以專案及儲存 View 的識別值優先找到開啟的分頁。分頁缺席時，只有在本視窗具備已登錄的 parent 側欄操作列才收錄。導覽會展開該 parent 的清單與指定列的詳情。
+
+投影同步觀察各來源，依每次阻塞首次出現的順序排列同級項目。Agent 分頁只監聽決策、登入與重連相關欄位，串流文字更新不通知清單。解除後同識別值再次出現時分配新序號。原選取失效後保持空白，直到使用者重選或再次開啟浮層。主視窗重新聚焦、系統喚醒及導覽前重新讀取來源。鍵盤規則見 [keybindings-shell#17](keybindings-shell.md#keybindings-shell17--待處理清單的導覽與焦點)。
+
 ## Git RightPanel
 
 BottomBar 的 Git 開關使用共用 RightPanel。開啟、切換目前專案或檢視，以及手動 Refresh 時查詢狀態或目前 HEAD 的最近 30 筆提交摘要。Commits 以單行 subject 為主，截斷時可用滑鼠或鍵盤焦點查看完整標題。選取提交後在同一面板載入完整訊息及變更檔案，返回時還原原列焦點和清單捲動位置。選取檔案時查單檔 diff。Changes 依序顯示 Staged、Conflicts、Unstaged、Untracked，保留 Git 區內順序及跨區重複項目。Tracked 檔案比較 HEAD 與磁碟，未追蹤檔案比較空白與磁碟。提交詳情中的檔案與 diff 共用第一個 parent，初始提交使用空樹。

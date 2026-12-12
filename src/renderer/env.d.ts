@@ -12,6 +12,7 @@ interface ImportMeta {
 }
 
 interface ShelfApi {
+  onSystemResume: (cb: () => void) => () => void;
   consultation: import('../shared/agent-consultation').ConsultationApi;
   workerAuthorization: {
     subscribe(callback: (request: import('../shared/agent-delegation').DelegationPicker | null) => void): () => void;

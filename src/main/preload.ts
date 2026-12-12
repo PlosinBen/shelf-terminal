@@ -56,6 +56,7 @@ window.addEventListener('keydown', (event) => {
 }, true);
 
 contextBridge.exposeInMainWorld('shelfApi', {
+  onSystemResume: (callback: () => void) => onProjectWindowEvent(IPC.WINDOW_SYSTEM_RESUMED, callback),
   projectWindow: {
     boot: () => ipcRenderer.invoke(IPC.PROJECT_WINDOW_BOOT),
     open: (projectId: string) => ipcRenderer.invoke(IPC.PROJECT_WINDOW_OPEN, projectId),

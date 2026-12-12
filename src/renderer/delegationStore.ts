@@ -9,8 +9,12 @@ const listeners = new Set<() => void>();
 const get = () => state;
 function update(patch: Partial<State>) { state = { ...state, ...patch }; for (const listener of listeners) listener(); }
 export const getDelegations = get;
+export function subscribeDelegations(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
 export function useDelegations() {
-  return useSyncExternalStore(listener => { listeners.add(listener); return () => listeners.delete(listener); }, get);
+  return useSyncExternalStore(subscribeDelegations, get);
 }
 export function setDelegations(entries: DelegationSnapshot[]) { update({ entries }); }
 export function setDelegationBusy(id: string, busy: boolean) {

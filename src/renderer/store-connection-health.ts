@@ -3,6 +3,7 @@ import type { ConnectionHealth } from '@shared/types';
 import { createExternalValueStore } from './external-value-store';
 
 const healthStore = createExternalValueStore<Readonly<Record<string, ConnectionHealth>>>({});
+export const subscribeConnectionHealth = healthStore.subscribe;
 
 export function useConnectionHealth() {
   return useSyncExternalStore(healthStore.subscribe, healthStore.getSnapshot);

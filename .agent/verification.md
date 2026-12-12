@@ -65,6 +65,8 @@ Worktree reconciliation 的 Agent file mentions 案例以實際 child checkout �
 
 Worktree reconciliation 的 Agent shell commands 案例核對 child cwd、stdout／stderr、成功與失敗結束碼、無獨立模型回合、下一則 prompt 帶入結果，以及 shell 與一般輸入的 `@` 行為。SSH agent deploy spec 的 dispatcher／direct 案例使用真實 SSH 連線，核對遠端 shell 結束碼與 fake provider 收到的 prompt。Windows shell 和真人 provider 需獨立驗證。
 
+[Attention Queue E2E](../e2e/attention-queue.spec.ts) 使用 fake provider 與正式 renderer IPC 餵入阻塞狀態。案例核對背景保焦、同 ID 換代後清空選取、跨專案與 split 導覽時長按 Enter 的 IPC 呼叫次數、Autopilot 展開與 detach、合成系統喚醒、手動重連及 Escape 焦點與游標復原。Playwright test output 保留底欄計數、選取浮層與空清單三張 Electron 截圖。
+
 [Agent flows E2E](../e2e/agent-flows.spec.ts) 使用 fake provider，包含以下斷言。
 
 - 歷史圖片案例經 composer 貼上並送出截圖，核對檔名、整圖比例、原始尺寸與雙軸捲動、Close 及背景關閉、焦點及歷史捲動位置。Reconnect 案例從 IndexedDB 恢復只有圖片 data URL 的舊訊息，核對預設標題及 Escape 關閉。Playwright 輸出目錄保存整圖和原尺寸的 Electron 截圖。

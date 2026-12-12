@@ -28,6 +28,7 @@ const ACTION_LABELS: Record<KeybindingAction, string> = {
   toggleMcp: 'MCP',
   toggleBackup: 'Backup',
   toggleAutopilot: 'Autopilot',
+  toggleAttentionQueue: '開關待處理清單',
   [FOCUS_WORKSPACE_CONTROLS_ACTION]: 'Focus workspace controls',
   quickNote: 'Quick Note',
 };

@@ -3,7 +3,7 @@ import { buildAgentMsg } from './agent-message-builder';
 import { debugLog } from './debugLog';
 import { formatTabLogId } from '../shared/tab-id';
 import { SHELF_MCP } from '../shared/shelf-mcp';
-import { AGENT_STOP_RECOVERY_PHASE } from '../shared/types';
+import { AGENT_STOP_RECOVERY_PHASE, type AgentPermissionSettlement } from '../shared/types';
 import {
   peekAgentTab,
   appendChunk,
@@ -15,6 +15,7 @@ import {
   setInitStatus,
   setShelfMcpStatus,
   setPendingPermission,
+  settlePendingPermissions,
   setPendingPicker,
   setPlan,
   applyTaskEvent,
@@ -97,6 +98,8 @@ export function bindAgentStoreSubscriptions(): () => void {
 
   const offStatus = onAgent('agent:onStatus', ({ tabId, status }) => {
     const s = status as any;
+    const { settledPermissionIds } = status as Partial<AgentPermissionSettlement>;
+    if (settledPermissionIds?.length) settlePendingPermissions(tabId, settledPermissionIds);
     // Stream state is a discrete flag; status partial bundles all other
     // status fields. Splitting keeps setExecutionActive pure (no field grab
     // bag) and lets setExecutionActive(false)'s execution-end side effects (clear
