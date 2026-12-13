@@ -1,10 +1,11 @@
+import { createAttentionOrder } from '@shared/attention';
 import { expect, it } from 'vitest';
 import { AUTOPILOT, developmentGrants } from '@shared/autopilot';
 import { AGENT_STOP_RECOVERY_PHASE } from '@shared/types';
 import type { DelegationSnapshot } from '@shared/agent-delegation';
 import { agentReconnectPresentation } from './agent-connection-recovery';
 import { attentionShortcutAction } from './attention-navigation';
-import { collectAttention, createAttentionOrder, moveAttentionSelection } from './attention-queue';
+import { collectAttention, moveAttentionSelection } from './attention-queue';
 import { decideCommandPickerKey } from './components/CommandPicker';
 import type { ReadonlyProjectRuntime } from './store-projects';
 
@@ -63,9 +64,9 @@ it('identifies worker by project and saved view, and requires an actionable regi
   const read = (projects: ReadonlyProjectRuntime[], source = state, detached: string[] = []) =>
     collectAttention(projects, detached, () => ready, () => false, source).map(item => item.destination);
   expect(read([project('parent'), project('worker')])).toEqual([{ tabId: 'worker-tab' }]);
-  expect(read([project('parent')])).toEqual([{ parent: main, delegationId: entry.id }]);
+  expect(read([project('parent')])).toEqual([{ parent: { projectId: main.projectId, agentViewId: main.agentViewId }, delegationId: entry.id }]);
   expect(read([project('parent')], { ...state, tasks: [] })).toEqual([]);
-  expect(read([project('parent')], state, ['worker'])).toEqual([]);
+  expect(read([project('parent')], state, ['worker'])).toEqual([{ parent: { projectId: main.projectId, agentViewId: main.agentViewId }, delegationId: entry.id }]);
   expect(read([project('parent')], { ...state, entries: [{ ...entry, autopilot: { ...entry.autopilot!, initError: undefined } }] })).toEqual([]);
 });
 

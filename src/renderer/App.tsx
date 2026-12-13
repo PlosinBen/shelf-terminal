@@ -35,6 +35,8 @@ import { SshProjectConnectError, type SshProjectFailure } from './components/Ssh
 import { establishProjectSsh } from './ssh-project-connect';
 import { SSH_CONNECT_FAILURE } from '@shared/ssh-connect-failure';
 import { BottomBar, SWITCH_BRANCH_EVENT } from './components/BottomBar';
+import { AttentionQueue } from './components/AttentionQueue';
+import { clearConnectionHealth, getTabConnectionHealth } from './store-connection-health';
 import { DevToolsPanel } from './components/DevToolsPanel';
 import { GitRightPanel } from './components/GitRightPanel';
 import { NotesView } from './components/NotesView';
@@ -42,7 +44,7 @@ import { SkillsView } from './components/SkillsView';
 import { McpView } from './components/McpView';
 import { BackupView } from './components/BackupView';
 import { QuickNoteOverlay } from './components/QuickNoteOverlay';
-import { useKeybindings } from './hooks/useKeybindings';
+import { isMac, useKeybindings } from './hooks/useKeybindings';
 import { moveMenuFocus } from './utils/renderer-overlay';
 import { OPEN_SHELF_MODAL_SURFACE, type RemoveProjectConfirmation, type ShelfLinkPreview } from '@shared/shelf-modal';
 import { useStore, setUpdateStatus, addTab, addTerminalTabForSource, getTabOpenBlockReason, setActiveTab, removeTab, setSplitTab, clearUnread, setInvalidProjects, setConnectionHealth, setActiveProjectById, getActiveProjectId, getProjectById, getProjectViews, getProjectIndexById, reconcileProjects, listStableProjectViews, showProjectNotice, validateAgentProviderForOpen, projectDisplayLabel, enqueueExternalUrlIntent, removeExternalUrlIntent, beginExternalUrlIntentResolution, setExternalUrlIntentError } from './store';
@@ -318,6 +320,10 @@ export function App() {
         const snapshot: ProjectWindowSnapshot = {
           runtime: { tabs, activeTabIndex, splitTabId, folderInvalid },
           terminalTabIds: tabs.filter(tab => tab.type === 'terminal').map(tab => tab.id),
+          health: tabs.flatMap(tab => {
+            const health = getTabConnectionHealth(tab.id);
+            return health ? [[tab.id, health]] : [];
+          }),
           agents, drafts,
         };
         return api.captured(projectId, snapshot);
@@ -328,12 +334,14 @@ export function App() {
           for (const tab of tabs) {
             if (tab.type !== 'agent') continue;
             releaseTransferredAgentTab(tab.id);
+            clearConnectionHealth(tab.id);
             composerDrafts.delete(tab.id);
           }
         })
         .catch(error => setWindowError(String(error)));
     });
     const stopRestore = api.onRestore((projectId, snapshot) => {
+      for (const [id, health] of snapshot.health ?? []) setConnectionHealth(id, health);
       for (const [id, state] of snapshot.agents as [string, NonNullable<ReturnType<typeof snapshotAgentTab>>][]) {
         restoreAgentTab(id, state);
         transferredAgentTabs.add(id);
@@ -1257,6 +1265,7 @@ export function App() {
         {detachedProjectId ? (
           <div className="detached-project-toolbar">
             {activeProjectId !== suspendedProject && <TabBar />}
+            <AttentionQueue isMac={isMac} />
             <button className="secondary-action" onClick={() => emit(Events.DISCONNECT_PROJECT, detachedProjectId)}>Disconnect</button>
           </div>
         ) : !activeProjectDetached && <TabBar />}

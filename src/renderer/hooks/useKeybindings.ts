@@ -17,7 +17,6 @@ import { FOCUS_WORKSPACE_CONTROLS_ACTION, TOGGLE_CONNECTED_FILTER_ACTION, type K
 import { hasRendererOverlay } from '../utils/renderer-overlay';
 import { OPEN_SHELF_MODAL_SURFACE } from '@shared/shelf-modal';
 import { ATTENTION_SURFACE, TOGGLE_ATTENTION_EVENT, attentionShortcutAction } from '../attention-navigation';
-import { detachedProjectId } from '../project-window-state';
 import { WORKSPACE_CONTROL_SELECTOR } from '../utils/workspace-controls';
 import { formatCombo } from '../utils/format-keybinding';
 import {
@@ -139,7 +138,6 @@ export function useKeybindings() {
       if (!raw) return;
       const modal = document.querySelector(OPEN_SHELF_MODAL_SURFACE);
       if (raw === 'toggleAttentionQueue') {
-        if (detachedProjectId) return;
         const ownModal = modal?.classList.contains(ATTENTION_SURFACE);
         const blocked = ownModal
           ? document.querySelectorAll(OPEN_SHELF_MODAL_SURFACE).length > 1

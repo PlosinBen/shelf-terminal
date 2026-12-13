@@ -20,7 +20,13 @@ Project, PTY, settings, Git review, dialog, link and worker authorization handle
 
 ## System resume
 
-`shelfApi.onSystemResume(callback)` subscribes to the payload-free `window:system-resumed` notification. Main sends it to the main window on Electron's power resume event. The Attention Queue recomputes from its current local sources and continues to observe health updates as they arrive.
+`shelfApi.onSystemResume(callback)` subscribes to the payload-free `window:system-resumed` notification. Main sends it to the main and detached windows on Electron's power resume event. The Attention Queue recomputes from its current local sources and continues to observe health updates as they arrive.
+
+## Attention Queue
+
+`shelfApi.attention` uses the channels and summary types in [attention.ts](../../src/shared/attention.ts). The renderer reports bounded display summaries and destination identifiers. Main accepts only owned project and registered tab targets from Shelf top frames. Sidebar targets belong to the main renderer. Detached renderers receive worker initialization summaries scoped to their own project. Every Shelf renderer receives the merged queue.
+
+An attention refresh token acknowledges a specific project transfer after presentation READY and the buffered events. A token from an earlier transfer cannot replace the current snapshot. The jump request uses the app-wide occurrence number. The owning renderer confirms the original destination against its current sources before main rechecks ownership and brings the target window forward.
 
 ## linkOpen (`shelfApi.linkOpen`)
 

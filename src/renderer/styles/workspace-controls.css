@@ -988,7 +988,7 @@
 }
 
 /* Attention Queue shares the command picker's surface and row selection style. */
-.bottom-bar .attention-queue-entry {
+.attention-queue-entry.right-tab-btn {
   width: auto;
   padding-inline: var(--space-2);
   margin-inline-end: var(--space-1);

@@ -12,6 +12,16 @@ interface ImportMeta {
 }
 
 interface ShelfApi {
+  attention: {
+    report(items: import('@shared/attention').AttentionBlocker[], handoff?: import('@shared/attention').AttentionHandoff): void;
+    jump(occurrence: number, enterCode?: string): Promise<boolean>;
+    confirmJump(requestId: number, actionable: boolean): Promise<boolean>;
+    workers(): Promise<import('@shared/attention').AttentionWorker[]>;
+    onUpdate(callback: (items: import('@shared/attention').AttentionItem[]) => void): () => void;
+    onRefresh(callback: (handoff?: import('@shared/attention').AttentionHandoff) => void): () => void;
+    onNavigate(callback: (requestId: number, item: import('@shared/attention').AttentionItem, enterCode?: string) => void): () => void;
+    onWorkers(callback: (workers: import('@shared/attention').AttentionWorker[]) => void): () => void;
+  };
   onSystemResume: (cb: () => void) => () => void;
   consultation: import('../shared/agent-consultation').ConsultationApi;
   workerAuthorization: {

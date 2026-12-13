@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import { OPEN_SHELF_MODAL_SURFACE } from '@shared/shelf-modal';
+import type { AttentionBlocker, AttentionItem } from '@shared/attention';
 import { LINK_OPEN } from '@shared/link-open-intent';
 import {
-  bindAttention, getAttention, moveAttentionSelection, refreshAttention, subscribeAttention, type AttentionItem,
+  bindAttention, getAttention, localAttentionTarget, moveAttentionSelection, refreshAttention, subscribeAttention,
 } from '../attention-queue';
 import {
   getActiveProjectId, getProjectById, getProjectIndexById, getUiSliceSnapshot,
@@ -28,7 +29,7 @@ function reveal(toggle: HTMLButtonElement | null) {
   if (toggle?.getAttribute('aria-expanded') === 'false') flushSync(() => toggle.click());
 }
 
-function focusDestination(item: AttentionItem) {
+function focusDestination(item: AttentionBlocker) {
   const { destination } = item;
   let target: HTMLElement | null | undefined;
   if ('tabId' in destination) {
@@ -61,7 +62,7 @@ function focusDestination(item: AttentionItem) {
   }
 }
 
-function showDestination(item: AttentionItem) {
+function showDestination(item: AttentionBlocker) {
   const { destination } = item;
   if (!('tabId' in destination)) {
     if (!getUiSliceSnapshot().autopilotVisible) toggleRightSidebar('autopilot');
@@ -121,36 +122,54 @@ export function AttentionQueue({ isMac }: { isMac: boolean }) {
 
   useLayoutEffect(() => { activeRow.current?.scrollIntoView({ block: 'nearest' }); }, [open, selectionId]);
 
+  useLayoutEffect(() => {
+    const api = window.shelfApi.attention;
+    function currentTarget(item: AttentionItem) {
+      if (getUiSliceSnapshot().appExitPreparing) return;
+      const modal = document.querySelector(OPEN_SHELF_MODAL_SURFACE);
+      if (!modal?.classList.contains(ATTENTION_SURFACE) && hasRendererOverlay()) return;
+      return localAttentionTarget(item);
+    }
+    return api.onNavigate((requestId, item, enterCode) => {
+      if (enterCode !== undefined) heldEnter.current = enterCode;
+      refreshAttention();
+      void api.confirmJump(requestId, !!currentTarget(item)).then(accepted => {
+        const target = accepted && currentTarget(item);
+        if (!target) return;
+        flushSync(() => {
+          setOpen(false);
+          showDestination(target);
+        });
+        // Composer and terminal visibility effects focus on the first frame.
+        cancelAnimationFrame(frame.current);
+        frame.current = requestAnimationFrame(() => {
+          frame.current = requestAnimationFrame(() => {
+            const current = localAttentionTarget(item);
+            if (current && !hasRendererOverlay()) focusDestination(current);
+          });
+        });
+      }).catch(error => console.error('[attention] Could not confirm navigation', error));
+    });
+  }, []);
+
   const close = () => setOpen(false);
   const jump = (occurrence: number | null, enterCode?: string) => {
+    if (occurrence === null || !getAttention().some(item => item.occurrence === occurrence)) return;
     refreshAttention();
-    const item = getAttention().find(candidate => candidate.occurrence === occurrence);
-    if (!item) return;
     if (enterCode !== undefined) heldEnter.current = enterCode;
-    flushSync(() => {
-      close();
-      showDestination(item);
-    });
-    // Visibility effects in the workspace schedule composer/terminal focus on
-    // the first animation frame. Focus the blocking control after that pass.
-    cancelAnimationFrame(frame.current);
-    frame.current = requestAnimationFrame(() => {
-      frame.current = requestAnimationFrame(() => {
-        refreshAttention();
-        const current = getAttention().find(candidate => candidate.occurrence === occurrence);
-        if (current && !hasRendererOverlay()) focusDestination(current);
-      });
-    });
+    void window.shelfApi.attention.jump(occurrence, enterCode).then(accepted => {
+      if (accepted) close();
+    }).catch(error => console.error('[attention] Could not navigate', error));
   };
 
   return <>
     {items.length > 0 && <button type="button" {...workspaceControl}
       className="right-tab-btn attention-queue-entry" tabIndex={-1} aria-haspopup="dialog"
-      title={tooltipWithShortcut('本視窗待處理清單', shortcut, isMac)}
+      title={tooltipWithShortcut('待處理清單', shortcut, isMac)}
       onMouseDown={event => { if (event.button === 0) event.preventDefault(); }} onClick={toggle}>
-      本視窗 {items.length} 待處理
+      {items.length} 待處理
     </button>}
-    {open && <ShelfModalSurface label="本視窗待處理清單" className={ATTENTION_SURFACE}
+    {open && <ShelfModalSurface label="待處理清單" className={ATTENTION_SURFACE}
       initialFocus=".attention-queue" dismiss={close}>
       <div className="command-picker-overlay" onMouseDown={event => dismissOnBackdrop(event, close)}>
         <div className="command-picker attention-queue" tabIndex={-1} onKeyDown={event => {
@@ -169,10 +188,10 @@ export function AttentionQueue({ isMac }: { isMac: boolean }) {
           }
         }}>
           <header className="attention-queue-heading">
-            <strong>本視窗待處理焦點（{items.length}）</strong>
+            <strong>待處理焦點（{items.length}）</strong>
           </header>
           <div className="command-picker-list">
-            {items.length === 0 && <div className="command-picker-empty" role="status">本視窗目前沒有待處理項目</div>}
+            {items.length === 0 && <div className="command-picker-empty" role="status">目前沒有待處理項目</div>}
             {items.map(item => {
               const selected = item.occurrence === selectionId;
               return <button type="button" key={item.occurrence} tabIndex={-1}

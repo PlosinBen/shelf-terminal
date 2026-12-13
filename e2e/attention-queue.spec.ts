@@ -1,15 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Page } from '@playwright/test';
+import type { ElectronApplication, Page } from '@playwright/test';
 import { AUTOPILOT, developmentGrants, type AutopilotSnapshot } from '../src/shared/autopilot';
 import { DELEGATION, type DelegationSnapshot } from '../src/shared/agent-delegation';
 import { IPC } from '../src/shared/ipc-channels';
-import { connectToProject, expect, openAgentTab, projectContents, test } from './helpers';
+import { connectToProject, expect, openAgentTab, projectContents, sendAgentPrompt, test } from './helpers';
 
-test.use({ homeProjectDirectories: false });
+const nativeFocus = process.env.SHELF_E2E_NATIVE_FOCUS === '1';
+test.use({ homeProjectDirectories: false, electronActivation: nativeFocus ? 'native' : 'accessory' });
 
 const entry = (page: Page) => page.locator('.attention-queue-entry');
-const queue = (page: Page) => page.getByRole('dialog', { name: '本視窗待處理清單' });
+const queue = (page: Page) => page.getByRole('dialog', { name: '待處理清單' });
 const selected = (page: Page) => queue(page).locator('[aria-current="true"]');
 const foreground = (page: Page) => page.locator('.agent-textarea:visible');
 const terminal = (page: Page) => page.locator('.terminal-container:visible .xterm-helper-textarea');
@@ -66,7 +67,7 @@ test('tracks background blockers, preserves terminal focus and captures the thre
   const contents = await projectContents(app, page);
   await contents.evaluate((wc, { ipc, tab, request }) => wc.send(ipc, tab, request),
     { ipc: IPC.AGENT_PERMISSION_REQUEST, tab: api.tabId, request: permission('Write') });
-  await expect(entry(page)).toHaveText('本視窗 1 待處理');
+  await expect(entry(page)).toHaveText('1 待處理');
   await expect(terminal(page)).toBeFocused();
   expect((await rightButton.boundingBox())?.x).toBe(rightPosition);
   const button = (await entry(page).boundingBox())!;
@@ -80,7 +81,7 @@ test('tracks background blockers, preserves terminal focus and captures the thre
   await expect(terminal(page)).toBeFocused();
   await contents.evaluate((wc, { ipc, tab, request }) => wc.send(ipc, tab, request),
     { ipc: IPC.AGENT_PICKER_REQUEST, tab: otherTabId, request: question });
-  await expect(entry(page)).toHaveText('本視窗 2 待處理');
+  await expect(entry(page)).toHaveText('2 待處理');
   await page.screenshot({ path: info.outputPath('01-bottom-bar.png'), animations: 'disabled' });
   await entry(page).click();
   await expect(selected(page)).toContainText('API');
@@ -100,7 +101,7 @@ test('tracks background blockers, preserves terminal focus and captures the thre
   await contents.evaluate((wc, { ipc, tabs }) => {
     for (const tab of tabs) wc.send(ipc, tab, { state: 'idle' });
   }, { ipc: IPC.AGENT_STATUS, tabs: [api.tabId, otherTabId] });
-  await expect(queue(page)).toContainText('本視窗目前沒有待處理項目');
+  await expect(queue(page)).toContainText('目前沒有待處理項目');
   await expect(entry(page)).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('03-empty-queue.png'), animations: 'disabled' });
   await page.keyboard.press('Escape');
@@ -171,7 +172,7 @@ test('invalidates selection after same-ID replacement and guards held Enter acro
     wc.send(status, second, { state: 'idle' });
     wc.send(request, second, question);
   }, { status: IPC.AGENT_STATUS, request: IPC.AGENT_PICKER_REQUEST, first: api.tabId, second: other.tabId, question });
-  await expect(entry(page)).toHaveText('本視窗 1 待處理');
+  await expect(entry(page)).toHaveText('1 待處理');
   await page.keyboard.press(shortcut);
   await expect(selected(page)).toContainText('Which branch?');
   await page.keyboard.down('Enter');
@@ -187,7 +188,7 @@ test('invalidates selection after same-ID replacement and guards held Enter acro
   }
 });
 
-test('reveals the selected parent worker row and drops workers owned by a detached project', async ({
+test('reveals the selected parent worker row even when the worker project has a separate window', async ({
   shelfApp: { page, app, userDataDir },
 }) => {
   await seed(page, userDataDir, ['Parent', 'Worker']);
@@ -219,7 +220,7 @@ test('reveals the selected parent worker row and drops workers owned by a detach
     wc.send(args.delegationChannel, [args.entry]);
   }, { autopilotChannel: AUTOPILOT.IPC.UPDATE, delegationChannel: DELEGATION.IPC.UPDATE, snapshot, entry });
   await publish(row);
-  await expect(entry(page)).toHaveText('本視窗 1 待處理');
+  await expect(entry(page)).toHaveText('1 待處理');
   const side = page.getByRole('complementary', { name: 'Autopilot' });
   if (!(await side.isVisible())) await page.getByRole('button', { name: 'Autopilot', exact: true }).click();
   await side.locator('.autopilot-list-toggle').click();
@@ -240,8 +241,11 @@ test('reveals the selected parent worker row and drops workers owned by a detach
   await page.getByRole('button', { name: 'Open in Project Window' }).click();
   const detached = await opening;
   await expect(detached.locator('.terminal-container:visible')).toBeVisible();
-  await expect(entry(page)).toHaveCount(0);
-  await expect(entry(detached)).toHaveCount(0);
+  await expect(entry(page)).toHaveText('1 待處理');
+  await expect(entry(detached)).toHaveText('1 待處理');
+  await entry(detached).click();
+  await detached.keyboard.press('Enter');
+  await expect(workerToggle).toBeFocused();
 });
 
 test('revalidates reconnect after wake and restores composer on empty, mouse and shortcut dismissal', async ({
@@ -257,7 +261,7 @@ test('revalidates reconnect after wake and restores composer on empty, mouse and
   await composer.evaluate((field: HTMLTextAreaElement) => field.setSelectionRange(3, 6));
 
   await page.keyboard.press(shortcut);
-  await expect(queue(page)).toContainText('本視窗目前沒有待處理項目');
+  await expect(queue(page)).toContainText('目前沒有待處理項目');
   await page.keyboard.press(shortcut);
   await expect(composer).toBeFocused();
   expect(await composer.evaluate((field: HTMLTextAreaElement) => [field.selectionStart, field.selectionEnd])).toEqual([3, 6]);
@@ -271,7 +275,7 @@ test('revalidates reconnect after wake and restores composer on empty, mouse and
   await entry(page).click();
   await health('healthy');
   await app.evaluate(({ powerMonitor }) => { powerMonitor.emit('resume'); });
-  await expect(queue(page)).toContainText('本視窗目前沒有待處理項目');
+  await expect(queue(page)).toContainText('目前沒有待處理項目');
   await page.keyboard.press('Enter');
   await expect(queue(page)).toBeVisible();
   await page.keyboard.press('Escape');
@@ -292,5 +296,130 @@ test('revalidates reconnect after wake and restores composer on empty, mouse and
   await contents.evaluate((wc, { ipc, tabId }) => wc.send(ipc, tabId, { state: 'failed', reason: 'Fixture offline' }),
     { ipc: IPC.AGENT_INIT_STATUS, tabId });
   await expect(reconnect).toBeVisible();
-  await expect(entry(page)).toHaveText('本視窗 1 待處理');
+  await expect(entry(page)).toHaveText('1 待處理');
+});
+
+async function openSeparateWindow(app: ElectronApplication, page: Page) {
+  const opening = app.waitForEvent('window');
+  await page.locator('.sidebar-item.active').click({ button: 'right' });
+  await page.getByRole('button', { name: 'Open in Project Window' }).click();
+  return opening;
+}
+
+test('shares counts and routes both ways with held Enter across the detached toolbar', async ({
+  shelfApp: { page, app, userDataDir },
+}, info) => {
+  await seed(page, userDataDir, ['Main Agent', 'Detached Agent']);
+  const mainAgent = await connectAgent(page, 'Main Agent');
+  const detachedAgent = await connectAgent(page, 'Detached Agent');
+  const detached = await openSeparateWindow(app, page);
+  await expect(foreground(detached)).toBeEnabled();
+  await selectProject(page, 'Main Agent');
+
+  await app.evaluate(({ ipcMain }, channel) => {
+    Object.assign(globalThis, { crossWindowApprovals: [] });
+    ipcMain.removeHandler(channel);
+    ipcMain.handle(channel, (_event, payload) => {
+      (globalThis as typeof globalThis & { crossWindowApprovals: unknown[] }).crossWindowApprovals.push(payload);
+    });
+  }, IPC.AGENT_RESOLVE_PERMISSION);
+  const detachedContents = await projectContents(app, detached);
+  const mainContents = await projectContents(app, page);
+  const send = async (contents: typeof detachedContents, tabId: string, tool: string) =>
+    contents.evaluate((wc, { channel, tabId, payload }) => wc.send(channel, tabId, payload),
+      { channel: IPC.AGENT_PERMISSION_REQUEST, tabId, payload: permission(tool) });
+  await send(detachedContents, detachedAgent.tabId, 'DetachedWrite');
+  await send(mainContents, mainAgent.tabId, 'MainWrite');
+  await expect(entry(page)).toHaveText('2 待處理');
+  await expect(detached.locator('.detached-project-toolbar').locator('.attention-queue-entry')).toHaveText('2 待處理');
+  if (nativeFocus) {
+    const window = await app.browserWindow(detached);
+    if (process.platform === 'darwin') await app.evaluate(({ app }) => app.focus({ steal: true }));
+    await window.evaluate(win => { win.show(); win.focus(); });
+    await expect.poll(() => window.evaluate(win => win.isFocused()), { message: 'Activate the source window before navigation' }).toBe(true);
+  }
+  await detached.screenshot({ path: info.outputPath('01-detached-toolbar.png'), animations: 'disabled' });
+  await detached.keyboard.press(shortcut);
+  await expect(queue(detached).locator('.attention-queue-row')).toHaveCount(2);
+  await expect(selected(detached)).toContainText('DetachedWrite');
+  await detached.screenshot({ path: info.outputPath('02-cross-window-queue.png'), animations: 'disabled' });
+  await detached.keyboard.press('ArrowDown');
+  await detached.keyboard.down('Enter');
+  const target = page.getByRole('group', { name: 'Allow MainWrite?' });
+  await expect(target).toBeFocused();
+  if (nativeFocus) {
+    const window = await app.browserWindow(page);
+    await expect.poll(() => window.evaluate(win => win.isFocused())).toBe(true);
+  }
+  try {
+    await target.evaluate(element => element.dispatchEvent(new KeyboardEvent('keydown', {
+      code: 'Enter', key: 'Enter', bubbles: true, repeat: true, cancelable: true,
+    })));
+    expect(await app.evaluate(() =>
+      (globalThis as typeof globalThis & { crossWindowApprovals: unknown[] }).crossWindowApprovals)).toHaveLength(0);
+  } finally {
+    await detached.keyboard.up('Enter');
+  }
+
+  await entry(page).click();
+  await page.keyboard.press('Enter');
+  await expect(detached.getByRole('group', { name: 'Allow DetachedWrite?' })).toBeFocused();
+  await expect(queue(page)).toHaveCount(0);
+  if (nativeFocus) {
+    const window = await app.browserWindow(detached);
+    await expect.poll(() => window.evaluate(win => win.isFocused())).toBe(true);
+  }
+});
+
+test('shows a blocker once after each READY and routes to the current owner', async ({
+  shelfApp: { page, app, userDataDir },
+}) => {
+  await seed(page, userDataDir, ['Moving Agent']);
+  const { projectId } = await connectAgent(page, 'Moving Agent');
+
+  // Make the renderer presentation gap longer than the real fake provider delay.
+  const delayRestore = async (targetUrl?: string) => {
+    await app.evaluate(({ app, BrowserWindow }, { targetUrl, channel }) => {
+      function delay(window: Electron.BrowserWindow) {
+        const wc = window.webContents;
+        const send = wc.send.bind(wc);
+        wc.send = (event, ...args: unknown[]) => {
+          if (event !== channel) return send(event, ...args);
+          wc.send = send;
+          setTimeout(() => { if (!wc.isDestroyed()) send(event, ...args); }, 2_400);
+        };
+      }
+      const target = targetUrl && BrowserWindow.getAllWindows().find(window => window.webContents.getURL() === targetUrl);
+      if (target) delay(target);
+      else app.once('browser-window-created', (_event, window) => delay(window));
+    }, { targetUrl, channel: IPC.PROJECT_WINDOW_RESTORE });
+  };
+
+  await sendAgentPrompt(page, 'text:before-detach|delay:1800|permission:restricted');
+  await expect(page.getByText('before-detach', { exact: true })).toBeVisible();
+  await delayRestore();
+  const detached = await openSeparateWindow(app, page);
+  await expect(entry(page)).toHaveText('1 待處理');
+  await expect(entry(detached)).toHaveText('1 待處理');
+  await entry(page).click();
+  await expect(queue(page).locator('.attention-queue-row')).toHaveCount(1);
+  await page.keyboard.press('Enter');
+  const detachPermission = detached.getByRole('group', { name: 'Allow Write?' });
+  await expect(detachPermission).toBeFocused();
+  await detachPermission.getByRole('button', { name: 'Deny', exact: true }).click();
+  await expect(entry(page)).toHaveCount(0);
+
+  await sendAgentPrompt(detached, 'text:before-return|delay:1400|permission:restricted');
+  await expect(detached.getByText('before-return', { exact: true })).toBeVisible();
+  await delayRestore(page.url());
+  await detached.evaluate(projectId => window.shelfApi.projectWindow.returnToMain(projectId), projectId);
+  await expect(entry(page)).toHaveText('1 待處理');
+  await expect.poll(() => detached.isClosed()).toBe(true);
+  await entry(page).click();
+  await expect(queue(page).locator('.attention-queue-row')).toHaveCount(1);
+  await page.keyboard.press('Enter');
+  const returnPermission = page.getByRole('group', { name: 'Allow Write?' });
+  await expect(returnPermission).toBeFocused();
+  await returnPermission.getByRole('button', { name: 'Deny', exact: true }).click();
+  await expect(entry(page)).toHaveCount(0);
 });

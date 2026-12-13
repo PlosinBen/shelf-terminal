@@ -280,7 +280,7 @@ title: shelf-terminal — Intent → File Index
 | 選擇面板 | `components/SelectionPanel.tsx` | Bottom-anchored 單題 N-way 選單，permission popup + config picker 共用 |
 | Picker 面板 | `components/PickerPanel.tsx` | Bottom-anchored 多題互動 form（AskUserQuestion / elicitation 共用） |
 | Bottom bar（全寬 app footer） | `components/BottomBar.tsx` | App 層全寬狀態列：connection/cwd、App/Runtime/Agents memory、version 與 app panel toggles |
-| 主視窗待處理清單 | `attention-queue.ts`、`components/AttentionQueue.tsx` | 即時阻塞投影、分級與同級 FIFO、底欄入口與原介面導覽。見 [renderer-shell#6](context/renderer-shell.md#renderer-shell6--主視窗待處理清單) |
+| 待處理清單 | `attention-queue.ts`、`components/AttentionQueue.tsx`、`src/main/attention.ts`、`src/main/attention-registry.ts` | 本地阻塞投影、全 App 排序與視窗移交、底欄與獨立視窗工具列入口。見 [renderer-shell#6](context/renderer-shell.md#renderer-shell6--待處理清單) |
 | Memory rollup formatting | `components/MemoryDisplay.tsx` | footer/per-tab summary selection primitives 與 MiB/GiB display formatting |
 | Worktree scan feedback | `components/WorktreeScanWarning.tsx`, `App.tsx`, `store-projects.ts` | Main warning/Rescan, missing-child state page, central scan application and runtime status |
 | Sidebar | `components/Sidebar.tsx`、`agentTabStore.ts` | Project 列表、connected-only filter、displayed-label search/navigation、拖曳排序、右鍵選單、worktree branch、Agent 狀態圓點與連線異常插頭 |

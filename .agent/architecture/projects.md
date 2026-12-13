@@ -63,6 +63,12 @@ Visual project order + runtime tab presence + transient filter mode
        -> explicit candidate activation -> active project
 ```
 
+## Attention Queue ownership
+
+Each renderer projects blocked Agent actions from the project presentations it owns. Main validates the reporting frame and destination tab, keeps the app-wide order and broadcasts summaries. Main deduplicates a worker that has both a parent sidebar row and an open Agent view, keeping the open view as the destination.
+
+During project handoff, the registry keeps the outgoing snapshot visible and suspends navigation for the moving project. After presentation READY, the new owner processes the buffered Agent events before replying to the snapshot request. Main replaces the outgoing contribution with that reply. A live source keeps its ordering identity across the transfer. Renderer loss removes its contribution immediately. Destination confirmation rechecks the snapshot and ownership before main focuses a window.
+
 ## Boundaries
 
 Versioned loading also migrates provider-specific saved selections into the canonical shape; provider connection consumes only that shape. Loading leaves the on-disk source intact. The next durable mutation saves the current version. SSH passwords are discarded at the codec boundary. Authentication takes a transient password separately from project creation and typed connection configuration.

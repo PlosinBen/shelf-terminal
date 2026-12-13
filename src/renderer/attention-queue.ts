@@ -1,27 +1,13 @@
-import { sameAgentView, type AgentViewRef } from '@shared/agent-delegation';
+import { sameAgentView } from '@shared/agent-delegation';
 import { peekAgentTab, subscribeAgentAttention, type AgentTabState } from './agentTabStore';
 import { agentReconnectPresentation } from './agent-connection-recovery';
 import { getDelegations, subscribeDelegations } from './delegationStore';
-import { getDetachedProjects } from './project-window-state';
+import { detachedProjectId, getDetachedProjects } from './project-window-state';
 import { isAgentConnectionDead, subscribeConnectionHealth } from './store-connection-health';
 import { subscribeStore } from './store-core';
 import { getProjectViews, type ReadonlyProjectRuntime } from './store-projects';
 
-const priority = { permission: 0, picker: 0, worker: 1, reconnect: 2 };
-
-type Destination = { tabId: string } | { parent: AgentViewRef; delegationId: string };
-interface Blocker {
-  key: string;
-  kind: keyof typeof priority;
-  projectId: string;
-  title: string;
-  detail: string;
-  destination: Destination;
-}
-
-export interface AttentionItem extends Blocker {
-  occurrence: number;
-}
+import type { AttentionBlocker, AttentionHandoff, AttentionItem, AttentionWorker } from '@shared/attention';
 
 type AttentionAgent = Pick<AgentTabState, 'pendingPermission' | 'pendingPicker' | 'authRequired'
   | 'initStatus' | 'initPhase' | 'initError' | 'recoveringConnection'>;
@@ -32,9 +18,9 @@ export function collectAttention(
   agent: (id: string) => AttentionAgent | undefined,
   dead: (id: string) => boolean,
   { entries, parents, tasks }: Pick<ReturnType<typeof getDelegations>, 'entries' | 'parents' | 'tasks'>,
-): Blocker[] {
+): AttentionBlocker[] {
   const localProjects = projects.filter(project => !detached.includes(project.id));
-  const items: Blocker[] = [];
+  const items: AttentionBlocker[] = [];
   for (const project of localProjects) {
     for (const tab of project.tabs) {
       if (tab.type !== 'agent' || !tab.sessionId || !tab.provider) continue;
@@ -57,7 +43,7 @@ export function collectAttention(
   }
 
   for (const entry of entries) {
-    if (!entry.autopilot?.initError || entry.autopilot.ended || detached.includes(entry.spike.projectId)) continue;
+    if (!entry.autopilot?.initError || entry.autopilot.ended) continue;
     const project = localProjects.find(candidate => candidate.id === entry.spike.projectId);
     const tab = project?.tabs.find(tab => tab.type === 'agent' && tab.provider && tab.sessionId === entry.spike.agentViewId);
     const parent = localProjects.find(candidate => candidate.id === entry.main.projectId);
@@ -71,31 +57,15 @@ export function collectAttention(
       projectId: tab ? entry.spike.projectId : entry.main.projectId,
       title: entry.spike.projectName + ' / ' + (tab?.label ?? entry.spike.displayName),
       detail: entry.autopilot.initError,
-      destination: tab ? { tabId: tab.id } : { parent: entry.main, delegationId: entry.id },
+      destination: tab ? { tabId: tab.id } : { parent: { projectId: entry.main.projectId, agentViewId: entry.main.agentViewId }, delegationId: entry.id },
     });
   }
   return items;
 }
 
-export function createAttentionOrder() {
-  let nextOccurrence = 0;
-  let active = new Map<string, number>();
-  return (blockers: readonly Blocker[]): AttentionItem[] => {
-    const items = blockers.map(blocker => ({
-      ...blocker, occurrence: active.get(blocker.key) ?? ++nextOccurrence,
-    }));
-    active = new Map(items.map(item => [item.key, item.occurrence]));
-    return items.sort((a, b) => priority[a.kind] - priority[b.kind] || a.occurrence - b.occurrence);
-  };
-}
-
-function destinationKey(destination: Destination) {
-  return 'tabId' in destination ? destination.tabId
-    : JSON.stringify([destination.parent.projectId, destination.parent.agentViewId, destination.delegationId]);
-}
-
 let snapshot: readonly AttentionItem[] = [];
-let order = createAttentionOrder();
+let workers: AttentionWorker[] = [];
+let lastReport: string | undefined;
 const listeners = new Set<() => void>();
 export const getAttention = () => snapshot;
 export function subscribeAttention(listener: () => void) {
@@ -103,17 +73,39 @@ export function subscribeAttention(listener: () => void) {
   return () => { listeners.delete(listener); };
 }
 
-export function refreshAttention() {
-  const next = order(collectAttention(getProjectViews(), getDetachedProjects(),
-    peekAgentTab, isAgentConnectionDead, getDelegations()));
-  if (next.length === snapshot.length && next.every((item, index) => {
-    const previous = snapshot[index];
-    return item.occurrence === previous.occurrence && item.projectId === previous.projectId
-      && item.title === previous.title && item.detail === previous.detail
-      && destinationKey(item.destination) === destinationKey(previous.destination);
-  })) return;
-  snapshot = next;
-  listeners.forEach(listener => listener());
+function localProjects() {
+  const projects = getProjectViews();
+  return detachedProjectId ? projects.filter(project => project.id === detachedProjectId) : projects;
+}
+
+function collectLocalAttention() {
+  const projects = localProjects();
+  const items = collectAttention(projects, getDetachedProjects(), peekAgentTab, isAgentConnectionDead, getDelegations());
+  for (const worker of workers) {
+    const project = projects.find(project => project.id === worker.projectId);
+    const tab = project?.tabs.find(tab => tab.type === 'agent' && tab.provider && tab.sessionId === worker.agentViewId);
+    if (tab) items.push({
+      key: JSON.stringify(['worker', worker.id]), kind: 'worker', projectId: worker.projectId,
+      title: project!.name + ' / ' + tab.label, detail: worker.detail, destination: { tabId: tab.id },
+    });
+  }
+  return items;
+}
+
+export function localAttentionTarget(item: AttentionItem) {
+  return collectLocalAttention().find(candidate => candidate.key === item.key
+    && candidate.projectId === item.projectId
+    && JSON.stringify(candidate.destination) === JSON.stringify(item.destination));
+}
+
+export function refreshAttention(handoff?: AttentionHandoff) {
+  const items = collectLocalAttention().map(item => ({
+    ...item, title: item.title.slice(0, 512), detail: item.detail.slice(0, 1024),
+  }));
+  const key = JSON.stringify(items);
+  if (lastReport === key && !handoff) return;
+  lastReport = key;
+  window.shelfApi.attention.report(items, handoff);
 }
 
 export function bindAttention() {
@@ -134,21 +126,46 @@ export function bindAttention() {
       watched.delete(id);
     }
     for (const id of ids) {
-      if (!watched.has(id)) watched.set(id, subscribeAgentAttention(id, refreshAttention));
+      if (!watched.has(id)) watched.set(id, subscribeAgentAttention(id, refresh));
     }
     refreshAttention();
   };
-  const unsubscribe = [subscribeStore(updateTabs), subscribeConnectionHealth(refreshAttention),
-    subscribeDelegations(refreshAttention), window.shelfApi.onSystemResume(refreshAttention)];
-  window.addEventListener('focus', refreshAttention);
-  document.addEventListener('visibilitychange', refreshAttention);
+  const api = window.shelfApi.attention;
+  const refresh = () => refreshAttention();
+  const unsubscribe = [
+    subscribeStore(updateTabs), subscribeConnectionHealth(refresh), subscribeDelegations(refresh),
+    window.shelfApi.onSystemResume(refresh), api.onRefresh(handoff => {
+      lastReport = undefined;
+      refreshAttention(handoff);
+    }),
+    api.onUpdate(items => {
+      snapshot = items;
+      listeners.forEach(listener => listener());
+    }),
+  ];
+  if (detachedProjectId) {
+    let current = true;
+    unsubscribe.push(api.onWorkers(items => {
+      current = false;
+      workers = items;
+      refresh();
+    }), () => { current = false; });
+    void api.workers().then(items => {
+      if (!current) return;
+      workers = items;
+      refresh();
+    }).catch(error => console.error('[attention] Worker sources unavailable', error));
+  }
+  window.addEventListener('focus', refresh);
+  document.addEventListener('visibilitychange', refresh);
   updateTabs();
   return () => {
     unsubscribe.forEach(off => off());
     watched.forEach(off => off());
-    window.removeEventListener('focus', refreshAttention);
-    document.removeEventListener('visibilitychange', refreshAttention);
-    order = createAttentionOrder();
+    window.removeEventListener('focus', refresh);
+    document.removeEventListener('visibilitychange', refresh);
+    lastReport = undefined;
+    workers = [];
     snapshot = [];
   };
 }

@@ -30,6 +30,7 @@ import { registerWorkerAuthorization } from './worker-authorization';
 import { IPC } from '@shared/ipc-channels';
 import { APP_EXIT_DECISION } from '@shared/app-exit';
 import { createAppExitBridge, createAppExitController } from './app-exit';
+import { bindAttentionWindow, registerAttentionHandlers } from './attention';
 
 applyUserDataIsolation();
 registerLocalDocumentScheme();
@@ -53,6 +54,7 @@ function createWindow() {
     },
   });
   setMainWindow(win);
+  bindAttentionWindow(win.webContents);
   win.webContents.on('did-attach-webview', (_event, guest) => {
     guest.on('before-input-event', (event, input) => {
       if (input.type === 'keyDown' && isOrdinaryReloadKey(input, isMac)) {
@@ -151,6 +153,9 @@ function createWindow() {
   ipcMain.on(IPC.WINDOW_CONFIRM_RELOAD, onConfirmReload);
   const onResume = () => {
     if (!win.isDestroyed()) win.webContents.send(IPC.WINDOW_SYSTEM_RESUMED);
+    for (const contents of detachedWindowContents()) {
+      if (!contents.isCrashed()) contents.send(IPC.WINDOW_SYSTEM_RESUMED);
+    }
   };
   powerMonitor.on('resume', onResume);
 
@@ -168,6 +173,7 @@ function createWindow() {
 }
 
 registerAllIpcHandlers();
+registerAttentionHandlers();
 registerProjectWindowHandlers(hasPendingProjectPermission, () => exitController.committed());
 const presentWorkerAuthorization = registerWorkerAuthorization(() => exitController.preparing() || exitController.committed());
 // ── App lifecycle ──

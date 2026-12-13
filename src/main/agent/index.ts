@@ -3,6 +3,7 @@ import { configureConsultationTools } from './app-tool';
 import { createConsultationManager } from './consultation';
 import { registerConsultationIpc } from './consultation-ipc';
 import { sendProjectAgentEvent } from '../detached-project-windows';
+import { publishAttentionWorkers } from '../attention';
 import { detachedProjectForFrame, hasRegisteredTab, isMainWindowFrame, registerTab, registeredTabProject, requireMainWindowFrame, unregisterTab } from '../ipc/main-frame';
 import { createAutopilot, type AutopilotRuntime } from './autopilot';
 import type { PermissionPromptConstraints } from '@shared/permission-controls';
@@ -269,6 +270,7 @@ function prepareClose(tabIds: string[], discard = false, disconnect = false): bo
 }
 function sendDelegationSnapshots() {
   const snapshots = delegations.snapshots();
+  publishAttentionWorkers(snapshots);
   const win = getWindow?.();
   if (win && !win.isDestroyed()) win.webContents.send(D.IPC.UPDATE, snapshots);
 }

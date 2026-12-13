@@ -1,5 +1,6 @@
 import type { ConsultationApi } from '@shared/agent-consultation';
 import { PROJECT_WINDOW_PRELOAD_ARGUMENT, type ProjectWindowSnapshot } from '@shared/project-window';
+import { ATTENTION_IPC, type AttentionBlocker, type AttentionHandoff, type AttentionItem, type AttentionWorker } from '@shared/attention';
 import type { SSHTarget } from '@shared/types';
 import type { AutopilotSnapshot, DesktopWorkerRequest, TaskControl } from '@shared/autopilot';
 import { contextBridge, ipcRenderer as electronIpcRenderer } from 'electron';
@@ -14,6 +15,7 @@ import { OPEN_SHELF_MODAL_SURFACE } from '@shared/shelf-modal';
 
 const detached = process.argv.includes(PROJECT_WINDOW_PRELOAD_ARGUMENT);
 const projectWindowInvokes = new Set<string>([
+  ATTENTION_IPC.jump, ATTENTION_IPC.confirmJump, ATTENTION_IPC.workers,
   IPC.PROJECT_WINDOW_BOOT, IPC.PROJECT_WINDOW_CAPTURED, IPC.PROJECT_WINDOW_READY, IPC.PROJECT_WINDOW_RETURN,
   IPC.PROJECT_GET_ALL, IPC.PROJECT_UPDATE, IPC.SETTINGS_LOAD,
   IPC.PTY_SPAWN, IPC.PTY_ATTACH, IPC.PTY_KILL,
@@ -24,6 +26,7 @@ const projectWindowInvokes = new Set<string>([
   DELEGATION.IPC.RENAME, DELEGATION.IPC.PREPARE_CLOSE,
 ]);
 const projectWindowSends = new Set<string>([
+  ATTENTION_IPC.report,
   IPC.PTY_INPUT, IPC.PTY_RESIZE, IPC.PTY_MUTE, IPC.APP_EXIT_RESULT, IPC.APP_DEBUG_LOG,
 ]);
 
@@ -56,6 +59,16 @@ window.addEventListener('keydown', (event) => {
 }, true);
 
 contextBridge.exposeInMainWorld('shelfApi', {
+  attention: {
+    report: (items: AttentionBlocker[], handoff?: AttentionHandoff) => ipcRenderer.send(ATTENTION_IPC.report, { items, handoff }),
+    jump: (occurrence: number, enterCode?: string): Promise<boolean> => ipcRenderer.invoke(ATTENTION_IPC.jump, occurrence, enterCode),
+    confirmJump: (requestId: number, actionable: boolean): Promise<boolean> => ipcRenderer.invoke(ATTENTION_IPC.confirmJump, requestId, actionable),
+    workers: (): Promise<AttentionWorker[]> => ipcRenderer.invoke(ATTENTION_IPC.workers),
+    onUpdate: (callback: (items: AttentionItem[]) => void) => onProjectWindowEvent(ATTENTION_IPC.update, callback),
+    onRefresh: (callback: (handoff?: AttentionHandoff) => void) => onProjectWindowEvent(ATTENTION_IPC.refresh, callback),
+    onNavigate: (callback: (requestId: number, item: AttentionItem, enterCode?: string) => void) => onProjectWindowEvent(ATTENTION_IPC.navigate, callback),
+    onWorkers: (callback: (workers: AttentionWorker[]) => void) => onProjectWindowEvent(ATTENTION_IPC.workers, callback),
+  },
   onSystemResume: (callback: () => void) => onProjectWindowEvent(IPC.WINDOW_SYSTEM_RESUMED, callback),
   projectWindow: {
     boot: () => ipcRenderer.invoke(IPC.PROJECT_WINDOW_BOOT),

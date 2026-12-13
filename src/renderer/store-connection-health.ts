@@ -4,13 +4,16 @@ import { createExternalValueStore } from './external-value-store';
 
 const healthStore = createExternalValueStore<Readonly<Record<string, ConnectionHealth>>>({});
 export const subscribeConnectionHealth = healthStore.subscribe;
+export function getTabConnectionHealth(tabId: string) {
+  return healthStore.getSnapshot()[tabId];
+}
 
 export function useConnectionHealth() {
   return useSyncExternalStore(healthStore.subscribe, healthStore.getSnapshot);
 }
 
 export function useTabConnectionHealth(tabId: string) {
-  const getSnapshot = () => healthStore.getSnapshot()[tabId];
+  const getSnapshot = () => getTabConnectionHealth(tabId);
   return useSyncExternalStore(healthStore.subscribe, getSnapshot, getSnapshot);
 }
 

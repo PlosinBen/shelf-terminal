@@ -4,6 +4,7 @@ import { IPC } from '@shared/ipc-channels';
 import { DEFAULT_MAX_PROJECT_WINDOWS } from '@shared/defaults';
 import { PROJECT_WINDOW_PRELOAD_ARGUMENT, PROJECT_WINDOW_QUERY, type ProjectWindowSnapshot } from '@shared/project-window';
 import { getMainWindow, getSettings } from './app-state';
+import { beginAttentionTransfer, bindAttentionWindow, finishAttentionTransfer, forgetAttention } from './attention';
 import { bindDetachedProjectFrame, isMainWindowFrame, registeredTabProject, releaseDetachedProjectFrame, requireMainWindowFrame, setProjectTabOwner } from './ipc/main-frame';
 import { suspendPtyPresentation } from './pty-manager';
 import { getProjectsRepository } from './projects/repository-provider';
@@ -41,7 +42,8 @@ function sendPending(entry: ProjectWindow, contents: WebContents): void {
 
 function announce(): void {
   const main = getMainWindow()?.webContents;
-  if (main && !main.isDestroyed()) main.send(IPC.PROJECT_WINDOW_CHANGED, [...windows.keys()]);
+  if (main && !main.isDestroyed()) main.send(IPC.PROJECT_WINDOW_CHANGED, [...windows.values()]
+    .filter(entry => entry.snapshot && entry.state !== 'returning').map(entry => entry.projectId));
 }
 
 function cleanup(entry: ProjectWindow): void {
@@ -56,8 +58,13 @@ function restoreMain(entry: ProjectWindow): void {
   clearTimeout(entry.timeout);
   if (entry.main.isDestroyed() || !entry.snapshot) {
     cleanup(entry);
+    if (!entry.main.isDestroyed()) {
+      sendPending(entry, entry.main);
+      finishAttentionTransfer(entry.projectId, entry.main);
+    }
     return;
   }
+  beginAttentionTransfer(entry.projectId);
   entry.state = 'returning';
   for (const tabId of entry.snapshot.terminalTabIds) suspendPtyPresentation(entry.projectId, tabId);
   setProjectTabOwner(entry.projectId, entry.main);
@@ -67,10 +74,12 @@ function restoreMain(entry: ProjectWindow): void {
 function askReturn(entry: ProjectWindow): void {
   if (entry.state !== 'detached') return;
   entry.state = 'capturing';
+  beginAttentionTransfer(entry.projectId);
   entry.contents.send(IPC.PROJECT_WINDOW_CAPTURE, entry.projectId);
   entry.timeout = setTimeout(() => {
     entry.state = 'detached';
     sendPending(entry, entry.contents);
+    finishAttentionTransfer(entry.projectId, entry.contents);
   }, 10_000);
 }
 
@@ -89,6 +98,11 @@ function assertSnapshotScope(projectId: string, snapshot: ProjectWindowSnapshot)
   }
   for (const tabId of snapshot.terminalTabIds) {
     if (!tabIds.has(tabId) || registeredTabProject(tabId) !== projectId) throw new Error('Terminal belongs to another project');
+  }
+  if (snapshot.health?.some(([tabId, health]) => !tabIds.has(tabId)
+    || !['healthy', 'slow', 'unstable', 'dead'].includes(health?.state)
+    || (health.rttMs !== undefined && !Number.isFinite(health.rttMs)))) {
+    throw new Error('Invalid project connection health');
   }
   for (const entries of [snapshot.agents, snapshot.drafts]) {
     for (const entry of entries) {
@@ -123,6 +137,10 @@ export function registerProjectWindowHandlers(hasPendingPermission: (projectId: 
     const booted = new Promise<boolean>(resolve => { entry.resolveBoot = resolve; });
     windows.set(projectId, entry);
     bindDetachedProjectFrame(projectId, contents);
+    bindAttentionWindow(contents);
+    contents.on('render-process-gone', () => {
+      if (windows.get(projectId) === entry && !window.isDestroyed()) window.destroy();
+    });
     contents.setWindowOpenHandler(() => ({ action: 'deny' }));
     contents.on('will-navigate', navigation => navigation.preventDefault());
     window.on('close', close => {
@@ -131,9 +149,10 @@ export function registerProjectWindowHandlers(hasPendingPermission: (projectId: 
       askReturn(entry);
     });
     window.on('closed', () => {
+      forgetAttention(contents);
       if (windows.get(projectId) !== entry) return;
       if (isExiting() || entry.state === 'loading') cleanup(entry);
-      else restoreMain(entry);
+      else if (entry.state !== 'returning') restoreMain(entry);
     });
     try {
       if (process.env.VITE_DEV_SERVER_URL) {
@@ -153,12 +172,14 @@ export function registerProjectWindowHandlers(hasPendingPermission: (projectId: 
       if (!ready || window.isDestroyed()) throw new Error('Project window closed during load');
       if (hasPendingPermission(projectId)) throw new Error('Resolve the pending Agent permission request before opening this project in a window.');
       entry.state = 'detaching';
+      beginAttentionTransfer(projectId);
       entry.main.send(IPC.PROJECT_WINDOW_CAPTURE, projectId);
       entry.timeout = setTimeout(() => {
         if (entry.snapshot) restoreMain(entry);
         else {
           sendPending(entry, entry.main);
           cleanup(entry);
+          finishAttentionTransfer(projectId, entry.main);
           window.destroy();
         }
       }, 10_000);
@@ -196,11 +217,14 @@ export function registerProjectWindowHandlers(hasPendingPermission: (projectId: 
       entry.state = 'detached';
       clearTimeout(entry.timeout);
       sendPending(entry, entry.contents);
+      finishAttentionTransfer(projectId, entry.contents);
       if (process.env.NODE_ENV !== 'test') entry.window.showInactive();
     } else if (entry.state === 'returning' && isMainWindowFrame(event)) {
       sendPending(entry, entry.main);
       cleanup(entry);
-      if (!entry.window.isDestroyed()) entry.window.destroy();
+      finishAttentionTransfer(projectId, entry.main, () => {
+        if (!entry.window.isDestroyed()) entry.window.destroy();
+      });
     }
   });
   ipcMain.handle(IPC.PROJECT_WINDOW_FOCUS, (event, projectId: string) => {
