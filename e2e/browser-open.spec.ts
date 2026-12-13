@@ -1,3 +1,4 @@
+import { openAttentionAuthorization, stubFocusedShelfWindow } from './helpers';
 import { shelfModalPanel, modalDismissed, connectToProject, test, expect, openAgentTab, sendAgentPrompt, stubLocalFonts, selectFolderFromPicker, globalRequestPanel } from './helpers';
 import type { Page } from '@playwright/test';
 
@@ -36,7 +37,7 @@ async function setupNamedProject(page: Page, name: string) {
 }
 
 test.describe('browser_open', () => {
-  test('focuses and names the requesting project before showing a background request', async ({ shelfApp: { page: shell } }) => {
+  test('keeps a background request queued until the user opens it', async ({ shelfApp: { page: shell } }) => {
     await setupNamedProject(shell, 'shelf-test-a');
     const project = await setupNamedProject(shell, 'shelf-test-b');
     const projects = shell.locator('.sidebar-item');
@@ -47,6 +48,7 @@ test.describe('browser_open', () => {
     await projects.nth(0).click();
     await expect(projects.nth(0)).toHaveClass(/active/);
 
+    await openAttentionAuthorization(shell);
     const popup = await globalRequestPanel(shell);
     await expect(popup).toBeVisible({ timeout: 5_000 });
     await expect(projects.nth(1)).toHaveClass(/active/);
@@ -56,8 +58,9 @@ test.describe('browser_open', () => {
     await expect(projects.nth(1)).toHaveClass(/active/);
   });
 
-  test('pops an Open/Deny confirm (no remember option) and opens a Web tab on Open', async ({ shelfApp: { page: shell } }) => {
+  test('pops an Open/Deny confirm (no remember option) and opens a Web tab on Open', async ({ shelfApp: { app, page: shell } }) => {
     const page = await setupProject(shell);
+    await stubFocusedShelfWindow(app, shell);
     await openAgentTab(page);
     // setup terminal (1) + agent (2)
     await expect(page.locator('.tab-bar .tab')).toHaveCount(2, { timeout: 5_000 });
@@ -88,8 +91,9 @@ test.describe('browser_open', () => {
     await expect(page.locator('.web-tab-address:visible')).toHaveValue(/kibana\.corp\.com\/login/, { timeout: 5_000 });
   });
 
-  test('Deny opens no tab and surfaces a fail-loud error to the agent', async ({ shelfApp: { page: shell } }) => {
+  test('Deny opens no tab and surfaces a fail-loud error to the agent', async ({ shelfApp: { app, page: shell } }) => {
     const page = await setupProject(shell);
+    await stubFocusedShelfWindow(app, shell);
     await openAgentTab(page);
     await expect(page.locator('.tab-bar .tab')).toHaveCount(2, { timeout: 5_000 });
 
@@ -113,8 +117,9 @@ test.describe('browser_open', () => {
     await expect(page.locator('.agent-view:visible')).toContainText('denied by user', { timeout: 5_000 });
   });
 
-  test('shows the current tab count and limit when an approved request cannot open', async ({ shelfApp: { page: shell } }) => {
+  test('shows the current tab count and limit when an approved request cannot open', async ({ shelfApp: { app, page: shell } }) => {
     const page = await setupProject(shell);
+    await stubFocusedShelfWindow(app, shell);
     await openAgentTab(page);
     await stubLocalFonts(shell);
     await shell.getByRole('button', { name: 'Settings', exact: true }).click();

@@ -1,3 +1,4 @@
+import { AUTHORIZATION_IPC, type AuthorizationRequest } from '../src/shared/authorization';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -230,24 +231,30 @@ test('global requests preserve the Shell composer and restore input', async ({ s
   const composer = project.locator('.agent-textarea:visible');
   await composer.fill('draft remains here');
   const projectId = (await shell.locator('.terminal-section').getAttribute('data-active-project-id'))!;
-  await app.evaluate(({ ipcMain }, channels) => {
-    const fixture = { resolutions: [] as string[] };
+  await app.evaluate(({ ipcMain, BrowserWindow }, { channels, auth }) => {
+    const fixture = { resolutions: [] as string[], pending: [] as AuthorizationRequest[] };
+    ipcMain.removeHandler(auth.current);
+    ipcMain.handle(auth.current, () => fixture.pending);
     Object.assign(globalThis, { globalModalFixture: fixture });
     for (const channel of channels) {
       ipcMain.removeHandler(channel);
-      ipcMain.handle(channel, (_event, payload: { decision: string }) => fixture.resolutions.push(payload.decision));
+      ipcMain.handle(channel, (_event, payload: { decision: string }) => {
+        fixture.resolutions.push(payload.decision);
+        fixture.pending = [];
+        BrowserWindow.getAllWindows()[0].webContents.send(auth.changed);
+      });
     }
-  }, [IPC.WEB_PERMISSION_RESOLVE, IPC.WEB_BROWSER_OPEN_RESOLVE]);
+  }, { channels: [IPC.WEB_PERMISSION_RESOLVE, IPC.WEB_BROWSER_OPEN_RESOLVE], auth: AUTHORIZATION_IPC });
 
-  for (const channel of [IPC.WEB_PERMISSION_REQUEST, IPC.WEB_BROWSER_OPEN_REQUEST, IPC.EXTERNAL_URL_INTENT_REQUEST]) {
+  for (const channel of ['web-fetch', 'browser-open', IPC.EXTERNAL_URL_INTENT_REQUEST]) {
     await composer.focus();
     await composer.evaluate((input: HTMLTextAreaElement) => input.setSelectionRange(5, 5));
     const settings = shell.getByRole('dialog', { name: 'Settings', exact: true });
-    if (channel === IPC.WEB_PERMISSION_REQUEST) {
+    if (channel === 'web-fetch') {
       await shell.getByRole('button', { name: 'Settings', exact: true }).click();
       await expect(settings.getByLabel('Default Local Path')).toBeVisible();
     }
-    await app.evaluate(({ BrowserWindow }, { shellUrl, projectId, channel, external }) => {
+    await app.evaluate(({ BrowserWindow }, { shellUrl, projectId, channel, external, auth }) => {
       const shell = BrowserWindow.getAllWindows().find(win => win.webContents.getURL() === shellUrl)!.webContents;
       const url = 'https://permission.example.invalid/login';
       if (channel === external) {
@@ -259,12 +266,17 @@ test('global requests preserve the Shell composer and restore input', async ({ s
           url, reason: 'Isolated example', source: { kind: 'project-note', projectId, noteId: 'sample' },
         }).then(decision => hooks.globalModalFixture.resolutions.push(decision));
       } else {
-        shell.send(channel, {
-          projectId, requestId: channel, url, origin: new URL(url).origin, method: 'GET', registrableDomain: null,
-        });
+        const fixture = (globalThis as typeof globalThis & {
+          globalModalFixture: { pending: AuthorizationRequest[] };
+        }).globalModalFixture;
+        const kind = channel === 'web-fetch' ? 'web-fetch' : 'browser-open';
+        fixture.pending = [{ projectId, requestId: channel, kind, expiresAt: Date.now() + 300_000,
+          meta: { projectId, url, origin: new URL(url).origin, method: 'GET', registrableDomain: null },
+        } as AuthorizationRequest];
+        shell.send(auth.changed);
       }
-    }, { shellUrl: shell.url(), projectId, channel, external: IPC.EXTERNAL_URL_INTENT_REQUEST });
-    if (channel === IPC.WEB_PERMISSION_REQUEST) {
+    }, { shellUrl: shell.url(), projectId, channel, external: IPC.EXTERNAL_URL_INTENT_REQUEST, auth: AUTHORIZATION_IPC });
+    if (channel === 'web-fetch') {
       await expect(shell.locator('dialog:modal')).toHaveCount(1);
       await escapeDialog(settings);
     }

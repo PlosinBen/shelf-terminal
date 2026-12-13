@@ -1,50 +1,16 @@
-import { useEffect, useState } from 'react';
 import { GlobalRequestSurface } from './GlobalRequestSurface';
 import type { BrowserOpenMeta } from '@shared/web-session';
-import { getProjectById, projectDisplayLabel } from '../store';
 
-// App-global popup for the browser_open tool (agent asks to open a visible Web
-// tab so the user can log in). Sibling of WebPermissionPrompt, but STRICTER:
-// only Open / Deny — NO "remember" option and no persisted grant, so a single
-// approval can never enable later background opens. Driven by the main-side
-// browser-open channel (WEB_BROWSER_OPEN_REQUEST). Requests queue (rare
-// concurrency) and show one at a time.
+// Each browser_open request gets a separate Open/Deny decision.
 
 type PendingReq = BrowserOpenMeta & { requestId: string; projectName: string };
-
-export function useBrowserOpenQueue() {
-  const [queue, setQueue] = useState<PendingReq[]>([]);
-
-  useEffect(() => {
-    const offReq = window.shelfApi.web.onBrowserOpenRequest((req) => {
-      const project = getProjectById(req.projectId);
-      if (!project) {
-        console.warn(`[browser_open] request ${req.requestId} for unknown project ${req.projectId}`);
-        window.shelfApi.web.resolveBrowserOpen(req.requestId, 'deny');
-        return;
-      }
-      setQueue((q) => [...q, { ...req, projectName: projectDisplayLabel(project) }]);
-    });
-    // Resolved elsewhere (timed out) → drop it locally.
-    const offClose = window.shelfApi.web.onBrowserOpenClose((requestId) => {
-      setQueue((q) => q.filter((r) => r.requestId !== requestId));
-    });
-    return () => { offReq(); offClose(); };
-  }, []);
-
-  const resolve = (requestId: string, decision: 'open' | 'deny') => {
-    void window.shelfApi.web.resolveBrowserOpen(requestId, decision);
-    setQueue(q => q.filter(item => item.requestId !== requestId));
-  };
-  return { current: queue[0], resolve };
-}
 
 export function BrowserOpenPrompt({ current, resolve }: {
   current: PendingReq;
   resolve: (requestId: string, decision: 'open' | 'deny') => void;
 }) {
   return (
-      <GlobalRequestSurface projectId={current.projectId} requestId={current.requestId}
+      <GlobalRequestSurface projectId={current.projectId} requestId={current.requestId} activateProjectId={null}
         ignoreRepeatedEnter
         cancellable
         onCancel={() => resolve(current.requestId, 'deny')}

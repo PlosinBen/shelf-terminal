@@ -389,8 +389,8 @@ const REGISTRY: Record<string, AppToolDef> = {
           origin: parsed.origin,
           registrableDomain: parsed.registrableDomain,
           method: method ?? 'GET',
-        });
-        if (decision === 'deny') {
+        }, ctx.agentTabId, ctx.isActive);
+        if (decision === 'deny' || ctx.isActive?.() === false) {
           throw new Error(`web.fetch denied by user for ${parsed.origin}`);
         }
         if (decision === 'always') grant(projectId, parsed.origin);
@@ -430,8 +430,8 @@ const REGISTRY: Record<string, AppToolDef> = {
         origin: parsed.origin,
         registrableDomain: parsed.registrableDomain,
         reason,
-      });
-      if (decision === 'deny') {
+      }, ctx.agentTabId, ctx.isActive);
+      if (decision === 'deny' || ctx.isActive?.() === false) {
         // Fail-loud: the agent must know not to retry (no silent swallow).
         throw new Error(`browser_open denied by user for ${parsed.origin}`);
       }

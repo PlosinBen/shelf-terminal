@@ -153,7 +153,7 @@ describe('app-tool dispatcher (browser prompt ownership)', () => {
     );
 
     expect(result.ok).toBe(true);
-    expect(requestWebPermission).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'project-b' }));
+    expect(requestWebPermission).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'project-b' }), undefined, undefined);
   });
 
   it('passes the source project to browser_open and opens the tab there', async () => {
@@ -166,7 +166,7 @@ describe('app-tool dispatcher (browser prompt ownership)', () => {
     );
 
     expect(result.ok).toBe(true);
-    expect(requestBrowserOpen).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'project-b' }));
+    expect(requestBrowserOpen).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'project-b' }), undefined, undefined);
     expect(openWebTab).toHaveBeenCalledWith('project-b', 'https://kibana.corp.com/login');
   });
 

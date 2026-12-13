@@ -1,3 +1,4 @@
+import { AUTHORIZATION_IPC, type AuthorizationRequest } from '../src/shared/authorization';
 import fs from 'node:fs';
 import path from 'node:path';
 import { IPC } from '../src/shared/ipc-channels';
@@ -83,10 +84,10 @@ test('DecisionPanel shows effort descriptions and resets the cursor when changin
   await expect(composer).toBeFocused();
 });
 
-for (const { name, requestChannel, resolveChannel, defaultLabel, defaultDecision } of [
-  { name: 'WebPermission', requestChannel: IPC.WEB_PERMISSION_REQUEST, resolveChannel: IPC.WEB_PERMISSION_RESOLVE,
+for (const { name, kind, resolveChannel, defaultLabel, defaultDecision } of [
+  { name: 'WebPermission', kind: 'web-fetch' as const, resolveChannel: IPC.WEB_PERMISSION_RESOLVE,
     defaultLabel: 'Allow once', defaultDecision: 'once' },
-  { name: 'BrowserOpen', requestChannel: IPC.WEB_BROWSER_OPEN_REQUEST, resolveChannel: IPC.WEB_BROWSER_OPEN_RESOLVE,
+  { name: 'BrowserOpen', kind: 'browser-open' as const, resolveChannel: IPC.WEB_BROWSER_OPEN_RESOLVE,
     defaultLabel: 'Open', defaultDecision: 'open' },
 ]) {
   test(`${name} gives the next queued request its own default and waits for fresh confirmation`, async ({
@@ -98,19 +99,25 @@ for (const { name, requestChannel, resolveChannel, defaultLabel, defaultDecision
     await page.reload();
     await expect(page.locator('.sidebar-item', { hasText: 'Prompt fixture' })).toBeVisible();
 
-    await app.evaluate(({ BrowserWindow, ipcMain }, { projectId, requestChannel, resolveChannel }) => {
+    await app.evaluate(({ BrowserWindow, ipcMain }, { projectId, kind, resolveChannel, auth }) => {
       const submissions: { requestId: string; decision: string }[] = [];
       Object.assign(globalThis, { selectionFixtureSubmissions: submissions });
       const shell = BrowserWindow.getAllWindows()[0].webContents;
-      ipcMain.removeHandler(resolveChannel);
-      ipcMain.handle(resolveChannel, (_event, payload) => { submissions.push(payload); });
-      for (const requestId of ['first', 'next']) {
+      let requests = ['first', 'next'].map(requestId => {
         const origin = `https://${requestId}.example.invalid`;
-        shell.send(requestChannel, {
-          projectId, requestId, origin, method: 'GET', url: `${origin}/login`, registrableDomain: null,
-        });
-      }
-    }, { projectId, requestChannel, resolveChannel });
+        const meta = { projectId, origin, method: 'GET', url: `${origin}/login`, registrableDomain: null };
+        return { requestId, kind, projectId, meta, expiresAt: Date.now() + 300_000 } as AuthorizationRequest;
+      });
+      ipcMain.removeHandler(auth.current);
+      ipcMain.handle(auth.current, () => requests);
+      ipcMain.removeHandler(resolveChannel);
+      ipcMain.handle(resolveChannel, (_event, payload) => {
+        submissions.push(payload);
+        requests = requests.filter(item => item.requestId !== payload.requestId);
+        shell.send(auth.changed);
+      });
+      shell.send(auth.changed);
+    }, { projectId, kind, resolveChannel, auth: AUTHORIZATION_IPC });
 
     const submissions = () => app.evaluate(() => (globalThis as typeof globalThis & {
       selectionFixtureSubmissions: { requestId: string; decision: string }[];

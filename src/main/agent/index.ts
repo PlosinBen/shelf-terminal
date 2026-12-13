@@ -3,6 +3,7 @@ import { configureConsultationTools } from './app-tool';
 import { createConsultationManager } from './consultation';
 import { registerConsultationIpc } from './consultation-ipc';
 import { sendProjectAgentEvent } from '../detached-project-windows';
+import { cancelTabAuthorizations } from '../authorization';
 import { publishAttentionWorkers } from '../attention';
 import { detachedProjectForFrame, hasRegisteredTab, isMainWindowFrame, registerTab, registeredTabProject, requireMainWindowFrame, unregisterTab } from '../ipc/main-frame';
 import { createAutopilot, type AutopilotRuntime } from './autopilot';
@@ -872,6 +873,7 @@ async function startSession(
       if (current) {
         const wasDead = current.connectionDead;
         current.connectionDead = healthState.state === 'dead';
+        if (current.connectionDead && !wasDead) cancelTabAuthorizations(tabId);
         if (current.connectionDead && !wasDead && !current.disconnecting && current.projectId) {
           autopilot.suspendParent({ projectId: current.projectId, agentViewId: current.sessionId });
         }
@@ -1119,6 +1121,7 @@ async function executeMessage(tabId: string, session: SessionInstance, input: Ag
     // whether this was the transition that released the renderer spinner.
     log.debug('agent', `${tag} execution end activeExecutions=${session.activeExecutions} sessionIdle=${sessionIdle}`);
     if (currentSession && sessionIdle && !session.stopping) {
+      cancelTabAuthorizations(tabId);
       session.state = 'idle';
       dispatchWorktreeHandoff(tabId);
       send(IPC.AGENT_STATUS, tabId, { state: 'idle' });
@@ -1293,6 +1296,7 @@ async function stopSession(tabId: string, showFeedback = true): Promise<boolean>
   session.stopping = Promise.resolve().then(async () => {
     if (retry) recoveryStatus();
     try {
+      cancelTabAuthorizations(tabId);
       // The executor enters recovery only after the provider confirms interruption.
       await session.backend.stop(recoveryStatus);
       if (sessions.get(tabId) !== session) return false;
@@ -1334,6 +1338,7 @@ function destroySession(tabId: string, retry = false): boolean {
   if (!retry && !session.disconnecting && !delegations.prepareClose([tabId])) throw new Error(D.ERROR.DISCARD);
   if (!retry) consultations.closeTab(tabId);
   cancelDelegationPickers([tabId]);
+  cancelTabAuthorizations(tabId);
   session.shellRun?.abort();
   idleTracker.forget(tabId);
   session.backend.dispose();

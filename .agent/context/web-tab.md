@@ -33,7 +33,7 @@ related:
 **Problem**：web.fetch 要 per-origin 授權。第一版把 gate 放在 main 的 agent permission callback（`canUseTool`），重用 `AGENT_PERMISSION_REQUEST` + `DecisionPanel`，但這違反 `agent-execution` 的「wire 只帶渲染原語、renderer 不得 if-this-tool 分支」（DecisionPanel 出現 `if web` 變體、permission payload 帶 web meta），且把 gate 綁進 provider-specific 的 permission 形狀 → Claude（per-tool name）與 Copilot（per-kind）行為分歧。
 
 **Decision**：gate 放在 **`handleAppTool('web.fetch')`**（`src/main/agent/app-tool.ts`）——兩 provider 都經 `callMain('web.fetch')` 匯流到這個**單一 provider-agnostic 窄口**。
-- permission 走**自有的 web-permission channel**（`src/main/web-permission.ts`：`requestWebPermission(meta)` → `WEB_PERMISSION_REQUEST` IPC → renderer app 層全域 popup `WebPermissionPrompt.tsx` → `WEB_PERMISSION_RESOLVE`）。跟 agent timeline / DecisionPanel **完全脫鉤**（重用 `SelectionPanel` 純元件,但不走 agent permission plumbing）。
+- Main 的 Web 授權 broker 保存 `web.fetch` 請求，由請求專案的 owner 經 `shelfApi.authorization.current` 取得指派給自己的確認內容。核准沿用 `WEB_PERMISSION_RESOLVE`。Agent 工具權限由各自的 DecisionPanel 處理。
 - **`browser_fetch` 要跳過 provider 層提示**避免雙重提示。**claude**（SDK）`canUseTool` 對 `isWebFetchTool(toolName)` 直接 allow。**copilot 走 ACP 後**：shelf-bridge 工具（含 `browser_fetch`）由 L1 in-process HTTP MCP 暴露、經**通用 ACP permission bridge**（`agent-server/providers/acp/permission.ts`），**無 per-tool skip flag**（原 native SDK 的 `defineTool({skipPermission:true})` 已刪）→ ACP 路徑的雙重提示是否需抑制、如何抑制 = **待 field-test 驗證的 open item**。工具命名為 `browser_fetch` 而非 `web_fetch`:Claude SDK 內建了同名 `web_fetch`,外部工具撞名會直接報錯;且語意不同（內建 `web`=匿名抓公網、本工具 `browser`=帶你瀏覽器分頁的登入 session）。
 - **連帶解掉三件事**：① Claude/Copilot 一致（gate 不依賴 provider permission 形狀,copilot 也拿到 origin 防偽 popup + grant）;② **bypass 模式自動 gate**（bypass 只讓 provider 跳過 tool 提示,但 tool 仍執行到 handleAppTool → gate 照常,不需 provider 特例）;③ renderer 無 tool 語意分支。
 - **projectId 串接**（grant key 要）：`AgentView` opts → `AGENT_INIT` → `createRemoteBackend` → `spawnAgentServer` → `wrapProcess` → app_tool ctx `{projectId}`。**不放 agent SessionInstance**。
@@ -78,7 +78,7 @@ related:
 
 ## web-tab#5 — web-permission 的本機授權與逾時 · [Decision]
 
-`web.fetch` 向本機 Shelf 視窗顯示授權提示並等待使用者決定。主程序在決定或逾時後透過 `WEB_PERMISSION_CLOSE` 關閉提示。無視窗時立即拒絕，五分鐘未回答時記錄逾時並拒絕。
+`web.fetch` 等待使用者核准。主程序自建立請求起算五分鐘，並在逾時、來源 tab 關閉、停止或 transport 換代時拒絕待處理請求。Renderer 訂閱快照更新，逾時後浮層與清單同步移除。
 
 **Related**：`src/main/web-permission.ts`、`WebPermissionPrompt.tsx`。
 
@@ -112,7 +112,7 @@ related:
 
 **Decision**：新增 shelf 內建 MCP 工具 **`browser_open`**（`mcp__shelf__browser_open`，`browser_fetch` 的姊妹，同一 in-process `shelf` server；bridge op `web.open`）。agent 撞登入牆時 call `browser_open(url)` → 彈確認 → 核可後開一個**可見 web 分頁**導到 `url` 讓使用者當場登入 → 使用者登入完，agent retry `browser_fetch`。cookie 共用（`persist:web`）本來就是自動的，這工具**只補「agent 主動開分頁」這一步**。
 - **權限 = 每次確認、阻塞、絕不記住**（使用者硬需求「每次都問、不可能背景開 N 個窗」）：**不**重用既有兩個 prompt——tool-perm 有「Allow for session」、web-perm 有「Always allow this origin」+ 寫 `web-grants.json`，兩者都讓「核可一次」之後能**背景**開。所以 `browser_open` 有**自己的 popup（`BrowserOpenPrompt.tsx`），只有 Open / Deny**，無記住選項、無持久化 grant。阻塞 + 每次要人點 → agent 到不了第 2 個 `browser_open` 直到第 1 個 resolve → 「一次爆開 N 窗」結構上不可能，不需額外 rate-limit。
-- **沿用 `browser_fetch` 的自帶 gate 模式**（web-tab#2）：claude `canUseTool` 對 `isBrowserOpenTool` 直接 allow 跳過 tool 提示；copilot（ACP）的 `browser_open` 由 L1 HTTP MCP 暴露、走通用 ACP permission bridge（無 per-tool skip flag，原 native SDK `skipPermission:true` 已刪），ACP 路徑是否雙重提示待 field-test。真 gate 在 main `handleAppTool('web.open')` → `requestBrowserOpen`（`src/main/browser-open.ts`，自有 `web:browser-open-request/-resolve/-close` IPC，跟 agent timeline 脫鉤）。bypass 模式照樣 gate（tool 仍執行到 handleAppTool）。
+- **沿用 `browser_fetch` 的自帶 gate 模式**（web-tab#2）：claude `canUseTool` 對 `isBrowserOpenTool` 直接 allow 跳過 tool 提示；copilot（ACP）的 `browser_open` 由 L1 HTTP MCP 暴露、走通用 ACP permission bridge（無 per-tool skip flag，原 native SDK `skipPermission:true` 已刪），ACP 路徑是否雙重提示待 field-test。真 gate 在 main `handleAppTool('web.open')` → `requestBrowserOpen`（`src/main/browser-open.ts`，由 app 授權 broker 管理，回覆走 `web:browser-open-resolve`）。bypass 模式照樣 gate（tool 仍執行到 handleAppTool）。
 - **optional `reason` 顯示在 popup**：popup **蓋住 agent view**，agent 在 chat 裡解釋「為什麼要開這頁」使用者當下看不到 → 在資訊缺失下做決定。所以 `browser_open(url, reason?)` 把 agent 的說明帶進 popup 顯示（引號標示是 agent 的話）。`reason` 是**非權威**字串（跟 raw URL 一樣，main 端 trim + 截 300 字），只當 context，**不取代**防偽解析的 origin 顯示。
 - **deny 要 fail-loud**：tool 回錯（`browser_open denied by user for <origin>`），agent 才知道別 retry。
 - **開在 agent 的 project**（`ctx.projectId`，跟 web.fetch grant key 同源）：核可後 main 送 `web:open-tab` → `App.tsx` 用 `projectId` 解出 projectIndex → `addTab('web', url)`（`addTab` 自動 activate，登入頁直接在眼前）。
@@ -148,9 +148,9 @@ related:
 
 ## web-tab#11 — Browser gate 先 focus 來源 project，再顯示 attribution · [Decision]
 
-**Decision**：`browser_fetch` permission 與 `browser_open` request 都攜帶必要的來源 `projectId`。renderer 收到後先確認 project 存在、同步切換 active project，再把 request 排入 app-global popup；popup 顯示 `Requested by: <project label>`。一般 project 的 label 是名稱，worktree child 則使用 Sidebar 的 branch label。找不到來源時記錄 anomaly 並立即 deny，不 fallback 到當下 project。
+Web 授權攜帶可信的來源專案與 runtime tab。Main 核對實際聚焦視窗與來源 pane。前景請求交原視窗呈現。背景請求進待處理清單，保留使用者正在輸入的內容和焦點。來源不明時由使用者主動展開。展開前重驗請求、期限與 owner。確認內容顯示 Sidebar 的專案或 worktree 標籤。
 
-**Reason**：背景 project B 的 agent 可能在使用者觀看 A 時觸發 gate。只顯示 popup 會讓 A 畫面承接 B 的請求；只寫 attribution 則核准後的 Web tab 仍可能開在不可見的 B。先 focus 再 render 能讓 gate、後續 action 與來源 project 保持同一個 UI context。
+`browser_open` 核准後，`WEB_OPEN_TAB` 經專案所有權路徑送往目前的 renderer，移交期間依 READY 規則緩衝。App 授權摘要與選項的範圍見 [IPC Channels](../contracts/ipc-channels.md#app-authorization-shelfapiauthorization)。
 
 兩種 popup 都以 request ID 區分同一佇列中的選擇面板。換筆後，WebPermission 反白 Allow once，BrowserOpen 反白 Open。鍵盤確認需要一次新的 Enter 按鍵，避免持續按住 Enter 時送出下一筆。
 

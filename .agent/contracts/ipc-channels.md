@@ -138,14 +138,13 @@ Surfaced through `shelfApi.connector` (`uploadFile` / `clearUploads` / `getUploa
 | `warn(title, message)` | invoke `dialog:warn` |
 | `confirm(title, message, confirmLabel?)` | invoke `dialog:confirm` → `boolean` |
 
-## Worker authorization (`shelfApi.workerAuthorization`)
+## App authorization (`shelfApi.authorization`)
 
-| Method | Shape |
-|--------|-------|
-| `subscribe(callback)` | Listen for `worker-authorization:request` and send `worker-authorization:subscribe` from the Shell main frame. Main publishes the FIFO head as a `DelegationPicker` or `null`. Returns the listener cleanup. |
-| `choose(requestId, index)` | Send `worker-authorization:result` from the subscribed Shell main frame. Main requires the current request ID and maps a safe integer index to an enabled candidate. Null cancels the current request. |
+Main owns the pending Web and Worker requests and their original five-minute deadlines. `current()` pulls the full snapshot assigned to the calling presentation frame. `onChanged` invalidates that snapshot without sending request contents. A renderer reports the focused runtime pane through `pane`. Main checks the sender's ownership and Electron's focused BrowserWindow before classifying an arriving request as foreground.
 
-The worker authorization runtime revalidates the selected candidate and releases expired or withdrawn requests. Main cancels outstanding authorizations when the subscribed renderer reloads, exits, or is destroyed. Stop delegation confirmation is local to React. Approval calls the existing Autopilot release IPC with the captured worker identity.
+The Attention Queue shares only the request identity, navigation target, display summary and deadline. A queue jump requires a live request and a matching presentation owner. Web confirmation details go only to the project owner after foreground classification or explicit reveal. The main renderer alone presents and answers Worker authorization.
+
+`workerAuthorization.choose(requestId, index)` sends `worker-authorization:result` from the Shell main frame. Main resolves the matching presented request by ID and maps a safe integer index to an enabled candidate. Null cancels the request. The worker runtime revalidates the selected candidate against current task eligibility.
 
 ## settings (`shelfApi.settings`)
 
@@ -261,13 +260,9 @@ Manage the shared web session and the app-global `web.fetch` permission popup. R
 | `deleteSession(domain)` | invoke `web:delete-session` (log out of a registrable domain) |
 | `listGrants()` | invoke `web:list-grants` → `WebGrantsByProject` (`{ [projectId]: origin[] }`) |
 | `revokeGrant(projectId, origin)` | invoke `web:revoke-grant` |
-| `onPermissionRequest(cb(req))` | recv `web:permission-request` → unsubscribe fn. `req`: `WebPermissionMeta & { requestId }` (`{ requestId, projectId, origin, registrableDomain, method }`) |
 | `resolvePermission(requestId, decision: 'once'|'always'|'deny')` | invoke `web:permission-resolve` |
-| `onPermissionClose(cb(requestId))` | recv `web:permission-close` → unsubscribe fn (settled by response or timeout; dismiss the popup) |
-| `onBrowserOpenRequest(cb(req))` | recv `web:browser-open-request` → unsubscribe fn. `req`: `BrowserOpenMeta & { requestId }` (`{ requestId, projectId, url, origin, registrableDomain, reason? }`) |
 | `resolveBrowserOpen(requestId, decision: 'open'|'deny')` | invoke `web:browser-open-resolve` |
-| `onBrowserOpenClose(cb(requestId))` | recv `web:browser-open-close` → unsubscribe fn (resolved elsewhere — timeout — dismiss the local popup) |
-| `onOpenTab(cb(projectId, url))` | recv `web:open-tab` → unsubscribe fn. Post-approval: open a Web tab in `projectId` navigated to `url` |
+| `onOpenTab(cb(projectId, url))` | recv `web:open-tab` → unsubscribe fn. Post-approval: route through the project presentation owner, with delivery buffered during detach or return |
 
 > The permission round-trip is **decoupled from the agent path** (`shelfApi.agent.resolvePermission` / `agent:permission-request`): `web.fetch` is gated at the resource layer in main, not the provider tool-confirm. See `contracts/app-tool-bridge` (`web.fetch`) and `context/web-tab` web-tab#2.
 >

@@ -69,6 +69,8 @@ Worktree reconciliation 的 Agent shell commands 案例核對 child cwd、stdout
 
 跨窗案例核對獨立視窗工具列、雙向計數與聚焦，以及 detach 與 return 的 READY 前各有一筆 fake-provider 權限請求出現時，移交完成後只收錄一筆並可從正確視窗處理。Playwright test output 同時保存獨立視窗入口與跨窗浮層。設定 `SHELF_E2E_NATIVE_FOCUS=1` 時，雙向導覽案例另外核對原生視窗前景焦點。
 
+App 授權案例從同專案另一個 Agent 分頁與 xterm 驗證背景入列、草稿游標、逾時退列、長按 Enter 及 detached Web tab 路由。E2E 以 fixture 指定 Electron 的聚焦視窗並加速五分鐘 timer，仍走正式 main IPC 與 fake-provider 橋接。Playwright 保存含剩餘時間的背景列及展開授權的畫面。
+
 [Agent flows E2E](../e2e/agent-flows.spec.ts) 使用 fake provider，包含以下斷言。
 
 - 歷史圖片案例經 composer 貼上並送出截圖，核對檔名、整圖比例、原始尺寸與雙軸捲動、Close 及背景關閉、焦點及歷史捲動位置。Reconnect 案例從 IndexedDB 恢復只有圖片 data URL 的舊訊息，核對預設標題及 Escape 關閉。Playwright 輸出目錄保存整圖和原尺寸的 Electron 截圖。

@@ -64,6 +64,11 @@ export function releaseDetachedProjectFrame(projectId: string, detached: WebCont
   // Keep the frame binding until GC so a late request still has detached scope.
 }
 
+export function getProjectTabOwner(projectId: string): WebContents | undefined {
+  const presentation = presentations.get(projectId);
+  return (presentation ? presentation.owner : getMainWindow()?.webContents) ?? undefined;
+}
+
 export function canAccessProjectFrame(event: FrameSender, projectId: string): boolean {
   if (!isTopFrame(event)) return false;
   const presentation = presentations.get(projectId);

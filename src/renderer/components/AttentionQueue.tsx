@@ -14,11 +14,12 @@ import { dismissOnBackdrop, dismissOnEscape, hasRendererOverlay } from '../utils
 import { workspaceControl } from '../utils/workspace-controls';
 import { tooltipWithShortcut } from '../utils/format-keybinding';
 import { ShelfModalSurface } from './ShelfModalSurface';
+import { getDetachedProjects } from '../project-window-state';
 import { decideCommandPickerKey } from './CommandPicker';
 import { ATTENTION_SURFACE, TOGGLE_ATTENTION_EVENT, AUTOPILOT_OWNER_ATTRIBUTES } from '../attention-navigation';
 
 const labels: Record<AttentionItem['kind'], string> = {
-  permission: '權限', picker: '提問', worker: 'Autopilot', reconnect: '斷線',
+  authorization: '授權', permission: '權限', picker: '提問', worker: 'Autopilot', reconnect: '斷線',
 };
 
 function findByAttribute<T extends HTMLElement>(root: ParentNode, attribute: string, value: string) {
@@ -30,6 +31,7 @@ function reveal(toggle: HTMLButtonElement | null) {
 }
 
 function focusDestination(item: AttentionBlocker) {
+  if (item.kind === 'authorization') return;
   const { destination } = item;
   let target: HTMLElement | null | undefined;
   if ('tabId' in destination) {
@@ -64,6 +66,13 @@ function focusDestination(item: AttentionBlocker) {
 
 function showDestination(item: AttentionBlocker) {
   const { destination } = item;
+  if (item.kind === 'authorization') {
+    if (getDetachedProjects().includes(item.projectId) || !getProjectById(item.projectId)) return;
+    setActiveProjectById(item.projectId);
+    const tabIndex = getProjectById(item.projectId)?.tabs.findIndex(tab => tab.id === item.destination.tabId) ?? -1;
+    if (tabIndex >= 0) setActiveTab(getProjectIndexById(item.projectId), tabIndex);
+    return;
+  }
   if (!('tabId' in destination)) {
     if (!getUiSliceSnapshot().autopilotVisible) toggleRightSidebar('autopilot');
     return;
@@ -79,6 +88,13 @@ export function AttentionQueue({ isMac }: { isMac: boolean }) {
   const items = useSyncExternalStore(subscribeAttention, getAttention);
   const shortcut = useStoreSelector(state => state.settings.keybindings.toggleAttentionQueue);
   const [open, setOpen] = useState(false);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!open) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(timer);
+  }, [open]);
   const [selection, setSelection] = useState<number | null>(null);
   const selectionId = items.some(item => item.occurrence === selection) ? selection : null;
   const heldEnter = useRef<string | null>(null);
@@ -205,7 +221,7 @@ export function AttentionQueue({ isMac }: { isMac: boolean }) {
                     <span className={`attention-queue-kind ${item.kind}`}>{labels[item.kind]}</span>
                     {item.title}
                   </span>
-                  <span className="command-picker-cmd">{item.detail}</span>
+                  <span className="command-picker-cmd">{item.kind === 'authorization' ? `${item.detail} · 剩餘 ${Math.max(0, Math.ceil((item.expiresAt - now) / 1_000))} 秒` : item.detail}</span>
                 </span>
               </button>;
             })}

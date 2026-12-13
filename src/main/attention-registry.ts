@@ -6,6 +6,7 @@ export function createAttentionRegistry<Owner>() {
   const order = createAttentionOrder();
   let token = 0;
   let items: AttentionItem[] = [];
+  let system: readonly AttentionBlocker[] = [];
 
   function reconcile() {
     const distinct = new Map<string, AttentionBlocker>();
@@ -14,11 +15,13 @@ export function createAttentionRegistry<Owner>() {
         if (!distinct.has(item.key) || 'tabId' in item.destination) distinct.set(item.key, item);
       }
     }
-    items = order([...distinct.values()]);
+    items = order([...distinct.values(), ...system]);
   }
 
   return {
     items: () => items,
+    setSystem(blockers: readonly AttentionBlocker[]) { system = blockers; reconcile(); },
+    isTransferring: (projectId: string) => transferring.has(projectId),
     begin(projectId: string) { transferring.set(projectId, { token: ++token }); },
     finish(projectId: string, target: Owner): AttentionHandoff | undefined {
       const transfer = transferring.get(projectId);

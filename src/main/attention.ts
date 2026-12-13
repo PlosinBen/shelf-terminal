@@ -3,6 +3,10 @@ import { ATTENTION_IPC, type AttentionItem, type AttentionWorker } from '@shared
 import { attentionReport } from './attention-report';
 import type { DelegationSnapshot } from '@shared/agent-delegation';
 import { canAccessProjectFrame, detachedProjectForFrame, isMainWindowFrame, registeredTabProject } from './ipc/main-frame';
+import {
+  authorizationAttention, authorizationOwner, deferProjectAuthorizations, findAuthorization,
+  registerAuthorizationHandlers, resetAuthorizationFrame, revealAuthorization,
+} from './authorization';
 import { createAttentionRegistry } from './attention-registry';
 
 const registry = createAttentionRegistry<WebContents>();
@@ -47,6 +51,7 @@ export function forgetAttention(contents: WebContents) {
 
 export function beginAttentionTransfer(projectId: string) {
   registry.begin(projectId);
+  deferProjectAuthorizations(projectId);
 }
 
 export function finishAttentionTransfer(projectId: string, contents: WebContents, complete?: () => void) {
@@ -72,6 +77,10 @@ export function finishAttentionTransfer(projectId: string, contents: WebContents
 }
 
 export function registerAttentionHandlers() {
+  registerAuthorizationHandlers(() => {
+    registry.setSystem(authorizationAttention());
+    broadcast();
+  }, registry.isTransferring);
   ipcMain.handle(ATTENTION_IPC.workers, event => {
     const projectId = detachedProjectForFrame(event);
     return workers.filter(worker => worker.projectId === projectId);
@@ -123,9 +132,11 @@ export function registerAttentionHandlers() {
     if (!jump || jump.owner !== event.sender || event.senderFrame !== event.sender.mainFrame) return false;
     const destination = actionable === true && findDestination(jump.item.occurrence);
     const window = BrowserWindow.fromWebContents(jump.owner);
-    const accepted = !!(window && destination && destination.owner === jump.owner
+    const current = !!(window && destination && destination.owner === jump.owner
       && destination.item.projectId === jump.item.projectId
       && JSON.stringify(destination.item.destination) === JSON.stringify(jump.item.destination));
+    const accepted = current && (jump.item.kind !== 'authorization'
+      || revealAuthorization(jump.item.destination.requestId, jump.owner));
     if (accepted && jump.crossWindow && window) {
       if (jump.code) guardHeldEnter(jump.owner, jump.code);
       if (process.env.NODE_ENV !== 'test' || process.env.SHELF_E2E_NATIVE_FOCUS === '1') {
@@ -150,10 +161,19 @@ const jumps = new Map<number, Jump>();
 let nextJumpId = 0;
 
 function findDestination(occurrence: number) {
+  const item = registry.items().find(item => item.occurrence === occurrence);
+  if (item?.kind === 'authorization') {
+    if (registry.isTransferring(item.projectId)) return;
+    const request = findAuthorization(item.destination.requestId);
+    const owner = request && authorizationOwner(request);
+    if (!request || !owner || owner.isDestroyed() || owner.isCrashed()
+      || (request.tabId && registeredTabProject(request.tabId) !== request.projectId)) return;
+    return { owner, item };
+  }
   return registry.destination(occurrence, (owner, item) =>
     !owner.isDestroyed() && !owner.isCrashed()
     && canAccessProjectFrame({ sender: owner, senderFrame: owner.mainFrame }, item.projectId)
-    && (!('tabId' in item.destination) || registeredTabProject(item.destination.tabId) === item.projectId));
+    && (!('tabId' in item.destination) || (!!item.destination.tabId && registeredTabProject(item.destination.tabId) === item.projectId)));
 }
 
 const guards = new WeakMap<WebContents, () => void>();
@@ -173,9 +193,12 @@ function guardHeldEnter(owner: WebContents, code: string) {
 }
 
 export function bindAttentionWindow(contents: WebContents) {
-  contents.on('render-process-gone', () => forgetAttention(contents));
-  contents.once('destroyed', () => forgetAttention(contents));
+  contents.on('render-process-gone', () => { resetAuthorizationFrame(contents, true); forgetAttention(contents); });
+  contents.once('destroyed', () => { resetAuthorizationFrame(contents, true); forgetAttention(contents); });
   contents.on('did-start-navigation', details => {
-    if (details.isMainFrame && !details.isSameDocument) forgetAttention(contents);
+    if (details.isMainFrame && !details.isSameDocument) {
+      resetAuthorizationFrame(contents, false);
+      forgetAttention(contents);
+    }
   });
 }

@@ -1,3 +1,4 @@
+import { openAttentionAuthorization, stubFocusedShelfWindow } from './helpers';
 import { shelfModalPanel, test, expect, connectToProject, selectTheme, stubLocalFonts, openAgentTab, sendAgentPrompt, stubNativeConfirmation, selectFolderFromPicker, globalRequestPanel, modalDismissed } from './helpers';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { createServer } from 'node:http';
@@ -381,7 +382,7 @@ test.describe('web tab', () => {
     await expect(page.locator('.tab-bar .tab').first()).toHaveClass(/active/);
   });
 
-  test('web.fetch focuses and names the requesting project before its permission popup', async ({ shelfApp: { page } }) => {
+  test('web.fetch stays queued until the user opens its background request', async ({ shelfApp: { page } }) => {
     await setupNamedProject(page, 'shelf-test-a');
     const project = await setupNamedProject(page, 'shelf-test-b');
     const projects = page.locator('.sidebar-item');
@@ -392,6 +393,7 @@ test.describe('web tab', () => {
     await projects.nth(0).click();
     await expect(projects.nth(0)).toHaveClass(/active/);
 
+    await openAttentionAuthorization(page);
     const popup = await globalRequestPanel(page);
     await expect(popup).toBeVisible({ timeout: 5_000 });
     await expect(projects.nth(1)).toHaveClass(/active/);
@@ -544,8 +546,9 @@ test.describe('web tab', () => {
     expect(await page.evaluate(() => window.shelfApi.web.listSessions())).toEqual([]);
   });
 
-  test('web.fetch raises the app-global permission popup with the parsed origin; allow once', async ({ shelfApp: { page: shell } }) => {
+  test('web.fetch raises the app-global permission popup with the parsed origin; allow once', async ({ shelfApp: { app, page: shell } }) => {
     const page = await setupProject(shell);
+    await stubFocusedShelfWindow(app, shell);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'webfetch:https://kibana.corp.com/api/status');
 
@@ -575,8 +578,9 @@ test.describe('web tab', () => {
     await modalDismissed(popup);
   });
 
-  test('allow always persists a per-project grant shown in Settings → Web', async ({ shelfApp: { page: shell } }) => {
+  test('allow always persists a per-project grant shown in Settings → Web', async ({ shelfApp: { app, page: shell } }) => {
     const page = await setupProject(shell);
+    await stubFocusedShelfWindow(app, shell);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'webfetch:https://argocd.corp.com/api/v1/applications');
 

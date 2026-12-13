@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { connectToProject, projectPage, selectedProjectPage, openAgentTab, sendAgentPrompt, stubNativeConfirmation, stopDelegationDialog, worktreePanel } from './helpers';
+import { connectToProject, projectPage, selectedProjectPage, openAgentTab, sendAgentPrompt, stubNativeConfirmation, stopDelegationDialog, stubFocusedShelfWindow, worktreePanel } from './helpers';
 import { FAKE_TEST_ENV } from '../agent-server/providers/fake/test-env';
 import { DELEGATION } from '../src/shared/agent-delegation';
 import { AUTOPILOT } from '../src/shared/autopilot';
@@ -20,6 +20,7 @@ test.describe('unified Autopilot takeover', () => {
     app = await launchElectron({ args: [path.join(__dirname, '..'), `--user-data-dir=${userData}`],
       env: { ...process.env, NODE_ENV: 'test', SHELF_TEST_MODE: '1', [FAKE_TEST_ENV.CAPS_DELAY]: '1500' } });
     page = await app.firstWindow(); await page.waitForSelector('.app');
+    await stubFocusedShelfWindow(app, page);
   }
   async function main() {
     await page.locator('.sidebar-item').filter({ hasText: 'Delegation Base' }).first().click();

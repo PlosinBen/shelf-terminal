@@ -5,7 +5,7 @@ import { execFileSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
-import { shelfModalPanel, modalDismissed, stubLocalFonts, connectToProject, openAgentFromProject, openAgentTab, projectPage, selectedProjectPage, sendAgentPrompt, stopDelegationDialog, worktreePanel, globalRequestPanel } from './helpers';
+import { shelfModalPanel, modalDismissed, stubLocalFonts, connectToProject, openAgentFromProject, openAgentTab, projectPage, selectedProjectPage, sendAgentPrompt, stopDelegationDialog, worktreePanel, globalRequestPanel, openAttentionAuthorization } from './helpers';
 import { FAKE_TEST_ENV, FAKE_WORKTREE_MODEL } from '../agent-server/providers/fake/test-env';
 import { DELEGATION } from '../src/shared/agent-delegation';
 import { AUTOPILOT, developmentGrants } from '../src/shared/autopilot';
@@ -1514,6 +1514,7 @@ test.describe('user-initiated worktree create', () => {
     await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click();
     await call('candidates', {}, '"available":false');
     await sendAgentPrompt(await activeProject(), 'apptool:autopilot.attach:' + JSON.stringify({ taskId: task.id, projectId: child.projectId, agentViewId: child.agentViewId, content: 'Continue second fix' }));
+    await openAttentionAuthorization(page);
     const picker = page.getByRole('dialog', { name: 'Select delegated Agent' });
     await picker.locator('.delegation-target', { hasText: 'feature/second' }).click();
     await expect(picker).toBeHidden();

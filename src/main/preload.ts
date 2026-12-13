@@ -1,3 +1,4 @@
+import { AUTHORIZATION_IPC, type AuthorizationPane, type AuthorizationRequest } from '@shared/authorization';
 import type { ConsultationApi } from '@shared/agent-consultation';
 import { PROJECT_WINDOW_PRELOAD_ARGUMENT, type ProjectWindowSnapshot } from '@shared/project-window';
 import { ATTENTION_IPC, type AttentionBlocker, type AttentionHandoff, type AttentionItem, type AttentionWorker } from '@shared/attention';
@@ -15,6 +16,7 @@ import { OPEN_SHELF_MODAL_SURFACE } from '@shared/shelf-modal';
 
 const detached = process.argv.includes(PROJECT_WINDOW_PRELOAD_ARGUMENT);
 const projectWindowInvokes = new Set<string>([
+  AUTHORIZATION_IPC.current, IPC.WEB_PERMISSION_RESOLVE, IPC.WEB_BROWSER_OPEN_RESOLVE,
   ATTENTION_IPC.jump, ATTENTION_IPC.confirmJump, ATTENTION_IPC.workers,
   IPC.PROJECT_WINDOW_BOOT, IPC.PROJECT_WINDOW_CAPTURED, IPC.PROJECT_WINDOW_READY, IPC.PROJECT_WINDOW_RETURN,
   IPC.PROJECT_GET_ALL, IPC.PROJECT_UPDATE, IPC.SETTINGS_LOAD,
@@ -26,7 +28,7 @@ const projectWindowInvokes = new Set<string>([
   DELEGATION.IPC.RENAME, DELEGATION.IPC.PREPARE_CLOSE,
 ]);
 const projectWindowSends = new Set<string>([
-  ATTENTION_IPC.report,
+  ATTENTION_IPC.report, AUTHORIZATION_IPC.pane,
   IPC.PTY_INPUT, IPC.PTY_RESIZE, IPC.PTY_MUTE, IPC.APP_EXIT_RESULT, IPC.APP_DEBUG_LOG,
 ]);
 
@@ -59,6 +61,11 @@ window.addEventListener('keydown', (event) => {
 }, true);
 
 contextBridge.exposeInMainWorld('shelfApi', {
+  authorization: {
+    current: (): Promise<AuthorizationRequest[]> => ipcRenderer.invoke(AUTHORIZATION_IPC.current),
+    onChanged: (callback: () => void) => onProjectWindowEvent(AUTHORIZATION_IPC.changed, callback),
+    pane: (pane: AuthorizationPane | null) => ipcRenderer.send(AUTHORIZATION_IPC.pane, pane),
+  },
   attention: {
     report: (items: AttentionBlocker[], handoff?: AttentionHandoff) => ipcRenderer.send(ATTENTION_IPC.report, { items, handoff }),
     jump: (occurrence: number, enterCode?: string): Promise<boolean> => ipcRenderer.invoke(ATTENTION_IPC.jump, occurrence, enterCode),
@@ -82,12 +89,6 @@ contextBridge.exposeInMainWorld('shelfApi', {
     onChanged: (callback: (projectIds: string[]) => void) => onProjectWindowEvent(IPC.PROJECT_WINDOW_CHANGED, callback),
   },
   workerAuthorization: {
-    subscribe: (callback: (request: DelegationPicker | null) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, request: DelegationPicker | null) => callback(request);
-      ipcRenderer.on(IPC.WORKER_AUTHORIZATION_REQUEST, listener);
-      ipcRenderer.send(IPC.WORKER_AUTHORIZATION_SUBSCRIBE);
-      return () => ipcRenderer.removeListener(IPC.WORKER_AUTHORIZATION_REQUEST, listener);
-    },
     choose: (requestId: string, index: number | null) => ipcRenderer.send(IPC.WORKER_AUTHORIZATION_RESULT, requestId, index),
   },
   linkOpen: (input: LinkOpenInput) => ipcRenderer.invoke(LINK_OPEN.submit, input),
@@ -357,31 +358,11 @@ contextBridge.exposeInMainWorld('shelfApi', {
     listGrants: () => ipcRenderer.invoke(IPC.WEB_LIST_GRANTS),
     revokeGrant: (projectId: string, origin: string) =>
       ipcRenderer.invoke(IPC.WEB_REVOKE_GRANT, { projectId, origin }),
-    onPermissionRequest: (callback: (req: { requestId: string; origin: string; registrableDomain: string | null; method: string }) => void) => {
-      const listener = (_e: Electron.IpcRendererEvent, req: any) => callback(req);
-      ipcRenderer.on(IPC.WEB_PERMISSION_REQUEST, listener);
-      return () => ipcRenderer.removeListener(IPC.WEB_PERMISSION_REQUEST, listener);
-    },
     resolvePermission: (requestId: string, decision: 'once' | 'always' | 'deny') =>
       ipcRenderer.invoke(IPC.WEB_PERMISSION_RESOLVE, { requestId, decision }),
-    onPermissionClose: (callback: (requestId: string) => void) => {
-      const listener = (_e: Electron.IpcRendererEvent, payload: { requestId: string }) => callback(payload.requestId);
-      ipcRenderer.on(IPC.WEB_PERMISSION_CLOSE, listener);
-      return () => ipcRenderer.removeListener(IPC.WEB_PERMISSION_CLOSE, listener);
-    },
     // browser_open: per-call Open/Deny confirm (never remembered).
-    onBrowserOpenRequest: (callback: (req: { requestId: string; url: string; origin: string; registrableDomain: string | null; reason?: string }) => void) => {
-      const listener = (_e: Electron.IpcRendererEvent, req: any) => callback(req);
-      ipcRenderer.on(IPC.WEB_BROWSER_OPEN_REQUEST, listener);
-      return () => ipcRenderer.removeListener(IPC.WEB_BROWSER_OPEN_REQUEST, listener);
-    },
     resolveBrowserOpen: (requestId: string, decision: 'open' | 'deny') =>
       ipcRenderer.invoke(IPC.WEB_BROWSER_OPEN_RESOLVE, { requestId, decision }),
-    onBrowserOpenClose: (callback: (requestId: string) => void) => {
-      const listener = (_e: Electron.IpcRendererEvent, payload: { requestId: string }) => callback(payload.requestId);
-      ipcRenderer.on(IPC.WEB_BROWSER_OPEN_CLOSE, listener);
-      return () => ipcRenderer.removeListener(IPC.WEB_BROWSER_OPEN_CLOSE, listener);
-    },
     // main→renderer: open a Web tab (in projectId) navigated to url (post-approval).
     onOpenTab: (callback: (projectId: string, url: string) => void) => {
       const listener = (_e: Electron.IpcRendererEvent, payload: { projectId: string; url: string }) => callback(payload.projectId, payload.url);

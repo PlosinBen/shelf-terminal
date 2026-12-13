@@ -64,7 +64,7 @@ export interface DelegationSnapshot {
   delivery: DeliveryReceipt | null;
 }
 export interface DelegationPicker {
-  requestId: string; caller: DelegationView;
+  requestId: string; caller: DelegationView; expiresAt?: number;
   candidates: Array<{ view: DelegationView; unavailableReason: string | null }>;
 }
 export interface DelegationUiAction {

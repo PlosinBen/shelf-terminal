@@ -1,10 +1,10 @@
+import { SOURCE_PANE_TAB_ATTRIBUTE } from '@shared/authorization';
 import { projectAgentProviderEntries } from '@shared/agent-providers';
 import { ShelfModalSurface } from './components/ShelfModalSurface';
 import { attachTerminalTabs, composerDrafts, detachedProjectId, getDetachedProjects, setDetachedProjects, terminalSetups, transferredAgentTabs, type ComposerDraft } from './project-window-state';
 import { flushAgentHistoryForHandoff, releaseTransferredAgentTab, restoreAgentTab, snapshotAgentTab } from './agentTabStore';
 import { restoreProjectRuntime, type ProjectRuntimeState } from './store-projects';
 import type { ProjectWindowSnapshot } from '@shared/project-window';
-import { WorkerAuthorizationPrompt } from './components/WorkerAuthorizationPrompt';
 import { AutopilotSidebar } from './components/AutopilotSidebar';
 import type { DesktopWorkerRequest } from '@shared/autopilot';
 import { setAutopilotSnapshot, setAutopilotError } from './delegationStore';
@@ -1352,6 +1352,7 @@ export function App() {
                         <div
                           key={tab.id}
                           data-view-project-id={proj.id}
+                          {...{ [SOURCE_PANE_TAB_ATTRIBUTE]: tab.id }}
                           className={isSplit && visible ? 'split-pane' : undefined}
                           style={!visible ? { display: 'none' } : undefined}
                         >
@@ -1416,7 +1417,6 @@ export function App() {
       <WorktreeDialog />
       <WorktreeCloseGate />
       <GlobalRequestPrompts />
-      {!detachedProjectId && <WorkerAuthorizationPrompt />}
       {webWindowPrompt && (
         <ShelfModalSurface label="Open in Project Window" initialFocus=".secondary-action" dismiss={() => setWebWindowPrompt(null)}>
           <p>Web Tabs will reload in the project window. Terminals and Agents will keep running.</p>

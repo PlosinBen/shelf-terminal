@@ -1,48 +1,16 @@
-import { useEffect, useState } from 'react';
 import { GlobalRequestSurface } from './GlobalRequestSurface';
 import type { WebPermissionMeta } from '@shared/web-session';
-import { getProjectById, projectDisplayLabel } from '../store';
 
-// App-global popup for web.fetch authorization. Driven by the main-side
-// web-permission channel (WEB_PERMISSION_REQUEST), NOT the agent tool-permission
-// path — so it's provider-agnostic and the agent timeline never branches on
-// tool semantics. Requests queue (rare concurrency) and are shown one at a time.
+// Resource-level Web session authorization. Main owns the request and its deadline.
 
 type PendingReq = WebPermissionMeta & { requestId: string; projectName: string };
-
-export function useWebPermissionQueue() {
-  const [queue, setQueue] = useState<PendingReq[]>([]);
-
-  useEffect(() => {
-    const offReq = window.shelfApi.web.onPermissionRequest((req) => {
-      const project = getProjectById(req.projectId);
-      if (!project) {
-        console.warn(`[web.fetch] permission request ${req.requestId} for unknown project ${req.projectId}`);
-        window.shelfApi.web.resolvePermission(req.requestId, 'deny');
-        return;
-      }
-      setQueue((q) => [...q, { ...req, projectName: projectDisplayLabel(project) }]);
-    });
-    // Remove the prompt when Main settles the request.
-    const offClose = window.shelfApi.web.onPermissionClose((requestId) => {
-      setQueue((q) => q.filter((r) => r.requestId !== requestId));
-    });
-    return () => { offReq(); offClose(); };
-  }, []);
-
-  const resolve = (requestId: string, decision: 'once' | 'always' | 'deny') => {
-    void window.shelfApi.web.resolvePermission(requestId, decision);
-    setQueue(q => q.filter(item => item.requestId !== requestId));
-  };
-  return { current: queue[0], resolve };
-}
 
 export function WebPermissionPrompt({ current, resolve }: {
   current: PendingReq;
   resolve: (requestId: string, decision: 'once' | 'always' | 'deny') => void;
 }) {
   return (
-      <GlobalRequestSurface projectId={current.projectId} requestId={current.requestId}
+      <GlobalRequestSurface projectId={current.projectId} requestId={current.requestId} activateProjectId={null}
         ignoreRepeatedEnter
         cancellable
         onCancel={() => resolve(current.requestId, 'deny')}

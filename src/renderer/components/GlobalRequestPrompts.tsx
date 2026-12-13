@@ -1,19 +1,49 @@
+import { useEffect, useState } from 'react';
+import type { AuthorizationRequest } from '@shared/authorization';
 import { GLOBAL_REQUEST_SURFACE_CLASS } from '@shared/shelf-modal';
 import { useShelfModalBlocked } from './ShelfModalSurface';
-import { useStore } from '../store';
-import { BrowserOpenPrompt, useBrowserOpenQueue } from './BrowserOpenPrompt';
-import { WebPermissionPrompt, useWebPermissionQueue } from './WebPermissionPrompt';
+import { getProjectById, projectDisplayLabel, useStore } from '../store';
+import { BrowserOpenPrompt } from './BrowserOpenPrompt';
+import { WebPermissionPrompt } from './WebPermissionPrompt';
 import { ExternalUrlIntentPrompt } from './ExternalUrlIntentPrompt';
+import { DelegationTargetDialog, WORKER_AUTHORIZATION_SURFACE_CLASS } from './agent/DelegationPanel';
 
 export function GlobalRequestPrompts() {
   const { externalUrlIntents } = useStore();
-  const browser = useBrowserOpenQueue();
-  const fetch = useWebPermissionQueue();
-  const blocked = useShelfModalBlocked(GLOBAL_REQUEST_SURFACE_CLASS);
-  if (blocked) return null;
-  // Preserve the precedence of the original overlapping Shell overlays.
-  if (externalUrlIntents[0]) return <ExternalUrlIntentPrompt current={externalUrlIntents[0]} />;
-  if (browser.current) return <BrowserOpenPrompt current={browser.current} resolve={browser.resolve} />;
-  if (fetch.current) return <WebPermissionPrompt current={fetch.current} resolve={fetch.resolve} />;
-  return null;
+  const [requests, setRequests] = useState<AuthorizationRequest[]>([]);
+  const external = externalUrlIntents[0];
+  const request = requests.find(item => item.kind === 'browser-open')
+    ?? requests.find(item => item.kind === 'web-fetch') ?? requests[0];
+  // Both authorization surfaces belong to this coordinator. Other modals keep precedence.
+  const blockedForWeb = useShelfModalBlocked(GLOBAL_REQUEST_SURFACE_CLASS);
+  const blockedForWorker = useShelfModalBlocked(WORKER_AUTHORIZATION_SURFACE_CLASS);
+  useEffect(() => {
+    const api = window.shelfApi.authorization;
+    let version = 0;
+    const refresh = () => {
+      const current = ++version;
+      void api.current().then(requests => {
+        if (current === version) setRequests(requests);
+      }).catch(error => console.error('[authorization] Could not read pending requests', error));
+    };
+    const off = api.onChanged(refresh);
+    refresh();
+    return () => { version++; off(); };
+  }, []);
+
+  if (blockedForWeb && blockedForWorker) return null;
+  if (external) return <ExternalUrlIntentPrompt current={external} />;
+  if (!request) return null;
+  if (request.kind === 'worker-authorization') {
+    return <DelegationTargetDialog key={request.requestId} request={request.picker}
+      choose={index => window.shelfApi.workerAuthorization.choose(request.requestId, index)} />;
+  }
+
+  const project = getProjectById(request.projectId);
+  const current = { requestId: request.requestId,
+    projectName: project ? projectDisplayLabel(project) : request.projectId };
+  if (request.kind === 'browser-open') return <BrowserOpenPrompt
+    current={{ ...request.meta, ...current }} resolve={(id, decision) => { void window.shelfApi.web.resolveBrowserOpen(id, decision); }} />;
+  return <WebPermissionPrompt current={{ ...request.meta, ...current }}
+    resolve={(id, decision) => { void window.shelfApi.web.resolvePermission(id, decision); }} />;
 }

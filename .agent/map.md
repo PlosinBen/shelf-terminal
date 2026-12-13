@@ -269,8 +269,8 @@ title: shelf-terminal — Intent → File Index
 | Agent 輸入來源標示 | `components/agent/AgentInputSourceHeader.tsx` | 共用 timeline／pending chip 的歷史 Telegram 標籤與 Agent 發送時名稱 |
 | Agent 補全浮層 | `components/agent/{InputZone,FileMentionMenu,SlashMenu}.tsx` + `components/agent/use-completion-menu-scroll.ts` + `styles/agent.css` | Composer 管理補全狀態，@ 與 / 共用歷史區定位及清單內捲動 |
 | Web tab（登入、瀏覽與文件預覽） | `components/WebTabView.tsx` | 網址列、Web guest 與遠端專案的本機來源標記 |
-| Web.fetch 授權 popup | `components/WebPermissionPrompt.tsx` | app 層全域 popup，防偽 origin 顯示 + allow once/always/deny（由 `web:permission-request` 驅動） |
-| browser_open 確認 popup | `components/BrowserOpenPrompt.tsx` | app 層全域 popup，只有 Open/Deny（不記住），由 `web:browser-open-request` 驅動；核可後 `web:open-tab` 由 `App.tsx` 開分頁 |
+| Web.fetch 授權 popup | `components/WebPermissionPrompt.tsx` | app 層全域 popup，防偽 origin 顯示 + allow once/always/deny（由 `src/main/authorization.ts` 管理呈現） |
+| browser_open 確認 popup | `components/BrowserOpenPrompt.tsx` | app 層全域 popup，只有 Open/Deny（不記住），由 app 授權 broker 驅動，核准後 `web:open-tab` 送往專案 owner |
 | External URL intent popup/state | `components/ExternalUrlIntentPrompt.tsx` + `store-external-url-intent.ts` | app-global FIFO presentation，Copy 預選，回傳 Copy/Open/Cancel 並顯示精確來源/目的地/URL |
 | Read-only link preview | `components/LinkPreview.tsx` | 剪貼簿回饋、inert file content、行號與本機文件 Web tab 入口 |
 | Copy icon | `components/CopyIcon.tsx` | 連結預覽與 Agent 訊息共用的複製圖示 |

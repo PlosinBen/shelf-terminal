@@ -12,6 +12,11 @@ interface ImportMeta {
 }
 
 interface ShelfApi {
+  authorization: {
+    current(): Promise<import('@shared/authorization').AuthorizationRequest[]>;
+    onChanged(callback: () => void): () => void;
+    pane(pane: import('@shared/authorization').AuthorizationPane | null): void;
+  };
   attention: {
     report(items: import('@shared/attention').AttentionBlocker[], handoff?: import('@shared/attention').AttentionHandoff): void;
     jump(occurrence: number, enterCode?: string): Promise<boolean>;
@@ -25,7 +30,6 @@ interface ShelfApi {
   onSystemResume: (cb: () => void) => () => void;
   consultation: import('../shared/agent-consultation').ConsultationApi;
   workerAuthorization: {
-    subscribe(callback: (request: import('../shared/agent-delegation').DelegationPicker | null) => void): () => void;
     choose(requestId: string, index: number | null): void;
   };
   linkOpen: (input: import('../shared/link-open-intent').LinkOpenInput) => Promise<import('../shared/link-open-intent').LinkOpenResult>;
@@ -219,16 +223,8 @@ interface ShelfApi {
     deleteSession: (domain: string) => Promise<void>;
     listGrants: () => Promise<import('../shared/web-session').WebGrantsByProject>;
     revokeGrant: (projectId: string, origin: string) => Promise<void>;
-    onPermissionRequest: (
-      callback: (req: import('../shared/web-session').WebPermissionMeta & { requestId: string }) => void,
-    ) => () => void;
-    resolvePermission: (requestId: string, decision: 'once' | 'always' | 'deny') => Promise<void>;
-    onPermissionClose: (callback: (requestId: string) => void) => () => void;
-    onBrowserOpenRequest: (
-      callback: (req: import('../shared/web-session').BrowserOpenMeta & { requestId: string }) => void,
-    ) => () => void;
-    resolveBrowserOpen: (requestId: string, decision: 'open' | 'deny') => Promise<void>;
-    onBrowserOpenClose: (callback: (requestId: string) => void) => () => void;
+    resolvePermission: (requestId: string, decision: 'once' | 'always' | 'deny') => Promise<boolean>;
+    resolveBrowserOpen: (requestId: string, decision: 'open' | 'deny') => Promise<boolean>;
     onOpenTab: (callback: (projectId: string, url: string) => void) => () => void;
   };
   externalUrlIntent: {

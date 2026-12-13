@@ -1,83 +1,27 @@
-import { EventEmitter } from 'node:events';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { IPC } from '@shared/ipc-channels';
-import type { AgentViewRef, DelegationPicker } from '@shared/agent-delegation';
+import type { DelegationPicker } from '@shared/agent-delegation';
+
+const { on, begin, find, decide } = vi.hoisted(() => ({ on: vi.fn(), begin: vi.fn(), find: vi.fn(), decide: vi.fn() }));
+vi.mock('electron', () => ({ ipcMain: { on } }));
+vi.mock('./authorization', () => ({ beginAuthorization: begin, findAuthorization: find, decideAuthorization: decide }));
 import { registerWorkerAuthorization } from './worker-authorization';
 
-const fixtures = vi.hoisted(() => ({
-  ipc: undefined as unknown as EventEmitter,
-  contents: undefined as unknown as EventEmitter & { send: ReturnType<typeof vi.fn> },
-}));
-
-vi.mock('electron', () => ({ get ipcMain() { return fixtures.ipc; } }));
-vi.mock('./app-state', () => ({
-  getMainWindow: () => ({ webContents: fixtures.contents, isDestroyed: () => false }),
-}));
-const mainFrame = {};
-const view: AgentViewRef = { projectId: 'worker', agentViewId: 'agent' };
-const caller = { ...view, provider: 'claude', cwd: '/fixture', projectName: 'Project', displayName: 'Agent', tabId: 'tab', worktree: true, available: true };
-
-function request(requestId: string): DelegationPicker {
-  return {
-    requestId, caller,
-    candidates: [
-      { view: caller, unavailableReason: 'Unavailable' },
-      { view: caller, unavailableReason: null },
-    ],
-  };
-}
-
-function dispatch(channel: string, senderFrame: unknown, ...args: unknown[]) {
-  fixtures.ipc.emit(channel, { sender: fixtures.contents, senderFrame }, ...args);
-}
-
-beforeEach(() => {
-  fixtures.ipc = new EventEmitter();
-  fixtures.contents = Object.assign(new EventEmitter(), { isDestroyed: () => false, send: vi.fn(), mainFrame });
-});
-
-test('only the Shell main frame can answer the current enabled candidate in FIFO order', () => {
+it('routes the exact eligible candidate through main authorization instead of the queue head', () => {
+  const view = { projectId: 'project', agentViewId: 'agent', provider: 'claude', cwd: '/fixture',
+    projectName: 'Project', displayName: 'Agent', tabId: 'tab', worktree: true, available: true };
+  const picker: DelegationPicker = { requestId: 'second', caller: view,
+    candidates: [{ view, unavailableReason: 'Unavailable' }, { view, unavailableReason: null }] };
+  const selected = vi.fn();
+  begin.mockReturnValue(true);
   const present = registerWorkerAuthorization(() => false);
-  const first = request('first');
-  const second = request('second');
-  const selected = vi.fn(() => { present({ requestId: first.requestId }, vi.fn()); });
-  const cancelled = vi.fn();
-  expect(present(first, selected)).toBe(true);
-  expect(present(second, cancelled)).toBe(true);
-
-  dispatch(IPC.WORKER_AUTHORIZATION_SUBSCRIBE, {});
-  expect(fixtures.contents.send).not.toHaveBeenCalled();
-  dispatch(IPC.WORKER_AUTHORIZATION_SUBSCRIBE, mainFrame);
-  expect(fixtures.contents.send).toHaveBeenLastCalledWith(IPC.WORKER_AUTHORIZATION_REQUEST, first);
-
-  dispatch(IPC.WORKER_AUTHORIZATION_RESULT, {}, first.requestId, 1);
-  dispatch(IPC.WORKER_AUTHORIZATION_RESULT, mainFrame, second.requestId, 1);
-  dispatch(IPC.WORKER_AUTHORIZATION_RESULT, mainFrame, first.requestId, 0);
-  expect(selected).not.toHaveBeenCalled();
-  expect(cancelled).not.toHaveBeenCalled();
-
-  dispatch(IPC.WORKER_AUTHORIZATION_RESULT, mainFrame, first.requestId, 1);
-  expect(selected).toHaveBeenCalledExactlyOnceWith(caller);
-  expect(fixtures.contents.send).toHaveBeenLastCalledWith(IPC.WORKER_AUTHORIZATION_REQUEST, second);
-  dispatch(IPC.WORKER_AUTHORIZATION_RESULT, mainFrame, first.requestId, null);
-  expect(cancelled).not.toHaveBeenCalled();
-  dispatch(IPC.WORKER_AUTHORIZATION_RESULT, mainFrame, second.requestId, null);
-  expect(cancelled).toHaveBeenCalledExactlyOnceWith(null);
-});
-
-test('reload cancels pending authorizations and waits for the new Shell subscription', () => {
-  const present = registerWorkerAuthorization(() => false);
-  const first = request('first');
-  const cancel = vi.fn(() => { present({ requestId: first.requestId }, vi.fn()); });
-  dispatch(IPC.WORKER_AUTHORIZATION_SUBSCRIBE, mainFrame);
-  present(first, cancel);
-  fixtures.contents.emit('did-start-loading');
-  expect(cancel).toHaveBeenCalledExactlyOnceWith(null);
-  fixtures.contents.send.mockClear();
-
-  const second = request('second');
-  present(second, vi.fn());
-  expect(fixtures.contents.send).not.toHaveBeenCalled();
-  dispatch(IPC.WORKER_AUTHORIZATION_SUBSCRIBE, mainFrame);
-  expect(fixtures.contents.send).toHaveBeenCalledExactlyOnceWith(IPC.WORKER_AUTHORIZATION_REQUEST, second);
+  expect(present(picker, selected)).toBe(true);
+  find.mockReturnValue({ kind: 'worker-authorization', picker });
+  const decision = on.mock.calls.find(([channel]) => channel === IPC.WORKER_AUTHORIZATION_RESULT)![1];
+  decision({}, 'second', 0);
+  expect(decide).not.toHaveBeenCalled();
+  decision({}, 'second', 1);
+  expect(decide).toHaveBeenCalledExactlyOnceWith({}, 'second', 'worker-authorization', 1);
+  begin.mock.calls[0][1](1);
+  expect(selected).toHaveBeenCalledExactlyOnceWith(view);
 });

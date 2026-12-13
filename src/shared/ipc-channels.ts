@@ -30,8 +30,6 @@ export const IPC = {
   FILE_UPLOADS_SIZE: 'file:uploads-size',
 
   // Generic dialog from renderer
-  WORKER_AUTHORIZATION_SUBSCRIBE: 'worker-authorization:subscribe',
-  WORKER_AUTHORIZATION_REQUEST: 'worker-authorization:request',
   WORKER_AUTHORIZATION_RESULT: 'worker-authorization:result',
   DIALOG_WARN: 'dialog:warn',
   DIALOG_CONFIRM: 'dialog:confirm',
@@ -161,17 +159,13 @@ export const IPC = {
   WEB_LIST_GRANTS: 'web:list-grants',
   WEB_REVOKE_GRANT: 'web:revoke-grant',
   // web.fetch per-origin permission popup (main→renderer request, renderer→main resolve)
-  WEB_PERMISSION_REQUEST: 'web:permission-request',
   WEB_PERMISSION_RESOLVE: 'web:permission-resolve',
   // main→renderer: a pending web-permission was resolved (response /
   // timeout) → dismiss the local popup.
-  WEB_PERMISSION_CLOSE: 'web:permission-close',
   // browser_open per-call confirm popup (Open/Deny only — never remembered).
-  WEB_BROWSER_OPEN_REQUEST: 'web:browser-open-request',
   WEB_BROWSER_OPEN_RESOLVE: 'web:browser-open-resolve',
   // main→renderer: a pending browser-open was resolved elsewhere (timeout) →
   // dismiss the local popup.
-  WEB_BROWSER_OPEN_CLOSE: 'web:browser-open-close',
   // main→renderer: open a Web tab navigated to a URL (post-approval).
   WEB_OPEN_TAB: 'web:open-tab',
 

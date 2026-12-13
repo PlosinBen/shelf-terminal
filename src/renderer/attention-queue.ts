@@ -1,3 +1,4 @@
+import { SOURCE_PANE_TAB_ATTRIBUTE } from '@shared/authorization';
 import { sameAgentView } from '@shared/agent-delegation';
 import { peekAgentTab, subscribeAgentAttention, type AgentTabState } from './agentTabStore';
 import { agentReconnectPresentation } from './agent-connection-recovery';
@@ -5,7 +6,7 @@ import { getDelegations, subscribeDelegations } from './delegationStore';
 import { detachedProjectId, getDetachedProjects } from './project-window-state';
 import { isAgentConnectionDead, subscribeConnectionHealth } from './store-connection-health';
 import { subscribeStore } from './store-core';
-import { getProjectViews, type ReadonlyProjectRuntime } from './store-projects';
+import { getActiveProjectId, getProjectById, getProjectViews, type ReadonlyProjectRuntime } from './store-projects';
 
 import type { AttentionBlocker, AttentionHandoff, AttentionItem, AttentionWorker } from '@shared/attention';
 
@@ -93,6 +94,7 @@ function collectLocalAttention() {
 }
 
 export function localAttentionTarget(item: AttentionItem) {
+  if (item.kind === 'authorization') return item;
   return collectLocalAttention().find(candidate => candidate.key === item.key
     && candidate.projectId === item.projectId
     && JSON.stringify(candidate.destination) === JSON.stringify(item.destination));
@@ -112,7 +114,21 @@ export function bindAttention() {
   const watched = new Map<string, () => void>();
   let previousProjects: ReturnType<typeof getProjectViews> | undefined;
   let previousDetached: ReturnType<typeof getDetachedProjects> | undefined;
+  let lastPane: string | undefined;
+  const publishPane = () => {
+    const id = getActiveProjectId();
+    const project = id && !getDetachedProjects().includes(id) ? getProjectById(id) : null;
+    const focused = document.activeElement?.closest(`[${SOURCE_PANE_TAB_ATTRIBUTE}]`);
+    const tabId = focused?.getAttribute(SOURCE_PANE_TAB_ATTRIBUTE);
+    const visible = tabId && (project?.tabs[project.activeTabIndex]?.id === tabId || project?.splitTabId === tabId);
+    const pane = project ? { projectId: project.id, tabIds: visible ? [tabId] : [] } : null;
+    const key = JSON.stringify([pane, pane?.tabIds.map(id => peekAgentTab(id)?.initStatus)]);
+    if (key === lastPane) return;
+    lastPane = key;
+    window.shelfApi.authorization.pane(pane);
+  };
   const updateTabs = () => {
+    publishPane();
     const projects = getProjectViews();
     const detached = getDetachedProjects();
     if (projects === previousProjects && detached === previousDetached) return;
@@ -131,7 +147,7 @@ export function bindAttention() {
     refreshAttention();
   };
   const api = window.shelfApi.attention;
-  const refresh = () => refreshAttention();
+  const refresh = () => { publishPane(); refreshAttention(); };
   const unsubscribe = [
     subscribeStore(updateTabs), subscribeConnectionHealth(refresh), subscribeDelegations(refresh),
     window.shelfApi.onSystemResume(refresh), api.onRefresh(handoff => {
@@ -158,12 +174,16 @@ export function bindAttention() {
   }
   window.addEventListener('focus', refresh);
   document.addEventListener('visibilitychange', refresh);
+  document.addEventListener('focusin', publishPane);
+  document.addEventListener('focusout', publishPane);
   updateTabs();
   return () => {
     unsubscribe.forEach(off => off());
     watched.forEach(off => off());
     window.removeEventListener('focus', refresh);
     document.removeEventListener('visibilitychange', refresh);
+    document.removeEventListener('focusin', publishPane);
+    document.removeEventListener('focusout', publishPane);
     lastReport = undefined;
     workers = [];
     snapshot = [];

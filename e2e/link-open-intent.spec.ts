@@ -856,6 +856,8 @@ test('project links preview inert text and open web tabs without external fallba
   await page.locator('.right-tab-btn', { hasText: 'Notes' }).click();
   const before = await runtime.locator('.tab-bar .tab').count();
   await sendAgentPrompt(runtime, 'browser_open:https://example.invalid/approval');
+  await page.locator('.attention-queue-entry').click();
+  await page.locator('.attention-queue-row').filter({ hasText: 'Open Web tab' }).click();
   const browserPrompt = await globalRequestPanel(page);
   await expect(browserPrompt.locator('.browser-open-url')).toHaveText('https://example.invalid/approval');
   await expect(runtime.locator('.tab-bar .tab')).toHaveCount(before);

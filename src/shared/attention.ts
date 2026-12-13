@@ -13,13 +13,14 @@ type ParentDestination = { parent: { projectId: string; agentViewId: string }; d
 type BlockerSummary = { key: string; projectId: string; title: string; detail: string };
 export type AttentionBlocker = BlockerSummary & (
   | { kind: 'permission' | 'picker' | 'reconnect'; destination: TabDestination }
+  | { kind: 'authorization'; destination: { requestId: string; tabId?: string }; expiresAt: number }
   | { kind: 'worker'; destination: TabDestination | ParentDestination }
 );
 export type AttentionHandoff = { projectId: string; token: number };
 export type AttentionItem = AttentionBlocker & { occurrence: number };
 export type AttentionWorker = { id: string; projectId: string; agentViewId: string; title: string; detail: string };
 
-const priority = { permission: 0, picker: 0, worker: 1, reconnect: 2 };
+const priority = { authorization: 0, permission: 0, picker: 0, worker: 1, reconnect: 2 };
 export function createAttentionOrder() {
   let nextOccurrence = 0;
   let active = new Map<string, number>();

@@ -1,3 +1,4 @@
+import { AUTHORIZATION_TIMEOUT_MS } from '@shared/authorization';
 import { AUTOPILOT } from '@shared/autopilot';
 import { DELEGATION as D, sameAgentView, type AgentViewRef, type DelegationPicker, type DelegationView } from '@shared/agent-delegation';
 import type { DelegationService } from './delegation';
@@ -40,10 +41,11 @@ export async function selectDelegationTarget(ctx: AppToolContext, target?: Agent
     }
   }
   const requestId = crypto.randomUUID();
+  const expiresAt = Date.now() + AUTHORIZATION_TIMEOUT_MS;
   return new Promise<Selection>(resolve => {
-    const timer = setTimeout(() => resolveDelegationTarget(requestId, null), 5 * 60_000); timer.unref?.();
+    const timer = setTimeout(() => resolveDelegationTarget(requestId, null), AUTHORIZATION_TIMEOUT_MS); timer.unref?.();
     pending.set(requestId, { caller, candidates: candidates.map(c => c.view), resolve, timer });
-    if (!r.picker({ requestId, caller, candidates })) resolveDelegationTarget(requestId, null);
+    if (!r.picker({ requestId, caller, candidates, expiresAt })) resolveDelegationTarget(requestId, null);
   });
 }
 export function resolveDelegationTarget(requestId: string, target: AgentViewRef | null) {

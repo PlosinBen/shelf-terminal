@@ -1,10 +1,11 @@
+import { AUTHORIZATION_TIMEOUT_MS } from '../src/shared/authorization';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { AUTOPILOT, developmentGrants, type AutopilotSnapshot } from '../src/shared/autopilot';
 import { DELEGATION, type DelegationSnapshot } from '../src/shared/agent-delegation';
 import { IPC } from '../src/shared/ipc-channels';
-import { connectToProject, expect, openAgentTab, projectContents, sendAgentPrompt, test } from './helpers';
+import { connectToProject, expect, openAgentTab, projectContents, sendAgentPrompt, stubFocusedShelfWindow, test } from './helpers';
 
 const nativeFocus = process.env.SHELF_E2E_NATIVE_FOCUS === '1';
 test.use({ homeProjectDirectories: false, electronActivation: nativeFocus ? 'native' : 'accessory' });
@@ -422,4 +423,82 @@ test('shows a blocker once after each READY and routes to the current owner', as
   await expect(returnPermission).toBeFocused();
   await returnPermission.getByRole('button', { name: 'Deny', exact: true }).click();
   await expect(entry(page)).toHaveCount(0);
+});
+
+test('defers a hidden caller, protects the foreground draft, and opens an approved Web tab in its detached owner', async ({
+  shelfApp: { page, app, userDataDir },
+}, info) => {
+  await seed(page, userDataDir, ['API']);
+  await connectAgent(page, 'API');
+  const detached = await openSeparateWindow(app, page);
+  await expect(foreground(detached)).toBeEditable();
+  await stubFocusedShelfWindow(app, detached);
+  await sendAgentPrompt(detached, 'text:before-auth|delay:1100|browser_open:https://example.invalid/login');
+  await expect(detached.getByText('before-auth', { exact: true })).toBeVisible();
+  await openAgentTab(detached);
+  const composer = foreground(detached);
+  await composer.fill('A draft on a different Agent');
+  await composer.evaluate((field: HTMLTextAreaElement) => field.setSelectionRange(4, 9, 'backward'));
+  await expect(entry(detached)).toHaveText('1 待處理');
+  await expect(entry(page)).toHaveText('1 待處理');
+  await expect(detached.locator('dialog:modal')).toHaveCount(0);
+  expect(await page.evaluate(() => window.shelfApi.authorization.current())).toEqual([]);
+  expect(await detached.evaluate(() => window.shelfApi.authorization.current())).toEqual([]);
+  await expect(composer).toBeFocused();
+  await expect(composer).toHaveValue('A draft on a different Agent');
+  expect(await composer.evaluate((field: HTMLTextAreaElement) =>
+    [field.selectionStart, field.selectionEnd, field.selectionDirection])).toEqual([4, 9, 'backward']);
+
+  await entry(detached).click();
+  await expect(selected(detached)).toContainText(/Open Web tab.*剩餘/s);
+  await detached.screenshot({ path: info.outputPath('01-background-authorization.png'), animations: 'disabled' });
+  await detached.keyboard.down('Enter');
+  const confirm = detached.getByRole('dialog', { name: /Let the agent open a Web tab/ });
+  try {
+    await expect(confirm).toBeFocused();
+    await detached.keyboard.down('Enter');
+    await expect(confirm).toBeVisible();
+    await expect(detached.locator('.tab-bar .tab-web')).toHaveCount(0);
+    await expect(entry(page)).toHaveText('1 待處理');
+    expect(await page.evaluate(() => window.shelfApi.authorization.current())).toEqual([]);
+    await detached.screenshot({ path: info.outputPath('02-authorization-confirmation.png'), animations: 'disabled' });
+  } finally {
+    await detached.keyboard.up('Enter');
+  }
+  await confirm.getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(detached.locator('.web-tab-address:visible')).toHaveValue('https://example.invalid/login');
+  await expect(page.locator('webview')).toHaveCount(0);
+  await expect(entry(page)).toHaveCount(0);
+});
+
+test('expires a queued Web authorization without interrupting xterm or activating a different tab', async ({
+  shelfApp: { page, app, userDataDir },
+}) => {
+  await seed(page, userDataDir, ['API']);
+  await connectAgent(page, 'API');
+  await stubFocusedShelfWindow(app, page);
+  await app.evaluate((_electron, duration) => {
+    const original = globalThis.setTimeout;
+    globalThis.setTimeout = ((fn: (...args: unknown[]) => void, delay?: number, ...args: unknown[]) => {
+      if (delay === undefined || delay < duration - 50 || delay > duration) return original(fn, delay, ...args);
+      globalThis.setTimeout = original;
+      return original(fn, 1_500, ...args);
+    }) as typeof globalThis.setTimeout;
+  }, AUTHORIZATION_TIMEOUT_MS);
+  await sendAgentPrompt(page, 'text:before-expiry|delay:500|webfetch:https://example.invalid/status');
+  await expect(page.getByText('before-expiry', { exact: true })).toBeVisible();
+  await page.locator('.tab-bar .tab').first().click();
+  await expect(terminal(page)).toBeFocused();
+  await expect(entry(page)).toHaveText('1 待處理');
+  await expect(page.locator('dialog:modal')).toHaveCount(0);
+  await expect(terminal(page)).toBeFocused();
+  await entry(page).click();
+  await expect(selected(page)).toContainText('剩餘');
+  await expect(queue(page)).toContainText('目前沒有待處理項目');
+  await expect(entry(page)).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await expect(queue(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(terminal(page)).toBeFocused();
+  await expect(page.locator('.tab-bar .tab').first()).toHaveClass(/active/);
 });

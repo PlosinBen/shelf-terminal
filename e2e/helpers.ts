@@ -17,6 +17,19 @@ export async function findGlobalRequestPanel(opener: Page, selector = '.web-perm
   return await panel.isVisible() ? panel : undefined;
 }
 
+/** Hidden Electron fixtures simulate the OS focus query while testing renderer pane attribution. */
+export async function stubFocusedShelfWindow(app: ElectronApplication, page: Page) {
+  await app.evaluate(({ BrowserWindow }, url) => {
+    BrowserWindow.getFocusedWindow = () => BrowserWindow.getAllWindows()
+      .find(window => window.webContents.getURL() === url) ?? null;
+  }, page.url());
+}
+
+export async function openAttentionAuthorization(page: Page) {
+  await page.locator('.attention-queue-entry').click();
+  await page.locator('.attention-queue-row').filter({ hasText: '授權' }).first().click();
+}
+
 export async function globalRequestPanel(opener: Page, selector = '.web-perm-overlay') {
   const panel = opener.locator(`dialog:modal.${GLOBAL_REQUEST_SURFACE_CLASS}`).locator(selector);
   await expect(panel).toBeVisible();
