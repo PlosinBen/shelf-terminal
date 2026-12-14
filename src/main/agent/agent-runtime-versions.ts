@@ -20,7 +20,7 @@ export const PROVIDER_RUNTIME_VERSIONS = {
 
 export const SHARED_RUNTIME_VERSIONS = {
   node: 'v24.22.3',
-  npm: { '@agentclientprotocol/sdk': '2.8.0' },
+  npm: { '@agentclientprotocol/sdk': '2.15.0' },
 } as const;
 
 export const NODE_VERSION = SHARED_RUNTIME_VERSIONS.node;
