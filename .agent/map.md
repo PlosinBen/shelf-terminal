@@ -86,6 +86,7 @@ title: shelf-terminal — Intent → File Index
 | External URL intent gate | `external-url-intent.ts` + `external-url-intent-gate.ts` | main-owned validation/FIFO lifecycle 與 Copy/Open/Cancel side effects |
 | Link Open routing / file preview | `link-open-intent.ts` + `link-file-preview.ts` + `../shared/link-open-intent.ts` | User-click destination validation、original href/source contract 與 local/remote bounded UTF-8 preview |
 | Terminal command navigation and cwd | `pty-manager.ts` + `terminal-live-state.ts` + `../renderer/terminal-command-blocks.ts` + `../renderer/terminal-location.ts` | Command boundaries、xterm gutter／ruler、歷史 cwd 預覽及聚焦分頁的 live cwd |
+| Terminal gutter actions | `../renderer/components/TerminalCommandMenu.tsx` + `../renderer/terminal-command-actions.ts` + `../renderer/project-window-state.ts` | 指令／輸出複製、空 prompt 還原、同專案 Agent 草稿預覽與追加 |
 | Document Web guest | `local-document-web.ts` + `web-session-harden.ts` | Document session grants, resource serving and guest restrictions |
 | Document resource readers | `document-preview-source.ts` | Path validation, source-specific reads and per-session remote read queue |
 | Markdown reading width | `markdown-reading-width.ts` | Preview layout and Shelf-owned pointer controls in an isolated guest world |

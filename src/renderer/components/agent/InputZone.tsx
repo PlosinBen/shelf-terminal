@@ -1,6 +1,6 @@
-import { composerDrafts, emptyComposerDraft, updateComposerDraft } from '../../project-window-state';
+import { composerDrafts, emptyComposerDraft, subscribeComposerDraft, updateComposerDraft } from '../../project-window-state';
 import { selectSkillCommand, reconcileSkillCommandSelection } from '../../agentTabStore';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { AgentAttachment, Connection } from '@shared/types';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '@shared/agent-input';
 import { CODEX_PROVIDER, COPILOT_PROVIDER } from '@shared/agent-providers';
@@ -28,14 +28,10 @@ import { isAgentSendBlockedByConnection, isAutomaticStopRecovery } from '../../a
 import { FileMentionMenu } from './FileMentionMenu';
 import { useFileMentions } from './use-file-mentions';
 import { agentShellCommand } from '@shared/agent-shell';
+import { isDelegationLocked } from '../../agent-composer-availability';
 
 function isBusy(tab: AgentTabState | undefined): boolean {
   return !!tab && (tab.isExecutionActive || tab.pendingSends.length > 0);
-}
-
-function isDelegationLocked(tabId: string, entries: ReturnType<typeof getDelegations>['entries']): boolean {
-  const delegation = entries.find(entry => !entry.autopilot?.ended && entry.spike.tabId === tabId);
-  return !!delegation && !delegation.intervening;
 }
 
 function getSendEligibility(
@@ -168,15 +164,18 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef,
   // current value in localPicker selection. Input never replays prefs.
   const statusModel = tab?.actualModel ?? null;
 
-  const [{ input, files: pendingFiles, images: pendingImages }, setDraft] = useState(() => composerDrafts.get(tabId) ?? emptyComposerDraft);
+  const subscribeDraft = useCallback((listener: () => void) => subscribeComposerDraft(tabId, listener), [tabId]);
+  const { input, files: pendingFiles, images: pendingImages } = useSyncExternalStore(
+    subscribeDraft, () => composerDrafts.get(tabId) ?? emptyComposerDraft,
+  );
   const setInput = useCallback((next: React.SetStateAction<string>) => {
-    setDraft(updateComposerDraft(tabId, 'input', next));
+    updateComposerDraft(tabId, 'input', next);
   }, [tabId]);
   const setPendingFiles = useCallback((next: React.SetStateAction<AgentAttachment[]>) => {
-    setDraft(updateComposerDraft(tabId, 'files', next));
+    updateComposerDraft(tabId, 'files', next);
   }, [tabId]);
   const setPendingImages = useCallback((next: React.SetStateAction<PendingImageAttachment[]>) => {
-    setDraft(updateComposerDraft(tabId, 'images', next));
+    updateComposerDraft(tabId, 'images', next);
   }, [tabId]);
   const [runningShell, setRunningShell] = useState(false);
   const shellRunning = useRef(false);

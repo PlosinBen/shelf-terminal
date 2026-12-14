@@ -15,6 +15,21 @@ export interface ComposerDraft {
 
 export const emptyComposerDraft: ComposerDraft = { input: '', files: [], images: [] };
 export const composerDrafts = new Map<string, ComposerDraft>();
+const composerDraftListeners = new Map<string, Set<() => void>>();
+
+export function subscribeComposerDraft(tabId: string, listener: () => void): () => void {
+  const listeners = composerDraftListeners.get(tabId) ?? new Set();
+  composerDraftListeners.set(tabId, listeners);
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+    if (!listeners.size) composerDraftListeners.delete(tabId);
+  };
+}
+
+export function appendComposerText(tabId: string, text: string): void {
+  updateComposerDraft(tabId, 'input', current => current ? `${current}\n\n${text}` : text);
+}
 
 export function updateComposerDraft<K extends keyof ComposerDraft>(
   tabId: string, key: K, change: ComposerDraft[K] | ((current: ComposerDraft[K]) => ComposerDraft[K]),
@@ -24,6 +39,7 @@ export function updateComposerDraft<K extends keyof ComposerDraft>(
   const draft = { ...current, [key]: value };
   if (draft.input || draft.files.length || draft.images.length) composerDrafts.set(tabId, draft);
   else composerDrafts.delete(tabId);
+  for (const listener of composerDraftListeners.get(tabId) ?? []) listener();
   return draft;
 }
 

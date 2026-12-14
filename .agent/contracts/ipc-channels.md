@@ -45,6 +45,7 @@ An attention refresh token acknowledges a specific project transfer after presen
 | `mute(tabId, muted: boolean)` | send `pty:mute` |
 | `onData(cb(tabId, data, source, boundaries))` | recv `pty:data` with `source: 'live' \| 'replay'` and optional validated OSC 133 boundary offsets → unsubscribe fn |
 | `previewFile({ projectId, tabId, url, commandId? })` | invoke `pty:preview-file` → relative file preview from the launch connector, scoped to the current PTY presentation owner |
+| `recallCommand({ tabId, promptId, command })` | invoke `pty:recall-command` → boolean. Main checks the registered tab, current PTY owner and matching live empty prompt. The PTY receives a single line of text without a terminator. |
 | `onShellState(cb(payload))` | recv `pty:shell-state` with tab ID, state and `source: 'live' \| 'snapshot'` → unsubscribe fn |
 | `onExit(cb(tabId, exitCode: number))` | recv `pty:exit` → unsubscribe fn |
 | `onInitSent(cb(tabId))` | recv `pty:init-sent` → unsubscribe fn |

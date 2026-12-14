@@ -227,6 +227,7 @@ export const IPC = {
   PTY_DATA: 'pty:data',
   PTY_SHELL_STATE: 'pty:shell-state',
   PTY_PREVIEW_FILE: 'pty:preview-file',
+  PTY_RECALL_COMMAND: 'pty:recall-command',
   PTY_EXIT: 'pty:exit',
   PTY_INIT_SENT: 'pty:init-sent',
   PTY_INIT_PHASE: 'pty:init-phase',

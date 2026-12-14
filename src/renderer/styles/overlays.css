@@ -389,3 +389,96 @@
        .agent-clear-history-dialog[open], .right-panel, .picker-panel) {
   animation: overlay-enter var(--motion-normal) ease-out;
 }
+
+.terminal-command-menu-backdrop {
+  position: absolute;
+  inset: 0;
+}
+.terminal-command-menu {
+  --command-menu-width: min(275px, calc(100vw - var(--space-4)));
+  --command-menu-top: clamp(var(--space-2), var(--command-menu-y), calc(100vh - 285px));
+  position: fixed;
+  inset-inline-start: clamp(var(--space-2), var(--command-menu-x), calc(100vw - var(--command-menu-width) - var(--space-2)));
+  top: var(--command-menu-top);
+  width: var(--command-menu-width);
+  max-height: calc(100vh - var(--command-menu-top) - var(--space-2));
+  overflow: auto;
+  display: grid;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--bg-secondary);
+  box-shadow: var(--elevation-popup);
+}
+.terminal-command-menu header {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+  font: var(--text-sm)/1.4 var(--font-mono, monospace);
+  overflow-wrap: anywhere;
+}
+.terminal-command-menu strong { color: var(--text); }
+.terminal-command-menu strong.terminal-command-error { color: var(--agent-error); }
+.terminal-command-menu button {
+  padding: var(--space-2);
+  text-align: start;
+  border-radius: var(--radius-control);
+}
+.terminal-command-menu button:hover:not(:disabled) { background: var(--surface-hover); }
+.terminal-command-menu button:disabled { color: var(--text-muted); opacity: .65; }
+.terminal-command-menu > p {
+  margin: 0;
+  padding: 0 var(--space-2) var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.terminal-command-menu .terminal-draft-action:not(:disabled) { color: var(--accent); }
+
+.shelf-modal-surface.terminal-draft-surface[open] {
+  display: grid;
+  place-items: center;
+  background: var(--scrim);
+}
+.terminal-draft-dialog {
+  display: grid;
+  gap: var(--space-3);
+  width: min(620px, calc(100% - var(--space-4)));
+  max-height: calc(100% - var(--space-4));
+  overflow: auto;
+  padding: var(--space-4);
+  color: var(--text);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--elevation-dialog);
+}
+.terminal-draft-dialog h2 { margin: 0; font-size: var(--text-lg); }
+.terminal-draft-dialog p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+.terminal-draft-dialog label { display: grid; gap: var(--space-1); }
+.terminal-draft-dialog :is(select, textarea) {
+  width: 100%;
+  padding: var(--space-2);
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+.terminal-draft-dialog textarea {
+  min-height: min(38vh, 220px);
+  resize: vertical;
+  font: var(--text-base)/1.5 var(--font-mono, monospace);
+}
+.terminal-draft-dialog footer { display: flex; justify-content: end; gap: var(--space-2); }
+.terminal-draft-dialog .primary-action {
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+}
+.terminal-draft-dialog .primary-action:disabled { opacity: .5; }

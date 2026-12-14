@@ -247,6 +247,8 @@ Renderer 串流回歸由 `src/renderer/agentTabStore.test.ts` 的假計時器驗
 
 `npm run test:e2e -- e2e/terminal-command-navigation.spec.ts` 驗證 WebGL 與 DOM 的 gutter、失敗捲軸標記、三種跳轉、輸出選取、alternate screen 隔離及 split pane 路徑。相對路徑案例在主視窗與分離視窗核對歷史 cwd。Electron 截圖保存在 Playwright output 目錄。完成通知的 live、replay、mute 與 window ownership 由 `pty-manager.test.ts` 驗證。
 
+`npm run test:e2e -- e2e/terminal-command-actions.spec.ts` 用真實 zsh 核對 gutter 選單鍵盤操作、系統剪貼簿，以及還原指令後由 Enter 執行。在兩個已開啟的 Agent 中選擇目標，驗證可編輯預覽、既有草稿與附件保留、焦點移交和 Agent send IPC 次數為零。Playwright output 保存選單、預覽與 composer 截圖。單測核對 prompt 資格、PTY owner、UTF-8 截斷及草稿訂閱。
+
 Antigravity E2E 在首個 prompt 前於狀態列確認 model／effort／mode，並以 fixture 的 prompt 序號與有效設定驗證首次送出。Adapter unit 覆蓋並行 probe 共用初始化、已保存 ID 的恢復、建立失敗重試與 dispose 後的延遲回覆。
 
 Antigravity dev 手動登入 fixture 經 Copy URL、Cancel、錯誤碼重試及同一 View 的 ACP 確認。以 90 字元假碼測量正常視窗的遮罩字元可見範圍，並在窄視窗檢查欄位縮放、保留輸入及外層無橫向溢出。真人驗收可用 `SHELF_DEV_USER_DATA_DIR="$HOME/Library/Application Support/shelf-terminal-agy-copy-login-dev" npm run dev`，連上本機 Project，在 Antigravity View 按 Log in 和 Copy URL，將網址貼進要使用的 Chrome profile，將 Google 顯示的授權碼貼回原 View。ACP 確認成功後應可輸入。可離開並重開同一 dev profile 核對憑證沿用。

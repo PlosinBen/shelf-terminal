@@ -30,6 +30,8 @@ Matching is case-insensitive and ranks exact basenames, then prefixes, then subs
 The listing skips symlinks, `.git`, `.tmp`, and `node_modules`.
 
 The composer inserts the selected path as `@path` or a JSON-quoted `@"path with spaces"`.
+
+Terminal gutter actions can open a draft preview for editable Agent tabs in the same project. The preview assembles cwd, command, exit status and visible output as plain text, caps the complete payload at 16 KiB of UTF-8 and marks truncation. The user can edit the preview and must choose a target when several tabs are eligible. On confirmation the renderer rechecks eligibility, appends the edited text to the current draft, preserves attachments and focuses that composer. `InputZone` subscribes to the draft by tab ID so a mounted composer sees the update. Confirmation uses no send IPC and records no draft text in logs.
 The canonical prompt carries this text through the existing send flow. Providers can open
 the referenced file relative to their session cwd through their usual file access.
 ACP resource links continue to apply to verified uploads.

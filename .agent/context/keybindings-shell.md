@@ -135,6 +135,8 @@ Agent 權限面板、結構化問詢及本機設定選單依各自的面板範�
 
 Chromium 在主視窗文件保留聚焦元素與游標位置，涵蓋 Notes、Agent composer、對話框和 split 中的 Terminal。視窗回焦時，renderer 讀取目前專案與分頁的 store snapshot，並清除該分頁的未讀標記。Shelf 對話框透過同文件的 `ShelfModalSurface` 管理焦點還原。
 
+切換分頁時，Clear History 對話框隨來源 Agent pane 失去可見性而同步卸載。Chromium 先釋出 modal top layer，Terminal 才能取得輸入焦點。
+
 面板關閉的 Terminal 聚焦流程會主動聚焦第一個符合 selector 的 Terminal。視窗回焦時呼叫這個流程可能搶走其他輸入元件或相鄰 split pane 的焦點。長期註冊的 focus listener 須在事件發生時讀取 store，才能反映掛載後切換的 Project 與 tab。
 
 ## keybindings-shell#11 — 對話框關閉手勢與遮罩層級 · [Decision]

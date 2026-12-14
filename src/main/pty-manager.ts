@@ -28,6 +28,7 @@ import {
   type PtyShellStatePayload, type TerminalBoundary,
 } from '@shared/terminal-shell-integration';
 import path from 'node:path';
+import { isRecallableCommand, type TerminalRecallInput } from '@shared/terminal-recall';
 
 interface TerminalShellOptions {
   readonly projectShell?: string;
@@ -72,6 +73,7 @@ interface PtyPresentation {
   launch?: { cwd: string; connection: Connection; runtime: ConnectorRuntime };
   commandCwds: Map<number, string | undefined>;
   pendingInput?: boolean;
+  emptyPromptId?: number;
   commandUserInput?: boolean;
   exitCode?: number;
   disposed?: boolean;
@@ -405,6 +407,11 @@ export async function spawnPty(
         onDiagnostic: sessionTrace,
         onVisibleData: (data, interactive) => {
           const boundaries = interactive ? shellState?.accept(data, PTY_DATA_SOURCE.live) : undefined;
+          const promptId = shellState?.recallPromptId();
+          if (promptId === undefined) presentation.emptyPromptId = undefined;
+          else if (boundaries?.some(boundary => boundary.kind === SHELL_COMMAND.input && boundary.id === promptId)) {
+            presentation.emptyPromptId = promptId;
+          }
           forwardVisibleData(data, interactive, boundaries);
         },
         onExternalUrl: (url) => observer.onExternalUrl?.(projectId, tabId, url),
@@ -548,10 +555,20 @@ export function writePty(tabId: string, data: string) {
   if (session?.currentPhase() === TERMINAL_SESSION_PHASE.ready) {
     if (state) state.userInput = true;
     const presentation = presentations.get(tabId);
+    if (presentation && data) presentation.emptyPromptId = undefined;
     if (presentation?.shellIntegration?.state.phase === 'input' && /[\r\n]/.test(data)
       && !data.includes('\x1b[200~')) presentation.pendingInput = true;
   }
   session?.writeUser(data);
+}
+
+export function recallPtyCommand(contents: Pick<WebContents, 'send'>, { tabId, promptId, command }: TerminalRecallInput): boolean {
+  const presentation = presentations.get(tabId);
+  if (presentation?.window?.webContents !== contents || presentation.emptyPromptId !== promptId
+    || initSessions.get(tabId)?.currentPhase() !== TERMINAL_SESSION_PHASE.ready
+    || typeof command !== 'string' || !isRecallableCommand(command)) return false;
+  writePty(tabId, command);
+  return true;
 }
 
 export function resizePty(tabId: string, cols: number, rows: number) {

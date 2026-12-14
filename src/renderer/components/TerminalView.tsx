@@ -1,5 +1,5 @@
 import { attachTerminalTabs, terminalSetups } from '../project-window-state';
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
@@ -20,9 +20,10 @@ import '@xterm/xterm/css/xterm.css';
 
 import { PTY_INIT_PRESENTATION_PHASE, type Connection, type PtyInitPresentationPhase } from '@shared/types';
 import type { TerminalPreviewInput } from '@shared/link-open-intent';
-import type { PtyShellStatePayload, TerminalBoundary } from '@shared/terminal-shell-integration';
+import type { PtyDataSource, PtyShellStatePayload, TerminalBoundary } from '@shared/terminal-shell-integration';
 import { TerminalCommandBlocks, type TerminalJump } from '../terminal-command-blocks';
 import { setTerminalDirectory } from '../terminal-location';
+import { TerminalCommandMenu } from './TerminalCommandMenu';
 
 interface Props {
   tabId: string;
@@ -49,7 +50,7 @@ interface CachedTerminal {
 const terminalCache = new Map<string, CachedTerminal>();
 
 interface TerminalHandlers {
-  data(data: string, boundaries?: readonly TerminalBoundary[]): void;
+  data(data: string, source: PtyDataSource, boundaries?: readonly TerminalBoundary[]): void;
   state(payload: PtyShellStatePayload): void;
   exit(code: number): void;
   initSent(): void;
@@ -64,7 +65,7 @@ function subscribePty(tabId: string, handlers: TerminalHandlers) {
   if (unsubscribePty.length === 0) {
     const pty = window.shelfApi.pty;
     unsubscribePty = [
-      pty.onData((id, data, _source, boundaries) => ptyHandlers.get(id)?.data(data, boundaries)),
+      pty.onData((id, data, source, boundaries) => ptyHandlers.get(id)?.data(data, source, boundaries)),
       pty.onShellState(payload => ptyHandlers.get(payload.tabId)?.state(payload)),
       pty.onExit((id, code) => ptyHandlers.get(id)?.exit(code)),
       pty.onInitSent(id => ptyHandlers.get(id)?.initSent()),
@@ -151,6 +152,7 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
   const { settings } = useStore();
   const initPhase = useTerminalInitPhase(tabId);
   const theme = getTheme(settings.themeName);
+  const [commandMenu, setCommandMenu] = useState<{ id: number; origin: HTMLElement }>();
 
   useAttachmentPaste(containerRef, {
     connection,
@@ -159,7 +161,9 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
     onUpload: (uploads) => {
       if (uploads.length === 0) return;
       const paths = uploads.map((u) => shellQuote(u.displayPath));
-      window.shelfApi.pty.input(tabId, paths.join(' '));
+      const data = paths.join(' ');
+      terminalCache.get(tabId)?.blocks.recordInput(data);
+      window.shelfApi.pty.input(tabId, data);
     },
   });
 
@@ -194,6 +198,7 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
     }
 
     const { term, fitAddon, blocks } = cached;
+    blocks.onOpenActions = (id, origin) => { if (visibleRef.current) setCommandMenu({ id, origin }); };
 
     if (cached.opened) {
       if (term.element) {
@@ -218,15 +223,17 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
 
     // Terminal input → pty
     const onDataDispose = term.onData((data) => {
+      blocks.recordInput(data);
       window.shelfApi.pty.input(tabId, data);
     });
 
     const removePtyHandlers = subscribePty(tabId, {
-      data(data, boundaries) {
-        blocks.write(data, boundaries);
+      data(data, source, boundaries) {
+        blocks.write(data, boundaries, source);
         if (!visibleRef.current) markUnread(tabId);
       },
       state({ state }) {
+        blocks.updateShellState(state);
         setTerminalDirectory(tabId, state.cwd);
       },
       exit(code) {
@@ -266,6 +273,7 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
     container.addEventListener('mousedown', selectOutput, true);
 
     return () => {
+      blocks.onOpenActions = undefined;
       blocks.hideOverlays();
       onDataDispose.dispose();
       onResizeDispose.dispose();
@@ -299,7 +307,10 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
     const cached = terminalCache.get(tabId);
     if (!cached) return;
     cached.term.options.cursorBlink = visible;
-    if (!visible) return;
+    if (!visible) {
+      setCommandMenu(undefined);
+      return;
+    }
 
     const isVisible = () => visibleRef.current && terminalCache.get(tabId) === cached;
     loadWebgl(cached, isVisible);
@@ -320,6 +331,7 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
     };
   }, [visible, tabId]);
 
+  const blocks = terminalCache.get(tabId)?.blocks;
   return (
     <>
       <div
@@ -330,6 +342,10 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
       {initPhase === PTY_INIT_PRESENTATION_PHASE.initializing && visible && (
         <div className="terminal-loading">Loading...</div>
       )}
+      {visible && commandMenu && blocks && <TerminalCommandMenu
+        {...commandMenu} tabId={tabId} projectId={projectId} projectCwd={cwd} blocks={blocks}
+        dismiss={() => setCommandMenu(undefined)}
+      />}
     </>
   );
 }

@@ -1,5 +1,7 @@
 import type { IDecoration, IDisposable, IMarker, Terminal } from '@xterm/xterm';
-import { SHELL_COMMAND, TERMINAL_COMMAND_LIMIT, type TerminalBoundary } from '@shared/terminal-shell-integration';
+import { PTY_DATA_SOURCE, SHELL_COMMAND, TERMINAL_COMMAND_LIMIT, type LiveShellState, type PtyDataSource, type TerminalBoundary } from '@shared/terminal-shell-integration';
+import { hasCommandControls, isRecallableCommand, TERMINAL_RECALL_MAX_CHARS } from '@shared/terminal-recall';
+import { canRecallTerminalCommand, type TerminalCommandText } from './terminal-command-actions';
 import {
   captureTerminalEndpoint, commandJumpTarget, compareTerminalCells, readTerminalOutput, resolveTerminalEndpoint, terminalOutputRange,
   type TerminalCell, type TerminalEndpoint,
@@ -14,6 +16,7 @@ interface CommandBlock {
   cwd?: string;
   exitCode?: number;
   durationMs?: number;
+  submitted?: string;
   decoration?: IDecoration;
   dotMarker?: IMarker;
 }
@@ -28,6 +31,10 @@ export class TerminalCommandBlocks {
   private highlight?: { row: number; viewport: number };
   private pendingLink?: ReturnType<typeof setTimeout>;
   private disposed = false;
+  private shellState?: LiveShellState;
+  private prompt?: { id: number; typed: string | undefined; submitted: boolean };
+  private pendingWrites = 0;
+  onOpenActions?: (id: number, origin: HTMLElement) => void;
 
   constructor(
     private readonly term: Terminal,
@@ -70,14 +77,72 @@ export class TerminalCommandBlocks {
     ];
   }
 
-  write(data: string, boundaries: readonly TerminalBoundary[] = []): void {
+  write(data: string, boundaries: readonly TerminalBoundary[] = [], source: PtyDataSource = PTY_DATA_SOURCE.live): void {
     let consumed = 0;
     for (const boundary of boundaries) {
       if (boundary.offset <= consumed || boundary.offset > data.length) continue;
-      this.term.write(data.slice(consumed, boundary.offset), () => this.mark(boundary));
+      this.writeChunk(data.slice(consumed, boundary.offset), () => this.mark(boundary, source));
       consumed = boundary.offset;
     }
-    if (consumed < data.length) this.term.write(data.slice(consumed));
+    if (consumed < data.length) this.writeChunk(data.slice(consumed));
+  }
+
+  private writeChunk(data: string, parsed?: () => void) {
+    this.pendingWrites++;
+    this.term.write(data, () => {
+      this.pendingWrites--;
+      parsed?.();
+    });
+  }
+
+  updateShellState(state: LiveShellState): void {
+    this.shellState = state;
+  }
+
+  currentDirectory(): string | undefined {
+    return this.shellState?.cwd;
+  }
+
+  recordInput(data: string): void {
+    const prompt = this.prompt;
+    if (!prompt || prompt.submitted || !data) return;
+    if (data === '\r' || data === '\n') {
+      prompt.submitted = true;
+      return;
+    }
+    const candidate = prompt.typed === undefined ? undefined : prompt.typed + data;
+    prompt.typed = candidate !== undefined && candidate.length <= TERMINAL_RECALL_MAX_CHARS
+      && !hasCommandControls(data) ? candidate : undefined;
+  }
+
+  commandText(id: number): TerminalCommandText | undefined {
+    const block = this.blocks.get(id);
+    if (!block?.end || block.exitCode === undefined) return undefined;
+    return {
+      command: this.commandLine(block), output: this.output(id), exitCode: block.exitCode, durationMs: block.durationMs, cwd: block.cwd,
+    };
+  }
+
+  recall(id: number): { promptId: number; command: string } | undefined {
+    const block = this.blocks.get(id);
+    const prompt = this.prompt;
+    if (!block || !prompt || this.pendingWrites || this.shellState?.phase !== 'input') return undefined;
+    const buffer = this.term.buffer.active;
+    const anchor = this.anchor(this.blocks.get(prompt.id) ?? { id: prompt.id });
+    const empty = !prompt.submitted && prompt.typed === '' && !!anchor
+      && anchor.row === buffer.baseY + buffer.cursorY && anchor.column === buffer.cursorX;
+    const command = this.commandText(id)?.command;
+    if (!canRecallTerminalCommand(command, {
+      complete: !!this.range(block) && command === block.submitted,
+      interactive: this.interactive(),
+      empty,
+    })) return undefined;
+    return { promptId: prompt.id, command };
+  }
+
+  focusPrompt(): void {
+    this.term.scrollToBottom();
+    this.term.focus();
   }
 
   jump(direction: TerminalJump): void {
@@ -147,7 +212,7 @@ export class TerminalCommandBlocks {
     this.hideTip();
   }
 
-  private mark(boundary: TerminalBoundary): void {
+  private mark(boundary: TerminalBoundary, source: PtyDataSource): void {
     if (this.disposed || this.term.buffer.active.type !== 'normal') return;
     const existing = this.blocks.get(boundary.id);
     if ((boundary.kind === SHELL_COMMAND.input && existing)
@@ -159,10 +224,19 @@ export class TerminalCommandBlocks {
     if (boundary.kind === SHELL_COMMAND.input) {
       block.input = point;
       block.cwd = boundary.cwd;
+      if (source === PTY_DATA_SOURCE.live) this.prompt = { id: block.id, typed: '', submitted: false };
     } else if (boundary.kind === SHELL_COMMAND.start) {
       block.start = point;
+      if (source === PTY_DATA_SOURCE.live && this.prompt?.id === block.id) {
+        const visible = this.commandLine(block);
+        if (this.prompt.submitted && visible && visible === this.prompt.typed && isRecallableCommand(visible)) {
+          block.submitted = visible;
+        }
+        this.prompt = undefined;
+      }
     } else {
       block.end = point;
+      if (source === PTY_DATA_SOURCE.live && this.prompt?.id === block.id) this.prompt = undefined;
       block.exitCode = boundary.exitCode;
       block.durationMs = boundary.durationMs;
       this.decorate(block);
@@ -185,6 +259,12 @@ export class TerminalCommandBlocks {
 
   private range(block: CommandBlock) {
     return terminalOutputRange(this.term.buffer.normal, this.term.cols, block.start, block.end);
+  }
+
+  private commandLine(block: CommandBlock): string | undefined {
+    const buffer = this.term.buffer.normal;
+    const range = terminalOutputRange(buffer, this.term.cols, block.input, block.start);
+    return (range && readTerminalOutput(buffer, range)?.replace(/\n$/, '')) || undefined;
   }
 
   private outputBlockAt(point: TerminalCell): CommandBlock | undefined {
@@ -212,10 +292,25 @@ export class TerminalCommandBlocks {
       if (element.classList.contains('terminal-command-decoration')) return;
       element.classList.add('terminal-command-decoration');
       element.dataset.exitCode = String(block.exitCode);
+      element.tabIndex = 0;
+      element.setAttribute('role', 'button');
+      element.setAttribute('aria-label', `Command actions, exit ${block.exitCode}`);
+      element.setAttribute('aria-haspopup', 'dialog');
       element.classList.toggle('terminal-command-failed', failed);
       element.classList.toggle('terminal-command-current', marker.line === this.highlight?.row);
       element.addEventListener('pointerenter', () => { if (this.interactive()) this.showTip(element, block); });
       element.addEventListener('pointerleave', () => this.hideTip());
+      const open = (event: Event) => {
+        if (!this.interactive()) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.hideTip();
+        this.onOpenActions?.(block.id, element);
+      };
+      element.addEventListener('click', open);
+      element.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') open(event);
+      });
     });
     decoration?.onDispose(() => this.hideTip());
   }
@@ -259,6 +354,7 @@ export class TerminalCommandBlocks {
 
   private clear() {
     this.hideOverlays();
+    this.prompt = undefined;
     this.highlight = undefined;
     for (const block of this.blocks.values()) this.release(block);
     this.blocks.clear();

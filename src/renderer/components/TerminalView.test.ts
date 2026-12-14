@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ITerminalOptions } from '@xterm/xterm';
 import { PTY_INIT_PRESENTATION_PHASE as phase, type PtyInitPresentationPhase } from '@shared/types';
+import { PTY_DATA_SOURCE, type PtyDataSource } from '@shared/terminal-shell-integration';
 import { __getSnapshotForTests, __resetStoreForTests, getTerminalLifecycleSliceSnapshot, setSettings } from '../store';
 import { disposeTerminal, TerminalView } from './TerminalView';
 
@@ -22,7 +23,7 @@ const { terminals, webglAddons, MockTerminal, MockWebglAddon } = vi.hoisted(() =
     parser = { registerCsiHandler: this.onScroll, registerEscHandler: this.onScroll };
     buffer = { onBufferChange: this.onScroll };
     registerLinkProvider = this.onScroll;
-    write = vi.fn();
+    write = vi.fn((_data: string, parsed?: () => void) => { parsed?.(); });
     refresh = vi.fn();
     focus = vi.fn();
     dispose = vi.fn();
@@ -71,7 +72,7 @@ function ptyEvent<Args extends unknown[]>() {
   return { subscribe, unsubscribe, emit: (...args: Args) => callbacks.forEach(callback => callback(...args)) };
 }
 
-const data = ptyEvent<[string, string]>();
+const data = ptyEvent<[string, string, PtyDataSource]>();
 const exit = ptyEvent<[string, number]>();
 const initSent = ptyEvent<[string]>();
 const initPhase = ptyEvent<[string, PtyInitPresentationPhase]>();
@@ -167,28 +168,28 @@ it('shares one PTY subscription per event and routes each event to its tab', () 
   const [first, second] = terminals;
 
   act(() => {
-    data.emit('b', 'output');
-    data.emit('unknown', 'ignored');
+    data.emit('b', 'output', PTY_DATA_SOURCE.live);
+    data.emit('unknown', 'ignored', PTY_DATA_SOURCE.live);
     exit.emit('a', 42);
     initSent.emit('b');
   });
   expect(first.write.mock.calls).toEqual([['\r\n[Process exited with code 42]\r\n']]);
-  expect(second.write.mock.calls).toEqual([['output']]);
+  expect(second.write.mock.calls).toEqual([['output', expect.any(Function)]]);
   expect(getTerminalLifecycleSliceSnapshot().terminalInitPhases).toEqual({ a: phase.initializing, b: phase.ready });
   act(() => initPhase.emit('a', phase.ready));
   expect(getTerminalLifecycleSliceSnapshot().terminalInitPhases).toEqual({ a: phase.ready, b: phase.ready });
 
   renderTabs({ b: true });
   for (const event of events) expect(event.unsubscribe).not.toHaveBeenCalled();
-  data.emit('a', 'ignored');
+  data.emit('a', 'ignored', PTY_DATA_SOURCE.live);
   expect(first.write).toHaveBeenCalledTimes(1);
   renderTabs({});
   for (const event of events) expect(event.unsubscribe).toHaveBeenCalledTimes(1);
 
   renderTabs({ b: true });
   for (const event of events) expect(event.subscribe).toHaveBeenCalledTimes(2);
-  data.emit('b', 'after remount');
-  expect(second.write.mock.calls).toEqual([['output'], ['after remount']]);
+  data.emit('b', 'after remount', PTY_DATA_SOURCE.replay);
+  expect(second.write.mock.calls).toEqual([['output', expect.any(Function)], ['after remount', expect.any(Function)]]);
 });
 
 it('applies settings to both terminals and schedules a fit only for the visible one', () => {

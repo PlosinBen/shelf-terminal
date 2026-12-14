@@ -2,7 +2,7 @@ import { BrowserWindow, ipcMain } from 'electron';
 import { TERMINAL_STARTUP_LOG_TAG } from '../terminal-init-session';
 import { log } from '@shared/logger';
 import { IPC } from '@shared/ipc-channels';
-import { isPtyPresentedTo, attachPtyPresentation, trackPtySize, spawnPty, writePty, resizePty, killPty, setMuted, terminalPreviewContext } from '../pty-manager';
+import { isPtyPresentedTo, attachPtyPresentation, trackPtySize, spawnPty, writePty, resizePty, killPty, setMuted, terminalPreviewContext, recallPtyCommand } from '../pty-manager';
 import { getMainWindow, getSettings } from '../app-state';
 import { canAccessProjectFrame, hasRegisteredTab, registeredTabProject, registerTab, unregisterTab } from './main-frame';
 import { getProjectsRepository } from '../projects/repository-provider';
@@ -12,6 +12,7 @@ import { createConnector } from '../connector';
 import { ensureExternalUrlLauncher } from '../external-url-launcher';
 import { readLinkFile } from '../link-file-preview';
 import type { LinkPreviewResult, TerminalPreviewInput } from '@shared/link-open-intent';
+import type { TerminalRecallInput } from '@shared/terminal-recall';
 
 function senderWindow(contents: Electron.WebContents) {
   const main = getMainWindow();
@@ -110,6 +111,10 @@ export function registerPtyHandlers(): void {
     if (context().lease !== target.lease) throw new Error('Terminal presentation changed');
     return result;
   });
+
+  ipcMain.handle(IPC.PTY_RECALL_COMMAND, (event, payload: TerminalRecallInput) =>
+    !!payload && hasRegisteredTab(event, payload.tabId) && Number.isSafeInteger(payload.promptId)
+    && recallPtyCommand(event.sender, payload));
 
   // Renderer → Main (send, fire-and-forget)
   ipcMain.on(IPC.PTY_INPUT, (event, payload: PtyInputPayload) => {

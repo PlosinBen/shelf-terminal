@@ -53,6 +53,7 @@ interface ShelfApi {
     kill: (tabId: string) => Promise<void>;
     mute: (tabId: string, muted: boolean) => void;
     previewFile: (payload: import('@shared/link-open-intent').TerminalPreviewInput) => Promise<import('@shared/link-open-intent').LinkPreviewResult>;
+    recallCommand: (payload: import('@shared/terminal-recall').TerminalRecallInput) => Promise<boolean>;
     onData: (callback: (tabId: string, data: string, source: import('../shared/terminal-shell-integration').PtyDataSource, boundaries?: import('@shared/types').PtyDataPayload['boundaries']) => void) => () => void;
     onShellState: (callback: (payload: import('../shared/terminal-shell-integration').PtyShellStatePayload) => void) => () => void;
     onExit: (callback: (tabId: string, exitCode: number) => void) => () => void;

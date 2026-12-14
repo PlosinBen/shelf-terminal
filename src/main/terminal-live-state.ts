@@ -25,6 +25,10 @@ export class TerminalLiveState {
     return this.state;
   }
 
+  recallPromptId(): number | undefined {
+    return this.canTime && !this.alternate && this.state.phase === 'input' ? this.commandId : undefined;
+  }
+
   end(): void {
     this.update({ phase: 'unavailable', timing: 'unavailable' });
   }

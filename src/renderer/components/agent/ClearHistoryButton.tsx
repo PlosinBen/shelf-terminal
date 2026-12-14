@@ -74,7 +74,7 @@ export function ClearHistoryButton({ tabId, tab, visible, focusComposer }: {
         onClick={open}
       >Clear History</button>
     </span>
-    {snapshot && <ShelfModalSurface className="worktree-dialog agent-clear-history-dialog"
+    {visible && snapshot && <ShelfModalSurface className="worktree-dialog agent-clear-history-dialog"
       labelledBy={label} describedBy={description} initialFocus=".conn-btn-cancel" dismiss={close}>
       <div className="settings-header"><span id={label}>Clear history?</span></div>
       <div className="remove-confirm-body" id={description}>

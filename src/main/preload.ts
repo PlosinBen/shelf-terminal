@@ -20,7 +20,7 @@ const projectWindowInvokes = new Set<string>([
   ATTENTION_IPC.jump, ATTENTION_IPC.confirmJump, ATTENTION_IPC.workers,
   IPC.PROJECT_WINDOW_BOOT, IPC.PROJECT_WINDOW_CAPTURED, IPC.PROJECT_WINDOW_READY, IPC.PROJECT_WINDOW_RETURN,
   IPC.PROJECT_GET_ALL, IPC.PROJECT_UPDATE, IPC.SETTINGS_LOAD,
-  IPC.PTY_SPAWN, IPC.PTY_ATTACH, IPC.PTY_KILL, IPC.PTY_PREVIEW_FILE,
+  IPC.PTY_SPAWN, IPC.PTY_ATTACH, IPC.PTY_KILL, IPC.PTY_PREVIEW_FILE, IPC.PTY_RECALL_COMMAND,
   IPC.CONSULTATION_LIST, IPC.CONSULTATION_HISTORY, IPC.CONSULTATION_DISMISS,
   IPC.AGENT_INIT, IPC.AGENT_SKILL_COMMANDS, IPC.AGENT_SEARCH_MENTION_FILES, IPC.AGENT_SEND,
   IPC.AGENT_STOP, IPC.AGENT_DESTROY, IPC.AGENT_RESOLVE_PERMISSION, IPC.AGENT_RESOLVE_PICKER,
@@ -106,6 +106,7 @@ contextBridge.exposeInMainWorld('shelfApi', {
     mute: (tabId: string, muted: boolean) =>
       ipcRenderer.send(IPC.PTY_MUTE, { tabId, muted }),
     previewFile: (payload: import('@shared/link-open-intent').TerminalPreviewInput) => ipcRenderer.invoke(IPC.PTY_PREVIEW_FILE, payload),
+    recallCommand: (payload: import('@shared/terminal-recall').TerminalRecallInput) => ipcRenderer.invoke(IPC.PTY_RECALL_COMMAND, payload),
     onData: (callback: (tabId: string, data: string, source: import('@shared/terminal-shell-integration').PtyDataSource, boundaries?: import('@shared/types').PtyDataPayload['boundaries']) => void) => {
       const listener = (_event: Electron.IpcRendererEvent, payload: import('@shared/types').PtyDataPayload) => {
         callback(payload.tabId, payload.data, payload.source, payload.boundaries);

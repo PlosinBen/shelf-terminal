@@ -80,7 +80,7 @@ vi.mock('./terminal-runner/runners', () => ({
 vi.mock('./app-instance-id', () => ({ getAppInstanceId: () => 'test-app' }));
 vi.mock('./file-transfer', () => ({ maybeScheduleCleanup: () => {} }));
 
-import { attachPtyPresentation, suspendPtyPresentation, spawnPty, trackPtySize, resizePty, writePty, setMuted, setPtyObserver, teardownProjectPtys, terminalPreviewContext } from './pty-manager';
+import { attachPtyPresentation, suspendPtyPresentation, spawnPty, trackPtySize, resizePty, writePty, setMuted, setPtyObserver, teardownProjectPtys, terminalPreviewContext, recallPtyCommand } from './pty-manager';
 import { encodeExternalUrlOscFrame, EXTERNAL_URL_OSC_PREFIX } from '@shared/external-url-osc';
 
 const conn = { type: 'local' } as const;
@@ -140,6 +140,26 @@ it.each(['automatic', 'muted'] as const)('does not notify a timed %s command', a
   emit(marker('D;0'));
   expect(h.show).not.toHaveBeenCalled();
   setMuted(kind, false);
+});
+
+it('restores text once to the owned empty live prompt and never writes an Enter', async () => {
+  const window = makeWin();
+  const tabId = 'recall';
+  await startTrackedCommand(tabId, window);
+  const request = (promptId: number, command = 'echo reviewed') => ({ tabId, promptId, command });
+  expect(recallPtyCommand(window.webContents, request(1))).toBe(false);
+  emit(marker('D;0') + marker('A') + marker('B'));
+  expect(recallPtyCommand(makeWin().webContents, request(2))).toBe(false);
+  expect(recallPtyCommand(window.webContents, request(1))).toBe(false);
+  expect(recallPtyCommand(window.webContents, request(2, 'echo reviewed\r'))).toBe(false);
+  h.write.mockClear();
+  expect(recallPtyCommand(window.webContents, request(2))).toBe(true);
+  expect(recallPtyCommand(window.webContents, request(2))).toBe(false);
+  expect(h.write).toHaveBeenCalledExactlyOnceWith('echo reviewed');
+
+  emit(marker('C') + marker('D;0') + marker('A') + marker('B'));
+  emit('\x1b[?1049h');
+  expect(recallPtyCommand(window.webContents, request(3))).toBe(false);
 });
 
 /** Drive >5s of sustained output (chunks every 2s so the 3s idle timer keeps
