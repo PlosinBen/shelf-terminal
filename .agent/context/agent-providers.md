@@ -704,7 +704,7 @@ Copilot CLI 1.0.114 透過 ACP 收到完整的 `/mcp show <server>` 時，只回
 
 Skill 投影成功後，executor 合併待處理的變更，等當前回合與權限問詢結束再刷新。正文與 SKILL.md frontmatter 走同一路徑。已登入且支援 resume 的 adapter 在原 ACP 連線帶原 session ID、cwd 和 MCP payload 呼叫 `session/resume`。輸入留在既有佇列，刷新期間抵達的變更留給下一次刷新。只有 resume 回覆確認原偏好且觀察到新的 `available_commands_update` 才回報成功。RPC 拒絕會回報刷新失敗。RPC 尚未完成時繼續保留佇列，並在等待過久時顯示提示，以免把 prompt 送進還在 resume 的 CLI。背景刷新不進行互動登入。
 
-**Runtime**：支援 local macOS Apple Silicon／Intel，依 Electron 與執行器的程序架構選擇同一版 CLI 的 artifact。沿用 runtime-cache 下載與 atomic write；官方 CLI 1.5.21 archive 的 SHA-512、單一 regular entry 與 binary SHA-256 都須符合 pinned 契約。Binary 放在 `~/.shelf/apps/<appId>/antigravity/runtime/<version>/<target>/agy`，啟動前再驗證；沒有 PATH fallback、installer、shell profile 或既有 App 替換。專用 gemini、app-data、log 路徑由 ACP flags 傳入，環境 allowlist 排除 API／ADC／Cloud 設定。Shelf 只寫自己的 personal 設定與無憑證的登入選擇 marker；官方 CLI 自行管理 credential store，Shelf 不讀取或複製 keyring。
+**Runtime**：支援 local macOS Apple Silicon／Intel，依 Electron 與執行器的程序架構選擇同一版 CLI 的 artifact。沿用 runtime-cache 下載與 atomic write；官方 CLI 1.5.30 archive 的 SHA-512、單一 regular entry 與 binary SHA-256 都須符合 pinned 契約。Binary 放在 `~/.shelf/apps/<appId>/antigravity/runtime/<version>/<target>/agy`，啟動前再驗證；沒有 PATH fallback、installer、shell profile 或既有 App 替換。專用 gemini、app-data、log 路徑由 ACP flags 傳入，環境 allowlist 排除 API／ADC／Cloud 設定。Shelf 只寫自己的 personal 設定與無憑證的登入選擇 marker；官方 CLI 自行管理 credential store，Shelf 不讀取或複製 keyring。
 
 **Pinned runtime updates**：ACP 與 print mode 的子程序都以 `AGY_CLI_DISABLE_AUTO_UPDATE=true` 關閉 CLI 自動更新，避免官方 updater 在校驗後替換 Shelf 管理的 binary。既有 runtime 若有雜湊差異，重新連線時由 runtime cache 校驗並重裝 pinned artifact。[官方 CLI troubleshooting](https://antigravity.google/docs/cli/troubleshooting/)
 

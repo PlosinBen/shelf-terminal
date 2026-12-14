@@ -6,23 +6,23 @@ export interface AntigravityArtifact {
   readonly binarySha256: string;
 }
 
-export const ANTIGRAVITY_VERSION = '1.5.21';
-const buildId = '6662629461196800';
+export const ANTIGRAVITY_VERSION = '1.5.30';
+const buildId = '6546581994995712';
 const release = `https://storage.googleapis.com/antigravity-public/antigravity-cli/${ANTIGRAVITY_VERSION}-${buildId}`;
 const macArtifacts = {
   arm64: {
     target: 'darwin-arm64',
     version: ANTIGRAVITY_VERSION,
     archiveUrl: `${release}/darwin-arm/cli_mac_arm64.tar.gz`,
-    archiveSha512: '57774b4dfe6450f0be611f108fb5321d821291631fcee9372f4630d373426a41085b22883c4b33540f28e9b666b64a4dc21b45f42059223ec373e5ed1ef288fe',
-    binarySha256: 'fcfb9a1f8858539d5614be91dd7466becaeeb7df48ef046c6bfa13594478c905',
+    archiveSha512: 'e6fcb2c45c73fb3865dd7e15c41a42d93c2d20133dd99899f74e369f9e2580a40cd42b231c047948e2d41aef7400808a6a64b65002a321a5ae330f6c64c039c6',
+    binarySha256: '7cd27f5a70f4ac8987f71f63bd46cea9be4eb02eb7782495dce665c7b37adc11',
   },
   x64: {
     target: 'darwin-x64',
     version: ANTIGRAVITY_VERSION,
     archiveUrl: `${release}/darwin-x64/cli_mac_x64.tar.gz`,
-    archiveSha512: '1127942c313690d61522fcb7f23d33b4763e04a6ec0bfae3a79a1fb00bdc529f11b82223f74b4edc57a870381ccc295258a0f352a0b3d1adb6685644b43f9e8e',
-    binarySha256: '8b84a200fdf31bdd7be3b3e40d64c969b7adde3ca7cf9611aa8f4e74e55af9e6',
+    archiveSha512: '8ac994f0f24e0817e5641ebfd51517d392f629570f8462cbdbc08a26df79609bdc939806670ce1e10fa0dd44d1e26f528b85f4fffd3b5812088cca99cbfadfec',
+    binarySha256: '2dcd2bae87fdf081ae931fcce9069fce545aad230b2be0ba1cc8cd62ba5bfdea',
   },
 } satisfies Record<'arm64' | 'x64', AntigravityArtifact>;
 
