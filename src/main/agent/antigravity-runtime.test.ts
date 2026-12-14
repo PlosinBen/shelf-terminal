@@ -5,7 +5,7 @@ import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { ensureAntigravityCached } from './runtime-cache';
-import { antigravityArtifact } from '@shared/antigravity';
+import { antigravityArtifact } from '@shared/antigravity-runtime';
 
 const roots: string[] = [];
 afterEach(() => roots.splice(0).forEach(root => fs.rmSync(root, { recursive: true, force: true })));
@@ -29,8 +29,6 @@ describe('pinned Antigravity runtime delivery', () => {
     expect(f.download).toHaveBeenCalledTimes(2); expect(fs.readFileSync(a)).toEqual(f.data);
   });
   it('selects distinct official assets for Apple Silicon and Intel', () => {
-    expect(antigravityArtifact('darwin', 'arm64')?.archiveUrl).toContain('/darwin-arm/cli_mac_arm64.tar.gz');
-    expect(antigravityArtifact('darwin', 'x64')?.archiveUrl).toContain('/darwin-x64/cli_mac_x64.tar.gz');
     expect(antigravityArtifact('darwin', 'ia32')).toBeUndefined();
     expect(antigravityArtifact('linux', 'arm64')).toBeUndefined();
     expect(antigravityArtifact('win32', 'x64')).toBeUndefined();

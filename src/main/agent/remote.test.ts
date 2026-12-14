@@ -2,7 +2,7 @@ import { CONSULTANT_ROLE } from '@shared/agent-consultation';
 import { STOP_RECOVERY } from '@shared/agent-stop-recovery';
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
 import { ANTIGRAVITY } from '@shared/antigravity';
-import { ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
+import { AGENT_PROVIDERS, ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '@shared/agent-input';
 import { ACCOUNT_QUOTA_WIRE } from '@shared/account-quota';
@@ -153,9 +153,10 @@ describe('missing agent-server bundle → clear, surfaced error (regression)', (
     await expect(backend.getCapabilities!('/tmp')).rejects.toThrow(/bundle not found/);
   });
 
-  it('rejects remote Antigravity before starting a process or resolving another runtime', async () => {
+  it.each(['ssh', 'docker', 'wsl'] as const)('rejects Antigravity on %s despite its null runtime binding', async (type) => {
+    expect(AGENT_PROVIDERS[ANTIGRAVITY_PROVIDER].bin).toBeNull();
     const { createRemoteBackend } = await import('./remote');
-    const backend = createRemoteBackend({ type: 'ssh' } as any, undefined, 'antigravity');
+    const backend = createRemoteBackend({ type } as any, undefined, ANTIGRAVITY_PROVIDER);
     await expect(backend.getCapabilities!('/tmp')).rejects.toThrow(ANTIGRAVITY.platformError);
     expect(spawn).not.toHaveBeenCalled();
   });

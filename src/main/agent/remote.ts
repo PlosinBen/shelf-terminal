@@ -33,6 +33,7 @@ import {
   AGENT_PROVIDERS,
   ANTIGRAVITY_PROVIDER,
   AGENT_RUNTIME_KIND,
+  type AgentRuntimeKind,
   CLAUDE_PROVIDER,
   CODEX_PROVIDER,
   COPILOT_PROVIDER,
@@ -60,6 +61,7 @@ import {
   isRemoteNodeSupported,
   REMOTE_NODE_RANGE,
   TARGET_PROBE_CMD,
+  type RuntimeTarget,
 } from './runtime-target';
 import { CLAUDE_SDK_VERSION, COPILOT_CLI_VERSION, CODEX_CLI_VERSION } from './agent-runtime-versions';
 import { ensureNodeCached, ensureClaudeCached, ensureCopilotCached, ensureCodexNativeCached, ensureAntigravityCached } from './runtime-cache';
@@ -877,11 +879,38 @@ async function readRemoteInventory(ops: RemoteOps, root: string, expected: Deplo
   return { sentinel: present.has(DEPLOYED_SENTINEL), files };
 }
 
+type PrepareProviderRuntime = (
+  cacheRoot: string,
+  target: RuntimeTarget,
+  expected: readonly DeployFile[],
+  sources: Partial<Record<DeployFile, string>>,
+) => Promise<void>;
+
+const prepareProviderRuntime = {
+  [AGENT_RUNTIME_KIND.CLAUDE]: async (cacheRoot, target, _expected, sources) => {
+    sources.claude = await ensureClaudeCached(cacheRoot, target, CLAUDE_SDK_VERSION);
+  },
+  [AGENT_RUNTIME_KIND.COPILOT]: async (cacheRoot, target, _expected, sources) => {
+    sources.copilot = await ensureCopilotCached(cacheRoot, target, COPILOT_CLI_VERSION);
+  },
+  [AGENT_RUNTIME_KIND.CODEX]: async (cacheRoot, target, expected, sources) => {
+    const sourceNodeModules = app.isPackaged
+      ? path.join(process.resourcesPath, 'codex-cli', 'node_modules')
+      : path.join(app.getAppPath(), 'node_modules');
+    const nativeDir = await ensureCodexNativeCached(cacheRoot, target, CODEX_CLI_VERSION);
+    for (const file of expected) {
+      if (file === 'node' || file === 'index.mjs') continue;
+      const rel = file.replace(/^codex-cli\/node_modules\//, '');
+      sources[file] = rel.startsWith('@openai/codex-linux-')
+        ? path.join(nativeDir, rel.slice(`@openai/codex-linux-${target.arch}/`.length))
+        : path.join(sourceNodeModules, rel);
+    }
+  },
+} satisfies Record<AgentRuntimeKind, PrepareProviderRuntime>;
+
 /**
- * Self-contained deploy (ssh/docker): probe the target's arch+libc, ensure the
- * matching Node + Claude binaries are cached locally, then incrementally ship
- * {node, index.mjs, claude} to a versioned root. The `.deployed` sentinel is
- * written LAST so a half-finished transfer never looks complete.
+ * Probe the target, prepare its Node and provider payload, and copy missing files
+ * to the versioned root. Write the deployment sentinel after copies and chmod.
  */
 async function deploySelfContained(
   ops: RemoteOps,
@@ -930,22 +959,8 @@ async function deploySelfContained(
   // Only the files this target+provider ships (musl omits node; binary = provider).
   const sources: Partial<Record<DeployFile, string>> = { 'index.mjs': indexLocal };
   if (!isMusl) sources.node = await ensureNodeCached(cacheRoot, target);
-  if (providerBin === AGENT_RUNTIME_KIND.COPILOT) {
-    sources.copilot = await ensureCopilotCached(cacheRoot, target, COPILOT_CLI_VERSION);
-  } else if (providerBin === AGENT_RUNTIME_KIND.CLAUDE) {
-    sources.claude = await ensureClaudeCached(cacheRoot, target, CLAUDE_SDK_VERSION);
-  } else if (providerBin === AGENT_RUNTIME_KIND.CODEX) {
-    const sourceNodeModules = app.isPackaged
-      ? path.join(process.resourcesPath, 'codex-cli', 'node_modules')
-      : path.join(app.getAppPath(), 'node_modules');
-    const nativeDir = await ensureCodexNativeCached(cacheRoot, target, CODEX_CLI_VERSION);
-    for (const file of expected) {
-      if (file === 'node' || file === 'index.mjs') continue;
-      const rel = file.replace(/^codex-cli\/node_modules\//, '');
-      sources[file] = rel.startsWith('@openai/codex-linux-')
-        ? path.join(nativeDir, rel.slice(`@openai/codex-linux-${target.arch}/`.length))
-        : path.join(sourceNodeModules, rel);
-    }
+  if (providerBin !== null) {
+    await prepareProviderRuntime[providerBin](cacheRoot, target, expected, sources);
   }
 
   await ops.exec(`mkdir -p ${shellSingleQuote(root)}`);

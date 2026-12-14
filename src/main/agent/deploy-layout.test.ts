@@ -1,3 +1,4 @@
+import { AGENT_PROVIDERS, FAKE_PROVIDER } from '@shared/agent-providers';
 import { describe, it, expect } from 'vitest';
 import {
   deployRoot,
@@ -70,8 +71,11 @@ describe('deployFilesFor', () => {
     expect(deployFilesForTarget('glibc', 'x64', 'codex')).toEqual(codexDeployFiles('glibc', 'x64'));
     expect(deployFilesForTarget('glibc', 'x64', 'claude')).toEqual(['node', 'index.mjs', 'claude']);
   });
-  it('ships only the base runtime for a provider without a remote binary', () => {
-    expect(deployFilesForTarget('glibc', 'x64', null)).toEqual(['node', 'index.mjs']);
+  it('ships only the base runtime for the fake provider', () => {
+    const { bin } = AGENT_PROVIDERS[FAKE_PROVIDER];
+    expect(bin).toBeNull();
+    expect(deployFilesForTarget('glibc', 'x64', bin)).toEqual(['node', 'index.mjs']);
+    expect(deployFilesForTarget('musl', 'arm64', bin)).toEqual(['index.mjs']);
     expect(deployFilesForTarget('musl', 'x64', null)).toEqual(['index.mjs']);
   });
   it('does not invent a provider executable or chmod target for a null binding', () => {

@@ -1,35 +1,33 @@
-/**
- * Pinned runtime versions + download URL construction (R1, Phase 1.0).
- *
- * We bring our own Node so the remote's installed version (or absence) never
- * affects correctness — kills build-packaging#6 (esbuild target node20 vs old
- * remote node → SyntaxError). The Claude companion binary version is NOT pinned
- * here: it must match the `@anthropic-ai/claude-agent-sdk` JS bundled into
- * agent-server (the JS↔binary wire is a versioned pair), so it's resolved from
- * the app's installed SDK package at runtime via `claudeSdkVersion()`.
- *
- * Decision A (2026-06): fetch the Claude companion straight from the npm
- * registry tarball URL — no dependency on an `npm` CLI being present on the
- * user's machine (packaged apps often have none).
- *
- * Node builders are glibc-only (we never ship our own musl Node — see
- * runtime-target.ts header) and throw on a musl target. Claude builders handle
- * all four combos (an official `-musl` companion exists for both arches).
- */
-
+import { ANTIGRAVITY_PROVIDER, CLAUDE_PROVIDER, CODEX_PROVIDER, COPILOT_PROVIDER } from '@shared/agent-providers';
+import { ANTIGRAVITY_VERSION } from '@shared/antigravity-runtime';
 import { type RuntimeTarget, targetId, UnsupportedTargetError } from './runtime-target';
 
-/** Official Node 24 runtime; satisfies provider SDK engines (deployment#4). */
-export const NODE_VERSION = 'v24.22.3';
+/** Repository pins for the runtimes and SDKs shipped by Shelf (deployment#10). */
+export const PROVIDER_RUNTIME_VERSIONS = {
+  [CLAUDE_PROVIDER]: {
+    '@anthropic-ai/claude-agent-sdk': '0.3.329',
+    '@anthropic-ai/sdk': '1.11.0',
+  },
+  [COPILOT_PROVIDER]: {
+    '@github/copilot': '1.0.114',
+    '@microsoft/copilot-sdk': '2.0.1',
+  },
+  [CODEX_PROVIDER]: {
+    '@openai/codex': '0.171.0',
+  },
+  [ANTIGRAVITY_PROVIDER]: { version: ANTIGRAVITY_VERSION },
+} as const;
 
-/**
- * Claude CLI companion version to download — MUST match the
- * `@anthropic-ai/claude-agent-sdk` JS bundled into agent-server (JS↔binary is a
- * versioned wire pair). The SDK package's `exports` map blocks importing its
- * package.json, so we pin it here; a unit test asserts it equals the installed
- * dependency's version, so bumping the dep without updating this fails loudly.
- */
-export const CLAUDE_SDK_VERSION = '0.3.329';
+export const SHARED_RUNTIME_VERSIONS = {
+  node: 'v24.22.3',
+  npm: { '@agentclientprotocol/sdk': '2.8.0' },
+} as const;
+
+export const NODE_VERSION = SHARED_RUNTIME_VERSIONS.node;
+export const ACP_SDK_VERSION = SHARED_RUNTIME_VERSIONS.npm['@agentclientprotocol/sdk'];
+export const CLAUDE_SDK_VERSION = PROVIDER_RUNTIME_VERSIONS[CLAUDE_PROVIDER]['@anthropic-ai/claude-agent-sdk'];
+export const COPILOT_CLI_VERSION = PROVIDER_RUNTIME_VERSIONS[COPILOT_PROVIDER]['@github/copilot'];
+export const CODEX_CLI_VERSION = PROVIDER_RUNTIME_VERSIONS[CODEX_PROVIDER]['@openai/codex'];
 
 function assertGlibc(t: RuntimeTarget): void {
   if (t.libc !== 'glibc') {
@@ -78,21 +76,6 @@ export function claudeTarballUrl(t: RuntimeTarget, version: string): string {
   const unscoped = pkg.split('/')[1];
   return `https://registry.npmjs.org/${pkg}/-/${unscoped}-${version}.tgz`;
 }
-
-/**
- * Standalone Copilot CLI used by ACP and the SDK account-quota query. Keep the
- * exact direct dependency and remote download version aligned; a unit test
- * guards both declared and installed versions.
- */
-export const COPILOT_CLI_VERSION = '1.0.114';
-
-/**
- * Codex app-server CLI and the ACP SDK used by Copilot have independent pins.
- * Keep package.json dependencies exact; companion tests guard the declared
- * specifiers and installed versions against accidental range drift.
- */
-export const CODEX_CLI_VERSION = '0.171.0';
-export const ACP_SDK_VERSION = '2.8.0';
 
 /** Codex ships one Linux package per CPU architecture (no musl support in Shelf). */
 export function codexNativePackageName(arch: 'x64' | 'arm64'): string {

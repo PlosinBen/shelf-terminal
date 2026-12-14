@@ -147,8 +147,8 @@ title: shelf-terminal — Intent → File Index
 | Session manager + IPC handlers | `index.ts` | `initAgentManager()`：註冊 agent IPC、管理 tab→session、permission bridging |
 | Agent @filepath | `file-mentions.ts` + `renderer/components/agent/{file-mention,use-file-mentions,FileMentionMenu}` | 依 Agent session 目標列舉檔案，依游標範圍查詢與補全 |
 | Agent `!` shell | `shell-command.ts` + `agent-server/input-prompt.ts` | 經 Connector 在 session 工作目錄執行，下一則一般 prompt 帶入結果 |
-| Remote backend | `remote.ts` | Agent wire lifecycle、runtime deploy 編排、skills mirror 與共用 dispatcher / per-tab fallback 啟動 |
-| Remote runtime pins + target package metadata | `agent-runtime-versions.ts` | Node/CLI/ACP version constants、target package name 與 npm manifest/tarball URL helper |
+| Remote backend | `remote.ts` | Agent wire lifecycle、依 runtime kind 分派遠端備料、skills mirror 與共用 dispatcher / per-tab fallback 啟動 |
+| Provider runtime 升版清單 | `agent-runtime-versions.ts` | 四家 provider、Node、ACP SDK 的 pin 與套件關係，包含遠端 npm package name、manifest 與 tarball URL helper |
 | Downloaded runtime cache | `runtime-cache.ts` | 下載、完整性驗證並快取 Node、provider CLI 與 Codex 原生 runtime tree |
 | Remote deploy payload layout | `deploy-layout.ts` | 依 target/provider 列出完整 deploy manifest、sentinel 與本機 runtime-cache 路徑 |
 | 主機 dispatcher 連線（main 端） | `dispatcher-connection.ts` | `createDispatcherConnection()`：一台 host 一個 dispatcher process 的 main 端擁有者。依 `sid` demux dispatcher stdout 到 per-sid `SessionChannel`（`RemoteProcess` drop-in）、單一 per-host heartbeat/health、`session_down`→`failAllExecutions` fail-loud、`onDown` 驱逐、app_tool reply 路由 |
@@ -337,7 +337,8 @@ title: shelf-terminal — Intent → File Index
 
 | Intent | File | Role |
 |--------|------|------|
-| Provider 與 worker 型別 | `antigravity.ts`、`autopilot.ts`、`codex-worker-permission.ts` | 平台識別、工作角色與 Codex worker 權限 |
+| Provider 與 worker 型別 | `antigravity.ts`、`autopilot.ts`、`codex-worker-permission.ts` | Antigravity 平台及通訊契約、工作角色與 Codex worker 權限 |
+| Antigravity runtime 與登入碼驗證 | `antigravity-runtime.ts`、`antigravity-login-code.ts` | Main 與 agent-server 共用 macOS artifact pin，AuthPane 可獨立匯入登入碼驗證函式 |
 | 額度與恢復 | `account-quota.ts`、`agent-stop-recovery.ts` | 帳號額度傳輸與停止復原訊號 |
 | SSH 失敗分類 | `ssh-connect-failure.ts` | 連線失敗分類與提示 |
 | 通用型別 | `types.ts` | Connection / AppSettings 與非 project-domain shared payloads |

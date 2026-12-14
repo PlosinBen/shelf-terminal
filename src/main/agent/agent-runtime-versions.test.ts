@@ -1,11 +1,22 @@
 import { describe, it, expect } from 'vitest';
-import { existsSync, readFileSync } from 'fs';
+import { readFileSync } from 'fs';
+import {
+  ANTIGRAVITY_PROVIDER,
+  CLAUDE_PROVIDER,
+  CODEX_PROVIDER,
+  COPILOT_PROVIDER,
+  visibleAgentProviderEntries,
+} from '@shared/agent-providers';
+import { antigravityArtifact } from '@shared/antigravity-runtime';
+import rootPackage from '../../../package.json';
 import {
   NODE_VERSION,
   CLAUDE_SDK_VERSION,
   COPILOT_CLI_VERSION,
   CODEX_CLI_VERSION,
-  ACP_SDK_VERSION,
+  PROVIDER_RUNTIME_VERSIONS,
+  SHARED_RUNTIME_VERSIONS,
+  codexNativePackageName,
   nodeArchiveName,
   nodeDownloadUrl,
   claudePackageName,
@@ -14,7 +25,7 @@ import {
   copilotTarballUrl,
   codexNativeTarballUrl,
 } from './agent-runtime-versions';
-import { isRemoteNodeSupported, UnsupportedTargetError, type RuntimeTarget } from './runtime-target';
+import { REMOTE_NODE_RANGE, isRemoteNodeSupported, UnsupportedTargetError, type RuntimeTarget } from './runtime-target';
 
 const X64_GLIBC: RuntimeTarget = { arch: 'x64', libc: 'glibc' };
 const ARM64_GLIBC: RuntimeTarget = { arch: 'arm64', libc: 'glibc' };
@@ -73,41 +84,98 @@ describe('claudeTarballUrl', () => {
   });
 });
 
-describe('CLAUDE_SDK_VERSION', () => {
-  // Drift guard: the pinned companion version must equal the installed
-  // @anthropic-ai/claude-agent-sdk dependency, or the downloaded Claude binary
-  // won't match the SDK JS bundled into agent-server.
-  it('matches the installed @anthropic-ai/claude-agent-sdk version', () => {
-    const pkg = JSON.parse(
-      readFileSync('node_modules/@anthropic-ai/claude-agent-sdk/package.json', 'utf8'),
+const {
+  [CLAUDE_PROVIDER]: claude,
+  [COPILOT_PROVIDER]: copilot,
+  [CODEX_PROVIDER]: codex,
+  [ANTIGRAVITY_PROVIDER]: antigravity,
+} = PROVIDER_RUNTIME_VERSIONS;
+const directPackages = {
+  ...claude,
+  ...copilot,
+  ...codex,
+  ...SHARED_RUNTIME_VERSIONS.npm,
+};
+
+interface InstalledManifest {
+  version: string;
+  optionalDependencies?: Record<string, string>;
+  copilotCliVersion?: string;
+  engines?: { node?: string };
+}
+
+function installedManifest(name: string): InstalledManifest {
+  return JSON.parse(readFileSync(`node_modules/${name}/package.json`, 'utf8'));
+}
+
+describe('provider runtime version manifest', () => {
+  it('covers exactly the product-visible providers', () => {
+    expect(Object.keys(PROVIDER_RUNTIME_VERSIONS).sort()).toEqual(
+      visibleAgentProviderEntries(false).map(([id]) => id).sort(),
     );
-    expect(CLAUDE_SDK_VERSION).toBe(pkg.version);
   });
-});
 
-describe('COPILOT_CLI_VERSION', () => {
-  // Drift guard: pinned Copilot companion version must equal the installed
-  // @github/copilot dependency.
-  it('matches the installed @github/copilot version', () => {
-    const root = JSON.parse(readFileSync('package.json', 'utf8'));
-    const pkg = JSON.parse(readFileSync('node_modules/@github/copilot/package.json', 'utf8'));
-    expect(root.dependencies['@github/copilot']).toBe(COPILOT_CLI_VERSION);
-    expect(COPILOT_CLI_VERSION).toBe(pkg.version);
-    const sdk = JSON.parse(readFileSync('node_modules/@microsoft/copilot-sdk/package.json', 'utf8'));
-    expect(root.dependencies['@microsoft/copilot-sdk']).toBe(sdk.version);
+  it.each(Object.entries(directPackages))('%s has an exact root pin and matching installation', (name, version) => {
+    expect(rootPackage.dependencies[name as keyof typeof directPackages]).toBe(version);
+    expect(installedManifest(name).version).toBe(version);
+  });
+
+  it('aligns the Copilot SDK with the CLI pin and remote Node gate', () => {
+    const sdk = installedManifest('@microsoft/copilot-sdk');
     expect(sdk.copilotCliVersion).toBe(COPILOT_CLI_VERSION);
+    expect(sdk.engines?.node).toBe(REMOTE_NODE_RANGE);
   });
-});
 
-describe('Codex runtime versions', () => {
-  it('matches the installed exact Codex CLI and retained ACP toolkit versions', () => {
-    const root = JSON.parse(readFileSync('package.json', 'utf8'));
-    const cli = JSON.parse(readFileSync('node_modules/@openai/codex/package.json', 'utf8'));
-    const sdk = JSON.parse(readFileSync('node_modules/@agentclientprotocol/sdk/package.json', 'utf8'));
-    expect(root.dependencies['@openai/codex']).toBe(CODEX_CLI_VERSION);
-    expect(root.dependencies['@agentclientprotocol/sdk']).toBe(ACP_SDK_VERSION);
-    expect(CODEX_CLI_VERSION).toBe(cli.version);
-    expect(ACP_SDK_VERSION).toBe(sdk.version);
+  const nonLinuxPlatforms = ['darwin-arm64', 'darwin-x64', 'win32-arm64', 'win32-x64'];
+  const linuxTargets = [X64_GLIBC, ARM64_GLIBC, X64_MUSL, { arch: 'arm64', libc: 'musl' }] satisfies RuntimeTarget[];
+
+  it('aligns Claude and Copilot companion versions across platforms', () => {
+    const claudeSdk = installedManifest('@anthropic-ai/claude-agent-sdk');
+    const copilotCli = installedManifest('@github/copilot');
+    const copilotSdk = installedManifest('@microsoft/copilot-sdk');
+    for (const name of [
+      ...linuxTargets.map(claudePackageName),
+      ...nonLinuxPlatforms.map((platform) => `@anthropic-ai/claude-agent-sdk-${platform}`),
+    ]) {
+      expect(claudeSdk.optionalDependencies?.[name], name).toBe(CLAUDE_SDK_VERSION);
+    }
+    for (const name of [
+      ...linuxTargets.map(copilotPackageName),
+      ...nonLinuxPlatforms.map((platform) => `@github/copilot-${platform}`),
+    ]) {
+      expect(copilotCli.optionalDependencies?.[name], name).toBe(COPILOT_CLI_VERSION);
+      const nativeSdk = name.replace('@github/copilot-', '@microsoft/copilot-sdk-');
+      expect(copilotSdk.optionalDependencies?.[nativeSdk], nativeSdk).toBe(copilotSdk.version);
+    }
+  });
+
+  it('aligns the Codex platform aliases with the canonical package version', () => {
+    const cli = installedManifest('@openai/codex');
+    for (const arch of ['arm64', 'x64'] as const) {
+      expect(cli.optionalDependencies?.[codexNativePackageName(arch)]).toBe(`npm:@openai/codex@${CODEX_CLI_VERSION}-linux-${arch}`);
+    }
+    for (const platform of nonLinuxPlatforms) {
+      expect(cli.optionalDependencies?.[`@openai/codex-${platform}`]).toBe(`npm:@openai/codex@${CODEX_CLI_VERSION}-${platform}`);
+    }
+  });
+
+  it.each([
+    ['arm64', 'darwin-arm/cli_mac_arm64.tar.gz'],
+    ['x64', 'darwin-x64/cli_mac_x64.tar.gz'],
+  ])('pins the official Antigravity macOS %s artifact and both hashes', (arch, path) => {
+    const artifact = antigravityArtifact('darwin', arch);
+    if (!artifact) throw new Error(`Missing Antigravity artifact for ${arch}`);
+    expect(artifact.version).toBe(antigravity.version);
+    expect(artifact.target).toBe(`darwin-${arch}`);
+    const url = new URL(artifact.archiveUrl);
+    expect(url.origin).toBe('https://storage.googleapis.com');
+    const releasePrefix = `/antigravity-public/antigravity-cli/${antigravity.version}-`;
+    expect(url.pathname.startsWith(releasePrefix)).toBe(true);
+    const [build, ...artifactPath] = url.pathname.slice(releasePrefix.length).split('/');
+    expect(build).toMatch(/^\d+$/);
+    expect(artifactPath.join('/')).toBe(path);
+    expect(artifact.archiveSha512).toMatch(/^[a-f0-9]{128}$/);
+    expect(artifact.binarySha256).toMatch(/^[a-f0-9]{64}$/);
   });
 });
 

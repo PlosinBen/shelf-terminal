@@ -320,6 +320,13 @@ Shelf 內建 HTTP MCP 的工具探索可從 main debug log 的 `[shelf-mcp] Disc
 
 從受影響模組的既有測試或 `e2e/` 對應 spec 選起。`npm run check` 先執行 lint（含 renderer CSS 字級與間距檢查），通過後執行 typecheck。`npm test` 先執行 check，再依序執行 unit、一般 E2E、Docker、SSH，未包含所有 WSL／agent-deploy 專案。依變更範圍選擇環境與 spec。
 
+### Provider runtime 升版與部署
+
+- [版本清單測試](../src/main/agent/agent-runtime-versions.test.ts) 核對產品可見 provider、六個直接套件的 exact spec 和實裝版本、上游平台 companion 宣告、Copilot SDK 的 CLI／Node 約束，以及 Antigravity 兩個 macOS artifact 的 URL、target 和 hash 格式。跨平台檢查讀取實裝上游套件的 `optionalDependencies`。
+- [打包宣告測試](../src/package-scripts.test.ts) 比對 Claude、Copilot、Codex 的套件收錄／排除與資源宣告。測試讀取 `package.json`，實際安裝包的檔案仍須透過打包產物查驗。
+- `npm run test:agent-deploy -- e2e/connector/agent-deploy-auth.spec.ts e2e/connector/agent-deploy-copilot.spec.ts e2e/connector/agent-deploy-codex-official.spec.ts e2e/connector/agent-deploy-codex-musl.spec.ts` 檢查 Claude 遠端未登入、Copilot binary 配送、Codex glibc runtime tree 和 Codex musl 在傳輸前拒絕。所需環境為 Docker、npm／Node 發行站連線及可啟動 Electron 的桌面環境。
+- ARM64 主機可用 `DOCKER_DEFAULT_PLATFORM=linux/arm64` 選用原生映像。以 QEMU 執行 amd64 的 Claude CLI 時，未登入探測可能超過應用程式的 30 秒回覆期限。
+
 ## 環境隔離與副作用
 
 - 一般 E2E 每個 test 建立 `shelf-e2e-*` 暫存 userData，以 `--user-data-dir` 指定路徑，並以 `NODE_ENV=test` 啟動隱藏視窗、等待 `.app`。設定使用一個 worker，但不同 checkout 的獨立測試程序仍可能互相影響。

@@ -11,7 +11,7 @@ import {
 import { emitAgent } from '../../events';
 import { debugLog } from '../../debugLog';
 import { LINK_OPEN } from '@shared/link-open-intent';
-import { validAntigravityLoginCode } from '@shared/antigravity';
+import { validAntigravityLoginCode } from '@shared/antigravity-login-code';
 
 interface Props {
   tabId: string;

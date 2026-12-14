@@ -121,7 +121,7 @@ related:
 
 ## deployment#8 — Provider runtime binding 可為 null；remote 仍部署完整 base runtime  ·  [Decision]
 
-**Decision：** Provider registry 的 runtime binding 可為 `null`。這表示該 provider 不需要額外的 provider-specific binary/package，但仍沿用完整 local/SSH/Docker/WSL agent-server 流程：glibc target 部署 pinned Node + agent-server bundle，musl target 使用遠端合格 Node + bundle；兩者都只略過 provider payload 的 cache、下載、copy 與 chmod。`null` 不表示 provider disabled 或 local-only。
+**Decision：** Runtime binding 表示 provider 所需的額外遠端 payload。對支援遠端連線且 binding 為 `null` 的 provider（例如 fake），glibc target 部署 pinned Node 與 bundle，musl target 使用遠端合格 Node 與部署 bundle。Antigravity 的 binding 同為 `null`，平台檢查會在遠端備料前拒絕 SSH、Docker 與 WSL，只允許本機 macOS arm64／x64。
 
 **Reason：** 完整 provider 未必有獨立 CLI runtime。把「可呼叫性」與「額外 binary 是否存在」分開，可讓 internal fake 等 provider 使用同一條 deploy contract，而不必偽造 binary 或另開特殊 remote 路徑。
 
@@ -138,3 +138,11 @@ related:
 **Fix / note：** 清單仍要求 package 實際提供的 CLI、code-mode host、ripgrep 與 sandbox resources，移除不存在的 zsh 路徑。升級 Codex pin 時，先檢查各 target 的 npm tarball 內容及 executable mode，再同步調整 manifest；deploy layout regression test 檢查兩者一致。
 
 **Related：** `deployment#7`、`src/main/agent/deploy-layout.ts`、`src/main/agent/deploy-layout.test.ts`。
+
+## deployment#10 — Provider runtime 升版清單與備料分派 · [Decision]
+
+Main 以 [agent-runtime-versions.ts](../../src/main/agent/agent-runtime-versions.ts) 彙整產品 provider 與共用 Node、ACP SDK 的 pin 和套件關係。[agent-providers.ts](../../src/shared/agent-providers.ts) 定義 provider 身分、可見性與 runtime binding。Main 依 binding 從 [remote.ts](../../src/main/agent/remote.ts) 的分派表備料，[deploy-layout.ts](../../src/main/agent/deploy-layout.ts) 決定 target 應部署的檔案和執行權限。
+
+Antigravity 的 macOS release、artifact 及 hash 由 [shared 葉模組](../../src/shared/antigravity-runtime.ts) 定義，main 下載時與 agent-server 啟動前共用這份資料。Renderer 的登入碼驗證獨立於下載資料。
+
+Claude、Copilot 和 Codex 的 npm 下載在 manifest 提供 `dist.integrity` 時驗證 SRI。Node 下載必須通過官方 SHASUMS256 檢查。Antigravity 下載必須通過 archive SHA-512 與 binary SHA-256 檢查。升版檢查與打包宣告測試見 [Verification](../verification.md#provider-runtime-升版與部署)。

@@ -2,7 +2,8 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
-import { ANTIGRAVITY, antigravityArtifact, type AntigravityArtifact } from '@shared/antigravity';
+import { ANTIGRAVITY } from '@shared/antigravity';
+import { antigravityArtifact, type AntigravityArtifact } from '@shared/antigravity-runtime';
 import { applyEnvMap, sanitizeEnvMap, type EnvMap } from '@shared/project-env';
 import { appSkillsPluginPath } from '../shared';
 

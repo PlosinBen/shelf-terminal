@@ -26,7 +26,7 @@ import { formatTabLogId } from '@shared/tab-id';
 import { ANTIGRAVITY_PROVIDER, projectAgentProviderEntries, providerLabel, requireProjectAgentProvider } from '@shared/agent-providers';
 import { assertProviderInput } from './provider-input-policy';
 import { AGENT_STOP_RECOVERY_PHASE, type AgentPermissionSettlement, type AgentPrefs, type Connection, type AgentProvider } from '@shared/types';
-import { validAntigravityLoginCode } from '@shared/antigravity';
+import { validAntigravityLoginCode } from '@shared/antigravity-login-code';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage, validateAgentInputRequest, type AgentInputMessage, type AgentInputRequest } from '@shared/agent-input';
 import type { AgentSessionState, AgentEvent, PermissionResult, ProviderCapabilities } from './types';
 import { CapabilitiesTimeoutError, createRemoteBackend, syncSkillsForConnection } from './remote';

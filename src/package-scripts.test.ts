@@ -20,22 +20,48 @@ describe('test:agent-deploy script', () => {
   });
 });
 
-describe('packaged Codex runtime inventory', () => {
-  it('ships the Codex CLI/native tree but not a duplicate app-server JS tree', () => {
-    const build = pkg.build;
+describe('packaged provider runtimes', () => {
+  const build = pkg.build;
+
+  it('includes Claude companions and unpacks both executable names', () => {
+    expect(build.files).toContain('node_modules/@anthropic-ai/claude-agent-sdk-*/**/*');
+    expect(build.asarUnpack).toEqual([
+      'node_modules/@anthropic-ai/claude-agent-sdk-*/claude',
+      'node_modules/@anthropic-ai/claude-agent-sdk-*/claude.exe',
+    ]);
+  });
+
+  it('includes the Copilot JS SDK and ships the standalone CLI separately', () => {
+    expect(build.files).toEqual(expect.arrayContaining([
+      'node_modules/@microsoft/copilot-sdk/**/*',
+      '!node_modules/@microsoft/copilot-sdk-*/**/*',
+      '!node_modules/koffi/**/*',
+      '!node_modules/@koromix/koffi-*/**/*',
+      '!node_modules/@github/copilot/**/*',
+      '!node_modules/@github/copilot-darwin-*/**/*',
+      '!node_modules/@github/copilot-linux-*/**/*',
+      '!node_modules/@github/copilot-win32-*/**/*',
+    ]));
+    expect(build.extraResources.filter(({ to }) => to.startsWith('copilot-cli'))).toEqual([
+      { from: 'node_modules/@github', to: 'copilot-cli/@github', filter: ['copilot-*-*/**/*'] },
+    ]);
+  });
+
+  it('ships the Codex CLI and native tree as extra resources', () => {
     expect(build.files).toContain('!node_modules/@openai/codex/**/*');
     expect(build.files).toContain('!node_modules/@openai/codex-*/**/*');
-
-    const openaiResource = build.extraResources.find((r: any) => r.to === 'codex-cli/node_modules/@openai');
-    expect(openaiResource).toBeTruthy();
-    if (!openaiResource?.filter) throw new Error('missing @openai codex extraResource filter');
-    expect(openaiResource.filter).toEqual([
-      'codex/bin/**/*',
-      'codex/package.json',
-      'codex/LICENSE',
-      'codex-*-*/vendor/**/*',
-      'codex-*-*/package.json',
+    expect(build.extraResources.filter(({ to }) => to.startsWith('codex-cli'))).toEqual([
+      {
+        from: 'node_modules/@openai',
+        to: 'codex-cli/node_modules/@openai',
+        filter: [
+          'codex/bin/**/*',
+          'codex/package.json',
+          'codex/LICENSE',
+          'codex-*-*/vendor/**/*',
+          'codex-*-*/package.json',
+        ],
+      },
     ]);
-    expect(openaiResource.filter.some((entry: string) => entry.includes('codex-sdk'))).toBe(false);
   });
 });

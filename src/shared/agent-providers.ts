@@ -33,7 +33,7 @@ export interface AgentProviderMeta {
   label: string;
   /** Whether production UI exposes the provider. */
   visibility: AgentProviderVisibility;
-  /** Additional self-contained runtime shipped remotely; null means base runtime only. */
+  /** Additional remote payload for a supported connection. A null binding needs only the base runtime. */
   bin: AgentRuntimeKind | null;
 }
 
