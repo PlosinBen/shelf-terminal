@@ -1894,6 +1894,7 @@ test.describe('user-initiated worktree create', () => {
     const dialog = await worktreePanel(page, NEW_WORKTREE_DIALOG);
     await expect(dialog.getByLabel('Model', { exact: true })).toHaveValue('inherit');
     await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+    await modalDismissed(dialog, 30_000);
     await expect.poll(() => page.evaluate(async () => {
       const child = (await window.shelfApi.project.getAll()).find(p => p.worktreeBranch === 'feature/worker-default');
       return child && Object.values(child.agentViews)[0].prefs;
