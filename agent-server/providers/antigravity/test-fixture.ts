@@ -28,11 +28,15 @@ export const ANTIGRAVITY_TEST_MANUAL_LOGIN = {
 
 export const ANTIGRAVITY_TEST_STREAM = {
   SAME_ID: 'diagnostic same ID prompt',
+  BATCHED: 'diagnostic batched prompt',
   DISTINCT_IDS: 'diagnostic distinct IDs prompt',
   RELEASE: 'release-diagnostic-text',
   THINKING: 'diagnostic private thinking marker',
   TEXT: 'diagnostic private reply marker',
-  COLLISION_ID: 'diagnostic-collision',
+  TEXT_TAIL: ' with its complete ending.',
+  TOOL_TITLE: 'Read synthetic fixture',
+  TOOL_OUTPUT: 'synthetic fixture tool result',
+  COLLISION_ID: 'step-60',
   THINKING_ID: 'diagnostic-thinking',
   TEXT_ID: 'diagnostic-text',
 } as const;

@@ -47,54 +47,120 @@ isolatedHomeTest('Antigravity correlates ACP, wire and renderer stream decisions
     return { stage: entry.slice(0, separator), ...JSON.parse(entry.slice(separator + 1)) };
   });
 
-  await sendAgentPrompt(runtime, STREAM.SAME_ID);
-  await expect(runtime.locator('.fold-label:visible', { hasText: /^Thinking$/ })).toHaveCount(1);
-  fs.writeFileSync(path.join(cwd, STREAM.RELEASE), '');
-  await expect.poll(readEntries).toContainEqual(expect.objectContaining({
-    stage: 'apply-skipped-type', msgId: STREAM.COLLISION_ID, streamType: 'text', targetType: 'fold_text',
-  }));
-  await expect(runtime.locator('.agent-status-label:visible')).toHaveText('idle');
-  await expect(runtime.locator('.agent-msg-reply:visible')).toHaveCount(0);
-
-  await sendAgentPrompt(runtime, STREAM.DISTINCT_IDS);
-  await expect(runtime.locator('.agent-msg-reply:visible')).toHaveText(STREAM.TEXT);
-  await expect.poll(readEntries).toContainEqual(expect.objectContaining({
-    stage: 'applied-create', msgId: STREAM.TEXT_ID, streamType: 'text', targetType: 'reply',
-  }));
-
-  const entries = readEntries();
-  const assertRoute = (msgId: string, streamType: 'thinking' | 'text', applyStage: string, targetType: string) => {
-    const acp = entries.find(entry => entry.stage === 'acp' && entry.msgId === msgId && entry.streamType === streamType);
-    const origin = { msgId, streamType, runId: expect.any(String), sessionId: expect.any(String) };
+  const assertRoute = (providerMsgId: string, streamType: 'thinking' | 'text', targetType: string, runId: string) => {
+    const entries = readEntries();
+    const acp = entries.find(entry => entry.stage === 'acp' && entry.providerMsgId === providerMsgId
+      && entry.streamType === streamType && entry.runId === runId);
     const length = (streamType === 'thinking' ? STREAM.THINKING : STREAM.TEXT).length;
-    expect(acp).toMatchObject({ ...origin, providerMsgId: msgId, outcome: 'translated', length,
+    expect(acp).toMatchObject({ providerMsgId, streamType, runId: expect.any(String), sessionId: expect.any(String),
+      msgId: expect.any(String), outcome: 'translated', length,
       updateType: streamType === 'thinking' ? 'agent_thought_chunk' : 'agent_message_chunk' });
-    const tx = entries.find(entry => entry.stage === 'wire-tx' && entry.msgId === msgId && entry.streamType === streamType);
-    const route = { msgId, streamType, runId: acp.runId, sessionId: acp.sessionId };
+    const route = { msgId: acp.msgId, streamType, runId: acp.runId, sessionId: acp.sessionId };
+    const tx = entries.find(entry => entry.stage === 'wire-tx' && entry.msgId === acp.msgId && entry.runId === acp.runId);
     expect(tx).toMatchObject({ ...route, executionId: expect.any(String), length });
-    for (const stage of ['received', 'buffered', applyStage]) {
-      expect(entries).toContainEqual(expect.objectContaining({
-        ...route, stage, executionId: tx.executionId, tabId: expect.any(String), length,
-        ...(stage === applyStage ? { targetType } : {}),
-      }));
+    for (const stage of ['received', 'buffered', 'applied-create']) {
+      const entry = entries.find(entry => entry.stage === stage && entry.runId === acp.runId && entry.msgId === acp.msgId);
+      expect(entry).toMatchObject({
+        ...route, stage, executionId: tx.executionId, tabId: expect.any(String),
+        ...(stage === 'applied-create' ? { targetType } : {}),
+      });
+      const lengths = stage === 'applied-create' && streamType === 'text' ? [length, length + STREAM.TEXT_TAIL.length] : [length];
+      expect(lengths).toContain(entry.length);
     }
     return tx;
   };
-  const collisionThought = assertRoute(STREAM.COLLISION_ID, 'thinking', 'applied-create', 'fold_text');
-  const collisionText = assertRoute(STREAM.COLLISION_ID, 'text', 'apply-skipped-type', 'fold_text');
-  const distinctThought = assertRoute(STREAM.THINKING_ID, 'thinking', 'applied-create', 'fold_text');
-  const distinctText = assertRoute(STREAM.TEXT_ID, 'text', 'applied-create', 'reply');
-  expect(collisionThought.executionId).toBe(collisionText.executionId);
-  expect(distinctThought.executionId).toBe(distinctText.executionId);
-  expect(distinctText.executionId).not.toBe(collisionText.executionId);
-  expect(distinctText.sessionId).toBe(collisionText.sessionId);
+
+  const thoughts = runtime.locator('.fold-label:visible', { hasText: /^Thinking$/ });
+  const replies = runtime.locator('.agent-msg-reply:visible');
+  const tools = runtime.locator('.agent-msg-fold:visible').filter({ hasText: STREAM.TOOL_TITLE });
+  const orderedCards = runtime.locator('.agent-msg-fold:visible').filter({
+    has: runtime.locator('.fold-label', { hasText: /^Thinking$/ }),
+  }).or(replies).or(tools);
+  const assertCards = async (count: number) => {
+    await expect(orderedCards).toHaveCount(count * 3);
+    for (let index = 0; index < count; index++) {
+      await expect(orderedCards.nth(index * 3).locator('.fold-label')).toHaveText('Thinking');
+      await expect(orderedCards.nth(index * 3 + 1)).toHaveText(STREAM.TEXT + STREAM.TEXT_TAIL);
+      await expect(orderedCards.nth(index * 3 + 2).locator('.fold-subtitle')).toHaveText(STREAM.TOOL_TITLE);
+    }
+  };
+  const runIds = new Set<string>();
+  const cardIds = new Set<string>();
+  for (const [index, prompt] of [STREAM.SAME_ID, STREAM.BATCHED, STREAM.DISTINCT_IDS].entries()) {
+    const runCount = index + 1;
+    await sendAgentPrompt(runtime, prompt);
+    if (prompt === STREAM.SAME_ID) {
+      await expect(thoughts).toHaveCount(1);
+      fs.writeFileSync(path.join(cwd, STREAM.RELEASE), '');
+    }
+    await expect(replies).toHaveCount(runCount);
+    await expect(runtime.locator('.agent-status-label:visible')).toHaveText('idle');
+    await assertCards(runCount);
+    const [thoughtId, replyId] = prompt === STREAM.DISTINCT_IDS
+      ? [STREAM.THINKING_ID, STREAM.TEXT_ID] : [STREAM.COLLISION_ID, STREAM.COLLISION_ID];
+    await expect.poll(() => readEntries().filter(entry => entry.stage === 'applied-create' && entry.streamType === 'text').length)
+      .toBe(runCount);
+    const runId = readEntries().filter(entry => entry.stage === 'acp' && entry.providerMsgId === replyId
+      && entry.streamType === 'text' && entry.outcome === 'translated').at(-1).runId;
+    const thought = assertRoute(thoughtId, 'thinking', 'fold_text', runId);
+    const reply = assertRoute(replyId, 'text', 'reply', runId);
+    expect(thought.executionId).toBe(reply.executionId);
+    if (prompt !== STREAM.DISTINCT_IDS) {
+      const entries = readEntries().filter(entry => entry.runId === runId);
+      const thoughtApplied = entries.findIndex(entry => entry.stage === 'applied-create' && entry.msgId === thought.msgId);
+      const replyReceived = entries.findIndex(entry => entry.stage === 'received' && entry.msgId === reply.msgId);
+      if (prompt === STREAM.SAME_ID) expect(thoughtApplied).toBeLessThan(replyReceived);
+      else expect(replyReceived).toBeLessThan(thoughtApplied);
+    }
+    expect(runIds.has(runId)).toBe(false);
+    runIds.add(runId);
+    cardIds.add(thought.msgId);
+    cardIds.add(reply.msgId);
+    if (index === 0) {
+      await thoughts.first().click();
+      await tools.first().locator('.fold-header').click();
+      await expect(orderedCards.first().locator('.fold-body')).toHaveText(STREAM.THINKING);
+      await expect(tools.first().locator('.fold-body-code')).toHaveText(STREAM.TOOL_OUTPUT);
+      await runtime.screenshot({ path: testInfo.outputPath('acp-logical-cards.png'), animations: 'disabled' });
+    }
+  }
+  expect(cardIds.size).toBe(6);
+  expect(readEntries().filter(entry => ['apply-skipped-type', 'buffer-merged-type'].includes(entry.stage))).toEqual([]);
   const evidence = readLines().join('\n');
-  for (const privateText of [STREAM.SAME_ID, STREAM.DISTINCT_IDS, STREAM.THINKING, STREAM.TEXT]) {
+  for (const privateText of [STREAM.SAME_ID, STREAM.BATCHED, STREAM.DISTINCT_IDS, STREAM.THINKING, STREAM.TEXT, STREAM.TEXT_TAIL]) {
     expect(evidence).not.toContain(privateText);
   }
   const evidencePath = testInfo.outputPath('antigravity-stream.log');
   fs.writeFileSync(evidencePath, evidence);
   await testInfo.attach('Antigravity stream diagnostic log', { path: evidencePath, contentType: 'text/plain' });
+
+  await runtime.locator('.tab-bar .tab.active').click({ button: 'right' });
+  await runtime.locator('.context-menu-item', { hasText: 'Save to Default', exact: true }).click();
+  await expect.poll(async () => (await page.evaluate(() => window.shelfApi.project.getAll()))
+    .find(project => project.cwd === cwd)?.defaultTabs.some(tab => tab.kind === 'agent')).toBe(true);
+  const project = page.locator('.sidebar-item', { hasText: 'Antigravity stream fixture' });
+  await project.click({ button: 'right' });
+  await page.locator('.context-menu-item', { hasText: 'Disconnect', exact: true }).click();
+  await expect(page.locator('.connect-prompt')).toBeVisible();
+  await connectToProject(page);
+  await runtime.locator('.tab-bar .tab').last().click();
+  const login = runtime.locator('.agent-auth-pane:visible').getByRole('button', { name: 'Log in', exact: true });
+  const composer = runtime.locator('.agent-textarea:visible:enabled');
+  await expect(login.or(composer)).toBeVisible({ timeout: 10_000 });
+  if (await login.isVisible()) await login.click();
+  await expect(composer).toBeEnabled();
+  await assertCards(3);
+  for (let index = 0; index < 3; index++) {
+    await thoughts.nth(index).click();
+    await tools.nth(index).locator('.fold-header').click();
+    await expect(orderedCards.nth(index * 3).locator('.fold-body')).toHaveText(STREAM.THINKING);
+    await expect(tools.nth(index).locator('.fold-body-code')).toHaveText(STREAM.TOOL_OUTPUT);
+  }
+  await runtime.screenshot({ path: testInfo.outputPath('acp-reopened-history.png'), animations: 'disabled' });
+
+  await sendAgentPrompt(runtime, STREAM.BATCHED);
+  await assertCards(4);
+  await expect(runtime.locator('.agent-status-label:visible')).toHaveText('idle');
 });
 
 isolatedHomeTest('Antigravity copies the manual sign-in URL and verifies the original View after code submission', async ({ shelfApp: { app, page, userDataDir } }) => {

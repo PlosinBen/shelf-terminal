@@ -27,7 +27,7 @@ import type { AgentAttachment } from '@shared/types';
 import { AGENT_INPUT_ATTACHMENT_KIND } from '@shared/agent-input';
 import { SHELF_UPLOAD_DIR_REL } from '@shared/shelf-paths';
 import type { OutgoingMessage, SendFn } from '../types';
-import { translateSessionUpdate, createPlanAccumulator, createToolMetaCarry, imageContentBlocks, DEFAULT_AGENT_MSG_ID } from './translate';
+import { translateSessionUpdate, createPlanAccumulator, createToolMetaCarry, imageContentBlocks } from './translate';
 import { readUploadedImageAttachments } from '../shared';
 import { serverLog } from '../../server-logger';
 import { EXECUTION_STATE as ES } from '@shared/agent-execution';
@@ -62,6 +62,7 @@ interface SessionRouteState {
   promptBase: string;
   seg: number;
   streamedSinceTool: boolean;
+  toolOrigins: Map<string, string>;
   thoughtStarted: Set<string>;
   loggedStreams?: Set<string>;
   carryToolMeta: ReturnType<typeof createToolMetaCarry>;
@@ -158,9 +159,10 @@ export function createSessionDriver(options: SessionDriverOptions = {}): Session
     if (!state) {
       state = {
         send: null,
-        promptBase: `${sessionId}#0`,
+        promptBase: `${sessionId}#${randomUUID()}`,
         seg: 0,
         streamedSinceTool: false,
+        toolOrigins: new Map(),
         thoughtStarted: new Set<string>(),
         loggedStreams: options.traceStreams ? new Set() : undefined,
         carryToolMeta: createToolMetaCarry(),
@@ -174,8 +176,26 @@ export function createSessionDriver(options: SessionDriverOptions = {}): Session
   function routeUpdate(sessionId: string, update: SessionUpdate): void {
     const state = routeState(sessionId);
     const carriedUpdate = state.carryToolMeta(update);
-    const namespaced = (msgId: string, streamType?: string): string =>
-      msgId === DEFAULT_AGENT_MSG_ID ? `${state.promptBase}:${streamType ?? 'msg'}:${state.seg}` : msgId;
+    // Shelf uses one history key per content role even if ACP reuses a step ID.
+    // Keep the invocation's origin even when its result arrives during a later prompt.
+    // Register starts before translation, including tools whose pending card is hidden.
+    let cardId: string | undefined;
+    switch (update.sessionUpdate) {
+      case 'agent_message_chunk':
+      case 'agent_thought_chunk':
+        cardId = JSON.stringify([state.promptBase, update.sessionUpdate,
+          update.messageId ?? null, update.messageId == null ? state.seg : null]);
+        break;
+      case 'tool_call':
+      case 'tool_call_update': {
+        const origin = update.sessionUpdate === 'tool_call_update'
+          ? state.toolOrigins.get(update.toolCallId) ?? state.promptBase
+          : state.promptBase;
+        state.toolOrigins.set(update.toolCallId, origin);
+        cardId = JSON.stringify([origin, 'tool_call', update.toolCallId]);
+        break;
+      }
+    }
 
     const translated = options.translatePresentation?.(carriedUpdate)
       ?? state.accumulatePlan(carriedUpdate) ?? translateSessionUpdate(carriedUpdate, state.cwd);
@@ -193,8 +213,10 @@ export function createSessionDriver(options: SessionDriverOptions = {}): Session
       });
     };
     if (!translated.length) record('untranslated');
-    for (const raw of translated) {
-      let wire = raw;
+    for (let wire of translated) {
+      if (cardId !== undefined && (wire.type === 'message' || wire.type === 'stream')) {
+        wire = { ...wire, msgId: cardId };
+      }
       if (wire.type === 'message') {
         if (wire.msgType === 'fold_code' && wire.execution?.state === ES.UNKNOWN) {
           serverLog('warn', 'acp', 'Unknown execution outcome', { sessionId, msgId: wire.msgId });
@@ -205,9 +227,7 @@ export function createSessionDriver(options: SessionDriverOptions = {}): Session
           state.seg++;
           state.streamedSinceTool = false;
         }
-        wire = { ...wire, msgId: namespaced(wire.msgId) };
       } else if (wire.type === 'stream') {
-        wire = { ...wire, msgId: namespaced(wire.msgId, wire.streamType) };
         if (wire.streamType === 'thinking' && !state.thoughtStarted.has(wire.msgId)) {
           const content = wire.content.trimStart();
           if (!content) {
@@ -333,14 +353,9 @@ export function createSessionDriver(options: SessionDriverOptions = {}): Session
         mimeType,
       }));
       const content = [{ type: 'text' as const, text: prompt }, ...imageContentBlocks(images), ...uploadedImages];
-      // Per-prompt namespace for the messageId-less sentinel. Streams keep their
-      // streamType so a prompt's reply text and thinking don't collide with each
-      // other (both would otherwise be DEFAULT_AGENT_MSG_ID). Agents that DO send
-      // a real messageId (codex) are untouched.
-      //
-      // `seg` splits messageId-less text at TOOL boundaries. ACP's only message
-      // boundary signal is `messageId`, which copilot --acp omits; the spec has no
-      // fallback (see the message-id RFD). Mirror Zed's reference client: text
+      // `seg` splits messageId-less text at tool boundaries. ACP's explicit
+      // messageId lets identified streams continue across these boundaries.
+      // When the agent omits it, mirror Zed's reference client: text
       // arriving AFTER a tool card is a NEW assistant message. Without this, a
       // turn's opening remark and its post-tool closing summary collapse onto one
       // `turnBase:text` card anchored at the FIRST chunk's position — so the
@@ -351,8 +366,8 @@ export function createSessionDriver(options: SessionDriverOptions = {}): Session
       state.send = send;
       // A fresh agent-server can resume a session whose history already contains
       // ids minted by an older process. A process-local sequence would restart
-      // and collide, so each messageId-less prompt gets an opaque namespace that
-      // remains unique across process restarts and resumed history.
+      // and collide, so each prompt gets an opaque namespace. Content roles
+      // and tool invocations occupy separate identities within that namespace.
       state.promptBase = `${session.sessionId}#${randomUUID()}`;
       state.seg = 0;
       state.streamedSinceTool = false;

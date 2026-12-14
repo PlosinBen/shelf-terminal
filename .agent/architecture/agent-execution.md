@@ -131,6 +131,8 @@ The renderer also tracks the start or latest visible output of the current execu
 
 The timeline renders all user, assistant, system, note, error, and fold entries directly in store order. It does not reconstruct provider or protocol turns. Tool-child placement is the only hierarchy: a message with a matching parent tool id may nest under that earlier tool card, while a missing parent remains visible at top level.
 
+New timeline entries receive strictly increasing timestamps within the View. An entry arriving in the same millisecond as another can settle and be written later than its neighbor. History uses the assigned timestamps to restore the original arrival order, and an upsert keeps the original entry's timestamp.
+
 Plan/todo data is not timeline content. It is replace-semantics state on its own side channel and panel.
 
 ## Worktree delegation

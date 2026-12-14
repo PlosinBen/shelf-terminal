@@ -471,6 +471,17 @@ function update(tabId: string, mutator: (prev: AgentTabState) => AgentTabState) 
   notify(tabId);
 }
 
+function appendInTimelineOrder(previous: AgentMsg[], message: AgentMsg): AgentMsg[] {
+  const last = previous.at(-1);
+  // IndexedDB breaks equal timestamps by write order, which can differ from
+  // arrival order when a streaming card settles after a later tool card.
+  // Advance one microsecond only when the supplied timestamp cannot order it.
+  const entry = last && message.timestamp <= last.timestamp
+    ? { ...message, timestamp: last.timestamp + 0.001 }
+    : message;
+  return [...previous, entry];
+}
+
 // upsert-by-id, preserving original timestamp on replace so timeline
 // ordering doesn't jump when finalize lands after streaming.
 function upsertById(prev: AgentMsg[], built: AgentMsg): AgentMsg[] {
@@ -495,7 +506,7 @@ function upsertById(prev: AgentMsg[], built: AgentMsg): AgentMsg[] {
       return next;
     }
   }
-  return [...prev, built];
+  return appendInTimelineOrder(prev, built);
 }
 
 // ── Lifecycle actions ──
@@ -714,32 +725,26 @@ export function flushAgentChunks(tabId: string) {
     if (!found) {
       logStream(tabId, trace, 'applied-create', msgId, type, delta.length, type === 'text' ? 'reply' : 'fold_text');
       if (type === 'text') {
-        messages = [
-          ...messages,
-          {
-            id: msgId,
-            type: 'reply',
-            content: delta,
-            streaming: tab.isExecutionActive,
-            provider: tab.provider,
-            timestamp,
-          } as AgentMsg,
-        ];
+        messages = appendInTimelineOrder(messages, {
+          id: msgId,
+          type: 'reply',
+          content: delta,
+          streaming: tab.isExecutionActive,
+          provider: tab.provider,
+          timestamp,
+        });
       } else {
         // Thinking stream → fold_text placeholder. Label matches what the
         // provider will send on finalize (`Thinking`); body accumulates deltas.
-        messages = [
-          ...messages,
-          {
-            id: msgId,
-            type: 'fold_text',
-            label: 'Thinking',
-            body: { content: delta, tone: 'muted' as const },
-            streaming: tab.isExecutionActive,
-            provider: tab.provider,
-            timestamp,
-          } as AgentMsg,
-        ];
+        messages = appendInTimelineOrder(messages, {
+          id: msgId,
+          type: 'fold_text',
+          label: 'Thinking',
+          body: { content: delta, tone: 'muted' },
+          streaming: tab.isExecutionActive,
+          provider: tab.provider,
+          timestamp,
+        });
       }
       touchedIds.add(msgId);
     }

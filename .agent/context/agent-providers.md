@@ -195,7 +195,7 @@ Shelf 不提供 Project Secret Variables；Project.envPlain 是明碼設定，�
 
 **Symptom**：Copilot（及任何 ACP provider）的工具卡片全部顯示成無意義的 `Tool`,原本的工具標題（如 `Grep`/`Edit file.ts`）不見了。
 
-**Root cause**：ACP 的 `tool_call`（初次）`title` **必填**,但 `tool_call_update`（帶 status/結果的後續）是 **partial update** —— `title` optional,未給即「不變」。而 Shelf wire 的 `message` 是 **full upsert-by-msgId**(renderer `agentTabStore.upsertById` 依 `msgId=toolCallId` **整個覆蓋** card)。所以帶結果卻沒 title 的 update 一旦 translate 落到 `label:'Tool'` fallback,就把初次的好標題蓋掉。
+**Root cause**：ACP 的 `tool_call`（初次）`title` **必填**,但 `tool_call_update`（帶 status/結果的後續）是 **partial update** —— `title` optional,未給即「不變」。而 Shelf wire 的 `message` 是 **full upsert-by-msgId**(renderer `agentTabStore.upsertById` 依邏輯卡片的 `msgId` **整個覆蓋** card)。所以帶結果卻沒 title 的 update 一旦 translate 落到 `label:'Tool'` fallback,就把初次的好標題蓋掉。
 
 **Fix / note**：在 agent-server 的 ACP 層還原 partial 語意，renderer 維持 full-replace。Session router 持有 `createToolMetaCarry()`，按 toolCallId 保存 title、kind 與 locations，轉換前先補回省略的欄位；locations 的明確空陣列或 null 會清除舊值。Terminal update 補齊後移除該工具紀錄，session reset/forget 清除 router。不要讓 renderer store 做 partial merge，以免 ACP 語意洩漏到共通 renderer。
 
@@ -220,9 +220,9 @@ ACP execute 有有效字串 rawInput.command 時輸出 Command 與獨立 details
 
 **Background/Symptom**：copilot `--acp` **省略 `agent_message_chunk.messageId`**（ACP 唯一的訊息邊界訊號;spec 對「省略時」無 fallback,見官方 message-id RFD）。Shelf 必須自行產生 fallback id；同一 turn 若只用一個 id，開場與工具後的收尾會折疊到最早卡片；若 namespace 使用 process-local turn sequence，agent-server restart 後 resume 同一 session 又會重用歷史 id，讓新回覆覆寫舊卡並留在舊 timestamp，看起來像當前對話漏訊息。
 
-**Decision**：在 `client.ts drivePromptTurn` 為每個 prompt 建立跨 process 唯一的 opaque namespace，並用 **tool 邊界切段**——文字之後出現 `tool_call`(wire `message`)就 `seg++`,下一段文字換新 id `sessionId#promptUuid:text:<seg>`(text/thinking 共用 seg)。**Mirror Zed 參考 client** 的 `push_assistant_content_block`:上一筆是 assistant message 才 append、是 ToolCall 就開新 entry。每段文字各自成卡、落在自己的時序位置；agent 有提供真 `messageId` 時原樣使用。
+**Decision**：在 `client.ts drivePromptTurn` 為每個 prompt 建立跨 process 唯一的 opaque namespace，並用 **tool 邊界切段**——文字之後出現 `tool_call`(wire `message`)就 `seg++`,下一段文字的邏輯 ID 使用新的段號（text/thinking 共用段號）。**Mirror Zed 參考 client** 的 `push_assistant_content_block`:上一筆是 assistant message 才 append、是 ToolCall 就開新 entry。每段文字各自成卡、落在自己的時序位置；agent 有提供 `messageId` 時，使用該 ID 辨認同類型的片段，跨工具卡延續同一張卡。
 
-**Do not change casually because**：ACP 沒有「訊息完成」旗標(`ContentChunk` 只有 content/messageId/_meta;`stopReason` 是 turn 級),tool 邊界是唯一可靠的推斷。fallback namespace 不可退回 process-local counter，也不可從 content 推導；renderer 的 `msgId` 是 session history 的 upsert key，必須對所有已持久化歷史保持唯一。agent 若**有**送 messageId(codex)則 `namespaced` 直接用真 id、不套切段,別破壞那條路徑。
+**Do not change casually because**：ACP 沒有「訊息完成」旗標(`ContentChunk` 只有 content/messageId/_meta;`stopReason` 是 turn 級),tool 邊界是唯一可靠的推斷。fallback namespace 不可退回 process-local counter，也不可從 content 推導；renderer 的 `msgId` 是 session history 的 upsert key，必須對所有已持久化歷史保持唯一。共用 ACP driver 的 ID 對應見 [agent wire contract](../contracts/agent-wire-protocol.md#render-primitive-messages--type-message)。
 
 ## agent-providers#22 — reconnect 排序用「發起時間」:`upsertMessage` 必須持久化 upsertById 保留後的 timestamp,不是原始 msg  ·  [Gotcha]
 

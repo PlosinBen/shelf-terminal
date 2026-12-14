@@ -462,6 +462,21 @@ describe('agentTabStore — message actions', () => {
     expect((msgs[0] as any).streaming).toBe(true);
   });
 
+  it('preserves arrival order in history when streamed cards and a tool share a millisecond', () => {
+    setExecutionActive(TAB, true);
+    appendChunk(TAB, 'thought', 'Inspecting', 'thinking');
+    appendChunk(TAB, 'reply', 'Complete answer', 'text');
+    upsertMessage(TAB, { id: 'tool', type: 'fold_code', label: 'Read', timestamp: Date.now(), body: { content: 'Result' } });
+    setExecutionActive(TAB, false);
+    removeTab(TAB);
+
+    const dirty = mockedStorage.saveAgentMessagesDelta.mock.calls.at(-1)![1];
+    // IndexedDB breaks equal timestamp ties by insert order. An active reply
+    // becomes dirty after the tool even when the reply arrived first.
+    expect([...dirty].sort((a, b) => a.timestamp - b.timestamp).map(message => message.id))
+      .toEqual(['thought', 'reply', 'tool']);
+  });
+
   it('traces mixed types in one buffer while retaining the first card type', () => {
     const log = vi.spyOn(diagnostics, 'debugLog').mockImplementation(() => {});
     const trace = { sessionId: 'acp-session', runId: 'turn', executionId: 'execution' };

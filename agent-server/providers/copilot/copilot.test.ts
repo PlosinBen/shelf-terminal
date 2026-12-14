@@ -603,9 +603,12 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
 
     expect(promptSeen).toBeTruthy();
     // Text is a delta stream; the renderer is the sole accumulator/finalizer.
-    expect(out).toContainEqual({ type: 'stream', msgId: 'm1', streamType: 'text', content: 'Hello ' });
-    expect(out).toContainEqual({ type: 'stream', msgId: 'm1', streamType: 'text', content: 'world' });
-    expect(out).not.toContainEqual(expect.objectContaining({ type: 'message', msgId: 'm1', msgType: 'reply' }));
+    const streams = out.filter(message => message.type === 'stream');
+    expect(streams).toEqual([
+      { type: 'stream', msgId: expect.any(String), streamType: 'text', content: 'Hello ' },
+      { type: 'stream', msgId: streams[0]?.msgId, streamType: 'text', content: 'world' },
+    ]);
+    expect(out).not.toContainEqual(expect.objectContaining({ type: 'message', msgId: streams[0]?.msgId, msgType: 'reply' }));
     // New session id persisted for later resume.
     expect(out).toContainEqual({ type: 'context_patch', patch: { lastSdkSessionId: 'mock-session' } });
     // Turn ALWAYS ends idle (renderer spinner/queue latch depends on it).
@@ -807,7 +810,7 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     await queryDone;
     expect(out).toContainEqual(expect.objectContaining({
       type: 'message',
-      msgId: 'task-complete-late',
+      msgId: expect.any(String),
       msgType: 'reply',
       content: 'finished after prompt response',
     }));
@@ -956,7 +959,7 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     await queryDone;
     expect(out).toContainEqual(expect.objectContaining({
       type: 'message',
-      msgId: 'late-mode-task-complete',
+      msgId: expect.any(String),
       msgType: 'reply',
       content: 'finished after the authoritative mode update',
     }));
@@ -1007,7 +1010,7 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     await new Promise<void>((resolve) => setImmediate(() => setImmediate(resolve)));
 
     const replyIndex = out.findIndex((message) =>
-      message.type === 'message' && message.msgId === 'restored-task-complete' && message.msgType === 'reply');
+      message.type === 'message' && message.msgType === 'reply' && message.content === 'restored autopilot finished');
     const idleIndex = out.findIndex((message) => message.type === 'status' && message.state === 'idle');
     expect(replyIndex).toBeGreaterThanOrEqual(0);
     expect(idleIndex).toBeGreaterThan(replyIndex);

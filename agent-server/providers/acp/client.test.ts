@@ -13,6 +13,50 @@ import type { OutgoingMessage } from '../types';
 // Exercises the toolkit runtime path end-to-end (connection + driver + turn)
 // against the in-process mock agent — no stdio, no binary, no credentials.
 describe('acp session driver (connection + new/resume + turn)', () => {
+  it('assigns one identity per logical card when an ACP step ID is reused', async () => {
+    const messageId = 'step-60';
+    const updates: SessionUpdate[] = [
+      { sessionUpdate: 'agent_thought_chunk', messageId, content: { type: 'text', text: 'Inspecting' } },
+      { sessionUpdate: 'agent_message_chunk', messageId, content: { type: 'text', text: 'Complete ' } },
+      { sessionUpdate: 'agent_message_chunk', messageId, content: { type: 'text', text: 'answer.' } },
+      { sessionUpdate: 'tool_call', toolCallId: messageId, title: 'Read fixture', kind: 'read', status: 'in_progress' },
+      { sessionUpdate: 'tool_call_update', toolCallId: messageId, status: 'completed', rawOutput: 'fixture output' },
+    ];
+    const drive = async (mode: 'new' | 'resume') => {
+      const driver = createSessionDriver();
+      const conn = openAcpConnection(createMockAcpAgent({ updatesOnPrompt: updates }), { onSessionUpdate: driver.onSessionUpdate });
+      const opts = { cwd: '/tmp' };
+      const wire: OutgoingMessage[] = [];
+      try {
+        const session = mode === 'new' ? await driver.startNew(conn.agent, opts) : await driver.resume(conn.agent, 'mock-session', opts);
+        await driver.drivePromptTurn(conn.agent, session, 'first', message => wire.push(message));
+        await driver.drivePromptTurn(conn.agent, session, 'second', message => wire.push(message));
+      } finally {
+        conn.close();
+      }
+      return wire;
+    };
+    const historical = await drive('new');
+    const resumed = await drive('resume');
+    const allIds = new Set<string>();
+    for (const wire of [historical, resumed]) {
+      expect(wire).toHaveLength(10);
+      for (const offset of [0, 5]) {
+        const [thought, reply, tail, start, finish] = wire.slice(offset, offset + 5);
+        expect(thought).toMatchObject({ type: 'stream', streamType: 'thinking', content: 'Inspecting' });
+        expect(reply).toMatchObject({ type: 'stream', streamType: 'text', content: 'Complete ' });
+        expect(tail).toMatchObject({ ...reply, content: 'answer.' });
+        expect(start).toMatchObject({ type: 'message', msgType: 'fold_code', subtitle: 'Read fixture' });
+        expect(finish).toMatchObject({ ...start, body: { content: 'fixture output' } });
+        for (const card of [thought, reply, start]) {
+          if (!('msgId' in card)) throw new Error('Expected a card identity');
+          expect(allIds.has(card.msgId)).toBe(false);
+          allIds.add(card.msgId);
+        }
+      }
+    }
+  });
+
   it('retains hydrated plan IDs without replaying the timeline', async () => {
     const mock = createMockAcpAgent({ updatesOnLoadSession: [
       { sessionUpdate: 'plan_update', plan: { type: 'markdown', planId: 'a', content: 'Loaded A' } },
@@ -92,10 +136,12 @@ describe('acp session driver (connection + new/resume + turn)', () => {
 
     expect(stopReason).toBe('end_turn');
     expect((promptSeen as { prompt?: unknown }).prompt).toBeTruthy();
+    const [first, second] = wire;
+    expect(second).toEqual({ ...first, content: 'lo' });
     expect(wire).toEqual([
-      { type: 'stream', msgId: 'm1', streamType: 'text', content: 'Hel' },
-      { type: 'stream', msgId: 'm1', streamType: 'text', content: 'lo' },
-      { type: 'message', msgId: 't1', msgType: 'fold_code', label: 'Read', subtitle: 'Read', details: '', body: { content: '' } },
+      { type: 'stream', msgId: expect.any(String), streamType: 'text', content: 'Hel' },
+      { type: 'stream', msgId: expect.any(String), streamType: 'text', content: 'lo' },
+      { type: 'message', msgId: expect.any(String), msgType: 'fold_code', label: 'Read', subtitle: 'Read', details: '', body: { content: '' } },
     ]);
   });
 
@@ -133,11 +179,11 @@ describe('acp session driver (connection + new/resume + turn)', () => {
       await driver.drivePromptTurn(conn.agent, session, 'hi', (m) => wire.push(m));
       // Prompt settlement controls idle/queue release; content delivery remains
       // live. The terminal callback intentionally has not run yet.
-      expect(wire).not.toContainEqual(expect.objectContaining({ msgId: 'task-complete-1' }));
+      expect(wire).not.toContainEqual(expect.objectContaining({ type: 'message' }));
       await new Promise<void>((resolve) => setImmediate(() => setImmediate(resolve)));
       expect(wire).toContainEqual({
         type: 'message',
-        msgId: 'task-complete-1',
+        msgId: expect.any(String),
         msgType: 'reply',
         content: 'final summary',
       });
@@ -166,7 +212,7 @@ describe('acp session driver (connection + new/resume + turn)', () => {
 
     expect(wire).toContainEqual(expect.objectContaining({ type: 'stream', streamType: 'text', content: 'answer' }));
     expect(wire).toContainEqual({
-      type: 'message', msgId: 'task-complete-2', msgType: 'reply', content: 'completion summary',
+      type: 'message', msgId: expect.any(String), msgType: 'reply', content: 'completion summary',
     });
   });
 
@@ -181,7 +227,7 @@ describe('acp session driver (connection + new/resume + turn)', () => {
       sessionId: session.sessionId,
       update: {
         sessionUpdate: 'tool_call', toolCallId: 'late-task-complete', title: 'task_complete',
-        kind: 'other', status: 'in_progress',
+        kind: 'other', status: 'in_progress', rawOutput: 'partial first summary',
       },
     });
 
@@ -200,9 +246,9 @@ describe('acp session driver (connection + new/resume + turn)', () => {
     });
     conn.close();
 
-    expect(secondWire).toContainEqual({
-      type: 'message', msgId: 'late-task-complete', msgType: 'reply', content: 'first summary',
-    });
+    const original = firstWire.find(message => message.type === 'message');
+    expect(original).toMatchObject({ msgType: 'reply', content: 'partial first summary' });
+    expect(secondWire).toContainEqual({ ...original, content: 'first summary' });
   });
 
   it('namespaces messageId-less replies per prompt so they do not collide (copilot --acp case)', async () => {
@@ -277,8 +323,8 @@ describe('acp session driver (connection + new/resume + turn)', () => {
     conn.close();
 
     expect(wire.filter((m) => m.type === 'stream')).toEqual([
-      { type: 'stream', msgId: 'thought-1', streamType: 'thinking', content: '**Inspecting the runtime**' },
-      { type: 'stream', msgId: 'thought-1', streamType: 'thinking', content: '\n\n**Verifying the result**' },
+      { type: 'stream', msgId: expect.any(String), streamType: 'thinking', content: '**Inspecting the runtime**' },
+      { type: 'stream', msgId: expect.any(String), streamType: 'thinking', content: '\n\n**Verifying the result**' },
     ]);
   });
 
@@ -416,9 +462,9 @@ describe('acp session driver (connection + new/resume + turn)', () => {
     });
     conn.close();
 
-    expect(wire).not.toContainEqual(expect.objectContaining({ msgId: 'reused', msgType: 'reply' }));
+    expect(wire).not.toContainEqual(expect.objectContaining({ msgType: 'reply' }));
     expect(wire).toContainEqual({
-      type: 'message', msgId: 'reused', msgType: 'fold_code', label: 'Tool',
+      type: 'message', msgId: expect.any(String), msgType: 'fold_code', label: 'Tool',
       body: { content: 'not a summary without its title' },
     });
   });
@@ -520,6 +566,6 @@ describe('acp session driver (connection + new/resume + turn)', () => {
     const stop = await driver.drivePromptTurn(conn.agent, session, 'again', (m) => wire.push(m));
     conn.close();
     expect(stop).toBe('end_turn');
-    expect(wire).toContainEqual({ type: 'stream', msgId: 'r1', streamType: 'text', content: 'resumed' });
+    expect(wire).toContainEqual({ type: 'stream', msgId: expect.any(String), streamType: 'text', content: 'resumed' });
   });
 });

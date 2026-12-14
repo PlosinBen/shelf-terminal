@@ -204,16 +204,28 @@ export function createAntigravityTestBackend(getShelfMcp: (role?: AgentSessionRo
             sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: JSON.stringify(result.content) },
           } });
         } finally { await mcp.close(); }
-      } else if (text === STREAM.SAME_ID || text === STREAM.DISTINCT_IDS) {
-        const sameId = text === STREAM.SAME_ID;
+      } else if (text === STREAM.SAME_ID || text === STREAM.BATCHED || text === STREAM.DISTINCT_IDS) {
+        const sameId = text !== STREAM.DISTINCT_IDS;
         await client.notify('session/update', { sessionId: params.sessionId, update: {
           sessionUpdate: 'agent_thought_chunk', messageId: sameId ? STREAM.COLLISION_ID : STREAM.THINKING_ID,
           content: { type: 'text', text: STREAM.THINKING },
         } });
-        if (sameId) await waitForFixtureFile(sessionCwd, STREAM.RELEASE);
+        if (text === STREAM.SAME_ID) await waitForFixtureFile(sessionCwd, STREAM.RELEASE);
         await client.notify('session/update', { sessionId: params.sessionId, update: {
           sessionUpdate: 'agent_message_chunk', messageId: sameId ? STREAM.COLLISION_ID : STREAM.TEXT_ID,
           content: { type: 'text', text: STREAM.TEXT },
+        } });
+        await client.notify('session/update', { sessionId: params.sessionId, update: {
+          sessionUpdate: 'agent_message_chunk', messageId: sameId ? STREAM.COLLISION_ID : STREAM.TEXT_ID,
+          content: { type: 'text', text: STREAM.TEXT_TAIL },
+        } });
+        await client.notify('session/update', { sessionId: params.sessionId, update: {
+          sessionUpdate: 'tool_call', toolCallId: STREAM.COLLISION_ID,
+          title: STREAM.TOOL_TITLE, kind: 'read', status: 'in_progress',
+        } });
+        await client.notify('session/update', { sessionId: params.sessionId, update: {
+          sessionUpdate: 'tool_call_update', toolCallId: STREAM.COLLISION_ID,
+          status: 'completed', rawOutput: STREAM.TOOL_OUTPUT,
         } });
       } else if (text === 'permission') {
         const result = await client.request('session/request_permission', { sessionId: params.sessionId,

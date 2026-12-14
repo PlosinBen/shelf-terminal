@@ -51,6 +51,6 @@ related:
 
 重現前在 Settings → General 將 Log Level 設為 Info，從同頁的 Log files 取得目錄。搜尋該日的 `<YYYYMM>/<MMDD>.log`，或用 `rg -F '[antigravity-stream]' <logs-dir>` 搜尋整個目錄。Log 行首為 UTC 時間，檔名依本機日期。
 
-`acp` 用 `sessionId`、`runId`、`providerMsgId` 和轉譯後的 `msgId` 記錄 update type 與轉譯結果。用 `runId` 和 `msgId` 串起 `wire-tx` 與 renderer，再用完整 `executionId` 和 `tabId` 篩選。若供應商省略 message ID，`providerMsgId` 欄位會省略。Renderer 的 `received`、`buffered`、`applied-create` 和 `applied-append` 記錄首次走過的階段。
+`acp` 用 `sessionId`、`runId`、`providerMsgId` 和轉譯後的 `msgId` 記錄 update type 與轉譯結果。用 `runId` 和 `msgId` 串起 `wire-tx` 與 renderer，再用完整 `executionId` 和 `tabId` 篩選。原始 `providerMsgId` 可以對應到多個邏輯 `msgId`，例如同一步驟的 Thinking 與正文。若供應商省略 message ID，`providerMsgId` 欄位會省略。Renderer 的 `received`、`buffered`、`applied-create` 和 `applied-append` 記錄首次走過的階段。
 
 `buffer-merged-type` 表示同 ID 異型片段併入既有 buffer，`targetType` 為 buffer 保留的類型。`apply-skipped-type` 表示異型片段到達套用階段，因 `targetType` 所指的既有卡片類型而略過。診斷依回合、類型與結果去重，`length` 是該筆片段或當次 flush 累積長度（UTF-16 code units）。用這些紀錄判斷經過的分支；逐片段順序與完整文字需由其他證據判讀。

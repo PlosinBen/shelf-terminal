@@ -24,10 +24,8 @@ import { severityFromUtilization } from '../types';
 import { displayFilePath } from '../display-path';
 
 /**
- * Fallback msgId for streamed assistant text when the agent omits `messageId`.
- * Agents that DO omit it (e.g. copilot --acp) would otherwise reuse this constant
- * across turns → the renderer upserts every turn's reply onto ONE entry. The
- * session driver detects this sentinel and namespaces it per-turn (see client.ts).
+ * Placeholder for ID-less chunks in stateless translation. The session driver
+ * assigns history-safe card IDs from the original ACP update before delivery.
  */
 export const DEFAULT_AGENT_MSG_ID = 'agent-message';
 const COPILOT_TASK_COMPLETE_TOOL_TITLES = ['task_complete', 'Task completion'] as const;

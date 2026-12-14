@@ -51,6 +51,8 @@ The renderer-facing timeline entries. One wire `type: 'message'`, discriminated 
 
 `msgId` is the universal identity key (provider-minted). A first-seen `msgId` appends at its arrival position; later events with the same `msgId` update that entry in place. Therefore a newly minted logical message id MUST be unique against the session's persisted history, including after provider-process restart and session resume; a process-local counter is insufficient. Stream chunks (see [stream](#stream--type-stream)) share a `msgId` with their eventual finalize so the renderer accumulates them into one entry. For `fold_*` tool messages providers typically reuse the SDK `toolUseId` as `msgId` (pending → completed upsert).
 
+The shared ACP session driver scopes each stream card to a unique prompt, its content role (thought or reply), and its original ACP `messageId`. One provider step can therefore create both cards. ID-less chunks use the inferred segment within that prompt and role. The tool namespace uses the invocation's originating prompt and `toolCallId` for both initial and partial updates, including late results after prompt settlement while the same router remains active. Permission responses continue to use the original ACP `toolCallId`. Local history keeps its stored IDs. ACP load replay consumes metadata without re-emitting history cards.
+
 The renderer-side `AgentMessage` adds a renderer-only `user` variant (never emitted by providers) and an optional `streaming?` flag (set only while `reply` / `fold_text` receive deltas). `plan` is **not** in this union — it is a state side-channel (see [plan](#plan-side-channel--type-plan)).
 
 ### Inline variants — `reply` / `note` / `system` / `error`

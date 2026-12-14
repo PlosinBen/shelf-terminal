@@ -229,7 +229,7 @@ Renderer 串流回歸由 `src/renderer/agentTabStore.test.ts` 的假計時器驗
 
 `npm run pack` 產生本機封裝。用絕對路徑指定 `SHELF_E2E_PACKAGED_EXECUTABLE` 後，可執行 `npm run test:e2e -- <spec>` 對該封裝跑同一套互動案例。共用 fixture 使用獨立的暫存 profile 和 HOME，並核對 Electron 的 packaged 狀態與 profile 路徑。這組證據涵蓋包內 renderer 與測試 provider，桌面前景切換、實體鍵盤、原生輸入法、真實 provider 和安裝流程各需獨立驗收。
 
-`e2e/antigravity-provider.spec.ts --grep 'correlates ACP'` 從隔離 profile 的 Info log 檔核對真實 ACP adapter、wire 和 renderer 的串流識別值。合成同 ID 案例等 Thinking 卡建立後才傳送正文，核對套用略過。不同 ID 案例核對兩張卡及日誌對照。同一 buffer 窗口的異型合併由 `src/renderer/agentTabStore.test.ts` 的 fake timers 驗證。查詢方式見 [agent-observability#4](context/agent-observability.md#agent-observability4--antigravity-串流跨層對照)。
+`e2e/antigravity-provider.spec.ts --grep 'correlates ACP'` 從隔離 profile 的 Info log 檔核對真實 ACP adapter、wire 和 renderer 的串流識別值。合成 ACP fixture 核對同 ID 的 Thinking 與正文先後進入同一 buffer，以及 Thinking 已建立後才收到正文的兩種時序。另核對不同 ID、完整正文、同 ID 工具逐步更新原卡、重開歷史及跨層日誌對照。Playwright 保存即時與重開歷史的 Electron 截圖。查詢方式見 [agent-observability#4](context/agent-observability.md#agent-observability4--antigravity-串流跨層對照)。
 
 `e2e/external-url-intent.spec.ts` 延遲既有 resolve IPC handler，逐一驗證 Open、Copy、Cancel 待完成時的重複 Enter／Space 與點擊只送出一次 resolve。測試按住鍵跨越 FIFO 換筆、核對焦點與預設選擇，並驗證 Open 失敗後須重新按 Enter 才會重試。
 
