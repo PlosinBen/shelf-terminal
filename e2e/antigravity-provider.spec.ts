@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { AUTOPILOT, AUTOPILOT_WORKER_ROLE } from '../src/shared/autopilot';
-import { DELEGATION } from '../src/shared/agent-delegation';
+import { AUTOPILOT_FOLD_LABEL, DELEGATION } from '../src/shared/agent-delegation';
 import { PROJECT_EDIT_FIELD, PROJECT_MUTATION } from '../src/shared/project-mutations';
 import { ANTIGRAVITY } from '../src/shared/antigravity';
 import { antigravityArtifact } from '../src/shared/antigravity-runtime';
@@ -733,7 +733,13 @@ for (const selection of ['omitted', 'same', 'cross', 'profile'] as const) {
     await expect.poll(async () => (await assignment()).autopilot?.reports.filter(report => report.summary === workerReply)).toHaveLength(1);
     await parent.click();
     runtime = await selectedProjectPage(page);
-    await expect(runtime.locator('.agent-msg-user:visible').filter({ hasText: DELEGATION.TOOL.LIST }).first()).toBeVisible();
+    const reminder = runtime.locator('.agent-messages:visible .agent-msg-fold').filter({
+      has: runtime.locator('.fold-label').getByText(AUTOPILOT_FOLD_LABEL, { exact: true }),
+    });
+    await expect(reminder.locator('.fold-subtitle')).toHaveText(`1 report ready · ${branch}`);
+    await expect(reminder.locator('.fold-body')).toContainText(
+      `${branch} — Worktree Agent initialization failed in ${branch}: Child Agent requires authentication.`,
+    );
     const reportId = (await assignment()).autopilot!.reports.find(report => report.summary === workerReply)!.reportId;
     const reportArgs = JSON.stringify({ reportId });
     await sendAgentPrompt(runtime, cross ? `apptool:${DELEGATION.OP.GET}:${reportArgs}` : `fixture-tool ${DELEGATION.TOOL.GET} ${reportArgs}`);
