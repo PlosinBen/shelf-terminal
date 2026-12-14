@@ -1,4 +1,6 @@
-import { PROJECT_MUTATION } from '@shared/project-mutations';
+import { PROJECT_EDIT_FIELD, PROJECT_MUTATION } from '@shared/project-mutations';
+import { buildWorktreeChildConfig } from '@shared/worktree-child-config';
+import { formatProjectsDocument, loadProjectsDocument } from './project-config-codec';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { log } from '@shared/logger';
 import type { Project, ProjectCreateInput } from '@shared/projects';
@@ -63,6 +65,39 @@ function readyRepository(
 }
 
 describe('main projects repository', () => {
+  it('persists shell edits, detects same-field conflicts, and snapshots the current parent for a child', async () => {
+    const config = persistence();
+    let nextId = 'parent';
+    const repo = readyRepository(config.value, () => nextId);
+    const parent = await repo.add(createInput({ terminalShell: 'fish' }));
+    const editShell = (id: string, before: string | undefined, value: string | undefined) => repo.mutate(id, {
+      kind: PROJECT_MUTATION.EDIT,
+      edits: [{ field: PROJECT_EDIT_FIELD.TERMINAL_SHELL, before, value }],
+    });
+    const childInput = buildWorktreeChildConfig(parent, { cwd: '/repo/child', worktreeBranch: 'child' });
+    expect(childInput.terminalShell).toBe('fish');
+    const executable = 'C:\\Program Files\\Git\\bin\\bash.exe';
+    await expect(editShell(parent.id, 'fish', executable)).resolves.toEqual({ ok: true });
+    await expect(editShell(parent.id, 'fish', 'zsh')).resolves.toEqual({ ok: false, conflicts: ['terminalShell'] });
+    await expect(repo.mutate(parent.id, {
+      kind: PROJECT_MUTATION.EDIT, edits: [{ field: PROJECT_EDIT_FIELD.NAME, before: parent.name, value: 'Renamed' }],
+    })).resolves.toEqual({ ok: true });
+
+    nextId = 'child';
+    const child = await repo.add(childInput);
+    expect(child.terminalShell).toBe(executable);
+    await expect(editShell(parent.id, executable, '')).resolves.toEqual({ ok: true });
+    expect(repo.get(parent.id)).not.toHaveProperty('terminalShell');
+    const saved = formatProjectsDocument(repo.getAll());
+    if (!saved.ok) throw new Error(saved.error.message);
+    const loaded = loadProjectsDocument(saved.data);
+    if (!loaded.ok) throw new Error(loaded.error.message);
+    const reopened = readyRepository(persistence(loaded.value).value, () => 'unused');
+    expect(reopened.get(parent.id)).toMatchObject({ name: 'Renamed' });
+    expect(reopened.get(parent.id)).not.toHaveProperty('terminalShell');
+    expect(reopened.get(child.id)?.terminalShell).toBe(executable);
+  });
+
   beforeEach(() => {
     vi.restoreAllMocks();
   });

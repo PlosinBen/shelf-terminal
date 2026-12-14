@@ -86,6 +86,7 @@ export function buildWorktreeChildConfig(
     connection: parent.connection,
     maxTabs: parent.maxTabs,
     initScript: parent.initScript,
+    ...(parent.terminalShell !== undefined ? { terminalShell: parent.terminalShell } : {}),
     envPlain: parent.envPlain,
     defaultTabs: [
       ...(startup.startupAgentProvider

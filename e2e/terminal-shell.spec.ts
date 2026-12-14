@@ -36,7 +36,7 @@ test.describe('canonical terminal shell', () => {
           await expect.poll(terminal).toContain('target executable is missing');
           const output = await terminal();
           expect(output).toContain('custom shell');
-          expect(output).toContain('terminalShell');
+          expect(output).toContain('Project Edit');
           expect(output).toContain('Process exited with code 1');
           expect(output).not.toContain('__TAB_STARTED_OK__');
         } else if (scenario === 'init failure') {

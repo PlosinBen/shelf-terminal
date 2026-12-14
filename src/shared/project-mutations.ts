@@ -20,6 +20,7 @@ export const PROJECT_EDIT_FIELD = {
   ALLOWED_AGENT_PROVIDERS: 'allowedAgentProviders',
   ALLOW_CONSULTATION: 'allowConsultation',
   NAME: 'name', INIT_SCRIPT: 'initScript', DEFAULT_TABS: 'defaultTabs',
+  TERMINAL_SHELL: 'terminalShell',
   QUICK_COMMANDS: 'quickCommands', ENV_PLAIN: 'envPlain', FEATURE_NOTE_DIR: 'featureNoteDir',
 } as const satisfies Record<string, keyof Project>;
 export const PROJECT_EDIT_FIELDS = Object.values(PROJECT_EDIT_FIELD);

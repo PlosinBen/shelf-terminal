@@ -71,7 +71,7 @@ test('project edit uses shared section and control styles', async ({ shelfApp: {
     return values;
   });
   await expect(panel.locator('.settings-section-title')).toHaveText([
-    'Init Script', 'Allowed Agent Providers', 'Feature Note Directory', 'Environment Variables',
+    'Terminal Shell', 'Init Script', 'Allowed Agent Providers', 'Feature Note Directory', 'Environment Variables',
     'Tabs on Connect', 'Quick Commands', 'Uploaded Files',
   ]);
   for (const title of await panel.locator('.settings-section-title').all()) {
@@ -104,7 +104,10 @@ test('project edit uses shared section and control styles', async ({ shelfApp: {
     };
   });
   expect(initSpacing).toEqual({ afterTitle: 4, beforeInput: 12 });
-  await expect(dividers).toHaveCount(8);
+  await expect(dividers).toHaveCount(9);
+  const shellInput = panel.getByRole('textbox', { name: 'Terminal Shell' });
+  await expect(shellInput.locator('..')).toHaveCSS('row-gap', '12px');
+  await expect(shellInput).toHaveAccessibleDescription(/Leave blank to use the default/);
   await expect(dividers.first()).toHaveCSS('background-color', theme.border);
   await expect(dividers.first()).toHaveCSS('height', '1px');
   const providerGroup = panel.getByRole('group', { name: 'Allowed Agent Providers', exact: true });

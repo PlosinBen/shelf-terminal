@@ -172,6 +172,16 @@ describe('settings bootstrap', () => {
     expect(saved.settings).not.toHaveProperty('providerModels');
   });
 
+  it.each([undefined, 'invalid', 'cmd'])('loads and round-trips Local Windows shell preference %s', async (localWindowsTerminalShell) => {
+    const { loadSettings, saveSettings } = await import('./settings-store');
+    fs.writeFileSync(settingsPath(), JSON.stringify({ schemaVersion: 1, settings: { localWindowsTerminalShell } }));
+    const initial = loadSettings();
+    if (!initial.ok) throw new Error(initial.message);
+    expect(initial.value.localWindowsTerminalShell).toBe(localWindowsTerminalShell === 'cmd' ? 'cmd' : 'auto');
+    await saveSettings(initial.value);
+    expect(loadSettings()).toEqual(initial);
+  });
+
   it('backs up malformed settings before continuing with defaults', async () => {
     const { DEFAULT_SETTINGS } = await import('@shared/defaults');
     fs.writeFileSync(settingsPath(), '{');

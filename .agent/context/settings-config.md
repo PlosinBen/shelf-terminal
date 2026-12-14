@@ -73,3 +73,7 @@ Save 在 renderer 完成路徑驗證後，由主程序比較草稿與開啟時�
 ## settings-config#6 — Settings 表單驗證
 
 Save 先驗證草稿，再檢查本機路徑並提交。驗證失敗時打開對應分頁、聚焦欄位並顯示修正方式。數值輸入保留清空狀態，只有明確輸入的 0 可通過允許 0 的欄位。數值驗證比對開啟時的基準，使舊版已儲存的值在編輯其他欄位時得以保留。
+
+## settings-config#7 — Local Windows Default Terminal
+
+Settings → General 的 Local Windows Default Terminal 儲存在本機 Settings。主程序在儲存前驗證選項，讀取缺少欄位或值無效的舊檔時採用 Auto。只有之後新開且沒有 Project 覆寫的 Local Windows Terminal 分頁讀取此設定。Config Backup 的可攜內容涵蓋 Skill 與 MCP。

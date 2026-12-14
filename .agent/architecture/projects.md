@@ -92,6 +92,8 @@ and requested value, leaving unrelated background changes intact. Conflict feedb
 and permits explicit reset from refreshed saved values. The editor waits for save/refresh completion
 before closing and ignores completion from an obsolete edit session.
 
+Terminal Shell is a project draft field with the same per-field conflict check. Saving it affects new Terminal tabs. Worktree creation copies the canonical parent's override at registration. A registered child and its parent then own separate saved values.
+
 Agent reports, session bindings, startup-tab appends and conditional preference removal carry their
 operation meaning rather than caller-built maps or arrays. Comparison and merging belong to main's
 existing write serialization. Renderer update ordering includes recovery and refresh so a failed older

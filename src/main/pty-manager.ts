@@ -211,10 +211,10 @@ export async function spawnPty(
   const override = shellOptions.projectShell?.trim() ? shellOptions.projectShell : undefined;
   let selectedShell = override || 'target default';
   const correction = override
-    ? 'Check terminalShell in projects.json and the executable on the target.'
+    ? 'Check Terminal Shell in Project Edit and the executable on the target.'
     : localWindows
-      ? 'Check localWindowsTerminalShell in settings.json and the executables on PATH.'
-      : 'Check the project connection, the target default shell or terminalShell in projects.json.';
+      ? 'Check Local Windows Default Terminal in Settings → General and the executables on PATH.'
+      : 'Check the project connection, the target default shell or Terminal Shell in Project Edit.';
   const showStartupFailure = (reason: string, hint = correction) => {
     const label = selectedShell.replace(/[\p{Cc}\p{Cf}]/gu, '?').slice(0, 512);
     forwardVisibleData(`\r\n[Terminal startup failed: ${reason}]\r\nShell: ${label}\r\n${hint}\r\n`);

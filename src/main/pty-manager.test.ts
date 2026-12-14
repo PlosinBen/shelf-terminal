@@ -116,7 +116,7 @@ it('reports a synchronous transport failure with the shell and omits raw spawn d
   const output = JSON.stringify(win.webContents.send.mock.calls);
   expect(output).toContain('Terminal transport');
   expect(output).toContain('/bin/sh');
-  expect(output).toContain('terminalShell');
+  expect(output).toContain('Project Edit');
   expect(output).not.toContain('SECRET');
 });
 

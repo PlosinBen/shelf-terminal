@@ -31,6 +31,8 @@ interface TerminalLaunchPlan {
 
 For each new tab, Main first reads the canonical project's optional `terminalShell`, a bare executable name or an absolute target path. Without an override, Local Windows reads `localWindowsTerminalShell`. Its `auto` default checks `pwsh.exe`, `powershell.exe`, then `cmd.exe` on PATH and selects the first present executable. The remaining targets use the target default. An explicit choice bypasses default probing and stays selected when its executable is unavailable. POSIX remote executable checks distinguish a nonce-bound negative result from a failed transport.
 
+Project Edit owns the project override. Settings → General owns the Local Windows preference. Saving either value leaves open Terminal tabs running with their original interpreter.
+
 ## Target-facts exec frame
 
 For target-default selection outside Local Windows, the resolver runs ordered POSIX and PowerShell candidates through the connector's bounded non-interactive command path. A successful candidate emits exactly one line:

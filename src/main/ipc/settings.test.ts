@@ -43,6 +43,17 @@ it('loads settings only for the Shelf main frame', () => {
   expect(() => load({ ...mainEvent, senderFrame: {} })).toThrow('Shelf main frame');
 });
 
+it('validates the Local Windows shell choice before saving and broadcasting', async () => {
+  const save = saveHandler();
+  const baseline = latest;
+  const invalid = { ...baseline, localWindowsTerminalShell: 'other' } as unknown as AppSettings;
+  await expect(save(mainEvent, invalid, baseline)).rejects.toThrow('Invalid Local Windows terminal shell');
+  expect(saveSettings).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
+  await expect(save(mainEvent, { ...baseline, localWindowsTerminalShell: 'pwsh' }, baseline))
+    .resolves.toMatchObject({ localWindowsTerminalShell: 'pwsh' });
+});
+
 it('serializes writes and merges each draft against the last successful save', async () => {
   let finishFirst!: () => void;
   saveSettings.mockImplementationOnce(() => new Promise<void>(resolve => { finishFirst = resolve; }));

@@ -1,4 +1,5 @@
 import { VersionedDocumentError, VersionedFile } from '../storage/versioned-file';
+import { normalizeProjectTerminalShell } from '@shared/terminal-shell';
 import { WorktreeAvailability, type WorktreeState } from '@shared/worktree';
 import type { AgentPrefs, Connection, QuickCommand, TabTemplate } from '@shared/types';
 import type { Project } from '@shared/projects';
@@ -372,6 +373,9 @@ function normalizeProject(value: unknown, index: number, shape: ProjectShape): P
     seenSessions.add(tab.sessionId);
   }
 
+  const terminalShell = shape === 'v6' && value.terminalShell !== undefined
+    ? normalizeProjectTerminalShell(requireString(value, 'terminalShell', context))
+    : undefined;
   return {
     id: requireString(value, 'id', context),
     name: requireString(value, 'name', context),
@@ -379,9 +383,7 @@ function normalizeProject(value: unknown, index: number, shape: ProjectShape): P
     connection: normalizeConnection(value.connection, `${context}.connection`),
     maxTabs: maxTabs as number,
     initScript: nullableString(value, 'initScript', context, shape),
-    ...(shape === 'v6' && value.terminalShell !== undefined
-      ? { terminalShell: requireString(value, 'terminalShell', context) }
-      : {}),
+    ...(terminalShell !== undefined ? { terminalShell } : {}),
     envPlain: optionalStringRecord(value, 'envPlain', context, shape),
     defaultTabs: canonicalTabs,
     quickCommands: objectArray(value, 'quickCommands', context, shape, normalizeQuickCommand),

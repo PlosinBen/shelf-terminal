@@ -9,6 +9,7 @@ import { validateEnvKey } from '@shared/project-env';
 import { featureNoteDirForProjectSave } from '../feature-note-config-edit';
 import { debugLog } from '../debugLog';
 import type { Project } from '@shared/projects';
+import { normalizeProjectTerminalShell } from '@shared/terminal-shell';
 import { PROJECT_MUTATION, projectEditValues, projectFieldEdits, type ProjectFieldEdit } from '@shared/project-mutations';
 import { dismissOnEscape } from '../utils/renderer-overlay';
 import { tabFieldScope } from '../utils/workspace-tab';
@@ -34,6 +35,7 @@ function ProjectEditor({ project, close, save }: {
   const title = isWorktreeChild ? 'Edit Worktree' : 'Edit Project';
   const [name, setName] = useState('');
   const [initScript, setInitScript] = useState('');
+  const [terminalShell, setTerminalShell] = useState('');
   const [defaultTabs, setDefaultTabs] = useState<TabTemplate[]>([]);
   const [quickCommands, setQuickCommands] = useState<QuickCommand[]>([]);
   const [envRows, setEnvRows] = useState<EnvRow[]>([]);
@@ -66,6 +68,7 @@ function ProjectEditor({ project, close, save }: {
     setColorPickerIndex(null);
     setName(source.name);
     setInitScript(source.initScript || '');
+    setTerminalShell(source.terminalShell ?? '');
     setDefaultTabs(source.defaultTabs.length > 0
       ? source.defaultTabs.map((tab) => ({ ...tab }))
       : [{ name: 'Terminal' }]);
@@ -192,6 +195,7 @@ function ProjectEditor({ project, close, save }: {
     const value = {
       name: isWorktreeChild ? original.name : name.trim() || original.name,
       initScript: initScript.trim() || null,
+      terminalShell: normalizeProjectTerminalShell(terminalShell),
       defaultTabs: tabs,
       quickCommands: cmds,
       featureNoteDir: savedFeatureNoteDir,
@@ -357,6 +361,22 @@ function ProjectEditor({ project, close, save }: {
               value={isWorktreeChild ? project.worktreeBranch || project.name : name}
               disabled={isWorktreeChild}
               onChange={(e) => setName(e.target.value)}
+            />
+          </div>
+
+          <div className="settings-divider" />
+          <div className="project-edit-field">
+            <label className="settings-section-title" htmlFor="project-terminal-shell">Terminal Shell</label>
+            <div id="project-terminal-shell-hint" className="settings-hint">
+              Enter one executable name or an absolute path on the target. Leave blank to use the default for new Terminal tabs.
+            </div>
+            <input
+              id="project-terminal-shell"
+              className="settings-input settings-input-wide"
+              type="text"
+              aria-describedby="project-terminal-shell-hint"
+              value={terminalShell}
+              onChange={e => setTerminalShell(e.target.value)}
             />
           </div>
 

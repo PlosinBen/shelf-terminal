@@ -3,6 +3,7 @@ import { readProviderAllowlist, requireProjectAgentProvider } from '@shared/agen
 import { CONFIG_EDIT_KEYS, type ConfigEditKey } from '@shared/config-ack';
 import { PROJECT_EDIT_FIELD, PROJECT_EDIT_FIELDS, PROJECT_MUTATION, sameProjectValue, type ProjectMutation, type ProjectMutationResult } from '@shared/project-mutations';
 import type { Project } from '@shared/projects';
+import { normalizeProjectTerminalShell } from '@shared/terminal-shell';
 import { persistedPrefsFromCapabilities } from '@shared/agent-pref-report';
 import { materializeAgentDefaults, newAgentView, occupiedViewNames } from './agent-view-config';
 
@@ -52,6 +53,9 @@ export function applyProjectMutation(current: Project, mutation: ProjectMutation
           const kind = 'agent';
           return { ...edit, before: readProviderAllowlist(edit.before, kind), value: readProviderAllowlist(edit.value, kind) };
         }
+        if (edit.field === PROJECT_EDIT_FIELD.TERMINAL_SHELL) {
+          return { ...edit, before: normalizeProjectTerminalShell(edit.before), value: normalizeProjectTerminalShell(edit.value) };
+        }
         return edit;
       });
       const conflicts = edits.filter(edit =>
@@ -63,6 +67,7 @@ export function applyProjectMutation(current: Project, mutation: ProjectMutation
         throw new Error('A worktree feature-note directory is read-only');
       }
       const candidate = { ...current, ...Object.fromEntries(edits.map(edit => [edit.field, edit.value])) };
+      if (candidate.terminalShell === undefined) delete candidate.terminalShell;
       const layoutChanged = mutation.edits.some(edit => edit.field === PROJECT_EDIT_FIELD.DEFAULT_TABS);
       if (layoutChanged) {
         for (const tab of candidate.defaultTabs) {

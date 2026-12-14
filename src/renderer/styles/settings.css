@@ -366,6 +366,10 @@
   min-width: 160px;
 }
 
+#local-windows-terminal-shell {
+  min-width: 0;
+}
+
 .settings-input-wide,
 .worktree-dialog-body .autopilot-grant-target {
   width: 100%;

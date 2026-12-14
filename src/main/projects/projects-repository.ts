@@ -1,6 +1,7 @@
 import { requireProjectAgentProvider } from '@shared/agent-providers';
 import { canReorderProject, effectiveAgentProviders, orphanCleanupScope, type StagedOrphan, projectRemovalTargets } from '@shared/projects';
 import { buildWorktreeChildConfig, WORKTREE_AGENT_SOURCE_INVALID } from '@shared/worktree-child-config';
+import { normalizeProjectTerminalShell } from '@shared/terminal-shell';
 import { isDeepStrictEqual } from 'node:util';
 import { log } from '@shared/logger';
 import { sameProjectTarget } from '@shared/project-target';
@@ -145,6 +146,8 @@ function createProject(id: ProjectId, input: ProjectCreateInput, parent?: Projec
     agents.agentViews[targets[0][0]] = { ...targets[0][1], prefs: { ...source.prefs } };
   }
 
+  // The parent may have been edited while the worktree checkout was being created.
+  const terminalShell = normalizeProjectTerminalShell(parent ? parent.terminalShell : input.terminalShell);
   return detachedProject({
     id,
     name: input.name,
@@ -152,6 +155,7 @@ function createProject(id: ProjectId, input: ProjectCreateInput, parent?: Projec
     connection: input.connection,
     maxTabs: input.maxTabs,
     initScript: input.initScript ?? null,
+    ...(terminalShell !== undefined ? { terminalShell } : {}),
     envPlain: input.envPlain ?? {},
     ...agents,
     quickCommands: input.quickCommands ?? [],

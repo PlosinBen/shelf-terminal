@@ -1,6 +1,7 @@
 import { SettingsNumberField } from './SettingsNumberField';
 import React from 'react';
 import type { AppSettings, LogLevel } from '@shared/types';
+import { LOCAL_WINDOWS_TERMINAL_SHELL, validLocalWindowsTerminalShell } from '@shared/terminal-shell';
 import { formatBytes } from '../../utils/format-bytes';
 
 interface Props {
@@ -36,6 +37,27 @@ export function GeneralSettingsTab({ draft, updateDraft, pathInputRef, pathError
 
       <SettingsNumberField field="defaultMaxTabs" draft={draft} updateDraft={updateDraft} />
       <SettingsNumberField field="maxProjectWindows" draft={draft} updateDraft={updateDraft} />
+
+      <div className="settings-group">
+        <label className="settings-label" htmlFor="local-windows-terminal-shell">Local Windows Default Terminal</label>
+        <select
+          id="local-windows-terminal-shell"
+          className="settings-select"
+          aria-describedby="local-windows-terminal-shell-hint"
+          value={draft.localWindowsTerminalShell ?? LOCAL_WINDOWS_TERMINAL_SHELL.auto}
+          onChange={({ currentTarget: { value } }) => {
+            if (validLocalWindowsTerminalShell(value)) updateDraft({ localWindowsTerminalShell: value });
+          }}
+        >
+          <option value={LOCAL_WINDOWS_TERMINAL_SHELL.auto}>Auto</option>
+          <option value={LOCAL_WINDOWS_TERMINAL_SHELL.pwsh}>PowerShell 7 (pwsh)</option>
+          <option value={LOCAL_WINDOWS_TERMINAL_SHELL.powershell}>Windows PowerShell (powershell.exe)</option>
+          <option value={LOCAL_WINDOWS_TERMINAL_SHELL.cmd}>Command Prompt (cmd.exe)</option>
+        </select>
+      </div>
+      <div id="local-windows-terminal-shell-hint" className="settings-hint settings-field-hint">
+        Applies only to new Local Windows Terminal tabs without a project override. Auto checks pwsh.exe, powershell.exe, then cmd.exe.
+      </div>
 
       <div className="settings-divider" />
       <div className="settings-section-title">File Uploads</div>
