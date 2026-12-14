@@ -1,7 +1,7 @@
 import { SHELL_OSC, SHELL_OSC_MAX_BODY } from './terminal-shell-integration';
 
 export interface ShellOscHandlers {
-  osc(code: string, body: string): void;
+  osc(code: string, body: string, offset: number): void;
   alternateScreen(active: boolean): void;
 }
 
@@ -14,7 +14,8 @@ export class ShellOscStream {
 
   push(data: string, handlers: ShellOscHandlers): void {
     if (this.state === 'text' && !/[\x1b\x90\x98\x9b-\x9f]/u.test(data)) return;
-    for (const char of data) {
+    for (let index = 0; index < data.length; index++) {
+      const char = data[index];
       if (char === '\x18' || char === '\x1a') {
         this.state = 'text';
         continue;
@@ -25,7 +26,7 @@ export class ShellOscStream {
           if (osc && !this.overflow) {
             const sep = this.body.indexOf(';');
             const code = this.body.slice(0, sep);
-            if (code === SHELL_OSC.cwd || code === SHELL_OSC.command) handlers.osc(code, this.body.slice(sep + 1));
+            if (code === SHELL_OSC.cwd || code === SHELL_OSC.command) handlers.osc(code, this.body.slice(sep + 1), index + 1);
           }
           this.state = 'text';
         } else if (this.escaped) {

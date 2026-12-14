@@ -8,6 +8,7 @@ import {
   type PtyInitPresentationPhase,
 } from '@shared/types';
 import type { Shell } from './connector/types';
+import type { ConnectorRuntime } from './connector/runtime';
 import { createConnector } from './connector';
 import { log } from '@shared/logger';
 import { maybeScheduleCleanup } from './file-transfer';
@@ -22,7 +23,10 @@ import { PtyReplayBuffer } from './pty-replay-buffer';
 import { assertRemoteExecutable, resolveLocalWindowsShell, TerminalExecutableMissing } from './connector/terminal-executable';
 import { resolveTerminalShellTarget } from './connector/terminal-shell-target';
 import { TerminalLiveState } from './terminal-live-state';
-import { PTY_DATA_SOURCE, PTY_SHELL_STATE_SOURCE, type PtyShellStatePayload } from '@shared/terminal-shell-integration';
+import {
+  PTY_DATA_SOURCE, PTY_SHELL_STATE_SOURCE, SHELL_COMMAND, TERMINAL_COMMAND_LIMIT,
+  type PtyShellStatePayload, type TerminalBoundary,
+} from '@shared/terminal-shell-integration';
 import path from 'node:path';
 
 interface TerminalShellOptions {
@@ -65,6 +69,10 @@ interface PtyPresentation {
   replay: PtyReplayBuffer;
   phase: PtyInitPresentationPhase;
   shellIntegration?: Pick<PtyShellStatePayload, 'aid' | 'state'>;
+  launch?: { cwd: string; connection: Connection; runtime: ConnectorRuntime };
+  commandCwds: Map<number, string | undefined>;
+  pendingInput?: boolean;
+  commandUserInput?: boolean;
   exitCode?: number;
   disposed?: boolean;
 }
@@ -84,6 +92,19 @@ export function isPtyPresentedTo(tabId: string, contents: Pick<WebContents, 'sen
   return !presentation || presentation.window?.webContents === contents;
 }
 
+export function terminalPreviewContext(
+  contents: Pick<WebContents, 'send'>, projectId: string, tabId: string, commandId?: number,
+) {
+  const presentation = presentations.get(tabId);
+  if (!presentation?.launch || presentation.disposed || presentation.projectId !== projectId
+    || presentation.window?.webContents !== contents || !presentation.launch.runtime.isCurrentGeneration()) {
+    throw new Error('Terminal presentation is unavailable');
+  }
+  if (commandId !== undefined && !presentation.commandCwds.has(commandId)) throw new Error('Terminal command is unavailable');
+  const cwd = commandId === undefined ? undefined : presentation.commandCwds.get(commandId);
+  return { ...presentation.launch, cwd: cwd ?? presentation.launch.cwd, lease: presentation.launch };
+}
+
 /** The receiver must subscribe to PTY events before attaching. */
 export function attachPtyPresentation(projectId: string, tabId: string, window: PtyWindow, size: PtyDimensions): boolean {
   const presentation = presentations.get(tabId);
@@ -92,7 +113,10 @@ export function attachPtyPresentation(projectId: string, tabId: string, window: 
   presentation.window = window;
   window.webContents.send(IPC.PTY_INIT_PHASE, { tabId, phase: presentation.phase });
   const data = presentation.replay.snapshot();
-  if (data) window.webContents.send(IPC.PTY_DATA, { tabId, data, source: PTY_DATA_SOURCE.replay });
+  const boundaries = presentation.replay.snapshotBoundaries();
+  if (data) window.webContents.send(IPC.PTY_DATA, {
+    tabId, data, source: PTY_DATA_SOURCE.replay, ...(boundaries.length ? { boundaries } : {}),
+  });
   if (presentation.shellIntegration) {
     window.webContents.send(IPC.PTY_SHELL_STATE, {
       tabId, ...presentation.shellIntegration, source: PTY_SHELL_STATE_SOURCE.snapshot,
@@ -162,6 +186,7 @@ export async function spawnPty(
 
   const presentation: PtyPresentation = {
     projectId, window: win, replay: new PtyReplayBuffer(), phase: PTY_INIT_PRESENTATION_PHASE.initializing,
+    commandCwds: new Map(),
   };
   presentations.set(tabId, presentation);
 
@@ -182,16 +207,43 @@ export async function spawnPty(
   };
   sendPresentationPhase(PTY_INIT_PRESENTATION_PHASE.initializing);
 
-  const forwardVisibleData = (data: string, interactive = false) => {
+  const forwardVisibleData = (data: string, interactive = false, boundaries: readonly TerminalBoundary[] = []) => {
     if (!data) return;
     if (!receivedVisibleData) {
       receivedVisibleData = true;
       trace(`first-visible-data bytes=${Buffer.byteLength(data, 'utf8')} windowAlive=${!win.isDestroyed()}`);
     }
 
-    presentation.replay.append(data);
-    send(IPC.PTY_DATA, { tabId, data, source: PTY_DATA_SOURCE.live });
-    if (!interactive) return;
+    for (const boundary of boundaries) {
+      if (boundary.kind === SHELL_COMMAND.input) {
+        const history = presentation.commandCwds;
+        history.set(boundary.id, boundary.cwd);
+        if (history.size > TERMINAL_COMMAND_LIMIT) {
+          const oldest = history.keys().next().value;
+          if (oldest !== undefined) history.delete(oldest);
+        }
+      } else if (boundary.kind === SHELL_COMMAND.start) {
+        presentation.commandUserInput = presentation.pendingInput;
+        presentation.pendingInput = false;
+        clearActivity(tabId);
+      } else {
+        if (boundary.durationMs !== undefined && boundary.durationMs >= MIN_ACTIVE_MS
+          && boundary.exitCode !== undefined && presentation.commandUserInput) {
+          const target = presentation.window;
+          if (!mutedTabs.has(tabId) && target && !target.isDestroyed() && !target.isFocused()) {
+            new Notification({
+              title: 'Shelf Terminal',
+              body: boundary.exitCode === 0 ? 'Command completed successfully' : `Command failed (exit ${boundary.exitCode})`,
+            }).show();
+          }
+        }
+        presentation.commandUserInput = false;
+        presentation.pendingInput = false;
+      }
+    }
+    presentation.replay.append(data, boundaries);
+    send(IPC.PTY_DATA, { tabId, data, source: PTY_DATA_SOURCE.live, ...(boundaries.length ? { boundaries } : {}) });
+    if (!interactive || presentation.shellIntegration?.state.timing === 'command-start') return;
 
     const now = Date.now();
     let state = activity.get(tabId);
@@ -313,6 +365,7 @@ export async function spawnPty(
     let retriedWithoutIsolation = false;
 
     let attempt = 0;
+    let commandSequence = 0;
     const attachShell = (launch: PreparedRunnerLaunch) => {
       const attemptId = ++attempt;
       const sessionTrace = (message: string) => trace(`attempt=${attemptId} ${message}`);
@@ -329,12 +382,13 @@ export async function spawnPty(
         }
       }
       activeShell = shell;
+      presentation.launch = { cwd, connection, runtime };
       shells.set(tabId, shell);
       const shellState = launch.mode === 'explicit' ? new TerminalLiveState(
         shellTarget, shellIntegrationId, chosenRunner.kind !== RUNNER_KIND.powerShell, state => {
           presentation.shellIntegration = { aid: shellIntegrationId, state };
           send(IPC.PTY_SHELL_STATE, { tabId, ...presentation.shellIntegration, source: PTY_SHELL_STATE_SOURCE.live });
-        },
+        }, undefined, () => ++commandSequence,
       ) : undefined;
       presentation.shellIntegration = shellState && { aid: shellIntegrationId, state: shellState.snapshot() };
       if (presentation.shellIntegration) {
@@ -350,8 +404,8 @@ export async function spawnPty(
         commandTerminator: localWindows ? '\r' : '\n',
         onDiagnostic: sessionTrace,
         onVisibleData: (data, interactive) => {
-          forwardVisibleData(data, interactive);
-          if (interactive) shellState?.accept(data, PTY_DATA_SOURCE.live);
+          const boundaries = interactive ? shellState?.accept(data, PTY_DATA_SOURCE.live) : undefined;
+          forwardVisibleData(data, interactive, boundaries);
         },
         onExternalUrl: (url) => observer.onExternalUrl?.(projectId, tabId, url),
         onProtocolAnomaly: (anomaly) => {
@@ -491,7 +545,12 @@ export function setMuted(tabId: string, muted: boolean) {
 export function writePty(tabId: string, data: string) {
   const session = initSessions.get(tabId);
   const state = activity.get(tabId);
-  if (state && session?.currentPhase() === TERMINAL_SESSION_PHASE.ready) state.userInput = true;
+  if (session?.currentPhase() === TERMINAL_SESSION_PHASE.ready) {
+    if (state) state.userInput = true;
+    const presentation = presentations.get(tabId);
+    if (presentation?.shellIntegration?.state.phase === 'input' && /[\r\n]/.test(data)
+      && !data.includes('\x1b[200~')) presentation.pendingInput = true;
+  }
   session?.writeUser(data);
 }
 

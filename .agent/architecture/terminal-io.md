@@ -67,9 +67,10 @@ Keybinding layer (intercept-first)
 
 - The keybinding layer listens ahead of the terminal view so that application shortcuts win even while the terminal holds focus. A matched shortcut is consumed and stops; only unmatched keys flow onward as raw shell input.
 - A small set of platform-native clipboard gestures (copy/paste on non-mac) are not application shortcuts; the terminal view explicitly lets the platform handle them rather than forwarding them to the shell.
-- Input the user types is what arms idle-completion notification; output the shell generates on its own does not.
+- A user-submitted command can notify on a matched live start and finish at least five seconds apart. Main checks mute and the focus of the window that owns the PTY at completion. Shells without command timing keep the existing output-idle fallback.
 - Output from the shell process is streamed back through the connector and painted by the terminal view. A background tab that produces sustained output marks itself unread.
 - Main observes shell integration on the live interactive stream. It validates cwd against the launching connector's hostname and records times only from paired live command boundaries. A window handoff replays display bytes and transfers the latest Main-owned state separately.
+- The command index lives with the cached xterm instance. It anchors boundaries to normal-buffer cells for gutter decorations, failure ruler marks, keyboard navigation and half-open output selection. The focused pane's live shell state supplies the bottom bar cwd. Historical preview requests use command IDs so Main can resolve them with the original launch connector and cwd.
 
 ### Paste / drag-drop files → shell
 

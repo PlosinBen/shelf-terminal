@@ -18,6 +18,10 @@ const { terminals, webglAddons, MockTerminal, MockWebglAddon } = vi.hoisted(() =
     attachCustomKeyEventHandler = vi.fn();
     onData = () => ({ dispose() {} });
     onResize = () => ({ dispose() {} });
+    onScroll = () => ({ dispose() {} });
+    parser = { registerCsiHandler: this.onScroll, registerEscHandler: this.onScroll };
+    buffer = { onBufferChange: this.onScroll };
+    registerLinkProvider = this.onScroll;
     write = vi.fn();
     refresh = vi.fn();
     focus = vi.fn();
@@ -71,7 +75,8 @@ const data = ptyEvent<[string, string]>();
 const exit = ptyEvent<[string, number]>();
 const initSent = ptyEvent<[string]>();
 const initPhase = ptyEvent<[string, PtyInitPresentationPhase]>();
-const events = [data, exit, initSent, initPhase];
+const shellState = ptyEvent<[import('@shared/terminal-shell-integration').PtyShellStatePayload]>();
+const events = [data, exit, initSent, initPhase, shellState];
 let root: ReturnType<typeof createRoot>;
 
 beforeEach(() => {
@@ -83,6 +88,7 @@ beforeEach(() => {
     pty: {
       onData: data.subscribe, onExit: exit.subscribe,
       onInitSent: initSent.subscribe, onInitPhase: initPhase.subscribe,
+      onShellState: shellState.subscribe,
       spawn: vi.fn(async () => {}),
     },
   });

@@ -34,7 +34,8 @@ import { ProjectNoticeBanner } from './components/ProjectNoticeBanner';
 import { SshProjectConnectError, type SshProjectFailure } from './components/SshProjectConnectError';
 import { establishProjectSsh } from './ssh-project-connect';
 import { SSH_CONNECT_FAILURE } from '@shared/ssh-connect-failure';
-import { BottomBar, SWITCH_BRANCH_EVENT } from './components/BottomBar';
+import { BottomBar, BottomBarLocation, SWITCH_BRANCH_EVENT } from './components/BottomBar';
+import { focusLocationPane } from './terminal-location';
 import { AttentionQueue } from './components/AttentionQueue';
 import { clearConnectionHealth, getTabConnectionHealth } from './store-connection-health';
 import { DevToolsPanel } from './components/DevToolsPanel';
@@ -51,7 +52,7 @@ import { useStore, setUpdateStatus, addTab, addTerminalTabForSource, getTabOpenB
 import { isAgentConnectionDead } from './store';
 import type { ConnectionHealth } from '@shared/types';
 import { SKILLS_PREVIEW_SOURCE, type ExternalUrlIntentDecision, type ExternalUrlIntentInput } from '@shared/external-url-intent';
-import { DOCUMENT_SOURCE, LINK_OPEN, type DocumentSource, type LinkOpenInput } from '@shared/link-open-intent';
+import { DOCUMENT_SOURCE, LINK_OPEN, type DocumentSource, type LinkOpenInput, type TerminalPreviewInput } from '@shared/link-open-intent';
 import { LinkPreview } from './components/LinkPreview';
 import type { Project } from '@shared/projects';
 import { disposeTerminal } from './components/TerminalView';
@@ -425,6 +426,14 @@ export function App() {
   const [pendingConnectId, setPendingConnectId] = useState<string | null>(null);
   const [linkPreview, setLinkPreview] = useState<(ShelfLinkPreview & { pointerOrigin?: HTMLAnchorElement }) | null>(null);
   const documentInput = linkPreview?.documentInput;
+  const previewTerminalFile = useCallback((input: TerminalPreviewInput) => {
+    const show = (result: ShelfLinkPreview['result']) => {
+      if (!document.querySelector(OPEN_SHELF_MODAL_SURFACE)) setLinkPreview({ result });
+    };
+    void window.shelfApi.pty.previewFile(input).then(show, error => {
+      show({ kind: 'message', title: error instanceof Error ? error.message : 'Could not preview the file', url: input.url });
+    });
+  }, []);
   const [sshProjectFailures, setSshProjectFailures] = useState(() => new Map<string, SshProjectFailure>());
   const updateSshProjectFailure = useCallback((projectId: string, failure?: SshProjectFailure) => {
     setSshProjectFailures(current => {
@@ -1355,6 +1364,7 @@ export function App() {
                           {...{ [SOURCE_PANE_TAB_ATTRIBUTE]: tab.id }}
                           className={isSplit && visible ? 'split-pane' : undefined}
                           style={!visible ? { display: 'none' } : undefined}
+                          onFocusCapture={() => focusLocationPane(tab.id)}
                         >
                           {tab.type === 'web' ? (
                             <WebTabView
@@ -1383,6 +1393,7 @@ export function App() {
                               initScript={proj.initScript ?? undefined}
                               tabCmd={tab.cmd}
                               visible={visible}
+                              onFilePreview={previewTerminalFile}
                             />
                           )}
                         </div>
@@ -1403,7 +1414,7 @@ export function App() {
         {devToolsVisible && <DevToolsPanel />}
       </main>
       </div>
-      {!detachedProjectId && <BottomBar />}
+      {detachedProjectId ? <div className="bottom-bar"><BottomBarLocation project={activeProject} /></div> : <BottomBar />}
       <FolderPicker />
       {removal && <RemoveProjectDialog confirmation={removal} dismiss={() => setRemoval(null)}
         confirm={async cleanWorktree => {

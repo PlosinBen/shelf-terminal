@@ -19,6 +19,8 @@ import { OPEN_SHELF_MODAL_SURFACE } from '@shared/shelf-modal';
 import { ATTENTION_SURFACE, TOGGLE_ATTENTION_EVENT, attentionShortcutAction } from '../attention-navigation';
 import { WORKSPACE_CONTROL_SELECTOR } from '../utils/workspace-controls';
 import { formatCombo } from '../utils/format-keybinding';
+import { TERMINAL_JUMP_ACTION } from '@shared/terminal-shell-integration';
+import { terminalJumpForFocus } from '../components/TerminalView';
 import {
   computeVisibleProjectIndices,
   findDirectionalVisibleProjectIndex,
@@ -113,6 +115,9 @@ export function useKeybindings() {
         case 'toggleBackup':     return () => toggleRightSidebar('backup');
         case 'toggleAutopilot':  return () => toggleRightSidebar('autopilot');
         case FOCUS_WORKSPACE_CONTROLS_ACTION: return hasRendererOverlay() ? null : focusWorkspaceControls;
+        case TERMINAL_JUMP_ACTION.previous: return hasRendererOverlay() ? null : terminalJumpForFocus('previous');
+        case TERMINAL_JUMP_ACTION.next: return hasRendererOverlay() ? null : terminalJumpForFocus('next');
+        case TERMINAL_JUMP_ACTION.failure: return hasRendererOverlay() ? null : terminalJumpForFocus('failure');
         case 'quickNote':        return activeProjectId ? () => openQuickNote(activeProjectId) : null;
         case TOGGLE_CONNECTED_FILTER_ACTION: return toggleHideDisconnected;
         case 'newProject':     return () => emit(Events.OPEN_FOLDER_PICKER);

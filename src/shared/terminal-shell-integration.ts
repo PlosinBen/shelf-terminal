@@ -2,6 +2,18 @@ export const SHELL_OSC = { cwd: '7', command: '133' } as const;
 export const SHELL_COMMAND = { prompt: 'A', input: 'B', start: 'C', end: 'D' } as const;
 export const PTY_DATA_SOURCE = { live: 'live', replay: 'replay' } as const;
 export const PTY_SHELL_STATE_SOURCE = { live: 'live', snapshot: 'snapshot' } as const;
+export const TERMINAL_COMMAND_LIMIT = 10_000;
+export const TERMINAL_JUMP_ACTION = {
+  previous: 'terminalPreviousCommand',
+  next: 'terminalNextCommand',
+  failure: 'terminalPreviousFailedCommand',
+} as const;
+
+/** Offset immediately after the OSC terminator, relative to the data payload. */
+export type TerminalBoundary =
+  | { kind: typeof SHELL_COMMAND.input; offset: number; id: number; cwd?: string }
+  | { kind: typeof SHELL_COMMAND.start; offset: number; id: number }
+  | { kind: typeof SHELL_COMMAND.end; offset: number; id: number; exitCode?: number; durationMs?: number };
 
 export type PtyDataSource = typeof PTY_DATA_SOURCE[keyof typeof PTY_DATA_SOURCE];
 export type ShellCommandMarker = (

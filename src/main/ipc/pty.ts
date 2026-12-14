@@ -2,14 +2,16 @@ import { BrowserWindow, ipcMain } from 'electron';
 import { TERMINAL_STARTUP_LOG_TAG } from '../terminal-init-session';
 import { log } from '@shared/logger';
 import { IPC } from '@shared/ipc-channels';
-import { isPtyPresentedTo, attachPtyPresentation, trackPtySize, spawnPty, writePty, resizePty, killPty, setMuted } from '../pty-manager';
+import { isPtyPresentedTo, attachPtyPresentation, trackPtySize, spawnPty, writePty, resizePty, killPty, setMuted, terminalPreviewContext } from '../pty-manager';
 import { getMainWindow, getSettings } from '../app-state';
-import { canAccessProjectFrame, hasRegisteredTab, registerTab, unregisterTab } from './main-frame';
+import { canAccessProjectFrame, hasRegisteredTab, registeredTabProject, registerTab, unregisterTab } from './main-frame';
 import { getProjectsRepository } from '../projects/repository-provider';
 import { resolveProjectEnv } from '../project-env';
 import type { PtyAttachPayload, PtySpawnPayload, PtyInputPayload, PtyResizePayload, PtyKillPayload } from '@shared/types';
 import { createConnector } from '../connector';
 import { ensureExternalUrlLauncher } from '../external-url-launcher';
+import { readLinkFile } from '../link-file-preview';
+import type { LinkPreviewResult, TerminalPreviewInput } from '@shared/link-open-intent';
 
 function senderWindow(contents: Electron.WebContents) {
   const main = getMainWindow();
@@ -89,6 +91,24 @@ export function registerPtyHandlers(): void {
     if (!hasRegisteredTab(event, payload.tabId)) throw new Error('Terminal belongs to another renderer');
     killPty(payload.tabId);
     unregisterTab(event, payload.tabId);
+  });
+
+  ipcMain.handle(IPC.PTY_PREVIEW_FILE, async (event, payload: TerminalPreviewInput): Promise<LinkPreviewResult> => {
+    const { tabId, projectId, commandId, url } = payload ?? {};
+    if (typeof url !== 'string' || !url || url.length > 8192 || /[\p{Cc}\p{Cf}]/u.test(url)
+      || (commandId !== undefined && (!Number.isSafeInteger(commandId) || commandId < 1))) {
+      throw new Error('Invalid Terminal file preview request');
+    }
+    const context = () => {
+      if (!hasRegisteredTab(event, tabId) || registeredTabProject(tabId) !== projectId || !getProjectsRepository().get(projectId)) {
+        throw new Error('Terminal belongs to another renderer');
+      }
+      return terminalPreviewContext(event.sender, projectId, tabId, commandId);
+    };
+    const target = context();
+    const result = await readLinkFile({ url }, target, target.runtime, true);
+    if (context().lease !== target.lease) throw new Error('Terminal presentation changed');
+    return result;
   });
 
   // Renderer → Main (send, fire-and-forget)

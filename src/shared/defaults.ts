@@ -1,5 +1,6 @@
 import { FOCUS_WORKSPACE_CONTROLS_ACTION, TOGGLE_CONNECTED_FILTER_ACTION, type AppSettings, type KeybindingConfig } from './types';
 import { LOCAL_WINDOWS_TERMINAL_SHELL } from './terminal-shell';
+import { TERMINAL_JUMP_ACTION } from './terminal-shell-integration';
 
 export const DEFAULT_KEYBINDINGS: KeybindingConfig = {
   toggleProjectList: 'mod+shift+b',
@@ -24,6 +25,9 @@ export const DEFAULT_KEYBINDINGS: KeybindingConfig = {
   toggleAttentionQueue: '',
   [FOCUS_WORKSPACE_CONTROLS_ACTION]: 'mod+shift+F6',
   quickNote: 'mod+n',
+  [TERMINAL_JUMP_ACTION.previous]: '',
+  [TERMINAL_JUMP_ACTION.next]: '',
+  [TERMINAL_JUMP_ACTION.failure]: '',
 };
 
 export const DEFAULT_AGENT_MESSAGE_GAP = 2;

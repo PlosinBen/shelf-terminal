@@ -1,3 +1,5 @@
+import { SHELL_COMMAND, type TerminalBoundary } from '@shared/terminal-shell-integration';
+
 export const PTY_REPLAY_MAX_BYTES = 128 * 1024;
 
 type EscapeState = 'ground' | 'escape' | 'intermediate' | 'csi' | 'osc' | 'string' | 'osc-escape' | 'string-escape';
@@ -7,8 +9,15 @@ export class PtyReplayBuffer {
   private data = '';
   private escapeState: EscapeState = 'ground';
   private discardingLine = false;
+  private totalLength = 0;
+  private boundaries: TerminalBoundary[] = [];
 
-  append(chunk: string): void {
+  append(chunk: string, boundaries: readonly TerminalBoundary[] = []): void {
+    for (const boundary of boundaries) {
+      const offset = this.totalLength + boundary.offset;
+      this.boundaries.push(boundary.kind === SHELL_COMMAND.end ? { ...boundary, offset, durationMs: undefined } : { ...boundary, offset });
+    }
+    this.totalLength += chunk.length;
     // Use bytes for the budget and string indexes for slicing. LF is ASCII,
     // so slicing after it never splits a surrogate pair or UTF-8 sequence.
     const combined = this.data + chunk;
@@ -37,10 +46,17 @@ export class PtyReplayBuffer {
 
     this.discardingLine = safeStart < 0;
     this.data = this.discardingLine ? '' : combined.slice(safeStart);
+    const start = this.totalLength - this.data.length;
+    if (this.boundaries[0]?.offset <= start) this.boundaries = this.boundaries.filter(boundary => boundary.offset > start);
   }
 
   snapshot(): string {
     return this.data;
+  }
+
+  snapshotBoundaries(): TerminalBoundary[] {
+    const start = this.totalLength - this.data.length;
+    return this.boundaries.map(boundary => ({ ...boundary, offset: boundary.offset - start }));
   }
 
   private advance(char: string): void {

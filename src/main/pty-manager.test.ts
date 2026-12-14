@@ -1,6 +1,8 @@
 import { IPC } from '@shared/ipc-channels';
 import { log } from '@shared/logger';
 import { TerminalExecutableMissing } from './connector/terminal-executable';
+import { encodeTerminalInitFrame, TERMINAL_INIT_PHASE, TERMINAL_INIT_RESULT } from '@shared/terminal-init-osc';
+import { hostname } from 'node:os';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 // Idle-notification logic (terminal-pty#4) is the risky bit in pty-manager:
@@ -28,8 +30,9 @@ const h = vi.hoisted(() => {
   const exec = vi.fn();
   const show = vi.fn();
   const Notification = vi.fn(function () { return { show }; });
+  const launchIdentity = { nonce: '', aid: '' };
   return {
-    dataCbs, exitCbs, kill, write, resize, createShell, show, Notification, spawnTerminalPlan, exec,
+    dataCbs, exitCbs, kill, write, resize, createShell, show, Notification, spawnTerminalPlan, exec, launchIdentity,
     get targetFactsResult() { return targetFactsResult; },
     set targetFactsResult(value: any) { targetFactsResult = value; },
     get spawnCount() { return spawnCount; },
@@ -41,6 +44,7 @@ const h = vi.hoisted(() => {
 vi.mock('electron', () => ({ Notification: h.Notification, BrowserWindow: class {} }));
 vi.mock('./connector', () => ({
   createConnector: () => ({
+    isCurrentGeneration: () => true,
     exec: h.exec,
     generation: { id: 'test-generation' },
     createCompatibilityLaunchPlan: () => ({
@@ -60,19 +64,23 @@ vi.mock('./connector/target-facts', () => ({
   },
 }));
 vi.mock('./terminal-runner/runners', () => ({
-  prepareRunnerLaunch: async (context: any) => ({
-    plan: 'compatibilityPlan' in context.selection
-      ? context.selection.compatibilityPlan
-      : { kind: 'interpreter', executable: context.selection.interpreter, args: ['-l'], cwd: context.cwd, env: {}, logContext: 'test' },
-    mode: context.selection.kind === 'zsh' ? 'explicit' : 'native',
-    directiveMode: context.selection.kind === 'zsh' ? 'shell' : 'none',
-    historyIsolation: context.selection.kind === 'zsh' ? 'attempted' : 'native',
-  }),
+  prepareRunnerLaunch: async (context: any) => {
+    h.launchIdentity.nonce = context.nonce;
+    h.launchIdentity.aid = context.shellIntegrationId;
+    return {
+      plan: 'compatibilityPlan' in context.selection
+        ? context.selection.compatibilityPlan
+        : { kind: 'interpreter', executable: context.selection.interpreter, args: ['-l'], cwd: context.cwd, env: {}, logContext: 'test' },
+      mode: context.selection.kind === 'zsh' ? 'explicit' : 'native',
+      directiveMode: context.selection.kind === 'zsh' ? 'shell' : 'none',
+      historyIsolation: context.selection.kind === 'zsh' ? 'attempted' : 'native',
+    };
+  },
 }));
 vi.mock('./app-instance-id', () => ({ getAppInstanceId: () => 'test-app' }));
 vi.mock('./file-transfer', () => ({ maybeScheduleCleanup: () => {} }));
 
-import { attachPtyPresentation, suspendPtyPresentation, spawnPty, trackPtySize, resizePty, writePty, setMuted, setPtyObserver, teardownProjectPtys } from './pty-manager';
+import { attachPtyPresentation, suspendPtyPresentation, spawnPty, trackPtySize, resizePty, writePty, setMuted, setPtyObserver, teardownProjectPtys, terminalPreviewContext } from './pty-manager';
 import { encodeExternalUrlOscFrame, EXTERNAL_URL_OSC_PREFIX } from '@shared/external-url-osc';
 
 const conn = { type: 'local' } as const;
@@ -80,6 +88,59 @@ function makeWin(focused = false) {
   return { isDestroyed: () => false, isFocused: () => focused, webContents: { send: vi.fn() } } as any;
 }
 const emit = (d: string) => h.dataCbs.forEach((cb) => cb(d));
+
+const marker = (body: string) => `\x1b]133;${body};aid=${h.launchIdentity.aid}\x07`;
+async function startTrackedCommand(tabId: string, win: ReturnType<typeof makeWin>, submitted = true) {
+  h.targetFactsResult = { ok: true, facts: { targetOS: 'unix', defaultShell: '/bin/zsh' } };
+  await spawnPty('tracked', tabId, '/project', conn, win);
+  emit(encodeTerminalInitFrame({
+    nonce: h.launchIdentity.nonce, phase: TERMINAL_INIT_PHASE.runner, result: TERMINAL_INIT_RESULT.ready,
+  }));
+  emit(marker('A') + `\x1b]7;file://${hostname()}/project/child\x07` + marker('B'));
+  if (submitted) writePty(tabId, 'sleep 6\r');
+  emit(marker('C'));
+}
+
+it('notifies once for a silent completed live command and leaves replay without wall time', async () => {
+  const win = makeWin();
+  await startTrackedCommand('silent', win);
+  await vi.advanceTimersByTimeAsync(6000);
+  expect(h.show).not.toHaveBeenCalled();
+  emit(marker('D;0') + marker('D;0'));
+  expect(h.Notification).toHaveBeenCalledExactlyOnceWith({ title: 'Shelf Terminal', body: 'Command completed successfully' });
+  expect(suspendPtyPresentation('tracked', 'silent')).toBe(true);
+  const next = makeWin();
+  expect(attachPtyPresentation('tracked', 'silent', next, { cols: 80, rows: 24 })).toBe(true);
+  expect(next.webContents.send).toHaveBeenCalledWith(IPC.PTY_DATA, expect.objectContaining({
+    source: 'replay', boundaries: expect.arrayContaining([expect.objectContaining({ kind: 'D', durationMs: undefined })]),
+  }));
+  expect(h.show).toHaveBeenCalledOnce();
+});
+
+it('uses the presentation owner at D and keeps the launch-bound historical directory', async () => {
+  const main = makeWin(true);
+  await startTrackedCommand('moved-live', main);
+  expect(suspendPtyPresentation('tracked', 'moved-live')).toBe(true);
+  const detached = makeWin(false);
+  expect(attachPtyPresentation('tracked', 'moved-live', detached, { cols: 80, rows: 24 })).toBe(true);
+  await vi.advanceTimersByTimeAsync(6000);
+  emit(marker('D;7') + marker('A') + marker('B'));
+  expect(h.Notification).toHaveBeenCalledExactlyOnceWith({ title: 'Shelf Terminal', body: 'Command failed (exit 7)' });
+  expect(() => terminalPreviewContext(main.webContents, 'tracked', 'moved-live', 1)).toThrow('presentation');
+  expect(() => terminalPreviewContext(detached.webContents, 'wrong', 'moved-live', 1)).toThrow('presentation');
+  expect(() => terminalPreviewContext(detached.webContents, 'tracked', 'moved-live', 99)).toThrow('command');
+  expect(terminalPreviewContext(detached.webContents, 'tracked', 'moved-live', 1).cwd).toBe('/project/child');
+  expect(terminalPreviewContext(detached.webContents, 'tracked', 'moved-live', 2).cwd).toBe('/project');
+});
+
+it.each(['automatic', 'muted'] as const)('does not notify a timed %s command', async kind => {
+  await startTrackedCommand(kind, makeWin(), kind !== 'automatic');
+  if (kind === 'muted') setMuted(kind, true);
+  await vi.advanceTimersByTimeAsync(6000);
+  emit(marker('D;0'));
+  expect(h.show).not.toHaveBeenCalled();
+  setMuted(kind, false);
+});
 
 /** Drive >5s of sustained output (chunks every 2s so the 3s idle timer keeps
  *  resetting and firstDataTime stays put), then 3s of silence to fire idle. */

@@ -47,6 +47,21 @@ describe('standard terminal payloads', () => {
 });
 
 describe('live terminal session', () => {
+  it('closes a command with an unknown exit without publishing timing or duplicating boundaries', () => {
+    let nextId = 0;
+    const tracker = new TerminalLiveState(unix, 'outer', true, vi.fn(), undefined, () => ++nextId);
+    const boundaries = tracker.accept(
+      prompt('/live') + marker('B') + marker('C') + marker('C') + marker('D') + marker('D;9') + prompt('/next'),
+      PTY_DATA_SOURCE.live,
+    );
+    expect(boundaries.map(({ kind, id }) => [kind, id])).toEqual([
+      ['B', 1], ['C', 1], ['D', 1], ['B', 2],
+    ]);
+    expect(boundaries[2]).toMatchObject({ exitCode: undefined, durationMs: undefined });
+    expect(tracker.snapshot()).toMatchObject({ phase: 'input', cwd: '/next' });
+    expect(tracker.snapshot().lastCommand).toBeUndefined();
+  });
+
   it('pairs only complete live markers and ignores replay even when it supplies the missing start', () => {
     let now = 100;
     const publish = vi.fn();

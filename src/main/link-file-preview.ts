@@ -6,8 +6,10 @@ import { LINK_OPEN, type LinkOpenInput, type LinkOpenResult } from '@shared/link
 import type { Project } from '@shared/projects';
 import { readRemotePreviewBytes, type PreviewRuntime } from './connector/preview-read';
 
-export async function readLinkFile(input: LinkOpenInput, project: Project, runtime?: PreviewRuntime): Promise<Extract<LinkOpenResult, { kind: 'file' }>> {
-  const { path: resolved, line } = resolveLinkFile(input, project);
+type FileTarget = Pick<Project, 'cwd' | 'connection'>;
+
+export async function readLinkFile(input: Pick<LinkOpenInput, 'url'>, project: FileTarget, runtime?: PreviewRuntime, relativeOnly = false): Promise<Extract<LinkOpenResult, { kind: 'file' }>> {
+  const { path: resolved, line } = resolveLinkFile(input, project, relativeOnly);
   const remote = project.connection.type !== 'local';
   if (remote && !runtime) throw new Error('File preview requires a remote connector');
   const bytes = remote ? await readRemotePreviewBytes(runtime!, resolved) : await readLocalBytes(resolved);
@@ -18,7 +20,7 @@ export async function readLinkFile(input: LinkOpenInput, project: Project, runti
   return { kind: 'file', url: input.url, path: resolved, content, line };
 }
 
-export function resolveLinkFile(input: LinkOpenInput, project: Project): { path: string; line?: number } {
+export function resolveLinkFile(input: Pick<LinkOpenInput, 'url'>, project: FileTarget, relativeOnly = false): { path: string; line?: number } {
   const remote = project.connection.type !== 'local';
   let file = input.url;
   let line: number | undefined;
@@ -28,7 +30,11 @@ export function resolveLinkFile(input: LinkOpenInput, project: Project): { path:
     if (!Number.isSafeInteger(line) || line < 1) throw new Error('Invalid file line number');
     file = file.slice(0, location.index);
   }
-  if (remote && /^file:/i.test(file)) {
+  if (relativeOnly) {
+    if (/[\p{Cc}\p{Cf}]/u.test(file) || path.posix.isAbsolute(file) || path.win32.isAbsolute(file) || /^[a-z][a-z0-9+.-]*:/i.test(file)) {
+      throw new Error('Terminal preview requires a relative filename');
+    }
+  } else if (remote && /^file:/i.test(file)) {
     const url = new URL(file);
     if ((url.hostname && url.hostname !== 'localhost') || url.search) throw new Error('Unsupported remote file URL');
     file = decodeURIComponent(url.pathname);

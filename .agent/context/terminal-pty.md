@@ -34,13 +34,11 @@ related:
 
 **Fix**：`postinstall: electron-rebuild`，CI 上需要 Python + setuptools for node-gyp。
 
-## terminal-pty#4 — Idle Notification 需要使用者輸入 + 5 秒門檻  ·  [Gotcha]
+## terminal-pty#4 — 完成通知需要使用者輸入與 5 秒門檻  ·  [Gotcha]
 
 **Symptom**：快速指令（如 `ls`）或 agent CLI（Claude Code、Copilot）的背景輸出不會觸發通知。
 
-**Root cause**：兩個條件都要滿足：(1) `userInput = true` —— 只有使用者透過鍵盤輸入（`writePty`）才標記，agent 自行產生的 pty output 不算。(2) `MIN_ACTIVE_MS = 5000` —— output 必須持續 5 秒以上。
-
-**Fix**：這是 intentional —— 避免 agent CLI 背景輸出不斷觸發通知。
+**Root cause**：支援指令計時的 shell 在使用者送出指令後，以 live `C → D` 達 5 秒為門檻，無輸出的長指令也能通知。未支援計時時沿用既有輸出 idle 計時。Main 在完成時檢查 mute 與目前所屬視窗焦點。重播只供顯示。
 
 ## terminal-pty#5 — TerminalView 的 paste/drop handler 是 closure，settings 要走 ref  ·  [Gotcha]
 

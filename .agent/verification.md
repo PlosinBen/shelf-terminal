@@ -245,6 +245,8 @@ Renderer 串流回歸由 `src/renderer/agentTabStore.test.ts` 的假計時器驗
 
 `npm run test:e2e -- e2e/terminal-shell-integration.spec.ts e2e/detached-project-window.spec.ts` 用真實 zsh 與 Electron 核對 init script 中的 OSC 133/7 不推進追蹤，互動指令的退出碼、時間與 cwd 到達 renderer，以及分離視窗的 PTY 重播。 `history-integration.test.ts` 用真實 POSIX shell 核對 prompt、狀態、history 與字元編碼。macOS 可透過 `SHELF_TEST_MODERN_BASH` 提供 Bash 5.1+ 執行檔測試 array hook 與 PS0；`SHELF_TEST_PWSH` 可在 Unix 以 pwsh 執行 PowerShell wrapper 和 Windows 路徑 fixture。Windows ConPTY 與 PowerShell 5.1 仍需真機驗證。
 
+`npm run test:e2e -- e2e/terminal-command-navigation.spec.ts` 驗證 WebGL 與 DOM 的 gutter、失敗捲軸標記、三種跳轉、輸出選取、alternate screen 隔離及 split pane 路徑。相對路徑案例在主視窗與分離視窗核對歷史 cwd。Electron 截圖保存在 Playwright output 目錄。完成通知的 live、replay、mute 與 window ownership 由 `pty-manager.test.ts` 驗證。
+
 Antigravity E2E 在首個 prompt 前於狀態列確認 model／effort／mode，並以 fixture 的 prompt 序號與有效設定驗證首次送出。Adapter unit 覆蓋並行 probe 共用初始化、已保存 ID 的恢復、建立失敗重試與 dispose 後的延遲回覆。
 
 Antigravity dev 手動登入 fixture 經 Copy URL、Cancel、錯誤碼重試及同一 View 的 ACP 確認。以 90 字元假碼測量正常視窗的遮罩字元可見範圍，並在窄視窗檢查欄位縮放、保留輸入及外層無橫向溢出。真人驗收可用 `SHELF_DEV_USER_DATA_DIR="$HOME/Library/Application Support/shelf-terminal-agy-copy-login-dev" npm run dev`，連上本機 Project，在 Antigravity View 按 Log in 和 Copy URL，將網址貼進要使用的 Chrome profile，將 Google 顯示的授權碼貼回原 View。ACP 確認成功後應可輸入。可離開並重開同一 dev profile 核對憑證沿用。

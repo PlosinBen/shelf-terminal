@@ -10,6 +10,9 @@ import { connectionScopeKey } from '@shared/process-memory';
 import { FooterMemory } from './MemoryDisplay';
 import { useUpdateStatus } from '../store-update-status';
 import { AttentionQueue } from './AttentionQueue';
+import { useTerminalDirectory } from '../terminal-location';
+import type { ProjectView } from '../store-projects';
+import type { ReadonlyDeep } from '@shared/projects';
 
 const version = __APP_VERSION__;
 
@@ -111,15 +114,7 @@ export function BottomBar() {
 
   return (
     <div className="bottom-bar">
-      <div className="bottom-bar-left">
-        {proj && (
-          <>
-            <span className="bottom-bar-connection">{connectionLabel(proj.connection)}</span>
-            <span className="bottom-bar-separator">|</span>
-            <span className="bottom-bar-path" title={proj.cwd}>{proj.cwd}</span>
-          </>
-        )}
-      </div>
+      <BottomBarLocation project={proj} />
       {settings.showMemoryUsage && (
         <FooterMemory
           selectedConnectionScopeKey={proj ? connectionScopeKey(proj.connection) : undefined}
@@ -238,6 +233,21 @@ export function BottomBar() {
           </button>
         </span>
       </div>
+    </div>
+  );
+}
+
+export function BottomBarLocation({ project }: { project?: ReadonlyDeep<ProjectView> | null }) {
+  const cwd = useTerminalDirectory(project);
+  return (
+    <div className="bottom-bar-left">
+      {project && (
+        <>
+          <span className="bottom-bar-connection">{connectionLabel(project.connection)}</span>
+          <span className="bottom-bar-separator">|</span>
+          <span className="bottom-bar-path" title={cwd}>{cwd}</span>
+        </>
+      )}
     </div>
   );
 }

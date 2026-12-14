@@ -1,7 +1,7 @@
 import { ShellOscStream } from '@shared/shell-osc-stream';
 import {
   parseShellCommand, parseShellCwd, PTY_DATA_SOURCE, SHELL_COMMAND, SHELL_OSC,
-  type LiveShellState, type PtyDataSource, type ShellCwdTarget,
+  type LiveShellState, type PtyDataSource, type ShellCwdTarget, type TerminalBoundary,
 } from '@shared/terminal-shell-integration';
 
 /** One tracker per live shell attempt. This parser never drives initialization. */
@@ -10,6 +10,7 @@ export class TerminalLiveState {
   private state: LiveShellState = { phase: 'waiting', timing: 'unavailable' };
   private alternate = false;
   private pendingCwd?: string | null;
+  private commandId?: number;
 
   constructor(
     private readonly target: ShellCwdTarget | undefined,
@@ -17,6 +18,7 @@ export class TerminalLiveState {
     private readonly canTime: boolean,
     private readonly publish: (state: LiveShellState) => void,
     private readonly now = () => performance.now(),
+    private readonly nextId?: () => number,
   ) {}
 
   snapshot(): LiveShellState {
@@ -27,18 +29,23 @@ export class TerminalLiveState {
     this.update({ phase: 'unavailable', timing: 'unavailable' });
   }
 
-  accept(data: string, source: PtyDataSource): void {
-    if (source !== PTY_DATA_SOURCE.live || this.state.phase === 'unavailable') return;
+  accept(data: string, source: PtyDataSource): TerminalBoundary[] {
+    const boundaries: TerminalBoundary[] = [];
+    if (source !== PTY_DATA_SOURCE.live || this.state.phase === 'unavailable') return boundaries;
     this.stream.push(data, {
-      osc: (code, body) => this.osc(code, body),
+      osc: (code, body, offset) => {
+        const boundary = this.osc(code, body, offset);
+        if (boundary) boundaries.push(boundary);
+      },
       alternateScreen: active => {
         this.alternate = active;
         if (active && this.state.startedAt !== undefined) this.update({ ...this.state, startedAt: undefined });
       },
     });
+    return boundaries;
   }
 
-  private osc(code: string, body: string): void {
+  private osc(code: string, body: string, offset: number): TerminalBoundary | undefined {
     if (this.alternate || this.state.phase === 'unavailable') return;
     const phase = this.state.phase;
     if (code === SHELL_OSC.cwd) {
@@ -57,15 +64,21 @@ export class TerminalLiveState {
         }
         break;
       case SHELL_COMMAND.input:
-        if (phase === 'prompt') this.update({ ...this.state, phase: 'input', cwd: this.pendingCwd ?? undefined });
+        if (phase === 'prompt') {
+          const cwd = this.pendingCwd ?? undefined;
+          this.update({ ...this.state, phase: 'input', cwd });
+          this.commandId = this.nextId?.();
+          if (this.commandId !== undefined) return { kind: marker.kind, offset, id: this.commandId, cwd };
+        }
         break;
       case SHELL_COMMAND.start:
         if (phase === 'input' && this.canTime) {
           this.update({ ...this.state, phase: 'running', timing: 'command-start', startedAt: this.now() });
+          if (this.commandId !== undefined) return { kind: marker.kind, offset, id: this.commandId };
         }
         break;
       case SHELL_COMMAND.end: {
-        if (phase === 'waiting' || (phase === 'running' && marker.exitCode === undefined)) break;
+        if (phase === 'waiting') break;
         const { startedAt } = this.state;
         const lastCommand = phase === 'running' && startedAt !== undefined && marker.exitCode !== undefined
           ? { startedAt, endedAt: this.now(), exitCode: marker.exitCode }
@@ -73,6 +86,12 @@ export class TerminalLiveState {
         this.update({
           ...this.state, phase: 'waiting', startedAt: undefined, lastExitCode: marker.exitCode, lastCommand,
         });
+        const id = this.commandId;
+        this.commandId = undefined;
+        if (id !== undefined) return {
+          kind: marker.kind, offset, id, exitCode: marker.exitCode,
+          durationMs: lastCommand && lastCommand.endedAt - lastCommand.startedAt,
+        };
         break;
       }
     }

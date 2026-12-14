@@ -30,6 +30,13 @@ export interface LinkOpenInput {
   destinationProjectId?: string;
 }
 
+export interface TerminalPreviewInput {
+  projectId: string;
+  tabId: string;
+  url: string;
+  commandId?: number;
+}
+
 export type LinkOpenResult =
   | { kind: 'opened'; decision?: ExternalUrlIntentDecision }
   | { kind: 'web'; projectId: string; url: string }

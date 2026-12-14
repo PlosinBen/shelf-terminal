@@ -19,6 +19,10 @@ import { useAttachmentPaste } from '../hooks/useAttachmentPaste';
 import '@xterm/xterm/css/xterm.css';
 
 import { PTY_INIT_PRESENTATION_PHASE, type Connection, type PtyInitPresentationPhase } from '@shared/types';
+import type { TerminalPreviewInput } from '@shared/link-open-intent';
+import type { PtyShellStatePayload, TerminalBoundary } from '@shared/terminal-shell-integration';
+import { TerminalCommandBlocks, type TerminalJump } from '../terminal-command-blocks';
+import { setTerminalDirectory } from '../terminal-location';
 
 interface Props {
   tabId: string;
@@ -28,6 +32,7 @@ interface Props {
   initScript?: string;
   tabCmd?: string;
   visible: boolean;
+  onFilePreview?: (input: TerminalPreviewInput) => void;
 }
 
 // Cache xterm instances so they survive re-renders and remounts
@@ -36,6 +41,7 @@ interface CachedTerminal {
   fitAddon: FitAddon;
   searchAddon: SearchAddon;
   opened: boolean;
+  blocks: TerminalCommandBlocks;
   webgl?: WebglAddon;
   webglRetry?: ReturnType<typeof setTimeout>;
 }
@@ -43,7 +49,8 @@ interface CachedTerminal {
 const terminalCache = new Map<string, CachedTerminal>();
 
 interface TerminalHandlers {
-  data(data: string): void;
+  data(data: string, boundaries?: readonly TerminalBoundary[]): void;
+  state(payload: PtyShellStatePayload): void;
   exit(code: number): void;
   initSent(): void;
   initPhase(phase: PtyInitPresentationPhase): void;
@@ -57,7 +64,8 @@ function subscribePty(tabId: string, handlers: TerminalHandlers) {
   if (unsubscribePty.length === 0) {
     const pty = window.shelfApi.pty;
     unsubscribePty = [
-      pty.onData((id, data) => ptyHandlers.get(id)?.data(data)),
+      pty.onData((id, data, _source, boundaries) => ptyHandlers.get(id)?.data(data, boundaries)),
+      pty.onShellState(payload => ptyHandlers.get(payload.tabId)?.state(payload)),
       pty.onExit((id, code) => ptyHandlers.get(id)?.exit(code)),
       pty.onInitSent(id => ptyHandlers.get(id)?.initSent()),
       pty.onInitPhase((id, phase) => ptyHandlers.get(id)?.initPhase(phase)),
@@ -97,6 +105,16 @@ export function fitTerminal(tabId: string): void {
   terminalCache.get(tabId)?.fitAddon.fit();
 }
 
+export function terminalJumpForFocus(direction: TerminalJump): (() => void) | null {
+  for (const terminal of terminalCache.values()) {
+    if (terminal.term.textarea && terminal.term.textarea === document.activeElement
+      && terminal.term.textarea.getClientRects().length > 0) {
+      return () => terminal.blocks.jump(direction);
+    }
+  }
+  return null;
+}
+
 function disposeWebgl(cached: CachedTerminal) {
   clearTimeout(cached.webglRetry);
   cached.webglRetry = undefined;
@@ -126,7 +144,7 @@ function loadWebgl(cached: CachedTerminal, isVisible: () => boolean) {
   }
 }
 
-export function TerminalView({ tabId, projectId, cwd, connection, initScript, tabCmd, visible }: Props) {
+export function TerminalView({ tabId, projectId, cwd, connection, initScript, tabCmd, visible, onFilePreview }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
@@ -159,6 +177,7 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
         scrollback: settings.scrollback,
         theme: theme.terminal,
         allowProposedApi: true,
+        overviewRuler: { width: 8 },
         ...(navigator.platform.includes('Win') ? { windowsMode: true } as any : {}),
       });
       const fitAddon = new FitAddon();
@@ -169,11 +188,12 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
       term.loadAddon(unicode11Addon);
       if (settings.unicode11) term.unicode.activeVersion = '11';
       term.loadAddon(new WebLinksAddon());
-      cached = { term, fitAddon, searchAddon, opened: false };
+      const blocks = new TerminalCommandBlocks(term, (url, commandId) => onFilePreview?.({ url, commandId, tabId, projectId }));
+      cached = { term, fitAddon, searchAddon, blocks, opened: false };
       terminalCache.set(tabId, cached);
     }
 
-    const { term, fitAddon } = cached;
+    const { term, fitAddon, blocks } = cached;
 
     if (cached.opened) {
       if (term.element) {
@@ -202,9 +222,12 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
     });
 
     const removePtyHandlers = subscribePty(tabId, {
-      data(data) {
-        term.write(data);
+      data(data, boundaries) {
+        blocks.write(data, boundaries);
         if (!visibleRef.current) markUnread(tabId);
+      },
+      state({ state }) {
+        setTerminalDirectory(tabId, state.cwd);
       },
       exit(code) {
         term.write(`\r\n[Process exited with code ${code}]\r\n`);
@@ -239,12 +262,16 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
       }
     });
     resizeObserver.observe(container);
+    const selectOutput = (event: MouseEvent) => blocks.selectByClick(event);
+    container.addEventListener('mousedown', selectOutput, true);
 
     return () => {
+      blocks.hideOverlays();
       onDataDispose.dispose();
       onResizeDispose.dispose();
       removePtyHandlers();
       resizeObserver.disconnect();
+      container.removeEventListener('mousedown', selectOutput, true);
     };
   }, [tabId]);
 
@@ -253,6 +280,7 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
     const cached = terminalCache.get(tabId);
     if (cached) {
       cached.term.options.theme = theme.terminal;
+      cached.blocks.refreshDecorations();
       cached.term.options.fontSize = settings.fontSize;
       cached.term.options.fontFamily = settings.fontFamily;
       cached.term.options.scrollback = settings.scrollback;
@@ -309,10 +337,12 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
 // Cleanup when tab is removed
 export function disposeTerminal(tabId: string) {
   clearTerminalLifecycle(tabId);
+  setTerminalDirectory(tabId);
   const cached = terminalCache.get(tabId);
   if (cached) {
     terminalCache.delete(tabId);
     disposeWebgl(cached);
+    cached.blocks.dispose();
     cached.searchAddon.dispose();
     cached.fitAddon.dispose();
     cached.term.dispose();

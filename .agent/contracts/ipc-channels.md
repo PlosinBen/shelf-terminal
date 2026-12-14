@@ -43,7 +43,8 @@ An attention refresh token acknowledges a specific project transfer after presen
 | `resize(tabId, cols, rows)` | send `pty:resize`. During startup, main retains the latest size even before the shell exists. |
 | `kill(tabId)` | invoke `pty:kill` |
 | `mute(tabId, muted: boolean)` | send `pty:mute` |
-| `onData(cb(tabId, data, source))` | recv `pty:data` with `source: 'live' \| 'replay'` → unsubscribe fn |
+| `onData(cb(tabId, data, source, boundaries))` | recv `pty:data` with `source: 'live' \| 'replay'` and optional validated OSC 133 boundary offsets → unsubscribe fn |
+| `previewFile({ projectId, tabId, url, commandId? })` | invoke `pty:preview-file` → relative file preview from the launch connector, scoped to the current PTY presentation owner |
 | `onShellState(cb(payload))` | recv `pty:shell-state` with tab ID, state and `source: 'live' \| 'snapshot'` → unsubscribe fn |
 | `onExit(cb(tabId, exitCode: number))` | recv `pty:exit` → unsubscribe fn |
 | `onInitSent(cb(tabId))` | recv `pty:init-sent` → unsubscribe fn |
