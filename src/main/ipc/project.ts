@@ -13,6 +13,7 @@ import { PROJECT_MUTATION, type ProjectMutation } from '@shared/project-mutation
 import { getProjectsRepository } from '../projects/repository-provider';
 import { validateWorktreeAgent, WORKTREE_AGENT_SOURCE_INVALID, WORKTREE_AGENT_SOURCE_REQUIRED } from '@shared/worktree-child-config';
 import { readWorktreePrefsDraft, WORKTREE_PREF_KEYS, type WorktreePrefs } from '@shared/worktree-agent-prefs';
+import { removeSavedViewConsultations } from '../agent';
 
 export function registerProjectHandlers(): void {
   const snapshots = new WeakMap<Electron.WebContents, { id: string; projectId: string; view: AgentViewConfig; saving?: boolean }>();
@@ -85,6 +86,9 @@ export function registerProjectHandlers(): void {
     if (!canAccessProjectFrame(event, projectId)) throw new Error('Project belongs to another renderer');
     if (mutation?.kind === PROJECT_MUTATION.CONFIRM_WORKTREE_PREFS) throw new Error('Worktree preferences require provider confirmation');
     const result = await getProjectsRepository().mutate(projectId, mutation);
+    if (result.ok && mutation.kind === PROJECT_MUTATION.FORGET_AGENT_VIEW) {
+      await removeSavedViewConsultations(projectId, mutation.sessionId);
+    }
     if (result.ok && mutation.kind === PROJECT_MUTATION.EDIT) {
       const main = getMainWindow()?.webContents;
       if (main && main !== event.sender && !main.isDestroyed()) main.send(IPC.PROJECT_CHANGED);

@@ -41,7 +41,9 @@ export function ConsultationInspectPanel({ row, store, onClose }: {
           <strong className="agent-consultation-provider" title={title}>{title}</strong>
           <div className="agent-consultation-header-badges">
             <StatusBadge>Read-only consultant</StatusBadge>
-            <StatusBadge role="status" tone={row.state === 'completed' ? 'success' : 'neutral'}>{row.state}</StatusBadge>
+            <StatusBadge role="status" tone={!row.hibernated && row.state === 'completed' ? 'success' : 'neutral'}>
+              {row.hibernated ? 'Sleeping' : row.state}
+            </StatusBadge>
           </div>
         </div>
         <PanelButton variant="icon" aria-label="Close consultation transcript" onClick={onClose}>
@@ -59,7 +61,7 @@ export function ConsultationInspectPanel({ row, store, onClose }: {
         )}
         {messages.map(message => <AgentMessage key={message.id} message={message} />)}
       </div>
-      <footer>Read-only consultation · memory only</footer>
+      <footer>Read-only consultation</footer>
     </aside>
   );
 }

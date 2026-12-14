@@ -1959,6 +1959,10 @@ button.agent-perm-option {
   color: var(--agent-success);
 }
 
+.agent-consultation-sleeping .agent-task-icon {
+  color: var(--text-muted);
+}
+
 .agent-consultation-failed :is(.agent-task-icon, .agent-consultation-label, .agent-consultation-summary) {
   color: var(--agent-error);
 }

@@ -1368,6 +1368,9 @@ export function createClaudeBackend(): ServerBackend {
         if (intent?.permissionMode) await applyPreference(CONFIG_EDIT_KEYS.PERMISSION_MODE, intent.permissionMode);
         // Start the actual child query with no user messages. Use its control
         // channel so confirmation precedes any work and applies to this query.
+        if (isConsultant && restoreConversation && restoreContext?.lastSdkSessionId) {
+          await restoreSession(cwd, restoreContext.lastSdkSessionId, appId);
+        }
         const active = ensureSession(cwd, restoreContext?.lastSdkSessionId ?? undefined, appId);
         const timeout = setTimeout(() => active.abort.abort(), AUTH_PROBE_TIMEOUT_MS);
         try {

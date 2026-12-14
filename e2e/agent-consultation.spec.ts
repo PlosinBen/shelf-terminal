@@ -1,8 +1,26 @@
 import { FAKE_RETIRED_MODEL } from '../agent-server/providers/fake/test-env';
 import { CONSULTATION_OP } from '../src/shared/agent-consultation';
+import { PROJECT_MUTATION } from '../src/shared/project-mutations';
 import { connectToProject, expect, modalDismissed, openAgentTab, sendAgentPrompt, shelfModalPanel, test } from './helpers';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { launchElectron } from './launch-electron';
+import type { Page } from '@playwright/test';
 
-test.use({ homeProjectDirectories: false, capsDelayMs: 3_000 });
+test.use({ homeProjectDirectories: false, capsDelayMs: 3_000, isolatedLocalHome: true });
+
+async function enableConsultations(page: Page, projectName: string) {
+  const project = page.locator('.sidebar-item', { hasText: projectName });
+  await project.click();
+  await project.click({ button: 'right' });
+  await page.locator('.context-menu').getByRole('button', { name: 'Edit', exact: true }).click();
+  const editor = await shelfModalPanel(page, '.project-edit-panel');
+  const optIn = editor.getByRole('checkbox', { name: 'Allow read-only consultation' });
+  await expect(optIn).not.toBeChecked();
+  await optIn.check();
+  await editor.getByRole('button', { name: 'Save', exact: true }).click();
+  await modalDismissed(editor);
+}
 
 test('inspects, completes and dismisses read-only consultations', async ({ shelfApp: { app, page, userDataDir } }, info) => {
   await page.evaluate(cwd => window.shelfApi.project.add({
@@ -15,17 +33,8 @@ test('inspects, completes and dismisses read-only consultations', async ({ shelf
     ] });
   });
   await page.reload();
-  const project = page.locator('.sidebar-item', { hasText: 'Consultation fixture' });
-  await project.click();
-  await project.click({ button: 'right' });
-  await page.locator('.context-menu').getByRole('button', { name: 'Edit', exact: true }).click();
-  const editor = await shelfModalPanel(page, '.project-edit-panel');
   // Test mode substitutes the fake backend for the product-facing Claude provider.
-  const optIn = editor.getByRole('checkbox', { name: 'Allow read-only consultation' });
-  await expect(optIn).not.toBeChecked();
-  await optIn.check();
-  await editor.getByRole('button', { name: 'Save', exact: true }).click();
-  await modalDismissed(editor);
+  await enableConsultations(page, 'Consultation fixture');
 
   await connectToProject(page);
   await openAgentTab(page);
@@ -152,4 +161,87 @@ test('inspects, completes and dismisses read-only consultations', async ({ shelf
       db.close();
     }
   })).toEqual({ ownerFold: true, consultantReply: false });
+});
+
+test('restores a sleeping consultation after restart and resumes its provider session from MCP', async ({ shelfApp }, info) => {
+  test.setTimeout(90_000);
+  const { app, page, userDataDir } = shelfApp;
+  const project = await page.evaluate(cwd => window.shelfApi.project.add({
+    name: 'Sleeping consultation fixture', cwd, connection: { type: 'local' }, maxTabs: 5,
+  }), userDataDir);
+  await page.reload();
+  await enableConsultations(page, project.name);
+  await connectToProject(page);
+  await openAgentTab(page);
+
+  const sendConsult = (target: typeof page, args: Record<string, string>) =>
+    sendAgentPrompt(target, `apptool:${CONSULTATION_OP.CONSULT}:${JSON.stringify(args)}`);
+  const initialPrompt = 'Original consultation prompt (fake_consultation_no_submit)';
+  await sendConsult(page, { provider: 'claude', model: 'fake-model', prompt: initialPrompt });
+  await sendConsult(page, { provider: 'claude', model: 'fake-model-pro', prompt: 'missing-conversation-on-wake fake_consultation_no_submit' });
+  await expect(page.getByRole('region', { name: 'Consultations' }).getByRole('img', { name: 'idle' })).toHaveCount(2);
+  const receipts = await page.locator('.agent-msg-reply', { hasText: `apptool ${CONSULTATION_OP.CONSULT}` }).allTextContents();
+  const [id, missingId] = receipts.map(receipt => receipt.match(/"consultationId":"([^"]+)"/)?.[1]);
+  expect(id && missingId).toBeTruthy();
+  const savedRecord = path.join(userDataDir, 'projects', project.id, 'consultations', `${id}.json`);
+  const targetContext = (id: string | undefined) => path.join(userDataDir, 'home', '.shelf', 'agent-context', `${id}.json`);
+  const { ownerTabId: originalTabId, ownerAgentViewId } = JSON.parse(await fs.readFile(savedRecord, 'utf8')).snapshot;
+  await expect(fs.stat(targetContext(id))).resolves.toBeDefined();
+  await page.getByRole('button', { name: 'Close Claude', exact: true }).click();
+  await expect(page.locator('.agent-workspace')).toHaveCount(0);
+  await page.locator('.tab-add').click({ button: 'right' });
+  await page.getByRole('button', { name: 'Reopen Claude', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Consultations' }).getByRole('img', { name: 'Sleeping' })).toHaveCount(2);
+  await app.close();
+
+  const restart = () => launchElectron({
+    args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
+    env: { ...process.env, HOME: path.join(userDataDir, 'home'), TMPDIR: path.join(userDataDir, 'tmp'),
+      NODE_ENV: 'test', SHELF_TEST_MODE: '1' },
+  });
+  const reopened = await restart();
+  try {
+    const restored = await reopened.firstWindow();
+    await restored.locator('.sidebar-item', { hasText: project.name }).click();
+    await connectToProject(restored);
+    await restored.locator('.tab-add').click({ button: 'right' });
+    await restored.getByRole('button', { name: 'Reopen Claude', exact: true }).click();
+    const workspace = restored.locator('.agent-workspace:visible');
+    const rows = workspace.getByRole('region', { name: 'Consultations' }).getByRole('listitem');
+    const row = rows.filter({ has: restored.getByText('Claude · fake-model', { exact: true }) });
+    await expect(rows.getByRole('img', { name: 'Sleeping' })).toHaveCount(2);
+    await expect(row.getByRole('img', { name: 'Sleeping' })).toBeVisible();
+    await expect.poll(async () => JSON.parse(await fs.readFile(savedRecord, 'utf8')).snapshot.ownerTabId).not.toBe(originalTabId);
+    await expect(row).toHaveClass(/agent-consultation-sleeping/);
+    await row.getByRole('button', { name: 'View', exact: true }).click();
+    const inspect = workspace.getByRole('complementary', { name: 'Consultation transcript' });
+    await expect(inspect.locator('.agent-consultation-header').getByRole('status')).toHaveAttribute('data-tone', 'neutral');
+    await expect(inspect.getByText(initialPrompt, { exact: true })).toBeVisible();
+    await expect(inspect.locator('.agent-msg-reply')).toHaveText('Fake read-only consultation');
+    await expect(inspect.locator('footer')).toHaveText('Read-only consultation');
+    await workspace.screenshot({ path: info.outputPath('consultation-hibernated.png'), animations: 'disabled' });
+
+    await sendConsult(restored, { consultationId: id!, prompt: 'Follow up after restart' });
+    await expect(row.getByRole('img', { name: 'completed' })).toBeVisible();
+    await expect(inspect.getByText('Follow up after restart', { exact: true })).toBeVisible();
+    await expect(inspect.getByText(initialPrompt, { exact: true })).toBeVisible();
+    await row.getByRole('button', { name: 'Dismiss consultation' }).click();
+    await expect(rows).toHaveCount(1);
+    await expect(fs.stat(savedRecord)).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect.poll(() => fs.stat(targetContext(id)).then(() => 'present', error => error.code)).toBe('ENOENT');
+
+    await sendConsult(restored, { consultationId: missingId!, prompt: 'This follow-up must not start a blank conversation' });
+    await expect(rows.getByRole('img', { name: 'failed' })).toBeVisible();
+    await expect(rows).toContainText('Fake original conversation is unavailable');
+    await restored.getByRole('button', { name: 'Close Claude', exact: true }).click();
+    await expect(workspace).toHaveCount(0);
+    await expect(restored.evaluate(({ projectId, sessionId, kind }) =>
+      window.shelfApi.project.update(projectId, { kind, sessionId }),
+    { projectId: project.id, sessionId: ownerAgentViewId as string, kind: PROJECT_MUTATION.FORGET_AGENT_VIEW }))
+      .resolves.toEqual({ ok: true });
+    await expect(fs.stat(path.join(path.dirname(savedRecord), `${missingId}.json`))).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect.poll(() => fs.stat(targetContext(missingId)).then(() => 'present', error => error.code)).toBe('ENOENT');
+  } finally {
+    await reopened.close();
+  }
 });

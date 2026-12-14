@@ -8,6 +8,8 @@ import type { AgentMessage, AgentProvider, AppSettings } from '@shared/types';
 import type { WorktreePrefs } from '@shared/worktree-agent-prefs';
 import type { AppToolContext } from './app-tool';
 import type { AgentEvent } from './types';
+import { createIdleTracker, type IdleTrackerDeps } from './idle-tracker';
+import type { consultationStore, ConsultationRecord } from './consultation-store';
 
 export interface ConsultationOwner {
   tabId: string;
@@ -20,9 +22,12 @@ interface Consultant {
   initialize(): Promise<{ currentModel?: string; authRequired?: boolean }>;
   query(prompt: string): AsyncIterable<AgentEvent>;
   stop(): Promise<void>;
+  hibernate?(): void;
+  clearContext?(): Promise<void>;
   dispose(): void;
 }
 
+export const CONSULTATION_IDLE_TEARDOWN_MINUTES = 5;
 const NO_CONCLUSION = 'The consultant finished without submitting a conclusion. You can follow up in the same session.';
 
 interface Turn {
@@ -32,11 +37,10 @@ interface Turn {
   drained: boolean;
 }
 
-interface Entry {
-  snapshot: ConsultationSnapshot;
-  history: ConsultationRawEvent[];
+interface Entry extends ConsultationRecord {
   session?: Consultant;
   turn?: Turn;
+  transcriptSave?: ReturnType<typeof setTimeout>;
 }
 
 interface ConsultantSinks {
@@ -49,7 +53,10 @@ interface Dependencies {
   owner(ctx: AppToolContext): ConsultationOwner | undefined;
   providers(projectId: string): readonly AgentProvider[] | undefined;
   profiles(): AppSettings['agentProfiles'];
-  create(owner: ConsultationOwner, provider: AgentProvider, id: string, prefs: WorktreePrefs, sinks: ConsultantSinks): Consultant;
+  create(owner: ConsultationOwner, provider: AgentProvider, id: string, prefs: WorktreePrefs, sinks: ConsultantSinks, resume?: boolean): Consultant;
+  store?: typeof consultationStore;
+  clearContext?(snapshot: ConsultationSnapshot): Promise<void>;
+  timer?: Pick<IdleTrackerDeps, 'setTimer' | 'clearTimer'>;
   update(snapshot: ConsultationSnapshot): void;
   raw(tabId: string, event: ConsultationRawEvent): void;
   fold(tabId: string, message: AgentMessage): void;
@@ -71,6 +78,36 @@ function preference(value: unknown, fallback?: string): string | undefined {
 export function createConsultationManager(deps: Dependencies) {
   const entries = new Map<string, Entry>();
   const userPrompts = new Map<string, number>();
+  const idle = createIdleTracker({
+    ...deps.timer,
+    timeoutMinutes: CONSULTATION_IDLE_TEARDOWN_MINUTES,
+    onIdle(id) {
+      const entry = entries.get(id);
+      if (!entry?.session?.hibernate || !canHibernate(entry)) return;
+      entry.session.hibernate();
+      update(entry, { hibernated: true });
+    },
+  });
+
+  function canHibernate(entry: Entry) {
+    const { state, hibernated } = entry.snapshot;
+    return live(entry) && !hibernated && entry.turn?.drained && !entry.turn.stopping
+      && (state === 'completed' || state === 'idle');
+  }
+
+  function armIdle(entry: Entry) {
+    if (entry.session?.hibernate && canHibernate(entry)) idle.arm(entry.snapshot.consultationId);
+  }
+
+  function persist(entry: Entry) {
+    cancelTranscriptSave(entry);
+    try { deps.store?.save(entry); } catch (error) { deps.report(error); }
+  }
+
+  function cancelTranscriptSave(entry: Entry) {
+    clearTimeout(entry.transcriptSave);
+    entry.transcriptSave = undefined;
+  }
 
   function owner(ctx: AppToolContext): ConsultationOwner {
     const view = !ctx.consultationId && ctx.isActive?.() !== false ? deps.owner(ctx) : undefined;
@@ -91,6 +128,7 @@ export function createConsultationManager(deps: Dependencies) {
 
   function update(entry: Entry, patch: Partial<ConsultationSnapshot>) {
     entry.snapshot = { ...entry.snapshot, ...patch };
+    if (live(entry)) persist(entry);
     deps.update({ ...entry.snapshot });
   }
 
@@ -102,13 +140,49 @@ export function createConsultationManager(deps: Dependencies) {
     if (!live(entry)) return;
     const raw = { consultationId: entry.snapshot.consultationId, offset: entry.history.length, event };
     entry.history.push(raw);
+    if (deps.store && !entry.transcriptSave) {
+      entry.transcriptSave = setTimeout(() => persist(entry), 250);
+    }
     deps.raw(entry.snapshot.ownerTabId, raw);
   }
 
   function release(entry: Entry) {
+    idle.forget(entry.snapshot.consultationId);
     const session = entry.session;
     entry.session = undefined;
     session?.dispose();
+  }
+
+  function forget(entry: Entry, clearContext = deps.clearContext): Promise<void> | undefined {
+    const { snapshot, session } = entry;
+    deps.store?.remove(snapshot.projectId, snapshot.consultationId);
+    cancelTranscriptSave(entry);
+    idle.forget(snapshot.consultationId);
+    entry.session = undefined;
+    const cleanup = session?.clearContext
+      ? session.clearContext()
+      : clearContext?.(snapshot);
+    if (cleanup) return cleanup.catch(deps.report).finally(() => session?.dispose());
+    else session?.dispose();
+  }
+
+  function createSession(view: ConsultationOwner, entry: Entry, resume?: boolean) {
+    const { consultationId, provider } = entry.snapshot;
+    return deps.create(view, provider, consultationId, entry.prefs ?? {}, {
+      event: event => record(entry, { ...event }),
+      phase: activity => {
+        if (live(entry) && entry.snapshot.state === 'starting') update(entry, { activity });
+      },
+      disconnected: error => {
+        if (!live(entry) || !entry.session || entry.snapshot.hibernated) return;
+        release(entry);
+        if (entry.turn && (entry.snapshot.state === 'starting' || entry.snapshot.state === 'running')) {
+          settle(entry, entry.turn, 'failed', error);
+        } else {
+          update(entry, { state: 'failed', error });
+        }
+      },
+    }, resume);
   }
 
   function settle(entry: Entry, turn: Turn, state: 'completed' | 'failed' | 'idle', content: string) {
@@ -168,17 +242,20 @@ export function createConsultationManager(deps: Dependencies) {
       }
     } finally {
       turn.drained = true;
+      if (entry.transcriptSave) persist(entry);
+      armIdle(entry);
     }
   }
 
   function dispatch(entry: Entry, prompt: string, initialize: boolean, start?: () => Consultant) {
+    idle.touch(entry.snapshot.consultationId);
     const turn: Turn = {
       startedAt: Date.now(), userPrompt: userPrompts.get(entry.snapshot.ownerTabId) ?? 0, drained: false,
     };
     entry.turn = turn;
     update(entry, {
       state: initialize ? 'starting' : 'running', startedAt: turn.startedAt, settledAt: undefined,
-      readyForReview: undefined, error: undefined,
+      readyForReview: undefined, error: undefined, hibernated: undefined,
     });
     const receipt = { consultationId: entry.snapshot.consultationId, provider: entry.snapshot.provider, state: entry.snapshot.state };
     void Promise.resolve().then(() => {
@@ -198,6 +275,7 @@ export function createConsultationManager(deps: Dependencies) {
   function close(match: (snapshot: ConsultationSnapshot) => boolean) {
     for (const [id, entry] of entries) {
       if (!match(entry.snapshot)) continue;
+      if (entry.transcriptSave) persist(entry);
       entries.delete(id);
       release(entry);
       userPrompts.delete(entry.snapshot.ownerTabId);
@@ -226,12 +304,13 @@ export function createConsultationManager(deps: Dependencies) {
         if (args.profile !== undefined) throw new Error('Profile is only supported when starting a consultation');
         const entry = find(view, text(args.consultationId, 'consultationId'));
         if (entry.snapshot.dismissed || entry.snapshot.state === 'failed') throw new Error('consultation_closed');
-        if (!entry.turn?.drained || entry.turn.stopping) throw new Error('busy');
+        if (entry.turn && (!entry.turn.drained || entry.turn.stopping)) throw new Error('busy');
         if (!(deps.providers(view.projectId) ?? []).includes(entry.snapshot.provider)) {
           throw new Error('Consultation provider is disabled. Enable it in Project Edit.');
         }
-        const { consultationId } = dispatch(entry, prompt, false);
-        return { consultationId, state: 'running' as const };
+        if (entry.session) dispatch(entry, prompt, false);
+        else dispatch(entry, prompt, true, () => createSession(view, entry, true));
+        return { consultationId: entry.snapshot.consultationId, state: 'running' as const };
       }
       if (args.provider !== undefined && !isAgentProvider(args.provider)) throw new Error('Invalid consultation provider');
       const defaults = selectAgentProfile(deps.profiles(), 'consultant', args.provider,
@@ -247,23 +326,9 @@ export function createConsultationManager(deps: Dependencies) {
       const entry: Entry = { snapshot: {
         consultationId: id, ownerTabId: view.tabId, ownerAgentViewId: view.sessionId, projectId: view.projectId,
         provider, requestedModel: model, state: 'starting', startedAt: Date.now(), dismissed: false,
-      }, history: [] };
+      }, history: [], prefs };
       entries.set(id, entry);
-      return dispatch(entry, prompt, true, () => deps.create(view, provider, id, prefs, {
-        event: event => record(entry, { ...event }),
-        phase: activity => {
-          if (live(entry) && entry.snapshot.state === 'starting') update(entry, { activity });
-        },
-        disconnected: error => {
-          if (!live(entry) || !entry.session) return;
-          release(entry);
-          if (entry.turn && (entry.snapshot.state === 'starting' || entry.snapshot.state === 'running')) {
-            settle(entry, entry.turn, 'failed', error);
-          } else {
-            update(entry, { state: 'failed', error });
-          }
-        },
-      }));
+      return dispatch(entry, prompt, true, () => createSession(view, entry));
     },
     get(args: Record<string, unknown>, ctx: AppToolContext) {
       const view = owner(ctx);
@@ -283,7 +348,10 @@ export function createConsultationManager(deps: Dependencies) {
       }).catch(error => {
         if (live(entry) && entry.snapshot.state === 'running' && turn.drained) settle(entry, turn, 'idle', NO_CONCLUSION);
         throw error;
-      }).finally(() => { turn.stopping = undefined; });
+      }).finally(() => {
+        turn.stopping = undefined;
+        armIdle(entry);
+      });
       await turn.stopping;
       return { status: STATUS.REQUESTED };
     },
@@ -300,6 +368,28 @@ export function createConsultationManager(deps: Dependencies) {
     listForTab(tabId: string) {
       return [...entries.values()].filter(entry => entry.snapshot.ownerTabId === tabId && live(entry)).map(({ snapshot }) => ({ ...snapshot }));
     },
+    ownersForProject(projectId: string) {
+      const records = deps.store?.read(projectId) ?? [];
+      return [...new Set(records.map(({ snapshot }) => snapshot.ownerAgentViewId))];
+    },
+    attach(view: ConsultationOwner) {
+      let records: ConsultationRecord[];
+      try { records = deps.store?.read(view.projectId, view.sessionId) ?? []; }
+      catch (error) { deps.report(error); return; }
+      for (const record of records) {
+        const { snapshot } = record;
+        if (entries.has(snapshot.consultationId)) continue;
+        const entry: Entry = { ...record };
+        entries.set(snapshot.consultationId, entry);
+        const state = snapshot.state === 'running' ? 'idle' : snapshot.state === 'starting' ? 'failed' : snapshot.state;
+        update(entry, {
+          ownerTabId: view.tabId, state, activity: undefined,
+          hibernated: state === 'completed' || state === 'idle' ? true : undefined,
+          ...(snapshot.state === 'starting' ? { settledAt: Date.now(), error: 'Consultation startup was interrupted.' } : {}),
+          ...(snapshot.state === 'running' ? { settledAt: Date.now() } : {}),
+        });
+      }
+    },
     history(tabId: string, id: string) {
       const entry = entries.get(id);
       return entry?.snapshot.ownerTabId === tabId && live(entry) ? [...entry.history] : [];
@@ -307,8 +397,8 @@ export function createConsultationManager(deps: Dependencies) {
     dismiss(tabId: string, id: string) {
       const entry = entries.get(id);
       if (!entry || entry.snapshot.ownerTabId !== tabId || !live(entry)) return false;
+      void forget(entry);
       update(entry, { dismissed: true });
-      release(entry);
       entry.history = [];
       return true;
     },
@@ -318,6 +408,27 @@ export function createConsultationManager(deps: Dependencies) {
       userPrompts.delete(tabId);
     },
     closeProject(projectId: string) { close(snapshot => snapshot.projectId === projectId); },
+    async removeSaved(projectId: string, ownerAgentViewId?: string, clearContext = deps.clearContext) {
+      const records = deps.store?.read(projectId, ownerAgentViewId) ?? [];
+      const pending: Promise<void>[] = [];
+      const ownedRecords = new Map(records.map(record => [record.snapshot.consultationId, record]));
+      for (const [id, entry] of entries) {
+        const { snapshot } = entry;
+        if (snapshot.projectId === projectId && (ownerAgentViewId === undefined || snapshot.ownerAgentViewId === ownerAgentViewId)) {
+          ownedRecords.set(id, entry);
+        }
+      }
+      for (const [id, record] of ownedRecords) {
+        const cleanup = !record.snapshot.dismissed && forget(record, clearContext);
+        if (cleanup) pending.push(cleanup);
+        const entry = entries.get(id);
+        if (entry && !entry.snapshot.dismissed) {
+          update(entry, { dismissed: true });
+        }
+        entries.delete(id);
+      }
+      await Promise.all(pending);
+    },
     dispose() { close(() => true); userPrompts.clear(); },
   };
 }

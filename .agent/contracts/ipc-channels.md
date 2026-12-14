@@ -326,15 +326,18 @@ only. See [delegation contract](agent-delegation.md).
 
 ## consultation (`shelfApi.consultation`)
 
-The [consultation API types](../../src/shared/agent-consultation.ts) define the snapshot and history event envelopes. Main validates each invoke against the registered owner tab and its current renderer. Main sends updates and raw events to the window presenting that tab, including detached project windows.
+The [consultation API types](../../src/shared/agent-consultation.ts) define the snapshot and history event envelopes. Main validates snapshot, history, and dismissal requests against the registered owner tab and its current renderer. Owner discovery is project-scoped. Main sends updates and raw events to the window presenting the tab, including detached project windows.
 
 Each raw event carries its zero-based `offset` within the consultation history. The same offset identifies the event in the live feed and replay, including stream chunks whose message IDs repeat.
+
+`hibernated: true` is an independent snapshot flag for a sleeping `completed` or `idle` consultation. Its history remains available from the current owner tab. Reattachment converts saved `running` rows to sleeping `idle` and saved `starting` rows to `failed`.
 
 | Method | Effect |
 |---|---|
 | `list(tabId)` | Read snapshots for consultations still visible under the owner tab. |
-| `getHistory(tabId, consultationId)` | Read the consultant's in-memory event history while its row is visible. |
-| `dismiss(tabId, consultationId)` | Dispose the consultant and release its raw history. The owner can still retrieve an already submitted conclusion through MCP. |
+| `owners(projectId)` | List saved Agent View IDs with undismissed consultations for a Project owned by the calling renderer. Used by View retention and the New tab menu. |
+| `getHistory(tabId, consultationId)` | Read the consultant's event history while its row is visible, including saved events. |
+| `dismiss(tabId, consultationId)` | Delete the saved record, release the consultant, and attempt target context cleanup. The owner can still retrieve an already submitted conclusion through MCP until the owner tab closes. |
 | `onUpdate(cb(tabId, snapshot))` | Subscribe to snapshot changes, including dismissal. |
 | `onRawEvent(cb(tabId, event))` | Subscribe to raw consultant events. |
 

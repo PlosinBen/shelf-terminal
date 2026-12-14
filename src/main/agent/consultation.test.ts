@@ -17,7 +17,7 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function fixture(allowed?: AgentProvider[]) {
+function fixture(allowed?: AgentProvider[], overrides?: Partial<Parameters<typeof createConsultationManager>[0]>) {
   let providers = allowed;
   const defaults: AppSettings['agentProfiles'] = [{ id: 'review', name: 'Review', provider: 'claude', model: 'configured', effort: 'high', worker: false, consultant: true }];
   const sessions: ReturnType<typeof fakeSession>[] = [];
@@ -36,6 +36,7 @@ function fixture(allowed?: AgentProvider[]) {
       initialize: init, query,
       end: () => finish?.(),
       stop: vi.fn(async () => { finish?.(); }),
+      hibernate: vi.fn(),
       dispose: vi.fn(() => { finish?.(); }),
     };
   }
@@ -57,7 +58,7 @@ function fixture(allowed?: AgentProvider[]) {
     profiles: () => defaults,
     create, init, wake, update: vi.fn(), raw: vi.fn(), fold: vi.fn(), report: vi.fn(),
   };
-  const manager = createConsultationManager(deps);
+  const manager = createConsultationManager({ ...deps, ...overrides });
 
   function start(extra = {}, ctx: AppToolContext = caller) {
     return manager.consult({ provider: 'claude', prompt: 'Review the diff', ...extra }, ctx).consultationId;
@@ -75,6 +76,74 @@ function fixture(allowed?: AgentProvider[]) {
 }
 
 describe('consultation manager', () => {
+  it('hibernates only after the completed turn drains and wakes the same session on follow-up', async () => {
+    let fireIdle: (() => void) | undefined;
+    const setTimer = vi.fn((callback: () => void, _ms: number) => {
+      fireIdle = callback;
+      return 1 as unknown as ReturnType<typeof setTimeout>;
+    });
+    const f = fixture(['claude'], { timer: { setTimer, clearTimer: vi.fn() } });
+    const id = f.start();
+    await f.running(id);
+    f.manager.submit({ consultationId: id, content: 'Reviewed' }, consultantContext(id));
+    expect(setTimer).not.toHaveBeenCalled();
+    f.sessions[0].end();
+    await vi.waitFor(() => expect(setTimer).toHaveBeenCalledWith(expect.any(Function), 300_000));
+    fireIdle?.();
+    expect(f.sessions[0].hibernate).toHaveBeenCalledOnce();
+    expect(f.manager.get({ consultationId: id }, caller)).toMatchObject({ state: 'completed', hibernated: true });
+    expect(f.manager.history(caller.agentTabId, id).length).toBeGreaterThan(0);
+    f.manager.consult({ consultationId: id, prompt: 'Follow up' }, caller);
+    await vi.waitFor(() => expect(f.sessions[0].query).toHaveBeenCalledTimes(2));
+    expect(f.create).toHaveBeenCalledTimes(1);
+    expect(f.manager.get({ consultationId: id }, caller)?.hibernated).toBeUndefined();
+    f.manager.dispose();
+  });
+
+  it('restores only the saved owner, normalizes interrupted states, and fails closed before querying when resume fails', async () => {
+    const records = new Map<string, import('./consultation-store').ConsultationRecord>();
+    const store = {
+      save: vi.fn(record => records.set(record.snapshot.consultationId, structuredClone({
+        snapshot: record.snapshot, history: record.history, prefs: record.prefs,
+      }))),
+      read: vi.fn((projectId, viewId) => [...records.values()].filter(({ snapshot }) =>
+        snapshot.projectId === projectId && (viewId === undefined || snapshot.ownerAgentViewId === viewId))),
+      remove: vi.fn((_projectId, id) => { records.delete(id); }),
+    };
+    const before = fixture(['claude'], { store });
+    const running = before.start({ model: 'saved', effort: 'high' });
+    await before.running(running);
+    const starting = before.start();
+    before.manager.closeTab(caller.agentTabId);
+    expect(records.size).toBe(2);
+
+    const rebound = { ...caller, agentTabId: 'tab-new' } as const;
+    const owner = (ctx: AppToolContext) => ctx.agentTabId === rebound.agentTabId && ctx.agentViewId === rebound.agentViewId
+      ? { tabId: rebound.agentTabId, sessionId: rebound.agentViewId, projectId: rebound.projectId, provider: rebound.provider }
+      : undefined;
+    const clearContext = vi.fn().mockResolvedValue(undefined);
+    const after = fixture(['claude'], { store, owner, clearContext });
+    after.manager.attach({ ...owner(rebound)!, sessionId: secondCaller.agentViewId });
+    expect(after.manager.listForTab(rebound.agentTabId)).toEqual([]);
+    after.manager.attach(owner(rebound)!);
+    expect(after.create).not.toHaveBeenCalled();
+    expect(after.manager.get({ consultationId: running }, rebound)).toMatchObject({ state: 'idle', hibernated: true, ownerTabId: 'tab-new' });
+    expect(after.manager.get({ consultationId: starting }, rebound)).toMatchObject({ state: 'failed' });
+    expect(after.manager.history(rebound.agentTabId, running)).toHaveLength(2);
+    after.init.mockRejectedValueOnce(new Error('Original provider session missing'));
+    after.manager.consult({ consultationId: running, prompt: 'Follow up' }, rebound);
+    await vi.waitFor(() => expect(after.manager.get({ consultationId: running }, rebound)).toMatchObject({
+      state: 'failed', error: 'Original provider session missing',
+    }));
+    expect(after.create).toHaveBeenCalledWith(owner(rebound), 'claude', running, { model: 'saved', effort: 'high' }, expect.anything(), true);
+    expect(after.sessions[0].query).not.toHaveBeenCalled();
+    expect(after.manager.dismiss(rebound.agentTabId, running)).toBe(true);
+    expect(records.has(running)).toBe(false);
+    await after.manager.removeSaved(rebound.projectId, rebound.agentViewId);
+    expect(records.size).toBe(0);
+    expect(clearContext).toHaveBeenCalledTimes(2);
+  });
+
   it('discovers and dispatches eligible named profiles and rejects profile changes on follow-up', async () => {
     const f = fixture(['claude']);
     expect(f.manager.list(caller).profiles).toEqual([
@@ -83,7 +152,7 @@ describe('consultation manager', () => {
     expect(() => f.manager.consult({ profile: 'missing', prompt: 'Review' }, caller)).toThrow('Unknown agent profile');
     expect(() => f.manager.consult({ profile: 'Review', provider: 'codex', prompt: 'Review' }, caller)).toThrow('provider does not match');
     const result = f.manager.consult({ profile: ' review ', prompt: 'Review', model: 'override' }, caller);
-    await vi.waitFor(() => expect(f.create).toHaveBeenCalledWith(expect.anything(), 'claude', result.consultationId, { model: 'override' }, expect.anything()));
+    await vi.waitFor(() => expect(f.create).toHaveBeenCalledWith(expect.anything(), 'claude', result.consultationId, { model: 'override' }, expect.anything(), undefined));
     expect(() => f.manager.consult({ consultationId: result.consultationId, profile: 'Review', prompt: 'Again' }, caller)).toThrow('only supported when starting');
     f.manager.closeTab(caller.agentTabId);
   });
@@ -114,7 +183,7 @@ describe('consultation manager', () => {
     const id = f.start(args);
     expect(f.manager.get({}, caller)).toMatchObject({ consultationId: id, state: 'starting' });
     await f.running(id);
-    expect(f.create).toHaveBeenCalledWith(expect.objectContaining({ projectId: caller.projectId }), 'claude', id, prefs, expect.anything());
+    expect(f.create).toHaveBeenCalledWith(expect.objectContaining({ projectId: caller.projectId }), 'claude', id, prefs, expect.anything(), undefined);
     expect(f.manager.get({}, caller)?.requestedModel).toBe(prefs.model);
     expect(f.sessions[0].query).toHaveBeenCalledWith(expect.stringContaining(`Consultation ID: ${id}\n`));
     expect(f.sessions[0].query).toHaveBeenCalledWith(expect.stringContaining(CONSULTATION_TOOL.SUBMIT));

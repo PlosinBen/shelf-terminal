@@ -24,7 +24,7 @@ Main binds the caller's project, View, tab and provider to its transport and che
 | Operation | Contract |
 |---|---|
 | `consultation.list` | Returns eligible providers and profiles, the caller provider and visible consultations. Provider summaries include model and effort from a sole eligible profile when available. A disabled role yields empty provider and profile lists. |
-| `consultation.consult` | Returns immediately with a new consultation ID in `starting` state. Startup accepts a provider or named profile. Follow-up by ID requires the same owner, a live session, a drained previous turn and current project authorization. Follow-up rejects a supplied profile. |
+| `consultation.consult` | Returns immediately with a new consultation ID in `starting` state. Startup accepts a provider or named profile. Follow-up by ID requires the same project and owner View, a drained previous turn if present, and current project authorization. A sleeping consultation resumes its original provider conversation before sending the prompt. Missing or unrestorable provider context produces a `failed` snapshot. Follow-up rejects a supplied profile. |
 | `consultation.get` | Read a snapshot by ID or the latest active consultation or submitted result. A submitted conclusion remains readable after dismissal until the owner closes. |
 | `consultation.stop` | Confirm interruption of a running turn and retain the session for follow-up. |
 | `consultation.submit` | Accept the bound consultant's conclusion once per turn and emit a `Consult (<provider>)` Markdown fold to the owner timeline. The subtitle shows the model when available, elapsed time and first non-empty line. Legacy `Consult` folds retain their read-only Markdown rendering. |

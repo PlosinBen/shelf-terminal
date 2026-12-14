@@ -194,6 +194,7 @@ export const IPC = {
 
   // Agent (Renderer → Main)
   CONSULTATION_LIST: 'consultation:list',
+  CONSULTATION_OWNERS: 'consultation:owners',
   CONSULTATION_HISTORY: 'consultation:history',
   CONSULTATION_DISMISS: 'consultation:dismiss',
   CONSULTATION_UPDATE: 'consultation:update',

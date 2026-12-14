@@ -1158,7 +1158,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
             response = await client.request('thread/resume', { threadId: resumeId, ...params });
             resumed = true;
           } catch (err) {
-            if (recovery || restoreConversation || !isMissingCodexRolloutError(err, resumeId)) throw err;
+            if (isConsultant || recovery || restoreConversation || !isMissingCodexRolloutError(err, resumeId)) throw err;
             // A persisted pointer can outlive its rollout (manual cleanup,
             // config-home migration, or upstream retention). Clear it before
             // starting so a failed thread/start cannot wedge every later send

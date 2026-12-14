@@ -7,6 +7,7 @@ import { log } from '@shared/logger';
 //   <userData>/projects/<projectId>/
 //     notes.md          — user-facing markdown scratch pad
 //     images/<uuid>.png — pasted images for notes
+//     consultations/<uuid>.json — saved consultation snapshots and transcripts
 //
 // New per-project artifacts should live under projectDir(id) so that
 // removing a project cleans up everything in one shot via removeProjectStorage.

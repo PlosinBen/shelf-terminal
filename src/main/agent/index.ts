@@ -1,6 +1,7 @@
-import { CONSULTANT_ROLE } from '@shared/agent-consultation';
+import { CONSULTANT_ROLE, type ConsultationSnapshot } from '@shared/agent-consultation';
 import { configureConsultationTools } from './app-tool';
 import { createConsultationManager } from './consultation';
+import { consultationStore } from './consultation-store';
 import { registerConsultationIpc } from './consultation-ipc';
 import { sendProjectAgentEvent } from '../detached-project-windows';
 import { cancelTabAuthorizations } from '../authorization';
@@ -168,6 +169,11 @@ const messageSender = createMessageSender({
   report: (context, error) => log.warn('agent', `message submission ${context}: ${error instanceof Error ? error.message : JSON.stringify(error)}`),
 });
 const consultations = createConsultationManager({
+  store: consultationStore,
+  clearContext: async snapshot => {
+    const project = getProjectsRepository().get(snapshot.projectId);
+    if (project) await clearConsultationContext(snapshot, project.connection);
+  },
   owner: ctx => {
     const session = ctx.agentTabId ? sessions.get(ctx.agentTabId) : undefined;
     if (!session?.projectId || !session.ready || session.disconnecting || session.connectionDead
@@ -181,7 +187,7 @@ const consultations = createConsultationManager({
     return project?.allowConsultation ? projectAgentProviderEntries(project, import.meta.env.DEV).map(([provider]) => provider) : [];
   },
   profiles: () => getSettings().agentProfiles,
-  create: (owner, provider, id, prefs, sinks) => {
+  create: (owner, provider, id, prefs, sinks, resume) => {
     const session = sessions.get(owner.tabId);
     if (!session || session.disconnecting || session.sessionId !== owner.sessionId) throw new Error('Consultation owner changed before startup');
     const { connection, cwd } = session;
@@ -199,6 +205,7 @@ const consultations = createConsultationManager({
         onFailure: error => log.warn('consultation', String(error)),
       },
       { consultationId: id, provider },
+      resume,
     );
     return {
       initialize: () => backend.getCapabilities!(cwd),
@@ -211,6 +218,8 @@ const consultations = createConsultationManager({
         });
       },
       stop: () => backend.stop(),
+      hibernate: () => backend.dispose(),
+      clearContext: () => backend.clearStoredContext(cwd),
       dispose: () => backend.dispose(),
     };
   },
@@ -233,6 +242,17 @@ const consultations = createConsultationManager({
   },
   report: error => log.warn('consultation', String(error)),
 });
+
+async function clearConsultationContext(snapshot: ConsultationSnapshot, connection: Connection) {
+  const home = await createConnector(connection).resolveHomePath();
+  const backend = createRemoteBackend(connection, undefined, snapshot.provider, snapshot.consultationId);
+  try { await backend.clearStoredContext(home); }
+  finally { backend.dispose(); }
+}
+
+export async function removeSavedViewConsultations(projectId: string, sessionId: string) {
+  await consultations.removeSaved(projectId, sessionId);
+}
 
 function delegationViews(): DelegationView[] {
   return [...sessions.values()].flatMap(session => {
@@ -973,6 +993,7 @@ async function startSession(
   };
 
   sessions.set(tabId, session);
+  consultations.attach({ tabId, sessionId, projectId: project.id, provider });
   registerExecMemorySource(tabId, provider, connection);
 
   // Init lifecycle hint for the renderer's loading spinner / retry UI.
@@ -1352,12 +1373,16 @@ function destroySession(tabId: string, retry = false): boolean {
 }
 
 /** Main-owned project teardown used by durable project removal orchestration. */
-export async function destroyProjectAgentSessions(projectId: string): Promise<number> {
-  consultations.closeProject(projectId);
+export async function destroyProjectAgentSessions(projectId: string, connection: Connection): Promise<number> {
   const tabIds = [...sessions.values()]
     .filter((session) => session.projectId === projectId)
     .map((session) => session.tabId);
-  await Promise.all(tabIds.map((tabId) => destroySession(tabId)));
+  try {
+    await consultations.removeSaved(projectId, undefined, snapshot => clearConsultationContext(snapshot, connection));
+  } finally {
+    consultations.closeProject(projectId);
+    await Promise.all(tabIds.map((tabId) => destroySession(tabId)));
+  }
   return tabIds.length;
 }
 

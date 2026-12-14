@@ -21,9 +21,9 @@ interface ProjectCleanupSnapshot {
 
 interface ProjectCleanupDependencies {
   readonly removeStorage: (projectId: string) => Promise<void>;
-  readonly teardownProject: (projectId: string) => Promise<{ confirmed: boolean; unconfirmedTabIds: string[] }>;
+  readonly teardownProject: (projectId: string, connection: Connection) => Promise<{ confirmed: boolean; unconfirmedTabIds: string[] }>;
   readonly removeTargetHistory: typeof removeTargetProjectHistory;
-  readonly createRuntime: typeof createConnector;
+  readonly createRuntime: (connection: Connection) => Pick<ReturnType<typeof createConnector>, 'homePath' | 'exec'>;
   readonly appId: () => string;
 }
 
@@ -32,8 +32,8 @@ const DEFAULT_DEPENDENCIES: ProjectCleanupDependencies = {
     await getRecordRepository().removeProject(projectId);
     await removeProjectStorage(projectId);
   },
-  teardownProject: async (projectId) => {
-    await destroyProjectAgentSessions(projectId);
+  teardownProject: async (projectId, connection) => {
+    await destroyProjectAgentSessions(projectId, connection);
     return teardownProjectPtys(projectId);
   },
   removeTargetHistory: removeTargetProjectHistory,
@@ -71,22 +71,25 @@ export function createProjectCleanup(
       const failures: unknown[] = [];
       const snapshot = snapshots.get(projectId);
       if (snapshot) {
-        const runtime = dependencies.createRuntime(snapshot.connection);
-        const home = await runtime.homePath();
-        const targetPath = deriveTargetHistoryPaths(home, snapshot.appId, snapshot.projectId).projectRoot;
+        let runtime: ReturnType<ProjectCleanupDependencies['createRuntime']> | undefined;
+        let targetPath: string | undefined;
         try {
-          const teardown = await dependencies.teardownProject(projectId);
-          if (!teardown.confirmed) {
-            throw new ProjectHistoryCleanupError(
-              `terminal exit unconfirmed: ${teardown.unconfirmedTabIds.join(', ')}`,
-              targetPath,
-            );
-          }
-          await dependencies.removeTargetHistory(
-            runtime, snapshot.appId, snapshot.projectId,
-          );
+          runtime = dependencies.createRuntime(snapshot.connection);
+          const home = await runtime.homePath();
+          targetPath = deriveTargetHistoryPaths(home, snapshot.appId, snapshot.projectId).projectRoot;
         } catch (error) {
-          failures.push(error instanceof ProjectHistoryCleanupError
+          failures.push(error);
+        }
+        try {
+          const teardown = await dependencies.teardownProject(projectId, snapshot.connection);
+          if (!teardown.confirmed) {
+            throw new Error(`terminal exit unconfirmed: ${teardown.unconfirmedTabIds.join(', ')}`);
+          }
+          if (runtime && targetPath) {
+            await dependencies.removeTargetHistory(runtime, snapshot.appId, snapshot.projectId);
+          }
+        } catch (error) {
+          failures.push(error instanceof ProjectHistoryCleanupError || targetPath === undefined
             ? error
             : new ProjectHistoryCleanupError(
               error instanceof Error ? error.message : String(error),

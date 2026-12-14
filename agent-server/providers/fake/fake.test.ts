@@ -446,7 +446,11 @@ it('submits a deterministic consultant result without running ordinary fake scen
   expect(callMain).toHaveBeenCalledExactlyOnceWith(CONSULTATION_OP.SUBMIT, {
     consultationId: 'consult-1', content: 'Fake consultation conclusion',
   });
-  expect(msgs).toMatchObject([{ type: 'status', state: 'streaming' }, { type: 'status', state: 'idle' }]);
+  expect(msgs).toMatchObject([
+    { type: 'status', state: 'streaming' },
+    { type: 'context_patch', patch: { lastSdkSessionId: 'fake-consultation-consult-1' } },
+    { type: 'status', state: 'idle' },
+  ]);
   vi.mocked(callMain).mockClear();
   await backend.query(makeInput('Consultation ID: consult-1\nfake_consultation_no_submit'), send);
   expect(callMain).not.toHaveBeenCalled();

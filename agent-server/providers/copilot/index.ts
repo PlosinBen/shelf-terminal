@@ -813,7 +813,7 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
           publishContextUsage();
           return session;
         } catch (err) {
-          if (input.requireExisting || !isMissingCopilotSessionError(err, input.resumeId)) throw err;
+          if (isConsultant || input.requireExisting || !isMissingCopilotSessionError(err, input.resumeId)) throw err;
           // A persisted pointer can outlive the CLI's session storage. Clear it
           // before starting so a failed session/new cannot wedge every retry on
           // the same stale id. Context loss is visible, not silent.

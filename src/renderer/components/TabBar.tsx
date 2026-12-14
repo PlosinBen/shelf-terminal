@@ -72,6 +72,7 @@ export function TabBar() {
   // Fetched fresh each time the + menu opens (grants change out-of-band when the
   // user approves a web.fetch). Scoped by project id — never app-wide grants.
   const [webShortcuts, setWebShortcuts] = useState<string[]>([]);
+  const [consultationOwners, setConsultationOwners] = useState<string[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
   const activeTabRef = useRef<HTMLDivElement>(null);
@@ -87,6 +88,7 @@ export function TabBar() {
     setContextMenu(null);
     setAddMenu({ x: left, y: bottom, trigger: event.type === 'click' && event.detail === 0 ? event.currentTarget : undefined });
     setWebShortcuts([]);
+    setConsultationOwners([]);
   };
 
   useEffect(() => {
@@ -99,6 +101,9 @@ export function TabBar() {
       .catch(() => {
         if (current) setWebShortcuts([]);
       });
+    void window.shelfApi.consultation.owners(projectId).then(owners => {
+      if (current) setConsultationOwners(owners);
+    }).catch(error => console.warn('[consultation] could not list saved Views', error));
     return () => { current = false; };
   }, [addMenu, projectId, addDisabledReason]);
 
@@ -432,6 +437,20 @@ export function TabBar() {
               Agent ({meta.label})
             </button>
           ))}
+          {consultationOwners.map(sessionId => {
+            const view = project.agentViews[sessionId];
+            const provider = view?.provider;
+            if (!isAgentProvider(provider) || project.tabs.some(tab => tab.sessionId === sessionId)) return null;
+            return (
+              <button
+                key={sessionId}
+                className="context-menu-item"
+                onClick={() => { emitNewAgentTab(project.id, provider, sessionId); setAddMenu(null); }}
+              >
+                Reopen {view.name ?? providerLabel(provider)}
+              </button>
+            );
+          })}
           <div className="context-menu-divider" />
           <button
             className="context-menu-item"

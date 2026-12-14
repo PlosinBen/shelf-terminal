@@ -110,7 +110,7 @@ retrying cleanup does not save the config again.
 Before Project deletion, renderer stages an IndexedDB pending-cleanup entry for every Agent record
 in every removed project. After durable config deletion, it waits for backend teardown and renderer history writes, then clears history and its pending entry atomically. Retry/Cancel is available; cancelled/failed clears retain durable retry inventory for startup. Main target/storage cleanup retains its separate retry result.
 
-Closing/disconnecting collects a View only when neither Default nor runtime references it. Removing a Default collects an already-closed View after successful save; a still-live View remains until close. Startup applies the same rule to unused canonical records. Collection clears history before forgetting metadata, runs within the per-project update queue, and does not scan unknown history or delete provider-native files. Referenced unknown-provider records remain retained.
+Closing/disconnecting collects a View only when it has no Default reference, live tab, Autopilot reference, or undismissed consultation. Removing a Default makes an already-closed View eligible for collection after successful save. Startup applies the same retention rules. Collection clears history before forgetting metadata, runs within the per-project update queue, and does not scan unknown history or delete provider-native files. Referenced unknown-provider records remain retained.
 
 Effective target comparison is defined by `src/shared/project-target.ts`:
 
@@ -243,7 +243,7 @@ Manual Agent creation uses the required-provider `emitNewAgentTab` / `onNewAgent
 
 ## Runtime tab defaults and Quick Commands
 
-`Save to Default` retains label/color and the actual variant: Terminal command, Web URL, or Agent provider plus stable sessionId. It does not copy prefs or allocate a replacement session. Same-session duplicates cannot append or mutate the existing entry. Closing a runtime View does not remove its Default reference; a Default or live runtime reference retains its record/history. Removing a Default in Project Settings does not close a live tab. With neither reference remaining, collection waits for teardown and history writers, clears owned history, then forgets metadata as described above.
+`Save to Default` retains label/color and the actual variant: Terminal command, Web URL, or Agent provider plus stable sessionId. It does not copy prefs or allocate a replacement session. Same-session duplicates cannot append or mutate the existing entry. Closing a runtime View does not remove its Default reference, and removing a Default in Project Settings does not close a live tab. Closed Views with undismissed consultations can be reopened from the New tab menu using the existing session ID. Collection of unreferenced Views waits for teardown and history writers, clears owned history, then forgets metadata.
 
 Manual Agent creation persists a fresh empty-prefs record, refreshes, and then mounts its runtime tab. It never infers settings from another same-provider View. Main initialization validates Project target, provider/session ownership and exclusive live mounting. Per-exec initialization reads that View's latest prefs.
 

@@ -46,6 +46,7 @@ export interface ConsultationSnapshot {
   requestedModel?: string;
   confirmedModel?: string;
   state: 'starting' | 'running' | 'idle' | 'completed' | 'failed';
+  hibernated?: boolean;
   activity?: string;
   startedAt: number;
   settledAt?: number;
@@ -57,13 +58,14 @@ export interface ConsultationSnapshot {
 
 export interface ConsultationRawEvent {
   consultationId: string;
-  /** Zero-based offset in this consultation's in-memory history. */
+  /** Zero-based offset in this consultation's history. */
   offset: number;
   event: { type: string; [field: string]: unknown };
 }
 
 export interface ConsultationApi {
   list(tabId: string): Promise<ConsultationSnapshot[]>;
+  owners(projectId: string): Promise<string[]>;
   getHistory(tabId: string, consultationId: string): Promise<ConsultationRawEvent[]>;
   dismiss(tabId: string, consultationId: string): Promise<boolean>;
   onUpdate(callback: (tabId: string, snapshot: ConsultationSnapshot) => void): () => void;

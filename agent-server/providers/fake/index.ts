@@ -963,6 +963,11 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
         send({ type: 'status', state: 'streaming', sessionId: input.sessionId });
         try {
           const id = /^Consultation ID: ([\w-]+)$/mi.exec(input.prompt)?.[1];
+          if (id) {
+            const lastSdkSessionId = input.prompt.includes('missing-conversation-on-wake')
+              ? 'fake-missing-conversation' : `fake-consultation-${id}`;
+            send({ type: 'context_patch', patch: { lastSdkSessionId } });
+          }
           if (id && !input.prompt.includes('fake_consultation_no_submit')) {
             const content = input.prompt.includes('fake_consultation_code_block')
               ? 'Fake consultation conclusion\n\n```text\nRead-only evidence\n```'

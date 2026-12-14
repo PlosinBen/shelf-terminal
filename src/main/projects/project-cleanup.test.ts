@@ -32,6 +32,27 @@ describe('project cleanup', () => {
     expect(removeStorage).toHaveBeenCalledOnce();
   });
 
+  it('still tears down sessions and deletes local records when the target home is unavailable', async () => {
+    const teardownProject = vi.fn(async () => ({ confirmed: true, unconfirmedTabIds: [] }));
+    const removeStorage = vi.fn(async () => {});
+    const cleanup = createProjectCleanup({
+      appId: () => 'app-1',
+      createRuntime: () => ({
+        homePath: async () => { throw new Error('Target is unavailable'); },
+        exec: vi.fn(),
+      }),
+      teardownProject,
+      removeStorage,
+    });
+    cleanup.capture?.(project);
+
+    await expect(cleanup.cleanup(project.id)).rejects.toMatchObject({
+      errors: [expect.objectContaining({ message: 'Target is unavailable' })],
+    });
+    expect(teardownProject).toHaveBeenCalledWith(project.id, project.connection);
+    expect(removeStorage).toHaveBeenCalledWith(project.id);
+  });
+
   it('tears down sessions before target history and leaves local cleanup last', async () => {
     const order: string[] = [];
     const runtime = { homePath: vi.fn(async () => '/home/ben'), exec: vi.fn() } as any;

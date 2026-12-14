@@ -123,20 +123,24 @@ async function cleanupAgentViews(projectId: string, candidates: readonly string[
     const { tasks, parents } = await window.shelfApi.autopilot.current();
     const retained = [...parents.map(p => p.parent), ...tasks.flatMap(t => t.workers)].filter(v => v.projectId === projectId);
     const disposable = candidates.filter(id => !retained.some(v => v.agentViewId === id));
-    await queueProjectUpdate(projectId, () => collectUnusedAgentViews(projectId, disposable, {
-      getProject: getProjectById,
-      settle: waitForAgentViewTeardown,
-      clear: async sessionId => {
-        const result = await runProjectOperation(`clear Agent history ${sessionId}`, () => clearAgentSession(sessionId));
-        if (result.status === 'cancelled') throw result.error;
-      },
-      forget: async (id, sessionId) => {
-        const result = await runProjectOperation(`forget Agent View ${sessionId}`, () =>
-          projectCoordinator.save(id, { kind: PROJECT_MUTATION.FORGET_AGENT_VIEW, sessionId }));
-        if (result.status === 'cancelled') throw result.error;
-        if (!result.value.ok) throw new Error(`Unexpected cleanup conflict projectId=${id} sessionId=${sessionId}`);
-      },
-    }));
+    await queueProjectUpdate(projectId, async () => {
+      if (!disposable.length || !getProjectById(projectId)) return;
+      const consultationOwners = new Set(await window.shelfApi.consultation.owners(projectId));
+      await collectUnusedAgentViews(projectId, disposable.filter(id => !consultationOwners.has(id)), {
+        getProject: getProjectById,
+        settle: waitForAgentViewTeardown,
+        clear: async sessionId => {
+          const result = await runProjectOperation(`clear Agent history ${sessionId}`, () => clearAgentSession(sessionId));
+          if (result.status === 'cancelled') throw result.error;
+        },
+        forget: async (id, sessionId) => {
+          const result = await runProjectOperation(`forget Agent View ${sessionId}`, () =>
+            projectCoordinator.save(id, { kind: PROJECT_MUTATION.FORGET_AGENT_VIEW, sessionId }));
+          if (result.status === 'cancelled') throw result.error;
+          if (!result.value.ok) throw new Error(`Unexpected cleanup conflict projectId=${id} sessionId=${sessionId}`);
+        },
+      });
+    });
   } catch (error) {
     console.warn('[agent-view] cleanup incomplete; ownership retained for retry', { projectId, candidates, error });
     showProjectNotice({ projectId, severity: 'warning', message: 'Agent history cleanup incomplete. Remaining View records will be retried on next startup.' });
@@ -867,7 +871,7 @@ export function App() {
       if (addTab(projectIndex) && !proj.tabs.length) void scanProjectWorktrees(projectId);
     });
 
-    const offNewAgentTab = onNewAgentTab(async (projectId, provider) => {
+    const offNewAgentTab = onNewAgentTab(async (projectId, provider, savedSessionId) => {
       if (getDetachedProjects().includes(projectId)) return;
       const projectIndex = getProjectIndexById(projectId);
       const proj = getProjectById(projectId);
@@ -878,6 +882,13 @@ export function App() {
       await queueProjectUpdate(projectId, async () => {
         const current = getProjectById(projectId);
         if (!current || getTabOpenBlockReason(current)) return;
+        if (savedSessionId) {
+          if (current.agentViews[savedSessionId]?.provider === resolvedProvider
+            && !current.tabs.some(tab => tab.sessionId === savedSessionId)) {
+            addTab(getProjectIndexById(projectId), undefined, undefined, undefined, 'agent', resolvedProvider, undefined, savedSessionId);
+          }
+          return;
+        }
         const created = await runProjectOperation('create Agent View', () =>
           projectCoordinator.save(projectId, {
             kind: PROJECT_MUTATION.CREATE_AGENT_VIEW, provider: resolvedProvider,

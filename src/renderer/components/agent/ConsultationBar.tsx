@@ -47,13 +47,15 @@ function ConsultationRow({ row, selected, now, onView, onDismiss }: {
   }
 
   const elapsed = Math.max(0, Math.floor(((row.settledAt ?? now) - row.startedAt) / 1000));
-  const activity = row.error ?? (row.readyForReview ? 'Ready for review' : row.activity ?? row.state);
+  const activity = row.hibernated ? (row.readyForReview ? 'Sleeping · Ready for review' : 'Sleeping') :
+    row.error ?? (row.readyForReview ? 'Ready for review' : row.activity ?? row.state);
   const summary = dismissError ? 'Could not dismiss consultation.' : `${activity} · ${elapsed}s`;
   const title = consultationTitle(row);
   return (
-    <li className={`agent-task-row agent-consultation-row agent-consultation-${row.state}`}>
-      <span className="agent-task-icon" aria-label={row.state} role="img">
+    <li className={`agent-task-row agent-consultation-row agent-consultation-${row.hibernated ? 'sleeping' : row.state}`}>
+      <span className="agent-task-icon" aria-label={row.hibernated ? 'Sleeping' : row.state} role="img">
         {active ? <span className="agent-loading-spinner agent-task-spinner" /> :
+          row.hibernated ? <span aria-hidden="true">☾</span> :
           row.state === 'completed' ? <CheckIcon size={14} /> :
           row.state === 'failed' ? <CloseIcon size={14} /> : <span aria-hidden="true">·</span>}
       </span>

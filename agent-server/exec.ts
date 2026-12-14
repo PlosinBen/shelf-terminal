@@ -393,11 +393,15 @@ const worktreePreparation = new AbortController();
 // One exec serves one Shelf session. Keep the consultant boundary through
 // account refreshes and prohibit switching an initialized View into that role.
 let consultantProvider: Provider | undefined;
+let consultantSessionId: string | undefined;
+let consultantContextCleared = false;
 let normalSessionStarted = false;
 
 function sessionContextSend(provider: Provider, sessionId: string | undefined, output: SendFn): SendFn {
-  if (consultantProvider) return event => { if (event.type !== 'context_patch') output(event); };
-  return wrapSendForContext(provider, sessionId, output);
+  const persist = wrapSendForContext(provider, sessionId, output);
+  return event => {
+    if (!consultantContextCleared || event.type !== 'context_patch') persist(event);
+  };
 }
 
 let worktreePreferenceLookup: Promise<void> | undefined;
@@ -467,7 +471,7 @@ async function handleSend(msg: IncomingMessage, bindWorkInterrupt: NonNullable<Q
   const provider = msg.provider ?? CLAUDE_PROVIDER;
   let backend: ServerBackend;
   try {
-    if (consultantProvider && (provider !== consultantProvider || !activeBackend)) {
+    if (consultantProvider && (provider !== consultantProvider || msg.sessionId !== consultantSessionId || !activeBackend)) {
       throw new Error('Consultant session is not initialized for this provider');
     }
     backend = getAccountBackend(provider, msg.accountGeneration);
@@ -486,7 +490,7 @@ async function handleSend(msg: IncomingMessage, bindWorkInterrupt: NonNullable<Q
 
   // Hydrate persisted context once per execution — providers read fields they care
   // about (e.g. `lastSdkSessionId`) without touching disk themselves.
-  const restoreContext = consultantProvider ? undefined : loadRestoreContextFor(provider, msg.sessionId);
+  const restoreContext = loadRestoreContextFor(provider, msg.sessionId);
   const accountSend = accountOutput(provider, msg.accountGeneration, send);
   const cache = backend.refreshAccountStatus ? accountCache(provider, msg.accountGeneration) : undefined;
   backend.bindSessionSend?.(sessionContextSend(provider, msg.sessionId, accountSend));
@@ -738,11 +742,14 @@ rl.on('line', (line) => {
         try {
           if (msg.role === CONSULTANT_ROLE) {
             if (normalSessionStarted) throw new Error('Cannot switch an Agent View to consultant mode');
+            if (!msg.sessionId) throw new Error('Missing consultant session identity');
             consultantProvider ??= provider;
+            consultantSessionId ??= msg.sessionId;
           } else if (!consultantProvider) {
             normalSessionStarted = true;
           }
           if (consultantProvider && consultantProvider !== provider) throw new Error('Cannot switch consultant provider');
+          if (consultantProvider && consultantSessionId !== msg.sessionId) throw new Error('Cannot switch consultant session');
           const backend = getAccountBackend(provider, msg.accountGeneration);
           if (msg.appId) lastAppId = msg.appId;
           // Create the config-home + project skills before caps — the CLI spawns
@@ -750,7 +757,10 @@ rl.on('line', (line) => {
           // by then (codex errors if CODEX_HOME is absent → misreported as auth).
           ensureConfigHome(backend, msg.appId);
           ensureSkillsProjected(backend, msg.appId);
-          const restoreContext = consultantProvider ? undefined : loadRestoreContextFor(provider, msg.sessionId);
+          const restoreContext = loadRestoreContextFor(provider, msg.sessionId);
+          if (consultantProvider && msg.restoreConversation === true && !restoreContext?.lastSdkSessionId) {
+            throw new Error('The original consultation conversation is unavailable');
+          }
           const contextSend = sessionContextSend(provider, msg.sessionId, accountOutput(provider, msg.accountGeneration, send));
           if ((msg.worktreePrefs || msg.role === AUTOPILOT_WORKER_ROLE) && msg.requestId) {
             const deferred: OutgoingMessage[] = [];
@@ -775,7 +785,7 @@ rl.on('line', (line) => {
             restoreContext,
             msg.worktreePrefs,
             consultantProvider ? CONSULTANT_ROLE : msg.role,
-            !consultantProvider && msg.restoreConversation === true,
+            msg.restoreConversation === true,
           );
           activeBackend = backend;
           account.signedIn = !!caps && !caps.authRequired;
@@ -924,7 +934,8 @@ rl.on('line', (line) => {
       break;
     }
     case 'clear_context': {
-      if (msg.sessionId) {
+      if (msg.sessionId && (!consultantProvider || msg.sessionId === consultantSessionId)) {
+        if (consultantProvider) consultantContextCleared = true;
         deleteContext(msg.sessionId);
         // Tell every provider that has cached state for this session to drop it,
         // so they don't try to resume from a now-deleted lastSdkSessionId on

@@ -264,3 +264,7 @@ server 已 running 時取消無效，而 snapshot 僅有 ID／state，若唯一�
 另核對 clientMsgId 與 status；逾時／寫入失敗撤銷 response handler。一般非取消
 狀態的 confirmed-vanished 仍要留資料遺失告警，不可為壓掉正常取消 log 一律吞掉。
 此契約只涵蓋逐則 queued 取消，不改 bulk stop／ESC 的既有政策。
+
+## agent-core#15 — 顧問閒置五分鐘即休眠  ·  [Decision]
+
+顧問的五分鐘休眠是內建策略，獨立於一般 Agent tab 的 `agentIdleTeardownMinutes` 設定。背景顧問在回合結束後常被保留供檢閱，釋放 exec 與 CLI 可降低這些閒置程序的成本。一般 Agent tab 維持預設 `0`，讓使用者自行取捨前景喚醒延遲。顧問喚醒須先恢復原 provider 對話，確保追問仍帶有原對話脈絡。

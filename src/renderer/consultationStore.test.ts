@@ -21,6 +21,7 @@ function fixture() {
   const offUpdate = vi.fn();
   const offRaw = vi.fn();
   const api: ConsultationApi = {
+    owners: vi.fn(async () => []),
     list: () => list.promise,
     getHistory: () => history.promise,
     dismiss: vi.fn(async () => true),

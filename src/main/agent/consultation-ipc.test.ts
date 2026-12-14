@@ -24,6 +24,9 @@ vi.mock('electron', () => ({
 vi.mock('../projects/repository-provider', () => ({
   getProjectsRepository: () => ({ get: mocks.getProject }),
 }));
+vi.mock('./consultation-store', () => ({
+  consultationStore: { read: vi.fn(() => []), save: vi.fn(), remove: vi.fn() },
+}));
 vi.mock('../skills-projection', async importOriginal => ({
   ...await importOriginal<typeof import('../skills-projection')>(),
   projectSkillsLocal: vi.fn(),
@@ -41,7 +44,7 @@ it('authorizes all consultation IPC requests against the owner tab before readin
   const handlers = new Map<string, Parameters<IpcMain['handle']>[1]>();
   const event = {} as IpcMainInvokeEvent;
   const ipc = { handle: (channel: string, handler: Parameters<IpcMain['handle']>[1]) => { handlers.set(channel, handler); } };
-  const consultations = { listForTab: vi.fn(() => []), history: vi.fn(() => []), dismiss: vi.fn(() => true) };
+  const consultations = { listForTab: vi.fn(() => []), ownersForProject: vi.fn(() => []), history: vi.fn(() => []), dismiss: vi.fn(() => true) };
   vi.mocked(hasRegisteredTab).mockImplementation((sender, tabId) => sender === event && tabId === 'owner');
   registerConsultationIpc(ipc, consultations);
   for (const channel of [IPC.CONSULTATION_LIST, IPC.CONSULTATION_HISTORY, IPC.CONSULTATION_DISMISS]) {
@@ -129,7 +132,7 @@ it('wires the owner, ephemeral backend, timeline fold, internal sender and disco
     expect(mocks.createRemoteBackend.mock.calls[1]).toMatchObject([
       connection, undefined, 'fake', first, expect.any(Function), undefined, undefined, expect.any(Function),
       expect.any(Function), undefined, expect.any(Function), projectId, undefined,
-      expect.objectContaining({ read: expect.any(Function) }), { consultationId: first, provider: 'fake' },
+      expect.objectContaining({ read: expect.any(Function) }), { consultationId: first, provider: 'fake' }, undefined,
     ]);
     expect(mocks.createRemoteBackend.mock.calls[1][13].read()).toMatchObject({
       role: CONSULTANT_ROLE, worktreePrefs: { model: 'confirmed' },

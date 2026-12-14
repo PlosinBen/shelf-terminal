@@ -185,8 +185,10 @@ export function createRemoteBackend(
     onReady?(): void;
   },
   viewContext?: Pick<AppToolContext, 'agentViewId' | 'agentTabId' | 'consultationId' | 'provider'>,
+  resumeConversation = false,
 ): AgentBackend & {
   wake(cwd: string): Promise<void>;
+  clearStoredContext(cwd: string): Promise<void>;
   queryPreferenceOptions(cwd: string, draft: WorktreePrefs, signal: AbortSignal): Promise<WorktreePrefsOptions>;
 } {
   let remoteProc: RemoteProcess | null = null;
@@ -198,7 +200,7 @@ export function createRemoteBackend(
   let cancelCapabilities: (() => void) | undefined;
   let initializing: { proc: RemoteProcess; epoch: number; promise: Promise<ProviderCapabilities> } | null = null;
   let waking: Promise<RemoteProcess> | undefined;
-  let restoreConversation = false;
+  let restoreConversation = resumeConversation;
   function invalidateInitialization(): void {
     cancelControl?.();
     cancelCapabilities?.();
@@ -400,6 +402,7 @@ export function createRemoteBackend(
         if (remoteProc !== proc || initializationEpoch !== epoch) throw new Error('Agent initialization superseded by session replacement');
         if (latest?.worktreePrefs || latest?.role) proc.sendLine({ type: WORKTREE_PREFS_RPC.ACCEPT, requestId });
         initializedProc = proc;
+        restoreConversation = false;
       }
       return caps;
     });
@@ -424,7 +427,6 @@ export function createRemoteBackend(
         onSessionEvent?.({ type: 'auth_required', provider: providerLabel(provider) });
         throw new Error('Agent sign-in is required before sending input');
       }
-      restoreConversation = false;
       initializationSource?.onReady?.();
       return proc;
     })().catch(error => {
@@ -743,6 +745,12 @@ export function createRemoteBackend(
       if (sessionId && remoteProc) {
         remoteProc.sendLine({ type: 'clear_context', sessionId });
       }
+    },
+
+    async clearStoredContext(cwd: string) {
+      const proc = await ensureProcReady(cwd);
+      if (!proc || !sessionId) throw new Error('Could not open agent-server to clear the saved context');
+      proc.sendLine({ type: 'clear_context', sessionId });
     },
 
     startLogin(cwd: string) {

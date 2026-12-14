@@ -40,18 +40,18 @@ export const Events = {
   WORKTREE_RESCAN: 'worktree-rescan',
   WORKTREE_CLOSE: 'worktree-close',   // (projectId, kind: 'finish' | 'abandon')
   WORKTREE_FINISH_COMPLETED: 'worktree-finish-completed', // ({ subProjectId, parentProjectId, sourceLabel, targetBranch, worktreeRemoved })
-  NEW_AGENT_TAB: 'new-agent-tab',     // (projectId, provider)
+  NEW_AGENT_TAB: 'new-agent-tab',     // (projectId, provider, savedSessionId?)
   NEW_WEB_TAB: 'new-web-tab',         // (projectId, url?) — url pre-navigates the tab
   EXTERNAL_URL_INTENT_DECIDE: 'external-url-intent-decide', // (requestId, decision)
   EXTERNAL_URL_INTENT_REQUEST: 'external-url-intent-request', // (input)
 } as const;
 
-export function onNewAgentTab(handler: (projectId: string, provider: AgentProvider) => void) {
+export function onNewAgentTab(handler: (projectId: string, provider: AgentProvider, savedSessionId?: string) => void) {
   return on(Events.NEW_AGENT_TAB, handler);
 }
 
-export function emitNewAgentTab(projectId: string, provider: AgentProvider) {
-  emit(Events.NEW_AGENT_TAB, projectId, provider);
+export function emitNewAgentTab(projectId: string, provider: AgentProvider, savedSessionId?: string) {
+  emit(Events.NEW_AGENT_TAB, projectId, provider, savedSessionId);
 }
 
 type CloseTabArgs = [projectId: string, tabIndex: number];
