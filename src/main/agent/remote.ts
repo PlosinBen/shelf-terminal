@@ -1,4 +1,5 @@
 import { SKILL_RELOAD } from '@shared/skill-reload';
+import { parseAgentStreamDiagnostic } from '@shared/agent-stream-diagnostics';
 import { STOP_RECOVERY } from '@shared/agent-stop-recovery';
 import { BOARD_OP } from '@shared/agent-message-board';
 import { isConsultationOperation, type AgentSessionRole } from '@shared/agent-consultation';
@@ -1711,12 +1712,14 @@ export function parseRemoteMessage(msg: any): AgentEvent | null {
   }
 
   if (msg.type === 'stream') {
+    const streamDiagnostic = parseAgentStreamDiagnostic(msg.streamDiagnostic);
     return {
       type: 'stream',
       payload: {
         msgId: msg.msgId ?? `legacy-stream-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         type: msg.streamType ?? 'text',
         content: msg.content ?? '',
+        ...(streamDiagnostic ? { streamDiagnostic } : {}),
       },
     };
   }

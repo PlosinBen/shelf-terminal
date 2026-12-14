@@ -19,6 +19,7 @@ import { createAntigravityBackend } from './index';
 import { ANTIGRAVITY } from '@shared/antigravity';
 import { antigravitySkillsManifest } from './runtime';
 import { ANTIGRAVITY_TEST_GATE as GATE, ANTIGRAVITY_TEST_MCP, ANTIGRAVITY_TEST_QUOTA, ANTIGRAVITY_TEST_MANUAL_LOGIN as MANUAL } from './test-fixture';
+import { ANTIGRAVITY_TEST_STREAM as STREAM } from './test-fixture';
 
 const FIXTURE_SKILL = 'my-skill';
 
@@ -203,6 +204,17 @@ export function createAntigravityTestBackend(getShelfMcp: (role?: AgentSessionRo
             sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: JSON.stringify(result.content) },
           } });
         } finally { await mcp.close(); }
+      } else if (text === STREAM.SAME_ID || text === STREAM.DISTINCT_IDS) {
+        const sameId = text === STREAM.SAME_ID;
+        await client.notify('session/update', { sessionId: params.sessionId, update: {
+          sessionUpdate: 'agent_thought_chunk', messageId: sameId ? STREAM.COLLISION_ID : STREAM.THINKING_ID,
+          content: { type: 'text', text: STREAM.THINKING },
+        } });
+        if (sameId) await waitForFixtureFile(sessionCwd, STREAM.RELEASE);
+        await client.notify('session/update', { sessionId: params.sessionId, update: {
+          sessionUpdate: 'agent_message_chunk', messageId: sameId ? STREAM.COLLISION_ID : STREAM.TEXT_ID,
+          content: { type: 'text', text: STREAM.TEXT },
+        } });
       } else if (text === 'permission') {
         const result = await client.request('session/request_permission', { sessionId: params.sessionId,
           toolCall: { toolCallId: 'read-fixture', title: 'Read fixture' }, options: [

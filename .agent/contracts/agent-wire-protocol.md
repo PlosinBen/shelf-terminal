@@ -147,6 +147,7 @@ Incremental delta chunks for a streaming `reply` / `fold_text`. Session-scoped; 
 | `type` | `'stream'` | |
 | `msgId` | `string` | Ties the chunk to its finalize `message`. |
 | `streamType` | `'text'` \| `'thinking'` | Wire vocabulary kept for back-compat: `'text'` finalizes as `reply`, `'thinking'` as `fold_text`. |
+| `streamDiagnostic` | `{ sessionId: string; runId: string; executionId: string }` **?** | Antigravity ACP identifiers forwarded to renderer for logger correlation. The nested `executionId` is metadata. Routing and card identity continue to use the session sink and `msgId`. |
 | `content` | `string` | Delta chunk (append). |
 
 ```jsonc

@@ -7,6 +7,7 @@ import { SHELF_MCP_STATE, SHELF_MCP_FAILURE } from '@shared/shelf-mcp';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { AgentMsg } from './components/AgentMessage';
 import * as diagnostics from './debugLog';
+import { AGENT_STREAM_LOG_TAG } from '@shared/agent-stream-diagnostics';
 import { bindAgentStoreSubscriptions } from './agentTabSubscriptions';
 import { emitAgent } from './events';
 
@@ -459,6 +460,27 @@ describe('agentTabStore — message actions', () => {
     expect(msgs.length).toBe(1);
     expect((msgs[0] as any).content).toBe('Hello world');
     expect((msgs[0] as any).streaming).toBe(true);
+  });
+
+  it('traces mixed types in one buffer while retaining the first card type', () => {
+    const log = vi.spyOn(diagnostics, 'debugLog').mockImplementation(() => {});
+    const trace = { sessionId: 'acp-session', runId: 'turn', executionId: 'execution' };
+    appendChunk(TAB, 'same-id', 'private thought', 'thinking', trace);
+    appendChunk(TAB, 'same-id', 'private reply', 'text', trace);
+    appendChunk(TAB, 'same-id', 'private tail', 'text', trace);
+    vi.advanceTimersByTime(50);
+
+    expect(__getTabForTests(TAB)?.messages).toMatchObject([
+      { id: 'same-id', type: 'fold_text', body: { content: 'private thoughtprivate replyprivate tail' } },
+    ]);
+    const entries = log.mock.calls.filter(([tag]) => tag === AGENT_STREAM_LOG_TAG).map(([, message]) => message);
+    const merged = entries.filter(message => message.startsWith('buffer-merged-type '));
+    expect(merged).toHaveLength(1);
+    expect(JSON.parse(merged[0].slice(merged[0].indexOf(' ') + 1))).toMatchObject({
+      ...trace, msgId: 'same-id', streamType: 'text', targetType: 'thinking', length: 13,
+    });
+    expect(entries.join('\n')).not.toContain('private');
+    log.mockRestore();
   });
 
   it('appendChunk coalesces multiple chunks into a single notify', () => {

@@ -10,9 +10,92 @@ import { antigravityArtifact } from '../src/shared/antigravity-runtime';
 import { ANTIGRAVITY_PROVIDER, CODEX_PROVIDER } from '../src/shared/agent-providers';
 import { shelfPlacement, ShelfFileTypeMcp } from '../src/shared/shelf-paths';
 import { ANTIGRAVITY_TEST_GATE as GATE, ANTIGRAVITY_TEST_MCP as CUSTOM_MCP, ANTIGRAVITY_TEST_QUOTA as QUOTA, ANTIGRAVITY_TEST_MANUAL_LOGIN as MANUAL } from '../agent-server/providers/antigravity/test-fixture';
+import { ANTIGRAVITY_TEST_STREAM as STREAM } from '../agent-server/providers/antigravity/test-fixture';
+import { AGENT_STREAM_LOG_TAG } from '../src/shared/agent-stream-diagnostics';
 
 test.use({ homeProjectDirectories: false });
 const isolatedHomeTest = test.extend({ isolatedLocalHome: true });
+
+isolatedHomeTest('Antigravity correlates ACP, wire and renderer stream decisions in the log file', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
+  test.skip(!antigravityArtifact(process.platform, process.arch), ANTIGRAVITY.platformError);
+  const cwd = path.join(userDataDir, 'stream-diagnostics');
+  fs.mkdirSync(cwd);
+  const logsPath = await page.evaluate(async cwd => {
+    const settings = await window.shelfApi.settings.load();
+    await window.shelfApi.settings.save({ ...settings, logLevel: 'info' });
+    await window.shelfApi.project.add({
+      name: 'Antigravity stream fixture', cwd, connection: { type: 'local' }, maxTabs: 5,
+    });
+    return window.shelfApi.app.logsPath();
+  }, cwd);
+  await page.reload();
+  await page.locator('.sidebar-item', { hasText: 'Antigravity stream fixture' }).click();
+  const runtime = await connectToProject(page);
+  await runtime.locator('.tab-add').click({ button: 'right' });
+  await runtime.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
+  await runtime.locator('.agent-auth-pane:visible').getByRole('button', { name: 'Log in', exact: true }).click();
+  await expect(runtime.locator('.agent-textarea:visible')).toBeEnabled();
+
+  const tag = `[INFO][${AGENT_STREAM_LOG_TAG}] `;
+  const readLines = () => fs.readdirSync(logsPath, { recursive: true, encoding: 'utf8' })
+    .filter(file => file.endsWith('.log'))
+    .flatMap(file => fs.readFileSync(path.join(logsPath, file), 'utf8').split('\n'))
+    .filter(line => line.includes(tag));
+  const readEntries = () => readLines().map(line => {
+    const entry = line.slice(line.indexOf(tag) + tag.length);
+    const separator = entry.indexOf(' ');
+    return { stage: entry.slice(0, separator), ...JSON.parse(entry.slice(separator + 1)) };
+  });
+
+  await sendAgentPrompt(runtime, STREAM.SAME_ID);
+  await expect(runtime.locator('.fold-label:visible', { hasText: /^Thinking$/ })).toHaveCount(1);
+  fs.writeFileSync(path.join(cwd, STREAM.RELEASE), '');
+  await expect.poll(readEntries).toContainEqual(expect.objectContaining({
+    stage: 'apply-skipped-type', msgId: STREAM.COLLISION_ID, streamType: 'text', targetType: 'fold_text',
+  }));
+  await expect(runtime.locator('.agent-status-label:visible')).toHaveText('idle');
+  await expect(runtime.locator('.agent-msg-reply:visible')).toHaveCount(0);
+
+  await sendAgentPrompt(runtime, STREAM.DISTINCT_IDS);
+  await expect(runtime.locator('.agent-msg-reply:visible')).toHaveText(STREAM.TEXT);
+  await expect.poll(readEntries).toContainEqual(expect.objectContaining({
+    stage: 'applied-create', msgId: STREAM.TEXT_ID, streamType: 'text', targetType: 'reply',
+  }));
+
+  const entries = readEntries();
+  const assertRoute = (msgId: string, streamType: 'thinking' | 'text', applyStage: string, targetType: string) => {
+    const acp = entries.find(entry => entry.stage === 'acp' && entry.msgId === msgId && entry.streamType === streamType);
+    const origin = { msgId, streamType, runId: expect.any(String), sessionId: expect.any(String) };
+    const length = (streamType === 'thinking' ? STREAM.THINKING : STREAM.TEXT).length;
+    expect(acp).toMatchObject({ ...origin, providerMsgId: msgId, outcome: 'translated', length,
+      updateType: streamType === 'thinking' ? 'agent_thought_chunk' : 'agent_message_chunk' });
+    const tx = entries.find(entry => entry.stage === 'wire-tx' && entry.msgId === msgId && entry.streamType === streamType);
+    const route = { msgId, streamType, runId: acp.runId, sessionId: acp.sessionId };
+    expect(tx).toMatchObject({ ...route, executionId: expect.any(String), length });
+    for (const stage of ['received', 'buffered', applyStage]) {
+      expect(entries).toContainEqual(expect.objectContaining({
+        ...route, stage, executionId: tx.executionId, tabId: expect.any(String), length,
+        ...(stage === applyStage ? { targetType } : {}),
+      }));
+    }
+    return tx;
+  };
+  const collisionThought = assertRoute(STREAM.COLLISION_ID, 'thinking', 'applied-create', 'fold_text');
+  const collisionText = assertRoute(STREAM.COLLISION_ID, 'text', 'apply-skipped-type', 'fold_text');
+  const distinctThought = assertRoute(STREAM.THINKING_ID, 'thinking', 'applied-create', 'fold_text');
+  const distinctText = assertRoute(STREAM.TEXT_ID, 'text', 'applied-create', 'reply');
+  expect(collisionThought.executionId).toBe(collisionText.executionId);
+  expect(distinctThought.executionId).toBe(distinctText.executionId);
+  expect(distinctText.executionId).not.toBe(collisionText.executionId);
+  expect(distinctText.sessionId).toBe(collisionText.sessionId);
+  const evidence = readLines().join('\n');
+  for (const privateText of [STREAM.SAME_ID, STREAM.DISTINCT_IDS, STREAM.THINKING, STREAM.TEXT]) {
+    expect(evidence).not.toContain(privateText);
+  }
+  const evidencePath = testInfo.outputPath('antigravity-stream.log');
+  fs.writeFileSync(evidencePath, evidence);
+  await testInfo.attach('Antigravity stream diagnostic log', { path: evidencePath, contentType: 'text/plain' });
+});
 
 isolatedHomeTest('Antigravity copies the manual sign-in URL and verifies the original View after code submission', async ({ shelfApp: { app, page, userDataDir } }) => {
   test.skip(!antigravityArtifact(process.platform, process.arch), ANTIGRAVITY.platformError);

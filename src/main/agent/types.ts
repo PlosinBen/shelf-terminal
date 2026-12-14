@@ -46,6 +46,7 @@ export interface AgentStreamDelta {
   msgId: string;
   type: 'text' | 'thinking';
   content: string;
+  streamDiagnostic?: import('@shared/agent-stream-diagnostics').AgentStreamDiagnostic;
 }
 
 export type StatusSegmentSeverity = 'normal' | 'info' | 'warning' | 'critical';

@@ -93,7 +93,7 @@ export function bindAgentStoreSubscriptions(): () => void {
     const chunkType: 'text' | 'thinking' = c.type === 'thinking' ? 'thinking' : 'text';
     const delta: string = c.content ?? '';
     if (!chunkMsgId || !delta) return;
-    appendChunk(tabId, chunkMsgId, delta, chunkType);
+    appendChunk(tabId, chunkMsgId, delta, chunkType, c.streamDiagnostic);
   });
 
   const offStatus = onAgent('agent:onStatus', ({ tabId, status }) => {

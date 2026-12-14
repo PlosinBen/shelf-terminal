@@ -14,6 +14,7 @@ import type { AgentFile, AgentInitPhase, AgentLoginPrompt, AgentLoginResult, Age
 import { loadAgentMessagesLatest, saveAgentMessagesDelta, clearAgentSession } from './storage/agent-history';
 import { reconcileQueueSnapshot, type PendingSend } from './queue-reconcile';
 import { debugLog } from './debugLog';
+import { AGENT_STREAM_LOG_TAG, type AgentStreamDiagnostic } from '@shared/agent-stream-diagnostics';
 import { formatTabLogId } from '../shared/tab-id';
 import type { PermissionControlCapabilities } from '../shared/permission-controls';
 import type { ConfigEditKey } from '../shared/config-ack';
@@ -582,6 +583,7 @@ export function removeTab(tabId: string) {
     doSaveCallback(tabId, true);
   }
   tabs.delete(tabId);
+  streamDiagnostics.delete(tabId);
   listeners.delete(tabId);
   attentionListeners.get(tabId)?.forEach(listener => listener());
   const settled = Promise.all([...(historyWrites.get(tabId) ?? [])]).then(() => {});
@@ -600,6 +602,10 @@ export function upsertMessage(tabId: string, msg: AgentMsg) {
   // buffer 裡尚未 flush 的 delta 是 stale；不清會被下次 flush 追加到已
   // finalize 的 content 後面，導致結尾重複（例如「...可以開工。工。」）。
   const buffer = pendingChunks.get(tabId);
+  const pending = buffer?.get(msg.id);
+  if (pending) {
+    logStream(tabId, pending.trace, 'replaced-by-finalize', msg.id, pending.type, pending.delta.length, msg.type);
+  }
   buffer?.delete(msg.id);
   update(tabId, (prev) => ({
     ...prev,
@@ -622,10 +628,32 @@ export function upsertMessage(tabId: string, msg: AgentMsg) {
 // publication. Non-delta mutations flush before reading or replacing messages
 // so content arrives in event order and a cancelled timer cannot publish later.
 
-interface ChunkBuffer { type: 'text' | 'thinking'; delta: string; timestamp: number }
+interface ChunkBuffer { type: 'text' | 'thinking'; delta: string; timestamp: number; trace?: AgentStreamDiagnostic }
 const pendingChunks = new Map<string, Map<string, ChunkBuffer>>();
+const uninitializedStream = Symbol();
+const streamDiagnostics = new Map<string | symbol, { runId: string; seen: Set<string> }>();
 const chunkTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const CHUNK_FLUSH_INTERVAL_MS = 50;
+
+function logStream(
+  tabId: string, trace: AgentStreamDiagnostic | undefined, stage: string, msgId: string,
+  streamType: ChunkBuffer['type'], length: number, targetType?: string,
+) {
+  if (!trace) return;
+  // Late traffic for removed tabs shares one diagnostic slot.
+  const slot = tabs.has(tabId) ? tabId : uninitializedStream;
+  let state = streamDiagnostics.get(slot);
+  if (state?.runId !== trace.runId) {
+    state = { runId: trace.runId, seen: new Set() };
+    streamDiagnostics.set(slot, state);
+  }
+  const key = JSON.stringify([tabId, stage, msgId, streamType, targetType]);
+  if (state.seen.has(key)) return;
+  state.seen.add(key);
+  debugLog(AGENT_STREAM_LOG_TAG, `${stage} ${JSON.stringify({
+    ...trace, tabId: formatTabLogId(tabId), msgId, streamType, length, targetType,
+  })}`);
+}
 
 function scheduleChunkFlush(tabId: string) {
   if (chunkTimers.has(tabId)) return;
@@ -652,7 +680,7 @@ export function flushAgentChunks(tabId: string) {
   // segment (boundary-split mints a fresh message per tool boundary), so it is
   // settled below. Buffer is insertion-ordered → last key = most recent.
   let activeMsgId: string | undefined;
-  for (const [msgId, { type, delta, timestamp }] of buffer) {
+  for (const [msgId, { type, delta, timestamp, trace }] of buffer) {
     activeMsgId = msgId;
     let found = false;
     // Wire streamType ('text' | 'thinking') maps to renderer-side variants:
@@ -673,15 +701,18 @@ export function flushAgentChunks(tabId: string) {
         };
       } else {
         // Type mismatch — unexpected, skip safely.
+        logStream(tabId, trace, 'apply-skipped-type', msgId, type, delta.length, m.type);
         found = true;
         break;
       }
+      logStream(tabId, trace, 'applied-append', msgId, type, delta.length, m.type);
       messages = next;
       touchedIds.add(msgId);
       found = true;
       break;
     }
     if (!found) {
+      logStream(tabId, trace, 'applied-create', msgId, type, delta.length, type === 'text' ? 'reply' : 'fold_text');
       if (type === 'text') {
         messages = [
           ...messages,
@@ -755,11 +786,16 @@ export function appendChunk(
   chunkMsgId: string,
   delta: string,
   type: 'text' | 'thinking',
+  trace?: AgentStreamDiagnostic,
 ) {
   // Drop chunks for tabs that don't exist yet — initTab may not have
   // run, or the tab was already removed. Mirrors the pre-batching
   // behaviour (`tabs.get(tabId)` guard was the first line).
-  if (!tabs.has(tabId)) return;
+  if (!tabs.has(tabId)) {
+    logStream(tabId, trace, 'received-uninitialized', chunkMsgId, type, delta.length);
+    return;
+  }
+  logStream(tabId, trace, 'received', chunkMsgId, type, delta.length);
 
   let buffer = pendingChunks.get(tabId);
   if (!buffer) { buffer = new Map(); pendingChunks.set(tabId, buffer); }
@@ -768,9 +804,13 @@ export function appendChunk(
     // Same msgId in the same window — concatenate deltas. Type is
     // taken from the first chunk; mid-stream type changes shouldn't
     // happen.
+    if (existing.type !== type) {
+      logStream(tabId, trace, 'buffer-merged-type', chunkMsgId, type, delta.length, existing.type);
+    }
     existing.delta += delta;
   } else {
-    buffer.set(chunkMsgId, { type, delta, timestamp: Date.now() });
+    logStream(tabId, trace, 'buffered', chunkMsgId, type, delta.length);
+    buffer.set(chunkMsgId, { type, delta, timestamp: Date.now(), trace });
   }
   scheduleChunkFlush(tabId);
   // Persistence is decided at flush time from the current execution status:
@@ -1279,6 +1319,7 @@ export function __resetStoreForTests() {
   for (const t of chunkTimers.values()) clearTimeout(t);
   chunkTimers.clear();
   pendingChunks.clear();
+  streamDiagnostics.clear();
   tabs.clear();
   listeners.clear();
   attentionListeners.clear();

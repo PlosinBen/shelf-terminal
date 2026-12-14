@@ -40,6 +40,7 @@ import { closeSharedShelfMcp, getSharedShelfMcp } from './shelf-mcp';
 import { createShelfMcpLifecycle } from './shelf-mcp-lifecycle';
 import { SHELF_MCP } from '@shared/shelf-mcp';
 import { setLogSink, serverLog } from './server-logger';
+import { AGENT_STREAM_LOG_TAG } from '@shared/agent-stream-diagnostics';
 import { setWireSink } from './logger';
 import { createSendQueue } from './send-queue';
 import { createBackendRegistry, type BackendFactory } from './backend-registry';
@@ -419,7 +420,18 @@ const skillValidation = createSkillInvocationClient(send, message => serverLog('
 async function handleSend(msg: IncomingMessage, bindWorkInterrupt: NonNullable<QueryInput['bindWorkInterrupt']>) {
   if (msg.appId) lastAppId = msg.appId;
   const executionId = msg.executionId ?? newExecutionId();
-  const executionSend = wrapSendForExecution(executionId, send);
+  const loggedStreams = new Set<string>();
+  const executionSend = wrapSendForExecution(executionId, output => {
+    if (output.type !== 'stream' || !output.streamDiagnostic) { send(output); return; }
+    const streamDiagnostic = { ...output.streamDiagnostic, executionId };
+    const { msgId, streamType, content } = output;
+    const key = JSON.stringify([msgId, streamType]);
+    if (!loggedStreams.has(key)) {
+      loggedStreams.add(key);
+      serverLog('info', AGENT_STREAM_LOG_TAG, 'wire-tx', { ...streamDiagnostic, msgId, streamType, length: content.length });
+    }
+    send({ ...output, streamDiagnostic });
+  });
   const checked = validateAgentInputRequest(msg);
   if (!checked.ok) {
     serverLog('error', 'agent-input', `Invalid input executionId=${executionId} msgId=${msg.inputMessage?.msgId}: ${checked.error}`);

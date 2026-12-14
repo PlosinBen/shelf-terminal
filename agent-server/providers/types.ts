@@ -9,6 +9,7 @@ import { QUEUE_CANCEL, WORK_INTERRUPT, type QueueCancelResult, type WorkInterrup
 import { SHELF_MCP, type ShelfMcpStatus } from '@shared/shelf-mcp';
 import { WORKTREE_PREFS_RPC, type WorktreePrefs, type WorktreePrefsContext, type WorktreePrefsOptions } from '@shared/worktree-agent-prefs';
 import type { ACCOUNT_QUOTA_WIRE, QuotaDescription } from '@shared/account-quota';
+import type { AgentStreamDiagnostic } from '@shared/agent-stream-diagnostics';
 export type StatusSegmentSeverity = 'normal' | 'info' | 'warning' | 'critical';
 
 export interface StatusSegment extends QuotaDescription {
@@ -240,7 +241,7 @@ export type OutgoingMessage = WireEnvelope & (
   //   'thinking' → fold_text (reasoning / Copilot thinking)
   // Wire vocabulary stays 'text'|'thinking' for backward-compatibility with
   // the existing stream-event handler; provider semantics map at finalize time.
-  | { type: 'stream'; msgId: string; streamType: 'text' | 'thinking'; content: string }
+  | { type: 'stream'; msgId: string; streamType: 'text' | 'thinking'; content: string; streamDiagnostic?: AgentStreamDiagnostic }
 
   // ── Plan side-channel ────────────────────────────────────────────────────
   // Plan is a STATE UPDATE ("current plan = X"), not a timeline entry. Top-

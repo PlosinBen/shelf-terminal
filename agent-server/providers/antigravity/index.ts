@@ -135,7 +135,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
     logPermissionDecision(toolCall, mode, 'ui', mode === AUTO_MODE ? 'no_allow_once' : 'non_auto_mode');
     return permission.onRequestPermission(request);
   }
-  const createDriver = (current?: AcpConnection) => createSessionDriver({ onStateChange: (id, change) => {
+  const createDriver = (current?: AcpConnection) => createSessionDriver({ traceStreams: true, onStateChange: (id, change) => {
     if (conn !== current || current?.signal.aborted || session?.sessionId !== id) return;
     if (change.kind === 'config_options') sessionState.configOptions = change.configOptions;
     else if (sessionState.modes) {

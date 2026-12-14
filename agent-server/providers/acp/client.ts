@@ -31,6 +31,7 @@ import { translateSessionUpdate, createPlanAccumulator, createToolMetaCarry, ima
 import { readUploadedImageAttachments } from '../shared';
 import { serverLog } from '../../server-logger';
 import { EXECUTION_STATE as ES } from '@shared/agent-execution';
+import { AGENT_STREAM_LOG_TAG } from '@shared/agent-stream-diagnostics';
 
 async function uploadedFileLinks(cwd: string | undefined, attachments: AgentAttachment[] | undefined): Promise<ContentBlock[]> {
   const files = (attachments ?? []).filter(attachment => attachment.kind === AGENT_INPUT_ATTACHMENT_KIND.FILE);
@@ -62,6 +63,7 @@ interface SessionRouteState {
   seg: number;
   streamedSinceTool: boolean;
   thoughtStarted: Set<string>;
+  loggedStreams?: Set<string>;
   carryToolMeta: ReturnType<typeof createToolMetaCarry>;
   accumulatePlan: ReturnType<typeof createPlanAccumulator>;
 }
@@ -105,6 +107,7 @@ export type AcpSessionStateChange =
     };
 
 export interface SessionDriverOptions {
+  traceStreams?: boolean;
   onStateChange?: (sessionId: string, change: AcpSessionStateChange) => void;
   /** Provider-specific presentation for an update after partial tool metadata has been carried. */
   translatePresentation?: (update: SessionUpdate) => OutgoingMessage[] | undefined;
@@ -159,6 +162,7 @@ export function createSessionDriver(options: SessionDriverOptions = {}): Session
         seg: 0,
         streamedSinceTool: false,
         thoughtStarted: new Set<string>(),
+        loggedStreams: options.traceStreams ? new Set() : undefined,
         carryToolMeta: createToolMetaCarry(),
         accumulatePlan: createPlanAccumulator(),
       };
@@ -175,6 +179,20 @@ export function createSessionDriver(options: SessionDriverOptions = {}): Session
 
     const translated = options.translatePresentation?.(carriedUpdate)
       ?? state.accumulatePlan(carriedUpdate) ?? translateSessionUpdate(carriedUpdate, state.cwd);
+    const streamUpdate = state.loggedStreams &&
+      (update.sessionUpdate === 'agent_message_chunk' || update.sessionUpdate === 'agent_thought_chunk') ? update : undefined;
+    const trace = streamUpdate ? { sessionId, runId: state.promptBase } : undefined;
+    const record = (outcome: string, msgId?: string, streamType?: string, length?: number) => {
+      if (!streamUpdate || !state.loggedStreams) return;
+      const key = JSON.stringify([outcome, streamUpdate.sessionUpdate, streamUpdate.messageId, msgId]);
+      if (state.loggedStreams.has(key)) return;
+      state.loggedStreams.add(key);
+      serverLog('info', AGENT_STREAM_LOG_TAG, 'acp', {
+        ...trace, outcome, updateType: streamUpdate.sessionUpdate, providerMsgId: streamUpdate.messageId,
+        contentType: streamUpdate.content.type, msgId, streamType, length,
+      });
+    };
+    if (!translated.length) record('untranslated');
     for (const raw of translated) {
       let wire = raw;
       if (wire.type === 'message') {
@@ -192,10 +210,15 @@ export function createSessionDriver(options: SessionDriverOptions = {}): Session
         wire = { ...wire, msgId: namespaced(wire.msgId, wire.streamType) };
         if (wire.streamType === 'thinking' && !state.thoughtStarted.has(wire.msgId)) {
           const content = wire.content.trimStart();
-          if (!content) continue;
+          if (!content) {
+            record('leading-whitespace', wire.msgId, wire.streamType, wire.content.length);
+            continue;
+          }
           wire = { ...wire, content };
           state.thoughtStarted.add(wire.msgId);
         }
+        record(state.send ? 'translated' : 'no-output-sink', wire.msgId, wire.streamType, wire.content.length);
+        if (trace) wire = { ...wire, streamDiagnostic: trace };
         state.streamedSinceTool = true;
       }
       if (state.send) state.send(wire);
@@ -334,6 +357,7 @@ export function createSessionDriver(options: SessionDriverOptions = {}): Session
       state.seg = 0;
       state.streamedSinceTool = false;
       state.thoughtStarted.clear();
+      state.loggedStreams?.clear();
       try {
         const fileLinks = await uploadedFileLinks(state.cwd, attachments);
         beforePrompt?.();
