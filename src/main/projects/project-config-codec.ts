@@ -379,6 +379,9 @@ function normalizeProject(value: unknown, index: number, shape: ProjectShape): P
     connection: normalizeConnection(value.connection, `${context}.connection`),
     maxTabs: maxTabs as number,
     initScript: nullableString(value, 'initScript', context, shape),
+    ...(shape === 'v6' && value.terminalShell !== undefined
+      ? { terminalShell: requireString(value, 'terminalShell', context) }
+      : {}),
     envPlain: optionalStringRecord(value, 'envPlain', context, shape),
     defaultTabs: canonicalTabs,
     quickCommands: objectArray(value, 'quickCommands', context, shape, normalizeQuickCommand),

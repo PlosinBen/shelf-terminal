@@ -3,6 +3,7 @@ import { app } from 'electron';
 import { DEFAULT_MAX_PROJECT_WINDOWS, DEFAULT_SETTINGS, validMaxProjectWindows } from '@shared/defaults';
 import { log } from '@shared/logger';
 import { migrateAgentSettings } from '@shared/agent-profiles';
+import { validLocalWindowsTerminalShell } from '@shared/terminal-shell';
 import { FOCUS_WORKSPACE_CONTROLS_ACTION, type AppSettings } from '@shared/types';
 import { readFileSync, VersionedDocumentError, VersionedFile, writeAtomic } from './storage/versioned-file';
 
@@ -29,6 +30,7 @@ function pickSettings(value: unknown): Partial<AppSettings> {
   }
   const agentSettings = migrateAgentSettings(value);
   const settings = pickFields(value, settingsKeys) as Partial<AppSettings>;
+  if (!validLocalWindowsTerminalShell(settings.localWindowsTerminalShell)) delete settings.localWindowsTerminalShell;
   if (settings.keybindings) {
     settings.keybindings = pickFields(settings.keybindings, Object.keys(DEFAULT_SETTINGS.keybindings)) as AppSettings['keybindings'];
   }

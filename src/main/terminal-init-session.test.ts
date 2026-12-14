@@ -102,7 +102,7 @@ describe('TerminalInitSession', () => {
     TERMINAL_INIT_RESULT.failure,
     TERMINAL_INIT_RESULT.cancelled,
   ] as const)('skips tabCmd and opens interaction after initScript %s', (result) => {
-    const { shell, phases, session } = explicitSession({ initScript: 'setup', tabCmd: 'must not run' });
+    const { shell, phases, failures, session } = explicitSession({ initScript: 'setup', tabCmd: 'must not run' });
     session.start();
     session.handleData(encodeTerminalInitFrame({
       nonce: 'fixed_nonce', phase: TERMINAL_INIT_PHASE.runner, result: TERMINAL_INIT_RESULT.ready,
@@ -115,6 +115,51 @@ describe('TerminalInitSession', () => {
 
     expect(shell.write).not.toHaveBeenCalled();
     expect(phases.at(-1)).toBe(TERMINAL_SESSION_PHASE.ready);
+    expect(failures).toEqual([result === TERMINAL_INIT_RESULT.failure
+      ? 'project init script failed'
+      : 'project init script was cancelled']);
+  });
+
+  it('writes the PowerShell tab command once after the init result', () => {
+    const shell = fakeShell();
+    const session = new TerminalInitSession({
+      shell, nonce: 'fixed_nonce', mode: 'explicit', directiveMode: 'none',
+      commandTerminator: '\r', initScript: 'setup', tabCmd: 'run',
+      onVisibleData() {}, onPhase() {}, onStartupFailure() {},
+    });
+    session.start();
+    const ready = encodeTerminalInitFrame({
+      nonce: 'fixed_nonce', phase: TERMINAL_INIT_PHASE.runner, result: TERMINAL_INIT_RESULT.ready,
+    });
+    const success = encodeTerminalInitFrame({
+      nonce: 'fixed_nonce', phase: TERMINAL_INIT_PHASE.initScript, result: TERMINAL_INIT_RESULT.success,
+    });
+    session.handleData(`${ready}${ready}`);
+    expect(shell.write).not.toHaveBeenCalled();
+    session.handleData(`${success}${success}`);
+    expect(shell.write).toHaveBeenCalledExactlyOnceWith('run\r');
+  });
+
+  it('fails a missing PowerShell readiness signal without displaying the hidden bootstrap', () => {
+    vi.useFakeTimers();
+    try {
+      const shell = fakeShell();
+      const onVisibleData = vi.fn();
+      const onStartupFailure = vi.fn();
+      const session = new TerminalInitSession({
+        shell, nonce: 'fixed_nonce', mode: 'explicit', directiveMode: 'none',
+        onVisibleData, onStartupFailure, onPhase() {},
+      });
+      session.start();
+      session.handleData('private bootstrap details');
+      vi.advanceTimersByTime(10_000);
+      expect(session.currentPhase()).toBe(TERMINAL_SESSION_PHASE.failed);
+      expect(onStartupFailure).toHaveBeenCalledExactlyOnceWith('shell did not report readiness');
+      expect(onVisibleData).not.toHaveBeenCalled();
+      expect(shell.write).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('uses one ordered write for Native automatic commands without completion claims', () => {
@@ -190,14 +235,14 @@ describe('TerminalInitSession', () => {
     expect(anomalies).toEqual(['nonce-mismatch', 'unexpected-phase']);
   });
 
-  it('replays bounded hidden output before reporting a real startup failure', () => {
+  it('keeps hidden startup output private when reporting a real startup failure', () => {
     const { visible, failures, session } = explicitSession();
     session.start();
     session.handleData('useful shell diagnostic');
 
     session.failStartup('shell exited');
 
-    expect(visible).toEqual(['useful shell diagnostic']);
+    expect(visible).toEqual([]);
     expect(failures).toEqual(['shell exited']);
   });
 

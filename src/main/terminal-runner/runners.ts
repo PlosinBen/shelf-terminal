@@ -1,3 +1,4 @@
+import path from 'node:path';
 import type { TerminalInitTokens } from '@shared/terminal-init-osc';
 import { log } from '@shared/logger';
 import type { ConnectorRuntime } from '../connector/runtime';
@@ -57,9 +58,9 @@ export async function prepareRunnerLaunch(
     case RUNNER_KIND.bash:
       return prepareBash(context, context.selection.interpreter, dependencies);
     case RUNNER_KIND.powerShell:
-      return preparePowerShell(context);
+      return preparePowerShell(context, context.selection.interpreter);
     case RUNNER_KIND.native:
-      return prepareNative(context);
+      return prepareNative(context, context.selection);
   }
 }
 
@@ -130,11 +131,11 @@ async function prepareBash(
   }
 }
 
-function preparePowerShell(context: RunnerLaunchContext): PreparedRunnerLaunch {
+function preparePowerShell(context: RunnerLaunchContext, interpreter: string): PreparedRunnerLaunch {
   const plan = context.runtime.createInterpreterLaunchPlan(
     context.cwd,
-    'powershell.exe',
-    ['-NoExit', '-Command', buildPowerShellBootstrap()],
+    interpreter,
+    ['-NoExit', '-EncodedCommand', Buffer.from(buildPowerShellBootstrap(), 'utf16le').toString('base64')],
     context.env,
     { ...context.requiredEnv, ...runnerEnvironment(context) },
     [],
@@ -144,13 +145,16 @@ function preparePowerShell(context: RunnerLaunchContext): PreparedRunnerLaunch {
   });
 }
 
-function prepareNative(context: RunnerLaunchContext): PreparedRunnerLaunch {
-  const plan = 'compatibilityPlan' in context.selection
-    ? context.selection.compatibilityPlan
+function prepareNative(
+  context: RunnerLaunchContext,
+  selection: Extract<TerminalRunnerSelection, { kind: typeof RUNNER_KIND.native }>,
+): PreparedRunnerLaunch {
+  const plan = 'compatibilityPlan' in selection
+    ? selection.compatibilityPlan
     : context.runtime.createInterpreterLaunchPlan(
       context.cwd,
-      context.selection.interpreter,
-      ['-l'],
+      selection.interpreter,
+      !selection.windows || /^bash(?:\.exe)?$/i.test(path.win32.basename(selection.interpreter)) ? ['-l'] : [],
       context.env,
       context.requiredEnv,
       [],
@@ -217,12 +221,13 @@ function buildPowerShellBootstrap(): string {
     "$__shelfBel=[char]7",
     '[Console]::Out.Write("$__shelfEsc]6973;terminal-init;1;$env:SHELF_INIT_RUNNER_READY$__shelfBel")',
     'if ($env:SHELF_INIT_SCRIPT) {',
+    '  $__shelfToken=$env:SHELF_INIT_SCRIPT_CANCELLED',
     '  try { . ([ScriptBlock]::Create($env:SHELF_INIT_SCRIPT)); $__shelfToken = if ($?) { $env:SHELF_INIT_SCRIPT_SUCCESS } else { $env:SHELF_INIT_SCRIPT_FAILURE } }',
     '  catch [System.Management.Automation.PipelineStoppedException] { $__shelfToken=$env:SHELF_INIT_SCRIPT_CANCELLED }',
     '  catch { $__shelfToken=$env:SHELF_INIT_SCRIPT_FAILURE }',
-    '  [Console]::Out.Write("$__shelfEsc]6973;terminal-init;1;$__shelfToken$__shelfBel")',
+    '  finally { [Console]::Out.Write("$__shelfEsc]6973;terminal-init;1;$__shelfToken$__shelfBel") }',
     '}',
     "Remove-Item Env:SHELF_INIT_NONCE,Env:SHELF_INIT_RUNNER_READY,Env:SHELF_INIT_RUNNER_UNCONFIRMED,Env:SHELF_INIT_SCRIPT,Env:SHELF_INIT_SCRIPT_SUCCESS,Env:SHELF_INIT_SCRIPT_FAILURE,Env:SHELF_INIT_SCRIPT_CANCELLED -ErrorAction SilentlyContinue",
     'Remove-Variable __shelfEsc,__shelfBel,__shelfToken -ErrorAction SilentlyContinue',
-  ].join(' ');
+  ].join('\n');
 }

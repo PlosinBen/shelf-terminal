@@ -15,8 +15,6 @@ import {
 export const TERMINAL_STARTUP_LOG_TAG = 'terminal-startup';
 
 const RUNNER_FALLBACK_MS = 10_000;
-const HIDDEN_CAPTURE_MAX_BYTES = 32 * 1024;
-const HIDDEN_CAPTURE_TRUNCATED = '\r\n[Earlier hidden terminal output truncated]\r\n';
 
 export const TERMINAL_SESSION_PHASE = {
   runnerInitializing: 'runner-initializing',
@@ -35,6 +33,7 @@ export interface TerminalInitSessionOptions {
   readonly nonce: string;
   readonly mode: TerminalInitMode;
   readonly directiveMode?: 'shell' | 'none';
+  readonly commandTerminator?: '\n' | '\r';
   readonly initScript?: string;
   readonly tabCmd?: string;
   readonly onVisibleData: (data: string) => void;
@@ -51,8 +50,6 @@ export interface TerminalInitSessionOptions {
 export class TerminalInitSession {
   private readonly router = new ShelfOscRouter();
   private phase: TerminalSessionPhase = TERMINAL_SESSION_PHASE.runnerInitializing;
-  private hiddenCapture = '';
-  private hiddenCaptureTruncated = false;
   private fallbackTimer: ReturnType<typeof setTimeout> | undefined;
   private started = false;
 
@@ -63,17 +60,17 @@ export class TerminalInitSession {
     this.started = true;
     this.options.onPhase(this.phase);
     if (this.options.mode === 'native') {
-      this.discardHiddenCapture();
       this.submitNativeAutomaticCommands();
       return;
     }
-    if (this.options.directiveMode !== 'none') {
-      this.fallbackTimer = setTimeout(() => this.enterFallback(), RUNNER_FALLBACK_MS);
-    }
+    this.fallbackTimer = setTimeout(() => {
+      if (this.options.directiveMode === 'none') this.failStartup('shell did not report readiness');
+      else this.enterFallback();
+    }, RUNNER_FALLBACK_MS);
   }
 
   handleData(data: string): void {
-    if (this.phase === TERMINAL_SESSION_PHASE.disposed) return;
+    if (this.phase === TERMINAL_SESSION_PHASE.disposed || this.phase === TERMINAL_SESSION_PHASE.failed) return;
     let visibleBuffer = '';
     let visiblePhase: TerminalSessionPhase | undefined;
     const flushVisible = () => {
@@ -84,7 +81,6 @@ export class TerminalInitSession {
     const routeVisible = (visible: string) => {
       if (this.phase === TERMINAL_SESSION_PHASE.runnerInitializing) {
         flushVisible();
-        this.captureHidden(visible);
         return;
       }
       if (visiblePhase && visiblePhase !== this.phase) flushVisible();
@@ -128,8 +124,6 @@ export class TerminalInitSession {
     if (this.phase === TERMINAL_SESSION_PHASE.failed
       || this.phase === TERMINAL_SESSION_PHASE.disposed) return;
     this.clearFallback();
-    const diagnostic = this.takeHiddenCapture();
-    if (diagnostic) this.options.onVisibleData(diagnostic);
     this.setPhase(TERMINAL_SESSION_PHASE.failed);
     this.options.onStartupFailure(reason);
   }
@@ -137,7 +131,6 @@ export class TerminalInitSession {
   dispose(): void {
     if (this.phase === TERMINAL_SESSION_PHASE.disposed) return;
     this.clearFallback();
-    this.discardHiddenCapture();
     this.setPhase(TERMINAL_SESSION_PHASE.disposed);
   }
 
@@ -185,7 +178,6 @@ export class TerminalInitSession {
   private onRunnerResult(result: string): void {
     this.options.onDiagnostic?.(`runner-result=${result}`);
     this.clearFallback();
-    this.discardHiddenCapture();
     if (result === TERMINAL_INIT_RESULT.isolationUnconfirmed) {
       this.options.onIsolationUnconfirmed?.();
     }
@@ -193,11 +185,11 @@ export class TerminalInitSession {
     const normalDirective = this.options.directiveMode === 'none' ? '' : this.directive('normal');
     if (this.options.initScript) {
       this.setPhase(TERMINAL_SESSION_PHASE.initScript);
-      this.writeAutomatic(normalDirective, 'runner-directive');
+      if (normalDirective) this.writeAutomatic(normalDirective, 'runner-directive');
       return;
     }
 
-    const command = `${normalDirective}${line(this.options.tabCmd)}`;
+    const command = `${normalDirective}${this.line(this.options.tabCmd)}`;
     if (command) this.writeAutomatic(command, 'runner-directive');
     this.setPhase(TERMINAL_SESSION_PHASE.ready);
   }
@@ -206,13 +198,15 @@ export class TerminalInitSession {
     this.options.onDiagnostic?.(`init-script-result=${result}`);
     if (result === TERMINAL_INIT_RESULT.success && this.options.tabCmd) {
       this.setPhase(TERMINAL_SESSION_PHASE.tabCommand);
-      this.writeAutomatic(line(this.options.tabCmd), 'tab-command');
+      this.writeAutomatic(this.line(this.options.tabCmd), 'tab-command');
     }
+    if (result === TERMINAL_INIT_RESULT.failure) this.options.onStartupFailure('project init script failed');
+    if (result === TERMINAL_INIT_RESULT.cancelled) this.options.onStartupFailure('project init script was cancelled');
     this.setPhase(TERMINAL_SESSION_PHASE.ready);
   }
 
   private submitNativeAutomaticCommands(): void {
-    const commands = `${line(this.options.initScript)}${line(this.options.tabCmd)}`;
+    const commands = `${this.line(this.options.initScript)}${this.line(this.options.tabCmd)}`;
     if (commands) this.writeAutomatic(commands, 'native-commands');
     this.setPhase(TERMINAL_SESSION_PHASE.ready);
   }
@@ -221,8 +215,7 @@ export class TerminalInitSession {
     if (this.phase !== TERMINAL_SESSION_PHASE.runnerInitializing) return;
     this.options.onDiagnostic?.(`fallback timeoutMs=${RUNNER_FALLBACK_MS}`);
     this.fallbackTimer = undefined;
-    this.discardHiddenCapture();
-    const commands = `${this.directive('fallback')}${line(this.options.initScript)}${line(this.options.tabCmd)}`;
+    const commands = `${this.directive('fallback')}${this.line(this.options.initScript)}${this.line(this.options.tabCmd)}`;
     this.writeAutomatic(commands, 'fallback-commands');
     this.setPhase(TERMINAL_SESSION_PHASE.ready);
   }
@@ -232,6 +225,10 @@ export class TerminalInitSession {
     this.options.shell.write(data);
     // This confirms the write call returned, not that the target consumed it.
     this.options.onDiagnostic?.(`write-complete kind=${kind}`);
+  }
+
+  private line(command: string | undefined): string {
+    return command ? `${command}${this.options.commandTerminator ?? '\n'}` : '';
   }
 
   private directive(result: 'normal' | 'fallback'): string {
@@ -249,30 +246,4 @@ export class TerminalInitSession {
     this.fallbackTimer = undefined;
   }
 
-  private captureHidden(data: string): void {
-    if (this.hiddenCaptureTruncated) return;
-    const combined = this.hiddenCapture + data;
-    if (Buffer.byteLength(combined, 'utf8') <= HIDDEN_CAPTURE_MAX_BYTES) {
-      this.hiddenCapture = combined;
-      return;
-    }
-    const bytes = Buffer.from(combined, 'utf8').subarray(0, HIDDEN_CAPTURE_MAX_BYTES);
-    this.hiddenCapture = Buffer.from(bytes).toString('utf8') + HIDDEN_CAPTURE_TRUNCATED;
-    this.hiddenCaptureTruncated = true;
-  }
-
-  private takeHiddenCapture(): string {
-    const capture = this.hiddenCapture;
-    this.discardHiddenCapture();
-    return capture;
-  }
-
-  private discardHiddenCapture(): void {
-    this.hiddenCapture = '';
-    this.hiddenCaptureTruncated = false;
-  }
-}
-
-function line(command: string | undefined): string {
-  return command ? `${command}\n` : '';
 }

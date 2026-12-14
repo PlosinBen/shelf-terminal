@@ -26,6 +26,13 @@ function project(id = 'project-a'): Project {
 }
 
 describe('project config loader', () => {
+  it('preserves an optional v6 terminal executable as a single string', () => {
+    const selected = { ...project('custom-shell'), terminalShell: 'C:\\Program Files\\Git\\bin\\bash.exe' };
+    const saved = formatProjectsDocument([project(), selected]);
+    if (!saved.ok) throw new Error(saved.error.message);
+    expect(loadProjectsDocument(saved.data)).toEqual({ ok: true, value: [project(), selected] });
+  });
+
   it.each(['allowedAgentProviders'] as const)('round-trips omitted, empty and deduplicated %s lists', field => {
     const input: Project[] = [project(), { ...project('empty'), [field]: [] }, { ...project('enabled'), [field]: ['codex', 'claude', 'codex'] }];
     const saved = formatProjectsDocument(input);

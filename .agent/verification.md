@@ -239,6 +239,8 @@ Renderer 串流回歸由 `src/renderer/agentTabStore.test.ts` 的假計時器驗
 
 `npm run test:e2e -- e2e/terminal-search.spec.ts` 在 Electron 使用兩個本機 Terminal 的 xterm buffer，驗證分頁切換後的搜尋關鍵字及選取、搜尋導航、零命中、三種關閉方式與 split pane 焦點。IME 案例透過合成 composition 和 keydown 事件核對組字期間的行為及組字結束後的搜尋。作業系統的原生候選窗需要以實際輸入法驗證。Agent 的 Chromium 搜尋 IPC 與命中計數由 `e2e/agent-flows.spec.ts` 的 in-page search 案例覆蓋。
 
+`npm run test:e2e -- e2e/terminal-shell.spec.ts e2e/init-script.spec.ts` 在 Unix Electron 驗證預設 shell、含空白的 executable 覆寫、缺失執行檔、init script 失敗和正常離開。單元測試另核對 Local Windows Auto 優先序與 AppOS 的 PTY executable／argv。PowerShell 5.1、pwsh 7 與 cmd 的 ConPTY 啟動、Ctrl+C 與命令輸入需在 Windows 主機驗證。
+
 Antigravity E2E 在首個 prompt 前於狀態列確認 model／effort／mode，並以 fixture 的 prompt 序號與有效設定驗證首次送出。Adapter unit 覆蓋並行 probe 共用初始化、已保存 ID 的恢復、建立失敗重試與 dispose 後的延遲回覆。
 
 Antigravity dev 手動登入 fixture 經 Copy URL、Cancel、錯誤碼重試及同一 View 的 ACP 確認。以 90 字元假碼測量正常視窗的遮罩字元可見範圍，並在窄視窗檢查欄位縮放、保留輸入及外層無橫向溢出。真人驗收可用 `SHELF_DEV_USER_DATA_DIR="$HOME/Library/Application Support/shelf-terminal-agy-copy-login-dev" npm run dev`，連上本機 Project，在 Antigravity View 按 Log in 和 Copy URL，將網址貼進要使用的 Chrome profile，將 Google 顯示的授權碼貼回原 View。ACP 確認成功後應可輸入。可離開並重開同一 dev profile 核對憑證沿用。

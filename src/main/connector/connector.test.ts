@@ -17,6 +17,13 @@ vi.mock('../ssh-control', () => ({
   checkConnection: () => true,
   getKnownHostsPath: () => '/tmp/shelf-test-known-hosts',
 }));
+vi.mock('./terminal-executable', async importOriginal => ({
+  ...await importOriginal<typeof import('./terminal-executable')>(),
+  resolveLocalWindowsShell: () => 'pwsh.exe',
+  findWindowsExecutable: (executable: string) => executable === 'pwsh.exe'
+    ? 'C:\\Program Files\\PowerShell\\7\\pwsh.exe'
+    : executable,
+}));
 import {
   makePrefix, parseUploadPrefix, sanitizeFilename, shellSingleQuote,
   assertSafeCwd, buildPaths, buildGitignoreGuardCmd, normalizeCwd,
@@ -262,16 +269,25 @@ describe('connector PTY launch characterization', () => {
     expect(options).toMatchObject({ name: 'xterm-256color', cols: 80, rows: 24, cwd: '/tmp' });
   });
 
-  it('launches local Windows with the existing powershell.exe behavior', async () => {
+  it('passes the Local Windows Auto result to node-pty as one executable', async () => {
     const pty = await import('node-pty');
     const { LocalWin32Connector } = await import('./local/win32');
 
     new LocalWin32Connector().createShell('/tmp');
 
     const [executable, args, options] = (pty.spawn as any).mock.calls[0];
-    expect(executable).toBe('powershell.exe');
+    expect(executable).toBe('C:\\Program Files\\PowerShell\\7\\pwsh.exe');
     expect(args).toEqual([]);
     expect(options).toMatchObject({ name: 'xterm-256color', cols: 80, rows: 24 });
+  });
+
+  it('passes the selected Windows executable and argv through AppOS to node-pty', async () => {
+    const pty = await import('node-pty');
+    const { createAppOS } = await import('./app-os');
+    const runtime = createAppOS('win32').createRuntime({ type: 'local' });
+    const gitBash = 'C:\\Program Files\\Git\\bin\\bash.exe';
+    runtime.spawnTerminalPlan(runtime.createInterpreterLaunchPlan('/tmp', gitBash, ['-l']));
+    expect(pty.spawn).toHaveBeenCalledWith(gitBash, ['-l'], expect.any(Object));
   });
 
   it('launches Docker through exec -it and the target sh compatibility command', async () => {

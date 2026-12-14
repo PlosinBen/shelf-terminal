@@ -1,5 +1,6 @@
 import { IPC } from '@shared/ipc-channels';
 import { log } from '@shared/logger';
+import { TerminalExecutableMissing } from './connector/terminal-executable';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 // Idle-notification logic (terminal-pty#4) is the risky bit in pty-manager:
@@ -23,10 +24,12 @@ const h = vi.hoisted(() => {
   });
   let targetFactsResult: any = { ok: false, reason: 'probe-failed', attempts: [] };
   let spawnCount = 0;
+  const spawnTerminalPlan = vi.fn(() => createShell());
+  const exec = vi.fn();
   const show = vi.fn();
   const Notification = vi.fn(function () { return { show }; });
   return {
-    dataCbs, exitCbs, kill, write, resize, createShell, show, Notification,
+    dataCbs, exitCbs, kill, write, resize, createShell, show, Notification, spawnTerminalPlan, exec,
     get targetFactsResult() { return targetFactsResult; },
     set targetFactsResult(value: any) { targetFactsResult = value; },
     get spawnCount() { return spawnCount; },
@@ -38,6 +41,7 @@ const h = vi.hoisted(() => {
 vi.mock('electron', () => ({ Notification: h.Notification, BrowserWindow: class {} }));
 vi.mock('./connector', () => ({
   createConnector: () => ({
+    exec: h.exec,
     generation: { id: 'test-generation' },
     createCompatibilityLaunchPlan: () => ({
       kind: 'compatibility', executable: 'test', args: [], cwd: '/cwd', env: {}, logContext: 'test',
@@ -45,7 +49,7 @@ vi.mock('./connector', () => ({
     createInterpreterLaunchPlan: () => ({
       kind: 'interpreter', executable: '/bin/zsh', args: ['-l'], cwd: '/cwd', env: {}, logContext: 'test',
     }),
-    spawnTerminalPlan: () => { h.incrementSpawn(); return h.createShell(); },
+    spawnTerminalPlan: () => { h.incrementSpawn(); return h.spawnTerminalPlan(); },
   }),
 }));
 vi.mock('./connector/target-facts', () => ({
@@ -71,7 +75,7 @@ vi.mock('./file-transfer', () => ({ maybeScheduleCleanup: () => {} }));
 import { attachPtyPresentation, suspendPtyPresentation, spawnPty, trackPtySize, resizePty, writePty, setMuted, setPtyObserver, teardownProjectPtys } from './pty-manager';
 import { encodeExternalUrlOscFrame, EXTERNAL_URL_OSC_PREFIX } from '@shared/external-url-osc';
 
-const conn = {} as any;
+const conn = { type: 'local' } as const;
 function makeWin(focused = false) {
   return { isDestroyed: () => false, isFocused: () => focused, webContents: { send: vi.fn() } } as any;
 }
@@ -93,12 +97,51 @@ beforeEach(() => {
   h.exitCbs.length = 0;
   h.kill.mockClear();
   h.write.mockClear();
+  h.exec.mockReset();
   h.resize.mockClear();
   h.resetSpawn();
   h.targetFactsResult = { ok: false, reason: 'probe-failed', attempts: [] };
   h.show.mockClear();
   h.Notification.mockClear();
   setPtyObserver({});
+});
+
+it('reports a synchronous transport failure with the shell and omits raw spawn details', async () => {
+  const win = makeWin();
+  h.spawnTerminalPlan.mockImplementationOnce(() => { throw new Error('spawn failed with SECRET=private'); });
+  await spawnPty('failure-project', 'failure-tab', '/cwd', { type: 'local' }, win,
+    undefined, undefined, undefined, undefined, { projectShell: '/bin/sh' });
+  expect(win.webContents.send).toHaveBeenCalledWith(IPC.PTY_INIT_PHASE, { tabId: 'failure-tab', phase: 'failed' });
+  expect(win.webContents.send).toHaveBeenCalledWith(IPC.PTY_EXIT, { tabId: 'failure-tab', exitCode: 1 });
+  const output = JSON.stringify(win.webContents.send.mock.calls);
+  expect(output).toContain('Terminal transport');
+  expect(output).toContain('/bin/sh');
+  expect(output).toContain('terminalShell');
+  expect(output).not.toContain('SECRET');
+});
+
+it('reports a missing explicit shell and never attempts the target default', async () => {
+  const win = makeWin();
+  h.targetFactsResult = { ok: true, facts: { targetOS: 'unix', defaultShell: '/bin/zsh' } };
+  h.spawnTerminalPlan.mockImplementationOnce(() => { throw new TerminalExecutableMissing('/missing/shell'); });
+  await spawnPty('missing-project', 'missing-tab', '/cwd', { type: 'local' }, win,
+    undefined, undefined, undefined, undefined, { projectShell: '/missing/shell' });
+  expect(h.spawnCount).toBe(1);
+  expect(h.write).not.toHaveBeenCalled();
+  expect(JSON.stringify(win.webContents.send.mock.calls)).toContain('target executable is missing');
+});
+
+it('keeps an explicit remote shell selected when its transport probe fails', async () => {
+  const win = makeWin();
+  h.exec.mockRejectedValueOnce(new Error('transport failed with SECRET=private'));
+  await spawnPty('remote-project', 'remote-tab', '/cwd', { type: 'docker', container: 'target' }, win,
+    undefined, undefined, undefined, undefined, { projectShell: '/custom/shell' });
+  expect(h.exec).toHaveBeenCalledOnce();
+  expect(h.spawnCount).toBe(0);
+  const output = JSON.stringify(win.webContents.send.mock.calls);
+  expect(output).toContain('Terminal transport');
+  expect(output).toContain('/custom/shell');
+  expect(output).not.toContain('SECRET');
 });
 
 describe('pty-manager project teardown', () => {
@@ -264,7 +307,7 @@ it('records probe failure details and keeps compatibility terminal input/output 
   ] };
   const win = makeWin();
   await spawnPty('wsl-project', 'wsl-tab', '/cwd', { type: 'wsl', distro: 'Ubuntu' }, win);
-  expect(error).toHaveBeenCalledWith('terminal-runtime', expect.stringContaining('POSIX probe exited 33'));
+  expect(error).toHaveBeenCalledWith('terminal-runtime', expect.stringContaining('posix:exec-error'));
   expect(error).toHaveBeenCalledWith('terminal-runtime', expect.stringContaining('fallback=compatibility'));
   emit('ubuntu$ ');
   expect(win.webContents.send).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ data: 'ubuntu$ ' }));

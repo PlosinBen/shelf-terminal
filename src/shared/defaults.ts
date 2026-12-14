@@ -1,4 +1,5 @@
 import { FOCUS_WORKSPACE_CONTROLS_ACTION, TOGGLE_CONNECTED_FILTER_ACTION, type AppSettings, type KeybindingConfig } from './types';
+import { LOCAL_WINDOWS_TERMINAL_SHELL } from './terminal-shell';
 
 export const DEFAULT_KEYBINDINGS: KeybindingConfig = {
   toggleProjectList: 'mod+shift+b',
@@ -38,6 +39,7 @@ export function validCommandPreviewLines(value: unknown): value is number {
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  localWindowsTerminalShell: LOCAL_WINDOWS_TERMINAL_SHELL.auto,
   agentMessageGap: DEFAULT_AGENT_MESSAGE_GAP,
   commandPreviewLines: DEFAULT_COMMAND_PREVIEW_LINES,
   fontSize: 14,

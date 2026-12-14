@@ -56,7 +56,7 @@ title: shelf-terminal — Intent → File Index
 | Reload shortcut | `reload-guard.ts`、`src/shared/reload-shortcut.ts` | Shelf 確認與普通刷新快捷鍵的按鍵判斷 |
 | DevTools key predicate | `devtools-guard.ts` | `isDevToolsKeyEvent(input)`（F12 / Ctrl+Shift+I）的純判斷 |
 | PTY lifecycle / initialization | `pty-manager.ts` + `terminal-init-session.ts` | 組合 runner launch、main-owned input/output phase gate、retry、idle notification 與可見輸出轉送 |
-| Terminal runner policy | `terminal-runner/` | 依 target facts 選 zsh/bash/PowerShell/Native、建立 project history namespace 與 runner bootstrap |
+| Terminal runner policy | `pty-manager.ts`, `terminal-runner/`, `connector/terminal-executable.ts` | 解析 Project 覆寫、Local Windows 設定或 target default，依選定 shell 建立 launch plan、history namespace 與 bootstrap |
 | Preload bridge | `preload.ts` | contextBridge 暴露 `window.shelfApi`，純 RPC bridge 到 main |
 | Project canonical repository | `projects/projects-repository.ts` + `projects/repository-provider.ts` | ready-only canonical project queries/mutations、main-owned identity、durable publish 與 cleanup retry boundary |
 | Project typed mutation application | `projects/project-mutation.ts` | Latest-base intent merge、editor field conflicts、Agent binding/report 與 default-tab append |

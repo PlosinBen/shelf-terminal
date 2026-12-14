@@ -410,6 +410,7 @@ export interface AgentProfile {
 }
 
 export interface AppSettings {
+  localWindowsTerminalShell?: import('./terminal-shell').LocalWindowsTerminalShell;
   agentProfiles?: readonly AgentProfile[];
   codexWorkerPermission?: ReturnType<typeof import('./codex-worker-permission').codexWorkerPermission>;
   fontSize: number;

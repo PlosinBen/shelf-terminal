@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { freezeTerminalLaunchPlan } from '../connector/launch-plan';
 import type { TargetFactsResult } from '../connector/target-facts';
-import { RUNNER_KIND, selectTerminalRunner } from './selector';
+import { classifyTerminalShell, RUNNER_KIND, selectTerminalRunner } from './selector';
 
 const compatibilityPlan = freezeTerminalLaunchPlan({
   kind: 'compatibility',
@@ -22,11 +22,21 @@ describe('selectTerminalRunner', () => {
     ['/usr/local/bin/bash', RUNNER_KIND.bash],
     ['/bin/sh', RUNNER_KIND.native],
     ['/usr/bin/fish', RUNNER_KIND.native],
+    ['/usr/bin/pwsh', RUNNER_KIND.native],
   ])('selects %s as %s', (defaultShell, expected) => {
     expect(selectTerminalRunner(facts(defaultShell), compatibilityPlan)).toMatchObject({
       kind: expected,
       interpreter: defaultShell,
     });
+  });
+
+  it.each([
+    ['C:\\Program Files\\PowerShell\\7\\PwSh.ExE', RUNNER_KIND.powerShell],
+    ['C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\POWERSHELL.EXE', RUNNER_KIND.powerShell],
+    ['C:\\Program Files\\Git\\bin\\BASH.EXE', RUNNER_KIND.native],
+    ['CMD.EXE', RUNNER_KIND.native],
+  ])('classifies the Windows basename of %s while preserving the path', (interpreter, kind) => {
+    expect(classifyTerminalShell(interpreter, true)).toMatchObject({ interpreter, kind });
   });
 
   it('selects fixed PowerShell behavior for a positively detected Windows target', () => {

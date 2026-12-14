@@ -9,10 +9,32 @@ import type { Connector, Shell, ExecResult, ProcessRequest } from '../types';
 import { spawnLocalProcess } from '../process';
 import { wrapPty } from '../wrap-pty';
 import { applyEnvMap } from '@shared/project-env';
+import { TERMINAL_LAUNCH_KIND, freezeTerminalLaunchPlan, type TerminalLaunchRequest } from '../launch-plan';
+import { findWindowsExecutable, resolveLocalWindowsShell, TerminalExecutableMissing } from '../terminal-executable';
 import {
   REL_DIR, GITIGNORE_REL,
   normalizeCwd, assertSafeCwd, buildPaths, parseUploadPrefix,
 } from '../file-utils';
+
+export function materializeLocalWindows(request: TerminalLaunchRequest) {
+  const cwd = fs.existsSync(request.cwd) ? request.cwd : os.homedir();
+  const explicit = request.kind === TERMINAL_LAUNCH_KIND.interpreter;
+  const executable = explicit ? request.interpreter : resolveLocalWindowsShell();
+  const resolved = findWindowsExecutable(executable);
+  if (!resolved) throw new TerminalExecutableMissing(executable);
+  const preserved = explicit ? Object.fromEntries(request.preserveEnv.map(({ source, target }) => [
+    target, request.env[source] ?? process.env[source] ?? '',
+  ])) : {};
+  const env = applyEnvMap(process.env, { ...request.env }, { ...preserved, ...request.requiredEnv });
+  return freezeTerminalLaunchPlan({
+    kind: request.kind,
+    executable: resolved,
+    args: explicit ? request.interpreterArgs : [],
+    cwd,
+    env: Object.fromEntries(Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined)),
+    logContext: `local/win32 spawn: cwd=${cwd}`,
+  });
+}
 
 export class LocalWin32Connector implements Connector {
   resolveHomePath(): Promise<string> {
@@ -28,16 +50,16 @@ export class LocalWin32Connector implements Connector {
   }
 
   createShell(cwd: string, env?: Record<string, string>, requiredEnv?: Record<string, string>): Shell {
-    const resolvedCwd = fs.existsSync(cwd) ? cwd : os.homedir();
-    log.info('connector', `local/win32 spawn: shell=powershell.exe cwd=${resolvedCwd}`);
-    const p = pty.spawn('powershell.exe', [], {
+    const plan = materializeLocalWindows({
+      kind: TERMINAL_LAUNCH_KIND.compatibility, cwd, env: env ?? {}, requiredEnv: requiredEnv ?? {},
+    });
+    return wrapPty(pty.spawn(plan.executable, [...plan.args], {
       name: 'xterm-256color',
       cols: 80,
       rows: 24,
-      cwd: resolvedCwd,
-      env: applyEnvMap(process.env, env ?? {}, requiredEnv ?? {}),
-    });
-    return wrapPty(p);
+      cwd: plan.cwd,
+      env: { ...plan.env },
+    }));
   }
 
   isConnected(): Promise<boolean> {

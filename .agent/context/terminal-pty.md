@@ -84,7 +84,7 @@ related:
 
 ## terminal-pty#10 — History 以 project 與 target host 為邊界，只隔離 zsh/bash  ·  [Decision]
 
-**Decision**：Shelf 只對自己啟動的第一層 command interpreter 套用 history policy。Target 的 default-shell basename 是 `zsh` 或 `bash` 時，使用 `$HOME/.shelf/apps/<appId>/projects/<projectId>/shell-history/<shell>`；同 project 的 tabs 共用 namespace，不同 project 不互相污染。PowerShell、`sh` 與其他 shell 維持 native history；這只表示沒有 isolation guarantee，不降低 terminal support。使用者之後手動開 nested shell、tmux、SSH 或 container 不在 Shelf 控管範圍。
+**Decision**：Shelf 對自己啟動的第一層 command interpreter 套用 history policy。選定的 Unix shell basename 是 `zsh` 或 `bash` 時，使用 `$HOME/.shelf/apps/<appId>/projects/<projectId>/shell-history/<shell>`。同 project 的 tabs 共用 namespace。PowerShell、Windows Git Bash、`sh` 與其他 shell 維持 native history。History 或 shim 降級沿用同一個 interpreter。
 
 **Reason**：history 是執行 shell 所在 host 的原生資料；放在 target home 保留 SSH/WSL/Docker 的一般直覺，也避免 client-side sync/merge。只額外支援可驗證的 zsh/bash，才能避免把 `HISTFILE` 誤宣稱為所有 Unix shell 的通用隔離協定。
 

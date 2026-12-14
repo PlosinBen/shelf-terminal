@@ -3,7 +3,7 @@ import { TERMINAL_STARTUP_LOG_TAG } from '../terminal-init-session';
 import { log } from '@shared/logger';
 import { IPC } from '@shared/ipc-channels';
 import { isPtyPresentedTo, attachPtyPresentation, trackPtySize, spawnPty, writePty, resizePty, killPty, setMuted } from '../pty-manager';
-import { getMainWindow } from '../app-state';
+import { getMainWindow, getSettings } from '../app-state';
 import { canAccessProjectFrame, hasRegisteredTab, registerTab, unregisterTab } from './main-frame';
 import { getProjectsRepository } from '../projects/repository-provider';
 import { resolveProjectEnv } from '../project-env';
@@ -21,7 +21,7 @@ export function registerPtyHandlers(): void {
     const project = getProjectsRepository().get(payload.projectId);
     if (!project) throw new Error('Project no longer exists');
     if (!registerTab(event, project.id, payload.tabId)) throw new Error('Terminal belongs to another renderer');
-    const { cwd, connection, initScript } = project;
+    const { cwd, connection, initScript, terminalShell } = project;
     const started = Date.now();
     const context = `project=${payload.projectId} tab=${payload.tabId} connection=${connection.type}`;
     let stage = 'request';
@@ -38,15 +38,6 @@ export function registerPtyHandlers(): void {
       // Resolve canonical project env in MAIN instead of trusting a renderer payload.
       const env = resolveProjectEnv(payload.projectId);
       trace('environment:complete');
-      trace('launcher:start');
-      const launcher = await ensureExternalUrlLauncher(
-        createConnector(connection),
-        connection,
-        undefined,
-        (step) => trace(`launcher:${step}`),
-      );
-      trace('launcher:complete');
-      if (!hasRegisteredTab(event, payload.tabId)) throw new Error('Terminal ownership changed during startup');
       trace('spawn:start');
       await spawnPty(
         payload.projectId,
@@ -57,14 +48,27 @@ export function registerPtyHandlers(): void {
         initScript ?? undefined,
         payload.tabCmd,
         env,
-        { BROWSER: launcher },
+        undefined,
+        {
+          projectShell: terminalShell,
+          localWindowsShell: getSettings().localWindowsTerminalShell,
+          async prepareRequiredEnv() {
+            trace('launcher:start');
+            const launcher = await ensureExternalUrlLauncher(
+              createConnector(connection), connection, undefined, (step) => trace(`launcher:${step}`),
+            );
+            trace('launcher:complete');
+            if (!hasRegisteredTab(event, payload.tabId)) throw new Error('Terminal ownership changed during startup');
+            return { BROWSER: launcher };
+          },
+        },
       );
       trace('spawn:returned');
-    } catch (error) {
+    } catch {
       stopTrackingSize();
       // Exec errors can contain full commands/env; record only the failed boundary.
       log.error(TERMINAL_STARTUP_LOG_TAG, `${context} stage=${stage} failed elapsedMs=${Date.now() - started}`);
-      throw error;
+      throw new Error('Terminal launch could not be prepared. Check the project connection and configuration.');
     }
   });
 

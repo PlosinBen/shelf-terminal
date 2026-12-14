@@ -24,9 +24,14 @@ vi.mock('../pty-manager', () => ({
 }));
 const contents = { isDestroyed: () => false, mainFrame: {} };
 const mainEvent = { sender: contents, senderFrame: contents.mainFrame };
-vi.mock('../app-state', () => ({ getMainWindow: () => ({ webContents: contents }) }));
+vi.mock('../app-state', () => ({
+  getMainWindow: () => ({ webContents: contents }),
+  getSettings: () => ({ localWindowsTerminalShell: 'cmd' }),
+}));
 vi.mock('../projects/repository-provider', () => ({ getProjectsRepository: () => ({
-  get: (id: string) => id === 'p' ? { id: 'p', cwd: '/private-path', connection: { type: 'wsl', distro: 'Ubuntu' } } : undefined,
+  get: (id: string) => id === 'p' ? {
+    id: 'p', cwd: '/private-path', connection: { type: 'wsl', distro: 'Ubuntu' }, terminalShell: 'fish',
+  } : undefined,
 }) }));
 vi.mock('../project-env', () => ({ resolveProjectEnv: () => ({ SECRET: 'private-env' }) }));
 vi.mock('../connector', () => ({ createConnector: () => ({}) }));
@@ -35,7 +40,7 @@ const { registerPtyHandlers } = await import('./pty');
 
 beforeEach(() => { vi.clearAllMocks(); registerPtyHandlers(); });
 
-it('logs the failed preparation boundary and preserves rejection without logging sensitive error text', async () => {
+it('passes canonical shell options to spawn and omits sensitive launcher errors from IPC', async () => {
   const info = vi.spyOn(log, 'info').mockImplementation(() => {});
   const error = vi.spyOn(log, 'error').mockImplementation(() => {});
   const failure = new Error('command contains private-env');
@@ -43,11 +48,16 @@ it('logs the failed preparation boundary and preserves rejection without logging
     stage('upload:start');
     throw failure;
   });
+  h.spawn.mockImplementationOnce(async (...args: Parameters<typeof import('../pty-manager').spawnPty>) => {
+    const options = args[9]!;
+    expect(options).toMatchObject({ projectShell: 'fish', localWindowsShell: 'cmd' });
+    await options.prepareRequiredEnv?.();
+  });
   try {
     await expect(h.handlers.get(IPC.PTY_SPAWN)!(mainEvent, {
       projectId: 'p', tabId: 't', cwd: '/noncanonical', connection: { type: 'local' },
-    })).rejects.toBe(failure);
-    expect(h.spawn).not.toHaveBeenCalled();
+    })).rejects.toThrow('Terminal launch could not be prepared');
+    expect(h.spawn).toHaveBeenCalledOnce();
     expect(error).toHaveBeenCalledWith('terminal-startup', expect.stringContaining('stage=launcher:upload:start failed'));
     const messages = [...info.mock.calls, ...error.mock.calls].map((call) => call[1]).join('\n');
     expect(messages).toContain('project=p tab=t connection=wsl');

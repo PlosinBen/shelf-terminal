@@ -1,5 +1,6 @@
 import { Notification, type WebContents } from 'electron';
 import { IPC } from '@shared/ipc-channels';
+import type { LocalWindowsTerminalShell } from '@shared/terminal-shell';
 import {
   PTY_INIT_PRESENTATION_PHASE,
   type Connection,
@@ -10,14 +11,22 @@ import type { Shell } from './connector/types';
 import { createConnector } from './connector';
 import { log } from '@shared/logger';
 import { maybeScheduleCleanup } from './file-transfer';
-import { TargetFactsResolver } from './connector/target-facts';
-import { selectTerminalRunner, RUNNER_KIND, type TerminalRunnerSelection } from './terminal-runner/selector';
+import { TargetFactsResolver, type TargetFactsResult } from './connector/target-facts';
+import { classifyTerminalShell, selectTerminalRunner, RUNNER_KIND, type TerminalRunnerSelection } from './terminal-runner/selector';
 import { prepareRunnerLaunch, type PreparedRunnerLaunch } from './terminal-runner/runners';
 import { TerminalInitSession, TERMINAL_SESSION_PHASE, TERMINAL_STARTUP_LOG_TAG } from './terminal-init-session';
 import { createTerminalInitTokens } from '@shared/terminal-init-osc';
 import { getAppInstanceId } from './app-instance-id';
 import { randomBytes } from 'crypto';
 import { PtyReplayBuffer } from './pty-replay-buffer';
+import { assertRemoteExecutable, resolveLocalWindowsShell, TerminalExecutableMissing } from './connector/terminal-executable';
+import path from 'node:path';
+
+interface TerminalShellOptions {
+  readonly projectShell?: string;
+  readonly localWindowsShell?: LocalWindowsTerminalShell;
+  readonly prepareRequiredEnv?: () => Promise<Record<string, string>>;
+}
 
 export interface PtyObserver {
   /** A validated external URL frame with its immutable PTY source identity. */
@@ -123,6 +132,7 @@ export async function spawnPty(
   tabCmd?: string,
   env?: Record<string, string>,
   requiredEnv?: Record<string, string>,
+  shellOptions: TerminalShellOptions = {},
 ): Promise<void> {
   const started = Date.now();
   const trackedSize = ptySizes.get(tabId);
@@ -197,25 +207,77 @@ export async function spawnPty(
     }, IDLE_THRESHOLD_MS);
   };
 
+  const localWindows = connection.type === 'local' && process.platform === 'win32';
+  const override = shellOptions.projectShell?.trim() ? shellOptions.projectShell : undefined;
+  let selectedShell = override || 'target default';
+  const correction = override
+    ? 'Check terminalShell in projects.json and the executable on the target.'
+    : localWindows
+      ? 'Check localWindowsTerminalShell in settings.json and the executables on PATH.'
+      : 'Check the project connection, the target default shell or terminalShell in projects.json.';
+  const showStartupFailure = (reason: string, hint = correction) => {
+    const label = selectedShell.replace(/[\p{Cc}\p{Cf}]/gu, '?').slice(0, 512);
+    forwardVisibleData(`\r\n[Terminal startup failed: ${reason}]\r\nShell: ${label}\r\n${hint}\r\n`);
+  };
+  const reportLaunchFailure = (error: unknown, reason: string) => {
+    if (error instanceof TerminalExecutableMissing) {
+      selectedShell = error.executable;
+      reason = 'target executable is missing or is not executable';
+    }
+    log.error('pty', `startup failed: tabId=${tabId} ${reason}`);
+    sendPresentationPhase(PTY_INIT_PRESENTATION_PHASE.failed);
+    showStartupFailure(reason, reason.startsWith('Terminal transport')
+      ? `Check the project connection. ${correction}`
+      : correction);
+    clearActivity(tabId);
+  };
+
+  let activeShell: Shell | undefined;
+  let failureReason = 'Terminal transport could not start';
   try {
     const runtime = createConnector(connection);
-    const compatibilityPlan = runtime.createCompatibilityLaunchPlan(cwd, env, requiredEnv);
-    trace('target-facts:start');
-    const targetFacts = await targetFactsResolver.resolve(runtime, controller.signal, cwd);
-    if (controller.signal.aborted) { trace('cancelled'); return; }
-    trace(`target-facts:complete ok=${targetFacts.ok}`);
-    if (!targetFacts.ok) {
-      log.error(
-        'terminal-runtime',
-        `target facts unavailable project=${projectId} tab=${tabId} generation=${runtime.generation.id} reason=${targetFacts.reason} fallback=compatibility attempts=${JSON.stringify(targetFacts.attempts)}`,
-      );
+    let resolution: TerminalRunnerSelection | Extract<TargetFactsResult, { ok: false }>;
+    if (localWindows || override) {
+      selectedShell = override ?? resolveLocalWindowsShell(undefined, shellOptions.localWindowsShell);
+      const targetPath = localWindows ? path.win32 : path.posix;
+      if (/[\p{Cc}]/u.test(selectedShell)
+        || (!targetPath.isAbsolute(selectedShell) && (targetPath.basename(selectedShell) !== selectedShell || selectedShell.startsWith('-')))) {
+        failureReason = 'choose a bare executable name or an absolute path on the target';
+        throw new Error(failureReason);
+      }
+      resolution = classifyTerminalShell(selectedShell, localWindows);
+      if (connection.type !== 'local') {
+        await assertRemoteExecutable(runtime, cwd, selectedShell, env);
+      }
+    } else {
+      trace('target-facts:start');
+      const targetFacts = await targetFactsResolver.resolve(runtime, controller.signal, cwd);
+      trace(`target-facts:complete ok=${targetFacts.ok}`);
+      if (targetFacts.ok) {
+        selectedShell = targetFacts.facts.defaultShell;
+        resolution = classifyTerminalShell(selectedShell, targetFacts.facts.targetOS === 'windows');
+        if (connection.type !== 'local' && targetFacts.facts.targetOS === 'unix') {
+          await assertRemoteExecutable(runtime, cwd, selectedShell, env);
+        }
+      } else {
+        resolution = targetFacts;
+        const attempts = targetFacts.attempts.map(attempt => `${attempt.candidate}:${attempt.category}`).join(',');
+        log.error('terminal-runtime',
+          `target facts unavailable project=${projectId} tab=${tabId} generation=${runtime.generation.id} reason=${targetFacts.reason} fallback=compatibility attempts=${attempts}`);
+      }
     }
-    const selection = selectTerminalRunner(targetFacts, compatibilityPlan);
-    trace(`runner-prepare:start runner=${selection.kind}`);
+    if (controller.signal.aborted) { trace('cancelled'); return; }
+    if (shellOptions.prepareRequiredEnv) requiredEnv = await shellOptions.prepareRequiredEnv();
+    if (controller.signal.aborted) { trace('cancelled'); return; }
+    const chosenRunner = 'ok' in resolution
+      ? selectTerminalRunner(resolution, runtime.createCompatibilityLaunchPlan(cwd, env, requiredEnv))
+      : resolution;
+    if ('compatibilityPlan' in chosenRunner && connection.type === 'local') selectedShell = chosenRunner.compatibilityPlan.executable;
+    trace(`runner-prepare:start runner=${chosenRunner.kind}`);
     const nonce = randomBytes(18).toString('base64url');
     const runnerContext = {
       runtime,
-      selection,
+      selection: chosenRunner,
       cwd,
       appId: getAppInstanceId(),
       projectId,
@@ -225,12 +287,12 @@ export async function spawnPty(
       env,
       requiredEnv,
     };
+    failureReason = 'shell initialization could not be prepared';
     const prepared = await prepareRunnerLaunch(runnerContext);
     if (controller.signal.aborted) { trace('cancelled'); return; }
 
     trace(`runner-prepare:complete mode=${prepared.mode} isolation=${prepared.historyIsolation}`);
 
-    let activeShell: Shell | undefined;
     let retriedWithoutIsolation = false;
 
     let attempt = 0;
@@ -258,6 +320,7 @@ export async function spawnPty(
         directiveMode: launch.directiveMode,
         initScript,
         tabCmd,
+        commandTerminator: localWindows ? '\r' : '\n',
         onDiagnostic: sessionTrace,
         onVisibleData: forwardVisibleData,
         onExternalUrl: (url) => observer.onExternalUrl?.(projectId, tabId, url),
@@ -266,7 +329,7 @@ export async function spawnPty(
           observer.onProtocolAnomaly?.(projectId, tabId, normalized);
         },
         onIsolationUnconfirmed: () => {
-          log.error('terminal-history', `isolation unconfirmed project=${projectId} tab=${tabId} runner=${selection.kind}`);
+          log.error('terminal-history', `isolation unconfirmed project=${projectId} tab=${tabId} runner=${chosenRunner.kind}`);
         },
         onPhase: (phase) => {
           sessionTrace(`phase=${phase}`);
@@ -281,9 +344,9 @@ export async function spawnPty(
             sendPresentationPhase(PTY_INIT_PRESENTATION_PHASE.failed);
           }
         },
-        onStartupFailure: (reason) => {
-          forwardVisibleData(`\r\n[Terminal startup failed: ${reason}]\r\n`);
-        },
+        onStartupFailure: (reason) => showStartupFailure(reason, reason.startsWith('project init script')
+          ? 'Check Project Edit → Init Script.'
+          : correction),
       });
       initSessions.set(tabId, session);
 
@@ -293,7 +356,13 @@ export async function spawnPty(
           receivedRawData = true;
           sessionTrace(`first-raw-data bytes=${Buffer.byteLength(data, 'utf8')}`);
         }
-        session.handleData(data);
+        if (activeShell !== shell) return;
+        try {
+          session.handleData(data);
+        } catch {
+          session.failStartup('shell initialization could not submit automatic input');
+          try { shell.kill(); } catch { sessionTrace('cleanup:kill-failed'); }
+        }
       });
       shell.onExit((exitCode) => {
         if (activeShell !== shell) return;
@@ -301,16 +370,18 @@ export async function spawnPty(
         const enhancedExitedBeforeReady = launch.historyIsolation === 'attempted'
           && session.currentPhase() === TERMINAL_SESSION_PHASE.runnerInitializing
           && !retriedWithoutIsolation;
-        if (enhancedExitedBeforeReady && hasResolvedInterpreter(selection)) {
+        const transportFailed = (connection.type === 'ssh' && exitCode === 255)
+          || (connection.type === 'docker' && exitCode === 125);
+        if (enhancedExitedBeforeReady && !transportFailed && hasResolvedInterpreter(chosenRunner)) {
           retriedWithoutIsolation = true;
           session.dispose();
           log.error(
             'terminal-history',
-            `enhanced ${selection.kind} exited before readiness; retrying without isolation project=${projectId} tab=${tabId}`,
+            `enhanced ${chosenRunner.kind} exited before readiness; retrying without isolation project=${projectId} tab=${tabId}`,
           );
           try {
             const cleanPlan = runtime.createInterpreterLaunchPlan(
-              cwd, selection.interpreter, ['-l'], env, requiredEnv, [],
+              cwd, chosenRunner.interpreter, ['-l'], env, requiredEnv, [],
             );
             attachShell({
               plan: cleanPlan,
@@ -319,10 +390,7 @@ export async function spawnPty(
               historyIsolation: 'unconfirmed',
             });
           } catch (error) {
-            const reason = error instanceof Error ? error.message : String(error);
-            log.error('pty', `clean retry failed: tabId=${tabId} ${reason}`);
-            sendPresentationPhase(PTY_INIT_PRESENTATION_PHASE.failed);
-            forwardVisibleData(`\r\n[Terminal startup failed: ${reason}]\r\n`);
+            reportLaunchFailure(error, 'Terminal transport could not restart the selected shell');
             shells.delete(tabId);
             initSessions.delete(tabId);
             if (ptySizes.get(tabId) === trackedSize) ptySizes.delete(tabId);
@@ -333,8 +401,11 @@ export async function spawnPty(
           return;
         }
 
-        if (session.currentPhase() === TERMINAL_SESSION_PHASE.runnerInitializing) {
-          session.failStartup(`shell exited with code ${exitCode}`);
+        if (transportFailed && (!receivedRawData || session.currentPhase() === TERMINAL_SESSION_PHASE.runnerInitializing)) {
+          session.failStartup(`Terminal transport exited with code ${exitCode}`);
+        } else if (session.currentPhase() === TERMINAL_SESSION_PHASE.runnerInitializing
+          || session.currentPhase() === TERMINAL_SESSION_PHASE.initScript) {
+          session.failStartup(`shell exited during initialization (code ${exitCode})`);
         }
         session.dispose();
         log.info('pty', `exit: tabId=${tabId} exitCode=${exitCode}`);
@@ -349,15 +420,19 @@ export async function spawnPty(
       session.start();
     };
 
+    failureReason = 'Terminal transport could not start';
     attachShell(prepared);
     maybeScheduleCleanup(projectId, connection, cwd);
   } catch (error) {
     if (controller.signal.aborted) { trace('cancelled'); return; }
-    const reason = error instanceof Error ? error.message : String(error);
     if (ptySizes.get(tabId) === trackedSize) ptySizes.delete(tabId);
-    log.error('pty', `startup failed: tabId=${tabId} ${reason}`);
-    sendPresentationPhase(PTY_INIT_PRESENTATION_PHASE.failed);
-    forwardVisibleData(`\r\n[Terminal startup failed: ${reason}]\r\n`);
+    const failedShell = activeShell;
+    activeShell = undefined;
+    initSessions.get(tabId)?.dispose();
+    initSessions.delete(tabId);
+    shells.delete(tabId);
+    try { failedShell?.kill(); } catch { trace('cleanup:kill-failed'); }
+    reportLaunchFailure(error, failureReason);
     sendExit(1);
     removeProjectTab(tabId);
     resolveExitWaiters(tabId);

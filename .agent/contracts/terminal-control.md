@@ -27,11 +27,13 @@ interface TerminalLaunchPlan {
 }
 ```
 
-`compatibility` preserves the connector's previous terminal behavior when target-facts resolution fails. `interpreter` freezes the resolved target shell path and allows runner-required environment plus explicit environment preservation before launch.
+`compatibility` preserves connector terminal behavior when target facts for the default shell are unavailable. `interpreter` freezes the resolved target shell and runner environment. Local Windows resolves bare names through the application PATH and passes the executable path directly to the PTY. POSIX remote connectors quote the executable and each argument when assembling the target command.
+
+For each new tab, Main first reads the canonical project's optional `terminalShell`, a bare executable name or an absolute target path. Without an override, Local Windows reads `localWindowsTerminalShell`. Its `auto` default checks `pwsh.exe`, `powershell.exe`, then `cmd.exe` on PATH and selects the first present executable. The remaining targets use the target default. An explicit choice bypasses default probing and stays selected when its executable is unavailable. POSIX remote executable checks distinguish a nonce-bound negative result from a failed transport.
 
 ## Target-facts exec frame
 
-The terminal-owned resolver runs ordered POSIX and PowerShell candidates through the connector's bounded non-interactive command path. A successful candidate emits exactly one line:
+For target-default selection outside Local Windows, the resolver runs ordered POSIX and PowerShell candidates through the connector's bounded non-interactive command path. A successful candidate emits exactly one line:
 
 ```text
 __SHELF_TARGET_FACTS_V1__:<nonce>:<base64url-json>
@@ -86,6 +88,8 @@ Zsh and Bash hooks first emit the runner result, then consume one nonce-bound ma
 
 The normal directive authorizes internal `initScript` execution without storing the directive or script as an interactive history entry. On the 10-second runner fallback, main writes the fallback directive and configured automatic commands atomically; a delayed hook consumes the directive and skips duplicate internal execution.
 
+Windows PowerShell and pwsh execute the same encoded bootstrap in the selected interpreter. The bootstrap sends readiness and the init script result directly. A readiness timeout produces a startup failure. Only a successful init script authorizes `tabCmd`. Failure or cancellation leaves the live shell interactive and shows the result in the terminal.
+
 ## Renderer presentation phase
 
 Main publishes `PtyInitPhasePayload` over `pty:init-phase`:
@@ -98,3 +102,5 @@ interface PtyInitPhasePayload {
 ```
 
 `initializing` is globally covered. `init-script` is visible but main accepts only Ctrl+C. `ready` allows normal input. The renderer stores and displays these phases; it does not interpret runner, connector, history, nonce, or OSC state.
+
+Main sends launch, missing executable and initialization diagnostics through the terminal output stream. The message identifies the selected shell and gives a repair hint. A shell that cannot become interactive receives the failed presentation phase. Presentation replay preserves the diagnostic. A normal exit goes through `pty:exit`. Startup diagnostics omit raw exceptions, hidden bootstrap output and environment data.

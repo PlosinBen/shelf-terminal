@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createTerminalInitTokens } from '@shared/terminal-init-osc';
 import { freezeTerminalLaunchPlan, type TerminalLaunchPlan } from '../connector/launch-plan';
-import { RUNNER_KIND, type TerminalRunnerSelection } from './selector';
+import { classifyTerminalShell, RUNNER_KIND, type TerminalRunnerSelection } from './selector';
 import { prepareRunnerLaunch } from './runners';
 
 function compatibilityPlan(): TerminalLaunchPlan {
@@ -70,6 +70,15 @@ describe('prepareRunnerLaunch', () => {
     expect(prepared.mode).toBe('native');
   });
 
+  it.each([
+    ['CMD.EXE', []],
+    ['C:\\Program Files\\Git\\bin\\BASH.EXE', ['-l']],
+    ['C:\\Custom\\shell.exe', []],
+  ])('uses the native Windows arguments for %s', async (interpreter, args) => {
+    const prepared = await prepareRunnerLaunch(context(classifyTerminalShell(interpreter, true)));
+    expect(prepared.plan).toMatchObject({ executable: interpreter, args });
+  });
+
   it('prepares zsh with app-level ZDOTDIR shim and project history', async () => {
     const ctx = context({ kind: RUNNER_KIND.zsh, interpreter: '/bin/zsh' });
     const ensureHistory = vi.fn(() => Promise.resolve({ ...history, historyFile: history.zsh }));
@@ -108,13 +117,18 @@ describe('prepareRunnerLaunch', () => {
     expect(prepared).toMatchObject({ mode: 'explicit', directiveMode: 'shell', historyIsolation: 'attempted' });
   });
 
-  it('preserves powershell.exe and native history while using controlled readiness', async () => {
-    const ctx = context({ kind: RUNNER_KIND.powerShell, interpreter: 'powershell.exe' });
+  it('preserves the selected PowerShell path and separates bootstrap statements', async () => {
+    const interpreter = 'C:\\Program Files\\PowerShell\\7\\PWSH.EXE';
+    const ctx = context({ kind: RUNNER_KIND.powerShell, interpreter });
     const prepared = await prepareRunnerLaunch(ctx);
     const call = ctx.runtime.createInterpreterLaunchPlan.mock.calls[0];
 
-    expect(call[1]).toBe('powershell.exe');
-    expect(call[2]).toEqual(['-NoExit', '-Command', expect.stringContaining('terminal-init')]);
+    expect(call[1]).toBe(interpreter);
+    expect(call[2].slice(0, 2)).toEqual(['-NoExit', '-EncodedCommand']);
+    const bootstrap = Buffer.from(call[2][2], 'base64').toString('utf16le');
+    expect(bootstrap).toContain('$__shelfEsc=[char]27\n$__shelfBel=[char]7\n');
+    expect(bootstrap).toContain('finally {');
+    expect(bootstrap).toContain('terminal-init');
     expect(call[4]).not.toHaveProperty('HISTFILE');
     expect(prepared).toMatchObject({ mode: 'explicit', directiveMode: 'none', historyIsolation: 'native' });
   });

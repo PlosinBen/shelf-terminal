@@ -20,12 +20,11 @@ This flow describes how a terminal selects and initializes its first command int
 Terminal request
    │
    ▼
-Live connection generation ──► lazy target-facts resolution
-   │                              │
-   │                              ├─ positive shell path ──► shell-specific runner
-   │                              └─ unavailable facts ────► native compatibility runner
+Canonical project override → Local Windows preference → target default
+   │                                                      │
+   │                                     unavailable target facts → compatibility
    ▼
-Immutable launch plan ──► PTY process
+Shell runner → connector launch plan → PTY process
                             │
                             ▼
                      Main-owned initialization session
@@ -37,6 +36,7 @@ Immutable launch plan ──► PTY process
 ```
 
 - The connection generation owns shared target facts; individual tabs only wait for the result. Replacing the generation invalidates the facts.
+- Main resolves one shell per new tab. A failed explicit selection stays selected. History and shim degradation retain the same interpreter.
 - The renderer sends the terminal cell dimensions with the launch request. Main retains the latest dimensions during asynchronous preparation and applies them to each new shell before its initialization session starts.
 - The runner controls only the first interpreter Shelf launches. Zsh and Bash can establish target-local project history; other interpreters keep native history without becoming unsupported terminals.
 - Main owns every phase gate and consumes only nonce- and phase-valid control frames. Renderer state is a presentation projection, not lifecycle authority.

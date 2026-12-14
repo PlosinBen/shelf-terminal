@@ -33,6 +33,7 @@ export interface Project {
   readonly connection: ReadonlyDeep<Connection>;
   readonly maxTabs: number;
   readonly initScript: string | null;
+  readonly terminalShell?: string;
   readonly envPlain: Readonly<Record<string, string>>;
   readonly defaultTabs: readonly ReadonlyDeep<TabTemplate>[];
   readonly quickCommands: readonly ReadonlyDeep<QuickCommand>[];

@@ -12,7 +12,8 @@ import {
   type TerminalLaunchRequest,
 } from './launch-plan';
 import { LocalUnixConnector } from './local/unix';
-import { LocalWin32Connector } from './local/win32';
+import { LocalWin32Connector, materializeLocalWindows } from './local/win32';
+import { assertLocalUnixExecutable } from './terminal-executable';
 import { SSHUnixConnector } from './ssh/unix';
 import { SSHWin32Connector } from './ssh/win32';
 import { WSLConnector } from './wsl';
@@ -121,7 +122,12 @@ export function createAppOS(
       const terminalAdapter: TerminalPlanAdapter | undefined = 'materialize' in adapter
         ? {
           materialize: (request) => adapter.materialize(config, request),
-          spawn: spawnTerminalPlan,
+          spawn: (plan) => {
+            if (config.type === 'local' && platform !== 'win32' && plan.kind === TERMINAL_LAUNCH_KIND.interpreter) {
+              assertLocalUnixExecutable(plan.executable, plan.cwd, plan.env);
+            }
+            return spawnTerminalPlan(plan);
+          },
         }
         : undefined;
       return new ConnectorRuntime(config, adapter.createConnector(config), terminalAdapter);
@@ -173,24 +179,6 @@ function materializeLocalUnix(request: TerminalLaunchRequest): TerminalLaunchPla
       ...(request.kind === TERMINAL_LAUNCH_KIND.compatibility ? { HISTFILE: '/dev/null' } : {}),
     },
     logContext: `local/unix spawn: shell=${executable} cwd=${cwd}`,
-  });
-}
-
-function materializeLocalWindows(request: TerminalLaunchRequest): TerminalLaunchPlan {
-  const cwd = fs.existsSync(request.cwd) ? request.cwd : os.homedir();
-  const baseEnv = stringEnv(process.env);
-  return freezeTerminalLaunchPlan({
-    kind: request.kind,
-    executable: request.kind === TERMINAL_LAUNCH_KIND.compatibility
-      ? 'powershell.exe'
-      : request.interpreter,
-    args: request.kind === TERMINAL_LAUNCH_KIND.compatibility ? [] : request.interpreterArgs,
-    cwd,
-    env: applyEnvMap(baseEnv, { ...request.env }, {
-      ...preservedLocalEnv(request, baseEnv),
-      ...request.requiredEnv,
-    }),
-    logContext: `local/win32 spawn: shell=${request.kind === TERMINAL_LAUNCH_KIND.compatibility ? 'powershell.exe' : request.interpreter} cwd=${cwd}`,
   });
 }
 

@@ -10,6 +10,7 @@ import { mergeSettingsDraft } from '@shared/settings-draft';
 import { detachedWindowContents } from '../detached-project-windows';
 import { setProcessMemoryPublishingEnabled } from '../process-memory-manager';
 import { validMaxProjectWindows } from '@shared/defaults';
+import { validLocalWindowsTerminalShell } from '@shared/terminal-shell';
 
 export function registerSettingsHandlers(): void {
   let pendingSave = Promise.resolve();
@@ -23,6 +24,9 @@ export function registerSettingsHandlers(): void {
     const saved = pendingSave.then(async () => {
       const latest = getSettings();
       const settings = baseline ? mergeSettingsDraft(baseline, draft, latest) : mergeSettingsDraft(latest, draft, latest);
+      if (settings.localWindowsTerminalShell !== undefined && !validLocalWindowsTerminalShell(settings.localWindowsTerminalShell)) {
+        throw new Error('Invalid Local Windows terminal shell');
+      }
       if (settings.maxProjectWindows !== undefined && !validMaxProjectWindows(settings.maxProjectWindows)) {
         throw new Error('Max Project Windows must be a positive whole number');
       }
