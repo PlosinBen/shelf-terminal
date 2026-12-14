@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import { launchElectron } from './launch-electron';
-import { connectToProject, readActiveTerminalText } from './helpers';
+import { closeTestApp, connectToProject, readActiveTerminalText } from './helpers';
 
 test.describe('canonical terminal shell', () => {
   test.skip(process.platform === 'win32', 'Fixture executable and commands require a Unix host');
@@ -53,8 +53,11 @@ test.describe('canonical terminal shell', () => {
           expect(output.includes('__OVERRIDE_STARTED__')).toBe(scenario === 'override');
         }
       } finally {
-        await app.close();
-        fs.rmSync(userDataDir, { recursive: true, force: true });
+        try {
+          await closeTestApp(app);
+        } finally {
+          fs.rmSync(userDataDir, { recursive: true, force: true });
+        }
       }
     });
   }

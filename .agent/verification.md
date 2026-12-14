@@ -63,6 +63,10 @@ The consultation runtime tests exercise the five-minute timer after turn drain a
 
 [Agent history migration E2E](../e2e/agent-history-migration.spec.ts) checks fresh profiles, multi-batch import, interrupted-import retries, legacy cleanup exclusions and IndexedDB deletion in Electron. [App exit](../e2e/app-exit.spec.ts) and [multiple Agent Views](../e2e/multi-agent-views.spec.ts) cover SQLite flush, restart, and cleanup. SQLite unit tests cover ordering, scoped upsert, WAL reopen, rollback and interrupted cleanup recovery.
 
+[Terminal Shell E2E](../e2e/terminal-shell.spec.ts) checks shell startup, command output and startup errors. It uses the shared bounded Electron cleanup after those assertions. When diagnosing a close timeout, check the child process exit separately from the Playwright close promise. The App Exit spec explicitly requests Quit or native window close and verifies the exit and persisted history.
+
+[Narrow tab bar E2E](../e2e/tab-bar-layout.spec.ts) waits for background terminal startup output to add the unread badges before measuring the available wheel scroll distance. The badges widen the tab strip content even after the viewport has resized. The test verifies the end of the scroll, visibility of the last tab and terminal focus. [Attention Queue E2E](../e2e/attention-queue.spec.ts) verifies the reopened queue's focus and initial selection before sending the navigation key.
+
 ## Performance Metrics
 
 `npm run test:e2e -- e2e/performance-metrics.spec.ts` checks the fake-provider turn through the composer and reads the persisted timings, permission wait, provider pin, hibernate, and wake. Seeded SQLite data exercises both entry points on macOS, singleton reuse, tab and filter behavior, column-specific tones, the memory hover readout, and the transactional reset. Playwright saves the expanded Response Latency table, Lifecycle & Stability, and Memory Trend views.

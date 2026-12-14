@@ -152,6 +152,8 @@ test('invalidates selection after same-ID replacement and guards held Enter acro
     [field.selectionStart, field.selectionEnd, field.selectionDirection])).toEqual([2, 7, 'backward']);
 
   await page.keyboard.press(shortcut);
+  await expect(queue(page).locator('.attention-queue')).toBeFocused();
+  await expect(selected(page)).toContainText('Second');
   await page.keyboard.press('ArrowDown');
   await expect(selected(page)).toContainText('Replaced');
   const submissions = () => app.evaluate(() =>

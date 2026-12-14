@@ -31,9 +31,16 @@ test('narrow tab strip keeps controls reachable and preserves terminal focus', a
   await expect(label).toHaveAttribute('title', longName);
   expect(await label.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
   const last = page.locator('.tab-bar .tab').last();
+  const strip = page.locator('.tab-bar .tab-strip');
+  // Each background terminal's first output adds an unread badge and widens its tab.
+  await expect(strip.locator('.tab:not(.active) .tab-badge')).toHaveCount(7);
   await label.hover();
-  await page.mouse.wheel(1000, 0);
+  const remainingDistance = () => strip.evaluate(el => el.scrollWidth - el.clientWidth - el.scrollLeft);
+  const distance = await remainingDistance();
+  expect(distance).toBeGreaterThan(0);
+  await page.mouse.wheel(Math.ceil(distance), 0);
   // The browser rounds the scroll limit to whole pixels.
+  await expect.poll(remainingDistance).toBeLessThanOrEqual(1);
   await expect(last).toBeInViewport({ ratio: 0.99 });
   await last.click();
   await expect(last).toHaveClass(/active/);
