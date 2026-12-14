@@ -36,7 +36,7 @@ export interface TerminalInitSessionOptions {
   readonly commandTerminator?: '\n' | '\r';
   readonly initScript?: string;
   readonly tabCmd?: string;
-  readonly onVisibleData: (data: string) => void;
+  readonly onVisibleData: (data: string, interactive: boolean) => void;
   readonly onPhase: (phase: TerminalSessionPhase) => void;
   /** Metadata only: never include shell content, commands or nonce. */
   readonly onDiagnostic?: (message: string) => void;
@@ -74,7 +74,7 @@ export class TerminalInitSession {
     let visibleBuffer = '';
     let visiblePhase: TerminalSessionPhase | undefined;
     const flushVisible = () => {
-      if (visibleBuffer) this.options.onVisibleData(visibleBuffer);
+      if (visibleBuffer) this.options.onVisibleData(visibleBuffer, visiblePhase === TERMINAL_SESSION_PHASE.ready);
       visibleBuffer = '';
       visiblePhase = undefined;
     };

@@ -91,7 +91,7 @@ related:
 **Do not change casually because**：不要用 app OS 或 connector type 猜 shell，也不要因 history isolation 不支援或未確認就拒絕一個原本可用的 target。
 
 ### Gotchas
-- Zsh 透過 app-level、immutable、versioned one-file `ZDOTDIR/.zshenv` shim；每個 session 的 project path/nonce 只走 env。Bash 不產生 shim，透過 launch-time `HISTFILE` 與 one-shot `PROMPT_COMMAND`。
+- Zsh 透過 app-level immutable `ZDOTDIR/.zshenv` shim，升版時同步更新路徑與內容標記。Bash 使用 versioned `--rcfile`，先載入系統與使用者 login startup files，再包裝原有 `PROMPT_COMMAND`。使用者 profile 的選擇順序沿用 Bash login startup 慣例，缺少 profile 時讀取 `.bashrc`。Bash 採互動 rcfile 模式，因此 `login_shell` 與 `.bash_logout` 採用非 login shell 語意。
 - Project delete 先 durable commit，再 teardown project sessions 並等 bounded exit ack，最後才刪 target history；否則 live shell exit 可能把已刪 history 重建。失敗只保留 current-session retry snapshot，不建立 durable queue。
 
 ## terminal-pty#11 — Terminal 初始化由 main state machine 控制，renderer 只投影 phase  ·  [Decision]

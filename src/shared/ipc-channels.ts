@@ -225,6 +225,7 @@ export const IPC = {
 
   // Main → Renderer (send)
   PTY_DATA: 'pty:data',
+  PTY_SHELL_STATE: 'pty:shell-state',
   PTY_EXIT: 'pty:exit',
   PTY_INIT_SENT: 'pty:init-sent',
   PTY_INIT_PHASE: 'pty:init-phase',

@@ -256,6 +256,7 @@ describe('pty-manager external URL frames', () => {
     expect(win.webContents.send).toHaveBeenCalledWith('pty:data', {
       tabId: 'tab-1',
       data: 'beforeafter',
+      source: 'live',
     });
     expect(JSON.stringify(win.webContents.send.mock.calls)).not.toContain(EXTERNAL_URL_OSC_PREFIX);
   });
@@ -271,7 +272,7 @@ describe('pty-manager external URL frames', () => {
 
     expect(onExternalUrl).not.toHaveBeenCalled();
     expect(onProtocolAnomaly).toHaveBeenCalledWith('project-1', 'tab-1', 'invalid-payload');
-    expect(win.webContents.send).toHaveBeenCalledWith('pty:data', { tabId: 'tab-1', data: 'leftright' });
+    expect(win.webContents.send).toHaveBeenCalledWith('pty:data', { tabId: 'tab-1', data: 'leftright', source: 'live' });
     expect(JSON.stringify(onProtocolAnomaly.mock.calls)).not.toContain('private+payload');
   });
 });
@@ -329,13 +330,13 @@ describe('PTY presentation handoff', () => {
     expect(main.webContents.send).not.toHaveBeenCalled();
     expect(attachPtyPresentation('other', tabId, detached, { cols: 90, rows: 30 })).toBe(false);
     expect(attachPtyPresentation('project', tabId, detached, { cols: 90, rows: 30 })).toBe(true);
-    expect(detached.webContents.send).toHaveBeenCalledWith(IPC.PTY_DATA, { tabId, data: 'before\r\nduring\r\n' });
+    expect(detached.webContents.send).toHaveBeenCalledWith(IPC.PTY_DATA, { tabId, data: 'before\r\nduring\r\n', source: 'replay' });
     expect(h.resize).toHaveBeenLastCalledWith(90, 30);
     emit('detached\r\n');
     expect(main.webContents.send).not.toHaveBeenCalled();
     expect(suspendPtyPresentation('project', tabId)).toBe(true);
     expect(attachPtyPresentation('project', tabId, main, { cols: 120, rows: 40 })).toBe(true);
-    expect(main.webContents.send).toHaveBeenCalledWith(IPC.PTY_DATA, { tabId, data: 'before\r\nduring\r\ndetached\r\n' });
+    expect(main.webContents.send).toHaveBeenCalledWith(IPC.PTY_DATA, { tabId, data: 'before\r\nduring\r\ndetached\r\n', source: 'replay' });
     expect(h.resize).toHaveBeenLastCalledWith(120, 40);
     expect(h.spawnCount).toBe(1);
   });
@@ -352,7 +353,7 @@ describe('PTY presentation handoff', () => {
     expect(main.webContents.send).not.toHaveBeenCalled();
     expect(attachPtyPresentation('project', tabId, detached, { cols: 90, rows: 30 })).toBe(true);
     expect(detached.webContents.send.mock.calls.slice(-2)).toEqual([
-      [IPC.PTY_DATA, { tabId, data: 'final\r\n' }],
+      [IPC.PTY_DATA, { tabId, data: 'final\r\n', source: 'replay' }],
       [IPC.PTY_EXIT, { tabId, exitCode: 7 }],
     ]);
     expect(attachPtyPresentation('project', tabId, detached, { cols: 90, rows: 30 })).toBe(false);

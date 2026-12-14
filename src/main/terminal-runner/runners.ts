@@ -3,8 +3,10 @@ import type { TerminalInitTokens } from '@shared/terminal-init-osc';
 import { log } from '@shared/logger';
 import type { ConnectorRuntime } from '../connector/runtime';
 import type { TerminalLaunchPlan } from '../connector/launch-plan';
-import { ensureTargetHistory, type TargetHistorySelection } from './history-path';
+import { bashShimPath, ensureTargetHistory, type TargetHistorySelection } from './history-path';
+import { installBashShim } from './bash-shim';
 import { installZshShim } from './zsh-shim';
+import powerShellIntegration from './powershell-integration.ps1?raw';
 import { RUNNER_KIND, type TerminalRunnerSelection } from './selector';
 
 const RUNNER_ENV = {
@@ -29,6 +31,8 @@ export interface RunnerLaunchContext {
   readonly initScript?: string;
   readonly env?: Record<string, string>;
   readonly requiredEnv?: Record<string, string>;
+  readonly terminalHost?: string;
+  readonly shellIntegrationId?: string;
 }
 
 export interface PreparedRunnerLaunch {
@@ -41,11 +45,13 @@ export interface PreparedRunnerLaunch {
 export interface RunnerDependencies {
   ensureHistory: typeof ensureTargetHistory;
   installZshShim: typeof installZshShim;
+  installBashShim: typeof installBashShim;
 }
 
 const DEFAULT_DEPENDENCIES: RunnerDependencies = {
   ensureHistory: ensureTargetHistory,
   installZshShim,
+  installBashShim,
 };
 
 export async function prepareRunnerLaunch(
@@ -108,19 +114,20 @@ async function prepareBash(
     const history = await dependencies.ensureHistory(
       context.runtime, 'bash', context.appId, context.projectId,
     );
-    const bootstrap = BASH_PROMPT_COMMAND;
+    const home = targetHome(history);
+    const shim = bashShimPath(home, context.appId);
+    await dependencies.installBashShim(context.runtime, home, shim);
     const plan = context.runtime.createInterpreterLaunchPlan(
       context.cwd,
       interpreter,
-      ['-l'],
+      ['--noprofile', '--rcfile', shim, '-i'],
       context.env,
       {
         ...context.requiredEnv,
         HISTFILE: history.historyFile,
-        PROMPT_COMMAND: bootstrap,
         ...runnerEnvironment(context, history.historyFile),
       },
-      [{ source: 'PROMPT_COMMAND', target: 'SHELF_ORIGINAL_PROMPT_COMMAND' }],
+      [],
     );
     return Object.freeze({
       plan, mode: 'explicit', directiveMode: 'shell', historyIsolation: 'attempted',
@@ -176,6 +183,8 @@ function runnerEnvironment(
   historyFile?: string,
 ): Record<string, string> {
   return {
+    SHELF_TERMINAL_HOST: context.terminalHost ?? '',
+    SHELF_TERMINAL_ID: context.shellIntegrationId ?? '',
     [RUNNER_ENV.nonce]: context.nonce,
     [RUNNER_ENV.runnerReady]: context.tokens.runnerReady,
     [RUNNER_ENV.runnerUnconfirmed]: context.tokens.runnerIsolationUnconfirmed,
@@ -194,27 +203,6 @@ function targetHome(history: TargetHistorySelection): string {
   return history.projectRoot.slice(0, index);
 }
 
-function buildBashPromptCommand(): string {
-  return [
-    '__shelf_runner_token="$SHELF_INIT_RUNNER_READY"',
-    'HISTFILE="$SHELF_HISTORY_FILE"',
-    'history -c',
-    'history -r "$SHELF_HISTORY_FILE" || __shelf_runner_token="$SHELF_INIT_RUNNER_UNCONFIRMED"',
-    '[[ "$HISTFILE" == "$SHELF_HISTORY_FILE" ]] || __shelf_runner_token="$SHELF_INIT_RUNNER_UNCONFIRMED"',
-    "printf '\\033]6973;terminal-init;1;%s\\007' \"$__shelf_runner_token\"",
-    'IFS= read -r __shelf_directive',
-    '__shelf_original_prompt="$SHELF_ORIGINAL_PROMPT_COMMAND"',
-    'PROMPT_COMMAND="$SHELF_ORIGINAL_PROMPT_COMMAND"',
-    'if [[ "$__shelf_directive" == ": __SHELF_INIT_DIRECTIVE__ ${SHELF_INIT_NONCE} normal" && -n "$SHELF_INIT_SCRIPT" ]]; then eval -- "$SHELF_INIT_SCRIPT"; __shelf_status=$?; if (( __shelf_status == 0 )); then __shelf_token="$SHELF_INIT_SCRIPT_SUCCESS"; elif (( __shelf_status == 130 )); then __shelf_token="$SHELF_INIT_SCRIPT_CANCELLED"; else __shelf_token="$SHELF_INIT_SCRIPT_FAILURE"; fi; printf \'\\033]6973;terminal-init;1;%s\\007\' "$__shelf_token"; fi',
-    'unset SHELF_INIT_NONCE SHELF_INIT_RUNNER_READY SHELF_INIT_RUNNER_UNCONFIRMED SHELF_INIT_SCRIPT SHELF_INIT_SCRIPT_SUCCESS SHELF_INIT_SCRIPT_FAILURE SHELF_INIT_SCRIPT_CANCELLED SHELF_HISTORY_FILE',
-    'unset __shelf_runner_token __shelf_directive __shelf_status __shelf_token',
-    '[[ -n "$__shelf_original_prompt" ]] && eval -- "$__shelf_original_prompt"',
-    'unset __shelf_original_prompt SHELF_ORIGINAL_PROMPT_COMMAND',
-  ].join('; ');
-}
-
-export const BASH_PROMPT_COMMAND = buildBashPromptCommand();
-
 function buildPowerShellBootstrap(): string {
   return [
     "$__shelfEsc=[char]27",
@@ -229,5 +217,6 @@ function buildPowerShellBootstrap(): string {
     '}',
     "Remove-Item Env:SHELF_INIT_NONCE,Env:SHELF_INIT_RUNNER_READY,Env:SHELF_INIT_RUNNER_UNCONFIRMED,Env:SHELF_INIT_SCRIPT,Env:SHELF_INIT_SCRIPT_SUCCESS,Env:SHELF_INIT_SCRIPT_FAILURE,Env:SHELF_INIT_SCRIPT_CANCELLED -ErrorAction SilentlyContinue",
     'Remove-Variable __shelfEsc,__shelfBel,__shelfToken -ErrorAction SilentlyContinue',
+    powerShellIntegration,
   ].join('\n');
 }

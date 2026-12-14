@@ -21,7 +21,7 @@ describe('zsh shim', () => {
       putFile: vi.fn((_path: string, _buffer: Buffer) => Promise.resolve()),
     };
 
-    await installZshShim(runtime, '/home/ben', '/home/ben/.shelf/apps/app-1/shell-init/zsh/v1/.zshenv');
+    await installZshShim(runtime, '/home/ben', '/home/ben/.shelf/apps/app-1/shell-init/zsh/v2/.zshenv');
 
     expect(runtime.exec).toHaveBeenCalledOnce();
     expect(runtime.exec.mock.calls[0][1]).toContain(ZSH_SHIM_VERSION_MARKER);
@@ -35,7 +35,7 @@ describe('zsh shim', () => {
         .mockResolvedValueOnce({ stdout: '', stderr: '' }),
       putFile: vi.fn((_path: string, _buffer: Buffer) => Promise.resolve()),
     };
-    const shim = '/home/ben/.shelf/apps/app-1/shell-init/zsh/v1/.zshenv';
+    const shim = '/home/ben/.shelf/apps/app-1/shell-init/zsh/v2/.zshenv';
 
     await installZshShim(runtime, '/home/ben', shim);
 
@@ -48,7 +48,7 @@ describe('zsh shim', () => {
 
   it('verifies a newly installed shim with the target POSIX hash utility', async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-zsh-shim-'));
-    const shim = path.join(home, '.shelf/apps/app-1/shell-init/zsh/v1/.zshenv');
+    const shim = path.join(home, '.shelf/apps/app-1/shell-init/zsh/v2/.zshenv');
     const runtime = {
       exec: (cwd: string, cmd: string) => new Promise<{ stdout: string; stderr: string }>((resolve, reject) => {
         execFile('sh', ['-c', cmd], { cwd }, (error, stdout, stderr) => {

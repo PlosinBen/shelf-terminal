@@ -20,6 +20,9 @@ import { getAppInstanceId } from './app-instance-id';
 import { randomBytes } from 'crypto';
 import { PtyReplayBuffer } from './pty-replay-buffer';
 import { assertRemoteExecutable, resolveLocalWindowsShell, TerminalExecutableMissing } from './connector/terminal-executable';
+import { resolveTerminalShellTarget } from './connector/terminal-shell-target';
+import { TerminalLiveState } from './terminal-live-state';
+import { PTY_DATA_SOURCE, PTY_SHELL_STATE_SOURCE, type PtyShellStatePayload } from '@shared/terminal-shell-integration';
 import path from 'node:path';
 
 interface TerminalShellOptions {
@@ -61,6 +64,7 @@ interface PtyPresentation {
   window: PtyWindow | null;
   replay: PtyReplayBuffer;
   phase: PtyInitPresentationPhase;
+  shellIntegration?: Pick<PtyShellStatePayload, 'aid' | 'state'>;
   exitCode?: number;
   disposed?: boolean;
 }
@@ -88,7 +92,12 @@ export function attachPtyPresentation(projectId: string, tabId: string, window: 
   presentation.window = window;
   window.webContents.send(IPC.PTY_INIT_PHASE, { tabId, phase: presentation.phase });
   const data = presentation.replay.snapshot();
-  if (data) window.webContents.send(IPC.PTY_DATA, { tabId, data });
+  if (data) window.webContents.send(IPC.PTY_DATA, { tabId, data, source: PTY_DATA_SOURCE.replay });
+  if (presentation.shellIntegration) {
+    window.webContents.send(IPC.PTY_SHELL_STATE, {
+      tabId, ...presentation.shellIntegration, source: PTY_SHELL_STATE_SOURCE.snapshot,
+    });
+  }
   if (presentation.exitCode !== undefined) {
     window.webContents.send(IPC.PTY_EXIT, { tabId, exitCode: presentation.exitCode });
   }
@@ -173,7 +182,7 @@ export async function spawnPty(
   };
   sendPresentationPhase(PTY_INIT_PRESENTATION_PHASE.initializing);
 
-  const forwardVisibleData = (data: string) => {
+  const forwardVisibleData = (data: string, interactive = false) => {
     if (!data) return;
     if (!receivedVisibleData) {
       receivedVisibleData = true;
@@ -181,7 +190,8 @@ export async function spawnPty(
     }
 
     presentation.replay.append(data);
-    send(IPC.PTY_DATA, { tabId, data });
+    send(IPC.PTY_DATA, { tabId, data, source: PTY_DATA_SOURCE.live });
+    if (!interactive) return;
 
     const now = Date.now();
     let state = activity.get(tabId);
@@ -275,6 +285,11 @@ export async function spawnPty(
     if ('compatibilityPlan' in chosenRunner && connection.type === 'local') selectedShell = chosenRunner.compatibilityPlan.executable;
     trace(`runner-prepare:start runner=${chosenRunner.kind}`);
     const nonce = randomBytes(18).toString('base64url');
+    const shellIntegrationId = randomBytes(12).toString('hex');
+    const shellTarget = chosenRunner.kind === RUNNER_KIND.native ? undefined : await resolveTerminalShellTarget(
+      runtime, connection.type === 'local', localWindows || chosenRunner.kind === RUNNER_KIND.powerShell,
+    );
+    if (controller.signal.aborted) { trace('cancelled'); return; }
     const runnerContext = {
       runtime,
       selection: chosenRunner,
@@ -286,6 +301,8 @@ export async function spawnPty(
       initScript,
       env,
       requiredEnv,
+      terminalHost: shellTarget?.hostname,
+      shellIntegrationId,
     };
     failureReason = 'shell initialization could not be prepared';
     const prepared = await prepareRunnerLaunch(runnerContext);
@@ -313,6 +330,16 @@ export async function spawnPty(
       }
       activeShell = shell;
       shells.set(tabId, shell);
+      const shellState = launch.mode === 'explicit' ? new TerminalLiveState(
+        shellTarget, shellIntegrationId, chosenRunner.kind !== RUNNER_KIND.powerShell, state => {
+          presentation.shellIntegration = { aid: shellIntegrationId, state };
+          send(IPC.PTY_SHELL_STATE, { tabId, ...presentation.shellIntegration, source: PTY_SHELL_STATE_SOURCE.live });
+        },
+      ) : undefined;
+      presentation.shellIntegration = shellState && { aid: shellIntegrationId, state: shellState.snapshot() };
+      if (presentation.shellIntegration) {
+        send(IPC.PTY_SHELL_STATE, { tabId, ...presentation.shellIntegration, source: PTY_SHELL_STATE_SOURCE.snapshot });
+      }
       const session = new TerminalInitSession({
         shell,
         nonce,
@@ -322,7 +349,10 @@ export async function spawnPty(
         tabCmd,
         commandTerminator: localWindows ? '\r' : '\n',
         onDiagnostic: sessionTrace,
-        onVisibleData: forwardVisibleData,
+        onVisibleData: (data, interactive) => {
+          forwardVisibleData(data, interactive);
+          if (interactive) shellState?.accept(data, PTY_DATA_SOURCE.live);
+        },
         onExternalUrl: (url) => observer.onExternalUrl?.(projectId, tabId, url),
         onProtocolAnomaly: (anomaly) => {
           const normalized = anomaly === 'external-url:invalid-payload' ? 'invalid-payload' : anomaly;
@@ -375,6 +405,7 @@ export async function spawnPty(
         if (enhancedExitedBeforeReady && !transportFailed && hasResolvedInterpreter(chosenRunner)) {
           retriedWithoutIsolation = true;
           session.dispose();
+          shellState?.end();
           log.error(
             'terminal-history',
             `enhanced ${chosenRunner.kind} exited before readiness; retrying without isolation project=${projectId} tab=${tabId}`,
@@ -408,6 +439,7 @@ export async function spawnPty(
           session.failStartup(`shell exited during initialization (code ${exitCode})`);
         }
         session.dispose();
+        shellState?.end();
         log.info('pty', `exit: tabId=${tabId} exitCode=${exitCode}`);
         clearActivity(tabId);
         shells.delete(tabId);
@@ -457,9 +489,10 @@ export function setMuted(tabId: string, muted: boolean) {
 }
 
 export function writePty(tabId: string, data: string) {
+  const session = initSessions.get(tabId);
   const state = activity.get(tabId);
-  if (state) state.userInput = true;
-  initSessions.get(tabId)?.writeUser(data);
+  if (state && session?.currentPhase() === TERMINAL_SESSION_PHASE.ready) state.userInput = true;
+  session?.writeUser(data);
 }
 
 export function resizePty(tabId: string, cols: number, rows: number) {

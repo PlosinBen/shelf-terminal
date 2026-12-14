@@ -185,7 +185,7 @@ New Notes and Agent Board entries share an App-wide short-ID namespace and a ver
 
 - **Path**: the home directory of the host running the initial shell, with separate `zsh` and `bash` files under `shell-history/`.
 - **Format**: native shell-owned history content. Shelf chooses and protects the namespace but does not parse, mirror, merge, or synchronize entries.
-- **Source of truth**: `src/main/terminal-runner/history-path.ts`. Zsh additionally uses the app-level immutable shim at `~/.shelf/apps/<appId>/shell-init/zsh/v1/.zshenv`; session/project values are launch environment, not shim content.
+- **Source of truth**: `src/main/terminal-runner/history-path.ts`. Zsh uses the app-level immutable shim `~/.shelf/apps/<appId>/shell-init/zsh/v2/.zshenv` and Bash uses `~/.shelf/apps/<appId>/shell-init/bash/v1/bashrc`. Upgrading the shim leaves earlier versions and project history paths in place. Session values travel in the launch environment.
 - **Lifecycle**: same-project tabs reuse the namespace. Project deletion tears down owned sessions before best-effort target removal; failures retain only a current-process retry snapshot. PowerShell, `sh`, and other runners do not create this history contract.
 
 ## `~/.shelf/agent-context/<sessionId>.json` — agent session context

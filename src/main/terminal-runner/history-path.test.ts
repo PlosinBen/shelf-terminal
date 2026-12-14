@@ -12,8 +12,8 @@ describe('target history namespace', () => {
       historyRoot: '/home/ben/.shelf/apps/app-1/projects/project-2/shell-history',
       zsh: '/home/ben/.shelf/apps/app-1/projects/project-2/shell-history/zsh',
       bash: '/home/ben/.shelf/apps/app-1/projects/project-2/shell-history/bash',
-      zshShimDir: '/home/ben/.shelf/apps/app-1/shell-init/zsh/v1',
-      zshShim: '/home/ben/.shelf/apps/app-1/shell-init/zsh/v1/.zshenv',
+      zshShimDir: '/home/ben/.shelf/apps/app-1/shell-init/zsh/v2',
+      zshShim: '/home/ben/.shelf/apps/app-1/shell-init/zsh/v2/.zshenv',
     });
   });
 

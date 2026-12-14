@@ -340,6 +340,7 @@ export interface PtyKillPayload {
 // ── IPC payloads: Main → Renderer ──
 
 export interface PtyDataPayload {
+  source: import('./terminal-shell-integration').PtyDataSource;
   tabId: string;
   data: string;
 }

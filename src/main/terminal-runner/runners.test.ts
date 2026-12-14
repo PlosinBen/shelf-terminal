@@ -32,8 +32,8 @@ const history = {
   historyRoot: '/home/ben/.shelf/apps/app-1/projects/project-1/shell-history',
   zsh: '/home/ben/.shelf/apps/app-1/projects/project-1/shell-history/zsh',
   bash: '/home/ben/.shelf/apps/app-1/projects/project-1/shell-history/bash',
-  zshShimDir: '/home/ben/.shelf/apps/app-1/shell-init/zsh/v1',
-  zshShim: '/home/ben/.shelf/apps/app-1/shell-init/zsh/v1/.zshenv',
+  zshShimDir: '/home/ben/.shelf/apps/app-1/shell-init/zsh/v2',
+  zshShim: '/home/ben/.shelf/apps/app-1/shell-init/zsh/v2/.zshenv',
 };
 
 function context(selection: TerminalRunnerSelection) {
@@ -84,7 +84,7 @@ describe('prepareRunnerLaunch', () => {
     const ensureHistory = vi.fn(() => Promise.resolve({ ...history, historyFile: history.zsh }));
     const installShim = vi.fn(() => Promise.resolve());
 
-    const prepared = await prepareRunnerLaunch(ctx, { ensureHistory, installZshShim: installShim });
+    const prepared = await prepareRunnerLaunch(ctx, { ensureHistory, installZshShim: installShim, installBashShim: vi.fn() });
 
     expect(ensureHistory).toHaveBeenCalledWith(ctx.runtime, 'zsh', 'app-1', 'project-1');
     expect(installShim).toHaveBeenCalledWith(ctx.runtime, '/home/ben', history.zshShim);
@@ -100,20 +100,19 @@ describe('prepareRunnerLaunch', () => {
     expect(prepared).toMatchObject({ mode: 'explicit', directiveMode: 'shell', historyIsolation: 'attempted' });
   });
 
-  it('prepares bash through HISTFILE and a one-shot PROMPT_COMMAND without a shim', async () => {
+  it('loads the Bash rc shim before wrapping user prompt hooks', async () => {
     const ctx = context({ kind: RUNNER_KIND.bash, interpreter: '/bin/bash' });
     const ensureHistory = vi.fn(() => Promise.resolve({ ...history, historyFile: history.bash }));
 
-    const prepared = await prepareRunnerLaunch(ctx, { ensureHistory, installZshShim: vi.fn() });
+    const installBashShim = vi.fn();
+    const prepared = await prepareRunnerLaunch(ctx, { ensureHistory, installZshShim: vi.fn(), installBashShim });
 
     const requiredEnv = ctx.runtime.createInterpreterLaunchPlan.mock.calls[0][4];
     expect(requiredEnv.HISTFILE).toBe(history.bash);
-    expect(requiredEnv.PROMPT_COMMAND).toContain('history -c');
-    expect(requiredEnv.PROMPT_COMMAND).toContain('history -r "$SHELF_HISTORY_FILE"');
-    expect(requiredEnv.PROMPT_COMMAND).toContain('$SHELF_ORIGINAL_PROMPT_COMMAND');
-    expect(ctx.runtime.createInterpreterLaunchPlan.mock.calls[0][5]).toEqual([
-      { source: 'PROMPT_COMMAND', target: 'SHELF_ORIGINAL_PROMPT_COMMAND' },
-    ]);
+    const rc = '/home/ben/.shelf/apps/app-1/shell-init/bash/v1/bashrc';
+    expect(installBashShim).toHaveBeenCalledWith(ctx.runtime, '/home/ben', rc);
+    expect(prepared.plan.args).toEqual(['--noprofile', '--rcfile', rc, '-i']);
+    expect(requiredEnv).not.toHaveProperty('PROMPT_COMMAND');
     expect(prepared).toMatchObject({ mode: 'explicit', directiveMode: 'shell', historyIsolation: 'attempted' });
   });
 
@@ -129,6 +128,11 @@ describe('prepareRunnerLaunch', () => {
     expect(bootstrap).toContain('$__shelfEsc=[char]27\n$__shelfBel=[char]7\n');
     expect(bootstrap).toContain('finally {');
     expect(bootstrap).toContain('terminal-init');
+    expect(bootstrap).toContain('$succeeded = $?');
+    expect(bootstrap).toContain('$global:LASTEXITCODE = $nativeStatus');
+    expect(bootstrap).toContain("$location.Provider.Name -eq 'FileSystem'");
+    expect(bootstrap).toContain('[Uri]::EscapeDataString');
+    expect(bootstrap).not.toContain(']133;C');
     expect(call[4]).not.toHaveProperty('HISTFILE');
     expect(prepared).toMatchObject({ mode: 'explicit', directiveMode: 'none', historyIsolation: 'native' });
   });

@@ -52,7 +52,8 @@ interface ShelfApi {
     resize: (tabId: string, cols: number, rows: number) => void;
     kill: (tabId: string) => Promise<void>;
     mute: (tabId: string, muted: boolean) => void;
-    onData: (callback: (tabId: string, data: string) => void) => () => void;
+    onData: (callback: (tabId: string, data: string, source: import('../shared/terminal-shell-integration').PtyDataSource) => void) => () => void;
+    onShellState: (callback: (payload: import('../shared/terminal-shell-integration').PtyShellStatePayload) => void) => () => void;
     onExit: (callback: (tabId: string, exitCode: number) => void) => () => void;
     onInitSent: (callback: (tabId: string) => void) => () => void;
     onInitPhase: (callback: (tabId: string, phase: import('../shared/types').PtyInitPresentationPhase) => void) => () => void;

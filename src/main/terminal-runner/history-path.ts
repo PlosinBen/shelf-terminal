@@ -1,6 +1,7 @@
 import path from 'path';
 import type { ExecResult } from '../connector';
 import { shellSingleQuote } from '../connector/file-utils';
+import { BASH_SHIM_VERSION, ZSH_SHIM_VERSION } from './shim-versions';
 
 export type HistoryShell = 'zsh' | 'bash';
 
@@ -34,7 +35,7 @@ export function deriveTargetHistoryPaths(
   const appRoot = path.posix.join(home, '.shelf', 'apps', appId);
   const projectRoot = path.posix.join(appRoot, 'projects', projectId);
   const historyRoot = path.posix.join(projectRoot, 'shell-history');
-  const zshShimDir = path.posix.join(appRoot, 'shell-init', 'zsh', 'v1');
+  const zshShimDir = path.posix.join(appRoot, 'shell-init', 'zsh', ZSH_SHIM_VERSION);
   return Object.freeze({
     projectRoot,
     historyRoot,
@@ -43,6 +44,10 @@ export function deriveTargetHistoryPaths(
     zshShimDir,
     zshShim: path.posix.join(zshShimDir, '.zshenv'),
   });
+}
+
+export function bashShimPath(home: string, appId: string): string {
+  return path.posix.join(home, '.shelf', 'apps', appId, 'shell-init', 'bash', BASH_SHIM_VERSION, 'bashrc');
 }
 
 export async function ensureTargetHistory(

@@ -69,6 +69,7 @@ Keybinding layer (intercept-first)
 - A small set of platform-native clipboard gestures (copy/paste on non-mac) are not application shortcuts; the terminal view explicitly lets the platform handle them rather than forwarding them to the shell.
 - Input the user types is what arms idle-completion notification; output the shell generates on its own does not.
 - Output from the shell process is streamed back through the connector and painted by the terminal view. A background tab that produces sustained output marks itself unread.
+- Main observes shell integration on the live interactive stream. It validates cwd against the launching connector's hostname and records times only from paired live command boundaries. A window handoff replays display bytes and transfers the latest Main-owned state separately.
 
 ### Paste / drag-drop files → shell
 

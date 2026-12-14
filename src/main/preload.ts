@@ -105,12 +105,17 @@ contextBridge.exposeInMainWorld('shelfApi', {
       ipcRenderer.invoke(IPC.PTY_KILL, { tabId }),
     mute: (tabId: string, muted: boolean) =>
       ipcRenderer.send(IPC.PTY_MUTE, { tabId, muted }),
-    onData: (callback: (tabId: string, data: string) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, payload: { tabId: string; data: string }) => {
-        callback(payload.tabId, payload.data);
+    onData: (callback: (tabId: string, data: string, source: import('@shared/terminal-shell-integration').PtyDataSource) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, payload: import('@shared/types').PtyDataPayload) => {
+        callback(payload.tabId, payload.data, payload.source);
       };
       ipcRenderer.on(IPC.PTY_DATA, listener);
       return () => ipcRenderer.removeListener(IPC.PTY_DATA, listener);
+    },
+    onShellState: (callback: (payload: import('@shared/terminal-shell-integration').PtyShellStatePayload) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, payload: import('@shared/terminal-shell-integration').PtyShellStatePayload) => callback(payload);
+      ipcRenderer.on(IPC.PTY_SHELL_STATE, listener);
+      return () => ipcRenderer.removeListener(IPC.PTY_SHELL_STATE, listener);
     },
     onExit: (callback: (tabId: string, exitCode: number) => void) => {
       const listener = (_event: Electron.IpcRendererEvent, payload: { tabId: string; exitCode: number }) => {

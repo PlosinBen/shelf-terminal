@@ -43,7 +43,8 @@ An attention refresh token acknowledges a specific project transfer after presen
 | `resize(tabId, cols, rows)` | send `pty:resize`. During startup, main retains the latest size even before the shell exists. |
 | `kill(tabId)` | invoke `pty:kill` |
 | `mute(tabId, muted: boolean)` | send `pty:mute` |
-| `onData(cb(tabId, data))` | recv `pty:data` → unsubscribe fn |
+| `onData(cb(tabId, data, source))` | recv `pty:data` with `source: 'live' \| 'replay'` → unsubscribe fn |
+| `onShellState(cb(payload))` | recv `pty:shell-state` with tab ID, state and `source: 'live' \| 'snapshot'` → unsubscribe fn |
 | `onExit(cb(tabId, exitCode: number))` | recv `pty:exit` → unsubscribe fn |
 | `onInitSent(cb(tabId))` | recv `pty:init-sent` → unsubscribe fn |
 | `onInitPhase(cb(tabId, phase))` | recv `pty:init-phase`; phase is `'initializing' \| 'init-script' \| 'ready' \| 'failed'` → unsubscribe fn. See `contracts/terminal-control`. |
@@ -399,6 +400,6 @@ The Finish merge-back IPC and direct worktree MCP mutation share the main merge 
 | `project-window:restore`, `project-window:ready` | Main ↔ destination renderer | Restore the snapshot and acknowledge the renderer can receive queued Agent events. |
 | `project-window:return` | Owning renderer or main renderer → Main | Request a snapshot and return the project to the main window. |
 | `project-window:changed` | Main → main renderer | Current detached project IDs. |
-| `pty:attach` | Owning renderer → Main | Project ID, registered tab ID and dimensions. Rebind delivery and replay a bounded output suffix and any recorded exit. |
+| `pty:attach` | Owning renderer → Main | Project ID, registered tab ID and dimensions. Rebind delivery, then send phase, replay bytes, the latest live shell state as a snapshot, and any recorded exit. |
 
 Project tab operations require the current owner's top frame. Settings loads use the saved global appearance and settings updates go to both renderers. The detached preload exposes IPC only for the project-window workflow, scoped project operations and app exit acknowledgement.
