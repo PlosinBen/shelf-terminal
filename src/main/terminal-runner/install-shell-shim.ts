@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { log } from '@shared/logger';
 import type { ExecResult } from '../connector';
 import { shellSingleQuote } from '../connector/file-utils';
+import { RUNNER_KIND } from './selector';
 
 export interface ShellShimRuntime {
   exec(cwd: string, cmd: string): Promise<ExecResult>;
@@ -9,12 +11,18 @@ export interface ShellShimRuntime {
 
 const installs = new WeakMap<object, Map<string, Promise<void>>>();
 
+interface ShellShim {
+  readonly kind: typeof RUNNER_KIND.zsh | typeof RUNNER_KIND.bash;
+  readonly version: string;
+  readonly marker: string;
+  readonly content: string;
+}
+
 export function installShellShim(
   runtime: ShellShimRuntime,
   home: string,
   shimPath: string,
-  marker: string,
-  content: string,
+  shim: ShellShim,
 ): Promise<void> {
   let byPath = installs.get(runtime);
   if (!byPath) {
@@ -23,13 +31,17 @@ export function installShellShim(
   }
   let pending = byPath.get(shimPath);
   if (!pending) {
-    pending = installOnce(runtime, home, shimPath, marker, content);
+    pending = installOnce(runtime, home, shimPath, shim);
     byPath.set(shimPath, pending);
+  } else {
+    log.debug('terminal-history', 'shell-shim-cache-reused', { runner: shim.kind, shimVersion: shim.version });
   }
   return pending;
 }
 
-async function installOnce(runtime: ShellShimRuntime, home: string, shimPath: string, marker: string, content: string): Promise<void> {
+async function installOnce(runtime: ShellShimRuntime, home: string, shimPath: string, shim: ShellShim): Promise<void> {
+  const { marker, content } = shim;
+  const diagnostic = { runner: shim.kind, shimVersion: shim.version };
   const hash = createHash('sha256').update(content).digest('hex');
   const quotedPath = shellSingleQuote(shimPath);
   const verify = [
@@ -40,18 +52,31 @@ async function installOnce(runtime: ShellShimRuntime, home: string, shimPath: st
   ].join(' && ');
   try {
     await runtime.exec(home, verify);
+    log.debug('terminal-history', 'shell-shim-hash-verified', { ...diagnostic, stage: 'existing-shim' });
     return;
   } catch {
-    // Versioned target is absent; install through an app-owned temporary path.
+    log.debug('terminal-history', 'shell-shim-hash-unconfirmed', { ...diagnostic, stage: 'existing-shim' });
   }
 
   const temporaryPath = `${shimPath}.tmp-${randomUUID()}`;
-  await runtime.putFile(temporaryPath, Buffer.from(content, 'utf8'));
-  const shimDir = shimPath.slice(0, shimPath.lastIndexOf('/'));
-  await runtime.exec(home, [
-    'umask 077',
-    `mkdir -p ${shellSingleQuote(shimDir)}`,
-    `if [ ! -e ${shellSingleQuote(shimPath)} ]; then mv ${shellSingleQuote(temporaryPath)} ${shellSingleQuote(shimPath)}; else rm -f ${shellSingleQuote(temporaryPath)}; fi`,
-    verify,
-  ].join(' && '));
+  let stage: 'write' | 'place' | 'verify-hash' = 'write';
+  try {
+    await runtime.putFile(temporaryPath, Buffer.from(content, 'utf8'));
+    stage = 'place';
+    const shimDir = shimPath.slice(0, shimPath.lastIndexOf('/'));
+    await runtime.exec(home, [
+      'umask 077',
+      `mkdir -p ${shellSingleQuote(shimDir)}`,
+      `if [ ! -e ${quotedPath} ]; then mv ${shellSingleQuote(temporaryPath)} ${quotedPath}; else rm -f ${shellSingleQuote(temporaryPath)}; fi`,
+    ].join(' && '));
+    stage = 'verify-hash';
+    await runtime.exec(home, verify);
+    log.debug('terminal-history', 'shell-shim-hash-verified', { ...diagnostic, stage: 'installed-shim' });
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException | undefined)?.code;
+    const reason = code === 'EACCES' || code === 'EPERM' || code === 'EROFS'
+      ? 'permission-denied' : stage === 'write' ? 'write-error' : 'exec-error';
+    log.warn('terminal-history', 'shell-shim-install-failed', { ...diagnostic, stage, reason });
+    throw error;
+  }
 }

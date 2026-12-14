@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { log } from '@shared/logger';
 import type { Connector, ExecResult, Shell } from './types';
 import { ConnectorRuntime } from './runtime';
 import {
@@ -115,6 +116,7 @@ describe('TargetFactsResolver', () => {
   });
 
   it('ignores stale completion after the runtime generation is invalidated', async () => {
+    using debug = vi.spyOn(log, 'debug').mockImplementation(() => {});
     let finish!: (value: ExecResult) => void;
     const runtime = runtimeWithExec(() => new Promise<ExecResult>((resolve) => { finish = resolve; }));
     const resolver = new TargetFactsResolver({ nonce: () => 'fixed-nonce' });
@@ -124,6 +126,9 @@ describe('TargetFactsResolver', () => {
     finish({ stdout: encodeTargetFactsFrame('fixed-nonce', facts), stderr: '' });
 
     await expect(pending).resolves.toMatchObject({ ok: false, reason: 'generation-invalidated' });
+    expect(debug).toHaveBeenCalledExactlyOnceWith('terminal-runtime', 'target-facts-rejected', {
+      connectorType: 'local', candidate: 'posix', category: 'generation-invalidated',
+    });
   });
 
   it('cancels only one caller wait without cancelling the shared probe', async () => {
@@ -143,13 +148,33 @@ describe('TargetFactsResolver', () => {
   });
 });
 
+it.each(['invalid-output', 'exec-error'])('logs safe probe metadata after %s', async category => {
+  using debug = vi.spyOn(log, 'debug').mockImplementation(() => {});
+  const exec = vi.fn(async (_cwd: string, command: string) => {
+    if (command.startsWith('powershell.exe')) return {
+      stdout: encodeTargetFactsFrame('test-nonce', { targetOS: 'windows', defaultShell: 'powershell.exe' }),
+      stderr: 'private-stderr',
+    };
+    if (category === 'exec-error') throw new Error(`${command} private-error`);
+    return { stdout: 'private-stdout', stderr: '' };
+  });
+  await new TargetFactsResolver({ nonce: () => 'test-nonce' }).resolve(runtimeWithExec(exec));
+  expect(debug.mock.calls).toEqual([
+    ['terminal-runtime', 'target-facts-rejected', { connectorType: 'local', candidate: 'posix', category }],
+    ['terminal-runtime', 'target-facts-resolved', {
+      connectorType: 'local', candidate: 'powershell', targetOS: 'windows', defaultShell: 'powershell.exe',
+    }],
+  ]);
+});
+
 it('retains probe failure reason without logging its command or nonce', async () => {
   const exec = vi.fn(async (_cwd: string, command: string) => {
     throw new Error(`Command failed: ${command}\nprobe exited 33`);
   });
   const result = await new TargetFactsResolver({ nonce: () => 'private-nonce' })
     .resolve(runtimeWithExec(exec, { type: 'wsl', distro: 'Ubuntu' }));
-  expect(JSON.stringify(result)).toContain('probe exited 33');
+  expect(JSON.stringify(result)).toContain('exec-error');
+  expect(JSON.stringify(result)).not.toContain('probe exited 33');
   expect(JSON.stringify(result)).not.toContain('private-nonce');
   expect(JSON.stringify(result)).not.toContain('uname');
 });

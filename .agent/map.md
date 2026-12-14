@@ -105,6 +105,7 @@ title: shelf-terminal — Intent → File Index
 | App OS composition | `app-os.ts` | 依 Shelf 所在 OS 註冊 connector adapters，將 launch request materialize 成 executable/argv/env |
 | Terminal launch plans | `launch-plan.ts` | compatibility / explicit-interpreter immutable plan contract |
 | Target facts resolver | `target-facts.ts` | lazy generation-scoped POSIX/PowerShell probe、nonce frame validation與失敗快取 |
+| 終端機 executable 日誌欄位 | `executable-log-label.ts` | 常見 executable 的檔名與自訂 executable 的路徑摘要 |
 | 介面定義 | `types.ts` | Connector、terminal Shell、pipe process request 與 command result 契約 |
 | 部署 / pipe process 共用工具 | `process.ts` | 嚴格 home 驗證、原生傳檔執行、process env / quoting 與 WSL 路徑轉換 |
 | SSH 認證 | `ssh/connect.ts` | 執行非互動預檢或一次性密碼嘗試，依 OpenSSH 退出狀態判定結果 |

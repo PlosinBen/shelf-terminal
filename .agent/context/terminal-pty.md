@@ -115,3 +115,11 @@ related:
 ## terminal-pty#14 — BottomBar 由 app 版面保留高度  ·  [Gotcha]
 
 BottomBar 是主內容區下方的 flex 項目。Terminal 在單一或分割 pane 內保留 4px 邊距。上下邊距使用 inset，因為 FitAddon 讀取容器的 CSS 高度，垂直 padding 會被算進可顯示列數。額外扣除 footer 高度會重複佔位，減少 xterm 可用列數。
+
+## terminal-pty#15 — Terminal 診斷由 main 邊界記錄  ·  [Decision]
+
+**Decision**：`terminal-runtime` 記錄 target facts 探測分類、Windows Auto 選擇、新分頁的 shell 來源、runner 與降級原因。`terminal-history` 記錄 shim 版本、快取或雜湊核對，以及寫入、放置和雜湊驗證失敗的階段。常見 executable 記錄檔名，自訂 executable 使用路徑雜湊摘要。
+
+**Reason**：分頁與專案 ID 可用來對照啟動流程。每次 PTY 分頁啟動首次接受 live OSC 133 prompt 時記錄確認。OSC 133 的 `aid` 不符，以及 prompt 階段拒絕的 OSC 7，按原因在同一次分頁啟動各記錄一次。
+
+**Do not change casually because**：OSC payload、環境變數值、命令、bootstrap、輸出、原始錯誤字串及完整路徑都可能含敏感資料。解析函式回傳結果和固定拒絕分類，由呼叫端記錄診斷。見 [Failure Handling](failure-handling.md)。

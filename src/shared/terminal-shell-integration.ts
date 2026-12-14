@@ -50,23 +50,40 @@ export function shellHostname(value: string): string | undefined {
 
 export const SHELL_OSC_MAX_BODY = 8192;
 
-/** Preserve a target path verbatim after one decoding pass. */
+export type ShellCwdRejection =
+  | 'invalid-uri' | 'invalid-authority' | 'cross-host' | 'invalid-encoding'
+  | 'control-character' | 'query-or-fragment' | 'unsupported-unc' | 'invalid-windows-path';
+
 export function parseShellCwd(uri: string, target: ShellCwdTarget): string | undefined {
-  if (uri.length > SHELL_OSC_MAX_BODY || /[\p{Cc}\p{Cf}]/u.test(uri)) return undefined;
+  const result = inspectShellCwd(uri, target);
+  return result.ok ? result.cwd : undefined;
+}
+
+/** Preserve a target path verbatim after one decoding pass. */
+export function inspectShellCwd(uri: string, target: ShellCwdTarget):
+  { ok: true; cwd: string } | { ok: false; reason: ShellCwdRejection } {
+  if (uri.length > SHELL_OSC_MAX_BODY) return { ok: false, reason: 'invalid-uri' };
+  if (/[\p{Cc}\p{Cf}]/u.test(uri)) return { ok: false, reason: 'control-character' };
+  if (/[?#]/.test(uri)) return { ok: false, reason: 'query-or-fragment' };
   const match = /^file:\/\/([^/]+)(\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*)$/.exec(uri);
-  if (!match) return undefined;
+  if (!match) return { ok: false, reason: 'invalid-uri' };
   const hostname = shellHostname(match[1]);
-  if (!hostname || hostname !== shellHostname(target.hostname)) return undefined;
+  if (!hostname) return { ok: false, reason: 'invalid-authority' };
+  if (hostname !== shellHostname(target.hostname)) return { ok: false, reason: 'cross-host' };
   let pathname: string;
   try {
     pathname = decodeURIComponent(match[2]);
   } catch {
-    return undefined;
+    return { ok: false, reason: 'invalid-encoding' };
   }
-  if (/[\p{Cc}\p{Cf}]/u.test(pathname) || pathname.startsWith('//')) return undefined;
-  if (target.platform === 'unix') return pathname;
-  if (!/^\/[A-Za-z]:\//.test(pathname) || /[\\:*?"<>|]/.test(pathname.slice(3))) return undefined;
-  return pathname.slice(1).replaceAll('/', '\\');
+  if (/[\p{Cc}\p{Cf}]/u.test(pathname)) return { ok: false, reason: 'control-character' };
+  if (pathname.startsWith('//')) return { ok: false, reason: 'unsupported-unc' };
+  if (target.platform === 'unix') return { ok: true, cwd: pathname };
+  if (/^\/[\\/]{2}/.test(pathname)) return { ok: false, reason: 'unsupported-unc' };
+  if (!/^\/[A-Za-z]:\//.test(pathname) || /[\\:*?"<>|]/.test(pathname.slice(3))) {
+    return { ok: false, reason: 'invalid-windows-path' };
+  }
+  return { ok: true, cwd: pathname.slice(1).replaceAll('/', '\\') };
 }
 
 export interface LiveShellState {

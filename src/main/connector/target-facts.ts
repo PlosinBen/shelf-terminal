@@ -1,5 +1,7 @@
 import { randomBytes } from 'crypto';
+import { log } from '@shared/logger';
 import type { ConnectorRuntime } from './runtime';
+import { executableLogLabel } from './executable-log-label';
 
 const TARGET_FACTS_FRAME = '__SHELF_TARGET_FACTS_V1__';
 const MAX_STDOUT_BYTES = 64 * 1024;
@@ -75,34 +77,50 @@ export class TargetFactsResolver {
   private async probe(runtime: ConnectorRuntime, cwd: string): Promise<TargetFactsResult> {
     const nonce = this.makeNonce();
     const attempts: TargetFactsAttemptFailure[] = [];
+    const connectorType = runtime.config.type;
 
     for (const candidate of CANDIDATES) {
       // WSL can execute Windows binaries through interop; their OS is not the target OS.
       // A failed POSIX probe must remain a failure so callers can use compatibility launch.
-      if (runtime.config.type === 'wsl' && candidate.name === 'powershell') continue;
+      if (connectorType === 'wsl' && candidate.name === 'powershell') continue;
+      const diagnostic = { connectorType, candidate: candidate.name };
+      const invalidate = () => {
+        log.debug('terminal-runtime', 'target-facts-rejected', {
+          ...diagnostic, category: 'generation-invalidated',
+        });
+        return invalidated(attempts);
+      };
       const command = candidate.command(nonce);
-      if (!runtime.isCurrentGeneration()) return invalidated(attempts);
+      if (!runtime.isCurrentGeneration()) return invalidate();
+      let failure: TargetFactsAttemptFailure;
       try {
         const result = await runtime.exec(cwd, command);
-        if (!runtime.isCurrentGeneration()) return invalidated(attempts);
+        if (!runtime.isCurrentGeneration()) return invalidate();
         const parsed = parseTargetFactsFrame(result.stdout, nonce);
-        if (parsed.ok) return parsed;
-        attempts.push({
+        if (parsed.ok) {
+          log.debug('terminal-runtime', 'target-facts-resolved', {
+            ...diagnostic, targetOS: parsed.facts.targetOS,
+            defaultShell: executableLogLabel(parsed.facts.defaultShell),
+          });
+          return parsed;
+        }
+        failure = {
           candidate: candidate.name,
           category: 'invalid-output',
           detail: parsed.detail,
-        });
-      } catch (error) {
-        if (!runtime.isCurrentGeneration()) return invalidated(attempts);
-        attempts.push({
+        };
+      } catch {
+        if (!runtime.isCurrentGeneration()) return invalidate();
+        failure = {
           candidate: candidate.name,
           category: 'exec-error',
-          detail: (error instanceof Error ? error.message : String(error))
-            .split(command).join('[probe command]')
-            .split(nonce).join('[probe nonce]')
-            .slice(0, 2048),
-        });
+          detail: 'probe command failed',
+        };
       }
+      attempts.push(failure);
+      log.debug('terminal-runtime', 'target-facts-rejected', {
+        ...diagnostic, category: failure.category,
+      });
     }
 
     return Object.freeze({

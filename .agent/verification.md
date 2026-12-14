@@ -241,6 +241,8 @@ Renderer 串流回歸由 `src/renderer/agentTabStore.test.ts` 的假計時器驗
 
 `npm run test:e2e -- e2e/terminal-shell.spec.ts e2e/init-script.spec.ts` 在 Unix Electron 驗證預設 shell、含空白的 executable 覆寫、缺失執行檔、init script 失敗和正常離開。單元測試另核對 Local Windows Auto 優先序與 AppOS 的 PTY executable／argv。PowerShell 5.1、pwsh 7 與 cmd 的 ConPTY 啟動、Ctrl+C 與命令輸入需在 Windows 主機驗證。
 
+Terminal 診斷單元測試透過模擬探測及 PTY 輸入核對 target facts 分類、Windows Auto 候選順序、shim 版本與失敗階段、分頁的 shell 選擇來源，以及 OSC 133／7 的確認與拒絕去重。日誌斷言涵蓋環境變數值、腳本、指令、輸出及 OSC payload 的去敏。Windows 真機與遠端 Unix 的啟動日誌需在各目標環境驗證。
+
 `npm run test:e2e -- e2e/terminal-shell-settings.spec.ts e2e/project-edit-layout.spec.ts` 核對 General 選項、鍵盤操作及保存後重開，並在 Unix 驗證 Project Edit 設值與清空、既有 shell 狀態保留、新分頁套用和缺失 shell 提示。真實 Git worktree 案例核對建立時繼承覆寫，以及父專案之後編輯時子專案保留原值。Playwright output 保存 General 與 Project Edit 欄位的產品截圖。
 
 `npm run test:e2e -- e2e/terminal-shell-integration.spec.ts e2e/detached-project-window.spec.ts` 用真實 zsh 與 Electron 核對 init script 中的 OSC 133/7 不推進追蹤，互動指令的退出碼、時間與 cwd 到達 renderer，以及分離視窗的 PTY 重播。 `history-integration.test.ts` 用真實 POSIX shell 核對 prompt、狀態、history 與字元編碼。macOS 可透過 `SHELF_TEST_MODERN_BASH` 提供 Bash 5.1+ 執行檔測試 array hook 與 PS0；`SHELF_TEST_PWSH` 可在 Unix 以 pwsh 執行 PowerShell wrapper 和 Windows 路徑 fixture。Windows ConPTY 與 PowerShell 5.1 仍需真機驗證。

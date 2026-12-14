@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { buildEnvExportPrefix } from '@shared/project-env';
+import { log } from '@shared/logger';
 import { shellSingleQuote } from './file-utils';
 import type { ConnectorRuntime } from './runtime';
 import {
@@ -25,13 +26,21 @@ export class TerminalExecutableMissing extends Error {
 export function resolveLocalWindowsShell(
   override?: string,
   preference: LocalWindowsTerminalShell = LOCAL_WINDOWS_TERMINAL_SHELL.auto,
-  available: (name: string) => boolean = name => Boolean(findWindowsExecutable(name)),
+  available: (name: string) => boolean = probeWindowsAutoCandidate,
 ): string {
   if (override) return override;
   if (preference !== LOCAL_WINDOWS_TERMINAL_SHELL.auto) return WINDOWS_EXECUTABLES[preference];
   const executable = AUTO_CANDIDATES.find(available);
   if (!executable) throw new TerminalExecutableMissing(AUTO_CANDIDATES.join(', '));
   return executable;
+}
+
+function probeWindowsAutoCandidate(executable: string): boolean {
+  const available = Boolean(findWindowsExecutable(executable));
+  log.debug('terminal-runtime', 'windows-auto-candidate', {
+    connectorType: 'local', executable, outcome: available ? 'selected' : 'unavailable',
+  });
+  return available;
 }
 
 function isExecutable(file: string, mode: number): boolean {

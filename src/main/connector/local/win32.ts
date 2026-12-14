@@ -11,6 +11,7 @@ import { wrapPty } from '../wrap-pty';
 import { applyEnvMap } from '@shared/project-env';
 import { TERMINAL_LAUNCH_KIND, freezeTerminalLaunchPlan, type TerminalLaunchRequest } from '../launch-plan';
 import { findWindowsExecutable, resolveLocalWindowsShell, TerminalExecutableMissing } from '../terminal-executable';
+import { executableLogLabel } from '../executable-log-label';
 import {
   REL_DIR, GITIGNORE_REL,
   normalizeCwd, assertSafeCwd, buildPaths, parseUploadPrefix,
@@ -21,6 +22,9 @@ export function materializeLocalWindows(request: TerminalLaunchRequest) {
   const explicit = request.kind === TERMINAL_LAUNCH_KIND.interpreter;
   const executable = explicit ? request.interpreter : resolveLocalWindowsShell();
   const resolved = findWindowsExecutable(executable);
+  log.debug('terminal-runtime', 'windows-executable-lookup', {
+    connectorType: 'local', executable: executableLogLabel(executable), outcome: resolved ? 'found' : 'missing',
+  });
   if (!resolved) throw new TerminalExecutableMissing(executable);
   const preserved = explicit ? Object.fromEntries(request.preserveEnv.map(({ source, target }) => [
     target, request.env[source] ?? process.env[source] ?? '',
@@ -32,7 +36,7 @@ export function materializeLocalWindows(request: TerminalLaunchRequest) {
     args: explicit ? request.interpreterArgs : [],
     cwd,
     env: Object.fromEntries(Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined)),
-    logContext: `local/win32 spawn: cwd=${cwd}`,
+    logContext: 'local/win32 spawn',
   });
 }
 

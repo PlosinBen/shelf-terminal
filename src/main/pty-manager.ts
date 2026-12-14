@@ -21,8 +21,9 @@ import { getAppInstanceId } from './app-instance-id';
 import { randomBytes } from 'crypto';
 import { PtyReplayBuffer } from './pty-replay-buffer';
 import { assertRemoteExecutable, resolveLocalWindowsShell, TerminalExecutableMissing } from './connector/terminal-executable';
+import { executableLogLabel } from './connector/executable-log-label';
 import { resolveTerminalShellTarget } from './connector/terminal-shell-target';
-import { TerminalLiveState } from './terminal-live-state';
+import { TerminalLiveState, type TerminalOscRejection } from './terminal-live-state';
 import {
   PTY_DATA_SOURCE, PTY_SHELL_STATE_SOURCE, SHELL_COMMAND, TERMINAL_COMMAND_LIMIT,
   type PtyShellStatePayload, type TerminalBoundary,
@@ -273,6 +274,8 @@ export async function spawnPty(
 
   const localWindows = connection.type === 'local' && process.platform === 'win32';
   const override = shellOptions.projectShell?.trim() ? shellOptions.projectShell : undefined;
+  const source = override ? 'project-override' : localWindows ? 'local-windows-setting' : 'target-default';
+  const diagnostic = { projectId, tabId, connectorType: connection.type, source };
   let selectedShell = override || 'target default';
   const correction = override
     ? 'Check Terminal Shell in Project Edit and the executable on the target.'
@@ -364,7 +367,20 @@ export async function spawnPty(
 
     trace(`runner-prepare:complete mode=${prepared.mode} isolation=${prepared.historyIsolation}`);
 
+    const launchDiagnostic = {
+      ...diagnostic,
+      executable: executableLogLabel('interpreter' in chosenRunner ? chosenRunner.interpreter : prepared.plan.executable),
+      runner: chosenRunner.kind,
+    };
+    const fallback = 'ok' in resolution ? resolution.reason
+      : prepared.historyIsolation === 'unconfirmed' ? 'isolation-setup-failed' : undefined;
+    log.info('terminal-runtime', 'terminal-launch-resolved', {
+      ...launchDiagnostic, mode: prepared.mode, fallback,
+    });
+
     let retriedWithoutIsolation = false;
+    let promptConfirmed = false;
+    const oscRejections = new Set<TerminalOscRejection>();
 
     let attempt = 0;
     let commandSequence = 0;
@@ -388,9 +404,19 @@ export async function spawnPty(
       shells.set(tabId, shell);
       const shellState = launch.mode === 'explicit' ? new TerminalLiveState(
         shellTarget, shellIntegrationId, chosenRunner.kind !== RUNNER_KIND.powerShell, state => {
+          if (!promptConfirmed && state.phase === 'prompt') {
+            promptConfirmed = true;
+            log.info('terminal-runtime', 'osc-133-prompt-confirmed', launchDiagnostic);
+          }
           presentation.shellIntegration = { aid: shellIntegrationId, state };
           send(IPC.PTY_SHELL_STATE, { tabId, ...presentation.shellIntegration, source: PTY_SHELL_STATE_SOURCE.live });
-        }, undefined, () => ++commandSequence,
+        }, undefined, () => ++commandSequence, reason => {
+          if (oscRejections.has(reason)) return;
+          oscRejections.add(reason);
+          log.debug('terminal-runtime', 'terminal-osc-rejected', {
+            ...launchDiagnostic, osc: reason === 'aid-mismatch' ? '133' : '7', reason,
+          });
+        },
       ) : undefined;
       presentation.shellIntegration = shellState && { aid: shellIntegrationId, state: shellState.snapshot() };
       if (presentation.shellIntegration) {
@@ -420,7 +446,7 @@ export async function spawnPty(
           observer.onProtocolAnomaly?.(projectId, tabId, normalized);
         },
         onIsolationUnconfirmed: () => {
-          log.error('terminal-history', `isolation unconfirmed project=${projectId} tab=${tabId} runner=${chosenRunner.kind}`);
+          log.error('terminal-history', 'terminal-isolation-unconfirmed', launchDiagnostic);
         },
         onPhase: (phase) => {
           sessionTrace(`phase=${phase}`);
@@ -467,10 +493,9 @@ export async function spawnPty(
           retriedWithoutIsolation = true;
           session.dispose();
           shellState?.end();
-          log.error(
-            'terminal-history',
-            `enhanced ${chosenRunner.kind} exited before readiness; retrying without isolation project=${projectId} tab=${tabId}`,
-          );
+          log.warn('terminal-history', 'terminal-launch-retry', {
+            ...launchDiagnostic, mode: 'native', fallback: 'runner-exited-before-ready',
+          });
           try {
             const cleanPlan = runtime.createInterpreterLaunchPlan(
               cwd, chosenRunner.interpreter, ['-l'], env, requiredEnv, [],

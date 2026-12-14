@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createTerminalInitTokens } from '@shared/terminal-init-osc';
+import { log } from '@shared/logger';
 import { freezeTerminalLaunchPlan, type TerminalLaunchPlan } from '../connector/launch-plan';
 import { classifyTerminalShell, RUNNER_KIND, type TerminalRunnerSelection } from './selector';
 import { prepareRunnerLaunch } from './runners';
+import { BASH_SHIM_VERSION, ZSH_SHIM_VERSION } from './shim-versions';
 
 function compatibilityPlan(): TerminalLaunchPlan {
   return freezeTerminalLaunchPlan({
@@ -52,6 +54,27 @@ function context(selection: TerminalRunnerSelection) {
 }
 
 describe('prepareRunnerLaunch', () => {
+  it.each([
+    [RUNNER_KIND.zsh, ZSH_SHIM_VERSION],
+    [RUNNER_KIND.bash, BASH_SHIM_VERSION],
+  ] as const)('records %s isolation fallback without the exception message', async (kind, shimVersion) => {
+    using error = vi.spyOn(log, 'error').mockImplementation(() => {});
+    const interpreter = `/bin/${kind}`;
+    const ctx = context({ kind, interpreter });
+    const install = vi.fn().mockRejectedValue(new Error(
+      `private error: ${ctx.initScript} ${JSON.stringify(ctx.env)}`,
+    ));
+    const prepared = await prepareRunnerLaunch(ctx, {
+      ensureHistory: vi.fn().mockResolvedValue({ ...history, historyFile: history[kind] }),
+      installBashShim: install,
+      installZshShim: install,
+    });
+    expect(prepared).toMatchObject({ mode: 'native', historyIsolation: 'unconfirmed', plan: { executable: interpreter } });
+    expect(error).toHaveBeenCalledExactlyOnceWith('terminal-history', 'shell-isolation-fallback', {
+      projectId: ctx.projectId, runner: kind, shimVersion, stage: 'install-shim',
+    });
+  });
+
   it('passes an opaque compatibility plan through NativeRunner unchanged', async () => {
     const plan = compatibilityPlan();
     const prepared = await prepareRunnerLaunch(context({ kind: RUNNER_KIND.native, compatibilityPlan: plan }));

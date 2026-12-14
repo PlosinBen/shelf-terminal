@@ -1,8 +1,10 @@
 import { ShellOscStream } from '@shared/shell-osc-stream';
 import {
-  parseShellCommand, parseShellCwd, PTY_DATA_SOURCE, SHELL_COMMAND, SHELL_OSC,
-  type LiveShellState, type PtyDataSource, type ShellCwdTarget, type TerminalBoundary,
+  parseShellCommand, inspectShellCwd, PTY_DATA_SOURCE, SHELL_COMMAND, SHELL_OSC,
+  type LiveShellState, type PtyDataSource, type ShellCwdRejection, type ShellCwdTarget, type TerminalBoundary,
 } from '@shared/terminal-shell-integration';
+
+export type TerminalOscRejection = ShellCwdRejection | 'missing-target' | 'aid-mismatch';
 
 /** One tracker per live shell attempt. This parser never drives initialization. */
 export class TerminalLiveState {
@@ -19,6 +21,7 @@ export class TerminalLiveState {
     private readonly publish: (state: LiveShellState) => void,
     private readonly now = () => performance.now(),
     private readonly nextId?: () => number,
+    private readonly onRejection?: (reason: TerminalOscRejection) => void,
   ) {}
 
   snapshot(): LiveShellState {
@@ -54,12 +57,20 @@ export class TerminalLiveState {
     const phase = this.state.phase;
     if (code === SHELL_OSC.cwd) {
       if (phase === 'prompt' && this.pendingCwd === undefined) {
-        this.pendingCwd = (this.target && parseShellCwd(body, this.target)) ?? null;
+        const result = this.target
+          ? inspectShellCwd(body, this.target)
+          : { ok: false, reason: 'missing-target' } as const;
+        this.pendingCwd = result.ok ? result.cwd : null;
+        if (!result.ok) this.onRejection?.(result.reason);
       }
       return;
     }
     const marker = parseShellCommand(body);
-    if (!marker || marker.aid !== this.aid) return;
+    if (!marker) return;
+    if (marker.aid !== this.aid) {
+      this.onRejection?.('aid-mismatch');
+      return;
+    }
     switch (marker.kind) {
       case SHELL_COMMAND.prompt:
         if (phase === 'waiting') {

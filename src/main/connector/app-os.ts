@@ -24,6 +24,7 @@ import { applyEnvMap, buildEnvExportPrefix } from '@shared/project-env';
 import { shellSingleQuote } from './file-utils';
 import { sshConnectionOptions } from './ssh/options';
 import { log } from '@shared/logger';
+import { executableLogLabel } from './executable-log-label';
 
 export type ConnectorAdapterFactory = (config: ConnectorConfig) => Connector;
 
@@ -143,7 +144,7 @@ ConnectorAppOSAdapter | { createConnector: ConnectorAdapterFactory } {
 }
 
 function spawnTerminalPlan(plan: TerminalLaunchPlan): Shell {
-  log.info('connector', `${plan.logContext} bin=${plan.executable} kind=${plan.kind}`);
+  log.info('connector', 'terminal-spawn', { executable: executableLogLabel(plan.executable), kind: plan.kind });
   return wrapPty(pty.spawn(plan.executable, [...plan.args], {
     name: 'xterm-256color',
     cols: 80,

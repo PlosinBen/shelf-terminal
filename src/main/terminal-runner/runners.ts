@@ -8,6 +8,7 @@ import { installBashShim } from './bash-shim';
 import { installZshShim } from './zsh-shim';
 import powerShellIntegration from './powershell-integration.ps1?raw';
 import { RUNNER_KIND, type TerminalRunnerSelection } from './selector';
+import { BASH_SHIM_VERSION, ZSH_SHIM_VERSION } from './shim-versions';
 
 const RUNNER_ENV = {
   nonce: 'SHELF_INIT_NONCE',
@@ -75,15 +76,18 @@ async function prepareZsh(
   interpreter: string,
   dependencies: RunnerDependencies,
 ): Promise<PreparedRunnerLaunch> {
+  let stage = 'prepare-history';
   try {
     const history = await dependencies.ensureHistory(
       context.runtime, 'zsh', context.appId, context.projectId,
     );
+    stage = 'install-shim';
     await dependencies.installZshShim(
       context.runtime,
       targetHome(history),
       history.zshShim,
     );
+    stage = 'prepare-launch';
     const plan = context.runtime.createInterpreterLaunchPlan(
       context.cwd,
       interpreter,
@@ -99,8 +103,10 @@ async function prepareZsh(
     return Object.freeze({
       plan, mode: 'explicit', directiveMode: 'shell', historyIsolation: 'attempted',
     });
-  } catch (error) {
-    log.error('terminal-history', `zsh isolation setup failed: ${error instanceof Error ? error.message : String(error)}`);
+  } catch {
+    log.error('terminal-history', 'shell-isolation-fallback', {
+      projectId: context.projectId, runner: RUNNER_KIND.zsh, shimVersion: ZSH_SHIM_VERSION, stage,
+    });
     return plainUnixRunner(context, interpreter);
   }
 }
@@ -110,13 +116,16 @@ async function prepareBash(
   interpreter: string,
   dependencies: RunnerDependencies,
 ): Promise<PreparedRunnerLaunch> {
+  let stage = 'prepare-history';
   try {
     const history = await dependencies.ensureHistory(
       context.runtime, 'bash', context.appId, context.projectId,
     );
+    stage = 'install-shim';
     const home = targetHome(history);
     const shim = bashShimPath(home, context.appId);
     await dependencies.installBashShim(context.runtime, home, shim);
+    stage = 'prepare-launch';
     const plan = context.runtime.createInterpreterLaunchPlan(
       context.cwd,
       interpreter,
@@ -132,8 +141,10 @@ async function prepareBash(
     return Object.freeze({
       plan, mode: 'explicit', directiveMode: 'shell', historyIsolation: 'attempted',
     });
-  } catch (error) {
-    log.error('terminal-history', `bash isolation setup failed: ${error instanceof Error ? error.message : String(error)}`);
+  } catch {
+    log.error('terminal-history', 'shell-isolation-fallback', {
+      projectId: context.projectId, runner: RUNNER_KIND.bash, shimVersion: BASH_SHIM_VERSION, stage,
+    });
     return plainUnixRunner(context, interpreter);
   }
 }

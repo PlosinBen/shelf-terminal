@@ -2,6 +2,7 @@ import posixCwd from './posix-cwd.sh?raw';
 import zshIntegration from './zsh-integration.zsh?raw';
 import { ZSH_SHIM_VERSION } from './shim-versions';
 import { installShellShim, type ShellShimRuntime } from './install-shell-shim';
+import { RUNNER_KIND } from './selector';
 
 export const ZSH_SHIM_VERSION_MARKER = `shelf-zsh-shim-${ZSH_SHIM_VERSION}`;
 
@@ -59,5 +60,7 @@ export const ZSH_SHIM_CONTENT = [
 ].join('\n');
 
 export function installZshShim(runtime: ShellShimRuntime, home: string, shimPath: string): Promise<void> {
-  return installShellShim(runtime, home, shimPath, ZSH_SHIM_VERSION_MARKER, ZSH_SHIM_CONTENT);
+  return installShellShim(runtime, home, shimPath, {
+    kind: RUNNER_KIND.zsh, version: ZSH_SHIM_VERSION, marker: ZSH_SHIM_VERSION_MARKER, content: ZSH_SHIM_CONTENT,
+  });
 }

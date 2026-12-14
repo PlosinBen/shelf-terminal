@@ -382,6 +382,41 @@ it('logs only the first raw and visible output sizes, including across hidden in
   } finally { info.mockRestore(); }
 });
 
+it('logs terminal resolution and accepted/rejected OSC without exposing payloads', async () => {
+  using info = vi.spyOn(log, 'info').mockImplementation(() => {});
+  using debug = vi.spyOn(log, 'debug').mockImplementation(() => {});
+  await spawnPty('diag-project', 'diag-tab', '/private-cwd', conn, makeWin(),
+    'echo private-bootstrap', 'echo private-start-command', { SECRET: 'private-env' },
+    { SECRET: 'private-required-env' }, { projectShell: '/private-shell-path/zsh' });
+  emit(encodeTerminalInitFrame({
+    nonce: h.launchIdentity.nonce, phase: TERMINAL_INIT_PHASE.runner, result: TERMINAL_INIT_RESULT.ready,
+  }));
+  emit(encodeTerminalInitFrame({
+    nonce: h.launchIdentity.nonce, phase: TERMINAL_INIT_PHASE.initScript, result: TERMINAL_INIT_RESULT.success,
+  }));
+  const launch = {
+    projectId: 'diag-project', tabId: 'diag-tab', connectorType: 'local',
+    source: 'project-override', executable: 'zsh', runner: 'zsh',
+  };
+  expect(info).toHaveBeenCalledWith('terminal-runtime', 'terminal-launch-resolved', {
+    ...launch, mode: 'explicit', fallback: undefined,
+  });
+  emit('\x1b]133;A;aid=private-foreign-aid\x07'.repeat(2));
+  expect(info.mock.calls.filter(([, event]) => event === 'osc-133-prompt-confirmed')).toHaveLength(0);
+  const badCwd = `\x1b]7;file://${hostname()}/private-path%00\x07`;
+  emit(marker('A') + badCwd + marker('B') + marker('D;0'));
+  emit(marker('A') + badCwd + marker('B') + 'private-output');
+  writePty('diag-tab', 'echo private-input\n');
+  expect(info.mock.calls.filter(([, event]) => event === 'osc-133-prompt-confirmed')).toEqual([
+    ['terminal-runtime', 'osc-133-prompt-confirmed', launch],
+  ]);
+  expect(debug.mock.calls.filter(([, event]) => event === 'terminal-osc-rejected')).toEqual([
+    ['terminal-runtime', 'terminal-osc-rejected', { ...launch, osc: '133', reason: 'aid-mismatch' }],
+    ['terminal-runtime', 'terminal-osc-rejected', { ...launch, osc: '7', reason: 'control-character' }],
+  ]);
+  expect(JSON.stringify([info.mock.calls, debug.mock.calls])).not.toContain('private-');
+});
+
 it('records probe failure details and keeps compatibility terminal input/output usable', async () => {
   const error = vi.spyOn(log, 'error').mockImplementation(() => {});
   h.targetFactsResult = { ok: false, reason: 'probe-failed', attempts: [

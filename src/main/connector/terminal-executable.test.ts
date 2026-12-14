@@ -3,8 +3,10 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { log } from '@shared/logger';
 import { assertRemoteExecutable, resolveLocalWindowsShell, TerminalExecutableMissing } from './terminal-executable';
 import type { ConnectorRuntime } from './runtime';
+import { materializeLocalWindows } from './local/win32';
 
 it.each([
   ['pwsh.exe', ['pwsh.exe']],
@@ -40,4 +42,44 @@ it('gives the project override priority and never probes an explicit choice', ()
   expect(resolveLocalWindowsShell(undefined, 'pwsh', available)).toBe('pwsh.exe');
   expect(available).not.toHaveBeenCalled();
   expect(() => resolveLocalWindowsShell(undefined, 'auto', available)).toThrow(TerminalExecutableMissing);
+});
+
+it('logs the ordered Auto checks and hit without logging PATH', () => {
+  using debug = vi.spyOn(log, 'debug').mockImplementation(() => {});
+  using access = vi.spyOn(fs, 'accessSync').mockImplementation(file => {
+    if (file !== 'C:\\private-path\\cmd.exe') throw new Error('private-path');
+  });
+  using stat = vi.spyOn(fs, 'statSync').mockReturnValue({ isFile: () => true } as fs.Stats);
+  const pathKey = Object.keys(process.env).find(key => key.toLowerCase() === 'path') ?? 'PATH';
+  vi.stubEnv(pathKey, 'C:\\private-path');
+  try {
+    expect(resolveLocalWindowsShell()).toBe('cmd.exe');
+    expect(access).toHaveBeenCalledTimes(3);
+    expect(stat).toHaveBeenCalledOnce();
+    expect(debug.mock.calls).toEqual([
+      ['terminal-runtime', 'windows-auto-candidate', { connectorType: 'local', executable: 'pwsh.exe', outcome: 'unavailable' }],
+      ['terminal-runtime', 'windows-auto-candidate', { connectorType: 'local', executable: 'powershell.exe', outcome: 'unavailable' }],
+      ['terminal-runtime', 'windows-auto-candidate', { connectorType: 'local', executable: 'cmd.exe', outcome: 'selected' }],
+    ]);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it('reports an explicit Windows executable lookup using safe executable metadata', () => {
+  using debug = vi.spyOn(log, 'debug').mockImplementation(() => {});
+  using access = vi.spyOn(fs, 'accessSync').mockImplementation(() => {});
+  using stat = vi.spyOn(fs, 'statSync').mockReturnValue({ isFile: () => true } as fs.Stats);
+  const interpreter = 'C:\\private-directory\\custom-private-shell.exe';
+  const plan = materializeLocalWindows({
+    kind: 'interpreter', interpreter, interpreterArgs: ['private-bootstrap'], cwd: os.homedir(),
+    env: { DIAGNOSTIC_TEST_ENV: 'private-env' }, requiredEnv: {}, preserveEnv: [],
+  });
+  expect(access).toHaveBeenCalledWith(interpreter, fs.constants.F_OK);
+  expect(stat).toHaveBeenCalledWith(interpreter);
+  expect(plan.executable).toBe(interpreter);
+  expect(plan.env.DIAGNOSTIC_TEST_ENV).toBe('private-env');
+  expect(debug).toHaveBeenCalledExactlyOnceWith('terminal-runtime', 'windows-executable-lookup', {
+    connectorType: 'local', outcome: 'found', executable: expect.stringMatching(/^sha256:[0-9a-f]{12}$/),
+  });
 });

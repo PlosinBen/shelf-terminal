@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { parseShellCommand, parseShellCwd, PTY_DATA_SOURCE } from '@shared/terminal-shell-integration';
+import { inspectShellCwd, parseShellCommand, parseShellCwd, PTY_DATA_SOURCE } from '@shared/terminal-shell-integration';
 import { TerminalLiveState } from './terminal-live-state';
 
 const unix = { hostname: 'target.example', platform: 'unix' } as const;
@@ -44,6 +44,19 @@ describe('standard terminal payloads', () => {
       expect(parseShellCwd(`file://target.example${path}`, windows)).toBeUndefined();
     },
   );
+
+  it.each([
+    ['file://user@target.example/a', 'invalid-authority'],
+    ['file://other.example/a', 'cross-host'],
+    ['file://target.example/%FF', 'invalid-encoding'],
+    ['file://target.example/%0A', 'control-character'],
+    ['file://target.example/a?b', 'query-or-fragment'],
+    ['file://target.example/a#b', 'query-or-fragment'],
+    ['file://target.example/%2Fshare/a', 'unsupported-unc'],
+    ['file://target.example/%5C%5Cserver/share', 'unsupported-unc'],
+  ])('classifies rejected OSC 7 URL %s without returning the payload', (uri, reason) => {
+    expect(inspectShellCwd(uri, windows)).toEqual({ ok: false, reason });
+  });
 });
 
 describe('live terminal session', () => {
