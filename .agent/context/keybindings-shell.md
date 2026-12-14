@@ -84,7 +84,7 @@ requests and correlates acknowledgements by current webContents plus request id.
 Retry or Cancel exit, defaulting to cancellation. Renderer non-response after 10 seconds additionally
 offers explicit Exit anyway with an unsaved-content warning; timeout never implies success.
 
-**Reason:** Renderer owns IndexedDB and its throttled dirty snapshots. Closing the window first destroys
+**Reason:** Renderer holds throttled dirty snapshots until main acknowledges its SQLite writes. Closing the window first destroys
 the only process that can flush them. Waiting only for existing writes misses both unstarted batches and
 streaming chunks. Stopping/destroying Views before persistence makes Cancel unable to preserve their
 operation; waiting for the model to finish can hang on long tasks or permission prompts.

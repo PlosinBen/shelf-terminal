@@ -88,12 +88,12 @@ An empty connected-only list offers Show all projects when there are projects to
 
 **Reason:** Durable-first flow keeps renderer/main/disk aligned without optimistic rollback. Separating refresh prevents duplicate add/delete after a command already committed, while separating cleanup avoids claiming a durable config deletion failed merely because residual side data could not be removed.
 
-**Do not change casually because:** Retrying a committed mutation can create duplicate projects or repeat lifecycle effects. Tearing down tabs or IndexedDB before delete commit/reconcile loses runtime state when persistence fails. Re-sending delete for cleanup conflates two different outcomes.
+**Do not change casually because:** Retrying a committed mutation can create duplicate projects or repeat lifecycle effects. Tearing down tabs or clearing SQLite history before delete commit loses runtime state when persistence fails. Re-sending delete for cleanup conflates two different outcomes.
 
 ### Gotchas
 
 - Retry/Cancel is user-controlled; repeated refresh failures remain refresh-only until the user cancels.
-- Renderer history deletion waits for backend teardown and all tracked history writes. Clearing first lets a late flush resurrect deleted rows. Stage a durable IndexedDB cleanup request before config deletion; complete it atomically with the final history clear. Expose retry/cancel on failure and enumerate every Agent record, not only startup or live tabs; see projects#14.
+- Main captures every Agent record before Project config deletion. Post-commit cleanup removes SQLite history and suppresses late writes for retired sessions. A failed clear stays pending for retry and startup recovery. See projects#14.
 - Worktree auto-connect begins only after child add returns its main-owned id and renderer reconcile completes; recheck that both parent and child still exist.
 - A single renderer can have concurrent in-flight mutations. Use the repository's existing serialization with latest-base intents; do not infer that whole-project revisions or an edit-lifetime lock are necessary. See projects#13.
 
@@ -203,10 +203,7 @@ recover a closed temporary View. Keeping inaccessible records indefinitely accum
 limit risks deleting a still-saved View and does not express user intent.
 
 **Do not change casually because:** Clear history before forgetting the canonical record; a failed clear
-must retain ownership for retry. Project deletion is commit-first, so a durable IndexedDB pending-cleanup
-entry is staged before config removal and completed atomically with history deletion. Startup cancels a
-stale deletion request if any surviving Project owns its session. Unknown history is not guessed at or
-swept. These operations affect Shelf UI history/metadata only, not provider-native files or target context GC.
+must retain ownership for retry. Main stages SQLite ownership before Project config removal. Post-commit cleanup clears history and startup reconciles pending rows against surviving Project and View ownership. Unknown history remains untouched. These operations affect Shelf UI history/metadata only, not provider-native files or target context GC.
 
 ### Gotchas
 

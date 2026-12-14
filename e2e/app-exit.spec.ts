@@ -1,3 +1,4 @@
+import { failAgentHistoryWrite, restoreAgentHistoryWrites } from './agent-history-fixtures';
 import { test, expect, connectToProject, closeTestApp, openAgentTab, sendAgentPrompt } from './helpers';
 import { type ElectronApplication, type Page } from '@playwright/test';
 import { launchElectron } from './launch-electron';
@@ -78,18 +79,11 @@ test('cancel after save failure keeps the same View usable and retains retry dat
       return { response: 0, checkboxChecked: false };
     };
   });
-  await page.evaluate(() => {
-    const original = IDBDatabase.prototype.transaction;
-    (window as any).__restoreExitWrites = () => { IDBDatabase.prototype.transaction = original; };
-    IDBDatabase.prototype.transaction = function (...args: Parameters<IDBDatabase['transaction']>) {
-      if (this.name === 'shelf-agent-history' && args[1] === 'readwrite') throw new Error('simulated exit save failure');
-      return original.apply(this, args);
-    };
-  });
+  await failAgentHistoryWrite(app, 'INSERT INTO messages');
   try {
     await app.evaluate(({ app }) => app.quit());
     await expect.poll(() => app.evaluate(() => (globalThis as any).__exitPrompts)).toBe(1);
-  } finally { await page.evaluate(() => (window as any).__restoreExitWrites()); }
+  } finally { await restoreAgentHistoryWrites(app); }
   await expect(page.locator('.app-exit-overlay')).toHaveCount(0);
   await expect(page.locator('.tab-bar .tab')).toHaveCount(2);
   await expect(page.locator('.agent-msg-reply:visible', { hasText: 'continued-after-cancel' }).last()).toBeVisible();
@@ -105,17 +99,7 @@ test('Retry performs a new save and only then permits Quit', async ({ shelfApp: 
   await app.evaluate(({ dialog }) => {
     (dialog as any).showMessageBox = async () => ({ response: 1, checkboxChecked: false });
   });
-  await page.evaluate(() => {
-    const original = IDBDatabase.prototype.transaction;
-    let fail = true;
-    IDBDatabase.prototype.transaction = function (...args: Parameters<IDBDatabase['transaction']>) {
-      if (fail && this.name === 'shelf-agent-history' && args[1] === 'readwrite') {
-        fail = false;
-        throw new Error('simulated transient exit save failure');
-      }
-      return original.apply(this, args);
-    };
-  });
+  await failAgentHistoryWrite(app, 'INSERT INTO messages', true);
   await quit(app);
   await restored(userDataDir, async next => {
     await expect(next.locator('.agent-msg:visible', { hasText: 'retry-exit-history' }).last()).toBeVisible();

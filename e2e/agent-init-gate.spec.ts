@@ -1,3 +1,4 @@
+import { readAgentHistory } from './agent-history-fixtures';
 import { FAKE_RETIRED_MODEL } from '../agent-server/providers/fake/test-env';
 import { PROJECT_MUTATION } from '../src/shared/project-mutations';
 import { IPC } from '../src/shared/ipc-channels';
@@ -175,7 +176,7 @@ test.describe('agent init-readiness gate', () => {
   test.describe('unavailable saved model recovery', () => {
     test.use({ nativePermissions: true });
 
-    test('clears only the saved model, preserves history, and can send after retry', async ({ shelfApp: { page: shell } }) => {
+    test('clears only the saved model, preserves history, and can send after retry', async ({ shelfApp: { app, page: shell } }) => {
       let page = await setupProject(shell);
       await openAgentTab(page);
       await sendAgentPrompt(page, 'text:history before model retirement');
@@ -188,20 +189,8 @@ test.describe('agent init-readiness gate', () => {
       await expect(shell.locator('.connect-prompt')).toBeVisible();
       // Disconnect flushes asynchronously. Establish durable history before
       // reloading so this test isolates model recovery from save scheduling.
-      await expect.poll(() => shell.evaluate(async () => {
-        const db = await new Promise<IDBDatabase>((resolve, reject) => {
-          const request = indexedDB.open('shelf-agent-history');
-          request.onsuccess = () => resolve(request.result);
-          request.onerror = () => reject(request.error);
-        });
-        const rows = await new Promise<any[]>((resolve, reject) => {
-          const request = db.transaction('messages', 'readonly').objectStore('messages').getAll();
-          request.onsuccess = () => resolve(request.result);
-          request.onerror = () => reject(request.error);
-        });
-        db.close();
-        return rows.some(row => row.type === 'reply' && row.content === 'history before model retirement');
-      })).toBe(true);
+      await expect.poll(async () => (await readAgentHistory(app))
+        .some(row => row.type === 'reply' && row.content === 'history before model retirement')).toBe(true);
       await shell.evaluate(async ({ retired, kind }) => {
         const project = (await window.shelfApi.project.getAll())[0];
         await window.shelfApi.project.update(project.id, {

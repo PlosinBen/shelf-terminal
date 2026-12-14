@@ -59,7 +59,9 @@ The consultation runtime tests exercise the five-minute timer after turn drain a
 
 ## 唯讀諮詢
 
-`npm run test:e2e -- e2e/agent-consultation.spec.ts` 使用 Electron 與 fake provider，從 Project Edit 開啟授權，核對 transcript 歷史、即時事件、關閉、完成後保留、啟動失敗及行內結束確認。窄窗格案例核對 Read-only consultant 標籤可見，以及關閉按鈕置於標頭右側並與顧問標題上緣對齊。Playwright test output 保存窄版與一般寬度的並排 transcript，以及展開的 Consult 卡片。案例確認 IndexedDB 留存 owner 結論而未寫入顧問回覆。Renderer 單元測試涵蓋 owner tab 隔離、重播與串流重疊、teardown 與確認期限。
+`npm run test:e2e -- e2e/agent-consultation.spec.ts` 使用 Electron 與 fake provider，從 Project Edit 開啟授權，核對 transcript 歷史、即時事件、關閉、完成後保留、啟動失敗及行內結束確認。窄窗格案例核對 Read-only consultant 標籤可見，以及關閉按鈕置於標頭右側並與顧問標題上緣對齊。Playwright test output 保存窄版與一般寬度的並排 transcript，以及展開的 Consult 卡片。案例確認 SQLite 留存 owner 結論而未寫入顧問回覆。Renderer 單元測試涵蓋 owner tab 隔離、重播與串流重疊、teardown 與確認期限。
+
+[Agent history migration E2E](../e2e/agent-history-migration.spec.ts) checks fresh profiles, multi-batch import, interrupted-import retries, legacy cleanup exclusions and IndexedDB deletion in Electron. [App exit](../e2e/app-exit.spec.ts) and [multiple Agent Views](../e2e/multi-agent-views.spec.ts) cover SQLite flush, restart, and cleanup. SQLite unit tests cover ordering, scoped upsert, WAL reopen, rollback and interrupted cleanup recovery.
 
 ## Agent 鍵盤操作
 
@@ -75,7 +77,7 @@ App 授權案例從同專案另一個 Agent 分頁與 xterm 驗證背景入列�
 
 [Agent flows E2E](../e2e/agent-flows.spec.ts) 使用 fake provider，包含以下斷言。
 
-- 歷史圖片案例經 composer 貼上並送出截圖，核對檔名、整圖比例、原始尺寸與雙軸捲動、Close 及背景關閉、焦點及歷史捲動位置。Reconnect 案例從 IndexedDB 恢復只有圖片 data URL 的舊訊息，核對預設標題及 Escape 關閉。Playwright 輸出目錄保存整圖和原尺寸的 Electron 截圖。
+- 歷史圖片案例經 composer 貼上並送出截圖，核對檔名、整圖比例、原始尺寸與雙軸捲動、Close 及背景關閉、焦點及歷史捲動位置。Reconnect 案例從 SQLite 恢復只有圖片 data URL 的舊訊息，核對預設標題及 Escape 關閉。Playwright 輸出目錄保存整圖和原尺寸的 Electron 截圖。
 
 - 狀態列案例以 Tab 與 Shift+Tab 驗證巡覽略過狀態列，並驗證額度 hover、滑鼠開啟設定選單後的鍵盤操作，以及關閉後回到 composer。Clear History 案例以鍵盤取消和確認，並切換到 Terminal 驗證原 View 隱藏時不會搶回焦點。[Selection panel E2E](../e2e/selection-panel.spec.ts) 驗證切換 Agent View 時收起狀態列選單。
 - 工作區焦點案例從 Projects header、body、Agent composer 連續按正反 Tab 和 Enter，核對專案選擇、composer 焦點及動態加入的原生按鈕。歷史案例以座標點背景、段落、巢狀文字、行內和區塊程式碼及摺疊卡標題，核對 Esc 外框與 Enter 送出原草稿。切到 Terminal 後用 PTY IPC 核對 Tab 仍到達該 Terminal。[MCP E2E](../e2e/mcp.spec.ts) 驗證多欄位表單循環及略過操作按鈕。

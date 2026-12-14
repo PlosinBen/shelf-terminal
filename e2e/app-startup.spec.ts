@@ -3,6 +3,20 @@ import { macosAccessoryPreload } from './launch-electron';
 
 test.use({ homeProjectDirectories: false });
 
+test('Electron main process can open a built-in SQLite database', async ({ shelfApp: { app } }) => {
+  const result = await app.evaluate(() => {
+    const sqlite = process.getBuiltinModule('node:sqlite');
+    if (!sqlite) throw new Error(`node:sqlite unavailable in Electron ${process.versions.electron}`);
+    const database = new sqlite.DatabaseSync(':memory:');
+    try {
+      return database.prepare('SELECT 1 AS available').get()?.available;
+    } finally {
+      database.close();
+    }
+  });
+  expect(result).toBe(1);
+});
+
 test('macOS shared fixture loads accessory policy before Electron ready', async ({ shelfApp: { app } }) => {
   test.skip(process.platform !== 'darwin');
   const loaded = await app.evaluate((_electron, preload) =>

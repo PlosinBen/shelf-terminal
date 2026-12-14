@@ -46,18 +46,11 @@ async function setupAttachmentProject(page: Page, userDataDir: string) {
 
 async function storedAgentMessages(page: Page): Promise<any[]> {
   return page.evaluate(async () => {
-    const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('shelf-agent-history');
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    try {
-      return await new Promise<any[]>((resolve, reject) => {
-        const request = database.transaction('messages').objectStore('messages').getAll();
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-    } finally { database.close(); }
+    const projects = await window.shelfApi.project.getAll();
+    const sessions = projects.flatMap(project => Object.keys(project.agentViews));
+    const rows = await Promise.all(sessions.map(async sessionId =>
+      (await window.shelfApi.agentHistory.loadLatest(sessionId, 500)).map(message => ({ ...message, sessionId }))));
+    return rows.flat();
   });
 }
 
@@ -1014,7 +1007,7 @@ test.describe('agent flows via fake provider', () => {
       await expect(emptyCard.getByRole('button', { name: 'Copy output', exact: true })).toHaveCount(0);
     });
   });
-  test('restores saved v5 input sources and attachments after reconnect', async ({ shelfApp: { page: shell } }) => {
+  test('restores saved input sources and attachments after reconnect', async ({ shelfApp: { page: shell } }) => {
     let page = await setupProject(shell);
     await openAgentTab(page);
     await sendAgentPrompt(page, 'text:ordinary human input');
@@ -1023,31 +1016,19 @@ test.describe('agent flows via fake provider', () => {
     const { sessionId, timestamp } = await ordinary();
     const attachment = { kind: 'file', name: 'notes.txt', path: '/fixture/notes.txt', displayPath: 'notes.txt', size: 42 };
     await page.evaluate(async ({ sessionId, timestamp, attachment }) => {
-      const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open('shelf-agent-history', 5);
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-      try {
-        await new Promise<void>((resolve, reject) => {
-          const transaction = db.transaction('messages', 'readwrite');
-          transaction.oncomplete = () => resolve();
-          transaction.onabort = () => reject(transaction.error);
-          const store = transaction.objectStore('messages');
-          for (const [offset, id, content, source] of [
-            [1, 'legacy-source', 'Legacy from Telegram without metadata', null],
-            [2, 'telegram-source', 'saved Telegram input', { kind: 'telegram' }],
-            [3, 'agent-source', 'saved collaborator input', { kind: 'agent', agentViewId: 'historical-view', displayName: 'Research at send time' }],
-          ] as const) {
-            store.add({ sessionId, timestamp: timestamp + offset, id, type: 'user', content,
-              ...(id === 'legacy-source' ? { images: ['data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='] } : {}),
-              ...(source ? { inputMessage: {
-                msgId: id, source, content, attachments: id === 'telegram-source' ? [attachment] : [],
-                replyRequirement: id === 'telegram-source' ? 'brief-plain-text' : 'none',
-              } } : {}) });
-          }
-        });
-      } finally { db.close(); }
+      const fixtures = [
+        [1, 'legacy-source', 'Legacy from Telegram without metadata', null],
+        [2, 'telegram-source', 'saved Telegram input', { kind: 'telegram' }],
+        [3, 'agent-source', 'saved collaborator input', { kind: 'agent', agentViewId: 'historical-view', displayName: 'Research at send time' }],
+      ] as const;
+      await window.shelfApi.agentHistory.saveDelta(sessionId, fixtures.map(([offset, id, content, source]) => ({
+        timestamp: timestamp + offset, id, type: 'user', content,
+        ...(id === 'legacy-source' ? { images: ['data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='] } : {}),
+        ...(source ? { inputMessage: {
+          msgId: id, source, content, attachments: id === 'telegram-source' ? [attachment] : [],
+          replyRequirement: id === 'telegram-source' ? 'brief-plain-text' : 'none',
+        } } : {}),
+      })), []);
     }, { sessionId, timestamp, attachment });
     const assertSources = async () => {
       const users = page.locator('.agent-msg-user:visible');
@@ -2343,24 +2324,8 @@ test.describe('agent flows via fake provider', () => {
       await page.waitForTimeout(12_000);
       await expect(page.locator('.agent-msg-reply:visible', { hasText: 'early-contentlate-content' })).toHaveCount(1);
 
-      // Inspect the renderer-owned persistence boundary directly. A page reload
-      // intentionally disconnects the ephemeral E2E project/tab, so it cannot
-      // exercise hydration of this same session. The storage rows are the exact
-      // write-side contract under regression here.
-      const persisted = await page.evaluate(async () => {
-        const db = await new Promise<IDBDatabase>((resolve, reject) => {
-          const request = indexedDB.open('shelf-agent-history');
-          request.onsuccess = () => resolve(request.result);
-          request.onerror = () => reject(request.error);
-        });
-        const rows = await new Promise<any[]>((resolve, reject) => {
-          const request = db.transaction('messages', 'readonly').objectStore('messages').getAll();
-          request.onsuccess = () => resolve(request.result);
-          request.onerror = () => reject(request.error);
-        });
-        db.close();
-        return rows.filter((row) => row.type === 'reply' && row.content.includes('early-content'));
-      });
+      const persisted = (await storedAgentMessages(page))
+        .filter(row => row.type === 'reply' && row.content.includes('early-content'));
       expect(persisted).toHaveLength(1);
       expect(persisted[0].content).toBe('early-contentlate-content');
     });

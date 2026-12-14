@@ -2,7 +2,7 @@ import type { AgentDiff } from '@shared/agent-diff';
 import { EXECUTION_STATE as ES, EXECUTION_LABEL } from '@shared/agent-execution';
 import React, { useState, useMemo, useContext, useRef, useLayoutEffect, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import type { AgentInputMessage } from '@shared/agent-input';
+import type { AgentMsg } from '@shared/agent-history';
 import { isConsultationFoldLabel } from '@shared/agent-consultation';
 import { AGENT_EXIT_INTERRUPTED_LABEL } from '@shared/app-exit';
 import { MCP_TOOL_CARD_LABEL } from '@shared/mcp';
@@ -13,46 +13,11 @@ import { CopyIcon } from './CopyIcon';
 import { observeMessageResize } from './agent-message-resize';
 import { renderMarkdown } from '../utils/markdown';
 import { alignLineDiff, type DiffRow } from '../utils/line-diff';
-import type { AgentDisplayMode, AgentDisplayKey, AgentFile, FoldBase } from '@shared/types';
+import type { AgentDisplayMode, AgentDisplayKey } from '@shared/types';
 import { DEFAULT_AGENT_DISPLAY } from '@shared/types';
 import { DEFAULT_COMMAND_PREVIEW_LINES, validCommandPreviewLines } from '@shared/defaults';
 
-/**
- * Renderer-side message variant. Mirrors `AgentMessage` from `@shared/types`
- * (canonical provider-emitted shape) PLUS a `'user'` variant for messages the
- * user types into the input — providers never emit `user` (renderer-only).
- *
- * Discriminated union: each `type` carries exactly the fields it needs.
- * Common metadata (id / timestamp / provider) is intersected on top.
- *
- * Naming is pure rendering vocabulary — no provider semantics:
- *   reply / note / system / error / fold_* / user.
- *
- * See agent-ui#5 for design rationale.
- */
-export type AgentMsg = {
-  id: string;
-  provider?: string;
-  timestamp: number;
-  /** Persistence-only snapshot marker; never signals runtime execution end. */
-  exitInterrupted?: true;
-  /**
-   * Set when this message was emitted BY A SUBAGENT — value is the outer Agent
-   * tool_use's id. The timeline nests it under that card instead of the main list.
-   * Only reply + fold_* carry it. See subagent-display.
-   */
-  parentToolUseId?: string;
-} & (
-  | { type: 'reply'; content: string; streaming?: boolean }
-  | { type: 'note'; content: string }
-  | { type: 'system'; content: string }
-  | { type: 'error'; content: string }
-  | (FoldBase & { type: 'fold_text';     body?: { content: string; tone?: 'muted' }; streaming?: boolean })
-  | (FoldBase & { type: 'fold_code'; details?: string; body?: { content: string } })
-  | (FoldBase & { type: 'fold_markdown'; body?: { content: string } })
-  | (FoldBase & { type: 'fold_diff';     body?: { diff: AgentDiff } })
-  | { type: 'user'; content: string; images?: string[]; files?: AgentFile[]; inputMessage?: AgentInputMessage }
-);
+export type { AgentMsg } from '@shared/agent-history';
 
 function truncateLines(text: string, max: number): { lines: string[]; remaining: number } {
   const all = text.split('\n');

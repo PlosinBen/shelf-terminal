@@ -1,3 +1,4 @@
+import { readAgentHistory } from './agent-history-fixtures';
 import { connectToProject, openAgentTab, selectTheme, sendAgentPrompt } from './helpers';
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { launchElectron } from './launch-electron';
@@ -223,20 +224,7 @@ test.describe('worktree reconciliation', () => {
     await expect(runtime.locator('.terminal-section')).toHaveAttribute('data-active-project-id', registeredChild.id);
     await openAgentTab(runtime);
     await sendAgentPrompt(runtime, 'hello');
-    const historyCount = () => page.evaluate(async () => {
-      const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open('shelf-agent-history');
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-      try {
-        return await new Promise<number>((resolve, reject) => {
-          const request = db.transaction('messages').objectStore('messages').count();
-          request.onsuccess = () => resolve(request.result);
-          request.onerror = () => reject(request.error);
-        });
-      } finally { db.close(); }
-    });
+    const historyCount = async () => (await readAgentHistory(app)).length;
     await expect.poll(historyCount, { timeout: 10_000 }).toBeGreaterThan(0);
     const remove = async () => {
       await page.locator('.sidebar-item').filter({ hasText: 'Scan Base' }).first().click({ button: 'right' });

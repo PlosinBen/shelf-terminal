@@ -9,19 +9,19 @@ related:
 
 # Agent event pipeline — no silent drops
 
-> 從 provider SDK event → agent-server → wire → renderer → IndexedDB 的整條路上,**任何事件(正常或異常)都必須留下痕跡**。這是 `CLAUDE.md`「禁止靜默吞錯 / 丟資料」在 agent 管線的具體落實。
+> 從 provider SDK event → agent-server → wire → renderer → SQLite 的整條路上,**任何事件(正常或異常)都必須留下痕跡**。這是 `CLAUDE.md`「禁止靜默吞錯 / 丟資料」在 agent 管線的具體落實。
 
 ## agent-observability#1 — 每個事件都要有痕跡:renderer 或 logger,二選一至少有一  ·  [Decision]
 
-**Background**：agent 是 event-driven —— provider SDK 吐 message / stream / tool_use / tool_result / task event,agent-server 翻成渲染原語送 renderer,renderer 存進 IndexedDB(`shelf-agent-history`,見 `contracts/persistence-formats`)。中間任何一個 `return;` / `break;` / `catch {}` 把事件默默丟掉,就等於**銷毀了還原現場的證據**。
+**Background**：agent 是 event-driven —— provider SDK 吐 message / stream / tool_use / tool_result / task event,agent-server 翻成渲染原語送 renderer,renderer 存進 SQLite (`agent-history.sqlite`，見 `contracts/persistence-formats`)。中間任何一個 `return;` / `break;` / `catch {}` 把事件默默丟掉,就等於**銷毀了還原現場的證據**。
 
 **Decision**：**沒有靜默丟棄。** 每個進來的事件,結局只能是二者之一:
-1. **發到 renderer**(某個 `msgType`)→ 使用者看得到、且被 IndexedDB 持久化 → 事後可還原。
+1. **發到 renderer**(某個 `msgType`)→ 使用者看得到、且被 SQLite 持久化 → 事後可還原。
 2. **落 logger**(`serverLog(...)`)→ 至少 log 檔裡有痕跡可 debug。
 
 分級(照 `CLAUDE.md`):**真資料 / 使用者可見內容遺失 → 大聲**(`warn`/`error`,而且盡量也發一張 error 卡到 renderer);**良性 race / 預期 no-op → 低調**(`debug`),但**仍要留一筆**。高頻未知型別用 dedup(`seenUnknownWire`)避免洗版,但**第一次一定 log**。
 
-**Do not change casually because**：這條是「為什麼很多 agent 狀況難還原」的根治。實例:一段連續 32 張 tool 卡沒 body,就是因為 `emitClaudeToolResult` 的 `if (!entry) return`(靜默)—— 要不是去挖 IndexedDB 根本查不到。已補的守門點:claude/copilot 的 `processMessage`/dispatcher **default case**(未知 SDK message type)、claude `content_block_delta` 未知 delta type、`exec.ts` 主 dispatcher default(未知 wire 指令)、router-drift `case 'ignore'`(warn + session-scoped 重發)。新增 event handler / switch **一律**要有 default 或 else 留痕。
+**Do not change casually because**：這條是「為什麼很多 agent 狀況難還原」的根治。實例:一段連續 32 張 tool 卡沒 body,就是因為 `emitClaudeToolResult` 的 `if (!entry) return`(靜默)—— 要不是去挖 SQLite 根本查不到。已補的守門點:claude/copilot 的 `processMessage`/dispatcher **default case**(未知 SDK message type)、claude `content_block_delta` 未知 delta type、`exec.ts` 主 dispatcher default(未知 wire 指令)、router-drift `case 'ignore'`(warn + session-scoped 重發)。新增 event handler / switch **一律**要有 default 或 else 留痕。
 
 **Related**：`agent-observability#2`、`agent-server/providers/{claude,copilot}/index.ts`、`agent-server/exec.ts`。
 

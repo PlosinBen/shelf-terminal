@@ -48,11 +48,11 @@ Antigravity 透過按需取得的 agy CLI 使用 ACP。各 adapter 在 agent-ser
 
 **Do not change casually because**: 不要做 tab 內 provider 切換 —— context 不相容。
 
-## agent-core#4 — Agent 雙層持久化：Server-side Context File + Client-side IndexedDB  ·  [Decision]
+## agent-core#4 — Agent 雙層持久化：Server-side Context File + Main-owned SQLite UI History  ·  [Decision]
 
 **Decision**: Agent 對話持久化分兩層：
 - **Server-side**（`~/.shelf/agent-context/{sessionId}.json`）：保存 provider resume pointer與 orchestration context；Claude/Copilot/Codex 的對話本體仍由各自 CLI/runtime管理，詳見 `background-tasks#1`
-- **Client-side**（IndexedDB `shelf-agent-history`）：存完整 UI messages（含 user messages、tool calls 展開等），用於重新開啟 tab 時恢復顯示
+- **Shelf UI**（`<userData>/agent-history.sqlite`，由 main 管理）：存完整 UI messages（含 user messages、tool calls 展開等），用於重新開啟 tab 時恢復顯示
 
 新 sessionId 由 main 配發 UUID，舊資料沿用原 key，缺省遷移 key 具決定性。
 canonical `Project.agentViews[sessionId]` 保存 provider／prefs；兩層持久化沿用同一個 key。
@@ -66,13 +66,12 @@ dirty snapshots，失敗的 clear 在後續保存或退出前先重試，再確�
 
 **清理策略**：
 - Server-side：不按閒置天數掃描刪除 context；明確 clear 仍可刪除。讀取損壞檔案留錯誤紀錄，不由全域掃描刪除其他 session 的資料。
-- Client-side：Default 或 live runtime 引用的 session 保留；兩者皆無時，等待 teardown／history writers 完成後清 history，成功再移除 canonical record。啟動回收中斷流程遺留的未引用 record；Project 刪除前將 session 歸屬寫入 IndexedDB 清理待辦，失敗／退出後仍可重試。不掃未知歸屬 history，詳見 projects#14。
+- Client-side：Default 或 live runtime 引用的 session 保留；兩者皆無時，等待 teardown／history writers 完成後清 history，成功再移除 canonical record。啟動回收中斷流程遺留的未引用 record；Project 刪除由 main 記錄 session 歸屬並直接清理 SQLite，失敗或中斷時依 canonical ownership 重試。不掃未知歸屬 history，詳見 projects#14。
 
-**Reason**: Server-side context 被 compaction 或 SDK 管理，無法恢復原始 UI。IndexedDB 在 renderer 直接可用。target-wide context 目錄沒有完整 ownership 清單，單純過期掃描可能清掉仍在 Default 的恢復指標；因此保守保留，包括臨時 View context，不引入額外 GC。
+**Reason**: Server-side context 被 compaction 或 SDK 管理，無法恢復原始 UI。Main 可直接清理 UI 歷史，renderer 透過 IPC 保留增量寫入。target-wide context 目錄沒有完整 ownership 清單，單純過期掃描可能清掉仍在 Default 的恢復指標；因此保守保留，包括臨時 View context，不引入額外 GC。
 
 **Do not change casually because**:
 - 不要合併成單一 persistence —— compacted data 無法恢復原始 UI。
-- 不要用 file 替代 IndexedDB —— renderer 讀寫 file 需要 IPC。
 - 不要在 client 端觸發 server-side 清理 —— 要走 IPC + SSH exec，太複雜。
 
 ## agent-core#5 — Fake provider 作為 E2E 入口、fixture per-test scope  ·  [Decision]

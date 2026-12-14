@@ -228,7 +228,7 @@ ACP execute 有有效字串 rawInput.command 時輸出 Command 與獨立 details
 
 **Symptom**：live 順序正確,但 disconnect→reconnect 後,一個 turn 的所有 reply **全擠到最後**(過了交錯的工具卡),時序跑掉。
 
-**Root cause**：卡片的正確排序時間是**發起時間**(工具 = 初次 `tool_call`;文字 = 初次串流,`flushChunkBuffer` 建卡時 `Date.now()`)。`upsertById` 在**記憶體**保留這個早 timestamp(finalize/completed 替換時 `next[i]={...built, timestamp: prev[i].timestamp}`)→ live 正確。但 `upsertMessage` 的 `markDirty` 原本存的是**原始 `msg`**(buildAgentMsg 的 finalize-time `Date.now()`,晚)→ IDB 存成「結束時間」→ reload 依 `by-session-time` 重排就用了結束時間。
+**Root cause**：卡片的正確排序時間是**發起時間**(工具 = 初次 `tool_call`;文字 = 初次串流,`flushChunkBuffer` 建卡時 `Date.now()`)。`upsertById` 在**記憶體**保留這個早 timestamp(finalize/completed 替換時 `next[i]={...built, timestamp: prev[i].timestamp}`)→ live 正確。但 `upsertMessage` 的 `markDirty` 原本存的是**原始 `msg`**(buildAgentMsg 的 finalize-time `Date.now()`,晚)→ 持久化成「結束時間」→ reload 依 timestamp 重排就用了結束時間。
 
 **Fix / note**：`upsertMessage` 改成 `markDirty(tabId, tabs.get(tabId).messages.find(id))`——持久化**記憶體裡保留後(發起)的** timestamp。原則:**訊息/工具一律以發起時間排序**;任何「替換既有卡」的持久化都要存保留後的版本,別存新 msg 的時間。
 
@@ -281,7 +281,7 @@ Copilot SDK 將 `resetDate` 定義為 ISO 8601 日期。只有帶時間及明確
 
 **Root cause**：caret 就是 `message.streaming === true` 時渲染的 `.agent-cursor`（`AgentMessage.tsx`）。`streaming` flag 由 `appendChunk`/flush 設 true,但**原本只有 `setExecutionActive(false)`（turn-end idle）一條路清它,且一次清光**。boundary-split（`#21`）把一個 turn 的文字切成多則各自 msgId 的 chunk-only reply(無 per-segment finalize),中途沒有任何地方 settle 前一段 → 全部撐到 idle 才清 → 多 caret 併存。claude 因單一 msgId 全程同一則、不觸發。
 
-**Fix / note**：在 `flushChunkBuffer`（`agentTabStore.ts`）維持**單一 active caret 不變式**:記住這次 flush 最後寫入的 msgId（buffer 為插入序,末筆＝最新＝ live），迴圈後把其餘仍 `streaming:true` 的 reply/fold_text 就地 `streaming:false` + `markDirty`（在段落邊界就落 IDB,對齊 `setExecutionActive(false)` 的清理與持久化語意;`appendChunk` 本身刻意不 markDirty,partial 不落盤,所以這裡是唯一寫入點)。**別改回「只在 idle 清」**——會讓 boundary-split 的每段殘留 caret。前提:ACP 邊界只往前走,不回填前一個 msgId(若某 provider 會回填,單一 active 假設要重審)。
+**Fix / note**：在 `flushChunkBuffer`（`agentTabStore.ts`）維持**單一 active caret 不變式**:記住這次 flush 最後寫入的 msgId（buffer 為插入序,末筆＝最新＝ live），迴圈後把其餘仍 `streaming:true` 的 reply/fold_text 就地 `streaming:false` + `markDirty`（在段落邊界就落盤至 SQLite,對齊 `setExecutionActive(false)` 的清理與持久化語意;`appendChunk` 本身刻意不 markDirty,partial 不落盤,所以這裡是唯一寫入點)。**別改回「只在 idle 清」**——會讓 boundary-split 的每段殘留 caret。前提:ACP 邊界只往前走,不回填前一個 msgId(若某 provider 會回填,單一 active 假設要重審)。
 
 **Related**：`src/renderer/agentTabStore.ts`（`flushChunkBuffer` / `setExecutionActive`）、`src/renderer/components/AgentMessage.tsx`（`.agent-cursor`）、`agent-providers#21`（boundary-split 是成因）。
 
@@ -682,7 +682,7 @@ Fresh capabilities probe 若建立 `session/new`，立刻透過 session-scoped `
 
 **Decision**：Claude 持久 streaming-input query 省略 `perTaskStopAffordance`。停止前景時，背景 agent 由 SDK 中斷；背景 shell 仍由其個別 `stopTask` 控制。Shelf 背景面板排除 local_agent/subagent，對話卡片未提供同等停止入口，因此不能宣告所有背景 agent 都可個別停止。若要讓背景 agent 在前景停止後繼續執行，須先補齊該操作入口。
 
-**Resume identity**：恢復使用一般 SDK 訊息的 `session_id`，在前景 result 收尾時保存至 context；明確 `/clear` 先清除保存的舊 ID。`conversation_reset.new_conversation_id` 不直接作為 `options.resume`：SDK 0.3.329 的完整 `/clear` 序列中，它與後續 init/result 的 session_id 不同。Shelf 的顯示歷史與 provider context 各有生命週期，不因此事件自動刪除 IDB 歷史。
+**Resume identity**：恢復使用一般 SDK 訊息的 `session_id`，在前景 result 收尾時保存至 context；明確 `/clear` 先清除保存的舊 ID。`conversation_reset.new_conversation_id` 不直接作為 `options.resume`：SDK 0.3.329 的完整 `/clear` 序列中，它與後續 init/result 的 session_id 不同。Shelf 的顯示歷史與 provider context 各有生命週期，不因此事件自動刪除 Shelf UI 歷史。
 
 **Boundary**：上述停止語意的 runtime 證據涵蓋 general-purpose local_agent（fork subagent 關閉）與 local_bash，使用真實 SDK/native CLI 配本機模擬推論；不代表 workflow、fork subagent、one-shot 或全部平台。完整 `/clear` 的 SDK 序列已觀察，但含模型歷史的恢復、Plan mode clear-context、fresh_session/onboarding 與任意中途退出未完整驗證。後續涉及這些路徑時先取得事件序列，不把 conversation ID 與 resume session ID 視為同義。
 

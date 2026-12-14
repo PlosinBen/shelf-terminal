@@ -9,6 +9,7 @@ import { registerSettingsHandlers } from './settings';
 import { registerLogsHandlers } from './logs';
 import { registerWebHandlers } from './web';
 import { registerNotesHandlers } from './notes';
+import { registerAgentHistoryHandlers } from './agent-history';
 import { registerAgentBoardHandlers } from './agent-board';
 import { registerSkillsHandlers } from './skills';
 import { registerMcpHandlers } from './mcp';
@@ -36,6 +37,7 @@ export function registerAllIpcHandlers(): void {
   registerWebHandlers();
   registerNotesHandlers();
   registerAgentBoardHandlers();
+  registerAgentHistoryHandlers();
   registerSkillsHandlers();
   registerMcpHandlers();
   registerConfigBackupHandlers();

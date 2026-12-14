@@ -102,7 +102,7 @@ reconnect 由 `e2e/features.spec.ts` 覆蓋；multi-View 案例失敗時同樣�
 
 `src/renderer/components/agent/AgentInputSourceHeader.test.ts` 驗來源標籤映射、無 metadata 的舊資料
 及名稱文字 escaping；`e2e/agent-flows.spec.ts` 的 saved input sources 案例以受控
-IndexedDB v5 fixture 驗證來源、附件及 Default View reconnect。D1 的真 app-tool／內部 Sender 路徑由 `agent-delegation.spec.ts` 驗
+SQLite fixture 驗證來源、附件及 Default View reconnect。D1 的真 app-tool／內部 Sender 路徑由 `agent-delegation.spec.ts` 驗
 派工作與人工提取結果的雙端來源標示。
 
 Queued cancellation 的 server 結果由 `agent-server/send-queue.test.ts` 驗，remote RPC
@@ -110,7 +110,7 @@ correlation／非法結果／timeout 由 `src/main/agent/remote.test.ts` 驗；r
 reconcile 測試保護取消中內容、snapshot 先於結果及 running promotion／history。
 `e2e/agent-flows.spec.ts` 的 queued cancellation 案例以 main IPC gate 控制取消送達
 時機，仍走實際 exec queue／fake provider，驗確認前保留 chip、取消晚於 running
-時有且只有一份 IndexedDB user row，以及失敗後保留內容並允許明確重試。
+時有且只有一份 SQLite user row，以及失敗後保留內容並允許明確重試。
 
 `src/main/agent/message-sender.test.ts` 以可控 pending execution 驗共通提交與執行完成
 分離、queued／running 確認、typed error、timeout／晚到確認、投影隔離與 close cleanup。
@@ -122,7 +122,7 @@ reconcile 測試保護取消中內容、snapshot 先於結果及 running promoti
 Claude `config-apply.test.ts`、Copilot `copilot.test.ts` 與 Codex `index.test.ts` 以 mock
 SDK／協定對口檢查真正 provider 的模型輸入轉換，不呼叫 live 模型。
 `e2e/agent-flows.spec.ts` 使用 fake provider，涵蓋實際輸入→main→agent-server queue→
-renderer→IndexedDB metadata 持久化，以及既有 queue／附件／slash 行為。Worktree
+renderer→SQLite metadata 持久化，以及既有 queue／附件／slash 行為。Worktree
 失敗回報入口由 `e2e/worktree-finish-send-to-agent.spec.ts` 覆蓋。
 
 手動 bundle driver 的 `scripts/agent-input.mjs` 在記憶體中使用既有 esbuild 載入正式
@@ -141,7 +141,7 @@ message-builder 與 agent-history unit 覆蓋跨層投影、非法 body fail-vis
 upsert 與舊資料相容。
 
 `npm run test:e2e -- e2e/codex-provider-flow.spec.ts` 以 fake provider 將受控
-fileChange fixture 送進正式 translator，再走 wire／renderer／IndexedDB。案例涵蓋
+fileChange fixture 送進正式 translator，再走 wire／renderer／SQLite。案例涵蓋
 Markdown Expanded 與 File Diff Collapsed 的獨立設定、每檔收合、多 hunk 行號、
 重複通知、混合 fallback、failed／declined、重連歷史還原與 legacy body。
 這些測試不呼叫 live Codex，不證明真實模型或 app-server transport 的操作結果。

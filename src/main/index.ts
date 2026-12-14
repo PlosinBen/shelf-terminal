@@ -17,6 +17,7 @@ import { applyUserDataIsolation } from './user-data-path';
 import { initAgentManager, disposeAllAgents, hasPendingProjectPermission } from './agent';
 import { getMainWindow, setMainWindow, setSettings } from './app-state';
 import { setProjectsRepository } from './projects/repository-provider';
+import { closeAgentHistoryStore, getAgentHistoryStore, initializeAgentHistoryStore } from './storage/agent-history-store';
 import { registerAllIpcHandlers } from './ipc';
 import { hardenWebSession, installWebviewHardening } from './web-session-harden';
 import { registerLocalDocumentScheme } from './local-document-web';
@@ -201,6 +202,16 @@ app.whenReady().then(async () => {
 
   const { projectsRepository, settings } = bootstrap();
   setProjectsRepository(projectsRepository);
+  try {
+    initializeAgentHistoryStore(path.join(app.getPath('userData'), 'agent-history.sqlite'));
+    const projects = projectsRepository.getAll();
+    getAgentHistoryStore().recoverProjectCleanup(
+      new Set(projects.map(project => project.id)),
+      new Set(projects.flatMap(project => Object.keys(project.agentViews))),
+    );
+  } catch (error) {
+    log.error('agent-history', `Could not initialize Agent history storage: ${String(error)}`);
+  }
   setSettings(settings);
   initProcessMemory(settings.showMemoryUsage);
 
@@ -336,6 +347,8 @@ app.on('before-quit', event => {
   }
   shutdown();
 });
+
+app.on('will-quit', closeAgentHistoryStore);
 
 // macOS can emit `activate` on launch BEFORE the app is ready; creating a
 // BrowserWindow then crashes the process ("Cannot create BrowserWindow before

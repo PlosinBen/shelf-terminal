@@ -181,7 +181,7 @@ InputZone ──enqueuePendingSend──────▶ agentTabStore (per-tab)
 **不做 migration**：
 - User = developer，IDB 歷史可棄
 - Settings 舊 key (`thinking` / `tool_use` / `file_edit` / `intent`) 直接拿掉、不轉換
-- IndexedDB version bump v3 → v4，upgrade handler drop old store + 重建
+- 歷史 IndexedDB v3 → v4 已採 clean break，SQLite 遷移沿用此相容邊界
 
 **Do not change because**：
 - 不要在 renderer 加任何「if (toolName === ...) special case」分支 — 渲染決策走 type，type 決策已在 provider
@@ -246,21 +246,21 @@ Device login 的開始 IPC 拒絕或回傳 false 時，以 alert 顯示原因並
 
 ## agent-ui#10 — Clear History 必須使進行中的 history hydration 與 chunk buffer 失效  ·  [Gotcha]
 
-**Symptom**：Clear History 已把 timeline 清空後，舊的 tool / reply 卡片又出現；IndexedDB 本身可能已經刪除，但 renderer memory 被舊 snapshot 回填。
+**Symptom**：Clear History 已把 timeline 清空後，舊的 tool / reply 卡片又出現；SQLite rows 可能已經刪除，但 renderer memory 被舊 snapshot 回填。
 
-**Root cause**：Agent tab 初始化會非同步讀取 IndexedDB，而 clear 不會自動取消已開始的 read transaction；若舊 load 在 clear 後才 resolve，就會把 pre-clear snapshot merge 回當前 store。同時，renderer 的串流批次 中尚未 flush 的 stream chunk 也能在 clear 後 append 回 timeline。
+**Root cause**：Agent tab 初始化會透過 IPC 非同步讀取 SQLite，而 clear 不會取消已送出的 load；若舊 load 在 clear 後才 resolve，就會把 pre-clear snapshot merge 回當前 store。同時，renderer 的串流批次 中尚未 flush 的 stream chunk 也能在 clear 後 append 回 timeline。
 
 **Fix / note**：Per-tab history load 使用 per-init identity token；init 捕捉 token，clear 與 remove 先 invalidate，load resolve 時只有 token 仍一致才可 merge。Clear 先同步發布 pending chunk 並取消 timer，再清除已發布的訊息及待儲存快照。這只使 renderer-owned pre-clear work 失效，不改變 session-scoped content 可在 execution idle 後抵達的契約（`agent-ui#9`）。
 
 Agent View 的 Clear History 在回覆中、尚有 pending sends 或沒有訊息及背景任務卡片時停用。確認視窗會說明清除該 View 的訊息、本機儲存的訊息歷史及背景任務卡片，並保留草稿與 provider 對話脈絡。切換 View 會關閉確認視窗。原生確認視窗優先使用 Escape 關閉，取消 pane 中待確認的停止手勢。確認前以最新 store state 比對原 tab/session、回覆與排隊狀態，以及開窗時的訊息和任務卡片快照。若期間有新回合或歷史更新，原確認失效。
 
-## agent-ui#11 — IndexedDB dirty snapshot 必須依 session + msgId upsert  ·  [Gotcha]
+## agent-ui#11 — SQLite dirty snapshot 必須依 session + msgId upsert  ·  [Gotcha]
 
 **Symptom**：重新開啟 agent history 後，同一則 Copilot reply 出現多張逐步變長的副本；live timeline 原本只有一張。
 
-**Root cause**：execution idle 後仍可收到合法的 session-scoped late chunk（`agent-ui#9`）。每次 late flush 都會產生同一 `msg.id` 的較完整 settled snapshot；若 persistence 一律用 IndexedDB `add()`，不同 save window 就會把同一 logical message 寫成多筆 row，hydration 再逐筆顯示。
+**Root cause**：execution idle 後仍可收到合法的 session-scoped late chunk（`agent-ui#9`）。每次 late flush 都會產生同一 `msg.id` 的較完整 settled snapshot；若 persistence 逐次新增 row，不同 save window 就會把同一 logical message 寫成多筆 row，hydration 再逐筆顯示。
 
-**Fix / note**：dirty save 在既有 `by-session` index 上掃描一次，以 `(sessionId, msg.id)` 找到現存 `dbId`；新 id 用 `add()`，既有 id 用 `put()` 更新原 row。這維持 v4 schema、不清理或改寫既有重複資料，並讓未來 late snapshot 不再新增副本。不要用 load-time dedupe 取代 write-side identity contract，否則 storage 仍會持續累積錯誤 rows。
+**Fix / note**：SQLite 對 `(session_id, msg_id)` 設唯一約束。Dirty save 的 UPSERT 更新 timestamp 和 payload 並保留 `db_id`，讓相同 timestamp 的訊息維持插入順序。舊資料匯入也使用同一約束，保留 SQLite 已確認的快照。
 
 **Related**：`agent-ui#9`、`agent-providers#37`、`src/renderer/storage/agent-history.ts`。
 

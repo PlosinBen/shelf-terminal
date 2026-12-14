@@ -22,11 +22,11 @@ related:
 **Mechanism**：
 - `src/main/project-storage.ts` 提供 `projectDir(id)` / `ensureProjectDir(id)` / `removeProjectStorage(id)`
 - Main project repository 在 config delete durable commit 後呼叫 project-level cleanup；cleanup adapter
-  先 teardown sessions 與清理 target history，再嘗試清理私有紀錄與 removeProjectStorage(id)；失敗回報
+  先 teardown sessions 與清理 target history，再嘗試清理 SQLite Agent history、私有紀錄與 removeProjectStorage(id)；失敗回報
   pending，供 caller 透過 retryCleanup(id) 重試。
 
 **Out of scope**：
-- Agent context（`~/.shelf/agent-context/{sessionId}.json`）跟 IndexedDB agent UI history 是 sessionId-keyed 不是 projectId-keyed，多 session 共用一個 project，硬塞進來反而扭曲關係——維持現狀
+- Agent context（`~/.shelf/agent-context/{sessionId}.json`）跟 SQLite agent UI history 是 sessionId-keyed 不是 projectId-keyed，多 session 共用一個 project，硬塞進來反而扭曲關係——維持現狀
 - App-global 檔案（settings、ssh-servers、logs）不要動
 
 **Do not change casually because**：
@@ -52,3 +52,9 @@ related:
 - Record 以硬連結原子建立新檔。目標已存在時由 repository 換 ID 重試。更新使用 rename，舊 Markdown 筆記則沿用既有 codec 和原檔格式。
 - Autopilot、Web grants、Backup binding 與 Backup intent 使用同步原子替換。呼叫端在寫入成功後才繼續處理，Autopilot 也在這時才發布新的權限與任務狀態。
 - VersionedFile 的讀取不會修改磁碟。成功寫入時才發布目前版本。完整格式見 [persistence-formats](../contracts/persistence-formats.md#versioned-json-files)。
+
+## storage#4 — Agent UI history 由 main 管理 SQLite  ·  [Decision]
+
+Renderer 依 `agentHistorySaveThrottleMs` 批次傳送 dirty snapshots，main 依 session/message ID 交易式 upsert。正常退出先等待 renderer flush 確認，再於 `will-quit` 關閉資料庫。共用 SQLite helper 管理 WAL 和 `user_version`。
+
+舊 Chromium profile 的資料由主視窗讀取。SQLite 每批提交後才能繼續讀下一批，重試可跳過已經寫入的 message ID。完整匯入後提交遷移標記，接著關閉並刪除舊資料庫。資料格式與 Project 清理復原見 [persistence formats](../contracts/persistence-formats.md#userdata-agent-historysqlite--shelf-ui-history)。

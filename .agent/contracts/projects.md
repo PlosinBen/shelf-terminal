@@ -102,13 +102,12 @@ parent removal does not delete Git worktrees, branches or working directories. C
 every removed member; `retryCleanup(parentId)` retries only unfinished members, and `leftover`
 reports one current target failure while all failures are logged. Existing orphan records are
 preserved on load. Connect and Rescan run the same scan. After verifying a Git snapshot, main returns the orphan IDs before any write. Renderer lists all projects whose registered
-parent is absent, obtains confirmation, stages their Agent history, and submits the sorted IDs
+parent is absent, obtains confirmation and submits the sorted IDs
 and session ownership. Main rechecks this scope, validates the remaining scan, and persists
 removals, updates and fresh discoveries together. Post-commit cleanup uses each old project ID;
 retrying cleanup does not save the config again.
 
-Before Project deletion, renderer stages an IndexedDB pending-cleanup entry for every Agent record
-in every removed project. After durable config deletion, it waits for backend teardown and renderer history writes, then clears history and its pending entry atomically. Retry/Cancel is available; cancelled/failed clears retain durable retry inventory for startup. Main target/storage cleanup retains its separate retry result.
+Main records the affected Agent session IDs in SQLite before Project config deletion. After commit, Project cleanup tears down the backend and clears those history rows. Delayed renderer writes cannot recreate a removed session. Main provides immediate cleanup retry and reconciles interrupted SQLite cleanup on application startup using current Project and View ownership.
 
 Closing/disconnecting collects a View only when it has no Default reference, live tab, Autopilot reference, or undismissed consultation. Removing a Default makes an already-closed View eligible for collection after successful save. Startup applies the same retention rules. Collection clears history before forgetting metadata, runs within the per-project update queue, and does not scan unknown history or delete provider-native files. Referenced unknown-provider records remain retained.
 

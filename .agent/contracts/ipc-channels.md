@@ -324,6 +324,20 @@ only. See [delegation contract](agent-delegation.md).
 | `onUpdate(cb)` | receive `DelegationSnapshot[]` → unsubscribe |
 | `onPicker(cb)` / `onPickerClose(cb)` | receive selection request / close by requestId → unsubscribe |
 
+## Agent history (`window.shelfApi.agentHistory`)
+
+| Method | Main operation |
+|---|---|
+| `loadLatest(sessionId, limit)` | Returns the latest SQLite snapshots in chronological order. Renderer revives interrupted folds on hydration. |
+| `saveDelta(sessionId, messages, deletedIds)` | Transactionally applies dirty snapshots and explicit message deletions. |
+| `clearSession(sessionId)` | Clears the View's UI history rows. |
+| `getMigrationStatus()` | Reads the durable migration marker. |
+| `importLegacyBatch(rows)` | Imports a bounded batch transactionally during migration, preserving existing rows. |
+| `completeMigration()` | Commits the migration marker before renderer requests deletion of the legacy database. |
+
+Main validates the Shelf top-level frame. A detached window can access history for its currently presented Project. Import and completion require the main window frame.
+
+
 ## consultation (`shelfApi.consultation`)
 
 The [consultation API types](../../src/shared/agent-consultation.ts) define the snapshot and history event envelopes. Main validates snapshot, history, and dismissal requests against the registered owner tab and its current renderer. Owner discovery is project-scoped. Main sends updates and raw events to the window presenting the tab, including detached project windows.

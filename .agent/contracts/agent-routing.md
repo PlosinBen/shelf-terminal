@@ -97,7 +97,7 @@ agent.send(tabId, {
   not add provider metadata, authorization or automatic reply routing.
 - `content` preserves original whitespace. Whitespace-only text without attachments is invalid;
   attachment-only messages are valid. Attachment metadata is retained, not format-restricted.
-- New messages use `replyRequirement: "none"`. Existing v5 rows can retain `brief-plain-text`, and historical Telegram source labels read the saved input metadata.
+- New messages use `replyRequirement: "none"`. Historical rows can retain `brief-plain-text`, and historical Telegram source labels read the saved input metadata.
 - Target `tabId`, cwd, connection, session/execution identities and provider prefs are not message
   fields. Config edits use `{configEdit:{key,value}}` instead of `inputMessage`, never both.
 - Existing queue snapshots remain `{clientMsgId,state}`. Renderer submissions project the factory

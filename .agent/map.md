@@ -63,9 +63,10 @@ title: shelf-terminal — Intent → File Index
 | Project typed mutation application | `projects/project-mutation.ts` | Latest-base intent merge、editor field conflicts、Agent binding/report 與 default-tab append |
 | Agent View config allocation | `projects/agent-view-config.ts` | Main-owned stable session allocation與 startup draft materialization |
 | Agent View mount validation | `agent/view-binding.ts` | Project／provider／session ownership與 exclusive runtime mount 驗證 |
+| Agent history database | `storage/agent-history-store.ts`, `storage/sqlite.ts`, `ipc/agent-history.ts` | Main-owned WAL database, message upsert, migration marker and scoped IPC |
 | Versioned file storage | `storage/versioned-file.ts` | 版本封套、唯讀載入、結構化錯誤和原子發布，供 Projects 與 Record 共用 |
 | Project config persistence | `projects/project-config-file-io.ts` + `projects/project-config-codec.ts` + `projects/project-config-persistence.ts` | `projects.json` 的 v0–v5 相容載入、v6 寫入及清空前備份 |
-| Project delete cleanup | `projects/project-cleanup.ts` | Config commit 後的 session teardown、target history 與 per-project storage cleanup 聚合 |
+| Project delete cleanup | `projects/project-cleanup.ts` | Config commit 後的 session teardown、target history、SQLite Agent history 與 per-project storage cleanup 聚合 |
 | 專案 env 解析 | `project-env.ts` | Canonical Project.envPlain 的驗證與共用注入出口 |
 | Settings 持久化 | `settings-store.ts` | 讀寫 `settings.json`，merge defaults |
 | SSH ControlMaster 管理 | `ssh-control.ts` | 產生 socket 路徑、確認活躍 master、管理 Shelf known_hosts、app quit 時清理 |
@@ -322,7 +323,7 @@ title: shelf-terminal — Intent → File Index
 | 工作區 Tab 焦點規則 | `utils/workspace-tab.ts` | 攔住瀏覽器循序巡覽，提供表單欄位循環 |
 | Tooltip 快捷鍵 helper | `utils/format-keybinding.ts` | 純函式 `formatCombo` / `tooltipWithShortcut` |
 | Project 編輯面板 | `components/ProjectEditPanel.tsx` + `tab-default-template.ts` | 改名、init script、feature-note directory、typed startup tabs、Terminal-only quick commands、runtime tab → default template、Clear uploaded files |
-| Agent UI 訊息持久化 | `storage/agent-history.ts` | IndexedDB session/message upsert、Project 刪除清理待辦與原子完成 |
+| Agent UI 訊息持久化 | `storage/agent-history.ts`、`storage/agent-history-migration.ts` | SQLite IPC、hydration 與一次性 IndexedDB 遷移 |
 | 未引用 Agent View 回收 | `agent-view-cleanup.ts` | Default／runtime 引用保護、等待 teardown 與 history-before-metadata 清理 |
 | Canonical Agent message type | `src/shared/types.ts` (`AgentMessage`) | 9-variant 渲染原語 discriminated union（inline + fold_* 卡片類） |
 | Agent 訊息預覽溢出量測 | `src/renderer/components/AgentMessage.tsx`、`src/renderer/components/agent-message-resize.ts` | 程式碼、diff 與命令輸出共用 ResizeObserver，同一通知批次內每個量測 callback 只執行一次 |

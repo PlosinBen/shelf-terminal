@@ -63,7 +63,7 @@ import { bindAgentStoreSubscriptions } from './agentTabSubscriptions';
 import { bindDelegationEvents, prepareDelegationClose } from './delegation-events';
 import { setAuthError, setInMemoryMax, setSaveThrottleMs, peekAgentTab, setInitStatus, setCapabilities, flushAgentHistoryForExit } from './agentTabStore';
 import { revealFirstAutopilotAssignment, setAppExitPreparing } from './store-ui';
-import { clearAgentSession, completeAgentHistoryCleanup, queueAgentHistoryCleanup, loadAgentHistoryCleanup, cancelAgentHistoryCleanup } from './storage/agent-history';
+import { clearAgentSession, initializeAgentHistory } from './storage/agent-history';
 import { collectUnusedAgentViews } from './agent-view-cleanup';
 import { bindProcessMemorySummary } from './process-memory-sync';
 import { createProjectMutationCoordinator } from './project-mutation-coordinator';
@@ -213,18 +213,12 @@ function scanProjectWorktrees(projectId: string): Promise<void> {
         if (views.length && !await prepareDelegationClose(tabs.filter(tab => tab.type === 'agent').map(tab => tab.id))) {
           throw new Error('Scan paused. Project sessions are still open.');
         }
-        if (orphans.length) {
-          for (const entry of staged) await queueAgentHistoryCleanup(entry.id, entry.sessionIds);
-        }
         const result = orphans.length ? await window.shelfApi.worktree.reconcile(projectId, staged) : first;
         if (result.outcome === WorktreeScanOutcome.APPLIED) {
           await projectCoordinator.refresh();
           clearValidatedWorktreeDirectories(mainId);
           if (result.orphanCleanup?.length) {
-            await Promise.all(tabs.map(teardownTab));
-            for (const entry of staged) {
-              for (const sessionId of entry.sessionIds) await completeAgentHistoryCleanup(sessionId);
-            }
+            await Promise.allSettled(tabs.map(teardownTab));
             const pending = [];
             for (const entry of result.orphanCleanup) {
               if (!await recoverProjectCleanup(entry.id, entry.result)) pending.push(entry.id);
@@ -795,8 +789,7 @@ export function App() {
     const removeProject = (projectId: string, options?: { focusProjectId?: string; expectedProjectIds?: readonly string[] }) => queueProjectUpdate(projectId, async () => {
       const targets = projectRemovalTargets(getProjectViews(), projectId);
       if (!targets.length || getProjectById(projectId)?.longTermWorktree) return;
-      // Hold each child's mutation queue as well: staged history must include
-      // all View records, and no child may allocate a new View during removal.
+      // Hold each child's mutation queue so no child can allocate a View during removal.
       const childIds = targets.filter(project => project.id !== projectId).map(project => project.id).sort();
       const withChildren = (index: number): Promise<void> => index < childIds.length
         ? queueProjectUpdate(childIds[index], () => withChildren(index + 1))
@@ -805,10 +798,6 @@ export function App() {
         const current = projectRemovalTargets(getProjectViews(), projectId);
         const expectedIds = options?.expectedProjectIds ?? targets.map(project => project.id);
         if (!await prepareDelegationClose(current.flatMap(project => project.tabs.filter(tab => tab.type === 'agent').map(tab => tab.id)))) return;
-        const staged = await runProjectOperation('stage deleted Agent history', async () => {
-          for (const project of current) await queueAgentHistoryCleanup(project.id, Object.keys(project.agentViews));
-        });
-        if (staged.status === 'cancelled') return;
         const deleted = await runProjectOperation('delete', () => projectCoordinator.delete(projectId, expectedIds));
         if (deleted.status === 'cancelled') return;
         if (options?.focusProjectId) {
@@ -818,14 +807,7 @@ export function App() {
             console.warn('[project-delete] focus target missing', { projectId, focusProjectId: options.focusProjectId });
           }
         }
-        const settled = Promise.all(current.flatMap(project => project.tabs.map(teardownTab)));
-        // Teardown flushes idle pending history. Clear only after those writes
-        // settle, for every member of the durably removed group.
-        const history = await runProjectOperation('clear deleted Agent history', async () => {
-          await settled;
-          await Promise.all(current.flatMap(project => Object.keys(project.agentViews).map(completeAgentHistoryCleanup)));
-        });
-        if (history.status === 'cancelled') console.warn('[project-delete] history cleanup cancelled', { projectId });
+        await Promise.allSettled(current.flatMap(project => project.tabs.map(teardownTab)));
         await recoverProjectCleanup(projectId, deleted.value);
       };
       await withChildren(0);
@@ -1216,6 +1198,15 @@ export function App() {
   useEffect(() => {
     projectCoordinator.initialize()
       .then(async () => {
+        if (!detachedProjectId) {
+          try {
+            await initializeAgentHistory();
+          } catch (error) {
+            console.error('[agent-history] initialization failed', error);
+            void window.shelfApi.dialog.warn('Agent history unavailable', String(error))
+              .catch(dialogError => console.error('[agent-history] could not show initialization error', dialogError));
+          }
+        }
         setProjectsLoaded(true);
         if (detachedProjectId) {
           await window.shelfApi.projectWindow.boot();
@@ -1224,18 +1215,6 @@ export function App() {
         // Capture before any new View creation: allocation can precede mounting.
         const candidates = getProjectViews().map(project => ({ id: project.id, sessions: Object.keys(project.agentViews) }));
         await Promise.all(candidates.map(project => cleanupAgentViews(project.id, project.sessions)));
-        for (const entry of await loadAgentHistoryCleanup()) {
-          const owner = getProjectViews().find(project => Object.hasOwn(project.agentViews, entry.sessionId));
-          if (getProjectById(entry.projectId) || owner) {
-            // Config deletion never committed (or was cancelled). The normal
-            // reference-based collector, not this journal, owns surviving Views.
-            await cancelAgentHistoryCleanup(entry.sessionId);
-            if (owner && owner.id !== entry.projectId) console.warn('[agent-view] cancelled stale cleanup for reassigned session', { ...entry, ownerProjectId: owner.id });
-          } else {
-            const result = await runProjectOperation(`retry deleted Agent history ${entry.sessionId}`, () => completeAgentHistoryCleanup(entry.sessionId));
-            if (result.status === 'cancelled') console.warn('[agent-view] deleted Project history cleanup deferred', entry);
-          }
-        }
       })
       .then(() => detachedProjectId ? [] : projectCoordinator.getInvalidDirectoryIds())
       .then(setInvalidProjects)

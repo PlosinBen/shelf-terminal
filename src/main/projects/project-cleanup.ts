@@ -6,6 +6,7 @@ import { removeTargetProjectHistory, deriveTargetHistoryPaths } from '../termina
 import { getAppInstanceId } from '../app-instance-id';
 import { teardownProjectPtys } from '../pty-manager';
 import { destroyProjectAgentSessions } from '../agent';
+import { getAgentHistoryStore } from '../storage/agent-history-store';
 import { getRecordRepository } from '../records/repository';
 
 export interface ProjectCleanup {
@@ -17,9 +18,12 @@ interface ProjectCleanupSnapshot {
   readonly projectId: string;
   readonly connection: Connection;
   readonly appId: string;
+  readonly sessionIds: readonly string[];
 }
 
 interface ProjectCleanupDependencies {
+  readonly stageAgentHistoryCleanup: (projectId: string, sessionIds: readonly string[]) => void;
+  readonly clearAgentHistory: (sessionIds: readonly string[]) => void;
   readonly removeStorage: (projectId: string) => Promise<void>;
   readonly teardownProject: (projectId: string, connection: Connection) => Promise<{ confirmed: boolean; unconfirmedTabIds: string[] }>;
   readonly removeTargetHistory: typeof removeTargetProjectHistory;
@@ -28,6 +32,8 @@ interface ProjectCleanupDependencies {
 }
 
 const DEFAULT_DEPENDENCIES: ProjectCleanupDependencies = {
+  stageAgentHistoryCleanup: (projectId, sessionIds) => getAgentHistoryStore().stageProjectCleanup(projectId, sessionIds),
+  clearAgentHistory: sessionIds => getAgentHistoryStore().clearSessions(sessionIds),
   removeStorage: async projectId => {
     await getRecordRepository().removeProject(projectId);
     await removeProjectStorage(projectId);
@@ -60,10 +66,13 @@ export function createProjectCleanup(
 
   return {
     capture(project) {
+      const sessionIds = Object.keys(project.agentViews);
+      if (sessionIds.length) dependencies.stageAgentHistoryCleanup(project.id, sessionIds);
       snapshots.set(project.id, {
         projectId: project.id,
         connection: project.connection as Connection,
         appId: dependencies.appId(),
+        sessionIds,
       });
     },
 
@@ -95,6 +104,14 @@ export function createProjectCleanup(
               error instanceof Error ? error.message : String(error),
               targetPath,
             ));
+        }
+      }
+
+      if (snapshot?.sessionIds.length) {
+        try {
+          dependencies.clearAgentHistory(snapshot.sessionIds);
+        } catch (error) {
+          failures.push(error);
         }
       }
 

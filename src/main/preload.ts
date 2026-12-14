@@ -1,4 +1,5 @@
 import { AUTHORIZATION_IPC, type AuthorizationPane, type AuthorizationRequest } from '@shared/authorization';
+import type { AgentHistoryApi } from '@shared/agent-history';
 import type { ConsultationApi } from '@shared/agent-consultation';
 import { PROJECT_WINDOW_PRELOAD_ARGUMENT, type ProjectWindowSnapshot } from '@shared/project-window';
 import { ATTENTION_IPC, type AttentionBlocker, type AttentionHandoff, type AttentionItem, type AttentionWorker } from '@shared/attention';
@@ -22,6 +23,8 @@ const projectWindowInvokes = new Set<string>([
   IPC.PROJECT_GET_ALL, IPC.PROJECT_UPDATE, IPC.SETTINGS_LOAD,
   IPC.PTY_SPAWN, IPC.PTY_ATTACH, IPC.PTY_KILL, IPC.PTY_PREVIEW_FILE, IPC.PTY_RECALL_COMMAND,
   IPC.CONSULTATION_LIST, IPC.CONSULTATION_OWNERS, IPC.CONSULTATION_HISTORY, IPC.CONSULTATION_DISMISS,
+  IPC.AGENT_HISTORY_LOAD_LATEST, IPC.AGENT_HISTORY_SAVE_DELTA, IPC.AGENT_HISTORY_CLEAR_SESSION,
+  IPC.AGENT_HISTORY_MIGRATION_STATUS,
   IPC.AGENT_INIT, IPC.AGENT_SKILL_COMMANDS, IPC.AGENT_SEARCH_MENTION_FILES, IPC.AGENT_SEND,
   IPC.AGENT_STOP, IPC.AGENT_DESTROY, IPC.AGENT_RESOLVE_PERMISSION, IPC.AGENT_RESOLVE_PICKER,
   IPC.AGENT_READ_TASK_OUTPUT, IPC.AGENT_STOP_TASK, IPC.AGENT_CANCEL_QUEUED, IPC.AGENT_CONFIGURE,
@@ -427,6 +430,14 @@ contextBridge.exposeInMainWorld('shelfApi', {
     onUpdate: (callback) => onProjectWindowEvent(IPC.CONSULTATION_UPDATE, callback),
     onRawEvent: (callback) => onProjectWindowEvent(IPC.CONSULTATION_RAW_EVENT, callback),
   } satisfies ConsultationApi,
+  agentHistory: {
+    loadLatest: (sessionId, limit) => ipcRenderer.invoke(IPC.AGENT_HISTORY_LOAD_LATEST, sessionId, limit),
+    saveDelta: (sessionId, messages, deletedIds) => ipcRenderer.invoke(IPC.AGENT_HISTORY_SAVE_DELTA, sessionId, messages, deletedIds),
+    clearSession: sessionId => ipcRenderer.invoke(IPC.AGENT_HISTORY_CLEAR_SESSION, sessionId),
+    getMigrationStatus: () => ipcRenderer.invoke(IPC.AGENT_HISTORY_MIGRATION_STATUS),
+    importLegacyBatch: rows => ipcRenderer.invoke(IPC.AGENT_HISTORY_IMPORT_BATCH, rows),
+    completeMigration: () => ipcRenderer.invoke(IPC.AGENT_HISTORY_COMPLETE_MIGRATION),
+  } satisfies AgentHistoryApi,
   agent: {
     skillCommands: (tabId: string) => ipcRenderer.invoke(IPC.AGENT_SKILL_COMMANDS, tabId),
     searchMentionFiles: (tabId: string, query: string) => ipcRenderer.invoke(IPC.AGENT_SEARCH_MENTION_FILES, tabId, query),

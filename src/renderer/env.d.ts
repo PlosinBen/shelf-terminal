@@ -12,6 +12,7 @@ interface ImportMeta {
 }
 
 interface ShelfApi {
+  agentHistory: import('@shared/agent-history').AgentHistoryApi;
   authorization: {
     current(): Promise<import('@shared/authorization').AuthorizationRequest[]>;
     onChanged(callback: () => void): () => void;

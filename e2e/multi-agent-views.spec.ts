@@ -1,4 +1,5 @@
-import { shelfModalPanel, modalDismissed, test, expect, connectToProject, openAgentTab, sendAgentPrompt } from './helpers';
+import { readAgentHistory, failAgentHistoryWrite, restoreAgentHistoryWrites, quitWithHistoryFlush } from './agent-history-fixtures';
+import { shelfModalPanel, modalDismissed, closeTestApp, test, expect, connectToProject, openAgentTab, sendAgentPrompt } from './helpers';
 import { type Page } from '@playwright/test';
 import { launchElectron } from './launch-electron';
 import path from 'node:path';
@@ -42,23 +43,6 @@ async function configureA(page: Page) {
   await page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'fake-model' }).click();
   await page.locator('.agent-perm-option:visible', { hasText: 'fake-model-pro' }).click();
   await expect(page.locator('.agent-status-seg:visible', { hasText: 'fake-model-pro' })).toBeVisible();
-}
-
-async function historyRows(page: Page) {
-  return page.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('shelf-agent-history');
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    try {
-      return await new Promise<any[]>((resolve, reject) => {
-        const request = db.transaction('messages', 'readonly').objectStore('messages').getAll();
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-    } finally { db.close(); }
-  });
 }
 
 test.describe('automatic Agent View names', () => {
@@ -128,7 +112,7 @@ test('closing or disconnecting temporary Views collects only their history and m
   await expect(page.locator('.agent-status-label:visible')).toHaveText('idle');
   await page.locator('.tab-bar .tab').last().locator('.tab-close').click();
   await expect.poll(async () => Object.keys((await page.evaluate(() => window.shelfApi.project.getAll()))[0].agentViews)).toEqual(Object.keys(saved.agentViews));
-  expect((await historyRows(page)).some(row => row.content === 'discard-temporary')).toBe(false);
+  expect((await readAgentHistory(app)).some(row => row.content === 'discard-temporary')).toBe(false);
   page = await reconnect(shell);
   await page.locator('.tab-bar .tab').nth(1).click();
   await expect(page.locator('.agent-msg:visible', { hasText: 'keep-default' }).last()).toBeVisible();
@@ -136,12 +120,12 @@ test('closing or disconnecting temporary Views collects only their history and m
   await expect(page.locator('.agent-status-label:visible')).toHaveText('idle');
   page = await reconnect(shell);
   await expect.poll(async () => Object.keys((await page.evaluate(() => window.shelfApi.project.getAll()))[0].agentViews)).toEqual(Object.keys(saved.agentViews));
-  expect((await historyRows(page)).some(row => row.content === 'disconnect-temporary')).toBe(false);
+  expect((await readAgentHistory(app)).some(row => row.content === 'disconnect-temporary')).toBe(false);
   await page.locator('.tab-bar .tab').nth(1).click();
   await expect(page.locator('.agent-msg:visible', { hasText: 'keep-default' }).last()).toBeVisible();
 });
 
-test('removing a Default collects a closed View but preserves a live View until close', async ({ shelfApp: { page: shell } }) => {
+test('removing a Default collects a closed View but preserves a live View until close', async ({ shelfApp: { app, page: shell } }) => {
   const page = await setup(shell);
   const removeDefault = async () => {
     await shell.locator('.sidebar-item').first().click({ button: 'right' });
@@ -155,7 +139,7 @@ test('removing a Default collects a closed View but preserves a live View until 
   await page.locator('.tab-bar .tab').last().locator('.tab-close').click();
   await removeDefault();
   await expect.poll(async () => Object.keys((await page.evaluate(() => window.shelfApi.project.getAll()))[0].agentViews).length).toBe(0);
-  expect((await historyRows(page)).some(row => row.content === 'closed-default')).toBe(false);
+  expect((await readAgentHistory(app)).some(row => row.content === 'closed-default')).toBe(false);
   await openAgentTab(page); await sendAgentPrompt(page, 'text:live-default'); await save(page, 1);
   await removeDefault();
   expect(Object.keys((await page.evaluate(() => window.shelfApi.project.getAll()))[0].agentViews)).toHaveLength(1);
@@ -174,60 +158,54 @@ test('failed history clear retains ownership and retries on renderer startup', a
       return { response: 1, checkboxChecked: false };
     };
   });
-  await page.evaluate(() => {
-    const original = IDBObjectStore.prototype.delete;
-    (window as any).__restoreHistoryDelete = () => { IDBObjectStore.prototype.delete = original; };
-    IDBObjectStore.prototype.delete = function (key) {
-      if (this.name === 'messages') throw new Error('simulated history clear failure');
-      return original.call(this, key);
-    };
-  });
+  await failAgentHistoryWrite(app, 'DELETE FROM messages WHERE session_id = ?');
   await page.locator('.tab-bar .tab').last().locator('.tab-close').click();
   await expect.poll(() => app.evaluate(() => (globalThis as any).__historyCleanupPrompts)).toBe(1);
   expect(Object.keys((await page.evaluate(() => window.shelfApi.project.getAll()))[0].agentViews)).toHaveLength(1);
-  expect((await historyRows(page)).some(row => row.content === 'retry-clear')).toBe(true);
-  await page.evaluate(() => (window as any).__restoreHistoryDelete());
+  expect((await readAgentHistory(app)).some(row => row.content === 'retry-clear')).toBe(true);
+  await restoreAgentHistoryWrites(app);
   await shell.reload();
   await expect.poll(async () => Object.keys((await shell.evaluate(() => window.shelfApi.project.getAll()))[0].agentViews).length).toBe(0);
-  expect((await historyRows(shell)).some(row => row.content === 'retry-clear')).toBe(false);
+  expect((await readAgentHistory(app)).some(row => row.content === 'retry-clear')).toBe(false);
 });
 
-test('deleted Project cleanup survives cancellation and does not sweep unknown history', async ({ shelfApp: { app, page: shell } }) => {
+test('deleted Project cleanup survives cancellation and preserves unrelated history on restart', async ({ shelfApp: { app, page: shell, userDataDir } }) => {
   const page = await setup(shell); await openAgentTab(page); await sendAgentPrompt(page, 'text:deleted-retry');
   await expect(page.locator('.agent-status-label:visible')).toHaveText('idle');
-  await expect.poll(async () => (await historyRows(shell)).some(row => row.content === 'deleted-retry'), { timeout: 15_000 }).toBe(true);
+  await expect.poll(async () => (await readAgentHistory(app)).some(row => row.content === 'deleted-retry'), { timeout: 15_000 }).toBe(true);
   await app.evaluate(({ dialog }) => {
     (globalThis as any).__deleteHistoryPrompts = 0;
     (dialog as any).showMessageBox = async (_window: unknown, options: { title?: string }) => {
-      if (options.title === 'Project update failed') (globalThis as any).__deleteHistoryPrompts++;
+      if (options.title === 'Project removed with leftover data') {
+        (globalThis as any).__deleteHistoryPrompts++;
+      }
       return { response: 1, checkboxChecked: false };
     };
   });
-  await shell.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('shelf-agent-history');
-      request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
-    });
-    const tx = db.transaction('messages', 'readwrite');
-    tx.objectStore('messages').add({ sessionId: 'unknown-owner', id: 'old-history', type: 'user', content: 'unknown-history', timestamp: 1 });
-    await new Promise<void>((resolve, reject) => { tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error); });
-    db.close();
-    const original = IDBObjectStore.prototype.delete;
-    IDBObjectStore.prototype.delete = function (key) {
-      if (this.name === 'messages') throw new Error('simulated deleted Project history failure');
-      return original.call(this, key);
-    };
-  });
+  await shell.evaluate(() => window.shelfApi.agentHistory.saveDelta('unknown-owner', [
+    { id: 'old-history', type: 'user', content: 'unknown-history', timestamp: 1 },
+  ], []));
+  await failAgentHistoryWrite(app, 'DELETE FROM messages WHERE session_id = ?', true);
   await shell.locator('.sidebar-item').first().click({ button: 'right' });
   await shell.locator('.context-menu-item', { hasText: 'Remove', exact: true }).click();
   await shell.locator('.conn-btn-danger', { hasText: 'Remove', exact: true }).click();
   await expect.poll(() => app.evaluate(() => (globalThis as any).__deleteHistoryPrompts)).toBe(1);
   expect(await shell.evaluate(() => window.shelfApi.project.getAll())).toEqual([]);
-  expect((await historyRows(shell)).some(row => row.content === 'deleted-retry')).toBe(true);
-  // Reload drops the injected failure but retains the real IndexedDB journal.
-  await shell.reload();
-  await expect.poll(async () => (await historyRows(shell)).some(row => row.content === 'deleted-retry')).toBe(false);
-  expect((await historyRows(shell)).some(row => row.content === 'unknown-history')).toBe(true);
+  expect((await readAgentHistory(app)).some(row => row.content === 'deleted-retry')).toBe(true);
+  await quitWithHistoryFlush(app);
+  const restarted = await launchElectron({
+    args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
+    env: { ...process.env, NODE_ENV: 'test', SHELF_TEST_MODE: '1' },
+  });
+  try {
+    const next = await restarted.firstWindow();
+    await next.waitForSelector('.app');
+    const rows = await readAgentHistory(restarted);
+    expect(rows.some(row => row.content === 'deleted-retry')).toBe(false);
+    expect(rows.some(row => row.content === 'unknown-history')).toBe(true);
+  } finally {
+    await closeTestApp(restarted);
+  }
 });
 
 test('same-provider Views keep separate history/settings and Default references across reconnect', async ({ shelfApp: { page: shell } }) => {
@@ -329,29 +307,18 @@ test('saved same-provider Views restore after app restart', async ({ shelfApp: {
   const before = (await page.evaluate(() => window.shelfApi.project.getAll()))[0];
   // Restore is independent of the existing five-second history-save throttle.
   // Establish durable input before exiting; quit/flush policy is a separate scope.
-  await expect.poll(() => page.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('shelf-agent-history');
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    const rows = await new Promise<any[]>((resolve, reject) => {
-      const request = db.transaction('messages', 'readonly').objectStore('messages').getAll();
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    db.close();
-    return rows.filter(row => row.type === 'reply' && ['restart-alpha', 'restart-beta'].includes(row.content)).length;
-  }), { timeout: 10_000 }).toBe(2);
+  await expect.poll(async () => (await readAgentHistory(app))
+    .filter(row => row.type === 'reply' && ['restart-alpha', 'restart-beta'].includes(row.content)).length,
+  { timeout: 10_000 }).toBe(2);
   await openAgentTab(page); await sendAgentPrompt(page, 'text:restart-temporary');
-  await expect.poll(async () => (await historyRows(page)).filter(row => row.content === 'restart-temporary').length, { timeout: 10_000 }).toBeGreaterThan(0);
-  await app.close();
+  await expect.poll(async () => (await readAgentHistory(app)).filter(row => row.content === 'restart-temporary').length, { timeout: 10_000 }).toBeGreaterThan(0);
+  await quitWithHistoryFlush(app);
   const restarted = await launchElectron({ args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`], env: { ...process.env, NODE_ENV: 'test', SHELF_TEST_MODE: '1', [FAKE_TEST_ENV.NATIVE_PERMISSIONS]: '1' } });
   try {
     let next = await restarted.firstWindow();
     await next.waitForSelector('.app');
     await expect.poll(async () => Object.keys((await next.evaluate(() => window.shelfApi.project.getAll()))[0].agentViews)).toEqual(Object.keys(before.agentViews));
-    expect((await historyRows(next)).some(row => row.content === 'restart-temporary')).toBe(false);
+    expect((await readAgentHistory(restarted)).some(row => row.content === 'restart-temporary')).toBe(false);
     await next.locator('.sidebar-item').first().click();
     next = await connectToProject(next);
     await expect(next.locator('.tab-bar .tab')).toHaveCount(3);
@@ -394,7 +361,7 @@ test('Project editor creates separate same-provider defaults and cancel allocate
   await expect(page.locator('.tab-agent .tab-label')).toHaveText(['Claude', 'Claude 2', 'Claude 3']);
 });
 
-test('Project deletion clears history of a closed Default View and a live temporary View', async ({ shelfApp: { page: shell } }) => {
+test('Project deletion clears history of a closed Default View and a live temporary View', async ({ shelfApp: { app, page: shell } }) => {
   const page = await setup(shell);
   for (const text of ['delete-alpha', 'delete-beta']) {
     await openAgentTab(page);
@@ -406,20 +373,8 @@ test('Project deletion clears history of a closed Default View and a live tempor
       await page.locator('.tab-bar .tab').last().locator('.tab-close').click();
     }
   }
-  const countRows = () => shell.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('shelf-agent-history');
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    const rows = await new Promise<any[]>((resolve, reject) => {
-      const request = db.transaction('messages', 'readonly').objectStore('messages').getAll();
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    db.close();
-    return rows.filter(row => row.type === 'reply' && ['delete-alpha', 'delete-beta'].includes(row.content)).length;
-  });
+  const countRows = async () => (await readAgentHistory(app))
+    .filter(row => row.type === 'reply' && ['delete-alpha', 'delete-beta'].includes(row.content)).length;
   await expect.poll(countRows).toBeGreaterThanOrEqual(1);
   const project = (await page.evaluate(() => window.shelfApi.project.getAll()))[0];
   expect(project.defaultTabs).toHaveLength(2);

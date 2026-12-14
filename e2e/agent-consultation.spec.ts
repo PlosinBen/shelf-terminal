@@ -1,3 +1,4 @@
+import { readAgentHistory } from './agent-history-fixtures';
 import { FAKE_RETIRED_MODEL } from '../agent-server/providers/fake/test-env';
 import { CONSULTATION_OP } from '../src/shared/agent-consultation';
 import { PROJECT_MUTATION } from '../src/shared/project-mutations';
@@ -140,27 +141,15 @@ test('inspects, completes and dismisses read-only consultations', async ({ shelf
   await expect(bar).toHaveCount(0);
   await expect(errorCard).toContainText('Saved model is unavailable');
 
-  await expect.poll(() => page.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('shelf-agent-history');
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    try {
-      return await new Promise<{ ownerFold: boolean; consultantReply: boolean }>((resolve, reject) => {
-        const request = db.transaction('messages').objectStore('messages').getAll();
-        request.onsuccess = () => resolve({
-          ownerFold: request.result.some(message => message.type === 'fold_markdown'
-            && message.label === 'Consult (Claude)' && message.body?.content.includes('Fake consultation conclusion')),
-          consultantReply: request.result.some(message => message.type === 'reply'
-            && message.content === 'Fake read-only consultation'),
-        });
-        request.onerror = () => reject(request.error);
-      });
-    } finally {
-      db.close();
-    }
-  })).toEqual({ ownerFold: true, consultantReply: false });
+  await expect.poll(async () => {
+    const rows = await readAgentHistory(app);
+    return {
+      ownerFold: rows.some(message => message.type === 'fold_markdown'
+        && message.label === 'Consult (Claude)' && message.body?.content.includes('Fake consultation conclusion')),
+      consultantReply: rows.some(message => message.type === 'reply'
+        && message.content === 'Fake read-only consultation'),
+    };
+  }).toEqual({ ownerFold: true, consultantReply: false });
 });
 
 test('restores a sleeping consultation after restart and resumes its provider session from MCP', async ({ shelfApp }, info) => {

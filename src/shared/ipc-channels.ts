@@ -86,6 +86,12 @@ export const IPC = {
 
   // Notes (per-project markdown scratch pad — multiple notes per project)
   NOTES_LIST: 'notes:list',
+  AGENT_HISTORY_LOAD_LATEST: 'agent-history:load-latest',
+  AGENT_HISTORY_SAVE_DELTA: 'agent-history:save-delta',
+  AGENT_HISTORY_CLEAR_SESSION: 'agent-history:clear-session',
+  AGENT_HISTORY_MIGRATION_STATUS: 'agent-history:migration-status',
+  AGENT_HISTORY_IMPORT_BATCH: 'agent-history:import-batch',
+  AGENT_HISTORY_COMPLETE_MIGRATION: 'agent-history:complete-migration',
   AGENT_BOARD_LIST: 'agent-board:list',
   AGENT_BOARD_GET: 'agent-board:get',
   NOTES_GET: 'notes:get',

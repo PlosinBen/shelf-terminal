@@ -80,7 +80,7 @@ Shelf stores with versioned JSON formats share `src/main/storage/versioned-file.
 - **Migration**. Both unversioned settings and v1 migrate old provider defaults before field filtering. Matching trimmed model and effort pairs produce one shared profile. Differing pairs produce separate role profiles. A permission-only Codex entry sets the sandbox without creating a profile. An explicit `agentProfiles: []` is authoritative. The next successful save atomically writes canonical v1 fields. Unsupported versions preserve the original and stop startup. Malformed JSON follows the corrupt-file backup flow.
 - **Legacy model settings**. Loading either format ignores `providerModels`. The next successful save omits the retired field.
 - **Owner**: `src/main/settings-store.ts`.
-- **Retired data**: The upgrade leaves former PM note and history files in place. Shelf stops loading and migrating them. Agent history stays at IndexedDB v5 and still reads historical Telegram source and attachment metadata.
+- **Retired data**: The upgrade leaves former PM note and history files in place. Shelf stops loading and migrating them. Agent history still reads historical Telegram source and attachment metadata.
 
 ## `<userData>/logs/{mem,mem-summary}/YYYYMMDD.log` — retained memory diagnostics
 
@@ -196,15 +196,13 @@ New Notes and Agent Board entries share an App-wide short-ID namespace and a ver
 - **Format**: single JSON object — `PersistedContext` (`agent-server/context-store.ts`): `{ sessionId, provider, updatedAt, modelMessages?, totalInputTokens?, totalOutputTokens?, model?, lastResponseId?, lastSdkSessionId? }`. `lastSdkSessionId: null` is the explicit "cleared" sentinel.
 - **Source of truth**: `agent-server/context-store.ts` (`loadContext` / `saveContext` / `deleteContext`). Written atomically (tmp + rename) by `wrapSendForContext`, including capability-time native session pointers. Lives on the agent host. Startup does not delete pointers by age or sweep other sessions; the target-wide directory lacks a complete ownership inventory. Explicit clear remains supported; temporary contexts also remain until explicit cleanup. This does not guarantee that a provider retains its own native history indefinitely.
 
-## IndexedDB `shelf-agent-history` — Shelf UI history and cleanup inventory
+## `<userData>/agent-history.sqlite` — Shelf UI history
 
-- **Source of truth**: `src/renderer/storage/agent-history.ts`.
-- **Version**: 5; upgrades from v4 preserve the `messages` store and its rows/indexes. Pre-v4 message formats retain the existing clean-break policy.
-- **Messages**: `dbId` auto-increment key; `by-session` and compound `by-session-time` indexes; rows are renderer messages plus `sessionId`. Dirty snapshots upsert by session/message id.
-- **Canonical user input**: new user rows may include optional `inputMessage: AgentInputMessage` (`src/shared/agent-input.ts`) alongside existing content/preview fields. It retains factory identity, source, original content, uploaded attachment metadata and reply requirements. Existing rows without this metadata remain readable; this does not change the database version or make queued sends durable.
-- **Exit snapshots**: renderer-local `AgentMsg.exitInterrupted?: true` marks a persisted partial reply/thinking snapshot; `streaming` is false in storage, not in live runtime. Incomplete fold cards carry an interruption error. These are display metadata, not provider wire fields, execution success or an automatic-resume promise. The schema version does not change for optional message metadata.
-- **Pending cleanup**: `pending-cleanup`, keyed by `sessionId`; entries are `{ projectId: string, sessionId: string }`, staged before Project config deletion. Explicit completion deletes messages and the entry in one transaction. Ordinary Clear History deletes only messages.
-- **Recovery**: failed/interrupted deletion keeps its entry for startup retry; a surviving Project owning that session prevents replay deletion. Unknown messages without canonical or journal ownership are not swept. This database does not own provider-native transcripts.
+- Main owns the SQLite database and opens it with WAL, NORMAL synchronization and a 5-second busy timeout. Schema version 1 is recorded in `PRAGMA user_version`.
+- `messages` stores JSON renderer payloads in rows keyed by `db_id`. A unique `(session_id, msg_id)` constraint updates dirty snapshots in place. The `(session_id, timestamp, db_id)` index supports bounded latest reads in chronological order, with insertion order breaking timestamp ties.
+- Optional `inputMessage: AgentInputMessage` preserves source, content, attachment metadata and reply requirements. Optional `exitInterrupted: true` marks a display snapshot of an interrupted reply or thinking stream. Both fields are renderer metadata. Session context and provider-native transcripts have their own stores.
+- `meta.idb_migrated` (key/value entry with value `'1'`) records migration completion. Before marking it, the main renderer reads legacy IndexedDB v4/v5 rows by `dbId` in bounded batches and excludes sessions present in `pending-cleanup`. Idempotent import preserves existing SQLite snapshots. The renderer requests deletion of `shelf-agent-history` after completion. Fresh profiles mark completion without opening IndexedDB. Pre-v4 data follows the historical clean-break policy.
+- `project_cleanup` records session ownership before Project config deletion. Main clears the affected messages after commit and reconciles interrupted removals against canonical ownership on startup. During legacy migration, recorded removals remain available until the completion marker commits.
 
 ## `~/.shelf/agent-server/<version>/` — deployed runtime (remote/local)
 
