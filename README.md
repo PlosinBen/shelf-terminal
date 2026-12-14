@@ -143,7 +143,9 @@ Paste or drag any file (image, PDF, archive, log, …) into the terminal. Shelf 
 
 In **Edit Project → Read-only consultation**, select the providers this project can consult. New projects start with none selected. Then ask in Agent View, for example, “Ask Codex to review my uncommitted changes for missing tests.” The consultant reads the current working directory, so it can review changes before you commit them.
 
-You can open the consultant’s transcript alongside the conversation while it works. Its submitted findings stay in the conversation history under **Consult**. The full transcript is kept in memory until you dismiss the consultation, close the Agent View, or disconnect the project.
+Open **View** in the **Consultations** list to read the transcript alongside your conversation. Submitted findings stay in the conversation history under **Consult**. Shelf saves undismissed consultations and their transcripts locally. Once the consultant finishes processing a turn and stays idle for five minutes, Shelf releases the consultant process and shows the consultation as **Sleeping**.
+
+Closing the Agent View, disconnecting the project, or quitting Shelf preserves those records. Reconnect the project and reopen the same Agent View from the New Tab menu (for example, **Reopen Claude**) to read the saved transcript. Ask the original agent to follow up on the consultation to wake the consultant and resume its conversation. **Dismiss consultation** removes the saved consultation and its transcript. Submitted findings remain in **Consult**.
 
 ### Autopilot
 

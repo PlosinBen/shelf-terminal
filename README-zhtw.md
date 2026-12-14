@@ -144,7 +144,9 @@ Shelf 會將專案設定的 `PATH` 路徑加在原有路徑前面。`SHELF_*` �
 
 在 **Edit Project → Read-only consultation** 勾選這個專案可使用的顧問 provider。新專案預設都未勾選。接著就可以在 Agent View 說：「請 Codex 看一下我還沒提交的變更，有哪些測試漏了？」顧問會唯讀檢視目前的工作目錄，所以提交前就能請它審查。
 
-顧問工作時，你可以在原對話旁開啟顧問的對話紀錄。顧問提交的結論會保存在原對話歷史的 **Consult** 區塊。完整的顧問對話只保存在記憶體中，關閉該次諮詢、關閉 Agent View 或中斷專案連線時就會清除。
+在 **Consultations** 清單點選 **View**，即可在原對話旁查看顧問的對話紀錄。顧問提交的結論會保存在原對話歷史的 **Consult** 區塊。Shelf 會在本機保存尚未移除的諮詢及其對話紀錄。顧問處理完一輪並閒置五分鐘後，Shelf 會釋放顧問程序，並將諮詢顯示為 **Sleeping**。
+
+關閉 Agent View、中斷專案連線或結束 Shelf 都會保留這些紀錄。重新連線後，從新增分頁選單重開同一個 Agent View（例如 **Reopen Claude**），即可查看保存的對話紀錄。請原本的 agent 針對該次諮詢追問，就會喚醒顧問並接續原有對話。**Dismiss consultation** 會移除保存的諮詢及其對話紀錄。已提交的結論仍保留在 **Consult**。
 
 ### Autopilot
 
