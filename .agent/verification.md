@@ -63,6 +63,12 @@ The consultation runtime tests exercise the five-minute timer after turn drain a
 
 [Agent history migration E2E](../e2e/agent-history-migration.spec.ts) checks fresh profiles, multi-batch import, interrupted-import retries, legacy cleanup exclusions and IndexedDB deletion in Electron. [App exit](../e2e/app-exit.spec.ts) and [multiple Agent Views](../e2e/multi-agent-views.spec.ts) cover SQLite flush, restart, and cleanup. SQLite unit tests cover ordering, scoped upsert, WAL reopen, rollback and interrupted cleanup recovery.
 
+## Performance Metrics
+
+`npm run test:e2e -- e2e/performance-metrics.spec.ts` checks the fake-provider turn through the composer and reads the persisted timings, permission wait, provider pin, hibernate, and wake. Seeded SQLite data exercises both entry points on macOS, singleton reuse, tab and filter behavior, column-specific tones, the memory hover readout, and the transactional reset. Playwright saves the expanded Response Latency table, Lifecycle & Stability, and Memory Trend views.
+
+The metrics store unit tests check schema indexes, WAL mode, startup pruning, grouping, percentile interpolation, permission overlap, and reset during an in-flight turn. The fixture uses deterministic data for comparisons. Live provider sampling and provider-specific usage reporting depend on each runtime.
+
 ## Agent 鍵盤操作
 
 Worktree reconciliation 的 Agent file mentions 案例以實際 child checkout 驗證相對路徑、同名檔案、目錄篩選、方向鍵、Tab、Enter、Esc、晚到的搜尋回應與合成 IME。Fake provider 從收到的 prompt 取得路徑並以 session cwd 開檔。SSH agent deploy spec 的 dispatcher／direct 路徑以同一 fake provider 從容器內的 session cwd 開檔。真人 provider 和真實 IME 候選視窗需獨立驗證。

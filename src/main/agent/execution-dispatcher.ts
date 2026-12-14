@@ -1,3 +1,4 @@
+import { METRICS_EXECUTION_ID } from '@shared/performance-metrics';
 import { SKILL_RELOAD } from '@shared/skill-reload';
 import type { PermissionPromptConstraints } from '@shared/permission-controls';
 import { SKILL_INVOCATION } from '@shared/skill-invocation';
@@ -40,7 +41,7 @@ export interface ExecutionDispatcher {
    * Generator ends after the first `state:'idle'` event (plus any tail events
    * already buffered).
    */
-  registerExecution(executionId: string, permissionHandler: PermissionHandler): AsyncGenerator<AgentEvent>;
+  registerExecution(executionId: string, permissionHandler: PermissionHandler, observeContent?: (event: AgentEvent) => void): AsyncGenerator<AgentEvent>;
   /** Wait for `{type:'ready'}`. Resolves false on timeout. */
   awaitReady(timeoutMs?: number): Promise<boolean>;
   /**
@@ -64,6 +65,7 @@ interface ExecutionState {
   done: boolean;
   resolve?: () => void;
   permissionHandler: PermissionHandler;
+  observeContent?: (event: AgentEvent) => void;
 }
 
 export function createExecutionDispatcher(
@@ -184,6 +186,8 @@ export function createExecutionDispatcher(
         // never here, it's being dropped at parse; if here but not rendered, the
         // renderer dropped it. See connection-wedge trace.
         log.debug('agent-remote', `session-event type=${m.type}${m.msgType ? ` msgType=${m.msgType}` : ''}`);
+        const observed = executions.get(m[METRICS_EXECUTION_ID]);
+        if (observed && !observed.done) observed.observeContent?.(ev);
         onSessionEvent(ev);
       } else {
         // Display content that parseRemoteMessage couldn't build (unknown
@@ -288,13 +292,14 @@ export function createExecutionDispatcher(
   function registerExecution(
     executionId: string,
     permissionHandler: PermissionHandler,
+    observeContent?: (event: AgentEvent) => void,
   ): AsyncGenerator<AgentEvent> {
     // CRITICAL: register state synchronously, BEFORE returning the generator.
     // Async-generator bodies don't run until the consumer calls `.next()` —
     // if we put `executions.set()` inside the generator body, the execution wouldn't
     // be registered until the first iteration, leaving a race window where
     // agent-server's early events get dropped as "unknown execution".
-    const state: ExecutionState = { events: [], done: false, permissionHandler };
+    const state: ExecutionState = { events: [], done: false, permissionHandler, observeContent };
     executions.set(executionId, state);
     log.debug('agent-remote', `execution registered ${executionId} (live executions=${executions.size})`);
 

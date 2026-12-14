@@ -1,3 +1,4 @@
+import { METRICS_EXECUTION_ID } from '@shared/performance-metrics';
 import { describe, it, expect, afterEach } from 'vitest';
 import { CLAUDE_PROVIDER, COPILOT_PROVIDER } from '@shared/agent-providers';
 import { randomUUID } from 'node:crypto';
@@ -163,10 +164,10 @@ describe('orchestrator', () => {
       const seen: OutgoingMessage[] = [];
       const send = wrapSendForExecution('e-abc12345', (m) => seen.push(m));
       send({ type: 'status', state: 'streaming' });
-      send({ type: 'message', msgId: 'm-1', msgType: 'reply', content: 'hi', executionId: 'e-stale' });
+      send({ type: 'message', msgId: 'm-1', msgType: 'reply', content: 'hi', executionId: 'e-background' });
       expect(seen).toEqual([
         { type: 'status', state: 'streaming', executionId: 'e-abc12345' },
-        { type: 'message', msgId: 'm-1', msgType: 'reply', content: 'hi' },
+        { type: 'message', msgId: 'm-1', msgType: 'reply', content: 'hi', [METRICS_EXECUTION_ID]: 'e-background' },
       ]);
     });
 

@@ -14,9 +14,15 @@ import './styles/panels.css';
 import './styles/overlays.css';
 
 async function startRenderer() {
+  const root = createRoot(document.getElementById('root')!);
+  if (window.performanceMetrics) {
+    const { PerformanceMetrics } = await import('./metrics/PerformanceMetrics');
+    root.render(<PerformanceMetrics api={window.performanceMetrics} />);
+    return;
+  }
   await initializeRendererSettings();
   window.addEventListener('keydown', handleWorkspaceTab);
-  createRoot(document.getElementById('root')!).render(<App />);
+  root.render(<App />);
 }
 
 void startRenderer();

@@ -1,3 +1,4 @@
+import { METRICS_EXECUTION_ID } from '@shared/performance-metrics';
 import { SKILL_INVOCATION } from '@shared/skill-invocation';
 import { describe, it, expect, vi } from 'vitest';
 import { createExecutionDispatcher, type PermissionHandler } from './execution-dispatcher';
@@ -439,4 +440,23 @@ it('routes validation control to its live execution outside content parsing and 
   expect(handle).toHaveBeenCalledTimes(1);
   off();
   for await (const _event of events) { /* release the registered execution */ }
+});
+
+it('observes content for its live turn independently of session-scoped display delivery', async () => {
+  const display = vi.fn();
+  const first = vi.fn();
+  const queued = vi.fn();
+  const dispatcher = createExecutionDispatcher(parse, undefined, undefined, undefined, undefined, display);
+  const firstEvents = dispatcher.registerExecution('first', noopPerm, first);
+  const queuedEvents = dispatcher.registerExecution('queued', noopPerm, queued);
+  dispatcher.feed({ type: 'stream', content: 'active', streamType: 'text', [METRICS_EXECUTION_ID]: 'first' });
+  dispatcher.feed({ type: 'status', state: 'idle', executionId: 'first' });
+  dispatcher.feed({ type: 'message', content: 'late', msgType: 'reply', [METRICS_EXECUTION_ID]: 'first' });
+  dispatcher.feed({ type: 'error', error: 'failed to send', [METRICS_EXECUTION_ID]: 'queued' });
+  dispatcher.feed({ type: 'status', state: 'idle', executionId: 'queued' });
+  expect(display).toHaveBeenCalledTimes(3);
+  expect(first).toHaveBeenCalledExactlyOnceWith({ type: 'stream', payload: { type: 'text', content: 'active' } });
+  expect(queued).toHaveBeenCalledExactlyOnceWith({ type: 'error', error: 'failed to send' });
+  for await (const _event of firstEvents) { /* release execution registration */ }
+  for await (const _event of queuedEvents) { /* release execution registration */ }
 });

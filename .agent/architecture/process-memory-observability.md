@@ -46,3 +46,5 @@ Each dispatcher reports only itself. Each session execution unit reports itself 
 - Settings → General → Diagnostics → Show memory usage controls both the footer and per-tab status display. It defaults to off. Sampling and source logging continue in both settings. The display setting controls renderer publication and the diagnostic summary cadence.
 - User surfaces receive complete summaries, never per-process rows. Detailed rows remain in main current state and retained source logs.
 - Terminal shells and detached processes without a supported identity signal are outside the measured fleet.
+
+The Performance Metrics sampler reads fresh reports from the main registry every five minutes, independent of the footer setting. It stores fleet and per-provider aggregate sizes and session counts in the local metrics database. When the footer is visible, its memory readout opens the metrics window.

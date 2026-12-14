@@ -219,3 +219,19 @@ New Notes and Agent Board entries share an App-wide short-ID namespace and a ver
 
   The `.deployed` sentinel is written only after every expected payload file lands; redeploy is skipped only when the sentinel **and** all expected files are present (`needsDeploy`). A provider with a null runtime binding expects only the base runtime (`node` where applicable + `index.mjs`) and still follows the same deploy/sentinel contract.
 - **Source of truth**: `src/main/agent/deploy-layout.ts` (`deployRoot` / `remoteFilePath` / `DEPLOY_FILES` / `deployFilesFor`). Remote paths are always POSIX (never `path.join`). See `context/deployment` deployment#2.
+
+## `<userData>/metrics.sqlite` — Performance Metrics
+
+Main opens the local WAL database with the shared SQLite migration helper. Schema version 1 defines three timestamp-indexed tables. All timestamps use epoch milliseconds and durations use milliseconds.
+
+| Table | Fields |
+|---|---|
+| `agent_turns` | `ts`, `provider`, `provider_version`, `model`, `effort`, `connection_type`, `role`, `app_version`, nullable `wake_ms`, `first_event_ms`, `first_text_ms`, `total_ms`, `permission_wait_ms`, `outcome`, `tool_calls`, nullable `input_tokens` and `output_tokens` |
+| `agent_lifecycle` | `ts`, `event`, `provider`, `provider_version`, `connection_type`, `role`, `app_version`, nullable `duration_ms`, `outcome`, nullable `error_kind` |
+| `memory_samples` | `ts`, `app_kib`, `runtime_kib`, `agents_kib`, `by_provider_json`, `provider_sessions_json`, `active_tabs`, `app_version` |
+
+Turn indexes also cover `(provider, model, effort, ts)` and `(app_version, provider, ts)`. Roles are `view`, `worker`, and `consultant`. Connections are `local`, `ssh`, `docker`, and `wsl`. Turn outcomes are `ok`, `error`, and `aborted`. Lifecycle outcomes are `ok` and `error`, with coarse failure kinds `transport`, `initialization`, or `auth`. Lifecycle events are `cold_start`, `wake`, `hibernate`, `reconnect`, `disconnect`, and `init_error`.
+
+Latency distributions use successful turns, with P50 and P95 interpolated over present values. Success counts all outcomes. Output rate uses reported output tokens and elapsed generation time after first visible text. Permission wait is measured across overlapping requests and excluded from turn total and phase offsets. An empty effort represents the provider default. The bundled runtime pins supply provider versions.
+
+Memory samples aggregate fresh sources every five minutes. Runtime covers dispatcher memory, and Agents covers exec and provider processes. The JSON fields contain aggregate KiB by provider and the provider session count and peak session size at each sample. Range and App Version apply to memory. The connection and role dimensions apply to turns and lifecycle events.

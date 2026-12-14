@@ -1,3 +1,5 @@
+import { workspaceControl } from '../utils/workspace-controls';
+import { METRICS_TITLE } from '@shared/performance-metrics';
 import React from 'react';
 import { MEMORY_AVAILABILITY, type MemoryRollup } from '@shared/process-memory';
 import { useProcessMemorySummary } from '../store-process-memory';
@@ -29,13 +31,16 @@ export function FooterMemory({
   const agents = `Agents(${connection?.agentCount ?? 0}) ${formatMemoryKiB(connection?.agents)}`;
 
   return (
-    <div className="bottom-bar-memory" aria-label="Process memory usage" title={`${app} | ${runtime} | ${agents}`}>
+    <button type="button" className="bottom-bar-memory" {...workspaceControl} tabIndex={-1}
+      onMouseDown={event => event.preventDefault()} aria-label={`Open ${METRICS_TITLE}`}
+      title={`${METRICS_TITLE} · ${app} | ${runtime} | ${agents}`}
+      onClick={() => { void window.shelfApi.openPerformanceMetrics().catch(console.error); }}>
       <span className="bottom-bar-memory-app">{app}</span>
       <span className="bottom-bar-memory-separator">|</span>
       <span className="bottom-bar-memory-runtime">{runtime}</span>
       <span className="bottom-bar-memory-separator">|</span>
       <span className="bottom-bar-memory-agents">{agents}</span>
-    </div>
+    </button>
   );
 }
 

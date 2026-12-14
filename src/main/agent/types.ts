@@ -105,6 +105,7 @@ export type AgentBackendRequest = AgentInputRequest & { invocation?: SkillInvoca
 
 export interface AgentQueryOptions {
   onExecution?: (executionId: string) => void;
+  observeContent?: (event: AgentEvent) => void;
   validateSkillInvocation?: (request: SkillValidationRequest) => Promise<SkillValidationResult>;
   /** Internal submission boundary: called after the send frame was written, not after completion. */
   onSubmitted?: () => void;
@@ -118,7 +119,7 @@ export type AgentEvent =
   | { type: typeof SHELF_MCP.STATUS; status: ShelfMcpStatus }
   | { type: 'message'; payload: AgentMessage }
   | { type: 'stream'; payload: AgentStreamDelta }
-  | { type: 'status'; payload: AgentStatusPayload }
+  | { type: 'status'; payload: AgentStatusPayload; executionAborted?: true }
   /**
    * Plan side-channel — agent's current TodoWrite / ExitPlanMode plan.
    * State update ("current plan = content"), not a timeline entry.

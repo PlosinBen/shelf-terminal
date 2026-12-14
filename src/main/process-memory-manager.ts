@@ -1,5 +1,7 @@
 import { app, type ProcessMetric } from 'electron';
 import type { AgentProvider, Connection } from '@shared/types';
+import { MEMORY_METRICS_INTERVAL_MS } from '@shared/performance-metrics';
+import { metricsWriter } from './storage/metrics-store';
 import { CHANNEL_LOG } from '@shared/channel-log';
 import {
   MEM_INITIAL_SAMPLE_DELAY_MS,
@@ -390,10 +392,44 @@ export function setProcessMemoryPublishingEnabled(enabled: boolean): void {
   processMemoryRuntime.setPublishingEnabled(enabled);
 }
 
+let metricsTimer: NodeJS.Timeout | undefined;
+const DISPATCHER_ROLES = new Set<MemoryProcessRole>([MEMORY_PROCESS_ROLE.DISPATCHER]);
+
+function recordMemoryMetrics(): void {
+  const ts = Date.now();
+  const sources = registry.snapshot();
+  const appMemory = rollup(sources.filter(state => state.source.kind === 'app'), ts, APP_ROLES);
+  const runtime = rollup(sources.filter(state => state.source.kind === 'dispatcher'), ts, DISPATCHER_ROLES);
+  if (appMemory.memoryKiB === undefined || runtime.memoryKiB === undefined) return;
+  const byProvider: Partial<Record<AgentProvider, number>> = {};
+  const providerSessions: Partial<Record<AgentProvider, { count: number; peak: number }>> = {};
+  let activeTabs = 0;
+  for (const state of sources) {
+    if (state.source.kind !== 'exec') continue;
+    const memory = rollup([state], ts, TAB_ROLES).memoryKiB;
+    if (memory === undefined) continue;
+    const { provider } = state.source;
+    byProvider[provider] = (byProvider[provider] ?? 0) + memory;
+    const sessions = providerSessions[provider] ??= { count: 0, peak: 0 };
+    sessions.count++;
+    sessions.peak = Math.max(sessions.peak, memory);
+    activeTabs++;
+  }
+  metricsWriter()(store => store.memory({
+    ts, app_kib: appMemory.memoryKiB!, runtime_kib: runtime.memoryKiB!,
+    agents_kib: Object.values(byProvider).reduce((total, value) => total + value, 0),
+    by_provider_json: JSON.stringify(byProvider), provider_sessions_json: JSON.stringify(providerSessions), active_tabs: activeTabs, app_version: app.getVersion(),
+  }));
+}
+
 export function initProcessMemory(publishingEnabled: boolean): void {
   processMemoryRuntime.start(publishingEnabled);
+  metricsTimer ??= setInterval(recordMemoryMetrics, MEMORY_METRICS_INTERVAL_MS);
+  metricsTimer.unref();
 }
 
 export function disposeProcessMemory(): void {
+  clearInterval(metricsTimer);
+  metricsTimer = undefined;
   processMemoryRuntime.stop();
 }

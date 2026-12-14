@@ -58,3 +58,11 @@ related:
 Renderer 依 `agentHistorySaveThrottleMs` 批次傳送 dirty snapshots，main 依 session/message ID 交易式 upsert。正常退出先等待 renderer flush 確認，再於 `will-quit` 關閉資料庫。共用 SQLite helper 管理 WAL 和 `user_version`。
 
 舊 Chromium profile 的資料由主視窗讀取。SQLite 每批提交後才能繼續讀下一批，重試可跳過已經寫入的 message ID。完整匯入後提交遷移標記，接著關閉並刪除舊資料庫。資料格式與 Project 清理復原見 [persistence formats](../contracts/persistence-formats.md#userdata-agent-historysqlite--shelf-ui-history)。
+
+## storage#5 — Local Performance Metrics use a dedicated SQLite database · [Decision]
+
+**Decision**. Main stores timing, outcome, and memory aggregates in a separate WAL database under the active user-data profile. Startup prunes records older than 180 days. Reset Metrics deletes all three metric categories in one transaction and discards records from turns already running when the reset commits.
+
+**Reason**. Performance comparisons need independent retention and reset. The separate database keeps telemetry writes outside the conversation history transaction stream.
+
+**Privacy**. The persisted dimensions are provider, bundled runtime version, model and effort identifiers, connection type, role, and app version. Records carry durations, counts, fixed outcome categories, and provider-level memory totals. Prompts, response content, project names, paths, credentials, and environment variables stay outside the metrics data path. See [the metrics schema](../contracts/persistence-formats.md#userdata-metricssqlite--performance-metrics).

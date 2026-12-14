@@ -1,3 +1,4 @@
+import { METRICS_EXECUTION_ID } from '@shared/performance-metrics';
 import { randomUUID } from 'node:crypto';
 import { serverLog } from './server-logger';
 import { loadContext, saveContext, type PersistedContext } from './context-store';
@@ -58,7 +59,7 @@ const SESSION_SCOPED_OUTPUT_TYPES = new Set<OutgoingMessage['type']>([
  * Wrap a `send` function so every outgoing message carries the same `executionId`.
  * Each call to `handleSend` in agent-server is one Shelf execution. Its id routes
  * status/control to the matching main-process AsyncIterator; renderable content
- * is session-scoped and deliberately carries no execution ownership.
+ * stays session-scoped. The metrics marker only attributes live observations.
  *
  * Lifecycle messages (`ready`, `pong`, etc.) are emitted from agent-server
  * outside of `handleSend` and intentionally do NOT carry a executionId — they
@@ -71,7 +72,8 @@ export function wrapSendForExecution(executionId: string, raw: SendFn): SendFn {
       // Content and background-task events outlive execution settlement. Strip a
       // provider-prepopulated id too: the session sink is their sole owner.
       const { executionId: _executionId, ...sessionScoped } = msg;
-      raw(sessionScoped as OutgoingMessage);
+      raw(msg.type === 'task_event' ? sessionScoped as OutgoingMessage
+        : { ...sessionScoped, [METRICS_EXECUTION_ID]: msg.executionId ?? executionId } as OutgoingMessage);
       return;
     }
     // Respect a pre-set executionId for server-initiated control (`execution_started`).

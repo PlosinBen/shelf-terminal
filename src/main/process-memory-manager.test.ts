@@ -1,3 +1,5 @@
+import { MEMORY_METRICS_INTERVAL_MS } from '@shared/performance-metrics';
+import { closeMetricsStore, getMetricsStore, initializeMetricsStore } from './storage/metrics-store';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   MEMORY_PROCESS_ROLE,
@@ -6,6 +8,10 @@ import {
   type MemoryUsageReport,
 } from '@shared/process-memory';
 import {
+  acceptExecMemoryReport,
+  disposeProcessMemory,
+  initProcessMemory,
+  registerExecMemorySource,
   createProcessMemoryRegistry,
   createProcessMemoryRuntime,
   computeProcessMemorySummary,
@@ -14,8 +20,9 @@ import {
 } from './process-memory-manager';
 import { MEM_SOURCE_STALE_AFTER_MS, MEMORY_AVAILABILITY } from '@shared/process-memory';
 
-vi.mock('electron', () => ({ app: { getAppMetrics: vi.fn(() => []) } }));
+vi.mock('electron', () => ({ app: { getAppMetrics: vi.fn(() => []), getVersion: () => '3.0.1' } }));
 vi.mock('./agent/remote', () => ({ requestAllAgentMemoryUsage: vi.fn() }));
+vi.mock('./projects/repository-provider', () => ({ getProjectsRepository: () => ({ getAll: () => [] }) }));
 
 const success = (memoryKiB: number): MemoryUsageReport => ({
   type: MEMORY_WIRE_TYPE.USAGE,
@@ -263,4 +270,29 @@ describe('computeProcessMemorySummary', () => {
     expect(summary.connections.waiting.runtime.availability).toBe(MEMORY_AVAILABILITY.UNAVAILABLE);
     expect(summary.tabs['waiting-tab'].availability).toBe(MEMORY_AVAILABILITY.UNAVAILABLE);
   });
+});
+
+it('takes one private metrics snapshot per five minutes with renderer publishing off', () => {
+  vi.useFakeTimers();
+  initializeMetricsStore(':memory:');
+  try {
+    initProcessMemory(false);
+    registerExecMemorySource('private-tab', 'claude', { type: 'local' });
+    acceptExecMemoryReport('private-tab', success(300));
+    const read = () => getMetricsStore().snapshot({ range: 'All', connection: '', role: '', version: '' }).memory;
+    vi.advanceTimersByTime(MEMORY_METRICS_INTERVAL_MS - 1);
+    expect(read()).toHaveLength(0);
+    vi.advanceTimersByTime(1);
+    expect(read()).toMatchObject([{
+      agents_kib: 300, active_tabs: 1, by_provider_json: '{"claude":300}',
+      provider_sessions_json: '{"claude":{"count":1,"peak":300}}', app_version: '3.0.1',
+    }]);
+    expect(JSON.stringify(read())).not.toContain('private-tab');
+    disposeProcessMemory();
+    vi.advanceTimersByTime(MEMORY_METRICS_INTERVAL_MS);
+    expect(read()).toHaveLength(1);
+  } finally {
+    disposeProcessMemory();
+    closeMetricsStore();
+  }
 });

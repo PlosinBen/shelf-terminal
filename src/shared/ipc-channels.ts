@@ -228,6 +228,10 @@ export const IPC = {
   AGENT_CONFIGURE: 'agent:configure-session',
   AGENT_CONFIG_CONTROL: 'agent:config-control',
   /** Renderer hydration getter for the latest cached process-memory summary. */
+  PERFORMANCE_METRICS_OPEN: 'performance-metrics:open',
+  PERFORMANCE_METRICS_SNAPSHOT: 'performance-metrics:snapshot',
+  PERFORMANCE_METRICS_RESET: 'performance-metrics:reset',
+  PERFORMANCE_METRICS_APPEARANCE: 'performance-metrics:appearance',
   AGENT_MEMORY_USAGE_CURRENT: 'agent:memory-usage-current',
 
   // Main → Renderer (send)

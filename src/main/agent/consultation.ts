@@ -1,3 +1,5 @@
+import { beginLifecycle, beginTurn } from './performance-metrics';
+import type { MetricsIdentity, TurnMetric } from '../storage/metrics-store';
 import { discoverAgentProfiles, selectAgentProfile } from '@shared/agent-profiles';
 import { isAgentProvider } from '@shared/agent-providers';
 import { randomUUID } from 'node:crypto';
@@ -19,8 +21,10 @@ export interface ConsultationOwner {
 }
 
 interface Consultant {
-  initialize(): Promise<{ currentModel?: string; authRequired?: boolean }>;
-  query(prompt: string): AsyncIterable<AgentEvent>;
+  metrics?: MetricsIdentity;
+  wake?(): Promise<void>;
+  initialize(): Promise<{ currentModel?: string; currentEffort?: string; authRequired?: boolean }>;
+  query(prompt: string, observeContent?: (event: AgentEvent) => void): AsyncIterable<AgentEvent>;
   stop(): Promise<void>;
   hibernate?(): void;
   clearContext?(): Promise<void>;
@@ -84,7 +88,9 @@ export function createConsultationManager(deps: Dependencies) {
     onIdle(id) {
       const entry = entries.get(id);
       if (!entry?.session?.hibernate || !canHibernate(entry)) return;
+      const finish = entry.session.metrics && beginLifecycle(entry.session.metrics, 'hibernate');
       entry.session.hibernate();
+      finish?.();
       update(entry, { hibernated: true });
     },
   });
@@ -175,6 +181,7 @@ export function createConsultationManager(deps: Dependencies) {
       },
       disconnected: error => {
         if (!live(entry) || !entry.session || entry.snapshot.hibernated) return;
+        if (entry.session.metrics) beginLifecycle(entry.session.metrics, 'disconnect')('transport');
         release(entry);
         if (entry.turn && (entry.snapshot.state === 'starting' || entry.snapshot.state === 'running')) {
           settle(entry, entry.turn, 'failed', error);
@@ -214,18 +221,41 @@ export function createConsultationManager(deps: Dependencies) {
     }
   }
 
-  async function run(entry: Entry, session: Consultant, turn: Turn, prompt: string, initialize: boolean) {
+  async function run(entry: Entry, session: Consultant, turn: Turn, prompt: string, initialize: boolean, wasHibernated: boolean) {
+    const metrics = session.metrics && beginTurn(session.metrics, {
+      model: entry.snapshot.confirmedModel ?? entry.prefs?.model, effort: entry.prefs?.effort,
+    });
+    let outcome: TurnMetric['outcome'] | undefined;
     try {
-      if (initialize) {
-        const caps = await session.initialize();
-        if (!live(entry)) return;
-        if (caps.authRequired) throw new Error('auth_required: Sign in to the consultation provider before trying again.');
-        update(entry, { state: 'running', confirmedModel: caps.currentModel, activity: undefined });
+      if (initialize || wasHibernated) {
+        const finish = session.metrics && beginLifecycle(session.metrics, wasHibernated ? 'wake' : 'cold_start');
+        let failure: 'auth' | 'initialization' = 'initialization';
+        try {
+          if (initialize) {
+            const caps = await session.initialize();
+            if (!live(entry)) return;
+            if (caps.authRequired) {
+              failure = 'auth';
+              throw new Error('auth_required: Sign in to the consultation provider before trying again.');
+            }
+            update(entry, { state: 'running', confirmedModel: caps.currentModel, activity: undefined });
+            metrics?.event({ type: 'status', payload: { model: caps.currentModel } });
+            metrics?.effort(caps.currentEffort ?? entry.prefs?.effort);
+          } else {
+            await session.wake?.();
+          }
+          if (finish) metrics?.wake(finish());
+        } catch (error) {
+          finish?.(failure);
+          throw error;
+        }
       }
+
       if (!live(entry) || turn.stopping || entry.snapshot.state !== 'running') return;
       const input = `Consultation ID: ${entry.snapshot.consultationId}\nRead the project without making changes. Submit your final conclusion using ${CONSULTATION_TOOL.SUBMIT}({ consultationId, content }). Use the ID above and put the full conclusion in content.\n\n${prompt}`;
       record(entry, { type: 'message', payload: { type: 'user', msgId: randomUUID(), content: prompt } });
-      for await (const event of session.query(input)) {
+      for await (const event of session.query(input, metrics?.event)) {
+        metrics?.event(event);
         if (!live(entry)) return;
         record(entry, { ...event });
         if (event.type === 'error') throw new Error(event.error);
@@ -236,11 +266,13 @@ export function createConsultationManager(deps: Dependencies) {
         settle(entry, turn, 'idle', NO_CONCLUSION);
       }
     } catch (error) {
+      outcome = 'error';
       if (live(entry) && (entry.snapshot.state === 'starting' || entry.snapshot.state === 'running') && !turn.stopping) {
         release(entry);
         settle(entry, turn, 'failed', error instanceof Error ? error.message : String(error));
       }
     } finally {
+      metrics?.finish(turn.stopping || !live(entry) ? 'aborted' : entry.snapshot.state === 'failed' ? 'error' : outcome);
       turn.drained = true;
       if (entry.transcriptSave) persist(entry);
       armIdle(entry);
@@ -249,6 +281,7 @@ export function createConsultationManager(deps: Dependencies) {
 
   function dispatch(entry: Entry, prompt: string, initialize: boolean, start?: () => Consultant) {
     idle.touch(entry.snapshot.consultationId);
+    const wasHibernated = entry.snapshot.hibernated === true;
     const turn: Turn = {
       startedAt: Date.now(), userPrompt: userPrompts.get(entry.snapshot.ownerTabId) ?? 0, drained: false,
     };
@@ -267,7 +300,7 @@ export function createConsultationManager(deps: Dependencies) {
         settle(entry, turn, 'failed', error instanceof Error ? error.message : String(error));
         return;
       }
-      if (entry.session) return run(entry, entry.session, turn, prompt, initialize);
+      if (entry.session) return run(entry, entry.session, turn, prompt, initialize, wasHibernated);
     }).catch(deps.report);
     return receipt;
   }

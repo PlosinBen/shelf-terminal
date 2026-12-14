@@ -1,3 +1,4 @@
+import { METRICS_EXECUTION_ABORTED, METRICS_EXECUTION_ID } from '@shared/performance-metrics';
 import type { SKILL_RELOAD } from '@shared/skill-reload';
 import { STOP_RECOVERY } from '@shared/agent-stop-recovery';
 import type { PermissionPromptConstraints } from '@shared/permission-controls';
@@ -60,6 +61,7 @@ export type PickerResolvePayload =
  */
 export interface WireEnvelope {
   executionId?: string;
+  [METRICS_EXECUTION_ID]?: string;
   /**
    * App/tab SESSION routing key — the dimension that lets one dispatcher
    * multiplex N tabs (dispatch-layering). DISTINCT from the payload `sessionId`
@@ -136,6 +138,7 @@ export type OutgoingMessage = WireEnvelope & (
       /** Execution state. OPTIONAL: an account-status refresh (credits) omits it so the
        *  renderer doesn't run execution-end/streaming side effects for a pure usage update. */
       state?: 'streaming' | 'idle';
+      [METRICS_EXECUTION_ABORTED]?: true;
       model?: string;
       sessionId?: string;
       costUsd?: number;

@@ -1,3 +1,4 @@
+import { beginLifecycle, beginTurn, metricsIdentity } from './performance-metrics';
 import { CONSULTANT_ROLE, type ConsultationSnapshot } from '@shared/agent-consultation';
 import { configureConsultationTools } from './app-tool';
 import { createConsultationManager } from './consultation';
@@ -72,6 +73,10 @@ import { resolveProjectEnv } from '../project-env';
 import { runAgentShell } from './shell-command';
 
 interface SessionInstance {
+  metrics: ReturnType<typeof metricsIdentity>;
+  metricsWake?: Promise<number>;
+  metricsWorktree: boolean;
+  metricsReconnect?: ReturnType<typeof beginLifecycle>;
   capabilities?: ProviderCapabilities;
   initError?: string;
   initializationIntervened?: boolean;
@@ -120,20 +125,55 @@ function setInitializationFailure(session: SessionInstance, reason?: string) {
   if (session.projectId) delegations.initFailure({ projectId: session.projectId, agentViewId: session.sessionId }, reason);
 }
 const skillInvocations = createSkillInvocationRegistry<SessionInstance>(skillsCollectionDir);
+function isMetricsWorker(ref: AgentViewRef): boolean {
+  try {
+    return delegations.isAutopilotWorker(ref);
+  } catch {
+    log.warn('metrics', 'Could not resolve the metrics role from Autopilot state');
+    return false;
+  }
+}
+
+function sessionMetrics(session: SessionInstance): SessionInstance['metrics'] {
+  if (session.metrics.role === 'worker' || !session.projectId || !session.metricsWorktree) return session.metrics;
+  if (isMetricsWorker({ projectId: session.projectId, agentViewId: session.sessionId })) {
+    return { ...session.metrics, role: 'worker' };
+  }
+  return session.metrics;
+}
+
+function recordMetricsDisconnect(session: SessionInstance): void {
+  if (session.metricsReconnect || session.disconnecting || session.hibernated) return;
+  beginLifecycle(sessionMetrics(session), 'disconnect')('transport');
+  session.metricsReconnect = beginLifecycle(sessionMetrics(session), 'reconnect');
+}
+
+function wakeSession(session: SessionInstance): Promise<number> {
+  if (session.metricsWake) return session.metricsWake;
+  const finish = beginLifecycle(sessionMetrics(session), 'wake');
+  const wake = session.backend.wake(session.cwd).then(
+    () => finish(),
+    error => { finish('initialization'); throw error; },
+  ).finally(() => { session.metricsWake = undefined; });
+  session.metricsWake = wake;
+  return wake;
+}
+
 async function prepareProviderRequest(session: SessionInstance) {
   const stopping = session.stopping;
   if (stopping) await stopping;
   if (sessions.get(session.tabId) !== session || session.disconnecting) throw new Error('Target Agent View changed before dispatch');
   if (session.stopRecoveryFailed || (!session.ready && session.initError)) throw new Error(session.initError ?? 'Agent conversation recovery failed');
-  if (session.hibernated) await session.backend.wake(session.cwd);
+  const wakeMs = session.hibernated ? await wakeSession(session) : null;
   if (sessions.get(session.tabId) !== session || session.disconnecting) throw new Error('Target Agent View changed before dispatch');
+  return wakeMs;
 }
 
 const messageSender = createMessageSender({
   target: (tabId) => sessions.get(tabId),
   execute: async (session, message, written, selection, beforeExecute) => {
     assertProviderInput(session.provider, message.source);
-    await prepareProviderRequest(session);
+    let wakeMs = await prepareProviderRequest(session);
     const native = session.capabilities?.slashCommands ?? [];
     let invocation: import('@shared/skill-invocation').SkillInvocation | undefined;
     let shellResults: AgentShellResult[] | undefined;
@@ -145,7 +185,7 @@ const messageSender = createMessageSender({
       invocation = await skillInvocations.prepare(session, message, new Set(native.map(command => command.name)), selection,
         session.provider === 'copilot' && session.ready && session.capabilities?.appSkillCommands?.available ? native : []);
       if (invocation && (!session.ready || !session.capabilities?.appSkillCommands?.available)) throw new SkillCommandFailure(SKILL_COMMAND_ERROR.UNAVAILABLE, 'Native app skill invocation is not verified for this session');
-      if (session.stopping || session.stopRecoveryFailed || session.hibernated) await prepareProviderRequest(session);
+      if (session.stopping || session.stopRecoveryFailed || session.hibernated) wakeMs = await prepareProviderRequest(session) ?? wakeMs;
       if (sessions.get(session.tabId) !== session) throw new Error('Target Agent View changed before dispatch');
       assertProviderInput(session.provider, message.source);
       if (message.source.kind === AGENT_INPUT_SOURCE.AGENT_VIEW && !invocation && !parseSlashPrefix(message.content.trim())) {
@@ -153,7 +193,7 @@ const messageSender = createMessageSender({
         session.shellResults = undefined;
       }
       beforeExecute?.();
-      const result = await executeMessage(session.tabId, session, { inputMessage: message, invocation, shellResults }, message.msgId, () => { submitted = true; written(); });
+      const result = await executeMessage(session.tabId, session, { inputMessage: message, invocation, shellResults }, message.msgId, () => { submitted = true; written(); }, wakeMs);
       if (!submitted && invocation) preserveRejectedInput();
       return result;
     } catch (error) {
@@ -191,6 +231,7 @@ const consultations = createConsultationManager({
     const session = sessions.get(owner.tabId);
     if (!session || session.disconnecting || session.sessionId !== owner.sessionId) throw new Error('Consultation owner changed before startup');
     const { connection, cwd } = session;
+    const metrics = metricsIdentity(provider, connection, 'consultant');
     projectAgentResources(connection);
     const backend = createRemoteBackend(
       connection, undefined, provider, id, sinks.phase, undefined, undefined,
@@ -208,12 +249,15 @@ const consultations = createConsultationManager({
       resume,
     );
     return {
+      metrics,
       initialize: () => backend.getCapabilities!(cwd),
-      query: prompt => {
+      wake: () => backend.wake(cwd),
+      query: (prompt, observeContent) => {
         const built = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content: prompt });
         if (!built.ok) throw new Error(built.error);
         return backend.query({ inputMessage: built.message }, cwd, {
           clientMsgId: built.message.msgId,
+          observeContent,
           canUseTool: async () => ({ behavior: 'deny', message: 'Consultants cannot request interactive approval' }),
         });
       },
@@ -367,7 +411,9 @@ function hibernateTab(tabId: string): void {
   if (!session?.ready || session.hibernated || session.stopping || session.configuring || session.queueBusy || session.activeExecutions > 0 || session.serverExecutions > 0) return;
   log.info('agent', `[agent:${formatTabLogId(tabId)}] idle-teardown → dispose exec+CLI (resumes on next provider request)`);
   skillInvocations.close(session);
+  const finish = beginLifecycle(sessionMetrics(session), 'hibernate');
   session.backend.dispose();
+  finish();
   session.hibernated = true;
   unregisterExecMemorySource(tabId);
 }
@@ -825,7 +871,7 @@ async function startSession(
   const previous = sessions.get(tabId);
   if (previous?.hibernated && opts?.retry === true) {
     try {
-      await previous.backend.wake(cwd);
+      await wakeSession(previous);
       return sessions.get(tabId) === previous && previous.ready;
     } catch { return false; }
   }
@@ -839,6 +885,10 @@ async function startSession(
     return true;
   }
 
+  const metricsWorktree = Boolean(project.parentProjectId);
+  const isWorker = project.agentViews[sessionId]?.role || (metricsWorktree && isMetricsWorker({ projectId: project.id, agentViewId: sessionId }));
+  const metrics = metricsIdentity(provider, connection, isWorker ? 'worker' : 'view');
+  const finishInitialization = beginLifecycle(metrics, previous ? 'reconnect' : 'cold_start');
   const tag = `[agent:${formatTabLogId(tabId)}]`;
   log.info('agent', `${tag} start provider=${provider} cwd=${cwd}`);
 
@@ -893,7 +943,10 @@ async function startSession(
       if (current) {
         const wasDead = current.connectionDead;
         current.connectionDead = healthState.state === 'dead';
-        if (current.connectionDead && !wasDead) cancelTabAuthorizations(tabId);
+        if (current.connectionDead && !wasDead) {
+          recordMetricsDisconnect(current);
+          cancelTabAuthorizations(tabId);
+        }
         if (current.connectionDead && !wasDead && !current.disconnecting && current.projectId) {
           autopilot.suspendParent({ projectId: current.projectId, agentViewId: current.sessionId });
         }
@@ -909,7 +962,10 @@ async function startSession(
       const owner = sessions.get(tabId);
       if (!owner || owner.backend !== backend) return;
       const changed = updateQueueActivity(owner, items, () => publishWorkerExecution(owner));
-      if (execDown) return;
+      if (execDown) {
+        recordMetricsDisconnect(owner);
+        return;
+      }
       send(IPC.AGENT_QUEUE, tabId, messageSender.snapshot(tabId, items));
       if (changed && !owner.queueBusy) dispatchWorktreeHandoff(tabId);
     },
@@ -964,6 +1020,8 @@ async function startSession(
           registerExecMemorySource(tabId, current.provider, current.connection);
           idleTracker.arm(tabId);
         }
+        current.metricsReconnect?.();
+        current.metricsReconnect = undefined;
         current.ready = !current.capabilities?.authRequired;
         setInitializationFailure(current, current.ready ? undefined : CHILD_AUTH_REQUIRED);
         if (current.ready) backend.refreshAccountQuota?.();
@@ -976,6 +1034,8 @@ async function startSession(
   );
 
   const session: SessionInstance = {
+    metrics,
+    metricsWorktree,
     ready: false,
     displayName: typeof opts?.displayName === 'string' && opts.displayName.trim() ? opts.displayName : previous?.displayName ?? providerLabel(provider),
     tabId,
@@ -1016,6 +1076,7 @@ async function startSession(
       session.capabilities = caps;
       send(IPC.AGENT_CAPABILITIES, tabId, caps);
       session.ready = !caps.authRequired;
+      finishInitialization(caps.authRequired ? 'auth' : null);
       setInitializationFailure(session, caps.authRequired ? CHILD_AUTH_REQUIRED : undefined);
       if (session.ready) backend.refreshAccountQuota?.();
       publishDelegations(); dispatchWorktreeHandoff(tabId);
@@ -1029,6 +1090,7 @@ async function startSession(
       log.flushTrace('agent', `${tag} init failed`);
       const ref = { projectId: project.id, agentViewId: sessionId };
       if (err instanceof CapabilitiesTimeoutError && (session.ready || session.initError)) return;
+      finishInitialization('initialization');
       if (err instanceof CapabilitiesTimeoutError && opts?.retry !== true && !session.initializationIntervened
         && delegations.claimInitializationRetry(ref)) {
         log.info('agent', `${tag} retrying worker initialization before first assignment sessionId=${sessionId}`);
@@ -1049,13 +1111,14 @@ async function startSession(
   } else {
     // Backend that exposes no capabilities is still "ready" — nothing to wait for.
     send(IPC.AGENT_INIT_STATUS, tabId, { state: 'ready' });
+    finishInitialization();
     session.ready = true; syncParentIdle(session); publishDelegations(); dispatchWorktreeHandoff(tabId);
   }
 
   return true;
 }
 
-async function executeMessage(tabId: string, session: SessionInstance, input: AgentBackendRequest, queueMessageId?: string, onSubmitted?: () => void): Promise<boolean> {
+async function executeMessage(tabId: string, session: SessionInstance, input: AgentBackendRequest, queueMessageId?: string, onSubmitted?: () => void, wakeMs?: number | null): Promise<boolean> {
 
   const tag = `[agent:${formatTabLogId(tabId)}]`;
   log.info('agent', `${tag} send msgId=${input.inputMessage?.msgId ?? '-'} promptLen=${input.inputMessage?.content.length ?? 0}${input.configEdit ? ` configEdit=${input.configEdit.key}` : ''}`);
@@ -1067,23 +1130,31 @@ async function executeMessage(tabId: string, session: SessionInstance, input: Ag
   session.state = 'streaming';
   send(IPC.AGENT_STATUS, tabId, { state: 'streaming' });
 
+  const caps = session.capabilities;
+  const model = caps?.currentModel ?? (caps?.models.length === 1 ? caps.models[0].value : undefined);
+  const turn = input.inputMessage && beginTurn(sessionMetrics(session), { model, effort: caps?.currentEffort, wakeMs });
+  let failed = false;
   const executionPermissions = new Map<string, (result: PermissionResult) => void>();
   const canUseTool = async (toolUseId: string, toolName: string, input: Record<string, unknown>, constraints?: PermissionPromptConstraints) => {
     send(IPC.AGENT_PERMISSION_REQUEST, tabId, { toolUseId, toolName, input, constraints });
+    const endWait = turn ? turn.permission() : undefined;
     return new Promise<PermissionResult>((resolve) => {
-      session.pendingPermissions.set(toolUseId, resolve);
-      executionPermissions.set(toolUseId, resolve);
+      const settle = (result: PermissionResult) => { endWait?.(); resolve(result); };
+      session.pendingPermissions.set(toolUseId, settle);
+      executionPermissions.set(toolUseId, settle);
     });
   };
 
   try {
     for await (const event of session.backend.query(input, session.cwd, {
       canUseTool,
+      observeContent: turn ? turn.event : undefined,
       onExecution: input.invocation ? executionId => skillInvocations.attach(session, input.invocation!, input.inputMessage!.msgId, executionId) : undefined,
       validateSkillInvocation: request => sessions.get(tabId) === session ? skillInvocations.validate(session, request) : Promise.resolve({ ok: false, code: SKILL_COMMAND_ERROR.CHANGED, error: 'Agent View was replaced' }),
       clientMsgId: queueMessageId,
       onSubmitted,
     })) {
+      if (turn) turn.event(event);
       // A per-execution `status` event is execution-lifecycle plumbing (it closes THIS
       // execution's generator), NOT a session-level signal. The renderer's streaming
       // flag is a SESSION fact owned here via `activeExecutions` — so we must not let
@@ -1115,6 +1186,7 @@ async function executeMessage(tabId: string, session: SessionInstance, input: Ag
       dispatchEvent(tabId, event);
     }
   } catch (err: any) {
+    failed = true;
     log.error('agent', `${tag} query error: ${err.message}`);
     send(IPC.AGENT_MESSAGE, tabId, { type: 'error', content: err.message });
   } finally {
@@ -1133,6 +1205,7 @@ async function executeMessage(tabId: string, session: SessionInstance, input: Ag
       settledPermissionIds.push(id);
     }
     const currentSession = sessions.get(tabId) === session;
+    if (turn) turn.finish(session.stopping || !currentSession ? 'aborted' : failed || session.connectionDead ? 'error' : undefined);
     if (currentSession && settledPermissionIds.length) {
       send(IPC.AGENT_STATUS, tabId, { settledPermissionIds } satisfies AgentPermissionSettlement);
     }
@@ -1171,11 +1244,13 @@ async function reinitAfterLogin(tabId: string): Promise<void> {
   const tag = `[agent:${formatTabLogId(tabId)}]`;
   const provider = session.provider;
   skillInvocations.close(session);
+  const finish = beginLifecycle(sessionMetrics(session), 'reconnect');
   session.backend.reconnect?.();
   try {
     const caps = await session.backend.getCapabilities(session.cwd);
     if (sessions.get(tabId) !== session) return;
     const authenticated = applyPostAuthResult(tabId, session, caps);
+    finish(authenticated ? null : 'auth');
     if (!authenticated) {
       // Fail-loud: a "successful" login whose re-init still reports unauth is an
       // anomaly (login didn't stick) — re-show the pane, but leave a trace.
@@ -1185,6 +1260,7 @@ async function reinitAfterLogin(tabId: string): Promise<void> {
   } catch (err: any) {
     if (sessions.get(tabId) !== session) return;
     const reason = err?.message ?? String(err);
+    finish('initialization');
     log.error('agent', `${tag} post-login re-init failed: ${reason}`);
     setInitializationFailure(session, reason);
     publishDelegations();

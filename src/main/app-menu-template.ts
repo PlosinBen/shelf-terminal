@@ -1,7 +1,9 @@
+import { METRICS_TITLE } from '@shared/performance-metrics';
 import type { MenuItemConstructorOptions } from 'electron';
 
 export interface AppMenuActions {
   onCheckForUpdates: () => void;
+  onOpenPerformanceMetrics: () => void;
 }
 
 /**
@@ -83,6 +85,8 @@ export function buildAppMenuTemplate(
         ? [
             { role: 'minimize' },
             { role: 'zoom' },
+            { type: 'separator' },
+            { label: METRICS_TITLE, click: actions.onOpenPerformanceMetrics },
             { type: 'separator' },
             { role: 'front' },
           ]

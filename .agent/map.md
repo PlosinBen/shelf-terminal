@@ -25,6 +25,8 @@ title: shelf-terminal — Intent → File Index
 | Detached project presentation | `detached-project-windows.ts`, `ipc/main-frame.ts` | 頂層 Project window、交接與 sender scope |
 | PTY 重播 | `pty-manager.ts`、`pty-replay-buffer.ts` | PTY 呈現視窗、退出補發與行對齊輸出緩衝 |
 | Process memory current state + summary clock | `process-memory-manager.ts` | 註冊 App/dispatcher/exec sources、接收 latest reports、計算 freshness rollups、記錄診斷摘要，依顯示設定啟停 renderer 發布 |
+| Local performance metrics | `storage/metrics-store.ts`、`agent/performance-metrics.ts`、`process-memory-manager.ts` | 保存回合、生命週期與記憶體樣本，整理篩選後的統計 |
+| Performance Metrics 視窗與 IPC | `performance-metrics-window.ts`、`../shared/performance-metrics.ts`、`../renderer/metrics/` | 開啟、聚焦獨立視窗，呈現統計與重設確認 |
 | Electron process memory attribution | `app-memory.ts` | 將 app process metrics 映射成 App role rows |
 | Named retained channel logs | `channel-log.ts` | 依 channel/day append log 並執行 retention policy cleanup |
 | App 層 Agent Skills（CRUD + lock + disable） | `skills-store.ts` | `<userData>/skills/` 下 app 層 skill 的檔案 CRUD + frontmatter 驗證 + `.locked`（agent 編輯鎖）+ `.disabled`（mount 開關）marker |

@@ -1,3 +1,4 @@
+import { METRICS_PRELOAD_ARGUMENT, type PerformanceMetricsApi } from '@shared/performance-metrics';
 import { AUTHORIZATION_IPC, type AuthorizationPane, type AuthorizationRequest } from '@shared/authorization';
 import type { AgentHistoryApi } from '@shared/agent-history';
 import type { ConsultationApi } from '@shared/agent-consultation';
@@ -63,7 +64,14 @@ window.addEventListener('keydown', (event) => {
   if (!event.repeat) ipcRenderer.send(IPC.WINDOW_CONFIRM_RELOAD);
 }, true);
 
-contextBridge.exposeInMainWorld('shelfApi', {
+if (process.argv.includes(METRICS_PRELOAD_ARGUMENT)) {
+  contextBridge.exposeInMainWorld('performanceMetrics', {
+    snapshot: filter => electronIpcRenderer.invoke(IPC.PERFORMANCE_METRICS_SNAPSHOT, filter),
+    reset: () => electronIpcRenderer.invoke(IPC.PERFORMANCE_METRICS_RESET),
+    appearance: () => electronIpcRenderer.invoke(IPC.PERFORMANCE_METRICS_APPEARANCE),
+  } satisfies PerformanceMetricsApi);
+} else contextBridge.exposeInMainWorld('shelfApi', {
+  openPerformanceMetrics: (): Promise<void> => ipcRenderer.invoke(IPC.PERFORMANCE_METRICS_OPEN),
   authorization: {
     current: (): Promise<AuthorizationRequest[]> => ipcRenderer.invoke(AUTHORIZATION_IPC.current),
     onChanged: (callback: () => void) => onProjectWindowEvent(AUTHORIZATION_IPC.changed, callback),

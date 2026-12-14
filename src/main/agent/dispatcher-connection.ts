@@ -57,7 +57,7 @@ export interface SessionSinks {
 export interface SessionChannel {
   sendLine(msg: object): void;
   registerSkillValidation(executionId: string, handler: (request: unknown) => void): () => void;
-  registerExecution(executionId: string, permissionHandler: PermissionHandler): AsyncGenerator<AgentEvent>;
+  registerExecution(executionId: string, permissionHandler: PermissionHandler, observeContent?: (event: AgentEvent) => void): AsyncGenerator<AgentEvent>;
   awaitReady(timeoutMs?: number): Promise<boolean>;
   onResponse(requestId: string, expectedType: string, handler: (payload: any) => void): () => void;
   kill(): void;

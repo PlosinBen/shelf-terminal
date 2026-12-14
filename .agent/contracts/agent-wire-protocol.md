@@ -10,7 +10,7 @@ related:
 
 # Agent Wire Protocol
 
-The line-delimited JSON message stream from `agent-server` → main process: each message is one `OutgoingMessage` discriminated by `type`. `executionId` addresses execution control only; conversation content is session-scoped and intentionally has no execution envelope. The authoritative definition is `OutgoingMessage` in `agent-server/providers/types.ts`; main parses each variant in `parseRemoteMessage` (`src/main/agent/remote.ts`) and dispatches to renderer IPC in `src/main/agent/index.ts`.
+The line-delimited JSON message stream from `agent-server` → main process: each message is one `OutgoingMessage` discriminated by `type`. `executionId` addresses execution control only; conversation content is session-scoped and can carry a separate metrics observation marker. The authoritative definition is `OutgoingMessage` in `agent-server/providers/types.ts`; main parses each variant in `parseRemoteMessage` (`src/main/agent/remote.ts`) and dispatches to renderer IPC in `src/main/agent/index.ts`.
 
 ## Envelope — `WireEnvelope`
 
@@ -26,6 +26,10 @@ Main mints `executionId` (`e-${randomUUID().slice(0,8)}`) at `query()` entry and
 ```jsonc
 { "type": "status", "executionId": "e-1a2b3c4d", "state": "streaming" }
 ```
+
+## Performance metrics observation
+
+Execution-produced `message`, `stream`, and `error` events can carry `metricsExecutionId`. Main uses the marker to observe the event for a live turn while preserving session-scoped display routing. Background-task events carry neither observation nor execution ownership. A terminal queue-cancellation status can carry `metricsExecutionAborted: true`; main uses it to classify the cancelled turn.
 
 ## Shelf startup status — `type: 'shelf_mcp_status'`
 

@@ -4,7 +4,7 @@ import { buildAppMenuTemplate, type AppMenuActions } from './app-menu-template';
 
 function noopActions(): AppMenuActions {
   return {
-    onCheckForUpdates: vi.fn(),
+    onCheckForUpdates: vi.fn(), onOpenPerformanceMetrics: vi.fn(),
   };
 }
 
@@ -124,4 +124,13 @@ describe('buildAppMenuTemplate click handlers', () => {
     (checkItem!.click as () => void)();
     expect(actions.onCheckForUpdates).toHaveBeenCalledOnce();
   });
+});
+
+it('opens Performance Metrics from the macOS Window menu', () => {
+  const actions = noopActions();
+  const menu = submenuItems(topLevel(buildAppMenuTemplate(actions, 'darwin', 'Shelf'), 'Window'));
+  const metrics = menu.find(item => item.label === 'Performance Metrics');
+  expect(metrics?.click).toBeTypeOf('function');
+  (metrics!.click as () => void)();
+  expect(actions.onOpenPerformanceMetrics).toHaveBeenCalledOnce();
 });

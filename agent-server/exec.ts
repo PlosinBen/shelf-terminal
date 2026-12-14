@@ -1,3 +1,4 @@
+import { METRICS_EXECUTION_ABORTED, METRICS_EXECUTION_ID } from '@shared/performance-metrics';
 import { CONSULTANT_ROLE, type AgentSessionRole } from '@shared/agent-consultation';
 import { SKILL_RELOAD } from '@shared/skill-reload';
 import { STOP_RECOVERY } from '@shared/agent-stop-recovery';
@@ -577,11 +578,11 @@ const sendQueue = createSendQueue<IncomingMessage>({
   emitSnapshot: (items) => send({ type: 'queue', items }),
   // Dropped queued send → terminal idle on its executionId, or main's per-execution
   // generator (registered before the send was sent) hangs forever.
-  terminateExecution: (executionId) => send({ type: 'status', state: 'idle', executionId } as OutgoingMessage),
+  terminateExecution: (executionId) => send({ type: 'status', state: 'idle', executionId, [METRICS_EXECUTION_ABORTED]: true }),
   onHandleError: (msg, err) => {
     serverLog('error', 'agent-execution', `executionId=${msg.executionId} msgId=${msg.inputMessage?.msgId} bindingId=${msg.invocation?.bindingId}: ${String(err)}`);
     const tid = msg.executionId ?? '';
-    send({ type: 'error', error: (err as any)?.message ?? String(err), executionId: tid } as OutgoingMessage);
+    send({ type: 'error', error: (err as any)?.message ?? String(err), [METRICS_EXECUTION_ID]: tid });
     send({ type: 'status', state: 'idle', executionId: tid } as OutgoingMessage);
   },
   // Never silent: a cancel that didn't cleanly remove a queued item. 'cancel-

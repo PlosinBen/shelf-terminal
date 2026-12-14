@@ -1,3 +1,5 @@
+import { initializeMetricsStore, closeMetricsStore } from './storage/metrics-store';
+import { openPerformanceMetrics, registerPerformanceMetricsHandlers } from './performance-metrics-window';
 import { detachedWindowContents, registerProjectWindowHandlers } from './detached-project-windows';
 import { app, BrowserWindow, dialog, Menu, ipcMain, powerMonitor } from 'electron';
 import path from 'path';
@@ -174,6 +176,7 @@ function createWindow() {
 }
 
 registerAllIpcHandlers();
+registerPerformanceMetricsHandlers();
 registerAttentionHandlers();
 registerProjectWindowHandlers(hasPendingProjectPermission, () => exitController.committed());
 const presentWorkerAuthorization = registerWorkerAuthorization(() => exitController.preparing() || exitController.committed());
@@ -183,7 +186,7 @@ app.whenReady().then(async () => {
   // macOS only — owns the system top menu bar. Win/Linux drop the menu
   // entirely (createWindow → win.removeMenu()). See menu-platform.ts.
   if (shouldInstallAppMenu(process.platform)) {
-    Menu.setApplicationMenu(buildAppMenu({ onCheckForUpdates: manualCheckForUpdate }));
+    Menu.setApplicationMenu(buildAppMenu({ onCheckForUpdates: manualCheckForUpdate, onOpenPerformanceMetrics: openPerformanceMetrics }));
   }
 
   const logBaseDir = path.join(app.getPath('userData'), 'logs');
@@ -211,6 +214,11 @@ app.whenReady().then(async () => {
     );
   } catch (error) {
     log.error('agent-history', `Could not initialize Agent history storage: ${String(error)}`);
+  }
+  try {
+    initializeMetricsStore(path.join(app.getPath('userData'), 'metrics.sqlite'));
+  } catch (error) {
+    log.error('metrics', `Could not initialize performance metrics storage: ${String(error)}`);
   }
   setSettings(settings);
   initProcessMemory(settings.showMemoryUsage);
@@ -349,6 +357,7 @@ app.on('before-quit', event => {
 });
 
 app.on('will-quit', closeAgentHistoryStore);
+app.on('will-quit', closeMetricsStore);
 
 // macOS can emit `activate` on launch BEFORE the app is ready; creating a
 // BrowserWindow then crashes the process ("Cannot create BrowserWindow before

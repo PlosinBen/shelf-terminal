@@ -4,6 +4,7 @@ import { CONSULTANT_ROLE, CONSULTATION_OP } from '@shared/agent-consultation';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '@shared/agent-input';
 import type { AgentQueueItem } from '@shared/types';
 import { IPC } from '@shared/ipc-channels';
+import { closeMetricsStore, getMetricsStore, initializeMetricsStore } from '../storage/metrics-store';
 import { hasRegisteredTab } from '../ipc/main-frame';
 import { registerConsultationIpc } from './consultation-ipc';
 
@@ -18,7 +19,7 @@ vi.mock('../ipc/main-frame', async importOriginal => ({
   hasRegisteredTab: vi.fn(),
 }));
 vi.mock('electron', () => ({
-  app: { getPath: () => '/fixture/user-data' },
+  app: { getPath: () => '/fixture/user-data', getVersion: () => '3.0.1' },
   ipcMain: { handle: mocks.handle, on: vi.fn() },
 }));
 vi.mock('../projects/repository-provider', () => ({
@@ -127,6 +128,7 @@ it('wires the owner, ephemeral backend, timeline fold, internal sender and disco
     { consultationId, content: 'Finding' }, { consultationId, projectId, provider: 'fake' });
 
   try {
+    initializeMetricsStore(':memory:');
     await expect(invoke(IPC.AGENT_INIT, { tabId, sessionId, projectId, provider: owner.provider })).resolves.toBe(true);
     const first = await start();
     expect(mocks.createRemoteBackend.mock.calls[1]).toMatchObject([
@@ -154,6 +156,12 @@ it('wires the owner, ephemeral backend, timeline fold, internal sender and disco
     expect(await submit(second)).toMatchObject({ ok: true });
     expect(invoke(IPC.CONSULTATION_LIST, tabId)).toContainEqual(expect.objectContaining({ consultationId: second, readyForReview: true }));
     expect(ownerQuery).toHaveBeenCalledTimes(2);
+    finish();
+    await vi.waitFor(() => {
+      const metrics = getMetricsStore().snapshot({ range: 'All', connection: 'local', role: 'consultant', version: '3.0.1' });
+      expect(metrics.latencyGroups).toMatchObject([{ provider: 'fake', model: 'confirmed', turns: 2, success: 1 }]);
+      expect(metrics.lifecycleGroups[0].cold?.p50).toEqual(expect.any(Number));
+    });
 
     const { DELEGATION } = await import('@shared/agent-delegation');
     expect(await invoke(DELEGATION.IPC.PREPARE_CLOSE, { tabIds: [tabId], disconnect: true })).toBe(true);
@@ -162,6 +170,7 @@ it('wires the owner, ephemeral backend, timeline fold, internal sender and disco
   } finally {
     finish();
     disposeAllAgents();
+    closeMetricsStore();
     setMainWindow(null);
   }
 });

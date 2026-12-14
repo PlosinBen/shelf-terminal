@@ -12,6 +12,7 @@ interface ImportMeta {
 }
 
 interface ShelfApi {
+  openPerformanceMetrics(): Promise<void>;
   agentHistory: import('@shared/agent-history').AgentHistoryApi;
   authorization: {
     current(): Promise<import('@shared/authorization').AuthorizationRequest[]>;
@@ -315,6 +316,7 @@ interface ShelfApi {
 }
 
 interface Window {
+  performanceMetrics?: import('@shared/performance-metrics').PerformanceMetricsApi;
   shelfApi: ShelfApi;
 }
 

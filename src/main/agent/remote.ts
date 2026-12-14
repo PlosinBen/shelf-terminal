@@ -1,3 +1,4 @@
+import { METRICS_EXECUTION_ABORTED } from '@shared/performance-metrics';
 import { SKILL_RELOAD } from '@shared/skill-reload';
 import { parseAgentStreamDiagnostic } from '@shared/agent-stream-diagnostics';
 import { STOP_RECOVERY } from '@shared/agent-stop-recovery';
@@ -107,7 +108,7 @@ interface RemoteProcess {
    * the registration completes. Generator ends on first `state:'idle'` event.
    */
   registerSkillValidation?: (executionId: string, handler: (request: unknown) => void) => () => void;
-  registerExecution: (executionId: string, permissionHandler: PermissionHandler) => AsyncGenerator<AgentEvent>;
+  registerExecution: (executionId: string, permissionHandler: PermissionHandler, observeContent?: (event: AgentEvent) => void) => AsyncGenerator<AgentEvent>;
   /** Wait for agent-server's `{type:'ready'}` signal. Resolves false on timeout. */
   awaitReady: (timeoutMs?: number) => Promise<boolean>;
   onResponse: (requestId: string, expectedType: string, handler: (payload: any) => void) => () => void;
@@ -570,7 +571,7 @@ export function createRemoteBackend(
       // could arrive and get dropped as "unknown execution".
       opts?.onExecution?.(executionId);
       if (input.invocation && (!proc.registerSkillValidation || !opts?.validateSkillInvocation)) throw new Error('Skill invocation validation channel is unavailable');
-      const events = proc.registerExecution(executionId, permissionHandler);
+      const events = proc.registerExecution(executionId, permissionHandler, opts?.observeContent);
       const validationEpoch = initializationEpoch;
       const offValidation = input.invocation ? proc.registerSkillValidation!(executionId, raw => {
         if (!validSkillValidationRequest(raw)) { log.error('agent-remote', `malformed skill validation executionId=${executionId}`); return; }
@@ -1701,6 +1702,7 @@ export function parseRemoteMessage(msg: any): AgentEvent | null {
   if (msg.type === 'status') {
     return {
       type: 'status',
+      ...(msg[METRICS_EXECUTION_ABORTED] === true ? { executionAborted: true } : {}),
       payload: {
         state: msg.state,
         model: msg.model,

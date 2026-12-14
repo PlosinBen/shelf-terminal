@@ -442,12 +442,20 @@
 }
 
 .bottom-bar-memory {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
   color: var(--text-muted);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+.bottom-bar-memory:hover {
+  color: var(--text);
 }
 
 .bottom-bar-memory > span + span {

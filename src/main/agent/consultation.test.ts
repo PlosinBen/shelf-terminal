@@ -185,8 +185,8 @@ describe('consultation manager', () => {
     await f.running(id);
     expect(f.create).toHaveBeenCalledWith(expect.objectContaining({ projectId: caller.projectId }), 'claude', id, prefs, expect.anything(), undefined);
     expect(f.manager.get({}, caller)?.requestedModel).toBe(prefs.model);
-    expect(f.sessions[0].query).toHaveBeenCalledWith(expect.stringContaining(`Consultation ID: ${id}\n`));
-    expect(f.sessions[0].query).toHaveBeenCalledWith(expect.stringContaining(CONSULTATION_TOOL.SUBMIT));
+    expect(f.sessions[0].query).toHaveBeenCalledWith(expect.stringContaining(`Consultation ID: ${id}\n`), undefined);
+    expect(f.sessions[0].query).toHaveBeenCalledWith(expect.stringContaining(CONSULTATION_TOOL.SUBMIT), undefined);
     f.manager.dispose();
   });
 
@@ -263,7 +263,7 @@ describe('consultation manager', () => {
     await vi.waitFor(() => expect(f.manager.consult({ consultationId: id, prompt: 'Follow up' }, caller)).toEqual({ consultationId: id, state: 'running' }));
     await vi.waitFor(() => expect(f.sessions[0].query).toHaveBeenCalledTimes(2));
     expect(f.create).toHaveBeenCalledTimes(1);
-    expect(f.sessions[0].query).toHaveBeenLastCalledWith(expect.stringContaining('Follow up'));
+    expect(f.sessions[0].query).toHaveBeenLastCalledWith(expect.stringContaining('Follow up'), undefined);
     expect(f.manager.dismiss(caller.agentTabId, id)).toBe(true);
     expect(f.sessions[0].dispose).toHaveBeenCalledTimes(1);
     expect(f.manager.get({}, caller)).toBeNull();
