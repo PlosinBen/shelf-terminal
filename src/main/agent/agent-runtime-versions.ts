@@ -13,7 +13,7 @@ export const PROVIDER_RUNTIME_VERSIONS = {
     '@microsoft/copilot-sdk': '2.0.1',
   },
   [CODEX_PROVIDER]: {
-    '@openai/codex': '0.171.0',
+    '@openai/codex': '0.177.4',
   },
   [ANTIGRAVITY_PROVIDER]: { version: ANTIGRAVITY_VERSION },
 } as const;

@@ -47,7 +47,7 @@ describe('packaged provider runtimes', () => {
     ]);
   });
 
-  it('ships the Codex CLI and native tree as extra resources', () => {
+  it('ships the Codex CLI and native tree without voice assets', () => {
     expect(build.files).toContain('!node_modules/@openai/codex/**/*');
     expect(build.files).toContain('!node_modules/@openai/codex-*/**/*');
     expect(build.extraResources.filter(({ to }) => to.startsWith('codex-cli'))).toEqual([
@@ -59,6 +59,7 @@ describe('packaged provider runtimes', () => {
           'codex/package.json',
           'codex/LICENSE',
           'codex-*-*/vendor/**/*',
+          '!codex-*-*/vendor/*/codex-resources/voice{,/**/*}',
           'codex-*-*/package.json',
         ],
       },
