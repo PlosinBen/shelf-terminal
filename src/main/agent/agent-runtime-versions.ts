@@ -5,8 +5,8 @@ import { type RuntimeTarget, targetId, UnsupportedTargetError } from './runtime-
 /** Repository pins for the runtimes and SDKs shipped by Shelf (deployment#10). */
 export const PROVIDER_RUNTIME_VERSIONS = {
   [CLAUDE_PROVIDER]: {
-    '@anthropic-ai/claude-agent-sdk': '0.3.329',
-    '@anthropic-ai/sdk': '1.11.0',
+    '@anthropic-ai/claude-agent-sdk': '0.3.346',
+    '@anthropic-ai/sdk': '1.20.0',
   },
   [COPILOT_PROVIDER]: {
     '@github/copilot': '1.0.114',
