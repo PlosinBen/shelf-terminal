@@ -3,6 +3,8 @@ export const SHELL_COMMAND = { prompt: 'A', input: 'B', start: 'C', end: 'D' } a
 export const PTY_DATA_SOURCE = { live: 'live', replay: 'replay' } as const;
 export const PTY_SHELL_STATE_SOURCE = { live: 'live', snapshot: 'snapshot' } as const;
 export const TERMINAL_COMMAND_LIMIT = 10_000;
+export const TERMINAL_SELECTION_DRAFT_ACTION = 'terminalSelectionToAgentDraft';
+
 export const TERMINAL_JUMP_ACTION = {
   previous: 'terminalPreviousCommand',
   next: 'terminalNextCommand',

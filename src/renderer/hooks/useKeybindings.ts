@@ -19,8 +19,9 @@ import { OPEN_SHELF_MODAL_SURFACE } from '@shared/shelf-modal';
 import { ATTENTION_SURFACE, TOGGLE_ATTENTION_EVENT, attentionShortcutAction } from '../attention-navigation';
 import { WORKSPACE_CONTROL_SELECTOR } from '../utils/workspace-controls';
 import { formatCombo } from '../utils/format-keybinding';
-import { TERMINAL_JUMP_ACTION } from '@shared/terminal-shell-integration';
-import { terminalJumpForFocus } from '../components/TerminalView';
+import { TERMINAL_JUMP_ACTION, TERMINAL_SELECTION_DRAFT_ACTION } from '@shared/terminal-shell-integration';
+import { terminalJumpForFocus, terminalSelectionDraftForFocus } from '../components/TerminalView';
+import { terminalSelectionShortcutAllowed } from '../terminal-command-actions';
 import {
   computeVisibleProjectIndices,
   findDirectionalVisibleProjectIndex,
@@ -161,7 +162,9 @@ export function useKeybindings() {
       }
       if (modal && !modal.hasAttribute('data-workspace-shortcuts')
         && !(modal.classList.contains('agent-clear-history-dialog') && /^switchTab_[1-9]$/.test(raw))) return;
-      const fn = resolveAction(raw);
+      const fn = raw === TERMINAL_SELECTION_DRAFT_ACTION
+        ? (terminalSelectionShortcutAllowed(e, hasRendererOverlay()) ? terminalSelectionDraftForFocus() : null)
+        : resolveAction(raw);
 
       if (fn) {
         e.preventDefault();

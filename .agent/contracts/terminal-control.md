@@ -122,3 +122,11 @@ Main resolves an exact hostname through the launching connector independently of
 The gutter menu copies visible cells between `B` and `C` for the command and between `C` and `D` for output. Missing endpoints disable the corresponding copy action. Restore to Input requires a complete historical block whose single-line command matches input observed on the live prompt. It also requires a fresh live prompt at its original cursor position, an interactive normal buffer and no pending renderer writes. Editing keys, replayed history and input sequences of unknown origin fail the recall check.
 
 Main checks the registered tab and presentation owner on `pty:recall-command`. The prompt ID must still be the live empty prompt in a ready session. Input invalidates that ID. Main rejects line breaks and control characters and writes only the command text, leaving execution to the next user Enter.
+
+## Selection actions
+
+Right-click opens the Terminal selection menu only when xterm reports nonempty selection text. While TUI mouse tracking is active, the gesture requires Shift. Copy writes the selected text to the clipboard. Add selection to Agent draft is available when the source project has an editable Agent tab. The menu supports arrow navigation and Enter. Escape returns focus to Terminal.
+
+The optional **Add terminal selection to Agent draft** shortcut starts unbound. The capture-phase handler opens the same preview only from the focused Terminal with a nonempty selection and an eligible Agent target. Composition, repeat and renderer overlays block the shortcut.
+
+The preview uses xterm's visible selection and the originating tab's trusted live cwd, falling back to the project cwd when no live value is available. Selection works in sessions without OSC 133 command boundaries. The shared [Agent draft contract](agent-routing.md) covers size, target selection and confirmation.

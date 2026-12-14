@@ -2,7 +2,10 @@ import { expect, it, vi } from 'vitest';
 import { appendComposerText, composerDrafts, subscribeComposerDraft, updateComposerDraft } from './project-window-state';
 import {
   canRecallTerminalCommand, editableAgentTargets, terminalDraftBytes, terminalDraftPreview, TERMINAL_DRAFT_MAX_BYTES,
+  terminalContextSelection, terminalSelectionDraftPreview, terminalSelectionShortcutAllowed,
 } from './terminal-command-actions';
+import { DEFAULT_KEYBINDINGS } from '@shared/defaults';
+import { TERMINAL_SELECTION_DRAFT_ACTION } from '@shared/terminal-shell-integration';
 
 const emptyPrompt = { complete: true, interactive: true, empty: true };
 
@@ -21,6 +24,7 @@ it('selects only editable Agent tabs within the source project', () => {
     { id: 'shell', type: 'terminal' }, { id: 'readonly', type: 'agent' }, { id: 'ready', type: 'agent' },
   ] };
   expect(editableAgentTargets('same', project, id => id !== 'readonly')).toEqual([project.tabs[2]]);
+  expect(editableAgentTargets('same', project, () => false)).toEqual([]);
   expect(editableAgentTargets('other', project, () => true)).toEqual([]);
 });
 
@@ -34,6 +38,46 @@ it('caps the complete draft in UTF-8 bytes and marks the truncation', () => {
   expect(draft.truncated).toBe(true);
   expect(terminalDraftBytes(draft.text)).toBeLessThanOrEqual(TERMINAL_DRAFT_MAX_BYTES);
   expect(terminalDraftPreview({ cwd: '台'.repeat(6000), exitCode: 0 }).truncated).toBe(true);
+});
+
+it('formats the visible selection with its directory and applies the shared UTF-8 limit', () => {
+  expect(terminalSelectionDraftPreview('line\n\tnext\x07', '/live')).toEqual({
+    text: 'Directory: /live\nSelection:\nline\n\tnext',
+    truncated: false,
+  });
+  const draft = terminalSelectionDraftPreview('😀'.repeat(5000), '/project');
+  expect(draft.text).toMatch(/^Directory: \/project\nSelection:\n😀+\n\[Terminal context truncated\]$/u);
+  expect(draft.truncated).toBe(true);
+  expect(TERMINAL_DRAFT_MAX_BYTES - terminalDraftBytes(draft.text)).toBeLessThan(4);
+  expect(terminalDraftBytes(draft.text)).toBeLessThanOrEqual(TERMINAL_DRAFT_MAX_BYTES);
+});
+
+it('allows the selection menu only for nonempty selection and respects TUI mouse tracking unless Shift is held', () => {
+  const term = {
+    hasSelection: vi.fn(() => false),
+    getSelection: vi.fn(() => 'selected'),
+    modes: { mouseTrackingMode: 'none' },
+  };
+  expect(terminalContextSelection(term, false)).toBe('');
+  expect(term.getSelection).not.toHaveBeenCalled();
+  term.hasSelection.mockReturnValue(true);
+  term.getSelection.mockReturnValueOnce('');
+  expect(terminalContextSelection(term, false)).toBe('');
+  expect(terminalContextSelection(term, false)).toBe('selected');
+  term.modes.mouseTrackingMode = 'any';
+  expect(terminalContextSelection(term, false)).toBe('');
+  expect(terminalContextSelection(term, true)).toBe('selected');
+});
+
+it('leaves the selection shortcut unbound and ignores composition, repeats and open overlays', () => {
+  expect(DEFAULT_KEYBINDINGS[TERMINAL_SELECTION_DRAFT_ACTION]).toBe('');
+  const event = { defaultPrevented: false, isComposing: false, repeat: false, keyCode: 0 };
+  expect(terminalSelectionShortcutAllowed(event, false)).toBe(true);
+  expect(terminalSelectionShortcutAllowed(event, true)).toBe(false);
+  expect(terminalSelectionShortcutAllowed({ ...event, isComposing: true }, false)).toBe(false);
+  expect(terminalSelectionShortcutAllowed({ ...event, keyCode: 229 }, false)).toBe(false);
+  expect(terminalSelectionShortcutAllowed({ ...event, repeat: true }, false)).toBe(false);
+  expect(terminalSelectionShortcutAllowed({ ...event, defaultPrevented: true }, false)).toBe(false);
 });
 
 it('publishes an append to the mounted composer and keeps its attachments', () => {

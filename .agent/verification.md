@@ -249,6 +249,8 @@ Renderer 串流回歸由 `src/renderer/agentTabStore.test.ts` 的假計時器驗
 
 `npm run test:e2e -- e2e/terminal-command-actions.spec.ts` 用真實 zsh 核對 gutter 選單鍵盤操作、系統剪貼簿，以及還原指令後由 Enter 執行。在兩個已開啟的 Agent 中選擇目標，驗證可編輯預覽、既有草稿與附件保留、焦點移交和 Agent send IPC 次數為零。Playwright output 保存選單、預覽與 composer 截圖。單測核對 prompt 資格、PTY owner、UTF-8 截斷及草稿訂閱。
 
+同一 spec 在沒有新增 command marker 的巢狀 shell 以滑鼠反白，核對空選取的右鍵行為、無可編輯 Agent 時停用追加、系統剪貼簿、鍵盤回焦，以及透過 Settings 綁定後從聚焦 Terminal 開啟預覽。預覽核對來源分頁的 live cwd、字節上限及刪減後的內容，並確認已掛載的 composer 保留既有草稿與附件、取得焦點且送出 IPC 為零。Playwright output 保存選取選單與預覽的 Electron 截圖。單測覆蓋 TUI mouse tracking 的 Shift 條件、快捷鍵護欄與多位元組截斷。
+
 Antigravity E2E 在首個 prompt 前於狀態列確認 model／effort／mode，並以 fixture 的 prompt 序號與有效設定驗證首次送出。Adapter unit 覆蓋並行 probe 共用初始化、已保存 ID 的恢復、建立失敗重試與 dispose 後的延遲回覆。
 
 Antigravity dev 手動登入 fixture 經 Copy URL、Cancel、錯誤碼重試及同一 View 的 ACP 確認。以 90 字元假碼測量正常視窗的遮罩字元可見範圍，並在窄視窗檢查欄位縮放、保留輸入及外層無橫向溢出。真人驗收可用 `SHELF_DEV_USER_DATA_DIR="$HOME/Library/Application Support/shelf-terminal-agy-copy-login-dev" npm run dev`，連上本機 Project，在 Antigravity View 按 Log in 和 Copy URL，將網址貼進要使用的 Chrome profile，將 Google 顯示的授權碼貼回原 View。ACP 確認成功後應可輸入。可離開並重開同一 dev profile 核對憑證沿用。

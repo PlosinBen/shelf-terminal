@@ -410,6 +410,9 @@
   background: var(--bg-secondary);
   box-shadow: var(--elevation-popup);
 }
+.terminal-selection-menu {
+  --command-menu-top: clamp(var(--space-2), var(--command-menu-y), calc(100vh - 105px));
+}
 .terminal-command-menu header {
   display: grid;
   gap: var(--space-1);

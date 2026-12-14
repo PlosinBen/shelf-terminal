@@ -8,6 +8,8 @@ import { WebglAddon } from '@xterm/addon-webgl';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import {
   useStore,
+  getActiveProjectId,
+  getProjectById,
   useTerminalInitPhase,
   markUnread,
   initializeTerminalLifecycle,
@@ -23,7 +25,14 @@ import type { TerminalPreviewInput } from '@shared/link-open-intent';
 import type { PtyDataSource, PtyShellStatePayload, TerminalBoundary } from '@shared/terminal-shell-integration';
 import { TerminalCommandBlocks, type TerminalJump } from '../terminal-command-blocks';
 import { setTerminalDirectory } from '../terminal-location';
-import { TerminalCommandMenu } from './TerminalCommandMenu';
+import { TerminalCommandMenu, TerminalSelectionActions } from './TerminalCommandMenu';
+import { canEditAgentDraft } from '../agent-composer-availability';
+import { editableAgentTargets, terminalContextSelection, terminalSelectionText } from '../terminal-command-actions';
+import { hasRendererOverlay } from '../utils/renderer-overlay';
+
+type TerminalActions =
+  | { kind: 'command'; id: number; origin: HTMLElement }
+  | { kind: 'selection'; selection: string; cwd: string; anchor?: { x: number; y: number } };
 
 interface Props {
   tabId: string;
@@ -42,6 +51,7 @@ interface CachedTerminal {
   fitAddon: FitAddon;
   searchAddon: SearchAddon;
   opened: boolean;
+  prepareSelectionDraft?: () => (() => void) | null;
   blocks: TerminalCommandBlocks;
   webgl?: WebglAddon;
   webglRetry?: ReturnType<typeof setTimeout>;
@@ -106,14 +116,20 @@ export function fitTerminal(tabId: string): void {
   terminalCache.get(tabId)?.fitAddon.fit();
 }
 
-export function terminalJumpForFocus(direction: TerminalJump): (() => void) | null {
+function focusedTerminal(): CachedTerminal | undefined {
   for (const terminal of terminalCache.values()) {
-    if (terminal.term.textarea && terminal.term.textarea === document.activeElement
-      && terminal.term.textarea.getClientRects().length > 0) {
-      return () => terminal.blocks.jump(direction);
-    }
+    const textarea = terminal.term.textarea;
+    if (textarea && textarea === document.activeElement && textarea.getClientRects().length > 0) return terminal;
   }
-  return null;
+}
+
+export function terminalJumpForFocus(direction: TerminalJump): (() => void) | null {
+  const terminal = focusedTerminal();
+  return terminal ? () => terminal.blocks.jump(direction) : null;
+}
+
+export function terminalSelectionDraftForFocus(): (() => void) | null {
+  return focusedTerminal()?.prepareSelectionDraft?.() ?? null;
 }
 
 function disposeWebgl(cached: CachedTerminal) {
@@ -152,7 +168,7 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
   const { settings } = useStore();
   const initPhase = useTerminalInitPhase(tabId);
   const theme = getTheme(settings.themeName);
-  const [commandMenu, setCommandMenu] = useState<{ id: number; origin: HTMLElement }>();
+  const [actions, setActions] = useState<TerminalActions>();
 
   useAttachmentPaste(containerRef, {
     connection,
@@ -198,7 +214,14 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
     }
 
     const { term, fitAddon, blocks } = cached;
-    blocks.onOpenActions = (id, origin) => { if (visibleRef.current) setCommandMenu({ id, origin }); };
+    blocks.onOpenActions = (id, origin) => { if (visibleRef.current) setActions({ kind: 'command', id, origin }); };
+    const currentDirectory = () => blocks.currentDirectory() ?? getProjectById(projectId)?.cwd ?? cwd;
+    cached.prepareSelectionDraft = () => {
+      if (!visibleRef.current || getActiveProjectId() !== projectId) return null;
+      const selection = terminalSelectionText(term);
+      if (!selection || !editableAgentTargets(projectId, getProjectById(projectId), canEditAgentDraft).length) return null;
+      return () => setActions({ kind: 'selection', selection, cwd: currentDirectory() });
+    };
 
     if (cached.opened) {
       if (term.element) {
@@ -269,17 +292,42 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
       }
     });
     resizeObserver.observe(container);
-    const selectOutput = (event: MouseEvent) => blocks.selectByClick(event);
-    container.addEventListener('mousedown', selectOutput, true);
+    const handleMouseDown = (event: MouseEvent) => {
+      // xterm on macOS uses Option for forced selection. Keep our Shift
+      // context-menu gesture out of the PTY on every platform.
+      if (event.button === 2 && event.shiftKey && term.modes.mouseTrackingMode !== 'none'
+        && terminalSelectionText(term) && visibleRef.current && !hasRendererOverlay()) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      blocks.selectByClick(event);
+    };
+    const openSelectionMenu = (event: MouseEvent) => {
+      if (!visibleRef.current || event.defaultPrevented || hasRendererOverlay()) return;
+      const selection = terminalContextSelection(term, event.shiftKey);
+      if (!selection) return;
+      event.preventDefault();
+      event.stopPropagation();
+      term.focus();
+      setActions({
+        kind: 'selection', selection, cwd: currentDirectory(),
+        anchor: { x: event.clientX, y: event.clientY },
+      });
+    };
+    container.addEventListener('mousedown', handleMouseDown, true);
+    container.addEventListener('contextmenu', openSelectionMenu, true);
 
     return () => {
+      cached.prepareSelectionDraft = undefined;
       blocks.onOpenActions = undefined;
       blocks.hideOverlays();
       onDataDispose.dispose();
       onResizeDispose.dispose();
       removePtyHandlers();
       resizeObserver.disconnect();
-      container.removeEventListener('mousedown', selectOutput, true);
+      container.removeEventListener('mousedown', handleMouseDown, true);
+      container.removeEventListener('contextmenu', openSelectionMenu, true);
     };
   }, [tabId]);
 
@@ -308,7 +356,7 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
     if (!cached) return;
     cached.term.options.cursorBlink = visible;
     if (!visible) {
-      setCommandMenu(undefined);
+      setActions(undefined);
       return;
     }
 
@@ -342,9 +390,13 @@ export function TerminalView({ tabId, projectId, cwd, connection, initScript, ta
       {initPhase === PTY_INIT_PRESENTATION_PHASE.initializing && visible && (
         <div className="terminal-loading">Loading...</div>
       )}
-      {visible && commandMenu && blocks && <TerminalCommandMenu
-        {...commandMenu} tabId={tabId} projectId={projectId} projectCwd={cwd} blocks={blocks}
-        dismiss={() => setCommandMenu(undefined)}
+      {visible && actions?.kind === 'command' && blocks && <TerminalCommandMenu
+        id={actions.id} origin={actions.origin} tabId={tabId} projectId={projectId} projectCwd={cwd} blocks={blocks}
+        dismiss={() => setActions(undefined)}
+      />}
+      {visible && actions?.kind === 'selection' && <TerminalSelectionActions
+        projectId={projectId} selection={actions.selection} cwd={actions.cwd} anchor={actions.anchor}
+        dismiss={() => setActions(undefined)}
       />}
     </>
   );

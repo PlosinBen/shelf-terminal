@@ -1,7 +1,7 @@
 import React from 'react';
 import { moveMenuFocus } from '../../utils/renderer-overlay';
 import { comboToLabel } from '../../hooks/useKeybindings';
-import { TERMINAL_JUMP_ACTION } from '@shared/terminal-shell-integration';
+import { TERMINAL_JUMP_ACTION, TERMINAL_SELECTION_DRAFT_ACTION } from '@shared/terminal-shell-integration';
 import {
   FOCUS_WORKSPACE_CONTROLS_ACTION,
   TOGGLE_CONNECTED_FILTER_ACTION,
@@ -35,6 +35,7 @@ const ACTION_LABELS: Record<KeybindingAction, string> = {
   [TERMINAL_JUMP_ACTION.previous]: 'Terminal: Previous Command',
   [TERMINAL_JUMP_ACTION.next]: 'Terminal: Next Command',
   [TERMINAL_JUMP_ACTION.failure]: 'Terminal: Previous Failed Command',
+  [TERMINAL_SELECTION_DRAFT_ACTION]: 'Add terminal selection to Agent draft',
 };
 
 interface Props {

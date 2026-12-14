@@ -395,6 +395,7 @@ export type KeybindingAction =
   | typeof FOCUS_WORKSPACE_CONTROLS_ACTION
   | 'quickNote'
   | typeof import('./terminal-shell-integration').TERMINAL_JUMP_ACTION[keyof typeof import('./terminal-shell-integration').TERMINAL_JUMP_ACTION]
+  | typeof import('./terminal-shell-integration').TERMINAL_SELECTION_DRAFT_ACTION
   | typeof TOGGLE_CONNECTED_FILTER_ACTION;
 
 export type KeybindingConfig = Record<KeybindingAction, string>;
