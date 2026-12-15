@@ -2,6 +2,7 @@ import { createDoubleShift } from '@shared/double-shift';
 import { keyCombo } from '@shared/key-combo';
 import { BrowserWindow, ipcMain, type WebContents } from 'electron';
 import { z } from 'zod';
+import { isAgentProvider, type AgentProvider } from '@shared/agent-providers';
 import { IPC } from '@shared/ipc-channels';
 import { DOUBLE_SHIFT, SEARCH_EVERYWHERE_ACTION, type SearchRuntimeReport, type SearchSnapshot } from '@shared/search-everywhere';
 import { TAB_TYPES } from '@shared/types';
@@ -15,7 +16,14 @@ const destinationSchema = z.object({ projectId: z.string(), tabId: z.string().op
 const reportSchema = z.object({
   projects: z.array(z.object({
     id: z.string(),
-    tabs: z.array(z.object({ id: z.string(), title: z.string(), type: z.enum(TAB_TYPES), url: z.string().optional() })),
+    tabs: z.array(z.object({
+      id: z.string(),
+      title: z.string(),
+      type: z.enum(TAB_TYPES),
+      url: z.string().optional(),
+      provider: z.custom<AgentProvider>(isAgentProvider).optional(),
+      sessionName: z.string().trim().min(1).optional(),
+    })),
   })),
   active: destinationSchema.optional(),
 });

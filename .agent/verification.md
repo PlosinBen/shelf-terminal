@@ -583,6 +583,8 @@ On macOS the Search Everywhere spec invokes the installed Edit menu callback and
 
 The Search Everywhere unit tests cover fuzzy scoring, bare Shift timing, scoped runtime reports, stable destination IDs, stale jumps, focus after confirmation, activation without a connection request, and cancellation of outdated provider responses. The menu template unit test checks placement, callback invocation and the absence of an accelerator.
 
+Search provider unit tests check compound token order, whitespace, missing tokens, single-token scoring, alias matches, Unicode highlight unions and Agent subtitle deduplication. The IPC unit test checks that Agent metadata reaches snapshots from main and detached owners. The Electron spec searches for a renamed Agent by project, provider and tab name, checks title and subtitle marks, saves `compound-agent-search.png` and confirms navigation to that live tab.
+
 The recents store unit tests cover atomic file round-trips, independent project and tab limits, debouncing, immediate flush, canonical project filtering and removal, and empty fallback for missing or invalid files. The Search Everywhere spec quits Electron and relaunches the same isolated profile, then checks the order of the restored project options and the absence of old runtime tab IDs.
 
 

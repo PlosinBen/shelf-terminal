@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
+import { isAgentProvider } from '@shared/agent-providers';
 import { detachedProjectId, getDetachedProjects } from '../project-window-state';
 import { getProjectById, getProjectIndexById, getUiSliceSnapshot, setActiveProjectById, setActiveTab, useStore } from '../store';
 import { isWorktreeUnavailable } from '@shared/worktree';
@@ -24,7 +25,17 @@ export function useSearchRuntime(suspendedProject: string | null) {
         active,
         projects: owned.map(project => ({
           id: project.id,
-          tabs: project.tabs.map(tab => ({ id: tab.id, title: tab.label, type: tab.type, url: tab.url })),
+          tabs: project.tabs.map(tab => {
+            const summary = { id: tab.id, title: tab.label, type: tab.type, url: tab.url };
+            if (tab.type !== 'agent') return summary;
+            const view = tab.sessionId ? project.agentViews[tab.sessionId] : undefined;
+            const provider = view ? view.provider : tab.provider;
+            return {
+              ...summary,
+              provider: isAgentProvider(provider) ? provider : undefined,
+              sessionName: view?.name?.trim() || undefined,
+            };
+          }),
         })),
       });
     };

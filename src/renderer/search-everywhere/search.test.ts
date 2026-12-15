@@ -143,7 +143,7 @@ describe('current search destinations', () => {
       { title: parent.title, badges: ['Local', 'Current'] },
       { title: child.title, badges: ['Worktree', 'Local'] },
     ]);
-    expect(projects.items[1].subtitleIndices).toHaveLength(parent.title.length);
+    expect(projects.items[1].subtitleIndices?.map(index => projects.items[1].subtitle?.[index]).join('')).toBe('AlphaWorkspace');
     expect(projects.items.map(item => item.score)).toEqual(runSearch(parent.title, undefined)[0].items.map(item => item.score));
   });
 
@@ -196,4 +196,64 @@ it('deduplicates visited project and tab identities while keeping the most recen
   const tab = { projectId: 'p', tabId: 't' };
   const otherTab = { projectId: 'q', tabId: 't' };
   expect(recordRecent([project, tab, otherTab], tab)).toEqual([tab, project, otherTab]);
+});
+
+describe('compound project and tab matching', () => {
+  const project: SearchProjectSummary = {
+    id: 'shelf', title: '🍵Shelf', name: 'Shelf', location: '/repo', connection: 'Local',
+    detached: false, unavailable: false,
+    tabs: [{ id: 'review', title: '🍵Review', type: 'agent', provider: 'fake', sessionName: 'Release audit' }],
+  };
+  const options = { signal: new AbortController().signal };
+
+  function providers(data = project) {
+    return createSearchProviders({ projects: [data], recents: [] }, undefined, vi.fn());
+  }
+
+  it('requires every token and keeps scores and sorted Unicode marks under reordering', async () => {
+    const [projects, tabs] = providers();
+    const query = 'Review vie Shelf audit';
+    const results = await tabs.search(query, options);
+    expect(results).toMatchObject([{
+      title: '🍵Review',
+      subtitle: '🍵Shelf · Test Agent · Release audit',
+      titleIndices: [1, 2, 3, 4, 5, 6],
+      subtitleIndices: [1, 2, 3, 4, 5, 30, 31, 32, 33, 34],
+    }]);
+    const reversed = await tabs.search('  audit\tShelf\n vie  Review ', options);
+    expect(reversed).toMatchObject(results.map(({ score, titleIndices, subtitleIndices }) => ({ score, titleIndices, subtitleIndices })));
+    expect(await tabs.search(`${query} zzmissing`, options)).toEqual([]);
+    expect(await projects.search('repo\tShelf', options)).toMatchObject([{
+      titleIndices: [1, 2, 3, 4, 5],
+      subtitleIndices: [1, 2, 3, 4],
+    }]);
+    expect(await projects.search('Shelf zzmissing', options)).toEqual([]);
+  });
+
+  it('preserves single-token weighting and gives an alias-only hit no visible marks', async () => {
+    const [, tabs] = providers();
+    for (const token of ['Review', 'Shelf', 'Test', 'fake']) {
+      const title = fuzzy('🍵Review', token);
+      const subtitle = fuzzy('🍵Shelf · Test Agent · Release audit', token);
+      const bestAlias = Math.max(...['agent', '/repo', 'Shelf', 'fake'].map(alias => fuzzy(alias, token)?.score ?? 0));
+      expect(await tabs.search(token, options)).toMatchObject([{
+        score: Math.max(title?.score ?? 0, (subtitle?.score ?? 0) * 0.8, bestAlias * 0.7),
+        titleIndices: title?.indices,
+        subtitleIndices: subtitle?.indices,
+      }]);
+    }
+  });
+
+  it.each([
+    ['Codex', ' codex ', '🍵Shelf'],
+    ['Codex 2', 'Codex 2', '🍵Shelf'],
+    ['Review', 'Codex', '🍵Shelf · Codex'],
+    ['Review', 'Release audit', '🍵Shelf · Codex · Release audit'],
+    ['Review', 'Codex 10', '🍵Shelf · Codex 10'],
+    ['Codex migration', 'Release audit', '🍵Shelf · Codex · Release audit'],
+    ['Codex 1', 'Release audit', '🍵Shelf · Codex · Release audit'],
+  ])('deduplicates Agent title %s and session %s', async (title, sessionName, subtitle) => {
+    const [, tabs] = providers({ ...project, tabs: [{ id: 'agent', title, type: 'agent', provider: 'codex', sessionName }] });
+    expect(await tabs.search('Codex', options)).toMatchObject([{ title, subtitle, badges: ['Agent'] }]);
+  });
 });

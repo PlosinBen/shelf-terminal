@@ -59,17 +59,21 @@ it('aggregates owner-scoped live tabs and confirms jumps from both windows befor
   const confirm = listener(IPC.SEARCH_EVERYWHERE_CONFIRM);
 
   const tab = (id: string) => ({ id, title: id, type: 'terminal' });
-  report(main, { projects: [{ id: 'alpha', tabs: [tab('a')] }, { id: 'beta', tabs: [tab('stale')] }] });
+  const agent = (id: string, provider: string, sessionName: string) => ({ id, title: id, type: 'agent', provider, sessionName });
+  const alphaTab = agent('a', 'codex', 'Review');
+  const betaTab = agent('b', 'fake', 'Test Agent 2');
+  report(main, { projects: [{ id: 'alpha', tabs: [alphaTab] }, { id: 'beta', tabs: [tab('stale')] }] });
   report(detached, {
-    projects: [{ id: 'beta', tabs: [tab('b')] }, { id: 'gamma', tabs: [tab('foreign')] }],
+    projects: [{ id: 'beta', tabs: [{ ...betaTab, sessionName: ' Test Agent 2 ' }] }, { id: 'gamma', tabs: [tab('foreign')] }],
     active: { projectId: 'beta', tabId: 'b' },
   });
+  report(detached, { projects: [{ id: 'beta', tabs: [agent('invalid', 'unknown', 'Invalid')] }] });
 
   for (const sender of [main, detached]) {
     expect(snapshot(sender)).toMatchObject({
       projects: [
-        { id: 'alpha', detached: false, tabs: [tab('a')] },
-        { id: 'beta', detached: true, tabs: [tab('b')] },
+        { id: 'alpha', detached: false, tabs: [alphaTab] },
+        { id: 'beta', detached: true, tabs: [betaTab] },
         { id: 'gamma', detached: false, tabs: [] },
       ],
       recents: [{ projectId: 'beta', tabId: 'b' }, { projectId: 'beta' }],
@@ -80,7 +84,7 @@ it('aggregates owner-scoped live tabs and confirms jumps from both windows befor
   const searchOptions = { signal: new AbortController().signal };
   for (const query of ['(detached)', 'beta-checkout', 'Archived Worktree']) {
     expect(await projects.search(query, searchOptions)).toMatchObject([{ title: 'beta-checkout (detached)' }]);
-    expect(await tabs.search(query, searchOptions)).toMatchObject([{ title: 'b', subtitle: 'beta-checkout (detached)' }]);
+    expect(await tabs.search(query, searchOptions)).toMatchObject([{ title: 'b', subtitle: 'beta-checkout (detached) · Test Agent 2' }]);
   }
   const subframe = { ...main, senderFrame: {} };
   expect(() => snapshot(subframe)).toThrow('Search requires a Shelf window');

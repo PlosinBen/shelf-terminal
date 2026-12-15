@@ -436,6 +436,8 @@ The metrics preload exposes `window.performanceMetrics`. Its main frame can invo
 
 The shared [search DTOs](../../src/shared/search-everywhere.ts) define the compact project and tab summaries. `shelfApi.searchEverywhere.report` sends a window's current runtime tabs and optional last-visited destination. Main accepts the report only from an authorized top-level frame and filters entries by current presentation ownership. `snapshot()` reads canonical project summaries, the owning windows' runtime tabs and session recents. `onChanged` signals that a new snapshot is available.
 
+Live Agent tab summaries may include `provider`, a registered provider key, and `sessionName`, the trimmed nonblank name of the bound Agent View. Main validates both optional fields and preserves them in the snapshot from the current owner.
+
 `jump(destination)` returns a boolean. Main routes through `onNavigate` with a request ID and the stable project and optional tab IDs. The destination's top-level frame rechecks its local project and tab before sending `confirm`. Main waits up to two seconds and rechecks window ownership before focusing a different window.
 
 `shelfApi.searchEverywhere.onOpen(callback)` subscribes to the payload-free `search-everywhere:open` event in both Shelf renderers. macOS Edit → Search Everywhere… sends the event to the focused main or detached project window, defaulting to the main window when no Shelf work window is focused. A shortcut recognized in a focused Web guest sends the same event to the owning renderer.

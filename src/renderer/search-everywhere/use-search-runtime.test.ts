@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { Events, on } from '../events';
-import { __resetStoreForTests, getActiveProjectId, getProjectById, setProjects } from '../store';
+import { __resetStoreForTests, addTab, getActiveProjectId, getProjectById, setProjects } from '../store';
 import type { Project } from '@shared/projects';
 import { useSearchRuntime } from './use-search-runtime';
 
@@ -17,8 +17,8 @@ afterEach(() => {
   __resetStoreForTests();
 });
 
-it('activates a disconnected project without requesting a connection', () => {
-  const projects: Project[] = ['alpha', 'gamma'].map(id => ({
+function project(id: string): Project {
+  return {
     id,
     name: id,
     cwd: `/repo/${id}`,
@@ -33,8 +33,39 @@ it('activates a disconnected project without requesting a connection', () => {
     worktreeBranch: null,
     baseBranch: null,
     agentViews: {},
-  }));
-  setProjects(projects);
+  };
+}
+
+it('publishes trimmed bound Agent metadata, using the runtime provider for a missing View', () => {
+  const alpha = project('alpha');
+  const boundView = { provider: 'fake', name: ' Release audit ', prefs: {} };
+  setProjects([{ ...alpha, agentViews: { bound: boundView, missing: { ...boundView, name: 'Previous view' } } }]);
+  const bound = addTab(0, 'Review', undefined, undefined, 'agent', 'fake', undefined, 'bound');
+  const missing = addTab(0, 'Stale View', undefined, undefined, 'agent', 'fake', undefined, 'missing');
+  const terminal = addTab(0, 'Console');
+  setProjects([{ ...alpha, agentViews: { bound: boundView } }]);
+  const report = vi.fn();
+  vi.stubGlobal('window', {
+    addEventListener: vi.fn(),
+    shelfApi: {
+      projectWindow: { onChanged: vi.fn() },
+      searchEverywhere: { report, onNavigate: vi.fn() },
+    },
+  });
+
+  useSearchRuntime(null);
+  expect(report.mock.lastCall?.[0].projects).toEqual([{
+    id: 'alpha',
+    tabs: [
+      { id: bound?.id, title: 'Review', type: 'agent', url: undefined, provider: 'fake', sessionName: 'Release audit' },
+      { id: missing?.id, title: 'Stale View', type: 'agent', url: undefined, provider: 'fake', sessionName: undefined },
+      { id: terminal?.id, title: 'Console', type: 'terminal', url: undefined },
+    ],
+  }]);
+});
+
+it('activates a disconnected project without requesting a connection', () => {
+  setProjects(['alpha', 'gamma'].map(project));
   expect(getActiveProjectId()).toBe('alpha');
   const onNavigate = vi.fn();
   const confirm = vi.fn();

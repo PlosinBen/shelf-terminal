@@ -1,3 +1,4 @@
+import type { AgentProvider } from './agent-providers';
 import type { Destination } from './search-recents';
 import type { TabType } from './types';
 
@@ -9,6 +10,8 @@ export interface SearchTabSummary {
   title: string;
   type: TabType;
   url?: string;
+  provider?: AgentProvider;
+  sessionName?: string;
 }
 
 export interface SearchProjectSummary {

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
-import { closeTestApp, connectToProject, expect, selectTheme, test } from './helpers';
+import { closeTestApp, connectToProject, expect, openAgentTab, selectTheme, test } from './helpers';
 import { launchElectron } from './launch-electron';
 import { IPC } from '../src/shared/ipc-channels';
 
@@ -171,7 +171,7 @@ test.describe('Search Everywhere', () => {
     await expect(currentBadge(parent)).toBeVisible();
     await expect(parent).toHaveAttribute('aria-selected', 'true');
     await expect(worktree.getByText('Worktree', { exact: true })).toBeVisible();
-    await expect(worktree.locator('.search-everywhere-subtitle mark')).toHaveCount('Alpha Workspace'.length);
+    await expect(worktree.locator('.search-everywhere-subtitle mark')).toHaveText(Array.from('AlphaWorkspace'));
     const activeTab = result(page, /Alpha Console/);
     await expect(currentBadge(activeTab)).toBeVisible();
 
@@ -309,6 +309,27 @@ test.describe('Search Everywhere', () => {
     await expect(result(page, /Alpha Workspace.*Window/).first()).toBeVisible();
     await expect(dialog(page).getByText('Current', { exact: true })).toHaveCount(0);
     await expect(dialog(detached)).toBeHidden();
+  });
+
+  test('matches a compound Agent query and jumps to the runtime tab', async ({}, info) => {
+    await connect(page, 'Alpha Workspace');
+    await openAgentTab(page);
+    await renameTab(page, 'Release Review');
+    await connect(page, 'Beta Platform');
+
+    await doubleShift(page);
+    await input(page).fill('Claude Alpha Review');
+    const agent = result(page, /Release Review/);
+    await expect(dialog(page).getByRole('group', { name: 'Tabs' }).getByRole('option')).toHaveCount(1);
+    await expect(agent.locator('.search-everywhere-subtitle')).toHaveText('Alpha Workspace · Claude');
+    await expect(agent.locator('.search-everywhere-title mark')).toHaveText(Array.from('Review'));
+    await expect(agent.locator('.search-everywhere-subtitle mark')).toHaveText(Array.from('AlphaClaude'));
+    await page.screenshot({ path: info.outputPath('compound-agent-search.png') });
+    await input(page).press('Enter');
+    await expect(dialog(page)).toBeHidden();
+    await expect(row(page, 'Alpha Workspace')).toHaveClass(/active/);
+    await expect(page.locator('.tab-bar:visible .tab.active')).toContainText('Release Review');
+    await expect(page.locator('.agent-textarea:visible')).toBeEnabled();
   });
 
   test('finds live tabs and jumps in both directions across project windows', async () => {
