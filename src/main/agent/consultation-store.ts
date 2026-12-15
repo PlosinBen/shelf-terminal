@@ -6,10 +6,20 @@ import type { ConsultationRawEvent, ConsultationSnapshot } from '@shared/agent-c
 import type { WorktreePrefs } from '@shared/worktree-agent-prefs';
 import { projectDir } from '../project-storage';
 
+export interface ConsultationDelivery {
+  status: 'unsent' | 'in-flight';
+  readonly sequence: number;
+  readonly content: string;
+  readonly state: 'completed' | 'failed' | 'idle';
+  readonly model?: string;
+  readonly duration: string;
+}
+
 export interface ConsultationRecord {
   snapshot: ConsultationSnapshot;
   history: ConsultationRawEvent[];
   prefs?: WorktreePrefs;
+  delivery?: ConsultationDelivery;
 }
 
 function directory(projectId: string) {
@@ -36,11 +46,16 @@ export const consultationStore = {
       if (!file.endsWith('.json') || !validId(id)) continue;
       try {
         const record = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')) as ConsultationRecord;
-        const { snapshot, history } = record;
+        const { snapshot, history, delivery } = record;
         if (snapshot?.consultationId !== id || snapshot.projectId !== projectId || snapshot.dismissed !== false
           || typeof snapshot.ownerAgentViewId !== 'string' || !isAgentProvider(snapshot.provider)
           || !['starting', 'running', 'idle', 'completed', 'failed'].includes(snapshot.state)
           || !Array.isArray(history)) throw new Error('Invalid consultation record');
+        if (delivery !== undefined && (!delivery || !['unsent', 'in-flight'].includes(delivery.status)
+          || !Number.isSafeInteger(delivery.sequence) || delivery.sequence < 1
+          || !['completed', 'failed', 'idle'].includes(delivery.state)
+          || typeof delivery.content !== 'string' || typeof delivery.duration !== 'string'
+          || (delivery.model !== undefined && typeof delivery.model !== 'string'))) throw new Error('Invalid consultation delivery');
         if (ownerAgentViewId === undefined || snapshot.ownerAgentViewId === ownerAgentViewId) records.push(record);
       } catch (error) {
         log.warn('consultation-store', `Could not read consultation ${id}`, error);
@@ -48,12 +63,12 @@ export const consultationStore = {
     }
     return records;
   },
-  save({ snapshot, history, prefs }: ConsultationRecord): void {
+  save({ snapshot, history, prefs, delivery }: ConsultationRecord): void {
     const dir = directory(snapshot.projectId);
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     const file = path.join(dir, `${snapshot.consultationId}.json`);
     const temp = `${file}.tmp`;
-    fs.writeFileSync(temp, JSON.stringify({ snapshot, history, prefs }), { mode: 0o600 });
+    fs.writeFileSync(temp, JSON.stringify({ snapshot, history, prefs, delivery }), { mode: 0o600 });
     fs.renameSync(temp, file);
   },
   remove(projectId: string, id: string): void {

@@ -40,6 +40,8 @@ Autopilot worker 授權由 `e2e/agent-delegation.spec.ts` 核對選擇、取消�
 
 `e2e/agent-delegation.spec.ts` 核對 parent 的回報提醒與直接回報卡、LLM 喚醒及 worker 任務氣泡。`e2e/worktree-manual-create.spec.ts` 的手動接續案例核對 parent 的 task resume 卡。`e2e/agent-consultation.spec.ts` 核對結論卡的 provider 標籤、摘要、收合與持久化。三個 spec 均保存對應的 Electron 截圖。
 
+`npm run test:e2e -- e2e/agent-consultation.spec.ts e2e/agent-delegation.spec.ts --workers=1` 涵蓋 Consult 等待提示、正在執行及排隊的使用者輸入、接收後單次貼卡，以及 Consult 和 Autopilot 提醒的先後。Consultation manager、IPC 和 delegation 單元測試另核對準備期間的重驗、dismiss 截止點、晚到 receipt、重啟順序和 10 秒連續 idle 計時。
+
 `e2e/worktree-manual-create.spec.ts` 核對 Autopilot 依 parent 所屬 Project 的連線狀態顯示群組及計算 worker 數。零 worker 案例保留已連線 Project 的兩個 parent，包含 Parent unavailable，並隱藏斷線的 market-backend-go / Copilot。跨專案案例核對有 worker 的 parent 斷線後隱藏、另一組維持可見，及重連後還原原有 worker 與授權。兩個案例均擷取實際 Electron 畫面。
 
 Autopilot MCP 接管由 `e2e/agent-delegation.spec.ts` 驗證重開後原 parent 可恢復協調、側欄更新及後續派送。 `e2e/worktree-manual-create.spec.ts` 的 capabilities timeout 案例透過 fake provider 驗證同一執行期間的接管與首次顯式派送。 `src/main/agent/autopilot.test.ts` 核對重連錯誤、並行重試、派送歷史、執行中的派工與介入和解除委派。

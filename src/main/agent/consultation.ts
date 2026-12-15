@@ -6,12 +6,13 @@ import { randomUUID } from 'node:crypto';
 import { consultationFoldLabel, CONSULTATION_TOOL, type ConsultationRawEvent, type ConsultationSnapshot } from '@shared/agent-consultation';
 import { firstNonEmptyLine } from '@shared/first-non-empty-line';
 import { WORK_INTERRUPT } from '@shared/agent-queue-cancel';
+import { isSubmissionUncertain, SUBMISSION_ERROR, type SubmissionResult } from '@shared/agent-submission';
 import type { AgentMessage, AgentProvider, AppSettings } from '@shared/types';
 import type { WorktreePrefs } from '@shared/worktree-agent-prefs';
 import type { AppToolContext } from './app-tool';
 import type { AgentEvent } from './types';
 import { createIdleTracker, type IdleTrackerDeps } from './idle-tracker';
-import type { consultationStore, ConsultationRecord } from './consultation-store';
+import type { consultationStore, ConsultationDelivery, ConsultationRecord } from './consultation-store';
 
 export interface ConsultationOwner {
   tabId: string;
@@ -36,7 +37,6 @@ const NO_CONCLUSION = 'The consultant finished without submitting a conclusion. 
 
 interface Turn {
   startedAt: number;
-  userPrompt: number;
   stopping?: Promise<void>;
   drained: boolean;
 }
@@ -45,6 +45,11 @@ interface Entry extends ConsultationRecord {
   session?: Consultant;
   turn?: Turn;
   transcriptSave?: ReturnType<typeof setTimeout>;
+}
+
+interface Reservation {
+  entry: Entry;
+  admitted: boolean;
 }
 
 interface ConsultantSinks {
@@ -64,7 +69,10 @@ interface Dependencies {
   update(snapshot: ConsultationSnapshot): void;
   raw(tabId: string, event: ConsultationRawEvent): void;
   fold(tabId: string, message: AgentMessage): void;
-  wake(snapshot: ConsultationSnapshot, content: string, stillCurrent: () => boolean): Promise<void>;
+  canDeliver(snapshot: ConsultationSnapshot): boolean;
+  deliveryChanged(tabId: string): void;
+  wake(snapshot: ConsultationSnapshot, content: string, beforeExecute: () => boolean,
+    received: (msgId: string) => void, settled: () => void): Promise<SubmissionResult>;
   report(error: unknown): void;
 }
 
@@ -81,7 +89,9 @@ function preference(value: unknown, fallback?: string): string | undefined {
 
 export function createConsultationManager(deps: Dependencies) {
   const entries = new Map<string, Entry>();
-  const userPrompts = new Map<string, number>();
+  const queues = new Map<string, Entry[]>();
+  const reservations = new Map<string, Reservation>();
+  let sequence = 0;
   const idle = createIdleTracker({
     ...deps.timer,
     timeoutMinutes: CONSULTATION_IDLE_TEARDOWN_MINUTES,
@@ -186,39 +196,125 @@ export function createConsultationManager(deps: Dependencies) {
         if (entry.turn && (entry.snapshot.state === 'starting' || entry.snapshot.state === 'running')) {
           settle(entry, entry.turn, 'failed', error);
         } else {
-          update(entry, { state: 'failed', error });
+          update(entry, { state: entry.delivery && entry.snapshot.state === 'completed' ? 'completed' : 'failed', error });
         }
       },
     }, resume);
   }
 
-  function settle(entry: Entry, turn: Turn, state: 'completed' | 'failed' | 'idle', content: string) {
-    const { ownerTabId, consultationId, provider, confirmedModel, requestedModel } = entry.snapshot;
-    const settledAt = Date.now();
-    const sameTopic = () => (userPrompts.get(ownerTabId) ?? 0) === turn.userPrompt;
-    const notify = () => live(entry) && entry.turn === turn && sameTopic();
-    if (state !== 'idle') {
-      const model = confirmedModel ?? requestedModel;
-      const duration = ((settledAt - turn.startedAt) / 1000).toFixed(1);
-      const metadata = [model, `${duration}s`].filter(Boolean).join(' · ');
-      const summary = firstNonEmptyLine(content);
-      deps.fold(ownerTabId, {
-        type: 'fold_markdown', msgId: randomUUID(), label: consultationFoldLabel(provider),
-        subtitle: summary ? `${metadata} — ${summary}` : metadata,
-        body: { content },
-      });
+  function enqueue(entry: Entry) {
+    const tabId = entry.snapshot.ownerTabId;
+    const queue = queues.get(tabId) ?? [];
+    queue.push(entry);
+    queues.set(tabId, queue);
+  }
+
+  function removeDelivery(entry: Entry) {
+    const tabId = entry.snapshot.ownerTabId;
+    const queue = queues.get(tabId);
+    if (queue) {
+      const remaining = queue.filter(item => item !== entry);
+      if (remaining.length) queues.set(tabId, remaining);
+      else queues.delete(tabId);
     }
+    entry.delivery = undefined;
+  }
+
+  function syncIdle(tabId: string) {
+    if (reservations.has(tabId)) return;
+    const entry = queues.get(tabId)?.[0];
+    if (entry?.delivery?.status !== 'unsent' || !deps.canDeliver(entry.snapshot)) return;
+    const reservation = { entry, admitted: false };
+    reservations.set(tabId, reservation);
+    void deliver(reservation, entry.delivery).catch(deps.report);
+  }
+
+  function finishDelivery(entry: Entry, readyForReview: boolean) {
+    removeDelivery(entry);
+    const { state, error } = entry.snapshot;
     update(entry, {
-      state, settledAt, activity: undefined, readyForReview: !sameTopic(),
+      waitingForDelivery: undefined, readyForReview,
+      ...(state === 'completed' && error ? { state: 'failed' } : {}),
+    });
+  }
+
+  async function deliver(reservation: Reservation, delivery: ConsultationDelivery) {
+    const { entry } = reservation;
+    const snapshot = entry.snapshot;
+    const turn = entry.turn;
+    const { ownerTabId: tabId, consultationId, provider } = snapshot;
+    let deferred = false;
+    let received = false;
+    const current = () => entries.get(consultationId) === entry;
+    const pending = () => live(entry) && entry.delivery === delivery;
+    try {
+      delivery.status = 'in-flight';
+      // A failed durable write must stop dispatch. The last saved record may still be unsent.
+      cancelTranscriptSave(entry);
+      deps.store?.save(entry);
+      const { state, content, model, duration } = delivery;
+      const notice = state === 'completed' ? 'Consultant submitted a conclusion' : 'Consultation status';
+      let settled!: () => void;
+      const execution = new Promise<void>(resolve => { settled = resolve; });
+      const result = await deps.wake(snapshot, `[${notice} for ${consultationId}]\n\n${content}`, () => {
+        if (!pending()) return false;
+        deferred = !deps.canDeliver(snapshot);
+        reservation.admitted = !deferred;
+        return reservation.admitted;
+      }, msgId => {
+        if (!reservation.admitted || received || !current()) return;
+        received = true;
+        if (state !== 'idle') {
+          const metadata = [model, `${duration}s`].filter(Boolean).join(' · ');
+          const summary = firstNonEmptyLine(content);
+          deps.fold(tabId, {
+            type: 'fold_markdown', msgId, label: consultationFoldLabel(provider),
+            subtitle: summary ? `${metadata} — ${summary}` : metadata,
+            body: { content },
+          });
+        }
+        if (pending()) {
+          finishDelivery(entry, false);
+        } else if (live(entry) && entry.turn === turn && !entry.delivery) {
+          update(entry, { readyForReview: false });
+        }
+      }, settled);
+      if (!received && pending()) {
+        if (!result.ok && deferred && result.error.code === SUBMISSION_ERROR.NOT_SENT) {
+          delivery.status = 'unsent';
+          persist(entry);
+        } else {
+          finishDelivery(entry, true);
+          deps.report(result.ok ? 'Consultation receipt arrived after the owner changed' : result.error.message);
+        }
+      }
+      if (result.ok || isSubmissionUncertain(result.error)) await execution;
+    } catch (error) {
+      if (pending()) finishDelivery(entry, true);
+      deps.report(error);
+    } finally {
+      if (reservations.get(tabId) === reservation) {
+        reservations.delete(tabId);
+        syncIdle(tabId);
+        deps.deliveryChanged(tabId);
+      }
+    }
+  }
+
+  function settle(entry: Entry, turn: Turn, state: ConsultationDelivery['state'], content: string) {
+    const { ownerTabId, confirmedModel, requestedModel } = entry.snapshot;
+    const settledAt = Date.now();
+    entry.delivery = {
+      status: 'unsent', sequence: ++sequence, state, content,
+      model: confirmedModel ?? requestedModel, duration: ((settledAt - turn.startedAt) / 1000).toFixed(1),
+    };
+    enqueue(entry);
+    update(entry, {
+      state, settledAt, activity: undefined, waitingForDelivery: true, readyForReview: undefined,
       ...(state === 'completed' ? { conclusion: content } : { error: content }),
     });
-    if (notify()) {
-      const notice = state === 'completed' ? 'Consultant submitted a conclusion' : 'Consultation status';
-      void deps.wake(entry.snapshot, `[${notice} for ${consultationId}]\n\n${content}`, notify).catch(error => {
-        if (live(entry) && entry.turn === turn) update(entry, { readyForReview: true });
-        deps.report(error);
-      });
-    }
+    syncIdle(ownerTabId);
+    deps.deliveryChanged(ownerTabId);
   }
 
   async function run(entry: Entry, session: Consultant, turn: Turn, prompt: string, initialize: boolean, wasHibernated: boolean) {
@@ -283,7 +379,7 @@ export function createConsultationManager(deps: Dependencies) {
     idle.touch(entry.snapshot.consultationId);
     const wasHibernated = entry.snapshot.hibernated === true;
     const turn: Turn = {
-      startedAt: Date.now(), userPrompt: userPrompts.get(entry.snapshot.ownerTabId) ?? 0, drained: false,
+      startedAt: Date.now(), drained: false,
     };
     entry.turn = turn;
     update(entry, {
@@ -311,7 +407,9 @@ export function createConsultationManager(deps: Dependencies) {
       if (entry.transcriptSave) persist(entry);
       entries.delete(id);
       release(entry);
-      userPrompts.delete(entry.snapshot.ownerTabId);
+      const tabId = entry.snapshot.ownerTabId;
+      if (reservations.get(tabId)?.entry === entry) reservations.delete(tabId);
+      removeDelivery(entry);
     }
   }
 
@@ -337,7 +435,7 @@ export function createConsultationManager(deps: Dependencies) {
         if (args.profile !== undefined) throw new Error('Profile is only supported when starting a consultation');
         const entry = find(view, text(args.consultationId, 'consultationId'));
         if (entry.snapshot.dismissed || entry.snapshot.state === 'failed') throw new Error('consultation_closed');
-        if (entry.turn && (!entry.turn.drained || entry.turn.stopping)) throw new Error('busy');
+        if (entry.delivery || (entry.turn && (!entry.turn.drained || entry.turn.stopping))) throw new Error('busy');
         if (!(deps.providers(view.projectId) ?? []).includes(entry.snapshot.provider)) {
           throw new Error('Consultation provider is disabled. Enable it in Project Edit.');
         }
@@ -414,14 +512,23 @@ export function createConsultationManager(deps: Dependencies) {
         if (entries.has(snapshot.consultationId)) continue;
         const entry: Entry = { ...record };
         entries.set(snapshot.consultationId, entry);
+        const interrupted = entry.delivery?.status === 'in-flight';
+        if (interrupted) entry.delivery = undefined;
+        if (entry.delivery) {
+          sequence = Math.max(sequence, entry.delivery.sequence);
+        }
         const state = snapshot.state === 'running' ? 'idle' : snapshot.state === 'starting' ? 'failed' : snapshot.state;
         update(entry, {
           ownerTabId: view.tabId, state, activity: undefined,
+          waitingForDelivery: entry.delivery ? true : undefined,
+          ...(interrupted ? { readyForReview: true } : {}),
           hibernated: state === 'completed' || state === 'idle' ? true : undefined,
           ...(snapshot.state === 'starting' ? { settledAt: Date.now(), error: 'Consultation startup was interrupted.' } : {}),
           ...(snapshot.state === 'running' ? { settledAt: Date.now() } : {}),
         });
+        if (entry.delivery) enqueue(entry);
       }
+      queues.get(view.tabId)?.sort((a, b) => a.delivery!.sequence - b.delivery!.sequence);
     },
     history(tabId: string, id: string) {
       const entry = entries.get(id);
@@ -431,15 +538,18 @@ export function createConsultationManager(deps: Dependencies) {
       const entry = entries.get(id);
       if (!entry || entry.snapshot.ownerTabId !== tabId || !live(entry)) return false;
       void forget(entry);
-      update(entry, { dismissed: true });
+      removeDelivery(entry);
+      const reservation = reservations.get(tabId);
+      if (reservation?.entry === entry && !reservation.admitted) reservations.delete(tabId);
+      update(entry, { dismissed: true, waitingForDelivery: undefined });
       entry.history = [];
+      syncIdle(tabId);
+      deps.deliveryChanged(tabId);
       return true;
     },
-    userPrompt(tabId: string) { userPrompts.set(tabId, (userPrompts.get(tabId) ?? 0) + 1); },
-    closeTab(tabId: string) {
-      close(snapshot => snapshot.ownerTabId === tabId);
-      userPrompts.delete(tabId);
-    },
+    syncIdle,
+    hasPending(tabId: string) { return queues.has(tabId) || reservations.has(tabId); },
+    closeTab(tabId: string) { close(snapshot => snapshot.ownerTabId === tabId); },
     closeProject(projectId: string) { close(snapshot => snapshot.projectId === projectId); },
     async removeSaved(projectId: string, ownerAgentViewId?: string, clearContext = deps.clearContext) {
       const records = deps.store?.read(projectId, ownerAgentViewId) ?? [];
@@ -456,13 +566,21 @@ export function createConsultationManager(deps: Dependencies) {
         if (cleanup) pending.push(cleanup);
         const entry = entries.get(id);
         if (entry && !entry.snapshot.dismissed) {
-          update(entry, { dismissed: true });
+          removeDelivery(entry);
+          update(entry, { dismissed: true, waitingForDelivery: undefined });
         }
         entries.delete(id);
       }
+      for (const { snapshot } of ownedRecords.values()) {
+        const tabId = snapshot.ownerTabId;
+        const reservation = reservations.get(tabId);
+        if (reservation && !reservation.admitted && !live(reservation.entry)) reservations.delete(tabId);
+        syncIdle(tabId);
+        deps.deliveryChanged(tabId);
+      }
       await Promise.all(pending);
     },
-    dispose() { close(() => true); userPrompts.clear(); },
+    dispose() { close(() => true); },
   };
 }
 

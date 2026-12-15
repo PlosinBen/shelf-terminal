@@ -39,7 +39,8 @@ function workerReportFold(worker: DelegationView, content: string): HandoffFold 
 
 export interface DelegationDeps {
   views(): DelegationView[];
-  deliver(target: DelegationView, message: AgentInputMessage, received: () => void, settled?: (failure?: string) => void, fold?: HandoffFold): Promise<DeliveryReceipt>;
+  deliver(target: DelegationView, message: AgentInputMessage, received: () => void, settled?: (failure?: string) => void, fold?: HandoffFold, beforeExecute?: () => void): Promise<DeliveryReceipt>;
+  consultPending?(tabId: string): boolean;
   interrupt?(caller: AgentViewRef, worker: DelegationView, delegationId: string, msgId: string): Promise<WorkInterruptResult>;
   changed(): void;
   mintId(): string;
@@ -57,6 +58,7 @@ export function createDelegationService(deps: DelegationDeps) {
   const entries = new Map<string, Entry>();
   let reportSequence = 0;
   const reminders = new Set<string>();
+  const heldReminders = new Set<string>();
   const paused = new Map<string, AutopilotParent['reportState']>();
   const idleTimers = new Map<string, ReturnType<typeof setTimeout>>();
   function cancelTimer(id: string) {
@@ -65,14 +67,18 @@ export function createDelegationService(deps: DelegationDeps) {
   }
   function syncIdle(parent: AgentViewRef) {
     const id = key(parent);
-    if (paused.get(id) !== A.REPORT_STATE.WAITING) return;
     const view = deps.views().find(v => sameAgentView(v, parent));
+    if (view && deps.consultPending?.(view.tabId)) { cancelTimer(id); return; }
+    if (!paused.has(id) && view?.available && heldReminders.delete(id)) {
+      void notifyReadyReports(parent);
+    }
+    if (paused.get(id) !== A.REPORT_STATE.WAITING) return;
     if (!view?.available || view.running) { cancelTimer(id); return; }
     if (idleTimers.has(id)) return;
     idleTimers.set(id, setTimeout(() => {
       cancelTimer(id);
       const current = deps.views().find(v => sameAgentView(v, parent));
-      if (current?.available && !current.running) void resumeParentReports(parent);
+      if (current?.available && !current.running && !deps.consultPending?.(current.tabId)) void resumeParentReports(parent);
     }, 10_000));
   }
   const selections = new Map<string, AgentViewRef>();
@@ -167,10 +173,15 @@ export function createDelegationService(deps: DelegationDeps) {
     if (!reports.length) return;
     const parentKey = key(entry.main);
     if (!single && reminders.has(parentKey)) return;
+    if (!single && deps.consultPending?.(currentView(entry.main).tabId)) {
+      heldReminders.add(parentKey);
+      return;
+    }
     if (!single) reminders.add(parentKey);
     const instruction = single ? `Read only report ${reports[0].reportId} with ${D.TOOL.GET}.`
       : `Use ${D.TOOL.LIST} with readyOnly=true to list reports ready for automatic delivery and ${D.TOOL.GET} to read them.`;
     let error: string | undefined;
+    let deferred = false;
     try {
       if (connectParent && !currentView(entry.main).available) await connectParent(entry.main);
       if (single && !entry.pilot?.reports.includes(reports[0])) throw new Error('Report no longer available');
@@ -178,9 +189,21 @@ export function createDelegationService(deps: DelegationDeps) {
       const fold = single ? workerReportFold(currentView(entry.spike), reports[0].content)
         : queueReminderFold(ownedReports(parent, true));
       const receipt = await deps.deliver(parent, message(entry.spike,
-        `[Shelf Autopilot] ${instruction} Use ${D.TOOL.CONSUME} when handled. Review the task and send follow-up work with ${D.TOOL.SEND} if needed.`), () => {}, undefined, fold);
+        `[Shelf Autopilot] ${instruction} Use ${D.TOOL.CONSUME} when handled. Review the task and send follow-up work with ${D.TOOL.SEND} if needed.`), () => {}, undefined, fold,
+        single ? undefined : () => {
+          if (paused.has(parentKey) || deps.consultPending?.(parent.tabId)) {
+            deferred = true;
+            throw new Error('Automatic report reminder deferred');
+          }
+        });
       if (receipt.state !== D.DELIVERY.RECEIVED) error = receipt.error ?? receipt.state;
     } catch (cause) { error = String(cause); }
+    if (deferred) {
+      reminders.delete(parentKey);
+      heldReminders.add(parentKey);
+      syncIdle(entry.main);
+      return;
+    }
     // Keep an uncertain notification claimed. A user can explicitly send the report again.
     if (entry.pilot) entry.pilot.noticeError = error;
     deps.changed();
@@ -189,8 +212,12 @@ export function createDelegationService(deps: DelegationDeps) {
     cancelTimer(key(parent));
     paused.delete(key(parent));
     reminders.delete(key(parent));
-    const active = [...entries.values()].filter(e => e.pilot && !e.pilot.ended && sameAgentView(e.main, parent));
+    heldReminders.delete(key(parent));
     deps.changed();
+    await notifyReadyReports(parent);
+  }
+  async function notifyReadyReports(parent: AgentViewRef) {
+    const active = [...entries.values()].filter(e => e.pilot && !e.pilot.ended && sameAgentView(e.main, parent));
     if (active.length) await notify(active[0], active.flatMap(e => e.pilot!.reports));
   }
   function queueReport(entry: Entry, body: string, workId?: string) {
@@ -522,7 +549,10 @@ export function createDelegationService(deps: DelegationDeps) {
           delete entry.pilot.firstTask;
         } else entries.delete(entry.id);
       }
-      for (const view of removed) { cancelTimer(key(view)); paused.delete(key(view)); reminders.delete(key(view)); }
+      for (const view of removed) {
+        const id = key(view);
+        cancelTimer(id); paused.delete(id); reminders.delete(id); heldReminders.delete(id);
+      }
       for (const [caller, target] of selections) {
         if (removed.some(v => key(v) === caller || sameAgentView(v, target))) selections.delete(caller);
       }

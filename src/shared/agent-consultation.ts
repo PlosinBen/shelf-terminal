@@ -53,6 +53,7 @@ export interface ConsultationSnapshot {
   conclusion?: string;
   error?: string;
   readyForReview?: boolean;
+  waitingForDelivery?: boolean;
   dismissed: boolean;
 }
 

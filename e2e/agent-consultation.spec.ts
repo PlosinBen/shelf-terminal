@@ -23,6 +23,34 @@ async function enableConsultations(page: Page, projectName: string) {
   await modalDismissed(editor);
 }
 
+test('shows a waiting Consult while the owner drains current and queued input', async ({ shelfApp: { page, userDataDir } }, info) => {
+  const project = await page.evaluate(cwd => window.shelfApi.project.add({
+    name: 'Deferred consultation fixture', cwd, connection: { type: 'local' }, maxTabs: 5,
+  }), userDataDir);
+  await page.reload();
+  await enableConsultations(page, project.name);
+  await connectToProject(page);
+  await openAgentTab(page);
+
+  const owner = page.locator('.agent-view:visible');
+  const cards = owner.locator('.agent-msg-fold').filter({ has: page.getByText('Consult (Claude)', { exact: true }) });
+  const replies = owner.locator('.agent-msg-reply');
+  const start = `apptool:${CONSULTATION_OP.CONSULT}:${JSON.stringify({ provider: 'claude', prompt: 'Submit a finding' })}`;
+  await sendAgentPrompt(page, `${start}|text:Owner first started|delay:6500|text:Owner first finished`);
+  await expect(replies.getByText('Owner first started', { exact: true })).toBeVisible();
+  await sendAgentPrompt(page, 'text:Owner second finished');
+  const waiting = owner.getByRole('region', { name: 'Consultations' }).getByText('Waiting for current turn', { exact: false });
+  await expect(waiting).toBeVisible();
+  await expect(cards).toHaveCount(0);
+  await owner.screenshot({ path: info.outputPath('consultation-waiting.png'), animations: 'disabled' });
+  await expect(cards).toHaveCount(1);
+  await expect(waiting).toHaveCount(0);
+  const messages = owner.locator('.agent-msg-reply, .agent-msg-fold');
+  const afterQueuedInput = messages.filter({ hasText: /Owner second finished|Fake consultation conclusion/ });
+  await expect(afterQueuedInput.nth(0)).toHaveText('Owner second finished');
+  await expect(afterQueuedInput.nth(1)).toHaveClass(/agent-msg-fold/);
+});
+
 test('inspects, completes and dismisses read-only consultations', async ({ shelfApp: { app, page, userDataDir } }, info) => {
   await page.evaluate(cwd => window.shelfApi.project.add({
     name: 'Consultation fixture', cwd, connection: { type: 'local' }, maxTabs: 5,

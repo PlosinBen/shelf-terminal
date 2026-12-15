@@ -4,6 +4,8 @@ import type { WorktreePrefs } from '@shared/worktree-agent-prefs';
 import type { AgentProvider, AppSettings } from '@shared/types';
 import type { AppToolContext } from './app-tool';
 import { createConsultationManager } from './consultation';
+import type { ConsultationRecord } from './consultation-store';
+import { SUBMISSION_ERROR, submissionFailed } from '@shared/agent-submission';
 import type { AgentEvent } from './types';
 
 const caller = { projectId: 'project-a', agentTabId: 'tab-a', agentViewId: 'view-a', provider: 'codex' } as const;
@@ -21,7 +23,12 @@ function fixture(allowed?: AgentProvider[], overrides?: Partial<Parameters<typeo
   let providers = allowed;
   const defaults: AppSettings['agentProfiles'] = [{ id: 'review', name: 'Review', provider: 'claude', model: 'configured', effort: 'high', worker: false, consultant: true }];
   const sessions: ReturnType<typeof fakeSession>[] = [];
-  const wake = vi.fn<Parameters<typeof createConsultationManager>[0]['wake']>().mockResolvedValue(undefined);
+  const wake = vi.fn<Parameters<typeof createConsultationManager>[0]['wake']>(async (_snapshot, _content, beforeExecute, received, settled) => {
+    if (!beforeExecute()) return submissionFailed(SUBMISSION_ERROR.NOT_SENT, 'Deferred');
+    received('receipt-id');
+    settled();
+    return { ok: true };
+  });
   const init = vi.fn<() => Promise<{ currentModel?: string; authRequired?: boolean }>>().mockResolvedValue({ currentModel: 'confirmed' });
 
   function fakeSession() {
@@ -57,6 +64,7 @@ function fixture(allowed?: AgentProvider[], overrides?: Partial<Parameters<typeo
     providers: () => providers,
     profiles: () => defaults,
     create, init, wake, update: vi.fn(), raw: vi.fn(), fold: vi.fn(), report: vi.fn(),
+    canDeliver: vi.fn(() => true), deliveryChanged: vi.fn(),
   };
   const manager = createConsultationManager({ ...deps, ...overrides });
 
@@ -85,14 +93,18 @@ describe('consultation manager', () => {
     const f = fixture(['claude'], { timer: { setTimer, clearTimer: vi.fn() } });
     const id = f.start();
     await f.running(id);
+    f.canDeliver.mockReturnValue(false);
     f.manager.submit({ consultationId: id, content: 'Reviewed' }, consultantContext(id));
     expect(setTimer).not.toHaveBeenCalled();
     f.sessions[0].end();
     await vi.waitFor(() => expect(setTimer).toHaveBeenCalledWith(expect.any(Function), 300_000));
     fireIdle?.();
     expect(f.sessions[0].hibernate).toHaveBeenCalledOnce();
-    expect(f.manager.get({ consultationId: id }, caller)).toMatchObject({ state: 'completed', hibernated: true });
+    expect(f.manager.get({ consultationId: id }, caller)).toMatchObject({ state: 'completed', hibernated: true, waitingForDelivery: true });
     expect(f.manager.history(caller.agentTabId, id).length).toBeGreaterThan(0);
+    f.canDeliver.mockReturnValue(true);
+    f.manager.syncIdle(caller.agentTabId);
+    expect(f.fold).toHaveBeenCalledTimes(1);
     f.manager.consult({ consultationId: id, prompt: 'Follow up' }, caller);
     await vi.waitFor(() => expect(f.sessions[0].query).toHaveBeenCalledTimes(2));
     expect(f.create).toHaveBeenCalledTimes(1);
@@ -203,7 +215,7 @@ describe('consultation manager', () => {
       type: 'fold_markdown', msgId: expect.any(String), label: 'Consult (Claude)', subtitle: expect.stringMatching(/^confirmed · \d+\.\ds — Confirmed finding$/),
       body: { content: 'Confirmed finding' },
     });
-    expect(f.wake).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ consultationId: id }), expect.stringContaining('Confirmed finding'), expect.any(Function));
+    expect(f.wake).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ consultationId: id }), expect.stringContaining('Confirmed finding'), expect.any(Function), expect.any(Function), expect.any(Function));
     expect(f.manager.list(caller).activeConsultations[0]).toMatchObject({ state: 'completed', confirmedModel: 'confirmed', readyForReview: false });
     expect(f.manager.dismiss(secondCaller.agentTabId, id)).toBe(false);
     expect(f.manager.dismiss(caller.agentTabId, id)).toBe(true);
@@ -215,34 +227,146 @@ describe('consultation manager', () => {
     expect(() => f.start({ consultationId: id })).toThrow('consultation_closed');
   });
 
-  it('defers the wakeup after a new user prompt on the owner tab', async () => {
+  it('waits for owner idle and delivers two settlements in FIFO order', async () => {
     const f = fixture(['claude']);
     const id = f.start();
     await f.running(id);
-    f.manager.userPrompt(caller.agentTabId);
+    const second = f.start();
+    await f.running(second);
+    f.canDeliver.mockReturnValue(false);
     f.manager.submit({ consultationId: id, content: 'Review later' }, consultantContext(id));
-    expect(f.fold).toHaveBeenCalledTimes(1);
+    f.manager.submit({ consultationId: second, content: 'Review second' }, consultantContext(second));
+    f.sessions[0].end();
+    await vi.waitFor(() => expect(f.manager.get({ consultationId: id }, caller)).toMatchObject({ waitingForDelivery: true }));
+    expect(() => f.start({ consultationId: id })).toThrow('busy');
+    expect(f.fold).not.toHaveBeenCalled();
     expect(f.wake).not.toHaveBeenCalled();
-    expect(f.manager.get({}, caller)).toMatchObject({ readyForReview: true, conclusion: 'Review later' });
+    let settleFirst!: () => void;
+    f.wake.mockImplementationOnce(async (_snapshot, _content, beforeExecute, received, settled) => {
+      expect(beforeExecute()).toBe(true);
+      received('first');
+      settleFirst = settled;
+      return { ok: true };
+    });
+    f.canDeliver.mockReturnValue(true);
+    f.manager.syncIdle(caller.agentTabId);
+    await Promise.resolve();
+    f.manager.syncIdle(caller.agentTabId);
+    expect(f.wake).toHaveBeenCalledTimes(1);
+    settleFirst();
+    await vi.waitFor(() => expect(f.fold.mock.calls.map(([, message]) => message.body.content)).toEqual(['Review later', 'Review second']));
     f.manager.dispose();
   });
 
   it('checks again before dispatching an internal wake queued behind owner preparation', async () => {
     const f = fixture(['claude']);
     const { promise, resolve } = deferred<void>();
-    f.wake.mockImplementation(async (_snapshot, _content, stillCurrent) => {
+    f.wake.mockImplementationOnce(async (_snapshot, _content, stillCurrent) => {
       await promise;
-      if (!stillCurrent()) throw new Error('Wakeup deferred');
+      expect(stillCurrent()).toBe(false);
+      return submissionFailed(SUBMISSION_ERROR.NOT_SENT, 'Deferred');
     });
     const id = f.start();
     await f.running(id);
-    f.manager.userPrompt(secondCaller.agentTabId);
     f.manager.submit({ consultationId: id, content: 'Review later' }, consultantContext(id));
     expect(f.wake).toHaveBeenCalledTimes(1);
-    f.manager.userPrompt(caller.agentTabId);
+    f.canDeliver.mockReturnValue(false);
     resolve();
-    await vi.waitFor(() => expect(f.manager.get({}, caller)?.readyForReview).toBe(true));
+    await promise;
+    expect(f.manager.get({}, caller)?.waitingForDelivery).toBe(true);
+    expect(f.fold).not.toHaveBeenCalled();
+    f.canDeliver.mockReturnValue(true);
+    f.manager.syncIdle(caller.agentTabId);
+    await vi.waitFor(() => expect(f.fold).toHaveBeenCalledTimes(1));
     f.manager.dispose();
+  });
+
+  it.each([false, true])('enforces the dismiss cutoff (admitted = %s)', async admitted => {
+    const f = fixture(['claude']);
+    const gate = deferred<void>();
+    f.wake.mockImplementationOnce(async (_snapshot, _content, beforeExecute, received, settled) => {
+      if (admitted) expect(beforeExecute()).toBe(true);
+      await gate.promise;
+      if (!admitted && !beforeExecute()) return submissionFailed(SUBMISSION_ERROR.NOT_SENT, 'Dismissed');
+      received('once');
+      received('once');
+      settled();
+      return { ok: true };
+    });
+    const id = f.start();
+    await f.running(id);
+    f.manager.submit({ consultationId: id, content: 'Readable after dismiss' }, consultantContext(id));
+    expect(f.manager.dismiss(caller.agentTabId, id)).toBe(true);
+    expect(f.manager.hasPending(caller.agentTabId)).toBe(admitted);
+    gate.resolve();
+    await vi.waitFor(() => expect(f.manager.hasPending(caller.agentTabId)).toBe(false));
+    expect(f.fold).toHaveBeenCalledTimes(admitted ? 1 : 0);
+    expect(f.manager.listForTab(caller.agentTabId)).toEqual([]);
+    expect(f.manager.get({ consultationId: id }, caller)?.conclusion).toBe('Readable after dismiss');
+    f.manager.dispose();
+  });
+
+  it.each([SUBMISSION_ERROR.NOT_SENT, SUBMISSION_ERROR.TIMEOUT, SUBMISSION_ERROR.UNCONFIRMED])(
+    'retains manual review without auto-resending after %s', async code => {
+      const f = fixture(['claude']);
+      let lateReceipt!: (id: string) => void;
+      f.wake.mockImplementationOnce(async (_snapshot, _content, beforeExecute, received, settled) => {
+        if (code !== SUBMISSION_ERROR.NOT_SENT) expect(beforeExecute()).toBe(true);
+        lateReceipt = received;
+        settled();
+        return submissionFailed(code, 'Sender failure');
+      });
+      const id = f.start();
+      await f.running(id);
+      f.manager.submit({ consultationId: id, content: 'Review' }, consultantContext(id));
+      await vi.waitFor(() => expect(f.manager.get({}, caller)?.readyForReview).toBe(true));
+      f.manager.syncIdle(caller.agentTabId);
+      expect(f.wake).toHaveBeenCalledTimes(1);
+      expect(f.fold).not.toHaveBeenCalled();
+      if (code === SUBMISSION_ERROR.TIMEOUT) {
+        lateReceipt('late');
+        lateReceipt('late');
+        expect(f.fold).toHaveBeenCalledTimes(1);
+        expect(f.manager.get({}, caller)?.readyForReview).toBe(false);
+      }
+      f.manager.closeTab(caller.agentTabId);
+      lateReceipt('stale');
+      expect(f.fold).toHaveBeenCalledTimes(code === SUBMISSION_ERROR.TIMEOUT ? 1 : 0);
+    },
+  );
+
+  it('reattaches only explicit unsent settlements in sequence order', async () => {
+    const records = new Map<string, ConsultationRecord>();
+    const store = {
+      read: () => [...records.values()].reverse().map(record => structuredClone(record)),
+      save: (record: ConsultationRecord) => {
+        const { snapshot, history, prefs, delivery } = record;
+        records.set(snapshot.consultationId, structuredClone({ snapshot, history, prefs, delivery }));
+      },
+      remove: (_projectId: string, id: string) => { records.delete(id); },
+    };
+    const first = fixture(['claude'], { store });
+    const ids = [first.start(), first.start(), first.start(), first.start()];
+    for (const id of ids) await first.running(id);
+    first.wake.mockImplementationOnce(async () => new Promise(() => {}));
+    first.manager.submit({ consultationId: ids[0], content: 'Interrupted' }, consultantContext(ids[0]));
+    first.canDeliver.mockReturnValue(false);
+    for (const [index, id] of ids.slice(1).entries()) {
+      first.manager.submit({ consultationId: id, content: `Result ${index}` }, consultantContext(id));
+    }
+    first.manager.dispose();
+    records.get(ids[3])!.delivery = undefined;
+    const restart = fixture(['claude'], { store });
+    const view = { projectId: caller.projectId, sessionId: caller.agentViewId, provider: caller.provider, tabId: 'new-tab' };
+    restart.manager.attach(view);
+    const rows = restart.manager.listForTab(view.tabId);
+    expect(rows.find(row => row.consultationId === ids[0])).toMatchObject({ hibernated: true, readyForReview: true });
+    expect(rows.find(row => row.consultationId === ids[1])).toMatchObject({ hibernated: true, waitingForDelivery: true });
+    restart.manager.syncIdle(view.tabId);
+    await vi.waitFor(() => expect(restart.fold.mock.calls.map(([, message]) => message.body.content)).toEqual(['Result 0', 'Result 1']));
+    expect(records.get(ids[1])?.delivery).toBeUndefined();
+    expect(restart.wake).toHaveBeenCalledTimes(2);
+    restart.manager.dispose();
   });
 
   it('interrupts a running turn without disposing it and reuses the session on follow-up', async () => {
@@ -282,7 +406,7 @@ describe('consultation manager', () => {
     }));
     expect(f.raw).toHaveBeenLastCalledWith(caller.agentTabId, expect.objectContaining({ consultationId: id }));
     expect(f.fold).not.toHaveBeenCalled();
-    expect(f.wake).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.stringContaining('without submitting'), expect.any(Function));
+    expect(f.wake).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.stringContaining('without submitting'), expect.any(Function), expect.any(Function), expect.any(Function));
     f.manager.dispose();
   });
 
@@ -295,7 +419,7 @@ describe('consultation manager', () => {
     expect(f.sessions[0].query).not.toHaveBeenCalled();
     expect(f.sessions[0].dispose).toHaveBeenCalledTimes(1);
     expect(f.fold).toHaveBeenCalledExactlyOnceWith(caller.agentTabId, expect.objectContaining({ type: 'fold_markdown', body: { content: expect.stringContaining(reason) } }));
-    expect(f.wake).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.stringContaining(reason), expect.any(Function));
+    expect(f.wake).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.stringContaining(reason), expect.any(Function), expect.any(Function), expect.any(Function));
     expect(f.manager.listForTab(caller.agentTabId)).toHaveLength(1);
   });
 

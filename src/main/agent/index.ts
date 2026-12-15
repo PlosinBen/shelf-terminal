@@ -103,6 +103,8 @@ interface SessionInstance {
   activeExecutions: number;
   queueBusy: boolean;
   serverExecutions: number;
+  userSubmissions: number;
+  execDown?: boolean;
   pendingPermissions: Map<string, (result: PermissionResult) => void>;
   /** The executor was retired and the conversation still needs to wake. */
   hibernated?: boolean;
@@ -175,8 +177,11 @@ const messageSender = createMessageSender({
   target: (tabId) => sessions.get(tabId),
   execute: async (session, message, written, selection, beforeExecute) => {
     assertProviderInput(session.provider, message.source);
-    let wakeMs = await prepareProviderRequest(session);
-    const native = session.capabilities?.slashCommands ?? [];
+    const user = message.source.kind === AGENT_INPUT_SOURCE.AGENT_VIEW;
+    if (user) {
+      session.userSubmissions++;
+      syncParentIdle(session);
+    }
     let invocation: import('@shared/skill-invocation').SkillInvocation | undefined;
     let shellResults: AgentShellResult[] | undefined;
     let submitted = false;
@@ -184,6 +189,8 @@ const messageSender = createMessageSender({
       if (!submitted && message.source.kind === AGENT_INPUT_SOURCE.AGENT_VIEW && (selection || parseShelfCommandPrefix(message.content))) mirrorInput(session.tabId, message);
     };
     try {
+      let wakeMs = await prepareProviderRequest(session);
+      const native = session.capabilities?.slashCommands ?? [];
       invocation = await skillInvocations.prepare(session, message, new Set(native.map(command => command.name)), selection,
         session.provider === 'copilot' && session.ready && session.capabilities?.appSkillCommands?.available ? native : []);
       if (invocation && (!session.ready || !session.capabilities?.appSkillCommands?.available)) throw new SkillCommandFailure(SKILL_COMMAND_ERROR.UNAVAILABLE, 'Native app skill invocation is not verified for this session');
@@ -205,6 +212,10 @@ const messageSender = createMessageSender({
       if (invocation) skillInvocations.release(invocation.bindingId);
       if (!submitted && shellResults) {
         session.shellResults = [...shellResults, ...session.shellResults ?? []].slice(-MAX_SHELL_RESULTS);
+      }
+      if (user) {
+        session.userSubmissions--;
+        if (sessions.get(session.tabId) === session) syncParentIdle(session);
       }
     }
   },
@@ -272,19 +283,37 @@ const consultations = createConsultationManager({
   update: snapshot => send(IPC.CONSULTATION_UPDATE, snapshot.ownerTabId, snapshot),
   raw: (tabId, event) => send(IPC.CONSULTATION_RAW_EVENT, tabId, event),
   fold: (tabId, message) => send(IPC.AGENT_MESSAGE, tabId, message),
-  wake: async (snapshot, content, stillCurrent) => {
+  canDeliver: snapshot => {
+    const session = sessions.get(snapshot.ownerTabId);
+    return !!session && session.sessionId === snapshot.ownerAgentViewId && session.projectId === snapshot.projectId
+      && getProjectsRepository().get(snapshot.projectId)?.agentViews[session.sessionId]?.provider === session.provider
+      && !!sessionAvailable(session) && !sessionRunning(session);
+  },
+  deliveryChanged: tabId => {
+    const session = sessions.get(tabId);
+    if (session?.projectId) delegations.syncIdle({ projectId: session.projectId, agentViewId: session.sessionId });
+  },
+  wake: (snapshot, content, beforeExecute, received, settled) => {
+    const session = sessions.get(snapshot.ownerTabId);
     const built = createAgentInputMessage({
       source: { kind: AGENT_INPUT_SOURCE.AGENT, agentViewId: snapshot.consultationId, displayName: 'Consult' },
       content,
     });
-    if (!built.ok) throw new Error(built.error);
-    const result = await messageSender.submit(snapshot.ownerTabId, built.message, {
+    if (!built.ok) return Promise.resolve(submissionFailed(E.INVALID, built.error));
+    return messageSender.submit(snapshot.ownerTabId, built.message, {
       projection: P.MIRRORED,
       beforeExecute: () => {
-        if (!stillCurrent()) throw new Error('Consultation wakeup deferred');
+        if (sessions.get(snapshot.ownerTabId) !== session || !beforeExecute()) {
+          throw new Error('Consultation delivery deferred or cancelled');
+        }
       },
+      onReceived: () => {
+        if (sessions.get(snapshot.ownerTabId) !== session || session?.disconnecting) return;
+        delegations.pauseReports(snapshot.ownerTabId);
+        received(built.message.msgId);
+      },
+      onSettled: settled,
     });
-    if (!result.ok) throw new Error(result.error.message);
   },
   report: error => log.warn('consultation', String(error)),
 });
@@ -300,6 +329,14 @@ export async function removeSavedViewConsultations(projectId: string, sessionId:
   await consultations.removeSaved(projectId, sessionId);
 }
 
+function sessionAvailable(session: SessionInstance) {
+  const project = session.projectId ? getProjectsRepository().get(session.projectId) : null;
+  return project && session.ready && !session.initError && !session.connectionDead && !session.disconnecting
+    && (!session.execDown || session.hibernated) && !isWorktreeUnavailable(project);
+}
+function sessionRunning(session: SessionInstance) {
+  return delegationRunning(session) || !!(session.userSubmissions || session.stopping || session.configuring || session.shellRun);
+}
 function delegationViews(): DelegationView[] {
   return [...sessions.values()].flatMap(session => {
     const project = session.projectId ? getProjectsRepository().get(session.projectId) : null;
@@ -309,10 +346,11 @@ function delegationViews(): DelegationView[] {
       worktree: !!project.parentProjectId && !isWorktreeUnavailable(project),
       initError: session.initError, connectionDead: session.connectionDead,
       currentModel: session.capabilities?.currentModel, currentEffort: session.capabilities?.currentEffort,
-      running: delegationRunning(session), available: session.ready && !session.connectionDead && !session.disconnecting && !isWorktreeUnavailable(project) }];
+      running: sessionRunning(session), available: !!sessionAvailable(session) }];
   });
 }
 function dispatchWorktreeHandoff(tabId: string) {
+  syncParentIdle(sessions.get(tabId));
   const view = delegationViews().find(v => v.tabId === tabId);
   if (view?.available) {
     void autopilot.ready(view).catch(error => log.error('autopilot', 'Ready: ' + String(error)));
@@ -346,7 +384,9 @@ function publishDelegations() {
   autopilot.publish();
 }
 function syncParentIdle(session: SessionInstance | undefined) {
-  if (session?.projectId) delegations.syncIdle({ projectId: session.projectId, agentViewId: session.sessionId });
+  if (!session?.projectId) return;
+  if (sessions.get(session.tabId) === session) consultations.syncIdle(session.tabId);
+  delegations.syncIdle({ projectId: session.projectId, agentViewId: session.sessionId });
 }
 function publishWorkerExecution(session: SessionInstance | undefined) {
   if (!session?.projectId) return;
@@ -355,7 +395,7 @@ function publishWorkerExecution(session: SessionInstance | undefined) {
   if (!delegations.hasIncoming(ref)) return;
   sendDelegationSnapshots();
 }
-function submitHandoff(tabId: string, message: AgentInputMessage, fold?: HandoffFold, received?: () => void, settled?: (failure?: string) => void) {
+function submitHandoff(tabId: string, message: AgentInputMessage, fold?: HandoffFold, received?: () => void, settled?: (failure?: string) => void, beforeExecute?: () => void) {
   return messageSender.submit(tabId, message, {
     projection: P.MIRRORED,
     onDispatch: fold ? undefined : () => mirrorInput(tabId, message),
@@ -364,6 +404,7 @@ function submitHandoff(tabId: string, message: AgentInputMessage, fold?: Handoff
       if (fold) send(IPC.AGENT_MESSAGE, tabId, { type: 'fold_markdown', msgId: message.msgId, ...fold });
     },
     onSettled: settled,
+    beforeExecute,
   });
 }
 const delegations = createDelegationService({
@@ -372,16 +413,17 @@ const delegations = createDelegationService({
   closing: ref => autopilot.closing(ref), recordWork: (ref, id, work) => autopilot.recordWork(ref, id, work),
   catalog: () => autopilot.catalog(), connect: ref => autopilot.connect(ref), occupied: ref => autopilot.occupied(ref),
   views: delegationViews, mintId: () => crypto.randomUUID(), changed: publishDelegations,
+  consultPending: tabId => consultations.hasPending(tabId),
   interrupt: (caller, worker, delegationId, msgId) => {
     autopilot.authorizeWorker(caller, worker, delegationId);
     const session = sessions.get(worker.tabId);
     if (session?.sessionId !== worker.agentViewId || !session.backend.interruptWork) throw new Error('Child execution is unavailable');
     return session.backend.interruptWork(msgId);
   },
-  deliver: async (target, message, accepted, settled, fold) => {
+  deliver: async (target, message, accepted, settled, fold, beforeExecute) => {
     const session = sessions.get(target.tabId);
     if (!session || session.sessionId !== target.agentViewId) return { state: D.DELIVERY.FAILED, error: 'Target View closed' };
-    const result = await submitHandoff(target.tabId, message, fold, accepted, settled);
+    const result = await submitHandoff(target.tabId, message, fold, accepted, settled, beforeExecute);
     return result.ok ? { state: D.DELIVERY.RECEIVED }
       : { state: isSubmissionUncertain(result.error) ? D.DELIVERY.UNKNOWN : D.DELIVERY.FAILED, error: result.error.message };
   },
@@ -410,7 +452,7 @@ const autopilot: AutopilotRuntime = createAutopilot({
 /** Retire the idle executor and keep the View available for the next provider request. */
 function canHibernate(session: SessionInstance | undefined): session is SessionInstance {
   return !!session?.ready && !session.hibernated && !session.stopping
-    && !session.configuring && !session.queueBusy && session.activeExecutions === 0 && session.serverExecutions === 0;
+    && !sessionRunning(session) && !consultations.hasPending(session.tabId);
 }
 
 async function hibernateTab(tabId: string): Promise<void> {
@@ -711,7 +753,6 @@ export function initAgentManager(
       const command = agentShellCommand(message.content);
       if (command !== null) return submitShellCommand(payload.tabId, message, command);
       if (sessions.get(payload.tabId)?.shellRun) return submissionFailed(E.NOT_SENT, 'Wait for the shell command to finish');
-      consultations.userPrompt(payload.tabId);
       return messageSender.submit(payload.tabId, message, { commandSelection: checked.message.commandSelection });
     }
     // Config control is not a message submission: preserve its existing FIFO
@@ -833,6 +874,7 @@ export function initAgentManager(
     if (!session?.backend.configure) return { ...request, state: CC.STATE.REJECTED, error: 'Session configuration is unavailable' };
     idleTracker.touch(payload.tabId);
     session.configuring = (session.configuring ?? 0) + 1;
+    syncParentIdle(session);
     try {
       await prepareProviderRequest(session);
       if (!session.ready) throw new Error('Session configuration is unavailable');
@@ -846,6 +888,7 @@ export function initAgentManager(
       return { ...request, state: CC.STATE.REJECTED, error: String(error) };
     } finally {
       session.configuring--;
+      syncParentIdle(session);
       if (sessions.get(payload.tabId) === session && session.ready && !session.stopping && !session.configuring && !session.activeExecutions) idleTracker.arm(payload.tabId);
     }
   });
@@ -977,8 +1020,10 @@ async function startSession(
     (items, execDown) => {
       const owner = sessions.get(tabId);
       if (!owner || owner.backend !== backend) return;
+      if (execDown) owner.execDown = true;
       const changed = updateQueueActivity(owner, items, () => publishWorkerExecution(owner));
       if (execDown) {
+        syncParentIdle(owner);
         recordMetricsDisconnect(owner);
         return;
       }
@@ -1036,6 +1081,7 @@ async function startSession(
           registerExecMemorySource(tabId, current.provider, current.connection);
           idleTracker.arm(tabId);
         }
+        current.execDown = false;
         current.metricsReconnect?.();
         current.metricsReconnect = undefined;
         current.ready = !current.capabilities?.authRequired;
@@ -1065,6 +1111,7 @@ async function startSession(
     activeExecutions: 0,
     queueBusy: false,
     serverExecutions: 0,
+    userSubmissions: 0,
     pendingPermissions: new Map(),
   };
 
@@ -1090,6 +1137,7 @@ async function startSession(
       // routing → setAuthRequired → AuthPane takeover); then mark ready (the
       // chat underneath is harmless while AuthPane covers the pane).
       session.capabilities = caps;
+      session.execDown = false;
       send(IPC.AGENT_CAPABILITIES, tabId, caps);
       session.ready = !caps.authRequired;
       finishInitialization(caps.authRequired ? 'auth' : null);
@@ -1302,6 +1350,7 @@ function applyPostAuthResult(
   const current = sessions.get(tabId);
   if (current !== session) return false;
   current.ready = !caps.authRequired;
+  current.execDown = false;
   current.capabilities = caps;
   setInitializationFailure(current, caps.authRequired ? CHILD_AUTH_REQUIRED : undefined);
   if (current.ready) current.backend.refreshAccountQuota?.();
@@ -1424,6 +1473,7 @@ async function stopSession(tabId: string, showFeedback = true): Promise<boolean>
       }
     }
   });
+  syncParentIdle(session);
   return session.stopping;
 }
 
@@ -1491,6 +1541,7 @@ async function submitShellCommand(tabId: string, message: AgentInputMessage, com
   if (session.shellRun) return submissionFailed(E.NOT_SENT, 'Wait for the shell command to finish');
   const abort = new AbortController();
   session.shellRun = abort;
+  syncParentIdle(session);
   mirrorInput(tabId, message);
   const msgId = `shell-${message.msgId}`;
   const fold = { type: 'fold_code', msgId, label: 'Shell command', details: command };
@@ -1517,6 +1568,7 @@ async function submitShellCommand(tabId: string, message: AgentInputMessage, com
       body: { content: result.output },
       errorMessage: result.error,
     });
+    syncParentIdle(session);
   }
   return { ok: true };
 }

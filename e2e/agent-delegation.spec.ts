@@ -7,8 +7,10 @@ import path from 'node:path';
 import { connectToProject, projectPage, selectedProjectPage, openAgentTab, sendAgentPrompt, stubNativeConfirmation, stopDelegationDialog, stubFocusedShelfWindow, worktreePanel } from './helpers';
 import { FAKE_STOP, FAKE_TEST_ENV } from '../agent-server/providers/fake/test-env';
 import { DELEGATION } from '../src/shared/agent-delegation';
+import { CONSULTATION_OP } from '../src/shared/agent-consultation';
 import { AUTOPILOT } from '../src/shared/autopilot';
 import { LOCAL_DOCUMENT_SCHEME } from '../src/shared/link-open-intent';
+import { PROJECT_EDIT_FIELD, PROJECT_MUTATION } from '../src/shared/project-mutations';
 
 // Real main, IPC and queue; only the model is fake. Legacy result-slot and
 // late-receipt compatibility remain covered by delegation.test.ts.
@@ -82,6 +84,29 @@ test.describe('unified Autopilot takeover', () => {
     await expect(panel().locator('.autopilot-worker')).toHaveCount(1);
     return (await page.evaluate(() => window.shelfApi.delegation.current()))[0];
   }
+  test('delivers a waiting Consult before an Autopilot reminder', async () => {
+    const entry = await selectAndStart();
+    await expect(page.evaluate(({ projectId, kind, field }) => window.shelfApi.project.update(projectId, {
+      kind, edits: [{ field, before: undefined, value: true }],
+    }), { projectId: entry.main.projectId, kind: PROJECT_MUTATION.EDIT, field: PROJECT_EDIT_FIELD.ALLOW_CONSULTATION }))
+      .resolves.toEqual({ ok: true });
+    const parent = await activeProject();
+    const timeline = parent.locator('.agent-messages:visible');
+    const reminders = timeline.locator('.agent-msg-fold').filter({ has: parent.locator('.fold-label', { hasText: /^Autopilot$/ }) });
+    await expect(reminders).toHaveCount(1);
+    const start = `apptool:${CONSULTATION_OP.CONSULT}:${JSON.stringify({ provider: 'claude', prompt: 'Submit during owner work' })}`;
+    await sendAgentPrompt(parent, `delegation_send:slow:B|${start}|delay:5000|text:Owner work drained`);
+    const waiting = parent.getByRole('region', { name: 'Consultations' }).getByText('Waiting for current turn', { exact: false });
+    await expect(waiting).toBeVisible();
+    await expect(panel()).toContainText('Reports waiting for idle');
+    const consult = timeline.locator('.agent-msg-fold').filter({ has: parent.getByText('Consult (Claude)', { exact: true }) });
+    await expect(consult).toHaveCount(0);
+    await expect(reminders).toHaveCount(1);
+    await expect(consult).toHaveCount(1);
+    await expect(reminders).toHaveCount(1);
+    await expect(reminders).toHaveCount(2, { timeout: 20_000 });
+    await expect(timeline.locator('.fold-label')).toHaveText(['Autopilot', 'Consult (Claude)', 'Autopilot']);
+  });
   test('settles an accepted assignment once when the worker cannot restore its conversation', async () => {
     await spike();
     const worker = await activeProject();

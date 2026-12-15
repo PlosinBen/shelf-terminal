@@ -700,7 +700,8 @@ describe('consultation app tools', () => {
         },
         stop: async () => resolve(), dispose: resolve,
       }),
-      update: vi.fn(), raw: vi.fn(), fold: vi.fn(), wake: vi.fn().mockResolvedValue(undefined), report: vi.fn(),
+      update: vi.fn(), raw: vi.fn(), fold: vi.fn(), wake: vi.fn(), report: vi.fn(),
+      canDeliver: () => false, deliveryChanged: vi.fn(),
     });
     configureConsultationTools(manager);
     expect(await handleAppTool(CONSULTATION_OP.LIST, caller)).toMatchObject({ ok: false });

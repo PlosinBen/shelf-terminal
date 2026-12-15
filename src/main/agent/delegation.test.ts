@@ -8,17 +8,68 @@ const view = (id: string, worktree = true): DelegationView => ({
   projectId: `project-${id}`, agentViewId: id, tabId: `tab-${id}`, displayName: id,
   projectName: id, cwd: '/test', provider: 'claude', worktree, available: true,
 });
-function setup(activeParent?: DelegationDeps['activeParent']) {
+function setup(activeParent?: DelegationDeps['activeParent'], consultPending?: DelegationDeps['consultPending']) {
   const main = view('main', false), spike = view('spike'), other = view('other');
   let views = [main, spike, other];
   let seq = 0;
   const deliver = vi.fn<DelegationDeps['deliver']>(async (_target, _input, received, settled) => { received(); settled?.(); return { state: D.DELIVERY.RECEIVED }; });
   const interrupt = vi.fn<NonNullable<DelegationDeps['interrupt']>>().mockResolvedValue({ status: 'interrupt_requested' });
-  const service = createDelegationService({ views: () => views, activeParent, deliver, interrupt, changed: vi.fn(), mintId: () => `${++seq}` });
+  const service = createDelegationService({ views: () => views, activeParent, consultPending, deliver, interrupt, changed: vi.fn(), mintId: () => `${++seq}` });
   const start = async () => { service.select(main, spike); return (await service.start(main, spike, 'verify A')).delegationId; };
   return { service, main, spike, other, deliver, interrupt, start, setViews: (next: DelegationView[]) => { views = next; } };
 }
 describe('Shelf delegation', () => {
+  it('rechecks a NORMAL reminder that loses admission to a Consult', async () => {
+    let pending = false;
+    const { main, spike, service, deliver } = setup(undefined, () => pending);
+    service.reserve(main, spike, undefined, 'a');
+    let finish!: () => void;
+    const preparation = new Promise<void>(resolve => { finish = resolve; });
+    deliver.mockImplementationOnce(async (_view, _input, _received, _settled, _fold, beforeExecute) => {
+      await preparation;
+      beforeExecute?.();
+      return { state: D.DELIVERY.RECEIVED };
+    });
+    service.submit(spike, 'a', 'First report');
+    expect(deliver).toHaveBeenCalledTimes(1);
+    pending = true;
+    service.submit(spike, 'a', 'Second report');
+    finish();
+    await preparation;
+    await Promise.resolve();
+    service.syncIdle(main);
+    expect(deliver).toHaveBeenCalledTimes(1);
+    pending = false;
+    service.syncIdle(main);
+    expect(deliver).toHaveBeenCalledTimes(2);
+    expect(deliver.mock.calls[1][4]?.body.content).toContain('Second report');
+  });
+
+  it('holds NORMAL reports and starts cooldown only after the last Consult drains', () => {
+    vi.useFakeTimers();
+    try {
+      let pending = true;
+      const { main, spike, service, deliver } = setup(undefined, () => pending);
+      service.reserve(main, spike, undefined, 'a');
+      service.submit(spike, 'a', 'Report');
+      expect(deliver).not.toHaveBeenCalled();
+      service.pauseReports(main.tabId);
+      service.syncIdle(main);
+      vi.advanceTimersByTime(20_000);
+      expect(service.reportState(main)).toBe('waiting');
+      pending = false;
+      main.running = true;
+      service.syncIdle(main);
+      vi.advanceTimersByTime(20_000);
+      expect(deliver).not.toHaveBeenCalled();
+      main.running = false;
+      service.syncIdle(main);
+      vi.advanceTimersByTime(9999);
+      expect(deliver).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(deliver).toHaveBeenCalledTimes(1);
+    } finally { vi.useRealTimers(); }
+  });
   it('restarts the idle interval only after a queued, unstarted user message leaves the server queue', () => {
     vi.useFakeTimers();
     try {

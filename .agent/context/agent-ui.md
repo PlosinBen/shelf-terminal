@@ -386,7 +386,7 @@ Agent 工作區在底部面板中提供獨立的 Consult 列，每筆諮詢各�
 
 View 在原工作區右側開啟唯讀 transcript。關閉 transcript 只收起畫面，移除列會關閉同一筆 transcript 並釋放其記憶體歷史。失敗的列提供錯誤摘要和移除動作。
 
-Renderer 的諮詢 store 由 owner tab 持有，隨 Agent View 卸載解除訂閱並清除。開啟 transcript 時載入歷史並以事件 offset 接合即時串流。顧問 transcript 與列只存在記憶體，owner timeline 的 Consult 結論和錯誤則沿用可折疊 Markdown 與正常歷史儲存。
+Renderer 的諮詢 store 由 owner tab 持有，隨 Agent View 卸載解除訂閱並清除。開啟 transcript 時載入保存的歷史，並以事件 offset 接合即時串流。完成後等待 owner 接收的諮詢列顯示 **Waiting for current turn**，休眠時仍顯示。**Ready for review** 表示需要人工檢視。Owner 確認 queue 接收後才沿用正常歷史儲存，在 timeline 顯示可折疊 Markdown。
 
 Consult 卡片唯一的按鈕是卡片收合標題。卡片內的 fenced code 直接顯示內容，保留一般 Markdown 的程式碼樣式。
 

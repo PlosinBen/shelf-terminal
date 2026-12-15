@@ -47,8 +47,9 @@ function ConsultationRow({ row, selected, now, onView, onDismiss }: {
   }
 
   const elapsed = Math.max(0, Math.floor(((row.settledAt ?? now) - row.startedAt) / 1000));
-  const activity = row.hibernated ? (row.readyForReview ? 'Sleeping · Ready for review' : 'Sleeping') :
-    row.error ?? (row.readyForReview ? 'Ready for review' : row.activity ?? row.state);
+  const activity = row.waitingForDelivery ? 'Waiting for current turn' :
+    row.readyForReview ? ['Ready for review', row.hibernated ? 'Sleeping' : row.error].filter(Boolean).join(' · ') :
+    row.hibernated ? 'Sleeping' : row.error ?? row.activity ?? row.state;
   const summary = dismissError ? 'Could not dismiss consultation.' : `${activity} · ${elapsed}s`;
   const title = consultationTitle(row);
   return (

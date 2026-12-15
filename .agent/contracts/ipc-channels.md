@@ -346,12 +346,14 @@ Each raw event carries its zero-based `offset` within the consultation history. 
 
 `hibernated: true` is an independent snapshot flag for a sleeping `completed` or `idle` consultation. Its history remains available from the current owner tab. Reattachment converts saved `running` rows to sleeping `idle` and saved `starting` rows to `failed`.
 
+`waitingForDelivery: true` marks a settled turn awaiting queue receipt, including while hibernated. Its elapsed time uses the frozen `settledAt`. `readyForReview: true` marks a result requiring manual attention after rejected or uncertain delivery. Queue receipt clears the waiting and review flags.
+
 | Method | Effect |
 |---|---|
 | `list(tabId)` | Read snapshots for consultations still visible under the owner tab. |
 | `owners(projectId)` | List saved Agent View IDs with undismissed consultations for a Project owned by the calling renderer. Used by View retention and the New tab menu. |
 | `getHistory(tabId, consultationId)` | Read the consultant's event history while its row is visible, including saved events. |
-| `dismiss(tabId, consultationId)` | Delete the saved record, release the consultant, and attempt target context cleanup. The owner can still retrieve an already submitted conclusion through MCP until the owner tab closes. |
+| `dismiss(tabId, consultationId)` | Delete the saved record, release the consultant, and attempt target context cleanup. Dismissal cancels delivery before dispatch. After dispatch the original owner can still receive the fold without reopening the row. The owner can retrieve an already submitted conclusion through MCP until the owner tab closes. |
 | `onUpdate(cb(tabId, snapshot))` | Subscribe to snapshot changes, including dismissal. |
 | `onRawEvent(cb(tabId, event))` | Subscribe to raw consultant events. |
 

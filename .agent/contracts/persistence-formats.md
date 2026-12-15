@@ -106,6 +106,7 @@ Shelf stores with versioned JSON formats share `src/main/storage/versioned-file.
   - `notes/<noteId>.md`: legacy user notes retain their Markdown files and IDs. The record repository decodes them as Project-scoped user records and preserves the existing file format on edit.
   - `images/<uuid>.<ext>`: note attachment bytes. Cleanup uses the attachment lists of all records visible in Notes, including legacy notes.
   - `consultations/<uuid>.json`: main writes a consultation's `snapshot`, ordered raw `history`, and optional model/effort `prefs` by atomic replacement. The durable owner key is `(projectId, ownerAgentViewId)`. Main replaces `ownerTabId` on attachment. Dismissal, permanent View removal, and Project removal delete local records and attempt cleanup of the target's matching Shelf context pointer. Provider runtimes own the native conversation data.
+  - An optional `delivery` holds the frozen `content`, `state`, optional `model`, elapsed `duration` in seconds as a decimal string, and FIFO `sequence`. Before dispatch, main replaces `status: "unsent"` with `status: "in-flight"`. Attachment restores only explicit unsent deliveries for the durable owner in ascending sequence order. An interrupted in-flight record becomes manual review and its delivery is cleared. Legacy snapshot state and review flags carry no replay intent.
 
 ## `<userData>/agent-message-board/` — Shared record repository
 

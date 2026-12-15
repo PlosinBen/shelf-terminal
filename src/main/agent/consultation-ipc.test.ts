@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   handle: vi.fn(),
   getProject: vi.fn(),
   createRemoteBackend: vi.fn(),
+  prepareSkill: vi.fn(),
 }));
 
 vi.mock('../ipc/main-frame', async importOriginal => ({
@@ -28,6 +29,15 @@ vi.mock('../projects/repository-provider', () => ({
 vi.mock('./consultation-store', () => ({
   consultationStore: { read: vi.fn(() => []), save: vi.fn(), remove: vi.fn() },
 }));
+vi.mock('./skill-invocations', async importOriginal => {
+  const original = await importOriginal<typeof import('./skill-invocations')>();
+  return {
+    ...original,
+    createSkillInvocationRegistry: (dir: Parameters<typeof original.createSkillInvocationRegistry>[0]) => ({
+      ...original.createSkillInvocationRegistry(dir), prepare: mocks.prepareSkill,
+    }),
+  };
+});
 vi.mock('../skills-projection', async importOriginal => ({
   ...await importOriginal<typeof import('../skills-projection')>(),
   projectSkillsLocal: vi.fn(),
@@ -84,12 +94,20 @@ it('wires the owner, ephemeral backend, timeline fold, internal sender and disco
   const owner = { projectId, agentTabId: tabId, agentViewId: sessionId, provider: 'codex' } as const;
   mocks.getProject.mockImplementation(id => id === projectId ? project : null);
   vi.mocked(hasRegisteredTab).mockImplementation((event, tab) => event === frame && tab === tabId);
-  let onQueue: (items: AgentQueueItem[]) => void;
+  let onQueue!: (items: AgentQueueItem[], execDown?: boolean) => void;
+  let recoverOwner!: () => void;
+  let releaseUser!: () => void;
+  const userTurn = new Promise<void>(resolve => { releaseUser = resolve; });
+  let releaseConsultPreparation!: () => void;
+  const consultPreparation = new Promise<void>(resolve => { releaseConsultPreparation = resolve; });
+  let releaseUserPreparation!: () => void;
+  const userPreparation = new Promise<void>(resolve => { releaseUserPreparation = resolve; });
   const ownerQuery = vi.fn(async function* (
-    _input: unknown, _cwd: string, options: { onSubmitted(): void; clientMsgId: string },
+    input: { inputMessage: { content: string } }, _cwd: string, options: { onSubmitted(): void; clientMsgId: string },
   ) {
     options.onSubmitted();
     onQueue([{ clientMsgId: options.clientMsgId, state: 'running' }]);
+    if (input.inputMessage.content === 'A new user topic') await userTurn;
     yield { type: 'status', payload: { state: 'idle' } };
     onQueue([]);
   });
@@ -107,7 +125,11 @@ it('wires the owner, ephemeral backend, timeline fold, internal sender and disco
     await pending;
   });
   mocks.createRemoteBackend
-    .mockImplementationOnce((...args) => { onQueue = args[8]; return ownerBackend; })
+    .mockImplementationOnce((...args) => {
+      onQueue = args[8];
+      recoverOwner = args[13].onReady;
+      return ownerBackend;
+    })
     .mockReturnValue(consultant);
   initAgentManager(() => win, () => false);
 
@@ -150,12 +172,31 @@ it('wires the owner, ephemeral backend, timeline fold, internal sender and disco
     expect(send).toHaveBeenCalledWith(IPC.CONSULTATION_RAW_EVENT, tabId, expect.objectContaining({ consultationId: first }));
 
     const second = await start();
+    mocks.prepareSkill.mockImplementationOnce(() => consultPreparation).mockImplementationOnce(() => userPreparation);
+    expect(await submit(second)).toMatchObject({ ok: true });
+    await vi.waitFor(() => expect(mocks.prepareSkill).toHaveBeenCalledTimes(2));
     const input = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content: 'A new user topic' });
     if (!input.ok) throw new Error(input.error);
-    await expect(invoke(IPC.AGENT_SEND, { tabId, inputMessage: input.message })).resolves.toEqual({ ok: true });
-    expect(await submit(second)).toMatchObject({ ok: true });
-    expect(invoke(IPC.CONSULTATION_LIST, tabId)).toContainEqual(expect.objectContaining({ consultationId: second, readyForReview: true }));
+    const userReceipt = invoke(IPC.AGENT_SEND, { tabId, inputMessage: input.message });
+    await vi.waitFor(() => expect(mocks.prepareSkill).toHaveBeenCalledTimes(3));
+    releaseConsultPreparation();
+    await consultPreparation;
+    expect(invoke(IPC.CONSULTATION_LIST, tabId)).toContainEqual(expect.objectContaining({ consultationId: second, waitingForDelivery: true }));
+    expect(ownerQuery).toHaveBeenCalledTimes(1);
+    releaseUserPreparation();
+    await expect(userReceipt).resolves.toEqual({ ok: true });
     expect(ownerQuery).toHaveBeenCalledTimes(2);
+    const folds = () => send.mock.calls.filter(([, , message]) => message?.type === 'fold_markdown');
+    expect(folds()).toHaveLength(1);
+    send.mockClear();
+    onQueue([], true);
+    releaseUser();
+    await vi.waitFor(() => expect(send).toHaveBeenCalledWith(IPC.AGENT_STATUS, tabId, { state: 'idle' }));
+    expect(ownerQuery).toHaveBeenCalledTimes(2);
+    expect(folds()).toHaveLength(0);
+    recoverOwner();
+    await vi.waitFor(() => expect(folds()).toHaveLength(1));
+    expect(folds()[0][2].msgId).toBe(ownerQuery.mock.calls[2][2].clientMsgId);
     finish();
     await vi.waitFor(() => {
       const metrics = getMetricsStore().snapshot({ range: 'All', connection: 'local', role: 'consultant', version: '3.0.1' });
@@ -168,6 +209,9 @@ it('wires the owner, ephemeral backend, timeline fold, internal sender and disco
     expect(consultant.dispose).toHaveBeenCalledTimes(2);
     expect(invoke(IPC.CONSULTATION_LIST, tabId)).toEqual([]);
   } finally {
+    releaseConsultPreparation();
+    releaseUserPreparation();
+    releaseUser();
     finish();
     disposeAllAgents();
     closeMetricsStore();
