@@ -24,7 +24,7 @@ import { AttachmentChips } from './AttachmentChips';
 import { getDelegations, useDelegations } from '../../delegationStore';
 import { isAgentConnectionDead } from '../../store-projects';
 import { hasRendererOverlay } from '../../utils/renderer-overlay';
-import { isAgentSendBlockedByConnection, isAutomaticStopRecovery } from '../../agent-connection-recovery';
+import { isAgentSendBlockedByConnection } from '../../agent-connection-recovery';
 import { FileMentionMenu } from './FileMentionMenu';
 import { useFileMentions } from './use-file-mentions';
 import { agentShellCommand } from '@shared/agent-shell';
@@ -41,9 +41,8 @@ function getSendEligibility(
     delegationLocked: boolean;
     connectionDead: boolean;
   },
-): 'send' | 'preparing' | 'disabled' {
+): 'send' | 'disabled' {
   if (!draftReady || delegationLocked || connectionDead || tab?.authRequired) return 'disabled';
-  if (isAutomaticStopRecovery(tab)) return 'preparing';
   if (tab?.initStatus === 'ready' && !tab.recoveringConnection) return 'send';
   return 'disabled';
 }
@@ -155,7 +154,6 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef,
   // backends can force-close the provider process when no active turn remains.
   const connectionDead = useTabConnectionHealth(tabId)?.state === 'dead';
   const connectionBlocked = !!tab?.recoveringConnection || connectionDead;
-  const preparingConnection = isAutomaticStopRecovery(tab) && !connectionDead;
   const stopEligible = visible && initReady && !hidden && !connectionBlocked
     && (busy || tab?.provider === COPILOT_PROVIDER || tab?.provider === CODEX_PROVIDER);
   const capabilities = tab?.capabilities ?? null;
@@ -185,7 +183,6 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef,
   const [highlightedSlashKey, setHighlightedSlashKey] = useState<string | null>(null);
   const [stagingImages, setStagingImages] = useState(false);
   const [escPending, setEscPending] = useState(false);
-  const [showPreparingNotice, setShowPreparingNotice] = useState(false);
   const armedEscape = useRef<KeyboardEvent | null>(null);
   const escTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -295,9 +292,6 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef,
     if (isSlashCommandEnabled(command)) setHighlightedSlashKey(slashCommandKey(command));
   };
 
-  useEffect(() => {
-    if (!preparingConnection) setShowPreparingNotice(false);
-  }, [preparingConnection]);
 
   const draftReady = !!(input.trim() || pendingFiles.length || pendingImages.length) && !stagingImages;
   const sendEligibility = getSendEligibility(tab, {
@@ -305,7 +299,7 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef,
     delegationLocked,
     connectionDead,
   });
-  const showStopButton = busy && !preparingConnection;
+  const showStopButton = busy;
   const runShellCommand = useCallback((text: string) => {
     if (shellRunning.current) return;
     const built = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content: text,
@@ -336,10 +330,6 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef,
       delegationLocked: isDelegationLocked(tabId, getDelegations().entries),
       connectionDead: isAgentConnectionDead(tabId),
     });
-    if (eligibility === 'preparing') {
-      setShowPreparingNotice(true);
-      return;
-    }
     if (eligibility === 'disabled') return;
     const text = input;
 
@@ -647,9 +637,6 @@ export function InputZone({ tabId, projectId, cwd, connection, visible, rootRef,
           <span className={showStopButton ? 'agent-input-stop-icon' : 'agent-input-send-icon'} aria-hidden="true" />
         </button>
       </div>
-      {preparingConnection && showPreparingNotice && (
-        <div className="agent-attachment-staging" role="status">Preparing connection. Message not sent.</div>
-      )}
     </div>
   );
 }

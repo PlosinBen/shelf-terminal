@@ -1,11 +1,11 @@
 import { METRICS_EXECUTION_ABORTED, METRICS_EXECUTION_ID } from '@shared/performance-metrics';
 import type { SKILL_RELOAD } from '@shared/skill-reload';
-import { STOP_RECOVERY } from '@shared/agent-stop-recovery';
 import type { PermissionPromptConstraints } from '@shared/permission-controls';
 import { SKILL_INVOCATION, type SkillInvocation, type SkillValidationRequest } from '@shared/skill-invocation';
 import type { AgentDiff } from '@shared/agent-diff';
 import type { AgentInitRecovery } from '@shared/agent-init-recovery';
-import { CONFIG_CONTROL, type ConfigControlUpdate } from '@shared/agent-config-control';
+import { CONFIG_CONTROL, PRE_DISPATCH_FAILURE, type ConfigControlUpdate } from '@shared/agent-config-control';
+import { IDLE_TEARDOWN } from '@shared/agent-idle-teardown';
 import { QUEUE_CANCEL, WORK_INTERRUPT, type QueueCancelResult, type WorkInterruptResult } from '@shared/agent-queue-cancel';
 import { SHELF_MCP, type ShelfMcpStatus } from '@shared/shelf-mcp';
 import { WORKTREE_PREFS_RPC, type WorktreePrefs, type WorktreePrefsContext, type WorktreePrefsOptions } from '@shared/worktree-agent-prefs';
@@ -91,6 +91,8 @@ export type CanonicalMsgType =
 export type OutgoingMessage = WireEnvelope & (
   | { type: typeof ACCOUNT_QUOTA_WIRE.COMPLETE; requestId: string }
   | ({ type: typeof CONFIG_CONTROL.RESPONSE } & ConfigControlUpdate)
+  | { type: typeof IDLE_TEARDOWN.RESULT; requestId: string; safe: boolean }
+  | { type: typeof CONFIG_CONTROL.RECONCILED; request: ConfigControlUpdate }
   // ── Lifecycle (no executionId) ────────────────────────────────────────────────
   | ({ type: typeof SKILL_INVOCATION.VALIDATE } & SkillValidationRequest)
   | { type: 'ready' }
@@ -113,7 +115,6 @@ export type OutgoingMessage = WireEnvelope & (
   | { type: typeof WORKTREE_PREFS_RPC.RESULT; requestId: string; options: WorktreePrefsOptions }
   | { type: 'credential_cleared'; requestId: string; ok: boolean; error?: string }
   /** RPC response: provider confirmed that the requested active execution stopped. */
-  | { type: typeof STOP_RECOVERY.PROGRESS; requestId: string }
   | { type: 'stop_result'; requestId: string; ok: boolean; error?: string }
   | ({ type: typeof QUEUE_CANCEL.RESPONSE; requestId: string; clientMsgId: string } & QueueCancelResult)
   | ({ type: typeof WORK_INTERRUPT.RESPONSE; requestId: string; clientMsgId: string } & (WorkInterruptResult | { error: string }))
@@ -139,6 +140,7 @@ export type OutgoingMessage = WireEnvelope & (
        *  renderer doesn't run execution-end/streaming side effects for a pure usage update. */
       state?: 'streaming' | 'idle';
       [METRICS_EXECUTION_ABORTED]?: true;
+      [PRE_DISPATCH_FAILURE]?: string;
       model?: string;
       sessionId?: string;
       costUsd?: number;
@@ -391,6 +393,7 @@ export interface ProviderCapabilities {
   appSkillCommands?: import('@shared/skill-invocation').AppSkillCommandCapability;
   /** When present, only this explicit confirmed intent is persisted. Empty means display only. */
   confirmedPrefs?: Partial<import('@shared/types').AgentPrefs>;
+  defaultedPrefs?: ConfigEditKey[];
   models: { value: string; displayName: string; effortLevels?: CycleOption[]; vision?: boolean }[];
   permissionModes: CycleOption[];
   permissionControl: PermissionControlCapabilities;
@@ -453,12 +456,14 @@ export interface ServerBackend {
   queryPreferenceOptions?(context: WorktreePrefsContext, draft: WorktreePrefs, cache?: ModelCacheClient): Promise<WorktreePrefsOptions>;
   readCachedWorktreePrefs?(model: string | undefined, signal: AbortSignal): Promise<WorktreePrefsOptions>;
   configRequiresIdle?(key: ConfigEditKey): boolean;
-  configure?(edit: { key: ConfigEditKey; value: string }, send: SendFn): Promise<void>;
+  configure?(edit: { key: ConfigEditKey; value: string }, send: SendFn, signal?: AbortSignal): Promise<void>;
   query(input: QueryInput, send: SendFn): Promise<void>;
   stop(): Promise<void>;
-  /** Present while a stop has invalidated this provider session. */
-  stoppedSessionNeedsRecovery?(): boolean;
-  recoverStoppedSession?(): Promise<void>;
+  ensureConversation?(): Promise<void> | undefined;
+  canHibernate?(): boolean;
+  waitForConversation?(): Promise<void> | undefined;
+  warmConversation?(controlSettled?: Promise<void>): void;
+  onConfigurationReadback?(key: ConfigEditKey, reconcile: () => void): void;
   dispose(): void | Promise<void>;
   /**
    * Post-execution account-level status refresh (optional). exec.ts fires this

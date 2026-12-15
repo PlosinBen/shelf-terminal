@@ -1,3 +1,4 @@
+import { ownConversationRestore } from '../conversation-restore';
 import { CONSULTANT_ROLE, CONSULTATION_OP } from '@shared/agent-consultation';
 import { CODEX_PROVIDER } from '@shared/agent-providers';
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
@@ -245,6 +246,9 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
     }
   }
   let needsStopRecovery = false;
+  let restoreRequiresAuth = false;
+  let restoreGeneration = 0;
+  let reconcileConfiguration: (() => void) | undefined;
   let sessionSend: SendFn = () => {};
   const lateTimers = new Set<ReturnType<typeof setTimeout>>();
 
@@ -905,6 +909,11 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
       stopRecovery = step === FAKE_STOP.RECOVER ? 'success' : 'fail-once';
       return;
     }
+    if (step === FAKE_STOP.RECOVER_AUTH) {
+      restoreRequiresAuth = true;
+      stopRecovery = 'success';
+      return;
+    }
 
     if (step.startsWith('delay:')) {
       const ms = Number(step.slice('delay:'.length));
@@ -921,27 +930,35 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
     });
   }
 
-  return {
+  return ownConversationRestore({
     bindSessionSend(send) { sessionSend = send; },
-    ...(_representedProvider === CODEX_PROVIDER ? {
-      stoppedSessionNeedsRecovery: () => needsStopRecovery,
-      async recoverStoppedSession() {
-        if (stopRecoveryGate) {
-          await waitForStopGate(stopRecoveryGate);
-          stopRecoveryGate = undefined;
-        } else {
-          await sleep(750);
-        }
-        if (stopRecovery === 'fail-once') {
-          stopRecovery = 'success';
-          throw new Error('Fake Codex thread recovery failed');
-        }
-        needsStopRecovery = false;
-        stopRecovery = undefined;
-        sessionSend({ type: 'capabilities', ...nativePermissionCapabilities() });
-      },
-    } : {}),
+    hasStoppedConversation: () => needsStopRecovery || reconcileConfiguration !== undefined,
+    async restoreStoppedConversation() {
+      const generation = restoreGeneration;
+      if (stopRecoveryGate) {
+        await waitForStopGate(stopRecoveryGate);
+        if (generation !== restoreGeneration) throw new Error('Fake conversation changed during restore');
+        stopRecoveryGate = undefined;
+      } else {
+        await sleep(750);
+      }
+      if (generation !== restoreGeneration) throw new Error('Fake conversation changed during restore');
+      if (restoreRequiresAuth) {
+        sessionSend({ type: 'auth_required', provider: FAKE_AUTH_DISPLAY_NAME });
+        throw new Error('Fake provider sign-in is required to restore this conversation');
+      }
+      if (stopRecovery === 'fail-once') {
+        stopRecovery = 'success';
+        throw new Error('Fake Codex thread recovery failed');
+      }
+      needsStopRecovery = false;
+      stopRecovery = undefined;
+      sessionSend({ type: 'capabilities', ...nativePermissionCapabilities() });
+      reconcileConfiguration?.();
+      reconcileConfiguration = undefined;
+    },
     configRequiresIdle(key) { return key === CONFIG_EDIT_KEYS.EFFORT; },
+    onConfigurationReadback(_key, reconcile) { reconcileConfiguration = reconcile; },
     async configure({ key, value }, send) {
       if (value === 'fake-config-rejected') throw new ConfigControlRejectedError('Fake configuration rejected before submission');
       if (value === 'fake-config-error') throw new Error('Fake configuration was not confirmed');
@@ -1128,6 +1145,7 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
     },
 
     dispose(): void {
+      restoreGeneration++;
       abortController?.abort();
       for (const timer of lateTimers) clearTimeout(timer);
       lateTimers.clear();
@@ -1137,6 +1155,13 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
       pendingPickers.clear();
       pendingPermissions.clear();
       taskOutputs.clear();
+    },
+    reconnect() { restoreGeneration++; },
+    resetSession() {
+      restoreGeneration++;
+      needsStopRecovery = false;
+      stopRecovery = undefined;
+      stopRecoveryGate = undefined;
     },
 
     async reloadSkills() {
@@ -1298,6 +1323,7 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
           failNextPostLoginCapabilities = process.env[FAKE_TEST_ENV.POST_LOGIN_CAPS_FAIL] === '1';
           worktreeAuthRequired = false;
           worktreeAuthenticated = true;
+          restoreRequiresAuth = false;
           fakeLoginSend({ type: 'auth_login_done', provider: FAKE_AUTH_DISPLAY_NAME, ok: true });
           fakeLoginSend = null;
         }, 25);
@@ -1337,5 +1363,5 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
         task: { id: taskId, type: 'shell', label: `bg ${taskId}`, status: 'stopped', summary: `bg ${taskId} stopped`, done: true },
       });
     },
-  };
+  });
 }

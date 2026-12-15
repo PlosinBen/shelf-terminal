@@ -36,7 +36,7 @@ describe('Shelf delegation', () => {
       service.pauseReports(main.tabId);
       service.submit(spike, 'a', 'Ready');
       vi.advanceTimersByTime(9999);
-      queue.block();
+      void queue.runControl(() => new Promise<void>(() => {}), false);
       queue.enqueue({ clientMsgId: 'parent-message' });
       expect(queue.snapshot()).toEqual([{ clientMsgId: 'parent-message', state: 'queued' }]);
       vi.advanceTimersByTime(20_000);

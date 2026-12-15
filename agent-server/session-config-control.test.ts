@@ -16,6 +16,35 @@ function setup(defer: boolean) {
   return { work, setting, order, updates, queue, control, backend, configure, send };
 }
 describe('independent session configuration', () => {
+  it('rejects an expired restore before a late configure can start a setter', async () => {
+    vi.useFakeTimers();
+    try {
+      const s = setup(false);
+      const restore = gate();
+      s.backend.ensureConversation = () => restore.promise;
+      const pending = s.control({ requestId: 'waiting', key: 'model', value: 'x' }, s.backend);
+      await tick();
+      await vi.advanceTimersByTimeAsync(C.APPLY_TIMEOUT_MS);
+      await pending;
+      expect(s.updates.at(-1)).toMatchObject({ state: C.STATE.REJECTED, error: expect.stringContaining('timed out') });
+      restore.resolve();
+      await tick();
+      expect(s.configure).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+  it('rejects a setting still awaiting restore when stop confirms', async () => {
+    const s = setup(false);
+    const restore = gate();
+    s.backend.ensureConversation = () => restore.promise;
+    const pending = s.control({ requestId: 'waiting', key: 'model', value: 'x' }, s.backend);
+    await tick();
+    await s.queue.stop(async () => {});
+    await pending;
+    restore.resolve();
+    await tick();
+    expect(s.updates.at(-1)).toMatchObject({ state: C.STATE.REJECTED, error: expect.stringContaining('not applied') });
+    expect(s.configure).not.toHaveBeenCalled();
+  });
   it.each([false, true])('records a model confirmation only after live/deferred=%s apply succeeds', async defer => {
     const s = setup(defer);
     s.queue.enqueue({ clientMsgId: 'a' }); await tick();
@@ -61,7 +90,7 @@ describe('independent session configuration', () => {
     await s.control({ requestId: 'c', key: 'model', value: 'x' }, s.backend);
     expect(s.updates.at(-1)?.state).toBe(C.STATE.CONFIRMED);
   });
-  it('does not count safe-boundary waiting as apply timeout; uncertain apply retains queued input', async () => {
+  it('does not count safe-boundary waiting as apply timeout and ends queued work after an uncertain apply', async () => {
     vi.useFakeTimers();
     try {
       const s = setup(true); s.queue.enqueue({ clientMsgId: 'a' }); await tick();
@@ -74,7 +103,7 @@ describe('independent session configuration', () => {
       s.setting.resolve(); await tick();
       expect(s.order).toEqual(['a', 'configure']);
       expect(s.send).not.toHaveBeenCalled();
-      expect(s.queue.snapshot()).toEqual([{ clientMsgId: 'b', state: 'queued' }]);
+      expect(s.queue.snapshot()).toEqual([]);
     } finally { vi.useRealTimers(); }
   });
   it('rejects deferred control on stop before its setter runs, and accepts subsequent work', async () => {

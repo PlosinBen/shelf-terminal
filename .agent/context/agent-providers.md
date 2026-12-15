@@ -780,3 +780,11 @@ ACP 的 `name` 是工具識別用的資訊欄位，`kind` 是顯示分類。實�
 **Reason**：已辨識的呼叫由 PlanPanel 顯示，省去重複的 timeline 卡片。工具快照和標準 ACP `plan` 共用一個位置，以最後收到的有效快照為準。`plan_update` 和 `plan_removed` 依 ID 操作個別草稿，合併後沿用 `type: 'plan'`。參見 [wire 契約](../contracts/agent-wire-protocol.md#plan-side-channel--type-plan)。
 
 **Do not change casually because**：初始無參數、格式無效或只有工具狀態的更新應保留目前計畫，避免重新送出已被取代的快照。有效空陣列則清除這份計畫，仍保留具名草稿。
+
+<a id="agent-providers67"></a>
+
+## agent-providers#67 — Provider 內部停止恢復 · [Decision]
+
+Provider 在中斷確認後擁有單一、有限時的恢復操作。Codex 與 Copilot 保留停止時的 native ID 並嚴格恢復。Antigravity 共用同一 ACP session preparation，先恢復、再套用新設定。Claude 正常 SDK interrupt 保留原 query，abort fallback 才重建同一對話。舊 consumer 和舊連線的結果受 session 身分限制。
+
+執行器讓同批 send 和 control 等待同一次恢復。一般錯誤在無需求時記錄，下一個獨立請求才能再試。確認的認證問題送回擁有對話的 AuthPane。編排器保留執行器直到 strict resume 與未確認設定獲得安全邊界，避免 idle teardown 遺失必要的恢復狀態。

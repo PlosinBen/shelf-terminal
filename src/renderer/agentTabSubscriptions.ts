@@ -3,7 +3,7 @@ import { buildAgentMsg } from './agent-message-builder';
 import { debugLog } from './debugLog';
 import { formatTabLogId } from '../shared/tab-id';
 import { SHELF_MCP } from '../shared/shelf-mcp';
-import { AGENT_STOP_RECOVERY_PHASE, type AgentPermissionSettlement } from '../shared/types';
+import { type AgentPermissionSettlement } from '../shared/types';
 import {
   peekAgentTab,
   appendChunk,
@@ -62,6 +62,8 @@ export function bindAgentStoreSubscriptions(): () => void {
       console.warn('[agent] unhandled type — message dropped, not rendered', { tabId, type: kind });
       return;
     }
+    if (typeof msg === 'object' && msg !== null && 'fromQueue' in msg && msg.fromQueue === true
+      && tab.messages.some(message => message.id === built.id)) return;
     upsertMessage(tabId, built);
   });
 
@@ -166,9 +168,8 @@ export function bindAgentStoreSubscriptions(): () => void {
       tabId,
       status.state,
       status.state === 'failed' ? status.reason : null,
-      status.state !== 'ready' ? status.phase ?? null : null,
+      status.state === 'starting' ? status.phase : null,
       status.state === 'failed' ? status.recovery : undefined,
-      status.state !== 'ready' && status.phase === AGENT_STOP_RECOVERY_PHASE,
     );
   });
 

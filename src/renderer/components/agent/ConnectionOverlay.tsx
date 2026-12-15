@@ -1,5 +1,4 @@
 import { recoverySelection } from '@shared/agent-init-recovery';
-import { AGENT_STOP_RECOVERY_PHASE } from '@shared/types';
 import { emitAgent } from '../../events';
 import React from 'react';
 import { useAgentTab } from '../../agentTabStore';
@@ -25,7 +24,6 @@ export function ConnectionOverlay({ tabId, onRetry }: Props) {
     </button>
   );
 
-  if (presentation === 'hidden') return null;
   if (presentation === 'reconnecting') {
     return (
       <div className="agent-loading" role="status">
@@ -37,7 +35,7 @@ export function ConnectionOverlay({ tabId, onRetry }: Props) {
   if (presentation === 'manual') {
     return (
       <div className="agent-connection-banner" role="alert">
-        <strong>{!dead && tab?.initPhase === AGENT_STOP_RECOVERY_PHASE ? 'Could not restore agent connection' : 'Connection lost'}</strong>
+        <strong>Connection lost</strong>
         {tab?.initError && <span>{tab.initError}</span>}
         <button className="conn-btn conn-btn-next agent-reconnect-action" onClick={onRetry}>Reconnect</button>
         {retryDefault}

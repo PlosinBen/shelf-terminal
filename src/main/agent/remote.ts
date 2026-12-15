@@ -1,7 +1,7 @@
 import { METRICS_EXECUTION_ABORTED } from '@shared/performance-metrics';
+import { IDLE_TEARDOWN } from '@shared/agent-idle-teardown';
 import { SKILL_RELOAD } from '@shared/skill-reload';
 import { parseAgentStreamDiagnostic } from '@shared/agent-stream-diagnostics';
-import { STOP_RECOVERY } from '@shared/agent-stop-recovery';
 import { BOARD_OP } from '@shared/agent-message-board';
 import { isConsultationOperation, type AgentSessionRole } from '@shared/agent-consultation';
 import { ANTIGRAVITY, assertAntigravityPlatformSupport } from '@shared/antigravity';
@@ -12,7 +12,7 @@ import { SKILL_INVOCATION as SI, SKILL_COMMAND_ERROR as SCE, validSkillValidatio
 import { AGENT_DIFF_ERROR, readAgentDiff } from '@shared/agent-diff';
 import { AgentInitializationError, readInitRecovery, savedPrefRecovery } from '@shared/agent-init-recovery';
 import { ANTIGRAVITY_WORKTREE_PREFS_UNAVAILABLE, WORKTREE_PREFS_RPC, WORKTREE_PREF_KEYS, type WorktreePrefs, type WorktreePrefsOptions, type WorktreePrefKey, resolveChildPreferences, unavailableWorktreePrefs } from '@shared/worktree-agent-prefs';
-import { CONFIG_CONTROL as CC, validConfigControl, isConfigControlPending, type ConfigControlUpdate } from '@shared/agent-config-control';
+import { CONFIG_CONTROL as CC, PRE_DISPATCH_FAILURE, validConfigControl, isConfigControlPending, type ConfigControlUpdate } from '@shared/agent-config-control';
 import { QUEUE_CANCEL as C, WORK_INTERRUPT as W } from '@shared/agent-queue-cancel';
 import { log } from '@shared/logger';
 import { SHELF_PERMISSION_CONTROL } from '@shared/permission-controls';
@@ -189,6 +189,7 @@ export function createRemoteBackend(
   resumeConversation = false,
 ): AgentBackend & {
   wake(cwd: string): Promise<void>;
+  canHibernate(): Promise<boolean>;
   clearStoredContext(cwd: string): Promise<void>;
   queryPreferenceOptions(cwd: string, draft: WorktreePrefs, signal: AbortSignal): Promise<WorktreePrefsOptions>;
 } {
@@ -196,8 +197,20 @@ export function createRemoteBackend(
   let startingProc: RemoteProcess | null = null;
   let initializedProc: RemoteProcess | null = null;
   let initializationEpoch = 0;
+  let processGeneration = 0;
+  let channelGeneration = 0;
   let cancelControl: (() => void) | undefined;
-  let controlUncertain = false;
+  let controlUncertain: { epoch: number; update: ConfigControlUpdate } | undefined;
+  const sessionEvent = (channel: number) => (event: AgentEvent) => {
+    if (channelGeneration !== channel) return;
+    if (event.type === CC.RECONCILED) {
+      const write = controlUncertain;
+      if (write?.epoch !== processGeneration || write.update.requestId !== event.update.requestId
+        || write.update.key !== event.update.key || write.update.value !== event.update.value) return;
+      controlUncertain = undefined;
+    }
+    onSessionEvent?.(event);
+  };
   let cancelCapabilities: (() => void) | undefined;
   let initializing: { proc: RemoteProcess; epoch: number; promise: Promise<ProviderCapabilities> } | null = null;
   let waking: Promise<RemoteProcess> | undefined;
@@ -210,6 +223,8 @@ export function createRemoteBackend(
     initializing = null;
   }
   function onExecDown(): void {
+    restoreConversation ||= initializedProc !== null;
+    processGeneration++;
     invalidateInitialization();
     onQueue?.([], true);
   }
@@ -245,16 +260,22 @@ export function createRemoteBackend(
         // dispatcher is shared per-host, so this rides open_session, not the
         // dispatcher's own env. See context/project-env#2.
         const projectEnv = resolveProjectEnv(projectId);
+        processGeneration++;
+        const channel = ++channelGeneration;
+        const handleSessionEvent = sessionEvent(channel);
+        const handleDown = () => {
+          if (channelGeneration === channel) onExecDown();
+        };
         let proc: RemoteProcess | null;
         if (USE_DISPATCHER) {
           // Shared per-host dispatcher: open a session on it (drop-in RemoteProcess).
           const dc = ensureDispatcher(connection, cwd, deployResult!, initScript, memorySinks);
           const sid = sessionId ?? randomUUID();
           proc = dc
-            ? dc.openSession(sid, cwd, { onTaskEvent, onServerExecution, onHealth, onQueue, onSkillsReloaded, onSessionEvent, onExecDown, onMemoryUsage: memorySinks?.session, projectId, ...viewContext }, projectEnv, provider)
+            ? dc.openSession(sid, cwd, { onTaskEvent, onServerExecution, onHealth, onQueue, onSkillsReloaded, onSessionEvent: handleSessionEvent, onExecDown: handleDown, onMemoryUsage: memorySinks?.session, projectId, ...viewContext }, projectEnv, provider)
             : null;
         } else {
-          proc = await spawnAgentServer(connection, cwd, deployResult!, provider, initScript, projectEnv, onTaskEvent, onServerExecution, onHealth, onQueue, onSkillsReloaded, onSessionEvent, projectId, memorySinks?.session, viewContext, onExecDown);
+          proc = await spawnAgentServer(connection, cwd, deployResult!, provider, initScript, projectEnv, onTaskEvent, onServerExecution, onHealth, onQueue, onSkillsReloaded, handleSessionEvent, projectId, memorySinks?.session, viewContext, handleDown);
         }
         if (!proc) return null;
         if (initializationEpoch !== epoch) {
@@ -528,7 +549,6 @@ export function createRemoteBackend(
     },
 
     async *query(input: import('./types').AgentBackendRequest, cwd: string, opts?: AgentQueryOptions): AsyncGenerator<AgentEvent> {
-      if (controlUncertain) { yield { type: 'error', error: 'Session configuration is uncertain; reconnect before sending more messages' }; return; }
       let proc: RemoteProcess;
       const epoch = initializationEpoch;
       try {
@@ -615,30 +635,19 @@ export function createRemoteBackend(
       } finally { offValidation?.(); }
     },
 
-    async stop(onRecovery) {
+    async stop() {
       const proc = remoteProc;
       if (!proc) throw new Error('agent stop failed: agent-server is not running');
       const requestId = `stop-${randomUUID().slice(0, 8)}`;
       await new Promise<void>((resolve, reject) => {
-        let recovering = false;
-        let timer: ReturnType<typeof setTimeout>;
-        const cleanup = () => { clearTimeout(timer); offResult(); offRecovery(); };
-        const arm = (timeout: number) => {
-          clearTimeout(timer);
-          timer = setTimeout(() => {
-            cleanup();
-            reject(new Error(`Agent ${recovering ? 'recovery' : 'stop confirmation'} timed out after ${timeout / 1000}s`));
-          }, timeout);
-        };
-        const offRecovery = proc.onResponse(requestId, STOP_RECOVERY.PROGRESS, () => {
-          recovering = true;
-          arm(STOP_RECOVERY.TIMEOUT_MS);
-          onRecovery?.();
-        });
+        const cleanup = () => { clearTimeout(timer); offResult(); };
+        const timer = setTimeout(() => {
+          cleanup();
+          reject(new Error(`Agent stop confirmation timed out after ${STOP_CONFIRM_TIMEOUT_MS / 1000}s`));
+        }, STOP_CONFIRM_TIMEOUT_MS);
         const offResult = proc.onResponse(requestId, 'stop_result', (payload) => {
           cleanup();
           if (payload.ok === true) {
-            if (recovering) controlUncertain = false;
             resolve();
           } else {
             const error = typeof payload.error === 'string' ? payload.error : 'agent stop was not confirmed';
@@ -646,7 +655,6 @@ export function createRemoteBackend(
             reject(new Error(error));
           }
         });
-        arm(STOP_CONFIRM_TIMEOUT_MS);
         try { proc.sendLine({ type: 'stop', requestId }); }
         catch (error) { cleanup(); reject(error); }
       });
@@ -662,10 +670,29 @@ export function createRemoteBackend(
 
     async wake(cwd) { await readyForRequest(cwd); },
 
+    canHibernate() {
+      const proc = remoteProc;
+      if (!proc || cancelControl || controlUncertain) return Promise.resolve(false);
+      const generation = processGeneration;
+      const requestId = randomUUID();
+      return new Promise<boolean>(resolve => {
+        const finish = (safe: boolean) => {
+          clearTimeout(timer);
+          off();
+          resolve(safe && processGeneration === generation && remoteProc === proc && !cancelControl && !controlUncertain);
+        };
+        const off = proc.onResponse(requestId, IDLE_TEARDOWN.RESULT, payload => finish(payload.safe === true));
+        const timer = setTimeout(() => finish(false), IDLE_TEARDOWN.TIMEOUT_MS);
+        try { proc.sendLine({ type: IDLE_TEARDOWN.CHECK, requestId }); }
+        catch { finish(false); }
+      });
+    },
+
     async configure(request, progress) {
       if (!validConfigControl(request)) throw new Error('Invalid session configuration request');
       request = { requestId: request.requestId, key: request.key, value: request.value };
       const epoch = initializationEpoch;
+      const generation = processGeneration;
       const proc = remoteProc;
       if (!proc || initializedProc !== proc || initializing) throw new Error('Session configuration requires an initialized session');
       if (cancelControl || controlUncertain) throw new Error('Session configuration is pending or uncertain; reconnect if needed');
@@ -676,7 +703,7 @@ export function createRemoteBackend(
         const finish = (update: ConfigControlUpdate) => {
           if (settled) return;
           settled = true; off(); clearTimeout(timer); cancelControl = undefined;
-          if (update.state === CC.STATE.UNCERTAIN) controlUncertain = true;
+          if (update.state === CC.STATE.UNCERTAIN) controlUncertain = { epoch: generation, update };
           resolve(update);
         };
         const uncertain = (error: string) => {
@@ -716,9 +743,6 @@ export function createRemoteBackend(
 
     reconnect() {
       invalidateInitialization();
-      if (controlUncertain) {
-        remoteProc?.kill(); remoteProc = null; initInFlight = null; controlUncertain = false;
-      }
       // Fire-and-forget: tell the agent-server to drop this provider's live ACP
       // connection so the next caps probe / execution respawns and re-reads config-home
       // credentials (post-login re-init, Gap C). No-op if the process isn't up (the
@@ -730,6 +754,8 @@ export function createRemoteBackend(
     },
 
     dispose() {
+      channelGeneration++;
+      processGeneration++;
       restoreConversation ||= initializedProc !== null;
       waking = undefined;
       invalidateInitialization();
@@ -1659,6 +1685,11 @@ function parseQuotaSegment(value: unknown): StatusSegment | undefined {
 }
 
 export function parseRemoteMessage(msg: any): AgentEvent | null {
+  if (msg.type === CC.RECONCILED) {
+    if (!validConfigControl(msg.request)) return null;
+    const { requestId, key, value } = msg.request;
+    return { type: CC.RECONCILED, update: { requestId, key, value, state: CC.STATE.CONFIRMED, reconciled: true } };
+  }
   if (msg.type === SHELF_MCP.STATUS) {
     try { return { type: SHELF_MCP.STATUS, status: parseShelfMcpStatus(msg.status) }; }
     catch { log.error('agent-remote', 'Invalid Shelf MCP startup status — dropped'); return null; }
@@ -1692,6 +1723,7 @@ export function parseRemoteMessage(msg: any): AgentEvent | null {
         authMethod: msg.authMethod,
         currentModel: msg.currentModel,
         confirmedPrefs: msg.confirmedPrefs,
+        defaultedPrefs: msg.defaultedPrefs,
         currentEffort: msg.currentEffort,
         currentPermissionMode: msg.currentPermissionMode,
         authRequired: msg.authRequired,
@@ -1703,6 +1735,7 @@ export function parseRemoteMessage(msg: any): AgentEvent | null {
     return {
       type: 'status',
       ...(msg[METRICS_EXECUTION_ABORTED] === true ? { executionAborted: true } : {}),
+      ...(typeof msg[PRE_DISPATCH_FAILURE] === 'string' ? { preDispatchFailure: msg[PRE_DISPATCH_FAILURE] } : {}),
       payload: {
         state: msg.state,
         model: msg.model,

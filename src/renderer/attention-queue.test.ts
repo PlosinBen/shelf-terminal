@@ -1,7 +1,6 @@
 import { createAttentionOrder } from '@shared/attention';
 import { expect, it } from 'vitest';
 import { AUTOPILOT, developmentGrants } from '@shared/autopilot';
-import { AGENT_STOP_RECOVERY_PHASE } from '@shared/types';
 import type { DelegationSnapshot } from '@shared/agent-delegation';
 import { agentReconnectPresentation } from './agent-connection-recovery';
 import { attentionShortcutAction } from './attention-navigation';
@@ -100,12 +99,9 @@ it('defers navigation and toggling to IME and consumes shortcut repeats without 
   expect(attentionShortcutAction({ isComposing: false, repeat: false }, false)).toBe('toggle');
 });
 
-it('matches the manual Reconnect button across loss, in-progress, failed and quiet automatic recovery', () => {
+it('matches the manual Reconnect button across loss, in-progress, and failed attempts', () => {
   expect(agentReconnectPresentation(ready, true)).toBe('manual');
   expect(agentReconnectPresentation({ ...ready, initStatus: 'starting', recoveringConnection: true }, true)).toBe('reconnecting');
   expect(agentReconnectPresentation({ ...ready, initStatus: 'failed', recoveringConnection: true }, false)).toBe('manual');
-  const automatic = { ...ready, initStatus: 'starting', initPhase: AGENT_STOP_RECOVERY_PHASE, recoveringConnection: true } as const;
-  expect(agentReconnectPresentation(automatic, false)).toBe('hidden');
-  expect(agentReconnectPresentation(automatic, true)).toBe('manual');
   expect(agentReconnectPresentation({ ...ready, initStatus: 'failed' }, false)).toBe('initialization');
 });

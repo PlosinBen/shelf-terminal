@@ -1,3 +1,4 @@
+import { ownConversationRestore } from '../conversation-restore';
 import { SHELF_MCP_SERVER_NAME } from '@shared/mcp';
 import { CONSULTANT_ROLE, type AgentSessionRole } from '@shared/agent-consultation';
 import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
@@ -173,6 +174,8 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
   let nativeReady = false;
   let stoppedThread: { id: string; cwd: string } | undefined;
   let unconfirmedSetting: ConfigEditKey | undefined;
+  let reconcileSetting: (() => void) | undefined;
+  let restoringConversation: AbortController | undefined;
   let nativeCatalogLoaded = false;
   let models: ProviderCapabilities['models'] = [];
   let isAutopilotWorker = false;
@@ -242,6 +245,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
 
   function registerAppServerNotifications(client: CodexAppServerLike): void {
     client.onNotification(CODEX_NATIVE_RPC.UPDATED, params => {
+      if (appServer !== client) return;
       try { nativeControls.observe(params); } catch (error) { serverLog('error', 'codex-settings', String(error)); }
     });
     client.onNotification(CODEX_RATE_LIMITS_UPDATED, () => {
@@ -638,12 +642,16 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
       ...nativeControls.capabilities(), confirmedPrefs };
   }
 
-  async function applyConfigEdit(key: ConfigEditKey, value: string, send: SendFn, acknowledge = true): Promise<void> {
+  async function applyConfigEdit(key: ConfigEditKey, value: string, send: SendFn, acknowledge = true, signal?: AbortSignal): Promise<void> {
     if (isConsultant && key !== CONFIG_EDIT_KEYS.MODEL && key !== CONFIG_EDIT_KEYS.EFFORT) {
       throw new ConfigControlRejectedError('Codex consultant permissions are locked');
     }
     if (!appServer || !nativeReady) throw new Error('Codex settings are not initialized');
-    const changed = await nativeControls.apply(appServer, key, value);
+    const owner = appServer;
+    signal?.throwIfAborted();
+    const changed = await nativeControls.apply(owner, key, value);
+    signal?.throwIfAborted();
+    if (appServer !== owner) throw new Error('Codex connection changed during configuration');
     if (!changed) { if (!acknowledge) send({ type: 'capabilities', ...buildCapabilities() }); return; }
     explicitPrefs = { ...explicitPrefs, [key]: value };
     currentModel = nativeControls.value(CONFIG_EDIT_KEYS.MODEL);
@@ -652,20 +660,20 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
     if (acknowledge) send({ type: 'message', msgId: `m-${randomUUID().slice(0, 8)}`, msgType: 'system', content: formatConfigAck(key, value) });
   }
 
-  return {
+  return ownConversationRestore({
     bindSessionSend(send): void { sessionSend = send; },
     configRequiresIdle(key) {
       if (key === CONFIG_EDIT_KEYS.PERMISSION_MODE) throw new Error('Codex requires native configuration keys');
       return true;
     },
-    async configure(edit, send) {
+    async configure(edit, send, signal) {
       nativeControls.assertUsable();
       // Direct-control rejection must not replace initialization recovery metadata.
       try { nativeControls.validate(edit.key, edit.value); }
       catch (error) { throw new ConfigControlRejectedError(error instanceof Error ? error.message : String(error)); }
       unconfirmedSetting = edit.key;
       try {
-        await applyConfigEdit(edit.key, edit.value, send, false);
+        await applyConfigEdit(edit.key, edit.value, send, false, signal);
         unconfirmedSetting = undefined;
       } catch (error) {
         if (error instanceof ConfigControlRejectedError) unconfirmedSetting = undefined;
@@ -903,14 +911,14 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
     ): Promise<ProviderCapabilities> {
       displayCwd = _cwd;
       if (appId) lastAppId = appId;
-      if (intent?.model) currentModel = intent.model;
-      if (intent?.effort) currentEffort = intent.effort;
+      if (!nativeReady && intent?.model) currentModel = intent.model;
+      if (!nativeReady && intent?.effort) currentEffort = intent.effort;
       isConsultant = role === CONSULTANT_ROLE;
       isAutopilotWorker = role === AUTOPILOT_WORKER_ROLE;
       const enforcedPrefs = isConsultant ? { nativePermission: ':read-only', nativeApproval: 'never' } : isAutopilotWorker
         ? { nativePermission: codexWorkerPermission(intent?.nativePermission), nativeApproval: 'never' }
         : undefined;
-      explicitPrefs = { ...intent, ...enforcedPrefs };
+      if (!nativeReady || intent) explicitPrefs = { ...intent, ...enforcedPrefs };
       const baseEnv = codexEnv(appId);
       const sdkHome = codexHome(appId);
       if (sdkHome) baseEnv.HOME = sdkHome;
@@ -1002,6 +1010,11 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
       return codexConfigHome(appId);
     },
 
+    onConfigurationReadback(key, reconcile) {
+      unconfirmedSetting = key;
+      reconcileSetting = reconcile;
+    },
+
     async stop(): Promise<void> {
       if (stoppedThread) return; // A manual recovery retry has no turn to interrupt.
       const client = appServer;
@@ -1034,9 +1047,9 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
       resolveActiveTurn?.();
     },
 
-    stoppedSessionNeedsRecovery: () => stoppedThread !== undefined,
+    hasStoppedConversation: () => stoppedThread !== undefined,
 
-    async recoverStoppedSession(): Promise<void> {
+    async restoreStoppedConversation(): Promise<void> {
       const stopped = stoppedThread;
       if (!stopped) return;
       const env = codexEnv(lastAppId);
@@ -1045,10 +1058,15 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
       let client: CodexAppServerLike | undefined;
       let timer: ReturnType<typeof setTimeout> | undefined;
       const recovery = new AbortController();
+      restoringConversation = recovery;
       const recover = async () => {
         client = await ensureAppServer(lastAppId, env, recovery.signal);
         const auth = await client.request('account/read', { refreshToken: false });
-        if (codexAuthRequired(auth)) throw new Error('Codex sign-in is required');
+        recovery.signal.throwIfAborted();
+        if (codexAuthRequired(auth)) {
+          sessionSend({ type: 'auth_required', provider: 'Codex' });
+          throw new Error('Codex sign-in is required');
+        }
         const key = unconfirmedSetting;
         await ensureThread(client, {
           cwd: stopped.cwd, prompt: '', appId: lastAppId,
@@ -1060,7 +1078,13 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
         if (key !== undefined) explicitPrefs = { ...explicitPrefs, [key]: observed };
         unconfirmedSetting = undefined;
         stoppedThread = undefined;
-        sessionSend({ type: 'capabilities', ...buildCapabilities(key && observed ? { [key]: observed } : {}) });
+        sessionSend({
+          type: 'capabilities',
+          ...buildCapabilities(key && observed !== undefined ? { [key]: observed } : {}),
+          ...(key && observed === undefined ? { defaultedPrefs: [key] } : {}),
+        });
+        reconcileSetting?.();
+        reconcileSetting = undefined;
       };
       try {
         await Promise.race([recover(), new Promise<never>((_, reject) => {
@@ -1068,21 +1092,24 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
         })]);
       } catch (error) {
         recovery.abort(error);
-        (client ?? appServer)?.close();
-        appServer = null;
-        appServerInitialized = false;
-        nativeReady = false;
-        activeThreadId = null;
-        nativeControls.dispose();
+        if (restoringConversation === recovery && (!client || appServer === client)) {
+          appServer?.close();
+          appServer = null;
+          appServerInitialized = false;
+          nativeReady = false;
+          activeThreadId = null;
+          nativeControls.dispose();
+        }
         throw error;
       } finally {
         clearTimeout(timer);
+        if (restoringConversation === recovery) restoringConversation = undefined;
       }
     },
 
     reconnect(): void {
-      stoppedThread = undefined;
-      unconfirmedSetting = undefined;
+      restoringConversation?.abort();
+      restoringConversation = undefined;
       latestQuotaAt = undefined;
       resolveActiveTurn?.();
       appServer?.close();
@@ -1096,6 +1123,8 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
     },
 
     dispose(): void {
+      restoringConversation?.abort();
+      restoringConversation = undefined;
       resolveActiveTurn?.();
       for (const [toolUseId, pending] of pendingPermissionRequests) {
         serverLog('warn', 'codex-app-server', `disposing unresolved approval id: ${toolUseId} (${pending.toolName})`);
@@ -1110,7 +1139,7 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
       loginHandle?.cancel();
       loginHandle = null;
     },
-  };
+  });
 
   async function ensureThread(
     client: CodexAppServerLike,
@@ -1183,8 +1212,8 @@ export function createCodexBackend(deps: CodexBackendDeps = {}): ServerBackend {
         send({ type: 'context_patch', patch: { lastSdkSessionId: threadId } });
         try {
           nativeControls.seed(threadId, response, unconfirmed === CONFIG_EDIT_KEYS.NATIVE_MODE);
-          if (unconfirmed === CONFIG_EDIT_KEYS.NATIVE_MODE && nativeControls.value(unconfirmed) === undefined) {
-            throw new Error('Codex did not report the effective mode after recovery');
+          if (unconfirmed && !nativeControls.hasReadback(unconfirmed, response)) {
+            throw new Error(`Codex did not report the effective ${unconfirmed} after recovery`);
           }
           if (nativeCatalogLoaded) {
             for (const key of [CONFIG_EDIT_KEYS.MODEL, CONFIG_EDIT_KEYS.EFFORT, CONFIG_EDIT_KEYS.NATIVE_PERMISSION,

@@ -143,10 +143,10 @@ export function AgentView({ tabId, sessionId, cwd, connection, provider, project
   useEffect(() => {
     if (!capabilities || capabilities === persistedCapabilities.current) return;
     persistedCapabilities.current = capabilities;
-    const { confirmedPrefs, permissionControl, currentModel, currentEffort, currentPermissionMode } = capabilities;
+    const { confirmedPrefs, defaultedPrefs, permissionControl, currentModel, currentEffort, currentPermissionMode } = capabilities;
     emitUpdateProject(projectId, {
       kind: PROJECT_MUTATION.AGENT_REPORT, sessionId,
-      report: { confirmedPrefs, permissionControl, currentModel, currentEffort, currentPermissionMode },
+      report: { confirmedPrefs, defaultedPrefs, permissionControl, currentModel, currentEffort, currentPermissionMode },
     });
   }, [capabilities, projectId, sessionId]);
 

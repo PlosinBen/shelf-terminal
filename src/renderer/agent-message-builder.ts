@@ -56,7 +56,7 @@ function buildAgentMsgInner(msg: any, provider: string): AgentMsg | null {
         return null;
       }
       return {
-        id, type: 'user', content: msg.content ?? '', timestamp: ts,
+        id: msg.fromQueue === true ? `user-${id}` : id, type: 'user', content: msg.content ?? '', timestamp: ts,
         ...(checked?.ok ? { inputMessage: checked.message } : {}),
         ...(Array.isArray(msg.images) && msg.images.length > 0 ? { images: msg.images } : {}),
         ...(Array.isArray(msg.files) && msg.files.length > 0 ? { files: msg.files } : {}),

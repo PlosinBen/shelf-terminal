@@ -39,7 +39,7 @@ function workerReportFold(worker: DelegationView, content: string): HandoffFold 
 
 export interface DelegationDeps {
   views(): DelegationView[];
-  deliver(target: DelegationView, message: AgentInputMessage, received: () => void, settled?: () => void, fold?: HandoffFold): Promise<DeliveryReceipt>;
+  deliver(target: DelegationView, message: AgentInputMessage, received: () => void, settled?: (failure?: string) => void, fold?: HandoffFold): Promise<DeliveryReceipt>;
   interrupt?(caller: AgentViewRef, worker: DelegationView, delegationId: string, msgId: string): Promise<WorkInterruptResult>;
   changed(): void;
   mintId(): string;
@@ -223,8 +223,15 @@ export function createDelegationService(deps: DelegationDeps) {
     entry.latestMessageId = input.msgId;
     // Reserve synchronously across receipt, timeout and report submission until execution settles.
     if (pilot && workId) pilot.activeWork = { workId, msgId: input.msgId };
-    const settled = () => {
-      if (pilot?.activeWork?.msgId === input.msgId) delete pilot.activeWork;
+    let failureReceipt: DeliveryReceipt | undefined;
+    const settled = (failure?: string) => {
+      if (!pilot || pilot.activeWork?.msgId !== input.msgId) return;
+      delete pilot.activeWork;
+      if (failure && entries.get(entry.id) === entry) {
+        failureReceipt = { state: D.DELIVERY.FAILED, error: failure };
+        entry.delivery = failureReceipt;
+        queueReport(entry, `Assignment could not start in ${entry.spike.projectName}. ${failure}`, workId);
+      }
     };
     let receipt: DeliveryReceipt;
     try {
@@ -236,6 +243,7 @@ export function createDelegationService(deps: DelegationDeps) {
       settled();
       throw error;
     }
+    receipt = failureReceipt ?? receipt;
     if (receipt.state === D.DELIVERY.FAILED) settled();
     if (entries.get(entry.id) === entry && entry.latestMessageId === input.msgId) { entry.delivery = receipt; deps.changed(); }
     return workId ? { ...receipt, workId } : receipt;

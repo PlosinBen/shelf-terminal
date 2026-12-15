@@ -1,3 +1,4 @@
+import { ownConversationRestore } from '../conversation-restore';
 import { CONSULTANT_ROLE, CONSULTATION_TOOL, type AgentSessionRole } from '@shared/agent-consultation';
 import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
 import { SKILL_PLUGIN } from '@shared/skill-commands';
@@ -371,6 +372,8 @@ export function createClaudeBackend(): ServerBackend {
   let invocationEpoch = 0;
   let sessionCwd = '';
   let stoppedConversation: { cwd: string; id: string; appId?: string } | undefined;
+  let sessionSend: SendFn | undefined;
+  let configurationReadback: { key: ConfigEditKey; reconcile: () => void } | undefined;
   const pendingPush: ForegroundTurn[] = [];
   // The single active turn (foreground OR server). Turns are strictly serial
   // (turn-router.ts), so one slot suffices; the `activeCycles` counter below
@@ -697,7 +700,8 @@ export function createClaudeBackend(): ServerBackend {
   }
 
   /** agent-config-flow#14: init and explicit edits share actual SDK application. */
-  async function applyPreference(key: ConfigEditKey, value: string): Promise<boolean> {
+  async function applyPreference(key: ConfigEditKey, value: string, signal?: AbortSignal): Promise<boolean> {
+    signal?.throwIfAborted();
     if (isConsultant && key === CONFIG_EDIT_KEYS.PERMISSION_MODE && value !== 'plan') {
       throw new ConfigControlRejectedError('Claude consultant permissions are locked');
     }
@@ -705,6 +709,7 @@ export function createClaudeBackend(): ServerBackend {
       if (currentModel === value) return false;
       modelRevision++;
       if (session) await session.query.setModel(value);
+      signal?.throwIfAborted();
       currentModel = value;
     } else if (key === CONFIG_EDIT_KEYS.EFFORT) {
       if (currentEffort === value) return false;
@@ -716,10 +721,12 @@ export function createClaudeBackend(): ServerBackend {
         // finally must not tear down a subsequent foreground turn.
         await old.done;
       }
+      signal?.throwIfAborted();
       currentEffort = value;
     } else if (key === CONFIG_EDIT_KEYS.PERMISSION_MODE) {
       if (currentPermissionMode === value) return false;
       if (session) await session.query.setPermissionMode((value === 'bypassPermissions' ? 'default' : value) as NonNullable<Options['permissionMode']>);
+      signal?.throwIfAborted();
       currentPermissionMode = value;
       currentBypassMode = value === 'bypassPermissions';
     } else {
@@ -824,18 +831,29 @@ export function createClaudeBackend(): ServerBackend {
     return session;
   }
 
-  async function restoreSession(cwd: string, id: string, appId?: string): Promise<void> {
+  async function restoreSession(cwd: string, id: string, appId?: string, readback?: (active: Session) => Promise<void>): Promise<void> {
     lastSessionId = id;
     const active = ensureSession(cwd, id, appId);
-    const timeout = setTimeout(() => active.abort.abort(), AUTH_PROBE_TIMEOUT_MS);
+    const owner = invocationEpoch;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
-      await active.query.initializationResult();
-      if (session !== active || lastSessionId !== id) throw new Error('Claude could not restore the original conversation');
+      const restore = async () => {
+        await active.query.initializationResult();
+        if (session !== active || lastSessionId !== id || owner !== invocationEpoch) throw new Error('Claude could not restore the original conversation');
+        await readback?.(active);
+      };
+      await Promise.race([restore(), new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(new Error('Claude conversation restore timed out')), AUTH_PROBE_TIMEOUT_MS);
+      })]);
     } catch (error) {
       active.closeInput();
+      active.abort.abort();
       active.query.close();
-      await active.done;
-      lastSessionId = id;
+      if (session === active) {
+        teardownTurns();
+        session = null;
+      }
+      if (invocationEpoch === owner) lastSessionId = id;
       throw error;
     } finally { clearTimeout(timeout); }
   }
@@ -844,12 +862,16 @@ export function createClaudeBackend(): ServerBackend {
    *  turn via the pure router. */
   async function consume(q: Query) {
     try {
-      for await (const msg of q) handleSdkMessage(msg);
+      for await (const msg of q) {
+        if (session?.query === q) handleSdkMessage(msg);
+      }
     } catch (err: any) {
       if (err?.name !== 'AbortError') serverLog('error', 'claude', 'session consumer error:', err?.message ?? err);
     } finally {
-      teardownTurns();
-      if (session?.query === q) session = null;
+      if (session?.query === q) {
+        teardownTurns();
+        session = null;
+      }
     }
   }
 
@@ -1279,16 +1301,18 @@ export function createClaudeBackend(): ServerBackend {
     if (lastTurnSend) lastTurnSend({ type: 'task_event', kind: norm.kind, task: norm.task });
   }
 
-  return {
+  return ownConversationRestore({
+    bindSessionSend(send) { sessionSend = send; },
+    onConfigurationReadback(key, reconcile) { configurationReadback = { key, reconcile }; },
     configRequiresIdle(key) {
       if (![CONFIG_EDIT_KEYS.MODEL, CONFIG_EDIT_KEYS.EFFORT, CONFIG_EDIT_KEYS.PERMISSION_MODE].some(supported => supported === key)) throw new Error(`Claude does not accept config key "${key}"`);
       return key === CONFIG_EDIT_KEYS.EFFORT || !stoppable;
     },
-    async configure(edit, send) {
+    async configure(edit, send, signal) {
       if (edit.key === CONFIG_EDIT_KEYS.EFFORT && edit.value !== currentEffort && (activeCycles > 0 || [...backgroundTasks.values()].some(task => !task.done))) {
         throw new ConfigControlRejectedError('Claude effort cannot change while provider background work remains active; retry after it finishes');
       }
-      await applyPreference(edit.key, edit.value);
+      await applyPreference(edit.key, edit.value, signal);
       send({ type: 'capabilities', ...buildCapabilities() });
     },
     async queryPreferenceOptions({ cwd, signal }, draft) {
@@ -1641,6 +1665,7 @@ export function createClaudeBackend(): ServerBackend {
           // Best-effort: actually stop the SDK turn (saves tokens). Its trailing
           // result is now ignored (the turn is already closed above). Keeps the
           // session alive for the next prompt.
+          if (configurationReadback && lastSessionId) throw new Error('Closing the Claude session to verify effective settings');
           await active.query.interrupt();
         } catch (err: any) {
           // Interrupt fail-loud, then fall back to AbortController. Repeated
@@ -1657,16 +1682,38 @@ export function createClaudeBackend(): ServerBackend {
       }
     },
 
-    stoppedSessionNeedsRecovery: () => stoppedConversation !== undefined,
-    async recoverStoppedSession() {
+    hasStoppedConversation: () => stoppedConversation !== undefined,
+    async restoreStoppedConversation() {
       const target = stoppedConversation;
       if (!target) return;
-      await restoreSession(target.cwd, target.id, target.appId);
+      const owner = invocationEpoch;
+      const auth = await probeClaudeCliAuth(CLAUDE_BINARY_PATH);
+      if (invocationEpoch !== owner || stoppedConversation !== target) throw new Error('Claude conversation changed before restore');
+      if (auth.outcome === CLAUDE_CLI_AUTH_OUTCOME.UNAUTHENTICATED) {
+        sessionSend?.({ type: 'auth_required', provider: CLAUDE_AUTH_DISPLAY_NAME });
+        throw new Error('Claude sign-in is required');
+      }
+      const readback = configurationReadback;
+      await restoreSession(target.cwd, target.id, target.appId, readback && (async active => {
+        // The replacement applies Shelf's last confirmed permission mode at startup.
+        // Model and effort also have a provider readback surface.
+        if (readback.key !== CONFIG_EDIT_KEYS.PERMISSION_MODE) {
+          const applied = await readAppliedPrefs(active.query);
+          if (session !== active || invocationEpoch !== owner) throw new Error('Claude conversation changed before settings readback');
+          if (readback.key === CONFIG_EDIT_KEYS.EFFORT && applied.effort === undefined) {
+            throw new Error('Claude did not report its effective effort');
+          }
+          currentModel = applied.model;
+          currentEffort = applied.effort;
+        }
+        sessionSend?.({ type: 'capabilities', ...buildCapabilities() });
+        configurationReadback = undefined;
+        readback.reconcile();
+      }));
       if (stoppedConversation === target) stoppedConversation = undefined;
     },
 
     reconnect() {
-      stoppedConversation = undefined;
       invocationEpoch++;
       rateLimitBuckets.clear();
       // Auth can expire after the initial capabilities probe. Retry reaches
@@ -1710,6 +1757,7 @@ export function createClaudeBackend(): ServerBackend {
       // Next query() with no `restoreContext.lastSdkSessionId` will start fresh.
       lastSessionId = null;
       stoppedConversation = undefined;
+      invocationEpoch++;
     },
 
     /**
@@ -1824,7 +1872,7 @@ export function createClaudeBackend(): ServerBackend {
       }
     },
 
-  };
+  });
 }
 
 

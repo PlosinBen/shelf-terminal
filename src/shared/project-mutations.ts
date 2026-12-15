@@ -33,6 +33,7 @@ export type ProjectFieldEdit = {
 /** Provider-neutral capabilities already exposed by Shelf's backend boundary. */
 export interface AgentPreferenceReport {
   confirmedPrefs?: Partial<AgentPrefs>;
+  defaultedPrefs?: ConfigEditKey[];
   permissionControl?: PermissionControlCapabilities;
   currentModel?: string;
   currentEffort?: string;

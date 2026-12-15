@@ -1,5 +1,5 @@
 import { CONSULTANT_ROLE } from '@shared/agent-consultation';
-import { STOP_RECOVERY } from '@shared/agent-stop-recovery';
+import { CONFIG_CONTROL as CC } from '@shared/agent-config-control';
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
 import { ANTIGRAVITY } from '@shared/antigravity';
 import { AGENT_PROVIDERS, ANTIGRAVITY_PROVIDER } from '@shared/agent-providers';
@@ -465,7 +465,7 @@ describe('remote backend', () => {
     backend.dispose();
   });
 
-  it('releases the uncertain configuration gate only after a successful stop recovery', async () => {
+  it('releases the uncertain configuration gate only on matching readback', async () => {
     const { child, writes } = capabilitiesChild({});
     vi.mocked(spawn).mockImplementationOnce(() => {
       setTimeout(() => child.stdout.emit('data', Buffer.from('{"type":"ready"}\n')), 0);
@@ -480,22 +480,13 @@ describe('remote backend', () => {
     reply({ type: 'configure_session_result', ...request, state: 'uncertain' });
     await expect(configure).resolves.toMatchObject({ state: 'uncertain' });
     try {
-      const progress = vi.fn();
-      const recovering = backend.stop(progress);
+      const stop = backend.stop();
       const requestId = writes.at(-1).requestId;
-      reply({ type: STOP_RECOVERY.PROGRESS, requestId: 'unrelated' });
-      expect(progress).not.toHaveBeenCalled();
-      reply({ type: STOP_RECOVERY.PROGRESS, requestId });
-      expect(progress).toHaveBeenCalledOnce();
+      reply({ type: 'stop_result', requestId, ok: true });
+      await stop;
+      reply({ type: CC.RECONCILED, request: { ...request, requestId: 'different' } });
       await expect(backend.configure!({ ...request, requestId: 'config-2' }, vi.fn())).rejects.toThrow('uncertain');
-      reply({ type: 'stop_result', requestId, ok: false, error: 'resume unavailable' });
-      await expect(recovering).rejects.toThrow('resume unavailable');
-
-      const retry = backend.stop(progress);
-      const retryId = writes.at(-1).requestId;
-      reply({ type: STOP_RECOVERY.PROGRESS, requestId: retryId });
-      reply({ type: 'stop_result', requestId: retryId, ok: true });
-      await retry;
+      reply({ type: CC.RECONCILED, request });
       const next = { ...request, requestId: 'config-3' };
       const nextConfigure = backend.configure!(next, vi.fn());
       reply({ type: 'configure_session_result', ...next, state: 'confirmed' });

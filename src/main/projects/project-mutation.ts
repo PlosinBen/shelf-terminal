@@ -90,10 +90,16 @@ export function applyProjectMutation(current: Project, mutation: ProjectMutation
           throw new Error(`Invalid agent preference field ${key}`);
         }
       }
-      if (Object.keys(partial).length === 0) return { ok: true, project: current };
+      const defaulted = mutation.report.defaultedPrefs ?? [];
+      if (!Array.isArray(defaulted) || defaulted.some(key => !Object.values(CONFIG_EDIT_KEYS).includes(key))) {
+        throw new Error('Invalid defaulted agent preference');
+      }
+      if (Object.keys(partial).length === 0 && defaulted.length === 0) return { ok: true, project: current };
+      const prefs = { ...view.prefs, ...partial };
+      for (const key of defaulted) delete prefs[key];
       return { ok: true, project: { ...current, agentViews: {
         ...current.agentViews,
-        [mutation.sessionId]: { ...view, prefs: { ...view.prefs, ...partial } },
+        [mutation.sessionId]: { ...view, prefs },
       } } };
     }
     case PROJECT_MUTATION.CREATE_AGENT_VIEW: {

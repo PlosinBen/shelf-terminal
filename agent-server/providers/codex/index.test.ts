@@ -984,13 +984,19 @@ describe('Codex official app-server backend lifecycle', () => {
         return { turn: { id: 'turn-1' } };
       },
     });
-    const resumed = new FakeAppServer();
+    let finishResume!: () => void;
+    const resumeGate = new Promise<void>(resolve => { finishResume = resolve; });
+    const resumed: FakeAppServer = new FakeAppServer({ 'thread/resume': async () => {
+      await resumeGate;
+      return { ...resumed.settings, reasoningEffort: resumed.settings.effort, sandbox: resumed.settings.sandboxPolicy, thread: { id: 'thread-1' } };
+    } });
     let starts = 0;
     const backend = createCodexBackend({ createAppServer: () => starts++ === 0 ? app : resumed });
     await backend.gatherCapabilities!('/repo');
     const updates: ConfigControlUpdate[] = [];
     const replies: OutgoingMessage[] = [];
     const queue = createSendQueue({
+      prepare: () => backend.ensureConversation?.(),
       handle: async (m: { clientMsgId: string }) => backend.query({ prompt: m.clientMsgId, cwd: '/repo' }, reply => replies.push(reply)),
       emitSnapshot: () => {}, terminateExecution: () => {}, onHandleError: (_msg, err) => { throw err; },
     });
@@ -998,13 +1004,16 @@ describe('Codex official app-server backend lifecycle', () => {
     try {
       queue.enqueue({ clientMsgId: 'interrupted' });
       await vi.waitFor(() => expect(app.calls.some(call => call.method === 'turn/start')).toBe(true));
-      await queue.stop(async () => {
-        await backend.stop();
-        await backend.recoverStoppedSession!();
-      });
+      await queue.stop(() => backend.stop(), backend.warmConversation);
       expect(app.closed).toBe(true);
-      await configure({ requestId: 'setting', key: 'model', value: 'next-model' }, backend);
+      const pending = configure({ requestId: 'setting', key: 'model', value: 'next-model' }, backend);
       queue.enqueue({ clientMsgId: 'next' });
+      await vi.waitFor(() => expect(resumed.calls.map(call => call.method)).toContain('thread/resume'));
+      expect(resumed.calls.map(call => call.method)).not.toContain('thread/settings/update');
+      expect(resumed.calls.map(call => call.method)).not.toContain('turn/start');
+      expect(backend.canHibernate!()).toBe(false);
+      finishResume();
+      await pending;
       await vi.waitFor(() => expect(queue.snapshot()).toEqual([]));
       expect(updates.at(-1)?.state).toBe('confirmed');
       expect(replies).toContainEqual(expect.objectContaining({ type: 'message', content: 'hello' }));
@@ -1028,23 +1037,20 @@ describe('Codex official app-server backend lifecycle', () => {
       emitSnapshot: () => {}, terminateExecution, onHandleError: (_msg, err) => { throw err; },
     });
     const configure = createSessionConfigControl(queue, update => updates.push(update));
-    const stop = () => queue.stop(() => backend.stop(), {
-      needed: () => backend.stoppedSessionNeedsRecovery!(),
-      run: async settled => { await settled; await backend.recoverStoppedSession!(); },
-    });
     try {
       await backend.gatherCapabilities!('/repo');
       backend.bindSessionSend!(event => replies.push(event));
       const pending = configure({ requestId: 'setting', key: 'effort', value: 'ultra' }, backend);
       await vi.waitFor(() => expect(app.calls.map(call => call.method)).toContain('thread/settings/update'));
       queue.enqueue({ clientMsgId: 'old', executionId: 'old-execution' });
-      await expect(stop()).rejects.toThrow('resume unavailable');
+      await queue.stop(() => backend.stop());
+      await expect(backend.ensureConversation!()).rejects.toThrow('resume unavailable');
       await pending;
       expect(updates.at(-1)?.state).toBe('uncertain');
       expect(queue.snapshot()).toEqual([]);
-      expect(terminateExecution).toHaveBeenCalledExactlyOnceWith('old-execution');
+      expect(terminateExecution).toHaveBeenCalledExactlyOnceWith('old-execution', expect.stringContaining('before provider dispatch'));
       expect(failed.calls.some(call => call.method === 'thread/start')).toBe(false);
-      await stop();
+      await backend.ensureConversation!();
       expect(resumed.calls.some(call => call.method === 'turn/start')).toBe(false);
       queue.enqueue({ clientMsgId: 'next' });
       await vi.waitFor(() => expect(queue.snapshot()).toEqual([]));

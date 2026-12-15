@@ -1,3 +1,4 @@
+import { ownConversationRestore } from '../conversation-restore';
 import { CONSULTANT_ROLE, type AgentSessionRole } from '@shared/agent-consultation';
 import { consultantPlanMode, decideConsultantPermission } from '../acp/consultant';
 import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
@@ -161,6 +162,7 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
   const readSkillCatalog = deps.readSkillCatalog ?? readCopilotSkillCatalog;
   let sessionSkills: { sessionId: string; snapshot: CopilotSkillSnapshot } | null = null;
   let invocationEpoch = 0;
+  let configurationReadback: { key: ConfigEditKey; reconcile: () => void } | undefined;
   const usageObserver = createCopilotUsageObserver();
 
   let conn: AcpConnection | null = null;
@@ -764,10 +766,15 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
     // (it calls skillTarget + projectAppSkills before this) — the backend does not
     // mutate the projection. copilot --acp scans config-home for them (ACP has no per-session field).
     const c = ensureConnection(input.cwd, appId);
+    const epoch = invocationEpoch;
+    const assertOwner = () => {
+      if (conn !== c || invocationEpoch !== epoch) throw new Error('Copilot session changed during preparation');
+    };
     // ACP requires the `initialize` handshake before any session op. copilot --acp
     // has tolerated its absence, but sending it is spec-correct and consistent with
     // codex-acp (which hard-rejects session/new otherwise). Overlaps the setup below.
     const initialized = await c.initialized;
+    assertOwner();
     const capabilities = initialized.agentCapabilities;
     const supportsResume = capabilities?.sessionCapabilities?.resume !== undefined;
     const supportsLoad = capabilities?.loadSession === true;
@@ -780,6 +787,7 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
     // Level 1 (Shelf built-in bridge) + level 2 (user MCP) coexist as mcpServers
     // entries. The shelf bridge is an in-process HTTP MCP server (see shelf-mcp.ts).
     const shelf = await getShelfMcp(isConsultant ? CONSULTANT_ROLE : undefined);
+    assertOwner();
     const opts = {
       cwd: input.cwd,
       mcpServers: [
@@ -799,12 +807,18 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
         // replay while retaining mode/config/command metadata.
         try {
           sessionSkills = null;
-          session = supportsResume
+          const restoredSession = supportsResume
             ? await driver.resume(c.agent, input.resumeId, opts)
             : await driver.load(c.agent, input.resumeId, opts);
+          assertOwner();
+          if (input.requireExisting && restoredSession.sessionId !== input.resumeId) {
+            driver.forget(restoredSession.sessionId);
+            throw new Error('Copilot returned a different conversation during restore');
+          }
+          session = restoredSession;
           sessionCwd = input.cwd;
           sessionAppId = appId;
-          stoppedSession = null;
+          if (!input.requireExisting) stoppedSession = null;
           const restored = session.resumeSessionResponse ?? session.loadSessionResponse;
           sessionModes = restored?.modes ?? undefined;
           sessionConfigOptions = restored?.configOptions ?? undefined;
@@ -830,7 +844,10 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
         try { before = snapshotCopilotSkills(await readSkillCatalog(input.cwd, appId), root); }
         catch (error) { serverLog('warn', 'copilot', `App skill source snapshot unavailable before session creation appId=${appId}: ${(error as Error).message}`); }
       }
-      session = await driver.startNew(c.agent, opts);
+      assertOwner();
+      const createdSession = await driver.startNew(c.agent, opts);
+      assertOwner();
+      session = createdSession;
       stoppedSession = null;
       if (root && before) {
         try {
@@ -878,7 +895,7 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
       && message.includes(`Resource not found: Session ${sessionId} not found`);
   }
 
-  return {
+  return ownConversationRestore({
     async query(input: QueryInput, send: SendFn): Promise<void> {
       activeExecutionSend = send;
       try {
@@ -1170,26 +1187,49 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
       if (key === CONFIG_EDIT_KEYS.PERMISSION_MODE || key === CONFIG_EDIT_KEYS.NATIVE_APPROVAL) throw new Error(`Copilot does not accept config key "${key}"`);
       return stoppedSession !== null || key === CONFIG_EDIT_KEYS.NATIVE_MODE;
     },
-    stoppedSessionNeedsRecovery: () => stoppedSession !== null,
-    async recoverStoppedSession() {
+    hasStoppedConversation: () => stoppedSession !== null,
+    onConfigurationReadback(key, reconcile) { configurationReadback = { key, reconcile }; },
+    async restoreStoppedConversation() {
       const target = stoppedSession;
       if (!target) return;
-      await ensureSession({ ...target, requireExisting: true }, null);
-      hydrateCurrentSelections();
-    },
-    async configure(edit, send) {
-      if (stoppedSession) {
-        const target = stoppedSession;
-        const epoch = invocationEpoch;
-        try {
-          await ensureSession({ ...target, requireExisting: true }, null);
-        } catch (error) {
-          serverLog('warn', 'copilot', 'Could not restore stopped session for configuration', { sessionId: target.resumeId, error: String(error) });
-          throw new ConfigControlRejectedError('Could not restore the Copilot session. The setting was not applied.');
-        }
-        if (epoch !== invocationEpoch) throw new ConfigControlRejectedError('Session changed before the setting could be applied.');
+      const epoch = invocationEpoch;
+      const restoring = ensureSession({ ...target, requireExisting: true }, null);
+      const owner = conn;
+      const ownerChild = child;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const active = await Promise.race([restoring, new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('Copilot conversation restore timed out')), 20_000);
+        })]);
+        if (invocationEpoch !== epoch || session !== active || stoppedSession !== target) throw new Error('Copilot conversation changed during restore');
         hydrateCurrentSelections();
-      }
+        const readback = configurationReadback;
+        if (readback) {
+          const observed = readback.key === CONFIG_EDIT_KEYS.MODEL ? currentModel
+            : readback.key === CONFIG_EDIT_KEYS.EFFORT ? currentEffort
+            : readback.key === CONFIG_EDIT_KEYS.NATIVE_MODE ? sessionModes?.currentModeId
+            : sessionConfigOptions?.find(option => option.id === COPILOT_PERMISSION_OPTION_ID)?.currentValue;
+          if (observed === undefined) throw new Error(`Copilot did not report the effective ${readback.key}`);
+          sessionSend?.({ type: 'capabilities', ...buildCapabilities() });
+          configurationReadback = undefined;
+          readback.reconcile();
+        }
+        stoppedSession = null;
+      } catch (error) {
+        if (stoppedSession === target && error instanceof RequestError && error.code === RequestError.authRequired().code) {
+          sessionSend?.({ type: 'auth_required', provider: COPILOT_AUTH_DISPLAY_NAME });
+        }
+        if (owner && conn === owner && invocationEpoch === epoch) {
+          invocationEpoch++;
+          owner.close();
+          ownerChild?.kill();
+          conn = null; child = null; session = null;
+        }
+        throw error;
+      } finally { clearTimeout(timer); }
+    },
+    async configure(edit, send, signal) {
+      signal?.throwIfAborted();
       await applyConfigEdit(edit.key, edit.value, send, false);
     },
 
@@ -1311,7 +1351,6 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
      *  only this respawn after login. Mirrors the appId-change respawn, minus the
      *  appId check. */
     reconnect(): void {
-      stoppedSession = null;
       sessionSkills = null;
       invocationEpoch++;
       activeAutopilotCompletion?.resolve('terminated');
@@ -1346,5 +1385,5 @@ export function createCopilotBackend(deps: CopilotDeps = {}): ServerBackend {
       pendingContextUsage = undefined;
       sessionCwd = null;
     },
-  };
+  });
 }

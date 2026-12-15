@@ -25,6 +25,7 @@ export const FAKE_ACP_PLAN_PREFIX = 'acp_plan:';
 export const FAKE_STOP = {
   RECOVER: 'recover-stop',
   RECOVER_FAIL_ONCE: 'recover-stop-fail-once',
+  RECOVER_AUTH: 'recover-stop-auth-required',
   CONFIRM_GATE_PREFIX: 'confirm-stop-gate:',
   RECOVERY_GATE_PREFIX: 'recover-stop-gate:',
   WAITING_SUFFIX: '.waiting',

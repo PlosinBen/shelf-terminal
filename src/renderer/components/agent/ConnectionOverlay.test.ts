@@ -1,7 +1,6 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
-import { AGENT_STOP_RECOVERY_PHASE } from '@shared/types';
 import { ConnectionOverlay } from './ConnectionOverlay';
 
 const { useAgentTab, useTabConnectionHealth } = vi.hoisted(() => ({
@@ -32,15 +31,6 @@ it('renders manual reconnect as an inline loading status', () => {
   expect(html).toContain('class="agent-loading-spinner"');
   expect(html).toContain('class="agent-loading-text">Reconnecting…</span>');
   expect(html).not.toMatch(/role="alert"|<strong|<button|Previous connection failure/);
-});
-
-it('keeps automatic stop recovery quiet while dispatcher health is available', () => {
-  useAgentTab.mockReturnValue({
-    initStatus: 'starting',
-    initPhase: AGENT_STOP_RECOVERY_PHASE,
-    recoveringConnection: true,
-  });
-  expect(renderOverlay()).toBe('');
 });
 
 it('keeps the failure reason and Reconnect action in the connection alert', () => {

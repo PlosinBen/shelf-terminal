@@ -108,12 +108,12 @@ it('reattaches the original SDK session after interrupt forces it to retire', as
   interruptError = new Error('interrupt failed');
   const stopping = backend.stop();
   await vi.waitFor(() => expect(sessions[0].close).toHaveBeenCalledOnce());
-  expect(backend.stoppedSessionNeedsRecovery!()).toBe(false);
+  expect(backend.canHibernate!()).toBe(true);
   child.emit('exit', null, 'SIGTERM');
   await stopping;
-  expect(backend.stoppedSessionNeedsRecovery!()).toBe(true);
-  await backend.recoverStoppedSession!();
-  expect(backend.stoppedSessionNeedsRecovery!()).toBe(false);
+  expect(backend.canHibernate!()).toBe(false);
+  await backend.ensureConversation!();
+  expect(backend.canHibernate!()).toBe(true);
   expect(sessions).toHaveLength(2);
   expect(sessions[1].options.resume).toBe('live-session');
   expect(modelInputs).toHaveLength(1);

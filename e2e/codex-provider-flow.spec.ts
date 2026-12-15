@@ -1,9 +1,7 @@
-import { shelfModalPanel, modalDismissed, connectToProject, test, expect, projectContents, stubLocalFonts, sendAgentPrompt, globalRequestPanel } from './helpers';
+import { shelfModalPanel, modalDismissed, connectToProject, test, expect, stubLocalFonts, sendAgentPrompt, globalRequestPanel } from './helpers';
 import { CODEX_PROVIDER } from '../src/shared/agent-providers';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '../src/shared/agent-input';
 import { LINK_OPEN } from '../src/shared/link-open-intent';
-import { IPC } from '../src/shared/ipc-channels';
-import { AGENT_STOP_RECOVERY_PHASE } from '../src/shared/types';
 import { FAKE_FILE_CHANGES, FAKE_STOP } from '../agent-server/providers/fake/test-env';
 import type { Page } from '@playwright/test';
 import fs from 'fs';
@@ -125,206 +123,69 @@ test.describe('Codex idle recovery', () => {
 });
 
 test.describe('Canonical Codex provider renderer flow', () => {
-  test('Send and Enter recheck recovery before the composer rerenders', async ({ shelfApp: { app, page: shell } }) => {
+  test('double Escape confirms stop before restore and drains accepted inputs in order', async ({ shelfApp: { page: shell, userDataDir } }) => {
     const page = await setupProject(shell);
     await openAgentTab(page, OFFICIAL_MENU_LABEL);
     const pane = page.locator('.agent-view:visible');
     const input = pane.locator('.agent-textarea');
-    const send = pane.getByRole('button', { name: 'Send', exact: true });
-    const feedback = pane.getByText('Preparing connection. Message not sent.', { exact: true });
-    const tabId = await pane.getAttribute(LINK_OPEN.viewAttribute);
-    if (!tabId) throw new Error('Missing Codex View');
-    const contents = await projectContents(app, page);
-    const sendCalls = await app.evaluateHandle(({ ipcMain }, channel) => {
-      const original = (ipcMain as any)._invokeHandlers.get(channel);
-      const calls = { count: 0 };
-      ipcMain.removeHandler(channel);
-      ipcMain.handle(channel, (event, payload) => {
-        calls.count += 1;
-        return original(event, payload);
-      });
-      return calls;
-    }, IPC.AGENT_SEND);
+    const replies = pane.locator('.agent-msg-reply');
+    const stopped = pane.getByText('Stopped by user', { exact: true });
 
-    for (const entry of ['mouse', 'keyboard'] as const) {
-      const draft = `text:${entry} draft`;
-      await input.fill(draft);
-      await expect(send).toBeEnabled();
-      await expect(feedback).toHaveCount(0);
-      await pane.evaluate((element, { entry, tabId, phase }) => {
-        const off = window.shelfApi.agent.onInitStatus((id, status) => {
-          if (id !== tabId || status.state !== 'starting' || status.phase !== phase) return;
-          off();
-          // The app's earlier listener has updated the store. Dispatch in the
-          // same IPC callback turn, before React can commit another render.
-          if (entry === 'mouse') {
-            element.querySelector<HTMLButtonElement>('button[aria-label="Send"]')!.click();
-          } else {
-            element.querySelector('textarea')!.dispatchEvent(new KeyboardEvent('keydown', {
-              key: 'Enter', bubbles: true, cancelable: true,
-            }));
-          }
-        });
-      }, { entry, tabId, phase: AGENT_STOP_RECOVERY_PHASE });
-      await contents.evaluate((wc, { channel, tabId, phase }) => {
-        wc.send(channel, tabId, { state: 'starting', phase });
-      }, { channel: IPC.AGENT_INIT_STATUS, tabId, phase: AGENT_STOP_RECOVERY_PHASE });
-
-      await expect(feedback).toBeVisible();
-      await expect(input).toHaveValue(draft);
-      expect(await sendCalls.evaluate(calls => calls.count)).toBe(0);
-      await contents.evaluate((wc, { channel, tabId }) => {
-        wc.send(channel, tabId, { state: 'ready' });
-      }, { channel: IPC.AGENT_INIT_STATUS, tabId });
-      await expect(feedback).toHaveCount(0);
-    }
-
-    await input.press('Enter');
-    await expect(pane.locator('.agent-msg-reply')).toHaveText('keyboard draft');
-    expect(await sendCalls.evaluate(calls => calls.count)).toBe(1);
-  });
-
-  test('double Escape recovers the same Codex View, and a failed recovery can be retried', async ({ shelfApp: { page: shell, userDataDir } }) => {
-    await setupProject(shell);
-    await setCodexDefault(shell, userDataDir);
-    const page = await disconnectAndReconnect(shell);
-    const pane = page.locator('.agent-view:visible');
-    const input = pane.locator('.agent-textarea');
-    const status = pane.locator('.agent-status-label');
-    const messages = pane.locator('.agent-messages');
-    const reconnect = pane.getByRole('button', { name: 'Reconnect', exact: true });
-    const tabId = await pane.getAttribute(LINK_OPEN.viewAttribute);
-    if (!tabId) throw new Error('Missing Codex View');
-    const recoveryPhase = 'data-test-stop-recovery';
-    await pane.evaluate((element, { tabId, recoveryPhase }) => {
-      window.shelfApi.agent.onInitStatus((id, init) => {
-        if (id === tabId) element.setAttribute(recoveryPhase, init.state);
-      });
-    }, { tabId, recoveryPhase });
-
-    await sendAgentPrompt(page, `${FAKE_STOP.RECOVER}|text:conversation before stop`);
-    await expect(messages.locator('.agent-msg-reply')).toHaveText('conversation before stop');
-
-    async function stopWithDraft(draft: string, gesture: 'idle-escape' | 'escape' | 'button', entry: 'mouse' | 'keyboard', confirmation?: string, previousStops = 0) {
-      await input.fill(draft);
-      if (gesture === 'button') {
-        await pane.getByRole('button', { name: 'Stop', exact: true }).click();
-      } else {
-        await input.press('Escape');
-        await expect(pane.locator('.agent-esc-hint')).toHaveCount(gesture === 'escape' ? 1 : 0);
-        await input.press('Escape');
-      }
-      if (confirmation) {
-        await expect.poll(() => fs.existsSync(confirmation + FAKE_STOP.WAITING_SUFFIX)).toBe(true);
-        await expect(stopped).toHaveCount(previousStops);
-        await expect(messages.getByText('Stopping…', { exact: true })).toHaveCount(0);
-        await expect(status).toHaveText('running');
-        await fs.promises.writeFile(confirmation, '');
-      }
-      await expect(pane).toHaveAttribute(recoveryPhase, 'starting');
-      await expect(pane.locator('.agent-msg-queued')).toHaveCount(0);
-      await expect(status).toHaveText('idle');
-      await expect(pane.locator('.agent-loading, .agent-connection-banner')).toHaveCount(0);
-      await expect(reconnect).toHaveCount(0);
-      const feedback = pane.locator('.agent-input-area').getByText('Preparing connection. Message not sent.');
-      await expect(feedback).toHaveCount(0);
-      if (entry === 'mouse') await pane.getByRole('button', { name: 'Send', exact: true }).click();
-      else await input.press('Enter');
-      await expect(feedback).toBeVisible();
-      await expect(input).toHaveValue(draft);
-      await expect(pane.locator('.agent-msg-queued')).toHaveCount(0);
-    }
-
-    async function startBusyTurn(started: string, gate: string, confirmation: string, failOnce = false) {
-      const scenario = failOnce ? FAKE_STOP.RECOVER_FAIL_ONCE : FAKE_STOP.RECOVER;
+    async function stopWithRestoreGate(name: string, fail: boolean, stopCount: number) {
+      const gate = path.join(userDataDir, name);
+      const confirmation = gate + '-confirmation';
       await sendAgentPrompt(page, [
-        scenario, FAKE_STOP.RECOVERY_GATE_PREFIX + gate, FAKE_STOP.CONFIRM_GATE_PREFIX + confirmation,
-        `text:${started}`, 'delay:15000', 'text:interrupted reply',
+        fail ? FAKE_STOP.RECOVER_FAIL_ONCE : FAKE_STOP.RECOVER,
+        FAKE_STOP.RECOVERY_GATE_PREFIX + gate, FAKE_STOP.CONFIRM_GATE_PREFIX + confirmation,
+        `text:${name}`, 'delay:15000', 'text:interrupted reply',
       ].join('|'));
-      await expect(messages.locator('.agent-msg-reply').last()).toHaveText(started);
-      await expect(status).toHaveText('running');
+      await expect(replies.last()).toHaveText(name);
       await sendAgentPrompt(page, 'text:queued before stop');
       await expect(pane.locator('.agent-msg-queued')).toContainText('queued before stop');
+      await input.press('Escape');
+      await input.press('Escape');
+      await expect.poll(() => fs.existsSync(confirmation + FAKE_STOP.WAITING_SUFFIX)).toBe(true);
+      await expect(stopped).toHaveCount(stopCount - 1);
+      await fs.promises.writeFile(confirmation, '');
+      await expect(stopped).toHaveCount(stopCount);
+      await expect.poll(() => fs.existsSync(gate + FAKE_STOP.WAITING_SUFFIX)).toBe(true);
+      return gate;
     }
 
-    const stopped = messages.getByText('Stopped by user', { exact: true });
-    await expect(status).toHaveText('idle');
-    await stopWithDraft('text:idle draft', 'idle-escape', 'mouse');
-    await expect(pane).toHaveAttribute(recoveryPhase, 'ready');
-    await expect(stopped).toHaveCount(0);
-    await input.press('Enter');
-    await expect(messages.locator('.agent-msg-reply').last()).toHaveText('idle draft');
-
-    const successGate = path.join(userDataDir, 'stop-recovery-success');
-    const escapeConfirmation = path.join(userDataDir, 'escape-stop-confirmation');
-    await startBusyTurn('first operation started', successGate, escapeConfirmation);
-    await stopWithDraft('text:directly after stop', 'escape', 'keyboard', escapeConfirmation);
-    await expect.poll(() => fs.existsSync(successGate + FAKE_STOP.WAITING_SUFFIX)).toBe(true);
-    await expect(stopped).toHaveCount(1);
-    await expect(pane).toHaveAttribute(recoveryPhase, 'starting');
-    const duringRecovery = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content: 'text:submitted during recovery' });
-    if (!duringRecovery.ok) throw new Error(duringRecovery.error);
-    await page.evaluate(({ tabId, inputMessage }) => {
-      const { agent } = window.shelfApi;
-      Reflect.set(window, 'testStopRecoveryControls', Promise.all([
-        agent.configure(tabId, { requestId: 'during-stop-recovery', key: 'model', value: 'fake-model-pro' }),
-        agent.send(tabId, { inputMessage }),
-        agent.stop(tabId, true),
-      ]));
-    }, { tabId, inputMessage: duringRecovery.message });
-    await fs.promises.writeFile(successGate, '');
-    const [config, submission, joinedStop] = await page.evaluate(() => Reflect.get(window, 'testStopRecoveryControls'));
-    expect(config.state).toBe('confirmed');
-    expect(submission).toEqual({ ok: true });
-    expect(joinedStop).toBe(true);
-    await expect(messages.locator('.agent-msg-reply', { hasText: 'submitted during recovery' })).toHaveCount(1);
-    await expect(status).toHaveText('idle');
+    const healthy = await stopWithRestoreGate('healthy restore', false, 1);
+    await sendAgentPrompt(page, 'text:first after stop');
+    await sendAgentPrompt(page, 'text:second after stop');
+    await expect(input).toHaveValue('');
+    await expect(pane.locator('.agent-msg-queued')).toContainText('second after stop');
     await expect(pane.getByText('Preparing connection. Message not sent.')).toHaveCount(0);
-    await expect(stopped).toHaveCount(1);
-    await input.press('Enter');
-    await expect(messages.locator('.agent-msg-reply').last()).toHaveText('directly after stop');
-    await expect(status).toHaveText('idle');
+    await expect(pane.locator('.agent-connection-banner')).toHaveCount(0);
+    await fs.promises.writeFile(healthy, '');
+    await expect(replies).toHaveText(['healthy restore', 'first after stop', 'second after stop']);
+    await expect(pane.locator('.agent-status-label')).toHaveText('idle');
 
-    const failureGate = path.join(userDataDir, 'stop-recovery-failure');
-    const buttonConfirmation = path.join(userDataDir, 'button-stop-confirmation');
-    await startBusyTurn('second operation started', failureGate, buttonConfirmation, true);
-    await stopWithDraft('text:after changing model', 'button', 'mouse', buttonConfirmation, 1);
-    await expect.poll(() => fs.existsSync(failureGate + FAKE_STOP.WAITING_SUFFIX)).toBe(true);
+    const failure = await stopWithRestoreGate('failed restore', true, 2);
+    await sendAgentPrompt(page, 'text:first unexecuted input');
+    await sendAgentPrompt(page, 'text:second unexecuted input');
+    await expect(pane.locator('.agent-msg-queued')).toContainText('second unexecuted input');
+    await fs.promises.writeFile(failure, '');
+    await expect(pane.getByText('Fake Codex thread recovery failed', { exact: true })).toHaveCount(2);
+    await expect(pane.locator('.agent-status-label')).toHaveText('idle');
+    await expect(pane.locator('.agent-msg-queued')).toHaveCount(0);
+    await sendAgentPrompt(page, 'text:independent retry');
+    await expect(replies).toHaveText(['healthy restore', 'first after stop', 'second after stop', 'failed restore', 'independent retry']);
     await expect(stopped).toHaveCount(2);
-    await expect(pane).toHaveAttribute(recoveryPhase, 'starting');
-    const failedInput = createAgentInputMessage({ source: { kind: AGENT_INPUT_SOURCE.AGENT_VIEW }, content: 'text:must not run' });
-    if (!failedInput.ok) throw new Error(failedInput.error);
-    await page.evaluate(({ tabId, inputMessage }) => {
-      Reflect.set(window, 'testStopRecoverySend', window.shelfApi.agent.send(tabId, { inputMessage }));
-    },
-    { tabId, inputMessage: failedInput.message });
-    await fs.promises.writeFile(failureGate, '');
-    const rejected = await page.evaluate(() => Reflect.get(window, 'testStopRecoverySend'));
-    expect(rejected).toMatchObject({ ok: false, error: { message: 'Fake Codex thread recovery failed' } });
-    const recoveryFailed = pane.getByRole('alert').filter({ hasText: 'Could not restore agent connection' });
-    const recoveryReason = recoveryFailed.getByText('Fake Codex thread recovery failed');
-    await expect(recoveryReason).toBeVisible();
-    await expect.soft(recoveryReason).toHaveCSS('font-size', '12px');
-    await expect(recoveryReason).toHaveCSS('color', 'rgb(229, 192, 123)');
-    await expect(status).toHaveText('unavailable');
-    await reconnect.click();
-    await expect(pane.getByRole('status').getByText('Reconnecting…')).toBeVisible();
-    await expect(status).toHaveText('idle');
-    await expect(stopped).toHaveCount(2);
-    await expect(input).toHaveValue('text:after changing model');
-    const model = pane.locator('.agent-status-seg.agent-status-interactive', { hasText: 'fake-model-pro' });
-    await model.click();
-    await pane.getByRole('button', { name: 'fake-model', exact: true }).click();
-    await expect(pane.locator('.agent-status-seg.agent-status-interactive', { hasText: 'fake-model' })).toHaveText('fake-model');
-    await input.press('Enter');
-    await expect(messages.locator('.agent-msg-reply')).toHaveText([
-      'conversation before stop', 'idle draft', 'first operation started', 'submitted during recovery', 'directly after stop',
-      'second operation started', 'after changing model',
-    ]);
-    await expect(page.locator('.tab-bar .tab', { hasText: OFFICIAL_LABEL })).toHaveCount(1);
-    const reopened = await disconnectAndReconnect(shell);
-    const reopenedPane = reopened.locator('.agent-view:visible');
-    await expect(reopenedPane.locator('.agent-messages').getByText('Stopped by user', { exact: true })).toHaveCount(2);
+
+    const interrupted = await stopWithRestoreGate('interrupt waiting send', false, 3);
+    await sendAgentPrompt(page, 'text:cancel before native dispatch');
+    await expect(pane.locator('.agent-status-label')).toHaveText('running');
+    await input.press('Escape');
+    await input.press('Escape');
+    await expect(stopped).toHaveCount(4);
+    await expect(pane.locator('.agent-status-label')).toHaveText('idle');
+    await fs.promises.writeFile(interrupted, '');
+    await sendAgentPrompt(page, 'text:after repeated stop');
+    await expect(replies.last()).toHaveText('after repeated stop');
+    await expect(replies.filter({ hasText: 'cancel before native dispatch' })).toHaveCount(0);
   });
 
   test('project startup list opens a Codex official tab and runs normal agent controls', async ({ shelfApp: { page: shell, userDataDir } }) => {
@@ -396,6 +257,30 @@ test.describe('Canonical Codex provider renderer flow', () => {
     await expect(card).toBeVisible({ timeout: 5_000 });
     await expect(card.locator('.fold-subtitle')).toHaveText('Codex app server protocol');
     await expect(card.locator('.fold-body')).toHaveCount(0);
+  });
+});
+
+test.describe('Codex restore authentication', () => {
+  test.use({ loginSuccess: true });
+  test('opens AuthPane for a background restore and returns to the same conversation', async ({ shelfApp: { page: shell } }) => {
+    const page = await setupProject(shell);
+    await openAgentTab(page, OFFICIAL_MENU_LABEL);
+    const pane = page.locator('.agent-view:visible');
+    const viewId = await pane.getAttribute(LINK_OPEN.viewAttribute);
+    await sendAgentPrompt(page, `${FAKE_STOP.RECOVER_AUTH}|text:reply before authentication|delay:15000`);
+    await expect(pane.locator('.agent-msg-reply')).toHaveText('reply before authentication');
+    await pane.getByRole('button', { name: 'Stop', exact: true }).click();
+    const auth = pane.locator('.agent-auth-pane');
+    await expect(auth).toBeVisible();
+    await auth.getByRole('button', { name: 'Log in', exact: true }).click();
+    const permission = await globalRequestPanel(shell, '.external-url-intent-overlay');
+    await expect(permission).toBeVisible();
+    await permission.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await modalDismissed(permission);
+    await expect(auth).toHaveCount(0);
+    await expect(pane).toHaveAttribute(LINK_OPEN.viewAttribute, viewId!);
+    await sendAgentPrompt(page, 'text:reply after authentication');
+    await expect(pane.locator('.agent-msg-reply')).toHaveText(['reply before authentication', 'reply after authentication']);
   });
 });
 

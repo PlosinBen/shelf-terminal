@@ -7,7 +7,6 @@ import type { AgentProvider } from '@shared/types';
 import { providerLabel } from '@shared/agent-providers';
 import { setLocalPicker, useAgentTab, type StatusSegment } from '../../agentTabStore';
 import { useStore } from '../../store';
-import { isAutomaticStopRecovery } from '../../agent-connection-recovery';
 import { AgentMemory } from '../MemoryDisplay';
 import { permissionControlViews, type PermissionControlView } from './permission-control-view';
 import { ClearHistoryButton } from './ClearHistoryButton';
@@ -84,7 +83,7 @@ export function StatusBar({ tabId, provider, visible, focusComposer }: Props) {
   const controlsDisabled = tab?.initStatus !== 'ready' || !!(control && (isConfigControlPending(control.state) || control.state === CC.STATE.UNCERTAIN));
   const { settings } = useStore();
   const isExecutionActive = tab?.initStatus === 'ready' && tab.isExecutionActive;
-  const statusLabel = tab?.recoveringConnection && !isAutomaticStopRecovery(tab)
+  const statusLabel = tab?.recoveringConnection
     ? (tab.initStatus === 'failed' ? 'unavailable' : 'recovering')
     : isExecutionActive ? 'running' : 'idle';
   const statusModel = tab?.actualModel ?? null;
@@ -251,8 +250,8 @@ export function StatusBar({ tabId, provider, visible, focusComposer }: Props) {
         : control.state === CC.STATE.APPLYING ? `Applying session setting: ${control.key} → ${control.value}`
         : control.error ?? 'Session configuration was rejected'}
       {control.state === CC.STATE.UNCERTAIN && <>
-        {(isExecutionActive || !!tab?.pendingSends.length) && <span>Finish or stop work and cancel queued messages before reconnecting.</span>}
-        <button className="agent-reset-btn" disabled={isExecutionActive || !!tab?.pendingSends.length} onClick={() => emitAgent('agent:retryInit', { tabId })}>Reconnect</button>
+        {(isExecutionActive || !!tab?.pendingSends.length) && <span>Finish or stop work before retrying settings.</span>}
+        <button className="agent-reset-btn" disabled={isExecutionActive || !!tab?.pendingSends.length} onClick={() => emitAgent('agent:stop', { tabId, showFeedback: false })}>Retry settings</button>
       </>}
     </div>}
     </>

@@ -13,7 +13,7 @@ import { ConfigControlRejectedError } from '@shared/agent-config-control';
 import type { ModelCacheClient, OutgoingMessage } from '../types';
 import { createModelCache } from '../../model-cache';
 import type { AgentPrefs } from '@shared/types';
-import type { SessionConfigOption } from '@agentclientprotocol/sdk/unstable';
+import { RequestError, type SessionConfigOption } from '@agentclientprotocol/sdk/unstable';
 import { EventEmitter } from 'node:events';
 import type { ChildProcess } from 'node:child_process';
 import { antigravityEnv, antigravityArgs, antigravityRoot } from './runtime';
@@ -420,7 +420,7 @@ describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () 
     await expect(f.backend.configure!({ key: 'nativeMode', value: 'plan' }, f.send)).rejects.toThrow('not ready for configuration');
     expect(load).not.toHaveBeenCalled();
   });
-  it.each(['auth', 'restore'])('rejects post-stop configuration before any setter when %s fails', async failure => {
+  it.each(['auth', 'transport', 'restore'])('rejects post-stop configuration before any setter when %s fails', async failure => {
     const load = vi.fn();
     const setMode = vi.fn();
     const f = fixture({ waitForCancelOnPrompt: true, stopReason: 'cancelled', onLoadSession: load, onSetMode: setMode });
@@ -431,7 +431,8 @@ describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () 
     await f.backend.stop();
     await query;
     const fail = () => { throw new Error('fixture unavailable'); };
-    if (failure === 'auth') f.auth.mockImplementationOnce(fail);
+    if (failure === 'auth') f.auth.mockImplementationOnce(() => { throw RequestError.authRequired(); });
+    else if (failure === 'transport') f.auth.mockImplementationOnce(fail);
     else load.mockImplementationOnce(fail);
     f.messages.length = 0;
     await expect(f.backend.configure!({ key: 'nativeMode', value: 'plan' }, f.send))
@@ -440,7 +441,7 @@ describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () 
         message: expect.stringContaining(failure === 'auth' ? 'personal Google sign-in' : 'Could not restore'),
       });
     expect(f.auth).toHaveBeenLastCalledWith({ methodId: ANTIGRAVITY.authMethod });
-    expect(load).toHaveBeenCalledTimes(failure === 'auth' ? 0 : 1);
+    expect(load).toHaveBeenCalledTimes(failure === 'restore' ? 1 : 0);
     expect(setMode).not.toHaveBeenCalled();
     expect(f.start).toHaveBeenCalledTimes(1);
     expect(f.prompt).toHaveBeenCalledTimes(1);
@@ -731,9 +732,9 @@ describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () 
     await f.backend.stop(); await query;
     expect(cancel).toHaveBeenCalledTimes(1);
     expect(f.messages.at(-1)).toEqual({ type: 'status', state: 'idle' });
-    expect(f.backend.stoppedSessionNeedsRecovery!()).toBe(true);
-    await f.backend.recoverStoppedSession!();
-    expect(f.backend.stoppedSessionNeedsRecovery!()).toBe(false);
+    expect(f.backend.canHibernate!()).toBe(false);
+    await f.backend.ensureConversation!();
+    expect(f.backend.canHibernate!()).toBe(true);
     expect(f.prompt).toHaveBeenCalledTimes(1);
   });
   it('rejects modified profile configuration before opening ACP', async () => {

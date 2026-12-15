@@ -27,7 +27,7 @@ import { log } from '@shared/logger';
 import { formatTabLogId } from '@shared/tab-id';
 import { ANTIGRAVITY_PROVIDER, projectAgentProviderEntries, providerLabel, requireProjectAgentProvider } from '@shared/agent-providers';
 import { assertProviderInput } from './provider-input-policy';
-import { AGENT_STOP_RECOVERY_PHASE, type AgentPermissionSettlement, type AgentPrefs, type Connection, type AgentProvider } from '@shared/types';
+import { type AgentPermissionSettlement, type AgentPrefs, type Connection, type AgentProvider } from '@shared/types';
 import { validAntigravityLoginCode } from '@shared/antigravity-login-code';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage, validateAgentInputRequest, type AgentInputMessage, type AgentInputRequest } from '@shared/agent-input';
 import type { AgentSessionState, AgentEvent, PermissionResult, ProviderCapabilities } from './types';
@@ -58,7 +58,7 @@ import { sameProjectTarget } from '@shared/project-target';
 import { isWorktreeUnavailable, worktreeLabel } from '@shared/worktree';
 import { DELEGATION as D, type AgentViewRef, type DelegationPicker, type DelegationView, type DelegationUiAction, type HandoffFold, type WorktreeHandoff } from '@shared/agent-delegation';
 import { createDelegationService, delegationRunning, updateQueueActivity } from './delegation';
-import { createMessageSender } from './message-sender';
+import { createMessageSender, PreDispatchFailure } from './message-sender';
 import { SUBMISSION_ERROR as E, QUEUE_PROJECTION as P, submissionFailed, isSubmissionUncertain, type SubmissionResult } from '@shared/agent-submission';
 import { configureDelegationRuntime, resolveDelegationTarget, cancelDelegationPickers } from './delegation-runtime';
 import { validateWorktreeAgent } from '@shared/worktree-child-config';
@@ -106,9 +106,10 @@ interface SessionInstance {
   pendingPermissions: Map<string, (result: PermissionResult) => void>;
   /** The executor was retired and the conversation still needs to wake. */
   hibernated?: boolean;
+  idleCheck?: object;
+  retryPostLogin?: boolean;
   configuring?: number;
   stopping?: Promise<boolean>;
-  stopRecoveryFailed?: boolean;
   shellRun?: AbortController;
   shellResults?: AgentShellResult[];
 }
@@ -160,10 +161,11 @@ function wakeSession(session: SessionInstance): Promise<number> {
 }
 
 async function prepareProviderRequest(session: SessionInstance) {
+  session.idleCheck = undefined;
   const stopping = session.stopping;
   if (stopping) await stopping;
   if (sessions.get(session.tabId) !== session || session.disconnecting) throw new Error('Target Agent View changed before dispatch');
-  if (session.stopRecoveryFailed || (!session.ready && session.initError)) throw new Error(session.initError ?? 'Agent conversation recovery failed');
+  if ((!session.ready && session.initError)) throw new Error(session.initError ?? 'Agent conversation recovery failed');
   const wakeMs = session.hibernated ? await wakeSession(session) : null;
   if (sessions.get(session.tabId) !== session || session.disconnecting) throw new Error('Target Agent View changed before dispatch');
   return wakeMs;
@@ -185,7 +187,7 @@ const messageSender = createMessageSender({
       invocation = await skillInvocations.prepare(session, message, new Set(native.map(command => command.name)), selection,
         session.provider === 'copilot' && session.ready && session.capabilities?.appSkillCommands?.available ? native : []);
       if (invocation && (!session.ready || !session.capabilities?.appSkillCommands?.available)) throw new SkillCommandFailure(SKILL_COMMAND_ERROR.UNAVAILABLE, 'Native app skill invocation is not verified for this session');
-      if (session.stopping || session.stopRecoveryFailed || session.hibernated) wakeMs = await prepareProviderRequest(session) ?? wakeMs;
+      if (session.stopping || session.hibernated) wakeMs = await prepareProviderRequest(session) ?? wakeMs;
       if (sessions.get(session.tabId) !== session) throw new Error('Target Agent View changed before dispatch');
       assertProviderInput(session.provider, message.source);
       if (message.source.kind === AGENT_INPUT_SOURCE.AGENT_VIEW && !invocation && !parseSlashPrefix(message.content.trim())) {
@@ -353,7 +355,7 @@ function publishWorkerExecution(session: SessionInstance | undefined) {
   if (!delegations.hasIncoming(ref)) return;
   sendDelegationSnapshots();
 }
-function submitHandoff(tabId: string, message: AgentInputMessage, fold?: HandoffFold, received?: () => void, settled?: () => void) {
+function submitHandoff(tabId: string, message: AgentInputMessage, fold?: HandoffFold, received?: () => void, settled?: (failure?: string) => void) {
   return messageSender.submit(tabId, message, {
     projection: P.MIRRORED,
     onDispatch: fold ? undefined : () => mirrorInput(tabId, message),
@@ -406,9 +408,20 @@ const autopilot: AutopilotRuntime = createAutopilot({
 });
 
 /** Retire the idle executor and keep the View available for the next provider request. */
-function hibernateTab(tabId: string): void {
+function canHibernate(session: SessionInstance | undefined): session is SessionInstance {
+  return !!session?.ready && !session.hibernated && !session.stopping
+    && !session.configuring && !session.queueBusy && session.activeExecutions === 0 && session.serverExecutions === 0;
+}
+
+async function hibernateTab(tabId: string): Promise<void> {
   const session = sessions.get(tabId);
-  if (!session?.ready || session.hibernated || session.stopping || session.configuring || session.queueBusy || session.activeExecutions > 0 || session.serverExecutions > 0) return;
+  if (!canHibernate(session)) return;
+  const check = {};
+  session.idleCheck = check;
+  const safe = await session.backend.canHibernate();
+  if (sessions.get(tabId) !== session || session.idleCheck !== check || !canHibernate(session)) return;
+  session.idleCheck = undefined;
+  if (!safe) { idleTracker.arm(tabId); return; }
   log.info('agent', `[agent:${formatTabLogId(tabId)}] idle-teardown → dispose exec+CLI (resumes on next provider request)`);
   skillInvocations.close(session);
   const finish = beginLifecycle(sessionMetrics(session), 'hibernate');
@@ -421,7 +434,7 @@ function hibernateTab(tabId: string): void {
 // Per-tab idle timer. `arm` on execution-end, `touch` on activity; fires hibernateTab
 // after the configured timeout (0 = disabled). Timeout seeded in initAgentManager
 // and updated on settings save (setAgentIdleTeardownMinutes).
-const idleTracker = createIdleTracker({ onIdle: hibernateTab });
+const idleTracker = createIdleTracker({ onIdle: tabId => { void hibernateTab(tabId); } });
 
 /** Update the idle-teardown timeout (minutes; 0 disables). Called on settings save. */
 export function setAgentIdleTeardownMinutes(minutes: number): void {
@@ -875,7 +888,10 @@ async function startSession(
       return sessions.get(tabId) === previous && previous.ready;
     } catch { return false; }
   }
-  if (previous?.stopRecoveryFailed && opts?.retry === true && !previous.connectionDead) return stopSession(tabId);
+  if (previous?.retryPostLogin && !previous.connectionDead && opts?.retry === true) {
+    await reinitAfterLogin(tabId);
+    return sessions.get(tabId) === previous && previous.ready;
+  }
   if (previous && opts?.retry === true) {
     // Explicit retry replaces the session even if heartbeat recovered or a
     // provider configuration became uncertain while transport stayed healthy.
@@ -1167,6 +1183,13 @@ async function executeMessage(tabId: string, session: SessionInstance, input: Ag
       // session-level idle exclusively from `finally` (post-decrement → race-free
       // vs. multiple idles arriving together).
       if (event.type === 'status') {
+        if (event.preDispatchFailure) {
+          if (sessions.get(tabId) === session && (!event.executionAborted || input.inputMessage?.source.kind === AGENT_INPUT_SOURCE.AGENT)) {
+            if (input.inputMessage?.source.kind === AGENT_INPUT_SOURCE.AGENT_VIEW) mirrorInput(tabId, input.inputMessage, true);
+            send(IPC.AGENT_MESSAGE, tabId, { type: 'error', content: event.preDispatchFailure });
+          }
+          throw new PreDispatchFailure(event.preDispatchFailure);
+        }
         const turnState = (event.payload as { state?: string }).state;
         if (turnState === 'idle' || turnState === 'done') {
           // Terminal per-execution idle: relay its metrics but STRIP `state`, so a
@@ -1187,6 +1210,7 @@ async function executeMessage(tabId: string, session: SessionInstance, input: Ag
     }
   } catch (err: any) {
     failed = true;
+    if (err instanceof PreDispatchFailure) throw err;
     log.error('agent', `${tag} query error: ${err.message}`);
     send(IPC.AGENT_MESSAGE, tabId, { type: 'error', content: err.message });
   } finally {
@@ -1250,6 +1274,7 @@ async function reinitAfterLogin(tabId: string): Promise<void> {
     const caps = await session.backend.getCapabilities(session.cwd);
     if (sessions.get(tabId) !== session) return;
     const authenticated = applyPostAuthResult(tabId, session, caps);
+    session.retryPostLogin = false;
     finish(authenticated ? null : 'auth');
     if (!authenticated) {
       // Fail-loud: a "successful" login whose re-init still reports unauth is an
@@ -1262,6 +1287,7 @@ async function reinitAfterLogin(tabId: string): Promise<void> {
     const reason = err?.message ?? String(err);
     finish('initialization');
     log.error('agent', `${tag} post-login re-init failed: ${reason}`);
+    session.retryPostLogin = true;
     setInitializationFailure(session, reason);
     publishDelegations();
     send(IPC.AGENT_INIT_STATUS, tabId, { state: 'failed', reason, recovery: recoveryFromError(err) });
@@ -1325,6 +1351,9 @@ function dispatchEvent(tabId: string, event: AgentEvent) {
       { const current = sessions.get(tabId); if (current) setInitializationFailure(current, CHILD_AUTH_REQUIRED); publishDelegations(); }
       send(IPC.AGENT_AUTH_REQUIRED, tabId, event.provider);
       break;
+    case CC.RECONCILED:
+      send(IPC.AGENT_CONFIG_CONTROL, tabId, event.update);
+      break;
     case 'auth_login_prompt':
       // The provider runs locally or remotely, but the user chooses whether to
       // copy the URL or hand it to the LOCAL default app. Preserve the owning
@@ -1377,45 +1406,14 @@ async function stopSession(tabId: string, showFeedback = true): Promise<boolean>
   const session = sessions.get(tabId);
   if (!session) return false;
   if (session.stopping) return session.stopping;
-  const retry = session.stopRecoveryFailed;
-  let recovering = false;
-  const reportStopped = () => {
-    if (!retry && showFeedback) send(IPC.AGENT_MESSAGE, tabId, { type: 'system', content: 'Stopped by user' });
-  };
-  const recoveryStatus = () => {
-    if (recovering || sessions.get(tabId) !== session) return;
-    recovering = true;
-    session.ready = false;
-    send(IPC.AGENT_INIT_STATUS, tabId, { state: 'starting', phase: retry ? 'connecting' : AGENT_STOP_RECOVERY_PHASE });
-    publishDelegations();
-    reportStopped();
-  };
+  session.idleCheck = undefined;
   session.stopping = Promise.resolve().then(async () => {
-    if (retry) recoveryStatus();
     try {
       cancelTabAuthorizations(tabId);
-      // The executor enters recovery only after the provider confirms interruption.
-      await session.backend.stop(recoveryStatus);
+      await session.backend.stop();
       if (sessions.get(tabId) !== session) return false;
-      if (recovering) {
-        session.stopRecoveryFailed = false;
-        session.ready = true;
-        setInitializationFailure(session);
-        send(IPC.AGENT_INIT_STATUS, tabId, { state: 'ready' });
-        publishDelegations();
-      } else {
-        reportStopped();
-      }
+      if (showFeedback) send(IPC.AGENT_MESSAGE, tabId, { type: 'system', content: 'Stopped by user' });
       return true;
-    } catch (error) {
-      if (!recovering) throw error;
-      if (sessions.get(tabId) !== session) return false;
-      session.stopRecoveryFailed = true;
-      const reason = error instanceof Error ? error.message : String(error);
-      setInitializationFailure(session, reason);
-      send(IPC.AGENT_INIT_STATUS, tabId, { state: 'failed', reason, phase: AGENT_STOP_RECOVERY_PHASE });
-      publishDelegations();
-      return false;
     } finally {
       session.stopping = undefined;
       if (sessions.get(tabId) === session && session.ready && session.activeExecutions === 0) {
@@ -1472,12 +1470,13 @@ function resolvePermission(tabId: string, toolUseId: string, allow: boolean, sco
   return true;
 }
 
-function mirrorInput(tabId: string, message: AgentInputMessage): void {
+function mirrorInput(tabId: string, message: AgentInputMessage, fromQueue = false): void {
   send(IPC.AGENT_MESSAGE, tabId, {
     type: 'user',
     msgId: message.msgId,
     content: message.content,
     inputMessage: message,
+    fromQueue,
   });
 }
 

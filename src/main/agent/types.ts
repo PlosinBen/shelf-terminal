@@ -5,6 +5,7 @@ import type { AgentInputRequest } from '@shared/agent-input';
 import type { PermissionControlCapabilities } from '@shared/permission-controls';
 import { SHELF_MCP, type ShelfMcpStatus } from '@shared/shelf-mcp';
 import type { QuotaDescription } from '@shared/account-quota';
+import type { CONFIG_CONTROL, ConfigControlUpdate } from '@shared/agent-config-control';
 
 export type { AgentMessage, AgentMessageType } from '@shared/types';
 
@@ -82,6 +83,7 @@ export interface ProviderCapabilities {
   appSkillCommands?: import('@shared/skill-invocation').AppSkillCommandCapability;
   /** When present, only this explicit confirmed intent is persisted. Empty means display only. */
   confirmedPrefs?: Partial<import('@shared/types').AgentPrefs>;
+  defaultedPrefs?: import('@shared/config-ack').ConfigEditKey[];
   models: { value: string; displayName: string; effortLevels?: CycleOption[]; vision?: boolean }[];
   permissionModes: CycleOption[];
   permissionControl: PermissionControlCapabilities;
@@ -116,10 +118,11 @@ export interface AgentQueryOptions {
 }
 
 export type AgentEvent =
+  | { type: typeof CONFIG_CONTROL.RECONCILED; update: ConfigControlUpdate }
   | { type: typeof SHELF_MCP.STATUS; status: ShelfMcpStatus }
   | { type: 'message'; payload: AgentMessage }
   | { type: 'stream'; payload: AgentStreamDelta }
-  | { type: 'status'; payload: AgentStatusPayload; executionAborted?: true }
+  | { type: 'status'; payload: AgentStatusPayload; executionAborted?: true; preDispatchFailure?: string }
   /**
    * Plan side-channel — agent's current TodoWrite / ExitPlanMode plan.
    * State update ("current plan = content"), not a timeline entry.
@@ -165,7 +168,7 @@ export interface AgentBackend {
   ): Promise<import('@shared/worktree-agent-prefs').WorktreePrefsOptions>;
   query(input: AgentBackendRequest, cwd: string, opts?: AgentQueryOptions): AsyncGenerator<AgentEvent>;
   /** onRecovery follows confirmed interruption. The promise also waits for recovery. */
-  stop(onRecovery?: () => void): Promise<void>;
+  stop(): Promise<void>;
   dispose(): void;
   /**
    * Re-run the provider's auth probe and retain the fresh capabilities so main

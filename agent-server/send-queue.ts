@@ -3,6 +3,7 @@ import { QUEUE_CANCEL as C, WORK_INTERRUPT as W, type QueueCancelResult, type Wo
 
 /** The provider binds an interrupt for this exact prompt immediately before native dispatch. */
 export type BindWorkInterrupt = (interrupt: () => Promise<void>) => void;
+type RunControl = (beforeMutation: AbortSignal, markMutationStarted: () => void) => Promise<void>;
 
 /**
  * Server-owned send queue (Architecture: queue lives in agent-server, the
@@ -28,16 +29,17 @@ export interface QueuedSend {
 }
 
 export interface SendQueueDeps<T extends QueuedSend> {
+  prepare?: (msg: T) => Promise<void> | undefined;
   /** Run one send to completion (the provider execution). */
   handle: (msg: T, bindInterrupt: BindWorkInterrupt) => Promise<void>;
   /** Push the full ordered snapshot of in-flight client sends to the client. */
   emitSnapshot: (items: AgentQueueItem[]) => void;
   /** Emit a terminal idle for a dropped queued send's executionId so the main-side
    *  per-execution generator (registered before the send was sent) doesn't hang. */
-  terminateExecution: (executionId: string) => void;
+  terminateExecution: (executionId: string, reason?: string) => void;
   /** A handle() that threw must STILL end the execution (idle), or the renderer —
    *  already streaming — wedges forever. */
-  onHandleError: (msg: T, err: unknown) => void;
+  onHandleError: (msg: T, err: unknown, preDispatch?: boolean) => void;
   /** Diagnostic for a cancel/clear edge that isn't a clean queue removal (never
    *  silent). `reason`: 'cancel-running' = the id is the execution already running
    *  (benign race — can't un-run); 'cancel-unknown' = no such id anywhere. */
@@ -52,16 +54,19 @@ export interface SendQueue<T extends QueuedSend> {
   interruptRunning(clientMsgId: string): Promise<WorkInterruptResult>;
   /** Drop waiting messages only; use stop() to coordinate provider interruption and controls. */
   clear(): void;
-  /** Cancel waiting sends and unstarted controls. Hold new sends until stop and any recovery complete. */
-  stop(interrupt: () => Promise<void>, recovery?: { needed(): boolean; run(controlSettled: Promise<void> | undefined): Promise<void> }): Promise<void>;
+  /** Cancel waiting sends and unstarted controls until interruption is confirmed. */
+  stop(interrupt: () => Promise<void>, warm?: (controlSettled?: Promise<void>) => void): Promise<void>;
+  failWaiting(error: unknown): void;
   /** Test/diagnostic introspection. */
   snapshot(): AgentQueueItem[];
   /** Reserve one independent control slot; never projected as a message. */
-  runControl(run: () => Promise<void>, defer: boolean): Promise<void>;
+  runControl(run: RunControl, defer: boolean): Promise<void>;
   /** Coalesce background maintenance and run it between executions. */
   scheduleMaintenance(run: () => Promise<void>): void;
   /** An unconfirmed mutation must not allow queued work to run with unknown settings. */
   block(): void;
+  unblock(): void;
+  canHibernate(): boolean;
 }
 
 export function createSendQueue<T extends QueuedSend>(deps: SendQueueDeps<T>): SendQueue<T> {
@@ -73,9 +78,10 @@ export function createSendQueue<T extends QueuedSend>(deps: SendQueueDeps<T>): S
     cancelledBeforeDispatch?: boolean;
     interrupt?: () => Promise<void>;
     interrupting?: Promise<void>;
+    cancelPreparation?: () => void;
   }
   let running: Running | undefined;
-  let control: { run: () => Promise<void>; resolve: () => void; reject: (error: unknown) => void; started: boolean; scheduled: boolean; defer: boolean; finished?: Promise<void> } | undefined;
+  let control: { run: RunControl; resolve: () => void; reject: (error: unknown) => void; abort: AbortController; mutating: boolean; invoked?: boolean; scheduled: boolean; defer: boolean; finished?: Promise<void> } | undefined;
   let blocked = false;
   let stopping: Promise<void> | undefined;
   let maintenance: (() => Promise<void>) | undefined;
@@ -90,18 +96,25 @@ export function createSendQueue<T extends QueuedSend>(deps: SendQueueDeps<T>): S
     return items;
   }
   const emit = () => deps.emitSnapshot(snapshot());
-  const terminate = (msg: T) => { if (msg.executionId) deps.terminateExecution(msg.executionId); };
+  const terminate = (msg: T, reason?: string) => {
+    if (!msg.executionId) return;
+    if (reason) deps.terminateExecution(msg.executionId, reason);
+    else deps.terminateExecution(msg.executionId);
+  };
 
   function pump(): void {
-    if (blocked || stopping || maintaining) return;
+    if (stopping || maintaining) return;
     if (control) {
       if (!control.scheduled && (!processing || !control.defer)) {
         const current = control;
         current.scheduled = true;
         current.finished = Promise.resolve().then(() => {
           if (control !== current) return; // Stop cancelled this control before invocation.
-          current.started = true;
-          return current.run();
+          current.invoked = true;
+          return current.run(current.abort.signal, () => {
+            current.abort.signal.throwIfAborted();
+            current.mutating = true;
+          });
         }).then(current.resolve, current.reject).finally(() => {
           if (control === current) control = undefined;
           pump();
@@ -129,11 +142,35 @@ export function createSendQueue<T extends QueuedSend>(deps: SendQueueDeps<T>): S
     running = current;
     emit();
     Promise.resolve()
-      .then(() => deps.handle(next, interrupt => {
-        if (current.cancelledBeforeDispatch) throw new Error('Assignment interrupted before provider dispatch');
-        current.interrupt = interrupt;
-      }))
-      .catch((err) => deps.onHandleError(next, err))
+      .then(async () => {
+        const preparation = deps.prepare?.(next);
+        if (preparation) {
+          try {
+            await Promise.race([preparation, new Promise<void>(resolve => { current.cancelPreparation = resolve; })]);
+          } catch (error) {
+            deps.onHandleError(next, error, true);
+            failWaiting(error);
+            return;
+          } finally {
+            delete current.cancelPreparation;
+          }
+        }
+        if (current.cancelledBeforeDispatch) {
+          deps.onHandleError(next, new Error('Input interrupted before provider dispatch'), true);
+          return;
+        }
+        if (blocked) {
+          const error = new Error('Session configuration is uncertain');
+          deps.onHandleError(next, error, true);
+          failWaiting(error);
+          return;
+        }
+        await deps.handle(next, interrupt => {
+          if (current.cancelledBeforeDispatch) throw new Error('Input interrupted before provider dispatch');
+          current.interrupt = interrupt;
+        });
+      })
+      .catch((err) => deps.onHandleError(next, err, current.cancelledBeforeDispatch))
       .finally(async () => {
         current.finished = true;
         // Keep the next prompt behind the native acknowledgement or its deadline.
@@ -145,15 +182,28 @@ export function createSendQueue<T extends QueuedSend>(deps: SendQueueDeps<T>): S
       });
   }
 
-  function clear(): void {
+  function clear(reason?: string): void {
     if (queue.length === 0) return;
     const dropped = queue.splice(0, queue.length);
-    for (const m of dropped) terminate(m);
+    for (const m of dropped) terminate(m, reason);
     emit();
+  }
+
+  function failWaiting(error: unknown): void {
+    const dropped = queue.splice(0);
+    for (const msg of dropped) deps.onHandleError(msg, error, true);
+    if (dropped.length) emit();
   }
 
   return {
     async interruptRunning(clientMsgId) {
+      const index = queue.findIndex(msg => msg.clientMsgId === clientMsgId);
+      if (index !== -1) {
+        const [cancelled] = queue.splice(index, 1);
+        terminate(cancelled, 'Assignment interrupted before provider dispatch');
+        emit();
+        return { status: W.STATUS.REQUESTED };
+      }
       const current = running;
       if (!current || current.finished || current.clientMsgId !== clientMsgId) return { status: W.STATUS.NOT_RUNNING };
       if (stopping) await stopping;
@@ -161,31 +211,34 @@ export function createSendQueue<T extends QueuedSend>(deps: SendQueueDeps<T>): S
         const request = current.interrupting ??= interruptWithDeadline(current.interrupt);
         try { await request; }
         catch (error) { if (current.interrupting === request) delete current.interrupting; throw error; }
-      } else current.cancelledBeforeDispatch = true;
+      } else {
+        current.cancelledBeforeDispatch = true;
+        current.cancelPreparation?.();
+      }
       return { status: W.STATUS.REQUESTED };
     },
-    stop(interrupt, recovery) {
+    stop(interrupt, warm) {
       if (stopping) return stopping;
       // Establish the barrier before interrupt can settle the active execution.
       stopping = Promise.resolve().then(async () => {
-        await interrupt();
-        if (!recovery?.needed()) return;
-        try {
-          await recovery.run(control?.finished);
-          blocked = false;
-        } catch (error) {
-          blocked = true;
-          throw error;
+        if (running?.cancelPreparation) {
+          running.cancelledBeforeDispatch = true;
+          running.cancelPreparation();
+        } else {
+          await interrupt();
+          warm?.(control?.finished);
         }
       }).finally(() => {
         stopping = undefined;
         pump();
       });
-      clear();
-      if (control && !control.started) {
+      clear('Assignment stopped before provider dispatch');
+      if (control && !control.mutating) {
         const cancelled = control;
         control = undefined;
-        cancelled.reject(new Error('Session stopped; pending setting was not applied'));
+        const error = new Error('Session stopped; pending setting was not applied');
+        cancelled.abort.abort(error);
+        if (!cancelled.invoked) cancelled.reject(error);
       }
       return stopping;
     },
@@ -193,9 +246,14 @@ export function createSendQueue<T extends QueuedSend>(deps: SendQueueDeps<T>): S
       if (stopping) return Promise.reject(new Error('Session is stopping; setting was not applied'));
       if (blocked) return Promise.reject(new Error('Session configuration is uncertain; reconnect before continuing'));
       if (control) return Promise.reject(new Error('A session configuration request is already pending'));
-      return new Promise<void>((resolve, reject) => { control = { run, resolve, reject, started: false, scheduled: false, defer }; pump(); });
+      return new Promise<void>((resolve, reject) => {
+        control = { run, resolve, reject, abort: new AbortController(), mutating: false, scheduled: false, defer };
+        pump();
+      });
     },
     block() { blocked = true; },
+    unblock() { blocked = false; pump(); },
+    canHibernate() { return !blocked && !stopping && !processing && !control && !maintaining && !maintenance && queue.length === 0; },
     scheduleMaintenance(run) {
       maintenance = run;
       pump();
@@ -222,6 +280,7 @@ export function createSendQueue<T extends QueuedSend>(deps: SendQueueDeps<T>): S
       return { status: C.STATUS.CANCELLED };
     },
     clear,
+    failWaiting,
     snapshot,
   };
 }

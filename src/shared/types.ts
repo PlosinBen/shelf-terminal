@@ -155,13 +155,12 @@ export type AgentMessageType = AgentMessage['type'];
  * ~200MB), 'connecting' (spawn + await-ready), 'checking-auth' (the SDK init
  * auth probe). Undefined → generic "Starting agent…".
  */
-export const AGENT_STOP_RECOVERY_PHASE = 'recovering';
-export type AgentInitPhase = 'deploying' | 'connecting' | 'checking-auth' | typeof AGENT_STOP_RECOVERY_PHASE;
+export type AgentInitPhase = 'deploying' | 'connecting' | 'checking-auth';
 
 export type AgentInitStatus =
   | { state: 'starting'; phase?: AgentInitPhase }
   | { state: 'ready' }
-  | { state: 'failed'; reason: string; recovery?: AgentInitRecovery; phase?: typeof AGENT_STOP_RECOVERY_PHASE };
+  | { state: 'failed'; reason: string; recovery?: AgentInitRecovery };
 
 /** Execution-scoped permission settlement delivered through AGENT_STATUS. */
 export interface AgentPermissionSettlement {

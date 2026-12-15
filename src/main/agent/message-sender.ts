@@ -3,11 +3,13 @@ import { validateAgentInputMessage, type AgentInputMessage } from '@shared/agent
 import { SUBMISSION_ERROR as E, QUEUE_PROJECTION as P, submissionFailed, type QueueProjection, type SubmissionResult } from '@shared/agent-submission';
 import type { AgentQueueItem } from '@shared/types';
 
+export class PreDispatchFailure extends Error {}
+
 interface SubmitOptions {
   commandSelection?: SkillCommandSelection;
   projection?: QueueProjection;
   onReceived?: () => void;
-  onSettled?: () => void;
+  onSettled?: (failure?: string) => void;
   onDispatch?: () => void;
   beforeExecute?: () => void;
 }
@@ -21,19 +23,19 @@ export function createMessageSender<T>(deps: {
 }) {
   interface Pending {
     written: boolean; received: boolean; projection: QueueProjection;
-    resolve: (result: SubmissionResult) => void; onReceived?: () => void; onSettled?: () => void;
+    resolve: (result: SubmissionResult) => void; onReceived?: () => void; onSettled?: (failure?: string) => void;
     timer?: ReturnType<typeof setTimeout>;
   }
   const tabs = new Map<string, Map<string, Pending>>();
   const report = (tabId: string, msgId: string, error: unknown) => deps.report(`tabId=${tabId} msgId=${msgId}`, error);
-  function finish(tabId: string, id: string, p: Pending, reason: string) {
+  function finish(tabId: string, id: string, p: Pending, reason: string, failure?: string) {
     const entries = tabs.get(tabId);
     if (entries?.get(id) !== p) return;
     clearTimeout(p.timer);
     entries.delete(id);
     if (!entries.size) tabs.delete(tabId);
     if (!p.received) p.resolve(submissionFailed(p.written ? E.UNCONFIRMED : E.NOT_SENT, reason));
-    p.onSettled?.();
+    p.onSettled?.(failure);
   }
   return {
     submit(tabId: string, input: AgentInputMessage, options: SubmitOptions = {}): Promise<SubmissionResult> {
@@ -64,7 +66,7 @@ export function createMessageSender<T>(deps: {
         void deps.execute(target, message, written, options.commandSelection, options.beforeExecute)
           .catch(error => {
             report(tabId, message.msgId, error);
-            finish(tabId, message.msgId, p, error instanceof Error ? error.message : String(error));
+            finish(tabId, message.msgId, p, error instanceof Error ? error.message : String(error), error instanceof PreDispatchFailure ? error.message : undefined);
           })
           .finally(() => finish(tabId, message.msgId, p, 'Execution ended without queue confirmation'));
       } catch (error) {

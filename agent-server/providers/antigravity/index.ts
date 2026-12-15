@@ -1,3 +1,4 @@
+import { ownConversationRestore } from '../conversation-restore';
 import { CONSULTANT_ROLE, type AgentSessionRole } from '@shared/agent-consultation';
 import { consultantPlanMode, decideConsultantPermission } from '../acp/consultant';
 import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
@@ -10,7 +11,7 @@ import { methods, RequestError, type AgentApp, type Stream, type InitializeRespo
 import type { AgentPrefs } from '@shared/types';
 import { AgentInitializationError, savedPrefRecovery } from '@shared/agent-init-recovery';
 import { CONFIG_EDIT_KEYS, type ConfigEditKey } from '@shared/config-ack';
-import { CONFIG_CONTROL, ConfigControlRejectedError } from '@shared/agent-config-control';
+import { ConfigControlRejectedError } from '@shared/agent-config-control';
 import { ANTIGRAVITY, acceptsAntigravityPromptSource } from '@shared/antigravity';
 import { validAntigravityLoginCode } from '@shared/antigravity-login-code';
 import { modelInputPrompt } from '../../input-prompt';
@@ -115,6 +116,8 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
   let ignoreRestoreContext = false;
   let activeTurn: { cwd: string; stopping: boolean; completion?: Promise<StopReason>; permissionSend?: SendFn } | undefined;
   let stoppedSession: { cwd: string; id: string } | undefined;
+  let configuredConversation: typeof stoppedSession;
+  let configurationReadback: { key: ConfigEditKey; reconcile: () => void } | undefined;
   let modeConfirmation: { target: string; resolve: () => void; reject: (error: Error) => void } | undefined;
   const permission = createPermissionBridge(() => activeTurn?.permissionSend ?? null);
   function handlePermission(current: AcpConnection, request: Parameters<PermissionHandler>[0]): ReturnType<PermissionHandler> {
@@ -334,6 +337,10 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
           .catch(error => { throw new Error(`Antigravity could not create an ACP session: ${error instanceof Error ? error.message : String(error)}`, { cause: error }); });
         assertCurrent(current);
         if (revision !== sessionEpoch) { activeDriver.forget(next.sessionId); throw new Error('Antigravity session changed during creation'); }
+        if (resumeId && next.sessionId !== resumeId) {
+          activeDriver.forget(next.sessionId);
+          throw new Error('Antigravity returned a different conversation during restore');
+        }
         // The manual flow verifies the CLI-owned credentials by opening the
         // actual ACP session. ACP authenticate can initiate another OAuth.
         if (deps.openManualLogin) authenticated = true;
@@ -347,11 +354,13 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
       if (configPrefs) throw new ConfigControlRejectedError(`Could not restore the Antigravity conversation: ${(error as Error).message}`);
       throw error;
     }).then(async active => {
-      await reconcilePreferences(current, active, configPrefs ?? intent, configPrefs !== undefined);
+      const prefs = { ...(configPrefs ?? intent) };
+      if (configurationReadback) delete prefs[configurationReadback.key];
+      await reconcilePreferences(current, active, prefs, configPrefs !== undefined);
       assertSession(current, active);
       sessionPrefsConfirmed = true;
       if (!lastSessionId) publishSessionId(active);
-      stoppedSession = undefined;
+      if (!configurationReadback) stoppedSession = undefined;
       return active;
     }).finally(() => { if (preparingSession === pending) preparingSession = undefined; });
     preparingSession = pending;
@@ -429,7 +438,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
       throw new AgentInitializationError(`Antigravity does not support saved preference ${key}=${value}. Select an advertised value or reconnect to remove this saved preference before sending a prompt.`, savedPrefRecovery(key as ConfigEditKey, value));
     }
   }
-  async function reconcilePreferences(current: AcpConnection, active: AcpSession, requested: AgentPrefs, configuring = false) {
+  async function reconcilePreferences(current: AcpConnection, active: AcpSession, requested: AgentPrefs, configuring = false, signal?: AbortSignal) {
     assertSession(current, active);
     const prefs = isConsultant
       ? { model: requested.model, effort: requested.effort, nativeMode: consultantPlanMode(sessionState.modes ?? undefined) }
@@ -449,6 +458,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
     validate(Object.fromEntries(Object.entries(prefs).filter(([key]) => key !== 'effort' && key !== 'nativeMode')));
     const activeDriver = driver;
     for (const key of ['model', 'effort', 'nativeMode'] as const) {
+      signal?.throwIfAborted();
       const value = prefs[key];
       if (value === undefined) continue;
       validate({ [key]: value });
@@ -478,6 +488,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
         if (selected() !== value) throw new Error(`Antigravity did not confirm saved preference ${key}=${value}`);
       }
     }
+    signal?.throwIfAborted();
     // A later option may change an earlier selection. Confirm the complete set.
     validate(prefs);
     const caps = capabilities();
@@ -548,7 +559,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
       }
     })();
   }
-  const backend: ServerBackend = {
+  const backend: ServerBackend = ownConversationRestore({
     refreshAccountStatus: createAntigravityQuotaRefresh(deps.readUsage),
     reloadSkillsRequiresIdle: true,
     async reloadSkills() {
@@ -657,57 +668,69 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
       if (postManualLoginConnection && postManualLoginConnection === conn) { postManualLoginConnection = undefined; return; }
       if (!authenticated || session || activeTurn || modeConfirmation) close();
     },
-    stoppedSessionNeedsRecovery: () => stoppedSession !== undefined,
-    async recoverStoppedSession() {
+    hasStoppedConversation: () => stoppedSession !== undefined,
+    onConfigurationReadback(key, reconcile) {
+      configurationReadback = { key, reconcile };
+      stoppedSession ??= configuredConversation;
+      close();
+    },
+    async restoreStoppedConversation() {
       const target = stoppedSession;
       if (!target) return;
-      const current = await connect(target.cwd, appIdentity);
-      assertCurrent(current);
-      await reusePersonalChoice(current, target.cwd, target.id);
-      assertCurrent(current);
-      if (!authenticated) throw new Error('Antigravity sign-in is required to restore the conversation');
-      await prepareSession(current, target.cwd, target.id);
+      const connecting = connect(target.cwd, appIdentity);
+      const owner = conn;
+      const restoring = (async () => {
+        const current = await connecting;
+        assertCurrent(current);
+        try {
+          await reusePersonalChoice(current, target.cwd, target.id);
+        } catch (error) {
+          const cause = error instanceof Error ? error.cause ?? error : error;
+          if (conn === current && cause instanceof RequestError && cause.code === RequestError.authRequired().code) {
+            sessionSend?.({ type: 'auth_required', provider: ANTIGRAVITY_PROVIDER });
+            throw new Error('Antigravity personal Google sign-in is required', { cause: error });
+          }
+          throw error;
+        }
+        assertCurrent(current);
+        if (!authenticated) {
+          sessionSend?.({ type: 'auth_required', provider: ANTIGRAVITY_PROVIDER });
+          throw new Error('Antigravity personal Google sign-in is required to restore the conversation');
+        }
+        await prepareSession(current, target.cwd, target.id);
+        assertCurrent(current);
+        const readback = configurationReadback;
+        if (readback) {
+          const caps = capabilities();
+          const observed = readback.key === CONFIG_EDIT_KEYS.MODEL ? caps.currentModel
+            : readback.key === CONFIG_EDIT_KEYS.EFFORT ? caps.currentEffort : sessionState.modes?.currentModeId;
+          if (observed === undefined) throw new Error(`Antigravity did not report the effective ${readback.key}`);
+          intent = { ...intent, [readback.key]: observed };
+          configurationReadback = undefined;
+          sessionSend?.({ type: 'capabilities', ...capabilities(true) });
+          readback.reconcile();
+        }
+        if (stoppedSession === target) stoppedSession = undefined;
+      })();
+      await (owner ? bounded(restoring, 'conversation restore', owner, deps.timeoutMs ?? 25_000) : restoring);
     },
-    async configure(edit, send) {
+    async configure(edit, send, signal) {
       if (isConsultant && edit.key !== CONFIG_EDIT_KEYS.MODEL && edit.key !== CONFIG_EDIT_KEYS.EFFORT) {
         throw new ConfigControlRejectedError('Antigravity consultant permissions are locked');
       }
-      if (preparingSession) throw new ConfigControlRejectedError('Antigravity session is still being prepared');
-      const next = { ...intent, [edit.key]: edit.value };
-      const target = stoppedSession;
-      let current: AcpConnection;
-      let active: AcpSession;
-      if (target) {
-        const opening = connect(target.cwd, appIdentity);
-        const owned = conn;
-        const restoring = (async () => {
-          let replacement: AcpConnection;
-          try { replacement = await opening; }
-          catch (error) { throw new ConfigControlRejectedError(`Could not reconnect to Antigravity: ${(error as Error).message}`); }
-          try {
-            assertCurrent(replacement);
-            await reusePersonalChoice(replacement, target.cwd, target.id);
-            assertCurrent(replacement);
-            if (!authenticated) throw new Error('Personal Google sign-in is required');
-          } catch {
-            if (stoppedSession === target && (!conn || conn === replacement) && !authenticated) {
-              sessionSend?.({ type: 'auth_required', provider: ANTIGRAVITY_PROVIDER });
-            }
-            throw new ConfigControlRejectedError('Could not reuse Antigravity personal Google sign-in. Sign in again to continue.');
-          }
-          if (stoppedSession !== target) throw new ConfigControlRejectedError('Antigravity conversation changed before configuration');
-          if (preparingSession) throw new ConfigControlRejectedError('Antigravity session is still being prepared');
-          return { current: replacement, active: await prepareSession(replacement, target.cwd, target.id, next) };
-        })();
-        // The control deadline covers reconnect, restore, and the setters.
-        // Close the owned connection on timeout to fence unfinished work.
-        ({ current, active } = await (owned ? bounded(restoring, 'configuration', owned, CONFIG_CONTROL.APPLY_TIMEOUT_MS) : restoring));
-      } else {
-        if (!conn || !session || conn.signal.aborted) throw new ConfigControlRejectedError('Antigravity session is not ready for configuration');
-        current = conn; active = session;
-        await reconcilePreferences(current, active, next, true);
+      if (preparingSession) {
+        try { await preparingSession; }
+        catch (error) { throw new ConfigControlRejectedError(`Could not prepare Antigravity before configuration: ${String(error)}`); }
       }
+      signal?.throwIfAborted();
+      const next = { ...intent, [edit.key]: edit.value };
+      if (!conn || !session || conn.signal.aborted) throw new ConfigControlRejectedError('Antigravity session is not ready for configuration');
+      const current = conn;
+      const active = session;
+      if (sessionOptions) configuredConversation = { cwd: sessionOptions.cwd, id: active.sessionId };
+      await reconcilePreferences(current, active, next, true, signal);
       assertSession(current, active);
+      signal?.throwIfAborted();
       intent = next;
       send({ type: 'capabilities', ...capabilities(true) });
     },
@@ -760,6 +783,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
           assertSession(current, active);
           if (activeTurn !== turn || turn.stopping) throw new Error('Antigravity turn was cancelled before prompt');
           turn.permissionSend = deliver;
+          input.bindWorkInterrupt?.(() => backend.stop());
         });
         await turn.completion;
       } catch (error) {
@@ -813,6 +837,6 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
       close();
       return task;
     },
-  };
+  });
   return backend;
 }

@@ -29,6 +29,27 @@ const running = (id: string): AgentQueueItem => ({ clientMsgId: id, state: 'runn
 const queued = (id: string): AgentQueueItem => ({ clientMsgId: id, state: 'queued' });
 
 describe('createSendQueue', () => {
+  it('fails every input dependent on one failed provider preparation', async () => {
+    let fail!: (error: Error) => void;
+    const prepare = vi.fn(() => new Promise<void>((_, reject) => { fail = reject; }));
+    const handle = vi.fn(async () => {});
+    const onHandleError = vi.fn();
+    const queue = createSendQueue<Msg>({
+      prepare, handle, onHandleError, emitSnapshot: vi.fn(), terminateExecution: vi.fn(),
+    });
+    const first = { id: 'A', clientMsgId: 'a' };
+    const second = { id: 'B', clientMsgId: 'b' };
+    queue.enqueue(first);
+    queue.enqueue(second);
+    await flush();
+    const error = new Error('Cannot resume conversation');
+    fail(error);
+    await flush();
+    expect(prepare).toHaveBeenCalledOnce();
+    expect(handle).not.toHaveBeenCalled();
+    expect(onHandleError.mock.calls.map(([msg, reason]) => [msg, reason])).toEqual([[first, error], [second, error]]);
+    expect(queue.snapshot()).toEqual([]);
+  });
   it('coalesces maintenance and retains changes during maintenance ahead of ordered input', async () => {
     const { q, handles } = setup();
     const stale = vi.fn(async () => {});
@@ -74,7 +95,7 @@ describe('createSendQueue', () => {
     queue.enqueue({ id: 'A', clientMsgId: 'a' });
     queue.enqueue({ id: 'B', clientMsgId: 'b' });
     await flush();
-    await expect(queue.interruptRunning('b')).resolves.toEqual({ status: 'not_running' });
+    await expect(queue.interruptRunning('unknown')).resolves.toEqual({ status: 'not_running' });
     const first = queue.interruptRunning('a');
     const duplicate = queue.interruptRunning('a');
     end();
@@ -88,6 +109,18 @@ describe('createSendQueue', () => {
     await expect(queue.interruptRunning('a')).resolves.toEqual({ status: 'not_running' });
     expect(interrupt).toHaveBeenCalledTimes(1);
     end();
+  });
+  it('can interrupt a specific accepted input before it starts', async () => {
+    const terminateExecution = vi.fn();
+    const work = vi.fn(() => new Promise<void>(() => {}));
+    const queue = createSendQueue<Msg>({
+      prepare: work, handle: vi.fn(), onHandleError: vi.fn(), emitSnapshot: vi.fn(), terminateExecution,
+    });
+    queue.enqueue({ id: 'a', clientMsgId: 'a', executionId: 'execution-a' });
+    queue.enqueue({ id: 'b', clientMsgId: 'b', executionId: 'execution-b' });
+    await expect(queue.interruptRunning('b')).resolves.toEqual({ status: 'interrupt_requested' });
+    expect(terminateExecution).toHaveBeenCalledExactlyOnceWith('execution-b', expect.stringContaining('before provider dispatch'));
+    expect(queue.snapshot()).toEqual([running('a')]);
   });
 
   it('releases the next prompt after a completed assignment with a missing native acknowledgement', async () => {

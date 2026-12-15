@@ -27,6 +27,15 @@ async function setup() {
 }
 
 describe('native Codex controls', () => {
+  it('distinguishes explicit default values from absent settings on restore', async () => {
+    const { controls } = await setup();
+    expect(controls.hasReadback('effort', {})).toBe(false);
+    expect(controls.hasReadback('effort', { reasoningEffort: null })).toBe(true);
+    expect(controls.hasReadback('nativePermission', {})).toBe(false);
+    expect(controls.hasReadback('nativePermission', { activePermissionProfile: null })).toBe(true);
+    expect(controls.hasReadback('nativeApproval', {})).toBe(false);
+    expect(controls.hasReadback('nativeApproval', { approvalPolicy: { granular: { rules: true } } })).toBe(true);
+  });
   it('uses native effort, filters managed options, and displays granular without making it selectable', async () => {
     const { controls } = await setup();
     expect(controls.capabilities()).toMatchObject({ effortLevels: [{ value: 'ultra' }, { value: 'max' }],

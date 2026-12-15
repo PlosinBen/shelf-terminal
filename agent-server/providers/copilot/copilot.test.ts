@@ -469,7 +469,7 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     await started;
     const stopping = backend.stop();
     await vi.waitFor(() => expect(kill).toHaveBeenCalledOnce());
-    expect(backend.stoppedSessionNeedsRecovery!()).toBe(false);
+    expect(backend.canHibernate!()).toBe(true);
     child.emit('exit', null, 'SIGTERM');
     await expect(stopping).resolves.toBeUndefined();
     await queryDone;
@@ -511,10 +511,10 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
       await turn;
       await backend.stop();
       expect(openAgent).toHaveBeenCalledTimes(1);
-      expect(backend.stoppedSessionNeedsRecovery!()).toBe(true);
+      expect(backend.canHibernate!()).toBe(false);
       if (method === 'resume') {
-        await backend.recoverStoppedSession!();
-        expect(backend.stoppedSessionNeedsRecovery!()).toBe(false);
+        await backend.ensureConversation!();
+        expect(backend.canHibernate!()).toBe(true);
       }
       const events: OutgoingMessage[] = [];
       const edit = backend.configure!({ key: 'nativePermission', value: 'on' }, event => events.push(event));

@@ -1798,7 +1798,7 @@ test.describe('agent flows via fake provider', () => {
       await expect(page.locator('.agent-messages:visible')).not.toContainText('Session configuration is uncertain');
     });
 
-    test('shows uncertain config outside the timeline and reconnects without resending it', async ({ shelfApp: { page: shell } }) => {
+    test('shows uncertain config outside the timeline and retries settings in the same View', async ({ shelfApp: { page: shell } }) => {
       const page = await setupProject(shell); await openAgentTab(page);
       await page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'fake-model' }).click();
       await page.locator('.agent-perm-option:visible', { hasText: 'Unconfirmed model (test)' }).click();
@@ -1806,13 +1806,11 @@ test.describe('agent flows via fake provider', () => {
       await expect(page.locator('.agent-config-feedback')).toContainText('Fake configuration was not confirmed');
       await expect(page.locator('.agent-messages:visible')).not.toContainText('Fake configuration was not confirmed');
       await expect(page.locator('.agent-msg-system').filter({ hasText: 'Model set to' })).toHaveCount(0);
-      // Session restart is the existing user-owned recovery surface. A new View
-      // must read confirmed prefs, never the failed requested value.
-      await page.locator('.agent-config-feedback button', { hasText: 'Reconnect' }).click();
+      await page.locator('.agent-config-feedback button', { hasText: 'Retry settings' }).click();
       await expect(page.locator('.agent-config-feedback')).toHaveCount(0);
       await expect(page.locator('.agent-status-seg.agent-status-interactive:visible', { hasText: 'fake-model' })).toBeVisible();
-      await sendAgentPrompt(page, 'text:usable after reconnect');
-      await expect(page.locator('.agent-messages:visible')).toContainText('usable after reconnect');
+      await sendAgentPrompt(page, 'text:usable after readback');
+      await expect(page.locator('.agent-messages:visible')).toContainText('usable after readback');
     });
 
     test('rejects a config control without changing confirmed settings or blocking messages', async ({ shelfApp: { page: shell } }) => {

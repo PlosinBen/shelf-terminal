@@ -353,10 +353,9 @@ Emitted outside any execution. Some are one-shot RPC responses keyed `<type>:<re
 |--------|-----------|---------|
 | `ready` | — | resolves `awaitReady()` once at boot |
 | `pong` | `seq?` | heartbeat ack (RTT → `ConnectionHealth`, `IPC.AGENT_CONNECTION_HEALTH`) |
-| `stop_recovering` | `requestId` | Interruption confirmed. Restoration begins or is retried. |
 | `configure_session_result` | `requestId` and config result | Settles the setting change. |
 | `cancel_queued_result` / `interrupt_work_result` | `requestId, clientMsgId` and result | Acknowledges queue cancellation or targeted interruption. |
-| `stop_result` | `requestId; ok; error?` | Final outcome of stop and any subsequent recovery. |
+| `stop_result` | `requestId; ok; error?` | Final outcome of interrupt confirmation. |
 | `credential_stored` | `requestId; ok; error?` | RPC response |
 | `credential_cleared` | `requestId; ok; error?` | RPC response |
 | `task_output` | `requestId; content?; error?` | RPC response — full background-task output |
@@ -393,7 +392,7 @@ Main sends a request-correlated stop command:
 { "type": "stop", "requestId": "stop-..." }
 ```
 
-The execution unit sends `stop_recovering` after the provider stop completes if the conversation requires recovery. It sends the final result after any recovery completes:
+The execution unit sends the result as soon as interruption and any required process exit are confirmed:
 
 ```json
 { "type": "stop_result", "requestId": "stop-...", "ok": true }
@@ -405,7 +404,12 @@ Failure is explicit and carries a diagnostic:
 { "type": "stop_result", "requestId": "stop-...", "ok": false, "error": "..." }
 ```
 
-The provider confirms native interruption through its own control response. A stop path that terminates a CLI also waits for process exit. Copilot and Antigravity ACP require an active `session/prompt` to return `stopReason:'cancelled'` after `session/cancel`. A non-cancelled reason or prompt failure produces `ok:false`. If `stop_recovering` already arrived for the request, a subsequent failure applies to restoration. Main enforces request-correlated deadlines for confirmation and recovery.
+The provider confirms native interruption through its own control response. A stop path that terminates a CLI also waits for process exit. Copilot and Antigravity ACP require an active `session/prompt` to return `stopReason:'cancelled'` after `session/cancel`. A non-cancelled reason or prompt failure produces `ok:false`. Main enforces a request-correlated confirmation deadline. Provider restoration runs independently. A failed restore sends one terminal `status: idle` with `preDispatchFailure` per dependent execution and a final queue snapshot.
+
+
+A provider reports `configuration_reconciled` as a session-scoped event after publishing effective settings. Its `request` carries the original write identity and key. Main checks the executor generation and request before forwarding reconciliation to the owning View. `defaultedPrefs` in a capability update identifies preferences whose defaults were explicitly observed. A missing readback field leaves the write uncertain.
+
+Before retiring an idle executor, main sends `check_idle_teardown` with a request ID. The matching `idle_teardown_result` permits retirement only when the executor has no dependent work, unresolved restore target, or settings uncertainty. Main also checks that the View stayed idle across the request.
 
 ---
 
@@ -433,7 +437,7 @@ Over the transport (secure channel / subsystem / container / same-machine stdio)
 | `close_session` | `sid` | Session closed → dispatcher disposes that execution unit (a NORMAL closure → it self-reaps escaped detached tasks). |
 | `ping` | `seq` | Host-level heartbeat, ONE per host (no `sid`); replaces the per-session ping. |
 | `get_memory_usage` | — | Host-level acquisition request: sample dispatcher self and fan out to every current exec. |
-| per-session commands | + `sid` | `send`, `stop`, `cancel_queued`, `resolve_permission`, `resolve_picker`, `stop_task`, `get_capabilities`, `store_credential`, `clear_credential`, `clear_context`, `read_task_output`, `reload_skills`, `app_tool_result`, `configure_session`, `interrupt_work`, `refresh_account_quota`, `query_worktree_prefs`, `accept_worktree_prefs`, `skill_invocation_validate_result`, `start_login`, `cancel_login`, `reconnect` — each gains `sid`, routed to that session's execution unit. Request-correlated commands retain their payload `requestId`; other payloads are unchanged. |
+| per-session commands | + `sid` | `send`, `stop`, `cancel_queued`, `resolve_permission`, `resolve_picker`, `stop_task`, `get_capabilities`, `store_credential`, `clear_credential`, `clear_context`, `read_task_output`, `reload_skills`, `app_tool_result`, `configure_session`, `interrupt_work`, `check_idle_teardown`, `refresh_account_quota`, `query_worktree_prefs`, `accept_worktree_prefs`, `skill_invocation_validate_result`, `start_login`, `cancel_login`, `reconnect` — each gains `sid`, routed to that session's execution unit. Request-correlated commands retain their payload `requestId`; other payloads are unchanged. |
 
 **dispatcher → main**
 

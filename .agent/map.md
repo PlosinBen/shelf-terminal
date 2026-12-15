@@ -202,6 +202,7 @@ title: shelf-terminal — Intent → File Index
 | Provider 路徑顯示 | `providers/display-path.ts` | 依來源路徑語法縮短專案內路徑，不修改內文或原始操作資料 |
 | File tool 診斷摘要 | `providers/file-tool-diagnostics.ts` | Claude／Copilot 事件 ID、path、結果形狀與長度；排除內容與命令全文 |
 | ACP 共用 toolkit | `providers/acp/` | provider-agnostic ACP runtime：connection/initialize、new/resume/load（load replay suppression）、update translation、permission、capabilities、MCP 與測試 mock |
+| Provider 停止後恢復 | `providers/conversation-restore.ts` | 共用恢復嘗試，各 provider 負責 native session 身分及設定讀回 |
 | Provider session replacement transaction | `providers/acp/session-replacement.ts` | 以 opaque callbacks 編排 capture、invalidate、reset、establish 與 initialize 的 fail-closed helper |
 | Provider registry（identity 單一來源） | `src/shared/agent-providers.ts` | provider key → label / visibility / runtime binding，衍生 `AgentProvider` 與 presentation helpers（見 `context/agent-providers` #36） |
 | Backend registry | `backend-registry.ts` | requested provider key → cached backend；test mode 只替換 implementation，不改 identity/cache boundary |
@@ -345,7 +346,8 @@ title: shelf-terminal — Intent → File Index
 |--------|------|------|
 | Provider 與 worker 型別 | `antigravity.ts`、`autopilot.ts`、`codex-worker-permission.ts` | Antigravity 平台及通訊契約、工作角色與 Codex worker 權限 |
 | Antigravity runtime 與登入碼驗證 | `antigravity-runtime.ts`、`antigravity-login-code.ts` | Main 與 agent-server 共用 macOS artifact pin，AuthPane 可獨立匯入登入碼驗證函式 |
-| 額度與恢復 | `account-quota.ts`、`agent-stop-recovery.ts` | 帳號額度傳輸與停止復原訊號 |
+| Agent idle teardown | `agent-idle-teardown.ts` | Main 與 executor 的閒置回收確認 |
+| 帳號額度與設定控制 | `account-quota.ts`、`agent-config-control.ts` | 額度傳輸、設定控制與請求對帳訊號 |
 | SSH 失敗分類 | `ssh-connect-failure.ts` | 連線失敗分類與提示 |
 | 通用型別 | `types.ts` | Connection / AppSettings 與非 project-domain shared payloads |
 | File Diff body | `agent-diff.ts` | Legacy 字串／多 hunk 契約與跨 main、renderer 共用的完整 body 驗證 |

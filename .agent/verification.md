@@ -576,3 +576,10 @@ Agent Profiles 的單元測試核對設定遷移、明確空清單、穩定 ID �
 `npm run test:e2e -- e2e/search-everywhere.spec.ts e2e/features.spec.ts e2e/sidebar-project-label.spec.ts e2e/sidebar-connected-filter.spec.ts e2e/detached-project-window.spec.ts e2e/workspace-controls.spec.ts e2e/web-tab.spec.ts` exercises the modal, shortcut recording, scope switching, fuzzy highlights, recent destinations, composition handling, connecting a project hidden by the Sidebar filter and bidirectional cross-window tab navigation. The Search Everywhere spec saves Recent and filtered screenshots for Catppuccin Mocha and Latte. Window focus is asserted in the main-process test with a mocked Electron window. OS foreground behavior requires a native-focus run.
 
 The Search Everywhere unit tests cover fuzzy scoring, bare Shift timing, scoped runtime reports, stable destination IDs, stale jumps, focus after confirmation, and cancellation of outdated provider responses.
+
+
+## Provider 停止後恢復
+
+`npm run test:e2e -- e2e/codex-provider-flow.spec.ts e2e/agent-flows.spec.ts e2e/attention-queue.spec.ts e2e/agent-delegation.spec.ts` 涵蓋 Electron 的停止確認、恢復時立即排隊、再次中斷、設定對帳、dispatcher 斷線及 worker 派工失敗。Fake provider 以檔案 gate 控制中斷與恢復先後。各 provider unit test 以 native protocol fixture 驗證恢復邊界，真實帳號憑證與 provider CLI 行為需用對應環境驗證。
+
+`e2e/agent-init-gate.spec.ts` 驗證 dispatcher 終止後的重連。`e2e/antigravity-provider.spec.ts` 使用 ACP fixture 驗證停止確認與停止後設定，`e2e/performance-metrics.spec.ts` 驗證 idle teardown 與喚醒過程的 lifecycle 記錄。

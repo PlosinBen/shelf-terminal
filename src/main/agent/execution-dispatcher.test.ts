@@ -8,6 +8,7 @@ import type { AgentEvent } from './types';
 // to convert wire shapes the dispatcher routes (status / message / etc.)
 // into AgentEvent for the per-execution queue.
 function parse(msg: any): AgentEvent | null {
+  if (msg?.type === 'auth_required') return { type: 'auth_required', provider: msg.provider };
   if (msg?.type === 'status') {
     return { type: 'status', payload: { state: msg.state } as any };
   }
@@ -264,6 +265,13 @@ describe('createExecutionDispatcher', () => {
     expect(taskEvents).toHaveLength(1);
     expect(taskEvents[0].kind).toBe('snapshot');
     expect(taskEvents[0].tasks).toHaveLength(2);
+  });
+
+  it('routes a session-scoped provider auth request to the owning session', () => {
+    const onSessionEvent = vi.fn();
+    const d = createExecutionDispatcher(parse, undefined, undefined, undefined, undefined, onSessionEvent);
+    d.feed({ type: 'auth_required', provider: 'Codex' });
+    expect(onSessionEvent).toHaveBeenCalledExactlyOnceWith({ type: 'auth_required', provider: 'Codex' });
   });
 
   it('routes queue snapshot (executionId-less) to the onQueue sink, not the execution queue', async () => {

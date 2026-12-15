@@ -47,6 +47,7 @@ export interface CycleOption {
 
 export interface Capabilities {
   confirmedPrefs?: Partial<import('@shared/types').AgentPrefs>;
+  defaultedPrefs?: ConfigEditKey[];
   models: { value: string; displayName: string; effortLevels?: CycleOption[]; vision?: boolean }[];
   permissionModes: CycleOption[];
   permissionControl?: PermissionControlCapabilities;
@@ -1203,6 +1204,10 @@ export function updateConfigControl(tabId: string, result: ConfigControlUpdate):
       debugLog('config-control', `ignored stale result tab=${formatTabLogId(tabId)} requestId=${result.requestId}`);
       return prev;
     }
+    if (result.reconciled) {
+      return result.key === prev.configControl.key && result.value === prev.configControl.value
+        ? { ...prev, configControl: undefined } : prev;
+    }
     if (!isConfigControlPending(prev.configControl.state)) {
       debugLog('config-control', `ignored late update after terminal state requestId=${result.requestId}`);
       return prev;
@@ -1267,7 +1272,8 @@ export function setInitStatus(
     // The old dispatcher owned the device login and can no longer finish it.
     ...(reconnect ? { loginBusy: false, loginPrompt: null } : {}),
     ...(status !== 'ready' ? {
-      configControl: undefined, localPicker: null, pendingPermission: null, pendingPicker: null,
+      configControl: !reconnect && prev.configControl?.state === CC.STATE.UNCERTAIN ? prev.configControl : undefined,
+      localPicker: null, pendingPermission: null, pendingPicker: null,
     } : {}),
   }));
 }

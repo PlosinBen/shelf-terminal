@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { connectToProject, projectPage, selectedProjectPage, openAgentTab, sendAgentPrompt, stubNativeConfirmation, stopDelegationDialog, stubFocusedShelfWindow, worktreePanel } from './helpers';
-import { FAKE_TEST_ENV } from '../agent-server/providers/fake/test-env';
+import { FAKE_STOP, FAKE_TEST_ENV } from '../agent-server/providers/fake/test-env';
 import { DELEGATION } from '../src/shared/agent-delegation';
 import { AUTOPILOT } from '../src/shared/autopilot';
 import { LOCAL_DOCUMENT_SCHEME } from '../src/shared/link-open-intent';
@@ -82,6 +82,61 @@ test.describe('unified Autopilot takeover', () => {
     await expect(panel().locator('.autopilot-worker')).toHaveCount(1);
     return (await page.evaluate(() => window.shelfApi.delegation.current()))[0];
   }
+  test('settles an accepted assignment once when the worker cannot restore its conversation', async () => {
+    await spike();
+    const worker = await activeProject();
+    const gate = path.join(root, 'worker-restore');
+    const workerMessages = worker.locator('.agent-messages:visible');
+    await sendAgentPrompt(worker, [FAKE_STOP.RECOVER_FAIL_ONCE, FAKE_STOP.RECOVERY_GATE_PREFIX + gate, 'text:worker started', 'delay:15000'].join('|'));
+    await expect(workerMessages.locator('.agent-msg-reply')).toHaveText('worker started');
+    await worker.getByRole('button', { name: 'Stop', exact: true }).click();
+    await expect(workerMessages.getByText('Stopped by user', { exact: true })).toBeVisible();
+    await expect.poll(() => fs.existsSync(gate + FAKE_STOP.WAITING_SUFFIX)).toBe(true);
+
+    await main();
+    const { id } = await selectAndStart('during-restore');
+    const snapshot = async () => (await page.evaluate(() => window.shelfApi.delegation.current())).find(entry => entry.id === id);
+    await expect.poll(snapshot).toMatchObject({ delivery: { state: DELEGATION.DELIVERY.RECEIVED } });
+    fs.writeFileSync(gate, '');
+    await expect.poll(snapshot).toMatchObject({
+      delivery: { state: DELEGATION.DELIVERY.FAILED, error: 'Fake Codex thread recovery failed' },
+      autopilot: { reports: [{ delegationId: id, workId: expect.any(String), summary: expect.stringContaining('could not start') }] },
+    });
+    await spike();
+    await expect(workerMessages.getByText('Fake Codex thread recovery failed', { exact: true })).toHaveCount(1);
+    await expect(workerMessages.locator('.agent-msg-reply')).toHaveText('worker started');
+  });
+  test('can interrupt a specific accepted assignment awaiting worker restore', async () => {
+    await spike();
+    const worker = await activeProject();
+    const gate = path.join(root, 'worker-restore-interrupt');
+    const workerMessages = worker.locator('.agent-messages:visible');
+    await sendAgentPrompt(worker, [FAKE_STOP.RECOVER, FAKE_STOP.RECOVERY_GATE_PREFIX + gate, 'text:worker before stop', 'delay:15000'].join('|'));
+    await expect(workerMessages.locator('.agent-msg-reply')).toHaveText('worker before stop');
+    await worker.getByRole('button', { name: 'Stop', exact: true }).click();
+    await expect(workerMessages.getByText('Stopped by user', { exact: true })).toBeVisible();
+    await expect.poll(() => fs.existsSync(gate + FAKE_STOP.WAITING_SUFFIX)).toBe(true);
+
+    await main();
+    const { id } = await selectAndStart('interrupted-restore');
+    const parent = await activeProject();
+    const replies = parent.locator('.agent-msg-reply:visible');
+    await sendAgentPrompt(parent, `apptool:${DELEGATION.OP.STATUS}:${JSON.stringify({ delegationId: id })}`);
+    const status = replies.filter({ hasText: `apptool ${DELEGATION.OP.STATUS}` });
+    await expect(status).toContainText('"activeWorkId"');
+    const result = JSON.parse((await status.innerText()).slice(`apptool ${DELEGATION.OP.STATUS} `.length));
+    const workId = result.data[0].activeWorkId as string;
+    await sendAgentPrompt(parent, `apptool:${DELEGATION.OP.CANCEL}:${JSON.stringify({ delegationId: id, workId })}`);
+    await expect(replies.filter({ hasText: `apptool ${DELEGATION.OP.CANCEL}` })).toContainText('"interrupt_requested"');
+    fs.writeFileSync(gate, '');
+    const snapshot = async () => (await page.evaluate(() => window.shelfApi.delegation.current())).find(entry => entry.id === id);
+    await expect.poll(snapshot).toMatchObject({
+      delivery: { state: DELEGATION.DELIVERY.FAILED, error: expect.stringContaining('interrupted before provider dispatch') },
+      autopilot: { reports: [{ delegationId: id, workId, summary: expect.stringContaining('could not start') }] },
+    });
+    await spike();
+    await expect(workerMessages.locator('.agent-msg-reply')).toHaveText('worker before stop');
+  });
   test('compatibility entry creates Autopilot with automatic reminders, pause and intervention', async ({}, testInfo) => {
     await page.setViewportSize({ width: 1200, height: 900 });
     const entry = await selectAndStart();

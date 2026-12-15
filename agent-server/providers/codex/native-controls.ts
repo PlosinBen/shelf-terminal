@@ -26,6 +26,7 @@ export class CodexNativeControls {
   private approvals: NativePermissionControlDescriptor['options'] = [];
   private models: ProviderCapabilities['models'] = [];
   private pending: { key: ConfigEditKey; value: string; resolve: () => void; reject: (error: Error) => void } | undefined;
+  private generation = 0;
   private uncertain = false;
 
   async load(client: Client, cwd: string, models: ProviderCapabilities['models']): Promise<void> {
@@ -61,6 +62,7 @@ export class CodexNativeControls {
     if (typeof source.model !== 'string' || source.approvalPolicy === undefined || source.sandbox === undefined) {
       throw new Error('Codex thread response missing effective settings');
     }
+    this.generation++;
     this.threadId = threadId;
     this.uncertain = false;
     this.settings = { model: source.model, effort: source.reasoningEffort ?? null,
@@ -88,6 +90,16 @@ export class CodexNativeControls {
       case CONFIG_EDIT_KEYS.NATIVE_PERMISSION: return this.settings.activePermissionProfile?.id;
       case CONFIG_EDIT_KEYS.NATIVE_APPROVAL: return typeof this.settings.approvalPolicy === 'string' ? this.settings.approvalPolicy : undefined;
       default: return undefined;
+    }
+  }
+
+  hasReadback(key: ConfigEditKey, response: unknown): boolean {
+    const source = record(response);
+    switch (key) {
+      case CONFIG_EDIT_KEYS.EFFORT: return source.reasoningEffort === null || typeof source.reasoningEffort === 'string';
+      case CONFIG_EDIT_KEYS.NATIVE_PERMISSION: return source.activePermissionProfile === null || typeof source.activePermissionProfile?.id === 'string';
+      case CONFIG_EDIT_KEYS.NATIVE_APPROVAL: return source.approvalPolicy !== undefined && source.approvalPolicy !== null;
+      default: return this.value(key) !== undefined;
     }
   }
 
@@ -137,6 +149,7 @@ export class CodexNativeControls {
       default: throw new Error('Unsupported Codex config edit');
     }
     const before = this.settings;
+    const generation = this.generation;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const confirmed = new Promise<void>((resolve, reject) => {
       this.pending = { key, value, resolve, reject };
@@ -144,6 +157,7 @@ export class CodexNativeControls {
     });
     try {
       await Promise.all([client.request(CODEX_NATIVE_RPC.UPDATE, params).then(() => {
+        if (this.generation !== generation) throw new Error('Codex settings session changed');
         // Start/resume does not expose mode. An acknowledged explicit mode apply
         // establishes it even when the server suppresses a same-value notification.
         if (key === CONFIG_EDIT_KEYS.NATIVE_MODE && !before.collaborationMode && !this.settings.collaborationMode) {
@@ -153,17 +167,20 @@ export class CodexNativeControls {
       }), confirmed]);
       return true;
     } catch (error) {
-      this.settings = before;
-      // A transport error may follow an upstream mutation. Do not reuse an uncertain snapshot.
-      this.uncertain = true;
+      if (this.generation === generation) {
+        this.settings = before;
+        // A transport error may follow an upstream mutation.
+        this.uncertain = true;
+      }
       throw error;
     } finally {
       clearTimeout(timer);
-      this.pending = undefined;
+      if (this.generation === generation) this.pending = undefined;
     }
   }
 
   dispose(): void {
+    this.generation++;
     this.pending?.reject(new Error('Codex settings session closed'));
     this.pending = undefined;
     this.threadId = undefined;
