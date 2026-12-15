@@ -79,6 +79,7 @@ export const MessageList = React.memo(function MessageList({ tabId, visible, com
   const listRef = useRef<HTMLDivElement>(null);
   const focusBeforePress = useRef<HTMLElement | null>(null);
   const lastScrollTopRef = useRef(0);
+  const viewportSizeRef = useRef({ width: 0, height: 0 });
   // The ref lets input and scroll events update intent before the next chunk.
   // The button mirrors it for rendering.
   const followBottomRef = useRef(true);
@@ -102,13 +103,33 @@ export const MessageList = React.memo(function MessageList({ tabId, visible, com
     if (el.scrollHeight > el.clientHeight) setFollow(false);
   }, [setFollow]);
 
+  const pinToBottom = useCallback((el: HTMLDivElement) => {
+    el.scrollTo({ top: el.scrollHeight, behavior: 'instant' });
+    lastScrollTopRef.current = el.scrollTop;
+  }, []);
+
   // Pin before paint, including after Jump removes its button from the list.
   useLayoutEffect(() => {
     const el = listRef.current;
-    if (!el || !visible || !followBottomRef.current) return;
-    el.scrollTo({ top: el.scrollHeight, behavior: 'instant' });
-    lastScrollTopRef.current = el.scrollTop;
-  }, [visible, messages, isExecutionActive, pendingSends, messageGap, showJumpFab]);
+    if (el && visible && followBottomRef.current) pinToBottom(el);
+  }, [visible, messages, isExecutionActive, pendingSends, messageGap, showJumpFab, pinToBottom]);
+
+  useLayoutEffect(() => {
+    const el = listRef.current;
+    if (!el || !visible) return;
+    viewportSizeRef.current = { width: el.clientWidth, height: el.clientHeight };
+
+    const observer = new ResizeObserver(() => {
+      const { clientWidth: width, clientHeight: height } = el;
+      const previous = viewportSizeRef.current;
+      if (width === previous.width && height === previous.height) return;
+      viewportSizeRef.current = { width, height };
+      if (height > 0 && followBottomRef.current) pinToBottom(el);
+      else lastScrollTopRef.current = el.scrollTop;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [visible, pinToBottom]);
 
   // "Busy" includes a non-empty queue so the spinner stays up across the brief
   // inter-execution idle while the server drains queued sends (no flicker).
@@ -139,7 +160,11 @@ export const MessageList = React.memo(function MessageList({ tabId, visible, com
         onScroll={event => {
           const el = event.currentTarget;
           if (!visible || el.clientHeight === 0) return;
+          // Chromium can dispatch scroll from reflow before ResizeObserver runs.
+          const viewport = viewportSizeRef.current;
+          if (el.clientWidth !== viewport.width || el.clientHeight !== viewport.height) return;
           const { scrollTop } = el;
+          if (scrollTop === lastScrollTopRef.current) return;
           const movingUp = scrollTop < lastScrollTopRef.current;
           lastScrollTopRef.current = scrollTop;
           // A native scroll animation can deliver a small final step after

@@ -51,6 +51,72 @@ test('shows a waiting Consult while the owner drains current and queued input', 
   await expect(afterQueuedInput.nth(1)).toHaveClass(/agent-msg-fold/);
 });
 
+test('preserves Agent history follow intent when the consultation transcript resizes it', async ({ shelfApp: { page, userDataDir } }, info) => {
+  const project = await page.evaluate(cwd => window.shelfApi.project.add({
+    name: 'Consultation scroll fixture', cwd, connection: { type: 'local' }, maxTabs: 5,
+  }), userDataDir);
+  await page.reload();
+  await enableConsultations(page, project.name);
+  await connectToProject(page);
+  await openAgentTab(page);
+
+  const workspace = page.locator('.agent-workspace:visible');
+  const history = workspace.getByRole('region', { name: 'Agent messages' });
+  const view = workspace.getByRole('region', { name: 'Consultations' }).getByRole('button', { name: 'View', exact: true });
+  const inspect = workspace.getByRole('complementary', { name: 'Consultation transcript' });
+  const close = inspect.getByRole('button', { name: 'Close consultation transcript' });
+  const jump = history.getByRole('button', { name: 'Jump to latest' });
+  const metrics = () => history.evaluate(el => ({
+    height: el.scrollHeight,
+    width: el.clientWidth,
+    bottomGap: el.scrollHeight - el.clientHeight - el.scrollTop,
+  }));
+
+  const start = `apptool:${CONSULTATION_OP.CONSULT}:${JSON.stringify({ provider: 'claude', prompt: 'fake_consultation_no_submit' })}`;
+  const reply = `${'Words in this reply wrap as the conversation pane becomes narrower. '.repeat(95)}End of long reply.`;
+  await sendAgentPrompt(page, start);
+  await expect(view).toBeVisible();
+  await sendAgentPrompt(page, `text:${reply}`);
+  await expect(history.locator('.agent-msg-reply')).toContainText([/End of long reply/]);
+  await expect(workspace.getByRole('button', { name: 'Send', exact: true })).toBeVisible();
+  await expect.poll(async () => (await metrics()).bottomGap).toBeLessThan(1);
+  const wide = await metrics();
+
+  // Sample the first resized frame before later Agent updates can repin the list.
+  await history.evaluate(el => {
+    const width = el.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      el.dataset.resizeBottomGap = String(el.scrollHeight - el.clientHeight - el.scrollTop);
+      observer.disconnect();
+    });
+    observer.observe(el);
+  });
+  await view.click();
+  await expect(inspect).toBeVisible();
+  const narrow = await metrics();
+  expect(narrow.width).toBeLessThan(wide.width);
+  expect(narrow.height).toBeGreaterThan(wide.height);
+  await expect(history).toHaveAttribute('data-resize-bottom-gap', /^0(?:\.\d+)?$/);
+  await expect(jump).toHaveCount(0);
+  await workspace.screenshot({ path: info.outputPath('consultation-history-pinned.png') });
+
+  await close.click();
+  await expect(inspect).toHaveCount(0);
+  await expect.poll(async () => (await metrics()).bottomGap).toBeLessThan(1);
+  await expect(jump).toHaveCount(0);
+
+  await history.focus();
+  await page.keyboard.press('Home');
+  await expect.poll(() => history.evaluate(el => el.scrollTop)).toBe(0);
+  await expect(jump).toBeVisible();
+  await view.click();
+  await expect(inspect).toBeVisible();
+  await expect(jump).toBeVisible();
+  expect((await metrics()).bottomGap).toBeGreaterThan(100);
+  expect(await history.evaluate(el => el.scrollTop)).toBe(0);
+});
+
 test('inspects, completes and dismisses read-only consultations', async ({ shelfApp: { app, page, userDataDir } }, info) => {
   await page.evaluate(cwd => window.shelfApi.project.add({
     name: 'Consultation fixture', cwd, connection: { type: 'local' }, maxTabs: 5,

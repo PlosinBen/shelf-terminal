@@ -274,6 +274,8 @@ Agent View 的 Clear History 在回覆中、尚有 pending sends 或沒有訊息
 
 列表依原生 scroll 事件更新跟隨狀態，因此拖曳捲軸、點擊軌道、wheel 或鍵盤離開底部都會暫停跟隨。向上的 wheel 與列表焦點下的向上捲動鍵會提早暫停，讓瀏覽器完成原生捲動。往下回到距底部 8 px 內、點擊 Jump to latest 或新增尾端 user 訊息會恢復跟隨。8 px 容差也涵蓋 Chromium 在 Jump 後送達的少量原生捲動位移。切走 tab 時保留跟隨狀態，切回後只有正在跟隨的列表會追上最新內容。串流更新在畫面繪製前直接定位到底部。
 
+開關諮詢 transcript 或調整窗格會改變列表可用尺寸，單靠訊息更新無法處理這類重新排版。可見列表用 ResizeObserver 在繪製前依既有跟隨狀態貼底。Chromium 可能在 ResizeObserver 前派送排版造成的 scroll 事件，列表在尺寸待處理時略過該事件，保留使用者的跟隨狀態。
+
 **Related**：`src/renderer/components/agent/MessageList.tsx`、`e2e/agent-flows.spec.ts`。
 
 ## agent-ui#13 — 輸入來源只呈現已保存的發送時 metadata  ·  [Decision]
