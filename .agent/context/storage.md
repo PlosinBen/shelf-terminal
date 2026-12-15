@@ -66,3 +66,7 @@ Renderer 依 `agentHistorySaveThrottleMs` 批次傳送 dirty snapshots，main �
 **Reason**. Performance comparisons need independent retention and reset. The separate database keeps telemetry writes outside the conversation history transaction stream.
 
 **Privacy**. The persisted dimensions are provider, bundled runtime version, model and effort identifiers, connection type, role, and app version. Records carry durations, counts, fixed outcome categories, and provider-level memory totals. Prompts, response content, project names, paths, credentials, and environment variables stay outside the metrics data path. See [the metrics schema](../contracts/persistence-formats.md#userdata-metricssqlite--performance-metrics).
+
+## storage#6 — Search Everywhere recents persist stable project IDs · [Decision]
+
+Main loads project recents after the canonical repository is ready and prunes removed IDs after the canonical project save succeeds. Runtime tab IDs expire with the process. The store debounces project order changes for 300 ms and flushes pending changes synchronously during shutdown. Atomic replacement keeps a partially written list from becoming visible. Read or write failures log warnings and leave Search Everywhere available. See [the recents format](../contracts/persistence-formats.md#userdata-search-recentsjson).

@@ -4,12 +4,12 @@ import { BrowserWindow, ipcMain, type WebContents } from 'electron';
 import { z } from 'zod';
 import { IPC } from '@shared/ipc-channels';
 import { DOUBLE_SHIFT, SEARCH_EVERYWHERE_ACTION, type SearchRuntimeReport, type SearchSnapshot } from '@shared/search-everywhere';
-import { recordRecent, type Destination } from '@shared/search-recents';
 import { TAB_TYPES } from '@shared/types';
 import { isWorktreeUnavailable } from '@shared/worktree';
 import { getMainWindow, getSettings } from './app-state';
 import { canAccessProjectFrame, detachedProjectForFrame, getProjectTabOwner, isMainWindowFrame } from './ipc/main-frame';
 import { getProjectsRepository } from './projects/repository-provider';
+import type { createSearchRecentsStore } from './storage/search-recents-store';
 
 const destinationSchema = z.object({ projectId: z.string(), tabId: z.string().optional() });
 const reportSchema = z.object({
@@ -20,7 +20,6 @@ const reportSchema = z.object({
   active: destinationSchema.optional(),
 });
 const reports = new Map<WebContents, SearchRuntimeReport['projects']>();
-let recents: Destination[] = [];
 
 function trusted(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) {
   const detached = detachedProjectForFrame(event);
@@ -37,7 +36,7 @@ function tabsFor(projectId: string) {
   return reports.get(owner)?.find(project => project.id === projectId)?.tabs ?? [];
 }
 
-function snapshot(): SearchSnapshot {
+function snapshot(recents: SearchSnapshot['recents']): SearchSnapshot {
   const projects = getProjectsRepository().getAll();
   const names = new Map(projects.map(project => [project.id, project.name]));
   return {
@@ -103,7 +102,7 @@ export function bindSearchWindow(contents: WebContents) {
 const jumps = new Map<number, { owner: WebContents; finish(accepted: boolean): void }>();
 let nextJumpId = 0;
 
-export function registerSearchEverywhereHandlers() {
+export function registerSearchEverywhereHandlers(recents: ReturnType<typeof createSearchRecentsStore>) {
   ipcMain.on(IPC.SEARCH_EVERYWHERE_REPORT, (event, payload: unknown) => {
     if (!trusted(event)) return;
     const parsed = reportSchema.safeParse(payload);
@@ -113,15 +112,14 @@ export function registerSearchEverywhereHandlers() {
     const active = parsed.data.active;
     if (active?.tabId && projects.some(project => project.id === active.projectId
       && project.tabs.some(tab => tab.id === active.tabId))) {
-      recents = recordRecent(recents, { projectId: active.projectId });
-      recents = recordRecent(recents, active);
+      recents.record(active);
     }
     changed();
   });
 
   ipcMain.handle(IPC.SEARCH_EVERYWHERE_SNAPSHOT, event => {
     if (!trusted(event)) throw new Error('Search requires a Shelf window');
-    return snapshot();
+    return snapshot(recents.get());
   });
 
   ipcMain.handle(IPC.SEARCH_EVERYWHERE_JUMP, async (event, payload: unknown) => {

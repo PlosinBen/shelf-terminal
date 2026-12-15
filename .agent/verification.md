@@ -581,6 +581,8 @@ On macOS the Search Everywhere spec invokes the installed Edit menu callback and
 
 The Search Everywhere unit tests cover fuzzy scoring, bare Shift timing, scoped runtime reports, stable destination IDs, stale jumps, focus after confirmation, activation without a connection request, and cancellation of outdated provider responses. The menu template unit test checks placement, callback invocation and the absence of an accelerator.
 
+The recents store unit tests cover atomic file round-trips, independent project and tab limits, debouncing, immediate flush, canonical project filtering and removal, and empty fallback for missing or invalid files. The Search Everywhere spec quits Electron and relaunches the same isolated profile, then checks the order of the restored project options and the absence of old runtime tab IDs.
+
 
 ## Provider 停止後恢復
 

@@ -58,8 +58,9 @@ function readyRepository(
   config: ProjectConfigPersistence,
   createProjectId: () => string,
   projectCleanup: ProjectCleanup = cleanup().value,
+  onProjectRemoved?: (id: string) => void,
 ) {
-  const result = createMainProjectsRepository(config, createProjectId, projectCleanup);
+  const result = createMainProjectsRepository(config, createProjectId, projectCleanup, onProjectRemoved);
   if (!result.ok) throw new Error(`unexpected load failure: ${result.error.message}`);
   return result.repository;
 }
@@ -266,13 +267,18 @@ describe('main projects repository', () => {
     const config = persistence([project('a'), project('child', 'a'), project('second', 'a')]);
     const projectCleanup = cleanup();
     projectCleanup.run.mockImplementation(async id => { if (id === 'child') throw new Error('child cleanup failed'); });
-    const repository = readyRepository(config.value, () => 'unused', projectCleanup.value);
+    const onProjectRemoved = vi.fn((id: string) => {
+      expect(repository.get(id)).toBeNull();
+    });
+    const repository = readyRepository(config.value, () => 'unused', projectCleanup.value, onProjectRemoved);
     await expect(repository.delete('a')).resolves.toEqual({ cleanupPending: true });
     expect(repository.getAll()).toEqual([]);
+    expect(onProjectRemoved.mock.calls.flat()).toEqual(['a', 'child', 'second']);
     expect(projectCleanup.run).toHaveBeenCalledWith('second');
     projectCleanup.run.mockClear().mockResolvedValue(undefined);
     await expect(repository.retryCleanup('a')).resolves.toEqual({ cleanupPending: false });
     expect(projectCleanup.run).toHaveBeenCalledExactlyOnceWith('child');
+    expect(onProjectRemoved).toHaveBeenCalledTimes(3);
     expect(config.save).toHaveBeenCalledOnce();
   });
 

@@ -1,4 +1,7 @@
-import { expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, expect, it, vi } from 'vitest';
 import { IPC } from '@shared/ipc-channels';
 
 const electron = vi.hoisted(() => {
@@ -26,6 +29,14 @@ vi.mock('./projects/repository-provider', () => {
 
 import { registerSearchEverywhereHandlers } from './search-everywhere';
 import { bindDetachedProjectFrame, setProjectTabOwner } from './ipc/main-frame';
+import { createSearchRecentsStore } from './storage/search-recents-store';
+
+let userData: string;
+let recents: ReturnType<typeof createSearchRecentsStore>;
+afterEach(() => {
+  recents.flush();
+  rmSync(userData, { recursive: true, force: true });
+});
 
 it('aggregates owner-scoped live tabs and confirms jumps from both windows before focusing', async () => {
   const event = (sender: typeof electron.main.webContents) => ({ sender, senderFrame: sender.mainFrame });
@@ -33,7 +44,9 @@ it('aggregates owner-scoped live tabs and confirms jumps from both windows befor
   const detached = event(electron.detached.webContents);
   bindDetachedProjectFrame('beta', detached.sender as never);
   setProjectTabOwner('beta', detached.sender as never);
-  registerSearchEverywhereHandlers();
+  userData = mkdtempSync(join(tmpdir(), 'shelf-search-runtime-'));
+  recents = createSearchRecentsStore(userData, id => ['alpha', 'beta', 'gamma'].includes(id));
+  registerSearchEverywhereHandlers(recents);
 
   const handler = (channel: string) => electron.handle.mock.calls.find(call => call[0] === channel)![1];
   const listener = (channel: string) => electron.on.mock.calls.find(call => call[0] === channel)![1];

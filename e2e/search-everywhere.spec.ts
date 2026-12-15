@@ -56,6 +56,15 @@ test.describe('Search Everywhere', () => {
   let app: ElectronApplication;
   let page: Page;
 
+  async function launch() {
+    app = await launchElectron({
+      args: [join(__dirname, '..'), `--user-data-dir=${userData}`],
+      env: { ...process.env, SHELF_TEST_MODE: '1', NODE_ENV: 'test' } as Record<string, string>,
+    });
+    page = await app.firstWindow();
+    await expect(row(page, 'Alpha Workspace')).toBeVisible();
+  }
+
   test.beforeEach(async () => {
     userData = mkdtempSync(join(tmpdir(), 'shelf-search-everywhere-'));
     const projects = ['Alpha Workspace', 'Beta Platform', 'Gamma Tools'].map((name, index) => {
@@ -76,12 +85,30 @@ test.describe('Search Everywhere', () => {
     };
     mkdirSync(child.cwd);
     writeFileSync(join(userData, 'projects.json'), JSON.stringify([...projects, child]));
-    app = await launchElectron({
-      args: [join(__dirname, '..'), `--user-data-dir=${userData}`],
-      env: { ...process.env, SHELF_TEST_MODE: '1', NODE_ENV: 'test' } as Record<string, string>,
-    });
-    page = await app.firstWindow();
-    await expect(row(page, 'Alpha Workspace')).toBeVisible();
+    await launch();
+  });
+
+  test('restores project recents in order after quitting and relaunching', async () => {
+    await connect(page, 'Beta Platform');
+    await renameTab(page, 'Beta Runtime Tab');
+    await connect(page, 'Gamma Tools');
+    await expect.poll(async () => {
+      const snapshot = await page.evaluate(() => window.shelfApi.searchEverywhere.snapshot());
+      return snapshot.recents.filter(item => item.tabId === undefined).map(item => item.projectId);
+    }).toEqual(['search-2', 'search-1']);
+
+    const closed = app.waitForEvent('close');
+    await app.evaluate(({ app }) => app.quit());
+    await closed;
+    await launch();
+
+    await doubleShift(page);
+    const recent = dialog(page).getByRole('group', { name: 'Recent' });
+    await expect(recent.getByRole('option')).toHaveCount(2);
+    await expect(recent.getByRole('option').nth(0)).toContainText('Gamma Tools');
+    await expect(recent.getByRole('option').nth(1)).toContainText('Beta Platform');
+    const snapshot = await page.evaluate(() => window.shelfApi.searchEverywhere.snapshot());
+    expect(snapshot.recents).toEqual([{ projectId: 'search-2' }, { projectId: 'search-1' }]);
   });
 
   test.afterEach(async ({}, info) => {

@@ -34,6 +34,7 @@ import { IPC } from '@shared/ipc-channels';
 import { APP_EXIT_DECISION } from '@shared/app-exit';
 import { createAppExitBridge, createAppExitController } from './app-exit';
 import { bindSearchWindow, registerSearchEverywhereHandlers } from './search-everywhere';
+import { createSearchRecentsStore } from './storage/search-recents-store';
 import { bindAttentionWindow, registerAttentionHandlers } from './attention';
 
 applyUserDataIsolation();
@@ -180,7 +181,6 @@ function createWindow() {
 registerAllIpcHandlers();
 registerPerformanceMetricsHandlers();
 registerAttentionHandlers();
-registerSearchEverywhereHandlers();
 registerProjectWindowHandlers(hasPendingProjectPermission, () => exitController.committed());
 const presentWorkerAuthorization = registerWorkerAuthorization(() => exitController.preparing() || exitController.committed());
 // ── App lifecycle ──
@@ -215,8 +215,10 @@ app.whenReady().then(async () => {
   const envLogLevel = process.env.LOG_LEVEL as import('../shared/types').LogLevel | undefined;
   if (envLogLevel) setLogLevel(envLogLevel);
 
-  const { projectsRepository, settings } = bootstrap();
+  const { projectsRepository, settings } = bootstrap(projectId => searchRecents?.prune(projectId));
   setProjectsRepository(projectsRepository);
+  searchRecents = createSearchRecentsStore(app.getPath('userData'), id => !!projectsRepository.get(id));
+  registerSearchEverywhereHandlers(searchRecents);
   try {
     initializeAgentHistoryStore(path.join(app.getPath('userData'), 'agent-history.sqlite'));
     const projects = projectsRepository.getAll();
@@ -278,10 +280,12 @@ app.whenReady().then(async () => {
   }
 });
 
+let searchRecents: ReturnType<typeof createSearchRecentsStore> | undefined;
 let shutdownStarted = false;
 function shutdown() {
   if (shutdownStarted) return;
   shutdownStarted = true;
+  searchRecents?.flush();
   disposeProcessMemory();
   killAllPtys();
   disposeAllAgents();

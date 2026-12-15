@@ -156,12 +156,13 @@ function handleLoadError<T>(
   throw new Error('app exiting');
 }
 
-function loadProjectsRepository(): MainProjectsRepository {
+function loadProjectsRepository(onProjectRemoved?: (projectId: string) => void): MainProjectsRepository {
   const filePath = path.join(app.getPath('userData'), 'projects.json');
   const createRepository = () => createMainProjectsRepository(
     createProjectConfigPersistence(filePath, createProjectConfigFileIo()),
     randomUUID,
     createProjectCleanup(),
+    onProjectRemoved,
   );
 
   const created = createRepository();
@@ -192,8 +193,8 @@ function loadProjectsRepository(): MainProjectsRepository {
   throw new Error('app exiting');
 }
 
-export function bootstrap(): BootstrapResult {
-  const projectsRepository = loadProjectsRepository();
+export function bootstrap(onProjectRemoved?: (projectId: string) => void): BootstrapResult {
+  const projectsRepository = loadProjectsRepository(onProjectRemoved);
 
   const settingsResult = loadSettings();
   const settings: AppSettings = settingsResult.ok

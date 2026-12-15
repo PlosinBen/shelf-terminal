@@ -218,12 +218,20 @@ export function createMainProjectsRepository(
   config: ProjectConfigPersistence,
   createProjectId: ProjectIdFactory,
   cleanup: ProjectCleanup,
+  onProjectRemoved?: (projectId: ProjectId) => void,
 ): MainProjectsRepositoryCreateResult {
   const loaded = config.load();
   if (!loaded.ok) return { ok: false, error: loaded.error };
   let projects = readyCollection(loaded.value, 'load');
   const pendingCleanup = new Set<ProjectId>();
   const cleanupGroups = new Map<ProjectId, readonly ProjectId[]>();
+
+  function markRemoved(removed: readonly Project[]) {
+    for (const { id } of removed) {
+      pendingCleanup.add(id);
+      onProjectRemoved?.(id);
+    }
+  }
 
   async function persist(
     operation: Exclude<ProjectRepositoryOperation, 'load'>,
@@ -336,7 +344,7 @@ export function createMainProjectsRepository(
       if (isDeepStrictEqual(candidate, projects)) return projects;
       for (const project of removed) cleanup.capture?.(project);
       await persist('save', candidate);
-      for (const project of removed) pendingCleanup.add(project.id);
+      markRemoved(removed);
       return projects;
     },
 
@@ -414,7 +422,7 @@ export function createMainProjectsRepository(
       const ready = deepFreeze(projects.filter(project => !removedIds.has(project.id)));
       for (const project of removed) cleanup.capture?.(project);
       await persist('delete', ready);
-      for (const id of ids) pendingCleanup.add(id);
+      markRemoved(removed);
       cleanupGroups.set(projectId, ids);
       return runGroupCleanup(projectId);
     },

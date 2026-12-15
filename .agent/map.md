@@ -23,6 +23,7 @@ title: shelf-terminal — Intent → File Index
 | 共享 app 狀態 | `app-state.ts` | `mainWindow` / `cachedSettings` 的 getter/setter，index 與 ipc 共用單一來源 |
 | IPC handler（按領域分檔） | `ipc/` (`index.ts` + `pty`/`project`/`connector`/`git`/`file-transfer`/`dialog`/`settings`/`logs`/`web`/`notes`/`skills`/`mcp`/`config-backup`/`updater`/`process-memory`/`agent-board`/`external-url-intent`/`find`) | 各檔 export `registerXxxHandlers()`，`ipc/index.ts` 匯總註冊 |
 | Search Everywhere runtime | `search-everywhere.ts` | 彙整 canonical projects 與視窗活分頁、近期紀錄、跨窗跳轉確認 |
+| Search Everywhere recents | `storage/search-recents-store.ts` | 載入、過濾並原子保存專案近期紀錄，分頁近期紀錄只存在記憶體 |
 | Detached project presentation | `detached-project-windows.ts`, `ipc/main-frame.ts` | 頂層 Project window、交接與 sender scope |
 | PTY 重播 | `pty-manager.ts`、`pty-replay-buffer.ts` | PTY 呈現視窗、退出補發與行對齊輸出緩衝 |
 | Process memory current state + summary clock | `process-memory-manager.ts` | 註冊 App/dispatcher/exec sources、接收 latest reports、計算 freshness rollups、記錄診斷摘要，依顯示設定啟停 renderer 發布 |
