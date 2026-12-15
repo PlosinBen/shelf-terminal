@@ -1,7 +1,10 @@
+import { DOUBLE_SHIFT } from '@shared/search-everywhere';
+
 // Pure formatter for keybinding combos like 'mod+d' → '⌘D' (mac) / 'Ctrl+D' (others).
 // Kept platform-agnostic (isMac as param) so it stays unit-testable in node env.
 
 export function formatCombo(combo: string, isMac: boolean): string {
+  if (combo === DOUBLE_SHIFT) return 'Double Shift';
   return combo
     .split('+')
     .map((part) => {

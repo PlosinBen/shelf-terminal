@@ -214,3 +214,11 @@ export function RefreshIcon({ size }: IconProps) {
 export function CheckboxIcon({ size, checked }: IconProps & { checked: boolean }) {
   return <Svg size={size}><rect x="3" y="3" width="18" height="18" rx="2" />{checked && <path d="m7 12 3 3 7-7" />}</Svg>;
 }
+
+export function WebIcon({ size }: IconProps) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+    <circle cx="12" cy="12" r="9" />
+    <ellipse cx="12" cy="12" rx="4" ry="9" />
+    <path d="M3 12h18" />
+  </svg>;
+}

@@ -421,10 +421,17 @@ The Finish merge-back IPC and direct worktree MCP mutation share the main merge 
 | `project-window:changed` | Main → main renderer | Current detached project IDs. |
 | `pty:attach` | Owning renderer → Main | Project ID, registered tab ID and dimensions. Rebind delivery, then send phase, replay bytes, the latest live shell state as a snapshot, and any recorded exit. |
 
-Project tab operations require the current owner's top frame. Settings loads use the saved global appearance and settings updates go to both renderers. The detached preload exposes IPC only for the project-window workflow, scoped project operations and app exit acknowledgement.
+Project tab operations require the current owner's top frame. Settings loads use the saved global appearance and settings updates go to both renderers. The detached preload exposes IPC only for the project-window workflow, scoped project operations, Search Everywhere and app exit acknowledgement.
 
 ## Performance Metrics
 
 The macOS Window menu and the main workspace's BottomBar memory button open or focus the singleton Performance Metrics window. The button invokes `performance-metrics:open` from the trusted workspace main frame.
 
 The metrics preload exposes `window.performanceMetrics`. Its main frame can invoke `performance-metrics:snapshot` with Range, Connection, Role, and App Version filters, `performance-metrics:appearance` for theme and font settings, and `performance-metrics:reset` after inline confirmation. The snapshot returns grouped latency and lifecycle data, app versions, and coarse memory samples. Main validates the sender and supported filter values. The shared types are in `src/shared/performance-metrics.ts`.
+
+
+## Search Everywhere
+
+The shared [search DTOs](../../src/shared/search-everywhere.ts) define the compact project and tab summaries. `shelfApi.searchEverywhere.report` sends a window's current runtime tabs and optional last-visited destination. Main accepts the report only from an authorized top-level frame and filters entries by current presentation ownership. `snapshot()` reads canonical project summaries, the owning windows' runtime tabs and session recents. `onChanged` signals that a new snapshot is available.
+
+`jump(destination)` returns a boolean. Main routes through `onNavigate` with a request ID and the stable project and optional tab IDs. The destination's top-level frame rechecks its local project and tab before sending `confirm`. Main waits up to two seconds and rechecks window ownership before focusing a different window. `onOpen` delivers a shortcut recognized while the owning window's Web guest had focus.

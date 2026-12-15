@@ -108,7 +108,7 @@ editor drafts are outside the guarantee; never describe this as saving all app d
 
 **Decision:** A disconnected Project's connect prompt uses a stable callback ref and a Project
 identity key. Autofocus runs on prompt mount/Project switch or when a blocking overlay closes;
-Quick Note, Settings, Command Picker, Project Edit and exit preparation suppress it while open.
+Quick Note, Settings, Command Picker, Search Everywhere, Project Edit and exit preparation suppress it while open.
 Unrelated store updates must preserve the current input focus and draft.
 
 Background Autopilot workers mount their tabs hidden in the Shell document and preserve the selected Project and input focus.
@@ -198,3 +198,10 @@ Settings 的「開關待處理清單」預設未綁定，主視窗與獨立專�
 浮層開啟時預選第一列。方向鍵重新選取，Enter 只執行導覽。切換工作區前接管導覽用的 Enter，放開前攔截重複鍵，讓原介面的核准與提問維持各自的操作。目標可見且既有分頁自動聚焦完成後，再核對阻塞仍存在並聚焦原控制項。Escape 交由模態對話框復原開啟前的焦點與文字游標，數量歸零後仍可關閉浮層。
 
 跨視窗導覽由目的 renderer 確認本地阻塞，再由 main 重驗所有權並喚起視窗。喚起前在目的 WebContents 攔截仍按住的 Enter；目的 renderer 也套用同一鍵的防護，直到放開或收到新的一次按下。
+
+
+## keybindings-shell#18 — Search Everywhere opens on two bare Shift taps · [Decision]
+
+Both Shelf windows detect two complete Shift press-and-release cycles within 350 ms. Other keys, repeat, a modifier chord, composition and loss of focus clear the gesture. A Web guest uses its native input events and asks the owning Shelf renderer to open the overlay. The renderer arbitrates against visible overlays and exit preparation.
+
+Settings → Shortcuts records two Shift taps or a standard key combination. Clearing the binding disables its keyboard entry. The Sidebar button remains available. Within Search Everywhere, Tab and Shift+Tab cycle scopes and ArrowUp or ArrowDown wraps within the selectable results. Enter and Escape yield to IME composition.

@@ -1,3 +1,5 @@
+import { SEARCH_EVERYWHERE_ACTION } from '@shared/search-everywhere';
+import { setSearchEverywhereVisible } from '../store-ui';
 import { DEFAULT_MAX_PROJECT_WINDOWS } from '@shared/defaults';
 import { getDetachedProjects } from '../project-window-state';
 import { ResizeSeparator } from './ResizeSeparator';
@@ -28,44 +30,6 @@ import { ConnectionPlugIcon, FilterIcon, PinIcon, SearchIcon } from './icons';
 import { clampMenuPosition } from '../menu-position';
 import { isContextMenuKey, moveMenuFocus, useKeyboardMenuFocus } from '../utils/renderer-overlay';
 import { AGENT_ACTIVITY, useAgentActivity } from '../agentTabStore';
-
-export type ProjectSearchKeyAction = 'up' | 'down' | 'activate' | 'close' | 'none';
-
-export function findProjectSearchMatchIndex(label: string, query: string): number {
-  if (query.length === 0) return -1;
-  return label.toLocaleLowerCase().indexOf(query.toLocaleLowerCase());
-}
-
-export function decideProjectSearchKey(key: string, isComposing: boolean): ProjectSearchKeyAction {
-  if (isComposing) return 'none';
-  switch (key) {
-    case 'ArrowDown': return 'down';
-    case 'ArrowUp': return 'up';
-    case 'Enter': return 'activate';
-    case 'Escape': return 'close';
-    default: return 'none';
-  }
-}
-
-export function moveProjectSearchCandidate(
-  matchIds: readonly string[],
-  currentId: string | null,
-  direction: -1 | 1,
-): string | null {
-  if (matchIds.length === 0) return null;
-  const currentIndex = currentId === null ? -1 : matchIds.indexOf(currentId);
-  if (currentIndex === -1) return direction === 1 ? matchIds[0] : matchIds[matchIds.length - 1];
-  const nextIndex = Math.max(0, Math.min(currentIndex + direction, matchIds.length - 1));
-  return matchIds[nextIndex];
-}
-
-export function resolveProjectSearchCandidate<T extends { id: string }>(
-  matches: readonly T[],
-  candidateId: string | null,
-): T | undefined {
-  // projects#12: Enter can arrive before the candidate effect updates after typing.
-  return matches.find((match) => match.id === candidateId) ?? matches[0];
-}
 
 // Usable clamp for the draggable sidebar width (px): narrow enough to reclaim
 // workspace, wide enough to still read project names.
@@ -140,29 +104,7 @@ export function Sidebar() {
   );
   const filterLabel = hideDisconnected ? 'Show all projects' : 'Show connected only';
   const connectedListEmpty = hideDisconnected && visibleProjectIndices.length === 0;
-  const [projectSearchOpen, setProjectSearchOpen] = useState(false);
-  const [projectSearchQuery, setProjectSearchQuery] = useState('');
-  const [projectSearchCandidateId, setProjectSearchCandidateId] = useState<string | null>(null);
-  const projectSearchInputRef = useRef<HTMLInputElement>(null);
   const filterButtonRef = useRef<HTMLButtonElement>(null);
-  const projectSearchPriorFocusRef = useRef<HTMLElement | null>(null);
-  const projectRowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
-  const projectSearchMatches = useMemo(() => {
-    if (!projectSearchOpen || projectSearchQuery.length === 0) return [];
-    return visibleProjectIndices.flatMap((index) => {
-      const project = projects[index];
-      if (!project) return [];
-      const label = project.parentProjectId ? project.worktreeBranch : project.name;
-      if (!label) return [];
-      const matchIndex = findProjectSearchMatchIndex(label, projectSearchQuery);
-      return matchIndex === -1 ? [] : [{ id: project.id, index, matchIndex }];
-    });
-  }, [projectSearchOpen, projectSearchQuery, projects, visibleProjectIndices]);
-  const searchHasNoMatches = projectSearchQuery.length > 0 && projectSearchMatches.length === 0;
-  const projectSearchMatchById = useMemo(
-    () => new Map(projectSearchMatches.map((match) => [match.id, match.matchIndex])),
-    [projectSearchMatches],
-  );
   const [dragId, setDragId] = useState<string | null>(null);
   // Live width while dragging the resize handle; null when not resizing (then the
   // persisted settings width applies). Committed to settings on mouse-up.
@@ -178,54 +120,10 @@ export function Sidebar() {
   // measured → first paint falls back to the raw cursor position.
   const [menuPos, setMenuPos] = useState<{ left: number; top: number } | null>(null);
 
-  const closeProjectSearch = (restorePriorFocus: boolean) => {
-    setProjectSearchOpen(false);
-    setProjectSearchQuery('');
-    setProjectSearchCandidateId(null);
-    if (!restorePriorFocus) return;
-    const priorFocus = projectSearchPriorFocusRef.current;
-    requestAnimationFrame(() => {
-      if (priorFocus?.isConnected) priorFocus.focus();
-    });
-  };
-
-  const toggleProjectSearch = () => {
-    if (projectSearchOpen) {
-      closeProjectSearch(true);
-      return;
-    }
-    projectSearchPriorFocusRef.current = document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null;
-    setProjectSearchOpen(true);
-  };
-
-  const clearProjectSearch = () => {
-    setProjectSearchQuery('');
-    projectSearchInputRef.current?.focus();
-  };
-
-  const showAllProjects = (e: React.MouseEvent<HTMLButtonElement>) => {
+  const showAllProjects = (event: React.MouseEvent<HTMLButtonElement>) => {
     toggleHideDisconnected();
-    if (projectSearchOpen) {
-      projectSearchInputRef.current?.focus();
-    } else if (document.activeElement === e.currentTarget) {
-      filterButtonRef.current?.focus();
-    }
+    if (document.activeElement === event.currentTarget) filterButtonRef.current?.focus();
   };
-
-  useEffect(() => {
-    if (projectSearchOpen) projectSearchInputRef.current?.focus();
-  }, [projectSearchOpen]);
-
-  useEffect(() => {
-    setProjectSearchCandidateId(projectSearchMatches[0]?.id ?? null);
-  }, [projectSearchMatches]);
-
-  useEffect(() => {
-    if (!projectSearchCandidateId) return;
-    projectRowRefs.current.get(projectSearchCandidateId)?.scrollIntoView({ block: 'nearest' });
-  }, [projectSearchCandidateId]);
 
   // Row-tint flash on connection-health *worsening* (a one-shot attention pulse;
   // the steady state lives in the plug icon and trailing gradient). Track each project's
@@ -314,29 +212,6 @@ export function Sidebar() {
 
   const handleNewProject = () => {
     emit(Events.OPEN_FOLDER_PICKER);
-  };
-
-  const handleProjectSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    const action = decideProjectSearchKey(e.key, e.nativeEvent.isComposing);
-    if (action === 'none') return;
-    e.preventDefault();
-    if (action === 'close') {
-      closeProjectSearch(true);
-      return;
-    }
-    if (action === 'up' || action === 'down') {
-      setProjectSearchCandidateId((currentId) => moveProjectSearchCandidate(
-        projectSearchMatches.map((match) => match.id),
-        currentId,
-        action === 'up' ? -1 : 1,
-      ));
-      return;
-    }
-    const candidate = resolveProjectSearchCandidate(projectSearchMatches, projectSearchCandidateId);
-    if (!candidate) return;
-    const restorePriorFocus = candidate.index === activeProjectIndex;
-    setActiveProject(candidate.index);
-    closeProjectSearch(restorePriorFocus);
   };
 
   // Drag the right edge to resize. The sidebar is the leftmost pane, so the
@@ -433,45 +308,17 @@ export function Sidebar() {
             <FilterIcon />
           </button>
           <button
-            className={`sidebar-btn${projectSearchOpen ? ' active' : ''}`}
+            className="sidebar-btn"
             tabIndex={-1}
             onMouseDown={preventButtonFocus}
-            onClick={toggleProjectSearch}
-            title="Search projects"
-            aria-label="Search projects"
-            aria-pressed={projectSearchOpen}
+            onClick={() => setSearchEverywhereVisible(true)}
+            title={tooltipWithShortcut('Search Everywhere', kb[SEARCH_EVERYWHERE_ACTION], isMac)}
+            aria-label="Search Everywhere"
           >
             <SearchIcon />
           </button>
         </span>
       </div>
-      {projectSearchOpen && (
-        <div className="sidebar-project-search-row">
-          <input
-            ref={projectSearchInputRef}
-            className="sidebar-project-search-input"
-            type="text"
-            value={projectSearchQuery}
-            onChange={(e) => setProjectSearchQuery(e.target.value)}
-            onKeyDown={handleProjectSearchKeyDown}
-            placeholder="Search projects…"
-            aria-label="Search projects"
-          />
-          {searchHasNoMatches && !connectedListEmpty && (
-            <div className="sidebar-feedback">
-              <div role="status">No matching projects</div>
-              <button type="button" onMouseDown={preventButtonFocus} onClick={clearProjectSearch}>
-                Clear search
-              </button>
-              {visibleProjectIndices.length < projects.length && (
-                <button type="button" onMouseDown={preventButtonFocus} onClick={showAllProjects}>
-                  Show all projects
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-      )}
       <div className="sidebar-list">
         {connectedListEmpty && (
           <div className="sidebar-feedback sidebar-list-feedback">
@@ -497,9 +344,6 @@ export function Sidebar() {
           // branch (the parent project name is redundant — the group conveys it).
           const isWorktreeChild = !!proj.parentProjectId;
           const label = projectDisplayLabel(proj);
-          const searchMatchIndex = projectSearchMatchById.get(proj.id) ?? -1;
-          const isSearchMatch = searchMatchIndex !== -1;
-          const isSearchCandidate = projectSearchCandidateId === proj.id;
           // Another worktree of the same parent follows → the guide line keeps
           // running past this child instead of ending at its elbow.
           const nextProj = projects[visibleProjectIndices[visibleIndex + 1]];
@@ -509,14 +353,9 @@ export function Sidebar() {
           return (
             <div
               key={proj.id}
-              ref={(element) => {
-                if (element) projectRowRefs.current.set(proj.id, element);
-                else projectRowRefs.current.delete(proj.id);
-              }}
-              className={`sidebar-item ${i === activeProjectIndex ? 'active' : ''} ${isDragging ? 'dragging' : ''} ${isDragOver ? 'drag-over' : ''}${isFlashing ? ' health-flash' : ''}${isWorktreeChild ? ' worktree-child' : ''}${isWorktreeUnavailable(proj) ? ' worktree-missing' : ''}${hasSiblingBelow ? ' has-sibling-below' : ''}${isSearchMatch ? ' project-search-match' : ''}${isSearchCandidate ? ' project-search-candidate' : ''}`}
+              className={`sidebar-item ${i === activeProjectIndex ? 'active' : ''} ${isDragging ? 'dragging' : ''} ${isDragOver ? 'drag-over' : ''}${isFlashing ? ' health-flash' : ''}${isWorktreeChild ? ' worktree-child' : ''}${isWorktreeUnavailable(proj) ? ' worktree-missing' : ''}${hasSiblingBelow ? ' has-sibling-below' : ''}`}
               onClick={event => {
                 setActiveProject(i);
-                if (projectSearchOpen) closeProjectSearch(false);
                 if (event.detail > 0) event.currentTarget.blur();
               }}
               tabIndex={0}
@@ -532,14 +371,13 @@ export function Sidebar() {
                   const trigger = event.currentTarget;
                   const { left, bottom } = trigger.getBoundingClientRect();
                   setActiveProject(i);
-                  if (projectSearchOpen) closeProjectSearch(false);
                   setContextMenu({ projectId: proj.id, x: left, y: bottom, trigger });
                 } else if (event.key === 'Enter' || event.key === ' ') {
                   event.preventDefault();
                   event.currentTarget.click();
                 }
               }}
-              onContextMenu={(e) => { if (isWorktreeUnavailable(proj)) { e.preventDefault(); return; } setActiveProject(i); if (projectSearchOpen) closeProjectSearch(false); handleContextMenu(e, i); }}
+              onContextMenu={(e) => { if (isWorktreeUnavailable(proj)) { e.preventDefault(); return; } setActiveProject(i); handleContextMenu(e, i); }}
               draggable
               onDragStart={(e) => handleDragStart(e, i)}
               onDragOver={(e) => handleDragOver(e, i)}
@@ -548,15 +386,7 @@ export function Sidebar() {
             >
               <span className="project-name-group">
                 <span className="project-name" title={label}>
-                  {isSearchMatch && label ? (
-                    <>
-                      {label.slice(0, searchMatchIndex)}
-                      <mark className="project-search-match-text">
-                        {label.slice(searchMatchIndex, searchMatchIndex + projectSearchQuery.length)}
-                      </mark>
-                      {label.slice(searchMatchIndex + projectSearchQuery.length)}
-                    </>
-                  ) : label}
+                  {label}
                 </span>
                 {isWorktreeChild && proj.longTermWorktree && (
                   <span className="worktree-long-term-icon" role="img" aria-label="Long-term worktree" title="Long-term worktree">

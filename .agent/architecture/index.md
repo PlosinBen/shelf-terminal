@@ -18,3 +18,4 @@ Abstract data flow at the system level (component names, no filenames).
 | 專案 env 注入 | [project-env](project-env.md) | Canonical env → 單一解析出口 → terminal／Agent spawn 與 dispatcher session |
 | Worktree lifecycle | [worktree](worktree.md) | proposal gates, configured note snapshots, merge-only or cleanup completion |
 | Project repository boundary | [projects](projects.md) | versioned document → canonical main authority → durable operation/refresh → runtime-composed flat views |
+| Search Everywhere | [search-everywhere](search-everywhere.md) | canonical project metadata + owner-scoped runtime tabs → provider groups → confirmed destination |

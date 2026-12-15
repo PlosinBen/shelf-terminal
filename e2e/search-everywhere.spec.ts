@@ -1,0 +1,223 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { ElectronApplication, Page } from '@playwright/test';
+import { closeTestApp, connectToProject, expect, selectTheme, test } from './helpers';
+import { launchElectron } from './launch-electron';
+import { IPC } from '../src/shared/ipc-channels';
+
+const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
+const dialog = (page: Page) => page.getByRole('dialog', { name: 'Search Everywhere' });
+const input = (page: Page) => dialog(page).getByRole('combobox');
+const result = (page: Page, name: string | RegExp) => dialog(page).getByRole('option', { name });
+const row = (page: Page, name: string) => page.locator('.sidebar-item').filter({ hasText: name });
+
+async function doubleShift(page: Page) {
+  await page.keyboard.press('Shift');
+  await page.keyboard.press('Shift');
+  await expect(input(page)).toBeFocused();
+}
+
+async function connect(page: Page, name: string) {
+  await row(page, name).click();
+  await connectToProject(page);
+}
+
+async function renameTab(page: Page, title: string) {
+  const tab = page.locator('.tab-bar:visible .tab.active');
+  await tab.dblclick();
+  const editor = tab.getByRole('textbox', { name: 'Tab name' });
+  await editor.fill(title);
+  await editor.press('Enter');
+  await expect(tab).toContainText(title);
+}
+
+test.describe('Search Everywhere', () => {
+  let userData: string;
+  let app: ElectronApplication;
+  let page: Page;
+
+  test.beforeEach(async () => {
+    userData = mkdtempSync(join(tmpdir(), 'shelf-search-everywhere-'));
+    const projects = ['Alpha Workspace', 'Beta Platform', 'Gamma Tools'].map((name, index) => {
+      const id = `search-${index}`;
+      const cwd = join(userData, id);
+      mkdirSync(cwd);
+      return { id, name, cwd, connection: { type: 'local' }, maxTabs: 5 };
+    });
+    const parent = projects[0];
+    const child = {
+      ...parent,
+      id: 'search-child',
+      cwd: join(userData, 'search-child'),
+      name: 'Worktree title',
+      parentProjectId: parent.id,
+      worktreeBranch: 'feat/search-palette',
+      baseBranch: 'main',
+    };
+    mkdirSync(child.cwd);
+    writeFileSync(join(userData, 'projects.json'), JSON.stringify([...projects, child]));
+    app = await launchElectron({
+      args: [join(__dirname, '..'), `--user-data-dir=${userData}`],
+      env: { ...process.env, SHELF_TEST_MODE: '1', NODE_ENV: 'test' } as Record<string, string>,
+    });
+    page = await app.firstWindow();
+    await expect(row(page, 'Alpha Workspace')).toBeVisible();
+  });
+
+  test.afterEach(async ({}, info) => {
+    try {
+      if (page && !page.isClosed() && info.status !== info.expectedStatus) {
+        await page.screenshot({ path: info.outputPath('search-failure.png'), timeout: 3000 }).catch(() => {});
+      }
+    } finally {
+      if (app) await closeTestApp(app);
+      rmSync(userData, { recursive: true, force: true });
+    }
+  });
+
+  for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
+    test(`shows recent and filtered results in ${theme}`, async ({}, info) => {
+      await selectTheme(page, theme);
+      await connect(page, 'Alpha Workspace');
+      await renameTab(page, 'Alpha Shell');
+      await connect(page, 'Beta Platform');
+
+      await doubleShift(page);
+      await expect(dialog(page).getByRole('group', { name: 'Recent' })).toBeVisible();
+      await expect(result(page, /Alpha Shell/)).toBeVisible();
+      await page.screenshot({ path: info.outputPath(`${theme}-recent.png`) });
+
+      await input(page).press('Escape');
+      await expect(dialog(page)).toBeHidden();
+
+      const snapshotGate = await app.evaluateHandle(({ ipcMain }, channel) => {
+        const original = Reflect.get(ipcMain, '_invokeHandlers').get(channel);
+        const { promise, resolve } = Promise.withResolvers<void>();
+        ipcMain.removeHandler(channel);
+        ipcMain.handle(channel, async event => {
+          await promise;
+          return original(event);
+        });
+        return resolve;
+      }, IPC.SEARCH_EVERYWHERE_SNAPSHOT);
+      await doubleShift(page);
+      await expect(dialog(page).getByRole('status', { name: 'Searching…' })).toBeVisible();
+      await input(page).press('Enter');
+      await snapshotGate.evaluate(resolve => resolve());
+      await snapshotGate.dispose();
+      await expect(dialog(page)).toBeHidden();
+      await expect(row(page, 'Alpha Workspace')).toHaveClass(/active/);
+
+      const opening = app.waitForEvent('window');
+      await row(page, 'Beta Platform').click({ button: 'right' });
+      await page.getByRole('button', { name: 'Open in Project Window' }).click();
+      const detached = await opening;
+      await expect(detached.locator('.tab-bar:visible .tab.active')).toBeVisible();
+      await expect(page.getByText('This project is open in a separate window.')).toBeVisible();
+      await doubleShift(page);
+      await input(page).fill('al');
+      await expect(dialog(page).getByRole('group', { name: 'Projects' })).toBeVisible();
+      await expect(dialog(page).getByRole('group', { name: 'Tabs' })).toBeVisible();
+      await expect(result(page, /Alpha Workspace/).locator('mark')).not.toHaveCount(0);
+      await expect(result(page, /Beta Platform.*Window/).filter({ has: page.locator('.search-everywhere-title', { hasText: 'Beta Platform' }) })).toBeVisible();
+      await expect(result(page, /Gamma Tools.*Disconnected/)).toBeVisible();
+      await page.screenshot({ path: info.outputPath(`${theme}-filtered.png`) });
+      await input(page).press('Escape');
+      await expect(dialog(page)).toBeHidden();
+    });
+  }
+
+  test('opens from the sidebar, ignores composed navigation, and connects a hidden project', async () => {
+    await connect(page, 'Alpha Workspace');
+    await page.getByRole('button', { name: 'Show connected only' }).click();
+    await expect(row(page, 'Gamma Tools')).toBeHidden();
+
+    await page.keyboard.press('Shift+a');
+    await page.keyboard.press('Shift');
+    await expect(dialog(page)).toBeHidden();
+    const button = page.getByRole('button', { name: 'Search Everywhere' });
+    await expect(button).toHaveAttribute('title', /Double Shift/);
+    await button.click();
+    await expect(input(page)).toBeFocused();
+    await input(page).fill('search-palette');
+    await expect(result(page, /feat\/search-palette.*Alpha Workspace.*Worktree/)).toBeVisible();
+    await input(page).fill('gt');
+    await expect(result(page, /Gamma Tools.*Disconnected/)).toBeVisible();
+    await expect(result(page, /Gamma Tools/).locator('.search-everywhere-title mark')).toHaveCount(2);
+    await input(page).press('Shift+Tab');
+    await expect(dialog(page).getByRole('tab', { name: 'Tabs' })).toHaveAttribute('aria-selected', 'true');
+    await expect(result(page, /Gamma Tools/)).toHaveCount(0);
+    await input(page).press('Tab');
+    await input(page).press('Tab');
+    await expect(dialog(page).getByRole('tab', { name: 'Projects' })).toHaveAttribute('aria-selected', 'true');
+    await input(page).dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+    await input(page).dispatchEvent('keydown', { key: 'Escape', isComposing: true });
+    await expect(dialog(page)).toBeVisible();
+    await expect(result(page, /Gamma Tools/)).toHaveAttribute('aria-selected', 'true');
+    await input(page).press('ArrowUp');
+    await input(page).press('ArrowDown');
+    await expect(result(page, /Gamma Tools/)).toHaveAttribute('aria-selected', 'true');
+    await expect(row(page, 'Alpha Workspace')).toHaveClass(/active/);
+    await input(page).press('Enter');
+    await expect(dialog(page)).toBeHidden();
+    await expect(row(page, 'Gamma Tools')).toHaveClass(/active/);
+    await expect(page.locator('.tab-bar:visible .tab')).toHaveCount(1);
+  });
+
+  test('finds live tabs and jumps in both directions across project windows', async () => {
+    await connect(page, 'Alpha Workspace');
+    await renameTab(page, 'Main Console');
+    await connect(page, 'Beta Platform');
+    await renameTab(page, 'Detached Console');
+    const opening = app.waitForEvent('window');
+    await row(page, 'Beta Platform').click({ button: 'right' });
+    await page.getByRole('button', { name: 'Open in Project Window' }).click();
+    const detached = await opening;
+    await expect(detached.locator('.tab-bar:visible .tab.active')).toContainText('Detached Console');
+    await expect(page.getByText('This project is open in a separate window.')).toBeVisible();
+    await detached.keyboard.press(`${modifier}+t`);
+    await expect(detached.locator('.tab-bar:visible .tab')).toHaveCount(2);
+    await expect(detached.locator('.tab-bar:visible .tab.active')).not.toContainText('Detached Console');
+
+    await doubleShift(detached);
+    await input(detached).fill('main console');
+    await expect(result(detached, /Main Console/)).toBeVisible();
+    await input(detached).press('Enter');
+    await expect(row(page, 'Alpha Workspace')).toHaveClass(/active/);
+    await expect(page.locator('.tab-bar:visible .tab.active')).toContainText('Main Console');
+
+    await doubleShift(page);
+    await input(page).fill('detached console');
+    await expect(result(page, /Detached Console.*Window/)).toBeVisible();
+    await input(page).press('Enter');
+    await expect(dialog(page)).toBeHidden();
+    await expect(detached.locator('.tab-bar:visible .tab.active')).toContainText('Detached Console');
+    expect(await page.evaluate(() => window.shelfApi.searchEverywhere.jump({ projectId: 'search-1', tabId: 'closed' }))).toBe(false);
+  });
+
+  test('rebinds and disables Double Shift in Settings', async () => {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('tab', { name: 'Shortcuts' }).click();
+    const binding = page.locator('.settings-shortcuts').getByRole('button', { name: 'Search Everywhere', exact: true });
+    await expect(binding).toHaveText('Double Shift');
+    await binding.click();
+    await page.keyboard.press('Alt+Shift+K');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(binding).toBeHidden();
+    await page.keyboard.press('Shift');
+    await page.keyboard.press('Shift');
+    await expect(dialog(page)).toBeHidden();
+    await page.keyboard.press('Alt+Shift+K');
+    await expect(input(page)).toBeFocused();
+    await input(page).press('Escape');
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('tab', { name: 'Shortcuts' }).click();
+    await binding.click();
+    await page.keyboard.press('Shift');
+    await page.keyboard.press('Shift');
+    await expect(binding).toHaveText('Double Shift');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await doubleShift(page);
+  });
+});

@@ -567,3 +567,10 @@ Agent Profiles 的單元測試核對設定遷移、明確空清單、穩定 ID �
 [TerminalView 單元測試](../src/renderer/components/TerminalView.test.ts) 以 xterm 替身和假計時器核對游標閃爍、WebGL 啟用與釋放、context loss 重試取消、PTY 訂閱的分頁派送與清理，以及背景分頁套用設定時略過 fit。[Terminal Search E2E](../e2e/terminal-search.spec.ts) 在 Electron 切換兩個分頁，核對背景分頁釋放 WebGL、暫停游標閃爍，並在切回時恢復渲染與焦點。
 
 [訂閱隔離測試](../src/renderer/store-subscriptions.test.ts) 核對四個 leaf store 的更新皆不通知全域 store。[記憶體 runtime 測試](../src/main/process-memory-manager.test.ts) 用假計時器核對每五分鐘的診斷取樣，以及停用、啟用、立即發布與再次停用。[記憶體 IPC 測試](../src/main/ipc/process-memory.test.ts) 核對停用時不派送與不提供 hydration 摘要。[Shell layout E2E](../e2e/shell-layout.spec.ts) 經 Electron 設定 IPC 核對即時顯示、停用後隱藏及重載後的摘要 hydration。Updater、Agent init gate、Sidebar connected filter 與 Features spec 涵蓋更新提示、重連、側欄及 Terminal。
+
+
+## Search Everywhere
+
+`npm run test:e2e -- e2e/search-everywhere.spec.ts e2e/features.spec.ts e2e/sidebar-project-label.spec.ts e2e/sidebar-connected-filter.spec.ts e2e/detached-project-window.spec.ts e2e/workspace-controls.spec.ts e2e/web-tab.spec.ts` exercises the modal, shortcut recording, scope switching, fuzzy highlights, recent destinations, composition handling, connecting a project hidden by the Sidebar filter and bidirectional cross-window tab navigation. The Search Everywhere spec saves Recent and filtered screenshots for Catppuccin Mocha and Latte. Window focus is asserted in the main-process test with a mocked Electron window. OS foreground behavior requires a native-focus run.
+
+The Search Everywhere unit tests cover fuzzy scoring, bare Shift timing, scoped runtime reports, stable destination IDs, stale jumps, focus after confirmation, and cancellation of outdated provider responses.

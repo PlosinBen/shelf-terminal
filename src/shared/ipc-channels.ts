@@ -1,4 +1,11 @@
 export const IPC = {
+  SEARCH_EVERYWHERE_OPEN: 'search-everywhere:open',
+  SEARCH_EVERYWHERE_REPORT: 'search-everywhere:report',
+  SEARCH_EVERYWHERE_SNAPSHOT: 'search-everywhere:snapshot',
+  SEARCH_EVERYWHERE_CHANGED: 'search-everywhere:changed',
+  SEARCH_EVERYWHERE_JUMP: 'search-everywhere:jump',
+  SEARCH_EVERYWHERE_NAVIGATE: 'search-everywhere:navigate',
+  SEARCH_EVERYWHERE_CONFIRM: 'search-everywhere:confirm',
   PROJECT_WINDOW_OPEN: 'project-window:open',
   PROJECT_WINDOW_FOCUS: 'project-window:focus',
   PROJECT_WINDOW_RETURN: 'project-window:return',

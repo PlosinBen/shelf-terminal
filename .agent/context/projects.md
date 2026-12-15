@@ -61,7 +61,7 @@ An empty connected-only list offers Show all projects when there are projects to
 
 ## projects#5 — Sidebar header actions preserve terminal focus  ·  [Decision]
 
-**Decision:** Settings, New Project, Search projects, and connected-filter buttons stay out of sequential Tab focus and prevent native focus transfer at mouse-down. Keyboard operation uses configurable shortcuts; the connected filter defaults to `mod+\`, while Split Right remains `mod+shift+\`.
+**Decision:** Settings, New Project, Search Everywhere, and connected-filter buttons stay out of sequential Tab focus and prevent native focus transfer at mouse-down. Keyboard operation uses configurable shortcuts; the connected filter defaults to `mod+\`, while Split Right remains `mod+shift+\`.
 
 **Reason:** Shelf is terminal-first: pointer activation of a header action must not move input focus away from the terminal, while shortcut actions provide the keyboard path without making one button in the header group behave differently from its peers.
 
@@ -114,25 +114,11 @@ Folder Picker treats a matching selection as reopening the first matching projec
 - The same path on distinct connection identities remains valid. A Git worktree remains distinct because its configured working directory differs.
 - Worktree discovery compares children within the scanned parent, so legacy duplicate main projects can cause a discovered checkout to collide with a child under the other parent. The batch remains rejected before persistence. Its error identifies both main project names/ids and the conflicting checkout when their effective targets match; other target conflicts must not be diagnosed as duplicate main projects. The message does not authorize automatic merging, reparenting or deletion.
 
-## projects#9 — Sidebar Project Search locates visible rows without filtering  ·  [Decision]
+## projects#9 — Search Everywhere discovers projects independently of the sidebar · [Decision]
 
-**Decision:** Project Search opens only from the Sidebar header's magnifying-glass button. It has no app-level shortcut and does not infer search intent from ordinary printable input. The button opens a focused input in a temporary row below the header.
+The Sidebar search button opens the same Search Everywhere overlay as the application shortcut. The Projects scope searches canonical names, worktree branches, parent names and connection locations, including projects hidden by connected-only mode. Enter switches to an existing project, starts its usual connection flow if needed, or focuses its detached window. Missing worktrees appear as unavailable.
 
-Search runs after the connected-only projection and performs a case-insensitive substring match against exactly the label displayed by each visible row: project name for a main project and branch name for a worktree child. It preserves every projected row, its order, and parent/child grouping; matches are highlighted rather than filtered.
-
-A nonempty query with zero matches offers Clear search. When the filter hides projects, Show all projects broadens the search while preserving the query. Both actions return focus to the search input. If the connected-only list is empty, its list-level message takes precedence.
-
-The focused input owns keyboard handling. Up/Down moves a transient candidate without changing the active project, Enter activates the candidate, and Escape cancels. Pointer activation keeps the Sidebar's existing immediate-switch behavior. Cancellation restores the element focused before search when it still exists; activation never restores focus into a project the user left.
-
-**Reason:** Explicit input focus gives search unambiguous keyboard ownership without adding a second global arbitration path across xterm, Agent inputs, webviews, overlays, and IME composition. Keeping search as location rather than filtering preserves spatial and worktree-group context and leaves the funnel as the single control that reduces the list. Separating candidate from active project prevents arrow navigation from repeatedly swapping the content pane.
-
-**Do not change casually because:** Hidden metadata in matching can produce results whose matching text is not visible. Searching outside the connected-only projection can produce an invisible candidate. Activating on candidate movement makes cancellation ambiguous and causes avoidable Terminal, Agent, or Web view switches. A future activation shortcut requires its own product decision and keybinding compatibility review.
-
-### Gotchas
-
-- Search navigation must use real visual project indices rather than indices from a separately filtered collection.
-- The input key handler must defer ArrowUp, ArrowDown, Enter, and Escape while IME composition is active; see `keybindings-shell#6`.
-- Icon toggle and Escape restore prior focus, while activation delegates focus to the destination project's existing view lifecycle.
+The Tabs scope uses runtime tabs in their current presentation window. Startup templates belong to project configuration and never represent running tabs. Disconnecting removes those tabs from search. See [Search Everywhere architecture](../architecture/search-everywhere.md).
 
 ## projects#10 — One ordered typed list owns project startup tabs  ·  [Decision]
 
@@ -152,15 +138,9 @@ Runtime `Save to Default` preserves the actual tab variant and its kind-specific
 
 **Do not change casually because:** UI-only filtering is insufficient: Worktree inheritance, renamed/removed tabs, and legacy configuration can still produce stale runtime targets. Execution must retain the Terminal type guard.
 
-## projects#12 — Search activation uses the current matches when candidate state lags  ·  [Gotcha]
+## projects#12 — Search selection follows the latest result list · [Gotcha]
 
-**Symptom:** Typing a project name and immediately pressing Enter can leave the search input open even though a matching row is highlighted.
-
-**Root cause:** Matching rows update from the query during render, while the selected candidate ID is reset in a later effect. Enter can run between those steps with a null or stale candidate ID.
-
-**Fix / note:** Enter resolves the candidate against the current match list and falls back to its first entry when the stored ID is absent. Arrow navigation still uses the explicit candidate state; an empty match list remains inactive. The Sidebar unit test covers null and stale IDs, and the project-search E2E covers immediate Enter after typing.
-
-**Related:** `projects#9`, `src/renderer/components/Sidebar.tsx`, `e2e/sidebar-project-search.spec.ts`.
+Provider results can change while the overlay is open. Resolve the selected ID against the current selectable rows and fall back to the first row when that ID disappears. Arrow navigation moves the candidate without activating it. Enter selects from that same list.
 
 ## projects#13 — Queue mutation meaning before reading a base; keep editor drafts independent  ·  [Decision]
 

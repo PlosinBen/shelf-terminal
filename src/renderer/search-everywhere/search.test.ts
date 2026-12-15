@@ -1,0 +1,118 @@
+import { describe, expect, it, vi } from 'vitest';
+import { recordRecent } from '@shared/search-recents';
+import { createDoubleShift } from '@shared/double-shift';
+import { createSearchCoordinator } from './coordinator';
+import { fuzzy } from './fuzzy';
+import type { SearchEverywhereItem, SearchEverywhereProvider } from './types';
+
+describe('fuzzy matching', () => {
+  it('prioritizes contiguous matches, then initials, then a general subsequence', () => {
+    const exact = fuzzy('SFTP', 'sf')!;
+    const initials = fuzzy('Shelf Files', 'sf')!;
+    const sequence = fuzzy('ShelfProfile', 'sf')!;
+    expect(exact.score).toBeGreaterThan(initials.score);
+    expect(initials.score).toBeGreaterThan(sequence.score);
+    expect(initials.indices).toEqual([0, 6]);
+    expect(fuzzy('Shelf', 'ls')).toBeUndefined();
+    expect(fuzzy('🍵中文', '中')?.indices).toEqual([1]);
+  });
+});
+
+describe('Double Shift', () => {
+  const shift = { key: 'Shift', code: 'ShiftLeft', repeat: false, isComposing: false,
+    altKey: false, ctrlKey: false, metaKey: false, keyCode: 16 };
+
+  it('requires two complete taps and can be used again', () => {
+    const { input } = createDoubleShift();
+    for (const time of [0, 400]) {
+      expect(input(shift, true, time)).toBe(false);
+      expect(input(shift, false, time + 10)).toBe(false);
+      expect(input(shift, true, time + 100)).toBe(false);
+      expect(input(shift, false, time + 110)).toBe(true);
+    }
+  });
+
+  it.each([{ key: 'a' }, { repeat: true }, { isComposing: true }, { ctrlKey: true }, { keyCode: 229 }])(
+    'invalidates a sequence when a key event contains %o', pollution => {
+      const { input } = createDoubleShift();
+      input(shift, true, 0);
+      input(shift, false, 10);
+      input({ ...shift, ...pollution }, true, 50);
+      input(shift, true, 100);
+      expect(input(shift, false, 110)).toBe(false);
+    },
+  );
+
+  it('ignores Shift when a printable key is held before the first tap', () => {
+    const { input } = createDoubleShift();
+    const key = { ...shift, key: 'a', code: 'KeyA' };
+    input(key, true, 0);
+    for (const time of [10, 100]) {
+      input(shift, true, time);
+      expect(input(shift, false, time + 10)).toBe(false);
+    }
+    input(key, false, 120);
+    input(shift, true, 130);
+    expect(input(shift, false, 140)).toBe(false);
+    input(shift, true, 150);
+    expect(input(shift, false, 160)).toBe(true);
+  });
+
+  it('rejects long holds and expired tap pairs', () => {
+    const { input } = createDoubleShift();
+    input(shift, true, 0);
+    input(shift, false, 400);
+    input(shift, true, 410);
+    expect(input(shift, false, 420)).toBe(false);
+    input(shift, true, 850);
+    expect(input(shift, false, 860)).toBe(false);
+  });
+});
+
+const item = (title: string): SearchEverywhereItem => ({ id: title, title, icon: null, score: 1, onSelect() {} });
+
+describe('provider coordination', () => {
+  it('publishes synchronous results immediately and settles providers independently', async () => {
+    const publish = vi.fn();
+    const { search } = createSearchCoordinator();
+    search([
+      { id: 'first', label: 'First', search: () => [item('sync')] },
+      { id: 'second', label: 'Second', search: async () => [item('later')] },
+      { id: 'third', label: 'Third', search: async () => { throw new Error('unavailable'); } },
+    ], 'query', publish);
+    expect(publish.mock.lastCall?.[0]).toMatchObject([{ items: [{ title: 'sync' }] }, { pending: true }, { pending: true }]);
+    await Promise.resolve();
+    expect(publish.mock.lastCall?.[0]).toMatchObject([
+      { items: [{ title: 'sync' }] }, { pending: false, items: [{ title: 'later' }] }, { pending: false, failed: true },
+    ]);
+  });
+
+  it('aborts and ignores a superseded response, and uses recents for an empty query', async () => {
+    const publish = vi.fn();
+    const { search } = createSearchCoordinator();
+    let signal: AbortSignal | undefined;
+    let complete!: (items: SearchEverywhereItem[]) => void;
+    const provider: SearchEverywhereProvider = {
+      id: 'test', label: 'Test',
+      search: (_, options) => {
+        signal = options.signal;
+        return new Promise(resolve => { complete = resolve; });
+      },
+      getRecents: () => [item('recent')],
+    };
+    search([provider], 'query', publish);
+    search([provider], '', publish);
+    expect(signal?.aborted).toBe(true);
+    complete([item('stale')]);
+    await Promise.resolve();
+    expect(publish).toHaveBeenCalledTimes(2);
+    expect(publish.mock.lastCall?.[0]).toMatchObject([{ label: 'Recent', items: [{ title: 'recent' }] }]);
+  });
+});
+
+it('deduplicates visited project and tab identities while keeping the most recent first', () => {
+  const project = { projectId: 'p' };
+  const tab = { projectId: 'p', tabId: 't' };
+  const otherTab = { projectId: 'q', tabId: 't' };
+  expect(recordRecent([project, tab, otherTab], tab)).toEqual([tab, project, otherTab]);
+});

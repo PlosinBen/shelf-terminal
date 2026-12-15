@@ -36,6 +36,15 @@ interface ShelfApi {
   };
   linkOpen: (input: import('../shared/link-open-intent').LinkOpenInput) => Promise<import('../shared/link-open-intent').LinkOpenResult>;
   openLocalDocument: (input: import('../shared/link-open-intent').LinkOpenInput) => Promise<import('../shared/link-open-intent').LinkOpenResult>;
+  searchEverywhere: {
+    onOpen(callback: () => void): () => void;
+    report(report: import('@shared/search-everywhere').SearchRuntimeReport): void;
+    snapshot(): Promise<import('@shared/search-everywhere').SearchSnapshot>;
+    jump(destination: import('@shared/search-recents').Destination): Promise<boolean>;
+    confirm(id: number, accepted: boolean): void;
+    onChanged(callback: () => void): () => void;
+    onNavigate(callback: (id: number, destination: import('@shared/search-recents').Destination) => void): () => void;
+  };
   projectWindow: {
     boot(): Promise<boolean>;
     open(projectId: string): Promise<void>;

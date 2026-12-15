@@ -1,3 +1,4 @@
+import { SEARCH_EVERYWHERE_ACTION } from '@shared/search-everywhere';
 import React from 'react';
 import { moveMenuFocus } from '../../utils/renderer-overlay';
 import { comboToLabel } from '../../hooks/useKeybindings';
@@ -20,6 +21,7 @@ const ACTION_LABELS: Record<KeybindingAction, string> = {
   nextTab: 'Next Tab',
   openSettings: 'Settings',
   search: 'Search',
+  [SEARCH_EVERYWHERE_ACTION]: 'Search Everywhere',
   toggleSplitRight: 'Split Right',
   [TOGGLE_CONNECTED_FILTER_ACTION]: 'Toggle Connected Filter',
   openCommandPicker: 'Quick Commands',
@@ -67,13 +69,15 @@ export function ShortcutsSettingsTab({ draft, recordingAction, setRecordingActio
           <label className="settings-label" htmlFor={`settings-shortcut-${action}`}>{ACTION_LABELS[action]}</label>
           <button
             id={`settings-shortcut-${action}`}
-            aria-description={recordingAction === action ? 'Press a key combo, Backspace to clear, or Escape to cancel.'
+            aria-description={recordingAction === action ? (action === SEARCH_EVERYWHERE_ACTION
+              ? 'Press Shift twice or enter a key combo. Backspace clears and Escape cancels.'
+              : 'Press a key combo, Backspace to clear, or Escape to cancel.')
               : (comboToLabel(draft.keybindings[action]) || 'Unbound')}
             className={`keybinding-btn ${recordingAction === action ? 'recording' : ''}`}
             onClick={() => setRecordingAction(recordingAction === action ? null : action)}
           >
             {recordingAction === action
-              ? 'Press key combo...'
+              ? (action === SEARCH_EVERYWHERE_ACTION ? 'Press keys or Shift twice…' : 'Press key combo...')
               : (comboToLabel(draft.keybindings[action]) || 'Unbound')}
           </button>
         </div>

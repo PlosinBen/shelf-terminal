@@ -33,6 +33,7 @@ import { registerWorkerAuthorization } from './worker-authorization';
 import { IPC } from '@shared/ipc-channels';
 import { APP_EXIT_DECISION } from '@shared/app-exit';
 import { createAppExitBridge, createAppExitController } from './app-exit';
+import { bindSearchWindow, registerSearchEverywhereHandlers } from './search-everywhere';
 import { bindAttentionWindow, registerAttentionHandlers } from './attention';
 
 applyUserDataIsolation();
@@ -58,6 +59,7 @@ function createWindow() {
   });
   setMainWindow(win);
   bindAttentionWindow(win.webContents);
+  bindSearchWindow(win.webContents);
   win.webContents.on('did-attach-webview', (_event, guest) => {
     guest.on('before-input-event', (event, input) => {
       if (input.type === 'keyDown' && isOrdinaryReloadKey(input, isMac)) {
@@ -178,6 +180,7 @@ function createWindow() {
 registerAllIpcHandlers();
 registerPerformanceMetricsHandlers();
 registerAttentionHandlers();
+registerSearchEverywhereHandlers();
 registerProjectWindowHandlers(hasPendingProjectPermission, () => exitController.committed());
 const presentWorkerAuthorization = registerWorkerAuthorization(() => exitController.preparing() || exitController.committed());
 // ── App lifecycle ──

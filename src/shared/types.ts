@@ -1,3 +1,4 @@
+import { SEARCH_EVERYWHERE_ACTION } from './search-everywhere';
 import type { AgentDiff } from '@shared/agent-diff';
 import type { AgentInitRecovery } from './agent-init-recovery';
 import type { AgentInputAttachmentKind, AgentInputMessage } from './agent-input';
@@ -391,6 +392,7 @@ export type KeybindingAction =
   | 'toggleMcp'
   | 'toggleBackup'
   | 'toggleAutopilot'
+  | typeof SEARCH_EVERYWHERE_ACTION
   | 'toggleAttentionQueue'
   | typeof FOCUS_WORKSPACE_CONTROLS_ACTION
   | 'quickNote'

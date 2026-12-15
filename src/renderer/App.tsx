@@ -1,3 +1,6 @@
+import { SearchEverywhere } from './components/SearchEverywhere';
+import { useSearchRuntime } from './search-everywhere/use-search-runtime';
+import { setSearchEverywhereVisible } from './store-ui';
 import { SOURCE_PANE_TAB_ATTRIBUTE } from '@shared/authorization';
 import { projectAgentProviderEntries } from '@shared/agent-providers';
 import { ShelfModalSurface } from './components/ShelfModalSurface';
@@ -381,8 +384,10 @@ export function App() {
       return next;
     });
   }, []);
-  const { projects, activeProjectIndex, activeProjectId, sidebarVisible, settingsVisible, commandPickerVisible, devToolsVisible, notesVisible, gitVisible, skillsVisible, mcpVisible, backupVisible, editingProjectIndex, settings, worktreeScans, appExitPreparing, quickNoteProjectId } = useStore();
+  const { projects, activeProjectIndex, activeProjectId, sidebarVisible, settingsVisible, commandPickerVisible, searchEverywhereVisible, devToolsVisible, notesVisible, gitVisible, skillsVisible, mcpVisible, backupVisible, editingProjectIndex, settings, worktreeScans, appExitPreparing, quickNoteProjectId } = useStore();
   useKeybindings();
+  const searchDestination = useSearchRuntime(suspendedProject);
+  const dismissSearch = useCallback(() => setSearchEverywhereVisible(false), []);
   const detachedProjects = getDetachedProjects();
 
   useEffect(() => {
@@ -1248,7 +1253,7 @@ export function App() {
     project.id !== suspendedProject && !detachedProjects.includes(project.id));
   const activeProjectDetached = !detachedProjectId && activeProject && detachedProjects.includes(activeProject.id);
   const connectPromptFocusBlocked = projects.some(project => project.id === quickNoteProjectId)
-    || settingsVisible || commandPickerVisible || editingProjectIndex !== null || appExitPreparing;
+    || settingsVisible || commandPickerVisible || searchEverywhereVisible || editingProjectIndex !== null || appExitPreparing;
   // Stable across unrelated store updates; reattach only when overlay ownership
   // changes or the keyed Project prompt mounts. See keybindings-shell#8.
   const focusConnectPrompt = useCallback((element: HTMLDivElement | null) => {
@@ -1414,6 +1419,8 @@ export function App() {
       <SettingsPanel />
       <ProjectEditPanel />
       <CommandPicker />
+      {searchEverywhereVisible && <SearchEverywhere active={searchDestination}
+        dismiss={dismissSearch} onError={setWindowError} />}
       <QuickNoteOverlay />
       <WorktreeDialog />
       <WorktreeCloseGate />

@@ -3,6 +3,8 @@ import { AUTHORIZATION_IPC, type AuthorizationPane, type AuthorizationRequest } 
 import type { AgentHistoryApi } from '@shared/agent-history';
 import type { ConsultationApi } from '@shared/agent-consultation';
 import { PROJECT_WINDOW_PRELOAD_ARGUMENT, type ProjectWindowSnapshot } from '@shared/project-window';
+import type { SearchRuntimeReport } from '@shared/search-everywhere';
+import type { Destination } from '@shared/search-recents';
 import { ATTENTION_IPC, type AttentionBlocker, type AttentionHandoff, type AttentionItem, type AttentionWorker } from '@shared/attention';
 import type { SSHTarget } from '@shared/types';
 import type { AutopilotSnapshot, DesktopWorkerRequest, TaskControl } from '@shared/autopilot';
@@ -18,6 +20,7 @@ import { OPEN_SHELF_MODAL_SURFACE } from '@shared/shelf-modal';
 
 const detached = process.argv.includes(PROJECT_WINDOW_PRELOAD_ARGUMENT);
 const projectWindowInvokes = new Set<string>([
+  IPC.SEARCH_EVERYWHERE_SNAPSHOT, IPC.SEARCH_EVERYWHERE_JUMP,
   AUTHORIZATION_IPC.current, IPC.WEB_PERMISSION_RESOLVE, IPC.WEB_BROWSER_OPEN_RESOLVE,
   ATTENTION_IPC.jump, ATTENTION_IPC.confirmJump, ATTENTION_IPC.workers,
   IPC.PROJECT_WINDOW_BOOT, IPC.PROJECT_WINDOW_CAPTURED, IPC.PROJECT_WINDOW_READY, IPC.PROJECT_WINDOW_RETURN,
@@ -32,6 +35,7 @@ const projectWindowInvokes = new Set<string>([
   DELEGATION.IPC.RENAME, DELEGATION.IPC.PREPARE_CLOSE,
 ]);
 const projectWindowSends = new Set<string>([
+  IPC.SEARCH_EVERYWHERE_REPORT, IPC.SEARCH_EVERYWHERE_CONFIRM,
   ATTENTION_IPC.report, AUTHORIZATION_IPC.pane,
   IPC.PTY_INPUT, IPC.PTY_RESIZE, IPC.PTY_MUTE, IPC.APP_EXIT_RESULT, IPC.APP_DEBUG_LOG,
 ]);
@@ -88,6 +92,15 @@ if (process.argv.includes(METRICS_PRELOAD_ARGUMENT)) {
     onWorkers: (callback: (workers: AttentionWorker[]) => void) => onProjectWindowEvent(ATTENTION_IPC.workers, callback),
   },
   onSystemResume: (callback: () => void) => onProjectWindowEvent(IPC.WINDOW_SYSTEM_RESUMED, callback),
+  searchEverywhere: {
+    onOpen: (callback: () => void) => onProjectWindowEvent(IPC.SEARCH_EVERYWHERE_OPEN, callback),
+    report: (report: SearchRuntimeReport) => ipcRenderer.send(IPC.SEARCH_EVERYWHERE_REPORT, report),
+    snapshot: () => ipcRenderer.invoke(IPC.SEARCH_EVERYWHERE_SNAPSHOT),
+    jump: (destination: Destination) => ipcRenderer.invoke(IPC.SEARCH_EVERYWHERE_JUMP, destination),
+    confirm: (id: number, accepted: boolean) => ipcRenderer.send(IPC.SEARCH_EVERYWHERE_CONFIRM, id, accepted),
+    onChanged: (callback: () => void) => onProjectWindowEvent(IPC.SEARCH_EVERYWHERE_CHANGED, callback),
+    onNavigate: (callback: (id: number, destination: Destination) => void) => onProjectWindowEvent(IPC.SEARCH_EVERYWHERE_NAVIGATE, callback),
+  },
   projectWindow: {
     boot: () => ipcRenderer.invoke(IPC.PROJECT_WINDOW_BOOT),
     open: (projectId: string) => ipcRenderer.invoke(IPC.PROJECT_WINDOW_OPEN, projectId),

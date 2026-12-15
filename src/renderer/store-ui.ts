@@ -15,6 +15,7 @@ export interface UiSliceSnapshot {
   sidebarVisible: boolean;
   settingsVisible: boolean;
   searchVisible: boolean;
+  searchEverywhereVisible: boolean;
   commandPickerVisible: boolean;
   devToolsVisible: boolean;
   notesVisible: boolean;
@@ -33,6 +34,7 @@ let sidebarVisible = true;
 let appExitPreparing = false;
 let settingsVisible = false;
 let searchVisible = false;
+let searchEverywhereVisible = false;
 let commandPickerVisible = false;
 let devToolsVisible = false;
 let notesVisible = false;
@@ -56,6 +58,7 @@ export function getUiSliceSnapshot(): UiSliceSnapshot {
     sidebarVisible,
     settingsVisible,
     searchVisible,
+    searchEverywhereVisible,
     commandPickerVisible,
     devToolsVisible,
     notesVisible,
@@ -113,6 +116,11 @@ export function toggleSettings() {
 
 export function getSettings(): AppSettings {
   return settings;
+}
+
+export function setSearchEverywhereVisible(value: boolean) {
+  searchEverywhereVisible = value;
+  publishUiSlice();
 }
 
 export function toggleSearch() {
@@ -236,6 +244,7 @@ export function resetUiStoreForTests() {
   sidebarVisible = true;
   settingsVisible = false;
   searchVisible = false;
+  searchEverywhereVisible = false;
   commandPickerVisible = false;
   devToolsVisible = false;
   notesVisible = false;

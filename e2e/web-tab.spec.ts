@@ -367,6 +367,25 @@ async function openWebTab(page: Page) {
 }
 
 test.describe('web tab', () => {
+  test('opens Search Everywhere with Double Shift from the focused Web guest', async ({ shelfApp: { app, page } }) => {
+    await setupProject(page);
+    await openWebTab(page);
+    await page.locator('webview').click();
+    await app.evaluate(({ webContents }) => {
+      const guest = webContents.getAllWebContents().find(contents => contents.getType() === 'webview');
+      if (!guest) throw new Error('Expected Web tab guest');
+      guest.focus();
+      for (let tap = 0; tap < 2; tap++) {
+        guest.sendInputEvent({ type: 'keyDown', keyCode: 'Shift' });
+        guest.sendInputEvent({ type: 'keyUp', keyCode: 'Shift' });
+      }
+    });
+    const search = page.getByRole('dialog', { name: 'Search Everywhere' });
+    await expect(search.getByRole('combobox')).toBeFocused();
+    await search.getByRole('combobox').press('Escape');
+    await expect(search).toBeHidden();
+  });
+
   test('switches Shelf tabs by number with focus inside the web page', async ({ shelfApp: { app, page: shell } }) => {
     const page = await setupProject(shell);
     await openWebTab(page);

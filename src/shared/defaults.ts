@@ -1,3 +1,4 @@
+import { DOUBLE_SHIFT, SEARCH_EVERYWHERE_ACTION } from './search-everywhere';
 import { FOCUS_WORKSPACE_CONTROLS_ACTION, TOGGLE_CONNECTED_FILTER_ACTION, type AppSettings, type KeybindingConfig } from './types';
 import { LOCAL_WINDOWS_TERMINAL_SHELL } from './terminal-shell';
 import { TERMINAL_JUMP_ACTION, TERMINAL_SELECTION_DRAFT_ACTION } from './terminal-shell-integration';
@@ -13,6 +14,7 @@ export const DEFAULT_KEYBINDINGS: KeybindingConfig = {
   nextTab: 'mod+shift+]',
   openSettings: 'mod+,',
   search: 'mod+f',
+  [SEARCH_EVERYWHERE_ACTION]: DOUBLE_SHIFT,
   toggleSplitRight: 'mod+shift+\\',
   [TOGGLE_CONNECTED_FILTER_ACTION]: 'mod+\\',
   openCommandPicker: 'mod+p',

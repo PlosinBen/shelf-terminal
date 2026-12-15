@@ -22,6 +22,7 @@ title: shelf-terminal — Intent → File Index
 | Agent history 退出 gate | `app-exit.ts` + `../shared/app-exit.ts` | main 退出 controller、correlated bridge、timeout／Retry／Cancel／Force 與共享 payload |
 | 共享 app 狀態 | `app-state.ts` | `mainWindow` / `cachedSettings` 的 getter/setter，index 與 ipc 共用單一來源 |
 | IPC handler（按領域分檔） | `ipc/` (`index.ts` + `pty`/`project`/`connector`/`git`/`file-transfer`/`dialog`/`settings`/`logs`/`web`/`notes`/`skills`/`mcp`/`config-backup`/`updater`/`process-memory`/`agent-board`/`external-url-intent`/`find`) | 各檔 export `registerXxxHandlers()`，`ipc/index.ts` 匯總註冊 |
+| Search Everywhere runtime | `search-everywhere.ts` | 彙整 canonical projects 與視窗活分頁、近期紀錄、跨窗跳轉確認 |
 | Detached project presentation | `detached-project-windows.ts`, `ipc/main-frame.ts` | 頂層 Project window、交接與 sender scope |
 | PTY 重播 | `pty-manager.ts`、`pty-replay-buffer.ts` | PTY 呈現視窗、退出補發與行對齊輸出緩衝 |
 | Process memory current state + summary clock | `process-memory-manager.ts` | 註冊 App/dispatcher/exec sources、接收 latest reports、計算 freshness rollups、記錄診斷摘要，依顯示設定啟停 renderer 發布 |
@@ -290,7 +291,7 @@ title: shelf-terminal — Intent → File Index
 | 待處理清單 | `attention-queue.ts`、`components/AttentionQueue.tsx`、`src/main/attention.ts`、`src/main/attention-registry.ts` | 本地阻塞投影、全 App 排序與視窗移交、底欄與獨立視窗工具列入口。見 [renderer-shell#6](context/renderer-shell.md#renderer-shell6--待處理清單) |
 | Memory rollup formatting | `components/MemoryDisplay.tsx` | footer/per-tab summary selection primitives 與 MiB/GiB display formatting |
 | Worktree scan feedback | `components/WorktreeScanWarning.tsx`, `App.tsx`, `store-projects.ts` | Main warning/Rescan, missing-child state page, central scan application and runtime status |
-| Sidebar | `components/Sidebar.tsx`、`agentTabStore.ts` | Project 列表、connected-only filter、displayed-label search/navigation、拖曳排序、右鍵選單、worktree branch、Agent 狀態圓點與連線異常插頭 |
+| Sidebar | `components/Sidebar.tsx`、`agentTabStore.ts` | Project 列表、connected-only filter、Search Everywhere 按鈕、拖曳排序、右鍵選單、worktree branch、Agent 狀態圓點與連線異常插頭 |
 | Tab bar | `components/TabBar.tsx` | 可水平捲動的分頁、色彩、排序、重命名、未讀與 + |
 | 選單邊界 | `menu-position.ts` | 側欄與 TabBar 選單共用的視窗座標計算 |
 | Agent provider icons | `components/AgentProviderIcon.tsx` + `assets/agent-providers/README.md` | Provider 本地 SVG 映射、fallback、素材來源及授權紀錄 |
@@ -310,6 +311,7 @@ title: shelf-terminal — Intent → File Index
 | Feature-note config edit rule | `feature-note-config-edit.ts` | main config canonicalization 與 child snapshot read-only save rule |
 | Worktree 關閉 gate | `components/WorktreeCloseGate.tsx` | Finish/Abandon gate：note preflight、Only merge、Abandon note discard confirmation、teardown 與 completion event |
 | Project-level notice banner | `components/ProjectNoticeBanner.tsx` + `project-notice.ts` | Project success and warning notices with latest-wins, dismiss, and pauseable expiry |
+| Search Everywhere overlay | `components/SearchEverywhere.tsx`、`search-everywhere/` | Provider 註冊、模糊比對、查詢取消、作用中視窗摘要發布與跳轉 |
 | Saved SSH project connection | `App.tsx`, `ssh-project-connect.ts`, `components/SshProjectConnectError.tsx` | Sidebar connect, host-key confirmation, and project-scoped password retry |
 | 刪除確認 | `components/RemoveConfirmDialog.tsx` | Remove project 確認 modal，可勾選清理 worktree files |
 | Notes 面板 | `components/NotesView.tsx` | ⌘N 右側 panel，per-project markdown scratch pad（preview/edit、貼圖、auto-save） |

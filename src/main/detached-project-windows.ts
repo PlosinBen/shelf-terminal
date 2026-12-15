@@ -6,6 +6,7 @@ import { PROJECT_WINDOW_PRELOAD_ARGUMENT, PROJECT_WINDOW_QUERY, type ProjectWind
 import { getMainWindow, getSettings } from './app-state';
 import { beginAttentionTransfer, bindAttentionWindow, finishAttentionTransfer, forgetAttention } from './attention';
 import { bindDetachedProjectFrame, isMainWindowFrame, registeredTabProject, releaseDetachedProjectFrame, requireMainWindowFrame, setProjectTabOwner } from './ipc/main-frame';
+import { bindSearchWindow } from './search-everywhere';
 import { suspendPtyPresentation } from './pty-manager';
 import { getProjectsRepository } from './projects/repository-provider';
 
@@ -138,6 +139,7 @@ export function registerProjectWindowHandlers(hasPendingPermission: (projectId: 
     windows.set(projectId, entry);
     bindDetachedProjectFrame(projectId, contents);
     bindAttentionWindow(contents);
+    bindSearchWindow(contents);
     contents.on('render-process-gone', () => {
       if (windows.get(projectId) === entry && !window.isDestroyed()) window.destroy();
     });

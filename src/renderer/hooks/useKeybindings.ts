@@ -1,3 +1,7 @@
+import { isModifierKey, keyCombo } from '@shared/key-combo';
+import { DOUBLE_SHIFT, SEARCH_EVERYWHERE_ACTION } from '@shared/search-everywhere';
+import { createDoubleShift } from '@shared/double-shift';
+import { setSearchEverywhereVisible } from '../store-ui';
 import { useEffect, useRef } from 'react';
 import {
   toggleProjectList,
@@ -29,26 +33,10 @@ import {
 
 export const isMac = navigator.platform.toUpperCase().includes('MAC');
 
-function isModifierKey(key: string): boolean {
-  return ['Meta', 'Control', 'Shift', 'Alt'].includes(key);
-}
-
-function eventToCombo(e: KeyboardEvent): string {
-  const parts: string[] = [];
-  if (isMac ? e.metaKey : e.ctrlKey) parts.push('mod');
-  if (e.shiftKey) parts.push('shift');
-  if (e.altKey) parts.push('alt');
-
-  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-  if (!isModifierKey(e.key)) {
-    parts.push(key);
-  }
-  return parts.join('+');
-}
-
 export function useKeybindings() {
   const { projects, activeProjectIndex, activeProjectId, hideDisconnected, settings } = useStore();
   const bindings = settings.keybindings;
+  const doubleShift = useRef(createDoubleShift()).current;
   const previousControlFocus = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -135,13 +123,26 @@ export function useKeybindings() {
     }
     const handler = (e: KeyboardEvent) => {
       if (getUiSliceSnapshot().appExitPreparing) {
+        doubleShift.reset();
         e.preventDefault();
         e.stopImmediatePropagation();
         return;
       }
-      if (document.activeElement?.matches('.keybinding-btn.recording')) return;
-      const raw = comboToAction.get(eventToCombo(e));
+      const recording = document.activeElement?.matches('.keybinding-btn.recording');
+      if (bindings[SEARCH_EVERYWHERE_ACTION] === DOUBLE_SHIFT) {
+        if (recording || (e.key === 'Shift' && hasRendererOverlay())) doubleShift.reset();
+        else doubleShift.input(e, true, performance.now());
+      }
+      if (recording) return;
+      const raw = comboToAction.get(keyCombo(e, isMac));
       if (!raw) return;
+      if (raw === SEARCH_EVERYWHERE_ACTION) {
+        if (e.isComposing || e.keyCode === 229 || e.repeat || hasRendererOverlay()) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setSearchEverywhereVisible(true);
+        return;
+      }
       const modal = document.querySelector(OPEN_SHELF_MODAL_SURFACE);
       if (raw === 'toggleAttentionQueue') {
         const ownModal = modal?.classList.contains(ATTENTION_SURFACE);
@@ -173,14 +174,32 @@ export function useKeybindings() {
       }
     };
 
+    const release = (event: KeyboardEvent) => {
+      if (bindings[SEARCH_EVERYWHERE_ACTION] !== DOUBLE_SHIFT || (event.key === 'Shift' && hasRendererOverlay())
+        || getUiSliceSnapshot().appExitPreparing || document.activeElement?.matches('.keybinding-btn.recording')) {
+        doubleShift.reset();
+      } else if (doubleShift.input(event, false, performance.now())) {
+        setSearchEverywhereVisible(true);
+      }
+    };
+    const stopGuest = window.shelfApi.searchEverywhere.onOpen(() => {
+      if (!hasRendererOverlay() && !getUiSliceSnapshot().appExitPreparing) setSearchEverywhereVisible(true);
+    });
+    window.addEventListener('keyup', release, true);
+    window.addEventListener('compositionstart', doubleShift.reset, true);
+    window.addEventListener('blur', doubleShift.reset);
     window.addEventListener('keydown', handler, true);
     window.addEventListener('keydown', leaveWorkspaceControls);
     return () => {
       unsubscribe();
+      stopGuest();
+      window.removeEventListener('keyup', release, true);
+      window.removeEventListener('compositionstart', doubleShift.reset, true);
+      window.removeEventListener('blur', doubleShift.reset);
       window.removeEventListener('keydown', handler, true);
       window.removeEventListener('keydown', leaveWorkspaceControls);
     };
-  }, [projects, activeProjectIndex, activeProjectId, hideDisconnected, bindings]);
+  }, [projects, activeProjectIndex, activeProjectId, hideDisconnected, bindings, doubleShift]);
 }
 
 // Utility: convert a combo string to display label
@@ -192,5 +211,5 @@ export function comboToLabel(combo: string): string {
 export function recordCombo(e: KeyboardEvent): string | null {
   // Ignore bare modifier presses
   if (isModifierKey(e.key)) return null;
-  return eventToCombo(e);
+  return keyCombo(e, isMac);
 }
