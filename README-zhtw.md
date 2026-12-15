@@ -2,59 +2,78 @@
 
 > English: [README.md](./README.md)
 
-跨平台、以 project 為單位的 terminal 管理工具，用 Electron 打造。替代 tmux 處理多專案 CLI 工作流。
+跨平台、以專案為單位的終端機管理工具，以 Electron 打造——從 tmux 替代方案成長而成的 Agent 工作台。
+
+![Shelf Terminal 工作區總覽](docs/images/hero-workspace.png)
 
 ## Shelf 是什麼
 
-Shelf 是一個 project-based 的 terminal 管理工具 — 讓你同時開 10+ 個 terminal、橫跨多個專案，卻不用花心力整理 window / session。它是 tmux + session 管理 plugin 的精神接班人，目標是比那條路順手。Agent view（Claude Code / Copilot CLI 等）是附加功能，不是核心賣點。
+Shelf 是一個以專案為核心的終端機管理工具，圍繞單一心智模型設計：每個專案綁定一個目錄與執行環境（Local、SSH、Docker 或 WSL），並在同一個空間內管理該專案的所有終端機、CLI Agent 對話、筆記與變更檢視。
 
-## 為什麼做這個
+專案級終端機管理仍是核心底座——讓 10+ 個跨專案終端機井然有序，不需手動整理視窗與 session。建立在同一套專案模型之上，Shelf 進一步整合了專用的 Agent 工作台（Claude Code、Copilot CLI、Codex、Antigravity）、Git worktree 委派、唯讀顧問審查與輕量開發小工具，讓日常 CLI 工作流集中在同一介面完成。
 
-以前長期重度使用 tmux，但隨著手上專案數量變多，window / session 管理變得很困擾 — 視窗狀態要靠 plugin 才能存，找東西還是很麻煩。日常工作平均開著 10+ 個 terminal — 自從 vibing CLI 工具（Claude Code、Copilot CLI）進入我的工作流，數量只多不少。
+## 為什麼會有 Shelf
 
-工作流也在這段時間悄悄轉變。原本是 terminal + JetBrains IDE 雙主場，vibing 之後逐漸把重心移到 CLI，IDE 退居二線、只剩看 code 的功能。重心一旦從 IDE 搬到 terminal，terminal 本身的順手程度就變成關鍵痛點 — 它不再是輔助工具，而是主舞台。
+Shelf 起因於長期在 macOS、Windows（WSL）、SSH 主機與 Docker 容器間重度使用 tmux 的經驗。雖然 tmux 搭配外掛已能補齊大部分的 session 保存需求，但在多台機器與不同作業系統之間維持一致的快捷鍵、外掛與操作習慣，仍會隨時間逐漸漂移。當開發工作流轉向以 CLI 為主、同時並行多個專案並搭配 AI coding agent 時，終端機層的操作順手度成為核心瓶頸。
 
-Agent view 是另一個獨立的起點。CLI agent（Claude Code、Copilot CLI 之類）本身夠強，但 input area 的體驗很弱 — 多行輸入、回頭修改、貼長段 prompt 都跟一般使用者的習慣不一樣，每次都要重新適應。我想要一個「terminal 該有的力量 + 編輯器該有的順手 input」的混合體。
+CLI agent 也帶來另一層摩擦：在終端機內雖然強大，但多行 prompt 編輯、回頭修改前段文字與檢視長篇輸出，體驗仍與一般編輯器落差明顯。隨著 agent 在日常工作中的比重越來越高，Shelf 從終端機管理工具自然演進為 Agent 工作台，並內建 Notes 與 DevTools 以減少切換外部小工具的成本——同時守住一條明確邊界：**Shelf 不是 IDE**。
 
-為什麼自己做而不是用 Warp / Cursor / Zed / Wave？用別人的東西就是要遷就 — 不順手就只能發 PR 等 release，或自己 fork 維護。現在 vibe coding 成本很低，與其每次踩到不順手都繞路，不如自己做一個真正貼合自己工作流的工具。
+## 設計原則：保存狀態，而非程序（Persists State, Not Processes）
+
+Shelf 刻意將**工作區狀態**與**作業系統活程序**分開處理：
+
+- **Shelf 保存的內容**：專案定義、環境設定、預設分頁範本、Quick Commands、Agent 對話歷史（SQLite）、尚未移除的唯讀顧問與對話紀錄、Notes、App 層 Skills／MCP 設定，以及 Search Everywhere 最近專案紀錄。
+- **Shelf 不保存的內容**：在結束 App 或連線中斷時維持前景執行中的 shell 程序。
+
+唯讀顧問的休眠機制正是這條原則的直接示範：顧問完成一輪回覆並閒置五分鐘後，Shelf 會釋放背後的 CLI 程序並將該筆諮詢標示為 **Sleeping**，但本機仍完整保留對話紀錄，即使關閉分頁、中斷專案連線或重啟 Shelf 都不會遺失；需要追問時再按需喚醒程序接續原對話。
 
 ## 適合誰用
 
-Shelf 不是針對某個角色設計（前端 / 後端 / SRE 都可能），而是針對某種 **工作流習慣**。
+Shelf 針對的不是特定職務（前端／後端／SRE 皆適用），而是一種**工作流型態**：
 
 **適合的工作流**：
+- **多專案並行**：日常同時推進多個 repo、Git worktree 與執行環境，頻繁切換上下文
+- **CLI 為主**：以終端機與 CLI agent 作為主要工作面，IDE／Editor 退居程式碼閱讀與輔助角色
+- **重度 Agent 協作**：常駐使用 Claude Code、Copilot CLI、Codex 或 Antigravity 進行開發與審查
+- **跨環境日常開發**：在 macOS 與 Windows（WSL）桌面上工作，將 Local、SSH、Docker、WSL 視為同等一等公民
 
-- **多專案並行**：同時手上掛著多個 project，需要快速切換 working tree / 環境，而不是一次只開一個專案做完再開下一個
-- **CLI 為主**：日常重心在 terminal，IDE / Editor 是輔助；習慣用 CLI 完成大部分工作
-- **大量 vibing coding**：常駐使用 Claude Code / Copilot CLI 等 agent 工具寫 code
-- **跨平台**：macOS / Windows (WSL) 雙主場，遠端 (SSH / Docker) 也是日常戰場
-
-**明確不適合**：需要大型整合環境（IDE-class）的人。如果你想要的是 file tree、LSP、debugger、refactor 工具、graphical git client 通通在同一個視窗，那 VSCode / JetBrains 才是對的工具 — Shelf 適合的是「IDE / Editor 已經有了，但 terminal 那層想要更順手」的人。
+**不適合的情境**：
+- **尋找整合式 IDE**：如果你期待單一視窗內建 file tree、LSP、debugger、重構工具與完整圖形化 Git 介面，VS Code 或 JetBrains 才是合適的選擇。Shelf 專注在編輯器之外的終端機與 Agent 層。
+- **需要伺服器端 Detachable Session**：如果你的工作流要求遠端長時執行程序在網路斷線或用戶端關閉後仍於多工器層存活，應繼續使用 `tmux`（或在 Shelf 的終端機分頁內執行 `tmux`）。
 
 ## 典型工作流
 
-我手邊大概有 10 個 project 同時掛著，但不會全部 connected — 只有真正在處理中的那幾個會連線。實際工作節奏是「**幾乎一直在切專案**」：通常是某個 project 的 agent 還在思考時，就快速切到另一個 project 繼續做事，agent 跑完再切回來看結果。
+常見配置會在側欄掛載 10+ 個專案，只連線當下正在處理的幾個。工作節奏以**高頻切換**為主——當一個專案或 worktree 的 agent 正在執行時，透過 Search Everywhere（連按兩下 `Shift`）或快捷鍵跳到另一個專案繼續處理，完成後再切回檢視結果。
 
-各區塊的實際使用頻率：
+| 介面 | 定位 |
+|------|------|
+| Terminal | 跨 Local、SSH、Docker、WSL 的核心終端機操作面 |
+| Agent View | 專用多行輸入框、串流歷史、工具授權與 session 控制 |
+| Notes | 專案級 Markdown 筆記與貼圖，隨時記錄排查線索與決策 |
+| DevTools | 內建 Base64 / JSON / URL / UUID / Timestamp / Hash 常用工具 |
 
-| 區塊 | 頻率 | 用途 |
-|------|------|------|
-| Terminal | 全時間 | 主舞台 |
-| Agent View | 常駐（connected 專案都開著） | vibing |
-| Notes | 需要時 | 過程踩雷 / 想法順手記下來 |
-| DevTools | debug 時順手 | Base64 / JSON / URL / Hash 等開發小工具，以前要另外裝 app 或開線上版，內建之後 debug 時直接 ⌘D 就能用 |
+## 核心優勢
 
-## Shelf 比較有感的時刻
+1. **極低摩擦的工作區切換** — 透過 Search Everywhere（連按兩下 `Shift`）、側欄或快捷鍵，跨專案、Git worktree 與獨立視窗的活分頁即時跳轉，不需手動維護多工器視窗清單。
 
-1. **快速切 project** — tmux 時代的流程是 `cmd-b w` → 看清單 → 找到要的 session → Enter。在 Shelf 變成滑鼠點一下 sidebar，或用快捷鍵切到上一個／下一個專案。switching cost 在「同時 10 個 project + 一直切」的情境下差很多。
+   ![Search Everywhere 跨專案與分頁快速跳轉](docs/images/search-everywhere.png)
 
-2. **Agent View 的輸入更順手** — 可以先寫多行 prompt、回頭修改前面的段落，再一次送出。每天反覆做這些操作，輸入框順不順手就有差。
+2. **貼近編輯器的 CLI Agent 輸入體驗** — 支援多行草稿編輯、回頭修改前段文字、貼上檔案／圖片、`@` 檔案路徑補全、`!` shell 指令與訊息排隊。
 
-3. **直接在專案環境中工作** — Terminal 指令和 Agent 都在專案連線所指定的環境執行：本機、SSH 遠端主機、Docker 容器或選定的 WSL 發行版。Agent 讀寫的是該環境中可見的專案檔案。
+   ![Agent View 多行輸入框與檔案補全](docs/images/agent-workbench.png)
 
-## 企業資安邊界
+3. **直接在專案所屬環境中執行** — Terminal 指令與 Agent 皆在專案連線指定的環境（本機、SSH 遠端主機、Docker 容器或選定的 WSL 發行版）中執行，直接操作該環境的檔案與工具鏈。
 
-Shelf 的設計須經得起企業 IT、資安及程式碼審查。工作環境沿用本機 pipe、SSH、Docker 或 WSL 的既有認證、網路隔離及權限控管。Shelf 不提供對外監聽或獨立遠端中繼。新增功能時須審視資料流、授權範圍及連線方式。
+## 安全邊界
+
+Shelf 以精簡且可審查的安全邊界為設計前提，適合受管環境進行程式碼與架構檢視：
+
+- 工作區所有連線與操作僅透過環境既有的本機 pipe、SSH、Docker 或 WSL 通道進行，完整沿用既有身分認證、網路隔離與權限控管。
+- Shelf 不開設對外網路監聽 port，亦不引入外部遠端中繼（relay／tunnel）服務來操控工作環境。
+- **僅使用原生 Provider 認證**：所有 Agent 登入皆完全依賴各 provider 官方 CLI／SDK 的原生認證流程，Shelf 不擷取、不代存、不轉發任何 OAuth token 或 API key。Copilot 與 Codex 在 per-app 獨立設定目錄中執行，與獨立 CLI 憑證分開；Claude Code 與 Antigravity 直接使用官方 CLI／SDK 原生認證（Antigravity 的 Shelf 設定與對話資料另存於 per-app 隔離目錄）。
+- 新增能力上線前均審視資料流、授權範圍與連線機制。
+
+註：目前發布的安裝檔**尚未進行程式碼簽章**（詳見 [macOS — 未簽名 App](#macos--未簽名-app)），亦未宣稱任何第三方企業合規認證。
 
 ## 功能列表
 
@@ -64,6 +83,7 @@ Shelf 的設計須經得起企業 IT、資安及程式碼審查。工作環境�
 - **Agent tabs** — 在獨立分頁跑 Claude Code、Copilot CLI、Codex 或 Antigravity。輸入框支援多行編輯、貼上長 prompt、`@` 檔案路徑補全與 `!` shell 指令。
 - **Autopilot** — 讓 agent 把任務委派給另一個 agent（worker）。每個 worker 在獨立的 Git worktree 工作，你可以在 Autopilot 側欄集中查看進度與回報。
 - **唯讀顧問** — 請另一個 agent 在同一個專案審查設計或尚未提交的變更，直接在原對話查看顧問的意見。
+- **Search Everywhere** — 連按兩下 `Shift`（或點擊底部工具列／獨立視窗搜尋鈕、macOS `Edit → Search Everywhere…`），支援 fuzzy 與多詞複合查詢，跨專案、Git worktree 與各視窗活分頁快速跳轉，並持久化最近專案紀錄
 - **Web tabs** — 在分頁裡開網頁與 terminal 並列（在遠端專案顯示 `Local` 標記以區分本機網路與瀏覽器登入態），並支援於隔離分頁預覽本機與遠端的 Markdown、HTML 與圖片
 - **Git 變更檢視面板** — 唯讀右側面板，跨本機、SSH、Docker 與 WSL 查看未提交變更、近期 commit 與按需單檔 diff
 - **專案獨立視窗** — 可將一個專案的整組分頁移到獨立視窗，方便在不同螢幕並排工作。移出或收回主視窗時，終端機工作與 Agent 對話都能接續。
@@ -71,7 +91,6 @@ Shelf 的設計須經得起企業 IT、資安及程式碼審查。工作環境�
 - **SSH / Docker / WSL** — 透過 SSH 連遠端（ControlMaster multiplex、密碼驗證）、Docker 容器或 WSL（distro 下拉選單）
 - **主題** — 8 個內建主題（Catppuccin Mocha/Latte、Dracula、Nord、Tokyo Night、Fern、Saffron、Orchid）
 - **Terminal 搜尋** — 搜尋 scrollback buffer
-- **Project 搜尋** — 使用 Sidebar 放大鏡反白並導覽目前可見的符合專案，不會篩減或重新排列清單
 - **Tab 管理** — 雙擊重命名、拖拉排序
 - **Tab badge** — 背景 tab 有新輸出時顯示未讀指示
 - **Project 管理** — 拖拉排序、右鍵選單（Edit、Connect/Disconnect、Close）
@@ -82,6 +101,7 @@ Shelf 的設計須經得起企業 IT、資安及程式碼審查。工作環境�
 - **檔案 paste / drag-drop** — 拖放或貼上任何檔案到 terminal；Shelf 上傳到 `<projectCwd>/.tmp/shelf/` 並輸入路徑（支援 local、SSH、WSL、Docker）
 - **背景通知** — 長時間指令在 Shelf 失焦時跑完，跳系統通知
 - **Settings** — 字型、主題、scrollback、快捷鍵、log level，持久化到 `settings.json`
+- **設定備份與複製（Config backup & copy）** — 透過 Git 備份與跨機器複製選定的 App 層設定、Skills 與 MCP server 設定
 - **Logging** — 日期分檔的 log，可設定 level（off/error/info/debug），可用 `LOG_LEVEL` env 覆寫
 - **自動更新** — 檢查 GitHub Releases，使用者確認後下載
 - **Skills** — app-level skills 供 agent 使用，可在 app 內編輯，並投射給本機、SSH、Docker 與 WSL agent
@@ -148,9 +168,13 @@ Shelf 會將專案設定的 `PATH` 路徑加在原有路徑前面。`SHELF_*` �
 
 關閉 Agent View、中斷專案連線或結束 Shelf 都會保留這些紀錄。重新連線後，從新增分頁選單重開同一個 Agent View（例如 **Reopen Claude**），即可查看保存的對話紀錄。請原本的 agent 針對該次諮詢追問，就會喚醒顧問並接續原有對話。**Dismiss consultation** 會移除保存的諮詢及其對話紀錄。已提交的結論仍保留在 **Consult**。
 
+![唯讀顧問並排對話檢視](docs/images/read-only-consultation.png)
+
 ### Autopilot
 
 例如，你正在 Agent View 討論新功能，手上還有一個互不影響的 bug 要修。你可以請 agent 把修正委派給 worker，繼續原本的設計討論。Worker 會在自己的 worktree 實作與測試，你可以隨時從 Autopilot 側欄查看進度。收到回報後，負責派工的 agent 可依你授予的權限合併已驗證的變更並回收 worktree。
+
+![Autopilot worktree 委派側欄](docs/images/autopilot-worktree.png)
 
 #### Antigravity Auto 模式的自動核准
 
@@ -195,6 +219,7 @@ npm run dist:linux  # Linux (.AppImage, .deb)
 
 | 動作 | 預設 |
 |--------|---------|
+| Search Everywhere | 連按兩下 `Shift` |
 | 顯示／隱藏專案列表 | `mod+Shift+B` |
 | 新 project | `mod+O` |
 | 移除專案（需確認） | `mod+W` |
@@ -245,9 +270,9 @@ Shelf 將應用程式設定儲存在 `settings.json`，專案清單儲存在 `pr
 | Windows | `%APPDATA%\shelf-terminal\` |
 | Linux | `$XDG_CONFIG_HOME/shelf-terminal/`，未設定時為 `~/.config/shelf-terminal/` |
 
-## 回報問題與貢獻
+## 維護與貢獻
 
-歡迎回報問題或提交 PR。如果有新功能的想法，可以先開 issue 討論使用情境。
+Shelf 是一個獨立維護的開源專案，圍繞真實的日常 CLI 與 Agent 工作流演進，不提供正式 SLA。歡迎回報問題、提交聚焦的 PR 與討論使用情境；若有特定環境的客製化需求，也鼓勵直接 fork 調整。
 
 ## License
 

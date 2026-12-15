@@ -2,58 +2,78 @@
 
 > 中文版：[README-zhtw.md](./README-zhtw.md)
 
-Cross-platform, project-based terminal manager built with Electron. Replaces tmux for multi-project CLI management.
+Cross-platform, project-based terminal manager built with Electron — a tmux replacement that grew into an agent workbench.
+
+![Shelf Terminal workspace overview](docs/images/hero-workspace.png)
 
 ## What Shelf Is
 
-Shelf is a project-based terminal manager — open 10+ terminals across multiple projects without spending mental energy on window/session housekeeping. It's a spiritual successor to tmux + session-management plugins, aimed at being more comfortable than that route. The agent view (Claude Code / Copilot CLI etc.) is a bonus, not the headline feature.
+Shelf is a project-based terminal manager built around one mental model: every project binds to a directory and an environment (Local, SSH, Docker, or WSL), and owns its terminals, CLI agent sessions, notes, and reviews in one place.
 
-## Why I Built This
+Terminal session management remains the core foundation — keeping 10+ terminals organized across multiple projects without manual window housekeeping. Built on that same project model, Shelf also provides a dedicated agent workbench (Claude Code, Copilot CLI, Codex, Antigravity), worktree delegation, read-only consultation, and lightweight utilities so everyday CLI workflows stay under one roof.
 
-I used tmux heavily for years, but managing windows and sessions became painful as my project count grew. Saving window state required plugins, and finding things still hurt. On a typical workday I have 10+ terminals open — even more since vibing CLI tools (Claude Code, Copilot CLI) entered my workflow.
+## Why Shelf Exists
 
-My workflow shifted in this period too. I used to split time between terminal and JetBrains IDE; vibing pushed me toward CLI-first, with the IDE demoted to a code viewer. Once the terminal stopped being a sidekick and became the main stage, its ergonomics turned into a critical pain point.
+Shelf started from years of heavy tmux usage across macOS, Windows (WSL), SSH hosts, and Docker containers. While tmux plugins can cover most session-saving needs, maintaining consistent keybindings, plugins, and muscle memory across machines and OS boundaries gradually drifted. As workflows shifted toward CLI-first development with multiple parallel projects and AI coding agents, terminal ergonomics became the primary bottleneck.
 
-The agent view was a separate motivation. CLI agents like Claude Code and Copilot CLI are powerful, but their input area is weak — multi-line editing, going back to fix text, pasting long prompts all behave differently from what people expect from a normal editor. I wanted "the power of a terminal + the comfort of an editor input."
+CLI agents also introduced a second friction point: they are capable inside a terminal, but multi-line prompt drafting, editing earlier paragraphs, and reviewing long outputs behave differently from an editor. As agent usage grew heavier, Shelf expanded from a terminal organizer into an agent workbench, adding built-in Notes and DevTools to avoid switching to separate utility apps — while keeping a strict boundary: **Shelf is not an IDE**.
 
-Why build my own instead of using Warp / Cursor / Zed / Wave? Using someone else's tool means living with their decisions — send a PR and wait for release, or fork and maintain. Vibe coding makes the cost of building tools low; rather than route around friction every time, it's faster to build something that actually fits my workflow.
+## Design Principle: Persists State, Not Processes
+
+Shelf intentionally separates **workspace state** from **live OS processes**:
+
+- **What Shelf persists**: project definitions, environments, default tab templates, quick commands, Agent conversation history (SQLite), undismissed read-only consultations and transcripts, Notes, App-level Skills / MCP configs, and recent Search Everywhere projects.
+- **What Shelf does not persist**: running foreground shell processes across app quits or dropped connections.
+
+Read-only consultation illustrates this model directly: after a consultant finishes a turn and sits idle for five minutes, Shelf releases its live CLI process and marks the consultation **Sleeping**, while preserving the full transcript locally across tab closes, disconnects, and app restarts. Asking the original agent to follow up wakes the consultant and resumes the conversation on demand.
 
 ## Who It's For
 
-Shelf isn't aimed at a specific role (front-end / back-end / SRE all welcome) — it targets a **workflow profile**.
+Shelf targets a **workflow profile** rather than a specific engineering role:
 
 **Good fit**:
-- **Multiple projects in parallel** — switching between working trees / environments throughout the day, not "finish one project then start the next"
-- **CLI-first** — terminal is the main surface, IDE / Editor is the assistant
-- **Heavy vibe coding** — Claude Code / Copilot CLI etc. running constantly
-- **Cross-platform** — macOS / Windows (WSL) as daily drivers; SSH / Docker are part of normal work
+- **Multiple projects in parallel** — switching frequently across repositories, Git worktrees, and environments throughout the day
+- **CLI-first** — terminal and CLI agents are the primary surface, with an IDE or editor used as a companion viewer
+- **Agent-heavy workflows** — running Claude Code, Copilot CLI, Codex, or Antigravity continuously across projects
+- **Cross-environment daily work** — macOS and Windows (WSL) desktops with Local, SSH, Docker, and WSL treated as first-class targets
 
-**Not a fit**: people who want a large integrated environment (IDE-class). If you want file tree + LSP + debugger + refactor tools + graphical git client all in one window, VS Code / JetBrains is the right tool. Shelf is for "I already have my IDE / Editor — I just want the terminal layer to feel better."
+**Not a fit**:
+- **IDE replacement seekers** — if you want a file tree, LSP, debugger, refactoring tools, and graphical Git client in one window, use VS Code or JetBrains. Shelf is for the terminal and agent layer alongside your editor.
+- **Server-side detachable session requirements** — if you need long-running remote processes to survive network drops or client restarts natively at the multiplexer layer, stay with `tmux` (or run `tmux` inside Shelf's terminal tabs).
 
 ## Typical Workflow
 
-I typically have ~10 projects loaded but only the actively-worked ones connected. The rhythm is **constant project switching** — while one project's agent is thinking, jump to another and do something else, then come back when the agent finishes.
+A common setup keeps 10+ projects registered in the sidebar with only active ones connected. Work moves in a rapid switching rhythm — while an agent works in one project or worktree, jump to another via Search Everywhere (`Shift` twice) or shortcuts, then return when the task settles.
 
-Where each surface fits in:
-
-| Surface | Frequency | Use |
-|---------|-----------|-----|
-| Terminal | All the time | Main stage |
-| Agent View | Always open (per connected project) | Vibing |
-| Notes | As needed | Quick capture of gotchas / thoughts mid-work |
-| DevTools | Handy during debug | Base64 / JSON / URL / Hash — replaces external apps and online tools |
+| Surface | Role |
+|---------|------|
+| Terminal | Core shell surface across Local, SSH, Docker, and WSL |
+| Agent View | Dedicated multi-line composer, streaming history, tool approvals, and session controls |
+| Notes | Per-project scratchpad with image support for capturing context mid-work |
+| DevTools | Built-in Base64 / JSON / URL / UUID / Timestamp / Hash utilities |
 
 ## Where Shelf Shines
 
-1. **Fast project switching** — In tmux it was `cmd-b w` → scan list → find session → Enter. In Shelf it's one sidebar click, or a shortcut to the previous or next project. When you have 10 projects and switch constantly, switching cost matters a lot.
+1. **Fast workspace switching** — Jump across projects, Git worktrees, and live tabs (including detached project windows) with Search Everywhere (`Shift` twice), sidebar selection, or keyboard shortcuts, without manual multiplexer housekeeping.
 
-2. **Prompts are easier to edit in Agent View** — I can draft a multi-line prompt, go back to revise an earlier paragraph, and send it when it reads the way I want. That makes a difference when I do it dozens of times a day.
+   ![Search Everywhere across projects and live tabs](docs/images/search-everywhere.png)
 
-3. **Work in the project’s environment** — Terminal commands and the agent run where the project is connected: on your machine, on the SSH host, inside the Docker container, or in the selected WSL distribution. The agent reads and writes the project files visible in that environment.
+2. **Editor-grade prompt drafting for CLI agents** — Draft multi-line prompts, revise earlier paragraphs, attach files/images, use `@` file path completion and `!` shell commands, and queue follow-ups cleanly.
 
-## Enterprise security boundary
+   ![Agent View multi-line composer and file completion](docs/images/agent-workbench.png)
 
-Shelf is designed to support IT and security review in managed environments. Workspaces use local pipes, SSH, Docker, or WSL within the environment’s existing identity, network, and permission controls. Shelf opens no externally reachable listener or remote relay for workspace control. Design review covers data flow, authorization, and connectivity before new capabilities ship.
+3. **Consistent execution in the project's environment** — Terminals and agents run where the project lives: local machine, SSH host, Docker container, or WSL distribution — operating directly against that environment's files and tools.
+
+## Security Boundary
+
+Shelf is designed with a minimal, auditable security boundary suitable for review in managed environments:
+
+- Workspaces communicate exclusively through the environment's existing local pipes, SSH, Docker, or WSL channels, inheriting existing identity, network isolation, and permission controls.
+- Shelf opens no externally reachable network listener and uses no external remote relay or tunnel service for workspace control.
+- **Native provider authentication only**: Shelf delegates sign-in exclusively to each provider's official CLI/SDK authentication flow and never extracts, stores, or proxies OAuth tokens or API keys. Copilot and Codex run under per-app isolated config directories separate from standalone CLI credentials; Claude Code and Antigravity use their official CLI/SDK authentication directly (Antigravity stores its Shelf-managed config and session data in an isolated per-app directory).
+- New capabilities undergo data-flow, authorization, and connectivity review before shipping.
+
+Note: current release builds are **not code-signed** (see [macOS — Unsigned App](#macos--unsigned-app)) and do not claim formal third-party compliance certification.
 
 ## Features
 
@@ -63,6 +83,7 @@ Shelf is designed to support IT and security review in managed environments. Wor
 - **Agent tabs** — run Claude Code, Copilot CLI, Codex, or Antigravity in a dedicated tab. The input supports multi-line editing, long prompts, `@` file path completion, and `!` shell commands.
 - **Autopilot** — ask an agent to delegate a task to another agent (a worker) in its own Git worktree. Follow worker progress and reports in the Autopilot sidebar.
 - **Read-only consultation** — ask another agent to review a design or uncommitted changes in the same project and bring its findings back to your conversation.
+- **Search Everywhere** — press `Shift` twice (or use the BottomBar / detached window search button, or `Edit → Search Everywhere…` on macOS) for fuzzy and multi-token jumping across projects, Git worktrees, and live tabs across windows, with persistent recent projects
 - **Web tabs** — open web pages alongside your terminals (labeled `Local` in remote projects to indicate local network and browser session), and preview local or remote Markdown, HTML, and images in isolated tabs
 - **Git review panel** — read-only right sidebar for uncommitted changes, recent commits, and on-demand single-file diffs across local, SSH, Docker, and WSL projects
 - **Project windows** — move all of a project’s tabs into a separate window to work across monitors. Terminal sessions and agent conversations carry on when you move the tabs out or bring them back.
@@ -70,7 +91,6 @@ Shelf is designed to support IT and security review in managed environments. Wor
 - **SSH / Docker / WSL** — connect to remote hosts via SSH (ControlMaster multiplexing, password auth), Docker containers, or WSL (distro dropdown)
 - **Themes** — 8 built-in themes (Catppuccin Mocha/Latte, Dracula, Nord, Tokyo Night, Fern, Saffron, Orchid)
 - **Terminal search** — search scrollback buffer
-- **Project search** — use the Sidebar magnifying glass to highlight and navigate matching visible projects without filtering or reordering the list
 - **Tab management** — double-click to rename, drag to reorder
 - **Tab badge** — unread indicator on background tabs with new output
 - **Project management** — drag to reorder, right-click context menu (Edit, Connect/Disconnect, Close)
@@ -81,6 +101,7 @@ Shelf is designed to support IT and security review in managed environments. Wor
 - **File paste / drag-drop** — drop or paste any file into the terminal; Shelf uploads it to `<projectCwd>/.tmp/shelf/` (works for local, SSH, WSL, Docker) and types the path
 - **Background notifications** — system notification when long-running commands finish
 - **Settings** — font, theme, scrollback, keybindings, log level, persisted to `settings.json`
+- **Config backup & copy** — Git-backed backup and cross-machine copy of selected app-level settings, Skills, and MCP server configurations
 - **Logging** — date-based log files, configurable level (off/error/info/debug), `LOG_LEVEL` env override
 - **Auto-updater** — checks GitHub Releases, user confirms before downloading
 - **Skills** — app-level skills the agents can use, edited in-app and projected to local, SSH, Docker, and WSL agents
@@ -147,9 +168,13 @@ Open **View** in the **Consultations** list to read the transcript alongside you
 
 Closing the Agent View, disconnecting the project, or quitting Shelf preserves those records. Reconnect the project and reopen the same Agent View from the New Tab menu (for example, **Reopen Claude**) to read the saved transcript. Ask the original agent to follow up on the consultation to wake the consultant and resume its conversation. **Dismiss consultation** removes the saved consultation and its transcript. Submitted findings remain in **Consult**.
 
+![Read-only consultation side-by-side transcript](docs/images/read-only-consultation.png)
+
 ### Autopilot
 
 For example, while discussing a new feature in Agent View, ask the agent to delegate an unrelated bug fix to a worker. You can continue the design discussion while the worker implements and tests the fix in its own worktree. Open the Autopilot sidebar to check progress. Once the worker reports back, the assigning agent can merge the verified changes and remove the worktree if you have granted those permissions.
+
+![Autopilot worktree delegation sidebar](docs/images/autopilot-worktree.png)
 
 #### Antigravity Auto approvals
 
@@ -194,6 +219,7 @@ npm run dist:linux  # Linux (.AppImage, .deb)
 
 | Action | Default |
 |--------|---------|
+| Search Everywhere | `Shift` twice |
 | Toggle project list | `mod+Shift+B` |
 | New project | `mod+O` |
 | Remove project (with confirmation) | `mod+W` |
@@ -253,9 +279,9 @@ Shelf stores application settings in `settings.json` and the project list in `pr
 | Windows | `%APPDATA%\shelf-terminal\` |
 | Linux | `$XDG_CONFIG_HOME/shelf-terminal/`, or `~/.config/shelf-terminal/` if unset |
 
-## Issues and contributions
+## Maintenance & Contributions
 
-Bug reports and pull requests are welcome. If you have a feature in mind, feel free to open an issue to discuss how you’d use it.
+Shelf is an independently maintained open-source project built around real daily CLI and agent workflows, with no formal SLA. Bug reports, focused pull requests, and workflow discussions are welcome; for teams or individuals with specialized environment needs, forking and customizing Shelf is a first-class path.
 
 ## License
 
