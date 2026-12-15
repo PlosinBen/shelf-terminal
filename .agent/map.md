@@ -315,6 +315,7 @@ title: shelf-terminal — Intent → File Index
 | Worktree 關閉 gate | `components/WorktreeCloseGate.tsx` | Finish/Abandon gate：note preflight、Only merge、Abandon note discard confirmation、teardown 與 completion event |
 | Project-level notice banner | `components/ProjectNoticeBanner.tsx` + `project-notice.ts` | Project success and warning notices with latest-wins, dismiss, and pauseable expiry |
 | Search Everywhere overlay | `components/SearchEverywhere.tsx`、`search-everywhere/` | Provider 註冊、模糊比對、查詢取消、作用中視窗摘要發布與跳轉 |
+| Search Everywhere button | `components/SearchEverywhereButton.tsx`、`components/BottomBar.tsx`、`App.tsx` | 主視窗底部與獨立專案視窗工具列共用按鈕，在所在視窗開啟搜尋 |
 | Saved SSH project connection | `App.tsx`, `ssh-project-connect.ts`, `components/SshProjectConnectError.tsx` | Sidebar connect, host-key confirmation, and project-scoped password retry |
 | 刪除確認 | `components/RemoveConfirmDialog.tsx` | Remove project 確認 modal，可勾選清理 worktree files |
 | Notes 面板 | `components/NotesView.tsx` | ⌘N 右側 panel，per-project markdown scratch pad（preview/edit、貼圖、auto-save） |

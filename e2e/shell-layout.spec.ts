@@ -3,7 +3,7 @@ import { IPC } from '../src/shared/ipc-channels';
 
 test.use({ homeProjectDirectories: false });
 
-test('Web toolbar and footer actions fit after narrowing the native window', async ({ shelfApp: { app, page: shell, userDataDir } }) => {
+test('Web toolbar and footer actions fit after narrowing the native window', async ({ shelfApp: { app, page: shell, userDataDir } }, info) => {
   await shell.evaluate(async cwd => {
     const settings = await window.shelfApi.settings.load();
     await window.shelfApi.settings.save({ ...settings, showMemoryUsage: true });
@@ -31,7 +31,7 @@ test('Web toolbar and footer actions fit after narrowing the native window', asy
   await expect(footer.locator('.bottom-bar-memory')).toBeVisible();
   await expect(footer.locator('.bottom-bar-update-progress')).toBeVisible();
 
-  for (const requestedWidth of [1000, 400, 320]) {
+  for (const requestedWidth of [1000, 600, 421, 400, 320]) {
     const width = await win.evaluate((window, requested) => {
       window.setContentSize(requested, 700);
       return window.getContentSize()[0];
@@ -46,13 +46,14 @@ test('Web toolbar and footer actions fit after narrowing the native window', asy
       await expect.soft(nav).toBeInViewport({ ratio: 1, timeout: 1000 });
     }
     await expect.soft(footer.locator('.bottom-bar-update-progress')).toBeInViewport({ ratio: 1, timeout: 1000 });
+    expect.soft(await footer.evaluate(el => el.scrollWidth - el.clientWidth), `Footer at ${width}px`).toBeLessThanOrEqual(1);
     for (const control of await controls.all()) {
       await expect.soft(control).toBeInViewport({ ratio: 1, timeout: 1000 });
     }
-    if (requestedWidth === 1000) {
-      await expect(footer.locator('.bottom-bar-memory')).toBeInViewport({ ratio: 1 });
-    }
+    await expect(footer.locator('.bottom-bar-memory-app')).toBeInViewport({ ratio: 1 });
+    await expect(footer.locator('.bottom-bar-memory-agents')).toBeInViewport({ ratio: 1 });
   }
+  await footer.screenshot({ path: info.outputPath('narrow-search-bottom-bar.png') });
 
   await expect.poll(() => path.evaluate(element => ({
     ellipsis: getComputedStyle(element).textOverflow,

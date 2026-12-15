@@ -1,4 +1,6 @@
 import { SearchEverywhere } from './components/SearchEverywhere';
+import { SearchEverywhereButton } from './components/SearchEverywhereButton';
+import { SEARCH_EVERYWHERE_ACTION } from '@shared/search-everywhere';
 import { useSearchRuntime } from './search-everywhere/use-search-runtime';
 import { setSearchEverywhereVisible } from './store-ui';
 import { SOURCE_PANE_TAB_ATTRIBUTE } from '@shared/authorization';
@@ -1269,6 +1271,7 @@ export function App() {
         {detachedProjectId ? (
           <div className="detached-project-toolbar">
             {activeProjectId !== suspendedProject && <TabBar />}
+            <SearchEverywhereButton shortcut={settings.keybindings[SEARCH_EVERYWHERE_ACTION]} />
             <AttentionQueue isMac={isMac} />
             <button className="secondary-action" onClick={() => emit(Events.DISCONNECT_PROJECT, detachedProjectId)}>Disconnect</button>
           </div>

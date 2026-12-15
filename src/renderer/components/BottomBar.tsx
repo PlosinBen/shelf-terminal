@@ -10,6 +10,8 @@ import { connectionScopeKey } from '@shared/process-memory';
 import { FooterMemory } from './MemoryDisplay';
 import { useUpdateStatus } from '../store-update-status';
 import { AttentionQueue } from './AttentionQueue';
+import { SearchEverywhereButton } from './SearchEverywhereButton';
+import { SEARCH_EVERYWHERE_ACTION } from '@shared/search-everywhere';
 import { useTerminalDirectory } from '../terminal-location';
 import type { ProjectView } from '../store-projects';
 import type { ReadonlyDeep } from '@shared/projects';
@@ -130,7 +132,7 @@ export function BottomBar() {
 
         <span className="bottom-bar-vsep" aria-hidden="true" />
 
-        {/* Group 2 — left sidebar (project list) */}
+        {/* Group 2 — Projects and Search Everywhere */}
         <span className="bottom-bar-group">
           <button
             className={`right-tab-btn${sidebarVisible ? ' active' : ''}`}
@@ -143,6 +145,7 @@ export function BottomBar() {
             <PanelLeftIcon />
             <span className="sr-only">Projects</span>
           </button>
+          <SearchEverywhereButton shortcut={kb[SEARCH_EVERYWHERE_ACTION]} />
         </span>
 
         <span className="bottom-bar-vsep" aria-hidden="true" />

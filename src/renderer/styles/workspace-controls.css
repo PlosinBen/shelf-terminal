@@ -416,6 +416,7 @@
 
 .bottom-bar-left {
   display: flex;
+  flex: 1 1 0;
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
@@ -533,7 +534,7 @@
   background: var(--accent);
 }
 
-/* The right cluster is split into three groups — version | left sidebar |
+/* The right cluster is split into three groups — version | Projects and search |
    right sidebar — separated by .bottom-bar-vsep dividers. Icons within a group
    stay tight (their own padding spaces them); the parent .bottom-bar-right gap
    sets the breathing room around each divider. */
@@ -550,7 +551,7 @@
   flex-shrink: 0;
 }
 
-@media (max-width: 420px) {
+@media (max-width: 520px) {
   .bottom-bar {
     padding-inline: var(--space-1);
   }
@@ -560,11 +561,26 @@
   }
 
   .bottom-bar-right .right-tab-btn {
-    padding-inline: var(--space-1);
+    padding-inline: calc(var(--space-1) / 2);
   }
 
   .bottom-bar-update-progress {
     width: 36px;
+  }
+}
+
+@media (max-width: 700px) {
+  .bottom-bar:has(.bottom-bar-memory) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: repeat(2, 29px);
+    height: auto;
+  }
+
+  .bottom-bar:has(.bottom-bar-memory) .bottom-bar-right {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+    height: 100%;
   }
 }
 

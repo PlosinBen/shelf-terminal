@@ -11,6 +11,7 @@ const dialog = (page: Page) => page.getByRole('dialog', { name: 'Search Everywhe
 const input = (page: Page) => dialog(page).getByRole('combobox');
 const result = (page: Page, name: string | RegExp) => dialog(page).getByRole('option', { name });
 const row = (page: Page, name: string) => page.locator('.sidebar-item').filter({ hasText: name });
+const searchButton = (page: Page) => page.getByRole('button', { name: 'Search Everywhere', exact: true });
 
 async function doubleShift(page: Page) {
   await page.keyboard.press('Shift');
@@ -332,7 +333,7 @@ test.describe('Search Everywhere', () => {
     await expect(page.locator('.agent-textarea:visible')).toBeEnabled();
   });
 
-  test('finds live tabs and jumps in both directions across project windows', async () => {
+  test('opens from both window toolbars and jumps in both directions across project windows', async ({}, info) => {
     await connect(page, 'Alpha Workspace');
     await renameTab(page, 'Main Console');
     await connect(page, 'Beta Platform');
@@ -347,14 +348,21 @@ test.describe('Search Everywhere', () => {
     await expect(detached.locator('.tab-bar:visible .tab')).toHaveCount(2);
     await expect(detached.locator('.tab-bar:visible .tab.active')).not.toContainText('Detached Console');
 
-    await doubleShift(detached);
+    await expect(searchButton(detached)).toHaveAttribute('title', 'Search Everywhere (Double Shift)');
+    await detached.locator('.detached-project-toolbar').screenshot({ path: info.outputPath('detached-search-toolbar.png') });
+    await searchButton(detached).click();
+    await expect(input(detached)).toBeFocused();
+    await expect(dialog(page)).toBeHidden();
     await input(detached).fill('main console');
     await expect(result(detached, /Main Console/)).toBeVisible();
     await input(detached).press('Enter');
     await expect(row(page, 'Alpha Workspace')).toHaveClass(/active/);
     await expect(page.locator('.tab-bar:visible .tab.active')).toContainText('Main Console');
 
-    await doubleShift(page);
+    await page.locator('.bottom-bar').screenshot({ path: info.outputPath('main-search-bottom-bar.png') });
+    await searchButton(page).click();
+    await expect(input(page)).toBeFocused();
+    await expect(dialog(detached)).toBeHidden();
     await input(page).fill('detached console');
     await expect(result(page, /Detached Console.*Window/)).toBeVisible();
     await input(page).press('Enter');
@@ -383,6 +391,8 @@ test.describe('Search Everywhere', () => {
     await page.keyboard.press('Alt+Shift+K');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(settings).toBeHidden();
+    await expect(searchButton(page)).toHaveAttribute('title', process.platform === 'darwin'
+      ? 'Search Everywhere (⇧⌥K)' : 'Search Everywhere (Shift+Alt+K)');
     await page.keyboard.press('Shift');
     await page.keyboard.press('Shift');
     await expect(dialog(page)).toBeHidden();
@@ -398,5 +408,21 @@ test.describe('Search Everywhere', () => {
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(settings).toBeHidden();
     await doubleShift(page);
+    await input(page).press('Escape');
+
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('tab', { name: 'Shortcuts' }).click();
+    await binding.click();
+    await page.keyboard.press('Backspace');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(settings).toBeHidden();
+    await expect(searchButton(page)).toHaveAttribute('title', 'Search Everywhere');
+    await page.getByRole('button', { name: 'Projects', exact: true }).click();
+    await expect(page.locator('.sidebar')).toBeHidden();
+    await page.keyboard.press('Shift');
+    await page.keyboard.press('Shift');
+    await expect(dialog(page)).toBeHidden();
+    await searchButton(page).click();
+    await expect(input(page)).toBeFocused();
   });
 });

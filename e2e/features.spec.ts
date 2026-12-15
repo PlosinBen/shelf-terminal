@@ -1007,7 +1007,7 @@ test('close project via context menu removes it', async ({ shelfApp: { page } })
 // ── BottomBar grouping ──
 
 // The right cluster is split into three divider-separated groups —
-// version | left sidebar (Projects) | right sidebar controls.
+// version | Projects and Search Everywhere | right sidebar controls.
 // No project needed: the bottom bar is always mounted.
 test('bottom bar groups the right cluster with dividers', async ({ shelfApp: { page } }) => {
   const groups = page.locator('.bottom-bar-right > .bottom-bar-group');
@@ -1015,10 +1015,10 @@ test('bottom bar groups the right cluster with dividers', async ({ shelfApp: { p
   await expect(groups).toHaveCount(3);
   await expect(seps).toHaveCount(2);
 
-  // Group 2 = the left-sidebar toggle (Projects) on its own.
-  const leftGroup = groups.nth(1);
-  await expect(leftGroup.locator('.right-tab-btn')).toHaveCount(1);
-  await expect(leftGroup.locator('.sr-only', { hasText: 'Projects' })).toHaveCount(1);
+  const projectButtons = groups.nth(1).getByRole('button');
+  await expect(projectButtons).toHaveCount(2);
+  await expect(projectButtons.nth(0)).toHaveAccessibleName('Projects');
+  await expect(projectButtons.nth(1)).toHaveAccessibleName('Search Everywhere');
 
   const rightButtons = groups.nth(2).getByRole('button');
   const expected = ['Autopilot', 'Notes', 'Git', 'Skills', 'MCP', 'Backup', 'Dev Tools'];

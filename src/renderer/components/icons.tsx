@@ -77,7 +77,6 @@ export function FilterIcon({ size }: IconProps) {
   );
 }
 
-// Magnifying glass — explicit Sidebar project-search activation.
 export function SearchIcon({ size }: IconProps) {
   return (
     <Svg size={size}>

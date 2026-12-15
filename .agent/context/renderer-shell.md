@@ -70,6 +70,10 @@ Git diff 使用 React modal 顯示單檔，提供 Unified、Split 及複製 `pat
 
 ## renderer-shell#7 — Search Everywhere shares the modal and theme contract · [Decision]
 
-Main and detached windows render the same centered Shelf modal with All and one scope per provider. Modal dismissal returns focus through the shared surface. Selection closes the overlay before routing to the project or tab. Selecting a disconnected project focuses its Connect button in the main window after the modal has restored focus. The button starts the connection on a separate activation. An empty query shows recent destinations from this app session and omits the current project and tab. The interface uses the existing theme variables and shows loading only while work is pending.
+Main and detached windows render the same centered Shelf modal with All and one scope per provider. In the main footer, Search Everywhere sits beside Projects before the right-panel divider, leaving the Sidebar header for project controls. In a detached project window, the button sits before Attention Queue and stays available when the tab bar or queue is absent. Both buttons open the modal in their own window and show the current shortcut in their tooltip when assigned.
+
+The footer truncates the working directory first. With memory display enabled, widths up to 700 CSS px give location and memory a separate row above the controls. The footer uses tighter control spacing at widths up to 520 CSS px.
+
+Modal dismissal returns focus through the shared surface. Selection closes the overlay before routing to the project or tab. Selecting a disconnected project focuses its Connect button in the main window after the modal has restored focus. The button starts the connection on a separate activation. An empty query shows recent destinations from this app session and omits the current project and tab. The interface uses the existing theme variables and shows loading only while work is pending.
 
 See [Search Everywhere architecture](../architecture/search-everywhere.md) and [UI style tokens](../contracts/ui-styles.md).
