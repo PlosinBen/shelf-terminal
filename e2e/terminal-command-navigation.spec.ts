@@ -3,7 +3,8 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { Terminal } from '@xterm/xterm';
 import { TERMINAL_JUMP_ACTION } from '../src/shared/terminal-shell-integration';
-import { connectToProject, expect, modalDismissed, shelfModalPanel, test } from './helpers';
+import { getTheme } from '../src/renderer/themes';
+import { connectToProject, expect, modalDismissed, selectTheme, shelfModalPanel, test } from './helpers';
 
 test.use({ homeProjectDirectories: false, isolatedLocalHome: true });
 test.skip(process.platform === 'win32' || !fs.existsSync('/bin/zsh'), 'Requires a real zsh PTY');
@@ -62,6 +63,30 @@ async function cell(page: Page, line: string, column = 0) {
     return null;
   }, { line, column });
 }
+
+test('keeps the overview ruler border transparent before and after a theme switch', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
+  const runtime = await connect(page, fs.realpathSync(userDataDir));
+  const ruler = runtime.locator('canvas.xterm-decoration-overview-ruler:visible');
+  const paintedBorderPixels = () => ruler.evaluate(async (canvas: HTMLCanvasElement) => {
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    const { data } = canvas.getContext('2d')!.getImageData(0, 0, 1, canvas.height);
+    return data.filter((value, index) => index % 4 === 3 && value > 0).length;
+  });
+  await expect(runtime.locator('.terminal-loading')).toHaveCount(0);
+  await expect.poll(paintedBorderPixels).toBe(0);
+  await runtime.screenshot({ path: testInfo.outputPath('fresh-terminal-clean-right-edge.png') });
+
+  await command(runtime, "printf 'FIRST_LINE\\nSECOND_LINE\\nTHIRD_LINE\\n'");
+  await expect.poll(() => cell(runtime, 'THIRD_LINE')).not.toBeNull();
+  await expect(runtime.locator(dot)).toHaveCount(1);
+  await expect.poll(paintedBorderPixels).toBe(0);
+
+  await selectTheme(runtime, 'catppuccin-latte');
+  await expect.poll(() => runtime.evaluate(() =>
+    [...(window as unknown as TerminalWindow).__shelfTerminalCache__.values()][0].term.options.theme?.background
+  )).toBe(getTheme('catppuccin-latte').terminal.background);
+  await expect.poll(paintedBorderPixels).toBe(0);
+});
 
 for (const renderer of ['WebGL', 'DOM']) {
   test(`${renderer} shows command markers and the failure ruler`, async ({ shelfApp: { page, userDataDir } }, testInfo) => {

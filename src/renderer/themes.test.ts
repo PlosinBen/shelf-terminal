@@ -20,6 +20,10 @@ const EXPECTED_KEYS = [
   '--status-healthy', '--status-slow', '--status-unstable', '--status-dead',
 ].sort();
 
+it.each(themes)('$label supplies a transparent xterm overview ruler border', theme => {
+  expect(getTheme(theme.name).terminal.overviewRulerBorder).toBe('#00000000');
+});
+
 describe('buildThemeVars', () => {
   function contrast(first: string, second: string) {
     const luminance = (hex: string) => {

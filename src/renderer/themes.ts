@@ -365,6 +365,8 @@ export const themes: ShelfTheme[] = [
 
 export function getTheme(name: string): ShelfTheme {
   const theme = themes.find((t) => t.name === name) ?? catppuccinMocha;
+  // xterm draws the outline even when the ruler contains no command markers.
+  theme.terminal.overviewRulerBorder = '#00000000';
   if (!theme.terminal.scrollbarSliderBackground) {
     theme.terminal.scrollbarSliderBackground = theme.ui.border;
     theme.terminal.scrollbarSliderHoverBackground = theme.ui.textMuted;

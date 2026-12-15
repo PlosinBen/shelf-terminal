@@ -267,6 +267,8 @@ Terminal 診斷單元測試透過模擬探測及 PTY 輸入核對 target facts �
 
 `npm run test:e2e -- e2e/terminal-command-navigation.spec.ts` 驗證 WebGL 與 DOM 的 gutter、失敗捲軸標記、三種跳轉、輸出選取、alternate screen 隔離及 split pane 路徑。相對路徑案例在主視窗與分離視窗核對歷史 cwd。Electron 截圖保存在 Playwright output 目錄。完成通知的 live、replay、mute 與 window ownership 由 `pty-manager.test.ts` 驗證。
 
+同一個 spec 讀取 overview ruler canvas 最左欄的 alpha，涵蓋新開 Terminal、一般輸出與即時切換至 Catppuccin Latte，並保存 `fresh-terminal-clean-right-edge.png`。Theme 單元測試核對所有內建主題提供透明的 ruler 邊框色。
+
 `npm run test:e2e -- e2e/terminal-command-actions.spec.ts` 用真實 zsh 核對 gutter 選單鍵盤操作、系統剪貼簿，以及還原指令後由 Enter 執行。在兩個已開啟的 Agent 中選擇目標，驗證可編輯預覽、既有草稿與附件保留、焦點移交和 Agent send IPC 次數為零。Playwright output 保存選單、預覽與 composer 截圖。單測核對 prompt 資格、PTY owner、UTF-8 截斷及草稿訂閱。
 
 同一 spec 在沒有新增 command marker 的巢狀 shell 以滑鼠反白，核對空選取的右鍵行為、無可編輯 Agent 時停用追加、系統剪貼簿、鍵盤回焦，以及透過 Settings 綁定後從聚焦 Terminal 開啟預覽。預覽核對來源分頁的 live cwd、字節上限及刪減後的內容，並確認已掛載的 composer 保留既有草稿與附件、取得焦點且送出 IPC 為零。Playwright output 保存選取選單與預覽的 Electron 截圖。單測覆蓋 TUI mouse tracking 的 Shift 條件、快捷鍵護欄與多位元組截斷。

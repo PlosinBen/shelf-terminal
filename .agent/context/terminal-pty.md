@@ -123,3 +123,7 @@ BottomBar 是主內容區下方的 flex 項目。Terminal 在單一或分割 pan
 **Reason**：分頁與專案 ID 可用來對照啟動流程。每次 PTY 分頁啟動首次接受 live OSC 133 prompt 時記錄確認。OSC 133 的 `aid` 不符，以及 prompt 階段拒絕的 OSC 7，按原因在同一次分頁啟動各記錄一次。
 
 **Do not change casually because**：OSC payload、環境變數值、命令、bootstrap、輸出、原始錯誤字串及完整路徑都可能含敏感資料。解析函式回傳結果和固定拒絕分類，由呼叫端記錄診斷。見 [Failure Handling](failure-handling.md)。
+
+## terminal-pty#16 — xterm overview ruler 一律繪製左邊框 · [Gotcha]
+
+xterm 即使在沒有 scrollback 或失敗指令時，也會沿 overview ruler 的最左欄繪製邊框。未指定 `overviewRulerBorder` 時會套用 xterm 的淺色預設值。首次掛載與切換主題都由 `getTheme` 提供 `#00000000`，xterm 的 ThemeService 會將末兩位解析為 alpha 0。8px ruler 繼續顯示 OSC 133 失敗指令標記。
