@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { IPC } from '@shared/ipc-channels';
 import { DOUBLE_SHIFT, SEARCH_EVERYWHERE_ACTION, type SearchRuntimeReport, type SearchSnapshot } from '@shared/search-everywhere';
 import { TAB_TYPES } from '@shared/types';
-import { isWorktreeUnavailable } from '@shared/worktree';
+import { isWorktreeUnavailable, worktreeLabel } from '@shared/worktree';
 import { getMainWindow, getSettings } from './app-state';
 import { canAccessProjectFrame, detachedProjectForFrame, getProjectTabOwner, isMainWindowFrame } from './ipc/main-frame';
 import { getProjectsRepository } from './projects/repository-provider';
@@ -41,13 +41,13 @@ function snapshot(recents: SearchSnapshot['recents']): SearchSnapshot {
   const names = new Map(projects.map(project => [project.id, project.name]));
   return {
     projects: projects.map(project => {
-      const { id, name, parentProjectId, worktreeBranch, connection, cwd } = project;
+      const { id, name, parentProjectId, connection, cwd } = project;
       const authority = connection.type === 'ssh'
         ? [connection.user && connection.user + '@', connection.host, connection.port && ':' + connection.port].filter(Boolean).join('')
         : connection.type === 'docker' ? connection.container : connection.type === 'wsl' ? connection.distro : '';
       const owner = getProjectTabOwner(id);
       return {
-        id, title: worktreeBranch || name, name,
+        id, title: parentProjectId ? worktreeLabel(project) : name, name,
         parent: parentProjectId ? names.get(parentProjectId) : undefined,
         location: authority ? `${connection.type}://${authority}/${cwd.replace(/^\/+/, '')}` : cwd,
         connection: { local: 'Local', ssh: 'SSH', docker: 'Docker', wsl: 'WSL' }[connection.type],

@@ -84,8 +84,36 @@ test.describe('Search Everywhere', () => {
       baseBranch: 'main',
     };
     mkdirSync(child.cwd);
-    writeFileSync(join(userData, 'projects.json'), JSON.stringify([...projects, child]));
+    const detachedWorktree = {
+      ...child,
+      id: 'search-detached-worktree',
+      cwd: join(userData, 'detached-checkout'),
+      name: 'Archived Worktree',
+      worktreeBranch: null,
+    };
+    mkdirSync(detachedWorktree.cwd);
+    writeFileSync(join(userData, 'projects.json'), JSON.stringify([...projects, child, detachedWorktree]));
     await launch();
+  });
+
+  test('shows the Sidebar label for detached worktrees and their live tabs', async ({}, info) => {
+    const label = 'detached-checkout (detached)';
+    await connect(page, label);
+    await renameTab(page, 'Worktree Console');
+    await expect(row(page, label).locator('.project-name')).toHaveText(label);
+    await page.screenshot({ path: info.outputPath('detached-worktree-sidebar.png') });
+
+    await doubleShift(page);
+    await input(page).fill('(detached)');
+    const title = result(page, /detached-checkout.*Worktree/).locator('.search-everywhere-title');
+    const subtitle = result(page, /Worktree Console/).locator('.search-everywhere-subtitle');
+    await expect(title).toHaveText(label);
+    await expect(subtitle).toHaveText(label);
+    await page.screenshot({ path: info.outputPath('detached-worktree-search.png') });
+
+    await input(page).fill('Archived Worktree');
+    await expect(title).toHaveText(label);
+    await expect(subtitle).toHaveText(label);
   });
 
   test('restores project recents in order after quitting and relaunching', async () => {

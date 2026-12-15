@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { IPC } from '@shared/ipc-channels';
+import type { SearchSnapshot } from '@shared/search-everywhere';
+import { createSearchProviders } from '../renderer/search-everywhere/providers';
 
 const electron = vi.hoisted(() => {
   function frame() {
@@ -24,6 +26,7 @@ vi.mock('electron', () => ({
 vi.mock('./app-state', () => ({ getMainWindow: () => electron.main }));
 vi.mock('./projects/repository-provider', () => {
   const projects = ['alpha', 'beta', 'gamma'].map(id => ({ id, name: id, cwd: '/repo/' + id, connection: { type: 'local' } }));
+  Object.assign(projects[1], { name: 'Archived Worktree', cwd: '/repo/beta-checkout', parentProjectId: 'alpha', worktreeBranch: null });
   return { getProjectsRepository: () => ({ getAll: () => projects, get: (id: string) => projects.find(project => project.id === id) }) };
 });
 
@@ -71,6 +74,13 @@ it('aggregates owner-scoped live tabs and confirms jumps from both windows befor
       ],
       recents: [{ projectId: 'beta', tabId: 'b' }, { projectId: 'beta' }],
     });
+  }
+  const current: SearchSnapshot = snapshot(main);
+  const [projects, tabs] = createSearchProviders(current, undefined, async () => {});
+  const searchOptions = { signal: new AbortController().signal };
+  for (const query of ['(detached)', 'beta-checkout', 'Archived Worktree']) {
+    expect(await projects.search(query, searchOptions)).toMatchObject([{ title: 'beta-checkout (detached)' }]);
+    expect(await tabs.search(query, searchOptions)).toMatchObject([{ title: 'b', subtitle: 'beta-checkout (detached)' }]);
   }
   const subframe = { ...main, senderFrame: {} };
   expect(() => snapshot(subframe)).toThrow('Search requires a Shelf window');

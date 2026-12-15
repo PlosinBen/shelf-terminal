@@ -14,6 +14,8 @@ The main process combines project repository metadata with the latest runtime ta
 
 Both windows read the same snapshot. A renderer can search the snapshot synchronously. The provider contract also accepts a promise and gives each query an AbortSignal. The coordinator publishes synchronous groups immediately, updates each pending group as it settles, and aborts the previous query when text, scope or snapshot changes. Providers supply their display fields, fuzzy match indices and selection hooks. Adding a provider uses the same scope and result rendering.
 
+Project titles and tab subtitles use the Sidebar's worktree label. A worktree with a branch shows its branch name. A detached worktree shows its checkout directory name followed by `(detached)`. Both providers also match the saved project name.
+
 Projects retain stable repository IDs and Tabs retain runtime IDs. The main process checks that a selected destination still exists, routes to the current owning renderer and waits for that renderer to confirm the selection before focusing a different window. The destination renderer rechecks its current runtime before activating the project and, for a tab destination, selecting the tab. A disconnected project opens the Connect prompt in the main window. Connection starts when the user activates the prompt.
 
 Main keeps up to 40 recent projects and 40 recent tabs in visit order. Project recents load from the active user-data profile and resolve against the canonical repository. Canonical removals prune their entries after the project save succeeds. Pending project changes flush on normal shutdown. Tab recents live in memory and providers resolve them against the current snapshot to omit closed tabs.

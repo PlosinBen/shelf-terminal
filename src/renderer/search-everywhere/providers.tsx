@@ -71,7 +71,7 @@ export function createSearchProviders(
       subtitle: [project.title, tab.url].filter(Boolean).join(' · '),
       icon: tab.type === 'agent' ? <AgentIcon size={16} /> : tab.type === 'web' ? <WebIcon size={16} /> : <CodeIcon size={16} />,
       badges: [{ agent: 'Agent', terminal: 'Terminal', web: 'Web' }[tab.type], ...(project.detached ? ['Window'] : [])],
-      aliases: [tab.type, project.location],
+      aliases: [tab.type, project.location, project.name],
     })))),
   ];
 }
