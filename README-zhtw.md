@@ -164,6 +164,8 @@ Shelf 會將專案設定的 `PATH` 路徑加在原有路徑前面。`SHELF_*` �
 
 從 [GitHub Releases](https://github.com/PlosinBen/shelf-terminal/releases) 下載適合你平台的安裝檔，安裝後即可開啟 Shelf。安裝檔已包含執行 Shelf 所需的環境。
 
+macOS 下載版僅支援搭載 Apple Silicon（`arm64`）的 Mac。
+
 ## 從原始碼執行
 
 需要 **Node.js 22+**。

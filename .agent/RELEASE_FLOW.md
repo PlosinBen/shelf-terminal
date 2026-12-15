@@ -77,6 +77,8 @@ Co-Authored-By: <model name> <noreply@anthropic.com>
 
 ## Important
 
+- macOS 發行版僅支援 Apple Silicon（`arm64`）。DMG 和 ZIP 的架構都在 `package.json` 的 `build.mac.target` 明確指定。見 [build-packaging#11](context/build-packaging.md#macos-arm64-packaging)。
+
 - **Never write release notes from memory** — always `git log <last-tag>..HEAD` first
 - `package.json` version 必須與 tag 一致，否則 electron-builder 不會建立對應的 GitHub Release
 - Version bump + release note 合在同一個 commit，tag 打在該 commit 上

@@ -20,6 +20,15 @@ describe('test:agent-deploy script', () => {
   });
 });
 
+describe('macOS packaging', () => {
+  it('pins both release targets to Apple Silicon (arm64)', () => {
+    expect(pkg.build.mac.target).toEqual([
+      { target: 'dmg', arch: ['arm64'] },
+      { target: 'zip', arch: ['arm64'] },
+    ]);
+  });
+});
+
 describe('packaged provider runtimes', () => {
   const build = pkg.build;
 

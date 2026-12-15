@@ -95,3 +95,13 @@ typecheck／相關 unit，並驗實際 electron-builder pack 與受影響的平�
 在 macOS arm64、Node 22.22.0 上，node-gyp 12.4.0 搭配 tar 8.1.0 下載 headers 時回報 `TypeError: extract needs input or file`；同環境使用 tar 7.5.24 可完成下載與 checksum 驗證。打包若沿用已下載的 headers，會跳過這條路徑。cross-spawn、terser 的 audit 修補已納入，app-builder-lib 的解壓路徑已採用 tar 8.1.0；node-gyp 的 override 獨立保留。
 
 更換版本後用 `node node_modules/node-gyp/bin/node-gyp.js install 22.22.0 --devdir="$(mktemp -d)"` 驗證首次安裝。相容版本及解除條件見[上游追蹤](../UPSTREAM_WATCH.md)。
+
+<a id="macos-arm64-packaging"></a>
+
+## build-packaging#11 — macOS 發行版僅支援 Apple Silicon · [Decision]
+
+**Decision**：在 `package.json` 的 `build.mac.target` 將 DMG 和 ZIP 都指定為 `arm64`。
+
+**Reason**：兩種下載格式共用相同的架構支援範圍。明確設定可避免 electron-builder 依建置主機的架構決定發行產物。
+
+**Do not change casually because**：調整任一目標的架構就會改變該下載格式支援的 Mac。若調整支援範圍，須同步核對兩種產物與雙語下載說明。

@@ -163,6 +163,8 @@ When a command runs for more than 5 seconds and finishes while Shelf is not focu
 
 Download the installer for your platform from [GitHub Releases](https://github.com/PlosinBen/shelf-terminal/releases), install Shelf, and open it. The installer includes the runtime needed to run Shelf.
 
+macOS downloads require a Mac with Apple Silicon (`arm64`).
+
 ## Run from source
 
 Requires **Node.js 22+**.
