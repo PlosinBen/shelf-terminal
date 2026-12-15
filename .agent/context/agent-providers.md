@@ -770,3 +770,13 @@ ACP 的 `name` 是工具識別用的資訊欄位，`kind` 是顯示分類。實�
 **原因**：固定版未提供可用的 MCP 專屬核准途徑。原生 Auto 是 View 採用此廣泛單次核准行為的依據，工具名稱和欄位形狀僅供診斷。
 
 **觀測**：每個請求在 info 級別記錄 `permission_decision`。事件涵蓋核准、轉交 UI 或取消及其原因。模式、工具類別和名稱分類使用固定標籤。關鍵欄位只記存在與型別，包括 bypass 欄位。詳見 [權限路由契約](../contracts/agent-routing.md#resolve_permission-tool-use-permission)。
+
+<a id="agent-providers66"></a>
+
+## agent-providers#66 — Antigravity 的 `update_steps` 計畫投影 · [Decision]
+
+**Decision**：Antigravity 以 ACP 的 `tool_call`／`tool_call_update` 送出 `Run update_steps`。Adapter 以補齊後的 title 辨識工具，將該事件的 `rawInput.steps` 驗證為完整快照。每項須有字串 title 與有效 status。標記對照為 `done` → `[x]`、`in_progress` → `[~]`、`pending` → `[ ]`、`skipped` → `[-]`、`failed` → `[!]`。
+
+**Reason**：已辨識的呼叫由 PlanPanel 顯示，省去重複的 timeline 卡片。工具快照和標準 ACP `plan` 共用一個位置，以最後收到的有效快照為準。`plan_update` 和 `plan_removed` 依 ID 操作個別草稿，合併後沿用 `type: 'plan'`。參見 [wire 契約](../contracts/agent-wire-protocol.md#plan-side-channel--type-plan)。
+
+**Do not change casually because**：初始無參數、格式無效或只有工具狀態的更新應保留目前計畫，避免重新送出已被取代的快照。有效空陣列則清除這份計畫，仍保留具名草稿。

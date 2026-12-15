@@ -102,6 +102,35 @@ describe('acp session driver (connection + new/resume + turn)', () => {
       expect(other.at(-1)).toEqual({ type: 'plan', content: 'Fresh' });
     } finally { conn.close(); }
   });
+  it('routes tool snapshots through the legacy plan slot without replaying carried input', async () => {
+    const mock = createMockAcpAgent({ updatesOnPrompt: [
+      { sessionUpdate: 'tool_call', title: 'Plan tool', toolCallId: 'plan', status: 'pending' },
+      { sessionUpdate: 'tool_call_update', toolCallId: 'plan', rawInput: 'Tool plan' },
+      { sessionUpdate: 'plan_update', plan: { type: 'markdown', planId: 'draft', content: 'Draft' } },
+      { sessionUpdate: 'plan', entries: [{ content: 'Native plan', status: 'completed', priority: 'high' }] },
+      { sessionUpdate: 'tool_call_update', toolCallId: 'plan', status: 'completed' },
+      { sessionUpdate: 'plan_removed', planId: 'draft' },
+      { sessionUpdate: 'tool_call', title: 'Plan tool', toolCallId: 'clear', rawInput: '' },
+    ] });
+    const driver = createSessionDriver({
+      projectToolPlan: (title, input) => title === 'Plan tool'
+        ? (typeof input === 'string' ? input : null)
+        : undefined,
+    });
+    const conn = openAcpConnection(mock, { name: 'test', onSessionUpdate: driver.onSessionUpdate });
+    const wire: OutgoingMessage[] = [];
+    try {
+      const session = await driver.startNew(conn.agent, { cwd: '/tmp' });
+      await driver.drivePromptTurn(conn.agent, session, 'plan', m => wire.push(m));
+      expect(wire).toEqual([
+        { type: 'plan', content: 'Tool plan' },
+        { type: 'plan', content: 'Tool plan\n\nDraft' },
+        { type: 'plan', content: '- [x] Native plan\n\nDraft' },
+        { type: 'plan', content: '- [x] Native plan' },
+        { type: 'plan', content: '' },
+      ]);
+    } finally { conn.close(); }
+  });
   it.each(['new', 'load', 'resume'] as const)('uses the %s session execution cwd for file display', async (mode) => {
     const mock = createMockAcpAgent({ updatesOnPrompt: [
       { sessionUpdate: 'tool_call', toolCallId: 'read-file', title: 'View', kind: 'read', locations: [{ path: '/remote/project/a.txt' }] },

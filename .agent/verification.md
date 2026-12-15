@@ -490,6 +490,8 @@ Create prefs 使用 fake provider 與隔離 checkout 驗證 unavailable 欄位�
 
 Antigravity ACP fixture 也涵蓋停止後沿用 personal 選擇及恢復原設定。Autopilot 案例經正式 adapter 與 authenticated HTTP MCP 驗證 parent 無 Create grant 時拒絕、worker 缺登入時保留指派、套用 Settings model／effort 後首筆只送一次、parent 收到通知並讀回 worker 報告。案例使用模擬登入與模型服務。Copilot ACP fixture 驗證有 close capability 時等待 `session/close` 回應。SSH／Docker／WSL direct connector fixture 確認程序與 wire 的目標 cwd、取消、逾時及晚到回覆，dispatcher fixture 驗證不同 session ID 與來源 View 隔離。真人服務、遠端環境和原生 history 清理需另驗。
 
+`e2e/antigravity-provider.spec.ts` 的手動 View 案例經 ACP fixture 送出無參數的 `update_steps` 呼叫及兩筆 partial 更新，核對 PlanPanel 的最新 checklist、時間軸無原始工具卡片，並擷取面板截圖。`e2e/agent-background-tasks.spec.ts` 涵蓋標準 ACP 草稿依 ID 更新與移除，以及空快照隱藏面板。
+
 `e2e/worktree-manual-create.spec.ts` 的 worker capabilities timeout 案例延遲 child fake provider 的回覆，觸發 main 的 30 秒 RPC 計時器。案例經 New Worktree 及授權 Create 驗證同一 View 重試、首任務只派一次、連續逾時只產生一份 parent 報告，以及手動 Retry 後放行原任務。競態案例驗證首任務待派時 Intervene 在畫面停用且 main 拒絕操作，再透過手動 Retry 使用的 IPC 先替換 backend，核對原請求逾時被忽略、同一 View 只派送一次。`remote.test.ts` 驗證過期的成功回覆與下一次 RPC 隔離。`delegation.test.ts` 驗證 retry claim、重複 ready 與 release 後晚到的事件。
 
 Worker model defaults are covered by `src/main/agent/worker-prefs.test.ts` for precedence, provider isolation, catalog fallback and discovery failures. `e2e/worktree-manual-create.spec.ts` exercises Settings, manual Autopilot, automatic Create overrides, independent Create and initialization recovery through the fake provider. A checkout-specific catalog fixture retires an app model only in the child and exercises both confirmation and rejection of explicit effort. The sign-in case preserves pending app choices and sends the first task once after login.

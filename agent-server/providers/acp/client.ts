@@ -112,6 +112,9 @@ export interface SessionDriverOptions {
   onStateChange?: (sessionId: string, change: AcpSessionStateChange) => void;
   /** Provider-specific presentation for an update after partial tool metadata has been carried. */
   translatePresentation?: (update: SessionUpdate) => OutgoingMessage[] | undefined;
+  /** Return a legacy plan snapshot, null to hide the tool without updating the plan,
+   * or undefined to use ordinary ACP translation. The input is from this event. */
+  projectToolPlan?: (title: string | null | undefined, rawInput: unknown) => string | null | undefined;
 }
 
 export interface SessionDriver {
@@ -197,8 +200,11 @@ export function createSessionDriver(options: SessionDriverOptions = {}): Session
       }
     }
 
+    const toolPlan = (carriedUpdate.sessionUpdate === 'tool_call' || carriedUpdate.sessionUpdate === 'tool_call_update')
+      ? options.projectToolPlan?.(carriedUpdate.title, 'rawInput' in update ? update.rawInput : undefined)
+      : undefined;
     const translated = options.translatePresentation?.(carriedUpdate)
-      ?? state.accumulatePlan(carriedUpdate) ?? translateSessionUpdate(carriedUpdate, state.cwd);
+      ?? state.accumulatePlan(carriedUpdate, toolPlan) ?? translateSessionUpdate(carriedUpdate, state.cwd);
     const streamUpdate = state.loggedStreams &&
       (update.sessionUpdate === 'agent_message_chunk' || update.sessionUpdate === 'agent_thought_chunk') ? update : undefined;
     const trace = streamUpdate ? { sessionId, runId: state.promptBase } : undefined;

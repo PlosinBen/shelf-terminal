@@ -20,6 +20,8 @@ import { ANTIGRAVITY } from '@shared/antigravity';
 import { antigravitySkillsManifest } from './runtime';
 import { ANTIGRAVITY_TEST_GATE as GATE, ANTIGRAVITY_TEST_MCP, ANTIGRAVITY_TEST_QUOTA, ANTIGRAVITY_TEST_MANUAL_LOGIN as MANUAL } from './test-fixture';
 import { ANTIGRAVITY_TEST_STREAM as STREAM } from './test-fixture';
+import { ANTIGRAVITY_TEST_PLAN_PROMPT } from './test-fixture';
+import { UPDATE_STEPS_TITLE } from './plan';
 
 const FIXTURE_SKILL = 'my-skill';
 
@@ -164,6 +166,20 @@ export function createAntigravityTestBackend(getShelfMcp: (role?: AgentSessionRo
       if (params.sessionId !== sessionId) throw new Error('Fixture expected the next prompt on the original session');
       promptCount++;
       const text = params.prompt.flatMap(block => block.type === 'text' ? [block.text] : []).join('');
+      if (text === ANTIGRAVITY_TEST_PLAN_PROMPT) {
+        const toolCallId = 'fixture-update-steps';
+        await client.notify('session/update', { sessionId: params.sessionId, update: {
+          sessionUpdate: 'tool_call', title: UPDATE_STEPS_TITLE, toolCallId, kind: 'other', status: 'pending',
+        } });
+        await client.notify('session/update', { sessionId: params.sessionId, update: {
+          sessionUpdate: 'tool_call_update', toolCallId, status: 'in_progress',
+          rawInput: { steps: [{ title: 'Inspect workspace', status: 'in_progress' }, { title: 'Verify result', status: 'pending' }] },
+        } });
+        await client.notify('session/update', { sessionId: params.sessionId, update: {
+          sessionUpdate: 'tool_call_update', toolCallId, status: 'completed',
+          rawInput: { steps: [{ title: 'Inspect workspace', status: 'done' }, { title: 'Verify result', status: 'in_progress' }] },
+        } });
+      }
       if (text === ANTIGRAVITY_TEST_QUOTA.PROMPT) {
         await client.notify('session/update', { sessionId: params.sessionId, update: {
           sessionUpdate: 'usage_update', used: 42, size: 100,

@@ -23,6 +23,7 @@ import type { ModelCacheClient, ProviderCapabilities, ServerBackend, SendFn, Ski
 import { ANTIGRAVITY_WORKTREE_PREFS_UNAVAILABLE, unavailableWorktreePrefs, worktreePrefOptions } from '@shared/worktree-agent-prefs';
 import { openAcpConnection, spawnAgentStdio, type AcpConnection, type PermissionHandler } from '../acp/connection';
 import { createSessionDriver, type AcpSession, type StartSessionOptions } from '../acp/client';
+import { projectUpdateSteps } from './plan';
 import { createPermissionBridge } from '../acp/permission';
 import { toAcpMcpServers } from '../acp/mcp';
 import { loadProjectedMcpServers, withoutBuiltinShelfMcp } from '../mcp-config';
@@ -135,7 +136,7 @@ export function createAntigravityBackend(deps: Dependencies = {}): ServerBackend
     logPermissionDecision(toolCall, mode, 'ui', mode === AUTO_MODE ? 'no_allow_once' : 'non_auto_mode');
     return permission.onRequestPermission(request);
   }
-  const createDriver = (current?: AcpConnection) => createSessionDriver({ traceStreams: true, onStateChange: (id, change) => {
+  const createDriver = (current?: AcpConnection) => createSessionDriver({ traceStreams: true, projectToolPlan: projectUpdateSteps, onStateChange: (id, change) => {
     if (conn !== current || current?.signal.aborted || session?.sessionId !== id) return;
     if (change.kind === 'config_options') sessionState.configOptions = change.configOptions;
     else if (sessionState.modes) {

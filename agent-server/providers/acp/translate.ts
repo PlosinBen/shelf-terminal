@@ -192,7 +192,7 @@ function toolCallLabel(kind: ToolKind | null | undefined, title: string | undefi
  */
 export function createPlanAccumulator() {
   const plans = new Map<string | null, string>();
-  return (update: SessionUpdate): OutgoingMessage[] | undefined => {
+  return (update: SessionUpdate, toolPlan?: string | null): OutgoingMessage[] | undefined => {
     switch (update.sessionUpdate) {
       case 'plan':
         plans.set(null, renderPlan(update.entries));
@@ -204,7 +204,9 @@ export function createPlanAccumulator() {
         plans.delete(update.planId);
         break;
       default:
-        return undefined;
+        if (toolPlan === undefined) return undefined;
+        if (toolPlan === null) return [];
+        plans.set(null, toolPlan);
     }
     return [{ type: 'plan', content: [...plans.values()].filter(Boolean).join('\n\n') }];
   };

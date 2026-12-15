@@ -11,6 +11,8 @@ import { ANTIGRAVITY_PROVIDER, CODEX_PROVIDER } from '../src/shared/agent-provid
 import { shelfPlacement, ShelfFileTypeMcp } from '../src/shared/shelf-paths';
 import { ANTIGRAVITY_TEST_GATE as GATE, ANTIGRAVITY_TEST_MCP as CUSTOM_MCP, ANTIGRAVITY_TEST_QUOTA as QUOTA, ANTIGRAVITY_TEST_MANUAL_LOGIN as MANUAL } from '../agent-server/providers/antigravity/test-fixture';
 import { ANTIGRAVITY_TEST_STREAM as STREAM } from '../agent-server/providers/antigravity/test-fixture';
+import { ANTIGRAVITY_TEST_PLAN_PROMPT } from '../agent-server/providers/antigravity/test-fixture';
+import { UPDATE_STEPS_TITLE } from '../agent-server/providers/antigravity/plan';
 import { AGENT_STREAM_LOG_TAG } from '../src/shared/agent-stream-diagnostics';
 
 test.use({ homeProjectDirectories: false });
@@ -396,7 +398,7 @@ isolatedHomeTest('Antigravity reads the uploaded file from the composer through 
 });
 
 // Exercises renderer → main → actual adapter → ACP SDK fixture, not real OAuth/billing.
-test('Antigravity manual View streams, restores Shelf MCP, discovers native skills and clears context', async ({ shelfApp: { page, userDataDir } }) => {
+test('Antigravity manual View streams, shows the plan, restores Shelf MCP, discovers native skills and clears context', async ({ shelfApp: { page, userDataDir } }, testInfo) => {
   test.skip(!antigravityArtifact(process.platform, process.arch), ANTIGRAVITY.platformError);
   const cwd = path.join(userDataDir, 'workspace');
   const otherCwd = path.join(userDataDir, 'other-workspace');
@@ -463,8 +465,12 @@ test('Antigravity manual View streams, restores Shelf MCP, discovers native skil
     const document = JSON.parse(fs.readFileSync(path.join(userDataDir, 'projects.json'), 'utf8'));
     return (Object.values(document.projects[0].agentViews) as Array<{ provider: string; prefs: unknown }>).find(view => view.provider === 'antigravity')?.prefs;
   }).toMatchObject({ model: 'fixture-chosen', effort: 'high', nativeMode: 'plan' });
-  await sendAgentPrompt(runtime, 'hello');
+  await sendAgentPrompt(runtime, ANTIGRAVITY_TEST_PLAN_PROMPT);
   await expect(runtime.locator('.agent-msg-reply:visible')).toHaveText('Antigravity protocol fixture reply 1 (fixture-chosen/high/plan)');
+  const plan = runtime.locator('.agent-plan-panel:visible');
+  await expect(plan.locator('pre')).toHaveJSProperty('textContent', '- [x] Inspect workspace\n- [~] Verify result');
+  await expect(runtime.locator('.agent-msg-fold').filter({ hasText: UPDATE_STEPS_TITLE })).toHaveCount(0);
+  await plan.screenshot({ path: testInfo.outputPath('antigravity-update-steps-plan.png') });
   const reply = runtime.locator('.agent-msg-reply:visible').last();
   await sendAgentPrompt(runtime, '/my-skill');
   await expect(reply).toContainText(/SHELF_SKILL_BODY from .*\.shelf\/apps\/[^/]+\/skills\/skills\/my-skill\/SKILL\.md/);
