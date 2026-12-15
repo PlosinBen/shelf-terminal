@@ -116,7 +116,7 @@ Folder Picker treats a matching selection as reopening the first matching projec
 
 ## projects#9 — Search Everywhere discovers projects independently of the sidebar · [Decision]
 
-macOS Edit → Search Everywhere… opens the same overlay as the application shortcut. The Projects scope searches canonical names, worktree branches, parent names and connection locations, including projects hidden by connected-only mode. Enter switches to an existing project, starts its usual connection flow if needed, or focuses its detached window. Missing worktrees appear as unavailable.
+macOS Edit → Search Everywhere… opens the same overlay as the application shortcut. The Projects scope searches canonical names, worktree branches, parent names and connection locations, including projects hidden by connected-only mode. Enter switches to an existing project or focuses its detached window. A disconnected project shows the focused Connect prompt in the main window. A separate Enter connects it. Missing worktrees appear as unavailable.
 
 The Tabs scope uses runtime tabs in their current presentation window. Startup templates belong to project configuration and never represent running tabs. Disconnecting removes those tabs from search. See [Search Everywhere architecture](../architecture/search-everywhere.md).
 

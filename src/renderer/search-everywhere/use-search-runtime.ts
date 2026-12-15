@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { detachedProjectId, getDetachedProjects } from '../project-window-state';
-import { emit, Events } from '../events';
 import { getProjectById, getProjectIndexById, getUiSliceSnapshot, setActiveProjectById, setActiveTab, useStore } from '../store';
 import { isWorktreeUnavailable } from '@shared/worktree';
 
@@ -51,7 +50,6 @@ export function useSearchRuntime(suspendedProject: string | null) {
     }
     setActiveProjectById(projectId);
     if (tabIndex >= 0) setActiveTab(getProjectIndexById(projectId), tabIndex);
-    else if (!project.tabs.length && !detachedProjectId) emit(Events.CONNECT_PROJECT, projectId);
     api.confirm(request, true);
   }), [suspendedProject]);
 

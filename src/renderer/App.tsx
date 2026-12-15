@@ -1256,7 +1256,7 @@ export function App() {
     || settingsVisible || commandPickerVisible || searchEverywhereVisible || editingProjectIndex !== null || appExitPreparing;
   // Stable across unrelated store updates; reattach only when overlay ownership
   // changes or the keyed Project prompt mounts. See keybindings-shell#8.
-  const focusConnectPrompt = useCallback((element: HTMLDivElement | null) => {
+  const focusConnectPrompt = useCallback((element: HTMLButtonElement | null) => {
     if (element && !connectPromptFocusBlocked) element.focus();
   }, [connectPromptFocusBlocked]);
 
@@ -1318,19 +1318,18 @@ export function App() {
                 onCancel={() => updateSshProjectFailure(activeProject.id)}
               />
             ) : (
-              <div
+              <button
                 key={activeProject.id}
+                type="button"
                 className="connect-prompt"
                 onClick={() => { if (activeProjectId) emit(Events.CONNECT_PROJECT, activeProjectId); }}
                 onKeyDown={event => {
-                  if (event.key === 'Enter' && !event.defaultPrevented && !event.repeat
-                    && !event.nativeEvent.isComposing && activeProjectId) emit(Events.CONNECT_PROJECT, activeProjectId);
+                  if (event.key === 'Enter' && (event.repeat || event.nativeEvent.isComposing)) event.preventDefault();
                 }}
-                tabIndex={0}
                 ref={focusConnectPrompt}
               >
                 Click or press Enter to connect to <strong>{projectDisplayLabel(activeProject)}</strong>
-              </div>
+              </button>
             )
           )}
           <div className={activeProject?.splitTabId ? 'split-view' : 'terminal-fill'}>

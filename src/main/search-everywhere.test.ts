@@ -66,12 +66,18 @@ it('aggregates owner-scoped live tabs and confirms jumps from both windows befor
 
   vi.stubEnv('SHELF_E2E_NATIVE_FOCUS', '1');
   try {
-    for (const [source, target, projectId, tabId] of [[main, detached, 'beta', 'b'], [detached, main, 'alpha', 'a']] as const) {
+    const routes = [
+      [main, detached, { projectId: 'beta', tabId: 'b' }],
+      [detached, main, { projectId: 'alpha', tabId: 'a' }],
+      [detached, main, { projectId: 'gamma' }],
+    ] as const;
+    for (const [source, target, destination] of routes) {
       const win = electron.fromWebContents(target.sender)!;
-      const navigation = jump(source, { projectId, tabId });
-      const [channel, id, destination] = target.sender.send.mock.lastCall!;
+      win.focus.mockClear();
+      const navigation = jump(source, destination);
+      const [channel, id, routedDestination] = target.sender.send.mock.lastCall!;
       expect(channel).toBe(IPC.SEARCH_EVERYWHERE_NAVIGATE);
-      expect(destination).toEqual({ projectId, tabId });
+      expect(routedDestination).toEqual(destination);
       confirm(source, id, true);
       expect(win.focus).not.toHaveBeenCalled();
       confirm(target, id, true);

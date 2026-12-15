@@ -147,7 +147,7 @@ test.describe('Search Everywhere', () => {
     });
   }
 
-  test('ignores composed navigation and connects a project hidden by the sidebar filter', async () => {
+  test('selects a disconnected project hidden by the sidebar filter and waits for deliberate connection', async () => {
     await connect(page, 'Alpha Workspace');
     await page.getByRole('button', { name: 'Show connected only' }).click();
     await expect(row(page, 'Gamma Tools')).toBeHidden();
@@ -177,6 +177,11 @@ test.describe('Search Everywhere', () => {
     await expect(row(page, 'Alpha Workspace')).toHaveClass(/active/);
     await input(page).press('Enter');
     await expect(dialog(page)).toBeHidden();
+    const prompt = page.getByRole('button', { name: /connect to Gamma Tools/i });
+    await expect(prompt).toBeFocused();
+    await expect(row(page, 'Gamma Tools')).toBeHidden();
+    await expect(page.locator('.tab-bar:visible .tab')).toHaveCount(0);
+    await page.keyboard.press('Enter');
     await expect(row(page, 'Gamma Tools')).toHaveClass(/active/);
     await expect(page.locator('.tab-bar:visible .tab')).toHaveCount(1);
   });
@@ -235,6 +240,16 @@ test.describe('Search Everywhere', () => {
     await expect(dialog(page)).toBeHidden();
     await expect(detached.locator('.tab-bar:visible .tab.active')).toContainText('Detached Console');
     expect(await page.evaluate(() => window.shelfApi.searchEverywhere.jump({ projectId: 'search-1', tabId: 'closed' }))).toBe(false);
+
+    await doubleShift(detached);
+    await input(detached).fill('Gamma Tools');
+    await expect(result(detached, /Gamma Tools.*Disconnected/)).toBeVisible();
+    await input(detached).press('Enter');
+    await expect(dialog(detached)).toBeHidden();
+    await expect(row(page, 'Gamma Tools')).toHaveClass(/active/);
+    await expect(page.getByRole('button', { name: /connect to Gamma Tools/i })).toBeFocused();
+    await expect(page.locator('.tab-bar:visible .tab')).toHaveCount(0);
+    await expect(detached.locator('.tab-bar:visible .tab.active')).toContainText('Detached Console');
   });
 
   test('rebinds and disables Double Shift in Settings', async () => {

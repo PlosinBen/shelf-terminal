@@ -111,6 +111,10 @@ identity key. Autofocus runs on prompt mount/Project switch or when a blocking o
 Quick Note, Settings, Command Picker, Search Everywhere, Project Edit and exit preparation suppress it while open.
 Unrelated store updates must preserve the current input focus and draft.
 
+Search Everywhere closes its modal before routing the selection. Selecting a disconnected Project
+then gives focus to its Connect button, and a fresh Enter starts the connection. Repeated or
+composing Enter events do not activate the button.
+
 Background Autopilot workers mount their tabs hidden in the Shell document and preserve the selected Project and input focus.
 
 **Reason:** An inline callback ref is replaced on each App render. React reattaches it, so an

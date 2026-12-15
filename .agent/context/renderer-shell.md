@@ -70,6 +70,6 @@ Git diff 使用 React modal 顯示單檔，提供 Unified、Split 及複製 `pat
 
 ## renderer-shell#7 — Search Everywhere shares the modal and theme contract · [Decision]
 
-Main and detached windows render the same centered Shelf modal with All and one scope per provider. Modal dismissal returns focus through the shared surface. Selection closes the overlay before routing through the usual project or tab activation path. An empty query shows recent destinations from this app session and omits the current project and tab. The interface uses the existing theme variables and shows loading only while work is pending.
+Main and detached windows render the same centered Shelf modal with All and one scope per provider. Modal dismissal returns focus through the shared surface. Selection closes the overlay before routing to the project or tab. Selecting a disconnected project focuses its Connect button in the main window after the modal has restored focus. The button starts the connection on a separate activation. An empty query shows recent destinations from this app session and omits the current project and tab. The interface uses the existing theme variables and shows loading only while work is pending.
 
 See [Search Everywhere architecture](../architecture/search-everywhere.md) and [UI style tokens](../contracts/ui-styles.md).
