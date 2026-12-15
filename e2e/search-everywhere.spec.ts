@@ -150,6 +150,46 @@ test.describe('Search Everywhere', () => {
     }
   });
 
+  test('marks the current destination independently of ranking and keyboard selection', async ({}, info) => {
+    await connect(page, 'Beta Platform');
+    await renameTab(page, 'Beta Console');
+    await connect(page, 'Alpha Workspace');
+    await renameTab(page, 'Alpha Console');
+    await doubleShift(page);
+    const recent = dialog(page).getByRole('group', { name: 'Recent' });
+    await expect(recent.getByRole('option')).toHaveCount(2);
+    const recentNames = await recent.getByRole('option').allTextContents();
+    await expect(recent.getByRole('option', { name: /Beta Console/ })).toBeVisible();
+    await expect(recent.getByRole('option', { name: /^Beta Platform/ })).toBeVisible();
+
+    await input(page).fill('Alpha Workspace');
+    const projects = dialog(page).getByRole('group', { name: 'Projects' });
+    const parent = projects.getByRole('option').nth(0);
+    const worktree = projects.getByRole('option').nth(1);
+    const currentBadge = (option: ReturnType<typeof result>) => option.getByText('Current', { exact: true });
+    await expect(parent.locator('.search-everywhere-title')).toHaveText('Alpha Workspace');
+    await expect(currentBadge(parent)).toBeVisible();
+    await expect(parent).toHaveAttribute('aria-selected', 'true');
+    await expect(worktree.getByText('Worktree', { exact: true })).toBeVisible();
+    await expect(worktree.locator('.search-everywhere-subtitle mark')).toHaveCount('Alpha Workspace'.length);
+    const activeTab = result(page, /Alpha Console/);
+    await expect(currentBadge(activeTab)).toBeVisible();
+
+    await input(page).press('ArrowDown');
+    await expect(worktree).toHaveAttribute('aria-selected', 'true');
+    await expect(parent).toHaveAttribute('aria-selected', 'false');
+    await expect(currentBadge(parent)).toBeVisible();
+    await expect(currentBadge(worktree)).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath('current-search-result.png') });
+
+    await input(page).fill('   ');
+    await expect(recent.getByRole('option')).toHaveText(recentNames);
+    await dialog(page).getByRole('button', { name: 'Clear search' }).click();
+    await expect(input(page)).toHaveValue('');
+    await expect(recent.getByRole('option')).toHaveText(recentNames);
+    await expect(recent.getByText('Current', { exact: true })).toHaveCount(0);
+  });
+
   for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
     test(`shows recent and filtered results in ${theme}`, async ({}, info) => {
       await selectTheme(page, theme);
@@ -257,12 +297,17 @@ test.describe('Search Everywhere', () => {
     await expect(page.getByText('This project is open in a separate window.')).toBeVisible();
     await openFromEditMenu(app, detached);
     await expect(input(detached)).toBeFocused();
+    await input(detached).fill('Alpha Workspace');
+    await expect(result(detached, /Alpha Workspace.*Window.*Current/).first()).toBeVisible();
     await expect(dialog(page)).toBeHidden();
     await input(detached).press('Escape');
     await expect(dialog(detached)).toBeHidden();
 
     await openFromEditMenu(app, null);
     await expect(input(page)).toBeFocused();
+    await input(page).fill('Alpha Workspace');
+    await expect(result(page, /Alpha Workspace.*Window/).first()).toBeVisible();
+    await expect(dialog(page).getByText('Current', { exact: true })).toHaveCount(0);
     await expect(dialog(detached)).toBeHidden();
   });
 

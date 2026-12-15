@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { recordRecent } from '@shared/search-recents';
 import { createDoubleShift } from '@shared/double-shift';
-import { createSearchCoordinator } from './coordinator';
+import type { SearchProjectSummary, SearchSnapshot } from '@shared/search-everywhere';
+import type { Destination } from '@shared/search-recents';
+import { createSearchCoordinator, type SearchGroup } from './coordinator';
 import { fuzzy } from './fuzzy';
+import { createSearchProviders } from './providers';
 import type { SearchEverywhereItem, SearchEverywhereProvider } from './types';
 
 describe('fuzzy matching', () => {
@@ -107,6 +110,84 @@ describe('provider coordination', () => {
     await Promise.resolve();
     expect(publish).toHaveBeenCalledTimes(2);
     expect(publish.mock.lastCall?.[0]).toMatchObject([{ label: 'Recent', items: [{ title: 'recent' }] }]);
+  });
+});
+
+describe('current search destinations', () => {
+  const consoleTab = { id: 'console', title: 'Console', type: 'terminal' } as const;
+  const parent: SearchProjectSummary = {
+    id: 'parent', title: 'Alpha Workspace', name: 'Alpha Workspace', location: '/alpha',
+    connection: 'Local', detached: false, unavailable: false,
+    tabs: [consoleTab, { ...consoleTab, id: 'sibling' }],
+  };
+  const child: SearchProjectSummary = {
+    ...parent, id: 'child', title: 'feat/search', name: 'Search worktree',
+    parent: parent.title, location: '/search', tabs: [consoleTab],
+  };
+  const active = { projectId: parent.id, tabId: consoleTab.id };
+  const snapshot: SearchSnapshot = {
+    projects: [child, parent],
+    recents: [active, { projectId: parent.id }, { projectId: parent.id, tabId: 'sibling' }, { projectId: child.id }],
+  };
+
+  function runSearch(query: string, active: Destination | undefined, data = snapshot) {
+    let groups: SearchGroup[] = [];
+    const providers = createSearchProviders(data, active, vi.fn());
+    createSearchCoordinator().search(providers, query, results => { groups = results; });
+    return groups;
+  }
+
+  it('ranks the exact parent name first above a worktree matching by subtitle', () => {
+    const [projects] = runSearch(parent.title, active);
+    expect(projects.items).toMatchObject([
+      { title: parent.title, badges: ['Local', 'Current'] },
+      { title: child.title, badges: ['Worktree', 'Local'] },
+    ]);
+    expect(projects.items[1].subtitleIndices).toHaveLength(parent.title.length);
+    expect(projects.items.map(item => item.score)).toEqual(runSearch(parent.title, undefined)[0].items.map(item => item.score));
+  });
+
+  it('marks only the tab matching both identities among duplicate sibling and project tab names', () => {
+    const [, tabs] = runSearch(consoleTab.title, active);
+    expect(tabs.items).toMatchObject([
+      { id: JSON.stringify([child.id, consoleTab.id]), badges: ['Terminal'] },
+      { id: JSON.stringify([parent.id, consoleTab.id]), badges: ['Terminal', 'Current'] },
+      { id: JSON.stringify([parent.id, 'sibling']), badges: ['Terminal'] },
+    ]);
+  });
+
+  it('marks a disconnected active project', () => {
+    const [projects, tabs] = runSearch(parent.title, { projectId: parent.id }, {
+      ...snapshot, projects: [{ ...parent, tabs: [] }],
+    });
+    expect(projects.items).toMatchObject([{ badges: ['Local', 'Disconnected', 'Current'] }]);
+    expect(tabs.items).toEqual([]);
+  });
+
+  it('keeps Window independent of Current in the detached renderer and main placeholder', () => {
+    const data = { ...snapshot, projects: [{ ...parent, detached: true }] };
+    const [detachedProjects, detachedTabs] = runSearch(parent.title, active, data);
+    expect(detachedProjects.items[0].badges).toEqual(['Local', 'Window', 'Current']);
+    expect(detachedTabs.items[0].badges).toEqual(['Terminal', 'Window', 'Current']);
+    const [mainProjects, mainTabs] = runSearch(parent.title, undefined, data);
+    expect(mainProjects.items[0].badges).toEqual(['Local', 'Window']);
+    expect(mainTabs.items[0].badges).toEqual(['Terminal', 'Window']);
+  });
+
+  it('returns to Recent without the active project or tab after clearing the query', () => {
+    const providers = createSearchProviders(snapshot, active, vi.fn());
+    const { search } = createSearchCoordinator();
+    const publish = vi.fn();
+    search(providers, parent.title, publish);
+    expect(publish.mock.lastCall?.[0][0].items[0].badges).toContain('Current');
+    search(providers, '', publish);
+    expect(publish.mock.lastCall?.[0]).toMatchObject([{
+      label: 'Recent',
+      items: [
+        { id: JSON.stringify([parent.id, 'sibling']), badges: ['Terminal'] },
+        { title: child.title, badges: ['Worktree', 'Local'] },
+      ],
+    }]);
   });
 });
 

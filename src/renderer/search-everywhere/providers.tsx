@@ -14,6 +14,11 @@ export function createSearchProviders(
   active: Destination | undefined,
   jump: (destination: Destination) => Promise<void>,
 ): SearchEverywhereProvider[] {
+  function isCurrentDestination(destination: Destination) {
+    return active?.projectId === destination.projectId
+      && (!destination.tabId || destination.tabId === active.tabId);
+  }
+
   function provider(id: string, label: string, candidates: Candidate[]): SearchEverywhereProvider {
     return {
       id,
@@ -24,13 +29,18 @@ export function createSearchProviders(
           const subtitle = item.subtitle && fuzzy(item.subtitle, query);
           const aliases = item.aliases.map(alias => fuzzy(alias, query)?.score ?? 0);
           const score = Math.max(title?.score ?? 0, (subtitle ? subtitle.score : 0) * 0.8, ...aliases.map(value => value * 0.7));
-          return score ? [{ ...item, score, titleIndices: title?.indices, subtitleIndices: subtitle ? subtitle.indices : undefined }] : [];
+          return score ? [{
+            ...item,
+            badges: isCurrentDestination(item.destination) ? [...(item.badges ?? []), 'Current'] : item.badges,
+            score,
+            titleIndices: title?.indices,
+            subtitleIndices: subtitle ? subtitle.indices : undefined,
+          }] : [];
         });
       },
       getRecents() {
         return snapshot.recents.flatMap((destination, index) => {
-          if (active?.projectId === destination.projectId
-            && (!destination.tabId || destination.tabId === active.tabId)) return [];
+          if (isCurrentDestination(destination)) return [];
           const item = candidates.find(candidate => candidate.destination.projectId === destination.projectId
             && candidate.destination.tabId === destination.tabId);
           return item ? [{ ...item, score: snapshot.recents.length - index }] : [];
