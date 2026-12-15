@@ -1,8 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { ElectronApplication, Page } from '@playwright/test';
-import { closeTestApp, connectToProject, expect, openAgentTab, selectTheme, test } from './helpers';
+import type { ElectronApplication, Locator, Page } from '@playwright/test';
+import { closeTestApp, connectToProject, expect, openAgentTab, readActiveTerminalText, selectTheme, test } from './helpers';
 import { launchElectron } from './launch-electron';
 import { IPC } from '../src/shared/ipc-channels';
 
@@ -17,6 +17,20 @@ async function doubleShift(page: Page) {
   await page.keyboard.press('Shift');
   await page.keyboard.press('Shift');
   await expect(input(page)).toBeFocused();
+}
+
+async function escapeAndExpectFocus(page: Page, origin: Locator) {
+  await expect(input(page)).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toBeHidden();
+  // Let deferred renderer focus effects run before sampling the active element.
+  const activeElement = await origin.evaluate(element => new Promise(resolve => {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const active = document.activeElement;
+      resolve(active === element ? 'origin' : active?.outerHTML.split('>')[0]);
+    }));
+  }));
+  expect(activeElement).toBe('origin');
 }
 
 async function openFromEditMenu(app: ElectronApplication, focused: Page | null) {
@@ -282,27 +296,85 @@ test.describe('Search Everywhere', () => {
     await expect(page.locator('.tab-bar:visible .tab')).toHaveCount(1);
   });
 
+  test('restores Terminal focus on Escape and delivers subsequent typing to the PTY', async () => {
+    await connect(page, 'Alpha Workspace');
+    const terminal = page.locator('.xterm-helper-textarea:visible');
+    await expect.poll(() => readActiveTerminalText(page)).toMatch(/[%$#>]\s*$/);
+    await terminal.focus();
+    await expect(terminal).toBeFocused();
+    await doubleShift(page);
+    await escapeAndExpectFocus(page, terminal);
+
+    await page.keyboard.type('echo search-focus-restored');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => readActiveTerminalText(page)).toMatch(/^search-focus-restored$/m);
+  });
+
+  for (const split of [false, true]) {
+    test(`restores Agent composer focus and selection on Escape ${split ? 'beside a split Terminal' : 'without a split'}`, async () => {
+      await connect(page, 'Alpha Workspace');
+      await openAgentTab(page);
+      if (split) {
+        await page.keyboard.press(`${modifier}+Shift+\\`);
+        await page.locator('.tab-bar .tab-agent').click();
+        await expect(page.locator('.split-pane .xterm')).toBeVisible();
+      } else {
+        await expect(page.locator('.xterm:visible')).toHaveCount(0);
+      }
+
+      const composer = page.locator('.agent-textarea:visible');
+      const draft = 'Keep this selected draft';
+      await composer.fill(draft);
+      await composer.focus();
+      await composer.evaluate((element: HTMLTextAreaElement) => element.setSelectionRange(5, 18));
+      await expect(composer).toBeFocused();
+      await doubleShift(page);
+      await escapeAndExpectFocus(page, composer);
+      await expect(composer).toHaveValue(draft);
+      await expect(composer).toHaveJSProperty('selectionStart', 5);
+      await expect(composer).toHaveJSProperty('selectionEnd', 18);
+    });
+  }
+
+  test('restores persistent button focus on Escape from Double Shift and the BottomBar', async () => {
+    await connect(page, 'Alpha Workspace');
+    const projects = page.locator('.bottom-bar').getByRole('button', { name: 'Projects', exact: true });
+    await projects.focus();
+    await expect(projects).toBeFocused();
+    await doubleShift(page);
+    await escapeAndExpectFocus(page, projects);
+
+    const button = searchButton(page);
+    await button.focus();
+    await expect(button).toBeFocused();
+    await button.click();
+    await escapeAndExpectFocus(page, button);
+  });
+
   test('routes Edit → Search Everywhere to the focused Shelf window or falls back to main', async () => {
     test.skip(process.platform !== 'darwin', 'Shelf installs the application menu on macOS');
 
     await connect(page, 'Alpha Workspace');
+    const origin = searchButton(page);
+    await origin.focus();
+    await expect(origin).toBeFocused();
     await openFromEditMenu(app, page);
-    await expect(input(page)).toBeFocused();
-    await input(page).press('Escape');
-    await expect(dialog(page)).toBeHidden();
+    await escapeAndExpectFocus(page, origin);
 
     const opening = app.waitForEvent('window');
     await row(page, 'Alpha Workspace').click({ button: 'right' });
     await page.getByRole('button', { name: 'Open in Project Window' }).click();
     const detached = await opening;
     await expect(page.getByText('This project is open in a separate window.')).toBeVisible();
+    const detachedOrigin = searchButton(detached);
+    await detachedOrigin.focus();
+    await expect(detachedOrigin).toBeFocused();
     await openFromEditMenu(app, detached);
     await expect(input(detached)).toBeFocused();
     await input(detached).fill('Alpha Workspace');
     await expect(result(detached, /Alpha Workspace.*Window.*Current/).first()).toBeVisible();
     await expect(dialog(page)).toBeHidden();
-    await input(detached).press('Escape');
-    await expect(dialog(detached)).toBeHidden();
+    await escapeAndExpectFocus(detached, detachedOrigin);
 
     await openFromEditMenu(app, null);
     await expect(input(page)).toBeFocused();
