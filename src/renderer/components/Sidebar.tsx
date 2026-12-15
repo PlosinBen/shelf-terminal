@@ -1,5 +1,3 @@
-import { SEARCH_EVERYWHERE_ACTION } from '@shared/search-everywhere';
-import { setSearchEverywhereVisible } from '../store-ui';
 import { DEFAULT_MAX_PROJECT_WINDOWS } from '@shared/defaults';
 import { getDetachedProjects } from '../project-window-state';
 import { ResizeSeparator } from './ResizeSeparator';
@@ -26,7 +24,7 @@ import { tooltipWithShortcut } from '../utils/format-keybinding';
 import { isMac } from '../hooks/useKeybindings';
 import { TOGGLE_CONNECTED_FILTER_ACTION } from '@shared/types';
 import { computeVisibleProjectIndices } from '../project-grouping';
-import { ConnectionPlugIcon, FilterIcon, PinIcon, SearchIcon } from './icons';
+import { ConnectionPlugIcon, FilterIcon, PinIcon } from './icons';
 import { clampMenuPosition } from '../menu-position';
 import { isContextMenuKey, moveMenuFocus, useKeyboardMenuFocus } from '../utils/renderer-overlay';
 import { AGENT_ACTIVITY, useAgentActivity } from '../agentTabStore';
@@ -306,16 +304,6 @@ export function Sidebar() {
             aria-pressed={hideDisconnected}
           >
             <FilterIcon />
-          </button>
-          <button
-            className="sidebar-btn"
-            tabIndex={-1}
-            onMouseDown={preventButtonFocus}
-            onClick={() => setSearchEverywhereVisible(true)}
-            title={tooltipWithShortcut('Search Everywhere', kb[SEARCH_EVERYWHERE_ACTION], isMac)}
-            aria-label="Search Everywhere"
-          >
-            <SearchIcon />
           </button>
         </span>
       </div>

@@ -294,10 +294,7 @@ test.describe('sidebar connected-only filter', () => {
       const elbow = getComputedStyle(el, '::after');
       return [line.left, line.height, elbow.top, elbow.width];
     })).toEqual(['20px', '20px', '20px', '7px']);
-    const search = page.getByRole('button', { name: 'Search Everywhere' });
-    await search.focus();
     await page.keyboard.press('Tab');
-    await expect(search).toBeFocused();
     await parent.focus();
     await expect(parent).toBeFocused();
     await expect(parent).toHaveCSS('outline-style', 'solid');

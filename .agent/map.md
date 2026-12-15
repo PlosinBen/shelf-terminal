@@ -54,7 +54,7 @@ title: shelf-terminal — Intent → File Index
 | MCP 遠端同步 | `mcp-remote.ts` | `syncMcpForConnection`：client-side hash-gate + transport 放到 worker（local no-op） |
 | App-instance id | `app-instance-id.ts` | `getAppInstanceId()`：`<userData>/app-instance-id` 的 generate-once 穩定 UUID |
 | 自訂 application menu (wiring) | `app-menu.ts` | `buildAppMenu()` 串 electron `Menu.buildFromTemplate`（mac only） |
-| Application menu template | `app-menu-template.ts` | 純函式回傳 `MenuItemConstructorOptions[]` 的選單資料 |
+| Application menu template | `app-menu-template.ts` | macOS 選單資料，含 Edit → Search Everywhere…，由 `index.ts` 路由至作用中 Shelf 視窗 |
 | 選單安裝平台判斷 | `menu-platform.ts` | `shouldInstallAppMenu(platform)`（只有 darwin true） |
 | Reload shortcut | `reload-guard.ts`、`src/shared/reload-shortcut.ts` | Shelf 確認與普通刷新快捷鍵的按鍵判斷 |
 | DevTools key predicate | `devtools-guard.ts` | `isDevToolsKeyEvent(input)`（F12 / Ctrl+Shift+I）的純判斷 |
@@ -293,7 +293,7 @@ title: shelf-terminal — Intent → File Index
 | 待處理清單 | `attention-queue.ts`、`components/AttentionQueue.tsx`、`src/main/attention.ts`、`src/main/attention-registry.ts` | 本地阻塞投影、全 App 排序與視窗移交、底欄與獨立視窗工具列入口。見 [renderer-shell#6](context/renderer-shell.md#renderer-shell6--待處理清單) |
 | Memory rollup formatting | `components/MemoryDisplay.tsx` | footer/per-tab summary selection primitives 與 MiB/GiB display formatting |
 | Worktree scan feedback | `components/WorktreeScanWarning.tsx`, `App.tsx`, `store-projects.ts` | Main warning/Rescan, missing-child state page, central scan application and runtime status |
-| Sidebar | `components/Sidebar.tsx`、`agentTabStore.ts` | Project 列表、connected-only filter、Search Everywhere 按鈕、拖曳排序、右鍵選單、worktree branch、Agent 狀態圓點與連線異常插頭 |
+| Sidebar | `components/Sidebar.tsx`、`agentTabStore.ts` | Project 列表、connected-only filter、拖曳排序、右鍵選單、worktree branch、Agent 狀態圓點與連線異常插頭 |
 | Tab bar | `components/TabBar.tsx` | 可水平捲動的分頁、色彩、排序、重命名、未讀與 + |
 | 選單邊界 | `menu-position.ts` | 側欄與 TabBar 選單共用的視窗座標計算 |
 | Agent provider icons | `components/AgentProviderIcon.tsx` + `assets/agent-providers/README.md` | Provider 本地 SVG 映射、fallback、素材來源及授權紀錄 |

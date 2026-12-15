@@ -189,7 +189,16 @@ app.whenReady().then(async () => {
   // macOS only — owns the system top menu bar. Win/Linux drop the menu
   // entirely (createWindow → win.removeMenu()). See menu-platform.ts.
   if (shouldInstallAppMenu(process.platform)) {
-    Menu.setApplicationMenu(buildAppMenu({ onCheckForUpdates: manualCheckForUpdate, onOpenPerformanceMetrics: openPerformanceMetrics }));
+    Menu.setApplicationMenu(buildAppMenu({
+      onCheckForUpdates: manualCheckForUpdate,
+      onOpenPerformanceMetrics: openPerformanceMetrics,
+      onOpenSearchEverywhere: () => {
+        const main = getMainWindow()?.webContents;
+        const focused = BrowserWindow.getFocusedWindow()?.webContents;
+        const target = focused && detachedWindowContents().includes(focused) ? focused : main;
+        if (target && !target.isDestroyed() && !target.isCrashed()) target.send(IPC.SEARCH_EVERYWHERE_OPEN);
+      },
+    }));
   }
 
   const logBaseDir = path.join(app.getPath('userData'), 'logs');

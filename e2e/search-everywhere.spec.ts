@@ -18,6 +18,25 @@ async function doubleShift(page: Page) {
   await expect(input(page)).toBeFocused();
 }
 
+async function openFromEditMenu(app: ElectronApplication, focused: Page | null) {
+  const clicked = await app.evaluate(({ BrowserWindow, Menu }, focusedUrl) => {
+    const item = Menu.getApplicationMenu()?.items.find(item => item.label === 'Edit')
+      ?.submenu?.items.find(item => item.label === 'Search Everywhere…');
+    if (!item) return false;
+    const focusedWindow = BrowserWindow.getAllWindows().find(window => window.webContents.getURL() === focusedUrl);
+    if (focusedUrl && !focusedWindow) throw new Error('Could not find the focused test window');
+    const getFocusedWindow = BrowserWindow.getFocusedWindow;
+    BrowserWindow.getFocusedWindow = () => focusedWindow ?? null;
+    try {
+      item.click(item, focusedWindow, {});
+      return true;
+    } finally {
+      BrowserWindow.getFocusedWindow = getFocusedWindow;
+    }
+  }, focused?.url() ?? null);
+  expect(clicked).toBe(true);
+}
+
 async function connect(page: Page, name: string) {
   await row(page, name).click();
   await connectToProject(page);
@@ -128,7 +147,7 @@ test.describe('Search Everywhere', () => {
     });
   }
 
-  test('opens from the sidebar, ignores composed navigation, and connects a hidden project', async () => {
+  test('ignores composed navigation and connects a project hidden by the sidebar filter', async () => {
     await connect(page, 'Alpha Workspace');
     await page.getByRole('button', { name: 'Show connected only' }).click();
     await expect(row(page, 'Gamma Tools')).toBeHidden();
@@ -136,10 +155,7 @@ test.describe('Search Everywhere', () => {
     await page.keyboard.press('Shift+a');
     await page.keyboard.press('Shift');
     await expect(dialog(page)).toBeHidden();
-    const button = page.getByRole('button', { name: 'Search Everywhere' });
-    await expect(button).toHaveAttribute('title', /Double Shift/);
-    await button.click();
-    await expect(input(page)).toBeFocused();
+    await doubleShift(page);
     await input(page).fill('search-palette');
     await expect(result(page, /feat\/search-palette.*Alpha Workspace.*Worktree/)).toBeVisible();
     await input(page).fill('gt');
@@ -163,6 +179,31 @@ test.describe('Search Everywhere', () => {
     await expect(dialog(page)).toBeHidden();
     await expect(row(page, 'Gamma Tools')).toHaveClass(/active/);
     await expect(page.locator('.tab-bar:visible .tab')).toHaveCount(1);
+  });
+
+  test('routes Edit → Search Everywhere to the focused Shelf window or falls back to main', async () => {
+    test.skip(process.platform !== 'darwin', 'Shelf installs the application menu on macOS');
+
+    await connect(page, 'Alpha Workspace');
+    await openFromEditMenu(app, page);
+    await expect(input(page)).toBeFocused();
+    await input(page).press('Escape');
+    await expect(dialog(page)).toBeHidden();
+
+    const opening = app.waitForEvent('window');
+    await row(page, 'Alpha Workspace').click({ button: 'right' });
+    await page.getByRole('button', { name: 'Open in Project Window' }).click();
+    const detached = await opening;
+    await expect(page.getByText('This project is open in a separate window.')).toBeVisible();
+    await openFromEditMenu(app, detached);
+    await expect(input(detached)).toBeFocused();
+    await expect(dialog(page)).toBeHidden();
+    await input(detached).press('Escape');
+    await expect(dialog(detached)).toBeHidden();
+
+    await openFromEditMenu(app, null);
+    await expect(input(page)).toBeFocused();
+    await expect(dialog(detached)).toBeHidden();
   });
 
   test('finds live tabs and jumps in both directions across project windows', async () => {
@@ -197,6 +238,7 @@ test.describe('Search Everywhere', () => {
   });
 
   test('rebinds and disables Double Shift in Settings', async () => {
+    const settings = page.getByRole('dialog', { name: 'Settings', exact: true });
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('tab', { name: 'Shortcuts' }).click();
     const binding = page.locator('.settings-shortcuts').getByRole('button', { name: 'Search Everywhere', exact: true });
@@ -204,7 +246,7 @@ test.describe('Search Everywhere', () => {
     await binding.click();
     await page.keyboard.press('Alt+Shift+K');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(binding).toBeHidden();
+    await expect(settings).toBeHidden();
     await page.keyboard.press('Shift');
     await page.keyboard.press('Shift');
     await expect(dialog(page)).toBeHidden();
@@ -218,6 +260,7 @@ test.describe('Search Everywhere', () => {
     await page.keyboard.press('Shift');
     await expect(binding).toHaveText('Double Shift');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(settings).toBeHidden();
     await doubleShift(page);
   });
 });

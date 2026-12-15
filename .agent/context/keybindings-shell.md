@@ -204,4 +204,4 @@ Settings 的「開關待處理清單」預設未綁定，主視窗與獨立專�
 
 Both Shelf windows detect two complete Shift press-and-release cycles within 350 ms. Other keys, repeat, a modifier chord, composition and loss of focus clear the gesture. A Web guest uses its native input events and asks the owning Shelf renderer to open the overlay. The renderer arbitrates against visible overlays and exit preparation.
 
-Settings → Shortcuts records two Shift taps or a standard key combination. Clearing the binding disables its keyboard entry. The Sidebar button remains available. Within Search Everywhere, Tab and Shift+Tab cycle scopes and ArrowUp or ArrowDown wraps within the selectable results. Enter and Escape yield to IME composition.
+Settings → Shortcuts records two Shift taps or a standard key combination. Clearing the binding disables its keyboard entry. On macOS, Edit → Search Everywhere… remains available and has no Electron accelerator. Within Search Everywhere, Tab and Shift+Tab cycle scopes and ArrowUp or ArrowDown wraps within the selectable results. Enter and Escape yield to IME composition.

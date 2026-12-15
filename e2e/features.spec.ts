@@ -544,6 +544,7 @@ test('Quick Commands list only Terminal targets and visibly refuse the current A
 test('sidebar collapse and expand', async ({ shelfApp: { page } }) => {
   const sidebar = page.locator('.sidebar');
   await expect(sidebar).toBeVisible();
+  await expect(sidebar.getByRole('button', { name: 'Search Everywhere' })).toHaveCount(0);
 
   // Collapse via mod+Shift+B (project list toggle)
   await page.keyboard.press(`${modifier}+Shift+b`);

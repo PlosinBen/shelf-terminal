@@ -182,7 +182,7 @@ export function useKeybindings() {
         setSearchEverywhereVisible(true);
       }
     };
-    const stopGuest = window.shelfApi.searchEverywhere.onOpen(() => {
+    const stopSearchOpen = window.shelfApi.searchEverywhere.onOpen(() => {
       if (!hasRendererOverlay() && !getUiSliceSnapshot().appExitPreparing) setSearchEverywhereVisible(true);
     });
     window.addEventListener('keyup', release, true);
@@ -192,7 +192,7 @@ export function useKeybindings() {
     window.addEventListener('keydown', leaveWorkspaceControls);
     return () => {
       unsubscribe();
-      stopGuest();
+      stopSearchOpen();
       window.removeEventListener('keyup', release, true);
       window.removeEventListener('compositionstart', doubleShift.reset, true);
       window.removeEventListener('blur', doubleShift.reset);

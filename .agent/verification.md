@@ -577,7 +577,9 @@ Agent Profiles 的單元測試核對設定遷移、明確空清單、穩定 ID �
 
 `npm run test:e2e -- e2e/search-everywhere.spec.ts e2e/features.spec.ts e2e/sidebar-project-label.spec.ts e2e/sidebar-connected-filter.spec.ts e2e/detached-project-window.spec.ts e2e/workspace-controls.spec.ts e2e/web-tab.spec.ts` exercises the modal, shortcut recording, scope switching, fuzzy highlights, recent destinations, composition handling, connecting a project hidden by the Sidebar filter and bidirectional cross-window tab navigation. The Search Everywhere spec saves Recent and filtered screenshots for Catppuccin Mocha and Latte. Window focus is asserted in the main-process test with a mocked Electron window. OS foreground behavior requires a native-focus run.
 
-The Search Everywhere unit tests cover fuzzy scoring, bare Shift timing, scoped runtime reports, stable destination IDs, stale jumps, focus after confirmation, and cancellation of outdated provider responses.
+On macOS the Search Everywhere spec invokes the installed Edit menu callback and checks the overlay in the focused main or detached renderer and the main-window fallback. The background fixture stubs Electron's focus query for these cases. The feature spec checks that the Sidebar header omits the Search Everywhere button.
+
+The Search Everywhere unit tests cover fuzzy scoring, bare Shift timing, scoped runtime reports, stable destination IDs, stale jumps, focus after confirmation, and cancellation of outdated provider responses. The menu template unit test checks placement, callback invocation and the absence of an accelerator.
 
 
 ## Provider 停止後恢復

@@ -4,6 +4,7 @@ import type { MenuItemConstructorOptions } from 'electron';
 export interface AppMenuActions {
   onCheckForUpdates: () => void;
   onOpenPerformanceMetrics: () => void;
+  onOpenSearchEverywhere: () => void;
 }
 
 /**
@@ -65,6 +66,10 @@ export function buildAppMenuTemplate(
         { role: 'paste' },
         { type: 'separator' },
         { role: 'selectAll' },
+        ...(isMac ? [
+          { type: 'separator' as const },
+          { label: 'Search Everywhere…', click: () => actions.onOpenSearchEverywhere() },
+        ] : []),
       ],
     },
     {

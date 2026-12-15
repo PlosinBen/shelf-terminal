@@ -5,6 +5,7 @@ import { buildAppMenuTemplate, type AppMenuActions } from './app-menu-template';
 function noopActions(): AppMenuActions {
   return {
     onCheckForUpdates: vi.fn(), onOpenPerformanceMetrics: vi.fn(),
+    onOpenSearchEverywhere: vi.fn(),
   };
 }
 
@@ -50,6 +51,21 @@ describe('buildAppMenuTemplate (macOS)', () => {
     expect(roles).toContain('front');
     expect(roles).not.toContain('close');
   });
+
+  it('opens Search Everywhere from Edit after Select All without an accelerator', () => {
+    const actions = noopActions();
+    const template = buildAppMenuTemplate(actions, 'darwin', 'Shelf');
+    const items = submenuItems(topLevel(template, 'Edit'));
+    expect(items.slice(-3)).toMatchObject([
+      { role: 'selectAll' },
+      { type: 'separator' },
+      { label: 'Search Everywhere…' },
+    ]);
+    const search = items.at(-1)!;
+    expect(search.accelerator).toBeUndefined();
+    (search.click as () => void)();
+    expect(actions.onOpenSearchEverywhere).toHaveBeenCalledOnce();
+  });
 });
 
 describe('buildAppMenuTemplate (Windows / Linux)', () => {
@@ -66,6 +82,11 @@ describe('buildAppMenuTemplate (Windows / Linux)', () => {
         const roles = windowItems.map((i) => i.role);
         expect(roles).toContain('close');
         expect(roles).not.toContain('front');
+      });
+
+      it('does not add Search Everywhere to Edit', () => {
+        const t = buildAppMenuTemplate(noopActions(), platform, 'Shelf');
+        expect(submenuItems(topLevel(t, 'Edit')).some(item => item.label === 'Search Everywhere…')).toBe(false);
       });
     });
   }
