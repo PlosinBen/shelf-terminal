@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SEARCH_EVERYWHERE_ACTION } from '@shared/search-everywhere';
 
 let tempDir: string;
 const exit = vi.fn();
@@ -72,6 +73,35 @@ describe('project repository bootstrap', () => {
 
 describe('settings bootstrap', () => {
   const settingsPath = () => path.join(tempDir, 'settings.json');
+
+  it('defaults to the standard Search Everywhere shortcut on a fresh profile', async () => {
+    const { loadSettings } = await import('./settings-store');
+    expect(loadSettings()).toMatchObject({
+      ok: true, value: { keybindings: { [SEARCH_EVERYWHERE_ACTION]: 'mod+shift+f', search: 'mod+f' } },
+    });
+  });
+
+  it.each([
+    { previous: undefined, search: 'mod+f', expected: 'mod+shift+f' },
+    { previous: 'double-shift', search: 'mod+f', expected: 'mod+shift+f' },
+    { previous: undefined, search: 'mod+shift+f', expected: '' },
+    { previous: 'double-shift', search: 'mod+shift+f', expected: '' },
+    { previous: '', search: 'mod+f', expected: '' },
+    { previous: 'alt+shift+k', search: 'mod+shift+f', expected: 'alt+shift+k' },
+  ])('loads Search Everywhere binding $previous with local search $search', async ({ previous, search, expected }) => {
+    const { loadSettings, saveSettings } = await import('./settings-store');
+    const settings = { keybindings: { [SEARCH_EVERYWHERE_ACTION]: previous, search } };
+    for (const document of [settings, { schemaVersion: 1, settings }]) {
+      const original = JSON.stringify(document);
+      fs.writeFileSync(settingsPath(), original);
+      const loaded = loadSettings();
+      if (!loaded.ok) throw new Error(loaded.message);
+      expect(loaded.value.keybindings).toMatchObject({ [SEARCH_EVERYWHERE_ACTION]: expected, search });
+      expect(fs.readFileSync(settingsPath(), 'utf8')).toBe(original);
+      await saveSettings(loaded.value);
+      expect(loadSettings()).toEqual(loaded);
+    }
+  });
 
   it.each([false, true])('round-trips consultation preferences (versioned input: %s)', async versioned => {
     const { loadSettings, saveSettings } = await import('./settings-store');

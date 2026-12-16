@@ -367,7 +367,7 @@ async function openWebTab(page: Page) {
 }
 
 test.describe('web tab', () => {
-  test('opens Search Everywhere with Double Shift from the focused Web guest', async ({ shelfApp: { app, page } }) => {
+  test('opens Search Everywhere with the standard shortcut from the focused Web guest', async ({ shelfApp: { app, page } }) => {
     await setupProject(page);
     await openWebTab(page);
     await page.locator('webview').click();
@@ -381,6 +381,14 @@ test.describe('web tab', () => {
       }
     });
     const search = page.getByRole('dialog', { name: 'Search Everywhere' });
+    await expect(search).toBeHidden();
+    await app.evaluate(({ webContents }) => {
+      const guest = webContents.getAllWebContents().find(contents => contents.getType() === 'webview');
+      if (!guest) throw new Error('Expected Web tab guest');
+      const modifiers: Electron.KeyboardInputEvent['modifiers'] = [process.platform === 'darwin' ? 'meta' : 'control', 'shift'];
+      guest.sendInputEvent({ type: 'keyDown', keyCode: 'F', modifiers });
+      guest.sendInputEvent({ type: 'keyUp', keyCode: 'F', modifiers });
+    });
     await expect(search.getByRole('combobox')).toBeFocused();
     await search.getByRole('combobox').press('Escape');
     await expect(search).toBeHidden();

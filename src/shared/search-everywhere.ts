@@ -3,7 +3,6 @@ import type { Destination } from './search-recents';
 import type { TabType } from './types';
 
 export const SEARCH_EVERYWHERE_ACTION = 'searchEverywhere';
-export const DOUBLE_SHIFT = 'double-shift';
 
 export interface SearchTabSummary {
   id: string;

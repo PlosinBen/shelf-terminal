@@ -3,6 +3,7 @@ import { app } from 'electron';
 import { DEFAULT_MAX_PROJECT_WINDOWS, DEFAULT_SETTINGS, validMaxProjectWindows } from '@shared/defaults';
 import { log } from '@shared/logger';
 import { migrateAgentSettings } from '@shared/agent-profiles';
+import { SEARCH_EVERYWHERE_ACTION } from '@shared/search-everywhere';
 import { validLocalWindowsTerminalShell } from '@shared/terminal-shell';
 import { FOCUS_WORKSPACE_CONTROLS_ACTION, type AppSettings } from '@shared/types';
 import { readFileSync, VersionedDocumentError, VersionedFile, writeAtomic } from './storage/versioned-file';
@@ -76,6 +77,12 @@ export function loadSettings(): LoadResult<AppSettings> {
     // A new default must not take a key already assigned in an older profile.
     if (!Object.hasOwn(previous, FOCUS_WORKSPACE_CONTROLS_ACTION) && Object.values(previous).includes(defaultFocusCombo)) {
       merged.keybindings[FOCUS_WORKSPACE_CONTROLS_ACTION] = '';
+    }
+    const previousSearch = previous[SEARCH_EVERYWHERE_ACTION];
+    if (previousSearch === undefined || previousSearch === 'double-shift') {
+      const defaultSearchCombo = DEFAULT_SETTINGS.keybindings[SEARCH_EVERYWHERE_ACTION];
+      merged.keybindings[SEARCH_EVERYWHERE_ACTION] = Object.values(previous).includes(defaultSearchCombo)
+        ? '' : defaultSearchCombo;
     }
   }
   return { ok: true, value: merged };

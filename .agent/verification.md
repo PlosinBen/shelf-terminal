@@ -577,7 +577,7 @@ Agent Profiles 的單元測試核對設定遷移、明確空清單、穩定 ID �
 
 ## Search Everywhere
 
-`npm run test:e2e -- e2e/search-everywhere.spec.ts --workers=1` checks Escape cancellation after deferred renderer focus effects have run. The spec explicitly focuses each origin before opening Search Everywhere. It checks Terminal focus and subsequent shell output from keyboard input, the Agent composer's draft and selected range with and without a visible split Terminal, and persistent footer button focus after Double Shift and a click on Search Everywhere. The macOS Edit menu case also checks that Escape returns focus to the original renderer control in both windows.
+`npm run test:e2e -- e2e/search-everywhere.spec.ts --workers=1` checks Escape cancellation after deferred renderer focus effects have run. The spec explicitly focuses each origin before opening Search Everywhere. It checks Terminal focus and subsequent shell output from keyboard input, the Agent composer's draft and selected range with and without a visible split Terminal, and persistent footer button focus after the standard search shortcut and a click on Search Everywhere. The macOS Edit menu case also checks that Escape returns focus to the original renderer control in both windows.
 
 The Search Everywhere spec checks that an exact project name ranks above worktrees matching by subtitle, that arrow navigation leaves the `Current` badge on the active destination, and that whitespace and clearing restore the same Recent results. It saves `current-search-result.png` with the worktree selected and the badge on the active project. The macOS Edit menu case checks `Window` and `Current` in the detached renderer and the main window's placeholder.
 
@@ -587,9 +587,11 @@ On macOS the Search Everywhere spec invokes the installed Edit menu callback and
 
 The Search Everywhere spec clicks both window buttons, verifies focus in the invoking window, and jumps to tabs in the other window. It also opens the main overlay with the Sidebar hidden and the shortcut cleared, checks default and reassigned shortcut tooltips, and saves `main-search-bottom-bar.png` and `detached-search-toolbar.png`. The footer group and workspace control specs check button order and focus. The shell layout spec verifies that the footer fits with memory and download progress enabled at narrow native widths and saves `narrow-search-bottom-bar.png`.
 
-The Search Everywhere unit tests cover fuzzy scoring, bare Shift timing, scoped runtime reports, stable destination IDs, stale jumps, focus after confirmation, activation without a connection request, and cancellation of outdated provider responses. The menu template unit test checks placement, callback invocation and the absence of an accelerator.
+The Search Everywhere unit tests cover fuzzy scoring, scoped runtime reports, stable destination IDs, stale jumps, focus after confirmation, activation without a connection request, and cancellation of outdated provider responses. The menu template unit test checks placement, callback invocation and the absence of an accelerator.
 
 Search provider unit tests check compound token order, whitespace, missing tokens, single-token scoring, alias matches, Unicode highlight unions and Agent subtitle deduplication. The IPC unit test checks that Agent metadata reaches snapshots from main and detached owners. The Electron spec searches for a renamed Agent by project, provider and tab name, checks title and subtitle marks, saves `compound-agent-search.png` and confirms navigation to that live tab.
+
+Settings bootstrap tests cover the shortcut default, versioned and unversioned settings, conflicts, custom bindings, and explicit clearing. The Search Everywhere spec captures `settings-search-shortcut.png` and checks recording and clearing through Shortcuts. The Web Tab spec sends keyboard events to a focused guest and checks that the standard shortcut opens the overlay and bare Shift taps leave it closed.
 
 The recents store unit tests cover atomic file round-trips, independent project and tab limits, debouncing, immediate flush, canonical project filtering and removal, and empty fallback for missing or invalid files. The Search Everywhere spec quits Electron and relaunches the same isolated profile, then checks the order of the restored project options and the absence of old runtime tab IDs.
 

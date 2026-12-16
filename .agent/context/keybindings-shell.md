@@ -204,8 +204,8 @@ Settings 的「開關待處理清單」預設未綁定，主視窗與獨立專�
 跨視窗導覽由目的 renderer 確認本地阻塞，再由 main 重驗所有權並喚起視窗。喚起前在目的 WebContents 攔截仍按住的 Enter；目的 renderer 也套用同一鍵的防護，直到放開或收到新的一次按下。
 
 
-## keybindings-shell#18 — Search Everywhere opens on two bare Shift taps · [Decision]
+## keybindings-shell#18 — Search Everywhere uses the standard shortcut dispatcher · [Decision]
 
-Both Shelf windows detect two complete Shift press-and-release cycles within 350 ms. Other keys, repeat, a modifier chord, composition and loss of focus clear the gesture. A Web guest uses its native input events and asks the owning Shelf renderer to open the overlay. The renderer arbitrates against visible overlays and exit preparation.
+Both Shelf windows match the configured Search Everywhere shortcut on keydown and guard against repeat and IME composition. A focused Web guest matches the configured combo on native input events and requests the overlay in its owning Shelf renderer. The renderer checks for visible overlays and exit preparation before opening.
 
-Settings → Shortcuts records two Shift taps or a standard key combination. Clearing the binding disables its keyboard entry. On macOS, Edit → Search Everywhere… remains available and has no Electron accelerator. Within Search Everywhere, Tab and Shift+Tab cycle scopes and ArrowUp or ArrowDown wraps within the selectable results. Enter and Escape yield to IME composition.
+Settings → Shortcuts uses the same key recorder as other actions. Clearing the binding disables its keyboard entry. On macOS, Edit → Search Everywhere… remains available and has no Electron accelerator. Within Search Everywhere, Tab and Shift+Tab cycle scopes and ArrowUp or ArrowDown wraps within the selectable results. Enter and Escape yield to IME composition.

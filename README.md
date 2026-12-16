@@ -43,7 +43,7 @@ Shelf targets a **workflow profile** rather than a specific engineering role:
 
 ## Typical Workflow
 
-A common setup keeps 10+ projects registered in the sidebar with only active ones connected. Work moves in a rapid switching rhythm — while an agent works in one project or worktree, jump to another via Search Everywhere (`Shift` twice) or shortcuts, then return when the task settles.
+A common setup keeps 10+ projects registered in the sidebar with only active ones connected. Work moves in a rapid switching rhythm — while an agent works in one project or worktree, jump to another via Search Everywhere (`Cmd/Ctrl+Shift+F`) or shortcuts, then return when the task settles.
 
 | Surface | Role |
 |---------|------|
@@ -54,7 +54,7 @@ A common setup keeps 10+ projects registered in the sidebar with only active one
 
 ## Where Shelf Shines
 
-1. **Fast workspace switching** — Jump across projects, Git worktrees, and live tabs (including detached project windows) with Search Everywhere (`Shift` twice), sidebar selection, or keyboard shortcuts, without manual multiplexer housekeeping.
+1. **Fast workspace switching** — Jump across projects, Git worktrees, and live tabs (including detached project windows) with Search Everywhere (`Cmd/Ctrl+Shift+F`), sidebar selection, or keyboard shortcuts, without manual multiplexer housekeeping.
 
    ![Search Everywhere across projects and live tabs](docs/images/search-everywhere.png)
 
@@ -83,7 +83,7 @@ Note: current release builds are **not code-signed** (see [macOS — Unsigned Ap
 - **Agent tabs** — run Claude Code, Copilot CLI, Codex, or Antigravity in a dedicated tab. The input supports multi-line editing, long prompts, `@` file path completion, and `!` shell commands.
 - **Autopilot** — ask an agent to delegate a task to another agent (a worker) in its own Git worktree. Follow worker progress and reports in the Autopilot sidebar.
 - **Read-only consultation** — ask another agent to review a design or uncommitted changes in the same project and bring its findings back to your conversation.
-- **Search Everywhere** — press `Shift` twice (or use the BottomBar / detached window search button, or `Edit → Search Everywhere…` on macOS) for fuzzy and multi-token jumping across projects, Git worktrees, and live tabs across windows, with persistent recent projects
+- **Search Everywhere** — press `Cmd/Ctrl+Shift+F` (or use the BottomBar / detached window search button, or `Edit → Search Everywhere…` on macOS) for fuzzy and multi-token jumping across projects, Git worktrees, and live tabs across windows, with persistent recent projects
 - **Web tabs** — open web pages alongside your terminals (labeled `Local` in remote projects to indicate local network and browser session), and preview local or remote Markdown, HTML, and images in isolated tabs
 - **Git review panel** — read-only right sidebar for uncommitted changes, recent commits, and on-demand single-file diffs across local, SSH, Docker, and WSL projects
 - **Project windows** — move all of a project’s tabs into a separate window to work across monitors. Terminal sessions and agent conversations carry on when you move the tabs out or bring them back.
@@ -219,7 +219,7 @@ npm run dist:linux  # Linux (.AppImage, .deb)
 
 | Action | Default |
 |--------|---------|
-| Search Everywhere | `Shift` twice |
+| Search Everywhere | `Cmd/Ctrl+Shift+F` |
 | Toggle project list | `mod+Shift+B` |
 | New project | `mod+O` |
 | Remove project (with confirmation) | `mod+W` |

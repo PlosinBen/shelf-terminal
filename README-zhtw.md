@@ -43,7 +43,7 @@ Shelf 針對的不是特定職務（前端／後端／SRE 皆適用），而是�
 
 ## 典型工作流
 
-常見配置會在側欄掛載 10+ 個專案，只連線當下正在處理的幾個。工作節奏以**高頻切換**為主——當一個專案或 worktree 的 agent 正在執行時，透過 Search Everywhere（連按兩下 `Shift`）或快捷鍵跳到另一個專案繼續處理，完成後再切回檢視結果。
+常見配置會在側欄掛載 10+ 個專案，只連線當下正在處理的幾個。工作節奏以**高頻切換**為主——當一個專案或 worktree 的 agent 正在執行時，透過 Search Everywhere（`Cmd/Ctrl+Shift+F`）或快捷鍵跳到另一個專案繼續處理，完成後再切回檢視結果。
 
 | 介面 | 定位 |
 |------|------|
@@ -54,7 +54,7 @@ Shelf 針對的不是特定職務（前端／後端／SRE 皆適用），而是�
 
 ## 核心優勢
 
-1. **極低摩擦的工作區切換** — 透過 Search Everywhere（連按兩下 `Shift`）、側欄或快捷鍵，跨專案、Git worktree 與獨立視窗的活分頁即時跳轉，不需手動維護多工器視窗清單。
+1. **極低摩擦的工作區切換** — 透過 Search Everywhere（`Cmd/Ctrl+Shift+F`）、側欄或快捷鍵，跨專案、Git worktree 與獨立視窗的活分頁即時跳轉，不需手動維護多工器視窗清單。
 
    ![Search Everywhere 跨專案與分頁快速跳轉](docs/images/search-everywhere.png)
 
@@ -83,7 +83,7 @@ Shelf 以精簡且可審查的安全邊界為設計前提，適合受管環境�
 - **Agent tabs** — 在獨立分頁跑 Claude Code、Copilot CLI、Codex 或 Antigravity。輸入框支援多行編輯、貼上長 prompt、`@` 檔案路徑補全與 `!` shell 指令。
 - **Autopilot** — 讓 agent 把任務委派給另一個 agent（worker）。每個 worker 在獨立的 Git worktree 工作，你可以在 Autopilot 側欄集中查看進度與回報。
 - **唯讀顧問** — 請另一個 agent 在同一個專案審查設計或尚未提交的變更，直接在原對話查看顧問的意見。
-- **Search Everywhere** — 連按兩下 `Shift`（或點擊底部工具列／獨立視窗搜尋鈕、macOS `Edit → Search Everywhere…`），支援 fuzzy 與多詞複合查詢，跨專案、Git worktree 與各視窗活分頁快速跳轉，並持久化最近專案紀錄
+- **Search Everywhere** — `Cmd/Ctrl+Shift+F`（或點擊底部工具列／獨立視窗搜尋鈕、macOS `Edit → Search Everywhere…`），支援 fuzzy 與多詞複合查詢，跨專案、Git worktree 與各視窗活分頁快速跳轉，並持久化最近專案紀錄
 - **Web tabs** — 在分頁裡開網頁與 terminal 並列（在遠端專案顯示 `Local` 標記以區分本機網路與瀏覽器登入態），並支援於隔離分頁預覽本機與遠端的 Markdown、HTML 與圖片
 - **Git 變更檢視面板** — 唯讀右側面板，跨本機、SSH、Docker 與 WSL 查看未提交變更、近期 commit 與按需單檔 diff
 - **專案獨立視窗** — 可將一個專案的整組分頁移到獨立視窗，方便在不同螢幕並排工作。移出或收回主視窗時，終端機工作與 Agent 對話都能接續。
@@ -219,7 +219,7 @@ npm run dist:linux  # Linux (.AppImage, .deb)
 
 | 動作 | 預設 |
 |--------|---------|
-| Search Everywhere | 連按兩下 `Shift` |
+| Search Everywhere | `Cmd/Ctrl+Shift+F` |
 | 顯示／隱藏專案列表 | `mod+Shift+B` |
 | 新 project | `mod+O` |
 | 移除專案（需確認） | `mod+W` |

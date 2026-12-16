@@ -37,6 +37,8 @@ E2E 測試在 `e2e/helpers.ts` 每個 worker `mkdtempSync` 一個 tempdir，啟�
 
 **Decision**：`loadSettings()` 用 `{ ...DEFAULT_SETTINGS, ...saved }` merge，新增 setting key 時舊的 settings.json 自動補預設值。`keybindings` 額外做 deep merge（`{ ...DEFAULT_KEYBINDINGS, ...saved.keybindings }`），確保新增的快捷鍵不會被舊設定覆蓋掉。
 
+Search Everywhere 缺少設定或仍使用舊的 `double-shift` 值時，載入改用 `mod+shift+f`。若其他動作已指派該組合，Search Everywhere 留空。明確停用與自訂組合依原值載入。版本化與未版本化的設定共用此載入流程，遷移後的值在下一次儲存設定時才落盤。
+
 **Reason**：向前相容。用戶升級版本後不需要手動加新欄位。keybindings 是巢狀物件，shallow merge 會讓舊存檔整個覆蓋 defaults，導致新快捷鍵消失。
 
 Settings 以 `VersionedFile` 讀取 v1 envelope 與無版號舊檔。舊 PM Agent 與 Telegram 設定、快捷鍵和模型目錄項目在載入時排除，首度儲存才原子替換舊檔。主程序依序合併與寫入同時提交的草稿，成功後更新記憶體並廣播。未知版號保留原檔並停止啟動，損壞檔依使用者確認先備份。格式見 [persistence-formats](../contracts/persistence-formats.md#userdatasettingsjson)。

@@ -1,10 +1,9 @@
-import { createDoubleShift } from '@shared/double-shift';
-import { keyCombo } from '@shared/key-combo';
+import { isModifierKey, keyCombo } from '@shared/key-combo';
 import { BrowserWindow, ipcMain, type WebContents } from 'electron';
 import { z } from 'zod';
 import { isAgentProvider, type AgentProvider } from '@shared/agent-providers';
 import { IPC } from '@shared/ipc-channels';
-import { DOUBLE_SHIFT, SEARCH_EVERYWHERE_ACTION, type SearchRuntimeReport, type SearchSnapshot } from '@shared/search-everywhere';
+import { SEARCH_EVERYWHERE_ACTION, type SearchRuntimeReport, type SearchSnapshot } from '@shared/search-everywhere';
 import { TAB_TYPES } from '@shared/types';
 import { isWorktreeUnavailable, worktreeLabel } from '@shared/worktree';
 import { getMainWindow, getSettings } from './app-state';
@@ -76,20 +75,13 @@ function changed() {
 
 export function bindSearchWindow(contents: WebContents) {
   contents.on('did-attach-webview', (_event, guest) => {
-    const doubleShift = createDoubleShift();
-    guest.on('blur', doubleShift.reset);
     guest.on('before-input-event', (event, input) => {
       const shortcut = getSettings().keybindings[SEARCH_EVERYWHERE_ACTION];
+      if (!shortcut || input.type !== 'keyDown' || input.isAutoRepeat || input.isComposing || isModifierKey(input.key)) return;
       const key = {
-        key: input.key, code: input.code, repeat: input.isAutoRepeat, isComposing: input.isComposing,
-        shiftKey: input.shift, altKey: input.alt, metaKey: input.meta, ctrlKey: input.control,
+        key: input.key, shiftKey: input.shift, altKey: input.alt, metaKey: input.meta, ctrlKey: input.control,
       };
-      const down = input.type === 'keyDown';
-      const activate = shortcut === DOUBLE_SHIFT
-        ? doubleShift.input(key, down, performance.now())
-        : !!shortcut && down && !key.repeat && !key.isComposing && keyCombo(key, process.platform === 'darwin') === shortcut;
-      if (shortcut !== DOUBLE_SHIFT) doubleShift.reset();
-      if (!activate || !available(contents)) return;
+      if (keyCombo(key, process.platform === 'darwin') !== shortcut || !available(contents)) return;
       event.preventDefault();
       contents.send(IPC.SEARCH_EVERYWHERE_OPEN);
     });

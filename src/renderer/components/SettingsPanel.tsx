@@ -1,5 +1,3 @@
-import { DOUBLE_SHIFT, SEARCH_EVERYWHERE_ACTION } from '@shared/search-everywhere';
-import { createDoubleShift } from '@shared/double-shift';
 import { WORKTREE_STARTUP_MESSAGE } from '@shared/autopilot';
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { flushSync } from 'react-dom';
@@ -131,26 +129,11 @@ function SettingsEditor({ baseline, close }: { baseline: AppSettings; close: () 
 
   useEffect(() => {
     if (!recordingAction) return;
-    const doubleShift = createDoubleShift();
     const down = (event: KeyboardEvent) => {
-      if (recordingAction === SEARCH_EVERYWHERE_ACTION) doubleShift.input(event, true, performance.now());
       if (!event.isComposing && event.keyCode !== 229) handleRecord(event);
     };
-    const up = (event: KeyboardEvent) => {
-      if (recordingAction !== SEARCH_EVERYWHERE_ACTION || !doubleShift.input(event, false, performance.now())) return;
-      setDraft(draft => ({ ...draft, keybindings: { ...draft.keybindings, [SEARCH_EVERYWHERE_ACTION]: DOUBLE_SHIFT } }));
-      setRecordingAction(null);
-    };
     window.addEventListener('keydown', down, true);
-    window.addEventListener('keyup', up, true);
-    window.addEventListener('compositionstart', doubleShift.reset, true);
-    window.addEventListener('blur', doubleShift.reset);
-    return () => {
-      window.removeEventListener('keydown', down, true);
-      window.removeEventListener('keyup', up, true);
-      window.removeEventListener('compositionstart', doubleShift.reset, true);
-      window.removeEventListener('blur', doubleShift.reset);
-    };
+    return () => window.removeEventListener('keydown', down, true);
   }, [recordingAction, handleRecord]);
 
   const fieldIssue = showFieldIssue ? firstSettingsIssue(draft, baseline) : undefined;

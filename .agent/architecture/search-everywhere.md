@@ -10,6 +10,8 @@ related:
 
 # Search Everywhere
 
+The default shortcut is Cmd+Shift+F on macOS and Ctrl+Shift+F on Windows and Linux. Each Shelf renderer handles the configured combo at keydown, including when Terminal or the Agent composer has focus. While a Web guest has focus, the main process matches the same configured combo on the guest's keyboard input and requests the overlay in its owning renderer. The renderer checks its overlay and exit state before opening. The toolbar buttons and macOS Edit menu provide additional entry points.
+
 The main process combines project repository metadata with the latest runtime tab summary from each Shelf window. Window reports contain display summaries and the last visited project and tab. The main process accepts reports from the owning top-level frame and resolves each project against its current presentation owner, including during detach and return. Reload and window destruction drop the old window's report.
 
 Both windows read the same snapshot. A renderer can search the snapshot synchronously. The provider contract also accepts a promise and gives each query an AbortSignal. The coordinator publishes synchronous groups immediately, updates each pending group as it settles, and aborts the previous query when text, scope or snapshot changes. Providers supply their display fields, fuzzy match indices and selection hooks. Adding a provider uses the same scope and result rendering.
