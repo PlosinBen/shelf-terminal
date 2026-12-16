@@ -1,5 +1,21 @@
+import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import pkg from '../package.json';
+
+describe('packaging semver resolution', () => {
+  const requireFromProject = createRequire(import.meta.url);
+  const requireFromBuilder = createRequire(requireFromProject.resolve('app-builder-lib/package.json'));
+
+  it.each([
+    ['app-builder-lib', '7.8.6', requireFromProject],
+    ['electron-updater', '7.8.6', requireFromProject],
+    ['tiny-async-pool', '5.7.3', requireFromBuilder],
+    ['@electron/get', '6.3.2', requireFromBuilder],
+  ] as const)('%s loads semver %s from its installed dependency tree', (consumer, expected, resolveFrom) => {
+    const requireFromConsumer = createRequire(resolveFrom.resolve(`${consumer}/package.json`));
+    expect(requireFromConsumer('semver/package.json').version).toBe(expected);
+  });
+});
 
 describe('test:e2e script environment isolation', () => {
   it('unsets ELECTRON_RUN_AS_NODE for both build and Playwright', () => {

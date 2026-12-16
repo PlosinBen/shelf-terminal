@@ -96,7 +96,13 @@ node-gyp 12.4.0 搭配 tar 8.1.0 下載 headers 時曾在 macOS arm64 回報 `Ty
 
 更換版本後在空的 Electron headers 快取執行 `npm ci`，核對 postinstall 的 headers 下載和原生模組重建。相容版本及解除條件見[上游追蹤](../UPSTREAM_WATCH.md)。
 
-app-builder-lib 和 electron-updater 的 `semver` 相依範圍 `~7.7.3` 排除修正版 7.8.6。兩者各自使用同主版的定向 override，以保留其他套件的 semver 主版。父套件採用涵蓋修正版的相依範圍後，核對實際解析版本並重驗 pack 和更新版本比較，再移除各自的 override。
+## build-packaging#12 — semver override 須限定相依範圍 · [Decision]
+
+**Decision:** 在 app-builder-lib 和 electron-updater 下使用 `semver@~7.7.3` 選擇器，將符合該範圍的相依更新至 7.8.6。
+
+**Reason:** 兩個父套件宣告的 `~7.7.3` 排除修正版。未限定版本的 `semver` key 會往下套用，也會替換 tiny-async-pool 的 semver 5 和 builder 下 @electron/get 的 semver 6。
+
+**Do not change casually because:** lockfile 有目標版本仍可能與安裝後的實際解析不同。用 `npm ci` 和 `npm run test:unit -- src/package-scripts.test.ts` 核對各消費者載入的版本。父套件涵蓋修正版後，重驗實際解析、pack 和更新版本比較，再移除各自的 override。
 
 <a id="macos-arm64-packaging"></a>
 
