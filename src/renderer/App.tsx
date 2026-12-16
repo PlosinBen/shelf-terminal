@@ -57,7 +57,7 @@ import { useStore, setUpdateStatus, addTab, addTerminalTabForSource, getTabOpenB
 import { isAgentConnectionDead } from './store';
 import type { ConnectionHealth } from '@shared/types';
 import { SKILLS_PREVIEW_SOURCE, type ExternalUrlIntentDecision, type ExternalUrlIntentInput } from '@shared/external-url-intent';
-import { DOCUMENT_SOURCE, LINK_OPEN, type DocumentSource, type LinkOpenInput, type TerminalPreviewInput } from '@shared/link-open-intent';
+import { LINK_OPEN, type DocumentSource, type LinkOpenInput, type TerminalPreviewInput } from '@shared/link-open-intent';
 import type { WebTabPlacement } from './store-projects';
 import { LinkPreview } from './components/LinkPreview';
 import type { Project } from '@shared/projects';
@@ -1370,7 +1370,8 @@ export function App() {
                               tabId={tab.id}
                               initialUrl={tab.url}
                               documentPartition={tab.documentPartition}
-                              showLocalSource={proj.connection.type !== 'local' && tab.documentSource !== DOCUMENT_SOURCE.remote}
+                              connectionType={proj.connection.type}
+                              documentSource={tab.documentSource}
                               visible={visible}
                               onOpenDocument={(document, replaceBlank) => openWebTabHere(proj.id, {
                                 ...document, returnTabId: replaceBlank ? undefined : tab.id,

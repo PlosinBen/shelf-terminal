@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { WEB_SESSION_PARTITION } from '@shared/web-session';
 import { isOrdinaryReloadDomKey, WEB_ADDRESS_CLASS } from '@shared/reload-shortcut';
-import type { DocumentTab } from '@shared/link-open-intent';
+import { DOCUMENT_SOURCE, type DocumentSource, type DocumentTab } from '@shared/link-open-intent';
+import type { Connection } from '@shared/types';
 import { setWebTabUrl } from '../store';
 import { classifyWebTabAddress } from '../web-tab-address';
 
@@ -29,17 +30,21 @@ interface Props {
   tabId: string;
   initialUrl?: string;
   documentPartition?: string;
-  showLocalSource: boolean;
+  connectionType: Connection['type'];
+  documentSource?: DocumentSource;
   visible: boolean;
   onOpenDocument(tab: DocumentTab, replaceBlank: boolean): void;
 }
 
-export function WebTabView({ projectId, tabId, initialUrl, documentPartition, showLocalSource, visible, onOpenDocument }: Props) {
+const remoteLabels = { ssh: 'SSH', docker: 'Docker', wsl: 'WSL' };
+
+export function WebTabView({ projectId, tabId, initialUrl, documentPartition, connectionType, documentSource, visible, onOpenDocument }: Props) {
   const webviewRef = useRef<WebviewEl | null>(null);
   const addressRef = useRef<HTMLInputElement | null>(null);
   const submission = useRef(0);
   const usedForWeb = useRef(!!initialUrl && initialUrl !== 'about:blank');
   const [address, setAddress] = useState(initialUrl ?? '');
+  const [docTarget, setDocTarget] = useState<DocumentSource>(DOCUMENT_SOURCE.remote);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attached, setAttached] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -120,9 +125,15 @@ export function WebTabView({ projectId, tabId, initialUrl, documentPartition, sh
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const target = classifyWebTabAddress(address);
+  const remoteLabel = connectionType === 'local' ? undefined : remoteLabels[connectionType];
+  const previewIsRemote = documentSource === DOCUMENT_SOURCE.remote;
+  const targetIsRemote = docTarget === DOCUMENT_SOURCE.remote;
+  const targetLabel = targetIsRemote ? remoteLabel : 'Local';
+  const toggleLabel = `Document source: ${targetLabel}. Switch to ${targetIsRemote ? 'Local' : remoteLabel}`;
+
   const go = async () => {
     if (documentPartition) return;
-    const target = classifyWebTabAddress(address);
     if (!target || (target.kind === 'web' && !attached)) return;
     const request = ++submission.current;
     setLoadError(null);
@@ -131,6 +142,7 @@ export function WebTabView({ projectId, tabId, initialUrl, documentPartition, sh
         const result = await window.shelfApi.openLocalDocument({
           url: target.url,
           pathFormat: 'literal',
+          documentSource: remoteLabel ? docTarget : undefined,
           reason: 'Open a document from the Web address bar',
           source: { kind: 'project-tab', projectId, tabId },
         });
@@ -195,11 +207,26 @@ export function WebTabView({ projectId, tabId, initialUrl, documentPartition, sh
             } else if (e.key === 'Enter') void go();
           }}
         />
-        {showLocalSource && (
-          <span className="web-tab-identity" title={documentPartition ? 'This document is stored on your machine' : 'This page uses your local network and browser sign-in'}>
-            Local
+        {remoteLabel && (documentPartition ? (
+          <span className="web-tab-identity" title={previewIsRemote ? 'This document is stored on the remote project' : 'This document is stored on your machine'}>
+            {previewIsRemote ? remoteLabel : 'Local'}
           </span>
-        )}
+        ) : target?.kind === 'document' ? (
+          <button
+            type="button"
+            className="web-tab-identity web-tab-source-toggle"
+            title={toggleLabel}
+            aria-label={toggleLabel}
+            onMouseDown={event => {
+              if (document.activeElement === addressRef.current) event.preventDefault();
+            }}
+            onClick={() => setDocTarget(current => current === DOCUMENT_SOURCE.remote ? DOCUMENT_SOURCE.local : DOCUMENT_SOURCE.remote)}
+          >
+            {targetLabel}
+          </button>
+        ) : (
+          <span className="web-tab-identity" title="This page uses your local network and browser sign-in">Local</span>
+        ))}
       </div>
       {loadError && (
         <div className="web-tab-error">

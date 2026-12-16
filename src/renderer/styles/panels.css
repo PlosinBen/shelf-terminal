@@ -774,6 +774,17 @@
   white-space: nowrap;
   user-select: none;
 }
+.web-tab-source-toggle {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  color: var(--text);
+  cursor: pointer;
+  padding: var(--space-1) var(--space-2);
+}
+.web-tab-source-toggle:hover {
+  background: var(--surface-hover);
+}
 
 @container (max-width: 300px) {
   .web-tab-toolbar {
@@ -791,7 +802,7 @@
     order: 1;
   }
 
-  .web-tab-identity {
+  .web-tab-identity:not(.web-tab-source-toggle) {
     flex: 1;
     min-width: 0;
     overflow: hidden;

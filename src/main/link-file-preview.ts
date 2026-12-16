@@ -3,7 +3,7 @@ import { constants } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { FILE_LINE_SUFFIX, LINK_OPEN, type LinkOpenInput, type LinkOpenResult } from '@shared/link-open-intent';
+import { DOCUMENT_SOURCE, FILE_LINE_SUFFIX, LINK_OPEN, type DocumentSource, type LinkOpenInput, type LinkOpenResult } from '@shared/link-open-intent';
 import type { Project } from '@shared/projects';
 import { readRemotePreviewBytes, type PreviewRuntime } from './connector/preview-read';
 
@@ -11,7 +11,7 @@ type FileTarget = Pick<Project, 'cwd' | 'connection'>;
 type FileReference = Pick<LinkOpenInput, 'url' | 'pathFormat'>;
 
 export async function readLinkFile(input: FileReference, project: FileTarget, runtime?: PreviewRuntime, relativeOnly = false): Promise<Extract<LinkOpenResult, { kind: 'file' }>> {
-  const { path: resolved, line } = resolveLinkFile(input, project, relativeOnly);
+  const { path: resolved, line } = resolveLinkFile(input, project, { relativeOnly });
   const remote = project.connection.type !== 'local';
   if (remote && !runtime) throw new Error('File preview requires a remote connector');
   const bytes = remote ? await readRemotePreviewBytes(runtime!, resolved) : await readLocalBytes(resolved);
@@ -22,8 +22,13 @@ export async function readLinkFile(input: FileReference, project: FileTarget, ru
   return { kind: 'file', url: input.url, path: resolved, content, line };
 }
 
-export function resolveLinkFile(input: FileReference, project: FileTarget, relativeOnly = false): { path: string; line?: number } {
-  const remote = project.connection.type !== 'local';
+export function resolveLinkFile(
+  input: FileReference,
+  project: FileTarget,
+  { relativeOnly = false, documentSource }: { relativeOnly?: boolean; documentSource?: DocumentSource } = {},
+): { path: string; line?: number } {
+  const localDocument = project.connection.type !== 'local' && documentSource === DOCUMENT_SOURCE.local;
+  const remote = project.connection.type !== 'local' && !localDocument;
   let file = input.url;
   let line: number | undefined;
   const location = FILE_LINE_SUFFIX.exec(file);
@@ -31,6 +36,13 @@ export function resolveLinkFile(input: FileReference, project: FileTarget, relat
     line = Number(location[1] ?? location[2]);
     if (!Number.isSafeInteger(line) || line < 1) throw new Error('Invalid file line number');
     file = file.slice(0, location.index);
+  }
+  if (localDocument) {
+    // A Windows path rooted at a single slash still depends on the current drive.
+    const absolute = path.isAbsolute(file) && (process.platform !== 'win32' || path.parse(file).root.length > 1);
+    if (!absolute && !file.startsWith('~/') && !/^file:\/\//i.test(file)) {
+      throw new Error('Local previews in remote projects require an absolute path, ~/, or file:// URL');
+    }
   }
   if (relativeOnly) {
     if (/[\p{Cc}\p{Cf}]/u.test(file) || path.posix.isAbsolute(file) || path.win32.isAbsolute(file) || /^[a-z][a-z0-9+.-]*:/i.test(file)) {
@@ -48,6 +60,7 @@ export function resolveLinkFile(input: FileReference, project: FileTarget, relat
     file = path.resolve(os.homedir(), `./${file.slice(2)}`);
   }
   if (remote && (!path.posix.isAbsolute(project.cwd) || /^[a-z]:[\\/]/i.test(file))) throw new Error('Remote preview requires a POSIX worker path');
+  if (localDocument) return { path: path.normalize(file), line };
   const resolved = remote ? path.posix.resolve(project.cwd, file) : path.resolve(project.cwd, file);
   return { path: resolved, line };
 }

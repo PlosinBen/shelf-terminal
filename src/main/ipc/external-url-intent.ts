@@ -3,7 +3,7 @@ import { ipcMain } from 'electron';
 import { IPC } from '@shared/ipc-channels';
 import { externalUrlIntentGate } from '../external-url-intent';
 import { requestExternalUrlIntent } from '../external-url-intent';
-import { LINK_OPEN, type LinkOpenResult } from '@shared/link-open-intent';
+import { DOCUMENT_SOURCE, LINK_OPEN, type LinkOpenResult } from '@shared/link-open-intent';
 import { openLink } from '../link-open-intent';
 import { readLinkFile, resolveLinkFile } from '../link-file-preview';
 import { getProjectsRepository } from '../projects/repository-provider';
@@ -24,8 +24,10 @@ export function registerExternalUrlIntentHandlers(): void {
           if (!('projectId' in input.source)) throw new Error('Source project is required');
           const project = getProjectsRepository().get(input.source.projectId);
           if (!project) throw new Error('Source project is unavailable');
-          const { path } = resolveLinkFile(input, project);
-          const runtime = project.connection.type === 'local' ? undefined : createConnector(project.connection);
+          const documentSource = document ? input.documentSource : undefined;
+          const { path } = resolveLinkFile(input, project, { documentSource });
+          const runtime = project.connection.type === 'local' || documentSource === DOCUMENT_SOURCE.local
+            ? undefined : createConnector(project.connection);
           if (document) return { kind: 'document', tab: await createDocumentTab(project.id, path, runtime) };
           const image = await tryCreateImageTab(project.id, path, runtime);
           if (image) return { kind: 'document', tab: image };

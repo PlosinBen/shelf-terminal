@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { WEB_SESSION_PARTITION } from '../src/shared/web-session';
+import { DOCUMENT_SOURCE, LINK_OPEN } from '../src/shared/link-open-intent';
 
 function guestUrl(app: ElectronApplication) {
   return app.evaluate(({ webContents }) => {
@@ -420,6 +421,72 @@ async function openWebTab(page: Page) {
   await page.locator('.tab-add').click();
   await page.locator('.context-menu-item', { hasText: 'Web' }).click();
 }
+
+test('switches document sources in a remote project Web tab', async ({ shelfApp: { app, page: shell, userDataDir } }, testInfo) => {
+  const file = path.join(userDataDir, 'local 100%.md');
+  fs.writeFileSync(file, '# Host Markdown');
+  await shell.evaluate(() => window.shelfApi.project.add({
+    name: 'Remote Web source', cwd: '/worker/project', maxTabs: 5,
+    connection: { type: 'docker', container: 'web-source-fixture' },
+    defaultTabs: [{ kind: 'web', name: 'Web' }],
+  }));
+  await shell.reload();
+  await shell.getByRole('group', { name: 'Remote Web source' }).click();
+  const page = await connectToProject(shell);
+  const web = page.locator('.web-tab:visible');
+  const address = web.locator('.web-tab-address');
+  const badge = web.locator('.web-tab-identity');
+  const toggle = web.getByRole('button', { name: /Document source:/ });
+  const expectWebBadge = async () => {
+    await expect(badge).toHaveText('Local');
+    await expect(badge).toHaveAttribute('title', 'This page uses your local network and browser sign-in');
+    await expect(toggle).toHaveCount(0);
+  };
+
+  await expect(address).toHaveValue('');
+  await expectWebBadge();
+  await address.fill('https://example.invalid/');
+  await expectWebBadge();
+  await address.fill('./README.md');
+  await expect(toggle).toHaveText('Docker');
+  await toggle.click();
+  await expect(toggle).toHaveText('Local');
+  await web.screenshot({ path: testInfo.outputPath('local-document-target.png') });
+  await expect(address).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(web.getByRole('alert')).toHaveText('Local previews in remote projects require an absolute path, ~/, or file:// URL');
+
+  await enterUrl(page, file);
+  await expect(web.locator('webview')).toHaveAttribute('partition', /^shelf-document-/);
+  await expect(badge).toHaveText('Local');
+  await expect(badge).toHaveAttribute('title', 'This document is stored on your machine');
+  await expect(toggle).toHaveCount(0);
+  await expect.poll(() => app.evaluate(async ({ webContents }) => {
+    const guest = webContents.getAllWebContents().find(item => item.getType() === 'webview' && item.getURL().startsWith('shelf-document:'));
+    return guest?.executeJavaScript("document.querySelector('h1')?.textContent");
+  })).toBe('Host Markdown');
+
+  // Fixture the remote response for the renderer. The connector suite reads
+  // real worker files and checks the same badge with the actual response.
+  await app.evaluate(({ ipcMain }, { channel, file, sources }) => {
+    const original = (ipcMain as any)._invokeHandlers.get(channel);
+    ipcMain.removeHandler(channel);
+    ipcMain.handle(channel, async (event, input) => {
+      if (input.documentSource !== sources.remote || input.url !== './worker.md') {
+        throw new Error('Expected the Web address bar to submit a remote document');
+      }
+      const result = await original(event, { ...input, url: file, documentSource: sources.local });
+      if (result.kind !== 'document') return result;
+      return { ...result, tab: { ...result.tab, documentSource: sources.remote } };
+    });
+  }, { channel: LINK_OPEN.openDocument, file, sources: DOCUMENT_SOURCE });
+  await openWebTab(page);
+  await enterUrl(page, './worker.md');
+  await expect(badge).toHaveText('Docker');
+  await expect(badge).toHaveAttribute('title', 'This document is stored on the remote project');
+  await expect(toggle).toHaveCount(0);
+  await web.screenshot({ path: testInfo.outputPath('remote-document-preview.png') });
+});
 
 test.describe('web tab', () => {
   test('opens Search Everywhere with the standard shortcut from the focused Web guest', async ({ shelfApp: { app, page } }) => {

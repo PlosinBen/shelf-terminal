@@ -5,7 +5,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Project } from '@shared/projects';
 import { readLinkFile, resolveLinkFile } from './link-file-preview';
-import { LINK_OPEN } from '@shared/link-open-intent';
+import { DOCUMENT_SOURCE, LINK_OPEN } from '@shared/link-open-intent';
 import { spawn } from 'node:child_process';
 import { vi } from 'vitest';
 
@@ -27,11 +27,27 @@ describe('read-only file link preview', () => {
     expect(resolveLinkFile({ url: pathToFileURL(path.join(root, filename)).href, pathFormat: 'literal' }, project).path)
       .toBe(path.join(root, filename));
   });
-  it('resolves remote POSIX paths and rejects home-relative paths', () => {
+  it.each([undefined, DOCUMENT_SOURCE.remote])('resolves POSIX paths for remote document source %s and rejects home-relative paths', documentSource => {
     const project = { cwd: '/work/project', connection: { type: 'docker' as const, container: 'worker' } };
-    expect(resolveLinkFile({ url: '../draft%.md', pathFormat: 'literal' }, project).path).toBe('/work/draft%.md');
-    expect(resolveLinkFile({ url: '/tmp/draft.md', pathFormat: 'literal' }, project).path).toBe('/tmp/draft.md');
-    expect(() => resolveLinkFile({ url: '~/draft.md', pathFormat: 'literal' }, project)).toThrow('Home-relative');
+    const options = { documentSource };
+    expect(resolveLinkFile({ url: '../draft%.md', pathFormat: 'literal' }, project, options).path).toBe('/work/draft%.md');
+    expect(resolveLinkFile({ url: '/tmp/draft.md', pathFormat: 'literal' }, project, options).path).toBe('/tmp/draft.md');
+    expect(() => resolveLinkFile({ url: '~/draft.md', pathFormat: 'literal' }, project, options)).toThrow('Home-relative');
+  });
+  it('resolves only explicit host paths for local documents in a remote project', async () => {
+    await setup();
+    const project = { cwd: '/work/project', connection: { type: 'docker' as const, container: 'worker' } };
+    const filename = '100% draft%20.md';
+    const hostPath = path.join(root, filename);
+    const resolve = (url: string) => resolveLinkFile({ url, pathFormat: 'literal' }, project, { documentSource: DOCUMENT_SOURCE.local }).path;
+    expect(resolve(hostPath)).toBe(hostPath);
+    expect(resolve(pathToFileURL(hostPath).href)).toBe(hostPath);
+    expect(resolve(`~/${filename}`)).toBe(path.join(os.homedir(), filename));
+    const relativePaths = ['README.md', './doc.md', '../doc.md'];
+    if (process.platform === 'win32') relativePaths.push('/doc.md', '\\doc.md');
+    for (const relative of relativePaths) {
+      expect(() => resolve(relative)).toThrow('Local previews in remote projects require an absolute path, ~/, or file:// URL');
+    }
   });
   it('resolves relative paths in the owning project, with line references and inert HTML', async () => {
     const project = await setup();

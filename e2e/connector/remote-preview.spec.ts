@@ -28,7 +28,7 @@ const documentFixtures = `
   printf '%s' 'invalid signature' > "$1/wrong.png"
 `;
 
-async function verifyDocumentTabs(app: ElectronApplication, shell: Page, projectId: string) {
+async function verifyDocumentTabs(app: ElectronApplication, shell: Page, projectId: string, remoteLabel: string) {
   await shell.evaluate(({ id, attrs }) => {
     const owner = document.createElement('div');
     owner.setAttribute(attrs.projectAttribute, id);
@@ -62,7 +62,8 @@ async function verifyDocumentTabs(app: ElectronApplication, shell: Page, project
   const page = await projectPage(shell, projectId);
   const web = page.locator('.web-tab:visible');
   await expect(web.locator('.web-tab-address')).toHaveValue(/README\.md$/);
-  await expect(web.locator('.web-tab-identity')).toHaveCount(0);
+  await expect(web.locator('.web-tab-identity')).toHaveText(remoteLabel);
+  await expect(web.locator('.web-tab-identity')).toHaveAttribute('title', 'This document is stored on the remote project');
   await expect.poll(() => guest('README.md', `[
     document.querySelector('h1')?.textContent,
     document.querySelector('img')?.naturalWidth,
@@ -76,7 +77,7 @@ async function verifyDocumentTabs(app: ElectronApplication, shell: Page, project
 
   await open('index.html');
   await expect(web.locator('.web-tab-address')).toHaveValue(/index\.html$/);
-  await expect(web.locator('.web-tab-identity')).toHaveCount(0);
+  await expect(web.locator('.web-tab-identity')).toHaveText(remoteLabel);
   await expect.poll(() => guest('index.html', `[
     document.querySelector('h1')?.textContent,
     getComputedStyle(document.querySelector('h1')).color,
@@ -88,7 +89,7 @@ async function verifyDocumentTabs(app: ElectronApplication, shell: Page, project
 
   await clickLink('./preview.png');
   await expect(web.locator('.web-tab-address')).toHaveValue(/preview\.png$/);
-  await expect(web.locator('.web-tab-identity')).toHaveCount(0);
+  await expect(web.locator('.web-tab-identity')).toHaveText(remoteLabel);
   await expect.poll(() => guest('preview.png', "document.querySelector('img')?.naturalWidth")).toBe(1);
   await clickLink('./wrong.png');
   const preview = await previewPanel();
@@ -148,7 +149,7 @@ test('SSH preview uses an explicitly authenticated source connector and preserve
     await expect(preview.locator('.link-preview-original')).toHaveText('./source.txt#L2');
     await expect.poll(async () => !!await findGlobalRequestPanel(page, '.external-url-intent-overlay')).toBe(false);
     await preview.getByRole('button', { name: 'Close' }).click();
-    await verifyDocumentTabs(app, page, project.id);
+    await verifyDocumentTabs(app, page, project.id, 'SSH');
   } finally {
     docker('rm', '-f', container);
   }
@@ -208,7 +209,7 @@ test('remote Docker preview reads only source-worker bytes and fails explicitly 
       await expect.poll(async () => !!await findGlobalRequestPanel(page, '.external-url-intent-overlay')).toBe(false);
       await preview.getByRole('button', { name: 'Close' }).click();
     }
-    await verifyDocumentTabs(app, page, project.id);
+    await verifyDocumentTabs(app, page, project.id, 'Docker');
     docker('stop', '-t', '0', container);
     const disconnected = await page.evaluate(async ({ projectId, filename }) => {
       const source = { kind: 'project-note' as const, projectId, noteId: 'remote-note' };
@@ -237,7 +238,7 @@ test('WSL previews documents and images through the selected distro', async ({ s
       name: 'WSL Preview', cwd, connection: { type: 'wsl', distro }, maxTabs: 5,
     }), { cwd, distro });
     await page.reload();
-    await verifyDocumentTabs(app, page, project.id);
+    await verifyDocumentTabs(app, page, project.id, 'WSL');
   } finally {
     wsl('rm', '-rf', root);
   }

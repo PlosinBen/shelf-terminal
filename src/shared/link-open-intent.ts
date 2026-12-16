@@ -28,6 +28,7 @@ export function linkSourceAttributes(projectId: string, viewId: string, note = f
 export interface LinkOpenInput {
   url: string;
   pathFormat?: 'literal';
+  documentSource?: DocumentSource;
   reason: string;
   source: ExternalUrlIntentSource;
   destination?: 'shelf' | 'external';

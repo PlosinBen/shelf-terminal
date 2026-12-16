@@ -1,10 +1,24 @@
 import { describe, expect, it, vi } from 'vitest';
 import { openLink } from './link-open-intent';
+import { DOCUMENT_SOURCE } from '@shared/link-open-intent';
 
 const source = { kind: 'project-tab' as const, projectId: 'p', tabId: 'v' };
 const dependencies = () => ({ external: vi.fn(), web: vi.fn(), file: vi.fn() });
 
 describe('link opening destinations', () => {
+  it.each([undefined, DOCUMENT_SOURCE.local, DOCUMENT_SOURCE.remote])('forwards document source %s to the project reader', async documentSource => {
+    const deps = dependencies();
+    const input = { url: '/docs/README.md', source, reason: 'Open document', documentSource };
+    await openLink(input, deps);
+    expect(deps.file).toHaveBeenCalledWith(input);
+  });
+
+  it.each(['auto', null, 1])('rejects invalid document source %s before dispatch', async documentSource => {
+    const deps = dependencies();
+    await expect(openLink({ url: '/docs/README.md', source, reason: 'Open document', documentSource }, deps))
+      .rejects.toThrow('Invalid document source');
+    expect(deps.file).not.toHaveBeenCalled();
+  });
   it('opens Skills web links in the captured destination without fabricating project ownership', async () => {
     const deps = dependencies();
     const source = { kind: 'skills-preview', skillName: 'example', filePath: 'SKILL.md' };

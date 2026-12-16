@@ -1,5 +1,5 @@
 import { SKILLS_PREVIEW_SOURCE, EXTERNAL_URL_INTENT_LIMITS, validateExternalUrlIntent, type ExternalUrlIntentInput, type ExternalUrlIntentDecision } from '@shared/external-url-intent';
-import { FILE_LINE_SUFFIX, LINK_OPEN, type LinkOpenInput, type LinkOpenResult } from '@shared/link-open-intent';
+import { DOCUMENT_SOURCE, FILE_LINE_SUFFIX, LINK_OPEN, type LinkOpenInput, type LinkOpenResult } from '@shared/link-open-intent';
 
 interface Dependencies {
   external(input: ExternalUrlIntentInput): Promise<ExternalUrlIntentDecision>;
@@ -17,6 +17,9 @@ export async function openLink(value: unknown, dependencies: Dependencies): Prom
     throw new Error('Invalid link destination');
   }
   if (input.pathFormat !== undefined && input.pathFormat !== 'literal') throw new Error('Invalid file path format');
+  if (input.documentSource !== undefined && input.documentSource !== DOCUMENT_SOURCE.local && input.documentSource !== DOCUMENT_SOURCE.remote) {
+    throw new Error('Invalid document source');
+  }
   const envelope = validateExternalUrlIntent({
     ...input, url: 'https://link.invalid/',
   });
