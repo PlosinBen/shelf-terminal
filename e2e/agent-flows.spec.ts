@@ -78,6 +78,28 @@ test.describe('agent flows via fake provider', () => {
       await expect(pane.locator('.agent-msg-reply')).toContainText('Workspace review complete.');
       await expect(pane.locator('.agent-msg-reply')).toBeInViewport();
       await expect(status.locator('.agent-status-label')).toHaveText('idle');
+      await sendAgentPrompt(page, 'text:The renderer and theme tests are ready for review.');
+      await expect(pane.locator('.agent-msg-reply').last()).toHaveText('The renderer and theme tests are ready for review.');
+      await expect(status.locator('.agent-status-label')).toHaveText('idle');
+
+      const userMessages = pane.locator('.agent-msg-user');
+      await expect(userMessages).toHaveCount(2);
+      await expect(pane.locator('.agent-messages > .agent-msg-user:first-child')).toHaveCount(1);
+      for (const [index, marginTop] of ['0px', '12px'].entries()) {
+        const message = userMessages.nth(index);
+        await expect(message).toBeInViewport();
+        await expect(message).toHaveCSS('border-radius', '4px');
+        await expect(message).toHaveCSS('margin-top', marginTop);
+        const background = await message.evaluate(row => {
+          const probe = document.createElement('span');
+          probe.style.color = 'var(--agent-user-bubble)';
+          row.appendChild(probe);
+          const color = getComputedStyle(probe).color;
+          probe.remove();
+          return color;
+        });
+        await expect(message).toHaveCSS('background-color', background);
+      }
       await expect(status.getByRole('button', { name: 'Clear History' })).toBeInViewport();
       await composer.fill('Summarize the changes by file.');
       await expect(composer).toBeInViewport();
@@ -3762,6 +3784,18 @@ test.describe('agent flows via fake provider', () => {
       await app.evaluate(async () => (globalThis as any).__releaseQueueCancel());
       await expect(queued).toHaveCount(0);
       await expect(page.locator('.agent-msg-user:not(.agent-msg-queued)', { hasText: 'cancel only after confirmation' })).toHaveCount(0);
+    });
+
+    test('keeps consecutive queued messages compact', async ({ shelfApp: { page: shell } }) => {
+      const page = await setupProject(shell);
+      await openAgentTab(page);
+      await sendAgentPrompt(page, 'delay:25000|text:holding work');
+      await sendAgentPrompt(page, 'text:first queued message');
+      await sendAgentPrompt(page, 'text:second queued message');
+
+      const queued = page.locator('.agent-msg-queued');
+      await expect(queued).toHaveCount(2);
+      await expect(queued.last()).toHaveCSS('margin-top', '0px');
     });
 
     test('keeps one persisted user row when queued work starts before cancellation reaches the queue', async ({ shelfApp: { app, page: shell } }) => {

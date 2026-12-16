@@ -432,8 +432,8 @@
 
 /* ── Message base ── */
 
+/* Row margins are zero except for turn-start spacing on non-first user messages. */
 .agent-msg {
-  /* Message boundaries are spaced by the containing list, not row margins. */
   margin: 0;
   padding: 1px 0;
   font-size: var(--text-base);
@@ -452,6 +452,15 @@
 .agent-msg-user {
   padding: var(--space-2) var(--space-3);
   background: var(--agent-user-bubble);
+  border-radius: var(--radius-control);
+}
+
+.agent-msg-user:not(:first-child) {
+  margin-top: var(--space-3);
+}
+
+.agent-msg-user + .agent-msg-user.agent-msg-queued {
+  margin-top: 0;
 }
 
 .agent-msg-source {

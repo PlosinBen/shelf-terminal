@@ -3,6 +3,7 @@ import type { ITheme } from '@xterm/xterm';
 export interface ShelfTheme {
   name: string;
   label: string;
+  colorScheme?: 'light' | 'dark';
   terminal: ITheme;
   semantic?: Partial<Record<keyof typeof SEMANTIC_TOKENS, string>>;
   ui: {
@@ -58,6 +59,7 @@ const catppuccinMocha: ShelfTheme = {
 const catppuccinLatte: ShelfTheme = {
   name: 'catppuccin-latte',
   label: 'Catppuccin Latte',
+  colorScheme: 'light',
   semantic: {
     danger: '#992139', diffAddFg: '#315d25', diffDelFg: '#992139', onDanger: '#ffffff', dangerHover: '#7d182f', diffAddBg: '#dae8d7', diffDelBg: '#f4dce0',
     error: '#992139', success: '#315d25', warning: '#714900', info: '#215688',
@@ -231,7 +233,6 @@ const fern: ShelfTheme = {
     warning: '#f0bd63',
     info: '#a7caff',
     foldLabel: '#e9add3',
-    userBubble: 'rgba(172, 220, 131, 0.12)',
   },
   terminal: {
     background: '#13382c',
@@ -260,6 +261,7 @@ const fern: ShelfTheme = {
 const saffron: ShelfTheme = {
   name: 'saffron',
   label: 'Saffron',
+  colorScheme: 'light',
   ui: {
     bg: '#f2d59c',
     bgSecondary: '#ebc783',
@@ -281,7 +283,6 @@ const saffron: ShelfTheme = {
     statusSlow: '#624000',
     statusUnstable: '#86411d',
     statusDead: '#81291c',
-    userBubble: 'rgba(130, 53, 24, 0.09)',
   },
   terminal: {
     background: '#f2d59c',
@@ -326,7 +327,6 @@ const orchid: ShelfTheme = {
     warning: '#f6cb78',
     info: '#aacbff',
     foldLabel: '#efa8ea',
-    userBubble: 'rgba(239, 168, 234, 0.12)',
   },
   terminal: {
     background: '#381738',
@@ -392,7 +392,6 @@ export const SEMANTIC_TOKENS = {
   warning: '#e5c07b',
   info: '#61afef',
   foldLabel: '#c678dd',
-  userBubble: 'rgba(229, 192, 123, 0.15)',
   // Connection health colors for the sidebar plug and row tint.
   statusHealthy: '#a6e3a1',
   statusSlow: '#f9e2af',
@@ -408,6 +407,7 @@ export const SEMANTIC_TOKENS = {
  */
 export function buildThemeVars(theme: ShelfTheme): Record<string, string> {
   const semantic = { ...SEMANTIC_TOKENS, ...theme.semantic };
+  const userBubbleTint = theme.colorScheme === 'light' ? 11 : 12;
   return {
     '--bg': theme.ui.bg,
     '--bg-secondary': theme.ui.bgSecondary,
@@ -435,7 +435,7 @@ export function buildThemeVars(theme: ShelfTheme): Record<string, string> {
     '--agent-warning': semantic.warning,
     '--agent-info': semantic.info,
     '--agent-fold-label': semantic.foldLabel,
-    '--agent-user-bubble': semantic.userBubble,
+    '--agent-user-bubble': `color-mix(in srgb, ${theme.ui.accent} ${userBubbleTint}%, transparent)`,
     // Connection health palette.
     '--status-healthy': semantic.statusHealthy,
     '--status-slow': semantic.statusSlow,

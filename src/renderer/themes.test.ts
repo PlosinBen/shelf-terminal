@@ -25,10 +25,12 @@ it.each(themes)('$label supplies a transparent xterm overview ruler border', the
 });
 
 describe('buildThemeVars', () => {
+  const rgb = (hex: string) => [1, 3, 5].map(start => parseInt(hex.slice(start, start + 2), 16));
+
   function contrast(first: string, second: string) {
     const luminance = (hex: string) => {
-      const channels = [1, 3, 5].map(start => {
-        const c = parseInt(hex.slice(start, start + 2), 16) / 255;
+      const channels = rgb(hex).map(channel => {
+        const c = channel / 255;
         return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
       });
       return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
@@ -36,6 +38,23 @@ describe('buildThemeVars', () => {
     const [dark, light] = [luminance(first), luminance(second)].sort((a, b) => a - b);
     return (light + 0.05) / (dark + 0.05);
   }
+
+  it.each(themes)('$label keeps user message text and source labels readable on the accent tint', theme => {
+    const token = buildThemeVars(theme)['--agent-user-bubble'];
+    const mix = /^color-mix\(in srgb, (#[0-9a-f]{6}) (\d+)%, transparent\)$/.exec(token);
+    expect(mix).not.toBeNull();
+    const [, tint, percentage] = mix!;
+    expect(tint).toBe(theme.ui.accent);
+    expect(Number(percentage)).toBe(theme.colorScheme === 'light' ? 11 : 12);
+
+    const opacity = Number(percentage) / 100;
+    const accent = rgb(tint);
+    const composite = '#' + rgb(theme.ui.bg).map((channel, i) =>
+      Math.round(channel * (1 - opacity) + accent[i] * opacity).toString(16).padStart(2, '0'),
+    ).join('');
+    expect(contrast(theme.ui.text, composite), 'message text').toBeGreaterThanOrEqual(4.5);
+    expect(contrast(theme.ui.textMuted, composite), 'source label').toBeGreaterThanOrEqual(4.5);
+  });
 
   it.each(themes)('$label has readable secondary text and primary button labels', theme => {
     expect(contrast(theme.ui.accent, theme.ui.onAccent)).toBeGreaterThanOrEqual(4.5);
@@ -108,11 +127,10 @@ describe('buildThemeVars', () => {
     // Both tested themes use the dark defaults.
     const a = buildThemeVars(getTheme('catppuccin-mocha'));
     const b = buildThemeVars(getTheme('tokyo-night'));
-    for (const key of ['--agent-error', '--agent-success', '--agent-warning', '--agent-info', '--agent-fold-label', '--agent-user-bubble', '--status-healthy', '--status-slow', '--status-unstable', '--status-dead']) {
+    for (const key of ['--agent-error', '--agent-success', '--agent-warning', '--agent-info', '--agent-fold-label', '--status-healthy', '--status-slow', '--status-unstable', '--status-dead']) {
       expect(a[key]).toBe(b[key]);
     }
     expect(a['--agent-error']).toBe(SEMANTIC_TOKENS.error);
-    expect(a['--agent-user-bubble']).toBe(SEMANTIC_TOKENS.userBubble);
     expect(a['--status-dead']).toBe(SEMANTIC_TOKENS.statusDead);
   });
 
