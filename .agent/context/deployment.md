@@ -74,7 +74,7 @@ related:
 **Decision**：agent-server(esbuild bundle)要一個 Node 直譯,各連線型別的 Node 來源不同:
 
 - **local**：跑 **Electron 自帶的 Node** —— `spawn(process.execPath, [index.mjs], { env: { ELECTRON_RUN_AS_NODE: '1' } })`(純函式 `localNodeExec()`)。**不吃系統 node**，Node 版本隨 Electron 發行版決定。
-- **glibc remote(ssh/docker/wsl)**：`ensureNodeCached` 從 nodejs.org 下載 **pin 死的官方 node(`NODE_VERSION`，現 `v24.22.3`)**、sha256 驗證後 ship 過去。**不吃遠端 node**。遠端部署目錄以 app version 分隔；相同 app version 已完成的部署不因修改 runtime pin 自動重送，正式配送依新 app version 建立部署。
+- **glibc remote(ssh/docker/wsl)**：`ensureNodeCached` 從 nodejs.org 下載 `NODE_VERSION` 鎖定的官方 Node.js v24.24.0，通過 SHA-256 驗證後部署。遠端部署目錄以 app version 分隔；相同 app version 已完成的部署不因修改 runtime pin 自動重送，正式配送依新 app version 建立部署。
 - **musl remote(Alpine 等)**：nodejs.org **沒有官方 musl build 可下載**，故使用**遠端自備的 node**。`REMOTE_NODE_RANGE` 為 `^20.19.0 || >=22.12.0`，只接受完整穩定版版本字串；缺少、無法解析或不符範圍時 fail-loud throw，錯誤包含所需範圍。這是 Copilot SDK engines 條件，不能只以 esbuild 的 node20 語法 target 或 major 判斷；版本 gate 通過也不保證 provider native binary 在該平台可運作。
 
 **Reason**：

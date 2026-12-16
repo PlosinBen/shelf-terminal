@@ -92,9 +92,11 @@ typecheck／相關 unit，並驗實際 electron-builder pack 與受影響的平�
 
 ## build-packaging#10 — node-gyp 的 tar 升級須驗證空快取下載
 
-在 macOS arm64、Node 22.22.0 上，node-gyp 12.4.0 搭配 tar 8.1.0 下載 headers 時回報 `TypeError: extract needs input or file`；同環境使用 tar 7.5.24 可完成下載與 checksum 驗證。打包若沿用已下載的 headers，會跳過這條路徑。cross-spawn、terser 的 audit 修補已納入，app-builder-lib 的解壓路徑已採用 tar 8.1.0；node-gyp 的 override 獨立保留。
+node-gyp 12.4.0 搭配 tar 8.1.0 下載 headers 時曾在 macOS arm64 回報 `TypeError: extract needs input or file`。node-gyp 維持獨立的 tar 7.5.24 override 以支援下載與 checksum 驗證。app-builder-lib 的解壓路徑採用 tar 8.1.9。已有 headers 快取時會跳過下載路徑。
 
-更換版本後用 `node node_modules/node-gyp/bin/node-gyp.js install 22.22.0 --devdir="$(mktemp -d)"` 驗證首次安裝。相容版本及解除條件見[上游追蹤](../UPSTREAM_WATCH.md)。
+更換版本後在空的 Electron headers 快取執行 `npm ci`，核對 postinstall 的 headers 下載和原生模組重建。相容版本及解除條件見[上游追蹤](../UPSTREAM_WATCH.md)。
+
+app-builder-lib 和 electron-updater 的 `semver` 相依範圍 `~7.7.3` 排除修正版 7.8.6。兩者各自使用同主版的定向 override，以保留其他套件的 semver 主版。父套件採用涵蓋修正版的相依範圍後，核對實際解析版本並重驗 pack 和更新版本比較，再移除各自的 override。
 
 <a id="macos-arm64-packaging"></a>
 

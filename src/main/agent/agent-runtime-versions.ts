@@ -19,7 +19,7 @@ export const PROVIDER_RUNTIME_VERSIONS = {
 } as const;
 
 export const SHARED_RUNTIME_VERSIONS = {
-  node: 'v24.22.3',
+  node: 'v24.24.0',
   npm: { '@agentclientprotocol/sdk': '2.15.0' },
 } as const;
 
@@ -35,7 +35,7 @@ function assertGlibc(t: RuntimeTarget): void {
   }
 }
 
-/** Directory name inside the Node tarball (and our cache), e.g. `node-v24.22.3-linux-x64`. */
+/** Directory name inside the Node tarball and its local cache. */
 export function nodeArchiveName(t: RuntimeTarget, version: string = NODE_VERSION): string {
   assertGlibc(t);
   return `node-${version}-linux-${t.arch}`;

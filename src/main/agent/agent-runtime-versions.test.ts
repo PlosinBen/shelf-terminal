@@ -33,7 +33,7 @@ const X64_MUSL: RuntimeTarget = { arch: 'x64', libc: 'musl' };
 
 describe('NODE_VERSION', () => {
   it('pins the validated Node 24 runtime within the SDK-supported range', () => {
-    expect(NODE_VERSION).toBe('v24.22.3');
+    expect(NODE_VERSION).toBe('v24.24.0');
     expect(isRemoteNodeSupported(NODE_VERSION)).toBe(true);
   });
 });
