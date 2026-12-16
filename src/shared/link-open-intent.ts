@@ -1,6 +1,9 @@
 import type { ExternalUrlIntentSource, ExternalUrlIntentDecision } from './external-url-intent';
 
 export const LOCAL_DOCUMENT_SCHEME = 'shelf-document';
+export const HTML_DOCUMENT_EXTENSIONS = ['.html', '.htm'];
+export const MARKDOWN_DOCUMENT_EXTENSIONS = ['.md', '.markdown'];
+export const FILE_LINE_SUFFIX = /(?:#L?(\d+)(?:C\d+)?(?:-L?\d+)?|:(\d+)(?::\d+)?)$/;
 export const DOCUMENT_SOURCE = { local: 'local', remote: 'remote' } as const;
 export type DocumentSource = typeof DOCUMENT_SOURCE[keyof typeof DOCUMENT_SOURCE];
 
@@ -24,6 +27,7 @@ export function linkSourceAttributes(projectId: string, viewId: string, note = f
 
 export interface LinkOpenInput {
   url: string;
+  pathFormat?: 'literal';
   reason: string;
   source: ExternalUrlIntentSource;
   destination?: 'shelf' | 'external';

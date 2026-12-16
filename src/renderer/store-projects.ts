@@ -240,12 +240,17 @@ export function expireProjectNotice(id: string) {
   dismissProjectNotice(id);
 }
 
-export function getTabOpenBlockReason(project: ReadonlyProjectRuntime | null | undefined): string | undefined {
+export function getTabOpenBlockReason(project: ReadonlyProjectRuntime | null | undefined, replacingTab = false): string | undefined {
   if (!project) return 'Source project is unavailable';
   if (isWorktreeUnavailable(project)) return 'Worktree checkout is missing';
   const limit = getSettings().defaultMaxTabs;
   const used = project.tabs.length;
-  if (used >= limit) return `Tab limit reached (${used} of ${limit} tabs)`;
+  if (!replacingTab && used >= limit) return `Tab limit reached (${used} of ${limit} tabs)`;
+}
+
+export interface WebTabPlacement {
+  sourceTabId: string;
+  replaceBlank: boolean;
 }
 
 export function addTab(
@@ -258,9 +263,15 @@ export function addTab(
   url?: string,
   sessionId?: string,
   document?: Pick<Tab, 'documentPartition' | 'documentSource' | 'returnTabId'>,
+  placement?: WebTabPlacement,
 ): Tab | null {
   const project = projects[projectIndex];
-  if (!project || getTabOpenBlockReason(project)) return null;
+  const sourceIndex = placement ? project?.tabs.findIndex(tab => tab.id === placement.sourceTabId) ?? -1 : -1;
+  if (placement && sourceIndex < 0) return null;
+  const sourceTab = project?.tabs[sourceIndex];
+  const replace = !!(placement?.replaceBlank && sourceTab?.type === 'web' && !sourceTab.documentPartition
+    && (!sourceTab.url || sourceTab.url === 'about:blank'));
+  if (!project || getTabOpenBlockReason(project, replace)) return null;
   if (type === 'agent' && (!sessionId || !provider || project.agentViews[sessionId]?.provider !== provider)) {
     console.warn('[agent-view] refusing unbound runtime tab', { projectId: project.id, sessionId, provider });
     return null;
@@ -285,11 +296,17 @@ export function addTab(
     ...(type === 'web' ? { url: url || undefined, labelPinned: !!name } : {}),
     ...(type === 'web' && document?.documentPartition ? document : {}),
   };
-  updateRuntime(projectIndex, (runtime) => ({
-    ...runtime,
-    tabs: [...runtime.tabs, tab],
-    activeTabIndex: runtime.tabs.length,
-  }));
+  updateRuntime(projectIndex, (runtime) => {
+    const activeTabIndex = sourceIndex < 0 ? runtime.tabs.length : sourceIndex + (replace ? 0 : 1);
+    const tabs = [...runtime.tabs];
+    tabs.splice(activeTabIndex, replace ? 1 : 0, tab);
+    return {
+      ...runtime,
+      tabs,
+      activeTabIndex,
+      splitTabId: replace && runtime.splitTabId === sourceTab?.id ? null : runtime.splitTabId,
+    };
+  });
   return tab;
 }
 

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Project } from '@shared/projects';
-import { readLinkFile } from './link-file-preview';
+import { readLinkFile, resolveLinkFile } from './link-file-preview';
 import { LINK_OPEN } from '@shared/link-open-intent';
 import { spawn } from 'node:child_process';
 import { vi } from 'vitest';
@@ -17,6 +17,22 @@ describe('read-only file link preview', () => {
     return { cwd: root, connection: { type: 'local' } } as Project;
   }
   const input = (url: string) => ({ url, reason: 'Link', source: { kind: 'project-tab' as const, projectId: 'p', tabId: 'v' } });
+  it('resolves literal address-bar paths and still decodes file URLs', async () => {
+    const project = await setup();
+    const filename = '100% draft%20.md';
+    expect(resolveLinkFile({ url: `~/${filename}`, pathFormat: 'literal' }, project).path)
+      .toBe(path.join(os.homedir(), filename));
+    expect(resolveLinkFile({ url: `docs/${filename}#L2`, pathFormat: 'literal' }, project))
+      .toEqual({ path: path.join(root, 'docs', filename), line: 2 });
+    expect(resolveLinkFile({ url: pathToFileURL(path.join(root, filename)).href, pathFormat: 'literal' }, project).path)
+      .toBe(path.join(root, filename));
+  });
+  it('resolves remote POSIX paths and rejects home-relative paths', () => {
+    const project = { cwd: '/work/project', connection: { type: 'docker' as const, container: 'worker' } };
+    expect(resolveLinkFile({ url: '../draft%.md', pathFormat: 'literal' }, project).path).toBe('/work/draft%.md');
+    expect(resolveLinkFile({ url: '/tmp/draft.md', pathFormat: 'literal' }, project).path).toBe('/tmp/draft.md');
+    expect(() => resolveLinkFile({ url: '~/draft.md', pathFormat: 'literal' }, project)).toThrow('Home-relative');
+  });
   it('resolves relative paths in the owning project, with line references and inert HTML', async () => {
     const project = await setup();
     await fs.writeFile(path.join(root, 'a b.html'), '<script>throw new Error()</script>\nline 2');

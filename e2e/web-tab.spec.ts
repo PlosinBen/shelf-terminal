@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { WEB_SESSION_PARTITION } from '../src/shared/web-session';
 
 function guestUrl(app: ElectronApplication) {
@@ -68,6 +69,60 @@ test.describe('local Web navigation feedback', () => {
     pages.set(page, project);
     await openWebTab(project);
     await expect.poll(() => guestUrl(app)).toBe('about:blank');
+  });
+
+  for (const input of ['relative path', 'file URL'] as const) {
+    test(`opens Markdown from a ${input} and replaces the blank Web tab`, async ({ shelfApp: { app, page: shell, userDataDir } }) => {
+      const page = pages.get(shell)!;
+      const filename = input === 'relative path' ? 'README.md' : 'outside 100%.md';
+      const outside = input === 'file URL' ? fs.mkdtempSync(path.join(path.dirname(userDataDir), 'shelf-doc-')) : undefined;
+      const file = path.join(outside ?? userDataDir, filename);
+      fs.writeFileSync(file, '# Address bar Markdown');
+      try {
+        const tabs = page.locator('.tab-bar .tab');
+        const count = await tabs.count();
+        await enterUrl(page, input === 'relative path' ? `${filename}:1` : pathToFileURL(file).href);
+        await expect(page.locator('webview:visible')).toHaveAttribute('partition', /^shelf-document-/);
+        await expect(tabs).toHaveCount(count);
+        await expect(tabs.filter({ hasText: filename })).toHaveClass(/\bactive\b/);
+        await expect.poll(() => app.evaluate(async ({ webContents }) => {
+          const guest = webContents.getAllWebContents().find(item => item.getType() === 'webview' && item.getURL().startsWith('shelf-document:'));
+          return guest?.executeJavaScript("document.querySelector('h1')?.textContent");
+        })).toBe('Address bar Markdown');
+      } finally {
+        if (outside) fs.rmSync(outside, { recursive: true });
+      }
+    });
+  }
+
+  test('reports missing and unsupported files in the Web tab', async ({ shelfApp: { app, page: shell } }) => {
+    const page = pages.get(shell)!;
+    const alert = page.locator('.web-tab-error-message:visible');
+    await enterUrl(page, './missing.md');
+    await expect(alert).toContainText('missing.md');
+    await expect.poll(() => guestUrl(app)).toBe('about:blank');
+    await enterUrl(page, './image.png');
+    await expect(alert).toHaveText('Only HTML and Markdown can open in a document Web tab');
+    await expect.poll(() => guestUrl(app)).toBe('about:blank');
+  });
+
+  test('opens a document beside a loaded Web tab', async ({ shelfApp: { app, page: shell, userDataDir } }) => {
+    const page = pages.get(shell)!;
+    fs.writeFileSync(path.join(userDataDir, 'draft%20.html'), '<h1>Draft</h1>');
+    const url = baseUrl + '/first';
+    await enterUrl(page, url);
+    await expect.poll(() => guestUrl(app)).toBe(url);
+    const tabs = page.locator('.tab-bar .tab');
+    const count = await tabs.count();
+    await openWebTab(page);
+    await tabs.nth(count - 1).locator('.tab-activate').click();
+    await enterUrl(page, 'draft%20.html');
+    const document = tabs.nth(count);
+    await expect(document).toContainText('draft%20.html');
+    await expect(page.locator('webview:visible')).toHaveAttribute('partition', /^shelf-document-/);
+    await expect(tabs).toHaveCount(count + 2);
+    await document.locator('.tab-close').click();
+    await expect(page.locator('.web-tab-address:visible')).toHaveValue(url);
   });
 
   test('reflects history availability for documents and fragments', async ({ shelfApp: { app, page: shell } }) => {

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { nativeImage, protocol, session, type Session, type WebContents } from 'electron';
 import { Marked } from 'marked';
-import { DOCUMENT_SOURCE, LOCAL_DOCUMENT_SCHEME as scheme, type DocumentSource, type DocumentTab } from '@shared/link-open-intent';
+import { DOCUMENT_SOURCE, HTML_DOCUMENT_EXTENSIONS, LOCAL_DOCUMENT_SCHEME as scheme, MARKDOWN_DOCUMENT_EXTENSIONS, type DocumentSource, type DocumentTab } from '@shared/link-open-intent';
 import { log } from '@shared/logger';
 import type { PreviewRuntime } from './connector/preview-read';
 import { createLocalDocumentReader, createRemoteDocumentReader, type DocumentReader } from './document-preview-source';
@@ -12,8 +12,8 @@ const origin = `${scheme}://preview`;
 const documents = new Map<string, string>();
 const activeSessions = new Map<Session, { attach(): void; release(): void }>();
 const markdown = new Marked({ renderer: { html: () => '' } });
-const htmlTypes = new Set(['.html', '.htm']);
-const markdownTypes = new Set(['.md', '.markdown']);
+const htmlTypes = new Set(HTML_DOCUMENT_EXTENSIONS);
+const markdownTypes = new Set(MARKDOWN_DOCUMENT_EXTENSIONS);
 const rasterTypes = new Map([
   ['.png', 'image/png'], ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg'],
 ]);

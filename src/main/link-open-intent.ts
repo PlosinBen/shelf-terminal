@@ -1,5 +1,5 @@
 import { SKILLS_PREVIEW_SOURCE, EXTERNAL_URL_INTENT_LIMITS, validateExternalUrlIntent, type ExternalUrlIntentInput, type ExternalUrlIntentDecision } from '@shared/external-url-intent';
-import { LINK_OPEN, type LinkOpenInput, type LinkOpenResult } from '@shared/link-open-intent';
+import { FILE_LINE_SUFFIX, LINK_OPEN, type LinkOpenInput, type LinkOpenResult } from '@shared/link-open-intent';
 
 interface Dependencies {
   external(input: ExternalUrlIntentInput): Promise<ExternalUrlIntentDecision>;
@@ -16,6 +16,7 @@ export async function openLink(value: unknown, dependencies: Dependencies): Prom
   if (input.destination !== undefined && input.destination !== LINK_OPEN.shelf && input.destination !== LINK_OPEN.external) {
     throw new Error('Invalid link destination');
   }
+  if (input.pathFormat !== undefined && input.pathFormat !== 'literal') throw new Error('Invalid file path format');
   const envelope = validateExternalUrlIntent({
     ...input, url: 'https://link.invalid/',
   });
@@ -32,7 +33,8 @@ export async function openLink(value: unknown, dependencies: Dependencies): Prom
     const decision = await dependencies.external(input as ExternalUrlIntentInput);
     return { kind: 'opened', decision };
   }
-  const scheme = /^[a-z][a-z0-9+.-]*:/i.exec(input.url)?.[0].toLowerCase();
+  const target = input.pathFormat === 'literal' ? input.url.replace(FILE_LINE_SUFFIX, '') : input.url;
+  const scheme = /^[a-z][a-z0-9+.-]*:/i.exec(target)?.[0].toLowerCase();
   if (scheme === 'mailto:') {
     return { kind: 'message', title: 'Shelf cannot preview email links', url: input.url };
   }

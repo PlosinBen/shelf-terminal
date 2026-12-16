@@ -58,6 +58,7 @@ import { isAgentConnectionDead } from './store';
 import type { ConnectionHealth } from '@shared/types';
 import { SKILLS_PREVIEW_SOURCE, type ExternalUrlIntentDecision, type ExternalUrlIntentInput } from '@shared/external-url-intent';
 import { DOCUMENT_SOURCE, LINK_OPEN, type DocumentSource, type LinkOpenInput, type TerminalPreviewInput } from '@shared/link-open-intent';
+import type { WebTabPlacement } from './store-projects';
 import { LinkPreview } from './components/LinkPreview';
 import type { Project } from '@shared/projects';
 import { disposeTerminal } from './components/TerminalView';
@@ -257,12 +258,12 @@ function scanProjectWorktrees(projectId: string): Promise<void> {
   return request;
 }
 
-function openWebTabHere(projectId: string, tab: { url?: string; name?: string; partition?: string; documentSource?: DocumentSource; returnTabId?: string }) {
+function openWebTabHere(projectId: string, tab: { url?: string; name?: string; partition?: string; documentSource?: DocumentSource; returnTabId?: string }, placement?: WebTabPlacement) {
   const project = getProjectById(projectId);
-  const blocked = getTabOpenBlockReason(project);
+  const blocked = getTabOpenBlockReason(project, placement?.replaceBlank);
   if (blocked) throw new Error(blocked);
   const opened = addTab(getProjectIndexById(projectId), tab.name, undefined, undefined, 'web', undefined, tab.url, undefined,
-    { documentPartition: tab.partition, documentSource: tab.documentSource, returnTabId: tab.returnTabId });
+    { documentPartition: tab.partition, documentSource: tab.documentSource, returnTabId: tab.returnTabId }, placement);
   if (!opened) throw new Error('Could not open Web tab');
   setActiveProjectById(projectId);
   if (!project?.tabs.length) void scanProjectWorktrees(projectId);
@@ -1365,11 +1366,15 @@ export function App() {
                         >
                           {tab.type === 'web' ? (
                             <WebTabView
+                              projectId={proj.id}
                               tabId={tab.id}
                               initialUrl={tab.url}
                               documentPartition={tab.documentPartition}
                               showLocalSource={proj.connection.type !== 'local' && tab.documentSource !== DOCUMENT_SOURCE.remote}
                               visible={visible}
+                              onOpenDocument={(document, replaceBlank) => openWebTabHere(proj.id, {
+                                ...document, returnTabId: replaceBlank ? undefined : tab.id,
+                              }, { sourceTabId: tab.id, replaceBlank })}
                             />
                           ) : tab.type === 'agent' && tab.provider && tab.sessionId ? (
                             <AgentView

@@ -32,7 +32,7 @@ An attention refresh token acknowledges a specific project transfer after presen
 
 `linkOpen(input: LinkOpenInput): Promise<LinkOpenResult>` invokes `LINK_OPEN.submit` (`link-open:submit`). Types and channel/source-attribute constants live in `src/shared/link-open-intent.ts`. See [Link Open / external URL intent](external-url-intent.md) for destinations, validation and preview limits.
 
-`openLocalDocument(input: LinkOpenInput): Promise<LinkOpenResult>` invokes `LINK_OPEN.openDocument` from the Shelf main frame. It revalidates the local preview and returns the isolated document tab action or an error for the existing preview.
+`openLocalDocument(input: LinkOpenInput): Promise<LinkOpenResult>` invokes `LINK_OPEN.openDocument` from the Shelf main frame. It validates the document reference from a text preview or the Web address bar and returns an isolated document tab action or an error for the invoking surface.
 
 ## pty (`shelfApi.pty`)
 

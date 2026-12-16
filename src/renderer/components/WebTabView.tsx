@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { WEB_SESSION_PARTITION } from '@shared/web-session';
 import { isOrdinaryReloadDomKey, WEB_ADDRESS_CLASS } from '@shared/reload-shortcut';
+import type { DocumentTab } from '@shared/link-open-intent';
 import { setWebTabUrl } from '../store';
+import { classifyWebTabAddress } from '../web-tab-address';
 
 // Web tab: a hardened <webview> that doubles as the login surface for the shared
 // web session. The user logs into Kibana / ArgoCD here; cookies land in the
@@ -23,23 +25,20 @@ interface WebviewEl extends HTMLElement {
 }
 
 interface Props {
+  projectId: string;
   tabId: string;
   initialUrl?: string;
   documentPartition?: string;
   showLocalSource: boolean;
   visible: boolean;
+  onOpenDocument(tab: DocumentTab, replaceBlank: boolean): void;
 }
 
-function normalizeUrl(input: string): string | null {
-  const trimmed = input.trim();
-  if (!trimmed) return null;
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  return `https://${trimmed}`;
-}
-
-export function WebTabView({ tabId, initialUrl, documentPartition, showLocalSource, visible }: Props) {
+export function WebTabView({ projectId, tabId, initialUrl, documentPartition, showLocalSource, visible, onOpenDocument }: Props) {
   const webviewRef = useRef<WebviewEl | null>(null);
   const addressRef = useRef<HTMLInputElement | null>(null);
+  const submission = useRef(0);
+  const usedForWeb = useRef(!!initialUrl && initialUrl !== 'about:blank');
   const [address, setAddress] = useState(initialUrl ?? '');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attached, setAttached] = useState(false);
@@ -71,6 +70,7 @@ export function WebTabView({ tabId, initialUrl, documentPartition, showLocalSour
       // event can arrive after the user has started typing, so never let it
       // clear a fresh tab's address bar.
       if (!e.url || e.url === 'about:blank') return;
+      usedForWeb.current = true;
       setAddress(e.url);
       setWebTabUrl(tabId, e.url);
     };
@@ -120,13 +120,41 @@ export function WebTabView({ tabId, initialUrl, documentPartition, showLocalSour
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const go = () => {
+  const go = async () => {
     if (documentPartition) return;
-    const url = normalizeUrl(address);
-    if (!url || !attached) return;
+    const target = classifyWebTabAddress(address);
+    if (!target || (target.kind === 'web' && !attached)) return;
+    const request = ++submission.current;
     setLoadError(null);
+    if (target.kind === 'document') {
+      try {
+        const result = await window.shelfApi.openLocalDocument({
+          url: target.url,
+          pathFormat: 'literal',
+          reason: 'Open a document from the Web address bar',
+          source: { kind: 'project-tab', projectId, tabId },
+        });
+        const webview = webviewRef.current;
+        if (request !== submission.current || !webview) return;
+        if (result.kind !== 'document') {
+          throw new Error(result.kind === 'message' ? result.title : 'Could not open document');
+        }
+        const replaceBlank = !usedForWeb.current;
+        onOpenDocument(result.tab, replaceBlank);
+        if (!replaceBlank) {
+          setAddress(webview.getURL());
+          addressRef.current?.blur();
+        }
+      } catch (error) {
+        if (request === submission.current && webviewRef.current) {
+          setLoadError(error instanceof Error ? error.message : 'Could not open document');
+        }
+      }
+      return;
+    }
+    usedForWeb.current = true;
     addressRef.current?.blur(); // leave the address bar like a browser does on Enter
-    webviewRef.current?.loadURL(url).catch(() => { /* invalid URL — webview emits did-fail-load */ });
+    webviewRef.current?.loadURL(target.url).catch(() => { /* invalid URL — webview emits did-fail-load */ });
   };
 
   const loadAction = loading ? 'Stop loading' : 'Reload';
@@ -154,7 +182,7 @@ export function WebTabView({ tabId, initialUrl, documentPartition, showLocalSour
           ref={addressRef}
           className={WEB_ADDRESS_CLASS}
           value={address}
-          placeholder="Enter a URL (e.g. kibana.corp.com)"
+          placeholder="Enter a URL or .md/.html path"
           spellCheck={false}
           readOnly={!!documentPartition}
           onChange={(e) => setAddress(e.target.value)}
@@ -164,7 +192,7 @@ export function WebTabView({ tabId, initialUrl, documentPartition, showLocalSour
               e.preventDefault();
               e.stopPropagation();
               if (!e.repeat) reload();
-            } else if (e.key === 'Enter') go();
+            } else if (e.key === 'Enter') void go();
           }}
         />
         {showLocalSource && (
