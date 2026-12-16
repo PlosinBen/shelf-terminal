@@ -444,12 +444,14 @@ Over the transport (secure channel / subsystem / container / same-machine stdio)
 | `type` | Key fields | Meaning |
 |--------|-----------|---------|
 | `ready` | — | Dispatcher process up (no `sid`); gates nothing per-session. |
-| `session_down` | `sid; reason; willReconnect` | Execution unit for `sid` exited (crash / hang / normal). Main fails that session's in-flight executions loudly, then marks it recovering if `willReconnect` (a relayed `ready{sid}` follows once reconnected) or disconnected if not (backoff exhausted). |
+| `session_down` | `sid; reason; cause; willReconnect` | Execution unit for `sid` went down. The dispatcher sets `cause` to `unresponsive` for an inner-heartbeat force-kill, `exited` for another child exit, or `reconnect_gave_up` when the retry budget is exhausted. Main fails that session's in-flight executions loudly. A relayed `ready{sid}` signals successful reconnect. With `willReconnect: false`, main marks the session disconnected. |
 | `pong` | `seq` | Host heartbeat ack (no `sid`). Host-level health = RTT / miss on THIS. |
 | `memory_usage` | `status; sampledAt; rows?; error?; sid?` | Dispatcher self has no `sid`; session exec reports carry `sid`. See `contracts/process-memory`. |
 | existing execution / session events | + `sid` | The exec stamps each event with `sid`. The dispatcher forwards ordinary events unchanged and fans out account quota status by provider. |
 
 `session_ready` is not a separate message: the execution unit stamps its own `ready` with its `sid`, and the dispatcher relays it. `get_capabilities` is per-`sid` and comes AFTER the session is ready (`open_session` → ready → `get_capabilities(sid)`); it is answered by the execution unit's runtime, keeping the dispatcher thin.
+
+Main logs `exec_down` at error level with the session ID, formatted tab ID when available, provider, connection type, exec role, cause, retry decision, in-flight status, and time since the last session message. A missing or unrecognized cause is recorded as `unknown`. A replacement's first `ready{sid}` logs `exec_reconnected` at warn level with the same identity fields and elapsed time since the first down in that reconnect sequence. The dispatcher warns with `heartbeat_miss recovered` when a pong clears previously unanswered inner pings.
 
 ## Boundary 2 — dispatcher ↔ execution unit
 

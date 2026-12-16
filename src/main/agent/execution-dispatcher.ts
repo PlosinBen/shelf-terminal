@@ -50,6 +50,8 @@ export interface ExecutionDispatcher {
    * (capabilities / credential_* / slash_result).
    */
   onResponse(requestId: string, expectedType: string, handler: (payload: any) => void): () => void;
+  /** Whether any registered execution is still active. */
+  hasInFlightExecution(): boolean;
   /**
    * Fail-loud on a lost provider execution (dispatch-layering): the session's
    * exec died / went unresponsive, so every in-flight execution is dropped. Each
@@ -357,6 +359,12 @@ export function createExecutionDispatcher(
     registerSkillValidation(executionId, handler) {
       skillValidations.set(executionId, handler);
       return () => { if (skillValidations.get(executionId) === handler) skillValidations.delete(executionId); };
+    },
+    hasInFlightExecution() {
+      for (const state of executions.values()) {
+        if (!state.done) return true;
+      }
+      return false;
     },
     feed, registerExecution, awaitReady, onResponse, failAllExecutions,
   };

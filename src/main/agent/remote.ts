@@ -1369,6 +1369,7 @@ function ensureDispatcher(
   child.on('error', (err) => log.error('agent-remote', `dispatcher proc error: ${err.message}`));
   const conn = createDispatcherConnection({
     proc: childToDispatcherProc(child),
+    connectionType: connection.type,
     parseRemoteMessage,
     handleAppTool,
     heartbeatIntervalMs: HEARTBEAT_INTERVAL_MS,

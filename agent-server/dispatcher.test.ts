@@ -19,6 +19,7 @@ function harness(opts: { now?: () => number; cache?: any; onMainPing?: () => voi
     killed: number;
     forceKilled: number;
     writeError?: Error;
+    onWrite?: (line: string) => void;
   }> = [];
 
   const spawnExec = vi.fn((sid: string, cwd: string | undefined, hooks: any, env?: Record<string, string>, _antigravity?: boolean): ExecProc => {
@@ -36,6 +37,7 @@ function harness(opts: { now?: () => number; cache?: any; onMainPing?: () => voi
       writeLine: (l: string) => {
         if (rec.writeError) throw rec.writeError;
         rec.written.push(l);
+        rec.onWrite?.(l);
       },
       kill: () => { rec.killed++; },
       forceKill: () => { rec.forceKilled++; },
@@ -339,7 +341,7 @@ describe('dispatcher core', () => {
     h.spawned[0].hooks.onExit(1);
     // session_down (error trigger) is emitted before the reconnect spawn.
     const down = h.parsedToMain().find((m) => m.type === 'session_down');
-    expect(down).toMatchObject({ sid: 's1', willReconnect: true });
+    expect(down).toMatchObject({ sid: 's1', reason: 'exited (code 1)', cause: 'exited', willReconnect: true });
     expect(h.spawnExec).toHaveBeenCalledTimes(2); // reconnected with the same cwd
     expect(h.spawned[1]).toMatchObject({ sid: 's1', cwd: '/w' });
   });
@@ -354,7 +356,9 @@ describe('dispatcher core', () => {
     }
     const downs = h.parsedToMain().filter((m) => m.type === 'session_down');
     expect(downs.filter((d) => d.willReconnect === true)).toHaveLength(5); // 5 reconnects
-    expect(downs[downs.length - 1]).toMatchObject({ willReconnect: false }); // then give up
+    expect(downs.at(-1)).toMatchObject({
+      reason: 'exited (code 1); reconnect gave up', cause: 'reconnect_gave_up', willReconnect: false,
+    });
   });
 
   it('ignores a STALE exec exit after a close→reopen replace (proc-identity guard) — regression', () => {
@@ -444,6 +448,29 @@ describe('dispatcher inner heartbeat (hung-detection)', () => {
     // once only, even if more ticks pass while it hasn't exited yet
     h.d.tick();
     expect(h.spawned[0].forceKilled).toBe(1);
+    // Even a pong already in transit cannot undo the force-kill diagnosis.
+    h.spawned[0].hooks.onLine('{"type":"pong","seq":3,"sid":"s1"}');
+    h.spawned[0].hooks.onExit(null);
+    expect(h.parsedToMain()).toContainEqual({
+      type: 'session_down', sid: 's1', reason: 'exited (code null)', cause: 'unresponsive', willReconnect: true,
+    });
+  });
+
+  it.each([0, 1, 2])('warns on heartbeat recovery with %i missed pings', (missed) => {
+    const h = harness();
+    h.d.onMainLine(JSON.stringify({ type: 'open_session', sid: 's1' }));
+    for (let i = 0; i < missed; i++) h.d.tick();
+    // Let the latest ping get an immediate answer at the heartbeat boundary.
+    const exec = h.spawned[0];
+    exec.onWrite = (line) => {
+      const { seq } = JSON.parse(line);
+      exec.hooks.onLine(JSON.stringify({ type: 'pong', seq, sid: 's1' }));
+    };
+    h.d.tick();
+    h.d.tick(); // a regular round trip after recovery stays quiet
+    expect(h.logs.filter(([level]) => level === 'warn')).toEqual(
+      missed ? [['warn', `heartbeat_miss recovered: sid=s1 missed=${missed}`]] : [],
+    );
   });
 
   it('a pong resets the miss counter — a responsive exec is never force-killed', () => {

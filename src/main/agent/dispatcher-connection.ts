@@ -12,7 +12,9 @@ import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
 // untouched fallback until the dispatcher path is E2E-proven, then flipped.
 import { log } from '@shared/logger';
 import { channelLog } from '../channel-log';
-import type { AgentProvider, ConnectionHealth } from '@shared/types';
+import type { AgentProvider, Connection, ConnectionHealth } from '@shared/types';
+import { parseExecDownCause, SESSION_DOWN } from '@shared/exec-lifecycle';
+import { formatTabLogId } from '@shared/tab-id';
 import type { AgentEvent } from './types';
 import { ConnectionHealthTracker, DEFAULT_HEALTH_THRESHOLDS } from './connection-health';
 import { createExecutionDispatcher, type PermissionHandler } from './execution-dispatcher';
@@ -22,6 +24,7 @@ import { SHELF_MCP } from '@shared/shelf-mcp';
 import { isConsultationOperation } from '@shared/agent-consultation';
 import { isDelegationOperation, isTaskOperation } from './delegation-runtime';
 import {
+  MEMORY_PROCESS_ROLE,
   MEMORY_WIRE_TYPE,
   parseMemoryUsageReport,
   type MemoryUsageReport,
@@ -65,6 +68,7 @@ export interface SessionChannel {
 
 export interface DispatcherConnectionDeps {
   proc: DispatcherProc;
+  connectionType: Connection['type'];
   /** Same parser the per-tab execution-dispatcher uses (injected to avoid a remote.ts cycle). */
   parseRemoteMessage: (msg: any) => AgentEvent | null;
   /** App-tool bridge handler (injected). */
@@ -98,6 +102,15 @@ interface ChannelState {
   sid: string;
   sinks: SessionSinks;
   dispatcher: ReturnType<typeof createExecutionDispatcher>;
+  diagnostics: {
+    sid: string;
+    tabId?: string;
+    provider: AgentProvider | 'unknown';
+    connectionType: Connection['type'];
+    role: typeof MEMORY_PROCESS_ROLE.EXEC;
+  };
+  lastActivityAt: number;
+  downSince?: number;
 }
 
 export function createDispatcherConnection(deps: DispatcherConnectionDeps): DispatcherConnection {
@@ -105,7 +118,8 @@ export function createDispatcherConnection(deps: DispatcherConnectionDeps): Disp
   const intervalMs = deps.heartbeatIntervalMs ?? DEFAULT_HEALTH_THRESHOLDS.intervalMs;
   let active = true;
 
-  function writeToProc(msg: object): void {
+  function writeToProc(msg: object, channel?: ChannelState): void {
+    if (channel) channel.lastActivityAt = Date.now();
     deps.proc.writeLine(JSON.stringify(msg));
   }
 
@@ -220,6 +234,36 @@ export function createDispatcherConnection(deps: DispatcherConnectionDeps): Disp
       return;
     }
 
+    // The session's provider execution went down (crashed or unresponsive).
+    if (type === SESSION_DOWN) {
+      const now = Date.now();
+      const willReconnect = parsed.willReconnect !== false;
+      log.error('dispatcher-conn', 'exec_down', {
+        ...ch.diagnostics,
+        cause: parseExecDownCause(parsed.cause),
+        willReconnect,
+        hadInFlight: ch.dispatcher.hasInFlightExecution(),
+        idleDurationMs: Math.max(0, now - ch.lastActivityAt),
+      });
+      ch.downSince = willReconnect ? (ch.downSince ?? now) : undefined;
+
+      ch.sinks.onExecDown?.();
+      const why = typeof parsed.reason === 'string' ? parsed.reason : 'process error';
+      ch.dispatcher.failAllExecutions(`Session process ${why} — this execution was interrupted; the conversation resumes from the last message.`);
+      // A terminal failure marks only this session dead. Reconnects leave host health intact.
+      if (!willReconnect) ch.sinks.onHealth?.({ state: 'dead' } as ConnectionHealth);
+      return;
+    }
+
+    ch.lastActivityAt = Date.now();
+    if (type === 'ready' && ch.downSince !== undefined) {
+      log.warn('dispatcher-conn', 'exec_reconnected', {
+        ...ch.diagnostics,
+        downtimeMs: Math.max(0, ch.lastActivityAt - ch.downSince),
+      });
+      ch.downSince = undefined;
+    }
+
     // App-tool bridge — reply must carry sid so the dispatcher routes it back.
     if (type === 'app_tool') {
       const requestId = parsed.requestId;
@@ -244,25 +288,8 @@ export function createDispatcherConnection(deps: DispatcherConnectionDeps): Disp
           const auditCompleted = buildWorktreeAppToolAuditEvent({ requestId, op, args, result });
           if (auditCompleted) ch.sinks.onSessionEvent?.(auditCompleted);
         }
-        writeToProc({ type: 'app_tool_result', sid, requestId, ...result });
+        writeToProc({ type: 'app_tool_result', sid, requestId, ...result }, ch);
       });
-      return;
-    }
-    // The session's provider execution went down (crashed or unresponsive). The
-    // dispatcher will RECONNECT it (open a fresh exec + resume the persisted
-    // conversation) — but FIRST, fail-loud: end this sid's in-flight execution(s) with
-    // an error so the renderer tells the user the execution was interrupted, the spinner
-    // unsticks, and main's sendMessage `finally` clears its pending permissions.
-    if (type === 'session_down') {
-      ch.sinks.onExecDown?.();
-      const why = typeof parsed.reason === 'string' ? parsed.reason : 'process error';
-      log.warn('dispatcher-conn', `session ${sid} down: ${why} (willReconnect=${parsed.willReconnect !== false}) — failing in-flight executions`);
-      ch.dispatcher.failAllExecutions(`Session process ${why} — this execution was interrupted; the conversation resumes from the last message.`);
-      // willReconnect:false = terminal (reconnect attempts exhausted) → dead health
-      // for this one tab (session-level, not host-wide). willReconnect:true = a
-      // fresh exec is coming; don't flap to dead — the host heartbeat stands and the
-      // reconnected exec's ready{sid} resumes the session.
-      if (parsed.willReconnect === false) ch.sinks.onHealth?.({ state: 'dead' } as ConnectionHealth);
       return;
     }
 
@@ -305,7 +332,17 @@ export function createDispatcherConnection(deps: DispatcherConnectionDeps): Disp
       sinks.onSkillsReloaded,
       sinks.onSessionEvent,
     );
-    const state: ChannelState = { sid, sinks, dispatcher };
+    const state: ChannelState = {
+      sid, sinks, dispatcher,
+      lastActivityAt: Date.now(),
+      diagnostics: {
+        sid,
+        ...(sinks.agentTabId ? { tabId: formatTabLogId(sinks.agentTabId) } : {}),
+        provider: provider ?? sinks.provider ?? 'unknown',
+        connectionType: deps.connectionType,
+        role: MEMORY_PROCESS_ROLE.EXEC,
+      },
+    };
     channels.set(sid, state);
     writeToProc({ type: 'open_session', sid, cwd, env, provider });
     // Seed this session's health immediately. The heartbeat only emits onHealth on
@@ -316,7 +353,7 @@ export function createDispatcherConnection(deps: DispatcherConnectionDeps): Disp
     sinks.onHealth?.(health.evaluate(Date.now()));
 
     return {
-      sendLine: (msg) => writeToProc({ ...msg, sid }),
+      sendLine: (msg) => writeToProc({ ...msg, sid }, state),
       registerExecution: dispatcher.registerExecution,
       registerSkillValidation: dispatcher.registerSkillValidation,
       awaitReady: dispatcher.awaitReady,

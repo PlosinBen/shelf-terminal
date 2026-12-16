@@ -19,6 +19,7 @@ import type { StatusSegment } from './providers/types';
 import { createModelCache, type ModelCache } from './model-cache';
 import { MEMORY_WIRE_TYPE, type MemoryUsageReport } from '@shared/process-memory';
 import { sampleMemoryUsage, scheduleInitialMemoryReport } from './memory-report';
+import { EXEC_DOWN_CAUSE, SESSION_DOWN } from '@shared/exec-lifecycle';
 
 /** A spawned per-session exec proc, from the dispatcher's side. */
 export interface ExecProc {
@@ -98,6 +99,7 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
     unresponsive: boolean;
   }
   const execs = new Map<string, ExecEntry>();
+  const forceKilled = new WeakSet<ExecProc>();
   const now = deps.now ?? (() => Date.now());
   type Quota = { credits?: StatusSegment | null; rateLimits?: StatusSegment[] };
   interface Account {
@@ -229,8 +231,13 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
       let p: any;
       try { p = JSON.parse(line); } catch { /* not really pong */ }
       if (p?.type === 'pong') {
-        const entry = execs.get(sid);
-        if (entry) { entry.missed = 0; entry.unresponsive = false; } // alive → reset
+        // The pong answers one outstanding ping. A normal round trip has one.
+        const missed = entry.missed - 1;
+        if (missed > 0 && !forceKilled.has(proc)) {
+          deps.log('warn', `heartbeat_miss recovered: sid=${sid} missed=${missed}`);
+        }
+        entry.missed = 0;
+        entry.unresponsive = false;
         return; // consume: the inner pong is dispatcher-internal, never relayed
       }
     }
@@ -273,25 +280,29 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
    *   (2) open a fresh exec + update the mapping.
    * A reconnect storm (repeated immediate failures) gives up → disconnected.
    */
-  function handleExecDown(sid: string, reason: string, proc?: ExecProc): void {
+  function handleExecDown(sid: string, reason: string, proc: ExecProc): void {
     const entry = execs.get(sid);
     if (!entry) return; // already closed intentionally (close_session)
     // A stale exec's late exit: after a reconnect/replace this sid maps to a NEWER
     // proc. The old proc exiting must NOT be read as the current one going down
     // (that would wrongly reconnect the healthy new exec).
-    if (proc && entry.proc !== proc) return;
+    if (entry.proc !== proc) return;
     releaseQuotaRefresh(entry);
     const t = now();
     entry.reconnectAt = entry.reconnectAt.filter((ts) => t - ts < RECONNECT_WINDOW_MS);
     if (entry.reconnectAt.length >= MAX_RECONNECTS) {
       execs.delete(sid);
       deps.log('error', `exec ${sid} down-looping (${MAX_RECONNECTS}/${RECONNECT_WINDOW_MS}ms) — giving up`);
-      deps.sendToMain(JSON.stringify({ type: 'session_down', sid, reason: `${reason}; reconnect gave up`, willReconnect: false }));
+      deps.sendToMain(JSON.stringify({
+        type: SESSION_DOWN, sid, reason: `${reason}; reconnect gave up`,
+        cause: EXEC_DOWN_CAUSE.RECONNECT_GAVE_UP, willReconnect: false,
+      }));
       return;
     }
     // (1) tell main the execution is down FIRST (→ fail-loud turn interruption)…
     deps.log('warn', `exec ${sid} down: ${reason} — reconnecting (${entry.reconnectAt.length + 1}/${MAX_RECONNECTS} within ${RECONNECT_WINDOW_MS}ms)`);
-    deps.sendToMain(JSON.stringify({ type: 'session_down', sid, reason, willReconnect: true }));
+    const cause = forceKilled.has(proc) ? EXEC_DOWN_CAUSE.UNRESPONSIVE : EXEC_DOWN_CAUSE.EXITED;
+    deps.sendToMain(JSON.stringify({ type: SESSION_DOWN, sid, reason, cause, willReconnect: true }));
     // (2) …then reconnect: fresh exec + updated mapping.
     entry.reconnectAt.push(t);
     entry.missed = 0; entry.unresponsive = false;
@@ -415,6 +426,7 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
       try { entry.proc.writeLine(JSON.stringify({ type: 'ping', seq: tickSeq })); } catch { /* stdin closed */ }
       if (entry.missed >= INNER_DEAD_MISSES && !entry.unresponsive) {
         entry.unresponsive = true;
+        forceKilled.add(entry.proc);
         deps.log('warn', `exec ${sid} unresponsive (missed ${entry.missed} inner-pings) — force-killing → reconnect`);
         entry.proc.forceKill();
       }

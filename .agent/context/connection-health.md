@@ -130,7 +130,7 @@ Sidebar 的惡化提醒計時依專案管理。連續健康度更新不會取消
 - reconnect 一定 **fail-loud 先於重連** —— 顛倒順序會讓 renderer 把 in-flight execution 的失敗誤當新 exec 的事件，或漏掉「execution 已丟」的通知（回到 `connection-health#4` 的靜默 wedge）。
 - 別把 dispatcher 的 outer 漏拍改成只砍單一 tab —— 共用 channel 死掉時整台 host 都不可達，砍整台才對。
 
-**Related**：`connection-health#1`（heartbeat 基礎）、`connection-health#4`（此條修掉的舊缺口）、`connection-health#8`（reconnect 的 health-seed gotcha + dispatcher death）、`contracts/agent-wire-protocol`（Boundary 1 `session_down{sid,reason,willReconnect}` + host-level ping/pong）、`architecture/agent-dispatch`。
+**Related**：`connection-health#1`（heartbeat 基礎）、`connection-health#4`（此條修掉的舊缺口）、`connection-health#8`（reconnect 的 health-seed gotcha + dispatcher death）、`contracts/agent-wire-protocol`（Boundary 1 `session_down{sid,reason,cause,willReconnect}` + host-level ping/pong）、`architecture/agent-dispatch`。
 
 ## connection-health#8 — Reconnect 必須 SEED 'healthy'，否則舊的紅燈永不清；dispatcher death = host disconnect + Retry  ·  [Gotcha]
 

@@ -38,6 +38,7 @@ function make(overrides: Partial<Parameters<typeof createDispatcherConnection>[0
   const handleAppTool = vi.fn<Parameters<typeof createDispatcherConnection>[0]['handleAppTool']>(async () => ({ ok: true, data: 'R' }));
   const conn = createDispatcherConnection({
     proc: f.proc,
+    connectionType: 'ssh',
     parseRemoteMessage: () => null, // we exercise dedicated sinks (queue/task), not execution parsing
     handleAppTool,
     heartbeatIntervalMs: 1_000_000, // effectively off for the test
@@ -312,6 +313,57 @@ describe('dispatcher-connection (per-host demux by sid)', () => {
     let done = false;
     for (let i = 0; i < 5 && !done; i++) { const r = await gen.next(); done = !!r.done; }
     expect(done).toBe(true);
+  });
+
+  it.each(['exited', 'unresponsive', 'reconnect_gave_up'])('logs exec_down for %s at error level', (cause) => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1000);
+    const { f, conn } = make();
+    try {
+      const ch = conn.openSession('s1', undefined, {}, undefined, 'codex');
+      const hadInFlight = cause === 'unresponsive';
+      clock.mockReturnValue(1020);
+      if (hadInFlight) {
+        ch.registerExecution('t1', () => {});
+        ch.sendLine({ type: 'query', prompt: 'private prompt' });
+      } else {
+        f.emit({ type: 'ready', sid: 's1' });
+      }
+      clock.mockReturnValue(1050);
+      const willReconnect = cause !== 'reconnect_gave_up';
+      f.emit({ type: 'session_down', sid: 's1', reason: 'private reason', cause, willReconnect });
+      expect(logError).toHaveBeenCalledExactlyOnceWith('dispatcher-conn', 'exec_down', {
+        sid: 's1', provider: 'codex', connectionType: 'ssh', role: 'exec',
+        cause, willReconnect, hadInFlight, idleDurationMs: 30,
+      });
+    } finally {
+      conn.kill();
+      clock.mockRestore();
+    }
+  });
+
+  it('logs downtime once when a replacement exec becomes ready', () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1000);
+    const { f, conn } = make();
+    try {
+      conn.openSession('s1', undefined, {}, undefined, 'codex');
+      f.emit({ type: 'ready', sid: 's1' });
+      expect(logWarn).not.toHaveBeenCalled();
+      f.emit({ type: 'session_down', sid: 's1', cause: 'exited', willReconnect: true });
+      clock.mockReturnValue(1040);
+      f.emit({ type: 'session_down', sid: 's1', cause: 'exited', willReconnect: true });
+      clock.mockReturnValue(1075);
+      f.emit({ type: 'ready', sid: 's1' });
+      f.emit({ type: 'ready', sid: 's1' });
+      expect(logWarn).toHaveBeenCalledExactlyOnceWith('dispatcher-conn', 'exec_reconnected', {
+        sid: 's1', provider: 'codex', connectionType: 'ssh', role: 'exec', downtimeMs: 75,
+      });
+      f.emit({ type: 'session_down', sid: 's1', cause: 'reconnect_gave_up', willReconnect: false });
+      f.emit({ type: 'ready', sid: 's1' });
+      expect(logWarn).toHaveBeenCalledTimes(1);
+    } finally {
+      conn.kill();
+      clock.mockRestore();
+    }
   });
 
   it('proc exit marks every session dead and clears channels', () => {
