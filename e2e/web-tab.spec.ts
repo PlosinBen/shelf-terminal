@@ -567,13 +567,32 @@ test.describe('web tab', () => {
     await expect(page.locator('.tab-bar .tab')).toHaveCount(2, { timeout: 5_000 });
   });
 
-  test('opens a local Web tab with a scoped webview and no source marker', async ({ shelfApp: { page: shell } }) => {
+  test('opens a local Web tab with a scoped webview and a read-only Local badge', async ({ shelfApp: { page: shell } }, testInfo) => {
     const page = await setupProject(shell);
     await openWebTab(page);
 
     await expect(page.locator('.web-tab-toolbar:visible')).toBeVisible({ timeout: 5_000 });
-    await expect(page.locator('.web-tab-address:visible')).toBeVisible();
-    await expect(page.locator('.web-tab-identity')).toHaveCount(0);
+    const toolbar = page.locator('.web-tab-toolbar:visible');
+    const address = toolbar.locator('.web-tab-address');
+    const badge = toolbar.locator('span.web-tab-identity');
+    const webTooltip = 'This page uses your local network and browser sign-in';
+    await expect(address).toBeVisible();
+    await expect(address).toHaveValue('');
+    await expect(badge).toBeVisible();
+    await expect(badge).toHaveText('Local');
+    await expect(badge).toHaveAttribute('title', webTooltip);
+    await expect(toolbar.locator('.web-tab-source-toggle')).toHaveCount(0);
+    await toolbar.screenshot({ path: testInfo.outputPath('local-web-tab-blank.png') });
+
+    await address.fill('https://example.invalid/');
+    await expect(badge).toHaveText('Local');
+    await expect(badge).toHaveAttribute('title', webTooltip);
+    await expect(toolbar.locator('.web-tab-source-toggle')).toHaveCount(0);
+
+    await address.fill('./README.md');
+    await expect(badge).toHaveText('Local');
+    await expect(badge).toHaveAttribute('title', 'This document will open from your machine');
+    await expect(toolbar.locator('.web-tab-source-toggle')).toHaveCount(0);
 
     // The webview must use the shared persist:web partition (same store the
     // agent's web.fetch rides). 'persist:web' is the canonical partition name.
@@ -586,12 +605,12 @@ test.describe('web tab', () => {
     // content height. `.web-tab` relied on height:100% against an unsized
     // wrapper and collapsed to ~content; it now fills via position:absolute.
     const container = await page.locator('.web-tab:visible').boundingBox();
-    const toolbar = await page.locator('.web-tab-toolbar:visible').boundingBox();
+    const toolbarBounds = await toolbar.boundingBox();
     const webview = await page.locator('webview[partition="persist:web"]').boundingBox();
     expect(container).not.toBeNull();
     expect(webview).not.toBeNull();
     // The webview takes essentially all height below the toolbar (allow a few px).
-    const expectedHeight = container!.height - toolbar!.height;
+    const expectedHeight = container!.height - toolbarBounds!.height;
     expect(Math.abs(webview!.height - expectedHeight)).toBeLessThan(4);
     // And the body is tall — guards against the collapsed ~content-height bug.
     expect(webview!.height).toBeGreaterThan(400);

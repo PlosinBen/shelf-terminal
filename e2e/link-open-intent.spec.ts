@@ -275,7 +275,11 @@ test('local document tabs from Notes render interactive HTML and Markdown in the
   await expect(preview).toHaveCount(0);
   const runtime = await projectPage(page, id);
   const activeWeb = runtime.locator('.web-tab:visible');
-  await expect(activeWeb.locator('.web-tab-identity')).toHaveCount(0);
+  const badge = activeWeb.locator('span.web-tab-identity');
+  await expect(badge).toBeVisible();
+  await expect(badge).toHaveText('Local');
+  await expect(badge).toHaveAttribute('title', 'This document is stored on your machine');
+  await expect(activeWeb.locator('.web-tab-source-toggle')).toHaveCount(0);
   await expect(activeWeb.locator('.web-tab-address')).toHaveValue(/\/demo%20page\.html$/);
   await expect.poll(() => runGuest(`document.querySelector('h1')?.textContent`)).toBe('Interactive demo');
   expect(await runGuest(`document.querySelectorAll('.reading-width-handle').length`)).toBe(0);

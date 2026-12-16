@@ -127,7 +127,7 @@ export function WebTabView({ projectId, tabId, initialUrl, documentPartition, co
 
   const target = classifyWebTabAddress(address);
   const remoteLabel = connectionType === 'local' ? undefined : remoteLabels[connectionType];
-  const previewIsRemote = documentSource === DOCUMENT_SOURCE.remote;
+  const previewIsRemote = !!remoteLabel && documentSource === DOCUMENT_SOURCE.remote;
   const targetIsRemote = docTarget === DOCUMENT_SOURCE.remote;
   const targetLabel = targetIsRemote ? remoteLabel : 'Local';
   const toggleLabel = `Document source: ${targetLabel}. Switch to ${targetIsRemote ? 'Local' : remoteLabel}`;
@@ -207,11 +207,11 @@ export function WebTabView({ projectId, tabId, initialUrl, documentPartition, co
             } else if (e.key === 'Enter') void go();
           }}
         />
-        {remoteLabel && (documentPartition ? (
+        {documentPartition ? (
           <span className="web-tab-identity" title={previewIsRemote ? 'This document is stored on the remote project' : 'This document is stored on your machine'}>
             {previewIsRemote ? remoteLabel : 'Local'}
           </span>
-        ) : target?.kind === 'document' ? (
+        ) : remoteLabel && target?.kind === 'document' ? (
           <button
             type="button"
             className="web-tab-identity web-tab-source-toggle"
@@ -225,8 +225,10 @@ export function WebTabView({ projectId, tabId, initialUrl, documentPartition, co
             {targetLabel}
           </button>
         ) : (
-          <span className="web-tab-identity" title="This page uses your local network and browser sign-in">Local</span>
-        ))}
+          <span className="web-tab-identity" title={target?.kind === 'document' ? 'This document will open from your machine' : 'This page uses your local network and browser sign-in'}>
+            Local
+          </span>
+        )}
       </div>
       {loadError && (
         <div className="web-tab-error">
