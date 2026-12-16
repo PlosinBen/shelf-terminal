@@ -94,6 +94,8 @@ Seed 時機：`gatherCapabilities` 結尾（tab 開啟時必跑）+ `query()` �
 
 **`task_started` 時序**：`run_in_background:true` **穩定發 `task_started`**（`task_id` 與 tool-result「running in background with ID」相同），但它可能落在前景 idle **之後**幾 ms（routeTask 走「個別 emit」）→ **消費端要等 `task_event`、不要同步查**（同步查會看不到剛起的背景任務）。
 
+**Idle teardown**：前景 turn 進入 idle 時，背景任務仍可能需要 Claude CLI。Claude 的 `canHibernate()` 要求對話恢復流程允許休眠，且所有 `backgroundTasks` 都已結束。main 收到 `false` 時重新啟動該分頁的 idle 計時器，下一次到期再確認。
+
 **agent-server「缺 idle → renderer wedge」**：renderer 在 send 當下即切 streaming，故 **agent-server 任何 send 都必須以 idle 收尾**，否則 spinner + queue-flush latch 永久卡死（= 使用者回報「送圖不送字整個卡住」）。`handleSend` 的 guard 原本 image-only（空 prompt）回 `Missing prompt or cwd` 後**只 return、不發 idle**；ESC 也救不了（provider 無 active turn）。修：(1) 有 `images` 就算空 prompt 也放行進 SDK；(2) **每個早退路徑（prompt/cwd guard、getBackend 失敗、`sendChain.catch`）一律補發 idle**。屬 agent-server orchestration、非 claude-only（見 `agent-core#8`）。
 
 **Renderer Esc**：同一 Agent pane 內兩次 Escape 可觸發停止；焦點範圍、輸入法與選單優先規則見 `agent-ui#17`。

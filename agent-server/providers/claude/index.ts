@@ -1301,7 +1301,7 @@ export function createClaudeBackend(): ServerBackend {
     if (lastTurnSend) lastTurnSend({ type: 'task_event', kind: norm.kind, task: norm.task });
   }
 
-  return ownConversationRestore({
+  const conversationRestore = ownConversationRestore({
     bindSessionSend(send) { sessionSend = send; },
     onConfigurationReadback(key, reconcile) { configurationReadback = { key, reconcile }; },
     configRequiresIdle(key) {
@@ -1873,6 +1873,12 @@ export function createClaudeBackend(): ServerBackend {
     },
 
   });
+
+  return {
+    ...conversationRestore,
+    canHibernate: () => conversationRestore.canHibernate!()
+      && ![...backgroundTasks.values()].some(task => !task.done),
+  };
 }
 
 

@@ -87,7 +87,7 @@ describe('claude detached-loop background tasks', () => {
     expect(sent.some(m => m.type === 'message' && m.msgType === 'reply' && m.content === 'Started in background')).toBe(true);
   });
 
-  it('resolves query() at the foreground result while the background is still pending (sendChain unblock)', async () => {
+  it('resolves the foreground query but blocks hibernation until the background task completes', async () => {
     const { it, release } = controllableQuery(
       [INIT, FG_REPLY, TASK_STARTED, FG_RESULT],
       [TASK_DONE, RESUME_RESULT],
@@ -113,6 +113,8 @@ describe('claude detached-loop background tasks', () => {
     // No terminal task_event yet — the background hasn't been drained.
     expect(sent.some((m) => m.type === 'task_event' && (m as any).kind === 'done')).toBe(false);
 
+    const canHibernateWhileRunning = backend.canHibernate!();
+
     // Drain the background.
     release();
     await flush();
@@ -121,6 +123,8 @@ describe('claude detached-loop background tasks', () => {
     // that omits executionId is covered separately in orchestrator.test.ts).
     const done = sent.find((m) => m.type === 'task_event' && (m as any).kind === 'done') as any;
     expect(done?.task).toMatchObject({ id: 't1', status: 'completed', done: true, summary: 'done (exit 0)' });
+    expect(canHibernateWhileRunning).toBe(false);
+    expect(backend.canHibernate!()).toBe(true);
 
     // The SDK's auto-resume reply + its result are suppressed (no second idle,
     // no stray reply leaking on the dead turn).
