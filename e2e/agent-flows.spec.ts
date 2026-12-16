@@ -3895,7 +3895,8 @@ test.describe('agent flows via fake provider', () => {
       await (await projectContents(app, page)).evaluate((contents, query) => contents.findInPage(query), text);
     };
 
-    test('finds conversation text and shows a match count', async ({ shelfApp: { app, page: shell } }) => {
+    test('finds conversation text and shows a match count', async ({ shelfApp: { app, page: shell } }, testInfo) => {
+      await selectTheme(shell, 'catppuccin-mocha');
       const page = await setupProject(shell);
       await openAgentTab(page);
       // 'zumwaltberry' renders in the DOM (user echo bubble + agent reply).
@@ -3906,10 +3907,15 @@ test.describe('agent flows via fake provider', () => {
       await page.keyboard.press(`${modifier}+f`);
       const bar = page.locator('.search-bar');
       await expect(bar).toBeVisible({ timeout: 3_000 });
+      const input = bar.getByPlaceholder('Search...');
+      await expect(input).toBeFocused();
+      await expect(input).toHaveValue('');
+      await expect(input).toHaveCSS('outline-style', 'none');
+      await page.screenshot({ path: testInfo.outputPath('agent-search-empty-focused.png') });
 
       // Type → routes through findInPage IPC (agent tab, no xterm addon) and
       // binds the main forwarder. Then nudge the emission.
-      await bar.locator('.search-input').fill('zumwaltberry');
+      await input.fill('zumwaltberry');
       await emit(app, page, 'zumwaltberry');
       // Counter shows "<active>/<total>" with a non-zero total — proves the full
       // relay: SearchBar → window:find → main forwarder → window:find-result →

@@ -87,6 +87,12 @@ test('settings panel opens with mod+comma', async ({ shelfApp: { page } }) => {
   await expect(theme).not.toHaveCSS('border-top-color', themeBorder);
 
   await panel.getByRole('tab', { name: 'General', exact: true }).click();
+  const maxTabs = panel.getByRole('spinbutton', { name: 'Max Tabs', exact: true });
+  const maxTabsBorder = await maxTabs.evaluate(element => getComputedStyle(element).borderTopColor);
+  await maxTabs.focus();
+  await expect(maxTabs).toBeFocused();
+  await expect(maxTabs).toHaveCSS('outline-style', 'none');
+  await expect(maxTabs).not.toHaveCSS('border-top-color', maxTabsBorder);
   const path = panel.getByPlaceholder('~ (home directory)');
   await path.fill('/nonexistent-shelf-settings-test/directory');
   await panel.getByRole('tab', { name: 'Worktree' }).click();

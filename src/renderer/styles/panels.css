@@ -766,7 +766,6 @@
   padding: var(--space-1) var(--space-2);
 }
 .web-tab-address:focus {
-  --control-focus-outline: none;
   border-color: var(--accent);
 }
 .web-tab-identity {

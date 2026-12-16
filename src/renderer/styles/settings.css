@@ -376,7 +376,7 @@
   flex: 1;
 }
 
-.settings-input:focus {
+.settings-input[type="number"]:focus {
   --control-focus-outline: none;
 }
 
@@ -640,7 +640,6 @@
 
 .default-tab-name:focus,
 .default-tab-cmd:focus {
-  --control-focus-outline: none;
   border-color: var(--accent);
 }
 
@@ -972,7 +971,6 @@
 }
 
 .conn-input:focus {
-  --control-focus-outline: none;
   border-color: var(--accent);
 }
 
@@ -1221,7 +1219,6 @@
 .env-var-value:focus,
 .quick-command-label:focus,
 .quick-command-cmd:focus {
-  --control-focus-outline: none;
   border-color: var(--accent);
 }
 

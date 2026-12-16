@@ -25,7 +25,6 @@
 }
 
 .command-picker-input {
-  --control-focus-outline: none;
   background: transparent;
   border: none;
   border-bottom: 1px solid var(--border);
@@ -327,10 +326,6 @@
   padding: var(--space-2) var(--space-2);
   font-family: var(--font-mono, monospace);
   font-size: var(--text-base);
-}
-
-.devtools-input:focus {
-  --control-focus-outline: none;
 }
 
 .devtools-textarea:focus,
@@ -642,7 +637,6 @@
 }
 
 .worktree-input:focus {
-  --control-focus-outline: none;
   border-color: var(--accent);
 }
 
@@ -1126,11 +1120,9 @@
   font: inherit;
   font-size: var(--text-base);
   border: 0;
-  outline: none;
   background: transparent;
   color: var(--text);
 }
-.search-everywhere-input:focus-visible { outline: none; }
 .search-everywhere-input::placeholder { color: var(--text-muted); }
 
 .search-everywhere-clear {

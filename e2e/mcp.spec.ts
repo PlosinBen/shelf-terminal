@@ -36,7 +36,7 @@ async function addMcpServerViaView(page: Page, name: string) {
 // Server names are kept distinct from the args summary (and from each other) so
 // `.mcp-list-item` hasText filters match on the NAME, not the command string.
 
-test('mcp: add, edit (rename), and remove a server via the MCP view', async ({ shelfApp }) => {
+test('mcp: add, edit (rename), and remove a server via the MCP view', async ({ shelfApp }, testInfo) => {
   const { page, app } = shelfApp;
 
   // Open the MCP view from the BottomBar.
@@ -64,11 +64,14 @@ test('mcp: add, edit (rename), and remove a server via the MCP view', async ({ s
   await env.fill('');
   await env.press('Tab');
   await expect(nameInput).toBeFocused();
+  await expect(nameInput).toHaveCSS('outline-style', 'solid');
+  await expect(nameInput).toHaveCSS('outline-width', '2px');
   await expect.poll(async () => (await cancel.boundingBox())!.x < (await save.boundingBox())!.x).toBe(true);
   await page.keyboard.press('Shift+Tab');
   await expect(env).toBeFocused();
   await expect(env).toHaveCSS('outline-style', 'solid');
   await expect(env).toHaveCSS('outline-width', '2px');
+  await page.screenshot({ path: testInfo.outputPath('mcp-form-env-focused.png') });
   await save.click();
 
   // It shows in the list with type + summary.

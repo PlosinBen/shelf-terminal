@@ -657,7 +657,6 @@
 }
 
 .tab-rename-input {
-  --control-focus-outline: none;
   background: var(--bg-secondary);
   border: 1px solid transparent;
   border-radius: var(--radius-control);

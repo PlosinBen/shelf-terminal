@@ -67,10 +67,13 @@ shelfTest('Notes form cycles title, status and body without landing on its actio
   await title.click();
   await page.keyboard.press('Tab');
   await expect(done).toBeFocused();
+  await expect(done).toHaveCSS('outline-style', 'solid');
+  await expect(done).toHaveCSS('outline-width', '2px');
   await page.keyboard.press('Tab');
   await expect(editor).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(title).toBeFocused();
+  await expect(title).toHaveCSS('outline-style', 'none');
   await page.keyboard.press('Shift+Tab');
   await expect(editor).toBeFocused();
 });

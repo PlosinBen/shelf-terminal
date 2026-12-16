@@ -575,6 +575,12 @@ Agent Profiles 的單元測試核對設定遷移、明確空清單、穩定 ID �
 [訂閱隔離測試](../src/renderer/store-subscriptions.test.ts) 核對四個 leaf store 的更新皆不通知全域 store。[記憶體 runtime 測試](../src/main/process-memory-manager.test.ts) 用假計時器核對每五分鐘的診斷取樣，以及停用、啟用、立即發布與再次停用。[記憶體 IPC 測試](../src/main/ipc/process-memory.test.ts) 核對停用時不派送與不提供 hydration 摘要。[Shell layout E2E](../e2e/shell-layout.spec.ts) 經 Electron 設定 IPC 核對即時顯示、停用後隱藏及重載後的摘要 hydration。Updater、Agent init gate、Sidebar connected filter 與 Features spec 涵蓋更新提示、重連、側欄及 Terminal。
 
 
+## 文字欄位與頁內搜尋焦點
+
+[Agent flows E2E](../e2e/agent-flows.spec.ts) 在 Catppuccin Mocha 以搜尋快捷鍵聚焦空白搜尋框，核對沒有 outline，再找出對話文字。[Terminal Search E2E](../e2e/terminal-search.spec.ts) 核對共用搜尋框取得焦點且沒有 outline，以及搜尋與關閉回焦。[MCP E2E](../e2e/mcp.spec.ts) 以 Tab 和 Shift+Tab 核對啟用焦點環的表單中，名稱欄位與環境變數文字區各有 2px 外框。Playwright 保存兩個空白搜尋框與 MCP 環境變數欄位聚焦的 Electron 畫面。
+
+[Notes E2E](../e2e/notes.spec.ts) 核對鍵盤巡覽時省略 `type` 的標題欄位沒有 outline，且完成狀態 checkbox 保留焦點環。[Features E2E](../e2e/features.spec.ts) 核對 Settings 的 Theme 下拉選單保留焦點環，Max Tabs 數字欄位保留焦點邊框。
+
 ## Search Everywhere
 
 `npm run test:e2e -- e2e/search-everywhere.spec.ts --workers=1` checks Escape cancellation after deferred renderer focus effects have run. The spec explicitly focuses each origin before opening Search Everywhere. It checks Terminal focus and subsequent shell output from keyboard input, the Agent composer's draft and selected range with and without a visible split Terminal, and persistent footer button focus after the standard search shortcut and a click on Search Everywhere. The macOS Edit menu case also checks that Escape returns focus to the original renderer control in both windows.

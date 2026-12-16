@@ -41,14 +41,15 @@ const test = shelfTest.extend<{ projectPage: Page }>({
     await expect(terminalInput(page)).toBeFocused();
     await page.keyboard.press(`${mod}+f`);
     await expect(input(page)).toBeFocused();
-    await expect(input(page)).toHaveCSS('outline-style', 'solid');
-    await expect(input(page)).toHaveCSS('outline-width', '2px');
+    await expect(input(page)).toHaveCSS('outline-style', 'none');
     await use(page);
   },
 });
 test.use({ homeProjectDirectories: false });
 
-test('pauses background terminal rendering and restores focus when switching back', async ({ projectPage: page }) => {
+test('pauses background terminal rendering and restores focus when switching back', async ({ projectPage: page }, testInfo) => {
+  await expect(input(page)).toHaveValue('');
+  await page.screenshot({ path: testInfo.outputPath('terminal-search-empty-focused.png') });
   await page.keyboard.press('Escape');
   const rendering = () => page.evaluate(() => {
     const cache = (window as unknown as TerminalCacheWindow).__shelfTerminalCache__;
