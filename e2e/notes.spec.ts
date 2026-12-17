@@ -7,7 +7,7 @@ import os from 'os';
 import type { NotesFixture } from './fixtures/notes-panel';
 import { NOTE_REVISION_CONFLICT, type MarkdownNote } from '../src/shared/markdown-note';
 import { BOARD_SCOPE, RECORD_ORIGIN } from '../src/shared/agent-message-board';
-import { PROJECTS_SCHEMA_VERSION } from '../src/main/projects/project-config-codec';
+import { PROJECT_MUTATION } from '../src/shared/project-mutations';
 import { IPC } from '../src/shared/ipc-channels';
 import { stubNativeConfirmation } from './helpers';
 import { expectSafeMarkdown, markdownPreview } from './fixtures/markdown-preview';
@@ -19,7 +19,6 @@ import { expectSafeMarkdown, markdownPreview } from './fixtures/markdown-preview
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 const PROJECT_ID = 'test-project-notes';
-const SOURCE_VIEW_ID = '16dbe47c-b090-48d9-8289-f202641da834';
 
 async function launchApp(userDataDir: string): Promise<ElectronApplication> {
   return launchElectron({
@@ -37,17 +36,8 @@ function seedProject(userDataDir: string) {
     cwd,
     connection: { type: 'local' },
     maxTabs: 5,
-    initScript: null,
-    envPlain: {},
-    quickCommands: [],
-    featureNoteDir: null,
-    parentProjectId: null,
-    worktreeBranch: null,
-    baseBranch: null,
-    defaultTabs: [{ kind: 'terminal', name: 'Terminal' }],
-    agentViews: { [SOURCE_VIEW_ID]: { name: 'Documentation reviewer', provider: 'claude', prefs: {} } },
   };
-  fs.writeFileSync(path.join(userDataDir, 'projects.json'), JSON.stringify({ schemaVersion: PROJECTS_SCHEMA_VERSION, projects: [project] }), 'utf-8');
+  fs.writeFileSync(path.join(userDataDir, 'projects.json'), JSON.stringify([project]), 'utf-8');
 }
 
 async function openNotesPanel(page: Page) {
@@ -226,15 +216,30 @@ test.describe('Notes panel', () => {
   });
 
   test('NotesData list uses summaries and import targets follow the connection', async ({}, testInfo) => {
-    await page.evaluate(() => window.shelfApi.project.add({
-      name: 'Remote Notes Fixture', cwd: '/project', connection: { type: 'ssh', host: '127.0.0.1' }, maxTabs: 5,
-    }));
+    const viewId = await page.evaluate(async ({ projectId, mutation }) => {
+      const project = (await window.shelfApi.project.getAll()).find(item => item.id === projectId)!;
+      await window.shelfApi.project.update(projectId, {
+        kind: mutation,
+        edits: [{
+          field: 'defaultTabs',
+          before: project.defaultTabs,
+          value: [...project.defaultTabs, { kind: 'agent', provider: 'claude', name: 'Documentation reviewer' }],
+        }],
+      });
+      const saved = (await window.shelfApi.project.getAll()).find(item => item.id === projectId)!;
+      const id = Object.entries(saved.agentViews).find(([, view]) => view.name === 'Documentation reviewer')?.[0];
+      if (!id) throw new Error('Named Agent View fixture was not saved.');
+      await window.shelfApi.project.add({
+        name: 'Remote Notes Fixture', cwd: '/project', connection: { type: 'ssh', host: '127.0.0.1' }, maxTabs: 5,
+      });
+      return id;
+    }, { projectId: PROJECT_ID, mutation: PROJECT_MUTATION.EDIT });
     await page.reload();
     const unknown = '50bb396a-61df-42cd-9724-f8f5fbef911f';
     const panel = await openVersionedFixture([
       fixtureNote('Named source', {
         origin: RECORD_ORIGIN.AGENT, body: 'A short preview for the list.',
-        source: { projectId: PROJECT_ID, sessionId: 'provider-session', viewId: SOURCE_VIEW_ID },
+        source: { projectId: PROJECT_ID, sessionId: 'provider-session', viewId },
       }),
       fixtureNote('Known project', { origin: RECORD_ORIGIN.AGENT }),
       fixtureNote('Unknown source', { origin: RECORD_ORIGIN.AGENT, source: { projectId: unknown } }),
