@@ -56,6 +56,8 @@ Consultation runtime unit tests cover the owner and consultant bindings, an empt
 
 The consultation runtime tests exercise the five-minute timer after turn drain and saved-record recovery with a new tab ID. The Electron consultation spec closes and reopens a View with undismissed consultations, restarts Shelf, and checks sleeping history, MCP resume and failed resume with the fake provider. It saves the neutral sleeping row and transcript in `consultation-hibernated.png` and checks record and target context cleanup.
 
+`src/main/notes-import.test.ts` 以隔離來源與 Notes 儲存目錄核對文字保全、來源身分、限制、路徑與重試。 `e2e/notes-import.spec.ts` 在 Electron 掛載匯入對話框，注入同一匯入 session 與隔離的建立函式，並保存本機部分失敗及遠端勾選的截圖。遠端檔案操作透過 POSIX shell fixture 執行，需有 Python 3.7+，可驗證單層、引號及 symlink 行為。 `src/main/ipc/notes-import.test.ts` 以 Electron fixture 核對遠端專案使用本機選檔及 IPC 綁定。Docker 傳輸可用 `SHELF_NOTES_IMPORT_DOCKER_IMAGE=python:3.12-slim-bookworm npm run test:unit -- src/main/notes-import.docker.test.ts` 在隔離容器驗證，需可執行 Docker 且有指定映像。
+
 ## UI 修正的截圖驗收
 
 1. **對齊目標。** 當版面或互動有多種合理做法，且看畫面有助選擇時，parent 製作可直接開啟的 HTML 樣稿，以接近產品的主題、尺寸與代表性資料呈現選項。比較時只改動正在討論的項目。已有明確參考元件、截圖或可重現的顯示錯誤時，可直接指定該畫面與預期結果。

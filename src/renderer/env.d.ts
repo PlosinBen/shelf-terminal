@@ -12,6 +12,7 @@ interface ImportMeta {
 }
 
 interface ShelfApi {
+  notesImport: import('@shared/notes-import').NotesImportApi;
   openPerformanceMetrics(): Promise<void>;
   agentHistory: import('@shared/agent-history').AgentHistoryApi;
   authorization: {

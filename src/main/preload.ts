@@ -18,8 +18,12 @@ import type { WorktreePrefsQuery, WorktreePrefsDraft } from '@shared/worktree-ag
 import { isOrdinaryReloadDomKey, WEB_ADDRESS_CLASS } from '@shared/reload-shortcut';
 import { OPEN_SHELF_MODAL_SURFACE } from '@shared/shelf-modal';
 
+import { NOTES_IMPORT_IPC } from '@shared/notes-import';
+import { createNotesImportApi } from './notes-import-preload';
+
 const detached = process.argv.includes(PROJECT_WINDOW_PRELOAD_ARGUMENT);
 const projectWindowInvokes = new Set<string>([
+  ...Object.values(NOTES_IMPORT_IPC),
   IPC.SEARCH_EVERYWHERE_SNAPSHOT, IPC.SEARCH_EVERYWHERE_JUMP,
   AUTHORIZATION_IPC.current, IPC.WEB_PERMISSION_RESOLVE, IPC.WEB_BROWSER_OPEN_RESOLVE,
   ATTENTION_IPC.jump, ATTENTION_IPC.confirmJump, ATTENTION_IPC.workers,
@@ -75,6 +79,7 @@ if (process.argv.includes(METRICS_PRELOAD_ARGUMENT)) {
     appearance: () => electronIpcRenderer.invoke(IPC.PERFORMANCE_METRICS_APPEARANCE),
   } satisfies PerformanceMetricsApi);
 } else contextBridge.exposeInMainWorld('shelfApi', {
+  notesImport: createNotesImportApi(ipcRenderer),
   openPerformanceMetrics: (): Promise<void> => ipcRenderer.invoke(IPC.PERFORMANCE_METRICS_OPEN),
   authorization: {
     current: (): Promise<AuthorizationRequest[]> => ipcRenderer.invoke(AUTHORIZATION_IPC.current),

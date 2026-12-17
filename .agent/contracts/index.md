@@ -14,6 +14,7 @@ Exact interface specs, message/persistence formats, routing rules, and UI style 
 | Worktree Agent 委派 | [agent-delegation](agent-delegation.md) | 選擇授權、連續階段、MCP 狀態／進度、人工提取與關閉 |
 | Connector 介面 | [connector-interface](connector-interface.md) | factory + createShell/exec/listDir/… + 連線型別 |
 | Terminal control protocol | [terminal-control](terminal-control.md) | launch plans、target-facts frame、OSC init lifecycle與 renderer phase projection |
+| Notes 文字匯入 | [notes-import](notes-import.md) | 選取 IPC、來源驗證與逐檔結果 |
 | 磁碟持久化格式 | [persistence-formats](persistence-formats.md) | projects/settings/notes/skills/投影/context layout |
 | app-tool bridge 協定 | [app-tool-bridge](app-tool-bridge.md) | `app_tool` 訊息 + `op=resource.verb` registry |
 | canonical project contract | [projects](projects.md) | canonical model、main repository/IPC operations、flat renderer views、project intents與 feature-note snapshots |
