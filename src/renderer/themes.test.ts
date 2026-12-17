@@ -39,21 +39,26 @@ describe('buildThemeVars', () => {
     return (light + 0.05) / (dark + 0.05);
   }
 
-  it.each(themes)('$label keeps user message text and source labels readable on the accent tint', theme => {
+  it.each(themes)('$label keeps user message text and source labels readable on the cyan tint', theme => {
     const token = buildThemeVars(theme)['--agent-user-bubble'];
     const mix = /^color-mix\(in srgb, (#[0-9a-f]{6}) (\d+)%, transparent\)$/.exec(token);
     expect(mix).not.toBeNull();
     const [, tint, percentage] = mix!;
-    expect(tint).toBe(theme.ui.accent);
-    expect(Number(percentage)).toBe(theme.colorScheme === 'light' ? 11 : 12);
+    expect(tint).toBe(theme.terminal.cyan);
 
     const opacity = Number(percentage) / 100;
-    const accent = rgb(tint);
+    const cyan = rgb(tint);
     const composite = '#' + rgb(theme.ui.bg).map((channel, i) =>
-      Math.round(channel * (1 - opacity) + accent[i] * opacity).toString(16).padStart(2, '0'),
+      Math.round(channel * (1 - opacity) + cyan[i] * opacity).toString(16).padStart(2, '0'),
     ).join('');
     expect(contrast(theme.ui.text, composite), 'message text').toBeGreaterThanOrEqual(4.5);
     expect(contrast(theme.ui.textMuted, composite), 'source label').toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('provides a teal tint when terminal cyan is missing', () => {
+    const theme = getTheme('catppuccin-mocha');
+    const vars = buildThemeVars({ ...theme, terminal: { ...theme.terminal, cyan: undefined } });
+    expect(vars['--agent-user-bubble']).toBe('color-mix(in srgb, #94e2d5 14%, transparent)');
   });
 
   it.each(themes)('$label has readable secondary text and primary button labels', theme => {

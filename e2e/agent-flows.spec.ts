@@ -8,6 +8,7 @@ import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '../src/shared/agent
 import { MCP_TOOL_CARD_LABEL } from '../src/shared/mcp';
 import { LINK_OPEN } from '../src/shared/link-open-intent';
 import { translateCodexAppServerNotification } from '../src/agent-server/providers/codex/app-server-translate';
+import { getTheme } from '../src/renderer/themes';
 
 /**
  * Agent rendering flows beyond picker — exercises every other major wire
@@ -78,9 +79,27 @@ test.describe('agent flows via fake provider', () => {
       await expect(pane.locator('.agent-msg-reply')).toContainText('Workspace review complete.');
       await expect(pane.locator('.agent-msg-reply')).toBeInViewport();
       await expect(status.locator('.agent-status-label')).toHaveText('idle');
-      await sendAgentPrompt(page, 'text:The renderer and theme tests are ready for review.');
-      await expect(pane.locator('.agent-msg-reply').last()).toHaveText('The renderer and theme tests are ready for review.');
+      const code = 'npm run check';
+      await sendAgentPrompt(page, ['text:', '```sh', code, '```'].join('\n'));
+      const codeBlock = pane.locator('.agent-msg-user + .agent-msg-reply .agent-markdown pre');
+      await expect(codeBlock).toHaveText(code);
+      await expect(codeBlock).toBeInViewport();
       await expect(status.locator('.agent-status-label')).toHaveText('idle');
+
+      const selectedTheme = getTheme(theme);
+      const opacity = selectedTheme.colorScheme === 'light' ? 13 : 14;
+      const bubbleTint = `color-mix(in srgb, ${selectedTheme.terminal.cyan} ${opacity}%, transparent)`;
+      const colors = await pane.evaluate((el, { bubbleTint, surface }) => {
+        const probe = document.createElement('span');
+        el.appendChild(probe);
+        probe.style.color = bubbleTint;
+        const bubble = getComputedStyle(probe).color;
+        probe.style.color = surface;
+        const code = getComputedStyle(probe).color;
+        probe.remove();
+        return { bubble, code };
+      }, { bubbleTint, surface: selectedTheme.ui.surface });
+      await expect(codeBlock).toHaveCSS('background-color', colors.code);
 
       const userMessages = pane.locator('.agent-msg-user');
       await expect(userMessages).toHaveCount(2);
@@ -90,15 +109,7 @@ test.describe('agent flows via fake provider', () => {
         await expect(message).toBeInViewport();
         await expect(message).toHaveCSS('border-radius', '4px');
         await expect(message).toHaveCSS('margin-top', marginTop);
-        const background = await message.evaluate(row => {
-          const probe = document.createElement('span');
-          probe.style.color = 'var(--agent-user-bubble)';
-          row.appendChild(probe);
-          const color = getComputedStyle(probe).color;
-          probe.remove();
-          return color;
-        });
-        await expect(message).toHaveCSS('background-color', background);
+        await expect(message).toHaveCSS('background-color', colors.bubble);
       }
       await expect(status.getByRole('button', { name: 'Clear History' })).toBeInViewport();
       await composer.fill('Summarize the changes by file.');

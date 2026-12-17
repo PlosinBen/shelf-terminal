@@ -4,6 +4,7 @@ export interface ShelfTheme {
   name: string;
   label: string;
   colorScheme?: 'light' | 'dark';
+  userBubbleOpacity?: number;
   terminal: ITheme;
   semantic?: Partial<Record<keyof typeof SEMANTIC_TOKENS, string>>;
   ui: {
@@ -139,6 +140,8 @@ const dracula: ShelfTheme = {
 };
 
 const nord: ShelfTheme = {
+  // The muted source label needs a lighter tint to meet WCAG AA on Nord's background.
+  userBubbleOpacity: 11,
   name: 'nord',
   label: 'Nord',
   semantic: { error: '#f0a0a8' },
@@ -407,7 +410,8 @@ export const SEMANTIC_TOKENS = {
  */
 export function buildThemeVars(theme: ShelfTheme): Record<string, string> {
   const semantic = { ...SEMANTIC_TOKENS, ...theme.semantic };
-  const userBubbleTint = theme.colorScheme === 'light' ? 11 : 12;
+  const userBubbleTint = theme.terminal.cyan ?? '#94e2d5';
+  const userBubbleOpacity = theme.userBubbleOpacity ?? (theme.colorScheme === 'light' ? 13 : 14);
   return {
     '--bg': theme.ui.bg,
     '--bg-secondary': theme.ui.bgSecondary,
@@ -435,7 +439,7 @@ export function buildThemeVars(theme: ShelfTheme): Record<string, string> {
     '--agent-warning': semantic.warning,
     '--agent-info': semantic.info,
     '--agent-fold-label': semantic.foldLabel,
-    '--agent-user-bubble': `color-mix(in srgb, ${theme.ui.accent} ${userBubbleTint}%, transparent)`,
+    '--agent-user-bubble': `color-mix(in srgb, ${userBubbleTint} ${userBubbleOpacity}%, transparent)`,
     // Connection health palette.
     '--status-healthy': semantic.statusHealthy,
     '--status-slow': semantic.statusSlow,

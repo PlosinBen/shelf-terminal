@@ -294,7 +294,7 @@ Agent View 的 Clear History 在回覆中、尚有 pending sends 或沒有訊息
 
 ## agent-ui#14 — 訊息列表 gap 與使用者輪次留白 · [Decision]
 
-主對話與巢狀子代理列表共用 `--agent-message-gap`。訊息列外距預設為 0，非首列的使用者訊息在列表 gap 之外另加 `--space-3` 的上方留白。排在另一則使用者訊息正下方的待送訊息只使用列表 gap。使用者泡泡使用主題強調色的半透明底色與 `--radius-control` 圓角，保留文字內距。一般訊息保留少量上下 padding，Command 標題保留點擊內距，Markdown 與展開內容保留各自內容排版。
+主對話與巢狀子代理列表共用 `--agent-message-gap`。訊息列外距預設為 0，非首列的使用者訊息在列表 gap 之外另加 `--space-3` 的上方留白。排在另一則使用者訊息正下方的待送訊息只使用列表 gap。使用者泡泡使用主題 `terminal.cyan` 的半透明底色與 `--radius-control` 圓角，保留文字內距。青色底色讓使用者泡泡與使用 `--surface` 的 Markdown 程式碼區塊容易區分。一般訊息保留少量上下 padding，Command 標題保留點擊內距，Markdown 與展開內容保留各自內容排版。
 
 Settings → Agent → Display 的 Message spacing (px) 保存為全域 `agentMessageGap`，預設 2px；接受非負有限數值，允許小數且不設上限。沿用 Save／Cancel 草稿流程，Save 後套用到所有 Agent 列表，不涉及 provider 設定。改間距時只在原本跟隨底部的列表補捲到底，避免將閱讀歷史的使用者拉回最新訊息。
 
