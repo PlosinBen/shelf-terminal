@@ -1,7 +1,8 @@
-import { connectToProject, test, expect, openAgentTab, sendAgentPrompt } from './helpers';
+import { connectToProject, test, expect, openAgentTab, sendAgentPrompt, stubNativeConfirmation } from './helpers';
 import type { Page } from '@playwright/test';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { NOTES_TRASH_MCP } from '../src/shared/notes-trash';
 
 /**
  * App-tool bridge — end-to-end over the fake provider (SHELF_TEST_MODE=1).
@@ -32,17 +33,37 @@ test.describe('app-tool bridge via fake provider', () => {
     await openAgentTab(page);
 
     const owner = await page.evaluate(async () => (await window.shelfApi.project.getAll())[0].id);
-    const note = await page.evaluate(projectId =>
-      window.shelfApi.notes.quickCreate(projectId, '# User note\n\nReadable through MCP.'), owner);
-    expect(note?.id).toMatch(/^[a-f0-9]{8}$/);
-    await sendAgentPrompt(page, `apptool:board.get:{"id":"${note!.id}"}`);
-    await expect(page.locator('.agent-messages').getByText(/apptool board\.get/).last()).toContainText('Readable through MCP.');
+    const childId = await page.evaluate(async ({ owner, cwd }) => (await window.shelfApi.project.add({
+      name: 'Branch Notes', parentProjectId: owner, cwd, connection: { type: 'local' }, maxTabs: 5,
+    })).id, { owner, cwd: path.join(userDataDir, 'branch') });
     const legacyId = '13d70136-2f0e-4fea-af96-82c099ab45c4';
     const legacyNotes = path.join(userDataDir, 'projects', owner, 'notes');
     const legacyFile = path.join(legacyNotes, `${legacyId}.md`);
     const legacy = '---\ntitle: Legacy user note\n---\nRead by its existing UUID.';
     await fs.mkdir(legacyNotes, { recursive: true });
     await fs.writeFile(legacyFile, legacy);
+    const appId = 'fedcba01';
+    const boardDirectory = path.join(userDataDir, 'agent-message-board');
+    await fs.mkdir(boardDirectory, { recursive: true });
+    await fs.writeFile(path.join(boardDirectory, `${appId}.json`), JSON.stringify({
+      id: appId, scope: 'app', source: { projectId: owner, sessionId: 'legacy-session' },
+      category: 'feedback', title: 'Shared observation', body: 'Revisit the shared flow.',
+      createdAt: '2025-01-01T00:00:00.000Z',
+    }));
+    const note = await page.evaluate(projectId =>
+      window.shelfApi.notes.quickCreate(projectId, '# User note\n\nReadable through MCP.'), childId);
+    expect(note?.id).toMatch(/^[a-f0-9]{8}$/);
+    await sendAgentPrompt(page, `apptool:board.get:{"id":"${note!.id}"}`);
+    await expect(page.locator('.agent-messages').getByText(/apptool board\.get/).last()).toContainText('Readable through MCP.');
+    await sendAgentPrompt(page, `apptool:notes.update:${JSON.stringify({
+      id: note!.id, expectedRevision: note!.revision, body: { kind: 'append', text: '\nA shared edit.' },
+    })}`);
+    await expect(page.locator('.agent-messages').getByText(/apptool notes\.update/).last()).toContainText('"ok":true');
+    const updated = await page.evaluate(({ projectId, id }) => window.shelfApi.notes.get(projectId, id),
+      { projectId: childId, id: note!.id });
+    expect(updated?.body).toContain('A shared edit.');
+    await sendAgentPrompt(page, `apptool:notes.get:${JSON.stringify({ id: note!.id, startLine: 4, endLine: 4 })}`);
+    await expect(page.locator('.agent-messages').getByText(/apptool notes\.get/).last()).toContainText('"body":"A shared edit."');
     await sendAgentPrompt(page, `apptool:board.get:{"id":"${legacyId}"}`);
     await expect(page.locator('.agent-messages').getByText(/apptool board\.get/).last()).toContainText('Read by its existing UUID.');
     expect(await fs.readFile(legacyFile, 'utf8')).toBe(legacy);
@@ -50,7 +71,7 @@ test.describe('app-tool bridge via fake provider', () => {
     await sendAgentPrompt(page, 'apptool:board.post:{"category":"feedback","title":"Project observation","body":"Reorder the local check."}');
     await expect(page.locator('.agent-messages')).toContainText(/apptool board\.post \{"ok":true/);
     await sendAgentPrompt(page, 'apptool:board.post:{"category":"feedback","title":"Shared observation","body":"Revisit the shared flow.","scope":"app"}');
-    await expect(page.locator('.agent-messages').getByText(/apptool board\.post \{"ok":true/)).toHaveCount(2);
+    await expect(page.locator('.agent-messages').getByText(/apptool board\.post/).last()).toContainText('App Board records are read-only');
 
     await shell.locator('.right-tab-btn', { hasText: 'Notes' }).click();
     const notes = shell.getByRole('complementary', { name: 'Notes' });
@@ -65,6 +86,41 @@ test.describe('app-tool bridge via fake provider', () => {
     await notes.getByRole('button', { name: /^Shared observation/ }).click();
     await expect(notes.getByText('Revisit the shared flow.')).toBeVisible();
     await expect(notes.getByText('Read-only legacy App note')).toBeVisible();
+  });
+
+  test('confirms the exact Done batch and shares Trash moves and restores with the Agent', async ({ shelfApp: { app, page: shell } }, testInfo) => {
+    const page = await setupProject(shell);
+    await openAgentTab(page);
+    const owner = await page.evaluate(async () => (await window.shelfApi.project.getAll())[0].id);
+    await sendAgentPrompt(page, 'apptool:notes.create:{"title":"Agent Done","body":"Agent content","isDone":true}');
+    await expect(page.locator('.agent-messages').getByText(/apptool notes\.create/).last()).toContainText('"ok":true');
+    const user = await shell.evaluate(async id => {
+      const note = await window.shelfApi.notes.create(id);
+      await window.shelfApi.notes.update(id, note.id, { expectedRevision: note.revision, title: 'User Done', body: 'User content', isDone: true });
+      return note.id;
+    }, owner);
+    const active = await shell.evaluate(id => window.shelfApi.notes.listRoot(id), owner);
+    const agent = active.find(note => note.title === 'Agent Done')!;
+    await shell.locator('.right-tab-btn', { hasText: 'Notes' }).click();
+    await shell.getByRole('button', { name: 'Done 1' }).click();
+    await expect(shell.locator('.notes-list-title')).toHaveText(['Agent Done', 'User Done']);
+    await shell.locator('.notes-view').screenshot({ path: testInfo.outputPath('done-batch-action.png') });
+    const confirmation = await stubNativeConfirmation(app, true);
+    await shell.getByRole('button', { name: 'Move 2 Done notes to Trash' }).click();
+    await expect.poll(confirmation).toMatchObject({ message: expect.stringContaining(`${agent.id}, revision 1`) });
+    expect((await confirmation())?.message).toContain(`${user}, revision 2`);
+    await expect.poll(() => shell.evaluate(id => window.shelfApi.notesTrash.list(id).then(rows => rows.map(row => row.id).sort()), owner))
+      .toEqual([agent.id, user].sort());
+
+    const prompt = (tool: string, revision: number) => `apptool:${tool}:${JSON.stringify({ id: agent.id, expectedRevision: revision })}`;
+    await sendAgentPrompt(page, prompt(NOTES_TRASH_MCP.restore.operation, agent.revision));
+    await expect(page.locator('.agent-messages').getByText(/apptool notes\.restore_from_trash/).last()).toContainText('"ok":true');
+    expect(await shell.evaluate(({ owner, id }) => window.shelfApi.notes.getRoot(owner, id), { owner, id: agent.id }))
+      .toMatchObject({ origin: 'agent', revision: 2, body: 'Agent content' });
+    await sendAgentPrompt(page, prompt(NOTES_TRASH_MCP.move.operation, 2));
+    await expect(page.locator('.agent-messages').getByText(/apptool notes\.move_to_trash/).last()).toContainText('"ok":true');
+    expect(await shell.evaluate(id => window.shelfApi.notesTrash.list(id), owner))
+      .toEqual(expect.arrayContaining([expect.objectContaining({ id: agent.id, revision: 2 })]));
   });
 
   test('app_skill.list round-trips agent-server → main → skills-store → reply', async ({ shelfApp: { page: shell } }) => {

@@ -1,3 +1,4 @@
+import { NOTES_TOOL } from '@shared/markdown-note';
 import { CONSULTANT_ROLE, CONSULTATION_TOOL } from '@shared/agent-consultation';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
@@ -274,10 +275,13 @@ it('locks Claude consultant tools and resolves all permission requests without p
   expect(options).toMatchObject({
     permissionMode: 'plan', strictMcpConfig: true, persistSession: false, tools: ['Read', 'Glob', 'Grep', 'LS'],
   });
-  for (const tool of ['Read', 'Glob', 'Grep', `mcp__shelf__${CONSULTATION_TOOL.SUBMIT}`]) {
+  const shelfTools = [NOTES_TOOL.LIST, NOTES_TOOL.GET, CONSULTATION_TOOL.SUBMIT].map(name => `mcp__shelf__${name}`);
+  expect(options.allowedTools).toEqual(shelfTools);
+  for (const tool of ['Read', 'Glob', 'Grep', ...shelfTools]) {
+    await expect(options.hooks.PreToolUse[0].hooks[0]({ hook_event_name: 'PreToolUse', tool_name: tool })).resolves.toEqual({});
     await expect(options.canUseTool(tool, {}, {})).resolves.toMatchObject({ behavior: 'allow' });
   }
-  for (const tool of ['Bash', 'Write', 'Edit', 'ExitPlanMode', 'AskUserQuestion', 'mcp__shelf__browser_open']) {
+  for (const tool of ['Bash', 'Write', 'Edit', 'ExitPlanMode', 'AskUserQuestion', 'mcp__shelf__browser_open', `mcp__shelf__${NOTES_TOOL.UPDATE}`, `mcp__external__${NOTES_TOOL.GET}`]) {
     await expect(options.canUseTool(tool, {}, {})).resolves.toMatchObject({ behavior: 'deny' });
     await expect(options.hooks.PreToolUse[0].hooks[0]({ hook_event_name: 'PreToolUse', tool_name: tool }))
       .resolves.toMatchObject({ hookSpecificOutput: { permissionDecision: 'deny' } });

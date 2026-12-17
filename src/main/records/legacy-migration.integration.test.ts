@@ -12,6 +12,8 @@ import { createLegacyRecordMigration } from './legacy-migration';
 import { encodeLegacyNote } from './legacy-note-codec';
 import { createMarkdownNoteRepository } from './markdown-note-repository';
 import { recordFile } from './record-codec';
+import { createRootNotesCleanup } from './root-notes-cleanup';
+import { createRootNotesService } from './root-notes-service';
 
 let userDataDir: string;
 vi.mock('electron', () => ({ app: { getPath: () => userDataDir } }));
@@ -121,4 +123,45 @@ it('imports legacy records through project deletion and retries while preserving
   expect(await reopened.list(root.id)).toHaveLength(3);
   expect(await reopened.list(other.id)).toEqual([]);
   expect(await reopened.list(child.id)).toEqual([]);
+});
+
+it('keeps canonical child identity on failed cutover and replays failed local cleanup after restart', async () => {
+  const config = createProjectConfigPersistence(path.join(userDataDir, 'projects.json'), createProjectConfigFileIo());
+  let projects: MainProjectsRepository;
+  const service = createRootNotesService(userDataDir, () => projects.getAll());
+  const failingStorage = createRootNotesCleanup(userDataDir, service, async () => { throw new Error('Fixture removal failure'); });
+  const ids = ['root', 'child'];
+  const cleanup = createProjectCleanup({
+    rootStorage: failingStorage,
+    appId: () => 'cutover-test',
+    createRuntime: () => ({ homePath: async () => userDataDir, exec: vi.fn() }),
+    teardownProject: async () => ({ confirmed: true, unconfirmedTabIds: [] }),
+    removeTargetHistory: async () => path.join(userDataDir, 'target-history'),
+  });
+  const ready = createMainProjectsRepository(config, () => ids.shift()!, cleanup);
+  if (!ready.ok) throw new Error(ready.error.message);
+  projects = ready.repository;
+  const root = await projects.add({ name: 'Root', cwd: path.join(userDataDir, 'root'), connection: { type: 'local' }, maxTabs: 5 });
+  const child = await projects.add(buildWorktreeChildConfig(root, {
+    cwd: path.join(userDataDir, 'child'), worktreeBranch: 'fixture',
+  }));
+
+  const noteId = 'abcdef08';
+  const legacyPath = `projects/${child.id}/notes/${noteId}.md`;
+  await writeFixture(legacyPath, '---\ninvalid metadata\n---\n');
+  await expect(projects.delete(child.id, [child.id])).rejects.toThrow('Could not decode legacy record');
+  expect(projects.get(child.id)).not.toBeNull();
+  expect(config.load()).toMatchObject({ ok: true, value: [expect.objectContaining({ id: root.id }), expect.objectContaining({ id: child.id })] });
+
+  const source = await writeFixture(legacyPath, 'Recovered legacy body\n');
+  await expect(projects.delete(child.id, [child.id])).resolves.toEqual({ cleanupPending: true });
+  await expect(fs.readFile(source, 'utf8')).resolves.toBe('Recovered legacy body\n');
+  const reopened = createMainProjectsRepository(config, () => 'unused', cleanup);
+  if (!reopened.ok) throw new Error(reopened.error.message);
+  const restarted = createRootNotesService(userDataDir, () => reopened.repository.getAll());
+  await createRootNotesCleanup(userDataDir, restarted, id =>
+    fs.rm(path.join(userDataDir, 'projects', id), { recursive: true, force: true }),
+  ).recoverStorage(reopened.repository.getAll());
+  await expect(fs.stat(source)).rejects.toMatchObject({ code: 'ENOENT' });
+  expect(await restarted.get(root.id, noteId)).toMatchObject({ source: { projectId: child.id }, body: 'Recovered legacy body\n' });
 });

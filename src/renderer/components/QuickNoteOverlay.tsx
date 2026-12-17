@@ -1,5 +1,6 @@
 import React, { useState, useRef, useLayoutEffect, useCallback } from 'react';
 import { IPC } from '../../shared/ipc-channels';
+import type { QuickNoteImage } from '@shared/markdown-note';
 import { useStore, closeQuickNote } from '../store';
 import { parseDataTransfer } from '../utils/parse-data-transfer';
 import { NoteImage } from './NoteImage';
@@ -27,19 +28,14 @@ export function QuickNoteOverlay() {
  * - Disabled when there is no active project (the keybinding short-circuits
  *   before opening, but we double-check here as a safety net).
  *
- * Image paste mirrors NotesView: pasted images are uploaded via
- * `notes.saveImage`, the textarea stays pure text, and thumbnails render
- * below the textarea. On submit, `quickCreate` receives `body` and `images`
- * separately — they live in the note's frontmatter `images` array, not
- * inline in the body, so the same note can be opened and edited later in
- * NotesView without any format surprises. Submit is allowed whenever
- * `body` OR `images` is non-empty.
+ * Pasted images stay with the draft until the note and its attachments are
+ * saved together.
  */
 export function QuickNoteDialog({ project, close, focusOnMount = true }: {
   project: { id: string; name: string }; close: () => void; focusOnMount?: boolean;
 }) {
   const [body, setBody] = useState('');
-  const [images, setImages] = useState<string[]>([]);
+  const [images, setImages] = useState<Array<QuickNoteImage & { id: string; blob: Blob }>>([]);
   const [submitting, setSubmitting] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [stagingImages, setStagingImages] = useState(false);
@@ -74,8 +70,8 @@ export function QuickNoteDialog({ project, close, focusOnMount = true }: {
         try {
           const buffer = await item.file.arrayBuffer();
           if (draftRef.current !== draft) return;
-          const filename = await window.shelfApi.notes.saveImage(project.id, buffer, item.ext);
-          if (draftRef.current === draft) setImages((prev) => [...prev, filename]);
+          const image = { id: crypto.randomUUID(), buffer, ext: item.ext, blob: item.file };
+          setImages(prev => [...prev, image]);
         } catch (err) {
           if (draftRef.current === draft) setImageError(true);
           // eslint-disable-next-line no-console
@@ -86,10 +82,10 @@ export function QuickNoteDialog({ project, close, focusOnMount = true }: {
       draft.pendingPastes -= 1;
       if (draftRef.current === draft) setStagingImages(draft.pendingPastes > 0);
     }
-  }, [project, submitting]);
+  }, [submitting]);
 
-  const removeImage = useCallback((filename: string) => {
-    setImages((prev) => prev.filter((f) => f !== filename));
+  const removeImage = useCallback((id: string) => {
+    setImages(prev => prev.filter(image => image.id !== id));
   }, []);
 
   const submit = useCallback(async () => {
@@ -106,7 +102,7 @@ export function QuickNoteDialog({ project, close, focusOnMount = true }: {
     setSaveError(null);
     setSubmitting(true);
     try {
-      await window.shelfApi.notes.quickCreate(project.id, body, images);
+      await window.shelfApi.notes.quickCreate(project.id, body, images.map(({ buffer, ext }) => ({ buffer, ext })));
     } catch (err) {
       if (draftRef.current !== draft) return;
       const message = err instanceof Error ? err.message : String(err);
@@ -152,12 +148,12 @@ export function QuickNoteDialog({ project, close, focusOnMount = true }: {
         </div>}
         {images.length > 0 && (
           <div className="quick-note-images">
-            {images.map((filename) => (
+            {images.map(({ id, blob }) => (
               <NoteImage
-                key={filename}
-                projectId={project.id}
-                filename={filename}
-                onRemove={() => removeImage(filename)}
+                key={id}
+                blob={blob}
+                filename={id}
+                onRemove={() => removeImage(id)}
               />
             ))}
           </div>

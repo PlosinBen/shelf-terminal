@@ -19,7 +19,7 @@ test('Settings organizes display controls under Appearance', async ({ shelfApp: 
   await expect(panel.getByRole('tab')).toHaveText([
     'General', 'Appearance', 'Agent', 'Worktree', 'Web', 'Shortcuts',
   ]);
-  await expect(sections).toHaveText(['Project Defaults', 'File Uploads', 'Diagnostics']);
+  await expect(sections).toHaveText(['Project Defaults', 'File Uploads', 'Notes', 'Diagnostics']);
   await capture('settings-general.png');
 
   await panel.getByRole('tab', { name: 'General', exact: true }).press('ArrowDown');

@@ -1,6 +1,7 @@
 import { METRICS_PRELOAD_ARGUMENT, type PerformanceMetricsApi } from '@shared/performance-metrics';
 import { AUTHORIZATION_IPC, type AuthorizationPane, type AuthorizationRequest } from '@shared/authorization';
 import type { AgentHistoryApi } from '@shared/agent-history';
+import { NOTES_TRASH_IPC, type NoteTrashTarget } from '@shared/notes-trash';
 import type { ConsultationApi } from '@shared/agent-consultation';
 import { PROJECT_WINDOW_PRELOAD_ARGUMENT, type ProjectWindowSnapshot } from '@shared/project-window';
 import type { SearchRuntimeReport } from '@shared/search-everywhere';
@@ -25,6 +26,10 @@ const projectWindowInvokes = new Set<string>([
   ATTENTION_IPC.jump, ATTENTION_IPC.confirmJump, ATTENTION_IPC.workers,
   IPC.PROJECT_WINDOW_BOOT, IPC.PROJECT_WINDOW_CAPTURED, IPC.PROJECT_WINDOW_READY, IPC.PROJECT_WINDOW_RETURN,
   IPC.PROJECT_GET_ALL, IPC.PROJECT_UPDATE, IPC.SETTINGS_LOAD,
+  IPC.NOTES_LIST, IPC.NOTES_GET, IPC.ROOT_NOTES_LIST, IPC.ROOT_NOTES_GET,
+  IPC.NOTES_CREATE, IPC.NOTES_QUICK_CREATE, IPC.NOTES_UPDATE, IPC.NOTES_DELETE, IPC.NOTES_DELETE_ALL_DONE,
+  IPC.NOTES_SAVE_IMAGE, IPC.NOTES_READ_IMAGE, IPC.AGENT_BOARD_LIST, IPC.AGENT_BOARD_GET,
+  ...Object.values(NOTES_TRASH_IPC),
   IPC.PTY_SPAWN, IPC.PTY_ATTACH, IPC.PTY_KILL, IPC.PTY_PREVIEW_FILE, IPC.PTY_RECALL_COMMAND,
   IPC.CONSULTATION_LIST, IPC.CONSULTATION_OWNERS, IPC.CONSULTATION_HISTORY, IPC.CONSULTATION_DISMISS,
   IPC.AGENT_HISTORY_LOAD_LATEST, IPC.AGENT_HISTORY_SAVE_DELTA, IPC.AGENT_HISTORY_CLEAR_SESSION,
@@ -278,23 +283,33 @@ if (process.argv.includes(METRICS_PRELOAD_ARGUMENT)) {
     size: (): Promise<{ totalBytes: number; fileCount: number }> =>
       ipcRenderer.invoke(IPC.LOGS_SIZE),
   },
+  notesTrash: {
+    list: (projectId: string) => ipcRenderer.invoke(NOTES_TRASH_IPC.list, projectId),
+    readImage: (projectId: string, target: NoteTrashTarget, filename: string) =>
+      ipcRenderer.invoke(NOTES_TRASH_IPC.readImage, projectId, target, filename),
+    restore: (projectId: string, target: NoteTrashTarget) => ipcRenderer.invoke(NOTES_TRASH_IPC.restore, projectId, target),
+    purge: (projectId: string, target: NoteTrashTarget | 'all') => ipcRenderer.invoke(NOTES_TRASH_IPC.purge, projectId, target),
+  },
   notes: {
+    onChanged: (callback: (rootId: string) => void) => onProjectWindowEvent(IPC.ROOT_NOTES_CHANGED, callback),
+    listRoot: (projectId: string) => ipcRenderer.invoke(IPC.ROOT_NOTES_LIST, projectId),
+    getRoot: (projectId: string, noteId: string) => ipcRenderer.invoke(IPC.ROOT_NOTES_GET, { projectId, noteId }),
     list: (projectId: string) => ipcRenderer.invoke(IPC.NOTES_LIST, projectId),
     get: (projectId: string, noteId: string) =>
       ipcRenderer.invoke(IPC.NOTES_GET, { projectId, noteId }),
     create: (projectId: string) => ipcRenderer.invoke(IPC.NOTES_CREATE, projectId),
-    quickCreate: (projectId: string, body: string, images: string[] = []) =>
+    quickCreate: (projectId: string, body: string, images: import('@shared/markdown-note').QuickNoteImage[] = []) =>
       ipcRenderer.invoke(IPC.NOTES_QUICK_CREATE, { projectId, body, images }),
-    update: (projectId: string, noteId: string, patch: { title?: string; isDone?: boolean; body?: string; images?: string[] }) =>
+    update: (projectId: string, noteId: string, patch: import('@shared/markdown-note').MarkdownNoteUpdate) =>
       ipcRenderer.invoke(IPC.NOTES_UPDATE, { projectId, noteId, patch }),
-    delete: (projectId: string, noteId: string) =>
-      ipcRenderer.invoke(IPC.NOTES_DELETE, { projectId, noteId }),
-    deleteAllDone: (projectId: string): Promise<number> =>
-      ipcRenderer.invoke(IPC.NOTES_DELETE_ALL_DONE, projectId),
-    saveImage: (projectId: string, buffer: ArrayBuffer, ext: string): Promise<string> =>
-      ipcRenderer.invoke(IPC.NOTES_SAVE_IMAGE, { projectId, buffer, ext }),
-    readImage: (projectId: string, filename: string): Promise<ArrayBuffer | null> =>
-      ipcRenderer.invoke(IPC.NOTES_READ_IMAGE, { projectId, filename }),
+    delete: (projectId: string, noteId: string, expectedRevision: number) =>
+      ipcRenderer.invoke(IPC.NOTES_DELETE, { projectId, noteId, expectedRevision }),
+    deleteAllDone: (projectId: string, targets: NoteTrashTarget[]): Promise<import('@shared/notes-trash').DoneNoteTrashResult[]> =>
+      ipcRenderer.invoke(IPC.NOTES_DELETE_ALL_DONE, { projectId, targets }),
+    saveImage: (projectId: string, noteId: string, buffer: ArrayBuffer, ext: string): Promise<string> =>
+      ipcRenderer.invoke(IPC.NOTES_SAVE_IMAGE, { projectId, noteId, buffer, ext }),
+    readImage: (projectId: string, noteId: string, filename: string): Promise<ArrayBuffer | null> =>
+      ipcRenderer.invoke(IPC.NOTES_READ_IMAGE, { projectId, noteId, filename }),
   },
   agentBoard: {
     list: (projectId: string, scope: BoardRecord['scope']) => ipcRenderer.invoke(IPC.AGENT_BOARD_LIST, projectId, scope),

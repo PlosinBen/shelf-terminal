@@ -11,6 +11,7 @@ import { detachedWindowContents } from '../detached-project-windows';
 import { setProcessMemoryPublishingEnabled } from '../process-memory-manager';
 import { validMaxProjectWindows } from '@shared/defaults';
 import { validLocalWindowsTerminalShell } from '@shared/terminal-shell';
+import { validNotesTrashRetentionDays } from '@shared/notes-trash';
 
 export function registerSettingsHandlers(): void {
   let pendingSave = Promise.resolve();
@@ -29,6 +30,10 @@ export function registerSettingsHandlers(): void {
       }
       if (settings.maxProjectWindows !== undefined && !validMaxProjectWindows(settings.maxProjectWindows)) {
         throw new Error('Max Project Windows must be a positive whole number');
+      }
+      if (!Object.is(settings.notesTrashRetentionDays, latest.notesTrashRetentionDays)
+        && !validNotesTrashRetentionDays(settings.notesTrashRetentionDays)) {
+        throw new Error('Notes Trash Retention must be a positive whole number of days within range');
       }
       await saveSettings(settings);
       if (settings === latest) return latest;

@@ -1,3 +1,4 @@
+import { NOTES_TOOL } from '@shared/markdown-note';
 import { CONSULTANT_ROLE, CONSULTATION_TOOL } from '@shared/agent-consultation';
 import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
 import * as fs from 'node:fs';
@@ -1723,7 +1724,8 @@ describe('Codex official app-server backend lifecycle', () => {
           features: { apps: false, plugins: false, skill_mcp_dependency_install: false },
           mcp_servers: {
             example: { enabled: false },
-            shelf: { tools: { [CONSULTATION_TOOL.SUBMIT]: { approval_mode: 'approve' } } },
+            shelf: { tools: { [CONSULTATION_TOOL.SUBMIT]: { approval_mode: 'approve' },
+              [NOTES_TOOL.LIST]: { approval_mode: 'approve' }, [NOTES_TOOL.GET]: { approval_mode: 'approve' } } },
           },
         },
       });

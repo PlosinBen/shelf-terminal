@@ -36,3 +36,19 @@ export interface MarkdownNoteUpdate {
 export type MarkdownNoteUpdateResult =
   | { ok: true; note: MarkdownNote }
   | { ok: false; code: typeof NOTE_REVISION_CONFLICT; currentRevision: number };
+
+export type MarkdownNoteSummary = Omit<MarkdownNote, 'body'>;
+export type RootMarkdownNoteSummary = MarkdownNoteSummary & { excerpt: string };
+export const NOTE_EXCERPT_LIMIT = 160;
+
+export interface QuickNoteImage {
+  buffer: ArrayBuffer;
+  ext: string;
+}
+
+export const NOTES_OP = { LIST: 'notes.list', GET: 'notes.get', CREATE: 'notes.create', UPDATE: 'notes.update' } as const;
+export const NOTES_TOOL = { LIST: 'list_notes', GET: 'get_note', CREATE: 'create_note', UPDATE: 'update_note' } as const;
+
+export function isNotesOperation(op: string): boolean {
+  return Object.values<string>(NOTES_OP).includes(op);
+}

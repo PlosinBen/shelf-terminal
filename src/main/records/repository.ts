@@ -105,6 +105,11 @@ export function createRecordRepository(
   }
 
   return {
+    async getApp(id: string): Promise<BoardRecord | null> {
+      if (!shortRecordIdSchema.safeParse(id).success) return null;
+      const record = await readStored(id);
+      return record?.scope === BOARD_SCOPE.APP ? record : null;
+    },
     async post(input: unknown, source: BoardSource): Promise<{ id: string }> {
       const { scope = BOARD_SCOPE.PROJECT, ...fields } = boardPostSchema.parse(input);
       const record = await publish<AgentRecord>((id, now) => ({

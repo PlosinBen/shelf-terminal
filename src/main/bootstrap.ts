@@ -4,11 +4,12 @@ import { randomUUID } from 'node:crypto';
 import { app, dialog } from 'electron';
 import { DEFAULT_SETTINGS } from '@shared/defaults';
 import { log } from '@shared/logger';
-import { loadSettings, type LoadResult } from './settings-store';
+import { CORRUPT_CONFIG_BACKUP_SUFFIX, loadSettings, type LoadResult } from './settings-store';
 import type { AppSettings } from '@shared/types';
 import { createProjectConfigFileIo } from './projects/project-config-file-io';
 import { createProjectConfigPersistence } from './projects/project-config-persistence';
 import { createProjectCleanup } from './projects/project-cleanup';
+import { getRootNotesCleanup } from './records/root-notes';
 import {
   createMainProjectsRepository,
   type MainProjectsRepository,
@@ -114,7 +115,7 @@ function showBackupFailedDialog(filePath: string, message: string): void {
  * Returns null on success, error message on failure.
  */
 function backupCorruptFile(filePath: string): string | null {
-  const backupPath = `${filePath}.corrupt.${timestampSuffix()}`;
+  const backupPath = `${filePath}${CORRUPT_CONFIG_BACKUP_SUFFIX}${timestampSuffix()}`;
   try {
     fs.renameSync(filePath, backupPath);
     log.info('bootstrap', `renamed corrupt config: ${filePath} → ${backupPath}`);
@@ -161,7 +162,7 @@ function loadProjectsRepository(onProjectRemoved?: (projectId: string) => void):
   const createRepository = () => createMainProjectsRepository(
     createProjectConfigPersistence(filePath, createProjectConfigFileIo()),
     randomUUID,
-    createProjectCleanup(),
+    createProjectCleanup({ rootStorage: getRootNotesCleanup() }),
     onProjectRemoved,
   );
 
@@ -197,9 +198,11 @@ export function bootstrap(onProjectRemoved?: (projectId: string) => void): Boots
   const projectsRepository = loadProjectsRepository(onProjectRemoved);
 
   const settingsResult = loadSettings();
+  // Corrupt-file recovery may continue with defaults. Keep automatic Trash
+  // deletion paused until the retention field is explicitly set.
   const settings: AppSettings = settingsResult.ok
     ? settingsResult.value
-    : handleLoadError('settings.json', { ...DEFAULT_SETTINGS }, settingsResult);
+    : handleLoadError('settings.json', { ...DEFAULT_SETTINGS, notesTrashRetentionDays: 0 }, settingsResult);
 
   return { projectsRepository, settings };
 }

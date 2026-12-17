@@ -1,4 +1,3 @@
-import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import electron from 'vite-plugin-electron';
@@ -57,12 +56,5 @@ export default defineConfig({
     ]),
     electronRenderer(),
   ],
-  resolve: {
-    alias: {
-      ...alias,
-      ...(process.env.NODE_ENV === 'test' && {
-        './components/NotesView': fileURLToPath(new URL('./e2e/fixtures/notes-panel.tsx', import.meta.url)),
-      }),
-    },
-  },
+  resolve: { alias },
 });

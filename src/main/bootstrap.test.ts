@@ -74,6 +74,26 @@ describe('project repository bootstrap', () => {
 describe('settings bootstrap', () => {
   const settingsPath = () => path.join(tempDir, 'settings.json');
 
+  it('uses 30 days for fresh and ordinary legacy settings', () => {
+    expect(bootstrap().settings.notesTrashRetentionDays).toBe(30);
+    fs.writeFileSync(settingsPath(), JSON.stringify({ fontSize: 18 }));
+    expect(bootstrap().settings).toMatchObject({ notesTrashRetentionDays: 30, fontSize: 18 });
+  });
+
+  it('preserves Trash retention pause across bootstraps until a valid policy is saved', async () => {
+    const { saveSettings } = await import('./settings-store');
+    fs.writeFileSync(settingsPath(), '{');
+    process.env.SHELF_BOOTSTRAP_DIALOG_RESPONSE = 'continue';
+    expect(bootstrap().settings.notesTrashRetentionDays).toBe(0);
+    delete process.env.SHELF_BOOTSTRAP_DIALOG_RESPONSE;
+    const restarted = bootstrap().settings;
+    expect(restarted.notesTrashRetentionDays).toBe(0);
+    fs.writeFileSync(settingsPath(), JSON.stringify({ fontSize: 18 }));
+    expect(bootstrap().settings).toMatchObject({ notesTrashRetentionDays: 0, fontSize: 18 });
+    await saveSettings({ ...restarted, notesTrashRetentionDays: 75 });
+    expect(bootstrap().settings.notesTrashRetentionDays).toBe(75);
+  });
+
   it('defaults to the standard Search Everywhere shortcut on a fresh profile', async () => {
     const { loadSettings } = await import('./settings-store');
     expect(loadSettings()).toMatchObject({
@@ -212,11 +232,11 @@ describe('settings bootstrap', () => {
     expect(loadSettings()).toEqual(initial);
   });
 
-  it('backs up malformed settings before continuing with defaults', async () => {
+  it('backs up malformed settings before continuing with defaults and pausing Notes Trash expiry', async () => {
     const { DEFAULT_SETTINGS } = await import('@shared/defaults');
     fs.writeFileSync(settingsPath(), '{');
     process.env.SHELF_BOOTSTRAP_DIALOG_RESPONSE = 'continue';
-    expect(bootstrap().settings).toEqual(DEFAULT_SETTINGS);
+    expect(bootstrap().settings).toEqual({ ...DEFAULT_SETTINGS, notesTrashRetentionDays: 0 });
     const [backup] = fs.readdirSync(tempDir).filter(name => name.startsWith('settings.json.corrupt.'));
     expect(backup).toBeDefined();
     expect(fs.readFileSync(path.join(tempDir, backup), 'utf8')).toBe('{');

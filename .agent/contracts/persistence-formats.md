@@ -85,6 +85,7 @@ Shelf stores with versioned JSON formats share `src/main/storage/versioned-file.
 - **Path**: `<userData>/settings.json`
 - **Format**: Two-space JSON with envelope `{ "schemaVersion": 1, "settings": { ... } }`. The payload follows `AppSettings` in `src/shared/types.ts`.
 - **Local Windows terminal shell**. Settings → General writes `localWindowsTerminalShell` as `auto`, `pwsh`, `powershell` or `cmd`. Loading a missing or invalid stored value uses `auto`. The preference applies when a new Local Windows terminal has no project override.
+- **Notes Trash retention**. Settings → General writes `notesTrashRetentionDays` as a positive whole number of 24-hour days. Fresh profiles and ordinary legacy settings without this field use 30 days. After malformed Config recovery, the `settings.json.corrupt.*` backup keeps automatic expiry paused across restarts while the field is absent. An invalid value also pauses expiry. Saving a valid value restores the policy.
 - **Agent Profiles**. `agentProfiles` contains records with stable `id`, globally unique trimmed case-insensitive `name`, registry `provider`, `worker` and `consultant` booleans and optional nonblank `model`, `effort` and `description`. `codexWorkerPermission` independently sets the sandbox for new Codex workers.
 - **Migration**. Both unversioned settings and v1 migrate old provider defaults before field filtering. Matching trimmed model and effort pairs produce one shared profile. Differing pairs produce separate role profiles. A permission-only Codex entry sets the sandbox without creating a profile. An explicit `agentProfiles: []` is authoritative. The next successful save atomically writes canonical v1 fields. Unsupported versions preserve the original and stop startup. Malformed JSON follows the corrupt-file backup flow.
 - **Legacy model settings**. Loading either format ignores `providerModels`. The next successful save omits the retired field.
@@ -112,14 +113,14 @@ Shelf stores with versioned JSON formats share `src/main/storage/versioned-file.
   └── consultations/<uuid>.json ← undismissed consultation records
   ```
 
-  - `notes/<noteId>.md`: legacy user notes retain their Markdown files and IDs. The record repository decodes them as Project-scoped user records and preserves the existing file format on edit.
-  - `images/<uuid>.<ext>`: note attachment bytes. Cleanup uses the attachment lists of all records visible in Notes, including legacy notes.
+  - `notes/<noteId>.md`: legacy user notes are migration inputs and retain their Markdown files and IDs.
+  - `images/<uuid>.<ext>`: legacy attachment bytes read during Project record import.
   - `consultations/<uuid>.json`: main writes a consultation's `snapshot`, ordered raw `history`, and optional model/effort `prefs` by atomic replacement. The durable owner key is `(projectId, ownerAgentViewId)`. Main replaces `ownerTabId` on attachment. Dismissal, permanent View removal, and Project removal delete local records and attempt cleanup of the target's matching Shelf context pointer. Provider runtimes own the native conversation data.
   - An optional `delivery` holds the frozen `content`, `state`, optional `model`, elapsed `duration` in seconds as a decimal string, and FIFO `sequence`. Before dispatch, main replaces `status: "unsent"` with `status: "in-flight"`. Attachment restores only explicit unsent deliveries for the durable owner in ascending sequence order. An interrupted in-flight record becomes manual review and its delivery is cleared. Legacy snapshot state and review flags carry no replay intent.
 
 ## `<userData>/agent-message-board/` — Shared record repository
 
-New Notes and Agent Board entries share an App-wide short-ID namespace and a versioned record format. Each JSON file is a single-line v1 envelope `{ "schemaVersion": 1, "record": … }`. The codec in `src/main/records/record-codec.ts` validates the full envelope and rejects extra fields. It checks that the content ID matches the filename for both unversioned Board records and v1. New records are published without overwrite from a temporary file with mode `0600`. If the target exists, the repository preserves it and allocates another ID. Legacy Markdown notes retain their codec, IDs and Markdown format on update. Project cleanup removes its private records. App records remain with the Shelf instance and are outside the configuration backup payload.
+The legacy repository reads both unversioned Board records and v1 envelopes `{ "schemaVersion": 1, "record": … }`. The codec validates the complete payload and matches its ID to the filename. Legacy Project records are migration inputs and are removed with their source Project. App Board records retain instance-wide read access and stay outside config backup and Project cleanup.
 
 ### Legacy Project record import
 
@@ -127,7 +128,7 @@ The standalone migration reads Board JSON and v1 envelopes from `agent-message-b
 
 The migration reader accepts LF and CRLF frontmatter with an optional leading UTF-8 BOM. It slices the body from the original text. Malformed header lines, unsupported fields and invalid attachment lists block migration so cleanup cannot proceed with an incomplete record.
 
-Root-level validation rejects ambiguous record IDs before publishing. A shared Board file that cannot be decoded blocks discovery because its ownership is unknown. Per-record attachment and import failures are reported together, and any successful imports may be encountered again on retry. The migration only reads legacy sources. See [storage#7](../context/storage.md#storage7--legacy-project-records-migrate-by-root--decision) for the optional cleanup gate.
+Root-level validation rejects ambiguous record IDs before publishing. A shared Board file that cannot be decoded blocks discovery because its ownership is unknown. Per-record attachment and import failures are reported together, and any successful imports may be encountered again on retry. The migration only reads legacy sources. See [storage#7](../context/storage.md#storage7--legacy-project-records-migrate-by-root--decision) for the cutover and cleanup gate.
 
 ## Root project Markdown note repository
 
@@ -138,6 +139,21 @@ The YAML frontmatter fields are `id`, `title`, `rootProjectId`, `origin`, `sourc
 `list(rootProjectId)` returns notes ordered by descending update time, then ID. `get(rootProjectId, id)` and `update(rootProjectId, id, patch)` return null for missing IDs. Update accepts `expectedRevision` and edits to title, completion, image references and body. Body edits may set the whole body, append text, or replace a string that occurs exactly once. New bodies and body edits allow up to 200,000 JavaScript string code units. A successful update returns `{ ok: true, note }` with the next revision. A stale revision returns `{ ok: false, code: 'revision_conflict', currentRevision }`. Repository instances in the Main process share a per-root write queue.
 
 `importLegacy(rootProjectId, record, images)` accepts Project-scoped `BoardRecord` values and a map of attachment filenames to bytes matching the record's image references. It preserves the supplied body verbatim and carries forward the source, origin, ID, category, timestamps and completion state. Missing completion and image metadata default to false and an empty array. Revision starts at 1. A single directory rename publishes each import with its image files and a `.legacy-import` receipt. A retry with the same input and intact imported images succeeds without replacing the destination, including after later edits. Changed input and destinations without matching receipts fail explicitly so callers can retain the source. Legacy discovery, authorization and source retirement belong to the caller.
+
+
+The root service publishes `notes/.legacy-cutover-v1` with the root ID followed by a newline after the entire legacy import succeeds. The marker survives individual Note moves or deletions. The service gates access on this marker and retains legacy inputs through import and retries.
+
+Before canonical Project removal, Main atomically writes one `project-storage-cleanup-v1/<projectId>.json` intent per authorized member. Each intent carries `{ id, rootId }` from the current Project snapshot. An orphan with missing ancestry can carry `{ id, rootId: id, orphan: true }` only when its Notes, images, Trash and legacy Project Board are empty. Recovery checks that invariant again before removing storage. After the config commit, Main clears each intent after its local cleanup succeeds. After restart, a live ID or unavailable config prevents deletion. Failed local cleanup keeps its intent for retry.
+
+### Root project Notes Trash
+
+`moveToTrash(rootProjectId, id, expectedRevision)` renames the whole managed directory to `projects/<rootProjectId>/trash/<13-digit Unix milliseconds>__<original folder name>/` with the original revision. The prefix supplies `trashedAt` in the Trash projection. Repository list and image reads resolve the active directory. `listTrash` and `readTrashImage` read the Trash directory under the same root queue. An undated entry may be restored or manually purged, and automatic expiry skips it.
+
+`restoreFromTrash` advances the revision before renaming back to the original folder name. Consumers reload the Trash entry after a failed restore because the revision write may already have succeeded. Both transfers accept the same revision conflict response as active writes and return null for a missing source. `moveBatchToTrash` applies targets in order under one queue slot.
+
+Main checks the owning IPC frame and resolves the canonical root. Manual purge takes a revision snapshot, requests native confirmation, and revalidates the frame, root and revisions before deletion. Empty Trash uses the snapshot taken before confirmation. The MCP tools `shelf_move_note_to_trash` and `shelf_restore_note` accept only `id` and `expectedRevision`; the trusted Main View binding supplies the root and Parent capability.
+
+The root queue also serializes retention and manual purge. A pending `.purge-<32 lowercase hex digits>` directory records a committed deletion. Shelf retries removal during the retention sweep, and a partially removed folder stays outside both active and Trash views. The sweep runs at startup and hourly for roots with a committed cutover marker. It never initiates legacy import. See [storage#8](../context/storage.md#storage8--trash-shares-the-root-notes-queue--decision).
 
 ## `<userData>/skills/` — Agent Skills plugin tree
 

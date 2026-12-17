@@ -22,6 +22,43 @@
   min-height: 0;
 }
 
+.notes-trash-heading {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-base);
+}
+
+.notes-trash-detail {
+  display: block;
+  padding: var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.notes-trash-detail h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+}
+
+.notes-trash-actions {
+  flex-wrap: wrap;
+}
+
+.notes-trash-actions .panel-button {
+  border-color: var(--border);
+}
+
+.notes-trash-detail .panel-status-badge {
+  margin-inline-end: var(--space-2);
+}
+
+.notes-trash-detail .notes-preview {
+  padding-inline: 0;
+}
+
+.notes-trash-detail figure {
+  margin: 0 0 var(--space-4);
+}
+
 .notes-textarea {
   /* grow to fill available space, but allow shrink so the images row below
    * can co-exist; keep a sensible min so the editor never looks cramped. */

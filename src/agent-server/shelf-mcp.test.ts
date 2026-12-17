@@ -46,7 +46,7 @@ describe('shelf MCP bridge server', () => {
       expect(response.status).toBe(401);
 
       await client.connect(new StreamableHTTPClientTransport(new URL(consultant.url), { requestInit: { headers: consultant.headers } }));
-      expect((await client.listTools()).tools.map(tool => tool.name)).toEqual(['shelf_submit_consultation']);
+      expect((await client.listTools()).tools.map(tool => tool.name)).toEqual(['list_notes', 'get_note', 'shelf_submit_consultation']);
     } finally {
       await client.close();
       consultant.close();
@@ -146,11 +146,14 @@ describe('shelf MCP bridge server', () => {
       'browser_fetch',
       'browser_open',
       'create_app_skill',
+      'create_note',
       'delete_app_skill_file',
       'get_app_skill',
       'get_board_message',
+      'get_note',
       'list_app_skills',
       'list_board_messages',
+      'list_notes',
       M.TOOL,
       'post_board_message',
       'propose_worktree_create',
@@ -161,6 +164,8 @@ describe('shelf MCP bridge server', () => {
       'shelf_consult_agent',
       'shelf_get_consultation',
       'shelf_stop_consultation',
+      'shelf_move_note_to_trash',
+      'shelf_restore_note',
       DELEGATION.TOOL.CONSUME,
       DELEGATION.TOOL.CANCEL,
       DELEGATION.TOOL.STATUS,
@@ -172,6 +177,7 @@ describe('shelf MCP bridge server', () => {
       DELEGATION.TOOL.START,
       DELEGATION.TOOL.RESULT,
       'update_app_skill',
+      'update_note',
       'write_app_skill_file',
     ].sort());
     expect(tools.find((t) => t.name === 'propose_worktree_create')?.inputSchema).toMatchObject({

@@ -189,21 +189,26 @@ In-page text search for DOM-based tabs (agent / web), which have no xterm `Searc
 
 ## notes (`shelfApi.notes`)
 
-The unified Notes panel uses the legacy Board readers during the transition. The read-only `shelfApi.agentBoard.list(projectId, scope)` and `shelfApi.agentBoard.get(projectId, id)` invoke `agent-board:list` and `agent-board:get`. The handlers require an existing Project and restrict results to agent-origin records. The legacy Notes IPC surface operates on user-origin records. The compatibility adapter displays the two project lists together and opens legacy App records through a separate read-only entry.
-
-Per-project Markdown notes store image filenames. The renderer calls `readImage(projectId, filename)` for bytes and renders a Blob URL.
+Agent Board provides a read-only projection of agent-origin records for the same root, plus legacy App records. Main resolves `projectId` through its canonical Project collection and requires the target Project’s current owner top frame. Detached windows can name their bound Project, which resolves to its root. The same check covers Quick Note, Board, images, writes and Trash. Notes and Board see the same root storage as MCP.
 
 | Method | Shape |
 |--------|-------|
-| `list(projectId)` | invoke `notes:list` → note metadata list |
-| `get(projectId, noteId)` | invoke `notes:get` → note |
-| `create(projectId)` | invoke `notes:create` → new note |
-| `quickCreate(projectId, body, images = [])` | invoke `notes:quick-create` |
-| `update(projectId, noteId, patch: { title?, isDone?, body?, images? })` | invoke `notes:update` |
-| `delete(projectId, noteId)` | invoke `notes:delete` |
-| `deleteAllDone(projectId)` | invoke `notes:delete-all-done` → `number` (deleted count) |
-| `saveImage(projectId, buffer: ArrayBuffer, ext)` | invoke `notes:save-image` → `string` (filename) |
-| `readImage(projectId, filename)` | invoke `notes:read-image` → `ArrayBuffer | null` |
+| `list(projectId)` | User Note metadata with `revision` |
+| `get(projectId, noteId)` | User Note with body and images |
+| `listRoot(projectId)` | Both origins as `RootMarkdownNoteSummary[]` with a whitespace-normalized excerpt of at most 160 code units and no body |
+| `getRoot(projectId, noteId)` | Full `MarkdownNote` or null |
+| `onChanged(callback)` | Subscribe to committed root changes for roots represented by Projects currently owned by this window. Callback receives `rootId` and subscription returns a disposer |
+| `create(projectId)` | Blank user Note metadata |
+| `quickCreate(projectId, body, images = [])` | Derive title and publish with `QuickNoteImage[]` attachments |
+| `update(projectId, noteId, patch)` | Changes `title`, `isDone`, `body` or `images` at `expectedRevision`. Resolves to `MarkdownNoteUpdateResult` or null |
+| `delete(projectId, noteId, expectedRevision)` | Move the complete Note folder to Trash at the supplied revision |
+| `deleteAllDone(projectId, targets)` | Process only the confirmed IDs and revisions, including Done records of both origins. Return per-ID `DoneNoteTrashResult[]` with move, conflict, missing, no longer Done, or failure status |
+| `saveImage(projectId, noteId, buffer, ext)` | Write attachment bytes and return the generated filename |
+| `readImage(projectId, noteId, filename)` | Read attachment bytes as `ArrayBuffer \| null` |
+
+### `shelfApi.notesTrash`
+
+The current Project owner frame may list Trash, read a referenced image at a confirmed revision, and restore an item using `{ id, expectedRevision }`. `purge(projectId, target)` accepts that target or `'all'`. Main captures a revision snapshot, shows a native confirmation in the originating window, then rechecks ownership and revisions before deleting. Restore increments the revision. Successful Trash changes use the existing root change event.
 
 ## skills (`shelfApi.skills`)
 

@@ -4,7 +4,10 @@ import type { ConsultationManager } from './consultation';
 import { AUTOPILOT as A, taskToolArgs } from '@shared/autopilot';
 import { WORKTREE_MERGE as M, WorktreeMergeFailure } from '@shared/worktree-merge';
 import { BOARD_OP } from '@shared/agent-message-board';
-import { getRecordRepository } from '../records/repository';
+import { getBoardRecord, listBoardRecords, postBoardRecord } from '../records/root-board';
+import { getRootNotes } from '../records/root-notes';
+import { NOTES_OP } from '@shared/markdown-note';
+import { noteToolArgs } from '@shared/markdown-note-schema';
 import { mergeWorktreeProject } from '../worktree/merge-service';
 import { validateWorktreeAgent } from '@shared/worktree-child-config';
 import { isWorktreeUnavailable } from '@shared/worktree';
@@ -42,6 +45,7 @@ import { shelfMcpAuthority } from './shelf-mcp-authority';
 import { DELEGATION as D } from '@shared/agent-delegation';
 import { requireDelegationRuntime, selectDelegationTarget } from './delegation-runtime';
 import { log } from '@shared/logger';
+import { notesTrashTools } from './notes-trash-tools';
 
 /** Per-call context the bridge threads in (which tab/project asked). */
 export interface AppToolContext {
@@ -169,6 +173,12 @@ function requireBoardProject(ctx: AppToolContext): string {
   return ctx.projectId;
 }
 
+function requireNoteAuthor(ctx: AppToolContext) {
+  const projectId = requireBoardProject(ctx);
+  if (!ctx.agentSessionId) throw new Error('Writing Notes requires an Agent session');
+  return { projectId, sessionId: ctx.agentSessionId, ...(ctx.agentViewId ? { viewId: ctx.agentViewId } : {}) };
+}
+
 let consultations: ConsultationManager | undefined;
 export function configureConsultationTools(manager: ConsultationManager) {
   consultations = manager;
@@ -180,22 +190,45 @@ function consultationTools(): ConsultationManager {
 }
 
 const REGISTRY: Record<string, AppToolDef> = {
+  ...notesTrashTools,
   [CONSULTATION_OP.LIST]: { safe: true, run: async (_args, ctx) => consultationTools().list(ctx) },
   [CONSULTATION_OP.CONSULT]: { safe: false, run: async (args, ctx) => consultationTools().consult(args, ctx) },
   [CONSULTATION_OP.GET]: { safe: true, run: async (args, ctx) => consultationTools().get(args, ctx) },
   [CONSULTATION_OP.STOP]: { safe: false, run: async (args, ctx) => consultationTools().stop(args, ctx) },
   [CONSULTATION_OP.SUBMIT]: { safe: false, run: async (args, ctx) => consultationTools().submit(args, ctx) },
-  [BOARD_OP.POST]: { safe: false, run: async (args, ctx) => {
-    const projectId = requireBoardProject(ctx);
-    if (!ctx.agentSessionId) throw new Error('Posting to the message board requires an Agent session');
-    return getRecordRepository().post(args, {
-      projectId, sessionId: ctx.agentSessionId, ...(ctx.agentViewId ? { viewId: ctx.agentViewId } : {}),
-    });
-  } },
+  [BOARD_OP.POST]: { safe: false, run: async (args, ctx) => postBoardRecord(args, requireNoteAuthor(ctx)) },
   [BOARD_OP.LIST]: { safe: true, run: async (args, ctx) => ({
-    messages: await getRecordRepository().list(args, requireBoardProject(ctx)),
+    messages: await listBoardRecords(args, requireBoardProject(ctx)),
   }) },
-  [BOARD_OP.GET]: { safe: true, run: async (args, ctx) => getRecordRepository().get(args, requireBoardProject(ctx)) },
+  [BOARD_OP.GET]: { safe: true, run: async (args, ctx) => getBoardRecord(args, requireBoardProject(ctx)) },
+  [NOTES_OP.LIST]: { safe: true, run: async (args, ctx) => {
+    const { category, isDone, limit = 30 } = noteToolArgs.LIST.parse(args);
+    return { notes: (await getRootNotes().list(requireBoardProject(ctx)))
+      .filter(note => (category === undefined || note.category === category) && (isDone === undefined || note.isDone === isDone))
+      .slice(0, limit).map(({ body: _body, ...summary }) => summary) };
+  } },
+  [NOTES_OP.GET]: { safe: true, run: async (args, ctx) => {
+    const { id, startLine, endLine } = noteToolArgs.GET.parse(args);
+    const start = startLine ?? 1;
+    if (endLine !== undefined && endLine < start) throw new Error('endLine must be at least startLine');
+    const note = await getRootNotes().get(requireBoardProject(ctx), id);
+    if (!note) throw new Error('Note not found');
+    if (startLine === undefined && endLine === undefined) return note;
+    // Retain line endings in the selected section, including CRLF.
+    const lines = note.body.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+    return { ...note, body: lines.slice(start - 1, endLine).join(''), startLine: start, totalLines: lines.length };
+  } },
+  [NOTES_OP.CREATE]: { safe: false, run: async (args, ctx) => {
+    const { category = 'note', ...fields } = noteToolArgs.CREATE.parse(args);
+    return getRootNotes().createAgent(requireNoteAuthor(ctx), { ...fields, category });
+  } },
+  [NOTES_OP.UPDATE]: { safe: false, run: async (args, ctx) => {
+    const { id, ...patch } = noteToolArgs.UPDATE.parse(args);
+    const { projectId } = requireNoteAuthor(ctx);
+    const result = await getRootNotes().update(projectId, id, patch);
+    if (!result) throw new Error('Note not found');
+    return result;
+  } },
   [A.OP.LIST]: { safe: true, run: async (args, ctx) => {
     taskToolArgs.LIST.strict().parse(args);
     const { api, caller } = taskCaller(ctx); return api.list(caller);
@@ -548,12 +581,14 @@ export function isKnownAppToolOp(op: string): boolean {
 
 /** Run an app-tool op. Never throws — failures come back as `{ ok:false, error }`. */
 export async function handleAppTool(op: string, args: Record<string, unknown> = {}, ctx: AppToolContext = {}): Promise<AppToolResult> {
-  if (ctx.consultationId && op !== CONSULTATION_OP.SUBMIT && op !== SHELF_MCP.AUTHORIZE) {
-    return { ok: false, error: 'Consultant sessions can only submit their conclusions' };
+  if (ctx.consultationId && op !== CONSULTATION_OP.SUBMIT && op !== SHELF_MCP.AUTHORIZE
+      && op !== NOTES_OP.LIST && op !== NOTES_OP.GET) {
+    return { ok: false, error: 'Consultants can read Notes and submit their conclusions' };
   }
   const def = REGISTRY[op];
   if (!def) return { ok: false, error: `unknown app_tool op: ${op}` };
   try {
+    if (ctx.consultationId) consultationTools().authorizeConsultant(ctx);
     return { ok: true, data: await def.run(args, ctx) };
   } catch (err: any) {
     if (err instanceof WorktreeMergeFailure) return { ok: false, error: err.message, data: err.result };

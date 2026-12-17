@@ -1,3 +1,4 @@
+import { NOTES_TOOL } from './markdown-note';
 import type { AutopilotWorkerRole } from './autopilot';
 import { providerLabel } from './agent-providers';
 import type { AgentProvider } from './types';
@@ -24,6 +25,8 @@ export const CONSULTATION_TOOL = {
   STOP: 'shelf_stop_consultation',
   SUBMIT: 'shelf_submit_consultation',
 } as const;
+
+export const CONSULTANT_SHELF_TOOLS = [NOTES_TOOL.LIST, NOTES_TOOL.GET, CONSULTATION_TOOL.SUBMIT] as const;
 
 export const CONSULTATION_OP = {
   LIST: 'consultation.list',

@@ -75,6 +75,8 @@ The consultation runtime tests exercise the five-minute timer after turn drain a
 
 [Narrow tab bar E2E](../e2e/tab-bar-layout.spec.ts) waits for background terminal startup output to add the unread badges before measuring the available wheel scroll distance. The badges widen the tab strip content even after the viewport has resized. The test verifies the end of the scroll, visibility of the last tab and terminal focus. [Attention Queue E2E](../e2e/attention-queue.spec.ts) verifies the reopened queue's focus and initial selection before sending the navigation key.
 
+Consultant Notes coverage exercises Claude's SDK permission callback and PreToolUse, Copilot and Antigravity ACP permission requests, and Codex thread configuration and escalation rejection. Main tests verify consultation identity, transport liveness, same-root reads, rejected cross-root access, and rejected Notes writes. These checks use provider fixtures.
+
 ## Performance Metrics
 
 `npm run test:e2e -- e2e/performance-metrics.spec.ts` checks the fake-provider turn through the composer and reads the persisted timings, permission wait, provider pin, hibernate, and wake. Seeded SQLite data exercises both entry points on macOS, singleton reuse, tab and filter behavior, column-specific tones, the memory hover readout, and the transactional reset. Playwright saves the expanded Response Latency table, Lifecycle & Stability, and Memory Trend views.
@@ -330,7 +332,15 @@ Antigravity Auto 的 adapter unit 驗證一般 View、worker、精確的單次�
 
 共用紀錄的 scope、持久化、短 ID 碰撞與舊版本相容性由 `src/main/records/repository.test.ts` 驗證。MCP 註冊及回執見 `src/agent-server/shelf-tool-contract.test.ts`。執行 `npm run test:e2e -- e2e/app-tool.spec.ts --grep 'agent board'` 可驗證 fake provider 經 main 讀寫、新舊 ID 查詢及 Notes／Agent Board 的來源分流。Provider adapter 的安靜呈現由各自的 translator 測試覆蓋。Copilot 的 MCP title 和 terminal status 可用原生 ACP CLI、loopback 模擬推論及 MCP 成功／錯誤 fixture 核對。這些證據不涵蓋真實模型服務。
 
-`npm run test:unit -- src/main/records/legacy-migration.integration.test.ts` 在暫存使用者資料目錄連接舊紀錄遷移、Markdown repository、Project 設定寫入和實際本機儲存清理。案例核對缺圖與來源衝突後的重試、已編輯目標、不同原始專案的同名附件，以及 child 清理後重開 repository 的讀取結果。此接線以測試注入，正式切換條件見 [storage#7](context/storage.md#storage7--legacy-project-records-migrate-by-root--decision)。
+`npm run test:unit -- src/main/records/legacy-migration.integration.test.ts` 在暫存使用者資料目錄連接舊紀錄遷移、Markdown repository、Project 設定寫入和實際本機儲存清理。案例核對缺圖與來源衝突後的重試、已編輯目標、不同原始專案的同名附件，以及 child 清理後重開 repository 的讀取結果。正式切換與復原由 [storage#7](context/storage.md#storage7--legacy-project-records-migrate-by-root--decision) 說明。
+
+`npm run test:unit -- src/main/records/root-notes-service.test.ts` 用隔離 profile 核對並行切換、來源失敗重試、重啟後避免重匯已移除筆記、全組移除及未提交清理意圖的處理。`e2e/app-tool.spec.ts` 從 child IPC 建立筆記，再經父專案的 fake Agent 橋接讀寫。也核對範圍讀取、舊 App Board 唯讀、Project Board 相容。`e2e/notes.spec.ts` 核對 Quick Note 與既有編輯器的貼圖，以及 revision 衝突保留草稿和呈現錯誤。衝突畫面保存在 Playwright output。
+
+`npm run test:unit -- src/main/records/markdown-note-trash.test.ts src/main/agent/notes-trash-tools.test.ts` 核對 root 共用佇列、同名與解除引用的附件、revision 衝突、還原競爭、到期門檻、無效日期／設定、永久刪除重試及可信 Agent 授權。`npm run test:e2e -- e2e/notes-trash.spec.ts` 使用隔離 Electron profile，經 preload 與 Main IPC 驗證還原、拒絕及確認清空，並從 Settings 保存保留天數及擷取產品截圖。啟動案例比較有效與無效的設定，核對保護未到期、日期不明及作用中資料。
+
+`e2e/notes-trash.spec.ts` also seeds a legacy root and child, confirms that startup retention leaves migration untouched, deletes the child, reads its imported attachment through Trash, restores at the confirmed revision, and verifies after restart that a purged root Note stays absent while its original legacy file remains. `e2e/app-tool.spec.ts` confirms both User and Agent Done revisions in the Notes panel and exercises Parent MCP move/restore against the same IPC-visible Trash.
+
+`npm run test:unit -- src/main/bootstrap.test.ts src/main/records/notes-trash-service.test.ts` 核對損毀 Config 備份後的政策、一般舊設定預設、執行中重讀不一致與缺檔。Trash E2E 亦驗證損毀 Config 備份後關閉、重啟仍保留舊筆記，以及保存有效政策後再啟動恢復清理。
 
 Shelf 內建 HTTP MCP 的工具探索可從 main debug log 的 `[shelf-mcp] Discovery response` 查證。以時間和 `endpointId` 對照 `initialize`、`tools/list` 的 HTTP 狀態與實際回應的 `toolNames`；授權失敗另記 `Unauthorized request`。這只能證明 Shelf 端回傳了哪些工具。Copilot 模型端的搜尋結果要另外對照該 session 的 `tool_search_output`。
 
@@ -587,6 +597,8 @@ Agent Profiles 的單元測試核對設定遷移、明確空清單、穩定 ID �
 
 [訂閱隔離測試](../src/renderer/store-subscriptions.test.ts) 核對四個 leaf store 的更新皆不通知全域 store。[記憶體 runtime 測試](../src/main/process-memory-manager.test.ts) 用假計時器核對每五分鐘的診斷取樣，以及停用、啟用、立即發布與再次停用。[記憶體 IPC 測試](../src/main/ipc/process-memory.test.ts) 核對停用時不派送與不提供 hydration 摘要。[Shell layout E2E](../e2e/shell-layout.spec.ts) 經 Electron 設定 IPC 核對即時顯示、停用後隱藏及重載後的摘要 hydration。Updater、Agent init gate、Sidebar connected filter 與 Features spec 涵蓋更新提示、重連、側欄及 Terminal。
 
+
+`e2e/detached-project-window.spec.ts` 的 detached Quick Note 案例使用隔離 Project 驗證同視窗建立與讀取筆記，並拒絕對另一 root 發送 Notes 或 Agent Board IPC。`src/main/ipc/notes.test.ts` 涵蓋所有 Notes／Board channels 的合法 Main／detached top frame、非 owner、iframe、未知 Project，以及 root 通知收件者在視窗交接時的範圍。
 
 ## 文字欄位與頁內搜尋焦點
 

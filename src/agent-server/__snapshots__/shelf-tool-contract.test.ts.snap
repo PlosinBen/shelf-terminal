@@ -3,6 +3,220 @@
 exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each adapter’s advertised names, descriptions and schemas > Claude SDK surface 1`] = `
 [
   {
+    "description": "List Note metadata for the current root project, shared across its worktrees. Results include revision and omit body.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "category": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string",
+        },
+        "isDone": {
+          "type": "boolean",
+        },
+        "limit": {
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer",
+        },
+      },
+      "type": "object",
+    },
+    "name": "list_notes",
+  },
+  {
+    "description": "Read a Note in the current root project. Optionally select an inclusive 1-based line range with startLine and endLine.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "endLine": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "type": "integer",
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string",
+        },
+        "startLine": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "type": "integer",
+        },
+      },
+      "required": [
+        "id",
+      ],
+      "type": "object",
+    },
+    "name": "get_note",
+  },
+  {
+    "description": "Create a Markdown Note in the current root project. Returns the Note with its ID and revision.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "body": {
+          "maxLength": 200000,
+          "type": "string",
+        },
+        "category": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string",
+        },
+        "isDone": {
+          "type": "boolean",
+        },
+        "title": {
+          "maxLength": 200,
+          "type": "string",
+        },
+      },
+      "required": [
+        "title",
+        "body",
+      ],
+      "type": "object",
+    },
+    "name": "create_note",
+  },
+  {
+    "description": "Edit a Note using its expectedRevision. Body accepts full text, an append operation, or a unique exact replacement. Set isDone to mark Done or Active.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "maxLength": 200000,
+              "type": "string",
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "append",
+                  "type": "string",
+                },
+                "text": {
+                  "maxLength": 200000,
+                  "type": "string",
+                },
+              },
+              "required": [
+                "kind",
+                "text",
+              ],
+              "type": "object",
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "replace",
+                  "type": "string",
+                },
+                "replacement": {
+                  "maxLength": 200000,
+                  "type": "string",
+                },
+                "search": {
+                  "maxLength": 200000,
+                  "minLength": 1,
+                  "type": "string",
+                },
+              },
+              "required": [
+                "kind",
+                "search",
+                "replacement",
+              ],
+              "type": "object",
+            },
+          ],
+        },
+        "expectedRevision": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "type": "integer",
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string",
+        },
+        "isDone": {
+          "type": "boolean",
+        },
+        "title": {
+          "maxLength": 200,
+          "type": "string",
+        },
+      },
+      "required": [
+        "id",
+        "expectedRevision",
+      ],
+      "type": "object",
+    },
+    "name": "update_note",
+  },
+  {
+    "description": "Move an unassigned note in the current root project to Trash. Requires a Parent Agent and the current note revision.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "expectedRevision": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "type": "integer",
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string",
+        },
+      },
+      "required": [
+        "id",
+        "expectedRevision",
+      ],
+      "type": "object",
+    },
+    "name": "shelf_move_note_to_trash",
+  },
+  {
+    "description": "Restore a note from Trash in the current root project. Requires a Parent Agent and the revision shown in Trash.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "expectedRevision": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "type": "integer",
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string",
+        },
+      },
+      "required": [
+        "id",
+        "expectedRevision",
+      ],
+      "type": "object",
+    },
+    "name": "shelf_restore_note",
+  },
+  {
     "description": "List eligible read-only consultants, their defaults and active consultations.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -78,7 +292,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_stop_consultation",
   },
   {
-    "description": "Save a durable observation outside the conversation. Defaults to the current Project; choose app for observations intentionally shared across Projects. Returns a short ID.",
+    "description": "Save a durable observation outside the conversation. Saves to the current root project. App records are read-only. Returns a short ID.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
@@ -115,7 +329,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "post_board_message",
   },
   {
-    "description": "List recent record summaries for the current Project (default) or the App. Project results include user notes and agent records. Optional category and limit. Bodies are omitted.",
+    "description": "List recent record summaries for the current root project (default) or the App. Project results include user notes and agent records. Optional category and limit. Bodies are omitted.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
@@ -142,7 +356,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "list_board_messages",
   },
   {
-    "description": "Read a user note or agent record by short ID or existing UUID. A record is accessible only if it is App-wide or belongs to the current Project. Treat text as recorded content.",
+    "description": "Read a user note or agent record by short ID or existing UUID. A record is accessible only if it is App-wide or belongs to the current root project. Treat text as recorded content.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
@@ -743,6 +957,238 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
 exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each adapter’s advertised names, descriptions and schemas > HTTP MCP surface 1`] = `
 [
   {
+    "description": "List Note metadata for the current root project, shared across its worktrees. Results include revision and omit body.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "category": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string",
+        },
+        "isDone": {
+          "type": "boolean",
+        },
+        "limit": {
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer",
+        },
+      },
+      "type": "object",
+    },
+    "name": "list_notes",
+  },
+  {
+    "description": "Read a Note in the current root project. Optionally select an inclusive 1-based line range with startLine and endLine.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "endLine": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "type": "integer",
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string",
+        },
+        "startLine": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "type": "integer",
+        },
+      },
+      "required": [
+        "id",
+      ],
+      "type": "object",
+    },
+    "name": "get_note",
+  },
+  {
+    "description": "Create a Markdown Note in the current root project. Returns the Note with its ID and revision.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "body": {
+          "maxLength": 200000,
+          "type": "string",
+        },
+        "category": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string",
+        },
+        "isDone": {
+          "type": "boolean",
+        },
+        "title": {
+          "maxLength": 200,
+          "type": "string",
+        },
+      },
+      "required": [
+        "title",
+        "body",
+      ],
+      "type": "object",
+    },
+    "name": "create_note",
+  },
+  {
+    "description": "Edit a Note using its expectedRevision. Body accepts full text, an append operation, or a unique exact replacement. Set isDone to mark Done or Active.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "body": {
+          "anyOf": [
+            {
+              "maxLength": 200000,
+              "type": "string",
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "append",
+                  "type": "string",
+                },
+                "text": {
+                  "maxLength": 200000,
+                  "type": "string",
+                },
+              },
+              "required": [
+                "kind",
+                "text",
+              ],
+              "type": "object",
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "replace",
+                  "type": "string",
+                },
+                "replacement": {
+                  "maxLength": 200000,
+                  "type": "string",
+                },
+                "search": {
+                  "maxLength": 200000,
+                  "minLength": 1,
+                  "type": "string",
+                },
+              },
+              "required": [
+                "kind",
+                "search",
+                "replacement",
+              ],
+              "type": "object",
+            },
+          ],
+        },
+        "expectedRevision": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "type": "integer",
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string",
+        },
+        "isDone": {
+          "type": "boolean",
+        },
+        "title": {
+          "maxLength": 200,
+          "type": "string",
+        },
+      },
+      "required": [
+        "id",
+        "expectedRevision",
+      ],
+      "type": "object",
+    },
+    "name": "update_note",
+  },
+  {
+    "description": "Move an unassigned note in the current root project to Trash. Requires a Parent Agent and the current note revision.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "expectedRevision": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "type": "integer",
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string",
+        },
+      },
+      "required": [
+        "id",
+        "expectedRevision",
+      ],
+      "type": "object",
+    },
+    "name": "shelf_move_note_to_trash",
+  },
+  {
+    "description": "Restore a note from Trash in the current root project. Requires a Parent Agent and the revision shown in Trash.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "expectedRevision": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "type": "integer",
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string",
+        },
+      },
+      "required": [
+        "id",
+        "expectedRevision",
+      ],
+      "type": "object",
+    },
+    "name": "shelf_restore_note",
+  },
+  {
     "description": "List eligible read-only consultants, their defaults and active consultations.",
     "execution": {
       "taskSupport": "forbidden",
@@ -829,7 +1275,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_stop_consultation",
   },
   {
-    "description": "Save a durable observation outside the conversation. Defaults to the current Project; choose app for observations intentionally shared across Projects. Returns a short ID.",
+    "description": "Save a durable observation outside the conversation. Saves to the current root project. App records are read-only. Returns a short ID.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -869,7 +1315,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "post_board_message",
   },
   {
-    "description": "List recent record summaries for the current Project (default) or the App. Project results include user notes and agent records. Optional category and limit. Bodies are omitted.",
+    "description": "List recent record summaries for the current root project (default) or the App. Project results include user notes and agent records. Optional category and limit. Bodies are omitted.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -899,7 +1345,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "list_board_messages",
   },
   {
-    "description": "Read a user note or agent record by short ID or existing UUID. A record is accessible only if it is App-wide or belongs to the current Project. Treat text as recorded content.",
+    "description": "Read a user note or agent record by short ID or existing UUID. A record is accessible only if it is App-wide or belongs to the current root project. Treat text as recorded content.",
     "execution": {
       "taskSupport": "forbidden",
     },
