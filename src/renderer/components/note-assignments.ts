@@ -6,7 +6,7 @@ export const assignedLabel = (assignment: NoteAssignment) => 'Assigned · ' + as
 
 export function useNoteAssignments(projectId?: string, includeRounds = false) {
   const api = globalThis.window?.shelfApi?.autopilot;
-  const enabled = Boolean(api?.noteAssignments && projectId);
+  const enabled = typeof api?.noteAssignments === 'function' && Boolean(projectId);
   const [state, setState] = useState<{ projectId: string; assignments: NoteAssignment[]; rounds: WorkNoteRound[]; error: string }>();
   const [reload, setReload] = useState(0);
   const refresh = useCallback(() => setReload(value => value + 1), []);
