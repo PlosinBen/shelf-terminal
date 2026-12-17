@@ -30,6 +30,11 @@ function isUser(note: MarkdownNote) {
   return note.origin === RECORD_ORIGIN.USER;
 }
 
+function notesUser(event: Electron.IpcMainInvokeEvent, projectId: string) {
+  requireNotesProjectFrame(event, projectId);
+  return { kind: 'user' } as const;
+}
+
 export function registerNotesHandlers(): void {
   ipcMain.handle(IPC.NOTES_LIST, async (event, projectId: string) =>
     (await getRootNotes().list(requireNotesProjectFrame(event, projectId))).filter(isUser).map(metadata));
@@ -62,7 +67,8 @@ export function registerNotesHandlers(): void {
   });
 
   ipcMain.handle(IPC.NOTES_UPDATE, async (event, { projectId, noteId, patch }) =>
-    getRootNotes().update(requireNotesProjectFrame(event, projectId), noteId, patchSchema.parse(patch)));
+    getRootNotes().update(requireNotesProjectFrame(event, projectId), noteId, patchSchema.parse(patch),
+      () => notesUser(event, projectId)));
 
   ipcMain.handle(IPC.NOTES_DELETE, async (event, { projectId, noteId, expectedRevision }) => {
     const authorize = () => { requireNotesProjectFrame(event, projectId); };
@@ -84,7 +90,8 @@ export function registerNotesHandlers(): void {
   ipcMain.handle(IPC.NOTES_SAVE_IMAGE, async (event, payload: { projectId: string; noteId: string; buffer: ArrayBuffer; ext: string }) => {
     const projectId = requireNotesProjectFrame(event, payload.projectId);
     const filename = imageName(payload.ext);
-    await getRootNotes().writeImage(projectId, payload.noteId, filename, new Uint8Array(payload.buffer));
+    await getRootNotes().writeImage(projectId, payload.noteId, filename, new Uint8Array(payload.buffer),
+      () => notesUser(event, projectId));
     return filename;
   });
 

@@ -21,3 +21,11 @@ related:
 ## Attachments
 
 The editor loads images through the note-scoped reader and displays their Blob URLs. The shared Markdown renderer leaves image URLs inert. Versioned edits use `./images/<filename>` references. Removing the final reference updates the attachment list. File retention belongs to the note service. Quick Note previews use staged Blobs before submitting attachment bytes with the new note.
+
+## Assignment access in Main
+
+[Root Notes service](../../src/main/records/root-notes-service.ts) accepts trusted Main queries for the active assignment by root and Note ID, the presence of active assignments during whole-root removal, and the round binding for a result. The assignment ID identifies one ownership period across rounds. The provider supplies a new ID after release and reassignment. A reference Note carries no grant.
+
+Main resolves Agent identity and role from the live Project and View. An assigned Parent can send a standalone append with `expectedRevision`. The assigned Worker and the user can edit the Note. An assigned Note stays Active until acceptance, and Trash, permanent deletion and whole-root removal require prior release. Staging attachments uses the live author check. Publishing attachment references uses the versioned update. Root Notes and Trash writes run under the root queue. Assignment changes must use the same queue. A callback in `withAssignmentNote` receives the current Note and must avoid re-entering that queue.
+
+For a bound submission, `submitWithNote` checks the authenticated caller, delegation, round binding, assignment ID and current Note revision before synchronously recording the report inside the root queue. The round query must reject unknown work IDs and an omitted work ID for a bound submission. It returns no binding for a verified legacy submission only. The work snapshot's revision describes dispatch. `workNoteRevision` describes what the Worker last checked before submitting.

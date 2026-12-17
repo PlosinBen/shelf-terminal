@@ -27,6 +27,7 @@ export function createRootNotesCleanup(
     const intent = intentSchema.parse(JSON.parse(await fs.readFile(file, 'utf8')));
     if (intent.id !== id) throw new Error(`Project storage cleanup identity mismatch: ${id}`);
     await notes.withRoot(intent.rootId, async () => {
+      if (id === intent.rootId) notes.assertRootRemovable(id);
       if (intent.orphan) await assertOrphanNotesEmpty(userData, id);
       await removeStorage(id);
       await fs.rm(file, { force: true });
