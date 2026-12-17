@@ -122,3 +122,56 @@ describe.skipIf(process.platform === 'win32')('POSIX source filesystem', () => {
     await expect(remote.list(folder + '-link')).rejects.toThrow();
   });
 });
+
+it.each([
+  ['missing output', ''],
+  ['bare base64 prefix at a four-character boundary', 'YWJj'],
+  ['truncated JSON', '{"size":6,"data":"YWJj'],
+  ['short decoded payload', '{"size":6,"data":"YWJj"}'],
+])('rejects %s and retries only the failed remote file', async (_description, incompleteOutput) => {
+  const exec = vi.fn(async () => ({ stdout: '', stderr: '' }));
+  const normalBody = JSON.stringify({ size: 3, data: 'YWJj' });
+  exec.mockResolvedValueOnce({
+    stdout: JSON.stringify({
+      folder: '/work', identity: '1:2',
+      entries: [{ name: 'Empty.md', directory: false }, { name: 'Retry.md', directory: false }],
+    }),
+    stderr: '',
+  }).mockResolvedValueOnce({ stdout: '{"size":0,"data":""}', stderr: '' })
+    .mockResolvedValueOnce({ stdout: incompleteOutput, stderr: '' })
+    .mockResolvedValueOnce({ stdout: normalBody, stderr: '' });
+  const session = createNotesImportSession('project');
+  const { files: [empty, retry] } = await session.remote(remoteImportSource({ exec }), '/work');
+  const create = vi.fn(async () => ({ id: 'created' }));
+
+  await expect(session.commit([empty.id, retry.id], create)).resolves.toMatchObject([
+    { ...empty, ok: true }, { ...retry, ok: false, error: expect.stringMatching(/invalid|incomplete/i) },
+  ]);
+  expect(create).toHaveBeenCalledExactlyOnceWith('project', expect.objectContaining({ title: 'Empty.md', body: '' }));
+  await expect(session.commit([retry.id], create)).resolves.toMatchObject([{ ...retry, ok: true }]);
+  expect(create).toHaveBeenLastCalledWith('project', expect.objectContaining({ title: 'Retry.md', body: 'abc' }));
+});
+
+it.skipIf(process.platform === 'win32')('guides users to local import when Python is missing or too old', async () => {
+  const exec = promisify(execFile);
+  const actualPython = (await exec('/bin/sh', ['-c', 'command -v python3'])).stdout.trim();
+  const remote = remoteImportSource({
+    exec: (cwd, command) => exec('/bin/sh', ['-c', command], {
+      cwd, env: { PATH: temp, SHELF_TEST_PYTHON: actualPython },
+    }),
+  });
+  const help = 'Remote import requires a compatible Python 3.7+ installation. Save the files to this computer and use Import local files.';
+  await expect(remote.list('/work')).rejects.toThrow(help);
+  await writeFile(path.join(temp, 'python3'), `#!/bin/sh
+shift 2
+exec "$SHELF_TEST_PYTHON" -I -c 'import sys; sys.version_info = (3, 6); sys.argv = sys.argv[1:]; exec(sys.argv[0])' "$@"
+`, { mode: 0o755 });
+  await expect(remote.list('/work')).rejects.toThrow(help);
+});
+
+it('keeps raw command errors and remote tracebacks out of import messages', async () => {
+  const remote = remoteImportSource({
+    exec: async () => { throw new Error('Traceback (most recent call last):\nCommand failed: python3 -I -c private-script'); },
+  });
+  await expect(remote.list('/work')).rejects.toThrow(/^Could not run the remote file reader\./);
+});

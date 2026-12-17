@@ -142,3 +142,31 @@ test('browses a remote folder one level at a time and imports only checked files
   await expect(dialog).toHaveCount(0);
   await rm(folder, { recursive: true });
 });
+
+test('offers local import when a remote project has no compatible Python reader', async ({ shelfApp }, testInfo) => {
+  test.skip(process.platform === 'win32', 'The isolated POSIX transport fixture runs on macOS and Linux.');
+  const { page, userDataDir } = shelfApp;
+  await selectTheme(page, 'tokyo-night');
+  const emptyPath = path.join(userDataDir, 'empty-path');
+  await mkdir(emptyPath);
+  const remote = remoteImportSource({
+    exec: (cwd, command) => exec('/bin/sh', ['-c', command], { cwd, env: { PATH: emptyPath } }),
+  });
+  const session = createNotesImportSession('child');
+  await mountImport(page, {
+    start: () => session.remote(remote, '/work'),
+    browse: async () => { throw new Error('Unexpected folder selection'); },
+    commit: async () => { throw new Error('Unexpected import'); },
+    close: async () => {},
+  }, 'remote');
+
+  const dialog = page.getByRole('dialog', { name: 'Import remote files' });
+  const message = dialog.getByRole('alert');
+  await expect(message).toContainText('Remote import requires a compatible Python 3.7+ installation.');
+  await expect(message).toContainText('Save the files to this computer and use Import local files.');
+  await expect(message).not.toContainText(/Traceback|Command failed|python3 -I/);
+  await expect(dialog.getByRole('button', { name: 'Import selected' })).toBeDisabled();
+  await page.screenshot({ path: testInfo.outputPath('notes-import-remote-python-unavailable.png') });
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+});
