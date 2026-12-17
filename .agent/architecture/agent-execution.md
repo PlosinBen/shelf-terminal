@@ -213,6 +213,8 @@ collected data. This flow does not restart unfinished executions or persist othe
 
 User Notes and Agent Board posts enter the same App-owned record repository. Main binds their origin and scope at creation. The repository resolves persisted records to one model, including existing Notes that retain their original IDs and files. The Notes and Agent Board views select their respective origins. Agent MCP reads can query both origins in the caller's Project and App visibility boundaries. Agent writes create agent-origin records.
 
+The standalone Markdown repository groups project records under a caller-authorized root project while preserving the creating project and Agent View source. It exposes a single-record import boundary for a migration coordinator. The active Notes, Agent Board and MCP flows continue to use the shared record repository. See [Markdown note persistence](../contracts/persistence-formats.md#root-project-markdown-note-repository).
+
 ## Explicit app skill execution
 
 Main binds a command submission to a specific source skill and content identity while preserving its canonical message. The execution plane owns FIFO timing, then requests authorization from the source owner after dequeue over a separate control lane. The response is bound to the live process and execution; the provider resolves the host-native target only after approval. Failed validation terminates that execution and leaves subsequent queue items runnable. Stop cancels both pending validation and queued validation generations. Command aliases can change without redirecting a bound turn.
