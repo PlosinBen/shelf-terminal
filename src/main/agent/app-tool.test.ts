@@ -252,6 +252,19 @@ describe('app-tool dispatcher (worktree proposals)', () => {
     });
   });
 
+  it('passes Work and reference Note revision snapshots to the Create proposal', async () => {
+    getProjects.mockReturnValue([{ id: 'base', name: 'Base', cwd: '/repo', connection: { type: 'local' },
+      agentViews: { caller: { provider: CODEX_PROVIDER } } }]);
+    const workNote = { id: 'work', revision: 4 };
+    const referenceNotes = [{ id: 'reference', revision: 2 }];
+    const result = await handleAppTool('worktree.propose_create', { workNote, referenceNotes },
+      { projectId: 'base', agentViewId: 'caller' });
+    expect(result).toMatchObject({ ok: true, data: { workNote, referenceNotes } });
+    expect(send).toHaveBeenCalledWith('worktree:propose-create', {
+      projectId: 'base', sourceAgentSessionId: 'caller', notePaths: [], workNote, referenceNotes,
+    });
+  });
+
   it.each(['unknown', '', null, 42, FAKE_PROVIDER])('rejects invalid or hidden agent %j without opening UI', async (agent) => {
     vi.stubEnv('DEV', false);
     try {

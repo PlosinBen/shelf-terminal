@@ -413,7 +413,10 @@ function submitHandoff(tabId: string, message: AgentInputMessage, fold?: Handoff
 const delegations = createDelegationService({
   activeParent: ref => autopilot.activeParent(ref),
   requireActiveTask: (caller, worker) => autopilot.requireActiveTask(caller, worker),
-  closing: ref => autopilot.closing(ref), recordWork: (ref, id, work) => autopilot.recordWork(ref, id, work),
+  closing: ref => autopilot.closing(ref),
+  recordWork: (ref, id, work, notes, check) => autopilot.recordWork(ref, id, work, notes, check),
+  checkWorkNote: (id, work) => autopilot.checkWorkNote(id, work),
+  rollbackUndeliveredNote: (id, work) => autopilot.rollbackUndeliveredNote(id, work),
   catalog: () => autopilot.catalog(), connect: ref => autopilot.connect(ref), occupied: ref => autopilot.occupied(ref),
   views: delegationViews, mintId: () => crypto.randomUUID(), changed: publishDelegations,
   consultPending: tabId => consultations.hasPending(tabId),
@@ -550,7 +553,10 @@ export function initAgentManager(
     const current = preferenceQueries.get(sender);
     if (current?.requestId === requestId) current.abort.abort();
   });
-  ipcMain.handle(D.IPC.CREATE, (_event, request: WorktreeHandoff) => autopilot.handoff(request));
+  ipcMain.handle(D.IPC.CREATE, (event, request: WorktreeHandoff) => {
+    requireMainWindowFrame(event);
+    return autopilot.handoff(request);
+  });
   ipcMain.handle(D.IPC.CURRENT, event => {
     requireMainWindowFrame(event);
     return delegations.snapshots();
@@ -576,7 +582,7 @@ export function initAgentManager(
         case D.ACTION.INTERVENE: return { ok: true, data: delegations.intervene(payload.id, true) };
         case D.ACTION.RESUME: return { ok: true, data: delegations.intervene(payload.id, false) };
         case D.ACTION.EXTRACT: return { ok: true, data: await delegations.extract(payload.id) };
-        case D.ACTION.STOP: autopilot.detach(payload.id); delegations.stop(payload.id, payload.discard === true); return { ok: true };
+        case D.ACTION.STOP: await autopilot.detach(payload.id); delegations.stop(payload.id, payload.discard === true); return { ok: true };
         default: throw new Error('Unknown delegation action');
       }
     } catch (error) { log.warn('agent', `delegation action id=${payload?.id}: ${String(error)}`); return { ok: false, error: String(error) }; }

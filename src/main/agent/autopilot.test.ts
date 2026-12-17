@@ -45,7 +45,7 @@ function setup(views = () => [parent, worker], retryInitialization?: (view: Dele
   const deliver = vi.fn().mockResolvedValue({ state: 'received' });
   const input = vi.fn().mockResolvedValue(undefined);
   const service = createDelegationService({ views, deliver, changed: () => {}, mintId: () => crypto.randomUUID(),
-    recordWork: (ref, id, workId): void => runtime.recordWork(ref, id, workId),
+    recordWork: (ref, id, workId, notes, check) => runtime.recordWork(ref, id, workId, notes, check),
     requireActiveTask: (caller, target): void => runtime.requireActiveTask(caller, target) });
   const runtime = createAutopilot({ views, input, service, window: () => null, retryInitialization });
   return { runtime, input, deliver, service };

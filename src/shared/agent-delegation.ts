@@ -1,3 +1,5 @@
+import type { WorkNoteSelection } from './note-assignment';
+
 export const AUTOPILOT_FOLD_LABEL = 'Autopilot';
 
 export function workerFoldLabel(workerLabel: string): string {
@@ -50,7 +52,7 @@ export interface DelegationView extends AgentViewRef {
 export type DeliveryReceipt = {
   state: typeof DELEGATION.DELIVERY[keyof typeof DELEGATION.DELIVERY]; error?: string;
 };
-export interface WorktreeHandoff {
+export interface WorktreeHandoff extends WorkNoteSelection {
   parent: AgentViewRef; childProjectId: string; notePaths: string[];
   goal?: string; grants?: import('./autopilot').AutopilotPermissions; startupText?: string | null;
 }
@@ -78,4 +80,5 @@ export const AUTOPILOT_IPC = {
   CURRENT: 'autopilot:current', UPDATE: 'autopilot:update', CONTROL: 'autopilot:control',
   OPEN: 'autopilot:open-worker', REMOVE: 'autopilot:remove-project', SETTLE: 'autopilot:settle',
   STARTUP: 'autopilot:startup',
+  NOTE_ASSIGNMENTS: 'notes:assignment-list', CHANGE_NOTE_ASSIGNMENT: 'notes:assignment-change',
 } as const;

@@ -25,6 +25,10 @@ import { migrateFeatureNotes } from '../worktree/note-migration';
 import { AutopilotTasks } from './autopilot-tasks';
 import type { DelegationService } from './delegation';
 import { log } from '@shared/logger';
+import { getRootNotes } from '../records/root-notes';
+import { createProjectRootResolver } from '../records/project-root';
+import { requireNotesProjectFrame } from '../ipc/notes-frame';
+import { NOTE_ASSIGNMENT, noteAssignmentActionSchema, workNoteSelectionSchema, type NoteAssignmentAction, type WorkNoteSelection } from '@shared/note-assignment';
 
 interface Dependencies {
   views(): DelegationView[];
@@ -39,6 +43,109 @@ export function createAutopilot(deps: Dependencies) {
   const tasks = () => store ??= new AutopilotTasks(path.join(app.getPath('userData'), 'autopilot-tasks.json'));
   const live = (ref: AgentViewRef) => deps.views().find(view => sameAgentView(view, ref));
   const repo = getProjectsRepository;
+  const resolveRoot = (id: string) => createProjectRootResolver(repo().getAll())(id);
+  function withAssignmentChange(rootId: string, change: () => void) {
+    if (!tasks().noteAssignments(rootId).length) return change();
+    const notes = getRootNotes();
+    return notes.withRoot(rootId, async () => {
+      change();
+      notes.notifyChanged(rootId);
+    });
+  }
+  function validateSelection(input?: WorkNoteSelection) {
+    const { workNote, referenceNotes = [] } = workNoteSelectionSchema.parse(input ?? {});
+    if (!workNote) {
+      if (referenceNotes.length) throw new Error('Reference Notes require a Work Note');
+      return;
+    }
+    const ids = [workNote, ...referenceNotes].map(note => note.id);
+    if (new Set(ids).size !== ids.length) throw new Error('Work and reference Notes must be distinct');
+    return { workNote, referenceNotes };
+  }
+  async function withSelectedNotes<T>(
+    parent: AgentViewRef, selected: NonNullable<ReturnType<typeof validateSelection>>,
+    run: (rootId: string) => T,
+  ) {
+    return getRootNotes().withProject(parent.projectId, async (rootId, storage) => {
+      for (const snapshot of [selected.workNote, ...selected.referenceNotes]) {
+        const note = await storage.get(rootId, snapshot.id);
+        if (!note || note.revision !== snapshot.revision) throw new Error(`Note changed or is unavailable: ${snapshot.id}`);
+        if (snapshot === selected.workNote && note.isDone) throw new Error('Work Note must be Active');
+      }
+      if (rootId !== resolveRoot(parent.projectId)) throw new Error('Work Note root changed');
+      return run(rootId);
+    });
+  }
+  function preflightWorkNote(parent: AgentViewRef, selected: NonNullable<ReturnType<typeof validateSelection>>) {
+    return withSelectedNotes(parent, selected, rootId => {
+      if (tasks().noteAssignment(rootId, selected.workNote.id)) throw new Error('Work Note is already assigned');
+    });
+  }
+  function recordWork(worker: AgentViewRef, id: string, workId: string, input?: WorkNoteSelection, check?: () => void) {
+    const selected = validateSelection(input);
+    if (!selected) return tasks().recordWork(worker, id, workId);
+    const task = tasks().worker(worker);
+    if (!task) throw new Error('Worker is no longer assigned');
+    const notes = getRootNotes();
+    return withSelectedNotes(task.parent, selected, rootId => {
+      check?.();
+      tasks().require(task.id, task.parent);
+      if (!repo().get(task.parent.projectId)?.agentViews[task.parent.agentViewId]
+        || !repo().get(worker.projectId)?.agentViews[worker.agentViewId]) throw new Error('Saved Agent View changed');
+      if (rootId !== resolveRoot(worker.projectId)) throw new Error('Work Note root changed');
+      tasks().recordWork(worker, id, workId, { rootId, ...selected });
+      notes.notifyChanged(rootId);
+    });
+  }
+  function checkWorkNote(delegationId: string, workId: string) {
+    const round = tasks().noteRound(delegationId, workId);
+    if (!round) return;
+    const current = tasks().noteAssignment(round.rootId, round.workNote.id);
+    if (current?.assignmentId !== round.assignmentId || current.acceptingRevision !== undefined
+      || resolveRoot(round.worker.projectId) !== round.rootId || resolveRoot(round.parent.projectId) !== round.rootId) {
+      throw new Error('Work Note assignment changed');
+    }
+  }
+  async function rollbackUndeliveredNote(delegationId: string, workId: string) {
+    const round = tasks().noteRound(delegationId, workId);
+    if (!round) return;
+    const notes = getRootNotes();
+    await notes.withRoot(round.rootId, async () => {
+      if (tasks().rollbackUndeliveredNote(delegationId, workId)) notes.notifyChanged(round.rootId);
+    });
+  }
+  async function changeNoteAssignment(projectId: string, action: NoteAssignmentAction, caller?: AgentViewRef, active = () => true) {
+    const input = noteAssignmentActionSchema.parse(action);
+    const notes = getRootNotes();
+    return notes.withProject(projectId, async (rootId, storage) => {
+      const note = await storage.get(rootId, input.id);
+      const current = tasks().noteAssignment(rootId, input.id);
+      if (!active() || !current || current.delegationId !== input.delegationId || current.assignmentId !== input.assignmentId
+        || (caller && !sameAgentView(caller, current.parent))) throw new Error('Work Note assignment or caller changed');
+      if (resolveRoot(projectId) !== rootId) throw new Error('Work Note root changed');
+      if (closing.has(current.worker.projectId)) throw new Error('Worktree is closing');
+      if (!note) throw new Error('Work Note is unavailable');
+      const pendingRevision = current.acceptingRevision;
+      if (input.action === NOTE_ASSIGNMENT.ACTION.RECLAIM) {
+        if (note.isDone || note.revision !== input.revision) throw new Error('Work Note changed. Review its current revision.');
+        tasks().changeNoteAssignment(current);
+      } else {
+        const retry = pendingRevision !== undefined && note.isDone && note.revision === pendingRevision + 1
+          && (input.revision === pendingRevision || input.revision === note.revision);
+        if (!retry) {
+          if (note.isDone || note.revision !== input.revision || (pendingRevision !== undefined && pendingRevision !== note.revision)) {
+            throw new Error('Work Note changed. Review its current revision.');
+          }
+          tasks().changeNoteAssignment(current, note.revision);
+          const result = await storage.update(rootId, input.id, { expectedRevision: note.revision, isDone: true });
+          if (!result?.ok) throw new Error('Work Note acceptance could not be saved');
+        }
+        tasks().changeNoteAssignment(tasks().noteAssignment(rootId, input.id)!);
+      }
+      notes.notifyChanged(rootId);
+      return { ok: true };
+    });
+  }
   const closing = new Set<string>();
   const disconnected = new Set<string>();
   const recovering = new Map<string, Promise<void>>();
@@ -145,12 +252,12 @@ export function createAutopilot(deps: Dependencies) {
     if (!relation || relation.intervening || relation.autopilot?.ended) throw new Error('Worker is outside active parent control');
     return { w, project };
   }
-  function bind(parent: DelegationView, child: DelegationView, content: string | undefined, persist: (w: TaskWorker) => unknown) {
+  function bind(parent: DelegationView, child: DelegationView, content: string | undefined, persist: (w: TaskWorker) => unknown, notes?: WorkNoteSelection, active?: () => boolean) {
     if (tasks().worker(child) || deps.service.hasIncoming(child) || child.running) throw new Error('Worker already assigned or running');
     const id = crypto.randomUUID();
     const worker = { projectId: child.projectId, agentViewId: child.agentViewId, delegationId: id, label: child.projectName };
     const first = !tasks().owners().some(owner => sameAgentView(owner.parent, parent));
-    deps.service.reserve(parent, child, content, id);
+    deps.service.reserve(parent, child, content, id, notes, notes ? active : undefined);
     try { persist(worker); } catch (error) { deps.service.stop(id); throw error; }
     publish(first ? { projectId: parent.projectId, agentViewId: parent.agentViewId } : undefined);
     return id;
@@ -163,12 +270,15 @@ export function createAutopilot(deps: Dependencies) {
       throw new Error('Invalid worktree handoff target');
     }
     requireProjectAgentProvider(project, project.agentViews[id].provider, import.meta.env.DEV);
-    if (!Array.isArray(request.notePaths) || !request.notePaths.length || request.notePaths.some(p => typeof p !== 'string' || !p.trim())) throw new Error('Select working notes');
+    const selection = validateSelection(request);
+    if (!Array.isArray(request.notePaths) || (!request.notePaths.length && !selection) || request.notePaths.some(p => typeof p !== 'string' || !p.trim())) throw new Error('Select working notes');
     const instruction = request.startupText === undefined ? WORKTREE_STARTUP_MESSAGE : request.startupText;
-    const content = instruction === null ? undefined : compose(instruction, request.notePaths);
+    const content = instruction === null ? undefined : request.notePaths.length ? compose(instruction, request.notePaths) : instruction;
+    if (selection && !content?.trim()) throw new Error('Work Note selection requires a startup message');
+    if (selection) await preflightWorkNote(parent, selection);
     const worker = viewFor(project, id);
     bind(parent, worker, content, w => tasks().create(request.parent, request.goal || project.worktreeBranch || project.name,
-      request.grants ?? developmentGrants(project.baseBranch ?? ''), w));
+      request.grants ?? developmentGrants(project.baseBranch ?? ''), w), selection);
     if (worker.available) await deps.service.ready(worker);
   }
   function compose(instruction: string, paths: string[]) {
@@ -218,11 +328,13 @@ export function createAutopilot(deps: Dependencies) {
     const project = repo().get(caller.projectId);
     const allowed = project ? projectAgentProviderEntries(project, import.meta.env.DEV).map(([provider]) => provider) : [];
     const enabled = !!project && !project.parentProjectId && project.autopilotCreateWorktrees === true;
+    const noteAssignments = tasks().noteAssignments(caller.projectId).filter(assignment => sameAgentView(assignment.parent, caller));
     return {
       grants: tasks().permissions(caller),
       projectAutoCreate: enabled,
       projectAutoCreateProviders: enabled ? allowed : [],
       profiles: enabled ? discoverAgentProfiles(getSettings().agentProfiles, 'worker', allowed) : [],
+      ...(noteAssignments.length ? { noteAssignments } : {}),
       tasks: owned,
     };
   }
@@ -285,12 +397,20 @@ export function createAutopilot(deps: Dependencies) {
     }
     return { ...status, recovered: true as const, needsDispatch: !hasDispatchedWork(current) };
   }
-  async function attach(caller: DelegationView, taskId: string | undefined, ref: AgentViewRef, content: string | undefined, active: () => boolean) {
+  async function attach(caller: DelegationView, taskId: string | undefined, ref: AgentViewRef, content: string | undefined, active: () => boolean, notes?: WorkNoteSelection) {
     if (!active()) throw new Error('Parent channel closed');
+    const selection = validateSelection(notes);
+    if (selection && !content?.trim()) throw new Error('Work Note selection requires assignment content');
     const task = tasks().worker(ref);
     if (task) {
       if (taskId !== task.id || !sameAgentView(task.parent, caller)) throw new Error(D.ERROR.OCCUPIED);
-      return recover(caller, task.id, ref, task.workers.find(w => sameAgentView(w, ref))!, active);
+      const worker = task.workers.find(w => sameAgentView(w, ref))!;
+      if (selection && content) {
+        tasks().require(task.id, caller);
+        const delivery = await deps.service.send(caller, worker.delegationId, content, selection, active);
+        return { ...deps.service.status(caller, worker.delegationId)[0], delivery };
+      }
+      return recover(caller, task.id, ref, worker, active);
     }
     if (!content?.trim()) throw new Error('Non-empty content is required for a new worktree attachment');
     const original = repo().get(ref.projectId);
@@ -309,11 +429,12 @@ export function createAutopilot(deps: Dependencies) {
     };
     check();
     await inspectWorktreeSource(ref.projectId);
+    if (selection) await preflightWorkNote(caller, selection);
     check();
     const project = repo().get(ref.projectId)!;
     const worker = viewFor(project, ref.agentViewId);
     const id = bind(caller, worker, content, w => taskId ? tasks().add(taskId, w, selected)
-      : tasks().create(caller, content.slice(0, 120), developmentGrants(), w, selected));
+      : tasks().create(caller, content.slice(0, 120), developmentGrants(), w, selected), selection, active);
     try {
       await connect(ref);
       await deps.service.ready(live(ref)!);
@@ -322,7 +443,8 @@ export function createAutopilot(deps: Dependencies) {
     }
     return deps.service.status(caller, id)[0];
   }
-  async function create(caller: DelegationView, taskId: string | undefined, branch: string, content: string, notes: string[], active: () => boolean, draft: WorktreePrefsDraft = {}, provider?: string, profileName?: string) {
+  async function create(caller: DelegationView, taskId: string | undefined, branch: string, content: string, notes: string[], active: () => boolean, draft: WorktreePrefsDraft = {}, provider?: string, profileName?: string, workNotes?: WorkNoteSelection) {
+    const selection = validateSelection(workNotes);
     const checkParent = () => {
       if (!active()) throw new Error('Parent channel closed');
       const parent = repo().get(caller.projectId);
@@ -343,6 +465,10 @@ export function createAutopilot(deps: Dependencies) {
       }
     };
     check();
+    if (selection) {
+      await preflightWorkNote(caller, selection);
+      check();
+    }
     if (target === ANTIGRAVITY_PROVIDER) {
       assertAntigravityPlatformSupport(parent.connection.type, process.platform, process.arch);
     }
@@ -374,7 +500,7 @@ export function createAutopilot(deps: Dependencies) {
       id = bind(caller, worker, notes.length ? compose(content, notes) : content, w => {
         if (taskId === undefined) return tasks().create(caller, content.slice(0, 120), developmentGrants(), w);
         tasks().add(taskId, w);
-      });
+      }, selection, active);
       assignedTaskId = tasks().worker(worker)!.id;
     } catch (error) {
       if (createdPath) throw new Error(`Created ${branch} at ${createdPath}, but did not assign it. Inspect this checkout before retrying. ${String(error)}`);
@@ -399,6 +525,7 @@ export function createAutopilot(deps: Dependencies) {
       namedWorker(current, id);
       if (!active() || tasks().permissions(caller).target !== target) throw new Error('Autopilot target or caller changed');
       if (permission === 'close') {
+        tasks().requireNoPendingAcceptance(id);
         const inUse = deps.views().some(v => v.projectId === project.id && v.running);
         const anotherAssignment = tasks().list().some(t => t.workers.some(worker => worker.projectId === project.id && worker.delegationId !== id))
           || deps.service.snapshots().some(e => e.spike.projectId === project.id && e.id !== id && !e.autopilot?.ended);
@@ -416,7 +543,7 @@ export function createAutopilot(deps: Dependencies) {
     closing.add(project.id);
     try {
       const result = await closeIntegratedWorker(project, target, check, () => desktop(A.IPC.REMOVE, w));
-      tasks().completeClose(id);
+      await withAssignmentChange(task.parent.projectId, () => tasks().completeClose(id));
       if (deps.service.snapshots().some(e => e.id === id)) deps.service.stop(id);
       publish();
       return result;
@@ -452,7 +579,7 @@ export function createAutopilot(deps: Dependencies) {
     }
     const task = tasks().get(action.taskId);
     if (action.kind === A.CONTROL.END) {
-      tasks().end(task.id);
+      await withAssignmentChange(task.parent.projectId, () => tasks().end(task.id));
       disconnected.delete(task.id);
       for (const w of task.workers) if (deps.service.snapshots().some(e => e.id === w.delegationId)) deps.service.stop(w.delegationId);
     } else if (action.kind === A.CONTROL.RESUME) {
@@ -493,7 +620,8 @@ export function createAutopilot(deps: Dependencies) {
         }
         for (const w of t.workers) {
           // Close owns retirement after Git and desktop cleanup both succeed.
-          if (!closing.has(w.projectId) && views.some(v => sameAgentView(v, w))) tasks().detach(w.delegationId, true);
+          if (!closing.has(w.projectId) && views.some(v => sameAgentView(v, w))
+            && !tasks().noteAssignments(t.parent.projectId).some(assignment => assignment.delegationId === w.delegationId)) tasks().detach(w.delegationId, true);
         }
       }
     }
@@ -501,11 +629,24 @@ export function createAutopilot(deps: Dependencies) {
     publish();
   }
   function register() {
+    ipcMain.handle(A.IPC.NOTE_ASSIGNMENTS, (event, projectId: unknown) =>
+      getRootNotes().withProject(requireNotesProjectFrame(event, projectId), async rootId => {
+        requireNotesProjectFrame(event, projectId);
+        return tasks().noteAssignments(rootId);
+      }));
+    ipcMain.handle(A.IPC.CHANGE_NOTE_ASSIGNMENT, (event, projectId: unknown, action: NoteAssignmentAction) =>
+      changeNoteAssignment(requireNotesProjectFrame(event, projectId), action, undefined, () => {
+        requireNotesProjectFrame(event, projectId);
+        return true;
+      }));
     ipcMain.handle(A.IPC.CURRENT, snapshots);
     ipcMain.handle(A.IPC.CONTROL, async (event, action: TaskControl) => {
+      if (action?.kind === A.CONTROL.END && tasks().noteAssignments(tasks().get(action.taskId).parent.projectId).length
+        && !isMainWindowFrame(event)) throw new Error('Ending a Work Note assignment requires the Shelf window');
       if (action?.kind !== A.CONTROL.RELEASE_WORKER) return control(action);
       if (!isMainWindowFrame(event)) throw new Error('Releasing a worker requires the Shelf window');
-      releaseWorker(releaseWorkerSchema.parse(action));
+      const release = releaseWorkerSchema.parse(action);
+      await withAssignmentChange(tasks().get(release.taskId).parent.projectId, () => releaseWorker(release));
     });
     ipcMain.handle(A.IPC.SETTLE, (event, id: string, error?: string) => {
       if (!isMainWindowFrame(event)) throw new Error('Settling a worker request requires the Shelf window');
@@ -534,7 +675,14 @@ export function createAutopilot(deps: Dependencies) {
       if (!sameAgentView(w, worker)) throw new Error('Worker assignment has changed');
     },
     closing: (ref: AgentViewRef) => closing.has(ref.projectId),
-    recordWork: (ref: AgentViewRef, id: string, work: string) => tasks().recordWork(ref, id, work),
-    occupied: (ref: AgentViewRef) => !!tasks().worker(ref), detach: (id: string) => tasks().detach(id, true) };
+    recordWork, checkWorkNote, rollbackUndeliveredNote, changeNoteAssignment,
+    noteAssignment: (rootId: string, noteId: string) => tasks().noteAssignment(rootId, noteId),
+    noteRound: (delegationId: string, workId: string) => tasks().noteRound(delegationId, workId),
+    occupied: (ref: AgentViewRef) => !!tasks().worker(ref),
+    detach(id: string) {
+      const task = tasks().list().find(task => task.workers.some(worker => worker.delegationId === id));
+      if (task) return withAssignmentChange(task.parent.projectId, () => tasks().detach(id, true));
+    },
+  };
 }
 export type AutopilotRuntime = ReturnType<typeof createAutopilot>;

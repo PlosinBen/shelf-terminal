@@ -35,6 +35,14 @@ Tool envelopes retain `{ok,data?,error?}` and the shared bridge error formatting
 
 Antigravity can act as parent or worker. Shared caller and candidate checks, project grants, one-worker consent and readiness apply to attachment, the select/start compatibility adapters and restored tasks. Shelf MCP tools require the View-scoped bridge and their existing app-level permissions.
 
+## Work Note assignment
+
+Create, Create proposals, attachment with work content and follow-up sends accept the shared selection in `src/shared/note-assignment.ts`. A selection names a Work Note and optionally distinct reference Notes by ID and revision. Main validates the current snapshots against the trusted root in the Notes operation sequence. It records each structured round under its minted work ID and commits the assignment before starting delivery. A proven first-delivery failure can remove the new assignment. Unknown delivery, additional rounds, Idle, result submission and interruption preserve it. Text-only turns and reconnection preserve existing bindings.
+
+Work Note authority belongs to the saved task, delegation and Agent Views. Reclaim and acceptance require the current revision and the assignment generation (`assignmentId`), obtained from the assigning parent's Autopilot listing or the trusted desktop `autopilot.noteAssignments(projectId)` query. `shelf_change_note_assignment` and `autopilot.changeNoteAssignment(projectId, action)` are the agent and desktop entry points. The desktop entry points validate the owning Project frame. Reclaim leaves the Note Active. Acceptance saves a recoverable intent, marks Done and then removes the assignment under the root lock. A retry can finish clearing an intent after the Done write succeeded. Worker release, explicit delegation end and successful checkout close remove active authority while preserving the Note and structured round history.
+
+Main Notes authorization can read `noteAssignment(rootId, noteId)` while holding the root operation lock. A pending `acceptingRevision` is reserved for acceptance. Result validation can read `noteRound(delegationId, workId)` and compare its assignment generation and worker to the current assignment before checking the latest revision. The proposal IPC carries the optional selection through the renderer event to the Create dialog.
+
 ## Existing legacy relationship compatibility
 
 Existing manual relationships remain usable for their current process lifetime; no MCP entry creates another one. Their result slot, Collect UI, intervention, stop, close preflight and late-receipt reconciliation remain intact. They are not silently converted, terminated or persisted across restart. The low-level legacy constructor is retained for compatibility tests; production tool routing uses Autopilot. New workers always use the report queue below.

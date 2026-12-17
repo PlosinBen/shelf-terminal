@@ -2,6 +2,7 @@ import { METRICS_PRELOAD_ARGUMENT, type PerformanceMetricsApi } from '@shared/pe
 import { AUTHORIZATION_IPC, type AuthorizationPane, type AuthorizationRequest } from '@shared/authorization';
 import type { AgentHistoryApi } from '@shared/agent-history';
 import { NOTES_TRASH_IPC, type NoteTrashTarget } from '@shared/notes-trash';
+import type { NoteAssignmentAction } from '@shared/note-assignment';
 import type { ConsultationApi } from '@shared/agent-consultation';
 import { PROJECT_WINDOW_PRELOAD_ARGUMENT, type ProjectWindowSnapshot } from '@shared/project-window';
 import type { SearchRuntimeReport } from '@shared/search-everywhere';
@@ -440,6 +441,8 @@ if (process.argv.includes(METRICS_PRELOAD_ARGUMENT)) {
     },
   },
   autopilot: {
+    noteAssignments: (projectId: string) => ipcRenderer.invoke(AUTOPILOT_IPC.NOTE_ASSIGNMENTS, projectId),
+    changeNoteAssignment: (projectId: string, action: NoteAssignmentAction) => ipcRenderer.invoke(AUTOPILOT_IPC.CHANGE_NOTE_ASSIGNMENT, projectId, action),
     current: () => ipcRenderer.invoke(AUTOPILOT_IPC.CURRENT),
     control: (action: TaskControl) => ipcRenderer.invoke(AUTOPILOT_IPC.CONTROL, action),
     startup: (id: string, text: string, notes: string[]) => ipcRenderer.invoke(AUTOPILOT_IPC.STARTUP, id, text, notes),

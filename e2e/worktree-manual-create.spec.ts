@@ -1548,7 +1548,7 @@ test.describe('user-initiated worktree create', () => {
     await call('close', { delegationId: last.delegationId }, '"closed":true');
     await expect.poll(async () => (await page.evaluate(() => window.shelfApi.autopilot.current())).tasks).toEqual([]);
     const saved = JSON.parse(fs.readFileSync(path.join(userDataDir, 'autopilot-tasks.json'), 'utf8'));
-    expect(saved.schemaVersion).toBe(1);
+    expect(saved.schemaVersion).toBe(2);
     expect(saved.state.tasks).toEqual([]);
     expect(saved.state.parents[0].grants.close).toBe(true);
     await app.close();

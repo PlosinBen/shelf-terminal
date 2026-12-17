@@ -25,6 +25,7 @@ import type { AppToolContext, AppToolResult } from './app-tool';
 import { SHELF_MCP } from '@shared/shelf-mcp';
 import { isConsultationOperation } from '@shared/agent-consultation';
 import { isDelegationOperation, isTaskOperation } from './delegation-runtime';
+import { DELEGATION as D } from '@shared/agent-delegation';
 import {
   MEMORY_PROCESS_ROLE,
   MEMORY_WIRE_TYPE,
@@ -284,7 +285,7 @@ export function createDispatcherConnection(deps: DispatcherConnectionDeps): Disp
         : deps.handleAppTool(op, args, { projectId: ch.sinks.projectId, agentSessionId: sid,
           agentViewId: ch.sinks.agentViewId, agentTabId: ch.sinks.agentTabId,
           provider: ch.sinks.provider, consultationId: ch.sinks.consultationId,
-          ...(isConsultationOperation(op) || isNotesOperation(op) || isNotesTrashOperation(op) || op === M.OP || isTaskOperation(op) ? { isActive: () => active && channels.get(sid) === ch } : {}) });
+          ...(isConsultationOperation(op) || isNotesOperation(op) || isNotesTrashOperation(op) || op === M.OP || isTaskOperation(op) || op === D.OP.SEND ? { isActive: () => active && channels.get(sid) === ch } : {}) });
       void resultPromise.then((result) => {
         if (typeof requestId === 'string') {
           const auditCompleted = buildWorktreeAppToolAuditEvent({ requestId, op, args, result });

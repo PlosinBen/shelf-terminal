@@ -7,6 +7,8 @@ import {
 import { firstNonEmptyLine } from '@shared/first-non-empty-line';
 
 import { AUTOPILOT as A, type AutopilotParent } from '@shared/autopilot';
+import type { WorkNoteSelection } from '@shared/note-assignment';
+import { NOTES_TOOL } from '@shared/markdown-note';
 
 interface ExecutionActivity { queueBusy: boolean; activeExecutions: number; serverExecutions: number }
 
@@ -26,7 +28,8 @@ interface ResultSlot { content: string; state: NonNullable<DelegationSnapshot['r
 interface Report extends ReportSummary { content: string; sequence: number }
 interface Autopilot {
   activeWork?: { workId: string; msgId: string };
-  firstTask?: string; dispatching?: Promise<void>; ended: boolean; workIds: Set<string>; reports: Report[]; noticeError?: string; initError?: string;
+  firstTask?: string; firstNotes?: WorkNoteSelection; firstActive?: () => boolean;
+  dispatching?: Promise<void>; ended: boolean; workIds: Set<string>; reports: Report[]; noticeError?: string; initError?: string;
   initializationRetried?: boolean;
 }
 interface Entry extends Omit<DelegationSnapshot, 'resultState' | 'autopilot'> {
@@ -48,7 +51,9 @@ export interface DelegationDeps {
   occupied?(ref: AgentViewRef): boolean;
   activeParent?(ref: AgentViewRef): boolean;
   requireActiveTask?(caller: AgentViewRef, worker: AgentViewRef): void;
-  recordWork?(ref: AgentViewRef, delegationId: string, workId: string): void;
+  recordWork?(ref: AgentViewRef, delegationId: string, workId: string, notes?: WorkNoteSelection, check?: () => void): void | Promise<void>;
+  checkWorkNote?(delegationId: string, workId: string): void;
+  rollbackUndeliveredNote?(delegationId: string, workId: string): Promise<void>;
   closing?(ref: AgentViewRef): boolean;
   connect?(ref: AgentViewRef): Promise<void>;
 }
@@ -229,7 +234,7 @@ export function createDelegationService(deps: DelegationDeps) {
     deps.changed();
     if (!pilot.ended && !paused.has(key(entry.main))) void notify(entry, [report]);
   }
-  const send = async (entry: Entry, content: string): Promise<DeliveryReceipt & { workId?: string }> => {
+  const send = async (entry: Entry, content: string, notes?: WorkNoteSelection, active = () => true): Promise<DeliveryReceipt & { workId?: string }> => {
     if (entry.pilot?.ended) throw new Error(D.ERROR.MISSING);
     if (deps.closing?.(entry.spike)) throw new Error('Worktree is closing');
     const target = live(entry.spike);
@@ -239,18 +244,29 @@ export function createDelegationService(deps: DelegationDeps) {
     if (pilot && (pilot.firstTask || pilot.activeWork || target.running)) throw new Error(D.ERROR.BUSY);
     const task = text(content);
     const workId = entry.pilot ? deps.mintId() : undefined;
-    if (workId && entry.pilot) {
-      deps.recordWork?.(target, entry.id, workId);
-      entry.pilot.workIds.add(workId);
-    }
+    if (notes?.workNote && !workId) throw new Error('Work Notes require Autopilot');
     const instructions = workId
       ? `Work ID: ${workId}. Use ${D.TOOL.RESULT} with delegationId, workId and content for questions or results. Include the tested commit and verification outcome when reporting code changes. The parent coordinates any permitted merge and cleanup through Shelf.`
       : `Report progress with ${D.TOOL.PROGRESS} and explicitly submit final text with ${D.TOOL.RESULT}, using this delegationId. Result submission does not end this delegation.`;
-    const input = message(live(entry.main), `[Shelf delegation ${entry.id}]\n${instructions}\n\n${task}`);
+    const noteInstructions = notes?.workNote
+      ? `\nWork Note: ${notes.workNote.id} (revision ${notes.workNote.revision}). Read it using ${NOTES_TOOL.GET}.`
+        + (notes.referenceNotes ?? []).map(note => `\nReference Note: ${note.id} (revision ${note.revision}).`).join('')
+      : '';
+    const input = message(live(entry.main), `[Shelf delegation ${entry.id}]\n${instructions}${noteInstructions}\n\n${task}`);
     entry.latestMessageId = input.msgId;
     // Reserve synchronously across receipt, timeout and report submission until execution settles.
     if (pilot && workId) pilot.activeWork = { workId, msgId: input.msgId };
     let failureReceipt: DeliveryReceipt | undefined;
+    let noteRollback: Promise<void> | undefined;
+    const rollbackNote = () => {
+      if (!notes?.workNote || !workId) return;
+      noteRollback ??= deps.rollbackUndeliveredNote?.(entry.id, workId).catch(error => {
+        if (entries.get(entry.id) === entry) {
+          queueReport(entry, `Work Note assignment could not be released after failed delivery. ${String(error)}`, workId);
+        }
+      });
+      return noteRollback;
+    };
     const settled = (failure?: string) => {
       if (!pilot || pilot.activeWork?.msgId !== input.msgId) return;
       delete pilot.activeWork;
@@ -258,20 +274,47 @@ export function createDelegationService(deps: DelegationDeps) {
         failureReceipt = { state: D.DELIVERY.FAILED, error: failure };
         entry.delivery = failureReceipt;
         queueReport(entry, `Assignment could not start in ${entry.spike.projectName}. ${failure}`, workId);
+        void rollbackNote();
       }
     };
     let receipt: DeliveryReceipt;
     try {
+      if (pilot && workId) {
+        const check = () => {
+          if (!active() || entries.get(entry.id) !== entry || pilot.ended || entry.intervening || deps.closing?.(entry.spike)) {
+            throw new Error('Delegation changed before dispatch');
+          }
+          const current = live(entry.spike);
+          if (!current.available || current.tabId !== target.tabId) throw new Error('Agent View changed before dispatch');
+          if (current.running) throw new Error(D.ERROR.BUSY);
+          deps.requireActiveTask?.(entry.main, entry.spike);
+        };
+        const persisted = deps.recordWork?.(target, entry.id, workId, notes, check);
+        if (persisted) {
+          await persisted;
+          try {
+            check();
+            deps.checkWorkNote?.(entry.id, workId);
+          } catch (error) {
+            await rollbackNote();
+            throw error;
+          }
+        }
+        pilot.workIds.add(workId);
+      }
       receipt = await deps.deliver(target, input, () => {
         if (entries.get(entry.id) !== entry || entry.latestMessageId !== input.msgId) return;
         entry.delivery = { state: D.DELIVERY.RECEIVED }; deps.changed();
-      }, settled);
+      }, settled, undefined, notes?.workNote && workId ? () => deps.checkWorkNote?.(entry.id, workId) : undefined);
     } catch (error) {
       settled();
       throw error;
     }
     receipt = failureReceipt ?? receipt;
-    if (receipt.state === D.DELIVERY.FAILED) settled();
+    if (receipt.state === D.DELIVERY.FAILED) {
+      await rollbackNote();
+      settled();
+    }
     if (entries.get(entry.id) === entry && entry.latestMessageId === input.msgId) { entry.delivery = receipt; deps.changed(); }
     return workId ? { ...receipt, workId } : receipt;
   };
@@ -280,14 +323,14 @@ export function createDelegationService(deps: DelegationDeps) {
       return !!incoming(view)?.pilot || !!deps.occupied?.(view);
     },
     hasIncoming(view: AgentViewRef) { return !!incoming(view); },
-    reserve(main: AgentViewRef, spike: DelegationView, content: string | undefined, id = deps.mintId()) {
+    reserve(main: AgentViewRef, spike: DelegationView, content: string | undefined, id = deps.mintId(), firstNotes?: WorkNoteSelection, firstActive?: () => boolean) {
       const caller = live(main);
       if (incoming(spike)) throw new Error(D.ERROR.OCCUPIED);
       const existing = deps.views().find(v => sameAgentView(v, spike));
       if (existing?.running) throw new Error('Child Agent is running');
       const firstTask = content === undefined ? undefined : text(content);
       entries.set(id, { id, main: caller, spike, intervening: false, progress: '', delivery: null, result: null,
-        pilot: { firstTask, ended: false, workIds: new Set(), reports: [] } });
+        pilot: { firstTask, firstNotes, firstActive, ended: false, workIds: new Set(), reports: [] } });
       deps.changed();
     },
     restore(main: DelegationView, spike: DelegationView, id: string, workIds: string[] = []) {
@@ -305,7 +348,11 @@ export function createDelegationService(deps: DelegationDeps) {
     recover(main: DelegationView, spike: DelegationView, id: string, workIds?: string[]) {
       const entry = entries.get(id);
       if (entry?.intervening) throw new Error(D.ERROR.INTERVENING);
-      if (entry?.pilot) delete entry.pilot.firstTask;
+      if (entry?.pilot) {
+        delete entry.pilot.firstTask;
+        delete entry.pilot.firstNotes;
+        delete entry.pilot.firstActive;
+      }
       this.restore(main, spike, id, workIds);
     },
     claimInitializationRetry(view: AgentViewRef) {
@@ -347,7 +394,10 @@ export function createDelegationService(deps: DelegationDeps) {
       delete entry.pilot.firstTask;
       delete entry.pilot.noticeError;
       const pilot = entry.pilot;
-      pilot.dispatching = send(entry, firstTask).then(() => {}, error => {
+      const { firstNotes, firstActive } = pilot;
+      delete pilot.firstNotes;
+      delete pilot.firstActive;
+      pilot.dispatching = send(entry, firstTask, firstNotes, firstActive).then(() => {}, error => {
         entry.delivery = { state: D.DELIVERY.FAILED, error: String(error) };
       }).finally(() => { delete pilot.dispatching; deps.changed(); });
       await pilot.dispatching;
@@ -419,7 +469,7 @@ export function createDelegationService(deps: DelegationDeps) {
       entries.set(entry.id, entry); deps.changed();
       return { delegationId: entry.id, delivery: await send(entry, content) };
     },
-    async send(caller: AgentViewRef, id: string, content: string) {
+    async send(caller: AgentViewRef, id: string, content: string, notes?: WorkNoteSelection, active?: () => boolean) {
       const entry = get(id); requireRole(entry, caller, 'main');
       if (entry.pilot && !entry.pilot.ended) deps.requireActiveTask?.(caller, entry.spike);
       if (entry.pilot && !entry.pilot.ended && !entry.intervening && (entry.pilot.firstTask || entry.pilot.activeWork)) throw new Error(D.ERROR.BUSY);
@@ -428,7 +478,7 @@ export function createDelegationService(deps: DelegationDeps) {
         requireRole(entry, caller, 'main');
         if (!entry.pilot.ended) deps.requireActiveTask?.(caller, entry.spike);
       }
-      return send(entry, content);
+      return send(entry, content, notes, active);
     },
     async cancelWork(caller: AgentViewRef, id: string, workId: string): Promise<WorkInterruptResult> {
       const entry = get(id);
@@ -519,6 +569,8 @@ export function createDelegationService(deps: DelegationDeps) {
       if (entry.pilot) {
         entry.pilot.ended = true;
         delete entry.pilot.firstTask;
+        delete entry.pilot.firstNotes;
+        delete entry.pilot.firstActive;
         deps.changed();
         return;
       }
@@ -547,6 +599,8 @@ export function createDelegationService(deps: DelegationDeps) {
           if (disconnect) continue;
           entry.pilot.ended = true;
           delete entry.pilot.firstTask;
+          delete entry.pilot.firstNotes;
+          delete entry.pilot.firstActive;
         } else entries.delete(entry.id);
       }
       for (const view of removed) {

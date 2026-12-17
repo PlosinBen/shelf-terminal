@@ -1,4 +1,5 @@
 import { CONSULTATION_OP } from '@shared/agent-consultation';
+import { NOTE_ASSIGNMENT, noteAssignmentActionSchema, workNoteSelectionSchema } from '@shared/note-assignment';
 import type { AgentProvider } from '@shared/types';
 import type { ConsultationManager } from './consultation';
 import { AUTOPILOT as A, taskToolArgs } from '@shared/autopilot';
@@ -244,12 +245,16 @@ const REGISTRY: Record<string, AppToolDef> = {
       const selection = await selectDelegationTarget(ctx, input, input.taskId);
       if (selection.cancelled) return selection;
     }
-    return api.attach(caller, input.taskId, input, input.content, active);
+    return api.attach(caller, input.taskId, input, input.content, active, input);
   } },
   [A.OP.CREATE]: { safe: false, run: async (args, ctx) => {
     const input = taskToolArgs.CREATE.strict().parse(args);
     const { api, caller, active } = taskCaller(ctx);
-    return api.create(caller, input.taskId, input.branch, input.content, input.notes ?? [], active, { model: input.model, effort: input.effort }, input.provider, input.profile);
+    return api.create(caller, input.taskId, input.branch, input.content, input.notes ?? [], active, { model: input.model, effort: input.effort }, input.provider, input.profile, input);
+  } },
+  [NOTE_ASSIGNMENT.OP.CHANGE]: { safe: false, run: async (args, ctx) => {
+    const { api, caller, active } = taskCaller(ctx);
+    return api.changeNoteAssignment(caller.projectId, noteAssignmentActionSchema.parse(args), caller, active);
   } },
   [A.OP.MERGE]: { safe: false, run: async (args, ctx) => {
     const { taskId, delegationId } = taskToolArgs.MERGE.strict().parse(args);
@@ -268,8 +273,13 @@ const REGISTRY: Record<string, AppToolDef> = {
     return api.attach(caller, undefined, { projectId: delegationText(args.projectId), agentViewId: delegationText(args.agentViewId) }, delegationText(args.content), active);
   } },
   [D.OP.SEND]: { safe: false, run: async (args, ctx) => {
-    exactDelegationArgs(args, ['delegationId', 'content']); const r = requireDelegationRuntime();
-    return r.service.send(r.caller(ctx), delegationText(args.delegationId), delegationText(args.content));
+    exactDelegationArgs(args, ['delegationId', 'content', 'workNote', 'referenceNotes']);
+    const r = requireDelegationRuntime();
+    const selection = workNoteSelectionSchema.parse(args);
+    return r.service.send(r.caller(ctx), delegationText(args.delegationId), delegationText(args.content), selection, () => {
+      r.caller(ctx);
+      return ctx.isActive?.() ?? true;
+    });
   } },
   [D.OP.CANCEL]: { safe: false, run: async (args, ctx) => {
     exactDelegationArgs(args, ['delegationId', 'workId']);
@@ -490,16 +500,18 @@ const REGISTRY: Record<string, AppToolDef> = {
       if (!win || win.isDestroyed()) throw new Error('cannot open New Worktree dialog: no application window');
       const branch = typeof args.branch === 'string' && args.branch.trim() ? args.branch.trim() : undefined;
       const notePaths = await resolveProposedNotePaths(projectId, normalizeProposedNotePaths(args));
+      const workNotes = workNoteSelectionSchema.parse(args);
       const sourceAgentSessionId = ctx.agentViewId;
       if (sourceAgentSessionId && !project.agentViews?.[sourceAgentSessionId]) {
         throw new Error(`Worktree proposal source Agent View not found: ${sourceAgentSessionId}`);
       }
-      win.webContents.send(IPC.WORKTREE_PROPOSE_CREATE, { projectId, ...(branch ? { branch } : {}), notePaths, ...(agent ? { agent } : {}),
+      win.webContents.send(IPC.WORKTREE_PROPOSE_CREATE, { projectId, ...(branch ? { branch } : {}), notePaths, ...workNotes, ...(agent ? { agent } : {}),
         ...(sourceAgentSessionId ? { sourceAgentSessionId } : {}) });
       return {
         opened: true,
         ...(branch ? { branch } : {}),
         notePaths,
+        ...workNotes,
         ...(agent ? { agent } : {}),
         message: 'The user must confirm Create. When Autopilot is selected, Shelf delivers the selected notes once to the ready child. Stay in the parent to coordinate other tasks; do not send a duplicate first task.',
       };

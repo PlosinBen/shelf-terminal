@@ -11,6 +11,7 @@ import { CONSULTATION_OP } from '../src/shared/agent-consultation';
 import { AUTOPILOT } from '../src/shared/autopilot';
 import { LOCAL_DOCUMENT_SCHEME } from '../src/shared/link-open-intent';
 import { PROJECT_EDIT_FIELD, PROJECT_MUTATION } from '../src/shared/project-mutations';
+import { NOTE_ASSIGNMENT, type WorkNoteSelection } from '../src/shared/note-assignment';
 
 // Real main, IPC and queue; only the model is fake. Legacy result-slot and
 // late-receipt compatibility remain covered by delegation.test.ts.
@@ -20,7 +21,7 @@ test.describe('unified Autopilot takeover', () => {
   const activeProject = () => selectedProjectPage(page);
   async function launch() {
     app = await launchElectron({ args: [path.join(__dirname, '..'), `--user-data-dir=${userData}`],
-      env: { ...process.env, NODE_ENV: 'test', SHELF_TEST_MODE: '1', [FAKE_TEST_ENV.CAPS_DELAY]: '1500' } });
+      env: { ...process.env, HOME: path.join(root, 'home'), NODE_ENV: 'test', SHELF_TEST_MODE: '1', [FAKE_TEST_ENV.CAPS_DELAY]: '1500' } });
     page = await app.firstWindow(); await page.waitForSelector('.app');
     await stubFocusedShelfWindow(app, page);
   }
@@ -39,7 +40,7 @@ test.describe('unified Autopilot takeover', () => {
   test.beforeEach(async () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-delegation-'));
     const repo = path.join(root, 'repo'), child = path.join(root, 'spike'); userData = path.join(root, 'data');
-    fs.mkdirSync(repo); fs.mkdirSync(userData);
+    fs.mkdirSync(repo); fs.mkdirSync(userData); fs.mkdirSync(path.join(root, 'home'));
     const env = { ...process.env, GIT_AUTHOR_NAME: 'test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_COMMITTER_NAME: 'test', GIT_COMMITTER_EMAIL: 'test@example.com' };
     const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, env });
     git('init', '-b', 'main'); git('commit', '--allow-empty', '-m', 'init'); git('worktree', 'add', '-b', 'spike', child);
@@ -66,8 +67,18 @@ test.describe('unified Autopilot takeover', () => {
       }
     } finally { await app?.close().catch(() => {}); fs.rmSync(root, { recursive: true, force: true }); }
   });
-  async function selectAndStart(phase = 'A') {
-    await sendAgentPrompt(await activeProject(), 'delegation_select');
+  async function selectAndStart(phase = 'A', notes?: WorkNoteSelection) {
+    if (notes) {
+      const target = await page.evaluate(async () => {
+        const child = (await window.shelfApi.project.getAll()).find(project => project.parentProjectId === 'base')!;
+        return { projectId: child.id, agentViewId: Object.keys(child.agentViews)[0] };
+      });
+      await sendAgentPrompt(await activeProject(), `apptool:${AUTOPILOT.OP.ATTACH}:${JSON.stringify({
+        ...target, ...notes, content: 'delegation_auto:' + phase,
+      })}`);
+    } else {
+      await sendAgentPrompt(await activeProject(), 'delegation_select');
+    }
     const authorization = picker();
     const popup = authorization.page();
     await expect(authorization.locator('.settings-header')).toHaveText('Authorize Autopilot worker');
@@ -79,8 +90,10 @@ test.describe('unified Autopilot takeover', () => {
     await expect(authorization.locator('.delegation-target')).toBeFocused();
     await popup.keyboard.press('Enter').catch(error => { if (!popup.isClosed()) throw error; });
     await expect(authorization).toBeHidden();
-    await expect((await activeProject()).locator('.agent-messages:visible')).toContainText('delegation selection');
-    await sendAgentPrompt(await activeProject(), 'delegation_start:' + phase);
+    if (!notes) {
+      await expect((await activeProject()).locator('.agent-messages:visible')).toContainText('delegation selection');
+      await sendAgentPrompt(await activeProject(), 'delegation_start:' + phase);
+    }
     await expect(panel().locator('.autopilot-worker')).toHaveCount(1);
     return (await page.evaluate(() => window.shelfApi.delegation.current()))[0];
   }
@@ -407,7 +420,7 @@ test.describe('unified Autopilot takeover', () => {
     await app.close();
     const taskFile = path.join(userData, 'autopilot-tasks.json');
     const saved = JSON.parse(fs.readFileSync(taskFile, 'utf8'));
-    expect(saved.schemaVersion).toBe(1);
+    expect(saved.schemaVersion).toBe(2);
     saved.state.tasks = [];
     fs.writeFileSync(taskFile, JSON.stringify(saved));
     await launch();
@@ -415,6 +428,74 @@ test.describe('unified Autopilot takeover', () => {
     expect((await page.evaluate(() => window.shelfApi.autopilot.current())).parents[0].parent)
       .toMatchObject({ projectId: entry.main.projectId, agentViewId: entry.main.agentViewId });
     await expect(page.locator('.autopilot-panel')).toHaveCount(0);
+  });
+  test('parent and worker continue a shared Note with its attachment after restart', async ({}, info) => {
+    const note = await page.evaluate(() => {
+      const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQMAAAAASUVORK5CYII='), c => c.charCodeAt(0));
+      return window.shelfApi.notes.quickCreate('base', '# Handoff\nParent scope', [{ buffer: png.buffer, ext: 'png' }]);
+    });
+    expect(note).toBeTruthy();
+    const { id, revision } = note!;
+    await spike();
+    const worker = await activeProject();
+    await sendAgentPrompt(worker, `apptool:notes.get:${JSON.stringify({ id })}`);
+    await expect(worker.locator('.agent-messages').getByText(/apptool notes\.get/).last()).toContainText('Parent scope');
+    await sendAgentPrompt(worker, `apptool:notes.update:${JSON.stringify({
+      id, expectedRevision: revision, body: { kind: 'append', text: '\n\nWorker verification' },
+    })}`);
+    await expect(worker.locator('.agent-messages').getByText(/apptool notes\.update/).last()).toContainText('"ok":true');
+    await main();
+    const reread = () => page.evaluate(noteId => window.shelfApi.notes.getRoot('base', noteId), id);
+    const updated = await reread();
+    expect(updated).toMatchObject({ revision: revision + 1, body: expect.stringContaining('Worker verification'), images: [expect.stringMatching(/\.png$/)] });
+    await app.close();
+    await launch();
+    expect(await reread()).toEqual(updated);
+    const filename = updated!.images[0];
+    expect(await page.evaluate(async ({ id, filename }) =>
+      (await window.shelfApi.notes.readImage('base', id, filename))?.byteLength, { id, filename })).toBeGreaterThan(0);
+    await connectToProject(page);
+    await page.getByRole('button', { name: 'Notes', exact: true }).click();
+    const panel = page.getByRole('complementary', { name: 'Notes' });
+    await panel.getByRole('button', { name: /^Handoff/ }).click();
+    await expect(panel.getByText('Worker verification')).toBeVisible();
+    await panel.screenshot({ path: info.outputPath('notes-handoff-after-restart.png') });
+  });
+  test('persists structured Work Note rounds and lets the desktop accept or reclaim while the worker is offline', async () => {
+    const notes = await page.evaluate(async () => {
+      const create = async (title: string) => {
+        const note = await window.shelfApi.notes.quickCreate('base', '# ' + title);
+        return { id: note!.id, revision: note!.revision };
+      };
+      return { first: await create('First Work'), second: await create('Second Work'), reference: await create('Reference') };
+    });
+    const entry = await selectAndStart('structured-first', { workNote: notes.first, referenceNotes: [notes.reference] });
+    await expect(panel().locator('.autopilot-report-count')).toHaveText('1 report');
+    const parent = await activeProject();
+    const send = (workNote: typeof notes.first, content: string) => sendAgentPrompt(parent,
+      `apptool:${DELEGATION.OP.SEND}:${JSON.stringify({ delegationId: entry.id, content, workNote, referenceNotes: [notes.reference] })}`);
+    const assignments = () => page.evaluate(() => window.shelfApi.autopilot.noteAssignments('base'));
+    await send({ ...notes.second, revision: notes.second.revision + 1 }, 'delegation_auto:stale');
+    await expect(parent.locator('.agent-messages').getByText(/apptool agent_delegation\.send/).last()).toContainText('Note changed or is unavailable');
+    expect((await assignments()).map(assignment => assignment.noteId)).toEqual([notes.first.id]);
+    await send(notes.second, 'delegation_auto:structured-second');
+    await expect(panel().locator('.autopilot-report-count')).toHaveText('2 reports');
+    expect((await assignments()).map(assignment => assignment.noteId)).toEqual([notes.first.id, notes.second.id]);
+    await spike();
+    await expect((await activeProject()).locator('.agent-msg-user', { hasText: `Work Note: ${notes.second.id}` })).toHaveCount(1);
+    await app.close();
+    await launch();
+    const [first, second] = await assignments();
+    expect(first).toMatchObject({ noteId: notes.first.id, delegationId: entry.id, worker: { agentViewId: entry.spike.agentViewId } });
+    const change = (note: typeof notes.first, assignment: typeof first, action: typeof NOTE_ASSIGNMENT.ACTION[keyof typeof NOTE_ASSIGNMENT.ACTION]) =>
+      page.evaluate(request => window.shelfApi.autopilot.changeNoteAssignment('base', request),
+        { ...note, action, assignmentId: assignment.assignmentId, delegationId: assignment.delegationId });
+    await expect(change(notes.first, first, NOTE_ASSIGNMENT.ACTION.ACCEPT)).resolves.toEqual({ ok: true });
+    await expect(change(notes.second, second, NOTE_ASSIGNMENT.ACTION.RECLAIM)).resolves.toEqual({ ok: true });
+    expect(await assignments()).toEqual([]);
+    const states = await page.evaluate(ids => Promise.all(ids.map(id => window.shelfApi.notes.getRoot('base', id))),
+      [notes.first.id, notes.second.id]);
+    expect(states).toMatchObject([{ isDone: true, revision: notes.first.revision + 1 }, { isDone: false, revision: notes.second.revision }]);
   });
   test('a reconnected parent can send a retained report without resuming a task', async ({}, info) => {
     await selectAndStart();
