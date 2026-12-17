@@ -272,6 +272,8 @@ test('restores a sleeping consultation after restart and resumes its provider se
   await expect(fs.stat(targetContext(id))).resolves.toBeDefined();
   await page.getByRole('button', { name: 'Close Claude', exact: true }).click();
   await expect(page.locator('.agent-workspace')).toHaveCount(0);
+  // Closing the Agent hands focus to the Terminal on the next frame.
+  await expect(page.getByRole('textbox', { name: 'Terminal input' })).toBeFocused();
   await page.locator('.tab-add').press('Enter');
   const addMenu = page.getByRole('group', { name: 'New tab types' });
   const reopen = addMenu.getByRole('button', { name: 'Reopen Claude', exact: true });
