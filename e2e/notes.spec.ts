@@ -26,10 +26,12 @@ async function launchApp(userDataDir: string): Promise<ElectronApplication> {
 }
 
 function seedProject(userDataDir: string) {
+  const cwd = path.join(userDataDir, 'project');
+  fs.mkdirSync(cwd);
   const project = {
     id: PROJECT_ID,
     name: 'Notes Test',
-    cwd: userDataDir,
+    cwd,
     connection: { type: 'local' },
     maxTabs: 5,
   };
@@ -189,6 +191,18 @@ test.describe('Notes panel', () => {
     await expect(panel.getByRole('button', { name: 'Edit' })).toHaveCount(0);
   });
 
+  test('Notes filters are reachable with Tab', async () => {
+    await openNotesPanel(page);
+    const panel = page.getByRole('complementary', { name: 'Notes' });
+    await panel.getByRole('button', { name: 'All', exact: true }).focus();
+    await page.keyboard.press('Tab');
+    await expect(panel.getByRole('combobox', { name: 'Source' })).toBeFocused({ timeout: 1000 });
+    await page.keyboard.press('Tab');
+    await expect(panel.getByRole('combobox', { name: 'Type' })).toBeFocused({ timeout: 1000 });
+    await page.keyboard.press('Shift+Tab');
+    await expect(panel.getByRole('combobox', { name: 'Source' })).toBeFocused({ timeout: 1000 });
+  });
+
   test('revision conflicts preserve the draft and reject a stale close', async ({}, testInfo) => {
     await app.evaluate(({ ipcMain }, { channels, conflict, origin, projectId }) => {
       const note = {
@@ -239,7 +253,6 @@ test.describe('Notes panel', () => {
   });
 
   test('versioned attachment unlink updates the note and preserves image bytes', async ({}, testInfo) => {
-    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
     await app.evaluate(({ ipcMain }, { channels, conflict, origin, projectId }) => {
       const note = {
         id: 'attachment-note', rootProjectId: projectId, title: 'Attachment check', body: 'Text body',
@@ -275,15 +288,26 @@ test.describe('Notes panel', () => {
     await panel.getByRole('button', { name: /^Attachment check/ }).click();
     await panel.getByRole('button', { name: 'Edit', exact: true }).click();
     const editor = panel.getByRole('textbox', { name: 'Markdown body' });
-    await editor.evaluate((target, base64) => {
-      const bytes = Uint8Array.from(atob(base64), char => char.charCodeAt(0));
+    await editor.evaluate(async target => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 600;
+      canvas.height = 150;
+      const context = canvas.getContext('2d')!;
+      context.fillStyle = '#1e1e2e';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.fillStyle = '#a6e3a1';
+      context.font = '24px monospace';
+      context.fillText('Attachment fixture', 24, 70);
+      const image = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve));
+      if (!image) throw new Error('Failed to create fixture image');
       const clipboardData = new DataTransfer();
-      clipboardData.items.add(new File([bytes], 'shot.png', { type: 'image/png' }));
+      clipboardData.items.add(new File([image], 'shot.png', { type: 'image/png' }));
       target.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
-    }, png);
+    });
     await expect(editor).toHaveValue(/\.\/images\/shot\.png/);
-    await expect(panel.getByRole('img', { name: 'shot.png' })).toBeVisible();
+    await expect(panel.getByRole('img', { name: 'shot.png' })).toHaveJSProperty('naturalWidth', 600);
     await panel.getByRole('separator', { name: 'Resize Notes' }).press('Home');
+    expect(await panel.locator('.notes-body').evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
     await panel.screenshot({ scale: 'css', path: testInfo.outputPath('notes-edit-attachment-280.png') });
     await panel.getByRole('button', { name: 'Preview', exact: true }).click();
     await expect.poll(() => persistedNotes(page)).toEqual([expect.objectContaining({ images: ['shot.png'] })]);

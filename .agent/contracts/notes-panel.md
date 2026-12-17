@@ -9,7 +9,7 @@ related:
 
 # Notes panel
 
-[NotesView](../../src/renderer/components/NotesView.tsx) owns project selection, filters, editor navigation and the legacy App read-only entry. The compatibility adapter shows legacy project Board records in the project list as read-only until the root Notes service supplies their migrated records. Legacy App actions apply only to a record returned with App scope. Copy Markdown places the body on the clipboard for reuse in a new note.
+[NotesView](../../src/renderer/components/NotesView.tsx) owns project selection, filters, editor navigation and the legacy App read-only entry. The compatibility adapter shows legacy project Board records in the project list as read-only until the root Notes service supplies their migrated records. Legacy App actions apply only to a record returned with App scope. Copy Markdown places the body on the clipboard for reuse in a new note. The list and its subviews use native Tab navigation. The editor uses the workspace field cycle.
 
 ## Data and entry points
 

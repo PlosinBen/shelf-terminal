@@ -158,7 +158,14 @@ function ProjectNotes({
       className={`notes-view${back ? ' notes-subview' : ''}`}
       aria-label="Notes"
       {...(selection && !selection.scope ? tabFieldScope : {})}
-      onKeyDown={view !== 'trash' && !newMenu && !importMode ? moveMenuFocus : undefined}
+      onKeyDown={event => {
+        if (event.key === 'Tab' && (!selection || selection.scope)) {
+          // The workspace reserves Tab for editor fields. Lists and dialogs use native focus order.
+          event.stopPropagation();
+          return;
+        }
+        if (view !== 'trash' && !newMenu && !importMode) moveMenuFocus(event);
+      }}
       onRequestClose={() => closeRightSidebar('notes')}
       header={<>
         {back && <PanelButton ref={backRef} className="notes-back" onClick={handleBack}>‹ Back</PanelButton>}
