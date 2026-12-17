@@ -3,6 +3,7 @@ import type { MarkdownNote, MarkdownNoteUpdate, MarkdownNoteUpdateResult } from 
 import type { Note, NoteMeta } from './notes-types';
 
 export type NoteSummary = Omit<MarkdownNote, 'body'> & { excerpt?: string };
+export type NoteRevisionTarget = { id: string; expectedRevision: number };
 export type EditorNote = Note | MarkdownNote;
 type Draft = Required<Pick<Note, 'title' | 'body' | 'images' | 'isDone'>>;
 
@@ -12,6 +13,7 @@ export interface NotesData {
   create(projectId: string): Promise<{ id: string }>;
   update(projectId: string, id: string, patch: Draft & Partial<Pick<MarkdownNoteUpdate, 'expectedRevision'>>): Promise<NoteMeta | MarkdownNoteUpdateResult | null>;
   remove?(projectId: string, id: string, expectedRevision?: number): Promise<boolean>;
+  moveBatchToTrash?(projectId: string, targets: NoteRevisionTarget[]): Promise<void>;
   discardEmpty?(projectId: string, id: string, expectedRevision?: number): Promise<void>;
   readImage(projectId: string, id: string, filename: string): Promise<ArrayBuffer | null>;
   saveImage(projectId: string, id: string, bytes: ArrayBuffer, extension: string): Promise<string>;

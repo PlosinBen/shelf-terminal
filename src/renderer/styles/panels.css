@@ -1550,3 +1550,8 @@ button.git-line-number:hover {
   max-width: 100%;
   overflow-x: auto;
 }
+
+.notes-view .notes-bulk-row {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+}

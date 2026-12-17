@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
-import { PanelButton, PanelEmptyState, PanelFilterBar, PanelList, PanelListRow, StatusBadge } from './PanelContent';
+import { PanelActionBar, PanelButton, PanelEmptyState, PanelFilterBar, PanelList, PanelListRow, StatusBadge } from './PanelContent';
 import { RECORD_ORIGIN } from '@shared/agent-message-board';
+import type { NoteRevisionTarget } from './notes-data';
 import type { Filter } from './notes-types';
 
 export interface NotesRow {
@@ -9,7 +10,9 @@ export interface NotesRow {
   origin: keyof typeof sources;
   category: string;
   updatedAt: string;
-  author: string;
+  author?: string;
+  sourceProject?: string;
+  revision?: number;
   isDone?: boolean;
   excerpt?: string;
 }
@@ -26,7 +29,7 @@ function categoryLabel(category: string) {
   return category.charAt(0).toUpperCase() + category.slice(1);
 }
 
-export function NoteDetails({ note }: { note: Omit<NotesRow, 'author'> & { author?: string } }) {
+export function NoteDetails({ note }: { note: NotesRow }) {
   const updated = new Date(note.updatedAt);
   return (
     <>
@@ -36,7 +39,8 @@ export function NoteDetails({ note }: { note: Omit<NotesRow, 'author'> & { autho
         {note.isDone && <StatusBadge tone="success">Done</StatusBadge>}
       </span>
       <span className="notes-list-time">
-        {note.author ?? sources[note.origin]}
+        {note.author ?? (note.origin === RECORD_ORIGIN.AGENT ? 'Agent' : 'User')}
+        {note.sourceProject && <> · From {note.sourceProject}</>}
         {Number.isFinite(updated.getTime()) && <> · Updated <time dateTime={note.updatedAt}>{updated.toLocaleDateString()}</time></>}
       </span>
     </>
@@ -75,7 +79,7 @@ export function NotesRows({ notes, onPick, restoreFocus }: {
 }
 
 export function NotesList({
-  notes, filter, onFilterChange, source, onSourceChange, category, onCategoryChange, onPick, restoreFocus,
+  notes, filter, onFilterChange, source, onSourceChange, category, onCategoryChange, onPick, restoreFocus, onRemoveBatch, movingBatch,
 }: {
   notes: NotesRow[];
   filter: Filter;
@@ -86,6 +90,8 @@ export function NotesList({
   onCategoryChange: (category: string) => void;
   onPick: (id: string) => void;
   restoreFocus?: string;
+  onRemoveBatch?: (targets: NoteRevisionTarget[]) => void;
+  movingBatch?: boolean;
 }) {
   const categories = Array.from(new Set(notes.map(note => note.category))).sort();
   const visible = notes.filter(note =>
@@ -93,6 +99,10 @@ export function NotesList({
     (!source || note.origin === source) &&
     (!category || note.category === category),
   );
+  const targets = filter === 'done' && onRemoveBatch
+    ? visible.flatMap(note => note.revision && note.revision > 0
+      ? [{ id: note.id, expectedRevision: note.revision }] : [])
+    : [];
   return (
     <>
       <PanelFilterBar className="notes-filters">
@@ -113,6 +123,11 @@ export function NotesList({
           {categories.map(value => <option key={value} value={value}>{categoryLabel(value)}</option>)}
         </select>
       </PanelFilterBar>
+      {targets.length > 0 && <PanelActionBar className="notes-bulk-row">
+        <PanelButton variant="danger" disabled={movingBatch} onClick={() => onRemoveBatch?.(targets)}>
+          Move {targets.length} {targets.length === 1 ? 'note' : 'notes'} to Trash
+        </PanelButton>
+      </PanelActionBar>}
       <div className="notes-body">
         {visible.length
           ? <NotesRows notes={visible} onPick={onPick} restoreFocus={restoreFocus} />

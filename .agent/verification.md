@@ -190,6 +190,8 @@ Skills 的對比案例使用 Catppuccin Latte、Saffron 和 Catppuccin Mocha。[
 
 [`e2e/notes.spec.ts`](../e2e/notes.spec.ts) 在 Electron 核對合併清單、來源與類型篩選、唯讀舊 App 筆記、280px／400px 版面及鍵盤操作，並保存畫面。IPC fixture 回傳 revision 衝突和新版筆記，用來驗證離開時保留草稿、重新載入與更新提示。圖片 fixture 核對貼上、相對引用、解除引用和標記 Done 後仍能讀取原圖。真實 MCP、root 儲存、Trash 和匯入入口需在接線後獨立驗證。
 
+同一 spec 在 test build 注入版本化 `NotesData`，核對立即移至 Trash 的保存順序、最新 revision、還原文字與附圖、取消、衝突與遺失紀錄的草稿處理、空標題唯讀，以及批次 Trash 的可見範圍。案例也核對摘要、View 作者名稱、來源專案及本機／遠端匯入選項。實際 A/C/D 接線須另行驗證。
+
 `e2e/worktree-manual-create.spec.ts` 核對 New Worktree 的啟動訊息與 Autopilot 權限控制項樣式及鍵盤操作。`e2e/worktree-reconciliation.spec.ts` 核對側欄掃描警告與專案名稱的垂直中心，以及警告彈出面板的按鈕樣式。
 
 同一 reconciliation spec 使用隔離 Git checkout，在請求 1000px 與 320px 的 Electron 視窗核對 worktree 無法使用時的字級、長路徑折行與按鈕排列。案例透過鍵盤觸發重新掃描與移除，並核對 Long-term worktree 保護及移除確認。

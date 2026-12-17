@@ -4,8 +4,10 @@ import { launchElectron } from './launch-electron';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
-import { NOTE_REVISION_CONFLICT } from '../src/shared/markdown-note';
+import type { NotesFixture } from './fixtures/notes-panel';
+import { NOTE_REVISION_CONFLICT, type MarkdownNote } from '../src/shared/markdown-note';
 import { BOARD_SCOPE, RECORD_ORIGIN } from '../src/shared/agent-message-board';
+import { PROJECTS_SCHEMA_VERSION } from '../src/main/projects/project-config-codec';
 import { IPC } from '../src/shared/ipc-channels';
 import { stubNativeConfirmation } from './helpers';
 import { expectSafeMarkdown, markdownPreview } from './fixtures/markdown-preview';
@@ -17,6 +19,7 @@ import { expectSafeMarkdown, markdownPreview } from './fixtures/markdown-preview
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 const PROJECT_ID = 'test-project-notes';
+const SOURCE_VIEW_ID = '16dbe47c-b090-48d9-8289-f202641da834';
 
 async function launchApp(userDataDir: string): Promise<ElectronApplication> {
   return launchElectron({
@@ -34,8 +37,17 @@ function seedProject(userDataDir: string) {
     cwd,
     connection: { type: 'local' },
     maxTabs: 5,
+    initScript: null,
+    envPlain: {},
+    quickCommands: [],
+    featureNoteDir: null,
+    parentProjectId: null,
+    worktreeBranch: null,
+    baseBranch: null,
+    defaultTabs: [{ kind: 'terminal', name: 'Terminal' }],
+    agentViews: { [SOURCE_VIEW_ID]: { name: 'Documentation reviewer', provider: 'claude', prefs: {} } },
   };
-  fs.writeFileSync(path.join(userDataDir, 'projects.json'), JSON.stringify([project]), 'utf-8');
+  fs.writeFileSync(path.join(userDataDir, 'projects.json'), JSON.stringify({ schemaVersion: PROJECTS_SCHEMA_VERSION, projects: [project] }), 'utf-8');
 }
 
 async function openNotesPanel(page: Page) {
@@ -119,6 +131,173 @@ test.describe('Notes panel', () => {
   test.afterEach(async () => {
     await app.close().catch(() => {});
     fs.rmSync(userDataDir, { recursive: true, force: true });
+  });
+
+  function fixtureNote(id: string, options: Partial<MarkdownNote> = {}): MarkdownNote {
+    return {
+      id, rootProjectId: PROJECT_ID, origin: RECORD_ORIGIN.USER, source: { projectId: PROJECT_ID },
+      title: id, body: 'Original body', category: 'note', images: [], isDone: false, revision: 1,
+      createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', ...options,
+    };
+  }
+
+  async function openVersionedFixture(notes: MarkdownNote[], options: Partial<NotesFixture> = {}) {
+    await page.evaluate(fixture => {
+      window.notesFixture = fixture;
+      Object.defineProperty(navigator.clipboard, 'writeText', {
+        configurable: true,
+        value: async (text: string) => { fixture.copied = text; },
+      });
+    }, { notes, trash: [], writes: [], moves: [], ...options });
+    await openNotesPanel(page);
+    return page.getByRole('complementary', { name: 'Notes' });
+  }
+
+  test('NotesData saves the immediate draft before Trash and restores it', async () => {
+    const panel = await openVersionedFixture([fixtureNote('Original')]);
+    await panel.getByRole('button', { name: /^Original/ }).click();
+    await panel.getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.evaluate(async () => {
+      const title = document.querySelector<HTMLInputElement>('.notes-title-input')!;
+      const body = document.querySelector<HTMLTextAreaElement>('.notes-textarea')!;
+      const setter = (field: HTMLInputElement | HTMLTextAreaElement, value: string) => {
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), 'value')!.set!.call(field, value);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      };
+      setter(title, 'Latest title');
+      setter(body, 'Latest body');
+      const clipboardData = new DataTransfer();
+      clipboardData.items.add(new File([new Uint8Array(1)], 'fixture.png', { type: 'image/png' }));
+      body.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+      await new Promise(requestAnimationFrame);
+      document.querySelector<HTMLButtonElement>('.notes-delete-btn')!.click();
+    });
+    await panel.getByRole('button', { name: 'Trash', exact: true }).click();
+    await expect(panel.getByRole('heading', { name: 'Trash', exact: true })).toHaveCount(1);
+    await expect(panel.getByRole('button', { name: /Back/ })).toHaveCount(1);
+    await panel.getByRole('button', { name: 'Restore Latest title' }).click({ timeout: 2000 });
+    const fixture = await page.evaluate(() => window.notesFixture!);
+    expect(fixture.moves).toEqual([[{ id: 'Original', expectedRevision: 2 }]]);
+    expect(fixture.notes[0]).toMatchObject({ title: 'Latest title', body: 'Latest body\n\n![](./images/fixture.png)', images: ['fixture.png'] });
+  });
+
+  for (const error of ['failure', 'conflict', 'removed'] as const) {
+    test(`NotesData preserves the draft when Trash save reports ${error}`, async ({}, testInfo) => {
+      const panel = await openVersionedFixture([fixtureNote('Original')], { error });
+      await panel.getByRole('button', { name: /^Original/ }).click();
+      await panel.getByRole('button', { name: 'Edit', exact: true }).click();
+      const body = panel.getByRole('textbox', { name: 'Markdown body' });
+      await body.fill('Unsaved Markdown');
+      await panel.getByRole('button', { name: 'Move to Trash' }).click();
+      await expect(panel.getByRole('alert')).toContainText(
+        error === 'failure' ? 'Fixture write failed' : error === 'conflict' ? 'changed elsewhere' : 'no longer exists',
+        { timeout: 2000 },
+      );
+      await expect(body).toHaveValue('Unsaved Markdown');
+      expect(await page.evaluate(() => window.notesFixture!.moves)).toEqual([]);
+      if (error === 'removed') {
+        await panel.getByRole('separator', { name: 'Resize Notes' }).press('Home');
+        await panel.screenshot({ scale: 'css', path: testInfo.outputPath('notes-missing-draft-280.png') });
+        await panel.getByRole('button', { name: 'Copy draft' }).click();
+        expect(await page.evaluate(() => window.notesFixture!.copied)).toContain('Unsaved Markdown');
+        await stubNativeConfirmation(app, false);
+        await panel.getByRole('button', { name: 'Discard draft and leave' }).click();
+        await expect(body).toHaveValue('Unsaved Markdown');
+        await stubNativeConfirmation(app, true);
+        await panel.getByRole('button', { name: 'Discard draft and leave' }).click();
+        await expect(body).toHaveCount(0);
+      }
+    });
+  }
+
+  test('NotesData cancellation leaves the saved draft editable', async () => {
+    const panel = await openVersionedFixture([fixtureNote('Original')], { cancel: true });
+    await panel.getByRole('button', { name: /^Original/ }).click();
+    await panel.getByRole('button', { name: 'Edit', exact: true }).click();
+    const body = panel.getByRole('textbox', { name: 'Markdown body' });
+    await body.fill('Saved before confirmation');
+    await panel.getByRole('button', { name: 'Move to Trash' }).click();
+    await expect(body).toHaveValue('Saved before confirmation');
+    await body.fill('Still editable');
+    await panel.getByRole('button', { name: /Back/ }).click();
+    expect(await page.evaluate(() => window.notesFixture!)).toMatchObject({
+      notes: [{ body: 'Still editable' }], moves: [], trash: [],
+    });
+  });
+
+  test('NotesData list uses summaries and import targets follow the connection', async ({}, testInfo) => {
+    await page.evaluate(() => window.shelfApi.project.add({
+      name: 'Remote Notes Fixture', cwd: '/project', connection: { type: 'ssh', host: '127.0.0.1' }, maxTabs: 5,
+    }));
+    await page.reload();
+    const unknown = '50bb396a-61df-42cd-9724-f8f5fbef911f';
+    const panel = await openVersionedFixture([
+      fixtureNote('Named source', {
+        origin: RECORD_ORIGIN.AGENT, body: 'A short preview for the list.',
+        source: { projectId: PROJECT_ID, sessionId: 'provider-session', viewId: SOURCE_VIEW_ID },
+      }),
+      fixtureNote('Known project', { origin: RECORD_ORIGIN.AGENT }),
+      fixtureNote('Unknown source', { origin: RECORD_ORIGIN.AGENT, source: { projectId: unknown } }),
+    ]);
+    await expect(panel.getByText('A short preview for the list.')).toBeVisible();
+    await expect(panel.getByText(/Documentation reviewer · From Notes Test/)).toBeVisible();
+    await expect(panel.getByText(/Agent · From Notes Test/)).toBeVisible();
+    await expect(panel.getByText(/Agent · From Unavailable project/)).toBeVisible();
+    await expect(panel.getByText(unknown)).toHaveCount(0);
+    await panel.screenshot({ scale: 'css', path: testInfo.outputPath('notes-provenance-400.png') });
+    await panel.getByRole('separator', { name: 'Resize Notes' }).press('Home');
+    await panel.screenshot({ scale: 'css', path: testInfo.outputPath('notes-provenance-280.png') });
+    await panel.getByRole('button', { name: 'New note' }).click();
+    await expect(page.getByRole('button', { name: 'Import local files' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Import remote files' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await page.locator('.sidebar-item', { hasText: 'Remote Notes Fixture' }).click();
+    await panel.getByRole('button', { name: 'New note' }).click();
+    await expect(page.getByRole('button', { name: 'Import local files' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Import remote files' })).toBeVisible();
+    await page.getByRole('dialog', { name: 'New note' }).screenshot({
+      scale: 'css', path: testInfo.outputPath('notes-new-remote.png'),
+    });
+  });
+
+  test('NotesData leaves existing untitled notes unchanged after reading', async () => {
+    const panel = await openVersionedFixture([
+      fixtureNote('heading', { title: '', body: '# Existing heading' }),
+      fixtureNote('first-line', { title: '', body: 'Existing first line' }),
+    ]);
+    for (const text of ['Existing heading', 'Existing first line']) {
+      await panel.getByRole('button', { name: new RegExp(text) }).click();
+      await expect(panel.getByRole('heading', { name: 'Untitled note' })).toBeVisible();
+      await panel.getByRole('button', { name: /Back/ }).click();
+    }
+    expect(await page.evaluate(() => window.notesFixture!.writes)).toEqual([]);
+  });
+
+  test('NotesData snapshots only visible Done items for batch Trash', async ({}, testInfo) => {
+    const panel = await openVersionedFixture([
+      fixtureNote('Visible Done', { isDone: true, revision: 3 }),
+      fixtureNote('Hidden Done', { isDone: true, origin: RECORD_ORIGIN.AGENT }),
+      fixtureNote('Active'),
+    ]);
+    await panel.getByRole('button', { name: 'Done', exact: true }).click();
+    await panel.getByRole('combobox', { name: 'Source' }).selectOption(RECORD_ORIGIN.USER);
+    await expect(panel.getByRole('button', { name: /^Visible Done/ })).toBeVisible();
+    const move = panel.getByRole('button', { name: 'Move 1 note to Trash' });
+    await expect(move).toBeVisible({ timeout: 2000 });
+    await panel.getByRole('separator', { name: 'Resize Notes' }).press('Home');
+    await panel.screenshot({ scale: 'css', path: testInfo.outputPath('notes-batch-trash-280.png') });
+    const canceled = await stubNativeConfirmation(app, false);
+    await move.click();
+    await expect.poll(canceled).toMatchObject({ title: 'Move notes to Trash', message: 'Move 1 visible Done note to Trash?' });
+    expect(await page.evaluate(() => window.notesFixture!.moves)).toEqual([]);
+    await stubNativeConfirmation(app, true);
+    await page.evaluate(() => {
+      const fixture = window.notesFixture!;
+      fixture.notes.push({ ...fixture.notes[0], id: 'new', title: 'New Done' });
+    });
+    await move.click();
+    await expect.poll(() => page.evaluate(() => window.notesFixture!.moves)).toEqual([[{ id: 'Visible Done', expectedRevision: 3 }]]);
+    expect(await page.evaluate(() => window.notesFixture!.notes.map(note => note.id))).toEqual(['Hidden Done', 'Active', 'new']);
   });
 
   test('Notes toggle shows in footer', async () => {

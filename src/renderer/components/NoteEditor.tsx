@@ -25,13 +25,14 @@ interface NoteEditorProps {
   data: NotesData;
   isNew?: boolean;
   author?: string;
+  sourceProject?: string;
   /** Called when the editor wants to navigate back to the list
    *  (e.g. user toggled Done). Parent runs `close()` then unmounts us. */
   onRequestBack: () => void;
 }
 
 export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function NoteEditor({
-  projectId, noteId, onAfterSave, onRemoved, onRequestBack, data, isNew, author,
+  projectId, noteId, onAfterSave, onRemoved, onRequestBack, data, isNew, author, sourceProject,
 }, ref) {
   const { projects } = useStore();
   const project = projects.find(project => project.id === projectId);
@@ -52,10 +53,12 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   const [stagingImages, setStagingImages] = useState(false);
 
   const [loadVersion, setLoadVersion] = useState(0);
-  const [conflict, setConflict] = useState(false);
+  const [blocked, setBlocked] = useState<'conflict' | 'missing'>();
+  const [copyStatus, setCopyStatus] = useState('');
   const managedImages = useRef(new Set<string>());
   const revisionRef = useRef<number | undefined>(undefined);
-  const conflictRef = useRef(false);
+  const blockedRef = useRef<typeof blocked>(undefined);
+  const discardDraftRef = useRef(false);
   const imageInputId = useId();
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -77,8 +80,8 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
       if (cancelled) return null;
       if (!n) throw new Error('The note no longer exists.');
       revisionRef.current = 'revision' in n ? n.revision : undefined;
-      conflictRef.current = false;
-      setConflict(false);
+      blockedRef.current = undefined;
+      setBlocked(undefined);
       setSaveError(null);
       draftRef.current = { title: n.title, body: n.body, images: n.images, isDone: n.isDone };
       managedImages.current = noteImageLinks(n.body).names;
@@ -104,11 +107,11 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
 
   // Auto-derive title from first H1 until the user overrides.
   useEffect(() => {
-    if (titleOverridden) return;
+    if (!isNew || titleOverridden) return;
     const m = body.match(/^#\s+(.+?)\s*$/m);
     const derived = m ? m[1].trim() : '';
     setTitle(derived);
-  }, [body, titleOverridden]);
+  }, [body, isNew, titleOverridden]);
 
   const cancelScheduledSave = useCallback(() => {
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
@@ -117,18 +120,17 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
 
   // Autosave and explicit saves share the same write slot. Read the draft only
   // after the previous write settles, so an older acknowledgement cannot win.
-  const writeDraft = useCallback(async (leaving: boolean) => {
+  const writeDraft = useCallback(async (purpose: 'save' | 'exit' | 'trash') => {
     const draft = draftRef.current;
     const snapshot = { ...draft };
-    if (conflictRef.current) throw new Error('This note changed elsewhere. Your draft is still here.');
     const revision = revisionRef.current;
     if (revision !== undefined) {
       const references = noteImageLinks(snapshot.body).names;
       snapshot.images = snapshot.images.filter(name => !managedImages.current.has(name) || references.has(name));
     }
-    if (leaving) {
+    if (isNew && purpose !== 'save') {
       snapshot.title = snapshot.title.trim();
-      if (isNew && data.discardEmpty && !snapshot.title && !snapshot.body.trim() && snapshot.images.length === 0) {
+      if (purpose === 'exit' && data.discardEmpty && !snapshot.title && !snapshot.body.trim() && snapshot.images.length === 0) {
         await data.discardEmpty(projectId, noteId, revision);
         return;
       }
@@ -139,12 +141,16 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
     if (saved.title === snapshot.title && saved.body === snapshot.body &&
         saved.images === draft.images && saved.isDone === snapshot.isDone) return;
     const updated = await data.update(projectId, noteId, revision === undefined ? snapshot : { ...snapshot, expectedRevision: revision });
-    if (!updated) throw new Error('The note no longer exists.');
+    if (!updated) {
+      blockedRef.current = 'missing';
+      setBlocked('missing');
+      throw new Error('The note no longer exists. Your draft is still here.');
+    }
     if (revision !== undefined && !('ok' in updated)) throw new Error('The save did not return a revised note.');
     if ('ok' in updated) {
       if (!updated.ok) {
-        conflictRef.current = true;
-        setConflict(true);
+        blockedRef.current = 'conflict';
+        setBlocked('conflict');
         throw new Error(`This note changed elsewhere (revision ${updated.currentRevision}). Your draft is still here.`);
       }
       revisionRef.current = updated.note.revision;
@@ -154,16 +160,16 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
     onAfterSave();
   }, [data, isNew, projectId, noteId, onAfterSave]);
 
-  const save = useCallback(async (leaving = false): Promise<boolean> => {
-    if (closingRef.current && !leaving) return false;
+  const save = useCallback(async (purpose: 'save' | 'exit' | 'trash' = 'save'): Promise<boolean> => {
+    if (blockedRef.current || (closingRef.current && purpose === 'save')) return false;
     cancelScheduledSave();
     try {
       while (pendingSave.current || pendingPastes.current.size) {
         if (pendingSave.current) await pendingSave.current;
         else await Promise.all(pendingPastes.current);
       }
-      if (closingRef.current && !leaving) return false;
-      const write = writeDraft(leaving);
+      if (blockedRef.current || (closingRef.current && purpose === 'save')) return false;
+      const write = writeDraft(purpose);
       pendingSave.current = write;
       try {
         await write;
@@ -179,10 +185,10 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   }, [cancelScheduledSave, writeDraft]);
 
   useEffect(() => {
-    if (!note || closingRef.current || conflict) return;
+    if (!note || closingRef.current || blocked) return;
     saveTimerRef.current = setTimeout(() => { void save(); }, 600);
     return cancelScheduledSave;
-  }, [title, body, images, isDone, note, save, cancelScheduledSave, conflict]);
+  }, [title, body, images, isDone, note, save, cancelScheduledSave, blocked]);
 
   const switchMode = useCallback(async (next: Mode) => {
     if (next === mode || closingRef.current) return;
@@ -194,13 +200,14 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   }, [mode, save]);
 
   const close = useCallback(async () => {
+    if (discardDraftRef.current) return true;
     if (closingRef.current) return false;
     closingRef.current = true;
     setClosing(true);
     cancelScheduledSave();
     try {
       if (!(await noteLoad.current)) return true;
-      return await save(true);
+      return await save('exit');
     } catch (error) {
       setSaveError(String(error));
       return false;
@@ -219,10 +226,10 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   }, [onRequestBack]);
 
   const addImages = useCallback((files: PastedItem[]) => {
-    if (!files.length || closingRef.current || conflictRef.current) return;
+    if (!files.length || closingRef.current || blockedRef.current) return;
     const paste = (async () => {
       await pendingSave.current;
-      if (conflictRef.current) return;
+      if (blockedRef.current) return;
       for (const item of files) {
         if (item.kind !== 'file' || !item.isImage) continue;
         const buffer = await item.file.arrayBuffer();
@@ -265,25 +272,37 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   };
 
   const handleRemove = async () => {
-    if (!data.remove || closingRef.current || conflictRef.current) return;
+    if (!data.remove || closingRef.current || blockedRef.current) return;
     closingRef.current = true;
     setClosing(true);
     cancelScheduledSave();
     try {
-      await pendingSave.current;
-      await Promise.all(pendingPastes.current);
-      if (await data.remove(projectId, noteId, revisionRef.current)) {
-        onRemoved();
-      } else {
-        setClosing(false);
-        closingRef.current = false;
-        void save();
-      }
+      if (!(await save('trash'))) return;
+      if (await data.remove(projectId, noteId, revisionRef.current)) onRemoved();
     } catch (error) {
       setSaveError(String(error));
-      setClosing(false);
+    } finally {
       closingRef.current = false;
+      setClosing(false);
     }
+  };
+
+  const copyDraft = async () => {
+    try {
+      await navigator.clipboard.writeText([title && `# ${title}`, body].filter(Boolean).join('\n\n'));
+      setCopyStatus('Draft copied.');
+    } catch (error) {
+      setCopyStatus(String(error));
+    }
+  };
+
+  const discardMissingDraft = async () => {
+    const confirmed = await window.shelfApi.dialog.confirm(
+      'Discard draft?', 'Leave the editor and discard the unsaved draft?', 'Discard draft',
+    );
+    if (!confirmed) return;
+    discardDraftRef.current = true;
+    onRequestBack();
   };
 
   const reloadAfterConflict = async () => {
@@ -372,8 +391,8 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
       </div>
       <div className="notes-editor-details">
         <NoteDetails note={'revision' in note
-          ? { ...note, author }
-          : { ...note, author, origin: RECORD_ORIGIN.USER, category: 'note', updatedAt: note.updated }} />
+          ? { ...note, author, sourceProject }
+          : { ...note, author, sourceProject, origin: RECORD_ORIGIN.USER, category: 'note', updatedAt: note.updated }} />
       </div>
       <PanelActionBar className="notes-mode-row" inert={closing}>
         <PanelButton
@@ -392,7 +411,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
           Edit
         </PanelButton>
         {mode === 'edit' && <>
-          <PanelButton disabled={stagingImages || conflict} onClick={() => document.getElementById(imageInputId)?.click()}>Attach image</PanelButton>
+          <PanelButton disabled={stagingImages || !!blocked} onClick={() => document.getElementById(imageInputId)?.click()}>Attach image</PanelButton>
           <input hidden id={imageInputId} type="file" accept="image/*" multiple onChange={event => {
             const transfer = new DataTransfer();
             for (const file of Array.from(event.currentTarget.files ?? [])) transfer.items.add(file);
@@ -401,7 +420,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
           }} />
         </>}
         {'revision' in note && (
-          <PanelButton disabled={conflict} onClick={() => handleToggleDone(!isDone)}>
+          <PanelButton disabled={!!blocked} onClick={() => handleToggleDone(!isDone)}>
             {isDone ? 'Mark active' : 'Mark done'}
           </PanelButton>
         )}
@@ -414,13 +433,17 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
           {sending ? 'Sending…' : 'Send to Agent'}
         </PanelButton>
         {data.remove && (!('revision' in note) || data !== compatibleNotes) &&
-          <PanelButton variant="danger" className="notes-delete-btn" onClick={handleRemove} disabled={conflict}>
+          <PanelButton variant="danger" className="notes-delete-btn" onClick={handleRemove} disabled={!!blocked}>
             {'revision' in note ? 'Move to Trash' : 'Delete'}
           </PanelButton>}
       </PanelActionBar>
       {saveError && <div className="notes-save-error" role="alert">{saveError}</div>}
-      {conflict && <PanelActionBar className="notes-conflict-actions">
-        <PanelButton onClick={reloadAfterConflict}>Discard draft and reload</PanelButton>
+      {blocked && <PanelActionBar className="notes-conflict-actions">
+        <PanelButton onClick={copyDraft}>Copy draft</PanelButton>
+        {blocked === 'conflict'
+          ? <PanelButton onClick={reloadAfterConflict}>Discard draft and reload</PanelButton>
+          : <PanelButton onClick={discardMissingDraft}>Discard draft and leave</PanelButton>}
+        {copyStatus && <span role="status">{copyStatus}</span>}
       </PanelActionBar>}
       {stagingImages && <div className="notes-image-staging" role="status">Adding images…</div>}
       <div className="notes-body" inert={closing}>
