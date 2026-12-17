@@ -1,3 +1,4 @@
+import { NOTES_TRASH_MCP } from '@shared/notes-trash';
 import { NOTES_OP } from '@shared/markdown-note';
 import { CONSULTANT_ROLE } from '@shared/agent-consultation';
 import { CONFIG_CONTROL as CC } from '@shared/agent-config-control';
@@ -763,7 +764,7 @@ describe('direct exec internal authorization routing', () => {
       expect(events).toHaveBeenCalledTimes(1);
     } finally { remote.kill(); }
   });
-  it('binds a Notes read to the consultant transport lifecycle', async () => {
+  it.each([NOTES_OP.GET, NOTES_TRASH_MCP.move.operation, NOTES_TRASH_MCP.restore.operation])('binds %s to the trusted transport lifecycle', async op => {
     const { child } = capabilitiesChild({});
     const { wrapProcess } = await import('./remote');
     handleAppToolMock.mockResolvedValue({ ok: true, data: {} });
@@ -771,8 +772,8 @@ describe('direct exec internal authorization routing', () => {
       { consultationId: 'consult-1', provider: 'claude' });
     try {
       const args = { id: 'note', projectId: 'forged' };
-      child.stdout.emit('data', Buffer.from(JSON.stringify({ type: 'app_tool', requestId: 'note', op: NOTES_OP.GET, args }) + '\n'));
-      expect(handleAppToolMock).toHaveBeenCalledWith(NOTES_OP.GET, args, expect.objectContaining({
+      child.stdout.emit('data', Buffer.from(JSON.stringify({ type: 'app_tool', requestId: 'note', op, args }) + '\n'));
+      expect(handleAppToolMock).toHaveBeenCalledWith(op, args, expect.objectContaining({
         projectId: 'p', consultationId: 'consult-1', provider: 'claude', isActive: expect.any(Function),
       }));
       const context = handleAppToolMock.mock.calls.at(-1)![2];

@@ -332,6 +332,12 @@ Antigravity Auto 的 adapter unit 驗證一般 View、worker、精確的單次�
 
 `npm run test:unit -- src/main/records/root-notes-service.test.ts` 用隔離 profile 核對並行切換、來源失敗重試、重啟後避免重匯已移除筆記、全組移除及未提交清理意圖的處理。`e2e/app-tool.spec.ts` 從 child IPC 建立筆記，再經父專案的 fake Agent 橋接讀寫。也核對範圍讀取、舊 App Board 唯讀、Project Board 相容。`e2e/notes.spec.ts` 核對 Quick Note 與既有編輯器的貼圖，以及 revision 衝突保留草稿和呈現錯誤。衝突畫面保存在 Playwright output。
 
+`npm run test:unit -- src/main/records/markdown-note-trash.test.ts src/main/agent/notes-trash-tools.test.ts` 核對 root 共用佇列、同名與解除引用的附件、revision 衝突、還原競爭、到期門檻、無效日期／設定、永久刪除重試及可信 Agent 授權。`npm run test:e2e -- e2e/notes-trash.spec.ts` 使用隔離 Electron profile，經 preload 與 Main IPC 驗證還原、拒絕及確認清空，並從 Settings 保存保留天數及擷取產品截圖。啟動案例比較有效與無效的設定，核對保護未到期、日期不明及作用中資料。
+
+`e2e/notes-trash.spec.ts` also seeds a legacy root and child, confirms that startup retention leaves migration untouched, deletes the child, reads its imported attachment through Trash, restores at the confirmed revision, and verifies after restart that a purged root Note stays absent while its original legacy file remains. `e2e/app-tool.spec.ts` confirms both User and Agent Done revisions in the Notes panel and exercises Parent MCP move/restore against the same IPC-visible Trash.
+
+`npm run test:unit -- src/main/bootstrap.test.ts src/main/records/notes-trash-service.test.ts` 核對損毀 Config 備份後的政策、一般舊設定預設、執行中重讀不一致與缺檔。Trash E2E 亦驗證損毀 Config 備份後關閉、重啟仍保留舊筆記，以及保存有效政策後再啟動恢復清理。
+
 Shelf 內建 HTTP MCP 的工具探索可從 main debug log 的 `[shelf-mcp] Discovery response` 查證。以時間和 `endpointId` 對照 `initialize`、`tools/list` 的 HTTP 狀態與實際回應的 `toolNames`；授權失敗另記 `Unauthorized request`。這只能證明 Shelf 端回傳了哪些工具。Copilot 模型端的搜尋結果要另外對照該 session 的 `tool_search_output`。
 
 命令定義以 [package.json](../package.json) 為準；測試選取以 [vitest.config.ts](../vitest.config.ts) 與 [playwright.config.ts](../playwright.config.ts) 為準。各功能的測試契約與特定操作注意事項見 [Testing Practices](context/testing.md)，本檔不重複其逐功能說明。

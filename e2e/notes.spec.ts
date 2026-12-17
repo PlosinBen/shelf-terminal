@@ -274,13 +274,14 @@ test.describe('Notes panel', () => {
     await expect(draft).toHaveValue('Autopilot was open first');
   });
 
-  test('footer collapse deletes a blank new note', async () => {
+  test('footer collapse moves a blank new note to Trash', async () => {
     await openNotesPanel(page);
     await page.getByRole('button', { name: 'New note' }).click();
     await expect(page.locator('.notes-textarea')).toBeVisible();
     await page.getByRole('button', { name: 'Notes', exact: true }).click();
     await expect(page.locator('.notes-view')).toHaveCount(0);
     expect(await persistedNotes(page)).toEqual([]);
+    expect(await page.evaluate(id => window.shelfApi.notesTrash.list(id), PROJECT_ID)).toMatchObject([{ title: '', body: '' }]);
   });
 
   test('clicking Notes opens panel with empty state', async () => {
@@ -391,7 +392,7 @@ test.describe('Notes panel', () => {
     await page.locator('.notes-view').screenshot({ path: testInfo.outputPath('notes-revision-conflict.png') });
   });
 
-  test('Delete requires confirmation before removing the note from disk', async () => {
+  test('Delete requires confirmation and preserves the whole note in Trash', async () => {
     await openNotesPanel(page);
     await page.locator('.notes-new-btn').click();
     await page.locator('.notes-textarea').fill('# To delete\n\nbody');
@@ -413,6 +414,7 @@ test.describe('Notes panel', () => {
     await expect(page.locator('.notes-empty')).toContainText('No notes yet', { timeout: 3_000 });
 
     await expect.poll(() => persistedNotes(page)).toEqual([]);
+    expect(await page.evaluate(id => window.shelfApi.notesTrash.list(id), PROJECT_ID)).toMatchObject([{ body: '# To delete\n\nbody' }]);
   });
 
   test('a plain body editor uses its caret without a Chromium outline', async () => {

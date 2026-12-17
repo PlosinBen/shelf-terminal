@@ -85,6 +85,7 @@ Shelf stores with versioned JSON formats share `src/main/storage/versioned-file.
 - **Path**: `<userData>/settings.json`
 - **Format**: Two-space JSON with envelope `{ "schemaVersion": 1, "settings": { ... } }`. The payload follows `AppSettings` in `src/shared/types.ts`.
 - **Local Windows terminal shell**. Settings → General writes `localWindowsTerminalShell` as `auto`, `pwsh`, `powershell` or `cmd`. Loading a missing or invalid stored value uses `auto`. The preference applies when a new Local Windows terminal has no project override.
+- **Notes Trash retention**. Settings → General writes `notesTrashRetentionDays` as a positive whole number of 24-hour days. Fresh profiles and ordinary legacy settings without this field use 30 days. After malformed Config recovery, the `settings.json.corrupt.*` backup keeps automatic expiry paused across restarts while the field is absent. An invalid value also pauses expiry. Saving a valid value restores the policy.
 - **Agent Profiles**. `agentProfiles` contains records with stable `id`, globally unique trimmed case-insensitive `name`, registry `provider`, `worker` and `consultant` booleans and optional nonblank `model`, `effort` and `description`. `codexWorkerPermission` independently sets the sandbox for new Codex workers.
 - **Migration**. Both unversioned settings and v1 migrate old provider defaults before field filtering. Matching trimmed model and effort pairs produce one shared profile. Differing pairs produce separate role profiles. A permission-only Codex entry sets the sandbox without creating a profile. An explicit `agentProfiles: []` is authoritative. The next successful save atomically writes canonical v1 fields. Unsupported versions preserve the original and stop startup. Malformed JSON follows the corrupt-file backup flow.
 - **Legacy model settings**. Loading either format ignores `providerModels`. The next successful save omits the retired field.
@@ -143,6 +144,16 @@ The YAML frontmatter fields are `id`, `title`, `rootProjectId`, `origin`, `sourc
 The root service publishes `notes/.legacy-cutover-v1` with the root ID followed by a newline after the entire legacy import succeeds. The marker survives individual Note moves or deletions. The service gates access on this marker and retains legacy inputs through import and retries.
 
 Before canonical Project removal, Main atomically writes one `project-storage-cleanup-v1/<projectId>.json` intent per authorized member. Each intent carries `{ id, rootId }` from the current Project snapshot. After the config commit, Main clears each intent after its local cleanup succeeds. After restart, a live ID or unavailable config prevents deletion. Failed local cleanup keeps its intent for retry.
+
+### Root project Notes Trash
+
+`moveToTrash(rootProjectId, id, expectedRevision)` renames the whole managed directory to `projects/<rootProjectId>/trash/<13-digit Unix milliseconds>__<original folder name>/` with the original revision. The prefix supplies `trashedAt` in the Trash projection. Repository list and image reads resolve the active directory. `listTrash` and `readTrashImage` read the Trash directory under the same root queue. An undated entry may be restored or manually purged, and automatic expiry skips it.
+
+`restoreFromTrash` advances the revision before renaming back to the original folder name. Consumers reload the Trash entry after a failed restore because the revision write may already have succeeded. Both transfers accept the same revision conflict response as active writes and return null for a missing source. `moveBatchToTrash` applies targets in order under one queue slot.
+
+Main checks the owning IPC frame and resolves the canonical root. Manual purge takes a revision snapshot, requests native confirmation, and revalidates the frame, root and revisions before deletion. Empty Trash uses the snapshot taken before confirmation. The MCP tools `shelf_move_note_to_trash` and `shelf_restore_note` accept only `id` and `expectedRevision`; the trusted Main View binding supplies the root and Parent capability.
+
+The root queue also serializes retention and manual purge. A pending `.purge-<32 lowercase hex digits>` directory records a committed deletion. Shelf retries removal during the retention sweep, and a partially removed folder stays outside both active and Trash views. The sweep runs at startup and hourly for roots with a committed cutover marker. It never initiates legacy import. See [storage#8](../context/storage.md#storage8--trash-shares-the-root-notes-queue--decision).
 
 ## `<userData>/skills/` — Agent Skills plugin tree
 

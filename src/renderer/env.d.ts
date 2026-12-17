@@ -153,9 +153,15 @@ interface ShelfApi {
     list: (projectId: string, scope: import('@shared/agent-message-board').BoardRecord['scope']) => Promise<import('@shared/agent-message-board').BoardSummary[]>;
     get: (projectId: string, id: string) => Promise<import('@shared/agent-message-board').BoardRecord>;
   };
+  notesTrash: {
+    list(projectId: string): Promise<import('@shared/notes-trash').TrashedMarkdownNote[]>;
+    readImage(projectId: string, target: import('@shared/notes-trash').NoteTrashTarget, filename: string): Promise<ArrayBuffer | null>;
+    restore(projectId: string, target: import('@shared/notes-trash').NoteTrashTarget): Promise<import('@shared/markdown-note').MarkdownNoteUpdateResult | null>;
+    purge(projectId: string, target: import('@shared/notes-trash').NoteTrashTarget | 'all'): Promise<number>;
+  };
   notes: {
     onChanged: (callback: (rootId: string) => void) => () => void;
-    listRoot: (projectId: string) => Promise<import('@shared/markdown-note').MarkdownNoteSummary[]>;
+    listRoot: (projectId: string) => Promise<import('@shared/markdown-note').RootMarkdownNoteSummary[]>;
     getRoot: (projectId: string, noteId: string) => Promise<import('@shared/markdown-note').MarkdownNote | null>;
     list: (projectId: string) => Promise<Array<{ id: string; title: string; isDone: boolean; created: string; updated: string; revision: number }>>;
     get: (projectId: string, noteId: string) => Promise<{ id: string; title: string; isDone: boolean; created: string; updated: string; revision: number; body: string; images: string[] } | null>;
@@ -167,7 +173,7 @@ interface ShelfApi {
       patch: import('@shared/markdown-note').MarkdownNoteUpdate,
     ) => Promise<import('@shared/markdown-note').MarkdownNoteUpdateResult | null>;
     delete: (projectId: string, noteId: string, expectedRevision: number) => Promise<void>;
-    deleteAllDone: (projectId: string, targets: import('@shared/markdown-note').NoteRevisionTarget[]) => Promise<number>;
+    deleteAllDone: (projectId: string, targets: import('@shared/notes-trash').NoteTrashTarget[]) => Promise<import('@shared/notes-trash').DoneNoteTrashResult[]>;
     saveImage: (projectId: string, noteId: string, buffer: ArrayBuffer, ext: string) => Promise<string>;
     readImage: (projectId: string, noteId: string, filename: string) => Promise<ArrayBuffer | null>;
   };

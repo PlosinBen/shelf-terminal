@@ -1,3 +1,4 @@
+import { isNotesTrashOperation } from '@shared/notes-trash';
 import { isNotesOperation } from '@shared/markdown-note';
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
 // Main-side owner of ONE per-host dispatcher process (dispatch-layering, group
@@ -278,12 +279,12 @@ export function createDispatcherConnection(deps: DispatcherConnectionDeps): Disp
         ? buildWorktreeAppToolAuditEvent({ requestId, op, args })
         : null;
       if (auditStarted) ch.sinks.onSessionEvent?.(auditStarted);
-      const resultPromise = !active && (isDelegationOperation(op) || op === M.OP)
+      const resultPromise = !active && (isDelegationOperation(op) || isNotesTrashOperation(op) || op === M.OP)
         ? Promise.resolve({ ok: false, error: 'Inactive Agent channel' })
         : deps.handleAppTool(op, args, { projectId: ch.sinks.projectId, agentSessionId: sid,
           agentViewId: ch.sinks.agentViewId, agentTabId: ch.sinks.agentTabId,
           provider: ch.sinks.provider, consultationId: ch.sinks.consultationId,
-          ...(isConsultationOperation(op) || isNotesOperation(op) || op === M.OP || isTaskOperation(op) ? { isActive: () => active && channels.get(sid) === ch } : {}) });
+          ...(isConsultationOperation(op) || isNotesOperation(op) || isNotesTrashOperation(op) || op === M.OP || isTaskOperation(op) ? { isActive: () => active && channels.get(sid) === ch } : {}) });
       void resultPromise.then((result) => {
         if (typeof requestId === 'string') {
           const auditCompleted = buildWorktreeAppToolAuditEvent({ requestId, op, args, result });

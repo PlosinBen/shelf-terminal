@@ -1,7 +1,8 @@
-import { connectToProject, test, expect, openAgentTab, sendAgentPrompt } from './helpers';
+import { connectToProject, test, expect, openAgentTab, sendAgentPrompt, stubNativeConfirmation } from './helpers';
 import type { Page } from '@playwright/test';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { NOTES_TRASH_MCP } from '../src/shared/notes-trash';
 
 /**
  * App-tool bridge — end-to-end over the fake provider (SHELF_TEST_MODE=1).
@@ -88,6 +89,40 @@ test.describe('app-tool bridge via fake provider', () => {
     await board.getByRole('textbox', { name: 'Message ID' }).fill(projectId!);
     await board.getByRole('button', { name: 'Open ID' }).click();
     await expect(board.getByText('Reorder the local check.')).toBeVisible();
+  });
+
+  test('confirms the exact Done batch and shares Trash moves and restores with the Agent', async ({ shelfApp: { app, page: shell } }, testInfo) => {
+    const page = await setupProject(shell);
+    await openAgentTab(page);
+    const owner = await page.evaluate(async () => (await window.shelfApi.project.getAll())[0].id);
+    await sendAgentPrompt(page, 'apptool:notes.create:{"title":"Agent Done","body":"Agent content","isDone":true}');
+    await expect(page.locator('.agent-messages').getByText(/apptool notes\.create/).last()).toContainText('"ok":true');
+    const user = await shell.evaluate(async id => {
+      const note = await window.shelfApi.notes.create(id);
+      await window.shelfApi.notes.update(id, note.id, { expectedRevision: note.revision, title: 'User Done', body: 'User content', isDone: true });
+      return note.id;
+    }, owner);
+    const active = await shell.evaluate(id => window.shelfApi.notes.listRoot(id), owner);
+    const agent = active.find(note => note.title === 'Agent Done')!;
+    await shell.locator('.right-tab-btn', { hasText: 'Notes' }).click();
+    await shell.getByRole('button', { name: 'Done 2' }).click();
+    await shell.locator('.notes-view').screenshot({ path: testInfo.outputPath('done-batch-action.png') });
+    const confirmation = await stubNativeConfirmation(app, true);
+    await shell.getByRole('button', { name: 'Move all Done to Trash' }).click();
+    await expect.poll(confirmation).toMatchObject({ message: expect.stringContaining(`${agent.id}, revision 1`) });
+    expect((await confirmation())?.message).toContain(`${user}, revision 2`);
+    await expect.poll(() => shell.evaluate(id => window.shelfApi.notesTrash.list(id).then(rows => rows.map(row => row.id).sort()), owner))
+      .toEqual([agent.id, user].sort());
+
+    const prompt = (tool: string, revision: number) => `apptool:${tool}:${JSON.stringify({ id: agent.id, expectedRevision: revision })}`;
+    await sendAgentPrompt(page, prompt(NOTES_TRASH_MCP.restore.operation, agent.revision));
+    await expect(page.locator('.agent-messages').getByText(/apptool notes\.restore_from_trash/).last()).toContainText('"ok":true');
+    expect(await shell.evaluate(({ owner, id }) => window.shelfApi.notes.getRoot(owner, id), { owner, id: agent.id }))
+      .toMatchObject({ origin: 'agent', revision: 2, body: 'Agent content' });
+    await sendAgentPrompt(page, prompt(NOTES_TRASH_MCP.move.operation, 2));
+    await expect(page.locator('.agent-messages').getByText(/apptool notes\.move_to_trash/).last()).toContainText('"ok":true');
+    expect(await shell.evaluate(id => window.shelfApi.notesTrash.list(id), owner))
+      .toEqual(expect.arrayContaining([expect.objectContaining({ id: agent.id, revision: 2 })]));
   });
 
   test('app_skill.list round-trips agent-server → main → skills-store → reply', async ({ shelfApp: { page: shell } }) => {

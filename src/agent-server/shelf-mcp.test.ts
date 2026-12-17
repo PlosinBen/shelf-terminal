@@ -164,6 +164,8 @@ describe('shelf MCP bridge server', () => {
       'shelf_consult_agent',
       'shelf_get_consultation',
       'shelf_stop_consultation',
+      'shelf_move_note_to_trash',
+      'shelf_restore_note',
       DELEGATION.TOOL.CONSUME,
       DELEGATION.TOOL.CANCEL,
       DELEGATION.TOOL.STATUS,

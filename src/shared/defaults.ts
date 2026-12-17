@@ -1,6 +1,7 @@
 import { SEARCH_EVERYWHERE_ACTION } from './search-everywhere';
 import { FOCUS_WORKSPACE_CONTROLS_ACTION, TOGGLE_CONNECTED_FILTER_ACTION, type AppSettings, type KeybindingConfig } from './types';
 import { LOCAL_WINDOWS_TERMINAL_SHELL } from './terminal-shell';
+import { DEFAULT_NOTES_TRASH_RETENTION_DAYS } from './notes-trash';
 import { TERMINAL_JUMP_ACTION, TERMINAL_SELECTION_DRAFT_ACTION } from './terminal-shell-integration';
 
 export const DEFAULT_KEYBINDINGS: KeybindingConfig = {
@@ -54,6 +55,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   interfaceFontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
   themeName: 'catppuccin-mocha',
   scrollback: 5000,
+  notesTrashRetentionDays: DEFAULT_NOTES_TRASH_RETENTION_DAYS,
   defaultMaxTabs: 5,
   maxProjectWindows: DEFAULT_MAX_PROJECT_WINDOWS,
   keybindings: { ...DEFAULT_KEYBINDINGS },

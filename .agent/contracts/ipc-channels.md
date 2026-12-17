@@ -195,16 +195,20 @@ Agent Board provides a read-only projection of agent-origin records for the same
 |--------|-------|
 | `list(projectId)` | User Note metadata with `revision` |
 | `get(projectId, noteId)` | User Note with body and images |
-| `listRoot(projectId)` | Both origins as `MarkdownNoteSummary[]` |
+| `listRoot(projectId)` | Both origins as `RootMarkdownNoteSummary[]` with a whitespace-normalized excerpt of at most 160 code units and no body |
 | `getRoot(projectId, noteId)` | Full `MarkdownNote` or null |
 | `onChanged(callback)` | Subscribe to committed root changes for roots represented by Projects currently owned by this window. Callback receives `rootId` and subscription returns a disposer |
 | `create(projectId)` | Blank user Note metadata |
 | `quickCreate(projectId, body, images = [])` | Derive title and publish with `QuickNoteImage[]` attachments |
 | `update(projectId, noteId, patch)` | Changes `title`, `isDone`, `body` or `images` at `expectedRevision`. Resolves to `MarkdownNoteUpdateResult` or null |
-| `delete(projectId, noteId, expectedRevision)` | Delegate to the configured Trash operation |
-| `deleteAllDone(projectId, targets)` | Validate confirmed Done Note IDs and revisions before requesting Trash moves and returning the moved count |
+| `delete(projectId, noteId, expectedRevision)` | Move the complete Note folder to Trash at the supplied revision |
+| `deleteAllDone(projectId, targets)` | Process only the confirmed IDs and revisions, including Done records of both origins. Return per-ID `DoneNoteTrashResult[]` with move, conflict, missing, no longer Done, or failure status |
 | `saveImage(projectId, noteId, buffer, ext)` | Write attachment bytes and return the generated filename |
 | `readImage(projectId, noteId, filename)` | Read attachment bytes as `ArrayBuffer \| null` |
+
+### `shelfApi.notesTrash`
+
+The current Project owner frame may list Trash, read a referenced image at a confirmed revision, and restore an item using `{ id, expectedRevision }`. `purge(projectId, target)` accepts that target or `'all'`. Main captures a revision snapshot, shows a native confirmation in the originating window, then rechecks ownership and revisions before deleting. Restore increments the revision. Successful Trash changes use the existing root change event.
 
 ## skills (`shelfApi.skills`)
 

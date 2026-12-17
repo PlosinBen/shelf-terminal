@@ -76,6 +76,17 @@ it('serializes writes and merges each draft against the last successful save', a
   expect(send).toHaveBeenNthCalledWith(2, IPC.SETTINGS_CHANGED, result);
 });
 
+it('rejects invalid trash retention changes and preserves an invalid legacy value until explicitly corrected', async () => {
+  const save = saveHandler();
+  const baseline = { ...latest, notesTrashRetentionDays: 0 };
+  latest = baseline;
+  await expect(save(mainEvent, { ...baseline, notesTrashRetentionDays: 1.5 }, baseline)).rejects.toThrow('Trash Retention');
+  expect(saveSettings).not.toHaveBeenCalled();
+  await expect(save(mainEvent, { ...baseline, fontSize: 17 }, baseline)).resolves.toMatchObject({ notesTrashRetentionDays: 0 });
+  await expect(save(mainEvent, { ...baseline, notesTrashRetentionDays: 45 }, baseline))
+    .resolves.toMatchObject({ notesTrashRetentionDays: 45, fontSize: 17 });
+});
+
 it('leaves memory and broadcasts unchanged on failure and processes the next save', async () => {
   saveSettings.mockRejectedValueOnce(new Error('write failed'));
   const save = saveHandler();

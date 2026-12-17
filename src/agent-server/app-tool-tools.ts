@@ -14,6 +14,8 @@ import { NOTES_OP, NOTES_TOOL } from '@shared/markdown-note';
 import { noteToolArgs } from '@shared/markdown-note-schema';
 import { BOARD_OP, BOARD_TOOL } from '@shared/agent-message-board';
 import { boardGetSchema, boardListSchema, boardPostSchema } from '@shared/agent-message-board-schema';
+import { NOTES_TRASH_MCP } from '@shared/notes-trash';
+import { noteTrashTargetSchema } from '@shared/notes-trash-schema';
 
 export const APP_SKILL_LIST_DESC =
   'List the app-level Agent Skills available in this app (each skill\'s name and description). '
@@ -119,6 +121,10 @@ export const SHELF_BRIDGE_TOOLS: BridgeToolSpec[] = [
     description: 'Create a Markdown Note in the current root project. Returns the Note with its ID and revision.' },
   { name: NOTES_TOOL.UPDATE, operation: NOTES_OP.UPDATE, inputSchema: noteToolArgs.UPDATE.shape,
     description: 'Edit a Note using its expectedRevision. Body accepts full text, an append operation, or a unique exact replacement. Set isDone to mark Done or Active.' },
+  { ...NOTES_TRASH_MCP.move, inputSchema: noteTrashTargetSchema.shape,
+    description: 'Move an unassigned note in the current root project to Trash. Requires a Parent Agent and the current note revision.' },
+  { ...NOTES_TRASH_MCP.restore, inputSchema: noteTrashTargetSchema.shape,
+    description: 'Restore a note from Trash in the current root project. Requires a Parent Agent and the revision shown in Trash.' },
   { name: CONSULTATION_TOOL.LIST, operation: CONSULTATION_OP.LIST,
     description: 'List eligible read-only consultants, their defaults and active consultations.', inputSchema: {} },
   { name: CONSULTATION_TOOL.CONSULT, operation: CONSULTATION_OP.CONSULT,

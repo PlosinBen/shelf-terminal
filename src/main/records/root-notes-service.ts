@@ -1,5 +1,8 @@
 import path from 'node:path';
 import fs from 'node:fs/promises';
+import { log } from '@shared/logger';
+import type { DoneNoteTrashResult, NoteTrashTarget } from '@shared/notes-trash';
+import { NOTE_REVISION_CONFLICT } from '@shared/markdown-note';
 import { RECORD_ORIGIN, type BoardSource } from '@shared/agent-message-board';
 import { projectRemovalTargets } from '@shared/projects';
 import type { CreateMarkdownNote, MarkdownNoteUpdate } from '@shared/markdown-note';
@@ -56,10 +59,55 @@ export function createRootNotesService(
     });
   }
 
+  function transferTrash(projectId: string, target: NoteTrashTarget, restore: boolean, authorize?: () => void) {
+    authorize?.();
+    return withProject(projectId, async rootId => {
+      const transfer = restore ? repository.restoreFromTrash : repository.moveToTrash;
+      const result = await transfer(rootId, target.id, target.expectedRevision, authorize);
+      if (result?.ok) notifyChanged(rootId);
+      return result;
+    });
+  }
+
   return {
     withProject,
     notifyChanged,
     withRoot,
+    transferTrash,
+    async expireTrash(rootId: string, policy: () => unknown) {
+      return withRoot(rootId, async () => {
+        const root = getProjects().find(project => project.id === rootId);
+        if (root?.parentProjectId !== null || !await repository.hasLegacyCutover(rootId)) return;
+        const removed = await repository.expireTrash(rootId, policy);
+        if (removed) notifyChanged(rootId);
+      });
+    },
+    moveDoneToTrash(projectId: string, targets: readonly NoteTrashTarget[], authorize?: () => void) {
+      return withProject(projectId, async rootId => {
+        const results: DoneNoteTrashResult[] = [];
+        for (const { id, expectedRevision } of targets) {
+          try {
+            authorize?.();
+            const note = await repository.get(rootId, id);
+            if (!note) results.push({ id, status: 'not_found' });
+            else if (note.revision !== expectedRevision) {
+              results.push({ id, status: NOTE_REVISION_CONFLICT, currentRevision: note.revision });
+            } else if (!note.isDone) results.push({ id, status: 'not_done' });
+            else {
+              const result = await repository.moveToTrash(rootId, id, expectedRevision, authorize);
+              if (!result) results.push({ id, status: 'not_found' });
+              else if (result.ok) results.push({ id, status: 'moved' });
+              else results.push({ id, status: result.code, currentRevision: result.currentRevision });
+            }
+          } catch (error) {
+            log.warn('root-notes', `Could not move confirmed Done Note ${rootId}/${id}`, error);
+            results.push({ id, status: 'failed' });
+          }
+        }
+        if (results.some(result => result.status === 'moved')) notifyChanged(rootId);
+        return results;
+      });
+    },
     async prepareRemoval(removed: readonly ProjectIdentity[], projects: readonly ProjectIdentity[]): Promise<void> {
       const resolveRoot = createProjectRootResolver(projects);
       const ids = new Set(removed.map(project => project.id));

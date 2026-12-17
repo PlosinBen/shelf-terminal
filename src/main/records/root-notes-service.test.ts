@@ -119,3 +119,25 @@ it('retries a pending whole-root cleanup without removing App records or another
   expect(await fs.readFile(appRecord, 'utf8')).toBe(appData);
   expect(await reopened.get(other.id, unrelated.id)).toEqual(unrelated);
 });
+
+it('moves only confirmed Done user and agent revisions and keeps rejected targets active', async () => {
+  const service = createRootNotesService(data, () => projects);
+  const done = { title: 'Done', body: 'Keep body', isDone: true };
+  const user = await service.createUser(root.id, done);
+  const agent = await service.createAgent({ projectId: child.id, sessionId: 'agent' }, { ...done, category: 'test' });
+  const conflict = await service.createUser(root.id, done);
+  const active = await service.createUser(root.id, { ...done, isDone: false });
+  const unconfirmed = await service.createUser(root.id, done);
+  await service.update(root.id, conflict.id, { expectedRevision: 1, title: 'Changed' });
+  const results = await service.moveDoneToTrash(root.id, [user, agent, conflict, active]
+    .map(({ id, revision }) => ({ id, expectedRevision: revision })));
+  expect(results).toEqual([
+    { id: user.id, status: 'moved' },
+    { id: agent.id, status: 'moved' },
+    { id: conflict.id, status: 'revision_conflict', currentRevision: 2 },
+    { id: active.id, status: 'not_done' },
+  ]);
+  expect((await service.list(root.id)).map(note => note.id)).toEqual(expect.arrayContaining([conflict.id, active.id, unconfirmed.id]));
+  expect(await service.withProject(child.id, (rootId, store) => store.listTrash(rootId)))
+    .toEqual(expect.arrayContaining([expect.objectContaining(user), expect.objectContaining(agent)]));
+});

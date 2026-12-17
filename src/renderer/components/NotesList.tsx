@@ -2,10 +2,11 @@ import { PanelActionBar, PanelButton, PanelEmptyState, PanelFilterBar, PanelList
 import type { NoteMeta, Filter } from './notes-types';
 
 export function NotesList({
-  notes, counts, filter, onFilterChange, onPick, onDeleteAllDone,
+  notes, counts, bulkDoneCount, filter, onFilterChange, onPick, onDeleteAllDone,
 }: {
   notes: NoteMeta[];
   counts: { active: number; done: number; all: number };
+  bulkDoneCount: number;
   filter: Filter;
   onFilterChange: (f: Filter) => void;
   onPick: (id: string) => void;
@@ -13,17 +14,17 @@ export function NotesList({
 }) {
   // Bulk-action row only surfaces when there's actually something to act on
   // — keeps the toolbar clean for Active / All filters.
-  const showBulkRow = filter === 'done' && counts.done > 0;
+  const showBulkRow = filter === 'done' && bulkDoneCount > 0;
   return (
     <>
       <PanelFilterBar>
         <FilterTab label="Active" count={counts.active} active={filter === 'active'} onClick={() => onFilterChange('active')} />
-        <FilterTab label="Done" count={counts.done} active={filter === 'done'} onClick={() => onFilterChange('done')} />
+        <FilterTab label="Done" count={bulkDoneCount} active={filter === 'done'} onClick={() => onFilterChange('done')} />
         <FilterTab label="All" count={counts.all} active={filter === 'all'} onClick={() => onFilterChange('all')} />
       </PanelFilterBar>
       {showBulkRow && (
         <PanelActionBar className="notes-bulk-row">
-          <PanelButton variant="danger" className="notes-bulk-delete" onClick={onDeleteAllDone}>Delete all</PanelButton>
+          <PanelButton variant="danger" className="notes-bulk-delete" onClick={onDeleteAllDone}>Move all Done to Trash</PanelButton>
         </PanelActionBar>
       )}
       <div className="notes-body">

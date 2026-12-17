@@ -2,7 +2,7 @@ import type { WebContents } from 'electron';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { IPC } from '@shared/ipc-channels';
 import { bindDetachedProjectFrame, releaseDetachedProjectFrame, setProjectTabOwner } from './main-frame';
-import { configureNotesTrash, registerNotesHandlers } from './notes';
+import { registerNotesHandlers } from './notes';
 import { rootNotesRecipients } from './notes-frame';
 import { registerAgentBoardHandlers } from './agent-board';
 
@@ -17,7 +17,7 @@ vi.mock('../projects/repository-provider', () => ({
 vi.mock('../records/root-notes', () => ({
   getRootNotes: () => ({
     list: async () => [], get: mocks.store, createUser: mocks.store, update: mocks.store,
-    writeImage: mocks.store, readImage: mocks.store,
+    writeImage: mocks.store, readImage: mocks.store, transferTrash: mocks.trash, moveDoneToTrash: mocks.store,
   }),
 }));
 vi.mock('../records/root-board', () => ({ getBoardRecord: mocks.store, listBoardRecords: mocks.store }));
@@ -35,7 +35,7 @@ beforeEach(() => {
   mocks.main.mockReturnValue({ webContents: main });
   bindDetachedProjectFrame('one', detached);
   setProjectTabOwner('one', detached);
-  configureNotesTrash(mocks.trash);
+  mocks.trash.mockResolvedValue({ ok: true });
   registerNotesHandlers();
   registerAgentBoardHandlers();
 });

@@ -1,3 +1,4 @@
+import { NOTES_TRASH_MCP } from '@shared/notes-trash';
 import { NOTES_OP } from '@shared/markdown-note';
 import { CONSULTATION_OP } from '@shared/agent-consultation';
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
@@ -61,7 +62,7 @@ describe('dispatcher-connection (per-host demux by sid)', () => {
       expect(b).not.toHaveBeenCalled();
     } finally { conn.kill(); }
   });
-  it.each([CONSULTATION_OP.SUBMIT, NOTES_OP.GET])('binds %s to the open consultant transport and drains its execution on close', async op => {
+  it.each([CONSULTATION_OP.SUBMIT, NOTES_OP.GET, NOTES_TRASH_MCP.move.operation, NOTES_TRASH_MCP.restore.operation])('binds %s to the open consultant transport and drains its execution on close', async op => {
     const { f, conn, handleAppTool } = make();
     const channel = conn.openSession('consult-1', '/repo', { consultationId: 'consult-1', projectId: 'p', provider: 'claude' });
     const events = channel.registerExecution('exec-1', vi.fn());

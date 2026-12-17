@@ -150,9 +150,11 @@ Authoritative definition: the `REGISTRY` constant and `handleAppTool` in `src/ma
 | `notes.list` | `list_notes` | `{ category?, isDone?, limit? }` | `{ notes }` with metadata and revisions |
 | `notes.get` | `get_note` | `{ id, startLine?, endLine? }` | Full Note or an inclusive 1-based body section |
 | `notes.create` | `create_note` | `{ title, body, category?, isDone? }` | Created Note with trusted Agent source |
+| `notes.move_to_trash` | `shelf_move_note_to_trash` | `{ id, expectedRevision }` | Move result or revision conflict |
+| `notes.restore_from_trash` | `shelf_restore_note` | `{ id, expectedRevision }` | Restore result or revision conflict |
 | `notes.update` | `update_note` | `{ id, expectedRevision, title?, body?, isDone? }` | Updated Note result or revision conflict |
 
-Notes uses the caller's canonical root. Consultants can use `list_notes` and `get_note` within that root. Create and update retain existing provider write approval. For updates, `body` is text, `{ kind: 'append', text }`, or `{ kind: 'replace', search, replacement }`. Replace requires exactly one match. Updates preserve original creators and image references.
+Notes uses the caller's canonical root. Consultants can use `list_notes` and `get_note` within that root. Create and update retain existing provider write approval. For updates, `body` is text, `{ kind: 'append', text }`, or `{ kind: 'replace', search, replacement }`. Replace requires exactly one match. Updates preserve original creators and image references. Move and restore require a live Parent View with no Worker role or incoming delegation. They resolve the root from the transport binding. Permanent purge is available through the user confirmation flow.
 
 The MCP result goes back to the caller. For successful Shelf posts, adapters omit the conversation tool card while preserving errors and normal presentation for other MCP tools. Codex uses its server and tool fields, Claude uses the native namespaced tool name, and Copilot ACP matches the exact opening `shelf-post_board_message` title with `kind: other`; status updates inherit the opening identity. Unrecognized provider events follow normal presentation.
 

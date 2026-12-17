@@ -38,7 +38,8 @@ export type MarkdownNoteUpdateResult =
   | { ok: false; code: typeof NOTE_REVISION_CONFLICT; currentRevision: number };
 
 export type MarkdownNoteSummary = Omit<MarkdownNote, 'body'>;
-export type NoteRevisionTarget = { id: string; expectedRevision: number };
+export type RootMarkdownNoteSummary = MarkdownNoteSummary & { excerpt: string };
+export const NOTE_EXCERPT_LIMIT = 160;
 
 export interface QuickNoteImage {
   buffer: ArrayBuffer;

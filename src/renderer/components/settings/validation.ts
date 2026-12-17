@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 import { DEFAULT_SETTINGS, validCommandPreviewLines } from '@shared/defaults';
+import { MAX_NOTES_TRASH_RETENTION_DAYS } from '@shared/notes-trash';
 import { type AppSettings } from '@shared/types';
 
 export const SETTINGS_TABS = {
@@ -33,6 +34,7 @@ export const NUMBER_FIELDS = {
   defaultMaxTabs: { tab: 'general', id: 'default-max-tabs', label: 'Max Tabs', min: 1, max: 20 },
   maxProjectWindows: { tab: 'general', id: 'max-project-windows', label: 'Max Project Windows', min: 1 },
   maxUploadSizeMB: { tab: 'general', id: 'max-upload-size', label: 'Max Upload Size (MB)', min: 1, max: 2048 },
+  notesTrashRetentionDays: { tab: 'general', id: 'notes-trash-retention', label: 'Notes Trash Retention (days)', min: 1, max: MAX_NOTES_TRASH_RETENTION_DAYS },
   fontSize: { tab: 'appearance', id: 'terminal-font-size', label: 'Font Size', min: 8, max: 32 },
   scrollback: { tab: 'appearance', id: 'scrollback-lines', label: 'Scrollback Lines', min: 100, max: 100000 },
   commandPreviewLines: { tab: 'appearance', id: 'command-preview-lines', label: 'Command output preview lines', min: 1 },

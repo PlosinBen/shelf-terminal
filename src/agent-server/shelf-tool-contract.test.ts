@@ -25,6 +25,8 @@ const cases = [
   { name: 'get_note', op: 'notes.get', args: { id: '0123abcd', startLine: 2, endLine: 3 } },
   { name: 'create_note', op: 'notes.create', args: { title: 'Note', body: 'Draft' } },
   { name: 'update_note', op: 'notes.update', args: { id: '0123abcd', expectedRevision: 2, body: { kind: 'append', text: '\nNext' } } },
+  { name: 'shelf_move_note_to_trash', op: 'notes.move_to_trash', args: { id: '0123abcd', expectedRevision: 1 } },
+  { name: 'shelf_restore_note', op: 'notes.restore_from_trash', args: { id: '0123abcd', expectedRevision: 2 } },
   { name: 'shelf_list_consultants', op: 'consultation.list', args: {} },
   { name: 'shelf_consult_agent', op: 'consultation.consult', args: { provider: CODEX_PROVIDER, prompt: 'review', model: 'model', effort: 'low', consultationId: undefined } },
   { name: 'shelf_get_consultation', op: 'consultation.get', args: { consultationId: 'consult-1' } },
