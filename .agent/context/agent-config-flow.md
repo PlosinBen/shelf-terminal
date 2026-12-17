@@ -136,7 +136,7 @@ InputZone parseSlashPrefix
 - 不要在 renderer 判斷 alias vs 具體 id。由 provider 依 `cache.models`（SDK 清單）判斷。
 - 不要為了「想看 default 實際跑哪版」把解析值 persist 進 `agentPrefs.model` — 那會 pin 死 alias；要顯示就走 annotation（另開 `resolvedModel` 欄位，未實作）
 
-**Related**：`agent-server/providers/claude/helpers.ts:shouldAdoptResolvedModel` + query loop promotion；SDK `init.model` 是解析後具體 id（帶 `[1m]`）不是 alias。
+**Related**：`src/agent-server/providers/claude/helpers.ts:shouldAdoptResolvedModel` + query loop promotion；SDK `init.model` 是解析後具體 id（帶 `[1m]`）不是 alias。
 
 ## agent-config-flow#5 — Config 套用入口  ·  [Decision]
 
@@ -191,7 +191,7 @@ InputZone parseSlashPrefix
 - 不要把 provider 的 config-edit apply 抽成跨 provider 共用函式 — apply 語意本質不同，只共用 `formatConfigAck` 文案與 wire 形狀。
 - 不要在 renderer 依 provider 分流 config-edit — 分層邊界在 backend。
 
-**Related**：`agent-config-flow#3`、`agent-config-flow#16`、`agent-config-flow#4`、`agent-server/providers/{claude,copilot,codex}/index.ts`、`agent-server/providers/types.ts`、`src/shared/config-ack.ts`。
+**Related**：`agent-config-flow#3`、`agent-config-flow#16`、`agent-config-flow#4`、`src/agent-server/providers/{claude,copilot,codex}/index.ts`、`src/agent-server/providers/types.ts`、`src/shared/config-ack.ts`。
 
 ## agent-config-flow#8 — Dispatcher model cache 與 capabilities 回覆時序 · [Decision]
 

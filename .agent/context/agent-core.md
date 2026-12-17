@@ -124,7 +124,7 @@ dirty snapshots，失敗的 clear 在後續保存或退出前先重試，再確�
 
 **Related**：
 - Claude SDK 0.3.x TaskCreate text 格式 / AskUserQuestion is_error 透傳的相關 gotcha
-- `agent-server/providers/claude/helpers.ts:parseTaskCreateOutput / parseTaskListOutput` 範例
+- `src/agent-server/providers/claude/helpers.ts:parseTaskCreateOutput / parseTaskListOutput` 範例
 
 
 ## agent-core#7 — 訊息送出佇列改 server-owned：client 樂觀顯示、agent-server 控時序  ·  [Decision]
@@ -141,9 +141,9 @@ dirty snapshots，失敗的 clear 在後續保存或退出前先重試，再確�
 
 **reconnect（v1 = 丟+不自動重送）**：現況斷線 = respawn（stdio pipe 是命脈），in-memory queue 一定沒；reconnect → 空快照 → reconcile 把 confirmed-but-vanished 的丟掉。不自動重送（respawn 也丟了去重記憶，跨行程無法用 clientMsgId 擋 dup）；auto-resend 列後續 hardening。
 
-**純函式 + 單測**：`agent-server/send-queue.ts`（enqueue/pump/cancel/clear/snapshot，7 cases）、`src/renderer/queue-reconcile.ts`（promote/confirm/drop/prune，10 cases）、dispatcher queue 路由（2 cases）。刪除 `queue-flush.ts`（reduceFlush latch obsolete）+ store 舊 `queuedMessages` API。
+**純函式 + 單測**：`src/agent-server/send-queue.ts`（enqueue/pump/cancel/clear/snapshot，7 cases）、`src/renderer/queue-reconcile.ts`（promote/confirm/drop/prune，10 cases）、dispatcher queue 路由（2 cases）。刪除 `queue-flush.ts`（reduceFlush latch obsolete）+ store 舊 `queuedMessages` API。
 
-**Related**：`background-tasks#3`（streaming-input 持久 session，序列化的根）、`background-tasks#2`（task_event session-level lane，queue 比照之）、`agent-server/{index,send-queue}.ts`、`src/main/agent/{index,remote,execution-dispatcher,types}.ts`、`src/renderer/{agentTabStore,queue-reconcile,agentTabSubscriptions}.ts`、`src/renderer/components/agent/{InputZone,MessageList}.tsx`、`src/shared/{ipc-channels,types}.ts`（`AGENT_QUEUE`/`AGENT_CANCEL_QUEUED`/`AgentQueueItem`）。
+**Related**：`background-tasks#3`（streaming-input 持久 session，序列化的根）、`background-tasks#2`（task_event session-level lane，queue 比照之）、`src/agent-server/{index,send-queue}.ts`、`src/main/agent/{index,remote,execution-dispatcher,types}.ts`、`src/renderer/{agentTabStore,queue-reconcile,agentTabSubscriptions}.ts`、`src/renderer/components/agent/{InputZone,MessageList}.tsx`、`src/shared/{ipc-channels,types}.ts`（`AGENT_QUEUE`/`AGENT_CANCEL_QUEUED`/`AgentQueueItem`）。
 
 ## agent-core#8 — agent-server 每個 send 都必須以 idle 收尾，否則 renderer 整個卡死  ·  [Gotcha]
 
@@ -162,7 +162,7 @@ dirty snapshots，失敗的 clear 在後續保存或退出前先重試，再確�
 **Problem**：agent-server 用不了 `@shared/logger`（它經 electron `app.getPath` 寫檔，agent-server 沒 electron），而它的 **stdout 是 wire protocol 專用**（`console.log/info` 走 stdout 會污染協定）→ 過去只能 `console.warn/error` 走 **stderr**，main `remote.ts` 把 stderr **無差別記成 `log.error`** → 良性診斷被壓平成 ERROR（例:每個正確過濾的前景 Bash 一行 `[ERROR]`，洗版）。且 **remote agent-server 的 stderr/本機檔根本拿不到** → 沒有統一可讀的 log。
 
 **Decision**：
-- **agent-server 沒有獨立 observability。除了「自己死掉」,所有 log 都回 main。** `serverLog(level, tag, msg, ...args)`（`agent-server/server-logger.ts`）→ wire `{type:'log'}` → `remote.ts` 路由到 `@shared/logger`。args 在**來源**就 flatten 成文字（`Error` 物件原樣保留 stack;過 wire JSON 會變 `{}`）。
+- **agent-server 沒有獨立 observability。除了「自己死掉」,所有 log 都回 main。** `serverLog(level, tag, msg, ...args)`（`src/agent-server/server-logger.ts`）→ wire `{type:'log'}` → `remote.ts` 路由到 `@shared/logger`。args 在**來源**就 flatten 成文字（`Error` 物件原樣保留 stack;過 wire JSON 會變 `{}`）。
 - **level 過濾在 main**（單一真相源,`@shared/logger` 預設 `error`）：agent-server 全部送、main 決定印不印。良性 per-event 診斷用 `serverLog('debug')` → 預設自動靜音（前景 Bash drop、copilot DIAG tool 追蹤等）。
 - **stderr 只剩 fatal**：sink 未接的 boot 早期 fallback、Node 預設 uncaught dump、idle-shutdown self-exit（pre-`process.exit`,wire 送不出去）。main 把 stderr 記 `error` **維持不變**——routine log 移走後它變稀有且有意義。
 - `@shared/logger` 為此補了 `warn` level（`info`→`error` 語意跨度太大);順手修了 `write()` 的 case bug（caller 傳 `'ERROR'` 卻判小寫 → error 之前其實寫 stdout）。
@@ -172,7 +172,7 @@ dirty snapshots，失敗的 clear 在後續保存或退出前先重試，再確�
 - 別把 routine 診斷留在 stderr——會被 main 當 ERROR 且 remote 拿不到。
 - 良性 per-event 用 `debug`,別用 `error/warn`（warn 在預設 level 也被濾,但語意要對）。
 
-**Related**：`agent-core#6`（parse 失敗 fail-loud 走這條）、`contracts/agent-wire-protocol`（`log`）、`agent-server/server-logger.ts`、`src/main/agent/remote.ts`、`src/shared/logger.ts`。
+**Related**：`agent-core#6`（parse 失敗 fail-loud 走這條）、`contracts/agent-wire-protocol`（`log`）、`src/agent-server/server-logger.ts`、`src/main/agent/remote.ts`、`src/shared/logger.ts`。
 
 ## agent-core#10 — per-execution idle 是 control 管線，不可原封當 session status 轉發給 renderer  ·  [Gotcha]
 
@@ -186,7 +186,7 @@ dirty snapshots，失敗的 clear 在後續保存或退出前先重試，再確�
 
 **Do not change casually because**：別把 per-execution `status` event 直接轉回 renderer（會重蹈 idle 翻 tab 的 bug）；但也**別反向把 streaming status 一起濾掉**（會吞掉 mid-execution quota）。要剝的**只有 terminal idle 的 `state` 欄位**，metrics 與 streaming status 一律留。renderer 是 session 層級狀態的純消費者；execution reader 是 main↔agent-server 內部帳。provider-initiated execution（auto-resume）路徑是另一條且不進 `activeExecutions`，別把兩條路徑的 status 處理混為一談。
 
-**Related**：`agent-core#7`（server-owned queue + `activeExecutions`）、`agent-core#8`（每個 send 必須以 idle 收尾）、`architecture/agent-execution`（executionId stays internal 邊界）、`src/main/agent/index.ts`（`executeMessage`/`dispatchEvent`）、`agent-server/providers/copilot/index.ts`（mid-execution usage on streaming status）、`src/renderer/agentTabSubscriptions.ts`、`e2e/agent-flows.spec.ts`（cancelling a queued send leaves the running execution streaming／mid-execution streaming usage 到 status bar）。
+**Related**：`agent-core#7`（server-owned queue + `activeExecutions`）、`agent-core#8`（每個 send 必須以 idle 收尾）、`architecture/agent-execution`（executionId stays internal 邊界）、`src/main/agent/index.ts`（`executeMessage`/`dispatchEvent`）、`src/agent-server/providers/copilot/index.ts`（mid-execution usage on streaming status）、`src/renderer/agentTabSubscriptions.ts`、`e2e/agent-flows.spec.ts`（cancelling a queued send leaves the running execution streaming／mid-execution streaming usage 到 status bar）。
 
 ## agent-core#11 — Dispatcher 生命週期：thin-by-construction、崩潰要逐出、close/reopen 同-sid race 的三道 identity guard  ·  [Gotcha]
 
@@ -206,7 +206,7 @@ dirty snapshots，失敗的 clear 在後續保存或退出前先重試，再確�
 - 別漏 dispatcher 崩潰的逐出 —— 賴著的屍體會讓下次連線寫進死 stdin、假性 timeout 而非乾淨重生。
 - 別拿掉任一道 identity guard —— per-project 持久 sid 的 close/reopen race 會回來，孤兒 channel 誤殺新 exec。
 
-**Related**：`connection-health#7`（reconnect：`handleExecDown` 的 fail-loud ordering）、`connection-health#8`（dispatcher death = host disconnect + Retry）、`architecture/agent-dispatch`（role-split、two-map hosting）、`src/main/agent/{remote,dispatcher-connection}.ts`、`agent-server/{index,dispatcher,exec}.ts`。
+**Related**：`connection-health#7`（reconnect：`handleExecDown` 的 fail-loud ordering）、`connection-health#8`（dispatcher death = host disconnect + Retry）、`architecture/agent-dispatch`（role-split、two-map hosting）、`src/main/agent/{remote,dispatcher-connection}.ts`、`src/agent-server/{index,dispatcher,exec}.ts`。
 
 ## agent-core#12 — 委派關係獨立於執行與成果提取  ·  [Decision]
 

@@ -8,7 +8,7 @@ import type { Page } from '@playwright/test';
  *   IPC → fake provider echoes answers as a text message → renderer asserts.
  *
  * Fake provider is enabled by SHELF_TEST_MODE=1 set in helpers.ts. Scenarios
- * documented in `agent-server/providers/fake.ts`.
+ * documented in `src/agent-server/providers/fake/index.ts`.
  */
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';

@@ -34,7 +34,7 @@ related:
 - **mirror 語意**：投影 = **整包替換**（砍掉重推）→ 自然涵蓋刪除 / rename。投影物可丟，免 migration。
 - **Docker 短暫性**：container 重建即丟 → 下次連線 sentinel 不在 → 全量推，self-healing。
 
-**清理一律走 heartbeat-lease sweep，不 eager 互刪**（`agent-server/cleanup.ts`，見 `connection-health#1`）：
+**清理一律走 heartbeat-lease sweep，不 eager 互刪**（`src/agent-server/cleanup.ts`，見 `connection-health#1`）：
 - **為何不能 eager 互刪（反例）**：「刪掉除當前版本外所有版本」這種 eager 清理**隱含「一台 server 一個 app」**，在 m:n 下會壞：共享 server 上 app A(v2) 部署會刪掉 app B(v1) 在用的 v1 → B 下次 spawn 重部署 v1 又刪 v2 → **互刪 + 反覆重傳 215MB（thrash）**。
 - **正解 = 改清理策略**（非改 key）：live agent-server 每拍心跳 touch `.heartbeat`（version dir + `apps/<appId>` dir）；agent-server **啟動時** `runCleanupSweep` 掃自己機器，回收非 floor、`.heartbeat` 停 >1 天的 version、及無 fresh lease 的 appId。同時保住 **dedup + m:n 安全 + 自清**。詳細參數/觸發/race 修正見 `connection-health#1`/`connection-health#3`。
 
@@ -45,7 +45,7 @@ related:
 - 不要讓 client 直接讀寫遠端 fs —— 投影一律由 client→server 走既有 deploy transport 推（憑證不跨界）；讀遠端僅限自己 deploy 的小 sentinel。
 - 不要為 local 開特例直接指 `<userData>` —— 統一投影到 `~/.shelf/apps/<appId>` 才能 local/remote 零分支（agent-server 同一份 code 只能 `os.homedir()` 自解）。
 
-**Related**：`deployment#2`（agent-server bundle deploy + `.deployed`）、`agent-core#4`/`background-tasks#1`（context 持久化 / `os.homedir()` 定址）、`agent-providers#1`（provider 差異封裝）、`skills#1`（App 層 skills + heartbeat：此規則的第一個 per-app 投影實例）、`connection-health#1`（heartbeat-lease sweep）、`src/main/agent/{remote,deploy-layout}.ts`、`agent-server/{cleanup,context-store}.ts`。
+**Related**：`deployment#2`（agent-server bundle deploy + `.deployed`）、`agent-core#4`/`background-tasks#1`（context 持久化 / `os.homedir()` 定址）、`agent-providers#1`（provider 差異封裝）、`skills#1`（App 層 skills + heartbeat：此規則的第一個 per-app 投影實例）、`connection-health#1`（heartbeat-lease sweep）、`src/main/agent/{remote,deploy-layout}.ts`、`src/agent-server/{cleanup,context-store}.ts`。
 
 ## deployment#2 — Agent Server esbuild 單一 bundle + deploy 到遠端  ·  [Decision]
 
@@ -95,7 +95,7 @@ related:
 
 **Root cause**：`getLocalBundlePath()` 用 `getAppVersion()`(app 內 `package.json`)組出 `agent-server/<version>/index.mjs`。**版號 bump 了但 app 沒重打包**時,baked 版本指向一個磁碟上不存在的版本目錄 → bundle 找不到。remote 部署路徑(`deploySelfContained`)本來就有 `fs.existsSync` 預檢,但 **local 分支沒有** → 缺檔不在 deploy 期被抓,拖到 node spawn 才丟 `MODULE_NOT_FOUND`。而且 `ensureProcReady` 的 `.catch` 把任何 init 錯誤壓成 null → UI 只剩通用字串,真因埋在 log。
 
-**Fix**：① `deployAgentServer` 的 **local 分支也 pre-flight `fs.existsSync(indexPath)`**,缺檔丟 `agentBundleMissingMessage()`(帶版本 + 解析路徑 + 「重裝/`npm run dist`」或 dev 的 `node agent-server/build.mjs`),與 remote 分支共用同一 helper。② `ensureProcReady` 記 `lastInitError`,query/getCapabilities 的錯誤用它取代通用「Failed to start agent-server」→ **所有** init 失敗的真因都上得了 UI,不必看 logger。**別**把 local 分支的預檢拿掉(這正是 stale-package 版號打架的唯一早期攔截點)。迴歸測試在 `remote.test.ts`。
+**Fix**：① `deployAgentServer` 的 **local 分支也 pre-flight `fs.existsSync(indexPath)`**,缺檔丟 `agentBundleMissingMessage()`(帶版本 + 解析路徑 + 「重裝/`npm run dist`」或 dev 的 `node src/agent-server/build.mjs`),與 remote 分支共用同一 helper。② `ensureProcReady` 記 `lastInitError`,query/getCapabilities 的錯誤用它取代通用「Failed to start agent-server」→ **所有** init 失敗的真因都上得了 UI,不必看 logger。**別**把 local 分支的預檢拿掉(這正是 stale-package 版號打架的唯一早期攔截點)。迴歸測試在 `remote.test.ts`。
 
 **Related**：`deployment#4`(local 用 Electron node 那條也提到「錯誤被吞成通用訊息」)、`RELEASE_FLOW`(版號一致性)、`src/main/agent/remote.ts`(`agentBundleMissingMessage`/`ensureProcReady`)。
 

@@ -1,6 +1,6 @@
 import { randomUUID, generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { createShelfMcpAuthority } from '../src/main/agent/shelf-mcp-authority';
+import { createShelfMcpAuthority } from '../main/agent/shelf-mcp-authority';
 import { SHELF_MCP } from '@shared/shelf-mcp';
 import { createShelfMcpAuthentication, requestShelfMcpAuthentication } from './shelf-mcp-auth';
 

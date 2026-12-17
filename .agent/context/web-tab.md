@@ -26,7 +26,7 @@ related:
 
 **Do not change casually because**：別把 web tab egress 改成 renderer 本機網路——那會讓「網路」對同視窗不同 tab 意思不同。
 
-**Related**：`src/main/web-session.ts`、`agent-server/app-tool-tools.ts`（`WEB_FETCH_DESC`）。
+**Related**：`src/main/web-session.ts`、`src/agent-server/app-tool-tools.ts`（`WEB_FETCH_DESC`）。
 
 ## web-tab#2 — web.fetch gate 在 main `handleAppTool`，不在 `canUseTool` · [Decision]
 
@@ -34,13 +34,13 @@ related:
 
 **Decision**：gate 放在 **`handleAppTool('web.fetch')`**（`src/main/agent/app-tool.ts`）——兩 provider 都經 `callMain('web.fetch')` 匯流到這個**單一 provider-agnostic 窄口**。
 - Main 的 Web 授權 broker 保存 `web.fetch` 請求，由請求專案的 owner 經 `shelfApi.authorization.current` 取得指派給自己的確認內容。核准沿用 `WEB_PERMISSION_RESOLVE`。Agent 工具權限由各自的 DecisionPanel 處理。
-- **`browser_fetch` 要跳過 provider 層提示**避免雙重提示。**claude**（SDK）`canUseTool` 對 `isWebFetchTool(toolName)` 直接 allow。**copilot 走 ACP 後**：shelf-bridge 工具（含 `browser_fetch`）由 L1 in-process HTTP MCP 暴露、經**通用 ACP permission bridge**（`agent-server/providers/acp/permission.ts`），**無 per-tool skip flag**（原 native SDK 的 `defineTool({skipPermission:true})` 已刪）→ ACP 路徑的雙重提示是否需抑制、如何抑制 = **待 field-test 驗證的 open item**。工具命名為 `browser_fetch` 而非 `web_fetch`:Claude SDK 內建了同名 `web_fetch`,外部工具撞名會直接報錯;且語意不同（內建 `web`=匿名抓公網、本工具 `browser`=帶你瀏覽器分頁的登入 session）。
+- **`browser_fetch` 要跳過 provider 層提示**避免雙重提示。**claude**（SDK）`canUseTool` 對 `isWebFetchTool(toolName)` 直接 allow。**copilot 走 ACP 後**：shelf-bridge 工具（含 `browser_fetch`）由 L1 in-process HTTP MCP 暴露、經**通用 ACP permission bridge**（`src/agent-server/providers/acp/permission.ts`），**無 per-tool skip flag**（原 native SDK 的 `defineTool({skipPermission:true})` 已刪）→ ACP 路徑的雙重提示是否需抑制、如何抑制 = **待 field-test 驗證的 open item**。工具命名為 `browser_fetch` 而非 `web_fetch`:Claude SDK 內建了同名 `web_fetch`,外部工具撞名會直接報錯;且語意不同（內建 `web`=匿名抓公網、本工具 `browser`=帶你瀏覽器分頁的登入 session）。
 - **連帶解掉三件事**：① Claude/Copilot 一致（gate 不依賴 provider permission 形狀,copilot 也拿到 origin 防偽 popup + grant）;② **bypass 模式自動 gate**（bypass 只讓 provider 跳過 tool 提示,但 tool 仍執行到 handleAppTool → gate 照常,不需 provider 特例）;③ renderer 無 tool 語意分支。
 - **projectId 串接**（grant key 要）：`AgentView` opts → `AGENT_INIT` → `createRemoteBackend` → `spawnAgentServer` → `wrapProcess` → app_tool ctx `{projectId}`。**不放 agent SessionInstance**。
 
 **Do not change casually because**：別把 web.fetch 的授權搬回 `canUseTool` / `AGENT_PERMISSION_REQUEST`——那是 provider-specific 且會讓 renderer 重新依工具語意分支。資源層授權就放資源層窄口。
 
-**Related**：`web-tab#3`、`src/main/agent/{app-tool,index,remote}.ts`、`src/main/web-permission.ts`、`src/renderer/components/WebPermissionPrompt.tsx`、`agent-server/providers/{claude,copilot}/index.ts`。
+**Related**：`web-tab#3`、`src/main/agent/{app-tool,index,remote}.ts`、`src/main/web-permission.ts`、`src/renderer/components/WebPermissionPrompt.tsx`、`src/agent-server/providers/{claude,copilot}/index.ts`。
 
 ## web-tab#3 — per-origin grant 安全模型 · [Decision]
 
@@ -121,7 +121,7 @@ related:
 
 **Do not change casually because**：別給 `browser_open` 加「記住/always」選項或複用 web-perm/tool-perm 的 prompt——那正是使用者要避免的「核可一次就能背景開」。登入者須在本機視窗完成互動。
 
-**Related**：`web-tab#2`、`src/main/browser-open.ts`、`src/main/agent/app-tool.ts`（`web.open`）、`src/renderer/components/BrowserOpenPrompt.tsx`、`src/renderer/App.tsx`（`onOpenTab`）、`agent-server/{app-tool-tools.ts,providers/{claude,copilot,fake}/index.ts}`、`contracts/app-tool-bridge`（`web.open`）。
+**Related**：`web-tab#2`、`src/main/browser-open.ts`、`src/main/agent/app-tool.ts`（`web.open`）、`src/renderer/components/BrowserOpenPrompt.tsx`、`src/renderer/App.tsx`（`onOpenTab`）、`src/agent-server/{app-tool-tools.ts,providers/{claude,copilot,fake}/index.ts}`、`contracts/app-tool-bridge`（`web.open`）。
 
 ## web-tab#9 — webview `src` 在 mount 凍結，navigation 由 webview 自持（不回授） · [Gotcha]
 

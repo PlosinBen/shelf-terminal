@@ -10,11 +10,11 @@ related:
 
 # Agent Wire Protocol
 
-The line-delimited JSON message stream from `agent-server` → main process: each message is one `OutgoingMessage` discriminated by `type`. `executionId` addresses execution control only; conversation content is session-scoped and can carry a separate metrics observation marker. The authoritative definition is `OutgoingMessage` in `agent-server/providers/types.ts`; main parses each variant in `parseRemoteMessage` (`src/main/agent/remote.ts`) and dispatches to renderer IPC in `src/main/agent/index.ts`.
+The line-delimited JSON message stream from `agent-server` → main process: each message is one `OutgoingMessage` discriminated by `type`. `executionId` addresses execution control only; conversation content is session-scoped and can carry a separate metrics observation marker. The authoritative definition is `OutgoingMessage` in `src/agent-server/providers/types.ts`; main parses each variant in `parseRemoteMessage` (`src/main/agent/remote.ts`) and dispatches to renderer IPC in `src/main/agent/index.ts`.
 
 ## Envelope — `WireEnvelope`
 
-Source: `WireEnvelope` in `agent-server/providers/types.ts`. `wrapSendForExecution` stamps execution-scoped control and status events, but strips `executionId` from renderable `message`, `stream`, `error`, and `task_event` output. Providers receive a send closure and do not need to know Shelf's execution id.
+Source: `WireEnvelope` in `src/agent-server/providers/types.ts`. `wrapSendForExecution` stamps execution-scoped control and status events, but strips `executionId` from renderable `message`, `stream`, `error`, and `task_event` output. Providers receive a send closure and do not need to know Shelf's execution id.
 
 | Field | Type | Notes |
 |-------|------|-------|
@@ -187,7 +187,7 @@ After accepting ready capabilities for a signed-in Codex, Copilot or Antigravity
 
 ## capabilities — `type: 'capabilities'`
 
-Dual-purpose: a one-shot RPC response carrying `requestId` (matched in main's `onResponse` map), **or** an unsolicited session update (model/config change, model promotion). Full field shape is `Partial<ProviderCapabilities>` plus `currentModel` / `currentEffort` / `currentPermissionMode` — see `ProviderCapabilities` in `agent-server/providers/types.ts`. Forwarded to `IPC.AGENT_CAPABILITIES`; execution-less updates intentionally use the session sink.
+Dual-purpose: a one-shot RPC response carrying `requestId` (matched in main's `onResponse` map), **or** an unsolicited session update (model/config change, model promotion). Full field shape is `Partial<ProviderCapabilities>` plus `currentModel` / `currentEffort` / `currentPermissionMode` — see `ProviderCapabilities` in `src/agent-server/providers/types.ts`. Forwarded to `IPC.AGENT_CAPABILITIES`; execution-less updates intentionally use the session sink.
 
 | Field | Type | Notes |
 |-------|------|-------|
@@ -208,7 +208,7 @@ For native state, a provider update or successful config response publishes the 
 
 ### 初始化失敗與恢復資訊
 
-Authoritative types: `AgentInitRecovery` / `AgentInitRecoveryKind` in `src/shared/agent-init-recovery.ts`, capabilities response in `agent-server/providers/types.ts`, and `AgentInitStatus` in `src/shared/types.ts`.
+Authoritative types: `AgentInitRecovery` / `AgentInitRecoveryKind` in `src/shared/agent-init-recovery.ts`, capabilities response in `src/agent-server/providers/types.ts`, and `AgentInitStatus` in `src/shared/types.ts`.
 
 Capabilities RPC 失敗保留 `error` 字串，可附 `recovery: { kind: 'clear_saved_pref', key: ConfigEditKey, savedValue: string, label: string }`。`key` 必須在共享 `CONFIG_EDIT_KEYS` 中，`savedValue` 是失敗時的已存值。舊 `{ kind: 'clear_saved_model', model: string }` 仍可解碼，於復原 transaction 邊界轉為 model selection。未知／不合法 metadata 必須 log，不能用來刪除設定；缺少 recovery 時仍提供一般 Retry。
 
@@ -227,7 +227,7 @@ State update ("current plan = X"), NOT a timeline entry. Replace-semantics; empt
 
 ## picker_request — `type: 'picker_request'`
 
-Agent-initiated multi-question structured form (Claude `AskUserQuestion`; the Copilot elicitation path was native-SDK-only, not yet rebuilt on ACP — deferred). Forwarded to `IPC.AGENT_PICKER_REQUEST`. Renderer resolves via `AGENT_RESOLVE_PICKER` IPC with a `PickerResolvePayload` (`{ answers: Array<string | string[]> }` index-aligned with `prompts[]`, or `{ cancelled: true }`). Full shape in `agent-server/providers/types.ts`; main validates each prompt in `parseRemoteMessage` (drops the whole message on a malformed prompt).
+Agent-initiated multi-question structured form (Claude `AskUserQuestion`; the Copilot elicitation path was native-SDK-only, not yet rebuilt on ACP — deferred). Forwarded to `IPC.AGENT_PICKER_REQUEST`. Renderer resolves via `AGENT_RESOLVE_PICKER` IPC with a `PickerResolvePayload` (`{ answers: Array<string | string[]> }` index-aligned with `prompts[]`, or `{ cancelled: true }`). Full shape in `src/agent-server/providers/types.ts`; main validates each prompt in `parseRemoteMessage` (drops the whole message on a malformed prompt).
 
 | Field | Type | Notes |
 |-------|------|-------|
@@ -311,7 +311,7 @@ Server-owned send-queue snapshot (agent-server serializes turns and owns the que
 
 ### auth_login_prompt / auth_login_done — interactive OAuth login
 
-Emitted while an interactive `copilot login` (OAuth device flow) runs. Session-level because login is triggered by an IPC command (`agent:start-login`), NOT a `send` — it runs outside any turn. Routed by the dispatcher to `onSessionEvent` → main → `IPC.AGENT_LOGIN_PROMPT` / `IPC.AGENT_LOGIN_DONE`. On `auth_login_prompt`, main submits the prefilled URL to the app-level external-URL intent gate with the owning project/tab; it never opens the browser directly. Provider-side: `agent-server/providers/copilot/login.ts`. See `context/agent-providers` agent-providers#10 and `contracts/external-url-intent`.
+Emitted while an interactive `copilot login` (OAuth device flow) runs. Session-level because login is triggered by an IPC command (`agent:start-login`), NOT a `send` — it runs outside any turn. Routed by the dispatcher to `onSessionEvent` → main → `IPC.AGENT_LOGIN_PROMPT` / `IPC.AGENT_LOGIN_DONE`. On `auth_login_prompt`, main submits the prefilled URL to the app-level external-URL intent gate with the owning project/tab; it never opens the browser directly. Provider-side: `src/agent-server/providers/copilot/login.ts`. See `context/agent-providers` agent-providers#10 and `contracts/external-url-intent`.
 
 | Field | Type | Notes |
 |-------|------|-------|
@@ -330,7 +330,7 @@ Emitted while an interactive `copilot login` (OAuth device flow) runs. Session-l
 | `cancelled` | `boolean?` | true when killed via `agent:cancel-login` |
 | `error` | `string?` | present on `ok:false` (non-cancel) |
 
-Inbound commands: `start_login` (`{ provider, cwd, sid }`) and `cancel_login` (`{ provider, sid }`) — see `agent-server/exec.ts`.
+Inbound commands: `start_login` (`{ provider, cwd, sid }`) and `cancel_login` (`{ provider, sid }`) — see `src/agent-server/exec.ts`.
 
 For a manual attempt, `ANTIGRAVITY.submitLoginCode` in [the shared provider contract](../../src/shared/antigravity.ts) carries `{ sid, attemptId, value }`. The exec accepts one valid code for the pending attempt. The URL and code exist only during login and are excluded from transcript and diagnostics.
 
@@ -347,7 +347,7 @@ Server-initiated execution announcement carrying a provider-minted `executionId`
 
 ## Lifecycle messages (executionId-exempt, out-of-band)
 
-Emitted outside any execution. Some are one-shot RPC responses keyed `<type>:<requestId>` in the dispatcher's `onResponse` map; others are signals. Defined in `OutgoingMessage` (`agent-server/providers/types.ts`):
+Emitted outside any execution. Some are one-shot RPC responses keyed `<type>:<requestId>` in the dispatcher's `onResponse` map; others are signals. Defined in `OutgoingMessage` (`src/agent-server/providers/types.ts`):
 
 | `type` | Key fields | Routing |
 |--------|-----------|---------|
@@ -378,7 +378,7 @@ Memory messages are executionId-exempt infrastructure messages. Main sends `{ "t
 
 ### `log` — agent-server has no independent observability
 
-agent-server can't use `@shared/logger` (it writes a file via electron `app.getPath`, and there is no electron in agent-server) and its **stdout is this wire**, so it routes every diagnostic to main as a `log` message instead of writing anywhere itself. `serverLog(level, tag, msg, ...args)` (`agent-server/server-logger.ts`) flattens args to text at the source (where `Error` objects are still intact — they'd serialize to `{}` over the wire) and emits `{type:'log', ...}`; main's reader (`remote.ts`) calls `log[level](tag, msg)`, so the **level filter lives in main** (single source of truth) — agent-server emits every level and main drops what's below `currentLevel`. Benign per-event diagnostics use `debug` (silent at the default `error` level).
+agent-server can't use `@shared/logger` (it writes a file via electron `app.getPath`, and there is no electron in agent-server) and its **stdout is this wire**, so it routes every diagnostic to main as a `log` message instead of writing anywhere itself. `serverLog(level, tag, msg, ...args)` (`src/agent-server/server-logger.ts`) flattens args to text at the source (where `Error` objects are still intact — they'd serialize to `{}` over the wire) and emits `{type:'log', ...}`; main's reader (`remote.ts`) calls `log[level](tag, msg)`, so the **level filter lives in main** (single source of truth) — agent-server emits every level and main drops what's below `currentLevel`. Benign per-event diagnostics use `debug` (silent at the default `error` level).
 
 The ONLY things still on the child's **stderr**: a log emitted before the sink is wired (early boot fallback) and a fatal/death path (Node's default uncaught dump; the idle-shutdown self-exit). main logs raw stderr at `error` — now rare and meaningful, since routine diagnostics no longer go there. See `context/agent-core` agent-core#9.
 

@@ -30,7 +30,7 @@ related:
 
 **Open**：Copilot（ACP）從 `$COPILOT_HOME/skills` 載入 skills 仍待 field-test 真機驗（見 `skills#10`）。
 
-**Related**：`deployment#1`（投影母規則）、`connection-health#1`（heartbeat lease）、`skills#2`（bridge）、`skills#4`（hot-reload）、`agent-providers#1`、`src/main/{skills-store,skills-projection,app-instance-id}.ts`、`agent-server/providers/{shared,claude/index,copilot/index}.ts`、`src/renderer/components/SkillsView.tsx`。
+**Related**：`deployment#1`（投影母規則）、`connection-health#1`（heartbeat lease）、`skills#2`（bridge）、`skills#4`（hot-reload）、`agent-providers#1`、`src/main/{skills-store,skills-projection,app-instance-id}.ts`、`src/agent-server/providers/{shared,claude/index,copilot/index}.ts`、`src/renderer/components/SkillsView.tsx`。
 
 ## skills#2 — App-skill bridge：agent 經 in-process MCP 改 client-owned skills + 統一 mutation pipeline + lock  ·  [Decision]
 
@@ -46,7 +46,7 @@ related:
 
 **Do not change casually because**：`updateSkill` 的 upsert 行為是 create flow 的依賴（placeholder → 寫入），lock 與「不准 upsert 新建」都是 **bridge 層的契約**，守門加在 `app-tool.ts`、**不要動 store**（見 `skills#5`）。
 
-**Related**：`skills#1`、`deployment#1`、`agent-providers#1`、`background-tasks#3`、`src/main/agent/app-tool.ts`、`src/main/{skills-sync,skills-store,ipc/skills}.ts`、`agent-server/{app-tool-client,app-tool-tools}.ts`、測試 `app-tool.test.ts` / `skills-store.test.ts`。
+**Related**：`skills#1`、`deployment#1`、`agent-providers#1`、`background-tasks#3`、`src/main/agent/app-tool.ts`、`src/main/{skills-sync,skills-store,ipc/skills}.ts`、`src/agent-server/{app-tool-client,app-tool-tools}.ts`、測試 `app-tool.test.ts` / `skills-store.test.ts`。
 
 ## skills#3 — Claude `/mcp` `/skills` provider 內部攔截與唯讀卡片  ·  [Decision]
 
@@ -62,7 +62,7 @@ related:
 
 **Do not change casually because**：只帶 cwd 的 auth probe 會漏掉 app skills 與 `shelf` bridge；冷窗不能只呼叫 `ensureSession()` 而不送訊息來暖機。listing probe 刻意與 auth probe 分離，避免 MCP／skill 載入健康度影響登入判斷。
 
-**Related**：`agent-providers#1`、`agent-providers#6`、`skills#2`、`agent-server/providers/claude/{index,helpers}.ts`、測試 `agent-server/providers/claude/{loaded-context-warm,mcp-skills-cards}.test.ts`。
+**Related**：`agent-providers#1`、`agent-providers#6`、`skills#2`、`src/agent-server/providers/claude/{index,helpers}.ts`、測試 `src/agent-server/providers/claude/{loaded-context-warm,mcp-skills-cards}.test.ts`。
 
 ## skills#4 — App-skill live hot-reload：skill 改完免重連即生效  ·  [Decision]
 
@@ -75,7 +75,7 @@ related:
 
 **Do not change casually because**：別把「reconnect 才生效」當解（跨 project 共用 + resume 接回舊快照）；也別為 reload 改走 fresh `createSession`（會丟 CLI 端對話記憶）—— 有 in-place reload API 就用它。Claude 有 slash-index 限制見 `skills#7`。
 
-**Related**：`skills#1`/`skills#2`/`skills#3`、`agent-providers#1`、`src/main/agent/{index,remote,types}.ts`、`agent-server/{index}.ts`、`agent-server/providers/{types,claude/index,copilot/index}.ts`。
+**Related**：`skills#1`/`skills#2`/`skills#3`、`agent-providers#1`、`src/main/agent/{index,remote,types}.ts`、`src/agent-server/{index}.ts`、`src/agent-server/providers/{types,claude/index,copilot/index}.ts`。
 
 ## skills#5 — `skills-store.updateSkill` 是 upsert，對不存在的 name 會「靜默新建」  ·  [Gotcha]
 
@@ -122,7 +122,7 @@ Skills 編輯器的檔案清單以面板高度比例和固定上限約束，短�
 
 **Do not change casually because**：別把 SKILL.md 併進通用 file ops（會丟掉 identity/rename/YAML/lock 語意）；別把保留字檢查從 `resolveAuxPath` 搬走（無孤兒不變式靠它 + no-agent-delete 兩者共同成立）。
 
-**Related**：`skills#2`（bridge + 統一 mutation pipeline）、`skills#4`（hot-reload，aux 寫入同樣 `onSkillsChanged()`）、`contracts/app-tool-bridge`、`src/main/{skills-store,agent/app-tool,ipc/skills}.ts`、`src/renderer/components/SkillsView.tsx`、`agent-server/{app-tool-tools,providers/claude/index,providers/copilot/index}.ts`、e2e `skills.spec.ts`。
+**Related**：`skills#2`（bridge + 統一 mutation pipeline）、`skills#4`（hot-reload，aux 寫入同樣 `onSkillsChanged()`）、`contracts/app-tool-bridge`、`src/main/{skills-store,agent/app-tool,ipc/skills}.ts`、`src/renderer/components/SkillsView.tsx`、`src/agent-server/{app-tool-tools,providers/claude/index,providers/copilot/index}.ts`、e2e `skills.spec.ts`。
 
 ## skills#9 — App-skill reload 在 agent view 顯示回饋（不再靜默）  ·  [Decision]
 
@@ -136,7 +136,7 @@ Skills 編輯器的檔案清單以面板高度比例和固定上限約束，短�
 
 **Do not change casually because**：別把回饋掛回 `SKILLS_CHANGED`(那是 sidebar，不分 tab、不知 reload 結果);emit 必須走 base send 而非 execution-scoped send（reload 不屬於任何 execution；見 `architecture/agent-execution` 的 session-scoped 投遞）。wire 規格見 `contracts/agent-routing` 的 `skills_reloaded`。
 
-**Related**：`skills#4`(hot-reload)、`contracts/agent-routing`(`skills_reloaded` wire)、`architecture/agent-execution`(executionId-scoping / session-scoped 投遞)、`agent-server/{index,providers/{claude,copilot}/index}.ts`、`src/main/agent/{execution-dispatcher,remote,index}.ts`、e2e `app-tool.spec.ts`。
+**Related**：`skills#4`(hot-reload)、`contracts/agent-routing`(`skills_reloaded` wire)、`architecture/agent-execution`(executionId-scoping / session-scoped 投遞)、`src/agent-server/{index,providers/{claude,copilot}/index}.ts`、`src/main/agent/{execution-dispatcher,remote,index}.ts`、e2e `app-tool.spec.ts`。
 
 ## skills#10 — Skill 投影權責:provider 宣告 target,agent-server 執行投影;ACP 逼 skill 走 config-home  ·  [Decision]
 
@@ -154,7 +154,7 @@ Skills 編輯器的檔案清單以面板高度比例和固定上限約束，短�
 
 **Do not change casually because**：別把 fs 投影搬回 provider backend（違反 `agent-providers#16` + 重造 race);別假設「copilot 用 `skillDirectories`」（那是已刪 SDK backend 的機制,ACP 走 `$COPILOT_HOME/skills`);Codex 的 skill root 跟 app-server isolated HOME 必須一致。
 
-**Related**：`skills#1`、`agent-providers#13`、`agent-providers#15`、`agent-providers#16`、`agent-server/providers/shared.ts`、`agent-server/providers/copilot/index.ts`、`agent-server/providers/codex/index.ts`、`agent-server/exec.ts`。
+**Related**：`skills#1`、`agent-providers#13`、`agent-providers#15`、`agent-providers#16`、`src/agent-server/providers/shared.ts`、`src/agent-server/providers/copilot/index.ts`、`src/agent-server/providers/codex/index.ts`、`src/agent-server/exec.ts`。
 
 ## skills#11 — 可停用（optional）skill：`.disabled` marker 是 mount 開關，鏡像 `.locked` 但語意相反  ·  [Decision]
 
@@ -195,7 +195,7 @@ The user editor sends content changes and leaves legacy metadata in place. Compa
 
 **Boundary**: Native control names win collisions. Copilot merges an advertised duplicate only when the loaded catalog verifies the same Shelf skill. Stale selected entries fail explicitly. Codex verifies enabled canonical native source and target projection before skill-item dispatch. Claude verifies a refreshed live plugin namespace/path and command index before native slash dispatch, retains images, and rejects qualified-name shadows. Copilot dispatches text-only commands after native source and loaded-payload verification; command attachments fail inside the provider (skills#18). No provider silently forwards an unverified alias or copies instructions into the prompt.
 
-**Related**: `contracts/skill-commands`, `contracts/agent-routing`, `src/main/agent/skill-invocations.ts`, `agent-server/skill-invocation-client.ts`.
+**Related**: `contracts/skill-commands`, `contracts/agent-routing`, `src/main/agent/skill-invocations.ts`, `src/agent-server/skill-invocation-client.ts`.
 
 
 ## skills#15 — Native command completion does not prove image skill dispatch · [Gotcha]
@@ -244,4 +244,4 @@ The runtime derives an entry from the source directory name. A persisted alias k
 
 **Boundary**：POSIX 主機須由檔案系統落實 mode bits。同 UID 擁有者仍可主動 chmod，也可經可寫的上層目錄更動整個掛載路徑。root 或被授權略過檔案權限的程序可繞過。原生 Windows 使用檔案唯讀屬性，目錄仍可寫，檔案替換取決於 Windows API 與 ACL。這些權限用於避免一般檔案操作誤寫。對 app skill 的授權仍在正式來源。
 
-**Related**：`architecture/skills-projection`、`contracts/persistence-formats`、`src/shared/skill-projection-fs.ts`、`agent-server/cleanup.ts`。
+**Related**：`architecture/skills-projection`、`contracts/persistence-formats`、`src/shared/skill-projection-fs.ts`、`src/agent-server/cleanup.ts`。

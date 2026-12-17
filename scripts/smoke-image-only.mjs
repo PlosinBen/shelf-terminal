@@ -4,7 +4,7 @@
  * sent with no prompt; we wait (bounded) for the execution's idle. If it never
  * arrives the execution wedged (the reported "whole conversation stuck").
  *
- * Run (after `node agent-server/build.mjs`): node scripts/smoke-image-only.mjs
+ * Run (after `node src/agent-server/build.mjs`): node scripts/smoke-image-only.mjs
  */
 import { spawn } from 'node:child_process';
 import { canonicalSmokeFrame } from './agent-input.mjs';

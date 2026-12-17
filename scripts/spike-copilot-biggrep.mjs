@@ -12,7 +12,7 @@
  *     - do partial_result / progress stream during the run (feedback we drop)?
  *     - does the CLI detach the shell (system.notification shell_detached_*)?
  *
- * Run (after `node agent-server/build.mjs`): node scripts/spike-copilot-biggrep.mjs
+ * Run (after `node src/agent-server/build.mjs`): node scripts/spike-copilot-biggrep.mjs
  */
 import { spawn } from 'node:child_process';
 import { canonicalSmokeFrame } from './agent-input.mjs';

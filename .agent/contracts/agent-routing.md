@@ -16,10 +16,10 @@ The control / routing messages that drive an agent session across the three hops
 Three transports, each with its own framing — a control action threads through all three:
 
 - **renderer → main** — IPC `invoke` on the `IPC.AGENT_*` channels (`src/shared/ipc-channels.ts`). Payloads are `{ tabId, ... }`; handlers in `src/main/agent/index.ts` look up the per-tab `session.backend` (an `AgentBackend`, `src/main/agent/types.ts`) and call a method.
-- **main → agent-server** — newline-delimited JSON on the child's stdin. `RemoteProcess.sendLine(obj)` in `src/main/agent/remote.ts` writes one `IncomingMessage` (`agent-server/exec.ts`, the `IncomingMessage` interface) per line. The `rl.on('line')` switch dispatches by `type`.
-- **agent-server → main** — newline-delimited JSON on stdout, the `OutgoingMessage` union (`agent-server/providers/types.ts`). Execution status/permission control may carry `executionId`; conversation content is session-scoped; RPC responses use `requestId`; transport-level messages such as `pong` and `app_tool` bypass the execution dispatcher.
+- **main → agent-server** — newline-delimited JSON on the child's stdin. `RemoteProcess.sendLine(obj)` in `src/main/agent/remote.ts` writes one `IncomingMessage` (`src/agent-server/exec.ts`, the `IncomingMessage` interface) per line. The `rl.on('line')` switch dispatches by `type`.
+- **agent-server → main** — newline-delimited JSON on stdout, the `OutgoingMessage` union (`src/agent-server/providers/types.ts`). Execution status/permission control may carry `executionId`; conversation content is session-scoped; RPC responses use `requestId`; transport-level messages such as `pong` and `app_tool` bypass the execution dispatcher.
 
-Authoritative type names: `IncomingMessage` (`agent-server/exec.ts`), `OutgoingMessage` / `PickerResolvePayload` / `QueryInput` / `ServerBackend` (`agent-server/providers/types.ts`), `AgentBackend` / `AgentQueryOptions` / `AgentEvent` (`src/main/agent/types.ts`).
+Authoritative type names: `IncomingMessage` (`src/agent-server/exec.ts`), `OutgoingMessage` / `PickerResolvePayload` / `QueryInput` / `ServerBackend` (`src/agent-server/providers/types.ts`), `AgentBackend` / `AgentQueryOptions` / `AgentEvent` (`src/main/agent/types.ts`).
 
 ## File mention completion
 
@@ -286,7 +286,7 @@ Provider asks the renderer to show a multi-question interactive form (Claude `As
 - renderer → main: `IPC.AGENT_RESOLVE_PICKER` with `{ tabId, pickerId, payload }` where `payload` is a `PickerResolvePayload`: `{ answers: Array<string | string[]> }` (index-aligned with the request's `prompts[]`; `string[]` for multi-select) OR `{ cancelled: true }`. Handler calls `session.backend.resolvePicker(pickerId, payload)`.
 - main → agent-server: `sendLine({ type: 'resolve_picker', pickerId, payload })`. The switch calls `activeBackend.resolvePicker?.(pickerId, payload)`, which resolves the provider's internal Promise for that picker.
 
-`PickerResolvePayload` is defined in `agent-server/providers/types.ts` and duplicated (intentionally, to avoid a cross-module dep) in `src/main/agent/types.ts`.
+`PickerResolvePayload` is defined in `src/agent-server/providers/types.ts` and duplicated (intentionally, to avoid a cross-module dep) in `src/main/agent/types.ts`.
 
 ## resolve_permission (tool-use permission)
 
@@ -307,7 +307,7 @@ Separate from picker (`agent-ui#3` — the "Allow/Deny/Allow and remember" strin
 
 **Direction**: agent-server → main → agent-server (request/result). Transport-level — does NOT go to the renderer. Full design in `contracts/app-tool-bridge`.
 
-A provider's in-process bridge tool calls `callMain(op, args)` (`agent-server/app-tool-client.ts`), which emits a request matched by `requestId`.
+A provider's in-process bridge tool calls `callMain(op, args)` (`src/agent-server/app-tool-client.ts`), which emits a request matched by `requestId`.
 
 - agent-server → main: `OutgoingMessage` `{ type: 'app_tool', requestId, op: string, args: Record<string, unknown> }`. `op` is `resource.verb` (e.g. `app_skill.list`, `app_skill.update`).
 - main: handled directly in `remote.ts`'s stdout reader (NOT the execution dispatcher) — `handleAppTool(op, args)` (`src/main/agent/app-tool.ts`) runs it against client-owned resources (skills-store) and returns `{ ok, data?, error? }`.

@@ -11,7 +11,7 @@ export type { AgentMessage, AgentMessageType } from '@shared/types';
 
 /**
  * Renderer → main response to a picker_request. Mirrors
- * `agent-server/providers/types.ts` PickerResolvePayload. Kept duplicated
+ * `src/agent-server/providers/types.ts` PickerResolvePayload. Kept duplicated
  * here so the main process doesn't depend on agent-server's type module.
  */
 export type PickerResolvePayload =

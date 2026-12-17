@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { createShelfMcpAuthority } from '../src/main/agent/shelf-mcp-authority';
+import { createShelfMcpAuthority } from '../main/agent/shelf-mcp-authority';
 import { SHELF_MCP } from '@shared/shelf-mcp';
 import { initAppToolClient, resolveAppToolResult } from './app-tool-client';
 import { SHELF_BRIDGE_TOOLS } from './app-tool-tools';

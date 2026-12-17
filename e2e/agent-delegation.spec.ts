@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { connectToProject, projectPage, selectedProjectPage, openAgentTab, sendAgentPrompt, stubNativeConfirmation, stopDelegationDialog, stubFocusedShelfWindow, worktreePanel } from './helpers';
-import { FAKE_STOP, FAKE_TEST_ENV } from '../agent-server/providers/fake/test-env';
+import { FAKE_STOP, FAKE_TEST_ENV } from '../src/agent-server/providers/fake/test-env';
 import { DELEGATION } from '../src/shared/agent-delegation';
 import { CONSULTATION_OP } from '../src/shared/agent-consultation';
 import { AUTOPILOT } from '../src/shared/autopilot';

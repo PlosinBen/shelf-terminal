@@ -3,7 +3,7 @@ import { launchElectron, type ElectronActivation } from './launch-electron';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
-import { FAKE_TEST_ENV } from '../agent-server/providers/fake/test-env';
+import { FAKE_TEST_ENV } from '../src/agent-server/providers/fake/test-env';
 import { removeAppSkillProjections } from '../src/shared/skill-projection-fs';
 import { GLOBAL_REQUEST_SURFACE_CLASS } from '../src/shared/shelf-modal';
 export async function shelfModalPanel(opener: Page, selector: string) {
@@ -166,7 +166,7 @@ function cleanupTestDirectories() {
  * setupProject. Worker-scope was a premature optimization.
  *
  * SHELF_TEST_MODE=1 swaps every agent-server backend lookup for the fake
- * provider (agent-server/providers/fake.ts) so renderer specs can drive
+ * provider (src/agent-server/providers/fake/index.ts) so renderer specs can drive
  * the full wire chain without real Claude/Copilot SDKs.
  */
 export const test = base.extend<{
@@ -324,7 +324,7 @@ export async function openAgentFromProject(shell: Page): Promise<Page> {
 
 /**
  * Type a fake-provider scenario into the agent input and submit. Scenarios
- * are documented in `agent-server/providers/fake.ts`.
+ * are documented in `src/agent-server/providers/fake/index.ts`.
  */
 export async function sendAgentPrompt(page: Page, scenario: string): Promise<void> {
   // `:visible` discipline as in openAgentTab — active project's textarea only.

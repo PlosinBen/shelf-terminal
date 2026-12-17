@@ -33,7 +33,7 @@ The [shared consultation contract](../../src/shared/agent-consultation.ts) defin
 
 ## Wire messages
 
-Two single-line JSON frames, correlated by `requestId` (modelled on the permission/picker round-trip). Authoritative shapes: `WireToHost`'s `app_tool` variant in `agent-server/providers/types.ts`; `IncomingMessage`'s `app_tool_result` in `agent-server/exec.ts`; the matching emit/reply in `src/main/agent/remote.ts` (remote) and the local path's stdin/stdout.
+Two single-line JSON frames, correlated by `requestId` (modelled on the permission/picker round-trip). Authoritative shapes: `WireToHost`'s `app_tool` variant in `src/agent-server/providers/types.ts`; `IncomingMessage`'s `app_tool_result` in `src/agent-server/exec.ts`; the matching emit/reply in `src/main/agent/remote.ts` (remote) and the local path's stdin/stdout.
 
 **Request (agent-server → main):**
 
@@ -41,7 +41,7 @@ Two single-line JSON frames, correlated by `requestId` (modelled on the permissi
 { "type": "app_tool", "requestId": "at-1", "op": "app_skill.get", "args": { "name": "deploy-helper" } }
 ```
 
-- `requestId` — normally `at-<seq>`, minted per call by `callMain` in `agent-server/app-tool-client.ts`. Internal endpoint bootstrap uses `at-auth-<endpointId>` so replies from an old exec cannot collide after reconnect. The pending promise is keyed on it; an optional timeout removes its waiter and returns `ok:false`.
+- `requestId` — normally `at-<seq>`, minted per call by `callMain` in `src/agent-server/app-tool-client.ts`. Internal endpoint bootstrap uses `at-auth-<endpointId>` so replies from an old exec cannot collide after reconnect. The pending promise is keyed on it; an optional timeout removes its waiter and returns `ok:false`.
 - `op` — a registry key (`resource.verb`); see below.
 - `args` — `Record<string, unknown>`; op-specific (may be `{}`).
 
@@ -51,11 +51,11 @@ Two single-line JSON frames, correlated by `requestId` (modelled on the permissi
 { "type": "app_tool_result", "requestId": "at-1", "ok": true, "data": { "name": "deploy-helper", "content": "---\nname: ...\n---\n..." } }
 ```
 
-- Shape = `AppToolResult` (`{ ok; data?; error? }`), defined identically in `src/main/agent/app-tool.ts` and `agent-server/app-tool-client.ts`.
+- Shape = `AppToolResult` (`{ ok; data?; error? }`), defined identically in `src/main/agent/app-tool.ts` and `src/agent-server/app-tool-client.ts`.
 - `ok: true` → `data` carries the op's JSON-serializable return. `ok: false` → `error` is a human-readable string surfaced to the model (e.g. `skill not found: x`).
 - `resolveAppToolResult(requestId, result)` resolves the awaiting bridge tool. A missing channel or main-side failure always comes back as `{ ok: false, error }` — the bridge **never rejects/throws**.
 
-The bridge tool formats the result for the model via `runBridgeTool` (`agent-server/app-tool-tools.ts`): on `ok`, the `data` (stringified if not already a string); on failure, a supplied structured `data` receipt is JSON-serialized; otherwise `Error: <error>` is returned. Both failure forms are flagged `isError`.
+The bridge tool formats the result for the model via `runBridgeTool` (`src/agent-server/app-tool-tools.ts`): on `ok`, the `data` (stringified if not already a string); on failure, a supplied structured `data` receipt is JSON-serialized; otherwise `Error: <error>` is returned. Both failure forms are flagged `isError`.
 
 `SHELF_BRIDGE_TOOLS` in that module is the provider-neutral tool contract: each
 `BridgeToolSpec` defines `name`, `description`, `inputSchema` (Zod raw shape), and
@@ -63,7 +63,7 @@ The bridge tool formats the result for the model via `runBridgeTool` (`agent-ser
 omitted optional values as `undefined`; current tools use the same field names in
 tool input and main-op arguments. Adapters validate input using that schema and
 own SDK/protocol registration and result envelopes. Claude uses SDK `tool()`;
-`agent-server/shelf-mcp.ts` registers the same contracts with HTTP MCP for Copilot
+`src/agent-server/shelf-mcp.ts` registers the same contracts with HTTP MCP for Copilot
 and Codex. No-argument HTTP tools omit `inputSchema`; Claude receives an empty
 shape. Both return text content and include `isError: true` only on failure.
 
@@ -114,7 +114,7 @@ Each invalid HTTP request is rejected without changing startup availability.
 
 ## Registry (op → args → return → safe?)
 
-Authoritative definition: the `REGISTRY` constant and `handleAppTool` in `src/main/agent/app-tool.ts`. Each entry flags `safe` (read = no confirmation). `handleAppTool` returns `{ ok:false, error: 'unknown app_tool op: <op>' }` for any unregistered `op`. `isSafeAppToolOp(op)` / `isKnownAppToolOp(op)` expose the flags. The model-facing tool names and descriptions live in `agent-server/app-tool-tools.ts`. Claude registers tools through its SDK. Antigravity and Copilot receive the in-process HTTP MCP bridge via ACP session config. Codex receives it via app-server thread config. Main applies each tool's app-level checks independently of provider-native approval.
+Authoritative definition: the `REGISTRY` constant and `handleAppTool` in `src/main/agent/app-tool.ts`. Each entry flags `safe` (read = no confirmation). `handleAppTool` returns `{ ok:false, error: 'unknown app_tool op: <op>' }` for any unregistered `op`. `isSafeAppToolOp(op)` / `isKnownAppToolOp(op)` expose the flags. The model-facing tool names and descriptions live in `src/agent-server/app-tool-tools.ts`. Claude registers tools through its SDK. Antigravity and Copilot receive the in-process HTTP MCP bridge via ACP session config. Codex receives it via app-server thread config. Main applies each tool's app-level checks independently of provider-native approval.
 
 | op | args | return (`data`) | safe? | tool name |
 |----|------|-----------------|-------|-----------|

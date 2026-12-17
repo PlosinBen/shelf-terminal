@@ -5,7 +5,7 @@ import { launchElectron } from './launch-electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import { IPC } from '../src/shared/ipc-channels';
-import { FAKE_TEST_ENV } from '../agent-server/providers/fake/test-env';
+import { FAKE_TEST_ENV } from '../src/agent-server/providers/fake/test-env';
 import { PROJECT_MUTATION } from '../src/shared/project-mutations';
 import type { Project } from '../src/shared/projects';
 

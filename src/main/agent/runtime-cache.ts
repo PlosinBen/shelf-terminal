@@ -35,7 +35,7 @@ import {
 } from './agent-runtime-versions';
 import { cachedNodeBin, cachedClaudeBin, cachedCopilotBin, cachedCodexNativeDir } from './deploy-layout';
 import type { AntigravityArtifact } from '@shared/antigravity-runtime';
-import { antigravityBinary } from '../../../agent-server/providers/antigravity/runtime';
+import { antigravityBinary } from '../../agent-server/providers/antigravity/runtime';
 
 // ── pure helpers ──────────────────────────────────────────────────────────
 

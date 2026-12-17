@@ -5,7 +5,7 @@ import { parseAgentStreamDiagnostic } from '@shared/agent-stream-diagnostics';
 import { BOARD_OP } from '@shared/agent-message-board';
 import { isConsultationOperation, type AgentSessionRole } from '@shared/agent-consultation';
 import { ANTIGRAVITY, assertAntigravityPlatformSupport } from '@shared/antigravity';
-import { antigravityRoot } from '../../../agent-server/providers/antigravity/runtime';
+import { antigravityRoot } from '../../agent-server/providers/antigravity/runtime';
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
 import { readAgentExecution } from '@shared/agent-execution';
 import { SKILL_INVOCATION as SI, SKILL_COMMAND_ERROR as SCE, validSkillValidationRequest } from '@shared/skill-invocation';
@@ -874,7 +874,7 @@ export function agentBundleMissingMessage(indexPath: string): string {
   const version = getAppVersion();
   const hint = app.isPackaged
     ? 'the app package is out of date — reinstall or rebuild it (npm run dist)'
-    : 'run: node agent-server/build.mjs';
+    : 'run: node src/agent-server/build.mjs';
   return `Agent-server ${version} bundle not found at ${indexPath} — ${hint}`;
 }
 
@@ -1017,7 +1017,7 @@ async function deploySelfContained(
   // old "delete every dir but the current version" loop thrashed when two apps
   // on different versions shared a remote (each deploy nuked the other's in-use
   // version → re-deploy → re-nuke). Version reclamation now runs in agent-server
-  // at startup via the heartbeat-lease sweep (agent-server/cleanup.ts; #70/§5.9),
+  // at startup via the heartbeat-lease sweep (src/agent-server/cleanup.ts; #70/§5.9),
   // which never deletes a version another live agent-server is using.
   try {
     const dir = agentServerDir(ops.base);
@@ -1557,7 +1557,7 @@ export function wrapProcess(
       // requestId. See contracts/app-tool-bridge.
       // Diagnostic log from agent-server (it has no electron to write the file
       // itself). Route to @shared/logger at the carried level — main applies the
-      // level filter. See agent-server/server-logger.ts.
+      // level filter. See src/agent-server/server-logger.ts.
       if (parsed?.type === 'log') {
         const raw = parsed.level;
         const level: 'error' | 'warn' | 'info' | 'debug' =

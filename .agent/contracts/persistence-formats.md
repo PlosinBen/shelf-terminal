@@ -189,7 +189,7 @@ New Notes and Agent Board entries share an App-wide short-ID namespace and a ver
 ## `~/.shelf/apps/<appId>/mcp-servers.json` — per-app MCP config projection
 
 - **Path**: `os.homedir()/.shelf/apps/<appId>/mcp-servers.json` — the落點由 SHARED `shelfPlacement('mcp', {appId})` 決定(`src/shared/shelf-paths.ts`),placement 端與讀取端共用同一規則。
-- **Format**: a copy of `<userData>/mcp-servers.json` (same keyed-object schema above). **UNLIKE skills 投影樹**:agent-server 不讓 SDK 自動讀,而是 session-create 時**讀+解析**這份檔組成 SDK `mcpServers` 參數(`agent-server/providers/mcp-config.ts`)。`${VAR}` 在此對 worker env 展開。
+- **Format**: a copy of `<userData>/mcp-servers.json` (same keyed-object schema above). **UNLIKE skills 投影樹**:agent-server 不讓 SDK 自動讀,而是 session-create 時**讀+解析**這份檔組成 SDK `mcpServers` 參數(`src/agent-server/providers/mcp-config.ts`)。`${VAR}` 在此對 worker env 展開。
 - **Source of truth**: local = `src/main/mcp-projection.ts` (`projectMcpLocal`);remote = `src/main/mcp-remote.ts` (`syncMcpForConnection`) 經 type-declared transport(`architecture/transport`)。app-dir `.heartbeat` lease 由 deploy 持有(`context/mcp` mcp#6)。
 
 ## `~/.shelf/apps/<appId>/projects/<projectId>/shell-history/` — target-local shell history
@@ -202,8 +202,8 @@ New Notes and Agent Board entries share an App-wide short-ID namespace and a ver
 ## `~/.shelf/agent-context/<sessionId>.json` — agent session context
 
 - **Path**: `os.homedir()/.shelf/agent-context/<sessionId>.json` (keyed by sessionId, not projectId)
-- **Format**: single JSON object — `PersistedContext` (`agent-server/context-store.ts`): `{ sessionId, provider, updatedAt, modelMessages?, totalInputTokens?, totalOutputTokens?, model?, lastResponseId?, lastSdkSessionId? }`. `lastSdkSessionId: null` is the explicit "cleared" sentinel.
-- **Source of truth**: `agent-server/context-store.ts` (`loadContext` / `saveContext` / `deleteContext`). Written atomically (tmp + rename) by `wrapSendForContext`, including capability-time native session pointers. Lives on the agent host. Startup does not delete pointers by age or sweep other sessions; the target-wide directory lacks a complete ownership inventory. Explicit clear remains supported; temporary contexts also remain until explicit cleanup. This does not guarantee that a provider retains its own native history indefinitely.
+- **Format**: single JSON object — `PersistedContext` (`src/agent-server/context-store.ts`): `{ sessionId, provider, updatedAt, modelMessages?, totalInputTokens?, totalOutputTokens?, model?, lastResponseId?, lastSdkSessionId? }`. `lastSdkSessionId: null` is the explicit "cleared" sentinel.
+- **Source of truth**: `src/agent-server/context-store.ts` (`loadContext` / `saveContext` / `deleteContext`). Written atomically (tmp + rename) by `wrapSendForContext`, including capability-time native session pointers. Lives on the agent host. Startup does not delete pointers by age or sweep other sessions; the target-wide directory lacks a complete ownership inventory. Explicit clear remains supported; temporary contexts also remain until explicit cleanup. This does not guarantee that a provider retains its own native history indefinitely.
 
 ## `<userData>/agent-history.sqlite` — Shelf UI history
 

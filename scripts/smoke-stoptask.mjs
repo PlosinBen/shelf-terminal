@@ -9,7 +9,7 @@
  * early was a false "no task" earlier. The SDK reliably emits task_started for
  * run_in_background:true (confirmed raw in scripts/spike-bg-notify.ts).
  *
- * Run (after `node agent-server/build.mjs`): node scripts/smoke-stoptask.mjs
+ * Run (after `node src/agent-server/build.mjs`): node scripts/smoke-stoptask.mjs
  */
 import { spawn } from 'node:child_process';
 import { canonicalSmokeFrame } from './agent-input.mjs';

@@ -1,5 +1,5 @@
 import { readAgentHistory } from './agent-history-fixtures';
-import { FAKE_RETIRED_MODEL } from '../agent-server/providers/fake/test-env';
+import { FAKE_RETIRED_MODEL } from '../src/agent-server/providers/fake/test-env';
 import { CONSULTATION_OP } from '../src/shared/agent-consultation';
 import { PROJECT_MUTATION } from '../src/shared/project-mutations';
 import { connectToProject, expect, modalDismissed, openAgentTab, sendAgentPrompt, shelfModalPanel, test } from './helpers';

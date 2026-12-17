@@ -7,7 +7,7 @@
  * recall (should NOT know 42). Each execution must idle; the session must survive
  * both slashes.
  *
- * Run (after `node agent-server/build.mjs`): node scripts/smoke-slash.mjs
+ * Run (after `node src/agent-server/build.mjs`): node scripts/smoke-slash.mjs
  */
 import { spawn } from 'node:child_process';
 import { canonicalSmokeFrame } from './agent-input.mjs';

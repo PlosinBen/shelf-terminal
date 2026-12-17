@@ -152,7 +152,7 @@ title: shelf-terminal — Intent → File Index
 |--------|------|------|
 | Session manager + IPC handlers | `index.ts` | `initAgentManager()`：註冊 agent IPC、管理 tab→session、permission bridging |
 | Agent @filepath | `file-mentions.ts` + `renderer/components/agent/{file-mention,use-file-mentions,FileMentionMenu}` | 依 Agent session 目標列舉檔案，依游標範圍查詢與補全 |
-| Agent `!` shell | `shell-command.ts` + `agent-server/input-prompt.ts` | 經 Connector 在 session 工作目錄執行，下一則一般 prompt 帶入結果 |
+| Agent `!` shell | `shell-command.ts` + `src/agent-server/input-prompt.ts` | 經 Connector 在 session 工作目錄執行，下一則一般 prompt 帶入結果 |
 | Remote backend | `remote.ts` | Agent wire lifecycle、依 runtime kind 分派遠端備料、skills mirror 與共用 dispatcher / per-tab fallback 啟動 |
 | Provider runtime 升版清單 | `agent-runtime-versions.ts` | 四家 provider、Node、ACP SDK 的 pin 與套件關係，包含遠端 npm package name、manifest 與 tarball URL helper |
 | Downloaded runtime cache | `runtime-cache.ts` | 下載、完整性驗證並快取 Node、provider CLI 與 Codex 原生 runtime tree |
@@ -167,7 +167,7 @@ title: shelf-terminal — Intent → File Index
 | Execution dispatcher 單元測試 | `execution-dispatcher.test.ts` | session content routing / executionId control routing / unknown drop / lifecycle / permission isolation / `failAllExecutions` |
 | Dispatcher-connection 測試 | `dispatcher-connection.test.ts` | sid demux / 一台 host 一 heartbeat / session_down fail-loud / onDown 驱逐 / openSession 健康 seed + already-open replace |
 
-## Agent Server (agent-server/)
+## Agent Server (src/agent-server/)
 
 | Intent | File | Role |
 |--------|------|------|
@@ -177,7 +177,7 @@ title: shelf-terminal — Intent → File Index
 | 停止 CLI | `providers/stop-process.ts` | 等待舊程序退出來確認中止 |
 | Role-split entry point | `index.ts` | 薄 entrypoint：讀 `--role`，dynamic-import `./exec`（預設）或 `./dispatcher`。lazy import → dispatcher role 永不載入 provider/SDK（保持 thin） |
 | Execution proc（per session） | `exec.ts` | stdin/stdout JSON line protocol、provider dispatch 與 context persistence。在 dispatcher 下以 `--sid` 啟動並標記 outbound 訊息。包含 model-cache client（cache_get/put 側通道） |
-| Independent session config control | `session-config-control.ts` + `../src/shared/agent-config-control.ts` | 控制請求／結果契約、確認 timeout 與不確定結果的安全屏障 |
+| Independent session config control | `session-config-control.ts` + `../shared/agent-config-control.ts` | 控制請求／結果契約、確認 timeout 與不確定結果的安全屏障 |
 | 共通輸入 prompt 準備 | `input-prompt.ts` | 指令判讀正規化與每訊息回覆指示轉換，保留原始 Message |
 | 主機 dispatcher（per host broker） | `dispatcher.ts` | 薄 per-host broker：`sid` 路由/relay（串流 opaque pass-through，只 peek pong/cache_）、open/close_session、兩層 health 的 inner-ping、supervisor（exec 死→reconnect + backoff）、per-host model cache 側通道。**不 import provider/SDK** |
 | Dispatcher/exec memory reporting | `memory-report.ts` | source-owned process snapshot、role attribution、success/error report 與 10 秒初始排程 |
@@ -238,7 +238,7 @@ title: shelf-terminal — Intent → File Index
 | Slash prefix detection | `src/shared/slash-prefix.ts` | `parseSlashPrefix(prompt)` 共用 helper（provider + renderer 同份） |
 | Fake provider | `providers/fake/index.ts` | registered internal provider；可顯式選取，也可在 `SHELF_TEST_MODE=1` 作 requested provider 的 substitute；prompt 走 prefix-matched scenario |
 | Fake provider 測試 | `providers/fake/fake.test.ts` | 每個 scenario 的 wire-shape 驗證 + stop/abort 行為 |
-| Bundle build | `build.mjs` | esbuild → `dist/agent-server/<version>/index.js` 單一 ESM bundle（index/exec/dispatcher 同一 bundle，role 由 argv 選） |
+| Bundle build | `build.mjs` | esbuild → `dist/agent-server/<version>/index.mjs` 單一 ESM bundle（index/exec/dispatcher 同一 bundle，role 由 argv 選） |
 | Copilot provider 測試 | `providers/copilot/{copilot,helpers,login,credit,usage-observation,skill-invocation}.test.ts` | ACP backend wire-shape / native config / restore / login / credit cache / validated ctx display 與診斷欄位驗證 |
 | ACP toolkit 測試 | `providers/acp/*.test.ts` | connection/client/translate/permission/capabilities/mcp + mock-agent 驅動的 toolkit 驗證 |
 | Dispatcher 單元測試 | `dispatcher.test.ts` | open/close_session / raw relay / reconnect + backoff / inner-ping hung / proc-identity guard / cache 側通道 |

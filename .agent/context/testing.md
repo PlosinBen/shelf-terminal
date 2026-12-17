@@ -10,7 +10,7 @@ related:
 
 ## Session configuration control verification
 
-`agent-server/session-config-control.test.ts` 與 `send-queue.test.ts` 驗 live／deferred control、
+`src/agent-server/session-config-control.test.ts` 與 `send-queue.test.ts` 驗 live／deferred control、
 FIFO start barrier、跨 key 排他、同值 settlement、等待安全邊界不算 apply timeout、
 uncertain 保留 queued input，以及 wire envelope 不得洩漏至結果。各 provider 的 config
 測試走 mock SDK／ACP／app-server，驗確認與無 timeline／idle side effect，不呼叫 live 模型。
@@ -84,7 +84,7 @@ premature helper completion. The case then exercises send, close and reconnect n
 
 ## Shelf MCP verification
 
-`npm run test:unit -- agent-server/shelf-tool-sdk-smoke.test.ts agent-server/shelf-tool-contract.test.ts`
+`npm run test:unit -- src/agent-server/shelf-tool-sdk-smoke.test.ts src/agent-server/shelf-tool-contract.test.ts`
 執行兩種互補檢查：SDK smoke 使用真正的 Claude SDK／Zod 與正式共用工具定義，透過
 in-memory MCP client 驗證建構及 `tools/list` 的名稱、描述與輸入 schema；契約測試 mock
 Claude SDK builders，但使用真正 HTTP MCP client／host，驗證兩個 adapter 的工具 surface、
@@ -105,7 +105,7 @@ reconnect 由 `e2e/features.spec.ts` 覆蓋；multi-View 案例失敗時同樣�
 SQLite fixture 驗證來源、附件及 Default View reconnect。D1 的真 app-tool／內部 Sender 路徑由 `agent-delegation.spec.ts` 驗
 派工作與人工提取結果的雙端來源標示。
 
-Queued cancellation 的 server 結果由 `agent-server/send-queue.test.ts` 驗，remote RPC
+Queued cancellation 的 server 結果由 `src/agent-server/send-queue.test.ts` 驗，remote RPC
 correlation／非法結果／timeout 由 `src/main/agent/remote.test.ts` 驗；renderer store／
 reconcile 測試保護取消中內容、snapshot 先於結果及 running promotion／history。
 `e2e/agent-flows.spec.ts` 的 queued cancellation 案例以 main IPC gate 控制取消送達
@@ -118,7 +118,7 @@ reconcile 測試保護取消中內容、snapshot 先於結果及 running promoti
 驗執行尚未完成時 running／queued 均已返回成功，以及 Caller 顯示 typed rejection。
 
 `src/shared/agent-input.test.ts` 驗 factory 身分、原文／附件 metadata 與入口來源限制；
-`agent-server/input-prompt.test.ts` 驗shell 結果與 slash 語法保留。
+`src/agent-server/input-prompt.test.ts` 驗shell 結果與 slash 語法保留。
 Claude `config-apply.test.ts`、Copilot `copilot.test.ts` 與 Codex `index.test.ts` 以 mock
 SDK／協定對口檢查真正 provider 的模型輸入轉換，不呼叫 live 模型。
 `e2e/agent-flows.spec.ts` 使用 fake provider，涵蓋實際輸入→main→agent-server queue→

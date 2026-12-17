@@ -77,7 +77,7 @@ Severity 是抽象層級：`'normal' | 'info' | 'warning' | 'critical'`，map �
 
 **驗證資產**：
 - `scripts/spike-askuser.ts` — SDK 升級時跑一次驗 canUseTool deny+message hack 仍 work
-- `agent-server/providers/claude/claude.test.ts`、`agent-server/providers/copilot/copilot.test.ts` — wire transformation 單元測試
+- `src/agent-server/providers/claude/claude.test.ts`、`src/agent-server/providers/copilot/copilot.test.ts` — wire transformation 單元測試
 
 ## agent-ui#4 — Agent View 採事件 / Store 分離架構（InputZone 與 MessageList 間接相依）  ·  [Decision]
 

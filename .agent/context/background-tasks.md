@@ -33,7 +33,7 @@ Seed 時機：`gatherCapabilities` 結尾（tab 開啟時必跑）+ `query()` �
 - 不要把 `lastSdkSessionId` 存進 `projects.json`（project config）— 高頻寫入會 rewrite 整個 projects.json，且這是 backend implementation detail 不該污染 user-facing config。
 - Docker connection 是已知限制：container 重建即丟（`~/.shelf/agent-context/` 跟 jsonl 都在 container 內），不要為此繞回 main process 存（指針在本機沒用，因為 jsonl 在 container 內）。
 
-**Related**：`connection-health#2`（醒來 respawn + resume）、`background-tasks#3`（streaming-input 持久 session）、`agent-server/providers/claude/index.ts`。
+**Related**：`connection-health#2`（醒來 respawn + resume）、`background-tasks#3`（streaming-input 持久 session）、`src/agent-server/providers/claude/index.ts`。
 
 ## background-tasks#2 — task_event lane 解耦 busy-state + detached-loop  ·  [Decision]
 
@@ -64,7 +64,7 @@ Seed 時機：`gatherCapabilities` 結尾（tab 開啟時必跑）+ `query()` �
 - **provider auto-resume 工具授權**：背景任務 settle 後 auto-resume 的 prose 若呼叫工具，當下未必有 active Shelf execution 可承接 permission。這是 permission/control 問題；不可為了解它把 content sink 綁回 `activeExecutionSend`。
 - **copilot 真機 turn 驗證**：見上方「⚠️ 未經真機驗證」。
 
-**Related**：`background-tasks#3`（取代 detached-loop；task_event/server-turn 渲染仍沿用）、`agent-providers#1`（provider 封裝）、`agent-ui#4`（事件/Store 分層）、`agent-ui#5`（渲染原語）、`agent-server/providers/claude/index.ts`（detached-loop）、`helpers.ts`（`normalizeTaskMessage`）、`agent-server/providers/fake/index.ts`（`task:`/`taskdone:` E2E scenarios）、`src/main/agent/execution-dispatcher.ts`（`onTaskEvent`）、`src/renderer/components/agent/BackgroundTasksPanel.tsx`、`src/renderer/agentTabStore.ts`（`applyTaskEvent`）。
+**Related**：`background-tasks#3`（取代 detached-loop；task_event/server-turn 渲染仍沿用）、`agent-providers#1`（provider 封裝）、`agent-ui#4`（事件/Store 分層）、`agent-ui#5`（渲染原語）、`src/agent-server/providers/claude/index.ts`（detached-loop）、`helpers.ts`（`normalizeTaskMessage`）、`src/agent-server/providers/fake/index.ts`（`task:`/`taskdone:` E2E scenarios）、`src/main/agent/execution-dispatcher.ts`（`onTaskEvent`）、`src/renderer/components/agent/BackgroundTasksPanel.tsx`、`src/renderer/agentTabStore.ts`（`applyTaskEvent`）。
 
 ## background-tasks#3 — Claude provider 改用 streaming-input 持久 session（取代 detached-loop）  ·  [Decision]
 
@@ -100,7 +100,7 @@ Seed 時機：`gatherCapabilities` 結尾（tab 開啟時必跑）+ `query()` �
 
 **Renderer Esc**：同一 Agent pane 內兩次 Escape 可觸發停止；焦點範圍、輸入法與選單優先規則見 `agent-ui#17`。
 
-**Related**：`background-tasks#2`（被取代的 detached-loop；task_event/server-turn 渲染仍沿用）、`agent-providers#1`（provider 封裝）、`agent-core#8`（agent-server send 必須以 idle 收尾）、`agent-config-flow#2`（slash command provider-internal dispatch）、`agent-server/providers/claude/{index,turn-router,turn-router.test}.ts`、`agent-server/providers/claude/background-tasks.test.ts`、`agent-server/index.ts`（handleSend idle 保證）、`scripts/{spike-streaming-input,smoke-streaming-input,smoke-image-only}.*`。
+**Related**：`background-tasks#2`（被取代的 detached-loop；task_event/server-turn 渲染仍沿用）、`agent-providers#1`（provider 封裝）、`agent-core#8`（agent-server send 必須以 idle 收尾）、`agent-config-flow#2`（slash command provider-internal dispatch）、`src/agent-server/providers/claude/{index,turn-router,turn-router.test}.ts`、`src/agent-server/providers/claude/background-tasks.test.ts`、`src/agent-server/index.ts`（handleSend idle 保證）、`scripts/{spike-streaming-input,smoke-streaming-input,smoke-image-only}.*`。
 
 ## background-tasks#4 — 背景任務卡片：單顆「刪除」走到 SDK + 等確認才隱藏 + tombstone 防 resurrection  ·  [Decision]
 
@@ -119,7 +119,7 @@ Seed 時機：`gatherCapabilities` 結尾（tab 開啟時必跑）+ `query()` �
 
 **驗證**：store tombstone 防復活 + `/clear` 重置 + `decideTaskButton` 狀態(單元，`agentTabStore.test.ts` / `BackgroundTasksPanel.test.ts`)；running 兩段式 Stop → stopTask 經 SDK → 確認後移除(E2E，`agent-background-tasks.spec.ts`，fake backend `stopTask` emit `stopped`)。
 
-**Related**：`background-tasks#2`(task_event lane)、`background-tasks#3`(stop-task 全鏈)、`src/renderer/components/agent/BackgroundTasksPanel.tsx`、`src/renderer/agentTabStore.ts`(`dismissedTaskIds` / `applyTaskEvent` / `removeBackgroundTask`)、`agent-server/providers/fake/index.ts`(`stopTask`)。
+**Related**：`background-tasks#2`(task_event lane)、`background-tasks#3`(stop-task 全鏈)、`src/renderer/components/agent/BackgroundTasksPanel.tsx`、`src/renderer/agentTabStore.ts`(`dismissedTaskIds` / `applyTaskEvent` / `removeBackgroundTask`)、`src/agent-server/providers/fake/index.ts`(`stopTask`)。
 
 ## background-tasks#5 — 背景任務在前景 turn 內完成會被吞掉（snapshot 只挑 still-running）  ·  [Gotcha]
 
@@ -170,7 +170,7 @@ Seed 時機：`gatherCapabilities` 結尾（tab 開啟時必跑）+ `query()` �
 
 **驗證**：`background-tasks.test.ts` —— M1(stray result 被 clamp → 只 1 個 idle)、M3(foreground idle + server streaming/idle)、REPRO(auto-resume tool_result 收尾 + reply msgId 不撞)、cost+single-idle;**packaged app live 實測**過真正的 auto-resume server turn(tool 卡收尾、reply msgId 不撞、無 router drift)。
 
-**Related**：`background-tasks#2`(task_event lane、`openServerFrame`/`execution_started`)、`agent-observability#2`(orphan tool card)、`agent-server/providers/claude/index.ts`(`routeContent`/`TurnFrame`/`closeFrame`/`emitIdleIfSettled`/`activeCycles`)、`architecture/agent-execution`。
+**Related**：`background-tasks#2`(task_event lane、`openServerFrame`/`execution_started`)、`agent-observability#2`(orphan tool card)、`src/agent-server/providers/claude/index.ts`(`routeContent`/`TurnFrame`/`closeFrame`/`emitIdleIfSettled`/`activeCycles`)、`architecture/agent-execution`。
 
 ## background-tasks#7 — Subagent 單一歸屬：訊息列（Agent 卡 + 巢狀內部步驟），不進背景面板  ·  [Decision]
 
@@ -193,7 +193,7 @@ Seed 時機：`gatherCapabilities` 結尾（tab 開啟時必跑）+ `query()` �
 
 **驗證**：`isSubagentTaskStart` + `processMessage` 帶 `parentToolUseId`（`claude.test.ts`）、`buildMessageTimeline` 巢狀 + orphan 落回（`agentTabStore.test.ts`）、builder 貫穿（`agent-message-builder.test.ts`）、E2E subagent 巢狀 + 面板不出卡 + 收合隱藏（`subagent-nesting.spec.ts`，fake `subagent:<label>` scenario 不發 task_event）。
 
-**Related**：`background-tasks#2`（task_event lane / 面板來源）、`background-tasks#5`（前景 Bash 濾除同型模式）、`agent-ui#5`（渲染原語）、`agent-wire-protocol`（`parentToolUseId`）、`agent-server/providers/claude/{index,helpers}.ts`、`agent-server/providers/copilot/index.ts`、`agent-server/providers/fake/index.ts`（`subagent:` scenario）、`src/renderer/{agentTabStore,agent-message-builder}.ts`、`src/renderer/components/{AgentMessage,agent/MessageList}.tsx`。
+**Related**：`background-tasks#2`（task_event lane / 面板來源）、`background-tasks#5`（前景 Bash 濾除同型模式）、`agent-ui#5`（渲染原語）、`agent-wire-protocol`（`parentToolUseId`）、`src/agent-server/providers/claude/{index,helpers}.ts`、`src/agent-server/providers/copilot/index.ts`、`src/agent-server/providers/fake/index.ts`（`subagent:` scenario）、`src/renderer/{agentTabStore,agent-message-builder}.ts`、`src/renderer/components/{AgentMessage,agent/MessageList}.tsx`。
 
 ## background-tasks#8 — 完成卡片 30s 自動消失（engagement 凍結、錯誤保留）  ·  [Decision]
 

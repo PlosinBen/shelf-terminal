@@ -287,7 +287,7 @@ Antigravity 的動態設定 fixture 另限制預設 model 只有 low，model set
 
 Antigravity review 回歸另涵蓋 delayed initialize/auth/session ownership、appId 變更拒絕、new/resume/load/reconnect 首 prompt 前確認偏好、setter未確認／mode timeout、不支援saved-pref recovery、cancelled/end_turn/timeout 的停止結果、遲到輸出隔離及同 ID 恢復。Renderer fixture 用既有狀態列選 model/effort/mode、確認 canonical prefs，並在停止後讓測試 server 恢復預設值，以後續 prompt 的有效設定驗證重套用；不等於官方 CLI 的模型／mode 實測。
 
-Antigravity：`agent-server/providers/antigravity/index.test.ts` 驗證 initialize-only、personal-only authenticate、取消／重試、恢復與工具授權；`src/main/agent/{antigravity-runtime,provider-input-policy}.test.ts` 驗證完整性及可信入口。`npm run test:e2e -- e2e/antigravity-provider.spec.ts` 經實際 adapter／ACP SDK fixture 驗證登入 gate、人工串流、停止及工具允許／拒絕，不啟動官方 CLI 或模型。Runtime 支援 local macOS Apple Silicon／Intel。兩份 1.5.21 官方 archive 的 SHA-512 符合 manifest，解出的 binary 通過 macOS code-signature 驗證、`--version` 和隔離 ACP initialize。Apple Silicon 為原生執行，Intel 在 Apple Silicon 上以 Rosetta 驗證。Debian ARM64 Docker 的 glibc artifact 通過 manifest checksum、`--version` 和隔離 ACP initialize，personal ACP authenticate 在 headless profile 回覆缺少瀏覽器，互動 `agy acp --login` 到達授權碼輸入。仍欠真人 Google OAuth、目標 keyring 沿用、真實新／舊 session、帳號與計費、Intel 實機、Linux desktop、Windows、WSL、SSH 實機。
+Antigravity：`src/agent-server/providers/antigravity/index.test.ts` 驗證 initialize-only、personal-only authenticate、取消／重試、恢復與工具授權；`src/main/agent/{antigravity-runtime,provider-input-policy}.test.ts` 驗證完整性及可信入口。`npm run test:e2e -- e2e/antigravity-provider.spec.ts` 經實際 adapter／ACP SDK fixture 驗證登入 gate、人工串流、停止及工具允許／拒絕，不啟動官方 CLI 或模型。Runtime 支援 local macOS Apple Silicon／Intel。兩份 1.5.21 官方 archive 的 SHA-512 符合 manifest，解出的 binary 通過 macOS code-signature 驗證、`--version` 和隔離 ACP initialize。Apple Silicon 為原生執行，Intel 在 Apple Silicon 上以 Rosetta 驗證。Debian ARM64 Docker 的 glibc artifact 通過 manifest checksum、`--version` 和隔離 ACP initialize，personal ACP authenticate 在 headless profile 回覆缺少瀏覽器，互動 `agy acp --login` 到達授權碼輸入。仍欠真人 Google OAuth、目標 keyring 沿用、真實新／舊 session、帳號與計費、Intel 實機、Linux desktop、Windows、WSL、SSH 實機。
 
 App Skill 回歸測試在 ACP 公布同名 workspace 命令時，核對來源綁定的 invocation 未送出。Renderer fixture 核對自訂 App alias 未出現在選單，原生命令依 fixture 模擬的優先順序讀到 App 或同名 workspace 的檔案。真實 CLI 的同名解析需另行驗證。
 
@@ -321,7 +321,7 @@ Antigravity Auto 的 adapter unit 驗證一般 View、worker、精確的單次�
 
 調查自訂 stdio MCP 缺項時，依序核對 Shelf 送出的 `mcpServers`、子程序啟動與 `tools/list`、模型請求中的工具定義，以及 `tools/call` 結果。相同的 macOS arm64 隔離環境中，`agy 1.5.20` 和 `1.5.21` 都將自訂 stdio 工具和 Shelf HTTP bridge 的 31 項工具加入模型請求。ACP Allow once 後，自訂工具回傳工作區專用的合成值。這兩組對照涵蓋官方 CLI 的工具注入與呼叫。已知的工具預算問題另見[上游追蹤](UPSTREAM_WATCH.md)。
 
-共用紀錄的 scope、持久化、短 ID 碰撞與舊版本相容性由 `src/main/records/repository.test.ts` 驗證。MCP 註冊及回執見 `agent-server/shelf-tool-contract.test.ts`。執行 `npm run test:e2e -- e2e/app-tool.spec.ts --grep 'agent board'` 可驗證 fake provider 經 main 讀寫、新舊 ID 查詢及 Notes／Agent Board 的來源分流。Provider adapter 的安靜呈現由各自的 translator 測試覆蓋。Copilot 的 MCP title 和 terminal status 可用原生 ACP CLI、loopback 模擬推論及 MCP 成功／錯誤 fixture 核對。這些證據不涵蓋真實模型服務。
+共用紀錄的 scope、持久化、短 ID 碰撞與舊版本相容性由 `src/main/records/repository.test.ts` 驗證。MCP 註冊及回執見 `src/agent-server/shelf-tool-contract.test.ts`。執行 `npm run test:e2e -- e2e/app-tool.spec.ts --grep 'agent board'` 可驗證 fake provider 經 main 讀寫、新舊 ID 查詢及 Notes／Agent Board 的來源分流。Provider adapter 的安靜呈現由各自的 translator 測試覆蓋。Copilot 的 MCP title 和 terminal status 可用原生 ACP CLI、loopback 模擬推論及 MCP 成功／錯誤 fixture 核對。這些證據不涵蓋真實模型服務。
 
 Shelf 內建 HTTP MCP 的工具探索可從 main debug log 的 `[shelf-mcp] Discovery response` 查證。以時間和 `endpointId` 對照 `initialize`、`tools/list` 的 HTTP 狀態與實際回應的 `toolNames`；授權失敗另記 `Unauthorized request`。這只能證明 Shelf 端回傳了哪些工具。Copilot 模型端的搜尋結果要另外對照該 session 的 `tool_search_output`。
 
@@ -329,9 +329,9 @@ Shelf 內建 HTTP MCP 的工具探索可從 main debug log 的 `[shelf-mcp] Disc
 
 | 行為／範圍 | 入口 | 能證明與限制 |
 |---|---|---|
-| 程式碼、測試與 renderer CSS lint | `npm run lint` | Oxlint 掃描 src、agent-server、e2e、scripts 和根目錄 TypeScript，隨後執行 [renderer CSS 字級檢查](../scripts/lint-renderer-font-size.mjs)與[間距檢查](../scripts/lint-renderer-spacing.mjs)。error 阻擋 npm test 與發版，warning 供人工判讀。規則見 [.oxlintrc.json](../.oxlintrc.json) 和 [字級階層](contracts/ui-styles.md#字級階層type-scale)。 |
+| 程式碼、測試與 renderer CSS lint | `npm run lint` | Oxlint 掃描 src、e2e、scripts 和根目錄 TypeScript，隨後執行 [renderer CSS 字級檢查](../scripts/lint-renderer-font-size.mjs)與[間距檢查](../scripts/lint-renderer-spacing.mjs)。error 阻擋 npm test 與發版，warning 供人工判讀。規則見 [.oxlintrc.json](../.oxlintrc.json) 和 [字級階層](contracts/ui-styles.md#字級階層type-scale)。 |
 | TypeScript 靜態相容性 | `npm run typecheck` | 型別檢查；不能證明 runtime／UI 行為 |
-| 模組、provider 與工具邏輯 | `npm run test:unit`；篩選時 `npm run test:unit -- <test-file>` | 收集 `src/**/*.test.ts`、`agent-server/**/*.test.ts`、`e2e/launch-electron.test.ts` 與 `scripts/*.test.mjs`。CSS lint 測試以暫存 CSS 檔執行 lint 腳本。[E2E lint 測試](../scripts/lint-e2e-electron.test.mjs) 用專案的 Oxlint 設定檢查暫存 TypeScript 檔。兩者皆核對退出碼及診斷。 |
+| 模組、provider 與工具邏輯 | `npm run test:unit`；篩選時 `npm run test:unit -- <test-file>` | 收集 `src/**/*.test.ts`、`e2e/launch-electron.test.ts` 與 `scripts/*.test.mjs`。CSS lint 測試以暫存 CSS 檔執行 lint 腳本。[E2E lint 測試](../scripts/lint-e2e-electron.test.mjs) 用專案的 Oxlint 設定檢查暫存 TypeScript 檔。兩者皆核對退出碼及診斷。 |
 | 主機程序記憶體取得 | `npm run test:memory-host` | [host integration test](../src/shared/process-memory-sampler.integration.test.ts) 使用真實平台 adapter；依主機支援判斷執行，不證明其他平台 |
 | Git 提交訊息 | `npm run test:unit -- scripts/validate-commit-msg.test.mjs` | 核對標題、空行、內文、例外及 Git 樣板清理。當 `SHELF_SESSION`、`CLAUDECODE`、`CODEX_THREAD_ID` 或 `ANTIGRAVITY_AGENT` 任一非空時，一般提交須有 `Co-Authored-By` trailer。在隔離 repo 執行 `npm run prepare`，再用 `git commit` 提交無效及有效訊息，核對 hook 啟用、診斷及退出狀態。 |
 | Renderer／IPC／main／agent wire | `npm run test:e2e`；單一 spec 如 `npm run test:e2e -- e2e/skills.spec.ts` | [共用 fixture](../e2e/helpers.ts) 啟動實際 Electron，但 backend 換 fake provider；不能據此宣稱真實 SDK／登入／模型服務已驗證 |
@@ -380,7 +380,7 @@ Copilot 檔案顯示的 `acp/translate.test.ts`、`acp/client.test.ts` 覆蓋結
 
 Settings → General → Diagnostics → Log level 設 Debug，重啟包含目前 agent-server bundle 的 dev runtime。只在自建暫存目錄測試讀取、新增、覆寫、修改、搬移及刪除測試檔；一次操作完成後保留同 session 的 main log。
 
-Claude 結構化檔案結果可用 `npm run test:unit -- agent-server/providers/claude/file-result.test.ts` 驗證 shape guards、配對、失敗 fallback 與實際內容；`npm run test:e2e -- e2e/codex-provider-flow.spec.ts --grep 'Claude structured file results'` 由 fake transport 呼叫真實 Claude translator，驗證標題／card 格式更新、收合與歷史內容。此 E2E 使用 Codex 名稱的測試 tab，證明共通 renderer 流程，不涵蓋 Claude 登入或真實 SDK 事件。
+Claude 結構化檔案結果可用 `npm run test:unit -- src/agent-server/providers/claude/file-result.test.ts` 驗證 shape guards、配對、失敗 fallback 與實際內容；`npm run test:e2e -- e2e/codex-provider-flow.spec.ts --grep 'Claude structured file results'` 由 fake transport 呼叫真實 Claude translator，驗證標題／card 格式更新、收合與歷史內容。此 E2E 使用 Codex 名稱的測試 tab，證明共通 renderer 流程，不涵蓋 Claude 登入或真實 SDK 事件。
 
 - `claude-file-tool`：tool input 帶 toolUseId、toolName、parentToolUseId 與 path；tool result envelope 帶 sessionId、toolUseIds、resultCount、errors 及 tool_use_result 的形狀、create/update 等 discriminator、originalFile 的 null/missing/string、長度與 patch 數。多個結果 ID 不代表每個 ID 都對應同一份 envelope 資料，須按實際事件確認。
 - `copilot-file-tool`：在 provider/driver 正規化前記錄 ACP toolCallId、sessionId、kind/status、locations、diff 的 oldText/newText 形狀與長度，以及 rawInput/rawOutput 摘要。保留 null 與缺欄位差異；locations/diffs 最多記 20 筆並另記總數。
@@ -436,9 +436,9 @@ Claude／Copilot 真實模型服務端到端與 Windows／WSL native acceptance 
 
 ### Worktree direct merge 驗證界線
 
-`e2e/worktree-direct-merge.spec.ts` 使用獨立暫存 Git repo 與 fake provider，涵蓋 bridge 結果、實際 target HEAD、錯誤與 child/session/note 保留；不使用共用 home project fixture。HTTP MCP／Claude SDK 的結果格式由 `agent-server/shelf-tool-contract.test.ts` 驗證。這些證據不等於真實 provider approval 或遠端 SSH／WSL／Docker merge 已驗證。
+`e2e/worktree-direct-merge.spec.ts` 使用獨立暫存 Git repo 與 fake provider，涵蓋 bridge 結果、實際 target HEAD、錯誤與 child/session/note 保留；不使用共用 home project fixture。HTTP MCP／Claude SDK 的結果格式由 `src/agent-server/shelf-tool-contract.test.ts` 驗證。這些證據不等於真實 provider approval 或遠端 SSH／WSL／Docker merge 已驗證。
 
-Claude 的 Shelf 工具註冊另由 `agent-server/shelf-tool-sdk-smoke.test.ts` 使用產品 factory 與真實 in-memory MCP transport，驗證所有 tools/list schema、非法參數拒絕與合法呼叫映射；只 mock main RPC，不呼叫模型。跨 adapter 契約測試的 Claude snapshot 取實際 tools/list 的 draft-7 input schema，HTTP snapshot 獨立保留。
+Claude 的 Shelf 工具註冊另由 `src/agent-server/shelf-tool-sdk-smoke.test.ts` 使用產品 factory 與真實 in-memory MCP transport，驗證所有 tools/list schema、非法參數拒絕與合法呼叫映射；只 mock main RPC，不呼叫模型。跨 adapter 契約測試的 Claude snapshot 取實際 tools/list 的 draft-7 input schema，HTTP snapshot 獨立保留。
 
 ### Copilot Autopilot 完成等待診斷
 
@@ -486,11 +486,11 @@ Debug tag `copilot-completion` 依序觀察原始 ACP tool identity、gate obser
 
 General、Clear Logs、Web、File Diff、Backup 與記憶體顯示的 Settings 案例用 `stubLocalFonts` 隔離字型枚舉。General 字型選擇案例固定提供一個字型家族，驗證安裝字型選項和自訂字型堆疊各自保存與生效。
 
-同一個 child 的派工上限以 `src/main/agent/delegation.test.ts` 驗證，涵蓋同時派工、回執不明及另一個 child 仍可接案。`agent-server/send-queue.test.ts` 驗證中止只作用於指定訊息、保留其他輸入，以及 provider 未確認中止時的逾時處理。三個 provider 的單元測試覆蓋各自的原生中止路徑。worktree Create 的 E2E 從 parent 查出首次派工的 work ID，驗證使用者介入時拒絕中止、恢復後可中止與續派，並確認晚到的舊 ID 不影響新工作。
+同一個 child 的派工上限以 `src/main/agent/delegation.test.ts` 驗證，涵蓋同時派工、回執不明及另一個 child 仍可接案。`src/agent-server/send-queue.test.ts` 驗證中止只作用於指定訊息、保留其他輸入，以及 provider 未確認中止時的逾時處理。三個 provider 的單元測試覆蓋各自的原生中止路徑。worktree Create 的 E2E 從 parent 查出首次派工的 work ID，驗證使用者介入時拒絕中止、恢復後可中止與續派，並確認晚到的舊 ID 不影響新工作。
 
 `e2e/worktree-manual-create.spec.ts` 以暫存 Git repository 與 fake provider 驗證任務內直接建立第二個 worker、結束後由使用者重新確認接管、重連既有 View、拒絕 non-ff、修正後整合，以及取得獨立授權後回收。重啟案例驗證任務面板能呈現授權保存錯誤，手動接續原 parent 後由 parent 主動向 child 派送新訊息。獨立建立案例涵蓋 Settings 的啟動預設與單次 Create 覆寫。
 
-同一 spec 的 `project authorization routes` 案例從 parent 的 app-tool bridge 讀取 `projectAutoCreate` 與 `projectAutoCreateProviders`，涵蓋空 task 清單、首個 worker 與既有 task 的授權分支，以及手動 Create 和取消。案例觀察 New Worktree 開窗次數、真實 Git checkout 數量與 fake provider 的首次派送。 `agent-server/shelf-tool-contract.test.ts` 另驗證 Claude SDK 與 HTTP MCP 的工具描述、可省略的 `taskId` 和空 task 清單的頂層授權欄位。真人模型如何依工具描述選擇入口需用新版 Shelf 的 parent session 驗收。
+同一 spec 的 `project authorization routes` 案例從 parent 的 app-tool bridge 讀取 `projectAutoCreate` 與 `projectAutoCreateProviders`，涵蓋空 task 清單、首個 worker 與既有 task 的授權分支，以及手動 Create 和取消。案例觀察 New Worktree 開窗次數、真實 Git checkout 數量與 fake provider 的首次派送。 `src/agent-server/shelf-tool-contract.test.ts` 另驗證 Claude SDK 與 HTTP MCP 的工具描述、可省略的 `taskId` 和空 task 清單的頂層授權欄位。真人模型如何依工具描述選擇入口需用新版 Shelf 的 parent session 驗收。
 
 同一 spec 的 Create prefs 案例涵蓋 model/effort 相依、部分欄位查詢失敗、provider 在 child cwd 確認後才收到 startup、套用拒絕後由使用者清除選項，以及 Autopilot 未登入回報與登入後首任務放行。可與 `e2e/agent-init-gate.spec.ts`、`e2e/agent-delegation.spec.ts` 一起執行。三個入口都略過共用 home project fixture。Provider adapter 單元測試驗證 Codex app-server 分頁與初始化、Claude 設定讀回及 Copilot ACP 相依選項。真人帳號的 catalog、服務授權和遠端平台需用各自 connector 與使用者登入驗證。
 

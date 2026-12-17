@@ -63,7 +63,7 @@ Copilot 工具卡使用 ACP tool call 與後續更新。診斷未完成的工具
 
 **Do not change casually because**:不要「為了一致」再把這類輸出抽回共通 normalized struct —— 那會重新把各家差異上收到共通層,造成權責倒置、卡住新 provider。要共用就只共用 `md-table` 這種無語意工具。判準:**跨 provider 共用「無語意工具」可以,共用「帶語意的結果型別」不行**。
 
-**Related**:`agent-providers#1`、`skills#3`、[渲染原語契約](../contracts/agent-wire-protocol.md)、`agent-server/providers/{md-table,claude/helpers,copilot/helpers,fake/index}.ts`。
+**Related**:`agent-providers#1`、`skills#3`、[渲染原語契約](../contracts/agent-wire-protocol.md)、`src/agent-server/providers/{md-table,claude/helpers,copilot/helpers,fake/index}.ts`。
 
 ## agent-providers#7 — Claude SDK `rate_limit_event` 在 `status:'allowed'` 不帶 `utilization` —— status bar quota 平常只能顯示 bucket+reset  ·  [Gotcha]
 
@@ -75,13 +75,13 @@ Copilot 工具卡使用 ACP tool call 與後續更新。診斷未完成的工具
 
 **上游狀態與回檢條件**：[anthropics/claude-code #50518](https://github.com/anthropics/claude-code/issues/50518) 請求對 headless SDK consumer 暴露 per-bucket utilization，但已因 stale 以 not planned 關閉，不能解讀成修復，也不列為等待原票落地的 active watch。後續 SDK 升級若有正式契約或實測證據顯示正常態會提供 utilization，再驗證 quota 顯示並評估 fallback 是否仍必要；不要僅因 issue 關閉移除缺值處理。若發現新的精確 tracker，再加入 [Upstream Watch](../UPSTREAM_WATCH.md)。保留本節 citation anchor。
 
-**Related**:`agent-providers#1`、`agent-core#10`(Copilot 把 quota 掛在 mid-turn streaming status 上)、`agent-server/providers/claude/{helpers,index}.ts`。
+**Related**:`agent-providers#1`、`agent-core#10`(Copilot 把 quota 掛在 mid-turn streaming status 上)、`src/agent-server/providers/claude/{helpers,index}.ts`。
 
 ## agent-providers#8 — streaming-input session 下 `/compact` 完成訊號是 `compact_boundary`,不是 `compact_result`  ·  [Gotcha]
 
 SDK 0.3.159 **並存**兩種 compact 完成訊號:`status` 形狀(`subtype:'status'` + `compact_result` + `compact_error`,`sdk.d.ts:3585`)與 `SDKCompactBoundaryMessage`(`subtype:'compact_boundary'` + `compact_metadata`,`sdk.d.ts:2646`)。但**現行 streaming-input persistent-session 模式只發 `compact_boundary`、不發 `status`+`compact_result`**。所以偵測 `/compact` 完成一律判 `subtype === 'compact_boundary'`(純函式 `isCompactBoundary(msg)`)。**別改回 `compact_result`** —— 它雖仍在 SDK 型別裡,但這個 session 模式不會發它,選了就每次卡「Compaction did not complete」(靠 `closeForegroundTurn` fallback)。失敗沒有獨立訊號:boundary 不來就是失敗,無 `compact_error` 明細。若日後 session 模式或 boundary 形狀再變,先看 `sdk.d.ts` 的 `SDKCompactBoundaryMessage` 真實定義再改。
 
-**Related**:`agent-config-flow#2`(`/compact` 走真 SDK turn + `stoppable=false`)、`background-tasks#1`(`pendingCompactMsgId` per-turn 狀態)、`agent-server/providers/claude/index.ts` 的 `isCompactBoundary`/`routeForeground`。
+**Related**:`agent-config-flow#2`(`/compact` 走真 SDK turn + `stoppable=false`)、`background-tasks#1`(`pendingCompactMsgId` per-turn 狀態)、`src/agent-server/providers/claude/index.ts` 的 `isCompactBoundary`/`routeForeground`。
 
 ## agent-providers#9 — Copilot ACP 直接使用鎖版的 standalone CLI；SDK 僅負責 account quota  ·  [Decision]
 
@@ -97,7 +97,7 @@ SDK 0.3.159 **並存**兩種 compact 完成訊號:`status` 形狀(`subtype:'stat
 
 **Alpine 處置**：Copilot arm64-musl 的啟動失敗是既有問題，接受暫緩處理，不作主要功能升版的前置條件。這不表示已驗證可用，也不取消其他 provider 的 Alpine 路徑；回檢條件見 [IMP-4](../improvements.md#imp-4--copilot-在-alpine-arm64-的-standalone-cli-無法啟動對話)。
 
-**Related**：`deployment#4`、`agent-providers#13`、`agent-providers#26`、`src/main/agent/agent-runtime-versions.ts`、`agent-server/providers/copilot/helpers.ts`。
+**Related**：`deployment#4`、`agent-providers#13`、`agent-providers#26`、`src/main/agent/agent-runtime-versions.ts`、`src/agent-server/providers/copilot/helpers.ts`。
 
 ## agent-providers#10 — Copilot 互動式登入靠 CLI `copilot login` device flow，不靠 SDK、不自刻 client_id  ·  [Decision]
 
@@ -114,7 +114,7 @@ SDK 0.3.159 **並存**兩種 compact 完成訊號:`status` 形狀(`subtype:'stat
 
 **Do not change casually because**：① 別改成自刻 GitHub device flow（B 案）—— 要拿未公開的 Copilot client_id，破裂/維護風險高，除非官方提供穩定 SDK 登入 API。② 別在 agent-server 或 main 收到 prompt 時直接開瀏覽器；remote 沒有可用瀏覽器，且使用者必須先決定 Copy/Open/Cancel。③ 別忘了 env 剝 token，否則互動登入會被既有 token 短路。
 
-**Related**：`contracts/agent-wire-protocol`（`auth_login_prompt`/`auth_login_done`）、`contracts/external-url-intent`、`agent-providers#2`（沿用 Copilot CLI 的登入狀態）、`agent-server/providers/copilot/login.ts`、`src/main/agent/login-url-intent.ts`、`src/renderer/components/agent/AuthPane.tsx`。
+**Related**：`contracts/agent-wire-protocol`（`auth_login_prompt`/`auth_login_done`）、`contracts/external-url-intent`、`agent-providers#2`（沿用 Copilot CLI 的登入狀態）、`src/agent-server/providers/copilot/login.ts`、`src/main/agent/login-url-intent.ts`、`src/renderer/components/agent/AuthPane.tsx`。
 
 ## agent-providers#11 — 登入成功後在跑的 `copilot --acp` 是否讀得到新憑證，是 field-test open item  ·  [Gotcha]
 
@@ -122,7 +122,7 @@ SDK 0.3.159 **並存**兩種 compact 完成訊號:`status` 形狀(`subtype:'stat
 
 **但相同性質的疑慮可能仍在（未驗證,field-test 觀察）**：`copilot --acp` 進程在 caps 時就 spawn（可能早於登入）;in-app device-login 把憑證寫進 `COPILOT_HOME` 後,**正在跑的那顆 --acp 進程是否會重讀 config-home 的新 auth,還是要重生連線?** 目前連線只在 **appId 變更**時重生(`agent-providers#15`),**登入不觸發重生**。若 CLI 不 mid-process 重讀 → 登入後首個 turn 可能仍認證失敗,需要一個「登入成功 → 重生連線」的動作。**確認前別假設沿用即可用。**
 
-**Related**：`agent-providers#10`（device-flow 登入主流程,ACP 沿用）、`agent-providers#15`（appId 變更才重生連線）、`agent-server/providers/copilot/index.ts`（`startLogin`）。
+**Related**：`agent-providers#10`（device-flow 登入主流程,ACP 沿用）、`agent-providers#15`（appId 變更才重生連線）、`src/agent-server/providers/copilot/index.ts`（`startLogin`）。
 
 ## agent-providers#12 — Copilot CLI 自行處理執行環境中的 token 認證  ·  [Decision]
 
@@ -145,7 +145,7 @@ Shelf 不提供 Project Secret Variables；Project.envPlain 是明碼設定，�
 
 **Do not change casually because**：不要移除 Copilot 仍使用的 shared ACP toolkit；也不要為表面一致把 Codex 或 Claude 強制包回 ACP。選擇 transport 要以 provider 官方、完整的 runtime surface 為準。
 
-**Related**：`agent-providers#14`、`agent-providers#33`、`skills`、`mcp`、`agent-server/providers/acp/*`。
+**Related**：`agent-providers#14`、`agent-providers#33`、`skills`、`mcp`、`src/agent-server/providers/acp/*`。
 
 ## agent-providers#14 — 整合新 provider/能力：先查 prior art（agent 官方 docs → Zed → SDK types），別從「標準說 X」推  ·  [Decision]
 
@@ -169,7 +169,7 @@ Shelf 不提供 Project Secret Variables；Project.envPlain 是明碼設定，�
 
 **Do not change casually because**：別只在 run 設 config-home 而漏了 login（憑證會寫錯目錄）;別以為 appId 在 caps 前就有（要 thread 進 `get_capabilities`,否則 caps-time spawn 拿不到 home）;別把 device-home 隔離跟 token-env 混為一談。
 
-**Related**：`agent-providers#12`、`agent-providers#10`、`contracts`、`agent-server/providers/copilot/helpers.ts`、`agent-server/providers/codex-shared/runtime.ts`。
+**Related**：`agent-providers#12`、`agent-providers#10`、`contracts`、`src/agent-server/providers/copilot/helpers.ts`、`src/agent-server/providers/codex-shared/runtime.ts`。
 
 ## agent-providers#16 — Provider backend = 純 SDK/CLI adapter；provider 目錄互相孤立  ·  [Decision]
 
@@ -181,7 +181,7 @@ Shelf 不提供 Project Secret Variables；Project.envPlain 是明碼設定，�
 
 **Do not change casually because**：別在 provider backend 直接寫 fs（symlink/mkdir/rm）—— 交給 shared func;別讓 provider A import provider B 的檔（要共用就抽 shared 模組,否則刪 B 會炸 A）。
 
-**Related**：`agent-providers#1`、`skills`（skill 投影權責:provider 宣告 / agent-server 執行）、`agent-server/providers/{shared.ts,acp/*}`。
+**Related**：`agent-providers#1`、`skills`（skill 投影權責:provider 宣告 / agent-server 執行）、`src/agent-server/providers/{shared.ts,acp/*}`。
 
 ## agent-providers#17 — Permission mode 整合政策：native mode 映射到 Shelf 詞彙,可映射全暴露,不可映射 hide+log  ·  [Decision]
 
@@ -214,7 +214,7 @@ ACP execute 有有效字串 rawInput.command 時輸出 Command 與獨立 details
 ### Gotchas
 - ACP `tool_call_update` 是 partial，但 wire `message` 是 full upsert；session router 按 toolCallId carry title、kind 與 locations，避免完成更新遺失標題／路徑（見 `#19`）。有結構化檔案依據的 Read／Edit／Delete／Move 加上 file 名稱；路徑依該 session 的 cwd 縮短，完整規則見 `agent-ui#15`。
 
-**Related**：`agent-server/providers/acp/{translate,client}.ts`、`agent-server/providers/claude/index.ts`（`subtitle` 慣例）、`src/renderer/components/AgentMessage.tsx`（`FoldHeader` label+subtitle）、`contracts/agent-wire-protocol`。
+**Related**：`src/agent-server/providers/acp/{translate,client}.ts`、`src/agent-server/providers/claude/index.ts`（`subtitle` 慣例）、`src/renderer/components/AgentMessage.tsx`（`FoldHeader` label+subtitle）、`contracts/agent-wire-protocol`。
 
 ## agent-providers#21 — messageId-less ACP 文字用「工具邊界」切段(mirror Zed),否則一個 turn 的文字折疊成一張早期卡  ·  [Decision]
 
@@ -256,11 +256,11 @@ ACP execute 有有效字串 rawInput.command 時輸出 Command 與獨立 details
 
 **Scope and limits**：[copilot-cli #4233](https://github.com/github/copilot-cli/issues/4233) 是 usage 能力的來源脈絡；有效 used/size 已可供 Shelf 整合，ctx 顯示目前沒有已證實的上游 blocker。觀測器僅摘要 notification 與 update 的 `_meta` 型別、key 數量及固定 allowlist 的 credit 欄位。含此診斷的真實 usage 樣本中，notification 與 update 兩層 `_meta` 都是 undefined，`cost` 也未提供；因此該樣本只有標準 used/size，沒有透過這些欄位提供 AI-credit。這不能推論所有 model／billing 情境均不支援，也不能宣稱 #4233 的完整 AI-credit parity 已修復。Account credit 刻意維持獨立的 SDK `account.getQuota` 路徑（`agent-providers#26`），不等待 ACP parity。Shelf 現有需求已足夠，但原提報者 PlosinBen 明確要求保留 #4233 的後續追蹤，核對 ACP AI-credit metadata、可用時的 cost，以及原票要求的通知時序；此追蹤不代表 Shelf 必須等待或改回 ACP credit。每個 turn 後通知是更新時機，不等於要求每個 turn 的獨立消耗量。不能把 session cost 當成 account quota；`numTurns`／`rateLimits` 沒有對應的標準 ACP 欄位。
 
-**Related**：`agent-server/providers/copilot/usage-observation.ts`、`agent-server/providers/acp/translate.ts`、`agent-providers#26`、`agent-providers#53`。
+**Related**：`src/agent-server/providers/copilot/usage-observation.ts`、`src/agent-server/providers/acp/translate.ts`、`agent-providers#26`、`agent-providers#53`。
 
 ## agent-providers#26 — copilot account credit 走 SDK `account.getQuota`（config-home auth）+ 每 host 快取 15 分鐘，View 就緒與回合結束時刷新  ·  [Decision]
 
-**Decision**：copilot 的 **account-level AI-credit**（premium requests 用量）不走 ACP，使用 `@microsoft/copilot-sdk` 的 `account.getQuota`。封裝在 `agent-server/providers/copilot/credit.ts`:
+**Decision**：copilot 的 **account-level AI-credit**（premium requests 用量）不走 ACP，使用 `@microsoft/copilot-sdk` 的 `account.getQuota`。封裝在 `src/agent-server/providers/copilot/credit.ts`:
 - **Fetch**：`new CopilotClient({ mode: 'coding-agent', runtime: RuntimeConnection.forSpawnedStdio({ path: <shipped copilot bin>, env: copilotEnv(appId) }), github: { useLoggedInUser: true } })` → `start()` → `rpc.account.getQuota({})` → `stop()`。維持明確 stdio transport，不使用 SDK 的 in-process runtime；`mode` 不會啟動對話，quota client 不建立 session。`normalizeCredit` 取 `quotaSnapshots.premium_interactions`。已用量與有效上限齊全時顯示 `premium: used/total (pct%)`，只收到有效比例時顯示剩餘百分比。明確 `isUnlimitedEntitlement: true` 顯示 `∞`，已知窗口缺額度數字顯示 `—`，查詢失敗或沒有 premium snapshot 時保留現有畫面。
 - **Auth = config-home,不碰 token 檔**：`useLoggedInUser:true` + `env.COPILOT_HOME = ~/.shelf/apps/<appId>/copilot`（ACP session 用的同一個 per-app config-home）→ SDK 用 CLI 既有登入態認證,不讀 copilot 私有 token 檔。守住 device-scoped-auth / provider-boundary（`#15`/`#16`）。
 - **Cache-aside**：`refreshCopilotCredit` 打 dispatcher 的 per-host cache（`agent-dispatch.md` 的 `ModelCacheClient`）,**TTL 15min**。key = 單一 `account-credit`（**不帶 appId**:一個 host = 一個 config-home = 一個 user)。沒有 dispatcher cache 時退化用 process-local fallback（仍受 TTL 節流）。任何 error → fail-quiet 不顯示。
@@ -273,7 +273,7 @@ Copilot SDK 將 `resetDate` 定義為 ISO 8601 日期。只有帶時間及明確
 
 **Do not change casually because**：(1) 拿掉「executionId-less status → onSessionEvent」特判,credit status 會因無對應 execution 被丟棄。(2) 把 `state?` 改回必填,credit-only status 會誤觸發 streaming 旁效。(3) cache key 加回 appId 會讓同 host 多 tab 各自 spawn,失去共用。(4) `account.getQuota` 是 `@experimental` → 一定 fail-quiet,別讓它 block execution 或 crash。
 
-**Related**：`agent-server/providers/copilot/credit.ts`、`agent-server/providers/copilot/helpers.ts`（`resolveCopilotBinary`/`copilotEnv`）、`agent-server/exec.ts`、`agent-server/providers/types.ts`（`refreshAccountStatus` hook + `credits`）、`src/main/agent/execution-dispatcher.ts`、`src/renderer/components/agent/StatusBar.tsx`、`architecture/agent-dispatch.md`（per-host cache）。
+**Related**：`src/agent-server/providers/copilot/credit.ts`、`src/agent-server/providers/copilot/helpers.ts`（`resolveCopilotBinary`/`copilotEnv`）、`src/agent-server/exec.ts`、`src/agent-server/providers/types.ts`（`refreshAccountStatus` hook + `credits`）、`src/main/agent/execution-dispatcher.ts`、`src/renderer/components/agent/StatusBar.tsx`、`architecture/agent-dispatch.md`（per-host cache）。
 
 ## agent-providers#27 — streaming caret 維持「單一 active」不變式:flush 時 settle 非當前段,別等 turn-end idle  ·  [Gotcha]
 
@@ -421,7 +421,7 @@ Renderer 在 dev/E2E 傳入是否顯示 internal provider 的環境政策，再�
 
 **Do not change casually because：** 不要散落 provider key/label magic string（宣告本身、provider 目錄名與故意的 invalid fixture 除外）；不要用 label、auth 文案或 visibility 做 dispatch；不要為 fake 建特殊合法性路徑，也不要讓 test mode 把不同 requested provider 合併成同一 cache key。現有 persistence/auth/config location 不做 alias migration；若新增 provider，必須維持 key-isolated state、cache 與 runtime 路徑。
 
-**Related：** `agent-providers#1`、`agent-providers#35`、`agent-core#5`、`deployment#8`、`src/shared/agent-providers.ts`、`agent-server/backend-registry.ts`。
+**Related：** `agent-providers#1`、`agent-providers#35`、`agent-core#5`、`deployment#8`、`src/shared/agent-providers.ts`、`src/agent-server/backend-registry.ts`。
 
 ## agent-providers#37 — ACP update router 必須是 session-scoped，不能綁 prompt settlement  ·  [Gotcha]
 
@@ -441,7 +441,7 @@ Tool call 的 display metadata 也是 session-scoped carry，以 `toolCallId` �
 
 **Do not change casually because：** 不要在 prompt 開始前用 cached mode 決定是否安裝 completion observer；mode update 與第一個 `task_complete` update 都可能在 prompt 內到達，事後補 observer 已經漏訊號。不要恢復 per-prompt update queue、`setImmediate`/短 quiet-period barrier、current/last prompt attribution 或把一般 stopReason 當 content gate。Autopilot completion 必須追蹤 `task_complete` 的 tool id，因 terminal partial update 可能省略 title；slash 例外必須比對 agent advertise 的 command name，不能把任意 slash-like 使用者文字都當 command。所有非等待路徑以及 stop/reconnect/dispose 都必須解除 completion gate，否則 watchdog、execution reader 與 send queue 會永久卡住。30 分鐘 watchdog 只處理上游漏訊號的故障：逾時明確 emit error 後 idle，不是正常完成判斷。active prompt 時不可把 `session/cancel` 已寫入 pipe 當成取消成功；post-prompt 因已無 ack boundary，必須 force-close，不能只送 notification 後假裝已停。
 
-**Related：** `agent-server/providers/acp/client.ts`、`agent-server/providers/copilot/index.ts`、`src/renderer/components/agent/InputZone.tsx`、`e2e/agent-flows.spec.ts`、`agent-providers#24`（Copilot `task_complete` 最終總結）。
+**Related：** `src/agent-server/providers/acp/client.ts`、`src/agent-server/providers/copilot/index.ts`、`src/renderer/components/agent/InputZone.tsx`、`e2e/agent-flows.spec.ts`、`agent-providers#24`（Copilot `task_complete` 最終總結）。
 
 ## agent-providers#38 — Codex persisted thread 找不到 rollout 時清 pointer 並明確開新 thread  ·  [Gotcha]
 
@@ -453,7 +453,7 @@ Tool call 的 display metadata 也是 session-scoped carry，以 `toolCallId` �
 
 這項 fallback 屬於一般初始化或 query。閒置喚醒與 stop recovery 要求原 thread 可用；rollout 找不到時保留 ID 並回報錯誤。
 
-**Related：** `agent-providers#33`、`agent-config-flow#14`、`agent-server/providers/codex/index.ts`、`agent-server/context-store.ts`。
+**Related：** `agent-providers#33`、`agent-config-flow#14`、`src/agent-server/providers/codex/index.ts`、`src/agent-server/context-store.ts`。
 
 ## agent-providers#39 — Codex capability probe 必須先用 `account/read` 擋住未登入 turn  ·  [Gotcha]
 
@@ -465,7 +465,7 @@ Tool call 的 display metadata 也是 session-scoped carry，以 `toolCallId` �
 
 **Do not change casually because：** 不要用 `account === null` 或 `requiresOpenaiAuth` 任一欄位單獨判斷；API key、ChatGPT、Bedrock 等模式的 account shape 不同。不要把 auth probe 失敗降級成 bundled model fallback，否則 UI 會再次在未知 auth 狀態下放行 turn。
 
-**Related：** `agent-providers#15`（per-appId device auth）、`agent-providers#32`（官方 account JSON-RPC）、`agent-ui#7`（AuthPane / post-login re-init ownership）、`agent-server/providers/codex/index.ts`。
+**Related：** `agent-providers#15`（per-appId device auth）、`agent-providers#32`（官方 account JSON-RPC）、`agent-ui#7`（AuthPane / post-login re-init ownership）、`src/agent-server/providers/codex/index.ts`。
 
 ## agent-providers#40 — Codex web search 使用無 body 的 fold card  ·  [Decision]
 
@@ -475,7 +475,7 @@ Tool call 的 display metadata 也是 session-scoped carry，以 `toolCallId` �
 
 **Do not change casually because：** 不要為了顯示 `results` 在 renderer 加 Codex-specific 分支，或在沒有明確產品需求時擴張 search-result normalization；若要呈現結果，應另行定義跨層 UX 與資料契約。
 
-**Related：** `agent-providers#1`、`agent-ui#5`、`agent-server/providers/codex/app-server-translate.ts`。
+**Related：** `agent-providers#1`、`agent-ui#5`、`src/agent-server/providers/codex/app-server-translate.ts`。
 
 ## agent-providers#41 — Copilot ACP 以 title 修正過度壓縮的 tool kind label  ·  [Gotcha]
 
@@ -487,7 +487,7 @@ Tool call 的 display metadata 也是 session-scoped carry，以 `toolCallId` �
 
 **Do not change casually because：** 不要把所有 `read`／`other` 改成 `Find`／`Search`，也不要通用擷取 title 第一個單字；ACP title 是 provider 文案而非穩定 tool-name 欄位。若 Copilot 未來傳出原始 tool name 或修正 kind，應優先使用正式 metadata，再移除對應的窄相容規則。
 
-**Related：** `agent-providers#6`（共用 ACP translation）、`agent-ui#5`（fold card 渲染原語）、`agent-server/providers/acp/translate.ts`。
+**Related：** `agent-providers#6`（共用 ACP translation）、`agent-ui#5`（fold card 渲染原語）、`src/agent-server/providers/acp/translate.ts`。
 
 ## agent-providers#42 — Codex stop 必須關閉 app-server，不能只解鎖本地 turn  ·  [Gotcha]
 
@@ -499,7 +499,7 @@ Tool call 的 display metadata 也是 session-scoped carry，以 `toolCallId` �
 
 **Do not change casually because：** 不要把 `turn/interrupt` 已送出或本地 promise 已 resolve 當成實際停止；也不要在 force-close 時清掉 persisted thread pointer，否則取消會不必要地丟失對話 continuity。visual idle 只代表 Shelf 沒有 active execution，不代表 provider process 無背景工作。
 
-**Related：** `agent-server/providers/codex/index.ts`、`src/renderer/components/agent/InputZone.tsx`、`e2e/agent-flows.spec.ts`、`agent-providers#37`。
+**Related：** `src/agent-server/providers/codex/index.ts`、`src/renderer/components/agent/InputZone.tsx`、`e2e/agent-flows.spec.ts`、`agent-providers#37`。
 
 ## agent-providers#43 — Double-ESC stop 必須是連續且獨立的按鍵手勢  ·  [Gotcha]
 
@@ -529,7 +529,7 @@ Copilot 選 `native`：ACP session modes 原值送 `session/set_mode`；ACP `all
 
 **Do not change casually because：** 不要用 provider-name branch 選 UI，也不要把 native control 持久化成 canonical permission pref。Native 專用 preference 欄位不改變 provider snapshot 的 runtime authority。不要把所有 ACP config option 泛化成 settings panel；若別的 provider 要 native strategy，必須明確描述同一個窄 surface。不要把 mode 當 allow-all，或重新加入 permission handler short-circuit。
 
-**Related：** `agent-config-flow#9`、`contracts/agent-routing`、`contracts/agent-wire-protocol`、`src/shared/permission-controls.ts`、`agent-server/providers/copilot/index.ts`、`agent-server/providers/acp/client.ts`。
+**Related：** `agent-config-flow#9`、`contracts/agent-routing`、`contracts/agent-wire-protocol`、`src/shared/permission-controls.ts`、`src/agent-server/providers/copilot/index.ts`、`src/agent-server/providers/acp/client.ts`。
 
 ## agent-providers#46 — Copilot reconnect 依 ACP capability 選 restore；load replay 不進 Shelf timeline  ·  [Decision]
 
@@ -541,7 +541,7 @@ Fresh capabilities probe 若建立 `session/new`，立刻透過 session-scoped `
 
 **Do not change casually because：** 不要把 `loadSession: true` 當成可呼叫 `session/resume`，也不要無條件偏好 load；以 initialize capabilities 選 method。不要 broad-catch restore 後靜默開新 session，也不要把 `lastSdkSessionId` 暴露到 renderer/main wire。Replay suppression 只限 restore hydration window；正常 prompt update 仍必須完整送達。
 
-**Related：** `agent-providers#37`、`agent-providers#45`、`architecture/agent-execution`、`contracts/agent-routing`、`contracts/persistence-formats`、`agent-server/providers/acp/{connection,client}.ts`、`agent-server/providers/copilot/index.ts`。
+**Related：** `agent-providers#37`、`agent-providers#45`、`architecture/agent-execution`、`contracts/agent-routing`、`contracts/persistence-formats`、`src/agent-server/providers/acp/{connection,client}.ts`、`src/agent-server/providers/copilot/index.ts`。
 
 ## agent-providers#47 — Copilot persisted session 明確不存在時清 pointer 並開新 session  ·  [Gotcha]
 
@@ -553,7 +553,7 @@ Fresh capabilities probe 若建立 `session/new`，立刻透過 session-scoped `
 
 這項 fallback 屬於一般初始化或 query。閒置喚醒與 stop recovery 要求原 session 可用；ACP 回報 session 不存在時保留 ID 並回報錯誤。
 
-**Related：** `agent-providers#38`（Codex 同類窄 recovery）、`agent-providers#46`、`agent-config-flow#14`、`agent-server/providers/copilot/index.ts`、`agent-server/context-store.ts`。
+**Related：** `agent-providers#38`（Codex 同類窄 recovery）、`agent-providers#46`、`agent-config-flow#14`、`src/agent-server/providers/copilot/index.ts`、`src/agent-server/context-store.ts`。
 
 ## agent-providers#48 — Copilot ACP 新 prompt 會 abort 上一輪並偽裝成使用者取消  ·  [Gotcha]
 
@@ -565,7 +565,7 @@ Fresh capabilities probe 若建立 `session/new`，立刻透過 session-scoped `
 
 **Do not change casually because：** 不要在共用 ACP translator 全域過濾這個字串，也不要把所有 `Info:` 都吞掉。上游若保留 `session.info.infoType`、改成非 assistant update，或不再在新 prompt 前 abort，應移除此窄 workaround 與對應 regression test。
 
-**Related：** `agent-providers#37`、`agent-providers#43`、`agent-server/providers/copilot/index.ts`、`agent-server/providers/copilot/helpers.ts`、`agent-server/providers/copilot/copilot.test.ts`。
+**Related：** `agent-providers#37`、`agent-providers#43`、`src/agent-server/providers/copilot/index.ts`、`src/agent-server/providers/copilot/helpers.ts`、`src/agent-server/providers/copilot/copilot.test.ts`。
 
 ## agent-providers#49 — Claude OAuth 有效性以 CLI status 為準；warmup / Check again 共用三態 latch  ·  [Gotcha]
 
@@ -577,7 +577,7 @@ Fresh capabilities probe 若建立 `session/new`，立刻透過 session-scoped `
 
 **Do not change casually because：** 不要把 `accountInfo().tokenSource !== 'none'` 恢復成第一方 OAuth 的主要有效性判斷，也不要讓 unknown 清除已知 401；兩者都會重現「回 history、下一則再 401」。`checkAuth` 的 `reconnect → get_capabilities` 依 main→agent-server FIFO 順序成立，reconnect 必須同步 drop refs，但不得清 provider context pointer。不要用 SDK 未公開的 Claude OAuth control methods 取代 external CLI flow；目前的 UI/protocol 沒有承諾該私有 surface。
 
-**Related：** `agent-server/providers/claude/auth-status.ts`、`agent-server/providers/claude/index.ts`、`src/main/agent/remote.ts`、`src/renderer/components/agent/AuthPane.tsx`、`e2e/connector/agent-deploy-auth.spec.ts`。
+**Related：** `src/agent-server/providers/claude/auth-status.ts`、`src/agent-server/providers/claude/index.ts`、`src/main/agent/remote.ts`、`src/renderer/components/agent/AuthPane.tsx`、`e2e/connector/agent-deploy-auth.spec.ts`。
 
 ## agent-providers#50 — Claude sdk-managed 登入在來源專案開可見 terminal  ·  [Decision]
 
@@ -625,7 +625,7 @@ Fresh capabilities probe 若建立 `session/new`，立刻透過 session-scoped `
 
 **Do not change casually because**：不要把抑制搬進共用 translator，或以觀測樣本推定所有 model 的 limit、cost、AI-credit 或通知時序。驗證須涵蓋 malformed、missing、early 與 late arrival；不能把缺資料當成零。
 
-**Related**：`agent-providers#25`、`agent-providers#26`、`architecture/agent-execution`、`agent-server/providers/copilot/usage-observation.ts`、`e2e/copilot-usage-observation.spec.ts`。
+**Related**：`agent-providers#25`、`agent-providers#26`、`architecture/agent-execution`、`src/agent-server/providers/copilot/usage-observation.ts`、`e2e/copilot-usage-observation.spec.ts`。
 
 ## agent-providers#54 — Codex File Changes 逐檔使用既有 File Diff，多 hunk 共用收合  ·  [Decision]
 
@@ -637,7 +637,7 @@ Fresh capabilities probe 若建立 `session/new`，立刻透過 session-scoped `
 
 **Reason**：多檔 Markdown 會佔據大量畫面，且不受 File Diff 收合設定控制。每 hunk 一卡不能一次收合同檔；串接不連續 hunk 則會假造相鄰內容與錯誤行號。通用多 hunk body 同時滿足每檔收合與資料正確性，無需 renderer 感知 provider。
 
-**Related**：`contracts/agent-wire-protocol`、`agent-server/providers/codex/file-changes.ts`、`src/shared/agent-diff.ts`、`context/testing`。
+**Related**：`contracts/agent-wire-protocol`、`src/agent-server/providers/codex/file-changes.ts`、`src/shared/agent-diff.ts`、`context/testing`。
 
 ## agent-providers#55 — Claude Shelf 工具使用專案 MCP SDK 的 schema 轉換  ·  [Decision]
 

@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { createDelegationService, delegationRunning, updateQueueActivity, type DelegationDeps } from './delegation';
 import { DELEGATION as D, type DelegationView } from '@shared/agent-delegation';
 
-import { createSendQueue } from '../../../agent-server/send-queue';
+import { createSendQueue } from '../../agent-server/send-queue';
 
 const view = (id: string, worktree = true): DelegationView => ({
   projectId: `project-${id}`, agentViewId: id, tabId: `tab-${id}`, displayName: id,

@@ -9,10 +9,10 @@ import { ANTIGRAVITY } from '../src/shared/antigravity';
 import { antigravityArtifact } from '../src/shared/antigravity-runtime';
 import { ANTIGRAVITY_PROVIDER, CODEX_PROVIDER } from '../src/shared/agent-providers';
 import { shelfPlacement, ShelfFileTypeMcp } from '../src/shared/shelf-paths';
-import { ANTIGRAVITY_TEST_GATE as GATE, ANTIGRAVITY_TEST_MCP as CUSTOM_MCP, ANTIGRAVITY_TEST_QUOTA as QUOTA, ANTIGRAVITY_TEST_MANUAL_LOGIN as MANUAL } from '../agent-server/providers/antigravity/test-fixture';
-import { ANTIGRAVITY_TEST_STREAM as STREAM } from '../agent-server/providers/antigravity/test-fixture';
-import { ANTIGRAVITY_TEST_PLAN_PROMPT } from '../agent-server/providers/antigravity/test-fixture';
-import { UPDATE_STEPS_TITLE } from '../agent-server/providers/antigravity/plan';
+import { ANTIGRAVITY_TEST_GATE as GATE, ANTIGRAVITY_TEST_MCP as CUSTOM_MCP, ANTIGRAVITY_TEST_QUOTA as QUOTA, ANTIGRAVITY_TEST_MANUAL_LOGIN as MANUAL } from '../src/agent-server/providers/antigravity/test-fixture';
+import { ANTIGRAVITY_TEST_STREAM as STREAM } from '../src/agent-server/providers/antigravity/test-fixture';
+import { ANTIGRAVITY_TEST_PLAN_PROMPT } from '../src/agent-server/providers/antigravity/test-fixture';
+import { UPDATE_STEPS_TITLE } from '../src/agent-server/providers/antigravity/plan';
 import { AGENT_STREAM_LOG_TAG } from '../src/shared/agent-stream-diagnostics';
 
 test.use({ homeProjectDirectories: false });

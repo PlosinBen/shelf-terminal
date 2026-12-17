@@ -17,7 +17,7 @@ persisted View sessionId, not runtime tabId or transport nonce.
 
 ## Autopilot selection adapters and shared MCP operations
 
-Shared definitions: `agent-server/app-tool-tools.ts`, registered by SDK and HTTP adapters.
+Shared definitions: `src/agent-server/app-tool-tools.ts`, registered by SDK and HTTP adapters.
 Main rejects unexpected arguments and checks transport-bound `AppToolContext.agentViewId`
 and `agentTabId` against live sessions. Ids are not authorization; endpoint signing is unchanged.
 

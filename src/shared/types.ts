@@ -63,7 +63,7 @@ export interface AgentFile {
 
 /**
  * Universal upsert key for the renderer's message store. Provider mints it
- * (see `agent-server/providers/*` for `mintMsgId()`). Stream chunks and
+ * (see `src/agent-server/providers/*` for `mintMsgId()`). Stream chunks and
  * their finalize message share one msgId so the renderer accumulates them
  * into a single timeline entry.
  *

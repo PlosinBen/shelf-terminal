@@ -24,7 +24,7 @@ related:
 
 Sidebar 的惡化提醒計時依專案管理。連續健康度更新不會取消既有的清除計時，避免同一列後續惡化時無法再次閃動。
 
-**Related**：`connection-health#2`、`connection-health#3`、`deployment#1`、`skills#1`、`src/main/agent/{remote,connection-health}.ts`、`agent-server/{index,cleanup}.ts`、`src/renderer/components/Sidebar.tsx`。
+**Related**：`connection-health#2`、`connection-health#3`、`deployment#1`、`skills#1`、`src/main/agent/{remote,connection-health}.ts`、`src/agent-server/{index,cleanup}.ts`、`src/renderer/components/Sidebar.tsx`。
 
 ## connection-health#2 — 跨睡眠連線存活：不做 client auto-kill；ssh-only idle-shutdown watchdog  ·  [Decision]
 
@@ -46,7 +46,7 @@ Sidebar 的惡化提醒計時依專案管理。連續健康度更新不會取消
 - 別對 local/docker/wsl 套 watchdog（共命、無意義；只 ssh）。
 - watchdog 門檻別設成「< dark-wake gap 但又想保留睡眠中的遠端背景任務」—— 想保留就 `idleShutdownMinutes: 0`。
 
-**Related**：`connection-health#1`、`background-tasks#1`（醒來 resume）、`src/shared/types.ts`（`SSHConnection.idleShutdownMinutes`）、`src/main/agent/remote.ts`、`agent-server/index.ts`、`scripts/smoke-watchdog.mjs`。
+**Related**：`connection-health#1`、`background-tasks#1`（醒來 resume）、`src/shared/types.ts`（`SSHConnection.idleShutdownMinutes`）、`src/main/agent/remote.ts`、`src/agent-server/index.ts`、`scripts/smoke-watchdog.mjs`。
 
 ## connection-health#3 — 啟動 sweep × 投影順序：未 touch `.heartbeat` 的 `apps/<appId>` 被當 orphan 刪掉  ·  [Gotcha]
 
@@ -63,7 +63,7 @@ Sidebar 的惡化提醒計時依專案管理。連續健康度更新不會取消
 **Root cause（已確認的架構缺口）**：斷線後**沒有任何偵測/自動復原**。health tracker 算得出 `dead`（`connection-health#1`）卻只拿去畫狀態燈（`Sidebar.tsx`）；`proc.on('exit')` 只記 log；`sendLine` 對死掉的 stdin 照寫。所以連線一旦 wedge，只有手動 disconnect→connect（`destroySession` → 全新 `wrapProcess`：重建 stdout `buffer` + `dispatcher` + provider SDK 狀態）能清掉。**local 尤其要注意**：app↔agent-server 是同機 OS pipe，會撐過睡眠；斷網打到的是 agent-server 子行程「裡面」provider SDK 的對外 API 呼叫 → 那條 in-flight streaming 壞掉可能讓 provider/pipe 進 wedged 態，pipe 撐過但事件不流。
 
 **如何定位（不猜；把 logLevel 設 `debug` 重現一次）**：event 走 provider→pipe→main→renderer，每一跳都有 trace（預設關）：
-- `wire-tx`（`agent-server/index.ts` `send`）— provider 到底有沒有把該 event 寫出 stdout。
+- `wire-tx`（`src/agent-server/index.ts` `send`）— provider 到底有沒有把該 event 寫出 stdout。
 - `wire-rx`（`remote.ts` stdout loop）— main 有沒有從 pipe 收到；配 `stdout buffer residual`（截斷/desync）。
 - `pong` / `ping` — 醒來後 pong 有沒有恢復 → 區分「pipe 活、provider wedge」vs「pipe/transport 死」。
 - `session-event`（`execution-dispatcher.ts`）— 顯示內容（tool result / reply / stream）有沒有走到 session sink（顯示內容是 session-scoped、不經 execution reader）。
@@ -72,14 +72,14 @@ Sidebar 的惡化提醒計時依專案管理。連續健康度更新不會取消
 
 **現況**：復原策略（自動 respawn vs 明示 reconnect 提示）與確切 wedge 點**待這輪 trace 重現後再定**。此條先記缺口 + 診斷路徑。
 
-**Related**：`connection-health#1`（heartbeat / dead 偵測）、`connection-health#2`（跨睡眠：不做 client auto-kill）、`connection-health#7`（dispatcher 路徑的兩層 health + connection-centric reconnect，取代此條缺口）、`agent-core#8`（每個 send 必以 idle 收尾）、`src/main/agent/{remote,index,execution-dispatcher}.ts`、`agent-server/index.ts`、`src/renderer/agentTabSubscriptions.ts`。
+**Related**：`connection-health#1`（heartbeat / dead 偵測）、`connection-health#2`（跨睡眠：不做 client auto-kill）、`connection-health#7`（dispatcher 路徑的兩層 health + connection-centric reconnect，取代此條缺口）、`agent-core#8`（每個 send 必以 idle 收尾）、`src/main/agent/{remote,index,execution-dispatcher}.ts`、`src/agent-server/index.ts`、`src/renderer/agentTabSubscriptions.ts`。
 
 ## connection-health#5 — 逃出 tree 的 detached 背景任務：正常關閉一律自收（不分意圖）  ·  [Decision]
 
 **Problem**：agent 的背景 shell 任務（Bash `run_in_background`）是 **detached（`setsid`）** spawn 的，會離開 agent-server 的 process tree、reparent 到 PID 1。所以 agent-server 收尾時的 **stdin-EOF 級聯碰不到它們** → agent-server 關掉後這些任務在 (遠端) host 洩漏：long-lived 的（dev server）會 **compound**（N 個 session → N 個殭屍 server）+ **collide**（佔住 `:3000` 讓下個 session 綁不上）。tree **內**的東西（CLI、MCP、前景 bash）都被級聯收掉，逃出去的 detached 任務是唯一殘留。
 
 **Decision**：以 **provider 視角**分「**正常 vs 不正常關閉**」，判定權在 **agent-server 自己**（不是 main 送意圖）：
-- **正常關閉 = agent-server 還活著、要退出**（不管哪個原因：關 tab / 關 app / main crash 收到 stdin-EOF、或 **idle watchdog**（`connection-health#2`）觸發）。共通點是它跑得動 shutdown → **在每個退出口自我收屍**：`rl.on('close')` 與 watchdog 都路由到單一 `shutdown()`（`agent-server/shutdown.ts` `performShutdown`）→ enumerate `ServerBackend.listReapableTasks()` → 對還 `running` 的 shell 任務呼 `stopTask(id)`（集中在 `agent-server/reaper.ts`，**不**放各 provider `dispose()`，故 `dispose()` 簽名不變、政策單一處）→ dispose → exit。收屍是 host-local（CLI 是 agent-server 本地 child），所以「main↔遠端網路斷了」也收得掉。
+- **正常關閉 = agent-server 還活著、要退出**（不管哪個原因：關 tab / 關 app / main crash 收到 stdin-EOF、或 **idle watchdog**（`connection-health#2`）觸發）。共通點是它跑得動 shutdown → **在每個退出口自我收屍**：`rl.on('close')` 與 watchdog 都路由到單一 `shutdown()`（`src/agent-server/shutdown.ts` `performShutdown`）→ enumerate `ServerBackend.listReapableTasks()` → 對還 `running` 的 shell 任務呼 `stopTask(id)`（集中在 `src/agent-server/reaper.ts`，**不**放各 provider `dispose()`，故 `dispose()` 簽名不變、政策單一處）→ dispose → exit。收屍是 host-local（CLI 是 agent-server 本地 child），所以「main↔遠端網路斷了」也收得掉。
 - **kill = `stopTask(id)`，reaper 對所有 provider 一致**：能力差異藏進 provider，reaper 不分支。**Claude** 有 `session.query.stopTask`。**Copilot（ACP，cutover 後）目前不實作 `listReapableTasks`/`stopTask`** → 未登記 reapable detached task；`copilot --acp` 只做 **cooperative abort**（`session/cancel` notify 中止當前 turn，`copilot/index.ts`）。逃出 tree 的 copilot detached 背景任務收屍**尚未在 ACP 重建**（native backend 舊有的 `.pid` group-kill 隨 SDK backend 一併刪除）→ 待 field-test 驗證 copilot --acp 是否真的 spawn detached 任務、需要時再補（open item，見 `agent-providers#11`）。
 - **main 端只 `dispose()`**（無 reap 意圖訊號）；`remote.ts` `kill()` 保留一個 **unref'd grace-backstop** 再 force-kill —— 只因 child 的 reap 是 **async**（立即 SIGTERM 會切斷），**不是**用來帶意圖。
 
@@ -91,7 +91,7 @@ Sidebar 的惡化提醒計時依專案管理。連續健康度更新不會取消
 - 斷線別「保留任務等重連」（沒有重連機制）。
 - Copilot（ACP）目前沒有 detached-task 收屍（native `.pid` group-kill 已隨 SDK backend 刪除）—— 只有 cooperative `session/cancel`；要重建先確認 copilot --acp 真有逃出 tree 的 detached 任務。
 
-**Related**：`connection-health#2`（watchdog / 遠端背景任務存活）、`connection-health#6`（crash net）、`background-tasks#3`（`stopTask` 全鏈）、`background-tasks#4`（UI 面板刪除 / 隱形 orphan 的 renderer 對應）、`agent-providers#1`（provider 封裝）、`agent-server/{shutdown,reaper,exec}.ts`、`agent-server/providers/{types,claude/index,copilot/index}.ts`、`src/main/agent/{index,remote,types}.ts`。
+**Related**：`connection-health#2`（watchdog / 遠端背景任務存活）、`connection-health#6`（crash net）、`background-tasks#3`（`stopTask` 全鏈）、`background-tasks#4`（UI 面板刪除 / 隱形 orphan 的 renderer 對應）、`agent-providers#1`（provider 封裝）、`src/agent-server/{shutdown,reaper,exec}.ts`、`src/agent-server/providers/{types,claude/index,copilot/index}.ts`、`src/main/agent/{index,remote,types}.ts`。
 
 ## connection-health#6 — Crash net：agent-server 死掉那種，靠 env-tag + 下次啟動 `/proc` sweep（含 runtime-env gotcha）  ·  [Decision]
 
@@ -110,7 +110,7 @@ Sidebar 的惡化提醒計時依專案管理。連續健康度更新不會取消
 - `SHELF_SESSION` 注入點是 agent-server 自己的 `process.env`（ssh 不轉發 → 別改成 main 在 spawn env 給）。
 - 別預期 macOS 自動收 crash 孤兒（無 `/proc`，已接受）。
 
-**Related**：`connection-health#5`（正常關閉自收）、`connection-health#3`（startup sweep × 投影順序）、`deployment#1`（heartbeat-lease disk sweep）、`agent-server/{proc-scan,session-sweep,exec}.ts`、`agent-server/{proc-scan,session-sweep}.test.ts`（含 Linux-gated 真 `/proc` 回歸測）。
+**Related**：`connection-health#5`（正常關閉自收）、`connection-health#3`（startup sweep × 投影順序）、`deployment#1`（heartbeat-lease disk sweep）、`src/agent-server/{proc-scan,session-sweep,exec}.ts`、`src/agent-server/{proc-scan,session-sweep}.test.ts`（含 Linux-gated 真 `/proc` 回歸測）。
 
 ## connection-health#7 — Dispatcher 路徑：兩層 health + connection-centric reconnect（fail-loud 先於重連）  ·  [Decision]
 

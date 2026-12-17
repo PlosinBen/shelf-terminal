@@ -21,7 +21,7 @@ related:
 
 **Do not change casually because**：**不要**為了「乾淨」去擋原生 MCP —— 唯一的擋法 `settingSources: []` 會**連帶把 native skills / CLAUDE.md 一起關掉**(`skills#1` 那條也靠 settingSources-omitted),且違背 PRODUCT.md #5。`/mcp` 同時列出 native + `shelf` + app-user 是**正確**的。
 
-**Related**：`skills#1`、`agent-providers`、PRODUCT.md #5、`agent-server/providers/{claude,copilot}/index.ts`。
+**Related**：`skills#1`、`agent-providers`、PRODUCT.md #5、`src/agent-server/providers/{claude,copilot}/index.ts`。
 
 ## mcp#2 — Sibling `onMcpChanged()` pipeline — NOT a call into `onSkillsChanged()`  ·  [Decision]
 
@@ -49,14 +49,14 @@ related:
 
 **Background**：Provider 依自己的 discovery 規則讀取 skills。Shelf 的 app-level MCP 投影由 agent-server 讀取，支援自訂 MCP 的 adapter 再將設定傳給 provider。
 
-**Decision**：agent-server 在 session-create **讀 + 解析** projected `~/.shelf/apps/<appId>/mcp-servers.json` → 組 `mcpServers`(`agent-server/providers/mcp-config.ts` `loadProjectedMcpServers`)。
+**Decision**：agent-server 在 session-create **讀 + 解析** projected `~/.shelf/apps/<appId>/mcp-servers.json` → 組 `mcpServers`(`src/agent-server/providers/mcp-config.ts` `loadProjectedMcpServers`)。
 - **`${VAR}` 只在這裡 materialize**:agent-server 在 worker 上對 **worker process env** 展開 → transient、in-memory、Shelf 不落地(呼應 mcp#3 的不代管)。
 - **錯誤可診斷**：讀檔與解析問題經 `serverLog('warn',…)` 回報。Server 啟動結果依各 provider 的回報判定。
 - **Provider 設定**：Claude 在 `options.mcpServers` 合併自訂 servers 與 SDK 型別的 `shelf` bridge，由內建 bridge 保有 `shelf` 名稱。Copilot 經 ACP `session/new.mcpServers` 注入，見 `mcp#9`。Codex 經 app-server 設定注入。Antigravity 在認證後經 ACP new／resume／load 注入，見 `agent-providers#61`。
 
 **Do not change casually because**：路徑用 SHARED `shelfPlacement` 規則(`architecture/transport`),read 端與 placement 端不可漂移。別在 local case 抄捷徑直接讀 `<userData>`(破壞 zero local/remote branch)。
 
-**Related**：`skills#3`（bridge 顯示）、`skills#6`、`architecture/transport`、`agent-server/providers/mcp-config.ts`。
+**Related**：`skills#3`（bridge 顯示）、`skills#6`、`architecture/transport`、`src/agent-server/providers/mcp-config.ts`。
 
 ## mcp#5 — No hot-reload → a per-tab "reconnect to apply" notice on change  ·  [Decision]
 
@@ -76,7 +76,7 @@ related:
 
 **Fix**：`deployAgentServer`(`agent/remote.ts`)在 deploy 後**無條件** `mkdir -p <appDir>; touch <appDir>/.heartbeat`(經 `ops`),不論有沒有 skill/mcp。app-dir lease 本就該在「有 agent 部署到該 app」時持有,與 skills/mcp 存在與否無關。**別**把這條改回「只有內容時才 touch」。迴歸測試 = `e2e/connector/agent-deploy-mcp.spec.ts`(修前紅、修後綠)。
 
-**Related**：`connection-health`、`deployment`、`skills#1`(local 投影也 touch heartbeat)、`agent-server/cleanup.ts`、`src/main/agent/remote.ts`。
+**Related**：`connection-health`、`deployment`、`skills#1`(local 投影也 touch heartbeat)、`src/agent-server/cleanup.ts`、`src/main/agent/remote.ts`。
 
 ## mcp#7 — Scope is the UX problem: communicate breadth × where-it-runs  ·  [Decision]
 
@@ -112,7 +112,7 @@ related:
 
 **Do not change casually because**：L1 一定要 in-process http（stdio 子進程無法回 main 執行 bridge tool);別把 L2 user MCP 挪去 config-home（per-session 已多租戶隔離,config-home 會重造碰撞);stdio MCP 在 copilot 失效是上游 #1040,不是 Shelf bug —— 別在 Shelf 側「修」（絕對路徑也沒用,見 UPSTREAM_WATCH)。
 
-**Related**：`mcp#4`、`agent-providers#13`、`agent-providers#33`、`.agent/UPSTREAM_WATCH.md`、`agent-server/shelf-mcp.ts`、`agent-server/providers/acp/mcp.ts`、`agent-server/providers/{copilot,codex}/index.ts`。
+**Related**：`mcp#4`、`agent-providers#13`、`agent-providers#33`、`.agent/UPSTREAM_WATCH.md`、`src/agent-server/shelf-mcp.ts`、`src/agent-server/providers/acp/mcp.ts`、`src/agent-server/providers/{copilot,codex}/index.ts`。
 
 ## mcp#10 — Built-in HTTP bridge bounds request bytes and tool-input elements  ·  [Decision]
 
@@ -122,7 +122,7 @@ related:
 
 **Do not change casually because**：不要只升 SDK 版號就假設防護已啟用，也不要改成收完 body 才檢查大小。若真有超過上限的合法內容，先確認實際工作流，再評估提高上限或分段傳輸；不要直接移除限制。Shelf 的 production code 直接使用 SDK server，沒有直接使用其 client redirect 或 bearer-auth middleware；升級時不應為不存在的 consumer 放寬 same-origin redirect 預設。
 
-**Related**：`agent-server/shelf-mcp.ts`、`agent-server/shelf-mcp.test.ts`、`mcp#9`。
+**Related**：`src/agent-server/shelf-mcp.ts`、`src/agent-server/shelf-mcp.test.ts`、`mcp#9`。
 
 ## mcp#11 — Reserve the exact shelf server name at Shelf authoring boundaries  ·  [Decision]
 
@@ -164,7 +164,7 @@ Agent 通訊協定，也不構成統一 transport 的理由。
 契約測試固定兩個 adapter 的對外 schema、main op／參數及成功／失敗回傳，避免兩邊
 一起改錯仍只因相互一致而通過。
 
-**Related**：`agent-server/app-tool-tools.ts`、`agent-server/shelf-mcp.ts`、`agent-server/shelf-tool-contract.test.ts`、`contracts/app-tool-bridge`。
+**Related**：`src/agent-server/app-tool-tools.ts`、`src/agent-server/shelf-mcp.ts`、`src/agent-server/shelf-tool-contract.test.ts`、`contracts/app-tool-bridge`。
 
 ## mcp#13 — Project signing keys authorize individual execution endpoints  ·  [Decision]
 
@@ -198,7 +198,7 @@ endpoint-specific request id，避免 dispatcher 以相同 sid 重建 exec 時�
 保留 request bytes 與 tool-input elements 防護。Copilot 走 ACP header mapper；
 Codex 在 spawn 前注入 token env，thread config 只帶 env 名稱。Claude SDK 不切 HTTP。
 
-**Related**：`contracts/app-tool-bridge`、`agent-server/shelf-mcp-auth.ts`、`src/main/agent/shelf-mcp-authority.ts`、[Node crypto sign/verify](https://nodejs.org/docs/latest-v22.x/api/crypto.html#cryptosignalgorithm-data-key-callback)。
+**Related**：`contracts/app-tool-bridge`、`src/agent-server/shelf-mcp-auth.ts`、`src/main/agent/shelf-mcp-authority.ts`、[Node crypto sign/verify](https://nodejs.org/docs/latest-v22.x/api/crypto.html#cryptosignalgorithm-data-key-callback)。
 
 ## mcp#14 — Shelf HTTP startup failure disables tools, not the Agent  ·  [Decision]
 

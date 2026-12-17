@@ -14,7 +14,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
  * Shares the bottom-panel visual language with `<SelectionPanel>` (permission
  * popup) via the `agent-permission` / `agent-perm-*` CSS family.
  *
- * Wire shape comes from `agent-server/providers/types.ts` PickerRequest;
+ * Wire shape comes from `src/agent-server/providers/types.ts` PickerRequest;
  * design rationale lives in agent-ui#3.
  *
  * Producer-side: Claude AskUserQuestion intercept (claude.ts canUseTool

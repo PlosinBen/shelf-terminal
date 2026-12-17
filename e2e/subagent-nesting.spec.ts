@@ -8,7 +8,7 @@ import type { Page } from '@playwright/test';
  * subagent's inner steps NESTED inside that card — never flat in the main list,
  * and never a card in the background-tasks panel.
  *
- * Scenario (agent-server/providers/fake/index.ts):
+ * Scenario (src/agent-server/providers/fake/index.ts):
  *   subagent:<label> → outer Task card + inner steps tagged parentToolUseId +
  *                      the outer completion. Emits NO task_event (mirrors a real
  *                      subagent post-filter in routeTask). See subagent-display.

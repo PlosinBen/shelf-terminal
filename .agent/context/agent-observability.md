@@ -23,7 +23,7 @@ related:
 
 **Do not change casually because**：這條是「為什麼很多 agent 狀況難還原」的根治。實例:一段連續 32 張 tool 卡沒 body,就是因為 `emitClaudeToolResult` 的 `if (!entry) return`(靜默)—— 要不是去挖 SQLite 根本查不到。已補的守門點:claude/copilot 的 `processMessage`/dispatcher **default case**(未知 SDK message type)、claude `content_block_delta` 未知 delta type、`exec.ts` 主 dispatcher default(未知 wire 指令)、router-drift `case 'ignore'`(warn + session-scoped 重發)。新增 event handler / switch **一律**要有 default 或 else 留痕。
 
-**Related**：`agent-observability#2`、`agent-server/providers/{claude,copilot}/index.ts`、`agent-server/exec.ts`。
+**Related**：`agent-observability#2`、`src/agent-server/providers/{claude,copilot}/index.ts`、`src/agent-server/exec.ts`。
 
 ## agent-observability#2 — Orphan tool card:兩個方向都要 fail-loud + 收斂  ·  [Gotcha]
 

@@ -5,7 +5,7 @@
  *   B. periodic ping  → stays alive past the window (watchdog reset)
  *   C. no arg         → never self-exits (watchdog disabled)
  *
- * Run (after `node agent-server/build.mjs`): node scripts/smoke-watchdog.mjs
+ * Run (after `node src/agent-server/build.mjs`): node scripts/smoke-watchdog.mjs
  */
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';

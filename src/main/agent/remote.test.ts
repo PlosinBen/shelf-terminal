@@ -142,7 +142,7 @@ describe('missing agent-server bundle → clear, surfaced error (regression)', (
     const msg = agentBundleMissingMessage('/x/agent-server/9.9.9/index.mjs');
     expect(msg).toContain('/x/agent-server/9.9.9/index.mjs');
     expect(msg).toContain('1.0.0'); // version from the mocked package.json
-    expect(msg).toContain('node agent-server/build.mjs'); // isPackaged:false in the mock
+    expect(msg).toContain('node src/agent-server/build.mjs'); // isPackaged:false in the mock
   });
 
   it('local getCapabilities surfaces the bundle-missing cause, not the generic error', async () => {

@@ -5,7 +5,7 @@
  * session across executions, FIFO execution attribution, and a backgrounded task not
  * swallowing a follow-up execution.
  *
- * Run (after `node agent-server/build.mjs`):  node scripts/smoke-streaming-input.mjs
+ * Run (after `node src/agent-server/build.mjs`):  node scripts/smoke-streaming-input.mjs
  */
 import { spawn } from 'node:child_process';
 import { canonicalSmokeFrame } from './agent-input.mjs';

@@ -1,6 +1,6 @@
 import { connectToProject, test, expect, openAgentTab, sendAgentPrompt } from './helpers';
 import type { Page } from '@playwright/test';
-import { FAKE_ACP_PLAN_PREFIX } from '../agent-server/providers/fake/test-env';
+import { FAKE_ACP_PLAN_PREFIX } from '../src/agent-server/providers/fake/test-env';
 import type { SessionUpdate } from '@agentclientprotocol/sdk/unstable';
 
 /**
@@ -13,7 +13,7 @@ import type { SessionUpdate } from '@agentclientprotocol/sdk/unstable';
  *   task:<id>     → running background task_event
  *   taskdone:<id> → completed task_event + stashed output (fetchTaskOutput)
  *   taskfail:<id> → failed (errored) terminal task_event
- * See background-tasks#2 / #4 and agent-server/providers/fake/index.ts.
+ * See background-tasks#2 / #4 and src/agent-server/providers/fake/index.ts.
  */
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';

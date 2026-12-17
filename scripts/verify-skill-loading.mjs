@@ -13,7 +13,7 @@
  *   printf '{"name":"shelf-skills"}' > "$ROOT/.claude-plugin/plugin.json"
  *   # SKILL.md: frontmatter name+description, body "reply BANANA-42 for the secret word"
  *
- * Run (after `node agent-server/build.mjs`):
+ * Run (after `node src/agent-server/build.mjs`):
  *   SKILL_APPID=skilltest-verify node scripts/verify-skill-loading.mjs
  */
 import { spawn } from 'node:child_process';

@@ -1,4 +1,4 @@
-import { FAKE_SESSION_WRITES_LOST } from '../agent-server/providers/fake/test-env';
+import { FAKE_SESSION_WRITES_LOST } from '../src/agent-server/providers/fake/test-env';
 import { test, expect, connectToProject, projectContents, openAgentTab, readActiveTerminalText, selectTheme, sendAgentPrompt, shelfModalPanel, globalRequestPanel, modalDismissed } from './helpers';
 import type { Page } from '@playwright/test';
 import fs from 'node:fs';
@@ -7,7 +7,7 @@ import { IPC } from '../src/shared/ipc-channels';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '../src/shared/agent-input';
 import { MCP_TOOL_CARD_LABEL } from '../src/shared/mcp';
 import { LINK_OPEN } from '../src/shared/link-open-intent';
-import { translateCodexAppServerNotification } from '../agent-server/providers/codex/app-server-translate';
+import { translateCodexAppServerNotification } from '../src/agent-server/providers/codex/app-server-translate';
 
 /**
  * Agent rendering flows beyond picker — exercises every other major wire
@@ -16,7 +16,7 @@ import { translateCodexAppServerNotification } from '../agent-server/providers/c
  * auth_required pane, and stop mid-execution.
  *
  * All driven via the fake provider (SHELF_TEST_MODE=1, see helpers.ts).
- * Scenarios documented in `agent-server/providers/fake.ts`.
+ * Scenarios documented in `src/agent-server/providers/fake/index.ts`.
  */
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';

@@ -56,7 +56,7 @@ release/source link，附 `TRACKER: no exact public tracker`；每次回檢先�
   - **上游回查 2026-12-01**：`#2060` 仍 open。本地驗證：目前由 ACP fixture 驗證重套邏輯，未於本輪重跑實機 resume。狀態：等待上游於 resume 保留偏好。
 
 - [Antigravity 官方 ACP 文件](https://antigravity.google/docs/ide/extensions/acp/#models-and-thinking-level) — ACP 缺少不建立 session 即可查詢已登入帳號可用 model 與 effort 清單的介面，導致 Worktree Create 等建立前設定畫面無法直接預查選項。TRACKER: no exact public tracker（2026-12-01 檢索 `google-antigravity/antigravity-cli` 未見精確對應 issue）。STANCE: Worktree Create 讀取已認證 session 留下的 model 與 model-specific effort 快取；無適用快取時顯示 unavailable，在實際 child session 確認偏好。WHEN AVAILABLE: 若上游提供 session-less discovery（如 `initialize` 或獨立 RPC），改接官方介面並於 Worktree Create 驗收後移除。[→ context/agent-providers#61](context/agent-providers.md#agent-providers61)
-  - **上游回查 2026-12-01**：未找到精確 tracker（`#1723` 僅針對 `authenticate` 冷啟動效能，非預查介面）。本地驗證：已核對 Shelf `src/main/agent/index.ts` 與 `agent-server/providers/antigravity/index.ts`。狀態：等待官方 session-less 查詢介面。
+  - **上游回查 2026-12-01**：未找到精確 tracker（`#1723` 僅針對 `authenticate` 冷啟動效能，非預查介面）。本地驗證：已核對 Shelf `src/main/agent/index.ts` 與 `src/agent-server/providers/antigravity/index.ts`。狀態：等待官方 session-less 查詢介面。
 
 - [Antigravity CLI 權限](https://antigravity.google/docs/cli-permissions) — agy 1.5.21 的 ACP Auto mode 仍要求核准注入式 HTTP MCP。Shelf 的 View 在原生 Auto 模式及有效 turn 中選擇單次核准，完整語意見 [agent-providers#65](context/agent-providers.md#agent-providers65)。[→ context/agent-providers#63](context/agent-providers.md#agent-providers63)
   - **本地驗證 2026-12-03**：在 macOS ARM64 的 agy 1.5.21，以隔離 profile 與 `--settings` 套用 `permissions.allow: ["mcp(*)"]`。Shelf progress、final、查詢與獨立 MCP 仍要求核准。
@@ -65,7 +65,7 @@ release/source link，附 `TRACKER: no exact public tracker`；每次回檢先�
   - 任一 issue 有修復或行為更新，或 Shelf 更新固定版 agy 時，重測自動建立的 worker：驗證原生 MCP-only 規則的適用範圍、真實 parent 的 progress／final、獨立 MCP、非 Auto 的詢問和 Shelf main 工具閘門。根據結果評估是否可移除這條上游追蹤。
 
 - [ACP Slash Commands](https://agentclientprotocol.com/protocol/v1/slash-commands) — ACP 缺少顯式指定來源（source-bound）的 skill 呼叫參數，且 `available_commands_update` 未提供 skill 來源路徑。Antigravity 的原生搜尋可能讓同名 workspace／global skill 覆蓋 Shelf 投影的 App Skill。TRACKER: no exact public tracker（2026-12-01 檢索 `google-antigravity/antigravity-cli` 未見精確對應 issue）。STANCE: Shelf 透過 Gemini profile discovery manifest 提供 enabled App Skills 供原生命令呼叫。App Skill 選單的來源綁定維持停用。WHEN AVAILABLE: 評估上游能否以顯式來源呼叫或可驗證的 session 來源資訊，保證呼叫選到註冊的 App Skill。[→ context/agent-providers#61](context/agent-providers.md#agent-providers61)
-  - **上游回查 2026-12-01**：未找到精確 tracker。本地驗證：已核對 `agent-server/providers/antigravity/runtime.ts` 與 `index.ts`。狀態：等待上游提供 skill 來源識別／呼叫契約。
+  - **上游回查 2026-12-01**：未找到精確 tracker。本地驗證：已核對 `src/agent-server/providers/antigravity/runtime.ts` 與 `index.ts`。狀態：等待上游提供 skill 來源識別／呼叫契約。
 
 - [xtermjs/xterm.js #5734](https://github.com/xtermjs/xterm.js/issues/5734) / [修復 PR #5759](https://github.com/xtermjs/xterm.js/pull/5759) — Windows 中文 IME 候選框在 terminal 顯示 placeholder/hint 時可能定位到提示文字尾端。上游已合併修復，issue milestone 為 7.0.0；Shelf 使用 `@xterm/xterm` 6.0.0，沒有自家 workaround。STANCE: 等包含修復的 stable 版本，不將 milestone 或 beta 視為已交付。WHEN RELEASED: 核對正式版包含修復、評估相容性並升級，在 Windows 中文 IME 與 placeholder/hint 情境驗證定位，再移除此條。
   - **回查／驗證**：上游回查：2026-11-24；修復已合併、milestone 7.0.0，npm stable 仍為 6.0.0。本地驗證：本輪未測 Windows IME。狀態：等待含修復的正式版。

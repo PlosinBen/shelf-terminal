@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { createShelfMcpAuthority } from '../src/main/agent/shelf-mcp-authority';
+import { createShelfMcpAuthority } from '../main/agent/shelf-mcp-authority';
 import { SHELF_MCP, SHELF_MCP_FAILURE, SHELF_MCP_STATE } from '@shared/shelf-mcp';
 import { initAppToolClient, resolveAppToolResult } from './app-tool-client';
 import { startShelfMcpServer, type ShelfMcpHandle } from './shelf-mcp';

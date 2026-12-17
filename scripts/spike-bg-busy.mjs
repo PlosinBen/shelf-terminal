@@ -8,7 +8,7 @@
  *   idle  variant (spike-bg-idle): expect rx task_notification output_file:set
  *   busy  variant (this):          does it still arrive, or not?
  *
- * Run (after `node agent-server/build.mjs`): node scripts/spike-bg-busy.mjs
+ * Run (after `node src/agent-server/build.mjs`): node scripts/spike-bg-busy.mjs
  */
 import { spawn } from 'node:child_process';
 import { canonicalSmokeFrame } from './agent-input.mjs';

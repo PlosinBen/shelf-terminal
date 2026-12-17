@@ -18,8 +18,8 @@ vi.mock('os', async (importOriginal) => {
 });
 
 const { projectSkillsLocal, localSkillsTarget, listSkillFilesRel, hashSkillsTree, skillsSourceRoot } = await import('./skills-projection');
-const { projectAppSkills } = await import('../../agent-server/providers/shared');
-const { runCleanupSweep } = await import('../../agent-server/cleanup');
+const { projectAppSkills } = await import('../agent-server/providers/shared');
+const { runCleanupSweep } = await import('../agent-server/cleanup');
 const { getAppInstanceId } = await import('./app-instance-id');
 
 beforeEach(() => {

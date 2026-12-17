@@ -4,12 +4,12 @@ import { createShelfSdkServer } from './providers/claude/shelf-tools';
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { McpSdkServerConfigWithInstance } from '@anthropic-ai/claude-agent-sdk';
-import { ANTIGRAVITY_PROVIDER, CODEX_PROVIDER, FAKE_PROVIDER, visibleAgentProviderEntries } from '../src/shared/agent-providers';
+import { ANTIGRAVITY_PROVIDER, CODEX_PROVIDER, FAKE_PROVIDER, visibleAgentProviderEntries } from '../shared/agent-providers';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { startShelfMcpServer, type ShelfMcpHandle } from './shelf-mcp';
-import { createShelfMcpAuthority } from '../src/main/agent/shelf-mcp-authority';
+import { createShelfMcpAuthority } from '../main/agent/shelf-mcp-authority';
 
 const { callMainMock, sdkQueryMock } = vi.hoisted(() => ({ callMainMock: vi.fn(), sdkQueryMock: vi.fn() }));
 vi.mock('./app-tool-client', () => ({ callMain: callMainMock }));

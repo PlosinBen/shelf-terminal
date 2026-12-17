@@ -39,7 +39,7 @@ const FAKE_AUTH_DISPLAY_NAME = 'Fake Harness';
 /**
  * Fake provider for E2E — emits scripted OutgoingMessage sequences in
  * response to scenario-prefixed prompts. Gated by `SHELF_TEST_MODE=1`
- * (see `agent-server/index.ts`); never reachable in production builds
+ * (see `src/agent-server/index.ts`); never reachable in production builds
  * even though it's bundled.
  *
  * Design contract: fake provider speaks the *same* wire shapes as real

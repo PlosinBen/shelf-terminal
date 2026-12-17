@@ -129,7 +129,7 @@ export type OutgoingMessage = WireEnvelope & (
   /** Diagnostic log routed to main's @shared/logger (agent-server has no
    *  electron, so it can't write the log file itself). Level-filtered at main.
    *  agent-server keeps NO independent logging — everything but a fatal crash
-   *  comes back this way. See agent-server/server-logger.ts. */
+   *  comes back this way. See src/agent-server/server-logger.ts. */
   | { type: 'log'; level: 'error' | 'warn' | 'info' | 'debug'; tag: string; msg: string }
   | MemoryUsageReport
 
@@ -205,7 +205,7 @@ export type OutgoingMessage = WireEnvelope & (
     }
   /**
    * Internal: provider asks orchestrator to merge `patch` into the persisted
-   * context for this session. Intercepted by `agent-server/index.ts` and NOT
+   * context for this session. Intercepted by `src/agent-server/index.ts` and NOT
    * forwarded to the main process — providers stay decoupled from disk I/O.
    */
   | { type: 'context_patch'; patch: Partial<PersistedContext> }
@@ -555,7 +555,7 @@ export interface ServerBackend {
   /**
    * Enumerate the provider's background tasks that a teardown should consider
    * reaping — the detached shell tasks that may have escaped the process tree.
-   * Read-only snapshot; the centralized reaper (`agent-server/reaper.ts`) filters
+   * Read-only snapshot; the centralized reaper (`src/agent-server/reaper.ts`) filters
    * to `status:'running'` and kills each via `stopTask(id)` on any NORMAL
    * agent-server closure. Omitted by providers with no background-task surface
    * (no-op → the reaper skips them). See `connection-health#5`.

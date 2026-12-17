@@ -6,7 +6,7 @@
  * during idle, and which router lane it lands on. Contrast with
  * spike-task-loggers.mjs where later executions keep the stream active.
  *
- * Run (after `node agent-server/build.mjs`): node scripts/spike-bg-idle.mjs
+ * Run (after `node src/agent-server/build.mjs`): node scripts/spike-bg-idle.mjs
  */
 import { spawn } from 'node:child_process';
 import { canonicalSmokeFrame } from './agent-input.mjs';

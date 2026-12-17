@@ -23,7 +23,7 @@ export interface PersistedContext {
    * - `copilot`: feeds `client.resumeSession()` so the Copilot CLI reloads
    *   its on-disk session state by id
    * Written via `context_patch` outgoing messages from providers; orchestrator
-   * (`agent-server/index.ts`) is the single writer to disk.
+   * (`src/agent-server/index.ts`) is the single writer to disk.
    *
    * `null` is the explicit "clear this field" sentinel used by `/clear` flow:
    * provider emits `context_patch: { lastSdkSessionId: null }` to overwrite

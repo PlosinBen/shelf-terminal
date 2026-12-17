@@ -1,5 +1,5 @@
 import { readAgentHistory } from './agent-history-fixtures';
-import { FAKE_RETIRED_MODEL } from '../agent-server/providers/fake/test-env';
+import { FAKE_RETIRED_MODEL } from '../src/agent-server/providers/fake/test-env';
 import { PROJECT_MUTATION } from '../src/shared/project-mutations';
 import { IPC } from '../src/shared/ipc-channels';
 import { test, expect, connectToProject, openAgentTab, sendAgentPrompt, globalRequestPanel, modalDismissed } from './helpers';

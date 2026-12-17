@@ -14,7 +14,7 @@
  *             → expect `[claude] carding ... bgState:'n/a'` and, on read,
  *               the inline-output (case 2) path
  *
- * Run (after `node agent-server/build.mjs`): node scripts/spike-task-loggers.mjs
+ * Run (after `node src/agent-server/build.mjs`): node scripts/spike-task-loggers.mjs
  */
 import { spawn } from 'node:child_process';
 import { canonicalSmokeFrame } from './agent-input.mjs';

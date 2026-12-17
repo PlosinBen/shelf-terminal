@@ -65,14 +65,14 @@ describe('AGENT_PROVIDERS registry', () => {
   it('requires every registered key to have a same-name backend entrypoint', () => {
     for (const [provider] of agentProviderEntries()) {
       expect(
-        fs.existsSync(path.join(process.cwd(), 'agent-server', 'providers', provider, 'index.ts')),
+        fs.existsSync(path.join(process.cwd(), 'src', 'agent-server', 'providers', provider, 'index.ts')),
         `missing provider entrypoint for ${provider}`,
       ).toBe(true);
     }
 
     // The guard is intentionally one-way: helper/toolkit directories may exist
     // without becoming provider identities.
-    expect(fs.existsSync(path.join(process.cwd(), 'agent-server', 'providers', 'acp'))).toBe(true);
+    expect(fs.existsSync(path.join(process.cwd(), 'src', 'agent-server', 'providers', 'acp'))).toBe(true);
     expect(AGENT_PROVIDERS).not.toHaveProperty('acp');
   });
 });

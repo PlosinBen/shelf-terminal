@@ -2,7 +2,7 @@ import { shelfModalPanel, modalDismissed, connectToProject, test, expect, stubLo
 import { CODEX_PROVIDER } from '../src/shared/agent-providers';
 import { AGENT_INPUT_SOURCE, createAgentInputMessage } from '../src/shared/agent-input';
 import { LINK_OPEN } from '../src/shared/link-open-intent';
-import { FAKE_FILE_CHANGES, FAKE_STOP } from '../agent-server/providers/fake/test-env';
+import { FAKE_FILE_CHANGES, FAKE_STOP } from '../src/agent-server/providers/fake/test-env';
 import type { Page } from '@playwright/test';
 import fs from 'fs';
 import path from 'path';
