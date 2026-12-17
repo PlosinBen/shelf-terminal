@@ -342,6 +342,7 @@ export function createMainProjectsRepository(
         }
       }
       if (isDeepStrictEqual(candidate, projects)) return projects;
+      await cleanup.prepareRemoval?.(removed, projects);
       for (const project of removed) cleanup.capture?.(project);
       await persist('save', candidate);
       markRemoved(removed);
@@ -420,6 +421,7 @@ export function createMainProjectsRepository(
       }
       const removedIds = new Set(ids);
       const ready = deepFreeze(projects.filter(project => !removedIds.has(project.id)));
+      await cleanup.prepareRemoval?.(removed, projects);
       for (const project of removed) cleanup.capture?.(project);
       await persist('delete', ready);
       markRemoved(removed);

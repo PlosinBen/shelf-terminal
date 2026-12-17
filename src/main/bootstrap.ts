@@ -9,6 +9,7 @@ import type { AppSettings } from '@shared/types';
 import { createProjectConfigFileIo } from './projects/project-config-file-io';
 import { createProjectConfigPersistence } from './projects/project-config-persistence';
 import { createProjectCleanup } from './projects/project-cleanup';
+import { getRootNotesCleanup } from './records/root-notes';
 import {
   createMainProjectsRepository,
   type MainProjectsRepository,
@@ -161,7 +162,7 @@ function loadProjectsRepository(onProjectRemoved?: (projectId: string) => void):
   const createRepository = () => createMainProjectsRepository(
     createProjectConfigPersistence(filePath, createProjectConfigFileIo()),
     randomUUID,
-    createProjectCleanup(),
+    createProjectCleanup({ rootStorage: getRootNotesCleanup() }),
     onProjectRemoved,
   );
 

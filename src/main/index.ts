@@ -19,6 +19,7 @@ import { applyUserDataIsolation } from './user-data-path';
 import { initAgentManager, disposeAllAgents, hasPendingProjectPermission } from './agent';
 import { getMainWindow, setMainWindow, setSettings } from './app-state';
 import { setProjectsRepository } from './projects/repository-provider';
+import { getRootNotesCleanup } from './records/root-notes';
 import { closeAgentHistoryStore, getAgentHistoryStore, initializeAgentHistoryStore } from './storage/agent-history-store';
 import { registerAllIpcHandlers } from './ipc';
 import { hardenWebSession, installWebviewHardening } from './web-session-harden';
@@ -217,6 +218,12 @@ app.whenReady().then(async () => {
 
   const { projectsRepository, settings } = bootstrap(projectId => searchRecents?.prune(projectId));
   setProjectsRepository(projectsRepository);
+  try {
+    const projectsFile = path.join(app.getPath('userData'), 'projects.json');
+    await getRootNotesCleanup().recoverStorage(fs.existsSync(projectsFile) ? projectsRepository.getAll() : null);
+  } catch (error) {
+    log.error('root-notes', 'Could not recover pending project storage cleanup', error);
+  }
   searchRecents = createSearchRecentsStore(app.getPath('userData'), id => !!projectsRepository.get(id));
   registerSearchEverywhereHandlers(searchRecents);
   try {

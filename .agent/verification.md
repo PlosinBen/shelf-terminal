@@ -326,7 +326,9 @@ Antigravity Auto 的 adapter unit 驗證一般 View、worker、精確的單次�
 
 共用紀錄的 scope、持久化、短 ID 碰撞與舊版本相容性由 `src/main/records/repository.test.ts` 驗證。MCP 註冊及回執見 `src/agent-server/shelf-tool-contract.test.ts`。執行 `npm run test:e2e -- e2e/app-tool.spec.ts --grep 'agent board'` 可驗證 fake provider 經 main 讀寫、新舊 ID 查詢及 Notes／Agent Board 的來源分流。Provider adapter 的安靜呈現由各自的 translator 測試覆蓋。Copilot 的 MCP title 和 terminal status 可用原生 ACP CLI、loopback 模擬推論及 MCP 成功／錯誤 fixture 核對。這些證據不涵蓋真實模型服務。
 
-`npm run test:unit -- src/main/records/legacy-migration.integration.test.ts` 在暫存使用者資料目錄連接舊紀錄遷移、Markdown repository、Project 設定寫入和實際本機儲存清理。案例核對缺圖與來源衝突後的重試、已編輯目標、不同原始專案的同名附件，以及 child 清理後重開 repository 的讀取結果。此接線以測試注入，正式切換條件見 [storage#7](context/storage.md#storage7--legacy-project-records-migrate-by-root--decision)。
+`npm run test:unit -- src/main/records/legacy-migration.integration.test.ts` 在暫存使用者資料目錄連接舊紀錄遷移、Markdown repository、Project 設定寫入和實際本機儲存清理。案例核對缺圖與來源衝突後的重試、已編輯目標、不同原始專案的同名附件，以及 child 清理後重開 repository 的讀取結果。正式切換與復原由 [storage#7](context/storage.md#storage7--legacy-project-records-migrate-by-root--decision) 說明。
+
+`npm run test:unit -- src/main/records/root-notes-service.test.ts` 用隔離 profile 核對並行切換、來源失敗重試、重啟後避免重匯已移除筆記、全組移除及未提交清理意圖的處理。`e2e/app-tool.spec.ts` 從 child IPC 建立筆記，再經父專案的 fake Agent 橋接讀寫。也核對範圍讀取、舊 App Board 唯讀、Project Board 相容。`e2e/notes.spec.ts` 核對 Quick Note 與既有編輯器的貼圖，以及 revision 衝突保留草稿和呈現錯誤。衝突畫面保存在 Playwright output。
 
 Shelf 內建 HTTP MCP 的工具探索可從 main debug log 的 `[shelf-mcp] Discovery response` 查證。以時間和 `endpointId` 對照 `initialize`、`tools/list` 的 HTTP 狀態與實際回應的 `toolNames`；授權失敗另記 `Unauthorized request`。這只能證明 Shelf 端回傳了哪些工具。Copilot 模型端的搜尋結果要另外對照該 session 的 `tool_search_output`。
 

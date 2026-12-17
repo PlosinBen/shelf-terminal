@@ -369,6 +369,28 @@ test.describe('Notes panel', () => {
     await expect(doneTab.locator('.notes-filter-count')).toHaveText('1');
   });
 
+  test('an external revision preserves the editor draft and blocks an overwrite', async ({}, testInfo) => {
+    const note = await page.evaluate(projectId =>
+      window.shelfApi.notes.quickCreate(projectId, 'Original body'), PROJECT_ID);
+    await openNotesPanel(page);
+    await page.getByRole('button', { name: /^Original body/ }).click();
+    const editor = page.locator('.notes-textarea');
+    await expect(editor).toHaveValue('Original body');
+
+    const saved = await page.evaluate(({ projectId, id, revision }) =>
+      window.shelfApi.notes.update(projectId, id, { expectedRevision: revision, body: 'External edit' }),
+    { projectId: PROJECT_ID, id: note!.id, revision: note!.revision });
+    expect(saved).toMatchObject({ ok: true });
+
+    await editor.fill('My unsaved draft');
+    await expect(page.getByRole('alert')).toContainText('This note changed in another view');
+    await expect(editor).toHaveValue('My unsaved draft');
+    await page.locator('.notes-back').click();
+    await expect(editor).toHaveValue('My unsaved draft');
+    expect((await persistedNotes(page))[0]?.body).toBe('External edit');
+    await page.locator('.notes-view').screenshot({ path: testInfo.outputPath('notes-revision-conflict.png') });
+  });
+
   test('Delete requires confirmation before removing the note from disk', async () => {
     await openNotesPanel(page);
     await page.locator('.notes-new-btn').click();
@@ -380,7 +402,7 @@ test.describe('Notes panel', () => {
     const remove = page.getByRole('button', { name: 'Delete', exact: true });
     const confirmation = await stubNativeConfirmation(app, false);
     await remove.click();
-    await expect.poll(confirmation).toMatchObject({ title: 'Delete note' });
+    await expect.poll(confirmation).toMatchObject({ title: 'Move note to Trash' });
     await expect(page.locator('.notes-textarea')).toHaveValue(/body/);
     await expect.poll(() => persistedNotes(page)).toHaveLength(1);
 
@@ -593,50 +615,38 @@ test.describe('Notes panel', () => {
     ]);
   });
 
-  for (const quick of [false, true]) {
-    test(`audit staging is visible while ${quick ? 'Quick Note' : 'Notes'} saves a pasted image`, async () => {
-      await app.evaluate(({ ipcMain }, channel) => {
-        const original = (ipcMain as any)._invokeHandlers.get(channel);
-        ipcMain.removeHandler(channel);
-        ipcMain.handle(channel, async (event, ...args) => {
-          await new Promise<void>(resolve => { (globalThis as any).__releaseNoteImage = resolve; });
-          return original(event, ...args);
-        });
-      }, IPC.NOTES_SAVE_IMAGE);
-      if (quick) {
-        await page.keyboard.press(`${modifier}+n`);
-      } else {
-        await openNotesPanel(page);
-        await page.locator('.notes-new-btn').click();
-      }
-      const textarea = page.locator(quick ? '.quick-note-textarea' : '.notes-textarea');
-      await expect(textarea).toBeFocused();
-      await textarea.evaluate(target => {
-        const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
-        const transfer = new DataTransfer();
-        transfer.items.add(new File([bytes], 'shot.png', { type: 'image/png' }));
-        target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
+  test('audit staging is visible while Notes saves a pasted image', async () => {
+    await app.evaluate(({ ipcMain }, channel) => {
+      const original = (ipcMain as any)._invokeHandlers.get(channel);
+      ipcMain.removeHandler(channel);
+      ipcMain.handle(channel, async (event, ...args) => {
+        await new Promise<void>(resolve => { (globalThis as any).__releaseNoteImage = resolve; });
+        return original(event, ...args);
       });
-      await expect.poll(() => app.evaluate(() => typeof (globalThis as any).__releaseNoteImage)).toBe('function');
-      try {
-        await expect(page.getByRole('status').filter({ hasText: 'Adding images…' })).toBeVisible();
-        if (quick) {
-          await textarea.press('Enter');
-          await expect(textarea).toBeFocused();
-          expect(await persistedNotes(page)).toEqual([]);
-        }
-      } finally {
-        await app.evaluate(() => (globalThis as any).__releaseNoteImage());
-      }
-      await expect(page.getByRole('status').filter({ hasText: 'Adding images…' })).toHaveCount(0);
-      await expect(page.locator('.notes-image-wrap')).toHaveCount(1);
-      if (quick) await textarea.press('Enter');
-      else await page.locator('.notes-back').click();
-      await expect.poll(() => persistedNotes(page)).toEqual([
-        expect.objectContaining({ images: [expect.stringMatching(/\.png$/)] }),
-      ]);
+    }, IPC.NOTES_SAVE_IMAGE);
+    await openNotesPanel(page);
+    await page.locator('.notes-new-btn').click();
+    const textarea = page.locator('.notes-textarea');
+    await expect(textarea).toBeFocused();
+    await textarea.evaluate(target => {
+      const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([bytes], 'shot.png', { type: 'image/png' }));
+      target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
     });
-  }
+    await expect.poll(() => app.evaluate(() => typeof (globalThis as any).__releaseNoteImage)).toBe('function');
+    try {
+      await expect(page.getByRole('status').filter({ hasText: 'Adding images…' })).toBeVisible();
+    } finally {
+      await app.evaluate(() => (globalThis as any).__releaseNoteImage());
+    }
+    await expect(page.getByRole('status').filter({ hasText: 'Adding images…' })).toHaveCount(0);
+    await expect(page.locator('.notes-image-wrap')).toHaveCount(1);
+    await page.locator('.notes-back').click();
+    await expect.poll(() => persistedNotes(page)).toEqual([
+      expect.objectContaining({ images: [expect.stringMatching(/\.png$/)] }),
+    ]);
+  });
 
   test('paste image into quick note: thumbnail appears and the saved record references the image', async () => {
     await page.keyboard.press(`${modifier}+n`);
@@ -668,12 +678,7 @@ test.describe('Notes panel', () => {
     // Thumbnail row should render (one image-wrap element under quick-note-images).
     await expect(page.locator('.quick-note-images .notes-image-wrap')).toHaveCount(1, { timeout: 5_000 });
 
-    // Image bytes landed in projects/<id>/images/.
-    const imagesDir = path.join(userDataDir, 'projects', PROJECT_ID, 'images');
-    expect(fs.existsSync(imagesDir)).toBe(true);
-    const imgFiles = fs.readdirSync(imagesDir).filter((f) => f.endsWith('.png'));
-    expect(imgFiles.length).toBe(1);
-    const imageFilename = imgFiles[0];
+    expect(await persistedNotes(page)).toEqual([]);
 
     // Add some body text and submit.
     await textarea.fill(markdownPreview);
@@ -681,7 +686,7 @@ test.describe('Notes panel', () => {
     await expect(page.locator('.quick-note-overlay')).not.toBeVisible({ timeout: 3_000 });
 
     await expect.poll(() => persistedNotes(page)).toEqual([
-      expect.objectContaining({ images: [imageFilename], body: markdownPreview }),
+      expect.objectContaining({ images: [expect.stringMatching(/\.png$/)], body: markdownPreview }),
     ]);
 
     await openNotesPanel(page);

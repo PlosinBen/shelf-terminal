@@ -13,6 +13,7 @@ import { writeAtomic } from '../storage/versioned-file';
 
 const NOTE_FILE = 'note.md';
 const IMPORT_RECEIPT = '.legacy-import';
+const LEGACY_CUTOVER = '.legacy-cutover-v1';
 const IMAGES_DIR = 'images';
 const folderPattern = /^([A-Za-z0-9_-]{1,128})-[a-z0-9_]{1,48}$/;
 const rootWrites = new Map<string, Promise<unknown>>();
@@ -157,6 +158,24 @@ export function createMarkdownNoteRepository(userDataDir: string) {
   }
 
   return {
+    async hasLegacyCutover(rootProjectId: string): Promise<boolean> {
+      const dir = await notesDirectory(rootProjectId);
+      if (!dir) return false;
+      const file = path.join(dir, LEGACY_CUTOVER);
+      if (!await statIfPresent(file)) return false;
+      if ((await readRegularFile(file)).toString('utf8') !== rootProjectId + '\n') {
+        throw new Error(`Invalid Notes cutover marker for ${rootProjectId}`);
+      }
+      return true;
+    },
+
+    async finishLegacyCutover(rootProjectId: string): Promise<void> {
+      const dir = await notesDirectory(rootProjectId, true);
+      if (!dir) throw new Error('Markdown note storage directory is missing');
+      const marked = await writeAtomic(path.join(dir, LEGACY_CUTOVER), rootProjectId + '\n', 'replace', modes);
+      if (!marked.ok) throw marked.error.cause;
+    },
+
     async list(rootProjectId: string): Promise<MarkdownNote[]> {
       const records = await find(rootProjectId);
       return [...records.values()].map(({ note }) => note)

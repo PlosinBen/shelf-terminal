@@ -154,19 +154,22 @@ interface ShelfApi {
     get: (projectId: string, id: string) => Promise<import('@shared/agent-message-board').BoardRecord>;
   };
   notes: {
-    list: (projectId: string) => Promise<Array<{ id: string; title: string; isDone: boolean; created: string; updated: string }>>;
-    get: (projectId: string, noteId: string) => Promise<{ id: string; title: string; isDone: boolean; created: string; updated: string; body: string; images: string[] } | null>;
-    create: (projectId: string) => Promise<{ id: string; title: string; isDone: boolean; created: string; updated: string }>;
-    quickCreate: (projectId: string, body: string, images?: string[]) => Promise<{ id: string; title: string; isDone: boolean; created: string; updated: string } | null>;
+    onChanged: (callback: (rootId: string) => void) => () => void;
+    listRoot: (projectId: string) => Promise<import('@shared/markdown-note').MarkdownNoteSummary[]>;
+    getRoot: (projectId: string, noteId: string) => Promise<import('@shared/markdown-note').MarkdownNote | null>;
+    list: (projectId: string) => Promise<Array<{ id: string; title: string; isDone: boolean; created: string; updated: string; revision: number }>>;
+    get: (projectId: string, noteId: string) => Promise<{ id: string; title: string; isDone: boolean; created: string; updated: string; revision: number; body: string; images: string[] } | null>;
+    create: (projectId: string) => Promise<{ id: string; title: string; isDone: boolean; created: string; updated: string; revision: number }>;
+    quickCreate: (projectId: string, body: string, images?: import('@shared/markdown-note').QuickNoteImage[]) => Promise<{ id: string; title: string; isDone: boolean; created: string; updated: string; revision: number } | null>;
     update: (
       projectId: string,
       noteId: string,
-      patch: { title?: string; isDone?: boolean; body?: string; images?: string[] },
-    ) => Promise<{ id: string; title: string; isDone: boolean; created: string; updated: string } | null>;
-    delete: (projectId: string, noteId: string) => Promise<void>;
-    deleteAllDone: (projectId: string) => Promise<number>;
-    saveImage: (projectId: string, buffer: ArrayBuffer, ext: string) => Promise<string>;
-    readImage: (projectId: string, filename: string) => Promise<ArrayBuffer | null>;
+      patch: import('@shared/markdown-note').MarkdownNoteUpdate,
+    ) => Promise<import('@shared/markdown-note').MarkdownNoteUpdateResult | null>;
+    delete: (projectId: string, noteId: string, expectedRevision: number) => Promise<void>;
+    deleteAllDone: (projectId: string, targets: import('@shared/markdown-note').NoteRevisionTarget[]) => Promise<number>;
+    saveImage: (projectId: string, noteId: string, buffer: ArrayBuffer, ext: string) => Promise<string>;
+    readImage: (projectId: string, noteId: string, filename: string) => Promise<ArrayBuffer | null>;
   };
   skills: {
     list: () => Promise<Array<{ name: string; description?: string; locked?: boolean; disabled?: boolean; commandAlias?: string; commandError?: string }>>;

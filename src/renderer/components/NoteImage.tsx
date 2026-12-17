@@ -15,10 +15,14 @@ import React, { useEffect, useState } from 'react';
  */
 export function NoteImage({
   projectId,
+  noteId,
+  blob,
   filename,
   onRemove,
 }: {
-  projectId: string;
+  projectId?: string;
+  noteId?: string;
+  blob?: Blob;
   filename: string;
   onRemove: () => void;
 }) {
@@ -26,16 +30,22 @@ export function NoteImage({
   useEffect(() => {
     let cancelled = false;
     let url = '';
-    window.shelfApi.notes.readImage(projectId, filename).then((buf) => {
-      if (cancelled || !buf) return;
-      url = URL.createObjectURL(new Blob([buf]));
+    const display = (image: Blob) => {
+      if (cancelled) return;
+      url = URL.createObjectURL(image);
       setSrc(url);
-    });
+    };
+    if (blob) display(blob);
+    else if (projectId && noteId) {
+      void window.shelfApi.notes.readImage(projectId, noteId, filename).then(buf => {
+        if (buf) display(new Blob([buf]));
+      });
+    }
     return () => {
       cancelled = true;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [projectId, filename]);
+  }, [projectId, noteId, blob, filename]);
   return (
     <div className="notes-image-wrap">
       {src && <img src={src} className="notes-image" alt="" />}

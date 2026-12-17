@@ -48,6 +48,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   type SavedSnapshot = { title: string; body: string; images: string[]; isDone: boolean };
   const closingRef = useRef(false);
+  const revision = useRef<number | null>(null);
   const noteLoad = useRef<Promise<Note | null> | null>(null);
   const pendingSave = useRef<Promise<void> | null>(null);
   const pendingPastes = useRef(new Set<Promise<void>>());
@@ -62,6 +63,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
     noteLoad.current = window.shelfApi.notes.get(projectId, noteId).then((n) => {
       if (cancelled || !n) return null;
       draftRef.current = { title: n.title, body: n.body, images: n.images, isDone: n.isDone };
+      revision.current = n.revision;
       setNote(n);
       setTitle(n.title);
       setBody(n.body);
@@ -95,10 +97,12 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   // after the previous write settles, so an older acknowledgement cannot win.
   const writeDraft = useCallback(async (leaving: boolean) => {
     const snapshot = { ...draftRef.current };
+    const expectedRevision = revision.current;
+    if (expectedRevision === null) throw new Error('The note is unavailable.');
     if (leaving) {
       snapshot.title = snapshot.title.trim();
       if (!snapshot.title && !snapshot.body.trim() && snapshot.images.length === 0) {
-        await window.shelfApi.notes.delete(projectId, noteId);
+        await window.shelfApi.notes.delete(projectId, noteId, expectedRevision);
         return;
       }
       const firstLine = snapshot.body.split('\n').map(line => line.trim()).find(Boolean) ?? '';
@@ -107,8 +111,10 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
     const saved = lastSavedRef.current;
     if (saved.title === snapshot.title && saved.body === snapshot.body &&
         saved.images === snapshot.images && saved.isDone === snapshot.isDone) return;
-    const updated = await window.shelfApi.notes.update(projectId, noteId, snapshot);
+    const updated = await window.shelfApi.notes.update(projectId, noteId, { ...snapshot, expectedRevision });
     if (!updated) throw new Error('The note no longer exists.');
+    if (!updated.ok) throw new Error('This note changed in another view. Your draft is still here.');
+    revision.current = updated.note.revision;
     lastSavedRef.current = snapshot;
     onAfterSave();
   }, [projectId, noteId, onAfterSave]);
@@ -180,12 +186,11 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
     e.preventDefault();
     if (closingRef.current) return;
     const paste = (async () => {
-      // A previous note write may still be collecting unreferenced images.
       await pendingSave.current?.catch(() => {});
       for (const item of attachments) {
         if (!item.isImage) continue;
         const buffer = await item.file.arrayBuffer();
-        const filename = await window.shelfApi.notes.saveImage(projectId, buffer, item.ext);
+        const filename = await window.shelfApi.notes.saveImage(projectId, noteId, buffer, item.ext);
         const next = [...draftRef.current.images, filename];
         draftRef.current.images = next;
         setImages(next);
@@ -197,7 +202,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
       pendingPastes.current.delete(paste);
       setStagingImages(pendingPastes.current.size > 0);
     });
-  }, [projectId]);
+  }, [projectId, noteId]);
 
   const removeImage = useCallback((filename: string) => {
     setImages((prev) => prev.filter((f) => f !== filename));
@@ -210,7 +215,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
       // Read every attachment into a data URI so the agent IPC pipeline (which
       // expects strings, see AgentView's pendingImages) can carry them through.
       const dataUris = await Promise.all(images.map(async (filename) => {
-        const buf = await window.shelfApi.notes.readImage(projectId, filename);
+        const buf = await window.shelfApi.notes.readImage(projectId, noteId, filename);
         if (!buf) return null;
         const ext = filename.toLowerCase().split('.').pop() ?? 'png';
         const mime = ext === 'jpg' ? 'image/jpeg' : `image/${ext}`;
@@ -236,7 +241,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
     } finally {
       setSending(false);
     }
-  }, [sending, images, projectId, body]);
+  }, [sending, images, projectId, noteId, body]);
 
   const html = useMemo(() => {
     if (!projectId) return '';
@@ -315,6 +320,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
               <NoteImage
                 key={filename}
                 projectId={projectId}
+                noteId={noteId}
                 filename={filename}
                 onRemove={() => removeImage(filename)}
               />

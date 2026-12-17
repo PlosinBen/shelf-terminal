@@ -279,22 +279,25 @@ if (process.argv.includes(METRICS_PRELOAD_ARGUMENT)) {
       ipcRenderer.invoke(IPC.LOGS_SIZE),
   },
   notes: {
+    onChanged: (callback: (rootId: string) => void) => onProjectWindowEvent(IPC.ROOT_NOTES_CHANGED, callback),
+    listRoot: (projectId: string) => ipcRenderer.invoke(IPC.ROOT_NOTES_LIST, projectId),
+    getRoot: (projectId: string, noteId: string) => ipcRenderer.invoke(IPC.ROOT_NOTES_GET, { projectId, noteId }),
     list: (projectId: string) => ipcRenderer.invoke(IPC.NOTES_LIST, projectId),
     get: (projectId: string, noteId: string) =>
       ipcRenderer.invoke(IPC.NOTES_GET, { projectId, noteId }),
     create: (projectId: string) => ipcRenderer.invoke(IPC.NOTES_CREATE, projectId),
-    quickCreate: (projectId: string, body: string, images: string[] = []) =>
+    quickCreate: (projectId: string, body: string, images: import('@shared/markdown-note').QuickNoteImage[] = []) =>
       ipcRenderer.invoke(IPC.NOTES_QUICK_CREATE, { projectId, body, images }),
-    update: (projectId: string, noteId: string, patch: { title?: string; isDone?: boolean; body?: string; images?: string[] }) =>
+    update: (projectId: string, noteId: string, patch: import('@shared/markdown-note').MarkdownNoteUpdate) =>
       ipcRenderer.invoke(IPC.NOTES_UPDATE, { projectId, noteId, patch }),
-    delete: (projectId: string, noteId: string) =>
-      ipcRenderer.invoke(IPC.NOTES_DELETE, { projectId, noteId }),
-    deleteAllDone: (projectId: string): Promise<number> =>
-      ipcRenderer.invoke(IPC.NOTES_DELETE_ALL_DONE, projectId),
-    saveImage: (projectId: string, buffer: ArrayBuffer, ext: string): Promise<string> =>
-      ipcRenderer.invoke(IPC.NOTES_SAVE_IMAGE, { projectId, buffer, ext }),
-    readImage: (projectId: string, filename: string): Promise<ArrayBuffer | null> =>
-      ipcRenderer.invoke(IPC.NOTES_READ_IMAGE, { projectId, filename }),
+    delete: (projectId: string, noteId: string, expectedRevision: number) =>
+      ipcRenderer.invoke(IPC.NOTES_DELETE, { projectId, noteId, expectedRevision }),
+    deleteAllDone: (projectId: string, targets: import('@shared/markdown-note').NoteRevisionTarget[]): Promise<number> =>
+      ipcRenderer.invoke(IPC.NOTES_DELETE_ALL_DONE, { projectId, targets }),
+    saveImage: (projectId: string, noteId: string, buffer: ArrayBuffer, ext: string): Promise<string> =>
+      ipcRenderer.invoke(IPC.NOTES_SAVE_IMAGE, { projectId, noteId, buffer, ext }),
+    readImage: (projectId: string, noteId: string, filename: string): Promise<ArrayBuffer | null> =>
+      ipcRenderer.invoke(IPC.NOTES_READ_IMAGE, { projectId, noteId, filename }),
   },
   agentBoard: {
     list: (projectId: string, scope: BoardRecord['scope']) => ipcRenderer.invoke(IPC.AGENT_BOARD_LIST, projectId, scope),

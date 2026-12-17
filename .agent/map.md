@@ -40,7 +40,7 @@ title: shelf-terminal — Intent → File Index
 | Skill command schema／解析 | `../shared/skill-commands.ts` | metadata validators、保留路徑與 provider-neutral prefix／lookup |
 | Skills 變更後處理（統一 pipeline） | `skills-sync.ts` | `onSkillsChanged()`：任何 skill mutation 後的單一出口（re-project + subscribers + 通知 renderer） |
 | App-tool bridge（main 端 dispatcher） | `agent/app-tool.ts` | `handleAppTool(op,args)` 把 agent-server 的 `app_tool` 請求轉成 client-owned 資源動作的純 dispatcher |
-| 共用紀錄（Notes／Agent Board／MCP） | `records/repository.ts` + `records/record-codec.ts` | 共用紀錄、版本轉換與 ID 查詢，處理 Project 和 App 可見範圍 |
+| 共用紀錄（Notes／Agent Board／MCP） | `records/root-notes.ts` + `records/root-board.ts` | Root 共用筆記與舊 Board 相容投影 |
 | 根專案 Markdown 筆記儲存 | `records/markdown-note-repository.ts` + `records/markdown-note-codec.ts` | YAML 筆記、筆記專用圖片、版本更新與舊紀錄匯入 |
 | 舊紀錄升級與 root 歸戶 | `records/legacy-migration.ts`、`records/project-root.ts`、`projects/project-cleanup.ts` | 從可信任 Project 清單解析 root，向注入的儲存層匯入紀錄及附件，提供 child 清理防護 |
 | Worktree Agent 委派 | `agent/delegation.ts` + `agent/delegation-runtime.ts` | 共用關係／角色授權、Autopilot 指定 worker 桌面授權與舊結果槽相容 |
@@ -83,8 +83,8 @@ title: shelf-terminal — Intent → File Index
 | App 啟動 / config 載入 | `bootstrap.ts` | 預先載入 projects/settings，遇錯顯示 blocking dialog |
 | userData 路徑隔離 | `user-data-path.ts` | `applyUserDataIsolation()`，依 packaged / switch 加 `-dev` 後綴 |
 | Per-project storage 共用層 | `project-storage.ts` | `projectDir`/`ensureProjectDir`/`removeProjectStorage` — per-project 檔案統一在 `<userData>/projects/<id>/` |
-| Notes 存取 | `notes-store.ts` | 使用者筆記操作與圖片存檔／GC |
-| Notes 圖片讀取 | `ipc/notes.ts` + `notes-store.ts` | 透過 `notes:read-image` 讀取指定 project 的圖片 bytes |
+| Notes 存取 | `ipc/notes.ts` + `records/root-notes-service.ts` | 筆記操作、root 切換與圖片存檔 |
+| Notes 圖片讀取 | `records/markdown-note-repository.ts` | 透過 project、Note ID 和檔名讀取附圖 |
 | Web session（cookie jar + agent web.fetch） | `web-session.ts` | `getWebSession()`（`persist:web` 單例）+ `webFetch()`（騎 cookie 回原始回應）+ `listSessions`/`deleteSession` |
 | Web session 純 helper | `web-session-helpers.ts` | `parseHttpOrigin()`：`new URL()` 防偽解析 origin + tldts 取 registrable domain（grant key / 提示顯示） |
 | Web.fetch grant 持久化 | `web-grants.ts` | per-`(projectId, origin)` grant CRUD（`projects/<id>/web-grants.json`）+ `listAllGrants` |

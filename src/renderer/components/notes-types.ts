@@ -7,6 +7,7 @@ export interface NoteMeta {
   isDone: boolean;
   created: string;
   updated: string;
+  revision: number;
 }
 
 export interface Note extends NoteMeta {

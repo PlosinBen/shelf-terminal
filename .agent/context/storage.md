@@ -8,11 +8,11 @@ related:
 
 # Storage
 
-> Per-project 檔案產物統一收在 `projects/<id>/`，Notes 圖片走 file storage + auto-GC。
+> Per-project 檔案產物統一收在 `projects/<id>/`，Notes 附圖與各筆記一同保存。
 
 ## storage#1 — Per-project storage 統一在 `<userData>/projects/<id>/`  ·  [Decision]
 
-**Decision**：以 Project 為單位的檔案產物（既有 Markdown 筆記、筆記附件等）放在 `<userData>/projects/<projectId>/`。共用紀錄使用 App 內唯一短 ID，因此新 Notes 和 Agent Board 由同一個 App 層 repository 保存。Project cleanup 同時清理該 Project 的私有紀錄和目錄。
+**Decision**：以 Project 為單位的檔案產物（既有 Markdown 筆記、筆記附件等）放在 `<userData>/projects/<projectId>/`。共用 Notes 及 Project Board 由 root Project 保存。Project cleanup 清理經授權移除的 Project 私有目錄與舊紀錄。
 
 **Reason**：
 - 新功能（Notes, 之後可能有更多）每個都自選位置 = 每加一個就要記得改 removeProject 邏輯，必然會漏
@@ -34,13 +34,9 @@ related:
 - 不要從 IPC handler 或 renderer 另起 cleanup 路徑；Main project repository 的 post-commit cleanup
   是單一入口，且 config commit 與 cleanup failure 必須維持可區分
 
-## storage#2 — Notes 走 file storage + auto-GC，不用 base64 inline  ·  [Decision]
+## storage#2 — Notes 每筆保存獨立圖片附件  ·  [Decision]
 
-**Decision**：使用者貼進 Notes 的圖片存成獨立檔案（`projects/<id>/images/<uuid>.<ext>`），紀錄只保存附件檔名。Renderer 透過 `notes.readImage(projectId, filename)` 取得 bytes，並在 `NoteImage` 建立及回收 Blob URL。
-
-**Reason**：附件獨立存放能保持筆記本文精簡。Main 透過共用圖片讀取入口處理儲存路徑。
-
-**Mechanism**：Notes 更新或刪除後，`garbageCollectImages` 從 repository 查閱該 Project 的使用者紀錄，包括既有 Markdown 筆記，刪除未被引用的圖片。掃描失敗時停止 GC，避免把讀不到的引用當成不存在。Renderer 貼圖先經 `notes:save-image` 儲存，隨後把檔名寫入筆記。
+每筆 Note 保存自己的圖片檔名與位元組。編輯器以 `projectId`、`noteId` 和檔名向 Main 讀取。Quick Note 在 renderer 保留未提交的圖片，建立時一次發布 Note 和附件。解除引用後保留已保存圖片，讓後續內容編輯或 Trash 還原可以保有附件。舊的 Project 共用圖片只供匯入讀取與 Project 清理。
 
 ## storage#3 — Shelf JSON stores 共用 VersionedFile · [Decision]
 
@@ -75,10 +71,8 @@ Main loads project recents after the canonical repository is ready and prunes re
 
 Root IDs are storage owners. The record's source Project remains its creator even after a worktree is removed. Main resolves ancestry from its canonical Project snapshot. Request authorization belongs to the caller. See the [legacy import contract](../contracts/persistence-formats.md#legacy-project-record-import).
 
-The opt-in cleanup adapter captures Project identities before config deletion. Before removing child storage it checks the root still exists, confirms migration for the captured root group, and checks the root again. If storage removal fails, the next attempt reruns migration because the remaining sources may have changed. Missing identity, broken ancestry or failed import leave storage cleanup pending while independent terminal and history cleanup can proceed. An isolated integration test connects the adapter to the Markdown repository and exercises the normal Project delete and retry paths. The current app still uses its existing record repository for Notes, IPC and MCP.
+Main serializes cutover and live Notes operations by root. The root service imports from legacy sources on first access and before a child is removed. Active Notes IPC and MCP mutations write through the root service. Legacy writes and legacy image GC have no production caller. Incomplete imports leave their sources in place and block access to the affected root. Once the root cutover marker is committed, Main never scans that root's sources again, including after a Note leaves the active list.
 
-Before enabling migration in the app:
+Before child deletion or scan reconciliation commits Project config, Main completes the cutover using the still-intact canonical ancestry and stages local cleanup intents. For whole-root removal, Main checks the complete authorized group and stages cleanup without importing data scheduled for deletion. Post-commit storage cleanup runs in the same root service queue. Startup replays intents only for IDs missing from a loaded, persisted Project configuration. A live ID indicates that cleanup cannot proceed. The intents cover local record and Project storage cleanup. Existing Agent history recovery owns its separate durable state. Target terminal cleanup still runs through the existing Project cleanup adapter.
 
-- Coordinate legacy record and image writes, image GC, migration, and child cleanup per root. The Markdown repository's write queue only serializes destination writes. A source can otherwise change after validation or while its attachments are copied.
-- Define whole-root deletion for the full removal group. Child-only cleanup requires a live root, while deleting the root removes that identity and can remove the destination. Whole-root removal needs an explicit group policy before any root storage is removed.
-- Persist sufficient trusted ancestry and pending-cleanup state, or provide a safe recovery path. Capture and pending cleanup are currently in memory. A restart after the Project config deletion can leave the child source on disk without recoverable ownership.
+The cutover is designed for one Main process per profile. A previously running build that still writes legacy data must exit before the upgraded profile is opened.

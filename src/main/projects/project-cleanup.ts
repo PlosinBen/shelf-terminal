@@ -11,6 +11,7 @@ import { getRecordRepository } from '../records/repository';
 import { createProjectRootResolver, type ProjectIdentity } from '../records/project-root';
 
 export interface ProjectCleanup {
+  prepareRemoval?(removed: readonly Project[], projects: readonly Project[]): Promise<void>;
   capture?(project: Project): void;
   cleanup(projectId: string): Promise<void>;
 }
@@ -32,6 +33,10 @@ interface ProjectCleanupDependencies {
   readonly removeTargetHistory: typeof removeTargetProjectHistory;
   readonly createRuntime: (connection: Connection) => Pick<ReturnType<typeof createConnector>, 'homePath' | 'exec'>;
   readonly appId: () => string;
+  readonly rootStorage?: {
+    prepareRemoval: NonNullable<ProjectCleanup['prepareRemoval']>;
+    remove: (projectId: string) => Promise<void>;
+  };
   readonly recordMigration?: {
     readonly getProjects: () => readonly ProjectIdentity[];
     readonly migrate: (projectId: string, projects: readonly ProjectIdentity[]) => Promise<void>;
@@ -89,6 +94,7 @@ export function createProjectCleanup(
   }
 
   return {
+    prepareRemoval: dependencies.rootStorage?.prepareRemoval,
     capture(project) {
       const sessionIds = Object.keys(project.agentViews);
       if (sessionIds.length) dependencies.stageAgentHistoryCleanup(project.id, sessionIds);
@@ -143,7 +149,7 @@ export function createProjectCleanup(
       try {
         if (!snapshot?.storageRemoved) {
           await confirmStorageRemoval(projectId, snapshot);
-          await dependencies.removeStorage(projectId);
+          await (dependencies.rootStorage?.remove ?? dependencies.removeStorage)(projectId);
           if (snapshot && dependencies.recordMigration) snapshot.storageRemoved = true;
         }
       } catch (error) {

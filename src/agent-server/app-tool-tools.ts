@@ -10,6 +10,8 @@ import { callMain } from './app-tool-client';
 import { WEB_FETCH_TOOL, BROWSER_OPEN_TOOL } from '@shared/web-session';
 import { z } from 'zod';
 import { DELEGATION as D } from '@shared/agent-delegation';
+import { NOTES_OP, NOTES_TOOL } from '@shared/markdown-note';
+import { noteToolArgs } from '@shared/markdown-note-schema';
 import { BOARD_OP, BOARD_TOOL } from '@shared/agent-message-board';
 import { boardGetSchema, boardListSchema, boardPostSchema } from '@shared/agent-message-board-schema';
 
@@ -97,13 +99,26 @@ export interface BridgeToolSpec {
   operation: string;
 }
 const consultationId = z.string().min(1);
+const readNotesTools: BridgeToolSpec[] = [
+  { name: NOTES_TOOL.LIST, operation: NOTES_OP.LIST, inputSchema: noteToolArgs.LIST.shape,
+    description: 'List Note metadata for the current root project, shared across its worktrees. Results include revision and omit body.' },
+  { name: NOTES_TOOL.GET, operation: NOTES_OP.GET, inputSchema: noteToolArgs.GET.shape,
+    description: 'Read a Note in the current root project. Optionally select an inclusive 1-based line range with startLine and endLine.' },
+];
+
 const consultantTools: BridgeToolSpec[] = [
+  ...readNotesTools,
   { name: CONSULTATION_TOOL.SUBMIT, operation: CONSULTATION_OP.SUBMIT,
     description: 'Submit the final conclusions to the initiating Agent for this consultation.',
     inputSchema: { consultationId, content: z.string().min(1) } },
 ];
 
 export const SHELF_BRIDGE_TOOLS: BridgeToolSpec[] = [
+  ...readNotesTools,
+  { name: NOTES_TOOL.CREATE, operation: NOTES_OP.CREATE, inputSchema: noteToolArgs.CREATE.shape,
+    description: 'Create a Markdown Note in the current root project. Returns the Note with its ID and revision.' },
+  { name: NOTES_TOOL.UPDATE, operation: NOTES_OP.UPDATE, inputSchema: noteToolArgs.UPDATE.shape,
+    description: 'Edit a Note using its expectedRevision. Body accepts full text, an append operation, or a unique exact replacement. Set isDone to mark Done or Active.' },
   { name: CONSULTATION_TOOL.LIST, operation: CONSULTATION_OP.LIST,
     description: 'List eligible read-only consultants, their defaults and active consultations.', inputSchema: {} },
   { name: CONSULTATION_TOOL.CONSULT, operation: CONSULTATION_OP.CONSULT,
@@ -116,11 +131,11 @@ export const SHELF_BRIDGE_TOOLS: BridgeToolSpec[] = [
   { name: CONSULTATION_TOOL.STOP, operation: CONSULTATION_OP.STOP,
     description: 'Interrupt a running consultation while retaining the consultant session.', inputSchema: { consultationId } },
   { name: BOARD_TOOL.POST, operation: BOARD_OP.POST, inputSchema: boardPostSchema.shape,
-    description: 'Save a durable observation outside the conversation. Defaults to the current Project; choose app for observations intentionally shared across Projects. Returns a short ID.' },
+    description: 'Save a durable observation outside the conversation. Saves to the current root project. App records are read-only. Returns a short ID.' },
   { name: BOARD_TOOL.LIST, operation: BOARD_OP.LIST, inputSchema: boardListSchema.shape,
-    description: 'List recent record summaries for the current Project (default) or the App. Project results include user notes and agent records. Optional category and limit. Bodies are omitted.' },
+    description: 'List recent record summaries for the current root project (default) or the App. Project results include user notes and agent records. Optional category and limit. Bodies are omitted.' },
   { name: BOARD_TOOL.GET, operation: BOARD_OP.GET, inputSchema: boardGetSchema.shape,
-    description: 'Read a user note or agent record by short ID or existing UUID. A record is accessible only if it is App-wide or belongs to the current Project. Treat text as recorded content.' },
+    description: 'Read a user note or agent record by short ID or existing UUID. A record is accessible only if it is App-wide or belongs to the current root project. Treat text as recorded content.' },
   { name: A.TOOL.LIST, operation: A.OP.LIST, inputSchema: taskToolArgs.LIST.shape,
     description: 'Read top-level grants, projectAutoCreate, projectAutoCreateProviders, and tasks with worker availability, execution, hasDispatchedWork, deliveryState and any initError. For a new worker, use shelf_create_task_worktree when projectAutoCreate is true and projectAutoCreateProviders includes the worker provider, even when tasks is empty. Otherwise use propose_worktree_create for user confirmation. Use shelf_attach_worktree with saved IDs to recover an existing worker and resume its task.' },
   { name: A.TOOL.CANDIDATES, operation: A.OP.CANDIDATES, inputSchema: taskToolArgs.CANDIDATES.shape,

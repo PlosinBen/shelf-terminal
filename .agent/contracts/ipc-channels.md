@@ -189,21 +189,22 @@ In-page text search for DOM-based tabs (agent / web), which have no xterm `Searc
 
 ## notes (`shelfApi.notes`)
 
-The Agent Board is available next to user Notes. Its read-only `shelfApi.agentBoard.list(projectId, scope)` and `shelfApi.agentBoard.get(projectId, id)` invoke `agent-board:list` and `agent-board:get`. The handlers require an existing Project and restrict results to agent-origin records. The Notes IPC surface operates on user-origin records. Both use the same repository and receive data independent of the persisted schema version.
-
-Per-project Markdown notes store image filenames. The renderer calls `readImage(projectId, filename)` for bytes and renders a Blob URL.
+Agent Board provides a read-only projection of agent-origin records for the same root, plus legacy App records. Main resolves `projectId` through its canonical Project collection. Notes and Board see the same root storage as MCP.
 
 | Method | Shape |
 |--------|-------|
-| `list(projectId)` | invoke `notes:list` → note metadata list |
-| `get(projectId, noteId)` | invoke `notes:get` → note |
-| `create(projectId)` | invoke `notes:create` → new note |
-| `quickCreate(projectId, body, images = [])` | invoke `notes:quick-create` |
-| `update(projectId, noteId, patch: { title?, isDone?, body?, images? })` | invoke `notes:update` |
-| `delete(projectId, noteId)` | invoke `notes:delete` |
-| `deleteAllDone(projectId)` | invoke `notes:delete-all-done` → `number` (deleted count) |
-| `saveImage(projectId, buffer: ArrayBuffer, ext)` | invoke `notes:save-image` → `string` (filename) |
-| `readImage(projectId, filename)` | invoke `notes:read-image` → `ArrayBuffer | null` |
+| `list(projectId)` | User Note metadata with `revision` |
+| `get(projectId, noteId)` | User Note with body and images |
+| `listRoot(projectId)` | Both origins as `MarkdownNoteSummary[]` |
+| `getRoot(projectId, noteId)` | Full `MarkdownNote` or null |
+| `onChanged(callback)` | Subscribe to committed root changes. Callback receives `rootId` and subscription returns a disposer |
+| `create(projectId)` | Blank user Note metadata |
+| `quickCreate(projectId, body, images = [])` | Derive title and publish with `QuickNoteImage[]` attachments |
+| `update(projectId, noteId, patch)` | Changes `title`, `isDone`, `body` or `images` at `expectedRevision`. Resolves to `MarkdownNoteUpdateResult` or null |
+| `delete(projectId, noteId, expectedRevision)` | Delegate to the configured Trash operation |
+| `deleteAllDone(projectId, targets)` | Validate confirmed Done Note IDs and revisions before requesting Trash moves and returning the moved count |
+| `saveImage(projectId, noteId, buffer, ext)` | Write attachment bytes and return the generated filename |
+| `readImage(projectId, noteId, filename)` | Read attachment bytes as `ArrayBuffer \| null` |
 
 ## skills (`shelfApi.skills`)
 

@@ -21,6 +21,10 @@ import { createClaudeBackend } from './providers/claude';
 // Independent expectations: changing a shared definition must not silently change
 // both adapters and make parity alone pass.
 const cases = [
+  { name: 'list_notes', op: 'notes.list', args: { isDone: false } },
+  { name: 'get_note', op: 'notes.get', args: { id: '0123abcd', startLine: 2, endLine: 3 } },
+  { name: 'create_note', op: 'notes.create', args: { title: 'Note', body: 'Draft' } },
+  { name: 'update_note', op: 'notes.update', args: { id: '0123abcd', expectedRevision: 2, body: { kind: 'append', text: '\nNext' } } },
   { name: 'shelf_list_consultants', op: 'consultation.list', args: {} },
   { name: 'shelf_consult_agent', op: 'consultation.consult', args: { provider: CODEX_PROVIDER, prompt: 'review', model: 'model', effort: 'low', consultationId: undefined } },
   { name: 'shelf_get_consultation', op: 'consultation.get', args: { consultationId: 'consult-1' } },
@@ -190,7 +194,7 @@ describe('Shelf tool contracts across Claude SDK and HTTP MCP', () => {
   });
 });
 
-it.each(['Claude', 'HTTP'])('%s consultant only advertises and dispatches submission', async adapter => {
+it.each(['Claude', 'HTTP'])('%s consultant advertises read-only Notes and submission', async adapter => {
   const client = new Client({ name: 'consultant-contract-test', version: '1' });
   const authority = createShelfMcpAuthority();
   const host = adapter === 'HTTP'
@@ -205,9 +209,9 @@ it.each(['Claude', 'HTTP'])('%s consultant only advertises and dispatches submis
       await sdk!.instance.connect(serverTransport);
       await client.connect(clientTransport);
     }
-    expect((await client.listTools()).tools.map(tool => tool.name)).toEqual(['shelf_submit_consultation']);
+    expect((await client.listTools()).tools.map(tool => tool.name)).toEqual(['list_notes', 'get_note', 'shelf_submit_consultation']);
     callMainMock.mockReset();
-    for (const { name, args } of cases) {
+    for (const { name, args } of cases.filter(candidate => !['list_notes', 'get_note'].includes(candidate.name))) {
       await expect(client.callTool({ name, arguments: args })).resolves.toMatchObject({ isError: true });
     }
     await expect(client.callTool({

@@ -106,3 +106,8 @@ Sidebar visibility is a projection over authoritative visual order, not a second
 The Shell mounts all main-window project sessions in one DOM. Stable project and tab keys preserve live terminals, Web guests and Agent sessions across selection and sidebar reordering. The active project and pane determine which mounted views are visible. Sidebar rows subscribe to the Agent activity for their own tabs so background execution updates the rail and tooltip.
 
 Main sends Autopilot worker open and remove requests to the Shell. It waits for the worker session to become available before delivering the assignment. A worker can receive and process the assignment in a hidden Agent view while the active project keeps input focus. The native Stop delegation confirmation returns the user's selection to the initiating Shell.
+
+
+## Notes storage during Project removal
+
+When a worktree's root remains live, the Notes service completes cutover while the canonical snapshot still includes the worktree. The Project repository stages local cleanup intentions before saving the removal. A whole-root removal stages the authorized group directly. Post-commit cleanup uses the root Notes queue to serialize local removal with Note operations. Restart recovery checks the persisted configuration before allowing any pending storage removal. Notes access resolves ownership from the live canonical collection.
