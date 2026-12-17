@@ -12,6 +12,7 @@ import { AUTOPILOT } from '../src/shared/autopilot';
 import { LOCAL_DOCUMENT_SCHEME } from '../src/shared/link-open-intent';
 import { PROJECT_EDIT_FIELD, PROJECT_MUTATION } from '../src/shared/project-mutations';
 import { NOTE_ASSIGNMENT, type WorkNoteSelection } from '../src/shared/note-assignment';
+import { AutopilotTasks } from '../src/main/agent/autopilot-tasks';
 import { NOTES_OP } from '../src/shared/markdown-note';
 
 // Real main, IPC and queue; only the model is fake. Legacy result-slot and
@@ -458,18 +459,27 @@ test.describe('unified Autopilot takeover', () => {
     const filename = updated!.images[0];
     expect(await page.evaluate(async ({ id, filename }) =>
       (await window.shelfApi.notes.readImage('base', id, filename))?.byteLength, { id, filename })).toBeGreaterThan(0);
+    await expect(page.evaluate(id => window.shelfApi.notes.update('base', id, { expectedRevision: 3, isDone: false }),
+      notes.first.id)).rejects.toThrow('acceptance is pending');
+    await expect(page.evaluate(id => window.shelfApi.notes.delete('base', id, 3), notes.first.id)).rejects.toThrow();
     await connectToProject(page);
+    if (!(await sidebar().isVisible())) await openSidebar();
+    const pendingWorker = panel().locator('.autopilot-worker');
+    await pendingWorker.locator('.autopilot-worker-toggle').click();
+    await expect(pendingWorker.getByRole('button', { name: 'Retry acceptance' })).toBeEnabled();
     await page.getByRole('button', { name: 'Notes', exact: true }).click();
     const panel = page.getByRole('complementary', { name: 'Notes' });
     await panel.getByRole('button', { name: /^Handoff/ }).click();
     await expect(panel.getByText('Worker verification')).toBeVisible();
     await panel.screenshot({ path: info.outputPath('notes-handoff-after-restart.png') });
   });
-  test('persists structured Work Note rounds and lets the desktop accept or reclaim while the worker is offline', async () => {
+  test('persists structured Work Note rounds and lets the desktop accept or reclaim while the worker is offline', async ({}, info) => {
     test.setTimeout(150_000);
     const notes = await page.evaluate(async () => {
       const create = async (title: string) => {
-        const note = await window.shelfApi.notes.quickCreate('base', '# ' + title);
+        const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwAB/erUqhAAAAAASUVORK5CYII='), char => char.charCodeAt(0));
+        const note = await window.shelfApi.notes.quickCreate('base', '# ' + title,
+          title === 'First Work' ? [{ ext: 'png', buffer: png.buffer }] : []);
         return { id: note!.id, revision: note!.revision };
       };
       return { first: await create('First Work'), second: await create('Second Work'), reference: await create('Reference') };
@@ -518,19 +528,78 @@ test.describe('unified Autopilot takeover', () => {
     expect((await assignments()).map(assignment => assignment.noteId)).toEqual([notes.first.id, notes.second.id]);
     await spike();
     await expect((await activeProject()).locator('.agent-msg-user', { hasText: `Work Note: ${notes.second.id}` })).toHaveCount(1);
-    await app.close();
+    await main();
+    const row = panel().locator('.autopilot-worker');
+    await row.locator('.autopilot-worker-toggle').click();
+    await expect(row.getByText('References · Reference', { exact: true })).toHaveCount(2);
+    await expect(row.getByText('First Work', { exact: true })).toBeVisible();
+    await expect(row.getByText('Second Work', { exact: true })).toBeVisible();
+    await row.screenshot({ path: info.outputPath('worker-multiple-notes.png') });
+    const tasksPath = path.join(userData, 'autopilot-tasks.json');
+    const beforeAccept = fs.readFileSync(tasksPath);
+    const [assigned] = await assignments();
+    await expect(page.evaluate(({ note, assignment }) => window.shelfApi.autopilot.changeNoteAssignment('base', {
+      id: note.id, revision: 2, assignmentId: assignment.assignmentId, delegationId: assignment.delegationId, action: 'accept',
+    }), { note: notes.first, assignment: assigned })).resolves.toEqual({ ok: true });
+    expect(await page.evaluate(id => window.shelfApi.notes.getRoot('base', id), notes.first.id)).toMatchObject({ isDone: true, revision: 3 });
+    await closeTestApp(app);
+    // Main's fault-injection unit tests cover the failed write. Reopen the same durable
+    // state here by restoring the acceptance intent while leaving the real Done write in place.
+    fs.writeFileSync(tasksPath, beforeAccept);
+    const persistedTasks = new AutopilotTasks(tasksPath);
+    persistedTasks.changeNoteAssignment(persistedTasks.noteAssignment('base', notes.first.id)!, 2);
     await launch();
     const [first, second] = await assignments();
     expect(first).toMatchObject({ noteId: notes.first.id, delegationId: entry.id, worker: { agentViewId: entry.spike.agentViewId } });
     const change = (note: typeof notes.first, assignment: typeof first, action: typeof NOTE_ASSIGNMENT.ACTION[keyof typeof NOTE_ASSIGNMENT.ACTION]) =>
       page.evaluate(request => window.shelfApi.autopilot.changeNoteAssignment('base', request),
         { ...note, action, assignmentId: assignment.assignmentId, delegationId: assignment.delegationId });
-    await expect(change({ ...notes.first, revision: 2 }, first, NOTE_ASSIGNMENT.ACTION.ACCEPT)).resolves.toEqual({ ok: true });
-    await expect(change(notes.second, second, NOTE_ASSIGNMENT.ACTION.RECLAIM)).resolves.toEqual({ ok: true });
-    expect(await assignments()).toEqual([]);
+    await connectToProject(page);
+    await page.getByRole('button', { name: 'Notes', exact: true }).click();
+    const notesPanel = page.getByRole('complementary', { name: 'Notes' });
+    await expect(notesPanel.getByRole('button', { name: /^First Work/ })).toContainText('Assigned');
+    await notesPanel.screenshot({ path: info.outputPath('assigned-list-400.png'), scale: 'css' });
+    await notesPanel.getByRole('button', { name: /^First Work/ }).click();
+    await notesPanel.screenshot({ path: info.outputPath('acceptance-retry-400.png'), scale: 'css' });
+    await notesPanel.getByRole('button', { name: /Back/ }).click();
+    await notesPanel.getByRole('separator', { name: 'Resize Notes' }).press('Home');
+    await notesPanel.screenshot({ path: info.outputPath('assigned-list-280.png'), scale: 'css' });
+    await notesPanel.getByRole('button', { name: /^First Work/ }).click();
+    await expect(notesPanel.getByRole('button', { name: 'Move to Trash' })).toBeDisabled();
+    await expect(notesPanel.getByRole('button', { name: 'Mark active' })).toHaveCount(0);
+    const retry = notesPanel.getByRole('button', { name: 'Retry acceptance' });
+    await expect(retry).toBeEnabled();
+    await notesPanel.screenshot({ path: info.outputPath('acceptance-retry-280.png'), scale: 'css' });
+    const confirmRetry = await stubNativeConfirmation(app, true);
+    await retry.click();
+    await expect.poll(async () => (await assignments()).map(item => item.noteId)).toEqual([notes.second.id]);
+    expect((await confirmRetry())?.message).toContain('First Work');
+    await openSidebar();
+    const offline = panel().locator('.autopilot-worker');
+    await offline.locator('.autopilot-worker-toggle').click();
+    await expect(offline.getByText('Second Work', { exact: true })).toBeVisible();
+    await expect(offline.getByText('First Work', { exact: true })).toHaveCount(0);
+    await offline.screenshot({ path: info.outputPath('offline-reclaim.png'), scale: 'css' });
+    const confirmReclaim = await stubNativeConfirmation(app, true);
+    await offline.getByRole('button', { name: 'Reclaim assignment' }).click();
+    await expect.poll(assignments).toEqual([]);
+    expect((await confirmReclaim())?.message).toContain('does not guarantee');
+    await expect(change(notes.second, second, NOTE_ASSIGNMENT.ACTION.RECLAIM)).rejects.toThrow('assignment or caller changed');
+    expect(await rounds()).toEqual([]);
     const states = await page.evaluate(ids => Promise.all(ids.map(id => window.shelfApi.notes.getRoot('base', id))),
       [notes.first.id, notes.second.id]);
     expect(states).toMatchObject([{ isDone: true, revision: 3 }, { isDone: false, revision: notes.second.revision }]);
+    const worktree = page.locator('.sidebar-item.worktree-child');
+    await worktree.click({ button: 'right' });
+    await page.locator('.context-menu-item', { hasText: 'Finish' }).click();
+    const finish = await worktreePanel(page, '.worktree-close-dialog');
+    await finish.getByRole('button', { name: 'Finish', exact: true }).click();
+    await expect(worktree).toHaveCount(0);
+    expect(await page.evaluate(async id => {
+      const note = (await window.shelfApi.notes.getRoot('base', id))!;
+      const image = await window.shelfApi.notes.readImage('base', id, note.images[0]);
+      return { revision: note.revision, imageBytes: image?.byteLength };
+    }, notes.first.id)).toEqual({ revision: 3, imageBytes: 68 });
   });
   test('a reconnected parent can send a retained report without resuming a task', async ({}, info) => {
     await selectAndStart();

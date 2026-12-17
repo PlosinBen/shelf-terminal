@@ -4,7 +4,8 @@ import { useId, useRef, useState } from 'react';
 import type { RootMarkdownNoteSummary } from '@shared/markdown-note';
 import { PanelActionBar, PanelButton } from './PanelContent';
 import { NoteDetails } from './NotesList';
-import { assignedLabel, type NoteAssignment, type WorkNoteSelection } from './note-assignments';
+import { assignedLabel } from './note-assignments';
+import type { NoteAssignment, WorkNoteSelection } from '@shared/note-assignment';
 
 export function WorkNotePicker({ projectId, notes, assignments, selection, onChange, onAdded, onSavingChange, disabled }: {
   projectId: string;

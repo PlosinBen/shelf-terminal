@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RootMarkdownNoteSummary } from '@shared/markdown-note';
 import { PanelActionBar, PanelButton, StatusBadge } from '../PanelContent';
-import { assignedLabel, confirmNoteAction, NOTE_ACTION, noteAssignmentApi, type NoteAssignment, type WorkNoteRound } from '../note-assignments';
+import { acceptanceLabel, assignedLabel, confirmNoteAction } from '../note-assignments';
+import { NOTE_ASSIGNMENT, type NoteAssignment, type NoteAssignmentAction, type WorkNoteRound } from '@shared/note-assignment';
 
 export function WorkerNoteDetails({ projectId, assignments, rounds, running, refresh }: {
   projectId: string;
@@ -33,7 +34,7 @@ export function WorkerNoteDetails({ projectId, assignments, rounds, running, ref
   }, [projectId]);
 
   const titleFor = (id: string) => notes.find(note => note.id === id)?.title || id;
-  async function change(assignment: NoteAssignment, action: typeof NOTE_ACTION[keyof typeof NOTE_ACTION]) {
+  async function change(assignment: NoteAssignment, action: NoteAssignmentAction['action']) {
     if (changeInFlight.current) return;
     changeInFlight.current = true;
     setPending(true);
@@ -41,7 +42,7 @@ export function WorkerNoteDetails({ projectId, assignments, rounds, running, ref
     try {
       const [note, latest] = await Promise.all([
         window.shelfApi.notes.getRoot(projectId, assignment.noteId),
-        noteAssignmentApi().noteAssignments?.(projectId),
+        window.shelfApi.autopilot.noteAssignments(projectId),
       ]);
       const current = latest?.find(item => item.noteId === assignment.noteId && item.delegationId === assignment.delegationId
         && item.assignmentId === assignment.assignmentId);
@@ -57,32 +58,25 @@ export function WorkerNoteDetails({ projectId, assignments, rounds, running, ref
     }
   }
 
-  const currentRounds = assignments.map(assignment => {
-    const latest = [...rounds].reverse().find(round => round.assignmentId === assignment.assignmentId);
-    return { assignment, latest };
-  });
-  const historicalRounds = rounds.filter(round => !currentRounds.some(({ latest }) => latest?.workId === round.workId));
+  const currentRounds = assignments.map(assignment => ({
+    assignment,
+    latest: rounds.find(round => round.assignmentId === assignment.assignmentId),
+    note: notes.find(note => note.id === assignment.noteId),
+  }));
   return <>
     <h4 ref={heading} tabIndex={-1} className="autopilot-note-heading">Work Notes</h4>
     {error && <div role="alert">{error}</div>}
-    {currentRounds.map(({ assignment, latest }) => <div className="autopilot-note-detail" key={assignment.assignmentId}>
+    {currentRounds.map(({ assignment, latest, note }) => <div className="autopilot-note-detail" key={assignment.assignmentId}>
       <strong>{titleFor(assignment.noteId)}</strong>
       <StatusBadge className="notes-assigned-badge">{assignedLabel(assignment)}</StatusBadge>
       {!!latest?.referenceNotes?.length && <div>References · {latest.referenceNotes.map(note => titleFor(note.id)).join(' · ')}</div>}
-      {noteAssignmentApi().changeNoteAssignment && <PanelActionBar>
-        <PanelButton disabled={pending || running || !notes.some(note => note.id === assignment.noteId)}
-          onClick={() => change(assignment, NOTE_ACTION.ACCEPT)}>Accept &amp; mark done</PanelButton>
-        <PanelButton variant="danger" disabled={pending || !notes.some(note => note.id === assignment.noteId)}
-          onClick={() => change(assignment, NOTE_ACTION.RECLAIM)}>Reclaim assignment</PanelButton>
-      </PanelActionBar>}
+      {assignment.acceptingRevision !== undefined && <small>Acceptance is pending.</small>}
+      <PanelActionBar>
+        <PanelButton disabled={pending || !note || (running && assignment.acceptingRevision === undefined)}
+          onClick={() => change(assignment, NOTE_ASSIGNMENT.ACTION.ACCEPT)}>{acceptanceLabel(assignment)}</PanelButton>
+        <PanelButton variant="danger" disabled={pending || !note || note.isDone}
+          onClick={() => change(assignment, NOTE_ASSIGNMENT.ACTION.RECLAIM)}>Reclaim assignment</PanelButton>
+      </PanelActionBar>
     </div>)}
-    {historicalRounds.length > 0 && <details>
-      <summary>Work Note history</summary>
-      {historicalRounds.map(round => <div className="autopilot-note-detail" key={round.workId}>
-        <strong>{titleFor(round.workNote.id)}</strong>
-        <small>Round {round.workId} · Revision {round.workNote.revision}</small>
-        {!!round.referenceNotes?.length && <div>References · {round.referenceNotes.map(note => titleFor(note.id)).join(' · ')}</div>}
-      </div>)}
-    </details>}
   </>;
 }

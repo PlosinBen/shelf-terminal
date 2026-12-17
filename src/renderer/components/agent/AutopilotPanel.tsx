@@ -254,7 +254,7 @@ export function AutopilotPanel({ owner, projectName, onConfirmStop }: {
         return <WorkerRow key={worker.id} worker={worker} busy={busy.includes(worker.id)} parentUnavailable={compact}
           onConfirmStop={onConfirmStop} onResume={resume} resumePending={resuming}
           operationError={workerErrors[worker.id]}
-          noteDetails={assignments.length || rounds.length ? <WorkerNoteDetails projectId={owner.parent.projectId}
+          noteDetails={assignments.length ? <WorkerNoteDetails projectId={owner.parent.projectId}
             assignments={assignments} rounds={rounds} running={!!worker.entry?.spike.running} refresh={noteState.refresh} /> : undefined}
           resumeError={resumeError?.delegationId === worker.id ? resumeError.message : undefined} />;
       })}

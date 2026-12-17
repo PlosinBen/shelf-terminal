@@ -311,6 +311,9 @@ Channels are defined by `AUTOPILOT_IPC` in `src/shared/agent-delegation.ts`.
 | Method | Purpose |
 |---|---|
 | `current()` / `control(action)` | Read task state or submit a task control action. |
+| `noteAssignments(projectId)` | Read effective Work Note assignments for the authorized root. |
+| `noteRounds(projectId)` | Read the latest round for each effective assignment in that root. |
+| `changeNoteAssignment(projectId, action)` | Submit accept or reclaim with the shared `NoteAssignmentAction`. Main checks the authorized project, delegation, assignment and Note revision. |
 | `startup(id,text,notes)` / `settle(id,error?)` | Submit startup content or settle the desktop request. |
 | `onUpdate(cb)` | Receive the task snapshot and optional first-assignment View. |
 | `onWorker(kind,cb)` | Subscribe to desktop worker open or remove requests. Both subscription methods return an unsubscribe function. |

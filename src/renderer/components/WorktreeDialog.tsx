@@ -1,6 +1,7 @@
 import type { RootMarkdownNoteSummary } from '@shared/markdown-note';
 import { WorkNotePicker } from './WorkNotePicker';
-import { noteAssignmentApi, useNoteAssignments, workNotePrefill, type NoteAssignment, type WorkNoteSelection } from './note-assignments';
+import { useNoteAssignments } from './note-assignments';
+import type { NoteAssignment, WorkNoteSelection } from '@shared/note-assignment';
 import { selectAgentProfile } from '@shared/agent-profiles';
 import { reportWorktreeError } from '../worktree-agent-input';
 import { AutopilotGrants } from './agent/AutopilotGrants';
@@ -182,7 +183,7 @@ export function WorktreeDialog() {
       const requestGeneration = ++requestGenerationRef.current;
       const prefilledNotePaths = normalizeWorktreePrefillNotePaths(prefill?.notePaths);
       setProjectId(targetProjectId);
-      const selection = workNotePrefill(prefill);
+      const selection = { workNote: prefill?.workNote, referenceNotes: prefill?.referenceNotes };
       setWorkNotes(selection);
       setLegacyHandoff(!selection.workNote && !selection.referenceNotes?.length && prefilledNotePaths.length > 0);
       setRootNotes([]);
@@ -237,8 +238,6 @@ export function WorktreeDialog() {
               const selectedPrefills = prefilledNotePaths.filter((path) => availablePaths.has(path));
               if (selectedPrefills.length > 0) {
                 setSelectedNotes(new Set(selectedPrefills));
-              } else if (prefilledNotePaths.length === 0 && result.notes.length === 1 && !noteAssignmentApi().noteAssignments) {
-                setSelectedNotes(new Set([result.notes[0].path]));
               }
             })
             .catch((err) => {
@@ -327,10 +326,9 @@ export function WorktreeDialog() {
     let created = false;
     try {
       if (useWorkNote) {
-        const notesApi = noteAssignmentApi();
         try {
           const [latest, assignments] = await Promise.all([
-            window.shelfApi.notes.listRoot(proj.id), notesApi.noteAssignments!(proj.id),
+            window.shelfApi.notes.listRoot(proj.id), window.shelfApi.autopilot.noteAssignments(proj.id),
           ]);
           const conflict = validateWorkNoteSelection(workNotes, latest, assignments);
           if (conflict) throw new Error(conflict);
@@ -688,9 +686,10 @@ export function WorktreeDialog() {
             {workNoteIssue && <small>{workNoteIssue}</small>}
           </div>}
           {featureNoteDir && (
-            <details open={!assignmentState.enabled || undefined} className="worktree-note-picker">
+            <details key={requestGenerationRef.current} className="worktree-note-picker">
               <summary className="worktree-note-picker-label">
                 Feature notes · Legacy files <code className="worktree-note-dir">{featureNoteDir}</code>
+                {selectedNotes.size > 0 && <> · {selectedNotes.size} selected for migration</>}
               </summary>
               {assignmentState.enabled && parentViewId && <label>
                 <input type="checkbox" checked={legacyHandoff} disabled={creating || addingWorkNote}

@@ -47,3 +47,9 @@ Begin every user-facing final reply in natural language with `Ben,`. If the requ
 - **套件升級後測試失敗**時，建立工作 note 並依 `development-flow` 處理。若需修改 source 或 tests，先走 Shelf handoff。
 - **隨 code 變更的文件**與 code 放在同一個 worktree，同批交付。
 - **缺少 `shelf-worktree-handoff`、`development-flow` 或必要的 Shelf 工具**時，立即停止需要隔離的工作並回報阻礙。Worktree 的建立、接續和收尾一律走 Shelf handoff。
+
+## Work Notes 與 Autopilot
+
+- 目前版本提供新版 Notes MCP 時，正式開發派工指定一份 Active 工作 Note，並帶上該 Note 的 ID 與 revision。共用規格可作為同 root 的參考 Notes。續派同一工作時沿用工作 Note 並取得最新 revision。
+- 驗收前先核對回報與整合結果，再使用專用的指派驗收。收回保留 Active Note 與工作樹。等待、斷線及中斷當輪都可能仍有有效指派。
+- 舊任務或目前版本缺少新版 MCP 時，沿用既有相容接續。選取舊 Feature Note 檔案時，保留既有搬移、還原與關閉檢查。

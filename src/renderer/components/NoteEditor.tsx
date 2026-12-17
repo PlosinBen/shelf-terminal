@@ -1,4 +1,5 @@
-import { confirmNoteAction, NOTE_ACTION, noteAssignmentApi, type NoteAssignment } from './note-assignments';
+import { acceptanceLabel, confirmNoteAction } from './note-assignments';
+import { NOTE_ASSIGNMENT, type NoteAssignment } from '@shared/note-assignment';
 import { PanelActionBar, PanelButton, PanelEmptyState } from './PanelContent';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, useId, forwardRef, useImperativeHandle } from 'react';
 import { useStore, closeRightSidebar, setChatStage, setActiveTab, getProjectById, getProjectIndexById } from '../store';
@@ -37,6 +38,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   projectId, noteId, onAfterSave, onRemoved, onRequestBack, isNew, author, sourceProject, assignment, statusBlocked, onAssignmentChanged,
 }, ref) {
   const data = window.shelfApi.notes;
+  const acceptancePending = assignment?.acceptingRevision !== undefined;
   const { projects } = useStore();
   const project = projects.find(project => project.id === projectId);
   // Send to Chat is only enabled when this project has at least one agent
@@ -230,7 +232,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   }, [onRequestBack, assignment, statusBlocked]);
 
   const addImages = useCallback((files: PastedItem[]) => {
-    if (!files.length || closingRef.current || blockedRef.current) return;
+    if (!files.length || acceptancePending || closingRef.current || blockedRef.current) return;
     const paste = (async () => {
       await pendingSave.current;
       if (blockedRef.current) return;
@@ -256,7 +258,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
       pendingPastes.current.delete(paste);
       setStagingImages(pendingPastes.current.size > 0);
     });
-  }, [data, projectId, noteId]);
+  }, [data, projectId, noteId, acceptancePending]);
 
   const handlePaste = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const files = parseDataTransfer(event.clipboardData).filter(item => item.kind === 'file' && item.isImage);
@@ -316,7 +318,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
       if (revision === undefined) return;
       if (!(await matchesSavedRevision())) throw new Error('This Work Note changed elsewhere. Review the latest revision before accepting.');
       const accepted = await confirmNoteAction(projectId,
-        { id: noteId, revision, title: lastSavedRef.current.title }, assignment, NOTE_ACTION.ACCEPT);
+        { id: noteId, revision, title: lastSavedRef.current.title }, assignment, NOTE_ASSIGNMENT.ACTION.ACCEPT);
       if (accepted) {
         onAssignmentChanged?.();
         onAfterSave();
@@ -421,6 +423,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
           className="notes-title-input"
           placeholder="Title"
           aria-label="Note title"
+          readOnly={acceptancePending}
           maxLength={300}
           value={title}
           onChange={(e) => { setTitle(e.target.value); setTitleOverridden(true); }}
@@ -442,11 +445,12 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
           className={`notes-mode-btn ${mode === 'edit' ? 'active' : ''}`}
           aria-pressed={mode === 'edit'}
           onClick={() => switchMode('edit')}
+          disabled={acceptancePending}
         >
           Edit
         </PanelButton>
         {mode === 'edit' && <>
-          <PanelButton disabled={stagingImages || !!blocked} onClick={() => document.getElementById(imageInputId)?.click()}>Attach image</PanelButton>
+          <PanelButton disabled={acceptancePending || stagingImages || !!blocked} onClick={() => document.getElementById(imageInputId)?.click()}>Attach image</PanelButton>
           <input hidden id={imageInputId} type="file" accept="image/*" multiple onChange={event => {
             const transfer = new DataTransfer();
             for (const file of Array.from(event.currentTarget.files ?? [])) transfer.items.add(file);
@@ -454,8 +458,8 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
             event.currentTarget.value = '';
           }} />
         </>}
-        {assignment ? <PanelButton disabled={!!blocked || statusBlocked || !noteAssignmentApi().changeNoteAssignment}
-          onClick={handleAccept}>Accept &amp; mark done</PanelButton>
+        {assignment ? <PanelButton disabled={!!blocked || statusBlocked}
+          onClick={handleAccept}>{acceptanceLabel(assignment)}</PanelButton>
           : <PanelButton disabled={!!blocked || statusBlocked} onClick={() => handleToggleDone(!isDone)}>
             {isDone ? 'Mark active' : 'Mark done'}
           </PanelButton>}
@@ -471,7 +475,9 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
           Move to Trash
         </PanelButton>
       </PanelActionBar>
-      {assignment && <p className="notes-assignment-hint">Move to Trash becomes available after the assignment ends.</p>}
+      {assignment && <p className="notes-assignment-hint">{acceptancePending
+        ? 'Acceptance is pending. Retry to finish releasing the assignment.'
+        : 'Move to Trash becomes available after the assignment ends.'}</p>}
       {saveError && <div className="notes-save-error" role="alert">{saveError}</div>}
       {blocked && <PanelActionBar className="notes-conflict-actions">
         <PanelButton onClick={copyDraft}>Copy draft</PanelButton>
@@ -487,6 +493,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
             ref={textareaRef}
             className="notes-textarea"
             value={body}
+            readOnly={acceptancePending}
             onChange={(e) => setBody(e.target.value)}
             onPaste={handlePaste}
             placeholder="Write in Markdown…"
@@ -507,7 +514,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
                 key={filename}
                 filename={filename}
                 readImage={readImage}
-                onRemove={mode === 'edit' ? () => removeImage(filename) : undefined}
+                onRemove={mode === 'edit' && !acceptancePending ? () => removeImage(filename) : undefined}
                 showFilename
               />
             ))}

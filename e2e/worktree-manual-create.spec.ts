@@ -9,6 +9,7 @@ import { closeTestApp, shelfModalPanel, modalDismissed, stubLocalFonts, connectT
 import { FAKE_TEST_ENV, FAKE_WORKTREE_MODEL } from '../src/agent-server/providers/fake/test-env';
 import { DELEGATION } from '../src/shared/agent-delegation';
 import { AUTOPILOT, developmentGrants } from '../src/shared/autopilot';
+import { NOTE_ASSIGNMENT } from '../src/shared/note-assignment';
 import { IPC } from '../src/shared/ipc-channels';
 import { LINK_OPEN } from '../src/shared/link-open-intent';
 import { CODEX_WORKER_PERMISSION } from '../src/shared/codex-worker-permission';
@@ -159,6 +160,8 @@ async function openNewWorktreeDialog(page: Page): Promise<ReturnType<Page['locat
   await page.locator('.context-menu-item', { hasText: 'New Worktree' }).click();
   const dialog = await worktreePanel(page, NEW_WORKTREE_DIALOG);
   await expect(dialog).toBeVisible({ timeout: 5_000 });
+  const legacy = dialog.locator('summary').filter({ hasText: 'Legacy files' });
+  if (await legacy.isVisible()) await legacy.click();
   return dialog;
 }
 
@@ -551,6 +554,60 @@ test.describe('user-initiated worktree create', () => {
       else await field.fill(previous);
       await expect(create).toBeEnabled();
     }
+  });
+
+  test('dispatches a manually selected Work Note without migrating legacy files', async ({}, info) => {
+    await openAgentFromProject(page);
+    const notes = await page.evaluate(async projectId => {
+      const create = async (title: string) => {
+        const note = await window.shelfApi.notes.quickCreate(projectId, '# ' + title);
+        return { id: note!.id, revision: note!.revision };
+      };
+      return { work: await create('Implement Notes UI'), reference: await create('Shared acceptance criteria') };
+    }, PROJECT_ID);
+    const parent = await activeProject();
+    const propose = (branch: string) => sendAgentPrompt(parent,
+      'apptool:worktree.propose_create:' + JSON.stringify({ branch, agent: CODEX_PROVIDER }));
+    await propose('feature/assigned-note');
+    const dialog = await worktreePanel(page, NEW_WORKTREE_DIALOG);
+    const create = dialog.getByRole('button', { name: 'Create & dispatch' });
+    await expect(create).toBeDisabled();
+    await dialog.getByRole('button', { name: 'Select Work Note' }).click();
+    await dialog.getByRole('radio', { name: /Implement Notes UI/ }).check();
+    await dialog.getByRole('button', { name: 'Select Reference Notes' }).click();
+    await expect(dialog.getByRole('checkbox', { name: /Implement Notes UI/ })).toBeDisabled();
+    await dialog.getByRole('checkbox', { name: /Shared acceptance criteria/ }).check();
+    await expect(dialog.locator('summary').filter({ hasText: 'Legacy files' })).not.toContainText('selected for migration');
+    await dialog.screenshot({ path: info.outputPath('new-worktree-assigned.png'), scale: 'css' });
+    await create.click();
+    await modalDismissed(dialog, 30_000);
+    await expect.poll(() => page.evaluate(id => window.shelfApi.autopilot.noteRounds(id), PROJECT_ID)).toMatchObject([
+      { workNote: notes.work, referenceNotes: [notes.reference] },
+    ]);
+    expect(fs.existsSync(path.join(repo, '.agent/features/demo.md'))).toBe(true);
+    await page.locator('.sidebar-item', { hasText: 'WT Base' }).first().click();
+    await propose('feature/available-notes');
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Select Work Note' }).click();
+    await expect(dialog.getByRole('radio', { name: /Implement Notes UI/ })).toBeDisabled();
+    await expect(dialog.getByText('Already assigned to another worker')).toBeVisible();
+    await dialog.screenshot({ path: info.outputPath('assigned-note-unavailable.png'), scale: 'css' });
+    const [original] = await page.evaluate(id => window.shelfApi.autopilot.noteAssignments(id), PROJECT_ID);
+    const reclaim = { ...notes.work, assignmentId: original.assignmentId, delegationId: original.delegationId,
+      action: NOTE_ASSIGNMENT.ACTION.RECLAIM };
+    await page.evaluate(({ projectId, reclaim }) => window.shelfApi.autopilot.changeNoteAssignment(projectId, reclaim), { projectId: PROJECT_ID, reclaim });
+    await expect(dialog.getByRole('radio', { name: /Implement Notes UI/ })).toBeEnabled();
+    await dialog.getByRole('radio', { name: /Implement Notes UI/ }).check();
+    await create.click();
+    await modalDismissed(dialog, 30_000);
+    await expect.poll(() => page.evaluate(id => window.shelfApi.autopilot.noteRounds(id), PROJECT_ID)).toMatchObject([
+      { workNote: notes.work, referenceNotes: [] },
+    ]);
+    const [round] = await page.evaluate(id => window.shelfApi.autopilot.noteRounds(id), PROJECT_ID);
+    expect(round.assignmentId).not.toBe(original.assignmentId);
+    expect(round.delegationId).not.toBe(original.delegationId);
+    await expect(page.evaluate(({ projectId, reclaim }) => window.shelfApi.autopilot.changeNoteAssignment(projectId, reclaim),
+      { projectId: PROJECT_ID, reclaim })).rejects.toThrow('assignment or caller changed');
   });
 
   test('picker lists all notes with status; selecting one migrates it and auto-connects', async () => {
@@ -2749,6 +2806,10 @@ test.describe('user-initiated worktree create', () => {
     await expect(dialog.locator('.worktree-input')).toHaveValue('feature/proposed');
     await expect(dialog.locator('.worktree-startup-tabs-override')).toHaveValue(CODEX_PROVIDER);
     await expect(dialog.locator('.worktree-startup-terminal')).toBeChecked();
+    const legacy = dialog.locator('summary').filter({ hasText: 'Legacy files' });
+    await expect(legacy).toContainText('1 selected for migration');
+    await expect(legacy.locator('..')).not.toHaveAttribute('open');
+    await legacy.click();
     await expect(
       dialog.locator('.worktree-note-row', { hasText: 'demo.md' }).locator('input[type="checkbox"]'),
     ).toBeChecked();
