@@ -96,6 +96,7 @@ App 授權案例從同專案另一個 Agent 分頁與 xterm 驗證背景入列�
 [Agent flows E2E](../e2e/agent-flows.spec.ts) 使用 fake provider，包含以下斷言。
 
 - 歷史圖片案例經 composer 貼上並送出截圖，核對檔名、整圖比例、原始尺寸與雙軸捲動、Close 及背景關閉、焦點及歷史捲動位置。Reconnect 案例從 SQLite 恢復只有圖片 data URL 的舊訊息，核對預設標題及 Escape 關閉。Playwright 輸出目錄保存整圖和原尺寸的 Electron 截圖。
+- Agent Reply 圖片案例從 fake provider 串流專案內 PNG／JPEG，量測一般及窄窗格的縮圖與訊息區捲動寬度，核對三種關閉方式、切換 View 和重開歷史。邊界案例核對越界、編碼、symlink、格式、失敗讀取、原始 HTML、工具卡與連結操作。Docker 和 SSH Agent deploy specs 另外從實際 worker 讀圖並檢查 symlink 的替代文字。
 
 - 狀態列案例以 Tab 與 Shift+Tab 驗證巡覽略過狀態列，並驗證額度 hover、滑鼠開啟設定選單後的鍵盤操作，以及關閉後回到 composer。Clear History 案例以鍵盤取消和確認，並切換到 Terminal 驗證原 View 隱藏時不會搶回焦點。[Selection panel E2E](../e2e/selection-panel.spec.ts) 驗證切換 Agent View 時收起狀態列選單。
 - 工作區焦點案例從 Projects header、body、Agent composer 連續按正反 Tab 和 Enter，核對專案選擇、composer 焦點及動態加入的原生按鈕。歷史案例以座標點背景、段落、巢狀文字、行內和區塊程式碼及摺疊卡標題，核對 Esc 外框與 Enter 送出原草稿。切到 Terminal 後用 PTY IPC 核對 Tab 仍到達該 Terminal。[MCP E2E](../e2e/mcp.spec.ts) 驗證多欄位表單循環及略過操作按鈕。

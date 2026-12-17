@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { ShelfModalSurface } from '../ShelfModalSurface';
 
-export function HistoryImage({ url, title }: { url: string; title: string }) {
+export function HistoryImage({ url, title, thumbnailAlt = '' }: { url: string; title: string; thumbnailAlt?: string }) {
   const headingId = useId();
   const [open, setOpen] = useState(false);
   const [originalSize, setOriginalSize] = useState(false);
@@ -15,7 +15,7 @@ export function HistoryImage({ url, title }: { url: string; title: string }) {
       event.stopPropagation();
       setOpen(true);
     }}>
-      <img src={url} className="agent-msg-image" alt="" />
+      <img src={url} className="agent-msg-image" alt={thumbnailAlt} />
     </button>
     {open && <ShelfModalSurface labelledBy={headingId} initialFocus=".link-preview-actions button" dismiss={close}>
       <div className="settings-overlay link-preview-overlay" onClick={event => {

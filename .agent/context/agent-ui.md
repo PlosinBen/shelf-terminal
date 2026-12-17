@@ -401,4 +401,6 @@ MessageList 另外訂閱三個全域設定欄位：Agent 顯示模式、命令�
 
 ## agent-ui#24 — Renderer Markdown 的 HTML 與連結邊界 · [Decision]
 
-Agent 訊息、Notes 與 Skills 預覽共用 Markdown renderer。原始 HTML 顯示為文字，Markdown 圖片顯示替代文字，避免預覽自動載入站外資源。HTTP、HTTPS、file、mailto 和無 scheme 的連結沿用 Link Open Gate，其餘 scheme 只顯示連結文字。Notes 貼上的圖片由獨立的 `NoteImage` 元件呈現。
+Agent 訊息、Notes 與 Skills 預覽共用 Markdown renderer。原始 HTML 顯示為文字，Markdown 圖片預設呈現替代文字，避免預覽自動載入站外資源。HTTP、HTTPS、file、mailto 和無 scheme 的連結沿用 Link Open Gate，其餘 scheme 只顯示連結文字。Notes 貼上的圖片由獨立的 `NoteImage` 元件呈現。
+
+已收完的 Agent Reply 可顯示所屬 Project 下的 PNG／JPEG。Main 由 Agent View 綁定取得 Project，核對路徑和圖片內容後才提供位元組。Renderer 對進入可見範圍的圖片建立暫時 Blob URL，離開訊息生命週期時釋放。載入失敗時顯示替代文字。單獨圖片沿用歷史附件的預覽。連結內的圖片維持原連結操作。

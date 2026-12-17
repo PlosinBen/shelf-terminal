@@ -339,6 +339,11 @@ only. See [delegation contract](agent-delegation.md).
 
 Main validates the Shelf top-level frame. A detached window can access history for its currently presented Project. Import and completion require the main window frame.
 
+## Agent Reply images (`shelfApi.agent.readReplyImage`)
+
+`readReplyImage(tabId, reference)` invokes `IPC.AGENT_READ_REPLY_IMAGE`. Main verifies ownership of the live Agent View before and after the read and resolves the path against the saved Project cwd. The method accepts project-contained relative and absolute paths for PNG and JPEG, including explicit hidden directories. Traversal, URL schemes, resource paths with symlink aliases, unsupported formats, and unavailable reads return `null`. The project root itself is resolved once for local reads.
+
+Reads use the Project's connector. SSH requires a live Unix control socket. Windows OpenSSH falls back to alt text because that connector opens independent connections. WSL requires an already running distro. Each read limits the input to 16 MiB and the declared raster to 16 Mi pixels. Main returns the validated MIME type, bytes and pixel count. Renderer coalesces in-flight requests, admits up to 16 image references per reply and limits the mounted images to 64 MiB encoded and 32 Mi pixels per window.
 
 ## consultation (`shelfApi.consultation`)
 

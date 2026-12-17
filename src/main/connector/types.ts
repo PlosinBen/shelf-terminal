@@ -11,6 +11,8 @@ export interface ProcessRequest {
   requiredEnv?: EnvMap;
   /** Remote POSIX shell setup, before cwd/env/exec; local launches execute directly. */
   initScript?: string;
+  /** Reuse the SSH control socket and fail if it is no longer available. */
+  existingConnectionOnly?: boolean;
 }
 
 export interface Disposable {
@@ -55,7 +57,7 @@ export interface Connector {
   ): Shell;
 
   // ── Connection lifecycle ──
-  isConnected(): Promise<boolean>;
+  isConnected(existingConnectionOnly?: boolean): Promise<boolean>;
   connect(password?: string): Promise<void>;
 
   // ── Command execution ──

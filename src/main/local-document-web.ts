@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { nativeImage, protocol, session, type Session, type WebContents } from 'electron';
+import { protocol, session, type Session, type WebContents } from 'electron';
 import { Marked } from 'marked';
 import { DOCUMENT_SOURCE, HTML_DOCUMENT_EXTENSIONS, LOCAL_DOCUMENT_SCHEME as scheme, MARKDOWN_DOCUMENT_EXTENSIONS, type DocumentSource, type DocumentTab } from '@shared/link-open-intent';
 import { log } from '@shared/logger';
 import type { PreviewRuntime } from './connector/preview-read';
 import { createLocalDocumentReader, createRemoteDocumentReader, type DocumentReader } from './document-preview-source';
 import { installMarkdownReadingWidth, markdownReadingStyle } from './markdown-reading-width';
+import { canDecodeRaster, hasRasterSignature, MAX_RASTER_IMAGE_BYTES, rasterType, rasterTypes } from './raster-image';
 
 const origin = `${scheme}://preview`;
 const documents = new Map<string, string>();
@@ -14,14 +15,6 @@ const activeSessions = new Map<Session, { attach(): void; release(): void }>();
 const markdown = new Marked({ renderer: { html: () => '' } });
 const htmlTypes = new Set(HTML_DOCUMENT_EXTENSIONS);
 const markdownTypes = new Set(MARKDOWN_DOCUMENT_EXTENSIONS);
-const rasterTypes = new Map([
-  ['.png', 'image/png'], ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg'],
-]);
-const rasterSignatures = {
-  png: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-  jpeg: Buffer.from([0xff, 0xd8, 0xff]),
-};
-const maxImageBytes = 16 * 1024 * 1024;
 const assets = new Map([
   ['.css', 'text/css'], ['.js', 'text/javascript'], ['.mjs', 'text/javascript'],
   ...rasterTypes,
@@ -89,13 +82,12 @@ export async function createDocumentTab(projectId: string, filename: string, run
 }
 
 export async function tryCreateImageTab(projectId: string, filename: string, runtime?: PreviewRuntime): Promise<DocumentTab | undefined> {
-  const type = rasterTypes.get(path.extname(filename).toLowerCase());
+  const type = rasterType(filename);
   if (!type) return;
   const name = (runtime ? path.posix : path).basename(filename);
   const read = runtime ? createRemoteDocumentReader(filename, runtime) : await createLocalDocumentReader(filename);
-  const bytes = await read(name, maxImageBytes);
-  const signature = type === 'image/png' ? rasterSignatures.png : rasterSignatures.jpeg;
-  if (!bytes.subarray(0, signature.length).equals(signature) || nativeImage.createFromBuffer(bytes).isEmpty()) {
+  const bytes = await read(name, MAX_RASTER_IMAGE_BYTES);
+  if (!hasRasterSignature(bytes, type) || !canDecodeRaster(bytes)) {
     if (runtime) throw new Error('Image content does not match its format or could not be decoded');
     return;
   }

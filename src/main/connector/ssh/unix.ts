@@ -31,7 +31,10 @@ export class SSHUnixConnector implements Connector {
   }
 
   spawnProcess(request: ProcessRequest) {
-    return spawn('ssh', this.sshArgs([remoteProcessCommand(request)]), { stdio: ['pipe', 'pipe', 'pipe'] });
+    // A proxy that exits prevents a fresh connection if the master disappears
+    // between the connectivity probe and this invocation.
+    const options = request.existingConnectionOnly ? ['-o', 'ProxyCommand=false', '-o', 'BatchMode=yes'] : [];
+    return spawn('ssh', this.sshArgs([remoteProcessCommand(request)], options), { stdio: ['pipe', 'pipe', 'pipe'] });
   }
 
   constructor(private readonly target: SSHTarget) {}

@@ -3,6 +3,7 @@ import { execFileSync } from 'child_process';
 import { NODE_VERSION } from '../../src/main/agent/agent-runtime-versions';
 import { connectToProject, selectedProjectPage, sendAgentPrompt } from '../helpers';
 import { COPILOT_PROVIDER, CLAUDE_PROVIDER } from '../../src/shared/agent-providers';
+import { expectWorkerReplyImage, replyImagePng } from '../fixtures/reply-image';
 
 /**
  * R1 glibc path E2E: ship our own Node to a node-less glibc container
@@ -16,9 +17,15 @@ test.setTimeout(180_000);
 
 test('glibc: ships our own Node and runs agent-server (no node on the remote)', async ({ shelfApp: { page } }) => {
   expect(containerHasNode('shelf-agent-test')).toBe(false); // proves we run on ours
-  await assertPickerRoundTrip(page);
+  const runtime = await assertPickerRoundTrip(page);
   expect(execFileSync('docker', ['exec', 'shelf-agent-test', 'sh', '-c',
     '/root/.shelf/agent-server/*/node --version'], { encoding: 'utf8' }).trim()).toBe(NODE_VERSION);
+  await runtime.locator('.picker-panel:visible .picker-option').first().click();
+  await runtime.getByRole('button', { name: 'Submit', exact: true }).click();
+  await expect(runtime.locator('.picker-panel:visible')).toHaveCount(0);
+  execFileSync('docker', ['exec', '-i', 'shelf-agent-test', 'sh', '-c',
+    'cat > /tmp/reply-image.png && ln -sf /tmp/reply-image.png /tmp/reply-alias.png'], { input: replyImagePng });
+  await expectWorkerReplyImage(runtime, '/tmp');
 });
 
 test('glibc: Copilot quota follows the dispatcher across Projects', async ({ shelfApp: { page } }) => {

@@ -273,6 +273,7 @@ interface ShelfApi {
     onUpdate(callback: (value: import('../shared/agent-delegation').DelegationSnapshot[]) => void): () => void;
   };
   agent: {
+    readReplyImage: (tabId: string, reference: string) => Promise<import('@shared/agent-reply-image').AgentReplyImage | null>;
     skillCommands: (tabId: string) => Promise<import('../shared/skill-invocation').SkillCommandMenu>;
     searchMentionFiles: (tabId: string, query: string) => Promise<string[]>;
     getMemoryUsage: () => Promise<import('../shared/process-memory').ProcessMemorySummary | null>;

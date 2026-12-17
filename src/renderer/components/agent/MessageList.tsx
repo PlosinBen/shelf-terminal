@@ -189,7 +189,8 @@ export const MessageList = React.memo(function MessageList({ tabId, visible, com
         )}
 
         {timeline.topLevel.map((msg) => (
-          <AgentMessage key={msg.id} message={msg} nested={timeline.children[msg.id]} />
+          <AgentMessage key={msg.id} message={msg} nested={timeline.children[msg.id]}
+            replyImageTabId={initStatus === 'ready' ? tabId : undefined} />
         ))}
 
         {visible && showSpinner && (

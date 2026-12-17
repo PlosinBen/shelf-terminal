@@ -23,15 +23,16 @@ interface ReadOptions {
   timeoutMs?: number;
   maxFileBytes?: number;
   requireCanonicalPath?: boolean;
+  existingConnectionOnly?: boolean;
 }
 
 export async function readRemotePreviewBytes(runtime: PreviewRuntime, file: string, options: ReadOptions = {}): Promise<Buffer> {
-  const { timeoutMs = REMOTE_PREVIEW_LIMITS.timeoutMs, maxFileBytes = LINK_OPEN.maxFileBytes, requireCanonicalPath } = options;
+  const { timeoutMs = REMOTE_PREVIEW_LIMITS.timeoutMs, maxFileBytes = LINK_OPEN.maxFileBytes, requireCanonicalPath, existingConnectionOnly } = options;
   const deadline = Date.now() + timeoutMs;
   if (!runtime.isCurrentGeneration()) throw new Error('Remote connection changed');
   const connected = await new Promise<boolean>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('Remote file preview timed out')), timeoutMs);
-    runtime.isConnected().then(resolve, reject).finally(() => clearTimeout(timer));
+    runtime.isConnected(existingConnectionOnly).then(resolve, reject).finally(() => clearTimeout(timer));
   });
   if (!runtime.isCurrentGeneration()) throw new Error('Remote connection changed');
   if (!connected) throw new Error('Remote connection is disconnected');
@@ -43,6 +44,7 @@ export async function readRemotePreviewBytes(runtime: PreviewRuntime, file: stri
   const outputLimit = maxFileBytes + 1 + prefix.length + suffix.length;
   const child = runtime.spawnProcess({
     executable: 'sh',
+    ...(existingConnectionOnly && { existingConnectionOnly }),
     args: ['-c', READ_SCRIPT, 'shelf-preview', file, String(maxFileBytes + 1), prefix.toString(), suffix.toString(), requireCanonicalPath ? 'canonical' : ''],
   });
   return new Promise<Buffer>((resolve, reject) => {

@@ -9,9 +9,10 @@ import { MCP_TOOL_CARD_LABEL } from '@shared/mcp';
 import { AgentDisplayContext } from './agent/AgentDisplayContext';
 import { AgentInputSourceHeader } from './agent/AgentInputSourceHeader';
 import { HistoryImage } from './agent/HistoryImage';
+import { ReplyImage } from './agent/ReplyImage';
 import { CopyIcon } from './CopyIcon';
 import { observeMessageResize } from './agent-message-resize';
-import { renderMarkdown } from '../utils/markdown';
+import { renderMarkdown, REPLY_IMAGE_REFERENCE } from '../utils/markdown';
 import { alignLineDiff, type DiffRow } from '../utils/line-diff';
 import type { AgentDisplayMode, AgentDisplayKey } from '@shared/types';
 import { DEFAULT_AGENT_DISPLAY } from '@shared/types';
@@ -254,6 +255,7 @@ function CodeFold({ message, settingMode, nested }: {
 
 interface Props {
   message: AgentMsg;
+  replyImageTabId?: string;
   cwd?: string;
   /** Subagent activity emitted under this message's tool_use (Agent/Task card).
    *  Rendered inside the card's expand area so a subagent has one nested home
@@ -320,16 +322,33 @@ function McpToolMarkdown({ content }: { content: string }) {
   </div>;
 }
 
-function MessageMarkdown({ content, streaming, codeControls = true }: {
+function MessageMarkdown({ content, streaming, codeControls = true, replyImageTabId }: {
   content: string;
   streaming?: boolean;
   codeControls?: boolean;
+  replyImageTabId?: string;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const [targets, setTargets] = useState<Array<{ wrapper: HTMLElement; code: HTMLElement }>>([]);
+  const [images, setImages] = useState<Array<{ host: HTMLElement; alt: string; reference: string }>>([]);
   const [failed, setFailed] = useState(false);
+  const replyImages = !!replyImageTabId && !streaming;
   const body = useMemo(() => <div ref={root} className="agent-msg-content agent-markdown"
-    dangerouslySetInnerHTML={{ __html: renderMarkdown(content) }} />, [content]);
+    dangerouslySetInnerHTML={{ __html: renderMarkdown(content, { replyImages }) }} />, [content, replyImages]);
+
+  useLayoutEffect(() => {
+    if (!replyImages || !root.current) {
+      setImages(current => current.length ? [] : current);
+      return;
+    }
+    const next = Array.from(root.current.querySelectorAll<HTMLElement>(`[${REPLY_IMAGE_REFERENCE}]`))
+      .slice(0, 16).map(host => ({
+        host,
+        alt: host.firstElementChild?.textContent ?? '',
+        reference: host.getAttribute(REPLY_IMAGE_REFERENCE)!,
+      }));
+    setImages(current => current.length || next.length ? next : current);
+  }, [body, replyImages]);
 
   useLayoutEffect(() => {
     const contentElement = root.current;
@@ -354,9 +373,11 @@ function MessageMarkdown({ content, streaming, codeControls = true }: {
     return () => {
       for (const { wrapper } of next) wrapper.replaceWith(wrapper.firstChild!);
     };
-  }, [content, streaming, codeControls]);
+  }, [body, streaming, codeControls]);
 
-  return <>{body}{targets.map(({ wrapper, code }, index) => createPortal(
+  return <>{body}{replyImageTabId && images.map(({ host, alt, reference }, index) => createPortal(
+    <ReplyImage host={host} tabId={replyImageTabId} alt={alt} reference={reference} />, host, String(index)))}
+    {targets.map(({ wrapper, code }, index) => createPortal(
     <><CopyButton target="code block" onCopy={async () => {
       try {
         await navigator.clipboard.writeText(code.textContent ?? '');
@@ -392,7 +413,7 @@ export function UserMessageContent({ content, inputMessage, images, files, previ
   </>;
 }
 
-export const AgentMessage = React.memo(function AgentMessage({ message, nested }: Props) {
+export const AgentMessage = React.memo(function AgentMessage({ message, nested, replyImageTabId }: Props) {
   const agentDisplay = useContext(AgentDisplayContext);
 
   const resolveDisplayMode = (key: AgentDisplayKey): AgentDisplayMode => {
@@ -412,7 +433,7 @@ export const AgentMessage = React.memo(function AgentMessage({ message, nested }
     case 'reply':
       return (
         <div className="agent-msg agent-msg-reply">
-          <MessageMarkdown content={message.content} streaming={message.streaming} />
+          <MessageMarkdown content={message.content} streaming={message.streaming} replyImageTabId={replyImageTabId} />
           {message.streaming === true && <span className="agent-cursor" />}
           {message.exitInterrupted && <div className="agent-msg-system">{AGENT_EXIT_INTERRUPTED_LABEL}</div>}
         </div>
@@ -536,7 +557,7 @@ export const AgentMessage = React.memo(function AgentMessage({ message, nested }
     }
   }
 }, (prev, next) => {
-  if (prev.message !== next.message) return false;
+  if (prev.message !== next.message || prev.replyImageTabId !== next.replyImageTabId) return false;
   if (prev.nested === next.nested) return true;
   // Timeline rebuilding allocates new arrays while preserving unchanged messages.
   return prev.nested !== undefined && next.nested !== undefined

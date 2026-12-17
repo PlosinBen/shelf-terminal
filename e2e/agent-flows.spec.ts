@@ -46,6 +46,25 @@ async function setupAttachmentProject(page: Page, userDataDir: string) {
   return connectToProject(page);
 }
 
+async function writeReplyImageFixture(page: Page, file: string, width: number, height: number, type: 'image/png' | 'image/jpeg') {
+  const data = await page.evaluate(({ width, height, type }) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = '#233351';
+    context.fillRect(0, 0, width, height);
+    context.fillStyle = '#85cbd0';
+    context.fillRect(width * 0.08, height * 0.2, width * 0.84, height * 0.1);
+    context.fillRect(width * 0.08, height * 0.4, width * 0.55, height * 0.1);
+    context.fillStyle = '#d7e0fa';
+    context.font = `${Math.round(height * 0.13)}px sans-serif`;
+    context.fillText('Agent Reply', width * 0.08, height * 0.78, width * 0.84);
+    return canvas.toDataURL(type).split(',')[1];
+  }, { width, height, type });
+  fs.writeFileSync(file, Buffer.from(data, 'base64'));
+}
+
 async function storedAgentMessages(page: Page): Promise<any[]> {
   return page.evaluate(async () => {
     const projects = await window.shelfApi.project.getAll();
@@ -3450,6 +3469,188 @@ test.describe('agent flows via fake provider', () => {
     await page.keyboard.press('Escape');
     await expect(agent.locator('.agent-msg-system', { hasText: 'Stopped by user' })).toHaveCount(1);
     await expect(input).toHaveValue('draft in original pane');
+  });
+
+  test('Agent reply bounds a local Markdown image and reopens its preview', async ({ shelfApp: { app, page: shell, userDataDir } }, info) => {
+    let page = await setupAttachmentProject(shell, userDataDir);
+    await app.evaluate(({ ipcMain }, channel) => {
+      const handlers: Map<string, (...args: any[]) => unknown> = (ipcMain as any)._invokeHandlers;
+      const handler = handlers.get(channel)!;
+      (globalThis as any).__replyImageReads = [];
+      handlers.set(channel, (...args) => {
+        (globalThis as any).__replyImageReads.push(args[2]);
+        return handler(...args);
+      });
+    }, IPC.AGENT_READ_REPLY_IMAGE);
+    await openAgentTab(page);
+    const directory = path.join(userDataDir, 'attachment-workspace', '.tmp', 'shelf');
+    fs.mkdirSync(directory, { recursive: true });
+    const imagePath = path.join(directory, 'reply-fixture.png');
+    await writeReplyImageFixture(page, imagePath, 1200, 600, 'image/png');
+    await writeReplyImageFixture(page, path.join(directory, 'small.jpg'), 42, 30, 'image/jpeg');
+    await writeReplyImageFixture(page, path.join(directory, 'tall.jpeg'), 320, 800, 'image/jpeg');
+    await page.setViewportSize({ width: 550, height: 680 });
+    await sendAgentPrompt(page, [
+      `chunk:Product screenshot\n\n![Reply fixture](<${imagePath.replaceAll('\\', '/')}>)`,
+      '![Small fixture](.tmp/shelf/small.jpg) ![Tall fixture](.tmp/shelf/tall.jpeg)',
+      '```text\nVerification output\n```',
+    ].join('\n\n') + '|delay:4500');
+    const markdown = () => page.locator('.agent-msg-reply .agent-markdown:visible');
+    const image = () => markdown().getByRole('img', { name: 'Reply fixture' });
+    const thumbnail = () => markdown().getByRole('button', { name: 'Preview Reply fixture' });
+    const dialog = () => page.getByRole('dialog', { name: 'Reply fixture', exact: true });
+    const history = () => page.getByRole('region', { name: 'Agent messages' });
+    const measure = () => image().evaluate((element: HTMLImageElement) => {
+      const history = element.closest('.agent-messages')!;
+      const style = getComputedStyle(history);
+      const available = history.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const { width, height } = element.getBoundingClientRect();
+      return { available, width, height, clientWidth: history.clientWidth, scrollWidth: history.scrollWidth };
+    });
+    await expect(markdown()).toContainText('Product screenshot');
+    await expect(markdown().getByText('Reply fixture', { exact: true })).toBeVisible();
+    await expect(image()).toHaveCount(0);
+    const reads = () => app.evaluate(() => (globalThis as any).__replyImageReads as string[]);
+    expect(await reads()).toEqual([]);
+    await expect(image()).toBeVisible({ timeout: 10_000 });
+    await expect(image()).toHaveAttribute('src', /^blob:/);
+    await expect(thumbnail()).toHaveCSS('cursor', 'zoom-in');
+    const wide = await measure();
+    expect(wide).toMatchObject({ width: 240 });
+    expect(Math.abs(wide.width / 2 - wide.height)).toBeLessThanOrEqual(2);
+    expect(wide.scrollWidth).toBe(wide.clientWidth);
+    const small = await markdown().getByRole('img', { name: 'Small fixture' }).boundingBox();
+    const tall = await markdown().getByRole('img', { name: 'Tall fixture' }).boundingBox();
+    expect(small).toMatchObject({ width: 44, height: 32 });
+    expect(tall?.height).toBeCloseTo(160, 1);
+    expect(Math.abs(tall!.width - 64)).toBeLessThanOrEqual(2);
+    await history().evaluate(element => { element.scrollTop = element.scrollHeight; });
+    await page.screenshot({ path: info.outputPath('reply-thumbnail.png'), animations: 'disabled' });
+
+    await page.setViewportSize({ width: 430, height: 680 });
+    const narrow = await measure();
+    expect(narrow.available).toBeLessThan(240);
+    expect(narrow.width).toBeLessThanOrEqual(narrow.available);
+    expect(narrow.scrollWidth).toBe(narrow.clientWidth);
+    expect(Math.abs(narrow.width / 2 - narrow.height)).toBeLessThanOrEqual(2);
+    console.log('Reply image dimensions', { wide, narrow });
+    await thumbnail().scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath('reply-narrow.png'), animations: 'disabled' });
+
+    await page.setViewportSize({ width: 800, height: 680 });
+    await thumbnail().click();
+    await expect(dialog().getByRole('button', { name: 'Close', exact: true })).toBeFocused();
+    const previewImage = dialog().getByRole('img', { name: 'Reply fixture' });
+    const fit = (await previewImage.boundingBox())!;
+    expect(fit.width).toBeLessThan(1200);
+    expect(fit.width / fit.height).toBeCloseTo(2, 1);
+    await page.screenshot({ path: info.outputPath('reply-preview-fit.png'), animations: 'disabled' });
+    await dialog().getByRole('button', { name: 'Show original size' }).click();
+    expect(await previewImage.boundingBox()).toMatchObject({ width: 1200, height: 600 });
+    await page.screenshot({ path: info.outputPath('reply-preview-original.png'), animations: 'disabled' });
+    await dialog().getByRole('button', { name: 'Fit image' }).click();
+    expect(await previewImage.boundingBox()).toMatchObject({ width: fit.width, height: fit.height });
+    await page.keyboard.press('Escape');
+    await expect(dialog()).toHaveCount(0);
+    await expect(thumbnail()).toBeFocused();
+    await thumbnail().click();
+    await dialog().locator('.link-preview-overlay').click({ position: { x: 4, y: 4 } });
+    await expect(dialog()).toHaveCount(0);
+    await thumbnail().click();
+    await dialog().getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(dialog()).toHaveCount(0);
+
+    const source = await image().getAttribute('src');
+    await page.locator('.tab-bar .tab').first().click();
+    await page.locator('.tab-bar .tab').last().click();
+    await expect(image()).toHaveAttribute('src', source!);
+    expect(await reads()).toHaveLength(3);
+    await page.locator('.tab-bar .tab.active').click({ button: 'right' });
+    await page.locator('.context-menu-item', { hasText: 'Save to Default', exact: true }).click();
+    await expect.poll(async () => (await page.evaluate(() => window.shelfApi.project.getAll()))[0].defaultTabs.some(t => t.kind === 'agent')).toBe(true);
+    await shell.locator('.sidebar-item').first().click({ button: 'right' });
+    await shell.locator('.context-menu-item', { hasText: 'Disconnect', exact: true }).click();
+    await expect(shell.locator('.connect-prompt')).toBeVisible();
+    page = await connectToProject(shell);
+    await page.locator('.tab-bar .tab').last().click();
+    await expect(markdown()).toContainText('Product screenshot');
+    expect(fs.existsSync(imagePath)).toBe(true);
+    await expect(image()).toHaveAttribute('src', /^blob:/);
+    await expect(image()).not.toHaveAttribute('src', source!);
+    await expect(markdown().getByRole('button', { name: 'Copy code block', exact: true })).toBeAttached();
+    await thumbnail().click();
+    await expect(dialog()).toBeVisible();
+  });
+
+  test('Agent Reply images keep project and Markdown link boundaries', async ({ shelfApp: { app, page: shell, userDataDir } }) => {
+    const page = await setupAttachmentProject(shell, userDataDir);
+    await app.evaluate(({ ipcMain }, channels) => {
+      const handlers: Map<string, (...args: any[]) => unknown> = (ipcMain as any)._invokeHandlers;
+      const init = handlers.get(channels.init)!;
+      const image = handlers.get(channels.image)!;
+      const state = { tabId: '', reads: 0 };
+      (globalThis as any).__replyImageFixture = state;
+      handlers.set(channels.init, (event, payload) => {
+        state.tabId = payload.tabId;
+        return init(event, payload);
+      });
+      handlers.set(channels.image, async (...args) => {
+        const result = await image(...args);
+        state.reads++;
+        return result;
+      });
+    }, { init: IPC.AGENT_INIT, image: IPC.AGENT_READ_REPLY_IMAGE });
+    await openAgentTab(page);
+    const project = path.join(userDataDir, 'attachment-workspace');
+    const outside = path.join(userDataDir, 'outside.png');
+    await writeReplyImageFixture(page, path.join(project, 'valid.png'), 80, 40, 'image/png');
+    fs.copyFileSync(path.join(project, 'valid.png'), outside);
+    fs.copyFileSync(outside, path.join(project, 'unsupported.webp'));
+    fs.writeFileSync(path.join(project, 'forged.png'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    fs.writeFileSync(path.join(project, 'preview.md'), '# Linked document');
+    if (process.platform !== 'win32') fs.symlinkSync(outside, path.join(project, 'alias.png'));
+    const blocked = [
+      ['Outside absolute', `<${outside.replaceAll('\\', '/')}>`],
+      ['Outside encoded', '%2e%2e%2foutside.png'],
+      ['Double encoded', '%252e%252e/outside.png'],
+      ['Remote pixel', 'https://example.invalid/pixel.png'],
+      ['Unsupported', 'unsupported.webp'],
+      ['Missing', 'missing.png'],
+      ['Forged', 'forged.png'],
+      ...(process.platform !== 'win32' ? [['Alias', 'alias.png']] : []),
+    ];
+    const network: string[] = [];
+    page.on('request', request => { if (request.url().includes('example.invalid')) network.push(request.url()); });
+    await sendAgentPrompt(page, [
+      ...blocked.map(([alt, url]) => `![${alt}](${url})`),
+      '<img src="https://example.invalid/raw.png">',
+      '[![Linked image](valid.png)](preview.md)',
+      '![Standalone image](valid.png)',
+    ].join('\n\n').replace(/^/, 'text:'));
+    const markdown = page.locator('.agent-msg-reply .agent-markdown');
+    const link = markdown.getByRole('link', { name: 'Linked image' });
+    await expect(link.getByRole('img')).toHaveAttribute('src', /^blob:/);
+    await expect(markdown.getByRole('button', { name: 'Preview Standalone image' })).toBeVisible();
+    for (const [alt] of blocked) await expect(markdown.getByText(alt, { exact: true })).toBeVisible();
+    await expect.poll(() => app.evaluate(() => (globalThis as any).__replyImageFixture.reads)).toBeGreaterThanOrEqual(blocked.length + 1);
+    await expect(markdown.getByRole('img')).toHaveCount(2);
+    expect(network).toEqual([]);
+    expect(await page.evaluate(() => window.shelfApi.agent.readReplyImage('unregistered-view', 'valid.png'))).toBeNull();
+    await link.click();
+    const preview = page.getByRole('dialog', { name: 'Link preview' });
+    await expect(preview).toContainText('Linked document');
+    await page.keyboard.press('Escape');
+    await expect(link).toBeFocused();
+
+    await (await projectContents(app, page)).evaluate((target, channel) => {
+      target.send(channel, (globalThis as any).__replyImageFixture.tabId, {
+        type: 'fold_markdown', msgId: 'reply-image-tool-fixture', label: 'Details',
+        body: { content: '![Tool alt](valid.png)' },
+      });
+    }, IPC.AGENT_MESSAGE);
+    const tool = page.locator('.agent-msg-fold').filter({ hasText: 'Details' });
+    await expect(tool.getByText('Tool alt')).toBeVisible();
+    await expect(tool.getByRole('img')).toHaveCount(0);
   });
 
   test('Agent Markdown file preview restores link focus with the opening input modality', async ({ shelfApp: { page: shell, userDataDir } }) => {

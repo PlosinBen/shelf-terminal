@@ -505,6 +505,22 @@
 .agent-history-image-trigger img,
 .agent-history-image-body img { display: block; }
 
+.reply-markdown-image {
+  display: inline-block;
+  max-width: min(240px, 100%);
+  vertical-align: middle;
+}
+
+:has(> .reply-markdown-image) > .reply-markdown-alt {
+  display: none;
+}
+
+.reply-markdown-image .agent-history-image-trigger,
+.reply-markdown-image .agent-msg-image {
+  display: block;
+  max-width: 100%;
+}
+
 .agent-history-image-panel { height: min(85vh, calc(100% - 24px)); }
 .agent-history-image-body {
   flex: 1;

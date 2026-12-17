@@ -8,6 +8,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { connectToProject, sendAgentPrompt } from '../helpers';
 import { PROJECT_MUTATION } from '../../src/shared/project-mutations';
+import { expectWorkerReplyImage, replyImagePng } from '../fixtures/reply-image';
 
 const run = promisify(execFile);
 const IMAGE = 'shelf-ssh-agent-deploy-test';
@@ -36,6 +37,9 @@ for (const mode of ['dispatcher', 'direct'] as const) {
       }, { timeout: 20_000 }).toContain('Server listening');
       const cwd = '/tmp/agent workspace';
       await run('docker', ['exec', '--user', USER, container, 'mkdir', cwd]);
+      await run('docker', ['exec', '--user', USER, container, 'sh', '-c',
+        'printf %s "$2" | base64 -d > "$1/reply-image.png" && ln -s reply-image.png "$1/reply-alias.png"',
+        'fixture', cwd, replyImagePng.toString('base64')]);
 
       // Promise: this regression proves password-only auth through project connect,
       // not accidental use of the runner's keys, ssh config, or an existing master.
@@ -99,6 +103,8 @@ for (const mode of ['dispatcher', 'direct'] as const) {
         .toHaveAccessibleDescription('Percent remaining · Resets 2100-01-01 00:05');
       await expect(quotas.filter({ hasText: 'premium: 3/10 (30%)' }))
         .toHaveAccessibleDescription('Used / limit (percent used) · Resets 12-31 23:30');
+      await expectWorkerReplyImage(runtime, cwd);
+      expect(fs.readFileSync(trace, 'utf8')).toContain('ProxyCommand=false');
       const remoteFilename = 'shelf-mention 遠端.txt';
       await run('docker', ['exec', '--user', USER, container, 'sh', '-c', 'printf "SSH mention contents" > "$1"', 'fixture', `${cwd}/${remoteFilename}`]);
       const composer = runtime.locator('.agent-textarea:visible');

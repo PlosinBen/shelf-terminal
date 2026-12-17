@@ -59,8 +59,9 @@ export class WSLConnector implements Connector {
     return wrapPty(p);
   }
 
-  isConnected(): Promise<boolean> {
-    return Promise.resolve(true);
+  async isConnected(existingConnectionOnly = false): Promise<boolean> {
+    if (!existingConnectionOnly) return true;
+    return (await listWSLDistros(true)).includes(this.distro);
   }
 
   connect(): Promise<void> {
@@ -158,12 +159,12 @@ export class WSLConnector implements Connector {
 }
 
 /** List installed WSL distros. Standalone export for FolderPicker UI. */
-export function listWSLDistros(): Promise<string[]> {
+export function listWSLDistros(runningOnly = false): Promise<string[]> {
   log.debug('connector', 'wsl listDistros');
   return new Promise((resolve, reject) => {
     execFile(
       'wsl.exe',
-      ['-l', '-q'],
+      runningOnly ? ['-l', '--running', '-q'] : ['-l', '-q'],
       { timeout: 5000 },
       (error, stdout) => {
         if (error) {

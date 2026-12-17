@@ -100,8 +100,8 @@ export class ConnectorRuntime implements Connector {
     return this.connector.spawnProcess(request);
   }
 
-  isConnected(): Promise<boolean> {
-    return this.connector.isConnected();
+  isConnected(existingConnectionOnly?: boolean): Promise<boolean> {
+    return this.connector.isConnected(existingConnectionOnly);
   }
 
   connect(password?: string): Promise<void> {

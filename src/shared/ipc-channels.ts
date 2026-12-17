@@ -215,6 +215,7 @@ export const IPC = {
   CONSULTATION_UPDATE: 'consultation:update',
   CONSULTATION_RAW_EVENT: 'consultation:raw-event',
   AGENT_INIT: 'agent:init',
+  AGENT_READ_REPLY_IMAGE: 'agent:read-reply-image',
   AGENT_SEND: 'agent:send',
   AGENT_SKILL_COMMANDS: 'agent:skill-commands',
   AGENT_SEARCH_MENTION_FILES: 'agent:search-mention-files',

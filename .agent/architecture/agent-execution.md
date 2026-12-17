@@ -12,6 +12,8 @@ related:
 
 How a typed message becomes rendered output while conversation content remains independent from execution settlement. The renderer owns drafting, the flat timeline, and message accumulation; the backend owns send ordering and provider execution; the host routes session content separately from execution control.
 
+Settled reply Markdown can request a project raster image through the owning Agent View. Main resolves the saved Project target and checks containment, canonical paths, read limits, format and decoding. Remote reads use the project's worker connection. The renderer receives validated bytes and creates a temporary Blob URL for the timeline and shared image preview. The history store retains the Markdown reference.
+
 ## Flow
 
 ```text

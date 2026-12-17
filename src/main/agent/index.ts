@@ -1,4 +1,7 @@
 import { beginLifecycle, beginTurn, metricsIdentity } from './performance-metrics';
+import { readAgentReplyImage } from './reply-image';
+import { AGENT_REPLY_IMAGE_CONCURRENCY } from '@shared/agent-reply-image';
+import { isDeepStrictEqual } from 'node:util';
 import { CONSULTANT_ROLE, type ConsultationSnapshot } from '@shared/agent-consultation';
 import { configureConsultationTools } from './app-tool';
 import { createConsultationManager } from './consultation';
@@ -694,6 +697,27 @@ export function initAgentManager(
       log.error('agent', `init rejected tabId=${tabId} sessionId=${sessionId}: ${reason}`);
       send(IPC.AGENT_INIT_STATUS, tabId, { state: 'failed', reason });
       return false;
+    }
+  });
+
+  let activeReplyImageReads = 0;
+  ipcMain.handle(IPC.AGENT_READ_REPLY_IMAGE, async (event, tabId: unknown, reference: unknown) => {
+    if (typeof tabId !== 'string' || typeof reference !== 'string' || !hasRegisteredTab(event, tabId)) return null;
+    const projectId = registeredTabProject(tabId);
+    const session = sessions.get(tabId);
+    const project = projectId && getProjectsRepository().get(projectId);
+    if (!project || !session?.ready || session.projectId !== project.id || session.disconnecting || session.connectionDead
+      || session.cwd !== project.cwd || !isDeepStrictEqual(session.connection, project.connection)) return null;
+    if (activeReplyImageReads >= AGENT_REPLY_IMAGE_CONCURRENCY * 2) return null;
+    activeReplyImageReads++;
+    try {
+      const image = await readAgentReplyImage(project, reference);
+      const current = getProjectsRepository().get(project.id);
+      if (sessions.get(tabId) !== session || !hasRegisteredTab(event, tabId) || session.disconnecting || session.connectionDead
+        || current?.cwd !== project.cwd || !isDeepStrictEqual(current.connection, project.connection)) return null;
+      return image;
+    } finally {
+      activeReplyImageReads--;
     }
   });
 
