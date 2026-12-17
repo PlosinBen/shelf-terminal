@@ -1,5 +1,5 @@
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
-import { connectToProject, test as shelfTest } from './helpers';
+import { closeTestApp, connectToProject, test as shelfTest } from './helpers';
 import { launchElectron } from './launch-electron';
 import path from 'path';
 import fs from 'fs';
@@ -95,7 +95,7 @@ test.describe('Notes panel', () => {
   });
 
   test.afterEach(async () => {
-    await app.close().catch(() => {});
+    await closeTestApp(app);
     fs.rmSync(userDataDir, { recursive: true, force: true });
   });
 
