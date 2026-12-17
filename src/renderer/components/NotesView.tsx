@@ -1,3 +1,4 @@
+import { useNoteAssignments } from './note-assignments';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { RootMarkdownNoteSummary } from '@shared/markdown-note';
 import type { NoteTrashTarget } from '@shared/notes-trash';
@@ -11,7 +12,7 @@ import type { Filter } from './notes-types';
 import { RightPanel } from './RightPanel';
 import { PanelActionBar, PanelButton, PanelEmptyState } from './PanelContent';
 import { ShelfModalSurface } from './ShelfModalSurface';
-import { legacyBoardNote, legacyBoardNotes } from './notes-data';
+import { legacyBoardNote, legacyBoardNotes, noteSourceDetails } from './notes-data';
 import { moveMenuFocus } from '../utils/renderer-overlay';
 import { tabFieldScope } from '../utils/workspace-tab';
 import { renderMarkdown } from '../utils/markdown';
@@ -31,6 +32,8 @@ function ProjectNotes({
   projectId, projectName, remote, onEditingChange,
 }: { projectId?: string; projectName?: string; remote: boolean; onEditingChange: (projectId: string | undefined) => void }) {
   const { projects } = useStore();
+  const assignmentState = useNoteAssignments(projectId);
+  const statusBlocked = assignmentState.pending || !!assignmentState.error;
   const [notes, setNotes] = useState<RootMarkdownNoteSummary[] | null>(null);
   const [legacyApp, setLegacyApp] = useState<BoardSummary[]>([]);
   const [filter, setFilter] = useState<Filter>('active');
@@ -111,7 +114,7 @@ function ProjectNotes({
   };
 
   const handleRemoveBatch = async (targets: NoteTrashTarget[]) => {
-    if (!projectId || movingBatch || targets.length === 0) return;
+    if (!projectId || statusBlocked || movingBatch || targets.length === 0) return;
     setMovingBatch(true);
     setBatchError('');
     try {
@@ -161,19 +164,12 @@ function ProjectNotes({
     if (selection?.scope) backRef.current?.focus();
   }, [selection]);
 
-  const toRow = (note: Omit<NotesRow, 'author'> & { source?: RootMarkdownNoteSummary['source'] }): NotesRow => {
-    const source = note.source;
-    const sourceProject = projects.find(project => project.id === source?.projectId);
-    const viewId = source?.viewId ?? source?.sessionId;
-    const persistedName = viewId ? sourceProject?.agentViews[viewId]?.name?.trim() : undefined;
-    const tab = viewId && sourceProject?.tabs.find(tab => tab.type === 'agent' && tab.sessionId === viewId);
-    return {
-      ...note,
-      author: persistedName || (tab ? tab.label : undefined),
-      sourceProject: sourceProject?.name ?? (source?.projectId ? 'Unavailable project' : undefined),
-    };
-  };
-  const rows = (notes ?? []).map(toRow);
+  const toRow = (note: Omit<NotesRow, 'author'> & { source?: RootMarkdownNoteSummary['source'] }): NotesRow => ({
+    ...note, ...noteSourceDetails(note.source, projects),
+  });
+  const rows = (notes ?? []).map(note => toRow({
+    ...note, assignment: assignmentState.assignments.find(item => item.noteId === note.id),
+  }));
   const changed = () => { void refreshList(); };
   const back = selection || view !== 'project';
   const appRecord = selection?.scope === BOARD_SCOPE.APP && legacyApp.find(note => note.id === selection.id);
@@ -204,6 +200,9 @@ function ProjectNotes({
         )}
       </>}
     >
+      {assignmentState.error && <div className="notes-save-error" role="alert">
+        Could not load assignments: {assignmentState.error} <PanelButton onClick={assignmentState.refresh}>Retry</PanelButton>
+      </div>}
       {!projectId ? <PanelEmptyState className="notes-empty">No project selected.</PanelEmptyState>
         : view === 'trash' ? <NotesTrashView projectId={projectId} onClose={() => setView('project')} onChanged={changed} />
         : selection?.scope ? <ReadOnlyNote key={selection.id} scope={selection.scope} id={selection.id} projectId={projectId} author={selectedRow?.author} sourceProject={selectedRow?.sourceProject} />
@@ -214,6 +213,9 @@ function ProjectNotes({
             projectId={projectId}
             noteId={selection.id}
             isNew={selection.isNew}
+            assignment={selectedRow?.assignment}
+            statusBlocked={statusBlocked}
+            onAssignmentChanged={assignmentState.refresh}
             author={selectedRow?.author}
             sourceProject={selectedRow?.sourceProject}
             onAfterSave={refreshList}
@@ -235,7 +237,7 @@ function ProjectNotes({
             {notes !== null || rows.length > 0 ? (
               <NotesList notes={rows} filter={filter} onFilterChange={setFilter} source={source} onSourceChange={setSource}
                 category={category} onCategoryChange={setCategory} restoreFocus={restoreFocus}
-                movingBatch={movingBatch} onRemoveBatch={handleRemoveBatch} onPick={id => {
+                movingBatch={movingBatch || statusBlocked} onRemoveBatch={handleRemoveBatch} onPick={id => {
                   setRestoreFocus(undefined);
                   onEditingChange(projectId);
                   setSelection({ id });

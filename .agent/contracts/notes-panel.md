@@ -21,3 +21,9 @@ related:
 ## Attachments
 
 The editor loads images through the note-scoped reader and displays their Blob URLs. The shared Markdown renderer leaves image URLs inert. Versioned edits use `./images/<filename>` references. Removing the final reference updates the attachment list. File retention belongs to the note service. Quick Note previews use staged Blobs before submitting attachment bytes with the new note.
+
+## Work Note assignments
+
+The Notes list and editor read the active assignment projection by project. An Assigned work Note stays in Active and shows the Worker label. The editor keeps its ordinary content and image save path. Assigned rows exclude ordinary Done and Trash actions, including Done batch selection. Explicit acceptance waits for the latest draft and image saves before opening the confirmation. It sends the resulting note revision and the displayed assignment ID and delegation ID. Main checks the current revision, assignment and authorization and applies the transition. A rejected acceptance leaves the editor and its draft available.
+
+The Worktree dialog uses root Notes and the current assignment projection for its development handoff. The selected work Note and references carry their revisions, while the legacy Feature Note picker still supplies file paths for migration. The dialog rechecks the selected revisions and availability before starting checkout. A late handoff failure keeps the existing worktree and surfaces the failure in the dialog without retrying creation.

@@ -1,3 +1,4 @@
+import { confirmNoteAction, NOTE_ACTION, noteAssignmentApi, type NoteAssignment } from './note-assignments';
 import { PanelActionBar, PanelButton, PanelEmptyState } from './PanelContent';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo, useId, forwardRef, useImperativeHandle } from 'react';
 import { useStore, closeRightSidebar, setChatStage, setActiveTab, getProjectById, getProjectIndexById } from '../store';
@@ -24,13 +25,16 @@ interface NoteEditorProps {
   isNew?: boolean;
   author?: string;
   sourceProject?: string;
+  assignment?: NoteAssignment;
+  statusBlocked?: boolean;
+  onAssignmentChanged?: () => void;
   /** Called when the editor wants to navigate back to the list
    *  (e.g. user toggled Done). Parent runs `close()` then unmounts us. */
   onRequestBack: () => void;
 }
 
 export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function NoteEditor({
-  projectId, noteId, onAfterSave, onRemoved, onRequestBack, isNew, author, sourceProject,
+  projectId, noteId, onAfterSave, onRemoved, onRequestBack, isNew, author, sourceProject, assignment, statusBlocked, onAssignmentChanged,
 }, ref) {
   const data = window.shelfApi.notes;
   const { projects } = useStore();
@@ -128,7 +132,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
     snapshot.images = snapshot.images.filter(name => !managedImages.current.has(name) || references.has(name));
     if (isNew && purpose !== 'save') {
       snapshot.title = snapshot.title.trim();
-      if (purpose === 'exit' && !snapshot.title && !snapshot.body.trim() && snapshot.images.length === 0) {
+      if (purpose === 'exit' && !assignment && !statusBlocked && !snapshot.title && !snapshot.body.trim() && snapshot.images.length === 0) {
         await data.delete(projectId, noteId, revision);
         return;
       }
@@ -138,7 +142,11 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
     const saved = lastSavedRef.current;
     if (saved.title === snapshot.title && saved.body === snapshot.body &&
         saved.images === draft.images && saved.isDone === snapshot.isDone) return;
-    const updated = await data.update(projectId, noteId, { ...snapshot, expectedRevision: revision });
+    const { isDone: nextStatus, ...content } = snapshot;
+    const updated = await data.update(projectId, noteId, {
+      ...content, expectedRevision: revision,
+      ...(!assignment && !statusBlocked && saved.isDone !== nextStatus ? { isDone: nextStatus } : {}),
+    });
     if (!updated) {
       blockedRef.current = 'missing';
       setBlocked('missing');
@@ -151,9 +159,9 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
     }
     revisionRef.current = updated.note.revision;
     setNote(updated.note);
-    lastSavedRef.current = { ...snapshot, images: draft.images };
+    lastSavedRef.current = { ...snapshot, isDone: updated.note.isDone, images: draft.images };
     onAfterSave();
-  }, [data, isNew, projectId, noteId, onAfterSave]);
+  }, [data, isNew, projectId, noteId, onAfterSave, assignment, statusBlocked]);
 
   const save = useCallback(async (purpose: 'save' | 'exit' | 'trash' = 'save'): Promise<boolean> => {
     if (blockedRef.current || (closingRef.current && purpose === 'save')) return false;
@@ -215,10 +223,11 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   useImperativeHandle(ref, () => ({ close }), [close]);
 
   const handleToggleDone = useCallback((next: boolean) => {
+    if (assignment || statusBlocked) return;
     setIsDone(next);
     draftRef.current.isDone = next;
     if (next) onRequestBack();
-  }, [onRequestBack]);
+  }, [onRequestBack, assignment, statusBlocked]);
 
   const addImages = useCallback((files: PastedItem[]) => {
     if (!files.length || closingRef.current || blockedRef.current) return;
@@ -267,7 +276,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   };
 
   const handleRemove = async () => {
-    if (closingRef.current || blockedRef.current) return;
+    if (closingRef.current || blockedRef.current || assignment || statusBlocked) return;
     closingRef.current = true;
     setClosing(true);
     cancelScheduledSave();
@@ -283,6 +292,40 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
       onRemoved();
     } catch (error) {
       setSaveError(String(error));
+    } finally {
+      closingRef.current = false;
+      setClosing(false);
+    }
+  };
+
+  const handleAccept = async () => {
+    if (!assignment || statusBlocked || closingRef.current || blockedRef.current) return;
+    closingRef.current = true;
+    setClosing(true);
+    const matchesSavedRevision = async () => {
+      const latest = await data.getRoot(projectId, noteId);
+      if (latest?.revision === revisionRef.current) return true;
+      const reason = latest ? 'conflict' : 'missing';
+      blockedRef.current = reason;
+      setBlocked(reason);
+      return false;
+    };
+    try {
+      if (!(await save('trash'))) return;
+      const revision = revisionRef.current;
+      if (revision === undefined) return;
+      if (!(await matchesSavedRevision())) throw new Error('This Work Note changed elsewhere. Review the latest revision before accepting.');
+      const accepted = await confirmNoteAction(projectId,
+        { id: noteId, revision, title: lastSavedRef.current.title }, assignment, NOTE_ACTION.ACCEPT);
+      if (accepted) {
+        onAssignmentChanged?.();
+        onAfterSave();
+        setLoadVersion(previous => previous + 1);
+      }
+    } catch (error) {
+      setSaveError(String(error));
+      await matchesSavedRevision().catch(() => {});
+      onAssignmentChanged?.();
     } finally {
       closingRef.current = false;
       setClosing(false);
@@ -384,7 +427,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
         />}
       </div>
       <div className="notes-editor-details">
-        <NoteDetails note={{ ...note, author, sourceProject }} />
+        <NoteDetails note={{ ...note, author, sourceProject, assignment }} />
       </div>
       <PanelActionBar className="notes-mode-row" inert={closing}>
         <PanelButton
@@ -411,9 +454,11 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
             event.currentTarget.value = '';
           }} />
         </>}
-          <PanelButton disabled={!!blocked} onClick={() => handleToggleDone(!isDone)}>
+        {assignment ? <PanelButton disabled={!!blocked || statusBlocked || !noteAssignmentApi().changeNoteAssignment}
+          onClick={handleAccept}>Accept &amp; mark done</PanelButton>
+          : <PanelButton disabled={!!blocked || statusBlocked} onClick={() => handleToggleDone(!isDone)}>
             {isDone ? 'Mark active' : 'Mark done'}
-          </PanelButton>
+          </PanelButton>}
         <PanelButton variant="primary"
           className="notes-send-btn"
           onClick={handleSendToChat}
@@ -422,10 +467,11 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
         >
           {sending ? 'Sending…' : 'Send to Agent'}
         </PanelButton>
-        <PanelButton variant="danger" className="notes-delete-btn" onClick={handleRemove} disabled={!!blocked}>
+        <PanelButton variant="danger" className="notes-delete-btn" onClick={handleRemove} disabled={!!blocked || !!assignment || statusBlocked}>
           Move to Trash
         </PanelButton>
       </PanelActionBar>
+      {assignment && <p className="notes-assignment-hint">Move to Trash becomes available after the assignment ends.</p>}
       {saveError && <div className="notes-save-error" role="alert">{saveError}</div>}
       {blocked && <PanelActionBar className="notes-conflict-actions">
         <PanelButton onClick={copyDraft}>Copy draft</PanelButton>

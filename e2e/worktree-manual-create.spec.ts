@@ -5,7 +5,7 @@ import { execFileSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
-import { shelfModalPanel, modalDismissed, stubLocalFonts, connectToProject, openAgentFromProject, openAgentTab, projectPage, selectedProjectPage, sendAgentPrompt, stopDelegationDialog, worktreePanel, globalRequestPanel, openAttentionAuthorization } from './helpers';
+import { closeTestApp, shelfModalPanel, modalDismissed, stubLocalFonts, connectToProject, openAgentFromProject, openAgentTab, projectPage, selectedProjectPage, sendAgentPrompt, stopDelegationDialog, worktreePanel, globalRequestPanel, openAttentionAuthorization } from './helpers';
 import { FAKE_TEST_ENV, FAKE_WORKTREE_MODEL } from '../src/agent-server/providers/fake/test-env';
 import { DELEGATION } from '../src/shared/agent-delegation';
 import { AUTOPILOT, developmentGrants } from '../src/shared/autopilot';
@@ -299,7 +299,7 @@ test.describe('user-initiated worktree create', () => {
       const currentPage = app.windows()[0];
       if (currentPage && !currentPage.isClosed()) await currentPage.screenshot({ path: testInfo.outputPath('failure.png') });
     }
-    await app.close().catch(() => {});
+    await closeTestApp(app);
     fs.rmSync(userDataDir, { recursive: true, force: true });
     const parent = path.dirname(repo);
     for (const name of fs.readdirSync(parent)) {

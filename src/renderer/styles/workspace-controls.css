@@ -1262,3 +1262,13 @@
 }
 
 .search-everywhere-count { margin-left: auto; }
+
+.worktree-project-note-heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.worktree-project-notes .worktree-note-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

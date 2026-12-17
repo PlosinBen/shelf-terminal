@@ -634,3 +634,7 @@ The recents store unit tests cover atomic file round-trips, independent project 
 `npm run test:e2e -- e2e/codex-provider-flow.spec.ts e2e/agent-flows.spec.ts e2e/attention-queue.spec.ts e2e/agent-delegation.spec.ts` 涵蓋 Electron 的停止確認、恢復時立即排隊、再次中斷、設定對帳、dispatcher 斷線及 worker 派工失敗。Fake provider 以檔案 gate 控制中斷與恢復先後。各 provider unit test 以 native protocol fixture 驗證恢復邊界，真實帳號憑證與 provider CLI 行為需用對應環境驗證。
 
 `e2e/agent-init-gate.spec.ts` 驗證 dispatcher 終止後的重連。`e2e/antigravity-provider.spec.ts` 使用 ACP fixture 驗證停止確認與停止後設定，`e2e/performance-metrics.spec.ts` 驗證 idle teardown 與喚醒過程的 lifecycle 記錄。
+
+### 工作 Note renderer 隔離驗證
+
+`npm run test:e2e -- e2e/notes-assignment-ui.spec.ts` uses the product Worktree dialog, Notes panels and Autopilot Worker details in an isolated Electron window. The fixture supplies the assignment read/write projection so reviewers can exercise revision conflicts and capture 280px and 400px panels before integrating the Main implementation. The spec verifies renderer payloads and user-visible outcomes. Main authorization, persistence, races at delivery and recovery require the integrated Autopilot and Notes specs.

@@ -1,3 +1,4 @@
+import { assignedLabel, type NoteAssignment } from './note-assignments';
 import { useLayoutEffect, useRef } from 'react';
 import { PanelActionBar, PanelButton, PanelEmptyState, PanelFilterBar, PanelList, PanelListRow, StatusBadge } from './PanelContent';
 import { RECORD_ORIGIN } from '@shared/agent-message-board';
@@ -15,6 +16,7 @@ export interface NotesRow {
   revision?: number;
   isDone?: boolean;
   excerpt?: string;
+  assignment?: NoteAssignment;
 }
 
 const sources = {
@@ -36,7 +38,8 @@ export function NoteDetails({ note }: { note: NotesRow }) {
       <span className="notes-badges">
         <StatusBadge>{sources[note.origin]}</StatusBadge>
         <StatusBadge>{categoryLabel(note.category)}</StatusBadge>
-        {note.isDone && <StatusBadge tone="success">Done</StatusBadge>}
+        {note.assignment ? <StatusBadge className="notes-assigned-badge">{assignedLabel(note.assignment)}</StatusBadge>
+          : note.isDone && <StatusBadge tone="success">Done</StatusBadge>}
       </span>
       <span className="notes-list-time">
         {note.author ?? (note.origin === RECORD_ORIGIN.AGENT ? 'Agent' : 'User')}
@@ -95,12 +98,12 @@ export function NotesList({
 }) {
   const categories = Array.from(new Set(notes.map(note => note.category))).sort();
   const visible = notes.filter(note =>
-    (filter === 'all' || Boolean(note.isDone) === (filter === 'done')) &&
+    (filter === 'all' || (Boolean(note.isDone) && !note.assignment) === (filter === 'done')) &&
     (!source || note.origin === source) &&
     (!category || note.category === category),
   );
   const targets = filter === 'done' && onRemoveBatch
-    ? visible.flatMap(note => note.revision && note.revision > 0
+    ? visible.flatMap(note => !note.assignment && note.revision && note.revision > 0
       ? [{ id: note.id, expectedRevision: note.revision }] : [])
     : [];
   return (

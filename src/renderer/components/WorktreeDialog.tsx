@@ -1,3 +1,6 @@
+import type { RootMarkdownNoteSummary } from '@shared/markdown-note';
+import { WorkNotePicker } from './WorkNotePicker';
+import { noteAssignmentApi, useNoteAssignments, workNotePrefill, type NoteAssignment, type WorkNoteSelection } from './note-assignments';
 import { selectAgentProfile } from '@shared/agent-profiles';
 import { reportWorktreeError } from '../worktree-agent-input';
 import { AutopilotGrants } from './agent/AutopilotGrants';
@@ -18,6 +21,21 @@ import { WORKTREE_PREF_KEYS, unavailableWorktreePrefs, type WorktreePrefKey, typ
 import { ShelfModalSurface } from './ShelfModalSurface';
 import { dismissOnBackdrop } from '../utils/renderer-overlay';
 import { tabFieldScope } from '../utils/workspace-tab';
+
+function validateWorkNoteSelection(selection: WorkNoteSelection, notes: RootMarkdownNoteSummary[], assignments: NoteAssignment[]) {
+  const { workNote, referenceNotes = [] } = selection;
+  if (!workNote) return 'Select an Active Work Note.';
+  const ids = [workNote, ...referenceNotes].map(note => note.id);
+  if (new Set(ids).size !== ids.length) return 'Select each Note only once.';
+  for (const snapshot of [workNote, ...referenceNotes]) {
+    const note = notes.find(row => row.id === snapshot.id);
+    if (!note || note.revision !== snapshot.revision) return 'A selected Note changed. Review the current selection.';
+    if (snapshot === workNote && (note.isDone || assignments.some(item => item.noteId === note.id))) {
+      return 'The Work Note is unavailable for this worker. Select an unassigned Active Note.';
+    }
+  }
+  return null;
+}
 
 function featureNoteFilename(path: string): string {
   return path.split('/').pop() ?? path;
@@ -79,6 +97,7 @@ export function WorktreeDialog() {
   const [sendStartup, setSendStartup] = useState(true);
   const [taskGoal, setTaskGoal] = useState('');
   const [grants, setGrants] = useState(() => developmentGrants());
+  const newNoteInFlight = useRef(false);
   const [open, setOpen] = useState(false);
   const [projectId, setProjectId] = useState<string | null>(null);
   const [input, setInput] = useState('');
@@ -92,6 +111,14 @@ export function WorktreeDialog() {
   const [featureNoteDir, setFeatureNoteDir] = useState<string | null>(null);
   const [noteListError, setNoteListError] = useState<string | null>(null);
   const [selectedNotes, setSelectedNotes] = useState<Set<string>>(() => new Set());
+  const [workNotes, setWorkNotes] = useState<WorkNoteSelection>({});
+  const [legacyHandoff, setLegacyHandoff] = useState(false);
+  const [rootNotes, setRootNotes] = useState<RootMarkdownNoteSummary[]>([]);
+  const [addingWorkNote, setAddingWorkNote] = useState(false);
+  const [rootNotesError, setRootNotesError] = useState('');
+  const [notesReload, setNotesReload] = useState(0);
+  const assignmentState = useNoteAssignments(open ? projectId ?? undefined : undefined);
+  const refreshAssignments = assignmentState.refresh;
   const [parentViewId, setParentViewId] = useState<string>();
   const [autopilot, setAutopilot] = useState(false);
   const [lookup, setLookup] = useState<AutopilotBranches>({ status: 'loading' });
@@ -104,10 +131,16 @@ export function WorktreeDialog() {
   const [prefsLookup, setPrefsLookup] = useState<{ scope: string; key: string; options: WorktreePrefsOptions }>();
   const project = projectId === null ? undefined : projects.find((p) => p.id === projectId);
   const providerUnavailable = !!startupAgentProvider && !projectAgentProviderEntries(project, import.meta.env.DEV).some(([id]) => id === startupAgentProvider);
-  const useHandoff = !!parentViewId && !!startupAgentProvider && selectedNotes.size > 0 && autopilot;
+  const requestedWorkNotes = !legacyHandoff && Boolean(workNotes.workNote || workNotes.referenceNotes?.length);
+  const modernHandoff = (assignmentState.enabled || requestedWorkNotes) && !legacyHandoff;
+  const useHandoff = !!parentViewId && !!startupAgentProvider && autopilot && (modernHandoff || selectedNotes.size > 0);
+  const useWorkNote = useHandoff && modernHandoff;
+  const workNoteIssue = useWorkNote && validateWorkNoteSelection(workNotes, rootNotes, assignmentState.assignments);
+  const unavailableNotes = useWorkNote && (!assignmentState.enabled || assignmentState.pending || assignmentState.error || rootNotesError);
+  const workNoteTargetMissing = autopilot && requestedWorkNotes && (!parentViewId || !startupAgentProvider);
   const owner = useDelegations().parents.find(p => p.parent.projectId === projectId && p.parent.agentViewId === parentViewId);
-  const startupApplies = !!startupAgentProvider && selectedNotes.size > 0;
-  const invalidMessage = startupApplies && sendStartup && !startupText.trim();
+  const startupApplies = !!startupAgentProvider && (selectedNotes.size > 0 || useWorkNote);
+  const invalidMessage = startupApplies && ((sendStartup && !startupText.trim()) || (useWorkNote && !sendStartup));
   const invalidGrants = useHandoff && !owner && !!autopilotTargetIssue(grants, lookup);
   const sources = Object.entries(project?.agentViews ?? {}).filter(([, view]) => view.provider === startupAgentProvider);
   const sourcePrefs = useHandoff && startupAgentProvider ? selectAgentProfile(settings.agentProfiles, 'worker', startupAgentProvider) : sourceAgentSessionId ? project?.agentViews[sourceAgentSessionId]?.prefs : undefined;
@@ -125,6 +158,8 @@ export function WorktreeDialog() {
     ? 'This Agent provider is unavailable under Allowed Agent Providers.'
     : !startupAgentProvider && !startupTerminal ? WORKTREE_STARTUP_REQUIRED : null;
   const inputRef = useRef<HTMLInputElement>(null);
+  const workNoteRef = useRef<HTMLDivElement>(null);
+  const focusWorkNote = useRef(false);
   const permissionsRef = useRef<HTMLDetailsElement>(null);
   const startupMessageRef = useRef<HTMLDetailsElement>(null);
   const createInFlight = useRef(false);
@@ -143,13 +178,21 @@ export function WorktreeDialog() {
 
   useEffect(() => {
     const off = on(Events.CREATE_WORKTREE, (targetProjectId: string, prefill?: WorktreeCreatePrefill) => {
-      if (createInFlight.current) return;
+      if (createInFlight.current || newNoteInFlight.current) return;
       const requestGeneration = ++requestGenerationRef.current;
       const prefilledNotePaths = normalizeWorktreePrefillNotePaths(prefill?.notePaths);
       setProjectId(targetProjectId);
-      setAutopilot(!!prefill?.sourceAgentSessionId);
+      const selection = workNotePrefill(prefill);
+      setWorkNotes(selection);
+      setLegacyHandoff(!selection.workNote && !selection.referenceNotes?.length && prefilledNotePaths.length > 0);
+      setRootNotes([]);
+      setAddingWorkNote(false);
+      setRootNotesError('');
+      setNotesReload(value => value + 1);
+      focusWorkNote.current = false;
+      setAutopilot(!!(prefill?.sourceAgentSessionId || selection.workNote || selection.referenceNotes?.length));
       setStartupText(defaultMessage);
-      setSendStartup(settings.worktreeStartupEnabled ?? true);
+      setSendStartup(selection.workNote || selection.referenceNotes?.length ? true : settings.worktreeStartupEnabled ?? true);
       setTaskGoal('');
       setGrants(developmentGrants());
       setOpen(true);
@@ -194,7 +237,7 @@ export function WorktreeDialog() {
               const selectedPrefills = prefilledNotePaths.filter((path) => availablePaths.has(path));
               if (selectedPrefills.length > 0) {
                 setSelectedNotes(new Set(selectedPrefills));
-              } else if (prefilledNotePaths.length === 0 && result.notes.length === 1) {
+              } else if (prefilledNotePaths.length === 0 && result.notes.length === 1 && !noteAssignmentApi().noteAssignments) {
                 setSelectedNotes(new Set([result.notes[0].path]));
               }
             })
@@ -208,8 +251,30 @@ export function WorktreeDialog() {
   }, [projects, defaultMessage, settings.worktreeStartupEnabled, loadBranches]);
 
   useEffect(() => {
+    if (!open || !projectId || !assignmentState.enabled) return;
+    let generation = 0;
+    const load = async () => {
+      const request = ++generation;
+      try {
+        const rows = await window.shelfApi.notes.listRoot(projectId);
+        if (request === generation) { setRootNotes(rows); setRootNotesError(''); }
+      } catch (failure) {
+        if (request === generation) setRootNotesError(errorText(failure));
+      }
+    };
+    void load();
+    const unsubscribe = window.shelfApi.notes.onChanged(load);
+    return () => { ++generation; unsubscribe(); };
+  }, [open, projectId, assignmentState.enabled, notesReload]);
+
+  useEffect(() => {
     if (!open || creating) return;
-    const frame = requestAnimationFrame(() => inputRef.current?.focus());
+    const frame = requestAnimationFrame(() => {
+      if (focusWorkNote.current) {
+        focusWorkNote.current = false;
+        workNoteRef.current?.focus();
+      } else inputRef.current?.focus();
+    });
     return () => cancelAnimationFrame(frame);
   }, [open, creating]);
 
@@ -234,7 +299,7 @@ export function WorktreeDialog() {
 
   const handleCreate = useCallback(async () => {
     const branch = input.trim();
-    if (!branch || projectId === null || createInFlight.current || createRequiresRecovery || sourceError || invalidMessage || invalidGrants || waitingForCachedPrefs || providerUnavailable) return;
+    if (!branch || projectId === null || createInFlight.current || createRequiresRecovery || sourceError || invalidMessage || invalidGrants || waitingForCachedPrefs || providerUnavailable || workNoteIssue || unavailableNotes || addingWorkNote || workNoteTargetMissing) return;
 
     const proj = projects.find((p) => p.id === projectId);
     if (!proj) return;
@@ -261,6 +326,22 @@ export function WorktreeDialog() {
     let worktreePath: string | undefined;
     let created = false;
     try {
+      if (useWorkNote) {
+        const notesApi = noteAssignmentApi();
+        try {
+          const [latest, assignments] = await Promise.all([
+            window.shelfApi.notes.listRoot(proj.id), notesApi.noteAssignments!(proj.id),
+          ]);
+          const conflict = validateWorkNoteSelection(workNotes, latest, assignments);
+          if (conflict) throw new Error(conflict);
+        } catch (failure) {
+          setError(errorText(failure));
+          setNotesReload(value => value + 1);
+          refreshAssignments();
+          focusWorkNote.current = true;
+          return;
+        }
+      }
       await window.shelfApi.worktree.lifecycle(proj.id, true);
       lifecycleStarted = true;
     let agentSnapshotId: string | undefined;
@@ -371,11 +452,19 @@ export function WorktreeDialog() {
             childProjectId: childProject.id,
             notePaths: selectedNotePaths, startupText: sendStartup ? startupText : null,
             grants: owner ? undefined : grants, goal: taskGoal.trim() || branch,
+            ...(useWorkNote ? workNotes : {}),
           });
         } catch (cause) {
           // The worktree and migrated notes already exist. Keep it usable as
           // an independent project and surface the failed handoff to the parent.
-          setDelegationError(`Created ${branch}, but Autopilot could not start: ${errorText(cause)}`);
+          const message = `Created ${branch}, but Autopilot could not start: ${errorText(cause)}`;
+          setDelegationError(message);
+          if (useWorkNote) {
+            setError(message);
+            emit(Events.AUTO_CONNECT_PROJECT, childProject.id);
+            focusWorkNote.current = true;
+            return;
+          }
         }
       }
       if (!useHandoff && startupApplies && sendStartup) {
@@ -424,7 +513,7 @@ export function WorktreeDialog() {
       setCreating(false);
     }
 
-  }, [input, projectId, projects, startupApplies, sendStartup, startupText, taskGoal, grants, owner, invalidGrants, invalidMessage, useHandoff, parentViewId, createRequiresRecovery, selectedNotes, startupAgentProvider, startupTerminal, sourceAgentSessionId, sourceError, prefsDraft, currentOptions, cachedOnly, waitingForCachedPrefs, sourceModel, sourceEffort, providerUnavailable]);
+  }, [input, projectId, projects, startupApplies, sendStartup, startupText, taskGoal, grants, owner, invalidGrants, invalidMessage, useHandoff, parentViewId, createRequiresRecovery, selectedNotes, startupAgentProvider, startupTerminal, sourceAgentSessionId, sourceError, prefsDraft, currentOptions, cachedOnly, waitingForCachedPrefs, sourceModel, sourceEffort, providerUnavailable, useWorkNote, workNotes, workNoteIssue, unavailableNotes, refreshAssignments, addingWorkNote, workNoteTargetMissing]);
 
   const toggleSelectedNote = useCallback((path: string) => {
     setSelectedNotes((current) => {
@@ -436,7 +525,7 @@ export function WorktreeDialog() {
   }, []);
 
   const dismiss = () => {
-    if (createInFlight.current) return;
+    if (createInFlight.current || addingWorkNote) return;
     ++requestGenerationRef.current;
     setOpen(false);
   };
@@ -461,7 +550,7 @@ export function WorktreeDialog() {
       <div className="worktree-dialog" aria-busy={creating} {...tabFieldScope}>
         <div className="settings-header">
           <span>New Worktree</span>
-          <button className="settings-close" aria-label="Close New Worktree" onClick={dismiss} disabled={creating}>×</button>
+          <button className="settings-close" aria-label="Close New Worktree" onClick={dismiss} disabled={creating || addingWorkNote}>×</button>
         </div>
         <div className="worktree-dialog-body">
           {project && (
@@ -489,42 +578,6 @@ export function WorktreeDialog() {
             disabled={creating}
             readOnly={createRequiresRecovery}
           />
-          {featureNoteDir && (
-            <div className="worktree-note-picker">
-              <span className="worktree-note-picker-label">
-                Feature note <code className="worktree-note-dir">{featureNoteDir}</code>
-              </span>
-              {noteListError ? (
-                <pre className="worktree-error-text worktree-note-list-error">{noteListError}</pre>
-              ) : notes.length === 0 ? (
-                <span className="worktree-note-empty">No feature notes available</span>
-              ) : (
-                <div className="worktree-note-list">
-                {notes.map((n) => {
-                  const filename = featureNoteFilename(n.path);
-                  const checked = selectedNotes.has(n.path);
-                  return (
-                    <label key={n.path} className="worktree-note-row">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleSelectedNote(n.path)}
-                        disabled={creating}
-                      />
-                      <span className="worktree-note-row-main">
-                        <span className="worktree-note-heading">
-                          <span className="worktree-note-filename">{filename}</span>
-                          {n.status && <span className="worktree-note-status">{n.status}</span>}
-                        </span>
-                        {n.title && <span className="worktree-note-title">{n.title}</span>}
-                      </span>
-                    </label>
-                  );
-                })}
-                </div>
-              )}
-            </div>
-          )}
           <label className="worktree-note-picker">
             <span className="worktree-note-picker-label">Agent view</span>
             <select
@@ -538,7 +591,7 @@ export function WorktreeDialog() {
                 setSourceAgentSessionId(project && provider ? resolveWorktreeAgentSource(project, provider, preferredSourceSessionId) : undefined);
                 setError((current) => current === WORKTREE_STARTUP_REQUIRED ? null : current);
               }}
-              disabled={creating}
+              disabled={creating || addingWorkNote}
             >
               <option value="">None</option>
               {providerUnavailable && <option value={startupAgentProvider} disabled>{startupAgentProvider} (unavailable)</option>}
@@ -615,10 +668,66 @@ export function WorktreeDialog() {
             <span>Terminal view</span>
           </label>
           {parentViewId && <label className="worktree-startup-terminal-row">
-            <input type="checkbox" checked={useHandoff} disabled={creating || !startupAgentProvider || !selectedNotes.size}
-              onChange={event => setAutopilot(event.target.checked)} />
-            <span>Autopilot · delegate selected notes from {project?.tabs.find(tab => tab.sessionId === parentViewId)?.label ?? 'parent Agent'}</span>
+            <input type="checkbox" checked={useHandoff} disabled={creating || addingWorkNote || !startupAgentProvider || (!modernHandoff && !selectedNotes.size)}
+              onChange={event => {
+                setAutopilot(event.target.checked);
+                if (event.target.checked && modernHandoff) setSendStartup(true);
+              }} />
+            <span>{modernHandoff ? 'Autopilot · Start development work from ' : 'Autopilot · delegate selected notes from '}{project?.tabs.find(tab => tab.sessionId === parentViewId)?.label ?? 'parent Agent'}</span>
           </label>}
+          {workNoteTargetMissing && <div role="alert">A Parent and Worker Agent are required for Work Note dispatch. <button type="button"
+            className="secondary-action" onClick={() => setAutopilot(false)}>Create without dispatch</button></div>}
+          {useWorkNote && projectId && <div ref={workNoteRef} tabIndex={-1} className="worktree-note-picker">
+            <WorkNotePicker key={requestGenerationRef.current} projectId={projectId} notes={rootNotes} assignments={assignmentState.assignments}
+              selection={workNotes} onSavingChange={saving => { newNoteInFlight.current = saving; setAddingWorkNote(saving); }} disabled={creating || createRequiresRecovery || !!unavailableNotes}
+              onChange={selection => { setWorkNotes(selection); setError(null); }}
+              onAdded={note => setRootNotes(current => [note, ...current.filter(item => item.id !== note.id)])} />
+            {!assignmentState.enabled && <div role="alert">Work Note assignments are unavailable in this window.</div>}
+            {(assignmentState.error || rootNotesError) && <div role="alert">{assignmentState.error || rootNotesError} <button type="button" className="secondary-action"
+              onClick={() => { setNotesReload(value => value + 1); refreshAssignments(); }}>Retry</button></div>}
+            {workNoteIssue && <small>{workNoteIssue}</small>}
+          </div>}
+          {featureNoteDir && (
+            <details open={!assignmentState.enabled || undefined} className="worktree-note-picker">
+              <summary className="worktree-note-picker-label">
+                Feature notes · Legacy files <code className="worktree-note-dir">{featureNoteDir}</code>
+              </summary>
+              {assignmentState.enabled && parentViewId && <label>
+                <input type="checkbox" checked={legacyHandoff} disabled={creating || addingWorkNote}
+                  onChange={event => setLegacyHandoff(event.target.checked)} />
+                Use the legacy Autopilot handoff
+              </label>}
+              {noteListError ? (
+                <pre className="worktree-error-text worktree-note-list-error">{noteListError}</pre>
+              ) : notes.length === 0 ? (
+                <span className="worktree-note-empty">No feature notes available</span>
+              ) : (
+                <div className="worktree-note-list">
+                {notes.map((n) => {
+                  const filename = featureNoteFilename(n.path);
+                  const checked = selectedNotes.has(n.path);
+                  return (
+                    <label key={n.path} className="worktree-note-row">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleSelectedNote(n.path)}
+                        disabled={creating}
+                      />
+                      <span className="worktree-note-row-main">
+                        <span className="worktree-note-heading">
+                          <span className="worktree-note-filename">{filename}</span>
+                          {n.status && <span className="worktree-note-status">{n.status}</span>}
+                        </span>
+                        {n.title && <span className="worktree-note-title">{n.title}</span>}
+                      </span>
+                    </label>
+                  );
+                })}
+                </div>
+              )}
+            </details>
+          )}
           {useHandoff && <details ref={permissionsRef}><summary>Autopilot task and permissions</summary>
             <label>Task goal<input className="settings-input settings-input-wide" value={taskGoal} placeholder={input} disabled={creating} onChange={e => setTaskGoal(e.target.value)} /></label>
             {owner ? <p>This task uses the parent’s current Autopilot permissions.</p> : <AutopilotGrants value={grants} change={setGrants} disabled={creating} lookup={lookup}
@@ -626,12 +735,12 @@ export function WorktreeDialog() {
           </details>}
           <details ref={startupMessageRef}><summary>Agent startup message</summary>
             <fieldset disabled={!startupApplies || creating}>
-              <label><input type="checkbox" checked={startupApplies && sendStartup} onChange={e => setSendStartup(e.target.checked)} />
+              <label><input type="checkbox" checked={startupApplies && sendStartup} disabled={useWorkNote && sendStartup} onChange={e => setSendStartup(e.target.checked)} />
                 Send automatically when the Agent is ready</label>
               <label>Startup message<textarea className="settings-input settings-input-wide" value={startupText} onChange={e => setStartupText(e.target.value)} /></label>
               <button className="secondary-action" onClick={() => setStartupText(defaultMessage)}>Reset to default</button>
             </fieldset>
-            {startupApplies ? <pre>{Array.from(selectedNotes).join('\n')}</pre> : <span>Select an Agent and working notes to send a startup message.</span>}
+            {startupApplies ? selectedNotes.size > 0 && <pre>{Array.from(selectedNotes).join('\n')}</pre> : <span>Select an Agent and working notes to send a startup message.</span>}
           </details>
           {startupSelectionError && <pre className="worktree-error-text worktree-startup-error" role="alert">{startupSelectionError}</pre>}
           {error && (
@@ -665,7 +774,7 @@ export function WorktreeDialog() {
             )}
             {invalidMessage && (
               <div>
-                <span role="alert">Enter a startup message or turn off automatic sending.</span>
+                <span role="alert">{useWorkNote ? 'Enter a startup message to start development work.' : 'Enter a startup message or turn off automatic sending.'}</span>
                 <button className="conn-btn conn-btn-cancel" onClick={() => reviewWorktreeOptions(startupMessageRef.current)}>
                   Review Agent startup message
                 </button>
@@ -674,13 +783,13 @@ export function WorktreeDialog() {
           </div>
         )}
         <div className="project-edit-footer">
-          <button className="conn-btn conn-btn-cancel" onClick={dismiss} disabled={creating}>Cancel</button>
+          <button className="conn-btn conn-btn-cancel" onClick={dismiss} disabled={creating || addingWorkNote}>Cancel</button>
           <button
             className="conn-btn conn-btn-next"
-            disabled={!input.trim() || creating || createRequiresRecovery || !!startupSelectionError || !!sourceError || invalidGrants || invalidMessage || waitingForCachedPrefs}
+            disabled={!input.trim() || creating || createRequiresRecovery || !!startupSelectionError || !!sourceError || invalidGrants || invalidMessage || waitingForCachedPrefs || !!workNoteIssue || !!unavailableNotes || addingWorkNote || workNoteTargetMissing}
             onClick={handleCreate}
           >
-            {creating ? 'Creating...' : 'Create'}
+            {creating ? 'Creating...' : useWorkNote && sendStartup ? 'Create & dispatch' : 'Create'}
           </button>
         </div>
       </div>

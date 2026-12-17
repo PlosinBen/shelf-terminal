@@ -1619,3 +1619,29 @@ button.git-line-number:hover {
   padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--border);
 }
+
+.notes-assigned-badge {
+  max-width: 100%;
+  color: var(--accent);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.notes-assignment-hint {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.autopilot-note-heading {
+  margin: 0;
+}
+
+.autopilot-note-detail {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
+  padding-block: var(--space-1);
+  overflow-wrap: anywhere;
+}

@@ -1,3 +1,5 @@
+import { WorkerNoteDetails } from './WorkerNoteDetails';
+import { useNoteAssignments } from '../note-assignments';
 import { flushSync } from 'react-dom';
 import { useId, useRef, useState } from 'react';
 import { StopDelegationDialog } from './StopDelegationDialog';
@@ -19,7 +21,7 @@ type WorkerRowData = {
   entry?: DelegationSnapshot;
 };
 
-function WorkerRow({ worker, busy, parentUnavailable, onConfirmStop, onResume, resumePending, operationError, resumeError }: {
+function WorkerRow({ worker, busy, parentUnavailable, onConfirmStop, onResume, resumePending, operationError, resumeError, noteDetails }: {
   worker: WorkerRowData;
   busy: boolean;
   parentUnavailable: boolean;
@@ -28,6 +30,7 @@ function WorkerRow({ worker, busy, parentUnavailable, onConfirmStop, onResume, r
   resumePending: boolean;
   operationError?: string;
   resumeError?: string;
+  noteDetails?: React.ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
   const details = useId();
@@ -44,7 +47,7 @@ function WorkerRow({ worker, busy, parentUnavailable, onConfirmStop, onResume, r
   const agent = provider && provider !== spike?.displayName ? spike?.displayName + ' · ' + provider : spike?.displayName;
   const progress = entry?.progress.trim();
   const deliveryIssue = !reportsOnly && (delivery?.state === D.DELIVERY.UNKNOWN || delivery?.state === D.DELIVERY.FAILED);
-  const hasDetails = !!(awaiting || progress || reports.length || deliveryIssue || initError || noticeError);
+  const hasDetails = !!(awaiting || progress || reports.length || deliveryIssue || initError || noticeError || noteDetails);
   if (!hasDetails && expanded) setExpanded(false);
   const act = (action: typeof D.ACTION[keyof typeof D.ACTION], reportId?: string) =>
     emitAgent(D.EVENT.ACTION, { id, action, reportId });
@@ -94,6 +97,7 @@ function WorkerRow({ worker, busy, parentUnavailable, onConfirmStop, onResume, r
     {operationError && <div className="autopilot-worker-detail autopilot-worker-error" role="alert">{operationError}</div>}
     {awaiting && resumeError && <div className="autopilot-worker-detail autopilot-worker-error" role="alert">{resumeError}</div>}
     {hasDetails && <div className="autopilot-worker-detail" id={details} hidden={!expanded}>
+      {expanded && noteDetails}
       {awaiting && <div>{awaiting.goal}</div>}
       {awaiting && liveStatus !== 'Unknown' && <div>Execution status: {liveStatus}</div>}
       {progress && <div className="delegation-progress">{progress}</div>}
@@ -127,6 +131,7 @@ export function AutopilotPanel({ owner, projectName, onConfirmStop }: {
   onConfirmStop: () => void;
 }) {
   const { tasks, entries, busy, workerErrors } = useDelegations();
+  const noteState = useNoteAssignments(owner.parent.projectId, true);
   const compact = !owner.parentAvailable;
   const name = projectName + ' / ' + (owner.displayName ?? 'Saved Agent View');
   const owned = tasks.filter(t => sameAgentView(t.parent, owner.parent));
@@ -231,6 +236,7 @@ export function AutopilotPanel({ owner, projectName, onConfirmStop }: {
         <span>Worktree cleanup <b>{owner.grants.close ? 'On · ' + owner.grants.target : 'Off'}</b></span>
       </small>}
     </header>
+    {noteState.error && <div className="delegation-error" role="alert">{noteState.error} <button className="delegation-button" onClick={noteState.refresh}>Retry</button></div>}
     {reportError && <div className="delegation-error" role="alert">{reportError}</div>}
     {!compact && <div id={editor} hidden={!draft}>{draft && <form className="autopilot-editor" {...tabFieldScope} onSubmit={e => { e.preventDefault(); if (!saving && !targetIssue) void control({ kind: A.CONTROL.PERMISSIONS, parent: owner.parent, grants: draft }); }}>
       <AutopilotGrants value={draft} change={changeDraft} disabled={saving} lookup={lookup} retry={loadBranches} />
@@ -243,9 +249,13 @@ export function AutopilotPanel({ owner, projectName, onConfirmStop }: {
     {visible.length > 0 && <div className="autopilot-worker-list" id={workers} hidden={canCollapse && !workersExpanded}>
       {visible.map(worker => {
         const resumeError = worker.registration && resumeErrors[worker.registration.release.taskId];
+        const assignments = noteState.assignments.filter(item => item.delegationId === worker.id);
+        const rounds = noteState.rounds.filter(item => item.delegationId === worker.id);
         return <WorkerRow key={worker.id} worker={worker} busy={busy.includes(worker.id)} parentUnavailable={compact}
           onConfirmStop={onConfirmStop} onResume={resume} resumePending={resuming}
           operationError={workerErrors[worker.id]}
+          noteDetails={assignments.length || rounds.length ? <WorkerNoteDetails projectId={owner.parent.projectId}
+            assignments={assignments} rounds={rounds} running={!!worker.entry?.spike.running} refresh={noteState.refresh} /> : undefined}
           resumeError={resumeError?.delegationId === worker.id ? resumeError.message : undefined} />;
       })}
     </div>}
