@@ -174,6 +174,7 @@
 /* The elbow sits inside the child indent. The vertical guide continues
    through the row when another child follows. */
 .sidebar-item.worktree-child {
+  height: 28px;
   position: relative;
   padding-left: calc(var(--space-4) * 2 + 2px);
 }

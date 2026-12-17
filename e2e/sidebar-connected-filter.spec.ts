@@ -200,7 +200,7 @@ test.describe('sidebar connected-only filter', () => {
     const main = await connectProject(page, 'Alpha');
     await expect(sidebar).toHaveCSS('width', '220px');
     await expect(parent).toHaveCSS('height', '40px');
-    await expect(child).toHaveCSS('height', '40px');
+    await expect(child).toHaveCSS('height', '28px');
     await expect(rail(parent)).toHaveCount(0);
     await expect(rail(closed)).toHaveCount(0);
     await expect(closed).toHaveAttribute('data-open', 'false');
@@ -229,7 +229,7 @@ test.describe('sidebar connected-only filter', () => {
     await expect(count).toHaveText('1/2');
     for (const project of [parent, child]) {
       const box = (await project.boundingBox())!;
-      expect(await rail(project).boundingBox()).toEqual({ x: box.x, y: box.y + 2, width: 4, height: 36 });
+      expect(await rail(project).boundingBox()).toEqual({ x: box.x, y: box.y + 2, width: 4, height: box.height - 4 });
     }
     await rail(parent).hover();
     await expect(agentTip).toBeVisible();
@@ -293,7 +293,7 @@ test.describe('sidebar connected-only filter', () => {
       const line = getComputedStyle(el, '::before');
       const elbow = getComputedStyle(el, '::after');
       return [line.left, line.height, elbow.top, elbow.width];
-    })).toEqual(['20px', '20px', '20px', '7px']);
+    })).toEqual(['20px', '14px', '14px', '7px']);
     await page.keyboard.press('Tab');
     await parent.focus();
     await expect(parent).toBeFocused();

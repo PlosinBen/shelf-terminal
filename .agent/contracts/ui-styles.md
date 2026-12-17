@@ -41,6 +41,10 @@ Settings → Agent 的 Agent Profiles 使用可整列點擊的摘要列，顯示
 
 Project Edit 維持單頁，區段沿用 `.settings-section-title`、`.settings-divider` 與 `.settings-hint`。垂直欄位的間距沿用 Settings 的 12px，標題或核取方塊與緊接的提示相距 4px。Allowed Agent Providers 的核取方塊橫向排列，空間不足時換列，並以共用分隔線與角色開關分開。角色開關的標籤佔滿可用寬度，文字可隨容器換行。水平 `.settings-group` 的標籤欄預設為 140px。環境變數及 Quick Commands 的控制項聚焦時使用 `--accent` 邊框，Quick Commands 的目標選單維持共用焦點環。Clear uploaded files 與 Settings 的 Clear Logs 使用相同的次要按鈕邊框。
 
+## Project 側欄
+
+Project 清單的 worktree 子列（含 Autopilot worker）高 28px。Parent 與獨立 Project 列高 40px。子列沿用 Project 清單字級，樹線轉角和狀態圖示對齊列的垂直中心。
+
 ## 主題色與語意色（Theme & Semantic Colors）
 
 所有色彩透過 [themes.ts](../../src/renderer/themes.ts) 的 `buildThemeVars()` 注入為平鋪 CSS 變數（保留純可序列化契約供未來 host 共用）。禁止在樣式表寫死獨立 hex 或只適用於深色主題的 `rgb/rgba`：

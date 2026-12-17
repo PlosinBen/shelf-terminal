@@ -1,5 +1,6 @@
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
 import { launchElectron } from './launch-electron';
+import { closeTestApp } from './helpers';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
@@ -29,7 +30,13 @@ function seedProjects(userDataDir: string) {
       baseBranch: 'main',
     },
   ];
-  projects.push({ ...projects[2], id: 'grp-A-second', worktreeBranch: 'feature/second', cwd: mkdir() });
+  projects.push({
+    ...projects[2],
+    id: 'grp-A-second',
+    worktreeBranch: 'feature/second',
+    cwd: mkdir(),
+    longTermWorktree: true,
+  });
   fs.writeFileSync(path.join(userDataDir, 'projects.json'), JSON.stringify(projects), 'utf-8');
 }
 
@@ -50,7 +57,7 @@ test.describe('sidebar worktree grouping', () => {
   });
 
   test.afterEach(async () => {
-    await app.close().catch(() => {});
+    if (app) await closeTestApp(app);
     fs.rmSync(userDataDir, { recursive: true, force: true });
   });
 
@@ -72,6 +79,42 @@ test.describe('sidebar worktree grouping', () => {
     await expect(items.nth(2)).not.toHaveClass(/has-sibling-below/);
 
     await expect(items.nth(3)).toContainText('Bravo');
+  });
+
+  test('worktree rows have compact heights and retain selection', async ({}, testInfo) => {
+    const sidebar = page.locator('.sidebar');
+    const parent = sidebar.locator(`[data-project-id="${A}"]`);
+    const standalone = sidebar.locator(`[data-project-id="${B}"]`);
+    const children = sidebar.locator('.sidebar-item.worktree-child');
+    const selected = children.filter({ hasText: 'feature/second' });
+    const pin = selected.getByRole('img', { name: 'Long-term worktree' });
+
+    await expect(children).toHaveCount(2);
+    await expect(sidebar).toHaveCSS('width', '220px');
+    for (const row of [parent, standalone]) {
+      await expect(row).toHaveCSS('height', '40px');
+    }
+    for (const child of await children.all()) {
+      await expect(child).toHaveCSS('height', '28px');
+    }
+
+    await selected.click();
+    await expect(selected).toHaveClass(/active/);
+    await expect(pin).toBeVisible();
+    const rowBox = (await selected.boundingBox())!;
+    const pinBox = (await pin.boundingBox())!;
+    expect(pinBox.y + pinBox.height / 2).toBeCloseTo(rowBox.y + rowBox.height / 2, 0);
+    await page.mouse.move(0, 0);
+    await sidebar.screenshot({ path: testInfo.outputPath('project-sidebar.png'), animations: 'disabled' });
+
+    const first = children.filter({ hasText: 'feature/child' });
+    await first.press('Enter');
+    await expect(first).toHaveClass(/active/);
+    await first.click({ button: 'right' });
+    const menu = page.locator('.context-menu');
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
   });
 
   test('dragging the parent moves the whole group as a unit', async () => {
