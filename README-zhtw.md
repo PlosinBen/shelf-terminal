@@ -192,7 +192,7 @@ macOS 下載版僅支援搭載 Apple Silicon（`arm64`）的 Mac。
 
 ## 從原始碼執行
 
-需要 **Node.js 22+**。
+需要 **Node.js 22+**。發版 workflow 使用 **Node.js 24.24.0**。執行 `nvm use` 可選用 [.nvmrc](.nvmrc) 鎖定的相同版本。
 
 ```bash
 # 安裝相依（包含 electron-rebuild for node-pty）

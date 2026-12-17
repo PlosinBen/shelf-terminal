@@ -10,7 +10,7 @@ title: Shelf — 驗證能力與執行入口
 ## 規則與前提
 
 - 測試交付規則見 [AGENTS.md](../AGENTS.md#rules)。純文件修改以來源、格式與連結檢查為主，不因此啟動產品。
-- Node.js 22+；依 [package.json](../package.json) 安裝專案依賴。`postinstall` 包含 Electron native module rebuild，需相應建置環境。沒有安裝依賴不等於產品測試失敗。
+- 需要 Node.js 22+。本機可用 `nvm use` 選用 [.nvmrc](../.nvmrc) 鎖定的 Node.js 24.24.0，與發版 workflow 一致。依 [package.json](../package.json) 安裝專案依賴。`postinstall` 包含 Electron native module rebuild，需相應建置環境。沒有安裝依賴不等於產品測試失敗。
 - 優先使用 `package.json` 定義的 npm scripts，避免直接組 `tsc --noEmit`、`vitest run` 等底層指令，以減少額外審閱。UI 行為走既有 E2E fixture，避免直接用 `npm run dev` 或 `npx electron` 啟動產品。
 - E2E 包含 build、耗時較長。用當前工具提供的背景執行方式啟動 `npm run test:e2e -- <spec>`（例如 Bash 工具的 `run_in_background`），保留輸出並追蹤完成。無背景工具時如實指出限制。
 - Electron E2E 透過 [共用 launcher](../e2e/launch-electron.ts) 啟動。macOS 預設以 Electron `-r` 在 app 入口載入前套用 `accessory` activation policy，並讓隔離的 Chromium profile 使用測試 keychain。只隱藏 BrowserWindow 仍可能在啟動時切換 macOS 前景或 Space。共用 fixture、個別 spec 的直接啟動及 connector fixture 都使用此入口。

@@ -192,7 +192,7 @@ macOS downloads require a Mac with Apple Silicon (`arm64`).
 
 ## Run from source
 
-Requires **Node.js 22+**.
+Requires **Node.js 22+**. The release workflow uses **Node.js 24.24.0**. Run `nvm use` to select the same version from [.nvmrc](.nvmrc).
 
 ```bash
 # Install dependencies (includes electron-rebuild for node-pty)
