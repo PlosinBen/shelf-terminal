@@ -32,6 +32,43 @@ describe('project cleanup', () => {
     expect(removeStorage).toHaveBeenCalledOnce();
   });
 
+  it('retains storage when the migration guard lacks a pre-delete identity', async () => {
+    const removeStorage = vi.fn(async () => {});
+    const migrate = vi.fn();
+    const cleanup = createProjectCleanup({
+      recordMigration: { getProjects: () => [project], migrate },
+      removeStorage,
+    });
+    await expect(cleanup.cleanup(project.id)).rejects.toMatchObject({
+      errors: [expect.objectContaining({ message: expect.stringContaining('Missing project identity') })],
+    });
+    expect(migrate).not.toHaveBeenCalled();
+    expect(removeStorage).not.toHaveBeenCalled();
+  });
+
+  it('retains child storage when the root disappears during migration', async () => {
+    const child = { ...project, id: 'child', parentProjectId: project.id };
+    let projects = [project, child];
+    const removeStorage = vi.fn(async () => {});
+    const cleanup = createProjectCleanup({
+      appId: () => 'fixture',
+      createRuntime: () => ({ homePath: async () => '/tmp', exec: vi.fn() }),
+      teardownProject: async () => ({ confirmed: true, unconfirmedTabIds: [] }),
+      removeTargetHistory: async () => '/tmp/history',
+      recordMigration: {
+        getProjects: () => projects,
+        migrate: async () => { projects = []; },
+      },
+      removeStorage,
+    });
+    cleanup.capture?.(child);
+    projects = [project];
+    await expect(cleanup.cleanup(child.id)).rejects.toMatchObject({
+      errors: [expect.objectContaining({ message: `Missing project identity: ${project.id}` })],
+    });
+    expect(removeStorage).not.toHaveBeenCalled();
+  });
+
   it('still tears down sessions and deletes local records when the target home is unavailable', async () => {
     const teardownProject = vi.fn(async () => ({ confirmed: true, unconfirmedTabIds: [] }));
     const removeStorage = vi.fn(async () => {});

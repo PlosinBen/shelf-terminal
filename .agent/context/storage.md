@@ -70,3 +70,9 @@ Renderer 依 `agentHistorySaveThrottleMs` 批次傳送 dirty snapshots，main �
 ## storage#6 — Search Everywhere recents persist stable project IDs · [Decision]
 
 Main loads project recents after the canonical repository is ready and prunes removed IDs after the canonical project save succeeds. Runtime tab IDs expire with the process. The store debounces project order changes for 300 ms and flushes pending changes synchronously during shutdown. Atomic replacement keeps a partially written list from becoming visible. Read or write failures log warnings and leave Search Everywhere available. See [the recents format](../contracts/persistence-formats.md#userdata-search-recentsjson).
+
+## storage#7 — Legacy Project records migrate by root · [Decision]
+
+Root IDs are storage owners. The record's source Project remains its creator even after a worktree is removed. Main resolves ancestry from its canonical Project snapshot. Request authorization belongs to the caller. See the [legacy import contract](../contracts/persistence-formats.md#legacy-project-record-import).
+
+The opt-in cleanup adapter captures Project identities before config deletion. Before removing child storage it checks the root still exists, confirms migration for the captured root group, and checks the root again. Missing identity, broken ancestry or failed import leave storage cleanup pending while independent terminal and history cleanup can proceed. The adapter is currently exercised through injection. Production integration must coordinate source writes and project removal with migration, including root deletion and recovery after restart.

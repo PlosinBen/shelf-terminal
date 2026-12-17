@@ -8,6 +8,7 @@ import { teardownProjectPtys } from '../pty-manager';
 import { destroyProjectAgentSessions } from '../agent';
 import { getAgentHistoryStore } from '../storage/agent-history-store';
 import { getRecordRepository } from '../records/repository';
+import { createProjectRootResolver, type ProjectIdentity } from '../records/project-root';
 
 export interface ProjectCleanup {
   capture?(project: Project): void;
@@ -19,6 +20,9 @@ interface ProjectCleanupSnapshot {
   readonly connection: Connection;
   readonly appId: string;
   readonly sessionIds: readonly string[];
+  readonly projects?: readonly ProjectIdentity[];
+  storageRemoved?: boolean;
+  migrationConfirmed?: boolean;
 }
 
 interface ProjectCleanupDependencies {
@@ -29,6 +33,10 @@ interface ProjectCleanupDependencies {
   readonly removeTargetHistory: typeof removeTargetProjectHistory;
   readonly createRuntime: (connection: Connection) => Pick<ReturnType<typeof createConnector>, 'homePath' | 'exec'>;
   readonly appId: () => string;
+  readonly recordMigration?: {
+    readonly getProjects: () => readonly ProjectIdentity[];
+    readonly migrate: (projectId: string, projects: readonly ProjectIdentity[]) => Promise<void>;
+  };
 }
 
 const DEFAULT_DEPENDENCIES: ProjectCleanupDependencies = {
@@ -64,6 +72,25 @@ export function createProjectCleanup(
   const dependencies = { ...DEFAULT_DEPENDENCIES, ...overrides };
   const snapshots = new Map<string, ProjectCleanupSnapshot>();
 
+  async function confirmStorageRemoval(projectId: string, snapshot: ProjectCleanupSnapshot | undefined) {
+    const migration = dependencies.recordMigration;
+    if (!migration) return;
+    if (!snapshot?.projects) throw new Error(`Missing project identity for storage cleanup: ${projectId}`);
+    const rootId = createProjectRootResolver(snapshot.projects)(projectId);
+    if (rootId === projectId) return;
+
+    const confirmCurrentRoot = () => {
+      if (createProjectRootResolver(migration.getProjects())(rootId) !== rootId) {
+        throw new Error(`Storage root changed for project ${projectId}`);
+      }
+    };
+    confirmCurrentRoot();
+    if (snapshot.migrationConfirmed) return;
+    await migration.migrate(projectId, snapshot.projects);
+    confirmCurrentRoot();
+    snapshot.migrationConfirmed = true;
+  }
+
   return {
     capture(project) {
       const sessionIds = Object.keys(project.agentViews);
@@ -73,6 +100,7 @@ export function createProjectCleanup(
         connection: project.connection as Connection,
         appId: dependencies.appId(),
         sessionIds,
+        projects: dependencies.recordMigration?.getProjects().map(({ id, parentProjectId }) => ({ id, parentProjectId })),
       });
     },
 
@@ -116,7 +144,11 @@ export function createProjectCleanup(
       }
 
       try {
-        await dependencies.removeStorage(projectId);
+        if (!snapshot?.storageRemoved) {
+          await confirmStorageRemoval(projectId, snapshot);
+          await dependencies.removeStorage(projectId);
+          if (snapshot && dependencies.recordMigration) snapshot.storageRemoved = true;
+        }
       } catch (error) {
         failures.push(error);
       }

@@ -41,6 +41,7 @@ title: shelf-terminal — Intent → File Index
 | Skills 變更後處理（統一 pipeline） | `skills-sync.ts` | `onSkillsChanged()`：任何 skill mutation 後的單一出口（re-project + subscribers + 通知 renderer） |
 | App-tool bridge（main 端 dispatcher） | `agent/app-tool.ts` | `handleAppTool(op,args)` 把 agent-server 的 `app_tool` 請求轉成 client-owned 資源動作的純 dispatcher |
 | 共用紀錄（Notes／Agent Board／MCP） | `records/repository.ts` + `records/record-codec.ts` | 共用紀錄、版本轉換與 ID 查詢，處理 Project 和 App 可見範圍 |
+| 舊紀錄升級與 root 歸戶 | `records/legacy-migration.ts`、`records/project-root.ts`、`projects/project-cleanup.ts` | 從可信任 Project 清單解析 root，向注入的儲存層匯入紀錄及附件，提供 child 清理防護 |
 | Worktree Agent 委派 | `agent/delegation.ts` + `agent/delegation-runtime.ts` | 共用關係／角色授權、Autopilot 指定 worker 桌面授權與舊結果槽相容 |
 | Agent 共通訊息提交 | `agent/message-sender.ts` | queue 接收確認、具型別錯誤、晚到對帳與 projection 策略 |
 | Autopilot 任務與授權 | `agent/autopilot.ts`、`agent/autopilot-tasks.ts`、`worktree/autopilot-close.ts` | 綁定、授權與跨重啟保存、背景啟動及已整合 worktree 回收 |

@@ -1,7 +1,7 @@
 import { BOARD_SCOPE, RECORD_ORIGIN, type UserRecord } from '@shared/agent-message-board';
 
-export function decodeLegacyNote(raw: string, id: string, projectId: string): UserRecord {
-  const { meta, body } = parseFrontmatter(raw);
+export function decodeLegacyNote(raw: string, id: string, projectId: string, requireValidImages = false): UserRecord {
+  const { meta, body } = parseFrontmatter(raw, requireValidImages);
   return {
     id, origin: RECORD_ORIGIN.USER, scope: BOARD_SCOPE.PROJECT, source: { projectId },
     category: 'note', title: meta.title ?? '', body, isDone: meta.isDone ?? false,
@@ -17,13 +17,14 @@ interface ParsedFrontmatter {
 // Tiny frontmatter parser. Only supports the scalar fields we use plus
 // `images` as a JSON-encoded array; intentional constraint to avoid
 // pulling in a YAML library for this much.
-export function parseFrontmatter(raw: string): ParsedFrontmatter {
+export function parseFrontmatter(raw: string, requireValidImages = false): ParsedFrontmatter {
   const meta: ParsedFrontmatter['meta'] = {};
   if (!raw.startsWith('---\n')) {
     return { meta, body: raw };
   }
   const end = raw.indexOf('\n---\n', 4);
   if (end < 0) {
+    if (requireValidImages) throw new Error('Unterminated legacy note frontmatter');
     return { meta, body: raw };
   }
   const header = raw.slice(4, end);
@@ -43,10 +44,15 @@ export function parseFrontmatter(raw: string): ParsedFrontmatter {
       // filenames as defence-in-depth — disk paths are derived from these.
       try {
         const parsed = JSON.parse(valueRaw);
+        if (requireValidImages && (meta.images !== undefined || !Array.isArray(parsed)
+          || !parsed.every(x => typeof x === 'string' && isSafeFilename(x) && x !== '.'))) {
+          throw new Error('Invalid legacy note images');
+        }
         if (Array.isArray(parsed)) {
           meta.images = parsed.filter((x): x is string => typeof x === 'string' && isSafeFilename(x));
         }
-      } catch {
+      } catch (error) {
+        if (requireValidImages) throw new Error('Invalid legacy note images', { cause: error });
         meta.images = [];
       }
     }

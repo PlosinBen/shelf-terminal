@@ -121,6 +121,12 @@ Shelf stores with versioned JSON formats share `src/main/storage/versioned-file.
 
 New Notes and Agent Board entries share an App-wide short-ID namespace and a versioned record format. Each JSON file is a single-line v1 envelope `{ "schemaVersion": 1, "record": … }`. The codec in `src/main/records/record-codec.ts` validates the full envelope and rejects extra fields. It checks that the content ID matches the filename for both unversioned Board records and v1. New records are published without overwrite from a temporary file with mode `0600`. If the target exists, the repository preserves it and allocates another ID. Legacy Markdown notes retain their codec, IDs and Markdown format on update. Project cleanup removes its private records. App records remain with the Shelf instance and are outside the configuration backup payload.
 
+### Legacy Project record import
+
+The standalone migration reads Board JSON and v1 envelopes from `agent-message-board/` and legacy Markdown from each source Project's `notes/<noteId>.md`. It resolves ownership from a canonical Project snapshot and imports only Project records within the selected root. Each call to `importLegacy(rootProjectId, record, images)` receives the original record identity and provenance. Image filenames resolve against the source Project's `images/` directory, with the bytes passed separately. The importer owns atomic publication, initial revision, retry identity and destination conflicts.
+
+Root-level validation rejects ambiguous record IDs before publishing. A shared Board file that cannot be decoded blocks discovery because its ownership is unknown. Per-record attachment and import failures are reported together, and any successful imports may be encountered again on retry. The migration only reads legacy sources. See [storage#7](../context/storage.md#storage7--legacy-project-records-migrate-by-root--decision) for the optional cleanup gate.
+
 ## `<userData>/skills/` — Agent Skills plugin tree
 
 - **Path**: `<userData>/skills/`
