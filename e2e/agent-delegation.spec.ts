@@ -459,14 +459,6 @@ test.describe('unified Autopilot takeover', () => {
     const filename = updated!.images[0];
     expect(await page.evaluate(async ({ id, filename }) =>
       (await window.shelfApi.notes.readImage('base', id, filename))?.byteLength, { id, filename })).toBeGreaterThan(0);
-    await expect(page.evaluate(id => window.shelfApi.notes.update('base', id, { expectedRevision: 3, isDone: false }),
-      notes.first.id)).rejects.toThrow('acceptance is pending');
-    await expect(page.evaluate(id => window.shelfApi.notes.delete('base', id, 3), notes.first.id)).rejects.toThrow();
-    await connectToProject(page);
-    if (!(await sidebar().isVisible())) await openSidebar();
-    const pendingWorker = panel().locator('.autopilot-worker');
-    await pendingWorker.locator('.autopilot-worker-toggle').click();
-    await expect(pendingWorker.getByRole('button', { name: 'Retry acceptance' })).toBeEnabled();
     await page.getByRole('button', { name: 'Notes', exact: true }).click();
     const panel = page.getByRole('complementary', { name: 'Notes' });
     await panel.getByRole('button', { name: /^Handoff/ }).click();
@@ -554,7 +546,14 @@ test.describe('unified Autopilot takeover', () => {
     const change = (note: typeof notes.first, assignment: typeof first, action: typeof NOTE_ASSIGNMENT.ACTION[keyof typeof NOTE_ASSIGNMENT.ACTION]) =>
       page.evaluate(request => window.shelfApi.autopilot.changeNoteAssignment('base', request),
         { ...note, action, assignmentId: assignment.assignmentId, delegationId: assignment.delegationId });
+    await expect(page.evaluate(id => window.shelfApi.notes.update('base', id, { expectedRevision: 3, isDone: false }),
+      notes.first.id)).rejects.toThrow('acceptance is pending');
+    await expect(page.evaluate(id => window.shelfApi.notes.delete('base', id, 3), notes.first.id)).rejects.toThrow();
     await connectToProject(page);
+    if (!(await sidebar().isVisible())) await openSidebar();
+    const pendingWorker = panel().locator('.autopilot-worker');
+    await pendingWorker.locator('.autopilot-worker-toggle').click();
+    await expect(pendingWorker.getByRole('button', { name: 'Retry acceptance' })).toBeEnabled();
     await page.getByRole('button', { name: 'Notes', exact: true }).click();
     const notesPanel = page.getByRole('complementary', { name: 'Notes' });
     await expect(notesPanel.getByRole('button', { name: /^First Work/ })).toContainText('Assigned');
@@ -574,21 +573,48 @@ test.describe('unified Autopilot takeover', () => {
     await retry.click();
     await expect.poll(async () => (await assignments()).map(item => item.noteId)).toEqual([notes.second.id]);
     expect((await confirmRetry())?.message).toContain('First Work');
-    await openSidebar();
+    if (!(await sidebar().isVisible())) await openSidebar();
     const offline = panel().locator('.autopilot-worker');
-    await offline.locator('.autopilot-worker-toggle').click();
+    const toggle = offline.locator('.autopilot-worker-toggle');
+    if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
     await expect(offline.getByText('Second Work', { exact: true })).toBeVisible();
     await expect(offline.getByText('First Work', { exact: true })).toHaveCount(0);
     await offline.screenshot({ path: info.outputPath('offline-reclaim.png'), scale: 'css' });
+    const staleConfirm = await app.evaluateHandle(({ dialog }) => {
+      const show = dialog.showMessageBox;
+      const state = { pending: false, accept: () => {} };
+      dialog.showMessageBox = async (windowOrOptions, options?: Electron.MessageBoxOptions) => {
+        if (options?.type !== 'question') return options
+          ? show(windowOrOptions as Electron.BrowserWindow, options)
+          : show(windowOrOptions as Electron.MessageBoxOptions);
+        dialog.showMessageBox = show;
+        state.pending = true;
+        await new Promise<void>(resolve => { state.accept = resolve; });
+        return { response: 0, checkboxChecked: false };
+      };
+      return state;
+    });
+    await offline.getByRole('button', { name: 'Reclaim assignment' }).click();
+    await expect.poll(() => staleConfirm.evaluate(state => state.pending)).toBe(true);
+    try {
+      await expect(page.evaluate(({ id, revision }) => window.shelfApi.notes.update('base', id, {
+        expectedRevision: revision, body: '# Second Work\nUpdated during confirmation',
+      }), notes.second)).resolves.toMatchObject({ ok: true });
+    } finally {
+      await staleConfirm.evaluate(state => state.accept());
+      await staleConfirm.dispose();
+    }
+    await expect(offline.getByRole('alert')).toContainText('Work Note changed');
+    expect((await assignments()).map(item => item.noteId)).toEqual([notes.second.id]);
     const confirmReclaim = await stubNativeConfirmation(app, true);
     await offline.getByRole('button', { name: 'Reclaim assignment' }).click();
     await expect.poll(assignments).toEqual([]);
     expect((await confirmReclaim())?.message).toContain('does not guarantee');
-    await expect(change(notes.second, second, NOTE_ASSIGNMENT.ACTION.RECLAIM)).rejects.toThrow('assignment or caller changed');
+    await expect(change({ ...notes.second, revision: notes.second.revision + 1 }, second, NOTE_ASSIGNMENT.ACTION.RECLAIM)).rejects.toThrow('assignment or caller changed');
     expect(await rounds()).toEqual([]);
     const states = await page.evaluate(ids => Promise.all(ids.map(id => window.shelfApi.notes.getRoot('base', id))),
       [notes.first.id, notes.second.id]);
-    expect(states).toMatchObject([{ isDone: true, revision: 3 }, { isDone: false, revision: notes.second.revision }]);
+    expect(states).toMatchObject([{ isDone: true, revision: 3 }, { isDone: false, revision: notes.second.revision + 1 }]);
     const worktree = page.locator('.sidebar-item.worktree-child');
     await worktree.click({ button: 'right' });
     await page.locator('.context-menu-item', { hasText: 'Finish' }).click();

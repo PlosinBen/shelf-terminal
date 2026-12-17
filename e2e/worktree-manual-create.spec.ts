@@ -155,13 +155,13 @@ async function dismissFixtureLoginPrompt(shell: Page) {
   await modalDismissed(prompt);
 }
 
-async function openNewWorktreeDialog(page: Page): Promise<ReturnType<Page['locator']>> {
+async function openNewWorktreeDialog(page: Page, { showLegacy = true } = {}): Promise<ReturnType<Page['locator']>> {
   await page.locator('.sidebar-item').first().click({ button: 'right' });
   await page.locator('.context-menu-item', { hasText: 'New Worktree' }).click();
   const dialog = await worktreePanel(page, NEW_WORKTREE_DIALOG);
   await expect(dialog).toBeVisible({ timeout: 5_000 });
   const legacy = dialog.locator('summary').filter({ hasText: 'Legacy files' });
-  if (await legacy.isVisible()) await legacy.click();
+  if (showLegacy && await legacy.isVisible()) await legacy.click();
   return dialog;
 }
 
@@ -316,7 +316,7 @@ test.describe('user-initiated worktree create', () => {
     let dialog!: Locator;
     let input!: Locator;
     const assignDialog = async () => {
-      dialog = await openNewWorktreeDialog(page);
+      dialog = await openNewWorktreeDialog(page, { showLegacy: false });
       input = dialog.getByPlaceholder('New branch name');
     };
     const dismissalPaths = ['close button', 'Cancel', 'Escape', 'backdrop'];
@@ -2425,6 +2425,7 @@ test.describe('user-initiated worktree create', () => {
     const otherTab = (await otherProject.locator('.agent-view:visible').getAttribute(LINK_OPEN.viewAttribute))!;
     await page.getByRole('button', { name: 'Notes', exact: true }).click();
     await page.getByRole('button', { name: 'New note' }).click();
+    await page.getByRole('dialog', { name: 'New note' }).getByRole('button', { name: 'Blank note' }).click();
     const draft = page.locator('.notes-textarea');
     await draft.fill('Draft in the second project');
     await otherProject.evaluate(({ tabId, content }) => window.shelfApi.agent.send(tabId, {
