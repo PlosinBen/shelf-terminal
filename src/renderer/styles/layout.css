@@ -170,6 +170,7 @@
 /* The elbow sits inside the child indent. The vertical guide continues
    through the row when another child follows. */
 .sidebar-item.worktree-child {
+  --worktree-elbow-x: 20px;
   --worktree-label-inset: 38px;
   --worktree-status-inset: 20px;
   --worktree-label-gap: 7px;
@@ -205,7 +206,7 @@
 .sidebar-item.worktree-child::before {
   content: '';
   position: absolute;
-  left: 20px;
+  left: var(--worktree-elbow-x);
   top: 0;
   bottom: 50%;
   border-left: 1px solid color-mix(in srgb, var(--text-muted) 25%, transparent);
@@ -219,24 +220,36 @@
 .sidebar-item.worktree-child::after {
   content: '';
   position: absolute;
-  left: 20px;
+  left: var(--worktree-elbow-x);
   top: 50%;
   width: 7px;
   border-top: 1px solid color-mix(in srgb, var(--text-muted) 25%, transparent);
+}
+
+.worktree-child:has(> .worktree-long-term-icon)::after {
+  display: none;
 }
 
 .sidebar-item[data-open="false"] .project-name {
   color: var(--project-disconnected-text);
 }
 
-.project-pin-icon,
 .worktree-long-term-icon {
+  position: absolute;
+  left: var(--worktree-elbow-x);
+  top: 50%;
+  transform: translate(-50%, -50%);
   display: inline-flex;
-  flex: none;
   color: var(--text-muted);
+  background: var(--bg-secondary);
+  box-shadow: 0 0 0 1px var(--bg-secondary);
 }
 
-.project-pin-icon { color: var(--accent); }
+.project-pin-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--accent);
+}
 
 /* ── Context Menu ── */
 

@@ -44,7 +44,7 @@ Project Edit 維持單頁，區段沿用 `.settings-section-title`、`.settings-
 
 ## Project 側欄
 
-Project 清單的 worktree 子列（含 Autopilot worker）高 28px，標籤使用 `--text-worktree`。淡樹線沿左側，hover 與選取底色由樹線右側起內縮並保留右側間距，整列可點。列尾依序呈現藍色 Pin、Lock 與固定位置的 Agent 狀態點。Parent 與獨立 Project 列高 40px，沿用左側 Agent 狀態條及計數。
+Project 清單的 worktree 子列（含 Autopilot worker）高 28px，標籤使用 `--text-worktree`。淡樹線沿左側，hover 與選取底色由樹線右側起內縮並保留右側間距，整列可點。Lock 置中於樹線轉角，遮住鎖頭後方的線段並取代該列橫線。列尾的藍色 Pin 與 Agent 狀態點各自對齊，無 Agent 時保留狀態點的位置。Parent 與獨立 Project 列高 40px，沿用左側 Agent 狀態條及計數。
 
 ## 主題色與語意色（Theme & Semantic Colors）
 

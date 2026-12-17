@@ -384,6 +384,11 @@ export function Sidebar() {
               onDrop={(e) => handleDrop(e, i)}
               onDragEnd={handleDragEnd}
             >
+              {isWorktreeChild && proj.longTermWorktree && (
+                <span className="worktree-long-term-icon" role="img" aria-label="Long-term worktree" title="Long-term worktree">
+                  <LockIcon size={14} />
+                </span>
+              )}
               <span className="project-name-group">
                 <span className="project-name" title={label}>
                   {label}
@@ -395,11 +400,6 @@ export function Sidebar() {
                 {proj.pinned && (
                   <span className="project-pin-icon" role="img" aria-label="Pinned" title="Pinned">
                     <PinIcon size={isWorktreeChild ? 13 : 14} />
-                  </span>
-                )}
-                {isWorktreeChild && proj.longTermWorktree && (
-                  <span className="worktree-long-term-icon" role="img" aria-label="Long-term worktree" title="Long-term worktree">
-                    <LockIcon size={13} />
                   </span>
                 )}
                 <ProjectAgentActivity tabs={proj.tabs} lost={health?.state === 'dead'} child={isWorktreeChild} descriptionId={activityDescriptionId} />

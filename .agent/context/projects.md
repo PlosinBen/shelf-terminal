@@ -226,11 +226,11 @@ checks both labels at normal and narrow viewport widths, text/hint containment a
 
 ## projects#17 — Project list reflects the runtime state of each project's Agent Views  ·  [Decision]
 
-Parent rows are 40px tall with a 4px activity rail on the left and 2px of clearance at each end. Worktree rows are 28px tall with an indented 13px label and a fixed trailing activity position. A blue pin and a muted lock precede the dot when their respective preferences are enabled.
+Parent rows are 40px tall with a 4px activity rail on the left and 2px of clearance at each end. Worktree rows are 28px tall with an indented 13px label and a fixed trailing activity position. A blue pin sits before the reserved dot slot. A muted lock replaces the tree elbow for protected worktrees.
 
 Ready Agent Views contribute Running or Idle according to their execution flag. The parent rail is yellow for Running, green for Idle, and split into equal yellow and green halves from top to bottom for Mixed. Parents with multiple contributing Views show their total, or idle count over total for Mixed. Widths of 185px and below hide the count. Worktrees show a yellow filled dot, green ring or half-yellow/half-green filled dot. An empty position represents no available Agent. Hover over the activity indicator or focus the row to read the contributing View labels and states.
 
-Slow, Unstable and Lost pair a plug with a matching gradient that fades toward the left. On worktrees the plug precedes the pin, lock and dot. Lost suppresses Agent activity until the project's connection health recovers.
+Slow, Unstable and Lost pair a plug with a matching gradient that fades toward the left. On worktrees the plug precedes the pin and dot. Lost suppresses Agent activity until the project's connection health recovers.
 
 Each row's activity component subscribes only to its own Agent tab IDs. The snapshot contains only readiness and execution state, so streamed output can change in the Agent store without rendering the sidebar or the activity component.
 

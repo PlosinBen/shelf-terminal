@@ -282,21 +282,21 @@ test.describe('sidebar connected-only filter', () => {
       if (width > 185) await expect(count).toBeVisible();
       else await expect(count).toBeHidden();
     }
-    const [childBox, nameBox, pinBox, parentNameBox] = await Promise.all([
+    const [childBox, nameBox, lockBox, parentNameBox] = await Promise.all([
       child.boundingBox(), childName.boundingBox(),
       child.getByRole('img', { name: 'Long-term worktree' }).boundingBox(),
       parent.locator('.project-name').boundingBox(),
     ]);
     expect(nameBox!.x).toBe(childBox!.x + 38);
     expect(parentNameBox!.x).toBe(childBox!.x + 16);
-    expect(pinBox!.x + pinBox!.width + 5).toBe((await dot.boundingBox())!.x);
-    expect(pinBox!.x + pinBox!.width).toBeLessThan(childBox!.x + childBox!.width);
+    expect(lockBox!.x + lockBox!.width / 2).toBe(childBox!.x + 20);
+    expect(lockBox!.y + lockBox!.height / 2).toBe(childBox!.y + childBox!.height / 2);
     expect(await childName.evaluate(el => el.scrollWidth)).toBeGreaterThan(nameBox!.width);
     expect(await child.evaluate(el => {
       const line = getComputedStyle(el, '::before');
       const elbow = getComputedStyle(el, '::after');
-      return [line.left, line.height, elbow.top, elbow.width];
-    })).toEqual(['20px', '14px', '14px', '7px']);
+      return [line.left, line.height, elbow.display];
+    })).toEqual(['20px', '14px', 'none']);
     await page.keyboard.press('Tab');
     await parent.focus();
     await expect(parent).toBeFocused();

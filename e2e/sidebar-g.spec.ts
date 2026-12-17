@@ -41,7 +41,7 @@ function seedProjects(userDataDir: string) {
   fs.writeFileSync(path.join(userDataDir, 'settings.json'), JSON.stringify({ themeName: 'tokyo-night', sidebarWidth: 299 }));
 }
 
-test('shows all four Pin and Lock combinations and fixed worktree activity at 299px and 180px', async ({}, testInfo) => {
+test('aligns G3 tree locks, pins and activity at 299px and 180px', async ({}, testInfo) => {
   test.setTimeout(120_000);
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-sidebar-g-'));
   seedProjects(userDataDir);
@@ -104,16 +104,61 @@ test('shows all four Pin and Lock combinations and fixed worktree activity at 29
     await expect(sidebar.locator('.worktree-child .project-agent-count')).toHaveCount(0);
     await expect(row('Shelf Terminal').locator('.project-agent-count')).toHaveText('2');
 
-    const captureSidebar = async (width: number) => {
+    const verifyGeometry = async () => {
+      const dots = await sidebar.locator('.project-agent-dot').evaluateAll(elements => elements.map(el => el.getBoundingClientRect().x));
+      expect(new Set(dots).size).toBe(1);
+      const pins = await sidebar.locator('.worktree-child .project-pin-icon').evaluateAll(elements => elements.map(el => el.getBoundingClientRect().x));
+      expect(pins).toHaveLength(2);
+      expect(new Set(pins).size).toBe(1);
+      for (const name of locked) {
+        const geometry = await row(name).evaluate(el => {
+          const item = el.getBoundingClientRect();
+          const lock = el.querySelector('.worktree-long-term-icon')!;
+          const icon = lock.getBoundingClientRect();
+          return {
+            x: icon.x + icon.width / 2 - item.x,
+            y: icon.y + icon.height / 2 - item.y,
+            elbow: getComputedStyle(el, '::after').display,
+            mask: getComputedStyle(lock).backgroundColor === getComputedStyle(el.closest('.sidebar')!).backgroundColor,
+          };
+        });
+        expect(geometry).toEqual({ x: 20, y: 14, elbow: 'none', mask: true });
+      }
+      expect(await selected.evaluate(el => {
+        const elbow = getComputedStyle(el, '::after');
+        const selection = getComputedStyle(el.querySelector('.project-name-group')!, '::before');
+        return [elbow.left, elbow.top, elbow.width, selection.left];
+      })).toEqual(['20px', '14px', '7px', '30px']);
+    };
+    const captureSidebar = async (width: number, suffix = '') => {
       const box = (await sidebar.boundingBox())!;
       const last = (await row('refactor/store-resolution-coordinator').boundingBox())!;
       await page.mouse.move(box.x + box.width + 40, box.y + 10);
       await page.screenshot({
-        path: testInfo.outputPath(`sidebar-g-${width}px.png`),
+        path: testInfo.outputPath(`sidebar-g-${width}px${suffix}.png`),
         clip: { ...box, height: last.y + last.height - box.y + 12 },
         animations: 'disabled',
       });
     };
+    const captureCombinedState = async (width: number) => {
+      const pin = selected.getByRole('img', { name: 'Pinned' });
+      const lock = selected.getByRole('img', { name: 'Long-term worktree' });
+      const pinX = (await pin.boundingBox())!.x;
+      const dotX = (await dot('minor-fixing').boundingBox())!.x;
+      await selected.click({ button: 'right' });
+      await menu.getByRole('button', { name: 'Lock Worktree' }).click();
+      await expect(lock).toBeVisible();
+      await expect(dot('minor-fixing')).toHaveAttribute('data-activity', 'mixed');
+      expect((await pin.boundingBox())!.x).toBe(pinX);
+      expect((await dot('minor-fixing').boundingBox())!.x).toBe(dotX);
+      expect(await selected.evaluate(el => getComputedStyle(el, '::after').display)).toBe('none');
+      await captureSidebar(width, '-pin-lock-mixed');
+      await selected.click({ button: 'right' });
+      await expect(menu.getByRole('button', { name: 'Abandon' })).toBeDisabled();
+      await menu.getByRole('button', { name: 'Unlock Worktree' }).click();
+      await expect(lock).toHaveCount(0);
+    };
+    await verifyGeometry();
     await captureSidebar(299);
     await selected.click({ button: 'right', position: { x: 92, y: 14 } });
     await expect(menu.getByRole('button', { name: 'Unpin Worktree' })).toBeVisible();
@@ -130,6 +175,7 @@ test('shows all four Pin and Lock combinations and fixed worktree activity at 29
     await expect(menu.getByRole('button', { name: 'Unpin Project' })).toBeVisible();
     await menu.screenshot({ path: testInfo.outputPath('sidebar-g-project-menu.png'), animations: 'disabled' });
     await page.keyboard.press('Escape');
+    await captureCombinedState(299);
 
     const handle = (await page.getByRole('separator', { name: 'Resize Projects' }).boundingBox())!;
     await page.mouse.move(handle.x + handle.width / 2, handle.y + 20);
@@ -138,10 +184,10 @@ test('shows all four Pin and Lock combinations and fixed worktree activity at 29
     await page.mouse.up();
     await expect(sidebar).toHaveCSS('width', '180px');
     await selected.click();
-    const dotPositions = await sidebar.locator('.project-agent-dot').evaluateAll(dots => dots.map(element => element.getBoundingClientRect().x));
-    expect(new Set(dotPositions).size).toBe(1);
+    await verifyGeometry();
     await expect(row('Shelf Terminal').locator('.project-agent-count')).toBeHidden();
     await captureSidebar(180);
+    await captureCombinedState(180);
   } finally {
     await closeTestApp(app);
     fs.rmSync(userDataDir, { recursive: true, force: true });
