@@ -141,3 +141,28 @@ it('moves only confirmed Done user and agent revisions and keeps rejected target
   expect(await service.withProject(child.id, (rootId, store) => store.listTrash(rootId)))
     .toEqual(expect.arrayContaining([expect.objectContaining(user), expect.objectContaining(agent)]));
 });
+
+it('stages cleanup for an empty orphan and preserves an orphan with unowned Notes data', async () => {
+  const orphan = { id: 'orphan', parentProjectId: 'missing-parent' };
+  projects = [...identities, orphan];
+  const folder = path.join(data, 'projects', orphan.id);
+  await fs.mkdir(folder, { recursive: true });
+  const service = createRootNotesService(data, () => projects);
+  const cleanup = createRootNotesCleanup(data, service, async id => {
+    await fs.rm(path.join(data, 'projects', id), { recursive: true, force: true });
+  });
+  const legacy = path.join(folder, 'notes', noteId + '.md');
+  await fs.mkdir(path.dirname(legacy));
+  await fs.writeFile(legacy, 'Unowned legacy source\n');
+  await expect(cleanup.prepareRemoval([orphan], projects)).rejects.toThrow(/orphan.*Notes/i);
+  expect(await fs.readFile(legacy, 'utf8')).toBe('Unowned legacy source\n');
+  await fs.rm(legacy);
+  await expect(cleanup.prepareRemoval([orphan], projects)).resolves.toBeUndefined();
+  projects = identities;
+  await fs.writeFile(legacy, 'Appeared after the cleanup intent was staged');
+  await expect(cleanup.recoverStorage(projects)).rejects.toThrow('Project storage cleanup is pending');
+  expect(await fs.readFile(legacy, 'utf8')).toContain('Appeared after');
+  await fs.rm(legacy);
+  await cleanup.recoverStorage(projects);
+  await expect(fs.stat(folder)).rejects.toMatchObject({ code: 'ENOENT' });
+});

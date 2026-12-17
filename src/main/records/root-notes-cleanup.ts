@@ -3,10 +3,15 @@ import path from 'node:path';
 import { z } from 'zod';
 import { writeAtomic } from '../storage/versioned-file';
 import { noteRootIdSchema } from './markdown-note-codec';
-import { createProjectRootResolver, type ProjectIdentity } from './project-root';
+import { createProjectRootResolver, MissingProjectIdentityError, type ProjectIdentity } from './project-root';
+import { assertOrphanNotesEmpty } from './legacy-migration';
 import type { createRootNotesService } from './root-notes-service';
 
-const intentSchema = z.strictObject({ id: noteRootIdSchema, rootId: noteRootIdSchema });
+const intentSchema = z.strictObject({
+  id: noteRootIdSchema,
+  rootId: noteRootIdSchema,
+  orphan: z.literal(true).optional(),
+});
 
 export function createRootNotesCleanup(
   userData: string,
@@ -22,6 +27,7 @@ export function createRootNotesCleanup(
     const intent = intentSchema.parse(JSON.parse(await fs.readFile(file, 'utf8')));
     if (intent.id !== id) throw new Error(`Project storage cleanup identity mismatch: ${id}`);
     await notes.withRoot(intent.rootId, async () => {
+      if (intent.orphan) await assertOrphanNotesEmpty(userData, id);
       await removeStorage(id);
       await fs.rm(file, { force: true });
     });
@@ -30,10 +36,23 @@ export function createRootNotesCleanup(
   return {
     async prepareRemoval(removed: readonly ProjectIdentity[], projects: readonly ProjectIdentity[]): Promise<void> {
       if (!removed.length) return;
-      await notes.prepareRemoval(removed, projects);
       const resolveRoot = createProjectRootResolver(projects);
-      for (const { id } of removed) {
-        const intent = intentSchema.parse({ id, rootId: resolveRoot(id) });
+      const canonical: ProjectIdentity[] = [];
+      const intents: z.infer<typeof intentSchema>[] = [];
+      for (const project of removed) {
+        const id = noteRootIdSchema.parse(project.id);
+        try {
+          intents.push(intentSchema.parse({ id, rootId: resolveRoot(id) }));
+          canonical.push(project);
+        } catch (error) {
+          if (!(error instanceof MissingProjectIdentityError) || error.projectId === id) throw error;
+          await notes.withRoot(id, () => assertOrphanNotesEmpty(userData, id));
+          intents.push({ id, rootId: id, orphan: true });
+        }
+      }
+      await notes.prepareRemoval(canonical, projects);
+      for (const intent of intents) {
+        const { id } = intent;
         const result = await writeAtomic(intentPath(id), JSON.stringify(intent), 'replace', { mode: 0o600, directoryMode: 0o700 });
         if (!result.ok) throw result.error.cause;
       }

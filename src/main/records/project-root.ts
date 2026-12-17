@@ -2,6 +2,12 @@ import type { Project } from '@shared/projects';
 
 export type ProjectIdentity = Readonly<Pick<Project, 'id' | 'parentProjectId'>>;
 
+export class MissingProjectIdentityError extends Error {
+  constructor(readonly projectId: string) {
+    super(`Missing project identity: ${projectId}`);
+  }
+}
+
 export function createProjectRootResolver(projects: readonly ProjectIdentity[]) {
   const byId = new Map<string, ProjectIdentity>();
   const storageIds = new Set<string>();
@@ -20,7 +26,7 @@ export function createProjectRootResolver(projects: readonly ProjectIdentity[]) 
       if (visited.has(id)) throw new Error(`Cyclic project ancestry: ${projectId}`);
       visited.add(id);
       const project = byId.get(id);
-      if (!project) throw new Error(`Missing project identity: ${id}`);
+      if (!project) throw new MissingProjectIdentityError(id);
       if (project.parentProjectId === null) return id;
       id = project.parentProjectId;
     }

@@ -143,7 +143,7 @@ The YAML frontmatter fields are `id`, `title`, `rootProjectId`, `origin`, `sourc
 
 The root service publishes `notes/.legacy-cutover-v1` with the root ID followed by a newline after the entire legacy import succeeds. The marker survives individual Note moves or deletions. The service gates access on this marker and retains legacy inputs through import and retries.
 
-Before canonical Project removal, Main atomically writes one `project-storage-cleanup-v1/<projectId>.json` intent per authorized member. Each intent carries `{ id, rootId }` from the current Project snapshot. After the config commit, Main clears each intent after its local cleanup succeeds. After restart, a live ID or unavailable config prevents deletion. Failed local cleanup keeps its intent for retry.
+Before canonical Project removal, Main atomically writes one `project-storage-cleanup-v1/<projectId>.json` intent per authorized member. Each intent carries `{ id, rootId }` from the current Project snapshot. An orphan with missing ancestry can carry `{ id, rootId: id, orphan: true }` only when its Notes, images, Trash and legacy Project Board are empty. Recovery checks that invariant again before removing storage. After the config commit, Main clears each intent after its local cleanup succeeds. After restart, a live ID or unavailable config prevents deletion. Failed local cleanup keeps its intent for retry.
 
 ### Root project Notes Trash
 

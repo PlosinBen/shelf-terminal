@@ -54,9 +54,28 @@ async function readRecords(
   return records;
 }
 
+function readBoardRecords(userData: string) {
+  return readRecords(path.join(userData, 'agent-message-board'), '.json', id => shortRecordIdSchema.safeParse(id).success,
+    (raw, id) => recordFile.decode(raw, id));
+}
+
+export async function assertOrphanNotesEmpty(userData: string, id: string): Promise<void> {
+  const occupied = () => new Error(`Cannot remove orphan Project ${id} with Notes data and unknown root ownership`);
+  const projects = path.join(userData, 'projects');
+  const project = path.join(projects, id);
+  if (await directoryExists(projects) && await directoryExists(project)) {
+    for (const name of ['notes', 'images', 'trash']) {
+      const directory = path.join(project, name);
+      if (await directoryExists(directory) && (await fs.readdir(directory)).length) throw occupied();
+    }
+  }
+
+  const board = await readBoardRecords(userData);
+  if (board.some(({ record }) => record.scope === BOARD_SCOPE.PROJECT && record.source.projectId === id)) throw occupied();
+}
+
 export function createLegacyRecordMigration(userData: string, importLegacy: ImportLegacy) {
   const projectsDir = path.join(userData, 'projects');
-  const boardDir = path.join(userData, 'agent-message-board');
 
   return async function migrate(projectId: string, projects: readonly ProjectIdentity[]): Promise<void> {
     const resolveRoot = createProjectRootResolver(projects);
@@ -75,8 +94,7 @@ export function createLegacyRecordMigration(userData: string, importLegacy: Impo
         sourceIds.add(childId);
       }
     }
-    const sources = (await readRecords(boardDir, '.json', id => shortRecordIdSchema.safeParse(id).success,
-      (raw, id) => recordFile.decode(raw, id)))
+    const sources = (await readBoardRecords(userData))
       .filter(({ record }) => record.scope === BOARD_SCOPE.PROJECT && sourceIds.has(record.source.projectId));
 
     if (await directoryExists(projectsDir)) {
