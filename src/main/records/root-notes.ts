@@ -1,4 +1,5 @@
-import { app, BrowserWindow } from 'electron';
+import { app } from 'electron';
+import { rootNotesRecipients } from '../ipc/notes-frame';
 import { IPC } from '@shared/ipc-channels';
 import { log } from '@shared/logger';
 import { getProjectsRepository } from '../projects/repository-provider';
@@ -11,12 +12,12 @@ let service: ReturnType<typeof createRootNotesService> | undefined;
 
 export function getRootNotes() {
   return service ??= createRootNotesService(app.getPath('userData'), () => getProjectsRepository().getAll(), rootId => {
-    for (const window of BrowserWindow.getAllWindows()) {
-      try {
-        if (!window.webContents.isDestroyed()) window.webContents.send(IPC.ROOT_NOTES_CHANGED, rootId);
-      } catch (error) {
-        log.warn('root-notes', `Could not notify window of Notes change for ${rootId}`, error);
+    try {
+      for (const recipient of rootNotesRecipients(rootId, getProjectsRepository().getAll())) {
+        if (!recipient.isDestroyed()) recipient.send(IPC.ROOT_NOTES_CHANGED, rootId);
       }
+    } catch (error) {
+      log.warn('root-notes', `Could not notify windows of Notes change for ${rootId}`, error);
     }
   });
 }

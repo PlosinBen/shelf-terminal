@@ -1,3 +1,4 @@
+import { NOTES_OP } from '@shared/markdown-note';
 import { CONSULTANT_ROLE } from '@shared/agent-consultation';
 import { CONFIG_CONTROL as CC } from '@shared/agent-config-control';
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
@@ -762,6 +763,25 @@ describe('direct exec internal authorization routing', () => {
       expect(events).toHaveBeenCalledTimes(1);
     } finally { remote.kill(); }
   });
+  it('binds a Notes read to the consultant transport lifecycle', async () => {
+    const { child } = capabilitiesChild({});
+    const { wrapProcess } = await import('./remote');
+    handleAppToolMock.mockResolvedValue({ ok: true, data: {} });
+    const remote = wrapProcess(child, undefined, undefined, undefined, undefined, undefined, undefined, 'p', undefined,
+      { consultationId: 'consult-1', provider: 'claude' });
+    try {
+      const args = { id: 'note', projectId: 'forged' };
+      child.stdout.emit('data', Buffer.from(JSON.stringify({ type: 'app_tool', requestId: 'note', op: NOTES_OP.GET, args }) + '\n'));
+      expect(handleAppToolMock).toHaveBeenCalledWith(NOTES_OP.GET, args, expect.objectContaining({
+        projectId: 'p', consultationId: 'consult-1', provider: 'claude', isActive: expect.any(Function),
+      }));
+      const context = handleAppToolMock.mock.calls.at(-1)![2];
+      expect(context.isActive()).toBe(true);
+      remote.kill();
+      expect(context.isActive()).toBe(false);
+    } finally { remote.kill(); }
+  });
+
   it('adds trusted Project/session context and never projects bootstrap data to renderer', async () => {
     const { child, writes } = capabilitiesChild({});
     const onSessionEvent = vi.fn();

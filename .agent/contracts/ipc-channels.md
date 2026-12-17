@@ -189,7 +189,7 @@ In-page text search for DOM-based tabs (agent / web), which have no xterm `Searc
 
 ## notes (`shelfApi.notes`)
 
-Agent Board provides a read-only projection of agent-origin records for the same root, plus legacy App records. Main resolves `projectId` through its canonical Project collection. Notes and Board see the same root storage as MCP.
+Agent Board provides a read-only projection of agent-origin records for the same root, plus legacy App records. Main resolves `projectId` through its canonical Project collection and requires the target Project’s current owner top frame. Detached windows can name their bound Project, which resolves to its root. The same check covers Quick Note, Board, images, writes and Trash. Notes and Board see the same root storage as MCP.
 
 | Method | Shape |
 |--------|-------|
@@ -197,7 +197,7 @@ Agent Board provides a read-only projection of agent-origin records for the same
 | `get(projectId, noteId)` | User Note with body and images |
 | `listRoot(projectId)` | Both origins as `MarkdownNoteSummary[]` |
 | `getRoot(projectId, noteId)` | Full `MarkdownNote` or null |
-| `onChanged(callback)` | Subscribe to committed root changes. Callback receives `rootId` and subscription returns a disposer |
+| `onChanged(callback)` | Subscribe to committed root changes for roots represented by Projects currently owned by this window. Callback receives `rootId` and subscription returns a disposer |
 | `create(projectId)` | Blank user Note metadata |
 | `quickCreate(projectId, body, images = [])` | Derive title and publish with `QuickNoteImage[]` attachments |
 | `update(projectId, noteId, patch)` | Changes `title`, `isDone`, `body` or `images` at `expectedRevision`. Resolves to `MarkdownNoteUpdateResult` or null |

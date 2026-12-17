@@ -19,7 +19,7 @@ The bridge lets a local or remote agent call operations owned by main, including
 
 ## Read-only consultation
 
-Main binds the caller's project, View, tab and provider to its transport and checks the current View for the four owner operations. The consultant transport has its own consultation identity and can submit only to that consultation. The endpoint authorization handshake remains available to the consultant transport.
+Main binds the caller's project, View, tab and provider to its transport and checks the current View for the four owner operations. The consultant transport binds its consultation ID, owner Project and provider. Main verifies the live binding for endpoint authorization, Notes reads, and submission. Notes requests inherit the binding’s Project and resolve its canonical root. Submission targets the same consultation.
 
 | Operation | Contract |
 |---|---|
@@ -28,6 +28,8 @@ Main binds the caller's project, View, tab and provider to its transport and che
 | `consultation.get` | Read a snapshot by ID or the latest active consultation or submitted result. A submitted conclusion remains readable after dismissal until the owner closes. |
 | `consultation.stop` | Confirm interruption of a running turn and retain the session for follow-up. |
 | `consultation.submit` | Accept the bound consultant's conclusion once per turn and schedule delivery when the owner is idle. Queue receipt emits one `Consult (<provider>)` Markdown fold to the owner timeline using the submitted input's message ID. The subtitle shows the model when available, elapsed time and first non-empty line. Legacy `Consult` folds retain their read-only Markdown rendering. |
+
+Claude applies the consultant Shelf allowlist in its SDK options, permission callback, and PreToolUse hook. Copilot and Antigravity apply that allowlist in their ACP permission callback, including calls reported as `other` or with no kind. Classified native read and search calls retain access. MCP calls outside the allowlist and execute calls are denied, including a Notes tool name advertised as execute. Codex applies per-tool approval to the three consultant Shelf tools while keeping the thread’s read-only profile, `never` approval policy, and disabled external MCP servers.
 
 The [shared consultation contract](../../src/shared/agent-consultation.ts) defines tool names and snapshots. See [consultation IPC](ipc-channels.md#consultation-shelfapiconsultation) for user-side inspection and dismissal.
 

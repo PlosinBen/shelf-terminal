@@ -1,5 +1,5 @@
 import { ownConversationRestore } from '../conversation-restore';
-import { CONSULTANT_ROLE, CONSULTATION_TOOL, type AgentSessionRole } from '@shared/agent-consultation';
+import { CONSULTANT_ROLE, CONSULTANT_SHELF_TOOLS, type AgentSessionRole } from '@shared/agent-consultation';
 import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
 import { SKILL_PLUGIN } from '@shared/skill-commands';
 import { EXECUTION_STATE as ES } from '@shared/agent-execution';
@@ -248,11 +248,11 @@ const CLAUDE_QUERY_DEFAULTS = {
 } as const satisfies Partial<Options>;
 
 const consultantReadTools = ['Read', 'Glob', 'Grep', 'LS'];
-const consultantSubmitTool = `mcp__${SHELF_MCP_SERVER_NAME}__${CONSULTATION_TOOL.SUBMIT}`;
+const consultantShelfTools = CONSULTANT_SHELF_TOOLS.map(name => `mcp__${SHELF_MCP_SERVER_NAME}__${name}`);
 const consultantToolDenied = 'This tool is unavailable in a read-only consultation.';
 
 function isConsultantToolAllowed(name: string): boolean {
-  return consultantReadTools.includes(name) || name === consultantSubmitTool;
+  return consultantReadTools.includes(name) || consultantShelfTools.includes(name);
 }
 
 export function createClaudeBackend(): ServerBackend {
@@ -750,7 +750,7 @@ export function createClaudeBackend(): ServerBackend {
       persistSession: false,
       strictMcpConfig: true,
       tools: consultantReadTools,
-      allowedTools: [consultantSubmitTool],
+      allowedTools: consultantShelfTools,
       // Rules in the user's settings can resolve a tool without canUseTool.
       hooks: { PreToolUse: [{ hooks: [async input => {
         if (input.hook_event_name !== 'PreToolUse' || isConsultantToolAllowed(input.tool_name)) return {};

@@ -1,3 +1,4 @@
+import { NOTES_TOOL } from '@shared/markdown-note';
 import { CONSULTANT_ROLE, CONSULTATION_TOOL } from '@shared/agent-consultation';
 import { AUTOPILOT_WORKER_ROLE } from '@shared/autopilot';
 import { describe, it, expect, vi } from 'vitest';
@@ -2070,6 +2071,12 @@ describe('acp-copilot backend (via mock ACP agent)', () => {
     { kind: 'read', name: 'read_file', allowed: true },
     { kind: 'search', name: 'search', allowed: true },
     { kind: 'other', name: CONSULTATION_TOOL.SUBMIT, allowed: true },
+    { kind: 'other', name: `mcp__shelf__${NOTES_TOOL.LIST}`, allowed: true },
+    { kind: undefined, name: `mcp_shelf_${NOTES_TOOL.GET}`, allowed: true },
+    { kind: 'execute', name: NOTES_TOOL.LIST, allowed: false },
+    { kind: 'read', name: `mcp__shelf__${NOTES_TOOL.UPDATE}`, allowed: false },
+    { kind: 'read', name: NOTES_TOOL.CREATE, allowed: false },
+    { kind: 'read', name: `mcp__external__${NOTES_TOOL.GET}`, allowed: false },
     { kind: 'edit', name: 'write_file', allowed: false },
     { kind: 'delete', name: 'delete_file', allowed: false },
     { kind: 'move', name: 'move_file', allowed: false },

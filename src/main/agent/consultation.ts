@@ -1,3 +1,4 @@
+import { NOTES_TOOL } from '@shared/markdown-note';
 import { beginLifecycle, beginTurn } from './performance-metrics';
 import type { MetricsIdentity, TurnMetric } from '../storage/metrics-store';
 import { discoverAgentProfiles, selectAgentProfile } from '@shared/agent-profiles';
@@ -150,6 +151,14 @@ export function createConsultationManager(deps: Dependencies) {
 
   function live(entry: Entry) {
     return !entry.snapshot.dismissed && entries.get(entry.snapshot.consultationId) === entry;
+  }
+
+  function requireConsultant(ctx: AppToolContext) {
+    const entry = ctx.consultationId ? entries.get(ctx.consultationId) : undefined;
+    if (!entry || ctx.projectId !== entry.snapshot.projectId || ctx.provider !== entry.snapshot.provider
+      || ctx.isActive?.() === false) throw new Error('consultation_not_found');
+    if (!live(entry)) throw new Error('consultation_closed');
+    return entry;
   }
 
   function record(entry: Entry, event: ConsultationRawEvent['event']) {
@@ -348,7 +357,7 @@ export function createConsultationManager(deps: Dependencies) {
       }
 
       if (!live(entry) || turn.stopping || entry.snapshot.state !== 'running') return;
-      const input = `Consultation ID: ${entry.snapshot.consultationId}\nRead the project without making changes. Submit your final conclusion using ${CONSULTATION_TOOL.SUBMIT}({ consultationId, content }). Use the ID above and put the full conclusion in content.\n\n${prompt}`;
+      const input = `Consultation ID: ${entry.snapshot.consultationId}\nRead the project without making changes. Use ${NOTES_TOOL.LIST} and ${NOTES_TOOL.GET} to read Notes shared by this root project. Submit your final conclusion using ${CONSULTATION_TOOL.SUBMIT}({ consultationId, content }). Use the ID above and put the full conclusion in content.\n\n${prompt}`;
       record(entry, { type: 'message', payload: { type: 'user', msgId: randomUUID(), content: prompt } });
       for await (const event of session.query(input, metrics?.event)) {
         metrics?.event(event);
@@ -486,12 +495,13 @@ export function createConsultationManager(deps: Dependencies) {
       await turn.stopping;
       return { status: STATUS.REQUESTED };
     },
+    authorizeConsultant(ctx: AppToolContext): void {
+      requireConsultant(ctx);
+    },
     submit(args: Record<string, unknown>, ctx: AppToolContext) {
       const id = text(args.consultationId, 'consultationId');
-      const entry = entries.get(id);
-      if (!entry || ctx.consultationId !== id || ctx.projectId !== entry.snapshot.projectId
-        || ctx.provider !== entry.snapshot.provider || ctx.isActive?.() === false) throw new Error('consultation_not_found');
-      if (!live(entry)) throw new Error('consultation_closed');
+      if (ctx.consultationId !== id) throw new Error('consultation_not_found');
+      const entry = requireConsultant(ctx);
       if (!entry.turn || entry.turn.stopping || entry.snapshot.state !== 'running') throw new Error('consultation_not_running');
       settle(entry, entry.turn, 'completed', text(args.content, 'content'));
       return { consultationId: id, state: 'completed' as const };

@@ -1,4 +1,4 @@
-import { CONSULTATION_TOOL } from '@shared/agent-consultation';
+import { CONSULTANT_SHELF_TOOLS } from '@shared/agent-consultation';
 import { DELEGATION } from '@shared/agent-delegation';
 import type { McpServerBlock, McpServersFile } from '@shared/mcp';
 import { SHELF_MCP_SERVER_NAME } from '@shared/mcp';
@@ -56,10 +56,10 @@ export function buildCodexRuntimeConfig(input: BuildConfigInput): CodexSdkRuntim
       mcpServers[SHELF_MCP_SERVER_NAME] = {
         ...mapped,
         required: true,
-        ...(consultant && { tools: {
-          [CONSULTATION_TOOL.SUBMIT]: { approval_mode: 'approve' },
-        } }),
-        ...(input.isAutopilotWorker && { tools: {
+        ...(consultant && { tools: Object.fromEntries(
+          CONSULTANT_SHELF_TOOLS.map(tool => [tool, { approval_mode: 'approve' as const }]),
+        ) }),
+        ...(!consultant && input.isAutopilotWorker && { tools: {
           [DELEGATION.TOOL.PROGRESS]: { approval_mode: 'approve' },
           [DELEGATION.TOOL.RESULT]: { approval_mode: 'approve' },
         } }),

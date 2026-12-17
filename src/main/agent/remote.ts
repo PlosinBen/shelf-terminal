@@ -1,3 +1,4 @@
+import { isNotesOperation } from '@shared/markdown-note';
 import { METRICS_EXECUTION_ABORTED } from '@shared/performance-metrics';
 import { IDLE_TEARDOWN } from '@shared/agent-idle-teardown';
 import { SKILL_RELOAD } from '@shared/skill-reload';
@@ -1581,7 +1582,7 @@ export function wrapProcess(
         const resultPromise = !active && (isDelegationOperation(op) || op === M.OP || Object.values(BOARD_OP).some(value => value === op))
           ? Promise.resolve({ ok: false, error: 'Inactive Agent channel' })
           : handleAppTool(op, args, { projectId, agentSessionId, ...viewContext,
-            ...(isConsultationOperation(op) || op === M.OP || isTaskOperation(op) ? { isActive: () => active } : {}) });
+            ...(isConsultationOperation(op) || isNotesOperation(op) || op === M.OP || isTaskOperation(op) ? { isActive: () => active } : {}) });
         void resultPromise.then((result) => {
           if (typeof requestId === 'string') {
             const auditCompleted = buildWorktreeAppToolAuditEvent({ requestId, op, args, result });

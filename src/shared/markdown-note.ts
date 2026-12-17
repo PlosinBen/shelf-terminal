@@ -47,3 +47,7 @@ export interface QuickNoteImage {
 
 export const NOTES_OP = { LIST: 'notes.list', GET: 'notes.get', CREATE: 'notes.create', UPDATE: 'notes.update' } as const;
 export const NOTES_TOOL = { LIST: 'list_notes', GET: 'get_note', CREATE: 'create_note', UPDATE: 'update_note' } as const;
+
+export function isNotesOperation(op: string): boolean {
+  return Object.values<string>(NOTES_OP).includes(op);
+}

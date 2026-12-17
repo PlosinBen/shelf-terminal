@@ -1,4 +1,5 @@
-import { CONSULTATION_TOOL } from '@shared/agent-consultation';
+import { NOTES_TOOL } from '@shared/markdown-note';
+import { CONSULTANT_SHELF_TOOLS, CONSULTATION_TOOL } from '@shared/agent-consultation';
 import { SHELF_MCP_SERVER_NAME } from '@shared/mcp';
 import type { RequestPermissionRequest, RequestPermissionResponse } from '@agentclientprotocol/sdk/unstable';
 
@@ -8,15 +9,19 @@ export function consultantPlanMode(modes: { availableModes: readonly { id: strin
 }
 
 export function decideConsultantPermission({ toolCall, options }: RequestPermissionRequest): RequestPermissionResponse {
-  // ACP execute covers arbitrary commands, including commands with invisible
-  // side effects. Only the protocol's read/search kinds and Shelf submission
-  // qualify for automatic approval.
-  const name = toolCall.name ?? toolCall.title;
-  const isSubmission = name === CONSULTATION_TOOL.SUBMIT
-    || name === `mcp__${SHELF_MCP_SERVER_NAME}__${CONSULTATION_TOOL.SUBMIT}`
-    || name === `mcp_${SHELF_MCP_SERVER_NAME}_${CONSULTATION_TOOL.SUBMIT}`;
-  const allow = toolCall.kind === 'read' || toolCall.kind === 'search'
-    || (isSubmission && (toolCall.kind === 'other' || toolCall.kind == null));
+  // Treat namespaced MCP calls as MCP even when the provider labels one as read.
+  // ACP execute can have side effects regardless of the displayed tool name.
+  const name = toolCall.name ?? toolCall.title ?? '';
+  const shelfTool = CONSULTANT_SHELF_TOOLS.some(tool => name === tool
+    || name === `mcp__${SHELF_MCP_SERVER_NAME}__${tool}`
+    || name === `mcp_${SHELF_MCP_SERVER_NAME}_${tool}`
+    || name === `${SHELF_MCP_SERVER_NAME}-${tool}`);
+  const shelfName = Object.values<string>(NOTES_TOOL).includes(name) || Object.values<string>(CONSULTATION_TOOL).includes(name);
+  const nativeRead = !shelfName && !name.startsWith('mcp_') && !name.startsWith(`${SHELF_MCP_SERVER_NAME}-`)
+    && (toolCall.kind === 'read' || toolCall.kind === 'search');
+  const allow = shelfTool
+    ? toolCall.kind == null || ['read', 'search', 'other'].includes(toolCall.kind)
+    : nativeRead;
   const option = options.find(item => item.kind === (allow ? 'allow_once' : 'reject_once'));
   return { outcome: option ? { outcome: 'selected', optionId: option.optionId } : { outcome: 'cancelled' } };
 }

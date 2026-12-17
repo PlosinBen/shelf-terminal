@@ -1,3 +1,4 @@
+import { NOTES_OP } from '@shared/markdown-note';
 import { CONSULTATION_OP } from '@shared/agent-consultation';
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
@@ -60,15 +61,15 @@ describe('dispatcher-connection (per-host demux by sid)', () => {
       expect(b).not.toHaveBeenCalled();
     } finally { conn.kill(); }
   });
-  it('binds consultation requests to the open transport and drains its execution on close', async () => {
+  it.each([CONSULTATION_OP.SUBMIT, NOTES_OP.GET])('binds %s to the open consultant transport and drains its execution on close', async op => {
     const { f, conn, handleAppTool } = make();
     const channel = conn.openSession('consult-1', '/repo', { consultationId: 'consult-1', projectId: 'p', provider: 'claude' });
     const events = channel.registerExecution('exec-1', vi.fn());
     const next = events.next();
     try {
       const args = { consultationId: 'forged', provider: 'codex', content: 'finding' };
-      f.emit({ type: 'app_tool', sid: 'consult-1', requestId: 'tool-1', op: CONSULTATION_OP.SUBMIT, args });
-      expect(handleAppTool).toHaveBeenCalledExactlyOnceWith(CONSULTATION_OP.SUBMIT, args, expect.objectContaining({
+      f.emit({ type: 'app_tool', sid: 'consult-1', requestId: 'tool-1', op, args });
+      expect(handleAppTool).toHaveBeenCalledExactlyOnceWith(op, args, expect.objectContaining({
         agentSessionId: 'consult-1', consultationId: 'consult-1', projectId: 'p', provider: 'claude', isActive: expect.any(Function),
       }));
       const context = handleAppTool.mock.calls[0][2] as import('./app-tool').AppToolContext;

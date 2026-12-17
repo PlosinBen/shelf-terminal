@@ -75,6 +75,8 @@ The consultation runtime tests exercise the five-minute timer after turn drain a
 
 [Narrow tab bar E2E](../e2e/tab-bar-layout.spec.ts) waits for background terminal startup output to add the unread badges before measuring the available wheel scroll distance. The badges widen the tab strip content even after the viewport has resized. The test verifies the end of the scroll, visibility of the last tab and terminal focus. [Attention Queue E2E](../e2e/attention-queue.spec.ts) verifies the reopened queue's focus and initial selection before sending the navigation key.
 
+Consultant Notes coverage exercises Claude's SDK permission callback and PreToolUse, Copilot and Antigravity ACP permission requests, and Codex thread configuration and escalation rejection. Main tests verify consultation identity, transport liveness, same-root reads, rejected cross-root access, and rejected Notes writes. These checks use provider fixtures.
+
 ## Performance Metrics
 
 `npm run test:e2e -- e2e/performance-metrics.spec.ts` checks the fake-provider turn through the composer and reads the persisted timings, permission wait, provider pin, hibernate, and wake. Seeded SQLite data exercises both entry points on macOS, singleton reuse, tab and filter behavior, column-specific tones, the memory hover readout, and the transactional reset. Playwright saves the expanded Response Latency table, Lifecycle & Stability, and Memory Trend views.
@@ -585,6 +587,8 @@ Agent Profiles 的單元測試核對設定遷移、明確空清單、穩定 ID �
 
 [訂閱隔離測試](../src/renderer/store-subscriptions.test.ts) 核對四個 leaf store 的更新皆不通知全域 store。[記憶體 runtime 測試](../src/main/process-memory-manager.test.ts) 用假計時器核對每五分鐘的診斷取樣，以及停用、啟用、立即發布與再次停用。[記憶體 IPC 測試](../src/main/ipc/process-memory.test.ts) 核對停用時不派送與不提供 hydration 摘要。[Shell layout E2E](../e2e/shell-layout.spec.ts) 經 Electron 設定 IPC 核對即時顯示、停用後隱藏及重載後的摘要 hydration。Updater、Agent init gate、Sidebar connected filter 與 Features spec 涵蓋更新提示、重連、側欄及 Terminal。
 
+
+`e2e/detached-project-window.spec.ts` 的 detached Quick Note 案例使用隔離 Project 驗證同視窗建立與讀取筆記，並拒絕對另一 root 發送 Notes 或 Agent Board IPC。`src/main/ipc/notes.test.ts` 涵蓋所有 Notes／Board channels 的合法 Main／detached top frame、非 owner、iframe、未知 Project，以及 root 通知收件者在視窗交接時的範圍。
 
 ## 文字欄位與頁內搜尋焦點
 

@@ -586,6 +586,7 @@ export async function handleAppTool(op: string, args: Record<string, unknown> = 
   const def = REGISTRY[op];
   if (!def) return { ok: false, error: `unknown app_tool op: ${op}` };
   try {
+    if (ctx.consultationId) consultationTools().authorizeConsultant(ctx);
     return { ok: true, data: await def.run(args, ctx) };
   } catch (err: any) {
     if (err instanceof WorktreeMergeFailure) return { ok: false, error: err.message, data: err.result };

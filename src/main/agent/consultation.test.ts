@@ -1,3 +1,4 @@
+import { NOTES_TOOL } from '@shared/markdown-note';
 import { describe, expect, it, vi } from 'vitest';
 import { consultationFoldLabel, CONSULTATION_TOOL, isConsultationFoldLabel } from '@shared/agent-consultation';
 import type { WorktreePrefs } from '@shared/worktree-agent-prefs';
@@ -199,6 +200,7 @@ describe('consultation manager', () => {
     expect(f.manager.get({}, caller)?.requestedModel).toBe(prefs.model);
     expect(f.sessions[0].query).toHaveBeenCalledWith(expect.stringContaining(`Consultation ID: ${id}\n`), undefined);
     expect(f.sessions[0].query).toHaveBeenCalledWith(expect.stringContaining(CONSULTATION_TOOL.SUBMIT), undefined);
+    expect(f.sessions[0].query).toHaveBeenCalledWith(expect.stringContaining(`${NOTES_TOOL.LIST} and ${NOTES_TOOL.GET}`), undefined);
     f.manager.dispose();
   });
 

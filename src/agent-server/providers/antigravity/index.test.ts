@@ -1,3 +1,4 @@
+import { NOTES_TOOL } from '@shared/markdown-note';
 import { CONSULTANT_ROLE, CONSULTATION_TOOL, type AgentSessionRole } from '@shared/agent-consultation';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
@@ -635,6 +636,12 @@ describe('Antigravity personal ACP adapter (protocol fixtures, no account)', () 
     { kind: 'read', name: 'read_file', allowed: true },
     { kind: 'search', name: 'grep_search', allowed: true },
     { kind: 'other', name: `mcp_shelf_${CONSULTATION_TOOL.SUBMIT}`, allowed: true },
+    { kind: 'other', name: `mcp__shelf__${NOTES_TOOL.LIST}`, allowed: true },
+    { kind: undefined, name: `mcp_shelf_${NOTES_TOOL.GET}`, allowed: true },
+    { kind: 'execute', name: NOTES_TOOL.LIST, allowed: false },
+    { kind: 'read', name: `mcp__shelf__${NOTES_TOOL.UPDATE}`, allowed: false },
+    { kind: 'read', name: NOTES_TOOL.CREATE, allowed: false },
+    { kind: 'read', name: `mcp__external__${NOTES_TOOL.GET}`, allowed: false },
     { kind: 'edit', name: 'write_file', allowed: false },
     { kind: 'delete', name: 'delete_file', allowed: false },
     { kind: 'move', name: 'move_file', allowed: false },

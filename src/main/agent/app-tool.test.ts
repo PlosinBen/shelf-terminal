@@ -1,3 +1,8 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { NOTES_OP } from '@shared/markdown-note';
+import { createRootNotesService } from '../records/root-notes-service';
 import { CONSULTATION_OP } from '@shared/agent-consultation';
 import { createConsultationManager } from './consultation';
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
@@ -55,6 +60,8 @@ vi.mock('../web-grants', () => ({
   grant: (...a: unknown[]) => grant(...a),
 }));
 
+const getRootNotesForTest = vi.fn();
+vi.mock('../records/root-notes', () => ({ getRootNotes: () => getRootNotesForTest() }));
 const getProjects = vi.fn();
 const getMainWindow = vi.fn();
 vi.mock('../app-state', () => ({
@@ -711,9 +718,33 @@ describe('consultation app tools', () => {
     const started = await handleAppTool(CONSULTATION_OP.CONSULT, { provider: FAKE_PROVIDER, prompt: 'Review the diff' }, caller);
     expect(started).toMatchObject({ ok: true, data: { consultationId: expect.any(String), state: 'starting' } });
     const { consultationId } = started.data as { consultationId: string };
+    const home = await fs.mkdtemp(path.join(os.tmpdir(), 'shelf-consultant-notes-'));
+    const identities = [{ id: owner.projectId, parentProjectId: null }, { id: 'child', parentProjectId: owner.projectId },
+      { id: 'another-root', parentProjectId: null }];
+    getProjects.mockReturnValue(identities);
+    const notes = createRootNotesService(home, () => identities);
+    getRootNotesForTest.mockReturnValue(notes);
     const args = { consultationId, content: 'Review' };
-    const consultant = { consultationId, projectId: owner.projectId, provider: FAKE_PROVIDER } as const;
+    const consultant = { consultationId, agentSessionId: 'transport-session', projectId: owner.projectId, provider: FAKE_PROVIDER } as const;
     expect(await handleAppTool(CONSULTATION_OP.GET, {}, caller)).toMatchObject({ ok: true, data: { consultationId, confirmedModel: 'fake-model' } });
+    try {
+      const endpoint = { endpointId: randomUUID() };
+      expect(await handleAppTool(SHELF_MCP.AUTHORIZE, endpoint, consultant)).toMatchObject({
+        ok: true, data: { projectId: owner.projectId, agentSessionId: consultant.agentSessionId },
+      });
+      expect(await handleAppTool(SHELF_MCP.AUTHORIZE, endpoint, { ...consultant, provider: CODEX_PROVIDER })).toMatchObject({ ok: false });
+      const own = await notes.createUser('child', { title: 'Shared', body: 'Child content' });
+      const other = await notes.createUser('another-root', { title: 'Other', body: 'Private' });
+      expect(await handleAppTool(NOTES_OP.LIST, {}, consultant)).toMatchObject({ ok: true, data: { notes: [{ id: own.id }] } });
+      expect(await handleAppTool(NOTES_OP.GET, { id: own.id }, consultant)).toMatchObject({ ok: true, data: { body: own.body } });
+      expect(await handleAppTool(NOTES_OP.GET, { id: other.id }, consultant)).toMatchObject({ ok: false });
+      expect(await handleAppTool(NOTES_OP.GET, { id: other.id, projectId: 'another-root' }, consultant)).toMatchObject({ ok: false });
+      expect(await handleAppTool(NOTES_OP.GET, { id: other.id }, { ...consultant, projectId: 'another-root' })).toMatchObject({ ok: false });
+      expect(await handleAppTool(NOTES_OP.GET, { id: own.id }, { ...consultant, isActive: () => false })).toMatchObject({ ok: false });
+      expect(await handleAppTool(NOTES_OP.UPDATE, { id: own.id, expectedRevision: 1, body: 'Mutation' }, consultant)).toMatchObject({ ok: false });
+    } finally {
+      await fs.rm(home, { recursive: true, force: true });
+    }
     expect(await handleAppTool(CONSULTATION_OP.LIST, {}, consultant)).toMatchObject({ ok: false });
     expect(await handleAppTool('app_skill.list', {}, consultant)).toMatchObject({ ok: false });
     expect(await handleAppTool(CONSULTATION_OP.SUBMIT, args, caller)).toMatchObject({ ok: false });

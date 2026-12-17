@@ -17,6 +17,40 @@ async function sendToTerminal(page: Page, command: string, size?: { cols: number
   }, { command, size });
 }
 
+test('detached Quick Note uses its own Project and rejects Notes requests for another root', async ({ shelfApp: { app, page, userDataDir } }) => {
+  await selectFolderFromPicker(page);
+  await connectToProject(page);
+  const projectId = await page.locator('.sidebar-item.active').getAttribute('data-project-id');
+  expect(projectId).toBeTruthy();
+  const otherCwd = join(userDataDir, 'other-root');
+  await mkdir(otherCwd);
+  const other = await page.evaluate(cwd => window.shelfApi.project.add({
+    name: 'Other Notes root', cwd, connection: { type: 'local' }, maxTabs: 5,
+  }), otherCwd);
+  const opening = app.waitForEvent('window');
+  await page.locator('.sidebar-item.active').click({ button: 'right' });
+  await page.getByRole('button', { name: 'Open in Project Window' }).click();
+  const detached = await opening;
+  await expect(detached).toHaveURL(new RegExp(`detachedProject=${projectId}`));
+  await expect(page.getByText('This project is open in a separate window.')).toBeVisible();
+  await expect(detached.locator('.terminal-container')).toBeVisible();
+  const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
+  await detached.keyboard.press(`${modifier}+n`);
+  const draft = detached.locator('.quick-note-textarea');
+  await expect(draft).toBeFocused();
+  await draft.fill('Captured in the detached Project');
+  await draft.press('Enter');
+  await expect(draft).toHaveCount(0);
+  const notes = await detached.evaluate(id => window.shelfApi.notes.listRoot(id), projectId!);
+  expect(notes).toMatchObject([{ title: 'Captured in the detached Project' }]);
+
+  await expect(detached.evaluate(id => window.shelfApi.notes.quickCreate(id, 'Rejected'), other.id))
+    .rejects.toThrow('Notes Project owner frame');
+  await expect(detached.evaluate(id => window.shelfApi.agentBoard.list(id, 'app'), other.id))
+    .rejects.toThrow('Notes Project owner frame');
+  expect(await page.evaluate(id => window.shelfApi.notes.listRoot(id), other.id)).toEqual([]);
+});
+
 for (const theme of ['catppuccin-mocha', 'catppuccin-latte']) {
   test(`project window replays terminal output and shares ${theme} appearance`, async ({ shelfApp: { app, page } }, testInfo) => {
     await selectTheme(page, theme);
