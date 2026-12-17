@@ -102,11 +102,12 @@ test.describe('app-tool bridge via fake provider', () => {
     const active = await shell.evaluate(id => window.shelfApi.notes.listRoot(id), owner);
     const agent = active.find(note => note.title === 'Agent Done')!;
     await shell.locator('.right-tab-btn', { hasText: 'Notes' }).click();
-    await shell.getByRole('button', { name: 'Done 1' }).click();
-    await expect(shell.locator('.notes-list-title')).toHaveText(['Agent Done', 'User Done']);
+    await shell.getByRole('button', { name: 'Done', exact: true }).click();
+    await expect(shell.getByRole('button', { name: /^Agent Done/ })).toBeVisible();
+    await expect(shell.getByRole('button', { name: /^User Done/ })).toBeVisible();
     await shell.locator('.notes-view').screenshot({ path: testInfo.outputPath('done-batch-action.png') });
     const confirmation = await stubNativeConfirmation(app, true);
-    await shell.getByRole('button', { name: 'Move 2 Done notes to Trash' }).click();
+    await shell.getByRole('button', { name: 'Move 2 notes to Trash' }).click();
     await expect.poll(confirmation).toMatchObject({ message: expect.stringContaining(`${agent.id}, revision 1`) });
     expect((await confirmation())?.message).toContain(`${user}, revision 2`);
     await expect.poll(() => shell.evaluate(id => window.shelfApi.notesTrash.list(id).then(rows => rows.map(row => row.id).sort()), owner))
@@ -121,6 +122,72 @@ test.describe('app-tool bridge via fake provider', () => {
     await expect(page.locator('.agent-messages').getByText(/apptool notes\.move_to_trash/).last()).toContainText('"ok":true');
     expect(await shell.evaluate(id => window.shelfApi.notesTrash.list(id), owner))
       .toEqual(expect.arrayContaining([expect.objectContaining({ id: agent.id, revision: 2 })]));
+  });
+
+  test('filtered Done confirmation keeps its snapshot and reports partial failure', async ({ shelfApp: { app, page: shell } }, testInfo) => {
+    const page = await setupProject(shell);
+    await openAgentTab(page);
+    const owner = await page.evaluate(async () => (await window.shelfApi.project.getAll())[0].id);
+    await sendAgentPrompt(page, 'apptool:notes.create:{"title":"Hidden Agent","body":"Agent content","isDone":true}');
+    await expect(page.locator('.agent-messages').getByText(/apptool notes\.create/).last()).toContainText('"ok":true');
+    const user = await shell.evaluate(async id => {
+      const note = await window.shelfApi.notes.create(id);
+      await window.shelfApi.notes.update(id, note.id, { expectedRevision: note.revision, title: 'Visible User', isDone: true });
+      return note.id;
+    }, owner);
+    await shell.getByRole('button', { name: 'Notes', exact: true }).click();
+    const notes = shell.getByRole('complementary', { name: 'Notes' });
+    await notes.getByRole('button', { name: 'Done', exact: true }).click();
+    await notes.getByRole('combobox', { name: 'Source' }).selectOption('user');
+    await expect(notes.getByRole('button', { name: /^Hidden Agent/ })).toHaveCount(0);
+    const confirmed = await stubNativeConfirmation(app, true);
+    await notes.getByRole('button', { name: 'Move 1 note to Trash' }).click();
+    await expect.poll(confirmed).toMatchObject({ message: expect.stringContaining('Move 1 visible Done note') });
+    expect((await confirmed())?.message).not.toContain('Hidden Agent');
+    await expect.poll(() => shell.evaluate(id => window.shelfApi.notesTrash.list(id), owner))
+      .toMatchObject([{ id: user }]);
+
+    await notes.getByRole('button', { name: 'Trash', exact: true }).click();
+    await notes.getByRole('button', { name: /^Visible User/ }).click();
+    await notes.getByRole('button', { name: 'Restore', exact: true }).click();
+    await expect(notes.getByText('Trash is empty.')).toBeVisible();
+    await notes.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(notes.getByRole('button', { name: /^Visible User/ })).toBeVisible();
+    await shell.evaluate(async id => {
+      const note = await window.shelfApi.notes.create(id);
+      await window.shelfApi.notes.update(id, note.id, { expectedRevision: note.revision, title: 'Stable User', isDone: true });
+    }, owner);
+    const batch = notes.getByRole('button', { name: 'Move 2 notes to Trash' });
+    await expect(batch).toBeVisible();
+    await notes.getByRole('separator', { name: 'Resize Notes' }).press('Home');
+    await notes.screenshot({ scale: 'css', path: testInfo.outputPath('notes-filtered-batch-280.png') });
+    await app.evaluate(({ dialog }) => {
+      const original = dialog.showMessageBox;
+      dialog.showMessageBox = async () => new Promise(resolve => {
+        Object.assign(dialog, { acceptNotesBatch: () => {
+          dialog.showMessageBox = original;
+          resolve({ response: 0, checkboxChecked: false });
+        } });
+      });
+    });
+    await batch.click();
+    await expect.poll(() => app.evaluate(({ dialog }) => 'acceptNotesBatch' in dialog)).toBe(true);
+    await shell.evaluate(async ({ owner, user }) => {
+      const note = await window.shelfApi.notes.getRoot(owner, user);
+      if (!note) throw new Error('Missing test note');
+      await window.shelfApi.notes.update(owner, user, { expectedRevision: note.revision, body: 'New revision' });
+      const added = await window.shelfApi.notes.create(owner);
+      await window.shelfApi.notes.update(owner, added.id, {
+        expectedRevision: added.revision, title: 'New Done after confirmation', isDone: true,
+      });
+    }, { owner, user });
+    await app.evaluate(({ dialog }) => (dialog as typeof dialog & { acceptNotesBatch: () => void }).acceptNotesBatch());
+    await expect(notes.getByRole('alert')).toContainText('Moved 1 of 2 notes to Trash');
+    await expect(notes.getByRole('alert')).toContainText('Visible User: revision conflict');
+    await expect(notes.getByRole('button', { name: /^New Done after confirmation/ })).toBeVisible();
+    expect(await shell.evaluate(id => window.shelfApi.notesTrash.list(id), owner)).toMatchObject([{ title: 'Stable User' }]);
+    await notes.getByRole('combobox', { name: 'Source' }).selectOption('');
+    await expect(notes.getByRole('button', { name: /^Hidden Agent/ })).toBeVisible();
   });
 
   test('app_skill.list round-trips agent-server → main → skills-store → reply', async ({ shelfApp: { page: shell } }) => {

@@ -190,11 +190,11 @@ Skills 的對比案例使用 Catppuccin Latte、Saffron 和 Catppuccin Mocha。[
 
 `npm run test:e2e -- e2e/existing-ssh-project.spec.ts` 在 Electron 從側欄選單連線。測試以可控制的 SSH IPC 回覆檢查錯誤歸屬、取消重試、新 host key 確認順序及確認後連線失敗的原因。
 
-`npm run test:e2e -- e2e/notes.spec.ts e2e/skills.spec.ts e2e/right-panel-resize.spec.ts` 在 Electron 驗證 Notes 與 Skills 離開時保存最後一字、刪除空白筆記，以及與其他面板並排與獨立關閉。測試延遲 IPC 回覆、注入 Notes 寫入錯誤與 Skills 遺失回覆，並使用 Skills frontmatter 驗證失敗，核對草稿保留、重試、rename、最終磁碟內容與請求次數。共存案例以兩種順序開啟 Notes 與 Autopilot，讓 Notes 和 Skills 同時保留草稿，並在 Notes 關閉待保存時開關 MCP、嘗試關閉 Skills 及重複請求關閉 Notes。最後分別修正、保存及關閉兩個編輯器。
+`npm run test:e2e -- e2e/notes.spec.ts e2e/skills.spec.ts e2e/right-panel-resize.spec.ts` 在 Electron 驗證 Notes 與 Skills 離開時保存最後一字、將空白新筆記移入 Trash，以及與其他面板並排與獨立關閉。測試延遲 IPC 回覆、注入 Notes 寫入錯誤與 Skills 遺失回覆，並使用 Skills frontmatter 驗證失敗，核對草稿保留、重試、rename、最終磁碟內容與請求次數。共存案例以兩種順序開啟 Notes 與 Autopilot，讓 Notes 和 Skills 同時保留草稿，並在 Notes 關閉待保存時開關 MCP、嘗試關閉 Skills 及重複請求關閉 Notes。最後分別修正、保存及關閉兩個編輯器。
 
-[`e2e/notes.spec.ts`](../e2e/notes.spec.ts) 在 Electron 核對合併清單、來源與類型篩選、唯讀舊 App 筆記、280px／400px 版面及鍵盤操作，並保存畫面。IPC fixture 回傳 revision 衝突和新版筆記，用來驗證離開時保留草稿、重新載入與更新提示。圖片 fixture 核對貼上、相對引用、解除引用和標記 Done 後仍能讀取原圖。真實 MCP、root 儲存、Trash 和匯入入口需在接線後獨立驗證。
+[`e2e/notes.spec.ts`](../e2e/notes.spec.ts) 在 Electron 核對合併清單、來源與類型篩選、唯讀舊 App 筆記、280px／400px 版面及鍵盤操作，並保存畫面。實際 root IPC 核對 revision 衝突、離開保存、Trash 還原與現存附圖。受控延遲真實圖片 IPC，驗證立即移入會等待最新附件。
 
-同一 spec 在 test build 注入版本化 `NotesData`，核對立即移至 Trash 的保存順序、最新 revision、還原文字與附圖、取消、衝突與遺失紀錄的草稿處理、空標題唯讀，以及批次 Trash 的可見範圍。案例也核對摘要、View 作者名稱、來源專案及本機／遠端匯入選項。實際 A/C/D 接線須另行驗證。
+[`e2e/app-tool.spec.ts`](../e2e/app-tool.spec.ts) 透過 fake Agent 與正式 root IPC 驗證混合來源 Done、篩選、確認期間的新筆記與 revision 變更、部分成功和還原。[`e2e/notes-import.spec.ts`](../e2e/notes-import.spec.ts) 由產品 New 進入匯入，使用原生選檔回覆 fixture 與實際 Docker 產品 IPC 核對來源、部分成功和相對圖片提醒。Docker 案例以 `SHELF_NOTES_IMPORT_DOCKER_IMAGE` 與 `SHELF_NOTES_IMPORT_NO_PYTHON_IMAGE` 指定隔離 image。
 
 `e2e/worktree-manual-create.spec.ts` 核對 New Worktree 的啟動訊息與 Autopilot 權限控制項樣式及鍵盤操作。`e2e/worktree-reconciliation.spec.ts` 核對側欄掃描警告與專案名稱的垂直中心，以及警告彈出面板的按鈕樣式。
 

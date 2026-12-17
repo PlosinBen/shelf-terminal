@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { PanelActionBar, PanelButton, PanelEmptyState, PanelFilterBar, PanelList, PanelListRow, StatusBadge } from './PanelContent';
 import { RECORD_ORIGIN } from '@shared/agent-message-board';
-import type { NoteRevisionTarget } from './notes-data';
+import type { NoteTrashTarget } from '@shared/notes-trash';
 import type { Filter } from './notes-types';
 
 export interface NotesRow {
@@ -90,7 +90,7 @@ export function NotesList({
   onCategoryChange: (category: string) => void;
   onPick: (id: string) => void;
   restoreFocus?: string;
-  onRemoveBatch?: (targets: NoteRevisionTarget[]) => void;
+  onRemoveBatch?: (targets: NoteTrashTarget[]) => void;
   movingBatch?: boolean;
 }) {
   const categories = Array.from(new Set(notes.map(note => note.category))).sort();

@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 
 export function NoteImage({
-  projectId, filename, onRemove, readImage, showFilename,
+  blob, filename, onRemove, readImage, showFilename,
 }: {
-  projectId: string;
+  blob?: Blob;
   filename: string;
   onRemove?: () => void;
   readImage?: (filename: string) => Promise<ArrayBuffer | null>;
@@ -16,21 +16,21 @@ export function NoteImage({
     let url = '';
     setSrc('');
     setError(false);
-    const read = readImage ? readImage(filename) : window.shelfApi.notes.readImage(projectId, filename);
+    const read = blob ? Promise.resolve(blob) : readImage?.(filename) ?? Promise.resolve(null);
     read.then(buffer => {
       if (cancelled) return;
       if (!buffer) {
         setError(true);
         return;
       }
-      url = URL.createObjectURL(new Blob([buffer]));
+      url = URL.createObjectURL(buffer instanceof Blob ? buffer : new Blob([buffer]));
       setSrc(url);
     }).catch(() => { if (!cancelled) setError(true); });
     return () => {
       cancelled = true;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [projectId, filename, readImage]);
+  }, [blob, filename, readImage]);
 
   return (
     <div className="notes-image-wrap">

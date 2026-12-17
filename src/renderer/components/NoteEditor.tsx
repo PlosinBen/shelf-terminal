@@ -5,10 +5,9 @@ import { renderMarkdown } from '../utils/markdown';
 import { parseDataTransfer, type PastedItem } from '../utils/parse-data-transfer';
 import { NoteImage } from './NoteImage';
 import type { Mode } from './notes-types';
-import { compatibleNotes, type EditorNote, type NotesData } from './notes-data';
+import type { MarkdownNote } from '@shared/markdown-note';
 import { NoteDetails } from './NotesList';
 import { noteImageLinks, noteImageReference, unlinkNoteImage } from './note-image-references';
-import { RECORD_ORIGIN } from '@shared/agent-message-board';
 import { linkSourceAttributes } from '@shared/link-open-intent';
 
 export interface NoteEditorHandle {
@@ -22,7 +21,6 @@ interface NoteEditorProps {
   noteId: string;
   onAfterSave: () => void;
   onRemoved: () => void;
-  data: NotesData;
   isNew?: boolean;
   author?: string;
   sourceProject?: string;
@@ -32,15 +30,16 @@ interface NoteEditorProps {
 }
 
 export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function NoteEditor({
-  projectId, noteId, onAfterSave, onRemoved, onRequestBack, data, isNew, author, sourceProject,
+  projectId, noteId, onAfterSave, onRemoved, onRequestBack, isNew, author, sourceProject,
 }, ref) {
+  const data = window.shelfApi.notes;
   const { projects } = useStore();
   const project = projects.find(project => project.id === projectId);
   // Send to Chat is only enabled when this project has at least one agent
   // tab to consume the staged payload.
   const hasAgentTab = !!project && project.tabs.some((t) => t.type === 'agent');
 
-  const [note, setNote] = useState<EditorNote | null>(null);
+  const [note, setNote] = useState<MarkdownNote | null>(null);
   const [mode, setMode] = useState<Mode>('edit');
   const [title, setTitle] = useState('');
   const [titleOverridden, setTitleOverridden] = useState(false);
@@ -65,7 +64,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   type SavedSnapshot = { title: string; body: string; images: string[]; isDone: boolean };
   const closingRef = useRef(false);
-  const noteLoad = useRef<Promise<EditorNote | null> | null>(null);
+  const noteLoad = useRef<Promise<MarkdownNote | null> | null>(null);
   const pendingSave = useRef<Promise<void> | null>(null);
   const pendingPastes = useRef(new Set<Promise<void>>());
   const draftRef = useRef<SavedSnapshot>({ title: '', body: '', images: [], isDone: false });
@@ -76,16 +75,16 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
 
   useLayoutEffect(() => {
     let cancelled = false;
-    noteLoad.current = data.get(projectId, noteId).then((n) => {
+    noteLoad.current = data.getRoot(projectId, noteId).then((n) => {
       if (cancelled) return null;
       if (!n) throw new Error('The note no longer exists.');
-      revisionRef.current = 'revision' in n ? n.revision : undefined;
+      revisionRef.current = n.revision;
       blockedRef.current = undefined;
       setBlocked(undefined);
       setSaveError(null);
       draftRef.current = { title: n.title, body: n.body, images: n.images, isDone: n.isDone };
       managedImages.current = noteImageLinks(n.body).names;
-      if (!isNew && 'revision' in n) setMode('preview');
+      if (!isNew) setMode('preview');
       setNote(n);
       setTitle(n.title);
       setBody(n.body);
@@ -94,7 +93,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
       setTitleOverridden(n.title.length > 0);
       lastSavedRef.current = { title: n.title, body: n.body, images: n.images, isDone: n.isDone };
       requestAnimationFrame(() => {
-        if (!isNew && 'revision' in n) editButtonRef.current?.focus();
+        if (!isNew) editButtonRef.current?.focus();
         else textareaRef.current?.focus();
       });
       return n;
@@ -124,14 +123,13 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
     const draft = draftRef.current;
     const snapshot = { ...draft };
     const revision = revisionRef.current;
-    if (revision !== undefined) {
-      const references = noteImageLinks(snapshot.body).names;
-      snapshot.images = snapshot.images.filter(name => !managedImages.current.has(name) || references.has(name));
-    }
+    if (revision === undefined) throw new Error('The note has not loaded.');
+    const references = noteImageLinks(snapshot.body).names;
+    snapshot.images = snapshot.images.filter(name => !managedImages.current.has(name) || references.has(name));
     if (isNew && purpose !== 'save') {
       snapshot.title = snapshot.title.trim();
-      if (purpose === 'exit' && data.discardEmpty && !snapshot.title && !snapshot.body.trim() && snapshot.images.length === 0) {
-        await data.discardEmpty(projectId, noteId, revision);
+      if (purpose === 'exit' && !snapshot.title && !snapshot.body.trim() && snapshot.images.length === 0) {
+        await data.delete(projectId, noteId, revision);
         return;
       }
       const firstLine = snapshot.body.split('\n').map(line => line.trim()).find(Boolean) ?? '';
@@ -140,22 +138,19 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
     const saved = lastSavedRef.current;
     if (saved.title === snapshot.title && saved.body === snapshot.body &&
         saved.images === draft.images && saved.isDone === snapshot.isDone) return;
-    const updated = await data.update(projectId, noteId, revision === undefined ? snapshot : { ...snapshot, expectedRevision: revision });
+    const updated = await data.update(projectId, noteId, { ...snapshot, expectedRevision: revision });
     if (!updated) {
       blockedRef.current = 'missing';
       setBlocked('missing');
       throw new Error('The note no longer exists. Your draft is still here.');
     }
-    if (revision !== undefined && !('ok' in updated)) throw new Error('The save did not return a revised note.');
-    if ('ok' in updated) {
-      if (!updated.ok) {
-        blockedRef.current = 'conflict';
-        setBlocked('conflict');
-        throw new Error(`This note changed elsewhere (revision ${updated.currentRevision}). Your draft is still here.`);
-      }
-      revisionRef.current = updated.note.revision;
-      setNote(updated.note);
+    if (!updated.ok) {
+      blockedRef.current = 'conflict';
+      setBlocked('conflict');
+      throw new Error(`This note changed elsewhere (revision ${updated.currentRevision}). Your draft is still here.`);
     }
+    revisionRef.current = updated.note.revision;
+    setNote(updated.note);
     lastSavedRef.current = { ...snapshot, images: draft.images };
     onAfterSave();
   }, [data, isNew, projectId, noteId, onAfterSave]);
@@ -272,13 +267,20 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
   };
 
   const handleRemove = async () => {
-    if (!data.remove || closingRef.current || blockedRef.current) return;
+    if (closingRef.current || blockedRef.current) return;
     closingRef.current = true;
     setClosing(true);
     cancelScheduledSave();
     try {
       if (!(await save('trash'))) return;
-      if (await data.remove(projectId, noteId, revisionRef.current)) onRemoved();
+      const revision = revisionRef.current;
+      if (revision === undefined) return;
+      const confirmed = await window.shelfApi.dialog.confirm(
+        'Move note to Trash', 'Move this note to Trash?', 'Move to Trash',
+      );
+      if (!confirmed) return;
+      await data.delete(projectId, noteId, revision);
+      onRemoved();
     } catch (error) {
       setSaveError(String(error));
     } finally {
@@ -380,19 +382,9 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
           value={title}
           onChange={(e) => { setTitle(e.target.value); setTitleOverridden(true); }}
         />}
-        {!('revision' in note) && <label className="notes-done-toggle">
-          <input
-            type="checkbox"
-            checked={isDone}
-            onChange={(e) => handleToggleDone(e.target.checked)}
-          />
-          Done
-        </label>}
       </div>
       <div className="notes-editor-details">
-        <NoteDetails note={'revision' in note
-          ? { ...note, author, sourceProject }
-          : { ...note, author, sourceProject, origin: RECORD_ORIGIN.USER, category: 'note', updatedAt: note.updated }} />
+        <NoteDetails note={{ ...note, author, sourceProject }} />
       </div>
       <PanelActionBar className="notes-mode-row" inert={closing}>
         <PanelButton
@@ -419,11 +411,9 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
             event.currentTarget.value = '';
           }} />
         </>}
-        {'revision' in note && (
           <PanelButton disabled={!!blocked} onClick={() => handleToggleDone(!isDone)}>
             {isDone ? 'Mark active' : 'Mark done'}
           </PanelButton>
-        )}
         <PanelButton variant="primary"
           className="notes-send-btn"
           onClick={handleSendToChat}
@@ -432,10 +422,9 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
         >
           {sending ? 'Sending…' : 'Send to Agent'}
         </PanelButton>
-        {data.remove && (!('revision' in note) || data !== compatibleNotes) &&
-          <PanelButton variant="danger" className="notes-delete-btn" onClick={handleRemove} disabled={!!blocked}>
-            {'revision' in note ? 'Move to Trash' : 'Delete'}
-          </PanelButton>}
+        <PanelButton variant="danger" className="notes-delete-btn" onClick={handleRemove} disabled={!!blocked}>
+          Move to Trash
+        </PanelButton>
       </PanelActionBar>
       {saveError && <div className="notes-save-error" role="alert">{saveError}</div>}
       {blocked && <PanelActionBar className="notes-conflict-actions">
@@ -470,7 +459,6 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
             {visibleImages.map((filename) => (
               <NoteImage
                 key={filename}
-                projectId={projectId}
                 filename={filename}
                 readImage={readImage}
                 onRemove={mode === 'edit' ? () => removeImage(filename) : undefined}

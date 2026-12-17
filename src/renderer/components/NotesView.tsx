@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { RootMarkdownNoteSummary } from '@shared/markdown-note';
+import type { NoteTrashTarget } from '@shared/notes-trash';
+import { NotesTrashView } from './NotesTrashView';
+import { NotesImportDialog } from './NotesImportDialog';
 import { BOARD_SCOPE, type BoardRecord, type BoardSummary } from '@shared/agent-message-board';
 import { useStore, closeRightSidebar, registerRightPanelExit } from '../store';
 import { NoteDetails, NotesList, NotesRows, type NotesRow } from './NotesList';
@@ -7,40 +11,27 @@ import type { Filter } from './notes-types';
 import { RightPanel } from './RightPanel';
 import { PanelActionBar, PanelButton, PanelEmptyState } from './PanelContent';
 import { ShelfModalSurface } from './ShelfModalSurface';
-import { compatibleNotes, legacyBoardNote, legacyBoardNotes, type NotesData, type NoteRevisionTarget, type NoteSummary } from './notes-data';
+import { legacyBoardNote, legacyBoardNotes } from './notes-data';
 import { moveMenuFocus } from '../utils/renderer-overlay';
 import { tabFieldScope } from '../utils/workspace-tab';
 import { renderMarkdown } from '../utils/markdown';
 
-interface NotesSubviewProps {
-  projectId: string;
-  onClose: () => void;
-  onChanged: () => void;
-}
-
-interface NotesViewProps {
-  data?: NotesData;
-  TrashView?: ComponentType<NotesSubviewProps>;
-  ImportDialog?: ComponentType<NotesSubviewProps & { mode: 'local' | 'remote' }>;
-}
-
 type Selection = { id: string; scope?: BoardRecord['scope']; isNew?: boolean };
 
-export function NotesView(props: NotesViewProps = {}) {
+export function NotesView() {
   const { projects, activeProjectIndex } = useStore();
   const [editingProjectId, setEditingProjectId] = useState<string>();
   const projectId = editingProjectId ?? projects[activeProjectIndex]?.id;
   const project = projects.find(item => item.id === projectId);
-  return <ProjectNotes key={projectId} {...props} projectId={projectId} projectName={project?.name} remote={!!project && project.connection.type !== 'local'}
+  return <ProjectNotes key={projectId} projectId={projectId} projectName={project?.name} remote={!!project && project.connection.type !== 'local'}
     onEditingChange={setEditingProjectId} />;
 }
 
 function ProjectNotes({
-  data = compatibleNotes, TrashView, ImportDialog, projectId, projectName, remote, onEditingChange,
-}: NotesViewProps & { projectId?: string; projectName?: string; remote: boolean; onEditingChange: (projectId: string | undefined) => void }) {
+  projectId, projectName, remote, onEditingChange,
+}: { projectId?: string; projectName?: string; remote: boolean; onEditingChange: (projectId: string | undefined) => void }) {
   const { projects } = useStore();
-  const [notes, setNotes] = useState<NoteSummary[] | null>(null);
-  const [legacyProject, setLegacyProject] = useState<BoardSummary[]>([]);
+  const [notes, setNotes] = useState<RootMarkdownNoteSummary[] | null>(null);
   const [legacyApp, setLegacyApp] = useState<BoardSummary[]>([]);
   const [filter, setFilter] = useState<Filter>('active');
   const [source, setSource] = useState('');
@@ -66,7 +57,7 @@ function ProjectNotes({
     if (!projectId) return;
     const request = ++generation.current;
     try {
-      const next = await data.list(projectId);
+      const next = await window.shelfApi.notes.listRoot(projectId);
       if (request !== generation.current) return;
       if (notify && previousNoteIds.current && next.some(note => !previousNoteIds.current?.has(note.id))) setUpdates(true);
       previousNoteIds.current = new Set(next.map(note => note.id));
@@ -75,17 +66,19 @@ function ProjectNotes({
     } catch (error) {
       if (request === generation.current) setListError(String(error));
     }
-  }, [data, projectId]);
+  }, [projectId]);
 
   useEffect(() => {
     void refreshList();
-    const unsubscribe = projectId && data.subscribe?.(projectId, () => { void refreshList(true); });
+    // Main only sends root changes to an owning window. A detached child
+    // receives the root ID even when its Project snapshot only contains itself.
+    const unsubscribe = projectId && window.shelfApi.notes.onChanged(() => { void refreshList(true); });
     const invalidate = () => { generation.current += 1; };
     return () => {
       invalidate();
       if (unsubscribe) unsubscribe();
     };
-  }, [data, projectId, refreshList]);
+  }, [projectId, refreshList]);
 
   useEffect(() => {
     if (!projectId) return;
@@ -94,14 +87,8 @@ function ProjectNotes({
       rows => { if (active) setLegacyApp(rows); },
       error => { if (active) setLegacyError(String(error)); },
     );
-    if (data === compatibleNotes) {
-      legacyBoardNotes(projectId, BOARD_SCOPE.PROJECT).then(
-        rows => { if (active) setLegacyProject(rows); },
-        error => { if (active) setLegacyError(String(error)); },
-      );
-    }
     return () => { active = false; };
-  }, [data, projectId]);
+  }, [projectId]);
 
   const handleNew = async () => {
     if (!projectId || creating) return;
@@ -109,7 +96,7 @@ function ProjectNotes({
     setCreating(true);
     setCreateError('');
     try {
-      const note = await data.create(projectId);
+      const note = await window.shelfApi.notes.create(projectId);
       onEditingChange(projectId);
       setSelection({ id: note.id, isNew: true });
       setFilter('active');
@@ -123,18 +110,30 @@ function ProjectNotes({
     }
   };
 
-  const handleRemoveBatch = async (targets: NoteRevisionTarget[]) => {
-    if (!projectId || !data.moveBatchToTrash || movingBatch || targets.length === 0) return;
+  const handleRemoveBatch = async (targets: NoteTrashTarget[]) => {
+    if (!projectId || movingBatch || targets.length === 0) return;
     setMovingBatch(true);
     setBatchError('');
     try {
+      const preview = targets.map(({ id, expectedRevision }) => {
+        const title = notes?.find(note => note.id === id)?.title.trim().slice(0, 80) || 'Untitled note';
+        return `${title} (${id}, revision ${expectedRevision})`;
+      }).join('\n');
       const confirmed = await window.shelfApi.dialog.confirm(
         'Move notes to Trash',
-        `Move ${targets.length} ${targets.length === 1 ? 'visible Done note' : 'visible Done notes'} to Trash?`,
+        `Move ${targets.length} ${targets.length === 1 ? 'visible Done note' : 'visible Done notes'} to Trash?\n\n${preview}`,
         'Move to Trash',
       );
       if (!confirmed) return;
-      await data.moveBatchToTrash(projectId, targets);
+      const results = await window.shelfApi.notes.deleteAllDone(projectId, targets);
+      const failed = results.filter(result => result.status !== 'moved');
+      if (failed.length) {
+        const details = failed.map(({ id, status }) => {
+          const title = notes?.find(note => note.id === id)?.title || 'Untitled note';
+          return `${title}: ${status.replaceAll('_', ' ')}`;
+        }).join(', ');
+        setBatchError(`Moved ${results.length - failed.length} of ${results.length} notes to Trash. ${details}`);
+      }
     } catch (error) {
       setBatchError(String(error));
     } finally {
@@ -162,7 +161,7 @@ function ProjectNotes({
     if (selection?.scope) backRef.current?.focus();
   }, [selection]);
 
-  const toRow = (note: Omit<NotesRow, 'author'> & { source?: NoteSummary['source'] }): NotesRow => {
+  const toRow = (note: Omit<NotesRow, 'author'> & { source?: RootMarkdownNoteSummary['source'] }): NotesRow => {
     const source = note.source;
     const sourceProject = projects.find(project => project.id === source?.projectId);
     const viewId = source?.viewId ?? source?.sessionId;
@@ -174,10 +173,7 @@ function ProjectNotes({
       sourceProject: sourceProject?.name ?? (source?.projectId ? 'Unavailable project' : undefined),
     };
   };
-  const projectNotes = (notes ?? []).map(toRow);
-  const projectRecords = legacyProject.filter(record => !projectNotes.some(note => note.id === record.id));
-  const rows = [...projectNotes, ...projectRecords.map(toRow)]
-    .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
+  const rows = (notes ?? []).map(toRow);
   const changed = () => { void refreshList(); };
   const back = selection || view !== 'project';
   const appRecord = selection?.scope === BOARD_SCOPE.APP && legacyApp.find(note => note.id === selection.id);
@@ -202,20 +198,19 @@ function ProjectNotes({
         <span className="right-panel-title notes-title">{view === 'legacy' ? 'Legacy App notes' : 'Notes'}</span>
         {projectId && !back && (
           <PanelActionBar>
-            {TrashView && <PanelButton onClick={() => setView('trash')}>Trash</PanelButton>}
-            <PanelButton variant="primary" className="notes-new-btn" disabled={creating} onClick={() => ImportDialog ? setNewMenu(true) : void handleNew()} aria-label="New note" title="New note">+ New</PanelButton>
+            <PanelButton onClick={() => setView('trash')}>Trash</PanelButton>
+            <PanelButton variant="primary" className="notes-new-btn" disabled={creating} onClick={() => setNewMenu(true)} aria-label="New note" title="New note">+ New</PanelButton>
           </PanelActionBar>
         )}
       </>}
     >
       {!projectId ? <PanelEmptyState className="notes-empty">No project selected.</PanelEmptyState>
-        : view === 'trash' && TrashView ? <TrashView projectId={projectId} onClose={() => setView('project')} onChanged={changed} />
+        : view === 'trash' ? <NotesTrashView projectId={projectId} onClose={() => setView('project')} onChanged={changed} />
         : selection?.scope ? <ReadOnlyNote key={selection.id} scope={selection.scope} id={selection.id} projectId={projectId} author={selectedRow?.author} sourceProject={selectedRow?.sourceProject} />
         : selection ? (
           <NoteEditor
             key={selection.id}
             ref={editorRef}
-            data={data}
             projectId={projectId}
             noteId={selection.id}
             isNew={selection.isNew}
@@ -240,11 +235,10 @@ function ProjectNotes({
             {notes !== null || rows.length > 0 ? (
               <NotesList notes={rows} filter={filter} onFilterChange={setFilter} source={source} onSourceChange={setSource}
                 category={category} onCategoryChange={setCategory} restoreFocus={restoreFocus}
-                movingBatch={movingBatch} onRemoveBatch={data.moveBatchToTrash ? handleRemoveBatch : undefined} onPick={id => {
+                movingBatch={movingBatch} onRemoveBatch={handleRemoveBatch} onPick={id => {
                   setRestoreFocus(undefined);
-                  const scope = projectRecords.some(record => record.id === id) ? BOARD_SCOPE.PROJECT : undefined;
-                  if (!scope) onEditingChange(projectId);
-                  setSelection({ id, scope });
+                  onEditingChange(projectId);
+                  setSelection({ id });
                 }} />
             ) : !listError && <PanelEmptyState className="notes-empty">Loading…</PanelEmptyState>}
             {legacyApp.length > 0 && <div className="notes-legacy-footer"><PanelButton onClick={() => setView('legacy')}>Legacy App notes</PanelButton></div>}
@@ -259,7 +253,7 @@ function ProjectNotes({
           <PanelButton className="notes-new-cancel" onClick={() => setNewMenu(false)}>Cancel</PanelButton>
         </section>
       </ShelfModalSurface>}
-      {ImportDialog && importMode && projectId && <ImportDialog projectId={projectId} mode={importMode} onClose={() => setImportMode(null)} onChanged={changed} />}
+      {importMode && projectId && <NotesImportDialog projectId={projectId} mode={importMode} onClose={() => setImportMode(null)} onChanged={changed} />}
     </RightPanel>
   );
 }

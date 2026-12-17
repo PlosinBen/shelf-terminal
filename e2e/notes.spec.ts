@@ -1,12 +1,11 @@
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test';
-import { closeTestApp, connectToProject, test as shelfTest } from './helpers';
+import { closeTestApp, connectToProject, openAgentFromProject, test as shelfTest } from './helpers';
 import { launchElectron } from './launch-electron';
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
-import { BOARD_SCOPE } from '../src/shared/agent-message-board';
 import { IPC } from '../src/shared/ipc-channels';
-import { selectTheme, stubNativeConfirmation } from './helpers';
+import { stubNativeConfirmation } from './helpers';
 import { expectSafeMarkdown, markdownPreview } from './fixtures/markdown-preview';
 
 // Notes is a per-project panel, so we need a project on disk before launch.
@@ -20,15 +19,16 @@ const PROJECT_ID = 'test-project-notes';
 async function launchApp(userDataDir: string): Promise<ElectronApplication> {
   return launchElectron({
     args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
-    env: { ...process.env } as Record<string, string>,
+    env: { ...process.env, HOME: userDataDir } as Record<string, string>,
   });
 }
 
 function seedProject(userDataDir: string) {
+  fs.mkdirSync(path.join(userDataDir, 'project'));
   const project = {
     id: PROJECT_ID,
     name: 'Notes Test',
-    cwd: os.homedir(),
+    cwd: path.join(userDataDir, 'project'),
     connection: { type: 'local' },
     maxTabs: 5,
   };
@@ -44,15 +44,37 @@ async function openNotesPanel(page: Page) {
   await expect(panel).toBeVisible({ timeout: 3_000 });
 }
 
+async function openBlankNote(page: Page) {
+  await page.getByRole('complementary', { name: 'Notes' }).getByRole('button', { name: 'New note' }).click();
+  await page.getByRole('dialog', { name: 'New note' }).getByRole('button', { name: 'Blank note' }).click();
+}
+
 async function persistedNotes(page: Page) {
   return page.evaluate(async projectId => {
-    const summaries = await window.shelfApi.notes.list(projectId);
-    return Promise.all(summaries.map(note => window.shelfApi.notes.get(projectId, note.id)));
+    const summaries = await window.shelfApi.notes.listRoot(projectId);
+    return Promise.all(summaries.map(note => window.shelfApi.notes.getRoot(projectId, note.id)));
   }, PROJECT_ID);
 }
 
 shelfTest.use({ homeProjectDirectories: false });
-shelfTest('Notes form cycles title, status and body without landing on its actions', async ({ shelfApp: { page, userDataDir } }) => {
+shelfTest('Send to Agent saves a root note and fills the composer', async ({ shelfApp: { page, userDataDir } }) => {
+  await page.evaluate(cwd => window.shelfApi.project.add({
+    name: 'Note to Agent', cwd, connection: { type: 'local' }, maxTabs: 5,
+  }), userDataDir);
+  await page.reload();
+  await page.getByRole('group', { name: 'Note to Agent', exact: true }).click();
+  const runtime = await openAgentFromProject(page);
+  await openNotesPanel(runtime);
+  await openBlankNote(runtime);
+  await runtime.getByRole('textbox', { name: 'Markdown body' }).fill('Draft for Agent');
+  await runtime.getByRole('button', { name: 'Send to Agent' }).click();
+  await expect(runtime.locator('.agent-textarea:visible')).toHaveValue('Draft for Agent');
+  await expect(runtime.getByRole('complementary', { name: 'Notes' })).toHaveCount(0);
+  await openNotesPanel(runtime);
+  await expect(runtime.getByRole('button', { name: /^Draft for Agent/ })).toBeVisible();
+});
+
+shelfTest('Notes form cycles title and body without landing on its actions', async ({ shelfApp: { page, userDataDir } }) => {
   await page.evaluate(cwd => window.shelfApi.project.add({
     name: 'Note focus project', cwd, connection: { type: 'local' }, maxTabs: 5,
   }), userDataDir);
@@ -60,16 +82,11 @@ shelfTest('Notes form cycles title, status and body without landing on its actio
   await page.getByRole('group', { name: 'Note focus project', exact: true }).click();
   await openNotesPanel(page);
   const panel = page.getByRole('complementary', { name: 'Notes' });
-  await panel.getByRole('button', { name: 'New note' }).click();
+  await openBlankNote(page);
   const title = panel.getByPlaceholder('Title');
-  const done = panel.getByRole('checkbox', { name: 'Done' });
   const editor = panel.locator('.notes-textarea');
   await expect(editor).toBeFocused();
   await title.click();
-  await page.keyboard.press('Tab');
-  await expect(done).toBeFocused();
-  await expect(done).toHaveCSS('outline-style', 'solid');
-  await expect(done).toHaveCSS('outline-width', '2px');
   await page.keyboard.press('Tab');
   await expect(editor).toBeFocused();
   await page.keyboard.press('Tab');
@@ -96,6 +113,9 @@ test.describe('Notes panel', () => {
 
   test.afterEach(async () => {
     await closeTestApp(app);
+    for (const entry of fs.readdirSync(userDataDir, { recursive: true, withFileTypes: true })) {
+      if (entry.isDirectory()) fs.chmodSync(path.join(entry.parentPath, entry.name), 0o700);
+    }
     fs.rmSync(userDataDir, { recursive: true, force: true });
   });
 
@@ -107,7 +127,7 @@ test.describe('Notes panel', () => {
   test('opens a note from the list by keyboard', async () => {
     await openNotesPanel(page);
     const panel = page.getByRole('complementary', { name: 'Notes' });
-    await panel.getByRole('button', { name: 'New note' }).click();
+    await openBlankNote(page);
     const editor = panel.locator('.notes-textarea');
     await editor.fill('Keyboard note');
     await panel.locator('.notes-back').click();
@@ -116,80 +136,30 @@ test.describe('Notes panel', () => {
     await page.keyboard.press('ArrowDown');
     await expect(panel.getByRole('button', { name: /^Keyboard note/ })).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(editor).toHaveValue('Keyboard note');
+    await expect(panel.locator('.notes-preview')).toContainText('Keyboard note');
   });
 
-  test('Agent Board fits the Notes sidebar and preserves message actions', async ({}, testInfo) => {
-    await app.evaluate(({ ipcMain }, { list, get, projectScope }) => {
-      const record = { id: 'a1b2c3', title: `Fixture record ${'LongTitle'.repeat(8)}`, category: 'test', createdAt: '2026-01-01T00:00:00Z', scope: projectScope };
-      let projectReads = 0;
-      ipcMain.removeHandler(list);
-      ipcMain.handle(list, (_event, _projectId, scope) => {
-        if (scope !== projectScope) return [];
-        if (++projectReads === 2) throw new Error('Fixture list error');
-        return [record];
+  test('root Notes shows summaries and wraps at 280 and 400 pixels', async ({}, testInfo) => {
+    const long = 'Long title ' + 'Unbroken'.repeat(12);
+    await page.evaluate(async ({ id, long }) => {
+      const note = await window.shelfApi.notes.create(id);
+      await window.shelfApi.notes.update(id, note.id, {
+        expectedRevision: note.revision, title: long, body: 'A readable excerpt for the list.',
       });
-      ipcMain.removeHandler(get);
-      ipcMain.handle(get, (_event, _projectId, id) => {
-        if (id !== record.id) throw new Error('Unknown fixture record');
-        return { ...record, body: 'Fixture message body' };
-      });
-    }, { list: IPC.AGENT_BOARD_LIST, get: IPC.AGENT_BOARD_GET, projectScope: BOARD_SCOPE.PROJECT });
-    await selectTheme(page, 'saffron');
+    }, { id: PROJECT_ID, long });
     await openNotesPanel(page);
-    await page.getByRole('button', { name: 'Agent Board', exact: true }).click();
-    const board = page.getByRole('region', { name: 'Agent message board' });
-    const id = board.getByRole('textbox', { name: 'Message ID' });
-    const open = board.getByRole('button', { name: 'Open ID' });
-    const scope = board.getByRole('combobox', { name: 'Message scope' });
-    const refresh = board.getByRole('button', { name: 'Refresh' });
-    const entry = board.getByRole('button', { name: /Fixture record/ });
     const panel = page.getByRole('complementary', { name: 'Notes' });
-    const separator = page.getByRole('separator', { name: 'Resize Notes' });
-    await expect(entry).toBeVisible();
-    await panel.screenshot({ path: testInfo.outputPath('normal-list.png') });
-    const normalWidth = Number(await separator.getAttribute('aria-valuenow'));
-    await separator.press('Home');
-    await expect.poll(async () => Number(await separator.getAttribute('aria-valuenow'))).toBeLessThan(normalWidth);
-    await panel.screenshot({ path: testInfo.outputPath('narrow-list.png') });
-    await expect(open).toBeDisabled();
-    await id.fill('   ');
-    await expect(open).toBeDisabled();
-    for (const control of [id, scope, open, refresh]) {
-      await expect.soft(control).toHaveCSS('height', '26px', { timeout: 1000 });
-    }
-    await expect.soft(entry).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)', { timeout: 1000 });
-    await expect.soft(entry).toHaveCSS('padding-left', '16px', { timeout: 1000 });
-    expect.soft(await entry.evaluate(node => node.offsetWidth)).toBe(await board.evaluate(node => node.clientWidth));
-    expect.soft(await board.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
-    const title = entry.getByText(/^Fixture record/);
-    expect.soft(await title.evaluate(node => {
-      const range = document.createRange();
-      range.selectNodeContents(node);
-      return range.getClientRects().length;
-    })).toBeGreaterThan(1);
-    await entry.press('Enter');
-    await expect(board.getByText('Fixture message body')).toBeVisible();
-    const back = board.getByRole('button', { name: 'Back to messages' });
-    await panel.screenshot({ path: testInfo.outputPath('narrow-detail.png') });
-    await back.press('Enter');
-    await expect(entry).toBeVisible();
-    await refresh.click();
-    await expect(board.getByRole('alert')).toContainText('Fixture list error');
-    await refresh.click();
-    await expect(entry).toBeVisible();
-    await scope.selectOption(BOARD_SCOPE.APP);
-    await expect(board.getByText('No messages.')).toBeVisible();
-    await id.fill('unknown');
-    await open.click();
-    await expect(board.getByRole('alert')).toContainText('Unknown fixture record');
-    await id.fill(' a1b2c3 ');
-    await id.press('Enter');
-    await expect(board.getByText('Fixture message body')).toBeVisible();
-    await back.click();
-    await expect(board.getByText('No messages.')).toBeVisible();
-    await scope.selectOption(BOARD_SCOPE.PROJECT);
-    await expect(entry).toBeVisible();
+    await expect(panel.getByText('A readable excerpt for the list.')).toBeVisible();
+    await panel.screenshot({ scale: 'css', path: testInfo.outputPath('notes-list-400.png') });
+    await panel.getByRole('separator', { name: 'Resize Notes' }).press('Home');
+    await expect(panel).toHaveCSS('width', '280px');
+    await panel.screenshot({ scale: 'css', path: testInfo.outputPath('notes-list-280.png') });
+    expect(await panel.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+    await panel.getByRole('button', { name: 'All', exact: true }).focus();
+    await page.keyboard.press('Tab');
+    await expect(panel.getByRole('combobox', { name: 'Source' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(panel.getByRole('combobox', { name: 'Type' })).toBeFocused();
   });
 
   test('coexisting panels isolate editor closes and preserve failed drafts', async () => {
@@ -212,7 +182,7 @@ test.describe('Notes panel', () => {
     }, IPC.NOTES_UPDATE);
     const writes = () => app.evaluate(() => (globalThis as ProbeGlobal).noteExitProbe.bodies);
     await openNotesPanel(page);
-    await page.getByRole('button', { name: 'New note' }).click();
+    await openBlankNote(page);
     const draft = page.locator('.notes-view .notes-textarea');
     await draft.fill('first');
     await expect.poll(writes).toEqual(['first']);
@@ -266,7 +236,7 @@ test.describe('Notes panel', () => {
     await expect(mcpPanel).toBeVisible();
 
     await openNotesPanel(page);
-    await page.getByRole('button', { name: 'New note' }).click();
+    await openBlankNote(page);
     await draft.fill('Autopilot was open first');
     await expect(autopilotPanel).toBeVisible();
     await autopilotPanel.getByRole('button', { name: 'Close Autopilot' }).click();
@@ -276,7 +246,7 @@ test.describe('Notes panel', () => {
 
   test('footer collapse moves a blank new note to Trash', async () => {
     await openNotesPanel(page);
-    await page.getByRole('button', { name: 'New note' }).click();
+    await openBlankNote(page);
     await expect(page.locator('.notes-textarea')).toBeVisible();
     await page.getByRole('button', { name: 'Notes', exact: true }).click();
     await expect(page.locator('.notes-view')).toHaveCount(0);
@@ -288,7 +258,7 @@ test.describe('Notes panel', () => {
     await openNotesPanel(page);
     await expect(page.locator('.notes-title')).toContainText('Notes');
     await expect(page.locator('.notes-empty')).toContainText('No notes yet');
-    await page.getByRole('button', { name: 'Done 0', exact: true }).click();
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
     await expect(page.locator('.notes-empty')).toHaveText('No notes yet');
   });
 
@@ -301,7 +271,7 @@ test.describe('Notes panel', () => {
 
   test('+ button creates a new note and opens editor', async () => {
     await openNotesPanel(page);
-    await page.locator('.notes-new-btn').click();
+    await openBlankNote(page);
 
     // Editor is now visible — meta row + textarea.
     await expect(page.locator('.notes-title-input')).toBeVisible({ timeout: 3_000 });
@@ -310,7 +280,7 @@ test.describe('Notes panel', () => {
 
   test('typing # heading auto-derives title in list', async () => {
     await openNotesPanel(page);
-    await page.locator('.notes-new-btn').click();
+    await openBlankNote(page);
     const ta = page.locator('.notes-textarea');
     await ta.fill('# My First Note\n\nbody');
     // Title input should auto-fill from the heading.
@@ -324,7 +294,7 @@ test.describe('Notes panel', () => {
 
   test('manual title overrides auto-derived heading', async () => {
     await openNotesPanel(page);
-    await page.locator('.notes-new-btn').click();
+    await openBlankNote(page);
 
     // Wait for the note to fully load before typing — NotesView's load
     // effect resets `titleOverridden` and `title` from the fetched note,
@@ -341,21 +311,19 @@ test.describe('Notes panel', () => {
     await expect(titleInput).toHaveValue('Custom Title');
   });
 
-  test('Done checkbox flips note between Active and Done filter', async () => {
+  test('Mark done flips note between Active and Done filter', async () => {
     await openNotesPanel(page);
-    await page.locator('.notes-new-btn').click();
+    await openBlankNote(page);
     await page.locator('.notes-textarea').fill('# Task\n\nthings to do');
     await page.waitForTimeout(900);
 
     // Marking done saves and unmounts NoteEditor. Use click: check() reads
     // the checkbox again afterward and can retry an already removed input.
     // Assert the saved state and list outcome instead of the removed DOM.
-    const doneToggle = page.locator('.notes-done-toggle input');
-    await expect(doneToggle).not.toBeChecked();
-    await doneToggle.click();
+    await page.getByRole('button', { name: 'Mark done', exact: true }).click();
 
     // Active tab is empty.
-    await expect(page.locator('.notes-empty')).toHaveText('No notes match this filter');
+    await expect(page.locator('.notes-empty')).toHaveText('No notes match these filters.');
 
     await expect.poll(() => persistedNotes(page)).toEqual([expect.objectContaining({ isDone: true })]);
 
@@ -363,11 +331,7 @@ test.describe('Notes panel', () => {
     await page.locator('.notes-filter-tab', { hasText: 'Done' }).click();
     await expect(page.locator('.notes-list-title')).toContainText('Task');
 
-    // Filter tab counts.
-    const activeTab = page.locator('.notes-filter-tab', { hasText: 'Active' });
-    await expect(activeTab.locator('.notes-filter-count')).toHaveText('0');
-    const doneTab = page.locator('.notes-filter-tab', { hasText: 'Done' });
-    await expect(doneTab.locator('.notes-filter-count')).toHaveText('1');
+    await expect(page.getByRole('button', { name: 'Done', exact: true })).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('an external revision preserves the editor draft and blocks an overwrite', async ({}, testInfo) => {
@@ -375,6 +339,7 @@ test.describe('Notes panel', () => {
       window.shelfApi.notes.quickCreate(projectId, 'Original body'), PROJECT_ID);
     await openNotesPanel(page);
     await page.getByRole('button', { name: /^Original body/ }).click();
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
     const editor = page.locator('.notes-textarea');
     await expect(editor).toHaveValue('Original body');
 
@@ -384,7 +349,7 @@ test.describe('Notes panel', () => {
     expect(saved).toMatchObject({ ok: true });
 
     await editor.fill('My unsaved draft');
-    await expect(page.getByRole('alert')).toContainText('This note changed in another view');
+    await expect(page.getByRole('alert')).toContainText('This note changed elsewhere');
     await expect(editor).toHaveValue('My unsaved draft');
     await page.locator('.notes-back').click();
     await expect(editor).toHaveValue('My unsaved draft');
@@ -392,15 +357,60 @@ test.describe('Notes panel', () => {
     await page.locator('.notes-view').screenshot({ path: testInfo.outputPath('notes-revision-conflict.png') });
   });
 
+  test('an externally trashed note leaves a copyable draft and explicit exit', async ({}, testInfo) => {
+    const note = await page.evaluate(id => window.shelfApi.notes.quickCreate(id, 'Removable note'), PROJECT_ID);
+    await openNotesPanel(page);
+    await page.getByRole('button', { name: /^Removable note/ }).click();
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    await page.evaluate(({ projectId, id, revision }) => window.shelfApi.notes.delete(projectId, id, revision),
+      { projectId: PROJECT_ID, id: note!.id, revision: note!.revision });
+    await page.getByRole('textbox', { name: 'Markdown body' }).fill('Draft after external move');
+    await expect(page.getByRole('alert')).toContainText('The note no longer exists.');
+    await page.evaluate(() => {
+      Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: async (text: string) => {
+        document.body.dataset.copiedNote = text;
+      } });
+    });
+    await page.getByRole('button', { name: 'Copy draft' }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-copied-note', /Draft after external move/);
+    await page.getByRole('separator', { name: 'Resize Notes' }).press('Home');
+    await page.locator('.notes-view').screenshot({ scale: 'css', path: testInfo.outputPath('notes-missing-draft-280.png') });
+    await stubNativeConfirmation(app, true);
+    await page.getByRole('button', { name: 'Discard draft and leave' }).click();
+    await expect(page.getByRole('textbox', { name: 'Markdown body' })).toHaveCount(0);
+  });
+
+  test('a committed root change updates the already-open Notes list', async () => {
+    await openNotesPanel(page);
+    await expect(page.getByText('No notes yet')).toBeVisible();
+    await page.evaluate(id => window.shelfApi.notes.quickCreate(id, 'Published externally'), PROJECT_ID);
+    await expect(page.getByRole('status')).toContainText('New notes are available');
+    await expect(page.getByRole('button', { name: /^Published externally/ })).toBeVisible();
+  });
+
+  test('previewing an untitled note does not modify its title or revision', async () => {
+    const before = await page.evaluate(async id => {
+      const note = await window.shelfApi.notes.create(id);
+      await window.shelfApi.notes.update(id, note.id, { expectedRevision: note.revision, body: '# Existing heading' });
+      return window.shelfApi.notes.getRoot(id, note.id);
+    }, PROJECT_ID);
+    await openNotesPanel(page);
+    await page.getByRole('button', { name: /^Untitled note/ }).click();
+    await expect(page.getByRole('heading', { name: 'Untitled note' })).toBeVisible();
+    await expect(page.locator('.notes-preview')).toContainText('Existing heading');
+    await page.locator('.notes-back').click();
+    expect((await persistedNotes(page))[0]).toEqual(before);
+  });
+
   test('Delete requires confirmation and preserves the whole note in Trash', async () => {
     await openNotesPanel(page);
-    await page.locator('.notes-new-btn').click();
+    await openBlankNote(page);
     await page.locator('.notes-textarea').fill('# To delete\n\nbody');
     await page.waitForTimeout(900);
 
     await expect.poll(() => persistedNotes(page)).toHaveLength(1);
 
-    const remove = page.getByRole('button', { name: 'Delete', exact: true });
+    const remove = page.getByRole('button', { name: 'Move to Trash', exact: true });
     const confirmation = await stubNativeConfirmation(app, false);
     await remove.click();
     await expect.poll(confirmation).toMatchObject({ title: 'Move note to Trash' });
@@ -436,7 +446,8 @@ test.describe('Notes panel', () => {
     test(`${panelName} body accepts pointer focus and typing without an outline`, async ({}, testInfo) => {
       await page.getByRole('button', { name: panelName, exact: true }).click();
       const panel = page.getByRole('complementary', { name: panelName });
-      await panel.getByTitle(panelName === 'Notes' ? 'New note' : 'New skill', { exact: true }).click();
+      if (panelName === 'Notes') await openBlankNote(page);
+      else await panel.getByTitle('New skill', { exact: true }).click();
       const body = panel.locator('.notes-textarea');
       await body.click();
       await expect(body).toBeFocused();
@@ -617,7 +628,7 @@ test.describe('Notes panel', () => {
     ]);
   });
 
-  test('audit staging is visible while Notes saves a pasted image', async () => {
+  test('moves the pending paste and latest draft to Trash, then restores and unlinks it', async ({}, testInfo) => {
     await app.evaluate(({ ipcMain }, channel) => {
       const original = (ipcMain as any)._invokeHandlers.get(channel);
       ipcMain.removeHandler(channel);
@@ -627,9 +638,11 @@ test.describe('Notes panel', () => {
       });
     }, IPC.NOTES_SAVE_IMAGE);
     await openNotesPanel(page);
-    await page.locator('.notes-new-btn').click();
+    await openBlankNote(page);
     const textarea = page.locator('.notes-textarea');
     await expect(textarea).toBeFocused();
+    await page.getByRole('textbox', { name: 'Note title' }).fill('Restorable image draft');
+    await textarea.fill('Latest draft text');
     await textarea.evaluate(target => {
       const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
       const transfer = new DataTransfer();
@@ -637,17 +650,40 @@ test.describe('Notes panel', () => {
       target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
     });
     await expect.poll(() => app.evaluate(() => typeof (globalThis as any).__releaseNoteImage)).toBe('function');
+    await stubNativeConfirmation(app, true);
     try {
       await expect(page.getByRole('status').filter({ hasText: 'Adding images…' })).toBeVisible();
+      await page.getByRole('button', { name: 'Move to Trash', exact: true }).click();
     } finally {
       await app.evaluate(() => (globalThis as any).__releaseNoteImage());
     }
-    await expect(page.getByRole('status').filter({ hasText: 'Adding images…' })).toHaveCount(0);
-    await expect(page.locator('.notes-image-wrap')).toHaveCount(1);
-    await page.locator('.notes-back').click();
+    await expect(page.locator('.notes-textarea')).toHaveCount(0);
+    const [trashed] = await page.evaluate(id => window.shelfApi.notesTrash.list(id), PROJECT_ID);
+    expect(trashed.images).toHaveLength(1);
+    expect(trashed.body).toContain(`Latest draft text\n\n![](./images/${trashed.images[0]})`);
+    await page.getByRole('button', { name: 'Trash', exact: true }).click();
+    await page.getByRole('button', { name: /^Restorable image draft/ }).click();
+    await expect(page.getByRole('region', { name: 'Trashed note' }).locator('img')).toBeVisible();
+    await page.getByRole('button', { name: 'Restore', exact: true }).click();
     await expect.poll(() => persistedNotes(page)).toEqual([
-      expect.objectContaining({ images: [expect.stringMatching(/\.png$/)] }),
+      expect.objectContaining({ images: trashed.images, body: trashed.body }),
     ]);
+    await page.locator('.notes-view').screenshot({ scale: 'css', path: testInfo.outputPath('notes-trash.png') });
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await page.getByRole('button', { name: /^Restorable image draft/ }).click();
+    const panel = page.getByRole('complementary', { name: 'Notes' });
+    await expect(panel.getByRole('img', { name: trashed.images[0] })).toBeVisible();
+    await panel.screenshot({ scale: 'css', path: testInfo.outputPath('notes-preview-400.png') });
+    await panel.getByRole('separator', { name: 'Resize Notes' }).press('Home');
+    await panel.screenshot({ scale: 'css', path: testInfo.outputPath('notes-preview-280.png') });
+    await panel.getByRole('button', { name: 'Edit', exact: true }).click();
+    await panel.screenshot({ scale: 'css', path: testInfo.outputPath('notes-edit-image-280.png') });
+    await panel.getByRole('button', { name: `Unlink ${trashed.images[0]}` }).click();
+    await panel.getByRole('button', { name: /Back/ }).click();
+    await expect.poll(() => persistedNotes(page)).toMatchObject([{ images: [] }]);
+    expect(await page.evaluate(async ({ projectId, id, filename }) =>
+      (await window.shelfApi.notes.readImage(projectId, id, filename))?.byteLength,
+    { projectId: PROJECT_ID, id: trashed.id, filename: trashed.images[0] })).toBeGreaterThan(0);
   });
 
   test('paste image into quick note: thumbnail appears and the saved record references the image', async () => {
@@ -772,13 +808,13 @@ test.describe('Notes panel', () => {
   test('multiple notes: list sorts by updated desc', async () => {
     await openNotesPanel(page);
     // Create A
-    await page.locator('.notes-new-btn').click();
+    await openBlankNote(page);
     await page.locator('.notes-textarea').fill('# Alpha');
     await page.waitForTimeout(900);
     await page.locator('.notes-back').click();
 
     // Create B (most recently updated)
-    await page.locator('.notes-new-btn').click();
+    await openBlankNote(page);
     await page.locator('.notes-textarea').fill('# Beta');
     await page.waitForTimeout(900);
     await page.locator('.notes-back').click();
@@ -800,7 +836,7 @@ test.describe('Notes panel exit', () => {
       await page.locator('.sidebar-item').first().click();
       for (const destination of ['Close Notes', 'Notes shortcut']) {
         await openNotesPanel(page);
-        await page.getByRole('button', { name: 'New note' }).click();
+        await openBlankNote(page);
         const editor = page.locator('.notes-textarea');
         await editor.fill(destination);
         await editor.press('End');

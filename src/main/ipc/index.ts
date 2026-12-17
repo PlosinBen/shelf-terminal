@@ -8,6 +8,8 @@ import { registerDialogHandlers } from './dialog';
 import { registerSettingsHandlers } from './settings';
 import { registerLogsHandlers } from './logs';
 import { registerWebHandlers } from './web';
+import { getRootNotes } from '../records/root-notes';
+import { registerNotesImportHandlers } from './notes-import';
 import { registerNotesHandlers } from './notes';
 import { registerNotesTrashHandlers } from './notes-trash';
 import { registerAgentHistoryHandlers } from './agent-history';
@@ -37,6 +39,7 @@ export function registerAllIpcHandlers(): void {
   registerLogsHandlers();
   registerWebHandlers();
   registerNotesHandlers();
+  registerNotesImportHandlers((projectId, input) => getRootNotes().createUser(projectId, input));
   registerNotesTrashHandlers();
   registerAgentBoardHandlers();
   registerAgentHistoryHandlers();

@@ -54,7 +54,7 @@ import { isMac, useKeybindings } from './hooks/useKeybindings';
 import { moveMenuFocus } from './utils/renderer-overlay';
 import { OPEN_SHELF_MODAL_SURFACE, type RemoveProjectConfirmation, type ShelfLinkPreview } from '@shared/shelf-modal';
 import { useStore, setUpdateStatus, addTab, addTerminalTabForSource, getTabOpenBlockReason, setActiveTab, removeTab, setSplitTab, clearUnread, setInvalidProjects, setConnectionHealth, setActiveProjectById, getActiveProjectId, getProjectById, getProjectViews, getProjectIndexById, reconcileProjects, listStableProjectViews, showProjectNotice, validateAgentProviderForOpen, projectDisplayLabel, enqueueExternalUrlIntent, removeExternalUrlIntent, beginExternalUrlIntentResolution, setExternalUrlIntentError } from './store';
-import { isAgentConnectionDead } from './store';
+import { isAgentConnectionDead, toggleRightSidebar } from './store';
 import type { ConnectionHealth } from '@shared/types';
 import { SKILLS_PREVIEW_SOURCE, type ExternalUrlIntentDecision, type ExternalUrlIntentInput } from '@shared/external-url-intent';
 import { LINK_OPEN, type DocumentSource, type LinkOpenInput, type TerminalPreviewInput } from '@shared/link-open-intent';
@@ -1274,6 +1274,8 @@ export function App() {
             {activeProjectId !== suspendedProject && <TabBar />}
             <SearchEverywhereButton shortcut={settings.keybindings[SEARCH_EVERYWHERE_ACTION]} />
             <AttentionQueue isMac={isMac} />
+            <button className="secondary-action" type="button" aria-pressed={notesVisible}
+              onClick={() => toggleRightSidebar('notes')}>Notes</button>
             <button className="secondary-action" onClick={() => emit(Events.DISCONNECT_PROJECT, detachedProjectId)}>Disconnect</button>
           </div>
         ) : !activeProjectDetached && <TabBar />}

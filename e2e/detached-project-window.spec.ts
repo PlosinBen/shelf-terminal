@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PROJECT_EDIT_FIELD, PROJECT_MUTATION } from '../src/shared/project-mutations';
 import { IPC } from '../src/shared/ipc-channels';
@@ -48,6 +48,24 @@ test('detached Quick Note uses its own Project and rejects Notes requests for an
     .rejects.toThrow('Notes Project owner frame');
   await expect(detached.evaluate(id => window.shelfApi.agentBoard.list(id, 'app'), other.id))
     .rejects.toThrow('Notes Project owner frame');
+  await expect(detached.evaluate(id => window.shelfApi.notesImport.start(id, 'local'), other.id))
+    .rejects.toThrow('owning Shelf project window');
+  await expect(page.evaluate(id => window.shelfApi.notesImport.start(id, 'local'), projectId!))
+    .rejects.toThrow('owning Shelf project window');
+
+  const file = join(userDataDir, 'Detached import.md');
+  await writeFile(file, 'Imported in the detached Project.\n');
+  await app.evaluate(({ dialog }, file) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
+  }, file);
+  await detached.getByRole('button', { name: 'Notes', exact: true }).click();
+  await detached.getByRole('button', { name: 'New note' }).click();
+  await detached.getByRole('button', { name: 'Import local files' }).click();
+  const importDialog = detached.getByRole('dialog', { name: 'Import local files' });
+  await importDialog.getByRole('button', { name: 'Import selected' }).click();
+  await expect(importDialog.getByRole('status')).toContainText('Imported 1 file.');
+  await importDialog.getByRole('button', { name: 'Done' }).click();
+  await expect(detached.locator('.notes-list-title').getByText('Detached import.md')).toBeVisible();
   expect(await page.evaluate(id => window.shelfApi.notes.listRoot(id), other.id)).toEqual([]);
 });
 
