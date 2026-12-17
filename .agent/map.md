@@ -86,6 +86,7 @@ title: shelf-terminal — Intent → File Index
 | Notes 存取 | `ipc/notes.ts` + `records/root-notes-service.ts` | 筆記操作、root 切換與圖片存檔 |
 | Notes 圖片讀取 | `records/markdown-note-repository.ts` | 透過 project、Note ID 和檔名讀取附圖 |
 | Root Notes／Trash | `records/markdown-note-repository.ts`、`records/notes-trash-service.ts`、`ipc/notes-trash.ts`、`agent/notes-trash-tools.ts` | 共用 root 佇列、保留期限、使用者確認與 Parent MCP |
+| 文字檔匯入 Notes | `ipc/notes-import.ts`、`notes-import.ts`、`notes-import-sources.ts` | 專案與選取驗證、本機和遠端唯讀來源、共用建立服務注入 |
 | Web session（cookie jar + agent web.fetch） | `web-session.ts` | `getWebSession()`（`persist:web` 單例）+ `webFetch()`（騎 cookie 回原始回應）+ `listSessions`/`deleteSession` |
 | Web session 純 helper | `web-session-helpers.ts` | `parseHttpOrigin()`：`new URL()` 防偽解析 origin + tldts 取 registrable domain（grant key / 提示顯示） |
 | Web.fetch grant 持久化 | `web-grants.ts` | per-`(projectId, origin)` grant CRUD（`projects/<id>/web-grants.json`）+ `listAllGrants` |
@@ -324,6 +325,7 @@ title: shelf-terminal — Intent → File Index
 | Saved SSH project connection | `App.tsx`, `ssh-project-connect.ts`, `components/SshProjectConnectError.tsx` | Sidebar connect, host-key confirmation, and project-scoped password retry |
 | 刪除確認 | `components/RemoveConfirmDialog.tsx` | Remove project 確認 modal，可勾選清理 worktree files |
 | Notes 面板 | `components/NotesView.tsx` | ⌘N 右側 panel，per-project markdown scratch pad（preview/edit、貼圖、auto-save） |
+| Notes 文字匯入對話框 | `components/NotesImportDialog.tsx` | 本機多選確認、遠端資料夾瀏覽、部分失敗與圖片提示 |
 | Agent Board 檢視 | `components/AgentBoard.tsx` | 從 Notes 開啟，切換 Project／App 留言並用短 ID 查單筆 |
 | Skills 面板 | `components/SkillsView.tsx` | 右側 panel，app 層 Agent Skills 管理（master-detail md 編輯器 + lock toggle + enable/disable mount toggle） |
 | Quick Note overlay | `components/QuickNoteOverlay.tsx` | ⌘⇧N floating textarea，送到當下 active project（支援貼圖） |
