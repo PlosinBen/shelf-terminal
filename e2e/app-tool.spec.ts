@@ -105,10 +105,10 @@ test.describe('app-tool bridge via fake provider', () => {
     const active = await shell.evaluate(id => window.shelfApi.notes.listRoot(id), owner);
     const agent = active.find(note => note.title === 'Agent Done')!;
     await shell.locator('.right-tab-btn', { hasText: 'Notes' }).click();
-    await shell.getByRole('button', { name: 'Done 2' }).click();
+    await shell.getByRole('button', { name: 'Done 1' }).click();
     await shell.locator('.notes-view').screenshot({ path: testInfo.outputPath('done-batch-action.png') });
     const confirmation = await stubNativeConfirmation(app, true);
-    await shell.getByRole('button', { name: 'Move all Done to Trash' }).click();
+    await shell.getByRole('button', { name: 'Move 2 Done notes to Trash' }).click();
     await expect.poll(confirmation).toMatchObject({ message: expect.stringContaining(`${agent.id}, revision 1`) });
     expect((await confirmation())?.message).toContain(`${user}, revision 2`);
     await expect.poll(() => shell.evaluate(id => window.shelfApi.notesTrash.list(id).then(rows => rows.map(row => row.id).sort()), owner))

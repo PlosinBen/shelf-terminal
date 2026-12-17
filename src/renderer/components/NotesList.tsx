@@ -19,12 +19,14 @@ export function NotesList({
     <>
       <PanelFilterBar>
         <FilterTab label="Active" count={counts.active} active={filter === 'active'} onClick={() => onFilterChange('active')} />
-        <FilterTab label="Done" count={bulkDoneCount} active={filter === 'done'} onClick={() => onFilterChange('done')} />
+        <FilterTab label="Done" count={counts.done} active={filter === 'done'} onClick={() => onFilterChange('done')} />
         <FilterTab label="All" count={counts.all} active={filter === 'all'} onClick={() => onFilterChange('all')} />
       </PanelFilterBar>
       {showBulkRow && (
         <PanelActionBar className="notes-bulk-row">
-          <PanelButton variant="danger" className="notes-bulk-delete" onClick={onDeleteAllDone}>Move all Done to Trash</PanelButton>
+          <PanelButton variant="danger" className="notes-bulk-delete" onClick={onDeleteAllDone}>
+            Move {bulkDoneCount} Done {bulkDoneCount === 1 ? 'note' : 'notes'} to Trash
+          </PanelButton>
         </PanelActionBar>
       )}
       <div className="notes-body">
