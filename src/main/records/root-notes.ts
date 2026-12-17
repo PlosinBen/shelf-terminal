@@ -6,9 +6,14 @@ import { getProjectsRepository } from '../projects/repository-provider';
 import { removeProjectStorage } from '../project-storage';
 import { getRecordRepository } from './repository';
 import { createRootNotesCleanup } from './root-notes-cleanup';
-import { createRootNotesService } from './root-notes-service';
+import { createRootNotesService, type NoteAssignmentQueries } from './root-notes-service';
 
 let service: ReturnType<typeof createRootNotesService> | undefined;
+let assignments: NoteAssignmentQueries | undefined;
+
+export function configureRootNoteAssignments(queries: NoteAssignmentQueries) {
+  assignments = queries;
+}
 
 export function getRootNotes() {
   return service ??= createRootNotesService(app.getPath('userData'), () => getProjectsRepository().getAll(), rootId => {
@@ -19,6 +24,10 @@ export function getRootNotes() {
     } catch (error) {
       log.warn('root-notes', `Could not notify windows of Notes change for ${rootId}`, error);
     }
+  }, {
+    current: (rootId, id) => assignments?.current(rootId, id),
+    hasActiveInRoot: rootId => assignments?.hasActiveInRoot(rootId) ?? false,
+    submittedNote: (caller, input) => assignments?.submittedNote(caller, input),
   });
 }
 

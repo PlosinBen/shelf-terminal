@@ -1,5 +1,6 @@
 import { CONSULTANT_ROLE, CONSULTATION_OP, CONSULTATION_TOOL, type AgentSessionRole } from '@shared/agent-consultation';
 import { AUTOPILOT as A, taskToolArgs } from '@shared/autopilot';
+import { NOTE_ASSIGNMENT, noteAssignmentActionSchema, workNoteFields } from '@shared/note-assignment';
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
 /**
  * Shelf-owned tool contracts and bridge execution, independent of provider SDKs.
@@ -160,13 +161,15 @@ export const SHELF_BRIDGE_TOOLS: BridgeToolSpec[] = [
   { name: D.TOOL.CANCEL, description: 'As the owning Autopilot parent, interrupt one running assignment by delegationId and workId. Status exposes activeWorkId. Returns interrupt_requested or not_running. Keep the delegation for follow-up work.', operation: D.OP.CANCEL,
     inputSchema: { delegationId: z.string(), workId: z.string() } },
   { name: D.TOOL.SEND, description: 'Send the next text task within your existing delegation. Autopilot returns busy while the child has outstanding work. Nothing is queued on busy. Review reports or check status before deciding the next step. Intervention rejects sends. Never automatically retry uncertain delivery.', operation: D.OP.SEND,
-    inputSchema: { delegationId: z.string(), content: z.string() } },
+    inputSchema: { delegationId: z.string(), content: z.string(), ...workNoteFields } },
+  { name: NOTE_ASSIGNMENT.TOOL.CHANGE, operation: NOTE_ASSIGNMENT.OP.CHANGE, inputSchema: noteAssignmentActionSchema.shape,
+    description: 'As the assigning parent, reclaim a Work Note or accept it as Done. Supply its current revision and delegation ID.' },
   { name: D.TOOL.STATUS, description: 'Read intervention, availability, delivery and pending-result status. Autopilot also returns child execution state and activeWorkId while an assignment is outstanding, including the first assignment. Omit delegationId to list your delegations.', operation: D.OP.STATUS,
     inputSchema: { delegationId: z.string().optional() } },
   { name: D.TOOL.PROGRESS, description: 'As the delegated worker, update the latest short progress text for this delegation. UI only: does not notify the main conversation or mark a result complete.', operation: D.OP.PROGRESS,
     inputSchema: { delegationId: z.string(), content: z.string() } },
-  { name: D.TOOL.RESULT, description: 'As the delegated worker, explicitly submit the final plain-text result of the current phase. Autopilot accepts queued questions and results; include the workId from the assignment. Manual delegation allows one uncollected result. The delegation stays active for subsequent tasks.', operation: D.OP.RESULT,
-    inputSchema: { delegationId: z.string(), content: z.string(), workId: z.string().optional() } },
+  { name: D.TOOL.RESULT, description: 'As the delegated worker, submit a plain-text question or result for the current workId. For a Work Note assignment, re-read the Note immediately before submitting and include its current workNoteRevision. A revision conflict requires another read. The delegation stays active.', operation: D.OP.RESULT,
+    inputSchema: { delegationId: z.string(), content: z.string(), workId: z.string().optional(), workNoteRevision: z.number().int().min(1).optional() } },
   { name: D.TOOL.LIST, description: 'List pending Autopilot report summaries and count for this parent Agent View.', operation: D.OP.LIST, inputSchema: { readyOnly: z.boolean().optional().describe('Automatic reminders use true to exclude paused or ended work.') } },
   { name: D.TOOL.GET, description: 'Read a pending Autopilot report by ID without removing it.', operation: D.OP.GET, inputSchema: { reportId: z.string() } },
   { name: D.TOOL.CONSUME, description: 'Remove one handled Autopilot report by ID. Does not reply to the worker or approve its work.', operation: D.OP.CONSUME, inputSchema: { reportId: z.string() } },
@@ -230,6 +233,7 @@ export const SHELF_BRIDGE_TOOLS: BridgeToolSpec[] = [
       branch: z.string().optional().describe('suggested new branch name'),
       note: z.string().optional().describe('legacy single feature note filename/path to preselect'),
       notes: z.array(z.string()).optional().describe('feature note filenames/paths to preselect'),
+      ...workNoteFields,
       agent: z.string().optional().describe('registered provider key to preselect for Agent view; not a model or existing session'),
     },
   },

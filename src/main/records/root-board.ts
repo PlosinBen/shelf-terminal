@@ -3,6 +3,7 @@ import { boardGetSchema, boardListSchema, boardPostSchema } from '@shared/agent-
 import type { MarkdownNote } from '@shared/markdown-note';
 import { getRecordRepository } from './repository';
 import { getRootNotes } from './root-notes';
+import type { ResolveNotesActor } from './note-assignment-access';
 
 function boardRecord(note: MarkdownNote): BoardRecord {
   const { rootProjectId: _root, revision: _revision, ...fields } = note;
@@ -14,10 +15,10 @@ function boardRecord(note: MarkdownNote): BoardRecord {
   return { ...agent, origin: fields.origin, scope, source: { projectId, sessionId, ...(viewId ? { viewId } : {}) } };
 }
 
-export async function postBoardRecord(input: unknown, source: BoardSource) {
+export async function postBoardRecord(input: unknown, source: BoardSource, resolveActor: ResolveNotesActor) {
   const { scope, ...fields } = boardPostSchema.parse(input);
   if (scope === BOARD_SCOPE.APP) throw new Error('App Board records are read-only');
-  const { id } = await getRootNotes().createAgent(source, fields);
+  const { id } = await getRootNotes().createAgent(source, fields, resolveActor);
   return { id };
 }
 

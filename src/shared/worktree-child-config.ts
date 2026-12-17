@@ -1,4 +1,5 @@
 import type { AgentProvider } from './types';
+import type { WorkNoteSelection } from './note-assignment';
 import type { Project, ProjectCreateInput } from './projects';
 import { isAgentProvider, providerLabel, requireProjectAgentProvider, visibleAgentProviderEntries } from './agent-providers';
 
@@ -7,7 +8,7 @@ export interface WorktreeStartupOptions {
   startupTerminal?: boolean;
 }
 
-export interface WorktreeCreatePrefill {
+export interface WorktreeCreatePrefill extends WorkNoteSelection {
   /** Trusted MCP caller View; never populated from model arguments. */
   sourceAgentSessionId?: string;
   branch?: string;

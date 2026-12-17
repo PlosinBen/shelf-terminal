@@ -1,4 +1,5 @@
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
+import { NOTE_ASSIGNMENT } from '@shared/note-assignment';
 import { CONSULTANT_ROLE } from '@shared/agent-consultation';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { createShelfMcpAuthority } from '../main/agent/shelf-mcp-authority';
@@ -160,6 +161,7 @@ describe('shelf MCP bridge server', () => {
       'propose_worktree_finish',
       'read_app_skill_file',
       ...Object.values(AUTOPILOT.TOOL),
+      NOTE_ASSIGNMENT.TOOL.CHANGE,
       'shelf_list_consultants',
       'shelf_consult_agent',
       'shelf_get_consultation',
@@ -187,8 +189,12 @@ describe('shelf MCP bridge server', () => {
         agent: { type: 'string' },
         note: { type: 'string' },
         notes: { type: 'array', items: { type: 'string' } },
+        workNote: { type: 'object', required: ['id', 'revision'] },
+        referenceNotes: { type: 'array' },
       },
     });
+    expect(tools.find(tool => tool.name === DELEGATION.TOOL.RESULT)?.inputSchema.properties?.workNoteRevision)
+      .toMatchObject({ type: 'integer', minimum: 1 });
   });
 
   it('rejects an HTTP body over 2 MiB and remains usable afterward', async () => {

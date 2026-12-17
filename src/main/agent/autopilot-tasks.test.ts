@@ -22,6 +22,65 @@ describe('Autopilot task authority', () => {
     expect(fs.existsSync(file)).toBe(false);
   });
 
+  it('keeps round snapshots and one assignment across restart, then allows a different worker to take over', () => {
+    const store = new AutopilotTasks(file);
+    const first = store.create(parent, 'A', developmentGrants(), worker);
+    const second = { ...worker, projectId: 'second', delegationId: 'second' };
+    store.add(first, second);
+    const selection = { rootId: 'base', workNote: { id: 'work', revision: 2 }, referenceNotes: [{ id: 'context', revision: 1 }] };
+    store.recordWork(worker, worker.delegationId, 'round-1', selection);
+    store.recordWork(worker, worker.delegationId, 'round-2', {
+      ...selection, workNote: { id: 'work', revision: 3 },
+    });
+    store.recordWork(worker, worker.delegationId, 'round-3');
+    expect(() => store.recordWork(second, second.delegationId, 'exclusive', selection)).toThrow('already assigned');
+    expect(store.noteAssignment('base', 'context')).toBeUndefined();
+
+    const reopened = new AutopilotTasks(file);
+    expect(reopened.noteAssignment('base', 'work')).toMatchObject({ assignmentId: 'round-1', worker: { agentViewId: worker.agentViewId } });
+    expect(reopened.noteRound(worker.delegationId, 'round-1')).toMatchObject(selection);
+    expect(reopened.noteRound(worker.delegationId, 'round-2')?.workNote.revision).toBe(3);
+    expect(reopened.currentNoteRounds('base').map(round => round.workId)).toEqual(['round-2']);
+    reopened.releaseWorker(reopened.get(first), worker.delegationId);
+    expect(reopened.noteAssignment('base', 'work')).toBeUndefined();
+    reopened.resume(first);
+    reopened.recordWork(second, second.delegationId, 'round-4', selection);
+    expect(reopened.noteAssignment('base', 'work')).toMatchObject({ assignmentId: 'round-4', worker: { projectId: second.projectId } });
+    expect(reopened.noteRound(worker.delegationId, 'round-1')).toMatchObject(selection);
+    expect(reopened.currentNoteRounds('base').map(round => round.workId)).toEqual(['round-4']);
+  });
+
+  it('preserves a prior assignment on follow-up failure and releases a definitively undelivered first round', () => {
+    const store = new AutopilotTasks(file);
+    store.create(parent, 'A', developmentGrants(), worker);
+    const selection = { rootId: 'base', workNote: { id: 'work', revision: 1 }, referenceNotes: [] };
+    store.recordWork(worker, worker.delegationId, 'first', selection);
+    store.rollbackUndeliveredNote(worker.delegationId, 'first');
+    expect(store.noteAssignment('base', 'work')).toBeUndefined();
+    store.recordWork(worker, worker.delegationId, 'retry', selection);
+    store.recordWork(worker, worker.delegationId, 'follow-up', selection);
+    store.rollbackUndeliveredNote(worker.delegationId, 'first');
+    store.rollbackUndeliveredNote(worker.delegationId, 'follow-up');
+    expect(store.noteAssignment('base', 'work')).toMatchObject({ assignmentId: 'retry' });
+  });
+
+  it('preserves a pending acceptance across restart and rejects release while Done is being reconciled', () => {
+    const store = new AutopilotTasks(file);
+    const taskId = store.create(parent, 'A', developmentGrants(), worker);
+    store.recordWork(worker, worker.delegationId, 'first', {
+      rootId: 'base', workNote: { id: 'work', revision: 5 }, referenceNotes: [],
+    });
+    store.changeNoteAssignment(store.noteAssignment('base', 'work')!, 6);
+    const restarted = new AutopilotTasks(file);
+    const pending = restarted.noteAssignment('base', 'work')!;
+    expect(pending.acceptingRevision).toBe(6);
+    expect(() => restarted.end(taskId)).toThrow('pending Work Note acceptance');
+    expect(() => restarted.releaseWorker(restarted.get(taskId), worker.delegationId)).toThrow('pending Work Note acceptance');
+    restarted.changeNoteAssignment(pending);
+    restarted.end(taskId);
+    expect(new AutopilotTasks(file).noteAssignments('base')).toEqual([]);
+  });
+
   it('reads an unversioned task state and wraps it only on the next save', () => {
     const grants = developmentGrants();
     const state = {
@@ -37,7 +96,7 @@ describe('Autopilot task authority', () => {
     expect(fs.readFileSync(file, 'utf8')).toBe(before);
 
     store.edit(parent, grants);
-    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual({ schemaVersion: 1, state });
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual({ schemaVersion: 2, state });
     expect(new AutopilotTasks(file).list()).toEqual(store.list());
     expect(fs.readdirSync(dir)).toEqual([path.basename(file)]);
   });

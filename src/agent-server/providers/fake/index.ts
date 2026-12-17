@@ -17,6 +17,7 @@ import { SHELF_PERMISSION_CONTROL } from '@shared/permission-controls';
 import { PERMISSION_CONTROL_STRATEGIES } from '@shared/permission-controls';
 import { mdTable } from '../md-table';
 import { callMain } from '../../app-tool-client';
+import { NOTES_OP } from '@shared/markdown-note';
 import { FAKE_SESSION_WRITES_LOST, FAKE_TEST_ENV, FAKE_RETIRED_MODEL, FAKE_FILE_CHANGES, FAKE_ACP_PLAN_PREFIX, FAKE_WORKTREE_MODEL, FAKE_STOP } from './test-env';
 import { unavailableWorktreePrefs, worktreePrefOptions } from '@shared/worktree-agent-prefs';
 import { createPlanAccumulator } from '../acp/translate';
@@ -368,7 +369,18 @@ export function createFakeBackend(_representedProvider: AgentProvider = FAKE_PRO
       const [, id, phase] = delegated;
       const progress = await callMain(D.OP.PROGRESS, { delegationId: id, content: `Checking ${phase}` });
       if (phase.startsWith('slow:')) await sleep(2000, signal);
-      const result = await callMain(D.OP.RESULT, { delegationId: id, content: `EXPERIMENT RESULT ${phase}` });
+      if (phase.startsWith('manual:')) {
+        send({ type: 'message', msgId: mintId('m'), msgType: 'reply', content: 'Waiting for explicit Work Note submission' });
+        return;
+      }
+      const noteId = step.match(/^Work Note: ([\w-]+) \(revision \d+\)/m)?.[1];
+      const workId = step.match(/^Work ID: ([\w-]+)\./m)?.[1];
+      const note = noteId ? await callMain(NOTES_OP.GET, { id: noteId }) : undefined;
+      const workNoteRevision = (note?.data as { revision?: number } | undefined)?.revision;
+      const result = await callMain(D.OP.RESULT, {
+        delegationId: id, content: `EXPERIMENT RESULT ${phase}`,
+        ...(noteId ? { workId, workNoteRevision } : {}),
+      });
       send({ type: 'message', msgId: mintId('m'), msgType: 'reply', content: `worker submitted ${JSON.stringify({ progress, result })}` });
       return;
     }

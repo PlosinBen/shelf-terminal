@@ -46,6 +46,7 @@ title: shelf-terminal — Intent → File Index
 | Worktree Agent 委派 | `agent/delegation.ts` + `agent/delegation-runtime.ts` | 共用關係／角色授權、Autopilot 指定 worker 桌面授權與舊結果槽相容 |
 | Agent 共通訊息提交 | `agent/message-sender.ts` | queue 接收確認、具型別錯誤、晚到對帳與 projection 策略 |
 | Autopilot 任務與授權 | `agent/autopilot.ts`、`agent/autopilot-tasks.ts`、`worktree/autopilot-close.ts` | 綁定、授權與跨重啟保存、背景啟動及已整合 worktree 回收 |
+| Autopilot 工作 Note | `../shared/note-assignment.ts`、`agent/autopilot.ts`、`agent/autopilot-tasks.ts` | 工作與參考 Note revision 快照、目前指派、收回與驗收 |
 | 委派共享契約 | `../shared/agent-delegation.ts` | 工具／operation／IPC／action 常數與 View、snapshot、receipt 型別 |
 | Shelf MCP signing authority | `agent/shelf-mcp-authority.ts` | App runtime 內的 per-Project Ed25519 key ownership 與 per-session／endpoint grant 簽發 |
 | Skills 投影（local + hash） | `skills-projection.ts` | `projectSkillsLocal` 發布唯讀投影到 `~/.shelf/apps/<appId>/skills`，並提供遠端同步用的 hash |
@@ -84,6 +85,7 @@ title: shelf-terminal — Intent → File Index
 | userData 路徑隔離 | `user-data-path.ts` | `applyUserDataIsolation()`，依 packaged / switch 加 `-dev` 後綴 |
 | Per-project storage 共用層 | `project-storage.ts` | `projectDir`/`ensureProjectDir`/`removeProjectStorage` — per-project 檔案統一在 `<userData>/projects/<id>/` |
 | Notes 存取 | `ipc/notes.ts` + `records/root-notes-service.ts` | 筆記操作、root 切換與圖片存檔 |
+| Notes 指派權限 | `records/note-assignment-access.ts` + `records/root-notes-service.ts` | 指派角色、追加限制、提交 revision 與 root 佇列 |
 | Notes 圖片讀取 | `records/markdown-note-repository.ts` | 透過 project、Note ID 和檔名讀取附圖 |
 | Root Notes／Trash | `records/markdown-note-repository.ts`、`records/notes-trash-service.ts`、`ipc/notes-trash.ts`、`agent/notes-trash-tools.ts` | 共用 root 佇列、保留期限、使用者確認與 Parent MCP |
 | 文字檔匯入 Notes | `ipc/notes-import.ts`、`notes-import.ts`、`notes-import-sources.ts` | 專案與選取驗證、本機和遠端唯讀來源、共用建立服務注入 |

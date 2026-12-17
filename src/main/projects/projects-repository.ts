@@ -343,8 +343,12 @@ export function createMainProjectsRepository(
       }
       if (isDeepStrictEqual(candidate, projects)) return projects;
       await cleanup.prepareRemoval?.(removed, projects);
-      for (const project of removed) cleanup.capture?.(project);
-      await persist('save', candidate);
+      const publish = async () => {
+        for (const project of removed) cleanup.capture?.(project);
+        await persist('save', candidate);
+      };
+      if (cleanup.commitRemoval) await cleanup.commitRemoval(removed, publish);
+      else await publish();
       markRemoved(removed);
       return projects;
     },
@@ -422,8 +426,12 @@ export function createMainProjectsRepository(
       const removedIds = new Set(ids);
       const ready = deepFreeze(projects.filter(project => !removedIds.has(project.id)));
       await cleanup.prepareRemoval?.(removed, projects);
-      for (const project of removed) cleanup.capture?.(project);
-      await persist('delete', ready);
+      const publish = async () => {
+        for (const project of removed) cleanup.capture?.(project);
+        await persist('delete', ready);
+      };
+      if (cleanup.commitRemoval) await cleanup.commitRemoval(removed, publish);
+      else await publish();
       markRemoved(removed);
       cleanupGroups.set(projectId, ids);
       return runGroupCleanup(projectId);

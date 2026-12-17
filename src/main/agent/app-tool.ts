@@ -1,4 +1,5 @@
 import { CONSULTATION_OP } from '@shared/agent-consultation';
+import { NOTE_ASSIGNMENT, noteAssignmentActionSchema, workNoteSelectionSchema } from '@shared/note-assignment';
 import type { AgentProvider } from '@shared/types';
 import type { ConsultationManager } from './consultation';
 import { AUTOPILOT as A, taskToolArgs } from '@shared/autopilot';
@@ -46,6 +47,7 @@ import { DELEGATION as D } from '@shared/agent-delegation';
 import { requireDelegationRuntime, selectDelegationTarget } from './delegation-runtime';
 import { log } from '@shared/logger';
 import { notesTrashTools } from './notes-trash-tools';
+import type { NotesActor } from '../records/note-assignment-access';
 
 /** Per-call context the bridge threads in (which tab/project asked). */
 export interface AppToolContext {
@@ -179,6 +181,13 @@ function requireNoteAuthor(ctx: AppToolContext) {
   return { projectId, sessionId: ctx.agentSessionId, ...(ctx.agentViewId ? { viewId: ctx.agentViewId } : {}) };
 }
 
+function liveNotesActor(ctx: AppToolContext): NotesActor {
+  const projectId = requireBoardProject(ctx);
+  const view = requireDelegationRuntime().caller(ctx);
+  if (view.projectId !== projectId) throw new Error('Notes Project changed');
+  return { kind: view.worktree ? 'worker' : 'parent', view };
+}
+
 let consultations: ConsultationManager | undefined;
 export function configureConsultationTools(manager: ConsultationManager) {
   consultations = manager;
@@ -196,14 +205,14 @@ const REGISTRY: Record<string, AppToolDef> = {
   [CONSULTATION_OP.GET]: { safe: true, run: async (args, ctx) => consultationTools().get(args, ctx) },
   [CONSULTATION_OP.STOP]: { safe: false, run: async (args, ctx) => consultationTools().stop(args, ctx) },
   [CONSULTATION_OP.SUBMIT]: { safe: false, run: async (args, ctx) => consultationTools().submit(args, ctx) },
-  [BOARD_OP.POST]: { safe: false, run: async (args, ctx) => postBoardRecord(args, requireNoteAuthor(ctx)) },
+  [BOARD_OP.POST]: { safe: false, run: async (args, ctx) => postBoardRecord(args, requireNoteAuthor(ctx), () => liveNotesActor(ctx)) },
   [BOARD_OP.LIST]: { safe: true, run: async (args, ctx) => ({
     messages: await listBoardRecords(args, requireBoardProject(ctx)),
   }) },
   [BOARD_OP.GET]: { safe: true, run: async (args, ctx) => getBoardRecord(args, requireBoardProject(ctx)) },
   [NOTES_OP.LIST]: { safe: true, run: async (args, ctx) => {
     const { category, isDone, limit = 30 } = noteToolArgs.LIST.parse(args);
-    return { notes: (await getRootNotes().list(requireBoardProject(ctx)))
+    return { notes: (await getRootNotes().listForAgent(requireBoardProject(ctx)))
       .filter(note => (category === undefined || note.category === category) && (isDone === undefined || note.isDone === isDone))
       .slice(0, limit).map(({ body: _body, ...summary }) => summary) };
   } },
@@ -211,7 +220,7 @@ const REGISTRY: Record<string, AppToolDef> = {
     const { id, startLine, endLine } = noteToolArgs.GET.parse(args);
     const start = startLine ?? 1;
     if (endLine !== undefined && endLine < start) throw new Error('endLine must be at least startLine');
-    const note = await getRootNotes().get(requireBoardProject(ctx), id);
+    const note = await getRootNotes().getForAgent(requireBoardProject(ctx), id);
     if (!note) throw new Error('Note not found');
     if (startLine === undefined && endLine === undefined) return note;
     // Retain line endings in the selected section, including CRLF.
@@ -220,12 +229,12 @@ const REGISTRY: Record<string, AppToolDef> = {
   } },
   [NOTES_OP.CREATE]: { safe: false, run: async (args, ctx) => {
     const { category = 'note', ...fields } = noteToolArgs.CREATE.parse(args);
-    return getRootNotes().createAgent(requireNoteAuthor(ctx), { ...fields, category });
+    return getRootNotes().createAgent(requireNoteAuthor(ctx), { ...fields, category }, () => liveNotesActor(ctx));
   } },
   [NOTES_OP.UPDATE]: { safe: false, run: async (args, ctx) => {
     const { id, ...patch } = noteToolArgs.UPDATE.parse(args);
     const { projectId } = requireNoteAuthor(ctx);
-    const result = await getRootNotes().update(projectId, id, patch);
+    const result = await getRootNotes().update(projectId, id, patch, () => liveNotesActor(ctx));
     if (!result) throw new Error('Note not found');
     return result;
   } },
@@ -244,12 +253,16 @@ const REGISTRY: Record<string, AppToolDef> = {
       const selection = await selectDelegationTarget(ctx, input, input.taskId);
       if (selection.cancelled) return selection;
     }
-    return api.attach(caller, input.taskId, input, input.content, active);
+    return api.attach(caller, input.taskId, input, input.content, active, input);
   } },
   [A.OP.CREATE]: { safe: false, run: async (args, ctx) => {
     const input = taskToolArgs.CREATE.strict().parse(args);
     const { api, caller, active } = taskCaller(ctx);
-    return api.create(caller, input.taskId, input.branch, input.content, input.notes ?? [], active, { model: input.model, effort: input.effort }, input.provider, input.profile);
+    return api.create(caller, input.taskId, input.branch, input.content, input.notes ?? [], active, { model: input.model, effort: input.effort }, input.provider, input.profile, input);
+  } },
+  [NOTE_ASSIGNMENT.OP.CHANGE]: { safe: false, run: async (args, ctx) => {
+    const { api, caller, active } = taskCaller(ctx);
+    return api.changeNoteAssignment(caller.projectId, noteAssignmentActionSchema.parse(args), caller, active);
   } },
   [A.OP.MERGE]: { safe: false, run: async (args, ctx) => {
     const { taskId, delegationId } = taskToolArgs.MERGE.strict().parse(args);
@@ -268,8 +281,13 @@ const REGISTRY: Record<string, AppToolDef> = {
     return api.attach(caller, undefined, { projectId: delegationText(args.projectId), agentViewId: delegationText(args.agentViewId) }, delegationText(args.content), active);
   } },
   [D.OP.SEND]: { safe: false, run: async (args, ctx) => {
-    exactDelegationArgs(args, ['delegationId', 'content']); const r = requireDelegationRuntime();
-    return r.service.send(r.caller(ctx), delegationText(args.delegationId), delegationText(args.content));
+    exactDelegationArgs(args, ['delegationId', 'content', 'workNote', 'referenceNotes']);
+    const r = requireDelegationRuntime();
+    const selection = workNoteSelectionSchema.parse(args);
+    return r.service.send(r.caller(ctx), delegationText(args.delegationId), delegationText(args.content), selection, () => {
+      r.caller(ctx);
+      return ctx.isActive?.() ?? true;
+    });
   } },
   [D.OP.CANCEL]: { safe: false, run: async (args, ctx) => {
     exactDelegationArgs(args, ['delegationId', 'workId']);
@@ -298,8 +316,22 @@ const REGISTRY: Record<string, AppToolDef> = {
     return r.service.consumeReport(r.caller(ctx), delegationText(args.reportId));
   } },
   [D.OP.RESULT]: { safe: false, run: async (args, ctx) => {
-    exactDelegationArgs(args, ['delegationId', 'content', 'workId']); const r = requireDelegationRuntime();
-    r.service.submit(r.caller(ctx), delegationText(args.delegationId), delegationText(args.content), args.workId === undefined ? undefined : delegationText(args.workId)); return { submitted: true };
+    exactDelegationArgs(args, ['delegationId', 'content', 'workId', 'workNoteRevision']);
+    const r = requireDelegationRuntime();
+    const delegationId = delegationText(args.delegationId);
+    const workId = args.workId === undefined ? undefined : delegationText(args.workId);
+    const workNoteRevision = args.workNoteRevision;
+    if (workNoteRevision !== undefined && (typeof workNoteRevision !== 'number' || !Number.isSafeInteger(workNoteRevision) || workNoteRevision < 1)) {
+      throw new Error('Work Note revision must be a positive integer');
+    }
+    const content = delegationText(args.content);
+    return getRootNotes().submitWithNote(() => {
+      if (ctx.isActive?.() === false) throw new Error('Inactive Agent channel');
+      return r.caller(ctx);
+    }, { delegationId, workId, workNoteRevision }, caller => {
+      r.service.submit(caller, delegationId, content, workId);
+      return { submitted: true };
+    });
   } },
   // Internal bootstrap only: intentionally absent from model-facing tool specs.
   [SHELF_MCP.AUTHORIZE]: {
@@ -490,16 +522,18 @@ const REGISTRY: Record<string, AppToolDef> = {
       if (!win || win.isDestroyed()) throw new Error('cannot open New Worktree dialog: no application window');
       const branch = typeof args.branch === 'string' && args.branch.trim() ? args.branch.trim() : undefined;
       const notePaths = await resolveProposedNotePaths(projectId, normalizeProposedNotePaths(args));
+      const workNotes = workNoteSelectionSchema.parse(args);
       const sourceAgentSessionId = ctx.agentViewId;
       if (sourceAgentSessionId && !project.agentViews?.[sourceAgentSessionId]) {
         throw new Error(`Worktree proposal source Agent View not found: ${sourceAgentSessionId}`);
       }
-      win.webContents.send(IPC.WORKTREE_PROPOSE_CREATE, { projectId, ...(branch ? { branch } : {}), notePaths, ...(agent ? { agent } : {}),
+      win.webContents.send(IPC.WORKTREE_PROPOSE_CREATE, { projectId, ...(branch ? { branch } : {}), notePaths, ...workNotes, ...(agent ? { agent } : {}),
         ...(sourceAgentSessionId ? { sourceAgentSessionId } : {}) });
       return {
         opened: true,
         ...(branch ? { branch } : {}),
         notePaths,
+        ...workNotes,
         ...(agent ? { agent } : {}),
         message: 'The user must confirm Create. When Autopilot is selected, Shelf delivers the selected notes once to the ready child. Stay in the parent to coordinate other tasks; do not send a duplicate first task.',
       };

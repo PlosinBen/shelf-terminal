@@ -16,11 +16,11 @@ function verifyRoot(event: IpcMainInvokeEvent, projectId: string, root: string) 
 
 export function registerNotesTrashHandlers(): void {
   ipcMain.handle(NOTES_TRASH_IPC.list, (event, projectId: string) =>
-    getRootNotes().withProject(requireNotesProjectFrame(event, projectId), (root, store) => store.listTrash(root)));
+    getRootNotes().withTrash(requireNotesProjectFrame(event, projectId), (root, store) => store.listTrash(root)));
   ipcMain.handle(NOTES_TRASH_IPC.readImage, async (event, projectId: string, payload: unknown, filename: unknown) => {
     const root = rootForFrame(event, projectId);
     const { id, expectedRevision } = noteTrashTargetSchema.parse(payload);
-    const bytes = await getRootNotes().withProject(projectId, (current, store) => {
+    const bytes = await getRootNotes().withTrash(projectId, (current, store) => {
       verifyRoot(event, projectId, root);
       return store.readTrashImage(current, id, expectedRevision, z.string().parse(filename));
     });
@@ -35,7 +35,7 @@ export function registerNotesTrashHandlers(): void {
     const root = rootForFrame(event, projectId);
     const mode = z.union([z.literal('all'), noteTrashTargetSchema]).parse(payload);
     const notes = getRootNotes();
-    const snapshot = await notes.withProject(projectId, (current, store) => store.listTrash(current));
+    const snapshot = await notes.withTrash(projectId, (current, store) => store.listTrash(current));
     const targets = mode === 'all'
       ? snapshot.map(({ id, revision }) => ({ id, expectedRevision: revision }))
       : [mode];
@@ -55,12 +55,6 @@ export function registerNotesTrashHandlers(): void {
       buttons: [title, 'Cancel'], defaultId: 1, cancelId: 1, noLink: true,
     });
     if (response !== 0) return 0;
-    return notes.withProject(projectId, async (current, store) => {
-      try {
-        return await store.purgeTrash(current, targets, () => verifyRoot(event, projectId, root));
-      } finally {
-        notes.notifyChanged(current);
-      }
-    });
+    return notes.purgeTrash(projectId, targets, () => verifyRoot(event, projectId, root));
   });
 }
