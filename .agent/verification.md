@@ -328,6 +328,8 @@ Antigravity Auto 的 adapter unit 驗證一般 View、worker、精確的單次�
 
 `npm run test:unit -- src/main/records/legacy-migration.integration.test.ts` 在暫存使用者資料目錄連接舊紀錄遷移、Markdown repository、Project 設定寫入和實際本機儲存清理。案例核對缺圖與來源衝突後的重試、已編輯目標、不同原始專案的同名附件，以及 child 清理後重開 repository 的讀取結果。此接線以測試注入，正式切換條件見 [storage#7](context/storage.md#storage7--legacy-project-records-migrate-by-root--decision)。
 
+`npm run test:unit -- src/main/records/markdown-note-trash.test.ts src/main/agent/notes-trash-tools.test.ts` 核對 root 共用佇列、同名與解除引用的附件、revision 衝突、還原競爭、到期門檻、無效日期／設定、永久刪除重試及可信 Agent 授權。`npm run test:e2e -- e2e/notes-trash.spec.ts` 使用隔離 Electron profile，經 preload 與 Main IPC 驗證還原、拒絕及確認清空，並從 Settings 保存保留天數及擷取產品截圖。啟動案例比較有效與無效的設定，核對保護未到期、日期不明及作用中資料。
+
 Shelf 內建 HTTP MCP 的工具探索可從 main debug log 的 `[shelf-mcp] Discovery response` 查證。以時間和 `endpointId` 對照 `initialize`、`tools/list` 的 HTTP 狀態與實際回應的 `toolNames`；授權失敗另記 `Unauthorized request`。這只能證明 Shelf 端回傳了哪些工具。Copilot 模型端的搜尋結果要另外對照該 session 的 `tool_search_output`。
 
 命令定義以 [package.json](../package.json) 為準；測試選取以 [vitest.config.ts](../vitest.config.ts) 與 [playwright.config.ts](../playwright.config.ts) 為準。各功能的測試契約與特定操作注意事項見 [Testing Practices](context/testing.md)，本檔不重複其逐功能說明。

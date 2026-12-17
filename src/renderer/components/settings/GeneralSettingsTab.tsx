@@ -64,6 +64,10 @@ export function GeneralSettingsTab({ draft, updateDraft, pathInputRef, pathError
       <SettingsNumberField field="maxUploadSizeMB" draft={draft} updateDraft={updateDraft} />
 
       <div className="settings-divider" />
+      <div className="settings-section-title">Notes</div>
+      <SettingsNumberField field="notesTrashRetentionDays" draft={draft} updateDraft={updateDraft} />
+
+      <div className="settings-divider" />
       <div className="settings-section-title">Diagnostics</div>
       <div className="settings-group">
         <label className="settings-checkbox">

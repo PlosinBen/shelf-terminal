@@ -153,6 +153,12 @@ interface ShelfApi {
     list: (projectId: string, scope: import('@shared/agent-message-board').BoardRecord['scope']) => Promise<import('@shared/agent-message-board').BoardSummary[]>;
     get: (projectId: string, id: string) => Promise<import('@shared/agent-message-board').BoardRecord>;
   };
+  notesTrash: {
+    list(projectId: string): Promise<import('@shared/notes-trash').TrashedMarkdownNote[]>;
+    readImage(projectId: string, target: import('@shared/notes-trash').NoteTrashTarget, filename: string): Promise<ArrayBuffer | null>;
+    restore(projectId: string, target: import('@shared/notes-trash').NoteTrashTarget): Promise<import('@shared/markdown-note').MarkdownNoteUpdateResult | null>;
+    purge(projectId: string, target: import('@shared/notes-trash').NoteTrashTarget | 'all'): Promise<number>;
+  };
   notes: {
     list: (projectId: string) => Promise<Array<{ id: string; title: string; isDone: boolean; created: string; updated: string }>>;
     get: (projectId: string, noteId: string) => Promise<{ id: string; title: string; isDone: boolean; created: string; updated: string; body: string; images: string[] } | null>;

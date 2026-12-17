@@ -42,6 +42,7 @@ import { shelfMcpAuthority } from './shelf-mcp-authority';
 import { DELEGATION as D } from '@shared/agent-delegation';
 import { requireDelegationRuntime, selectDelegationTarget } from './delegation-runtime';
 import { log } from '@shared/logger';
+import { notesTrashTools } from './notes-trash-tools';
 
 /** Per-call context the bridge threads in (which tab/project asked). */
 export interface AppToolContext {
@@ -180,6 +181,7 @@ function consultationTools(): ConsultationManager {
 }
 
 const REGISTRY: Record<string, AppToolDef> = {
+  ...notesTrashTools,
   [CONSULTATION_OP.LIST]: { safe: true, run: async (_args, ctx) => consultationTools().list(ctx) },
   [CONSULTATION_OP.CONSULT]: { safe: false, run: async (args, ctx) => consultationTools().consult(args, ctx) },
   [CONSULTATION_OP.GET]: { safe: true, run: async (args, ctx) => consultationTools().get(args, ctx) },

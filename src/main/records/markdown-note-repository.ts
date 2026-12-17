@@ -10,11 +10,17 @@ import {
 } from '@shared/markdown-note';
 import { decodeMarkdownNote, encodeMarkdownNote, noteImageNameSchema, noteRootIdSchema } from './markdown-note-codec';
 import { writeAtomic } from '../storage/versioned-file';
+import {
+  NOTES_TRASH_DAY_MS, validNotesTrashRetentionDays, type NoteTrashTarget, type TrashedMarkdownNote,
+} from '@shared/notes-trash';
+import { noteTrashTargetSchema } from '@shared/notes-trash-schema';
 
 const NOTE_FILE = 'note.md';
 const IMPORT_RECEIPT = '.legacy-import';
 const IMAGES_DIR = 'images';
 const folderPattern = /^([A-Za-z0-9_-]{1,128})-[a-z0-9_]{1,48}$/;
+const trashFolderPattern = /^([0-9]{13})__(.+)$/;
+const pendingPurgePattern = /^\.purge-[a-f0-9]{32}$/;
 const rootWrites = new Map<string, Promise<unknown>>();
 const modes = { mode: 0o600, directoryMode: 0o700 };
 const isMissing = (error: unknown) => (error as NodeJS.ErrnoException).code === 'ENOENT';
@@ -87,12 +93,17 @@ function importDigest(markdown: string, images: ReadonlyMap<string, Uint8Array>)
 }
 
 /** userDataDir is Main-owned. The caller supplies an already authorized root project ID. */
-export function createMarkdownNoteRepository(userDataDir: string) {
-  async function notesDirectory(rootProjectId: string, create = false): Promise<string | undefined> {
+export function createMarkdownNoteRepository(userDataDir: string, options: {
+  now?: () => number;
+  isAssigned?: (rootProjectId: string, id: string) => boolean;
+} = {}) {
+  const now = options.now ?? Date.now;
+
+  async function notesDirectory(rootProjectId: string, create = false, trash = false): Promise<string | undefined> {
     const root = noteRootIdSchema.parse(rootProjectId);
     const base = await fs.realpath(userDataDir);
     let current = base;
-    for (const name of ['projects', root, 'notes']) {
+    for (const name of ['projects', root, trash ? 'trash' : 'notes']) {
       current = path.join(current, name);
       if (!await directory(current, create)) return undefined;
     }
@@ -105,13 +116,15 @@ export function createMarkdownNoteRepository(userDataDir: string) {
     return serialize(path.join(base, 'projects', root.toLowerCase()), operation);
   }
 
-  async function find(rootProjectId: string, id?: string) {
+  async function find(rootProjectId: string, id?: string, trash = false) {
     if (id !== undefined) recordIdSchema.parse(id);
-    const notesDir = await notesDirectory(rootProjectId);
-    const records = new Map<string, { dir: string; note: MarkdownNote }>();
+    const notesDir = await notesDirectory(rootProjectId, false, trash);
+    const records = new Map<string, { dir: string; folder: string; note: MarkdownNote; trashedAt: string | null }>();
     if (!notesDir) return records;
     for (const entry of await fs.readdir(notesDir, { withFileTypes: true })) {
-      const storedId = folderPattern.exec(entry.name)?.[1];
+      const trashName = trash ? trashFolderPattern.exec(entry.name) : null;
+      const folder = trashName?.[2] ?? entry.name;
+      const storedId = folderPattern.exec(folder)?.[1];
       if (!storedId || (id !== undefined && id !== storedId)) continue;
       const dir = path.join(notesDir, entry.name);
       if (entry.isFile()) continue;
@@ -120,9 +133,62 @@ export function createMarkdownNoteRepository(userDataDir: string) {
       if (note.id !== storedId || note.rootProjectId !== rootProjectId || records.has(storedId)) {
         throw new Error(`Invalid or ambiguous Markdown note ${rootProjectId}/${storedId}`);
       }
-      records.set(storedId, { dir, note });
+      const stamp = trashName?.[1];
+      records.set(storedId, { dir, folder, note, trashedAt: stamp ? new Date(Number(stamp)).toISOString() : null });
     }
     return records;
+  }
+
+  async function transfer(rootProjectId: string, target: NoteTrashTarget, restore: boolean, authorize?: () => void): Promise<MarkdownNoteUpdateResult | null> {
+    authorize?.();
+    const { id, expectedRevision } = target;
+    const entry = (await find(rootProjectId, id, restore)).get(id);
+    if (!entry) return null;
+    const { dir, folder, note } = entry;
+    if (expectedRevision !== note.revision) {
+      return { ok: false, code: NOTE_REVISION_CONFLICT, currentRevision: note.revision };
+    }
+    if ((await find(rootProjectId, id, !restore)).has(id)) throw new Error(`Markdown note already exists: ${id}`);
+    const destination = await notesDirectory(rootProjectId, true, !restore);
+    if (!destination) throw new Error('Markdown note destination is missing');
+    const timestamp = now();
+    if (!restore && (!Number.isSafeInteger(timestamp) || timestamp < 0 || timestamp > 9_999_999_999_999)) {
+      throw new Error('Cannot determine when the note was trashed');
+    }
+    const targetDir = path.join(destination, restore ? folder : `${String(timestamp).padStart(13, '0')}__${folder}`);
+    if (await statIfPresent(targetDir)) throw new Error(`Markdown note destination already exists: ${id}`);
+    authorize?.();
+    if (options.isAssigned?.(rootProjectId, id)) throw new Error('Assigned notes cannot be moved');
+    // Invalidate stale active and trash snapshots before publishing the restored note.
+    const next = restore ? { ...note, revision: note.revision + 1 } : note;
+    if (restore) {
+      const result = await writeAtomic(path.join(dir, NOTE_FILE), encodeMarkdownNote(next), 'replace', modes);
+      if (!result.ok) throw result.error.cause;
+    }
+    authorize?.();
+    if (options.isAssigned?.(rootProjectId, id)) throw new Error('Assigned notes cannot be moved');
+    await fs.rename(dir, targetDir);
+    return { ok: true, note: next };
+  }
+
+  async function purge(rootProjectId: string, dir: string, id: string) {
+    if (options.isAssigned?.(rootProjectId, id)) throw new Error('Assigned notes cannot be deleted');
+    // Commit the deletion before recursively removing bytes. If removal is
+    // interrupted, a partially deleted folder must never be offered for restore.
+    const pending = path.join(path.dirname(dir), `.purge-${randomBytes(16).toString('hex')}`);
+    if (await statIfPresent(pending)) throw new Error('Trash purge destination already exists');
+    await fs.rename(dir, pending);
+    await fs.rm(pending, { recursive: true, maxRetries: 3 });
+  }
+
+  async function finishPendingPurges(rootProjectId: string) {
+    const trash = await notesDirectory(rootProjectId, false, true);
+    if (!trash) return;
+    for (const entry of await fs.readdir(trash, { withFileTypes: true })) {
+      if (entry.isDirectory() && pendingPurgePattern.test(entry.name)) {
+        await fs.rm(path.join(trash, entry.name), { recursive: true, maxRetries: 3 });
+      }
+    }
   }
 
   async function publish(note: MarkdownNote, markdown: string, images: ReadonlyMap<string, Uint8Array>, receipt?: string) {
@@ -157,14 +223,81 @@ export function createMarkdownNoteRepository(userDataDir: string) {
   }
 
   return {
+    async listTrash(rootProjectId: string): Promise<TrashedMarkdownNote[]> {
+      return write(rootProjectId, async () => [...(await find(rootProjectId, undefined, true)).values()]
+        .map(({ note, trashedAt }) => ({ ...note, trashedAt }))
+        .sort((a, b) => (b.trashedAt ?? '').localeCompare(a.trashedAt ?? '') || a.id.localeCompare(b.id)));
+    },
+
+    readTrashImage(rootProjectId: string, id: string, expectedRevision: number, name: string) {
+      return write(rootProjectId, async () => {
+        const entry = (await find(rootProjectId, id, true)).get(id);
+        if (!entry || entry.note.revision !== expectedRevision || !entry.note.images.includes(name)) return null;
+        return readImageFile(entry.dir, name);
+      });
+    },
+
+    moveToTrash(rootProjectId: string, id: string, expectedRevision: number, authorize?: () => void) {
+      return write(rootProjectId, () => transfer(rootProjectId, { id, expectedRevision }, false, authorize));
+    },
+
+    moveBatchToTrash(rootProjectId: string, targets: readonly NoteTrashTarget[], authorize?: () => void) {
+      const validated = noteTrashTargetSchema.array().parse(targets);
+      return write(rootProjectId, async () => {
+        const results = [];
+        for (const target of validated) results.push(await transfer(rootProjectId, target, false, authorize));
+        return results;
+      });
+    },
+
+    restoreFromTrash(rootProjectId: string, id: string, expectedRevision: number, authorize?: () => void) {
+      return write(rootProjectId, () => transfer(rootProjectId, { id, expectedRevision }, true, authorize));
+    },
+
+    purgeTrash(rootProjectId: string, targets: readonly NoteTrashTarget[], authorize?: () => void) {
+      return write(rootProjectId, async () => {
+        authorize?.();
+        const records = await find(rootProjectId, undefined, true);
+        const selected = [...new Map(targets.map(target => [target.id, target.expectedRevision]))];
+        const entries = selected.map(([id, revision]) => {
+          const entry = records.get(recordIdSchema.parse(id));
+          if (!entry || entry.note.revision !== revision) throw new Error('Trash changed. Review the current list and confirm again.');
+          return entry;
+        });
+        for (const entry of entries) {
+          authorize?.();
+          await purge(rootProjectId, entry.dir, entry.note.id);
+        }
+        return entries.length;
+      });
+    },
+
+    expireTrash(rootProjectId: string, retentionDays: () => unknown) {
+      return write(rootProjectId, async () => {
+        await finishPendingPurges(rootProjectId);
+        const records = await find(rootProjectId, undefined, true);
+        let removed = 0;
+        for (const { dir, note, trashedAt } of records.values()) {
+          const days = retentionDays();
+          if (!validNotesTrashRetentionDays(days)) break;
+          const currentTime = now();
+          if (!Number.isSafeInteger(currentTime)) break;
+          if (trashedAt === null || currentTime - Date.parse(trashedAt) < days * NOTES_TRASH_DAY_MS) continue;
+          if (options.isAssigned?.(rootProjectId, note.id)) continue;
+          await purge(rootProjectId, dir, note.id);
+          removed++;
+        }
+        return removed;
+      });
+    },
+
     async list(rootProjectId: string): Promise<MarkdownNote[]> {
-      const records = await find(rootProjectId);
-      return [...records.values()].map(({ note }) => note)
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
+      return write(rootProjectId, async () => [...(await find(rootProjectId)).values()].map(({ note }) => note)
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id)));
     },
 
     async get(rootProjectId: string, id: string): Promise<MarkdownNote | null> {
-      return (await find(rootProjectId, id)).get(id)?.note ?? null;
+      return write(rootProjectId, async () => (await find(rootProjectId, id)).get(id)?.note ?? null);
     },
 
     async create(
@@ -175,7 +308,9 @@ export function createMarkdownNoteRepository(userDataDir: string) {
         checkLength(body);
         const now = new Date().toISOString();
         const id = randomBytes(4).toString('hex');
-        if ((await find(rootProjectId, id)).has(id)) throw new Error(`Markdown note ID already exists: ${id}`);
+        if ((await find(rootProjectId, id)).has(id) || (await find(rootProjectId, id, true)).has(id)) {
+          throw new Error(`Markdown note ID already exists: ${id}`);
+        }
         const note: MarkdownNote = {
           id, rootProjectId, origin, source, category, title, body, isDone,
           images: [...images.keys()], revision: 1, createdAt: now, updatedAt: now,
@@ -225,8 +360,10 @@ export function createMarkdownNoteRepository(userDataDir: string) {
     },
 
     async readImage(rootProjectId: string, id: string, filename: string): Promise<Buffer | null> {
-      const entry = (await find(rootProjectId, id)).get(id);
-      return entry ? readImageFile(entry.dir, filename) : null;
+      return write(rootProjectId, async () => {
+        const entry = (await find(rootProjectId, id)).get(id);
+        return entry ? readImageFile(entry.dir, filename) : null;
+      });
     },
 
     async importLegacy(rootProjectId: string, record: BoardRecord, images: ReadonlyMap<string, Uint8Array>): Promise<void> {
@@ -242,7 +379,7 @@ export function createMarkdownNoteRepository(userDataDir: string) {
       checkImageNames(note.images, files);
       const receipt = importDigest(markdown, files);
       return write(rootProjectId, async () => {
-        const entry = (await find(rootProjectId, id)).get(id);
+        const entry = (await find(rootProjectId, id)).get(id) ?? (await find(rootProjectId, id, true)).get(id);
         if (!entry) return publish(note, markdown, files, receipt);
         const conflict = () => new Error(`Legacy Markdown note import conflict: ${rootProjectId}/${id}`);
         const existingReceipt = await readRegularFile(path.join(entry.dir, IMPORT_RECEIPT)).catch(error => {

@@ -1,6 +1,7 @@
 import { METRICS_PRELOAD_ARGUMENT, type PerformanceMetricsApi } from '@shared/performance-metrics';
 import { AUTHORIZATION_IPC, type AuthorizationPane, type AuthorizationRequest } from '@shared/authorization';
 import type { AgentHistoryApi } from '@shared/agent-history';
+import { NOTES_TRASH_IPC, type NoteTrashTarget } from '@shared/notes-trash';
 import type { ConsultationApi } from '@shared/agent-consultation';
 import { PROJECT_WINDOW_PRELOAD_ARGUMENT, type ProjectWindowSnapshot } from '@shared/project-window';
 import type { SearchRuntimeReport } from '@shared/search-everywhere';
@@ -277,6 +278,13 @@ if (process.argv.includes(METRICS_PRELOAD_ARGUMENT)) {
     clear: () => ipcRenderer.invoke(IPC.LOGS_CLEAR),
     size: (): Promise<{ totalBytes: number; fileCount: number }> =>
       ipcRenderer.invoke(IPC.LOGS_SIZE),
+  },
+  notesTrash: {
+    list: (projectId: string) => ipcRenderer.invoke(NOTES_TRASH_IPC.list, projectId),
+    readImage: (projectId: string, target: NoteTrashTarget, filename: string) =>
+      ipcRenderer.invoke(NOTES_TRASH_IPC.readImage, projectId, target, filename),
+    restore: (projectId: string, target: NoteTrashTarget) => ipcRenderer.invoke(NOTES_TRASH_IPC.restore, projectId, target),
+    purge: (projectId: string, target: NoteTrashTarget | 'all') => ipcRenderer.invoke(NOTES_TRASH_IPC.purge, projectId, target),
   },
   notes: {
     list: (projectId: string) => ipcRenderer.invoke(IPC.NOTES_LIST, projectId),

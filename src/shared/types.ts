@@ -423,6 +423,7 @@ export interface AppSettings {
   interfaceFontFamily: string;
   themeName: string;
   scrollback: number;
+  notesTrashRetentionDays?: number;
   defaultMaxTabs: number;
   maxProjectWindows?: number;
   keybindings: KeybindingConfig;

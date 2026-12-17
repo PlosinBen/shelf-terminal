@@ -21,6 +21,8 @@ import { createClaudeBackend } from './providers/claude';
 // Independent expectations: changing a shared definition must not silently change
 // both adapters and make parity alone pass.
 const cases = [
+  { name: 'shelf_move_note_to_trash', op: 'notes.move_to_trash', args: { id: '0123abcd', expectedRevision: 1 } },
+  { name: 'shelf_restore_note', op: 'notes.restore_from_trash', args: { id: '0123abcd', expectedRevision: 2 } },
   { name: 'shelf_list_consultants', op: 'consultation.list', args: {} },
   { name: 'shelf_consult_agent', op: 'consultation.consult', args: { provider: CODEX_PROVIDER, prompt: 'review', model: 'model', effort: 'low', consultationId: undefined } },
   { name: 'shelf_get_consultation', op: 'consultation.get', args: { consultationId: 'consult-1' } },

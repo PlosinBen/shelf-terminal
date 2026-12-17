@@ -84,6 +84,7 @@ title: shelf-terminal — Intent → File Index
 | userData 路徑隔離 | `user-data-path.ts` | `applyUserDataIsolation()`，依 packaged / switch 加 `-dev` 後綴 |
 | Per-project storage 共用層 | `project-storage.ts` | `projectDir`/`ensureProjectDir`/`removeProjectStorage` — per-project 檔案統一在 `<userData>/projects/<id>/` |
 | Notes 存取 | `notes-store.ts` | 使用者筆記操作與圖片存檔／GC |
+| Root Notes／Trash | `records/markdown-note-repository.ts`、`records/notes-trash-service.ts`、`ipc/notes-trash.ts`、`agent/notes-trash-tools.ts` | 共用 root 佇列、保留期限、使用者確認與 Parent MCP |
 | Notes 圖片讀取 | `ipc/notes.ts` + `notes-store.ts` | 透過 `notes:read-image` 讀取指定 project 的圖片 bytes |
 | Web session（cookie jar + agent web.fetch） | `web-session.ts` | `getWebSession()`（`persist:web` 單例）+ `webFetch()`（騎 cookie 回原始回應）+ `listSessions`/`deleteSession` |
 | Web session 純 helper | `web-session-helpers.ts` | `parseHttpOrigin()`：`new URL()` 防偽解析 origin + tldts 取 registrable domain（grant key / 提示顯示） |
@@ -327,6 +328,7 @@ title: shelf-terminal — Intent → File Index
 | Skills 面板 | `components/SkillsView.tsx` | 右側 panel，app 層 Agent Skills 管理（master-detail md 編輯器 + lock toggle + enable/disable mount toggle） |
 | Quick Note overlay | `components/QuickNoteOverlay.tsx` | ⌘⇧N floating textarea，送到當下 active project（支援貼圖） |
 | Note 圖片縮圖 | `components/NoteImage.tsx` | 共用縮圖元件，透過 `notes.readImage` IPC 載 Blob URL |
+| Notes Trash | `components/NotesTrashView.tsx` | Trash 清單、唯讀預覽、還原及永久刪除 |
 | Clipboard / drop 解析 | `utils/parse-data-transfer.ts` | 純 parser，`DataTransfer → PastedItem[]`（paste/drop 共用） |
 | 右側 panel 共用內容 | `components/PanelContent.tsx`、`styles/panel-content.css` | 空狀態、動作與篩選工具列、清單列與狀態 badge。功能佈局放在各領域樣式表 |
 | 右側 panel 共用外框 / resize | `components/RightPanel.tsx`、`components/ResizeSeparator.tsx` | 各右側 panel 共用的 aside shell、width policy、header 與 drag lifecycle，分隔線與 Sidebar 共用鍵盤調寬 |

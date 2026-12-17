@@ -82,3 +82,9 @@ Before enabling migration in the app:
 - Coordinate legacy record and image writes, image GC, migration, and child cleanup per root. The Markdown repository's write queue only serializes destination writes. A source can otherwise change after validation or while its attachments are copied.
 - Define whole-root deletion for the full removal group. Child-only cleanup requires a live root, while deleting the root removes that identity and can remove the destination. Whole-root removal needs an explicit group policy before any root storage is removed.
 - Persist sufficient trusted ancestry and pending-cleanup state, or provide a safe recovery path. Capture and pending cleanup are currently in memory. A restart after the Project config deletion can leave the child source on disk without recoverable ownership.
+
+## storage#8 — Trash shares the root Notes queue · [Decision]
+
+Trash, updates, attachments and import retries resolve a single repository queue keyed by the canonical user-data location and root ID. Moving a folder and recording its trash timestamp happen in the same rename. The source and attachment bytes, including unlinked images, move together. A restore advances the revision so a previously confirmed purge cannot delete a later Trash incarnation. Import retries inspect Trash for the original receipt before publishing.
+
+The Main timer visits current root Projects, validates the retention policy before each eligible deletion, and skips entries with uncertain ages. The assignment checkpoint runs within the repository mutation queue. MCP authorization uses the current View binding, its persisted role and live delegation state. User confirmation happens outside the queue, followed by a queued revision check. See [the Trash contract](../contracts/persistence-formats.md#root-project-notes-trash).

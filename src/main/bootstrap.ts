@@ -197,9 +197,11 @@ export function bootstrap(onProjectRemoved?: (projectId: string) => void): Boots
   const projectsRepository = loadProjectsRepository(onProjectRemoved);
 
   const settingsResult = loadSettings();
+  // Corrupt-file recovery may continue with defaults. Keep automatic Trash
+  // deletion paused until the retention field is explicitly set.
   const settings: AppSettings = settingsResult.ok
     ? settingsResult.value
-    : handleLoadError('settings.json', { ...DEFAULT_SETTINGS }, settingsResult);
+    : handleLoadError('settings.json', { ...DEFAULT_SETTINGS, notesTrashRetentionDays: 0 }, settingsResult);
 
   return { projectsRepository, settings };
 }

@@ -212,11 +212,11 @@ describe('settings bootstrap', () => {
     expect(loadSettings()).toEqual(initial);
   });
 
-  it('backs up malformed settings before continuing with defaults', async () => {
+  it('backs up malformed settings before continuing with defaults and pausing Notes Trash expiry', async () => {
     const { DEFAULT_SETTINGS } = await import('@shared/defaults');
     fs.writeFileSync(settingsPath(), '{');
     process.env.SHELF_BOOTSTRAP_DIALOG_RESPONSE = 'continue';
-    expect(bootstrap().settings).toEqual(DEFAULT_SETTINGS);
+    expect(bootstrap().settings).toEqual({ ...DEFAULT_SETTINGS, notesTrashRetentionDays: 0 });
     const [backup] = fs.readdirSync(tempDir).filter(name => name.startsWith('settings.json.corrupt.'));
     expect(backup).toBeDefined();
     expect(fs.readFileSync(path.join(tempDir, backup), 'utf8')).toBe('{');
