@@ -384,7 +384,7 @@ test.describe('Notes panel', () => {
     await openNotesPanel(page);
     await expect(page.getByText('No notes yet')).toBeVisible();
     await page.evaluate(id => window.shelfApi.notes.quickCreate(id, 'Published externally'), PROJECT_ID);
-    await expect(page.getByRole('status')).toContainText('New notes are available');
+    await expect(page.getByRole('complementary', { name: 'Notes' }).getByRole('status')).toContainText('New notes are available');
     await expect(page.getByRole('button', { name: /^Published externally/ })).toBeVisible();
   });
 
