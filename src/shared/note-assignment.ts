@@ -28,6 +28,7 @@ export const workNoteRoundSchema = noteAssignmentSchema.omit({ noteId: true, acc
 export type WorkNoteRound = z.infer<typeof workNoteRoundSchema>;
 
 export const NOTE_ASSIGNMENT = {
+  STATUS: { ASSIGNED: 'assigned' },
   ACTION: { RECLAIM: 'reclaim', ACCEPT: 'accept' },
   OP: { CHANGE: 'autopilot.change_note_assignment' },
   TOOL: { CHANGE: 'shelf_change_note_assignment' },

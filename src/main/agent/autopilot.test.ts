@@ -22,6 +22,7 @@ vi.mock('../worktree/feature-notes', () => ({ listFeatureNotes: async () => ({ o
 vi.mock('../worktree/reconcile', () => ({ setWorktreeLifecycle: mocks.lifecycle, inspectWorktreeSource: vi.fn() }));
 vi.mock('../connector', () => ({ createConnector: () => ({}) }));
 import { createAutopilot } from './autopilot';
+import { getRootNotes } from '../records/root-notes';
 
 const parent: DelegationView = {
   projectId: 'base', agentViewId: 'parent', tabId: 'parent-tab', displayName: 'Parent', projectName: 'Base',
@@ -50,6 +51,17 @@ function setup(views = () => [parent, worker], retryInitialization?: (view: Dele
   const runtime = createAutopilot({ views, input, service, window: () => null, retryInitialization });
   return { runtime, input, deliver, service };
 }
+
+it('dispatches a manual handoff with a Work Note and no legacy files', async () => {
+  mocks.getAll.mockReturnValue([{ ...project, parentProjectId: null }, child]);
+  const note = await getRootNotes().createUser(project.id, { title: 'Work', body: 'New Notes' });
+  const { runtime, deliver } = setup();
+  const workNote = { id: note.id, revision: note.revision };
+  await runtime.handoff({ parent, childProjectId: child.id, notePaths: [], workNote, startupText: 'Begin' });
+  expect(deliver.mock.calls[0][1].content).toContain(`Work Note: ${note.id}`);
+  expect(runtime.noteAssignment(project.id, note.id)?.worker.agentViewId).toBe(worker.agentViewId);
+  expect(mocks.migrate).not.toHaveBeenCalled();
+});
 
 it('restores the same relationship after the owning parent reconnects', async () => {
   let views = [parent, worker];

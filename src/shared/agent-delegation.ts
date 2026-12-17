@@ -81,4 +81,5 @@ export const AUTOPILOT_IPC = {
   OPEN: 'autopilot:open-worker', REMOVE: 'autopilot:remove-project', SETTLE: 'autopilot:settle',
   STARTUP: 'autopilot:startup',
   NOTE_ASSIGNMENTS: 'notes:assignment-list', CHANGE_NOTE_ASSIGNMENT: 'notes:assignment-change',
+  NOTE_ROUNDS: 'notes:assignment-rounds',
 } as const;

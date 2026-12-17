@@ -27,6 +27,7 @@ export function createRootNotesCleanup(
     const intent = intentSchema.parse(JSON.parse(await fs.readFile(file, 'utf8')));
     if (intent.id !== id) throw new Error(`Project storage cleanup identity mismatch: ${id}`);
     await notes.withRoot(intent.rootId, async () => {
+      if (id === intent.rootId) notes.assertRootRemovable(id);
       if (intent.orphan) await assertOrphanNotesEmpty(userData, id);
       await removeStorage(id);
       await fs.rm(file, { force: true });
@@ -34,6 +35,18 @@ export function createRootNotesCleanup(
   }
 
   return {
+    commitRemoval(removed: readonly ProjectIdentity[], persist: () => Promise<void>) {
+      const roots = removed.filter(project => project.parentProjectId === null).map(project => project.id).sort();
+      const lock = (index: number): Promise<void> => {
+        const rootId = roots[index];
+        if (rootId === undefined) return persist();
+        return notes.withRoot(rootId, async () => {
+          notes.assertRootRemovable(rootId);
+          await lock(index + 1);
+        });
+      };
+      return lock(0);
+    },
     async prepareRemoval(removed: readonly ProjectIdentity[], projects: readonly ProjectIdentity[]): Promise<void> {
       if (!removed.length) return;
       const resolveRoot = createProjectRootResolver(projects);

@@ -64,6 +64,7 @@ import { createDelegationService, delegationRunning, updateQueueActivity } from 
 import { createMessageSender, PreDispatchFailure } from './message-sender';
 import { SUBMISSION_ERROR as E, QUEUE_PROJECTION as P, submissionFailed, isSubmissionUncertain, type SubmissionResult } from '@shared/agent-submission';
 import { configureDelegationRuntime, resolveDelegationTarget, cancelDelegationPickers } from './delegation-runtime';
+import { configureRootNoteAssignments } from '../records/root-notes';
 import { validateWorktreeAgent } from '@shared/worktree-child-config';
 import { ANTIGRAVITY_WORKTREE_PREFS_UNAVAILABLE, WORKTREE_PREFS_RPC, readWorktreePrefsDraft, unavailableWorktreePrefs, type WorktreePrefsQuery } from '@shared/worktree-agent-prefs';
 import { PROJECT_MUTATION } from '@shared/project-mutations';
@@ -454,6 +455,8 @@ const autopilot: AutopilotRuntime = createAutopilot({
     }
   },
 });
+
+configureRootNoteAssignments(autopilot.assignmentQueries);
 
 /** Retire the idle executor and keep the View available for the next provider request. */
 function canHibernate(session: SessionInstance | undefined): session is SessionInstance {

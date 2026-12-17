@@ -1584,7 +1584,7 @@ export function wrapProcess(
         const resultPromise = !active && (isDelegationOperation(op) || isNotesTrashOperation(op) || op === M.OP || Object.values(BOARD_OP).some(value => value === op))
           ? Promise.resolve({ ok: false, error: 'Inactive Agent channel' })
           : handleAppTool(op, args, { projectId, agentSessionId, ...viewContext,
-            ...(isConsultationOperation(op) || isNotesOperation(op) || isNotesTrashOperation(op) || op === M.OP || isTaskOperation(op) || op === D.OP.SEND ? { isActive: () => active } : {}) });
+            ...(isConsultationOperation(op) || isNotesOperation(op) || isNotesTrashOperation(op) || op === M.OP || isTaskOperation(op) || op === D.OP.SEND || op === D.OP.RESULT || op === BOARD_OP.POST ? { isActive: () => active } : {}) });
         void resultPromise.then((result) => {
           if (typeof requestId === 'string') {
             const auditCompleted = buildWorktreeAppToolAuditEvent({ requestId, op, args, result });

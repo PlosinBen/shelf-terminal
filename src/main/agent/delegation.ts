@@ -249,7 +249,7 @@ export function createDelegationService(deps: DelegationDeps) {
       ? `Work ID: ${workId}. Use ${D.TOOL.RESULT} with delegationId, workId and content for questions or results. Include the tested commit and verification outcome when reporting code changes. The parent coordinates any permitted merge and cleanup through Shelf.`
       : `Report progress with ${D.TOOL.PROGRESS} and explicitly submit final text with ${D.TOOL.RESULT}, using this delegationId. Result submission does not end this delegation.`;
     const noteInstructions = notes?.workNote
-      ? `\nWork Note: ${notes.workNote.id} (revision ${notes.workNote.revision}). Read it using ${NOTES_TOOL.GET}.`
+      ? `\nWork Note: ${notes.workNote.id} (revision ${notes.workNote.revision}). Re-read it using ${NOTES_TOOL.GET} immediately before submitting and include the current workNoteRevision.`
         + (notes.referenceNotes ?? []).map(note => `\nReference Note: ${note.id} (revision ${note.revision}).`).join('')
       : '';
     const input = message(live(entry.main), `[Shelf delegation ${entry.id}]\n${instructions}${noteInstructions}\n\n${task}`);

@@ -1,3 +1,4 @@
+import { BOARD_OP } from '@shared/agent-message-board';
 import { isNotesTrashOperation } from '@shared/notes-trash';
 import { isNotesOperation } from '@shared/markdown-note';
 import { WORKTREE_MERGE as M } from '@shared/worktree-merge';
@@ -285,7 +286,7 @@ export function createDispatcherConnection(deps: DispatcherConnectionDeps): Disp
         : deps.handleAppTool(op, args, { projectId: ch.sinks.projectId, agentSessionId: sid,
           agentViewId: ch.sinks.agentViewId, agentTabId: ch.sinks.agentTabId,
           provider: ch.sinks.provider, consultationId: ch.sinks.consultationId,
-          ...(isConsultationOperation(op) || isNotesOperation(op) || isNotesTrashOperation(op) || op === M.OP || isTaskOperation(op) || op === D.OP.SEND ? { isActive: () => active && channels.get(sid) === ch } : {}) });
+          ...(isConsultationOperation(op) || isNotesOperation(op) || isNotesTrashOperation(op) || op === M.OP || isTaskOperation(op) || op === D.OP.SEND || op === D.OP.RESULT || op === BOARD_OP.POST ? { isActive: () => active && channels.get(sid) === ch } : {}) });
       void resultPromise.then((result) => {
         if (typeof requestId === 'string') {
           const auditCompleted = buildWorktreeAppToolAuditEvent({ requestId, op, args, result });

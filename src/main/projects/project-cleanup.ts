@@ -12,6 +12,7 @@ import { createProjectRootResolver, type ProjectIdentity } from '../records/proj
 
 export interface ProjectCleanup {
   prepareRemoval?(removed: readonly Project[], projects: readonly Project[]): Promise<void>;
+  commitRemoval?(removed: readonly Project[], persist: () => Promise<void>): Promise<void>;
   capture?(project: Project): void;
   cleanup(projectId: string): Promise<void>;
 }
@@ -35,6 +36,7 @@ interface ProjectCleanupDependencies {
   readonly appId: () => string;
   readonly rootStorage?: {
     prepareRemoval: NonNullable<ProjectCleanup['prepareRemoval']>;
+    commitRemoval?: ProjectCleanup['commitRemoval'];
     remove: (projectId: string) => Promise<void>;
   };
   readonly recordMigration?: {
@@ -95,6 +97,7 @@ export function createProjectCleanup(
 
   return {
     prepareRemoval: dependencies.rootStorage?.prepareRemoval,
+    commitRemoval: dependencies.rootStorage?.commitRemoval,
     capture(project) {
       const sessionIds = Object.keys(project.agentViews);
       if (sessionIds.length) dependencies.stageAgentHistoryCleanup(project.id, sessionIds);

@@ -172,12 +172,13 @@ export function createMarkdownNoteRepository(userDataDir: string, options: {
     return { ok: true, note: next };
   }
 
-  async function purge(rootProjectId: string, dir: string, id: string) {
-    if (options.isAssigned?.(rootProjectId, id)) throw new Error('Assigned notes cannot be deleted');
+  async function purge(rootProjectId: string, dir: string, id: string, authorize?: () => void) {
     // Commit the deletion before recursively removing bytes. If removal is
     // interrupted, a partially deleted folder must never be offered for restore.
     const pending = path.join(path.dirname(dir), `.purge-${randomBytes(16).toString('hex')}`);
     if (await statIfPresent(pending)) throw new Error('Trash purge destination already exists');
+    authorize?.();
+    if (options.isAssigned?.(rootProjectId, id)) throw new Error('Assigned notes cannot be deleted');
     await fs.rename(dir, pending);
     await fs.rm(pending, { recursive: true, maxRetries: 3 });
   }
@@ -281,11 +282,12 @@ export function createMarkdownNoteRepository(userDataDir: string, options: {
         const entries = selected.map(([id, revision]) => {
           const entry = records.get(recordIdSchema.parse(id));
           if (!entry || entry.note.revision !== revision) throw new Error('Trash changed. Review the current list and confirm again.');
+          if (options.isAssigned?.(rootProjectId, id)) throw new Error('Assigned notes cannot be deleted');
           return entry;
         });
         for (const entry of entries) {
           authorize?.();
-          await purge(rootProjectId, entry.dir, entry.note.id);
+          await purge(rootProjectId, entry.dir, entry.note.id, authorize);
         }
         return entries.length;
       });
@@ -339,8 +341,9 @@ export function createMarkdownNoteRepository(userDataDir: string, options: {
       });
     },
 
-    async update(rootProjectId: string, id: string, patch: MarkdownNoteUpdate): Promise<MarkdownNoteUpdateResult | null> {
+    async update(rootProjectId: string, id: string, patch: MarkdownNoteUpdate, authorize?: () => void): Promise<MarkdownNoteUpdateResult | null> {
       return write(rootProjectId, async () => {
+        authorize?.();
         const entry = (await find(rootProjectId, id)).get(id);
         if (!entry) return null;
         const { dir, note } = entry;
@@ -357,15 +360,17 @@ export function createMarkdownNoteRepository(userDataDir: string, options: {
         for (const name of next.images) {
           if (!await readImageFile(dir, name)) throw new Error(`Missing Markdown note image: ${name}`);
         }
+        authorize?.();
         const result = await writeAtomic(path.join(dir, NOTE_FILE), markdown, 'replace', modes);
         if (!result.ok) throw result.error.cause;
         return { ok: true, note: next };
       });
     },
 
-    async writeImage(rootProjectId: string, id: string, filename: string, bytes: Uint8Array): Promise<void> {
+    async writeImage(rootProjectId: string, id: string, filename: string, bytes: Uint8Array, authorize?: () => void): Promise<void> {
       const name = noteImageNameSchema.parse(filename);
       return write(rootProjectId, async () => {
+        authorize?.();
         const entry = (await find(rootProjectId, id)).get(id);
         if (!entry) throw new Error(`Markdown note not found: ${id}`);
         const dir = path.join(entry.dir, IMAGES_DIR);
@@ -373,6 +378,7 @@ export function createMarkdownNoteRepository(userDataDir: string, options: {
         if ((await fs.readdir(dir)).some(existing => existing.toLowerCase() === name.toLowerCase())) {
           throw new Error(`Markdown note image already exists: ${name}`);
         }
+        authorize?.();
         const result = await writeAtomic(path.join(dir, name), bytes, 'create', modes);
         if (!result.ok) throw 'error' in result ? result.error.cause : new Error(`Markdown note image already exists: ${name}`);
       });

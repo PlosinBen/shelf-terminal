@@ -40,12 +40,14 @@ describe('Autopilot task authority', () => {
     expect(reopened.noteAssignment('base', 'work')).toMatchObject({ assignmentId: 'round-1', worker: { agentViewId: worker.agentViewId } });
     expect(reopened.noteRound(worker.delegationId, 'round-1')).toMatchObject(selection);
     expect(reopened.noteRound(worker.delegationId, 'round-2')?.workNote.revision).toBe(3);
+    expect(reopened.currentNoteRounds('base').map(round => round.workId)).toEqual(['round-2']);
     reopened.releaseWorker(reopened.get(first), worker.delegationId);
     expect(reopened.noteAssignment('base', 'work')).toBeUndefined();
     reopened.resume(first);
     reopened.recordWork(second, second.delegationId, 'round-4', selection);
     expect(reopened.noteAssignment('base', 'work')).toMatchObject({ assignmentId: 'round-4', worker: { projectId: second.projectId } });
     expect(reopened.noteRound(worker.delegationId, 'round-1')).toMatchObject(selection);
+    expect(reopened.currentNoteRounds('base').map(round => round.workId)).toEqual(['round-4']);
   });
 
   it('preserves a prior assignment on follow-up failure and releases a definitively undelivered first round', () => {

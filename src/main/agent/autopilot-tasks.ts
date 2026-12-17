@@ -107,6 +107,14 @@ export class AutopilotTasks {
   noteRound(delegationId: string, workId: string) {
     return this.noteRounds.find(round => round.delegationId === delegationId && round.workId === workId);
   }
+  hasNoteRound(delegationId: string) { return this.noteRounds.some(round => round.delegationId === delegationId); }
+  currentNoteRounds(rootId: string) {
+    const latest = new Map(this.noteRounds.map(round => [round.assignmentId, round]));
+    return this.noteAssignments(rootId).flatMap(assignment => {
+      const round = latest.get(assignment.assignmentId);
+      return round ? [round] : [];
+    });
+  }
   rollbackUndeliveredNote(delegationId: string, workId: string) {
     const round = this.noteRound(delegationId, workId);
     // A failed follow-up does not revoke an existing assignment.

@@ -442,6 +442,7 @@ if (process.argv.includes(METRICS_PRELOAD_ARGUMENT)) {
   },
   autopilot: {
     noteAssignments: (projectId: string) => ipcRenderer.invoke(AUTOPILOT_IPC.NOTE_ASSIGNMENTS, projectId),
+    noteRounds: (projectId: string) => ipcRenderer.invoke(AUTOPILOT_IPC.NOTE_ROUNDS, projectId),
     changeNoteAssignment: (projectId: string, action: NoteAssignmentAction) => ipcRenderer.invoke(AUTOPILOT_IPC.CHANGE_NOTE_ASSIGNMENT, projectId, action),
     current: () => ipcRenderer.invoke(AUTOPILOT_IPC.CURRENT),
     control: (action: TaskControl) => ipcRenderer.invoke(AUTOPILOT_IPC.CONTROL, action),

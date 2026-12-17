@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { connectToProject, projectPage, selectedProjectPage, openAgentTab, sendAgentPrompt, stubNativeConfirmation, stopDelegationDialog, stubFocusedShelfWindow, worktreePanel } from './helpers';
+import { closeTestApp, connectToProject, projectPage, selectedProjectPage, openAgentTab, sendAgentPrompt, stubNativeConfirmation, stopDelegationDialog, stubFocusedShelfWindow, worktreePanel } from './helpers';
 import { FAKE_STOP, FAKE_TEST_ENV } from '../src/agent-server/providers/fake/test-env';
 import { DELEGATION } from '../src/shared/agent-delegation';
 import { CONSULTATION_OP } from '../src/shared/agent-consultation';
@@ -12,6 +12,7 @@ import { AUTOPILOT } from '../src/shared/autopilot';
 import { LOCAL_DOCUMENT_SCHEME } from '../src/shared/link-open-intent';
 import { PROJECT_EDIT_FIELD, PROJECT_MUTATION } from '../src/shared/project-mutations';
 import { NOTE_ASSIGNMENT, type WorkNoteSelection } from '../src/shared/note-assignment';
+import { NOTES_OP } from '../src/shared/markdown-note';
 
 // Real main, IPC and queue; only the model is fake. Legacy result-slot and
 // late-receipt compatibility remain covered by delegation.test.ts.
@@ -65,7 +66,10 @@ test.describe('unified Autopilot takeover', () => {
           await info.attach('main-log', { body: fs.readFileSync(path.join(logsRoot, String(name))), contentType: 'text/plain' });
         }
       }
-    } finally { await app?.close().catch(() => {}); fs.rmSync(root, { recursive: true, force: true }); }
+    } finally {
+      try { if (app) await closeTestApp(app); }
+      finally { fs.rmSync(root, { recursive: true, force: true }); }
+    }
   });
   async function selectAndStart(phase = 'A', notes?: WorkNoteSelection) {
     if (notes) {
@@ -385,7 +389,7 @@ test.describe('unified Autopilot takeover', () => {
     await page.locator('.context-menu-item', { hasText: 'Disconnect' }).click();
     await main(); await sendAgentPrompt(await activeProject(), command);
     await picker().locator('.delegation-target').click();
-    await expect(panel().locator('.autopilot-report-count')).toHaveText('1 report');
+    await expect(panel().locator('.autopilot-report-count')).toHaveText('1 report', { timeout: 15_000 });
     expect((await page.evaluate(() => window.shelfApi.autopilot.current())).parents[0].grants.attach).toBe(false);
     await spike();
     await expect((await activeProject()).locator('.agent-msg-user:visible', { hasText: 'delegation_auto:direct' })).toHaveCount(1);
@@ -462,6 +466,7 @@ test.describe('unified Autopilot takeover', () => {
     await panel.screenshot({ path: info.outputPath('notes-handoff-after-restart.png') });
   });
   test('persists structured Work Note rounds and lets the desktop accept or reclaim while the worker is offline', async () => {
+    test.setTimeout(150_000);
     const notes = await page.evaluate(async () => {
       const create = async (title: string) => {
         const note = await window.shelfApi.notes.quickCreate('base', '# ' + title);
@@ -475,11 +480,41 @@ test.describe('unified Autopilot takeover', () => {
     const send = (workNote: typeof notes.first, content: string) => sendAgentPrompt(parent,
       `apptool:${DELEGATION.OP.SEND}:${JSON.stringify({ delegationId: entry.id, content, workNote, referenceNotes: [notes.reference] })}`);
     const assignments = () => page.evaluate(() => window.shelfApi.autopilot.noteAssignments('base'));
+    const rounds = () => page.evaluate(() => window.shelfApi.autopilot.noteRounds('base'));
+    const runTool = async (target: Page, operation: string, args: object, expected: string) => {
+      const replies = target.locator('.agent-messages:visible .agent-msg-reply').filter({ hasText: `apptool ${operation} ` });
+      const count = await replies.count();
+      await sendAgentPrompt(target, `apptool:${operation}:${JSON.stringify(args)}`);
+      await expect(replies.nth(count)).toContainText(expected);
+    };
+    await runTool(parent, NOTES_OP.LIST, {}, '"workerLabel"');
+    await runTool(parent, NOTES_OP.UPDATE, { id: notes.first.id, expectedRevision: 1, title: 'Forbidden' }, 'Only the assigned Worker');
+    const [original] = await rounds();
+    await send(notes.first, 'delegation_auto:manual:review');
+    await spike();
+    const worker = await activeProject();
+    await expect(worker.locator('.agent-messages:visible')).toContainText('Waiting for explicit Work Note submission');
+    const [review] = await rounds();
+    expect(review).toMatchObject({ assignmentId: original.assignmentId, workNote: notes.first, referenceNotes: [notes.reference] });
+    expect(review.workId).not.toBe(original.workId);
+    await main();
+    await runTool(parent, NOTES_OP.UPDATE, { id: notes.first.id, expectedRevision: 1, body: { kind: 'append', text: '\nReview addendum' } }, '"ok":true');
+    await spike();
+    const incoming = worker.getByTestId('delegation-panel');
+    await incoming.getByRole('button', { name: 'Intervene', exact: true }).click();
+    const result = { delegationId: entry.id, content: 'Reviewed', workId: review.workId };
+    await runTool(worker, DELEGATION.OP.RESULT, { delegationId: entry.id, content: 'Missing ID' }, 'Re-read');
+    await runTool(worker, DELEGATION.OP.RESULT, { ...result, workId: original.workId, workNoteRevision: 2 }, 'Re-read');
+    await runTool(worker, DELEGATION.OP.RESULT, { ...result, workNoteRevision: 1 }, 'Re-read');
+    await runTool(worker, NOTES_OP.GET, { id: notes.first.id }, 'Review addendum');
+    await runTool(worker, DELEGATION.OP.RESULT, { ...result, workNoteRevision: 2 }, '"submitted":true');
+    await incoming.getByRole('button', { name: 'End intervention', exact: true }).click();
+    await main();
     await send({ ...notes.second, revision: notes.second.revision + 1 }, 'delegation_auto:stale');
     await expect(parent.locator('.agent-messages').getByText(/apptool agent_delegation\.send/).last()).toContainText('Note changed or is unavailable');
     expect((await assignments()).map(assignment => assignment.noteId)).toEqual([notes.first.id]);
     await send(notes.second, 'delegation_auto:structured-second');
-    await expect(panel().locator('.autopilot-report-count')).toHaveText('2 reports');
+    await expect(panel().locator('.autopilot-report-count')).toHaveText('3 reports');
     expect((await assignments()).map(assignment => assignment.noteId)).toEqual([notes.first.id, notes.second.id]);
     await spike();
     await expect((await activeProject()).locator('.agent-msg-user', { hasText: `Work Note: ${notes.second.id}` })).toHaveCount(1);
@@ -490,12 +525,12 @@ test.describe('unified Autopilot takeover', () => {
     const change = (note: typeof notes.first, assignment: typeof first, action: typeof NOTE_ASSIGNMENT.ACTION[keyof typeof NOTE_ASSIGNMENT.ACTION]) =>
       page.evaluate(request => window.shelfApi.autopilot.changeNoteAssignment('base', request),
         { ...note, action, assignmentId: assignment.assignmentId, delegationId: assignment.delegationId });
-    await expect(change(notes.first, first, NOTE_ASSIGNMENT.ACTION.ACCEPT)).resolves.toEqual({ ok: true });
+    await expect(change({ ...notes.first, revision: 2 }, first, NOTE_ASSIGNMENT.ACTION.ACCEPT)).resolves.toEqual({ ok: true });
     await expect(change(notes.second, second, NOTE_ASSIGNMENT.ACTION.RECLAIM)).resolves.toEqual({ ok: true });
     expect(await assignments()).toEqual([]);
     const states = await page.evaluate(ids => Promise.all(ids.map(id => window.shelfApi.notes.getRoot('base', id))),
       [notes.first.id, notes.second.id]);
-    expect(states).toMatchObject([{ isDone: true, revision: notes.first.revision + 1 }, { isDone: false, revision: notes.second.revision }]);
+    expect(states).toMatchObject([{ isDone: true, revision: 3 }, { isDone: false, revision: notes.second.revision }]);
   });
   test('a reconnected parent can send a retained report without resuming a task', async ({}, info) => {
     await selectAndStart();

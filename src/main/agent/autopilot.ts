@@ -25,6 +25,7 @@ import { migrateFeatureNotes } from '../worktree/note-migration';
 import { AutopilotTasks } from './autopilot-tasks';
 import type { DelegationService } from './delegation';
 import { log } from '@shared/logger';
+import { staleNoteSubmission, type NoteSubmission } from '../records/note-assignment-access';
 import { getRootNotes } from '../records/root-notes';
 import { createProjectRootResolver } from '../records/project-root';
 import { requireNotesProjectFrame } from '../ipc/notes-frame';
@@ -46,11 +47,7 @@ export function createAutopilot(deps: Dependencies) {
   const resolveRoot = (id: string) => createProjectRootResolver(repo().getAll())(id);
   function withAssignmentChange(rootId: string, change: () => void) {
     if (!tasks().noteAssignments(rootId).length) return change();
-    const notes = getRootNotes();
-    return notes.withRoot(rootId, async () => {
-      change();
-      notes.notifyChanged(rootId);
-    });
+    return getRootNotes().assignmentChange(rootId, change);
   }
   function validateSelection(input?: WorkNoteSelection) {
     const { workNote, referenceNotes = [] } = workNoteSelectionSchema.parse(input ?? {});
@@ -66,15 +63,7 @@ export function createAutopilot(deps: Dependencies) {
     parent: AgentViewRef, selected: NonNullable<ReturnType<typeof validateSelection>>,
     run: (rootId: string) => T,
   ) {
-    return getRootNotes().withProject(parent.projectId, async (rootId, storage) => {
-      for (const snapshot of [selected.workNote, ...selected.referenceNotes]) {
-        const note = await storage.get(rootId, snapshot.id);
-        if (!note || note.revision !== snapshot.revision) throw new Error(`Note changed or is unavailable: ${snapshot.id}`);
-        if (snapshot === selected.workNote && note.isDone) throw new Error('Work Note must be Active');
-      }
-      if (rootId !== resolveRoot(parent.projectId)) throw new Error('Work Note root changed');
-      return run(rootId);
-    });
+    return getRootNotes().withSelectedNotes(parent.projectId, selected, run);
   }
   function preflightWorkNote(parent: AgentViewRef, selected: NonNullable<ReturnType<typeof validateSelection>>) {
     return withSelectedNotes(parent, selected, rootId => {
@@ -86,16 +75,14 @@ export function createAutopilot(deps: Dependencies) {
     if (!selected) return tasks().recordWork(worker, id, workId);
     const task = tasks().worker(worker);
     if (!task) throw new Error('Worker is no longer assigned');
-    const notes = getRootNotes();
-    return withSelectedNotes(task.parent, selected, rootId => {
+    return getRootNotes().withSelectedNotes(task.parent.projectId, selected, rootId => {
       check?.();
       tasks().require(task.id, task.parent);
       if (!repo().get(task.parent.projectId)?.agentViews[task.parent.agentViewId]
         || !repo().get(worker.projectId)?.agentViews[worker.agentViewId]) throw new Error('Saved Agent View changed');
       if (rootId !== resolveRoot(worker.projectId)) throw new Error('Work Note root changed');
       tasks().recordWork(worker, id, workId, { rootId, ...selected });
-      notes.notifyChanged(rootId);
-    });
+    }, true);
   }
   function checkWorkNote(delegationId: string, workId: string) {
     const round = tasks().noteRound(delegationId, workId);
@@ -109,43 +96,40 @@ export function createAutopilot(deps: Dependencies) {
   async function rollbackUndeliveredNote(delegationId: string, workId: string) {
     const round = tasks().noteRound(delegationId, workId);
     if (!round) return;
-    const notes = getRootNotes();
-    await notes.withRoot(round.rootId, async () => {
-      if (tasks().rollbackUndeliveredNote(delegationId, workId)) notes.notifyChanged(round.rootId);
-    });
+    await getRootNotes().assignmentChange(round.rootId, () => tasks().rollbackUndeliveredNote(delegationId, workId));
   }
   async function changeNoteAssignment(projectId: string, action: NoteAssignmentAction, caller?: AgentViewRef, active = () => true) {
     const input = noteAssignmentActionSchema.parse(action);
     const notes = getRootNotes();
-    return notes.withProject(projectId, async (rootId, storage) => {
-      const note = await storage.get(rootId, input.id);
+    const authorize = (rootId: string) => {
       const current = tasks().noteAssignment(rootId, input.id);
       if (!active() || !current || current.delegationId !== input.delegationId || current.assignmentId !== input.assignmentId
         || (caller && !sameAgentView(caller, current.parent))) throw new Error('Work Note assignment or caller changed');
       if (resolveRoot(projectId) !== rootId) throw new Error('Work Note root changed');
       if (closing.has(current.worker.projectId)) throw new Error('Worktree is closing');
-      if (!note) throw new Error('Work Note is unavailable');
-      const pendingRevision = current.acceptingRevision;
-      if (input.action === NOTE_ASSIGNMENT.ACTION.RECLAIM) {
-        if (note.isDone || note.revision !== input.revision) throw new Error('Work Note changed. Review its current revision.');
-        tasks().changeNoteAssignment(current);
-      } else {
-        const retry = pendingRevision !== undefined && note.isDone && note.revision === pendingRevision + 1
-          && (input.revision === pendingRevision || input.revision === note.revision);
-        if (!retry) {
-          if (note.isDone || note.revision !== input.revision || (pendingRevision !== undefined && pendingRevision !== note.revision)) {
-            throw new Error('Work Note changed. Review its current revision.');
-          }
-          tasks().changeNoteAssignment(current, note.revision);
-          const result = await storage.update(rootId, input.id, { expectedRevision: note.revision, isDone: true });
-          if (!result?.ok) throw new Error('Work Note acceptance could not be saved');
-        }
-        tasks().changeNoteAssignment(tasks().noteAssignment(rootId, input.id)!);
-      }
-      notes.notifyChanged(rootId);
-      return { ok: true };
-    });
+      return current;
+    };
+    if (input.action === NOTE_ASSIGNMENT.ACTION.ACCEPT) {
+      await notes.acceptAssignment(projectId, input.id, input.revision, authorize,
+        (rootId, revision) => tasks().changeNoteAssignment(authorize(rootId), revision),
+        rootId => tasks().changeNoteAssignment(authorize(rootId)));
+    } else {
+      await notes.reclaimAssignment(projectId, input.id, input.revision, rootId => tasks().changeNoteAssignment(authorize(rootId)));
+    }
+    return { ok: true };
   }
+  function submittedNote(caller: AgentViewRef, { delegationId, workId, workNoteRevision }: NoteSubmission) {
+    const task = tasks().worker(caller);
+    const worker = task?.workers.find(worker => sameAgentView(worker, caller) && worker.delegationId === delegationId);
+    const latest = worker?.workIds?.at(-1);
+    const round = workId && tasks().noteRound(delegationId, workId);
+    const latestRound = latest && tasks().noteRound(delegationId, latest);
+    if (!round && !latestRound && workNoteRevision === undefined
+      && (!tasks().hasNoteRound(delegationId) || (!!workId && latest === workId))) return;
+    if (!round || !sameAgentView(round.worker, caller) || latest !== workId) staleNoteSubmission();
+    return { rootId: round.rootId, noteId: round.workNote.id, assignmentId: round.assignmentId };
+  }
+
   const closing = new Set<string>();
   const disconnected = new Set<string>();
   const recovering = new Map<string, Promise<void>>();
@@ -630,9 +614,14 @@ export function createAutopilot(deps: Dependencies) {
   }
   function register() {
     ipcMain.handle(A.IPC.NOTE_ASSIGNMENTS, (event, projectId: unknown) =>
-      getRootNotes().withProject(requireNotesProjectFrame(event, projectId), async rootId => {
+      getRootNotes().assignmentView(requireNotesProjectFrame(event, projectId), rootId => {
         requireNotesProjectFrame(event, projectId);
         return tasks().noteAssignments(rootId);
+      }));
+    ipcMain.handle(A.IPC.NOTE_ROUNDS, (event, projectId: unknown) =>
+      getRootNotes().assignmentView(requireNotesProjectFrame(event, projectId), rootId => {
+        requireNotesProjectFrame(event, projectId);
+        return tasks().currentNoteRounds(rootId);
       }));
     ipcMain.handle(A.IPC.CHANGE_NOTE_ASSIGNMENT, (event, projectId: unknown, action: NoteAssignmentAction) =>
       changeNoteAssignment(requireNotesProjectFrame(event, projectId), action, undefined, () => {
@@ -677,7 +666,11 @@ export function createAutopilot(deps: Dependencies) {
     closing: (ref: AgentViewRef) => closing.has(ref.projectId),
     recordWork, checkWorkNote, rollbackUndeliveredNote, changeNoteAssignment,
     noteAssignment: (rootId: string, noteId: string) => tasks().noteAssignment(rootId, noteId),
-    noteRound: (delegationId: string, workId: string) => tasks().noteRound(delegationId, workId),
+    assignmentQueries: {
+      current: (rootId: string, id: string) => tasks().noteAssignment(rootId, id),
+      hasActiveInRoot: (rootId: string) => tasks().noteAssignments(rootId).length > 0,
+      submittedNote,
+    },
     occupied: (ref: AgentViewRef) => !!tasks().worker(ref),
     detach(id: string) {
       const task = tasks().list().find(task => task.workers.some(worker => worker.delegationId === id));
