@@ -398,3 +398,7 @@ Consult 卡片唯一的按鈕是卡片收合標題。卡片內的 fenced code �
 文字與 thinking delta 在每個 Agent tab 內累積 50 ms 後一次發布。工具卡片、狀態、決策、送出與其他非 delta 更新先同步發布待處理的 delta，並取消原 timer。Finalize 帶有同一訊息的完整內容時取代該訊息尚未發布的 delta。Tab 關閉或 View 卸載時也同步發布待處理的 delta。
 
 MessageList 另外訂閱三個全域設定欄位：Agent 顯示模式、命令預覽行數、訊息間距。Timeline 重建時會重新分組 nested array，未變更的訊息物件及 nested 成員讓 React 略過舊卡片。已展開的 Diff 卡片依 diff 物件重用行對齊結果。
+
+## agent-ui#24 — Renderer Markdown 的 HTML 與連結邊界 · [Decision]
+
+Agent 訊息、Notes 與 Skills 預覽共用 Markdown renderer。原始 HTML 顯示為文字，Markdown 圖片顯示替代文字，避免預覽自動載入站外資源。HTTP、HTTPS、file、mailto 和無 scheme 的連結沿用 Link Open Gate，其餘 scheme 只顯示連結文字。Notes 貼上的圖片由獨立的 `NoteImage` 元件呈現。

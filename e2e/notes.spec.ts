@@ -7,6 +7,7 @@ import os from 'os';
 import { BOARD_SCOPE } from '../src/shared/agent-message-board';
 import { IPC } from '../src/shared/ipc-channels';
 import { selectTheme, stubNativeConfirmation } from './helpers';
+import { expectSafeMarkdown, markdownPreview } from './fixtures/markdown-preview';
 
 // Notes is a per-project panel, so we need a project on disk before launch.
 // Each test gets a fresh userData with a single seeded project — this is
@@ -675,13 +676,22 @@ test.describe('Notes panel', () => {
     const imageFilename = imgFiles[0];
 
     // Add some body text and submit.
-    await textarea.fill('caption for the screenshot');
+    await textarea.fill(markdownPreview);
     await page.keyboard.press('Enter');
     await expect(page.locator('.quick-note-overlay')).not.toBeVisible({ timeout: 3_000 });
 
     await expect.poll(() => persistedNotes(page)).toEqual([
-      expect.objectContaining({ images: [imageFilename], body: 'caption for the screenshot' }),
+      expect.objectContaining({ images: [imageFilename], body: markdownPreview }),
     ]);
+
+    await openNotesPanel(page);
+    await page.locator('.notes-list-title').first().click();
+    const panel = page.getByRole('complementary', { name: 'Notes' });
+    await panel.getByRole('button', { name: 'Preview', exact: true }).click();
+    const preview = panel.locator('.notes-preview');
+    await expectSafeMarkdown(preview);
+    await expect(preview.locator('br')).toHaveCount(1);
+    await expect(panel.locator('.notes-images img')).toBeVisible();
   });
 
   test('pure-image submission (no text) creates the note', async () => {

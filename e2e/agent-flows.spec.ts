@@ -9,6 +9,7 @@ import { MCP_TOOL_CARD_LABEL } from '../src/shared/mcp';
 import { LINK_OPEN } from '../src/shared/link-open-intent';
 import { translateCodexAppServerNotification } from '../src/agent-server/providers/codex/app-server-translate';
 import { getTheme } from '../src/renderer/themes';
+import { expectSafeMarkdown, markdownPreview } from './fixtures/markdown-preview';
 
 /**
  * Agent rendering flows beyond picker — exercises every other major wire
@@ -3455,8 +3456,10 @@ test.describe('agent flows via fake provider', () => {
     const page = await setupAttachmentProject(shell, userDataDir);
     fs.writeFileSync(path.join(userDataDir, 'attachment-workspace', 'preview.md'), '# Preview fixture');
     await openAgentTab(page);
-    await sendAgentPrompt(page, 'text:[Preview file](./preview.md)');
-    const link = page.locator('.agent-markdown').getByRole('link', { name: 'Preview file' });
+    await sendAgentPrompt(page, `text:${markdownPreview}`);
+    const markdown = page.locator('.agent-msg-reply .agent-markdown');
+    await expectSafeMarkdown(markdown);
+    const link = markdown.getByRole('link', { name: 'Preview file' });
     const preview = page.getByRole('dialog', { name: 'Link preview' });
     const close = preview.getByRole('button', { name: 'Close' });
 

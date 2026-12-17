@@ -5,6 +5,7 @@ import os from 'os';
 import path from 'path';
 import { IPC } from '../src/shared/ipc-channels';
 import { asset, license, rawSkillUrl, skillBlob, skillResponses, skillTreeUrl, skillUrl } from './fixtures/github-skill';
+import { expectSafeMarkdown, markdownPreview } from './fixtures/markdown-preview';
 
 // Skills tests own app-scoped data and never select the shared home projects.
 test.use({ homeProjectDirectories: false });
@@ -163,6 +164,14 @@ test('skills: previews and imports a GitHub directory into the editable local st
   await confirm.click();
   const editor = panel.locator('.notes-textarea');
   await expect(editor).toHaveValue(/name: frontend-design/);
+  const original = await editor.inputValue();
+  await editor.fill(`${original}\n\n${markdownPreview}`);
+  await preview.click();
+  const markdown = panel.locator('.notes-preview');
+  await expectSafeMarkdown(markdown);
+  await expect(markdown.locator('p').filter({ hasText: 'Technical example' }).locator('br')).toHaveCount(1);
+  await panel.getByRole('button', { name: 'Edit', exact: true }).click();
+  await editor.fill(original);
   expect(fs.readFileSync(path.join(source, 'assets', 'sample.bin'))).toEqual(Buffer.from(asset));
   await panel.getByRole('button', { name: 'LICENSE.txt', exact: true }).click();
   await expect(editor).toHaveValue(license);
