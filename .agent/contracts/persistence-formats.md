@@ -125,6 +125,8 @@ New Notes and Agent Board entries share an App-wide short-ID namespace and a ver
 
 The standalone migration reads Board JSON and v1 envelopes from `agent-message-board/` and legacy Markdown from each source Project's `notes/<noteId>.md`. It resolves ownership from a canonical Project snapshot and imports only Project records within the selected root. Each call to `importLegacy(rootProjectId, record, images)` receives the original record identity and provenance. Image filenames resolve against the source Project's `images/` directory, with the bytes passed separately. The importer owns atomic publication, initial revision, retry identity and destination conflicts.
 
+The migration reader accepts LF and CRLF frontmatter with an optional leading UTF-8 BOM. It slices the body from the original text. Malformed header lines, unsupported fields and invalid attachment lists block migration so cleanup cannot proceed with an incomplete record.
+
 Root-level validation rejects ambiguous record IDs before publishing. A shared Board file that cannot be decoded blocks discovery because its ownership is unknown. Per-record attachment and import failures are reported together, and any successful imports may be encountered again on retry. The migration only reads legacy sources. See [storage#7](../context/storage.md#storage7--legacy-project-records-migrate-by-root--decision) for the optional cleanup gate.
 
 ## `<userData>/skills/` — Agent Skills plugin tree

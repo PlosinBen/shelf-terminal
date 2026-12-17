@@ -22,7 +22,6 @@ interface ProjectCleanupSnapshot {
   readonly sessionIds: readonly string[];
   readonly projects?: readonly ProjectIdentity[];
   storageRemoved?: boolean;
-  migrationConfirmed?: boolean;
 }
 
 interface ProjectCleanupDependencies {
@@ -85,10 +84,8 @@ export function createProjectCleanup(
       }
     };
     confirmCurrentRoot();
-    if (snapshot.migrationConfirmed) return;
     await migration.migrate(projectId, snapshot.projects);
     confirmCurrentRoot();
-    snapshot.migrationConfirmed = true;
   }
 
   return {

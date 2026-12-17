@@ -19,20 +19,25 @@ interface ParsedFrontmatter {
 // pulling in a YAML library for this much.
 export function parseFrontmatter(raw: string, requireValidImages = false): ParsedFrontmatter {
   const meta: ParsedFrontmatter['meta'] = {};
-  if (!raw.startsWith('---\n')) {
-    return { meta, body: raw };
-  }
-  const end = raw.indexOf('\n---\n', 4);
-  if (end < 0) {
+  const opening = (requireValidImages ? /^\uFEFF?---[ \t]*\r?\n/ : /^---\n/).exec(raw);
+  if (!opening) return { meta, body: raw };
+  const content = raw.slice(opening[0].length);
+  const closing = (requireValidImages ? /^---[ \t]*(?:\r?\n|$)/m : /\n---\n/).exec(content);
+  if (!closing) {
     if (requireValidImages) throw new Error('Unterminated legacy note frontmatter');
     return { meta, body: raw };
   }
-  const header = raw.slice(4, end);
-  const body = raw.slice(end + '\n---\n'.length);
+  const header = content.slice(0, closing.index);
+  const body = content.slice(closing.index + closing[0].length);
 
-  for (const line of header.split('\n')) {
+  for (const line of header.split(requireValidImages ? /\r?\n/ : '\n')) {
     const m = line.match(/^([a-z_]+):\s*(.*)$/i);
-    if (!m) continue;
+    if (!m) {
+      if (requireValidImages && line.trim() && !line.trimStart().startsWith('#')) {
+        throw new Error('Invalid legacy note frontmatter line');
+      }
+      continue;
+    }
     const key = m[1];
     const valueRaw = m[2].trim();
     if (key === 'title') meta.title = unquote(valueRaw);
@@ -55,6 +60,8 @@ export function parseFrontmatter(raw: string, requireValidImages = false): Parse
         if (requireValidImages) throw new Error('Invalid legacy note images', { cause: error });
         meta.images = [];
       }
+    } else if (requireValidImages) {
+      throw new Error('Unsupported legacy note frontmatter field');
     }
   }
   return { meta, body };

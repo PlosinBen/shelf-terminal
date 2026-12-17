@@ -6,7 +6,7 @@ import { BOARD_SCOPE, RECORD_ORIGIN, type BoardRecord, type UserRecord } from '@
 import { createProjectCleanup } from '../projects/project-cleanup';
 import type { Project } from '@shared/projects';
 import { createLegacyRecordMigration } from './legacy-migration';
-import { encodeLegacyNote } from './legacy-note-codec';
+import { decodeLegacyNote, encodeLegacyNote } from './legacy-note-codec';
 import { recordFile } from './record-codec';
 import { createProjectRootResolver } from './project-root';
 
@@ -56,6 +56,24 @@ describe('legacy record migration', () => {
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(file, content);
     return file;
+  }
+
+  function childCleanup(
+    importLegacy: Parameters<typeof createLegacyRecordMigration>[1],
+    removeStorage: (id: string) => Promise<void>,
+  ) {
+    let current = projects;
+    const cleanup = createProjectCleanup({
+      recordMigration: { getProjects: () => current, migrate: createLegacyRecordMigration(data, importLegacy) },
+      appId: () => 'fixture',
+      createRuntime: () => ({ homePath: async () => '/tmp', exec: vi.fn() }),
+      teardownProject: async () => ({ confirmed: true, unconfirmedTabIds: [] }),
+      removeTargetHistory: async () => '/tmp/history',
+      removeStorage,
+    });
+    cleanup.capture?.({ ...child, connection: { type: 'local' }, agentViews: {} } as Project);
+    current = [root, other];
+    return () => cleanup.cleanup(child.id);
   }
 
   it('retains source identities, formats, and root and child images while isolating app and other roots', async () => {
@@ -171,33 +189,85 @@ describe('legacy record migration', () => {
     expect(target.size).toBe(2);
   });
 
-  it('retains child sources after incomplete migration and preserves root records and bytes through child cleanup', async () => {
-    const note = user(uuid, child.id, ['paste.png']);
-    await write(`projects/child/notes/${uuid}.md`, encodeLegacyNote(note));
+  it.each([
+    ['LF', '', '\n'],
+    ['CRLF', '', '\r\n'],
+    ['BOM with LF', '\uFEFF', '\n'],
+    ['BOM with CRLF', '\uFEFF', '\r\n'],
+  ])('preserves %s note bodies and attachments through child cleanup', async (_format, bom, newline) => {
+    const note = { ...user(uuid, child.id, ['paste.png']), body: '# Body\r\n\r\nmixed LF\nfinal line\r\n' };
+    const header = encodeLegacyNote({ ...note, body: '' }).replaceAll('\n', newline);
+    const raw = bom + header + note.body;
+    const source = await write(`projects/child/notes/${uuid}.md`, raw);
     const importLegacy = vi.fn(async (rootId: string, record: BoardRecord, images: ReadonlyMap<string, Uint8Array>) => {
       await write(`target/${rootId}/${record.id}.json`, JSON.stringify(record));
       for (const [name, bytes] of images) await write(`target/${rootId}/${record.id}/${name}`, bytes);
     });
-    let current = projects;
     const removeStorage = vi.fn(async (id: string) => { await fs.rm(path.join(data, 'projects', id), { recursive: true }); });
-    const cleanup = createProjectCleanup({
-      recordMigration: { getProjects: () => current, migrate: createLegacyRecordMigration(data, importLegacy) },
-      appId: () => 'fixture',
-      createRuntime: () => ({ homePath: async () => '/tmp', exec: vi.fn() }),
-      teardownProject: async () => ({ confirmed: true, unconfirmedTabIds: [] }),
-      removeTargetHistory: async () => '/tmp/history',
-      removeStorage,
-    });
-    cleanup.capture?.({ ...child, connection: { type: 'local' }, agentViews: {} } as Project);
-    current = [root, other];
+    const cleanup = childCleanup(importLegacy, removeStorage);
 
-    await expect(cleanup.cleanup(child.id)).rejects.toThrow('cleanup failed');
+    await expect(cleanup()).rejects.toThrow('cleanup failed');
     expect(removeStorage).not.toHaveBeenCalled();
+    expect(await fs.readFile(source, 'utf8')).toBe(raw);
     const bytes = Uint8Array.of(21, 22);
     await write('projects/child/images/paste.png', bytes);
-    await cleanup.cleanup(child.id);
+    await cleanup();
     expect(removeStorage).toHaveBeenCalledExactlyOnceWith(child.id);
     expect(JSON.parse(await fs.readFile(path.join(data, 'target/root', `${uuid}.json`), 'utf8'))).toEqual(note);
     expect(await fs.readFile(path.join(data, 'target/root', uuid, 'paste.png'))).toEqual(Buffer.from(bytes));
+  });
+
+  it('preserves the ordinary reader’s handling of legacy frontmatter', () => {
+    const withBom = '\uFEFF---\r\nimages: ["paste.png"]\r\n---\r\nBody\r\n';
+    expect(decodeLegacyNote(withBom, uuid, child.id)).toMatchObject({ body: withBom, images: [] });
+    const malformed = '---\n images: ["paste.png"]\n---\nBody\n';
+    expect(decodeLegacyNote(malformed, uuid, child.id)).toMatchObject({ body: 'Body\n', images: [] });
+  });
+
+  it.each([
+    'images ["paste.png"]',
+    ' images: ["paste.png"]',
+    '"images": ["paste.png"]',
+    'images : ["paste.png"]',
+    'Images: ["paste.png"]',
+    'images: ["paste.png"',
+  ])('protects child storage when frontmatter contains %s', async line => {
+    const raw = `---\n${line}\n---\nBody\n`;
+    const source = await write(`projects/child/notes/${uuid}.md`, raw);
+    const image = await write('projects/child/images/paste.png', Uint8Array.of(3, 4));
+    const importLegacy = vi.fn();
+    const removeStorage = vi.fn();
+    await expect(childCleanup(importLegacy, removeStorage)()).rejects.toMatchObject({
+      errors: [expect.objectContaining({ message: expect.stringContaining('Could not decode legacy record') })],
+    });
+    expect(importLegacy).not.toHaveBeenCalled();
+    expect(removeStorage).not.toHaveBeenCalled();
+    expect(await fs.readFile(source, 'utf8')).toBe(raw);
+    expect(await fs.readFile(image)).toEqual(Buffer.from([3, 4]));
+  });
+
+  it('revalidates sources before retrying a failed storage removal', async () => {
+    await write(`projects/child/notes/${uuid}.md`, encodeLegacyNote(user(uuid, child.id)));
+    const importLegacy = vi.fn();
+    const removeStorage = vi.fn().mockRejectedValueOnce(new Error('remove failed'));
+    const cleanup = childCleanup(importLegacy, removeStorage);
+    await expect(cleanup()).rejects.toMatchObject({
+      errors: [expect.objectContaining({ message: 'remove failed' })],
+    });
+    expect(importLegacy).toHaveBeenCalledOnce();
+
+    const changed = encodeLegacyNote(user(uuid, child.id, ['new.png']));
+    const source = await write(`projects/child/notes/${uuid}.md`, changed);
+    await expect(cleanup()).rejects.toMatchObject({
+      errors: [expect.objectContaining({ message: 'Legacy record migration incomplete for root root' })],
+    });
+    expect(removeStorage).toHaveBeenCalledOnce();
+    expect(await fs.readFile(source, 'utf8')).toBe(changed);
+
+    const bytes = Buffer.from([7, 8]);
+    await write('projects/child/images/new.png', bytes);
+    await cleanup();
+    expect(importLegacy).toHaveBeenLastCalledWith(root.id, user(uuid, child.id, ['new.png']), new Map([['new.png', bytes]]));
+    expect(removeStorage).toHaveBeenCalledTimes(2);
   });
 });
