@@ -4,10 +4,14 @@ import {
   __getSnapshotForTests,
   __resetStoreForTests,
   addTab,
+  getProjectById,
   removeTab,
+  renameTab,
   setActiveProjectById,
   setProjects,
   setSettings,
+  setWebTabTitle,
+  setWebTabUrl,
   toggleRightSidebar,
 } from './store';
 
@@ -34,6 +38,38 @@ describe('store facade slice behavior', () => {
   beforeEach(() => {
     __resetStoreForTests();
     setProjects([config('A')]);
+  });
+
+  it('updates an unpinned Web tab with a trimmed HTML title and ignores empty titles', () => {
+    const tab = addTab(0, undefined, undefined, undefined, 'web')!;
+    setWebTabTitle(tab.id, '  ArgoCD Dashboard  ');
+    expect(getProjectById('A')?.tabs[0].label).toBe('ArgoCD Dashboard');
+    for (const title of ['', '  ', ' about:blank ']) {
+      setWebTabTitle(tab.id, title);
+      expect(getProjectById('A')?.tabs[0].label).toBe('ArgoCD Dashboard');
+    }
+  });
+
+  it('keeps manually renamed Web tabs and document preview filenames pinned', () => {
+    const web = addTab(0, undefined, undefined, undefined, 'web')!;
+    const document = addTab(0, 'guide.html', undefined, undefined, 'web', undefined, undefined, undefined, {
+      documentPartition: 'shelf-document-test',
+    })!;
+    renameTab(0, 0, 'Deployment console');
+    setWebTabTitle(web.id, 'ArgoCD Dashboard');
+    setWebTabTitle(document.id, 'A guide');
+    expect(getProjectById('A')?.tabs.map(tab => tab.label)).toEqual(['Deployment console', 'guide.html']);
+  });
+
+  it('preserves the HTML title on same-document navigation and resets it on full navigation', () => {
+    const tab = addTab(0, undefined, undefined, undefined, 'web')!;
+    setWebTabTitle(tab.id, 'ArgoCD Dashboard');
+    const url = 'https://argocd.example.com/dashboard#details';
+    setWebTabUrl(tab.id, url, { inPage: true });
+    expect(getProjectById('A')?.tabs[0]).toMatchObject({ url, label: 'ArgoCD Dashboard' });
+    const nextUrl = 'https://argocd.example.com/settings';
+    setWebTabUrl(tab.id, nextUrl);
+    expect(getProjectById('A')?.tabs[0]).toMatchObject({ url: nextUrl, label: 'argocd.example.com' });
   });
 
   afterEach(() => {

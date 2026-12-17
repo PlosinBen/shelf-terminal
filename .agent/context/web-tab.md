@@ -99,7 +99,8 @@ related:
 **Decision**：專案的啟動 tab 可以是 Terminal、Agent 或 Web。舊資料沒有 kind 時使用 Terminal；Web 的 url 可省略。
 - **持久化形狀刻意 disjoint**：terminal template 帶 `cmd`、**不寫 `kind`**（與既有 config byte-identical，零 migration）；web template 帶 `kind:'web'` + optional `url`、**永不帶 `cmd`**（`ProjectEditPanel.handleSave` 正規化）。
 - **連線開 tab**：依 defaultTabs 順序開啟，Agent 由 provider 與保存的 sessionId 識別，Web 使用該列的 URL。
-- **label pin**：`addTab` 對**有具名的 web tab** 設 `labelPinned`（使用者在 default tab 取的名字不被導航的 host 蓋掉）；手動 `+ Web`（無名）仍跟 host 走。
+- **分頁標題**：未命名的 Web 分頁在完整導航時先顯示 URL 的 host，無 host 時顯示 `Web`。一般網頁透過 `page-title-updated` 提供標題，去除首尾空白後採用，略過空字串及 `about:blank`。`did-navigate-in-page` 只更新 URL，因為 fragment 或 SPA 導航可能沿用同一標題而不再發出標題事件。
+- **label pin**：具名啟動分頁、手動重新命名的分頁及獨立文件預覽透過 `labelPinned` 保留名稱。文件 guest 沿用檔名，標題事件只在一般 Web guest 訂閱。
 - **UI**：ProjectEditPanel 提供 Add Terminal、Add Agent、Add Web；各列分別設定 command、provider 或 URL。
 
 **Do not change casually because**：別給 terminal template 補寫 `kind:'terminal'`（會讓所有舊 config 無謂 churn）；kind 缺省即 terminal 是刻意的 back-compat 契約。

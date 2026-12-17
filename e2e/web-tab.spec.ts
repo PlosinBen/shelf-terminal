@@ -44,9 +44,48 @@ test.describe('local Web navigation feedback', () => {
       reloadHits.set(request.url, (reloadHits.get(request.url) ?? 0) + 1);
     }
     response.writeHead(200, { 'Content-Type': 'text/html', 'Cache-Control': 'no-store' });
+    if (request.url === '/dashboard') {
+      response.end('<title>ArgoCD Dashboard</title><a href="#section">Details</a>');
+      return;
+    }
     response.end(request.url === '/tab-focus'
       ? '<main><input id="first" aria-label="First field"><input id="second" aria-label="Second field"></main>'
       : '<main id="section"><a href="#section">Local Web test</a></main>');
+  });
+
+  test('uses HTML titles until a Web tab is manually renamed', async ({ shelfApp: { app, page: shell } }) => {
+    const page = pages.get(shell)!;
+    const tab = page.locator('.tab-bar .tab.active');
+    const label = tab.locator('.tab-label');
+    const url = baseUrl + '/dashboard';
+    await enterUrl(page, url);
+    await expect(label).toHaveText('ArgoCD Dashboard');
+
+    const runInGuest = (script: string) => app.evaluate(({ webContents }, script) => {
+      const guest = webContents.getAllWebContents().find(contents => contents.getType() === 'webview');
+      if (!guest) throw new Error('Expected Web tab guest');
+      return guest.executeJavaScript(script);
+    }, script);
+
+    await runInGuest("location.hash = 'section'");
+    await expect(page.locator('.web-tab-address:visible')).toHaveValue(url + '#section');
+    await expect(label).toHaveText('ArgoCD Dashboard');
+    await runInGuest("document.title = 'ArgoCD Applications'");
+    await expect(label).toHaveText('ArgoCD Applications');
+
+    await label.dblclick();
+    const name = tab.getByRole('textbox', { name: 'Tab name' });
+    await name.fill('Deployment console');
+    await name.press('Enter');
+    const webview = page.locator('webview:visible');
+    await webview.evaluate(element => {
+      element.addEventListener('page-title-updated', event => {
+        element.setAttribute('data-observed-title', (event as Event & { title: string }).title);
+      }, { once: true });
+    });
+    await runInGuest("document.title = 'ArgoCD Settings'");
+    await expect(webview).toHaveAttribute('data-observed-title', 'ArgoCD Settings');
+    await expect(label).toHaveText('Deployment console');
   });
 
   test.beforeAll(async () => {
@@ -109,7 +148,7 @@ test.describe('local Web navigation feedback', () => {
 
   test('opens a document beside a loaded Web tab', async ({ shelfApp: { app, page: shell, userDataDir } }) => {
     const page = pages.get(shell)!;
-    fs.writeFileSync(path.join(userDataDir, 'draft%20.html'), '<h1>Draft</h1>');
+    fs.writeFileSync(path.join(userDataDir, 'draft%20.html'), '<title>Internal Draft Title</title><h1>Draft</h1>');
     const url = baseUrl + '/first';
     await enterUrl(page, url);
     await expect.poll(() => guestUrl(app)).toBe(url);
@@ -122,6 +161,10 @@ test.describe('local Web navigation feedback', () => {
     await expect(document).toContainText('draft%20.html');
     await expect(page.locator('webview:visible')).toHaveAttribute('partition', /^shelf-document-/);
     await expect(tabs).toHaveCount(count + 2);
+    await expect.poll(() => app.evaluate(({ webContents }) =>
+      webContents.getAllWebContents().find(item => item.getURL().startsWith('shelf-document:'))?.getTitle(),
+    )).toBe('Internal Draft Title');
+    await expect(document.locator('.tab-label')).toHaveText('draft%20.html');
     await document.locator('.tab-close').click();
     await expect(page.locator('.web-tab-address:visible')).toHaveValue(url);
   });

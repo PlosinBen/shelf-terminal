@@ -3,7 +3,7 @@ import { WEB_SESSION_PARTITION } from '@shared/web-session';
 import { isOrdinaryReloadDomKey, WEB_ADDRESS_CLASS } from '@shared/reload-shortcut';
 import { DOCUMENT_SOURCE, type DocumentSource, type DocumentTab } from '@shared/link-open-intent';
 import type { Connection } from '@shared/types';
-import { setWebTabUrl } from '../store';
+import { setWebTabTitle, setWebTabUrl } from '../store';
 import { classifyWebTabAddress } from '../web-tab-address';
 
 // Web tab: a hardened <webview> that doubles as the login surface for the shared
@@ -68,7 +68,7 @@ export function WebTabView({ projectId, tabId, initialUrl, documentPartition, co
       setHistory({ back: el.canGoBack(), forward: el.canGoForward() });
     };
     const onAttach = () => setAttached(true);
-    const onNavigate = (e: { url?: string; isMainFrame?: boolean }) => {
+    const onNavigate = (e: Event & { url?: string; isMainFrame?: boolean }) => {
       if (e.isMainFrame === false) return;
       updateHistory();
       // The blank starter page is an implementation detail. Its did-navigate
@@ -77,7 +77,10 @@ export function WebTabView({ projectId, tabId, initialUrl, documentPartition, co
       if (!e.url || e.url === 'about:blank') return;
       usedForWeb.current = true;
       setAddress(e.url);
-      setWebTabUrl(tabId, e.url);
+      setWebTabUrl(tabId, e.url, { inPage: e.type === 'did-navigate-in-page' });
+    };
+    const onTitleUpdated = (e: Event & { title?: string }) => {
+      if (e.title) setWebTabTitle(tabId, e.title);
     };
     const onStartLoading = () => {
       setLoading(true);
@@ -102,20 +105,22 @@ export function WebTabView({ projectId, tabId, initialUrl, documentPartition, co
     };
 
     el.addEventListener('did-attach', onAttach);
-    el.addEventListener('did-navigate', onNavigate as EventListener);
-    el.addEventListener('did-navigate-in-page', onNavigate as EventListener);
+    el.addEventListener('did-navigate', onNavigate);
+    el.addEventListener('did-navigate-in-page', onNavigate);
+    if (!documentPartition) el.addEventListener('page-title-updated', onTitleUpdated);
     el.addEventListener('did-start-loading', onStartLoading as EventListener);
     el.addEventListener('did-stop-loading', onStopLoading);
     el.addEventListener('did-fail-load', onFailLoad as EventListener);
     return () => {
       el.removeEventListener('did-attach', onAttach);
-      el.removeEventListener('did-navigate', onNavigate as EventListener);
-      el.removeEventListener('did-navigate-in-page', onNavigate as EventListener);
+      el.removeEventListener('did-navigate', onNavigate);
+      el.removeEventListener('did-navigate-in-page', onNavigate);
+      if (!documentPartition) el.removeEventListener('page-title-updated', onTitleUpdated);
       el.removeEventListener('did-start-loading', onStartLoading as EventListener);
       el.removeEventListener('did-stop-loading', onStopLoading);
       el.removeEventListener('did-fail-load', onFailLoad as EventListener);
     };
-  }, [tabId]);
+  }, [tabId, documentPartition]);
 
   // Auto-focus the address bar when a fresh web tab opens (no initial URL),
   // mirroring a browser's new-tab behavior.

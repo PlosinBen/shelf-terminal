@@ -367,15 +367,31 @@ export function webTabLabelOnNav(tab: Pick<Tab, 'label' | 'labelPinned'>, url: s
   try { return new URL(url).host || 'Web'; } catch { return 'Web'; }
 }
 
-export function setWebTabUrl(tabId: string, url: string) {
-  const projectIndex = projects.findIndex((project) => project.tabs.some((tab) => tab.id === tabId && tab.type === 'web'));
+function updateWebTab(tabId: string, update: (tab: Tab) => Tab) {
+  const matches = (tab: Tab) => tab.id === tabId && tab.type === 'web';
+  const projectIndex = projects.findIndex((project) => project.tabs.some(matches));
   if (projectIndex === -1) return;
+  const tab = projects[projectIndex].tabs.find(matches)!;
+  const nextTab = update(tab);
+  if (nextTab === tab) return;
   updateRuntime(projectIndex, (runtime) => ({
     ...runtime,
-    tabs: runtime.tabs.map((tab) => tab.id === tabId && tab.type === 'web'
-      ? { ...tab, url, label: webTabLabelOnNav(tab, url) }
-      : tab),
+    tabs: runtime.tabs.map((tab) => matches(tab) ? nextTab : tab),
   }));
+}
+
+export function setWebTabUrl(tabId: string, url: string, { inPage = false } = {}) {
+  updateWebTab(tabId, tab => ({
+    ...tab,
+    url,
+    label: inPage ? tab.label : webTabLabelOnNav(tab, url),
+  }));
+}
+
+export function setWebTabTitle(tabId: string, title: string) {
+  const label = title.trim();
+  if (!label || label === 'about:blank') return;
+  updateWebTab(tabId, tab => tab.labelPinned || tab.label === label ? tab : { ...tab, label });
 }
 
 export function reorderTabs(projectIndex: number, fromIndex: number, toIndex: number) {
