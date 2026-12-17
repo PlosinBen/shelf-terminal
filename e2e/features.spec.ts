@@ -452,7 +452,7 @@ test('Save to Default preserves Terminal, Web, and Agent runtime kinds', async (
   await saveRuntimeTab('Portal');
 
   await runtime.locator('.tab-add').click();
-  await runtime.locator('.context-menu-item', { hasText: 'Agent (Claude)' }).click();
+  await runtime.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Claude', exact: true }).click();
   await expect(runtime.locator('.tab-bar .tab', { hasText: 'Claude' })).toBeVisible({ timeout: 5_000 });
   await saveRuntimeTab('Claude');
 
@@ -497,7 +497,7 @@ test('Quick Commands list only Terminal targets and visibly refuse the current A
   await modalDismissed(panel);
 
   await runtime.locator('.tab-add').click();
-  await runtime.locator('.context-menu-item', { hasText: 'Agent (Claude)' }).click();
+  await runtime.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Claude', exact: true }).click();
   await expect(runtime.locator('.agent-view:visible')).toBeVisible({ timeout: 5_000 });
 
   await app.evaluate(({ ipcMain }, channel) => {

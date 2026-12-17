@@ -76,7 +76,7 @@ test.describe('unavailable persisted startup provider', () => {
     await worktree.locator('.conn-btn-cancel').click();
 
     await runtime.locator('.tab-add').click({ button: 'right' });
-    await runtime.locator('.context-menu-item', { hasText: 'Agent (Codex)' }).click();
+    await runtime.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Codex', exact: true }).click();
     await expect(runtime.locator('.agent-view:visible')).toBeVisible();
   });
 });

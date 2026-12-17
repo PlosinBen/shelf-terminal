@@ -1,5 +1,7 @@
 import { test as base, type ElectronApplication, type Page, expect } from '@playwright/test';
-import { connectToProject, stubLocalFonts } from './helpers';
+import { formatProjectsDocument } from '../src/main/projects/project-config-codec';
+import type { Project } from '../src/shared/projects';
+import { closeTestApp, connectToProject, stubLocalFonts } from './helpers';
 import { launchElectron } from './launch-electron';
 import path from 'path';
 import fs from 'fs';
@@ -24,16 +26,30 @@ const OTHER_ORIGIN = 'https://leaked.example.com';
 const test = base.extend<{ shelfApp: { app: ElectronApplication; page: Page } }>({
   shelfApp: async ({}, use) => {
     const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-ql-'));
+    const home = path.join(userDataDir, 'home');
+    fs.mkdirSync(home);
 
-    const project = {
+    const project: Project = {
       id: ACTIVE_ID,
       name: 'QuickLinks',
-      cwd: os.homedir(),
+      cwd: home,
       connection: { type: 'local' },
       maxTabs: 8,
+      initScript: null,
+      envPlain: {},
+      defaultTabs: [{ name: 'Terminal' }],
+      quickCommands: [],
+      featureNoteDir: null,
+      parentProjectId: null,
+      worktreeBranch: null,
+      baseBranch: null,
+      agentViews: {},
+      allowedAgentProviders: ['claude', 'copilot', 'codex', 'antigravity'],
     };
     const otherProject = { ...project, id: OTHER_ID, name: 'Other project', cwd: userDataDir };
-    fs.writeFileSync(path.join(userDataDir, 'projects.json'), JSON.stringify([project, otherProject]), 'utf-8');
+    const projects = formatProjectsDocument([project, otherProject]);
+    if (!projects.ok) throw new Error(projects.error.message);
+    fs.writeFileSync(path.join(userDataDir, 'projects.json'), projects.data, 'utf-8');
 
     // Grant file for the active project (surfaces in its + menu)...
     const activeDir = path.join(userDataDir, 'projects', ACTIVE_ID);
@@ -46,7 +62,7 @@ const test = base.extend<{ shelfApp: { app: ElectronApplication; page: Page } }>
 
     const app = await launchElectron({
       args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
-      env: { ...process.env, SHELF_TEST_MODE: '1', NODE_ENV: 'test' },
+      env: { ...process.env, HOME: home, SHELF_TEST_MODE: '1', NODE_ENV: 'test' },
     });
 
     let page: Page;
@@ -54,14 +70,17 @@ const test = base.extend<{ shelfApp: { app: ElectronApplication; page: Page } }>
       page = await app.firstWindow();
       await page.waitForSelector('.app', { timeout: 10_000 });
     } catch (err) {
-      await app.close().catch(() => {});
+      await closeTestApp(app);
       fs.rmSync(userDataDir, { recursive: true, force: true });
       throw err;
     }
 
-    await use({ app, page });
-    await app.close().catch(() => {});
-    fs.rmSync(userDataDir, { recursive: true, force: true });
+    try {
+      await use({ app, page });
+    } finally {
+      await closeTestApp(app);
+      fs.rmSync(userDataDir, { recursive: true, force: true });
+    }
   },
 });
 
@@ -126,10 +145,27 @@ test.describe('web quick-links (web-tab#10)', () => {
     });
     await settings.getByRole('button', { name: 'Close settings' }).click();
 
-    await page.locator('.tab-add').click();
+    await page.locator('.tab-add').press('Enter');
+    const menu = page.getByRole('group', { name: 'New tab types' });
+    await expect(menu.locator('.context-menu-section-heading')).toHaveText('Agent');
     await expect(shortcut).toHaveText('ArgoCD');
     await expect(shortcut).toHaveAttribute('title', ACTIVE_ORIGIN);
-    await shortcut.locator('..').screenshot({
+    const buttons = menu.getByRole('button');
+    await expect(buttons).toHaveText(['Terminal', 'Claude', 'Copilot', 'Codex', 'Antigravity', 'Web', 'ArgoCD']);
+    await expect(buttons.first()).toBeFocused();
+    for (let index = 1; index < await buttons.count(); index++) {
+      await page.keyboard.press('ArrowDown');
+      await expect(buttons.nth(index)).toBeFocused();
+    }
+    for (let index = await buttons.count() - 2; index >= 0; index--) {
+      await page.keyboard.press('ArrowUp');
+      await expect(buttons.nth(index)).toBeFocused();
+    }
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.tab-add')).toBeFocused();
+    await page.locator('.tab-add').click();
+    await expect(shortcut).toHaveText('ArgoCD');
+    await menu.screenshot({
       path: testInfo.outputPath('shelf-web-site-names-menu.png'),
       animations: 'disabled',
     });

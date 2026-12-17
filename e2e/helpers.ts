@@ -285,7 +285,7 @@ export async function stubLocalFonts(page: Page, families: string[] = []) {
  * Open a Claude agent tab on the active project. Assumes a project is already
  * created and visible in the sidebar (use `setupProject` from the calling
  * spec). Right-clicks the `+` tab-add button to open the kind menu, then
- * clicks "Agent (Claude)".
+ * clicks "Claude".
  *
  * In SHELF_TEST_MODE the renderer still sees `provider='claude'`, but the
  * agent-server swaps the backend for the fake provider — so prompts use
@@ -307,7 +307,7 @@ export async function openAgentTab(page: Page): Promise<void> {
 
 async function chooseAgentTab(page: Page) {
   await page.locator('.tab-add').click({ button: 'right' });
-  await page.locator('.context-menu-item', { hasText: 'Agent (Claude)' }).click();
+  await page.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Claude', exact: true }).click();
 }
 
 /** The + menu can open the first Agent without launching the default tabs. */

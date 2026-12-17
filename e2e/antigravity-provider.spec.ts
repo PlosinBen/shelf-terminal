@@ -34,7 +34,7 @@ isolatedHomeTest('Antigravity correlates ACP, wire and renderer stream decisions
   await page.locator('.sidebar-item', { hasText: 'Antigravity stream fixture' }).click();
   const runtime = await connectToProject(page);
   await runtime.locator('.tab-add').click({ button: 'right' });
-  await runtime.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
+  await runtime.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Antigravity', exact: true }).click();
   await runtime.locator('.agent-auth-pane:visible').getByRole('button', { name: 'Log in', exact: true }).click();
   await expect(runtime.locator('.agent-textarea:visible')).toBeEnabled();
 
@@ -177,7 +177,7 @@ isolatedHomeTest('Antigravity copies the manual sign-in URL and verifies the ori
   await page.locator('.sidebar-item', { hasText: 'Antigravity manual sign-in' }).click();
   const runtime = await connectToProject(page);
   await runtime.locator('.tab-add').click({ button: 'right' });
-  await runtime.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
+  await runtime.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Antigravity', exact: true }).click();
   await app.evaluate(({ shell }) => {
     (globalThis as any).__manualLoginExternalRequests = 0;
     shell.openExternal = async () => { (globalThis as any).__manualLoginExternalRequests++; };
@@ -255,7 +255,7 @@ isolatedHomeTest('Antigravity Gemini quota loads before the first turn and reach
   const status = runtime.locator('.agent-status-bar:visible');
   const openView = async (tabCount: number) => {
     await runtime.locator('.tab-add').click({ button: 'right' });
-    await runtime.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
+    await runtime.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Antigravity', exact: true }).click();
     await expect(tabs).toHaveCount(tabCount);
     await expect(runtime.locator('.agent-textarea:visible')).toBeEnabled();
   };
@@ -309,7 +309,7 @@ isolatedHomeTest('Antigravity requests quota after login and keeps the composer 
   await page.locator('.sidebar-item', { hasText: 'Antigravity quota login' }).click();
   const runtime = await connectToProject(page);
   await runtime.locator('.tab-add').click({ button: 'right' });
-  await runtime.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
+  await runtime.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Antigravity', exact: true }).click();
   const auth = runtime.locator('.agent-auth-pane:visible');
   await expect(auth).toBeVisible();
   expect(fs.existsSync(path.join(cwd, QUOTA.STARTED))).toBe(false);
@@ -363,7 +363,7 @@ isolatedHomeTest('Antigravity calls the same App MCP with each Project environme
     const runtime = await connectToProject(page);
     await expect(runtime.locator('.tab-bar .tab')).toHaveCount(1);
     await runtime.locator('.tab-add').click({ button: 'right' });
-    await runtime.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
+    await runtime.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Antigravity', exact: true }).click();
     await runtime.locator('.agent-auth-pane:visible').getByRole('button', { name: 'Log in', exact: true }).click();
     await sendAgentPrompt(runtime, CUSTOM_MCP.PROMPT);
     await expect(runtime.locator('.agent-msg-reply:visible').last()).toHaveText(JSON.stringify([{ type: 'text', text: marker }]));
@@ -383,7 +383,7 @@ isolatedHomeTest('Antigravity reads the uploaded file from the composer through 
   await page.locator('.sidebar-item', { hasText: 'Antigravity attachment fixture' }).click();
   const runtime = await connectToProject(page);
   await runtime.locator('.tab-add').click({ button: 'right' });
-  await runtime.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
+  await runtime.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Antigravity', exact: true }).click();
   await runtime.locator('.agent-auth-pane:visible').getByRole('button', { name: 'Log in', exact: true }).click();
   const input = runtime.locator('.agent-textarea:visible');
   await expect(input).toBeEnabled();
@@ -415,7 +415,7 @@ test('Antigravity manual View streams, shows the plan, restores Shelf MCP, disco
   const runtime = await connectToProject(page);
   await expect(runtime.locator('.tab-bar .tab')).toHaveCount(1);
   await runtime.locator('.tab-add').click({ button: 'right' });
-  await runtime.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
+  await runtime.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Antigravity', exact: true }).click();
   const auth = runtime.locator('.agent-auth-pane:visible');
   await expect(auth).toContainText('personal Google account');
   await expect(auth).toContainText('local macOS on Apple Silicon or Intel');
@@ -607,7 +607,7 @@ test('Antigravity Worktree Create previews cached choices and confirms them in t
   await parent.click();
   let runtime = await connectToProject(page);
   await runtime.locator('.tab-add').click({ button: 'right' });
-  await runtime.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
+  await runtime.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Antigravity', exact: true }).click();
   const auth = () => runtime.locator('.agent-auth-pane:visible');
   await expect(auth()).toBeVisible();
   const openCreate = async () => {
@@ -688,7 +688,7 @@ for (const selection of ['omitted', 'same', 'cross', 'profile'] as const) {
     let runtime = await connectToProject(page);
     await runtime.locator('.tab-add').click({ button: 'right' });
     const cross = selection === 'cross';
-    await runtime.locator('.context-menu-item', { hasText: cross ? 'Agent (Codex)' : 'Agent (Antigravity)' }).click();
+    await runtime.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: cross ? 'Codex' : 'Antigravity', exact: true }).click();
     const auth = () => runtime.locator('.agent-auth-pane:visible');
     const login = async () => {
       await expect(auth()).toContainText('personal Google account');
@@ -816,7 +816,7 @@ for (const failure of ['sign-in', 'capabilities'] as const) {
     await page.locator('.sidebar-item', { hasText: 'MCP recovery fixture' }).click();
     const parent = await connectToProject(page);
     await parent.locator('.tab-add').click({ button: 'right' });
-    await parent.locator('.context-menu-item', { hasText: 'Agent (Antigravity)' }).click();
+    await parent.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Antigravity', exact: true }).click();
     await parent.locator('.agent-auth-pane:visible').getByRole('button', { name: 'Log in', exact: true }).click();
     await expect(parent.locator('.agent-textarea:visible')).toBeEditable();
 

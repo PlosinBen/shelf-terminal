@@ -272,8 +272,17 @@ test('restores a sleeping consultation after restart and resumes its provider se
   await expect(fs.stat(targetContext(id))).resolves.toBeDefined();
   await page.getByRole('button', { name: 'Close Claude', exact: true }).click();
   await expect(page.locator('.agent-workspace')).toHaveCount(0);
-  await page.locator('.tab-add').click({ button: 'right' });
-  await page.getByRole('button', { name: 'Reopen Claude', exact: true }).click();
+  await page.locator('.tab-add').press('Enter');
+  const addMenu = page.getByRole('group', { name: 'New tab types' });
+  const reopen = addMenu.getByRole('button', { name: 'Reopen Claude', exact: true });
+  await expect(reopen).toBeVisible();
+  await addMenu.getByRole('button', { name: 'Web', exact: true }).focus();
+  await page.keyboard.press('ArrowUp');
+  await expect(reopen).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(addMenu.getByRole('button', { name: 'Web', exact: true })).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('region', { name: 'Consultations' }).getByRole('img', { name: 'Sleeping' })).toHaveCount(2);
   await app.close();
 

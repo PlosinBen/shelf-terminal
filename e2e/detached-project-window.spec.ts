@@ -300,9 +300,9 @@ test('detached worktree tabs follow the current parent provider ceiling', async 
   await expect(detached).toHaveURL(new RegExp(`detachedProject=${child.id}`));
   expect(await detached.evaluate(async () => (await window.shelfApi.project.getAll())[0].inheritedAgentProviders))
     .toEqual(['claude', 'codex']);
-  const providers = detached.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: /^Agent/ });
+  const menuButtons = detached.getByRole('group', { name: 'New tab types' }).getByRole('button');
   await detached.locator('.tab-add').click({ button: 'right' });
-  await expect(providers).toHaveText(['Agent (Claude)', 'Agent (Codex)']);
+  await expect(menuButtons).toHaveText(['Terminal', 'Claude', 'Codex', 'Web']);
   expect(await restrict(['claude', 'codex'], ['codex'])).toMatchObject({ ok: true });
-  await expect(providers).toHaveText(['Agent (Codex)']);
+  await expect(menuButtons).toHaveText(['Terminal', 'Codex', 'Web']);
 });

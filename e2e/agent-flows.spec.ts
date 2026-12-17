@@ -1850,7 +1850,7 @@ test.describe('agent flows via fake provider', () => {
     test('changes Copilot permission from the status bar immediately after double-Esc', async ({ shelfApp: { page: shell } }) => {
       const page = await setupProject(shell);
       await page.locator('.tab-add').click({ button: 'right' });
-      await page.locator('.context-menu-item', { hasText: 'Agent (Copilot)' }).click();
+      await page.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Copilot', exact: true }).click();
       const permission = page.locator('[data-config-key="nativePermission"]:visible');
       await expect(permission).toHaveText('Allow all: Off');
       await sendAgentPrompt(page, 'delay:10000|text:cancelled work');
@@ -1988,32 +1988,29 @@ test.describe('agent flows via fake provider', () => {
       await expect(menu).toBeVisible({ timeout: 5_000 });
       // One button per registry entry. Post-cutover: `copilot` IS the ACP backend
       // (no separate "Copilot ACP · dev" entry).
-      for (const label of ['Agent (Claude)', 'Agent (Copilot)', 'Agent (Codex)', 'Agent (Test Agent)']) {
-        await expect(menu.locator('.context-menu-item', { hasText: label })).toBeVisible();
+      for (const label of ['Claude', 'Copilot', 'Codex', 'Antigravity', 'Test Agent']) {
+        await expect(menu.getByRole('button', { name: label, exact: true })).toBeVisible();
       }
       await expect(menu.locator('.context-menu-item', { hasText: 'Copilot ACP' })).toHaveCount(0);
     });
 
     test('opens the explicitly selected provider and keeps open providers available until the tab limit', async ({ shelfApp: { page: shell } }) => {
       const page = await setupProject(shell);
-      const providers = [
-        { menu: 'Agent (Claude)', tab: 'Claude' },
-        { menu: 'Agent (Copilot)', tab: 'Copilot' },
-        { menu: 'Agent (Codex)', tab: 'Codex' },
-        { menu: 'Agent (Test Agent)', tab: 'Test Agent' },
-      ];
+      const providers = ['Claude', 'Copilot', 'Codex', 'Test Agent'];
+      const menu = page.getByRole('group', { name: 'New tab types' });
 
-      for (const [index, provider] of providers.entries()) {
+      for (const [index, name] of providers.entries()) {
+        const provider = menu.getByRole('button', { name, exact: true });
         await page.locator('.tab-add').click({ button: 'right' });
-        await page.locator('.context-menu-item', { hasText: provider.menu }).click();
-        const openedTab = page.locator('.tab-bar .tab', { hasText: provider.tab });
+        await provider.click();
+        const openedTab = page.locator('.tab-bar .tab', { hasText: name });
         await expect(openedTab).toHaveCount(1, { timeout: 5_000 });
 
         if (index < providers.length - 1) {
           await page.locator('.tab-add').click({ button: 'right' });
           // A provider is not a singleton: another View may use it. The total
           // tab limit, not the provider identity, controls whether tabs can open.
-          await expect(page.locator('.context-menu-item', { hasText: provider.menu })).toBeEnabled();
+          await expect(provider).toBeEnabled();
           await openedTab.click();
         }
       }
@@ -2029,7 +2026,7 @@ test.describe('agent flows via fake provider', () => {
       await expect(page.locator('.agent-msg-reply:visible').last()).toContainText('first-view-only');
 
       await page.locator('.tab-add').click({ button: 'right' });
-      const sameProvider = page.locator('.context-menu-item', { hasText: 'Agent (Claude)', exact: true });
+      const sameProvider = page.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Claude', exact: true });
       await expect(sameProvider).toBeEnabled();
       await sameProvider.click();
       const views = page.locator('.tab-bar .tab', { hasText: 'Claude' });
@@ -2047,7 +2044,7 @@ test.describe('agent flows via fake provider', () => {
     test('renders an internal provider name outside assistant replies', async ({ shelfApp: { page: shell } }) => {
       const page = await setupProject(shell);
       await page.locator('.tab-add').click({ button: 'right' });
-      await page.locator('.context-menu-item', { hasText: 'Agent (Test Agent)' }).click();
+      await page.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Test Agent', exact: true }).click();
 
       await expect(page.locator('.tab-bar .tab', { hasText: 'Test Agent' })).toBeVisible();
       await expect(page.locator('.agent-status-bar:visible')).toContainText('Test Agent');
@@ -2299,7 +2296,7 @@ test.describe('agent flows via fake provider', () => {
     test('completion summary renders as a normal assistant reply, not a task note', async ({ shelfApp: { page: shell } }) => {
       const page = await setupProject(shell);
       await page.locator('.tab-add').click({ button: 'right' });
-      await page.locator('.context-menu-item', { hasText: 'Agent (Copilot)' }).click();
+      await page.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Copilot', exact: true }).click();
       await expect(page.locator('.agent-view:visible')).toBeVisible({ timeout: 5_000 });
       await sendAgentPrompt(page, 'completion:final completion summary');
 
@@ -2312,7 +2309,7 @@ test.describe('agent flows via fake provider', () => {
     test('Copilot stays streaming until its delayed completion reply is visible', async ({ shelfApp: { page: shell } }) => {
       const page = await setupProject(shell);
       await page.locator('.tab-add').click({ button: 'right' });
-      await page.locator('.context-menu-item', { hasText: 'Agent (Copilot)' }).click();
+      await page.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Copilot', exact: true }).click();
       await expect(page.locator('.agent-view:visible')).toBeVisible({ timeout: 5_000 });
 
       const scenario = 'delay:1500|completion:autopilot completion boundary';
@@ -2778,7 +2775,7 @@ test.describe('agent flows via fake provider', () => {
   test('the native Clear History dialog takes Escape before the Agent stop gesture', async ({ shelfApp: { app, page: shell } }) => {
     const page = await setupProject(shell);
     await page.locator('.tab-add').click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Agent (Codex)' }).click();
+    await page.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Codex', exact: true }).click();
     const pane = page.locator('.agent-view:visible');
     const input = pane.locator('.agent-textarea');
     await expect(input).toBeEnabled();
@@ -3687,7 +3684,7 @@ test.describe('agent flows via fake provider', () => {
   test('Copilot can send another message after stopping a live prompt', async ({ shelfApp: { page: shell } }) => {
     const page = await setupProject(shell);
     await page.locator('.tab-add').click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Agent (Copilot)' }).click();
+    await page.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Copilot', exact: true }).click();
     await expect(page.locator('.agent-view:visible')).toBeVisible({ timeout: 5_000 });
     await sendAgentPrompt(page, 'delay:10000|text:cancelled-copilot-response');
     await expect(page.locator('.agent-loading')).toBeVisible({ timeout: 5_000 });
@@ -3710,7 +3707,7 @@ test.describe('agent flows via fake provider', () => {
   test('Copilot double-Esc stops late work even after the prompt reports idle', async ({ shelfApp: { page: shell } }) => {
     const page = await setupProject(shell);
     await page.locator('.tab-add').click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Agent (Copilot)' }).click();
+    await page.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Copilot', exact: true }).click();
     await expect(page.locator('.agent-view:visible')).toBeVisible({ timeout: 5_000 });
 
     await sendAgentPrompt(page, 'late_chunk:1500:must-not-arrive');
@@ -3728,7 +3725,7 @@ test.describe('agent flows via fake provider', () => {
   test('typing between Escape presses does not stop idle Copilot work', async ({ shelfApp: { page: shell } }) => {
     const page = await setupProject(shell);
     await page.locator('.tab-add').click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Agent (Copilot)' }).click();
+    await page.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Copilot', exact: true }).click();
     await expect(page.locator('.agent-view:visible')).toBeVisible({ timeout: 5_000 });
 
     await sendAgentPrompt(page, 'late_chunk:1500:copilot-still-running');
@@ -3746,7 +3743,7 @@ test.describe('agent flows via fake provider', () => {
   test('Codex double-Esc stops late work even after the turn reports idle', async ({ shelfApp: { page: shell } }) => {
     const page = await setupProject(shell);
     await page.locator('.tab-add').click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Agent (Codex)' }).click();
+    await page.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Codex', exact: true }).click();
     await expect(page.locator('.agent-view:visible')).toBeVisible({ timeout: 5_000 });
 
     await sendAgentPrompt(page, 'late_chunk:1500:codex-must-not-arrive');
@@ -4371,7 +4368,7 @@ test.describe('skill-name slash commands', () => {
     await createSkill(shell, 'dev-flow');
     const page = await setupProject(shell);
     await page.locator('.tab-add').click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Agent (Codex)' }).click();
+    await page.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Codex', exact: true }).click();
     await expect(page.locator('.agent-textarea:visible')).toBeEnabled();
     await sendAgentPrompt(page, '/dev-flow legacy');
     await expect(page.locator('.agent-messages:visible')).toContainText('App skill my-skill: legacy');
@@ -4427,7 +4424,7 @@ test.describe('skill-name slash commands', () => {
     await createSkill(shell);
     const page = await setupProject(shell);
     await page.locator('.tab-add').click({ button: 'right' });
-    await page.locator('.context-menu-item', { hasText: 'Agent (Copilot)' }).click();
+    await page.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Copilot', exact: true }).click();
     const input = page.locator('.agent-textarea:visible');
     await expect(input).toBeEnabled();
     await input.fill('/my-');

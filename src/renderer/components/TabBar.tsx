@@ -12,7 +12,7 @@ import {
   setTabColor,
 } from '../store';
 import { emit, emitCloseTab, emitNewAgentTab, emitUpdateProject, Events } from '../events';
-import { isAgentProvider, providerLabel, projectAgentProviderEntries } from '@shared/agent-providers';
+import { isAgentProvider, providerLabel, projectAgentProviderEntries, type AgentProvider } from '@shared/agent-providers';
 import { AgentProviderIcon } from './AgentProviderIcon';
 import { runtimeTabToTemplate } from '../tab-default-template';
 import { clampMenuPosition } from '../menu-position';
@@ -74,6 +74,13 @@ export function TabBar() {
   // user approves a web.fetch). Scoped by project id — never app-wide grants.
   const [webShortcuts, setWebShortcuts] = useState<{ origin: string; label?: string }[]>([]);
   const [consultationOwners, setConsultationOwners] = useState<string[]>([]);
+  const agentProviders = addMenu ? projectAgentProviderEntries(project, import.meta.env.DEV) : [];
+  const reopenableOwners = addMenu && project ? consultationOwners.flatMap<{ sessionId: string; provider: AgentProvider; label: string }>(sessionId => {
+    const view = project.agentViews[sessionId];
+    const provider = view?.provider;
+    if (!isAgentProvider(provider) || project.tabs.some(tab => tab.sessionId === sessionId)) return [];
+    return [{ sessionId, provider, label: view.name ?? providerLabel(provider) }];
+  }) : [];
   const inputRef = useRef<HTMLInputElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
   const activeTabRef = useRef<HTMLDivElement>(null);
@@ -433,32 +440,28 @@ export function TabBar() {
             Terminal
           </button>
           <div className="context-menu-divider" />
-          {/* One button per provider, from the single-source registry.
-              Add a provider = one registry entry. */}
-          {projectAgentProviderEntries(project, import.meta.env.DEV).map(([id, meta]) => (
+          {(agentProviders.length > 0 || reopenableOwners.length > 0) && (
+            <div className="context-menu-section context-menu-section-heading" aria-hidden="true">Agent</div>
+          )}
+          {agentProviders.map(([id, meta]) => (
             <button
               key={id}
               className="context-menu-item"
               onClick={() => { if (projectId) emitNewAgentTab(projectId, id); setAddMenu(null); }}
             >
-              Agent ({meta.label})
+              {meta.label}
             </button>
           ))}
-          {consultationOwners.map(sessionId => {
-            const view = project.agentViews[sessionId];
-            const provider = view?.provider;
-            if (!isAgentProvider(provider) || project.tabs.some(tab => tab.sessionId === sessionId)) return null;
-            return (
-              <button
-                key={sessionId}
-                className="context-menu-item"
-                onClick={() => { emitNewAgentTab(project.id, provider, sessionId); setAddMenu(null); }}
-              >
-                Reopen {view.name ?? providerLabel(provider)}
-              </button>
-            );
-          })}
-          <div className="context-menu-divider" />
+          {reopenableOwners.map(({ sessionId, provider, label }) => (
+            <button
+              key={sessionId}
+              className="context-menu-item"
+              onClick={() => { emitNewAgentTab(project.id, provider, sessionId); setAddMenu(null); }}
+            >
+              Reopen {label}
+            </button>
+          ))}
+          {(agentProviders.length > 0 || reopenableOwners.length > 0) && <div className="context-menu-divider" />}
           <button
             className="context-menu-item"
             onClick={() => { if (projectId) emit(Events.NEW_WEB_TAB, projectId); setAddMenu(null); }}

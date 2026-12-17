@@ -21,7 +21,6 @@ test.use({ homeProjectDirectories: false, isolatedLocalHome: true });
 
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 const OFFICIAL_LABEL = 'Codex';
-const OFFICIAL_MENU_LABEL = `Agent (${OFFICIAL_LABEL})`;
 
 async function setupProject(page: Page) {
   await page.locator('.sidebar-btn', { hasText: '+' }).click();
@@ -37,7 +36,7 @@ async function setupProject(page: Page) {
 
 async function openAgentTab(page: Page, menuLabel: string) {
   await page.locator('.tab-add').click({ button: 'right' });
-  await page.locator('.context-menu-item', { hasText: menuLabel }).click();
+  await page.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: menuLabel, exact: true }).click();
   await expect(page.locator('.agent-view:visible')).toBeVisible({ timeout: 5_000 });
   await expect(page.locator('.agent-textarea:visible')).toBeEnabled({ timeout: 5_000 });
 }
@@ -94,7 +93,7 @@ test.describe('Codex idle recovery', () => {
       const settings = await window.shelfApi.settings.load();
       await window.shelfApi.settings.save({ ...settings, logLevel: 'info', agentIdleTeardownMinutes: 0.015 });
     });
-    await openAgentTab(page, OFFICIAL_MENU_LABEL);
+    await openAgentTab(page, OFFICIAL_LABEL);
     const pane = page.locator('.agent-view:visible');
     const input = pane.locator('.agent-textarea');
     const messages = pane.locator('.agent-messages');
@@ -125,7 +124,7 @@ test.describe('Codex idle recovery', () => {
 test.describe('Canonical Codex provider renderer flow', () => {
   test('double Escape confirms stop before restore and drains accepted inputs in order', async ({ shelfApp: { page: shell, userDataDir } }) => {
     const page = await setupProject(shell);
-    await openAgentTab(page, OFFICIAL_MENU_LABEL);
+    await openAgentTab(page, OFFICIAL_LABEL);
     const pane = page.locator('.agent-view:visible');
     const input = pane.locator('.agent-textarea');
     const replies = pane.locator('.agent-msg-reply');
@@ -233,7 +232,7 @@ test.describe('Canonical Codex provider renderer flow', () => {
   test('canonical Codex persists only the canonical session key', async ({ shelfApp: { page: shell, userDataDir } }) => {
     const page = await setupProject(shell);
 
-    await openAgentTab(page, OFFICIAL_MENU_LABEL);
+    await openAgentTab(page, OFFICIAL_LABEL);
 
     await sendAgentPrompt(page, 'text:official-isolated');
     await expect(page.locator('.agent-messages:visible')).toContainText('official-isolated', { timeout: 8_000 });
@@ -249,7 +248,7 @@ test.describe('Canonical Codex provider renderer flow', () => {
 
   test('Codex web searches render as bodyless fold cards', async ({ shelfApp: { page: shell } }) => {
     const page = await setupProject(shell);
-    await openAgentTab(page, OFFICIAL_MENU_LABEL);
+    await openAgentTab(page, OFFICIAL_LABEL);
 
     await sendAgentPrompt(page, 'websearch:Codex app server protocol');
 
@@ -264,7 +263,7 @@ test.describe('Codex restore authentication', () => {
   test.use({ loginSuccess: true });
   test('opens AuthPane for a background restore and returns to the same conversation', async ({ shelfApp: { page: shell } }) => {
     const page = await setupProject(shell);
-    await openAgentTab(page, OFFICIAL_MENU_LABEL);
+    await openAgentTab(page, OFFICIAL_LABEL);
     const pane = page.locator('.agent-view:visible');
     const viewId = await pane.getAttribute(LINK_OPEN.viewAttribute);
     await sendAgentPrompt(page, `${FAKE_STOP.RECOVER_AUTH}|text:reply before authentication|delay:15000`);

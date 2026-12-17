@@ -12,7 +12,7 @@ test('Copilot displays validated context usage and keeps normal replies', async 
   const page = await connectToProject(shell);
   await expect(page.locator('.tab-bar .tab')).toHaveCount(1);
   await page.locator('.tab-add').click({ button: 'right' });
-  await page.locator('.context-menu-item', { hasText: 'Agent (Copilot)' }).click();
+  await page.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Copilot', exact: true }).click();
   await expect(page.locator('.agent-textarea:visible')).toBeEnabled();
 
   await sendAgentPrompt(page, 'Observe token usage');

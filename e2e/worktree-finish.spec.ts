@@ -218,7 +218,7 @@ test.describe('finish worktree gate', () => {
     await expect(runtime.locator('.tab-bar .tab')).toHaveCount(1);
     const terminal = await runtime.locator('.terminal-container:visible').elementHandle();
     await runtime.locator('.tab-add').click({ button: 'right' });
-    await runtime.locator('.context-menu-item', { hasText: 'Agent (Claude)' }).click();
+    await runtime.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Claude', exact: true }).click();
     const textarea = runtime.locator('.agent-textarea:visible');
     await expect(textarea).toBeVisible({ timeout: 5_000 });
     await textarea.fill('merge-only-conversation');
@@ -430,7 +430,7 @@ test.describe('finish worktree gate', () => {
     await page.locator('.sidebar-item.worktree-child', { hasText: 'feature' }).click();
     const runtime = await connectToProject(page);
     await runtime.locator('.tab-add').click({ button: 'right' });
-    await runtime.locator('.context-menu-item', { hasText: 'Agent (Claude)' }).click();
+    await runtime.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Claude', exact: true }).click();
     const textarea = runtime.locator('.agent-textarea:visible');
     await expect(textarea).toBeVisible({ timeout: 5_000 });
     await textarea.fill('delay:800|worktree_finish');
@@ -460,7 +460,7 @@ test.describe('finish worktree gate', () => {
     await child.click();
     const runtime = await connectToProject(page);
     await runtime.locator('.tab-add').click({ button: 'right' });
-    await runtime.locator('.context-menu-item', { hasText: 'Agent (Claude)' }).click();
+    await runtime.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Claude', exact: true }).click();
     const input = runtime.locator('.agent-textarea:visible');
     const targetBefore = git(base, ['rev-parse', 'main']);
     const source = git(feature, ['rev-parse', 'HEAD']);

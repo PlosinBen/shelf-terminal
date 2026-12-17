@@ -25,7 +25,7 @@ test('memory display defaults off and can be enabled and disabled for both statu
   const page = await setupProject(shell);
   const agentMemory = page.locator('.agent-status-memory');
   await page.locator('.tab-add').click({ button: 'right' });
-  await page.locator('.context-menu-item', { hasText: 'Agent (Claude)' }).click();
+  await page.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Claude', exact: true }).click();
 
   await expect(page.locator('.agent-status-bar:visible')).toBeVisible();
   await expect(agentMemory).toHaveCount(0);

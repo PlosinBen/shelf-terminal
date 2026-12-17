@@ -102,7 +102,7 @@ export function deployedFileTree(container: string): string[] {
 /** Open a Copilot agent tab (mirrors openAgentTab, which opens Claude). */
 export async function openCopilotAgentTab(page: Page): Promise<void> {
   await page.locator('.tab-add').click({ button: 'right' });
-  await page.locator('.context-menu-item', { hasText: 'Agent (Copilot)' }).click();
+  await page.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Copilot', exact: true }).click();
   await expect(page.locator('.agent-view:visible')).toBeVisible({ timeout: 5_000 });
   await expect(page.locator('.agent-textarea:visible')).toBeVisible();
 }
@@ -110,14 +110,14 @@ export async function openCopilotAgentTab(page: Page): Promise<void> {
 /** Open a Codex agent tab. */
 export async function openCodexAgentTab(page: Page): Promise<void> {
   await page.locator('.tab-add').click({ button: 'right' });
-  await page.locator('.context-menu-item', { hasText: 'Agent (Codex)' }).click();
+  await page.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Codex', exact: true }).click();
   await expect(page.locator('.agent-view:visible')).toBeVisible({ timeout: 5_000 });
 }
 
 /** Open the temporary official Codex SDK provider tab. */
 export async function openCodexOfficialAgentTab(page: Page): Promise<void> {
   await page.locator('.tab-add').click({ button: 'right' });
-  await page.locator('.context-menu-item', { hasText: 'Agent (Codex)' }).click();
+  await page.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Codex', exact: true }).click();
   await expect(page.locator('.agent-view:visible')).toBeVisible({ timeout: 5_000 });
 }
 

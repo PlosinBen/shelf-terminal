@@ -54,7 +54,7 @@ test.describe('automatic Agent View names', () => {
     let names = tabs.locator('.tab-label');
     const openCopilot = async (count: number) => {
       await page.locator('.tab-add').click({ button: 'right' });
-      await page.locator('.context-menu-item', { hasText: 'Agent (Copilot)' }).click();
+      await page.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Copilot', exact: true }).click();
       await expect(tabs).toHaveCount(count);
     };
     await tabs.first().dblclick();

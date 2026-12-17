@@ -294,7 +294,7 @@ test.describe('agent init-readiness gate', () => {
     test('starting covers the pane with the overlay, then clears on ready', async ({ shelfApp: { page: shell } }) => {
       const page = await setupProject(shell);
       await page.locator('.tab-add').click({ button: 'right' });
-      await page.locator('.context-menu-item', { hasText: 'Agent (Codex)' }).click();
+      await page.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Codex', exact: true }).click();
 
       // While caps are delayed (init 'starting') the overlay covers the pane
       // with a phase label — which phase depends on where init is (the caps

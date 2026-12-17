@@ -43,7 +43,7 @@ test('only explicit startup success clears the warning, and status is tab-local'
   await expect(page.locator('.agent-shelf-mcp-banner:visible')).toContainText('Local endpoint could not start');
   // An independent Agent must not inherit another tab's failure.
   await page.locator('.tab-add').click({ button: 'right' });
-  await page.locator('.context-menu-item', { hasText: 'Agent (Copilot)' }).click();
+  await page.getByRole('group', { name: 'New tab types' }).getByRole('button', { name: 'Copilot', exact: true }).click();
   await expect(page.locator('.agent-textarea:visible')).toBeEnabled();
   await expect(page.locator('.agent-shelf-mcp-banner:visible')).toHaveCount(0);
   await page.locator('.tab-bar .tab', { hasText: 'Claude' }).click();

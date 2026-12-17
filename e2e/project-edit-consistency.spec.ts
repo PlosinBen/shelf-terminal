@@ -297,7 +297,7 @@ test('Project Edit persists shared provider restrictions and filters the new tab
   await runtime.setViewportSize({ width: 1000, height: 900 });
   await runtime.locator('.tab-add').click({ button: 'right' });
   const menu = runtime.getByRole('group', { name: 'New tab types' });
-  await expect(menu.getByRole('button', { name: /^Agent/ })).toHaveText(['Agent (Claude)', 'Agent (Codex)']);
+  await expect(menu.getByRole('button')).toHaveText(['Terminal', 'Claude', 'Codex', 'Web']);
   await runtime.screenshot({ path: testInfo.outputPath('tab-add-filtered-providers.png'), animations: 'disabled' });
   await runtime.keyboard.press('Escape');
 
@@ -309,6 +309,10 @@ test('Project Edit persists shared provider restrictions and filters the new tab
   expect(await stored()).toMatchObject({
     allowedAgentProviders: [], autopilotCreateWorktrees: true, allowConsultation: false,
   });
+  await runtime.locator('.tab-add').click();
+  await expect(menu.getByRole('button')).toHaveText(['Terminal', 'Web']);
+  await expect(menu.locator('.context-menu-section-heading')).toHaveCount(0);
+  await runtime.keyboard.press('Escape');
   await edit(page);
   await expect(providers.getByRole('checkbox', { checked: true })).toHaveCount(0);
   await expect(autopilot).toBeChecked();
