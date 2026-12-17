@@ -413,9 +413,54 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
           "minLength": 1,
           "type": "string",
         },
+        "referenceNotes": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string",
+              },
+              "revision": {
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991,
+                "type": "integer",
+              },
+            },
+            "required": [
+              "id",
+              "revision",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
         "taskId": {
           "minLength": 1,
           "type": "string",
+        },
+        "workNote": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string",
+            },
+            "revision": {
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "type": "integer",
+            },
+          },
+          "required": [
+            "id",
+            "revision",
+          ],
+          "type": "object",
         },
       },
       "required": [
@@ -470,10 +515,55 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
           ],
           "type": "string",
         },
+        "referenceNotes": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string",
+              },
+              "revision": {
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991,
+                "type": "integer",
+              },
+            },
+            "required": [
+              "id",
+              "revision",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
         "taskId": {
           "description": "Active task owned by this parent. Omit to create a task with its first worker.",
           "minLength": 1,
           "type": "string",
+        },
+        "workNote": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string",
+            },
+            "revision": {
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "type": "integer",
+            },
+          },
+          "required": [
+            "id",
+            "revision",
+          ],
+          "type": "object",
         },
       },
       "required": [
@@ -592,6 +682,51 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
         "delegationId": {
           "type": "string",
         },
+        "referenceNotes": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string",
+              },
+              "revision": {
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991,
+                "type": "integer",
+              },
+            },
+            "required": [
+              "id",
+              "revision",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "workNote": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string",
+            },
+            "revision": {
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "type": "integer",
+            },
+          },
+          "required": [
+            "id",
+            "revision",
+          ],
+          "type": "object",
+        },
       },
       "required": [
         "delegationId",
@@ -600,6 +735,49 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
       "type": "object",
     },
     "name": "shelf_send_delegation",
+  },
+  {
+    "description": "As the assigning parent, reclaim a Work Note or accept it as Done. Supply its current revision and delegation ID.",
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "action": {
+          "enum": [
+            "reclaim",
+            "accept",
+          ],
+          "type": "string",
+        },
+        "assignmentId": {
+          "minLength": 1,
+          "type": "string",
+        },
+        "delegationId": {
+          "minLength": 1,
+          "type": "string",
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string",
+        },
+        "revision": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "type": "integer",
+        },
+      },
+      "required": [
+        "id",
+        "revision",
+        "delegationId",
+        "assignmentId",
+        "action",
+      ],
+      "type": "object",
+    },
+    "name": "shelf_change_note_assignment",
   },
   {
     "description": "Read intervention, availability, delivery and pending-result status. Autopilot also returns child execution state and activeWorkId while an assignment is outstanding, including the first assignment. Omit delegationId to list your delegations.",
@@ -635,7 +813,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_report_progress",
   },
   {
-    "description": "As the delegated worker, explicitly submit the final plain-text result of the current phase. Autopilot accepts queued questions and results; include the workId from the assignment. Manual delegation allows one uncollected result. The delegation stays active for subsequent tasks.",
+    "description": "As the delegated worker, submit a plain-text question or result for the current workId. For a Work Note assignment, re-read the Note immediately before submitting and include its current workNoteRevision. A revision conflict requires another read. The delegation stays active.",
     "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "properties": {
@@ -647,6 +825,11 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
         },
         "workId": {
           "type": "string",
+        },
+        "workNoteRevision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer",
         },
       },
       "required": [
@@ -918,6 +1101,51 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
             "type": "string",
           },
           "type": "array",
+        },
+        "referenceNotes": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string",
+              },
+              "revision": {
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991,
+                "type": "integer",
+              },
+            },
+            "required": [
+              "id",
+              "revision",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "workNote": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string",
+            },
+            "revision": {
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "type": "integer",
+            },
+          },
+          "required": [
+            "id",
+            "revision",
+          ],
+          "type": "object",
         },
       },
       "type": "object",
@@ -1413,9 +1641,54 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
           "minLength": 1,
           "type": "string",
         },
+        "referenceNotes": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string",
+              },
+              "revision": {
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991,
+                "type": "integer",
+              },
+            },
+            "required": [
+              "id",
+              "revision",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
         "taskId": {
           "minLength": 1,
           "type": "string",
+        },
+        "workNote": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string",
+            },
+            "revision": {
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "type": "integer",
+            },
+          },
+          "required": [
+            "id",
+            "revision",
+          ],
+          "type": "object",
         },
       },
       "required": [
@@ -1473,10 +1746,55 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
           ],
           "type": "string",
         },
+        "referenceNotes": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string",
+              },
+              "revision": {
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991,
+                "type": "integer",
+              },
+            },
+            "required": [
+              "id",
+              "revision",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
         "taskId": {
           "description": "Active task owned by this parent. Omit to create a task with its first worker.",
           "minLength": 1,
           "type": "string",
+        },
+        "workNote": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string",
+            },
+            "revision": {
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "type": "integer",
+            },
+          },
+          "required": [
+            "id",
+            "revision",
+          ],
+          "type": "object",
         },
       },
       "required": [
@@ -1612,6 +1930,51 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
         "delegationId": {
           "type": "string",
         },
+        "referenceNotes": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string",
+              },
+              "revision": {
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991,
+                "type": "integer",
+              },
+            },
+            "required": [
+              "id",
+              "revision",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "workNote": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string",
+            },
+            "revision": {
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "type": "integer",
+            },
+          },
+          "required": [
+            "id",
+            "revision",
+          ],
+          "type": "object",
+        },
       },
       "required": [
         "delegationId",
@@ -1620,6 +1983,52 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
       "type": "object",
     },
     "name": "shelf_send_delegation",
+  },
+  {
+    "description": "As the assigning parent, reclaim a Work Note or accept it as Done. Supply its current revision and delegation ID.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "properties": {
+        "action": {
+          "enum": [
+            "reclaim",
+            "accept",
+          ],
+          "type": "string",
+        },
+        "assignmentId": {
+          "minLength": 1,
+          "type": "string",
+        },
+        "delegationId": {
+          "minLength": 1,
+          "type": "string",
+        },
+        "id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string",
+        },
+        "revision": {
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991,
+          "type": "integer",
+        },
+      },
+      "required": [
+        "id",
+        "revision",
+        "delegationId",
+        "assignmentId",
+        "action",
+      ],
+      "type": "object",
+    },
+    "name": "shelf_change_note_assignment",
   },
   {
     "description": "Read intervention, availability, delivery and pending-result status. Autopilot also returns child execution state and activeWorkId while an assignment is outstanding, including the first assignment. Omit delegationId to list your delegations.",
@@ -1661,7 +2070,7 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
     "name": "shelf_report_progress",
   },
   {
-    "description": "As the delegated worker, explicitly submit the final plain-text result of the current phase. Autopilot accepts queued questions and results; include the workId from the assignment. Manual delegation allows one uncollected result. The delegation stays active for subsequent tasks.",
+    "description": "As the delegated worker, submit a plain-text question or result for the current workId. For a Work Note assignment, re-read the Note immediately before submitting and include its current workNoteRevision. A revision conflict requires another read. The delegation stays active.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -1676,6 +2085,11 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
         },
         "workId": {
           "type": "string",
+        },
+        "workNoteRevision": {
+          "maximum": 9007199254740991,
+          "minimum": 1,
+          "type": "integer",
         },
       },
       "required": [
@@ -1985,6 +2399,51 @@ exports[`Shelf tool contracts across Claude SDK and HTTP MCP > preserves each ad
             "type": "string",
           },
           "type": "array",
+        },
+        "referenceNotes": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string",
+              },
+              "revision": {
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991,
+                "type": "integer",
+              },
+            },
+            "required": [
+              "id",
+              "revision",
+            ],
+            "type": "object",
+          },
+          "type": "array",
+        },
+        "workNote": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string",
+            },
+            "revision": {
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991,
+              "type": "integer",
+            },
+          },
+          "required": [
+            "id",
+            "revision",
+          ],
+          "type": "object",
         },
       },
       "type": "object",
