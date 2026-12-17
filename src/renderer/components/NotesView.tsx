@@ -250,11 +250,14 @@ function ProjectNotes({
             {legacyApp.length > 0 && <div className="notes-legacy-footer"><PanelButton onClick={() => setView('legacy')}>Legacy App notes</PanelButton></div>}
           </>
         )}
-      {newMenu && <ShelfModalSurface label="New note" initialFocus="button" dismiss={() => setNewMenu(false)} className="notes-new-menu">
-        <PanelButton onClick={handleNew}>Blank note</PanelButton>
-        <PanelButton onClick={() => { setNewMenu(false); setImportMode('local'); }}>Import local files</PanelButton>
-        {remote && <PanelButton onClick={() => { setNewMenu(false); setImportMode('remote'); }}>Import remote files</PanelButton>}
-        <PanelButton onClick={() => setNewMenu(false)}>Cancel</PanelButton>
+      {newMenu && <ShelfModalSurface innerDialog initialFocus="button" dismiss={() => setNewMenu(false)} className="notes-new-menu-surface">
+        <section className="notes-new-menu" role="dialog" aria-modal="true" aria-label="New note">
+          <h2>New note</h2>
+          <PanelButton onClick={handleNew}>Blank note</PanelButton>
+          <PanelButton onClick={() => { setNewMenu(false); setImportMode('local'); }}>Import local files</PanelButton>
+          {remote && <PanelButton onClick={() => { setNewMenu(false); setImportMode('remote'); }}>Import remote files</PanelButton>}
+          <PanelButton className="notes-new-cancel" onClick={() => setNewMenu(false)}>Cancel</PanelButton>
+        </section>
       </ShelfModalSurface>}
       {ImportDialog && importMode && projectId && <ImportDialog projectId={projectId} mode={importMode} onClose={() => setImportMode(null)} onChanged={changed} />}
     </RightPanel>

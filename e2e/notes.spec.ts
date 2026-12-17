@@ -260,9 +260,10 @@ test.describe('Notes panel', () => {
     await panel.getByRole('button', { name: 'New note' }).click();
     await expect(page.getByRole('button', { name: 'Import local files' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Import remote files' })).toBeVisible();
-    await page.getByRole('dialog', { name: 'New note' }).screenshot({
-      scale: 'css', path: testInfo.outputPath('notes-new-remote.png'),
-    });
+    const menu = page.getByRole('dialog', { name: 'New note' });
+    await expect(menu).toHaveCSS('width', '360px');
+    await expect(menu.getByRole('heading', { name: 'New note' })).toBeVisible();
+    await menu.screenshot({ scale: 'css', path: testInfo.outputPath('notes-new-remote.png') });
   });
 
   test('NotesData leaves existing untitled notes unchanged after reading', async () => {

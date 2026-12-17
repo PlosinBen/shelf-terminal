@@ -1518,9 +1518,36 @@ button.git-line-number:hover {
   border-top: 1px solid var(--border);
 }
 
+.shelf-modal-surface.notes-new-menu-surface[open] {
+  display: grid;
+  place-items: center;
+  background: var(--scrim);
+}
+
 .notes-new-menu {
   display: grid;
   gap: var(--space-2);
+  width: min(360px, calc(100% - 2 * var(--space-4)));
+  max-height: 90%;
+  overflow: auto;
+  padding: var(--space-4);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--elevation-dialog);
+}
+
+.notes-new-menu h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.notes-new-menu .panel-button {
+  text-align: start;
+}
+
+.notes-new-menu .notes-new-cancel {
+  justify-self: end;
 }
 
 .notes-view .notes-list-time {
