@@ -1,16 +1,26 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useStore } from '../../store';
-import type { WebSessionEntry, WebGrantsByProject } from '@shared/web-session';
+import { WEB_ORIGIN_LABEL_MAX_LENGTH, type WebSessionEntry, type WebGrantsByProject, type WebOriginLabels } from '@shared/web-session';
 
-// Settings → Web: manage the shared web session.
-//   - Logged-in sessions (hygiene): see what you're logged into, log out.
-//   - Agent grants (security): per-project origins the agent may call with your
-//     session; granted via the permission prompt, revocable here.
+function SiteIdentity({ origin, label }: { origin: string; label?: string }) {
+  return (
+    <span className="web-list-stack">
+      <span className="web-list-main">{label ?? origin}</span>
+      {label && <span className="web-list-origin">{origin}</span>}
+    </span>
+  );
+}
 
 export function WebSettingsTab() {
   const { projects } = useStore();
   const [sessions, setSessions] = useState<WebSessionEntry[] | null>(null);
   const [grants, setGrants] = useState<WebGrantsByProject | null>(null);
+  const [labels, setLabels] = useState<WebOriginLabels | null>(null);
+  const [edit, setEdit] = useState<{ origin: string; label: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [labelError, setLabelError] = useState('');
+  const restoreRenameFocus = useRef<string | null>(null);
+  const focusInput = useCallback((input: HTMLInputElement | null) => input?.focus(), []);
 
   const refresh = useCallback(() => {
     window.shelfApi.web.listSessions().then(setSessions).catch(() => setSessions([]));
@@ -18,6 +28,15 @@ export function WebSettingsTab() {
   }, []);
 
   useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => {
+    let current = true;
+    window.shelfApi.web.listOriginLabels().then(result => {
+      if (current) setLabels(result);
+    }).catch(() => {
+      if (current) setLabelError('Could not load site names. Reopen Settings to retry.');
+    });
+    return () => { current = false; };
+  }, []);
 
   const nameFor = (projectId: string) =>
     projects.find((p) => p.id === projectId)?.name ?? projectId;
@@ -38,6 +57,27 @@ export function WebSettingsTab() {
   };
 
   const grantEntries = Object.entries(grants ?? {});
+  const siteOrigins = [...new Set([...grantEntries.flatMap(([, origins]) => origins), ...Object.keys(labels ?? {})])].sort();
+
+  const closeEditor = () => {
+    restoreRenameFocus.current = edit?.origin ?? null;
+    setLabelError('');
+    setEdit(null);
+  };
+
+  const saveLabel = async () => {
+    if (!edit || saving) return;
+    setSaving(true);
+    setLabelError('');
+    try {
+      setLabels(await window.shelfApi.web.setOriginLabel(edit.origin, edit.label));
+      closeEditor();
+    } catch {
+      setLabelError('Could not save site name. Try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <div className="web-settings">
@@ -62,6 +102,59 @@ export function WebSettingsTab() {
         </ul>
       )}
 
+      <section aria-labelledby="site-names-heading">
+        <h3 className="settings-section-title" id="site-names-heading">Site names</h3>
+        <p className="settings-hint">Optional display names for granted sites. Applies across all projects in the + Web menu.</p>
+        {labelError && <p className="web-label-error" role="alert">{labelError}</p>}
+        {labels && grants && (siteOrigins.length === 0 ? (
+          <p className="settings-hint">No granted sites yet.</p>
+        ) : (
+          <ul className="web-list">
+            {siteOrigins.map(origin => (
+              <li key={origin} className="web-list-item">
+                {edit?.origin === origin ? (
+                  <form className="web-label-editor focus-ring-fields" onSubmit={event => {
+                    event.preventDefault();
+                    void saveLabel();
+                  }} onKeyDown={event => {
+                    if (event.key === 'Escape' && !event.nativeEvent.isComposing && !saving) closeEditor();
+                  }}>
+                    <div className="web-list-stack">
+                      <input
+                        aria-label={`Display name for ${origin}`}
+                        placeholder="Display name (empty to clear)"
+                        value={edit.label}
+                        maxLength={WEB_ORIGIN_LABEL_MAX_LENGTH}
+                        readOnly={saving}
+                        ref={focusInput}
+                        onChange={event => setEdit({ origin, label: event.target.value })}
+                      />
+                      <span className="web-list-origin">{origin}</span>
+                    </div>
+                    <button className="web-list-action" type="submit" disabled={saving}>Save</button>
+                    <button className="web-list-action" type="button" onClick={closeEditor} disabled={saving}>Cancel</button>
+                  </form>
+                ) : (
+                  <>
+                    <SiteIdentity origin={origin} label={labels[origin]} />
+                    <button className="web-list-action" ref={button => {
+                      if (button && origin === restoreRenameFocus.current) {
+                        button.focus();
+                        restoreRenameFocus.current = null;
+                      }
+                    }} disabled={saving} onClick={() => {
+                      setLabelError('');
+                      setEdit({ origin, label: labels[origin] ?? '' });
+                    }}>Rename</button>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        ))}
+        {(!labels || !grants) && !labelError && <p className="settings-hint">Loading…</p>}
+      </section>
+
       <h3 className="settings-section-title">Agent web access</h3>
       <p className="settings-hint">
         Origins each project's agent may call with your logged-in session. Granted via the permission prompt; revoke any here.
@@ -78,7 +171,7 @@ export function WebSettingsTab() {
               <ul className="web-list">
                 {origins.map((origin) => (
                   <li key={origin} className="web-list-item">
-                    <span className="web-list-main">{origin}</span>
+                    <SiteIdentity origin={origin} label={labels?.[origin]} />
                     <button className="web-list-action" onClick={() => onRevoke(projectId, origin)}>Revoke</button>
                   </li>
                 ))}

@@ -387,6 +387,8 @@ if (process.argv.includes(METRICS_PRELOAD_ARGUMENT)) {
     listSessions: () => ipcRenderer.invoke(IPC.WEB_LIST_SESSIONS),
     deleteSession: (domain: string) => ipcRenderer.invoke(IPC.WEB_DELETE_SESSION, domain),
     listGrants: () => ipcRenderer.invoke(IPC.WEB_LIST_GRANTS),
+    listOriginLabels: () => ipcRenderer.invoke(IPC.WEB_LIST_ORIGIN_LABELS),
+    setOriginLabel: (origin: string, label: string) => ipcRenderer.invoke(IPC.WEB_SET_ORIGIN_LABEL, origin, label),
     revokeGrant: (projectId: string, origin: string) =>
       ipcRenderer.invoke(IPC.WEB_REVOKE_GRANT, { projectId, origin }),
     resolvePermission: (requestId: string, decision: 'once' | 'always' | 'deny') =>

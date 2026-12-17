@@ -170,6 +170,8 @@ export const IPC = {
   WEB_LIST_SESSIONS: 'web:list-sessions',
   WEB_DELETE_SESSION: 'web:delete-session',
   WEB_LIST_GRANTS: 'web:list-grants',
+  WEB_LIST_ORIGIN_LABELS: 'web:list-origin-labels',
+  WEB_SET_ORIGIN_LABEL: 'web:set-origin-label',
   WEB_REVOKE_GRANT: 'web:revoke-grant',
   // web.fetch per-origin permission popup (main→renderer request, renderer→main resolve)
   WEB_PERMISSION_RESOLVE: 'web:permission-resolve',

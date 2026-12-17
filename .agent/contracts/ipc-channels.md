@@ -262,6 +262,8 @@ Manage the shared web session and the app-global `web.fetch` permission popup. R
 | `listSessions()` | invoke `web:list-sessions` → `WebSessionEntry[]` (`{ domain, cookieCount }`, grouped by registrable domain; see `src/shared/web-session.ts`) |
 | `deleteSession(domain)` | invoke `web:delete-session` (log out of a registrable domain) |
 | `listGrants()` | invoke `web:list-grants` → `WebGrantsByProject` (`{ [projectId]: origin[] }`) |
+| `listOriginLabels()` | invoke `web:list-origin-labels` → `WebOriginLabels` (`{ [origin]: label }`), Shelf main-window frame only |
+| `setOriginLabel(origin, label)` | invoke `web:set-origin-label` with two strings → updated `WebOriginLabels`, Shelf main-window frame only. Canonicalizes HTTP(S) origin, trims the name, rejects names longer than 80 UTF-16 code units after trimming, and clears an empty name. |
 | `revokeGrant(projectId, origin)` | invoke `web:revoke-grant` |
 | `resolvePermission(requestId, decision: 'once'|'always'|'deny')` | invoke `web:permission-resolve` |
 | `resolveBrowserOpen(requestId, decision: 'open'|'deny')` | invoke `web:browser-open-resolve` |

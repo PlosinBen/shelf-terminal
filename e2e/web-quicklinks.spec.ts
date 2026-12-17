@@ -1,5 +1,5 @@
 import { test as base, type ElectronApplication, type Page, expect } from '@playwright/test';
-import { connectToProject } from './helpers';
+import { connectToProject, stubLocalFonts } from './helpers';
 import { launchElectron } from './launch-electron';
 import path from 'path';
 import fs from 'fs';
@@ -21,8 +21,8 @@ const OTHER_ID = 'ql-other';
 const ACTIVE_ORIGIN = 'https://argocd.example.com';
 const OTHER_ORIGIN = 'https://leaked.example.com';
 
-const test = base.extend<{}, { shelfApp: { app: ElectronApplication; page: Page } }>({
-  shelfApp: [async ({}, use) => {
+const test = base.extend<{ shelfApp: { app: ElectronApplication; page: Page } }>({
+  shelfApp: async ({}, use) => {
     const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'shelf-ql-'));
 
     const project = {
@@ -32,7 +32,8 @@ const test = base.extend<{}, { shelfApp: { app: ElectronApplication; page: Page 
       connection: { type: 'local' },
       maxTabs: 8,
     };
-    fs.writeFileSync(path.join(userDataDir, 'projects.json'), JSON.stringify([project]), 'utf-8');
+    const otherProject = { ...project, id: OTHER_ID, name: 'Other project', cwd: userDataDir };
+    fs.writeFileSync(path.join(userDataDir, 'projects.json'), JSON.stringify([project, otherProject]), 'utf-8');
 
     // Grant file for the active project (surfaces in its + menu)...
     const activeDir = path.join(userDataDir, 'projects', ACTIVE_ID);
@@ -41,7 +42,7 @@ const test = base.extend<{}, { shelfApp: { app: ElectronApplication; page: Page 
     // ...and a DECOY grant for a different project that must NOT leak in.
     const otherDir = path.join(userDataDir, 'projects', OTHER_ID);
     fs.mkdirSync(otherDir, { recursive: true });
-    fs.writeFileSync(path.join(otherDir, 'web-grants.json'), JSON.stringify([OTHER_ORIGIN]), 'utf-8');
+    fs.writeFileSync(path.join(otherDir, 'web-grants.json'), JSON.stringify([ACTIVE_ORIGIN, OTHER_ORIGIN]), 'utf-8');
 
     const app = await launchElectron({
       args: [path.join(__dirname, '..'), `--user-data-dir=${userDataDir}`],
@@ -61,7 +62,7 @@ const test = base.extend<{}, { shelfApp: { app: ElectronApplication; page: Page 
     await use({ app, page });
     await app.close().catch(() => {});
     fs.rmSync(userDataDir, { recursive: true, force: true });
-  }, { scope: 'worker' }],
+  },
 });
 
 test.describe('web quick-links (web-tab#10)', () => {
@@ -84,5 +85,67 @@ test.describe('web quick-links (web-tab#10)', () => {
     // reflects the initial URL even though the fake origin never loads).
     await expect(page.locator('.tab-bar .tab')).toHaveCount(2, { timeout: 5_000 });
     await expect(page.locator('.web-tab-address:visible')).toHaveValue(ACTIVE_ORIGIN, { timeout: 5_000 });
+  });
+
+  test('Site names labels shared grants and uses the bare name in the + menu until cleared', async ({ shelfApp: { page } }, testInfo) => {
+    await connectToProject(page);
+    await stubLocalFonts(page);
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    const siteNames = settings.getByRole('region', { name: 'Site names' });
+    const siteRow = siteNames.getByRole('listitem').filter({ hasText: ACTIVE_ORIGIN });
+    const grantRows = settings.locator('.web-grants').getByRole('listitem').filter({ hasText: ACTIVE_ORIGIN });
+    const openWebSettings = async () => {
+      await page.getByRole('button', { name: 'Settings', exact: true }).click();
+      await settings.getByRole('tab', { name: 'Web', exact: true }).click();
+    };
+    const shortcut = page.locator('.context-menu-item-web-origin');
+
+    await openWebSettings();
+    await expect(siteRow).toHaveCount(1);
+    await expect(grantRows).toHaveCount(2);
+    await siteRow.getByRole('button', { name: 'Rename' }).click();
+    const input = siteRow.getByRole('textbox');
+    await expect(input).toBeFocused();
+    await input.fill('ArgoCD');
+    await input.press('Enter');
+    await expect(siteRow.locator('.web-list-main')).toHaveText('ArgoCD');
+    await expect(siteRow.locator('.web-list-origin')).toHaveText(ACTIVE_ORIGIN);
+    await expect(grantRows.locator('.web-list-main')).toHaveText(['ArgoCD', 'ArgoCD']);
+    await expect(grantRows.getByRole('button')).toHaveText(['Revoke', 'Revoke']);
+
+    await siteRow.getByRole('button', { name: 'Rename' }).click();
+    await expect(input).toHaveValue('ArgoCD');
+    await input.fill('Discard this name');
+    await input.press('Escape');
+    await expect(siteRow.getByRole('button', { name: 'Rename' })).toBeFocused();
+    await expect(siteRow.locator('.web-list-main')).toHaveText('ArgoCD');
+    await grantRows.last().scrollIntoViewIfNeeded();
+    await settings.locator('.settings-panel').screenshot({
+      path: testInfo.outputPath('shelf-web-site-names-settings.png'),
+      animations: 'disabled',
+    });
+    await settings.getByRole('button', { name: 'Close settings' }).click();
+
+    await page.locator('.tab-add').click();
+    await expect(shortcut).toHaveText('ArgoCD');
+    await expect(shortcut).toHaveAttribute('title', ACTIVE_ORIGIN);
+    await shortcut.locator('..').screenshot({
+      path: testInfo.outputPath('shelf-web-site-names-menu.png'),
+      animations: 'disabled',
+    });
+    await shortcut.click();
+    await expect(page.locator('.web-tab-address:visible')).toHaveValue(ACTIVE_ORIGIN);
+    await expect(page.locator('.tab-bar .tab')).toHaveCount(2);
+    await expect(page.locator('.tab-bar .tab-label').last()).toHaveText(/^(Web|argocd\.example\.com)$/);
+
+    await openWebSettings();
+    await siteRow.getByRole('button', { name: 'Rename' }).click();
+    await input.fill('');
+    await siteRow.getByRole('button', { name: 'Save' }).click();
+    await expect(siteRow.locator('.web-list-main')).toHaveText(ACTIVE_ORIGIN);
+    await expect(grantRows.locator('.web-list-main')).toHaveText([ACTIVE_ORIGIN, ACTIVE_ORIGIN]);
+    await settings.getByRole('button', { name: 'Close settings' }).click();
+    await page.locator('.tab-add').click();
+    await expect(shortcut).toHaveText(`Web (${ACTIVE_ORIGIN})`);
   });
 });

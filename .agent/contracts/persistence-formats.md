@@ -22,6 +22,10 @@ Shelf stores with versioned JSON formats share `src/main/storage/versioned-file.
 - `<userData>/projects/<projectId>/web-grants.json` uses `{ "schemaVersion": 1, "origins": ["https://example.com"] }`. An unversioned origin array loads in memory. The next successful write saves the sorted, deduplicated origin array in the envelope. Grants are evaluated per project even when the Web session is shared.
 - These two stores and both config-backup stores below preserve the file on an invalid document or unsupported envelope version. Web grant and config-backup reads log the failure and use their empty or unbound defaults. Writes reject the invalid document.
 
+## `<userData>/web-origin-labels.json`
+
+`{ "schemaVersion": 1, "labels": { "https://example.com": "Example" } }` stores app-wide Site names by canonical HTTP(S) origin. A missing file starts empty. An invalid or unreadable file rejects reads and writes, preserving existing data. Config Backup covers Skills and MCP servers, so Site names stays in local app storage.
+
 ## `<userData>/search-recents.json`
 
 `{ "schemaVersion": 1, "projectIds": ["latest-id", "earlier-id"] }` stores up to 40 unique canonical project IDs, most recent first. The codec lives in `src/main/storage/search-recents-store.ts`. Reads drop IDs absent from the canonical project repository. A missing file starts empty. Invalid or unreadable files log a warning and start empty. The next successful write publishes the current project list by atomic replacement. Runtime tab IDs stay in memory.

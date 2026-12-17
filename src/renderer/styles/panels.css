@@ -830,6 +830,12 @@
 }
 
 /* ── Web settings tab ── */
+.web-settings > section > .settings-section-title {
+  margin: var(--space-4) 0 var(--space-1);
+}
+.web-settings > section > .settings-hint {
+  margin-bottom: var(--space-2);
+}
 .web-settings-hint {
   color: var(--text-muted);
   font-size: var(--text-sm);
@@ -855,6 +861,43 @@
   color: var(--text);
   word-break: break-all;
 }
+.web-list-stack {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.web-list-origin {
+  color: var(--text-muted);
+  font-family: var(--font-mono, monospace);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.web-label-editor {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.web-label-editor .web-list-stack { flex-basis: 12ch; }
+.web-label-editor input {
+  min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-base);
+  padding: var(--space-1) var(--space-2);
+}
+.web-label-error {
+  color: var(--agent-error);
+  font-size: var(--text-sm);
+  margin: 0 0 var(--space-2);
+}
 .web-list-sub {
   font-size: var(--text-sm);
   color: var(--text-muted);
@@ -867,7 +910,7 @@
   color: var(--text-muted);
   cursor: pointer;
   font-size: var(--text-sm);
-  padding: 2px var(--space-2);
+  padding: var(--space-1) var(--space-2);
 }
 .web-list-action:hover { background: var(--surface); color: var(--text); }
 

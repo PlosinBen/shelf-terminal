@@ -34,6 +34,8 @@ Renderer 根樣式由 `e2e/features.spec.ts` 的 General font pickers 檢查 She
 
 `e2e/web-tab.spec.ts` 從實際 Web guest 聚焦內容欄位，記錄背景鍵鼠事件，核對 Settings 開啟期間零事件，以及 Escape 後的 guest 焦點、草稿和游標。
 
+`e2e/web-quicklinks.spec.ts` 在 Electron 核對 Settings → Web 的 Site names 跨專案顯示、編輯取消、清空、`+` 選單名稱與 origin 提示，以及開啟分頁後的實際網址與分頁標題。Playwright output 保存 Settings 與選單截圖。
+
 同一 spec 從 Web 網址列提交專案相對路徑及指向專案外檔案的 `file://` URL，核對 Markdown 在獨立 partition 呈現、空白頁籤被取代、已載入的網頁保留，以及找不到檔案或格式不支援時在原頁籤顯示錯誤。
 
 `e2e/folder-picker-connection.spec.ts` 使用 IPC fixture 提供三個或四個連線選項，在一般與 300px 寬的 viewport 核對 New Project 選擇器的外框、相鄰分隔線、分段位置、主題選取色與鍵盤焦點。截圖保存在 Playwright test output。

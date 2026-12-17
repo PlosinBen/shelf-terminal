@@ -236,6 +236,8 @@ interface ShelfApi {
     listSessions: () => Promise<import('../shared/web-session').WebSessionEntry[]>;
     deleteSession: (domain: string) => Promise<void>;
     listGrants: () => Promise<import('../shared/web-session').WebGrantsByProject>;
+    listOriginLabels: () => Promise<import('../shared/web-session').WebOriginLabels>;
+    setOriginLabel: (origin: string, label: string) => Promise<import('../shared/web-session').WebOriginLabels>;
     revokeGrant: (projectId: string, origin: string) => Promise<void>;
     resolvePermission: (requestId: string, decision: 'once' | 'always' | 'deny') => Promise<boolean>;
     resolveBrowserOpen: (requestId: string, decision: 'open' | 'deny') => Promise<boolean>;

@@ -1,4 +1,5 @@
 import { PROJECT_MUTATION } from '@shared/project-mutations';
+import type { WebOriginLabels } from '@shared/web-session';
 import React, { useState, useRef, useEffect, useLayoutEffect, useId } from 'react';
 import {
   useStore,
@@ -71,7 +72,7 @@ export function TabBar() {
   // one-click "reopen this internal service to log in" shortcuts under Web.
   // Fetched fresh each time the + menu opens (grants change out-of-band when the
   // user approves a web.fetch). Scoped by project id — never app-wide grants.
-  const [webShortcuts, setWebShortcuts] = useState<string[]>([]);
+  const [webShortcuts, setWebShortcuts] = useState<{ origin: string; label?: string }[]>([]);
   const [consultationOwners, setConsultationOwners] = useState<string[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
@@ -94,9 +95,15 @@ export function TabBar() {
   useEffect(() => {
     if (!addMenu || !projectId || addDisabledReason) return;
     let current = true;
-    window.shelfApi.web.listGrants()
-      .then((byProject) => {
-        if (current) setWebShortcuts(byProject[projectId] ?? []);
+    void Promise.all([
+      window.shelfApi.web.listGrants(),
+      window.shelfApi.web.listOriginLabels().catch((error): WebOriginLabels => {
+        console.warn('[web] could not list site names', error);
+        return {};
+      }),
+    ])
+      .then(([byProject, labels]) => {
+        if (current) setWebShortcuts((byProject[projectId] ?? []).map(origin => ({ origin, label: labels[origin] })));
       })
       .catch(() => {
         if (current) setWebShortcuts([]);
@@ -458,14 +465,14 @@ export function TabBar() {
           >
             Web
           </button>
-          {webShortcuts.map((origin) => (
+          {webShortcuts.map(({ origin, label }) => (
             <button
               key={origin}
               className="context-menu-item context-menu-item-web-origin"
               title={origin}
               onClick={() => { if (projectId) emit(Events.NEW_WEB_TAB, projectId, origin); setAddMenu(null); }}
             >
-              Web ({origin})
+              {label ?? `Web (${origin})`}
             </button>
           ))}
         </div>

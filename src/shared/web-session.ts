@@ -99,3 +99,7 @@ export interface WebSessionEntry {
 
 /** All agent web.fetch grants, keyed by projectId → granted origins. */
 export type WebGrantsByProject = Record<string, string[]>;
+
+/** App-wide display names keyed by canonical HTTP(S) origin. */
+export type WebOriginLabels = Record<string, string>;
+export const WEB_ORIGIN_LABEL_MAX_LENGTH = 80;

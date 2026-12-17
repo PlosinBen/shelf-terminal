@@ -136,10 +136,10 @@ related:
 
 **Problem**：內網服務的 session cookie 不跨重啟（web-tab#6），使用者常要重新登入 —— 現在得自己找 domain → 複製 → `+ Web`（空白分頁）→ 貼上 → Enter。摩擦在「重開一個已知內網服務去登入」。
 
-**Decision**：`+` tab menu 的 Web 區塊，在空白「Web」下方列出**本專案 `web.fetch` 已授權的 origin**（`web-grants.json`），每個 = 一鍵開一個導到該 origin 的 web 分頁（`Web (https://…)`）。
+**Decision**：`+` tab menu 的 Web 區塊，在空白「Web」下方列出**本專案 `web.fetch` 已授權的 origin**（`web-grants.json`）。每項會開啟導向該 origin 的 Web 分頁。選單直接顯示 Site name，未命名時顯示 `Web (https://…)`，hover 顯示完整 origin。
 - **來源 = grants，不是 default web tabs / sessions**：grants 剛好就是「這 project 在用的內網服務」且**零設定**（agent 用過就有）、**不 auto-open**（正好符合「要用才開」的重登入情境）。default web tabs 會在連線時強制 auto-open、sessions 會混入 google/github 雜訊且 session expire 時正好不在清單裡（重登入當下最沒用）。
 - **嚴格 per-project**：讀 `listGrants()`（`WEB_LIST_GRANTS`，回 `WebGrantsByProject`）後**只取 `[activeProjectId]`**，**絕不**攤平成跨 app 全域清單 —— 對齊 grant 的 per-project least-privilege（web-tab#3），A 專案授權的 origin 不出現在 B 專案的選單。
-- **開選單時即時抓**（grants 會因使用者核可 web.fetch 而 out-of-band 變動），不快取。
+- **開選單時即時抓 grants 與 Site names**。Settings → Web 列出所有專案授權 origin 及已儲存名稱的聯集；同一 origin 的名稱共用，Agent web access 中每個專案列同時顯示名稱與完整 origin。名稱只用於 Settings → Web 和 `+` 選單。Web 分頁標題仍由既有的分頁流程決定。
 - **read-only 複用**：只是把 grant 清單當**便利捷徑**顯示，**不改動存取控制語意** —— 不新增/移除 grant、不放寬 gate。grant 仍是 access control 的 source of truth（web-tab#3），這裡只多一個唯讀 consumer。
 
 **Do not change casually because**：別把來源改成 `listAllGrants()` 全域攤平（會跨專案洩漏授權清單、破壞 per-project 界線）；別因為「順便」就在這裡加開/改 grant（存取控制只在 permission gate 動）。

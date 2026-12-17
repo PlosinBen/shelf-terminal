@@ -674,6 +674,7 @@ test.describe('web tab', () => {
     await expect(body).toContainText('Agent web access');
     // listSessions / listGrants IPC round-trip resolves to empty on a fresh app.
     await expect(body).toContainText('No logged-in sessions.');
+    await expect(body).toContainText('No granted sites yet.');
     await expect(body).toContainText('No grants yet.');
   });
 
